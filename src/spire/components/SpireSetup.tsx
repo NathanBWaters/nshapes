@@ -96,6 +96,8 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const isNarrow = viewportWidth < 360;
   const isShortLandscape = viewportHeight > 0 && viewportHeight < 500;
+  const isWideDesktop = viewportWidth >= 768 && !isShortLandscape;
+  const useCompactTiles = isShortLandscape || (isWideDesktop && viewportHeight > 0 && viewportHeight <= 820);
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
 
@@ -293,7 +295,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </View>
       </View>
 
-      <View style={st.topBar}>
+      <View style={[st.topBar, isShortLandscape && st.topBarLandscape]}>
         <SpireTactilePressable
           testID="spire-setup-back"
           small
@@ -309,7 +311,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
         <View style={st.titleCluster} accessible accessibilityRole="header" accessibilityLabel="STARFALL SUMMIT">
           <Text style={st.srOnlyTitle} pointerEvents="none">STARFALL SUMMIT</Text>
-          <View style={[st.hubTitleWrap, isNarrow && st.hubTitleWrapNarrow]}>
+          <View style={[st.hubTitleWrap, (isNarrow || isShortLandscape) && st.hubTitleWrapNarrow]}>
             <Image source={NB3_SUMMIT_ASSETS.hubTitle} resizeMode="contain" accessibilityIgnoresInvertColors style={spireUiStyles.fullImg} />
           </View>
         </View>
@@ -351,7 +353,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         tabs={modeTabs}
         activeId={activeModeKey}
         compact={isShortLandscape}
-        layout={isShortLandscape ? 'inline' : 'stacked'}
+        layout={isShortLandscape || isWideDesktop ? 'inline' : 'stacked'}
         testID="spire-party-toggle"
         showShelfRule
         containerStyle={st.tabsShelfWrap}
@@ -360,7 +362,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       />
 
       <View style={st.scrollHost}>
-        <ScrollView ref={setupScrollRef} style={spireUiStyles.flexOne} contentContainerStyle={st.body}>
+        <ScrollView ref={setupScrollRef} style={spireUiStyles.flexOne} contentContainerStyle={[st.body, isShortLandscape && st.bodyLandscape]}>
           {climbMode === 'coop' ? (
             <SpireCoopLobby
               roomCode={coopLobbyProps?.roomCode ?? null}
@@ -417,7 +419,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       <View style={spireUiStyles.flexMinZero}>
                         <Eyebrow text={activeRun.isDaily ? `DAILY CLIMB · ${activeRun.dailyDate}` : 'CLIMB IN PROGRESS'} color={PAPER.goldEdge} />
                         <Text style={st.resumeTitle} numberOfLines={1}>
-                          {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · Floor {activeRun.floor}
+                          {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · {activeRun.floor <= 0 ? 'Start' : `Floor ${activeRun.floor}`}
                         </Text>
                         <Text style={st.resumeSub}>
                           ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins.toLocaleString('en-US')} coins · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {activeRun.ascension}
@@ -450,17 +452,21 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               <SpireCrossfadeSwap swapKey={tab}>
                 {tab === 'standard' ? (
                   <View style={st.standardStack}>
-                    <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
-                      <SpireFighterPicker
-                        selectedFighter={fighter}
-                        onSelectFighter={handleSelectSoloFighter}
-                        fighterWins={meta.fighterWins}
-                        testIdPrefix="spire-fighter"
-                        kitTestID="spire-starter-kit"
-                        title="CHOOSE YOUR CLIMBER"
-                        showSummitBonus
-                      />
-                    </SpotlightTarget>
+                    <SpireFighterPicker
+                      selectedFighter={fighter}
+                      onSelectFighter={handleSelectSoloFighter}
+                      fighterWins={meta.fighterWins}
+                      testIdPrefix="spire-fighter"
+                      kitTestID="spire-starter-kit"
+                      title="CHOOSE YOUR CLIMBER"
+                      compactTiles={useCompactTiles}
+                      gridWrapper={grid => (
+                        <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
+                          {grid}
+                        </SpotlightTarget>
+                      )}
+                      showSummitBonus
+                    />
 
                     <SpireCrossfadeSwap swapKey={ascension}>
                       <PaperSurface tone="walnut" stitched stitchColor="rgba(215, 190, 150, 0.34)" elevation="none" radius={11} borderColor={PAPER.walnutBorder} contentStyle={st.ascDescWrap}>
@@ -541,7 +547,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                                 <Text style={st.kitStatText}>{dailyStartCoins.toLocaleString('en-US')}</Text>
                               </View>
                             </View>
-                            <Text style={st.kitBlurb} numberOfLines={2}>{kit.tagline}</Text>
+                            <Text style={st.kitBlurb}>{kit.tagline}</Text>
                           </View>
                         </View>
 
@@ -645,6 +651,7 @@ const st = StyleSheet.create({
   mountainsLayerWrap: { position: 'absolute', right: 6, bottom: 11, width: 192, aspectRatio: NB3_SUMMIT_METRICS.hubMountainsAspect, zIndex: 1 },
   starsLayerWrap: { position: 'absolute', top: 10, left: 28, width: 210, aspectRatio: NB3_SUMMIT_METRICS.hubStarsAspect, zIndex: 2 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6, maxWidth: 560, width: '100%', alignSelf: 'center', zIndex: 4 },
+  topBarLandscape: { paddingTop: 4, paddingBottom: 2 },
   titleCluster: { flex: 1, minWidth: 0, position: 'relative', justifyContent: 'center', alignItems: 'flex-start' },
   srOnlyTitle: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' },
   hubTitleWrap: { width: '100%', maxWidth: 216, aspectRatio: NB3_SUMMIT_METRICS.hubTitleAspect, maxHeight: 44 },
@@ -656,10 +663,11 @@ const st = StyleSheet.create({
   trophyText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.cream, fontVariant: ['tabular-nums'] },
   tabsShelfWrap: { width: '100%', zIndex: 5, overflow: 'visible' },
   tabsInnerConstrain: { maxWidth: 560, width: '100%', alignSelf: 'center', paddingHorizontal: 10, zIndex: 6, overflow: 'visible' },
-  scrollHost: { flex: 1, position: 'relative', zIndex: 3 },
+  scrollHost: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden', zIndex: 3 },
   scrollBottomFade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 18, zIndex: 6 },
-  body: { paddingHorizontal: 14, paddingTop: 10, gap: 10, maxWidth: 540, width: '100%', alignSelf: 'center', paddingBottom: 24 },
-  standardStack: { gap: 9 },
+  body: { paddingHorizontal: 14, paddingTop: 8, gap: 8, maxWidth: 540, width: '100%', alignSelf: 'center', paddingBottom: 18 },
+  bodyLandscape: { paddingTop: 6, gap: 7, paddingBottom: 16 },
+  standardStack: { gap: 7 },
   sharedBannerText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
   resumeCardContent: { padding: 12, gap: 10 },
   resumeHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -692,7 +700,7 @@ const st = StyleSheet.create({
   statBox: { flex: 1, backgroundColor: PAPER.walnutSurface, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.walnutBorder, paddingVertical: 6.5, paddingHorizontal: 4, alignItems: 'center', gap: 1.5 },
   statVal: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', color: PAPER.goldLight, fontVariant: ['tabular-nums'] },
   statLabel: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '800', color: PAPER.cream, opacity: 0.82, letterSpacing: 0.5 },
-  seedWrap: { gap: 8, marginTop: 20 },
+  seedWrap: { gap: 8, marginTop: 4 },
   seedToggle: { alignSelf: 'center', paddingHorizontal: 13, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.walnutBorder, backgroundColor: PAPER.walnutSurface },
   seedToggleText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.cream },
   seedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 4 },

@@ -89,9 +89,9 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   // ── Player hits ──────────────────────────────────────────────────────────
   hit: { color: C.hit, board: 'ring', orb: 'damage', to: 'foe', from: 'fighter', damage: true, shake: true, enemy: 'hit', label: hitLabel },
   rainbow: { color: C.rainbow, board: 'ring', orb: 'rainbow', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `RAINBOW ${fmt(n(e))} DMG` },
-  blast: dmgRow(C.blast, 'burst', 'BLAST'),
-  laser: dmgRow(C.laser, 'beam', 'LASER'),
-  ricochet: dmgRow(C.ricochet, 'zap', 'RICOCHET'),
+  blast: dmgRow(C.blast, 'burst', 'BLAST', { labelColor: '#B9450A' }),
+  laser: dmgRow(C.laser, 'beam', 'LASER', { labelColor: '#0E7490' }),
+  ricochet: dmgRow(C.ricochet, 'zap', 'RICOCHET', { labelColor: '#9A6300' }),
   link_burst: { color: C.link, board: 'zap', orb: 'damage', to: 'foe', enemy: 'hit', label: txt('LINKED!') },
   echo: { color: C.echo, board: 'ring', orb: 'damage', to: 'foe', enemy: 'hit', label: txt('ECHO!') },
   fire: { color: C.fire, board: 'flame' },
@@ -183,12 +183,12 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   // ── Match-Parrying ───────────────────────────────────────────────────────
   parry_warn: { color: C.buff, from: 'counterBar', bump: ['counterBar', 'foe'], ambient: true, label: txt('★ GOLD ZONE!') },
   parry: { color: C.shield, board: 'burst', sweep: 'teal', aura: true, orb: 'spark', from: 'counterBar', to: 'foe', bump: ['counterBar', 'fighter', 'foe'], shake: true, fighter: 'parry', enemy: 'hit', label: e => `COUNTER! ${fmtMult(n(e) || PARRY_RULES.anyParryMult)}` },
-  perfect_parry: { color: C.coin, board: 'burst', sweep: 'gold', aura: true, orb: 'spark', from: 'counterBar', to: 'foe', bump: ['counterBar', 'fighter', 'foe'], shake: true, fighter: 'perfect_parry', enemy: 'criticalHit', label: e => `★ PERFECT COUNTER! ${fmtMult(n(e) || PARRY_RULES.perfectParryMult)}` },
+  perfect_parry: { color: C.coin, labelColor: '#92400E', board: 'burst', sweep: 'gold', aura: true, orb: 'spark', from: 'counterBar', to: 'foe', bump: ['counterBar', 'fighter', 'foe'], shake: true, fighter: 'perfect_parry', enemy: 'criticalHit', label: e => `★ PERFECT COUNTER! ${fmtMult(n(e) || PARRY_RULES.perfectParryMult)}` },
   foe_strike: sourHeart(e => `${(e.text ?? 'STRIKE').toUpperCase()}!`, { bump: ['hearts'], enemy: 'attack' }),
   parry_skipped: { color: C.foe, from: 'foe', bump: ['foe'], labelColor: C.sour, label: txt('PARRY SKIPPED') },
 
   // ── 28-Node combat primitives ────────────────────────────────────────────
-  board_wipe: dmgRow(C.blast, 'burst', 'BOARD WIPE', { sweep: 'gold', fighter: 'ecstatic', enemy: 'criticalHit' }),
+  board_wipe: dmgRow(C.blast, 'burst', 'BOARD WIPE', { labelColor: '#B9450A', sweep: 'gold', fighter: 'ecstatic', enemy: 'criticalHit' }),
   wipe_cancelled: { color: C.shield, aura: true, sweep: 'teal', fighter: 'powerup', label: txt('WIPE ANCHORED!') },
   shrink: { color: C.purity, sweep: 'whirl', label: e => (n(e) > 0 ? `COMPACT −${n(e)}` : 'COMPACT MAX!') },
   slot_empower: { color: C.buff, board: 'sparkle', fighter: 'powerup', label: e => `SLOT +${fmt(n(e) || 1)}` },
@@ -221,8 +221,8 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   shell_match: passiveSpark(C.evo, 'passive:three_shell_finale', e => (e.text ?? 'SHELL GAME!').toUpperCase(), { board: 'sparkle' }),
   shell_peek: { color: C.purity, board: 'sparkle', label: txt('PEEK') },
   shell_snap: { color: C.sour, board: 'puff', bump: ['clock'], fighter: 'pain', labelColor: C.sour, label: e => e.text ?? 'SHELL SNAP!' },
-  storm_start: { color: C.surge, sweep: 'surge', bump: ['passive:voltaic_storm'], fighter: 'powerup', label: txt('STORM T1! 10s') },
-  storm_escalate: { color: C.surge, sweep: 'rainbow', bump: ['passive:voltaic_storm'], fighter: 'ecstatic', label: e => e.text ?? 'STORM T2! +10s' },
+  storm_start: { color: C.surge, sweep: 'surge', bump: ['passive:voltaic_storm'], fighter: 'powerup', label: e => (e.text && e.text !== 'STORM T1!' ? e.text : 'STORM T1! 7s').toUpperCase().replace(/(\d+)S\b/g, '$1s') },
+  storm_escalate: { color: C.surge, sweep: 'rainbow', bump: ['passive:voltaic_storm'], fighter: 'ecstatic', label: e => (e.text ?? 'STORM T2! +7s').toUpperCase().replace(/(\d+)S\b/g, '$1s') },
   storm_satisfied: { color: C.shield, aura: true, bump: ['passive:voltaic_storm'], fighter: 'powerup', label: txt('STORM SAFE!') },
   storm_end: { color: C.purity, sweep: 'teal', bump: ['passive:voltaic_storm'], label: e => (e.text ?? 'STORM CLEAR').toUpperCase() },
   storm_backlash: sourHeart(txt('BACKLASH −1♥'), { bump: ['hearts', 'passive:voltaic_storm'] }),

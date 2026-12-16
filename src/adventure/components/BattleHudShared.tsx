@@ -348,8 +348,8 @@ export const shortChallengeBadge = (text: string, met: boolean, failed: boolean)
 /** Compact ★★★ progress pill used in Band 1 or Band 4; zero bounce, fades out cleanly on progressive completion. */
 export const CompactChallengePill: React.FC<{
   text: string; met: boolean; failed: boolean; isPreservation?: boolean; starLabel?: string;
-  guardPress?: boolean; noBottomBleed?: boolean; tall?: boolean; onPress?: () => void;
-}> = ({ text, met, failed, isPreservation = false, starLabel, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
+  ultraCompact?: boolean; guardPress?: boolean; noBottomBleed?: boolean; tall?: boolean; onPress?: () => void;
+}> = ({ text, met, failed, isPreservation = false, starLabel, ultraCompact = false, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
   const reducedMotion = useReducedMotion();
   const first = useRef(true);
   const prevMet = useRef(met);
@@ -389,9 +389,15 @@ export const CompactChallengePill: React.FC<{
           </View>
           {starLabel ? <Text style={battleHudStyles.challengeStar}>{starLabel}</Text> : null}
         </View>
-        <Text style={[battleHudStyles.compactChallengeVal, met && battleHudStyles.compactChallengeValMet, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
-          {shortChallengeBadge(text, met, failed)}
-        </Text>
+        {(() => {
+          const badge = shortChallengeBadge(text, met, failed);
+          if (ultraCompact && badge === 'Goal' && starLabel) return null;
+          return (
+            <Text style={[battleHudStyles.compactChallengeVal, met && battleHudStyles.compactChallengeValMet, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
+              {badge}
+            </Text>
+          );
+        })()}
       </Animated.View>
     </TouchableOpacity>
   );
@@ -487,8 +493,8 @@ export const battleHudStyles = StyleSheet.create({
   foeNameRow: { ...ROW_BETWEEN, gap: 5 },
   foeNameGroup: { ...ROW, ...FLEX_MIN, gap: 4 },
   foeName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: INK, flexShrink: 1 },
-  bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK, backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden' },
-  wave: { ...TABULAR, fontWeight: '900', fontSize: 11, color: PAPER.inkMuted, letterSpacing: 0.3 },
+  bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK, backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden', flexShrink: 0 },
+  wave: { ...TABULAR, fontWeight: '900', fontSize: 11, color: PAPER.inkMuted, letterSpacing: 0.3, flexShrink: 0 },
   hudTopRight: { ...ROW, gap: 4, flexShrink: 0 },
   topClockPill: paperPill(PAPER.cream, PAPER.kraftDark, { justifyContent: 'center', gap: 2.5, minWidth: 42, height: 21, paddingHorizontal: 6, borderWidth: 1.25, borderBottomWidth: 2, flexShrink: 0, ...PAPER_SHADOW.sm }),
   topClockText: { ...TABULAR, fontSize: 11, fontWeight: '900', color: INK },

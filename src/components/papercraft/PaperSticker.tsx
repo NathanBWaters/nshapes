@@ -1,6 +1,5 @@
 import React, { memo } from 'react';
 import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import { craftBaseStyles } from './craftHelpers';
 
 export const PAPER_STICKER_BORDER_COLOR = '#FFFFFF';
 export const PAPER_STICKER_SHADOW_COLOR = 'rgba(44, 30, 18, 0.30)';
@@ -55,7 +54,7 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
   shadowColor = PAPER_STICKER_SHADOW_COLOR, showShadow = true, silhouetteMode = false,
   enabled = true, animated = false, disableWebFilter = false, fill = false, style, testID,
 }) {
-  const baseStyle = fill ? craftBaseStyles.fillCentered : craftBaseStyles.centered;
+  const baseStyle = fill ? styles.fillCentered : styles.centered;
   const isActive = enabled && !silhouetteMode && borderPx > 0;
 
   // Skip per-frame CSS `filter: drop-shadow(...)` on animated Web subtrees (forces full offscreen
@@ -92,6 +91,8 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
 });
 
 const styles = StyleSheet.create({
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  fillCentered: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   webFill: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   webInline: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   nativeShadow: { shadowColor: '#2C1E12', shadowOffset: { width: 0, height: 2.2 }, shadowOpacity: 0.3, shadowRadius: 3.6 },

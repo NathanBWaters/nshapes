@@ -157,7 +157,7 @@ const renderMarkdown = (report: PostHogBreakdownReport, meta: MetaSuite | null):
   );
 
   lines.push('### C. Top Unified Contributors by Pillar (Flat + Multiplier + Post-Match Combined)', '');
-  for (const [title, items] of [['Passives & Skill Tree', report.replayAttribution.topPassives], ['Weapons', report.replayAttribution.topWeapons], ['Evolutions', report.replayAttribution.topEvolutions]] as const) {
+  for (const [title, items] of [['Fighter Passives', report.replayAttribution.topPassives], ['Weapons', report.replayAttribution.topWeapons], ['Evolutions', report.replayAttribution.topEvolutions]] as const) {
     sec(`#### ${title}`, ['Rank', 'Source', 'Fights', 'Unified Dmg', 'Share of Replayed Dmg', 'Avg Dmg / Fight'], 'rlrrrr',
       items.slice(0, 15).map((s, i) => [i + 1, s.name, s.fightsAttributed, fmtNum(s.totalDamage, 1), fmtPct(s.shareOfReplayedDmgPct), fmtNum(s.avgDamagePerFight, 1)]),
     );
@@ -394,7 +394,7 @@ $('header-meta').textContent = \`Current Era: \${R.currentEraId} · Generated \$
       <div class="grid-2" style="margin-top:12px"><div><h3>Legacy 3-Pillar Combined Owners</h3><div id="attr-pillar-table"></div></div><div><h3>Core Match &amp; Encounter Baseline</h3><div id="attr-core-table"></div></div></div>
     </div>
     <div class="card"><h2>4-Pillar Build Split Across Modes, Worlds/Acts &amp; Fighters</h2>\${tbl(['Slice',['Fights',1],['Replayed Dmg',1],['Passives (10%)',1],['Base Weapons (20%)',1],['Base Evos (20%)',1],['Long-Term Scaling (50%)',1],['Scaling (% Tot)',1],['Core Match (% Tot)',1]], slices.filter(s => s.totalReplayedDamage > 0).map(s => [\`<b>\${esc(s.label)}</b>\`, s.exactOrCloseFights || s.fights, fmtCompact(s.totalReplayedDamage), {h:\`<b>\${pct(s.fourPillarBuildSharesPct.passives)}</b>\`,c:'#fb923c'}, {h:\`<b>\${pct(s.fourPillarBuildSharesPct.base_weapons)}</b>\`,c:'#16aa98'}, {h:\`<b>\${pct(s.fourPillarBuildSharesPct.base_evolutions)}</b>\`,c:'#c084fc'}, {h:\`<b>\${pct(s.fourPillarBuildSharesPct.long_term_scaling)}</b>\`,c:'#f5b800'}, pct(s.fourPillarTotalSharesPct.long_term_scaling), pct(s.fourPillarTotalSharesPct.core_match)]))}</div>
-    <div class="grid-2"><div class="card"><h2>Top Passives &amp; Skill Tree Nodes (Unified)</h2>\${topTbl('Source', R.replayAttribution.topPassives)}</div><div class="card"><h2>Top Weapons (Unified)</h2>\${topTbl('Weapon', R.replayAttribution.topWeapons)}</div></div>
+    <div class="grid-2"><div class="card"><h2>Top Fighter Passives (Unified)</h2>\${topTbl('Source', R.replayAttribution.topPassives)}</div><div class="card"><h2>Top Weapons (Unified)</h2>\${topTbl('Weapon', R.replayAttribution.topWeapons)}</div></div>
     <div class="card"><h2>Top Evolutions (Unified)</h2>\${topTbl('Evolution', R.replayAttribution.topEvolutions, true)}</div>
     <div class="card"><h2>100%-Coverage Telemetry Attribution (Set Hit vs Triggered Cascades)</h2>\${tbl(['Group',['Fights',1],['Total Dmg',1],['Set Hit %',1],['Triggered %',1],['Avg Big Hit %',1],['Peak Base',1],['Avg Synergy',1],['Avg Evos',1],['Dmg / Set',1]], R.telemetryAttribution.map(g => [\`<b>\${esc(g.label)}</b>\`, g.fights, fmt(g.totalDamage), pct(g.setHitSharePct), pct(g.triggeredSharePct), pct(g.avgBiggestHitSharePct), fmt(g.avgPeakBaseDamage,1), fmt(g.avgSynergyScore,1), g.avgEvosForged.toFixed(2), fmt(g.avgDamagePerSet,1)]))}</div>\`;
 

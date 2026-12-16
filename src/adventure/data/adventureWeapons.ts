@@ -21,6 +21,7 @@ const r = Math.round;
 const d1 = (n: number) => Math.round(n * 10) / 10;
 const m2 = (n: number) => String(Math.round(n * 100) / 100);
 const num = (n: number) => String(d1(n));
+const fmtSec = (n: number) => (Number.isInteger((Math.round(n * 100) / 100) * 4) ? m2(n) : num(n));
 
 const { CLARITY_EVERY, CLARITY_EVERY_HIGH, DRUM_SETS, RALLY_EVERY, REVENGE_EVERY } = WEAPON_CADENCE;
 
@@ -73,7 +74,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       mult: { label: 'Rainbow Match multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
-      prism: { label: 'Rainbow Match bonus damage', unit: 'dmg', base: 6, perLevel: 2.5 },
+      prism: { label: 'Rainbow Match bonus damage', unit: 'dmg', base: 6, perLevel: 2.5, byLevel: [6, 8, 11, 14, 16] },
     },
     build: v => {
       const m = Math.round(v.mult * 100) / 100;
@@ -117,12 +118,12 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (${dbl}% chance for 2, lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`
-            : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
+            ? `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (${dbl}% chance for 2, lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`
+            : `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% for 2 traits) & +${num(focus)} Card Power`
-            : `Every ${every}th match: simplify board ${num(v.seconds)}s & +${num(focus)} Card Power`,
+            ? `Every ${every}th match: simplify ${fmtSec(v.seconds)}s (${dbl}% for 2 traits) & +${num(focus)} Card Power`
+            : `Every ${every}th match: simplify board ${fmtSec(v.seconds)}s & +${num(focus)} Card Power`,
       };
     },
   },
@@ -151,8 +152,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const slam = d1(v.slam);
       return {
         rules: warDrum(r(v.window * 1000), power, slam),
-        description: `${DRUM_SETS} matches within ${num(v.window)}s hit the enemy for +${num(slam)} damage and add +${num(power)} temporary Card Power to every card on the board.`,
-        shortDescription: `${DRUM_SETS} matches in ${num(v.window)}s: +${num(slam)} damage & +${num(power)} Card Power`,
+        description: `${DRUM_SETS} matches within ${fmtSec(v.window)}s hit the enemy for +${num(slam)} damage and add +${num(power)} temporary Card Power to every card on the board.`,
+        shortDescription: `${DRUM_SETS} matches in ${fmtSec(v.window)}s: +${num(slam)} damage & +${num(power)} Card Power`,
       };
     },
   },
@@ -285,7 +286,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      strike: { label: 'Tripwire & Revenge damage', unit: 'dmg', base: 10, perLevel: 4.5 },
+      strike: { label: 'Tripwire & Revenge damage', unit: 'dmg', base: 10, perLevel: 4.5, byLevel: [10, 14, 19, 24, 28] },
     },
     build: v => ({
       rules: revenge(d1(v.strike)),
@@ -309,10 +310,10 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/magnet',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Damage per Mark', unit: 'dmg', base: 4, perLevel: 1.5 } },
+    stats: { damage: { label: 'Damage per Mark', unit: 'dmg', base: 4, perLevel: 1.5, byLevel: [4, 5, 7, 9, 10] } },
     build: v => ({
       modifiers: { magnetDamage: d1(v.damage) },
-      description: `Marks 1 card after each match (and at battle start) — match any Marked card for +${num(v.damage)} bonus damage (stacks up to 5×)!`,
+      description: `Marks 1 card after each match (and at battle start) — match any Marked card for +${num(v.damage)} bonus damage per Mark (stacks up to 5×)!`,
       shortDescription: `Marks 1 card per match — match it for +${num(v.damage)} damage (up to 5×)`,
     }),
   },
@@ -330,10 +331,10 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/wanted-reward',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 4, perLevel: 1.5 } },
+    stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 4, perLevel: 1.5, byLevel: [4, 5, 7, 9, 10] } },
     build: v => ({
       modifiers: { bountyDamage: v.damage },
-      description: `Marks every card matching the Wanted feature (for example, pink). Each Wanted card you match deals +${num(v.damage)} base damage, then a new target appears after ${BOUNTY_CARDS} matches.`,
+      description: `Marks every card matching the Wanted feature (for example, pink). Each Wanted card you match deals +${num(v.damage)} base damage, then a new target appears after ${BOUNTY_CARDS} Wanted cards.`,
       shortDescription: `Marks all Wanted cards: +${num(v.damage)} base damage each`,
     }),
   },
@@ -415,7 +416,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      step: { label: 'Damage per clean match', unit: 'dmg', base: 1, perLevel: 0.75 },
+      step: { label: 'Damage per clean match', unit: 'dmg', base: 1, perLevel: 0.75, byLevel: [1, 1.5, 2.5, 3.5, 4] },
     },
     build: v => {
       const step = d1(v.step);
@@ -443,7 +444,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Album damage', unit: 'dmg', base: 44, perLevel: 18 } },
     build: v => ({
       modifiers: { albumDamage: d1(v.damage) },
-      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${num(v.damage)} damage and starts a fresh album.`,
+      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each earlier page deals +6 damage, and the final page deals +${num(v.damage)} damage and starts a fresh album.`,
       shortDescription: `Stamp each feature page (+6 each); finish the album for +${num(v.damage)}`,
     }),
   },
@@ -482,7 +483,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/gemini',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Twin chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 13, perLevel: 4.5 } },
+    stats: { chance: { label: 'Twin chance', unit: '%', base: 20, perLevel: 5 }, damage: { label: 'Twin damage', unit: 'dmg', base: 13, perLevel: 4.5, byLevel: [13, 17, 22, 27, 31] } },
     build: v => ({
       modifiers: { twinChance: d1(v.chance), twinDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance a new card arrives as an exact twin of another card on the board. Twins can't share a match, but matching one pops the other for +${num(v.damage)} damage.`,
@@ -503,10 +504,10 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/shard-sword',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Glass Sword damage', unit: 'dmg', base: 10, perLevel: 4.5 }, window: { label: 'Seconds between matches', unit: 's', base: 8, perLevel: 0.5 } },
+    stats: { damage: { label: 'Glass Sword damage', unit: 'dmg', base: 10, perLevel: 4.5, byLevel: [10, 14, 19, 24, 28] }, window: { label: 'Seconds between matches', unit: 's', base: 8, perLevel: 0.5 } },
     build: v => ({
       modifiers: { glassDamage: d1(v.damage), glassWindowMs: r(v.window * 1000) },
-      description: `Every match deals +${num(v.damage)} base damage, but a mistake or waiting ${num(v.window)}s shatters the sword (extra time on 4+ feature boards). Make a Rainbow Match, Parry, or 3 clean matches in a row to repair it.`,
+      description: `Every match deals +${num(v.damage)} base damage, but a mistake or waiting ${fmtSec(v.window)}s shatters the sword (extra time on 4+ feature boards). Make a Rainbow Match, Parry, or 3 clean matches in a row to repair it.`,
       shortDescription: `Matches deal +${num(v.damage)}; shatters on mistakes or slow play, repair with 3 clean matches`,
     }),
   },
@@ -696,7 +697,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/sticky-boot',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Tar Pit damage', unit: 'dmg', base: 11, perLevel: 3.5 } },
+    stats: { damage: { label: 'Tar Pit damage', unit: 'dmg', base: 11, perLevel: 3.5, byLevel: [11, 14, 18, 22, 25] } },
     build: v => ({
       modifiers: { tarDamage: d1(v.damage) },
       description: `Makes one row Sticky each wave (cards take 2 matches to clear). Every match using a card in that Sticky row deals +${num(v.damage)} base damage.`,
@@ -804,7 +805,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/tightrope',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Tightrope damage', unit: 'dmg', base: 7, perLevel: 3.5 } },
+    stats: { damage: { label: 'Tightrope damage', unit: 'dmg', base: 7, perLevel: 3.5, byLevel: [7, 10, 14, 18, 21] } },
     build: v => ({
       modifiers: { tightropeDamage: d1(v.damage) },
       description: `Making a match on or next to a spot from your last match deals +${num(v.damage)} base damage. Stepping off the rope deals 30% less damage.`,
@@ -872,12 +873,12 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      damage: { label: 'Bowling pin damage', unit: 'dmg', base: 3, perLevel: 1.5 },
+      damage: { label: 'Bowling pin damage', unit: 'dmg', base: 3, perLevel: 1.5, byLevel: [3, 4, 6, 8, 9] },
     },
     build: v => ({
       modifiers: { bowlingDamage: d1(v.damage) },
-      description: `Matching 2 cards in the same row or column bowls through the rest of that line for +${num(v.damage)} damage per smashed card. Matching all 3 in one row or column scores a STRIKE that hits ${T.bowlingStrikeHits} times!`,
-      shortDescription: `2 in a line bowls that row or column (+${num(v.damage)}/card); all 3 in a line STRIKES ${T.bowlingStrikeHits}×`,
+      description: `Matching 2 cards in the same row or column bowls through the rest of that line for +${num(v.damage)} damage per smashed card. Matching all 3 in one row or column scores a STRIKE for +${num(d1(v.damage * T.bowlingStrikeHits))} base damage (${T.bowlingStrikeHits}× pin damage)!`,
+      shortDescription: `2 in a line bowls that row or column (+${num(v.damage)}/card); all 3 in a line STRIKES for +${num(d1(v.damage * T.bowlingStrikeHits))} damage`,
     }),
   },
 
@@ -899,7 +900,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { pendulumDamage: d1(v.damage) },
-      description: `Alternate matches entirely in the top half and bottom half of the board. Each clean swing adds +${num(v.damage)} stacked base damage and blasts ${T.pendulumCenterBlast} middle cards on swing 2+.`,
+      description: `Alternate matches entirely in the top half and bottom half of the board. Each clean swing adds +${num(v.damage)} stacked base damage and blasts ${T.pendulumCenterBlast} middle cards on swing 2+ (matching outside the lit half resets the streak).`,
       shortDescription: `Swing top half ↔ bottom half for +${num(v.damage)} stacked damage & middle blasts`,
     }),
   },

@@ -26,7 +26,7 @@ import {
   isCardSticky,
   isCardWanted,
 } from '../engine/cardPredicates';
-import { hasAnySet, isSelectable } from '../engine/sets';
+import { canMatchLockedCurse, hasAnySet, isSelectable } from '../engine/sets';
 import { BASE_RULES } from '../data/rules';
 import { evalEvoFormula } from '../data/evoScaling';
 import {
@@ -37,7 +37,7 @@ import {
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
   kindleEmberSlots, lastStandMultiplier, liftFogSlots, liveRulesBundleOf, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
   newLinkSlots, notifyEvoEvent, powerCardBonusFor, recordDestroyedLink, recordFmOwnTrigger,
-  recordRuleFiring, recordRuleZeroOp, redeal, scaleSlotPower, shrinkBoard, simplify, stampCardHolo,
+  recordRuleFiring, recordRuleZeroOp, redeal, reflashVeiledShells, scaleSlotPower, shrinkBoard, simplify, stampCardHolo,
   stampCardMarked, syncLiveSynergy, totalCompoundingFightMult, totalShields, touchable as touchableIdx,
   updateCards, wipeBoard, mods, signalGrowth,
   type Draft, type FightEvent, type FoldedRuleItem,
@@ -426,7 +426,7 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
     case 'evoAscensionAtLeast': {
       if (c.ownOnly && ownerWeaponId) {
         const own = d.weaponEvolutions.find(e => e.weaponId === ownerWeaponId && e.phase === 'active');
-        return (own?.ascensionTier ?? 0) >= c.tier;
+        return own ? (own.ascensionTier ?? 1) >= c.tier : false;
       }
       return d.weaponEvolutions.some(e => e.phase === 'active' && (e.ascensionTier ?? 1) >= c.tier);
     }
@@ -1577,8 +1577,11 @@ const runEffect = (
           d._hooks.autoSet(d, { source: ruleKey });
         }
       }
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'cutMaxHearts': {
       const minRem = e.minRemaining ?? 1;
@@ -1591,22 +1594,31 @@ const runEffect = (
         if (dealt > 0) emit(d, 'hit', dealt, label ?? 'Sacrifice!');
       }
       if (e.healToFull) heal(d, 'full');
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'sacrificeHeart': {
       const minRem = e.minRemaining ?? 1;
       if (d.hearts === null || d.hearts < minRem + e.amount) return { didWork: false, foldedBase: 0 };
       hurt(d, e.amount, { bypassShield: true });
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'triggerShading': return { didWork: triggerShading(d, e.ms), foldedBase: 0 };
     case 'quenchShading': {
       const didQuench = quenchShading(d);
       if (!didQuench) return { didWork: false, foldedBase: 0 };
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'setRefillBias': {
       d.refillBias = {
@@ -1662,11 +1674,14 @@ const runEffect = (
         if (e.makeMarked) next = stampCardMarked(next, txSource, 1, d.gear.bounty);
         return next;
       });
-      if (!hasAnySet(d.board, d.attributes)) {
+      const allowLocked = canMatchLockedCurse(d);
+      const liveAfterTx = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+      if (!hasAnySet(liveAfterTx, d.attributes, allowLocked)) {
         const fixed = [...d.board];
         ensureBoardHasSet(d, fixed, slots, { skipFoeDrawEffects: true });
         d.board = fixed;
       }
+      if (e.toShape || e.toColor) reflashVeiledShells(d, 1500);
       if (e.makeHolo) syncLiveSynergy(d);
       if (e.makeMarked) bumpSynergy(d, 'marks', slots.length);
       if (e.bonusSeconds && e.bonusSeconds > 0) addTime(d, e.bonusSeconds);
@@ -1710,6 +1725,10 @@ const runEffect = (
       const scaleTimes = e.per ? scaleCount(d, e.per, ownerWeaponId) : 1;
       const times = e.evoCounterKey ? counterTimes : scaleTimes;
       if (times <= 0 && e.mode !== 'set') return { didWork: false, foldedBase: 0 };
+      const multKey = e.key ?? currentProvenanceSource(d, 'bonus:battle_scaling');
+      if (e.oncePerFight && d.fightScaling?.onceGuards?.[`fightMult:${multKey}`]) {
+        return { didWork: false, foldedBase: 0 };
+      }
       const resolvedLabel = e.label ?? label?.replace(/!$/, '') ?? undefined;
       const nextVal = applyFightMult(d, {
         key: e.key,
@@ -1822,8 +1841,11 @@ const runEffect = (
           weaponId: ownerWeaponId,
         });
       }
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'resetSnowball': {
       const stacks = d.gear.snowball;
@@ -1945,8 +1967,11 @@ const runEffect = (
       const row = Math.floor(decoyIdx / GRID_COLS);
       const rowSlots = d.board.map((_, i) => i).filter(i => Math.floor(i / GRID_COLS) === row);
       destroyCards(d, rowSlots, 'explosion', { bonusDamage: e.blastRowDamage });
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
     }
     case 'goldenBlastAdjacent':
       return { didWork: goldenBlastAdjacent(d) > 0, foldedBase: 0 };
@@ -2060,8 +2085,9 @@ const runEffect = (
     }
     case 'link': {
       const before = d.connections.length;
-      if (addRandomConnections(d, e.count) > 0) {
-        emit(d, 'link', e.count, undefined, { slots: newLinkSlots(d, before) });
+      const added = addRandomConnections(d, e.count);
+      if (added > 0) {
+        emit(d, 'link', added, undefined, { slots: newLinkSlots(d, before) });
         return { didWork: true, foldedBase: 0 };
       }
       return { didWork: false, foldedBase: 0 };

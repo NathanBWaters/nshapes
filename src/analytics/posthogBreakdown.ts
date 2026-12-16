@@ -30,18 +30,18 @@ import { filterFightEvents, type PostHogAuditLedger, type PostHogFilterOptions }
 
 export const ATTRIBUTION_CATEGORY_LABELS = {
   base_cards: 'Base Set Cards', card_power: 'Card Power / Holo', slot_power: 'Board-Slot Power',
-  weapons_flat: 'Weapons (Flat)', evolutions_flat: 'Evolutions (Flat)', skill_tree: 'Skill Tree Nodes',
+  weapons_flat: 'Weapons (Flat)', evolutions_flat: 'Evolutions (Flat)', skill_tree: 'Legacy Skill Nodes',
   fighter_passive: 'Fighter Passives', workshop: 'Workshop Upgrades', synergy_hooks: 'Synergy Hooks',
   other_flat: 'Other Set Flat', multipliers: 'Multipliers (Surge/Rainbow/Holo/Parry/Evos)',
   post_mult_extras: 'Post-Mult Extras', triggered_weapons: 'Triggered Weapons',
-  triggered_evos: 'Triggered Evolutions', triggered_passives: 'Triggered Passives / Skills',
+  triggered_evos: 'Triggered Evolutions', triggered_passives: 'Triggered Passives',
   triggered_fire_collateral: 'Burn & Collateral', triggered_other: 'Other Triggered',
 } as const;
 export type AttributionCategoryKey = keyof typeof ATTRIBUTION_CATEGORY_LABELS;
 export const ATTRIBUTION_CATEGORY_ORDER = Object.keys(ATTRIBUTION_CATEGORY_LABELS) as readonly AttributionCategoryKey[];
 
 export const ATTRIBUTION_PILLAR_LABELS = {
-  passives: 'Passives & Skill Tree', weapons: 'Weapons', evolutions: 'Evolutions', core_match: 'Core Match & Encounter',
+  passives: 'Fighter Passives', weapons: 'Weapons', evolutions: 'Evolutions', core_match: 'Core Match & Encounter',
 } as const;
 export type AttributionPillarKey = keyof typeof ATTRIBUTION_PILLAR_LABELS;
 export const ATTRIBUTION_PILLAR_ORDER = Object.keys(ATTRIBUTION_PILLAR_LABELS) as readonly AttributionPillarKey[];
@@ -57,7 +57,7 @@ export const FOUR_PILLAR_TARGETS_PCT = { passives: 10, base_weapons: 20, base_ev
 
 export const SCALING_ORIGIN_LABELS = {
   from_evolutions: 'Evolutions Scaling', from_weapons: 'Weapons Growth & Scaling',
-  from_passives: 'Scaling Passives & Skills', from_summit: 'Starfall Summit Cross-Floor',
+  from_passives: 'Fighter Passives', from_summit: 'Starfall Summit Cross-Floor',
   from_board_other: 'Board & Other Scaling',
 } as const;
 export type ScalingOriginKey = keyof typeof SCALING_ORIGIN_LABELS;
@@ -280,6 +280,8 @@ const FIGHTER_PASSIVE_PREFIXES = [
   'three-shell finale', 'plain tell', 'voltaic storm', 'supercell', 'voltaic arc', 'calm damper',
   'coiled ambush', 'twin fang', 'triple deathstrike', 'apex 4th fang',
   'slow stretch', 'double stretch', 'triple stretch', 'quad stretch',
+  'third-card crown', '1st & 2nd card',
+  'double-time beat', 'on-beat harmony', '4/4 pocket', 'peak coda', 'rushed', 'dragged',
 ] as const;
 
 const isFighterPassiveLabel = (label: string, note?: string): boolean => {
@@ -355,7 +357,7 @@ const classifyMultBucket = (label: string, sourceRef?: string, note?: string): s
   if (sourceRef?.startsWith('evo:') || low.includes('evo')) return 'Active Evolutions';
   if (low.includes('rainbow') || sourceRef === 'weapon:rainbow-charm') return 'Rainbow Multiplier';
   if (sourceRef?.startsWith('weapon:')) return 'Weapon Multipliers';
-  if (sourceRef?.startsWith('node:') || sourceRef?.startsWith('passive:')) return 'Fighter / Skill Multipliers';
+  if (sourceRef?.startsWith('node:') || sourceRef?.startsWith('passive:') || isFighterPassiveLabel(label, note)) return 'Fighter Passive Multipliers';
   return 'Other Multipliers';
 };
 
@@ -743,18 +745,25 @@ const parseLevelHazards = (raw: unknown): LevelHazards | undefined => {
   return out.timeBombs || out.snares ? out : undefined;
 };
 
-const parseParrySpec = (raw: unknown): ParrySpec | undefined => {
-  const obj = parseJsonObject(raw), cObj = parseJsonObject(obj?.counter);
-  if (!obj || !cObj) return undefined;
+const parseParryRequirement = (raw: unknown): ParryRequirement | null => {
+  const cObj = parseJsonObject(raw);
+  if (!cObj) return null;
   const k = cObj.kind;
-  const counter: ParryRequirement | null =
-    k === 'any' || k === 'all_different' || k === 'same_number' || k === 'diff_number' ? { kind: k }
-      : k === 'color' && (cObj.color === 'red' || cObj.color === 'green' || cObj.color === 'purple') ? { kind: 'color', color: cObj.color }
-        : k === 'shape' && (cObj.shape === 'oval' || cObj.shape === 'squiggle' || cObj.shape === 'diamond') ? { kind: 'shape', shape: cObj.shape }
-          : (k === 'exact_same' || k === 'exact_diff') && asOptNum(cObj.count) === 2 ? { kind: k, count: 2 } : null;
+  return k === 'any' || k === 'all_different' || k === 'same_number' || k === 'diff_number' ? { kind: k }
+    : k === 'color' && (cObj.color === 'red' || cObj.color === 'green' || cObj.color === 'purple') ? { kind: 'color', color: cObj.color }
+      : k === 'shape' && (cObj.shape === 'oval' || cObj.shape === 'squiggle' || cObj.shape === 'diamond') ? { kind: 'shape', shape: cObj.shape }
+        : (k === 'exact_same' || k === 'exact_diff') && asOptNum(cObj.count) === 2 ? { kind: k, count: 2 } : null;
+};
+
+const parseParrySpec = (raw: unknown): ParrySpec | undefined => {
+  const obj = parseJsonObject(raw);
+  if (!obj) return undefined;
+  const counter = parseParryRequirement(obj.counter);
   const cooldownMs = asOptNum(obj.cooldownMs), windupMs = asOptNum(obj.windupMs), perfectWindowMs = asOptNum(obj.perfectWindowMs);
   if (!counter || cooldownMs === null || windupMs === null || perfectWindowMs === null) return undefined;
   const penaltyAmount = asOptNum(obj.penaltyAmount), bossEnrageDeltaMs = asOptNum(obj.bossEnrageDeltaMs);
+  const alternateCounter = parseParryRequirement(obj.alternateCounter);
+  const perfectParryTimeStealSec = asOptNum(obj.perfectParryTimeStealSec);
   return {
     attackName: firstStr(obj.attackName) ?? 'Wild Lunge',
     icon: (firstStr(obj.icon) ?? 'lorc/sword-clash') as IconName,
@@ -762,6 +771,8 @@ const parseParrySpec = (raw: unknown): ParrySpec | undefined => {
     penalty: (obj.penalty === 'time' || obj.penalty === 'glancing' || obj.penalty === 'heart' ? obj.penalty : 'heart') as ParryPenalty,
     ...(penaltyAmount !== null ? { penaltyAmount } : {}),
     ...(bossEnrageDeltaMs !== null ? { bossEnrageDeltaMs } : {}),
+    ...(alternateCounter ? { alternateCounter } : {}),
+    ...(perfectParryTimeStealSec !== null ? { perfectParryTimeStealSec } : {}),
   };
 };
 
@@ -795,7 +806,7 @@ const extractSpireFields = (
 ): Omit<ReplaySpireFightParams, 'save' | 'recording'> => {
   const biome = parseBiome(flat.spire_biome), baseMaxHearts = asOptNum(flat.spire_base_max_hearts);
   const shadingSurge = parseOptBool(flat.spire_shading_surge);
-  const dim = flat.spire_dimensions as Partial<DimensionProfile> | undefined;
+  const dim = parseJsonObject(flat.spire_dimensions) as Partial<DimensionProfile> | null;
   const dimensions = dim && typeof dim === 'object' && Array.isArray(dim.start) && Array.isArray(dim.steps) ? (dim as DimensionProfile) : null;
   const hasSchema = biome !== null || baseMaxHearts !== null || shadingSurge !== null || dimensions !== null;
   const parsedHazards = parseLevelHazards(flat.spire_hazards), parsedParry = parseParrySpec(flat.spire_parry);
@@ -853,7 +864,7 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
       ...(params.extraEvolutionDurationMs && params.extraEvolutionDurationMs > 0 ? { extraEvolutionDurationMs: params.extraEvolutionDurationMs } : {}),
       ...(params.extraEvolutionChargeBonus && params.extraEvolutionChargeBonus > 0 ? { extraEvolutionChargeBonus: params.extraEvolutionChargeBonus } : {}),
     },
-    foes: [{ ...srcFoe, dimensions: undefined, hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)), ...(parry !== undefined ? { parry } : {}) }],
+    foes: [{ ...srcFoe, dimensions: undefined, hydraPhase: undefined, hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)), ...(parry !== undefined ? { parry } : {}) }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 1 + act * 0.35,
     difficulty: (params.difficulty != null && params.difficulty >= 1 && params.difficulty <= 5
       ? Math.round(params.difficulty)
@@ -871,8 +882,11 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
     },
   });
   for (const entry of params.recording.actions) {
-    if ('type' in entry) { for (let i = 0; i < entry.n; i++) s = runReducer(s, { type: 'TICK', ms: entry.ms }); }
-    else s = runReducer(s, inflateAction(entry.a, s) as RunAction);
+    if ('type' in entry) {
+      if (!Number.isFinite(entry.ms) || entry.ms <= 0 || !Number.isFinite(entry.n)) continue;
+      const ticks = Math.max(0, Math.min(4000, Math.floor(entry.n)));
+      for (let i = 0; i < ticks; i++) s = runReducer(s, { type: 'TICK', ms: entry.ms });
+    } else s = runReducer(s, inflateAction(entry.a, s) as RunAction);
   }
   return s;
 };

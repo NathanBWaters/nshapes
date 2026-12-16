@@ -232,7 +232,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                 <Text style={[st.levelId, { color: biomeInk }]} numberOfLines={1}>{eyebrow}</Text>
               )}
             </View>
-            <Text style={[st.levelName, Boolean(headerRight) && (isNarrow ? st.levelNameWithRightNarrow : st.levelNameWithRight), { fontSize: scaleText(isNarrow ? 15 : 18, textScale) }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
+            <Text style={[st.levelName, Boolean(headerRight) && (isNarrow ? st.levelNameWithRightNarrow : st.levelNameWithRight), { fontSize: scaleText(isNarrow ? 15 : 18, textScale) }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.78}>
               {title}
             </Text>
             {metaRow}

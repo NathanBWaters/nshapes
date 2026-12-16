@@ -288,9 +288,12 @@ class Band {
   }
 
   releaseScreenMusic(screen?: string, delayMs = 150) {
-    if (screen && this.current !== screen) return;
+    const resolved = screen === 'freeplay' ? 'title' : screen === 'storyHero' ? 'story' : screen;
+    if (screen === 'freeplay' && (this.current !== 'title' || !this.freePlayMode)) return;
+    if (screen === 'storyHero' && (this.current !== 'story' || !this.storyHeroMode)) return;
+    if (resolved && this.current !== resolved) return;
     this.cancelRelease();
-    const expected = screen ?? this.current;
+    const expected = resolved ?? this.current;
     this.releaseTimer = setTimeout(() => { this.releaseTimer = null; if (!expected || this.current === expected) this.stop(); }, delayMs);
   }
 

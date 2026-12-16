@@ -10,7 +10,7 @@
  */
 import type { AttributeName, Card } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
-import { SURGE_RULES } from '../data/rules';
+import { getEffectiveSurgeRules } from './devOverrides';
 import type { DimensionSurgeSpec, SurgeState } from '../types';
 import {
   activeLocksOf,
@@ -26,21 +26,24 @@ import { bumpSynergy, emit, pruneSimplifiedAttributes, reflashVeiledShells, type
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
-export const initialSurge = (spec?: DimensionSurgeSpec): SurgeState => ({
-  active: false,
-  msLeft: spec?.calmMs ?? SURGE_RULES.calmMs,
-  count: 0,
-  sets: 0,
-  surgeTrait: null,
-  ...(spec?.calmMs !== undefined ? { calmMs: spec.calmMs } : {}),
-  ...(spec?.surgeMs !== undefined ? { surgeMs: spec.surgeMs } : {}),
-});
+export const initialSurge = (spec?: DimensionSurgeSpec): SurgeState => {
+  const rules = getEffectiveSurgeRules();
+  return {
+    active: false,
+    msLeft: spec?.calmMs ?? rules.calmMs,
+    count: 0,
+    sets: 0,
+    surgeTrait: null,
+    ...(spec?.calmMs !== undefined ? { calmMs: spec.calmMs } : {}),
+    ...(spec?.surgeMs !== undefined ? { surgeMs: spec.surgeMs } : {}),
+  };
+};
 
 /** Extra Set multiplier on top of the pure +1 trait step jump (`SURGE_RULES.multiplier = 1`). */
-export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RULES.multiplier : 1);
+export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? getEffectiveSurgeRules().multiplier : 1);
 
 /** Extra flat base damage during a surge (`SURGE_RULES.flatBonus = 0`). */
-export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? SURGE_RULES.flatBonus : 0);
+export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? getEffectiveSurgeRules().flatBonus : 0);
 
 /** Give every live (non-replacing) board card a shading, keeping at least one Set on the board. */
 export const shadeBoard = (d: Draft) => {
@@ -55,7 +58,7 @@ const withCardAttr = (c: Card, attr: AttributeName, value: string | number): Car
 
 const startSurge = (d: Draft, surge: SurgeState) => {
   const trait = pickSurgeTrait(d);
-  const surgeMs = surge.surgeMs ?? d.dimension?.profile.surge?.surgeMs ?? SURGE_RULES.surgeMs;
+  const surgeMs = surge.surgeMs ?? d.dimension?.profile.surge?.surgeMs ?? getEffectiveSurgeRules().surgeMs;
   const wasActive = trait ? d.attributes.includes(trait) : true;
   const effBefore = effectiveDimensions(d);
 
@@ -83,7 +86,7 @@ const startSurge = (d: Draft, surge: SurgeState) => {
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {
-  const calmMs = surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? SURGE_RULES.calmMs;
+  const calmMs = surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? getEffectiveSurgeRules().calmMs;
   const trait = surge.surgeTrait ?? d.dimension?.surgeTrait ?? null;
   d.surge = { ...surge, active: false, msLeft: calmMs, surgeTrait: null };
   if (d.dimension) {
@@ -136,8 +139,9 @@ export const triggerShading = (d: Draft, ms: number): boolean => {
  */
 export const quenchShading = (d: Draft): boolean => {
   const lockedShading = defaultLockedValue('shading', activeLocksOf(d)) as Card['shading'];
+  const resetVal = isPermanentlyUnlockedTrait(d, 'shading') ? SOLID : lockedShading;
   const surgeIsShading = Boolean(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading');
-  const hasNonLocked = d.board.some(c => c.shading !== lockedShading && c.shading !== SOLID);
+  const hasNonLocked = d.board.some(c => c.shading !== resetVal);
   const isActive =
     surgeIsShading ||
     (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
@@ -146,14 +150,13 @@ export const quenchShading = (d: Draft): boolean => {
 
   d.shadingOverrideUntilMs = undefined;
   if (surgeIsShading && d.surge) {
-    const calmMs = d.surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? SURGE_RULES.calmMs;
+    const calmMs = d.surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? getEffectiveSurgeRules().calmMs;
     d.surge = { ...d.surge, active: false, msLeft: calmMs, surgeTrait: null };
     if (d.dimension) d.dimension = { ...d.dimension, surgeTrait: null };
   }
   if (!isPermanentlyUnlockedTrait(d, 'shading') && !d.passive.stormAddedAttrs.includes('shading')) {
     d.attributes = d.attributes.filter(a => a !== 'shading');
   }
-  const resetVal = isPermanentlyUnlockedTrait(d, 'shading') ? SOLID : lockedShading;
   d.board = d.board.map(c => (c.shading === resetVal ? c : { ...c, shading: resetVal }));
   pruneSimplifiedAttributes(d, ['shading']);
   reflashVeiledShells(d, 1500);
@@ -191,15 +194,19 @@ export const tickSurge = (d: Draft, ms: number) => {
       emit(d, 'surge_end');
     }
   }
-  const surge = d.surge;
-  if (!surge) return;
-  const msLeft = surge.msLeft - ms;
-  if (msLeft > 0) {
-    const warnAt = SURGE_RULES.warnMs;
-    if (!surge.active && surge.msLeft > warnAt && msLeft <= warnAt) emit(d, 'surge_warn', Math.ceil(msLeft / 1000));
-    d.surge = { ...surge, msLeft };
-    return;
+  let rem = ms;
+  let guard = 0;
+  const warnAt = getEffectiveSurgeRules().warnMs;
+  while (rem > 0 && d.surge && guard++ < 64) {
+    const surge = d.surge;
+    if (surge.msLeft > rem) {
+      const msLeft = surge.msLeft - rem;
+      if (!surge.active && surge.msLeft > warnAt && msLeft <= warnAt) emit(d, 'surge_warn', Math.ceil(msLeft / 1000));
+      d.surge = { ...surge, msLeft };
+      return;
+    }
+    rem -= surge.msLeft;
+    if (surge.active) endSurge(d, surge);
+    else startSurge(d, surge);
   }
-  if (surge.active) endSurge(d, surge);
-  else startSurge(d, surge);
 };

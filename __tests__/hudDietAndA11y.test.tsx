@@ -91,7 +91,8 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
       expect(view.queryByTestId(id)).toBeNull();
     }
     expect(view.getByTestId('run-passive-nine_lives').props.accessibilityState?.expanded).toBe(true);
-    expect(view.getByTestId('run-passive-scrappy').props.accessibilityState?.expanded).toBe(false);
+    expect(view.getByTestId('run-passive-scrappy').props.accessibilityState?.expanded).toBe(true);
+    expect(view.getByText('+4')).toBeTruthy();
     expect(view.queryByText('+0')).toBeNull();
     expect(view.queryByText(/⚔/)).toBeNull();
   });

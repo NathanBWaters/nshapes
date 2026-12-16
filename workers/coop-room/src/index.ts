@@ -111,7 +111,9 @@ async function handleDirectorJobCreate(req: Request, url: URL, env: Env): Promis
     'Director renderer',
   );
   if (!(upstream instanceof Response)) return upstream.failed;
-  if (!upstream.ok || !(upstream.headers.get('Content-Type') || '').includes('application/json')) return withCors(upstream);
+  const isJson = (upstream.headers.get('Content-Type') || '').includes('application/json');
+  if (!upstream.ok && !isJson) return errRes("Director's Cut is taking a quick breather — try again in a moment.", upstream.status || 502);
+  if (!upstream.ok || !isJson) return withCors(upstream);
 
   const data = (await upstream.json()) as { job?: { jobId?: string; videoPath?: string }; pollUrl?: string; videoUrl?: string };
   const rw = (u?: string) => (typeof u === 'string' && u.startsWith('/director/jobs/') ? `/social${u}` : u);
@@ -177,7 +179,11 @@ export default {
       if (directorM) {
         return await withDecoded(directorM[1], 'jobId', async jobId => {
           const res = await fetchRenderer(`${rendererBase(env)}/director/jobs/${encodeURIComponent(jobId)}${directorM[2] ? '/video' : ''}`, { method: 'GET' }, 'Director renderer');
-          return res instanceof Response ? withCors(res) : res.failed;
+          if (!(res instanceof Response)) return res.failed;
+          if (!res.ok && !(res.headers.get('Content-Type') || '').includes('application/json')) {
+            return errRes("Director's Cut is taking a quick breather — try again in a moment.", res.status || 502);
+          }
+          return withCors(res);
         });
       }
 

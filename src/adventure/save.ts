@@ -2,6 +2,7 @@
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { isLegacyFighterName } from '@/utils/fighterMigration';
+import { CANONICAL_FIGHTER_SET } from '@/utils/fighterRoster';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { isFinaleBossSlug } from '@/utils/alienRoster';
 import type { AdventureSave, BountyStats, FinaleBossSlug } from './types';
@@ -111,10 +112,12 @@ const hasLegacyFighterData = (stored: Record<string, unknown>): boolean =>
 const hasUnmigratedFinaleBosses = (stored: Record<string, unknown>): boolean => {
   if (!Array.isArray(stored.defeatedFinaleBosses) || stored.defeatedFinaleBosses.length === 0) return false;
   const stars = isRecord(stored.stars) ? stored.stars : {};
+  const cleared = Array.isArray(stored.clearedLevels) ? stored.clearedLevels : [];
   return stored.defeatedFinaleBosses.some(slug => {
     if (typeof slug !== 'string' || !isFinaleBossSlug(slug)) return false;
-    const val = stars[FINALE_LEVEL_ID_BY_SLUG[slug]];
-    return typeof val !== 'number' || val < 1;
+    const forkId = FINALE_LEVEL_ID_BY_SLUG[slug];
+    const val = stars[forkId];
+    return (typeof val !== 'number' || val < 1) && !cleared.includes(forkId);
   });
 };
 
@@ -124,6 +127,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   'unlockedArcana' in stored || 'activeArcana' in stored || 'equippedArcana' in stored ||
   LEGACY_RETIRED_KEYS.some(k => k in stored) ||
   (isRecord(stored.upgrades) && typeof stored.upgrades.tarot_deck === 'number' && stored.upgrades.tarot_deck > 0) ||
+  (isRecord(stored.upgrades) && typeof stored.upgrades.second_wind === 'number' && stored.upgrades.second_wind > 0) ||
   hasLegacyWeapon(stored.armory) || hasLegacyWeapon(stored.charms) || hasLegacyWeapon(stored.weaponTuning) ||
   (isRecord(stored.weaponUpgrades) && Object.keys(stored.weaponUpgrades).length > 0) ||
   hasRemovedWeaponTuning(stored.weaponTuning, stored.armory) ||
@@ -210,16 +214,21 @@ const LEVEL_TOGGLE_IDS_MAP: Readonly<Record<string, ReadonlySet<string>>> = Obje
 
 const sanitizeStarsRecord = (raw: unknown): Record<string, number> =>
   filterRecord(raw, (id, v) => {
+    if (!Object.prototype.hasOwnProperty.call(LEVEL_MAX_STARS_MAP, id)) return undefined;
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return undefined;
-    const clamped = Math.min(LEVEL_MAX_STARS_MAP[id] ?? 25, Math.floor(v));
+    const clamped = Math.min(LEVEL_MAX_STARS_MAP[id], Math.floor(v));
     return clamped > 0 ? clamped : undefined;
   });
+
+const sanitizeClearedLevels = (raw: unknown): string[] =>
+  sanitizeStringList(raw).filter(id => Object.prototype.hasOwnProperty.call(LEVEL_MAX_STARS_MAP, id));
 
 const sanitizeChallengeMap = (raw: unknown, allowedByLevel: Readonly<Record<string, ReadonlySet<string>>>): Record<string, string[]> =>
   filterRecord(raw, (id, v) => {
     if (!Array.isArray(v)) return undefined;
+    if (!Object.prototype.hasOwnProperty.call(allowedByLevel, id)) return undefined;
     const allowed = allowedByLevel[id];
-    const kept = sanitizeStringList(v).filter(item => !allowed || allowed.has(item));
+    const kept = sanitizeStringList(v).filter(item => allowed.has(item));
     return kept.length > 0 ? kept : undefined;
   });
 
@@ -252,7 +261,7 @@ const sanitizeCoreFields = (src: Record<string, unknown>, onlyPresent: boolean) 
     ...(has('coins') ? { coins: sanitizeNonNegInt(src.coins) } : {}),
     ...(has('lifetimeCoins') ? { lifetimeCoins: sanitizeNonNegInt(src.lifetimeCoins) } : {}),
     ...(has('stars') ? { stars: sanitizeStarsRecord(src.stars) } : {}),
-    ...(has('clearedLevels') ? { clearedLevels: sanitizeStringList(src.clearedLevels) } : {}),
+    ...(has('clearedLevels') ? { clearedLevels: sanitizeClearedLevels(src.clearedLevels) } : {}),
     ...(has('completedChallenges') ? { completedChallenges: sanitizeChallengeMap(src.completedChallenges, LEVEL_CHALLENGE_IDS_MAP) } : {}),
     ...(has('activeChallengeToggles') ? { activeChallengeToggles: sanitizeChallengeMap(src.activeChallengeToggles, LEVEL_TOGGLE_IDS_MAP) } : {}),
     ...(has('plays') ? { plays: sanitizeNonNegIntRecord(src.plays) } : {}),
@@ -274,8 +283,9 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     if (!baseUnlocked.includes(normalized.selectedFighter)) normalized.unlockedFighters = [...baseUnlocked, normalized.selectedFighter];
   }
   Object.assign(normalized, sanitizeCoreFields(normalized, true));
+  if ('upgrades' in normalized) normalized.upgrades = sanitizeNonNegIntRecord(normalized.upgrades);
   if ('equippedEvolutions' in normalized) normalized.equippedEvolutions = sanitizeStringRecord(normalized.equippedEvolutions, normalizeEvoId);
-  for (const k of PLAIN_LIST_FIELDS) if (k in normalized) normalized[k] = sanitizeStringList(normalized[k]);
+  for (const k of PLAIN_LIST_FIELDS) if (k in normalized) normalized[k] = k === 'clearedLevels' ? sanitizeClearedLevels(normalized[k]) : sanitizeStringList(normalized[k]);
   for (const k of EVO_LIST_FIELDS) if (k in normalized) normalized[k] = sanitizeStringList(normalized[k], normalizeEvoId);
 
   let save = reconcileUnlocks(withDefaults(createNewSave(), normalized) as AdventureSave);
@@ -285,7 +295,11 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   const rawStats = save.bountyStats;
   const bountyStats = {
     ...Object.fromEntries(BOUNTY_STAT_NUM_KEYS.map(k => [k, sanitizeNonNegInt(rawStats?.[k])])),
-    fighterWins: sanitizeNonNegIntRecord(rawStats?.fighterWins) as Partial<Record<CharacterName, number>>,
+    fighterWins: filterRecord(rawStats?.fighterWins, (k, v) => {
+      if (!CANONICAL_FIGHTER_SET.has(k)) return undefined;
+      const n = sanitizeNonNegInt(v);
+      return n > 0 ? n : undefined;
+    }) as Partial<Record<CharacterName, number>>,
   } as BountyStats;
 
   return {
@@ -363,6 +377,10 @@ export const mergeDiscoveredEvolutions = (ids: readonly string[]): AdventureSave
         const merged = { ...parsed, discoveredEvolutions: [...existing, ...added] };
         if (added.length > 0) storage.set(KEY, JSON.stringify(merged));
         return hydrateAdventureSave(merged);
+      }
+      if (ver !== 1) {
+        preserveRawBackup(raw, `unsupported save version ${String(ver)} during evolution sync`);
+        return null;
       }
     }
     const adv = loadAdventureSave();

@@ -24,7 +24,7 @@ export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, strin
   Corgi: 'Board Master',
   'Sly Fox': 'Speed Combo',
   Panda: '1-Heart 2×',
-  'Emperor Penguin': 'Deliberate Sniper',
+  'Emperor Penguin': 'Patient Sniper',
   'Cairn Turtle': 'Turtle Spot',
   'Ember Tiger': 'Ember Harvester',
   'Plump Pig': 'Chromatic Climber',
@@ -93,7 +93,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/panda',
     signature: 'fighter_grudge',
     summary: 'Last Stand: deals double damage when down to your final heart.',
-    blurb: 'Risk-and-reward brawler: while at 1 heart, you deal 2× damage — drop low early for huge hits, or live on the edge.',
+    blurb: 'Last Stand brawler: while at 1 heart, you deal 2× damage — drop low early for huge hits, or live on the edge.',
     passives: ['last_stand'],
   },
   {
@@ -102,7 +102,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/penguin',
     signature: 'fighter_foresight',
     summary: 'Patient Sniper: hits harder when you take your time and slows enemies on Rainbow matches.',
-    blurb: 'Deliberate sniper: wait 5s+ for Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers in timed fights while Patience keeps ticking.',
+    blurb: 'Patient sniper: wait 5s+ for Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers in timed fights while Patience keeps ticking.',
     passives: ['patience', 'deep_freeze'],
   },
   {
@@ -119,8 +119,8 @@ export const FIGHTERS: FighterDef[] = [
     shortName: 'Axolotl',
     icon: 'caro-asercion/axolotl',
     signature: 'fighter_oracle',
-    summary: 'Tide Counter-Striker: makes enemy attacks easier to counter and triggers free bonus matches.',
-    blurb: 'Tide counter-striker: widens Perfect Parries (matching in the golden sweet spot of an enemy attack bar), splashes counter waves for Big Scoop, and fires Echo Matches.',
+    summary: 'Tide Counter-Striker: makes enemy attacks easier to counter and triggers bonus Echo matches.',
+    blurb: 'Tide Counter-Striker: widens Perfect Parries (matching in the golden sweet spot of an enemy attack bar), splashes counter waves for Big Scoop, and fires Echo Matches.',
     passives: ['big_scoop', 'tidal_counter'],
   },
   {
@@ -201,7 +201,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'lorc/monkey',
     signature: 'fighter_monkey',
     summary: 'Tap-Order Trickster: makes the last card you tap in a match worth way more than the rest.',
-    blurb: 'Tap-order trickster: your 1st and 2nd selected cards are worth half (0.5×), while your 3rd selected card is worth triple (3×) — save your best Power, Holo, or Gold card for last!',
+    blurb: 'Tap-Order Trickster: your 1st and 2nd selected cards are worth half (0.5×), while your 3rd selected card is worth triple (3×) — save your best Power, Holo, or Gold card for last!',
     passives: ['third_card_crown'],
   },
 ];

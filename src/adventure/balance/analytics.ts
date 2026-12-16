@@ -16,7 +16,7 @@ import { MAX_WEAPON_LEVEL } from '../data/weaponStats';
 import { WEAPON_GROWTH } from '../data/weaponGrowth';
 import { createMaxedSave } from '../progress';
 import { BOTS, simulateRun } from '../engine/bot';
-import { campaignSave, investedMaxBeltPlan, isTrial, PUZZLE_CHARMS, starTargets, typicalMaxBeltPlan, winTargets, worldOf, type BuildPlan } from '../engine/botBuilds';
+import { investedMaxBeltPlan, isTrial, PUZZLE_CHARMS, realisticCampaignSave, starTargets, typicalMaxBeltPlan, winTargets, worldOf, type BuildPlan } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { benches, evolutionLifts, gearAt, inBuild, normalizeWeaponPair, play, scaleBench, solo, type Bench, type EvolutionLift } from './lab';
 import { clockLeftShare, makeDummyLevel, runBeltBatch, scanSetDamage, windowDpm } from './simUtils';
@@ -410,8 +410,9 @@ export interface CampaignSuspenseSuite {
 }
 
 export const measureCampaignSuspense = (runs = 20): CampaignSuspenseSuite => {
-  const evalPlan = (level: LevelDef, basePlan: BuildPlan) => {
-    const plan: BuildPlan = { ...basePlan, keepCharms: !!PUZZLE_CHARMS[level.id] }, save = campaignSave(level);
+  const evalPlan = (level: LevelDef, basePlan: BuildPlan, tier: 'typical' | 'invested') => {
+    const plan: BuildPlan = { ...basePlan, keepCharms: basePlan.keepCharms ?? !!PUZZLE_CHARMS[level.id] };
+    const save = realisticCampaignSave(level, tier);
     let star1 = 0, wins = 0, star3 = 0, timeShares = 0, heartShares = 0;
     for (let i = 0; i < runs; i++) {
       const { state, stars } = simulateRun(level, save, BOTS.average, seedOf(i), plan);
@@ -424,7 +425,7 @@ export const measureCampaignSuspense = (runs = 20): CampaignSuspenseSuite => {
   };
 
   const levels: CampaignLevelRow[] = LEVELS.map(l => {
-    const t = winTargets(l), st = starTargets(l), bare = evalPlan(l, typicalMaxBeltPlan(l)), inv = evalPlan(l, investedMaxBeltPlan(l));
+    const t = winTargets(l), st = starTargets(l), bare = evalPlan(l, typicalMaxBeltPlan(l), 'typical'), inv = evalPlan(l, investedMaxBeltPlan(l), 'invested');
     const suspenseScore = Math.min(1, 0.55 * (4 * inv.winRate * (1 - inv.winRate)) + 0.45 * (Math.max(0, 1 - inv.meanTimeLeftShare * 1.4) * 0.6 + Math.max(0, 1 - inv.meanHeartsLeftShare) * 0.4));
     const drifted = Math.abs(bare.winRate - t.bare) > 0.22 || Math.abs(inv.winRate - t.invested) > 0.22;
     const status: CampaignLevelRow['status'] = drifted ? 'drifted' : inv.winRate < 0.3 ? 'wall' : (l.isBoss || !!l.branchOf) && inv.winRate > 0.95 && inv.meanTimeLeftShare > 0.55 ? 'blowout' : 'ok';

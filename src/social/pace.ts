@@ -80,6 +80,11 @@ export function extractReplaySaveSnapshot(save: AdventureSave, frozenWardrobe?: 
     equippedEvolutions: save.equippedEvolutions, unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
     upgrades: save.upgrades, weaponTuning: save.weaponTuning, legacyWeaponTiers: save.legacyWeaponTiers,
     stars: save.stars, tailwindActive: Boolean(save.tailwindActive),
+    ...(Array.isArray(save.clearedLevels) && save.clearedLevels.length > 0 ? { clearedLevels: [...save.clearedLevels] } : {}),
+    ...(save.activeChallengeToggles && Object.keys(save.activeChallengeToggles).length > 0 ? { activeChallengeToggles: { ...save.activeChallengeToggles } } : {}),
+    ...(Array.isArray(save.completedBounties) && save.completedBounties.length > 0 ? { completedBounties: [...save.completedBounties] } : {}),
+    ...(Array.isArray(save.seenMechanics) && save.seenMechanics.length > 0 ? { seenMechanics: [...save.seenMechanics] } : {}),
+    ...(save.weaponUpgrades && Object.keys(save.weaponUpgrades).length > 0 ? { weaponUpgrades: { ...save.weaponUpgrades } } : {}),
     ...(typeof save.coins === 'number' ? { coins: save.coins } : {}),
     ...(save.coinsUnlocked ? { coinsUnlocked: true } : {}),
     ...(save.consecutiveLosses && Object.keys(save.consecutiveLosses).length > 0 ? { consecutiveLosses: { ...save.consecutiveLosses } } : {}),
@@ -171,7 +176,9 @@ export function buildSummitSubmitRequest(params: {
     },
     appearance, paceTrace: lastRun ? extractPaceTrace(lastRun) : [],
     replayBundle: buildReplayBundle(lastFight?.recording, lastFight?.saveSnapshot, appearance.wardrobe, lastFight?.level),
-    clientRunId: params.clientRunId ?? `sum:${scope}:${spireRun.id}:${victory ? 'win' : 'loss'}`,
+    clientRunId:
+      params.clientRunId ??
+      `sum:${scope}:${spireRun.id}:${victory ? 'win' : 'loss'}:${spireRun.fighter}:${spireRun.stats.floorsCleared}:${clearMs}:${Math.round(spireRun.stats.totalDamage || 0)}:${spireRun.stats.totalSets || 0}`,
     appVersion: APP_VERSION, balanceEra: CURRENT_BALANCE_ERA_ID,
     ...(challengedReplayId ? { challengedReplayId } : {}),
   };

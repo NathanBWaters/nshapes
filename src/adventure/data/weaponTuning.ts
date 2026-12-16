@@ -37,7 +37,13 @@ const strike = (trigger: Trigger, amount: number, callout?: string): Rule => ({
   effects: [{ do: 'damage', amount }],
   ...(callout ? { callout } : {}),
 });
-const dmg = (label: string, base: number, perLevel: number): WeaponStatDef => ({ label, unit: 'dmg', base, perLevel });
+const dmg = (label: string, base: number, perLevel: number, byLevel?: LevelBreakpoints): WeaponStatDef => ({
+  label,
+  unit: 'dmg',
+  base,
+  perLevel,
+  ...(byLevel ? { byLevel } : {}),
+});
 
 /** Re-exported from `weapons/schema.ts` WEAPON_CADENCE so callers keep stable imports. */
 export const SEEKER_DAMAGE_PER_HINT = WEAPON_CADENCE.SEEKER_DAMAGE_PER_HINT;
@@ -53,7 +59,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'flint-spark': {
     effects: { fireSpreadChance: 10, burnDamage: 1 },
     perLevel: { fireSpreadChance: 5, burnDamage: 0.5 },
-    byLevel: { fireSpreadChance: [10, 15, 20, 20, 25] },
+    byLevel: { fireSpreadChance: [10, 15, 20, 20, 25], burnDamage: [1, 1, 2, 3, 3] },
     extra: {
       scorch: { label: 'Board-Slot Power per fire', unit: 'dmg', base: 1, perLevel: 0.5, byLevel: [1, 1, 2, 2, 3], tunable: false },
     },
@@ -98,7 +104,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     effects: { startingConnections: 2 },
     perLevel: { startingConnections: 1 },
     byLevel: { startingConnections: [2, 2, 3, 4, 5] },
-    extra: { strike: dmg('Broken link damage', 2, 1.5) },
+    extra: { strike: dmg('Broken link damage', 2, 1.5, [2, 4, 5, 6, 8]) },
     rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike, 'Web Snap!')] }),
   },
 
@@ -142,6 +148,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'soul-harvest': {
     effects: { ricochetChance: 15, ricochetDamage: 1, bridgeChance: 15 },
     perLevel: { ricochetChance: 5, ricochetDamage: 0.5, bridgeChance: 5 },
+    byLevel: { ricochetDamage: [1, 1, 2, 3, 3] },
     extra: { strike: dmg('Soul heal damage', 5, 2) },
     rider: v => ({ rules: [strike({ on: 'healed' }, v.strike, 'Soul Harvest!')] }),
   },
@@ -170,7 +177,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   'seeker-lens': {
     effects: { hintGainChance: 15 },
     perLevel: { hintGainChance: 5 },
-    extra: { perHint: dmg('Set damage per unspent hint', SEEKER_DAMAGE_PER_HINT, 0.5) },
+    extra: { perHint: dmg('Match damage per unspent hint', SEEKER_DAMAGE_PER_HINT, 0.5, [2, 2, 3, 4, 4]) },
     rider: v => ({ modifiers: { hintHeldDamage: v.perHint } }),
   },
   // Active Hint Bank: +2..+5 filled hint slots; using a hint freezes the clock for 2s→4s (zero raw DPS)

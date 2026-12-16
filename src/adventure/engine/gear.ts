@@ -41,7 +41,7 @@ import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
   addCardPower, addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
   emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
-  igniteCards, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, shrinkBoard, signalGrowth, sortBoardNeatly,
+  igniteCards, isCardEmber, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, reflashVeiledShells, shrinkBoard, signalGrowth, sortBoardNeatly,
   stampCardHolo, stampCardMarked, syncLiveSynergy, touchable, updateCards, wipeBoard, type Draft,
 } from './fight';
 import { effectiveWeaponIdAt } from './sources';
@@ -494,7 +494,7 @@ export const gearSetBonus = (
     multItems.push({
       label: 'Cursed Idol',
       amount: times,
-      note: 'broke a cursed card in this Set',
+      note: 'broke a cursed card in this match',
       sourceRef: 'weapon:cursed-idol',
       scalingTier: 'base',
     });
@@ -677,7 +677,7 @@ export const gearSetBonus = (
       snowTotal,
       'Snowball',
       undefined,
-      `${g.snowball}-Set clean streak`,
+      `${g.snowball}-match clean streak`,
       'weapon:snowball',
       undefined,
       1,
@@ -690,7 +690,7 @@ export const gearSetBonus = (
     multItems.push({
       label: 'All-Same Lens',
       amount: mult,
-      note: 'Same-Number Set under Clarity',
+      note: 'Same-Number match under Clarity',
       sourceRef: 'weapon:clarity-lens',
       scalingTier: 'base',
     });
@@ -716,7 +716,7 @@ export const gearSetBonus = (
         m.mirrorDamage,
         'Mirror!',
         'mirror',
-        symHit && !directHit ? 'mirrored axis slot' : 'reused a slot from a recent Set',
+        symHit && !directHit ? 'mirrored axis slot' : 'reused a slot from a recent match',
         'weapon:mirror-shard',
         'damage'
       );
@@ -1219,6 +1219,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
           if (alsoMark) next = stampCardMarked(next, 'weapon:paint-roller', 1, g.bounty);
           return next;
         });
+        reflashVeiledShells(d, 1500);
         bumpSynergy(d, 'board_power', Math.max(1, Math.round(paintedSlots.length * powerAmt)));
         if (alsoMark) bumpSynergy(d, 'marks', paintedSlots.length);
         emit(d, 'rule', paintedSlots.length, 'Paint Splash!', { slots: paintedSlots });
@@ -1386,7 +1387,8 @@ export const tickGear = (d: Draft) => {
 
   // Cursed Idol: a curse that runs out leaves a boosted doubler card, or moves to a neighbour
   if (dueCurseIds) {
-    const pinkHexActive = Boolean(m.curseFlipPink);
+    const pinkHexActive = Boolean(m.curseFlipPink && d.attributes.includes('color'));
+    let flippedAnyPink = false;
     for (const id of dueCurseIds) {
       const i = d.board.findIndex(c => c.id === id);
       if (i < 0 || !touchable(d, i)) continue;
@@ -1394,11 +1396,13 @@ export const tickGear = (d: Draft) => {
       const spreads = next.length > 0 && d._rng.next() < 0.5;
       updateCards(d, [i], c => {
         const { cursedUntil: _u, locked: _l, ...rest } = c;
+        if (!spreads && pinkHexActive && rest.color !== 'purple') flippedAnyPink = true;
         return spreads ? rest : { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
       });
       if (spreads) updateCards(d, [d._rng.pick(next)], c => ({ ...c, locked: true, cursedUntil: d.elapsedMs + TRICK_RULES.curseMs }));
       emit(d, 'rule', undefined, spreads ? 'The curse spreads' : `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: [i] });
     }
+    if (flippedAnyPink) reflashVeiledShells(d, 1500);
   }
 
   // Thorn Bush: thorns left too long bite (skip cards already matched / leaving in d.replacing)
@@ -1574,13 +1578,20 @@ const ensureSet = (d: Draft, mayHaveFuseDud = true): boolean => {
     });
   }
   if (!none()) return recycled;
-  // Dissolve any Giant Card if the board is deadlocked (un-hides 3 shadow cards immediately!)
-  if (d.board.some(c => c.isGiant || c.giantHostId)) {
+  // Dissolve any live Giant Card if the board is deadlocked (un-hides 3 shadow cards immediately without touching in-replacing Giant Cards!)
+  if (d.board.some(c => (c.isGiant || c.giantHostId) && !d.replacing.includes(c.id))) {
+    const replacingSet = new Set(d.replacing);
+    const dissolvedShadowIds = new Set<string>();
     d.board = d.board.map(c => {
       if (!c.isGiant && !c.giantHostId) return c;
+      if (replacingSet.has(c.id) || (c.giantHostId && replacingSet.has(c.giantHostId))) return c;
+      if (c.giantHostId) dissolvedShadowIds.add(c.id);
       const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
       return rest;
     });
+    if (dissolvedShadowIds.size > 0 && d.replacing.length > 0) {
+      d.replacing = d.replacing.filter(id => !dissolvedShadowIds.has(id));
+    }
     if (!none()) return recycled;
   }
   // Last-resort deadlock rescue on tiny boards (e.g. 4-card World Eater + Ash Dud + Ice Block):
@@ -1653,15 +1664,36 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
     if (active) {
       // Chain two cards of a Set that is on the board, so the pair can usually be matched together
       const free = new Set(freeSlots(d));
-      const sets = allSets(d.board, d.attributes)
-        .map(set => set.map(c => d.board.findIndex(x => x.id === c.id)).filter(i => free.has(i)))
-        .filter(slots => slots.length >= 2);
-      const [a, b] = sets.length ? d._rng.shuffle(d._rng.pick(sets)) : d._rng.shuffle([...free]);
+      const allowLocked = canMatchLockedCurse(d);
+      const liveBoard = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+      const rawSets = allSets(liveBoard, d.attributes, allowLocked);
+      const mapFreeSlots = (set: Card[]) => set.map(c => d.board.findIndex(x => x.id === c.id)).filter(i => free.has(i));
+      const lockSameNum = Boolean(m.chainSameNumberLock && d.attributes.includes('number'));
+      const isSameNumberSet = (set: Card[]) => {
+        const concrete = set.filter(c => !c.isWild);
+        return concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
+      };
+      const sameNumSets = lockSameNum
+        ? rawSets.filter(isSameNumberSet).map(mapFreeSlots).filter(slots => slots.length >= 2)
+        : [];
+      const sets = rawSets.map(mapFreeSlots).filter(slots => slots.length >= 2);
+      const poolSets = sameNumSets.length > 0 ? sameNumSets : sets;
+      const [a, b] = poolSets.length ? d._rng.shuffle(d._rng.pick(poolSets)) : d._rng.shuffle([...free]);
       if (a !== undefined && b !== undefined) {
         const [ida, idb] = [d.board[a].id, d.board[b].id];
-        const sharedNum = m.chainSameNumberLock && d.attributes.includes('number') ? d.board[a].number : undefined;
+        let sharedNum: 1 | 2 | 3 | undefined;
+        if (lockSameNum && d.board[a].number !== d.board[b].number) {
+          // Only overwrite b.number if (a, b) STILL belong to a live valid Set afterward (never shatter Chain Gang's matchable pair or deadlock the board!)
+          const candNum = d.board[a].number;
+          const trialLive = liveBoard.map(c => (c.id === idb ? { ...c, number: candNum } : c));
+          const pairSolvable = allSets(trialLive, d.attributes, allowLocked).some(
+            s => s.some(x => x.id === ida) && s.some(x => x.id === idb)
+          );
+          if (pairSolvable) sharedNum = candNum;
+        }
         updateCards(d, [a], c => ({ ...c, shackle: idb }));
         updateCards(d, [b], c => ({ ...c, shackle: ida, ...(sharedNum !== undefined ? { number: sharedNum } : {}) }));
+        if (sharedNum !== undefined) reflashVeiledShells(d, 1500);
         // D7: Chain Gang places a real BoardConnection Link between its shackled slots!
         if (!arePositionsConnected(d.connections, a, b)) {
           addConnection(d, a, b);
@@ -1675,7 +1707,20 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
       addConnection(d, a, b);
     }
     if (m.chainSameNumberLock && d.attributes.includes('number') && d.board[a].number !== d.board[b].number) {
-      updateCards(d, [b], c => ({ ...c, number: d.board[a].number }));
+      const ida = d.board[a].id;
+      const idb = d.board[b].id;
+      const candNum = d.board[a].number;
+      const allowLocked = canMatchLockedCurse(d);
+      const liveBoard = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+      const trialLive = liveBoard.map(c => (c.id === idb ? { ...c, number: candNum } : c));
+      if (
+        allSets(trialLive, d.attributes, allowLocked).some(
+          s => s.some(x => x.id === ida) && s.some(x => x.id === idb)
+        )
+      ) {
+        updateCards(d, [b], c => ({ ...c, number: candNum }));
+        reflashVeiledShells(d, 1500);
+      }
     }
   }
 };
@@ -1694,7 +1739,7 @@ const reconcileTarRows = (d: Draft, m: ReturnType<typeof mods>) => {
     if (staleTar) {
       updateCards(d, staleTar, (c): Card => {
         const { tar: _t, ...rest } = c;
-        if ((rest.bounty ?? 0) > 0) return rest;
+        if ((rest.bounty ?? 0) > 0 || (rest.cairnTier ?? 0) > 0) return rest;
         return { ...rest, health: undefined, wasSticky: false };
       });
     }
@@ -1704,7 +1749,8 @@ const reconcileTarRows = (d: Draft, m: ReturnType<typeof mods>) => {
   const sticky = tarRows(d);
   let diff: number[] | null = null;
   for (let i = 0; i < d.board.length; i++) {
-    const inTar = sticky.includes(Math.floor(i / GRID_COLS));
+    if (d.replacing.includes(d.board[i].id)) continue;
+    const inTar = sticky.includes(Math.floor(i / GRID_COLS)) && !d.board[i].giantHostId;
     if (inTar !== !!d.board[i].tar) {
       if (!diff) diff = [];
       diff.push(i);
@@ -1714,7 +1760,7 @@ const reconcileTarRows = (d: Draft, m: ReturnType<typeof mods>) => {
     updateCards(d, diff, (c): Card => {
       if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
       const { tar: _t, ...rest } = c;
-      if ((rest.bounty ?? 0) > 0) return rest;
+      if ((rest.bounty ?? 0) > 0 || (rest.cairnTier ?? 0) > 0) return rest;
       return { ...rest, health: undefined, wasSticky: false };
     });
   }
@@ -1867,11 +1913,16 @@ const reconcileGiantCard = (d: Draft, m: ReturnType<typeof mods>) => {
   const active = on(m.giantCardMult) && d.board.length >= 9;
   const clearAllGiant = () => {
     if (!d.board.some(c => c.isGiant || c.giantHostId)) return;
+    const dissolvedShadowIds = new Set<string>();
     d.board = d.board.map(c => {
       if (!c.isGiant && !c.giantHostId) return c;
+      if (c.giantHostId) dissolvedShadowIds.add(c.id);
       const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
       return rest;
     });
+    if (dissolvedShadowIds.size > 0 && d.replacing.length > 0) {
+      d.replacing = d.replacing.filter(id => !dissolvedShadowIds.has(id));
+    }
   };
   if (!active) {
     clearAllGiant();
@@ -1882,6 +1933,8 @@ const reconcileGiantCard = (d: Draft, m: ReturnType<typeof mods>) => {
   if (anchors.length === 1) {
     const aIdx = anchors[0];
     const anchor = d.board[aIdx];
+    // Preserve anchor + shadow linkage while a matched Giant Card is awaiting REPLACE
+    if (d.replacing.includes(anchor.id)) return;
     const fp = anchor.giantFootprint;
     const expected = [aIdx, aIdx + 1, aIdx + GRID_COLS, aIdx + GRID_COLS + 1];
     const validPos =
@@ -1890,7 +1943,6 @@ const reconcileGiantCard = (d: Draft, m: ReturnType<typeof mods>) => {
       Array.isArray(fp) &&
       fp.length === 4 &&
       fp.every((v, k) => v === expected[k]) &&
-      !d.replacing.includes(anchor.id) &&
       expected.slice(1).every(s => d.board[s]?.giantHostId === anchor.id && !d.replacing.includes(d.board[s].id));
     if (validPos) return;
   }
@@ -1912,7 +1964,18 @@ const reconcileGiantCard = (d: Draft, m: ReturnType<typeof mods>) => {
           !card.hot &&
           card.chest === undefined &&
           !card.goldenEgg &&
-          !card.isWild
+          !card.isWild &&
+          !card.hasBomb &&
+          !card.hasCountdown &&
+          !card.snare &&
+          card.thornAt === undefined &&
+          card.fuseAt === undefined &&
+          !(card.cairnTier && card.cairnTier > 0) &&
+          !isCardEmber(card) &&
+          !(card.bounty && card.bounty > 0) &&
+          !card.tar &&
+          (card.health ?? 1) <= 1 &&
+          !card.veiled
         );
       });
       if (clean) candidates.push(block);
@@ -2011,7 +2074,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
   }
 
   // 2. Cursed Idol: shorten cursedUntil; any curse that finishes becomes a guaranteed boosted card (no penalty spread)
-  const pinkHexActive = Boolean(m.curseFlipPink);
+  const pinkHexActive = Boolean(m.curseFlipPink && d.attributes.includes('color'));
   const cursedIdx = d.board.map((c, i) => (touchable(d, i) && c.cursedUntil !== undefined ? i : -1)).filter(i => i >= 0);
   const liftedCurse: number[] = [];
   if (cursedIdx.length) {
@@ -2025,7 +2088,10 @@ export const advanceTricks = (d: Draft, ms: number) => {
       }
       return { ...c, cursedUntil: nextUntil };
     });
-    if (liftedCurse.length) emit(d, 'rule', undefined, `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: liftedCurse });
+    if (liftedCurse.length) {
+      if (pinkHexActive) reflashVeiledShells(d, 1500);
+      emit(d, 'rule', undefined, `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: liftedCurse });
+    }
   }
 
   // 3. Long Fuse: pull un-hot fuses into the bonus hot window without burning them out as duds
@@ -2052,7 +2118,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
       if (frozen > 0) return { ...c, frozen };
       thawed += 1;
       const { frozen: _f, locked: _l, ...rest } = c;
-      return { ...rest, thawed: true, holo: true, bonusPoints: (c.bonusPoints ?? 0) + effIceDmg };
+      return addCardPower(stampCardHolo({ ...rest, thawed: true }, 'weapon:ice-block'), effIceDmg, 'weapon:ice-block');
     });
     if (thawed > 0) {
       syncLiveSynergy(d);
@@ -2081,7 +2147,7 @@ export const advanceTricks = (d: Draft, ms: number) => {
         if (nextRust >= target) {
           d.gear.rustGoldStamped = { ...(d.gear.rustGoldStamped ?? {}), [c.id]: gold };
           const { rust: _r, ...rest } = c;
-          return { ...rest, rusted: true, bonusPoints: (c.bonusPoints ?? 0) + gold, bonusMoney: (c.bonusMoney ?? 0) + TRICK_RULES.rustCoins };
+          return addCardPower({ ...rest, rusted: true, bonusMoney: (c.bonusMoney ?? 0) + TRICK_RULES.rustCoins }, gold, 'weapon:rust');
         }
         return { ...c, rust: nextRust };
       });
@@ -2124,11 +2190,12 @@ export const unlockAllCurses = (d: Draft, damageEach: number): number => {
     .map((c, i) => (touchable(d, i) && c.cursedUntil !== undefined ? i : -1))
     .filter(i => i >= 0);
   if (locked.length === 0) return 0;
-  const pinkHexActive = Boolean(mods(d).curseFlipPink);
+  const pinkHexActive = Boolean(mods(d).curseFlipPink && d.attributes.includes('color'));
   updateCards(d, locked, c => {
     const { cursedUntil: _u, locked: _l, ...rest } = c;
     return { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
   });
+  if (pinkHexActive) reflashVeiledShells(d, 1500);
   if (damageEach > 0) {
     const dealt = dealDamage(d, locked.length * damageEach * d._setMultiplier * foeMultiplier(d));
     if (dealt > 0) emit(d, 'hit', dealt, 'Hex Unlocked!', { slots: locked });
@@ -2327,7 +2394,10 @@ export const duplicateBoardCards = (
     if (opts?.makeSticky) bumpSynergy(d, 'sticky', 1);
     duped += 1;
   }
-  if (duped > 0) emit(d, 'rule', duped, 'Twins!');
+  if (duped > 0) {
+    reflashVeiledShells(d, 1500);
+    emit(d, 'rule', duped, 'Twins!');
+  }
   return duped;
 };
 

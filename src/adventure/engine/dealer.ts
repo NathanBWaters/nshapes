@@ -125,9 +125,11 @@ export const boardVariety = (board: Card[], attrs: AttributeName[]): { sets: num
     for (let u = 0; u < uLen; u++) _bvSelCount[_bvUniq[u]] = 0;
     const sets = new Set<string>();
     const kinds = new Set<string>();
+    const allSame = 's'.repeat(attrs.length);
     for (const set of allSets(board, attrs)) {
       sets.add(set.map(c => kindOf(c, attrs)).sort().join(' '));
-      kinds.add(kindOfSet(set, attrs));
+      const k = kindOfSet(set, attrs);
+      if (k !== allSame) kinds.add(k);
     }
     return { sets: sets.size, kinds: kinds.size };
   }
@@ -138,8 +140,8 @@ export const boardVariety = (board: Card[], attrs: AttributeName[]): { sets: num
   for (let i = 0; i < uLen; i++) {
     const a = _bvUniq[i];
     if (_bvSelCount[a] >= 3) {
+      // Three identical copies form a valid Set on multi-copy decks, but do not add a synthetic 0-diff kind beyond kindsOfSet(attrs) = 2^k - 1
       setsCount++;
-      kindsMask |= 1;
     }
     const row = a * MAX_CARD_CODES;
     for (let j = i + 1; j < uLen; j++) {
@@ -242,6 +244,8 @@ export const sculptRefillCards = (
   const allowedShapes = allowedShapesForBias(bias);
   const allowedNumbers = allowedNumbersForBias(bias);
   const limit = bias.count !== undefined ? Math.max(0, Math.min(drawn.length, Math.round(bias.count))) : drawn.length;
+  const hasColor = ctx.attributes.includes('color');
+  const hasShape = ctx.attributes.includes('shape');
   const hasNumber = ctx.attributes.includes('number');
 
   // Resolve target number for forceNumber or forbid123
@@ -269,11 +273,11 @@ export const sculptRefillCards = (
 
   return drawn.map((orig, idx) => {
     let c = orig;
-    // 1. Apply global banishments to every drawn card
-    if (!allowedColors.includes(c.color)) {
+    // 1. Apply global banishments to every drawn card (strictly gated on active attributes so locked traits are never mutated)
+    if (hasColor && !allowedColors.includes(c.color)) {
       c = { ...c, color: pickFrom(allowedColors, ctx.rng) };
     }
-    if (!allowedShapes.includes(c.shape)) {
+    if (hasShape && !allowedShapes.includes(c.shape)) {
       c = { ...c, shape: pickFrom(allowedShapes, ctx.rng) };
     }
     if (hasNumber && !allowedNumbers.includes(c.number)) {
@@ -287,18 +291,22 @@ export const sculptRefillCards = (
       c = { ...c, number: spreadOrder[idx % spreadOrder.length] };
     }
 
-    // 3. Apply explicit sculpting to up to `limit` cards (strictly constrained by banishments)
+    // 3. Apply explicit sculpting to up to `limit` cards (strictly constrained by active attributes & banishments)
     if (idx < limit) {
       if (bias.triColorHolo) {
-        const triColor = allowedColors[idx % allowedColors.length];
-        c = { ...c, color: triColor, holo: true };
-      } else if (bias.forceColor) {
+        if (hasColor) {
+          const triColor = allowedColors[idx % allowedColors.length];
+          c = { ...c, color: triColor, holo: true };
+        } else {
+          c = { ...c, holo: true };
+        }
+      } else if (hasColor && bias.forceColor) {
         const forcedColor = allowedColors.includes(bias.forceColor)
           ? bias.forceColor
           : pickFrom(allowedColors, ctx.rng);
         c = { ...c, color: forcedColor };
       }
-      if (bias.forceShape) {
+      if (hasShape && bias.forceShape) {
         const forcedShape = allowedShapes.includes(bias.forceShape)
           ? bias.forceShape
           : pickFrom(allowedShapes, ctx.rng);

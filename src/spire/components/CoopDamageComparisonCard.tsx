@@ -9,6 +9,7 @@ import { FighterAvatar } from '@/components/fighters';
 import { PaperRibbon, PaperSticker, PaperSurface } from '@/components/papercraft';
 import type { DamageStory } from '@/adventure/engine/damageStory';
 import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown } from '@/coop/protocol';
+import { formatBigNumber } from '@/utils/bigNumber';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { sfx } from '@/audio';
@@ -73,10 +74,7 @@ const PAD_B = 22;
 const PLOT_W = CHART_W - PAD_L - PAD_R;
 const PLOT_H = CHART_H - PAD_T - PAD_B;
 
-const fmtCompact = (n: number): string => {
-  const v = Math.max(0, Math.round(n));
-  return v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v);
-};
+const fmtCompact = (n: number): string => formatBigNumber(Math.max(0, Math.round(n)), { compactFrom: 1000 });
 
 export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> = ({
   comparison,

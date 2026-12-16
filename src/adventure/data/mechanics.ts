@@ -81,25 +81,25 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["big_hits", "feature", "Big Hits", "lorc/fist",
     "Combine your fighter ability and weapons to land a huge hit.",
-    ["Stack your fighter ability with your Weapon Belt to land big hits.", "Land one hit of 12 or more to earn an extra Star!"],
+    ["Stack your fighter ability with your Weapon Belt to land big hits.", "Land one hit of 300 or more to earn an extra Star!"],
     {
       fightTips: [
-      { title: "Hit hard once", text: "Land a single match that deals 12 or more. Rainbow Charm, Combo, and your weapons all stack.", anchor: "top" },
+      { title: "Hit hard once", text: "Land a single match that deals 300 or more. Rainbow Charm, Combo, and your weapons all stack.", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Fighter ability" }, { icon: "lorc/gems", label: "Weapon belt" }, { icon: "lorc/fist", label: "Hit harder" }] },
       lessons: [
-      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 450 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "450+ in one match" }] } },
+      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 300 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "300+ in one match" }] } },
     ],
-      coach: "Tough hide! Land one big hit: 12 or more.",
+      coach: "Tough hide! Land one big hit: 300 or more.",
       camp: { tab: "armory", label: "Tune your weapons at Camp" },
     }],
   ["power_cards", "feature", "Power & Holo Cards", "lorc/fist",
     "Power Cards (+5) and Holo Cards (+4 & ×1.2) hit much harder.",
-    ["Match a Power Card (+5 base damage) or a shimmering Holo Card (+4 base damage & ×1.2 multiplier) to supercharge your match!", "Match 4 Power, Holo, or Gold cards for an extra Challenge Star!"],
+    ["Match a Power Card (+5 base damage) or a shimmering Holo Card (+4 base damage & ×1.2 multiplier) to supercharge your match!", "Match 5 Power, Holo, or Gold cards for an extra Challenge Star!"],
     {
       fightTips: [
       { title: "Power & Holo Cards", text: "Look for Power Cards (+5) and shimmering Holo Cards (+4 & ×1.2) in the corner of cards — they make any match hit way harder.", anchor: "bottom" },
-      { title: "Bonus hunter", text: "Match 4 Power, Holo, or Gold cards for an extra Challenge Star!", anchor: "top" },
+      { title: "Bonus hunter", text: "Match 5 Power, Holo, or Gold cards for an extra Challenge Star!", anchor: "top" },
     ],
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Match with a +5 Power Card: 6 + 5 = 11 base damage", cards: [{ shape: "squiggle", color: "purple", number: 1, shading: "solid", modifiers: { bonusPoints: 5 } }, c("sp2s"), c("sp3s")] },
       enables: "power",
@@ -149,12 +149,12 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["golden_mole", "threat", "Bling-Digger", "lorc/crown-coin",
     "Gleaming +2 coin cards pop up — chain clean matches to scoop them all!",
-    ["Bling-Digger digs up gleaming +2 coin bonus cards across the board as you play.", "Keep a 4-match Clean Streak without mistakes to pocket every extra coin and earn a Challenge Star!"],
+    ["Bling-Digger digs up gleaming +2 coin bonus cards across the board as you play.", "Scoop up bonus coins and win with 3+ moves left to earn a Challenge Star!"],
     {
       fightTips: [
-      { title: "Bling-Digger & Clean Streak", text: "Match gleaming +2 coin cards for bonus coins, and chain 4 clean matches without mistakes for an extra Star!", anchor: "top" },
+      { title: "Bling-Digger & Spare Moves", text: "Match gleaming +2 coin cards for bonus coins, and win with 3+ moves left for an extra Star!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/brain", label: "Bling-Digger" }, { icon: "lorc/crown-coin", label: "+2 Gleam" }, { icon: "lorc/flat-star", label: "Clean Streak" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/brain", label: "Bling-Digger" }, { icon: "lorc/crown-coin", label: "+2 Gleam" }, { icon: "lorc/flat-star", label: "3+ Moves Left" }] },
       coach: "Gleaming +2 coin cards! Chain clean matches without a slip!",
     }],
   ["timer", "rule", "The Clock", "lorc/stopwatch",
@@ -226,12 +226,12 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["dam_breaker", "feature", "Surge Mastery", "lorc/gear-hammer",
     "Ride Trait Surges for a clean ×2 burst.",
-    ["Dam-Bot Chomp brings a sturdy health bar aboard S.S. Galaxy Noggin — when a Surge adds an extra board feature, every hit doubles (×2)!", "Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 matches during Surges for Challenge Stars!"],
+    ["Dam-Bot Chomp brings a sturdy health bar aboard S.S. Galaxy Noggin — when a Surge adds an extra board feature, every hit doubles (×2)!", "Stack your 5-weapon belt, Evolutions, and Tactical Parries — and collect all 3 pure-shape matches or break Links for Challenge Stars!"],
     {
       fightTips: [
-      { title: "Ride the Surge", text: "Wait for the Surge (+1 Feature · ×2 damage) and score 2 Surge Matches to crack Dam-Bot Chomp for Challenge Stars!", anchor: "top" },
+      { title: "Ride the Surge", text: "Wait for the Surge (+1 Feature · ×2 damage) to crack Dam-Bot Chomp’s heavy health bar fast!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/spark-spirit", label: "Trait Surge ×2" }, { icon: "lorc/flat-star", label: "2 Surge Matches" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/spark-spirit", label: "Trait Surge ×2" }, { icon: "lorc/flat-star", label: "All 3 Shapes" }] },
     }],
   ["high_stakes", "threat", "Double or Nothing", "lorc/imp",
     "Every hit doubles both ways — and time gear weakens.",
@@ -295,7 +295,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["coin_rush", "rule", "Coin Rush", "delapouite/coins-pile",
     "Three alien waves, extra coins for Camp.",
-    ["Three fast alien bazaar waves step right in aboard S.S. Galaxy Noggin, dropping extra coins on every match for your Camp Workshop.", "Beat all three waves fast with 20+ seconds left on the clock to score extra Challenge Stars!"],
+    ["Three fast alien bazaar waves step right in aboard S.S. Galaxy Noggin, dropping extra coins on every match for your Camp Workshop.", "Beat all three waves fast with 30+ seconds left on the clock to score extra Challenge Stars!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/crown", label: "3 Waves" }, { icon: "delapouite/coins-pile", label: "Extra coins" }, { icon: "lorc/stopwatch", label: "30s+ left" }] },
     }],
@@ -399,9 +399,9 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["kraken", "threat", "Tentacle Lock", "delapouite/kraken-tentacle",
     "Wraps one weapon type every 18s — match the locked card to snap it!",
-    ["Admiral Tentacortex wraps 1 random weapon type every 18s (cutting it to a third) and marks a 12-second countdown card, while shuffling the board every 32s.", "Match the marked card to snap the tentacle for ×1.5 damage and trigger 4 Weapon Evolutions for Challenge Stars!"],
+    ["Admiral Tentacortex wraps 1 random weapon type every 18s (cutting it to a third) and marks a 12-second countdown card, while shuffling the board every 32s.", "Match the marked card to snap the tentacle for ×1.5 damage and hold 2 Weapon Evolutions active at once for Challenge Stars!"],
     {
-      demo: { type: "icons", items: [{ icon: "delapouite/kraken-tentacle", label: "Tentacle Lock" }, { icon: "lorc/cycle", label: "32s Shuffle" }, { icon: "lorc/crystal-shine", label: "Evolve ×4" }] },
+      demo: { type: "icons", items: [{ icon: "delapouite/kraken-tentacle", label: "Tentacle Lock" }, { icon: "lorc/cycle", label: "32s Shuffle" }, { icon: "lorc/crystal-shine", label: "2 Evolutions Active" }] },
     }],
   ["world_eater", "threat", "Void-Maw Omega", "lorc/daemon-skull",
     "The board is being eaten.",
@@ -477,7 +477,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["abyss", "threat", "Oracle Chamber", "lorc/third-eye",
     "Hidden cards, shuffles and a short fuse.",
-    ["Octo-Oracle hides 30% of new cards, shuffles every 40 seconds, and plants a 10-second countdown card.", "Trigger 4 Weapon Evolutions to rack up Challenge Stars!"],
+    ["Octo-Oracle hides 30% of new cards, shuffles every 40 seconds, and plants a 10-second countdown card.", "Trigger 3 Weapon Evolutions to rack up Challenge Stars!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/moon", label: "Hidden" }, { icon: "lorc/cycle", label: "Shuffle" }, { icon: "lorc/stopwatch", label: "10s countdown" }] },
     }],
@@ -502,7 +502,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ["Combo: a manual match within 6 seconds of your last one adds a step, +3 base damage each, up to +9. A mistake breaks it.", "Hot Streak: every 3 Combo steps arms your next manual match for +10 base damage and ×1.35 (Echo Matches never steal it)."],
     {
       fightTips: [
-      { title: "Reach Combo 2", text: "Make 2 matches within 6 seconds of each other. Pounce-Bloop hates it — hit Combo 2 for an extra Star!", anchor: "top" },
+      { title: "Reach Combo 4", text: "Chain 4 matches within 6 seconds of each other. Pounce-Bloop hates it — hit Combo 4 for an extra Star!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: "Match under 6s" }, { icon: "lorc/lightning-branches", label: "+3 Combo (up to +9)" }, { icon: "lorc/fireball", label: "Every 3: +10 ×1.35" }] },
       coachMark: { on: "combo", text: "Combo! Keep matching within 6 seconds. Every 3 steps arms your next manual match for +10 & ×1.35." },
@@ -539,10 +539,10 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["fighter_oracle", "fighter", "Axolotl: Big Scoop & Tidal Counter", "caro-asercion/axolotl",
     "Ride the counter-wave and unleash Echo Matches.",
-    ["Big Scoop: every 6th match triggers an Echo Match — full match damage and every on-match effect.", "Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 matches closer."],
+    ["Big Scoop: every 6th manual match triggers an Echo Match — full match damage and every on-match effect.", "Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 matches closer."],
     {
       fightTips: [
-      { title: "Ride the tide", text: "Counter Hydro-Pinch to surge Big Scoop into a free Echo Match and beat the clock for Challenge Stars!", anchor: "top" },
+      { title: "Ride the tide", text: "Counter Hydro-Pinch to surge Big Scoop into a bonus Echo Match and beat the clock for Challenge Stars!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/big-wave", label: "+35% Parry" }, { icon: "caro-asercion/axolotl", label: "Surge Scoop" }, { icon: "lorc/echo-ripples", label: "Echo Match" }] },
       coachMark: { on: "scoop", text: "Big Scoop! Axolotl triggered an Echo Match." },
@@ -637,7 +637,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ],
       demo: { type: "icons", items: [{ icon: "lorc/archery-target", label: "Hit Goal" }, { icon: "lorc/crystal-shine", label: "∞ All Fight" }, { icon: "lorc/power-lightning", label: "Power Up / 1-Shot" }] },
       lessons: [
-      { title: "Pick 1 of 3 Evolutions", body: ["Every weapon in the Armory has 3 distinct Evolutions. Your starter evolution, Marked Column on Blast Powder, is ready right away!", "Tap any weapon in Camp Armory or Level Preview to inspect its Synergy tags and swap between its unlocked Evolutions in one tap."], demo: { type: "icons", items: [{ icon: "lorc/bright-explosion", label: "Blast Powder" }, { icon: "lorc/sparky-bomb", label: "Marked Column" }, { icon: "lorc/crystal-shine", label: "1 of 3 Evos" }] } },
+      { title: "Pick 1 of 3 Evolutions", body: ["Every weapon in the Armory has 3 distinct Evolutions. Your starter evolution, Marked Column on Blast Powder, is ready right away!", "Tap any weapon in Camp Armory or Level Preview to inspect its Synergy tags and swap between its unlocked Evolutions in one tap."], demo: { type: "icons", items: [{ icon: "lorc/bright-explosion", label: "Blast Powder" }, { icon: "lorc/sparky-bomb", label: "Marked Column" }, { icon: "lorc/crystal-shine", label: "1 of 3 Evolutions" }] } },
       { title: "Chase the goal mid-fight", body: ["Every equipped weapon tracks its own goal right on your Weapon Belt (like triggering 3 explosions on Blast Powder for Marked Column).", "When a belt slot glows warm amber, you are one step away from evolving! Tap any belt weapon mid-fight to check its goal."], demo: { type: "icons", items: [{ icon: "lorc/archery-target", label: "Hit Goal" }, { icon: "lorc/power-lightning", label: "Almost Ready" }, { icon: "lorc/crystal-shine", label: "∞ Permanent" }] } },
       { title: "Permanent power-ups & One-Shots", body: ["Permanent evolutions stay active for the entire rest of the fight — and hitting their goal again powers them up to a higher Tier!", "One-Shot evolutions unleash one dramatic game-changing finisher when triggered, then recharge so you can set up another huge turn."] },
     ],
@@ -649,7 +649,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!",
     ["Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 215 Bounties total across the campaign.", "Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "215 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evos & Gear" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "215 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evolutions" }] },
     }],
   ["set_parry", "rule", "Countering", "lorc/sword-clash",
     "Make a match while a foe winds up to shatter their attack for huge Counter damage!",
@@ -669,7 +669,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "Every evolution you pull off raises your EVO Counter by +1 and supercharges your other evolutions!",
     ["At the start of every battle, your EVO Counter begins at 0. Every time any weapon evolves — or powers up again — your EVO Counter climbs by +1 with no upper cap.", "Many evolutions pull straight from your EVO Counter: easier ones add or multiply by it, while harder evolutions square it, cube it, or double and triple your match damage for every EVO!", "Anti-Evo builds can even cash in your EVO Counter or suppress other evolutions to flood the board with Coins, Hearts, Overshields, or permanent Board-Slot Power. Tap the EVO badge anywhere to check how it works!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "+1 Every Evo" }, { icon: "delapouite/sparkles", label: "Powers Other Evos" }, { icon: "lorc/bright-explosion", label: "Uncapped Scaling" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "+1 Each Evolution" }, { icon: "delapouite/sparkles", label: "Powers Evolutions" }, { icon: "lorc/bright-explosion", label: "Uncapped Scaling" }] },
     }],
 ];
 

@@ -80,13 +80,17 @@ export const activeChallengeTogglesFor = (save: Partial<Pick<AdventureSave, 'act
   save.activeChallengeToggles?.[levelId] ?? [];
 
 export const levelStarsEarned = (save: ChallengeSave, level: Pick<LevelDef, 'id' | 'challenges' | 'rules'>): number => {
+  const max = levelMaxStars(level);
+  const rawStored = save.stars[level.id] ?? 0;
+  const safeStored = Number.isFinite(rawStored) ? Math.max(0, Math.floor(rawStored)) : 0;
   const chs = levelChallengesOf(level);
   const doneIds = save.completedChallenges?.[level.id];
   if (doneIds?.length && chs.length > 0) {
     const doneSet = new Set(doneIds);
-    return chs.reduce((acc, c) => (doneSet.has(c.id) ? acc + c.stars : acc), 0);
+    const challengeSum = chs.reduce((acc, c) => (doneSet.has(c.id) ? acc + c.stars : acc), 0);
+    return Math.min(max, Math.max(challengeSum, safeStored));
   }
-  return Math.max(0, save.stars[level.id] ?? 0);
+  return max > 0 ? Math.min(max, safeStored) : safeStored;
 };
 export const isLevelMastered = (save: ChallengeSave, level: Pick<LevelDef, 'id' | 'challenges' | 'rules'>): boolean => {
   const max = levelMaxStars(level);
@@ -502,13 +506,19 @@ export const applyLevelResult = (
   const validChallengeMap = new Map(levelChallenges.map(c => [c.id, c]));
   const prevCompletedIds = completedChallengesFor(save, level.id).filter(id => validChallengeMap.has(id));
   const rawPrevStars = save.stars[level.id] ?? 0;
-  const previousStars = prevCompletedIds.length > 0
-    ? prevCompletedIds.reduce((s, id) => s + (validChallengeMap.get(id)?.stars ?? 0), 0)
-    : Number.isFinite(rawPrevStars) ? Math.max(0, Math.floor(rawPrevStars)) : 0;
+  const safeRawPrevStars = Number.isFinite(rawPrevStars) ? Math.max(0, Math.floor(rawPrevStars)) : 0;
+  const prevChallengeSum = prevCompletedIds.reduce((s, id) => s + (validChallengeMap.get(id)?.stars ?? 0), 0);
+  const maxForLevel = levelMaxStars(level);
+  const previousStars = maxForLevel > 0
+    ? Math.min(maxForLevel, Math.max(prevChallengeSum, safeRawPrevStars))
+    : Math.max(prevChallengeSum, safeRawPrevStars);
   const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
   const tailwindActive = Boolean(opts?.tailwindActive ?? run?.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save)));
   const cleared = Boolean(opts?.cleared ?? (run ? (run.status === 'won' || (run.status !== 'lost' && stars > 0)) : stars > 0));
-  const effectiveStars = cleared ? applyTailwindStarCap(stars, tailwindActive) : 0;
+  const clampedStars = Number.isFinite(stars)
+    ? Math.min(maxForLevel > 0 ? maxForLevel : 3, Math.max(0, Math.floor(stars)))
+    : 0;
+  const effectiveStars = cleared ? applyTailwindStarCap(clampedStars, tailwindActive) : 0;
 
   const nextConsecutiveLosses: Record<string, number> = { ...(save.consecutiveLosses ?? {}) };
   if (cleared) delete nextConsecutiveLosses[level.id];

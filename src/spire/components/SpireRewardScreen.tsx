@@ -13,6 +13,7 @@ import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { formatBigNumber } from '@/utils/bigNumber';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
@@ -223,10 +224,6 @@ const SpireRewardScreen: React.FC<Props> = ({
   const inspectedOffer = reward.weaponOptions.find(o => o.weaponId === inspectWeaponId);
   const inspectedHeldLv = inspectedOffer && run.weapons.includes(inspectedOffer.weaponId) ? (run.weaponLevels[inspectedOffer.weaponId] ?? 1) : undefined;
   const inspectedIsUpgrade = Boolean(inspectedOffer && inspectedHeldLv !== undefined && inspectedHeldLv < MAX_WEAPON_LEVEL);
-  const inspectedUpgradeToLevel =
-    inspectedIsUpgrade && inspectedOffer && inspectedHeldLv !== undefined
-      ? Math.min(MAX_WEAPON_LEVEL, Math.max(inspectedOffer.level, inspectedHeldLv + 1))
-      : undefined;
   const inspectedWeapon = inspectedOffer ? offerWeapons[inspectedOffer.weaponId] : undefined;
 
   const baseCta = getCoopReadyCta(isFinalAct3Win ? undefined : coopReady, {
@@ -264,8 +261,8 @@ const SpireRewardScreen: React.FC<Props> = ({
     if (timeLeftSec !== undefined) {
       tiles.push({ key: 'timer', testID: 'spire-reward-time-left', label: 'TIMER', value: formatRemainingTimeLeft(timeLeftSec) });
     }
-    tiles.push({ key: 'dpm', label: 'DPM', value: String(reward.dpm) });
-    tiles.push({ key: 'bighit', label: 'BIG HIT', value: String(reward.biggestHit), hot: reward.biggestHit >= 25 });
+    tiles.push({ key: 'dpm', label: 'DPM', value: formatBigNumber(reward.dpm, { compactFrom: 10_000 }) });
+    tiles.push({ key: 'bighit', label: 'BIG HIT', value: formatBigNumber(reward.biggestHit, { compactFrom: 10_000 }), hot: reward.biggestHit >= 25 });
     return tiles;
   }, [reward.coinsEarned, reward.dpm, reward.biggestHit, timeLeftSec]);
 
@@ -651,7 +648,6 @@ const SpireRewardScreen: React.FC<Props> = ({
                 <WeaponExplainer
                   weapon={inspectedWeapon}
                   build={{ level: inspectedIsUpgrade && inspectedHeldLv !== undefined ? inspectedHeldLv : (inspectedOffer?.level ?? 1), tuning: {} }}
-                  upgradeToLevel={inspectedUpgradeToLevel}
                   badge={inspectedIsUpgrade ? 'Upgrade Preview' : 'Preview'}
                   defaultOpen
                   evolutionMode="preview"

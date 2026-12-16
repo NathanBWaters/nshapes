@@ -18,6 +18,7 @@ import {
 } from '@/adventure/dailySeed';
 import { charmWeapons, resolveLegacyWeapon } from '@/adventure/data/armory';
 import { LEVELS, SIDE_PATHS, getLevel } from '@/adventure/data/levels';
+import { levelMaxStars } from '@/adventure/data/levelChallenges';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { parryCounterMeta } from '@/adventure/data/parry';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
@@ -150,7 +151,7 @@ describe('Historical Progression, Save, Migration, Codec, Storage & Wardrobe Bug
           const recordedStars = res.save.stars[lvl.id] ?? 0;
           expect(Number.isInteger(recordedStars)).toBe(true);
           expect(recordedStars).toBeGreaterThanOrEqual(0);
-          expect(recordedStars).toBeLessThanOrEqual(3);
+          expect(recordedStars).toBeLessThanOrEqual(Math.max(3, levelMaxStars(lvl)));
           expect(Number.isFinite(res.save.coins)).toBe(true);
           expect(res.save.coins).toBeGreaterThanOrEqual(0);
           expect(Number.isFinite(res.save.lifetimeCoins)).toBe(true);

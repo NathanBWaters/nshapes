@@ -127,7 +127,7 @@ export interface CoopFightSnapshot {
   fightId: string; nodeId: string; foeName: string; bossHp: number; bossMaxHp: number;
   waveIndex: number; totalWaves: number; waveMaxHps?: number[]; waveFoeNames?: string[];
   moveLimit?: number; movesExhaustedByPlayer?: Record<string, boolean>; levelId?: string; activeFighterIds?: string[];
-  startedAt: number; endedAt?: number; timerSec: number; timerRemainingMs?: number; timerUpdatedAt?: number; serverNow?: number;
+  startedAt: number; endedAt?: number; timerSec: number; initialTimerSec?: number; timerRemainingMs?: number; timerUpdatedAt?: number; serverNow?: number;
   parryPhase: CoopParryPhase; parryMsLeft: number; parryDurationMs: number; parryStallsUsed: number;
   parryByPlayer?: Record<string, CoopParryPhase>; boardHasCounter: Record<string, boolean>; fairnessStalled: boolean;
   synergy: CoopSynergyCounters; damageByPlayer: Record<string, number>; damageTimeline?: CoopDamageTimelinePoint[];

@@ -283,11 +283,20 @@ export const useCoopAdventure = ({
         handleKickedByHost(err.message);
         return;
       }
+      if (err.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
+        const failedCode = clientRef.current?.getRoomCode() ?? null;
+        if (failedCode) sessionStore.clear(failedCode);
+        disposeClient();
+        setClientStatus('idle');
+        setRoomCode(null);
+        setErrorMessage(toFriendlyError(err.message, 'That co-op room was not found. Double-check the code or create a new room.'));
+        return;
+      }
       setErrorMessage(toFriendlyError(err.message));
     });
     clientRef.current = client;
     return client;
-  }, [clientRef, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setErrorMessage]);
+  }, [clientRef, disposeClient, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setErrorMessage, setRoomCode, snapshotRef]);
 
   const createRoom = useCallback(async () => {
     if (creating) return;
@@ -311,9 +320,8 @@ export const useCoopAdventure = ({
     const stored = sessionStore.load(normalized);
     disposeClient();
     const client = ensureClient(stored);
-    setRoomCode(normalized);
-    client.connect(normalized, { mode: 'adventure', playerId: stored?.playerId, sessionToken: stored?.sessionToken ?? undefined, name: playerNameRef.current, fighter: fighterRef.current });
-  }, [disposeClient, ensureClient, setErrorMessage, setRoomCode]);
+    client.connect(normalized, { mode: 'adventure', playerId: stored?.playerId, sessionToken: stored?.sessionToken ?? undefined, name: playerNameRef.current, fighter: fighterRef.current, joinOnly: true });
+  }, [disposeClient, ensureClient, setErrorMessage]);
 
   useEffect(() => {
     const normalized = normalizeCoopRoomCode(initialCoopCode);

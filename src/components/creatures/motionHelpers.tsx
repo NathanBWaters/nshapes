@@ -6,6 +6,7 @@ import Animated, {
 import { Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE, HIT, type SpringSpec, geometricShakeKeyframes } from '@/utils/motion';
 
 type TimingCfg = { duration: number; easing?: typeof EASE.enter };
@@ -57,13 +58,14 @@ export const ClockDriver: React.FC<{ clockSec: SharedValue<number>; active: bool
   }
 );
 
-/** Battery-safe GPU-only breathing style for lightweight portraits (gated on `useAppActive`). */
+/** Battery-safe GPU-only breathing style for lightweight portraits (gated on `useAppActive` & `useReducedMotion`). */
 export function useLightweightBreathStyle(
   enabled: boolean, phaseShare: number, breathCycleMs: number, breathIntensity: number, size: number, minHalfCycleMs = 300
 ): StyleProp<ViewStyle> {
   const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const breath = useSharedValue(0);
-  const active = enabled && appActive;
+  const active = enabled && appActive && !reducedMotion;
 
   useEffect(() => {
     if (!active) { cancelAnimation(breath); breath.value = 0; return; }

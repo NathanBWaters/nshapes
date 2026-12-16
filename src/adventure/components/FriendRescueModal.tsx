@@ -33,7 +33,6 @@ import { FighterPassivesList } from './SharedCards';
 import { HubPlate, NO_INSETS, Rise, cancelAll, insetStitchStyle } from './storybookChrome';
 import { DARK, INK, PopIn } from './ui';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export const RESCUE_OFFER_LIMIT = 3;
 
 const KEY_SLIDE_MS = MS.move;
@@ -153,20 +152,20 @@ const RescuePickerCard: React.FC<{
 
   return (
     <PopIn delay={staggerDelay(index, count, STAGGER.card)}>
-      <AnimatedPressable
-        testID={`rescue-option-${f.name}`}
-        onPress={() => onSelect(f.name)}
-        onPressIn={() => { pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }); }}
-        onPressOut={() => { pressed.value = withSpring(0, SPRING.snappy); }}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isSelected }}
-        accessibilityLabel={`Select ${f.name} to rescue: ${f.summary}`}
-        style={cardAnimStyle}
-      >
+      <Animated.View style={cardAnimStyle}>
         <View style={[st.nb3PickerCard, isSelected && st.cardSelectedSurface]}>
           <HubPlate kind={isSelected ? 'cardEquipped' : 'cardCream'} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
           <View style={st.cardSurfaceContent}>
-            <View style={st.cardTop}>
+            <Pressable
+              testID={`rescue-option-${f.name}`}
+              onPress={() => onSelect(f.name)}
+              onPressIn={() => { pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }); }}
+              onPressOut={() => { pressed.value = withSpring(0, SPRING.snappy); }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`Select ${f.name} to rescue: ${f.summary}`}
+              style={st.cardTop}
+            >
               <View style={[st.cageThumb, isSelected && st.cageThumbSelected]}>
                 <Animated.View style={portraitLeanStyle}>
                   <LivingBreath seedKey={`rescue-pick-${f.name}`} size={52}>
@@ -184,7 +183,7 @@ const RescuePickerCard: React.FC<{
                 </View>
                 <Text style={st.cardBlurb} testID={`rescue-summary-${f.name}`}>{f.summary}</Text>
               </View>
-            </View>
+            </Pressable>
             <View style={st.detailsBar}>
               <TouchableOpacity
                 testID={`rescue-details-toggle-${f.name}`}
@@ -200,7 +199,7 @@ const RescuePickerCard: React.FC<{
             {detailsOpen && <FighterPassivesList fighter={f.name} compact itemTestIdPrefix="rescue-passive" />}
           </View>
         </View>
-      </AnimatedPressable>
+      </Animated.View>
     </PopIn>
   );
 };
@@ -319,6 +318,10 @@ const RescueCelebration: React.FC<{
     timers.current.forEach(clearTimeout);
     timers.current = [];
     if (reduced) {
+      cancelAll(keyT, keyRot, keyO, barsT, barsO, lockT, lockWiggle, lockO, ringScale, ringO, heroY, heroScaleY, unlockingO, unlockingY);
+      keyO.value = 0; barsO.value = 0; lockO.value = 0; ringO.value = 0; unlockingO.value = 0;
+      heroY.value = 0; heroScaleY.value = 1;
+      setFreed(true);
       heroO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
       band.cue('friendRescued');
       void triggerHaptic?.('success');

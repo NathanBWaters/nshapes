@@ -26,7 +26,7 @@ export const formatStatDelta = (unit: StatUnit, delta: number): string => {
   const abs = tidy(Math.abs(delta));
   if (unit === '%') return `${sign}${num(abs)}%`;
   if (unit === 's') return `${sign}${num(abs)}s`;
-  if (unit === 'dmg') return `${sign}${num(abs)} dmg`;
+  if (unit === 'dmg') return `${sign}${num(abs)} damage`;
   if (unit === '×') return `${sign}×${num2(abs)}`;
   return `${sign}${count(abs)}`;
 };

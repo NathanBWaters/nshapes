@@ -107,7 +107,7 @@ const BountyCard: React.FC<BountyCardProps> = ({
             <StitchedButton testID={`bounty-equip-${b.id}`} onPress={onEquipPress} variant={isSwapping ? 'cream' : 'gold'} size="sm" label={isSwapping ? 'Cancel' : 'Equip'} accessibilityLabel={`Equip ${reqW?.name ?? b.requiresWeapon}`} />
           )}
           {!done && b.requiresWeapon && isOnBelt && (
-            <View style={st.onBeltMark} accessibilityLabel={`${reqW?.name ?? 'Weapon'} equipped on belt`}><Text style={st.onBeltText}>✓</Text></View>
+            <View testID={`bounty-equipped-${b.id}`} style={st.onBeltMark} accessibilityLabel={`${reqW?.name ?? 'Weapon'} equipped on belt`}><Text style={st.onBeltText}>Equipped</Text></View>
           )}
           {!done && b.requiresWeapon && !reqWeaponOwned && (
             <View style={st.lockedMark} accessibilityLabel="Unlock Mystery Weapon first"><Icon name="lorc/padlock" size={14} color={TONE.tradeoff} noShadow /></View>
@@ -248,8 +248,8 @@ const st = StyleSheet.create({
   desc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16, flexShrink: 1 },
   claimedPill: { backgroundColor: PAPER.teal, borderRadius: 999, borderWidth: 1, borderColor: PAPER.tealDark, paddingHorizontal: 7, paddingVertical: 1.5, flexShrink: 0 },
   claimedText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
-  onBeltMark: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#E1F3EE', borderWidth: 1.5, borderColor: PAPER.teal, alignItems: 'center', justifyContent: 'center' },
-  onBeltText: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.teal },
+  onBeltMark: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, backgroundColor: '#E1F3EE', borderWidth: 1.25, borderColor: PAPER.teal, alignItems: 'center', justifyContent: 'center' },
+  onBeltText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.2 },
   lockedMark: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#FBF0C9', borderWidth: 1.25, borderColor: PAPER.goldDark, alignItems: 'center', justifyContent: 'center' },
   prereqBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FBF0C9', borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.goldDark, paddingHorizontal: 9, paddingVertical: 5 },
   prereqText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: TONE.tradeoff, lineHeight: 15 },

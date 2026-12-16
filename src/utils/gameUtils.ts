@@ -165,6 +165,21 @@ export const shuffleArray = <T>(array: T[]): T[] => {
   return newArray;
 };
 
+// Check whether a board contains at least one valid 3-card Set for the active attributes
+const boardHasValidSet = (board: readonly Card[], activeAttributes: AttributeName[]): boolean => {
+  const n = board.length;
+  for (let i = 0; i < n - 2; i++) {
+    for (let j = i + 1; j < n - 1; j++) {
+      for (let k = j + 1; k < n; k++) {
+        if (isValidCombination([board[i], board[j], board[k]], activeAttributes).isValid) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+};
+
 // Generate a set of cards for the game board
 // Note: Card modifiers (health, bombs, etc.) are applied by the enemy system, not randomly
 export const generateGameBoard = (
@@ -177,7 +192,22 @@ export const generateGameBoard = (
   const deck = shuffleArray(createDeck(activeAttributes));
 
   // Take the first 'size' cards for the board
-  return deck.slice(0, size);
+  const board = deck.slice(0, size);
+
+  // Guarantee at least one valid Set on the initial deal whenever the deck has spare cards
+  if (board.length >= 3 && deck.length > board.length && !boardHasValidSet(board, activeAttributes)) {
+    const a = board[0];
+    const b = board[1];
+    for (let r = board.length; r < deck.length; r++) {
+      if (isValidCombination([a, b, deck[r]], activeAttributes).isValid) {
+        const swapIdx = 2 + Math.floor(Math.random() * (board.length - 2));
+        board[swapIdx] = deck[r];
+        break;
+      }
+    }
+  }
+
+  return board;
 };
 
 export interface TrioEvoValidationResult {

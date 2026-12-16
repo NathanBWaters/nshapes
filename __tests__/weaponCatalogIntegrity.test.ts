@@ -1,7 +1,15 @@
 /** Canonical Weapon Catalog, Entropy PRNG, Whole-Stat Determinism, Role Sharpening, and Growth/Copy Integrity Tests. */
+import fs from 'fs';
+import path from 'path';
 import { FREE_PLAY_ONLY_DEFINITIONS, LEGACY_WEAPON_RARITY, SHARED_WEAPONS, WEAPONS } from '@/utils/gameDefinitions';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
 import { ALL_ARMORY_WEAPON_IDS, FREE_PLAY_ONLY_WEAPONS, armoryBaseWeapon, getArmoryWeapon, weaponRuleSource } from '@/adventure/data/armory';
+import { WEAPON_EVOLUTIONS } from '@/adventure/data/weaponEvolutions';
+import { LEVEL_BRIEFS, MECHANIC_VISUAL_DEFAULTS } from '@/adventure/data/levelBriefs';
+import { FIGHTERS } from '@/adventure/data/fighters';
+import { LEVEL_CHALLENGES } from '@/adventure/data/levelChallenges';
+import { MECHANICS } from '@/adventure/data/mechanics';
+import { resetDevOverrides, setDevOverrides } from '@/adventure/engine/devOverrides';
 import {
   WEAPON_CADENCE, WEAPON_CATALOG, WEAPON_CATALOG_LIST, bracketParam, exportWeaponParameterTable, getWeaponCatalogEntry,
 } from '@/adventure/data/weapons/catalog';
@@ -198,5 +206,110 @@ describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardr
       if (/duration|\+\d+s/i.test(text) || BANNED_JARGON.test(text)) violations.push(`upgrade:evolution_lab(t=${tier}) -> ${text}`);
     }
     expect(violations).toEqual([]);
+  });
+
+  it('keeps all 207 evolutions free of banned abbreviations, heart glyphs, and "free Echo Match" copy', () => {
+    const EVO_BANNED = /\bdmg\b|(?<!\{)\bevos?\b(?!\})|♥|\b(same-#|1-diff)\b|\bTri\b|\boverheal\w*|\bfree\s+(?:Echo\s+)?Match/i;
+    const violations: string[] = [];
+    for (const evo of WEAPON_EVOLUTIONS) {
+      for (const field of ['tagline', 'shortVerb', 'conditionText'] as const) {
+        const text = evo[field];
+        if (text && EVO_BANNED.test(text)) {
+          violations.push(`${evo.id}.${field} -> ${text}`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps Level 1-7 Big Hits target aligned across challenges, mechanics, and briefs and keeps public HTML free of stale counts/retired systems', () => {
+    const bigHit = LEVEL_CHALLENGES['1-7'].find(c => c.id === '1-7:big-hit');
+    expect(bigHit?.condition).toEqual({ kind: 'bigHit', n: 300 });
+    expect(LEVEL_BRIEFS['1-7'].sentence).toContain('300+');
+    expect(LEVEL_BRIEFS['1-7'].badgeText).toBe('300+');
+    expect(MECHANIC_VISUAL_DEFAULTS.big_hits.badgeText).toBe('300+');
+    expect(MECHANICS.big_hits.body.join(' ')).toContain('300');
+    expect(MECHANICS.big_hits.coach).toContain('300');
+
+    const htmlFiles = [
+      'public/guide/index.html',
+      'public/about/index.html',
+      'public/support.html',
+      'public/privacy.html',
+      'public/games-like-balatro/index.html',
+      'public/pattern-matching-roguelike/index.html',
+    ];
+    const UNIFIED_META_PITCH =
+      'Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.';
+    const STALE_HTML_RE = /skill webs?|skill nodes?|59 (?:Campaign|hand-crafted|handcrafted|campaign|Adventure)|59-stage|60\+?\s+(?:Armory\s+)?[Ww]eapons|180\+?\s+(?:bespoke\s+)?(?:[Ww]eapon\s+)?[Ee]volutions|58 (?:free |Style Store )?cosmetics|2(?:–|-|&ndash;)4(?:P| [Pp]layer)|up to 3 friends|\bGrudge\b|Keen Eye|Phoenix Pyre|Training Lab|2× Stagger/;
+    const staleHits: string[] = [];
+    for (const rel of htmlFiles) {
+      const content = fs.readFileSync(path.resolve(__dirname, '..', rel), 'utf8').split(UNIFIED_META_PITCH).join('');
+      const m = content.match(STALE_HTML_RE);
+      if (m) staleHits.push(`${rel}: ${m[0]}`);
+    }
+    expect(staleHits).toEqual([]);
+  });
+
+  it('keeps Camp fighter archetype subtitles cleanly Title-Cased and aligned with each fighter summary', () => {
+    for (const fighter of FIGHTERS) {
+      const blurbPrefix = fighter.blurb.split(':')[0]?.trim() ?? '';
+      const summaryPrefix = fighter.summary.split(':')[0]?.trim() ?? '';
+      // Camp.tsx capitalizes space-separated words only, so hyphenated words must already use Title Case after hyphens.
+      expect(blurbPrefix).not.toMatch(/-[a-z]/);
+      expect(blurbPrefix.toLowerCase()).toContain(summaryPrefix.toLowerCase());
+    }
+  });
+
+  it('keeps untuned Lv 1–5 weapon damage stats clean (no "3.5 damage" / "22.5" drift) and formats quarter-seconds honestly', () => {
+    const ALLOWED_FRACTIONAL_DMG = new Set(['card-lasso:perCard', 'snowball:step']);
+    const violations: string[] = [];
+    for (const id of ALL_ARMORY_WEAPON_IDS) {
+      const base = armoryBaseWeapon(id)!;
+      let prevVals: Record<string, number> | null = null;
+      for (let lv = 1; lv <= 5; lv++) {
+        const lines = weaponStatLines(base, { level: lv, tuning: {} });
+        const curVals: Record<string, number> = {};
+        for (const l of lines) {
+          curVals[l.key] = l.value;
+          if (l.unit === 'dmg' && !Number.isInteger(l.value) && !ALLOWED_FRACTIONAL_DMG.has(`${id}:${l.key}`)) {
+            violations.push(`${id} Lv${lv} ${l.key}=${l.value}`);
+          }
+          if (/\bSet\b|\bSets\b/.test(l.label)) {
+            violations.push(`${id} label uses Set: ${l.label}`);
+          }
+        }
+        if (prevVals && lines.length > 0) {
+          for (const l of lines) {
+            if (curVals[l.key] < prevVals[l.key]) violations.push(`${id} Lv${lv - 1}->Lv${lv} regressed ${l.key}`);
+          }
+          if (id === 'flint-spark' && !lines.some(l => curVals[l.key] > prevVals![l.key])) {
+            violations.push(`${id} Lv${lv - 1}->Lv${lv} upgraded zero stats`);
+          }
+        }
+        prevVals = curVals;
+      }
+    }
+    expect(violations).toEqual([]);
+    expect(getArmoryWeapon('flint-spark', { 'flint-spark': { level: 2, tuning: {} } })!.shortDescription).not.toContain('3.5');
+    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 2, tuning: {} } })!.shortDescription).toContain('1.25s');
+    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 4, tuning: {} } })!.shortDescription).toContain('1.75s');
+    expect(formatStat('s', 1.25)).toBe('1.25s');
+    expect(formatStat('s', 1.75)).toBe('1.75s');
+  });
+
+  it('wires __DEV__ getEffectiveWeaponStats overrides through weaponStatLines, weaponValues, and getArmoryWeapon', () => {
+    resetDevOverrides();
+    try {
+      const base = armoryBaseWeapon('blast-powder')!;
+      expect(weaponValues(base, { level: 1, tuning: {} }).explosionChance).toBe(20);
+      setDevOverrides({ weapons: { 'blast-powder': { explosionChance: 55 } } });
+      expect(weaponValues(base, { level: 1, tuning: {} }).explosionChance).toBe(55);
+      expect(weaponStatLines(base, { level: 1, tuning: {} }).find(l => l.key === 'explosionChance')?.value).toBe(55);
+      expect(getArmoryWeapon('blast-powder')!.description).toContain('55%');
+    } finally {
+      resetDevOverrides();
+    }
+    expect(getArmoryWeapon('blast-powder')!.description).toContain('20%');
   });
 });

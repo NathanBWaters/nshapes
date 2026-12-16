@@ -121,7 +121,7 @@ const ALL_ENEMY_SPECS: readonly EnemyContractSpec[] = [
   },
   {
     id: 'Junk Rat', factory: createJunkRat, name: 'Junk-Worm', legacyName: 'Junk Rat',
-    tier: 1, icon: 'delapouite/rabbit',
+    tier: 1, icon: 'lorc/mouse',
     effects: { dudChance: 4 },
     passingStats: { maxStreak: 4 },
     defeatCases: [

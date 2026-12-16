@@ -108,7 +108,7 @@ const HighlightStageModal: React.FC<Props> = ({
                 tone="gold"
                 icon="lorc/bright-explosion"
                 eyebrow={`HIGHLIGHT REPLAY${stepLabel ? ` · ${stepLabel}` : ''} · ${reducedMotion ? 'STATIC' : `${speed}×`}`}
-                title={`${activeSnapshot.entry.damage} dmg vs ${activeSnapshot.foeName}`}
+                title={`${activeSnapshot.entry.damage.toLocaleString()} damage vs ${activeSnapshot.foeName}`}
                 onClose={onClose}
                 closeTestID="highlight-close"
               />

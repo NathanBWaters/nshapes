@@ -340,12 +340,13 @@ export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
   if (weapons.length === 0) return null;
 
   const avail = Math.max(120, (width > 0 ? width : 360) - 20 - reservedRightPx);
-  const boxSize = Math.max(28, Math.min(targetSlotBoxForCount(weapons.length), Math.floor((avail - GAP * (weapons.length - 1)) / weapons.length)));
-  const iconSize = Math.max(16, Math.min(35, boxSize - 11));
+  const gap = weapons.length >= 6 && avail < 185 ? 3 : weapons.length >= 6 && avail < 225 ? 4 : GAP;
+  const boxSize = Math.max(22, Math.min(targetSlotBoxForCount(weapons.length), Math.floor((avail - gap * (weapons.length - 1)) / weapons.length)));
+  const iconSize = Math.max(14, Math.min(35, boxSize - 10));
   const fxEnabled = effects ?? !reduced;
 
   return (
-    <View style={st.belt} testID="gear-belt">
+    <View style={[st.belt, gap !== GAP && { gap }]} testID="gear-belt">
       {weapons.map(w => (
         <BeltItem
           key={w.id} weapon={w} evo={evoByWeapon.get(w.id)} boxSize={boxSize} iconSize={iconSize}

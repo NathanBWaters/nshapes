@@ -3,7 +3,7 @@
  * Reuses Adventure's `UPGRADES`, `WeaponExplainer.tsx`, `WeaponOfferRow` / `UpgradeOfferRow`, and `spireUi`.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
@@ -25,11 +25,12 @@ import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponUpgradeCelebration, WeaponUpgradePreviewStrip } from '@/adventure/components/WeaponUpgradeDelta';
 import { UpgradeOfferRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
-import { Heart, INK } from '@/adventure/components/ui';
+import { Heart } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { buildSpireWeaponBuilds, clashesWithBelt, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
+import { coopShopGiftWeaponCost } from '../engine/coopHelpers';
 import { countShopLocks, MAX_SHOP_LOCKS, MAX_SUMMIT_WEAPONS, maxSpireUpgradeTier } from '../engine/runState';
 import type { SpireCoopShopConfig, SpireRun, SpireShopState } from '../types';
 import SpireBeltBar from './SpireBeltBar';
@@ -71,6 +72,8 @@ const SpireShop: React.FC<Props> = ({
   coopShop,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW > 0 && winW < 400;
   const [inspectWeaponId, setInspectWeaponId] = useState<string | null>(null);
   const [pickingForge, setPickingForge] = useState(false);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
@@ -130,10 +133,13 @@ const SpireShop: React.FC<Props> = ({
         disabled={atCap}
         onPress={() => { sfx('click'); opts.onPress(); }}
         accessibilityRole="button"
-        accessibilityLabel={opts.locked ? 'Unlock item' : 'Lock item for next shop'}
+        accessibilityLabel={opts.locked ? 'Release held item' : 'Hold item for next shop'}
         style={[st.lockBtn, opts.locked && st.lockBtnActive, atCap && st.buyBtnDisabled]}
       >
-        <Icon name="lorc/padlock" size={14} color={opts.locked ? COLORS.canvasWhite : INK} />
+        <Icon name="lorc/padlock" size={11} color={opts.locked ? COLORS.canvasWhite : PAPER.inkMuted} noShadow />
+        <Text style={[st.lockBtnLabel, opts.locked && st.lockBtnLabelActive]} numberOfLines={1}>
+          {opts.locked ? 'HELD' : 'HOLD'}
+        </Text>
       </SpireTactilePressable>
     );
   };
@@ -177,21 +183,14 @@ const SpireShop: React.FC<Props> = ({
   return (
     <View style={spireUiStyles.rootWalnut} testID="spire-shop">
       <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubBg} slice={NB3_SUMMIT_SLICES.hubBg.slice} edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth} />
-      <ScrollView ref={shopScrollRef} contentContainerStyle={st.body}>
+      <View style={st.scrollHost}>
+        <ScrollView ref={shopScrollRef} style={spireUiStyles.flexOne} contentContainerStyle={st.body}>
         <View style={st.headerStrip}>
           <View style={st.headerTitleGroup}>
             <View style={st.coinIconBox}>
               <CoinIcon size={24} style={spireUiStyles.fullImg} />
             </View>
-            <Text style={st.title} numberOfLines={1}>Merchant’s Tent</Text>
-            {lockedCount > 0 && (
-              <SpireStatPop value={lockedCount}>
-                <View style={st.lockSummary} testID="spire-shop-lock-count">
-                  <Icon name="lorc/padlock" size={11} color={PAPER.skyBanner} noShadow />
-                  <Text style={st.lockSummaryText}>{`${lockedCount}/${MAX_SHOP_LOCKS}`}</Text>
-                </View>
-              </SpireStatPop>
-            )}
+            <Text style={[st.title, isNarrow && st.titleCompact]} numberOfLines={1}>Merchant’s Tent</Text>
           </View>
           <View style={st.headerActions}>
             {!coopShop && <SpotlightHelpButton tourId="spire_shop_intro" compact dark testID="spire-shop-help-btn" />}
@@ -251,6 +250,14 @@ const SpireShop: React.FC<Props> = ({
               <View style={st.secHead}>
                 <View style={st.secTitleRow}>
                   <PaperRibbon tone="gold" size="xs" notches="right" label="ARMORY WARES" />
+                  {lockedCount > 0 && (
+                    <SpireStatPop value={lockedCount}>
+                      <View style={st.lockSummary} testID="spire-shop-lock-count">
+                        <Icon name="lorc/padlock" size={11} color={PAPER.skyBanner} noShadow />
+                        <Text style={st.lockSummaryText}>{`Held ${lockedCount}/${MAX_SHOP_LOCKS}`}</Text>
+                      </View>
+                    </SpireStatPop>
+                  )}
                   {beltFull && (
                     <View style={spireUiStyles.fullPill} testID="spire-shop-belt-full">
                       <Text style={spireUiStyles.fullPillText}>{`BELT ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`}</Text>
@@ -266,19 +273,22 @@ const SpireShop: React.FC<Props> = ({
                 <View style={st.gap8}>
                   {shop.weapons.map((offer, i) => {
                     const heldLv = run.weapons.includes(offer.weaponId) ? (run.weaponLevels[offer.weaponId] ?? 1) : undefined;
-                    const isMaxed = !offer.sold && !giftingWeapons && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL;
+                    const giftQuote = giftingWeapons ? coopShopGiftWeaponCost(run, offer) : null;
+                    const isGiftMaxedUpgrade = Boolean(giftingWeapons && !offer.sold && !giftQuote);
+                    const isMaxed = !offer.sold && ((!giftingWeapons && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL) || isGiftMaxedUpgrade);
                     const isUpgrade = !offer.sold && !giftingWeapons && heldLv !== undefined && !isMaxed;
                     const targetLv = heldLv !== undefined ? Math.min(MAX_WEAPON_LEVEL, Math.max(offer.level, heldLv + 1)) : offer.level;
                     const baseWeapon = armoryBaseWeapon(offer.weaponId);
                     const needsSwap = !offer.sold && !giftingWeapons && beltFull && !isUpgrade && !isMaxed;
                     const w = getArmoryWeapon(offer.weaponId, { [offer.weaponId]: { level: offer.level, tuning: {} } });
                     if (!w) return null;
-                    const afford = !offer.sold && !isMaxed && run.coins >= offer.price;
+                    const displayPrice = giftingWeapons && giftQuote ? giftQuote.cost : offer.price;
+                    const afford = !offer.sold && !isMaxed && run.coins >= displayPrice;
                     const synergyAttrs = offer.sold || isUpgrade || isMaxed ? [] : spireWeaponSynergyOverlap(run, offer.weaponId);
                     const clashes = offer.sold || isUpgrade || isMaxed ? [] : clashesWithBelt(run.weapons, offer.weaponId);
                     const badges: OfferBadge[] = [];
-                    if (giftingWeapons && !offer.sold) badges.push({ icon: 'delapouite/present', text: `GIFT → ${target.name.toUpperCase()}`, bg: '#0F766E' });
-                    if (offer.locked && !offer.sold) badges.push({ text: 'LOCKED', bg: '#2563EB' });
+                    if (giftingWeapons && !offer.sold && !isMaxed) badges.push({ icon: 'delapouite/present', text: `GIFT → ${target.name.toUpperCase()}`, bg: '#0F766E' });
+                    if (offer.locked && !offer.sold) badges.push({ text: 'HELD', bg: '#2563EB' });
                     if (offer.onSale && !offer.sold) badges.push({ text: 'SALE', bg: '#DC2626' });
                     if (isMaxed) badges.push({ text: 'MAXED (Lv 5)', bg: '#6B7280' });
                     else if (isUpgrade && heldLv !== undefined) badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${targetLv}`, bg: '#D97706' });
@@ -289,7 +299,7 @@ const SpireShop: React.FC<Props> = ({
                         bg: '#B45309',
                       });
                     }
-                    const btnLabel = offer.sold ? 'SOLD' : isMaxed ? 'MAX' : giftingWeapons ? `Gift ${formatCoins(offer.price)}` : needsSwap ? `Swap ${formatCoins(offer.price)}` : isUpgrade ? `Upgrade ${formatCoins(offer.price)}` : formatCoins(offer.price);
+                    const btnLabel = offer.sold ? 'SOLD' : isMaxed ? 'MAX' : giftingWeapons ? `Gift ${formatCoins(displayPrice)}` : needsSwap ? `Swap ${formatCoins(displayPrice)}` : isUpgrade ? `Upgrade ${formatCoins(displayPrice)}` : formatCoins(displayPrice);
                     const fKey = `${shop.rerolls}-${offer.weaponId}-${i}`;
                     return (
                       <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
@@ -382,7 +392,7 @@ const SpireShop: React.FC<Props> = ({
                 const maxed = cur >= max;
                 const nextTier = Math.min(max, cur + 1);
                 const afford = !u.sold && !maxed && run.coins >= u.price;
-                const tierLabel = u.sold ? `${def.name} (Tier ${Math.min(cur, max)}/${max})` : `${def.name} (Tier ${nextTier}/${max}${u.locked ? ' · Locked' : ''})`;
+                const tierLabel = u.sold ? `${def.name} (Tier ${Math.min(cur, max)}/${max})` : `${def.name} (Tier ${nextTier}/${max}${u.locked ? ' · Held' : ''})`;
                 const desc = u.sold
                   ? cur >= max ? `MAXED · ${def.description(max)}` : `Owned · ${def.description(cur)}`
                   : maxed ? `MAXED · ${def.description(max)}` : cur > 0 ? `${def.description(cur)} → ${def.description(nextTier)}` : def.description(1);
@@ -526,6 +536,7 @@ const SpireShop: React.FC<Props> = ({
           />
         )}
       </ScrollView>
+      </View>
 
       <View style={[st.bottomDock, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <PaperTextureLayer tone="walnut" opacity={0.7} />
@@ -633,11 +644,13 @@ const st = StyleSheet.create({
   gap4: { gap: 4 },
   gap8: { gap: 8 },
   coinIconBox: { width: 28, height: 28 },
-  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 24, zIndex: 2 },
+  scrollHost: { flex: 1, minHeight: 0, overflow: 'hidden', zIndex: 2 },
+  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 56, zIndex: 2 },
   headerStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingHorizontal: 2 },
   headerTitleGroup: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.cream },
+  titleCompact: { fontSize: 17 },
   coopGiftWrap: { gap: 6 },
   upgradeSlot: { minHeight: 74, justifyContent: 'center' },
   soldStamp: { backgroundColor: PAPER.roseBanner, borderRadius: 7, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.crimson, paddingHorizontal: 9, paddingVertical: 5, minWidth: 56, alignItems: 'center' },
@@ -661,8 +674,10 @@ const st = StyleSheet.create({
   buyBtnDisabled: { backgroundColor: PAPER.creamMuted, borderColor: PAPER.kraftDark, borderBottomColor: PAPER.kraftDark, opacity: 0.55 },
   buyBtnText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   offerActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  lockBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1.5, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center' },
-  lockBtnActive: { backgroundColor: '#2563EB', borderColor: '#1E3A8A' },
+  lockBtn: { minWidth: 42, height: 34, paddingHorizontal: 5, borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#BFA784', backgroundColor: PAPER.creamDeep, alignItems: 'center', justifyContent: 'center', gap: 1 },
+  lockBtnActive: { borderStyle: 'solid', backgroundColor: '#2563EB', borderColor: '#1E3A8A' },
+  lockBtnLabel: { fontFamily: DISPLAY_FONT, fontSize: 8.5, lineHeight: 10, fontWeight: '900', letterSpacing: 0.3, color: PAPER.inkMuted },
+  lockBtnLabelActive: { color: COLORS.canvasWhite },
   lockSummary: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.navySurface, borderWidth: 1, borderColor: PAPER.navyBorder, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2.5 },
   lockSummaryText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: PAPER.skyBanner, fontVariant: ['tabular-nums'] },
   forgePicker: { backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.goldDark, borderRadius: 11, padding: 10, gap: 8 },
@@ -676,7 +691,7 @@ const st = StyleSheet.create({
   giftToggleText: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.teal },
   giftToggleTextActive: { color: '#FFFFFF' },
   giftServiceRow: { backgroundColor: '#EEF7F2', borderColor: PAPER.teal },
-  bottomDock: { position: 'relative', overflow: 'hidden', backgroundColor: PAPER.walnut, borderTopWidth: 2, borderTopColor: PAPER.corrugatedDark, paddingHorizontal: 14, paddingTop: 10, gap: 8 },
+  bottomDock: { position: 'relative', zIndex: 10, overflow: 'hidden', backgroundColor: PAPER.walnut, borderTopWidth: 2, borderTopColor: PAPER.corrugatedDark, paddingHorizontal: 14, paddingTop: 10, gap: 8 },
   dockTopStitch: { position: 'absolute', top: 2, left: 6, right: 6, height: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: PAPER.stitchLight, zIndex: 2 },
   coopBannerHost: { position: 'relative', zIndex: 2, maxWidth: 520, width: '100%', alignSelf: 'center' },
   dockRow: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 520, width: '100%', alignSelf: 'center' },

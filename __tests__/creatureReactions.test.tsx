@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { View } from 'react-native';
-import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { Svg } from 'react-native-svg';
 import { EnemyAvatar, ENEMY_MOTION } from '@/components/enemies/EnemyAvatar';
 import { getEnemyPersonality, getEnemyRigPivots } from '@/components/enemies/enemyRegistry';
@@ -52,8 +52,17 @@ describe('hit tokens', () => {
 describe('creature reactions', () => {
   let now = 1_000_000;
   const later = (ms: number) => { now += ms; };
-  beforeEach(() => jest.spyOn(Date, 'now').mockImplementation(() => now));
-  afterEach(() => jest.restoreAllMocks());
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    cleanup();
+    act(() => { jest.advanceTimersByTime(16); });
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
 
   it('counts a chain of the same hit and starts again after a pause', () => {
     const playReaction = jest.fn();
@@ -64,6 +73,7 @@ describe('creature reactions', () => {
     later(HIT.chainWindowMs + 50); hit(5);
     later(100); hit(6, 'crit_pain');
     expect([playReaction.mock.calls[4][3].chain, playReaction.mock.calls[5][3].chain]).toEqual([0, 0]);
+    hook.unmount();
   });
 
   it('still reactions change the face but never move the body', () => {
@@ -71,6 +81,7 @@ describe('creature reactions', () => {
     const hook = mountEnemyMotion({ playReaction }, { stillReactions: true });
     act(() => hook.rerender({ reaction: { type: 'pain', id: 1 } }));
     expect([playReaction.mock.calls.length, hook.result.current.activeReaction]).toEqual([0, 'pain']);
+    hook.unmount();
   });
 
   it('a quiet foe still shows its hit', () => {
@@ -90,18 +101,26 @@ describe('the fighter cheering a Set', () => {
 
 describe('Phase 0 rig channels, deterministic scheduling, and 3-step blinks', () => {
   it('populates extended pawTx, pawRotate, headTx, scaleX, bodySkewX channels and massClass/speciesChoreography hooks', () => {
-    const captured: { channels: ReactionChannels | null; massClass?: string } = { channels: null };
-    const speciesChoreography = jest.fn((_type, channels: ReactionChannels, _size, ctx) => { captured.channels = channels; captured.massClass = ctx.massClass; return true; });
-    const fallbackPlayReaction = jest.fn();
-    const hook = mountEnemyMotion({ playReaction: fallbackPlayReaction }, { personality: getEnemyPersonality(RAT, 4), massClass: 'boss', speciesChoreography });
-    act(() => hook.rerender({ reaction: { type: 'attack', id: 1 } }));
-    expect([
-      speciesChoreography.mock.calls.length, fallbackPlayReaction.mock.calls.length, captured.massClass,
-      captured.channels?.pawTx?.value, captured.channels?.pawRotate?.value, captured.channels?.headTx?.value,
-      captured.channels?.scaleX?.value, captured.channels?.bodySkewX?.value, hook.result.current.blinkStage,
-      hook.result.current.lidClose.value, Boolean(hook.result.current.groundPenumbraStyle),
-      hook.result.current.bodyTy.value, hook.result.current.reactionScaleY.value,
-    ]).toEqual([1, 0, 'boss', 0, 0, 0, 1, 0, 0, 0, true, 0, 1]);
+    jest.useFakeTimers();
+    try {
+      const captured: { channels: ReactionChannels | null; massClass?: string } = { channels: null };
+      const speciesChoreography = jest.fn((_type, channels: ReactionChannels, _size, ctx) => { captured.channels = channels; captured.massClass = ctx.massClass; return true; });
+      const fallbackPlayReaction = jest.fn();
+      const hook = mountEnemyMotion({ playReaction: fallbackPlayReaction }, { personality: getEnemyPersonality(RAT, 4), massClass: 'boss', speciesChoreography });
+      act(() => hook.rerender({ reaction: { type: 'attack', id: 1 } }));
+      expect([
+        speciesChoreography.mock.calls.length, fallbackPlayReaction.mock.calls.length, captured.massClass,
+        captured.channels?.pawTx?.value, captured.channels?.pawRotate?.value, captured.channels?.headTx?.value,
+        captured.channels?.scaleX?.value, captured.channels?.bodySkewX?.value, hook.result.current.blinkStage,
+        hook.result.current.lidClose.value, Boolean(hook.result.current.groundPenumbraStyle),
+        hook.result.current.bodyTy.value, hook.result.current.reactionScaleY.value,
+      ]).toEqual([1, 0, 'boss', 0, 0, 0, 1, 0, 0, 0, true, 0, 1]);
+      hook.unmount();
+      act(() => { jest.advanceTimersByTime(16); });
+    } finally {
+      jest.clearAllTimers();
+      jest.useRealTimers();
+    }
   });
 
   it('schedules idle blinks, fidgets, and gaze saccades deterministically without Math.random()', () => {

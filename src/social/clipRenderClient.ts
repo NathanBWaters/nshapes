@@ -56,7 +56,13 @@ export async function renderAndDeliverServerClip(
     return clipFail(toFriendlyError(err, "Couldn't reach the video maker. Check your internet and try again."));
   }
 
-  if (!res.ok) return clipFail(await readResponseErrorMessage(res, "Couldn't finish making your clip — please try again.", { maxLen: 160 }));
+  if (!res.ok) {
+    const fallback =
+      res.status === 404 || res.status === 502 || res.status === 503
+        ? 'Video clip maker is temporarily unavailable — try Share Link instead.'
+        : "Couldn't finish making your clip — please try again.";
+    return clipFail(await readResponseErrorMessage(res, fallback, { maxLen: 160 }));
+  }
   const blob = await res.blob();
   if (!blob || blob.size === 0) return clipFail("That clip came back empty — please try again.");
 

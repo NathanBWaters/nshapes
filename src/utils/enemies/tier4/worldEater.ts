@@ -22,7 +22,7 @@ export function createWorldEater(): EnemyInstance {
       legacyName: 'World Eater',
       icon: 'lorc/daemon-skull',
       tier: 4,
-      description: '+2 cards removed per match, +3 on invalid, removes every 10s, 25s Heavy Slam (−2 ♥), timer 50% faster',
+      description: '+2 cards removed per match, +3 on invalid, removes every 10s, 25s Heavy Slam (−2 Hearts), timer 50% faster',
       defeatConditionText: 'Win with 4+ cards remaining AND no invalid matches',
     },
     [

@@ -167,8 +167,12 @@ const SpireEndScreen: React.FC<Props> = ({
       fallbackUrl: buildSummitShareUrl({ seed: run.seed, dailyDate: run.isDaily ? run.dailyDate : undefined, fighter: run.fighter, ascension: run.ascension }),
       stats: submitReq.stats, build: submitReq.build, serverBaseUrl: socialServerBaseUrl,
     });
-    if (!out.ok) await copyToClipboard(shareCard);
-    setCopiedShare(true); setShareNote(out.message);
+    let note = out.message;
+    if (!out.ok) {
+      const copied = await copyToClipboard(shareCard);
+      if (copied) note = 'Copied share card to clipboard!';
+    }
+    setCopiedShare(true); setShareNote(note);
   };
 
   const climbStory = useMemo(() => buildSpireRunDamageStory(run.stats.sourceDamage, run.stats.floorLedger), [run.stats.sourceDamage, run.stats.floorLedger]);

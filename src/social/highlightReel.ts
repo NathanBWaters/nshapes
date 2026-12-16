@@ -15,7 +15,7 @@ import type { AdventureSave, FightLogEntry, LevelDef, RunState } from '@/adventu
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { safeDisplayNameForViewer } from './moderation';
 import { extractReplaySaveSnapshot } from './pace';
-import type { SocialBuildSnapshot, SocialReplayBundle, SocialReplayResponse, SocialRunStats } from './protocol';
+import { sanitizeFrozenWardrobe, type SocialBuildSnapshot, type SocialReplayBundle, type SocialReplayResponse, type SocialRunStats } from './protocol';
 
 export type HighlightRole = 'top_cool' | 'peak_hit' | 'clincher';
 export type HighlightMarkerKind = 'peak' | 'evo' | 'clincher' | 'combo';
@@ -239,8 +239,14 @@ export function buildHighlightReelFromFight(input: BuildFightHighlightReelInput)
 
   let replayBundle = input.replayBundleOverride;
   if (!replayBundle && recording && startSave) {
-    try { replayBundle = { recordingJson: JSON.stringify(recording), saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(startSave)) }; }
-    catch { replayBundle = undefined; }
+    try {
+      const frozenWardrobe = loadout ? sanitizeFrozenWardrobe(loadout) : null;
+      replayBundle = {
+        recordingJson: JSON.stringify(recording),
+        saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(startSave, frozenWardrobe)),
+        ...(level ? { levelSnapshotJson: JSON.stringify(level) } : {}),
+      };
+    } catch { replayBundle = undefined; }
   }
 
   return {

@@ -39,7 +39,7 @@ async function readBodyOr400(req, res) {
       const chunks = [];
       let size = 0;
       req.on('data', (chunk) => {
-        if ((size += chunk.length) > MAX_BODY_BYTES) { reject(new Error('Request body too large (max 2 MB).')); req.destroy(); return; }
+        if ((size += chunk.length) > MAX_BODY_BYTES) { reject(new Error('Request body too large (max 4 MB).')); req.destroy(); return; }
         chunks.push(chunk);
       });
       req.on('end', () => {
@@ -58,6 +58,7 @@ function cacheKeyOf(body) {
   const vp = resolveClipViewport(body);
   const hash = sha256Hex24({
     recordingJson: body.replayBundle?.recordingJson || '', saveSnapshotJson: body.replayBundle?.saveSnapshotJson || '',
+    levelSnapshotJson: body.replayBundle?.levelSnapshotJson || '',
     wardrobe: body.wardrobe || null, displayName: body.displayName || '', replayId: body.replayId || '', vp,
   });
   return `${vp.format}-${vp.outputWidth}x${vp.outputHeight}-${vp.fps}fps-${hash}`;

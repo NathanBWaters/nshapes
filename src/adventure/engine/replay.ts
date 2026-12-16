@@ -17,9 +17,12 @@ import type { IconName } from '@/components/Icon';
 import type { BoardConnection, Card, CharacterName, Weapon } from '@/types';
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import { migrateCharacterName } from '@/utils/fighterMigration';
 import { normalizeLoadout } from '@/rig/loadout';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { FightReplayData } from '../history';
+import { getArmoryWeapon, resolveLegacyWeapon } from '../data/armory';
+import { normalizeLegacyEvolutionId } from '../data/evolutions';
 import { getLevel } from '../data/levels';
 import { resolveRunReliefOptions } from '../data/relief';
 import { createInitialFightMetrics } from '../data/synergy';
@@ -93,20 +96,61 @@ const squeeze = (v: unknown, s: Where, places: Map<string, string>): unknown => 
   return v;
 };
 
-/** Undo squeeze against the replay's own state. */
-export const inflateAction = (v: unknown, s: Where): unknown => {
-  if (typeof v === 'string') return v.startsWith('@') ? cardAt(s, v.slice(1))?.id ?? v : v;
-  if (Array.isArray(v)) return v.map(x => inflateAction(x, s));
+/** Maximum synthetic TICK iterations replayed per compacted TICK entry across all replay entrypoints. */
+const MAX_REPLAY_TICKS_PER_ENTRY = 4000;
+
+/** Field names inside recorded actions / cards that hold card IDs (so arbitrary strings like `fromName: "@b0"` are never mis-inflated). */
+const CARD_ID_KEYS = new Set([
+  'id',
+  'cardId',
+  'ids',
+  'cardIds',
+  'shackle',
+  'twinOf',
+  'decoyOf',
+  'giantHostId',
+]);
+const PLACE_REF_RE = /^@[bd]\d+$/;
+
+const inflateInner = (v: unknown, s: Where, allowCardIdRef: boolean): unknown => {
+  if (typeof v === 'string') {
+    return allowCardIdRef && PLACE_REF_RE.test(v) ? cardAt(s, v.slice(1))?.id ?? v : v;
+  }
+  if (Array.isArray(v)) {
+    const out: unknown[] = [];
+    for (const x of v) {
+      const inflated = inflateInner(x, s, allowCardIdRef);
+      if (inflated !== undefined) out.push(inflated);
+    }
+    return out;
+  }
   if (typeof v === 'object' && v !== null) {
     const o = v as Record<string, unknown>;
     if (typeof o.$c === 'string') return cardAt(s, o.$c);
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(o)) if (k !== '$id') out[k] = inflateAction(x, s);
+    for (const [k, x] of Object.entries(o)) {
+      if (k !== '$id') out[k] = inflateInner(x, s, CARD_ID_KEYS.has(k));
+    }
     if (typeof o.$id === 'string') out.id = cardAt(s, o.$id)?.id ?? o.$id;
     return out;
   }
   return v;
 };
+
+/** Internal non-enumerable marker for MATCH actions inflated from historical FightRecordings (lets older-version drifted replays play through without weakening live INV-011 validation). */
+export const REPLAY_INFLATED_MATCH = Symbol.for('trioevo.replayInflatedMatch');
+
+/** Undo squeeze against the replay's own state. */
+export const inflateAction = (v: unknown, s: Where): unknown => {
+  const out = inflateInner(v, s, false);
+  if (typeof out === 'object' && out !== null && !Array.isArray(out) && (out as { type?: unknown }).type === 'MATCH') {
+    Object.defineProperty(out, REPLAY_INFLATED_MATCH, { value: true, enumerable: false });
+  }
+  return out;
+};
+
+const isActionRunnable = (a: unknown): a is RunAction =>
+  typeof a === 'object' && a !== null && !Array.isArray(a) && typeof (a as { type?: unknown }).type === 'string';
 
 const inflate = inflateAction;
 
@@ -184,11 +228,15 @@ export const replayFight = (level: LevelDef, save: AdventureSave, rec: FightReco
   const relief = resolveRunReliefOptions(level, save);
   let s = createRun(level, save, { seed: rec.seed, relief });
   for (const entry of rec.actions) {
+    if (!entry || typeof entry !== 'object') continue;
     if ('type' in entry) {
-      for (let i = 0; i < entry.n; i++) s = runReducer(s, { type: 'TICK', ms: entry.ms });
+      const ticks = Math.max(0, Math.min(MAX_REPLAY_TICKS_PER_ENTRY, Math.round(Number(entry.n) || 0)));
+      const tickMs = Math.max(0, Math.min(60_000, Number(entry.ms) || 0));
+      for (let i = 0; i < ticks; i++) s = runReducer(s, { type: 'TICK', ms: tickMs });
       continue;
     }
-    s = runReducer(s, inflate(entry.a, s) as RunAction);
+    const inflated = inflate(entry.a, s);
+    if (isActionRunnable(inflated)) s = runReducer(s, inflated);
   }
   return s;
 };
@@ -354,14 +402,17 @@ export const replayMoveSnapshots = (
 
   let pendingReplaceIdx: number | null = null;
   for (const recEntry of rec.actions) {
+    if (!recEntry || typeof recEntry !== 'object') continue;
     if ('type' in recEntry) {
-      for (let i = 0; i < recEntry.n; i++) {
+      const ticks = Math.max(0, Math.min(MAX_REPLAY_TICKS_PER_ENTRY, Math.round(Number(recEntry.n) || 0)));
+      const tickMs = Math.max(0, Math.min(60_000, Number(recEntry.ms) || 0));
+      for (let i = 0; i < ticks; i++) {
         const before = s;
         const prevLogLen = before.log.length;
         const prevEventSeq = before.eventSeq;
-        s = runReducer(s, { type: 'TICK', ms: recEntry.ms });
+        s = runReducer(s, { type: 'TICK', ms: tickMs });
         if (s.log.length > prevLogLen) {
-          captureNewlyLogged(before, s, prevLogLen, prevEventSeq, { type: 'TICK', ms: recEntry.ms });
+          captureNewlyLogged(before, s, prevLogLen, prevEventSeq, { type: 'TICK', ms: tickMs });
         }
       }
       continue;
@@ -370,7 +421,9 @@ export const replayMoveSnapshots = (
     const before = s;
     const prevLogLen = before.log.length;
     const prevEventSeq = before.eventSeq;
-    const inflated = inflate(recEntry.a, s) as RunAction;
+    const inflatedRaw = inflate(recEntry.a, s);
+    if (!isActionRunnable(inflatedRaw)) continue;
+    const inflated = inflatedRaw;
     s = runReducer(s, inflated);
     if (inflated.type === 'REPLACE' && pendingReplaceIdx !== null) {
       const snap = snapshots.get(pendingReplaceIdx);
@@ -498,8 +551,21 @@ export const synthesizeHighlightSnapshot = (
       ...(weaponIdx >= 0 && sourceWeaponId ? { source: `w${weaponIdx}:${sourceWeaponId}#0` } : {}),
     });
     if (line.amount && line.amount > 0 && line.type !== 'hit' && line.type !== 'rainbow' && line.type !== 'surge_hit') {
+      const isDestroyCountLine = line.type === 'blast' || line.type === 'laser' || line.type === 'ricochet';
+      const ownerName = isDestroyCountLine && weaponIdx >= 0 ? weapons[weaponIdx]?.name : undefined;
+      const safeText = isDestroyCountLine && /^\d+$/.test(line.text ?? '') ? undefined : line.text;
+      const fallbackLabel =
+        line.type === 'blast'
+          ? 'Explosion'
+          : line.type === 'laser'
+            ? 'Laser'
+            : line.type === 'ricochet'
+              ? 'Ricochet'
+              : line.type === 'pinata_break'
+                ? 'Piñata'
+                : line.type;
       followUps.push({
-        label: line.source ?? line.text ?? line.type,
+        label: line.source ?? ownerName ?? safeText ?? fallbackLabel,
         amount: line.amount,
         sourceRef: line.sourceRef,
       });
@@ -663,7 +729,7 @@ export const buildReplayTimeline = (
     if (!entry || typeof entry !== 'object') continue;
 
     if ('type' in entry && entry.type === 'TICK') {
-      const ticks = Math.max(0, Math.min(2000, Math.round(Number(entry.n) || 0)));
+      const ticks = Math.max(0, Math.min(MAX_REPLAY_TICKS_PER_ENTRY, Math.round(Number(entry.n) || 0)));
       const tickMs = Math.max(0, Math.min(60_000, Number(entry.ms) || 0));
       let batchBoardBefore = state.board;
       const batchEvents: RunEvent[] = [];
@@ -724,7 +790,9 @@ export const buildReplayTimeline = (
       const before = state;
       const prevSeq = before.eventSeq;
       const prevLogLen = before.log.length;
-      const inflated = inflateAction(entry.a, before) as RunAction;
+      const inflatedRaw = inflateAction(entry.a, before);
+      if (!isActionRunnable(inflatedRaw)) continue;
+      const inflated = inflatedRaw;
       state = runReducer(before, inflated);
       if (inflated.type === 'REPLACE' && pendingTimelineReplaceIdx !== null) {
         const snap = snapshotsByMoveIndex.get(pendingTimelineReplaceIdx);
@@ -852,6 +920,116 @@ export function extractFrozenWardrobe(
   return null;
 }
 
+const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const sanitizeStringArray = (raw: unknown): string[] | undefined =>
+  Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && x.length > 0))] : undefined;
+
+const sanitizeWeaponList = (raw: unknown): string[] | undefined => {
+  const list = sanitizeStringArray(raw);
+  if (!list) return undefined;
+  const out: string[] = [];
+  for (const id of list) {
+    const resolved = getArmoryWeapon(id) ? id : resolveLegacyWeapon(id)?.id;
+    if (resolved && getArmoryWeapon(resolved) && !out.includes(resolved)) out.push(resolved);
+  }
+  return out;
+};
+
+const sanitizeNumRecord = (raw: unknown): Record<string, number> | undefined => {
+  if (!isPlainRecord(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[k] = Math.floor(v);
+  }
+  return out;
+};
+
+const sanitizeStringArrayMap = (raw: unknown): Record<string, string[]> | undefined => {
+  if (!isPlainRecord(raw)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const arr = sanitizeStringArray(v);
+    if (arr && arr.length > 0) out[k] = arr;
+  }
+  return out;
+};
+
+/**
+ * Safely hydrate a partial/untrusted social replay save snapshot without crashing
+ * `getFighter` / `startingLoadout` and without destructively pruning the player's
+ * recorded build/loadout.
+ */
+const sanitizeReplaySaveSnapshot = (
+  baseSave: AdventureSave,
+  raw: Record<string, unknown>,
+): AdventureSave => {
+  const selectedFighter =
+    typeof raw.selectedFighter === 'string' && raw.selectedFighter
+      ? migrateCharacterName(raw.selectedFighter)
+      : baseSave.selectedFighter;
+  const unlockedFighters = Array.isArray(raw.unlockedFighters)
+    ? [...new Set(raw.unlockedFighters.filter((x): x is string => typeof x === 'string' && x.length > 0).map(x => migrateCharacterName(x)))]
+    : baseSave.unlockedFighters;
+  if (!unlockedFighters.includes(selectedFighter)) unlockedFighters.push(selectedFighter);
+
+  const charms = sanitizeWeaponList(raw.charms) ?? baseSave.charms;
+  const armory = sanitizeWeaponList(raw.armory) ?? [...new Set([...baseSave.armory, ...charms])];
+  const fullArmory = [...new Set([...armory, ...charms])];
+
+  let equippedEvolutions = baseSave.equippedEvolutions;
+  if (isPlainRecord(raw.equippedEvolutions)) {
+    const nextEvos: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw.equippedEvolutions)) {
+      if (typeof k === 'string' && k && typeof v === 'string' && v) {
+        const wid = getArmoryWeapon(k) ? k : resolveLegacyWeapon(k)?.id;
+        if (wid && getArmoryWeapon(wid)) nextEvos[wid] = normalizeLegacyEvolutionId(v);
+      }
+    }
+    equippedEvolutions = nextEvos;
+  }
+
+  let weaponTuning = baseSave.weaponTuning;
+  if (isPlainRecord(raw.weaponTuning)) {
+    const nextTuning: Record<string, Record<string, number>> = {};
+    for (const [k, v] of Object.entries(raw.weaponTuning)) {
+      const wid = getArmoryWeapon(k) ? k : resolveLegacyWeapon(k)?.id;
+      const stats = sanitizeNumRecord(v);
+      if (wid && stats && Object.keys(stats).length > 0) nextTuning[wid] = stats;
+    }
+    weaponTuning = nextTuning;
+  }
+
+  const unlockedWeaponEvolutions = Array.isArray(raw.unlockedWeaponEvolutions)
+    ? [...new Set(raw.unlockedWeaponEvolutions.filter((x): x is string => typeof x === 'string' && x.length > 0).map(normalizeLegacyEvolutionId))]
+    : baseSave.unlockedWeaponEvolutions;
+
+  return {
+    ...baseSave,
+    selectedFighter,
+    unlockedFighters,
+    armory: fullArmory,
+    charms,
+    upgrades: sanitizeNumRecord(raw.upgrades) ?? baseSave.upgrades,
+    stars: sanitizeNumRecord(raw.stars) ?? baseSave.stars,
+    clearedLevels: sanitizeStringArray(raw.clearedLevels) ?? baseSave.clearedLevels,
+    completedChallenges: sanitizeStringArrayMap(raw.completedChallenges) ?? baseSave.completedChallenges,
+    activeChallengeToggles: sanitizeStringArrayMap(raw.activeChallengeToggles) ?? baseSave.activeChallengeToggles,
+    completedBounties: sanitizeStringArray(raw.completedBounties) ?? baseSave.completedBounties,
+    seenMechanics: sanitizeStringArray(raw.seenMechanics) ?? baseSave.seenMechanics,
+    unlockedWeaponEvolutions,
+    equippedEvolutions,
+    weaponUpgrades: sanitizeNumRecord(raw.weaponUpgrades) ?? baseSave.weaponUpgrades,
+    weaponTuning,
+    legacyWeaponTiers: sanitizeNumRecord(raw.legacyWeaponTiers) ?? baseSave.legacyWeaponTiers,
+    consecutiveLosses: sanitizeNumRecord(raw.consecutiveLosses) ?? baseSave.consecutiveLosses,
+    tailwindActive: typeof raw.tailwindActive === 'boolean' ? raw.tailwindActive : baseSave.tailwindActive,
+    coinsUnlocked: typeof raw.coinsUnlocked === 'boolean' ? raw.coinsUnlocked : baseSave.coinsUnlocked,
+    workshopUnlocked: typeof raw.workshopUnlocked === 'boolean' ? raw.workshopUnlocked : baseSave.workshopUnlocked,
+  };
+};
+
 /**
  * Parse a `SocialReplayResponse` (or compatible bundle) into its verified
  * `FightRecording`, `LevelDef`, hydrated `AdventureSave`, and optional frozen
@@ -909,7 +1087,7 @@ export function parseSocialReplayBundle(
 
   const baseSave = createNewSave();
   const save: AdventureSave = rawSaveSnapshot
-    ? { ...baseSave, ...(rawSaveSnapshot as Partial<AdventureSave>) }
+    ? sanitizeReplaySaveSnapshot(baseSave, rawSaveSnapshot)
     : baseSave;
 
   const frozenWardrobe = extractFrozenWardrobe(

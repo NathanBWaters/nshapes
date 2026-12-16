@@ -49,7 +49,6 @@ jest.mock('react-native-mmkv', () => {
 
 // Mock react-native-svg for testing
 jest.mock('react-native-svg', () => {
-  const React = require('react');
   return {
     Svg: 'Svg',
     Circle: 'Circle',

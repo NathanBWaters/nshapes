@@ -101,7 +101,7 @@ export const normalizeBattleRecord = (b: BattleRecord, id: { distinctId?: string
     fightId: b.fightId ?? `${b.at}-${b.levelId}`, distinctId: id.distinctId ?? 'local-player', playerCode: id.playerCode ?? 'LOCAL',
     sessionId: `local-${dayKey}`, timestampMs: b.at, dayKey, appVersion: null, balanceEra: null, env: 'local',
     practice: b.outcome === 'practice' || Boolean(b.replay?.sandbox), tailwindActive: Boolean(b.replay?.tailwindActive),
-    mode: 'adventure', levelId: b.levelId, levelName: b.levelName || meta?.name || b.levelId,
+    mode: normalizeMode(undefined, b.levelId), levelId: b.levelId, levelName: b.levelName || meta?.name || b.levelId,
     levelOrder: meta?.order ?? 0, world: meta?.world ?? (Number(b.levelId.split('-')[0]) || 1),
     fighter: normalizeFighterName(b.fighter), foe: b.foe, outcome: b.outcome, stars: b.stars,
     durationMs: b.durationMs, damage: b.damage, dpm: b.dpm, sets: b.sets, mistakes: b.mistakes, helpedSets: 0, hintsUsed: 0,

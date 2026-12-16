@@ -109,13 +109,13 @@ describe('weaponLevelDiff & formatStatDelta', () => {
     const dmg = d12.changes.find(c => c.key === 'explosionDamage')!;
     expect(dmg.fromText).toBe('+2');
     expect(dmg.toText).toBe('+3');
-    expect(dmg.deltaText).toBe('+1 dmg');
+    expect(dmg.deltaText).toBe('+1 damage');
 
     const d13 = weaponLevelDiff(bp, 1, 3);
     const lv3Chance = weaponStatLines(bp, { level: 3, tuning: {} }).find(s => s.key === 'explosionChance')!.value;
     expect(d13.changes.find(c => c.key === 'explosionChance')?.to).toBe(lv3Chance);
     expect(d13.changes.find(c => c.key === 'explosionChance')?.delta).toBe(lv3Chance - 20);
-    expect(d13.changes.find(c => c.key === 'explosionDamage')?.deltaText).toBe('+2 dmg');
+    expect(d13.changes.find(c => c.key === 'explosionDamage')?.deltaText).toBe('+2 damage');
   });
 
   it('computes accurate deltas for rule weapons (e.g., prismatic-ray / echo-stone)', () => {
@@ -261,7 +261,7 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
     expect(celebText).toContain('25%');
     expect(celebText).toContain('+5%');
     expect(celebText).toContain('Extra blast damage (+2 base)');
-    expect(celebText).toContain('+1 dmg');
+    expect(celebText).toContain('+1 damage');
 
     // Dismissing hides the celebration card
     fireEvent.press(view.getByTestId('spire-shop-upgrade-celebration-dismiss'));

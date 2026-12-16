@@ -104,8 +104,8 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
     expect(mean(c1Timeouts)).toBeLessThanOrEqual(0.4);
     expect(mean(c2Kos)).toBeGreaterThanOrEqual(0.7);
 
-    // 15-fighter spread sanity on 3-3 (12 seeds matches evaluateFighterSpread default and smooths 4D ×10 overkill variance)
-    const spread = evaluateFighterSpread(getLevel('3-3'), 12, { unlockedOnly: false });
+    // 15-fighter spread sanity on 3-3 (16 seeds smooths 4D overkill & multi-wave variance across all 15 fighters)
+    const spread = evaluateFighterSpread(getLevel('3-3'), 16, { unlockedOnly: false });
     expect(spread.perFighter).toHaveLength(FIGHTERS.length);
     for (const row of spread.perFighter) {
       expect(row.p50Damage).toBeGreaterThan(0);

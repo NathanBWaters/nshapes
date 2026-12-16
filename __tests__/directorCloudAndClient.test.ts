@@ -192,6 +192,7 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
 
   const directorJobsPath = path.resolve(__dirname, '../workers/clip-renderer/container/directorJobs.mjs');
   type DirectorJobsModule = {
+    computeDirectorContentHash: (body: unknown) => string;
     buildDirectorCacheKey: (p: { replayId?: string | null; contentHash?: string; durationSec: number; fps: number }) => string;
     createDirectorJobManager: (opts?: Record<string, unknown>) => {
       createJob: (body: unknown, meta?: Record<string, unknown>) => { status: number; headers?: Record<string, string>; body: Record<string, unknown> };
@@ -369,6 +370,40 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
         expect([cfJob.fps, cfJob.jobId.startsWith('s2-')]).toEqual([60, true]);
         await cfMgr.waitForIdle();
       } finally { fs.rmSync(tmpCache, { recursive: true, force: true }); }
+
+      // Local (no replayId) Worker & Container cache keys must match identically (including stars, won, levelSnapshotJson)
+      const localReq = {
+        ...SAMPLE_REQUEST,
+        replayId: null,
+        replayBundle: { ...SAMPLE_REQUEST.replayBundle, levelSnapshotJson: JSON.stringify({ id: 'spire-a1-f3' }) },
+        stars: 3,
+        won: true,
+        durationSec: 30 as const,
+      };
+      const containerKey = directorJobsMod.buildDirectorCacheKey({
+        replayId: null,
+        contentHash: directorJobsMod.computeDirectorContentHash(localReq),
+        durationSec: 30,
+        fps: 30,
+      });
+      r2Objects.set(containerKey, mp4Bytes);
+      const localHit = await workerMod.default.fetch(postJobReq(localReq, '10.0.0.9'), mockEnv, ctx);
+      expect([localHit.status, localHit.headers.get('X-Director-Cache')]).toEqual([200, 'R2-HIT']);
+
+      // Unreachable Mac tunnel on GET job status returns CORS-safe 502 JSON instead of throwing
+      const prevFetch = globalThis.fetch;
+      globalThis.fetch = jest.fn(async () => { throw new Error('connect ECONNREFUSED'); }) as unknown as typeof fetch;
+      try {
+        const macDown = await workerMod.default.fetch(
+          new Request('https://clip.example/director/jobs/mac-deadbeef0000'),
+          { ...mockEnv, MAC_TUNNEL_URL: 'https://mac.invalid' },
+          ctx,
+        );
+        expect(macDown.status).toBe(502);
+        expect(macDown.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      } finally {
+        globalThis.fetch = prevFetch;
+      }
     });
   });
 });

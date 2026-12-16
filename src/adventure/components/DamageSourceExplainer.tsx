@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { PassiveArtIcon } from '@/components/papercraft';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { getArmoryWeapon } from '../data/armory';
@@ -24,7 +24,7 @@ import { INK, TONE } from './ui';
 import { EvoRichText } from './EvoRichText';
 import { CreamPanel } from './battleShared';
 
-export interface DamageSourceDetailRow { icon: IconName; title: string; color: string; text: string }
+export interface DamageSourceDetailRow { icon: IconName; weaponId?: string; title: string; color: string; text: string }
 
 export interface ResolvedDamageSourceCopy {
   title: string; icon: IconName; passiveId?: string; categoryLabel: string;
@@ -46,7 +46,8 @@ const C = {
 const isHex6 = (c?: string): c is string => Boolean(c && /^#[0-9a-fA-F]{6}$/.test(c));
 
 type StaticSpec = Omit<ResolvedDamageSourceCopy, 'passiveId'>;
-const tip = (color: string, text: string, title = 'Tip', icon: IconName = 'lorc/light-bulb'): DamageSourceDetailRow => ({ icon, title, color, text });
+const tip = (color: string, text: string, title = 'Tip', icon: IconName = 'lorc/light-bulb', weaponId?: string): DamageSourceDetailRow =>
+  ({ icon, ...(weaponId ? { weaponId } : {}), title, color, text });
 
 const PERFECT_WIN = (PARRY_RULES.perfectWindowMs / 1000).toFixed(1).replace(/\.0$/, '');
 const HOLO_PCT = Math.round(BASE_RULES.holoCardMult * 100);
@@ -198,7 +199,7 @@ export const resolveDamageSourceCopy = (opts: {
         ? 'Permanent — stays active all fight and powers up again each time you re-trigger it.'
         : `Lasts ${secs}s.`;
     const details: DamageSourceDetailRow[] = [];
-    if (parentWeapon) details.push(tip(C.evolution, `${parentWeapon.name} — pick 1 of 3 evolutions in your Weapon Belt or Gear before battle.`, 'Weapon', parentWeapon.icon as IconName));
+    if (parentWeapon) details.push(tip(C.evolution, `${parentWeapon.name} — pick 1 of 3 evolutions in your Weapon Belt or Gear before battle.`, 'Weapon', parentWeapon.icon as IconName, parentWeapon.id));
     if (evo?.conditionText) {
       const cdSec = Math.round((evo.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs) / 1000);
       details.push(tip(TONE.upside, lifecycle === 'permanent' ? `${evo.conditionText} (hit it again after awakening to boost its Tier).` : `${evo.conditionText} (re-triggerable after a ${cdSec}s cooldown).`, 'How to trigger', 'lorc/archery-target'));
@@ -355,7 +356,9 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
         <View style={st.more} testID={`damage-source-more-${sourceId}`}>
           {info.details.map((row, idx) => (
             <View key={`${row.title}-${idx}`} style={st.row}>
-              <View style={[st.mark, { borderColor: row.color }]}><Icon name={row.icon} size={16} color={row.color} /></View>
+              <View style={[st.mark, { borderColor: row.color }]}>
+                {row.weaponId ? <WeaponArtIcon weaponId={row.weaponId} fallbackIcon={row.icon} size={18} /> : <Icon name={row.icon} size={16} color={row.color} />}
+              </View>
               <Text style={st.rowText}><Text style={st.rowTitle}>{row.title}: </Text>{row.text}</Text>
             </View>
           ))}

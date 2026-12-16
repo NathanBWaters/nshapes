@@ -9,6 +9,7 @@ import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
+import { useWardrobe } from '@/context/WardrobeContext';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import { LazyCamp, LazyFieldGuide, LazyStoryEndingModal, LazyUnlockReveal } from '@/utils/lazyRegistry';
@@ -100,7 +101,7 @@ const releaseMusic = (key?: 'map') => { if (typeof band?.releaseScreenMusic === 
 interface Props {
   onExit: () => void; onOpenSummit?: () => void; autoPlayer?: boolean; initialSave?: AdventureSave; coldOpen?: boolean;
   devResult?: { levelId: string; run: RunState; stars: number }; devRescueKeyId?: string; devFighterTutorial?: CharacterName;
-  devTutorialPrompt?: CharacterName; devLevelId?: string; hostTransition?: boolean; devSeed?: number;
+  devTutorialPrompt?: CharacterName; devLevelId?: string; devForceOpeningTutorial?: boolean; hostTransition?: boolean; devSeed?: number;
   challengeRival?: { replayId: string; displayName: string; paceTrace: readonly PaceTracePoint[] } | null;
   socialServerBaseUrl?: string | null; initialCoopCode?: string; initialCoopServer?: string;
   coopClientFactory?: UseCoopAdventureOptions['clientFactory'];
@@ -110,10 +111,11 @@ interface Props {
 
 const AdventureMode: React.FC<Props> = ({
   onExit, onOpenSummit, autoPlayer, initialSave, coldOpen = true,
-  devResult, devRescueKeyId, devFighterTutorial, devTutorialPrompt, devLevelId,
+  devResult, devRescueKeyId, devFighterTutorial, devTutorialPrompt, devLevelId, devForceOpeningTutorial,
   devSeed, hostTransition = false, challengeRival, socialServerBaseUrl,
   initialCoopCode, initialCoopServer, coopClientFactory, onOpenLeaderboard, onWatchReplayId, onChallengeEntry,
 }) => {
+  const { isStoreOpen } = useWardrobe();
   const [save, setSaveState] = useState<AdventureSave>(() => initialSave ?? loadAdventureSave());
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -131,7 +133,7 @@ const AdventureMode: React.FC<Props> = ({
       const cfg = buildFighterTutorialConfig(devFighterTutorial, save);
       return { kind: 'run', levelId: cfg.level.id, seed: devSeed ?? cfg.seed, fighterTutorial: devFighterTutorial, sandboxReturn: { kind: 'map' } };
     }
-    if (devLevelId && !initialCoopCode) return { kind: 'run', levelId: devLevelId, seed: devSeed ?? randomSeed() };
+    if (devLevelId && !initialCoopCode) return { kind: 'run', levelId: devLevelId, seed: devSeed ?? randomSeed(), ...(devForceOpeningTutorial ? { forceOpeningTutorial: true } : {}) };
     return coldOpen && isFirstVisit(save) && !initialCoopCode ? { kind: 'story' } : { kind: 'map', ...(devLevelId ? { highlight: devLevelId } : {}) };
   });
 
@@ -213,6 +215,8 @@ const AdventureMode: React.FC<Props> = ({
     setOverlay(returnTo.kind === 'preview' ? { kind: 'preview', level: getLevel(returnTo.levelId) } : { kind: 'none' });
   }, [setSave]);
 
+  const goToMapFromResultsRef = useRef<((lvl: LevelDef) => void) | null>(null);
+
   useAndroidBackHandler(() => {
     if (coopModalOpen) { setCoopModalOpen(false); return true; }
     if (overlay.kind === 'settings') { setOverlay({ kind: 'none' }); return true; }
@@ -226,7 +230,13 @@ const AdventureMode: React.FC<Props> = ({
       return true;
     }
     if (overlay.kind === 'teaching' || overlay.kind === 'rescue' || overlay.kind === 'unlocks' || pendingResultRewards !== null) return true;
-    if (screen.kind === 'camp' || screen.kind === 'guide' || (screen.kind === 'results' && isMapAndCampUnlocked(save))) { setScreen({ kind: 'map' }); return true; }
+    if (screen.kind === 'camp' || screen.kind === 'guide') { setScreen({ kind: 'map' }); return true; }
+    if (screen.kind === 'results' && isMapAndCampUnlocked(save)) {
+      const lvl = getLevel(screen.levelId);
+      if (goToMapFromResultsRef.current) goToMapFromResultsRef.current(lvl);
+      else setScreen({ kind: 'map' });
+      return true;
+    }
     if (screen.kind === 'run') { if (screen.sandboxReturn) navigateSandboxReturn(screen.sandboxReturn); return true; }
     onExit();
     return true;
@@ -537,6 +547,7 @@ const AdventureMode: React.FC<Props> = ({
     const key = readyKeyAfter(lvl.id);
     setScreen({ kind: 'map', highlight: key ? lvl.id : nxt && isLevelUnlocked(save, nxt) ? nxt.id : lvl.id }, () => { if (key) setWalkingKeyId(key.id); });
   };
+  goToMapFromResultsRef.current = goToMapFromResults;
   const goToNextFromResults = (lvl: LevelDef, nxt: LevelDef | null, resultUnlocks: readonly Unlock[]) => {
     cancelPendingUnlockReveal();
     commitAdventureFight('results_next');
@@ -636,7 +647,7 @@ const AdventureMode: React.FC<Props> = ({
   } else if (screen.kind === 'map') {
     body = (
       <AdventureMap
-        save={save} active={overlay.kind === 'none'} highlightLevelId={screen.highlight} walkingKeyId={walkingKeyId}
+        save={save} active={overlay.kind === 'none' && !coopModalOpen && !isStoreOpen} highlightLevelId={screen.highlight} walkingKeyId={walkingKeyId}
         onOpenMapKey={keyId => { setWalkingKeyId(null); setOverlay({ kind: 'rescue', keyId }); }}
         onWalkKeyArrived={keyId => { setWalkingKeyId(null); setOverlay({ kind: 'rescue', keyId }); }}
         onPathsRevealed={ids => setSave(s => markPathsRevealed(s, ids))}
@@ -938,7 +949,7 @@ const AdventureMode: React.FC<Props> = ({
         visible={overlay.kind === 'settings'} onClose={() => setOverlay({ kind: 'none' })}
         effectsOn={save.effectsOn} onToggleEffects={handleToggleEffects}
         onMusicChange={enabled => setSave(s => (s.musicOn === enabled ? s : { ...s, musicOn: enabled }))}
-        onReplayWalkthrough={() => { setOverlay({ kind: 'none' }); startRun(MAIN_LEVELS[0]); }}
+        onReplayWalkthrough={() => { setOverlay({ kind: 'none' }); startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true }); }}
         onSaveRestored={reloadSaveFromStorage}
         onResetGame={() => {
           reloadSaveFromStorage();

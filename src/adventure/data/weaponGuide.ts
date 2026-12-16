@@ -61,14 +61,14 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   },
   'amplifier-coil': { kind: 'luck', tip: 'Shocks the enemy and doubles your very next weapon trigger (including Echo Stone, blasts, lasers, fire, and heals).', events: ['doubled', 'double_ready'] },
   'card-lasso': { kind: 'hunt', tip: 'Stretch your 3 matched cards into opposite corners! Every extra untouched card caught inside the rectangle boosts every single card in that box.', calls: ['Lasso'] },
-  'bowling-ball': { kind: 'hunt', tip: 'Line up 2 matched cards in the same row or column to bowl through the other cards in that lane — or align all 3 in one row or column for a huge 5× STRIKE!', calls: ['Bowling', 'STRIKE'] },
+  'bowling-ball': { kind: 'hunt', tip: 'Line up 2 matched cards in the same row or column to bowl through the other cards in that lane — or align all 3 in one row or column for a 5× pin-damage STRIKE that clears the whole line!', calls: ['Bowling', 'STRIKE'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────
   magnet: { kind: 'hunt', tip: 'Include any card with a red Mark badge in your next match for bonus damage — Marks can stack up to 5× on one card and also pay off Piñatas, Wanted cards, Chests, and Hot Potatoes.', look: { icon: 'lorc/archery-target', color: '#DC2626', text: 'A red Mark badge in the corner of marked cards — include it in a match for bonus damage!' }, calls: ['Marker', 'Magnet'] },
   'bounty-poster': { kind: 'hunt', tip: 'Marks every card matching the Wanted trait — a match of three Wanted Marks pays three times, and every Wanted card triggers Mark synergies (like Marked Column, Bounty Atlas, and Resonance Wave).', look: { icon: 'delapouite/wanted-reward', color: '#DC2626', text: 'A crimson Wanted Mark chip on matching cards, plus the WANTED chip above the board showing how many remain.' }, calls: ['Bounty'] },
   'mirror-shard': { kind: 'hunt', tip: 'After a match, look at the highlighted spots it just refilled: reusing one deals bonus damage and permanently stamps +1 Board-Slot Power onto that socket.', calls: ['Mirror'] },
   'odd-one-out': { kind: 'hunt', tip: 'Look for three cards that are nearly identical, with just one thing different.', calls: ['Odd one out'] },
-  'collectors-album': { kind: 'hunt', tip: 'Every page you stamp hits for bonus base damage, and finishing the final page unleashes a huge payout — save the last stamp for a Rainbow or Surge.', look: { text: 'The album chip above the board shows which pages are filled.' }, calls: ['Album'] },
+  'collectors-album': { kind: 'hunt', tip: 'Stamp pages where only 1 feature differs (up to 2–3 on bigger 4–5 feature boards): earlier pages hit for +6 base damage, and the final page unleashes a huge payout — save it for a Rainbow or Surge.', look: { text: 'The album chip above the board shows which pages are filled.' }, calls: ['Album'] },
   snowball: { kind: 'rhythm', tip: 'Every match in a row makes your next matches hit harder with no limit — a mistake resets it to 0, so take a second to check before guessing.', look: { text: 'The Snowball icon on your Weapon Belt shows the live bonus damage.' }, calls: ['Snowball'] },
   'glass-sword': { kind: 'rhythm', tip: 'Big damage for playing fast and clean (with extra breathing room on 4–5 feature boards). If it shatters, a Rainbow Match, a Parry, or 3 clean matches in a row repairs it.', look: { text: 'The sword chip above the board counts down the seconds you have left.' }, calls: ['Glass Sword'] },
   'devils-bargain': { kind: 'always', tip: 'You start a heart down for a bonus on every match. It gets stronger the more hurt you are, so it loves low-heart fighters.', calls: ["Devil's Bargain"] },
@@ -93,7 +93,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'twin-seed': { kind: 'gamble', tip: 'Twins can never be in the same match. Match either one and the other pops for free damage.', look: { icon: 'delapouite/gemini', color: '#7C3AED', text: 'The twins sign in the corner of two identical cards.' }, calls: ['Twin'] },
   'fog-lantern': { kind: 'gamble', tip: 'A face-down card shrinks your board for 8 seconds. Remember where it is: it flips up as a bonus card (and Holo at level 3+) for big base damage.', look: { icon: 'lorc/lantern-flame', color: '#B45309', text: 'A lantern on the back of a face-down card.' }, calls: ['The fog lifts'] },
   'trash-compactor': { kind: 'gamble', tip: 'Every match squeezes the board tighter while crushing the removed card into the foe. Push all the way down to 6 cards to trigger a giant Compactor Slam Board Wipe and pop the board back open!', events: ['shrink'], calls: ['Crushed', 'Pruned', 'Compactor Slam'] },
-  'giant-card': { kind: 'gamble', tip: 'Four neighboring spots fuse into one oversized Giant Card, giving you 3 fewer cards to scan — include that Giant Card in a match to triple your hit!', look: { icon: 'delapouite/giant-card', color: '#D97706', text: 'An oversized gold-framed 2×2 Giant Card spanning four board spots.' }, calls: ['Giant Card'] },
+  'giant-card': { kind: 'gamble', tip: 'On 9+ card boards, four neighboring spots fuse into one oversized Giant Card, giving you 3 fewer cards to scan — include that Giant Card in a match to supercharge your hit (3× at level 1)!', look: { icon: 'delapouite/giant-card', color: '#D97706', text: 'An oversized gold-framed 2×2 Giant Card spanning four board spots.' }, calls: ['Giant Card'] },
   'golden-goose': { kind: 'gamble', tip: 'Do NOT match the Golden Egg! Every match you make while leaving the Egg untouched hatches a fresh Holo or Gold card elsewhere on the board.', look: { icon: 'delapouite/golden-egg', color: '#CA8A04', text: 'A glowing Golden Egg badge in the corner — avoid matching it to keep hatching rewards!' }, calls: ['Golden Egg', 'Egg cracked'] },
 
   // ── Board ─────────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Time & evolutions ─────────────────────────────────────────────────────
   'chrono-shard': { kind: 'always', tip: 'Adds extra seconds on the clock and slows time down right from the start. On untimed move-limited levels, clock slow turns directly into bonus base match damage.' },
-  'time-drop': { kind: 'luck', tip: 'Each drop adds seconds to the clock (up to your starting time), or boosts your next match damage on untimed levels.', events: ['time_gain'] },
+  'time-drop': { kind: 'luck', tip: 'Each drop adds seconds to the clock (up to your starting time), or adds bonus match damage on untimed levels.', events: ['time_gain'] },
   'temporal-rift': { kind: 'luck', tip: 'Time gains can trigger an Echo Match with full on-match effects. Best beside another time weapon.' },
   'catalyst-prism': { kind: 'hunt', tip: 'Rainbow Matches (all different colors) deal heavy bonus damage, turn a card Holo, advance your active evolutions, and boost all future matches.', calls: ['Prism', 'Prism Shine'] },
   'encore-mask': { kind: 'reaction', tip: 'Whenever an evolution powers up again or a 1-shot finishes, it fires a blast, replays its opening effect, boosts your next match by ×1.3, and makes all future matches hit harder.', calls: ['Curtain Call', 'Encore'] },
@@ -133,7 +133,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   connector: { kind: 'luck', tip: 'Links matched spots so blasts, burns, and lasers clear both, and keeps your links between waves at level 3+.', look: LINK, events: ['link', 'link_burst'] },
   'web-weaver': { kind: 'always', tip: 'Starts every wave pre-wired with links for immediate turn-one chain bursts and extra damage whenever a link breaks.', look: LINK },
   'neural-network': { kind: 'luck', tip: 'Every new link has a chance to wire an extra random pair of cards for big board clears and extra damage on break.', look: LINK },
-  'echo-chamber': { kind: 'reaction', tip: 'Every linked partner destroyed alongside your match adds generous time back onto the clock.', look: LINK },
+  'echo-chamber': { kind: 'reaction', tip: 'Every linked partner destroyed alongside your match adds generous time back onto the clock (or bonus match damage on untimed fights).', look: LINK },
 };
 
 const UNKNOWN: WeaponGuide = { kind: 'always', tip: '' };

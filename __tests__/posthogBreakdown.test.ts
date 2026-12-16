@@ -71,7 +71,7 @@ function playAndLogSpireFight(
   for (let i = 0; i < opts.steps && st.status === 'playing'; i++) {
     for (const ms of opts.ticksPerStep) { step({ type: 'TICK', ms }); if (st.status !== 'playing') break; }
     if (st.status !== 'playing') break;
-    const sets = allSets(st.board, st.level.rules.attributes);
+    const sets = allSets(st.board, st.attributes);
     if (sets.length === 0) break;
     step({ type: 'MATCH', cards: sets[0] });
     if (st.replacing.length > 0) step({ type: 'REPLACE', ids: [...st.replacing] });
@@ -427,5 +427,25 @@ describe('posthogBreakdown engine', () => {
     expect(legacyBreakdown.fights).toHaveLength(1);
     expect(legacyBreakdown.fights[0].attribution.replayError).toBeUndefined();
     expect(legacyBreakdown.fights[0].attribution.replayedDamage).toBeGreaterThan(0);
+  });
+
+  it('replaySpireFight bounds pathological compacted TICK counts and skips non-finite/negative ms safely', () => {
+    const run = createSpireRun('Orange Tabby', 0, 1337);
+    const save = spireRunToVirtualSave(run);
+    const result = replaySpireFight({
+      levelId: 'spire-1-1-enc-a1-r0-c0', foe: 'Scout Bloop', foeMaxHp: 100, maxHearts: 8,
+      spireAct: 1, spireAscension: 0, spireNodeKind: 'skirmish', timeSlottedSec: 90, spireWeaponLevels: { 'blast-powder': 2 },
+      save,
+      recording: {
+        format: 1, seed: 42,
+        actions: [
+          { type: 'TICK', ms: -500, n: 10 },
+          { type: 'TICK', ms: Number.NaN, n: 10 },
+          { type: 'TICK', ms: 100, n: 1_000_000_000 },
+        ],
+      },
+    });
+    expect(Number.isFinite(result.elapsedMs)).toBe(true);
+    expect(result.elapsedMs).toBeLessThanOrEqual(400_000);
   });
 });

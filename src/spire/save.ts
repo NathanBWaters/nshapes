@@ -28,6 +28,13 @@ const RUN_IMPORT_BACKUP_KEY = 'spire_v1_run_pre_import';
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const clampInt = (v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fallback;
+
+const VALID_SPIRE_PHASES: ReadonlySet<SpireRun['phase']> = new Set([
+  'map', 'preview', 'fight', 'reward', 'shop', 'campfire', 'event', 'treasure', 'act_clear', 'victory', 'defeat',
+]);
+
 export const createInitialSpireMeta = (): SpireMeta => ({
   version: 1,
   totalRuns: 0,
@@ -60,7 +67,7 @@ export const hydrateSpireMeta = (parsed: unknown): SpireMeta | null => {
       )
     : defaults.fighterWins;
   const completedDailyDates = Array.isArray(parsed.completedDailyDates)
-    ? parsed.completedDailyDates.filter((d): d is string => typeof d === 'string' && isValidDateKey(d))
+    ? [...new Set(parsed.completedDailyDates.filter((d): d is string => typeof d === 'string' && isValidDateKey(d)))]
     : [];
   const dailyBestRatings: Record<string, number> = {};
   if (isRecord(parsed.dailyBestRatings)) {
@@ -70,23 +77,32 @@ export const hydrateSpireMeta = (parsed: unknown): SpireMeta | null => {
       }
     }
   }
+  const dailyStreak = clampInt(parsed.dailyStreak, 0, 0);
+  const bestDailyStreak = Math.max(dailyStreak, clampInt(parsed.bestDailyStreak, 0, 0));
+  const highestAscensionCleared = clampInt(parsed.highestAscensionCleared, -1, -1, MAX_ASCENSION);
+  const highestAscensionUnlocked = Math.max(
+    Math.min(MAX_ASCENSION, highestAscensionCleared + 1),
+    clampInt(parsed.highestAscensionUnlocked, 0, 0, MAX_ASCENSION),
+  );
   return {
     ...defaults,
     ...(parsed as Partial<SpireMeta>),
     version: 1,
+    totalRuns: clampInt(parsed.totalRuns, 0, 0),
+    victories: clampInt(parsed.victories, 0, 0),
+    highestAscensionUnlocked,
+    highestAscensionCleared,
+    bestFloor: clampInt(parsed.bestFloor, 0, 0),
+    bestEndlessFloor: clampInt(parsed.bestEndlessFloor, 0, 0),
+    bestBiggestHit: clampInt(parsed.bestBiggestHit, 0, 0),
+    bestDpm: clampInt(parsed.bestDpm, 0, 0),
     fighterWins,
     bestSummitRating:
       typeof parsed.bestSummitRating === 'number' && Number.isFinite(parsed.bestSummitRating)
         ? Math.max(0, Math.round(parsed.bestSummitRating))
         : 0,
-    dailyStreak:
-      typeof parsed.dailyStreak === 'number' && Number.isFinite(parsed.dailyStreak)
-        ? Math.max(0, Math.floor(parsed.dailyStreak))
-        : 0,
-    bestDailyStreak:
-      typeof parsed.bestDailyStreak === 'number' && Number.isFinite(parsed.bestDailyStreak)
-        ? Math.max(0, Math.floor(parsed.bestDailyStreak))
-        : 0,
+    dailyStreak,
+    bestDailyStreak,
     lastDailyDate:
       typeof parsed.lastDailyDate === 'string' && isValidDateKey(parsed.lastDailyDate)
         ? parsed.lastDailyDate
@@ -131,7 +147,9 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     evolutionLabTier?: number;
   };
   if (
-    parsed.version !== 1 ||
+    typeof parsed.version !== 'number' ||
+    !Number.isFinite(parsed.version) ||
+    parsed.version < 1 ||
     !isRecord(parsed.map) ||
     !Array.isArray(parsed.map.nodes) ||
     typeof parsed.fighter !== 'string' ||
@@ -309,10 +327,47 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
       }
     : undefined;
 
+  const weapons = Array.isArray(parsed.weapons)
+    ? parsed.weapons.filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+    : [];
+  const weaponLevels: Record<string, number> = {};
+  if (isRecord(parsed.weaponLevels)) {
+    for (const [wId, lv] of Object.entries(parsed.weaponLevels)) {
+      if (typeof lv === 'number' && Number.isFinite(lv) && lv >= 1) {
+        weaponLevels[wId] = Math.floor(lv);
+      }
+    }
+  }
+  const seed = typeof parsed.seed === 'number' && Number.isFinite(parsed.seed) ? Math.floor(parsed.seed) : 1;
+  const rngState = typeof parsed.rngState === 'number' && Number.isFinite(parsed.rngState) ? parsed.rngState : seed;
+  const maxHearts = clampInt(parsed.maxHearts, 5, 1, 99);
+  const hearts = clampInt(parsed.hearts, maxHearts, 0, maxHearts);
+  const phase: SpireRun['phase'] =
+    typeof parsed.phase === 'string' && VALID_SPIRE_PHASES.has(parsed.phase as SpireRun['phase'])
+      ? (parsed.phase as SpireRun['phase'])
+      : 'map';
+
   const run: SpireRun = {
     ...(parsedRest as SpireRun),
     ...(hydratedStats ? { stats: hydratedStats } : {}),
+    version: 1,
+    id: typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id : `spire-${seed}-0`,
+    seed,
+    rngState,
     fighter: migrateCharacterName(parsed.fighter),
+    ascension: clampInt(parsed.ascension, 0, 0, MAX_ASCENSION),
+    act: clampInt(parsed.act, 1, 1),
+    endless: Boolean(parsed.endless),
+    floor: clampInt(parsed.floor, 0, 0),
+    phase,
+    hearts,
+    maxHearts,
+    coins: clampInt(parsed.coins, 0, 0),
+    startingHints: clampInt(parsed.startingHints, 0, 0, 99),
+    extraEvolutionDurationMs: clampInt(parsed.extraEvolutionDurationMs, 0, 0),
+    extraEvolutionChargeBonus: clampInt(parsed.extraEvolutionChargeBonus, 0, 0),
+    weapons,
+    weaponLevels,
     upgrades,
     shop,
     lockedShop,
@@ -383,6 +438,25 @@ const saveRecordedOutcomeKey = (key: string): void => {
     if (prev.includes(key)) return;
     const next = [...prev.slice(-63), key];
     storage.set(RECORDED_RUNS_KEY, JSON.stringify(next));
+  } catch {
+    // non-fatal
+  }
+};
+
+/**
+ * Clear persisted run-end dedup keys for a specific run ID when explicitly starting a fresh
+ * attempt (e.g. replaying today's Daily Climb or a shared custom seed, which share a deterministic
+ * `run.id`). Duplicate saves of the same finished attempt remain deduplicated.
+ */
+export const clearRecordedSpireRunOutcomes = (runId: string): void => {
+  if (!runId) return;
+  try {
+    const prefix = `${runId}:`;
+    const prev = loadRecordedOutcomeKeys();
+    const next = prev.filter(k => !k.startsWith(prefix));
+    if (next.length !== prev.length) {
+      storage.set(RECORDED_RUNS_KEY, JSON.stringify(next));
+    }
   } catch {
     // non-fatal
   }

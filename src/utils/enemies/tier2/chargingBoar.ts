@@ -16,7 +16,7 @@ export function createChargingBoar(): EnemyInstance {
       legacyName: 'Charging Boar',
       icon: 'caro-asercion/boar',
       tier: 2,
-      description: '35s inactivity → lose 1 ♥',
+      description: '35s idle → lose 1 Heart',
       defeatConditionText: 'Get 3 matches each under 10s',
     },
     [

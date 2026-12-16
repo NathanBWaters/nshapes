@@ -17,6 +17,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { isValidCombination } from '@/utils/gameUtils';
 import { cascadeDelay, EASE, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getArmoryWeapon } from '../data/armory';
@@ -29,7 +30,7 @@ import { ownerOfEvent } from '../data/weaponGuide';
 import { isCardMarked } from '../engine/cardPredicates';
 import { activeSimplifiedTraits, dimensionLabel, dimensionMultiplier, dimensionStepMultiplier, effectiveDimensions, traitCountLabel } from '../engine/dimensions';
 import { CLOCK_SLOW_CAP_PCT } from '../engine/fight';
-import { BASE_PATIENCE_MS, patientWindowMsForMods } from '../engine/passives';
+import { BASE_PATIENCE_MS, beatPocketForValues, isCardWhiteHotEmber, patientWindowMsForMods } from '../engine/passives';
 import { activeWeaponEvolutions, effectiveWeaponIdAt, liveRules, liveSources } from '../engine/sources';
 import type { Condition, Scale, Trigger } from '../rules/types';
 import type { FightLogEntry, FightLogLine, FightLogMathItem, RunEventType, RunState, SetFollowUpItem, SetIgnition } from '../types';
@@ -285,8 +286,11 @@ export const ignitionFromLogEntry = (entry: FightLogEntry, held: readonly string
     const amt = line.amount ?? 0;
     if (!FOLLOW_UP_DAMAGE_LINE_TYPES.has(line.type) || amt <= 0) continue;
     const owner = line.sourceRef?.startsWith('weapon:') ? line.sourceRef.slice(7) : ownerOfEvent(line.type, line.text, held) ?? undefined;
+    const ownerName = owner ? getArmoryWeapon(owner)?.name : undefined;
     const [defLabel, defRef] = FOLLOW_UP_DEFAULTS[line.type] ?? ['Bonus hit', 'fx:triggered'];
-    followUps.push({ label: line.source ?? line.text ?? defLabel, amount: r1(amt), sourceRef: line.sourceRef ?? (owner ? `weapon:${owner}` : defRef) });
+    const trimmedText = line.text?.trim();
+    const meaningfulText = trimmedText && !/^\d+(?:\.\d+)?$/.test(trimmedText) ? trimmedText : undefined;
+    followUps.push({ label: line.source ?? meaningfulText ?? ownerName ?? defLabel, amount: r1(amt), sourceRef: line.sourceRef ?? (owner ? `weapon:${owner}` : defRef) });
   }
 
   return { id: Math.max(1, Math.round(entry.t)), math, ...(followUps.length > 0 ? { followUps } : {}), turnDamage: entry.damage, lethal: entry.foeHp <= 0, isBossOrElite: false, foeName };
@@ -411,9 +415,33 @@ const primedRuleSourceRef = (run: RunState, key: string): string | undefined => 
   return slot ? `weapon:${run.weapons[Number(slot[1])]?.id ?? slot[2]}` : undefined;
 };
 
+const isEmberCard = (c: RunState['board'][number]): boolean =>
+  c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0;
+
+const countInvalidTraits = (cards: readonly RunState['board'][number][], attrs: RunState['attributes']): number => {
+  if (cards.length !== 3) return attrs.length;
+  let bad = 0;
+  for (const attr of attrs) {
+    const vals = new Set(cards.map(c => (attr === 'background' ? (c.background ?? 'white') : c[attr])));
+    if (vals.size === 2) bad += 1;
+  }
+  return bad;
+};
+
+const countDiffTraits = (cards: readonly RunState['board'][number][], attrs: RunState['attributes']): number => {
+  if (cards.length !== 3) return 0;
+  let diff = 0;
+  for (const attr of attrs) {
+    const vals = new Set(cards.map(c => (attr === 'background' ? (c.background ?? 'white') : c[attr])));
+    if (vals.size === 3) diff += 1;
+  }
+  return diff;
+};
+
 export const computePrimedEquation = (run: RunState): PrimedEquation => {
   const surge = run.surge?.active ? SURGE_RULES.multiplier : 1;
-  const selectedHolo = run.board.filter(c => c.selected && c.holo).length;
+  const selectedCards = run.board.filter(c => c.selected);
+  const selectedHolo = selectedCards.filter(c => c.holo).length;
   const baseItems: PrimedEquationItem[] = [];
   const multItems: PrimedEquationItem[] = [];
   let base = 3 * BASE_RULES.cardBasePoints;
@@ -486,8 +514,18 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   }
   const perHoloMult = (BASE_RULES.holoCardMult ?? 0.2) + holoMultBonus;
   if (selectedHolo > 0) {
-    const holoMult = Math.round((1 + selectedHolo * perHoloMult) * 100) / 100;
-    addMult(holoMult, 'Holo', `+${Math.round(perHoloMult * 100) / 100}× per Holo card in match`, `Matching ${selectedHolo} selected Holo card${selectedHolo === 1 ? '' : 's'} multiplies your match by ×${fmt(holoMult)}.`, 'bonus:holo', 'Holo Shine');
+    let holoMultExtra = 0;
+    if (run.passives.includes('third_card_crown') && selectedCards.length === 3) {
+      const earlyW = Math.max(0, Math.min(1.5, tunedPassive('third_card_crown', 'monkey.earlyMult') || 0.50));
+      const thirdW = Math.max(1, tunedPassive('third_card_crown', 'monkey.thirdMult') || 3.00);
+      const earlyHolos = (selectedCards[0].holo ? 1 : 0) + (selectedCards[1].holo ? 1 : 0);
+      const thirdHolo = selectedCards[2].holo ? 1 : 0;
+      holoMultExtra = earlyHolos * perHoloMult * (earlyW - 1) + thirdHolo * perHoloMult * (thirdW - 1);
+    }
+    const holoMult = Math.max(1, Math.round((1 + selectedHolo * perHoloMult + holoMultExtra) * 100) / 100);
+    if (Math.abs(holoMult - 1) >= 0.005) {
+      addMult(holoMult, 'Holo', `+${Math.round(perHoloMult * 100) / 100}× per Holo card in match`, `Matching ${selectedHolo} selected Holo card${selectedHolo === 1 ? '' : 's'} multiplies your match by ×${fmt(holoMult)}.`, 'bonus:holo', 'Holo Shine');
+    }
   }
   if (surge > 1) addMult(surge, 'Shading Surge', '4-trait Shading Surge multiplier', `Shading Surge is active and multiplies your entire match base damage by ×${fmt(surge)}.`, 'bonus:surge');
 
@@ -586,6 +624,146 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       addBase(dmg, 'Turtle Spot', 'selected on Turtle spot', `Matching the Turtle spot adds +${fmt(dmg)} base damage and grows the spot by +${fmt(Math.max(0, tunedPassive('living_monument', 'cairn.stepDamage') || 10))}.`, 'passive:living_monument');
     }
   }
+  const primedEmbersSelected = run.passives.includes('crucible_blaze') ? selectedCards.filter(isEmberCard) : [];
+  if (primedEmbersSelected.length > 0) {
+    const whiteHotCount = primedEmbersSelected.filter(c => isCardWhiteHotEmber(c, run)).length;
+    const smolderCount = primedEmbersSelected.length - whiteHotCount;
+    const smolderFlat = Math.max(0, tunedPassive('crucible_blaze', 'ember.smolderFlat') || 6);
+    const whiteHotFlat = Math.max(0, Math.round(tunedPassive('crucible_blaze', 'ember.whiteHotFlat') || 14));
+    const emberFlat = smolderCount * smolderFlat + whiteHotCount * whiteHotFlat;
+    if (emberFlat > 0) {
+      addBase(
+        emberFlat,
+        whiteHotCount > 0 ? 'White-Hot Ember' : 'Ember Devour',
+        whiteHotCount > 0 ? `${whiteHotCount} White-Hot, ${smolderCount} Smoldering` : `${primedEmbersSelected.length} Ember${primedEmbersSelected.length === 1 ? '' : 's'}`,
+        `Devouring ${primedEmbersSelected.length} selected Ember${primedEmbersSelected.length === 1 ? '' : 's'} adds +${fmt(emberFlat)} base damage.`,
+        'passive:crucible_blaze'
+      );
+    }
+  }
+  const primedSelectedValid = selectedCards.length === 3 && isValidCombination(selectedCards, run.attributes).isValid;
+  let primedLadderMult: { factor: number; label: string; note: string; explain: string } | null = null;
+  if (run.passives.includes('chromatic_ladder') && primedSelectedValid && run.passive.prismPrevDiff > 0) {
+    const prev = run.passive.prismPrevDiff;
+    const diff = countDiffTraits(selectedCards, run.attributes);
+    if (diff > 0) {
+      const vaultSkip = tunedPassive('chromatic_ladder', 'ladder.vaultSkip') > 0;
+      const reverseOctave = tunedPassive('chromatic_ladder', 'ladder.reverseOctave') > 0;
+      if (diff > prev) {
+        const nextRung = vaultSkip && prev === 1 && diff >= 3
+          ? Math.min(4, Math.max(3, diff))
+          : Math.min(4, Math.max(2, run.passive.prismRung + 1));
+        if (nextRung === 2) {
+          const flat2 = tunedPassive('chromatic_ladder', 'ladder.rung2Flat') || 8;
+          const mult2 = run.attributes.length <= 2
+            ? Math.max(1.35, (tunedPassive('chromatic_ladder', 'ladder.rung2Mult') || 1.25) + 0.1)
+            : (tunedPassive('chromatic_ladder', 'ladder.rung2Mult') || 1.25);
+          addBase(flat2, 'Chromatic Rung 2', `${prev}→${diff} differing traits`, `Climbing to Rung 2 adds +${fmt(flat2)} base damage.`, 'passive:chromatic_ladder');
+          primedLadderMult = { factor: mult2, label: 'Chromatic Ladder', note: 'ascending step', explain: `Chromatic Rung 2 multiplies your match by ×${fmt(mult2)}.` };
+        } else if (nextRung === 3) {
+          const flat3 = tunedPassive('chromatic_ladder', 'ladder.rung3Flat') || 18;
+          const mult3 = tunedPassive('chromatic_ladder', 'ladder.rung3Mult') || 1.6;
+          addBase(flat3, 'Prism Apex (Rung 3)', `${prev}→${diff} Rainbow climb`, `Climbing to Rung 3 Apex adds +${fmt(flat3)} base damage.`, 'passive:chromatic_ladder');
+          primedLadderMult = { factor: mult3, label: 'Chromatic Ladder', note: 'Rung 3 Apex', explain: `Chromatic Rung 3 multiplies your match by ×${fmt(mult3)}.` };
+        } else {
+          const flat4 = tunedPassive('chromatic_ladder', 'ladder.rung4Flat') || 30;
+          const mult4 = tunedPassive('chromatic_ladder', 'ladder.rung4Mult') || 2.0;
+          addBase(flat4, 'Quadra Apex (Rung 4)', `${prev}→${diff} 4-trait climb`, `Climbing to Rung 4 Quadra Apex adds +${fmt(flat4)} base damage.`, 'passive:chromatic_ladder');
+          primedLadderMult = { factor: mult4, label: 'Chromatic Ladder', note: 'Rung 4 Quadra Apex', explain: `Chromatic Rung 4 multiplies your match by ×${fmt(mult4)}.` };
+        }
+      } else if (diff === prev && !run.passive.prismFreeNote) {
+        const repMult = Math.min(1, Math.max(0.5, tunedPassive('chromatic_ladder', 'ladder.repeatMult') || 0.75));
+        primedLadderMult = { factor: repMult, label: 'Repeat Note', note: `back-to-back ${diff}-diff repeat`, explain: `Repeating ${diff} differing traits applies ×${fmt(repMult)} damage.` };
+      } else if (diff < prev && reverseOctave) {
+        addBase(8, 'Grand Symphony', `descending ${prev}→${diff}`, 'Grand Symphony rewards a descending step with +8 base damage.', 'passive:chromatic_ladder');
+        primedLadderMult = { factor: 1.25, label: 'Grand Symphony', note: 'reverse climb', explain: 'Grand Symphony multiplies your descending step by ×1.25.' };
+      }
+    }
+  }
+  const primedContraband = run.passives.includes('counterfeit_stamp') && run.passive.stampReady && selectedCards.length === 3 && !primedSelectedValid && countInvalidTraits(selectedCards, run.attributes) === 1;
+  if (run.passives.includes('counterfeit_stamp')) {
+    if (primedContraband) {
+      const baseFlat = tunedPassive('counterfeit_stamp', 'contraband.flat') || 11;
+      const traits = run.attributes.length;
+      const traitShift = traits <= 2 ? -5 : traits === 3 ? 0 : traits === 4 ? 3 : 6;
+      const contraFlat = Math.max(4, baseFlat + traitShift);
+      addBase(contraFlat, 'Contraband Match', '1-trait near-miss forged', `Forging a Contraband match adds +${fmt(contraFlat)} base damage.`, 'passive:counterfeit_stamp');
+    } else {
+      const honestTax = tunedPassive('counterfeit_stamp', 'contraband.honestFlatTax');
+      if (honestTax !== 0) addBase(honestTax, 'Honest Tax', 'legal match toll', `Honest matches adjust base damage by ${signedFmt(honestTax)}.`, 'passive:counterfeit_stamp', { signed: true });
+    }
+  }
+  if (run.passives.includes('third_card_crown')) {
+    const earlyW = Math.max(0, Math.min(1.5, tunedPassive('third_card_crown', 'monkey.earlyMult') || 0.50));
+    const thirdW = Math.max(1, tunedPassive('third_card_crown', 'monkey.thirdMult') || 3.00);
+    const earlyDisp = Math.round(earlyW * 100) / 100;
+    const thirdDisp = Math.round(thirdW * 100) / 100;
+    const cardBase = BASE_RULES.cardBasePoints ?? 2;
+    let earlyDelta: number;
+    let thirdDelta: number;
+    if (selectedCards.length === 3) {
+      const holoFlat = BASE_RULES.holoCardBonus ?? 4;
+      const cardPowerMult = Math.max(0.1, run.fightScaling?.cardPowerMult ?? 1);
+      const slotPowerMult = Math.max(0.1, run.fightScaling?.slotPowerMult ?? 1);
+      const fullVal = (c: RunState['board'][number]) => {
+        const sl = run.board.findIndex(b => b.id === c.id);
+        const bp = Math.round((c.bonusPoints ?? 0) * cardPowerMult * 10) / 10;
+        const sp = sl >= 0 ? Math.round((run.slotBonus?.[sl] ?? 0) * slotPowerMult * 10) / 10 : 0;
+        return cardBase + (c.holo ? holoFlat : 0) + bp + sp;
+      };
+      earlyDelta = Math.round((fullVal(selectedCards[0]) + fullVal(selectedCards[1])) * (earlyW - 1) * 10) / 10;
+      thirdDelta = Math.round(fullVal(selectedCards[2]) * (thirdW - 1) * 10) / 10;
+    } else {
+      earlyDelta = Math.round(2 * cardBase * (earlyW - 1) * 10) / 10;
+      thirdDelta = Math.round(cardBase * (thirdW - 1) * 10) / 10;
+    }
+    if (earlyDelta !== 0) {
+      addBase(earlyDelta, `1st & 2nd Card (×${earlyDisp})`, 'first two cards halved', `Monkey weights the first two selected cards at ×${earlyDisp} (${signedFmt(earlyDelta)} base damage).`, 'passive:third_card_crown', { signed: true });
+    }
+    if (thirdDelta !== 0) {
+      addBase(thirdDelta, `Third-Card Crown (×${thirdDisp})`, '3rd selected card boosted', `Monkey boosts the 3rd selected card by ×${thirdDisp} (${signedFmt(thirdDelta)} base damage).`, 'passive:third_card_crown', { signed: true });
+    }
+  }
+  if (run.passives.includes('voltaic_storm')) {
+    const curTier = run.passive.stormTier;
+    if (curTier === 1) {
+      const supercell = (run.passive.stormAddedAttrs?.length ?? 0) === 0;
+      const t1Flat = Math.max(0, tunedPassive('voltaic_storm', 'storm.tier1Flat')) + (supercell ? 4 : 0);
+      if (t1Flat > 0) addBase(t1Flat, supercell ? 'Supercell I' : 'Voltaic Storm I', '+1 trait storm bonus', `Active Voltaic Storm Tier 1 adds +${fmt(t1Flat)} base damage.`, 'passive:voltaic_storm');
+    } else if (curTier === 2) {
+      const supercell = (run.passive.stormAddedAttrs?.length ?? 0) < 2;
+      const t2Flat = Math.max(0, tunedPassive('voltaic_storm', 'storm.tier2Flat')) + (supercell ? 4 : 0);
+      if (t2Flat > 0) addBase(t2Flat, supercell ? 'Supercell II' : 'Voltaic Storm II', '+2 traits storm bonus', `Active Voltaic Storm Tier 2 adds +${fmt(t2Flat)} base damage.`, 'passive:voltaic_storm');
+    }
+  }
+  let primedHareMult: { factor: number; label: string; note: string; explain: string } | null = null;
+  if (run.passives.includes('four_four_pocket')) {
+    const { minMs, maxMs } = beatPocketForValues(
+      tunedPassive('four_four_pocket', 'beat.minMs') || 2200,
+      tunedPassive('four_four_pocket', 'beat.maxMs') || 4400,
+      run.attributes.length
+    );
+    const elapsed = run.passive.hareBeatElapsedMs ?? 0;
+    const isWaveOpener = (run.setsThisWave ?? 0) === 0;
+    const isHalfBeat = !isWaveOpener && tunedPassive('four_four_pocket', 'beat.halfBeatEnabled') > 0 && elapsed >= 900 && elapsed <= 1300;
+    const isOnBeat = isWaveOpener || isHalfBeat || (elapsed >= minMs && elapsed <= maxMs);
+    if (isOnBeat) {
+      const maxStacks = Math.max(1, Math.round(tunedPassive('four_four_pocket', 'beat.maxStacks') || 5));
+      const stacks = Math.min(maxStacks, (run.passive.hareHarmony ?? 0) + (isHalfBeat ? 2 : 1));
+      const flatPer = tunedPassive('four_four_pocket', 'beat.flatPerStack') || 4;
+      const multPer = tunedPassive('four_four_pocket', 'beat.multPerStack') || 0.1;
+      if (flatPer > 0) {
+        addBase(stacks * flatPer, isHalfBeat ? 'Double-Time Beat' : 'On-Beat Harmony', `${stacks}/${maxStacks} Harmony`, `Matching on the beat builds ${stacks}/${maxStacks} Harmony for +${fmt(stacks * flatPer)} base damage.`, 'passive:four_four_pocket');
+      }
+      primedHareMult = { factor: 1 + stacks * multPer, label: '4/4 Pocket', note: `${stacks} Harmony stack${stacks === 1 ? '' : 's'}`, explain: `Matching inside the 4/4 beat pocket multiplies your hit by ×${fmt(1 + stacks * multPer)}.` };
+    } else if (!run.passive.hareFermataShield) {
+      const offMult = Math.min(1, Math.max(0.5, tunedPassive('four_four_pocket', 'beat.offBeatMult') || 0.75));
+      if (Math.abs(offMult - 1) >= 0.005) {
+        const lbl = elapsed < minMs ? 'Rushed!' : 'Dragged!';
+        primedHareMult = { factor: offMult, label: lbl, note: 'outside 4/4 beat pocket', explain: `Matching outside the 4/4 beat pocket applies ×${fmt(offMult)} damage.` };
+      }
+    }
+  }
   if (run.passives.includes('patience') && (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0) >= patienceWinMs) {
     const dmg = Math.max(0, tunedPassive('patience', 'patience.damage'));
     if (dmg > 0) addBase(dmg, 'Patience', 'Slow careful match bonus', `Patience is charged and ready to add +${fmt(dmg)} base damage to your next match.`, 'passive:patience');
@@ -654,7 +832,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   if (run.passives.includes('living_monument')) {
     const offMult = Math.min(1, Math.max(0.5, tunedPassive('living_monument', 'cairn.unanchoredMult') || 0.8));
     const turtleSlot = run.passive.turtleSlot;
-    const selectedCount = run.board.filter(c => c.selected).length;
+    const selectedCount = selectedCards.length;
     const offSpotSelected = turtleSlot === null || (selectedCount === 3 && !run.board[turtleSlot]?.selected);
     if (offSpotSelected && Math.abs(offMult - 1) >= 0.005) {
       addMult(
@@ -667,6 +845,77 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         'passive:living_monument'
       );
     }
+  }
+  if (run.passives.includes('crucible_blaze')) {
+    if (primedEmbersSelected.length > 0) {
+      const perCardMult = Math.max(0, tunedPassive('crucible_blaze', 'ember.perCardMult') || 0.2);
+      const emberMult = 1 + primedEmbersSelected.length * perCardMult;
+      if (emberMult > 1.005) addMult(emberMult, 'Crucible Blaze', `+${Math.round(perCardMult * 100)}% per devoured Ember`, `Crucible Blaze multiplies your match by ×${fmt(emberMult)} for devouring ${primedEmbersSelected.length} Ember${primedEmbersSelected.length === 1 ? '' : 's'}.`, 'passive:crucible_blaze');
+    } else if (selectedCards.length === 3 && run.board.some(isEmberCard)) {
+      const coldMult = Math.min(1, Math.max(0.5, tunedPassive('crucible_blaze', 'ember.coldBiteMult') || 0.75));
+      if (Math.abs(coldMult - 1) >= 0.005) addMult(coldMult, 'Cold-Bite', 'ignored live Embers', `Matching without a live Ember applies ×${fmt(coldMult)} damage.`, 'passive:crucible_blaze');
+    }
+  }
+  if (primedLadderMult && Math.abs(primedLadderMult.factor - 1) >= 0.005) {
+    addMult(primedLadderMult.factor, primedLadderMult.label, primedLadderMult.note, primedLadderMult.explain, 'passive:chromatic_ladder');
+  }
+  if (run.passives.includes('counterfeit_stamp')) {
+    if (primedContraband) {
+      const contraMult = Math.max(1, tunedPassive('counterfeit_stamp', 'contraband.mult') || 1.3);
+      if (contraMult > 1.005) addMult(contraMult, 'Counterfeit Stamp', 'Contraband heist', `Forging a Contraband match multiplies your hit by ×${fmt(contraMult)}.`, 'passive:counterfeit_stamp');
+    } else {
+      const honestMult = Math.min(1, Math.max(0.5, tunedPassive('counterfeit_stamp', 'contraband.honestMult') || 0.9));
+      if (Math.abs(honestMult - 1) >= 0.005) addMult(honestMult, 'Honest Tax', 'legal match tax', `Honest matches deal ×${fmt(honestMult)} damage — forge a 1-trait near-miss when Stamp Ready!`, 'passive:counterfeit_stamp');
+    }
+  }
+  if (run.passives.includes('three_shell_finale')) {
+    const veiledCount = selectedCards.filter(c => Boolean(c.veiled)).length;
+    if (veiledCount > 0) {
+      const nextChain = (run.passive.platypusBlindChain ?? 0) + 1;
+      const step = Math.max(0.05, tunedPassive('three_shell_finale', 'mimic.blindChainStep') || 0.30);
+      const blindMult = Math.round((1 + step * nextChain) * 100) / 100;
+      addMult(blindMult, 'Shell Game', `blind chain #${nextChain}`, `Matching a face-down shell raises your blind chain to #${nextChain} for ×${fmt(blindMult)} damage.`, 'passive:three_shell_finale');
+      const multiStep = Math.max(0, tunedPassive('three_shell_finale', 'mimic.multiShellStep') || 0);
+      if (veiledCount >= 2 && multiStep > 0) {
+        const sweepMult = Math.round((1 + (veiledCount - 1) * multiStep) * 100) / 100;
+        addMult(sweepMult, 'Multi-Shell Sweep', `${veiledCount} face-down cards swept`, `Sweeping ${veiledCount} face-down cards adds ×${fmt(sweepMult)} damage.`, 'passive:three_shell_finale');
+      }
+    }
+  }
+  if (run.passives.includes('voltaic_storm')) {
+    const curTier = run.passive.stormTier;
+    const isAllBoltSelected = selectedCards.length === 3 && selectedCards.every(c => c.shape === 'squiggle');
+    if (curTier === 1) {
+      const supercell = (run.passive.stormAddedAttrs?.length ?? 0) === 0;
+      const t1Mult = Math.max(1, tunedPassive('voltaic_storm', 'storm.tier1Mult')) + (supercell ? 0.15 : 0);
+      if (t1Mult > 1.005) addMult(t1Mult, supercell ? 'Supercell I' : 'Voltaic Storm I', 'Storm Tier 1', `Active Voltaic Storm Tier 1 multiplies your match by ×${fmt(t1Mult)}.`, 'passive:voltaic_storm');
+    } else if (curTier === 2) {
+      const supercell = (run.passive.stormAddedAttrs?.length ?? 0) < 2;
+      const t2Mult = Math.max(1, tunedPassive('voltaic_storm', 'storm.tier2Mult')) + (supercell ? 0.15 : 0);
+      if (t2Mult > 1.005) addMult(t2Mult, supercell ? 'Supercell II' : 'Voltaic Storm II', 'Storm Tier 2', `Active Voltaic Storm Tier 2 multiplies your match by ×${fmt(t2Mult)}.`, 'passive:voltaic_storm');
+    } else if (!isAllBoltSelected) {
+      const calmMult = Math.min(1, Math.max(0.30, tunedPassive('voltaic_storm', 'storm.calmMult') || 0.45));
+      if (Math.abs(calmMult - 1) >= 0.005) addMult(calmMult, 'Calm Damper', 'outside Voltaic Storm', `Outside Voltaic Storm, matches deal ×${fmt(calmMult)} damage — match 3 Bolts to spark a storm!`, 'passive:voltaic_storm');
+    }
+  }
+  if (run.passives.includes('coiled_ambush')) {
+    const step = run.passive.viperFlurryStep;
+    if (step === 0) {
+      const coilUsed = Math.max(1, run.passive.viperCoilMult ?? 1);
+      if (coilUsed > 1.005) addMult(coilUsed, 'Slow Stretch', 'rested charge hit', `Your rested charge multiplies your opening match by ×${fmt(coilUsed)}.`, 'passive:coiled_ambush');
+    } else if (step === 1) {
+      const m2 = Math.max(1, tunedPassive('coiled_ambush', 'viper.secondStrikeMult') || 1.15);
+      if (m2 > 1.005) addMult(m2, 'Double Stretch', '2nd match inside 3s chain', `Your 2nd chained match multiplies damage by ×${fmt(m2)}.`, 'passive:coiled_ambush');
+    } else if (step === 2) {
+      const m3 = Math.max(1.5, tunedPassive('coiled_ambush', 'viper.thirdStrikeMult') || 2.0);
+      addMult(m3, 'Triple Stretch', '3rd match inside 3s chain', `Your 3rd chained match explodes for ×${fmt(m3)} damage.`, 'passive:coiled_ambush');
+    } else {
+      const m4 = Math.max(2.0, tunedPassive('coiled_ambush', 'viper.fourthStrikeMult') || 2.5);
+      addMult(m4, 'Quad Stretch', '4th match inside 3s chain', `Your 4th chained match deals ×${fmt(m4)} damage.`, 'passive:coiled_ambush');
+    }
+  }
+  if (primedHareMult && Math.abs(primedHareMult.factor - 1) >= 0.005) {
+    addMult(primedHareMult.factor, primedHareMult.label, primedHareMult.note, primedHareMult.explain, 'passive:four_four_pocket');
   }
   if (run.passives.includes('last_stand') && run.hearts === 1) {
     const lsMult = Math.max(1, tunedPassive('last_stand', 'lastStand.multiplier') || 2);
@@ -710,13 +959,37 @@ const primedRunSignature = (run: RunState | undefined): string => {
   if (!run) return '';
   const pBucket = run.passives.includes('patience') ? Math.floor(((run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0)) / 1000) : 0;
   const cBucket = run.combo > 0 || (run.bonusCombo ?? 0) > 0 ? Math.floor((run.elapsedMs - run.lastMatchAtMs) / 1000) : 0;
+  const selectedKey = run.board
+    .map((c, i) => (c.selected ? `${i}:${c.holo ? 'h' : ''}${isEmberCard(c) ? 'e' : ''}${c.veiled ? 'v' : ''}` : ''))
+    .filter(Boolean)
+    .join(',');
+  const turtleSlot = run.passive.turtleSlot;
+  const turtleSelected = turtleSlot !== null && run.board[turtleSlot]?.selected ? 1 : 0;
+  const hasEmbers = run.passives.includes('crucible_blaze') && run.board.some(isEmberCard) ? 1 : 0;
+  const beatZone = run.passives.includes('four_four_pocket')
+    ? (() => {
+        const el = run.passive.hareBeatElapsedMs ?? 0;
+        const { minMs, maxMs } = beatPocketForValues(
+          PASSIVE_TUNING.four_four_pocket['beat.minMs'],
+          PASSIVE_TUNING.four_four_pocket['beat.maxMs'],
+          run.attributes.length
+        );
+        return (run.setsThisWave ?? 0) === 0 ? 'open' : el < minMs ? (el >= 900 && el <= 1300 ? 'half' : 'rush') : el <= maxMs ? 'hit' : 'drag';
+      })()
+    : '';
   return [
-    run.matches, run.manualMatches, run.combo, run.bonusCombo ?? 0, run.hearts ?? 'n', run.maxHearts ?? 'n',
+    run.matches, run.manualMatches, run.setsThisWave ?? 0, run.combo, run.bonusCombo ?? 0, run.hearts ?? 'n', run.maxHearts ?? 'n',
     run.shields ?? 0, run.waveShields ?? 0, run.nextSetMultiplier, run.nextSetBonusDamage ?? 0, run.board.length,
+    selectedKey, turtleSlot ?? 'n', run.passive.turtleSpotDamage, turtleSelected, hasEmbers,
     run.parry?.phase ?? 'n', run.surge?.active ? 1 : 0, run.attributes.join(','),
     run.simplified ? `${run.simplified.attribute}:${run.simplified.also?.attribute ?? ''}` : '',
-    run.passive.stormTier, run.passive.hotStreak ? 1 : 0, run.gear.snowball,
-    run.gear.glassBroken ? 1 : 0, run.stats.hints, run.blankEvolutionRules ? 1 : 0, run.timeLeft === null ? 0 : 1, pBucket, cBucket,
+    run.passive.stormTier, run.passive.stormAddedAttrs?.length ?? 0, run.passive.hotStreak ? 1 : 0,
+    run.passive.viperFlurryStep, Math.round((run.passive.viperCoilMult ?? 1) * 100),
+    run.passive.hareHarmony ?? 0, run.passive.hareFermataShield ? 1 : 0, beatZone,
+    run.passive.platypusBlindChain ?? 0, run.passive.stampReady ? 1 : 0,
+    run.passive.prismRung, run.passive.prismPrevDiff, run.passive.prismFreeNote ? 1 : 0,
+    run.gear.snowball, run.gear.glassBroken ? 1 : 0, run.stats.hints, run.blankEvolutionRules ? 1 : 0,
+    run.timeLeft === null ? 0 : 1, pBucket, cBucket,
   ].join('|');
 };
 
@@ -813,13 +1086,14 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
   const isBlazing = animate && phase === 'settled' && heatTier >= 2, isNuclear = animate && phase === 'settled' && heatTier >= 3;
   const isCompactBar = compact || (eqRowBox !== null && eqRowBox.w > 0 && eqRowBox.w < 376);
   const isUltraCompactBar = eqRowBox !== null && eqRowBox.w > 0 && eqRowBox.w < 268;
+  const isTinyBar = eqRowBox !== null && eqRowBox.w > 0 && eqRowBox.w < 210;
   const hasFinalBonus = showingSet && !!breakdown && breakdown.finalBonus > 0;
   const isCompactBonus = isCompactBar && hasFinalBonus;
   const tagText = isCompactBar ? (!showingSet ? 'NEXT' : phase === 'tally' ? 'HIT' : 'LAST') : (!showingSet ? 'NEXT HIT' : phase === 'tally' ? 'HIT' : 'LAST HIT');
-  const pillValFont = { fontSize: scaleText(isCompactBonus ? 11 : 11.5, textScale) };
-  const totalFont = { fontSize: scaleText(isCompactBonus ? 11.5 : 12.5, textScale) };
+  const pillValFont = { fontSize: scaleText(isTinyBar ? 10 : isCompactBonus ? 11 : 11.5, textScale) };
+  const totalFont = { fontSize: scaleText(isTinyBar ? 11 : isCompactBonus ? 11.5 : 12.5, textScale) };
   const baseA11y = `${showingSet ? (ignition?.math.matchType ? `Last hit (${ignition.math.matchType})` : 'Last hit') : 'Next hit'}: ${fmt(shownTotal)} damage (Base ${fmt(shownBase)} times ${fmt(shownMult)}).`;
-  const opStyle = [st.op, !showingSet && st.opPrimed, isCompactBonus && st.opCompactBonus];
+  const opStyle = [st.op, !showingSet && st.opPrimed, (isCompactBonus || isTinyBar) && st.opCompactBonus];
   const flames = isNuclear ? [['#38BDF8', -24, 0], ['#FDE047', 0, 70], ['#22D3EE', 22, 130]] as const : [['#FB923C', -24, 0], ['#FACC15', 0, 70], ['#F97316', 22, 130]] as const;
   const heatBarStyle = showingSet && (heatTier === 1 ? st.barHot : heatTier === 2 ? st.barBlazing : heatTier === 3 ? st.barNuclear : null);
   const heatTotalStyle = showingSet && (heatTier === 1 ? st.totalHot : heatTier === 2 ? st.totalBlazing : heatTier === 3 ? st.totalNuclear : null);
@@ -836,7 +1110,7 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
           setEqRowBox(prev => (prev && prev.x === x && prev.y === y && prev.w === w && prev.h === h ? prev : { x, y, w, h }));
         }}
       >
-        <View style={[st.tagPill, HAS_SVG && st.tagPillChevron, isCompactBar && st.tagPillCompact, isCompactBonus && st.tagPillCompactBonus, !HAS_SVG && phase === 'tally' && st.tagPillLive]}>
+        <View style={[st.tagPill, HAS_SVG && st.tagPillChevron, isCompactBar && st.tagPillCompact, (isCompactBonus || isTinyBar) && st.tagPillCompactBonus, !HAS_SVG && phase === 'tally' && st.tagPillLive]}>
           {HAS_SVG && (
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Svg width="100%" height="100%" viewBox="0 0 64 24" preserveAspectRatio="none">
@@ -845,10 +1119,10 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
               </Svg>
             </View>
           )}
-          <Text style={st.tagText} numberOfLines={1}>{tagText}</Text>
+          <Text style={[st.tagText, isTinyBar && st.tagTextTiny]} numberOfLines={1}>{tagText}</Text>
         </View>
 
-        <View style={[st.eqMath, isCompactBar && st.eqMathCompact, isCompactBonus && st.eqMathCompactBonus]}>
+        <View style={[st.eqMath, isCompactBar && st.eqMathCompact, (isCompactBonus || isTinyBar) && st.eqMathCompactBonus]}>
           <Animated.View style={[st.eqPill, st.basePill, !showingSet && st.primedEqPill, isCompactBar && st.pillCompact, isCompactBonus && st.pillCompactBonus, baseAnim]} testID="score-base-pill">
             {!isUltraCompactBar && <Text style={[st.pillCap, !showingSet && st.primedEqCap]}>BASE</Text>}
             <Text style={[st.pillVal, !showingSet && st.primedEqVal, pillValFont]} numberOfLines={1}>{fmt(shownBase)}</Text>
@@ -869,9 +1143,9 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
           <Text style={opStyle}>=</Text>
           <Animated.View style={[st.totalWrap, totalAnim]}>
             {isBlazing && flames.map(([c, off, d], i) => <FlameTongue key={i} color={c} offset={off} delay={d} active={isBlazing && appActive} triggerId={ignition?.id} />)}
-            <View style={[st.totalBadge, !showingSet && st.totalBadgePrimed, isCompactBar && st.totalBadgeCompact, isCompactBonus && st.totalBadgeCompactBonus, heatTotalStyle]}>
+            <View style={[st.totalBadge, !showingSet && st.totalBadgePrimed, isCompactBar && st.totalBadgeCompact, (isCompactBonus || isTinyBar) && st.totalBadgeCompactBonus, heatTotalStyle]}>
               <Text testID="multiplier-ignition-total" style={[st.totalText, totalFont, showingSet && heatTier >= 2 && { color: '#FFFFFF' }]} numberOfLines={1}>{fmt(shownTotal)}</Text>
-              <Text style={[st.totalUnit, { fontSize: scaleText(11, textScale) }, showingSet && heatTier >= 2 && { color: 'rgba(255,255,255,0.92)' }]} numberOfLines={1}>{isCompactBar ? 'dmg' : 'damage'}</Text>
+              {!isTinyBar && <Text style={[st.totalUnit, { fontSize: scaleText(11, textScale) }, showingSet && heatTier >= 2 && { color: 'rgba(255,255,255,0.92)' }]} numberOfLines={1}>{isCompactBar ? 'dmg' : 'damage'}</Text>}
             </View>
           </Animated.View>
         </View>
@@ -904,7 +1178,7 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Inspect damage breakdown"
-            style={[st.infoDot, isCompactBonus && st.infoDotCompactBonus, { top: (eqRowBox?.y ?? 3.5) + ((eqRowBox?.h ?? 22) - (isCompactBonus ? 19 : 21)) / 2, right: eqRowBox?.x ?? 7.5 }]}
+            style={[st.infoDot, isCompactBonus && st.infoDotCompactBonus, { top: (eqRowBox?.y ?? 3.5) + ((eqRowBox?.h ?? 23) - (isCompactBonus ? 21 : 23)) / 2, right: eqRowBox?.x ?? 7.5 }]}
           >
             <View pointerEvents="none" style={st.infoDotStitch} />
             <Text style={st.infoText}>?</Text>
@@ -954,6 +1228,7 @@ const st = StyleSheet.create({
   tagPillCompactBonus: { minWidth: 35, paddingLeft: 3.5, paddingRight: 7 },
   tagPillLive: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
   tagText: { position: 'relative', zIndex: 2, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, color: INK },
+  tagTextTiny: { fontSize: 9.5, letterSpacing: 0.1 },
   eqPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, borderRadius: 5, borderWidth: 1.25, borderBottomWidth: 2, paddingHorizontal: 5.5, paddingVertical: 1 },
   basePill: { backgroundColor: '#1E6F9A', borderColor: '#134C6B', minWidth: 46 },
   multPill: { backgroundColor: '#6D28D9', borderColor: '#4C1D95', minWidth: 44 },
@@ -980,12 +1255,12 @@ const st = StyleSheet.create({
   totalNuclear: { backgroundColor: '#1E73B8', borderColor: '#9CD8F7' },
   totalText: { flexShrink: 1, fontSize: 12.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'], letterSpacing: 0.2 },
   totalUnit: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
-  infoSpacer: { width: 23, flexShrink: 0 },
-  infoSpacerCompactBonus: { width: 20 },
-  infoDot: { position: 'absolute', zIndex: 2, width: 21, height: 21, borderRadius: 6, backgroundColor: PAPER.cream, borderWidth: 1.35, borderBottomWidth: 2.2, borderColor: '#B89B6E', borderBottomColor: '#8B6B40', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
-  infoDotCompactBonus: { width: 19, height: 19 },
+  infoSpacer: { width: 25, flexShrink: 0 },
+  infoSpacerCompactBonus: { width: 22 },
+  infoDot: { position: 'absolute', zIndex: 2, width: 23, height: 23, borderRadius: 6.5, backgroundColor: PAPER.cream, borderWidth: 1.35, borderBottomWidth: 2.2, borderColor: '#B89B6E', borderBottomColor: '#8B6B40', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
+  infoDotCompactBonus: { width: 21, height: 21 },
   infoDotStitch: { position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderRadius: 3.5, borderWidth: 0.9, borderStyle: 'dashed', borderColor: 'rgba(136, 102, 64, 0.55)' },
-  infoText: { fontSize: 11, fontWeight: '900', color: INK },
+  infoText: { fontSize: 11.5, fontWeight: '900', color: INK },
 });
 
 export default MultiplierIgnition;

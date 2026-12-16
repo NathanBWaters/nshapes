@@ -42,10 +42,22 @@ const BAR_COLOR: Record<BattleOutcome, string> = {
 };
 const MUTED = PAPER.inkMuted;
 const GRID = '#E2D6C2';
-const CHART_AXIS_W = 34;
+const CHART_AXIS_W = 40;
 const CHART_TOP = 12;
 const CHART_H = 104;
 const CHART_BOTTOM = 20;
+
+const formatDpmAxisTick = (v: number): string => {
+  if (v >= 1_000_000) {
+    const m = v / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1).replace(/\.0$/, '')}M`;
+  }
+  if (v >= 1000) {
+    const k = v / 1000;
+    return `${Number.isInteger(k) ? k : k.toFixed(1).replace(/\.0$/, '')}k`;
+  }
+  return `${Number.isInteger(v) ? v : Math.round(v)}`;
+};
 
 const keyOf = (b: BattleRecord, chronologicalIndex: number) => `${b.at}-${chronologicalIndex}`;
 
@@ -124,7 +136,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
         </View>
         <View style={{ flexDirection: 'row' }}>
           <Svg width={CHART_AXIS_W} height={svgH}>
-            {[0, yMax / 2, yMax].map(v => <SvgText key={v} x={CHART_AXIS_W - 6} y={yOf(v) + 4} fontSize={10} fill={MUTED} textAnchor="end">{Number.isInteger(v) ? v : Math.round(v)}</SvgText>)}
+            {[0, yMax / 2, yMax].map(v => <SvgText key={v} x={CHART_AXIS_W - 6} y={yOf(v) + 4} fontSize={10} fill={MUTED} textAnchor="end">{formatDpmAxisTick(v)}</SvgText>)}
           </Svg>
           <View style={{ position: 'relative', width: plotW, height: svgH }}>
             <Svg width={plotW} height={svgH} testID="history-chart" pointerEvents="none">
@@ -176,7 +188,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
             <View style={[st.nb3RowCard, expanded && st.cardSurfaceOpen]}>
               <NineSlicePlate source={expanded ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream} slice={expanded ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
               <View style={st.cardContent}>
-                <TouchableOpacity testID="history-battle" onPress={() => { sfx('click'); setOpen(expanded ? null : key); }} activeOpacity={0.9} accessibilityState={{ expanded }} accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}>
+                <TouchableOpacity testID="history-battle" onPress={() => { sfx('click'); setOpen(expanded ? null : key); }} activeOpacity={0.9} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}>
                   <View style={st.row}>
                     <View style={st.portrait}>
                       {fighterMatch ? <FighterAvatar character={fighterMatch.name} size={36} animate={false} lightweight /> : <Icon name="lorc/crossed-swords" size={24} color={INK} />}
@@ -186,12 +198,12 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                         <Text style={st.level} numberOfLines={1}>{b.outcome === 'practice' ? '' : `${b.levelId} · `}{b.levelName}</Text>
                         {hasReplay && <View style={st.replayBadge}><Icon name="lorc/magnifying-glass" size={11} color={INK} noShadow /></View>}
                       </View>
-                      <Text style={st.sub} numberOfLines={1}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
+                      <Text style={st.sub} numberOfLines={2}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
                       <View style={st.metaRow}>
                         {badge ? (
                           <PaperRibbon tone={badge.tone} size="xs" notches="right" stitched label={badge.label} textStyle={st.ribbonBadgeText} />
                         ) : b.stars > 0 ? (
-                          <View style={[st.pill, st.historyStarPill]} accessibilityLabel={`${b.stars} ${b.stars === 1 ? 'star' : 'stars'}`}><CraftIcon name="star" size={13} /><Text style={st.historyStarText}>+{b.stars} ★</Text></View>
+                          <View style={[st.pill, st.historyStarPill]} accessibilityLabel={`${b.stars} ${b.stars === 1 ? 'star' : 'stars'}`}><CraftIcon name="star" size={13} /><Text style={st.historyStarText}>+{b.stars}</Text></View>
                         ) : (
                           <View style={[st.pill, st.historyClearPill]} accessibilityLabel="Stage cleared"><CraftIcon name="check-badge" size={13} /><Text style={st.historyClearText}>CLEARED</Text></View>
                         )}

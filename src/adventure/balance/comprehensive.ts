@@ -316,10 +316,23 @@ export const runEvolutionsSuite = (cfg: ComprehensiveConfig, opts?: { shard?: nu
   const level5TLate = makeDummyLevel('4-4', { name: 'Evo 5T Late Dummy', hp: 1e8, timer: 180, hearts: 5, traits: 5, shadingSurge: false, boardSize: 18 });
   const ref29 = getLevel('2-9P');
   const level3TParry: LevelDef = { ...ref29, foes: [{ ...ref29.foes[0], name: 'Parry Training Foe', hp: 1e7 }], rules: { ...ref29.rules, attributes: ['shape', 'color', 'number'], boardSize: 15, shadingSurge: true, timer: 150, hearts: 6 } };
+  const level5TParry: LevelDef = { ...ref29, foes: [{ ...ref29.foes[0], name: 'Parry 5T Training Foe', hp: 1e8 }], rules: { ...ref29.rules, attributes: ['shape', 'color', 'number', 'shading', 'background'], boardSize: 18, shadingSurge: false, timer: 180, hearts: 6 } };
   const baseSave3T = makePureBenchSave(3, true, 6), baseSave5T = makePureBenchSave(MAX_WEAPON_LEVEL, true, 6);
 
-  const runBatch = (level: LevelDef, baseSave: AdventureSave, charms: readonly string[], evoId: string | null, weaponId: string, bot: BotProfile, runs: number, seedOffset: number): EvoBatchOut => {
-    const save: AdventureSave = { ...baseSave, charms: [...charms], unlockedWeaponEvolutions: evoId ? [evoId] : [], equippedEvolutions: evoId ? { [weaponId]: evoId } : {} };
+  const runBatch = (level: LevelDef, baseSave: AdventureSave, charms: readonly string[], evoId: string | null, weaponId: string, bot: BotProfile, runs: number, seedOffset: number, allyEvoForPartner = false): EvoBatchOut => {
+    const unlocked: string[] = evoId ? [evoId] : [];
+    const equipped: Record<string, string> = evoId ? { [weaponId]: evoId } : {};
+    if (allyEvoForPartner) {
+      for (const allyId of charms) {
+        if (allyId === weaponId) continue;
+        const allyEvo = defaultEvolutionForWeapon(allyId);
+        if (allyEvo) {
+          unlocked.push(allyEvo.id);
+          equipped[allyId] = allyEvo.id;
+        }
+      }
+    }
+    const save: AdventureSave = { ...baseSave, charms: [...charms], unlockedWeaponEvolutions: unlocked, equippedEvolutions: equipped };
     const out: EvoBatchOut = { damages: [], ignitedFights: 0, trigs: [], maxAsc: [], maxEvoCounter: [], set1Ignites: 0, peakMults: [], evoMultVal: [] };
     for (let i = 0; i < runs; i++) {
       const { state } = simulateRun(level, save, bot, seedOf(i, seedOffset), undefined, { skipPicks: true });
@@ -339,7 +352,7 @@ export const runEvolutionsSuite = (cfg: ComprehensiveConfig, opts?: { shard?: nu
       let setCount = 0, firstSet = -1;
       for (const e of state.log) {
         if (e.kind === 'set') setCount += 1;
-        if (firstSet < 0 && e.lines.some(l => l.text?.toLowerCase().includes('evolv'))) firstSet = setCount;
+        if (firstSet < 0 && e.lines.some(l => l.type === 'evolution_start' && (!evoId || l.source === `evo:${evoId}` || l.source === `weapon:${weaponId}`))) firstSet = setCount;
       }
       if (firstSet >= 0 && firstSet <= 1) out.set1Ignites += 1;
     }
@@ -347,11 +360,11 @@ export const runEvolutionsSuite = (cfg: ComprehensiveConfig, opts?: { shard?: nu
   };
 
   const offCache = new Map<string, EvoBatchOut>();
-  const evalPair = (key: string, level: LevelDef, baseSave: AdventureSave, charms: readonly string[], evoId: string, wid: string, bot: BotProfile, runs: number, seedOffset: number) => {
-    const fullKey = `${key}:${charms.join(',')}`;
+  const evalPair = (key: string, level: LevelDef, baseSave: AdventureSave, charms: readonly string[], evoId: string, wid: string, bot: BotProfile, runs: number, seedOffset: number, allyEvo = false) => {
+    const fullKey = `${key}:${charms.join(',')}:${allyEvo ? 'ally' : 'none'}`;
     let off = offCache.get(fullKey);
-    if (!off) { off = runBatch(level, baseSave, charms, null, wid, bot, runs, seedOffset); offCache.set(fullKey, off); }
-    const on = runBatch(level, baseSave, charms, evoId, wid, bot, runs, seedOffset);
+    if (!off) { off = runBatch(level, baseSave, charms, null, wid, bot, runs, seedOffset, allyEvo); offCache.set(fullKey, off); }
+    const on = runBatch(level, baseSave, charms, evoId, wid, bot, runs, seedOffset, allyEvo);
     return { on, lift: roundN(geoRatio(on.damages, off.damages)) };
   };
 
@@ -359,13 +372,15 @@ export const runEvolutionsSuite = (cfg: ComprehensiveConfig, opts?: { shard?: nu
     const wid = evo.weaponId, partnerOnly = PARTNER_WEAPON_IDS.has(wid), soloCharms = partnerOnly ? [PARTNER_ANCHOR, wid] : [wid];
     const synPartner = pickSynergyPartner(wid, evo.synergyTags), synCharms = fixUnderstudyOrder(partnerOnly ? [synPartner, wid] : [wid, synPartner]);
     const needsParry = evo.condition.kind === 'parry_feat' || ['parries', 'vitality', 'shields'].some(t => evo.synergyTags.includes(t as SynergyAttrId));
+    const needsAllyEvo = partnerOnly || (evo.condition.kind === 'resource_action' && evo.condition.action === 'any_evolution_started');
     const pLevel = needsParry ? level3TParry : level3TSurge, pKey = needsParry ? '3Tp' : '3T';
+    const l5Level = needsParry ? level5TParry : level5TLate, l5Key = needsParry ? '5Tp' : '5T';
 
-    const r3Solo = evalPair(`${pKey}-solo`, pLevel, baseSave3T, soloCharms, evo.id, wid, BOTS.average, cfg.evoRuns3T, 2000);
-    const r3Syn = evalPair(`${pKey}-syn`, pLevel, baseSave3T, synCharms, evo.id, wid, BOTS.average, cfg.evoRuns3T, 3000);
-    const rOrc = evalPair(`${pKey}-orc`, pLevel, baseSave3T, synCharms, evo.id, wid, EVO_ORACLE_BOT, cfg.evoRuns3T, 4000);
-    const r5Avg = evalPair('5T-avg', level5TLate, baseSave5T, soloCharms, evo.id, wid, BOTS.average, cfg.evoRuns5T, 5000);
-    const r5Exp = evalPair('5T-exp', level5TLate, baseSave5T, soloCharms, evo.id, wid, BOTS.expert, cfg.evoRunsExpert, 6000);
+    const r3Solo = evalPair(`${pKey}-solo`, pLevel, baseSave3T, soloCharms, evo.id, wid, BOTS.average, cfg.evoRuns3T, 2000, needsAllyEvo);
+    const r3Syn = evalPair(`${pKey}-syn`, pLevel, baseSave3T, synCharms, evo.id, wid, BOTS.average, cfg.evoRuns3T, 3000, needsAllyEvo);
+    const rOrc = evalPair(`${pKey}-orc`, pLevel, baseSave3T, synCharms, evo.id, wid, EVO_ORACLE_BOT, cfg.evoRuns3T, 4000, needsAllyEvo);
+    const r5Avg = evalPair(`${l5Key}-avg`, l5Level, baseSave5T, soloCharms, evo.id, wid, BOTS.average, cfg.evoRuns5T, 5000, needsAllyEvo);
+    const r5Exp = evalPair(`${l5Key}-exp`, l5Level, baseSave5T, soloCharms, evo.id, wid, BOTS.expert, cfg.evoRunsExpert, 6000, needsAllyEvo);
 
     return {
       id: evo.id, name: evo.name, weaponId: wid, slotIndex: evo.slotIndex, lifecycle: evo.lifecycle ?? (evo.oneShot ? 'one_shot' : 'permanent'),
@@ -535,7 +550,7 @@ export const assembleComprehensiveReport = (params: {
   const nonPartner = weapons.filter(w => !w.partner);
   const [t1Mean, t2Mean, t3Mean] = ([1, 2, 3] as const).map(t => roundN(mean(nonPartner.filter(w => w.effortTier === t).map(w => w.gauntletHuman ?? 1))));
   const effortTierMonotonic = t1Mean <= t2Mean && t2Mean <= t3Mean;
-  const weaponEarlyMax = roundN(Math.max(...nonPartner.map(w => w.earlyLift)));
+  const weaponEarlyMax = nonPartner.length > 0 ? roundN(Math.max(...nonPartner.map(w => w.earlyLift))) : 1;
   const weakWeaponsCount = nonPartner.filter(w => (w.gauntletHuman ?? 1) < 0.99 && w.inBuildGeo < 1.12).length;
   const countTriage = (...bs: EvoTriageBucket[]) => evolutions.filter(e => e.triage && bs.includes(e.triage)).length;
   const untriggerableEvosCount = countTriage('UNTRIGGERABLE'), genuinelyWeakEvosCount = countTriage('GENUINELY_WEAK', 'NET_NEGATIVE_TRAP');
@@ -546,7 +561,7 @@ export const assembleComprehensiveReport = (params: {
   const oneShotDeadCount = oneEvos.filter(e => e.lift3TSyn <= 1.03 && e.liftOracle <= 1.05 && (e.gauntletHuman ?? 1) <= 1.03).length;
 
   const fighters = [...params.gauntlet.fighters].sort((a, b) => b.humanBotScore - a.humanBotScore);
-  const spread = (xs: number[]) => roundN(Math.max(...xs) / Math.max(0.1, Math.min(...xs)));
+  const spread = (xs: number[]) => (xs.length > 0 ? roundN(Math.max(...xs) / Math.max(0.1, Math.min(...xs))) : 1);
   const fighterHumanSpread = spread(fighters.map(f => f.humanMult)), fighterSpireSpread = spread(fighters.map(f => f.spireMult));
   const redTeamHardViolations = params.redTeam.nonBaseShareViolations.filter(v => v.severity === 'error').length;
 

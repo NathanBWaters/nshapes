@@ -241,7 +241,7 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
         </View>
         <Text
           style={[
-            st.charPillName, isWide && st.charPillNameWide, isUltraNarrow && { fontSize: 9.5 },
+            st.charPillName, isWide ? st.charPillNameWide : st.charPillNameCompact, isUltraNarrow && { fontSize: 9.5 },
             hideUnrescuedIdentity && { color: '#D7C9B8' }, isSelected && st.tabTextActive,
           ]}
           numberOfLines={1}
@@ -265,13 +265,15 @@ export interface StyleStoreModalProps {
   onClose: () => void;
   /** Optional initial fighter to focus when opening */
   initialCharacter?: RigCharacterId | string;
+  /** Optional active-save unlocked fighters override (e.g. Camp / Dev maxed save) */
+  unlockedFighters?: readonly string[] | null;
 }
 
 /** Lightweight closed shell: zero hooks, subscriptions, or storage reads when closed. */
 export const StyleStoreModal: React.FC<StyleStoreModalProps> = (props) =>
   props.visible ? <StyleStoreModalInner {...props} /> : null;
 
-const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose, initialCharacter }) => {
+const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose, initialCharacter, unlockedFighters }) => {
   const insets = usePWASafeAreaInsets();
   const { width: viewportW, height: viewportH } = useWindowDimensions();
   const isWide = viewportW >= 820 && viewportH >= 540;
@@ -298,7 +300,16 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const [previewBare, setPreviewBare] = useState(false);
   const [stageCaption, setStageCaption] = useState('');
   const [lastEquippedPeelKey, setLastEquippedPeelKey] = useState<string | null>(null);
-  const [rescuedFighterIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
+  const [persistedRescuedIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
+  const rescuedFighterIds = useMemo<ReadonlySet<RigCharacterId>>(() => {
+    if (!unlockedFighters?.length) return persistedRescuedIds;
+    const merged = new Set<RigCharacterId>(persistedRescuedIds);
+    for (const f of unlockedFighters) {
+      const id = resolveRigCharacterId(f);
+      if (id) merged.add(id);
+    }
+    return merged;
+  }, [persistedRescuedIds, unlockedFighters]);
 
   const initialGridBatch = isWide ? 12 : 8;
   const [gridHydrated, setGridHydrated] = useState<boolean>(IS_JEST_ENV);
@@ -314,7 +325,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const tapCountRef = useRef(0);
   const captionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wideCharScrollRef = useRef<ScrollView | null>(null);
+  const mobileCharScrollRef = useRef<ScrollView | null>(null);
   const charScrollRef = useRef({ x: 0, contentW: 0, viewW: 0 });
+  const pendingAutoScrollCharRef = useRef<RigCharacterId | null>(null);
 
   const padTop = Math.max(insets.top, 6);
   const padBottom = Math.max(insets.bottom, 6);
@@ -356,7 +369,37 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     updateVisibleCharRange(x, stripViewWRef.current);
   }, [updateVisibleCharRange]);
 
+  const scrollActiveCharIntoView = useCallback((charId: RigCharacterId) => {
+    const idx = CHARACTERS.findIndex((c) => c.id === charId);
+    if (idx < 0) return;
+    const viewW = Math.max(charScrollRef.current.viewW, stripViewWRef.current);
+    const targetCenter = idx * charPillStride + charPillStride / 2;
+    const maxScroll = charScrollRef.current.contentW > viewW ? charScrollRef.current.contentW - viewW : CHARACTERS.length * charPillStride;
+    const targetX = Math.max(0, Math.min(maxScroll, Math.round(targetCenter - viewW / 2)));
+    if (targetX === charScrollRef.current.x) return;
+    charScrollRef.current.x = targetX;
+    updateVisibleCharRange(targetX, viewW);
+    const scrollTarget = isWide ? wideCharScrollRef.current : mobileCharScrollRef.current;
+    scrollTarget?.scrollTo?.({ x: targetX, animated: false });
+  }, [charPillStride, isWide, updateVisibleCharRange]);
+
+  const handleCharStripContentSize = useCallback((w: number) => {
+    charScrollRef.current.contentW = w;
+    if (pendingAutoScrollCharRef.current && w > 0) {
+      const target = pendingAutoScrollCharRef.current;
+      pendingAutoScrollCharRef.current = null;
+      scrollActiveCharIntoView(target);
+    }
+  }, [scrollActiveCharIntoView]);
+
   useEffect(() => () => { if (captionTimerRef.current) { clearTimeout(captionTimerRef.current); captionTimerRef.current = null; } }, []);
+
+  // Auto-scroll the fighter strip so deep-linked or selected fighters (e.g. `/?style=Monkey`) start in view.
+  useEffect(() => {
+    if (!visible) return;
+    pendingAutoScrollCharRef.current = charScrollRef.current.contentW > 0 ? null : activeCharId;
+    scrollActiveCharIntoView(activeCharId);
+  }, [visible, activeCharId, scrollActiveCharIntoView]);
 
   const stagePopScaleY = useSharedValue(1);
   const shadowboxScale = useSharedValue(1);
@@ -642,7 +685,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         style={[st.tabBtn, !isWide && st.tabBtnCompact, isMobilePortrait && { width: mobileTabW, justifyContent: 'center' }, isUltraNarrow && st.tabBtnUltraNarrow, isOn && st.tabActiveRaise]}
       >
         <HubPlate kind={isOn ? 'tabGold' : 'tabDark'} />
-        <CraftIcon name={t.craftIcon ?? 'hat'} size={isWide ? 22 : isUltraNarrow ? 15 : 18} />
+        <CraftIcon name={t.craftIcon ?? 'hat'} size={isWide ? 16 : isUltraNarrow ? 15 : 18} />
         <Text style={[st.tabBtnText, !isWide && { fontSize: 10.5 }, isUltraNarrow && { fontSize: 9.5 }, isOn && st.tabTextActive]} numberOfLines={1}>{t.label}</Text>
         {tabNewCount > 0 && <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}><Text style={st.tabNewPillText}>{tabNewCount}</Text></View>}
         {hasEquipped && <View style={st.tabEquippedDot} />}
@@ -658,7 +701,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     >
       {!isWide && (
         <View style={st.folderStripWrap}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} onLayout={handleCharStripLayout} onScroll={handleCharStripScroll} scrollEventThrottle={32} style={st.rowScroll} contentContainerStyle={st.charRow} testID="style-store-char-switcher">
+          <ScrollView ref={mobileCharScrollRef} horizontal showsHorizontalScrollIndicator={false} onLayout={handleCharStripLayout} onContentSizeChange={handleCharStripContentSize} onScroll={handleCharStripScroll} scrollEventThrottle={32} style={st.rowScroll} contentContainerStyle={st.charRow} testID="style-store-char-switcher">
             {characterPills}
           </ScrollView>
           <View pointerEvents="none" style={st.folderGoldRule} />
@@ -715,21 +758,23 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               </View>
             </View>
 
-            <View pointerEvents="box-none" style={st.stageOverlayBottom}>
-              <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
-                {(selectedEmotion || stageCaption.length > 0) && (
-                  <View pointerEvents="none" style={st.stageCaptionPill}>
-                    <Text style={st.stageCaptionPillText} numberOfLines={2}>
-                      {selectedEmotion ? `Face: ${EMOTION_META[selectedEmotion].label}` : stageCaption}
-                    </Text>
-                  </View>
-                )}
-                {stopEmoteBtn}
-              </View>
-              <View style={st.stageFloatingControls}>
+            <View pointerEvents="box-none" style={[st.stageOverlayBottom, isWide && st.stageOverlayBottomWide]}>
+              {(selectedEmotion || stageCaption.length > 0 || stopEmoteBtn) && (
+                <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
+                  {(selectedEmotion || stageCaption.length > 0) && (
+                    <View pointerEvents="none" style={st.stageCaptionPill}>
+                      <Text style={st.stageCaptionPillText} numberOfLines={2}>
+                        {selectedEmotion ? `Face: ${EMOTION_META[selectedEmotion].label}` : stageCaption}
+                      </Text>
+                    </View>
+                  )}
+                  {stopEmoteBtn}
+                </View>
+              )}
+              <View style={[st.stageFloatingControls, isWide && st.stageFloatingControlsWide]}>
                 <TouchableOpacity testID="style-store-surprise" onPress={handleSurpriseMe} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`} style={[st.floatingSurpriseBtn, isWide && st.floatingSurpriseBtnWide]}>
                   <HubPlate kind="pillGold" />
-                  <CraftIcon name="dice" size={isWide ? 17 : 15} />
+                  <CraftIcon name="dice" size={isWide ? 16 : 15} />
                   <Text style={[st.floatingSurpriseText, isUltraNarrow && { fontSize: 11 }]} numberOfLines={1}>{isWide ? 'Surprise Me!' : 'Surprise'}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity testID="style-store-reset" onPress={handleReset} disabled={resetDisabled} activeOpacity={0.85} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }} accessibilityRole="button" accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`} style={[st.floatingResetBtn, isWide && st.floatingResetBtnWide, resetDisabled && { opacity: 0.65 }]}>
@@ -1022,8 +1067,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               )}
               <ScrollView
                 ref={wideCharScrollRef} horizontal showsHorizontalScrollIndicator={Platform.OS === 'web'}
-                onLayout={handleCharStripLayout} onContentSizeChange={(w) => { charScrollRef.current.contentW = w; }}
-                onScroll={handleCharStripScroll} scrollEventThrottle={32} style={{ flex: 1, flexGrow: 1, minWidth: 0 }}
+                onLayout={handleCharStripLayout} onContentSizeChange={handleCharStripContentSize}
+                onScroll={handleCharStripScroll} scrollEventThrottle={32} style={st.wideCharScroll}
                 contentContainerStyle={[st.wideCharBar, CHARACTERS.length <= 6 && { flexGrow: 1, justifyContent: 'center' }]}
               >
                 {characterPills}
@@ -1048,9 +1093,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
 
 /** Global root host mounted inside `app/_layout.tsx` alongside `<WardrobeProvider hasGlobalHost>`. */
 export const StyleStoreHost: React.FC = () => {
-  const { isStoreOpen, storeCharacter, closeStyleStore } = useWardrobe();
+  const { isStoreOpen, storeCharacter, storeUnlockedFighters, closeStyleStore } = useWardrobe();
   if (!isStoreOpen) return null;
-  return <StyleStoreModal visible={isStoreOpen} onClose={closeStyleStore} initialCharacter={storeCharacter} />;
+  return <StyleStoreModal visible={isStoreOpen} onClose={closeStyleStore} initialCharacter={storeCharacter} unlockedFighters={storeUnlockedFighters} />;
 };
 
 const st = StyleSheet.create({
@@ -1073,20 +1118,21 @@ const st = StyleSheet.create({
   noneThumbBadgeActive: { backgroundColor: 'rgba(43, 122, 114, 0.12)', borderColor: 'rgba(255, 255, 255, 0.65)' },
   noneFallbackGlyph: { fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', color: '#6E6256' },
   wideCharBarWrap: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingHorizontal: 10, paddingTop: 8, borderBottomWidth: 2, borderBottomColor: PAPER.goldDark, flexShrink: 0 },
-  wideCharBar: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6, paddingHorizontal: 2, paddingTop: 8, paddingRight: 8 },
-  wideCharNavBtn: { width: 28, height: 32, borderRadius: 14, marginBottom: 4, backgroundColor: PAPER.walnutSurface, borderWidth: 1.25, borderColor: PAPER.walnutBorder, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  wideCharScroll: { flex: 1, flexGrow: 1, minWidth: 0, overflow: 'hidden' },
+  wideCharBar: { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'flex-end', gap: 6, paddingHorizontal: 2, paddingTop: 8, paddingRight: 24 },
+  wideCharNavBtn: { width: 28, height: 32, borderRadius: 14, marginBottom: 4, backgroundColor: PAPER.walnutSurface, borderWidth: 1.25, borderColor: PAPER.walnutBorder, alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 4 },
   wideCharNavText: { fontSize: 18, lineHeight: 20, fontWeight: '900', color: PAPER.cream },
   wideBody: { flex: 1, flexDirection: 'row', gap: 12, paddingHorizontal: 12, paddingBottom: 12, paddingTop: 10, minHeight: 0 },
   compactLandscapeBody: { flex: 1, flexDirection: 'row', gap: 8, padding: 8, minHeight: 0 },
   mobileBody: { flex: 1, flexDirection: 'column', gap: 6, padding: 10, paddingTop: 6, minHeight: 0 },
   heroCol: { flexGrow: 0, flexShrink: 0 },
-  heroColWide: { width: 400, height: '100%' },
+  heroColWide: { width: 374, height: '100%' },
   folderStripWrap: { position: 'relative', flexShrink: 0 },
   folderGoldRule: { height: 2, backgroundColor: PAPER.goldDark, marginTop: -1, borderRadius: 1 },
   charRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingTop: 6, paddingRight: 4 },
   charPill: { position: 'relative', flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: 4, paddingLeft: 7, paddingRight: 9, paddingVertical: 5, overflow: 'visible' },
   charPillCompact: { paddingLeft: 6, paddingRight: 7, paddingVertical: 5, gap: 4 },
-  charPillWide: { paddingLeft: 9, paddingRight: 13, paddingVertical: 6, gap: 6 },
+  charPillWide: { paddingLeft: 8, paddingRight: 10, paddingVertical: 6, gap: 5, flexShrink: 0 },
   tabActiveRaise: { paddingVertical: 6.5, zIndex: 2 },
   tabTextActive: { color: INK, fontWeight: '900' },
   charPillOffscreenFallback: { backgroundColor: '#554434', borderTopLeftRadius: 9, borderTopRightRadius: 9 },
@@ -1094,8 +1140,9 @@ const st = StyleSheet.create({
   charPortraitRing: { backgroundColor: PAPER.stickerWhite, borderWidth: 1.5, borderColor: PAPER.stickerWhite, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   charPortraitRingUnrescued: { backgroundColor: '#9C8F7F', borderColor: '#6E6050' },
   charLockIcon: { position: 'absolute', right: -4, bottom: -3, alignItems: 'center', justifyContent: 'center' },
-  charPillName: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 10.5, fontWeight: '800', color: PAPER.cream, maxWidth: 68 },
-  charPillNameWide: { fontSize: 12, maxWidth: undefined },
+  charPillName: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 10.5, fontWeight: '800', color: PAPER.cream },
+  charPillNameCompact: { maxWidth: 68 },
+  charPillNameWide: { fontSize: 12 },
   charWornDot: { position: 'absolute', top: -7, right: -5, zIndex: 8, backgroundColor: PAPER.teal, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   charWornDotText: { fontSize: 9.5, fontWeight: '900', fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], color: COLORS.canvasWhite },
   stageCard: { position: 'relative', padding: 10, gap: 6 },
@@ -1115,15 +1162,17 @@ const st = StyleSheet.create({
   cosmeticOnlyPill: { backgroundColor: 'rgba(251, 246, 236, 0.88)', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(138, 108, 72, 0.42)', paddingHorizontal: 8, paddingVertical: 3, flexShrink: 1 },
   cosmeticOnlyPillText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
   stageOverlayBottom: { position: 'absolute', bottom: 8, left: 10, right: 10, zIndex: 7, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 },
-  stageOverlayBottomLeft: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
+  stageOverlayBottomWide: { flexDirection: 'column', alignItems: 'stretch', left: 30, right: 30, bottom: 26, gap: 5 },
+  stageOverlayBottomLeft: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
   stageCaptionPill: { backgroundColor: 'rgba(251, 246, 236, 0.92)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(43, 122, 114, 0.35)', paddingHorizontal: 8, paddingVertical: 3, maxWidth: '100%' },
   stageCaptionPillText: { fontFamily: BODY_FONT, fontSize: 10.5, lineHeight: 13.5, fontWeight: '800', color: COLORS.tealSurface },
   stageFloatingControls: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  stageFloatingControlsWide: { alignSelf: 'flex-end' },
   floatingSurpriseBtn: { position: 'relative', minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6 },
-  floatingSurpriseBtnWide: { minHeight: 38, paddingHorizontal: 14 },
+  floatingSurpriseBtnWide: { minHeight: 36, paddingHorizontal: 12 },
   floatingSurpriseText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 12, fontWeight: '900', letterSpacing: 0.25, color: INK },
   floatingResetBtn: { position: 'relative', width: 34, height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  floatingResetBtnWide: { width: undefined, height: undefined, minHeight: 38, paddingHorizontal: 12 },
+  floatingResetBtnWide: { width: undefined, height: undefined, minHeight: 36, paddingHorizontal: 14, gap: 5 },
   stopEmoteChip: { alignSelf: 'flex-start', backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: COLORS.redSurface, paddingHorizontal: 8, paddingVertical: 2 },
   stopEmoteText: { fontSize: 10.5, fontWeight: '900', color: COLORS.redSurface },
   resetBtnText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK },
@@ -1138,13 +1187,13 @@ const st = StyleSheet.create({
   quickEmoText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: INK },
   quickEmoTextActive: { color: COLORS.canvasWhite },
   catalogCol: { flex: 1, minHeight: 0, gap: 6 },
-  tabBarRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingTop: 8, paddingRight: 4 },
-  tabGroupInline: { flexDirection: 'row', alignItems: 'flex-end', gap: 5 },
-  tabGroupSep: { width: 1, height: 18, marginBottom: 6, backgroundColor: 'rgba(255, 250, 238, 0.22)', marginHorizontal: 2 },
-  tabBtn: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 34, paddingHorizontal: 12, paddingVertical: 6, overflow: 'visible' },
+  tabBarRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingTop: 8, paddingRight: 12 },
+  tabGroupInline: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, flexShrink: 0 },
+  tabGroupSep: { width: 1, height: 18, marginBottom: 6, backgroundColor: 'rgba(255, 250, 238, 0.22)', marginHorizontal: 1, flexShrink: 0 },
+  tabBtn: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 34, paddingHorizontal: 6.5, paddingVertical: 6, overflow: 'visible', flexShrink: 0 },
   tabBtnCompact: { minHeight: 32, paddingHorizontal: 6, paddingVertical: 5, gap: 3 },
   tabBtnUltraNarrow: { paddingHorizontal: 4, gap: 2 },
-  tabBtnText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 12, fontWeight: '800', color: PAPER.cream },
+  tabBtnText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 10.5, fontWeight: '800', color: PAPER.cream },
   tabNewPill: { position: 'absolute', top: -6, right: -2, zIndex: 8, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: PAPER.crimson, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3, ...PAPER_SHADOW.sm },
   tabNewPillText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFFFF' },
   tabEquippedDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: COLORS.logicTeal },

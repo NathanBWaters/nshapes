@@ -2,8 +2,9 @@
 import type { CharacterName } from '@/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
-import { resolveLegacyWeapon } from './data/armory';
+import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { normalizeLegacyEvolutionId } from './data/evolutions';
+import { getWeaponEvolution } from './data/weaponEvolutions';
 import {
   autoBuildLoadout, charmSlotsOf, fightCharms, filterAndSortArmory, filterAndSortArmoryDetailed,
   isSynergyGroupActive, matchArmoryWeaponSynergies, selectSynergyGroupAll, toggleSynergyFilterGroup,
@@ -38,10 +39,25 @@ const sanitizeEquippedEvos = (raw: unknown): Record<string, string> | undefined 
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (typeof k === 'string' && k && typeof v === 'string' && v) {
       const resolvedWeapon = resolveLegacyWeapon(k);
-      if (resolvedWeapon) out[resolvedWeapon.id] = normalizeLegacyEvolutionId(v);
+      if (!resolvedWeapon || !getArmoryWeapon(resolvedWeapon.id)) continue;
+      const evoId = normalizeLegacyEvolutionId(v);
+      const evoDef = getWeaponEvolution(evoId);
+      if (evoDef && evoDef.weaponId === resolvedWeapon.id) {
+        out[resolvedWeapon.id] = evoId;
+      }
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+};
+
+const sanitizePresetCharms = (raw: readonly string[]): string[] => {
+  const out: string[] = [];
+  for (const id of raw) {
+    if (!id) continue;
+    const resolved = getArmoryWeapon(id) ? id : resolveLegacyWeapon(id)?.id;
+    if (resolved && getArmoryWeapon(resolved) && !out.includes(resolved)) out.push(resolved);
+  }
+  return out;
 };
 
 const isPresetLike = (v: unknown): v is LoadoutPreset => {
@@ -63,7 +79,7 @@ export const loadLoadoutPresets = (): (LoadoutPreset | null)[] => {
       const equippedEvolutions = sanitizeEquippedEvos(item.equippedEvolutions);
       return {
         slot: i as 0 | 1 | 2, name: item.name, fighter: migrateCharacterName(item.fighter),
-        charms: [...item.charms],
+        charms: sanitizePresetCharms(item.charms),
         savedAt: typeof item.savedAt === 'number' && Number.isFinite(item.savedAt) ? item.savedAt : 0,
         ...(equippedEvolutions ? { equippedEvolutions } : {}),
       };

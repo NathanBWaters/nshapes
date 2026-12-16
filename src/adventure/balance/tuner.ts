@@ -313,7 +313,7 @@ export const solveLevelHp = (level: LevelDef, opts: SolveOptions = {}): SolveLev
 // ─── Effective HP, Curve Validation & Bounded Isotonic Projection ───────────
 
 export const effectiveLevelHp = (level: LevelDef): number =>
-  level.foes.reduce((sum, f) => sum + f.hp, 0) / (createFoe(level.foes[level.foes.length - 1]).foe.getStatModifiers().pointsMultiplier || 1);
+  level.foes.reduce((sum, f) => sum + f.hp / (createFoe(f).foe.getStatModifiers().pointsMultiplier || 1), 0);
 
 const worldMainGroups = (levels: readonly LevelDef[]) =>
   [1, 2, 3, 4, 5].flatMap(w => {
@@ -383,7 +383,7 @@ export const projectCampaignHpCurve = (levels: readonly LevelDef[], scales: Read
   };
 
   let prevBossEff = 0;
-  for (const { boss, nonBoss } of worldMainGroups(levels)) {
+  for (const { bosses, boss, nonBoss } of worldMainGroups(levels)) {
     const stdMain = nonBoss.filter(l => !BREATHER_LEVEL_IDS.has(l.id));
     if (stdMain.length) {
       const cap = median(stdMain.map(l => effOf(l.id))) * 0.9;
@@ -391,7 +391,9 @@ export const projectCampaignHpCurve = (levels: readonly LevelDef[], scales: Read
     }
     const effs = nonBoss.map(l => effOf(l.id));
     const minBoss = Math.max(prevBossEff * 1.05, median(effs) * 1.18, Math.max(...effs) * 0.88);
-    if (effOf(boss.id) < minBoss) adjust(boss.id, minBoss, 'boss curve floor');
+    for (const wb of bosses) {
+      if (effOf(wb.id) < minBoss) adjust(wb.id, minBoss, 'boss curve floor');
+    }
     prevBossEff = effOf(boss.id);
   }
   for (const l of levels) {
@@ -443,7 +445,7 @@ export const formatSolveReport = (report: CampaignSolveReport): string => {
       const timer = r.oldTimer === null ? 'moves' : r.needsTimerFix && r.recommendedTimer ? `${r.oldTimer}s→${r.recommendedTimer}s` : `${r.oldTimer}s`;
       const c4 = r.c4 ? `${pct(r.c4.minFighterKo)}–${pct(r.c4.maxFighterKo)} (${r.c4.p50DamageRatio.toFixed(2)}×)` : 'n/a';
       const flags = [r.lethalityWall ? 'LETHALITY_WALL' : '', !r.converged ? 'UNCONVERGED' : ''].filter(Boolean).join(', ') || '—';
-      return [r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'), timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.timeoutRate), pct(r.c2?.koRate), pct(r.c3?.koRate), c4, flags];
+      return [r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'), timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.clearRate), pct(r.c2?.koRate), pct(r.c3?.koRate), c4, flags];
     }),
     ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'l']
   );

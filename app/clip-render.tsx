@@ -13,7 +13,10 @@ import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import type { WardrobeLoadout } from '@/rig/types';
 import { fetchSocialReplay } from '@/social/client';
 import { buildHighlightReelFromFight, resolveClipPickSchedule, type ClipPickSchedule, type HighlightReelPlan } from '@/social/highlightReel';
-import { formatClearTime, resolveFrozenWardrobe, type SocialReplayResponse } from '@/social/protocol';
+import {
+  formatClearTime, resolveFrozenWardrobe, summitDailyLeaderboardScope, summitStandardLeaderboardScope,
+  type SocialReplayResponse,
+} from '@/social/protocol';
 import { startClipOfflineAudio, type ClipOfflineAudioSession } from '@/social/clipOfflineAudio';
 import type { ClipRenderRequest } from '@/social/clipRenderProtocol';
 import { COLORS } from '@/utils/colors';
@@ -49,8 +52,12 @@ const isWebWin = () => Platform.OS === 'web' && typeof window !== 'undefined';
 
 function buildReplayResponseFromJob(job: ClipRenderRequest): SocialReplayResponse {
   const fighter = job.build?.fighter ?? 'Orange Tabby';
+  const mode = job.mode ?? 'adventure';
+  const scope = mode === 'summit'
+    ? (job.build?.dailyDate ? summitDailyLeaderboardScope(job.build.dailyDate) : summitStandardLeaderboardScope())
+    : `adventure:${job.build?.levelId ?? '1-1'}`;
   return {
-    replayId: job.replayId ?? 'CLIP', scope: `adventure:${job.build?.levelId ?? '1-1'}`, mode: job.mode ?? 'adventure',
+    replayId: job.replayId ?? 'CLIP', scope, mode,
     playerId: 'clip-render', displayName: job.displayName ?? 'Player', fighter, friendCode: '', seed: 0,
     stats: job.stats ?? { dpm: 0, clearMs: 0, biggestHit: 0, totalDamage: 0, matches: 0, mistakes: 0, stars: job.stars ?? 3, victory: job.won ?? true },
     build: job.build ?? { fighter, weapons: [] }, paceTrace: [], createdAt: Date.now(),
@@ -255,7 +262,9 @@ export default function ClipRenderScreen() {
                 loadoutOverride: frozenWardrobe, foe: { name: plan.foeName, icon: plan.foeIcon, tier: plan.foeTier }, foeKnockedOut: plan.won, koTagText: 'K.O.!',
               }}
             >
-              {plan.mode === 'adventure' && <StarRow stars={plan.stars} max={3} size={18} />}
+              {plan.mode === 'adventure' && plan.stars > 0 && (
+                <StarRow stars={Math.min(5, plan.stars)} max={Math.min(5, Math.max(1, plan.stars))} size={18} />
+              )}
               <BattleResultsScoreStrip tiles={scoreTiles} delayStartMs={80} reduced={false} testID="clip-render-score-strip" />
             </BattleResultsHeroBand>
           </View>

@@ -48,9 +48,15 @@ export const foldFreq = (freq: number, maxHz = 2600): number => {
 };
 
 export const makeSoftClipCurve = (samples: number = MASTER_BUS.softClipSamples, drive: number = MASTER_BUS.softClipDrive): Float32Array<ArrayBuffer> => {
-  const curve = new Float32Array(samples);
-  const norm = Math.tanh(drive);
-  for (let i = 0; i < samples; i++) curve[i] = (Math.tanh(drive * ((i * 2) / (samples - 1) - 1)) / norm) * SOFT_CLIP_CEILING;
+  const n = Number.isFinite(samples) ? Math.max(1, Math.floor(samples)) : MASTER_BUS.softClipSamples;
+  const d = Number.isFinite(drive) ? Math.max(0, drive) : MASTER_BUS.softClipDrive;
+  const curve = new Float32Array(n);
+  if (n === 1) { curve[0] = 0; return curve; }
+  const norm = Math.tanh(d);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    curve[i] = norm > 1e-6 ? (Math.tanh(d * x) / norm) * SOFT_CLIP_CEILING : x * SOFT_CLIP_CEILING;
+  }
   return curve;
 };
 
@@ -855,7 +861,10 @@ export class Chip {
     return sidechain ? this.g.musicSidechainInputs[s] ?? this.sidechainBus ?? this.musicBus : this.g.musicInputs[s] ?? this.musicBus;
   }
 
-  private safeAt(at: number): number { return this.ctx && this.ctx === this.live ? Math.max(this.now + 0.002, at) : at; }
+  private safeAt(at: number): number {
+    const finiteAt = Number.isFinite(at) ? Math.max(0, at) : this.now;
+    return this.ctx && this.ctx === this.live ? Math.max(this.now + 0.002, finiteAt) : finiteAt;
+  }
 
   private cancelSmooth(param: AudioParam, at: number): boolean {
     const withHold = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
@@ -1034,17 +1043,20 @@ export class Chip {
   }
 
   setMusicFilter(hz: number, glide = 0.4) {
-    if (!this.ctx || !this.g.musicFilter) return;
-    const targetHz = Math.max(200, Math.min(18000, hz)), tau = Math.max(0.01, glide / 3);
+    if (!Number.isFinite(hz) || !this.ctx || !this.g.musicFilter) return;
+    const safeGlide = Number.isFinite(glide) ? glide : 0.4;
+    const targetHz = Math.max(200, Math.min(18000, hz)), tau = Math.max(0.01, safeGlide / 3);
     this.g.musicFilter.frequency.setTargetAtTime(targetHz, this.now, tau);
     this.g.musicHallFilter?.frequency.setTargetAtTime(targetHz, this.now, tau);
   }
 
   setMusicLevel(level: number, glide = 0.4) {
+    if (!Number.isFinite(level)) return;
+    const safeGlide = Number.isFinite(glide) ? glide : 0.4;
     this.g.currentMusicLevel = Math.max(0, Math.min(1, level));
     if (!this.ctx || !this.musicBus) return;
     const cfg = getActiveAudioConfig();
-    const target = cfg.buses.musicBusGain * cfg.volumes.music * this.g.currentMusicLevel, tau = Math.max(0.01, glide / 3);
+    const target = cfg.buses.musicBusGain * cfg.volumes.music * this.g.currentMusicLevel, tau = Math.max(0.01, safeGlide / 3);
     this.musicBus.gain.setTargetAtTime(target, this.now, tau);
     this.g.musicHallLevel?.gain.setTargetAtTime(target, this.now, tau);
   }
@@ -1085,6 +1097,7 @@ export class Chip {
   }
 
   setEchoTime(seconds: number) {
+    if (!Number.isFinite(seconds)) return;
     const clamped = Math.max(0.05, Math.min(1.4, seconds));
     this.lastEchoSeconds = clamped;
     if (!this.ctx) return;

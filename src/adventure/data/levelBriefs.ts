@@ -123,9 +123,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '1-7': {
     headline: 'Big Hits',
-    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 450+ damage in a single match.",
+    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 300+ damage in a single match.",
     visual: 'big_hits',
-    badgeText: '1.2K+',
+    badgeText: '300+',
   },
   '1-8': {
     headline: 'Gold Coin Cards',
@@ -403,7 +403,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-5P': {
     headline: 'Axolotl: Tidal Counter',
-    sentence: "Hydro-Pinch douses fire gear, so ride Axolotl's wider Counter zone to deal splash damage and charge Big Scoop's free Echo Match faster.",
+    sentence: "Hydro-Pinch douses fire gear, so ride Axolotl's wider Counter zone to deal splash damage and charge Big Scoop's bonus Echo Match faster.",
     visual: 'counter',
     counterRuleLabel: '+35% GOLD',
   },
@@ -477,7 +477,7 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   charm: { visual: 'weapon_belt' },
   attr_number: { visual: 'trio_number' },
   rainbow: { visual: 'trio_rainbow' },
-  big_hits: { visual: 'big_hits', badgeText: '1.2K+' },
+  big_hits: { visual: 'big_hits', badgeText: '300+' },
   golden_mole: { visual: 'gold_card', badgeText: '+2¢' },
   coins: { visual: 'gold_card', badgeText: '+3¢' },
   time_bombs: { visual: 'bomb', badgeText: '20s' },

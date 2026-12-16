@@ -124,13 +124,18 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
     expect(improved.starCoins).toBeGreaterThan(0);
   });
 
-  it('Untimed move-limited World 1 Co-Op levels ending on out_of_moves award 1★ cleanly when surviving with hearts > 0', () => {
+  it('COOP_FORCE_DEFEAT(out_of_moves) loses on defeat-objective campaign stages and awards 1★ only on legacy non-challenge move levels', () => {
     const save = createNewSave();
     const level13 = getLevel('1-3');
     const afterExhaust = runReducer(createRun(level13, save, { seed: 101, overrides: { isCoop: true } }), { type: 'COOP_FORCE_DEFEAT', reason: 'out_of_moves' });
-    expect(afterExhaust).toMatchObject({ status: 'won', endReason: 'survived' });
-    expect(computeAdventureCoopStars(afterExhaust, level13, true)).toBe(1);
+    expect(afterExhaust).toMatchObject({ status: 'lost', endReason: 'survived' });
+    expect(computeAdventureCoopStars(afterExhaust, level13, true)).toBe(0);
     expect(computeAdventureCoopStars({ ...afterExhaust, status: 'lost', caged: true, hearts: 0 }, level13, true)).toBe(0);
+
+    const legacySurvivalLevel = { ...level13, id: 'custom-move-survival', mainObjective: undefined, challenges: undefined };
+    const afterLegacy = runReducer(createRun(legacySurvivalLevel, save, { seed: 101, overrides: { isCoop: true } }), { type: 'COOP_FORCE_DEFEAT', reason: 'out_of_moves' });
+    expect(afterLegacy).toMatchObject({ status: 'won', endReason: 'survived' });
+    expect(computeAdventureCoopStars(afterLegacy, legacySurvivalLevel, true)).toBe(1);
 
     const level12 = getLevel('1-2');
     const exhaust12 = runReducer(createRun(level12, save, { seed: 102, overrides: { isCoop: true } }), { type: 'COOP_FORCE_DEFEAT', reason: 'out_of_moves' });
@@ -261,7 +266,7 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
   it('handles mid-fight drop-in spectating joiner without launching active fight until fight finishes', () => {
     const onFightStarted = jest.fn();
     render(<Harness initialCoopCode="JOIN" selectedFighter="Corgi" playerName="LateJoiner" activeLevel={getLevel('2-1')} onFightStarted={onFightStarted} />);
-    expect(mockClient.connect).toHaveBeenCalledWith('JOIN', expect.objectContaining({ mode: 'adventure' }));
+    expect(mockClient.connect).toHaveBeenCalledWith('JOIN', expect.objectContaining({ mode: 'adventure', joinOnly: true }));
 
     const activeFight = makeCoopFightSnapshot({
       fightId: 'mid-fight-1', nodeId: '2-1', levelId: '2-1', foeName: 'Foe',
@@ -308,6 +313,22 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
 
     act(() => mockClient.emitMessage({ type: 'PLAYER_MOVES_EXHAUSTED_SYNC', playerId: 'p_2', movesExhaustedByPlayer: { [mockClient.playerId]: true, p_2: true }, seq: 4 }));
     expect(latest.movesExhaustedByPlayer).toEqual({ [mockClient.playerId]: true, p_2: true });
+  });
+
+  it('sends joinOnly=true on joinRoom, keeps roomCode unset until SNAPSHOT, and resets cleanly on ROOM_NOT_FOUND', () => {
+    render(<Harness selectedFighter="Orange Tabby" playerName="Seeker" activeLevel={null} />);
+    act(() => latest.joinRoom('zzzz'));
+    expect(mockClient.connect).toHaveBeenCalledWith('ZZZZ', expect.objectContaining({ mode: 'adventure', joinOnly: true }));
+    expect(latest).toMatchObject({ roomCode: null, isCoop: false });
+
+    act(() => mockClient.emitError({ code: 'ROOM_NOT_FOUND', message: 'Room ZZZZ not found. Double-check the code or create a new room.' }));
+    expect(latest).toMatchObject({
+      roomCode: null,
+      isCoop: false,
+      connectionState: 'idle',
+      errorMessage: 'Room ZZZZ not found. Double-check the code or create a new room.',
+    });
+    expect(mockClient.dispose).toHaveBeenCalled();
   });
 });
 
@@ -360,7 +381,9 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
 
     fireEvent.press(view.getByTestId('adv-coop-create-btn'));
     expect(onCreateRoom).toHaveBeenCalledTimes(1);
-    fireEvent.changeText(view.getByTestId('adv-coop-join-input'), 'fox7');
+    const joinInput = view.getByTestId('adv-coop-join-input');
+    expect(joinInput.props.maxLength).toBeUndefined();
+    fireEvent.changeText(joinInput, '  fox-7 ');
     fireEvent.press(view.getByTestId('adv-coop-join-btn'));
     expect(onJoinRoom).toHaveBeenCalledWith('FOX7');
 

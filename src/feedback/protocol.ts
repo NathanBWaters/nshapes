@@ -210,7 +210,7 @@ const CONTEXT_STR_FIELDS: readonly [keyof FeedbackFightContext, number][] = [
   ['levelId', 24], ['fighter', 40], ['songId', 48], ['songTitle', 64], ['arrangement', 32], ['sfxMode', 64],
 ];
 const CONTEXT_INT_FIELDS: readonly [keyof FeedbackFightContext, number][] = [
-  ['floor', 999], ['act', 99], ['ascension', 99], ['damageDealt', 100_000_000],
+  ['floor', 999], ['act', 99], ['ascension', 99], ['damageDealt', 5_000_000_000],
 ];
 
 export function sanitizeFightContext(raw: unknown): FeedbackFightContext | undefined {

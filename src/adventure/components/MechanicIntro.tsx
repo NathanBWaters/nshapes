@@ -2,7 +2,7 @@
  * Lesson card — teaches mechanics before levels, during onboarding, and from the Field Guide.
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Card from '@/components/Card';
@@ -13,6 +13,7 @@ import { CorrugatedFrame, PaperRibbon, PaperTextureLayer, StitchedButton, WashiT
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -160,16 +161,12 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
   }, [closing]);
   const skipAll = useCallback(() => { if (!closing && !doneFiredRef.current) { sfx('click'); finishOnce(); } }, [closing, finishOnce]);
 
-  useEffect(() => {
-    if (!steps || !step || closing || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.key === 'Escape') { e.preventDefault(); skipAll(); }
-      else if ((e.key === 'Enter' || e.key === ' ') && (step.type === 'page' || answer !== null)) { e.preventDefault(); next(); }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [steps, step, closing, answer, next, skipAll]);
+  useKeyboardNav({
+    enabled: Boolean(steps && step && !closing),
+    priority: KEY_PRIORITY.OVERLAY,
+    onCancel: skipAll,
+    onConfirm: step && (step.type === 'page' || answer !== null) ? next : undefined,
+  });
 
   if (!rendered || !activeSteps || !step) return null;
 
@@ -265,7 +262,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                               { val: true, testID: 'quiz-yes', style: st.answerYes, stitch: 'rgba(36, 105, 96, 0.42)', color: PAPER.teal, label: '✓  YES' },
                               { val: false, testID: 'quiz-no', style: st.answerNo, stitch: 'rgba(201, 59, 54, 0.42)', color: PAPER.crimson, label: '✗  NO' },
                             ] as const).map(opt => (
-                              <TouchableOpacity key={opt.testID} testID={opt.testID} onPress={() => choose(opt.val)} style={[st.answer, opt.style]} activeOpacity={0.85}>
+                              <TouchableOpacity key={opt.testID} testID={opt.testID} onPress={() => choose(opt.val)} style={[st.answer, opt.style]} activeOpacity={0.85} accessibilityRole="button">
                                 <View pointerEvents="none" style={[st.answerStitch, { borderColor: opt.stitch }]} />
                                 <Text style={[st.answerText, { color: opt.color }]}>{opt.label}</Text>
                               </TouchableOpacity>
@@ -308,7 +305,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                 <View style={st.dots}>{activeSteps.length > 1 && activeSteps.map((_, k) => <View key={k} style={[st.dot, k === i && st.dotOn, k < i && st.dotDone]} />)}</View>
                 <View style={st.footerButtons}>
                   {i > 0 && (
-                    <TouchableOpacity onPress={back} style={st.back} accessibilityLabel="Back">
+                    <TouchableOpacity onPress={back} style={st.back} accessibilityRole="button" accessibilityLabel="Back">
                       <View pointerEvents="none" style={insetStitchStyle(3, 5, PAPER.stitchLight)} />
                       <Text style={st.backText}>Back</Text>
                     </TouchableOpacity>

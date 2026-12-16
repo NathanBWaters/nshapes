@@ -84,7 +84,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "2-1": [
     ["speed-clear", "Beat the Nap", "Win in under 45 seconds", { kind: "speedClear", seconds: 45 }, { synergyHint: "time" }],
-    ["quick-hands", "Snap Reflexes", "Make 4 quick matches (under 4s each)", { kind: "quickSets", n: 4 }, { synergyHint: "streaks" }],
+    ["quick-hands", "Snap Reflexes", "Make 4 quick matches (under 4.5s each)", { kind: "quickSets", n: 4 }, { synergyHint: "streaks" }],
     ["hyper-clock", "Hyper Clock", "The battle clock ticks 35% faster all fight", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.35 } }],
   ],
   "2-2": [
@@ -103,7 +103,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["optical-overload", "Fourth Trait", "Add +1 Extra Trait all fight (unlocks Shading!)", undefined, { stars: 2, mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "2-5": [
-    ["powered-up", "Power Collector", "Match 5 Power or Gold cards", { kind: "bonusCards", n: 5 }, { synergyHint: "board_power" }],
+    ["powered-up", "Power Collector", "Match 5 Power, Gold, or Holo cards", { kind: "bonusCards", n: 5 }, { synergyHint: "board_power" }],
     ["web-snap", "Link Snapping", "Break 4 Linked cards (try Web Spinner or Link Stone!)", { kind: "linksDestroyed", n: 4 }, { stars: 2, synergyHint: "links" }],
     ["tight-table", "Tight Table", "Fight on a cramped 9-card board with fewer matches at once", undefined, { stars: 2, mode: "toggle", modifier: { boardSizeDelta: -3 } }],
   ],
@@ -133,7 +133,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["trap-snap", "Trap Snap", "Live Snares join the board, and wrong matches scramble cards & steal 6s", undefined, { stars: 3, mode: "toggle", modifier: { snares: { every: 6 }, mistakePenalty: "shuffle_clock" } }],
   ],
   "2-5C": [
-    ["fetch-fest", "Bonus Fetch", "Match 8 Power or Gold cards", { kind: "bonusCards", n: 8 }, { stars: 2, synergyHint: "board_power" }],
+    ["fetch-fest", "Bonus Fetch", "Match 8 Power, Gold, or Holo cards", { kind: "bonusCards", n: 8 }, { stars: 2, synergyHint: "board_power" }],
     ["pure-instinct", "Pure Instinct", "Fighter passive abilities are OFF — win on pure Weapon Belt skill", undefined, { stars: 2, mode: "toggle", modifier: { noPassives: true } }],
   ],
   "2-8B": [
@@ -185,7 +185,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["chroma-overload", "Fifth Trait", "Add +1 Extra Trait all fight — unlocks 5th Trait (Card Background Color)!", undefined, { stars: 3, mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "3-9": [
-    ["time-bandit", "Time Thief", "Gain 10+ seconds of bonus time (try Chrono Shard!)", { kind: "timeGained", n: 10 }, { stars: 2, synergyHint: "time" }],
+    ["time-bandit", "Time Thief", "Gain 10+ seconds of bonus time (try Time Drop or Temporal Rift!)", { kind: "timeGained", n: 10 }, { stars: 2, synergyHint: "time" }],
     ["power-canvas", "Power Etcher", "Add +18 Permanent Board-Slot Power (Mirror / Flint)", { kind: "slotPowerAdded", n: 18 }, { stars: 3, synergyHint: "board_power" }],
     ["light-pockets", "Light Pockets", "Fight with only your first 2 Weapon slots and Hints turned OFF", undefined, { stars: 3, mode: "toggle", modifier: { maxWeapons: 2, noHints: true } }],
   ],

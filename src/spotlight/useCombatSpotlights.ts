@@ -225,7 +225,17 @@ export function useCombatSpotlights({
     enabled: passiveIds.length > 0,
     measure: async () => (passiveIds.length ? unionTargetRects(await Promise.all(passiveIds.map(id => measureAnchor(`passive:${id}`)))) : null),
   });
-  useSpotlightTarget('combat:card-marked', { enabled: slots.marked >= 0, measure: () => measureLiveSlot(slots.marked, isCardMarked) });
+  const preferPinataMark =
+    slots.pinata >= 0 &&
+    (activeTourId === 'combat_pinata_card' ||
+      (!seenIds?.includes('combat_pinata_card') && !run.weapons.some(w => w.id === 'magnet')));
+  useSpotlightTarget('combat:card-marked', {
+    enabled: slots.marked >= 0,
+    measure: () =>
+      preferPinataMark
+        ? measureLiveSlot(slots.pinata, isPinataMarkedCard)
+        : measureLiveSlot(slots.marked, isCardMarked),
+  });
   useSpotlightTarget('combat:card-snare', { enabled: slots.snare >= 0, measure: () => measureLiveSlot(slots.snare, isSnareCard) });
   useSpotlightTarget('combat:card-hazard', { enabled: slots.hazard >= 0, measure: () => measureLiveSlot(slots.hazard, isHazardCard) });
   useSpotlightTarget('combat:card-special', { enabled: specialSlotIdx >= 0, measure: () => measureLiveSlot(specialSlotIdx, isSpecialBonusCard) });

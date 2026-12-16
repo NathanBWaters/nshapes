@@ -151,6 +151,8 @@ export class CoopClient {
   private intentionalClose = false;
   private disposed = false;
   private receivedKickError = false;
+  private receivedRoomNotFoundError = false;
+  private joinOnly = false;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingReconnectOnResume = false;
@@ -219,13 +221,13 @@ export class CoopClient {
     if (this.disposed) throw new Error('That co-op session has closed. Please try again.');
     const mode = opts?.mode ?? this.roomMode;
     const created = await this.createRoom({ mode });
-    this.connect(created.code, { ...opts, mode });
+    this.connect(created.code, { ...opts, mode, joinOnly: false });
     return created;
   }
 
   connect(
     code: string,
-    opts?: { playerId?: string; name?: string; fighter?: CoopFighterName; sessionToken?: string; mode?: CoopRoomMode },
+    opts?: { playerId?: string; name?: string; fighter?: CoopFighterName; sessionToken?: string; mode?: CoopRoomMode; joinOnly?: boolean },
   ): void {
     if (this.disposed) return;
     const normalized = normalizeRoomCode(code);
@@ -252,6 +254,7 @@ export class CoopClient {
     }
 
     this.roomCode = normalized;
+    this.joinOnly = Boolean(opts?.joinOnly);
     this.intentionalClose = false;
     this.pendingReconnectOnResume = false;
     this.reconnectAttempts = 0;
@@ -346,6 +349,7 @@ export class CoopClient {
   private openSocket(isReconnect: boolean): void {
     if (this.disposed || !this.roomCode) return;
     this.receivedKickError = false;
+    this.receivedRoomNotFoundError = false;
     this.teardownSocket(1000, 'reconnecting');
     this.setStatus(isReconnect ? 'reconnecting' : 'connecting');
 
@@ -355,6 +359,7 @@ export class CoopClient {
       name: this.playerName,
       fighter: this.fighter,
       sessionToken: this.sessionToken ?? undefined,
+      joinOnly: this.joinOnly,
     });
 
     let socket: CoopWebSocketLike;
@@ -408,6 +413,20 @@ export class CoopClient {
         this.setStatus('disconnected', 'Removed from the party by the host.');
         return;
       }
+      if (ev?.code === 4005 || ev?.reason === 'ROOM_NOT_FOUND') {
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+        const friendlyReason = this.roomCode
+          ? `Room ${this.roomCode} not found. Double-check the 4-character code or create a new room.`
+          : 'That co-op room was not found. Double-check the code or create a new room.';
+        if (!this.receivedRoomNotFoundError) {
+          this.receivedRoomNotFoundError = true;
+          this.emitError('ROOM_NOT_FOUND', friendlyReason);
+        }
+        this.setStatus('error', friendlyReason);
+        return;
+      }
       if (typeof ev?.code === 'number' && ev.code >= 4000 && ev.code < 4100) {
         const friendlyReason = ev.reason === 'ROOM_FULL'
           ? 'This co-op room is already full.'
@@ -437,6 +456,11 @@ export class CoopClient {
     } else if (msg.type === 'ERROR') {
       if (msg.code === 'KICKED_BY_HOST') {
         this.receivedKickError = true;
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+      } else if (msg.code === 'ROOM_NOT_FOUND') {
+        this.receivedRoomNotFoundError = true;
         this.intentionalClose = true;
         this.pendingReconnectOnResume = false;
         this.clearReconnectTimer();

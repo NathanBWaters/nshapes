@@ -2,7 +2,7 @@
 import { version as APP_VERSION } from '../../package.json';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { FunRating, FunTag } from '@/analytics/ratingTypes';
-import { normalizeFighterName } from '@/utils/fighterMigration';
+import { migrateCharacterName } from '@/utils/fighterMigration';
 import type { AdventureSave, FightLogEntry, LevelDef, ParryRequirement, PassiveId, RunState, RunStatus, SynergyCounters } from './types';
 import { getArmoryWeapon, resolveLegacyWeapon, understudyOf } from './data/armory';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
@@ -303,7 +303,7 @@ const REPLAY_NULLABLE_NONNEG = ['startingTimer', 'timeLeft', 'startingMoves', 'm
 
 const sanitizeFightReplayData = (replay: FightReplayData): FightReplayData => {
   const out: Record<string, unknown> = {
-    ...replay, fighter: normalizeFighterName(replay.fighter) as CharacterName,
+    ...replay, fighter: migrateCharacterName(replay.fighter),
     maxHearts: replay.maxHearts === null ? null : Math.floor(safeNonNeg(replay.maxHearts)),
     totalDamage: safeNonNeg(replay.totalDamage), elapsedMs: safeNonNeg(replay.elapsedMs),
     matches: Math.floor(safeNonNeg(replay.matches)), mistakes: Math.floor(safeNonNeg(replay.mistakes)),
@@ -341,8 +341,8 @@ export const sanitizeBattleRecord = (v: unknown): BattleRecord | null => {
   if (!isCoreRecord(v)) return null;
   const out: Record<string, unknown> = {
     ...v, foe: typeof v.foe === 'string' ? v.foe : '',
-    fighter: normalizeFighterName(v.fighter) as CharacterName,
-    stars: Math.min(3, Math.floor(safeNonNeg(v.stars))),
+    fighter: migrateCharacterName(v.fighter),
+    stars: Math.min(25, Math.floor(safeNonNeg(v.stars))),
     damage: safeNonNeg(v.damage), dpm: safeNonNeg(v.dpm), biggestHit: safeNonNeg(v.biggestHit),
     sets: Math.floor(safeNonNeg(v.sets)), mistakes: Math.floor(safeNonNeg(v.mistakes)),
     durationMs: safeNonNeg(v.durationMs), coins: Math.floor(safeNonNeg(v.coins)),

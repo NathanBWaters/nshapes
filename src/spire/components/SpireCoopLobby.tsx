@@ -6,7 +6,7 @@ import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'r
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
+import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
@@ -110,7 +110,7 @@ const PartySlotCard: React.FC<{
       </>
     ) : (
       <View style={[st.emptyAvatar, compact && st.emptyAvatarCompact]}>
-        <Icon name="lorc/two-shadows" size={compact ? 20 : 24} color={PAPER.inkSoft} noShadow />
+        <CraftIcon name="people" size={compact ? 22 : 26} />
       </View>
     )}
     <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>{statusText}</Text>
@@ -230,21 +230,23 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 Shared boss HP &amp; battle timer, 2×–{COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
               </Text>
             </View>
-            <View testID="coop-connection-status" style={[st.connBadge, { backgroundColor: connStyle.bg, borderColor: connStyle.border }]}>
-              <Icon name={connectionState === 'connected' ? 'lorc/linked-rings' : 'lorc/hourglass'} size={11} color={connStyle.fg} noShadow />
-              <Text style={[st.connText, { color: connStyle.fg }]}>{connStyle.label}</Text>
-            </View>
+            {(connectionState !== 'idle' || Boolean(roomCode)) && (
+              <View testID="coop-connection-status" style={[st.connBadge, { backgroundColor: connStyle.bg, borderColor: connStyle.border }]}>
+                <Icon name={connectionState === 'connected' ? 'lorc/linked-rings' : 'lorc/hourglass'} size={11} color={connStyle.fg} noShadow />
+                <Text style={[st.connText, { color: connStyle.fg }]}>{connStyle.label}</Text>
+              </View>
+            )}
           </View>
 
           <View style={st.rulesBox} testID="coop-rules-summary">
             <View style={st.ruleRow}>
               <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
-              <Text style={st.ruleText}><Text style={st.ruleBold}>Quick-Gifts:</Text> Every 3 matches charges a partner gift (Send Wild or +1 ♥).</Text>
+              <Text style={st.ruleText}><Text style={st.ruleBold}>Quick-Gifts:</Text>{' Every 3 matches charges a partner gift (Send Wild or +1\u00A0♥).'}</Text>
             </View>
             <View style={st.ruleRow}>
               <Icon name="delapouite/bird-cage" size={13} color="#9A4E16" noShadow />
               <Text style={st.ruleText}>
-                <Text style={st.ruleBold}>Knockout &amp; Revive:</Text> If a climber hits 0 ♥, they sit out the fight — win with any survivor and they return at 1 ♥!
+                <Text style={st.ruleBold}>Knockout &amp; Revive:</Text>{' If a climber hits 0\u00A0♥, they sit out the fight — win with any survivor and they return at 1\u00A0♥!'}
               </Text>
             </View>
           </View>
@@ -264,7 +266,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 fullWidth
                 staples
                 label={connectionState === 'creating' ? 'Creating Room…' : 'Create Co-Op Room'}
-                icon="lorc/two-shadows"
+                craftIcon="people"
                 disabled={busyConnecting}
                 onPress={() => { sfx('confirm'); onCreateRoom(); }}
               />
@@ -282,7 +284,6 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   placeholderTextColor={PAPER.inkSoft}
                   autoCapitalize="characters"
                   autoCorrect={false}
-                  maxLength={4}
                   style={st.codeInput}
                   accessibilityLabel="4-character room code"
                 />

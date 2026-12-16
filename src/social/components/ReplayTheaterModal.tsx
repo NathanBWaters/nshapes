@@ -36,7 +36,7 @@ import { blobToDataUrl, downloadBlobWeb, tryWebShare } from '../delivery';
 import { formatDirectorStageLabel, renderAndDeliverDirectorsCut } from '../directorClient';
 import { buildHighlightReelFromFight, resolveClipPickSchedule, type HighlightMarker, type HighlightMarkerKind, type HighlightReelPlan } from '../highlightReel';
 import { safeDisplayNameForViewer } from '../moderation';
-import { formatClearTime, resolveFrozenWardrobe, type SocialReplayResponse } from '../protocol';
+import { formatClearTime, resolveFrozenWardrobe, sanitizeFrozenWardrobe, type SocialReplayResponse } from '../protocol';
 import { captureElementPngBlob, shareRunResult } from '../share';
 import { getVideoCaptureCapability, isOnDeviceVideoCaptureSupported, type HighlightVideoResult, type VideoCaptureCapability } from '../videoCapture';
 import { SOCIAL_HIT_SLOP, WeaponExplainerModal, safeBackdropPadding, socialStyles } from './socialUi';
@@ -401,7 +401,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
       won: effectivePlan?.won ?? replay?.stats.victory,
       stats: effectivePlan?.stats ?? replay?.stats,
       build: effectivePlan?.build ?? replay?.build,
-      wardrobe: replay?.appearance?.wardrobe ?? null,
+      wardrobe: replay?.appearance?.wardrobe ?? (effectivePlan?.loadout ? sanitizeFrozenWardrobe(effectivePlan.loadout) : null),
     };
   }, [effectiveReplayBundle, effectivePlan, replay]);
 
@@ -511,8 +511,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     const key = `${sessionKey}:${effectivePlan.replayId ?? ''}:${effectivePlan.clips.length}`;
     if (autoStartedKeyRef.current === key) return;
     autoStartedKeyRef.current = key;
-    beginReelPlayback(autoRecord && canRenderServerVideo);
-  }, [visible, mode, effectivePlan, controller.appActive, sessionKey, autoRecord, canRenderServerVideo, beginReelPlayback]);
+    // Preview highlights on open; only invoke the remote 60fps renderer on explicit user action.
+    beginReelPlayback(false);
+  }, [visible, mode, effectivePlan, controller.appActive, sessionKey, beginReelPlayback]);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || !visible || mode !== 'highlights') return;
@@ -630,10 +631,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   );
 
   const showModeTabs = canShowFullTab && canShowHighlightsTab;
+  const stageBorderPx = 2;
   const cardMaxH = Math.floor((winH - insets.top - insets.bottom - 16) * 0.94) - 18;
   const cardInnerW = Math.min(468, winW - Math.max(8, insets.left) - Math.max(8, insets.right)) - 18;
   const reservedChromeH = chromeH.header + (showModeTabs ? chromeH.tabs : 0) + chromeH.ctrl + (statusNote ? chromeH.note : 0) + chromeH.footer + 20;
-  const previewScale = Math.min(1, Math.max(200, cardInnerW - 16) / REEL_W, Math.max(160, cardMaxH - reservedChromeH) / REEL_H);
+  const previewScale = Math.min(
+    1,
+    Math.max(200, cardInnerW - 16 - stageBorderPx * 2) / REEL_W,
+    Math.max(160, cardMaxH - reservedChromeH - stageBorderPx * 2) / REEL_H,
+  );
 
   const activeReplayId = (replay?.replayId ?? effectivePlan?.replayId ?? '').trim() || null;
   const handleCopyReplayId = useCallback(async () => {
@@ -792,7 +798,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   </>
                 ) : effectivePlan ? (
                   <View style={st.highlightsOuter}>
-                    <View style={[st.stageViewport, { width: Math.round(REEL_W * previewScale), height: Math.round(REEL_H * previewScale) }]}>
+                    <View
+                      style={[
+                        st.stageViewport,
+                        {
+                          width: Math.round(REEL_W * previewScale) + stageBorderPx * 2,
+                          height: Math.round(REEL_H * previewScale) + stageBorderPx * 2,
+                        },
+                      ]}
+                    >
                       <View style={[st.scaleWrap, previewScale < 0.999 && { transform: [{ scale: previewScale }] }]}>
                         <View ref={reelStageRef} collapsable={false} testID="highlight-reel-stage" style={st.reelCanvas}>
                           <Animated.View style={[st.reelBody, actFadeStyle]}>
@@ -818,7 +832,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                 </View>
 
                                 <BattleReplayStage
-                                  {...sharedStageProps} fighter={activeClip.snapshot.fighter} foeName={activeClip.snapshot.foeName}
+                                  {...sharedStageProps} shakeStyle={undefined} fighter={activeClip.snapshot.fighter} foeName={activeClip.snapshot.foeName}
                                   foeIcon={activeClip.snapshot.foeIcon} foeTier={activeClip.snapshot.foeTier ?? effectivePlan.foeTier}
                                   biomeId={activeClip.snapshot.biomeId ?? effectivePlan.biomeId}
                                   foeHpBefore={activeClip.snapshot.foeHpBefore} foeHpAfter={activeClip.snapshot.foeHpAfter}
@@ -887,7 +901,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                             variant="pill" testID="highlight-reel-tab-highlights" icon="lorc/bright-explosion" iconSize={13}
                             label={`Highlights (${effectivePlan.clips.length})`} tone={clip.act === 'highlights' ? 'active' : 'default'}
                             disabled={busyExporting}
-                            onPress={() => { if (!busyExporting) { sfx('click'); clearTimers(); setClip(p => ({ ...p, act: 'highlights', idx: 0, nonce: p.nonce + 1 })); } }}
+                            onPress={() => { if (!busyExporting) { sfx('click'); beginReelPlayback(false); } }}
                           />
                         )}
                         <TheaterBtn
@@ -924,7 +938,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                 {mode === 'full' && directorExporting && <ExportProgressBar progress={exportJob.progress} director fullMode />}
                 {statusNote ? <Text style={st.statusNote} testID="highlight-reel-status" onLayout={onChromeLayout('note')}>{statusNote}</Text> : null}
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.footerScroll} contentContainerStyle={[st.footerActions, !replay && st.footerActionsCentered]} onLayout={onChromeLayout('footer')}>
+                <View style={[st.footerWrap, st.footerActions, !replay && st.footerActionsCentered]} onLayout={onChromeLayout('footer')}>
                   {mode === 'highlights' && effectivePlan && canRenderServerVideo && (
                     <>
                       <TheaterBtn testID="highlight-reel-save-video" icon="delapouite/sparkles" label={recording ? 'Rendering 60fps…' : 'Save 60fps Video'} tone="gold" disabled={busyExporting} onPress={() => { sfx('confirm'); void exportServerClip(clipFormat); }} />
@@ -955,7 +969,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   {onChallenge && replay && (
                     <TheaterBtn testID="spectator-challenge" icon="lorc/crossed-swords" label={`Challenge ${safeViewerName}`} tone="gold" onPress={() => onChallenge(replay)} />
                   )}
-                </ScrollView>
+                </View>
               </Animated.View>
             </CorrugatedFrame>
           </Animated.View>
@@ -1042,11 +1056,11 @@ const st = StyleSheet.create({
   reelControlsRow: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 7, backgroundColor: PAPER.creamDeep, borderTopWidth: 1.5, borderColor: PAPER.kraftDark },
   capabilityNote: { alignSelf: 'stretch', paddingHorizontal: 12, paddingBottom: 6, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center', backgroundColor: PAPER.creamDeep },
   statusNote: { alignSelf: 'stretch', flexShrink: 0, paddingHorizontal: 12, paddingVertical: 5, fontSize: 11.5, fontWeight: '800', color: PAPER.teal, textAlign: 'center', backgroundColor: PAPER.cream, borderTopWidth: 1, borderColor: PAPER.kraftLight },
-  footerScroll: { flexGrow: 0, flexShrink: 0, backgroundColor: PAPER.cream, borderTopWidth: 1.5, borderColor: PAPER.kraftDark },
-  footerActions: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
-  footerActionsCentered: { flexGrow: 1, justifyContent: 'center' },
-  footerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, minHeight: 36, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream },
-  footerBtnText: { fontSize: 12, fontWeight: '900', color: PAPER.ink },
+  footerWrap: { flexShrink: 0, backgroundColor: PAPER.cream, borderTopWidth: 1.5, borderColor: PAPER.kraftDark },
+  footerActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 7 },
+  footerActionsCentered: { justifyContent: 'center' },
+  footerBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4.5, minHeight: 34, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream },
+  footerBtnText: { fontSize: 11.5, fontWeight: '900', color: PAPER.ink },
   disabledOpacity: { opacity: 0.55 },
   formatRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 4, paddingHorizontal: 6, paddingBottom: 4 },
   miniPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream },

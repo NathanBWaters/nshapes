@@ -9,7 +9,6 @@ import { ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reduc
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
-import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { CorrugatedPedestal, CraftIcon, type CraftIconName, NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
@@ -628,29 +627,31 @@ const AdventureMap: React.FC<Props> = ({
             </View>
           </View>
         )}
-        <View style={s.resourceCluster}>
+        <View style={[s.resourceCluster, isNarrow && s.resourceClusterNarrow]}>
           {onOpenCoop && (
             <TouchableOpacity testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} activeOpacity={0.85}
               accessibilityRole="button" accessibilityLabel={coopPartyCount > 0 ? `Adventure Co-Op Party (${coopPartyCount} of 8 players)` : 'Adventure Co-Op Party'}
-              style={[s.coopPill, coopPartyCount > 0 && s.coopPillActive, PAPER_SHADOW.sm]}>
-              <Icon name="lorc/two-shadows" size={14} color={coopPartyCount > 0 ? PAPER.tealDark : PAPER.ink} noShadow />
-              <Text style={[s.coopPillText, coopPartyCount > 0 && s.coopPillTextActive]} numberOfLines={1}>
-                {coopPartyCount > 0 ? `${isVeryNarrow ? '' : 'Party '}${coopPartyCount}/8` : 'Co-Op'}
-              </Text>
+              style={[s.coopPill, isNarrow && save.coinsUnlocked && s.coopPillCompact, coopPartyCount > 0 && s.coopPillActive, PAPER_SHADOW.sm]}>
+              <CraftIcon name="people" size={14} />
+              {!(isNarrow && save.coinsUnlocked && coopPartyCount === 0) && (
+                <Text style={[s.coopPillText, coopPartyCount > 0 && s.coopPillTextActive]} numberOfLines={1}>
+                  {coopPartyCount > 0 ? `${isNarrow ? '' : 'Party '}${coopPartyCount}/8` : 'Co-Op'}
+                </Text>
+              )}
             </TouchableOpacity>
           )}
           <SpotlightTarget id="map:stars">
-            <View style={s.resourceBadge} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
+            <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
               <ChamferedBadgeBackdrop />
               <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topStarImg} />
-              <Text style={s.resourceCount}>{stars}</Text>
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow]}>{stars}</Text>
             </View>
           </SpotlightTarget>
           {save.coinsUnlocked && (
-            <View style={s.resourceBadge} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
+            <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
               <ChamferedBadgeBackdrop wide />
               <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topCoinsImg} />
-              <Text style={s.resourceCount}>{formatCoins(save.coins)}</Text>
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow]}>{formatCoins(save.coins)}</Text>
             </View>
           )}
         </View>
@@ -1206,17 +1207,21 @@ const s = StyleSheet.create({
   barTextureClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   topBar: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: '#D0BD9F', zIndex: 14 },
   topBarStitch: { position: 'absolute', left: 6, right: 6, bottom: 2.5, height: 0, borderBottomWidth: 1.4, borderStyle: 'dashed', borderColor: '#B59B78', zIndex: 2 },
-  topBarNarrow: { gap: 7, paddingHorizontal: 11 },
+  topBarNarrow: { gap: 5, paddingHorizontal: 8 },
   topBarCompact: { paddingVertical: 5 },
   helpBadgeWrap: { position: 'relative', width: 34, height: 34, alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
   helpBadgeCraftOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 4 },
   resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 0, zIndex: 3 },
+  resourceClusterNarrow: { gap: 4 },
   coopPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark, borderWidth: 1.5, borderBottomWidth: 2.5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5, minHeight: 30 },
+  coopPillCompact: { paddingHorizontal: 7, gap: 3 },
   coopPillActive: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal },
   coopPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   coopPillTextActive: { color: PAPER.tealDark },
   resourceBadge: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, minHeight: 32 },
+  resourceBadgeNarrow: { gap: 3, paddingHorizontal: 7 },
   resourceCount: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontSize: 13.5, fontVariant: ['tabular-nums'] },
+  resourceCountNarrow: { fontSize: 12 },
   menuBtn: { position: 'relative', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
   backArrowSlot: { alignItems: 'center', justifyContent: 'center' },
   topOctagonImg: { width: 39, height: 39 },
@@ -1224,7 +1229,7 @@ const s = StyleSheet.create({
   topStarImg: { width: 19, height: 19 },
   topCoinsImg: { width: 22, height: 21 },
   title: { flex: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.7, color: '#6E5035', fontSize: 16.5, zIndex: 3 },
-  titleNarrow: { fontSize: 14, letterSpacing: 1.1 },
+  titleNarrow: { fontSize: 13, letterSpacing: 0.4, minWidth: 84 },
   guideBannerFloat: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, zIndex: 11 },
   guideBannerCompact: { paddingTop: 4, paddingBottom: 2 },
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },

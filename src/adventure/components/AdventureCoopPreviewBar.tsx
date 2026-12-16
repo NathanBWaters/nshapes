@@ -53,7 +53,7 @@ export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = (
     <PaperSurface testID="adv-coop-preview-bar" tone="cream" stitched elevation="sm" radius={13} borderWidth={2} borderColor={PAPER.goldDark} contentStyle={st.inner}>
       <View style={st.topRow}>
         <View style={st.titleCluster}>
-          <PaperRibbon tone="gold" size="xs" notches="right" icon="lorc/two-shadows" label={`CO-OP PARTY · ${roomCode}`} />
+          <PaperRibbon tone="gold" size="xs" notches="right" craftIcon="people" label={`CO-OP PARTY · ${roomCode}`} />
           <View style={st.hpBadge} testID="adv-coop-hp-badge">
             <Icon name="lorc/crossed-swords" size={11} color={PAPER.crimsonDark} noShadow />
             <Text style={st.hpBadgeText}>{effectiveMult >= 2 ? `${effectiveMult}× Party HP` : '1× Solo HP (Invite friends!)'}</Text>

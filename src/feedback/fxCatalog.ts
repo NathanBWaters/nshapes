@@ -36,7 +36,7 @@ const INST_LABELS: Record<InstrumentId, string> = {
 export const instrumentLabel = (inst: InstrumentId): string => INST_LABELS[inst] ?? inst;
 
 const EVENT_CUE_MAP: Partial<Record<RunEventType, CueName | 'payout' | 'evoCutIn'>> = {
-  hit: 'payout', rainbow: 'rainbow', surge_hit: 'payout', blast: 'blast', laser: 'laser',
+  hit: 'payout', mistake: 'mistake', rainbow: 'rainbow', surge_hit: 'payout', blast: 'blast', laser: 'laser',
   ricochet: 'ricochet', link_burst: 'link', echo: 'ding', fire: 'fire', pinata_break: 'pinataBreak',
   overkill: 'overkill', foe_defeated: 'foeDefeated', board_wipe: 'bigHit', holo_spawn: 'twinkle',
   slot_empower: 'warDrum', sticky_applied: 'pinata', sticky_stripped: 'pinataBreak', links_snapped: 'link',
@@ -45,7 +45,7 @@ const EVENT_CUE_MAP: Partial<Record<RunEventType, CueName | 'payout' | 'evoCutIn
   foe_strike: 'foeStrike', trap_placed: 'trapSet', trap_defused: 'trapDefused', trap_sprung: 'trapSprung',
   dud: 'foeDud', shuffle: 'foeShuffle', nine_lives: 'nineLives', hot_streak_hit: 'bigHit',
   freeze: 'freeze', redeal: 'redeal', storm_escalate: 'rainbow', viper_strike: 'hotStreak',
-  cairn_shatter: 'pinataBreak', ladder_climb: 'purity', beat_hit: 'ding', monkey_crown: 'ricochet',
+  cairn_shatter: 'pinataBreak', ladder_climb: 'purity', beat_hit: 'ding', shell_match: 'ding', monkey_crown: 'ricochet',
   last_stand: 'bigHit', empowered: 'warDrum',
 };
 
@@ -186,7 +186,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDef[] = [
     ['last_stand', 'Last Stand (2× at 1♥)', 'lorc/fist', [0, 4, 8], 'Panda 1-heart overdrive: heavy fiery shockwave doubling all damage while on your final heart.', { passiveId: 'last_stand', eventText: '2× LAST STAND!' }],
     ['freeze', 'Deep Freeze Nova', 'lorc/snowflake-1', [2, 5, 8], 'Ice-blue frost sweep + crystalline snowflakes locking the fight timer.', { passiveId: 'deep_freeze' }],
     ['redeal', 'Zoomies Board Whirl', 'delapouite/jumping-dog', [0, 4, 8], 'Golden whirl sweep + swirling star4 & confetti particles on Corgi redeal.', { passiveId: 'zoomies' }],
-    ['storm_escalate', 'Voltaic Storm Surge', 'lorc/power-lightning', [1, 4, 7], 'Electric sky-lightning bolts + surge sweep driving Storm escalation.', { passiveId: 'voltaic_storm', amount: 2, eventText: 'STORM T2! +10s' }],
+    ['storm_escalate', 'Voltaic Storm Surge', 'lorc/power-lightning', [1, 4, 7], 'Electric sky-lightning bolts + surge sweep driving Storm escalation.', { passiveId: 'voltaic_storm', amount: 2, eventText: 'STORM T2! +7s' }],
     ['viper_strike', 'Coiled Ambush Fang', 'lorc/snake', [1, 4, 7], 'Emerald/gold diagonal katana slash + venom thorns striking foe.', { passiveId: 'coiled_ambush', amount: 3, eventText: 'FANG 3!' }],
     ['cairn_shatter', 'Turtle Spot Shatter', 'lorc/turtle', [4], 'Heavy shell shatter releasing 2× accumulated Turtle Spot damage.', { passiveId: 'living_monument', amount: 40, eventText: 'SHATTER! +40' }],
     ['ladder_climb', 'Chromatic Ladder Climb', 'lorc/rainbow-star', [0, 4, 8], 'Rainbow prism beam & star4 cascade climbing the color ladder.', { passiveId: 'chromatic_ladder', amount: 4, eventText: 'RUNG 4!' }],

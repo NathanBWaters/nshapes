@@ -117,17 +117,17 @@ function sanitizeBuild(raw: SocialBuildSnapshot | undefined): SocialBuildSnapsho
     fighter: trimStr(raw?.fighter, 32) ?? 'Orange Tabby', weapons, skillNodes,
     ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
     ...optS('levelId', 20), ...optS('levelName', 48), ...optS('foeName', 48), ...optS('foeIcon', 64),
-    ...optN('stars', 0, 3), ...optN('ascension', 0, 20), ...optS('mutatorId', 40), ...optS('mutatorName', 48),
+    ...optN('stars', 0, 25), ...optN('ascension', 0, 20), ...optS('mutatorId', 40), ...optS('mutatorName', 48),
     ...optS('dailyDate', 16), ...optN('floorsCleared', 0, 200), ...optN('act', 1, 20),
   };
 }
 
 function sanitizeStats(raw: SocialRunStats | undefined): SocialRunStats {
   return {
-    dpm: clampInt(raw?.dpm, 0, 5_000_000), clearMs: clampInt(raw?.clearMs, 0, 3_600_000),
-    biggestHit: clampInt(raw?.biggestHit, 0, 5_000_000), totalDamage: clampInt(raw?.totalDamage, 0, 50_000_000),
+    dpm: clampInt(raw?.dpm, 0, 500_000_000), clearMs: clampInt(raw?.clearMs, 0, 3_600_000),
+    biggestHit: clampInt(raw?.biggestHit, 0, 500_000_000), totalDamage: clampInt(raw?.totalDamage, 0, 5_000_000_000),
     matches: clampInt(raw?.matches, 0, 5_000), mistakes: clampInt(raw?.mistakes, 0, 5_000),
-    stars: clampInt(raw?.stars, 0, 3), victory: Boolean(raw?.victory),
+    stars: clampInt(raw?.stars, 0, 25), victory: Boolean(raw?.victory),
     ...(typeof raw?.floorsCleared === 'number' ? { floorsCleared: clampInt(raw.floorsCleared, 0, 200) } : {}),
     ...(typeof raw?.act === 'number' ? { act: clampInt(raw.act, 1, 20) } : {}),
     ...(typeof raw?.ascension === 'number' ? { ascension: clampInt(raw.ascension, 0, 20) } : {}),

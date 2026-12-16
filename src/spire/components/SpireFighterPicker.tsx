@@ -193,8 +193,8 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                   <View style={st.summitBonusStitchBox}>
                     <View style={st.summitBonusRow}>
                       <CraftIcon name="sparkles" size={12} />
-                      <Text style={st.summitBonusText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
-                        Elites unlock Weapon Evolutions (1 of 3) · Permanent Evos power up faster
+                      <Text style={st.summitBonusText}>
+                        Elites unlock Weapon Evolutions (1 of 3) · Permanent Evolutions power up faster
                       </Text>
                     </View>
                   </View>
@@ -375,10 +375,10 @@ const st = StyleSheet.create({
   summitBonusWrap: { position: 'relative', marginTop: 2, marginHorizontal: -6, overflow: 'visible' },
   bonusTapeTL: { position: 'absolute', top: 0, left: -10, zIndex: 10 },
   bonusTapeBR: { position: 'absolute', bottom: 0, right: -10, zIndex: 10 },
-  summitBonusContent: { paddingVertical: 1.5, paddingHorizontal: 4, justifyContent: 'center' },
-  summitBonusStitchBox: { width: '100%', borderTopWidth: 1, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: '#A98FD2', paddingVertical: 3.5, paddingHorizontal: 3 },
-  summitBonusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.5, width: '100%' },
-  summitBonusText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 8.95, fontWeight: '700', letterSpacing: -0.34, color: '#392263', lineHeight: 13, textAlign: 'center' },
+  summitBonusContent: { paddingVertical: 2, paddingHorizontal: 6, justifyContent: 'center' },
+  summitBonusStitchBox: { width: '100%', borderTopWidth: 1, borderBottomWidth: 1, borderStyle: 'dashed', borderColor: '#A98FD2', paddingVertical: 4, paddingHorizontal: 6 },
+  summitBonusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: '100%' },
+  summitBonusText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', letterSpacing: -0.1, color: '#392263', lineHeight: 14.5, textAlign: 'center' },
 });
 
 export default SpireFighterPicker;

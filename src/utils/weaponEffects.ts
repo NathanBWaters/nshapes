@@ -92,6 +92,17 @@ const findCardIndexById = (board: readonly Card[], id: string): number => {
   return -1;
 };
 
+/** Canonical ascending board indices for matched cards so RNG rolls stay tap-order commutative. */
+const sortedMatchedIndices = (board: readonly Card[], matchedCards: readonly Card[]): number[] => {
+  const indices: number[] = [];
+  for (let i = 0; i < matchedCards.length; i++) {
+    const idx = findCardIndexById(board, matchedCards[i].id);
+    if (idx !== -1 && !indices.includes(idx)) indices.push(idx);
+  }
+  indices.sort((a, b) => a - b);
+  return indices;
+};
+
 /**
  * Get cards to explode (adjacent to matched cards)
  * Rolls explosion chance for each adjacent card
@@ -109,9 +120,9 @@ export const getExplosiveCards = (
   let explodedSet: Set<number> | null = null;
   const adjBuf: [number, number, number, number] = [0, 0, 0, 0];
 
-  for (let m = 0; m < matchedCards.length; m++) {
-    const matchedIndex = findCardIndexById(board, matchedCards[m].id);
-    if (matchedIndex === -1) continue;
+  const orderedMatched = sortedMatchedIndices(board, matchedCards);
+  for (let m = 0; m < orderedMatched.length; m++) {
+    const matchedIndex = orderedMatched[m];
 
     let adjLen = 0;
     const row = (matchedIndex / GRID_COLS) | 0;
@@ -149,9 +160,7 @@ export const getExplosiveCards = (
 export const getLaserCards = (board: Card[], matchedCards: Card[], rng?: () => number): Card[] => {
   const cardsToDestroy: Card[] = [];
   const matchedIdSet = new Set(matchedCards.map(mc => mc.id));
-  const matchedIndices = matchedCards
-    .map(mc => board.findIndex(c => c.id === mc.id))
-    .filter(i => i !== -1);
+  const matchedIndices = sortedMatchedIndices(board, matchedCards);
   if (matchedIndices.length === 0) return cardsToDestroy;
 
   const { cols } = getGridDimensions(board.length);
@@ -279,9 +288,9 @@ export const getFireSpreadCards = (
   let igniteSet: Set<number> | null = null;
   const adjBuf: [number, number, number, number] = [0, 0, 0, 0];
 
-  for (let m = 0; m < matchedCards.length; m++) {
-    const matchedIndex = findCardIndexById(board, matchedCards[m].id);
-    if (matchedIndex === -1) continue;
+  const orderedMatched = sortedMatchedIndices(board, matchedCards);
+  for (let m = 0; m < orderedMatched.length; m++) {
+    const matchedIndex = orderedMatched[m];
 
     let adjLen = 0;
     const row = (matchedIndex / GRID_COLS) | 0;
@@ -449,9 +458,7 @@ export const processWeaponEffects = (
   if (capped.explosion > 0) {
     if (curAccum !== undefined && shouldUseEntropy(capped.explosion)) {
       const explodedIndices = new Set<number>();
-      matchedCards.forEach(matchedCard => {
-        const matchedIndex = board.findIndex(c => c.id === matchedCard.id);
-        if (matchedIndex === -1) return;
+      for (const matchedIndex of sortedMatchedIndices(board, matchedCards)) {
         for (const adjIndex of getAdjacentIndices(matchedIndex, board.length)) {
           if (explodedIndices.has(adjIndex)) continue;
           const adjCard = board[adjIndex];
@@ -461,7 +468,7 @@ export const processWeaponEffects = (
             result.explosiveCards.push(adjCard);
           }
         }
-      });
+      }
     } else {
       const rawExplosiveCards = getExplosiveCards(board, matchedCards, capped.explosion, rng);
       // Filter out cards that are part of echo sets
@@ -573,25 +580,38 @@ export const processWeaponEffects = (
     }
   }
 
-  // Fire spread effect - set adjacent cards on fire
+  // Fire spread effect - set adjacent surviving cards on fire (never ignite already-destroyed collateral)
   if (capped.fire > 0) {
+    const destroyedCollateralIds = new Set<string>([
+      ...result.explosiveCards.map(c => c.id),
+      ...result.laserCards.map(c => c.id),
+      ...result.ricochetCards.map(c => c.id),
+      ...result.autoMatchedSets.flat().map(c => c.id),
+    ]);
     if (curAccum !== undefined && shouldUseEntropy(capped.fire)) {
       const igniteIndices = new Set<number>();
-      matchedCards.forEach(matchedCard => {
-        const matchedIndex = board.findIndex(c => c.id === matchedCard.id);
-        if (matchedIndex === -1) return;
+      for (const matchedIndex of sortedMatchedIndices(board, matchedCards)) {
         for (const adjIndex of getAdjacentIndices(matchedIndex, board.length)) {
           if (igniteIndices.has(adjIndex)) continue;
           const adjCard = board[adjIndex];
-          if (!adjCard || adjCard.onFire || matchedCards.some(mc => mc.id === adjCard.id)) continue;
+          if (
+            !adjCard ||
+            adjCard.onFire ||
+            destroyedCollateralIds.has(adjCard.id) ||
+            matchedCards.some(mc => mc.id === adjCard.id)
+          ) {
+            continue;
+          }
           if (rollProc('fire', capped.fire)) {
             igniteIndices.add(adjIndex);
             result.fireCards.push(adjCard);
           }
         }
-      });
+      }
     } else {
-      result.fireCards = getFireSpreadCards(board, matchedCards, capped.fire, rng);
+      result.fireCards = getFireSpreadCards(board, matchedCards, capped.fire, rng).filter(
+        c => !destroyedCollateralIds.has(c.id)
+      );
     }
     if (result.fireCards.length > 0) {
       result.notifications.push(`Fire! ${result.fireCards.length} cards`);

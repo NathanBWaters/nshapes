@@ -143,10 +143,23 @@ const sourceRef = (d: RunState, key: string): string => {
 const takeLines = (d: Draft): FightLogLine[] => {
   const raw = d._lines;
   if (raw.length === 0) return [];
+  const held = d.weapons.map(w => w.id);
   const lines = new Array<FightLogLine>(raw.length);
   for (let i = 0; i < raw.length; i++) {
     const l = raw[i];
-    lines[i] = l.source ? { ...l, source: sourceName(d, l.source), sourceRef: sourceRef(d, l.source) } : l;
+    if (l.source) {
+      lines[i] = { ...l, source: sourceName(d, l.source), sourceRef: sourceRef(d, l.source) };
+    } else if (l.type === 'blast' || l.type === 'laser' || l.type === 'ricochet') {
+      const owner = ownerOfEvent(l.type, l.text, held);
+      if (owner) {
+        const ref = `weapon:${owner}`;
+        lines[i] = { ...l, source: sourceName(d, ref), sourceRef: ref };
+      } else {
+        lines[i] = l;
+      }
+    } else {
+      lines[i] = l;
+    }
   }
   raw.length = 0;
   return lines;
@@ -276,9 +289,13 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
           const owner = line.sourceRef?.startsWith('weapon:')
             ? line.sourceRef.slice(7)
             : ownerOfEvent(line.type, line.text, held) ?? undefined;
+          const isDestroyCountLine = line.type === 'blast' || line.type === 'laser' || line.type === 'ricochet';
+          const ownerName = isDestroyCountLine && owner ? d.weapons.find(w => w.id === owner)?.name : undefined;
+          const safeText = isDestroyCountLine && /^\d+$/.test(line.text ?? '') ? undefined : line.text;
           const label =
             line.source ??
-            line.text ??
+            ownerName ??
+            safeText ??
             (line.type === 'pinata_break'
               ? 'Piñata'
               : line.type === 'blast'
@@ -291,7 +308,9 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
                       ? 'Board Wipe'
                       : line.type === 'links_snapped'
                         ? 'Linked Cards'
-                        : 'Bonus hit');
+                        : line.type === 'cairn_shatter'
+                          ? 'Turtle Spot'
+                          : 'Bonus hit');
           const ref = line.sourceRef ?? (owner ? `weapon:${owner}` : undefined);
           const causedByEvoId =
             line.causedByEvoId ?? (ref?.startsWith('evo:') ? ref.slice(4) : undefined);

@@ -507,8 +507,8 @@ const RAW_LEVELS: LevelInput[] = [
   {
     id: '4-6', biome: 'peaks', name: 'Tick Tock', introduces: 'countdown',
     // Drop Surge & redundant timeBombs so Ticking Viper's countdown + Counter-Parry = 2 clean pressures!
-    rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 10, startingHints: 3 },
-    foes: [{ enemy: 'Viper-Clock', alienSlug: 'viper-clock', hp: 7460, taunt: 'Tick… tock… hisss! Clear my 15s countdown Circle before your heart pops!' }],
+    rules: { attributes: A3, boardSize: 15, timer: 64, hearts: 10, startingHints: 3 },
+    foes: [{ enemy: 'Viper-Clock', alienSlug: 'viper-clock', hp: 5500, taunt: 'Tick… tock… hisss! Clear my 15s countdown Circle before your heart pops!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.8, difficulty: 5,
     rewards: { star1: { coins: 150, weapons: ['rust'] }, star2: { weapons: ['field-stone'] }, star3: { coins: 320, weapons: ['crystal-orb'] } },
     recommended: ['Emperor Penguin'],
@@ -554,7 +554,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 18, timer: 150, hearts: 7, startingHints: 5,
     },
-    foes: [{ enemy: 'Arch-Psychic Draconis', alienSlug: 'arch-psychic-draconis', hp: 41172, taunt: 'My hyper-brain calculated a billion hands across Noggin-9! Show me All-Unique!' }],
+    foes: [{ enemy: 'Arch-Psychic Draconis', alienSlug: 'arch-psychic-draconis', hp: 46113, taunt: 'My hyper-brain calculated a billion hands across Noggin-9! Show me All-Unique!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['magnet', 'card-lasso'] }, star2: { weapons: ['bounty-poster', 'bowling-ball'] }, star3: { coins: 900, weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
@@ -567,7 +567,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, boardSize: 15, timer: 90, hearts: 11, startingHints: 3,
     },
-    foes: [{ enemy: 'Admiral Tentacortex', alienSlug: 'admiral-tentacortex', hp: 21420, taunt: 'My cosmic tentacles lock your favorite weapon! Snap the marked card for ×1.5!' }],
+    foes: [{ enemy: 'Admiral Tentacortex', alienSlug: 'admiral-tentacortex', hp: 23500, taunt: 'My cosmic tentacles lock your favorite weapon! Snap the marked card for ×1.5!' }],
     challenge: { kind: 'evolutions', n: 3 }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['snowball', 'falling-tiles'] }, star2: { weapons: ['clarity-lens', 'paint-roller'] }, star3: { coins: 900, weapons: ['blast-powder'] } },
     recommended: ['Emperor Penguin', 'Corgi'],
@@ -589,7 +589,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 15, timer: 92, hearts: 5,
     },
-    foes: [{ enemy: 'Chrono-Reaper Nyx', alienSlug: 'chrono-reaper-nyx', hp: 36857, taunt: 'No hints! Weakened time gear! Everyone runs out of time in the Citadel!' }],
+    foes: [{ enemy: 'Chrono-Reaper Nyx', alienSlug: 'chrono-reaper-nyx', hp: 31000, taunt: 'No hints! Weakened time gear! Everyone runs out of time in the Citadel!' }],
     challenge: { kind: 'timeLeft', n: 15 }, coinMultiplier: 7, difficulty: 5,
     rewards: { star1: { coins: 340, weapons: ['twin-seed', 'decoy'] }, star2: { weapons: ['field-stone', 'fog-lantern', 'bingo-card'] }, star3: { coins: 1000, weapons: ['prismatic-ray', 'long-shot'] } },
     recommended: ['Orange Tabby', 'Emperor Penguin'],
@@ -619,7 +619,7 @@ const RAW_LEVELS: LevelInput[] = [
         enemy: 'All the Brains',
         alienSlug: 'all-the-brains',
         name: 'All the Brains',
-        hp: 112990,
+        hp: 119770,
         dimensions: FINALE_BOSS_DIMENSIONS['all-the-brains'],
         parry: FINALE_BOSS_PARRIES['all-the-brains'],
         taunt: FINALE_BOSS_PROFILES['all-the-brains'].taunt,
@@ -685,14 +685,14 @@ const RAW_LEVELS: LevelInput[] = [
     // World 5 Three-Way Forked Finale — Right Peak: Temporal Pendulum Titan **Chrono-Architect Zero** (`chrono-architect-zero`).
     // 946K pre-LONG_ROUNDS HP -> 1,182,500 scaled; 144s -> 180s scaled clock.
     rules: {
-      attributes: A3, shadingSurge: true, boardSize: 15, timer: 144, hearts: 14, startingHints: 5,
+      attributes: A3, shadingSurge: true, boardSize: 15, timer: 136, hearts: 14, startingHints: 5,
     },
     foes: [
       {
         enemy: 'Chrono-Architect Zero',
         alienSlug: 'chrono-architect-zero',
         name: 'Chrono-Architect Zero',
-        hp: 331470,
+        hp: 395000,
         dimensions: FINALE_BOSS_DIMENSIONS['chrono-architect-zero'],
         parry: FINALE_BOSS_PARRIES['chrono-architect-zero'],
         taunt: FINALE_BOSS_PROFILES['chrono-architect-zero'].taunt,
@@ -745,7 +745,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-9P', branchOf: '2-9', unlockChallengeId: '2-9:almost-twins', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
     // Fighter trial: the hawk races the clock; every Rainbow freezes it. Time Drop (★★) buys more hunting time.
     rules: { attributes: A3, timer: 74, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Chrono-Swoop', alienSlug: 'chrono-swoop', hp: 2433, taunt: 'Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!' }],
+    foes: [{ enemy: 'Chrono-Swoop', alienSlug: 'chrono-swoop', hp: 2287, taunt: 'Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!' }],
     challenge: { kind: 'rainbows', n: 4 }, coinMultiplier: 2.2, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['rainbow-charm'] }, star2: { weapons: ['time-drop'] }, star3: { coins: 120, weapons: ['bounty-poster'] } },
     recommended: ['Emperor Penguin'],
@@ -755,7 +755,7 @@ const BRANCHES: LevelInput[] = [
     id: '3-3E', branchOf: '3-3', unlockChallengeId: '3-3:haymaker', biome: 'canyon', name: 'Detonator Bay', introduces: 'bomb_swarm',
     // Drop Surge so Detonator Swarm-Pods + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2 },
-    foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 10829, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
+    foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 10287, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
     rewards: { star1: { coins: 150, weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 400, weapons: ['tar-pit'] } },
     recommended: ['Emperor Penguin'],
@@ -792,7 +792,7 @@ const BRANCHES: LevelInput[] = [
     id: '4-2E', branchOf: '4-2', unlockChallengeId: '4-2:speed-chain', biome: 'peaks', name: 'Slam Arena', introduces: 'instant_death',
     // Drop Surge; Slam-Cortex Heavy Slam (−2♥) + Counter-Parry = 2 pressures!
     rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3 },
-    foes: [{ enemy: 'Slam-Cortex', alienSlug: 'slam-cortex', hp: 21700, taunt: 'NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!' }],
+    foes: [{ enemy: 'Slam-Cortex', alienSlug: 'slam-cortex', hp: 20398, taunt: 'NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
     rewards: { star1: { coins: 200, weapons: ['devils-bargain'] }, star2: { weapons: ['mirror-shard'] }, star3: { coins: 600, weapons: ['war-drum'] } },
     recommended: ['Sly Fox', 'Orange Tabby'],
@@ -800,8 +800,8 @@ const BRANCHES: LevelInput[] = [
   {
     id: '4-2E2', branchOf: '4-2E', unlockChallengeId: '4-2E:steady-bear', biome: 'peaks', name: 'Pulse Ridge', introduces: 'savage',
     // Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
-    rules: { attributes: A3, boardSize: 15, timer: 140, hearts: 8, startingHints: 3, hazards: { timeBombs: { every: 12, seconds: 16 } } },
-    foes: [{ enemy: 'Razor-Pulse', alienSlug: 'razor-pulse', hp: 7797, taunt: 'Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!' }],
+    rules: { attributes: A3, boardSize: 15, timer: 120, hearts: 8, startingHints: 3, hazards: { timeBombs: { every: 12, seconds: 16 } } },
+    foes: [{ enemy: 'Razor-Pulse', alienSlug: 'razor-pulse', hp: 6600, taunt: 'Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.5, difficulty: 5,
     rewards: { star1: { coins: 230, weapons: ['collectors-album', 'tightrope'] }, star2: { coins: 480, weapons: ['odd-one-out'] }, star3: { coins: 700, weapons: ['greedy-chest'] } },
     recommended: ['Sly Fox'],

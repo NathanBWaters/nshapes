@@ -9,11 +9,11 @@ import type { AnchorName, Beat, BeatSource, HitTier, Script, Segment } from './t
 
 export const HIT_TIERS = { big: 10, huge: 25, mega: 50 } as const;
 export const hitTier = (amount: number): HitTier => (amount >= HIT_TIERS.mega ? 3 : amount >= HIT_TIERS.huge ? 2 : amount >= HIT_TIERS.big ? 1 : 0);
-export const CARD_FLIP_MIDPOINT_MS = 140;
+export const CARD_FLIP_MIDPOINT_MS = 110;
 
 export const FX_BUDGET = {
   maxBoardSettleMs: 450, maxCascadeMs: 650,
-  ghostBreakMs: { shatter: 160, vaporise: 160, throw: 240, flip: 320 }, ghostSlackMs: 20,
+  ghostBreakMs: { shatter: 160, vaporise: 160, throw: 240, flip: 220 }, ghostSlackMs: 20,
 } as const;
 
 export const FX_TIMING = { gridMs: 62.5, flightMs: IMPACT_MS, strikeMs: 80, settleMs: 60, lingerMs: 850, maxSteps: 14 } as const;
@@ -73,15 +73,25 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     return { e, index, slotIdx, row, sour, echoes, flies: !!row?.orb && !sour && isContribution(e) && !echoes, quiet: !!ctx.reduced || (takes && index >= FX_TIMING.maxSteps) };
   });
 
+  const hasFlipReveal = !ctx.reduced && planned.some(p => !p.quiet && p.row?.board === 'flip' && p.e.cards?.some(Boolean));
+  const flipSettleAtCap = Math.max(0, FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostBreakMs.flip - FX_BUDGET.ghostSlackMs);
+  const flipCascadeAtCap = Math.max(0, FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - CARD_FLIP_MIDPOINT_MS);
+  const flipAtCap = Math.min(flipSettleAtCap, flipCascadeAtCap);
+
   let maxStepMs = ctx.reduced ? grid : strideFor(taken) * grid;
   if (!ctx.reduced) {
     for (const p of planned) {
       if (!p.row || p.slotIdx <= 0) continue;
       const dur = p.row.board === 'flip' ? CARD_FLIP_MIDPOINT_MS : p.flies ? flight : FX_TIMING.strikeMs;
       if (!p.row.ambient && !p.e.clock) maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - dur) / p.slotIdx));
-      if (!p.quiet && p.e !== lead && p.row.board !== 'flip' && p.e.cards?.some(Boolean)) {
-        const breakClear = (p.row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter) + FX_BUDGET.ghostSlackMs;
-        maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxBoardSettleMs - breakClear) / p.slotIdx));
+      if (!p.quiet && p.e !== lead && p.e.cards?.some(Boolean)) {
+        if (p.row.board === 'flip') {
+          maxStepMs = Math.min(maxStepMs, flipAtCap / p.slotIdx);
+        } else {
+          const breakMs = p.row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter;
+          const settleCap = hasFlipReveal ? Math.min(FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostSlackMs, flipAtCap) : FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostSlackMs;
+          maxStepMs = Math.min(maxStepMs, Math.max(0, (settleCap - breakMs) / p.slotIdx));
+        }
       }
     }
   }
@@ -93,7 +103,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     if (!row) { timedEvents.push(e); continue; }
     const slotAt = ctx.reduced || e === lead ? 0 : slotIdx * step, isFlipReveal = row.board === 'flip';
     const at = isFlipReveal && !ctx.reduced
-      ? Math.min(Math.max(0, FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - CARD_FLIP_MIDPOINT_MS), Math.max(slotAt, lastDestructEndMs > 0 ? lastDestructEndMs + 20 : leadEndMs > 0 ? leadEndMs + 30 : 0))
+      ? Math.min(flipAtCap, Math.max(slotAt, lastDestructEndMs > 0 ? lastDestructEndMs + 20 : leadEndMs > 0 ? leadEndMs + 30 : 0))
       : slotAt;
     const slots = e.slots ?? [], damage = row.damage ? Math.max(0, e.amount ?? 0) : 0, isLeadBeat = e === lead;
     const displayDamage = isLeadBeat && leadTotalDamage !== undefined && leadTotalDamage > 0 ? leadTotalDamage : damage;

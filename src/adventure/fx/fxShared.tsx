@@ -12,6 +12,8 @@ import {
   type SharedValue,
 } from 'react-native-reanimated';
 import { Path, Polygon, Svg } from 'react-native-svg';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE, STAYS } from '@/utils/motion';
 import { fxMs } from './clock';
 import type { Point } from './types';
@@ -53,7 +55,7 @@ export const seg = (t: number, xs: number[], ys: number[]): number => {
   return ys[ys.length - 1];
 };
 
-/** Battery-safe opacity-only infinite pulse gated on `active && shouldAnimate` with `cancelAnimation`. */
+/** Battery-safe opacity-only infinite pulse gated on `active && shouldAnimate && useAppActive() && !useReducedMotion()` with `cancelAnimation`. */
 export const usePulseOpacity = (
   active: boolean,
   shouldAnimate: boolean,
@@ -62,13 +64,16 @@ export const usePulseOpacity = (
   maxOpacity: number,
   durationMs: number
 ) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const op = useSharedValue(0);
+  const running = active && shouldAnimate && appActive && !reducedMotion;
   useEffect(() => {
-    if (!active || !shouldAnimate) { cancelAnimation(op); op.value = active ? idleOpacity : 0; return; }
+    if (!running) { cancelAnimation(op); op.value = active ? idleOpacity : 0; return; }
     op.value = minOpacity;
     op.value = withRepeat(withTiming(maxOpacity, { duration: durationMs, easing: EASE.drift }), -1, true);
     return () => cancelAnimation(op);
-  }, [active, shouldAnimate, idleOpacity, minOpacity, maxOpacity, durationMs, op]);
+  }, [active, running, idleOpacity, minOpacity, maxOpacity, durationMs, op]);
   return useAnimatedStyle(() => ({ opacity: op.value }));
 };
 

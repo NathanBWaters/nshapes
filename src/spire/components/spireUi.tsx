@@ -436,10 +436,10 @@ export function SpireFolderTabs<T extends string>({
 }
 
 export const spireUiStyles = StyleSheet.create({
-  rootWalnut: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
+  rootWalnut: { flex: 1, minHeight: 0, backgroundColor: PAPER.walnut, position: 'relative', overflow: 'hidden' },
   plateFill: { zIndex: 0 },
   fullImg: { width: '100%', height: '100%' },
-  flexOne: { flex: 1 },
+  flexOne: { flex: 1, minHeight: 0 },
   flexMinZero: { flex: 1, minWidth: 0 },
   coopBannerInner: { justifyContent: 'center', paddingVertical: 5 },
   coopBannerCompact: { justifyContent: 'center', paddingVertical: 4 },
@@ -492,7 +492,7 @@ export const spireUiStyles = StyleSheet.create({
   },
   nb3TabCornerBadgeActive: { backgroundColor: PAPER.goldLight, borderColor: PAPER.goldEdge },
   nb3TabCornerBadgeText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: 12, fontWeight: '900', color: PAPER.ink },
-  tabShelfRule: { height: 3.5, width: '100%', alignSelf: 'center', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: 'rgba(38, 26, 17, 0.56)', marginTop: -1, zIndex: 4 },
+  tabShelfRule: { height: 3.5, width: '100%', maxWidth: 560, borderRadius: 2, alignSelf: 'center', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: 'rgba(38, 26, 17, 0.56)', marginTop: -1, zIndex: 4 },
   roundPaperBtn: {
     width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderBottomWidth: 3,
     borderColor: '#C5AF8E', borderBottomColor: '#987E5C', backgroundColor: '#EFE4CE',

@@ -505,7 +505,7 @@ const LevelResults: React.FC<Props> = ({
 
   const coopSyncNode = inCoopParty ? (
     <View style={st.coopSyncBar} testID="results-coop-sync-bar">
-      <Icon name={coopIsHost ? 'lorc/crown' : 'lorc/two-shadows'} size={12} color={coopIsHost ? '#6D460A' : PAPER.tealDark} noShadow />
+      {coopIsHost ? <Icon name="lorc/crown" size={12} color="#6D460A" noShadow /> : <CraftIcon name="people" size={12} />}
       <Text style={st.coopSyncText} numberOfLines={2}>
         {hasPendingRewards
           ? `Party ${coopRoomCode} (${Math.max(1, coopPartySize)}P) · Open your rewards first, then head to the map!`
@@ -639,8 +639,8 @@ const LevelResults: React.FC<Props> = ({
             <PaperSurface tone="cream" stitched stitchInset={3} radius={RADIUS.module} borderColor={PAPER.goldDark} elevation="sm" contentStyle={st.claimUsernameCard}>
               <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
               <View style={bs.flex1}>
-                <Text style={st.claimUsernameTitle} numberOfLines={1}>Put your name on the leaderboard</Text>
-                <Text style={st.claimUsernameSub} numberOfLines={1}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
+                <Text style={st.claimUsernameTitle} numberOfLines={2}>Put your name on the leaderboard</Text>
+                <Text style={st.claimUsernameSub} numberOfLines={2}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
               </View>
               <TouchableOpacity testID="results-set-username-btn" onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.claimUsernameBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
                 <Text style={st.claimUsernameBtnText}>Set Name</Text>

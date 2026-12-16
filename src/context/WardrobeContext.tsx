@@ -46,8 +46,9 @@ export interface WardrobeContextValue {
   resetAll: () => void;
   isStoreOpen: boolean;
   storeCharacter: RigCharacterId;
+  storeUnlockedFighters: readonly CharacterName[] | null;
   setStoreCharacter: (character: CharRef) => void;
-  openStyleStore: (character?: CharRef) => void;
+  openStyleStore: (character?: CharRef, options?: { unlockedFighters?: readonly CharacterName[] }) => void;
   closeStyleStore: () => void;
   hasGlobalHost: boolean;
 }
@@ -84,6 +85,7 @@ const FALLBACK_CONTEXT: WardrobeContextValue = {
   resetAll: () => { WardrobeStorage.resetAll(); },
   isStoreOpen: false,
   storeCharacter: 'orange_tabby',
+  storeUnlockedFighters: null,
   setStoreCharacter: () => {},
   openStyleStore: () => {},
   closeStyleStore: () => {},
@@ -103,6 +105,7 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({ children, ha
   const [unseenAssets, setUnseenAssets] = useState<ReadonlySet<WardrobeAssetKey>>(() => WardrobeStorage.getUnseenAssets());
   const [isStoreOpen, setIsStoreOpen] = useState(false);
   const [storeCharacter, setStoreCharacterState] = useState<RigCharacterId>('orange_tabby');
+  const [storeUnlockedFighters, setStoreUnlockedFighters] = useState<readonly CharacterName[] | null>(null);
 
   useEffect(() => {
     const unsubs = [
@@ -142,14 +145,18 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({ children, ha
       const id = resolveRigCharacterId(c);
       if (id) setStoreCharacterState(id);
     },
-    openStyleStore: (c?: CharRef) => {
+    openStyleStore: (c?: CharRef, options?: { unlockedFighters?: readonly CharacterName[] }) => {
       if (c) {
         const id = resolveRigCharacterId(c);
         if (id) setStoreCharacterState(id);
       }
+      setStoreUnlockedFighters(options?.unlockedFighters ?? null);
       setIsStoreOpen(true);
     },
-    closeStyleStore: () => setIsStoreOpen(false),
+    closeStyleStore: () => {
+      setIsStoreOpen(false);
+      setStoreUnlockedFighters(null);
+    },
   }), []);
 
   const getLoadout = useCallback(
@@ -174,10 +181,11 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({ children, ha
       getLoadout,
       isStoreOpen,
       storeCharacter,
+      storeUnlockedFighters,
       hasGlobalHost,
       ...actions,
     }),
-    [loadouts, unlockedAssets, unseenAssets, getLoadout, isStoreOpen, storeCharacter, hasGlobalHost, actions],
+    [loadouts, unlockedAssets, unseenAssets, getLoadout, isStoreOpen, storeCharacter, storeUnlockedFighters, hasGlobalHost, actions],
   );
 
   return <WardrobeContext.Provider value={value}>{children}</WardrobeContext.Provider>;

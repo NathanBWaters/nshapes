@@ -167,7 +167,7 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
       client.dealDamageCalls = [];
       act(() => client.emitSnapshot(makeAshSnapshot({ phase: 'fight', fight: { ...staleSnap.fight!, bossHp: 25, outcome: 'active' } })));
       act(() => h.coop().markPhaseReady('map'));
-      expect(client.dealDamageCalls).toEqual([{ amount: 25, combo: 0 }]);
+      expect(client.dealDamageCalls).toEqual([{ amount: 25, combo: 0, waveIndex: 0 }]);
     } finally { h.view.unmount(); }
   });
 

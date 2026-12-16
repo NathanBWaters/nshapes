@@ -1590,7 +1590,7 @@ function verifySubsystem2(): void {
     // Find a set that is all-different on all NON-simplified active attributes!
     const effAllUnique = sets.find(t => setsMod.isAllUniqueMatch(t, d.attributes, ['color']));
     const anyMatchesCounter = sets.some(t =>
-      parryMod.setMatchesCounter(t, d.attributes, parryMod.adaptParryRequirement({ kind: 'all_different' }, d.attributes))
+      parryMod.setMatchesCounter(t, d.attributes, parryMod.adaptParryRequirement({ kind: 'all_different' }, d.attributes, undefined, d.simplified))
     );
     if (effAllUnique && !anyMatchesCounter) {
       return {

@@ -276,7 +276,10 @@ export function buildCoopCombatSession(p: BuildCoopCombatSessionParams): CoopCom
     onTimeDelta: deltaSec => { p.clientRef.current?.sendTimeDelta?.(deltaSec); },
     onHeartStateChange: ({ hearts, maxHearts }) => { p.clientRef.current?.updateHearts(hearts, { maxHearts }); },
     onBoardCounterStatus: hasCounter => { p.clientRef.current?.reportBoardCounterStatus(hasCounter); },
-    onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => { p.setGiftCharge(0); p.clientRef.current?.sendGift(gift, targetPlayerId ? { targetPlayerId } : undefined); },
+    onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => {
+      const sent = p.clientRef.current?.sendGift(gift, targetPlayerId ? { targetPlayerId } : undefined);
+      if (sent !== false) p.setGiftCharge(0);
+    },
     onSendEmote: emote => { p.clientRef.current?.sendEmote(toCoopEmoteKind(emote), emote); },
     ...(p.onMovesExhausted ? { onMovesExhausted: p.onMovesExhausted } : {}),
     onReportTimeout: () => { p.clientRef.current?.reportFightTimeout?.(); },
@@ -362,13 +365,17 @@ export function useCoopRoomSessionCore() {
       case 'BOSS_DAMAGED': {
         setSnapshot(prev => {
           if (!prev?.fight) return prev;
+          // Real CoopClient applies patchSnapshotFromEvent (advancing prev.seq = msg.seq) before emitting onMessage;
+          // skip duplicate additive accumulation when msg.seq was already folded into prev, while still applying
+          // message-only streams (e.g. test harnesses that emit BOSS_DAMAGED without an accompanying SNAPSHOT).
+          if (prev.seq >= msg.seq) return prev;
           const f = prev.fight;
           const damageByPlayer = { ...f.damageByPlayer, [msg.fromPlayerId]: (f.damageByPlayer[msg.fromPlayerId] ?? 0) + msg.amount };
           const setsByPlayer = { ...f.setsByPlayer, [msg.fromPlayerId]: (f.setsByPlayer[msg.fromPlayerId] ?? 0) + 1 };
           const damageTimeline = msg.amount > 0
             ? [...(f.damageTimeline ?? [{ tMs: 0, byPlayer: {} as Record<string, number> }]), { tMs: Math.max(0, Date.now() - f.startedAt), byPlayer: damageByPlayer }]
             : f.damageTimeline;
-          return { ...prev, fight: { ...f, bossHp: Math.min(f.bossHp, msg.bossHp), bossMaxHp: msg.bossMaxHp, damageByPlayer, setsByPlayer, ...(damageTimeline ? { damageTimeline } : {}) } };
+          return { ...prev, seq: Math.max(prev.seq, msg.seq), fight: { ...f, bossHp: Math.min(f.bossHp, msg.bossHp), bossMaxHp: msg.bossMaxHp, damageByPlayer, setsByPlayer, ...(damageTimeline ? { damageTimeline } : {}) } };
         });
         if (msg.fromPlayerId && msg.fromPlayerId !== localPid && msg.amount > 0) {
           const vfxSource = decodeCoopVfxLabel(msg.label);

@@ -37,7 +37,7 @@ import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { SUMMIT_MAP_ROWS } from '../engine/mapGen';
 import { useCoopSummit } from '../hooks/useCoopSummit';
 import * as RunStateOps from '../engine/runState';
-import { loadSpireMeta, loadSpireRun, recordSpireRunEnd, syncSpireDiscoveriesToAdventure, writeSpireRun } from '../save';
+import { clearRecordedSpireRunOutcomes, loadSpireMeta, loadSpireRun, recordSpireRunEnd, syncSpireDiscoveriesToAdventure, writeSpireRun } from '../save';
 import { extractFloorHighlight, mergeClimbHighlights } from '../engine/summitRecap';
 import type { SpireLastFightSnapshot, SpireMeta, SpireRun } from '../types';
 import SpireSetup from './SpireSetup';
@@ -195,8 +195,13 @@ const SpireMode: React.FC<Props> = ({
   const handleSetCoopRun = useCallback((next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => {
     if (opts?.fromReward) { commitSpireFight('spire_reward_continue'); setLastFightFeedback(null); }
     if (next?.phase === 'victory') recordRunEndOnce(next, true);
+    else if (next?.phase === 'defeat') recordRunEndOnce(next, false);
     if (opts?.enterRun) {
-      if (next && next.phase !== 'victory' && next.phase !== 'defeat') recordedRunEndKeyRef.current = null;
+      if (next && next.phase !== 'victory' && next.phase !== 'defeat') {
+        recordedRunEndKeyRef.current = null;
+        submittedRunIdRef.current = null;
+        setSocialResult(null);
+      }
       screenTx.go(() => {
         if (next?.phase !== 'victory') setNewlyUnlockedAscension(null);
         setLastFight(null); setLastFightFeedback(null); setCoopRun(next); setInSetup(false);
@@ -205,6 +210,8 @@ const SpireMode: React.FC<Props> = ({
     }
     if (opts?.exitToSetup) {
       recordedRunEndKeyRef.current = null;
+      submittedRunIdRef.current = null;
+      setSocialResult(null);
       screenTx.go(() => { setNewlyUnlockedAscension(null); setCoopRun(null); setInSetup(true); }, 'descend');
       return;
     }
@@ -302,8 +309,11 @@ const SpireMode: React.FC<Props> = ({
   const handleStartNew = useCallback((fighter: CharacterName, ascension: number, seed: number, options?: RunStateOps.CreateSpireRunOptions) => {
     commitSpireFight('spire_new_run');
     recordedRunEndKeyRef.current = null;
+    submittedRunIdRef.current = null;
+    setSocialResult(null);
     if (coopRun || coop.roomCode) coop.leaveRoom();
     const fresh = RunStateOps.createSpireRun(fighter, ascension, seed, options);
+    clearRecordedSpireRunOutcomes(fresh.id);
     screenTx.go(() => {
       setNewlyUnlockedAscension(null); setLastFight(null); setLastFightFeedback(null);
       setCoopRun(null); setSavedRun(fresh); writeSpireRun(fresh); setInSetup(false);
@@ -464,7 +474,12 @@ const SpireMode: React.FC<Props> = ({
     const enc = run.activeEncounter;
     const isCoop = isCoopPartySize(run.coopPartySize);
     const floorLabel = run.endless ? `Endless Act ${run.act} · Fl ${run.floor}` : `Floor ${run.floor}`;
-    const nodeLabel = enc.kind === 'boss' ? (run.endless ? 'Act Boss' : 'Final Boss') : enc.kind === 'elite' ? 'Elite' : 'Battle';
+    const bannerLabel =
+      enc.kind === 'boss'
+        ? run.endless ? `Act ${run.act} Boss` : 'Final Boss'
+        : enc.kind === 'elite'
+          ? run.endless ? `E${run.act} · Fl ${run.floor} Elite` : `Fl ${run.floor} · Elite`
+          : run.endless ? `E${run.act} · Fl ${run.floor}` : `Floor ${run.floor}`;
     const fightSeed = (run.seed ^ (run.floor * 7919) ^ (run.act * 104729) ^ ((run.retreats ?? 0) * 2654435761)) >>> 0;
     const isLastHeart = run.hearts <= 1;
     screenContent = (
@@ -491,7 +506,7 @@ const SpireMode: React.FC<Props> = ({
         effects={prefs.effectsOn && !reducedMotion} onToggleEffects={reducedMotion ? undefined : handleToggleEffects}
         runOverrides={overrides} featuresOverride={new Set(SPIRE_FIGHT_FEATURES)} challengeRival={challengeRival}
         chrome={{
-          statusBanner: { icon: isCoop ? 'lorc/two-shadows' : 'lorc/mountaintop', text: isCoop && run.coopRoomCode ? `${run.coopPartySize}P ${run.coopRoomCode} · ${floorLabel} · ${nodeLabel}` : `${floorLabel} · ${nodeLabel}`, testID: 'run-spire-bar' },
+          statusBanner: { icon: isCoop ? 'lorc/linked-rings' : 'lorc/mountaintop', text: isCoop && run.coopRoomCode ? `${run.coopPartySize}P ${run.coopRoomCode} · ${bannerLabel}` : bannerLabel, testID: 'run-spire-bar' },
           pauseSubtitle: `${floorLabel} · ${enc.name}`, alwaysShowHudStats: true, allowRestart: false,
           requireKnockoutToWin: true, starlessVictory: true, isEliteEncounter: enc.kind === 'elite',
           quitLabel: isCoop ? 'Leave Co-Op Climb' : isLastHeart ? 'Forfeit Run' : 'Retreat (−1 ♥)',
@@ -514,8 +529,8 @@ const SpireMode: React.FC<Props> = ({
         onOpenLeaderboard={() => socialFallback.openLeaderboard(run.isDaily && run.dailyDate ? summitDailyLeaderboardScope(run.dailyDate) : summitStandardLeaderboardScope(), undefined, undefined, { lockScope: true })}
         onWatchRival={socialFallback.watchReplayId}
         onRematchRival={socialResult?.rival && onChallengeEntry ? () => onChallengeEntry(socialResult.rival!.entry) : undefined}
-        onEnterEndless={run.phase === 'victory' && !isCoop ? () => screenTx.go(() => { commitSpireFight('spire_enter_endless'); setNewlyUnlockedAscension(null); setLastFightFeedback(null); updateRun(RunStateOps.enterEndlessSpire(run)); }, 'ascend') : undefined}
-        onNewRun={() => screenTx.go(() => { commitSpireFight('spire_end_new_run'); setLastFightFeedback(null); if (isCoop) coop.leaveRoom(); else { writeSpireRun(null); setSavedRun(null); setInSetup(true); } }, 'descend')}
+        onEnterEndless={run.phase === 'victory' && !isCoop ? () => screenTx.go(() => { commitSpireFight('spire_enter_endless'); recordedRunEndKeyRef.current = null; submittedRunIdRef.current = null; setSocialResult(null); setNewlyUnlockedAscension(null); setLastFightFeedback(null); updateRun(RunStateOps.enterEndlessSpire(run)); }, 'ascend') : undefined}
+        onNewRun={() => screenTx.go(() => { commitSpireFight('spire_end_new_run'); submittedRunIdRef.current = null; setSocialResult(null); setLastFightFeedback(null); if (isCoop) coop.leaveRoom(); else { writeSpireRun(null); setSavedRun(null); setInSetup(true); } }, 'descend')}
         onExitToMenu={() => { commitSpireFight('spire_end_exit'); setLastFightFeedback(null); if (isCoop) coop.leaveRoom(); else { writeSpireRun(null); setSavedRun(null); } releaseSummitMusic(); onExit(); }}
       />
     );
@@ -619,9 +634,9 @@ const SpireMode: React.FC<Props> = ({
 
 const st = StyleSheet.create({
   shell: { flex: 1, backgroundColor: PAPER.walnut, overflow: 'hidden' },
-  screenWrap: { flex: 1 },
-  root: { flex: 1, backgroundColor: PAPER.walnut },
-  roomViewport: { flex: 1, overflow: 'hidden' },
+  screenWrap: { flex: 1, minHeight: 0 },
+  root: { flex: 1, minHeight: 0, backgroundColor: PAPER.walnut },
+  roomViewport: { flex: 1, minHeight: 0, overflow: 'hidden' },
 });
 
 export default SpireMode;

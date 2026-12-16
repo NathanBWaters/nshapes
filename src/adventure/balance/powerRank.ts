@@ -521,7 +521,8 @@ const buildCategoryRanking = (
   const lensNames = CATEGORY_LENSES[category];
   const lensMin: Record<string, number> = {};
   for (const l of lensNames) {
-    lensMin[l] = Math.min(...items.map(it => clampPos(it.lensRaw[l] ?? it.lensRaw.composite)));
+    const vals = items.map(it => clampPos(it.lensRaw[l] ?? it.lensRaw.composite));
+    lensMin[l] = vals.length > 0 ? Math.min(...vals) : 1;
   }
 
   // Peer geometric means for Bot-vs-Human Gauntlet Delta detection
@@ -539,9 +540,9 @@ const buildCategoryRanking = (
 
   // 2. Active lens pure simulation index & peer geometric mean (for divergence detection)
   const rawSims = items.map(it => clampPos(it.lensRaw[lens] ?? it.lensRaw.composite));
-  const minRawSim = Math.min(...rawSims);
-  const maxRawSim = Math.max(...rawSims);
-  const gmSim = geoMean(rawSims);
+  const minRawSim = rawSims.length > 0 ? Math.min(...rawSims) : 1;
+  const maxRawSim = rawSims.length > 0 ? Math.max(...rawSims) : 1;
+  const gmSim = rawSims.length > 0 ? geoMean(rawSims) : 1;
 
   const lookupSignal = (id: string): LiveItemSignalLike | undefined => {
     const direct = signals.get(id);
@@ -605,8 +606,9 @@ const buildCategoryRanking = (
     };
   });
 
-  const minRawBlended = Math.min(...preliminary.map(p => p.rawBlended));
-  const maxRawBlended = Math.max(...preliminary.map(p => p.rawBlended));
+  const blendedVals = preliminary.map(p => p.rawBlended);
+  const minRawBlended = blendedVals.length > 0 ? Math.min(...blendedVals) : 1;
+  const maxRawBlended = blendedVals.length > 0 ? Math.max(...blendedVals) : 1;
   const observedLiveCount = preliminary.filter(p => p.fights > 0).length;
 
   // Precompute blended powerMults so FUN_POWER_GAP can inspect p25/p75

@@ -189,7 +189,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `Matching a glowing Power card (+5 bonus damage), Gold coin card, or shimmering Holo bonus card brings ${n === 1 ? 'a new bonus card' : `${n} new bonus cards`} onto your board.`;
   },
   big_scoop: t =>
-    `Every ${nth(t['scoop.every'])} match triggers an Echo Match (full match damage & all on-match effects).`,
+    `Every ${nth(t['scoop.every'])} manual match triggers an Echo Match (full match damage & all on-match effects).`,
   tidal_counter: t =>
     `+${t['tidalCounter.windowPct']}% wider Perfect Parry window (matching in the golden sweet spot of an enemy attack bar). Parries deal +${t['tidalCounter.damage']} damage and speed up Big Scoop by ${t['tidalCounter.scoopAdvance']}.`,
   living_monument: t => {
@@ -215,9 +215,11 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const m2 = Math.round(t['ladder.rung2Mult'] * 100) / 100;
     const f3 = Math.round(t['ladder.rung3Flat']);
     const m3 = Math.round(t['ladder.rung3Mult'] * 100) / 100;
+    const f4 = Math.round(t['ladder.rung4Flat']);
+    const m4 = Math.round(t['ladder.rung4Mult'] * 100) / 100;
     const lessPct = Math.round((1 - Math.min(1, t['ladder.repeatMult'])) * 100);
     const ticks = Math.max(1, Math.round(t['ladder.apexEvoTicks']));
-    return `+ Make matches with more differing features in a row (1, then 2, then 3+) to climb for +${f2} (×${m2}) and +${f3} (×${m3}) plus +${ticks} evolution charge at step 3+. − Repeating the same number of differences twice in a row deals ${lessPct}% less and resets.`;
+    return `+ Make matches with more differing features in a row (1, 2, 3, or 4) to climb for +${f2} (×${m2}), +${f3} (×${m3}), and +${f4} (×${m4}) plus +${ticks} evolution charge at step 3+. − Repeating the same number of differences twice in a row deals ${lessPct}% less and resets.`;
   },
   counterfeit_stamp: t => {
     const every = Math.max(1, Math.round(t['contraband.stampEvery']));
@@ -236,7 +238,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const stepPct = Math.round(step * 100);
     const count = Math.max(1, Math.round(t['mimic.refillShellCount'] ?? 1));
     const snap = Math.max(0, Math.round(t['mimic.veiledMistakeSec'] ?? 3));
-    return `+ After every match, ${count} new card${s(count)} flashes face-up for ${flash} before flipping face-down. Matching a face-down card deals ×${firstMult} and adds +${stepPct}% per face-down match in a row. − Skipping face-down cards resets your chain, and missing on one flips it up and costs ${snap}s (Free Peek anytime).`;
+    return `+ After every match, ${count} new card${s(count)} flashes face-up for ${flash} before flipping face-down. Matching a face-down card deals ×${firstMult} and adds +${stepPct}% per face-down match in a row. − Skipping face-down cards resets your chain, and missing on one flips it up and costs ${snap}s or 1 move (Free Peek anytime).`;
   },
   voltaic_storm: t => {
     const dur = secs(t['storm.durationMs']);

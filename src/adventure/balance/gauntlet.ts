@@ -1047,9 +1047,9 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     };
   });
 
-  const minWAvg = Math.min(...rawWeapons.map(w => w.avgBotLift));
-  const minWHum = Math.min(...rawWeapons.map(w => w.humanBotLift));
-  const minWSpire = Math.min(...rawWeapons.map(w => w.spireLift));
+  const minWAvg = rawWeapons.length > 0 ? Math.min(...rawWeapons.map(w => w.avgBotLift)) : 1;
+  const minWHum = rawWeapons.length > 0 ? Math.min(...rawWeapons.map(w => w.humanBotLift)) : 1;
+  const minWSpire = rawWeapons.length > 0 ? Math.min(...rawWeapons.map(w => w.spireLift)) : 1;
 
   const weapons: GauntletWeaponRow[] = rawWeapons
     .map(w => {
@@ -1180,9 +1180,9 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     };
   });
 
-  const minFAvg = Math.min(...rawFighters.map(f => f.avgBotScore));
-  const minFHum = Math.min(...rawFighters.map(f => f.humanBotScore));
-  const minFSpire = Math.min(...rawFighters.map(f => f.spireScore));
+  const minFAvg = rawFighters.length > 0 ? Math.min(...rawFighters.map(f => f.avgBotScore)) : 1;
+  const minFHum = rawFighters.length > 0 ? Math.min(...rawFighters.map(f => f.humanBotScore)) : 1;
+  const minFSpire = rawFighters.length > 0 ? Math.min(...rawFighters.map(f => f.spireScore)) : 1;
 
   const fighters: GauntletFighterRow[] = rawFighters
     .map(f => {

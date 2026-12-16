@@ -31,6 +31,7 @@ export const normalizeDirectorFps = (raw, mode = 'mac') => {
 };
 export const computeDirectorContentHash = (body) => sha256Hex24({
   recordingJson: body?.replayBundle?.recordingJson || '', saveSnapshotJson: body?.replayBundle?.saveSnapshotJson || '',
+  levelSnapshotJson: body?.replayBundle?.levelSnapshotJson || '',
   wardrobe: body?.wardrobe || null, displayName: body?.displayName || '', mode: body?.mode || '',
   stars: body?.stars ?? null, won: body?.won ?? null, recordedMeta: body?.recordedMeta || null,
 });

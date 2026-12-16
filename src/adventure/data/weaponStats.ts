@@ -12,6 +12,7 @@
  */
 import type { PlayerStats, Weapon, WeaponRarity } from '@/types';
 import type { AdventureWeapon, WeaponBuild, WeaponBuilds, WeaponStatDef } from '../types';
+import { getEffectiveWeaponStats } from '../engine/devOverrides';
 import {
   ADVENTURE_TUNING,
   LIFE_LINK_PULSE_EVERY,
@@ -123,7 +124,7 @@ const tidy = (n: number) => Math.round(n * 100) / 100;
 /** Every number of a weapon at a build, in authoring order. */
 export const weaponStatLines = (w: Weapon, build: WeaponBuild = BASE_BUILD): StatLine[] => {
   const level = clampLevel(build.level);
-  return Object.entries(weaponStatDefs(w)).map(([key, def]) => {
+  const lines = Object.entries(weaponStatDefs(w)).map(([key, def]) => {
     const tunable = def.tunable !== false;
     const tier = tunable ? clampTier(build.tuning[key]) : 0;
     const isWhole = def.whole === true || WHOLE_STAT_SET.has(key);
@@ -132,6 +133,14 @@ export const weaponStatLines = (w: Weapon, build: WeaponBuild = BASE_BUILD): Sta
     const value = isWhole ? Math.round(levelled) + wholeStatTuningBonus(tier) : tidy(levelled * multiplier);
     return { ...def, key, whole: isWhole, tunable, levelled, tier, multiplier, value };
   });
+  if (typeof __DEV__ === 'undefined' || __DEV__) {
+    const rawValues = Object.fromEntries(lines.map(l => [l.key, l.value]));
+    const effective = getEffectiveWeaponStats(w.id, rawValues);
+    if (effective !== rawValues) {
+      return lines.map(l => (l.key in effective && effective[l.key] !== l.value ? { ...l, value: tidy(effective[l.key]) } : l));
+    }
+  }
+  return lines;
 };
 
 /** Numbers by key at a build. */
@@ -142,6 +151,7 @@ export const weaponValues = (w: Weapon, build: WeaponBuild = BASE_BUILD): Record
 
 const num = (n: number) => String(tidy(Math.round(n * 10) / 10));
 const num2 = (n: number) => String(tidy(n));
+const fmtSec = (n: number) => (Number.isInteger(tidy(n) * 4) ? num2(n) : num(n));
 const pct = (n: number) => `${num(n)}%`;
 /** Clean integer count (never fractional ranges like "2-3") */
 export const count = (n: number) => String(Math.round(tidy(n)));
@@ -149,7 +159,7 @@ const plural = (n: number, word: string) => `${word}${Math.round(tidy(n)) === 1 
 
 /** A stat line's value as shown in the Workshop ("36%", "+1.5", "2") */
 export const formatStat = (unit: Unit, n: number): string =>
-  unit === '%' ? pct(n) : unit === 's' ? `${num(n)}s` : unit === 'dmg' ? `+${num(n)}` : unit === '×' ? `×${num2(n)}` : num(n);
+  unit === '%' ? pct(n) : unit === 's' ? `${fmtSec(n)}s` : unit === 'dmg' ? `+${num(n)}` : unit === '×' ? `×${num2(n)}` : num(n);
 
 type Text = { description: string; shortDescription: string };
 type V = Record<string, number>;
@@ -185,8 +195,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.healingChance)} heal; at full hearts, grants an Overshield`,
   }),
   'crystal-orb': v => ({
-    description: `Start every fight with +${count(v.maxHints)} filled hint ${plural(v.maxHints, 'slot')}. Spending a hint freezes the clock and enemy for ${num(v.freeze)}s.`,
-    shortDescription: `+${count(v.maxHints)} ${plural(v.maxHints, 'hint')}; spending a hint freezes ${num(v.freeze)}s`,
+    description: `Start every fight with +${count(v.maxHints)} filled hint ${plural(v.maxHints, 'slot')}. Spending a hint freezes the clock and enemy for ${fmtSec(v.freeze)}s.`,
+    shortDescription: `+${count(v.maxHints)} ${plural(v.maxHints, 'hint')}; spending a hint freezes ${fmtSec(v.freeze)}s`,
   }),
   'seeker-lens': v => ({
     description: `${pct(v.hintGainChance)} chance per match to gain a hint. Every unspent hint you hold adds +${num(v.perHint)} base damage to every match.`,
@@ -197,12 +207,12 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.coinGainChance)} coin, +${pct(v.coinBonus)} all coins & Gold card every 3rd match`,
   }),
   'chrono-shard': v => ({
-    description: `Adds +${num(v.startingTime)}s to timed fights and slows the clock by ${pct(v.slow)}. On untimed fights, that slow turns into +${pct(v.slow)} base match damage.`,
-    shortDescription: `+${num(v.startingTime)}s clock & ${pct(v.slow)} slower (+${pct(v.slow)} damage if untimed)`,
+    description: `Adds +${fmtSec(v.startingTime)}s to timed fights and slows the clock by ${pct(v.slow)}. On untimed fights, that slow turns into +${pct(v.slow)} base match damage.`,
+    shortDescription: `+${fmtSec(v.startingTime)}s clock & ${pct(v.slow)} slower (+${pct(v.slow)} damage if untimed)`,
   }),
   'time-drop': v => ({
-    description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. On untimed fights, it boosts your next match damage instead.`,
-    shortDescription: `${pct(v.timeGainChance)} chance for +${num(v.timeGainAmount)}s (bonus match damage if untimed)`,
+    description: `${pct(v.timeGainChance)} chance per match to add +${fmtSec(v.timeGainAmount)}s to the clock. On untimed fights, adds bonus match damage instead.`,
+    shortDescription: `${pct(v.timeGainChance)} chance for +${fmtSec(v.timeGainAmount)}s (bonus match damage if untimed)`,
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per match to fire a laser across a full row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,
@@ -229,16 +239,16 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Start each wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}; +${num(v.strike)} damage per break`,
   }),
   'echo-chamber': v => ({
-    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked partner destroyed alongside your match adds +${num(v.echoTimeBonusPerLink)}s to the clock.`,
-    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')}; +${num(v.echoTimeBonusPerLink)}s per linked partner`,
+    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked partner destroyed alongside your match adds +${fmtSec(v.echoTimeBonusPerLink)}s to the clock (or bonus match damage on untimed fights).`,
+    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')}; +${fmtSec(v.echoTimeBonusPerLink)}s per linked partner`,
   }),
   'neural-network': v => ({
     description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to link a bonus random pair. Every broken link deals +${num(v.strike)} damage.`,
     shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} bonus pair), +${num(v.strike)} damage per break`,
   }),
   'temporal-rift': v => ({
-    description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. Every time gain has a ${pct(v.bridgeChance)} chance to trigger an Echo Match.`,
-    shortDescription: `${pct(v.timeGainChance)} for +${num(v.timeGainAmount)}s; time gains ${pct(v.bridgeChance)} Echo Match`,
+    description: `${pct(v.timeGainChance)} chance per match to add +${fmtSec(v.timeGainAmount)}s to the clock (or bonus damage on untimed fights). Every time gain has a ${pct(v.bridgeChance)} chance to trigger an Echo Match.`,
+    shortDescription: `${pct(v.timeGainChance)} for +${fmtSec(v.timeGainAmount)}s; time gains ${pct(v.bridgeChance)} Echo Match`,
   }),
   'soul-harvest': v => ({
     description: `${pct(v.ricochetChance)} chance per match to ricochet a random card for ${num(2 + v.ricochetDamage)} damage. Each extra card you destroy has a ${pct(v.bridgeChance)} chance to heal 1 heart, and every heal hits the foe for +${num(v.strike)} damage.`,

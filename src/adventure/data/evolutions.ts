@@ -1,8 +1,8 @@
 /**
  * Per-Weapon Evolutions barrel & convenience helpers.
  *
- * Exposes all 180 curated permanent/ascending & 1-shot per-weapon evolutions
- * (60 Armory weapons × 3 evolutions each) plus active-evolution resolution.
+ * Exposes all 207 curated permanent & 1-shot per-weapon evolutions
+ * (69 Armory weapons × 3 evolutions each) plus active-evolution resolution.
  */
 import type { WeaponEvolutionDef } from '../types';
 import {

@@ -6,6 +6,8 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { EvoGlyph, EvoInlinePill, EVO_ACCENT, EVO_ACCENT_DARK, EVO_CREAM, EVO_GOLD } from '@/components/EvoBadge';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import { Btn, INK, PopIn } from '@/adventure/components/ui';
 import { buildEvoGrowthPreview } from '@/adventure/data/evoScaling';
@@ -41,6 +43,8 @@ export const EvoBuddyExplainerModal: React.FC<{
   const textScale = useTextScale();
   const inFight = evoCounter !== undefined;
   const rows = useMemo(() => buildEvoGrowthPreview(evoCounter), [evoCounter]);
+  useKeyboardNav({ enabled: visible, priority: KEY_PRIORITY.OVERLAY, onConfirm: onClose, onCancel: onClose });
+  useAndroidBackHandler(() => { onClose(); return true; }, visible);
   if (!visible) return null;
 
   const heading = firstTime ? (triggeredEvoName ? `${triggeredEvoName} Awakened!` : 'Your First Evolution!') : "That's the EVO Counter!";

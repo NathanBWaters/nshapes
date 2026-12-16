@@ -14,7 +14,7 @@ import {
 import { POSTHOG_HOST, POSTHOG_PROJECT_ID } from '../config';
 import { POSTHOG_DASHBOARDS } from '../posthogDashboards';
 import {
-  clearAnalyticsInspectorHistory, flush, getAnalyticsInspectorState, setAnalyticsEnabled, type AnalyticsInspectorState,
+  clearAnalyticsInspectorHistory, commitStagedEvent, flush, getAnalyticsInspectorState, setAnalyticsEnabled, type AnalyticsInspectorState,
 } from '../posthog';
 import { BalanceQuadrantChart, CampaignFunnelChart, RetentionChart, SegmentFunChart, STATUS_COLORS } from './DashboardCharts';
 
@@ -209,7 +209,7 @@ function EnjoymentTab({ report, chartWidth }: { report: AnalyticsDashboardReport
       <View style={styles.wrap10}>
         <KpiCard label="WIN VS LOSS FUN" value={`${fmtPct(e.winFunRate)} / ${fmtPct(e.lossFunRate)}`} hint={gap !== null ? `${fmtDelta(gap)} win/loss swing` : 'Need wins & losses'} accent={COLORS.logicTeal} />
         <KpiCard label="CLOSE CALL VS NORMAL" value={`${fmtPct(e.closeCallFunRate)} / ${fmtPct(e.normalFunRate)}`} hint="Tight finishes vs ordinary rounds" />
-        <KpiCard label="FAST BOARD VS DROUGHT" value={`${fmtPct(e.fastBoardFunRate)} / ${fmtPct(e.droughtFunRate)}`} hint="<6s median find vs >=12s drought" accent={COLORS.impactOrange} />
+        <KpiCard label="FAST BOARD VS DROUGHT" value={`${fmtPct(e.fastBoardFunRate)} / ${fmtPct(e.droughtFunRate)}`} hint="<=12s drought vs >18s drought" accent={COLORS.impactOrange} />
         <KpiCard label="DIED WITH HINTS" value={fmtPct(e.diedWithHintsRate, 1)} hint="Losses while hints remained unused" accent={COLORS.impactRed} />
       </View>
       <SegmentFunChart segments={e.segments} width={chartWidth} />
@@ -331,7 +331,7 @@ export default function AnalyticsDashboard({ initialSource = 'local', onBack }: 
               >
                 <Text style={styles.smallBtnText}>{inspector.optedOut ? 'Tracking: Off' : 'Tracking: On'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity testID="analytics-flush-btn" style={styles.smallBtn} onPress={() => { sfx('click'); void flush().then(() => { refresh(); setStatusMsg('Flushed queue'); }); }}>
+              <TouchableOpacity testID="analytics-flush-btn" style={styles.smallBtn} onPress={() => { sfx('click'); commitStagedEvent('manual_flush', false); void flush().then(() => { refresh(); setStatusMsg('Flushed queue'); }); }}>
                 <Text style={styles.smallBtnText}>Flush ({inspector.queuedCount}{inspector.stagedFightId ? '+1' : ''})</Text>
               </TouchableOpacity>
             </View>

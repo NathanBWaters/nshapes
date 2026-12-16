@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
-import { PaperSurface } from '@/components/papercraft';
+import { CraftIcon, PaperSurface } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -43,7 +43,7 @@ export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
         <View style={st.inner}>
           <View style={st.leftCluster}>
             <View style={[st.rolePill, isHost ? st.roleHost : st.roleGuest]}>
-              <Icon name={isHost ? 'lorc/crown' : 'lorc/two-shadows'} size={11} color={isHost ? '#6D460A' : PAPER.tealDark} noShadow />
+              {isHost ? <Icon name="lorc/crown" size={11} color="#6D460A" noShadow /> : <CraftIcon name="people" size={11} />}
               <Text style={[st.roleText, { color: isHost ? '#6D460A' : PAPER.tealDark }]}>{isHost ? 'HOST' : 'PARTY'}</Text>
             </View>
             <TouchableOpacity testID="adv-coop-banner-copy-code" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Copy Co-Op room code ${roomCode}`} onPress={handleCopyCode} style={st.codeChip}>
@@ -57,7 +57,7 @@ export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
           </View>
           <View style={st.actionsCluster}>
             <TouchableOpacity testID="adv-coop-banner-open" activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Open Party Sheet" onPress={() => { sfx('click'); setConfirmLeave(false); onOpenModal(); }} style={st.partyBtn}>
-              <Icon name="lorc/two-shadows" size={13} color={PAPER.ink} noShadow />
+              <CraftIcon name="people" size={13} />
               <Text style={st.partyBtnText}>Party</Text>
             </TouchableOpacity>
             {onLeaveRoom && (

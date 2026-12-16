@@ -80,7 +80,7 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
     if (!entry?.id || !entry.evolutionId || seenEvos.has(entry.id)) continue;
     seenEvos.add(entry.id);
     const evo = getWeaponEvolution(entry.evolutionId);
-    if (!evo) continue;
+    if (!evo || evo.weaponId !== entry.id) continue;
     totalRequested += 1;
     const ownsEvo = (next.unlockedWeaponEvolutions ?? []).includes(entry.evolutionId);
     if (ownsEvo && ownedToEquip.includes(entry.id)) {

@@ -320,7 +320,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, [mascotIndex, mascotSwapProgress, mascotRingS, mascotRingO, reducedMotion]);
 
-  useKeyboardNav({ enabled: true, priority: KEY_PRIORITY.SCREEN, onConfirm: handleAdventurePress });
+  useKeyboardNav({ enabled: !isMenuPaused, priority: KEY_PRIORITY.SCREEN, onConfirm: handleAdventurePress });
 
   const adventure = useMemo(() => {
     const fallbackLevel = MAIN_LEVELS[0];

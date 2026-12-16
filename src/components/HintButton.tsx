@@ -83,7 +83,7 @@ const HintButton: React.FC<HintButtonProps> = ({
   const badgeAnimStyle = useAnimatedStyle(() => ({ opacity: badgeOp.value, transform: [{ scale: badgeScale.value }] }));
   const veilAnimStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: veilScaleX.value }] }));
 
-  const iconColor = activeHideLabel || isReady ? INK : showCooldown ? '#3F3F46' : '#6B7280';
+  const iconColor = activeHideLabel ? '#FFFFFF' : isReady ? INK : showCooldown ? '#3F3F46' : '#6B7280';
   const resolvedA11yLabel = accessibilityLabel ?? (activeHideLabel ? 'Hide hint'
     : showCooldown ? `Hint cooling down, ${cooldownSec} seconds left, ${hints} hints remaining`
     : hints <= 0 ? 'No hints left' : `Use hint, ${hints} left`);
@@ -106,7 +106,7 @@ const HintButton: React.FC<HintButtonProps> = ({
         <View style={[styles.contentRow, showCooldown && styles.contentRowCooldown]}>
           <Icon name="lorc/light-bulb" size={14} color={iconColor} noShadow />
           <Text style={[styles.countText, isFreePlay ? styles.countFreePlay : styles.countAdventure,
-            showCooldown ? styles.countCooldown : disabled && !activeHideLabel ? styles.countDisabled : null]}>
+            activeHideLabel ? styles.countActiveHide : showCooldown ? styles.countCooldown : disabled ? styles.countDisabled : null]}>
             {activeHideLabel ? 'Hide' : `${hints}`}
           </Text>
         </View>
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   btnFreePlay: { height: 34, minWidth: 48, paddingHorizontal: 10, borderRadius: RADIUS.button },
   btnReadyAdventure: { ...READY_GOLD, borderBottomWidth: 3 },
   btnReadyFreePlay: { ...READY_GOLD, borderBottomWidth: 3.5 },
-  btnActiveHide: { backgroundColor: PAPER.terracotta, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#9E4A19', ...PAPER_SHADOW.sm },
+  btnActiveHide: { backgroundColor: COLORS.orangeSurface, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#8B3510', ...PAPER_SHADOW.sm },
   btnCooldown: { backgroundColor: PAPER.creamMuted, borderWidth: 1.5, borderBottomWidth: 1.5, borderColor: PAPER.kraftRim },
   btnDisabled: { backgroundColor: PAPER.creamMuted, borderWidth: 1.5, borderBottomWidth: 1.5, borderColor: '#C2B39B', opacity: 0.72 },
   stitchRim: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 5, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(116, 79, 14, 0.45)' },
@@ -142,6 +142,7 @@ const styles = StyleSheet.create({
   countText: { fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   countAdventure: { fontSize: 11 },
   countFreePlay: { fontFamily: MONO_FONT, fontSize: 12.5 },
+  countActiveHide: { color: '#FFFFFF' },
   countCooldown: { color: '#27272A' },
   countDisabled: { color: '#6B7280' },
   timerBadge: { position: 'absolute', top: -9, right: -1, minWidth: 22, paddingHorizontal: 4, paddingVertical: 0.5, borderRadius: 6, backgroundColor: PAPER.walnut, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center', zIndex: 10 },

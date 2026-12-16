@@ -6,7 +6,7 @@ import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, Vi
 import { MotionModal } from '@/components/MotionModal';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
+import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { parseCoopLoadout } from '@/rig/wardrobeStore';
@@ -104,7 +104,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
           <PaperSurface tone="cream" stitched elevation="lg" radius={16} borderWidth={2.5} borderColor={PAPER.kraftRim} contentStyle={st.sheetInner}>
             <View style={st.headerRow}>
               <View style={[FLEX_MIN, { gap: 4 }]}>
-                <PaperRibbon tone="gold" size="xs" notches="right" icon="lorc/two-shadows" label={`ADVENTURE 2–${COOP_MAX_PLAYERS}P CO-OP`} />
+                <PaperRibbon tone="gold" size="xs" notches="right" craftIcon="people" label={`ADVENTURE 2–${COOP_MAX_PLAYERS}P CO-OP`} />
                 <Text style={st.title}>{roomCode ? `Party Room · ${roomCode}` : 'Adventure Co-Op Party'}</Text>
               </View>
               <View style={st.headerRight}>
@@ -141,7 +141,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
               {!roomCode ? (
                 <View style={st.stack}>
                   <StitchedButton
-                    testID="adv-coop-create-btn" variant="gold" size="md" fullWidth staples icon="lorc/two-shadows" disabled={busyConnecting}
+                    testID="adv-coop-create-btn" variant="gold" size="md" fullWidth staples craftIcon="people" disabled={busyConnecting}
                     label={connectionState === 'creating' ? 'Creating Party…' : `Create Party (Up to ${COOP_MAX_PLAYERS}P)`}
                     onPress={() => { sfx('confirm'); onCreateRoom(); }}
                   />
@@ -154,7 +154,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     <TextInput
                       testID="adv-coop-join-input" value={joinInput}
                       onChangeText={val => setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
-                      placeholder="FOX7" placeholderTextColor={PAPER.inkSoft} autoCapitalize="characters" autoCorrect={false} maxLength={4}
+                      placeholder="FOX7" placeholderTextColor={PAPER.inkSoft} autoCapitalize="characters" autoCorrect={false}
                       style={st.codeInput} accessibilityLabel="4-character Adventure Co-Op room code"
                     />
                     <StitchedButton
@@ -263,7 +263,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     })}
                     {Array.from({ length: openSlotCount }, (_, idx) => (
                       <View key={`open-${idx}`} style={st.openSlot}>
-                        <Icon name="lorc/two-shadows" size={16} color={PAPER.kraftDark} noShadow />
+                        <CraftIcon name="people" size={16} />
                         <Text style={st.openSlotText}>Open Slot</Text>
                       </View>
                     ))}

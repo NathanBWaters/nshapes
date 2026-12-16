@@ -16,7 +16,7 @@ import {
   starforgeSpireWeapon,
   upgradeSpireWeapon,
 } from './runState';
-import type { SpireRun } from '../types';
+import type { SpireRun, SpireShopWeaponOffer } from '../types';
 
 export const COOP_SHOP_GIFT_HEAL_AMOUNT = 2;
 export const COOP_WEAPON_GIFT_FALLBACK_COINS = 20;
@@ -122,20 +122,21 @@ export const applyCoopShopGiftHeal = (
 };
 
 /** Spend coins in the Merchant Shop to buy an offered weapon and send it directly to your co-op ally. */
-export const applyCoopShopGiftWeapon = (
-  run: SpireRun,
-  offerIndex: number
-): { run: SpireRun; weaponId: string; level: number; spent: number } | null => {
-  if (run.phase !== 'shop' || !run.shop) return null;
-  const offer = run.shop.weapons[offerIndex];
+/**
+ * Compute the effective coin cost of gifting a Merchant Shop weapon offer to a Co-Op ally,
+ * floored strictly above both the fallback payout and the gifted level's sell value so gifting
+ * can never create an infinite coin loop. Returns `null` when the offer cannot be gifted
+ * (sold, or an upgrade offer for a weapon the sender already holds at MAX_WEAPON_LEVEL).
+ */
+export const coopShopGiftWeaponCost = (
+  run: Pick<SpireRun, 'weaponLevels'>,
+  offer: SpireShopWeaponOffer | undefined
+): { cost: number; giftedLevel: number } | null => {
   if (!offer || offer.sold) return null;
   const heldLv = run.weaponLevels?.[offer.weaponId];
   if (offer.isUpgradeOffer && heldLv !== undefined && heldLv >= MAX_WEAPON_LEVEL) {
     return null;
   }
-  // Upgrade offers are priced as a +1 level bump (not a standalone Lv 5 weapon): transmit level 1
-  // so an ally who already holds the weapon receives +1 Lv while an ally who does not gets Lv 1,
-  // and floor the price strictly above both the fallback payout and the gifted level's sell value.
   const giftedLevel = offer.isUpgradeOffer
     ? 1
     : Math.max(1, Math.min(MAX_WEAPON_LEVEL, Math.round(offer.level)));
@@ -143,7 +144,18 @@ export const applyCoopShopGiftWeapon = (
     COOP_WEAPON_GIFT_FALLBACK_COINS + 1,
     spireWeaponSellValue(offer.weaponId, giftedLevel) + 1
   );
-  const cost = Math.max(offer.price, minSafePrice);
+  return { cost: Math.max(offer.price, minSafePrice), giftedLevel };
+};
+
+export const applyCoopShopGiftWeapon = (
+  run: SpireRun,
+  offerIndex: number
+): { run: SpireRun; weaponId: string; level: number; spent: number } | null => {
+  if (run.phase !== 'shop' || !run.shop) return null;
+  const offer = run.shop.weapons[offerIndex];
+  const quote = coopShopGiftWeaponCost(run, offer);
+  if (!offer || !quote) return null;
+  const { cost, giftedLevel } = quote;
   if (run.coins < cost) return null;
   return {
     run: {
@@ -179,14 +191,19 @@ export const applyCoopReceivedHeal = (
 
 /**
  * Apply a weapon gift sent by your co-op ally from the Merchant Shop.
- * Upgrades if already held, adds if belt has space (< 6), or converts to bonus coins if belt is full.
+ * Upgrades if already held (< Lv 5), Starforges (★+1) if already maxed at Lv 5,
+ * adds if belt has space (< 6), or converts to bonus coins if belt is full.
  */
 export const applyCoopReceivedWeaponGift = (
   run: SpireRun,
   weaponId: string,
   level = 1
-): { run: SpireRun; applied: 'upgraded' | 'added' | 'coins'; bonusCoins?: number } => {
-  if (run.weaponLevels[weaponId] !== undefined) {
+): { run: SpireRun; applied: 'upgraded' | 'starforged' | 'added' | 'coins'; bonusCoins?: number } => {
+  const heldLv = run.weaponLevels[weaponId];
+  if (heldLv !== undefined) {
+    if (heldLv >= MAX_WEAPON_LEVEL) {
+      return { run: reconcileShopOffersWithRun(starforgeSpireWeapon(run, weaponId, 1)), applied: 'starforged' };
+    }
     return { run: reconcileShopOffersWithRun(grantSpireWeapon(run, weaponId, level)), applied: 'upgraded' };
   }
   if (run.weapons.length < MAX_SUMMIT_WEAPONS) {

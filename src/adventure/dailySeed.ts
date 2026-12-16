@@ -122,9 +122,10 @@ const buildShareUrl = (baseUrl: string | undefined, params: string[]): string =>
 export const buildSummitShareUrl = (o: { seed?: number; dailyDate?: string | null; fighter?: CharacterName; ascension?: number; baseUrl?: string }): string => {
   const params = ['mode=summit'];
   if (typeof o.seed === 'number' && Number.isFinite(o.seed) && o.seed > 0) params.push(`seed=${Math.floor(o.seed)}`);
-  if (o.dailyDate && isValidDateKey(o.dailyDate)) params.push(`daily=${encodeURIComponent(o.dailyDate.trim())}`);
-  if (o.fighter && !o.dailyDate) params.push(`fighter=${encodeURIComponent(o.fighter)}`);
-  if (typeof o.ascension === 'number' && o.ascension > 0 && !o.dailyDate) params.push(`asc=${Math.min(20, Math.max(0, Math.floor(o.ascension)))}`);
+  const validDailyDate = o.dailyDate && isValidDateKey(o.dailyDate) ? o.dailyDate.trim() : undefined;
+  if (validDailyDate) params.push(`daily=${encodeURIComponent(validDailyDate)}`);
+  if (o.fighter && !validDailyDate) params.push(`fighter=${encodeURIComponent(o.fighter)}`);
+  if (typeof o.ascension === 'number' && o.ascension > 0 && !validDailyDate) params.push(`asc=${Math.min(20, Math.max(0, Math.floor(o.ascension)))}`);
   return buildShareUrl(o.baseUrl, params);
 };
 
@@ -249,10 +250,11 @@ export const formatSummitShareCard = (input: {
 export const formatAdventureShareCard = (input: {
   levelId: string; levelName: string; stars: number; biggestHit: number; dpm: number; seed: number; baseUrl?: string;
 }): string => {
-  const stars = Math.max(0, Math.min(3, Math.floor(safeFinite(input.stars))));
+  const stars = Math.max(0, Math.min(25, Math.floor(safeFinite(input.stars))));
+  const starBadge = stars <= 3 ? `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}` : `${stars}★`;
   const safeSeed = Math.max(1, Math.floor(safeFinite(input.seed, 1)));
   return [
-    `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`,
+    `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${starBadge}`,
     `Best Hit ${Math.max(0, Math.round(safeFinite(input.biggestHit))).toLocaleString('en-US')} · DPM ${Math.max(0, Math.round(safeFinite(input.dpm))).toLocaleString('en-US')} · Seed #${safeSeed}`,
     buildAdventureShareUrl({ levelId: input.levelId, seed: safeSeed, baseUrl: input.baseUrl }),
   ].join('\n');

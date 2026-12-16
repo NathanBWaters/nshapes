@@ -323,9 +323,17 @@ describe('Chain Gang', () => {
 describe('Thorn Bush', () => {
   it('thorn cards pay when matched in time and cost a heart when left', () => {
     let s = playSet(withTrick({ thornChance: 100, thornDamage: 6 }, startFight({ save: { selectedFighter: 'Corgi' }, features: ['hearts', 'gear'] })));
-    const thorny = s.board.filter(c => c.thornAt !== undefined);
+    let thorny = s.board.filter(c => c.thornAt !== undefined);
     expect(thorny.length).toBeGreaterThan(0);
-    expect(lastLines(playSet(s, findSet(s, set => set.some(c => c.thornAt !== undefined)))).some(l => l.text === 'Thorns' && (l.amount ?? 0) >= 6)).toBe(true);
+    expect(thorny.length).toBeLessThanOrEqual(TRICK_RULES.thornCards);
+    let thornySet = findSet(s, set => set.some(c => c.thornAt !== undefined));
+    for (let k = 0; !thornySet && k < 6; k++) {
+      s = playSet(s);
+      thorny = s.board.filter(c => c.thornAt !== undefined);
+      thornySet = findSet(s, set => set.some(c => c.thornAt !== undefined));
+    }
+    expect(thornySet).toBeDefined();
+    expect(lastLines(playSet(s, thornySet!)).some(l => l.text === 'Thorns' && (l.amount ?? 0) >= 6)).toBe(true);
     const hearts = s.hearts!;
     s = tick(s, 31000 + 6000 * Math.max(0, s.attributes.length - 3), 1000);
     expect(s.hearts).toBeLessThan(hearts);

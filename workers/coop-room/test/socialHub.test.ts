@@ -176,5 +176,17 @@ describe('SocialHub Worker — Profiles, Mutual Friends, 3-Metric Leaderboards, 
     const leg = await socialJson<SocialReplayResponse>('/social/replay/LEG1234', { status: 200 });
     expect(leg.displayName).toBe('Nathan W.');
     expect(leg.appearance).toBeNull();
+
+    // High-damage v0.1.407 Endgame/Endless Summit runs (>5M DPM / >50M totalDamage) must not be truncated
+    const highDmg = await socialJson<SubmitRunResponse>('/social/runs', {
+      token: player.token,
+      status: 201,
+      body: makeSocialRun('summit:standard', 'Monkey', { dpm: 12_500_000, clearMs: 95_000, biggestHit: 8_400_000, totalDamage: 320_000_000, matches: 22 }, {
+        mode: 'summit',
+        clientRunId: 'sum:summit:standard:endless-hi-dmg',
+      }),
+    });
+    const hiReplay = await socialJson<SocialReplayResponse>(`/social/replay/${highDmg.replayId}`, { status: 200 });
+    expect(hiReplay.stats).toMatchObject({ dpm: 12_500_000, biggestHit: 8_400_000, totalDamage: 320_000_000 });
   });
 });

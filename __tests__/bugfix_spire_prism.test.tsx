@@ -14,11 +14,16 @@ import {
   shopForgeWeapon, shopToggleLock, standaloneWeaponShopPrice,
 } from '@/spire/engine/runState';
 import { spireEncounterLoadout } from '@/spire/engine/bridge';
-import { applyCoopCampfireDuoForge } from '@/spire/engine/coopHelpers';
+import { applyCoopCampfireDuoForge, applyCoopReceivedWeaponGift, coopShopGiftWeaponCost } from '@/spire/engine/coopHelpers';
+import { getSpireEvent, SPIRE_EVENTS } from '@/spire/data/events';
+import { STARTER_KITS } from '@/spire/data/encounters';
+import { formatSpireEventDisplay } from '@/spire/data/displayCopy';
 import { generateActMap } from '@/spire/engine/mapGen';
-import { loadSpireMeta, recordSpireRunEnd, resetSpireStorage } from '@/spire/save';
+import { clearRecordedSpireRunOutcomes, loadSpireMeta, recordSpireRunEnd, resetSpireStorage } from '@/spire/save';
 import { reconstructCoopRunFromSnapshot, useCoopSummit } from '@/spire/hooks/useCoopSummit';
+import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireShop from '@/spire/components/SpireShop';
+import SpireHeader from '@/spire/components/SpireHeader';
 import SpireCampfire from '@/spire/components/SpireCampfire';
 import SpireEvent from '@/spire/components/SpireEvent';
 import SpireTreasure from '@/spire/components/SpireTreasure';
@@ -33,7 +38,7 @@ import { SpotlightProvider, SpotlightStorage } from '@/spotlight';
 import type { SpireRun } from '@/spire/types';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 import {
-  collectText, coopLobbyProps, enterSpireNode, makeCoopPlayer, makeCoopRoomSnapshot, makeSpireReward,
+  collectText, coopLobbyProps, enterSpireNode, makeCoopComparison, makeCoopPlayer, makeCoopRoomSnapshot, makeSpireReward,
   makeSpireShop, MockCoopClient, noop, spireCampfireProps, spireEventProps, spireRewardProps, spireShopProps,
 } from './testUtils/coopSpireTestHarness';
 
@@ -365,5 +370,273 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
       SpotlightStorage.resetAll();
       resetSpireStorage();
     }
+  });
+
+  it('[BUG-SP-25] clearRecordedSpireRunOutcomes allows Daily Climb / shared-seed replays to record improved outcomes while keeping duplicate saves deduped', () => {
+    resetSpireStorage();
+    try {
+      const dailyOpts = { daily: { dateKey: '2026-12-15', mutatorId: 'catalyst_surge' as const } };
+      const attempt1 = createSpireRun('Orange Tabby', 0, 7777, dailyOpts);
+      recordSpireRunEnd(attempt1, false);
+      const afterLoss = loadSpireMeta();
+      expect(afterLoss.totalRuns).toBe(1);
+      // Duplicate save of same finished attempt stays deduped
+      recordSpireRunEnd(attempt1, false);
+      expect(loadSpireMeta().totalRuns).toBe(1);
+
+      // Starting Attempt 2 on the same deterministic Daily ID clears stale dedup keys
+      clearRecordedSpireRunOutcomes(attempt1.id);
+      const attempt2: SpireRun = {
+        ...createSpireRun('Orange Tabby', 0, 7777, dailyOpts),
+        stats: { ...attempt1.stats, floorsCleared: 10, totalDamage: 500_000, peakDpm: 120_000 },
+      };
+      recordSpireRunEnd(attempt2, true);
+      const afterWin = loadSpireMeta();
+      expect(afterWin.totalRuns).toBe(2);
+      expect(afterWin.victories).toBe(1);
+      expect(afterWin.completedDailyDates).toContain('2026-12-15');
+    } finally {
+      resetSpireStorage();
+    }
+  });
+
+  it('[BUG-SP-26] Co-Op weapon gift Starforges maxed Lv 5 weapons, and SpireShop Gift Mode shows floored safe price & guards maxed upgrade offers', () => {
+    const base = createSpireRun('Orange Tabby', 0, 5151);
+    const heldId = base.weapons[0];
+    const maxedReceiver: SpireRun = {
+      ...base,
+      weaponLevels: { ...base.weaponLevels, [heldId]: MAX_WEAPON_LEVEL },
+    };
+    const received = applyCoopReceivedWeaponGift(maxedReceiver, heldId, 1);
+    expect(received.applied).toBe('starforged');
+    expect(received.run.weaponStarforge?.[heldId]).toBe(1);
+
+    const lowPriceOffer = { weaponId: 'war-drum', level: 1, price: 5, sold: false, locked: false, onSale: true };
+    const maxedUpgradeOffer = { weaponId: heldId, level: MAX_WEAPON_LEVEL, price: 52, sold: false, locked: false, isUpgradeOffer: true };
+    const quote = coopShopGiftWeaponCost(maxedReceiver, lowPriceOffer);
+    expect(quote).not.toBeNull();
+    expect(quote!.cost).toBeGreaterThan(lowPriceOffer.price);
+    expect(coopShopGiftWeaponCost(maxedReceiver, maxedUpgradeOffer)).toBeNull();
+
+    const shopRun: SpireRun = {
+      ...maxedReceiver, phase: 'shop', coins: 300,
+      shop: makeSpireShop({ weapons: [lowPriceOffer, maxedUpgradeOffer] }),
+    };
+    const view = mount(
+      <SpireShop
+        {...spireShopProps(shopRun, {
+          coopShop: {
+            allyName: 'Fox', allyFighter: 'Sly Fox', allyHearts: 5, allyMaxHearts: 5, allyConnected: true,
+            localReady: false, allyReady: false, giftHealCost: 45, giftHealAmount: 2, giftedHeal: false,
+            onGiftHealToAlly: noop, onGiftWeaponToAlly: noop,
+          },
+        })}
+      />,
+    );
+    fireEvent.press(view.getByTestId('spire-shop-gift-toggle'));
+    expect(txt(view.getByTestId('spire-shop-gift-weapon-0'))).toContain(String(quote!.cost));
+    expect(txt(view.getByTestId('spire-shop-gift-weapon-1'))).toContain('MAX');
+    expect(view.getByTestId('spire-shop-gift-weapon-1').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('[BUG-SP-27] useCoopSummit preserves coins & campfire state when sendGift fails and re-syncs build upon reconnect', async () => {
+    const client = new MockCoopClient({ playerId: 'p1', initialStatus: 'connected' });
+    const base = createSpireRun('Orange Tabby', 0, 6262);
+    const shopRun: SpireRun = {
+      ...enterSpireNode(base, 'shop'),
+      coopRoomCode: 'FOX7', coopPartySize: 2, coins: 200,
+    };
+    let latestRun: SpireRun | null = shopRun;
+    let hookRef: ReturnType<typeof useCoopSummit> | null = null;
+    const Harness: React.FC<{ run: SpireRun | null }> = ({ run }) => {
+      hookRef = useCoopSummit({
+        selectedFighter: 'Orange Tabby', ascension: 0, seed: 6262, run, inSetup: false,
+        onSetCoopRun: next => { latestRun = next; }, clientFactory: () => client,
+      });
+      return null;
+    };
+    const view = render(<Harness run={shopRun} />);
+    await act(async () => { await hookRef!.createRoom(); });
+    act(() => client.emitSnapshot(makeCoopRoomSnapshot({
+      code: 'FOX7', phase: 'shop', seed: 6262,
+      players: [
+        makeCoopPlayer({ playerId: 'p1', role: 'host', fighter: 'Orange Tabby' }),
+        makeCoopPlayer({ playerId: 'p2', role: 'guest', fighter: 'Sly Fox', hearts: 2, maxHearts: 5 }),
+      ],
+    })));
+
+    // sendGift returns false -> coins must NOT be deducted
+    client.sendGift.mockReturnValueOnce(false);
+    act(() => hookRef!.shopConfig?.onGiftHealToAlly('p2'));
+    expect(latestRun?.coins).toBe(200);
+    expect(hookRef!.notice).toMatch(/Reconnect/i);
+
+    // Build sync failed while disconnected -> must retry once status returns to 'connected'
+    client.syncPlayerState.mockReturnValueOnce(false);
+    const updatedRun: SpireRun = { ...shopRun, coins: 250 };
+    view.rerender(<Harness run={updatedRun} />);
+    const callsBeforeReconnect = client.syncPlayerState.mock.calls.length;
+    client.syncPlayerState.mockReturnValue(true);
+    act(() => client.emitStatus('reconnecting'));
+    act(() => client.emitStatus('connected'));
+    expect(client.syncPlayerState.mock.calls.length).toBeGreaterThan(callsBeforeReconnect);
+    view.unmount();
+  });
+
+  it('[BUG-SP-28] prism_obelisk display copy notes Board-Slot Power, Endgame numbers format compactly, and Campfire Duo Forge disables when ally is offline', () => {
+    const obelisk = formatSpireEventDisplay(getSpireEvent('prism_obelisk')!);
+    expect(obelisk.options.find(o => o.id === 'prism_shard')?.detail).toContain('Board-Slot Power');
+
+    const bigComp = makeCoopComparison({
+      players: [
+        { playerId: 'p1', name: 'Nathan', fighter: 'Corgi', isLocal: true, totalDamage: 27_000_000, sets: 20, color: '#F5B800' },
+        { playerId: 'p2', name: 'Partner', fighter: 'Axolotl', isLocal: false, totalDamage: 14_000_000, sets: 15, color: '#16AA98' },
+      ],
+      points: [
+        { tMs: 0, label: '0:00', byPlayer: { p1: 0, p2: 0 } },
+        { tMs: 60_000, label: '1:00', byPlayer: { p1: 27_000_000, p2: 14_000_000 } },
+      ],
+    });
+    const compText = txt(mount(<CoopDamageComparisonCard comparison={bigComp} />).toJSON());
+    expect(compText).toContain('30.2M');
+    expect(compText).not.toContain('30240k');
+
+    const rewardView = mount(<SpireRewardScreen {...spireRewardProps(createSpireRun('Orange Tabby', 0, 7070), makeSpireReward({ dpm: 2_450_000, biggestHit: 540_000 }))} />);
+    const rewText = txt(rewardView.toJSON());
+    expect(rewText).toContain('2.5M');
+    expect(rewText).toContain('540K');
+
+    const campRun = enterSpireNode(createSpireRun('Orange Tabby', 0, 7071), 'campfire');
+    const campView = mount(
+      <SpireCampfire
+        {...spireCampfireProps(campRun, {
+          coopCampfire: {
+            allyName: 'Fox', allyFighter: 'Sly Fox', allyHearts: 4, allyMaxHearts: 5, allyConnected: true,
+            localReady: false, allyReady: false, allyHealAmount: 2, onHealAlly: noop, onDuoForge: noop,
+          },
+        })}
+      />,
+    );
+    fireEvent.press(campView.getByTestId('spire-campfire-duo-forge-open'));
+    // Ally drops offline while picker is open
+    campView.rerender(wrap(
+      <SpireCampfire
+        {...spireCampfireProps(campRun, {
+          coopCampfire: {
+            allyName: 'Fox', allyFighter: 'Sly Fox', allyHearts: 4, allyMaxHearts: 5, allyConnected: false,
+            localReady: false, allyReady: false, allyHealAmount: 2, onHealAlly: noop, onDuoForge: noop,
+          },
+        })}
+      />,
+    ));
+    expect(campView.getByTestId(`spire-campfire-duo-forge-${campRun.weapons[0]}`).props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('[BUG-SP-29..32] replaces retired Evolution duration in Mystery Events, fixes Magnet Marks copy, labels Shop HOLD buttons, hides idle OFFLINE badge & duck icon, and spells out Floor in SpireHeader', () => {
+    // BUG-SP-29: Zero Summit Mystery Events offer retired "+Xs Evolution duration"
+    for (const ev of SPIRE_EVENTS) {
+      const formatted = formatSpireEventDisplay(ev);
+      for (const opt of formatted.options) {
+        expect(opt.detail).not.toMatch(/\+\d+s\s+Evolution\s+duration/i);
+      }
+    }
+    const prismRun = enterSpireNode(createSpireRun('Orange Tabby', 0, 24), 'event', {}, { eventId: 'prism_obelisk' });
+    const afterPrism = chooseEventOption(prismRun, 'prism_shard');
+    expect(afterPrism.upgrades.evolution_lab).toBe((prismRun.upgrades.evolution_lab ?? 0) + 1);
+    expect(afterPrism.summitSlotPower).toBe((prismRun.summitSlotPower ?? 0) + 1);
+    expect(afterPrism.extraEvolutionDurationMs).toBe(0);
+    expect(afterPrism.event?.outcomeText).not.toMatch(/evolution duration|\+\ds/i);
+
+    // BUG-SP-30: Crafty Platypus starter tagline uses canonical "Magnet Marks"
+    expect(STARTER_KITS['Crafty Platypus'].tagline).toContain('Magnet Marks');
+    expect(STARTER_KITS['Crafty Platypus'].tagline).not.toContain('Marker Marks');
+
+    // BUG-SP-31: Co-Op Lobby hides alarming OFFLINE badge while idle, uses non-duck people craft icon, and keeps non-breaking heart copy
+    const idleLobby = mount(<SpireCoopLobby {...coopLobbyProps({ roomCode: null, connectionState: 'idle' })} />);
+    expect(idleLobby.queryByTestId('coop-connection-status')).toBeNull();
+    expect(txt(idleLobby.toJSON())).not.toContain('OFFLINE');
+    expect(txt(idleLobby.toJSON())).not.toContain('lorc/two-shadows');
+    expect(txt(idleLobby.toJSON())).toContain('return at 1\u00A0♥!');
+    idleLobby.unmount();
+
+    const connectedLobby = mount(<SpireCoopLobby {...coopLobbyProps({ roomCode: 'FOX7', connectionState: 'connected' })} />);
+    expect(txt(connectedLobby.getByTestId('coop-connection-status'))).toContain('CONNECTED');
+    connectedLobby.unmount();
+
+    // BUG-SP-32: SpireShop labels lock buttons HOLD/HELD, uses HELD badge (never LOCKED), and SpireHeader shows Start on Floor 0
+    const shopRun = enterSpireNode(createSpireRun('Orange Tabby', 0, 24), 'shop', { coins: 300 });
+    const heldShopRun = shopToggleLock(shopRun, 'weapon', 0);
+    const shopView = mount(<SpireShop {...spireShopProps(heldShopRun, { onToggleLock: noop })} />);
+    const shopFullText = txt(shopView.toJSON());
+    expect(txt(shopView.getByTestId('spire-shop-lock-weapon-0'))).toContain('HELD');
+    expect(txt(shopView.getByTestId('spire-shop-lock-count'))).toContain('Held 1/2');
+    expect(shopFullText).toContain('HELD');
+    expect(shopFullText).not.toContain('LOCKED');
+    shopView.unmount();
+
+    const headerStartView = mount(<SpireHeader run={createSpireRun('Orange Tabby', 0, 24)} onOpenBuild={noop} />);
+    const headerStartText = txt(headerStartView.toJSON());
+    expect(headerStartText).toContain('Act 1 · Start');
+    expect(headerStartText).not.toContain('Act 1 · Floor 0');
+    expect(headerStartText).not.toContain('Act 1 · F0');
+    headerStartView.unmount();
+
+    const headerFloor1View = mount(<SpireHeader run={{ ...createSpireRun('Orange Tabby', 0, 24), floor: 1 }} onOpenBuild={noop} />);
+    expect(txt(headerFloor1View.toJSON())).toContain('Act 1 · Floor 1');
+    headerFloor1View.unmount();
+
+    // BUG-SP-33: Campfire Forge renders UPGRADE REWARDS once per weapon (no duplicate box inside WeaponExplainer)
+    const forgeRun = { ...createSpireRun('Orange Tabby', 0, 24), weapons: ['blast-powder'], weaponLevels: { 'blast-powder': 2 } };
+    const forgeView = mount(<SpireCampfire {...spireCampfireProps(forgeRun)} />);
+    fireEvent.press(forgeView.getByTestId('spire-campfire-forge-open'));
+    const forgeText = txt(forgeView.toJSON());
+    expect(forgeText.match(/UPGRADE REWARDS/g)?.length).toBe(1);
+    forgeView.unmount();
+
+    // BUG-SP-34: Sleepy Sloth uses canonical Slow Stretch tagline and Summit events spell out Evolutions (never "Evos")
+    expect(STARTER_KITS['Sleepy Sloth'].tagline).toContain('Slow Stretch');
+    expect(STARTER_KITS['Sleepy Sloth'].tagline).not.toMatch(/Coiled ambush/i);
+    for (const ev of SPIRE_EVENTS) {
+      const disp = formatSpireEventDisplay(ev);
+      for (const opt of disp.options) {
+        expect(opt.detail).not.toMatch(/\bEvos\b/);
+      }
+    }
+
+    // BUG-SP-35: useCoopSummit.joinRoom passes joinOnly=true, keeps roomCode null on ROOM_NOT_FOUND, allows immediate retry on valid room, and SpireCoopLobby accepts pasted whitespace/lowercase codes
+    const pasteLobby = mount(<SpireCoopLobby {...coopLobbyProps({ roomCode: null, connectionState: 'idle' })} />);
+    const joinInput = pasteLobby.getByTestId('coop-join-input');
+    expect(joinInput.props.maxLength).toBeUndefined();
+    fireEvent.changeText(joinInput, '  fox-7 ');
+    expect(pasteLobby.getByTestId('coop-join-input').props.value).toBe('FOX7');
+    pasteLobby.unmount();
+
+    const retryClients: MockCoopClient[] = [];
+    let joinHook!: ReturnType<typeof useCoopSummit>;
+    const JoinProbe: React.FC = () => {
+      joinHook = useCoopSummit({
+        selectedFighter: 'Orange Tabby', ascension: 0, seed: 24, run: null, inSetup: true,
+        onSetCoopRun: noop,
+        clientFactory: opts => {
+          const c = new MockCoopClient({ playerId: opts?.playerId ?? 'p_typo', defaultCode: 'ZZZZ' });
+          retryClients.push(c);
+          return c;
+        },
+      });
+      return null;
+    };
+    const joinView = render(<JoinProbe />);
+    act(() => { joinHook.joinRoom(' zzzz '); });
+    expect(retryClients[0].connect).toHaveBeenCalledWith('ZZZZ', expect.objectContaining({ joinOnly: true }));
+    expect(joinHook.roomCode).toBeNull();
+    act(() => { retryClients[0].emitError({ code: 'ROOM_NOT_FOUND', message: 'Room ZZZZ not found. Double-check the 4-character code or create a new room.' }); });
+    expect(joinHook.roomCode).toBeNull();
+    expect(joinHook.errorMessage).toContain('Room ZZZZ not found');
+    act(() => { joinHook.joinRoom('fox7'); });
+    expect(retryClients[1].connect).toHaveBeenCalledWith('FOX7', expect.objectContaining({ joinOnly: true }));
+    act(() => { retryClients[1].emitSnapshot(makeCoopRoomSnapshot({ code: 'FOX7' })); });
+    expect(joinHook.roomCode).toBe('FOX7');
+    expect(joinHook.errorMessage).toBeNull();
+    joinView.unmount();
   });
 });

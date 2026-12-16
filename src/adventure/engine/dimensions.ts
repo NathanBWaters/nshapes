@@ -463,10 +463,11 @@ export const isParryCounterPossible = (
 export const adaptParryRequirement = (
   req: ParryRequirement,
   activeAttrs: readonly AttributeName[],
-  locks?: TraitLocks | null
+  locks?: TraitLocks | null,
+  simplified?: RunState['simplified'] | null
 ): ParryRequirement => {
   if (req.kind === 'any') return req;
-  return isParryCounterPossible(req, { attributes: activeAttrs, locks }) ? req : { kind: 'any' };
+  return isParryCounterPossible(req, { attributes: activeAttrs, locks, simplified }) ? req : { kind: 'any' };
 };
 
 // ─── Internal Helpers (zero fight.ts runtime dependency) ────────────────────
@@ -813,11 +814,18 @@ export const resetDimensionForWave = (d: Draft, nextFoe: FoeDef): void => {
     mutateBoardForTrait(d, a, { ensureVariation: true });
   }
 
-  // Ensure >= 1 valid Set remains on the reconciled wave board
+  // Ensure >= 1 valid Set remains on the reconciled wave board without breaking active Clarity Lens (`d.simplified`)
   const allowLockedCurse = canMatchLockedCurse(d);
   const live = d.board.filter(c => !d.replacing.includes(c.id));
   if (live.length >= 3 && !hasAnySet(live, d.attributes, allowLockedCurse) && nextAttrs.length > 0) {
-    mutateBoardForTrait(d, nextAttrs[nextAttrs.length - 1], { ensureVariation: true });
+    const simplifiedTraits = new Set(activeSimplifiedTraits(d));
+    const nonSimplified = nextAttrs.filter(a => !simplifiedTraits.has(a));
+    const rescueTrait =
+      nonSimplified.length > 0 ? nonSimplified[nonSimplified.length - 1] : nextAttrs[nextAttrs.length - 1];
+    if (simplifiedTraits.has(rescueTrait)) {
+      pruneSimplified(d, [rescueTrait]);
+    }
+    mutateBoardForTrait(d, rescueTrait, { ensureVariation: true });
   }
 
   enrichDeckForActiveTraits(d);

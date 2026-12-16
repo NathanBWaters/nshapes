@@ -72,7 +72,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 3,
       stat: { bounty: 6 },
       compoundingMult: 1.1,
-      look: 'Piñatas you crack',
+      look: 'Piñatas or Sticky cards you break',
       gives: 'future Piñatas pay +6 more damage and all matches hit 10% harder',
     },
   ],
@@ -93,7 +93,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       mods: { bountyCards: 1 },
       compoundingMult: 1.1,
       look: 'Wanted posters you finish',
-      gives: 'next posters hold +1 extra Wanted match (up to 5) and all matches hit 10% harder',
+      gives: 'next posters hold +1 extra Wanted card (up to 5) and all matches hit 10% harder',
     },
   ],
   'mirror-shard': [
@@ -252,7 +252,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 2,
       stat: { damage: 4 },
       compoundingMult: 1.15,
-      look: 'three-in-a-row Tightrope streaks',
+      look: '3-match Tightrope streaks',
       gives: 'Tightrope matches deal +4 more damage and all matches hit 15% harder',
     },
   ],
@@ -360,7 +360,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 3,
       stat: { damage: 3 },
       compoundingMult: 1.15,
-      look: '2-swing Pendulum chains',
+      look: 'pairs of Pendulum swings',
       gives: 'Pendulum adds +3 more damage per swing and all matches hit 15% harder',
     },
   ],
@@ -523,7 +523,7 @@ export const growthStacks = (growth: GrowthState, weaponId: string): number =>
 
 // ─── Wording ────────────────────────────────────────────────────────────────
 
-/** "Every 3 Sets you make: the clock runs 5% slower (up to 5 times)." */
+/** "Every 3 matches you make: the clock runs 5% slower (up to 3 times)." */
 export const growthText = (def: GrowthDef): string => {
   const count = def.every && def.every > 1 ? `Every ${def.every} ${def.look}` : `Every ${def.look}`;
   const chance = def.chance && def.chance < 100 ? ` has a ${def.chance}% chance to count` : '';

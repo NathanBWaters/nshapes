@@ -172,8 +172,10 @@ export const sampleArcPoint = (
 export const sampleJumpArcY = (t: number, liftPx: number, apexT: number = ARC.jumpApexT): number => {
   'worklet';
   const ct = Math.max(0, Math.min(1, t));
-  const u = ct <= apexT ? 1 - ct / Math.max(0.05, apexT) : (ct - apexT) / Math.max(0.05, 1 - apexT);
-  return -liftPx * (1 - u * u);
+  const apex = Math.max(0.05, Math.min(0.95, apexT));
+  const u = ct <= apex ? 1 - ct / apex : (ct - apex) / (1 - apex);
+  const y = -liftPx * (1 - u * u);
+  return y === 0 ? 0 : y;
 };
 
 export const SQUASH_TIER = {

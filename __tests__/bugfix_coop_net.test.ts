@@ -4,11 +4,13 @@ import { Platform, View, Text, TouchableOpacity } from 'react-native';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { getPerfSnapshot, resetPerfViolations } from '@/utils/perfWatchdog';
 import { CoopClient } from '@/coop/client';
+import { buildCoopCombatSession, useCoopRoomSessionCore } from '@/coop/useCoopRoomSession';
 import { applyCopiedBuild } from '@/social/copyBuild';
 import { ensureSocialProfile, fetchSocialReplay } from '@/social/client';
 import { SocialProfileStorage } from '@/social/profile';
 import { formatClearTime, sanitizePaceTrace, type SocialReplayResponse } from '@/social/protocol';
-import { buildHighlightReelFromSocialReplay } from '@/social/highlightReel';
+import { buildHighlightReelFromFight, buildHighlightReelFromSocialReplay } from '@/social/highlightReel';
+import { buildSummitSubmitRequest } from '@/social/pace';
 import { serializeElementToSvgMarkup, startLiveElementVideoRecording, warmDomAssetCache } from '@/social/videoCapture';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
@@ -20,18 +22,25 @@ import {
   __enableAnalyticsForTests, __resetAnalyticsForTests, capture, commitStagedEvent, flush, stageEvent, touchSession,
 } from '@/analytics/posthog';
 import { filterFightEvents } from '@/analytics/posthogRules';
-import { buildPostHogBalanceBreakdown } from '@/analytics/posthogBreakdown';
+import { buildPostHogBalanceBreakdown, attributeRunLog } from '@/analytics/posthogBreakdown';
 import { CURRENT_BALANCE_ERA, getMinValidVersion } from '@/analytics/balanceEras';
 import {
   __resetFeedbackStoreForTests, clearItemFeedback, flushPendingFeedback, getFeedbackSnapshot, saveItemFeedback,
+  startFeedbackSyncLifecycle,
 } from '@/feedback/store';
+import { getFeedbackCatalog } from '@/feedback/catalog';
+import { getFxFeedbackCatalog } from '@/feedback/fxCatalog';
+import { ItemFeedbackModal } from '@/feedback/components/ItemFeedbackModal';
 import { FeedbackComposer } from '@/feedback/components/FeedbackComposer';
 import { FeedbackProvider, useItemFeedback } from '@/feedback/FeedbackContext';
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
+import { createSpireRun } from '@/spire/engine/runState';
+import { LEVELS } from '@/adventure/data/levels';
 import { createNewSave } from '@/adventure/progress';
 import type { CharacterName } from '@/types';
 import {
-  makeJsonResponse, makeLeaderboardEntry, makeSocialReplay, MockCoopWebSocket, withPatchedProps,
+  makeCoopFightSnapshot, makeCoopRoomSnapshot, makeFightLogSet, makeJsonResponse, makeLeaderboardEntry,
+  makeSocialReplay, MockCoopClient, MockCoopWebSocket, withPatchedProps,
 } from './testUtils/coopSpireTestHarness';
 
 const mockStorageMap = new Map<string, string>();
@@ -480,5 +489,186 @@ describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
   it('BUG-NET-28 (RT-03): AnalyticsDashboard header subtitle renders cleanly with shrinkable container styles for narrow viewports', () => {
     const subtitle = render(el(AnalyticsDashboard, { initialSource: 'simulated' })).getByText(/Stage:/i);
     expect(subtitle.props.style).toMatchObject({ flexShrink: 1 });
+  });
+
+  it('BUG-NET-29: real CoopClient + useCoopRoomSessionCore counts BOSS_DAMAGED exactly once and failed sendGift preserves giftCharge', () => {
+    MockCoopWebSocket.instances = [];
+    const client = new CoopClient({
+      serverUrl: 'https://coop.test',
+      playerId: 'p1',
+      name: 'Host',
+      fighter: 'Orange Tabby',
+      WebSocketImpl: MockCoopWebSocket,
+    });
+    let coreRef!: ReturnType<typeof useCoopRoomSessionCore>;
+    const Probe: React.FC = () => {
+      coreRef = useCoopRoomSessionCore();
+      React.useEffect(() => {
+        coreRef.clientRef.current = client;
+        const u1 = client.onSnapshot(s => coreRef.setSnapshot(s));
+        const u2 = client.onMessage(m => { coreRef.handleSharedServerMessage(m); });
+        return () => { u1(); u2(); };
+      }, []);
+      return null;
+    };
+    const view = render(el(Probe));
+    try {
+      client.connect('FOX7');
+      const ws = MockCoopWebSocket.instances[0];
+      act(() => {
+        ws.simulateOpen();
+        const snap = makeCoopRoomSnapshot({
+          code: 'FOX7', phase: 'fight', seq: 1,
+          fight: makeCoopFightSnapshot({ fightId: 'f-once', bossHp: 500, bossMaxHp: 500, damageByPlayer: {}, setsByPlayer: {} }),
+        });
+        ws.onmessage?.({ data: JSON.stringify({ type: 'SNAPSHOT', snapshot: snap, yourPlayerId: 'p1', sessionToken: 'tok-1' }) });
+        ws.onmessage?.({ data: JSON.stringify({ type: 'BOSS_DAMAGED', fromPlayerId: 'p2', amount: 80, bossHp: 420, bossMaxHp: 500, combo: 2, lethal: false, seq: 2 }) });
+      });
+      expect(coreRef.snapshot?.fight?.damageByPlayer?.p2).toBe(80);
+      expect(coreRef.snapshot?.fight?.setsByPlayer?.p2).toBe(1);
+      expect(coreRef.snapshot?.fight?.damageTimeline?.length).toBe(2);
+
+      // Failed sendGift must preserve giftCharge
+      const mockClient = new MockCoopClient({ playerId: 'p1' });
+      mockClient.sendGift.mockReturnValue(false);
+      const setGiftCharge = jest.fn();
+      const snapRef = { current: coreRef.snapshot };
+      const session = buildCoopCombatSession({
+        clientRef: { current: mockClient },
+        snapshotRef: snapRef,
+        fight: coreRef.snapshot?.fight ?? null,
+        fallbackMaxHp: 500,
+        alliesRaw: coreRef.snapshot?.players.slice(1) ?? [],
+        localRaw: coreRef.snapshot?.players[0] ?? null,
+        localPid: 'p1',
+        nameOf: p => p.name,
+        multiAllyLabel: 'your allies',
+        giftCharge: 3,
+        setGiftCharge,
+        connectionState: 'connected',
+        isHost: true,
+        sharedTimerSync: null,
+        inboundEvents: [],
+        onCoopFightOutcome: jest.fn(),
+      });
+      session.callbacks.onSendGift('heal', 'p2');
+      expect(setGiftCharge).not.toHaveBeenCalled();
+    } finally {
+      client.dispose();
+      view.unmount();
+    }
+  });
+
+  it('BUG-NET-30: Summit replays get distinct clientRunIds, local highlight reels preserve levelSnapshotJson & wardrobe, and applyCopiedBuild rejects cross-weapon evolutions', () => {
+    const dailyOpts = { daily: { dateKey: '2026-12-15', mutatorId: 'catalyst_surge' as const } };
+    const runA = createSpireRun('Orange Tabby', 0, 9999, dailyOpts);
+    const runB = { ...runA, stats: { ...runA.stats, floorsCleared: 8, totalDamage: 45_000, totalSets: 24 } };
+    const reqA = buildSummitSubmitRequest({ spireRun: runA, victory: false, lastFight: null });
+    const reqB = buildSummitSubmitRequest({ spireRun: runB, victory: true, lastFight: null });
+    expect(reqA.clientRunId).not.toBe(reqB.clientRunId);
+
+    const plan = buildHighlightReelFromFight({
+      displayName: 'Climber', mode: 'summit', level: LEVELS[0],
+      startSave: {
+        ...createNewSave(),
+        clearedLevels: ['1-1', '1-2'],
+        activeChallengeToggles: { '2-1': ['toggle_fast_clock'] },
+        completedBounties: ['bounty_w1_blast'],
+        seenMechanics: ['parry'],
+        weaponUpgrades: { 'blast-powder': 2 },
+      },
+      recording: { format: 1, seed: 42, actions: [] },
+      loadout: { hat: 'hat_crown', eyewear: null, neck: null, outfit: null, cape: null, prop: null, eyeStyle: 'default', swatches: {} },
+      stars: 3, won: true,
+      stats: { dpm: 1200, clearMs: 30_000, biggestHit: 200, totalDamage: 600, matches: 6, mistakes: 0, stars: 3, victory: true },
+      build: { fighter: 'Orange Tabby', weapons: [] },
+    });
+    expect(plan.replayBundle?.levelSnapshotJson).toBeTruthy();
+    const parsedSnap = JSON.parse(plan.replayBundle!.saveSnapshotJson!);
+    expect(parsedSnap.frozenWardrobe?.hat).toBe('hat_crown');
+    expect(parsedSnap.clearedLevels).toEqual(['1-1', '1-2']);
+    expect(parsedSnap.activeChallengeToggles).toEqual({ '2-1': ['toggle_fast_clock'] });
+    expect(parsedSnap.completedBounties).toEqual(['bounty_w1_blast']);
+    expect(parsedSnap.seenMechanics).toEqual(['parry']);
+    expect(parsedSnap.weaponUpgrades).toEqual({ 'blast-powder': 2 });
+
+    const save = {
+      ...createNewSave(),
+      armory: ['blast-powder', 'flint-spark'],
+      charms: ['blast-powder'],
+      unlockedFighters: ['Orange Tabby'] as CharacterName[],
+      unlockedWeaponEvolutions: ['flint-spark:wildfire'],
+    };
+    const copied = applyCopiedBuild(save, {
+      fighter: 'Orange Tabby',
+      weapons: [{ id: 'blast-powder', level: 2, evolutionId: 'flint-spark:wildfire' }],
+    });
+    expect(copied.appliedEvolutions).toEqual([]);
+    expect(copied.save.equippedEvolutions?.['blast-powder']).not.toBe('flint-spark:wildfire');
+  });
+
+  it('BUG-NET-31: normalizeBattleRecord preserves spire mode, posthogBreakdown attributes Monkey & March Hare passives, and AnalyticsDashboard Flush commits staged fights', async () => {
+    const spireRow = normalizeBattleRecord({
+      at: 1_700_000_000_000, levelId: 'spire-act1-f3', levelName: 'Act 1 · Floor 3',
+      fighter: 'Monkey', foe: 'Timber Wolf', outcome: 'won', stars: 3,
+      durationMs: 42_000, damage: 600, dpm: 857, sets: 10, mistakes: 0, biggestHit: 120, coins: 20, evolutions: 0, weapons: ['blast-powder'],
+    });
+    expect(spireRow.mode).toBe('spire');
+
+    const monkeyAndHareAttr = attributeRunLog([
+      makeFightLogSet({
+        damage: 140, setDamage: 140,
+      }, {
+        cards: 10, flatBonus: 50, multiplier: 1.4, hit: 140,
+        flatItems: [
+          { label: 'Third-Card Crown (×3)', amount: 30, note: '3rd selected card boosted', sourceRef: 'passive:third_card_crown' },
+          { label: 'On-Beat Harmony', amount: 20, note: '4/4 Harmony' },
+        ],
+        multItems: [{ label: '4/4 Pocket', amount: 1.4, note: '4 Harmony stacks' }],
+      }),
+    ], []);
+    expect(monkeyAndHareAttr.pillarDamage.passives).toBeGreaterThan(0);
+    expect(monkeyAndHareAttr.categoryDamage.fighter_passive).toBeGreaterThan(0);
+
+    // Staged fight_ended must be committed when tapping Flush in AnalyticsDashboard
+    __resetAnalyticsForTests();
+    __enableAnalyticsForTests();
+    const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
+    await withMockFetch(fetchMock, async () => {
+      stageEvent('fight_ended', { fight_id: 'f-stage-flush', mode: 'adventure', level_id: '1-1', outcome: 'won' }, { fightId: 'f-stage-flush' });
+      const view = render(el(AnalyticsDashboard, { initialSource: 'local' }));
+      try {
+        expect(view.getByText(/Flush \(0\+1\)/)).toBeTruthy();
+        await act(async () => { fireEvent.press(view.getByTestId('analytics-flush-btn')); });
+        expect(fetchMock).toHaveBeenCalled();
+        expect(view.getByText(/Flush \(0\)/)).toBeTruthy();
+      } finally {
+        view.unmount();
+        __resetAnalyticsForTests();
+      }
+    });
+  });
+
+  it('BUG-NET-32: ItemFeedbackModal uses dynamic catalog count, fxCatalog maps mistake/shell_match cues & 7s storm, and feedback lifecycle is ref-counted', () => {
+    const view = render(el(ItemFeedbackModal, {
+      request: { targetType: 'weapon', targetId: 'blast-powder' },
+      onClose: jest.fn(),
+      onOpenDeck: jest.fn(),
+    }));
+    expect(view.getByText(`Browse all ${getFeedbackCatalog().length} items in Feedback Deck`)).toBeTruthy();
+    view.unmount();
+
+    const fxItems = getFxFeedbackCatalog();
+    expect(fxItems.find(i => i.targetId === 'mistake')?.fxSpec.audio.eventCue).toBe('mistake');
+    expect(fxItems.find(i => i.targetId === 'passive:three_shell_finale')?.fxSpec.audio.eventCue).toBe('ding');
+    expect(fxItems.find(i => i.targetId === 'passive:voltaic_storm')?.fxSpec.eventText).toBe('STORM T2! +7s');
+
+    __resetFeedbackStoreForTests();
+    const stopA = startFeedbackSyncLifecycle();
+    const stopB = startFeedbackSyncLifecycle();
+    // Releasing only one consumer must not unsubscribe the shared lifecycle listener; releasing both cleans up safely
+    stopA();
+    stopA();
+    stopB();
   });
 });

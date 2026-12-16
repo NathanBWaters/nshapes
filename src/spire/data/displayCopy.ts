@@ -39,10 +39,10 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
   wandering_alchemist: {
     options: {
       elixir: {
-        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 base damage on every match.',
+        detail: 'Lose 1\u00A0♥ → Draft a Level 2 weapon & gain +2 base damage on every match.',
       },
       catalyst: {
-        detail: '+5s Evolution duration across the climb.',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +1 opening Board-Slot Power.',
       },
     },
   },
@@ -56,7 +56,7 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
     options: {
       fusion: {
         label: 'Transcribe Evolution Blueprints',
-        detail: '+6s Evolution duration across the climb.',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +10% Summit Resonance damage.',
       },
     },
   },
@@ -72,14 +72,17 @@ const EVENT_COPY_OVERRIDES: Readonly<Record<string, EventCopyOverride>> = {
       'Beams of orange, blue, and pink light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
     options: {
       prism_shard: {
-        detail: 'Gain +4 base damage on every match & +3s Evolution duration.',
+        detail: 'Gain +4 base damage on every match, +1 opening Board-Slot Power & +1 Evolution Lab (Evolutions power up faster).',
       },
     },
   },
   starlight_forge: {
     options: {
+      channel: {
+        detail: 'Pay 40 Coins → Upgrade a chosen weapon by +1 Level & gain +1 opening Board-Slot Power.',
+      },
       attune_cairn: {
-        detail: '+5s Evolution duration across the climb.',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +1 opening Board-Slot Power.',
       },
     },
   },
@@ -128,13 +131,13 @@ export const formatSpireEventOutcomeText = (
     case 'wandering_alchemist':
       text = text
         .replace('+2 Heavy Hitter base damage', '+2 base damage on every match')
-        .replace('+5s evolution duration!', 'timed Weapon Evolutions last +5s longer!');
+        .replace('+5s evolution duration!', 'Permanent Evolutions power up faster!');
       break;
     case 'gamblers_dice':
       text = text.replace('jackpot gold!', 'jackpot Coins!');
       break;
     case 'ancient_library':
-      text = text.replace('+6s evolution duration!', 'timed Weapon Evolutions last +6s longer!');
+      text = text.replace('+6s evolution duration!', 'Permanent Evolutions power up faster!');
       break;
     case 'bounty_camp':
       text = text
@@ -150,14 +153,15 @@ export const formatSpireEventOutcomeText = (
         .replace('+4 flat match damage instead!', '+4 base damage on every match instead!')
         .replace('+2 flat match damage instead!', '+4 base damage on every match instead!')
         .replace('+2 flat Set damage instead!', '+4 base damage on every match instead!')
-        .replace('+4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.', '+4 base damage on every match, +1 opening Board-Slot Power & +3s Evolution boost.')
-        .replace('+2 flat match damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution boost.')
-        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution boost.');
+        .replace('+4 flat match damage, +1 opening Board-Slot Power & +1 Evolution Lab!', '+4 base damage on every match, +1 opening Board-Slot Power & +1 Evolution Lab!')
+        .replace('+4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.', '+4 base damage on every match, +1 opening Board-Slot Power & +1 Evolution Lab!')
+        .replace('+2 flat match damage & +3s evolution duration.', '+4 base damage on every match & +1 Evolution Lab!')
+        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every match & +1 Evolution Lab!');
       break;
     case 'starlight_forge':
       text = text.replace(
         '(+5s evolution duration)!',
-        '— timed Weapon Evolutions last +5s longer!'
+        '— Permanent Evolutions power up faster!'
       );
       break;
     case 'echoing_cavern':
@@ -169,5 +173,5 @@ export const formatSpireEventOutcomeText = (
     default:
       break;
   }
-  return text;
+  return text.replace(/\bEvos\b/g, 'Evolutions');
 };

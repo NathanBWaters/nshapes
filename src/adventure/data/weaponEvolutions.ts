@@ -118,7 +118,7 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         ? `Make ${cond.target} Rainbow Matches in a row`
         : `Make ${cond.target} Rainbow Matches`;
     case 'board_geometry':
-      return `Make ${cond.target} matches in a single row`;
+      return `Make ${cond.target} matches in one row or column`;
     case 'trait_cycle':
       if (cond.attr === 'color') {
         return `Make an ${colorText('red', colorblind)}, ${colorText('green', colorblind)}, and ${colorText('purple', colorblind)} match`;
@@ -380,7 +380,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
     ["chroma-cascade", "Parry Refraction", "delapouite/sparkles",
       { kind: "trait_cycle", attr: "color" }, ["holo", "color_orange", "color_blue", "color_pink"], ["prism", "parries", "evolutions"],
       {
-        conditionText: "Match an Orange, Blue, and Pink match",
+        conditionText: "Make an Orange, Blue, and Pink match",
         difficultyTier: 3,
         ascensionTargetStep: 2,
         rules: [
@@ -765,7 +765,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Mirror Shard 4 times",
         conditionShort: "4 Mirror Matches",
-        tagline: "At 6+ total Board-Slot Power, drains it all for 2.5× damage and +30% future match damage per 10 power drained, then ends.",
+        tagline: "At 6+ total Board-Slot Power, drains it all for 2.5× that power in damage and +30% future match damage per 10 drained, then ends.",
         shortVerb: "1-shot: drain 6+ Slot Power for 2.5× & +30% per 10",
         oneShot: true,
         anti: ["board_power"],
@@ -2474,8 +2474,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       { kind: "board_state", check: "board_at_least", threshold: 12, setsRequired: 3 }, ["field_size", "board_power"], ["field_size", "evolutions"],
       {
         conditionShort: "3 matches on 12+ cards",
-        tagline: "Grows the board by 3 cards right away; every Card Lasso adds +2 Card Power to the board and +4 × {evo} damage.",
-        shortVerb: "Grow +3 cards; Lasso adds +2 Card Power & +4×{evo}",
+        tagline: "Grows the board by 3 cards right away; every Card Lasso adds +2 Card Power to the board, and matches on 12+ cards add +4 × {evo}.",
+        shortVerb: "Grow +3 cards; Lasso +2 Power & 12+ cards +4×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 4 }, target: "damage" },
         openingEffects: [{ do: "growBoard", count: 3 }],
@@ -2512,8 +2512,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Bowling Ball 3 times",
         conditionShort: "3 Bowling lines",
-        tagline: "Every Bowling Ball hit also fires a cross laser across the lane and adds +5 × {evo} damage on blasts.",
-        shortVerb: "Bowling fires cross laser & adds +5×{evo}",
+        tagline: "Every Bowling Ball hit fires a column laser down the lane, and every match adds +5 × {evo} damage.",
+        shortVerb: "Bowling fires column laser; +5×{evo} damage",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
         rules: [
@@ -2529,7 +2529,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Bowling Ball 3 times",
         conditionShort: "3 Bowling lines",
-        tagline: "Bowling Ball ignites 2 cards down the lane on every strike or spare, and every match adds +5 × {evo} burn power.",
+        tagline: "Bowling Ball ignites 2 cards down the lane on every strike or spare, and every match adds +5 × {evo} damage.",
         shortVerb: "Bowling ignites 2 cards; +5×{evo} damage",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
@@ -2561,7 +2561,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Board Pendulum 3 times",
         conditionShort: "3 Pendulum swings",
-        tagline: "Each Pendulum swing adds +2 seconds on the clock and adds +5 × {evo} damage while swinging.",
+        tagline: "Each Pendulum swing adds +2 seconds on the clock, and every match adds +5 × {evo} damage.",
         shortVerb: "Pendulum adds +2s & +5×{evo} damage",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
@@ -2579,7 +2579,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionText: "Trigger Board Pendulum 3 times",
         conditionShort: "3 Pendulum swings",
         tagline: "Every Pendulum swing blasts a full row, deals +10 damage, and stamps +2 permanent Board-Slot Power, plus +7 × {evo}.",
-        shortVerb: "Swing blasts row, +10 dmg, +2 Slot Power & +7×{evo}",
+        shortVerb: "Swing blasts row, +10, +2 Slot Power & +7×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 7 }, target: "damage" },
         rules: [
@@ -2594,7 +2594,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       { kind: "clean_streak", target: 5 }, ["echoes"], ["streaks", "echoes", "evolutions"],
       {
         conditionShort: "5 clean matches",
-        tagline: "Every 2nd Pendulum swing fires a free Echo Match, and every match adds +5 × {evo} damage.",
+        tagline: "Every 2nd Pendulum swing fires a bonus Echo Match, and every match adds +5 × {evo} damage.",
         shortVerb: "Every 2nd swing triggers Echo; +5×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
@@ -2649,7 +2649,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Long Shot 4 times",
         conditionShort: "4 Long Shot matches",
-        tagline: "Grows the board by 2 cards and every 3rd Long Shot fires a free Echo Match, plus +5 × {evo} on 12+ boards.",
+        tagline: "Grows the board by 2 cards and every 3rd Long Shot fires a bonus Echo Match, plus +5 × {evo} on 12+ boards.",
         shortVerb: "Grow +2; every 3rd Long Shot Echoes & +5×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
@@ -2730,7 +2730,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Drop cards with Falling Tiles 4 times",
         conditionShort: "4 Gravity drops",
-        tagline: "Every 2nd Gravity drop blasts 2 cards at the bottom to pull the whole board down, plus +6 × {evo} damage.",
+        tagline: "Every 2nd Gravity drop blasts 2 random cards to pull the board down, plus +6 × {evo} damage.",
         shortVerb: "Every 2nd drop blasts 2 cards; +6×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
@@ -2785,7 +2785,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionShort: "3 matches on 9 or fewer cards",
         anti: ["field_size"],
-        tagline: "On 9 or fewer cards, every match gains +1 Overshield every 3rd match and doubles damage via ×1.25 per {evo}.",
+        tagline: "Board Wipes blast 3 random cards; on 9 or fewer cards, every 3rd match grants +1 Overshield and multiplies damage by ×1.25 per {evo}.",
         shortVerb: "9 or fewer cards: Overshield/3rd & ×1.25/{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "exp", base: 1.25 }, target: "mult" },
@@ -2857,7 +2857,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Match the Giant Card 5 times",
         conditionShort: "5 Giant Cards matched",
-        tagline: "Blasts 4 random cards, triggers a free Echo Match, and makes all future matches deal ×1.25 damage, then ends.",
+        tagline: "Blasts 4 random cards, triggers a bonus Echo Match, and makes all future matches deal ×1.25 damage, then ends.",
         shortVerb: "1-shot: blast 4, Echo & future matches ×1.25",
         oneShot: true,
         rules: [
@@ -2885,7 +2885,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       { kind: "color_set", color: "any_same", target: 4 }, ["board_power", "echoes"], ["color_orange", "color_blue", "color_pink", "evolutions"],
       {
         conditionShort: "4 same-color matches",
-        tagline: "Every 3rd Paint Splash fires a free Echo Match, and same-color matches add +6 × {evo} damage.",
+        tagline: "Every 3rd Paint Splash fires a bonus Echo Match, and same-color matches add +6 × {evo} damage.",
         shortVerb: "Every 3rd Paint triggers Echo; same-color +6×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
@@ -2952,7 +2952,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       { kind: "clean_streak", target: 4 }, ["shields", "hazards"], ["streaks", "evolutions"],
       {
         conditionShort: "4 clean matches",
-        tagline: "Every 3rd Neat Cluster cleanses a hazard and grants +1 Overshield, while clean streaks add +5 × {evo} damage.",
+        tagline: "Every 3rd Neat Cluster cleanses a hazard and grants +1 Overshield, and a 3+ clean streak adds +5 × {evo} damage.",
         shortVerb: "3rd Cluster cleanses + Overshield; +5×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
@@ -3007,7 +3007,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Trigger Polar Opposites 4 times",
         conditionShort: "4 Polar Opposites",
-        tagline: "Fires a cross laser for +50 damage, triggers a free Echo Match, and boosts future matches by ×1.35, then ends.",
+        tagline: "Fires a cross laser for +50 damage, triggers a bonus Echo Match, and boosts future matches by ×1.35, then ends.",
         shortVerb: "1-shot: cross laser +50, Echo & future ×1.35",
         oneShot: true,
         rules: [
@@ -3057,7 +3057,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionText: "Match a Crowned card 4 times",
         conditionShort: "4 Crowned matches",
-        tagline: "Every Crowned match adds +1.5 seconds and every 4th triggers a free Echo Match, plus +4 × {evo} damage.",
+        tagline: "Every Crowned match adds +1.5 seconds and every 4th triggers a bonus Echo Match, plus +4 × {evo} damage.",
         shortVerb: "Crown +1.5s & Echo/4th; +4×{evo}",
         ascensionTargetStep: 4,
         evoScaling: { formula: { kind: "mul", coeff: 4 }, target: "damage" },
@@ -3110,8 +3110,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionShort: "Match 3 Holo cards",
         anti: ["holo"],
-        tagline: "Drains all Holo cards on board for +30 damage, +12 coins, and ×1.20 future damage each, then ends.",
-        shortVerb: "1-shot: drain all Holo for +30 & ×1.20 each",
+        tagline: "Drains all Holo cards on board for +30 damage and +20% future damage each, plus +12 coins, then ends.",
+        shortVerb: "1-shot: drain all Holo (+30 & +20% each) +12 coins",
         oneShot: true,
         rules: [
           { trigger: { on: "set" }, when: [{ kind: "holoOnBoardAtLeast", n: 1 }], effects: [{ do: "drainHolo", count: "all", damageEach: 30, fightMultEach: 0.2 }, { do: "coins", amount: 12 }, { do: "endEvolution" }], callout: "GOLDEN OMELET!" },

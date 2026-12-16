@@ -206,4 +206,27 @@ describe('Highlight Reel Curation & Unified Real-React HighlightReelModal', () =
     expect(fxClock.slow).toBe(prevSlow);
     jest.useRealTimers();
   });
+
+  it('HighlightReelModal does not auto-POST to server clip renderer on open even with autoRecord=true and keeps Share Link inside a wrapping footer', () => {
+    const prevFetch = globalThis.fetch;
+    const fetchMock = jest.fn(async () => new Response('error code: 1042', { status: 404 }));
+    (globalThis as { fetch?: typeof fetch }).fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const { level, save, run, recording, submitReq } = recordFight(1337, 6, 900);
+      const plan = buildHighlightReelFromFight({
+        displayName: 'TestPilot', mode: 'adventure', level, run, startSave: save, recording,
+        replayId: 'REEL42', stars: 3, won: true, stats: submitReq.stats, build: submitReq.build,
+      });
+
+      const view = render(<HighlightReelModal visible plan={plan} autoRecord onClose={jest.fn()} />);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(view.queryByTestId('highlight-reel-status')).toBeNull();
+      expect(view.getByTestId('highlight-reel-save-video')).toBeTruthy();
+      expect(view.getByTestId('highlight-reel-directors-cut')).toBeTruthy();
+      expect(view.getByTestId('replay-theater-share-link')).toBeTruthy();
+      view.unmount();
+    } finally {
+      (globalThis as { fetch?: typeof fetch }).fetch = prevFetch;
+    }
+  });
 });

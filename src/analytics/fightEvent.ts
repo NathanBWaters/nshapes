@@ -124,7 +124,7 @@ export const fightEventProps = (
     foe_hp_left: Math.max(0, Math.round(run.foeHp)), foe_max_hp: run.foeMaxHp, foe_hp_pct_left: foeHpPctLeft,
     close_call: (record.outcome === 'won' && run.hearts !== null && run.hearts <= 1) || (record.outcome === 'lost' && foeHpPctLeft <= 0.15),
     died_with_hints: record.outcome === 'lost' && (run.stats.hints ?? 0) > 0,
-    helped_sets: tape.recording.actions.filter(x => 'a' in x && x.a.type === 'MATCH' && x.a.hinted === true).length,
+    helped_sets: (tape.recording.actions ?? []).filter(x => Boolean(x) && typeof x === 'object' && 'a' in x && x.a?.type === 'MATCH' && x.a.hinted === true).length,
     hints_used: run.roundStats?.hintsUsed ?? 0, coins: record.coins, evolutions: record.evolutions,
     evolutions_forged: run.forgedEvolutions ?? [], equipped_evolutions: equippedEvolutions,
     weapon_evos_triggered: { ...(run.fightMetrics?.weaponEvos ?? {}) }, waves_reached: run.wave, xp_level: 0,

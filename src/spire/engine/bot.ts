@@ -493,7 +493,7 @@ export const simulateSpireClimb = (o: {
         }
       }
       if (run.event?.pendingForge) {
-        const target = bestForgeTarget(run);
+        const target = bestForgeTarget(run) ?? run.weapons[0];
         if (target) run = optimizeBeltOrder(resolveEventPendingForge(run, target));
       }
       run = leaveEvent(run);

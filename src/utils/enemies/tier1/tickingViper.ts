@@ -16,7 +16,7 @@ export function createTickingViper(): EnemyInstance {
       legacyName: 'Ticking Viper',
       icon: 'lorc/snake',
       tier: 1,
-      description: 'One card has 15s countdown; match or lose 1 ♥',
+      description: 'One card has 15s countdown; match or lose 1 Heart',
       defeatConditionText: 'Match the countdown card in time',
     },
     [{ behavior: CountdownEffect, config: { countdownMs: 15000 } }],

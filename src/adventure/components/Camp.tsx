@@ -22,6 +22,7 @@ import { band, sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
@@ -209,6 +210,11 @@ const Camp: React.FC<Props> = ({
 
   useEffect(() => { setTab(initialTab ?? null); }, [initialTab]);
   useEffect(() => { setHighlightBountyId(initialBountyId ?? null); }, [initialBountyId]);
+  useAndroidBackHandler(() => {
+    if (settingsOpen) { setSettingsOpen(false); return true; }
+    if (tab === 'armory' && armoryFocus) { setArmoryFocus(null); return true; }
+    return false;
+  }, settingsOpen || (tab === 'armory' && Boolean(armoryFocus)));
   useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') band.playScreenMusic('camp');
     return () => {
@@ -452,7 +458,7 @@ const Camp: React.FC<Props> = ({
               </TouchableOpacity>
             )}
             {tab === 'fighters' || !save.coinsUnlocked ? (
-              <View testID="camp-stars" style={st.starPill}><CraftIcon name="star" size={14} /><Text style={st.starPillText}>{totalStars(save)}★</Text></View>
+              <View testID="camp-stars" style={st.starPill}><CraftIcon name="star" size={14} /><Text style={st.starPillText}>{totalStars(save)}</Text></View>
             ) : (
               <SpotlightTarget id="workshop:coins" enabled={tab === 'workshop'}><CoinPill coins={save.coins} compact /></SpotlightTarget>
             )}
@@ -504,7 +510,7 @@ const Camp: React.FC<Props> = ({
                 <PopIn delay={staggerDelay(4, 6, STAGGER.card)} style={st.hubTileWrap}>
                   <View style={st.styleTileHost}>
                     <WashiTape variant="gold" angle={12} width={38} height={11} opacity={0.86} style={st.styleTileTape} />
-                    <TactileSpringPressable testID="camp-open-style-store" onPress={() => { sfx('confirm'); openStyleStore(save.selectedFighter); }} pressScale={BTN_PRESS.scale} pressTranslateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel={`Open Style Store for ${save.selectedFighter}`} style={st.hubTile}>
+                    <TactileSpringPressable testID="camp-open-style-store" onPress={() => { sfx('confirm'); openStyleStore(save.selectedFighter, { unlockedFighters: save.unlockedFighters }); }} pressScale={BTN_PRESS.scale} pressTranslateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel={`Open Style Store for ${save.selectedFighter}`} style={st.hubTile}>
                       <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth} />
                       <View style={[st.hubIconPlate, st.styleStoreIconPlate]}><CraftIcon name="jester" size={28} sticker /></View>
                       <Text style={st.hubTitle} numberOfLines={1}>Style</Text>
@@ -594,7 +600,7 @@ const Camp: React.FC<Props> = ({
                                   <CraftIcon name="target" size={17} /><Text numberOfLines={1} style={st.styleBtnText}>Tutorial</Text>
                                 </StitchedButton>
                               )}
-                              <StitchedButton testID={`camp-style-${f.name}`} variant="cream" size="md" onPress={() => { sfx('click'); openStyleStore(f.name); }} accessibilityLabel={`Open Style Store for ${f.name}`} style={{ flex: 1 }}>
+                              <StitchedButton testID={`camp-style-${f.name}`} variant="cream" size="md" onPress={() => { sfx('click'); openStyleStore(f.name, { unlockedFighters: save.unlockedFighters }); }} accessibilityLabel={`Open Style Store for ${f.name}`} style={{ flex: 1 }}>
                                 <CraftIcon name="jester" size={18} /><Text numberOfLines={1} style={st.styleBtnText}>Style</Text>
                               </StitchedButton>
                             </View>
@@ -1190,9 +1196,9 @@ const st = StyleSheet.create({
   hubSub: { ...TABULAR, fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16, flexShrink: 1 },
   hubSubLocked: { color: '#5A4A3A' },
   dock: { position: 'relative', borderTopLeftRadius: 18, borderTopRightRadius: 18, borderTopWidth: 2, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream, paddingTop: 6, maxHeight: '50%', overflow: 'hidden', ...PAPER_SHADOW.lg },
-  dockTopChrome: { ...ROW, justifyContent: 'center', paddingHorizontal: 14, paddingBottom: 4, minHeight: 26 },
+  dockTopChrome: { ...ROW, justifyContent: 'center', paddingHorizontal: 14, paddingTop: 4, paddingBottom: 6, minHeight: 34 },
   dockHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: PAPER.kraftDark },
-  dockClose: { ...CENTER, position: 'absolute', right: 12, top: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderColor: PAPER.kraftRim },
+  dockClose: { ...CENTER, position: 'absolute', right: 12, top: 2, width: 28, height: 28, borderRadius: 14, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderColor: PAPER.kraftRim },
   dockCloseText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontSize: 12 },
   dockScroll: { maxHeight: 356 },
   dockBody: { paddingHorizontal: 14, paddingBottom: 10, gap: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },

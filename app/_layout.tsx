@@ -9,7 +9,7 @@ import { WardrobeProvider, useWardrobe } from "@/context/WardrobeContext";
 import { FeedbackProvider } from "@/feedback/FeedbackContext";
 import { SpotlightAppProvider } from "@/spotlight";
 import { EvoCounterExplainerProvider } from "@/adventure/components/EvoCounterExplainer";
-import AppErrorBoundary from "@/components/AppErrorBoundary";
+import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { RewardsStudioHost } from "@/dev/RewardsStudioHost";
 import { LazyModalBoundary } from "@/utils/lazySplit";
 import { LazyStyleStoreModal } from "@/utils/lazyRegistry";

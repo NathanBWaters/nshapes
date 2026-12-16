@@ -16,7 +16,6 @@ import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
 import {
   currentDimensionStep,
-  dimensionMultiplier,
   effectiveDimensions,
   setAdvancesDimensionGate,
 } from './dimensions';
@@ -130,6 +129,7 @@ const goalsForChallenge = (s: RunState, c: ChallengeDef): Goal[] => {
     return ENEMY_GOALS.filter(([re]) => re.test(text)).map(([, goal]) => goal);
   }
   if (c.kind === 'fullHearts') return s.roundStats.damageReceived === 0 ? ['fullHearts'] : [];
+  if (c.kind === 'noMistakes') return s.mistakes === 0 ? ['noMistakes'] : [];
   if (c.kind === 'colorSweep') return (challengeCount(s, c) ?? 0) < 3 ? ['colorSweep'] : [];
   if (c.kind === 'shapeSweep') return (challengeCount(s, c) ?? 0) < 3 ? ['shapeSweep'] : [];
   if (!('n' in c) || c.n === undefined) return [];
@@ -254,6 +254,15 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   }
 
   const preppedEvos = prepSetAdvancingEvos(s.weaponEvolutions);
+  const hasRainbowConflictEvo = Boolean(
+    preppedEvos &&
+      !activeChallenges.some(c => c.kind === 'rainbows') &&
+      preppedEvos.some(
+        e =>
+          e.tracker.phase === 'charging' &&
+          (e.cond.kind === 'trait_cycle' || e.cond.kind === 'exact_diff_traits')
+      )
+  );
   const growthMask = activeSetGrowthMask(s);
   const slotsBuf: [number, number, number] = [-1, -1, -1];
 
@@ -376,7 +385,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     turtleSlot !== null &&
     turtleMisses >= 2 &&
     turtleDmg > 0 &&
-    turtleDmg * 2 * dimensionMultiplier(s) >= s.foeHp;
+    Math.round(turtleDmg * 2) * (s.foe.getStatModifiers().pointsMultiplier || 1) >= s.foeHp;
   const hasEmberPassive = s.passives.includes('crucible_blaze');
   const hasEmberOnBoard = hasEmberPassive && s.board.some(isCardEmber);
   const hasLadderPassive = s.passives.includes('chromatic_ladder');
@@ -556,9 +565,9 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       const avgRow = (Math.floor(Math.max(0, slotsBuf[0]) / 3) + Math.floor(Math.max(0, slotsBuf[1]) / 3) + Math.floor(Math.max(0, slotsBuf[2]) / 3)) / 3;
       score += avgRow * 3;
     }
-    if (paintHeld) {
+    if (paintHeld && s.attributes.includes('color')) {
       const concrete = set.filter(c => !c.isWild);
-      if (concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color)) score += 12;
+      if (concrete.length > 0 && concrete.every(c => c.color === concrete[0].color)) score += 12;
     }
     if (neatHeld && areSlotsCluster(slotsBuf, s.board.length)) {
       score += 18 * surgeMult;
@@ -590,7 +599,9 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     if (growthMask !== 0 && setMatchesGrowthMask(s, set, slotsBuf, s.attributes, growthMask)) score += 6;
     if (preppedEvos) {
       const evoHits = scorePreppedSetEvos(s, set, slotsBuf, linkedSlots, preppedEvos);
-      if (evoHits > 0) score += evoHits * 9;
+      if (evoHits > 0) {
+        score += evoHits * 9 + (hasRainbowConflictEvo && needRainbowScore && !rainbow(set) ? 4 : 0);
+      }
     }
     if (needRainbowScore && rainbow(set)) {
       score += 11 * surgeMult;
@@ -926,10 +937,13 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       (s.hintCooldownMs ?? 0) <= 0 &&
       !uiMods.disableManualHint &&
       !stormNeedsUnhinted;
-    const hintsLeftChallenge = activeChallengesOf(s).find(
+    const activeChs = activeChallengesOf(s);
+    const hasNoHintsChallenge = activeChs.some(c => c.kind === 'noHints');
+    const hintsLeftChallenge = activeChs.find(
       (c): c is Extract<ChallengeDef, { kind: 'hintsLeft' }> => c.kind === 'hintsLeft'
     );
-    const conserveHints = hintsLeftChallenge !== undefined && s.stats.hints <= hintsLeftChallenge.n;
+    const conserveHints =
+      hasNoHintsChallenge || (hintsLeftChallenge !== undefined && s.stats.hints <= hintsLeftChallenge.n);
     const hintEagerness =
       (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints')
         ? bot.hintEagerness * 0.5
@@ -948,6 +962,10 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       !hinted && canContraband && rng.next() < (bot.name === 'novice' ? 0.5 : 0.75);
     const bold = forgeContraband;
     if (bold) think *= 0.78;
+    // Panda at 1 heart: real players verify cards slightly more carefully to protect their final heart
+    // (applied BEFORE urgent parry/inactivity/storm rush clamps so Panda never multiplies parryLeft past expiry)
+    const pandaAtOneHeart = s.passives.includes('last_stand') && s.hearts === 1;
+    if (pandaAtOneHeart) think *= 1.12;
     let rushed = false;
     const limit = inactivityLimit(s);
     if (limit !== null) {
@@ -977,7 +995,15 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       if (s.passive.viperFlurryStep === 0) {
         viperPreSpotted = false;
         const curSets = allSets(s.board, s.attributes, canMatchLockedCurse(s));
-        if (curSets.length >= 2) {
+        const urgentThreat =
+          (s.parry?.phase === 'windup' && s.parry.msLeft <= 4500) ||
+          s.board.some(
+            c =>
+              (c.hasCountdown && (c.countdownTimer ?? 99) <= 5) ||
+              (c.hasBomb && (c.bombTimer ?? 99) <= 5) ||
+              (c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 4500)
+          );
+        if (curSets.length >= 2 && !urgentThreat) {
           if (!s.parry || s.parry.phase !== 'windup') {
             think += Math.max(2.2, baseThink * 0.55);
             if (think < 4.8 && rng.next() < 0.45) {
@@ -990,7 +1016,8 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         }
       } else if (s.passive.viperFlurryStep === 1) {
         const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
-        const preSpotChance = bot.name === 'novice' ? 0.6 : bot.name === 'expert' ? 0.92 : 0.84;
+        const basePreSpot = bot.name === 'novice' ? 0.6 : bot.name === 'expert' ? 0.92 : 0.84;
+        const preSpotChance = s.hearts !== null && s.hearts <= 2 ? Math.max(basePreSpot, 0.94) : basePreSpot;
         if (viperPreSpotted && think > chainSec && rng.next() < preSpotChance) {
           think = Math.max(1, Math.min(2, chainSec));
         } else if (think > chainSec && !hinted && !conserveHints && canHint) {
@@ -1047,9 +1074,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         think = Math.max(think, (s.parry.msLeft - 2500) / 1000);
       }
     }
-    // Panda at 1 heart: real players verify cards slightly more carefully to protect their final heart
-    const pandaAtOneHeart = s.passives.includes('last_stand') && s.hearts === 1;
-    if (pandaAtOneHeart) think *= 1.12;
     const ticks = Math.max(1, Math.round(think));
     for (let i = 0; i < ticks && s.status === 'playing'; i++) s = runReducer(s, { type: 'TICK', ms: 1000 });
     if (s.status !== 'playing') continue;

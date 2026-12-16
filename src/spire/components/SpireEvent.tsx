@@ -64,7 +64,7 @@ const SpireEvent: React.FC<Props> = ({
   return (
     <View style={spireUiStyles.rootWalnut} testID="spire-event">
       <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubBg} slice={NB3_SUMMIT_SLICES.hubBg.slice} edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth} />
-      <ScrollView ref={eventScrollRef} contentContainerStyle={st.body}>
+      <ScrollView ref={eventScrollRef} style={spireUiStyles.flexOne} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero>
           <View style={st.storyTapeHost}>
             <WashiTape variant="lavender" angle={18} width={44} height={14} style={st.storyTapeTR} />

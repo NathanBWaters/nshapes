@@ -139,6 +139,32 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
     expect(seen[0].body.fps).toBe(60);
   });
 
+  it('replaces raw Cloudflare error code 1042 / HTTP 404 / HTML 502 responses with friendly copy', async () => {
+    const cf1042 = await renderAndDeliverServerClip(
+      { replayBundle: { recordingJson: '{}', saveSnapshotJson: '{}' }, format: 'vertical' },
+      {
+        serverBaseUrl: 'https://api.trioevo.com',
+        skipDelivery: true,
+        fetchImpl: (async () => new Response('error code: 1042', { status: 404, headers: { 'Content-Type': 'text/plain' } })) as unknown as typeof fetch,
+      },
+    );
+    expect(cf1042.ok).toBe(false);
+    expect(cf1042.message).not.toMatch(/1042|error code/i);
+    expect(cf1042.message).toMatch(/Share Link/i);
+
+    const html502 = await renderAndDeliverServerClip(
+      { replayBundle: { recordingJson: '{}', saveSnapshotJson: '{}' }, format: 'vertical' },
+      {
+        serverBaseUrl: 'https://api.trioevo.com',
+        skipDelivery: true,
+        fetchImpl: (async () => new Response('<!DOCTYPE html><html><body>502 Bad Gateway</body></html>', { status: 502 })) as unknown as typeof fetch,
+      },
+    );
+    expect(html502.ok).toBe(false);
+    expect(html502.message).not.toMatch(/<!DOCTYPE|502|Gateway/i);
+    expect(html502.message).toMatch(/Share Link/i);
+  });
+
   it('encodes stereo 48kHz PCM WAV headers and samples cleanly for ffmpeg AAC muxing', () => {
     const fakeBuf = {
       numberOfChannels: 2,

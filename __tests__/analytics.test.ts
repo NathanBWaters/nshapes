@@ -10,6 +10,7 @@ import { getLevel } from '@/adventure/data/levels';
 import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
 import { FightRecorder, replayFight } from '@/adventure/engine/replay';
 import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
+import { allSets } from '@/adventure/engine/sets';
 
 jest.mock('@/utils/storage', () => {
   const mem = new Map<string, string>();
@@ -112,7 +113,8 @@ describe('fight_ended event', () => {
     let s = createRun(level, save, { seed: 4 });
     // (1-2 plays on the nine cards of two traits: any three of one colour are a Set)
     const play = (hinted: boolean) => {
-      const cards = s.board.filter(c => c.color === 'red').slice(0, 3);
+      const cards = allSets(s.board, s.attributes)[0];
+      expect(cards).toBeDefined();
       const match = { type: 'MATCH' as const, cards, rewards: cards.map(baseCardReward), hinted };
       rec.record(match, s);
       s = runReducer(s, match);

@@ -38,11 +38,14 @@ const SpireHeader: React.FC<Props> = ({
   const ultraNarrow = winW > 0 && winW < 360;
   const compact = winW > 0 && winW < 420;
   const synergyCount = summarizeBeltSynergies(run.weapons).length;
+  const floorPart = run.floor <= 0
+    ? 'Start'
+    : ultraNarrow ? `Fl ${run.floor}` : `Floor ${run.floor}`;
   const floorLabel = ultraNarrow
-    ? `${run.endless ? 'E' : 'A'}${run.act} · F${run.floor}`
+    ? `${run.endless ? 'End ' : 'A'}${run.act} · ${floorPart}`
     : compact
-      ? `${run.endless ? 'End' : 'Act'} ${run.act} · F${run.floor}`
-      : `${run.endless ? `Endless Act ${run.act}` : `Act ${run.act}`} · Floor ${run.floor}`;
+      ? `${run.endless ? `End ${run.act}` : `Act ${run.act}`} · ${floorPart}`
+      : `${run.endless ? `Endless Act ${run.act}` : `Act ${run.act}`} · ${floorPart}`;
   const gearLabel = ultraNarrow ? `${run.weapons.length}/${MAX_SUMMIT_WEAPONS}` : `Gear ${run.weapons.length}/${MAX_SUMMIT_WEAPONS}`;
   const avatarSize = ultraNarrow ? 26 : compact ? 30 : 32;
   const hpPct = Math.max(0, Math.min(100, (run.hearts / Math.max(1, run.maxHearts)) * 100));
@@ -76,7 +79,7 @@ const SpireHeader: React.FC<Props> = ({
             small
             onPress={onExitToMenu}
             style={[st.roundPaperBtn, compact && st.iconBtnCompact, ultraNarrow && st.iconBtnUltra]}
-            hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+            hitSlop={{ top: 4, bottom: 2, left: 4, right: 4 }}
             accessibilityLabel="Save and return to menu"
             accessibilityRole="button"
           >
@@ -152,7 +155,7 @@ const SpireHeader: React.FC<Props> = ({
             small
             onPress={onToggleAudio}
             style={[st.roundPaperBtn, compact && st.iconBtnCompact, ultraNarrow && st.iconBtnUltra, audioSfxOnly && st.audioBtnSfxOnly, audioAllOff && st.audioBtnMuted]}
-            hitSlop={{ top: 7, bottom: 7, left: 7, right: 7 }}
+            hitSlop={{ top: 4, bottom: 2, left: 4, right: 4 }}
             accessibilityLabel={audioLabel}
             accessibilityRole="button"
           >

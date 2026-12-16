@@ -1,4 +1,4 @@
-/** Declarative Spotlight Coach Catalog — single source of truth for all 43 guided walkthroughs. */
+/** Declarative Spotlight Coach Catalog — single source of truth for all 42 guided walkthroughs. */
 import type { IconName } from '@/components/Icon';
 import type {
   Cutout, SpotlightCategory, SpotlightMode, SpotlightStepSpec, SpotlightTourId, SpotlightTourSpec,
@@ -43,7 +43,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   // A. COMBAT GUIDES (Board visible -> Fighter stays TOP-LEFT, pauses fight)
   combat('combat_first_battle', 100, 'First Battle Basics', 'Introduces the foe HP bar right after you land your first match.',
     step('foe-bar', 'combat:foe-bar', 'YOUR GOAL', 'lorc/crossed-swords', 'Knock Out the Foe!',
-      'Tap any 3 matching cards anywhere on the board (not in a row!) — drop the foe’s HP to zero to win!'), ['adventure']),
+      'Tap any 3 matching cards anywhere on the board (not in a row!) — drop the foe’s health to zero to win!'), ['adventure']),
   combat('combat_hearts_and_goals', 90, 'Hearts & Challenges', 'Explains Hearts (lives) and the Optional Challenge star chip.', [
     step('hearts', 'combat:hearts', 'NEW RULE', 'lorc/heart-inside', 'Watch Your Hearts!',
       'A wrong 3-card pick now costs 1 Heart. If your Hearts hit 0, the fight ends!', { mood: 'anticipation', ctaLabel: 'Next', cutout: PILL }),
@@ -56,11 +56,11 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   combat('combat_counter_bar', 98, 'Counter & Parry Bar', 'Freezes battle on the first incoming enemy attack to teach Countering and Perfect Gold-Zone Counters.', [
     step('windup', 'combat:parry-bar', 'COUNTER BAR', 'lorc/shield-reflect', 'Incoming Enemy Attack!',
       'When this bar fills up, the foe strikes! Make the match shown here BEFORE it fills to COUNTER!', { mood: 'anticipation', ctaLabel: 'Perfect Counter?', cutout: PILL7 }),
-    step('perfect-zone', 'combat:parry-bar', 'PERFECT COUNTER', 'lorc/sword-clash', 'Gold Zone = Huge Explosion!',
+    step('perfect-zone', 'combat:parry-bar', 'GOLD COUNTER', 'lorc/sword-clash', 'Gold Zone = Huge Explosion!',
       'Match in the gold zone for a PERFECT COUNTER — shattering the bar for massive burst damage!', { mood: 'streak', ctaLabel: 'Ready!', cutout: PILL7 }),
   ]),
   combat('combat_counter_specific', 96, 'Specific Counter-Parry', 'Explains foes that require a specific color, shape, or Rainbow match to counter, plus the +3s Stall rule.',
-    step('specific', 'combat:parry-bar', 'SPECIFIC COUNTER', 'lorc/sword-clash', 'Make the Requested Match!',
+    step('specific', 'combat:parry-bar', 'COUNTER RULE', 'lorc/sword-clash', 'Make the Requested Match!',
       'Check the label — make THAT kind of match to shatter the attack! None on board? Any match stalls +3s.', { mood: 'anticipation', cutout: PILL7 })),
   combat('combat_pinata_card', 95, 'Sticky Piñata Card', 'Freezes battle on the first Sticky Piñata card to explain matching it twice to crack it open.',
     step('pinata-card', 'combat:card-marked', 'NEW PIÑATA', 'delapouite/pinata', 'Party Time: Crack the Piñata!',
@@ -96,7 +96,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     step('surge-bar', 'combat:surge-bar', 'SHADING SURGE', 'lorc/crystal-bars', '4th Trait Active: Shading!',
       'Fill style (solid, striped, open) is a 4th trait for a few seconds — tougher matches, huge bonus damage!', { mood: 'streak', ctaLabel: 'Bring it on!', cutout: PILL })),
   combat('combat_evolution_charging', 86, 'Charging Weapon Evolutions', 'Highlights the evolution progress meter on a weapon slot mid-fight.',
-    step('evo-meter', 'combat:weapon-evolving', 'EVOLUTION METER', 'lorc/crystal-shine', 'Weapon Charging an Evolution!',
+    step('evo-meter', 'combat:weapon-evolving', 'EVOLVING!', 'lorc/crystal-shine', 'Weapon Charging an Evolution!',
       'See the meter under this weapon? Finish its mini-goal (tap weapon to check!) to EVOLVE it!', { mood: 'curious', ctaLabel: 'Awesome!', cutout: { shape: 'rounded', padding: 7, radius: 12 } })),
   combat('combat_evolution_ignited', 97, 'Evolution Awakened!', 'Explains what happens when a Weapon Evolution ignites on the belt.',
     step('evo-live', 'combat:weapon-evolved', 'EVOLVED!', 'lorc/crystal-shine', 'Weapon Evolution Awakened!',
@@ -111,7 +111,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     step('score-bar', 'combat:score-bar', 'DAMAGE BAR', 'lorc/crossed-swords', 'Your Damage Bar',
       'Your match plus any Bomb or weapon blasts add up right here so you see the total damage!', { cutout: R10 })),
   combat('combat_score_modal', 75, 'Damage Breakdown Modal', 'Introduces tapping the Damage Bar around 1-5 (once the player has more weapons) to inspect every bonus.',
-    step('score-modal', 'combat:score-bar', 'DAMAGE BREAKDOWN', 'lorc/crossed-swords', 'Tap for Full Damage Breakdown!',
+    step('score-modal', 'combat:score-bar', 'DAMAGE DETAILS', 'lorc/crossed-swords', 'Tap for Full Damage Breakdown!',
       'Now that you have more weapons firing together, tap this Damage Bar (or ?) anytime to pause and inspect every bonus!', { cutout: R10 })),
   combat('combat_inactivity_bar', 91, 'Restless Enemy Meter', 'Explains the impatience bar under restless foes’ HP bar that punishes idling too long.',
     step('idle-bar', 'combat:inactivity-bar', 'STAY MOVING!', 'lorc/stopwatch', 'Restless Foe — Keep Matching!',
@@ -128,7 +128,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
       'Visit Camp anytime to spend Coins at the Workshop and upgrade your Weapons!', { mood: 'curious', cutout: R14, optional: true }),
   ]),
   adv('adv_camp_nudge', 93, 'Time to Visit Camp!', 'Points to the Camp button on the map right after Coins & Workshop unlock.',
-    step('camp-btn', 'map:camp-btn', 'COINS & WORKSHOP!', 'lorc/campfire', 'Spend Your Coins at Camp!',
+    step('camp-btn', 'map:camp-btn', 'COINS & CAMP!', 'lorc/campfire', 'Spend Your Coins at Camp!',
       'You unlocked Coins and the Workshop! Visit Camp anytime to power up your Weapons and spend Coins.', { cutout: R14 })),
   adv('adv_level_preview', 84, 'Pre-Fight Briefing', 'Explains the pre-fight briefing card and how to view an interactive example.',
     step('preview-lesson', 'preview:lesson', 'WHAT’S NEW', 'lorc/open-book', 'Check What’s New First',
@@ -166,7 +166,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     step('fighters', 'spire:setup-fighters', 'STARFALL SUMMIT', 'delapouite/falling-star', 'Welcome to Starfall Summit!',
       'Every climb starts fresh! Browse Fighters to compare their Hearts, Coins, and starter Weapon — then start whenever you’re ready.', { ctaLabel: 'Browse Fighters', cutout: R14 })),
   spire('spire_map_intro', 94, 'Summit Map & Gear', 'Explains carry-over Hearts, picking glowing rooms, and inspecting Weapons & Evolutions.', [
-    step('header-stats', 'spire:header-stats', 'CARRY-OVER HEARTS', 'lorc/heart-inside', 'Hearts Carry Between Fights!',
+    step('header-stats', 'spire:header-stats', 'CARRY HEARTS', 'lorc/heart-inside', 'Hearts Carry Between Fights!',
       'Keep an eye on your Hearts & Coins — visit Campfires to heal, and pick any glowing room at the bottom!', { mood: 'curious', ctaLabel: 'Next' }),
     step('build-btn', 'spire:build-btn', 'YOUR GEAR', 'lorc/crystal-shine', 'Inspect Your Weapons & Evolutions',
       'Tap Gear up top anytime to inspect your Weapons, Synergies, and any Evolutions unlocked from Elites!', { cutout: PILL }),

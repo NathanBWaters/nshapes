@@ -40,7 +40,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'absorb',
         label: 'Absorb the Core',
-        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +3s Evolution duration.',
+        detail: 'Lose 1\u00A0♥ → Draft a Level 2 weapon & gain +1 Evolution Lab (Permanent Evolutions power up faster).',
         minHearts: 2,
         tone: 'bold',
       },
@@ -142,7 +142,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'catalyst',
         label: 'Pocket the Resonance Flask',
-        detail: '+5s Evolution duration across the climb.',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +1 opening Board-Slot Power.',
         tone: 'neutral',
       },
     ],
@@ -214,8 +214,8 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       },
       {
         id: 'fusion',
-        label: 'Transcribe Overdrive Schematics',
-        detail: '+6s Evolution duration across the climb.',
+        label: 'Transcribe Evolution Blueprints',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +10% Summit Resonance damage.',
         tone: 'safe',
       },
       {
@@ -289,7 +289,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'attune',
         label: 'Attune Your Belt',
-        detail: 'Upgrade TWO random held weapons by +1 Level, take 1 ♥ recoil.',
+        detail: 'Upgrade TWO random held weapons by +1 Level, take 1\u00A0♥ recoil.',
         minHearts: 2,
         needsWeapon: true,
         tone: 'bold',
@@ -297,13 +297,13 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'prism_shard',
         label: 'Harvest a Prism Shard',
-        detail: 'Gain +4 Heavy Hitter base damage & +3s Evolution duration.',
+        detail: 'Gain +4 base damage on every match, +1 opening Board-Slot Power & +1 Evolution Lab (Evolutions power up faster).',
         tone: 'safe',
       },
       {
         id: 'bask',
         label: 'Bask in Warm Light',
-        detail: '+1 Max Heart & Heal +1 ♥.',
+        detail: '+1 Max Heart & Heal +1\u00A0♥.',
         tone: 'neutral',
       },
     ],
@@ -319,7 +319,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'channel',
         label: 'Channel the Cairn (40 coins)',
-        detail: 'Pay 40 coins → Upgrade a chosen weapon by +1 Level & gain +2s Evolution duration.',
+        detail: 'Pay 40 coins → Upgrade a chosen weapon by +1 Level & gain +1 opening Board-Slot Power.',
         minCoins: 40,
         needsWeapon: true,
         tone: 'bold',
@@ -327,7 +327,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'attune_cairn',
         label: 'Draw Starfall Sparks',
-        detail: '+5s Evolution duration across the climb.',
+        detail: '+1 Evolution Lab (Permanent Evolutions power up faster) & +1 opening Board-Slot Power.',
         tone: 'safe',
       },
       {

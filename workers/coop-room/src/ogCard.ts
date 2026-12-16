@@ -23,9 +23,11 @@ export function renderReplayOgSvg(replay: SocialReplayResponse): string {
   const headline = escXml(formatModeHeadline(replay));
   const player = escXml(safeDisplayNameForViewer(replay.displayName));
   const foe = escXml(replay.build.foeName ? `vs ${replay.build.foeName}` : replay.stats.victory ? 'VICTORY' : 'RUN REPLAY');
-  const starCount = Math.max(0, Math.min(3, replay.stats.stars));
+  const safeStars = Number.isFinite(replay.stats.stars) ? Math.max(0, Math.round(replay.stats.stars)) : 0;
+  const maxStars = Math.max(3, Math.min(5, safeStars));
+  const starCount = Math.max(0, Math.min(maxStars, safeStars));
   const stars = replay.mode === 'adventure'
-    ? '★'.repeat(starCount) + '☆'.repeat(3 - starCount)
+    ? '★'.repeat(starCount) + '☆'.repeat(maxStars - starCount)
     : replay.stats.victory ? 'SUMMIT CONQUERED' : `ACT ${replay.stats.act ?? 1} · FLOOR ${replay.stats.floorsCleared ?? 1}`;
 
   const statCards = (

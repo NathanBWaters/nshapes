@@ -123,7 +123,10 @@ export const movers = (now: Snapshot, before: Snapshot): { key: string; before: 
   Object.keys(now)
     .filter(k => before[k] !== undefined && Math.abs(now[k] - before[k]) / Math.max(0.01, before[k]) > T.moverShare)
     .map(k => ({ key: k, before: before[k], now: now[k] }))
-    .sort((a, b) => Math.abs(b.now / b.before - 1) - Math.abs(a.now / a.before - 1));
+    .sort(
+      (a, b) =>
+        Math.abs(b.now / Math.max(0.01, b.before) - 1) - Math.abs(a.now / Math.max(0.01, a.before) - 1)
+    );
 
 const VERDICT_TEXT: Record<VerdictKind, string> = {
   overpowered: 'Overpowered', underpowered: 'Underpowered', passenger: 'Passenger (rarely does anything)',
@@ -139,7 +142,7 @@ export const renderMarkdown = (r: BalanceReport, moved: ReturnType<typeof movers
     '## Summary', '',
     ...mdTable(['Measure', 'Now', 'Target'], [
       ['Weapons that earn their slot in a real build (viable pool)', pct(r.summary.viablePool), `≥ ${pct(T.viablePool)}`],
-      ['Top picks (add at least 65% of what the strongest weapon adds)', `${r.summary.topPicks.length}: ${r.summary.topPicks.join(', ')}`, `≥ ${T.topPicksAtLeast}`],
+      [`Top picks (add at least ${Math.round((1 - T.topPickWithin) * 100)}% of what the strongest weapon adds)`, `${r.summary.topPicks.length}: ${r.summary.topPicks.join(', ')}`, `≥ ${T.topPicksAtLeast}`],
       ['Mean level-1 weapon, early game', preX(r.summary.soloEarlyMean), `≥ ${preX(T.soloEarlyMean)}`],
       ['Mean Set pre-multiplier base damage share', pct(r.summary.meanBaseDamageShare), `≥ ${pct(T.baseDamageShare[0])}`],
       ...(r.evolutions.length ? [
@@ -161,8 +164,8 @@ export const renderMarkdown = (r: BalanceReport, moved: ReturnType<typeof movers
       ])
     ),
     ...(r.evolutions.length ? [
-      '', '## Per-Weapon Timed Evolutions (192)', '',
-      'Total Lift = weapon with evolution on ÷ evolutions off. Rule Lift = real evolution rules ÷ blank evolution chassis (+18 burst / +8 base / +0.20× additive only). Triggers = mean ignitions per fight.', '',
+      '', `## Per-Weapon Evolutions (${r.evolutions.length})`, '',
+      'Total Lift = weapon with evolution on ÷ evolutions off. Rule Lift = real evolution rules ÷ blank evolution chassis. Triggers = mean ignitions per fight.', '',
       ...mdTable(
         ['Evolution', 'Weapon (Slot)', 'Condition', 'Total Lift', 'Rule Lift', 'Triggers/fight', 'Firings/fight'],
         [...r.evolutions].sort((a, b) => b.ruleLift - a.ruleLift).map(e => [

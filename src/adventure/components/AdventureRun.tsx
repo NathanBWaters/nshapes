@@ -24,6 +24,7 @@ import type { WardrobeLoadout } from '@/rig/types';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -1326,7 +1327,7 @@ const AdventureRun: React.FC<Props> = ({
   const hasHotPotatoCard = useMemo(() => run.board.some(c => !!c.hot), [run.board]);
   const potatoAtMs = hasHotPotatoCard && run.gear.potatoAtMs > 0 ? run.gear.potatoAtMs : undefined;
   const hasTimedGambleCard = useMemo(() =>
-    run.board.some(c => c.thornAt !== undefined || c.fuseAt !== undefined || c.cursedUntil !== undefined || c.fogFlipAt !== undefined || c.emberUntil !== undefined || c.ashUntil !== undefined || c.veiledFlashUntilMs !== undefined || (!!c.hot && run.gear.potatoAtMs > 0)),
+    run.board.some(c => c.thornAt !== undefined || c.fuseAt !== undefined || c.cursedUntil !== undefined || c.fogFlipAt !== undefined || c.emberUntil !== undefined || (Boolean(c.isDud) && c.ashUntil !== undefined) || c.veiledFlashUntilMs !== undefined || (!!c.hot && run.gear.potatoAtMs > 0)),
     [run.board, run.gear.potatoAtMs]
   );
   const gambleClockMs = hasTimedGambleCard ? Math.floor(run.elapsedMs / 500) * 500 : null;
@@ -1491,7 +1492,7 @@ const AdventureRun: React.FC<Props> = ({
 
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused;
   const keyboardBoardBlocked =
-    ended || spotlightFrozen || Boolean(run.caged) || Boolean(defeatOverlay) || defeatFreezeActive ||
+    ended || isReplay || isFeedbackOpen || spotlightFrozen || Boolean(run.caged) || Boolean(defeatOverlay) || defeatFreezeActive ||
     Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || Boolean(tip) || Boolean(fx.cutIn) || run.status === 'intermission';
 
   useKeyboardNav({
@@ -1505,10 +1506,26 @@ const AdventureRun: React.FC<Props> = ({
   });
   const closeMismatchKey = () => { sfx('click'); dismissFirstMismatch(); };
   const closeTipKey = () => { sfx('click'); setTips(q => q.slice(1)); };
-  useKeyboardNav({ enabled: Boolean(firstMismatchCards), priority: KEY_PRIORITY.MODAL, onConfirm: closeMismatchKey, onCancel: closeMismatchKey });
-  useKeyboardNav({ enabled: Boolean(tip) && !ended && !paused && !firstMismatchCards && !activeExamplesGuide, priority: KEY_PRIORITY.MODAL, onConfirm: closeTipKey, onCancel: closeTipKey });
-  useKeyboardNav({ enabled: inspectorOpen && !paused, priority: KEY_PRIORITY.MODAL, onCancel: () => { setInspect(null); setHudInspect(null); } });
-  useKeyboardNav({ enabled: paused && !settingsOpen, priority: KEY_PRIORITY.MODAL, onCancel: () => setPaused(false) });
+  useKeyboardNav({ enabled: Boolean(firstMismatchCards) && !isReplay, priority: KEY_PRIORITY.MODAL, onConfirm: closeMismatchKey, onCancel: closeMismatchKey });
+  useKeyboardNav({ enabled: Boolean(tip) && !ended && !isReplay && !paused && !firstMismatchCards && !activeExamplesGuide, priority: KEY_PRIORITY.MODAL, onConfirm: closeTipKey, onCancel: closeTipKey });
+  useKeyboardNav({ enabled: (Boolean(inspect) || Boolean(hudInspect)) && !paused && !evoExplainerPaused && !isReplay, priority: KEY_PRIORITY.MODAL, onCancel: () => { setInspect(null); setHudInspect(null); } });
+  useKeyboardNav({ enabled: paused && !settingsOpen && !isReplay, priority: KEY_PRIORITY.MODAL, onCancel: () => setPaused(false) });
+
+  useAndroidBackHandler(() => {
+    if (evoExplainerPaused || isFeedbackOpen) return false;
+    if (settingsOpen) { setSettingsOpen(false); return true; }
+    if (inspect) { setInspect(null); return true; }
+    if (hudInspect) { closeHudInspect(); return true; }
+    if (firstMismatchCards) { dismissFirstMismatch(); return true; }
+    if (tip) { setTips(q => q.slice(1)); return true; }
+    if (activeExamplesGuide) { dismissExamplesGuide(); return true; }
+    if (activePatternNudge) { dismissPatternNudge(); return true; }
+    if (paused) { setPaused(false); return true; }
+    if (!ended && !defeatOverlay && !defeatFreezeActive && !fx.cutIn && !spotlightFrozen) {
+      setPaused(true);
+    }
+    return true;
+  }, !isReplay);
 
   const effectiveMistakeNote = mistakeCards && mistakeCards.length === 3 ? explainInvalidPick(mistakeCards, run.attributes, run.fighter, colorblind) : mistakeNote;
   const surgeGuidedCount = (seenCoach.current.has(COACH_KEYS.surgeGuided1) ? 1 : 0) + (seenCoach.current.has(COACH_KEYS.surgeGuided2) ? 1 : 0);
@@ -1694,7 +1711,7 @@ const AdventureRun: React.FC<Props> = ({
   const foeTalking = !!foeSpeechText && !explaining && !ended;
   const holdTransientBubble = compactStage && (fx.busy || fx.beats.length > 0) && !foeTalking && !explaining && coachKind !== 'lesson' && coachKind !== 'rescue';
 
-  const remarkVisible = appActive && remark !== null && coachText === remark && !ended && !halted && !holdTransientBubble && (isWide || !foeTalking);
+  const remarkVisible = appActive && remark !== null && coachText === remark && !ended && !halted && !holdTransientBubble && !foeTalking;
   useEffect(() => {
     if (!remarkVisible || !remark) return;
     const text = remark;
@@ -1726,9 +1743,7 @@ const AdventureRun: React.FC<Props> = ({
   ) : null;
   const coachBubble = spotlight?.isActive || isReplayClean || Boolean(activeExamplesGuide) || Boolean(activePatternNudge)
     ? null
-    : isWide && !isShortLandscape && fighterBubbleNode && foeBubbleNode
-      ? <View style={st.dualSpeechRow} pointerEvents="box-none"><View style={st.dualSpeechHalf}>{fighterBubbleNode}</View><View style={st.dualSpeechHalf}>{foeBubbleNode}</View></View>
-      : (foeBubbleNode ?? fighterBubbleNode);
+    : (foeBubbleNode ?? fighterBubbleNode);
 
   const hasRichResources = (showPassivesHud && run.passives.length > 0) || totalOvershields > 0 || run.features.has('coins') || run.features.has('hints') || sacrificeUnlocked;
   const hasResourceRow = run.movesLeft !== null || practice || secondsLeft !== null || hasRichResources;
@@ -1779,6 +1794,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [openItemFeedback, save.equippedEvolutions, save.selectedFighter, chrome, level.id, run.weapons, run.totalDamage]);
 
   const usePortrait4Band = !isWide;
+  const isUltraNarrowPortrait = usePortrait4Band && stage.w > 0 && stage.w < 360;
   const showChallenge = !practice && !chrome?.statusBanner && level.id !== '1-1';
   const collapseChallengeToTopBar = showChallenge && compactBoardRows && allGoalsSettled;
   const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows);
@@ -1786,7 +1802,7 @@ const AdventureRun: React.FC<Props> = ({
   const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const stageHeroPassives = usePortrait4Band && !coopSession && !fighterTutorial && showPassivesHud ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id)) : [];
   const overflowPassives = usePortrait4Band && showPassivesHud ? (coopSession || fighterTutorial ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id))) : [];
-  const portraitRightReserve = usePortrait4Band ? (run.features.has('hints') ? 54 : 0) + (sacrificeUnlocked ? 76 : 0) + (showCoinsHud && run.coins > 0 ? 48 : 0) : 0;
+  const portraitRightReserve = usePortrait4Band ? (run.features.has('hints') ? 60 : 0) + (sacrificeUnlocked ? (isUltraNarrowPortrait ? 52 : 100) : 0) + (showCoinsHud && run.coins > 0 ? 54 : 0) + 12 : 0;
   const showPortraitActionDock = usePortrait4Band && (hasBeltDock || run.features.has('hints') || sacrificeUnlocked || (showCoinsHud && run.coins > 0));
   const showPortraitOverflowRow = usePortrait4Band && (overflowPassives.length > 0 || (Boolean(coopSession) && totalOvershields > 0) || hasAnySynergyItems);
   const beltReservedRightPx = usePortrait4Band
@@ -1953,7 +1969,7 @@ const AdventureRun: React.FC<Props> = ({
             >
               <CraftIcon name="recycle" size={13} />
               <Text style={st.sacrificeText} numberOfLines={1}>
-                {sacrificeOnCooldown ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED') : 'SWAP 1♥'}
+                {sacrificeOnCooldown ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED') : isUltraNarrowPortrait ? '1♥' : 'SWAP 1♥'}
               </Text>
             </TouchableOpacity>
           </SpotlightTarget>
@@ -2103,11 +2119,19 @@ const AdventureRun: React.FC<Props> = ({
             <TouchableOpacity testID="run-foe-inspect" onPress={() => openHudInspect({ kind: 'foe' })} hitSlop={{ top: 6, bottom: 2, left: 2, right: 2 }}
               style={st.foeNameTap} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect foe: ${run.foeName}`}>
               <Text style={[st.foeName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{run.foeName}</Text>
-              {level.isBoss && <Text style={st.bossTag}>BOSS</Text>}
-              {level.foes.length > 1 && <Text style={st.wave}>{usePortrait4Band ? `W${run.wave + 1}/${level.foes.length}` : `Wave ${run.wave + 1}/${level.foes.length}`}</Text>}
+              {level.isBoss && (
+                <View style={[st.bossTag, usePortrait4Band && st.bossTagCompact]}>
+                  <Text style={[st.bossTagText, usePortrait4Band && st.bossTagTextCompact]}>BOSS</Text>
+                </View>
+              )}
+              {level.foes.length > 1 && (
+                <View style={st.waveWrap}>
+                  <Text style={st.wave}>{usePortrait4Band ? `W${run.wave + 1}/${level.foes.length}` : `Wave ${run.wave + 1}/${level.foes.length}`}</Text>
+                </View>
+              )}
             </TouchableOpacity>
             <View style={st.hudTopRight}>
-              {!replayDriver?.highlightBadge && (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (
+              {!replayDriver?.highlightBadge && (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (!isUltraNarrowPortrait || (run.evoCounter ?? 0) > 0) && (
                 <EvoHudPill count={run.evoCounter ?? 0} compact highlightPulse={(run.evoCounter ?? 0) > 0}
                   onPress={() => openEvoExplainer({ fighter: run.fighter, evoCounter: run.evoCounter ?? 0 })} />
               )}
@@ -2125,7 +2149,7 @@ const AdventureRun: React.FC<Props> = ({
                 challengeInTopBar ? (
                   <SpotlightTarget id="combat:goal-chip">
                     <CompactChallengePill text={formatChallengeText(challenge.text, colorblind)} met={challenge.met} failed={challenge.failed}
-                      isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} />
+                      isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} ultraCompact={isUltraNarrowPortrait} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} />
                   </SpotlightTarget>
                 ) : (
                   <SpotlightTarget id="combat:goal-chip">
@@ -2229,7 +2253,7 @@ const AdventureRun: React.FC<Props> = ({
             {coopToast && !ended && (
               <View pointerEvents="none" style={st.coopToastWrap} testID="coop-callout-toast">
                 <View style={st.coopToastPill}>
-                  <Icon name="lorc/two-shadows" size={10} color="#0F766E" noShadow />
+                  <CraftIcon name="people" size={11} />
                   <Text style={st.coopToastText} numberOfLines={1}>{coopToast}</Text>
                 </View>
               </View>
@@ -2238,7 +2262,19 @@ const AdventureRun: React.FC<Props> = ({
               <View style={[st.stageSpeechOverlay, !isWide && !foeTalking && st.stageSpeechOverlayClearSun]} pointerEvents="box-none">{coachBubble}</View>
             )}
             {compactStage && usePortrait4Band && coachBubble && (
-              <View style={[st.compactBubbleOverlay, { left: fighterSize + 10, right: foeSize + 10 }]} pointerEvents="box-none">{coachBubble}</View>
+              <View
+                style={[
+                  st.compactBubbleOverlay,
+                  {
+                    left: fighterSize + (foeTalking && !coopSession && (run.hearts !== null || stageHeroPassives.length > 0 || totalOvershields > 0) ? (isUltraNarrowPortrait ? 38 : 64) : 10),
+                    right: foeSize + 10,
+                    alignItems: foeTalking ? 'flex-end' : 'center',
+                  },
+                ]}
+                pointerEvents="box-none"
+              >
+                {coachBubble}
+              </View>
             )}
             <View style={st.stageFloor}>
               <View style={coopSession ? st.stageHeroesGroup : undefined}>
@@ -2364,8 +2400,8 @@ const AdventureRun: React.FC<Props> = ({
                   </>
                 ) : hasUnifiedDamageSurge ? (
                   <View style={st.statusParryRow}>
-                    {renderScoreBar(false, true, { flex: 1.38, minWidth: 0 })}
-                    <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.92, minWidth: 0 }}>
+                    {renderScoreBar(false, true, { flex: 1.5, minWidth: 0 })}
+                    <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.84, minWidth: 0 }}>
                       <SurgeBar surge={run.surge!} active={ticking} nextTrait={surgeNextTrait} stepMultiplier={surgeStepMult} compact effects={effects} />
                     </SpotlightTarget>
                   </View>
@@ -2395,13 +2431,13 @@ const AdventureRun: React.FC<Props> = ({
                 ) : (
                   <>
                     {hasResourceRow && (
-                      <View style={[st.resourceRow, isShortLandscape && st.resourceRowWrap]}>
-                        <View style={[st.resourceLeft, isShortLandscape && st.resourceLeftWrap]}>
+                      <View style={[st.resourceRow, st.resourceRowWrap]}>
+                        <View style={[st.resourceLeft, st.resourceLeftWrap]}>
                           {renderTimeAndMoves(false)}
                           {showPassivesHud && renderPassiveChips(run.passives, false, false)}
                           {renderShieldChip(false, false)}
                         </View>
-                        <View style={[st.resourceRight, isShortLandscape && st.resourceRightWrap]}>
+                        <View style={[st.resourceRight, st.resourceRightWrap]}>
                           {renderActionControls(false)}
                         </View>
                       </View>
@@ -2659,13 +2695,19 @@ const AdventureRun: React.FC<Props> = ({
         onClose: () => setPaused(false),
         backdropTestID: 'pause-backdrop',
         backdropLabel: 'Resume fight',
+        panelExtraStyle: isShortLandscape ? st.panelCompactLandscape : undefined,
         children: (
           <>
-            <PaperTitle text="PAUSED" size="md" color={PAPER.ink} style={st.pauseTitleWrap} />
-            <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
+            <PaperTitle text="PAUSED" size={isShortLandscape ? 'sm' : 'md'} color={PAPER.ink} style={st.pauseTitleWrap} />
+            <Text style={[st.panelSub, { fontSize: scaleText(isShortLandscape ? 12.5 : 14, textScale) }]} numberOfLines={1}>
               {chrome?.pauseSubtitle ?? (fighterTutorial ? `${fighterTutorial} Tutorial · Practice Dummy` : `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`)}
             </Text>
-            <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              style={[st.panelScroll, { maxHeight: Math.max(96, modalMaxH - (isShortLandscape ? 148 : 196)) }]}
+              contentContainerStyle={[st.panelScrollContent, isShortLandscape && st.panelScrollContentCompact]}
+              bounces={false}
+              showsVerticalScrollIndicator={isShortLandscape}
+            >
               {showDamageHud && (run.totalDamage > 0 || run.biggestHit > 0 || run.matches > 0) && (
                 <View style={st.pauseStatsRow} testID="pause-battle-summary">
                   <View style={st.pauseStatPill} testID="pause-total-damage"><CraftIcon name="swords" size={14} /><Text style={st.pauseStatText}>{run.totalDamage} damage</Text></View>
@@ -2686,20 +2728,20 @@ const AdventureRun: React.FC<Props> = ({
               <Btn testID="pause-spotlight-guide" small variant="secondary" icon="lorc/light-bulb" label="Explain what’s on screen" onPress={() => { setPaused(false); replayRelevantCombatGuide(); }} />
               <PauseAudioPills onOpenAllSettings={() => setSettingsOpen(true)} />
               {onToggleEffects && <Btn testID="toggle-effects" small variant="secondary" label={effects ? 'Effects: on' : 'Effects: off'} onPress={onToggleEffects} />}
-              {chrome?.allowRestart !== false && <Btn testID="pause-restart" label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />}
+              {!isShortLandscape && chrome?.allowRestart !== false && <Btn testID="pause-restart" label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />}
               {practice ? (
                 <>
-                  <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
+                  {!isShortLandscape && <Btn testID="pause-done" label="Done practicing" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />}
                   <Text style={st.panelHint}>Practice only: nothing here is banked, and nothing is lost.</Text>
                 </>
               ) : !chrome?.quitLabel && !isMapAndCampUnlocked(startSave) && level.id === '1-1' ? (
                 <>
-                  {onExitToMenu && <Btn testID="pause-main-menu" label="Back to menu" variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onExitToMenu(runRef.current, recordingOf()); }} />}
+                  {!isShortLandscape && onExitToMenu && <Btn testID="pause-main-menu" label="Back to menu" variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onExitToMenu(runRef.current, recordingOf()); }} />}
                   <Text style={st.panelHint}>Restart deals a fresh board — nothing is lost.</Text>
                 </>
               ) : (
                 <>
-                  <Btn testID="pause-retreat" label={chrome?.quitLabel ?? (isMapAndCampUnlocked(startSave) ? 'Retreat to map' : 'Back to briefing')} variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }} />
+                  {!isShortLandscape && <Btn testID="pause-retreat" label={chrome?.quitLabel ?? (isMapAndCampUnlocked(startSave) ? 'Retreat to map' : 'Back to briefing')} variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }} />}
                   <Text style={st.panelHint}>
                     {chrome?.quitHint ?? (startSave.coinsUnlocked ? 'Retreating forfeits this attempt (if you made 5+ matches, you keep 50% of coins earned this fight).' : 'Leaving forfeits this attempt.')}
                   </Text>
@@ -2713,7 +2755,37 @@ const AdventureRun: React.FC<Props> = ({
                 </Text>
               )}
             </ScrollView>
-            <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
+            {isShortLandscape ? (
+              <View style={st.pauseFooterRow}>
+                {chrome?.allowRestart !== false && (
+                  <View style={st.pauseFooterSlot}>
+                    <Btn testID="pause-restart" small label={practice ? 'Start over' : 'Restart'} variant="secondary" onPress={() => { setPaused(false); onRestart(runRef.current, recordingOf()); }} />
+                  </View>
+                )}
+                {practice ? (
+                  <View style={st.pauseFooterSlot}>
+                    <Btn testID="pause-done" small label="Done" variant="secondary" onPress={() => { setPaused(false); leavePractice(); }} />
+                  </View>
+                ) : !chrome?.quitLabel && !isMapAndCampUnlocked(startSave) && level.id === '1-1' ? (
+                  onExitToMenu ? (
+                    <View style={st.pauseFooterSlot}>
+                      <Btn testID="pause-main-menu" small label="Menu" variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onExitToMenu(runRef.current, recordingOf()); }} />
+                    </View>
+                  ) : null
+                ) : (
+                  <View style={st.pauseFooterSlot}>
+                    <Btn testID="pause-retreat" small label={chrome?.quitLabel ?? 'Retreat'} variant="secondary" onPress={() => { setPaused(false); band?.cushion?.(2.2); onQuit(runRef.current, recordingOf()); }} />
+                  </View>
+                )}
+                <View style={st.pauseFooterPrimary}>
+                  <Btn testID="pause-resume" small label="Resume" onPress={() => setPaused(false)} />
+                </View>
+              </View>
+            ) : (
+              <View style={st.pauseFooterWrap}>
+                <Btn testID="pause-resume" label="Resume" onPress={() => setPaused(false)} />
+              </View>
+            )}
           </>
         ),
       })}
@@ -2836,7 +2908,10 @@ const st = StyleSheet.create({
   topClockPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2.5, minWidth: 42, height: 21, paddingHorizontal: 6, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1.25, borderBottomWidth: 2, borderColor: PAPER.kraftDark, flexShrink: 0, ...PAPER_SHADOW.sm },
   topClockText: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   topClockTextWarn: { color: PAPER.crimsonDark },
-  bossTag: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK, backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, overflow: 'hidden' },
+  bossTag: { backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, paddingVertical: 0.5, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  bossTagCompact: { paddingHorizontal: 4, paddingVertical: 0.5 },
+  bossTagText: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK },
+  bossTagTextCompact: { fontSize: 9.5, letterSpacing: 0.5 },
   collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
   statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.2, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1 },
   statusPillText: { ...TABULAR_SM, flexShrink: 1, fontWeight: '800', color: INK },
@@ -2877,6 +2952,7 @@ const st = StyleSheet.create({
   youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream },
   youTagText: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.7, color: COLORS.tealSurface },
   foeName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: INK, flexShrink: 1 },
+  waveWrap: { flexShrink: 0 },
   wave: { fontWeight: '900', fontSize: 11, color: PAPER.inkMuted, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
   idleTrack: { height: 6, borderRadius: 3, backgroundColor: '#EEE', overflow: 'hidden', position: 'relative' },
   idleFill: { ...StyleSheet.absoluteFillObject, backgroundColor: COLORS.impactOrange, transformOrigin: 'left center' },
@@ -2984,9 +3060,15 @@ const st = StyleSheet.create({
   panelWrap: { width: '100%', maxWidth: 424, flexShrink: 1 },
   frameOuter: { width: '100%' },
   panel: { width: '100%', padding: 16, gap: 10, overflow: 'hidden' },
+  panelCompactLandscape: { paddingHorizontal: 14, paddingVertical: 10, gap: 6 },
   pauseTitleWrap: { alignSelf: 'center', zIndex: 2 },
-  panelScroll: { flexShrink: 1, minHeight: 0, zIndex: 2 },
-  panelScrollContent: { gap: 10 },
+  panelScroll: { flexShrink: 1, minHeight: 0, zIndex: 2, overflow: 'hidden' },
+  panelScrollContent: { gap: 10, paddingBottom: 4 },
+  panelScrollContentCompact: { gap: 7, paddingBottom: 6 },
+  pauseFooterWrap: { position: 'relative', zIndex: 5, paddingTop: 2 },
+  pauseFooterRow: { position: 'relative', zIndex: 5, flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 2 },
+  pauseFooterSlot: { flex: 1, minWidth: 0 },
+  pauseFooterPrimary: { flex: 1.25, minWidth: 0 },
   panelSub: { fontSize: 14, color: PAPER.inkMuted, textAlign: 'center', fontWeight: '700', zIndex: 2 },
   panelHint: { fontSize: 12, color: PAPER.inkMuted, opacity: 0.8, textAlign: 'center' },
   pauseStatsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },

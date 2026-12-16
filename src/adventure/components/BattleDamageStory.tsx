@@ -415,7 +415,8 @@ const BattleDamageStory: React.FC<Props> = ({
               const cleanSourceName = formatSourceName(src.name);
               const rowDisplayName = src.kind === 'evolution' && weaponObj ? `${weaponObj.name} · ${cleanSourceName}` : cleanSourceName;
               const kindLabel = isSlotPower ? 'SLOT POWER' : src.id === 'bonus:holo' ? 'HOLO' : src.id === 'bonus:synergy' || src.id.startsWith('synergy:') ? 'SYNERGY' : (KIND_TAG[src.kind] ?? 'BONUS');
-              const hitText = selectedSource ? `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${selectedWeapon ? Math.round(selectedSource.share * 100) : Math.max(1, Math.round(selectedSource.share * 100))}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.` : '';
+              const selectedSharePct = selectedSource ? (selectedSource.share > 0 ? Math.max(1, Math.round(selectedSource.share * 100)) : 0) : 0;
+              const hitText = selectedSource ? `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${selectedSharePct}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.` : '';
 
               return (
                 <View key={src.id} style={st.list} testID={`${testID}-item-${idx}`}>
@@ -470,7 +471,7 @@ const BattleDamageStory: React.FC<Props> = ({
                           allEvolutionsUnlocked={allEvolutionsUnlocked}
                           evolutionUnlockContext={evolutionUnlockContext}
                           beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
-                          badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.round(selectedSource.share * 100)}% Damage`}
+                          badge={selectedSource === story.sources[0] ? 'Top Hit' : `${selectedSharePct}% Damage`}
                           result={{ text: hitText, share: selectedSource.share }}
                         />
                       ) : (

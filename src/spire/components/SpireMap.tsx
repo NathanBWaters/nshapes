@@ -83,7 +83,7 @@ const ROW_H = 92;
 const TOP_PAD = 42;
 const BOSS_ROW_EXTRA = 34;
 const SCROLL_HEADER_LEAD = 58;
-const SCROLL_PAD_BOTTOM = 62;
+const SCROLL_PAD_BOTTOM = 84;
 
 function formatCoopVotePrompt(v: SpireCoopMapVotes): string {
   const isSquad = (v.totalPlayers ?? 2) > 2;
@@ -150,6 +150,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   const didInitialScrollRef = useRef(false);
   const lastActRef = useRef(run.map.act);
   const [canvasW, setCanvasW] = useState(340);
+  const [canvasTopY, setCanvasTopY] = useState(SCROLL_HEADER_LEAD);
   const [viewH, setViewH] = useState(0);
   const [bossModalOpen, setBossModalOpen] = useState(false);
   const { map } = run;
@@ -171,15 +172,15 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
 
   useEffect(() => {
     if (viewH <= 0) return;
-    const contentH = SCROLL_HEADER_LEAD + totalH + SCROLL_PAD_BOTTOM;
+    const contentH = canvasTopY + totalH + SCROLL_PAD_BOTTOM;
     const maxScroll = Math.max(0, contentH - viewH);
-    const desiredBottom = SCROLL_HEADER_LEAD + centerY(targetRow) + (targetRow === 0 ? 104 : Math.round(viewH * 0.35));
+    const desiredBottom = canvasTopY + centerY(targetRow) + (targetRow === 0 ? 104 : Math.round(viewH * 0.35));
     const minScrollForTarget = Math.max(0, desiredBottom - viewH);
     let snappedY = Math.min(minScrollForTarget, maxScroll);
     for (let r = map.rows - 1; r >= 0; r--) {
       const isRowBoss = r === map.rows - 1;
-      const rowTileTop = SCROLL_HEADER_LEAD + centerY(r) - (isRowBoss ? 35 : 27);
-      const prevRowBottom = r + 1 < map.rows ? SCROLL_HEADER_LEAD + centerY(r + 1) + (r + 1 === map.rows - 1 ? 46 : 38) : 0;
+      const rowTileTop = canvasTopY + centerY(r) - (isRowBoss ? 35 : 27);
+      const prevRowBottom = r + 1 < map.rows ? canvasTopY + centerY(r + 1) + (r + 1 === map.rows - 1 ? 46 : 38) : 0;
       const cleanGapY = Math.max(0, rowTileTop - 16, prevRowBottom > 0 ? prevRowBottom + 12 : 0);
       if (cleanGapY >= minScrollForTarget && cleanGapY <= maxScroll) {
         snappedY = cleanGapY;
@@ -192,7 +193,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
     lastActRef.current = map.act;
     scrollRef.current?.scrollTo({ y: snappedY, animated: shouldAnimate });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewH, map.act, map.rows, targetRow, reducedMotion]);
+  }, [viewH, canvasTopY, map.act, map.rows, targetRow, reducedMotion]);
 
   const nodeById = useMemo(() => new Map(map.nodes.map(n => [n.id, n])), [map.nodes]);
   const bossEncounter = map.nodes.find(n => n.kind === 'boss')?.encounter ?? null;
@@ -287,7 +288,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 <SpireTactilePressable
                   testID="spire-map-boss-preview"
                   small
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  hitSlop={{ top: 2, bottom: 6, left: 4, right: 4 }}
                   onPress={() => { sfx('click'); setBossModalOpen(true); }}
                   accessibilityRole="button"
                   accessibilityLabel={`Inspect Act ${map.act} Boss: ${bossFoe.name}`}
@@ -313,8 +314,10 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
         </View>
       </SpireStaggerItem>
 
+      <View style={st.scrollHost}>
       <ScrollView
         ref={scrollRef}
+        style={spireUiStyles.flexOne}
         onLayout={e => setViewH(Math.floor(e.nativeEvent.layout.height))}
         contentContainerStyle={st.scrollContent}
         showsVerticalScrollIndicator={false}
@@ -358,7 +361,12 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
 
         <View
           style={[st.canvas, { height: totalH }]}
-          onLayout={e => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 100) setCanvasW(w); }}
+          onLayout={e => {
+            const w = Math.floor(e.nativeEvent.layout.width);
+            const y = Math.floor(e.nativeEvent.layout.y);
+            if (w > 100) setCanvasW(w);
+            if (y >= 0) setCanvasTopY(y);
+          }}
         >
           {HAS_SVG && HAS_LINE && HAS_G && (
             <Svg width={canvasW} height={totalH} style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -443,6 +451,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           </View>
         )}
       </ScrollView>
+      </View>
 
       {bossEncounter && bossFoe && bossFoeDef && (
         <SpireModalShell
@@ -728,7 +737,7 @@ const st = StyleSheet.create({
   root: { flex: 1, position: 'relative', overflow: 'hidden' },
   mapBgImg: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   mapFgImg: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%', zIndex: 1 },
-  actBanner: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingHorizontal: 8, paddingTop: 10, paddingBottom: 2, zIndex: 4 },
+  actBanner: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, paddingHorizontal: 8, paddingTop: 14, paddingBottom: 2, zIndex: 4 },
   actBannerNarrow: { paddingHorizontal: 4, gap: 3 },
   actRibbonHost: { position: 'relative', flexShrink: 1, minWidth: 0, minHeight: 36, paddingLeft: 26, paddingRight: 22, paddingVertical: 7, justifyContent: 'center', alignItems: 'center' },
   actRibbonHostNarrow: { paddingLeft: 20, paddingRight: 16, minHeight: 32 },
@@ -736,8 +745,8 @@ const st = StyleSheet.create({
   actTitleNarrow: { fontSize: 10.5 },
   actRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
   bossTagHost: { position: 'relative', alignItems: 'center', overflow: 'visible' },
-  bossStringLeft: { position: 'absolute', top: -15, left: 16, width: 16, height: 24, zIndex: 8 },
-  bossStringRight: { position: 'absolute', top: -15, right: 6, width: 20, height: 24, zIndex: 8 },
+  bossStringLeft: { position: 'absolute', top: -16, left: 16, width: 16, height: 24, zIndex: 8 },
+  bossStringRight: { position: 'absolute', top: -16, right: 6, width: 20, height: 24, zIndex: 8 },
   bossWeaponAccent: { marginLeft: -2, marginRight: -5, zIndex: 3 },
   bossAvatarOverlap: { marginVertical: -4, marginLeft: -2, zIndex: 2 },
   bossPreview: {
@@ -749,7 +758,8 @@ const st = StyleSheet.create({
   bossTagStitch: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 7, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(122, 90, 54, 0.35)' },
   bossPreviewText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: 12.5, fontWeight: '900', color: PAPER.ink },
   bossPreviewTextNarrow: { fontSize: 9.5, lineHeight: 11 },
-  scrollContent: { paddingHorizontal: 14, paddingTop: 28, paddingBottom: SCROLL_PAD_BOTTOM, alignItems: 'center', width: '100%' },
+  scrollHost: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  scrollContent: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: SCROLL_PAD_BOTTOM, alignItems: 'center', width: '100%' },
   promptPill: { backgroundColor: 'rgba(251, 246, 234, 0.88)', borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#BFA784', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, ...PAPER_SHADOW.sm },
   prompt: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
   coopPromptChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.cream, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftRim, ...PAPER_SHADOW.sm },

@@ -1645,11 +1645,30 @@ const withAttribute = (c: Card, attribute: AttributeName, value: string | number
  * Trick weapons that change what gets dealt (engine/gear.ts has the rest):
  * a wild card, a twin of a card on the board, or a card hidden in fog.
  */
-const dealTricks = (d: Draft, card: Card): Card => {
+interface DealTricksBatch {
+  replacingSlots: ReadonlySet<number>;
+  addedWilds: number;
+  addedThorns: number;
+}
+
+const applySimplifiedTraits = (d: Draft, card: Card): Card => {
+  if (!d.simplified) return card;
+  let next = withAttribute(card, d.simplified.attribute, d.simplified.value);
+  if (d.simplified.also) {
+    next = withAttribute(next, d.simplified.also.attribute, d.simplified.also.value);
+  }
+  return next;
+};
+
+const dealTricks = (d: Draft, card: Card, batch?: DealTricksBatch): Card => {
   const m = mods(d);
   const roll = (pct: number | undefined) => (pct ?? 0) > 0 && d._rng.next() * 100 < pct!;
+  const isLeavingSlot = (i: number) => Boolean(batch?.replacingSlots.has(i));
   const effectiveWildChance = (m.wildChance ?? 0) + (d.fightScaling?.wildChanceBonus ?? 0);
-  if (roll(effectiveWildChance) && d.board.filter(c => c.isWild).length < 1 + Math.round(m.wildMax ?? 0)) {
+  const liveWilds =
+    d.board.filter((c, i) => !isLeavingSlot(i) && c.isWild).length + (batch?.addedWilds ?? 0);
+  if (roll(effectiveWildChance) && liveWilds < 1 + Math.round(m.wildMax ?? 0)) {
+    if (batch) batch.addedWilds += 1;
     return {
       ...card,
       isWild: true,
@@ -1659,7 +1678,9 @@ const dealTricks = (d: Draft, card: Card): Card => {
     };
   }
   if (roll(m.twinChance)) {
-    const originals = d.board.filter(c => isSelectable(c) && !c.isWild && !c.twinOf && !d.replacing.includes(c.id));
+    const originals = d.board.filter(
+      (c, i) => !isLeavingSlot(i) && isSelectable(c) && !c.isWild && !c.twinOf && !d.replacing.includes(c.id)
+    );
     if (originals.length) {
       const t = d._rng.pick(originals);
       card = { ...card, shape: t.shape, color: t.color, number: t.number, shading: t.shading, background: t.background, twinOf: t.id };
@@ -1669,8 +1690,16 @@ const dealTricks = (d: Draft, card: Card): Card => {
     // Decoy: a board card with one trait changed. Unmarked on purpose: spotting it is the game.
     // Prefer completing an existing 1-difference pair on the board so the decoy + its original
     // form a genuinely solvable Set even on 4D/5D boards, falling back to a random 1-trait copy.
-    const originals = d.board.filter(c => isSelectable(c) && !c.isWild && !d.replacing.includes(c.id));
-    if (originals.length) {
+    const simplifiedAttrs = new Set<AttributeName>();
+    if (d.simplified) {
+      simplifiedAttrs.add(d.simplified.attribute);
+      if (d.simplified.also) simplifiedAttrs.add(d.simplified.also.attribute);
+    }
+    const mutableAttrs = d.attributes.filter(a => !simplifiedAttrs.has(a));
+    const originals = d.board.filter(
+      (c, i) => !isLeavingSlot(i) && isSelectable(c) && !c.isWild && !d.replacing.includes(c.id)
+    );
+    if (originals.length && mutableAttrs.length > 0) {
       let chosen: { orig: Card; attr: AttributeName; value: string | number } | null = null;
       const candidates: { orig: Card; attr: AttributeName; value: string | number }[] = [];
       for (let i = 0; i < originals.length; i++) {
@@ -1688,7 +1717,7 @@ const dealTricks = (d: Draft, card: Card): Card => {
               if (diffCount > 1) break;
             }
           }
-          if (diffCount === 1 && diffAttr) {
+          if (diffCount === 1 && diffAttr && !simplifiedAttrs.has(diffAttr)) {
             const va = diffAttr === 'background' ? a.background ?? 'white' : a[diffAttr];
             const vb = diffAttr === 'background' ? b.background ?? 'white' : b[diffAttr];
             const third = (ATTRIBUTE_VALUES[diffAttr] as readonly (string | number)[]).find(v => v !== va && v !== vb);
@@ -1700,7 +1729,7 @@ const dealTricks = (d: Draft, card: Card): Card => {
         chosen = d._rng.pick(candidates);
       } else {
         const t = d._rng.pick(originals);
-        const attribute = d._rng.pick(d.attributes);
+        const attribute = d._rng.pick(mutableAttrs);
         const current = attribute === 'background' ? t.background ?? 'white' : t[attribute];
         const value = d._rng.pick((ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]).filter(v => v !== current));
         chosen = { orig: t, attr: attribute, value };
@@ -1711,7 +1740,12 @@ const dealTricks = (d: Draft, card: Card): Card => {
   }
   if (roll(m.fogChance)) return { ...card, isFaceDown: true, fogFlipAt: d.elapsedMs + FOG_MS, fogBonus: m.fogBonus ?? 0 };
   if (roll(m.curseChance)) return { ...card, locked: true, cursedUntil: d.elapsedMs + TRICK_RULES.curseMs };
-  if (roll(m.thornChance) && d.board.filter(c => c.thornAt !== undefined).length < TRICK_RULES.thornCards) card = { ...card, thornAt: d.elapsedMs + TRICK_RULES.thornMs + TRICK_RULES.thornMsPerExtraTrait * Math.max(0, d.attributes.length - 3) };
+  const liveThorns =
+    d.board.filter((c, i) => !isLeavingSlot(i) && c.thornAt !== undefined).length + (batch?.addedThorns ?? 0);
+  if (roll(m.thornChance) && liveThorns < TRICK_RULES.thornCards) {
+    if (batch) batch.addedThorns += 1;
+    card = { ...card, thornAt: d.elapsedMs + TRICK_RULES.thornMs + TRICK_RULES.thornMsPerExtraTrait * Math.max(0, d.attributes.length - 3) };
+  }
   if (roll(m.fuseChance)) card = { ...card, fuseAt: d.elapsedMs + TRICK_RULES.fuseMs };
   return card;
 };
@@ -1796,7 +1830,7 @@ const takeFromDeck = (d: Draft, positions: readonly number[] = [0]): Card[] => {
 export const drawCard = (d: Draft, opts?: DrawOptions): Card => dress(d, takeFromDeck(d)[0], opts);
 
 /** A deck card as it lands on the board: what the level, the fight and the foe do to it on the way. */
-const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
+const dress = (d: Draft, base: Card, opts?: DrawOptions, batch?: DealTricksBatch): Card => {
   let card = freshCard(base);
   const locks = activeLocksOf(d);
   const overrideShading = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
@@ -1819,12 +1853,11 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
   } else if (!d.attributes.includes('background') && card.background && card.background !== 'white') {
     card.background = 'white';
   }
-  if (d.simplified) {
-    card = withAttribute(card, d.simplified.attribute, d.simplified.value);
-    if (d.simplified.also) card = withAttribute(card, d.simplified.also.attribute, d.simplified.also.value);
-  }
-  // Storm Jellyfish: gentle Bolt draw bias while Calm (only when shape is an active trait)
-  if (hasPassive(d, 'voltaic_storm') && d.passive.stormTier === 0 && d.attributes.includes('shape') && card.shape !== 'squiggle') {
+  card = applySimplifiedTraits(d, card);
+  // Storm Jellyfish: gentle Bolt draw bias while Calm (only when shape is active & not simplified)
+  const shapeSimplified =
+    d.simplified?.attribute === 'shape' || d.simplified?.also?.attribute === 'shape';
+  if (hasPassive(d, 'voltaic_storm') && d.passive.stormTier === 0 && d.attributes.includes('shape') && !shapeSimplified && card.shape !== 'squiggle') {
     const boltPct = Math.max(0, tuning(d, 'storm.boltBiasPct'));
     if (boltPct > 0 && d._rng.next() * 100 < boltPct) {
       card = { ...card, shape: 'squiggle' };
@@ -1849,7 +1882,7 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
     card.holo = true;
     card.holoBy = 'natural';
   }
-  card = dealTricks(d, card);
+  card = applySimplifiedTraits(d, dealTricks(d, card, batch));
   // Mimic Octopus Fog Diver: friendly Fog Lantern cards become selectable Veiled shells
   if (
     hasPassive(d, 'three_shell_finale') &&
@@ -2127,7 +2160,7 @@ export const ensureBoardHasSet = (
   const allowLockedCurse = canMatchLockedCurse(d);
   const liveCards = () => candidate.filter(c => !d.replacing.includes(c.id));
   if (hasAnySet(liveCards(), d.attributes, allowLockedCurse)) return true;
-  const validSlots = slots.filter(i => i >= 0 && i < candidate.length);
+  const validSlots = slots.filter(i => i >= 0 && i < candidate.length && !d.replacing.includes(candidate[i].id));
   if (validSlots.length === 0 || candidate.length < 3) return false;
 
   const targetSlot = validSlots[0];
@@ -2174,16 +2207,59 @@ export const ensureBoardHasSet = (
   }
 
   const shuffled = d._rng.shuffle(pool);
+  const rawBanColors = new Set<Color>(effectiveBanishedColors(d));
+  const banColors = rawBanColors.size < ATTRIBUTE_VALUES.color.length ? rawBanColors : new Set<Color>();
+  const rawBanShapes = new Set<Shape>(standingBanishedShapes(d));
+  const banShapes = rawBanShapes.size < ATTRIBUTE_VALUES.shape.length ? rawBanShapes : new Set<Shape>();
+  const simplifiedMap = new Map<AttributeName, string | number>();
+  if (d.simplified) {
+    simplifiedMap.set(d.simplified.attribute, d.simplified.value);
+    if (d.simplified.also) simplifiedMap.set(d.simplified.also.attribute, d.simplified.also.value);
+  }
+  const pairAllowed = (a: Card, b: Card): boolean => {
+    for (const attr of d.attributes) {
+      const comp = completingValue(a, b, attr);
+      if (attr === 'color' && banColors.has(comp as Color)) return false;
+      if (attr === 'shape' && banShapes.has(comp as Shape)) return false;
+      const simp = simplifiedMap.get(attr);
+      if (simp !== undefined && comp !== simp) return false;
+    }
+    return true;
+  };
   let pairA = shuffled[0];
   let pairB = shuffled[1];
-  outer: for (let i = 0; i < shuffled.length; i++) {
+  let foundAllowed = false;
+  let foundDiffFallback = false;
+  // Pass 1: prefer pairs with >= 1 differing trait whose completing card honors banishColors/banishShapes/simplified
+  outerAllowed: for (let i = 0; i < shuffled.length; i++) {
     for (let j = i + 1; j < shuffled.length; j++) {
-      if (d.attributes.some(attr => attrValue(shuffled[i], attr) !== attrValue(shuffled[j], attr))) {
+      if (!pairAllowed(shuffled[i], shuffled[j])) continue;
+      const differs = d.attributes.some(attr => attrValue(shuffled[i], attr) !== attrValue(shuffled[j], attr));
+      if (differs) {
         pairA = shuffled[i];
         pairB = shuffled[j];
-        break outer;
+        foundAllowed = true;
+        break outerAllowed;
+      } else if (!foundAllowed) {
+        pairA = shuffled[i];
+        pairB = shuffled[j];
+        foundAllowed = true;
       }
     }
+  }
+  // Pass 2: if every live pair's completion hits a banished color/shape, fall back to any differing pair (solvability > preference)
+  if (!foundAllowed) {
+    outerAny: for (let i = 0; i < shuffled.length; i++) {
+      for (let j = i + 1; j < shuffled.length; j++) {
+        if (d.attributes.some(attr => attrValue(shuffled[i], attr) !== attrValue(shuffled[j], attr))) {
+          pairA = shuffled[i];
+          pairB = shuffled[j];
+          foundDiffFallback = true;
+          break outerAny;
+        }
+      }
+    }
+    void foundDiffFallback;
   }
 
   const target: Partial<Record<AttributeName, string | number>> = {};
@@ -2595,12 +2671,13 @@ const ensureParryCounterOnRefill = (
  * commits a deadlocked board, and biases refills during specific Counter-Parry
  * wind-ups so a valid Counter-Set is immediately solvable.
  */
-export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => {
+export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): number[] => {
   let indices = [...new Set(rawIndices)].filter(
     i => Number.isInteger(i) && i >= 0 && i < d.board.length
   );
-  if (indices.length === 0) return;
+  if (indices.length === 0) return [];
   const m = mods(d);
+  let boardShifted = false;
 
   // Falling Tiles: surviving cards above emptied slots drop straight down like Tetris;
   // every row a card falls adds temporary Card Power, and fresh cards deal at the top!
@@ -2646,6 +2723,7 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
     if (topVacated.length > 0) {
       d.board = nextBoard;
       indices = topVacated.sort((a, b) => a - b);
+      boardShifted = true;
       if (landedSlots.length > 0) {
         bumpSynergy(d, 'board_power', Math.max(1, Math.round(totalPowerAdded)));
         if (slotPowBonus > 0) {
@@ -2663,11 +2741,13 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
 
   const allowLockedCurse = canMatchLockedCurse(d);
   const liveOf = (cand: Card[]) => cand.filter(c => !d.replacing.includes(c.id));
+  const replacingSlotSet = new Set(indices);
   let candidate: Card[] = d.board;
   for (let attempt = 0; attempt < 12; attempt++) {
     const picks = attempt === 0 && deckCopies(d.level, d.attributes) > 1 ? variedDeal(d.board, indices, d.deck, d.attributes, bias) : null;
     const baseDrawn = picks ? takeFromDeck(d, picks) : indices.map(() => takeFromDeck(d)[0]);
-    const rawDrawn = baseDrawn.map(base => dress(d, base, opts));
+    const batch: DealTricksBatch = { replacingSlots: replacingSlotSet, addedWilds: 0, addedThorns: 0 };
+    const rawDrawn = baseDrawn.map(base => dress(d, base, opts, batch));
     let sculpted = bias
       ? sculptRefillCards(rawDrawn, bias, { matchedNumber, attributes: d.attributes, rng: () => d._rng.next() })
       : rawDrawn;
@@ -2703,7 +2783,8 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
           c = { ...c, number: anchorNum };
         }
       }
-      candidate[idx] = c;
+      // Enforce Clarity Lens (`d.simplified`) AFTER refill sculpting & linked overrides so biased refills never break simplification
+      candidate[idx] = applySimplifiedTraits(d, c);
     });
     if (hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse) || attempt === 11) {
       break;
@@ -2721,18 +2802,16 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
   if (!hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse)) {
     ensureBoardHasSet(d, candidate, indices, opts);
   }
+  const refilledIds = new Set(indices.map(idx => candidate[idx]?.id).filter((id): id is string => Boolean(id)));
   d.board = candidate;
-
-  // Neat Freak: keep the board neatly sorted by Color → Shape → Number → Shading after every refill
-  if ((m.neatClusterPct ?? 0) > 0 && d.board.length > 1) {
-    sortBoardNeatly(d);
+  if (d.replacing.length > 0) {
+    const liveBoardIds = new Set(d.board.map(c => c.id));
+    if (d.replacing.some(id => !liveBoardIds.has(id))) {
+      d.replacing = d.replacing.filter(id => liveBoardIds.has(id));
+    }
   }
 
-  if (consumeQueued) {
-    d.refillBias = null;
-  }
-
-  // Linked Same-Number Chamber: grant permanent slotBonus on refilled linked slots
+  // Linked Same-Number Chamber: grant permanent slotBonus on refilled linked slots (slot-indexed, pre-sort)
   if (m.linkedRefillSameNumber && m.linkedRefillSameNumber.slotBonus > 0) {
     const linkedRefilled = indices.filter(idx => linkedSlotSet.has(idx));
     if (linkedRefilled.length > 0) {
@@ -2740,9 +2819,24 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
     }
   }
 
-  // Twin Links: newly dealt Twin cards automatically link with their partner slot
+  // Neat Freak: keep the board neatly sorted by Color → Shape → Number → Shading after every refill
+  let finalIndices = indices;
+  if ((m.neatClusterPct ?? 0) > 0 && d.board.length > 1) {
+    sortBoardNeatly(d);
+    boardShifted = true;
+    finalIndices = d.board.map((c, idx) => (refilledIds.has(c.id) ? idx : -1)).filter(idx => idx >= 0);
+  }
+  if (boardShifted) {
+    syncTraps(d);
+  }
+
+  if (consumeQueued) {
+    d.refillBias = null;
+  }
+
+  // Twin Links: newly dealt Twin cards automatically link with their partner slot (using live post-sort slots)
   if (m.twinAutoLink) {
-    for (const idx of indices) {
+    for (const idx of finalIndices) {
       const c = d.board[idx];
       if (!c?.twinOf) continue;
       const partnerIdx = d.board.findIndex(x => x.id === c.twinOf);
@@ -2753,9 +2847,11 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
   }
 
   syncLiveSynergy(d);
-  if (!opts?.skipFoeDrawEffects) indices.forEach(idx => announceDraw(d, d.board[idx], idx));
-  if (opts?.quiet) return;
-  countHazardRefills(d, indices);
+  if (!opts?.skipFoeDrawEffects) finalIndices.forEach(idx => announceDraw(d, d.board[idx], idx));
+  if (!opts?.quiet) {
+    countHazardRefills(d, finalIndices);
+  }
+  return finalIndices;
 };
 
 /** Neat Freak canonical board sort: groups cards by Color → Shape → Number → Shading while keeping Giant Card footprints intact. */
@@ -2889,9 +2985,10 @@ export const foldSetRuleDamage = (
     if (d.level.rules.sandbox) {
       d.totalDamage += delta;
     } else {
-      d.foeHp = Math.max(0, d.foeHp - delta);
+      const minHp = tutorialHpFloor(d.openingTutorial, d.foeMaxHp);
+      d.foeHp = Math.max(minHp, d.foeHp - delta);
       d.totalDamage += delta;
-      if (fold.hpBeforeSet > 0 && nextTotal > fold.hpBeforeSet) {
+      if (minHp === 0 && fold.hpBeforeSet > 0 && nextTotal > fold.hpBeforeSet) {
         const totalOverkill = nextTotal - fold.hpBeforeSet;
         const extraOverkill = totalOverkill - fold.overkillCredited;
         if (extraOverkill > 0) {
@@ -3133,9 +3230,9 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }
 
 /**
  * Add seconds to the clock (timed fights up to `timeCap` & `timeBank`), OR on untimed
- * move-limited fights (`d.timeLeft === null`) convert time gained into active evolution
- * extension (`+sec * 500ms`) + bonus base damage (`+round(sec * 2)`). Always bumps `synergy.time`
- * and rolls Temporal Rift (`onTimeGain`) canonically unless `noRiftRetrigger` is set.
+ * move-limited fights (`d.timeLeft === null`) convert time gained into Time Surge bonus
+ * base damage (`+round(sec * 2)`). Always bumps `synergy.time` and rolls Temporal Rift
+ * (`onTimeGain`) canonically unless `noRiftRetrigger` is set.
  */
 export const addTime = (
   d: Draft,
@@ -3168,13 +3265,16 @@ export const addTime = (
 
   if (d.timeLeft === null) {
     if (seconds <= 0) return 0;
-    const extMs = Math.round(seconds * 500);
     const dmgBonus = Math.round(seconds * 2);
     bumpSynergy(d, 'time', Math.max(1, Math.round(seconds)));
-    if (extMs > 0) d._hooks.extendEvolutions?.(d, extMs, 'all', undefined, { advancePermanent: false });
     if (dmgBonus > 0) {
       if (d._setCtx?.fold) {
-        foldSetRuleDamage(d, dmgBonus, { label: 'Time Surge', note: 'untimed Time conversion' }, d._setCtx.fold);
+        foldSetRuleDamage(
+          d,
+          dmgBonus,
+          { label: 'Time Surge', note: 'untimed Time conversion', sourceRef: 'bonus:time_surge' },
+          d._setCtx.fold
+        );
       } else {
         d.nextSetBonusDamage = (d.nextSetBonusDamage ?? 0) + dmgBonus;
       }
@@ -3910,7 +4010,9 @@ export const shrinkBoard = (d: Draft, count: number, damagePerPruned = 0): numbe
   returnToDeck(d, removed);
   removeBoardSlots(d, keepMask);
 
-  if (!hasAnySet(d.board, d.attributes) && d.board.length >= 3) {
+  const allowLocked = canMatchLockedCurse(d);
+  const liveAfterShrink = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+  if (!hasAnySet(liveAfterShrink, d.attributes, allowLocked) && liveAfterShrink.length >= 3) {
     const fixed = [...d.board];
     const eligible = fixed.map((c, i) => (d.replacing.includes(c.id) ? -1 : i)).filter(i => i >= 0);
     ensureBoardHasSet(d, fixed, eligible.length > 0 ? eligible : fixed.map((_, i) => i), { skipFoeDrawEffects: true });
@@ -4327,13 +4429,26 @@ export const redeal = (d: Draft) => {
     !!c.thawed ||
     c.chest !== undefined ||
     !!c.doubler;
-  const idx = d.board.map((c, i) => (d.replacing.includes(c.id) || keep(c) ? -1 : i)).filter(i => i >= 0);
+  // Preserve Giant shadow cards whenever their host card is kept (so redeal never tears a kept Giant Card)
+  const keptGiantHostIds = new Set<string>(
+    d.board.filter(c => c.isGiant && (d.replacing.includes(c.id) || keep(c))).map(c => c.id)
+  );
+  const idx = d.board
+    .map((c, i) =>
+      d.replacing.includes(c.id) || keep(c) || (c.giantHostId && keptGiantHostIds.has(c.giantHostId)) ? -1 : i
+    )
+    .filter(i => i >= 0);
   if (idx.length === 0) {
     syncLiveSynergy(d);
     return;
   }
+  const returnedIds = new Set<string>();
   for (const i of idx) {
+    returnedIds.add(d.board[i].id);
     if (d.board[i].isDud) clearedDuds += 1;
+  }
+  if (d.timeBombIds.length > 0) {
+    d.timeBombIds = d.timeBombIds.filter(id => !returnedIds.has(id));
   }
   const deck = ensureMutableDeck(d);
   for (let k = 0; k < idx.length; k++) deck.push(toDeckCard(d.board[idx[k]]));
@@ -4500,13 +4615,44 @@ export const removeBoardSlots = (d: Draft, keepMask: readonly boolean[]) => {
   if (d.gear.bingoStamps && d.gear.bingoStamps.length > 0) {
     d.gear.bingoStamps = [...new Set(d.gear.bingoStamps.map(s => oldToNew[s] ?? -1).filter(s => s >= 0))];
   }
-  // If any Giant Card had part of its 2×2 footprint removed or shifted, dissolve it cleanly so syncGear can rebuild
+  // Preserve intact 2×2 Giant Cards across slot removal (remapping `giantFootprint`),
+  // and cleanly dissolve any clipped/shifted Giant Card (purging dissolved shadow IDs from `d.replacing`).
   if (d.board.some(c => c.isGiant || c.giantHostId)) {
+    const validHosts = new Set<string>();
+    const validFootprints = new Map<string, number[]>();
+    for (let i = 0; i < d.board.length; i++) {
+      const c = d.board[i];
+      if (!c.isGiant) continue;
+      const expected = [i, i + 1, i + GRID_COLS, i + GRID_COLS + 1];
+      if (
+        i % GRID_COLS < GRID_COLS - 1 &&
+        expected[3] < d.board.length &&
+        expected.slice(1).every(s => d.board[s]?.giantHostId === c.id)
+      ) {
+        validHosts.add(c.id);
+        validFootprints.set(c.id, expected);
+      }
+    }
+    const dissolvedShadowIds = new Set<string>();
     d.board = d.board.map(c => {
-      if (!c.isGiant && !c.giantHostId) return c;
-      const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
-      return rest;
+      if (c.isGiant) {
+        if (validHosts.has(c.id)) {
+          return { ...c, giantFootprint: validFootprints.get(c.id)! };
+        }
+        const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
+        return rest;
+      }
+      if (c.giantHostId) {
+        if (validHosts.has(c.giantHostId)) return c;
+        dissolvedShadowIds.add(c.id);
+        const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
+        return rest;
+      }
+      return c;
     });
+    if (dissolvedShadowIds.size > 0 && d.replacing.length > 0) {
+      d.replacing = d.replacing.filter(id => !dissolvedShadowIds.has(id));
+    }
   }
   if (d.passive.turtleSlot !== null) {
     const mapped = oldToNew[d.passive.turtleSlot] ?? -1;

@@ -44,7 +44,7 @@ import {
   type Draft,
 } from './fight';
 import { isCardHazard, isCardMarked, isCardSticky, isCardStickyOrCracked, type BountyState } from './cardPredicates';
-import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from './sets';
+import { allSets, canMatchLockedCurse, countDifferentAttributes, hasAnySet, isCardSelectable, isSelectable } from './sets';
 
 export const defaultTurtleSlot = (boardLen: number): number => {
   if (boardLen <= 1) return 0;
@@ -451,8 +451,10 @@ const scorchCardToTempDud = (d: Draft, slot: number, isEmberOverflowDamage: bool
         }
       : card
   );
-  // Deadlock guarantee: only commit the temporary dud if at least 1 valid Set remains
-  if (hasAnySet(nextBoard, d.attributes)) {
+  // Deadlock guarantee: only commit the temporary dud if at least 1 live valid Set remains
+  const allowLocked = canMatchLockedCurse(d);
+  const liveNextBoard = d.replacing.length === 0 ? nextBoard : nextBoard.filter(c => !d.replacing.includes(c.id));
+  if (hasAnySet(liveNextBoard, d.attributes, allowLocked)) {
     d.board = nextBoard;
     emit(d, isEmberOverflowDamage ? 'ember_ash' : 'cairn_crumble', undefined, isEmberOverflowDamage ? 'Ash Dud' : 'Rubble', { slots: [slot] });
   } else {
@@ -476,8 +478,9 @@ export const updatePrismFreeNote = (d: Draft) => {
     d.passive.prismFreeNote = false;
     return;
   }
-  const available = d.board.filter(c => isSelectable(c) && !d.replacing.includes(c.id));
-  const sets = allSets(available, d.attributes);
+  const allowLocked = canMatchLockedCurse(d);
+  const available = d.board.filter(c => isCardSelectable(c, allowLocked) && !d.replacing.includes(c.id));
+  const sets = allSets(available, d.attributes, allowLocked);
   d.passive.prismFreeNote =
     sets.length > 0 && sets.every(set => countDifferentAttributes(set, d.attributes) === d.passive.prismPrevDiff);
 };
@@ -799,20 +802,26 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     });
   };
 
-  // Clear expired temporary Ash/Rubble Duds from previous Sets on any manual Set
+  // Clear expired temporary Ash/Rubble Duds from previous Sets on any manual Set (tracked by card ID so board shifts never recycle innocent cards)
   if (!inp.auto) {
-    const existingTempDudSlots = d.board
-      .map((c, i) => (!matchedIds.has(c.id) && c.isDud && c.ashSetsLeft !== undefined ? i : -1))
-      .filter(i => i >= 0);
-    if (existingTempDudSlots.length > 0) {
+    const existingTempDudIds = new Set(
+      d.board
+        .filter(c => !matchedIds.has(c.id) && c.isDud && c.ashSetsLeft !== undefined)
+        .map(c => c.id)
+    );
+    if (existingTempDudIds.size > 0) {
       postTasks.push(() => {
+        const liveSlots = d.board
+          .map((c, i) => (touchable(d, i) && existingTempDudIds.has(c.id) && c.isDud && c.ashSetsLeft !== undefined ? i : -1))
+          .filter(i => i >= 0);
+        if (liveSlots.length === 0) return;
         const toRecycle: number[] = [];
-        updateCards(d, existingTempDudSlots, c => {
+        updateCards(d, liveSlots, c => {
           const left = (c.ashSetsLeft ?? 1) - 1;
           if (left <= 0) return { ...c, isDud: false, ashSetsLeft: undefined, ashUntil: undefined };
           return { ...c, ashSetsLeft: left };
         });
-        for (const s of existingTempDudSlots) {
+        for (const s of liveSlots) {
           if (d.board[s] && !d.board[s].isDud) toRecycle.push(s);
         }
         if (toRecycle.length > 0) {
@@ -1323,7 +1332,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d.passive.stormSatisfied = false;
           d.passive.stormSetsLeft = 2;
           bumpSynergy(d, 'shape_bolt', 1);
-          emit(d, 'storm_start', 1, 'STORM T1!');
+          emit(d, 'storm_start', 1, `STORM T1! ${Math.round(durationMs / 1000)}s`);
           enqueue(d, 'stormChanged', undefined, undefined, { stormPhase: 'start' });
         });
       } else if (isAllBolt && curTier === 1) {

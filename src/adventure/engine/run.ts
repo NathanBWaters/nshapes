@@ -48,6 +48,7 @@ import {
   hasAnySet,
   isAllUniqueMatch,
   isAscendingMatch,
+  isCardSelectable,
   isGeoMatch,
   isRainbowMatch,
   isSelectable,
@@ -61,6 +62,7 @@ import {
   recordOpeningTutorialMatch,
   shouldUseOpeningTutorial,
   tutorialAttributesForPhase,
+  tutorialHpFloor,
 } from './openingTutorial';
 import { applyWeaponToStats, fighterPassives, resolveWholeStats, startingLoadout, type LoadoutOptions } from '../loadout';
 import { getArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
@@ -86,7 +88,7 @@ import {
 import { levelChallengesOf } from '../data/levelChallenges';
 import { applyUnparriedStrike, initParryState, reconcileActiveParryWindup, resolveParryOnSet, tickParry } from './parry';
 import {
-  addCoins, addConnection, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
+  addCoins, addConnection, addHints, addRandomConnections, addTime, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureMutableDeck, ensureMutableRoundStatsMatch, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, lastStandMultiplier, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
@@ -132,9 +134,11 @@ import { growthModifiers, WEAPON_GROWTH } from '../data/weaponGrowth';
 import { handleGrowthSignal, isHintedSet, noteGrowth, seedGrowth } from './growth';
 import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
 import {
+  activeLocksOf,
   activeSimplifiedTraits,
   advanceDimensionOnMatch,
   applyChallengeModifiersToLevel,
+  defaultLockedValue,
   dimensionLabel,
   dimensionMultiplier,
   dimensionStepMultiplier,
@@ -861,7 +865,12 @@ const applyMatch = (
   const queuedTimeSurgeBonus = !opts.auto ? (d.nextSetBonusDamage ?? 0) : 0;
   if (queuedTimeSurgeBonus > 0) {
     d.nextSetBonusDamage = 0;
-    flatItems.push({ label: 'Time Surge', amount: queuedTimeSurgeBonus, note: 'untimed Time conversion bonus' });
+    flatItems.push({
+      label: 'Time Surge',
+      amount: queuedTimeSurgeBonus,
+      note: 'untimed Time conversion bonus',
+      sourceRef: 'bonus:time_surge',
+    });
   }
 
   // Fold Piñata break bounties for primary cards breaking on this Set into flat BEFORE multipliers
@@ -1461,6 +1470,7 @@ const applyMatch = (
   for (const evoEv of deferredEvo) {
     notifyEvoEvent(d, evoEv);
   }
+  const tutMinHp = tutorialHpFloor(d.openingTutorial, d.foeMaxHp);
   const ownFold: SetDamageFold = {
     setCtx,
     isPrimary: !opts.auto,
@@ -1468,7 +1478,7 @@ const applyMatch = (
     totalMult,
     dealtSoFar: hit,
     hpBeforeSet,
-    overkillCredited: hpBeforeSet > 0 && hit > hpBeforeSet ? hit - hpBeforeSet : 0,
+    overkillCredited: tutMinHp === 0 && hpBeforeSet > 0 && hit > hpBeforeSet ? hit - hpBeforeSet : 0,
     inAutoSet: false,
     primaryEventId,
     primaryLineIdx,
@@ -2329,13 +2339,18 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
     });
 
     // Only replace primary Echo cards that actually remain in d.replacing (routed blast/laser/ricochet were handled by destroyCards!)
+    // Also clear any Giant Card shadow slots covered by replaced hosts so shadow IDs never leak permanently in d.replacing.
     const replacingSet = new Set(d.replacing);
     const ids = new Set(allCards.map(c => c.id).filter(id => replacingSet.has(id)));
-    d.replacing = d.replacing.filter(id => !ids.has(id));
+    const clearFromReplacing = new Set(ids);
+    for (const c of d.board) {
+      if (c.giantHostId && ids.has(c.giantHostId)) clearFromReplacing.add(c.id);
+    }
+    d.replacing = d.replacing.filter(id => !clearFromReplacing.has(id));
     const indices = replaceCards(d, ids, false);
     if (indices.length) {
-      refill(d, indices, { scope: 'echo_slots' });
-      onRefillPassives(d, indices, 'echo_slots');
+      const refilledSlots = refill(d, indices, { scope: 'echo_slots' });
+      onRefillPassives(d, refilledSlots, 'echo_slots');
     }
 
     // Echo Parity: first Echo Set per manual turn advances charging weapon evolutions (powers Buddy Gem without chained multi-evo spikes!)
@@ -2884,10 +2899,12 @@ const startFoe = (d: Draft) => {
   if (d.board.some(c => c.isFaceDown)) emit(d, 'face_down');
 };
 
-/** Shuffle live non-replacing board cards cleanly while keeping slot arrays intact. */
+/** Shuffle live non-replacing board cards cleanly while keeping Giant Card footprints & slot arrays intact. */
 const shuffleLiveBoardPositions = (d: Draft): boolean => {
   const replacingSet = new Set(d.replacing);
-  const liveIndices = d.board.map((c, i) => (!replacingSet.has(c.id) ? i : -1)).filter(i => i >= 0);
+  const liveIndices = d.board
+    .map((c, i) => (!replacingSet.has(c.id) && !c.isGiant && !c.giantHostId ? i : -1))
+    .filter(i => i >= 0);
   if (liveIndices.length < 3) return false;
   const shuffled = d._foeRng.shuffle(liveIndices.map(i => d.board[i]));
   const nextBoard = [...d.board];
@@ -2895,6 +2912,7 @@ const shuffleLiveBoardPositions = (d: Draft): boolean => {
     nextBoard[slotIdx] = shuffled[k];
   });
   d.board = nextBoard;
+  syncTraps(d);
   emit(d, 'shuffle');
   reflashVeiledShells(d, 1500);
   return true;
@@ -3085,7 +3103,26 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
       FOLLOW_UP_DMG_EVENTS.has(line.type) ||
       ((line.type === 'rainbow' || line.type === 'surge_hit') && line.text === 'Echo Match');
     if (isFollowUpDmg && amt > 0) {
-      const label = src.label ?? line.text ?? (line.type === 'pinata_break' ? 'Piñata' : 'Bonus hit');
+      const isDestroyCountLine = line.type === 'blast' || line.type === 'laser' || line.type === 'ricochet';
+      const ownerName = isDestroyCountLine && owner ? d.weapons.find(w => w.id === owner)?.name : undefined;
+      const safeText = isDestroyCountLine && /^\d+$/.test(line.text ?? '') ? undefined : line.text;
+      const fallbackLabel =
+        line.type === 'pinata_break'
+          ? 'Piñata'
+          : line.type === 'blast'
+            ? 'Explosion'
+            : line.type === 'laser'
+              ? 'Laser'
+              : line.type === 'ricochet'
+                ? 'Ricochet'
+                : line.type === 'board_wipe'
+                  ? 'Board Wipe'
+                  : line.type === 'links_snapped'
+                    ? 'Linked Cards'
+                    : line.type === 'cairn_shatter'
+                      ? 'Turtle Spot'
+                      : 'Bonus hit';
+      const label = src.label ?? ownerName ?? safeText ?? fallbackLabel;
       const ref = src.sourceRef ?? (owner ? `weapon:${owner}` : undefined);
       const causedByEvoId = line.causedByEvoId ?? (ref?.startsWith('evo:') ? ref.slice(4) : undefined);
       followUps.push({
@@ -3357,6 +3394,15 @@ const executeContrabandMatch = (d: Draft, cards: Card[], before: number) => {
 /** Advance a multi-wave fight cleanly to `targetWave` (shared by `NEXT_WAVE` and `COOP_SYNC_BOSS`). */
 const advanceToWave = (d: Draft, targetWave: number): boolean => {
   if (targetWave <= d.wave || targetWave >= d.level.foes.length) return false;
+  // Flush any pending matched/replacing slots from the prior wave so no ghost cards linger into the next wave
+  if (d.replacing.length > 0) {
+    const pendingIds = new Set(d.replacing);
+    d.replacing = [];
+    const pendingSlots = replaceCards(d, pendingIds, false);
+    if (pendingSlots.length > 0) {
+      refill(d, pendingSlots, { skipFoeDrawEffects: true, quiet: true });
+    }
+  }
   d.foe.onRoundEnd();
   d.wave = targetWave;
   const def = d.level.foes[d.wave];
@@ -3415,7 +3461,8 @@ const advanceToWave = (d: Draft, targetWave: number): boolean => {
       (d.passive.stormAddedAttrs ?? []).includes('shading');
     if (!keepShading) {
       d.attributes = d.attributes.filter(a => a !== 'shading');
-      d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
+      const lockedShading = defaultLockedValue('shading', activeLocksOf(d)) as Card['shading'];
+      d.board = d.board.map(c => (c.shading === lockedShading ? c : { ...c, shading: lockedShading }));
       pruneSimplifiedAttributes(d, ['shading']);
     }
   }
@@ -3455,7 +3502,10 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   }
   const ended = state.status === 'won' || state.status === 'lost';
   if (ended && action.type !== 'REPLACE') return state;
-  if (action.type === 'TICK' && (state.status !== 'playing' || state.devClockFrozen)) return state;
+  if (action.type === 'TICK') {
+    if (state.status !== 'playing' || state.devClockFrozen) return state;
+    if (!Number.isFinite(action.ms) || action.ms <= 0) return state;
+  }
 
   const d = begin(state, HOOKS);
   const actionStartDamage = d.totalDamage;
@@ -3464,13 +3514,41 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   switch (action.type) {
     case 'MATCH': {
       if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0)) return state;
+      if (!Array.isArray(action.cards) || action.cards.length < 3) return state;
+      const primaryThree = action.cards.slice(0, 3);
+      if (
+        primaryThree.some(
+          c =>
+            !c ||
+            typeof c.id !== 'string' ||
+            typeof c.shape !== 'string' ||
+            typeof c.color !== 'string' ||
+            typeof c.number !== 'number'
+        )
+      ) {
+        return state;
+      }
+      const primaryIdSet = new Set(primaryThree.map(c => c.id));
+      if (primaryIdSet.size !== 3) return state;
+      const allowCurse = canMatchLockedCurse(d);
+      const isReplayMatch = Boolean((action as unknown as Record<symbol, unknown>)[Symbol.for('trioevo.replayInflatedMatch')]);
+      const boardById = new Map(d.board.map(c => [c.id, c]));
+      if (!isReplayMatch) {
+        for (const c of primaryThree) {
+          const live = boardById.get(c.id);
+          if (live && !isCardSelectable(live, allowCurse)) return state;
+        }
+      }
+      const comboCheck = isValidCombination(primaryThree, d.attributes);
       const before = d.totalDamage;
       if (action.contraband) {
         if (!d.passives.includes('counterfeit_stamp') || !d.passive.stampReady) return state;
+        if (!isReplayMatch && !comboCheck.isValid && comboCheck.invalidAttributes.length !== 1) return state;
         loggedAction = { type: 'MATCH', cards: action.cards, contraband: true };
         executeContrabandMatch(d, action.cards, before);
         break;
       }
+      if (!isReplayMatch && !comboCheck.isValid) return state;
       let matchCards = action.cards;
       let matchRewards = action.rewards;
       let matchEffects = action.effects;
@@ -3504,7 +3582,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (isTimed ? (d.sacrificeCooldownMs ?? 0) > 0 : Boolean(d.sacrificeUsedThisWave)) return state;
 
       const before = d.totalDamage;
-      const eligible = (c: Card) => !d.replacing.includes(c.id);
+      const eligible = (c: Card) => !d.replacing.includes(c.id) && !c.giantHostId;
       const clogPriority = (c: Card): number => {
         if (c.isDud) return 0;
         if (c.locked || c.cursedUntil !== undefined || (c.frozen ?? 0) > 0) return 1;
@@ -3565,16 +3643,29 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         }
       }
 
+      // If a Giant Card host was chosen for Sacrifice, dissolve its 3 shadow cards cleanly before refilling
+      const sacrificedGiantHosts = new Set(sweptCards.filter(c => c.isGiant).map(c => c.id));
+      if (sacrificedGiantHosts.size > 0) {
+        d.board = d.board.map(c => {
+          if (c.giantHostId && sacrificedGiantHosts.has(c.giantHostId)) {
+            const { giantHostId: _gh, ...rest } = c;
+            return rest;
+          }
+          return c;
+        });
+      }
       const sweptIds = new Set(sweptCards.map(c => c.id));
       if (d.timeBombIds.length) {
         d.timeBombIds = d.timeBombIds.filter(id => !sweptIds.has(id));
       }
       returnToDeck(d, sweptCards);
-      refill(d, chosenIndices, { skipFoeDrawEffects: true, quiet: true });
-      updateCards(d, chosenIndices, clearCardLocks);
-      if (!hasAnySet(d.board, d.attributes)) {
+      const refilledSlots = refill(d, chosenIndices, { skipFoeDrawEffects: true, quiet: true });
+      updateCards(d, refilledSlots, clearCardLocks);
+      const allowCurse = canMatchLockedCurse(d);
+      const liveAfterSacrifice = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+      if (!hasAnySet(liveAfterSacrifice, d.attributes, allowCurse)) {
         const fixed = [...d.board];
-        ensureBoardHasSet(d, fixed, chosenIndices, { skipFoeDrawEffects: true });
+        ensureBoardHasSet(d, fixed, refilledSlots, { skipFoeDrawEffects: true });
         d.board = fixed;
       }
       syncLiveSynergy(d);
@@ -3709,7 +3800,11 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           d._ascendedThisAction.add(key.slice('__turnAscended:'.length));
         }
       }
-      d.replacing = d.replacing.filter(id => !ids.has(id));
+      const clearFromReplacing = new Set(ids);
+      for (const c of d.board) {
+        if (c.giantHostId && ids.has(c.giantHostId)) clearFromReplacing.add(c.id);
+      }
+      d.replacing = d.replacing.filter(id => !clearFromReplacing.has(id));
       const indices = replaceCards(d, ids, ended);
       if (ended) {
         return finish(d, state);
@@ -3734,8 +3829,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
             nextTutPhase === 'shape' ? 'New Feature: Shape!' : 'Color + Shape!'
           );
         } else if (nextTutPhase === 'weapon') {
-          refill(d, indices, { scope: 'matched_slots' });
-          onRefillPassives(d, indices, 'matched_slots');
+          const refilledSlots = refill(d, indices, { scope: 'matched_slots' });
+          onRefillPassives(d, refilledSlots, 'matched_slots');
           const blastPowder = getArmoryWeapon('blast-powder', d.weaponBuilds);
           if (blastPowder && !d.weapons.some(w => w.id === 'blast-powder')) {
             d.weapons = [...d.weapons, blastPowder];
@@ -3756,8 +3851,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           emit(d, 'rule', undefined, 'Blast Powder!');
         }
       } else {
-        refill(d, indices, { scope: 'matched_slots' });
-        onRefillPassives(d, indices, 'matched_slots');
+        const refilledSlots = refill(d, indices, { scope: 'matched_slots' });
+        onRefillPassives(d, refilledSlots, 'matched_slots');
       }
       d._lastMatchedNumber = null;
       d._lastReusedSlots = undefined;
@@ -4050,6 +4145,15 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.bonusCombo = 0;
       d.fightBaseDamageBonus = 0;
       d.nextSetBonusDamage = 0;
+      d.doubleNext = 0;
+      d.nextSetMultiplier = 1;
+      d.frozenMs = 0;
+      d.simplified = null;
+      d.parriesLanded = 0;
+      d.perfectParriesLanded = 0;
+      d.evoCounter = 0;
+      d.ruleState = {};
+      d.growth = {};
       d.pendingQuenchEffects = undefined;
       d.hintUsedThisSet = false;
       d.hintCooldownMs = 0;
@@ -4059,6 +4163,22 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.burnMults = {};
       d.burnIgnitedBy = {};
       d.growthStatDeltas = {};
+      // Rebuild weapons back to un-grown baseline and reverse any grown stat/chance deltas
+      const resetStats = { ...d.stats } as unknown as Record<string, number>;
+      const resetChances = { ...d.baseChances };
+      d.weapons = d.weapons.map(old => {
+        const fresh = getArmoryWeapon(old.id, d.weaponBuilds);
+        if (!fresh) return old;
+        for (const [k, v] of Object.entries(fresh.effects)) {
+          const beforeVal = (old.effects as Record<string, unknown>)[k];
+          if (typeof v !== 'number' || typeof beforeVal !== 'number' || v === beforeVal) continue;
+          if (k in resetChances) resetChances[k] += v - beforeVal;
+          else if (typeof resetStats[k] === 'number') resetStats[k] += v - beforeVal;
+        }
+        return fresh;
+      });
+      d.stats = resetStats as unknown as typeof d.stats;
+      d.baseChances = resetChances;
       d.refillBias = null;
       d.fightScaling = {};
       d.bankedEchoes = 0;
@@ -4111,6 +4231,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.forgedEvolutions = [];
       if (d.hearts !== null && d.maxHearts !== null) d.hearts = d.maxHearts;
       refreshSources(d);
+      seedGrowth(d);
       recordFightStart(d);
       syncStats(d);
       return finish(d, state);
@@ -4310,6 +4431,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       } else {
         if (!d.caged && (d.hearts === null || d.hearts > 0)) return state;
         d.caged = false;
+        d.replacing = [];
         const rawRevive =
           typeof action.reviveHearts === 'number' && Number.isFinite(action.reviveHearts)
             ? action.reviveHearts
@@ -4345,11 +4467,15 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     case 'COOP_FORCE_DEFEAT': {
       if (!d.isCoop) return state;
       d._clock = true;
+      const mustDefeatToWin =
+        d.level.mainObjective?.kind === 'defeat' ||
+        levelChallengesOf(d.level).length > 0 ||
+        d.level.starRule?.kind === 'goals';
       const survivedOutOfMoves =
         action.reason === 'out_of_moves' &&
         !d.caged &&
         (d.hearts === null || d.hearts > 0) &&
-        d.level.starRule?.kind !== 'goals';
+        !mustDefeatToWin;
       d.status = survivedOutOfMoves ? 'won' : 'lost';
       d.endReason = action.reason === 'out_of_moves' ? 'survived' : 'hearts';
       if (action.reason === 'both_caged') {
@@ -4549,7 +4675,13 @@ const tickClock = (d: Draft, ms: number) => {
   }
   if (tick.events.length > 0 && tick.events.some(e => e.type === 'positions_shuffled')) {
     const prevBoard = d.board;
-    const shuffled = d._rng.shuffle(prevBoard);
+    // Keep Giant Card 2×2 footprints anchored in place while shuffling all other slots
+    const movableIdx = prevBoard.map((c, i) => (!c.isGiant && !c.giantHostId ? i : -1)).filter(i => i >= 0);
+    const shuffledMovable = d._rng.shuffle(movableIdx.map(i => prevBoard[i]));
+    const shuffled = [...prevBoard];
+    movableIdx.forEach((slotIdx, k) => {
+      shuffled[slotIdx] = shuffledMovable[k];
+    });
     const idToNewIdx = new Map<string, number>();
     shuffled.forEach((c, idx) => idToNewIdx.set(c.id, idx));
     const oldToNew = prevBoard.map(c => idToNewIdx.get(c.id) ?? -1);

@@ -30,7 +30,7 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'distinctEvolutions': return `Ignite ${c.n} different Weapon Evolutions`;
     case 'defuseTraps': return `Defuse ${plural(c.n, 'trap')}`;
     case 'comboReach': return `Chain a ${c.n}-match combo`;
-    case 'bonusCards': return `Match ${plural(c.n, 'Power or Gold card')}`;
+    case 'bonusCards': return `Match ${plural(c.n, 'Power, Holo, or Gold card')}`;
     case 'explosions': return `Trigger ${plural(c.n, 'Blast or Explosion', 'Blasts or Explosions')}`;
     case 'purityChain': return `Climb a ${c.n}-step Purity chain`;
     case 'bigHit': return `Deal ${c.n.toLocaleString('en-US')}+ damage in one match`;
@@ -54,7 +54,7 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'cardsBurned': return `Burn ${plural(c.n, 'card')}`;
     case 'lasers': return `Trigger ${plural(c.n, 'Laser')}`;
     case 'ricochets': return `Trigger ${plural(c.n, 'Ricochet')}`;
-    case 'echoes': return `Trigger ${plural(c.n, 'Echo Set')}`;
+    case 'echoes': return `Trigger ${plural(c.n, 'Echo Match', 'Echo Matches')}`;
     case 'linksDestroyed': return `Break ${plural(c.n, 'Linked card')}`;
     case 'slotPowerAdded': return `Add +${c.n} Board-Slot Power`;
     case 'holoCards': return `Match ${plural(c.n, 'Holo card')}`;
@@ -131,7 +131,7 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'slotPowerAdded': return Math.round(fm?.slotPowerAdded ?? 0);
     case 'holoCards': return fm?.holoCards ?? 0;
     case 'goldCards': return fm?.goldCards ?? 0;
-    case 'stickyBroken': return Math.max(fm?.stickyBroken ?? 0, (fm?.pinatasBroken ?? 0) + (fm?.stickyBroken ?? 0));
+    case 'stickyBroken': return Math.max(fm?.stickyBroken ?? 0, fm?.pinatasBroken ?? 0);
     case 'doubledTriggers': return fm?.doubledTriggers ?? 0;
     case 'timeGained': return Math.floor(fm?.timeGainedSec ?? 0);
     case 'boardSizeReach': return Math.max(fm?.maxBoardSize ?? 0, run.board.length);

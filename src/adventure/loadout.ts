@@ -64,7 +64,9 @@ export const charmSlotsOf = (
   save: Pick<AdventureSave, 'stars' | 'upgrades'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
 ): number => {
   const bossSlots = bossUnlockedCharmSlots(save);
-  const workshopBelt = Math.min(1, Math.max(0, Math.floor(save.upgrades?.charm_belt ?? 0)));
+  const rawBelt = save.upgrades?.charm_belt;
+  const safeBelt = typeof rawBelt === 'number' && Number.isFinite(rawBelt) ? rawBelt : 0;
+  const workshopBelt = Math.min(1, Math.max(0, Math.floor(safeBelt)));
   return Math.min(MAX_CHARM_SLOTS, BASE_CHARM_SLOTS + bossSlots + workshopBelt);
 };
 

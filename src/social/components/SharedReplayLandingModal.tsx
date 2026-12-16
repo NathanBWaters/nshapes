@@ -1,7 +1,7 @@
 /**
  * Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`).
  */
-import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -46,6 +46,10 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
   const [inspected, setInspected] = useState<{ weapon: Weapon; entry: SocialWeaponBuildEntry } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setShareNote(null);
+  }, [visible, replay?.replayId]);
 
   const frozenWardrobe = useMemo<WardrobeLoadout>(() => resolveFrozenWardrobe(replay?.appearance) as WardrobeLoadout, [replay?.appearance]);
   const weaponSnapshotById = useMemo(

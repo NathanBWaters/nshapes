@@ -24,13 +24,9 @@ export const buildReplayShareUrl = (replayId: string, serverBaseUrl?: string | n
 export const buildFriendInviteUrl = (friendCode: string, appBaseUrl: string = DEFAULT_SHARE_BASE_URL): string =>
   `${appBaseUrl.replace(/\/+$/, '')}/?friend=${encodeURIComponent(normalizeFriendCode(friendCode) ?? friendCode.trim().toUpperCase())}`;
 
-const leaderboardCache = new Map<string, LeaderboardResponse>();
-const replayCache = new Map<string, SocialReplayResponse>();
 const invalidationListeners = new Set<() => void>();
 
 export function invalidateSocialCaches(): void {
-  leaderboardCache.clear();
-  replayCache.clear();
   invalidationListeners.forEach(fn => { try { fn(); } catch { /* ignore */ } });
 }
 
@@ -283,7 +279,6 @@ export async function fetchSocialLeaderboard(
   const qs = new URLSearchParams({ scope: params.scope, metric: params.metric, view: params.view, ...(params.limit ? { limit: String(params.limit) } : {}) });
   const res = await requestJson<LeaderboardResponse>(`/social/leaderboard?${qs.toString()}`, { method: 'GET', token: profile?.token }, options);
   if (!res.ok) return { ok: false, error: res.error };
-  leaderboardCache.set(`${resolveSocialHttpBaseUrl(options.serverBaseUrl)}|${qs.toString()}|${profile?.playerId ?? ''}`, res.data);
   return { ok: true, data: res.data };
 }
 
@@ -298,6 +293,5 @@ export async function fetchSocialReplay(
   if (!d || typeof d !== 'object' || typeof d.replayId !== 'string' || (d.mode !== 'adventure' && d.mode !== 'summit') || typeof d.fighter !== 'string' || !d.stats || typeof d.stats !== 'object' || !d.build || typeof d.build !== 'object') {
     return { ok: false, error: "This replay couldn't be loaded — it may be incomplete or expired." };
   }
-  replayCache.set(`${resolveSocialHttpBaseUrl(options.serverBaseUrl)}|${clean}`, d as SocialReplayResponse);
   return { ok: true, data: d as SocialReplayResponse };
 }

@@ -34,9 +34,9 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await expect(page.getByTestId('spotlight-focus-ring')).toBeVisible();
     await expect(page.getByText('Incoming Enemy Attack!')).toBeVisible();
 
-    // Advance Step 1 -> Step 2 (Perfect Parry)
+    // Advance Step 1 -> Step 2 (Perfect Counter / Huge Explosion)
     await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText(/Gold Zone = Perfect Parry/)).toBeVisible();
+    await expect(page.getByText(/Gold Zone = Huge Explosion!/)).toBeVisible();
 
     // Finish Step 2 -> smooth exit
     await page.getByTestId('spotlight-next').click();

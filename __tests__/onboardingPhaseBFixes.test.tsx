@@ -396,8 +396,8 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
 
     const guideMax = render(wrap(<FieldGuide save={createMaxedSave()} onClose={jest.fn()} />));
     const guideMaxText = collectAllText(guideMax.toJSON());
-    expect(guideMaxText).toContain('+2 ♥');
-    expect(guideMaxText).not.toMatch(/\+1 ♥|\bSets?\b|two passives/);
+    expect(guideMaxText).toContain('+2 Hearts');
+    expect(guideMaxText).not.toMatch(/♥|\bSets?\b|two passives/);
     guideMax.unmount();
 
     const intro = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={jest.fn()} />));

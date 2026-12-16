@@ -116,6 +116,8 @@ export function resolveRendererEndpoint(opts: {
   return `${resolveSocialHttpBaseUrl(opts.serverBaseUrl)}${opts.defaultPath}`;
 }
 
+const OPAQUE_PROXY_ERROR_RE = /^\s*(?:error\s*code\s*:?\s*\d+|<!doctype\b|<html\b|not found|bad gateway|service unavailable|gateway timeout|internal server error)\b/i;
+
 export async function readResponseErrorMessage(
   res: Response,
   fallback: string,
@@ -131,9 +133,15 @@ export async function readResponseErrorMessage(
     if (text) {
       try {
         const parsed = JSON.parse(text) as { error?: string };
-        if (parsed.error) return toFriendlyError(parsed.error, fallback);
+        if (parsed.error && !OPAQUE_PROXY_ERROR_RE.test(parsed.error)) {
+          return toFriendlyError(parsed.error, fallback);
+        }
       } catch {
-        return toFriendlyError(text.slice(0, opts?.maxLen ?? 180), fallback);
+        const trimmed = text.trim();
+        if (res.status === 404 || res.status >= 500 || OPAQUE_PROXY_ERROR_RE.test(trimmed)) {
+          return toFriendlyError(fallback, fallback);
+        }
+        return toFriendlyError(trimmed.slice(0, opts?.maxLen ?? 180), fallback);
       }
     }
   } catch { /* ignore */ }

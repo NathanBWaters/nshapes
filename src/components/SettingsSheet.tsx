@@ -414,7 +414,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   useEffect(() => SpotlightStorage.subscribe(setSpotlightState), []);
 
   useEffect(() => {
-    if (!visible) { setShowKeybindings(false); setShowAudioStudio(false); return; }
+    if (!visible) { setShowKeybindings(false); setShowAudioStudio(false); setShowUsernameModal(false); return; }
     setLocalEffectsOn(FightEffectsStorage.get());
     setDopamineMax(DopamineMaxStorage.get());
     setShakeEnabled(ScreenShakeStorage.get());
@@ -434,7 +434,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     return () => { unsubs.forEach(u => u?.()); };
   }, [visible]);
 
-  useKeyboardNav({ enabled: visible && !showKeybindings && !showAudioStudio, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
+  useKeyboardNav({ enabled: visible && !showKeybindings && !showAudioStudio && !showUsernameModal, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
 
   const effectiveEffectsOn = controlledEffectsOn !== undefined ? controlledEffectsOn : localEffectsOn;
   const withAudioUnlock = (fn: () => void) => () => { if (typeof unlockAudio === 'function') unlockAudio(); fn(); };
@@ -950,7 +950,7 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 448, maxHeight: '94%' },
   frameOuter: { width: '100%' },
   frameInner: { flexShrink: 1, overflow: 'hidden' },
-  scrollArea: { flexShrink: 1, minHeight: 0 },
+  scrollArea: { flexShrink: 1, minHeight: 0, overflow: 'hidden' },
   clothHeader: {
     position: 'relative', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 14, paddingVertical: 9, backgroundColor: '#1B6B62', borderBottomWidth: 2,
@@ -960,7 +960,7 @@ const styles = StyleSheet.create({
   headerTitlePaper: { paddingVertical: 0, paddingHorizontal: 0 },
   closeSlotWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
   closeButton: { minWidth: 44, minHeight: 44, margin: -7, justifyContent: 'center', alignItems: 'center' },
-  content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 10 },
+  content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 18 },
   groupHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   headingSparkles: { marginTop: 2 },
   groupHeading: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 1.1, color: '#176057', marginTop: 5, marginBottom: 4 },
@@ -976,16 +976,16 @@ const styles = StyleSheet.create({
   chipStitchDark: { borderColor: PAPER.stitchDark },
   quickToggleLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800' },
   volumeSection: { paddingVertical: 1, gap: 2 },
-  slimVolRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 26 },
+  slimVolRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30 },
   slimVolDisabled: { opacity: 0.45 },
   slimVolLabel: { width: 68, flexShrink: 0, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '700', color: PAPER.ink },
   slimStepBtn: {
-    position: 'relative', width: 22, height: 22, borderRadius: 11, backgroundColor: PAPER.cream,
+    position: 'relative', width: 26, height: 26, borderRadius: 13, backgroundColor: PAPER.cream,
     borderWidth: 1.25, borderColor: '#BCA37F', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm,
   },
   slimStepBtnDisabled: { opacity: 0.42 },
   slimStepBtnPressed: { transform: [{ scale: 0.93 }] },
-  slimStepStitch: { ...DASHED_INSET(2, 9, 0.9), borderColor: 'rgba(122, 92, 54, 0.35)' },
+  slimStepStitch: { ...DASHED_INSET(2, 11, 0.9), borderColor: 'rgba(122, 92, 54, 0.35)' },
   slimMinusBar: { width: 8, height: 1.8, borderRadius: 1, backgroundColor: PAPER.ink },
   slimPlusWrap: { width: 8, height: 8, alignItems: 'center', justifyContent: 'center' },
   slimPlusVertBar: { position: 'absolute', width: 1.8, height: 8, borderRadius: 1, backgroundColor: PAPER.ink },
@@ -1075,7 +1075,7 @@ const styles = StyleSheet.create({
   resetDoneText: { fontSize: 13, fontWeight: '700', color: COLORS.tealSurface },
   linkNoticeText: { fontSize: 12, fontWeight: '700', color: COLORS.tealSurface, textAlign: 'center', paddingHorizontal: 8 },
   versionCaption: { textAlign: 'center', fontSize: 11, color: COLORS.slateCharcoal, opacity: 0.65, paddingTop: 6, paddingBottom: 10 },
-  doneBar: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(92, 68, 44, 0.16)' },
+  doneBar: { position: 'relative', zIndex: 5, backgroundColor: PAPER.cream, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(92, 68, 44, 0.16)' },
   doneSunnyBtn: { position: 'relative', width: '100%', minHeight: 46, borderRadius: 11, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   doneSunnyText: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', letterSpacing: 1.1, color: PAPER.ink },
 });

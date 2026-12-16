@@ -570,15 +570,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   };
   const handleToggleChallenge = useCallback((challengeId: string) => {
     sfx('click');
-    let turningOn = false;
-    setLocalToggles(prev => {
-      const exists = prev.includes(challengeId);
-      turningOn = !exists;
-      return exists ? prev.filter(id => id !== challengeId) : [...prev, challengeId];
-    });
+    const turningOn = !localToggles.includes(challengeId);
+    setLocalToggles(prev => (prev.includes(challengeId) ? prev.filter(id => id !== challengeId) : [...prev, challengeId]));
     if (turningOn && localTailwind) { setLocalTailwind(false); onToggleTailwind?.(false); }
     onToggleChallenge?.(level.id, challengeId);
-  }, [level.id, localTailwind, onToggleChallenge, onToggleTailwind]);
+  }, [level.id, localToggles, localTailwind, onToggleChallenge, onToggleTailwind]);
 
   const biome = getBiome(level.biome);
   const foe = useMemo(() => levelFoe(level), [level]);
@@ -1471,9 +1467,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
         ) : (
           <>
             {onTestLoadout && !practice && (
-              <StitchedButton testID="preview-test-loadout" size={isShortLandscape ? 'sm' : 'md'} variant="cream" label="Practice" craftIcon="target" onPress={onTestLoadout} fullWidth style={{ flex: 1 }} />
+              <StitchedButton testID="preview-test-loadout" size={isShortLandscape ? 'sm' : 'md'} variant="cream" label="Practice" craftIcon="target" onPress={onTestLoadout} style={{ flexShrink: 0, minWidth: 112 }} />
             )}
-            <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
+            <SpotlightTarget id="preview:play-btn" style={{ flex: 1, minWidth: 0 }}>
               {!isCompactHeaderTab && !onTestLoadout && !isShortLandscape ? (
                 <View style={[st.fightCtaWrap, st.fightCtaBriefingWrap]}>
                   <FightCtaButton variant="plaque" testID="preview-play" disabled={hostFightDisabled} iconName={practice ? 'target' : 'swords'} label={fightLabel} onPress={handlePlayPress} />

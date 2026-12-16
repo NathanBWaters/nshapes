@@ -138,7 +138,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 8,
     startingCoins: 100,
     startingHints: 2,
-    tagline: 'Shell-game memory trickster — pairs stacked Marker Marks with rising face-down blind chains.',
+    tagline: 'Shell-game memory trickster — pairs stacked Magnet Marks with rising face-down blind chains.',
   },
   'Chill Capybara': {
     fighter: 'Chill Capybara',
@@ -154,7 +154,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 8,
     startingCoins: 90,
     startingHints: 2,
-    tagline: 'Coiled ambush napper — charges patient strikes then chains rapid War Drum follow-ups.',
+    tagline: 'Slow Stretch napper — pause to power up hits, then chain fast War Drum sets.',
   },
   'March Hare': {
     fighter: 'March Hare',

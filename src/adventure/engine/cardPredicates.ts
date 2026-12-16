@@ -131,6 +131,8 @@ export function cleanseHazardCard(c: Card): Card {
   return {
     ...c,
     isDud: false,
+    ashSetsLeft: undefined,
+    ashUntil: undefined,
     ...(isFriendlyFog ? {} : { isFaceDown: false }),
     locked: false,
     cursedUntil: undefined,

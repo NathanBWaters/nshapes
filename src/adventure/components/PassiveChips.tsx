@@ -270,6 +270,7 @@ export const PassiveChip = React.memo(function PassiveChip({
       break;
     }
     case 'scrappy': {
+      alwaysExpanded = true;
       const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
       label = `+${passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart')}`;
       lit = missing > 0;

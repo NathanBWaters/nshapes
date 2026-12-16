@@ -1,5 +1,5 @@
 /**
- * The 30-Node Granular Synergy Graph & Armory Filter Metadata for all 60 Armory Weapons.
+ * The 30-Node Granular Synergy Graph & Armory Filter Metadata for all 69 Armory Weapons.
  *
  * Replaces the legacy 15-node passive `+0.5 dmg per stack` filler hooks with a dense,
  * build-defining 30-node graph (20 Core Mechanic nodes + 10 Granular Card Trait nodes,
@@ -74,7 +74,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Grow the board up to 21 cards for mega-field builds.",
     "Shrink the board down to 6 cards (2×3) for hyper-dense compact builds.", { filterLabel: "Field" }],
   ["board_power", "Board Power", "lorc/anvil-impact", "#A16207", "#FEF9C3",
-    "Temporary Card Power (+N on current cards) vs. permanent Board-Slot Power (+1 on board sockets).",
+    "Temporary Card Power (bonus damage on current cards) vs. permanent Board-Slot Power (bonus damage that stays on board spots all fight).",
     "Drain all board & card power at once to unleash a single burst or heal."],
   ["sticky", "Sticky", "delapouite/sticky-boot", "#854D0E", "#FEF3C7",
     "Multi-hit cards (Piñata, Tar Pit, Chained stays) that stay on the board and pay huge when cracked.",
@@ -101,7 +101,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Fast Matches, clean streaks, and universal Speed Combo steps.",
     "Reset your Combo/streak or play slowly (Patience) to cash in huge bursts.", { filterLabel: "Speed" }],
   ["time", "Time / Clock", "lorc/hourglass", "#0284C7", "#E0F2FE",
-    "Time gains, clock slow, freeze, and Patience windows (converts to evo extension & damage on untimed levels).",
+    "Time gains, clock slow, freeze, and Patience windows (converts to bonus damage on untimed levels).",
     "Spend seconds off the fight clock (or moves on untimed levels) for massive bursts, wipes, or echoes.", { filterLabel: "Time" }],
   ["hazards", "Hazards", "lorc/time-bomb", "#991B1B", "#FEE2E2",
     "Self-inflicted or enemy traps, curses, thorns, fuses, fog, frost, and duds.",
@@ -116,7 +116,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Manual Hints held, gained, and spent.",
     "Burn/forfeit Hints (or fight unhinted at 0 Hints) for permanent scaling."],
   ["vitality", "Healing", "lorc/shining-heart", "#BE123C", "#FFE4E6",
-    "Healing hearts, overheals, and full-heart triggers.",
+    "Healing hearts and full-heart Overshield triggers.",
     "Sacrifice current Hearts for field growth, massive bursts, or echoes."],
   ["max_hearts", "Max Hearts", "zeromancer/heart-plus", "#9F1239", "#FFE4E6",
     "Permanently raise Max Hearts and scale your build off total heart capacity.",
@@ -126,7 +126,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Cash in your EVO Counter or suppress other evolutions to supercharge a totally different system.", { filterGroup: null }],
   ["prism", "Prism", "lorc/rainbow-star", "#9333EA", "#F3E8FF",
     "Rainbow Matches (all 3 different colors).",
-    "Pure / 1-Diff Matches (only 1 trait differs) — the exact opposite of Rainbows."],
+    "Single-difference Matches (only 1 trait differs) — the exact opposite of Rainbows."],
   ["color_orange", "Orange", "lorc/sun", "#DF5A00", "#FFEDD5",
     "All-Orange Matches and Orange card board-sculpting.",
     "Banish Orange from refills or penalize Orange for huge non-Orange payoffs.", { filterGroup: "color", filterLabel: "Color" }],

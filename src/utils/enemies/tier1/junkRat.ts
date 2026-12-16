@@ -14,7 +14,7 @@ export function createJunkRat(): EnemyInstance {
       name: 'Junk-Worm',
       alienSlug: 'junk-worm',
       legacyName: 'Junk Rat',
-      icon: 'delapouite/rabbit', // TODO: Register delapouite/rat icon
+      icon: 'lorc/mouse',
       tier: 1,
       description: '4% chance per card draw becomes unmatchable',
       defeatConditionText: 'Get a 4-match streak',

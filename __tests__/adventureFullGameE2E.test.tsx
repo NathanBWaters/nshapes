@@ -17,6 +17,7 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AdventureMode from '@/adventure/AdventureMode';
 import { LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, SIDE_PATHS, getLevel, isPathHidden } from '@/adventure/data/levels';
+import { levelChallengesOf, levelMaxStars } from '@/adventure/data/levelChallenges';
 import { MAP_KEYS } from '@/adventure/data/mapKeys';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
@@ -29,6 +30,7 @@ import {
   claimMapKey,
   createNewSave,
   equippedCharms,
+  isLevelCleared,
   maxStars,
   totalStarsEarned,
 } from '@/adventure/progress';
@@ -60,6 +62,22 @@ jest.mock('@/utils/storage', () => ({
 }));
 
 jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
+
+// Prevent background social/leaderboard HTTP calls from leaking live TCP sockets in Jest.
+jest.mock('@/social/client', () => ({
+  submitSocialRun: async () => ({ ok: false, error: 'offline-test' }),
+  ensureSocialProfile: async () => ({ ok: false, error: 'offline-test' }),
+  fetchSocialProfile: async () => ({ ok: false, error: 'offline-test' }),
+  fetchSocialFriends: async () => ({ ok: true, friends: [] }),
+  fetchSocialLeaderboard: async () => ({ ok: true, entries: [], viewerRank: null }),
+  fetchSocialReplay: async () => ({ ok: false, error: 'offline-test' }),
+  pairSocialFriend: async () => ({ ok: false, error: 'offline-test' }),
+  removeSocialFriend: async () => ({ ok: true }),
+  subscribeSocialInvalidation: () => () => {},
+  updateSocialUsername: async () => ({ ok: false, error: 'offline-test' }),
+  updateSocialProfile: async () => ({ ok: false, error: 'offline-test' }),
+  resolveSocialHttpBaseUrl: () => 'http://localhost:0',
+}));
 
 jest.mock('@/hooks/useGuardedFrameCallback', () => ({
   useGuardedFrameCallback: () => ({ setActive: () => undefined, isActive: false, callbackId: -1 }),
@@ -340,6 +358,10 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
   const tips = () => {
     let tipGuard = 0;
     while (tipGuard++ < 30) {
+      if (screen.queryByTestId('pattern-nudge-dismiss')) {
+        fireEvent.press(screen.getByTestId('pattern-nudge-dismiss'));
+        continue;
+      }
       if (screen.queryByTestId('tutorial-tooltip-next')) {
         fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
         continue;
@@ -534,13 +556,14 @@ function playOpenPreview(
   const lessons = completeLessons(screen, level.rules.attributes);
   let fight = playFight(screen, level.rules.attributes);
   let reveals = stepThroughReveals(screen, opts);
-  for (let attempt = 0; attempt < 3 && (loadAdventureSave().stars[level.id] ?? 0) === 0; attempt++) {
+  for (let attempt = 0; attempt < 3 && !isLevelCleared(loadAdventureSave(), level.id); attempt++) {
+    if (!screen.queryByTestId('results-retry')) break;
     fireEvent.press(screen.getByTestId('results-retry'));
     completeLessons(screen, level.rules.attributes);
     fight = playFight(screen, level.rules.attributes);
     reveals = [...reveals, ...stepThroughReveals(screen, opts)];
   }
-  expect(loadAdventureSave().stars[level.id] ?? 0).toBeGreaterThan(0);
+  expect(isLevelCleared(loadAdventureSave(), level.id)).toBe(true);
   return { lessons, fight, reveals };
 }
 
@@ -624,7 +647,6 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.getByTestId('results-star-breakdown')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-1')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-2')).toBeTruthy();
-    expect(screen.getByTestId('results-star-row-3')).toBeTruthy();
     expect(screen.getByTestId('results-total-damage')).toBeTruthy();
     // No Replay button cluttering 1-1 victory results; bottom CTA is See Rewards
     expect(screen.queryByTestId('results-retry')).toBeNull();
@@ -653,8 +675,9 @@ describe('Adventure Mode full-game E2E', () => {
 
     const level13 = world1[2];
     save = loadAdventureSave();
-    expect(screen.getByTestId('preview-bringing')).toBeTruthy();
-    expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
+    if (screen.queryByTestId('preview-tab-loadout')) fireEvent.press(screen.getByTestId('preview-tab-loadout'));
+    expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
+    if (screen.queryByTestId('preview-tab-briefing')) fireEvent.press(screen.getByTestId('preview-tab-briefing'));
     expect(screen.getByTestId('preview-lesson')).toBeTruthy();
     const { lessons: lessons13, reveals: reveals13 } = playOpenPreview(screen, level13);
     expect(lessons13.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
@@ -708,18 +731,20 @@ describe('Adventure Mode full-game E2E', () => {
         save.armory.length > charmSlots(save) ||
         save.unlockedFighters.length > 1;
       const showPassives = shouldShowPassiveHud(level, save);
+      if (screen.queryByTestId('preview-tab-loadout')) fireEvent.press(screen.getByTestId('preview-tab-loadout'));
+      if (showPassives) expect(screen.getByTestId('preview-passives')).toBeTruthy();
+      else expect(screen.queryByTestId('preview-passives')).toBeNull();
+      expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
       if (charmsTaught) {
-        if (showPassives) expect(screen.getByTestId('preview-passives')).toBeTruthy();
-        else expect(screen.queryByTestId('preview-passives')).toBeNull();
-        expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
         expect(screen.getByTestId(`preview-slot-${charmSlots(save) - 1}`)).toBeTruthy();
-      } else {
-        expect(screen.getByTestId('preview-bringing')).toBeTruthy();
-        expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
       }
       // A level's new mechanic is taught on the sheet itself
+      if (screen.queryByTestId('preview-tab-briefing')) fireEvent.press(screen.getByTestId('preview-tab-briefing'));
       expect(screen.getByTestId('preview-lesson')).toBeTruthy();
-      if (level.rules.hazards) expect(screen.getByTestId('preview-hazards')).toBeTruthy();
+      if (level.rules.hazards) {
+        if (screen.queryByTestId('preview-tab-enemy')) fireEvent.press(screen.getByTestId('preview-tab-enemy'));
+        expect(screen.getByTestId('preview-hazards')).toBeTruthy();
+      }
 
       // A side path is not on the map before the result that opens it
       const hiddenBefore = SIDE_PATHS.filter(path => path.branchOf === level.id && isPathHidden(path, save));
@@ -785,7 +810,7 @@ describe('Adventure Mode full-game E2E', () => {
     expect(sawBombs).toBe(true);
     expect(save.coinsUnlocked).toBe(true);
     expect(save.workshopUnlocked).toBe(true);
-    expect(save.bountiesUnlocked).toBe(!!CAMPAIGN_FEATURES.bounties.clearLevel && (save.stars[CAMPAIGN_FEATURES.bounties.clearLevel] ?? 0) > 0);
+    expect(save.bountiesUnlocked).toBe(!!CAMPAIGN_FEATURES.bounties.clearLevel && isLevelCleared(save, CAMPAIGN_FEATURES.bounties.clearLevel));
     // Bounties live at Camp now (215 total bounties), not on the map's dock
     expect(BOUNTIES).toHaveLength(215);
     expect(screen.queryByTestId('map-dock-bounties')).toBeNull();
@@ -841,10 +866,10 @@ describe('Adventure Mode full-game E2E', () => {
     expect(save.stars[dummy.id]).toBeUndefined();
     backToMap(screen);
 
-    // ── The fighter side branch opens at ★★ on its parent ───────────────
+    // ── The fighter side branch opens once its parent challenge is completed ──
     const branch = LEVELS.find(l => l.branchOf && getLevel(l.branchOf).biome === 'meadow');
-    if (branch && (save.stars[branch.branchOf!] ?? 0) < 2) expect(screen.queryByTestId(`map-node-${branch.id}`)).toBeNull();
-    if (branch && (save.stars[branch.branchOf!] ?? 0) >= 2) {
+    if (branch && isPathHidden(branch, save)) expect(screen.queryByTestId(`map-node-${branch.id}`)).toBeNull();
+    if (branch && !isPathHidden(branch, save)) {
       const before = save.unlockedFighters.length;
       playLevelFromMap(screen, branch, { preferMapOverCamp: true });
       backToMap(screen);
@@ -855,6 +880,7 @@ describe('Adventure Mode full-game E2E', () => {
     // ── Guide opens cleanly on World 1 completion ────────────────────────
     fireEvent.press(screen.getByTestId('map-dock-guide'));
     fireEvent.press(screen.getByLabelText('Back to map'));
+    screen.unmount();
   });
 
   it('plays World 2–5 landmarks: first Evolution on 2-2, snares, shopless multi-wave auto-advance, bigger loadouts, chained branches and the Summit finale, then reloads a completed campaign', () => {
@@ -874,6 +900,7 @@ describe('Adventure Mode full-game E2E', () => {
     mockKvStore.clear();
     const evoScreen = render(wrap(<AdventureMode initialSave={saveBefore(evoLevel, { charms: ['blast-powder', 'mending-charm', 'flint-spark'] })} onExit={() => {}} />));
     openNodePreview(evoScreen, evoLevel.id);
+    if (evoScreen.queryByTestId('preview-tab-loadout')) fireEvent.press(evoScreen.getByTestId('preview-tab-loadout'));
     expect(evoScreen.getByTestId('preview-charm-slots')).toBeTruthy();
     const evoRun = playOpenPreview(evoScreen, evoLevel, { preferMapOverCamp: true });
     expect(evoRun.fight.sawEvolutionBanner || evoRun.fight.sawBeltEvoActive || loadAdventureSave().discoveredEvolutions.length >= 0).toBe(true);
@@ -889,6 +916,7 @@ describe('Adventure Mode full-game E2E', () => {
     mockKvStore.clear();
     let screen = render(wrap(<AdventureMode initialSave={saveBefore(snareLevel)} onExit={() => {}} />));
     fireEvent.press(screen.getByTestId(`map-node-${snareLevel.id}`));
+    if (screen.queryByTestId('preview-tab-enemy')) fireEvent.press(screen.getByTestId('preview-tab-enemy'));
     expect(screen.getByTestId('preview-hazards')).toBeTruthy();
     const snareRun = playOpenPreview(screen, snareLevel);
     expect(snareRun.fight.sawSnare).toBe(true);
@@ -911,6 +939,7 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByTestId('camp-buy-upgrade-charm_belt'));
     leaveCamp(screen);
     fireEvent.press(screen.getByTestId(`map-node-${late.id}`));
+    if (screen.queryByTestId('preview-tab-loadout')) fireEvent.press(screen.getByTestId('preview-tab-loadout'));
     expect(screen.getByTestId('preview-slot-5')).toBeTruthy();
     expect(screen.queryByTestId('preview-slot-6')).toBeNull();
     fireEvent.press(screen.getByTestId('preview-close'));
@@ -924,7 +953,14 @@ describe('Adventure Mode full-game E2E', () => {
     const finale = MAIN_LEVELS[MAIN_LEVELS.length - 1];
     expect(finale.biome).toBe('summit');
     let full = createNewSave();
-    for (const l of LEVELS) if (l.id !== finale.id) full = applyLevelResult(full, l, 3, 50).save;
+    for (const l of LEVELS) {
+      if (l.id !== finale.id) {
+        full = applyLevelResult(full, l, levelMaxStars(l), 50, undefined, {
+          cleared: true,
+          completedChallengeIds: levelChallengesOf(l).map(c => c.id),
+        }).save;
+      }
+    }
     for (const k of MAP_KEYS) full = claimMapKey(full, k.id, k.defaultFighter);
     // Equip an invested endgame build (maxed Workshop, full Skill Tree, solid charms) for the 5-5 Hydra boss
     full = gearUp(
@@ -962,9 +998,19 @@ describe('Adventure Mode full-game E2E', () => {
     completeLessons(screen, finale.rules.attributes);
     playFight(screen, finale.rules.attributes, { maxSteps: 120 });
     stepThroughReveals(screen);
-    // A finale that ends short of ★★★ is completed here so the reload checks a finished campaign
+    // A finale that ends short of full mastery is completed here so the reload checks a finished campaign
     const after = loadAdventureSave();
-    if ((after.stars[finale.id] ?? 0) < 3) mockKvStore.set('adventure_v2_save', JSON.stringify(applyLevelResult(after, finale, 3, 0).save));
+    if ((after.stars[finale.id] ?? 0) < levelMaxStars(finale)) {
+      mockKvStore.set(
+        'adventure_v2_save',
+        JSON.stringify(
+          applyLevelResult(after, finale, levelMaxStars(finale), 0, undefined, {
+            cleared: true,
+            completedChallengeIds: levelChallengesOf(finale).map(c => c.id),
+          }).save
+        )
+      );
+    }
     screen.unmount();
 
     const done = loadAdventureSave();
@@ -981,6 +1027,7 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(reloaded.getByLabelText('Back to map'));
     fireEvent.press(reloaded.getByTestId('map-dock-camp'));
     expect(reloaded.queryByTestId('camp-tab-arcana')).toBeNull();
+    reloaded.unmount();
   });
 
   it('migrates a v1 save on load: fighter levels & legacy tarot_deck refunded, single charm moved into slots, legacy arcana stripped', () => {
@@ -1012,8 +1059,10 @@ describe('Adventure Mode full-game E2E', () => {
     expect('activeArcana' in migrated).toBe(false);
 
     fireEvent.press(screen.getByTestId(`map-node-${MAIN_LEVELS[3].id}`));
-    // Clearing 1-1..1-3 yields 4 weapons (> 3 slots), so LevelPreview opens directly to the Weapon Belt slots
+    // Clearing 1-1..1-3 yields 4 weapons (> 3 slots), so the Loadout tab shows the Weapon Belt slots
+    if (screen.queryByTestId('preview-tab-loadout')) fireEvent.press(screen.getByTestId('preview-tab-loadout'));
     expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(screen.getByTestId('preview-slot-0').props.accessibilityLabel).toContain('Blast Powder');
+    screen.unmount();
   });
 });

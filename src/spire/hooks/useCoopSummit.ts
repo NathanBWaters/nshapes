@@ -555,7 +555,13 @@ export const useCoopSummit = ({
         } else if (sg.giftType === 'weapon' && sg.weaponId) {
           const res = applyCoopReceivedWeaponGift(cur, sg.weaponId, sg.weaponLevel ?? 1);
           applyCoopRun(res.run);
-          showNotice(res.applied === 'coins' ? `${sender} gifted ${sg.label ?? sg.weaponId} (+${formatCoins(res.bonusCoins ?? 0)} coins — belt full)!` : `${sender} gifted you ${sg.label ?? sg.weaponId}!`);
+          showNotice(
+            res.applied === 'coins'
+              ? `${sender} gifted ${sg.label ?? sg.weaponId} (+${formatCoins(res.bonusCoins ?? 0)} coins — belt full)!`
+              : res.applied === 'starforged'
+                ? `${sender} Starforged your ${sg.label ?? sg.weaponId} (★+1)!`
+                : `${sender} gifted you ${sg.label ?? sg.weaponId}!`,
+          );
         } else if (sg.giftType === 'forge') {
           const res = applyCoopReceivedDuoForgeSpark(cur);
           applyCoopRun(res.run);
@@ -708,18 +714,31 @@ export const useCoopSummit = ({
     const client = clientFactory({ serverUrl: initialCoopServer, playerId: savedPlayerId, name: fighterRef.current, fighter: fighterRef.current });
     client.onSnapshot(handleSnapshot);
     client.onMessage(handleServerMessage);
-    client.onStatusChange(status => { setClientStatus(status); if (status === 'connected') setCreating(false); });
+    client.onStatusChange(status => {
+      setClientStatus(status);
+      if (status === 'connected') {
+        setCreating(false);
+        lastSyncedBuildHashRef.current = null;
+      }
+    });
     client.onError(err => {
       setCreating(false);
       if (err?.code === 'KICKED_BY_HOST') {
         handleKickedByHost(err.message);
         return;
       }
+      if (err?.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
+        disposeClient();
+        setClientStatus('idle');
+        setRoomCode(null);
+        setErrorMessage(toFriendlyError(err?.message, 'That co-op room was not found. Double-check the code or create a new room.'));
+        return;
+      }
       setErrorMessage(toFriendlyError(err?.message, 'Couldn’t reach the co-op room. Please try again.'));
     });
     clientRef.current = client;
     return client;
-  }, [clientFactory, clientRef, disposeClient, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setCreating, setErrorMessage]);
+  }, [clientFactory, clientRef, disposeClient, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setCreating, setErrorMessage, setRoomCode, snapshotRef]);
 
   useEffect(() => {
     if (!run?.coopRoomCode) return;
@@ -736,10 +755,10 @@ export const useCoopSummit = ({
     const lockedChallenges = lockedNodeId ? run.activeEncounter?.challenges : undefined;
     const hash = JSON.stringify({ build, lockedNodeId });
     if (hash !== lastSyncedBuildHashRef.current) {
-      lastSyncedBuildHashRef.current = hash;
-      client.syncPlayerState?.(build, lockedNodeId ? { lockedNodeId, lockedChallenges } : undefined);
+      const synced = client.syncPlayerState?.(build, lockedNodeId ? { lockedNodeId, lockedChallenges } : undefined);
+      if (synced !== false) lastSyncedBuildHashRef.current = hash;
     }
-  }, [clientRef, run]);
+  }, [clientRef, clientStatus, run]);
 
   const createRoom = useCallback(async () => {
     setErrorMessage(null); setCreating(true);
@@ -757,10 +776,15 @@ export const useCoopSummit = ({
     setErrorMessage(null);
     const saved = sessionStore.load(normalized);
     const client = ensureClient(saved?.playerId);
-    setRoomCode(normalized);
     const useFighter = saved?.fighter ?? fighterRef.current;
-    client.connect(normalized, { playerId: saved?.playerId, sessionToken: saved?.sessionToken ?? undefined, fighter: useFighter, name: useFighter });
-  }, [ensureClient, setErrorMessage, setRoomCode]);
+    client.connect(normalized, {
+      playerId: saved?.playerId,
+      sessionToken: saved?.sessionToken ?? undefined,
+      fighter: useFighter,
+      name: useFighter,
+      joinOnly: true,
+    });
+  }, [ensureClient, setErrorMessage]);
 
   const leaveRoom = useCallback(() => {
     const code = roomCode ?? snapshot?.code;
@@ -843,7 +867,7 @@ export const useCoopSummit = ({
         return;
       }
       if (cur.phase === 'reward' && snap.phase === 'fight' && snap.fight?.outcome === 'active' && snap.fight.bossHp > 0) {
-        client.dealDamage({ amount: snap.fight.bossHp, combo: 0 });
+        client.dealDamage({ amount: snap.fight.bossHp, combo: 0, waveIndex: snap.fight.waveIndex });
       }
     }
     const barrierPhase = (cur?.phase ?? snap?.phase ?? 'reward') as CoopPhase;
@@ -1004,9 +1028,13 @@ export const useCoopSummit = ({
         const rec = resolveAllyTarget(targetId);
         const res = applyCoopShopGiftHeal(cur);
         if (!res || !rec) return;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.healAmount, label: `Trail Tonic (+${res.healAmount} ♥)` } });
+        if (!sent) {
+          showNotice('Reconnect to send gifts to your ally.');
+          return;
+        }
         giftedShopHealKeyRef.current = curKey; setGiftedShopHealKey(curKey);
         applyCoopRun(res.run);
-        clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.healAmount, label: `Trail Tonic (+${res.healAmount} ♥)` } });
         showNotice(`Gifted +${res.healAmount} ♥ to ${nameOf(rec)}!`);
       },
       onGiftWeaponToAlly: (offerIndex: number, targetId?: string) => {
@@ -1015,8 +1043,12 @@ export const useCoopSummit = ({
         const res = cur ? applyCoopShopGiftWeapon(cur, offerIndex) : null;
         if (!res || !rec) return;
         const weaponName = getArmoryWeapon(res.weaponId)?.name ?? res.weaponId;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'weapon', weaponId: res.weaponId, weaponLevel: res.level, label: weaponName } });
+        if (!sent) {
+          showNotice('Reconnect to send gifts to your ally.');
+          return;
+        }
         applyCoopRun(res.run);
-        clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'weapon', weaponId: res.weaponId, weaponLevel: res.level, label: weaponName } });
         showNotice(`Gifted ${weaponName} to ${nameOf(rec)}!`);
       },
     };
@@ -1034,8 +1066,12 @@ export const useCoopSummit = ({
         const recName = nameOf(rec);
         const res = applyCoopCampfireHealAlly(cur, recName, allyHealAmount);
         if (!res) return;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.allyHealAmount, label: `Campfire Warmth (+${res.allyHealAmount} ♥)` } });
+        if (!sent) {
+          showNotice('Reconnect to send gifts to your ally.');
+          return;
+        }
         applyCoopRun(res.run);
-        clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.allyHealAmount, label: `Campfire Warmth (+${res.allyHealAmount} ♥)` } });
         showNotice(`Sent +${res.allyHealAmount} ♥ warmth to ${recName}!`);
       },
       onDuoForge: (weaponId: string, targetId?: string) => {
@@ -1045,8 +1081,12 @@ export const useCoopSummit = ({
         const recName = nameOf(rec);
         const res = applyCoopCampfireDuoForge(cur, weaponId, recName);
         if (!res) return;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'forge', label: 'Duo Forge Spark' } });
+        if (!sent) {
+          showNotice('Reconnect to send gifts to your ally.');
+          return;
+        }
         applyCoopRun(res.run);
-        clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'forge', label: 'Duo Forge Spark' } });
         showNotice(`Sent a Duo Forge spark to ${recName}!`);
       },
     };
@@ -1077,7 +1117,7 @@ export const useCoopSummit = ({
         const liveSnap = snapshotRef.current;
         const liveFight = liveSnap?.fight;
         if (outcome === 'won' && fightRun.endReason === 'defeated') {
-          if (liveFight?.outcome === 'active' && liveFight.bossHp > 0) clientRef.current?.dealDamage({ amount: liveFight.bossHp, combo: fightRun.combo });
+          if (liveFight?.outcome === 'active' && liveFight.bossHp > 0) clientRef.current?.dealDamage({ amount: liveFight.bossHp, combo: fightRun.combo, waveIndex: liveFight.waveIndex });
         } else if (outcome === 'lost' && liveFight?.outcome !== 'victory' && liveSnap?.phase !== 'reward' &&
           (fightRun.endReason === 'survived' || (fightRun.timeLeft !== null && fightRun.timeLeft <= 0))) {
           clientRef.current?.reportFightTimeout();

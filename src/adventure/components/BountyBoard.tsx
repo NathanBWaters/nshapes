@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { PaperRibbon, PaperSurface, StitchedButton, WashiTape, WeaponArtIcon } from '@/components/papercraft';
 import { NB3_HUB_ASSETS } from '@/components/papercraft/nb3HubAssets';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -250,6 +252,33 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   }, [tab, hiddenCount, hiddenOpen, hiddenByLockedWeapon, focusedId]);
 
   const searchActive = searchOpen || query.length > 0;
+  const handleBackAction = useCallback(() => {
+    if (searchActive) {
+      sfx('back');
+      setQuery('');
+      setSearchOpen(false);
+      return;
+    }
+    if (focusedId) {
+      sfx('back');
+      setFocusedId(null);
+      return;
+    }
+    sfx('back');
+    onClose();
+  }, [searchActive, focusedId, onClose]);
+
+  useKeyboardNav({
+    enabled: !spotlightActive,
+    priority: KEY_PRIORITY.SCREEN,
+    onCancel: handleBackAction,
+  });
+
+  useAndroidBackHandler(() => {
+    handleBackAction();
+    return true;
+  }, !spotlightActive);
+
   const emptyListMessage = cleanQuery ? 'No matching bounties found.'
     : tab === 'equipped' ? 'Equip a weapon on your belt to see its active bounties here.'
       : tab === 'done' ? 'Complete bounties in Adventure fights to build your trophy log!'
@@ -269,7 +298,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 
       <View style={st.top}>
         <HubPlate kind="workbenchHeader" />
-        <TouchableOpacity onPress={() => { sfx('back'); onClose(); }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.back} accessibilityLabel={backLabel}>
+        <TouchableOpacity testID="bounty-back" onPress={() => { sfx('back'); onClose(); }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.back} accessibilityRole="button" accessibilityLabel={backLabel}>
           <View pointerEvents="none" style={st.backStitch} />
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
@@ -351,7 +380,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                     </View>
                   </View>
                   {beltSet.has(item.weaponId) ? (
-                    <View style={st.onBeltMark} accessibilityLabel="Equipped on belt"><Text style={st.onBeltText}>✓</Text></View>
+                    <View style={st.onBeltMark} accessibilityLabel="Equipped on belt"><Text style={st.onBeltText}>Equipped</Text></View>
                   ) : (onEquipWeapon || onSwapWeapon) ? (
                     <StitchedButton onPress={() => handleEquipTap(`grp-${item.weaponId}`, item.weaponId)} variant="gold" size="sm" label="Equip" />
                   ) : null}
@@ -416,25 +445,25 @@ const st = StyleSheet.create({
   title: { fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 0.7, color: PAPER.goldLight, fontSize: 15.5, flexShrink: 1 },
   countPill: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1.25, borderColor: '#D6C4A6', paddingHorizontal: 7, paddingVertical: 2, flexShrink: 0 },
   count: { fontFamily: MONO_FONT, fontWeight: '800', fontSize: 11.5, color: PAPER.inkMuted, fontVariant: ['tabular-nums'], flexShrink: 1 },
-  commandBar: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6, gap: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  filterBarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  commandBar: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 6, gap: 8, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  filterBarRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tabsFlex: { flex: 1, minWidth: 0 },
   searchToggleBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: PAPER.walnutSurface, borderWidth: 1.5, borderColor: PAPER.walnutBorder, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   searchToggleBtnOn: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge, borderWidth: 1.5, borderBottomWidth: 2.5 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 38, backgroundColor: PAPER.cream, borderRadius: 10, borderWidth: 1.75, borderBottomWidth: 3, borderColor: PAPER.kraftRim, paddingHorizontal: 10, ...PAPER_SHADOW.sm },
   searchInput: { flex: 1, fontFamily: BODY_FONT, fontSize: 13, fontWeight: '700', color: INK, paddingVertical: 0 },
   searchClear: { width: 24, height: 24, borderRadius: 12, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#D6C4A6', alignItems: 'center', justifyContent: 'center' },
-  tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 10 },
-  filterBtn: { position: 'relative', paddingHorizontal: 13, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
-  filterText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', letterSpacing: 0.4, color: INK, flexShrink: 1 },
+  tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 10 },
+  filterBtn: { position: 'relative', paddingHorizontal: 8.5, paddingVertical: 6.5, alignItems: 'center', justifyContent: 'center' },
+  filterText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '800', letterSpacing: 0.2, color: INK, flexShrink: 1 },
   filterTextOn: { color: INK, fontWeight: '900' },
   body: { paddingHorizontal: 14, paddingTop: 8, gap: 10, maxWidth: 560, width: '100%', alignSelf: 'center' },
   heroRail: { gap: 10, marginBottom: 8 },
   heroRailHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   focusedRailHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   focusedClearBtn: { width: 26, height: 26, borderRadius: 13, backgroundColor: PAPER.walnutSurface, borderWidth: 1.25, borderColor: PAPER.walnutBorder, alignItems: 'center', justifyContent: 'center' },
-  onBeltMark: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E1F3EE', borderWidth: 1.5, borderColor: PAPER.teal, alignItems: 'center', justifyContent: 'center' },
-  onBeltText: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.teal },
+  onBeltMark: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, backgroundColor: '#E1F3EE', borderWidth: 1.25, borderColor: PAPER.teal, alignItems: 'center', justifyContent: 'center' },
+  onBeltText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.2 },
   swapStrip: { backgroundColor: '#FFF9E4', borderRadius: 8, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.goldDark, marginHorizontal: 10, marginBottom: 8, padding: 8, gap: 6 },
   swapPrompt: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: TONE.tradeoff },
   swapBtns: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },

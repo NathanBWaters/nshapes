@@ -478,10 +478,24 @@ export const ensureTutorialPatternOnBoard = (
     if (attr === 'color') {
       const colors: readonly Color[] = ATTRIBUTE_VALUES.color;
       if (missing === 'diff') {
-        const present = new Set(next.map(c => c.color));
-        const absent = colors.filter(col => !present.has(col));
-        for (let k = 0; k < absent.length && k < slots.length; k++) {
-          next[slots[k]] = { ...next[slots[k]], color: absent[k], shape: 'oval' };
+        const counts = new Map<Color, number>(colors.map(c => [c, 0]));
+        for (const c of next) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
+        const absent = colors.filter(col => (counts.get(col) ?? 0) === 0);
+        // Only overwrite refilled slots whose current color has >= 2 copies on board so we never erase the sole card of another color
+        let aIdx = 0;
+        for (let k = 0; k < slots.length && aIdx < absent.length; k++) {
+          const curColor = next[slots[k]].color;
+          if ((counts.get(curColor) ?? 0) < 2) continue;
+          const targetColor = absent[aIdx++];
+          counts.set(curColor, (counts.get(curColor) ?? 1) - 1);
+          counts.set(targetColor, (counts.get(targetColor) ?? 0) + 1);
+          next[slots[k]] = { ...next[slots[k]], color: targetColor, shape: 'oval' };
+        }
+        // Fallback if fewer than `absent.length` duplicate refilled slots existed and slots.length >= 3: stamp all 3 distinct colors directly
+        if (aIdx < absent.length && slots.length >= 3) {
+          for (let k = 0; k < 3; k++) {
+            next[slots[k]] = { ...next[slots[k]], color: colors[k], shape: 'oval' };
+          }
         }
       } else if (missing === 'same' || missing.startsWith('same_color:')) {
         const counts = new Map<Color, number>(colors.map(c => [c, 0]));
@@ -503,10 +517,22 @@ export const ensureTutorialPatternOnBoard = (
     if (attr === 'shape') {
       const shapes: readonly Shape[] = ATTRIBUTE_VALUES.shape;
       if (missing === 'diff') {
-        const present = new Set(next.map(c => c.shape));
-        const absent = shapes.filter(shp => !present.has(shp));
-        for (let k = 0; k < absent.length && k < slots.length; k++) {
-          next[slots[k]] = { ...next[slots[k]], shape: absent[k], color: 'red' };
+        const counts = new Map<Shape, number>(shapes.map(s => [s, 0]));
+        for (const c of next) counts.set(c.shape, (counts.get(c.shape) ?? 0) + 1);
+        const absent = shapes.filter(shp => (counts.get(shp) ?? 0) === 0);
+        let aIdx = 0;
+        for (let k = 0; k < slots.length && aIdx < absent.length; k++) {
+          const curShape = next[slots[k]].shape;
+          if ((counts.get(curShape) ?? 0) < 2) continue;
+          const targetShape = absent[aIdx++];
+          counts.set(curShape, (counts.get(curShape) ?? 1) - 1);
+          counts.set(targetShape, (counts.get(targetShape) ?? 0) + 1);
+          next[slots[k]] = { ...next[slots[k]], shape: targetShape, color: 'red' };
+        }
+        if (aIdx < absent.length && slots.length >= 3) {
+          for (let k = 0; k < 3; k++) {
+            next[slots[k]] = { ...next[slots[k]], shape: shapes[k], color: 'red' };
+          }
         }
       } else if (missing === 'same' || missing.startsWith('same_shape:')) {
         const counts = new Map<Shape, number>(shapes.map(s => [s, 0]));

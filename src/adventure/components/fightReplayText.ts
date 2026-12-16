@@ -8,6 +8,10 @@ import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
 const DAMAGE: ReadonlySet<RunEventType> = new Set(['hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'cairn_shatter']);
 const plural = (n: number | undefined, one: string, many = `${one}s`) => `${n ?? 0} ${n === 1 ? one : many}`;
+const fmtCards = (label: string, rawText: string | undefined): string => {
+  const n = rawText !== undefined && rawText.trim() !== '' ? Number(rawText) : NaN;
+  return Number.isFinite(n) && n >= 0 ? `${label} · ${plural(n, 'card')}` : label;
+};
 const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
 const signed = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(Math.abs(n))}`);
 
@@ -45,11 +49,11 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
     if (l.amount && trait) return `${traitCountLabel(l.amount)} Unlocked! +${trait} (×${dimensionMultiplierFor(l.amount).toLocaleString()})`;
     return trait ? `New Trait! +${trait}` : 'New Trait!';
   },
-  blast: l => `Explosion · ${plural(Number(l.text), 'card')}`,
-  laser: l => `Laser · ${plural(Number(l.text), 'card')}`,
-  ricochet: l => `Ricochet · ${plural(Number(l.text), 'card')}`,
-  link_burst: l => `Linked cards went too · ${plural(Number(l.text), 'card')}`,
-  echo: l => `Echo auto-matched · ${plural(Number(l.text), 'card')}`,
+  blast: l => fmtCards('Explosion', l.text),
+  laser: l => fmtCards('Laser', l.text),
+  ricochet: l => fmtCards('Ricochet', l.text),
+  link_burst: l => fmtCards('Linked cards went too', l.text),
+  echo: l => fmtCards('Echo auto-matched', l.text),
   grow: l => `Board grew by ${plural(l.amount, 'card')}`,
   heal: l => `+${plural(l.amount, 'heart')}`,
   hurt: l => `−${plural(l.amount, 'heart')}`,

@@ -108,6 +108,7 @@ describe('Spotlight Coach System', () => {
           stepIds.add(step.stepId);
           expect(step.title.trim().length > 0 && step.body.trim().length > 0).toBe(true);
           if (step.ctaLabel) expect(step.ctaLabel.length).toBeLessThanOrEqual(16);
+          if (step.badge) expect(step.badge.length).toBeLessThanOrEqual(tour.steps.length > 1 ? 13 : 15);
           if (step.icon) expect(VALID_ICONS.has(step.icon)).toBe(true);
           const copy = `${step.badge ?? ''} ${step.title} ${step.body}`;
           expect(copy).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning)\b/i);

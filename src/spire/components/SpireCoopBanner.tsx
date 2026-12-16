@@ -6,7 +6,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperTextureLayer } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
 import { Heart } from '@/adventure/components/ui';
@@ -101,7 +101,7 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
       <PaperTextureLayer tone="walnut" opacity={0.62} />
       <View style={[st.bar, isLargeSquad && st.barLargeSquad]}>
         <View style={st.roomPill} testID="coop-banner-room-code">
-          <Icon name="lorc/two-shadows" size={12} color={PAPER.goldLight} noShadow />
+          <CraftIcon name="people" size={14} />
           <Text style={st.roomCodeText}>{`${roomCode} · ${partyCount}P`}</Text>
         </View>
 

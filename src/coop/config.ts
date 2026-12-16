@@ -19,6 +19,7 @@ export interface CoopWsUrlParams {
   name: string;
   fighter?: CoopFighterName;
   sessionToken?: string;
+  joinOnly?: boolean;
 }
 
 /** Normalize any `http(s)://` or `ws(s)://` URL into matching HTTP + WS base origins. */
@@ -109,5 +110,6 @@ export function buildCoopWsUrl(config: CoopServerConfig, params: CoopWsUrlParams
   const query = new URLSearchParams({ playerId: params.playerId, name: params.name });
   if (params.fighter) query.set('fighter', params.fighter);
   if (params.sessionToken) query.set('sessionToken', params.sessionToken);
+  if (params.joinOnly) query.set('joinOnly', '1');
   return `${config.wsBaseUrl}/room/${encodeURIComponent(code)}/ws?${query.toString()}`;
 }

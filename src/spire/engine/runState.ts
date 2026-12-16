@@ -1822,9 +1822,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
     const key = `${ev.id}:${optionId}`;
     switch (key) {
       case 'starfall_shrine:absorb':
-        next = { ...next, hearts: Math.max(1, next.hearts - 1), extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000 };
+        next = bumpUpgrade({ ...next, hearts: Math.max(1, next.hearts - 1) }, 'evolution_lab', 1);
         pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-        outcomeText = 'Starlight sears your paws (−1 ♥, +3s evolution duration). Pick a Level 2 weapon!';
+        outcomeText = 'Starlight sears your paws (−1\u00A0♥, +1 Evolution Lab — Permanent Evolutions power up faster). Pick a Level 2 weapon!';
         break;
       case 'starfall_shrine:dust':
         next = { ...next, coins: next.coins + 65 };
@@ -1889,11 +1889,12 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = `Hearty tonic! +1 Max Heart & healed +2 ♥ (${next.hearts}/${next.maxHearts}).`;
         break;
       case 'wandering_alchemist:catalyst':
-        next = {
-          ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 5000,
-        };
-        outcomeText = 'Overdrive tonic! +5s evolution duration!';
+        next = bumpUpgrade(
+          { ...next, summitSlotPower: (next.summitSlotPower ?? 0) + 1 },
+          'evolution_lab',
+          1,
+        );
+        outcomeText = 'Resonance tonic! +1 Evolution Lab (Permanent Evolutions power up faster) & +1 opening Board-Slot Power!';
         break;
 
       case 'gamblers_dice:high_stakes': {
@@ -1996,11 +1997,15 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       }
       case 'ancient_library:fusion':
-        next = {
-          ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 6000,
-        };
-        outcomeText = 'Evolution mastery! +6s evolution duration!';
+        next = bumpUpgrade(
+          {
+            ...next,
+            summitResonanceMult: Math.round((next.summitResonanceMult ?? 1) * 1.1 * 1000) / 1000,
+          },
+          'evolution_lab',
+          1,
+        );
+        outcomeText = 'Evolution mastery! +1 Evolution Lab (Permanent Evolutions power up faster) & +10% Summit Resonance!';
         break;
       case 'ancient_library:clarity':
         next = bumpUpgrade(bumpUpgrade(next, 'sharp_eyes', 2), 'hourglass', 1);
@@ -2096,12 +2101,15 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       }
       case 'prism_obelisk:prism_shard':
-        next = {
-          ...bumpUpgrade(next, 'heavy_hitter', 2),
-          summitSlotPower: (next.summitSlotPower ?? 0) + 1,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000,
-        };
-        outcomeText = 'Prism resonance! +4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.';
+        next = bumpUpgrade(
+          {
+            ...bumpUpgrade(next, 'heavy_hitter', 2),
+            summitSlotPower: (next.summitSlotPower ?? 0) + 1,
+          },
+          'evolution_lab',
+          1,
+        );
+        outcomeText = 'Prism resonance! +4 flat match damage, +1 opening Board-Slot Power & +1 Evolution Lab!';
         break;
       case 'prism_obelisk:bask':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
@@ -2115,23 +2123,28 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
             ...next,
             coins: next.coins - 40,
             stats: { ...next.stats, coinsSpent: next.stats.coinsSpent + 40 },
-            extraEvolutionDurationMs: next.extraEvolutionDurationMs + 2000,
+            summitSlotPower: (next.summitSlotPower ?? 0) + 1,
           };
           pendingForge = true;
           pendingForgeDelta = 1;
-          outcomeText = 'Starlight flows through the cairn (−40 coins, +2s evolution duration). Choose a weapon to forge +1 Level!';
+          outcomeText = 'Starlight flows through the cairn (−40 coins, +1 opening Board-Slot Power). Choose a weapon to forge +1 Level!';
         } else {
-          next = { ...next, extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000 };
-          outcomeText = 'Every weapon is already maxed — the cairn infuses your belt with +3s evolution duration for free!';
+          next = bumpUpgrade(
+            { ...next, summitSlotPower: (next.summitSlotPower ?? 0) + 1 },
+            'evolution_lab',
+            1,
+          );
+          outcomeText = 'Every weapon is already maxed — the cairn infuses your belt with +1 Evolution Lab & +1 opening Board-Slot Power for free!';
         }
         break;
       }
       case 'starlight_forge:attune_cairn':
-        next = {
-          ...next,
-          extraEvolutionDurationMs: next.extraEvolutionDurationMs + 5000,
-        };
-        outcomeText = 'Starfall sparks orbit your belt (+5s evolution duration)!';
+        next = bumpUpgrade(
+          { ...next, summitSlotPower: (next.summitSlotPower ?? 0) + 1 },
+          'evolution_lab',
+          1,
+        );
+        outcomeText = 'Starfall sparks orbit your belt (+1 Evolution Lab & +1 opening Board-Slot Power)!';
         break;
       case 'starlight_forge:rest_cairn':
         next = {

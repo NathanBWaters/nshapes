@@ -22,7 +22,7 @@ export function createRagingBear(): EnemyInstance {
       legacyName: 'Raging Bear',
       icon: 'sparker/bear-face',
       tier: 3,
-      description: '30s inactivity → Heavy Slam (−2 ♥), 2× damage dealt & taken, heals 1 Health every 5s',
+      description: '30s idle → Heavy Slam (−2 Hearts), 2× damage dealt & taken, heals 1 Health every 5s',
       defeatConditionText: '7-match streak with no invalid matches',
     },
     [

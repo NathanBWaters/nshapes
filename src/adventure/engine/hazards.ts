@@ -118,7 +118,11 @@ export const tickTimeBombs = (d: Draft, ms: number) => {
     emit(d, 'trap_sprung', 1, 'bomb', { slots: [i], cards: [d.board[i]] });
     hurt(d, 1);
   });
-  recycle(d, expired);
+  // Re-locate expired cards by ID in case `hurt` triggered a board-mutating onHealthLoss rule (e.g. Falling Tiles / Neat Freak)
+  const stillPresent = d.board
+    .map((c, idx) => (gone.has(c.id) ? idx : -1))
+    .filter(idx => idx >= 0);
+  if (stillPresent.length > 0) recycle(d, stillPresent);
 };
 
 /** Each fight opens with one trap of every kind the level uses. */

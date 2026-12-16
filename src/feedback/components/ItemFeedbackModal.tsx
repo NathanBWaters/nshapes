@@ -9,7 +9,7 @@ import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
-import { lookupFeedbackItem, relatedItemsForFeedbackTarget } from '../catalog';
+import { getFeedbackCatalog, lookupFeedbackItem, relatedItemsForFeedbackTarget } from '../catalog';
 import { feedbackItemKey, type FeedbackFightContext, type FeedbackTargetType } from '../protocol';
 import { syncMyFeedbackFromServer, useFeedbackStore } from '../store';
 import { FeedbackComposer } from './FeedbackComposer';
@@ -117,7 +117,7 @@ export const ItemFeedbackModal: React.FC<Props> = ({ request, onClose, onOpenDec
                 onPress={() => { sfx('click'); onClose(); onOpenDeck(activeItem.targetType, activeItem.targetId); }}
               >
                 <Icon name="delapouite/notebook" size={14} color={COLORS.slateCharcoal} noShadow />
-                <Text style={st.deckLinkText}>Browse all 296 items in Feedback Deck</Text>
+                <Text style={st.deckLinkText}>{`Browse all ${getFeedbackCatalog().length} items in Feedback Deck`}</Text>
               </TouchableOpacity>
             ) : null}
           </ScrollView>

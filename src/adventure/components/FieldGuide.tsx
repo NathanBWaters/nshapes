@@ -1,7 +1,7 @@
 /**
  * Field Guide & Per-Weapon Evolution Codex (Rules / Fighters / Evolutions / Critters).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
@@ -9,6 +9,8 @@ import { ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer,
 import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { FighterAvatar } from '@/components/fighters';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -174,16 +176,42 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
         ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
         : '• Belt Synergies: weapons sharing Synergy tags (like Blasts or Marks) boost each other’s power when carried together on your belt.',
       ...(save.armory.includes('understudy') ? ['• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).'] : []),
-      ...(levelReached(save, '2-5') || levelReached(save, '2-6') ? ['• Swap 1♥ (2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).'] : []),
+      ...(levelReached(save, '2-5') || levelReached(save, '2-6') ? ['• Swap (1 Heart, 2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).'] : []),
       ...(save.coinsUnlocked ? ['• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.'] : []),
       woodsOpen
-        ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (clears the stage; Optional Challenge ★ stay off).'
+        ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +20% clock/matches, and 25% slower Parries (clears the stage; Optional Challenge Stars stay off).'
         : parryKnown
-          ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% extra matches, and slower enemy attacks (clears the stage; Optional Challenge ★ stay off).'
-          : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥ and +20% extra matches (clears the stage; Optional Challenge ★ stay off).',
+          ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +20% extra matches, and slower enemy attacks (clears the stage; Optional Challenge Stars stay off).'
+          : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts and +20% extra matches (clears the stage; Optional Challenge Stars stay off).',
     ];
     return tips.join('\n');
   }, [save]);
+
+  const handleBack = useCallback(() => {
+    if (tab === 'evolutions' && evoQuery.length > 0) {
+      sfx('back');
+      setEvoQuery('');
+      return;
+    }
+    sfx('back');
+    onClose();
+  }, [tab, evoQuery, onClose]);
+
+  useKeyboardNav({
+    enabled: !open,
+    priority: KEY_PRIORITY.SCREEN,
+    onCancel: handleBack,
+  });
+
+  useAndroidBackHandler(() => {
+    if (open) {
+      sfx('back');
+      setOpen(null);
+      return true;
+    }
+    handleBack();
+    return true;
+  });
 
   return (
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -191,7 +219,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       <View style={st.headerChrome}>
         <HubPlate kind="workbenchHeader" edgeWidth={{ top: 16, right: 18, bottom: 16, left: 18 }} />
         <View style={st.top}>
-          <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Back to map">
+          <TouchableOpacity testID="field-guide-back" onPress={() => { sfx('back'); onClose(); }} style={st.back} accessibilityRole="button" accessibilityLabel="Back to map">
             <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={st.backImgBox}>
               <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={st.fullImg} />
             </View>
@@ -227,7 +255,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
             </TouchableOpacity>
           )}
           {entries.map(({ m, where, known: k }) => (
-            <TouchableOpacity key={m.id} disabled={!k} onPress={() => setOpen(m)} style={st.entryTap} activeOpacity={0.85}>
+            <TouchableOpacity key={m.id} disabled={!k} onPress={() => { sfx('click'); setOpen(m); }} style={st.entryTap} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: !k }}>
               <PaperSurface tone={k ? 'cream' : 'creamMuted'} stitched={k} stitchInset={3} elevation={k ? 'sm' : 'none'} radius={11} borderWidth={1.5} borderColor={k ? PAPER.kraftRim : TONE.spentEdge} style={k ? st.entrySurface : st.entrySurfaceLocked} contentStyle={st.entry}>
                 <View style={[st.icon, !k && st.iconLocked]}>
                   {k ? <PaperSticker borderPx={1.3} showShadow={false}><Icon name={m.icon} size={26} color={INK} /></PaperSticker> : <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />}
@@ -306,14 +334,14 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 <View style={st.searchRow}>
                   <Icon name="lorc/magnifying-glass" size={14} color={PAPER.inkMuted} noShadow />
                   <TextInput testID="guide-evo-search" value={evoQuery} onChangeText={setEvoQuery} placeholder="Search weapon, evolution, or bounty..." placeholderTextColor={PAPER.inkSoft} style={st.searchInput} accessibilityLabel="Search Evolutions" />
-                  {evoQuery.length > 0 && <TouchableOpacity onPress={() => setEvoQuery('')} accessibilityLabel="Clear search"><Icon name="lorc/cross-mark" size={13} color={INK} /></TouchableOpacity>}
+                  {evoQuery.length > 0 && <TouchableOpacity onPress={() => setEvoQuery('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="lorc/cross-mark" size={13} color={INK} /></TouchableOpacity>}
                 </View>
                 <View style={st.filterRow}>
                   {([
                     { id: 'all', label: `All (${totalEvoCount})` }, { id: 'unlocked', label: `Unlocked (${unlockedEvoCount})` },
                     { id: 'discovered', label: `Triggered (${discoveredEvoCount})` }, { id: 'locked', label: `Locked (${lockedEvoCount})` },
                   ] as const).map(f => (
-                    <TouchableOpacity key={f.id} testID={`guide-evo-filter-${f.id}`} onPress={() => { sfx('click'); setEvoFilter(f.id); }} style={[st.filterPill, evoFilter === f.id && st.filterPillOn]}>
+                    <TouchableOpacity key={f.id} testID={`guide-evo-filter-${f.id}`} onPress={() => { sfx('click'); setEvoFilter(f.id); }} style={[st.filterPill, evoFilter === f.id && st.filterPillOn]} accessibilityRole="button" accessibilityState={{ selected: evoFilter === f.id }}>
                       <Text style={[st.filterPillText, evoFilter === f.id && st.filterPillTextOn]}>{f.label}</Text>
                     </TouchableOpacity>
                   ))}

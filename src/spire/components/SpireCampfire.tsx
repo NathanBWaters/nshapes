@@ -148,10 +148,10 @@ const SpireCampfire: React.FC<Props> = ({
                     </View>
                   </Animated.View>
                 </View>
-                {coopCampfire && (
+                {coopCampfire && target.fighter && (
                   <View style={st.allyFireWrap} testID="spire-campfire-ally-avatar">
                     <PaperSticker borderPx={1.5}>
-                      <FighterAvatar character={target.fighter!} size={48} health={target.hearts} maxHealth={target.maxHearts} mood={coopCampfire.allyReady ? 'victory' : 'idle'} />
+                      <FighterAvatar character={target.fighter} size={48} health={target.hearts} maxHealth={target.maxHearts} mood={coopCampfire.allyReady ? 'victory' : 'idle'} />
                     </PaperSticker>
                     <Text style={st.allyFireHearts}>♥ {target.hearts}/{target.maxHearts}</Text>
                   </View>
@@ -334,6 +334,7 @@ const SpireCampfire: React.FC<Props> = ({
                               variant="gold"
                               size="sm"
                               label={isDuo ? 'Duo Forge' : isStarforge ? 'Starforge' : 'Forge'}
+                              disabled={isDuo && !target.connected}
                               onPress={() => {
                                 band.cue('levelUp');
                                 setActedMood('victory');
@@ -362,7 +363,6 @@ const SpireCampfire: React.FC<Props> = ({
                 <WeaponExplainer
                   weapon={focusedWeapon}
                   build={builds[focusedWeapon.id]}
-                  upgradeToLevel={(builds[focusedWeapon.id]?.level ?? 1) < MAX_WEAPON_LEVEL ? Math.min(MAX_WEAPON_LEVEL, (builds[focusedWeapon.id]?.level ?? 1) + 1) : undefined}
                   evolutionMode="preview"
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}

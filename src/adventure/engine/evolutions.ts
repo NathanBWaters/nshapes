@@ -596,6 +596,19 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
   if (!mods(d).evoLocalEchoChancePerStack && d.evoCounters?.feedbackEchoes) {
     d.evoCounters = { ...d.evoCounters, feedbackEchoes: 0 };
   }
+  // Never swallow banked Echoes when ending an Echo-banking evolution early
+  if (
+    (d.bankedEchoes ?? 0) > 0 &&
+    !mods(d).suppressEchoBankCount &&
+    !mods(d).suppressEchoesWhileFrozen
+  ) {
+    const releaseCount = d.bankedEchoes ?? 0;
+    d.bankedEchoes = 0;
+    d.evoCounters = { ...(d.evoCounters ?? {}), bankedEchoes: 0 };
+    for (let k = 0; k < releaseCount; k++) {
+      d._hooks.autoSet(d, { bypassBank: true, source: `evo:${t.evoId}` });
+    }
+  }
 
   triggerEncoreFinale(d, t.evoId, encoreDamage, encoreCoins);
   emit(d, 'evo_ended_early', undefined, def?.name ?? t.evoId);
@@ -631,11 +644,19 @@ export const suppressEvolution = (
   if (!suppressible) return false;
   const idx = d.weaponEvolutions.findIndex(e => e.evoId === suppressible.evoId);
   if (idx < 0) return false;
+  const def = getWeaponEvolution(suppressible.evoId);
+  const resetBaseline =
+    def?.condition.kind === 'synergy_delta'
+      ? d.synergy[def.condition.attr] ?? 0
+      : suppressible.synergyBaseline;
   if (suppressible.phase === 'active') {
     ensureMutableWeaponEvolutions(d)[idx] = {
       ...suppressible,
       overchargeProgress: 0,
       almostReady: false,
+      synergyBaseline: resetBaseline,
+      seenCycleValues: [],
+      altSetsProgress: 0,
     };
     if (d.evoCounter > 0) {
       consumeEvoCounter(d, 1, 1);
@@ -645,9 +666,11 @@ export const suppressEvolution = (
       ...suppressible,
       progress: 0,
       almostReady: false,
+      synergyBaseline: resetBaseline,
+      seenCycleValues: [],
+      altSetsProgress: 0,
     };
   }
-  const def = getWeaponEvolution(suppressible.evoId);
   emit(d, 'evo_ended_early', undefined, def?.name ?? suppressible.evoId);
   return true;
 };

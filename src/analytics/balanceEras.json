@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E77",
-  "currentAppVersion": "0.1.407",
+  "currentEraId": "E78",
+  "currentAppVersion": "0.1.409",
   "eras": [
     {
       "id": "E0",
@@ -1577,42 +1577,63 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E78",
+      "minVersion": "0.1.409",
+      "date": "2026-12-16",
+      "commit": "d9b2ba5b",
+      "summary": "Full-game recursive audit (R1-R3): 50/50 formal invariants proved; engine commutativity, Fire/refill/boss/Spire/Co-Op fixes & World 3-5 level calibration",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "76916763dc80d1af",
-      "src/adventure/engine/run.ts": "cdacb358c181237e",
-      "src/adventure/engine/fight.ts": "655e93591b6d825e",
-      "src/adventure/engine/gear.ts": "b4d6e4815df80e13",
-      "src/adventure/engine/evolutions.ts": "66a6060d8b21b9e7",
+      "src/adventure/engine/run.ts": "2058ea2d77f0923e",
+      "src/adventure/engine/fight.ts": "d426854f54f26fde",
+      "src/adventure/engine/gear.ts": "0da9009d6f01938d",
+      "src/adventure/engine/evolutions.ts": "5e124637516a649c",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
-      "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
-      "src/adventure/engine/parry.ts": "38e4c95e90bdb129",
-      "src/adventure/engine/passives.ts": "9d213516024e5fa6",
+      "src/adventure/engine/hazards.ts": "5b96144b6b71477b",
+      "src/adventure/engine/parry.ts": "cdc31d9c1bf227d0",
+      "src/adventure/engine/passives.ts": "ae1c736e664e3e6b",
       "src/adventure/engine/sets.ts": "e90b014ec90ed02e",
       "src/adventure/engine/sources.ts": "c3bdc79544b658a3",
-      "src/adventure/engine/dealer.ts": "0142302cc0d028ee",
-      "src/adventure/engine/surge.ts": "35b79b40ee86d3ae",
-      "src/adventure/rules/engine.ts": "d87f88870adeebc5",
-      "src/adventure/loadout.ts": "b6925a1016e8aef1",
+      "src/adventure/engine/dealer.ts": "4a1664524d050b0a",
+      "src/adventure/engine/surge.ts": "b97518e3c4c6ec25",
+      "src/adventure/rules/engine.ts": "8cd30c12dd609c8f",
+      "src/adventure/loadout.ts": "1d1866d3a81e9a26",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "af43270d821cf0ed",
       "src/adventure/data/parry.ts": "3965fbdae641b79b",
-      "src/adventure/data/weaponStats.ts": "f1b6e9b50381dda1",
+      "src/adventure/data/weaponStats.ts": "08e1d83458830e8b",
       "src/adventure/data/upgrades.ts": "68e2bbd3d2d11dc3",
       "src/adventure/data/armory.ts": "c88c180ab3cc21ea",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
-      "src/utils/weaponEffects.ts": "944980e1df590ae3",
+      "src/utils/weaponEffects.ts": "ac908c91538d448b",
       "src/utils/matchResolution.ts": "a79ca6aab698c1ed",
       "src/utils/gameConfig.ts": "3411f907c575c45d",
       "src/utils/enemyEffects.ts": "6ca6a93671100109",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "99a6f6a1a237ad21",
-      "src/spire/data/events.ts": "9259a8da85014a13",
+      "src/spire/data/encounters.ts": "c602b50caf18c946",
+      "src/spire/data/events.ts": "7d163838d9a3444e",
       "src/spire/engine/bridge.ts": "93f35435707b9d78",
-      "src/spire/engine/runState.ts": "c0136199c2bb7ab8",
+      "src/spire/engine/runState.ts": "f8f4004aa57edb33",
       "src/spire/engine/mapGen.ts": "34d901aa31368a15"
     },
     "items": {
@@ -1937,12 +1958,12 @@
         "2-8": "222ab6e61368b935",
         "2-8B": "fbb253661b9f9808",
         "2-9": "a6f483879726e3fa",
-        "2-9P": "e18070824fb6ee93",
+        "2-9P": "e181c7139911c321",
         "3-1": "9986228c60b63b26",
         "3-10": "7973c48c6b99f8aa",
         "3-2": "f0cbcc8ba91d9100",
         "3-3": "2b79f3dc98a78926",
-        "3-3E": "f4b8b2e02b232ffa",
+        "3-3E": "fe0be270409193a9",
         "3-3E2": "a7edcc052d848f55",
         "3-4": "de24d748fcc322cc",
         "3-5": "5529f4395b3aeaff",
@@ -1954,27 +1975,27 @@
         "3-9": "47fc890fbf1fcf5f",
         "4-1": "2634a0da341493f5",
         "4-10": "3cf38e5029fb4a6a",
-        "4-11": "7e8710032b85ce2e",
+        "4-11": "1b6c64696fe9b1d6",
         "4-2": "538c34f34838b3ea",
-        "4-2E": "42ad2d351b610f71",
-        "4-2E2": "d303509245444d5c",
+        "4-2E": "922dc37d090b764b",
+        "4-2E2": "335849025144101e",
         "4-3": "6a6a44b7d3c5b214",
         "4-4": "52353eb7214550a2",
         "4-5": "c1b7c23f509e0ba0",
         "4-5E": "7019f8a25de3e329",
-        "4-6": "33990e22987563a3",
+        "4-6": "04d882e56ce235d0",
         "4-7": "da95d7ec0a8dc6e0",
         "4-7E": "e5973264b2697fc9",
         "4-7E2": "2c3aa555d1fd1673",
         "4-8": "b23a9fb18684917f",
         "4-9": "bdae97433dda4358",
-        "5-1": "22634e46bc3ccd63",
+        "5-1": "04b94fdb49dad526",
         "5-2": "3b89f1b7f0b6f9b4",
-        "5-3": "877c711136345322",
+        "5-3": "e9099c51b77871e1",
         "5-4": "ce8fa4056a8e9033",
-        "5-5": "b67f80328c03f1e6",
+        "5-5": "4e92bdcada8897cc",
         "5-5B": "7ad0065950884dda",
-        "5-5C": "b4cbe347d977e8b7"
+        "5-5C": "c41650a87a90644f"
       }
     }
   }

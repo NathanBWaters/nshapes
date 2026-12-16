@@ -603,7 +603,7 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
       makeSpireShop({ weapons: [{ weaponId: 'war-drum', level: 2, price: 65, sold: false }], upgrades: [{ upgradeId: 'heavy_hitter', price: 65, sold: false }, { upgradeId: 'evolution_lab', price: 80, sold: false, locked: true }] }),
     ).toJSON(), 'SpireShop');
     expect(shopText).toContain('Heavy Hitter (Tier 2/3)');
-    expect(shopText).toContain('Evolution Lab (Tier 2/3 · Locked)');
+    expect(shopText).toContain('Evolution Lab (Tier 2/3 · Held)');
 
     expect(assertNoSpireText(renderCampfire(baseRun).toJSON(), 'SpireCampfire')).toContain('ascending the Summit');
     const rested = campfireRest({ ...baseRun, hearts: Math.max(1, baseRun.maxHearts - 2), phase: 'campfire', campfire: { healAmount: 3, resolved: false } });
@@ -982,7 +982,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       localPlayer: { playerId: 'g1', role: 'guest', name: 'Guest', fighter: 'Sly Fox', ready: false, connected: true, hearts: 6, maxHearts: 6, caged: false },
       allyPlayer: { playerId: 'h1', role: 'host', name: 'Host', fighter: 'Orange Tabby', ready: true, connected: true, hearts: 6, maxHearts: 6, caged: false },
     })} />).toJSON());
-    for (const s of ['Shared boss HP & battle timer, 2×–8× scaling', '2P Party · 2× Foe HP', 'Every 3 matches charges a partner gift', 'return at 1 ♥', 'Elites and Bosses gain another +15% HP.']) {
+    for (const s of ['Shared boss HP & battle timer, 2×–8× scaling', '2P Party · 2× Foe HP', 'Every 3 matches charges a partner gift', 'return at 1\u00A0♥', 'Elites and Bosses gain another +15% HP.']) {
       expect(lobbyText).toContain(s);
     }
 
@@ -992,13 +992,18 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every match.');
     expect(formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!).story).toContain('orange, blue, and pink');
     expect(formatSpireEventOutcomeText('bounty_camp', 'Sharpened form! +2 flat damage on every Set.')).toBe('Sharpened form! +4 base damage on every match.');
-    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +5s evolution duration!')).toContain('Weapon Evolutions last +5s longer!');
+    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +5s evolution duration!')).toContain('Permanent Evolutions power up faster!');
 
-    for (const [eventId, optionId, expectedMs] of [['wandering_alchemist', 'catalyst', 5000], ['ancient_library', 'fusion', 6000], ['starlight_forge', 'attune_cairn', 5000]] as const) {
+    for (const [eventId, optionId, expectResonance] of [['wandering_alchemist', 'catalyst', false], ['ancient_library', 'fusion', true], ['starlight_forge', 'attune_cairn', false], ['prism_obelisk', 'prism_shard', false]] as const) {
       const evRun = enterSpireNode(createSpireRun('Orange Tabby', 0, 5150), 'event', {}, { eventId });
       const afterEv = chooseEventOption(evRun, optionId);
-      expect(afterEv.extraEvolutionDurationMs).toBe(evRun.extraEvolutionDurationMs + expectedMs);
-      expect(afterEv.extraEvolutionChargeBonus).toBe(0);
+      expect(afterEv.upgrades.evolution_lab).toBe((evRun.upgrades.evolution_lab ?? 0) + 1);
+      expect(afterEv.extraEvolutionDurationMs).toBe(evRun.extraEvolutionDurationMs);
+      if (expectResonance) {
+        expect(afterEv.summitResonanceMult).toBeGreaterThan(evRun.summitResonanceMult ?? 1);
+      } else {
+        expect(afterEv.summitSlotPower).toBe((evRun.summitSlotPower ?? 0) + 1);
+      }
     }
   });
 });
@@ -1089,7 +1094,9 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
       expect(checkTargets()).toEqual({ fighters: true, start: false });
       expectIds(view, ['spire-setup-help-btn', 'spire-setup-evo-bonus']);
       expect(view.getByText('A0 Standard · A1 Unlocked')).toBeTruthy();
-      expect(view.getByText(/Permanent Evos power up faster/)).toBeTruthy();
+      const evoBonusText = view.getByText(/Permanent Evolutions power up faster/);
+      expect(evoBonusText).toBeTruthy();
+      expect(evoBonusText.props.numberOfLines).toBeUndefined();
       expect(view.queryByText(/Lab Tier 1/)).toBeNull();
     });
 

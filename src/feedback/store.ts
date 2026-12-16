@@ -62,6 +62,7 @@ const createState = () => ({
 
 let st = createState();
 let lifecycleUnsub: (() => void) | null = null;
+let lifecycleRefCount = 0;
 const listeners = new Set<() => void>();
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -170,10 +171,20 @@ export function subscribeFeedbackStore(listener: () => void): () => void {
 
 export function startFeedbackSyncLifecycle(opts?: SocialClientOptions): () => void {
   ensureLoaded();
+  lifecycleRefCount += 1;
   lifecycleUnsub ??= subscribeAppActive(active => {
     if (active && Object.keys(st.pending).length > 0) void flushPendingFeedback(opts);
   });
-  return () => { lifecycleUnsub?.(); lifecycleUnsub = null; };
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    lifecycleRefCount = Math.max(0, lifecycleRefCount - 1);
+    if (lifecycleRefCount === 0) {
+      lifecycleUnsub?.();
+      lifecycleUnsub = null;
+    }
+  };
 }
 
 export function saveItemFeedback(input: SaveLocalFeedbackInput, opts?: SocialClientOptions): ItemFeedbackEntry {
@@ -333,5 +344,8 @@ export function useFeedbackStore(): FeedbackStoreSnapshot {
 
 /** Test-only helper to reset in-memory store state between Jest cases. */
 export function __resetFeedbackStoreForTests(): void {
+  lifecycleUnsub?.();
+  lifecycleUnsub = null;
+  lifecycleRefCount = 0;
   st = createState();
 }

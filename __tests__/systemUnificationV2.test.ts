@@ -333,16 +333,21 @@ describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mi
     }
   });
 
-  it('addTime on untimed levels (timeLeft === null) extends active evolutions and grants bonus damage', () => {
+  it('addTime on untimed levels (timeLeft === null) converts Time to Time Surge bonus damage without extending permanent evolutions', () => {
     let s = startV2Fight(['blast-powder'], { 'blast-powder': 'blast-powder:supernova-core' }, { rules: { timer: undefined, moves: 20 } });
     expect(s.timeLeft).toBeNull();
     s = runReducer(triggerEvo(s, 'blast-powder'), { type: 'TICK', ms: 4000 });
     const remBefore = s.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs;
     s = { ...withWeapons(s, relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'time', seconds: 4 }], callout: 'UntimedTime!' }])), board: cleanBoard() };
     const after = matchAndReplace(s, s.board.slice(0, 3));
-    expect(after.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
+    const evoAfter = after.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!;
+    expect(evoAfter.activeRemainingMs).toBe(remBefore);
+    expect(evoAfter.ascensionTier ?? 1).toBe(1);
     expect(after.synergy.time).toBeGreaterThanOrEqual(4);
     expect(s.foeHp - after.foeHp).toBeGreaterThanOrEqual(14);
+    const timeSurge = after.lastSetIgnition?.math.flatItems?.find(it => it.label === 'Time Surge');
+    expect(timeSurge?.amount).toBe(8);
+    expect(timeSurge?.sourceRef).toBe('bonus:time_surge');
   });
 
   it('Understudy dynamically mirrors its immediate left neighbor Synergy attrs (and mirrors nothing in slot 0)', () => {

@@ -211,7 +211,26 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
   useEffect(() => { setOpenCard(null); }, [context.scopeKey, ignition.id]);
 
   const showCards = !hideCards && Boolean(cards && cards.length > 0);
+  const crownWeights = useMemo<[number, number, number] | null>(() => {
+    const items = ignition.math.flatItems ?? [];
+    const crownItems = items.filter(it => it.sourceRef === 'passive:third_card_crown');
+    if (crownItems.length === 0) return null;
+    let earlyW = 0.5;
+    let thirdW = 3;
+    for (const it of crownItems) {
+      const m = /×(\d+(?:\.\d+)?)/.exec(it.label);
+      const val = m ? Number(m[1]) : NaN;
+      if (!Number.isFinite(val)) continue;
+      if (/1st\s*&\s*2nd/i.test(it.label)) earlyW = val;
+      else if (/third-card/i.test(it.label)) thirdW = val;
+    }
+    return [earlyW, earlyW, thirdW];
+  }, [ignition.math.flatItems]);
   const cardInfo = openCard !== null && cards?.[openCard] ? explainLogCard(cards[openCard]) : null;
+  const openCardCrownWeight = openCard !== null && crownWeights && cards?.length === 3 ? crownWeights[openCard] : null;
+  const openCardShownPoints = cardInfo
+    ? (openCardCrownWeight !== null ? Math.round(cardInfo.points * openCardCrownWeight * 10) / 10 : cardInfo.points)
+    : 0;
 
   return (
     <View style={st.receiptHost} testID={testID}>
@@ -222,6 +241,8 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
             <View style={st.cardsRow}>
               {cards.map((c, i) => {
                 const cardPts = loggedCardPoints(c);
+                const crownW = crownWeights && cards.length === 3 ? crownWeights[i] : null;
+                const shownPts = crownW !== null ? Math.round(cardPts * crownW * 10) / 10 : cardPts;
                 const isCardOpen = openCard === i;
                 return (
                   <TouchableOpacity
@@ -236,7 +257,14 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                     <View style={[st.cardSlot, compactCards && st.cardSlotCompact]}>
                       <Card card={toCard(c, i)} onClick={() => {}} disabled isPaused />
                     </View>
-                    <Text style={[st.cardDmg, cardPts > 2 && st.cardDmgHot]} numberOfLines={1}>{cardPts} dmg</Text>
+                    <Text style={[st.cardDmg, shownPts > 2 && st.cardDmgHot]} numberOfLines={1}>{fmtN(shownPts)} dmg</Text>
+                    {crownW !== null && (
+                      <View testID={`${cardTestIdPrefix}-weight-${i}`} style={[st.cardWeightPill, i === 2 && st.cardWeightPillCrown]}>
+                        <Text style={[st.cardWeightText, i === 2 && st.cardWeightTextCrown]} numberOfLines={1}>
+                          {`${i === 0 ? '1st' : i === 1 ? '2nd' : '3rd'} ×${fmtN(crownW)}`}
+                        </Text>
+                      </View>
+                    )}
                     {c.tags.length > 0 && (
                       <View style={st.cardTagsWrap}>
                         {c.tags.slice(0, 2).map(tag => (
@@ -252,8 +280,13 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
             {cardInfo && (
               <BattleReveal revealKey={`${context.scopeKey ?? ignition.id}-card-${openCard}`} translateY={5} style={st.dropdownWrap} testID={`${cardTestIdPrefix}-detail-${openCard}`}>
                 <View style={bs.dashedBox}>
-                  <Text style={st.cardExplainTitle}>{cardInfo.title} · {cardInfo.points} damage</Text>
+                  <Text style={st.cardExplainTitle}>{cardInfo.title} · {fmtN(openCardShownPoints)} damage</Text>
                   <Text style={st.cardExplainText}>{cardInfo.summary}</Text>
+                  {openCardCrownWeight !== null && openCard !== null && (
+                    <Text style={st.cardExplainBullet}>
+                      {`• Third-Card Crown (${openCard === 0 ? '1st' : openCard === 1 ? '2nd' : '3rd'} card tapped): ×${fmtN(openCardCrownWeight)} (${fmtN(cardInfo.points)} → ${fmtN(openCardShownPoints)} damage)`}
+                    </Text>
+                  )}
                   {cardInfo.notes.map((n, ni) => <Text key={ni} style={st.cardExplainBullet}>• {n}</Text>)}
                 </View>
               </BattleReveal>
@@ -285,6 +318,10 @@ const st = StyleSheet.create({
   cardSlotCompact: { width: 50, height: 66 },
   cardDmg: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'], flexShrink: 1 },
   cardDmgHot: { color: PAPER.teal },
+  cardWeightPill: { backgroundColor: PAPER.creamDeep, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.kraftRim },
+  cardWeightPillCrown: { backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark },
+  cardWeightText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  cardWeightTextCrown: { color: '#7D4E10' },
   cardTagsWrap: { alignItems: 'center', gap: 2, width: '100%' },
   cardTagPill: { backgroundColor: TONE.coinPale, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.goldDark, maxWidth: '100%' },
   cardTag: { fontFamily: BODY_FONT, fontSize: 9, fontWeight: '800', color: INK, flexShrink: 1 },

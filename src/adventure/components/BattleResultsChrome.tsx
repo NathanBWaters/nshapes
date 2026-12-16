@@ -93,7 +93,7 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
   return (
     <View testID={testID} style={[st.root, { backgroundColor, paddingTop: applyTopInset ? insets.top + 6 : 6, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <PaperTextureLayer tone="kraft" opacity={0.28} />
-      <ScrollView ref={scrollRef} contentContainerStyle={st.scroll} onScrollBeginDrag={onScrollBeginDrag}>
+      <ScrollView ref={scrollRef} style={st.scrollView} contentContainerStyle={st.scroll} onScrollBeginDrag={onScrollBeginDrag}>
         {useResultsCard ? (
           <ResultsCard reduced={reduced} stampStars={stampStars} style={[st.card, { maxWidth: cardMaxWidth }]}>{ledgerCard}</ResultsCard>
         ) : (
@@ -438,7 +438,7 @@ export const BattleOutcomeChecklist: React.FC<{
           <View key={row.key} style={[st.breakdownRow, row.completed ? st.breakdownRowEarned : st.breakdownRowMissed]} testID={row.testID}>
             {row.leading}
             <View style={bs.flex1}>
-              <Text style={[st.breakdownGoal, !row.completed && st.breakdownGoalMissed]} numberOfLines={2}>{row.text}</Text>
+              <Text style={[st.breakdownGoal, !row.completed && st.breakdownGoalMissed]}>{row.text}</Text>
               {row.subtext ? <Text style={st.breakdownSubtext}>{row.subtext}</Text> : null}
             </View>
             {row.badgeAnimateAtMs !== undefined ? (
@@ -479,7 +479,8 @@ const st = StyleSheet.create({
   root: { flex: 1, position: 'relative' },
   full: { width: '100%', height: '100%' },
   stretch: { alignSelf: 'stretch' },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
+  scrollView: { flex: 1, minHeight: 0 },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 20 },
   card: { width: '100%', alignItems: 'stretch', overflow: 'visible' },
   clipboardNb3Shell: { position: 'relative', width: '100%', padding: 9, overflow: 'visible' },
   clipboardNb3Plate: { top: -6, left: -6, right: -6, bottom: -8, zIndex: 0 },

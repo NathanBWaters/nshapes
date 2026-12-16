@@ -80,7 +80,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
   if (!rendered) return null;
 
   return (
-    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={handleClose}>
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={() => (listeningAction ? setListeningAction(null) : handleClose())}>
       <View style={[styles.overlay, {
         paddingTop: Math.max(10, insets.top + 8), paddingBottom: Math.max(10, insets.bottom + 8),
         paddingLeft: Math.max(10, insets.left), paddingRight: Math.max(10, insets.right),

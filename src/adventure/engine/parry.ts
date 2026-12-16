@@ -10,7 +10,8 @@
  */
 import type { AttributeName, Card } from '@/types';
 import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState, TraitLocks } from '../types';
-import { PARRY_RULES, resolveParrySpec } from '../data/parry';
+import { resolveParrySpec } from '../data/parry';
+import { getEffectiveParryRules } from './devOverrides';
 import { activeLocksOf, adaptParryRequirement, isParryCounterPossible } from './dimensions';
 import {
   addCoins,
@@ -270,8 +271,13 @@ export const isInPerfectWindow = (p: ParryState | null): boolean => {
 /** Apply an unparried foe strike (wave/persistent Overshields absorb heart loss inside `hurt`). */
 export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
   emit(d, 'foe_strike', 1, spec.attackName);
-  if (spec.penalty === 'time' && d.timeLeft !== null) {
-    addTime(d, -(spec.penaltyAmount ?? PARRY_RULES.timePenaltySeconds));
+  if (spec.penalty === 'time') {
+    if (d.timeLeft !== null) {
+      addTime(d, -(spec.penaltyAmount ?? getEffectiveParryRules().timePenaltySeconds));
+    } else if (d.hearts !== null) {
+      // Untimed / moves-only fallback: never treat seconds as lethal multi-heart damage
+      hurt(d, 1);
+    }
     return;
   }
   if (spec.penalty === 'glancing') {
@@ -354,15 +360,19 @@ export const reconcileActiveParryWindup = (d: Draft): boolean => {
   return true;
 };
 
-/** Advance the foe's telegraph timer on every fight clock tick (pauses while frozen). */
+/** Advance the foe's telegraph timer on every fight clock tick (pauses while frozen; loops phase overshoot for time-step additivity). */
 export const tickParry = (d: Draft, ms: number): void => {
-  const p = d.parry;
-  if (!p || d.status !== 'playing') return;
+  let rem = ms;
+  let guard = 0;
+  while (rem > 0 && d.status === 'playing' && d.parry && guard++ < 64) {
+    const p = d.parry;
 
-  const nextMs = p.msLeft - ms;
-
-  if (p.phase === 'calm') {
-    if (nextMs <= 0) {
+    if (p.phase === 'calm') {
+      if (p.msLeft > rem) {
+        d.parry = { ...p, msLeft: p.msLeft - rem };
+        return;
+      }
+      rem -= p.msLeft;
       const triggerSpec = resolveTriggerableSpec(d, p.spec);
       if (!triggerSpec) {
         // Required dimension or trait is not available right now — do NOT trigger the counter.
@@ -387,47 +397,55 @@ export const tickParry = (d: Draft, ms: number): void => {
         warned: false,
         stallsUsed: 0,
       };
-    } else {
-      d.parry = { ...p, msLeft: nextMs };
+      continue;
     }
+
+    // phase === 'windup'
+    if (reconcileActiveParryWindup(d)) return;
+
+    if (p.msLeft <= rem) {
+      rem -= p.msLeft;
+      d.nextParryWindowBonusPct = 0;
+      d.fightMetrics.parriesSkipped += 1;
+      emit(d, 'parry_skipped', 1, p.spec.attackName);
+      // Defer the actual strike penalty until after `parrySkipped` rules drain so wave Shields / sacrificeDecoy absorb it in `hurt`.
+      // If a huge synthetic TICK crosses two windups in one action, resolve the earlier queued strike before storing the next.
+      if (d._pendingStrikeSpec) {
+        const prevStrike = d._pendingStrikeSpec;
+        d._pendingStrikeSpec = null;
+        applyUnparriedStrike(d, prevStrike);
+        if (d.status !== 'playing') return;
+      }
+      d._pendingStrikeSpec = p.spec;
+      enqueue(d, 'parrySkipped');
+      const nextSpec = nextAlternatedSpec(d, p.spec);
+      const cd = effectiveCooldownMs(d, nextSpec);
+      d.parry = {
+        ...p,
+        spec: nextSpec,
+        phase: 'calm',
+        msLeft: cd,
+        durationMs: cd,
+        perfectStartPct: undefined,
+        perfectEndPct: undefined,
+        warned: false,
+        stallsUsed: 0,
+      };
+      continue;
+    }
+
+    const nextMs = p.msLeft - rem;
+    let warned = p.warned;
+    const perfectMs = effectivePerfectWindowMs(d, p.spec);
+    const widened = widenActiveParryBounds(p, perfectMs);
+    const nextParry: ParryState = { ...widened, msLeft: nextMs, warned };
+    if (!warned && isInPerfectWindow(nextParry)) {
+      warned = true;
+      emit(d, 'parry_warn', Math.ceil(nextMs / 1000), p.spec.attackName);
+    }
+    d.parry = { ...nextParry, warned };
     return;
   }
-
-  // phase === 'windup'
-  if (reconcileActiveParryWindup(d)) return;
-
-  if (nextMs <= 0) {
-    d.nextParryWindowBonusPct = 0;
-    d.fightMetrics.parriesSkipped += 1;
-    emit(d, 'parry_skipped', 1, p.spec.attackName);
-    // Defer the actual strike penalty until after `parrySkipped` rules drain so wave Shields / sacrificeDecoy absorb it in `hurt`
-    d._pendingStrikeSpec = p.spec;
-    enqueue(d, 'parrySkipped');
-    const nextSpec = nextAlternatedSpec(d, p.spec);
-    const cd = effectiveCooldownMs(d, nextSpec);
-    d.parry = {
-      ...p,
-      spec: nextSpec,
-      phase: 'calm',
-      msLeft: cd,
-      durationMs: cd,
-      perfectStartPct: undefined,
-      perfectEndPct: undefined,
-      warned: false,
-      stallsUsed: 0,
-    };
-    return;
-  }
-
-  let warned = p.warned;
-  const perfectMs = effectivePerfectWindowMs(d, p.spec);
-  const widened = widenActiveParryBounds(p, perfectMs);
-  const nextParry: ParryState = { ...widened, msLeft: nextMs, warned };
-  if (!warned && isInPerfectWindow(nextParry)) {
-    warned = true;
-    emit(d, 'parry_warn', Math.ceil(nextMs / 1000), p.spec.attackName);
-  }
-  d.parry = { ...nextParry, warned };
 };
 
 export interface ParryResolution {
@@ -456,17 +474,24 @@ export const resolveParryOnSet = (
     return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0 };
   }
 
+  const rules = getEffectiveParryRules();
   const locks = activeLocksOf(d);
-  const effectiveReq = p.spec.counter;
+  const effectiveReq = adaptParryRequirement(p.spec.counter, d.attributes, locks, d.simplified);
   const counterHit = setMatchesCounter(matched, d.attributes, effectiveReq);
   if (!counterHit) {
+    // Include `matched` cards (already pushed into `d.replacing` before `resolveParryOnSet`) while excluding stale replacing cards from prior moves.
+    const matchedIds = new Set(matched.map(c => c.id));
+    const preMatchBoard =
+      d.replacing.length === 0
+        ? d.board
+        : d.board.filter(c => matchedIds.has(c.id) || !d.replacing.includes(c.id));
     if (
       effectiveReq.kind !== 'any' &&
-      !boardHasCounterSet(d.board, d.attributes, effectiveReq, locks, canMatchLockedCurse(d))
+      !boardHasCounterSet(preMatchBoard, d.attributes, effectiveReq, locks, canMatchLockedCurse(d))
     ) {
       d.parry = {
         ...p,
-        msLeft: Math.min(p.durationMs, p.msLeft + PARRY_RULES.fairnessStallMs),
+        msLeft: Math.min(p.durationMs, p.msLeft + rules.fairnessStallMs),
         stallsUsed: p.stallsUsed + 1,
       };
       return { kind: 'stalled', multiplier: 1, flatBonus: 0, tidalCounterBonus: 0 };
@@ -486,16 +511,16 @@ export const resolveParryOnSet = (
 
   const isSpecific = effectiveReq.kind !== 'any';
   const multiplier = perfect
-    ? PARRY_RULES.perfectParryMult
+    ? rules.perfectParryMult
     : isSpecific
-      ? PARRY_RULES.counterParryMult
-      : PARRY_RULES.anyParryMult;
+      ? rules.counterParryMult
+      : rules.anyParryMult;
   const flatBonus = perfect
-    ? PARRY_RULES.perfectParryFlat
+    ? rules.perfectParryFlat
     : isSpecific
-      ? PARRY_RULES.counterParryFlat
-      : PARRY_RULES.anyParryFlat;
-  const bonusCoins = perfect ? PARRY_RULES.perfectParryCoins : PARRY_RULES.parryCoins;
+      ? rules.counterParryFlat
+      : rules.anyParryFlat;
+  const bonusCoins = perfect ? rules.perfectParryCoins : rules.parryCoins;
 
   d.parriesLanded += 1;
   d.fightMetrics.parries += 1;

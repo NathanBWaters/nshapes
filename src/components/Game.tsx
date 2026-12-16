@@ -89,7 +89,7 @@ const Game: React.FC<GameProps> = ({
       : null
   );
   const [adventureLaunchParams, setAdventureLaunchParams] = useState<{
-    levelId?: string; seed?: number; coopCode?: string; coopServer?: string; challengeRival?: ActiveChallengeRival | null;
+    levelId?: string; seed?: number; forceOpeningTutorial?: boolean; coopCode?: string; coopServer?: string; challengeRival?: ActiveChallengeRival | null;
   } | null>(() =>
     initialMode === 'adventure' && (initialLevelId || initialCoopCode)
       ? { levelId: initialLevelId, seed: initialNumericSeed, coopCode: initialCoopCode, coopServer: initialCoopServer }
@@ -226,10 +226,13 @@ const Game: React.FC<GameProps> = ({
     if (leaderboardState.visible) { setLeaderboardState(s => ({ ...s, visible: false })); return true; }
     if (showOptionsModal) { setShowOptionsModal(false); return true; }
     return false;
-  }, phase === 'main_menu' || leaderboardState.visible || replayHost.isOpen || Boolean(sharedReplayLanding));
+  }, phase === 'main_menu' || showOptionsModal || leaderboardState.visible || replayHost.isOpen || Boolean(sharedReplayLanding));
 
   const exitToMenu = useCallback((clearParams?: () => void) => { goPhase('main_menu', -1, clearParams); }, [goPhase]);
-  const handleResetGame = useCallback(() => { setResetRevision(r => r + 1); }, []);
+  const handleResetGame = useCallback(() => {
+    try { setAdventureSaveSnapshot(loadAdventureSave()); } catch { /* ignore */ }
+    setResetRevision(r => r + 1);
+  }, []);
   const handleOpenLeaderboard = (scope?: string, view?: SocialAudience, metric?: SocialMetric, options?: { lockScope?: boolean }) =>
     openLeaderboard(scope, view, metric ?? 'dpm', options);
 
@@ -246,8 +249,8 @@ const Game: React.FC<GameProps> = ({
           {hasOpenedOptions && (
             <LazyModalBoundary>
               <LazySettingsSheet visible={showOptionsModal} onClose={() => setShowOptionsModal(false)}
-                onResetGame={handleResetGame}
-                onReplayWalkthrough={() => goPhase('adventure', 1, () => setAdventureLaunchParams({ levelId: '1-1' }))} />
+                onResetGame={handleResetGame} onSaveRestored={handleResetGame}
+                onReplayWalkthrough={() => goPhase('adventure', 1, () => setAdventureLaunchParams({ levelId: '1-1', forceOpeningTutorial: true }))} />
             </LazyModalBoundary>
           )}
         </>
@@ -257,10 +260,11 @@ const Game: React.FC<GameProps> = ({
       return (
         <LazyScreenBoundary>
           <LazyAdventureMode
-            key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.coopCode ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
+            key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.forceOpeningTutorial ? 'tut' : ''}-${adventureLaunchParams?.coopCode ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
             hostTransition onExit={() => exitToMenu(() => setAdventureLaunchParams(null))}
             onOpenSummit={() => goPhase('spire', 1, () => setSummitLaunchParams(null))}
             autoPlayer={autoPlayer} devLevelId={adventureLaunchParams?.levelId} devSeed={adventureLaunchParams?.seed}
+            devForceOpeningTutorial={adventureLaunchParams?.forceOpeningTutorial}
             initialCoopCode={adventureLaunchParams?.coopCode} initialCoopServer={adventureLaunchParams?.coopServer ?? initialCoopServer}
             challengeRival={adventureLaunchParams?.challengeRival} socialServerBaseUrl={initialCoopServer}
             onOpenLeaderboard={handleOpenLeaderboard} onWatchReplayId={handleWatchReplayId} onChallengeEntry={handleLaunchChallenge} />
@@ -289,7 +293,7 @@ const Game: React.FC<GameProps> = ({
 
       {socialToast && (
         <View style={[styles.toastWrap, { top: Math.max(12, insets.top + 8) }]} pointerEvents="box-none">
-          <TouchableOpacity testID="social-toast" style={styles.toast} onPress={() => setSocialToast(null)} activeOpacity={0.9}>
+          <TouchableOpacity testID="social-toast" style={styles.toast} onPress={() => setSocialToast(null)} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="Dismiss notification">
             <Icon name="lorc/trophy" size={16} color={INK} />
             <Text style={styles.toastText} numberOfLines={2}>{socialToast}</Text>
           </TouchableOpacity>

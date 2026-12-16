@@ -61,8 +61,8 @@ const HEARTS_H = 36;
 const TRACK_PAD_Y = 5;
 const Y_AXIS_W = 46;
 const PANEL_INSET = 27;
-const PAD_X = 6;
-const MIN_SLOT_W = 48;
+const PAD_X = 18;
+const MIN_SLOT_W = 50;
 
 const SERIES_HELP: Record<Series, string> = {
   set: 'Damage dealt directly when you matched 3 cards—card damage, Synergy hooks, and flat bonuses × Match multipliers.',
@@ -302,7 +302,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
 
   const contentW = Math.min(width, 760) - 32;
   const availPlotW = Math.max(160, contentW - PANEL_INSET - Y_AXIS_W);
-  const slotW = log.length > 0 ? Math.max(MIN_SLOT_W, availPlotW / log.length) : MIN_SLOT_W;
+  const slotW = log.length > 0 ? Math.max(MIN_SLOT_W, (availPlotW - 2 * PAD_X) / log.length) : MIN_SLOT_W;
   const barW = Math.min(34, Math.max(16, slotW * 0.56));
   const plotW = Math.max(availPlotW, 2 * PAD_X + log.length * slotW);
   const xs = useMemo(() => log.map((_e, i) => PAD_X + (i + 0.5) * slotW), [log, slotW]);
@@ -470,7 +470,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                         <TouchableOpacity key={k} testID={`replay-total-${k}`} activeOpacity={0.78} accessibilityRole="button" onPress={() => { sfx('click'); setOpenSeries(active ? null : k); }} style={[st.tile, active && st.tileActive]}>
                           <View style={st.tileHead}><View style={[st.swatch, { backgroundColor: SERIES[k].color }]} /><Text style={st.tileLabel} numberOfLines={2}>{SERIES[k].label}</Text></View>
                           <Text style={st.tileValue}>{totals[k]}</Text>
-                          <Text style={st.tileSub}>{data.totalDamage > 0 ? Math.round((totals[k] / data.totalDamage) * 100) : 0}% · tap ?</Text>
+                          <Text style={st.tileSub}>{data.totalDamage > 0 ? Math.round((totals[k] / data.totalDamage) * 100) : 0}% · tap for info</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -481,7 +481,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                     </BattleReveal>
                   )}
                   {log[biggest] && log[biggest].damage > 0 && (
-                    <StitchedButton testID="replay-watch-biggest" variant="gold" size="sm" fullWidth icon="lorc/bright-explosion" label={`Replay Highlights · Biggest Hit (${log[biggest].damage} dmg)`} accessibilityLabel={`Watch biggest hit highlight (${log[biggest].damage} damage) in 0.5x slow motion`} onPress={() => { sfx('confirm'); setHighlightIndex(biggest); }} />
+                    <StitchedButton testID="replay-watch-biggest" variant="gold" size="sm" fullWidth icon="lorc/bright-explosion" label={`Watch Biggest Hit (${log[biggest].damage.toLocaleString()} damage)`} accessibilityLabel={`Watch biggest hit highlight (${log[biggest].damage.toLocaleString()} damage) in 0.5x slow motion`} onPress={() => { sfx('confirm'); setHighlightIndex(biggest); }} />
                   )}
                   {evolutionTimeline.length > 0 && (
                     <View style={st.evoTimelineWrap} testID="replay-evos-triggered">
@@ -685,7 +685,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                                 </View>
                                 {isOpen && (
                                   <BattleReveal revealKey={`${sel}-line-${i}`} style={st.lineDropdown} testID={`replay-line-about-${i}`}>
-                                    <MatchSourceDropdown sourceRef={l.sourceRef} label={from ?? l.label} badge={l.damage !== undefined ? `${l.damage} dmg` : l.count > 1 ? `×${l.count}` : undefined} resultText={`${l.label}${l.count > 1 ? ` ×${l.count}` : ''}${l.damage !== undefined ? ` · ${l.damage} damage` : ''}.`} scopeLabel="THIS MOVE" context={matchContext} />
+                                    <MatchSourceDropdown sourceRef={l.sourceRef} label={from ?? l.label} badge={l.damage !== undefined ? `${l.damage.toLocaleString()} damage` : l.count > 1 ? `×${l.count}` : undefined} resultText={`${l.label}${l.count > 1 ? ` ×${l.count}` : ''}${l.damage !== undefined ? ` · ${l.damage.toLocaleString()} damage` : ''}.`} scopeLabel="THIS MOVE" context={matchContext} />
                                   </BattleReveal>
                                 )}
                               </TouchableOpacity>

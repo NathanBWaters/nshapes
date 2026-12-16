@@ -170,8 +170,10 @@ async function handleDirectorCreate(request: Request, url: URL, path: string, en
   const durationSec = normalizeDirectorDuration(parsed.durationSec);
   const fps = normalizeDirectorFps(url.searchParams.get('fps') ?? parsed.fps, getMacUrl(env) ? 'local' : 'cloudflare');
   const contentHash = parsed.replayId ? undefined : await computeContentHashHex(JSON.stringify({
-    recordingJson: parsed.replayBundle.recordingJson, saveSnapshotJson: parsed.replayBundle.saveSnapshotJson,
-    wardrobe: parsed.wardrobe ?? null, displayName: parsed.displayName ?? '', mode: parsed.mode ?? '',
+    recordingJson: parsed.replayBundle.recordingJson || '', saveSnapshotJson: parsed.replayBundle.saveSnapshotJson || '',
+    levelSnapshotJson: parsed.replayBundle.levelSnapshotJson || '',
+    wardrobe: parsed.wardrobe || null, displayName: parsed.displayName || '', mode: parsed.mode || '',
+    stars: parsed.stars ?? null, won: parsed.won ?? null, recordedMeta: (parsed as { recordedMeta?: unknown }).recordedMeta || null,
   }));
   const cacheKey = buildDirectorCacheKey({ replayId: parsed.replayId, contentHash, durationSec, fps });
 
@@ -231,7 +233,17 @@ async function handleDirectorJobGet(rawId: string, isVideo: boolean, path: strin
   const suffix = `/director/jobs/${encodeURIComponent(jobId)}${isVideo ? '/video' : ''}`;
   const macUrl = route.target === 'mac' ? getMacUrl(env) : undefined;
   if (route.target === 'mac' && !macUrl) return jsonResponse({ error: 'Mac renderer tunnel is not configured.' }, 502);
-  const upstreamRes = route.target === 'mac' ? await fetch(`${macUrl}${suffix}`) : await fetchShard(env, route.shardName, suffix);
+  let upstreamRes: Response;
+  if (route.target === 'mac') {
+    try {
+      upstreamRes = await fetch(`${macUrl}${suffix}`, { signal: AbortSignal.timeout(15_000) });
+    } catch (err) {
+      logJson('director_mac_job_fetch_error', { jobId, isVideo, error: errMsg(err) });
+      return jsonResponse({ error: 'Mac renderer tunnel is unreachable.' }, 502);
+    }
+  } else {
+    upstreamRes = await fetchShard(env, route.shardName, suffix);
+  }
   if (!isVideo || !upstreamRes.ok) return withCors(upstreamRes);
 
   const finalRes = withCors(upstreamRes, CACHE_PUBLIC);

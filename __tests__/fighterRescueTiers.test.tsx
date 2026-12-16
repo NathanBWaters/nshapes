@@ -184,8 +184,8 @@ describe('Camp Roster Silhouettes and Armory Fixes', () => {
     const chains = WEAPON_ROLES.find(r => r.id === 'chains')!;
     expect(tricks.blurb).toMatch(/every Match\./i);
     expect(tricks.blurb).not.toMatch(/every Set/i);
-    expect(chains.blurb).toMatch(/Free Matches/i);
-    expect(chains.blurb).not.toMatch(/Free Sets/i);
+    expect(chains.blurb).toMatch(/Bonus Echo matches/i);
+    expect(chains.blurb).not.toMatch(/Free (Sets|Matches)/i);
 
     const save: AdventureSave = {
       ...createNewSave(),

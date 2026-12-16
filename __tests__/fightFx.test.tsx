@@ -591,7 +591,7 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       for (let step = 0; step < 8 && run.status === 'playing'; step++) {
         run = runReducer(run, { type: 'TICK', ms: 100 });
         const hadFaceDown = run.board.some(c => c.isFaceDown);
-        const set = findBoardSet(run.board.filter(c => !c.isFaceDown && !c.isDud), run.attributes);
+        const set = findBoardSet(run.board.filter(c => !c.isFaceDown && !c.isDud && !run.replacing.includes(c.id)), run.attributes);
         if (!set) break;
         const prevCount = run.events.length;
         run = runReducer(run, { type: 'MATCH', cards: set });
@@ -602,6 +602,9 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
           blastIdx = fresh.findIndex(e => e.type === 'blast');
           revealIdx = fresh.findIndex(e => e.type === 'card_revealed');
           if (revealedEvent) break;
+        }
+        if (run.replacing.length > 0) {
+          run = runReducer(run, { type: 'REPLACE', ids: [...run.replacing] });
         }
       }
       expect(revealedEvent).toBeDefined();

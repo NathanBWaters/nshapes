@@ -746,7 +746,7 @@ export interface MarathonBalanceReport {
 
 // ─── Suite M1: Exhaustive All-1,540 Weapon Pairs Matrix ──────────────────────
 
-export const allUnorderedWeaponPairs = (limit = 1540): [string, string][] => {
+export const allUnorderedWeaponPairs = (limit = Infinity): [string, string][] => {
   const ids = [...ALL_ARMORY_WEAPON_IDS];
   const pairs: [string, string][] = [];
   for (let i = 0; i < ids.length; i++) {
@@ -755,7 +755,7 @@ export const allUnorderedWeaponPairs = (limit = 1540): [string, string][] => {
     }
   }
   if (limit >= pairs.length) return pairs;
-  // Deterministic stratified sample when limit < 1540 (smoke mode)
+  // Deterministic stratified sample when limit < total pairs (smoke mode)
   const step = Math.max(1, Math.floor(pairs.length / limit));
   const out: [string, string][] = [];
   for (let k = 0; k < pairs.length && out.length < limit; k += step) out.push(pairs[k]);
@@ -1611,7 +1611,7 @@ export const runMarathonCampaignShard = (
         fightsRun += 1;
         const won = res.state.status === 'won' && res.state.foeHp <= 0;
         winFlags.push(won ? 1 : 0);
-        if (res.stars >= 3) threeStars += 1;
+        if (won && res.stars > 0) threeStars += 1;
         if (!won) {
           if (res.state.endReason === 'hearts' || (res.state.hearts !== null && res.state.hearts <= 0)) {
             heartLosses += 1;
@@ -1776,12 +1776,14 @@ export const assembleMarathonReport = (params: {
     .sort((a, b) => b.overallLift - a.overallLift);
   const archFights = archetypeShards.reduce((a, s) => a + s.fightsRun, 0);
 
-  const wMed = statMean(archWeapons.map(w => w.overallMean));
+  const archMeanById = Object.fromEntries(
+    PLAYER_ARCHETYPES.map(a => [a.id, statMean(archWeapons.map(w => w.byArchetype[a.id].meanScore))])
+  ) as Record<string, number>;
   const universalOpWeapons = archWeapons
-    .filter(w => PLAYER_ARCHETYPES.every(a => w.byArchetype[a.id].meanScore >= wMed * 1.15))
+    .filter(w => PLAYER_ARCHETYPES.every(a => w.byArchetype[a.id].meanScore >= archMeanById[a.id] * 1.15))
     .map(w => w.weaponId);
   const universalWeakWeapons = archWeapons
-    .filter(w => PLAYER_ARCHETYPES.every(a => w.byArchetype[a.id].meanScore <= wMed * 0.85))
+    .filter(w => PLAYER_ARCHETYPES.every(a => w.byArchetype[a.id].meanScore <= archMeanById[a.id] * 0.85))
     .map(w => w.weaponId);
   const playstyleSensitiveWeapons = [...archWeapons]
     .sort((a, b) => b.sensitivityMaxOverMin - a.sensitivityMaxOverMin)
@@ -2079,13 +2081,13 @@ export const renderMarathonMarkdown = (r: MarathonBalanceReport): string => {
   lines.push(`- **Universal Weak Evolutions (all 8 styles ≤ 1.04× lift):** ${r.m3Archetypes.universalWeakEvos.length} (${r.m3Archetypes.universalWeakEvos.slice(0, 15).map(id => `\`${id}\``).join(', ')}${r.m3Archetypes.universalWeakEvos.length > 15 ? ', ...' : ''})`);
   lines.push('');
   lines.push(`### Top 10 & Bottom 10 Weapons Across All 8 Player Styles`);
-  lines.push(`| Weapon | Overall | Calib Hum | Slow Acc | Fast Slop | Parry Mstr | Parry Skip | Hint Hoard | Evo Strat | Max/Min |`);
-  lines.push(`|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|`);
+  lines.push(`| Weapon | Overall | Calib Hum | Slow Acc | Fast Slop | Parry Mstr | Parry Skip | Hint Heavy | Hint Hoard | Evo Strat | Max/Min |`);
+  lines.push(`|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|`);
   const topBottomW = [...r.m3Archetypes.weapons.slice(0, 10), ...r.m3Archetypes.weapons.slice(-10)];
   for (const w of topBottomW) {
     const a = w.byArchetype;
     lines.push(
-      `| ${w.name} (\`${w.weaponId}\`) | **${w.overallMean.toFixed(3)}** | ${a.calibrated_human.meanScore.toFixed(2)} | ${a.slow_accurate.meanScore.toFixed(2)} | ${a.fast_sloppy.meanScore.toFixed(2)} | ${a.parry_master.meanScore.toFixed(2)} | ${a.parry_skipper.meanScore.toFixed(2)} | ${a.hint_hoarder.meanScore.toFixed(2)} | ${a.evo_strategist.meanScore.toFixed(2)} | ${w.sensitivityMaxOverMin.toFixed(2)}× |`,
+      `| ${w.name} (\`${w.weaponId}\`) | **${w.overallMean.toFixed(3)}** | ${a.calibrated_human.meanScore.toFixed(2)} | ${a.slow_accurate.meanScore.toFixed(2)} | ${a.fast_sloppy.meanScore.toFixed(2)} | ${a.parry_master.meanScore.toFixed(2)} | ${a.parry_skipper.meanScore.toFixed(2)} | ${a.hint_heavy.meanScore.toFixed(2)} | ${a.hint_hoarder.meanScore.toFixed(2)} | ${a.evo_strategist.meanScore.toFixed(2)} | ${w.sensitivityMaxOverMin.toFixed(2)}× |`,
     );
   }
   lines.push('');

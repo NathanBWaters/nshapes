@@ -372,9 +372,9 @@ export const SpotlightOverlay: React.FC = () => {
   };
 
   const isShort = screen.width > screen.height && screen.height < 500;
-  const compactPhone = screen.width < 350;
-  const compactFooter = compactPhone || isShort || Boolean(dock.maxWidth && dock.maxWidth < 340);
-  const avatarSize = isShort ? 54 : compactPhone ? 74 : 104;
+  const compactPhone = screen.width < 390;
+  const compactFooter = screen.width < 400 || isShort || Boolean(dock.maxWidth && dock.maxWidth < 340);
+  const avatarSize = isShort ? 54 : compactPhone ? 76 : 104;
   const titleFontSize = scaleText(isShort ? 13.5 : 15, textScale);
   const bodyFontSize = scaleText(isShort ? 11.5 : 12.5, textScale);
   const maxCardHeight = Math.max(110, screen.height - insets.top - insets.bottom - 16);
@@ -541,18 +541,18 @@ export const SpotlightOverlay: React.FC = () => {
               <PaperTextureLayer tone="navy" opacity={0.88} />
               <View pointerEvents="none" style={st.cardTopRim} />
               <View pointerEvents="none" style={st.cardStitch} />
-              <View style={[st.cardInner, isShort && { paddingHorizontal: 11, paddingVertical: 8, gap: 4 }]}>
+              <View style={[st.cardInner, (isShort || compactPhone) && { paddingHorizontal: 11, paddingVertical: isShort ? 8 : 9, gap: isShort ? 4 : 5 }]}>
                 <View style={st.headerRow}>
                   <View style={st.badgeGroup}>
                     {renderStepIcon(step.icon)}
-                    <Text style={st.eyebrow} numberOfLines={1}>{step.badge ?? (isTapTarget ? 'YOUR TURN' : 'GUIDE')}</Text>
+                    <Text style={[st.eyebrow, compactPhone && { fontSize: 10, letterSpacing: 0.6 }]} numberOfLines={1}>{step.badge ?? (isTapTarget ? 'YOUR TURN' : 'GUIDE')}</Text>
                     {totalSteps > 1 && <Text style={st.stepCounter}>{stepIndex + 1}/{totalSteps}</Text>}
                   </View>
                   <TouchableOpacity
                     testID="spotlight-skip" onPress={spotlight.skip} hitSlop={slop(10)}
-                    style={st.skipPillTouch} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip this guide"
+                    style={[st.skipPillTouch, compactPhone && { minWidth: 44 }]} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip this guide"
                   >
-                    <View style={[st.creamPill, { minHeight: 25, paddingHorizontal: 11, paddingVertical: 3 }]}>
+                    <View style={[st.creamPill, { minHeight: 25, paddingHorizontal: compactPhone ? 9 : 11, paddingVertical: 3 }]}>
                       <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={999} />
                       <Text style={st.skipPillText}>Skip</Text>
                     </View>
@@ -579,16 +579,16 @@ export const SpotlightOverlay: React.FC = () => {
                     testID="spotlight-exit-all" onPress={spotlight.exitAllTutorials} label="Turn off tips"
                     accessibilityLabel="Turn off all tips — re-enable anytime in Settings"
                     hitSlop={slop(6)} activeOpacity={0.78} tone="cream"
-                    style={[st.creamPill, st.exitAllBtn, compactFooter && { minHeight: 27, paddingHorizontal: 8, paddingVertical: 3 }]}
+                    style={[st.creamPill, st.exitAllBtn, compactFooter && { flexShrink: 0, minHeight: 27, paddingHorizontal: 7, paddingVertical: 3 }]}
                     textStyle={[st.exitAllText, compactFooter && { fontSize: 9.5 }]}
                   />
-                  <View style={st.ctaGroup}>
+                  <View style={[st.ctaGroup, compactFooter && { gap: 4 }]}>
                     {!isFirst && (
                       <PaperBtn
                         testID="spotlight-back" onPress={() => { if (!busy) spotlight.back(); }}
                         label="Back" accessibilityLabel="Previous step"
-                        style={[st.backBtn, compactFooter && { minHeight: 28, paddingHorizontal: 8, paddingVertical: 4 }]}
-                        textStyle={st.backBtnText}
+                        style={[st.backBtn, compactFooter && { minHeight: 28, paddingHorizontal: 7, paddingVertical: 4 }]}
+                        textStyle={[st.backBtnText, compactFooter && { fontSize: 10.5 }]}
                       />
                     )}
                     {isTapTarget ? (
@@ -601,8 +601,8 @@ export const SpotlightOverlay: React.FC = () => {
                         testID="spotlight-next" onPress={() => { if (!busy) spotlight.next(); }}
                         label={ctaLabel} accessibilityLabel={ctaLabel} activeOpacity={0.85}
                         tone="cream" textureOpacity={0.28} blendMode="multiply" textureRadius={9}
-                        stitchStyle={st.nextBtnStitch} style={[st.nextBtn, compactFooter && { paddingHorizontal: 11 }]}
-                        textStyle={st.nextBtnText}
+                        stitchStyle={st.nextBtnStitch} style={[st.nextBtn, compactFooter && { paddingHorizontal: 10 }]}
+                        textStyle={[st.nextBtnText, compactFooter && { fontSize: 12 }]}
                       />
                     )}
                   </View>

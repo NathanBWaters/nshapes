@@ -1,5 +1,5 @@
 /**
- * Canonical 60-Weapon Parameter Registry (Sakurai Ep. #046 & #068).
+ * Canonical 69-Weapon Parameter Registry (Sakurai Ep. #046 & #068).
  *
  * Unifies every Armory weapon's identity, role, icon, voice, Lv 1–5 parameter
  * specs (with plain-English `[Parameter]` bracket labels), cadence constants,
@@ -97,10 +97,10 @@ const buildCatalogEntry = (id: string): WeaponCatalogEntry => {
   };
 };
 
-/** Ordered list of all 60 Armory weapons in the canonical registry. */
+/** Ordered list of all 69 Armory weapons in the canonical registry. */
 export const WEAPON_CATALOG_LIST: readonly WeaponCatalogEntry[] = ALL_ARMORY_WEAPON_IDS.map(buildCatalogEntry);
 
-/** Direct O(1) lookup across all 60 Armory weapons. */
+/** Direct O(1) lookup across all 69 Armory weapons. */
 export const WEAPON_CATALOG: Readonly<Record<string, WeaponCatalogEntry>> = Object.fromEntries(
   WEAPON_CATALOG_LIST.map(entry => [entry.id, entry])
 );
@@ -108,7 +108,7 @@ export const WEAPON_CATALOG: Readonly<Record<string, WeaponCatalogEntry>> = Obje
 export const getWeaponCatalogEntry = (id: string): WeaponCatalogEntry | undefined => WEAPON_CATALOG[id];
 
 /**
- * Exports all 64 weapons' Lv 1–5 parameters as a flat spreadsheet/JSON table
+ * Exports all 69 weapons' Lv 1–5 parameters as a flat spreadsheet/JSON table
  * (Sakurai Ep. #046: fast formula-based balance review & live-tuning diffs).
  */
 export const exportWeaponParameterTable = (): WeaponParameterRow[] =>

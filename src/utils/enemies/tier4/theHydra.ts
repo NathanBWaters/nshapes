@@ -68,7 +68,7 @@ export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
       legacyName: 'The Hydra',
       icon: 'lorc/hydra',
       tier: 4,
-      description: 'Head III (Orange Alpha) — Shifts traits every 12s, 12s countdowns & 30s Cosmic Gravity Slam (−2 ♥).',
+      description: 'Head III (Orange Alpha) — Shifts traits every 12s, 12s countdowns & 30s Cosmic Gravity Slam (−2 Hearts).',
       defeatConditionText: 'Match 10 times with no invalid matches',
     },
     [
