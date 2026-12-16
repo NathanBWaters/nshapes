@@ -231,20 +231,20 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.echoChance)} Echo Match (${pct(v.chainReactionChance)} double), +${num(v.strike)} each`,
   }),
   connector: v => ({
-    description: `${pct(v.connectionChance)} chance per match to link two matched spots. Linked cards are destroyed together${v.persist > 0 ? ' and stay linked across waves' : ''}.`,
-    shortDescription: `${pct(v.connectionChance)} chance to link 2 spots${v.persist > 0 ? ' (kept across waves)' : ''}`,
+    description: `${pct(v.connectionChance)} chance per match to link two spots, unbroken links stay across waves, and all Link damage deals +${pct(v.linkBoost)} more.`,
+    shortDescription: `${pct(v.connectionChance)} link on match, kept across waves, +${pct(v.linkBoost)} Link damage`,
   }),
   'web-weaver': v => ({
-    description: `Start every wave with ${count(v.startingConnections)} pre-wired ${plural(v.startingConnections, 'link')}. Linked cards are destroyed together, and every broken link hits the foe for +${num(v.strike)} damage.`,
-    shortDescription: `Start each wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}; +${num(v.strike)} damage per break`,
+    description: `Start every wave with ${count(v.startingConnections)} pre-wired ${plural(v.startingConnections, 'link')} and spin 1 more every 3rd match. Every snapped link hits the foe for +${num(v.strike)} damage.`,
+    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')} (+1 every 3rd match); +${num(v.strike)} damage per snap`,
   }),
   'echo-chamber': v => ({
-    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked partner destroyed alongside your match adds +${fmtSec(v.echoTimeBonusPerLink)}s to the clock (or bonus match damage on untimed fights).`,
-    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')}; +${fmtSec(v.echoTimeBonusPerLink)}s per linked partner`,
+    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')} and weave 1 more every 3rd match. Every snapped link adds +${fmtSec(v.echoTimeBonusPerLink)}s to the clock (or bonus match damage on untimed fights).`,
+    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')} (+1 every 3rd); +${fmtSec(v.echoTimeBonusPerLink)}s per snapped link`,
   }),
   'neural-network': v => ({
-    description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to link a bonus random pair. Every broken link deals +${num(v.strike)} damage.`,
-    shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} bonus pair), +${num(v.strike)} damage per break`,
+    description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to branch that link into a 3rd card. Every broken link deals +${num(v.strike)} damage.`,
+    shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} branch to 3rd card), +${num(v.strike)} damage per break`,
   }),
   'temporal-rift': v => ({
     description: `${pct(v.timeGainChance)} chance per match to add +${fmtSec(v.timeGainAmount)}s to the clock (or bonus damage on untimed fights). Every time gain has a ${pct(v.bridgeChance)} chance to trigger an Echo Match.`,

@@ -592,7 +592,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     }
     expect(getWeaponEvolution('war-drum:thunder-anthem')!.ascensionTargetStep).toBe(2);
     expect(getWeaponEvolution('encore-mask:curtain-of-gold')!.ascensionTargetStep).toBe(5);
-    expect(getWeaponEvolution('neural-network:hivemind-singularity')!.ascensionTargetStep).toBe(6);
+    expect(getWeaponEvolution('neural-network:hivemind-singularity')!.ascensionTargetStep).toBe(4);
     for (const id of ['life-link:crimson-superpulse', 'pinata:powder-keg', 'collectors-album:foil-edition', 'time-drop:second-spring']) expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(1);
     for (const e of WEAPON_EVOLUTIONS) {
       if (!e.oneShot && e.condition.kind === 'synergy_delta' && e.condition.attr === 'coins') expect(e.ascensionTargetStep).toBeGreaterThanOrEqual(10);

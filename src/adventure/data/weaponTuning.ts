@@ -90,22 +90,27 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     extra: { strike: dmg('Echo damage', 8, 4) },
     rider: v => ({ rules: [strike({ on: 'weapon', kind: 'echo' }, v.strike)] }),
   },
-  // Active Weaver: high link rate, links persist across waves at Lv 3+
+  // Active Weaver & Link Amplifier: high link rate, keeps unbroken links across waves, boosts all Link damage
   connector: {
-    effects: { connectionChance: 25 },
+    effects: { connectionChance: 40 },
     perLevel: { connectionChance: 5 },
     extra: {
-      persist: { label: 'Keep links between waves (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
+      linkBoost: { label: 'Link damage boost', unit: '%', base: 25, perLevel: 15, byLevel: [25, 40, 55, 70, 85] },
     },
-    rider: v => (v.persist > 0 ? { modifiers: { keepLinks: 1 } } : {}),
+    rider: v => ({ modifiers: { keepLinks: 1, linkDamageBonusPct: v.linkBoost } }),
   },
-  // Opening Web: starts every wave with 2..5 pre-wired links + link snap damage
+  // Opening Web & Snap Striker: starts every wave with 2..5 links, re-spins 1 Link every 3rd match, +6..+14 dmg per snap
   'web-weaver': {
     effects: { startingConnections: 2 },
     perLevel: { startingConnections: 1 },
     byLevel: { startingConnections: [2, 2, 3, 4, 5] },
-    extra: { strike: dmg('Broken link damage', 2, 1.5, [2, 4, 5, 6, 8]) },
-    rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike, 'Web Snap!')] }),
+    extra: { strike: dmg('Broken link damage', 6, 2, [6, 8, 10, 12, 14]) },
+    rider: v => ({
+      rules: [
+        strike({ on: 'linkDestroyed' }, v.strike, 'Web Snap!'),
+        { trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'link', count: 1 }], callout: 'Web Spun!' },
+      ],
+    }),
   },
 
   // ── Board ─────────────────────────────────────────────────────────────────
@@ -257,17 +262,22 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
   // Branching Mesh: links fork into chains of 3 and surge on break
   'neural-network': {
-    effects: { connectionChance: 15, bonusConnectionChance: 30 },
-    perLevel: { connectionChance: 5, bonusConnectionChance: 10 },
-    byLevel: { bonusConnectionChance: [30, 40, 45, 55, 65] },
-    extra: { strike: dmg('Link surge damage', 4, 2) },
+    effects: { connectionChance: 25, bonusConnectionChance: 40 },
+    perLevel: { connectionChance: 5, bonusConnectionChance: 6.25 },
+    byLevel: { bonusConnectionChance: [40, 45, 50, 55, 65] },
+    extra: { strike: dmg('Link surge damage', 8, 2, [8, 10, 12, 14, 16]) },
     rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike)] }),
   },
-  // Link-to-Time bridge: clean integer starting links [1,2,2,3,4], +1s→+2s per linked card destroyed
+  // Link-to-Time bridge (Chrono Tether): clean integer starting links [2,2,3,3,4], re-weaves every 3rd match, +1.5s→+3.5s per snapped link
   'echo-chamber': {
-    effects: { startingConnections: 1, echoTimeBonusPerLink: 1 },
-    perLevel: { startingConnections: 0.75, echoTimeBonusPerLink: 0.25 },
-    byLevel: { startingConnections: [1, 2, 2, 3, 4] },
+    effects: { startingConnections: 2, echoTimeBonusPerLink: 1.5 },
+    perLevel: { startingConnections: 0.5, echoTimeBonusPerLink: 0.5 },
+    byLevel: { startingConnections: [2, 2, 3, 3, 4] },
     untunable: ['startingConnections'],
+    rider: () => ({
+      rules: [
+        { trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'link', count: 1 }], callout: 'Chrono Link!' },
+      ],
+    }),
   },
 };

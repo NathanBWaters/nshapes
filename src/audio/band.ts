@@ -1253,6 +1253,20 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   pinata: c => { for (let i = 0; i < 3; i++) D(c, 'shaker', i * c.g, 0.78); N(c, 'toy', 4, 5, c.g * 3, 0.18, 0.8); },
   pinataBreak: c => { D(c, 'impactCrack', 0, 0.85, undefined, 'dry'); noiseC(c, { dur: 0.08, vol: 0.72, filter: 2500, space: 'sfxRoom' }); for (let i = 0; i < 6; i++) rung(c, i, 6, (i + 1) * c.g * 0.5, 0.18, 0.6, i % 2 ? 0.6 : -0.6); },
   link: c => { N(c, 'pizz', 0, 5, 0, 0.14, 0.78); N(c, 'pizz', 4, 5, c.g, 0.14, 0.78); },
+  linkBurst: c => {
+    D(c, 'chain', 0, 0.72);
+    N(c, 'pizz', 4, 5, 0, 0.14, 0.8);
+    N(c, 'steel', 7, 5, c.g, 0.22, 0.78);
+    if (c.amount >= 2) N(c, 'steel', 9, 5, c.g * 2, 0.24, 0.72);
+  },
+  linksSnapped: c => {
+    D(c, 'impactCrack', 0, 0.84, undefined, 'dry');
+    D(c, 'chain', 0, 0.86);
+    N(c, 'sub', 0, 2, 0, 0.24, 0.75, undefined, 'dry');
+    N(c, 'clav', 7, 5, 0, 0.12, 0.74);
+    N(c, 'bell', 4, 5, c.g, 0.26, 0.78);
+    N(c, 'bell', 0, 5, c.g * 2, 0.3, 0.76);
+  },
   purity: c => { for (let i = 0, n = Math.max(2, Math.min(4, Math.round(c.amount) || 2)); i < n; i++) N(c, 'organ', i * 2, 4, i * c.g, 0.34, 0.78); },
   rainbow: c => {
     for (let i = 0; i < 8; i++) noteC(c, 'glock', fq(c, c.pack ? chordConsonantLadderDegree(c.pack, c.barAt, c.root, i) : i, c.pack ? c.pack.sfxPalette.chimeOctave : 5), i * c.g * 0.5 * c.speedScale, 0.26, { vol: 0.65, space: 'sfxRoom', pan: -0.7 + (i / 7) * 1.4 });

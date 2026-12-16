@@ -360,7 +360,7 @@ export type RunEventType =
   | 'slot_drain' | 'sticky_applied' | 'sticky_stripped' | 'links_snapped' | 'holo_drained'
   | 'coins_spent' | 'shading_on' | 'shading_quenched' | 'evo_ended_early' | 'shield_gained' | 'shield_blocked';
 export interface RunEvent { id: number; type: RunEventType; amount?: number; text?: string; source?: string; slots?: number[]; cards?: (Card | null)[]; clock?: true; }
-export interface EventPlace { slots?: number[]; cards?: (Card | null)[]; }
+export interface EventPlace { slots?: number[]; cards?: (Card | null)[]; source?: string; }
 
 export type FightLogKind = 'set' | 'mistake' | 'burn' | 'time' | 'hint' | 'pick' | 'buy' | 'wave';
 export interface FightLogCard { shape: Card['shape']; color: Card['color']; number: Card['number']; shading: Card['shading']; background?: Card['background']; points?: number; bonusPoints?: number; tags: string[]; }
@@ -447,7 +447,7 @@ export interface RunState {
   refillBias?: { bias: RefillBiasSpec; scope: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots'; slots?: number[] } | null;
   shadingOverrideUntilMs?: number; fightScaling?: FightScalingState; bankedEchoes?: number;
   suppressedEchoIgnitionsLeft?: number; bankedSouls?: number; nextParryWindowBonusPct?: number; tightropeStreak?: number;
-  evoCounters?: Partial<Record<FightCounterKey, number>>; destroyedLinksHistory?: BoardConnection[]; coinsEarnedThisFight?: number;
+  evoCounters?: Partial<Record<FightCounterKey, number>>; destroyedLinksHistory?: BoardConnection[]; pendingBrokenLinkSlots?: number[]; coinsEarnedThisFight?: number;
   stats: PlayerStats; baseChances: Record<string, number>; weapons: Weapon[];
   hearts: number | null; maxHearts: number | null; shields: number; waveShields: number;
   wave: number; foe: EnemyInstance; foeName: string; foeIcon: IconName; foeHp: number; foeMaxHp: number;

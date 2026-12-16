@@ -40,7 +40,7 @@ import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
   addCardPower, addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
-  emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
+  effectiveLinkDamageMult, emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCards, isCardEmber, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, reflashVeiledShells, shrinkBoard, signalGrowth, sortBoardNeatly,
   stampCardHolo, stampCardMarked, syncLiveSynergy, touchable, updateCards, wipeBoard, type Draft,
 } from './fight';
@@ -526,7 +526,10 @@ export const gearSetBonus = (
   }
   if (on(m.chainDamage) && set.matched.some(c => c.shackle && ids.has(c.shackle))) {
     bumpSynergy(d, 'links', 1);
-    add(m.chainDamage, 'Chain Gang!', 'chain', 'matched linked chain cards', 'weapon:chain-gang', 'damage');
+    const linkMult = effectiveLinkDamageMult(d);
+    const scaledChainDmg = Math.round(m.chainDamage * linkMult * 10) / 10;
+    const linkExtra = Math.max(0, scaledChainDmg - m.chainDamage);
+    add(scaledChainDmg, 'Chain Gang!', 'chain', 'matched linked chain cards', 'weapon:chain-gang', 'damage', 1, linkExtra);
   }
   if (m.chainSameNumberLock && d._setCtx?.numberMode === 'same') {
     add(m.chainSameNumberLock.sameNumberBonus, 'Twin Count Gang!', undefined, 'same-number Chain bonus', 'weapon:chain-gang');
@@ -977,7 +980,8 @@ export const resolveTwins = (d: Draft, matched: Card[]) => {
     if (!isTouchable && !m.twinAutoLink) continue;
     const twinCard = d.board[idx];
     const linkCount = m.twinAutoLink ? Math.max(isTouchable ? 0 : 1, d.connections.length) : 0;
-    const linkBonus = m.twinAutoLink ? linkCount * m.twinAutoLink.damagePerLink : 0;
+    const linkMult = effectiveLinkDamageMult(d);
+    const linkBonus = m.twinAutoLink ? linkCount * m.twinAutoLink.damagePerLink * linkMult : 0;
     const rawTwin = (m.twinDamage ?? 0) + linkBonus;
     if (isTouchable) {
       d._turnCardsDestroyed += 1;
@@ -1661,6 +1665,10 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
         return rest;
       });
     }
+    // Purge stale Chain Gang connections when its pair breaks/clears so Chain Gang never leaks ghost links
+    if (d.connections.some(c => c.createdBy === 'weapon:chain-gang')) {
+      d.connections = d.connections.filter(c => c.createdBy !== 'weapon:chain-gang');
+    }
     if (active) {
       // Chain two cards of a Set that is on the board, so the pair can usually be matched together
       const free = new Set(freeSlots(d));
@@ -1696,15 +1704,15 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
         if (sharedNum !== undefined) reflashVeiledShells(d, 1500);
         // D7: Chain Gang places a real BoardConnection Link between its shackled slots!
         if (!arePositionsConnected(d.connections, a, b)) {
-          addConnection(d, a, b);
-          emit(d, 'link', 1, undefined, { slots: [a, b] });
+          addConnection(d, a, b, 'weapon:chain-gang');
+          emit(d, 'link', 1, undefined, { slots: [a, b], source: 'weapon:chain-gang' });
         }
       }
     }
   } else {
     const [a, b] = chainedList;
     if (!arePositionsConnected(d.connections, a, b)) {
-      addConnection(d, a, b);
+      addConnection(d, a, b, 'weapon:chain-gang');
     }
     if (m.chainSameNumberLock && d.attributes.includes('number') && d.board[a].number !== d.board[b].number) {
       const ida = d.board[a].id;

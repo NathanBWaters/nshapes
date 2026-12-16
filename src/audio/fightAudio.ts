@@ -26,12 +26,12 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   evo_progress: 'evoProgress', evo_almost: 'evoAlmost', evo_charge: 'evoCharge',
   evolution_start: null, evolution_ascend: 'evoCharge', evolution_end: null, evo_counter: null,
   trap_placed: 'trapSet', trap_defused: 'trapDefused', trap_sprung: 'trapSprung', overkill: 'overkill',
-  echo: 'ding', link_burst: 'link', grow: 'twinkle', surge_warn: 'armed', surge_start: 'charged',
+  echo: 'ding', link_burst: 'linkBurst', grow: 'twinkle', surge_warn: 'armed', surge_start: 'charged',
   surge_end: 'clarityEnd', surge_hit: null, dimension_up: 'charged', breather: 'heal', power_up: 'armed',
   parry_warn: 'parryWarn', parry: 'parry', perfect_parry: 'perfectParry', foe_strike: 'foeStrike',
   parry_skipped: 'foeGrowl', board_wipe: 'bigHit', wipe_cancelled: 'shield', shrink: 'redeal',
   slot_empower: 'warDrum', slot_drain: 'bigHit', sticky_applied: 'pinata', sticky_stripped: 'pinataBreak',
-  links_snapped: 'link', holo_drained: 'twinkle', coins_spent: 'coins', shading_on: 'charged',
+  links_snapped: 'linksSnapped', holo_drained: 'twinkle', coins_spent: 'coins', shading_on: 'charged',
   shading_quenched: 'clarityEnd', evo_ended_early: 'evoEnd', shield_gained: 'shield', shield_blocked: 'shield',
   // Fighters
   cairn_petrify: 'pinata', cairn_chisel: 'warDrum', cairn_shatter: 'pinataBreak', cairn_crumble: 'sour',
@@ -44,7 +44,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
 };
 
 const DAMAGE: ReadonlySet<RunEventType> = new Set<RunEventType>([
-  'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'hot_streak_hit',
+  'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'link_burst', 'hot_streak_hit',
   'grudge_release', 'pinata_break', 'trap_defused', 'board_wipe', 'links_snapped',
 ]);
 

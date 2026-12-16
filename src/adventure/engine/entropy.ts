@@ -26,7 +26,7 @@ export const ENTROPY_JITTER_FRACTION = 0.25;
 export const ENTROPY_MAX_PCT = 35;
 
 /** Board-proc weapon channels routed through the damped-entropy pity bag. */
-export const ENTROPY_CHANNELS = ['explosion', 'laser', 'fire', 'ricochet', 'echo'] as const;
+export const ENTROPY_CHANNELS = ['explosion', 'laser', 'fire', 'ricochet', 'echo', 'link'] as const;
 
 /** True when a weapon proc channel falls in the low-proc band (`0 < pct <= 35%`) using pity-bag entropy. */
 export const shouldUseEntropy = (effectivePct: number): boolean =>

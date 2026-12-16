@@ -278,7 +278,7 @@ export interface Modifiers {
   markedCardBonusCoins?: number;
   // Weapon growth & trick modifiers
   clockSlowPct?: number; hintHeldDamage?: number; doubleClarityChance?: number; magnetMarks?: number;
-  keepLinks?: number; bountyCards?: number; mirrorDepth?: number; potatoFasterMs?: number;
+  keepLinks?: number; linkDamageBonusPct?: number; bountyCards?: number; mirrorDepth?: number; potatoFasterMs?: number;
   iceSetsLess?: number; curseMultiplierBonus?: number; curseFlatDamage?: number; rustSetsLess?: number;
   tarRows?: number; fuseHotMs?: number; offRopeBonus?: number; glassSpares?: number; wildMax?: number;
   magnetDamage?: number; bountyDamage?: number; mirrorDamage?: number; oddOneOutDamage?: number;

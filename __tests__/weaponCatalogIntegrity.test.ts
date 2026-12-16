@@ -292,8 +292,9 @@ describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardr
     }
     expect(violations).toEqual([]);
     expect(getArmoryWeapon('flint-spark', { 'flint-spark': { level: 2, tuning: {} } })!.shortDescription).not.toContain('3.5');
-    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 2, tuning: {} } })!.shortDescription).toContain('1.25s');
-    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 4, tuning: {} } })!.shortDescription).toContain('1.75s');
+    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 1, tuning: {} } })!.shortDescription).toContain('1.5s');
+    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 2, tuning: {} } })!.shortDescription).toContain('2s');
+    expect(getArmoryWeapon('echo-chamber', { 'echo-chamber': { level: 4, tuning: {} } })!.shortDescription).toContain('3s');
     expect(formatStat('s', 1.25)).toBe('1.25s');
     expect(formatStat('s', 1.75)).toBe('1.75s');
   });

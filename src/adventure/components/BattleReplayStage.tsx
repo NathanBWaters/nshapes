@@ -6,7 +6,8 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { Circle, Line, Svg } from 'react-native-svg';
+import { BoardLinkTethers, CHAIN_GANG_TETHER_COLOR, LINK_CIRCUIT_PALETTE } from '@/components/BoardLinkTethers';
+import { groupConnectionComponents } from '@/utils/connectionUtils';
 import type { BoardConnection, Card as CardType, CharacterName, Weapon } from '@/types';
 import Card, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
@@ -47,6 +48,7 @@ import { INK, TONE } from './ui';
 import { bs } from './battleShared';
 
 const EMPTY_WARDROBE_LOADOUT: WardrobeLoadout = createEmptyLoadout();
+const EMPTY_CONNECTIONS: readonly BoardConnection[] = [];
 const WIDE_STAGE_PASSIVES = new Set<PassiveId>(['four_four_pocket']);
 const noop = () => {};
 
@@ -118,7 +120,36 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   const activeEvoCount = useMemo(() => (weaponEvolutions ? weaponEvolutions.filter(e => e.phase === 'active').length : 0), [weaponEvolutions]);
   const buildTheme = useMemo(() => deriveBuildTheme(weapons.map(w => w.id), activeEvoCount), [weapons, activeEvoCount]);
 
-  const effectiveConnections = connections ?? previewRun?.connections ?? [];
+  const effectiveConnections = connections ?? previewRun?.connections ?? EMPTY_CONNECTIONS;
+  const replayLinkVisuals = useMemo(() => {
+    const colorBySlot = new Map<number, string>();
+    const previewedSlots = new Set<number>();
+    if (effectiveConnections.length === 0) return { colorBySlot, previewedSlots };
+    const { componentBySlot } = groupConnectionComponents(effectiveConnections);
+    const activeComps = new Set<number>();
+    if (selectedSlotSet) {
+      for (const s of selectedSlotSet) {
+        const comp = componentBySlot.get(s);
+        if (comp !== undefined) activeComps.add(comp);
+      }
+    }
+    const chainSlots = new Set<number>();
+    for (const c of effectiveConnections) {
+      const a = cards[c.positionA];
+      const b = cards[c.positionB];
+      if (a?.shackle && b?.shackle && a.shackle === b.id && b.shackle === a.id) {
+        chainSlots.add(c.positionA);
+        chainSlots.add(c.positionB);
+      }
+    }
+    for (const [slot, comp] of componentBySlot.entries()) {
+      colorBySlot.set(slot, chainSlots.has(slot) ? CHAIN_GANG_TETHER_COLOR : LINK_CIRCUIT_PALETTE[comp % LINK_CIRCUIT_PALETTE.length]);
+      if (activeComps.has(comp) && !(selectedSlotSet?.has(slot))) {
+        previewedSlots.add(slot);
+      }
+    }
+    return { colorBySlot, previewedSlots };
+  }, [effectiveConnections, cards, selectedSlotSet]);
   const effectiveSlotBonus = slotBonus ?? previewRun?.slotBonus;
   const effectiveSurgeActive = Boolean(surgeActive ?? previewRun?.surge?.active);
   const selfShadingActive = Boolean(previewRun?.shadingOverrideUntilMs && previewRun.shadingOverrideUntilMs > (previewRun.elapsedMs ?? 0));
@@ -488,12 +519,22 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                     const idx = row * 3 + col;
                     const rawCard = cards[idx];
                     const isEmptied = Boolean(rawCard && emptiedCardIds?.has(rawCard.id));
-                    const isConnected = effectiveConnections.some(c => c.positionA === idx || c.positionB === idx);
+                    const linkColor = replayLinkVisuals.colorBySlot.get(idx);
+                    const isConnected = linkColor !== undefined;
                     const card = rawCard && selectedSlotSet?.has(idx) && !rawCard.selected ? { ...rawCard, selected: true } : rawCard;
                     return (
                       <View key={idx} ref={anchors.ref(`slot:${idx}`)} collapsable={false} onLayout={anchors.measure} style={battleHudStyles.cardSlot}>
                         {isEmptied ? <View style={battleHudStyles.emptiedSlot} /> : card ? (
-                          <Card card={card} onClick={noop} isPaused={cardsPaused} isConnected={isConnected} bounty={previewRun?.gear?.bounty ?? null} effects={effects} />
+                          <Card
+                            card={card}
+                            onClick={noop}
+                            isPaused={cardsPaused}
+                            isConnected={isConnected}
+                            linkColor={linkColor}
+                            linkPreviewed={replayLinkVisuals.previewedSlots.has(idx)}
+                            bounty={previewRun?.gear?.bounty ?? null}
+                            effects={effects}
+                          />
                         ) : null}
                       </View>
                     );
@@ -504,27 +545,19 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
           </CardBoardProvider>
 
           {effectiveConnections.length > 0 && boardSize.w > 0 && boardSize.h > 0 && (
-            <Svg testID="replay-board-links" pointerEvents="none" width={boardSize.w} height={boardSize.h} style={st.linksOverlay}>
-              {effectiveConnections.map((conn, idx) => {
-                const rowA = Math.floor(conn.positionA / 3);
-                const rowB = Math.floor(conn.positionB / 3);
-                if (rowA >= rowCount || rowB >= rowCount) return null;
-                const cellW = boardSize.w / 3;
-                const cellH = boardSize.h / rowCount;
-                const x1 = ((conn.positionA % 3) + 0.5) * cellW;
-                const y1 = (rowA + 0.5) * cellH;
-                const x2 = ((conn.positionB % 3) + 0.5) * cellW;
-                const y2 = (rowB + 0.5) * cellH;
-                return (
-                  <React.Fragment key={`link-${idx}-${conn.positionA}-${conn.positionB}`}>
-                    <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke={INK} strokeWidth={5} strokeLinecap="round" strokeOpacity={0.75} />
-                    <Line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#7B68EE" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="6 4" />
-                    <Circle cx={x1} cy={y1} r={3.5} fill="#7B68EE" stroke={INK} strokeWidth={1.5} />
-                    <Circle cx={x2} cy={y2} r={3.5} fill="#7B68EE" stroke={INK} strokeWidth={1.5} />
-                  </React.Fragment>
-                );
-              })}
-            </Svg>
+            <BoardLinkTethers
+              testID="replay-board-links"
+              connections={effectiveConnections}
+              cards={cards}
+              selectedSlots={selectedSlotSet ?? undefined}
+              gridW={boardSize.w}
+              gridH={boardSize.h}
+              rowCount={rowCount}
+              padX={5}
+              padTop={5}
+              padBottom={5}
+              gap={5}
+            />
           )}
           {hasSlotOverlay && <BoardSlotOverlay board={cards} slotBonus={effectiveSlotBonus} rows={rowCount} effects={effects} reduced={reducedMotion} turtleSpot={turtleSpotOverlay} />}
         </View>
@@ -568,7 +601,6 @@ const st = StyleSheet.create({
   badgePillTextClincher: { color: PAPER.goldLight },
   dmgBadge: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#0F5132' },
   dmgBadgeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
-  linksOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 15 },
 });
 
 export default BattleReplayStage;

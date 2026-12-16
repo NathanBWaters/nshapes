@@ -236,7 +236,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
 describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', () => {
   it('enforces elevated base constants and compressed multipliers across Rules, Surge, Parry, Tricks & Passives', () => {
     expect(BASE_RULES).toMatchObject({ cardBasePoints: 2, powerCardBonus: 5, maxNextSetMultiplier: 10 });
-    expect(COLLATERAL_DAMAGE).toEqual({ explosion: 2, laser: 4, ricochet: 2, connected: 2 });
+    expect(COLLATERAL_DAMAGE).toEqual({ explosion: 2, laser: 4, ricochet: 2, connected: 10 });
     expect(SURGE_RULES).toMatchObject({ multiplier: 1, flatBonus: 0 });
     expect(PARRY_RULES).toMatchObject({
       anyParryMult: 1.35, counterParryMult: 1.65, perfectParryMult: 2.0,

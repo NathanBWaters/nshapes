@@ -30,7 +30,7 @@ const ARMORY_WEAPON_META: Readonly<Record<string, readonly [name: string, tapSty
   'life-link': ['Life Link', 'vitality'],
   connector: ['Link Stone', 'connector'],
   'web-weaver': ['Web Spinner', 'connector'],
-  'echo-chamber': ['Echo Chamber', 'connector'],
+  'echo-chamber': ['Chrono Tether', 'connector'],
   'neural-network': ['Neural Network', 'connector'],
   'rainbow-charm': ['Rainbow Charm', 'arcane'],
   'clarity-lens': ['Clarity Lens', 'arcane'],
@@ -85,6 +85,7 @@ const NAME_TO_ID: ReadonlyMap<string, string> = (() => {
     map.set(name, id);
   }
   map.set('Magnet', 'magnet');
+  map.set('Echo Chamber', 'echo-chamber');
   return map;
 })();
 
@@ -95,6 +96,7 @@ const TAP_STYLE_BY_KEY: ReadonlyMap<string, WeaponTapStyle> = (() => {
     map.set(name, tapStyle);
   }
   map.set('Magnet', 'connector');
+  map.set('Echo Chamber', 'connector');
   map.set('sympathetic-flames', 'explosive');
   map.set('Sympathetic Flames', 'explosive');
   return map;

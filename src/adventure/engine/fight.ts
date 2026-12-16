@@ -9,7 +9,7 @@
  */
 import type { AttributeName, BoardConnection, BridgeTriggerType, Card, Color, PlayerStats, Shape, Weapon } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
-import { getLinkedDestructionPositions, arePositionsConnected } from '@/utils/connectionUtils';
+import { getLinkedDestructionPositions, arePositionsConnected, selectBranchingConnection } from '@/utils/connectionUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { applyWeaponCounter, WEAPON_COUNTERS } from '@/utils/enemyEffects';
 import type {
@@ -614,6 +614,7 @@ function DraftRecord(this: Draft, s: RunState, hooks: FightHooks, sc: DraftScrat
   this.tightropeStreak = s.tightropeStreak;
   this.evoCounters = s.evoCounters;
   this.destroyedLinksHistory = s.destroyedLinksHistory;
+  this.pendingBrokenLinkSlots = s.pendingBrokenLinkSlots;
   this.coinsEarnedThisFight = s.coinsEarnedThisFight;
   this.stats = s.stats;
   this.baseChances = s.baseChances;
@@ -829,6 +830,7 @@ function RunStateRecord(
   this.tightropeStreak = d.tightropeStreak;
   this.evoCounters = d.evoCounters;
   this.destroyedLinksHistory = d.destroyedLinksHistory;
+  this.pendingBrokenLinkSlots = d.pendingBrokenLinkSlots;
   this.coinsEarnedThisFight = d.coinsEarnedThisFight;
   this.stats = d.stats;
   this.baseChances = d.baseChances;
@@ -1031,7 +1033,7 @@ export const emit = (d: Draft, type: RunEventType, amount?: number, text?: strin
     d._eventsCloned = true;
   }
   // Which rule (if any) caused it: the fight log names it, and the band plays that weapon's voice
-  const source = d._chain[d._chain.length - 1];
+  const source = place?.source ?? d._chain[d._chain.length - 1];
   const causedByEvoId = currentEvoInChain(d);
   const e: RunEvent = source ? { id: d.eventSeq, type, amount, text, source } : { id: d.eventSeq, type, amount, text };
   if (place?.slots?.length) {
@@ -1995,7 +1997,7 @@ const resolveActiveRefillBias = (
         consumeQueued = true;
       }
     } else if (q.scope === 'linked_slots') {
-      const destroyedLinks = new Set<number>(d._lastDestroyedLinkSlots ?? []);
+      const destroyedLinks = new Set<number>([...(d._lastDestroyedLinkSlots ?? []), ...(d.pendingBrokenLinkSlots ?? [])]);
       indices.forEach((slot, pos) => {
         if (linkedSlotSet.has(slot) || destroyedLinks.has(slot)) targetedPositions.add(pos);
       });
@@ -2735,7 +2737,11 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): nu
     }
   }
 
-  const linkedSlotSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
+  const linkedSlotSet = new Set<number>([
+    ...d.connections.flatMap(c => [c.positionA, c.positionB]),
+    ...d._lastDestroyedLinkSlots,
+    ...(d.pendingBrokenLinkSlots ?? []),
+  ]);
   const { bias, targetedBias, targetedPositions, consumeQueued } = resolveActiveRefillBias(d, indices, linkedSlotSet, opts);
   const matchedNumber = d._setCtx?.numberValue ?? d._lastMatchedNumber ?? null;
 
@@ -2765,6 +2771,14 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): nu
       });
     }
     candidate = [...d.board];
+    const linkedSameNumAnchor =
+      m.linkedRefillSameNumber && d.attributes.includes('number')
+        ? (matchedNumber ??
+            (() => {
+              const firstLinked = indices.find(idx => linkedSlotSet.has(idx));
+              return (firstLinked !== undefined ? d.board[firstLinked]?.number : undefined) ?? 1;
+            })())
+        : null;
     indices.forEach((idx, i) => {
       let c = sculpted[i];
       if (!c || idx < 0 || idx >= candidate.length) return;
@@ -2778,9 +2792,8 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): nu
             markedBy: c.markedBy ?? 'weapon:web-weaver',
           };
         }
-        if (m.linkedRefillSameNumber && d.attributes.includes('number')) {
-          const anchorNum = matchedNumber ?? d.board[idx]?.number ?? c.number;
-          c = { ...c, number: anchorNum };
+        if (m.linkedRefillSameNumber && linkedSameNumAnchor !== null) {
+          c = { ...c, number: linkedSameNumAnchor };
         }
       }
       // Enforce Clarity Lens (`d.simplified`) AFTER refill sculpting & linked overrides so biased refills never break simplification
@@ -2817,6 +2830,11 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): nu
     if (linkedRefilled.length > 0) {
       empowerSlotsByIndices(d, linkedRefilled, m.linkedRefillSameNumber.slotBonus);
     }
+  }
+  if (d.pendingBrokenLinkSlots && d.pendingBrokenLinkSlots.length > 0) {
+    const refilledSet = new Set(indices);
+    const remaining = d.pendingBrokenLinkSlots.filter(s => !refilledSet.has(s));
+    d.pendingBrokenLinkSlots = remaining.length > 0 ? remaining : undefined;
   }
 
   // Neat Freak: keep the board neatly sorted by Color → Shape → Number → Shading after every refill
@@ -3496,7 +3514,11 @@ export const areaIndices = (d: Draft, area: Area): number[] => {
 export type DestroyKind = 'explosion' | 'laser' | 'ricochet';
 
 /** Elevated Adventure collateral damage per destroyed card (spec-combat-synergy.md §3.2). */
-export const COLLATERAL_DAMAGE = { explosion: 2, laser: 4, ricochet: 2, connected: 2 } as const;
+export const COLLATERAL_DAMAGE = { explosion: 2, laser: 4, ricochet: 2, connected: 10 } as const;
+
+/** Unified Link damage multiplier (fight-long `linkDamageMult` scaling × static Link Stone `linkDamageBonusPct`). */
+export const effectiveLinkDamageMult = (d: Draft): number =>
+  Math.max(1, d.fightScaling?.linkDamageMult ?? 1) * (1 + Math.max(0, mods(d).linkDamageBonusPct ?? 0) / 100);
 
 /** The stat that adds to a kind's collateral (Blast Powder, Prismatic Ray, Chaos Shard). */
 const COLLATERAL_BONUS = { explosion: 'explosionDamage', laser: 'laserDamage', ricochet: 'ricochetDamage' } as const satisfies Record<DestroyKind, keyof PlayerStats>;
@@ -3686,24 +3708,45 @@ export const destroyCards = (
   const destroyed = targets.filter(i => !armored.includes(i));
   const visited = new Set(destroyed);
   const linked: number[] = [];
-  const triggeredLinkSlots: number[] = [];
+  const linkedArmored: number[] = [];
   if (d.connections.length) {
     const traversed = new Set<number>();
     for (const i of destroyed) {
       if (traversed.has(i)) continue;
       for (const p of getLinkedDestructionPositions(d.connections, i, traversed)) {
-        if (visited.has(p) || !touchable(d, p) || isCardSticky(d.board[p])) continue;
+        if (visited.has(p) || !touchable(d, p)) continue;
         visited.add(p);
-        linked.push(p);
-        triggeredLinkSlots.push(i, p);
-        const conn = d.connections.find(
-          c => (c.positionA === i && c.positionB === p) || (c.positionA === p && c.positionB === i)
-        );
-        if (conn) recordDestroyedLink(d, conn);
+        if (isCardSticky(d.board[p])) {
+          linkedArmored.push(p);
+          const lc = d.board[p];
+          if (lc && (lc.bounty ?? 0) > 0 && !(lc.cairnTier && lc.cairnTier > 0)) {
+            d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
+          }
+        } else {
+          linked.push(p);
+        }
       }
     }
   }
-  if (destroyed.length + armored.length === 0) return 0;
+  if (linkedArmored.length > 0) {
+    updateCards(d, linkedArmored, c => {
+      const nextHp = (c.health ?? 1) - 1;
+      if (nextHp <= 1) {
+        return {
+          ...c,
+          health: undefined,
+          wasSticky: true,
+          ...(c.tar === 1 ? { tar: 2 as const } : {}),
+          ...(snowHoloCrack ? { holo: true } : {}),
+        };
+      }
+      return { ...c, health: nextHp };
+    });
+  }
+  const allArmored = linkedArmored.length > 0 ? [...armored, ...linkedArmored] : armored;
+  const consumedLinks = consumeTriggeredConnections(d, new Set<number>([...destroyed, ...linked, ...linkedArmored]));
+  const linkBreakCount = Math.max(linked.length + linkedArmored.length, consumedLinks.snappedCount);
+  if (destroyed.length + allArmored.length === 0) return 0;
   recordWeaponEffectTriggered(d, kind);
   if (kind === 'explosion') {
     d.explosionsTriggered += 1;
@@ -3721,18 +3764,18 @@ export const destroyCards = (
         ? (d.fightScaling?.laserDamageBonus ?? 0)
         : (d.fightScaling?.ricochetDamageBonus ?? 0);
   const blastMult = Math.max(0.1, (d.fightScaling?.blastMult ?? 1) * (m.blastMult ?? 1));
-  const linkMult = Math.max(1, d.fightScaling?.linkDamageMult ?? 1);
+  const linkMult = effectiveLinkDamageMult(d);
   const perCard = (COLLATERAL_DAMAGE[kind] + (d.stats[COLLATERAL_BONUS[kind]] ?? 0) + scalingCollateral) * blastMult;
   const raw =
     destroyed.length * perCard +
     (opts?.bonusDamage ?? 0) * blastMult +
-    linked.length * COLLATERAL_DAMAGE.connected * linkMult;
+    (linked.length + linkedArmored.length) * COLLATERAL_DAMAGE.connected * linkMult;
   const dmg = dealDamage(d, raw * d._setMultiplier * foeMultiplier(d));
   const gone = [...destroyed, ...linked];
-  d._lastHitSlots = gone.length > 0 ? gone : armored;
+  d._lastHitSlots = gone.length > 0 ? gone : allArmored;
   emit(d, DESTROY_EVENT[kind], dmg, String(gone.length), {
-    slots: [...gone, ...armored],
-    cards: [...gone.map(i => d.board[i] ?? null), ...armored.map(() => null)],
+    slots: [...gone, ...allArmored],
+    cards: [...gone.map(i => d.board[i] ?? null), ...allArmored.map(() => null)],
   });
   const paidPinatas = new Set(d.paidPinataIds ?? []);
   const stickyBrokenEvents: boolean[] = [];
@@ -3763,13 +3806,13 @@ export const destroyCards = (
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
     }
   }
-  if (linked.length > 0) {
-    d._lastDestroyedLinkSlots = [...new Set(triggeredLinkSlots)];
+  if (consumedLinks.snappedSlots.length > 0) {
+    d._lastDestroyedLinkSlots = consumedLinks.snappedSlots;
   }
   // Recycle destroyed slots BEFORE addCoins / bumpSynergy can trigger re-entrant evolution openingEffects
   if (gone.length) {
     recycle(d, gone, {
-      scope: linked.length > 0 ? 'linked_slots' : 'general',
+      scope: linkBreakCount > 0 ? 'linked_slots' : 'general',
       extraBias: extraRicochetBias,
     });
   }
@@ -3781,9 +3824,9 @@ export const destroyCards = (
     d._turnCardsDestroyed += gone.length;
     bumpSynergy(d, 'destruction', gone.length);
   }
-  if (linked.length > 0) {
-    d.fightMetrics.linksDestroyed += linked.length;
-    bumpSynergy(d, 'links', linked.length);
+  if (linkBreakCount > 0) {
+    d.fightMetrics.linksDestroyed += linkBreakCount;
+    bumpSynergy(d, 'links', linkBreakCount);
   }
   if (stickyBrokenEvents.length > 0) {
     d.fightMetrics.stickyBroken += stickyBrokenEvents.length;
@@ -3808,7 +3851,7 @@ export const destroyCards = (
       }
     }
   }
-  linked.forEach(() => enqueue(d, 'linkDestroyed'));
+  for (let k = 0; k < linkBreakCount; k++) enqueue(d, 'linkDestroyed');
   return gone.length;
 };
 
@@ -4547,6 +4590,64 @@ export const addRandomConnections = (d: Draft, count: number, createdBy?: string
   return added;
 };
 
+/**
+ * Branch from an existing newly-created link pair (`anchorSlots`) into a 3rd unconnected board slot
+ * (Neural Network true 3-card chaining). Falls back to a random pair only if no branch exists.
+ */
+export const addBranchingConnection = (
+  d: Draft,
+  anchorSlots: readonly number[],
+  createdBy?: string
+): number => {
+  const branch = selectBranchingConnection(anchorSlots, d.connections, d.board.length, () => d._rng.next());
+  if (branch) {
+    addConnection(d, branch[0], branch[1], createdBy);
+    return 1;
+  }
+  return addRandomConnections(d, 1, createdBy);
+};
+
+/**
+ * Consume (snap) every active BoardConnection whose endpoints were both triggered by a match,
+ * linked yank, blast, laser, ricochet, or fire cascade. Records snapped links into
+ * `destroyedLinksHistory` (for Parry Rewind) and preserves their slots for refill/slot-power rules.
+ */
+export const consumeTriggeredConnections = (
+  d: Draft,
+  triggeredSlotSet: ReadonlySet<number>,
+  opts?: { deferRefill?: boolean }
+): { snappedCount: number; snappedSlots: number[]; snappedConnections: BoardConnection[] } => {
+  if (d.connections.length === 0 || triggeredSlotSet.size === 0) {
+    return { snappedCount: 0, snappedSlots: [], snappedConnections: [] };
+  }
+  const kept: BoardConnection[] = [];
+  const snapped: BoardConnection[] = [];
+  const slotSet = new Set<number>();
+  for (const conn of d.connections) {
+    if (triggeredSlotSet.has(conn.positionA) && triggeredSlotSet.has(conn.positionB)) {
+      snapped.push(conn);
+      recordDestroyedLink(d, conn);
+      slotSet.add(conn.positionA);
+      slotSet.add(conn.positionB);
+    } else {
+      kept.push(conn);
+    }
+  }
+  if (snapped.length === 0) {
+    return { snappedCount: 0, snappedSlots: [], snappedConnections: [] };
+  }
+  d.connections = kept;
+  const snappedSlots = [...slotSet];
+  d._lastDestroyedLinkSlots =
+    d._lastDestroyedLinkSlots.length > 0
+      ? [...new Set([...d._lastDestroyedLinkSlots, ...snappedSlots])]
+      : snappedSlots;
+  if (opts?.deferRefill) {
+    d.pendingBrokenLinkSlots = [...new Set([...(d.pendingBrokenLinkSlots ?? []), ...snappedSlots])];
+  }
+  return { snappedCount: snapped.length, snappedSlots, snappedConnections: snapped };
+};
+
 export const pruneConnections = (d: Draft) => {
   const n = d.board.length;
   if (d.connections.some(c => c.positionA >= n || c.positionB >= n)) {
@@ -4607,6 +4708,10 @@ export const removeBoardSlots = (d: Draft, keepMask: readonly boolean[]) => {
       }
     }
     d.connections = remapped;
+  }
+  if (d.pendingBrokenLinkSlots && d.pendingBrokenLinkSlots.length > 0) {
+    const remappedPending = [...new Set(d.pendingBrokenLinkSlots.map(s => oldToNew[s] ?? -1).filter(s => s >= 0))];
+    d.pendingBrokenLinkSlots = remappedPending.length > 0 ? remappedPending : undefined;
   }
   const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
   if (d.gear.tarRow !== null && d.gear.tarRow >= rows) {

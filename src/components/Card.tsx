@@ -538,6 +538,8 @@ interface CardProps {
   onBurnComplete?: (card: CardType) => void;
   isPaused?: boolean;
   isConnected?: boolean;
+  linkColor?: string;
+  linkPreviewed?: boolean;
   elapsedMs?: number;
   potatoAtMs?: number;
   mirrorSlot?: boolean;
@@ -560,6 +562,7 @@ interface PrioritizedChip { key: string; priority: number; node: React.ReactNode
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, onBurnComplete, isPaused = false, isConnected = false,
+  linkColor, linkPreviewed = false,
   elapsedMs, potatoAtMs, mirrorSlot, tightropeSlot, showBackgroundCode, bounty, isWanted,
   effects = true, allowLockedCurseMatch = false, emberWhiteHotMs, onPeekShell,
   hideSelectionCheck = false, selectionOrder, spaciousSingle = false,
@@ -850,7 +853,7 @@ const Card: React.FC<CardProps> = ({
         ),
       });
     }
-    if (isConnected) pushIconChip('connected', 44, 'lorc/linked-rings', COLORS.slateCharcoal);
+    if (isConnected && !linkColor) pushIconChip('connected', 44, 'lorc/linked-rings', COLORS.slateCharcoal);
 
     if (chips.length === 0) return null;
     chips.sort((a, b) => a.priority - b.priority);
@@ -967,6 +970,33 @@ const Card: React.FC<CardProps> = ({
         <View testID="card-power-badge" style={[styles.badge, styles.powerBadge]} pointerEvents="none">
           <Text style={styles.powerBadgeText}>+{card.bonusPoints}</Text>
         </View>
+      )}
+      {isConnected && Boolean(linkColor) && visible && (
+        <View
+          testID="card-link-badge"
+          pointerEvents="none"
+          style={[
+            styles.linkCornerBadge,
+            { backgroundColor: linkColor },
+            (card.bonusPoints ?? 0) > 0 && styles.linkCornerBadgeWithPower,
+            card.shackle && styles.linkCornerBadgeShackle,
+            linkPreviewed && styles.linkCornerBadgePreview,
+          ]}
+        >
+          <Icon
+            name={card.shackle ? 'lorc/crossed-chains' : 'lorc/linked-rings'}
+            size={10}
+            color={card.shackle ? '#FDE68A' : '#FFFFFF'}
+            noShadow
+          />
+        </View>
+      )}
+      {linkPreviewed && !selected && visible && (
+        <View
+          testID="card-link-preview-ring"
+          pointerEvents="none"
+          style={[styles.linkPreviewRing, { borderColor: card.shackle ? '#F59E0B' : (linkColor ?? '#0D9488') }]}
+        />
       )}
       {hasBuffStitch && <View testID="card-buff-stitch" pointerEvents="none" style={styles.buffStitchFrame} />}
       <Animated.View pointerEvents="none" style={[styles.flipSheenOverlay, flipSheenStyle]} />
@@ -1248,6 +1278,17 @@ const styles = StyleSheet.create({
   bingoStampRing: { position: 'absolute', top: 5, right: 5, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(220, 38, 38, 0.72)', backgroundColor: 'rgba(220, 38, 38, 0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
   bingoStampCore: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(220, 38, 38, 0.75)' },
   pendulumTargetFrame: { borderWidth: 2, borderColor: '#D97706' },
+  linkCornerBadge: {
+    position: 'absolute', bottom: 4, right: 4, width: 18, height: 18, borderRadius: 9,
+    borderWidth: 1.5, borderColor: '#FFFDF7', ...CENTER, zIndex: 12, ...PAPER_SHADOW.sm,
+  },
+  linkCornerBadgeWithPower: { right: 34 },
+  linkCornerBadgeShackle: { borderColor: '#F59E0B' },
+  linkCornerBadgePreview: { transform: [{ scale: 1.16 }] },
+  linkPreviewRing: {
+    ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2.5,
+    borderWidth: 2.5, zIndex: 13,
+  },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>
@@ -1265,6 +1306,7 @@ const areCardsShallowEqual = (a: CardType, b: CardType): boolean => {
 
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isPaused === n.isPaused && p.isConnected === n.isConnected &&
+  p.linkColor === n.linkColor && p.linkPreviewed === n.linkPreviewed &&
   p.elapsedMs === n.elapsedMs && p.potatoAtMs === n.potatoAtMs && p.mirrorSlot === n.mirrorSlot &&
   p.tightropeSlot === n.tightropeSlot && p.showBackgroundCode === n.showBackgroundCode &&
   p.isWanted === n.isWanted && areBountiesEqual(p.bounty, n.bounty) && p.effects === n.effects &&

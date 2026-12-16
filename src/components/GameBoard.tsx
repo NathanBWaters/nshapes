@@ -3,7 +3,9 @@ import { View, StyleSheet } from 'react-native';
 import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, BoardConnection } from '@/types';
 import Card from './Card';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
+import { BoardLinkTethers, CHAIN_GANG_TETHER_COLOR, LINK_CIRCUIT_PALETTE } from './BoardLinkTethers';
 import RewardReveal from './RewardReveal';
+import { groupConnectionComponents } from '@/utils/connectionUtils';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
@@ -14,7 +16,7 @@ import { findSet, resolveMatch } from '@/utils/matchResolution';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { STAGGER } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
-import { playSelect, playSound } from '@/utils/sounds';
+import { playLinkBurst, playSelect, playSound } from '@/utils/sounds';
 
 const REWARD_REVEAL_MS = 1500;
 export const BOARD_SLEEPY_IDLE_MS = 25000;
@@ -369,7 +371,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
       });
       if (weaponEffects.explosiveCards.length > 0) playSound('explosion');
       if (weaponEffects.laserCount > 0) playSound('laser');
-      if (weaponEffects.ricochetCards.length > 0 || connectedCards.length > 0) playSound('ricochet');
+      if (weaponEffects.ricochetCards.length > 0) playSound('ricochet');
+      if (connectedCards.length > 0) playLinkBurst(connectedCards.length);
 
       const removedIds = affectedCards.filter(c => !isCardSticky(c)).map(c => c.id);
       const removedIdSet = new Set(removedIds);
@@ -515,6 +518,45 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const cellH = hasMeasuredGrid ? (gridDims.h - 16 - (rowCount - 1) * 9) / rowCount : 0;
   const giantOverlayItems: { card: CardType; boardIndex: number; rowIndex: number; colIndex: number }[] = [];
 
+  const linkVisuals = useMemo(() => {
+    const selectedSlots = new Set<number>();
+    for (const sc of selectedCards) {
+      const idx = cards.findIndex(c => c.id === sc.id);
+      if (idx >= 0) selectedSlots.add(idx);
+    }
+    const { componentBySlot } = groupConnectionComponents(connections);
+    const activeComps = new Set<number>();
+    for (const s of selectedSlots) {
+      const comp = componentBySlot.get(s);
+      if (comp !== undefined) activeComps.add(comp);
+    }
+    const previewedSlots = new Set<number>();
+    if (activeComps.size > 0) {
+      for (const [slot, comp] of componentBySlot.entries()) {
+        if (activeComps.has(comp) && !selectedSlots.has(slot)) previewedSlots.add(slot);
+      }
+    }
+    // Also preview Chain Gang partner immediately when one chained card is tapped
+    for (const sc of selectedCards) {
+      if (sc.shackle) {
+        const partnerIdx = cards.findIndex(c => c.id === sc.shackle);
+        if (partnerIdx >= 0 && !selectedSlots.has(partnerIdx)) previewedSlots.add(partnerIdx);
+      }
+    }
+    const colorBySlot = new Map<number, string>();
+    for (const [slot, comp] of componentBySlot.entries()) {
+      const c = cards[slot];
+      const partner = c?.shackle ? cards.find(x => x.id === c.shackle) : undefined;
+      colorBySlot.set(
+        slot,
+        partner && partner.shackle === c?.id
+          ? CHAIN_GANG_TETHER_COLOR
+          : LINK_CIRCUIT_PALETTE[comp % LINK_CIRCUIT_PALETTE.length]
+      );
+    }
+    return { selectedSlots, previewedSlots, colorBySlot };
+  }, [connections, cards, selectedCards]);
+
   return (
     <View testID="game-board" nativeID="gameboard-container" style={styles.container}>
       <View nativeID="gameboard-grid" style={styles.board} onLayout={handleGridLayout}>
@@ -565,7 +607,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
               const isHint = effectiveManualHintIds.includes(card.id) || Boolean(card.isHint)
                 || (glowingCardIds?.includes(card.id) ?? false) || (tutorialGlowCardIds?.includes(card.id) ?? false);
               const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
-              const isConnected = connections.some(conn => conn.positionA === boardIndex || conn.positionB === boardIndex);
+              const linkColor = linkVisuals.colorBySlot.get(boardIndex);
+              const isConnected = linkColor !== undefined;
+              const linkPreviewed = linkVisuals.previewedSlots.has(boardIndex);
 
               return (
                 <View key={`${rowIndex}-${colIndex}`} ref={slotRef?.(boardIndex)} collapsable={false} onLayout={onSlotLayout}
@@ -574,7 +618,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   <BoardSlotContent
                     card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
                     isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
-                    isConnected={isConnected} reward={activeReward} quietRewards={quietRewards}
+                    isConnected={isConnected} linkColor={linkColor} linkPreviewed={linkPreviewed}
+                    reward={activeReward} quietRewards={quietRewards}
                     dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
                     bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
                     spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}
@@ -602,7 +647,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
           const isHint = effectiveManualHintIds.includes(card.id) || Boolean(card.isHint)
             || (glowingCardIds?.includes(card.id) ?? false) || (tutorialGlowCardIds?.includes(card.id) ?? false);
           const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
-          const isConnected = connections.some(conn => conn.positionA === boardIndex || conn.positionB === boardIndex);
+          const linkColor = linkVisuals.colorBySlot.get(boardIndex);
+          const isConnected = linkColor !== undefined;
+          const linkPreviewed = linkVisuals.previewedSlots.has(boardIndex);
           return (
             <View
               key={`giant-${card.id}`}
@@ -621,7 +668,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
               <BoardSlotContent
                 card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
                 isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
-                isConnected={isConnected} reward={activeReward} quietRewards={quietRewards}
+                isConnected={isConnected} linkColor={linkColor} linkPreviewed={linkPreviewed}
+                reward={activeReward} quietRewards={quietRewards}
                 dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
                 bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
                 spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}
@@ -629,6 +677,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
             </View>
           );
         })}
+        {connections.length > 0 && hasMeasuredGrid && (
+          <BoardLinkTethers
+            connections={connections}
+            cards={cards}
+            selectedSlots={linkVisuals.selectedSlots}
+            gridW={gridDims.w}
+            gridH={gridDims.h}
+            rowCount={rowCount}
+          />
+        )}
       </View>
     </View>
   );
@@ -636,14 +694,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
 interface BoardSlotContentProps {
   card: CardType; isSelected: boolean; selectionOrder?: number; isMatched: boolean; isHint: boolean;
-  isMissed: boolean; isConnected: boolean; reward?: CardReward; quietRewards: boolean; dealDelayMs: number;
+  isMissed: boolean; isConnected: boolean; linkColor?: string; linkPreviewed?: boolean; reward?: CardReward; quietRewards: boolean; dealDelayMs: number;
   isPlayerTurn: boolean; isPaused: boolean; bounty?: BountyState | null; effects: boolean;
   allowLockedCurseMatch: boolean; spaciousSingle: boolean;
   onClick: (card: CardType) => void; onBurnComplete: (card: CardType) => void;
 }
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
-  card, isSelected, selectionOrder, isMatched, isHint, isMissed, isConnected, reward, quietRewards,
+  card, isSelected, selectionOrder, isMatched, isHint, isMissed, isConnected, linkColor, linkPreviewed, reward, quietRewards,
   dealDelayMs, isPlayerTurn, isPaused, bounty, effects, allowLockedCurseMatch, spaciousSingle, onClick, onBurnComplete,
 }) {
   if (reward) {
@@ -662,9 +720,9 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
   return (
     <CardMotion key={card.id} selected={isSelected} pointedOut={isHint} dealDelayMs={dealDelayMs} missed={isMissed} effects={effects}>
       <Card card={card} selected={isSelected} isHint={isHint} onClick={onClick} disabled={isMatched || !isPlayerTurn}
-        onBurnComplete={onBurnComplete} isPaused={isPaused} isConnected={isConnected} bounty={bounty} effects={effects}
-        allowLockedCurseMatch={allowLockedCurseMatch} hideSelectionCheck={isMissed} selectionOrder={selectionOrder}
-        spaciousSingle={spaciousSingle} />
+        onBurnComplete={onBurnComplete} isPaused={isPaused} isConnected={isConnected} linkColor={linkColor} linkPreviewed={linkPreviewed}
+        bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch} hideSelectionCheck={isMissed}
+        selectionOrder={selectionOrder} spaciousSingle={spaciousSingle} />
     </CardMotion>
   );
 });

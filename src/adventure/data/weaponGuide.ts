@@ -42,7 +42,7 @@ export interface WeaponGuide {
 }
 
 const FIRE = { icon: 'lorc/campfire', color: '#EF4444', text: 'Flames erupt across ignited cards, burning them away in a rapid cascade.' } as const;
-const LINK = { icon: 'lorc/linked-rings', color: '#383838', text: 'Rings in the corner of two cards: destroy one and the other goes too.' } as const;
+const LINK = { icon: 'lorc/linked-rings', color: '#0D9488', text: 'Matching colored tether cords and corner rings joining two cards: clear one to pull its partner down and snap the link.' } as const;
 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Board gambles ─────────────────────────────────────────────────────────
   'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 8 seconds. Once lifted, it turns into a Marked reward card (triggering all Mark synergies) — build your biggest match around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×1.35 Mark chip.' }, calls: ['Curse'] },
-  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are Linked together and always part of a real match. Find the third card — matching only one leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#475569', text: 'Chains and Link rings on two cards.' }, calls: ['Chain Gang'] },
+  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are joined by an iron chain and always belong to a real match. Find the third card — matching only one leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#334155', text: 'Iron chain tether with gold clasps linking two chained cards.' }, calls: ['Chain Gang'] },
   'thorn-bush': { kind: 'gamble', tip: 'A thorn card is on a timer. Drop what you are doing and clear it: the bonus is good and the penalty is a heart.', look: { icon: 'lorc/thorny-vine', color: '#15803D', text: 'A green vine in the corner of a card.' }, calls: ['Thorns'] },
   rust: { kind: 'gamble', tip: 'Old cards get weaker, then the oldest one turns golden. Leave one card alone on purpose and cash it in.', look: { icon: 'delapouite/rusty-sword', color: '#B45309', text: 'A rusty sword with how much damage the card has lost.' } },
   'tar-pit': { kind: 'gamble', tip: 'Cards in the Sticky row take two matches (or a Board Wipe) to clear — blasts and lasers chip them down by 1 hit too. Every match touching the Sticky row pays bonus damage.', look: { icon: 'delapouite/sticky-boot', color: '#1F2937', text: 'A Sticky dashed rim and boot badge showing how many hits the card still needs.' }, calls: ['Tar Pit'] },
@@ -130,10 +130,10 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'echo-stone': { kind: 'luck', tip: 'An Echo Match is an automatic bonus match — it triggers on-match weapons and echoes while saving primed multipliers and "every Nth match" counters for your manual matches.', events: ['echo'] },
   'chain-reaction': { kind: 'luck', tip: 'Echo Matches can chain in pairs. Best beside another Echo weapon or Axolotl.' },
   'cascade-core': { kind: 'luck', tip: 'Every Echo Match (including Axolotl’s Big Scoop) can ignite a card. Best beside another Echo weapon.', look: FIRE },
-  connector: { kind: 'luck', tip: 'Links matched spots so blasts, burns, and lasers clear both, and keeps your links between waves at level 3+.', look: LINK, events: ['link', 'link_burst'] },
-  'web-weaver': { kind: 'always', tip: 'Starts every wave pre-wired with links for immediate turn-one chain bursts and extra damage whenever a link breaks.', look: LINK },
-  'neural-network': { kind: 'luck', tip: 'Every new link has a chance to wire an extra random pair of cards for big board clears and extra damage on break.', look: LINK },
-  'echo-chamber': { kind: 'reaction', tip: 'Every linked partner destroyed alongside your match adds generous time back onto the clock (or bonus match damage on untimed fights).', look: LINK },
+  connector: { kind: 'luck', tip: 'Links two spots so matches, blasts, burns, and lasers clear both and snap the link — keeps unbroken links across waves and boosts all Link damage.', look: LINK, events: ['link', 'link_burst'] },
+  'web-weaver': { kind: 'always', tip: 'Starts every wave pre-wired with links and spins a fresh thread every 3rd match for steady chain bursts and extra damage on every snap.', look: LINK },
+  'neural-network': { kind: 'luck', tip: 'Every new link can branch into a 3rd card for 3-card chain clears and extra damage on every snap.', look: LINK },
+  'echo-chamber': { kind: 'reaction', tip: 'Starts every wave linked and weaves another link every 3rd match — every snapped link adds generous time back onto the clock (or bonus match damage on untimed fights).', look: LINK },
 };
 
 const UNKNOWN: WeaponGuide = { kind: 'always', tip: '' };

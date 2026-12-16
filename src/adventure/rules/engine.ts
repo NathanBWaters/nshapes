@@ -32,7 +32,7 @@ import { evalEvoFormula } from '../data/evoScaling';
 import {
   addCardPower, addCoins, addConnection, addHints, addRandomConnections, addShields, addTime,
   applyFightMult, areaIndices, bumpEvoCounter, bumpSynergy, clearCardLocks, consumeEvoCounter, currentEvoInChain, currentProvenanceSource,
-  dealDamage, destroyCards, effectiveBanishedColors, effectiveScalingRate, emit, empowerBoard,
+  dealDamage, destroyCards, effectiveBanishedColors, effectiveLinkDamageMult, effectiveScalingRate, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
   kindleEmberSlots, lastStandMultiplier, liftFogSlots, liveRulesBundleOf, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
@@ -1181,16 +1181,29 @@ const runEffect = (
       if (times <= 0 || e.amount <= 0) return { didWork: false, foldedBase: 0 };
       let baseAmt = e.amount;
       let rallyScalingExtra = 0;
-      // Apply permanent fight-long weapon scaling for Rally Horn (and Understudy copying Rally Horn)
+      let linkScalingExtra = 0;
+      // Apply permanent fight-long weapon scaling for Rally Horn and Link damage weapons (and Understudy copies)
       if (ownerWeaponId === 'rally-horn' && ruleKey && !ruleKey.startsWith('evo:')) {
         const scaled = (baseAmt + (d.fightScaling?.rallyDamageBonus ?? 0)) * (d.fightScaling?.rallyDamageMult ?? 1);
         rallyScalingExtra = Math.max(0, scaled - baseAmt);
         baseAmt = scaled;
+      } else if (
+        (ownerWeaponId === 'neural-network' || ownerWeaponId === 'web-weaver' || ownerWeaponId === 'revenge-linker') &&
+        ruleKey &&
+        !ruleKey.startsWith('evo:')
+      ) {
+        const linkMult = effectiveLinkDamageMult(d);
+        if (linkMult > 1) {
+          const scaled = baseAmt * linkMult;
+          linkScalingExtra = Math.max(0, scaled - baseAmt);
+          baseAmt = scaled;
+        }
       }
       let rawBase = baseAmt * times;
       if (e.cap !== undefined) rawBase = Math.min(e.cap, rawBase);
       const isScalingRule = Boolean(
         rallyScalingExtra > 0 ||
+          linkScalingExtra > 0 ||
           ruleKey?.startsWith('scaling_passive:') ||
           (e.per &&
             (e.per === 'setsPlayed' ||
@@ -1214,11 +1227,18 @@ const runEffect = (
               e.per === 'evoCounterPow3'))
       );
       if (foldMeta && activeFold) {
-        if (rallyScalingExtra > 0 && rawBase > e.amount * times) {
+        if ((rallyScalingExtra > 0 || linkScalingExtra > 0) && rawBase > e.amount * times) {
           const basePart = Math.min(rawBase, e.amount * times);
           const scalePart = rawBase - basePart;
           if (basePart > 0) foldSetRuleDamage(d, basePart, { ...foldMeta, scalingTier: 'base' }, activeFold);
-          if (scalePart > 0) foldSetRuleDamage(d, scalePart, { ...foldMeta, note: 'permanent Rally scaling', scalingTier: 'scaling' }, activeFold);
+          if (scalePart > 0) {
+            foldSetRuleDamage(
+              d,
+              scalePart,
+              { ...foldMeta, note: rallyScalingExtra > 0 ? 'permanent Rally scaling' : 'Link damage multiplier', scalingTier: 'scaling' },
+              activeFold
+            );
+          }
         } else {
           foldSetRuleDamage(d, rawBase, { ...foldMeta, scalingTier: isScalingRule ? 'scaling' : 'base' }, activeFold);
         }
@@ -1474,7 +1494,8 @@ const runEffect = (
       d._lastDestroyedLinkSlots = linkSlots;
       d.fightMetrics.linksDestroyed += snapped;
       bumpSynergy(d, 'links', snapped);
-      const dealt = dealDamage(d, snapped * e.damagePerLink * setMult * foeMultiplier(d));
+      const linkMult = effectiveLinkDamageMult(d);
+      const dealt = dealDamage(d, snapped * e.damagePerLink * linkMult * setMult * foeMultiplier(d));
       emit(d, 'links_snapped', dealt, String(snapped), { slots: linkSlots });
       if (e.fightMultPerLink && e.fightMultPerLink > 0) {
         applyFightMult(d, {

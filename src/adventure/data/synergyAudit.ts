@@ -471,6 +471,7 @@ const MODIFIER_FLAG_MAP: readonly (readonly [keyof Modifiers, Tags])[] = [
   ['potatoDamage', ['marks', 'burn']],
   ['potatoFasterMs', ['marks', 'burn']],
   ['keepLinks', ['links']],
+  ['linkDamageBonusPct', ['links']],
   ['chainDamage', ['links', 'sticky']],
   ['fuseChance', ['burn', 'hazards']],
   ['fuseDamage', ['burn', 'hazards']],

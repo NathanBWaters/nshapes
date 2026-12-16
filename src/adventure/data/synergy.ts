@@ -419,7 +419,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   // ── 5. Survival: Hearts & Overshields (5) ──
   'mending-charm': profile('mending-charm', ['vitality', 'shields'], ['vitality', 'shields']),
   'life-vessel': profile('life-vessel', ['max_hearts', 'vitality'], ['max_hearts']),
-  'life-link': profile('life-link', ['max_hearts', 'shields', 'destruction'], ['vitality', 'shields'], ['vitality']),
+  'life-link': profile('life-link', ['max_hearts', 'shields', 'destruction', 'links'], ['vitality', 'shields'], ['vitality']),
   'soul-harvest': profile('soul-harvest', ['vitality', 'destruction'], ['destruction', 'vitality']),
   'revenge-linker': profile('revenge-linker', ['links', 'destruction'], ['hazards', 'vitality'], ['vitality']),
 

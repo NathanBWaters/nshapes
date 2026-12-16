@@ -291,7 +291,7 @@ const CUE_TIER_GROUPS: Record<SfxTier, readonly CueName[]> = {
     'heal', 'coins', 'foeRegen', 'foeMove', 'foeDud', 'foeHide', 'foeFuse', 'foeShuffle', 'foeSteal', 'foeGrowl',
     'fire', 'hint', 'timeGain', 'nineLives', 'hotStreak', 'grudge', 'shield', 'patience', 'freeze', 'redeal',
     'scoop', 'fetch', 'phew', 'ding', 'laser', 'ricochet', 'doubled', 'charged', 'warDrum', 'clarity',
-    'clarityEnd', 'pinata', 'pinataBreak', 'link', 'purity', 'rainbow', 'boonGain', 'catalyst', 'evoCharge',
+    'clarityEnd', 'pinata', 'pinataBreak', 'link', 'linkBurst', 'linksSnapped', 'purity', 'rainbow', 'boonGain', 'catalyst', 'evoCharge',
     'trapSet', 'trapDefused', 'burn', 'overkill', 'streakLost', 'sour', 'register', 'starSwoosh', 'coinRoll',
     'weaponGet', 'multStep', 'multSlam', 'keyFound',
   ],
@@ -314,7 +314,7 @@ export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
   parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45, rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9, cardReveal: 0.92,
   heal: 1.37, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56, foeFuse: 1.38, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,
   nineLives: 0.75, hotStreak: 1.87, grudge: 1.92, shield: 0.44, patience: 1.38, freeze: 1.42, redeal: 1.11, scoop: 0.71, fetch: 1.63, phew: 1.02, ding: 1.95, laser: 1.69, ricochet: 1.64, doubled: 1.1, charged: 1.76,
-  warDrum: 0.25, clarity: 1.58, clarityEnd: 1.95, pinata: 1.95, pinataBreak: 1.16, link: 1.43, purity: 0.74, rainbow: 1.09, boonGain: 0.84, catalyst: 0.84, evoCharge: 1.88, trapSet: 1.4, trapDefused: 1.64, burn: 0.86,
+  warDrum: 0.25, clarity: 1.58, clarityEnd: 1.95, pinata: 1.95, pinataBreak: 1.16, link: 1.43, linkBurst: 1.15, linksSnapped: 0.92, purity: 0.74, rainbow: 1.09, boonGain: 0.84, catalyst: 0.84, evoCharge: 1.88, trapSet: 1.4, trapDefused: 1.64, burn: 0.86,
   overkill: 1.11, streakLost: 1.95, sour: 1.46, register: 0.99, starSwoosh: 1.23, coinRoll: 0.88, weaponGet: 1.72, multStep: 1.91, multSlam: 0.25, keyFound: 0.96,
   tap: 1.95, back: 1.83, armed: 1.95, twinkle: 1.59, evoProgress: 1.41, evoEnd: 1.71, reelSpin: 0.89, reelStop: 0.64,
 };

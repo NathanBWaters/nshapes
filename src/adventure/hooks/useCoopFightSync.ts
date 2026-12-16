@@ -137,6 +137,7 @@ export const useCoopFightSync = ({
   const lastSyncedWaveRef = useRef(run.wave);
   const lastSyncedTimeSeqRef = useRef<number | null>(null);
   const lastDispatchedTimeSyncRef = useRef<{ targetSec: number; atMs: number } | null>(null);
+  const lastSyncedSynergyRef = useRef<Partial<SynergyCounters>>({});
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
   const prevPropLocalCagedRef = useRef(Boolean(coopSession?.state.localCaged));
@@ -542,8 +543,26 @@ export const useCoopFightSync = ({
       }
     }
 
-    if (cs.sharedSynergy && (Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]).some(([k, v]) => typeof v === 'number' && v > (runRef.current.synergy[k] ?? 0))) {
-      dispatchRef.current({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
+    if (runRef.current.status === 'playing' && cs.sharedSynergy) {
+      let hasNewSynergy = false;
+      for (const [k, v] of Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]) {
+        if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+        const rounded = Math.round(v);
+        if (rounded > (lastSyncedSynergyRef.current[k] ?? 0) && rounded > (runRef.current.synergy[k] ?? 0)) {
+          hasNewSynergy = true;
+          break;
+        }
+      }
+      if (hasNewSynergy) {
+        for (const [k, v] of Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]) {
+          if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+          const rounded = Math.round(v);
+          if (rounded > (lastSyncedSynergyRef.current[k] ?? 0)) {
+            lastSyncedSynergyRef.current[k] = rounded;
+          }
+        }
+        dispatchRef.current({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
+      }
     }
 
     const prevPropCaged = prevPropLocalCagedRef.current;
