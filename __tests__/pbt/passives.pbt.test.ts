@@ -416,7 +416,7 @@ describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
     );
   });
 
-  it('Cairn Turtle (living_monument): Turtle Spot grows +10 on hit, shatters permanently after 3 consecutive misses, and keeps −20% off-spot', () => {
+  it('Cairn Turtle (living_monument): Turtle Spot grows +10 on hit, shatters permanently after 3 consecutive misses, and ends the off-spot penalty once shattered', () => {
     fc.assert(
       fc.property(arbSeed, seed => {
         let st = startPbtFight({
@@ -448,7 +448,7 @@ describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
         }
         fc.pre(missesPlayed === 3);
 
-        // Permanently shattered: slot is null, count is 1, and another manual match never respawns it
+        // Permanently shattered: slot is null, count is 1, and another manual match never respawns it OR applies Off-Spot penalty
         expect(st.passive.turtleSlot).toBeNull();
         expect(st.passive.turtleSpotDamage).toBe(0);
         expect(st.passive.cairnShatteredCount).toBe(1);
@@ -456,7 +456,7 @@ describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
         if (afterAny.length > 0) {
           const next = playValidMatch(st, 10, { cards: afterAny[0] });
           expect(next.passive.turtleSlot).toBeNull();
-          expect(next.lastSetIgnition?.math.multItems?.some(m => m.label === 'Off-Spot' && Math.abs(m.amount - 0.8) < 0.001)).toBe(true);
+          expect(next.lastSetIgnition?.math.multItems?.some(m => m.label === 'Off-Spot')).toBe(false);
         }
       }),
       pbtParams({ numRuns: 15 })

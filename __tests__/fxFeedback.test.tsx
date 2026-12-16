@@ -26,6 +26,7 @@ import { scaleCanvasFrameDtMs } from '@/adventure/fx/dopamineMax/DopamineCanvas.
 import { band as realBand } from '@/audio/band';
 import { playSounds } from '@/audio/fightAudio';
 import { storage } from '@/utils/storage';
+import { SocialProfileStorage } from '@/social/profile';
 import type { ItemFeedbackEntry } from '@/feedback/protocol';
 import { wrapSafeArea } from './testUtils/mockPresets';
 
@@ -222,6 +223,10 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
   });
 
   it('shows Change Ledger rounds for addressed Sound FX and opens from SettingsSheet & Item Deck switcher', async () => {
+    SocialProfileStorage.save({
+      playerId: 'p-sfx', token: 'tok_fx_feedback_test', friendCode: 'FXF123',
+      displayName: 'Player', hasCustomName: true, fighter: 'Orange Tabby', createdAt: 1000, updatedAt: 1000,
+    });
     const initial = saveItemFeedback({
       targetType: 'weapon_sfx', targetId: 'glass-sword', verdict: 'needs_work', tags: ['sfx_harsh_pitch'],
       note: 'Glass harmonica rings slightly sharp on Redline Interceptor.',
@@ -362,9 +367,13 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect(band.slowMoDefeat).toHaveBeenCalled();
       expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/EASING|SLOW-MO CHAOS/);
 
-      advance(1000);
+      // Banner stays unobstructed for first 700ms (SLOW-MO CHAOS), then mounts at 800ms (0.1× VICTORY SEAL)!
+      advance(700);
       expect(view.queryByTestId('kill-cam-headline')).toBeNull();
       expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/SLOW-MO CHAOS/);
+      advance(300);
+      expect(view.getByTestId('kill-cam-headline')).toBeTruthy();
+      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/VICTORY SEAL/);
 
       (band.unmuffleMusic as jest.Mock).mockClear();
       advance(840);

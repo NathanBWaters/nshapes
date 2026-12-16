@@ -64,7 +64,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     icon: 'lorc/anvil',
     accent: '#B91C1C',
     story:
-      'Sparks leap off an abandoned star-iron anvil. One hammer blow could supercharge a charm—if you endure the recoil.',
+      'Sparks leap off an abandoned star-iron anvil. One hammer blow could supercharge a weapon—if you endure the recoil.',
     options: [
       {
         id: 'superforge',
@@ -84,7 +84,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'salvage',
         label: 'Salvage Star-Iron',
-        detail: 'Gain +2 Heavy Hitter base damage on every match.',
+        detail: 'Gain +2 base damage on every match.',
         tone: 'neutral',
       },
     ],
@@ -129,7 +129,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'elixir',
         label: 'Drink the Volatile Elixir',
-        detail: 'Lose 1 ♥ → Draft a Level 2 weapon & gain +2 Heavy Hitter base damage.',
+        detail: 'Lose 1\u00A0♥ → Draft a Level 2 weapon & gain +2 base damage on every match.',
         minHearts: 2,
         tone: 'bold',
       },
@@ -153,7 +153,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     icon: 'delapouite/rolling-dices',
     accent: '#CA8A04',
     story:
-      'Two star-etched dice rattle in a brass cup. A grinning fox-merchant taps the felt: “Double your gold—or walk with pocket change.”',
+      'Two star-etched dice rattle in a brass cup. A grinning fox-merchant taps the felt: “Double your Coins—or walk with pocket change.”',
     options: [
       {
         id: 'high_stakes',
@@ -204,7 +204,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     icon: 'lorc/open-book',
     accent: '#2563EB',
     story:
-      'Floating scrolls spiral around an ancient stone pedestal. Half are fighter treatises; half are forgotten fusion schematics.',
+      'Floating scrolls spiral around an ancient stone pedestal. Half are fighter treatises; half are forgotten Evolution blueprints.',
     options: [
       {
         id: 'technique',
@@ -250,7 +250,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'spar',
         label: 'Quick Sparring Drill',
-        detail: '+4 Heavy Hitter base damage on every match.',
+        detail: '+4 base damage on every match.',
         tone: 'neutral',
       },
     ],
@@ -284,7 +284,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     icon: 'delapouite/prism',
     accent: '#DB2777',
     story:
-      'Beams of red, green, and violet light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
+      'Beams of orange, blue, and pink light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
     options: [
       {
         id: 'attune',
@@ -319,7 +319,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'channel',
         label: 'Channel the Cairn (40 coins)',
-        detail: 'Pay 40 coins → Upgrade a chosen weapon by +1 Level & gain +1 opening Board-Slot Power.',
+        detail: 'Pay 40 Coins → Upgrade a chosen weapon by +1 Level & gain +1 opening Board-Slot Power.',
         minCoins: 40,
         needsWeapon: true,
         tone: 'bold',
@@ -361,7 +361,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'strike',
         label: 'Shatter a Resonance Crystal',
-        detail: 'Gain +2 Heavy Hitter base damage on every match.',
+        detail: 'Gain +2 base damage on every match.',
         tone: 'neutral',
       },
     ],

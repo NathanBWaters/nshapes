@@ -12,6 +12,7 @@ import {
   semverToNumeric,
   type BalanceEra,
 } from '@/analytics/balanceEras';
+import { CURRENT_BALANCE_ERA_ID as RUNTIME_BALANCE_ERA_ID } from '@/analytics/currentBalanceEra';
 import {
   computeBalanceFingerprints,
   diffBalanceFingerprints,
@@ -48,6 +49,7 @@ describe('balanceEras manifest & semver helpers', () => {
     const currentMin = currentEra.minVersion;
     const nextMin = nextPatchVersion(currentMin);
     expect(CURRENT_BALANCE_ERA_ID).toBe(currentEra.id);
+    expect(RUNTIME_BALANCE_ERA_ID).toBe(CURRENT_BALANCE_ERA_ID);
 
     expect(getEraForVersion('0.1.118')).toBeNull();
     expect(getEraForVersion('0.1.119')?.id).toBe('E0');

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { getLevel } from '@/adventure/data/levels';
 import { createMaxedSave } from '@/adventure/progress';
@@ -209,8 +210,12 @@ describe('Highlight Reel Curation & Unified Real-React HighlightReelModal', () =
 
   it('HighlightReelModal does not auto-POST to server clip renderer on open even with autoRecord=true and keeps Share Link inside a wrapping footer', () => {
     const prevFetch = globalThis.fetch;
+    const prevOS = Platform.OS;
+    const prevDoc = (globalThis as { document?: unknown }).document;
     const fetchMock = jest.fn(async () => new Response('error code: 1042', { status: 404 }));
     (globalThis as { fetch?: typeof fetch }).fetch = fetchMock as unknown as typeof fetch;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    (globalThis as { document?: unknown }).document = { createElement: () => ({}) };
     try {
       const { level, save, run, recording, submitReq } = recordFight(1337, 6, 900);
       const plan = buildHighlightReelFromFight({
@@ -226,6 +231,8 @@ describe('Highlight Reel Curation & Unified Real-React HighlightReelModal', () =
       expect(view.getByTestId('replay-theater-share-link')).toBeTruthy();
       view.unmount();
     } finally {
+      Object.defineProperty(Platform, 'OS', { value: prevOS, configurable: true });
+      (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { fetch?: typeof fetch }).fetch = prevFetch;
     }
   });

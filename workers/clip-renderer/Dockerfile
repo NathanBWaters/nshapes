@@ -20,10 +20,13 @@ COPY remotion/package.json remotion/package-lock.json ./remotion/
 RUN npm --prefix remotion ci
 
 # Copy shared TypeScript game engine, Director modules, assets, CLI, and Remotion studio sources
+COPY package.json ./package.json
 COPY tsconfig.json ./tsconfig.json
 COPY src ./src
 COPY assets ./assets
 COPY scripts/lib/loadEnv.ts ./scripts/lib/loadEnv.ts
+COPY scripts/lib/fetchGameById.ts ./scripts/lib/fetchGameById.ts
+COPY scripts/lib/posthogFetch.ts ./scripts/lib/posthogFetch.ts
 COPY scripts/director-cut.ts ./scripts/director-cut.ts
 COPY remotion/tsconfig.json remotion/remotion.config.ts ./remotion/
 COPY remotion/src ./remotion/src

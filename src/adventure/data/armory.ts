@@ -3,19 +3,15 @@
  * adventure-only Armory weapons) at its build: level found in the
  * world and Workshop tuning (data/weaponStats.ts, weaponLevels.ts).
  *
- * Zero duplicate IDs and zero silent shadowing: Free-Play-only
- * definitions stay cleanly isolated in `FREE_PLAY_ONLY_DEFINITIONS`.
+ * Zero duplicate IDs and zero silent shadowing across all 69 Armory weapons.
  */
 import type { Weapon } from '@/types';
-import { FREE_PLAY_ONLY_DEFINITIONS, LEGACY_WEAPON_IDS, SHARED_WEAPONS } from '@/utils/gameDefinitions';
+import { LEGACY_WEAPON_IDS, SHARED_WEAPONS } from '@/utils/gameDefinitions';
 import type { AdventureWeapon } from '../types';
 import type { RuleSource } from '../rules/types';
 import { ADVENTURE_WEAPONS, LEGACY_ADVENTURE_WEAPON_IDS, UNDERSTUDY_ID } from './adventureWeapons';
 import { BASE_BUILD, buildWeapon, type WeaponBuilds } from './weaponStats';
 import { ADVENTURE_TUNING } from './weaponTuning';
-
-/** Free Play weapons Adventure never hands out: their effect only exists in the Free Play game loop. */
-export const FREE_PLAY_ONLY_WEAPONS: readonly string[] = FREE_PLAY_ONLY_DEFINITIONS.map(w => w.id);
 
 export const findAdventureWeapon = (id: string): AdventureWeapon | undefined => ADVENTURE_WEAPONS.find(w => w.id === id);
 
@@ -35,7 +31,7 @@ const tuned = (w: Weapon): Weapon => {
 const TUNED_SHARED: readonly Weapon[] = SHARED_WEAPONS.map(tuned);
 
 /**
- * Canonical flat lookup across all 62 Armory weapons with zero silent shadowing.
+ * Canonical flat lookup across all 69 Armory weapons with zero silent shadowing.
  * Throws immediately on duplicate weapon IDs so collisions cannot hide.
  */
 const ARMORY_BASE_MAP: ReadonlyMap<string, Weapon> = (() => {
@@ -49,7 +45,7 @@ const ARMORY_BASE_MAP: ReadonlyMap<string, Weapon> = (() => {
   return map;
 })();
 
-/** Single source of truth for every valid Armory weapon id across Adventure Mode and Starfall Spire (62 weapons). */
+/** Single source of truth for every valid Armory weapon id across Adventure Mode and Starfall Summit (69 weapons). */
 export const ALL_ARMORY_WEAPON_IDS: readonly string[] = [...ARMORY_BASE_MAP.keys()];
 
 /** The authored weapon at level 1 (direct canonical lookup, zero silent shadowing). */

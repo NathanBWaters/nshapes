@@ -7,12 +7,13 @@ import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyl
 import Animated, {
   ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import { TheaterCurtain } from '@/components/papercraft';
+import { CraftIcon, TheaterCurtain } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 
 export const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 } as const;
 
@@ -84,28 +85,35 @@ export const SkyStars: React.FC<{
 export const StoryTopBar: React.FC<{
   prefix: 'story' | 'ending'; count: number; index: number; paused: boolean; compact?: boolean;
   pauseLabel: string; skipLabel: string; onTogglePause: () => void; onSkip: () => void;
-}> = ({ prefix, count, index, paused, compact = false, pauseLabel, skipLabel, onTogglePause, onSkip }) => (
-  <>
-    <View style={[sb.topRow, compact && sb.topRowCompact]}>
-      <TouchableOpacity testID={`${prefix}-pause`} onPress={onTogglePause} style={sb.pauseBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={pauseLabel}>
-        <View pointerEvents="none" style={sb.pauseStitch} />
-        <Text style={sb.pauseText}>{paused ? '▶' : 'II'}</Text>
-      </TouchableOpacity>
-      <View style={sb.dots}>
-        {Array.from({ length: count }).map((_, k) => <View key={k} style={[sb.dot, k === index && sb.dotOn, k < index && sb.dotDone]} />)}
+}> = ({ prefix, count, index, paused, compact = false, pauseLabel, skipLabel, onTogglePause, onSkip }) => {
+  const textScale = useTextScale();
+  return (
+    <>
+      <View style={[sb.topRow, compact && sb.topRowCompact]}>
+        <TouchableOpacity testID={`${prefix}-pause`} onPress={onTogglePause} style={sb.pauseBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={pauseLabel}>
+          <View pointerEvents="none" style={sb.pauseStitch} />
+          {paused ? (
+            <Text style={[sb.pauseText, { fontSize: scaleText(13, textScale) }]}>▶</Text>
+          ) : (
+            <CraftIcon name="pause" size={18} sticker stickerBorderPx={1.5} testID={`${prefix}-pause-icon`} />
+          )}
+        </TouchableOpacity>
+        <View style={sb.dots}>
+          {Array.from({ length: count }).map((_, k) => <View key={k} style={[sb.dot, k === index && sb.dotOn, k < index && sb.dotDone]} />)}
+        </View>
+        <TouchableOpacity testID={`${prefix}-skip`} onPress={onSkip} style={sb.skipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={skipLabel}>
+          <View pointerEvents="none" style={sb.skipStitch} />
+          <Text style={[sb.skipText, { fontSize: scaleText(13.5, textScale) }]}>Skip</Text>
+        </TouchableOpacity>
       </View>
-      <TouchableOpacity testID={`${prefix}-skip`} onPress={onSkip} style={sb.skipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={skipLabel}>
-        <View pointerEvents="none" style={sb.skipStitch} />
-        <Text style={sb.skipText}>Skip</Text>
-      </TouchableOpacity>
-    </View>
-    {paused && (
-      <TouchableOpacity testID={`${prefix}-paused-pill`} onPress={onTogglePause} style={sb.pausedPill} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Paused. Tap to resume">
-        <Text style={sb.pausedPillText}>PAUSED — Tap to resume</Text>
-      </TouchableOpacity>
-    )}
-  </>
-);
+      {paused && (
+        <TouchableOpacity testID={`${prefix}-paused-pill`} onPress={onTogglePause} style={sb.pausedPill} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Paused. Tap to resume">
+          <Text style={[sb.pausedPillText, { fontSize: scaleText(12, textScale) }]}>PAUSED — Tap to resume</Text>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+};
 
 export const StoryFooterBar: React.FC<{ compact?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({
   compact = false, style, children,

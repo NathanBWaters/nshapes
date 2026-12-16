@@ -182,7 +182,7 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
     expect(orderUnlocks(scrambled)[orderUnlocks(scrambled).length - 1]).toMatchObject({ kind: 'path' });
   });
 
-  it('flows linearly from Results -> bottom See Rewards -> UnlockReveal -> Adventure Map without ever returning to Results (1-5)', () => {
+  it('opens See Rewards from Results -> UnlockReveal -> returns cleanly to LevelResults so Damage Story/Replay/Share remain accessible (1-5)', () => {
     const before15 = createSaveBefore('1-5');
     const won15 = makeWonRun('1-5', before15, 15);
     const view = render(
@@ -224,11 +224,13 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
       }
     }
 
-    // 3. Lands directly on the Adventure Map (NOT back on LevelResults!)
-    expect(finalPrimaryLabel).toMatch(/Go to Map|Equip on belt|Continue/i);
+    // 3. Returns cleanly to LevelResults with Next / Map / Camp now unlocked (never discards Results!)
+    expect(finalPrimaryLabel).toMatch(/Back to Results|Equip on belt|Continue/i);
     expect(view.queryByTestId('unlock-modal')).toBeNull();
-    expect(view.queryByTestId('results-title')).toBeNull();
-    expect(view.getByTestId('map-dock-camp')).toBeTruthy();
+    expect(view.getByTestId('results-title')).toBeTruthy();
+    expect(view.queryByTestId('results-claim-rewards')).toBeNull();
+    expect(view.getByTestId('results-map')).toBeTruthy();
+    expect(view.getByTestId('results-next')).toBeTruthy();
     view.unmount();
   });
 
@@ -274,7 +276,7 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
     view.unmount();
   });
 
-  it('opens key-2 as a mandatory reward on 1-6 (1★, key only) and goes directly to Map once a friend is freed', () => {
+  it('opens key-2 as a mandatory reward on 1-6 (1★, key only) and returns cleanly to LevelResults once a friend is freed', () => {
     // 1-6 1★: no star-1 weapon or secret path, so Golden Rescue Key #2 (plus 1★ cosmetic if any) opens directly in rewards!
     const before16 = createSaveBefore('1-6');
     const won16 = makeWonRun('1-6', before16, 16);
@@ -328,10 +330,13 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
       }
     }
 
-    // Lands directly on the Adventure Map (never back on Results!)
+    // Returns cleanly to LevelResults with the rescue complete (or optional tutorial prompt before Results)
+    if (view.queryByTestId('fighter-tutorial-prompt-skip')) {
+      fireEvent.press(view.getByTestId('fighter-tutorial-prompt-skip'));
+    }
     expect(view.queryByTestId('friend-rescue-modal')).toBeNull();
-    expect(view.queryByTestId('results-title')).toBeNull();
-    expect(view.getByTestId('map-dock-camp')).toBeTruthy();
+    expect(view.getByTestId('results-title')).toBeTruthy();
+    expect(view.getByTestId('results-map')).toBeTruthy();
     view.unmount();
   });
 

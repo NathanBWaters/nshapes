@@ -48,6 +48,7 @@ export interface CoopClientOptions {
   fighter?: CoopFighterName;
   mode?: CoopRoomMode;
   heartbeatMs?: number;
+  pongTimeoutMs?: number;
   maxReconnectAttempts?: number;
   baseReconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
@@ -133,6 +134,7 @@ export class CoopClient {
   private readonly wsCtor: CoopWebSocketCtor;
   private readonly fetchFn: typeof fetch;
   private readonly heartbeatMs: number;
+  private readonly pongTimeoutMs: number;
   private readonly maxReconnectAttempts: number;
   private readonly baseReconnectDelayMs: number;
   private readonly maxReconnectDelayMs: number;
@@ -157,6 +159,8 @@ export class CoopClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingReconnectOnResume = false;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private pongTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private awaitingPong = false;
   private unregisterHeartbeat: (() => void) | null = null;
   private unsubLifecycle: (() => void) | null = null;
 
@@ -170,6 +174,7 @@ export class CoopClient {
     this.wsCtor = options.WebSocketImpl ?? defaultWebSocketCtor();
     this.fetchFn = options.fetchImpl ?? defaultFetch();
     this.heartbeatMs = Math.max(1000, options.heartbeatMs ?? 20_000);
+    this.pongTimeoutMs = Math.max(500, Math.min(this.heartbeatMs - 250, options.pongTimeoutMs ?? Math.min(10_000, Math.floor(this.heartbeatMs * 0.5))));
     this.maxReconnectAttempts = options.maxReconnectAttempts ?? 8;
     this.baseReconnectDelayMs = options.baseReconnectDelayMs ?? 600;
     this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 10_000;
@@ -236,8 +241,8 @@ export class CoopClient {
       this.pendingReconnectOnResume = false;
       this.clearReconnectTimer();
       this.teardownSocket(1000, 'invalid_room_code');
-      this.setStatus('error', 'Please enter a 4-character room code.');
-      this.emitError('ROOM_NOT_FOUND', 'Room code must be 4 letters or numbers.');
+      this.setStatus('error', 'Enter a 4-character room code (no 0, 1, I, or O).');
+      this.emitError('ROOM_NOT_FOUND', 'Room codes are 4 characters and never use 0, 1, I, or O.');
       return;
     }
 
@@ -342,6 +347,7 @@ export class CoopClient {
     return this.send({ type: 'PLAYER_MOVES_EXHAUSTED', ...(typeof movesUsed === 'number' && Number.isFinite(movesUsed) ? { movesUsed } : {}) });
   }
   returnToAdventureMap(): boolean { return this.send({ type: 'RETURN_TO_ADVENTURE_MAP' }); }
+  leaveFight(): boolean { return this.send({ type: 'LEAVE_FIGHT' }); }
   requestSnapshot(): boolean { return this.send({ type: 'REQUEST_SNAPSHOT' }); }
   kickPlayer(targetPlayerId: string): boolean { return this.send({ type: 'KICK_PLAYER', targetPlayerId }); }
   leaveLobby(): boolean { return this.send({ type: 'LEAVE_LOBBY' }); }
@@ -390,7 +396,9 @@ export class CoopClient {
     };
 
     socket.onmessage = ev => {
-      if (this.ws !== socket || this.disposed || ev.data === 'pong') return;
+      if (this.ws !== socket || this.disposed) return;
+      this.clearPongWatchdog();
+      if (ev.data === 'pong') return;
       const msg = parseServerMessage(ev.data);
       if (msg) this.handleServerMessage(msg);
     };
@@ -432,7 +440,9 @@ export class CoopClient {
           ? 'This co-op room is already full.'
           : ev.reason === 'CLIMB_IN_PROGRESS'
             ? 'This climb is already in progress.'
-            : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
+            : ev.code === 4006 || ev.reason === 'UNAUTHORIZED_RECONNECT'
+              ? 'Could not verify your co-op session token. Please rejoin from your original session.'
+              : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
         this.setStatus('error', friendlyReason);
         return;
       }
@@ -733,11 +743,42 @@ export class CoopClient {
     this.unregisterHeartbeat = registerInterval('CoopClient.heartbeat');
     this.heartbeatTimer = setInterval(() => {
       if (!getIsAppActive() || !this.ws || this.ws.readyState !== WS_OPEN) { this.stopHeartbeat(); return; }
-      try { this.ws.send('ping'); } catch { this.stopHeartbeat(); }
+      const activeSocket = this.ws;
+      this.awaitingPong = true;
+      this.clearPongTimerOnly();
+      this.pongTimeoutTimer = setTimeout(() => {
+        this.pongTimeoutTimer = null;
+        if (this.disposed || this.intentionalClose || !this.awaitingPong || this.ws !== activeSocket) return;
+        this.awaitingPong = false;
+        this.teardownSocket(4008, 'heartbeat_timeout');
+        if (!getIsAppActive()) {
+          this.pendingReconnectOnResume = true;
+          this.setStatus('reconnecting', 'Paused while app is in background');
+          return;
+        }
+        this.scheduleReconnect();
+      }, this.pongTimeoutMs);
+      try {
+        activeSocket.send('ping');
+      } catch {
+        this.stopHeartbeat();
+        this.teardownSocket(4008, 'heartbeat_send_failed');
+        this.scheduleReconnect();
+      }
     }, this.heartbeatMs);
   }
 
+  private clearPongTimerOnly(): void {
+    if (this.pongTimeoutTimer !== null) { clearTimeout(this.pongTimeoutTimer); this.pongTimeoutTimer = null; }
+  }
+
+  private clearPongWatchdog(): void {
+    this.awaitingPong = false;
+    this.clearPongTimerOnly();
+  }
+
   private stopHeartbeat(): void {
+    this.clearPongWatchdog();
     if (this.heartbeatTimer !== null) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
     if (this.unregisterHeartbeat) { this.unregisterHeartbeat(); this.unregisterHeartbeat = null; }
   }

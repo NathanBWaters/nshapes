@@ -104,7 +104,7 @@ export const STORY_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Axolotl',
 ] as const;
 
-/** Later-campaign abducted friends rescued via Golden Keys across Worlds 3–5 (`key-6..key-14`). */
+/** Remaining abducted friends rescued via Golden Keys across Worlds 2–5 (`key-6..key-14`). */
 export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
   'Cairn Turtle',
   'Ember Tiger',
@@ -129,12 +129,12 @@ export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
   '2-10': 'Earth’s forest is blooming again! Board the UFO Saucer and fly straight aboard the S.S. Galaxy Noggin!',
   '3-10': 'The spaceship is decked out in cute papercraft! Step through the Hyper-Teleporter to Planet Noggin-9!',
   '4-11': 'Their motherworld is bursting with origami blooms! Launch through the Citadel Gate into the Overlord’s Citadel!',
-  '5-5': 'Brain-melt achieved! The S.S. Galaxy Noggin and Overlord’s Citadel hit the party-brakes and pop every Abduction Pod wide open!',
-  '5-5B': 'All three cosmic heads dizzy! The Nebula Vortex collapses in confetti and every Abduction Pod pops open!',
-  '5-5C': 'Temporal pendulum halted! Chrono-Architect Zero tips its hourglass and pops every Abduction Pod wide open!',
+  '5-5': 'Brain-melt achieved! All the Brains hits the mothership brakes, declares a truce, and pops the Citadel’s Abduction Pods wide open!',
+  '5-5B': 'All three cosmic heads dizzy! Nebula Tri-Hydra collapses in confetti, calling off its fleet and popping the Citadel’s Abduction Pods open!',
+  '5-5C': 'Temporal pendulum halted! Chrono-Architect Zero tips its hourglass in defeat and pops the Citadel’s Abduction Pods wide open!',
 };
 
-/** Three-beat campaign finale after defeating any of the three Supreme Overlords at the World 5 fork. */
+/** Three-beat campaign finale after defeating a Supreme Overlord at the World 5 Citadel fork. */
 export type EndingScene = 'star_restored' | 'reunion' | 'credits';
 
 export interface EndingBeat {
@@ -147,20 +147,20 @@ export interface EndingBeat {
 export const STORY_ENDING_BEATS: readonly EndingBeat[] = [
   {
     scene: 'star_restored',
-    eyebrow: 'MOTHERSHIP UNPLUGGED',
-    title: 'The Galaxy Noggin admits defeat!',
-    body: 'Dizzy and delighted by the best card battle in the cosmos, the Overlord declares Earth a protected 5-Star TrioEvo Sanctuary and opens every pod.',
+    eyebrow: 'CITADEL CONQUERED',
+    title: 'An Overlord admits defeat!',
+    body: 'Dizzy and delighted by the best card battle in the cosmos, the defeated Supreme Overlord unlocks the Citadel pods and declares Earth a protected TrioEvo Sanctuary.',
   },
   {
     scene: 'reunion',
     eyebrow: 'CREW REUNITED',
     title: 'Friends home—and keeping all the alien swag!',
-    body: 'Every rescued friend gathers in Sunny Meadow rocking prism headbands, saucer belts, and scavenged cosmic loot.',
+    body: 'Your rescued friends gather in Sunny Meadow rocking prism headbands, saucer belts, and scavenged cosmic loot.',
   },
   {
     scene: 'credits',
     eyebrow: 'THANK YOU FOR PLAYING',
     title: 'The rematch never ends!',
-    body: 'Chase every Optional Challenge ★ across all 61 battles, topple all THREE World 5 Supreme Overlords, collect every Style Store relic, or climb Starfall Summit!',
+    body: 'Challenge the other World 5 Supreme Overlords for all three finale trophies, chase Optional Challenge ★ across all 61 battles, or climb Starfall Summit!',
   },
 ] as const;

@@ -1,8 +1,9 @@
+import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { ListItemFeedbackResponse, ListMyFeedbackResponse } from '../../../src/feedback/protocol';
 import type { LeaderboardResponse } from '../../../src/social/protocol';
 import {
-  backdatePlayer, closeAll, connectClient, createProfile, createRoom, execRoomSql, execSocialSql, expectFreshLobbySnap,
+  TEST_ADMIN_KEY, backdatePlayer, closeAll, connectClient, createProfile, createRoom, execRoomSql, execSocialSql, expectFreshLobbySnap,
   getSnap, joinClient, joinParty, makePlayerBuild, patchFeedback, playerOf, roomStub, setupSummitFight,
   socialFetch, socialJson, submitFeedback,
 } from './testHarness';
@@ -62,14 +63,13 @@ describe('CoopRoom & Worker regression fixes', () => {
     closeAll(host, guest);
   });
 
-  it('BUG-NET-04 & BUG-NET-05: SYNC_PLAYER_STATE preserves maxHearts up to 50 and heal gift does not refresh offline target lastSeenAt', async () => {
-    const { code, stub } = await createRoom();
-    const [host, guest] = await joinParty(code, [['p_host', 'Tabby', 'Orange Tabby'], ['p_guest', 'Fox', 'Sly Fox']]);
+  it('BUG-NET-04 & BUG-NET-05: SYNC_PLAYER_STATE preserves maxHearts up to 50, rejects lobby gifts, and active-fight heal gift does not refresh offline target lastSeenAt', async () => {
+    const { stub, host, guest } = await setupSummitFight({ nodeId: 'a1-r0-c0', foeName: 'Guard', bossMaxHp: 400, hostLobby: {} });
     host.send({ type: 'SYNC_PLAYER_STATE', build: makePlayerBuild({ act: 4, floor: 28, hearts: 38, maxHearts: 42, coins: 500, weaponLevels: { 'blast-powder': 5 } }) });
     await new Promise(resolve => setTimeout(resolve, 25));
     const hostInfo = playerOf(await getSnap(stub), 'p_host');
-    expect(hostInfo?.maxHearts).toBe(42);
-    expect(hostInfo?.hearts).toBe(38);
+    expect(hostInfo?.build?.maxHearts).toBe(42);
+    expect(hostInfo?.build?.hearts).toBe(38);
 
     guest.send({ type: 'PLAYER_HEART_UPDATE', hearts: 2, maxHearts: 5 });
     await host.waitType('PLAYER_PRESENCE', m => m.player.playerId === 'p_guest' && m.player.hearts === 2);
@@ -80,6 +80,16 @@ describe('CoopRoom & Worker regression fixes', () => {
     const healed = await host.waitType('PLAYER_PRESENCE', m => m.player.playerId === 'p_guest' && m.player.hearts === 3);
     expect(healed.player.lastSeenAt).toBe(staleTimestamp);
     closeAll(host);
+
+    // Lobby gifts must be rejected with INVALID_PHASE (#11)
+    const { code: lobCode, stub: lobStub } = await createRoom();
+    const [lh, lg] = await joinParty(lobCode, [['p_host', 'Tabby', 'Orange Tabby'], ['p_guest', 'Fox', 'Sly Fox']]);
+    lh.send({ type: 'SYNC_PLAYER_STATE', build: makePlayerBuild({ act: 4, floor: 28, hearts: 38, maxHearts: 42, coins: 500, weaponLevels: { 'blast-powder': 5 } }) });
+    await new Promise(resolve => setTimeout(resolve, 25));
+    expect(playerOf(await getSnap(lobStub), 'p_host')?.maxHearts).toBe(42);
+    lh.send({ type: 'SEND_GIFT', kind: 'heal', targetPlayerId: 'p_guest' });
+    await lh.waitType('ERROR', m => m.code === 'INVALID_PHASE');
+    closeAll(lh, lg);
   });
 
   it('BUG-NET-06: malformed percent-encoding returns 400 (never 500) and ?limit=abc defaults to 25 (not 1)', async () => {
@@ -104,38 +114,38 @@ describe('CoopRoom & Worker regression fixes', () => {
     expect(lb.entries.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('BUG-NET-07, BUG-NET-08 & BUG-NET-09: feedback code->token migration avoids duplicates, preserves targetName/parentId, clears archived reply on reopen, and cascades history delete', async () => {
-    const devCode = 'TRIO-MIGRATE1';
+  it('BUG-NET-07, BUG-NET-08 & BUG-NET-09: authenticated feedback upsert avoids duplicates, preserves targetName/parentId, clears archived reply on reopen, requires admin key on GET /feedback, and cascades history delete', async () => {
     const targetId = 'blast-powder:cluster-charge';
+    const profile = await createProfile('Tester');
     const pre = await submitFeedback({
       targetType: 'evolution', targetId, targetName: 'Cluster Charge', parentId: 'blast-powder',
-      playerCode: devCode, authorName: 'Tester', verdict: 'needs_work', tags: ['weak'], note: 'Initial pre-profile note',
-    });
-    const profile = await createProfile('Tester');
-    const migrated = await submitFeedback(
-      { targetType: 'evolution', targetId, playerCode: devCode, verdict: 'love', tags: ['great_fantasy'], note: 'Updated after profile mint' },
+      authorName: 'Tester', verdict: 'needs_work', tags: ['weak'], note: 'Initial note',
+    }, { token: profile.token });
+    const updated = await submitFeedback(
+      { targetType: 'evolution', targetId, verdict: 'love', tags: ['great_fantasy'], note: 'Updated note' },
       { token: profile.token, status: 200 },
     );
-    expect(migrated.created).toBe(false);
-    expect(migrated.entry.id).toBe(pre.entry.id);
-    expect(migrated.entry.targetName).toBe('Cluster Charge');
-    expect(migrated.entry.parentId).toBe('blast-powder');
+    expect(updated.created).toBe(false);
+    expect(updated.entry.id).toBe(pre.entry.id);
+    expect(updated.entry.targetName).toBe('Cluster Charge');
+    expect(updated.entry.parentId).toBe('blast-powder');
 
-    const mine = await socialJson<ListMyFeedbackResponse>(`/feedback/mine?playerCode=${devCode}`, { token: profile.token });
+    const mine = await socialJson<ListMyFeedbackResponse>('/feedback/mine', { token: profile.token });
     expect(mine.entries.filter(e => e.targetId === targetId)).toHaveLength(1);
-    expect((await socialJson<ListItemFeedbackResponse>(`/feedback?targetId=${encodeURIComponent(targetId)}`)).aggregates[0]?.total).toBe(1);
+    expect((await socialFetch(`/feedback?targetId=${encodeURIComponent(targetId)}`)).status).toBe(401);
+    expect((await socialJson<ListItemFeedbackResponse>(`/feedback?targetId=${encodeURIComponent(targetId)}`, { adminKey: TEST_ADMIN_KEY })).aggregates[0]?.total).toBe(1);
 
     await patchFeedback(pre.entry.id, { status: 'addressed', agentReply: 'Buffed damage.', resolvedInVersion: '0.1.288' });
     await patchFeedback(pre.entry.id, { status: 'archived', agentReply: 'Archived after tune.', resolvedInVersion: '0.1.288' });
     const reopened = await submitFeedback(
-      { targetType: 'evolution', targetId, playerCode: devCode, verdict: 'needs_work', note: 'Reopened from archived' },
+      { targetType: 'evolution', targetId, verdict: 'needs_work', note: 'Reopened from archived' },
       { token: profile.token, status: 200 },
     );
     expect(reopened.entry.status).toBe('open');
     expect(reopened.entry.agentReply).toBeUndefined();
     expect(reopened.entry.resolvedInVersion).toBeUndefined();
 
-    const del = await socialJson<{ removed: boolean }>(`/feedback/evolution/${encodeURIComponent(targetId)}?playerCode=${devCode}`, {
+    const del = await socialJson<{ removed: boolean }>(`/feedback/evolution/${encodeURIComponent(targetId)}`, {
       method: 'DELETE', token: profile.token, status: 200,
     });
     expect(del.removed).toBe(true);
@@ -207,7 +217,12 @@ describe('CoopRoom & Worker regression fixes', () => {
     const replayRes = await socialJson<{ stats: { stars: number }; build: { stars?: number } }>(`/social/replay/${submitted.replayId}`, { status: 200 });
     expect(replayRes.stats.stars).toBe(5);
     expect(replayRes.build.stars).toBe(5);
-    const ogSvg = await (await socialFetch(`/og/${submitted.replayId}`)).text();
+    const ogPngRes = await socialFetch(`/og/${submitted.replayId}`);
+    expect(ogPngRes.status).toBe(200);
+    expect(ogPngRes.headers.get('Content-Type')).toContain('image/png');
+    const ogPngBytes = new Uint8Array(await ogPngRes.arrayBuffer());
+    expect(Array.from(ogPngBytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const ogSvg = await (await socialFetch(`/og/${submitted.replayId}.svg`)).text();
     expect(ogSvg).toContain('★★★★★');
 
     // joinOnly=1 rejects mistyped/nonexistent codes without creating a phantom room, succeeds on live rooms, and rejects emptied lobbies
@@ -237,6 +252,25 @@ describe('CoopRoom & Worker regression fixes', () => {
     const lowerErr = await lowerTypo.waitType('ERROR', m => m.code === 'ROOM_NOT_FOUND');
     expect(lowerErr.message).toContain('Room ZZZZ not found');
     closeAll(lowerTypo);
+
+    // Even WITHOUT joinOnly=1, mistyped/nonexistent codes never auto-create phantom host lobbies (#64)
+    const plainTypo = await connectClient('K7NP', 'p_plain_typo', 'PlainTypo');
+    const plainErr = await plainTypo.waitType('ERROR', m => m.code === 'ROOM_NOT_FOUND');
+    expect(plainErr.message).toContain('Room K7NP not found');
+    expect(await getSnap(roomStub('K7NP'))).toBeNull();
+    closeAll(plainTypo);
+
+    // Explicit ?create=1 still permits opt-in creation when requested
+    const optInCreate = await joinClient('M8PQ', 'p_opt_in', 'OptInHost', { create: '1' });
+    expect(optInCreate.initSnap.snapshot.code).toBe('M8PQ');
+    expect(optInCreate.initSnap.snapshot.players[0]?.role).toBe('host');
+    closeAll(optInCreate);
+
+    // Ambiguous 0/1/I/O codes return HTTP 400 consistently (#64)
+    for (const badCode of ['FOX7', 'ASH1', 'I234', '0ABC']) {
+      const badWsRes = await SELF.fetch(`https://coop.test/room/${badCode}/ws?playerId=p1&name=Bad`, { headers: { Upgrade: 'websocket' } });
+      expect(badWsRes.status).toBe(400);
+    }
 
     const { code: expAdvCode, stub: expAdvStub } = await createRoom({ mode: 'adventure' });
     const expAdvHost = await joinClient(expAdvCode, 'p_exp_h', 'Host', { fighter: 'Orange Tabby' });

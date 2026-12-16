@@ -152,7 +152,7 @@ describe('Summit Recap Engine — Solo & 2P/3P/4P Co-Op Recaps (Zero MVP, Compli
           fighter: 'Sly Fox', hearts: 4, maxHearts: 5, coins: 120,
           weapons: ['snowball', 'war-drum', 'chrono-shard', 'chain-reaction', 'echo-chamber', 'magnet'],
           weaponLevels: { snowball: 4, 'war-drum': 3, 'chrono-shard': 3, 'chain-reaction': 2, 'echo-chamber': 2, magnet: 1 },
-          equippedEvolutions: { snowball: 'snowball:avalanche-core' }, skillNodes: [],
+          equippedEvolutions: { snowball: 'snowball:avalanche-core' },
         },
         highlights: {
           biggestHit: 850, fastestSetMs: 1120, maxCombo: 5, maxCleanStreak: 11, parries: 7, perfectParries: 4,

@@ -33,6 +33,7 @@ export interface CoopCombatTimeSyncState {
 
 export interface CoopCombatTimeSyncCallbacks {
   onTimeDelta?: (deltaSec: number) => void;
+  onDealDamageWithWave?: (payload: { amount: number; combo: number; isRainbow?: boolean; isSet?: boolean; vfxSource?: string; waveIndex?: number }) => void;
 }
 
 export const COOP_GIFT_CHARGE_MAX = 3;
@@ -163,7 +164,13 @@ export const useCoopFightSync = ({
       };
       queued = true;
     }
-    if (action.type !== 'COOP_SYNC_SYNERGY' && action.type !== 'COOP_SYNC_BOSS') {
+    if (
+      action.type !== 'COOP_SYNC_SYNERGY' &&
+      action.type !== 'COOP_SYNC_BOSS' &&
+      action.type !== 'COOP_SYNC_TIME' &&
+      action.type !== 'COOP_SET_CAGED' &&
+      action.type !== 'COOP_FORCE_DEFEAT'
+    ) {
       for (const key of Object.keys(next.synergy) as SynergyAttrId[]) {
         const delta = next.synergy[key] - before.synergy[key];
         if (delta > 0) {
@@ -220,15 +227,19 @@ export const useCoopFightSync = ({
       lastReportedDmgRef.current += dmgDelta;
       unackedLocalDmgRef.current += dmgDelta;
       const vfxSource = pickOutboundCoopVfxSource({ fighter: run.fighter, lastSetIgnition: run.lastSetIgnition }, matchDelta);
-      coopSession.callbacks.onDealDamage({
+      const dmgPayload = {
         amount: dmgDelta,
         combo: run.combo,
         isRainbow: Boolean(matchDelta > 0 && run.lastSetIgnition?.math.rainbow),
         isSet: matchDelta > 0,
+        waveIndex: run.wave,
         ...(vfxSource ? { vfxSource } : {}),
-      });
+      };
+      const extCallbacks = coopSession.callbacks as CoopCombatSession['callbacks'] & CoopCombatTimeSyncCallbacks;
+      if (extCallbacks.onDealDamageWithWave) extCallbacks.onDealDamageWithWave(dmgPayload);
+      else coopSession.callbacks.onDealDamage(dmgPayload);
     }
-  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition, run.fighter]);
+  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition, run.fighter, run.wave]);
 
   // Outbound: parries, synergy counters & timer deltas
   useEffect(() => {
@@ -262,17 +273,10 @@ export const useCoopFightSync = ({
     }
   }, [coopSession, run.hearts, run.maxHearts, run.caged]);
 
-  // Outbound: board counter availability during Parry wind-up
-  useEffect(() => {
-    if (!coopSession || ended || coopSession.state.sharedOutcome !== 'playing') return;
-    if (!inParryWindup) { lastReportedCounterRef.current = null; return; }
-    if (lastReportedCounterRef.current !== parryCounterAvailable) {
-      lastReportedCounterRef.current = parryCounterAvailable;
-      coopSession.callbacks.onBoardCounterStatus(parryCounterAvailable);
-    }
-  }, [coopSession, ended, inParryWindup, parryCounterAvailable]);
-
   // Outbound: untimed move exhaustion & timed clock expiry
+  void inParryWindup;
+  void parryCounterAvailable;
+  void lastReportedCounterRef;
   useEffect(() => {
     if (!coopSession) return;
     if (run.movesLeft !== null && run.movesLeft > 0) { movesExhaustedReportedRef.current = false; return; }
@@ -356,7 +360,10 @@ export const useCoopFightSync = ({
     if (remainingDmg > 0) {
       lastReportedDmgRef.current += remainingDmg;
       unackedLocalDmgRef.current += remainingDmg;
-      coopSession.callbacks.onDealDamage({ amount: remainingDmg, combo: run.combo, isSet: false });
+      const extCallbacks = coopSession.callbacks as CoopCombatSession['callbacks'] & CoopCombatTimeSyncCallbacks;
+      const flushPayload = { amount: remainingDmg, combo: run.combo, isSet: false, waveIndex: run.wave };
+      if (extCallbacks.onDealDamageWithWave) extCallbacks.onDealDamageWithWave(flushPayload);
+      else coopSession.callbacks.onDealDamage(flushPayload);
     }
     coopSession.callbacks.onCoopFightOutcome?.(isVictory || coopSession.state.sharedOutcome === 'won' ? 'won' : 'lost', run);
   }, [coopSession, ended, isVictory, run]);
@@ -544,24 +551,22 @@ export const useCoopFightSync = ({
     }
 
     if (runRef.current.status === 'playing' && cs.sharedSynergy) {
+      const nextCounters: Partial<SynergyCounters> = {};
       let hasNewSynergy = false;
       for (const [k, v] of Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]) {
         if (typeof v !== 'number' || !Number.isFinite(v)) continue;
         const rounded = Math.round(v);
-        if (rounded > (lastSyncedSynergyRef.current[k] ?? 0) && rounded > (runRef.current.synergy[k] ?? 0)) {
-          hasNewSynergy = true;
-          break;
+        const prevSynced = lastSyncedSynergyRef.current[k] ?? 0;
+        if (rounded > prevSynced) {
+          lastSyncedSynergyRef.current[k] = rounded;
+          if (rounded > (runRef.current.synergy[k] ?? 0)) {
+            nextCounters[k] = rounded;
+            hasNewSynergy = true;
+          }
         }
       }
       if (hasNewSynergy) {
-        for (const [k, v] of Object.entries(cs.sharedSynergy) as [SynergyAttrId, number | undefined][]) {
-          if (typeof v !== 'number' || !Number.isFinite(v)) continue;
-          const rounded = Math.round(v);
-          if (rounded > (lastSyncedSynergyRef.current[k] ?? 0)) {
-            lastSyncedSynergyRef.current[k] = rounded;
-          }
-        }
-        dispatchRef.current({ type: 'COOP_SYNC_SYNERGY', counters: cs.sharedSynergy });
+        dispatchRef.current({ type: 'COOP_SYNC_SYNERGY', counters: nextCounters });
       }
     }
 
@@ -619,12 +624,17 @@ export const useCoopFightSync = ({
     } else if (!cs.state.allyConnected || cs.state.allyCaged) {
       return;
     }
+    const sendGiftFn = cs.callbacks.onSendGift as (gift: CoopCombatGiftKind, targetPlayerId?: string) => boolean | void;
+    const sent = sendGiftFn(gift, targetPlayerId);
+    if (sent === false) {
+      showCoopCallout('Reconnecting — gift not sent yet!');
+      return;
+    }
     if (usesExternal) giftAwaitingExternalResetRef.current = true;
     localGiftSetsRef.current = 0;
     setLocalGiftSets(0);
     sfx('click');
     conductor.triggerPowerup();
-    cs.callbacks.onSendGift(gift, targetPlayerId);
     const targetAlly = targetPlayerId ? cs.state.allies?.find(a => a.playerId === targetPlayerId) : undefined;
     const fallbackAlly = cs.state.allies?.find(a => !a.caged && a.connected) ?? cs.state.allies?.[0];
     const who = shortCoopName(targetAlly?.name ?? fallbackAlly?.name ?? cs.state.allyName);

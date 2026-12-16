@@ -332,7 +332,7 @@ describe('Historical Starfall Summit (Spire), Co-Op, Social & Analytics Bug Prop
             daily: { dateKey: '2026-11-26', mutatorId: 'catalyst_surge' },
           });
           expect(surgeRun.upgrades.evolution_lab).toBe(base.upgrades.evolution_lab + 1);
-          expect(surgeRun.extraEvolutionDurationMs).toBe(6000);
+          expect(surgeRun.extraEvolutionDurationMs).toBe(0);
         }
       ),
       pbtParams({ numRuns: 40 })

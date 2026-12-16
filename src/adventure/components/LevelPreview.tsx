@@ -78,9 +78,7 @@ const formatPlainEnemyAbility = (raw: string): string =>
     .replace(/\bheals\s+1\s+HP\b/gi, 'heals 1 Health')
     .replace(/\binactivity\b/gi, 'without a match')
     .replace(/\bon invalid match\b/gi, 'on a wrong match')
-    .replace(/\bon invalid\b/gi, 'on a wrong match')
-    .replace(/\bAttributes\b/g, 'Traits')
-    .replace(/\battribute\b/g, 'trait');
+    .replace(/\bon invalid\b/gi, 'on a wrong match');
 
 interface Props {
   level: LevelDef | null;
@@ -155,15 +153,16 @@ function useProgressiveCount(total: number, initialCount: number, stepCount: num
 const FighterPickerTile: React.FC<{
   name: CharacterName; passives: readonly PassiveId[]; selected: boolean; recommended: boolean; onSelect: (name: CharacterName) => void;
 }> = React.memo(function FighterPickerTile({ name, passives, selected, recommended, onSelect }) {
+  const textScale = useTextScale();
   const handlePress = useCallback(() => onSelect(name), [name, onSelect]);
   return (
     <TouchableOpacity testID={`preview-fighter-${name}`} onPress={handlePress} activeOpacity={0.82} style={[st.fighter, selected && st.fighterSel]} accessibilityRole="button" accessibilityState={{ selected }}>
       <FighterAvatar character={name} size={42} mood="idle" reaction={null} animate={false} lightweight />
-      <Text style={st.fighterName} numberOfLines={1}>{name}</Text>
+      <Text style={[st.fighterName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{name}</Text>
       <View style={st.passiveIcons}>
         {passives.map(id => <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={16} color={INK} />)}
       </View>
-      {recommended && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
+      {recommended && <View style={st.rec}><Text style={[st.recText, { fontSize: scaleText(11, textScale) }]}>STRONG</Text></View>}
     </TouchableOpacity>
   );
 });
@@ -171,11 +170,12 @@ const FighterPickerTile: React.FC<{
 const LoadoutFighterStrip: React.FC<{
   unlockedFighters: readonly (typeof FIGHTERS)[number][]; selectedFighter: CharacterName; recommendedSet: ReadonlySet<CharacterName>; onSelectFighter: (name: CharacterName) => void;
 }> = React.memo(function LoadoutFighterStrip({ unlockedFighters, selectedFighter, recommendedSet, onSelectFighter }) {
+  const textScale = useTextScale();
   const selectedIdx = useMemo(() => unlockedFighters.findIndex(f => f.name === selectedFighter), [unlockedFighters, selectedFighter]);
   const [visibleCount, flushAll] = useProgressiveCount(unlockedFighters.length, 6, 4, selectedIdx >= 6 ? selectedIdx + 2 : 6);
   return (
     <>
-      <Text style={st.section}>FIGHTER</Text>
+      <Text style={[st.section, { fontSize: scaleText(12, textScale) }]}>FIGHTER</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} onScrollBeginDrag={flushAll} contentContainerStyle={{ gap: 8, paddingBottom: 2, paddingTop: 4 }}>
         {unlockedFighters.slice(0, visibleCount).map(f => (
           <FighterPickerTile key={f.name} name={f.name} passives={f.passives} selected={f.name === selectedFighter} recommended={recommendedSet.has(f.name)} onSelect={onSelectFighter} />
@@ -186,6 +186,7 @@ const LoadoutFighterStrip: React.FC<{
 });
 
 const LoadoutPassivesCard: React.FC<{ levelId: string; fighterName: CharacterName }> = React.memo(function LoadoutPassivesCard({ levelId, fighterName }) {
+  const textScale = useTextScale();
   const [expanded, setExpanded] = useState(false);
   useEffect(() => { setExpanded(false); }, [levelId]);
   const fighter = getFighter(fighterName);
@@ -195,9 +196,9 @@ const LoadoutPassivesCard: React.FC<{ levelId: string; fighterName: CharacterNam
         accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${fighter.name}: ${fighter.summary}`} style={st.abilitiesSummaryRow}>
         <View style={st.abilitiesSummaryLeft}>
           {fighter.passives.map(id => <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={17} color={INK} />)}
-          <Text style={st.abilitiesSummaryText} numberOfLines={2}>{fighter.summary}</Text>
+          <Text style={[st.abilitiesSummaryText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{fighter.summary}</Text>
         </View>
-        <Text style={st.abilitiesSummaryCaret}>{expanded ? 'Hide ▴' : 'Details ▾'}</Text>
+        <Text style={[st.abilitiesSummaryCaret, { fontSize: scaleText(11.5, textScale) }]}>{expanded ? 'Hide ▴' : 'Details ▾'}</Text>
       </TouchableOpacity>
       {expanded && <FighterPassivesList fighter={fighter.name} compact />}
     </View>
@@ -207,6 +208,7 @@ const LoadoutPassivesCard: React.FC<{ levelId: string; fighterName: CharacterNam
 const ArmoryCarouselTile: React.FC<{
   weapon: Weapon; isEquipped: boolean; isViewing: boolean; wLevel: number; evoUnlockedCount: number; matchedEvoCount: number; evolutionsOn: boolean; onPressWeapon: (id: string) => void;
 }> = React.memo(function ArmoryCarouselTile({ weapon, isEquipped, isViewing, wLevel, evoUnlockedCount, matchedEvoCount, evolutionsOn, onPressWeapon }) {
+  const textScale = useTextScale();
   const id = weapon.id;
   const handlePress = useCallback(() => onPressWeapon(id), [id, onPressWeapon]);
   const plateCfg = isViewing ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected : NB3_BATTLE_UI_SLICES.briefingWeaponCard;
@@ -218,14 +220,14 @@ const ArmoryCarouselTile: React.FC<{
       {isViewing && (<><View pointerEvents="none" style={st.viewingMarkerHidden} testID={`charm-viewing-${id}`} /><View pointerEvents="none" style={st.viewingEmeraldBar} /></>)}
       {isEquipped && <View style={st.equippedBadge} testID={`charm-equipped-${id}`}><CraftIcon name="check-badge" size={21} sticker /></View>}
       <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={46} />
-      <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{weapon.name}{weaponLevelSuffix(wLevel)}</Text>
+      <Text style={[st.fighterName, { textAlign: 'center', fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>{weapon.name}{weaponLevelSuffix(wLevel)}</Text>
       {evolutionsOn && evoUnlockedCount > 0 && (
         <View style={st.evoPips}>{Array.from({ length: evoUnlockedCount }, (_, pip) => <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />)}</View>
       )}
       {evolutionsOn && matchedEvoCount > 0 ? (
         <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
           <CraftIcon name="sparkles" size={11} />
-          <Text style={st.evoMatchCarouselText} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evos`}</Text>
+          <Text style={[st.evoMatchCarouselText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evolution' : `${matchedEvoCount} Evolutions`}</Text>
         </View>
       ) : null}
     </TouchableOpacity>
@@ -262,12 +264,13 @@ const LoadoutBeltSection: React.FC<{
   canDragReorder, beltDrag, lockedSlotTip, workshopUnlocked, understudyIdx, understudyTargetName, previewUnderstudyText,
   onToggleLockedTip, onSelectBeltSlot, onOpenWorkshop,
 }) {
+  const textScale = useTextScale();
   return (
     <>
       <View style={st.beltHeaderRow}>
-        <Text style={[st.section, { marginTop: 0 }]}>
+        <Text style={[st.section, { marginTop: 0, fontSize: scaleText(12, textScale) }]}>
           WEAPON BELT{' '}
-          <Text style={st.sectionHint}>
+          <Text style={[st.sectionHint, { fontSize: scaleText(11.5, textScale) }]}>
             {activeSlotCap !== undefined && activeSlotCap < slots ? `${Math.min(charms.length, activeSlotCap)}/${activeSlotCap} active` : `${charms.length}/${slots}`}
           </Text>
         </Text>
@@ -561,7 +564,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const tailwindOffered = isTailwindOffered(level, save);
   const tailwindOn = tailwindOffered && localTailwind;
   const lossStreak = consecutiveLossesFor(save, level.id);
-  const stuckNudgeActive = shouldEnableLossStreakNudge(level, save) && (assistStepsFor(level)?.length ?? 0) > 0;
+  const stuckNudgeActive = shouldEnableLossStreakNudge(level, save) && (assistStepsFor(level, lossStreak)?.length ?? 0) > 0;
 
   const handleToggleTailwind = () => {
     const next = !tailwindOn;
@@ -822,7 +825,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           onPress={() => { sfx('click'); stableOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true }); }}
           style={[useCompactScoresMedal ? st.scoresMedal : st.scoresPennant, isShortLandscape && st.scoresBtnCompact]}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} activeOpacity={0.85} accessibilityRole="button"
-          accessibilityLabel={typeof localBestDpm === 'number' && localBestDpm > 0 ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} DPM` : `View high scores for ${level.id}`}
+          accessibilityLabel={typeof localBestDpm === 'number' && localBestDpm > 0 ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} Damage / Min` : `View high scores for ${level.id}`}
         >
           <View pointerEvents="none" style={useCompactScoresMedal ? st.nb3MedalWrap : st.nb3PennantWrap}>
             <Image source={useCompactScoresMedal ? NB3_BATTLE_UI_ASSETS.briefingTrophyMedal : NB3_BATTLE_UI_ASSETS.briefingTrophyPennant} resizeMode="contain" accessibilityIgnoresInvertColors style={st.nb3FullImg} />
@@ -954,15 +957,15 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           </View>
           <View style={st.challengeBody}>
             <View style={st.challengeTitleRow}>
-              <Text style={[st.challengeTitle, dimmed && st.challengeTitleDone]} numberOfLines={1}>{ch.title}</Text>
-              {isToggle ? (done && <View style={st.wonChip}><Text style={st.wonChipText}>✓ WON</Text></View>) : (<View style={st.autoPill}><Text style={st.autoPillText}>AUTO</Text></View>)}
+              <Text style={[st.challengeTitle, dimmed && st.challengeTitleDone, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{ch.title}</Text>
+              {isToggle ? (done && <View style={st.wonChip}><Text style={[st.wonChipText, { fontSize: scaleText(11, textScale) }]}>✓ WON</Text></View>) : (<View style={st.autoPill}><Text style={[st.autoPillText, { fontSize: scaleText(11, textScale) }]}>AUTO</Text></View>)}
             </View>
-            <Text style={[st.challengeDesc, !isToggle && done && st.challengeDescDone]}>{ch.description}</Text>
+            <Text style={[st.challengeDesc, !isToggle && done && st.challengeDescDone, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.38) }]}>{ch.description}</Text>
           </View>
           {isToggle ? (
             <View style={[st.toggleSwitchPill, isOn && st.toggleSwitchPillOn]}>
               {isOn && <CraftIcon name="flame" size={13} />}
-              <Text style={[st.toggleSwitchText, isOn && st.toggleSwitchTextOn]}>{isOn ? 'ON' : 'OFF'}</Text>
+              <Text style={[st.toggleSwitchText, isOn && st.toggleSwitchTextOn, { fontSize: scaleText(11, textScale) }]}>{isOn ? 'ON' : 'OFF'}</Text>
             </View>
           ) : done ? (
             <Text style={st.doneMark} accessibilityLabel="Completed">✓</Text>
@@ -1129,7 +1132,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             {battleKeyUnclaimed && (
               <TornBanner tone="gold" testID="preview-key-stakes" contentStyle={st.keyStakesContent}>
                 <CraftIcon name="key" tone="gold" size={32} sticker />
-                <Text style={st.keyStakesText}>Clear this battle to claim a Golden Key and free a new friend!</Text>
+                <Text style={[st.keyStakesText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>Clear this battle to claim a Golden Key and free a new friend!</Text>
               </TornBanner>
             )}
 
@@ -1138,19 +1141,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <View style={st.reliefHeader}>
                   <View style={st.reliefIcon}><Icon name="lorc/feather" size={18} color={INK} /></View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.reliefEyebrow}>FRIENDLY TAILWIND · {lossStreak} TRIES</Text>
-                    <Text style={st.reliefTitle}>Take a gentle breeze to push past</Text>
+                    <Text style={[st.reliefEyebrow, { fontSize: scaleText(11, textScale) }]}>FRIENDLY TAILWIND · {lossStreak} TRIES</Text>
+                    <Text style={[st.reliefTitle, { fontSize: scaleText(13.5, textScale) }]}>Take a gentle breeze to push past</Text>
                   </View>
                   <TouchableOpacity testID="preview-tailwind-toggle" onPress={handleToggleTailwind} style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}
                     activeOpacity={0.85} accessibilityRole="switch" accessibilityState={{ checked: tailwindOn }} accessibilityLabel={`Friendly Tailwind ${tailwindOn ? 'on' : 'off'}`}>
-                    <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>{tailwindOn ? 'ON' : 'OFF'}</Text>
+                    <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn, { fontSize: scaleText(12, textScale) }]}>{tailwindOn ? 'ON' : 'OFF'}</Text>
                   </TouchableOpacity>
                 </View>
-                <Text style={st.reliefDesc}>
+                <Text style={[st.reliefDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}>
                   +{FRIENDLY_TAILWIND.extraHearts} extra Hearts, extra {timed ? 'time' : 'moves'}{baseParrySpec ? ', and slower enemy attacks' : ''}.{' '}
                   Clears the Main Objective & opens the road ahead (Optional Challenge ★ stay full strength).
                 </Text>
-                {stuckNudgeActive && <Text style={st.reliefNudge} testID="preview-stuck-nudge">Stuck nudge ready: 1 card softly glows after 25s quiet.</Text>}
+                {stuckNudgeActive && <Text style={[st.reliefNudge, { fontSize: scaleText(11, textScale) }]} testID="preview-stuck-nudge">Stuck nudge ready: 1 card softly glows after 25s quiet.</Text>}
               </View>
             )}
           </View>
@@ -1238,15 +1241,15 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       label={level.isBoss ? 'BOSS' : level.branchOf ? (isFighterTrial(level) ? 'TRIAL FOE' : 'ELITE') : biome.name.toUpperCase()} />
                     {level.foes.length > 1 && <View style={st.waveCountPill}><Text style={st.waveCountPillText}>{level.foes.length} WAVES</Text></View>}
                   </View>
-                  <Text style={st.enemyHeroName} numberOfLines={2}>{foe.name}</Text>
+                  <Text style={[st.enemyHeroName, { fontSize: scaleText(17, textScale) }]} numberOfLines={2}>{foe.name}</Text>
                   {!accuracy && (
                     <View style={st.enemyHpRow}>
                       <CraftIcon name="swords" size={14} />
-                      <Text style={st.enemyHpValue}>{totalHp.toLocaleString('en-US')} Health</Text>
-                      {totalHp !== baseTotalHp && <Text style={st.enemyHpDelta}>(Base {baseTotalHp.toLocaleString('en-US')})</Text>}
+                      <Text style={[st.enemyHpValue, { fontSize: scaleText(13.5, textScale) }]}>{totalHp.toLocaleString('en-US')} Health</Text>
+                      {totalHp !== baseTotalHp && <Text style={[st.enemyHpDelta, { fontSize: scaleText(11, textScale) }]}>(Base {baseTotalHp.toLocaleString('en-US')})</Text>}
                     </View>
                   )}
-                  {foeTaunt ? <Text style={st.enemyHeroTaunt}>“{foeTaunt}”</Text> : null}
+                  {foeTaunt ? <Text style={[st.enemyHeroTaunt, { fontSize: scaleText(11.5, textScale) }]}>“{foeTaunt}”</Text> : null}
                 </View>
               </View>
             </PaperSurface>
@@ -1295,20 +1298,20 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <TornBanner tone="sky" tape="stripe" testID="preview-gecko-callout" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
                   <View style={st.geckoCalloutInner}>
                     <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
-                    <Text style={st.geckoCalloutText}>Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!</Text>
+                    <Text style={[st.geckoCalloutText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!</Text>
                   </View>
                 </TornBanner>
               ) : allFoePassives.length > 0 ? (
                 allFoePassives.map(({ key, fd }) => (
                   <TornBanner key={key} tone="sky" tape="stripe" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
                     <CraftIcon name="owl" size={40} sticker style={st.owlStickerWrap} />
-                    <Text style={st.foePassiveText}><Text style={st.foePassiveLabel}>{fd.name}: </Text>{formatPlainEnemyAbility(fd.ability!)}</Text>
+                    <Text style={[st.foePassiveText, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.38) }]}><Text style={st.foePassiveLabel}>{fd.name}: </Text>{formatPlainEnemyAbility(fd.ability!)}</Text>
                   </TornBanner>
                 ))
               ) : (
                 <View style={st.enemyCalmNote}>
                   <CraftIcon name="shield" size={16} />
-                  <Text style={st.enemyCalmNoteText}>Straight-up fight — no special board tricks from this enemy.</Text>
+                  <Text style={[st.enemyCalmNoteText, { fontSize: scaleText(12, textScale) }]}>Straight-up fight — no special board tricks from this enemy.</Text>
                 </View>
               )}
             </View>
@@ -1518,6 +1521,7 @@ const MysteryQuestionBadge: React.FC = () =>
 const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string; compact?: boolean; disabled?: boolean; iconName: 'swords' | 'target'; label: string; onPress: () => void }> = ({
   variant, testID, compact = false, disabled = false, iconName, label, onPress,
 }) => {
+  const textScale = useTextScale();
   const isPlaque = variant === 'plaque';
   const cfg = isPlaque ? NB3_BATTLE_UI_SLICES.briefingFightPlaque : NB3_BATTLE_UI_SLICES.briefingFightStapled;
   return (
@@ -1533,7 +1537,7 @@ const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string;
         ) : (
           <CraftIcon name={iconName} size={isPlaque ? 23 : compact ? 18 : 22} />
         )}
-        <Text numberOfLines={1} style={[st.fightCtaLabel, !isPlaque && compact && st.fightCtaLabelCompact]}>{label}</Text>
+        <Text numberOfLines={1} style={[st.fightCtaLabel, !isPlaque && compact && st.fightCtaLabelCompact, { fontSize: scaleText(!isPlaque && compact ? 14 : 18, textScale) }]}>{label}</Text>
       </View>
     </TactileSpringPressable>
   );
@@ -1666,16 +1670,16 @@ const st = StyleSheet.create({
   finaleSelectorCard: { marginBottom: 8 },
   finaleSelectorContent: { padding: 10, gap: 8 },
   finaleSelectorHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  finaleSelectorEyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
-  finaleSelectorCount: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.goldDark, letterSpacing: 0.4 },
+  finaleSelectorEyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: PAPER.inkMuted },
+  finaleSelectorCount: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.goldDark, letterSpacing: 0.4 },
   finaleBossPrepHint: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15.5, color: PAPER.ink },
-  finaleBossForkNote: { fontFamily: BODY_FONT, fontSize: 10.5, lineHeight: 14.5, fontWeight: '700', color: PAPER.inkMuted },
+  finaleBossForkNote: { fontFamily: BODY_FONT, fontSize: 11, lineHeight: 15, fontWeight: '700', color: PAPER.inkMuted },
   headerModPill: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#FFF0D6', borderRadius: 999, borderWidth: 1.25, borderColor: '#C2410C', paddingHorizontal: 6, paddingVertical: 1.5 },
-  headerModPillText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#9A3412', fontVariant: ['tabular-nums'] },
+  headerModPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#9A3412', fontVariant: ['tabular-nums'] },
   objectiveHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   objectiveStatusPill: { backgroundColor: '#FDE8B0', borderRadius: 999, borderWidth: 1, borderColor: PAPER.goldEdge, paddingHorizontal: 8, paddingVertical: 1.5 },
   objectiveStatusPillDone: { backgroundColor: '#D6EFE7', borderColor: PAPER.teal },
-  objectiveStatusText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#7C4B08' },
+  objectiveStatusText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: '#7C4B08' },
   objectiveStatusTextDone: { color: PAPER.tealDark },
   slotMilestonePill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E5F4E8', borderRadius: 999, borderWidth: 1.25, borderColor: '#2E854E', paddingHorizontal: 8, paddingVertical: 2 },
   slotMilestonePillText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: '#1E5A35' },
@@ -1685,7 +1689,7 @@ const st = StyleSheet.create({
   bonusUnlockChips: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   toggleIntroContent: { paddingVertical: 3, paddingHorizontal: 10, gap: 8 },
   toggleIntroText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink, lineHeight: 15.5 },
-  toggleSubheader: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, color: PAPER.crimsonDark, marginTop: 2 },
+  toggleSubheader: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.7, color: PAPER.crimsonDark, marginTop: 2 },
   challengeCard: { backgroundColor: PAPER.cream, borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#D4C2A5', paddingHorizontal: 10, paddingVertical: 8, gap: 6, ...PAPER_SHADOW.sm },
   challengeCardDone: { backgroundColor: PAPER.creamDeep, borderColor: '#D8CAB4', borderBottomWidth: 1.5, shadowOpacity: 0, elevation: 0 },
   toggleCard: { borderStyle: 'dashed', borderColor: '#C98A7A', backgroundColor: '#FDF6EC' },
@@ -1703,9 +1707,9 @@ const st = StyleSheet.create({
   challengeDesc: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15.5, fontWeight: '600', color: PAPER.inkMuted },
   challengeDescDone: { opacity: 0.68 },
   autoPill: { backgroundColor: '#E7F3EE', borderRadius: 5, borderWidth: 1, borderColor: '#8FBFAF', paddingHorizontal: 5, paddingVertical: 0.5 },
-  autoPillText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.5, color: PAPER.tealDark },
+  autoPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, color: PAPER.tealDark },
   wonChip: { backgroundColor: '#D6EFE7', borderRadius: 5, borderWidth: 1, borderColor: PAPER.teal, paddingHorizontal: 5, paddingVertical: 0.5 },
-  wonChipText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', color: PAPER.tealDark },
+  wonChipText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.tealDark },
   toggleSwitchPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 52, minHeight: 34, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#C5B096', backgroundColor: PAPER.cream, flexShrink: 0 },
   toggleSwitchPillOn: { backgroundColor: '#DC2626', borderColor: '#991B1B' },
   toggleSwitchText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: PAPER.inkMuted },
@@ -1713,16 +1717,16 @@ const st = StyleSheet.create({
   challengeMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   modifierTag: { backgroundColor: '#F3E6D8', borderRadius: 6, borderWidth: 1, borderColor: '#D4B6A2', paddingHorizontal: 6.5, paddingVertical: 2 },
   modifierTagOn: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  modifierTagText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: '#6B3D2A' },
+  modifierTagText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: '#6B3D2A' },
   modifierTagTextOn: { color: '#991B1B' },
   synergyTipChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2.5 },
-  synergyTipText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800' },
+  synergyTipText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800' },
   enemyHeroCard: { padding: 11, gap: 8 },
   enemyHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   enemyHeroAvatarWrap: { width: 86, height: 86, borderRadius: 14, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: '#D6C4A8', alignItems: 'center', justifyContent: 'center', overflow: 'visible', flexShrink: 0 },
   enemyBadgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   waveCountPill: { backgroundColor: '#EDE1CE', borderRadius: 6, borderWidth: 1, borderColor: '#C9B493', paddingHorizontal: 6, paddingVertical: 1.5 },
-  waveCountPillText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
+  waveCountPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   enemyHeroName: { fontFamily: DISPLAY_FONT, fontSize: 17, fontWeight: '900', color: PAPER.ink },
   enemyHpRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 },
   enemyHpValue: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: PAPER.crimsonDark, fontVariant: ['tabular-nums'] },
@@ -1745,18 +1749,18 @@ const st = StyleSheet.create({
   recommendedChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.25, borderColor: '#CEBC9E', paddingLeft: 5, paddingRight: 10, paddingVertical: 3.5 },
   recommendedChipActive: { backgroundColor: '#FFF3C7', borderColor: PAPER.goldEdge },
   recommendedChipText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
-  recommendedPickedTag: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', color: PAPER.tealDark },
+  recommendedPickedTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.tealDark },
   compactBeltNotice: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FFF1DE', borderRadius: 10, borderWidth: 1.5, borderColor: '#C2410C', paddingHorizontal: 10, paddingVertical: 7 },
   compactBeltNoticeText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#9A3412', lineHeight: 15.5 },
   slotBenched: { opacity: 0.48, borderColor: '#C2410C', borderStyle: 'dashed' },
   slotBenchedBadge: { position: 'absolute', bottom: -4, paddingHorizontal: 4, paddingVertical: 0.5, borderRadius: 4, backgroundColor: '#9A3412', zIndex: 4 },
-  slotBenchedBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
+  slotBenchedBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   beltChallengeTip: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#FCF3D6', borderRadius: 10, borderWidth: 1.25, borderColor: PAPER.goldEdge, paddingHorizontal: 9, paddingVertical: 6.5 },
   beltChallengeTipActive: { backgroundColor: '#E7F5EF', borderColor: PAPER.teal },
   beltChallengeTipTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink },
   beltChallengeTipText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, color: PAPER.ink },
   beltChallengeTipPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3.5, flexShrink: 0 },
-  beltChallengeTipPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: '#FFFFFF' },
+  beltChallengeTipPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
   footerModBanner: { position: 'relative', zIndex: 3, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#FFF1DE', borderRadius: 8, borderWidth: 1.25, borderColor: '#C2410C', paddingHorizontal: 9, paddingVertical: 4 },
   footerModBannerText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: '#9A3412' },
 });

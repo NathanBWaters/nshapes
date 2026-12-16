@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { IconName } from '@/components/Icon';
@@ -481,14 +481,19 @@ function renderEnemyRig(
   props: EnemyAvatarProps,
   opts: {
     animate: boolean; damageAnimate?: boolean; lightweight: boolean; overheadLighting: boolean;
-    motion?: ReturnType<typeof useCreatureMotion<EnemyAmbientMood, EnemyReactionType>>; resolvedHitKind?: HitKind;
+    motion?: ReturnType<typeof useCreatureMotion<EnemyAmbientMood, EnemyReactionType>>;
+    alienReaction?: { activeReaction: EnemyReactionType | null; reactionKey: number };
+    resolvedHitKind?: HitKind;
   }
 ) {
-  const { motion } = opts;
+  const { motion, alienReaction } = opts;
   const rx = props.reaction ?? null;
+  const activeReaction = alienReaction?.activeReaction ?? motion?.activeReaction ?? null;
+  const reactionKey = alienReaction?.reactionKey ?? motion?.reactionKey ?? 0;
+  const hasLiveDriver = Boolean(motion || alienReaction);
   const expression = resolveEnemyExpression({
     healthState: meta.healthState, mood: meta.effectiveMood,
-    activeReaction: motion?.activeReaction ?? null, isBlinking: motion?.isBlinking ?? false, blinkStage: motion?.blinkStage ?? 0,
+    activeReaction, isBlinking: motion?.isBlinking ?? false, blinkStage: motion?.blinkStage ?? 0,
   });
 
   return (
@@ -497,14 +502,14 @@ function renderEnemyRig(
         <AlienStandeeRig
           slug={meta.resolvedAlienSlug} enemyName={meta.enemyName} size={meta.size} variant={meta.variant}
           assets={props.alienAssets} profile={props.alienProfile} hp={props.hp} maxHp={props.maxHp ?? 3}
-          healthState={meta.healthState} mood={meta.effectiveMood} activeReaction={motion?.activeReaction} reactionKey={motion?.reactionKey}
-          lastHitDamage={motion ? (props.lastHitDamage ?? rx?.damage ?? null) : undefined}
-          hitReactionNonce={motion ? (props.hitReactionNonce ?? (rx && (rx.type === 'pain' || rx.type === 'crit_pain') ? rx.id : 0)) : undefined}
-          isFollowUpHit={motion ? rx?.isLeadBeat === false : undefined}
-          hitTier={motion ? (rx?.hitTier ?? rx?.tier ?? props.hitTier) : undefined}
+          healthState={meta.healthState} mood={meta.effectiveMood} activeReaction={activeReaction} reactionKey={reactionKey}
+          lastHitDamage={hasLiveDriver ? (props.lastHitDamage ?? rx?.damage ?? null) : undefined}
+          hitReactionNonce={hasLiveDriver ? (props.hitReactionNonce ?? (rx && (rx.type === 'pain' || rx.type === 'crit_pain') ? rx.id : 0)) : undefined}
+          isFollowUpHit={hasLiveDriver ? rx?.isLeadBeat === false : undefined}
+          hitTier={hasLiveDriver ? (rx?.hitTier ?? rx?.tier ?? props.hitTier) : undefined}
           hitKind={opts.resolvedHitKind} massClass={meta.massClass} tier={meta.resolvedTier}
           isBoss={meta.resolvedScaleTier === 'boss'} animate={opts.animate} lightweight={opts.lightweight}
-          quiet={props.quiet ?? false} silhouette={props.silhouette ?? false} externalClockSec={motion?.spriteIdleSec}
+          quiet={props.quiet ?? false} silhouette={props.silhouette ?? false}
         />
       ) : (
         <EnemyBlinkProvider blinkStage={motion?.blinkStage ?? 0}>
@@ -517,8 +522,8 @@ function renderEnemyRig(
           />
         </EnemyBlinkProvider>
       )}
-      {motion && !opts.lightweight && !props.silhouette && meta.variant !== 'closeup' && (
-        <CreatureDamageOverlay healthState={meta.healthState} headStyle={meta.usesAlienStandee ? undefined : motion.headStyle} animate={opts.damageAnimate ?? opts.animate} suppressBandages testID="enemy-damage-overlay" />
+      {hasLiveDriver && !opts.lightweight && !props.silhouette && meta.variant !== 'closeup' && (
+        <CreatureDamageOverlay healthState={meta.healthState} headStyle={meta.usesAlienStandee ? undefined : motion?.headStyle} animate={opts.damageAnimate ?? opts.animate} suppressBandages testID="enemy-damage-overlay" />
       )}
     </RigVisualProvider>
   );
@@ -571,7 +576,122 @@ export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar
   if (props.lightweight && !props.interactive && !props.reaction && !(props.hitReactionNonce && props.hitReactionNonce > 0)) {
     return props.animate === false ? <StaticLightweightEnemyAvatar {...props} /> : <LightweightEnemyAvatar {...props} />;
   }
-  return <FullEnemyAvatar {...props} />;
+  const meta = resolveEnemyMeta(props);
+  return meta.usesAlienStandee ? <AlienFullEnemyAvatar {...props} /> : <FullEnemyAvatar {...props} />;
+});
+
+const ALIEN_TAP_STREAK_WINDOW_MS = 2400;
+const ALIEN_TAP_STREAK_THRESHOLD = 5;
+const ALIEN_GROUND_SHADOW_STYLE = { opacity: 0.2 } as const;
+const ALIEN_GROUND_PENUMBRA_STYLE = { opacity: 0.16 } as const;
+const ALIEN_EMPTY_ROOT_STYLE = {} as const;
+
+/**
+ * Lean single-engine host for papercraft `AlienStandeeRig` foes — skips legacy Earth-animal
+ * `useCreatureMotion` (23 bone SharedValues, 8 worklets, species choreography, extra frame loop)
+ * so `AlienStandeeRig` owns its own single `ClockDriver` and reaction springs directly.
+ */
+const AlienFullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function AlienFullEnemyAvatar(props) {
+  const {
+    reaction = null, hitTier, hitKind, hideImpactStars = false, lightweight = false,
+    animate = true, quiet = false, interactive = false, onPoke, framed = false, silhouette = false, testID,
+  } = props;
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const meta = resolveEnemyMeta(props);
+  const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
+  const resolvedHitKind: HitKind = reaction?.hitKind ?? reaction?.hitStyle ?? hitKind ?? 'throw';
+
+  const [activeReaction, setActiveReaction] = useState<EnemyReactionType | null>(reaction?.type ?? null);
+  const [reactionKey, setReactionKey] = useState(reaction ? 1 : 0);
+  const playCountRef = useRef(reaction ? 1 : 0);
+  const lastExternalIdRef = useRef<number | null>(reaction?.id ?? null);
+  const reactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapTimestampsRef = useRef<number[]>([]);
+
+  const triggerReaction = useCallback(
+    (type: EnemyReactionType, rxTier?: HitTier, moveKind?: string) => {
+      if (reactionTimerRef.current) { clearTimeout(reactionTimerRef.current); reactionTimerRef.current = null; }
+      playCountRef.current += 1;
+      setActiveReaction(type);
+      setReactionKey(playCountRef.current);
+      const holdMs = ENEMY_MOTION.resolveReactionHoldMs?.(type, {
+        chain: 0, intensity: 0, hitTier: rxTier ?? hitTier, hitKind: resolvedHitKind,
+        moveKind, massClass: meta.massClass, name: meta.enemyName,
+      }) ?? ENEMY_REACTION_HOLD_MS[type] ?? 850;
+      reactionTimerRef.current = setTimeout(() => {
+        reactionTimerRef.current = null;
+        setActiveReaction(null);
+      }, holdMs);
+    },
+    [hitTier, resolvedHitKind, meta.massClass, meta.enemyName],
+  );
+
+  useEffect(() => {
+    if (reaction && reaction.id !== lastExternalIdRef.current) {
+      lastExternalIdRef.current = reaction.id;
+      triggerReaction(reaction.type, reaction.tier ?? reaction.hitTier, reaction.moveKind);
+    }
+  }, [reaction, triggerReaction]);
+
+  useEffect(() => () => {
+    if (reactionTimerRef.current) { clearTimeout(reactionTimerRef.current); reactionTimerRef.current = null; }
+  }, []);
+
+  const handlePress = useCallback(() => {
+    if (!interactive) return;
+    const now = Date.now();
+    const recent = tapTimestampsRef.current.filter(t => now - t < ALIEN_TAP_STREAK_WINDOW_MS);
+    recent.push(now);
+    tapTimestampsRef.current = recent;
+    let type: 'poke' | 'rage_spin' = 'poke';
+    if (recent.length >= ALIEN_TAP_STREAK_THRESHOLD) {
+      tapTimestampsRef.current = [];
+      type = 'rage_spin';
+    }
+    triggerReaction(type);
+    onPoke?.(type);
+  }, [interactive, triggerReaction, onPoke]);
+
+  const corneredFrameOpacity = useSharedValue(meta.isCorneredFrame ? 1 : 0);
+  useEffect(() => {
+    if (!framed || lightweight || silhouette) { cancelAnimation(corneredFrameOpacity); corneredFrameOpacity.value = 0; return; }
+    corneredFrameOpacity.value = withTiming(meta.isCorneredFrame ? 1 : 0, {
+      duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.quick, easing: EASE.state, ...STAYS,
+    });
+    return () => cancelAnimation(corneredFrameOpacity);
+  }, [framed, lightweight, silhouette, meta.isCorneredFrame, reducedMotion, corneredFrameOpacity]);
+
+  const corneredFrameStyle = useAnimatedStyle(() => ({ opacity: corneredFrameOpacity.value * 0.22 }));
+  const attackTimings = useMemo(() => getEnemyAttackTimings(meta.massClass), [meta.massClass]);
+  const entranceDropMs = Math.round(CREATURE_FX.entranceDropMs * MASS_CLASS[meta.massClass].timeMult);
+
+  return (
+    <CreatureStage
+      size={meta.size} scaleTier={meta.resolvedScaleTier} frame={meta.frame} testID={testID ?? 'enemy-avatar'}
+      accessibilityLabel={`${meta.enemyName} enemy (${meta.healthState})`} interactive={interactive} onPress={handlePress}
+      paperCutout={meta.resolvedPaperCutout} showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={silhouette}
+      animatedCutout={animate} disableWebCutoutFilter rigRootStyle={ALIEN_EMPTY_ROOT_STYLE}
+      shadow={lightweight || silhouette || meta.variant === 'closeup' ? undefined : {
+        testID: 'enemy-ground-shadow', minWidth: 12, minHeight: 3, style: ALIEN_GROUND_SHADOW_STYLE, penumbraStyle: ALIEN_GROUND_PENUMBRA_STYLE,
+      }}
+      rig={renderEnemyRig(meta, props, {
+        animate, damageAnimate: shouldAnimate, lightweight, overheadLighting: !lightweight,
+        alienReaction: { activeReaction, reactionKey }, resolvedHitKind,
+      })}
+    >
+      {framed && !lightweight && !silhouette && (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.impactRed, borderRadius: Math.max(8, Math.round(meta.size * 0.2)) }, corneredFrameStyle]} />
+      )}
+      {!lightweight && !silhouette && (
+        <EnemyEffectsOverlay
+          activeReaction={activeReaction} reactionId={reactionKey} mood={meta.effectiveMood}
+          personality={meta.personality} animate={shouldAnimate} stillBurst={quiet} hideImpactStars={hideImpactStars}
+          hitKind={resolvedHitKind} attackStrikeDelayMs={attackTimings.strikeStartMs} entranceLandingDelayMs={entranceDropMs}
+        />
+      )}
+    </CreatureStage>
+  );
 });
 
 const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvatar(props) {
@@ -599,7 +719,7 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
 
   const motion = useCreatureMotion(ENEMY_MOTION, {
     name: meta.enemyName, size: meta.size, mood: meta.effectiveMood, healthState: meta.healthState,
-    personality: meta.personality, pivots, atlasBakedIdle: meta.usesAlienStandee, reaction, hitTier,
+    personality: meta.personality, pivots, reaction, hitTier,
     hitKind: resolvedHitKind, animate: shouldAnimate, stillReactions: quiet, lively: !lightweight,
     interactive, onTap: onPoke as ((r: EnemyReactionType) => void) | undefined,
     massClass: meta.massClass, speciesChoreography, speciesFidget,

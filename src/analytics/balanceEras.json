@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E79",
-  "currentAppVersion": "0.1.410",
+  "currentEraId": "E80",
+  "currentAppVersion": "0.1.411",
   "eras": [
     {
       "id": "E0",
@@ -1619,43 +1619,64 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E80",
+      "minVersion": "0.1.411",
+      "date": "2026-12-16",
+      "commit": "6fd67941",
+      "summary": "Top 100 design, security, combat, UX, audio & VFX fixes",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "76916763dc80d1af",
-      "src/adventure/engine/run.ts": "7f27c33df85086aa",
-      "src/adventure/engine/fight.ts": "01d4f542b0c7507c",
-      "src/adventure/engine/gear.ts": "29b2daaa897ec8d8",
-      "src/adventure/engine/evolutions.ts": "5e124637516a649c",
+      "virtual:globalConstants": "bf1135fee61b0ada",
+      "src/adventure/engine/run.ts": "534b4aa9166b89f1",
+      "src/adventure/engine/fight.ts": "037ea3331ca1a97c",
+      "src/adventure/engine/gear.ts": "6c9dfa446ea1a6ef",
+      "src/adventure/engine/evolutions.ts": "4ef2b0e010292424",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
-      "src/adventure/engine/hazards.ts": "5b96144b6b71477b",
-      "src/adventure/engine/parry.ts": "cdc31d9c1bf227d0",
-      "src/adventure/engine/passives.ts": "ae1c736e664e3e6b",
+      "src/adventure/engine/hazards.ts": "f9b0a9664ff86bc8",
+      "src/adventure/engine/parry.ts": "75b5ee5ef4ecbc21",
+      "src/adventure/engine/passives.ts": "1f183fc8af6b4e76",
       "src/adventure/engine/sets.ts": "e90b014ec90ed02e",
       "src/adventure/engine/sources.ts": "c3bdc79544b658a3",
       "src/adventure/engine/dealer.ts": "4a1664524d050b0a",
-      "src/adventure/engine/surge.ts": "b97518e3c4c6ec25",
-      "src/adventure/rules/engine.ts": "4f4e502672bab946",
-      "src/adventure/loadout.ts": "1d1866d3a81e9a26",
-      "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
+      "src/adventure/engine/surge.ts": "a0bd3131e5e2a0f5",
+      "src/adventure/rules/engine.ts": "a9c59e39063dbeec",
+      "src/adventure/loadout.ts": "9b695af8a843e22f",
+      "src/adventure/weaponLevels.ts": "498d3165e966624a",
       "src/adventure/data/rules.ts": "af43270d821cf0ed",
       "src/adventure/data/parry.ts": "3965fbdae641b79b",
-      "src/adventure/data/weaponStats.ts": "f9ffb7f6177a68a9",
-      "src/adventure/data/upgrades.ts": "68e2bbd3d2d11dc3",
-      "src/adventure/data/armory.ts": "c88c180ab3cc21ea",
+      "src/adventure/data/weaponStats.ts": "19c171819448eba2",
+      "src/adventure/data/upgrades.ts": "6d83bcac8cb2161f",
+      "src/adventure/data/armory.ts": "74a95123c997f78a",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
       "src/utils/weaponEffects.ts": "ac908c91538d448b",
       "src/utils/matchResolution.ts": "a79ca6aab698c1ed",
       "src/utils/gameConfig.ts": "3411f907c575c45d",
-      "src/utils/enemyEffects.ts": "6ca6a93671100109",
-      "src/utils/enemyFactory.ts": "d697188a72afd4c8",
-      "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "c602b50caf18c946",
-      "src/spire/data/events.ts": "7d163838d9a3444e",
-      "src/spire/engine/bridge.ts": "93f35435707b9d78",
-      "src/spire/engine/runState.ts": "f8f4004aa57edb33",
-      "src/spire/engine/mapGen.ts": "34d901aa31368a15"
+      "src/utils/enemyEffects.ts": "7649af012788d666",
+      "src/utils/enemyFactory.ts": "86f3979a8cd439c0",
+      "src/spire/data/ascensions.ts": "085fe771ce2de90c",
+      "src/spire/data/encounters.ts": "4832c3833b2a49a0",
+      "src/spire/data/events.ts": "96d85bbc6107a0f5",
+      "src/spire/engine/bridge.ts": "4bdf830febe595c1",
+      "src/spire/engine/runState.ts": "558e03a12ae1c0c3",
+      "src/spire/engine/mapGen.ts": "ab680ed286200716"
     },
     "items": {
       "weapons": {
@@ -1667,7 +1688,7 @@
         "bowling-ball": "0bf11869ed81130e",
         "card-lasso": "16dfcc6406c9a4de",
         "cascade-core": "ec68b08bfe740b85",
-        "catalyst-prism": "4b989578663199ea",
+        "catalyst-prism": "09b008f5b44c707c",
         "chain-gang": "4a81a8809231e89b",
         "chain-reaction": "0fbb4bc204d0fa9e",
         "chaos-shard": "b6d95c262c75576c",
@@ -1756,7 +1777,7 @@
         "cascade-core:wildfire-echo": "5eab545cb74c4cf8",
         "catalyst-prism:harmonic-convergence": "6e1854b08f81951e",
         "catalyst-prism:ignition-catalyst": "f908da246c023eba",
-        "catalyst-prism:prism-cannon": "6423ae176b7a777d",
+        "catalyst-prism:prism-cannon": "48318e1059e0cdf9",
         "chain-gang:ball-and-chain": "3e50b63fe9bf4b3c",
         "chain-gang:iron-brotherhood": "fbb06318eb080189",
         "chain-gang:shackle-line": "d4cdfb9d2e5e3455",
@@ -1940,20 +1961,20 @@
       },
       "fighters": {
         "Axolotl": "2eb38b1e58ba4011",
-        "Bandit Raccoon": "c484c7c71c8505d1",
-        "Cairn Turtle": "322a86be2a41527a",
-        "Chill Capybara": "5fb974f08a3366f2",
-        "Corgi": "36d3dfaf73538aa2",
-        "Crafty Platypus": "5a6176469bbad78d",
+        "Bandit Raccoon": "5b16129527cd4654",
+        "Cairn Turtle": "4764f6b1dd5ed6ef",
+        "Chill Capybara": "a9d685769b31e50d",
+        "Corgi": "bb687f586c814c2b",
+        "Crafty Platypus": "0b14a618e237df13",
         "Ember Tiger": "808c30066c4efc64",
-        "Emperor Penguin": "efef4dbaf7388b26",
-        "March Hare": "a556a1dec1a1e430",
-        "Monkey": "e51a0e9a8afd8175",
+        "Emperor Penguin": "07cdf1db821a475b",
+        "March Hare": "956ddc83b108b2f8",
+        "Monkey": "6d2ed5bbd5ef8790",
         "Orange Tabby": "cc99d1910fce01bf",
         "Panda": "bbb486068335f661",
-        "Plump Pig": "27f1e5bc6150a401",
-        "Sleepy Sloth": "68709b693888eaeb",
-        "Sly Fox": "73245ac1032f8576"
+        "Plump Pig": "53f99e68366e3426",
+        "Sleepy Sloth": "ee26f3667cb39c9f",
+        "Sly Fox": "8716345fcdf20ebd"
       },
       "levels": {
         "1-1": "b3b0b805904b88c4",
@@ -1966,18 +1987,18 @@
         "1-6": "3446d338523f5426",
         "1-7": "1abc4833ae172a16",
         "1-8": "1c33eec2859a05a2",
-        "1-9": "27ae0ed9f372ed55",
+        "1-9": "fb71eaf4e1f100a6",
         "2-1": "4556c1d156ab2723",
         "2-10": "6c4cca69161a9c2b",
         "2-2": "759f18733c422260",
         "2-3": "e6d7b6a96b09d688",
         "2-4": "da4138127ab0624b",
         "2-5": "17ee041aaf174e0c",
-        "2-5C": "82c0eee716fc2509",
+        "2-5C": "9eaee90ff598f3d5",
         "2-6": "283a9da26746955f",
         "2-7": "3877265eb65437c0",
         "2-8": "222ab6e61368b935",
-        "2-8B": "fbb253661b9f9808",
+        "2-8B": "8ca30eed5eeae7fd",
         "2-9": "a6f483879726e3fa",
         "2-9P": "e181c7139911c321",
         "3-1": "9986228c60b63b26",
@@ -1988,7 +2009,7 @@
         "3-3E2": "a7edcc052d848f55",
         "3-4": "de24d748fcc322cc",
         "3-5": "5529f4395b3aeaff",
-        "3-5P": "ff92079591ceba8e",
+        "3-5P": "5e28860123838267",
         "3-6": "782726f038d7a17a",
         "3-7": "49b0982546c40694",
         "3-8": "53d8d637c3c7732d",
@@ -2015,8 +2036,8 @@
         "5-3": "e9099c51b77871e1",
         "5-4": "ce8fa4056a8e9033",
         "5-5": "4e92bdcada8897cc",
-        "5-5B": "7ad0065950884dda",
-        "5-5C": "c41650a87a90644f"
+        "5-5B": "6d19b82fb03b9187",
+        "5-5C": "a0d591643855abb5"
       }
     }
   }

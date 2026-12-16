@@ -20,10 +20,14 @@ export const COOP_PLAYER_PALETTE = [
 
 export const COOP_CAGE_RESCUE_SETS = 3;
 export const COOP_REVIVE_HEARTS = 1;
+export const COOP_MIN_BOSS_HP = 50;
 export const COOP_MAX_SINGLE_HIT_DAMAGE = 1_000_000_000_000;
 export const COOP_MAX_BOSS_HP = 1_000_000_000_000_000;
 export const COOP_MAX_FIGHT_TIMER_SEC = 900;
 export const COOP_MAX_FIGHT_TIMER_MS = COOP_MAX_FIGHT_TIMER_SEC * 1000;
+export const COOP_MAX_CUMULATIVE_TIME_BONUS_MS = 120_000;
+export const COOP_MAX_GIFT_WEAPON_LEVEL = 5;
+export const COOP_MAX_GIFT_HEAL_AMOUNT = 4;
 export const COOP_RECONNECT_GRACE_MS = 60_000;
 export const COOP_ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
 export const COOP_DEFAULT_MAX_HEARTS = 5;
@@ -80,7 +84,7 @@ export interface CoopPlayerBuildState {
   hearts: number; maxHearts: number; coins: number; startingHints?: number;
   weapons: string[]; weaponLevels: Record<string, number>;
   weaponStarforge?: Record<string, number>; equippedEvolutions?: Record<string, string>;
-  unlockedEvolutions?: string[]; skillNodes?: string[]; upgrades?: Record<string, number>;
+  unlockedEvolutions?: string[]; upgrades?: Record<string, number>;
   scalingPassive?: string; extraEvolutionDurationMs?: number; extraEvolutionChargeBonus?: number;
   summitScalingRateMult?: number; summitResonanceMult?: number; summitSlotPower?: number;
   awakenedEvoIds?: string[]; seenEvents?: string[]; seenEnemies?: string[];
@@ -170,6 +174,7 @@ export type CoopClientMessage =
   | { type: 'SELECT_ADVENTURE_LEVEL'; levelId: string; openPreview?: boolean }
   | { type: 'PLAYER_MOVES_EXHAUSTED'; movesUsed?: number }
   | { type: 'RETURN_TO_ADVENTURE_MAP' }
+  | { type: 'LEAVE_FIGHT' }
   | { type: 'KICK_PLAYER'; targetPlayerId: string }
   | { type: 'LEAVE_LOBBY' };
 
@@ -232,7 +237,7 @@ export const isStrictRoomCode = (raw: string): boolean => /^[A-HJ-NP-Z2-9]{4}$/.
 export function normalizeRoomCode(raw: string | null | undefined): string | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return cleaned.length === COOP_CODE_LENGTH ? cleaned : null;
+  return cleaned.length === COOP_CODE_LENGTH && isStrictRoomCode(cleaned) ? cleaned : null;
 }
 
 export const isCoopRoomMode = (v: unknown): v is CoopRoomMode => typeof v === 'string' && ROOM_MODE_SET.has(v);
@@ -393,7 +398,6 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   const phaseState = raw.phaseState === null ? { ok: true as const, value: null } : parseBoundedJsonRecord(raw.phaseState, 24_000);
   if (!locked.ok || !stats.ok || !phaseState.ok) return null;
 
-  const skillNodes = Array.isArray(raw.skillNodes) ? parseStringArray(raw.skillNodes, 64, 64) : [];
   const weaponStarforge = parseNumberRecord(raw.weaponStarforge, 12, 0, 99);
   const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 12, 80);
   const upgrades = parseNumberRecord(raw.upgrades, 24, 0, 20);
@@ -405,7 +409,6 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
     fighter, hearts, maxHearts, coins: optInt(raw.coins, 0, 1_000_000) ?? 0,
     weapons: parseStringArray(raw.weapons, 12, 64),
     weaponLevels: parseNumberRecord(raw.weaponLevels, 12, 1, 20) ?? {},
-    ...(skillNodes.length > 0 ? { skillNodes } : {}),
     ...(isFiniteNum(raw.act) ? { act: clampInt(raw.act, 1, 99) } : {}),
     ...(isFiniteNum(raw.floor) ? { floor: clampInt(raw.floor, 0, 999) } : {}),
     ...(isFiniteNum(raw.startingHints) ? { startingHints: clampInt(raw.startingHints, 0, 50) } : {}),
@@ -504,8 +507,8 @@ function parseShopGiftPayload(raw: unknown): CoopShopGiftPayload | undefined {
   return {
     giftType: raw.giftType,
     ...(weaponId ? { weaponId } : {}),
-    ...(isFiniteNum(raw.weaponLevel) ? { weaponLevel: clampInt(raw.weaponLevel, 1, 20) } : {}),
-    ...(isFiniteNum(raw.healAmount) ? { healAmount: clampInt(raw.healAmount, 1, 10) } : {}),
+    ...(isFiniteNum(raw.weaponLevel) ? { weaponLevel: clampInt(raw.weaponLevel, 1, COOP_MAX_GIFT_WEAPON_LEVEL) } : {}),
+    ...(isFiniteNum(raw.healAmount) ? { healAmount: clampInt(raw.healAmount, 1, COOP_MAX_GIFT_HEAL_AMOUNT) } : {}),
     ...(label ? { label } : {}),
   };
 }
@@ -566,7 +569,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         ...(typeof obj.force === 'boolean' ? { force: obj.force } : {}),
       };
     }
-    case 'CANCEL_PREVIEW': case 'FIGHT_TIMEOUT': case 'REQUEST_SNAPSHOT': case 'RETURN_TO_ADVENTURE_MAP': case 'LEAVE_LOBBY':
+    case 'CANCEL_PREVIEW': case 'FIGHT_TIMEOUT': case 'REQUEST_SNAPSHOT': case 'RETURN_TO_ADVENTURE_MAP': case 'LEAVE_FIGHT': case 'LEAVE_LOBBY':
       return { type: obj.type };
     case 'START_FIGHT': {
       const nodeId = sanitizeStr(obj.nodeId, 64), foeName = sanitizeStr(obj.foeName, 80);

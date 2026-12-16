@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { FINISHER_SLOWMO_DEFAULT_HOLD_MS, FinisherSlowMoEaseMsStorage, resolveDefeatBulletTimeMs, useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
@@ -170,14 +171,12 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
     };
   }, [active, fatalAnchor, fatalTag, fatalIcon, isQuiet, isTarantinoLoss, durationMs, backdropOp, barIn, slashScale, slashOp, ringScale, ringOp, clearTimers, finishNow]);
 
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || !active || !isTarantinoLoss || !canSkip) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finishNow(); }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, isTarantinoLoss, canSkip, finishNow]);
+  useKeyboardNav({
+    enabled: Boolean(active && isTarantinoLoss && canSkip),
+    priority: KEY_PRIORITY.OVERLAY,
+    onConfirm: finishNow,
+    onCancel: finishNow,
+  });
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOp.value }));
   const topBarStyle = useAnimatedStyle(() => ({ opacity: barIn.value > 0.01 ? 1 : 0, transform: [{ translateY: -(1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }] }));
@@ -265,7 +264,7 @@ const st = StyleSheet.create({
   slashOuter: { width: 230, height: 7.5, borderRadius: 999, backgroundColor: PAPER.crimson, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.md },
   slashCore: { width: 196, height: 2.5, borderRadius: 999, backgroundColor: PAPER.goldLight },
   skipHint: { position: 'absolute', right: 14, bottom: DEFEAT_LETTERBOX_H + 10, backgroundColor: PAPER.walnut, borderWidth: 1.5, borderColor: PAPER.kraftDark, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, ...PAPER_SHADOW.sm },
-  skipHintText: { fontSize: 10.5, fontWeight: '800', color: PAPER.cream, letterSpacing: 0.4 },
+  skipHintText: { fontSize: 11, fontWeight: '800', color: PAPER.cream, letterSpacing: 0.4 },
   ringOuter: { position: 'absolute', borderWidth: 4, borderColor: PAPER.stickerWhite, padding: 2, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.md },
   ringInner: { width: '100%', height: '100%', borderWidth: 3.5, borderColor: PAPER.crimson, backgroundColor: 'rgba(201, 59, 54, 0.16)' },
   tagWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },

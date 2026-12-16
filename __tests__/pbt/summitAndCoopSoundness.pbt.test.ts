@@ -943,10 +943,10 @@ describe('PBT 4.0 L2 — 4. Endless Scaling, actThemeFor, Daily Matrix, Share UR
       expect(res.event?.outcomeText).toContain(expectedText);
     };
 
-    checkEventCopy('cursed_anvil', 'salvage', `+${dmg1} flat damage`);
-    checkEventCopy('echoing_cavern', 'strike', `+${dmg1} flat damage`);
-    checkEventCopy('bounty_camp', 'spar', `+${dmg2} flat damage`);
-    checkEventCopy('prism_obelisk', 'prism_shard', `+${dmg2} flat match damage`);
+    checkEventCopy('cursed_anvil', 'salvage', `+${dmg1} base damage`);
+    checkEventCopy('echoing_cavern', 'strike', `+${dmg1} base damage`);
+    checkEventCopy('bounty_camp', 'spar', `+${dmg2} base damage`);
+    checkEventCopy('prism_obelisk', 'prism_shard', `+${dmg2} base damage on every match`);
   });
 });
 
@@ -994,7 +994,6 @@ describe('PBT 4.0 L2 — 5. buildSummitRecap 1–8P Crew & NaN/Infinity Safety L
                   coins: 100,
                   weapons: [STARTER_KITS[f].starterWeapon],
                   weaponLevels: { [STARTER_KITS[f].starterWeapon]: 3 },
-                  skillNodes: [],
                   stats: {
                     totalDamage: useBreakdownForDmg ? 0 : damages[i],
                     totalSets: setsArr[i],
@@ -1079,7 +1078,6 @@ describe('PBT 4.0 L2 — 5. buildSummitRecap 1–8P Crew & NaN/Infinity Safety L
           coins: 100,
           weapons: [STARTER_KITS[f].starterWeapon],
           weaponLevels: { [STARTER_KITS[f].starterWeapon]: 2 },
-          skillNodes: [],
           stats: {
             totalDamage: h,
             totalSets: h,

@@ -11,6 +11,7 @@ import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName, Weapon } from '@/types';
 import type { LevelHazards, WeaponEvolutionDef } from '../types';
 import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
@@ -50,6 +51,7 @@ const evoLifecycleSubLabel = (evolution: WeaponEvolutionDef, labTier = 0): strin
 
 const useItemLongPress = (targetType: 'evolution' | 'weapon', targetId: string) => {
   const { openItemFeedback } = useItemFeedback();
+  if (!__DEV__) return undefined;
   return () => { sfx('confirm'); openItemFeedback({ targetType, targetId }); };
 };
 
@@ -58,6 +60,7 @@ export const FighterPassivesList: React.FC<{
   itemTestIdPrefix?: string; testID?: string; style?: StyleProp<ViewStyle>;
 }> = ({ fighter, compact = false, frameless = false, itemTestIdPrefix, testID, style }) => {
   const def = getFighter(fighter);
+  const textScale = useTextScale();
   return (
     <View testID={testID} style={[frameless ? st.passivesFrameless : st.passivesBox, compact && (frameless ? st.passivesFramelessCompact : st.passivesBoxCompact), style]}>
       {def.passives.map(pid => {
@@ -66,8 +69,8 @@ export const FighterPassivesList: React.FC<{
           <View key={pid} testID={itemTestIdPrefix ? `${itemTestIdPrefix}-${pid}` : undefined} style={st.passiveLine}>
             <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={compact ? 26 : 34} color={INK} />
             <View style={FLEX_MIN}>
-              <Text style={st.passiveName}>{p.name}</Text>
-              <Text style={st.passiveText}>{p.text}</Text>
+              <Text style={[st.passiveName, { fontSize: scaleText(12.5, textScale) }]}>{p.name}</Text>
+              <Text style={[st.passiveText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{p.text}</Text>
             </View>
           </View>
         );
@@ -81,6 +84,7 @@ export const WeaponEvolutionChip: React.FC<{
   colorblind?: boolean; onPress?: () => void; testID?: string;
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
   const handleFeedback = useItemLongPress('evolution', evolution.id);
+  const textScale = useTextScale();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   const cond = evolutionConditionShort(evolution, colorblind);
   return (
@@ -96,8 +100,8 @@ export const WeaponEvolutionChip: React.FC<{
     >
       {owner ? <WeaponArtIcon weaponId={owner.id} fallbackIcon={owner.icon} size={26} /> : <CraftIcon name="sparkles" size={16} />}
       <View style={{ flexShrink: 1, minWidth: 0 }}>
-        <Text style={st.evoChipName} numberOfLines={1}>{evolution.name}</Text>
-        <Text style={st.evoChipSub} numberOfLines={1}>{cond} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
+        <Text style={[st.evoChipName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{evolution.name}</Text>
+        <Text style={[st.evoChipSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{cond} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -108,15 +112,16 @@ export const WeaponEvolutionRow: React.FC<{
   colorblind?: boolean; onPress?: () => void; testID?: string;
 }> = ({ evolution, weapon, labTier = 0, colorblind = false, onPress, testID }) => {
   const handleFeedback = useItemLongPress('evolution', evolution.id);
+  const textScale = useTextScale();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   return (
     <TouchableOpacity testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.85 : 0.92} style={st.evoRow}>
       <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={9} />
       <PassiveCraftIcon icon={evolution.icon} size={18} color={TONE.evoReady} />
       <View style={[FLEX_MIN, { gap: 1 }]}>
-        <Text style={st.evoName} numberOfLines={1}>{evolution.name}{owner ? ` · ${owner.name}` : ''}</Text>
-        <Text style={st.evoCondSub} numberOfLines={1}>Trigger: {evolutionConditionShort(evolution, colorblind)} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
-        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={st.cardDesc} />
+        <Text style={[st.evoName, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{evolution.name}{owner ? ` · ${owner.name}` : ''}</Text>
+        <Text style={[st.evoCondSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Trigger: {evolutionConditionShort(evolution, colorblind)} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
+        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]} />
       </View>
     </TouchableOpacity>
   );
@@ -144,6 +149,7 @@ export const SynergySummaryChips: React.FC<{
 };
 
 export const FoeAbilityCard: React.FC<{ foe: FoeDisplay; showAvatar?: boolean; style?: StyleProp<ViewStyle> }> = ({ foe, showAvatar = true, style }) => {
+  const textScale = useTextScale();
   if (!foe.ability) return null;
   return (
     <TornBanner tone="rose" tape="cream" tapePosition="sides" style={style} contentStyle={st.abilityBannerContent}>
@@ -152,7 +158,7 @@ export const FoeAbilityCard: React.FC<{ foe: FoeDisplay; showAvatar?: boolean; s
       ) : (
         <CraftIcon name="swords" size={18} />
       )}
-      <Text style={st.abilityText}>
+      <Text style={[st.abilityText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>
         <Text style={st.abilityLabel}>{foe.name}&apos;s Trick: </Text>
         {foe.ability}
       </Text>
@@ -167,6 +173,7 @@ const ExpandableModifierRow: React.FC<{
   detail: string; a11yPrefix: string; tone?: 'hazard' | 'surge'; defaultExpanded?: boolean;
 }> = ({ testID, icon, title, meta, stat, detail, a11yPrefix, tone = 'hazard', defaultExpanded = false }) => {
   const [open, setOpen] = useState(defaultExpanded);
+  const textScale = useTextScale();
   return (
     <TouchableOpacity
       testID={testID}
@@ -181,17 +188,17 @@ const ExpandableModifierRow: React.FC<{
       <View style={st.modifierHead}>
         <View style={st.modifierLeft}>
           <CraftIcon name={icon} size={16} />
-          <Text style={st.modifierTitle} numberOfLines={1}>{title}</Text>
-          <Text style={st.modifierMeta} numberOfLines={1}>{meta}</Text>
+          <Text style={[st.modifierTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{title}</Text>
+          <Text style={[st.modifierMeta, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{meta}</Text>
         </View>
         <View style={st.modifierRight}>
           <View style={tone === 'surge' ? st.surgeStatChip : st.hazardStatChip}>
-            <Text style={tone === 'surge' ? st.surgeStatChipText : st.hazardStatChipText} numberOfLines={1}>{stat}</Text>
+            <Text style={[tone === 'surge' ? st.surgeStatChipText : st.hazardStatChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{stat}</Text>
           </View>
           <Text style={st.modifierChevron} importantForAccessibility="no">{open ? '▴' : '▾'}</Text>
         </View>
       </View>
-      {open && <View style={st.modifierDetailWrap}><Text style={st.modifierDetailText}>{detail}</Text></View>}
+      {open && <View style={st.modifierDetailWrap}><Text style={[st.modifierDetailText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{detail}</Text></View>}
     </TouchableOpacity>
   );
 };
@@ -241,21 +248,22 @@ export const WeaponOfferRow: React.FC<{
   onPress?: () => void; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle>;
 }> = ({ weapon, level = 1, subtitle, badges, focused = false, dimmed = false, right, onPress, disabled, testID, style }) => {
   const handleFeedback = useItemLongPress('weapon', weapon.id);
+  const textScale = useTextScale();
   const inner = (
     <>
       <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" borderRadius={10} />
       <View style={st.iconBox}><WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={38} /></View>
       <View style={[FLEX_MIN, { gap: 2 }]}>
         <View style={st.nameRow}>
-          <Text style={st.cardTitle} numberOfLines={1}>{`${weapon.name}${weaponLevelSuffix(level)}`}</Text>
+          <Text style={[st.cardTitle, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{`${weapon.name}${weaponLevelSuffix(level)}`}</Text>
           {badges?.map((b, i) => (
             <View key={i} style={[st.badge, { backgroundColor: b.bg }]}>
               {b.icon && <Icon name={b.icon} size={10} color={b.fg ?? COLORS.canvasWhite} noShadow />}
-              <Text style={[st.badgeText, b.fg ? { color: b.fg } : null]}>{b.text}</Text>
+              <Text style={[st.badgeText, b.fg ? { color: b.fg } : null, { fontSize: scaleText(11, textScale) }]}>{b.text}</Text>
             </View>
           ))}
         </View>
-        <Text style={st.cardDesc}>{subtitle ?? weapon.shortDescription}</Text>
+        <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{subtitle ?? weapon.shortDescription}</Text>
       </View>
     </>
   );
@@ -282,30 +290,34 @@ export const WeaponChip: React.FC<{
   onPress?: () => void; testID?: string; style?: StyleProp<ViewStyle>;
 }> = ({ weapon, level = 1, label, active = false, onPress, testID, style }) => {
   const handleFeedback = useItemLongPress('weapon', weapon.id);
+  const textScale = useTextScale();
   return (
     <TouchableOpacity testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.8 : 0.92} style={[st.weaponChip, active && st.weaponChipActive, style]}>
       <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
       <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={24} />
-      <Text style={st.weaponChipText} numberOfLines={1}>{label ?? `${weapon.name}${weaponLevelSuffix(level)}`}</Text>
+      <Text style={[st.weaponChipText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{label ?? `${weapon.name}${weaponLevelSuffix(level)}`}</Text>
     </TouchableOpacity>
   );
 };
 
 export const UpgradeOfferRow: React.FC<{
   icon: IconName; name: string; description: string; right?: React.ReactNode; dimmed?: boolean; style?: StyleProp<ViewStyle>;
-}> = ({ icon, name, description, right, dimmed, style }) => (
-  <View style={[st.weaponRow, dimmed && { opacity: 0.45 }, style]}>
-    <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={10} />
-    <View style={st.weaponLeft}>
-      <View style={st.iconBox}><PassiveCraftIcon icon={icon} size={22} color={INK} /></View>
-      <View style={FLEX_MIN}>
-        <Text style={st.cardTitle}>{name}</Text>
-        <Text style={st.cardDesc}>{description}</Text>
+}> = ({ icon, name, description, right, dimmed, style }) => {
+  const textScale = useTextScale();
+  return (
+    <View style={[st.weaponRow, dimmed && { opacity: 0.45 }, style]}>
+      <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={10} />
+      <View style={st.weaponLeft}>
+        <View style={st.iconBox}><PassiveCraftIcon icon={icon} size={22} color={INK} /></View>
+        <View style={FLEX_MIN}>
+          <Text style={[st.cardTitle, { fontSize: scaleText(13.5, textScale) }]}>{name}</Text>
+          <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{description}</Text>
+        </View>
       </View>
+      {right}
     </View>
-    {right}
-  </View>
-);
+  );
+};
 
 const statChip = (bg: string, borderColor: string) => ({ backgroundColor: bg, borderRadius: 999, borderWidth: 1, borderColor, paddingHorizontal: 7, paddingVertical: 2 });
 const statChipText = (color: string) => ({ ...TABULAR, flexShrink: 1, fontSize: 11, fontWeight: '900' as const, color });
@@ -336,7 +348,7 @@ const st = StyleSheet.create({
   abilityBannerContent: { paddingVertical: 5, paddingHorizontal: 12, gap: 8 },
   abilityLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.crimsonDark },
   abilityText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.ink, lineHeight: 16.5 },
-  modifierRow: paperShadowBox(PAPER.cream, '#D8C7AE', 10, { borderWidth: 1.25, borderBottomColor: '#C5B191', paddingHorizontal: 10, paddingVertical: 7, minHeight: 38, justifyContent: 'center' }),
+  modifierRow: paperShadowBox(PAPER.cream, '#D8C7AE', 10, { borderWidth: 1.25, borderBottomColor: '#C5B191', paddingHorizontal: 10, paddingVertical: 7, minHeight: 44, justifyContent: 'center' }),
   modifierHead: { ...ROW_BETWEEN, gap: 8 },
   modifierLeft: { ...ROW, ...FLEX_MIN, gap: 6 },
   modifierTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink, flexShrink: 1 },
@@ -354,7 +366,7 @@ const st = StyleSheet.create({
   weaponLeft: { ...ROW, ...FLEX_MIN, gap: 8 },
   nameRow: { ...ROW, flexWrap: 'wrap', gap: 5 },
   badge: { ...ROW, gap: 3, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1.5 },
-  badgeText: { fontSize: 8.5, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  badgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.3 },
   weaponChip: paperShadowBox(PAPER.cream, '#CEBC9E', 9, { ...ROW, position: 'relative', gap: 5, paddingHorizontal: 8, paddingVertical: 5, maxWidth: '100%' }),
   weaponChipActive: { backgroundColor: '#FFF5D1', borderColor: PAPER.goldEdge },
   weaponChipText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink },

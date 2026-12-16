@@ -3,7 +3,7 @@ import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 export const MAX_CONCURRENT_FRAME_LOOPS = 12;
 
 export type PerfViolationKind =
-  | 'excessive-frame-loops' | 'background-frame-loop' | 'background-interval' | 'background-audio' | 'render-storm';
+  | 'excessive-frame-loops' | 'background-frame-loop' | 'background-interval' | 'background-animation' | 'background-audio' | 'render-storm';
 
 export interface PerfViolation { kind: PerfViolationKind; detail: string; atMs: number; }
 export interface PerfAudioStatus {
@@ -19,6 +19,8 @@ export interface PerfSnapshot {
   frameLoopsByLabel: Record<string, number>;
   activeIntervals: number;
   intervalsByLabel: Record<string, number>;
+  activeInfiniteAnimations: number;
+  infiniteAnimationsByLabel: Record<string, number>;
   audio: PerfAudioStatus;
   violations: PerfViolation[];
 }
@@ -26,6 +28,7 @@ export interface PerfSnapshot {
 const MAX_VIOLATIONS = 100;
 const frameLoops = { count: 0, byLabel: {} as Record<string, number> };
 const intervals = { count: 0, byLabel: {} as Record<string, number> };
+const infiniteAnimations = { count: 0, byLabel: {} as Record<string, number> };
 let excessiveWarned = false;
 let audioInspector: (() => PerfAudioStatus) | null = null;
 const violations: PerfViolation[] = [];
@@ -45,7 +48,7 @@ const pushViolation = (kind: PerfViolationKind, detail: string): void => {
 
 function trackResource(
   bucket: { count: number; byLabel: Record<string, number> },
-  bgKind: 'background-frame-loop' | 'background-interval',
+  bgKind: 'background-frame-loop' | 'background-interval' | 'background-animation',
   label: string,
   onChange?: () => void,
 ): () => void {
@@ -78,6 +81,9 @@ export const registerFrameLoop = (label: string): (() => void) =>
 export const registerInterval = (label: string): (() => void) =>
   trackResource(intervals, 'background-interval', label);
 
+export const registerInfiniteAnimation = (label: string): (() => void) =>
+  trackResource(infiniteAnimations, 'background-animation', label);
+
 export const registerAudioInspector = (fn: () => PerfAudioStatus): void => { audioInspector = fn; };
 export const setRenderStormDetection = (enabled: boolean): void => { renderStormOverride = enabled; };
 
@@ -103,6 +109,8 @@ export function getPerfSnapshot(): PerfSnapshot {
     frameLoopsByLabel: { ...frameLoops.byLabel },
     activeIntervals: intervals.count,
     intervalsByLabel: { ...intervals.byLabel },
+    activeInfiniteAnimations: infiniteAnimations.count,
+    infiniteAnimationsByLabel: { ...infiniteAnimations.byLabel },
     audio: audioInspector ? audioInspector() : { state: 'uninitialized', voiceCount: 0 },
     violations: [...violations],
   };
@@ -138,6 +146,9 @@ export function installPerfWatchdog(): () => void {
       }
       if (intervals.count > 0) {
         pushViolation('background-interval', `${intervals.count} active (${Object.keys(intervals.byLabel).join(', ') || 'unknown'})`);
+      }
+      if (infiniteAnimations.count > 0) {
+        pushViolation('background-animation', `${infiniteAnimations.count} active (${Object.keys(infiniteAnimations.byLabel).join(', ') || 'unknown'})`);
       }
       const audio = audioInspector?.();
       if (audio?.state === 'running') {

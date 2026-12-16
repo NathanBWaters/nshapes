@@ -56,7 +56,7 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({ visible, allyName, ef
     const msg = CHEER_EMOTES[cheerCount % CHEER_EMOTES.length];
     setCheerCount(c => c + 1);
     setCheerFlash(msg);
-    onCheer?.('cheer');
+    onCheer?.(msg);
     if (effects && !reducedMotion) {
       cancelAnimation(cheerPop);
       cheerPop.value = withSequence(withTiming(1.08, { duration: 80, easing: EASE.enter }), withSpring(1, SPRING.snappy));

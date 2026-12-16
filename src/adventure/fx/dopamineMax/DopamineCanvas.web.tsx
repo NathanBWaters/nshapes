@@ -10,6 +10,7 @@
  */
 import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { useAppActive } from '@/hooks/useAppActive';
+import { registerFrameLoop } from '@/utils/perfWatchdog';
 import { effectiveCanvasSlow } from '../clock';
 import { DopamineParticleEngine } from './particleEngine';
 import { getCanvas2DSpriteCache } from './spriteAtlas';
@@ -111,6 +112,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
   const seenIdsRef = useRef<Set<string>>(new Set());
   const seenAllyIdsRef = useRef<Set<string>>(new Set());
   const rafIdRef = useRef<number | null>(null);
+  const unregRafRef = useRef<(() => void) | null>(null);
   const lastTsRef = useRef<number | null>(null);
   const dimsRef = useRef({ width, height, dpr: 1, pixelW: 1, pixelH: 1 });
   const canRunRef = useRef(canRun);
@@ -148,6 +150,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
+    }
+    if (unregRafRef.current) {
+      unregRafRef.current();
+      unregRafRef.current = null;
     }
     lastTsRef.current = null;
   }, []);
@@ -227,9 +233,26 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
       backendRef.current = getCanvas2DSpriteCache() ? 'canvas2d-atlas' : 'canvas2d-vector';
       engineRef.current?.setSoftwareFallbackCap(480);
       initSurfaces(dimsRef.current.width, dimsRef.current.height, 1);
+      if (engineRef.current) publishMetrics(engineRef.current, backendRef.current);
+    };
+    const onRestored = () => {
+      if (unmountedRef.current) return;
+      glFailedRef.current = false;
+      glRendererRef.current?.dispose(false);
+      glRendererRef.current = null;
+      const dpr = resolveCanvasDpr(dimsRef.current.width);
+      initSurfaces(dimsRef.current.width, dimsRef.current.height, dpr);
+      if (engineRef.current) {
+        engineRef.current.setSoftwareFallbackCap(backendRef.current === 'webgl2' ? null : 480);
+        publishMetrics(engineRef.current, backendRef.current);
+      }
     };
     glCanvas.addEventListener('webglcontextlost', onLost, false);
-    return () => { glCanvas.removeEventListener('webglcontextlost', onLost, false); };
+    glCanvas.addEventListener('webglcontextrestored', onRestored, false);
+    return () => {
+      glCanvas.removeEventListener('webglcontextlost', onLost, false);
+      glCanvas.removeEventListener('webglcontextrestored', onRestored, false);
+    };
   }, [active, reduced, initSurfaces, setGlCanvasVisible]);
 
   useEffect(() => {
@@ -293,6 +316,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
       const eng = engineRef.current;
       if (!canRunRef.current || !eng) {
         lastTsRef.current = null;
+        if (unregRafRef.current) {
+          unregRafRef.current();
+          unregRafRef.current = null;
+        }
         setCanvas2dVisible(false);
         setGlCanvasVisible(false);
         return;
@@ -361,6 +388,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
 
       if (eng.isIdle()) {
         lastTsRef.current = null;
+        if (unregRafRef.current) {
+          unregRafRef.current();
+          unregRafRef.current = null;
+        }
         if (glDirtyRef.current && glr && !glr.isContextLost()) {
           glr.clear(pixelW, pixelH);
           glDirtyRef.current = false;
@@ -377,6 +408,9 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
       rafIdRef.current = requestAnimationFrame(tick);
     };
 
+    if (!unregRafRef.current) {
+      unregRafRef.current = registerFrameLoop('dopamine-web-canvas');
+    }
     rafIdRef.current = requestAnimationFrame(tick);
   }, [bursts, allyVolleys, canRun, edgeBounce, initSurfaces, setCanvas2dVisible, setGlCanvasVisible]);
 

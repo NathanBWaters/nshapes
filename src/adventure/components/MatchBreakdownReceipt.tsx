@@ -155,7 +155,7 @@ export const MatchBreakdownRowList: React.FC<MatchBreakdownRowListProps> = ({ it
               accessibilityState={{ expanded: isOpen }}
               accessibilityLabel={`${item.label} ${item.value}${item.note ? `, ${item.note}` : ''}. Tap for details.`}
             >
-              <View style={[st.scoreChip, chipStyle]}><Text style={st.scoreChipText} numberOfLines={1}>{item.value}</Text></View>
+              <View style={[st.scoreChip, chipStyle]}><Text style={[st.scoreChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{item.value}</Text></View>
               <View style={st.rowTextCol}>
                 <Text style={[st.scoreLabel, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{item.label}</Text>
                 {!!item.note && <Text style={[st.scoreNote, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>{item.note}</Text>}
@@ -176,21 +176,24 @@ export const MatchBreakdownRowList: React.FC<MatchBreakdownRowListProps> = ({ it
 
 export interface MatchEquationBarProps { base: number; mult: number; bonus?: number; total: number; testID?: string }
 
-export const MatchEquationBar: React.FC<MatchEquationBarProps> = ({ base, mult, bonus = 0, total, testID }) => (
-  <View style={st.eqBar} testID={testID}>
-    <View style={[st.eqPill, st.scoreChipBase]}><Text style={st.eqPillText}>{fmtN(base)}</Text></View>
-    <Text style={st.eqOp}>×</Text>
-    <View style={[st.eqPill, st.scoreChipMult]}><Text style={st.eqPillText}>{fmtN(mult)}×</Text></View>
-    {bonus > 0 && (
-      <>
-        <Text style={st.eqOp}>+</Text>
-        <View style={[st.eqPill, st.scoreChipBonus]}><Text style={st.eqPillText}>+{fmtN(bonus)}</Text></View>
-      </>
-    )}
-    <Text style={st.eqOp}>=</Text>
-    <Text style={st.eqTotal}>{fmtN(total)} dmg</Text>
-  </View>
-);
+export const MatchEquationBar: React.FC<MatchEquationBarProps> = ({ base, mult, bonus = 0, total, testID }) => {
+  const textScale = useTextScale();
+  return (
+    <View style={st.eqBar} testID={testID}>
+      <View style={[st.eqPill, st.scoreChipBase]}><Text style={[st.eqPillText, { fontSize: scaleText(11, textScale) }]}>{fmtN(base)}</Text></View>
+      <Text style={[st.eqOp, { fontSize: scaleText(12, textScale) }]}>×</Text>
+      <View style={[st.eqPill, st.scoreChipMult]}><Text style={[st.eqPillText, { fontSize: scaleText(11, textScale) }]}>{fmtN(mult)}×</Text></View>
+      {bonus > 0 && (
+        <>
+          <Text style={[st.eqOp, { fontSize: scaleText(12, textScale) }]}>+</Text>
+          <View style={[st.eqPill, st.scoreChipBonus]}><Text style={[st.eqPillText, { fontSize: scaleText(11, textScale) }]}>+{fmtN(bonus)}</Text></View>
+        </>
+      )}
+      <Text style={[st.eqOp, { fontSize: scaleText(12, textScale) }]}>=</Text>
+      <Text style={[st.eqTotal, { fontSize: scaleText(13.5, textScale) }]}>{fmtN(total)} damage</Text>
+    </View>
+  );
+};
 
 export interface MatchBreakdownReceiptProps {
   title: string; ignition: SetIgnition; cards?: readonly FightLogCard[]; compactCards?: boolean; hideCards?: boolean;
@@ -205,6 +208,7 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
   title, ignition, cards, compactCards = false, hideCards = false, context,
   cardTestIdPrefix = 'match-card', rowTestIdPrefix = 'match-row', testID,
 }) => {
+  const textScale = useTextScale();
   const [openCard, setOpenCard] = useState<number | null>(null);
   const breakdown = useMemo(() => buildBalatroBreakdown(ignition), [ignition]);
   const rows = useMemo(() => breakdown.steps.map(stepToRow), [breakdown]);
@@ -257,10 +261,10 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                     <View style={[st.cardSlot, compactCards && st.cardSlotCompact]}>
                       <Card card={toCard(c, i)} onClick={() => {}} disabled isPaused />
                     </View>
-                    <Text style={[st.cardDmg, shownPts > 2 && st.cardDmgHot]} numberOfLines={1}>{fmtN(shownPts)} dmg</Text>
+                    <Text style={[st.cardDmg, shownPts > 2 && st.cardDmgHot, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{fmtN(shownPts)} damage</Text>
                     {crownW !== null && (
                       <View testID={`${cardTestIdPrefix}-weight-${i}`} style={[st.cardWeightPill, i === 2 && st.cardWeightPillCrown]}>
-                        <Text style={[st.cardWeightText, i === 2 && st.cardWeightTextCrown]} numberOfLines={1}>
+                        <Text style={[st.cardWeightText, i === 2 && st.cardWeightTextCrown, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
                           {`${i === 0 ? '1st' : i === 1 ? '2nd' : '3rd'} ×${fmtN(crownW)}`}
                         </Text>
                       </View>
@@ -268,7 +272,7 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                     {c.tags.length > 0 && (
                       <View style={st.cardTagsWrap}>
                         {c.tags.slice(0, 2).map(tag => (
-                          <View key={tag} style={st.cardTagPill}><Text style={st.cardTag} numberOfLines={1}>{tag}</Text></View>
+                          <View key={tag} style={st.cardTagPill}><Text style={[st.cardTag, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tag}</Text></View>
                         ))}
                       </View>
                     )}
@@ -276,18 +280,18 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                 );
               })}
             </View>
-            <Text style={st.cardTapHint}>{openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see why it scored that damage'}</Text>
+            <Text style={[st.cardTapHint, { fontSize: scaleText(11, textScale) }]}>{openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see why it scored that damage'}</Text>
             {cardInfo && (
               <BattleReveal revealKey={`${context.scopeKey ?? ignition.id}-card-${openCard}`} translateY={5} style={st.dropdownWrap} testID={`${cardTestIdPrefix}-detail-${openCard}`}>
                 <View style={bs.dashedBox}>
-                  <Text style={st.cardExplainTitle}>{cardInfo.title} · {fmtN(openCardShownPoints)} damage</Text>
-                  <Text style={st.cardExplainText}>{cardInfo.summary}</Text>
+                  <Text style={[st.cardExplainTitle, { fontSize: scaleText(12, textScale) }]}>{cardInfo.title} · {fmtN(openCardShownPoints)} damage</Text>
+                  <Text style={[st.cardExplainText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}>{cardInfo.summary}</Text>
                   {openCardCrownWeight !== null && openCard !== null && (
-                    <Text style={st.cardExplainBullet}>
+                    <Text style={[st.cardExplainBullet, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>
                       {`• Third-Card Crown (${openCard === 0 ? '1st' : openCard === 1 ? '2nd' : '3rd'} card tapped): ×${fmtN(openCardCrownWeight)} (${fmtN(cardInfo.points)} → ${fmtN(openCardShownPoints)} damage)`}
                     </Text>
                   )}
-                  {cardInfo.notes.map((n, ni) => <Text key={ni} style={st.cardExplainBullet}>• {n}</Text>)}
+                  {cardInfo.notes.map((n, ni) => <Text key={ni} style={[st.cardExplainBullet, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>• {n}</Text>)}
                 </View>
               </BattleReveal>
             )}
@@ -296,8 +300,8 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
         )}
 
         <View style={st.headRow}>
-          <PaperRibbon label={title} tone="cream" size="xs" notches="right" stitched style={st.titleRibbon} textStyle={st.sectionTitle} />
-          <Text style={st.tapHint} numberOfLines={1}>tap any item for details</Text>
+          <PaperRibbon label={title} tone="cream" size="xs" notches="right" stitched style={st.titleRibbon} textStyle={[st.sectionTitle, { fontSize: scaleText(11, textScale) }]} />
+          <Text style={[st.tapHint, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>tap any item for details</Text>
         </View>
         <MatchEquationBar base={breakdown.finalBase} mult={breakdown.finalMult} bonus={breakdown.finalBonus} total={breakdown.finalTotal} testID={testID ? `${testID}-equation` : undefined} />
         <MatchBreakdownRowList items={rows} context={context} scopeLabel="THIS MATCH" rowTestIdPrefix={rowTestIdPrefix} />
@@ -320,20 +324,20 @@ const st = StyleSheet.create({
   cardDmgHot: { color: PAPER.teal },
   cardWeightPill: { backgroundColor: PAPER.creamDeep, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.kraftRim },
   cardWeightPillCrown: { backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark },
-  cardWeightText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
+  cardWeightText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
   cardWeightTextCrown: { color: '#7D4E10' },
   cardTagsWrap: { alignItems: 'center', gap: 2, width: '100%' },
   cardTagPill: { backgroundColor: TONE.coinPale, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.goldDark, maxWidth: '100%' },
-  cardTag: { fontFamily: BODY_FONT, fontSize: 9, fontWeight: '800', color: INK, flexShrink: 1 },
-  cardTapHint: { fontFamily: BODY_FONT, fontSize: 10.5, color: PAPER.inkMuted, textAlign: 'center' },
+  cardTag: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK, flexShrink: 1 },
+  cardTapHint: { fontFamily: BODY_FONT, fontSize: 11, color: PAPER.inkMuted, textAlign: 'center' },
   cardExplainTitle: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   cardExplainText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 17, color: INK },
   cardExplainBullet: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 16, color: PAPER.inkMuted },
   ledgerDivider: { borderTopWidth: 1.2, borderStyle: 'dashed', borderTopColor: '#D6C4A6', marginTop: 4 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0 },
   titleRibbon: { flexShrink: 1, maxWidth: '64%' },
-  sectionTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: INK },
-  tapHint: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted },
+  sectionTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK },
+  tapHint: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   eqBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5, backgroundColor: PAPER.creamDeep, borderRadius: CARD_RADIUS, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.kraftDark, paddingHorizontal: 9, paddingVertical: 6.5 },
   eqPill: { borderRadius: CHIP_RADIUS, borderWidth: 1.25, borderColor: PAPER.ink, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center' },
   eqPillText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },

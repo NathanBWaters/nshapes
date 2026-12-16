@@ -1,5 +1,5 @@
 /**
- * Friend Rescue Modal: curated 3-friend picker + Golden Key cage-shatter celebration.
+ * Friend Rescue Modal: full scrollable friend picker + Golden Key cage-shatter celebration.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -22,6 +22,7 @@ import {
   ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS,
   exitMs, reducedMs, sampleArcPoint, sampleJumpArcY, staggerDelay, volumeScale,
 } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, FighterDef } from '../types';
 import { FIGHTER_RESCUE_BADGES, getFighter, sortLockedFightersByComplexity } from '../data/fighters';
@@ -32,8 +33,6 @@ import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
 import { FighterPassivesList } from './SharedCards';
 import { HubPlate, NO_INSETS, Rise, cancelAll, insetStitchStyle } from './storybookChrome';
 import { DARK, INK, PopIn } from './ui';
-
-export const RESCUE_OFFER_LIMIT = 3;
 
 const KEY_SLIDE_MS = MS.move;
 const KEY_TURN_AT = KEY_SLIDE_MS + OVERLAP.primaryMs;
@@ -59,7 +58,6 @@ const FriendRescueModal: React.FC<Props> = ({
   const [rescued, setRescued] = useState<CharacterName | null>(null);
   const [selected, setSelected] = useState<CharacterName | null>(null);
   const [cagedList, setCagedList] = useState<FighterDef[]>([]);
-  const [totalLockedCount, setTotalLockedCount] = useState(0);
   const rescuedRef = useRef(false);
   const closeFiredRef = useRef(false);
   const lastKeyDefRef = useRef<MapKeyDef | null>(keyDef);
@@ -70,9 +68,8 @@ const FriendRescueModal: React.FC<Props> = ({
     if (!openKeyId) return;
     rescuedRef.current = false; closeFiredRef.current = false;
     const orderedLocked = sortLockedFightersByComplexity(lockedFighters(save));
-    const offered = orderedLocked.slice(0, RESCUE_OFFER_LIMIT);
-    setTotalLockedCount(orderedLocked.length); setCagedList(offered);
-    setRescued(null); setSelected(offered[0]?.name ?? null);
+    setCagedList(orderedLocked);
+    setRescued(null); setSelected(orderedLocked[0]?.name ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKeyId]);
 
@@ -84,7 +81,7 @@ const FriendRescueModal: React.FC<Props> = ({
   useEffect(() => {
     if (!rendered && !openKeyId) {
       rescuedRef.current = false; closeFiredRef.current = false;
-      setRescued(null); setSelected(null); setCagedList([]); setTotalLockedCount(0);
+      setRescued(null); setSelected(null); setCagedList([]);
     }
   }, [rendered, openKeyId]);
 
@@ -122,7 +119,7 @@ const FriendRescueModal: React.FC<Props> = ({
                 />
               ) : (
                 <RescuePicker
-                  keyDef={activeKeyDef} caged={cagedList} totalLockedCount={totalLockedCount}
+                  keyDef={activeKeyDef} caged={cagedList}
                   selected={chosenFighter?.name ?? null} reduced={reduced} allowDefer={allowDefer} rewardStepLabel={rewardStepLabel}
                   onSelect={name => { sfx('click'); void selectionHaptic?.(); setSelected(name); }}
                   onConfirm={handleConfirmRescue}
@@ -140,6 +137,7 @@ const FriendRescueModal: React.FC<Props> = ({
 const RescuePickerCard: React.FC<{
   fighter: FighterDef; index: number; count: number; isSelected: boolean; reduced: boolean; onSelect: (name: CharacterName) => void;
 }> = ({ fighter: f, index, count, isSelected, reduced, onSelect }) => {
+  const textScale = useTextScale();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const pressed = useSharedValue(0);
   const lean = useSharedValue(isSelected ? 1 : 0);
@@ -177,23 +175,23 @@ const RescuePickerCard: React.FC<{
               </View>
               <View style={st.cardInfo}>
                 <View style={st.cardNameRow}>
-                  <Text style={st.cardName}>{f.name}</Text>
-                  {FIGHTER_RESCUE_BADGES[f.name] && <View style={st.rolePill}><Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text></View>}
-                  {isSelected && <View style={st.selectedPill}><Text style={st.selectedPillText}>PICKED</Text></View>}
+                  <Text style={[st.cardName, { fontSize: scaleText(16, textScale) }]}>{f.name}</Text>
+                  {FIGHTER_RESCUE_BADGES[f.name] && <View style={st.rolePill}><Text style={[st.rolePillText, { fontSize: scaleText(11, textScale) }]}>{FIGHTER_RESCUE_BADGES[f.name]}</Text></View>}
+                  {isSelected && <View style={st.selectedPill}><Text style={[st.selectedPillText, { fontSize: scaleText(11, textScale) }]}>PICKED</Text></View>}
                 </View>
-                <Text style={st.cardBlurb} testID={`rescue-summary-${f.name}`}>{f.summary}</Text>
+                <Text style={[st.cardBlurb, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.35) }]} testID={`rescue-summary-${f.name}`}>{f.summary}</Text>
               </View>
             </Pressable>
             <View style={st.detailsBar}>
               <TouchableOpacity
                 testID={`rescue-details-toggle-${f.name}`}
                 onPress={e => { e?.stopPropagation?.(); sfx('click'); setDetailsOpen(v => !v); }}
-                activeOpacity={0.78} hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+                activeOpacity={0.78} hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
                 accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }}
                 accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${f.name}`}
                 style={st.detailsToggleBtn}
               >
-                <Text style={st.detailsToggleText}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                <Text style={[st.detailsToggleText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
               </TouchableOpacity>
             </View>
             {detailsOpen && <FighterPassivesList fighter={f.name} compact itemTestIdPrefix="rescue-passive" />}
@@ -205,10 +203,11 @@ const RescuePickerCard: React.FC<{
 };
 
 const RescuePicker: React.FC<{
-  keyDef: MapKeyDef; caged: FighterDef[]; totalLockedCount: number; selected: CharacterName | null;
+  keyDef: MapKeyDef; caged: FighterDef[]; selected: CharacterName | null;
   reduced: boolean; allowDefer: boolean; rewardStepLabel?: string;
   onSelect: (name: CharacterName) => void; onConfirm: () => void; onLater: () => void;
-}> = ({ keyDef, caged, totalLockedCount, selected, reduced, allowDefer, rewardStepLabel, onSelect, onConfirm, onLater }) => {
+}> = ({ keyDef, caged, selected, reduced, allowDefer, rewardStepLabel, onSelect, onConfirm, onLater }) => {
+  const textScale = useTextScale();
   const { height: winH } = useWindowDimensions();
   const listMaxH = Math.max(140, Math.min(390, Math.round(winH * 0.44)));
   const chosen = caged.find(f => f.name === selected) ?? caged[0];
@@ -224,10 +223,8 @@ const RescuePicker: React.FC<{
   });
 
   const subtitle = caged.length === 1
-    ? 'Your last caged friend is waiting—unlock their cage!'
-    : totalLockedCount > caged.length
-      ? `Pick 1 of these ${caged.length} friends to free now — your next Golden Key reveals more (${totalLockedCount - caged.length} more still caged).`
-      : `Pick 1 of your last ${caged.length} caged friends to rescue right now.`;
+    ? 'Your last caged friend is waiting — unlock their cage!'
+    : `Pick any of your ${caged.length} caged friends to free right now!`;
 
   return (
     <View style={st.shrinkMax} testID="rescue-picker">
@@ -239,11 +236,11 @@ const RescuePicker: React.FC<{
           <Image source={NB3_ASSETS.mapIconKey} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: 40, height: 40 }} />
         </View>
         <PaperRibbon
-          tone="gold" size="xs" stitched style={st.headerRibbon} textStyle={st.headerRibbonText}
+          tone="gold" size="xs" stitched style={st.headerRibbon} textStyle={[st.headerRibbonText, { fontSize: scaleText(11, textScale) }]}
           label={rewardStepLabel ? `GOLDEN KEY · ${rewardStepLabel}` : `GOLDEN KEY · ${keyDef.location.toUpperCase()}`}
         />
-        <PaperTitle text="FREE A FRIEND!" size={23} color={PAPER.goldLight} outlineColor={PAPER.ink} extrudeColor={PAPER.corrugatedDark} outlineWidth={2.4} extrudeDepth={2.4} />
-        <Text style={st.subtitle}>{subtitle}</Text>
+        <PaperTitle text="FREE A FRIEND!" size={scaleText(23, textScale)} color={PAPER.goldLight} outlineColor={PAPER.ink} extrudeColor={PAPER.corrugatedDark} outlineWidth={2.4} extrudeDepth={2.4} />
+        <Text style={[st.subtitle, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.4) }]}>{subtitle}</Text>
       </View>
 
       <ScrollView style={[st.list, { maxHeight: listMaxH }]} contentContainerStyle={st.listContent} showsVerticalScrollIndicator={false}>
@@ -255,11 +252,11 @@ const RescuePicker: React.FC<{
       <View style={st.footer}>
         <StitchedButton testID="rescue-confirm-btn" onPress={onConfirm} variant="gold" size="md" fullWidth accessibilityLabel={chosen ? `Free ${chosen.name}` : 'Free friend'}>
           <GoldenKeyArt size={22} />
-          <Text numberOfLines={1} style={st.confirmBtnText}>{chosen ? `FREE ${chosen.name.toUpperCase()}!` : 'FREE FRIEND!'}</Text>
+          <Text numberOfLines={1} style={[st.confirmBtnText, { fontSize: scaleText(15, textScale) }]}>{chosen ? `FREE ${chosen.name.toUpperCase()}!` : 'FREE FRIEND!'}</Text>
         </StitchedButton>
         {allowDefer && (
           <TouchableOpacity testID="rescue-later-btn" onPress={onLater} activeOpacity={0.75} accessibilityRole="button" style={st.laterBtn}>
-            <Text style={st.laterBtnText}>Save key for later</Text>
+            <Text style={[st.laterBtnText, { fontSize: scaleText(12.5, textScale) }]}>Save key for later</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -288,6 +285,7 @@ const CageBarHalf: React.FC<{ side: 'left' | 'right'; barsT: SharedValue<number>
 const RescueCelebration: React.FC<{
   fighter: CharacterName; currentFighter: CharacterName; location: string; reduced: boolean; onUse: () => void; onKeep: () => void;
 }> = ({ fighter, currentFighter, location, reduced, onUse, onKeep }) => {
+  const textScale = useTextScale();
   const { height: winH } = useWindowDimensions();
   const celMaxH = Math.max(240, Math.round(winH * 0.86));
   const def = getFighter(fighter);
@@ -390,7 +388,7 @@ const RescueCelebration: React.FC<{
   return (
     <ScrollView style={{ maxHeight: celMaxH }} contentContainerStyle={st.celRoot} showsVerticalScrollIndicator={false} testID="rescue-celebration">
       <PaperRibbon
-        tone="gold" size="xs" stitched style={st.headerRibbon} textStyle={st.headerRibbonText}
+        tone="gold" size="xs" stitched style={st.headerRibbon} textStyle={[st.headerRibbonText, { fontSize: scaleText(11, textScale) }]}
         label={freed ? `FRIEND FREED · ${location.toUpperCase()}` : `GOLDEN KEY · ${location.toUpperCase()}`}
       />
       <View style={st.stage}>
@@ -411,15 +409,15 @@ const RescueCelebration: React.FC<{
       <View style={st.celHeadSlot}>
         {!reduced && (
           <Animated.View pointerEvents="none" style={[st.unlockingOverlay, unlockingStyle]}>
-            <Text style={st.celEyebrow}>UNLOCKING CAGE…</Text>
-            <Text style={st.celName}>{def.name}</Text>
-            <Text style={st.celBlurb}>{def.summary}</Text>
+            <Text style={[st.celEyebrow, { fontSize: scaleText(12, textScale) }]}>UNLOCKING CAGE…</Text>
+            <Text style={[st.celName, { fontSize: scaleText(25, textScale) }]}>{def.name}</Text>
+            <Text style={[st.celBlurb, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.4) }]}>{def.summary}</Text>
           </Animated.View>
         )}
         <Rise delay={reduced ? 0 : DETAIL_AT(0)} reduced={reduced} dy={12} style={st.celHead}>
-          <Text style={st.celEyebrow}>RESCUED!</Text>
-          <Text style={st.celName}>{def.name}</Text>
-          <Text style={st.celBlurb}>{def.summary}</Text>
+          <Text style={[st.celEyebrow, { fontSize: scaleText(12, textScale) }]}>RESCUED!</Text>
+          <Text style={[st.celName, { fontSize: scaleText(25, textScale) }]}>{def.name}</Text>
+          <Text style={[st.celBlurb, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.4) }]}>{def.summary}</Text>
         </Rise>
       </View>
 
@@ -432,14 +430,14 @@ const RescueCelebration: React.FC<{
           accessibilityLabel={`${celDetailsOpen ? 'Hide' : 'Show'} ability details for ${def.name}`}
           style={st.celDetailsToggleBtn}
         >
-          <Text style={st.celDetailsToggleText}>{celDetailsOpen ? 'Hide ability details ▴' : 'Ability details ▾'}</Text>
+          <Text style={[st.celDetailsToggleText, { fontSize: scaleText(11.5, textScale) }]}>{celDetailsOpen ? 'Hide ability details ▴' : 'Ability details ▾'}</Text>
         </TouchableOpacity>
         {celDetailsOpen && <FighterPassivesList fighter={fighter} style={st.celPassives} />}
       </Rise>
 
       <Rise delay={reduced ? OVERLAP.tertiaryMs : DETAIL_AT(2)} reduced={reduced} dy={12} style={st.celActions}>
-        <StitchedButton testID="rescue-use-fighter" onPress={onUse} variant="gold" size="md" fullWidth label={`PLAY AS ${def.name.toUpperCase()}!`} accessibilityLabel={`Play as ${def.name}`} textStyle={st.confirmBtnText} />
-        <StitchedButton testID="rescue-keep-fighter" onPress={onKeep} variant="dark" size="md" fullWidth label={`Keep ${currentFighter}`} textStyle={st.keepBtnText} />
+        <StitchedButton testID="rescue-use-fighter" onPress={onUse} variant="gold" size="md" fullWidth label={`PLAY AS ${def.name.toUpperCase()}!`} accessibilityLabel={`Play as ${def.name}`} textStyle={[st.confirmBtnText, { fontSize: scaleText(15, textScale) }]} />
+        <StitchedButton testID="rescue-keep-fighter" onPress={onKeep} variant="dark" size="md" fullWidth label={`Keep ${currentFighter}`} textStyle={[st.keepBtnText, { fontSize: scaleText(13.5, textScale) }]} />
       </Rise>
     </ScrollView>
   );
@@ -457,7 +455,7 @@ const st = StyleSheet.create({
   keyCrest: { width: 52, height: 52, borderRadius: 26, backgroundColor: PAPER.navySurface, borderWidth: 2, borderColor: PAPER.gold, alignItems: 'center', justifyContent: 'center', marginBottom: 2, ...PAPER_SHADOW.sm },
   keyCrestStitch: insetStitchStyle(3, 23, 'rgba(249, 223, 123, 0.55)'),
   headerRibbon: { alignSelf: 'center', maxWidth: '100%' },
-  headerRibbonText: { fontSize: 10, letterSpacing: 1 },
+  headerRibbonText: { fontSize: 11, letterSpacing: 1 },
   subtitle: { fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 12.5, fontWeight: '600', textAlign: 'center', lineHeight: 17.5, flexShrink: 1 },
   list: { flexGrow: 0, maxHeight: 400 },
   listContent: { padding: 12, gap: 10 },
@@ -472,18 +470,18 @@ const st = StyleSheet.create({
   cardNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   cardName: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 16, fontWeight: '900' },
   rolePill: { backgroundColor: PAPER.creamMuted, borderRadius: 5, borderWidth: 1, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1.5 },
-  rolePillText: { fontFamily: DISPLAY_FONT, color: PAPER.inkMuted, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.3 },
+  rolePillText: { fontFamily: DISPLAY_FONT, color: PAPER.inkMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
   selectedPill: { backgroundColor: PAPER.gold, borderRadius: 5, borderWidth: 1.5, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1 },
-  selectedPillText: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
+  selectedPillText: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   cardBlurb: { fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 12, fontWeight: '600', lineHeight: 16, flexShrink: 1 },
   detailsBar: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -2 },
-  detailsToggleBtn: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1.25, borderColor: '#D6C4A8', paddingHorizontal: 10, paddingVertical: 4, minHeight: 28, justifyContent: 'center' },
+  detailsToggleBtn: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1.25, borderColor: '#D6C4A8', paddingHorizontal: 10, paddingVertical: 4, minHeight: 32, justifyContent: 'center' },
   detailsToggleText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
-  celDetailsToggleBtn: { alignSelf: 'center', backgroundColor: 'rgba(255, 250, 238, 0.12)', borderRadius: 999, borderWidth: 1.25, borderColor: DARK.goldEdge(0.45), paddingHorizontal: 12, paddingVertical: 5 },
+  celDetailsToggleBtn: { alignSelf: 'center', backgroundColor: 'rgba(255, 250, 238, 0.12)', borderRadius: 999, borderWidth: 1.25, borderColor: DARK.goldEdge(0.45), paddingHorizontal: 14, paddingVertical: 8, minHeight: 44, justifyContent: 'center' },
   celDetailsToggleText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.goldLight },
   footer: { padding: 12, paddingBottom: 10, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: DARK.goldEdge(0.32), backgroundColor: 'rgba(18, 28, 38, 0.62)', gap: 4 },
   confirmBtnText: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 15, fontWeight: '900', letterSpacing: 1, flexShrink: 1 },
-  laterBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 40, paddingVertical: 6 },
+  laterBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingVertical: 6 },
   laterBtnText: { fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 12.5, fontWeight: '700' },
   celRoot: { alignItems: 'center', paddingHorizontal: 18, paddingTop: 18, paddingBottom: 16, gap: 12 },
   stage: { width: 176, height: 184, alignItems: 'center', justifyContent: 'center', marginVertical: 12, position: 'relative' },

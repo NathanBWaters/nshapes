@@ -6,7 +6,9 @@ import {
   DIRECTOR_VIDEO_HEIGHT, DIRECTOR_VIDEO_WIDTH, normalizeDirectorDuration, type DirectorDurationSec,
   type DirectorJobCreateResponse, type DirectorJobStage, type DirectorJobStatus, type DirectorRenderRequest,
 } from '../director/protocol';
-import { isAbortError, makeAbortError, readResponseErrorMessage, resolveRendererEndpoint } from './delivery';
+import { ensureSocialProfile } from './client';
+import { canDeliverVideoOnPlatform, isAbortError, makeAbortError, readResponseErrorMessage, resolveRendererEndpoint } from './delivery';
+import { SocialProfileStorage } from './profile';
 import { deliverVideoBlob, type HighlightVideoResult } from './videoCapture';
 
 export const DIRECTOR_DEFAULT_POLL_INTERVAL_MS = 1200;
@@ -14,7 +16,7 @@ const DIRECTOR_DEFAULT_MAX_WAIT_MS = 10 * 60 * 1000;
 const MAX_CONSECUTIVE_POLL_ERRORS = 3;
 
 export interface DirectorRenderClientOptions {
-  rendererUrl?: string | null; serverBaseUrl?: string | null; fileBaseName?: string;
+  rendererUrl?: string | null; serverBaseUrl?: string | null; authToken?: string | null; fileBaseName?: string;
   skipDelivery?: boolean; onProgress?: (job: DirectorJobStatus) => void;
   pollIntervalMs?: number; maxWaitMs?: number; signal?: AbortSignal;
   fetchImpl?: typeof fetch; sleepImpl?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -49,11 +51,15 @@ export function resolveDirectorSubUrl(
   const fallback = `${cleanJobsBase}/${encodeURIComponent(fallbackJobId)}${suffix}`;
   const trimmed = returnedUrl?.trim();
   if (!trimmed) return fallback;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
   try {
-    const origin = new URL(cleanJobsBase).origin;
-    if (cleanJobsBase.endsWith('/social/director/jobs') && trimmed.startsWith('/director/jobs/')) return `${origin}/social${trimmed}`;
-    return new URL(trimmed, `${origin}/`).toString();
+    const baseOrigin = new URL(cleanJobsBase).origin;
+    if (/^https?:\/\//i.test(trimmed)) {
+      const target = new URL(trimmed);
+      return target.origin === baseOrigin ? target.toString() : fallback;
+    }
+    if (cleanJobsBase.endsWith('/social/director/jobs') && trimmed.startsWith('/director/jobs/')) return `${baseOrigin}/social${trimmed}`;
+    const resolved = new URL(trimmed, `${baseOrigin}/`);
+    return resolved.origin === baseOrigin ? resolved.toString() : fallback;
   } catch { return fallback; }
 }
 
@@ -99,6 +105,9 @@ export async function renderAndDeliverDirectorsCut(
   request: DirectorRenderRequest, options: DirectorRenderClientOptions = {},
 ): Promise<DirectorRenderClientResult> {
   if (options.signal?.aborted) return dirResult('cancelled', "Director's Cut cancelled.");
+  if (!options.skipDelivery && !canDeliverVideoOnPlatform()) {
+    return dirResult('unsupported', "Director's Cut MP4 download is available on Web — use Share Link to share this replay on mobile.");
+  }
   const fetcher = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetcher !== 'function') return dirResult('unsupported', "Director's Cut needs an internet connection on this device.");
 
@@ -109,9 +118,16 @@ export async function renderAndDeliverDirectorsCut(
   const jobsEndpoint = resolveDirectorJobsEndpoint(options);
   const fileBaseName = options.fileBaseName ?? `trioevo-directors-cut-${request.replayId ?? request.build?.levelId ?? request.mode ?? 'run'}-${durationSec}s`;
 
+  let token = options.authToken?.trim() || SocialProfileStorage.load()?.token || null;
+  if (!token && !options.fetchImpl) {
+    const ensured = await ensureSocialProfile(request.build?.fighter, undefined, { serverBaseUrl: options.serverBaseUrl }).catch(() => null);
+    token = ensured?.token ?? null;
+  }
+  const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
   const createdFetch = await safeDirectorFetch(
     fetcher, jobsEndpoint,
-    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...request, durationSec }) },
+    { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders }, body: JSON.stringify({ ...request, durationSec }) },
     options.signal, "Could not reach Director's Cut renderer",
   );
   if (!createdFetch.ok) return createdFetch.result;

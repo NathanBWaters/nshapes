@@ -25,20 +25,18 @@ export const MapTiltShiftLens: React.FC<MapTiltShiftLensProps> = memo(function M
         <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="map-ts-top" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#FAF5E6" stopOpacity={0.38} />
-              <Stop offset="0.38" stopColor="#F5EEDB" stopOpacity={0.18} />
-              <Stop offset="0.72" stopColor="#F5EEDB" stopOpacity={0.05} />
+              <Stop offset="0" stopColor="#FAF5E6" stopOpacity={0.12} />
+              <Stop offset="0.55" stopColor="#F5EEDB" stopOpacity={0.04} />
               <Stop offset="1" stopColor="#F5EEDB" stopOpacity={0} />
             </LinearGradient>
             <LinearGradient id="map-ts-bot" x1="0" y1="1" x2="0" y2="0">
-              <Stop offset="0" stopColor="#263618" stopOpacity={0.30} />
-              <Stop offset="0.38" stopColor="#263618" stopOpacity={0.14} />
-              <Stop offset="0.72" stopColor="#263618" stopOpacity={0.04} />
+              <Stop offset="0" stopColor="#263618" stopOpacity={0.1} />
+              <Stop offset="0.55" stopColor="#263618" stopOpacity={0.03} />
               <Stop offset="1" stopColor="#263618" stopOpacity={0} />
             </LinearGradient>
           </Defs>
-          <Rect x={0} y={0} width={100} height={compact ? 22 : 28} fill="url(#map-ts-top)" />
-          <Rect x={0} y={compact ? 79 : 74} width={100} height={compact ? 21 : 26} fill="url(#map-ts-bot)" />
+          <Rect x={0} y={0} width={100} height={compact ? 8 : 11} fill="url(#map-ts-top)" />
+          <Rect x={0} y={compact ? 92 : 90} width={100} height={compact ? 8 : 10} fill="url(#map-ts-bot)" />
         </Svg>
       )}
     </View>

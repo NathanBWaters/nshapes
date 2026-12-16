@@ -1,7 +1,7 @@
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { getPerfSnapshot, resetPerfViolations } from '@/utils/perfWatchdog';
 import { CoopClient, checkCoopServerHealth, createCoopRoom, type CoopWebSocketLike } from '@/coop/client';
-import { buildCoopWsUrl, resolveCoopServerConfig } from '@/coop/config';
+import { buildCoopWsUrl, isTrustedCoopServerOrigin, resolveCoopServerConfig } from '@/coop/config';
 import { COOP_CODE_ALPHABET, COOP_MAX_BOSS_HP, COOP_MAX_SINGLE_HIT_DAMAGE, createEmptySynergyCounters, generateRoomCode, isStrictRoomCode, normalizeRoomCode, parseClientMessage, parseServerMessage, type CoopRoomSnapshot, type CoopServerMessage } from '@/coop/protocol';
 
 class MockWebSocket implements CoopWebSocketLike {
@@ -39,8 +39,18 @@ describe('Co-Op protocol validators & room codes', () => {
     }
   });
 
-  it('normalizes valid 4-char codes and rejects malformed ones', () => {
-    expect([normalizeRoomCode(' fox7 '), normalizeRoomCode('k7-np'), normalizeRoomCode('AB'), normalizeRoomCode('ABCDE'), normalizeRoomCode(null)]).toEqual(['FOX7', 'K7NP', null, null, null]);
+  it('normalizes valid 4-char codes and strictly rejects malformed or ambiguous (0/1/I/O) codes', () => {
+    expect([
+      normalizeRoomCode(' fx7p '),
+      normalizeRoomCode('k7-np'),
+      normalizeRoomCode('AB'),
+      normalizeRoomCode('ABCDE'),
+      normalizeRoomCode(null),
+      normalizeRoomCode('FOX7'),
+      normalizeRoomCode('ASH1'),
+      normalizeRoomCode('0ABC'),
+      normalizeRoomCode('I234'),
+    ]).toEqual(['FX7P', 'K7NP', null, null, null, null, null, null, null]);
   });
 
   it('validates and clamps client messages safely', () => {
@@ -59,16 +69,26 @@ describe('Co-Op protocol validators & room codes', () => {
 });
 
 describe('Co-Op server URL config resolution', () => {
-  it('prioritizes explicit > query > env > local dev fallback', () => {
+  it('prioritizes explicit > query > env > local dev fallback and allowlists ?coopServer= origins (#9)', () => {
     expect(resolveCoopServerConfig({ explicitServerUrl: 'wss://coop.example.com/v1/', querySearch: '?coopServer=http://127.0.0.1:9999', envUrl: 'https://env.example.com' })).toEqual({ httpBaseUrl: 'https://coop.example.com/v1', wsBaseUrl: 'wss://coop.example.com/v1', source: 'explicit' });
     expect(resolveCoopServerConfig({ querySearch: '?mode=summit&coop=FOX7&coopServer=http://127.0.0.1:8787', envUrl: 'https://env.example.com' })).toEqual({ httpBaseUrl: 'http://127.0.0.1:8787', wsBaseUrl: 'ws://127.0.0.1:8787', source: 'query' });
     expect(resolveCoopServerConfig({ querySearch: '', envUrl: 'wss://trioevo-coop.workers.dev' })).toEqual({ httpBaseUrl: 'https://trioevo-coop.workers.dev', wsBaseUrl: 'wss://trioevo-coop.workers.dev', source: 'env' });
     expect(resolveCoopServerConfig({ querySearch: '', envUrl: '' })).toEqual({ httpBaseUrl: 'https://api.trioevo.com', wsBaseUrl: 'wss://api.trioevo.com', source: 'default' });
+
+    // #9: Reject untrusted attacker query origins and disallow localhost when not in dev
+    expect(isTrustedCoopServerOrigin('https://api.trioevo.com', false)).toBe(true);
+    expect(isTrustedCoopServerOrigin('https://attacker.example', true)).toBe(false);
+    expect(isTrustedCoopServerOrigin('http://127.0.0.1:8787', false)).toBe(false);
+    expect(isTrustedCoopServerOrigin('http://127.0.0.1:8787', true)).toBe(true);
+    expect(isTrustedCoopServerOrigin('https://user:pass@api.trioevo.com', true)).toBe(false);
+    expect(resolveCoopServerConfig({ querySearch: '?coopServer=https://evil.attacker.tld', envUrl: '' })).toEqual({
+      httpBaseUrl: 'https://api.trioevo.com', wsBaseUrl: 'wss://api.trioevo.com', source: 'default',
+    });
   });
 
   it('builds encoded WebSocket room URLs', () => {
-    const wsUrl = buildCoopWsUrl(resolveCoopServerConfig({ explicitServerUrl: 'http://127.0.0.1:8787' }), { code: 'fox7', playerId: 'p_host', name: 'Sly Fox', fighter: 'Sly Fox', sessionToken: 'tok-abc' });
-    for (const part of ['ws://127.0.0.1:8787/room/FOX7/ws?', 'playerId=p_host', 'name=Sly+Fox', 'fighter=Sly+Fox', 'sessionToken=tok-abc']) expect(wsUrl).toContain(part);
+    const wsUrl = buildCoopWsUrl(resolveCoopServerConfig({ explicitServerUrl: 'http://127.0.0.1:8787' }), { code: 'k7np', playerId: 'p_host', name: 'Sly Fox', fighter: 'Sly Fox', sessionToken: 'tok-abc' });
+    for (const part of ['ws://127.0.0.1:8787/room/K7NP/ws?', 'playerId=p_host', 'name=Sly+Fox', 'fighter=Sly+Fox', 'sessionToken=tok-abc']) expect(wsUrl).toContain(part);
   });
 });
 
@@ -146,5 +166,73 @@ describe('CoopClient HTTP helpers, reconnect/snapshot flow, and lifecycle guardr
     expect(getPerfSnapshot().activeIntervals).toBe(1);
     client.dispose();
     expect([getPerfSnapshot().activeIntervals, getPerfSnapshot().violations.length]).toEqual([0, 0]);
+  });
+
+  it('[#65] pong-timeout watchdog tears down half-open socket when pong never arrives and resets when pong is received', () => {
+    const client = new CoopClient({
+      serverUrl: 'http://127.0.0.1:8787', playerId: 'host-1', name: 'Tabby', fighter: 'Orange Tabby',
+      heartbeatMs: 4000, pongTimeoutMs: 1500, baseReconnectDelayMs: 500, WebSocketImpl: MockWebSocket,
+    });
+    const statuses: string[] = [];
+    client.onStatusChange(st => statuses.push(st));
+
+    client.connect('K7NP');
+    const ws1 = MockWebSocket.instances[0];
+    ws1.simulateOpen();
+
+    // First heartbeat: server replies 'pong' within pongTimeoutMs -> socket stays healthy
+    jest.advanceTimersByTime(4000);
+    expect(ws1.sent).toContain('ping');
+    ws1.simulateMessage('pong');
+    jest.advanceTimersByTime(2000);
+    expect(ws1.closedWith).toBeNull();
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    // Second heartbeat: server goes silent -> watchdog fires at pongTimeoutMs and schedules reconnect
+    jest.advanceTimersByTime(2000);
+    expect(ws1.sent.filter(s => s === 'ping')).toHaveLength(2);
+    jest.advanceTimersByTime(1500);
+    expect(ws1.closedWith).toEqual({ code: 4008, reason: 'heartbeat_timeout' });
+    expect(statuses).toContain('reconnecting');
+    jest.advanceTimersByTime(600);
+    expect(MockWebSocket.instances).toHaveLength(2);
+    client.dispose();
+  });
+
+  it('[#10, #63, #99] handles 4006 UNAUTHORIZED_RECONNECT without reconnecting, sends LEAVE_FIGHT, and strips legacy skillNodes', () => {
+    const client = new CoopClient({
+      serverUrl: 'http://127.0.0.1:8787', playerId: 'host-1', name: 'Tabby', fighter: 'Orange Tabby',
+      WebSocketImpl: MockWebSocket,
+    });
+    const statuses: { st: string; detail?: string }[] = [];
+    client.onStatusChange((st, detail) => statuses.push({ st, detail }));
+
+    client.connect('K7NP');
+    const ws1 = MockWebSocket.instances[0];
+    ws1.simulateOpen();
+    expect(client.leaveFight()).toBe(true);
+    expect(JSON.parse(ws1.sent[ws1.sent.length - 1])).toEqual({ type: 'LEAVE_FIGHT' });
+
+    ws1.simulateClose(4006, 'UNAUTHORIZED_RECONNECT');
+    expect(statuses[statuses.length - 1]).toMatchObject({ st: 'error' });
+    expect(statuses[statuses.length - 1].detail).toMatch(/session token/i);
+    jest.advanceTimersByTime(10_000);
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    // #99: dead skillNodes field is stripped from parsed build state
+    const parsedSync = parseClientMessage({
+      type: 'SYNC_PLAYER_STATE',
+      build: {
+        fighter: 'Orange Tabby',
+        weapons: ['blast-powder'],
+        weaponLevels: { 'blast-powder': 2 },
+        skillNodes: ['legacy-node-1', 'legacy-node-2'],
+      },
+    });
+    expect(parsedSync?.type).toBe('SYNC_PLAYER_STATE');
+    if (parsedSync?.type === 'SYNC_PLAYER_STATE') {
+      expect('skillNodes' in (parsedSync.build as unknown as Record<string, unknown>)).toBe(false);
+    }
+    client.dispose();
   });
 });

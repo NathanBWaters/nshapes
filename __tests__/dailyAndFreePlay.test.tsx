@@ -146,7 +146,7 @@ describe('[TP-19] Daily Seeds, Starfall Summit Daily Mutators, Share Cards & URL
         expect(run.dailyDate).toBe('2026-11-26');
         expect(run.dailyMutatorId).toBe(mut.id);
         if (mut.id === 'catalyst_surge') {
-          expect(run.extraEvolutionDurationMs).toBe(6000);
+          expect(run.extraEvolutionDurationMs).toBe(0);
           expect(run.extraEvolutionChargeBonus).toBe(0);
         }
         if (mut.id === 'gamble_mastery') {
@@ -242,9 +242,9 @@ describe('[TP-19] Daily Seeds, Starfall Summit Daily Mutators, Share Cards & URL
 
       expect(winA10.rating).toBeGreaterThan(winA0.rating);
       expect(winA0.rating).toBeGreaterThan(earlyLoss.rating);
-      expect(winA0.percentile).toBeGreaterThan(earlyLoss.percentile);
+      expect(winA0.tierProgress).toBeGreaterThan(earlyLoss.tierProgress);
       expect(winA0.framingLine).toContain('Summit Rating:');
-      expect(winA0.framingLine).toContain('outscored ~');
+      expect(winA0.framingLine).not.toMatch(/outscored/i);
       expect(winA0.framingLine).not.toMatch(/Rank #/i);
 
       const run = {
@@ -279,6 +279,14 @@ describe('[TP-19] Daily Seeds, Starfall Summit Daily Mutators, Share Cards & URL
       });
       expect(advShare).toContain('★★★');
       expect(advShare).toContain('?mode=adventure&level=2-4&seed=4242');
+
+      // #100: Adventure share cards preserve 4★, 5★, and 12★ without clamping down to 3★
+      const fourStar = formatAdventureShareCard({ levelId: '2-5', levelName: 'Challenge Stage', stars: 4, biggestHit: 400, dpm: 900, seed: 101 });
+      const fiveStar = formatAdventureShareCard({ levelId: '2-5', levelName: 'Challenge Stage', stars: 5, biggestHit: 600, dpm: 1200, seed: 101 });
+      const twelveStar = formatAdventureShareCard({ levelId: '5-5', levelName: 'Final Apex', stars: 12, biggestHit: 9000, dpm: 4500, seed: 101 });
+      expect(fourStar).toContain('4★');
+      expect(fiveStar).toContain('5★');
+      expect(twelveStar).toContain('12★');
 
       // Bug #11: 9-row Act 1 share-card emoji track, Endless Act 2 rating bonus, & zero stale Set(s) copy
       const floor8LossRun = { ...run, act: 1, floor: 8, endless: false, stats: { ...run.stats, floorsCleared: 7 } };

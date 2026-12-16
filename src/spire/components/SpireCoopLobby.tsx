@@ -200,6 +200,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   };
 
   const normalizedInput = normalizeCoopRoomCode(joinInput);
+  const hasAmbiguousCodeChar = /[01IO]/i.test(joinInput);
   const busyConnecting = connectionState === 'creating' || connectionState === 'connecting';
   const connStyle = CONNECTION_BADGE[connectionState];
   const localReady = Boolean(localPlayer?.ready);
@@ -280,7 +281,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   testID="coop-join-input"
                   value={joinInput}
                   onChangeText={val => setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
-                  placeholder="FOX7"
+                  placeholder="K7NP"
                   placeholderTextColor={PAPER.inkSoft}
                   autoCapitalize="characters"
                   autoCorrect={false}
@@ -298,6 +299,9 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   style={spireUiStyles.flexOne}
                 />
               </View>
+              {hasAmbiguousCodeChar ? (
+                <Text testID="coop-code-hint" style={st.codeHint}>Room codes never use 0, 1, I, or O.</Text>
+              ) : null}
             </View>
           ) : (
             <View style={st.roomWrap}>
@@ -473,6 +477,7 @@ const st = StyleSheet.create({
   dividerLine: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
   dividerText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: PAPER.inkMuted },
   joinRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  codeHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.crimsonDark, textAlign: 'center' },
   codeInput: { width: 108, height: 46, borderRadius: 9, borderWidth: 2, borderColor: PAPER.kraftRim, backgroundColor: PAPER.creamDeep, fontFamily: MONO_FONT, fontSize: 18, fontWeight: '900', letterSpacing: 3, color: PAPER.ink, textAlign: 'center', paddingHorizontal: 8 },
   roomWrap: { gap: 10 },
   codeTapeHost: { position: 'relative', paddingTop: 6 },

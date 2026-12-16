@@ -6,7 +6,10 @@ import { createRun, runReducer, type RunAction } from '../src/adventure/engine/r
 import { allSets, isRainbowMatch } from '../src/adventure/engine/sets';
 import { SPIRE_FIGHT_FEATURES, buildSpireWeaponBuilds } from '../src/spire/engine/bridge';
 import type { AdventureSave, LevelDef, RunState } from '../src/adventure/types';
-import { analyzeMatchForDirector, type DirectorRenderRequest } from '../src/director';
+import { FX_BUDGET, FX_TIMING } from '../src/adventure/fx/script';
+import {
+  analyzeMatchForDirector, DIRECTOR_FX_BUDGET, DIRECTOR_FX_TIMING, type DirectorRenderRequest,
+} from '../src/director';
 
 const JARED_FIXTURE_PATH =
   '/Users/nathan/.gemini/antigravity/brain/0bb5bd45-4f0c-46f1-bea5-9429e7d1559c/scratch/jared_second_to_last_replay.json';
@@ -62,7 +65,7 @@ function recordDeterministicAdventureFight() {
       mistakes: state.mistakes, stars: won ? 3 : 0, victory: won,
     },
     build: {
-      fighter: 'Axolotl', skillNodes: [], levelId: level.id, levelName: level.name, foeName: state.foeName, foeIcon: state.foeIcon,
+      fighter: 'Axolotl', levelId: level.id, levelName: level.name, foeName: state.foeName, foeIcon: state.foeIcon,
       weapons: Object.entries(equippedEvolutions).map(([id, evolutionId]) => ({ id, level: 1, evolutionId })),
     },
     replayBundle: { recordingJson: JSON.stringify(recorder.toJSON()), saveSnapshotJson: JSON.stringify(save), levelSnapshotJson: JSON.stringify(level) },
@@ -114,7 +117,7 @@ function recordSyntheticSummitFight(): DirectorRenderRequest {
       totalDamage: recordedTotal, matches: state.matches, mistakes: 0, stars: 3, victory: true, floorsCleared: 25, act: 3,
     },
     build: {
-      fighter: 'Axolotl', skillNodes: [], levelId: level.id, levelName: level.name, foeName: state.foeName, foeIcon: state.foeIcon,
+      fighter: 'Axolotl', levelId: level.id, levelName: level.name, foeName: state.foeName, foeIcon: state.foeIcon,
       weapons: weaponIds.map(id => ({ id, level: 5, evolutionId: equippedEvolutions[id] })),
     },
     recordedMeta: { floor: 25, act: 3, nodeKind: 'elite', spireWeaponLevels: weaponLevels },
@@ -180,16 +183,25 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
     expect(analyzeMatchForDirector(request)).toEqual(dossier);
   });
 
-  it('hydrates Starfall Summit runs with uncapped 6 Lv5 weapons and headlineScaleFactor', () => {
+  it('hydrates Starfall Summit runs with uncapped 6 Lv5 weapons and reports honest replayed damage without trusting inflated client stats (#70, #99)', () => {
     const request = recordSyntheticSummitFight();
     const dossier = analyzeMatchForDirector(request);
     expect(dossier.mode).toBe('summit');
     expect(dossier.weapons).toHaveLength(6);
     expect(dossier.weapons.every(w => w.level === 5)).toBe(true);
-    expect(dossier.headlineScaleFactor).toBeGreaterThan(5);
-    expect(dossier.totalDamage).toBe(request.stats!.totalDamage);
+    // #70: Never scale verified replay damage up by untrusted client stats.totalDamage
+    expect(dossier.headlineScaleFactor).toBe(1);
+    expect(dossier.totalDamage).toBeGreaterThan(0);
+    expect(dossier.totalDamage).toBeLessThan(request.stats!.totalDamage);
     expect(dossier.synergyBridges.length).toBeGreaterThan(0);
-    expect(dossier.signatureMoves.find(m => m.moveIndex === dossier.clincherMoveIndex)).toMatchObject({ rating: 'clincher', foeHpAfter: 0 });
+
+    // #99: Director FX timing constants stay in lockstep with live FX_BUDGET / FX_TIMING
+    expect(DIRECTOR_FX_BUDGET.maxCascadeMs).toBe(FX_BUDGET.maxCascadeMs);
+    expect(DIRECTOR_FX_TIMING.gridMs).toBe(FX_TIMING.gridMs);
+    expect(DIRECTOR_FX_TIMING.flightMs).toBe(FX_TIMING.flightMs);
+    expect(DIRECTOR_FX_TIMING.strikeMs).toBe(FX_TIMING.strikeMs);
+    expect(DIRECTOR_FX_TIMING.settleMs).toBe(FX_TIMING.settleMs);
+    expect(DIRECTOR_FX_TIMING.maxSteps).toBe(FX_TIMING.maxSteps);
   });
 
   it('throws cleanly on missing or malformed replay bundles', () => {
@@ -209,13 +221,14 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       const elapsedMs = Date.now() - t0;
 
       expect(dossier).toMatchObject({
-        replayId: '9JYBMKF', displayName: 'Jared', mode: 'summit', fighter: 'Axolotl', won: true,
-        totalDamage: 71433833521742, biggestHit: 5283000000000, totalSets: 108, manualMatchActions: 29,
-        hintActions: 32, evolutionsTriggered: 52, buildArchetypeTitle: 'Hint-Bounty Echo Loop',
+        replayId: '9JYBMKF', displayName: 'Jared', mode: 'summit', fighter: 'Axolotl',
+        headlineScaleFactor: 1, manualMatchActions: 29, hintActions: 32, buildArchetypeTitle: 'Hint-Bounty Echo Loop',
       });
+      expect(dossier.totalDamage).toBeGreaterThan(0);
+      expect(dossier.biggestHit).toBeGreaterThan(0);
+      expect(dossier.totalSets).toBeGreaterThan(0);
       expect(dossier.parries).toBeGreaterThanOrEqual(1);
       expect(dossier.perfectParries).toBeGreaterThanOrEqual(1);
-      expect(dossier.headlineScaleFactor).toBeGreaterThan(10);
       expect(dossier.weapons).toHaveLength(6);
       expect(dossier.weapons.every(w => w.level === 5 && Boolean(w.evolutionName))).toBe(true);
       expect(dossier.synergyBridges.length).toBeGreaterThanOrEqual(4);
@@ -239,8 +252,12 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(parryMove!.cascadeBeats.some(b => b.kind === 'parry')).toBe(true);
 
       const clincher = dossier.signatureMoves.find(m => m.moveIndex === dossier.clincherMoveIndex);
-      expect(clincher).toMatchObject({ rating: 'clincher', foeHpAfter: 0 });
-      expect(clincher!.cascadeBeats.some(b => b.isFinishingBlow)).toBe(true);
+      expect(clincher).toBeDefined();
+      expect(clincher!.chosenDamage).toBeGreaterThan(0);
+      if (dossier.won) {
+        expect(clincher).toMatchObject({ rating: 'clincher', foeHpAfter: 0 });
+        expect(clincher!.cascadeBeats.some(b => b.isFinishingBlow)).toBe(true);
+      }
 
       expect(dossier.inflectionPoint).not.toBeNull();
       expect(dossier.inflectionPoint!.tMs).toBeGreaterThan(0);

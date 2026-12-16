@@ -20,13 +20,16 @@ const BAND_OWNED: ReadonlySet<SoundCategory> = new Set([
   'matchValid', 'matchInvalid', 'explosion', 'laser', 'ricochet', 'click',
 ]);
 
-let audioEnabled = true;
+let sfxActive = true;
+const syncSfxFlag = (enabled: boolean) => {
+  sfxActive = enabled;
+  if (typeof setSfxEnabled === 'function') setSfxEnabled(enabled);
+};
 
 try {
-  audioEnabled = SettingsStorage.getSoundEnabled();
-  if (typeof setSfxEnabled === 'function') setSfxEnabled(audioEnabled);
+  syncSfxFlag(SettingsStorage.getSoundEnabled());
 } catch {
-  audioEnabled = true;
+  syncSfxFlag(true);
 }
 
 try {
@@ -35,11 +38,7 @@ try {
   }
 } catch { /* default music flag stays true */ }
 
-SoundStorage?.subscribe?.(enabled => {
-  audioEnabled = enabled;
-  if (typeof setSfxEnabled === 'function') setSfxEnabled(enabled);
-});
-
+SoundStorage?.subscribe?.(syncSfxFlag);
 MusicStorage?.subscribe?.(enabled => {
   if (typeof setMusicEnabled === 'function') setMusicEnabled(enabled);
 });
@@ -52,7 +51,7 @@ export const playSelect = (selectedCount: number): void => {
     else band.deselect();
     return;
   }
-  if (audioEnabled) void playSound('click');
+  if (sfxActive) void playSound('click');
 };
 
 export const initAudio = async (): Promise<void> => {
@@ -70,24 +69,23 @@ export const initAudio = async (): Promise<void> => {
 };
 
 export const playSound = async (category: SoundCategory): Promise<void> => {
-  if (!audioEnabled || !getIsAppActive()) return;
+  if (!sfxActive || !getIsAppActive()) return;
   if (band.inFight && BAND_OWNED.has(category)) return;
   if (isChipReady()) sfx(CHIP_SFX[category]);
 };
 
 export const playLinkBurst = (count = 1): void => {
-  if (!audioEnabled || !getIsAppActive() || band.inFight) return;
+  if (!sfxActive || !getIsAppActive() || band.inFight) return;
   if (typeof band?.cue === 'function') band.cue('linkBurst', { amount: count });
 };
 
 export const playCardDealing = (count: number, delayMs = 50): void => {
-  if (!audioEnabled || !isChipReady()) return;
+  if (!sfxActive || !isChipReady()) return;
   for (let i = 0; i < Math.min(count, 8); i++) {
     setTimeout(() => { void playSound('cardSlide'); }, i * delayMs);
   }
 };
 
 export const setAudioEnabled = (enabled: boolean): void => {
-  audioEnabled = enabled;
-  if (typeof setSfxEnabled === 'function') setSfxEnabled(enabled);
+  syncSfxFlag(enabled);
 };

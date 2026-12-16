@@ -158,30 +158,22 @@ export const applyParryWindowBonus = (d: Draft, pct: number): void => {
 };
 
 /**
- * Deterministically pick where this enemy attack's golden Perfect Parry sweet-spot sits
- * along the wind-up bar: centered closer to the middle (~38%–72%) and varied on every
- * attack without mutating card-deal RNG so seeded replays stay 100% deterministic.
+ * Compute the clutch final golden Perfect Parry sweet-spot along the wind-up bar:
+ * anchored cleanly to the final `[1 - widthFrac, 1]` window (matching `data/parry.ts`
+ * "Final golden window" and `bot.ts` clutch timing).
  */
 export const pickPerfectWindowRange = (
   windupMs: number,
   perfectWindowMs: number,
-  seedBits: number,
-  attackIndex: number
+  _seedBits: number,
+  _attackIndex: number
 ): { startPct: number; endPct: number } => {
   const safeWindup = Math.max(1, windupMs);
   const widthFrac = Math.max(0.18, Math.min(0.65, perfectWindowMs / safeWindup));
-  // Keep sweet-spot closer to the middle (~42%–72%) and never pinned to the very start or very end
-  const minCenter = Math.max(0.42, widthFrac / 2 + 0.16);
-  const maxCenter = Math.max(minCenter, Math.min(0.72, 1 - widthFrac / 2 - 0.06));
-  // Deterministic 32-bit mix (Knuth multiplicative hash + Weyl step per attack index)
-  const mixed = Math.imul((seedBits ^ Math.imul(attackIndex + 1, 2654435761)) >>> 0, 2246822519) >>> 0;
-  const u = (mixed % 1000) / 1000;
-  const center = minCenter + u * (maxCenter - minCenter);
-  const startPct = Math.max(0.16, Math.min(0.80, center - widthFrac / 2));
-  const endPct = Math.min(0.92, startPct + widthFrac);
+  const startPct = Math.max(0.15, 1 - widthFrac);
   return {
     startPct: Math.round(startPct * 1000) / 1000,
-    endPct: Math.round(endPct * 1000) / 1000,
+    endPct: 1,
   };
 };
 
@@ -202,8 +194,8 @@ export const perfectWindowBounds = (p: ParryState): { startPct: number; endPct: 
 
 /**
  * When `effectivePerfectWindowMs` increases mid-windup (e.g. via `widenParryWindow`),
- * symmetrically expand `[perfectStartPct, perfectEndPct]` around its midpoint (clamped
- * to `[0.16, 0.92]`) so active wind-up bars immediately widen their golden sweet-spot.
+ * expand `[perfectStartPct, perfectEndPct]` backward from the final golden edge (`1.0`)
+ * so active wind-up bars immediately widen their clutch golden sweet-spot.
  */
 export const widenActiveParryBounds = (p: ParryState, nextPerfectMs: number): ParryState => {
   if (p.phase !== 'windup' || p.durationMs <= 0) {
@@ -219,24 +211,34 @@ export const widenActiveParryBounds = (p: ParryState, nextPerfectMs: number): Pa
     return { ...p, effectivePerfectWindowMs: nextPerfectMs };
   }
   const oldWidth = p.perfectEndPct - p.perfectStartPct;
-  const mid = (p.perfectStartPct + p.perfectEndPct) / 2;
   const ratio = nextPerfectMs / prevPerfectMs;
-  const minStart = 0.16;
-  const maxEnd = 0.92;
+  const minStart = 0.10;
+  const maxEnd = 1;
   const maxSpan = maxEnd - minStart;
   const targetWidth = Math.min(
     maxSpan,
     Math.max(oldWidth, oldWidth * ratio, nextPerfectMs / Math.max(1, p.durationMs))
   );
-  let startPct = mid - targetWidth / 2;
-  let endPct = mid + targetWidth / 2;
-  if (startPct < minStart) {
-    endPct = Math.min(maxEnd, endPct + (minStart - startPct));
-    startPct = minStart;
-  }
-  if (endPct > maxEnd) {
-    startPct = Math.max(minStart, startPct - (endPct - maxEnd));
+  let startPct: number;
+  let endPct: number;
+  if (p.perfectEndPct >= 0.99) {
     endPct = maxEnd;
+    startPct = Math.max(minStart, endPct - targetWidth);
+  } else {
+    const customMin = 0.16;
+    const customMax = 0.92;
+    const clampedWidth = Math.min(customMax - customMin, targetWidth);
+    const center = (p.perfectStartPct + p.perfectEndPct) / 2;
+    startPct = center - clampedWidth / 2;
+    endPct = center + clampedWidth / 2;
+    if (startPct < customMin) {
+      startPct = customMin;
+      endPct = Math.min(customMax, startPct + clampedWidth);
+    }
+    if (endPct > customMax) {
+      endPct = customMax;
+      startPct = Math.max(customMin, endPct - clampedWidth);
+    }
   }
   return {
     ...p,
@@ -315,9 +317,25 @@ const syncSpecForBossEra = (d: Draft, spec: ParrySpec): ParrySpec => {
   return spec;
 };
 
+const restoreCanonicalCounter = (d: Draft, spec: ParrySpec): ParrySpec => {
+  if (spec.counter.kind !== 'any') return spec;
+  const canonical = resolveEffectiveParrySpec(
+    d.level,
+    d.level.foes[d.wave],
+    d.activeChallengeModifier?.forcedCounterParry
+  );
+  if (!canonical || canonical.counter.kind === 'any') return spec;
+  return {
+    ...spec,
+    counter: canonical.counter,
+    ...(canonical.alternateCounter ? { alternateCounter: canonical.alternateCounter } : {}),
+  };
+};
+
 const resolveTriggerableSpec = (d: Draft, rawSpec: ParrySpec): ParrySpec | null => {
   const ctx = parryAvailabilityContextOf(d);
-  const synced = syncSpecForBossEra(d, rawSpec);
+  const restored = restoreCanonicalCounter(d, rawSpec);
+  const synced = syncSpecForBossEra(d, restored);
   if (isParryCounterPossible(synced.counter, ctx)) {
     return synced;
   }
@@ -327,6 +345,24 @@ const resolveTriggerableSpec = (d: Draft, rawSpec: ParrySpec): ParrySpec | null 
       counter: synced.alternateCounter,
       alternateCounter: synced.counter,
     };
+  }
+  // When an enemy's signature counter is temporarily locked ONLY by pending opening dimension
+  // escalation steps (and NOT by player Clarity Lens or trait banishments), telegraph a fair
+  // opening Timing Parry (`any`, 1.35×/+10) instead of freezing the enemy pacifist for 24–38s.
+  if (d.dimension && d.dimension.nextStepIndex < d.dimension.profile.steps.length) {
+    const futureAttrs = [
+      ...new Set<AttributeName>([
+        ...ctx.attributes,
+        ...d.dimension.profile.steps.slice(d.dimension.nextStepIndex).map(s => s.addTrait),
+      ]),
+    ];
+    const futureCtx = { ...ctx, attributes: futureAttrs };
+    if (
+      isParryCounterPossible(synced.counter, futureCtx) ||
+      (synced.alternateCounter !== undefined && isParryCounterPossible(synced.alternateCounter, futureCtx))
+    ) {
+      return { ...synced, counter: { kind: 'any' } };
+    }
   }
   return null;
 };
@@ -345,10 +381,12 @@ export const reconcileActiveParryWindup = (d: Draft): boolean => {
   if (boardHasCounterSet(live, d.attributes, p.spec.counter, ctx.locks, canMatchLockedCurse(d))) {
     return false;
   }
-  const cd = effectiveCooldownMs(d, p.spec);
+  const restoredSpec = restoreCanonicalCounter(d, p.spec);
+  const cd = effectiveCooldownMs(d, restoredSpec);
   d.nextParryWindowBonusPct = 0;
   d.parry = {
     ...p,
+    spec: restoredSpec,
     phase: 'calm',
     msLeft: cd,
     durationMs: cd,
@@ -418,7 +456,7 @@ export const tickParry = (d: Draft, ms: number): void => {
       }
       d._pendingStrikeSpec = p.spec;
       enqueue(d, 'parrySkipped');
-      const nextSpec = nextAlternatedSpec(d, p.spec);
+      const nextSpec = nextAlternatedSpec(d, restoreCanonicalCounter(d, p.spec));
       const cd = effectiveCooldownMs(d, nextSpec);
       d.parry = {
         ...p,
@@ -487,6 +525,7 @@ export const resolveParryOnSet = (
         : d.board.filter(c => matchedIds.has(c.id) || !d.replacing.includes(c.id));
     if (
       effectiveReq.kind !== 'any' &&
+      p.stallsUsed < rules.maxFairnessStalls &&
       !boardHasCounterSet(preMatchBoard, d.attributes, effectiveReq, locks, canMatchLockedCurse(d))
     ) {
       d.parry = {
@@ -530,7 +569,7 @@ export const resolveParryOnSet = (
   }
   bumpSynergy(d, 'parries', perfect ? 2 : 1);
 
-  const nextSpec = nextAlternatedSpec(d, p.spec);
+  const nextSpec = nextAlternatedSpec(d, restoreCanonicalCounter(d, p.spec));
   const cd = effectiveCooldownMs(d, nextSpec);
   d.parry = {
     ...p,

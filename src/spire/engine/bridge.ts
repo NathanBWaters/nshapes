@@ -232,7 +232,6 @@ export const spireEncounterToLevel = (
       shadingSurge: encounter.shadingSurge,
       ...(encounter.dimensions ? { dimensions: encounter.dimensions } : {}),
       ...(encounter.hazards ? { hazards: encounter.hazards } : {}),
-      ...(run.extraEvolutionDurationMs > 0 ? { extraEvolutionDurationMs: run.extraEvolutionDurationMs } : {}),
       ...(run.extraEvolutionChargeBonus > 0 ? { extraEvolutionChargeBonus: run.extraEvolutionChargeBonus } : {}),
     },
     foes,

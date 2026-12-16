@@ -390,7 +390,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "rainbowSet" }], formula: { kind: "pow3" }, label: "Chroma Cascade" }] },
       }],
     ["prismatic-apotheosis", "Monochrome Collapse", "delapouite/galaxy",
-      { kind: "exact_diff_traits", diffCount: 1, target: 3 }, ["destruction", "board_wipe"], ["prism"],
+      { kind: "exact_diff_traits", diffCount: 1, target: 3 }, ["destruction", "board_wipe"], [],
       {
         conditionShort: "3 matches (1 differs)",
         tagline: "Your next single-color match shatters that color (6+ wipes the board) and boosts future matches by ×1.55, then ends.",
@@ -404,7 +404,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["flint-spark", [
     ["cinder-trail", "Scorched Earth", "lorc/campfire",
-      { kind: "synergy_delta", attr: "burn", target: 18 }, ["color_orange", "board_power"], ["burn", "field_size"],
+      { kind: "synergy_delta", attr: "burn", target: 18 }, ["color_orange", "board_power"], ["burn"],
       {
         conditionShort: "Burn 18 cards",
         ascensionTargetStep: 6,
@@ -417,7 +417,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "burnMult", multiply: 1.25 }],
       }],
     ["smelting-forge", "Steam Quench", "lorc/anvil",
-      { kind: "color_set", color: "green", target: 3 }, ["vitality"], ["color_blue", "burn"],
+      { kind: "color_set", color: "green", target: 3 }, ["vitality"], ["color_blue"],
       {
         conditionShort: "3 Blue matches",
         anti: ["burn"],
@@ -428,7 +428,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         openingEffects: [{ do: "addFightMult", mode: "multiply", amount: 2.5 }],
       }],
     ["hellfire-corona", "Wildfire Melt", "lorc/fire-ring",
-      { kind: "weapon_proc", procKind: "fire", target: 5 }, ["burn", "destruction"], ["burn", "sticky"],
+      { kind: "weapon_proc", procKind: "fire", target: 5 }, ["burn", "destruction"], ["burn"],
       {
         conditionShort: "5 fires",
         ascensionTargetStep: 4,
@@ -442,7 +442,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["prismatic-ray", [
     ["sweep-beam", "Triangle Prism", "lorc/laser-blast",
-      { kind: "shape_set", shape: "diamond", target: 3 }, ["destruction", "shape_triangle"], ["shape_triangle", "shape_circle"],
+      { kind: "shape_set", shape: "diamond", target: 3 }, ["destruction", "shape_triangle"], ["shape_triangle"],
       {
         conditionShort: "3 Triangle matches",
         anti: ["shape_circle"],
@@ -453,7 +453,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "blastMult", multiply: 1.25 }],
       }],
     ["prism-refraction", "Holo Refraction", "lorc/beam-wake",
-      { kind: "rainbow_set", target: 4 }, ["destruction"], ["holo", "destruction", "prism", "evolutions"],
+      { kind: "rainbow_set", target: 4 }, ["destruction"], ["destruction", "prism", "evolutions"],
       {
         conditionShort: "4 Rainbow Matches",
         difficultyTier: 3,
@@ -467,7 +467,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "convert", to: "holo", count: 2 }, { do: "addFightMult", mode: "multiply", amount: 1.15 }],
       }],
     ["orbital-lance", "Dull the Beam", "delapouite/beam-satellite",
-      { kind: "weapon_proc", procKind: "laser", target: 3 }, ["marks", "board_power"], ["destruction"],
+      { kind: "weapon_proc", procKind: "laser", target: 3 }, ["marks", "board_power"], [],
       {
         conditionShort: "3 lasers",
         difficultyTier: 1,
@@ -481,7 +481,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["chaos-shard", [
     ["pinball-frenzy", "Circle Pinball", "lorc/bouncing-sword",
-      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "destruction"], ["shape_circle", "shape_triangle"],
+      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "destruction"], ["shape_circle"],
       {
         conditionShort: "3 Circle matches",
         anti: ["shape_triangle"],
@@ -492,7 +492,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "blastMult", multiply: 1.2 }],
       }],
     ["butterfly-effect", "Pinball Cage", "lorc/vortex",
-      { kind: "weapon_proc", procKind: "ricochet", target: 3 }, ["destruction"], ["destruction", "field_size"],
+      { kind: "weapon_proc", procKind: "ricochet", target: 3 }, ["destruction"], ["destruction"],
       {
         conditionShort: "3 ricochets",
         anti: ["field_size"],
@@ -500,7 +500,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "blastMult", multiply: 1.2 }],
       }],
     ["shatterstorm", "Wipe Catcher", "lorc/spiral-arrow",
-      { kind: "weapon_proc", procKind: "ricochet", target: 4 }, ["destruction", "board_power"], ["board_wipe"],
+      { kind: "weapon_proc", procKind: "ricochet", target: 4 }, ["destruction", "board_power"], [],
       {
         conditionShort: "4 ricochets",
         difficultyTier: 3,
@@ -537,7 +537,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "comboAtLeast", n: 4 }], formula: { kind: "pow3" }, label: "Thunder Anthem" }] },
       }],
     ["warpath-crescendo", "Warpath Crescendo", "delapouite/trumpet-flag",
-      { kind: "special_cards_matched", cardTag: "boosted", target: 3, perSet: true }, ["board_power"], ["streaks", "board_power"],
+      { kind: "special_cards_matched", cardTag: "boosted", target: 3, perSet: true }, ["board_power"], ["board_power"],
       {
         conditionShort: "3 boosted matches",
         tagline: "Resets your Speed Combo to add +15% future match damage per step lost and +4 Board-Slot Power everywhere, then ends.",
@@ -649,7 +649,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }, { do: "addFightScaling", stat: "linkDamageMult", amount: 0.15 }],
       }],
     ["harmonic-overload", "Harmonic Overload", "lorc/lightning-helix",
-      { kind: "quick_sets", withinMs: 5000, target: 5 }, ["echoes"], ["echoes", "time"],
+      { kind: "quick_sets", withinMs: 5000, target: 5 }, ["echoes"], ["echoes"],
       {
         conditionShort: "5 quick (under 5s)",
         tagline: "Spends 5 seconds to make your next match deal 3× damage and permanently add +25% to all future matches, then ends.",
@@ -677,7 +677,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }, { do: "addFightScaling", stat: "linkDamageMult", multiply: 1.25 }],
       }],
     ["shrapnel-magnet", "Repel Field", "lorc/magnet-blast",
-      { kind: "resource_action", action: "non_marked_set", target: 3 }, ["destruction"], ["marks"],
+      { kind: "resource_action", action: "non_marked_set", target: 3 }, ["destruction"], [],
       {
         conditionShort: "3 unmarked matches",
         ascensionTargetStep: 2,
@@ -701,7 +701,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["bounty-poster", [
     ["dead-or-alive", "Hired Gun", "delapouite/cowboy-holster",
-      { kind: "trick_payout", trick: "bounty", target: 4 }, ["echoes"], ["marks", "coins"],
+      { kind: "trick_payout", trick: "bounty", target: 4 }, ["echoes"], ["marks"],
       {
         conditionText: "Match 4 Wanted cards",
         conditionShort: "4 Wanted cards",
@@ -714,7 +714,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "coins", amount: 10 }, { do: "addFightScaling", stat: "echoDamageMult", amount: 0.15 }],
       }],
     ["most-wanted", "Dead-Eye Parry", "delapouite/prisoner",
-      { kind: "parry_feat", mode: "any", target: 3 }, ["coins"], ["parries", "marks", "evolutions"],
+      { kind: "parry_feat", mode: "any", target: 3 }, ["coins"], ["parries", "evolutions"],
       {
         conditionShort: "Land 3 Parries",
         difficultyTier: 3,
@@ -725,7 +725,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoMultiplier: [{ when: [{ kind: "cardInSet", tag: "wanted" }, { kind: "wasParry" }], formula: { kind: "exp", base: 1.5 }, label: "Most Wanted" }] },
       }],
     ["witch-hunt", "Bribe the Boss", "delapouite/pitchfork",
-      { kind: "trick_payout", trick: "bounty", target: 4 }, ["shields", "marks"], ["parries", "coins"],
+      { kind: "trick_payout", trick: "bounty", target: 4 }, ["shields", "marks"], [],
       {
         conditionText: "Match 4 Wanted cards",
         conditionShort: "4 Wanted cards",
@@ -750,7 +750,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.25, target: "all", minAdd: 1 }],
       }],
     ["looking-glass", "Twin Number Lock", "delapouite/door",
-      { kind: "number_set", mode: "same", target: 3 }, ["number_same", "board_power"], ["number_same", "number_diff"],
+      { kind: "number_set", mode: "same", target: 3 }, ["number_same", "board_power"], ["number_same"],
       {
         conditionShort: "3 same-number matches",
         anti: ["number_diff"],
@@ -761,7 +761,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.3, target: "all", minAdd: 1 }],
       }],
     ["silver-reflection", "Shattered Glass", "lorc/water-splash",
-      { kind: "trick_payout", trick: "mirror", target: 4 }, [], ["board_power"],
+      { kind: "trick_payout", trick: "mirror", target: 4 }, [], [],
       {
         conditionText: "Trigger Mirror Shard 4 times",
         conditionShort: "4 Mirror Matches",
@@ -776,7 +776,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["odd-one-out", [
     ["spot-the-difference", "Flat World", "lorc/spectacles",
-      { kind: "exact_diff_traits", diffCount: 1, target: 4 }, ["hints"], ["prism", "shading", "evolutions"],
+      { kind: "exact_diff_traits", diffCount: 1, target: 4 }, ["hints"], ["evolutions"],
       {
         conditionShort: "4 matches (1 differs)",
         difficultyTier: 3,
@@ -788,7 +788,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoMultiplier: [{ when: [{ kind: "diffCount", n: 1 }], formula: { kind: "exp", base: 2 }, label: "Spot the Difference" }] },
       }],
     ["outlier-surge", "Banish Orange", "lorc/spectacle-lenses",
-      { kind: "color_set", color: "red", exclude: true, target: 3 }, ["streaks"], ["color_orange", "prism"],
+      { kind: "color_set", color: "red", exclude: true, target: 3 }, ["streaks"], [],
       {
         durationMs: 22000,
         anti: ["color_orange", "prism", "evolutions"],
@@ -799,7 +799,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "comboStep", amount: 2 }, { do: "addFightMult", mode: "multiply", amount: 1.25 }],
       }],
     ["purity-conductor", "Number Lock", "delapouite/puzzle",
-      { kind: "number_set", mode: "same", target: 3 }, ["number_same"], ["number_same", "number_diff", "prism"],
+      { kind: "number_set", mode: "same", target: 3 }, ["number_same"], ["number_same"],
       {
         conditionShort: "3 same-number matches",
         anti: ["number_diff", "prism"],
@@ -837,7 +837,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "cardInSet", tag: "holo", min: 2 }], formula: { kind: "pow3" }, label: "Foil Edition" }] },
       }],
     ["mint-completion", "Banish the Commons", "delapouite/stamper",
-      { kind: "trick_payout", trick: "album", target: 3 }, ["prism"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "trick_payout", trick: "album", target: 3 }, ["prism"], ["evolutions"],
       {
         conditionText: "Stamp 3 Album pages",
         conditionShort: "3 Album pages",
@@ -852,7 +852,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["snowball", [
     ["avalanche-roll", "Circle Roll", "lorc/snowing",
-      { kind: "snowball_reach", target: 9 }, ["shape_circle", "streaks"], ["streaks", "shape_circle", "shape_triangle", "evolutions"],
+      { kind: "snowball_reach", target: 9 }, ["shape_circle", "streaks"], ["streaks", "shape_circle", "evolutions"],
       {
         difficultyTier: 3,
         ascensionTargetStep: 2,
@@ -873,7 +873,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "holoMultBonus", amount: 0.15 }],
       }],
     ["glacier-juggernaut", "Avalanche Crash", "lorc/pine-tree",
-      { kind: "snowball_reach", target: 6 }, ["board_wipe"], ["streaks"],
+      { kind: "snowball_reach", target: 6 }, ["board_wipe"], [],
       {
         tagline: "At 6+ Snowball, resets Snowball to wipe the whole board and add +20% future match damage for each Snowball spent, then ends.",
         shortVerb: "1-shot: spend 6+ Snowball to wipe board & +20% each",
@@ -900,7 +900,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightMult", mode: "multiply", amount: 1.15 }, { do: "convert", to: "holo", count: 2 }],
       }],
     ["knife-edge-parry", "Razor Sacrifice", "lorc/bowie-knife",
-      { kind: "parry_feat", mode: "any", target: 3 }, ["parries", "shields"], ["parries", "max_hearts", "evolutions"],
+      { kind: "parry_feat", mode: "any", target: 3 }, ["parries", "shields"], ["parries", "evolutions"],
       {
         conditionShort: "Land 3 Parries",
         difficultyTier: 3,
@@ -911,7 +911,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "shield", amount: 1 }],
       }],
     ["diamond-cleave", "Intentional Shatter", "lorc/diamond-hard",
-      { kind: "clean_streak", target: 6 }, ["destruction"], ["streaks"],
+      { kind: "clean_streak", target: 6 }, ["destruction"], [],
       {
         conditionText: "Hit 6 clean matches",
         conditionShort: "6 clean matches",
@@ -927,7 +927,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["devils-bargain", [
     ["blood-tithe", "Skipped-Parry Grudge", "zeromancer/heart-minus",
-      { kind: "board_state", check: "hearts_low", threshold: 1, setsRequired: 4 }, ["destruction"], ["parries", "vitality", "shields", "evolutions"],
+      { kind: "board_state", check: "hearts_low", threshold: 1, setsRequired: 4 }, ["destruction"], ["evolutions"],
       {
         conditionText: "Make 4 matches at half hearts or fewer",
         conditionShort: "4 low-heart matches",
@@ -941,7 +941,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoMultiplier: [{ when: [{ kind: "missingHeartsAtLeast", n: 1 }], formula: { kind: "pow2" }, label: "Blood Tithe" }] },
       }],
     ["brimstone-contract", "Brimstone Pact", "skoll/pentacle",
-      { kind: "color_set", color: "red", target: 3 }, ["burn", "color_orange"], ["vitality", "color_orange", "color_blue", "evolutions"],
+      { kind: "color_set", color: "red", target: 3 }, ["burn", "color_orange"], ["vitality", "color_orange", "evolutions"],
       {
         conditionShort: "3 Orange matches",
         anti: ["color_blue"],
@@ -953,7 +953,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "burnMult", multiply: 1.25 }, { do: "ignite", count: 3 }],
       }],
     ["faustian-zenith", "Hollow Vessel", "delapouite/devil-mask",
-      { kind: "board_state", check: "hearts_low", threshold: 1, setsRequired: 4 }, ["max_hearts", "destruction"], ["vitality", "max_hearts", "evolutions"],
+      { kind: "board_state", check: "hearts_low", threshold: 1, setsRequired: 4 }, ["max_hearts", "destruction"], ["max_hearts", "evolutions"],
       {
         conditionText: "Make 4 matches at half hearts or fewer",
         conditionShort: "4 low-heart matches",
@@ -968,7 +968,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["tightrope", [
     ["high-wire-act", "Tighter Rope", "darkzaitzev/acrobatic",
-      { kind: "trick_payout", trick: "tightrope", target: 4 }, ["streaks"], ["streaks", "field_size"],
+      { kind: "trick_payout", trick: "tightrope", target: 4 }, ["streaks"], ["streaks"],
       {
         conditionText: "Land 4 Tightrope Matches",
         conditionShort: "4 Tightrope Matches",
@@ -990,7 +990,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoMultiplier: [{ when: [{ kind: "setInSingleRow" }, { kind: "tightropeStreakAtLeast", n: 3 }], formula: { kind: "exp", base: 3 }, label: "Compass Walk" }] },
       }],
     ["acrobat-encore", "Leap of Faith", "delapouite/tightrope",
-      { kind: "trick_payout", trick: "tightrope", target: 5 }, ["destruction"], ["streaks"],
+      { kind: "trick_payout", trick: "tightrope", target: 5 }, ["destruction"], [],
       {
         conditionText: "Land 5 Tightrope Matches",
         conditionShort: "5 Tightrope Matches",
@@ -1005,7 +1005,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["understudy", [
     ["dress-rehearsal", "Tight Stage", "delapouite/theater",
-      { kind: "understudy_mirror", mode: "left_weapon_proc", target: 7 }, ["echoes"], ["echoes", "field_size"],
+      { kind: "understudy_mirror", mode: "left_weapon_proc", target: 7 }, ["echoes"], ["echoes"],
       {
         conditionText: "Trigger left weapon 7 times",
         ascensionTargetStep: 6,
@@ -1026,7 +1026,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "triggerShading", ms: 12000 }],
       }],
     ["doppelganger-cast", "Holo Encore", "lorc/double-face-mask",
-      { kind: "understudy_mirror", mode: "left_weapon_proc", target: 7 }, ["echoes"], ["holo", "echoes"],
+      { kind: "understudy_mirror", mode: "left_weapon_proc", target: 7 }, ["echoes"], ["echoes"],
       {
         conditionText: "Trigger left weapon 7 times",
         difficultyTier: 3,
@@ -1052,7 +1052,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "heal", amount: 1 }],
       }],
     ["ancient-relic", "Pink Hex", "lorc/tribal-mask",
-      { kind: "color_set", color: "purple", target: 3 }, ["color_pink"], ["color_pink", "hazards", "evolutions"],
+      { kind: "color_set", color: "purple", target: 3 }, ["color_pink"], ["color_pink", "evolutions"],
       {
         conditionShort: "3 Pink matches",
         anti: ["hazards"],
@@ -1062,7 +1062,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { curseFlipPink: true, evoMultiplier: [{ when: [{ kind: "traitMatch", match: { color: "purple" } }], formula: { kind: "pow2" }, label: "Ancient Relic" }] },
       }],
     ["hex-monolith", "Blood Curse", "lorc/cursed-star",
-      { kind: "trick_payout", trick: "curse", target: 3 }, ["shields"], ["hazards", "vitality", "evolutions"],
+      { kind: "trick_payout", trick: "curse", target: 3 }, ["shields"], ["evolutions"],
       {
         conditionText: "Match 3 unlocked Cursed cards",
         conditionShort: "3 Curse cards",
@@ -1074,7 +1074,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["chain-gang", [
     ["shackle-line", "Sticky Sentence", "lorc/manacles",
-      { kind: "special_cards_matched", cardTag: "chained", target: 3 }, ["sticky", "marks"], ["sticky", "links", "evolutions"],
+      { kind: "special_cards_matched", cardTag: "chained", target: 3 }, ["sticky", "marks"], ["sticky", "evolutions"],
       {
         conditionShort: "3 Chained cards",
         difficultyTier: 3,
@@ -1085,7 +1085,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ formula: { kind: "pow3" }, label: "Shackle Line" }] },
       }],
     ["ball-and-chain", "Heavy Iron Anchor", "delapouite/flail",
-      { kind: "trick_payout", trick: "chain", target: 3 }, ["board_power", "links"], ["board_wipe", "links", "evolutions"],
+      { kind: "trick_payout", trick: "chain", target: 3 }, ["board_power", "links"], ["links", "evolutions"],
       {
         conditionText: "Match 3 Chained pairs",
         conditionShort: "3 Chained pairs",
@@ -1094,7 +1094,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }, { do: "scaleSlotPower", factor: 1.5, target: "linked", minAdd: 2 }],
       }],
     ["iron-brotherhood", "Twin Count Gang", "lorc/crossed-chains",
-      { kind: "number_set", mode: "same", target: 3 }, ["number_same", "links"], ["number_same", "number_diff"],
+      { kind: "number_set", mode: "same", target: 3 }, ["number_same", "links"], ["number_same"],
       {
         conditionText: "Make 3 Same-Number matches",
         conditionShort: "3 same-number matches",
@@ -1104,7 +1104,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["thorn-bush", [
     ["rose-garden", "Last-Second Prune", "lorc/rose",
-      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["vitality", "color_pink", "holo"], ["hazards", "evolutions"],
+      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["vitality", "color_pink", "holo"], ["evolutions"],
       {
         conditionText: "Defuse 3 Thorn cards",
         conditionShort: "3 Thorn cards",
@@ -1116,7 +1116,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { conditionalMultiplier: [{ when: [{ kind: "cardInSet", tag: "thorn_final_3s" }], multiplier: 3 }], evoMultiplier: [{ formula: { kind: "pow2" }, label: "Rose Garden" }] },
       }],
     ["bramble-patch", "Triangle Briars", "lorc/thorny-tentacle",
-      { kind: "shape_set", shape: "diamond", target: 3 }, ["hazards", "shape_triangle"], ["shape_triangle", "color_pink"],
+      { kind: "shape_set", shape: "diamond", target: 3 }, ["hazards", "shape_triangle"], ["shape_triangle"],
       {
         conditionShort: "3 Triangle matches",
         anti: ["color_pink"],
@@ -1126,7 +1126,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { refillBias: { banishColors: ["purple"] }, evoDamage: [{ when: [{ kind: "traitMatch", match: { shape: "diamond" } }], formula: { kind: "mul", coeff: 5 }, label: "Bramble Patch" }] },
       }],
     ["crown-of-thorns", "Martyr's Crown", "lorc/crown-of-thorns",
-      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["destruction"], ["shields", "vitality", "hazards", "evolutions"],
+      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["destruction"], ["shields", "hazards", "evolutions"],
       {
         conditionText: "Defuse 3 Thorn cards",
         conditionShort: "3 Thorn cards",
@@ -1142,7 +1142,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["rust", [
     ["patina-polish", "Blast-Proof Gold", "delapouite/amphora",
-      { kind: "trick_payout", trick: "rust", target: 3 }, ["coins"], ["destruction", "hazards"],
+      { kind: "trick_payout", trick: "rust", target: 3 }, ["coins"], ["hazards"],
       {
         conditionText: "Match 3 Golden Rusted cards",
         conditionShort: "3 Golden Rust",
@@ -1152,7 +1152,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "advanceTricks", ms: 10000 }],
       }],
     ["old-powder", "Coin Detonator", "lorc/powder",
-      { kind: "trick_payout", trick: "rust", target: 3 }, ["destruction"], ["coins", "hazards"],
+      { kind: "trick_payout", trick: "rust", target: 3 }, ["destruction"], ["hazards"],
       {
         conditionText: "Match 3 Golden Rusted cards",
         conditionShort: "3 Golden Rust",
@@ -1165,7 +1165,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "blastMult", amount: 0.15 }],
       }],
     ["alchemical-gold", "Gilded Liquidation", "delapouite/gold-stack",
-      { kind: "trick_payout", trick: "rust", target: 3 }, ["board_wipe"], ["coins"],
+      { kind: "trick_payout", trick: "rust", target: 3 }, ["board_wipe"], [],
       {
         conditionText: "Match 3 Golden Rusted cards",
         conditionShort: "3 Golden Rust",
@@ -1192,7 +1192,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoMultiplier: [{ when: [{ kind: "setInTarRow" }], formula: { kind: "exp", base: 2 }, label: "Quicksand Snare" }] },
       }],
     ["mangrove-mire", "Oil Slick Ignition", "delapouite/swamp",
-      { kind: "color_set", color: "red", target: 3 }, ["burn", "color_orange"], ["sticky", "color_orange", "evolutions"],
+      { kind: "color_set", color: "red", target: 3 }, ["burn", "color_orange"], ["color_orange", "evolutions"],
       {
         conditionShort: "3 Orange matches",
         anti: ["sticky"],
@@ -1215,7 +1215,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["decoy", [
     ["private-eye", "Marked Surveillance", "lorc/fedora",
-      { kind: "trick_payout", trick: "decoy", target: 3 }, ["marks", "holo"], ["hints", "evolutions"],
+      { kind: "trick_payout", trick: "decoy", target: 3 }, ["marks", "holo"], ["evolutions"],
       {
         conditionText: "Match 3 Decoy pairs",
         conditionShort: "3 Decoy pairs",
@@ -1230,7 +1230,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "hint", amount: 1 }, { do: "addFightMult", mode: "multiply", amount: 1.2 }],
       }],
     ["red-herring", "Decoy Trap", "delapouite/plastic-duck",
-      { kind: "trick_payout", trick: "decoy", target: 3 }, ["shields", "destruction"], ["parries", "shields", "evolutions"],
+      { kind: "trick_payout", trick: "decoy", target: 3 }, ["shields", "destruction"], ["shields", "evolutions"],
       {
         conditionText: "Match 3 Decoy pairs",
         conditionShort: "3 Decoy pairs",
@@ -1245,7 +1245,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "shield", amount: 1, scope: "wave" }, { do: "addFightMult", mode: "multiply", amount: 1.2 }],
       }],
     ["master-counterfeit", "Shading Mirage", "lorc/domino-mask",
-      { kind: "exact_diff_traits", diffCount: 1, target: 3 }, ["shading", "echoes", "holo"], ["shading", "prism", "evolutions"],
+      { kind: "exact_diff_traits", diffCount: 1, target: 3 }, ["shading", "echoes", "holo"], ["shading", "evolutions"],
       {
         conditionText: "Make 3 matches where only 1 feature differs",
         conditionShort: "3 one-feature matches",
@@ -1273,7 +1273,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { conditionalMultiplier: [{ when: [{ kind: "cardInSet", tag: "hot_fuse_final_2s" }], multiplier: 3 }], evoMultiplier: [{ when: [{ kind: "cardInSet", tag: "hot_fuse_final_2s" }], formula: { kind: "exp", base: 1.5 }, label: "Countdown Rush" }] },
       }],
     ["playing-with-fire", "Blue Douse", "delapouite/matchbox",
-      { kind: "color_set", color: "green", target: 3 }, ["vitality", "hints"], ["color_blue", "burn", "hazards", "evolutions"],
+      { kind: "color_set", color: "green", target: 3 }, ["vitality", "hints"], ["color_blue", "evolutions"],
       {
         conditionShort: "3 Blue matches",
         anti: ["burn", "hazards"],
@@ -1310,7 +1310,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "freeze", ms: 3000 }],
       }],
     ["cryo-prism", "Steam Shatter", "lorc/frozen-orb",
-      { kind: "trick_payout", trick: "ice", target: 3 }, ["holo", "destruction"], ["burn", "hazards", "evolutions"],
+      { kind: "trick_payout", trick: "ice", target: 3 }, ["holo", "destruction"], ["evolutions"],
       {
         conditionText: "Thaw 3 Ice Blocks",
         conditionShort: "Thaw 3 Ice",
@@ -1324,7 +1324,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "convert", to: "holo", count: 2 }],
       }],
     ["absolute-zero", "Frozen Echo Bank", "lorc/ice-cube",
-      { kind: "trick_payout", trick: "ice", target: 3 }, ["echoes"], ["echoes", "hazards", "evolutions"],
+      { kind: "trick_payout", trick: "ice", target: 3 }, ["echoes"], ["hazards", "evolutions"],
       {
         conditionText: "Thaw 3 Ice Blocks",
         conditionShort: "Thaw 3 Ice",
@@ -1351,7 +1351,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "spawnChests", count: 1 }],
       }],
     ["mimic-bite", "Mimic Compact", "delapouite/mimic-chest",
-      { kind: "trick_payout", trick: "chest", target: 3 }, ["coins"], ["marks", "field_size", "vitality", "evolutions"],
+      { kind: "trick_payout", trick: "chest", target: 3 }, ["coins"], ["marks", "evolutions"],
       {
         conditionText: "Open 3 Greedy Chests",
         conditionShort: "Open 3 Chests",
@@ -1389,7 +1389,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "burnMult", multiply: 1.25 }],
       }],
     ["sizzle-sprint", "Bolt Toss", "delapouite/speedometer",
-      { kind: "quick_sets", withinMs: 5000, target: 4 }, ["shape_bolt", "streaks"], ["marks", "streaks", "shape_circle"],
+      { kind: "quick_sets", withinMs: 5000, target: 4 }, ["shape_bolt", "streaks"], ["marks", "streaks"],
       {
         conditionShort: "4 quick matches",
         tagline: "Banish Circles; fast Hot Potato matches (under 5s) refill 2 Bolts, add +2 Speed Combo, and add +15% to future matches.",
@@ -1403,7 +1403,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightMult", mode: "add", amount: 0.15 }],
       }],
     ["volcanic-toss", "Cool Off", "delapouite/fire-gem",
-      { kind: "color_set", color: "green", target: 3 }, ["shields", "vitality"], ["color_blue", "burn", "marks"],
+      { kind: "color_set", color: "green", target: 3 }, ["shields", "vitality"], ["color_blue", "marks"],
       {
         conditionShort: "3 Blue matches",
         anti: ["burn", "evolutions"],
@@ -1431,7 +1431,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }, { do: "addFightScaling", stat: "linkDamageMult", amount: 0.15 }],
       }],
     ["sprouting-doubles", "Circle Twins", "lorc/sprout",
-      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "sticky"], ["shape_circle", "shape_triangle"],
+      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "sticky"], ["shape_circle"],
       {
         conditionShort: "3 Circle matches",
         anti: ["shape_triangle"],
@@ -1473,7 +1473,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "laserDamage", amount: 4 }, { do: "addFightMult", mode: "multiply", amount: 1.15 }],
       }],
     ["smoke-bomb", "Fog Horn Hint", "darkzaitzev/smoke-bomb",
-      { kind: "trick_payout", trick: "fog", target: 3 }, ["marks", "board_power"], ["hints", "hazards"],
+      { kind: "trick_payout", trick: "fog", target: 3 }, ["marks", "board_power"], [],
       {
         conditionText: "Match 3 Fog-revealed cards",
         conditionShort: "3 Fog cards",
@@ -1550,7 +1550,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ formula: { kind: "add", base: 5 }, label: "Overgrowth Bloom" }] },
       }],
     ["sunflower-harvest", "Prune & Harvest", "delapouite/sunflower",
-      { kind: "board_state", check: "board_at_least", threshold: 15, setsRequired: 3 }, ["vitality"], ["field_size"],
+      { kind: "board_state", check: "board_at_least", threshold: 15, setsRequired: 3 }, ["vitality"], [],
       {
         conditionText: "Score 3 matches on a 15+ card field",
         conditionShort: "3 matches on 15+ cards",
@@ -1566,7 +1566,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ],
       }],
     ["world-tree", "1-2-3 Sprout", "lorc/oak",
-      { kind: "number_set", mode: "diff", target: 4 }, ["field_size", "holo", "number_diff"], ["number_diff", "number_same"],
+      { kind: "number_set", mode: "diff", target: 4 }, ["field_size", "holo", "number_diff"], ["number_diff"],
       {
         conditionShort: "4× Ascending Matches (1-2-3)",
         tagline: "Refills avoid repeating numbers, and every 3rd Ascending Match (1-2-3) adds 2 cards, turns 1 card Holo, and boosts matches by ×1.15.",
@@ -1582,7 +1582,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["clarity-lens", [
     ["crystal-focus", "Quench Clarity", "lorc/magnifying-glass",
-      { kind: "weapon_proc", procKind: "own", target: 3 }, ["shields", "holo"], ["prism", "shading"],
+      { kind: "weapon_proc", procKind: "own", target: 3 }, ["shields", "holo"], ["prism"],
       {
         conditionText: "Trigger Clarity 3 times",
         conditionShort: "Trigger Clarity 3×",
@@ -1595,7 +1595,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "convert", to: "holo", count: 2 }],
       }],
     ["prism-optics", "All-Same Lens", "lorc/burning-eye",
-      { kind: "number_set", mode: "same", target: 3 }, ["number_same"], ["number_same", "number_diff"],
+      { kind: "number_set", mode: "same", target: 3 }, ["number_same"], ["number_same"],
       {
         conditionText: "Make 3 Same-Number matches",
         conditionShort: "3 same-number matches",
@@ -1603,7 +1603,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { clarityLockSameNumber: { sameNumberMult: 2 }, evoDamage: [{ when: [{ kind: "traitMatch", match: { number: "same" } }], formula: { kind: "mul", coeff: 5 }, label: "Prism Optics" }] },
       }],
     ["omniscient-sweep", "Omniscient Purge", "delapouite/broom",
-      { kind: "weapon_proc", procKind: "own", target: 3 }, ["board_wipe"], ["hints", "prism"],
+      { kind: "weapon_proc", procKind: "own", target: 3 }, ["board_wipe"], ["prism"],
       {
         conditionText: "Trigger Clarity 3 times",
         conditionShort: "Trigger Clarity 3×",
@@ -1638,7 +1638,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { wildsArriveSticky: { crackCoins: 10 }, evoDamage: [{ formula: { kind: "mul", coeff: 4 }, label: "Stacked Deck" }] },
       }],
     ["chaos-royal", "Wild Anchor", "delapouite/card-joker",
-      { kind: "rainbow_set", target: 5 }, ["holo", "board_power"], ["board_wipe", "prism", "evolutions"],
+      { kind: "rainbow_set", target: 5 }, ["holo", "board_power"], ["prism", "evolutions"],
       {
         conditionShort: "5 Rainbow Matches",
         difficultyTier: 3,
@@ -1649,7 +1649,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["mending-charm", [
     ["sanctuary-pulse", "Sanctuary Pulse", "lorc/shining-heart",
-      { kind: "parry_feat", mode: "full_hearts", target: 3 }, ["field_size"], ["parries", "vitality", "evolutions"],
+      { kind: "parry_feat", mode: "full_hearts", target: 3 }, ["field_size"], ["parries", "evolutions"],
       {
         conditionShort: "3 full-heart Parries",
         difficultyTier: 3,
@@ -1709,7 +1709,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.3, target: "all", minAdd: 2 }],
       }],
     ["titans-pulse", "Crack the Vessel", "lorc/heart-organ",
-      { kind: "resource_action", action: "hurt", target: 3 }, ["vitality"], ["max_hearts"],
+      { kind: "resource_action", action: "hurt", target: 3 }, ["vitality"], [],
       {
         conditionShort: "Lose 3 hearts",
         tagline: "Give up 1 Max Heart to heal to full; each Max Heart left deals 35 damage and adds +30% to all future matches, then this evolution ends.",
@@ -1724,7 +1724,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["life-link", [
     ["heartblast-ward", "Grudge Counter", "lorc/bleeding-heart",
-      { kind: "board_state", check: "has_shield", threshold: 1, setsRequired: 3 }, ["destruction", "links"], ["parries", "vitality", "shields"],
+      { kind: "board_state", check: "has_shield", threshold: 1, setsRequired: 3 }, ["destruction", "links"], [],
       {
         conditionText: "Score 3 matches while Shielded",
         conditionShort: "3 Shielded matches",
@@ -1751,7 +1751,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "shield", amount: 1 }],
       }],
     ["crimson-superpulse", "Heart Sacrifice Beam", "lorc/burning-passion",
-      { kind: "color_set", color: "purple", target: 3 }, ["destruction", "links", "color_pink"], ["color_pink", "color_orange", "vitality"],
+      { kind: "color_set", color: "purple", target: 3 }, ["destruction", "links", "color_pink"], ["color_pink"],
       {
         conditionShort: "3 Pink matches",
         difficultyTier: 3,
@@ -1820,7 +1820,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "linksAtLeast", n: 1 }], formula: { kind: "add", base: 6 }, label: "Tripwire Web" }] },
       }],
     ["trap-counter", "Counter Snare", "lorc/wolf-trap",
-      { kind: "parry_feat", mode: "any", target: 3 }, ["shields", "board_power", "links"], ["parries", "hazards", "links", "evolutions"],
+      { kind: "parry_feat", mode: "any", target: 3 }, ["shields", "board_power", "links"], ["parries", "links", "evolutions"],
       {
         conditionShort: "Land 3 Parries",
         difficultyTier: 3,
@@ -1855,7 +1855,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { setMultPerScale: [{ scale: "heldHints", perUnit: 0.2, cap: 2.5 }], evoDamage: [{ when: [{ kind: "holdingAtLeast", resource: "hints", n: 1 }], formula: { kind: "add", base: 5 }, label: "Hoarder's Glare" }] },
       }],
     ["seeker-swarm", "Hint Bounties", "lorc/chained-arrow-heads",
-      { kind: "resource_action", action: "hint_used_or_gained", target: 3 }, ["marks", "sticky"], ["hints"],
+      { kind: "resource_action", action: "hint_used_or_gained", target: 3 }, ["marks", "sticky"], [],
       {
         conditionShort: "3 Hint actions",
         tagline: "Using a Hint Marks all 3 hinted cards as Sticky (+25 bounty) and boosts all future matches by ×1.2.",
@@ -1867,7 +1867,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "hint", amount: 1 }, { do: "addFightScaling", stat: "markMult", multiply: 1.2 }],
       }],
     ["eureka-flash", "Blind Genius", "delapouite/idea",
-      { kind: "resource_action", action: "unhinted_set", target: 3 }, ["board_power"], ["hints", "evolutions"],
+      { kind: "resource_action", action: "unhinted_set", target: 3 }, ["board_power"], ["evolutions"],
       {
         conditionShort: "3 unhinted matches",
         durationMs: 22000,
@@ -1897,7 +1897,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ],
       }],
     ["crystal-garden", "Compact Vision", "lorc/gem-pendant",
-      { kind: "resource_action", action: "hint_used_or_gained", target: 3 }, [], ["hints", "field_size"],
+      { kind: "resource_action", action: "hint_used_or_gained", target: 3 }, [], [],
       {
         conditionShort: "3 Hint actions",
         anti: ["hints", "field_size"],
@@ -1905,7 +1905,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "boardAtMost", n: 11 }], formula: { kind: "mul", coeff: 5 }, label: "Crystal Garden" }] },
       }],
     ["astral-archive", "Astral Cash-In", "lorc/crystal-ball",
-      { kind: "resource_action", action: "unhinted_set", target: 6 }, ["echoes"], ["hints"],
+      { kind: "resource_action", action: "unhinted_set", target: 6 }, ["echoes"], [],
       {
         conditionShort: "6 unhinted matches",
         tagline: "With 2+ Hints held, your next match spends up to 3 Hints to fire 1 Echo Match each and boost all future matches by ×1.5, then ends.",
@@ -1919,7 +1919,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["fortunes-favor", [
     ["golden-touch", "Golden Touch", "willdabeast/gold-bar",
-      { kind: "synergy_delta", attr: "coins", target: 80 }, ["coins"], ["coins", "board_power"],
+      { kind: "synergy_delta", attr: "coins", target: 80 }, ["coins"], ["coins"],
       {
         slotIndex: 1,
         conditionShort: "Earn 80 coins",
@@ -1933,7 +1933,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightMult", mode: "multiply", amount: 1.15 }],
       }],
     ["gold-rush-blast", "Paid Explosives", "delapouite/coins-pile",
-      { kind: "weapon_proc", procKind: "coin", target: 6 }, ["destruction", "burn"], ["coins"],
+      { kind: "weapon_proc", procKind: "coin", target: 6 }, ["destruction", "burn"], [],
       {
         slotIndex: 0,
         conditionShort: "6 coin gains",
@@ -1970,7 +1970,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { markedCardBonusCoins: 3, evoDamage: [{ when: [{ kind: "cardInSet", tag: "marked" }], formula: { kind: "add", base: 6 }, label: "Gilded Oracle" }] },
       }],
     ["treasure-map", "Buy-a-Row", "lorc/treasure-map",
-      { kind: "special_cards_matched", cardTag: "boosted", target: 5, perSet: true }, ["field_size", "board_power"], ["coins"],
+      { kind: "special_cards_matched", cardTag: "boosted", target: 5, perSet: true }, ["field_size", "board_power"], [],
       {
         conditionText: "Make 5 matches with a Gold or Power card",
         conditionShort: "5 Gold/Power matches",
@@ -1984,7 +1984,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.2, target: "all", minAdd: 1 }],
       }],
     ["sovereign-mint", "Mint Circles", "lorc/gems",
-      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "coins"], ["shape_circle", "shape_bolt", "coins"],
+      { kind: "shape_set", shape: "oval", target: 3 }, ["shape_circle", "coins"], ["shape_circle", "coins"],
       {
         conditionShort: "3 Circle matches",
         anti: ["shape_bolt"],
@@ -1996,7 +1996,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["chrono-shard", [
     ["tempo-lock", "Blue Freeze Clock", "delapouite/metronome",
-      { kind: "color_set", color: "green", target: 3 }, ["color_blue", "time"], ["color_blue", "color_orange", "time"],
+      { kind: "color_set", color: "green", target: 3 }, ["color_blue", "time"], ["color_blue", "time"],
       {
         conditionShort: "3 Blue matches",
         ascensionTargetStep: 3,
@@ -2007,7 +2007,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { refillBias: { banishColors: ["red"] }, evoDamage: [{ when: [{ kind: "traitMatch", match: { color: "green" } }], formula: { kind: "mul", coeff: 5 }, label: "Tempo Lock" }] },
       }],
     ["time-sight", "Anchor Time", "delapouite/time-synchronization",
-      { kind: "quick_sets", withinMs: 5000, target: 5 }, ["time"], ["board_wipe", "time", "evolutions"],
+      { kind: "quick_sets", withinMs: 5000, target: 5 }, ["time"], ["time", "evolutions"],
       {
         conditionShort: "5 quick (under 5s)",
         difficultyTier: 3,
@@ -2036,7 +2036,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["time-drop", [
     ["golden-hour", "Patient Dew", "lorc/stopwatch",
-      { kind: "patient_sets", minGapMs: 5000, target: 3 }, ["vitality", "time"], ["time", "streaks", "burn"],
+      { kind: "patient_sets", minGapMs: 5000, target: 3 }, ["vitality", "time"], ["time"],
       {
         conditionText: "Make 3 slow matches (5+ seconds)",
         conditionShort: "3 slow (5+ sec)",
@@ -2050,7 +2050,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "time", seconds: 3 }, { do: "addFightMult", mode: "add", amount: 0.1 }],
       }],
     ["broken-hourglass", "Sand Shrink", "lorc/shattered-glass",
-      { kind: "sets_or_proc", procKind: "time", target: 3, altSetsTarget: 5 }, ["holo"], ["field_size", "time"],
+      { kind: "sets_or_proc", procKind: "time", target: 3, altSetsTarget: 5 }, ["holo"], [],
       {
         conditionText: "Make 5 matches or gain time 3 times",
         conditionShort: "5 matches or 3 Time",
@@ -2062,7 +2062,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ when: [{ kind: "boardAtMost", n: 11 }], formula: { kind: "mul", coeff: 5 }, label: "Broken Hourglass" }] },
       }],
     ["second-spring", "Shading Dew", "lorc/flower-twirl",
-      { kind: "color_set", color: "green", target: 3 }, ["shading", "vitality", "echoes"], ["shading", "color_blue", "time"],
+      { kind: "color_set", color: "green", target: 3 }, ["shading", "vitality", "echoes"], ["color_blue", "time"],
       {
         conditionShort: "3 Blue matches",
         difficultyTier: 3,
@@ -2078,7 +2078,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["temporal-rift", [
     ["deja-vu", "Déjà Vu Trio", "delapouite/backward-time",
-      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["number_diff", "time", "echoes"], ["echoes", "time"],
+      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["number_diff", "time", "echoes"], ["echoes", "time", "number_diff"],
       {
         conditionShort: "Trigger 3 Echoes",
         rules: [
@@ -2100,7 +2100,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }],
       }],
     ["paradox-loop", "Echo Bank", "lorc/time-trap",
-      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["board_wipe"], ["echoes"],
+      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["board_wipe"], [],
       {
         conditionShort: "Trigger 3 Echoes",
         tagline: "Store your next 2 Echo Matches; your next manual match unleashes them as a Board Wipe and boosts future matches by ×1.6, then ends.",
@@ -2115,7 +2115,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["catalyst-prism", [
     ["ignition-catalyst", "Holo Siphon", "delapouite/prism",
-      { kind: "special_cards_matched", cardTag: "holo", target: 4, perSet: true }, ["board_power", "time", "evolutions"], ["holo"],
+      { kind: "special_cards_matched", cardTag: "holo", target: 4, perSet: true }, ["board_power", "time", "evolutions"], [],
       {
         conditionText: "Make 4 matches with a Holo card",
         conditionShort: "4 Holo matches",
@@ -2136,11 +2136,17 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
           { trigger: { on: "rainbow" }, effects: [{ do: "laser", area: { shape: "row" } }, { do: "setRefillBias", bias: { forceShape: "diamond", makeHolo: true, count: 1 }, scope: "matched_slots" }, { do: "addFightScaling", stat: "blastMult", amount: 0.15 }], callout: "Prism Beam!", maxPerTurn: 1 },
           { trigger: { on: "set" }, effects: [{ do: "laser", area: { shape: "row" } }, { do: "setRefillBias", bias: { forceShape: "diamond", makeHolo: true, count: 1 }, scope: "matched_slots" }, { do: "addFightScaling", stat: "blastMult", amount: 0.15 }], when: [{ kind: "traitMatch", match: { shape: "diamond" } }], callout: "Triangle Beam!", maxPerTurn: 1 },
         ],
-        modifiers: { evoDamage: [{ when: [{ kind: "traitMatch", match: { shape: "diamond" } }], formula: { kind: "pow2" }, label: "Prism Cannon" }], evoGainBonus: 1 },
+        modifiers: {
+          evoDamage: [
+            { when: [{ kind: "traitMatch", match: { shape: "diamond" } }], formula: { kind: "pow2" }, label: "Prism Cannon" },
+            { when: [{ kind: "rainbowSet" }], formula: { kind: "pow2" }, label: "Prism Cannon" },
+          ],
+          evoGainBonus: 1,
+        },
         onAscend: [{ do: "convert", to: "holo", count: 2 }, { do: "addFightScaling", stat: "blastMult", multiply: 1.2 }],
       }],
     ["harmonic-convergence", "Spectrum Collapse", "delapouite/star-formation",
-      { kind: "special_cards_matched", cardTag: "holo", target: 4, perSet: true }, ["board_power"], ["holo"],
+      { kind: "special_cards_matched", cardTag: "holo", target: 4, perSet: true }, ["board_power"], [],
       {
         conditionText: "Make 4 matches with a Holo card",
         conditionShort: "4 Holo matches",
@@ -2166,7 +2172,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "autoSet" }],
       }],
     ["curtain-of-gold", "Quick Curtain", "delapouite/theater-curtains",
-      { kind: "quick_sets", withinMs: 5000, target: 8 }, ["coins", "evolutions"], ["time", "streaks", "evolutions"],
+      { kind: "quick_sets", withinMs: 5000, target: 8 }, ["coins", "evolutions"], ["streaks", "evolutions"],
       {
         conditionShort: "8 quick (under 5s)",
         difficultyTier: 3,
@@ -2258,7 +2264,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "echoDamageMult", multiply: 1.2 }],
       }],
     ["crystal-choir", "Ground the Circuit", "lorc/crystal-wand",
-      { kind: "shape_set", shape: "squiggle", exclude: true, target: 3 }, ["destruction"], ["shape_bolt", "echoes"],
+      { kind: "shape_set", shape: "squiggle", exclude: true, target: 3 }, ["destruction"], ["echoes"],
       {
         conditionText: "Make 3 non-Bolt matches",
         conditionShort: "3 non-Bolt",
@@ -2273,7 +2279,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["cascade-core", [
     ["wildfire-echo", "Wildfire Echo", "lorc/flame-spin",
-      { kind: "color_set", color: "red", target: 3 }, ["color_orange", "echoes", "burn"], ["color_orange", "echoes", "burn", "color_blue"],
+      { kind: "color_set", color: "red", target: 3 }, ["color_orange", "echoes", "burn"], ["color_orange", "echoes", "burn"],
       {
         conditionShort: "3 Orange matches",
         anti: ["color_blue"],
@@ -2285,7 +2291,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "burnMult", multiply: 1.2 }],
       }],
     ["ember-swarm", "Number Cascade", "delapouite/burning-forest",
-      { kind: "number_set", mode: "diff", target: 5 }, ["burn", "number_diff"], ["number_diff", "number_same", "echoes"],
+      { kind: "number_set", mode: "diff", target: 5 }, ["burn", "number_diff"], ["number_diff", "echoes"],
       {
         conditionShort: "5 Ascending Matches (1-2-3)",
         ascensionTargetStep: 4,
@@ -2297,7 +2303,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "addFightScaling", stat: "burnMult", multiply: 1.2 }],
       }],
     ["solar-flare-loop", "Vent the Core", "lorc/sun",
-      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["vitality"], ["burn", "echoes"],
+      { kind: "weapon_proc", procKind: "echo", target: 3 }, ["vitality"], [],
       {
         conditionShort: "Trigger 3 Echoes",
         tagline: "Boost all future Echoes by ×1.5; cancel your next 2 Echo fires to heal 1 heart and add +15 permanent Echo damage each, then ends.",
@@ -2324,7 +2330,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.25, target: "linked", minAdd: 1 }, { do: "addFightMult", mode: "add", amount: 0.1 }],
       }],
     ["stitch-and-mend", "Stitch & Mend", "lorc/sewing-needle",
-      { kind: "resource_action", action: "link_destroyed", target: 4 }, ["vitality"], ["links", "sticky"],
+      { kind: "resource_action", action: "link_destroyed", target: 4 }, ["vitality"], ["links"],
       {
         conditionShort: "Destroy 4 Links",
         ascensionTargetStep: 4,
@@ -2336,7 +2342,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "heal", amount: 1 }, { do: "addFightScaling", stat: "linkDamageMult", multiply: 1.2 }],
       }],
     ["circuit-breaker", "Circuit Breaker", "lorc/circuitry",
-      { kind: "resource_action", action: "link_destroyed", target: 4 }, ["board_wipe"], ["links"],
+      { kind: "resource_action", action: "link_destroyed", target: 4 }, ["board_wipe"], [],
       {
         conditionShort: "Destroy 4 Links",
         tagline: "Snap every Link on your next match for +15 damage and +25% future match damage per Link (5+ Links wipe the board), then ends.",
@@ -2408,7 +2414,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "triggerShading", ms: 15000 }, { do: "link", count: 2 }],
       }],
     ["hivemind-singularity", "Compact Hivemind", "lorc/brainstorm",
-      { kind: "resource_action", action: "link_destroyed", target: 5 }, ["echoes"], ["links", "field_size", "evolutions"],
+      { kind: "resource_action", action: "link_destroyed", target: 5 }, ["echoes"], ["links", "evolutions"],
       {
         conditionShort: "Destroy 5 Links",
         difficultyTier: 3,
@@ -2430,7 +2436,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "scaleSlotPower", factor: 1.3, target: "linked", minAdd: 2 }],
       }],
     ["acoustic-vault", "Silent Chamber", "lorc/satellite",
-      { kind: "resource_action", action: "link_destroyed", target: 3 }, ["board_power", "time"], ["destruction", "links"],
+      { kind: "resource_action", action: "link_destroyed", target: 3 }, ["board_power", "time"], ["links"],
       {
         conditionShort: "Destroy 3 Links",
         ascensionTargetStep: 3,
@@ -2439,7 +2445,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 2 }, { do: "empowerSlots", amount: 1, target: "linked" }],
       }],
     ["chrono-symphony", "Ground & Echo", "lorc/psychic-waves",
-      { kind: "shape_set", shape: "squiggle", target: 3 }, ["shape_circle", "echoes", "time", "links"], ["shape_bolt"],
+      { kind: "shape_set", shape: "squiggle", target: 3 }, ["shape_circle", "echoes", "time", "links"], [],
       {
         conditionShort: "3 Bolt matches",
         tagline: "With 3+ Bolts on board, turn all Bolts into Circles for +3s, 2 Links, 1 Echo per 3 Bolts (up to 2), and ×1.4 future matches, then ends.",
@@ -2780,7 +2786,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "empowerBoard", amount: 5 }],
       }],
     ["hydraulic-press", "Hydraulic Press", "lorc/anvil-impact",
-      { kind: "board_state", check: "board_at_most", threshold: 9, setsRequired: 3 }, ["destruction", "shields"], ["field_size", "board_wipe", "evolutions"],
+      { kind: "board_state", check: "board_at_most", threshold: 9, setsRequired: 3 }, ["destruction", "shields"], ["board_wipe", "evolutions"],
       {
         conditionShort: "3 matches on 9 or fewer cards",
         anti: ["field_size"],
@@ -3105,7 +3111,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "shield", amount: 1 }],
       }],
     ["golden-omelet", "Golden Omelet", "delapouite/fried-eggs",
-      { kind: "special_cards_matched", cardTag: "holo", target: 3 }, ["holo", "coins"], ["holo", "coins"],
+      { kind: "special_cards_matched", cardTag: "holo", target: 3 }, ["holo", "coins"], ["coins"],
       {
         conditionShort: "Match 3 Holo cards",
         anti: ["holo"],

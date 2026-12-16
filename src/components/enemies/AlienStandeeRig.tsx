@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type ImageSourcePropType, type ImageStyle, type ViewStyle } from 'react-native';
 import Animated, {
   type AnimatedStyle, type SharedValue, cancelAnimation, useAnimatedStyle, useSharedValue,
   withDelay, withSequence, withSpring, withTiming,
@@ -49,11 +49,42 @@ export interface AlienStandeeRigProps {
   externalClockSec?: SharedValue<number>; onPoseChange?: (pose: AlienPoseKey) => void; testID?: string;
 }
 
+export type AlienPoseFallbackKind = 'distinct' | 'idle_fallback' | 'tier_duplicate' | 'heavy_for_defeated';
+
+/**
+ * Detect when an alien asset pack reuses `idle.webp` or a sibling damage tier for `pose`
+ * (e.g. partial packs like `chroma-disco`, `admiral-tentacortex`, `arch-psychic-draconis`, `tunnel-bore`)
+ * so `AlienStandeeRig` can layer distinct procedural hit-flash / KO visuals & stronger impulses.
+ */
+export function detectAlienPoseFallback(
+  assets: PartialAlienPoseAssets | null | undefined,
+  pose: AlienPoseKey,
+): AlienPoseFallbackKind {
+  if (!assets || pose === 'idle') return 'distinct';
+  const target = assets[pose];
+  if (!target || (assets.idle !== undefined && target === assets.idle)) return 'idle_fallback';
+  if (pose === 'defeated' && assets.hit_heavy !== undefined && target === assets.hit_heavy) return 'heavy_for_defeated';
+  if (
+    pose === 'hit_light' &&
+    ((assets.hit_medium !== undefined && target === assets.hit_medium) ||
+      (assets.hit_heavy !== undefined && target === assets.hit_heavy))
+  ) {
+    return 'tier_duplicate';
+  }
+  if (pose === 'hit_medium' && assets.hit_heavy !== undefined && target === assets.hit_heavy) {
+    return 'tier_duplicate';
+  }
+  return 'distinct';
+}
+
 export function resolveAlienPoseSource(
   assets: PartialAlienPoseAssets | null | undefined, pose: AlienPoseKey
 ): { source: ImageSourcePropType | null; usedFallbackIdle: boolean } {
   if (!assets) return { source: null, usedFallbackIdle: false };
-  if (assets[pose]) return { source: assets[pose]!, usedFallbackIdle: false };
+  if (assets[pose]) {
+    const duplicatesIdle = pose !== 'idle' && assets.idle !== undefined && assets[pose] === assets.idle;
+    return { source: assets[pose]!, usedFallbackIdle: duplicatesIdle };
+  }
   if (assets.idle) return { source: assets.idle, usedFallbackIdle: pose !== 'idle' };
   if (pose === 'closeup' && assets.closeup) return { source: assets.closeup, usedFallbackIdle: false };
   return { source: null, usedFallbackIdle: false };
@@ -158,10 +189,75 @@ const AlienFallbackStandeeSvg = memo(function AlienFallbackStandeeSvg({
 });
 
 const WEB_SIL: ViewStyle | undefined = Platform.OS === 'web' ? ({ filter: 'brightness(0)' } as unknown as ViewStyle) : undefined;
+const WEB_KO_DESAT: ViewStyle | undefined = Platform.OS === 'web' ? ({ filter: 'grayscale(0.75) brightness(0.84)' } as unknown as ViewStyle) : undefined;
+
+/** Distinct procedural hit-flash / KO feedback when a partial alien pack reuses idle or sibling tier art. */
+const FallbackPoseFxOverlay = memo(function FallbackPoseFxOverlay({
+  pose, fallbackKind, size, accentColor,
+}: { pose: AlienPoseKey; fallbackKind: AlienPoseFallbackKind; size: number; accentColor: string }) {
+  if (fallbackKind === 'distinct') return null;
+  if (pose === 'defeated') {
+    return (
+      <View pointerEvents="none" testID="alien-pose-fallback-ko" style={[StyleSheet.absoluteFill, styles.fallbackFxWrap]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100" pointerEvents="none">
+          <Circle cx={50} cy={52} r={34} fill="rgba(22, 20, 18, 0.22)" />
+          <G stroke="#FFF8E4" strokeWidth={5.2} strokeLinecap="round">
+            <Line x1={33} y1={35} x2={44} y2={46} />
+            <Line x1={44} y1={35} x2={33} y2={46} />
+            <Line x1={56} y1={35} x2={67} y2={46} />
+            <Line x1={67} y1={35} x2={56} y2={46} />
+          </G>
+          <G stroke={INK} strokeWidth={2.8} strokeLinecap="round">
+            <Line x1={33} y1={35} x2={44} y2={46} />
+            <Line x1={44} y1={35} x2={33} y2={46} />
+            <Line x1={56} y1={35} x2={67} y2={46} />
+            <Line x1={67} y1={35} x2={56} y2={46} />
+          </G>
+        </Svg>
+      </View>
+    );
+  }
+  if (pose === 'hit_light' || pose === 'hit_medium' || pose === 'hit_heavy') {
+    const isHeavy = pose === 'hit_heavy';
+    const isMedium = pose === 'hit_medium';
+    const flashFill = isHeavy ? 'rgba(239, 68, 68, 0.34)' : isMedium ? 'rgba(245, 158, 11, 0.30)' : 'rgba(255, 248, 228, 0.36)';
+    const sparkColor = isHeavy ? '#FACC15' : isMedium ? '#FB923C' : accentColor;
+    return (
+      <View pointerEvents="none" testID={`alien-pose-fallback-${pose}`} style={[StyleSheet.absoluteFill, styles.fallbackFxWrap]}>
+        <Svg width={size} height={size} viewBox="0 0 100 100" pointerEvents="none">
+          <Circle cx={50} cy={50} r={isHeavy ? 40 : isMedium ? 34 : 28} fill={flashFill} />
+          {isHeavy && (
+            <Polygon
+              points="50,6 57,26 78,16 68,36 92,42 71,54 84,74 62,67 56,90 46,69 24,78 34,58 10,50 32,40 20,20 42,29"
+              fill={sparkColor}
+              fillOpacity={0.52}
+              stroke="#FFF8E4"
+              strokeWidth={2.2}
+            />
+          )}
+          {isMedium && (
+            <G stroke={sparkColor} strokeWidth={3.4} strokeLinecap="round">
+              <Line x1={14} y1={22} x2={34} y2={38} />
+              <Line x1={86} y1={20} x2={68} y2={36} />
+              <Line x1={18} y1={74} x2={34} y2={62} />
+            </G>
+          )}
+          {!isHeavy && !isMedium && (
+            <G stroke="#FFF8E4" strokeWidth={2.8} strokeLinecap="round">
+              <Line x1={22} y1={24} x2={30} y2={32} />
+              <Line x1={78} y1={24} x2={70} y2={32} />
+            </G>
+          )}
+        </Svg>
+      </View>
+    );
+  }
+  return null;
+});
 
 function StandeeShell(p: {
   slug: string; enemyName: string; pose: AlienPoseKey; variant: AlienStandeeVariant; size: number;
-  source: ImageSourcePropType | null; profile: AlienVisualProfile; layers: readonly AlienCodeMotionEffect[];
+  source: ImageSourcePropType | null; fallbackKind: AlienPoseFallbackKind; profile: AlienVisualProfile; layers: readonly AlienCodeMotionEffect[];
   isDefeated: boolean; silhouette: boolean; animateLayers: boolean; clockSec?: SharedValue<number>;
   header?: React.ReactNode; artStyle: ViewStyle | AnimatedStyle<ViewStyle>; animatedArt: boolean; testID?: string;
 }) {
@@ -170,22 +266,45 @@ function StandeeShell(p: {
     secondaryColor: p.profile.secondaryColor, defeated: p.isDefeated, closeup: p.variant === 'closeup',
     animate: p.animateLayers, silhouette: p.silhouette, clockSec: p.clockSec,
   };
+  const nativeSilStyle: ImageStyle | undefined =
+    p.silhouette && Platform.OS !== 'web' ? { tintColor: SILHOUETTE_INK } : undefined;
   const art = p.source ? (
-    <Nb3Image testID="alien-standee-image" source={p.source} resizeMode={p.variant === 'closeup' ? 'cover' : 'contain'} style={{ width: p.size, height: p.size }} accessibilityLabel={`${p.enemyName} ${p.pose}`} />
+    <Nb3Image
+      testID="alien-standee-image"
+      source={p.source}
+      resizeMode={p.variant === 'closeup' ? 'cover' : 'contain'}
+      silhouette={p.silhouette}
+      tintColor={p.silhouette ? SILHOUETTE_INK : undefined}
+      style={nativeSilStyle ? [{ width: p.size, height: p.size }, nativeSilStyle] : { width: p.size, height: p.size }}
+      accessibilityLabel={`${p.enemyName} ${p.pose}`}
+    />
   ) : (
     <AlienFallbackStandeeSvg slug={p.slug} pose={p.pose} brainTier={p.profile.brainTier ?? 1} size={p.size} silhouette={p.silhouette} />
   );
   const sil = p.silhouette ? WEB_SIL : undefined;
+  const koFallbackStyle: ViewStyle | undefined =
+    !p.silhouette && p.pose === 'defeated' && p.fallbackKind !== 'distinct'
+      ? { opacity: 0.78, ...(WEB_KO_DESAT ?? {}) }
+      : undefined;
   const frameBox = [styles.artFrame, { width: p.size, height: p.size }];
+  const fallbackFx = !p.silhouette && p.source && p.fallbackKind !== 'distinct' ? (
+    <FallbackPoseFxOverlay pose={p.pose} fallbackKind={p.fallbackKind} size={p.size} accentColor={p.profile.accentColor ?? '#F59E0B'} />
+  ) : null;
 
   return (
     <View testID={p.testID ?? 'alien-standee-rig'} accessibilityRole="image" accessibilityLabel={`${p.enemyName} (${p.pose})`} style={[styles.root, { width: p.size, height: p.size }, p.variant === 'closeup' && styles.closeupCrop]}>
       {p.header}
       <AlienCodeMotionLayer layer="back" {...layerProps} />
       {p.animatedArt ? (
-        <Animated.View testID={`alien-pose-${p.pose}`} style={[...frameBox, p.artStyle, sil]}>{art}</Animated.View>
+        <Animated.View testID={`alien-pose-${p.pose}`} style={[...frameBox, p.artStyle, sil, koFallbackStyle]}>
+          {art}
+          {fallbackFx}
+        </Animated.View>
       ) : (
-        <View testID={`alien-pose-${p.pose}`} style={[...frameBox, p.artStyle as ViewStyle, sil]}>{art}</View>
+        <View testID={`alien-pose-${p.pose}`} style={[...frameBox, p.artStyle as ViewStyle, sil, koFallbackStyle]}>
+          {art}
+          {fallbackFx}
+        </View>
       )}
       <AlienCodeMotionLayer layer="front" {...layerProps} />
     </View>
@@ -278,8 +397,10 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
     if (!shouldMoveBody) return;
 
     const imp = ALIEN_HIT_IMPULSE[tier], mass = MASS_CLASS[massClass], isBoss = massClass === 'boss';
-    const recoilPx = Math.max(4, size * imp.recoilXRatio * mass.recoilMult);
-    const vibAmp = Math.max(1.5, size * imp.vibAmpRatio * (isBoss ? 0.8 : 1));
+    const hitPoseFallback = detectAlienPoseFallback(assets, alienHitPoseForTier(tier));
+    const fallbackBoost = hitPoseFallback === 'idle_fallback' ? 1.24 : hitPoseFallback === 'tier_duplicate' ? 1.12 : 1;
+    const recoilPx = Math.max(4, size * imp.recoilXRatio * mass.recoilMult * fallbackBoost);
+    const vibAmp = Math.max(1.5, size * imp.vibAmpRatio * (isBoss ? 0.8 : 1) * fallbackBoost);
     const holdMs = isBoss ? Math.min(HIT.maxHoldMs, Math.round(imp.hitstopMs * 1.15)) : imp.hitstopMs;
     const recover: SpringSpec = isBoss ? SPRING.boss : SPRING[imp.spring];
     const settle: SpringSpec = isBoss ? SPRING.boss : SPRING.settle;
@@ -291,14 +412,14 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
       squashY.value = withSequence(withTiming(HIT.zapStretchY, snap), withDelay(holdMs, withSpring(1, SPRING.snappy)));
       bodyRotate.value = buildHitstopVibration(0, HIT.zapTiltDeg * 1.4, holdMs, 0, SPRING.snappy, -1);
     } else {
-      const liftY = size * imp.liftYRatio * (hitKind === 'blast' ? 1.45 : 1) * (isBoss ? 0.65 : 1);
-      const tilt = imp.tiltDeg * (isBoss ? 0.72 : 1) * (hitKind === 'blast' ? 1.15 : 1);
+      const liftY = size * imp.liftYRatio * (hitKind === 'blast' ? 1.45 : 1) * (isBoss ? 0.65 : 1) * fallbackBoost;
+      const tilt = imp.tiltDeg * (isBoss ? 0.72 : 1) * (hitKind === 'blast' ? 1.15 : 1) * fallbackBoost;
       bodyTx.value = buildHitstopVibration(recoilPx, vibAmp, holdMs, 0, settle, 1);
       bodyTy.value = liftY < -0.5 ? withSequence(withTiming(liftY, snap), withDelay(holdMs, withSpring(0, recover))) : withSpring(0, settle);
-      squashY.value = withSequence(withTiming(imp.squashY, snap), withDelay(holdMs, withSpring(1, recover)));
+      squashY.value = withSequence(withTiming(Math.max(0.68, imp.squashY - (fallbackBoost - 1) * 0.25), snap), withDelay(holdMs, withSpring(1, recover)));
       bodyRotate.value = withSequence(withTiming(tilt, snap), withDelay(holdMs, withSpring(0, recover)));
     }
-  }, [hitTriggerSig, isDefeated, variant, lastHitDamage, hitTier, activeReaction, isFollowUpHit, shouldMoveBody, massClass, size, hitKind, bodyTx, bodyTy, squashY, bodyRotate]);
+  }, [hitTriggerSig, isDefeated, variant, lastHitDamage, hitTier, activeReaction, isFollowUpHit, shouldMoveBody, massClass, size, hitKind, assets, bodyTx, bodyTy, squashY, bodyRotate]);
 
   useEffect(() => {
     if (!activeReaction || activeReaction === 'pain' || activeReaction === 'crit_pain' || reactionKey <= 0 || reactionKey === lastNonHitKeyRef.current || !shouldMoveBody || isDefeated || variant === 'closeup') return;
@@ -359,6 +480,8 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
   useEffect(() => { onPoseChangeRef.current?.(resolvedPose); }, [resolvedPose]);
 
   const { source, usedFallbackIdle } = resolveAlienPoseSource(assets, resolvedPose);
+  const fallbackKind = detectAlienPoseFallback(assets, resolvedPose);
+  const koTiltExtra = resolvedPose === 'defeated' && fallbackKind !== 'distinct' ? 5.5 : 0;
   const displayOffsetY = (profile.displayOffsetY ?? 0) * size;
   const closeupZoom = variant === 'closeup' && usedFallbackIdle ? 1.24 : 1;
   const baseScale = (profile.displayScale ?? 1) * closeupZoom;
@@ -389,7 +512,7 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
     return {
       transform: [
         { translateX: bodyTx.value + slump * size * 0.03 }, { translateY: ty + footAnchorY },
-        { rotate: `${bodyRotate.value + sway + slump * 11.5}deg` },
+        { rotate: `${bodyRotate.value + sway + slump * (11.5 + koTiltExtra)}deg` },
         { scaleX: (1 / sy) * (1 + slump * 0.04) * baseScale }, { scaleY: sy * baseScale }, { translateY: -footAnchorY },
       ],
     };
@@ -398,7 +521,7 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
   return (
     <StandeeShell
       slug={slug} enemyName={enemyName} pose={resolvedPose} variant={variant} size={size} source={source}
-      profile={profile} layers={layers} isDefeated={isDefeated} silhouette={silhouette}
+      fallbackKind={fallbackKind} profile={profile} layers={layers} isDefeated={isDefeated} silhouette={silhouette}
       animateLayers={shouldAnimate && !lightweight} clockSec={clockSec}
       header={ownsClock && !lightweight ? <ClockDriver clockSec={localClockSec} active={shouldAnimate} /> : null}
       artStyle={standeeMotionStyle} animatedArt testID={testID}
@@ -423,11 +546,12 @@ export const AlienStandeeRig: React.FC<AlienStandeeRigProps> = memo(function Ali
   if (lightweight && !activeReaction && hitReactionNonce === 0 && onPoseChange === undefined) {
     const pose = resolveAlienBaselinePose({ variant, isDefeated });
     const { source, usedFallbackIdle } = resolveAlienPoseSource(assets, pose);
+    const fallbackKind = detectAlienPoseFallback(assets, pose);
     const closeupZoom = variant === 'closeup' && usedFallbackIdle ? 1.24 : 1;
     return (
       <StandeeShell
         slug={slug} enemyName={enemyName} pose={pose} variant={variant} size={size} source={source}
-        profile={profile} layers={layers} isDefeated={isDefeated} silhouette={silhouette} animateLayers={false}
+        fallbackKind={fallbackKind} profile={profile} layers={layers} isDefeated={isDefeated} silhouette={silhouette} animateLayers={false}
         artStyle={{ transform: [{ translateY: (profile.displayOffsetY ?? 0) * size + (closeupZoom > 1 ? size * 0.08 : 0) }, { scale: (profile.displayScale ?? 1) * closeupZoom }] }}
         animatedArt={false} testID={testID}
       />
@@ -449,6 +573,7 @@ const styles = StyleSheet.create({
   root: { position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   closeupCrop: { overflow: 'hidden' },
   artFrame: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  fallbackFxWrap: { alignItems: 'center', justifyContent: 'center' },
 });
 
 export default AlienStandeeRig;

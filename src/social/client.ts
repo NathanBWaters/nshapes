@@ -8,7 +8,8 @@ import { SocialProfileStorage, generateDefaultDisplayName } from './profile';
 import {
   normalizeFriendCode, normalizeReplayId, sanitizeDisplayName, type FrozenWardrobeSnapshot,
   type LeaderboardResponse, type PairFriendResponse, type SocialAudience, type SocialFriendEntry,
-  type SocialMetric, type SocialProfile, type SocialProfileWithToken, type SocialReplayResponse,
+  type SocialFriendRequestEntry, type SocialMetric, type SocialProfile, type SocialProfileWithToken,
+  type SocialReplayResponse, type SubmitModerationReportRequest, type SubmitModerationReportResponse,
   type SubmitRunRequest, type SubmitRunResponse,
 } from './protocol';
 import { validateUsername, type UsernameInvalidReason } from './username';
@@ -140,7 +141,7 @@ export async function fetchSocialProfile(
 
 export type UpdateUsernameResult =
   | { ok: true; profile: SocialProfileWithToken; synced: boolean }
-  | { ok: false; error: string; reason?: UsernameInvalidReason };
+  | { ok: false; error: string; reason?: UsernameInvalidReason; authExpired?: boolean };
 
 export async function updateSocialUsername(
   rawName: string,
@@ -192,10 +193,14 @@ export async function updateSocialUsername(
     return { ok: true, profile: full, synced: true };
   }
   if (patchRes.status === 401) {
-    const reminted = await mintFreshProfile(mintPayload, options);
-    if (reminted.ok) { invalidateSocialCaches(); return { ok: true, profile: reminted.profile, synced: true }; }
+    // Never silently wipe/replace the player's local profile or token on 401 (a transient server
+    // glitch or auth mismatch would permanently orphan their friend list and leaderboard ownership).
     SocialProfileStorage.save(existing);
-    return errOut(reminted);
+    return {
+      ok: false,
+      authExpired: true,
+      error: 'Your social session could not be verified — your profile was kept safe locally. Please try again later.',
+    };
   }
   if (patchRes.status === 0) {
     SocialProfileStorage.savePendingUsername(normalized);
@@ -225,6 +230,28 @@ export async function fetchSocialFriends(
   return { ok: true, friends: res.data.friends };
 }
 
+/** Explicit user-confirmed profile reset/reconnect (only call after user explicitly confirms). */
+export async function reconnectSocialProfile(
+  fighter: string = 'Orange Tabby',
+  preferredName?: string,
+  options: SocialClientOptions = {},
+): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; error: string; reason?: UsernameInvalidReason }> {
+  const existing = SocialProfileStorage.load();
+  const displayName = sanitizeDisplayName(preferredName ?? existing?.displayName ?? generateDefaultDisplayName());
+  const minted = await mintFreshProfile(
+    {
+      displayName,
+      fighter: fighter || existing?.fighter || 'Orange Tabby',
+      hasCustomName: Boolean(existing?.hasCustomName || preferredName),
+      ...(existing?.wardrobe ? { wardrobe: existing.wardrobe } : {}),
+    },
+    options,
+  );
+  if (!minted.ok) return errOut(minted);
+  invalidateSocialCaches();
+  return { ok: true, profile: minted.profile };
+}
+
 export async function pairSocialFriend(
   friendCode: string, fighter: string = 'Orange Tabby', options: SocialClientOptions = {},
 ): Promise<{ ok: true; data: PairFriendResponse } | { ok: false; error: string }> {
@@ -234,9 +261,95 @@ export async function pairSocialFriend(
   if (!profile) return { ok: false, error: 'Unable to connect to TrioEvo server.' };
   const res = await requestJson<PairFriendResponse>('/social/friends/pair', { method: 'POST', token: profile.token, body: JSON.stringify({ friendCode: cleanCode }) }, options);
   if (!res.ok) return { ok: false, error: res.error };
-  const cached = SocialProfileStorage.loadFriends();
-  if (!cached.some(f => f.playerId === res.data.friend.playerId)) SocialProfileStorage.saveFriends([res.data.friend, ...cached]);
+  if (!res.data.pending && res.data.friend) {
+    const cached = SocialProfileStorage.loadFriends();
+    if (!cached.some(f => f.playerId === res.data.friend.playerId)) SocialProfileStorage.saveFriends([res.data.friend, ...cached]);
+  }
   invalidateSocialCaches();
+  return { ok: true, data: res.data };
+}
+
+export async function fetchSocialFriendRequests(
+  options: SocialClientOptions = {},
+): Promise<{ ok: true; incoming: SocialFriendRequestEntry[]; outgoing: SocialFriendRequestEntry[] } | { ok: false; error: string }> {
+  const profile = SocialProfileStorage.load();
+  if (!profile) return { ok: false, error: 'No social profile found.' };
+  const res = await requestJson<{ incoming: SocialFriendRequestEntry[]; outgoing: SocialFriendRequestEntry[] }>(
+    '/social/friends/requests',
+    { method: 'GET', token: profile.token },
+    options,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  return { ok: true, incoming: res.data.incoming ?? [], outgoing: res.data.outgoing ?? [] };
+}
+
+export async function respondSocialFriendRequest(
+  playerId: string,
+  accept: boolean,
+  options: SocialClientOptions = {},
+): Promise<{ ok: true; accepted: boolean; friend?: SocialFriendEntry } | { ok: false; error: string }> {
+  const profile = SocialProfileStorage.load();
+  if (!profile) return { ok: false, error: 'No social profile found.' };
+  const res = await requestJson<{ accepted: boolean; friend?: SocialFriendEntry }>(
+    '/social/friends/requests/respond',
+    { method: 'POST', token: profile.token, body: JSON.stringify({ playerId, accept }) },
+    options,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  if (res.data.accepted && res.data.friend) {
+    const cached = SocialProfileStorage.loadFriends();
+    if (!cached.some(f => f.playerId === res.data.friend!.playerId)) {
+      SocialProfileStorage.saveFriends([res.data.friend, ...cached]);
+    }
+  }
+  invalidateSocialCaches();
+  return { ok: true, accepted: Boolean(res.data.accepted), ...(res.data.friend ? { friend: res.data.friend } : {}) };
+}
+
+export async function blockSocialPlayer(
+  playerId: string,
+  options: SocialClientOptions = {},
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const profile = SocialProfileStorage.load();
+  if (!profile) return { ok: false, error: 'No social profile found.' };
+  const res = await requestJson<{ blocked: boolean }>(
+    '/social/blocks',
+    { method: 'POST', token: profile.token, body: JSON.stringify({ playerId }) },
+    options,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  SocialProfileStorage.saveFriends(SocialProfileStorage.loadFriends().filter(f => f.playerId !== playerId));
+  invalidateSocialCaches();
+  return { ok: true };
+}
+
+export async function unblockSocialPlayer(
+  playerId: string,
+  options: SocialClientOptions = {},
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const profile = SocialProfileStorage.load();
+  if (!profile) return { ok: false, error: 'No social profile found.' };
+  const res = await requestJson<{ unblocked: boolean }>(
+    `/social/blocks/${encodeURIComponent(playerId)}`,
+    { method: 'DELETE', token: profile.token },
+    options,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
+  invalidateSocialCaches();
+  return { ok: true };
+}
+
+export async function submitSocialModerationReport(
+  req: SubmitModerationReportRequest,
+  options: SocialClientOptions = {},
+): Promise<{ ok: true; data: SubmitModerationReportResponse } | { ok: false; error: string }> {
+  const profile = SocialProfileStorage.load();
+  const res = await requestJson<SubmitModerationReportResponse>(
+    '/social/report',
+    { method: 'POST', token: profile?.token ?? null, body: JSON.stringify(req) },
+    options,
+  );
+  if (!res.ok) return { ok: false, error: res.error };
   return { ok: true, data: res.data };
 }
 
@@ -254,29 +367,37 @@ export async function removeSocialFriend(
 
 export async function submitSocialRun(
   req: SubmitRunRequest, options: SocialClientOptions = {},
-): Promise<{ ok: true; data: SubmitRunResponse } | { ok: false; error: string }> {
+): Promise<{ ok: true; data: SubmitRunResponse } | { ok: false; error: string; authExpired?: boolean }> {
   const profile = await ensureSocialProfile(req.build.fighter, undefined, options);
   if (!profile) return { ok: false, error: 'Offline — score saved locally.' };
-  const postRun = (token: string) => requestJson<SubmitRunResponse>('/social/runs', { method: 'POST', token, body: JSON.stringify(req) }, options);
-  let res = await postRun(profile.token);
-  if (!res.ok && res.status === 401) {
-    const reminted = await mintFreshProfile(
-      { displayName: profile.displayName, fighter: req.build.fighter || profile.fighter, hasCustomName: Boolean(profile.hasCustomName), ...(profile.wardrobe ? { wardrobe: profile.wardrobe } : {}) },
-      options,
-    );
-    if (reminted.ok) res = await postRun(reminted.profile.token);
+  const res = await requestJson<SubmitRunResponse>('/social/runs', { method: 'POST', token: profile.token, body: JSON.stringify(req) }, options);
+  if (!res.ok) {
+    if (res.status === 401) {
+      // Never silently overwrite the player's local profile/token on 401.
+      return {
+        ok: false,
+        authExpired: true,
+        error: 'Your social session could not be verified — score saved locally.',
+      };
+    }
+    return { ok: false, error: res.error };
   }
-  if (!res.ok) return { ok: false, error: res.error };
   invalidateSocialCaches();
   return { ok: true, data: res.data };
 }
 
 export async function fetchSocialLeaderboard(
-  params: { scope: string; metric: SocialMetric; view: SocialAudience; limit?: number },
+  params: { scope: string; metric: SocialMetric; view: SocialAudience; limit?: number; era?: string },
   options: SocialClientOptions = {},
 ): Promise<{ ok: true; data: LeaderboardResponse } | { ok: false; error: string }> {
   const profile = SocialProfileStorage.load();
-  const qs = new URLSearchParams({ scope: params.scope, metric: params.metric, view: params.view, ...(params.limit ? { limit: String(params.limit) } : {}) });
+  const qs = new URLSearchParams({
+    scope: params.scope,
+    metric: params.metric,
+    view: params.view,
+    ...(params.limit ? { limit: String(params.limit) } : {}),
+    ...(params.era ? { era: params.era } : {}),
+  });
   const res = await requestJson<LeaderboardResponse>(`/social/leaderboard?${qs.toString()}`, { method: 'GET', token: profile?.token }, options);
   if (!res.ok) return { ok: false, error: res.error };
   return { ok: true, data: res.data };

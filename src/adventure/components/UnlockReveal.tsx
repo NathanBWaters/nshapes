@@ -29,6 +29,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, UnlockableFeature } from '../types';
@@ -140,6 +141,7 @@ const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => 
 const SlotExpansionStrip: React.FC<{ slotNumber: 4 | 5; save: AdventureSave; reduced: boolean }> = ({
   slotNumber, save, reduced,
 }) => {
+  const textScale = useTextScale();
   const newSlotScale = useSharedValue(reduced ? 1 : 0.45);
   useEffect(() => {
     if (reduced) { newSlotScale.value = 1; return; }
@@ -160,7 +162,7 @@ const SlotExpansionStrip: React.FC<{ slotNumber: 4 | 5; save: AdventureSave; red
           return (
             <Animated.View key={idx} style={[st.slotBox, st.slotBoxNew, newSlotStyle]}>
               <CraftIcon name="sparkles" size={16} />
-              <Text style={st.slotNewTag}>NEW!</Text>
+              <Text style={[st.slotNewTag, { fontSize: scaleText(11, textScale) }]}>NEW!</Text>
             </Animated.View>
           );
         }
@@ -205,6 +207,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const isCompactPortrait = !isShortLandscape && winH > 0 && winH < 720;
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
+  const textScale = useTextScale();
 
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -482,7 +485,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const quoteSpeaker = fighter ? fighter.name : save.selectedFighter;
   const cheer = companionVoice(save.selectedFighter).cheer;
   const quoteText = fighter ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
-    : slotUnlock ? `${cheer} ${slotUnlock.slotNumber === 4 ? '4th weapon slot unlocked — add a new Synergy partner!' : '5th weapon slot unlocked — unleash a full-belt engine!'}`
+    : slotUnlock ? `${cheer} ${slotUnlock.slotNumber === 4 ? '4th weapon slot unlocked — pair up a new weapon combo!' : '5th weapon slot unlocked — build a huge 5-weapon combo!'}`
       : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
         : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! It stays on your belt forever and fires on its own.`
           : `${cheer} Look what we won!`;
@@ -503,7 +506,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             <TouchableOpacity testID="unlock-claim-all" onPress={claimAll} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[st.claimAllBtn, PAPER_SHADOW.sm]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}>
               <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={10} />
               <View pointerEvents="none" style={st.claimAllStitch} />
-              <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
+              <Text style={[st.claimAllText, { fontSize: scaleText(12.5, textScale) }]}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -518,14 +521,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               <PaperRibbon tone="cream" foldedTails stitched size="sm" style={st.eyebrowRibbon}>
                 <View style={st.eyebrowContentRow}>
                   <CraftIcon name="star" size={13} />
-                  <Text style={st.eyebrow} numberOfLines={1}>
+                  <Text style={[st.eyebrow, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
                     {sourceSuffix}{effectiveTotalSteps > 1 ? `  ·  ${displayStep + 1} OF ${effectiveTotalSteps}` : ''}
                   </Text>
                 </View>
               </PaperRibbon>
               <PaperTitle
                 text={stepHeadline}
-                size={isShortLandscape ? 21 : isCompactPortrait ? 25.5 : winW >= 380 ? 30.5 : 27.5}
+                size={scaleText(isShortLandscape ? 21 : isCompactPortrait ? 25.5 : winW >= 380 ? 30.5 : 27.5, textScale)}
                 color="#FFF0C2" outlineColor="#B54F22" extrudeColor="#5C260C"
                 outlineWidth={isShortLandscape ? 2.4 : 3.6} extrudeDepth={isShortLandscape ? 2.2 : 3.6}
                 textStyle={st.heroTitleText} wrap
@@ -563,7 +566,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           style={st.batchEquipBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Equip ${upgraded.name} on belt`}
                         >
                           <CraftIcon name="briefcase" size={15} />
-                          <Text style={st.batchEquipBtnText}>{`Equip ${upgraded.name} on Belt`}</Text>
+                          <Text style={[st.batchEquipBtnText, { fontSize: scaleText(12.5, textScale) }]}>{`Equip ${upgraded.name} on Belt`}</Text>
                         </TouchableOpacity>
                       )}
                     </Rise>
@@ -619,15 +622,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
               {!revealed ? (
                 <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
-                  <Text style={st.tease}>{mysteryTease}</Text>
+                  <Text style={[st.tease, { fontSize: scaleText(15.5, textScale) }]}>{mysteryTease}</Text>
                 </Rise>
               ) : (
                 <Animated.View key={`detail-${i}`} style={[st.detailHost, { gap: isCompactPortrait ? 8 : 10 }, leaveStyle]}>
                   <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={st.nameRibbonWrap}>
                     <PaperRibbon tone="cream" arched foldedTails size="md" style={st.nameRibbon}>
                       <View style={st.nameRibbonInner}>
-                        <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]} numberOfLines={1}>{display?.name}</Text>
-                        {display?.badge ? <View style={st.rarityBadge}><Text style={st.rarity}>{display.badge}</Text></View> : null}
+                        <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait, { fontSize: scaleText(isCompactPortrait ? 16 : 18, textScale) }]} numberOfLines={1}>{display?.name}</Text>
+                        {display?.badge ? <View style={st.rarityBadge}><Text style={[st.rarity, { fontSize: scaleText(11, textScale) }]}>{display.badge}</Text></View> : null}
                       </View>
                     </PaperRibbon>
                   </Rise>
@@ -641,43 +644,43 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           <FighterAvatar character={quoteSpeaker} size={38} mood="victory" animate={false} lightweight showStandeeBase={false} />
                         </View>
                         <View style={st.programQuoteBody}>
-                          <Text style={st.programQuoteSpeaker} numberOfLines={1}>{quoteSpeaker.toUpperCase()}</Text>
-                          <Text style={st.programQuoteText}>{quoteText}</Text>
+                          <Text style={[st.programQuoteSpeaker, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{quoteSpeaker.toUpperCase()}</Text>
+                          <Text style={[st.programQuoteText, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.38) }]}>{quoteText}</Text>
                         </View>
                       </View>
                       <View style={st.programDivider} />
-                      <Text style={st.cardTitle}>{path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}</Text>
+                      <Text style={[st.cardTitle, { fontSize: scaleText(11, textScale) }]}>{path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}</Text>
 
                       {path && (
                         <>
-                          <Text style={st.rowBody}>
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
                             {path.rules.sandbox ? getMechanic(path.introduces).body[0]
                               : isFighterTrial(path) ? `An optional side battle against ${levelFoe(path).name}, built around ${getMechanic(path.introduces).title}. Bring any fighter for extra stars and rewards!`
                                 : `An optional fight against ${levelFoe(path).name}: tougher than the main path, with its own stars and better loot.`}
                           </Text>
-                          {path.rules.sandbox && <Text style={st.rowBody}>{getMechanic(path.introduces).body[2]}</Text>}
-                          <Text style={st.note}>It was not on the map until now. Secret paths only show up once you earn them.</Text>
+                          {path.rules.sandbox && <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{getMechanic(path.introduces).body[2]}</Text>}
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>It was not on the map until now. Secret paths only show up once you earn them.</Text>
                         </>
                       )}
 
                       {slotUnlock && (
                         <>
                           <SlotExpansionStrip slotNumber={slotUnlock.slotNumber} save={save} reduced={reduced} />
-                          <Text style={st.rowBody}>Carry {slotUnlock.slotNumber} weapons into every fight — chain more Synergy Graph hooks and ignite more Weapon Evolutions at once!</Text>
-                          <Text style={st.note}>
-                            {slotUnlock.slotNumber === 4 ? 'Defeat the World 2 Boss (2-10) next to unlock your 5th weapon slot.' : 'An optional 6th weapon slot is also available in the Camp Workshop.'}
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>Carry {slotUnlock.slotNumber} weapons into every fight — chain more weapon synergies and trigger more Weapon Evolutions at once!</Text>
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>
+                            {slotUnlock.slotNumber === 4 ? 'Defeat the World 2 Boss next to unlock your 5th weapon slot.' : 'An optional 6th weapon slot is also available in the Camp Workshop.'}
                           </Text>
                         </>
                       )}
 
                       {fighter && (trial ? (
                         <>
-                          <Text style={st.rowBody}>
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
                             {fighter.passives.length === 1
                               ? `Plays by one passive: ${getPassive(fighter.passives[0]).name}.`
                               : `Plays by two passives: ${fighter.passives.map(id => getPassive(id).name).join(' & ')}.`}
                           </Text>
-                          <Text style={st.note}>Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches {fighter.passives.length === 1 ? 'their passive' : 'both passives'}.</Text>
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches {fighter.passives.length === 1 ? 'their passive' : 'both passives'}.</Text>
                         </>
                       ) : (
                         <>
@@ -687,27 +690,27 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                               <View key={id} style={st.row}>
                                 <View style={st.rowIcon}><PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={28} color={INK} /></View>
                                 <View style={st.flex1}>
-                                  <Text style={st.rowTitle}>{p.name} <Text style={st.rowTag}>ALWAYS ON</Text></Text>
-                                  <Text style={st.rowBody}>{p.text}</Text>
+                                  <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>{p.name} <Text style={[st.rowTag, { fontSize: scaleText(11, textScale) }]}>ALWAYS ON</Text></Text>
+                                  <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{p.text}</Text>
                                 </View>
                               </View>
                             );
                           })}
-                          <Text style={st.note}>{fighter.name}’s {fighter.passives.length === 1 ? 'ability is' : 'abilities are'} always on from the start of every battle.</Text>
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{fighter.name}’s {fighter.passives.length === 1 ? 'ability is' : 'abilities are'} always on from the start of every battle.</Text>
                         </>
                       ))}
 
                       {w && u && (
                         <>
-                          {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong]}>Level {u.level}: {w.shortDescription}</Text>}
-                          <Text style={st.rowBody}>{adventureText(w.description)}</Text>
+                          {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Level {u.level}: {w.shortDescription}</Text>}
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{adventureText(w.description)}</Text>
                           {!(u.kind === 'weapon' && u.firstWeapon) && (hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText) ? (
-                            <Text style={st.note}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
+                            <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
                           ) : null}
                           {u.kind === 'weapon' && u.level === undefined && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
-                              <Text style={st.rowTitle}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>
-                              <Text style={st.rowBody}>
+                              <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>
+                              <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
                                 {w.id === 'blast-powder'
                                   ? 'Never used up! Your Bomb weapon stays on your belt forever and blasts nearby cards automatically when you match.'
                                   : 'Never used up! Every weapon you unlock stays forever and fires automatically when you match.'}
@@ -717,12 +720,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           {save.bountiesUnlocked && weaponBountyCount > 0 && (
                             <View style={st.bountyInfoRow} testID="unlock-opens-bounties">
                               <CraftIcon name="trophy" size={15} />
-                              <Text style={st.bountyInfoText}>Also unlocks {weaponBountyCount} new Bounties at Camp.</Text>
+                              <Text style={[st.bountyInfoText, { fontSize: scaleText(12.5, textScale) }]}>Also unlocks {weaponBountyCount} new Bounties at Camp.</Text>
                             </View>
                           )}
                           {charmsFull && !charmEquipped && onSwapCharm && (
                             <View style={st.charmBox} testID="unlock-swap-box">
-                              <Text style={st.rowTitle}>Swap onto your belt now:</Text>
+                              <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>Swap onto your belt now:</Text>
                               <View style={st.swapRow}>
                                 {belt.map(equippedId => {
                                   const ew = getArmoryWeapon(equippedId, builds);
@@ -730,7 +733,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                                   return (
                                     <TouchableOpacity key={equippedId} testID={`unlock-swap-${equippedId}`} onPress={() => { band.audition(w.id); onSwapCharm(equippedId, w.id); }} style={st.swapBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Swap ${ew.name} out for ${w.name}`}>
                                       <WeaponArtIcon weaponId={ew.id} fallbackIcon={ew.icon} size={26} />
-                                      <Text style={st.swapBtnText}>Swap {ew.name}</Text>
+                                      <Text style={[st.swapBtnText, { fontSize: scaleText(13, textScale) }]}>Swap {ew.name}</Text>
                                     </TouchableOpacity>
                                   );
                                 })}
@@ -745,28 +748,28 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           <View style={st.evoMetaRow}>
                             <View style={st.evoPill}>
                               <CraftIcon name="target" size={13} />
-                              <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
+                              <Text style={[st.evoPillText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
                             </View>
                             <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
                               <CraftIcon name={evoLifecycleCraftIcon} size={13} />
-                              <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
+                              <Text style={[st.evoPillGoldText, { fontSize: scaleText(12, textScale) }]}>{evoLifecycleLabel}</Text>
                             </View>
                           </View>
-                          <Text style={[st.rowBody, st.tealStrong]}>Trigger: {evolutionConditionText(evo, colorblind)}</Text>
-                          <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={st.rowBody} />
-                          {!evoWeaponOwned && evoWeapon && <Text style={st.note}>Ready as soon as you unlock {evoWeapon.name} in your Armory!</Text>}
+                          <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Trigger: {evolutionConditionText(evo, colorblind)}</Text>
+                          <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]} />
+                          {!evoWeaponOwned && evoWeapon && <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>Ready as soon as you unlock {evoWeapon.name} in your Armory!</Text>}
                           {u?.kind === 'evolution' && u.firstEvolution && evoMechanic && (
                             <View style={st.charmBox}>
-                              <Text style={st.rowTitle}>How Weapon Evolutions work</Text>
-                              {evoMechanic.body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
+                              <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>How Weapon Evolutions work</Text>
+                              {evoMechanic.body.map((p, k) => <Text key={k} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{p}</Text>)}
                             </View>
                           )}
                         </>
                       )}
 
-                      {feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
+                      {feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{p}</Text>)}
                       {feature?.id === 'coins' && (
-                        <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>You already have {formatCoins(save.coins)} coins from your Stars!</Text>
+                        <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800', fontSize: scaleText(13.5, textScale) }]}>You already have {formatCoins(save.coins)} coins from your Stars!</Text>
                       )}
                     </View>
                   </Rise>
@@ -780,23 +783,23 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           {!revealed && !isBatchedStep ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
               <StitchedButton testID="unlock-reveal" onPress={reveal} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth accessibilityLabel="Reveal">
-                <Text style={st.ctaText}>Reveal</Text>
+                <Text style={[st.ctaText, { fontSize: scaleText(15.5, textScale) }]}>Reveal</Text>
               </StitchedButton>
             </Rise>
           ) : (
             <Animated.View style={[st.footerInner, leaveStyle]}>
               <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
-                {footerAction.note && <Text style={st.note}>{footerAction.note}</Text>}
+                {footerAction.note && <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{footerAction.note}</Text>}
                 <View style={st.footerCtaWrap}>
                   {footerAction.sparkles && <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleLeft]}><CraftIcon name="sparkles" size={16} /></View>}
                   <StitchedButton testID="unlock-primary" onPress={footerAction.onPress} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-                    <Text style={st.ctaText}>{footerAction.label}</Text>
+                    <Text style={[st.ctaText, { fontSize: scaleText(15.5, textScale) }]}>{footerAction.label}</Text>
                   </StitchedButton>
                   {footerAction.sparkles && <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}><CraftIcon name="sparkles" size={16} /></View>}
                 </View>
                 {footerAction.secondary && (
                   <TouchableOpacity testID={footerAction.secondary.testID} onPress={advance} style={st.secondary}>
-                    <Text style={st.secondaryText}>{footerAction.secondary.label}</Text>
+                    <Text style={[st.secondaryText, { fontSize: scaleText(13, textScale) }]}>{footerAction.secondary.label}</Text>
                   </TouchableOpacity>
                 )}
               </Rise>
@@ -815,7 +818,7 @@ const st = StyleSheet.create({
   tealStrong: { color: PAPER.tealDark, fontWeight: '800' },
   scrollView: { flex: 1, minHeight: 0 },
   topActions: { position: 'absolute', right: 14, zIndex: 20 },
-  claimAllBtn: { position: 'relative', minHeight: 34, paddingHorizontal: 13, paddingVertical: 6, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold, alignItems: 'center', justifyContent: 'center' },
+  claimAllBtn: { position: 'relative', minHeight: 40, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold, alignItems: 'center', justifyContent: 'center' },
   claimAllStitch: insetStitchStyle(3, 7, 'rgba(116, 79, 14, 0.5)'),
   claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3 },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 58, paddingBottom: 10, gap: 8, maxWidth: 460, width: '100%', alignSelf: 'center' },
@@ -855,19 +858,19 @@ const st = StyleSheet.create({
   name: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 18, textAlign: 'center', flexShrink: 1 },
   nameCompactPortrait: { fontSize: 16 },
   rarityBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: PAPER.goldEdge },
-  rarity: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 9.5, textAlign: 'center', textTransform: 'uppercase' },
+  rarity: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 0.9, fontSize: 11, textAlign: 'center', textTransform: 'uppercase' },
   card: { position: 'relative', alignSelf: 'stretch', backgroundColor: PAPER.cream, borderRadius: 15, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#C5AD89', borderBottomColor: '#9E7F56', paddingHorizontal: 14, paddingVertical: 12, gap: 8, overflow: 'hidden' },
   programQuoteRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   programQuoteAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: '#C9B390', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   programQuoteBody: { flex: 1, minWidth: 0, gap: 1 },
-  programQuoteSpeaker: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: '#8C5D18' },
+  programQuoteSpeaker: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: '#8C5D18' },
   programQuoteText: { fontFamily: BODY_FONT, fontSize: 13.5, lineHeight: 18, fontWeight: '700', color: PAPER.ink, flexShrink: 1 },
   programDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#D2C0A2', marginVertical: 1 },
-  cardTitle: { fontFamily: DISPLAY_FONT, color: '#8C5D18', fontWeight: '900', letterSpacing: 1.4, fontSize: 10.5, textTransform: 'uppercase' },
+  cardTitle: { fontFamily: DISPLAY_FONT, color: '#8C5D18', fontWeight: '900', letterSpacing: 1.2, fontSize: 11, textTransform: 'uppercase' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   rowIcon: { width: 40, height: 40, borderRadius: 9, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 14.5, flexShrink: 1 },
-  rowTag: { color: '#8C5D18', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  rowTag: { color: '#8C5D18', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   rowBody: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 13.5, lineHeight: 19, flexShrink: 1, fontWeight: '600' },
   note: { fontFamily: BODY_FONT, color: '#665240', fontSize: 12.5, lineHeight: 17, fontStyle: 'italic', flexShrink: 1 },
   bountyInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 7 },
@@ -881,13 +884,13 @@ const st = StyleSheet.create({
   slotBox: { width: 46, height: 46, borderRadius: 10, borderWidth: 2, borderColor: '#C5AD89', backgroundColor: PAPER.creamDeep, alignItems: 'center', justifyContent: 'center' },
   slotBoxNew: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge, borderWidth: 2.5, gap: 1 },
   slotIdxText: { color: '#7A644E', fontSize: 14, fontWeight: '900' },
-  slotNewTag: { color: INK, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5 },
+  slotNewTag: { color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
   charmBox: { borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 8, gap: 5 },
   swapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
   swapBtnText: { color: PAPER.ink, fontWeight: '800', fontSize: 13, flexShrink: 1 },
   ctaText: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 15.5, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
-  secondary: { minHeight: 36, paddingHorizontal: 18, paddingVertical: 7, borderRadius: 11, backgroundColor: '#EFE4CE', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#C5AD89', borderBottomColor: '#9E7F56', alignItems: 'center', justifyContent: 'center' },
+  secondary: { minHeight: 44, paddingHorizontal: 18, paddingVertical: 8, borderRadius: 11, backgroundColor: '#EFE4CE', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#C5AD89', borderBottomColor: '#9E7F56', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '800', fontSize: 13, letterSpacing: 0.2 },
   batchContainer: { alignSelf: 'stretch', gap: 12 },
   batchItemWrap: { alignSelf: 'stretch', gap: 6 },

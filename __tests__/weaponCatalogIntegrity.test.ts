@@ -1,9 +1,9 @@
 /** Canonical Weapon Catalog, Entropy PRNG, Whole-Stat Determinism, Role Sharpening, and Growth/Copy Integrity Tests. */
 import fs from 'fs';
 import path from 'path';
-import { FREE_PLAY_ONLY_DEFINITIONS, LEGACY_WEAPON_RARITY, SHARED_WEAPONS, WEAPONS } from '@/utils/gameDefinitions';
+import { LEGACY_WEAPON_RARITY, SHARED_WEAPONS, WEAPONS } from '@/utils/gameDefinitions';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
-import { ALL_ARMORY_WEAPON_IDS, FREE_PLAY_ONLY_WEAPONS, armoryBaseWeapon, getArmoryWeapon, weaponRuleSource } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon, getArmoryWeapon, weaponRuleSource } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/weaponEvolutions';
 import { LEVEL_BRIEFS, MECHANIC_VISUAL_DEFAULTS } from '@/adventure/data/levelBriefs';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -34,17 +34,17 @@ const mulberry32 = (seed: number) => {
 };
 
 describe('[TP-10] Canonical 56-Weapon Parameter Registry & zero shadowing', () => {
-  it('has zero duplicate IDs across SHARED_WEAPONS, FREE_PLAY_ONLY_DEFINITIONS, and ADVENTURE_WEAPONS', () => {
+  it('has zero duplicate IDs across SHARED_WEAPONS and ADVENTURE_WEAPONS', () => {
     const sharedIds = SHARED_WEAPONS.map(w => w.id);
-    const freePlayOnlyIds = FREE_PLAY_ONLY_DEFINITIONS.map(w => w.id);
     const advIds = ADVENTURE_WEAPONS.map(w => w.id);
-    for (const list of [sharedIds, freePlayOnlyIds, advIds, [...sharedIds, ...freePlayOnlyIds, ...advIds]]) {
+    for (const list of [sharedIds, advIds, [...sharedIds, ...advIds]]) {
       expect(new Set(list).size).toBe(list.length);
     }
+    expect(WEAPONS).toEqual(SHARED_WEAPONS);
     expect(WEAPONS.some(w => w.id === 'revenge-linker')).toBe(false);
+    expect(WEAPONS.some(w => w.id === 'sympathetic-flames')).toBe(false);
     expect(ADVENTURE_WEAPONS.some(w => w.id === 'revenge-linker')).toBe(true);
     expect(LEGACY_WEAPON_RARITY['revenge-linker']).toBe('legendary');
-    expect(FREE_PLAY_ONLY_WEAPONS).toContain('sympathetic-flames');
   });
 
   it('preserves all 69 Armory weapons in WEAPON_CATALOG with 100% Lv 1–5 equivalence', () => {

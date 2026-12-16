@@ -69,17 +69,17 @@ export const generateActMap = (
     return fallbackEventQueue[0];
   };
 
-  // 9-row layout: classic Act 1 cadence (R0..R4) + 2 extra late combat rows (R5..R6) +
-  // Pre-Boss Campfire/Shop (R7) + Final Summit Boss (R8), ending right around the 6-weapon peak!
+  // 9-row layout: R0 Entrance -> R1 Early Branch -> R2 Early Elite/Skirmish -> R3 Vault/Shop/Campfire ->
+  // R4 Mid-Act Guaranteed Elite Gate (every route earns an Evolution!) -> R5..R6 Late Climb -> R7 Pre-Boss -> R8 Final Boss.
   const rowTemplates: SpireNodeKind[][] = [
     ['skirmish', 'skirmish', 'skirmish'],
     rng.shuffle<SpireNodeKind>(['skirmish', 'event', 'shop']),
     rng.shuffle<SpireNodeKind>(extraElites >= 2 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
     rng.shuffle<SpireNodeKind>(['treasure', 'shop', 'campfire']),
-    rng.shuffle<SpireNodeKind>(extraElites >= 3 ? ['elite', 'elite', 'event'] : ['elite', 'skirmish', 'event']),
-    rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'skirmish', 'elite'] : ['skirmish', 'elite', 'skirmish']),
-    rng.shuffle<SpireNodeKind>(['elite', 'skirmish', 'elite']),
-    rng.shuffle<SpireNodeKind>(['campfire', 'campfire', 'shop']),
+    ['elite', 'elite', 'elite'],
+    rng.shuffle<SpireNodeKind>(extraElites > 0 ? ['elite', 'skirmish', 'event'] : ['skirmish', 'skirmish', 'event']),
+    rng.shuffle<SpireNodeKind>(extraElites >= 3 ? ['elite', 'skirmish', 'elite'] : ['elite', 'skirmish', 'skirmish']),
+    ['shop', 'campfire', 'shop'],
   ];
 
   // Generate Final Row Boss FIRST so its enemy is reserved before skirmishes/elites are rolled
@@ -137,7 +137,7 @@ export const generateActMap = (
     byRow.push(rowNodes);
   }
 
-  // Row 6: Act Boss centered on lane 1
+  // Row 8: Final Summit Boss centered on lane 1
   const bossNode: SpireNode = {
     id: bossId,
     row: ROWS - 1,

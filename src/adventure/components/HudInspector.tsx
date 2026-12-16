@@ -19,6 +19,7 @@ import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import type { AdventureSave, PassiveId, RunState } from '../types';
+import { formatBattleTitle } from '../battleLabels';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { describeMainObjective, levelChallengesOf } from '../data/levelChallenges';
@@ -86,6 +87,9 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const cardTextStyle = [st.cardText, WEB_TEXT_PRETTY, scaledLine(13, textScale, 1.38)];
   const metaStyle = [st.meta, { fontSize: scaleText(12, textScale) }];
   const noteStyle = [st.note, WEB_TEXT_PRETTY, { fontSize: scaleText(12, textScale) }];
+  const scaled11 = scaleText(11, textScale);
+  const scaled12 = scaleText(12, textScale);
+  const battleHeading = `${formatBattleTitle(run.level.id)} · ${run.level.name}`;
 
   const practice = !!run.level.rules.sandbox;
   const isSpire = run.level.id.startsWith('spire-');
@@ -98,7 +102,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
 
   const renderProgressGoalRow = (starsLabel: string, prog: ChallengeProgress, statusMsg: string, testID?: string) => (
     <View testID={testID} style={[st.goalRow, prog.met && st.goalMet, prog.failed && st.goalMissed]}>
-      <Text style={st.goalStars}>{starsLabel}</Text>
+      <Text style={[st.goalStars, { fontSize: scaled12 }]}>{starsLabel}</Text>
       <View style={FLEX_MIN}>
         <Text style={cardTextStyle}>{formatChallengeText(prog.text, colorblind)}</Text>
         <Text style={[metaStyle, prog.met && { color: TONE.upside }, prog.failed && { color: '#B91C1C' }]}>{statusMsg}</Text>
@@ -123,7 +127,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
               </View>
             </View>
             {foeInfo.ability ? <FoeAbilityCard foe={foeInfo} showAvatar={false} /> : (
-              <Text style={bodyStyle}>Standard foe — make Matches of 3 cards to deal damage and knock out {run.foeName}.</Text>
+              <Text style={bodyStyle}>Standard foe — make Matches of 3 cards to deal damage and defeat {run.foeName}.</Text>
             )}
             {run.parry && <ParryPreviewCard key={colorblind ? 'parry-cb' : 'parry-std'} spec={run.parry.spec} compact testID="inspector-parry-card" />}
             {hazards && <HazardNotices hazards={hazards} testID="inspector-hazards" />}
@@ -151,7 +155,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                   <View style={st.rowCenter}>
                     <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={24} color={INK} />
                     <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]}>{p.name}</Text>
-                    <Text style={st.tag}>ALWAYS ON</Text>
+                    <Text style={[st.tag, { fontSize: scaled11 }]}>ALWAYS ON</Text>
                   </View>
                   <Text style={cardTextStyle}>{describePassive(pid, liveTuning)}</Text>
                 </View>
@@ -168,9 +172,9 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
           return (
             <>
               <Eyebrow text="Main Objective & Challenges" />
-              <Text style={titleStyle}>{run.level.id} · {run.level.name}</Text>
+              <Text style={titleStyle}>{battleHeading}</Text>
               <View style={st.goalRow} testID="inspector-main-objective">
-                <View style={st.goalObjPill}><Text style={st.goalObjPillText}>GOAL</Text></View>
+                <View style={st.goalObjPill}><Text style={[st.goalObjPillText, { fontSize: scaled11 }]}>GOAL</Text></View>
                 <View style={FLEX_MIN}>
                   <Text style={cardTextStyle}>{describeMainObjective(run.level, run.foeName)}</Text>
                   <Text style={metaStyle}>Required to clear the stage &amp; advance.</Text>
@@ -181,7 +185,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                 const inactiveToggle = isToggle && !active;
                 return (
                   <View key={ch.id} testID={`inspector-challenge-${idx}`} style={[st.goalRow, !inactiveToggle && met && st.goalMet, !inactiveToggle && failed && st.goalMissed, inactiveToggle && { opacity: 0.58 }]}>
-                    <Text style={st.goalStars}>+{ch.stars}★</Text>
+                    <Text style={[st.goalStars, { fontSize: scaled12 }]}>+{ch.stars}★</Text>
                     <View style={FLEX_MIN}>
                       <Text style={cardTextStyle}><Text style={st.bold}>{ch.title}: </Text>{formatChallengeText(progressText, colorblind)}</Text>
                       <Text style={[metaStyle, !inactiveToggle && met && { color: TONE.upside }, !inactiveToggle && failed && { color: '#B91C1C' }]}>
@@ -205,8 +209,8 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
           return (
             <>
               <Eyebrow text="Star Goals" />
-              <Text style={titleStyle}>{run.level.id} · {run.level.name}</Text>
-              <View style={st.goalRow}><Text style={st.goalStars}>★</Text><Text style={cardTextStyle}>{goals[0]}</Text></View>
+              <Text style={titleStyle}>{battleHeading}</Text>
+              <View style={st.goalRow}><Text style={[st.goalStars, { fontSize: scaled12 }]}>★</Text><Text style={cardTextStyle}>{goals[0]}</Text></View>
               {renderProgressGoalRow('★★', star2Prog, star2Prog.met ? '✓ Goal met! Defeat the foe to lock in ★★.' : star2Prog.failed ? 'Missed this run — still clearable for ★.' : 'In progress (+ defeat foe to win).', 'inspector-goal-star2')}
               {renderProgressGoalRow('★★★', star3Prog, star3Prog.met ? (star2Prog.met ? '✓ Both goals met! Defeat the foe for ★★★.' : '✓ Goal met! Complete ★★ and defeat the foe for ★★★.') : star3Prog.failed ? 'Missed this run — still clearable for ★ / ★★.' : 'In progress (+ defeat foe to win).', 'inspector-goal-star3')}
             </>
@@ -215,9 +219,9 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
         return (
           <>
             <Eyebrow text="Star Goals" />
-            <Text style={titleStyle}>{run.level.id} · {run.level.name}</Text>
-            <View style={st.goalRow}><Text style={st.goalStars}>★</Text><Text style={cardTextStyle}>{goals[0]}</Text></View>
-            <View style={st.goalRow}><Text style={st.goalStars}>★★</Text><Text style={cardTextStyle}>{goals[1]}</Text></View>
+            <Text style={titleStyle}>{battleHeading}</Text>
+            <View style={st.goalRow}><Text style={[st.goalStars, { fontSize: scaled12 }]}>★</Text><Text style={cardTextStyle}>{goals[0]}</Text></View>
+            <View style={st.goalRow}><Text style={[st.goalStars, { fontSize: scaled12 }]}>★★</Text><Text style={cardTextStyle}>{goals[1]}</Text></View>
             {renderProgressGoalRow('★★★', challenge, challenge.met ? '✓ Goal met! Defeat the foe to lock in ★★★.' : challenge.failed ? 'Missed this run — still clearable for ★ / ★★.' : 'In progress (+ defeat foe to win).')}
           </>
         );
@@ -252,7 +256,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                         {weapon && <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={22} />}
                         <Icon name={evo.icon} size={16} color={d.isActive ? TONE.evoReady : TONE.combo} />
                         <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{evo.evolutionName}</Text>
-                        <Text style={[st.evoStatusTag, d.isActive && st.evoStatusActive, d.isAlmost && st.evoStatusAlmost, d.isCooldown && st.evoStatusCooldown]}>{d.badgeText}</Text>
+                        <Text style={[st.evoStatusTag, { fontSize: scaled11 }, d.isActive && st.evoStatusActive, d.isAlmost && st.evoStatusAlmost, d.isCooldown && st.evoStatusCooldown]}>{d.badgeText}</Text>
                       </View>
                       <Text style={metaStyle}>{weapon ? `${weapon.name} · ` : ''}{d.progressLine}</Text>
                       <View style={st.evoTrack}><View style={[st.evoTrackFill, { width: `${Math.round(d.ratio * 100)}%`, backgroundColor: d.barColor }]} /></View>
@@ -294,7 +298,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
               <View style={[FLEX_MIN, { gap: 2 }]}>
                 <Eyebrow text="Damage Math" color={COLORS.actionYellow} />
                 <Text style={titleStyle}>Damage Breakdown</Text>
-                <Text style={metaStyle}>Base × Multiplier (+ Bonus hits) = Damage</Text>
+                <Text style={metaStyle}>Match Power × Multiplier (+ Bonus hits) = Damage</Text>
               </View>
             </View>
             {run.lastSetIgnition && (
@@ -302,18 +306,18 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
             )}
             <View style={{ gap: 6 }} testID="hud-score-primed-section">
               <View style={st.primedHeadRow}>
-                <Text style={st.section} numberOfLines={1}>NEXT MATCH PRIMED</Text>
-                <Text style={st.primedHint} numberOfLines={1}>tap any item for details</Text>
+                <Text style={[st.section, { fontSize: scaled11 }]} numberOfLines={1}>NEXT MATCH PRIMED</Text>
+                <Text style={[st.primedHint, { fontSize: scaled11 }]} numberOfLines={1}>tap any item for details</Text>
               </View>
               <MatchEquationBar base={primed.base} mult={primed.mult} total={primed.total} testID="hud-score-primed-equation" />
               <MatchBreakdownRowList items={primedRows} context={breakdownContext} scopeLabel="NEXT MATCH" rowTestIdPrefix="hud-score-primed" />
             </View>
             <Text style={noteStyle} testID="hud-score-footer-note">
               {hasBonusCardsUnlocked && hasEvoUnlocked
-                ? 'Match Holo cards (+4 base, ×1.2), stack Card & Board Slot Power, and awaken Weapon Evolutions to multiply every Match!'
+                ? 'Match Holo cards (+4 power, ×1.2), stack Card & Board Spot Power, and awaken Weapon Evolutions to multiply every Match!'
                 : hasEvoUnlocked
                   ? 'Equip weapons, chain bonuses, and awaken Weapon Evolutions to multiply every Match!'
-                  : 'Base damage × Multiplier = Hit! Equip weapons and chain bonuses to grow both on every Match.'}
+                  : 'Match power × Multiplier = Hit! Equip weapons and chain bonuses to grow both on every Match.'}
             </Text>
           </>
         );
@@ -376,7 +380,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
             {showGuardTip && (
               <View style={st.guardTip} testID="hud-inspect-guard-tip">
                 <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                <Text style={st.guardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
+                <Text style={[st.guardTipText, { fontSize: scaleText(11.5, textScale) }]}>Tip: Hold any chip or tap ? on the Damage bar to inspect mid-Match.</Text>
               </View>
             )}
             <StitchedButton testID="hud-inspector-close" variant="gold" size="md" fullWidth label="Back to the fight" onPress={onClose} />
@@ -431,10 +435,10 @@ const st = StyleSheet.create({
   goalMet: { backgroundColor: '#D4F4EE', borderColor: COLORS.tealSurface },
   goalMissed: { backgroundColor: '#FFF1F0', borderColor: COLORS.redSurface },
   goalStars: { ...TABULAR, width: 38, fontSize: 12, fontWeight: '900', color: '#B45309' },
-  goalObjPill: { ...CENTER, width: 38, paddingVertical: 2, borderRadius: 5, backgroundColor: '#D6EFE7', borderWidth: 1, borderColor: PAPER.teal },
-  goalObjPillText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.4 },
+  goalObjPill: { ...CENTER, minWidth: 42, paddingHorizontal: 4, paddingVertical: 2, borderRadius: 5, backgroundColor: '#D6EFE7', borderWidth: 1, borderColor: PAPER.teal },
+  goalObjPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.3 },
   primedHeadRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, minWidth: 0 },
-  primedHint: { flexShrink: 1, fontSize: 10.5, fontWeight: '700', color: INK, opacity: 0.62 },
+  primedHint: { flexShrink: 1, fontSize: 11, fontWeight: '700', color: INK, opacity: 0.62 },
   guardTip: { ...ROW, gap: 6, backgroundColor: '#FEF3C7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },
   guardTipText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
 });

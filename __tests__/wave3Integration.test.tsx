@@ -246,8 +246,7 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
     act(() => {
       jest.advanceTimersByTime(400);
     });
-    // First tap focuses unselected 1-5 on a maxed save; second tap opens its LevelPreview
-    fireEvent.press(view.getByTestId('map-node-1-5'));
+    // Single tap opens unlocked 1-5 LevelPreview directly on a maxed save
     fireEvent.press(view.getByTestId('map-node-1-5'));
     act(() => {
       jest.advanceTimersByTime(400);

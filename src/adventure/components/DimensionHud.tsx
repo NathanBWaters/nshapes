@@ -107,6 +107,8 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
   let escalationText = `MAX ${traitCountLabel(effDim).toUpperCase()} · ${multText}`;
   let escalationPct = 1;
   let gateFallbackText: string | null = null;
+  let concurrentSurgeTimerText: string | null = null;
+  let concurrentSurgePct = 0;
 
   if (nextStep && dimState) {
     const targetLabel = traitCountLabel(Math.min(5, dimState.unlockedTraits.length + 1));
@@ -135,6 +137,12 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
       escalationPct = clamp01((dimState.waveMatches - startMoves) / Math.max(1, nextStep.atMoves - startMoves));
       escalationText = `+${nextTraitLabel} (${targetLabel}) in ${formatMoves(Math.max(1, nextStep.atMoves - dimState.waveMatches))}`;
     }
+
+    // Never hide an active Trait Surge timer while a dimension ladder/gate step is pending.
+    if (run.surge && surgeActive) {
+      concurrentSurgeTimerText = `SURGE +${surgeTraitName ?? 'Trait'} · ${surgeSecs}s`;
+      concurrentSurgePct = clamp01(run.surge.msLeft / Math.max(1, run.surge.surgeMs ?? 15_000));
+    }
   } else if (run.surge) {
     escalationKind = 'surge';
     escalationText = surgeActive
@@ -146,7 +154,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
   }
 
   const palette = DIM_BADGE_PALETTE[Math.min(5, Math.max(1, effDim))] ?? DIM_BADGE_PALETTE[1];
-  const hasModifiers = simplifiedCount > 0 || stormCount > 0 || (surgeActive && Boolean(surgeTraitName));
+  const hasModifiers = simplifiedCount > 0 || stormCount > 0 || (surgeActive && Boolean(surgeTraitName)) || Boolean(concurrentSurgeTimerText);
   const clarityDivisor = dimensionStepMultiplier(effDim, Math.max(1, run.attributes.length));
   const nonStormDim = effectiveDimensions({
     attributes: run.attributes.filter(a => !stormAdded.includes(a)),
@@ -164,9 +172,16 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
   const a11yParts = [
     `${traitCountLabel(effDim)} board, ${multText} damage`,
     `Active traits: ${activeTraits.map(t => TRAIT_DISPLAY_NAME[t]).join(', ')}`,
-    ...(simplifiedCount > 0 ? [`Clarity Lens minus ${traitCountLabel(simplifiedCount).toLowerCase()}, divided by ${clarityDivisor}`] : []),
+    ...(simplifiedCount > 0
+      ? [
+          clarityDivisor > 1
+            ? `Clarity Lens minus ${traitCountLabel(simplifiedCount).toLowerCase()}, divided by ${clarityDivisor}`
+            : `Clarity Lens simplified ${traitCountLabel(simplifiedCount).toLowerCase()}, keeping full multiplier`,
+        ]
+      : []),
     ...(stormCount > 0 ? [`Voltaic Storm plus ${traitCountLabel(stormCount).toLowerCase()}, times ${stormMult}`] : []),
     ...(surgeActive && surgeTraitName ? [`Trait Surge plus ${surgeTraitName}, times ${surgeStepMult}`] : []),
+    ...(concurrentSurgeTimerText ? [concurrentSurgeTimerText] : []),
     gateFallbackText ? `${escalationText} ${gateFallbackText}` : escalationText,
   ];
 
@@ -244,7 +259,9 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             <View testID="dimension-mod-clarity" style={[st.modBadge, st.modClarity]}>
               <Icon name="lorc/spectacle-lenses" size={11} color="#475569" noShadow />
               <Text style={[st.modText, st.modClarityText, { fontSize: scaled11 }]} numberOfLines={1}>
-                {`CLARITY −${traitCountLabel(simplifiedCount).toUpperCase()} · ÷${clarityDivisor}`}
+                {clarityDivisor > 1
+                  ? `CLARITY −${traitCountLabel(simplifiedCount).toUpperCase()} · ÷${clarityDivisor}`
+                  : `CLARITY −${traitCountLabel(simplifiedCount).toUpperCase()} · FULL MULT`}
               </Text>
             </View>
           )}
@@ -261,6 +278,19 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
               <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
               <Text style={[st.modText, st.modSurgeText, { fontSize: scaled11 }]} numberOfLines={1}>
                 {`SURGE +${surgeTraitName} · ×${surgeStepMult}`}
+              </Text>
+            </View>
+          )}
+          {concurrentSurgeTimerText && (
+            <View testID="dimension-hud-surge-timer" style={[st.nextWrap, st.nextWrapSurge, st.concurrentSurgePill]}>
+              <View
+                pointerEvents="none"
+                testID="dimension-hud-surge-fill"
+                style={[st.progressFill, st.progressFillSurge, { transform: [{ scaleX: Math.max(0.001, concurrentSurgePct) }] }]}
+              />
+              <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
+              <Text style={[st.nextText, st.nextTextSurge, { fontSize: scaled11 }]} numberOfLines={1}>
+                {concurrentSurgeTimerText}
               </Text>
             </View>
           )}
@@ -314,13 +344,13 @@ export const DimensionHud = memo(
 
 const st = StyleSheet.create({
   card: { borderRadius: 8, borderWidth: 1, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, paddingHorizontal: 7, paddingVertical: 4, gap: 3, overflow: 'hidden' },
-  cardCompact: { paddingHorizontal: 6, paddingVertical: 2.5, gap: 2.5 },
-  topRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', rowGap: 2.5, columnGap: 4 },
+  cardCompact: { paddingHorizontal: 5.5, paddingVertical: 2, gap: 2 },
+  topRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', rowGap: 2, columnGap: 3.5 },
   dimBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 6, borderWidth: 1.25, paddingHorizontal: 6, paddingVertical: 1.5, flexShrink: 0 },
-  dimBadgeCompact: { paddingHorizontal: 5, paddingVertical: 1 },
+  dimBadgeCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5 },
   dimBadgeText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'], flexShrink: 1 },
-  traitsWrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 3, flexShrink: 1, minWidth: 0 },
-  traitPill: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: PAPER.creamDeep, borderRadius: 5, borderWidth: 1, borderColor: '#D6C4A6', paddingHorizontal: 4.5, paddingVertical: 1, flexShrink: 1 },
+  traitsWrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 2.5, flexShrink: 1, minWidth: 0 },
+  traitPill: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PAPER.creamDeep, borderRadius: 5, borderWidth: 1, borderColor: '#D6C4A6', paddingHorizontal: 4, paddingVertical: 0.5, flexShrink: 1 },
   traitPillDimmed: { backgroundColor: '#EFECE6', borderColor: '#C9C2B6', opacity: 0.72 },
   traitPillSurge: { backgroundColor: PAPER.roseBanner, borderColor: TONE.surge },
   traitPillStorm: { backgroundColor: PAPER.lavenderBanner, borderColor: '#6D28D9' },
@@ -328,7 +358,8 @@ const st = StyleSheet.create({
   traitPillTextDimmed: { color: PAPER.inkSoft, textDecorationLine: 'line-through' },
   traitPillTextSurge: { color: '#831843', fontWeight: '800' },
   traitPillTextStorm: { color: '#4C1D95', fontWeight: '800' },
-  nextWrap: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 5, borderWidth: 1, borderColor: '#7DD3FC', backgroundColor: '#F0F9FF', paddingHorizontal: 5.5, paddingVertical: 1, overflow: 'hidden', flexShrink: 1, minWidth: 0 },
+  nextWrap: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 5, borderWidth: 1, borderColor: '#7DD3FC', backgroundColor: '#F0F9FF', paddingHorizontal: 5, paddingVertical: 0.5, overflow: 'hidden', flexShrink: 1, minWidth: 0 },
+  concurrentSurgePill: { marginLeft: 0 },
   nextWrapSurge: { borderColor: TONE.surge, backgroundColor: PAPER.roseBanner },
   nextWrapMax: { borderColor: PAPER.goldDark, backgroundColor: '#FEF9E7' },
   progressFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(14, 165, 233, 0.16)', transformOrigin: 'left center' },

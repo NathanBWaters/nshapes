@@ -10,6 +10,7 @@ import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { ParrySpec } from '../types';
 import { PARRY_RULES, parryPenaltyText } from '../data/parry';
 import { ROW, ROW_BETWEEN, TABULAR, dashedInset, parryCraftIconFor } from './armoryHudShared';
@@ -27,7 +28,7 @@ const shortPenaltyLabel = (spec: ParrySpec): string =>
   spec.penalty === 'heart' ? `−${spec.penaltyAmount ?? 1}♥`
     : spec.penalty === 'time' ? `−${spec.penaltyAmount ?? 8}s`
     : spec.penalty === 'glancing' ? 'glancing'
-    : parryPenaltyText(spec.penalty, spec.penaltyAmount).replace(/^Unparried:\s*/i, '').replace('non-lethal', "won't KO");
+    : parryPenaltyText(spec.penalty, spec.penaltyAmount).replace(/^Unparried:\s*/i, '').replace('non-lethal', "won't knock you out");
 
 const formatCounterAction = (label: string): string => {
   const trimmed = label.trim();
@@ -39,6 +40,7 @@ const HIT_SLOP = { top: 4, bottom: 4, left: 0, right: 0 };
 
 const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = false, defaultExpanded, testID = 'preview-parry-card' }) => {
   const colorblind = useColorblind();
+  const textScale = useTextScale();
   const [expanded, setExpanded] = useState<boolean>(defaultExpanded ?? isNew);
   useEffect(() => { setExpanded(defaultExpanded ?? isNew); }, [defaultExpanded, isNew, spec.attackName]);
 
@@ -69,28 +71,28 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
         <View style={st.leftCol}>
           <View style={st.titleLine}>
             {craftIcon ? <CraftIcon name={craftIcon} size={16} /> : <Icon name={spec.icon} size={15} color={meta.color} noShadow />}
-            {isNew && <View testID="parry-new-badge" style={st.newPill}><Text style={st.newPillText}>NEW</Text></View>}
-            <Text style={st.title} numberOfLines={1}>{spec.attackName}</Text>
+            {isNew && <View testID="parry-new-badge" style={st.newPill}><Text style={[st.newPillText, { fontSize: scaleText(11, textScale) }]}>NEW</Text></View>}
+            <Text style={[st.title, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{spec.attackName}</Text>
           </View>
-          <Text style={st.metaSub} numberOfLines={1}>{windupSec}s · {penaltyShort}</Text>
+          <Text style={[st.metaSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{windupSec}s · {penaltyShort}</Text>
         </View>
         <View style={st.rightGroup}>
           <View style={[st.counterPill, isSpecific ? { borderColor: meta.color, backgroundColor: PAPER.cream } : st.counterPillGold]}>
             <PaperTextureLayer tone="cream" opacity={0.24} borderRadius={6} />
             <View pointerEvents="none" style={[st.counterPillStitch, { borderColor: isSpecific ? 'rgba(92, 68, 44, 0.28)' : 'rgba(138, 96, 18, 0.50)' }]} />
-            <Text style={[st.counterPillText, { color: isSpecific ? meta.color : PAPER.ink }]} numberOfLines={1}>
+            <Text style={[st.counterPillText, { color: isSpecific ? meta.color : PAPER.ink, fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
               COUNTER: {meta.shortLabel}
             </Text>
           </View>
         </View>
       </View>
-      {expanded && <View style={st.detailWrap}><Text style={st.helperText}>{helperCopy}</Text></View>}
+      {expanded && <View style={st.detailWrap}><Text style={[st.helperText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>{helperCopy}</Text></View>}
     </TouchableOpacity>
   );
 };
 
 const st = StyleSheet.create({
-  card: { position: 'relative', backgroundColor: PAPER.cream, borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#CBB592', borderBottomColor: '#AC926B', paddingHorizontal: 10, paddingVertical: 8, minHeight: 42, justifyContent: 'center', overflow: 'hidden', ...PAPER_SHADOW.sm },
+  card: { position: 'relative', backgroundColor: PAPER.cream, borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#CBB592', borderBottomColor: '#AC926B', paddingHorizontal: 10, paddingVertical: 8, minHeight: 44, justifyContent: 'center', overflow: 'hidden', ...PAPER_SHADOW.sm },
   cardTopRim: { position: 'absolute', top: 0, left: 2, right: 2, height: 1.2, backgroundColor: PAPER_RIM.light },
   cardNew: { backgroundColor: '#FFF9E4', borderWidth: 2, borderBottomWidth: 3.5, borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge, ...PAPER_SHADOW.md },
   cardNewStitch: dashedInset(3, 7, 'rgba(182, 132, 24, 0.45)'),

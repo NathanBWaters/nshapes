@@ -6,17 +6,25 @@ import Head from "expo-router/head";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { WardrobeProvider, useWardrobe } from "@/context/WardrobeContext";
-import { FeedbackProvider } from "@/feedback/FeedbackContext";
 import { SpotlightAppProvider } from "@/spotlight";
 import { EvoCounterExplainerProvider } from "@/adventure/components/EvoCounterExplainer";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
-import { RewardsStudioHost } from "@/dev/RewardsStudioHost";
 import { LazyModalBoundary } from "@/utils/lazySplit";
 import { LazyStyleStoreModal } from "@/utils/lazyRegistry";
 import { initAudio } from "@/utils/sounds";
 import { installPerfWatchdog } from "@/utils/perfWatchdog";
 import { useAppFonts } from "@/utils/fonts";
 import { startAnalytics } from "@/analytics/posthog";
+
+const IS_DEV = typeof __DEV__ !== "undefined" && __DEV__;
+
+const DevFeedbackProvider: React.FC<{ children: React.ReactNode }> = IS_DEV
+  ? (require("@/feedback/FeedbackContext") as typeof import("@/feedback/FeedbackContext")).FeedbackProvider
+  : ({ children }) => <>{children}</>;
+
+const DevRewardsStudioHost: React.FC = IS_DEV
+  ? (require("@/dev/RewardsStudioHost") as typeof import("@/dev/RewardsStudioHost")).RewardsStudioHost
+  : () => null;
 
 function LazyStyleStoreHost() {
   const { isStoreOpen, storeCharacter, closeStyleStore } = useWardrobe();
@@ -131,7 +139,7 @@ export default function RootLayout() {
       ) : (
         <AppErrorBoundary>
           <WardrobeProvider hasGlobalHost>
-            <FeedbackProvider>
+            <DevFeedbackProvider>
               <EvoCounterExplainerProvider>
                 <SpotlightAppProvider>
                   <Stack
@@ -142,10 +150,10 @@ export default function RootLayout() {
                   />
                   <StatusBar style="dark" />
                   <LazyStyleStoreHost />
-                  <RewardsStudioHost />
+                  <DevRewardsStudioHost />
                 </SpotlightAppProvider>
               </EvoCounterExplainerProvider>
-            </FeedbackProvider>
+            </DevFeedbackProvider>
           </WardrobeProvider>
         </AppErrorBoundary>
       )}

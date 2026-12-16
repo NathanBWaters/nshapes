@@ -13,7 +13,7 @@ import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState } from '../types';
 import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
-import { setMatchesCounter } from './parry';
+import { perfectWindowBounds, setMatchesCounter } from './parry';
 import {
   currentDimensionStep,
   effectiveDimensions,
@@ -38,6 +38,7 @@ import { prepSetAdvancingEvos, scorePreppedSetEvos } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
 import { cardExplicitMarks, isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
+import { PASSIVE_TUNING } from '../data/passives';
 import { beatPocketForValues } from './passives';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
@@ -186,8 +187,8 @@ const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
 /** March Hare beat pocket bounds mirrored for bot pacing. */
 const botBeatPocketMs = (s: RunState, pt?: Readonly<Record<string, number>>): { minMs: number; maxMs: number } =>
   beatPocketForValues(
-    2200 + (pt?.['beat.minMs'] ?? 0),
-    4400 + (pt?.['beat.maxMs'] ?? 0),
+    PASSIVE_TUNING.four_four_pocket['beat.minMs'] + (pt?.['beat.minMs'] ?? 0),
+    PASSIVE_TUNING.four_four_pocket['beat.maxMs'] + (pt?.['beat.maxMs'] ?? 0),
     s.attributes.length
   );
 
@@ -422,6 +423,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const markerHeld = (m.magnetDamage ?? 0) > 0;
   const bountyHeld = (m.bountyDamage ?? 0) > 0 && s.gear.bounty !== null;
   const tarHeld = (m.tarDamage ?? 0) > 0;
+  const decoyHeld = (m.decoyDamage ?? 0) > 0;
   const oddHeld = (m.oddOneOutDamage ?? 0) > 0;
   const lassoHeld = (m.lassoPerCard ?? 0) > 0;
   const bowlingHeld = (m.bowlingDamage ?? 0) > 0;
@@ -437,17 +439,30 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const keystoneHeld = (m.keystoneCrowns ?? 0) > 0;
   const gooseHeld = (m.gooseHoloChance ?? 0) > 0 && !s.gear.gooseBroken && s.board.some(c => c.goldenEgg);
   const chestThreshold = (m.chestStart ?? 12) + 3 * (m.chestGrowth ?? 4);
-  const surgeMult = s.surge?.active ? 1.5 : 1;
+  const surgeMult = s.surge?.active && s.surge.surgeTrait ? 1.5 : 1;
   const decoySight =
     bot.name === 'expert'
-      ? 0.3
+      ? 0.35
       : bot.name === 'average'
-        ? 0.15
+        ? 0.2
         : bot.name === 'novice'
-          ? 0.05
+          ? 0.08
           : bot.huntsRainbows
-            ? 0.2
-            : 0.05;
+            ? 0.25
+            : 0.08;
+  // Observable near-twin pair check (purely public card traits — zero X-ray peeking at private `c.decoyOf`!)
+  const isObservableNearTwin = (a: Card, b: Card): boolean => {
+    if (a.isWild || b.isWild || a.isFaceDown || b.isFaceDown || a.veiled || b.veiled) return false;
+    let diffs = 0;
+    for (let k = 0; k < s.attributes.length; k++) {
+      const attr = s.attributes[k];
+      if (cardAttrValue(a, attr) !== cardAttrValue(b, attr)) {
+        diffs += 1;
+        if (diffs > 1) return false;
+      }
+    }
+    return diffs === 1;
+  };
   const nAttrs = s.attributes.length;
   const hasDimensionGate = Boolean(currentDimensionStep(s)?.gate);
   const needRainbowScore = bot.huntsRainbows && hasRainbowPayoff;
@@ -500,10 +515,6 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         const sh = c.shackle;
         if (set[0].id === sh || set[1].id === sh || set[2].id === sh) hasShacklePair = true;
         else hasSoloShackle = true;
-      }
-      if (c.decoyOf) {
-        const dc = c.decoyOf;
-        if (set[0].id === dc || set[1].id === dc || set[2].id === dc) hasDecoyPair = true;
       }
       if (bountyHeld && !c.isWild && cardAttrValue(c, s.gear.bounty!.attribute) === s.gear.bounty!.value) {
         wantedCount += 1;
@@ -582,6 +593,9 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       else if (noColor || noShape) score += 20 * surgeMult;
     }
 
+    if (decoyHeld && (isObservableNearTwin(set[0], set[1]) || isObservableNearTwin(set[0], set[2]) || isObservableNearTwin(set[1], set[2]))) {
+      hasDecoyPair = true;
+    }
     if (hasShacklePair) score += 14;
     if (hasSoloShackle) score -= 8;
     if (hasDecoyPair && rng.next() < decoySight) score += 10;
@@ -647,9 +661,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     if (hasMimicPassive) {
       const veiledInSet = (set[0].veiled ? 1 : 0) + (set[1].veiled ? 1 : 0) + (set[2].veiled ? 1 : 0);
       const chain = s.passive.platypusBlindChain ?? 0;
-      const multiWanted =
-        veiledCountOnBoard >= 3 ||
-        (m.passiveTuning?.['mimic.multiShellStep'] ?? 0) > 0;
+      const multiWanted = veiledCountOnBoard >= 3;
       if (veiledInSet > 0) {
         score += 28 + Math.min(4, chain) * 6;
         if (veiledInSet >= 2) {
@@ -1052,6 +1064,10 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
           : 0;
     if (s.parry && s.parry.phase === 'windup') {
       const parryLeft = s.parry.msLeft / 1000 - 1;
+      const bounds = perfectWindowBounds(s.parry);
+      const perfectWinMs = Math.max(1000, Math.round((bounds.endPct - bounds.startPct) * s.parry.durationMs));
+      const perfectEntryMsLeft = Math.round((1 - bounds.startPct) * s.parry.durationMs);
+      const targetMsLeft = Math.max(1200, Math.round(perfectEntryMsLeft - Math.min(1000, perfectWinMs * 0.35)));
       if (think > parryLeft && rng.next() < focus) {
         if (!hinted && !conserveHints && canHint) {
           s = runReducer(s, { type: 'USE_HINT' });
@@ -1064,14 +1080,14 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         }
       } else if (
         parryWaitChance > 0 &&
-        s.parry.msLeft > 3500 &&
-        s.parry.msLeft <= 5500 &&
-        think < (s.parry.msLeft - 3000) / 1000 &&
+        s.parry.msLeft > perfectEntryMsLeft &&
+        s.parry.msLeft <= perfectEntryMsLeft + 2500 &&
+        think < (s.parry.msLeft - targetMsLeft) / 1000 &&
         s.combo === 0 &&
         !((runMods.glassDamage ?? 0) > 0 && !s.gear.glassBroken) &&
         rng.next() < parryWaitChance
       ) {
-        think = Math.max(think, (s.parry.msLeft - 2500) / 1000);
+        think = Math.max(think, (s.parry.msLeft - targetMsLeft) / 1000);
       }
     }
     const ticks = Math.max(1, Math.round(think));

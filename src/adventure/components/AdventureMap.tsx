@@ -20,6 +20,7 @@ import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { recordComponentRender } from '@/utils/perfWatchdog';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
@@ -75,6 +76,7 @@ const ChamferedBadgeBackdrop: React.FC<{ wide?: boolean }> = memo(function Chamf
 });
 
 const SwallowtailNumberFlag: React.FC<{ label: string; locked?: boolean }> = memo(function SwallowtailNumberFlag({ label, locked = false }) {
+  const textScale = useTextScale();
   const flagW = Math.max(30, label.length * 10 + 16);
   const flagH = 24;
   const pts = `1.2,1.2 ${flagW - 1.2},1.2 ${flagW - 1.2},${flagH - 1.2} ${(flagW / 2).toFixed(1)},${(flagH - 5.5).toFixed(1)} 1.2,${flagH - 1.2}`;
@@ -90,18 +92,19 @@ const SwallowtailNumberFlag: React.FC<{ label: string; locked?: boolean }> = mem
       ) : (
         <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, s.numberFlagFallback, locked && { backgroundColor: PAPER.creamMuted }]} />
       )}
-      <Text style={[s.nodeLabel, locked && { color: PAPER.inkSoft }]}>{label}</Text>
+      <Text style={[s.nodeLabel, locked && { color: PAPER.inkSoft }, { fontSize: scaleText(11.5, textScale) }]}>{label}</Text>
     </View>
   );
 });
 
 const MapCraftStarRow: React.FC<{ stars: number; maxStageStars: number; cleared: boolean; size?: number }> = memo(function MapCraftStarRow({ stars, maxStageStars, cleared, size = 18 }) {
+  const textScale = useTextScale();
   const mastered = maxStageStars > 0 && stars >= maxStageStars;
   return (
     <View style={[s.stageStarPill, cleared && s.stageStarPillCleared, mastered && s.stageStarPillMastered]} pointerEvents="none">
-      {cleared && <Text style={s.stageClearedCheck}>✓</Text>}
+      {cleared && <Text style={[s.stageClearedCheck, { fontSize: scaleText(11, textScale) }]}>✓</Text>}
       <Image source={stars > 0 ? NB3_ASSETS.mapIconStar : NB3_ASSETS.mapIconStarEmpty} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: size, height: size }} />
-      <Text style={[s.stageStarPillText, mastered && s.stageStarPillTextMastered]} numberOfLines={1}>{stars}/{maxStageStars}</Text>
+      <Text style={[s.stageStarPillText, mastered && s.stageStarPillTextMastered, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{stars}/{maxStageStars}</Text>
     </View>
   );
 });
@@ -312,6 +315,7 @@ const AdventureMap: React.FC<Props> = ({
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const textScale = useTextScale();
   const { isStoreOpen } = useWardrobe();
   const { isFeedbackOpen } = useItemFeedback();
   const isLive = active && appActive && !reducedMotion && !isStoreOpen && !isFeedbackOpen;
@@ -386,7 +390,6 @@ const AdventureMap: React.FC<Props> = ({
       sfx('click'); setCameraFocusId(level.id);
       return;
     }
-    if (cameraFocusIdRef.current === level.id && activePlayLevelIdRef.current === level.id) { onSelectLevelRef.current(level); return; }
     sfx('click');
     const prevId = activePlayLevelIdRef.current;
     const fromPt = fighterDeckPointRef.current(prevId);
@@ -398,6 +401,7 @@ const AdventureMap: React.FC<Props> = ({
       const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
       setFighterTravel({ key: nextEpoch, from: fromPt, to: toPt, toLevelId: level.id, durationMs: Math.min(360, Math.max(MS.quick, travelMs(MS.move, dist))) });
     } else setFighterTravel(null);
+    onSelectLevelRef.current(level);
   }, []);
 
   const onOpenMapKeyRef = useRef(onOpenMapKey); onOpenMapKeyRef.current = onOpenMapKey;
@@ -618,23 +622,20 @@ const AdventureMap: React.FC<Props> = ({
             <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topOctagonImg} />
           </View>
         </TouchableOpacity>
-        <Text style={[s.title, isNarrow && s.titleNarrow]} numberOfLines={1}>ADVENTURE</Text>
+        <Text style={[s.title, isNarrow && s.titleNarrow, { fontSize: scaleText(isNarrow ? 13 : 16.5, textScale) }]} numberOfLines={1}>ADVENTURE</Text>
         {spotlight && !spotlight.persisted.disabledAll && (
           <View style={s.helpBadgeWrap}>
             <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
-            <View pointerEvents="none" style={s.helpBadgeCraftOverlay}>
-              <Image source={NB3_ASSETS.mapIconQuestion} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topHelpImg} />
-            </View>
           </View>
         )}
         <View style={[s.resourceCluster, isNarrow && s.resourceClusterNarrow]}>
           {onOpenCoop && (
-            <TouchableOpacity testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} activeOpacity={0.85}
+            <TouchableOpacity testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} activeOpacity={0.85}
               accessibilityRole="button" accessibilityLabel={coopPartyCount > 0 ? `Adventure Co-Op Party (${coopPartyCount} of 8 players)` : 'Adventure Co-Op Party'}
               style={[s.coopPill, isNarrow && save.coinsUnlocked && s.coopPillCompact, coopPartyCount > 0 && s.coopPillActive, PAPER_SHADOW.sm]}>
               <CraftIcon name="people" size={14} />
               {!(isNarrow && save.coinsUnlocked && coopPartyCount === 0) && (
-                <Text style={[s.coopPillText, coopPartyCount > 0 && s.coopPillTextActive]} numberOfLines={1}>
+                <Text style={[s.coopPillText, coopPartyCount > 0 && s.coopPillTextActive, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
                   {coopPartyCount > 0 ? `${isNarrow ? '' : 'Party '}${coopPartyCount}/8` : 'Co-Op'}
                 </Text>
               )}
@@ -644,14 +645,14 @@ const AdventureMap: React.FC<Props> = ({
             <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
               <ChamferedBadgeBackdrop />
               <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topStarImg} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow]}>{stars}</Text>
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 12 : 13.5, textScale) }]}>{stars}</Text>
             </View>
           </SpotlightTarget>
           {save.coinsUnlocked && (
             <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
               <ChamferedBadgeBackdrop wide />
               <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topCoinsImg} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow]}>{formatCoins(save.coins)}</Text>
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 12 : 13.5, textScale) }]}>{formatCoins(save.coins)}</Text>
             </View>
           )}
         </View>
@@ -751,18 +752,18 @@ const AdventureMap: React.FC<Props> = ({
                     <PaperTextureLayer tone="cream" opacity={0.5} borderRadius={11} />
                     <WashiTape variant="cream" angle={-3} width={44} height={12} opacity={0.76} style={s.bannerTape} />
                     <View pointerEvents="none" style={s.bannerStitch} />
-                    <Text style={[s.bannerTitle, { color: biome.colors.ink }]}>{biome.name.toUpperCase()}</Text>
-                    <Text style={[s.bannerSub, { color: PAPER.inkMuted }]}>{biome.subtitle}</Text>
+                    <Text style={[s.bannerTitle, { color: biome.colors.ink, fontSize: scaleText(14.5, textScale) }]}>{biome.name.toUpperCase()}</Text>
+                    <Text style={[s.bannerSub, { color: PAPER.inkMuted, fontSize: scaleText(12, textScale) }]}>{biome.subtitle}</Text>
                     {open ? (
                       <View style={s.worldProgress} testID={`map-world-progress-${biome.id}`} accessibilityLabel={`${earned} of ${totalBiomeStars} stars in ${biome.name}`}>
                         <WorldProgressBar ratio={earned / totalBiomeStars} reduced={reducedMotion} />
                         <CraftIcon name="star" size={14} />
-                        <Text style={[s.worldCount, { color: biome.colors.ink }]}>{earned}/{totalBiomeStars}</Text>
+                        <Text style={[s.worldCount, { color: biome.colors.ink, fontSize: scaleText(11, textScale) }]}>{earned}/{totalBiomeStars}</Text>
                       </View>
                     ) : (
                       <View style={s.gate}>
                         <CraftIcon name="lock" size={15} />
-                        <Text style={s.gateText}>{biome.starGate} ★ to enter · you have {stars}</Text>
+                        <Text style={[s.gateText, { fontSize: scaleText(11, textScale) }]}>{biome.starGate} ★ to enter · you have {stars}</Text>
                       </View>
                     )}
                   </View>
@@ -836,10 +837,10 @@ const AdventureMap: React.FC<Props> = ({
                 <FighterAvatar character={fighter.name} size={isVeryNarrow ? 50 : 64} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase={false} />
               </View>
               <View style={s.playNextCopy}>
-                <Text style={[s.playNextLabel, isVeryNarrow && s.playNextLabelNarrow]} numberOfLines={1}>
+                <Text style={[s.playNextLabel, isVeryNarrow && s.playNextLabelNarrow, { fontSize: scaleText(isVeryNarrow ? 15 : 18, textScale) }]} numberOfLines={1}>
                   {activePlayLevel.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(activePlayLevel.id)}`}
                 </Text>
-                <Text style={[s.playNextSub, isVeryNarrow && s.playNextSubNarrow]} numberOfLines={1}>
+                <Text style={[s.playNextSub, isVeryNarrow && s.playNextSubNarrow, { fontSize: scaleText(isVeryNarrow ? 11.2 : 13, textScale) }]} numberOfLines={1}>
                   {formatVsFoe(levelFoe(activePlayLevel).name, !!activePlayLevel.rules.sandbox)}
                 </Text>
               </View>
@@ -887,6 +888,7 @@ const DockButton: React.FC<{ testID?: string; craftIcon: CraftIconName; label: s
   testID, craftIcon, label, onPress, disabled, badge,
 }) => {
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const pressed = useSharedValue(0);
   useEffect(() => () => cancelAnimation(pressed), [pressed]);
   const animStyle = useAnimatedStyle(() =>
@@ -905,7 +907,7 @@ const DockButton: React.FC<{ testID?: string; craftIcon: CraftIconName; label: s
           : <CraftIcon name={craftIcon} size={38} sticker stickerBorderPx={3.0} />}
         {badge && <View style={[s.badgeDot, PAPER_SHADOW.sm]} />}
       </View>
-      <View style={s.dockLabelPill}><Text style={s.dockLabel} numberOfLines={1}>{label}</Text></View>
+      <View style={s.dockLabelPill}><Text style={[s.dockLabel, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{label}</Text></View>
     </AnimatedPressable>
   );
 };
@@ -1209,12 +1211,11 @@ const s = StyleSheet.create({
   topBarStitch: { position: 'absolute', left: 6, right: 6, bottom: 2.5, height: 0, borderBottomWidth: 1.4, borderStyle: 'dashed', borderColor: '#B59B78', zIndex: 2 },
   topBarNarrow: { gap: 5, paddingHorizontal: 8 },
   topBarCompact: { paddingVertical: 5 },
-  helpBadgeWrap: { position: 'relative', width: 34, height: 34, alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
-  helpBadgeCraftOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', zIndex: 4 },
+  helpBadgeWrap: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
   resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 0, zIndex: 3 },
   resourceClusterNarrow: { gap: 4 },
-  coopPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark, borderWidth: 1.5, borderBottomWidth: 2.5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 5, minHeight: 30 },
-  coopPillCompact: { paddingHorizontal: 7, gap: 3 },
+  coopPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark, borderWidth: 1.5, borderBottomWidth: 2.5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minWidth: 44, minHeight: 38 },
+  coopPillCompact: { paddingHorizontal: 8, gap: 3 },
   coopPillActive: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal },
   coopPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   coopPillTextActive: { color: PAPER.tealDark },
@@ -1222,10 +1223,9 @@ const s = StyleSheet.create({
   resourceBadgeNarrow: { gap: 3, paddingHorizontal: 7 },
   resourceCount: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontSize: 13.5, fontVariant: ['tabular-nums'] },
   resourceCountNarrow: { fontSize: 12 },
-  menuBtn: { position: 'relative', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
+  menuBtn: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
   backArrowSlot: { alignItems: 'center', justifyContent: 'center' },
   topOctagonImg: { width: 39, height: 39 },
-  topHelpImg: { width: 35, height: 35 },
   topStarImg: { width: 19, height: 19 },
   topCoinsImg: { width: 22, height: 21 },
   title: { flex: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.7, color: '#6E5035', fontSize: 16.5, zIndex: 3 },
@@ -1271,14 +1271,14 @@ const s = StyleSheet.create({
   arrival: { width: '100%', alignItems: 'center' },
   arrivalRing: { position: 'absolute', borderWidth: 4, borderColor: PAPER.gold },
   secretTag: { marginTop: 2, backgroundColor: PAPER.gold, borderWidth: 1.5, borderColor: PAPER.goldEdge, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5 },
-  secretTagText: { color: INK, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  secretTagText: { color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   skull: { position: 'absolute', top: 8, right: 4, backgroundColor: PAPER.stickerWhite, borderRadius: 11, borderWidth: 1.5, borderColor: PAPER.kraftRim, padding: 2, zIndex: 6 },
   crown: { position: 'absolute', top: 2, backgroundColor: PAPER.stickerWhite, borderRadius: 12, borderWidth: 1.5, borderColor: PAPER.goldEdge, padding: 2, zIndex: 6 },
   crownHero: { top: 6, right: 18 },
   stageStarPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.35, borderBottomWidth: 2.25, borderColor: '#C5AF8B', paddingHorizontal: 7, paddingVertical: 1.5, marginBottom: 1, ...PAPER_SHADOW.sm },
   stageStarPillCleared: { borderColor: PAPER.teal, backgroundColor: '#F3FAF6' },
   stageStarPillMastered: { borderColor: PAPER.goldEdge, backgroundColor: '#FFF3C7' },
-  stageClearedCheck: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.tealDark },
+  stageClearedCheck: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.tealDark },
   stageStarPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   stageStarPillTextMastered: { color: '#7C4B08' },
   nodeMeta: { alignItems: 'center', marginTop: -25, gap: 1, zIndex: 8 },
@@ -1290,24 +1290,24 @@ const s = StyleSheet.create({
   finaleTitlePlaque: { marginTop: 2, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 8, backgroundColor: PAPER.cream, borderWidth: 1.4, borderBottomWidth: 2.5, borderColor: '#C59A38', borderBottomColor: '#98721E', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   finaleTitlePlaqueHero: { backgroundColor: '#FFF9E2', borderColor: PAPER.goldDark, borderBottomColor: '#8B6214' },
   finaleTitlePlaqueLocked: { backgroundColor: PAPER.creamMuted, borderColor: '#A8947A', borderBottomColor: '#8A765D', opacity: 0.92 },
-  finaleTitleText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 10.5, lineHeight: 12.5, color: PAPER.ink, textAlign: 'center', letterSpacing: 0.2 },
-  finaleTitleTextNarrow: { fontSize: 9.5, lineHeight: 11.5 },
+  finaleTitleText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 11, lineHeight: 13.5, color: PAPER.ink, textAlign: 'center', letterSpacing: 0.2 },
+  finaleTitleTextNarrow: { fontSize: 11, lineHeight: 13 },
   finaleTitleTextLocked: { color: PAPER.inkSoft },
   newRibbonWrap: { position: 'absolute', top: -12, alignSelf: 'center', zIndex: 8 },
   newRibbonHero: { top: -8, right: 10, alignSelf: undefined, zIndex: 3 },
   newRibbonWithKey: { top: -14 },
   keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 8 },
   keyHalo: { position: 'absolute', top: 0, width: 50, height: 50, borderRadius: 25, borderWidth: 3.5, borderColor: PAPER.gold },
-  keyDieCutSlot: { alignItems: 'center', justifyContent: 'center', minWidth: 38, minHeight: 38 },
+  keyDieCutSlot: { alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 44 },
   keyCircle: { alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderBottomWidth: 4 },
   keyCircleReady: { width: 50, height: 50, borderRadius: 25, backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
   keyReadyTag: { marginTop: 3, backgroundColor: PAPER.walnut, borderRadius: 8, borderWidth: 1.5, borderColor: PAPER.gold, paddingHorizontal: 7, paddingVertical: 2 },
-  keyReadyText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  keyReadyText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   keyLockedTag: { marginTop: 2, backgroundColor: PAPER.cream, borderRadius: 7, borderWidth: 1.25, borderColor: '#CBB594', borderBottomWidth: 2.4, borderBottomColor: '#A88E6A', paddingHorizontal: 9, paddingVertical: 2.5 },
-  keyLockedText: { fontFamily: DISPLAY_FONT, color: '#5C442E', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  keyLockedText: { fontFamily: DISPLAY_FONT, color: '#5C442E', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
   keyClaimed: { width: 38, height: 38, borderRadius: 19, backgroundColor: PAPER.cream, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  keyClaimedDot: { position: 'absolute', bottom: -3, right: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: PAPER.teal, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center' },
-  keyClaimedDotCheck: { color: COLORS.canvasWhite, fontSize: 9.5, fontWeight: '900', lineHeight: 11 },
+  keyClaimedDot: { position: 'absolute', bottom: -3, right: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: PAPER.teal, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center' },
+  keyClaimedDotCheck: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', lineHeight: 12 },
   keyWalker: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center', zIndex: 8 },
   dock: { position: 'relative', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 10, backgroundColor: PAPER.cream, borderTopWidth: 1.5, borderTopColor: '#C8B290', gap: 10, zIndex: 12 },
   dockTopStitch: { position: 'absolute', top: 3, left: 6, right: 6, height: 0, borderTopWidth: 1.35, borderStyle: 'dashed', borderColor: '#B49A76', zIndex: 2 },

@@ -132,7 +132,7 @@ describe('the explainer card', () => {
   it('[TP-10] renders [Parameter] bracket accessibility labels and clean integer stats', () => {
     const w = getArmoryWeapon('life-vessel', { 'life-vessel': { level: 3, tuning: { maxHealth: 2 } } })!;
     const view = render(<WeaponExplainer weapon={w} build={{ level: 3, tuning: { maxHealth: 2 } }} defaultOpen />);
-    expect(view.getByLabelText('[Extra hearts] 3')).toBeTruthy();
+    expect(view.getByLabelText('[Extra hearts] 4')).toBeTruthy();
     expect(view.getByText('T2')).toBeTruthy();
   });
 

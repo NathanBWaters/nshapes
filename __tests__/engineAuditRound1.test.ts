@@ -125,7 +125,7 @@ describe('Round 1 Engine Audit Regressions', () => {
     expect(sets.some(set => set.some(c => c.id === chained[0].id) && set.some(c => c.id === chained[1].id))).toBe(true);
   });
 
-  it('Chill Capybara storm_start emits accurate 7s duration text', () => {
+  it('Chill Capybara storm_start emits accurate 9s duration text', () => {
     const save = {
       ...createMaxedSave(),
       selectedFighter: 'Chill Capybara' as const,
@@ -142,7 +142,7 @@ describe('Round 1 Engine Audit Regressions', () => {
     const after = runReducer(s, { type: 'MATCH', cards: boltSet, resolveWeapons: true });
     const stormEv = after.events.find(e => e.type === 'storm_start');
     expect(stormEv).toBeDefined();
-    expect(stormEv!.text).toBe('STORM T1! 7s');
+    expect(stormEv!.text).toBe('STORM T1! 9s');
   });
 
   it('applyUnparriedStrike(penalty="time") on untimed fight deals 1 heart instead of seconds as heart damage', () => {

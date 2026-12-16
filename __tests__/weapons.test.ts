@@ -1,13 +1,16 @@
-import { WEAPONS, generateShopWeapons, getRandomShopWeapon, getWeaponsByRarity, calculatePlayerTotalStats, initializePlayer, canObtainWeapon, getPlayerWeaponCount } from '@/utils/gameDefinitions';
+import { DEFAULT_PLAYER_STATS, SHARED_WEAPONS, WEAPONS } from '@/utils/gameDefinitions';
+import { applyWeaponToStats } from '@/adventure/loadout';
 import type { Weapon, WeaponRarity } from '@/types';
-import { createRng } from '@/adventure/engine/rng';
 
 describe('Weapon Definitions', () => {
   describe('WEAPONS array', () => {
-    it('should have exactly 25 weapons (24 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => { expect(WEAPONS).toHaveLength(25); });
+    it('should have exactly 24 shared weapons (dead Free-Play-only sympathetic-flames removed; revenge-linker lives in ADVENTURE_WEAPONS)', () => {
+      expect(WEAPONS).toHaveLength(24);
+      expect(WEAPONS).toEqual(SHARED_WEAPONS);
+    });
     it.each<[WeaponRarity, number, string]>([
       ['common', 17, '17 common weapons'],
-      ['rare', 1, '1 rare weapon (Sympathetic Flames, Free Play only)'],
+      ['rare', 0, '0 rare weapons'],
       ['epic', 0, 'no epic weapons (bundles of two effects are evolutions now)'],
       ['legendary', 7, '7 legendary weapons (bridges, connector specials, Chain Reaction)'],
     ])('should have %s', (rarity, count) => { expect(WEAPONS.filter(w => w.rarity === rarity)).toHaveLength(count); });
@@ -24,17 +27,15 @@ describe('Weapon Definitions', () => {
       }
     });
 
-    it.each<[WeaponRarity, number, number]>([['common', 5, 10], ['rare', 10, 20], ['legendary', 10, 14]])('%s weapons should cost %i-%i coins', (rarity, lo, hi) => {
+    it.each<[WeaponRarity, number, number]>([['common', 5, 10], ['legendary', 10, 14]])('%s weapons should cost %i-%i coins', (rarity, lo, hi) => {
       for (const w of WEAPONS.filter(x => x.rarity === rarity)) { expect(w.price).toBeGreaterThanOrEqual(lo); expect(w.price).toBeLessThanOrEqual(hi); }
     });
 
     it('each weapon is one item: no two entries share a name and the same effects', () => {
       const byName = new Map<string, Weapon[]>();
       for (const w of WEAPONS) byName.set(w.name, [...(byName.get(w.name) ?? []), w]);
-      for (const [name, list] of byName) {
-        if (list.length === 1) continue;
-        expect(name).toBe('Oracle Eye');
-        expect(new Set(list.map(w => Object.keys(w.effects).sort().join())).size).toBe(2);
+      for (const [, list] of byName) {
+        expect(list).toHaveLength(1);
       }
     });
   });
@@ -60,7 +61,9 @@ describe('Weapon Definitions', () => {
     });
 
     it('no weapon bundles two unrelated effects (combos are evolutions)', () => {
-      for (const id of ['entropy-engine', 'terra-foundation', 'vital-core', 'life-bloom', 'hourglass-of-ages']) expect(WEAPONS.find(w => w.id === id)).toBeUndefined();
+      for (const id of ['entropy-engine', 'terra-foundation', 'vital-core', 'life-bloom', 'hourglass-of-ages', 'sympathetic-flames']) {
+        expect(WEAPONS.find(w => w.id === id)).toBeUndefined();
+      }
     });
 
     it('removed auto-hint weapons Oracle Eye and Mystic Sight are absent from WEAPONS', () => {
@@ -68,96 +71,25 @@ describe('Weapon Definitions', () => {
     });
   });
 
-  describe('generateShopWeapons', () => {
-    it('should generate the specified number of weapons', () => { expect(generateShopWeapons(4)).toHaveLength(4); });
-    it('should generate weapons with valid properties', () => {
-      for (const w of generateShopWeapons(10)) for (const k of ['id', 'name', 'rarity', 'price']) expect(w).toHaveProperty(k);
-    });
-    it('should follow approximate rarity distribution over many samples', () => {
-      const rng = createRng(2026);
-      const spy = jest.spyOn(Math, 'random').mockImplementation(() => rng.next());
-      try {
-        const total = 1000, weapons: Weapon[] = [];
-        for (let i = 0; i < total / 4; i++) weapons.push(...generateShopWeapons(4));
-        const cnt = (r: WeaponRarity) => weapons.filter(w => w.rarity === r).length;
-        expect(cnt('common') / total).toBeGreaterThan(0.35); expect(cnt('common') / total).toBeLessThan(0.85);
-        expect(cnt('rare') / total).toBeGreaterThan(0.10); expect(cnt('rare') / total).toBeLessThan(0.40);
-        expect(cnt('epic')).toBeGreaterThanOrEqual(0); expect(cnt('epic') / total).toBeLessThan(0.30);
-        expect(cnt('legendary') / total).toBeGreaterThanOrEqual(0.005); expect(cnt('legendary') / total).toBeLessThan(0.15);
-      } finally { spy.mockRestore(); }
-    });
-  });
+  describe('applyWeaponToStats', () => {
+    const byName = (name: string) => WEAPONS.find(w => w.name === name)!;
 
-  describe('getRandomShopWeapon', () => {
-    it('should return a valid weapon', () => {
-      const w = getRandomShopWeapon();
-      for (const k of ['id', 'name', 'rarity']) expect(w).toHaveProperty(k);
+    it('adds weapon effects to base stats cleanly and stacks multiple copies', () => {
+      const base = { ...DEFAULT_PLAYER_STATS };
+      const withOne = applyWeaponToStats(base, byName('Life Vessel'));
+      expect(withOne.maxHealth).toBe(base.maxHealth + 1);
+      const withTwo = applyWeaponToStats(withOne, byName('Crystal Orb'));
+      expect([withTwo.maxHealth, withTwo.maxHints]).toEqual([base.maxHealth + 1, base.maxHints + 1]);
     });
-    it('should not return weapons at maxCount when player weapons provided', () => {
-      const cr = WEAPONS.find(w => w.name === 'Chain Reaction')!;
-      for (let i = 0; i < 100; i++) expect(getRandomShopWeapon([cr]).name).not.toBe('Chain Reaction');
-    });
-  });
 
-  describe('canObtainWeapon', () => {
-    const bp = WEAPONS.find(w => w.name === 'Blast Powder')!, cr = WEAPONS.find(w => w.name === 'Chain Reaction')!;
-    it('should return true for weapons without maxCount', () => { expect(canObtainWeapon(bp, [bp, bp, bp])).toBe(true); });
-    it('should return false when player has maxCount of weapon', () => { expect(canObtainWeapon(cr, [cr])).toBe(false); });
-    it('should return true when player has less than maxCount', () => { expect(canObtainWeapon(cr, [])).toBe(true); });
-  });
-
-  describe('getPlayerWeaponCount', () => {
-    const bp = WEAPONS.find(w => w.name === 'Blast Powder' && w.rarity === 'common')!, sl = WEAPONS.find(w => w.name === 'Seeker Lens')!;
-    it('should return 0 for empty weapon list', () => { expect(getPlayerWeaponCount('Chain Reaction', [])).toBe(0); });
-    it('should count weapons by name', () => { expect(getPlayerWeaponCount('Blast Powder', [bp, bp, bp])).toBe(3); });
-    it('should only count weapons with matching name', () => { expect([getPlayerWeaponCount('Blast Powder', [bp, sl, bp]), getPlayerWeaponCount('Seeker Lens', [bp, sl, bp])]).toEqual([2, 1]); });
-  });
-});
-
-describe('Stats Calculation', () => {
-  describe('calculatePlayerTotalStats', () => {
-    const mkPlayer = () => initializePlayer('test', 'Test Player', 'Orange Tabby');
-    const byName = (name: string, rarity?: WeaponRarity) => WEAPONS.find(w => w.name === name && (!rarity || w.rarity === rarity))!;
-
-    it('should return base stats for player with no weapons', () => {
-      const total = calculatePlayerTotalStats(mkPlayer());
-      expect(total.health).toBeDefined(); expect(total.maxHealth).toBeDefined(); expect(total.money).toBeDefined();
-    });
-    it('should add weapon effects to base stats', () => {
-      const p = mkPlayer();
-      p.weapons.push(byName('Life Vessel', 'common'));
-      expect(calculatePlayerTotalStats(p).maxHealth).toBe(mkPlayer().stats.maxHealth + 2);
-    });
-    it('should stack multiple weapons of the same type', () => {
-      const p = mkPlayer(), lv = byName('Life Vessel', 'common');
-      p.weapons.push({ ...lv, id: 'lv1' }, { ...lv, id: 'lv2' }, { ...lv, id: 'lv3' });
-      expect(calculatePlayerTotalStats(p).maxHealth).toBe(mkPlayer().stats.maxHealth + 4);
-    });
-    it('should combine effects from different weapon types', () => {
-      const p = mkPlayer(), base = mkPlayer().stats;
-      p.weapons.push(byName('Life Vessel', 'common'), byName('Crystal Orb', 'common'));
-      const total = calculatePlayerTotalStats(p);
-      expect([total.maxHealth, total.maxHints]).toEqual([base.maxHealth + 2, base.maxHints + 1]);
-    });
-    it.each<[string, WeaponRarity | undefined, keyof ReturnType<typeof calculatePlayerTotalStats>, number]>([
-      ['Blast Powder', 'common', 'explosionChance', 10],
-      ['Mending Charm', undefined, 'healingChance', 10],
-      ['Prismatic Ray', undefined, 'laserChance', 5],
-      ['Chrono Shard', 'common', 'startingTime', 15],
-    ])('should correctly calculate %s stat', (name, rarity, key, expected) => {
-      const p = mkPlayer();
-      p.weapons.push(byName(name, rarity));
-      expect(calculatePlayerTotalStats(p)[key]).toBe(expected);
-    });
-  });
-
-  describe('getWeaponsByRarity', () => {
-    it('returns all weapons matching the requested rarity', () => {
-      for (const r of ['common', 'rare', 'epic', 'legendary'] as WeaponRarity[]) {
-        const res = getWeaponsByRarity(r);
-        expect(res).toHaveLength(WEAPONS.filter(w => w.rarity === r).length);
-        for (const w of res) expect(w.rarity).toBe(r);
-      }
+    it.each<[string, keyof typeof DEFAULT_PLAYER_STATS, number]>([
+      ['Blast Powder', 'explosionChance', 10],
+      ['Mending Charm', 'healingChance', 5],
+      ['Prismatic Ray', 'laserChance', 5],
+      ['Chrono Shard', 'startingTime', 15],
+    ])('correctly adds %s stat', (name, key, expected) => {
+      const total = applyWeaponToStats({ ...DEFAULT_PLAYER_STATS }, byName(name));
+      expect(total[key]).toBe((DEFAULT_PLAYER_STATS[key] as number) + expected);
     });
   });
 });

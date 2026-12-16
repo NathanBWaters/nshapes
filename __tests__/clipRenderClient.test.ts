@@ -71,8 +71,9 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
     expect(Math.abs(phone.outputWidth / phone.outputHeight - 390 / 844)).toBeLessThan(0.01);
   });
 
-  it('builds deterministic Edge Cache keys partitioned by replayId, format, dims, and fps', () => {
-    const kVert = buildClipCacheKey('rby6n8k', resolveClipViewport({ format: 'vertical' }));
+  it('builds deterministic Edge Cache keys partitioned by replayId, contentHash, format, dims, and fps (#8)', () => {
+    const vpVert = resolveClipViewport({ format: 'vertical' });
+    const kVert = buildClipCacheKey('rby6n8k', vpVert);
     const kMatch = buildClipCacheKey(
       'rby6n8k',
       resolveClipViewport({ format: 'match', viewportWidth: 1280, viewportHeight: 720 }),
@@ -80,9 +81,14 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
     expect(kVert).toBe('clip-v2-RBY6N8K-vertical-720x1280-60fps.mp4');
     expect(kMatch).toBe('clip-v2-RBY6N8K-match-1280x720-60fps.mp4');
     expect(kVert).not.toBe(kMatch);
+    // #8: Same replayId with different payload hashes MUST NOT collide in Edge/R2 cache
+    const kHashA = buildClipCacheKey('rby6n8k', vpVert, 'aaaa1111bbbb2222cccc3333');
+    const kHashB = buildClipCacheKey('rby6n8k', vpVert, '999988887777666655554444');
+    expect(kHashA).toBe('clip-v2-RBY6N8K-aaaa1111bbbb2222cccc3333-vertical-720x1280-60fps.mp4');
+    expect(kHashA).not.toBe(kHashB);
   });
 
-  it('resolves endpoint cleanly across explicit Mac URL, serverBaseUrl, and default Cloudflare Worker', () => {
+  it('resolves endpoint cleanly across explicit Mac URL, serverBaseUrl, and blocks untrusted query origins (#9)', () => {
     expect(resolveClipRenderEndpoint({ rendererUrl: 'http://localhost:8788' })).toBe(
       'http://localhost:8788/render',
     );
@@ -92,6 +98,15 @@ describe('Cloudflare / Mac 60 FPS Clip Renderer Protocol & Client', () => {
     expect(resolveClipRenderEndpoint({ serverBaseUrl: 'https://worker.example/' })).toBe(
       'https://worker.example/social/clips/render',
     );
+    const prevWin = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { location: { search: '?clipRenderer=https://evil.attacker.tld' } };
+    try {
+      expect(resolveClipRenderEndpoint({ serverBaseUrl: 'https://api.trioevo.com' })).toBe(
+        'https://api.trioevo.com/social/clips/render',
+      );
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWin;
+    }
   });
 
   it('posts ReplayBundle to server renderer and parses 60fps MP4 response metadata cleanly', async () => {

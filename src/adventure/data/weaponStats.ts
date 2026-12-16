@@ -7,8 +7,8 @@
  *    breakpoints (`byLevel`) with zero fractional gambling.
  *  - TUNING is bought at the Camp Workshop with coins, one track per number:
  *    continuous stats multiply by ×1.1, ×1.2, ×1.35, ×1.5; tunable whole-unit
- *    stats grant a guaranteed +1 whole unit at Tier 2 (×1.2) and +2 whole units
- *    at Tier 4 (×1.5) — zero random fight-start rounding.
+ *    stats grant a guaranteed +1 whole unit per tier (+1 / +2 / +3 / +4 at
+ *    Tiers 1–4) — zero +0 dead tiers and zero random fight-start rounding.
  */
 import type { PlayerStats, Weapon, WeaponRarity } from '@/types';
 import type { AdventureWeapon, WeaponBuild, WeaponBuilds, WeaponStatDef } from '../types';
@@ -46,8 +46,28 @@ export interface StatLine extends WeaponStatDef {
 export const WHOLE_STATS = ['fieldSize', 'maxHealth', 'health', 'maxHints', 'hints', 'startingConnections'] as const;
 const WHOLE_STAT_SET = new Set<string>(WHOLE_STATS);
 
-/** Guaranteed integer bonus granted by Workshop tiers on tunable whole-unit stats (+1 at T2, +2 at T4). */
-export const wholeStatTuningBonus = (tier: number): number => (tier >= 4 ? 2 : tier >= 2 ? 1 : 0);
+/** Guaranteed integer bonus granted by Workshop tiers on tunable whole-unit stats (+1 per tier: +1/+2/+3/+4, zero +0 dead tiers). */
+export const wholeStatTuningBonus = (tier: number): number =>
+  Math.max(0, Math.min(MAX_TUNING_TIER, Math.floor(tier) || 0));
+
+/** Player-facing tuning breakdown suffix for Camp Workshop (e.g. `"(3 +2)"` for whole stats, `"(20% ×1.2)"` for continuous). */
+export const formatTuningBreakdown = (
+  line: Pick<StatLine, 'unit' | 'levelled' | 'tier' | 'multiplier' | 'whole'>
+): string =>
+  line.whole
+    ? `(${formatStat(line.unit, line.levelled)} +${wholeStatTuningBonus(line.tier)})`
+    : `(${formatStat(line.unit, line.levelled)} ×${line.multiplier})`;
+
+/** Player-facing label for the next Workshop tuning button (e.g. `"+1"` for whole stats, `"×1.2"` for continuous). */
+export const formatNextTuningLabel = (line: Pick<StatLine, 'tier' | 'whole'>): string => {
+  const curTier = Math.max(0, Math.min(MAX_TUNING_TIER, Math.floor(line.tier) || 0));
+  const nextTier = Math.min(MAX_TUNING_TIER, curTier + 1);
+  if (line.whole) {
+    const delta = wholeStatTuningBonus(nextTier) - wholeStatTuningBonus(curTier);
+    return `+${delta}`;
+  }
+  return `×${TUNING_MULTIPLIERS[nextTier]}`;
+};
 
 const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: string; unit: Unit }>> = {
   explosionChance: { label: 'Blast chance', unit: '%' },
@@ -171,8 +191,8 @@ type V = Record<string, number>;
  */
 const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
-    description: `Stays on your belt forever — never used up! Each match has a ${pct(v.explosionChance)} chance to blast nearby cards for ${num(2 + v.explosionDamage)} damage each.`,
-    shortDescription: `${pct(v.explosionChance)} blast (${num(2 + v.explosionDamage)} damage/card) — never used up`,
+    description: `Stays on your belt forever — never used up! Each card touching your match has a ${pct(v.explosionChance)} chance to explode for ${num(2 + v.explosionDamage)} damage.`,
+    shortDescription: `${pct(v.explosionChance)} per touching card to blast (${num(2 + v.explosionDamage)} damage) — never used up`,
   }),
   'field-stone': v => ({
     description: `Start every fight with +${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} on the board.`,
@@ -183,8 +203,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +4 Card Power to current cards`,
   }),
   'flint-spark': v => ({
-    description: `${pct(v.fireSpreadChance)} chance per match to start chain fire (${num(2 + v.burnDamage)} damage per card, boosted by match multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
-    shortDescription: `${pct(v.fireSpreadChance)} chain fire (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
+    description: `Each card touching your match has a ${pct(v.fireSpreadChance)} chance to catch chain fire (${num(2 + v.burnDamage)} damage per card, boosted by match multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
+    shortDescription: `${pct(v.fireSpreadChance)} per touching card to ignite (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
   'life-vessel': v => ({
     description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with a ${pct(v.healingChance)} chance per match to heal 1 heart.`,
@@ -211,8 +231,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${fmtSec(v.startingTime)}s clock & ${pct(v.slow)} slower (+${pct(v.slow)} damage if untimed)`,
   }),
   'time-drop': v => ({
-    description: `${pct(v.timeGainChance)} chance per match to add +${fmtSec(v.timeGainAmount)}s to the clock. On untimed fights, adds bonus match damage instead.`,
-    shortDescription: `${pct(v.timeGainChance)} chance for +${fmtSec(v.timeGainAmount)}s (bonus match damage if untimed)`,
+    description: `${pct(v.timeGainChance)} chance per match to add +${fmtSec(v.timeGainAmount)}s to the clock (extra time past the cap or on untimed fights becomes bonus match damage).`,
+    shortDescription: `${pct(v.timeGainChance)} chance for +${fmtSec(v.timeGainAmount)}s (overflow/untimed: bonus damage)`,
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per match to fire a laser across a full row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,

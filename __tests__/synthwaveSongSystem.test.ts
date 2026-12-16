@@ -114,7 +114,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(SYNTHWAVE_SONG_IDS).toEqual(['velvet-guillotine', 'cloudline-drift', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift']);
       expect(SONG_IDS).toHaveLength(6);
       expect(new Set(SONG_IDS)).toEqual(new Set([...SYNTHWAVE_SONG_IDS, 'classic']));
-      expect(FACTORY_AUDIO_CONFIG.soundtrack).toMatchObject({ activeSong: 'cloudline-drift', dynamicPitchShift: false, overworldLightSnare: true });
+      expect(FACTORY_AUDIO_CONFIG.soundtrack).toMatchObject({ activeSong: 'classic', dynamicPitchShift: false, overworldLightSnare: true });
       expect([SONG_CATALOG.classic.isClassic, isSynthwaveSong('classic'), getSongPack('classic')]).toEqual([true, false, null]);
 
       const [bpms, keys] = [new Set<number>(), new Set<number>()];
@@ -391,7 +391,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       });
       AudioConfigStore.save();
       AudioConfigStore.reset();
-      expect(AudioConfigStore.getDraft().soundtrack.activeSong).toBe('cloudline-drift');
+      expect(AudioConfigStore.getDraft().soundtrack.activeSong).toBe('classic');
       AudioConfigStore.reload();
       expect(AudioConfigStore.getDraft().soundtrack).toEqual({
         activeSong: 'sunset-boulevard', dynamicPitchShift: true, sidechainDepth: 1.25, overworldLightSnare: false,

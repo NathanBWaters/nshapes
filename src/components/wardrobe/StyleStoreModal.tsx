@@ -44,6 +44,7 @@ import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import { COSMETICS_BY_ID, COSMETICS_BY_SLOT, getCosmeticSwatchOptions, resolveCosmeticColors } from '@/rig/cosmetics';
 import {
   ALL_WARDROBE_ASSET_KEYS, cosmeticAssetKey, emoteAssetKey, eyeAssetKey,
+  formatWardrobeUnlockHint, formatWardrobeUnlockShortHint, getWardrobeUnlockSource,
   type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
@@ -104,9 +105,12 @@ const IS_JEST_ENV = typeof process !== 'undefined' && process.env?.NODE_ENV === 
 const EMPTY_EYE_STYLES: readonly EyeStyleDef[] = [];
 const EMPTY_EMOTES: readonly EmoteDef[] = [];
 const EMPTY_EMOTIONS: readonly EmotionMetaItem[] = [];
-const SECRET_LOOK_SHORT = 'Secret Look';
-const SECRET_LOOK_SUB = 'Unlock by playing';
-const SECRET_LOOK_HINT = 'Secret Look · Unlock by playing';
+const UNRESCUED_FIGHTER_HINT = 'Rescue this friend in Adventure Mode to dress them up!';
+
+const unlockShortHintFor = (key: WardrobeAssetKey): string =>
+  formatWardrobeUnlockShortHint(getWardrobeUnlockSource(key));
+const unlockFullHintFor = (key: WardrobeAssetKey): string =>
+  formatWardrobeUnlockHint(getWardrobeUnlockSource(key));
 
 export interface StyleStoreStageMetrics {
   sheetHeight: number;
@@ -191,7 +195,7 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
     char, loadout, isSelected, isRescued, isWide, isMobilePortrait,
     mobileTabW, isUltraNarrow, charPortraitSize, renderPortrait, onSelect,
   }) {
-    const hideUnrescuedIdentity = !isRescued && !isSelected;
+    const hideUnrescuedIdentity = !isRescued;
     const charResolved = useMemo(() => (renderPortrait ? resolveLoadoutForRenderer(loadout) : null), [renderPortrait, loadout]);
     const wornCount = countEquippedCosmetics(loadout);
     const handlePress = useCallback(() => onSelect(char.id), [char.id, onSelect]);
@@ -298,6 +302,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const { activeEmote, setActiveEmote, emotePlayId, playEmoteOnStage, reaction, setReaction, triggerReaction } = useRigStageFeedback();
   const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
   const [previewBare, setPreviewBare] = useState(false);
+  const [tryOnCosmetic, setTryOnCosmetic] = useState<{ slot: CosmeticSlot; item: CosmeticItemDef } | null>(null);
+  const [tryOnEyeStyle, setTryOnEyeStyle] = useState<EyeStyleDef | null>(null);
   const [stageCaption, setStageCaption] = useState('');
   const [lastEquippedPeelKey, setLastEquippedPeelKey] = useState<string | null>(null);
   const [persistedRescuedIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
@@ -461,9 +467,10 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     captionTimerRef.current = setTimeout(() => { captionTimerRef.current = null; setStageCaption(''); }, 4000);
   }, []);
 
-  const flashLocked = useCallback((_key: WardrobeAssetKey) => {
+  const flashLocked = useCallback((key: WardrobeAssetKey, prefix?: string) => {
     sfx('click');
-    flashCaption(SECRET_LOOK_HINT);
+    const hint = unlockFullHintFor(key);
+    flashCaption(prefix ? `${prefix} · ${hint}` : hint);
   }, [flashCaption]);
 
   const activeCharacter = CHARACTERS_BY_ID[activeCharId] ?? CHARACTERS[0];
@@ -471,7 +478,15 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const equippedCount = countEquippedCosmetics(activeLoadout);
   const hasCustomStyle = hasCustomWardrobeStyle(activeLoadout);
   const activeEyeStyle: EyeStyleSelection = cleanEyeStyle(activeLoadout?.eyeStyle);
-  const { equipped, colorOverrides } = useMemo(() => resolveLoadoutForRenderer(activeLoadout), [activeLoadout]);
+  const { equipped: savedEquipped, colorOverrides: savedColorOverrides } = useMemo(() => resolveLoadoutForRenderer(activeLoadout), [activeLoadout]);
+  const equipped = useMemo(
+    () => (tryOnCosmetic ? { ...savedEquipped, [tryOnCosmetic.slot]: tryOnCosmetic.item } : savedEquipped),
+    [savedEquipped, tryOnCosmetic]
+  );
+  const colorOverrides = useMemo(
+    () => (tryOnCosmetic ? { ...savedColorOverrides, [tryOnCosmetic.slot]: tryOnCosmetic.item.defaultColors } : savedColorOverrides),
+    [savedColorOverrides, tryOnCosmetic]
+  );
   const activeSlot = (COSMETIC_SLOTS as readonly string[]).includes(activeTab) ? (activeTab as CosmeticSlot) : null;
 
   const newCountByTab = useMemo<Record<StoreTabId, number>>(() => {
@@ -505,14 +520,18 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const handleSelectCharacter = useCallback((charId: RigCharacterId) => {
     sfx('click');
     triggerHaptic('light');
+    if (!stateRef.current.rescued.has(charId)) {
+      flashCaption(UNRESCUED_FIGHTER_HINT);
+      return;
+    }
     setActiveCharId(charId);
     setStoreCharacter(charId);
     setPreviewBare(false);
+    setTryOnCosmetic(null);
+    setTryOnEyeStyle(null);
     if (stateRef.current.tab === 'eyes') enterEyeInspect();
     else { setActiveEmote(null); setSelectedEmotion(null); setPreferNeutralEyes(false); triggerReaction('entrance'); }
-    const target = CHARACTERS_BY_ID[charId];
-    if (target && !stateRef.current.rescued.has(charId)) flashCaption(`Previewing ${target.name} · Rescue in Adventure Mode`);
-    else setStageCaption('');
+    setStageCaption('');
   }, [setStoreCharacter, enterEyeInspect, setActiveEmote, triggerReaction, flashCaption]);
 
   const handleEquipItem = (slot: CosmeticSlot, item: CosmeticItemDef | null) => {
@@ -520,14 +539,29 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     setPreferNeutralEyes(false);
     setPreviewBare(false);
     if (!item || activeLoadout?.[slot] === item.id) {
-      if (item && !isCosmeticUnlocked(item.id)) return flashLocked(cosmeticAssetKey(item.id));
+      if (item && !isCosmeticUnlocked(item.id)) {
+        const toggledOff = tryOnCosmetic?.item.id === item.id;
+        setTryOnCosmetic(toggledOff ? null : { slot, item });
+        if (toggledOff) { sfx('deselect'); flashCaption('Ended try-on preview'); return; }
+        pulseStagePop();
+        return flashLocked(cosmeticAssetKey(item.id), `Try-on: ${item.name}`);
+      }
+      setTryOnCosmetic(null);
       sfx('deselect');
       setLastEquippedPeelKey(`${slot}:none`);
       equipCosmetic(activeCharId, slot, null);
       flashCaption(item ? `Took off ${item.name}` : `Cleared ${slot}`);
       return;
     }
-    if (!isCosmeticUnlocked(item.id)) return flashLocked(cosmeticAssetKey(item.id));
+    if (!isCosmeticUnlocked(item.id)) {
+      const toggledOff = tryOnCosmetic?.item.id === item.id;
+      setTryOnCosmetic(toggledOff ? null : { slot, item });
+      if (toggledOff) { sfx('deselect'); flashCaption('Ended try-on preview'); return; }
+      pulseStagePop();
+      setSelectedEmotion(item.previewEmotion ?? null);
+      return flashLocked(cosmeticAssetKey(item.id), `Try-on: ${item.name}`);
+    }
+    setTryOnCosmetic(null);
     sfx('confirm');
     setLastEquippedPeelKey(`${slot}:${item.id}`);
     equipCosmetic(activeCharId, slot, item.id);
@@ -541,6 +575,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     triggerHaptic('light');
     enterEyeInspect();
     if (selection === 'default' || activeEyeStyle === selection) {
+      setTryOnEyeStyle(null);
       sfx(selection === 'default' ? 'click' : 'deselect');
       setLastEquippedPeelKey('eyes:default');
       setEyeStyle(activeCharId, 'default');
@@ -548,7 +583,14 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
       flashCaption(`Signature eyes for ${activeCharacter.name}`);
       return;
     }
-    if (!isEyeStyleUnlocked(selection)) return flashLocked(eyeAssetKey(selection));
+    if (!isEyeStyleUnlocked(selection)) {
+      const toggledOff = tryOnEyeStyle?.id === selection;
+      setTryOnEyeStyle(toggledOff ? null : (eyeDef ?? EYE_STYLES_BY_ID[selection] ?? null));
+      if (toggledOff) { sfx('deselect'); flashCaption('Ended eye try-on'); return; }
+      pulseStagePop();
+      return flashLocked(eyeAssetKey(selection), `Try-on: ${eyeDef?.name ?? selection}`);
+    }
+    setTryOnEyeStyle(null);
     sfx('confirm');
     setLastEquippedPeelKey(`eyes:${selection}`);
     setEyeStyle(activeCharId, selection);
@@ -559,6 +601,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const handleSelectTab = (tabId: StoreTabId) => {
     sfx('click');
     setActiveTab(tabId);
+    setTryOnCosmetic(null);
+    setTryOnEyeStyle(null);
     if (tabId === 'eyes') enterEyeInspect();
     else setPreferNeutralEyes(false);
   };
@@ -568,6 +612,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     triggerHaptic('medium');
     setPreferNeutralEyes(false);
     setPreviewBare(false);
+    setTryOnCosmetic(null);
+    setTryOnEyeStyle(null);
     const bySlot = Object.fromEntries(
       COSMETIC_SLOTS.map((slot) => [slot, COSMETICS_BY_SLOT[slot].filter((c) => isCosmeticUnlocked(c.id))])
     ) as Record<CosmeticSlot, CosmeticItemDef[]>;
@@ -588,6 +634,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     triggerHaptic('light');
     setPreferNeutralEyes(false);
     setPreviewBare(false);
+    setTryOnCosmetic(null);
+    setTryOnEyeStyle(null);
     resetCharacter(activeCharId);
     setActiveEmote(null);
     setSelectedEmotion(null);
@@ -624,8 +672,11 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const isArcticStage = stageBiome === 'peaks';
   const heroEmotion: RigEmotionId | null = selectedEmotion ?? (preferNeutralEyes && !activeEmote ? 'neutral' : null);
   const stageEyeStyle: EyeStyleSelection =
-    activeEyeStyle === 'default' && !preferNeutralEyes && activeTab !== 'eyes' && activeCharacter.defaultEyeStyle === 'chill_lines'
-      ? 'cozy_dots' : activeEyeStyle;
+    tryOnEyeStyle
+      ? tryOnEyeStyle.id
+      : activeEyeStyle === 'default' && !preferNeutralEyes && activeTab !== 'eyes' && activeCharacter.defaultEyeStyle === 'chill_lines'
+        ? 'cozy_dots'
+        : activeEyeStyle;
   const showQuickEmotionBar = activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const stageHeight = stageMetrics.stageHeight;
 
@@ -653,7 +704,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
       {QUICK_EMOTION_IDS.map((emoId) => {
         const isOn = selectedEmotion === emoId;
         return (
-          <TouchableOpacity key={emoId} testID={`style-store-quick-emotion-${emoId}`} onPress={() => { sfx('click'); setPreferNeutralEyes(false); setActiveEmote(null); setSelectedEmotion(isOn ? null : emoId); }} style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}>
+          <TouchableOpacity key={emoId} testID={`style-store-quick-emotion-${emoId}`} onPress={() => { sfx('click'); setPreferNeutralEyes(false); setActiveEmote(null); setStageCaption(''); setSelectedEmotion(isOn ? null : emoId); }} style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}>
             <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{EMOTION_META[emoId].shortLabel}</Text>
           </TouchableOpacity>
         );
@@ -762,9 +813,17 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               {(selectedEmotion || stageCaption.length > 0 || stopEmoteBtn) && (
                 <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
                   {(selectedEmotion || stageCaption.length > 0) && (
-                    <View pointerEvents="none" style={st.stageCaptionPill}>
+                    <View
+                      pointerEvents="none"
+                      testID={tryOnCosmetic || tryOnEyeStyle ? 'style-store-preview-banner' : undefined}
+                      style={st.stageCaptionPill}
+                    >
                       <Text style={st.stageCaptionPillText} numberOfLines={2}>
-                        {selectedEmotion ? `Face: ${EMOTION_META[selectedEmotion].label}` : stageCaption}
+                        {stageCaption.length > 0
+                          ? stageCaption
+                          : selectedEmotion
+                            ? `Face: ${EMOTION_META[selectedEmotion].label}`
+                            : ''}
                       </Text>
                     </View>
                   )}
@@ -863,18 +922,22 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               }
             />
             {visibleSlotItems.map((item, idx) => {
+              const assetKey = cosmeticAssetKey(item.id);
               const unlocked = isCosmeticUnlocked(item.id);
-              const isNew = unlocked && isAssetNew(cosmeticAssetKey(item.id));
+              const isNew = unlocked && isAssetNew(assetKey);
               const isEquipped = unlocked && activeLoadout?.[activeSlot] === item.id;
+              const isTryingOn = !unlocked && tryOnCosmetic?.item.id === item.id;
+              const shortHint = unlocked ? undefined : unlockShortHintFor(assetKey);
+              const fullHint = unlocked ? item.tagline : unlockFullHintFor(assetKey);
               return (
                 <StoreGridTile
-                  key={item.id} testID={`style-store-item-${item.id}`} selected={isEquipped} unlocked={unlocked} isNew={isNew}
+                  key={item.id} testID={`style-store-item-${item.id}`} selected={isEquipped || isTryingOn} unlocked={unlocked} isNew={isNew}
                   newTestID={`style-store-new-${item.id}`} lockedTestID={`style-store-locked-${item.id}`}
-                  shortHint={SECRET_LOOK_SUB} animatePeel={lastEquippedPeelKey === `${activeSlot}:${item.id}`}
+                  shortHint={shortHint} animatePeel={lastEquippedPeelKey === `${activeSlot}:${item.id}`}
                   peelSign={idx % 2 === 0 ? 1 : -1} onPress={() => handleEquipItem(activeSlot, item)}
-                  isWide={isWide} width={gridCardWidth} name={unlocked ? item.name : SECRET_LOOK_SHORT} fitNameCompact wrapLabel
-                  tagline={unlocked ? item.tagline : SECRET_LOOK_HINT}
-                  accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
+                  isWide={isWide} width={gridCardWidth} name={item.name} fitNameCompact wrapLabel
+                  tagline={fullHint}
+                  accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${item.name}, locked, tap to try on, ${fullHint}`}
                   media={
                     <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
                       <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={thumbSize} paperCutout={false} />
@@ -889,7 +952,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         {activeTab === 'eyes' && (
           <View style={st.itemGrid} testID="style-store-grid-eyes">
             <StoreGridTile
-              testID="style-store-eye-default" selected={activeEyeStyle === 'default'}
+              testID="style-store-eye-default" selected={activeEyeStyle === 'default' && !tryOnEyeStyle}
               animatePeel={lastEquippedPeelKey === 'eyes:default'} peelSign={-1}
               onPress={() => handleSelectEyeStyle('default')} accessibilityLabel={`Default signature eyes (${signatureEyeName}), free`}
               isWide={isWide} width={gridCardWidth} name="Default" tagline={`Signature: ${signatureEyeName}`}
@@ -900,18 +963,22 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               }
             />
             {visibleEyeStyles.map((eye, idx) => {
+              const assetKey = eyeAssetKey(eye.id);
               const unlocked = isEyeStyleUnlocked(eye.id);
-              const isNew = unlocked && isAssetNew(eyeAssetKey(eye.id));
+              const isNew = unlocked && isAssetNew(assetKey);
               const isSelected = unlocked && activeEyeStyle === eye.id;
+              const isTryingOn = !unlocked && tryOnEyeStyle?.id === eye.id;
+              const shortHint = unlocked ? undefined : unlockShortHintFor(assetKey);
+              const fullHint = unlocked ? eye.tagline : unlockFullHintFor(assetKey);
               return (
                 <StoreGridTile
-                  key={eye.id} testID={`style-store-eye-${eye.id}`} selected={isSelected} unlocked={unlocked} isNew={isNew}
+                  key={eye.id} testID={`style-store-eye-${eye.id}`} selected={isSelected || isTryingOn} unlocked={unlocked} isNew={isNew}
                   newTestID={`style-store-new-eye-${eye.id}`} lockedTestID={`style-store-locked-eye-${eye.id}`}
-                  shortHint={SECRET_LOOK_SUB} animatePeel={lastEquippedPeelKey === `eyes:${eye.id}`}
+                  shortHint={shortHint} animatePeel={lastEquippedPeelKey === `eyes:${eye.id}`}
                   peelSign={idx % 2 === 0 ? 1 : -1} onPress={() => handleSelectEyeStyle(eye.id, eye)}
-                  isWide={isWide} width={gridCardWidth} name={unlocked ? eye.name : SECRET_LOOK_SHORT} nameLines={isWide ? 1 : 2}
-                  tagline={unlocked ? eye.tagline : SECRET_LOOK_HINT}
-                  accessibilityLabel={unlocked ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
+                  isWide={isWide} width={gridCardWidth} name={eye.name} nameLines={isWide ? 1 : 2}
+                  tagline={fullHint}
+                  accessibilityLabel={unlocked ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}` : `${eye.name} eyes, locked, tap to try on, ${fullHint}`}
                   media={
                     <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                       <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={eye.id} size={eyeThumbSize} /></View>
@@ -926,18 +993,21 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         {activeTab === 'emotes' && (
           <View style={{ gap: 8 }} testID="style-store-grid-emotes">
             {sortedEmotes.map((emote) => {
+              const assetKey = emoteAssetKey(emote.id);
               const unlocked = isEmoteUnlocked(emote.id);
-              const isNew = unlocked && isAssetNew(emoteAssetKey(emote.id));
+              const isNew = unlocked && isAssetNew(assetKey);
               const isPlaying = activeEmote?.id === emote.id;
               const isFav = unlocked && activeLoadout?.favoriteEmoteId === emote.id;
+              const shortHint = unlocked ? '' : unlockShortHintFor(assetKey);
+              const fullHint = unlocked ? emote.tagline : unlockFullHintFor(assetKey);
               return (
                 <View key={emote.id} style={[st.emoteCard, isPlaying && st.emoteCardPlaying]}>
                   <TouchableOpacity
                     testID={`style-store-emote-${emote.id}`} activeOpacity={0.85} accessibilityRole="button" style={st.emoteCardMain}
-                    accessibilityLabel={unlocked ? `Play ${emote.name} emote` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
+                    accessibilityLabel={unlocked ? `Play ${emote.name} emote` : `${emote.name} emote, locked, ${fullHint}`}
                     onPress={() => {
-                      if (!unlocked) return flashLocked(emoteAssetKey(emote.id));
-                      sfx('rainbow'); triggerHaptic('light'); markAssetSeen(emoteAssetKey(emote.id));
+                      if (!unlocked) return flashLocked(assetKey, `Locked: ${emote.name}`);
+                      sfx('rainbow'); triggerHaptic('light'); markAssetSeen(assetKey);
                       setPreferNeutralEyes(false); setSelectedEmotion(null); playEmoteOnStage(emote); flashCaption(`Emote: ${emote.name}`);
                     }}
                   >
@@ -946,12 +1016,12 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                     </View>
                     <View style={st.emoteTextCol}>
                       <View style={st.emoteTitleRow}>
-                        <Text style={[st.emoteName, !unlocked && wardrobeSt.itemNameLocked]} numberOfLines={1}>{unlocked ? emote.name : SECRET_LOOK_SHORT}</Text>
+                        <Text style={[st.emoteName, !unlocked && wardrobeSt.itemNameLocked]} numberOfLines={1}>{emote.name}</Text>
                         {isNew && <View style={st.inlineNewPill} testID={`style-store-new-emote-${emote.id}`}><Text style={st.inlineNewPillText}>NEW</Text></View>}
                         {unlocked && isPlaying && <View style={st.playingTag}><Text style={st.playingTagText}>PLAYING</Text></View>}
-                        {!unlocked && <View style={wardrobeSt.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}><LockedHintLabel hint={SECRET_LOOK_SUB} /></View>}
+                        {!unlocked && <View style={wardrobeSt.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}><LockedHintLabel hint={shortHint} /></View>}
                       </View>
-                      <Text style={st.emoteTagline} numberOfLines={2}>{unlocked ? emote.tagline : SECRET_LOOK_HINT}</Text>
+                      <Text style={st.emoteTagline} numberOfLines={2}>{fullHint}</Text>
                     </View>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -959,7 +1029,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                     accessibilityRole="button" accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
                     style={[st.favBtn, isFav && { backgroundColor: INK }, !unlocked && st.lockedThumbWrap]}
                     onPress={() => {
-                      if (!unlocked) return flashLocked(emoteAssetKey(emote.id));
+                      if (!unlocked) return flashLocked(assetKey, `Locked: ${emote.name}`);
                       sfx('click'); setFavoriteEmote(activeCharId, isFav ? null : emote.id);
                       flashCaption(isFav ? `Unpinned ${emote.name}` : `Pinned ${emote.name} as favorite!`);
                     }}

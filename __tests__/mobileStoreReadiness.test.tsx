@@ -134,7 +134,9 @@ describe('Mobile Store Readiness', () => {
       try {
         expect(fakeCtx.createWaveShaper).toHaveBeenCalledTimes(1);
         expect(fakeWaveShaper.curve).toBeInstanceOf(Float32Array);
-        expect((fakeWaveShaper.curve as Float32Array).length).toBe(256);
+        expect((fakeWaveShaper.curve as Float32Array).length).toBe(4096);
+        expect(fakeWaveShaper.oversample).toBe('2x');
+        expect(c.masterLimiterMode).toBe('shaper');
       } finally {
         restore();
       }

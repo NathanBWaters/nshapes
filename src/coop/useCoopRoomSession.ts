@@ -91,7 +91,29 @@ export function createCoopSessionStorage<TSession extends StoredCoopSessionBase>
     clearPersistent(code);
   };
 
-  return { load, save, clear, clearPersistent };
+  const sweepExpired = (nowMs = Date.now()): number => {
+    let removed = 0;
+    try {
+      const getAllKeys = (storage as { getAllKeys?: () => string[] }).getAllKeys;
+      if (typeof getAllKeys !== 'function') return 0;
+      const keys = getAllKeys();
+      for (const key of keys) {
+        if (!key.startsWith(opts.persistentKeyPrefix)) continue;
+        const code = key.slice(opts.persistentKeyPrefix.length);
+        const raw = storage.getString(key);
+        const parsed = parse(code, raw);
+        const ts = parsed?.exitedAt ?? parsed?.savedAt;
+        const expired = !parsed || (typeof ts === 'number' ? nowMs - ts > ttlMs : Boolean(opts.requirePersistentTimestampOnWeb));
+        if (expired) {
+          storage.remove(key);
+          removed += 1;
+        }
+      }
+    } catch { /* ignore */ }
+    return removed;
+  };
+
+  return { load, save, clear, clearPersistent, sweepExpired };
 }
 
 export const getLocalWardrobeSafe = (fighter: CharacterName): WardrobeLoadout | undefined => {
@@ -264,21 +286,25 @@ export function buildCoopCombatSession(p: BuildCoopCombatSessionParams): CoopCom
     sharedSynergy: fight?.synergy, sharedOutcome, sharedDefeatReason, inboundEvents: p.inboundEvents,
   };
 
+  const sendDealDamage = ({ amount, combo, isRainbow, isSet, vfxSource, waveIndex }: { amount: number; combo: number; isRainbow?: boolean; isSet?: boolean; vfxSource?: string; waveIndex?: number }) => {
+    const label = encodeCoopVfxLabel(vfxSource);
+    const localWaveIdx = typeof waveIndex === 'number' ? waveIndex : p.waveIndex;
+    p.clientRef.current?.dealDamage({ amount, combo, isRainbow, ...(typeof localWaveIdx === 'number' ? { waveIndex: localWaveIdx } : {}), ...(label ? { label } : {}) });
+    if (isSet !== false && amount > 0) p.setGiftCharge(prev => Math.min(COOP_GIFT_CHARGE_MAX, prev + 1));
+  };
+
   const callbacks: CoopCombatSession['callbacks'] & CoopCombatTimeSyncCallbacks = {
-    onDealDamage: ({ amount, combo, isRainbow, isSet, vfxSource }) => {
-      const label = encodeCoopVfxLabel(vfxSource);
-      const liveWaveIdx = p.waveIndex !== undefined ? p.snapshotRef.current?.fight?.waveIndex : undefined;
-      p.clientRef.current?.dealDamage({ amount, combo, isRainbow, ...(typeof liveWaveIdx === 'number' ? { waveIndex: liveWaveIdx } : {}), ...(label ? { label } : {}) });
-      if (isSet !== false && amount > 0) p.setGiftCharge(prev => Math.min(COOP_GIFT_CHARGE_MAX, prev + 1));
-    },
+    onDealDamage: sendDealDamage,
+    onDealDamageWithWave: sendDealDamage,
     onParryLanded: ({ perfect }) => { p.clientRef.current?.reportParry({ kind: perfect ? 'perfect' : 'parry', parryPhase: 'calm' }); },
     onSynergyDelta: deltas => { p.clientRef.current?.sendSynergyDelta(deltas); },
     onTimeDelta: deltaSec => { p.clientRef.current?.sendTimeDelta?.(deltaSec); },
     onHeartStateChange: ({ hearts, maxHearts }) => { p.clientRef.current?.updateHearts(hearts, { maxHearts }); },
-    onBoardCounterStatus: hasCounter => { p.clientRef.current?.reportBoardCounterStatus(hasCounter); },
-    onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => {
-      const sent = p.clientRef.current?.sendGift(gift, targetPlayerId ? { targetPlayerId } : undefined);
-      if (sent !== false) p.setGiftCharge(0);
+    onBoardCounterStatus: () => { /* Retired no-op: fairnessStalled is always false; avoid dead DB churn */ },
+    onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string): boolean => {
+      const sent = p.clientRef.current?.sendGift(gift, targetPlayerId ? { targetPlayerId } : undefined) === true;
+      if (sent) p.setGiftCharge(0);
+      return sent;
     },
     onSendEmote: emote => { p.clientRef.current?.sendEmote(toCoopEmoteKind(emote), emote); },
     ...(p.onMovesExhausted ? { onMovesExhausted: p.onMovesExhausted } : {}),

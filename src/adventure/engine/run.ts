@@ -86,13 +86,13 @@ import {
   evaluateLevelChallenges,
 } from './challenges';
 import { levelChallengesOf } from '../data/levelChallenges';
-import { applyUnparriedStrike, initParryState, reconcileActiveParryWindup, resolveParryOnSet, tickParry } from './parry';
+import { applyUnparriedStrike, initParryState, reconcileActiveParryWindup, resolveParryOnSet, setMatchesCounter, tickParry } from './parry';
 import {
   addBranchingConnection, addCoins, addConnection, addHints, addRandomConnections, addTime, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, consumeTriggeredConnections, dealDamage, destroyCards, drawCard, effectiveLinkDamageMult, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureMutableDeck, ensureMutableRoundStatsMatch, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, lastStandMultiplier, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
-  passiveTuningOf, pruneSimplifiedAttributes, recordFmColorSet, recordWeaponEffectTriggered, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
+  passiveTuningOf, pruneSimplifiedAttributes, recordFmColorSet, recordWeaponEffectTriggered, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy, snareTarget,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
   CLOCK_SLOW_CAP_PCT,
@@ -136,6 +136,7 @@ import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } fro
 import {
   activeLocksOf,
   activeSimplifiedTraits,
+  adaptParryRequirement,
   advanceDimensionOnMatch,
   applyChallengeModifiersToLevel,
   defaultLockedValue,
@@ -371,6 +372,7 @@ const resolve = (d: Draft, allowCoopTimeout = false) => {
   // Synthetic test levels without `mainObjective`/`challenges` preserve legacy survival behavior.
   const mustDefeatToWin =
     d.level.mainObjective?.kind === 'defeat' ||
+    d.level.mainObjective?.kind === 'guided_intro' ||
     levelChallengesOf(d.level).length > 0 ||
     d.level.starRule?.kind === 'goals';
   if (d.movesLeft !== null && d.movesLeft <= 0) {
@@ -1015,10 +1017,13 @@ const applyMatch = (
         });
       }
     }
+    const firedEvoDmgLabels = new Set<string>();
     for (const ed of source.modifiers?.evoDamage ?? []) {
+      if (ed.label && firedEvoDmgLabels.has(ed.label)) continue;
       if (!conditionsHold(d, ed.when, ownerWeaponId)) continue;
       const amt = evalEvoFormula(ed.formula, d.evoCounter ?? 0, 'damage', ed.cap);
       if (amt !== 0) {
+        if (ed.label) firedEvoDmgLabels.add(ed.label);
         conditional += amt;
         const info = describeSource(key);
         flatItems.push({
@@ -2743,7 +2748,10 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     : resolveStartingAttributes(level, firstFoe);
   const initialLocks = dimension?.profile.locks;
   const baseSize = level.rules.boardSize ?? getBoardSizeForAttributes(attributes.length);
-  const desiredBoardSize = Math.max(baseSize, gear ? baseSize + (stats.fieldSize - DEFAULT_PLAYER_STATS.fieldSize) : baseSize);
+  const crampedChallenge = chMod?.boardSizeDelta !== undefined && chMod.boardSizeDelta < 0;
+  const desiredBoardSize = crampedChallenge
+    ? baseSize
+    : Math.max(baseSize, gear ? baseSize + (stats.fieldSize - DEFAULT_PLAYER_STATS.fieldSize) : baseSize);
   const boardSize = Math.min(MAX_BOARD, desiredBoardSize);
   const boardOverflow = Math.max(0, desiredBoardSize - MAX_BOARD);
   const first = createFoe(level.foes[0], foeRng.next);
@@ -3703,7 +3711,22 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       hurt(d, 1, { bypassShield: true });
 
       const sweptCards = chosenIndices.map(i => d.board[i]);
-      const shockDmg = dealDamage(d, SACRIFICE_BASE_DAMAGE * lastStandMultiplier(d) * foeMultiplier(d));
+      // Scale Sacrifice cleanly past World 1: world difficulty + Heavy Hitter + swept Card/Slot Power + live fightMult
+      const difficultyScale = Math.max(1, Math.round(d.level.difficulty ?? 1));
+      const sweptBonusPower = chosenIndices.reduce(
+        (sum, idx) => sum + Math.max(0, d.board[idx]?.bonusPoints ?? 0) + Math.max(0, d.slotBonus?.[idx] ?? 0),
+        0
+      );
+      let sacFightMult = 1;
+      for (const b of Object.values(d.fightScaling?.fightMults ?? {})) {
+        if (b && Number.isFinite(b.value) && b.value > 0) sacFightMult *= b.value;
+      }
+      const sacrificeRaw =
+        (SACRIFICE_BASE_DAMAGE * difficultyScale + Math.max(0, d.bonusDamagePerMatch ?? 0) + sweptBonusPower) *
+        Math.min(BASE_RULES.maxTotalMultiplier, Math.max(1, sacFightMult)) *
+        lastStandMultiplier(d) *
+        foeMultiplier(d);
+      const shockDmg = dealDamage(d, sacrificeRaw);
       emit(d, 'hit', shockDmg, 'Sacrifice!', { slots: chosenIndices, cards: sweptCards });
       bumpSynergy(d, 'destruction', sweptCards.length);
       for (let k = 0; k < sweptCards.length; k++) {
@@ -3796,23 +3819,22 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       onMistakePassives(d);
 
       if (d.passives.includes('counterfeit_stamp')) {
-        // Felony Bust (2+-trait miss or un-stamped 1-trait miss): check Bail Bond first, else −2♥
-        const bailCoins = Math.round(passiveTuningOf(d, 'contraband.bailBondCoins'));
-        const bailUsed = (d.ruleState.__bailBondUsed?.fightFirings ?? 0) > 0;
-        if (bailCoins > 0 && !bailUsed && d.coins >= bailCoins) {
-          d.coins -= bailCoins;
-          d.fightMetrics.coinsSpent += bailCoins;
-          d.ruleState.__bailBondUsed = { fightFirings: 1 };
-          emit(d, 'coins_spent', bailCoins);
-          emit(d, 'rule', undefined, 'Bail Posted!');
-        } else {
-          const felonyHearts = Math.max(1, Math.round(passiveTuningOf(d, 'contraband.felonyHearts') || 2));
-          const felonyDmg = Math.max(1, Math.floor(felonyHearts * (d.foe.getStatModifiers().damageMultiplier || 1)));
-          const heartsBefore = d.hearts ?? 0;
-          hurt(d, felonyDmg);
-          emit(d, 'felony_bust', felonyDmg, `FELONY BUST! −${felonyDmg}♥`);
-          if ((d.hearts ?? 0) < heartsBefore) onMistakeGear(d);
-        }
+        // Felony Bust (2+-trait miss or un-stamped 1-trait miss): honors `mistakePenalty: 'double_heart'`,
+        // caps enemy damageMultiplier escalation, and emits actual heart loss (or SHIELDED when Overshields block 100%).
+        const felonyHearts = Math.max(1, Math.round(passiveTuningOf(d, 'contraband.felonyHearts') || 2));
+        const doubleHeartExtra = d.activeChallengeModifier?.mistakePenalty === 'double_heart' ? 1 : 0;
+        const foeScaled = Math.min(3, Math.max(1, Math.floor(felonyHearts * (d.foe.getStatModifiers().damageMultiplier || 1))));
+        const felonyDmg = foeScaled + doubleHeartExtra;
+        const heartsBefore = d.hearts ?? 0;
+        hurt(d, felonyDmg);
+        const actualHeartLoss = Math.max(0, heartsBefore - (d.hearts ?? 0));
+        emit(
+          d,
+          'felony_bust',
+          actualHeartLoss,
+          actualHeartLoss > 0 ? `FELONY BUST! −${actualHeartLoss}♥` : 'FELONY BUST! SHIELDED!'
+        );
+        if (actualHeartLoss > 0) onMistakeGear(d);
       } else {
         const shieldedMistake = consumeShieldHit(d);
         if (!shieldedMistake) {
@@ -4004,17 +4026,77 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'USE_HINT': {
       if (d.status !== 'playing' || d.caged || isCoopMovesExhausted(d)) return state;
+      if (d.stats.hints <= 0) return state;
+      if (d.foe?.getUIModifiers?.()?.disableManualHint) return state;
       if (d.hintUsedThisSet || (d.hintCooldownMs ?? 0) > 0) return state;
       d.hintUsedThisSet = true;
       d.hintCooldownMs = HINT_COOLDOWN_MS;
       d.stats = { ...d.stats, hints: Math.max(0, d.stats.hints - 1) };
       d.roundStats.hintsUsed += 1;
       d.fightMetrics.hintsUsed += 1;
-      // D3: Engine picks the manual hint Set once, stores its IDs in `manualHintCardIds`, and stamps `isHint`
+      const pickSmartHintSet = (candidates: Card[][]): Card[] => {
+        const m = mods(d);
+        const slotOfId = new Map<string, number>();
+        d.board.forEach((c, idx) => slotOfId.set(c.id, idx));
+        const timeBombSet = new Set(d.timeBombIds);
+        const windupParry = d.parry?.phase === 'windup' ? d.parry : null;
+        const effectiveParryReq = windupParry
+          ? adaptParryRequirement(windupParry.spec.counter, d.attributes, activeLocksOf(d), d.simplified)
+          : null;
+        const bloodCurseActive = Boolean(m.matchLockedCursesWithHeart);
+        const gooseEggActive = (m.gooseHoloChance ?? 0) > 0 && !d.gear.gooseBroken;
+
+        let best = candidates[0];
+        let bestScore = -Infinity;
+        for (const set of candidates) {
+          const idSet = new Set(set.map(c => c.id));
+          let score = 0;
+
+          // Avoid springing Snares (unless the same Set also includes the snare's defuse target!)
+          for (let bi = 0; bi < d.board.length; bi++) {
+            const bc = d.board[bi];
+            if (!bc.snare) continue;
+            const targetIdx = snareTarget(bi, bc.snare, d.board.length);
+            const defusedBySet = targetIdx !== null && idSet.has(d.board[targetIdx].id);
+            if (defusedBySet) {
+              score += 40;
+            } else if (idSet.has(bc.id)) {
+              score -= 120;
+            }
+          }
+
+          for (const c of set) {
+            if (bloodCurseActive && c.locked && c.cursedUntil !== undefined) score -= 120;
+            if (gooseEggActive && c.goldenEgg) score -= 60;
+            if (timeBombSet.has(c.id) || c.hasBomb || c.hasCountdown) {
+              const rawT = c.countdownTimer ?? c.bombTimer ?? 15;
+              const sec = rawT > 120 ? rawT / 1000 : rawT;
+              score += sec < 8 ? 75 : 50;
+            }
+            if (c.thornAt !== undefined) score += 30;
+            if (c.fuseHot) score += 20;
+            if (c.holo) score += 8;
+            if ((c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0) score += 4;
+            const sl = slotOfId.get(c.id);
+            if (sl !== undefined && (d.slotBonus?.[sl] ?? 0) > 0) score += 4;
+          }
+
+          if (effectiveParryReq && setMatchesCounter(set, d.attributes, effectiveParryReq)) {
+            score += 85;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            best = set;
+          }
+        }
+        return best;
+      };
+      // D3: Engine picks the smartest safe Hint Set once, stores its IDs in `manualHintCardIds`, and stamps `isHint`
       const available = d.board.filter(c => !d.replacing.includes(c.id));
       const sets = allSets(available, d.attributes, canMatchLockedCurse(d));
       if (sets.length > 0) {
-        const picked = sets[0];
+        const picked = pickSmartHintSet(sets);
         const pickedIds = picked.map(c => c.id);
         const pickedSet = new Set(pickedIds);
         d.manualHintCardIds = pickedIds;
@@ -4032,7 +4114,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           const postAvail = d.board.filter(c => !d.replacing.includes(c.id));
           const postSets = allSets(postAvail, d.attributes, canMatchLockedCurse(d));
           if (postSets.length > 0) {
-            const repickedIds = postSets[0].map(c => c.id);
+            const repickedIds = pickSmartHintSet(postSets).map(c => c.id);
             const repickedSet = new Set(repickedIds);
             d.manualHintCardIds = repickedIds;
             d.board = d.board.map(c => ({ ...c, isHint: repickedSet.has(c.id) }));
@@ -4555,6 +4637,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d._clock = true;
       const mustDefeatToWin =
         d.level.mainObjective?.kind === 'defeat' ||
+        d.level.mainObjective?.kind === 'guided_intro' ||
         levelChallengesOf(d.level).length > 0 ||
         d.level.starRule?.kind === 'goals';
       const survivedOutOfMoves =

@@ -240,10 +240,10 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
     const rowChecks: [number, string, RegExp | string][] = [
       [3, 'bonus:surge', /45 seconds.*15 seconds.*\+1 Trait.*×2/], [4, 'bonus:rainbow', /all 3 cards have different colors/],
-      [5, 'bonus:purity', /Escalating across diversity tiers/], [6, 'bonus:traps', /Time Bombs or Snares/],
+      [5, 'bonus:purity', /Escalating across variety tiers/], [6, 'bonus:traps', /Time Bombs or Snares/],
       [7, 'passive:scrappy', PASSIVES.scrappy.text], [8, 'upgrade:heavy_hitter', /\+2.*base damage|\+1 damage/i],
-      [9, 'set:cards', /Base damage from every valid 3-card match/], [10, 'set:card_bonus', /Power cards.*Holo cards.*War Drum boosts/],
-      [11, 'bonus:holo', /Each Holo card matched adds \+4 base damage and \+20% additive match multiplier/], [12, 'fx:burn', /Burning cards scorch the foe/],
+      [9, 'set:cards', /Core damage from every valid 3-card Set/], [10, 'set:card_bonus', /Power cards.*Holo cards.*War Drum boosts/],
+      [11, 'bonus:holo', /Each Holo card matched adds \+4 match damage and \+20% match multiplier/], [12, 'fx:burn', /Burning cards scorch the foe/],
     ];
     for (const [idx, sid, matcher] of rowChecks) {
       fireEvent.press(view.getByTestId(`battle-damage-story-row-${idx}`));

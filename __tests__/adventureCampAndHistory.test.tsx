@@ -149,7 +149,7 @@ describe('a battle record', () => {
       shadingSurge: true, tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8,
       parryAttack: 'Frost Gust', parryCounter: 'color:red (All Orange Match)', parriesLanded: run.parriesLanded,
       perfectParriesLanded: run.perfectParriesLanded, evolutionLabTier: 3, passives: ['patience', 'deep_freeze'],
-      weaponEvosTriggered: { 'blast-powder': 1 }, maxSimultaneousEvos: 1, biggestHit: run.biggestHit,
+      weaponEvosTriggered: { 'blast-powder': run.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.triggersCount }, maxSimultaneousEvos: 1, biggestHit: run.biggestHit,
       overkillDamage: run.overkillDamage, coins: run.coins, hearts: run.hearts, challengeMet: run.challengeMet,
       fightMetricsSummary: {
         rainbows: run.fightMetrics.rainbows, freezes: run.fightMetrics.freezes, lasers: run.fightMetrics.lasers,
@@ -168,7 +168,7 @@ describe('a battle record', () => {
     expect(debugWithSave).toMatchObject({
       appVersion: PKG_VERSION, level: '2-9P', levelName: 'Frost Vault', foe: 'Frost Knight', fighter: 'Emperor Penguin',
       status: run.status, endReason: run.endReason, weapons: run.weapons.map(w => w.name), passives: ['patience', 'deep_freeze'],
-      equippedEvolutions: { 'blast-powder': evoId }, evosTriggered: 1, weaponEvosTriggered: { 'blast-powder': 1 },
+      equippedEvolutions: { 'blast-powder': evoId }, evosTriggered: run.evolutionsTriggered, weaponEvosTriggered: { 'blast-powder': run.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.triggersCount },
       maxSimultaneousEvos: 1, peakBaseDamage: run.fightMetrics.maxBaseDamage, totalDamage: run.totalDamage,
       weaponDetails: [
         { id: 'blast-powder', name: 'Blast Powder', level: 3, tuning: { explosionChance: 2, explosionDamage: 1 } },
@@ -583,7 +583,7 @@ describe('the map', () => {
     for (const id of ['map-dock-guide', 'map-play-next', 'map-dock-camp']) expect(view.getByTestId(id)).toBeTruthy();
   });
 
-  it('renders the optical tilt-shift lens and focuses camera, fighter, enlarged stage & Play CTA on tap', () => {
+  it('renders the optical tilt-shift lens and focuses + opens unlocked stages on a single tap', () => {
     let save = createNewSave();
     for (const l of MAIN_LEVELS.slice(0, 3)) save = applyLevelResult(save, l, 3, 20).save;
     const onSelectLevel = jest.fn();
@@ -593,16 +593,15 @@ describe('the map', () => {
     expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(false);
     expect(view.getByText('Play Battle 4')).toBeTruthy();
 
+    // Unlocked stage node opens immediately on a single tap while updating selection & Play CTA
     fireEvent.press(view.getByTestId('map-node-1-3'));
-    expect(onSelectLevel).not.toHaveBeenCalled();
+    expect(onSelectLevel).toHaveBeenCalledTimes(1);
+    expect(onSelectLevel).toHaveBeenLastCalledWith(MAIN_LEVELS[2]);
     expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('map-node-1-4').props.accessibilityState?.selected).toBe(false);
     expect(view.getByText('Play Battle 3')).toBeTruthy();
 
-    fireEvent.press(view.getByTestId('map-node-1-3'));
-    expect(onSelectLevel).toHaveBeenCalledTimes(1);
-    expect(onSelectLevel).toHaveBeenLastCalledWith(MAIN_LEVELS[2]);
-
+    // Locked stage node focuses camera first, then opens locked preview on second tap
     fireEvent.press(view.getByTestId('map-node-1-5'));
     expect(onSelectLevel).toHaveBeenCalledTimes(1);
     expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(true);
@@ -629,7 +628,6 @@ describe('playing', () => {
   };
   const historyWrites = () => setMock.mock.calls.filter(c => c[0] === HISTORY_KEY).map(c => JSON.parse(c[1]) as BattleRecord[]);
   const enterNode = (view: ReturnType<typeof render>, nodeId: string, ms: number) => {
-    fireEvent.press(view.getByTestId(`map-node-${nodeId}`));
     fireEvent.press(view.getByTestId(`map-node-${nodeId}`));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(ms); });

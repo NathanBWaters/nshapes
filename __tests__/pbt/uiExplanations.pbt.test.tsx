@@ -1113,7 +1113,7 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
           const eqNode = view.getByTestId('pbt-receipt-equation');
           const eqText = collectAllText(eqNode.children).join(' ');
           const breakdown = buildBalatroBreakdown(ignition);
-          expect(eqText).toContain(`${fmtEqNum(breakdown.finalTotal)} dmg`);
+          expect(eqText).toContain(`${fmtEqNum(breakdown.finalTotal)} damage`);
           expect(Math.abs(breakdown.finalTotal - lastEntry.damage)).toBeLessThanOrEqual(
             1 + (ignition.followUps?.length ?? 0)
           );
@@ -1402,7 +1402,7 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
           const bd = buildBalatroBreakdown(ignition);
           expect(bd.finalBase).toBe(trueBase);
           expect(eqText).toContain(`${fmtEqNum(trueBase)} ×`);
-          expect(eqText).toContain(`${fmtEqNum(trueHit)} dmg`);
+          expect(eqText).toContain(`${fmtEqNum(trueHit)} damage`);
           view.unmount();
         }
       ),

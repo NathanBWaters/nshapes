@@ -6,6 +6,48 @@ import type { Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type { MechanicDef, MechanicKind } from '../types';
 import { PARRY_RULES } from './parry';
+import { PASSIVE_TUNING } from './passives';
+
+const PT = PASSIVE_TUNING;
+const fmtSec = (ms: number): string => `${Math.round(ms / 100) / 10}s`;
+const fmtSecWord = (ms: number): string => `${Math.round(ms / 100) / 10} seconds`;
+const fmtMult = (m: number): string => `×${m.toFixed(2)}`;
+const fmtLessPct = (m: number): number => Math.round((1 - m) * 100);
+const FOX_WIN_S = fmtSecWord(PT.combo['combo.windowMs']);
+const FOX_WIN_SHORT = fmtSec(PT.combo['combo.windowMs']);
+const FOX_STEP = PT.combo['combo.perStep'];
+const FOX_MAX = PT.combo['combo.max'] * FOX_STEP;
+const FOX_HS_DMG = PT.hot_streak['hotStreak.damage'];
+const FOX_HS_MULT = fmtMult(PT.hot_streak['hotStreak.multiplier']);
+const PENGUIN_PAT_S = fmtSecWord(PT.patience['patience.windowMs']);
+const PENGUIN_PAT_SHORT = fmtSec(PT.patience['patience.windowMs']);
+const PENGUIN_PAT_DMG = PT.patience['patience.damage'];
+const PENGUIN_FREEZE_S = fmtSecWord(PT.deep_freeze['deepFreeze.ms']);
+const PENGUIN_FREEZE_SHORT = fmtSec(PT.deep_freeze['deepFreeze.ms']);
+const CAIRN_START = PT.living_monument['cairn.startDamage'];
+const CAIRN_STEP = PT.living_monument['cairn.stepDamage'];
+const CAIRN_LESS = fmtLessPct(PT.living_monument['cairn.unanchoredMult']);
+const PIG_LESS = fmtLessPct(PT.chromatic_ladder['ladder.repeatMult']);
+const RACCOON_EVERY = PT.counterfeit_stamp['contraband.stampEvery'];
+const RACCOON_FLAT = PT.counterfeit_stamp['contraband.flat'];
+const RACCOON_MULT = fmtMult(PT.counterfeit_stamp['contraband.mult']);
+const RACCOON_HONEST = fmtMult(PT.counterfeit_stamp['contraband.honestMult']);
+const RACCOON_LESS = fmtLessPct(PT.counterfeit_stamp['contraband.honestMult']);
+const CAPY_S = fmtSec(PT.voltaic_storm['storm.durationMs']);
+const CAPY_CALM = fmtMult(PT.voltaic_storm['storm.calmMult']);
+const CAPY_LESS = fmtLessPct(PT.voltaic_storm['storm.calmMult']);
+const SLOTH_COIL_S = fmtSec(PT.coiled_ambush['viper.coilChargeMs']);
+const SLOTH_CHAIN_S = fmtSec(PT.coiled_ambush['viper.chainWindowMs']);
+const SLOTH_CHAIN_WORD = fmtSecWord(PT.coiled_ambush['viper.chainWindowMs']);
+const HARE_MIN_S = fmtSec(PT.four_four_pocket['beat.minMs']);
+const HARE_MAX_S = fmtSec(PT.four_four_pocket['beat.maxMs']);
+const HARE_FLAT = PT.four_four_pocket['beat.flatPerStack'];
+const HARE_PCT = Math.round(PT.four_four_pocket['beat.multPerStack'] * 100);
+const HARE_MAX_STACKS = PT.four_four_pocket['beat.maxStacks'];
+const HARE_MAX_FLAT = HARE_FLAT * HARE_MAX_STACKS;
+const HARE_MAX_MULT = fmtMult(1 + PT.four_four_pocket['beat.multPerStack'] * HARE_MAX_STACKS);
+const HARE_OFF_MULT = fmtMult(PT.four_four_pocket['beat.offBeatMult']);
+const HARE_OFF_LESS = fmtLessPct(PT.four_four_pocket['beat.offBeatMult']);
 
 const SH_MAP: Record<string, Shape> = { d: 'diamond', o: 'oval', s: 'squiggle' };
 const CL_MAP: Record<string, Color> = { r: 'red', g: 'green', p: 'purple' };
@@ -155,7 +197,7 @@ const MECH_ROWS: readonly MechRow[] = [
       { title: "Bling-Digger & Spare Moves", text: "Match gleaming +2 coin cards for bonus coins, and win with 3+ moves left for an extra Star!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/brain", label: "Bling-Digger" }, { icon: "lorc/crown-coin", label: "+2 Gleam" }, { icon: "lorc/flat-star", label: "3+ Moves Left" }] },
-      coach: "Gleaming +2 coin cards! Chain clean matches without a slip!",
+      coach: "Gleaming +2 coin cards! Scoop them up with moves to spare!",
     }],
   ["timer", "rule", "The Clock", "lorc/stopwatch",
     "Beat the foe before the countdown clock hits zero.",
@@ -322,7 +364,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["regen", "threat", "Regeneration", "lorc/heart-bottle",
     "The foe heals over time.",
-    ["Orbit-Vulture heals 1 health every 10 seconds. Keep up the pressure!", "Out-damage the healing with blasts and explosions to crush its Challenge Stars!"],
+    ["Orbit-Vulture heals 1 health every 10 seconds. Keep up the pressure!", "Out-damage the healing with Lasers and huge Overkill hits to crush its Challenge Stars!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/heart-bottle", label: "+1 Health / 10s" }] },
       coachMark: { on: "regen", text: "The foe is healing. Keep the pressure on!" },
@@ -499,13 +541,13 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["fighter_fire", "fighter", "Sly Fox: Combo & Hot Streak", "caro-asercion/fox",
     "Never stop moving.",
-    ["Combo: a manual match within 6 seconds of your last one adds a step, +3 base damage each, up to +9. A mistake breaks it.", "Hot Streak: every 3 Combo steps arms your next manual match for +10 base damage and ×1.35 (Echo Matches never steal it)."],
+    [`Combo: a manual match within ${FOX_WIN_S} of your last one adds a step, +${FOX_STEP} base damage each, up to +${FOX_MAX}. A mistake breaks it.`, `Hot Streak: every 3 Combo steps arms your next manual match for +${FOX_HS_DMG} base damage and ${FOX_HS_MULT} (Echo Matches never steal it).`],
     {
       fightTips: [
-      { title: "Reach Combo 4", text: "Chain 4 matches within 6 seconds of each other. Pounce-Bloop hates it — hit Combo 4 for an extra Star!", anchor: "top" },
+      { title: "Reach Combo 4", text: `Chain 4 matches within ${FOX_WIN_S} of each other. Pounce-Bloop hates it — hit Combo 4 for an extra Star!`, anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: "Match under 6s" }, { icon: "lorc/lightning-branches", label: "+3 Combo (up to +9)" }, { icon: "lorc/fireball", label: "Every 3: +10 ×1.35" }] },
-      coachMark: { on: "combo", text: "Combo! Keep matching within 6 seconds. Every 3 steps arms your next manual match for +10 & ×1.35." },
+      demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: `Match under ${FOX_WIN_SHORT}` }, { icon: "lorc/lightning-branches", label: `+${FOX_STEP} Combo (up to +${FOX_MAX})` }, { icon: "lorc/fireball", label: `Every 3: +${FOX_HS_DMG} ${FOX_HS_MULT}` }] },
+      coachMark: { on: "combo", text: `Combo! Keep matching within ${FOX_WIN_S}. Every 3 steps arms your next manual match for +${FOX_HS_DMG} & ${FOX_HS_MULT}.` },
     }],
   ["fighter_grudge", "fighter", "Panda: Last Stand", "delapouite/panda",
     "Live on the edge: Double Damage at 1 heart.",
@@ -519,12 +561,12 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["fighter_foresight", "fighter", "Emperor Penguin: Patience & Deep Freeze", "delapouite/penguin",
     "Slow, deliberate, deadly.",
-    ["Patience: a match made 5 seconds or more after your last one deals +5 base damage (keeps ticking during Deep Freeze).", "Deep Freeze: every Rainbow Match (all 3 colors) freezes the clock and foe for 1.5 seconds — letting you line up Patience Rainbows."],
+    [`Patience: a match made ${PENGUIN_PAT_S} or more after your last one deals +${PENGUIN_PAT_DMG} base damage (keeps ticking during Deep Freeze).`, `Deep Freeze: every Rainbow Match (all 3 colors) freezes the clock and foe for ${PENGUIN_FREEZE_S} — letting you line up Patience Rainbows.`],
     {
       fightTips: [
       { title: "Hunt Rainbows", text: "Chrono-Swoop speeds up the clock, and every Rainbow Match freezes it. Land 4 Rainbow Matches for Challenge Stars!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "5s+ Match: +5" }, { icon: "lorc/rainbow-star", label: "Rainbow Match" }, { icon: "lorc/snowflake-1", label: "Freeze 1.5s" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: `${PENGUIN_PAT_SHORT}+ Match: +${PENGUIN_PAT_DMG}` }, { icon: "lorc/rainbow-star", label: "Rainbow Match" }, { icon: "lorc/snowflake-1", label: `Freeze ${PENGUIN_FREEZE_SHORT}` }] },
       coachMark: { on: "freeze", text: "Deep Freeze! The clock and the foe stand still. Take your time." },
     }],
   ["fighter_growth", "fighter", "Corgi: Zoomies & Fetch", "delapouite/sitting-dog",
@@ -548,10 +590,10 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "scoop", text: "Big Scoop! Axolotl triggered an Echo Match." },
     }],
   ["fighter_cairn", "fighter", "Cairn Turtle: Turtle Spot", "lorc/turtle",
-    "Grow one Turtle spot +10 each match — skip it 3 times to shatter it for Double Damage!",
-    ["+ One board position starts with a Turtle icon (+10 damage). Every match including that spot adds +10 damage to it (+10 → +20 → +30…).", "− Matches without the Turtle spot deal 20% less damage. Skip it 3 matches in a row and it shatters for Double its damage and vanishes permanently."],
+    `Grow one Turtle spot +${CAIRN_STEP} each match — skip it 3 times to shatter it for Double Damage!`,
+    [`+ One board position starts with a Turtle icon (+${CAIRN_START} damage). Every match including that spot adds +${CAIRN_STEP} damage to it (+${CAIRN_START} → +${CAIRN_START + CAIRN_STEP} → +${CAIRN_START + CAIRN_STEP * 2}…).`, `− Matches without the Turtle spot deal ${CAIRN_LESS}% less damage. Skip it 3 matches in a row and it shatters for Double its damage and vanishes permanently.`],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/turtle", label: "Spot +10 / Match" }, { icon: "lorc/turtle-shell", label: "Off-Spot −20%" }, { icon: "lorc/bright-explosion", label: "3 Skips = Double" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/turtle", label: `Spot +${CAIRN_STEP} / Match` }, { icon: "lorc/turtle-shell", label: `Off-Spot −${CAIRN_LESS}%` }, { icon: "lorc/bright-explosion", label: "3 Skips = Double" }] },
       coachMark: { on: "cairn_chisel", text: "Turtle Spot grew! 3 skips shatter it for Double Damage!" },
     }],
   ["fighter_drake", "fighter", "Ember Tiger: Crucible Blaze", "delapouite/tiger-head",
@@ -563,17 +605,17 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["fighter_prism", "fighter", "Plump Pig: Chromatic Ladder", "lorc/pig-face",
     "Make matches with more differing features in a row — never repeat twice!",
-    ["+ Make matches with more differing features in a row (1, then 2, then 3+) for bigger damage and evolution charge.", "− Repeating the same number of differences twice in a row deals 25% less damage and resets the ladder."],
+    ["+ Make matches with more differing features in a row (1, then 2, then 3+) for bigger damage and evolution charge.", `− Repeating the same number of differences twice in a row deals ${PIG_LESS}% less damage and resets the ladder.`],
     {
       demo: { type: "icons", items: [{ icon: "delapouite/prism", label: "Climb 1→2→3+" }, { icon: "lorc/rainbow-star", label: "Bigger Hits" }, { icon: "lorc/pig-face", label: "No Repeats!" }] },
       coachMark: { on: "ladder_climb", text: "Chromatic Ladder! Climb more differences in a row — no repeats!" },
     }],
   ["fighter_raccoon", "fighter", "Bandit Raccoon: Counterfeit Stamp", "delapouite/raccoon-head",
     "Turn exact 1-trait near-misses into explosive Contraband Matches.",
-    ["+ Start with a Forgery Stamp (recharges every 3 honest manual matches). While stamped, any 1-trait-off near-miss fires as a full +6 & ×1.15 Contraband Match!", "− Honest matches deal 20% less damage (×0.80), and any un-forged mistake triggers a Felony Bust (−2♥)."],
+    [`+ Start with a Forgery Stamp (recharges every ${RACCOON_EVERY} honest manual matches). While stamped, any 1-trait-off near-miss fires as a full +${RACCOON_FLAT} & ${RACCOON_MULT} Contraband Match!`, `− Honest matches deal ${RACCOON_LESS}% less damage (${RACCOON_HONEST}), and any un-forged mistake triggers a Felony Bust (−2♥).`],
     {
-      demo: { type: "icons", items: [{ icon: "delapouite/post-stamp", label: "Every 3: Stamp" }, { icon: "lorc/spark-spirit", label: "+6 & ×1.15" }, { icon: "lorc/broken-heart", label: "Un-forged Miss = −2♥" }] },
-      coachMark: { on: "contraband", text: "Contraband Match! Exact 1-trait near-misses hit for full +6 & ×1.15 while keeping your streaks alive." },
+      demo: { type: "icons", items: [{ icon: "delapouite/post-stamp", label: `Every ${RACCOON_EVERY}: Stamp` }, { icon: "lorc/spark-spirit", label: `+${RACCOON_FLAT} & ${RACCOON_MULT}` }, { icon: "lorc/broken-heart", label: "Un-forged Miss = −2♥" }] },
+      coachMark: { on: "contraband", text: `Contraband Match! Exact 1-trait near-misses hit for full +${RACCOON_FLAT} & ${RACCOON_MULT} while keeping your streaks alive.` },
     }],
   ["fighter_octopus", "fighter", "Crafty Platypus: Shell Game", "ui/platypus",
     "Remember newly flipped face-down cards to build a rising blind-match chain.",
@@ -583,25 +625,25 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "shell_veil", text: "Shell Game! Remember this card before it flips face-down, then match it for ×1.30 (+30% per consecutive face-down match) — or Free Peek anytime." },
     }],
   ["fighter_storm", "fighter", "Chill Capybara: Voltaic Storm", "caro-asercion/capybara",
-    "Match All-Bolt matches to flip ON extra traits and ride a 7s lightning dare.",
-    ["+ An All-Bolt match flips ON +1 extra trait (×2 damage) and starts a 7s Storm countdown. Match All-Bolt again during Storm to escalate to +2 traits (×4 damage) & +7s!", "− Fail to land an unhinted match before the 7s Storm expires → lose 1♥. Matches outside a Storm deal 25% less damage (×0.75)."],
+    `Match All-Bolt matches to flip ON extra traits and ride a ${CAPY_S} lightning dare.`,
+    [`+ An All-Bolt match flips ON +1 extra trait (×2 damage) and starts a ${CAPY_S} Storm countdown. Match All-Bolt again during Storm to escalate to +2 traits (×4 damage) & +${CAPY_S}!`, `− Fail to land an unhinted match before the ${CAPY_S} Storm expires → lose 1♥. Matches outside a Storm deal ${CAPY_LESS}% less damage (${CAPY_CALM}).`],
     {
-      demo: { type: "icons", items: [{ icon: "sbed/electric", label: "All-Bolt: +1 Trait" }, { icon: "lorc/stopwatch", label: "7s Unhinted" }, { icon: "lorc/lightning-branches", label: "T2: +2 Traits (+7s)" }] },
-      coachMark: { on: "storm_start", text: "Voltaic Storm! Score an unhinted match within 7s to ride the extra-trait burst safely — or hit All-Bolt again for +2 traits!" },
+      demo: { type: "icons", items: [{ icon: "sbed/electric", label: "All-Bolt: +1 Trait" }, { icon: "lorc/stopwatch", label: `${CAPY_S} Unhinted` }, { icon: "lorc/lightning-branches", label: `T2: +2 Traits (+${CAPY_S})` }] },
+      coachMark: { on: "storm_start", text: `Voltaic Storm! Score an unhinted match within ${CAPY_S} to ride the extra-trait burst safely — or hit All-Bolt again for +2 traits!` },
     }],
   ["fighter_viper", "fighter", "Sleepy Sloth: Slow Stretch", "caro-asercion/sloth",
-    "Rest patiently for a boost, then chain 2–3 matches inside 3 seconds!",
-    ["+ Waiting up to 9.5s boosts your next match up to 50% stronger. After Match 1, land Match 2 within 3s to stay safe, and land Match 3 within 3s for Double Damage!", "− After Match 1, failing to land Match 2 inside 3 seconds costs 1 heart!"],
+    `Rest patiently for a boost, then chain 2–3 matches inside ${SLOTH_CHAIN_WORD}!`,
+    [`+ Waiting up to ${SLOTH_COIL_S} boosts your next match up to 50% stronger. After Match 1, land Match 2 within ${SLOTH_CHAIN_S} to stay safe, and land Match 3 within ${SLOTH_CHAIN_S} for Double Damage!`, `− After Match 1, failing to land Match 2 inside ${SLOTH_CHAIN_WORD} costs 1 heart!`],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "Wait → +50%" }, { icon: "lorc/stopwatch", label: "3s Match #2" }, { icon: "lorc/claw-slashes", label: "3rd = Double" }] },
-      coachMark: { on: "viper_strike", text: "Chain started! Match again in 3s — a 3rd deals Double Damage!" },
+      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "Wait → +50%" }, { icon: "lorc/stopwatch", label: `${SLOTH_CHAIN_S} Match #2` }, { icon: "lorc/claw-slashes", label: "3rd = Double" }] },
+      coachMark: { on: "viper_strike", text: `Chain started! Match again in ${SLOTH_CHAIN_S} — a 3rd deals Double Damage!` },
     }],
   ["fighter_hare", "fighter", "March Hare: The 4/4 Pocket", "delapouite/rabbit",
     "Hit the pulsing emerald beat pocket — never rush, never drag.",
-    ["+ Match inside the 2.2s–4.4s Beat Pocket (Perfect Parries always count On-Beat) to climb Harmony (+2 & +5% per stack, max 5 = +10 & ×1.25) and double your next weapon trigger every 2nd beat at Peak (4+ stacks)!", "− Rushing too early OR dragging too late deals 25% less damage (×0.75) and resets Harmony."],
+    [`+ Match inside the ${HARE_MIN_S}–${HARE_MAX_S} Beat Pocket (Perfect Parries always count On-Beat) to climb Harmony (+${HARE_FLAT} & +${HARE_PCT}% per stack, max ${HARE_MAX_STACKS} = +${HARE_MAX_FLAT} & ${HARE_MAX_MULT}) and double your next weapon trigger every 2nd beat at Peak (4+ stacks)!`, `− Rushing too early OR dragging too late deals ${HARE_OFF_LESS}% less damage (${HARE_OFF_MULT}) and resets Harmony.`],
     {
-      demo: { type: "icons", items: [{ icon: "delapouite/metronome", label: "2.2–4.4s Pocket" }, { icon: "lorc/echo-ripples", label: "Max +10 ×1.25" }, { icon: "delapouite/rabbit", label: "No Rush/Drag" }] },
-      coachMark: { on: "beat_hit", text: "On-Beat! Stay inside the emerald beat pocket to climb Harmony up to +10 & ×1.25." },
+      demo: { type: "icons", items: [{ icon: "delapouite/metronome", label: `${HARE_MIN_S}–${HARE_MAX_S} Pocket` }, { icon: "lorc/echo-ripples", label: `Max +${HARE_MAX_FLAT} ${HARE_MAX_MULT}` }, { icon: "delapouite/rabbit", label: "No Rush/Drag" }] },
+      coachMark: { on: "beat_hit", text: `On-Beat! Stay inside the emerald beat pocket to climb Harmony up to +${HARE_MAX_FLAT} & ${HARE_MAX_MULT}.` },
     }],
   ["fighter_monkey", "fighter", "Monkey: Third-Card Crown", "lorc/monkey",
     "Tap two ordinary cards first, then pick your strongest card 3rd for Triple Damage!",
@@ -647,7 +689,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["bounty_board", "feature", "Bounty Board", "lorc/trophy",
     "Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!",
-    ["Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 215 Bounties total across the campaign.", "Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!"],
+    ["Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 215 Bounties total across the campaign.", "Play your favorite weapons to complete feats that unlock their own Evolutions, brand-new Armory weapons, and big coin payouts!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "215 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evolutions" }] },
     }],

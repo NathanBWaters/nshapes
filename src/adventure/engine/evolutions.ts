@@ -20,6 +20,7 @@ import type {
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getWeaponEvolution, resolvedEquippedEvolution } from '../data/evolutions';
+import { activeWeaponEvolutions, EVOLUTION_CHASSIS } from './sources';
 import {
   addCoins,
   bumpEvoCounter,
@@ -38,7 +39,6 @@ import {
   type Draft,
   type EvoHookEvent,
 } from './fight';
-import { activeWeaponEvolutions, EVOLUTION_CHASSIS } from './sources';
 import { applyEffect, fireOpening } from '../rules/engine';
 import { countDifferentAttributes, differingAttributes, isRainbow } from './sets';
 import { isCardMarked, type BountyState } from './cardPredicates';
@@ -160,6 +160,41 @@ export const evolutionLifecycle = (def: WeaponEvolutionDef): WeaponEvolutionLife
 export const isPermanentEvolution = (def: WeaponEvolutionDef): boolean =>
   evolutionLifecycle(def) === 'permanent';
 
+/**
+ * Effective One-Shot recharge cooldown (ms) after Workshop `Evolution Lab` Tier `0..3`:
+ *  - Tier 0: 100% base cooldown
+ *  - Tier 1: -20% cooldown
+ *  - Tier 2: -35% cooldown
+ *  - Tier 3: -50% cooldown
+ */
+export const effectiveCooldownMsFor = (def: WeaponEvolutionDef | undefined, labTier = 0): number => {
+  const base = def?.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs;
+  const tier = Math.max(0, Math.min(3, Math.floor(labTier) || 0));
+  if (tier <= 0) return base;
+  const scale = tier === 1 ? 0.8 : tier === 2 ? 0.65 : 0.5;
+  return Math.max(1000, Math.round((base * scale) / 250) * 250);
+};
+
+/**
+ * Effective One-Shot re-charge target after its first cooldown completes:
+ * initial Turn-0 ignition stays at full `conditionTarget` (preventing Set-1 blowouts),
+ * while Lab Tiers 1–3 cut subsequent re-triggers (`-1` / `-2` / `-2`, floor `2`).
+ */
+export const retriggerOneShotTargetFor = (def: WeaponEvolutionDef, labTier = 0): number => {
+  const base = conditionTarget(def.condition);
+  const tier = Math.max(0, Math.min(3, Math.floor(labTier) || 0));
+  if (tier <= 0) return base;
+  const reduction = tier === 1 ? 1 : 2;
+  const raw = Math.max(2, base - reduction);
+  if (
+    def.condition.kind === 'trait_cycle' ||
+    (def.condition.kind === 'special_cards_matched' && def.condition.inSingleSet)
+  ) {
+    return Math.min(3, raw);
+  }
+  return raw;
+};
+
 const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: number): number => {
   const base = conditionTarget(def.condition);
   // Escalate Ascension thresholds past Tier 1 by default so self-feeding evolutions
@@ -167,7 +202,7 @@ const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: num
   // initial ignition and Tier 1 -> Tier 2 responsive.
   const defaultStep = Math.max(1, Math.ceil(base * 0.5));
   const stepAdd = (def.ascensionTargetStep ?? defaultStep) * Math.max(0, currentTier - 1);
-  const labReduction = d.evolutionLabTier ?? 0;
+  const labReduction = Math.max(0, Math.floor(d.evolutionLabTier ?? 0));
   const modReduction = Math.max(0, Math.round(mods(d).overchargeTargetReduction ?? 0));
   let otherScale = 1;
   if (!d.blankEvolutionRules) {
@@ -179,7 +214,10 @@ const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: num
     }
   }
   const scaled = Math.round((base + stepAdd) * otherScale);
-  const rawTarget = Math.max(2, scaled - labReduction - modReduction);
+  // Lab Tier 2+ unlocks a floor of 1 on Ascension thresholds (safe: `_ascendedThisAction` enforces max 1 Ascension/turn)
+  // so Tiers 2 and 3 genuinely accelerate base-3 evolutions instead of hitting a dead Tier 1 floor!
+  const minFloor = labReduction >= 2 ? 1 : 2;
+  const rawTarget = Math.max(minFloor, scaled - labReduction - modReduction);
   // A trait only has 3 distinct values (`trait_cycle`), and a single Set only has 3 cards (`inSingleSet`) —
   // cap Ascension targets at 3 so permanent evolutions never soft-lock past Tier 2.
   if (
@@ -284,7 +322,6 @@ const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number => {
   }
   const baseMs =
     def.durationMs +
-    d.evolutionLabTier * EVOLUTION_CHASSIS.labDurationMsPerTier +
     (mods(d).evolutionDurationMs ?? 0) +
     (d.level.rules.extraEvolutionDurationMs ?? 0);
   return Math.max(2000, Math.round(baseMs * otherScale));
@@ -570,7 +607,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
   if (index < 0) return false;
   const t = d.weaponEvolutions[index];
   const def = getWeaponEvolution(t.evoId);
-  const cd = def?.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs;
+  const cd = effectiveCooldownMsFor(def, d.evolutionLabTier);
 
   // Snapshot Encore Mask modifiers BEFORE refreshing the ended evolution out of live sources
   const mBefore = mods(d);
@@ -739,17 +776,19 @@ export const extendEvolutions = (
   return extended;
 };
 
-/** Advance charging evolutions AND Overcharge/Ascension on active permanent evolutions. */
+/** Advance charging evolutions AND Overcharge/Ascension on active permanent evolutions (or active-only for base weapons). */
 export const ascendEvolutions = (
   d: Draft,
   target: 'all' | 'self' | 'other',
   amount: number,
-  sourceWeaponId?: string
+  sourceWeaponId?: string,
+  activeOnly = false
 ): boolean => {
   if (amount <= 0 || !d.features.has('evolutions')) return false;
   let advancedAny = false;
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
+    if (activeOnly && t.phase !== 'active') continue;
     if (target === 'self' && sourceWeaponId && t.weaponId !== sourceWeaponId) continue;
     if (target === 'other' && sourceWeaponId && t.weaponId === sourceWeaponId) continue;
     const def = getWeaponEvolution(t.evoId);
@@ -1491,7 +1530,7 @@ export const tickEvolutions = (d: Draft, ms: number) => {
       if (isPerm) return e;
       const rem = e.activeRemainingMs - ms;
       if (rem > 0) return { ...e, activeRemainingMs: rem };
-      const cd = def?.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs;
+      const cd = effectiveCooldownMsFor(def, d.evolutionLabTier);
       expired.push({ index, weaponId: e.weaponId, evoId: e.evoId, def });
       sourcesDirty = true;
       return {
@@ -1508,9 +1547,11 @@ export const tickEvolutions = (d: Draft, ms: number) => {
       const rem = e.cooldownRemainingMs - ms;
       if (rem > 0) return { ...e, cooldownRemainingMs: rem };
       const def = getWeaponEvolution(e.evoId);
+      const nextTarget = def ? retriggerOneShotTargetFor(def, d.evolutionLabTier) : e.target;
       return {
         ...e,
         phase: 'charging' as const,
+        target: nextTarget,
         cooldownRemainingMs: 0,
         progress: 0,
         almostReady: false,

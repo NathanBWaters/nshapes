@@ -8,14 +8,7 @@ import type { DrumId, InstrumentId } from './types';
 
 export type { DrumId, InstrumentId };
 
-export const INSTRUMENTS: Record<InstrumentId, Patch> = {
-  ...DEFAULT_INSTRUMENT_PATCHES,
-  pluck: { ...DEFAULT_INSTRUMENT_PATCHES.pluck, vol: 0.2 },
-  banjo: { ...DEFAULT_INSTRUMENT_PATCHES.banjo, vol: 0.17 },
-  clav: { ...DEFAULT_INSTRUMENT_PATCHES.clav, vol: 0.18 },
-  junoPad: { ...DEFAULT_INSTRUMENT_PATCHES.junoPad, partials: [[0.5, 0.32], [2, 0.12]] },
-  fuzzBass: { ...DEFAULT_INSTRUMENT_PATCHES.fuzzBass, partials: [[0.5, 0.55], [3, 0.22]], s: 0.68, vol: 0.19 },
-};
+export const INSTRUMENTS: Record<InstrumentId, Patch> = DEFAULT_INSTRUMENT_PATCHES;
 
 export const INSTRUMENT_IDS = Object.keys(INSTRUMENTS) as InstrumentId[];
 

@@ -154,14 +154,14 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     for (const evo of WEAPON_EVOLUTIONS) expect((evo.source?.rules ?? []).some(ru => ru.trigger.on === 'idle')).toBe(false);
   });
 
-  it('Catalyst Prism Rainbows convert Holo and extend active evolutions without externally charging any evolution', () => {
+  it('Catalyst Prism Rainbows convert Holo and advance active evolutions by whole steps without externally charging any un-ignited evolution', () => {
     let s = startEvo(
       ['catalyst-prism', 'blast-powder'],
       { 'catalyst-prism': 'catalyst-prism:harmonic-convergence', 'blast-powder': 'blast-powder:napalm-payload' },
       {}, dummyLevel, ['hearts', 'gear', 'rainbow', 'evolutions'],
     );
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const remBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs;
+    const ocBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress ?? 0;
     const prismProgBefore = s.weaponEvolutions.find(t => t.weaponId === 'catalyst-prism')!.progress;
 
     const board = [...s.board];
@@ -170,7 +170,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     board[2] = { ...board[2], id: 'rb-2', shape: 'squiggle', color: 'purple', number: 3, shading: 'solid' };
     s = playSet({ ...s, board }, [board[0], board[1], board[2]]);
 
-    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress).toBeGreaterThan(ocBefore);
     expect(s.weaponEvolutions.find(t => t.weaponId === 'catalyst-prism')!).toMatchObject({ progress: prismProgBefore, phase: 'charging' });
     expect(eventsOf(s, 'holo_spawn').length).toBeGreaterThanOrEqual(1);
     expect(getArmoryWeapon('catalyst-prism')).toBeDefined();

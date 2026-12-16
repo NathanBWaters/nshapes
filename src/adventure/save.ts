@@ -22,9 +22,38 @@ const KEY = 'adventure_v2_save';
 const HISTORY_KEY = 'adventure_v2_history';
 const BACKUP_KEY = 'adventure_v2_save_unreadable';
 const IMPORT_BACKUP_KEY = 'adventure_v2_save_pre_import';
+const HISTORY_IMPORT_BACKUP_KEY = 'adventure_v2_history_pre_import';
 export const ADVENTURE_SAVE_KEY = KEY;
+export const ADVENTURE_HISTORY_KEY = HISTORY_KEY;
 export const ADVENTURE_BACKUP_KEY = BACKUP_KEY;
 export const ADVENTURE_IMPORT_BACKUP_KEY = IMPORT_BACKUP_KEY;
+export const ADVENTURE_HISTORY_IMPORT_BACKUP_KEY = HISTORY_IMPORT_BACKUP_KEY;
+
+let lastSaveStorageError: string | null = null;
+const storageErrorListeners = new Set<(error: string | null) => void>();
+
+const reportSaveStorageError = (context: string, err: unknown): void => {
+  const detail = err instanceof Error ? err.message : String(err ?? 'storage error');
+  lastSaveStorageError = `${context}: ${detail}`;
+  console.warn(`[save] ${lastSaveStorageError}`, err);
+  storageErrorListeners.forEach(fn => { try { fn(lastSaveStorageError); } catch { /* isolate listener */ } });
+};
+
+/** Latest storage write / quota failure recorded during save persistence (null when healthy). */
+export const getLastSaveStorageError = (): string | null => lastSaveStorageError;
+
+/** Clear the latest save storage error banner once acknowledged or after a successful write. */
+export const clearLastSaveStorageError = (): void => {
+  if (lastSaveStorageError === null) return;
+  lastSaveStorageError = null;
+  storageErrorListeners.forEach(fn => { try { fn(null); } catch { /* isolate listener */ } });
+};
+
+/** Subscribe to storage quota / write errors so Settings or HUD can surface a warning banner. */
+export const subscribeSaveStorageError = (listener: (error: string | null) => void): (() => void) => {
+  storageErrorListeners.add(listener);
+  return () => { storageErrorListeners.delete(listener); };
+};
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPosFinite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -257,6 +286,9 @@ const BOUNTY_STAT_NUM_KEYS = [
 
 const sanitizeCoreFields = (src: Record<string, unknown>, onlyPresent: boolean) => {
   const has = (k: string) => !onlyPresent || k in src;
+  const cleanLegacyTiers = has('legacyWeaponTiers')
+    ? sanitizeNonNegIntRecord(src.legacyWeaponTiers, MAX_WEAPON_LEVEL - 1)
+    : {};
   return {
     ...(has('coins') ? { coins: sanitizeNonNegInt(src.coins) } : {}),
     ...(has('lifetimeCoins') ? { lifetimeCoins: sanitizeNonNegInt(src.lifetimeCoins) } : {}),
@@ -265,7 +297,7 @@ const sanitizeCoreFields = (src: Record<string, unknown>, onlyPresent: boolean) 
     ...(has('completedChallenges') ? { completedChallenges: sanitizeChallengeMap(src.completedChallenges, LEVEL_CHALLENGE_IDS_MAP) } : {}),
     ...(has('activeChallengeToggles') ? { activeChallengeToggles: sanitizeChallengeMap(src.activeChallengeToggles, LEVEL_TOGGLE_IDS_MAP) } : {}),
     ...(has('plays') ? { plays: sanitizeNonNegIntRecord(src.plays) } : {}),
-    ...(has('legacyWeaponTiers') ? { legacyWeaponTiers: sanitizeNonNegIntRecord(src.legacyWeaponTiers, MAX_WEAPON_LEVEL - 1) } : {}),
+    ...(Object.keys(cleanLegacyTiers).length > 0 ? { legacyWeaponTiers: cleanLegacyTiers } : {}),
   };
 };
 
@@ -353,11 +385,56 @@ export const loadAdventureSave = (): AdventureSave => {
 };
 
 export const writeAdventureSave = (save: AdventureSave): void => {
-  try { storage.set(KEY, JSON.stringify(save)); } catch {}
+  try {
+    storage.set(KEY, JSON.stringify(save));
+    clearLastSaveStorageError();
+  } catch (e) {
+    reportSaveStorageError('Could not save Adventure progress (storage full or unavailable)', e);
+  }
 };
 
 export const backupAdventureSaveBeforeOverwrite = (): void => {
-  try { const raw = storage.getString(KEY); if (raw) storage.set(IMPORT_BACKUP_KEY, raw); } catch {}
+  try {
+    const raw = storage.getString(KEY);
+    if (raw) storage.set(IMPORT_BACKUP_KEY, raw);
+    const rawHistory = storage.getString(HISTORY_KEY);
+    if (rawHistory) storage.set(HISTORY_IMPORT_BACKUP_KEY, rawHistory);
+  } catch (e) {
+    reportSaveStorageError('Could not snapshot pre-import Adventure backup', e);
+  }
+};
+
+export const hasAdventurePreImportBackup = (): boolean => {
+  try {
+    const raw = storage.getString(IMPORT_BACKUP_KEY);
+    return typeof raw === 'string' && raw.length > 0;
+  } catch {
+    return false;
+  }
+};
+
+export const restoreAdventurePreImportBackup = (): AdventureSave | null => {
+  try {
+    const raw = storage.getString(IMPORT_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const hydrated = hydrateAdventureSave(parsed);
+    if (!hydrated) return null;
+    writeAdventureSave(hydrated);
+    const rawHistory = storage.getString(HISTORY_IMPORT_BACKUP_KEY);
+    if (rawHistory) {
+      try {
+        const parsedHistory: unknown = JSON.parse(rawHistory);
+        if (Array.isArray(parsedHistory)) restoreBattleHistory(parsedHistory);
+      } catch (histErr) {
+        console.warn('Could not restore pre-import battle history backup.', histErr);
+      }
+    }
+    return hydrated;
+  } catch (e) {
+    reportSaveStorageError('Could not restore pre-import Adventure backup', e);
+    return null;
+  }
 };
 
 export const mergeDiscoveredEvolutions = (ids: readonly string[]): AdventureSave | null => {
@@ -389,7 +466,10 @@ export const mergeDiscoveredEvolutions = (ids: readonly string[]): AdventureSave
     const next: AdventureSave = { ...adv, discoveredEvolutions: [...adv.discoveredEvolutions, ...added] };
     writeAdventureSave(next);
     return next;
-  } catch { return null; }
+  } catch (e) {
+    reportSaveStorageError('Could not sync discovered evolutions', e);
+    return null;
+  }
 };
 
 export const loadBattleHistory = (): BattleRecord[] => {
@@ -402,13 +482,31 @@ export const loadBattleHistory = (): BattleRecord[] => {
 };
 
 const writeHistoryList = (next: BattleRecord[]): BattleRecord[] => {
-  try { storage.set(HISTORY_KEY, JSON.stringify(next)); }
-  catch {
+  try {
+    storage.set(HISTORY_KEY, JSON.stringify(next));
+    return next;
+  } catch (firstErr) {
+    let lastErr: unknown = firstErr;
     for (const keep of [10, 0]) {
-      try { const trimmed = trimReplays(next, keep); storage.set(HISTORY_KEY, JSON.stringify(trimmed)); return trimmed; } catch {}
+      try {
+        const trimmed = trimReplays(next, keep);
+        storage.set(HISTORY_KEY, JSON.stringify(trimmed));
+        return trimmed;
+      } catch (e) {
+        lastErr = e;
+      }
     }
+    reportSaveStorageError('Could not save battle history (storage full or unavailable)', lastErr);
   }
   return next;
+};
+
+export const restoreBattleHistory = (records: readonly unknown[]): BattleRecord[] => {
+  const sanitized = records
+    .map(sanitizeBattleRecord)
+    .filter((b): b is BattleRecord => b !== null)
+    .slice(-HISTORY_LIMIT);
+  return writeHistoryList(sanitized);
 };
 
 export const recordBattle = (history: readonly BattleRecord[], record: BattleRecord): BattleRecord[] =>
@@ -419,7 +517,9 @@ const removeStoredKey = (key: string): boolean => {
     const s = storage as { remove?: (k: string) => unknown; delete?: (k: string) => unknown };
     if (typeof s.remove === 'function') { s.remove(key); return true; }
     if (typeof s.delete === 'function') { s.delete(key); return true; }
-  } catch {}
+  } catch (e) {
+    console.warn(`Could not remove storage key ${key}.`, e);
+  }
   return false;
 };
 

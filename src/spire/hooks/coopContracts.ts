@@ -40,6 +40,7 @@ export type CoopClientLike = Omit<
   | 'createRoom'
   | 'getServerConfig'
   | 'kickPlayer'
+  | 'leaveFight'
   | 'leaveLobby'
   | 'reconnectNow'
   | 'reportMovesExhausted'
@@ -52,6 +53,7 @@ export type CoopClientLike = Omit<
   createRoom?: CoopClient['createRoom'];
   getServerConfig?: CoopClient['getServerConfig'];
   kickPlayer?: CoopClient['kickPlayer'];
+  leaveFight?: CoopClient['leaveFight'];
   leaveLobby?: CoopClient['leaveLobby'];
   reconnectNow?: CoopClient['reconnectNow'];
   reportMovesExhausted?: CoopClient['reportMovesExhausted'];

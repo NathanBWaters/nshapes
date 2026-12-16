@@ -459,7 +459,7 @@ export const NO_GROWTH: Record<string, string> = {
   'soul-harvest': 'Destruction heals scale with every blast on the belt.',
   'fortunes-favor': 'Pure Gold card & coin economy — fuels coin-scaling builds & evolutions.',
   'fortunes-blessing': 'Wave Gold cards and Coins-to-Hints economy — evolutions carry its scaling.',
-  'time-drop': 'Reliable clock & evolution charge refills — evolutions carry its scaling.',
+  'time-drop': 'Reliable clock refills and Time Surge damage on overflow or untimed fights — evolutions carry its scaling.',
   understudy: 'Copies your left weapon at the higher of both levels.',
   'falling-tiles': 'Gravity drops stack temporary Card Power on falling cards every match — evolutions drive its scaling.',
   'neat-freak': 'Auto-sorts the board and boosts touching clusters — evolutions carry its scaling.',

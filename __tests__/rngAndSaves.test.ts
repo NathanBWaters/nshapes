@@ -190,7 +190,7 @@ describe('[TP-16] zero-Set refill deadlock fix & Counter-Parry fairness', () => 
     expect([hasAnySet(s.board, s.attributes), boardHasCounterSet(s.board, s.attributes, counter)]).toEqual([true, true]);
   });
 
-  it('continues granting fairness stalls past maxFairnessStalls when hazards physically prevent any Counter-Set', () => {
+  it('enforces maxFairnessStalls cap so non-Counter matches cannot stall enemy attacks indefinitely', () => {
     const level = makeCustomLevel(A3, {
       boardSize: 12,
       parry: { attackName: 'Crimson Cleave', icon: 'lorc/sword-clash', counter: { kind: 'color', color: 'red' }, cooldownMs: 8000, windupMs: 12000, perfectWindowMs: 3500, penalty: 'heart' },
@@ -204,7 +204,7 @@ describe('[TP-16] zero-Set refill deadlock fix & Counter-Parry fairness', () => 
     };
     const nonCounter = s.board.slice(0, 3);
     const next = runReducer(s, { type: 'MATCH', cards: nonCounter, rewards: plainRewards(nonCounter) });
-    expect([next.parry!.stallsUsed, next.parry!.msLeft]).toEqual([PARRY_RULES.maxFairnessStalls + 1, 4000 + PARRY_RULES.fairnessStallMs]);
+    expect([next.parry!.stallsUsed, next.parry!.msLeft]).toEqual([PARRY_RULES.maxFairnessStalls, 4000]);
   });
 });
 

@@ -18,6 +18,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SHAKE, SPRING, STAYS, geometricShakeKeyframes, reducedMs } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { isValidCombination } from '@/utils/gameUtils';
 import { sfx } from '@/audio';
 import type { Card as CardType, CharacterName } from '@/types';
@@ -55,6 +56,7 @@ const CardRow: React.FC<{ cards: DemoCard[]; compact?: boolean }> = ({ cards, co
 );
 
 export const DemoView: React.FC<{ demo: MechanicDemo; light?: boolean; compact?: boolean }> = ({ demo, light, compact }) => {
+  const textScale = useTextScale();
   if (demo.type === 'icons') {
     return (
       <View style={st.iconsRow}>
@@ -63,7 +65,7 @@ export const DemoView: React.FC<{ demo: MechanicDemo; light?: boolean; compact?:
             <View style={[st.iconCircle, compact && st.iconCircleCompact, light && st.iconCircleLight]}>
               <Icon name={it.icon} size={compact ? 24 : 30} color={it.color ?? INK} />
             </View>
-            <Text style={[st.iconLabel, light && { color: INK }]}>{it.label}</Text>
+            <Text style={[st.iconLabel, light && { color: INK }, { fontSize: scaleText(12, textScale) }]}>{it.label}</Text>
           </View>
         ))}
       </View>
@@ -74,8 +76,8 @@ export const DemoView: React.FC<{ demo: MechanicDemo; light?: boolean; compact?:
     <View style={{ alignItems: 'center', gap: compact ? 8 : 10 }}>
       <CardRow cards={demo.cards} compact={compact} />
       <View style={[st.verdict, light && st.verdictLight, { borderColor: tint }]}>
-        <Text style={[st.verdictMark, { color: tint }]}>{demo.valid ? '✓' : '✗'}</Text>
-        <Text style={[st.verdictText, light && { color: INK }]}>{demo.caption}</Text>
+        <Text style={[st.verdictMark, { color: tint, fontSize: scaleText(15, textScale) }]}>{demo.valid ? '✓' : '✗'}</Text>
+        <Text style={[st.verdictText, light && { color: INK }, { fontSize: scaleText(12.5, textScale) }]}>{demo.caption}</Text>
       </View>
     </View>
   );
@@ -111,6 +113,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
   const { height: winH } = useWindowDimensions();
   const scrollMaxH = Math.max(170, Math.round(winH * 0.86 - 118));
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const [i, setI] = useState(0);
   const [answer, setAnswer] = useState<boolean | null>(null);
   const stepDirRef = useRef<1 | -1>(1);
@@ -197,7 +200,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
             <View style={st.goldRule} />
             <TouchableOpacity testID="mechanic-intro-skip" onPress={skipAll} style={st.skipPill} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={dismissible ? 'Close' : 'Skip lesson'}>
               <View pointerEvents="none" style={insetStitchStyle(3, 18, PAPER.stitchLight)} />
-              <Text style={st.skipPillText}>{dismissible ? 'Close' : 'Skip'}</Text>
+              <Text style={[st.skipPillText, { fontSize: scaleText(13, textScale) }]}>{dismissible ? 'Close' : 'Skip'}</Text>
             </TouchableOpacity>
             <Animated.View style={[st.shrinkCol, contentStyle]}>
               <ScrollView style={[st.shrinkCol, { maxHeight: scrollMaxH }]} contentContainerStyle={st.scroll} bounces={false}>
@@ -206,7 +209,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                     <PaperRibbon
                       tone="gold" size="xs" notches="right" icon={step.type === 'page' ? step.icon : undefined}
                       label={(step.type === 'page' ? `${speaker} · ${step.eyebrow}` : `${speaker} · Check ${step.index + 1} of ${step.total}`).toUpperCase()}
-                      style={st.eyebrowRibbon} textStyle={st.eyebrowRibbonText}
+                      style={st.eyebrowRibbon} textStyle={[st.eyebrowRibbonText, { fontSize: scaleText(11, textScale) }]}
                     />
                   </View>
                   {step.type === 'page' ? (
@@ -214,8 +217,8 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                       <View style={st.titleRow}>
                         <LivingBreath seedKey={`lesson-${speaker}`} size={42}><FighterAvatar character={speaker} size={42} mood="victory" framed animate={false} /></LivingBreath>
                         <View style={st.flexCol}>
-                          <Text style={st.title}>{step.title}</Text>
-                          {step.tagline && <Text style={st.tagline}>“{companionVoice(speaker).hello} {step.tagline}”</Text>}
+                          <Text style={[st.title, { fontSize: scaleText(21, textScale), lineHeight: Math.round(scaleText(21, textScale) * 1.2) }]}>{step.title}</Text>
+                          {step.tagline && <Text style={[st.tagline, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.38) }]}>“{companionVoice(speaker).hello} {step.tagline}”</Text>}
                         </View>
                       </View>
                       {(() => {
@@ -241,7 +244,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                         }
                         return step.demo ? <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}><DemoView demo={step.demo} light /></TapedStage> : null;
                       })()}
-                      <View style={st.speechBox}>{step.body.map((p, k) => <Text key={k} style={st.body}>{p}</Text>)}</View>
+                      <View style={st.speechBox}>{step.body.map((p, k) => <Text key={k} style={[st.body, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.44) }]}>{p}</Text>)}</View>
                     </>
                   ) : (
                     <>
@@ -250,8 +253,8 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                           <FighterAvatar character={speaker} size={44} mood={answer === null ? 'curious' : answer === correctAnswer ? 'victory' : 'anticipation'} framed animate={false} />
                         </LivingBreath>
                         <View style={st.flexCol}>
-                          <Text style={st.title}>Is this a match?</Text>
-                          <Text style={st.tagline}>{formatFeatureList(step.question.attributes)}: all the same, or all different?</Text>
+                          <Text style={[st.title, { fontSize: scaleText(21, textScale), lineHeight: Math.round(scaleText(21, textScale) * 1.2) }]}>Is this a match?</Text>
+                          <Text style={[st.tagline, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.38) }]}>{formatFeatureList(step.question.attributes)}: all the same, or all different?</Text>
                         </View>
                       </View>
                       <TapedStage tapeVariant="gold" tapeAngle={2} tapeWidth={50}><CardRow cards={step.question.cards} /></TapedStage>
@@ -264,12 +267,12 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                             ] as const).map(opt => (
                               <TouchableOpacity key={opt.testID} testID={opt.testID} onPress={() => choose(opt.val)} style={[st.answer, opt.style]} activeOpacity={0.85} accessibilityRole="button">
                                 <View pointerEvents="none" style={[st.answerStitch, { borderColor: opt.stitch }]} />
-                                <Text style={[st.answerText, { color: opt.color }]}>{opt.label}</Text>
+                                <Text style={[st.answerText, { color: opt.color, fontSize: scaleText(17.5, textScale) }]}>{opt.label}</Text>
                               </TouchableOpacity>
                             ))}
                           </View>
                           <TouchableOpacity testID="quiz-skip" onPress={next} style={st.quizSkipBtn} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Skip check">
-                            <Text style={st.quizSkipText}>Skip check ›</Text>
+                            <Text style={[st.quizSkipText, { fontSize: scaleText(13, textScale) }]}>Skip check ›</Text>
                           </TouchableOpacity>
                         </View>
                       ) : (
@@ -283,7 +286,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                         >
                           <Text
                             testID="mechanic-quiz-feedback-title"
-                            style={[st.feedbackTitle, { color: answer === correctAnswer ? '#6EE7B7' : PAPER.goldLight }]}
+                            style={[st.feedbackTitle, { color: answer === correctAnswer ? '#6EE7B7' : PAPER.goldLight, fontSize: scaleText(15.5, textScale) }]}
                           >
                             {answer === correctAnswer
                               ? (correctAnswer
@@ -293,7 +296,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                                   ? `✗ Not quite — ${quizMatchLabel ? `that’s a ${quizMatchLabel}!` : 'that one IS a match!'}`
                                   : '✗ Not quite — two alike and one odd breaks it.')}
                           </Text>
-                          <Text style={st.body}>{step.question.explain}</Text>
+                          <Text style={[st.body, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.44) }]}>{step.question.explain}</Text>
                         </Animated.View>
                       )}
                     </>
@@ -307,11 +310,11 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                   {i > 0 && (
                     <TouchableOpacity onPress={back} style={st.back} accessibilityRole="button" accessibilityLabel="Back">
                       <View pointerEvents="none" style={insetStitchStyle(3, 5, PAPER.stitchLight)} />
-                      <Text style={st.backText}>Back</Text>
+                      <Text style={[st.backText, { fontSize: scaleText(13.5, textScale) }]}>Back</Text>
                     </TouchableOpacity>
                   )}
                   {(step.type === 'page' || answer !== null) && (
-                    <View style={st.ctaWrap}><StitchedButton testID="mechanic-intro-ok" onPress={next} variant="gold" size="md" fullWidth label={last ? cta : 'Continue'} textStyle={st.ctaText} /></View>
+                    <View style={st.ctaWrap}><StitchedButton testID="mechanic-intro-ok" onPress={next} variant="gold" size="md" fullWidth label={last ? cta : 'Continue'} textStyle={[st.ctaText, { fontSize: scaleText(15.5, textScale) }]} /></View>
                   )}
                 </View>
               </View>
@@ -346,7 +349,7 @@ const st = StyleSheet.create({
   scroll: { padding: 14, paddingTop: 14, paddingBottom: 8 },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 68 },
   eyebrowRibbon: { maxWidth: '100%' },
-  eyebrowRibbonText: { fontSize: 10, letterSpacing: 0.8 },
+  eyebrowRibbonText: { fontSize: 11, letterSpacing: 0.8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontSize: 21, fontWeight: '900', lineHeight: 25, flexShrink: 1 },
   tagline: { fontFamily: BODY_FONT, color: PAPER.goldLight, fontSize: 13, fontWeight: '700', marginTop: 2, lineHeight: 18, flexShrink: 1 },

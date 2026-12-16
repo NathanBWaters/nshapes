@@ -32,6 +32,11 @@ interface EvoExplainerContextValue {
 }
 
 const NOOP = () => {};
+const PLAIN_GROWTH_LABELS: Record<string, string> = {
+  Squared: 'Surging',
+  Cubed: 'Skyrocketing',
+  Doubles: 'Doubling',
+};
 const EvoExplainerContext = createContext<EvoExplainerContextValue>({
   openEvoExplainer: NOOP, closeEvoExplainer: NOOP, registerFightContext: NOOP, setActiveFighter: NOOP,
 });
@@ -47,15 +52,17 @@ export const EvoBuddyExplainerModal: React.FC<{
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
   if (!visible) return null;
 
-  const heading = firstTime ? (triggeredEvoName ? `${triggeredEvoName} Awakened!` : 'Your First Evolution!') : "That's the EVO Counter!";
+  const heading = firstTime ? (triggeredEvoName ? `${triggeredEvoName} Awakened!` : 'Your First Evolution!') : "That's the Evolution Counter!";
   const buddyLine = firstTime
-    ? 'Whoa — every evolution you pull off raises your EVO Counter by +1 for this battle! Other evolutions pull from it to scale way higher.'
-    : 'Oh, that’s the EVO Counter! Every time you pull off an evolution during a battle, it goes up by +1 — supercharging all your other evolutions.';
+    ? 'Whoa — every evolution you trigger raises your Evolution Counter by +1 for this battle! Other evolutions use it to grow way stronger.'
+    : 'Oh, that’s the Evolution Counter! Every time you trigger an evolution during a battle, it goes up by +1 — supercharging all your other evolutions.';
+  const scaled11 = scaleText(11, textScale);
+  const scaled12 = scaleText(12, textScale);
 
   return (
     <MotionModal visible={visible} interactive={visible} transparent onRequestClose={onClose}>
       <View style={st.backdrop}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityLabel="Close EVO Counter explanation" />
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityLabel="Close Evolution Counter explanation" />
         <PopIn origin="top" style={st.cardWrap}>
           <View style={st.card} testID="evo-explainer-modal">
             <View style={st.buddyRow}>
@@ -64,8 +71,8 @@ export const EvoBuddyExplainerModal: React.FC<{
               </LivingBreath>
               <View style={st.speechBubble}>
                 <View style={st.eyebrowRow}>
-                  <View style={st.miniBadge}><EvoGlyph size={11} /><Text style={st.miniBadgeText} allowFontScaling={false}>EVO COUNTER</Text></View>
-                  {inFight && <View style={st.liveCountPill} testID="evo-explainer-live-count"><Text style={st.liveCountText} allowFontScaling={false}>Now: {evoCounter}</Text></View>}
+                  <View style={st.miniBadge}><EvoGlyph size={11} /><Text style={[st.miniBadgeText, { fontSize: scaled11 }]}>EVO COUNTER</Text></View>
+                  {inFight && <View style={st.liveCountPill} testID="evo-explainer-live-count"><Text style={[st.liveCountText, { fontSize: scaled11 }]}>Now: {evoCounter}</Text></View>}
                 </View>
                 <Text style={[st.title, { fontSize: scaleText(17, textScale) }]}>{heading}</Text>
                 <Text style={[st.body, WEB_TEXT_PRETTY, { fontSize: scaleText(13.5, textScale) }]}>{buddyLine}</Text>
@@ -77,32 +84,34 @@ export const EvoBuddyExplainerModal: React.FC<{
               </Text>
               <View style={st.tableCard}>
                 <View style={st.tableHead}>
-                  <Text style={[st.tableHeadTitle, { flex: 1.5 }]}>How evolutions scale</Text>
-                  <Text style={st.tableHeadNum}>At 1</Text><Text style={st.tableHeadNum}>At 3</Text><Text style={st.tableHeadNum}>At 5</Text>
-                  {inFight && <Text style={[st.tableHeadNum, st.tableHeadLive]}>Now</Text>}
+                  <Text style={[st.tableHeadTitle, { flex: 1.5, fontSize: scaled11 }]}>How evolutions scale</Text>
+                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 1</Text>
+                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 3</Text>
+                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 5</Text>
+                  {inFight && <Text style={[st.tableHeadNum, st.tableHeadLive, { fontSize: scaled11 }]}>Now</Text>}
                 </View>
                 {rows.map(r => (
                   <View key={r.label} style={[st.tableRow, r.tier === 4 && st.tableRowApex]}>
                     <View style={st.formulaCol}>
-                      <Text style={st.tierLabel}>{r.label}</Text>
+                      <Text style={[st.tierLabel, { fontSize: scaled11 }]}>{PLAIN_GROWTH_LABELS[r.label] ?? r.label}</Text>
                       <View style={st.formulaInline}>
                         {r.formulaText.split('{evo}').map((chunk, i, arr) => (
                           <React.Fragment key={i}>
-                            {chunk.length > 0 && <Text style={st.formulaText}>{chunk}</Text>}
+                            {chunk.length > 0 && <Text style={[st.formulaText, { fontSize: scaled12 }]}>{chunk}</Text>}
                             {i < arr.length - 1 && <EvoInlinePill compact />}
                           </React.Fragment>
                         ))}
                       </View>
                     </View>
-                    <Text style={st.cellNum}>{r.at1}</Text>
-                    <Text style={st.cellNum}>{r.at3}</Text>
-                    <Text style={[st.cellNum, r.tier >= 3 && st.cellHot]}>{r.at5}</Text>
-                    {inFight && <Text style={[st.cellNum, st.cellLive]} allowFontScaling={false}>{r.atLive}</Text>}
+                    <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at1}</Text>
+                    <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at3}</Text>
+                    <Text style={[st.cellNum, r.tier >= 3 && st.cellHot, { fontSize: scaled12 }]}>{r.at5}</Text>
+                    {inFight && <Text style={[st.cellNum, st.cellLive, { fontSize: scaled12 }]}>{r.atLive}</Text>}
                   </View>
                 ))}
               </View>
-              <Text style={[st.tipLine, WEB_TEXT_PRETTY, { fontSize: scaleText(12, textScale) }]}>
-                Tip: Harder evolutions unlock squared, cubed, and doubling multipliers — and anti-Evo builds can even cash in your EVO Counter for huge Coins, Hearts, or Board-Slot Power!
+              <Text style={[st.tipLine, WEB_TEXT_PRETTY, { fontSize: scaled12 }]}>
+                Tip: Harder evolutions grow much faster as your counter climbs — and some special evolutions can even cash in your counter for bonus Coins, Hearts, or stronger board spots!
               </Text>
             </ScrollView>
             <View style={st.footer}>

@@ -12,7 +12,6 @@
  */
 import type { CharacterName, Color, Shape } from '@/types';
 import type { BiomeId, FinaleBossSlug, LevelHazards, ParryRequirement, ParrySpec } from '@/adventure/types';
-import { getBiome } from '@/adventure/data/biomes';
 import { buildSpireDimensionProfile, canReach4D, FINALE_BOSS_DIMENSIONS } from '@/adventure/data/dimensions';
 import { getLevel } from '@/adventure/data/levels';
 import { FINALE_BOSS_PARRIES, PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
@@ -56,15 +55,15 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Orange Tabby',
     starterWeapon: 'blast-powder',
     maxHearts: 10,
-    startingCoins: 215,
+    startingCoins: 165,
     startingHints: 3,
     tagline: 'Blast brawler — detonates clusters with Blast Powder and shrugs off early hits with Nine Lives.',
   },
   'Sly Fox': {
     fighter: 'Sly Fox',
     starterWeapon: 'snowball',
-    maxHearts: 7,
-    startingCoins: 55,
+    maxHearts: 8,
+    startingCoins: 115,
     startingHints: 2,
     tagline: 'Blistering Streaks engine — fast clean matches ramp Snowball stacks into huge bursts.',
   },
@@ -72,7 +71,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Corgi',
     starterWeapon: 'twin-seed',
     maxHearts: 9,
-    startingCoins: 175,
+    startingCoins: 150,
     startingHints: 2,
     tagline: 'Bonus-card engine — fills the board with Fetch Power cards and pops extra matches with Twin Seed.',
   },
@@ -80,31 +79,31 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Panda',
     starterWeapon: 'thorn-bush',
     maxHearts: 9,
-    startingCoins: 175,
+    startingCoins: 150,
     startingHints: 2,
     tagline: 'Last Stand brawler — drop down to 1 heart to double all damage, backed by Thorn Bush.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
     starterWeapon: 'rainbow-charm',
-    maxHearts: 7,
-    startingCoins: 120,
+    maxHearts: 8,
+    startingCoins: 135,
     startingHints: 2,
     tagline: 'Deliberate Rainbow sniper — Rainbow Charm bursts, Patience hits & Deep Freeze clock locks.',
   },
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    maxHearts: 8,
-    startingCoins: 115,
+    maxHearts: 9,
+    startingCoins: 130,
     startingHints: 3,
     tagline: 'Echo & Tidal Counter — wider Perfect Parries and Big Scoop Echo Stone chains.',
   },
   'Cairn Turtle': {
     fighter: 'Cairn Turtle',
     starterWeapon: 'mirror-shard',
-    maxHearts: 8,
-    startingCoins: 110,
+    maxHearts: 9,
+    startingCoins: 130,
     startingHints: 2,
     tagline: 'Turtle Spot anchor — grows one board spot +10 every match on it, stacking Mirror Shard slot power.',
   },
@@ -112,23 +111,23 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Ember Tiger',
     starterWeapon: 'flint-spark',
     maxHearts: 9,
-    startingCoins: 205,
+    startingCoins: 160,
     startingHints: 2,
     tagline: 'White-Hot Crucible engine — feeds live Embers with scorching Flint Spark chain fire.',
   },
   'Plump Pig': {
     fighter: 'Plump Pig',
     starterWeapon: 'odd-one-out',
-    maxHearts: 7,
-    startingCoins: 115,
+    maxHearts: 8,
+    startingCoins: 130,
     startingHints: 2,
     tagline: 'Chromatic Ladder virtuoso — pairs Odd One Out strikes with escalating trait-count multipliers.',
   },
   'Bandit Raccoon': {
     fighter: 'Bandit Raccoon',
     starterWeapon: 'greedy-chest',
-    maxHearts: 11,
-    startingCoins: 250,
+    maxHearts: 10,
+    startingCoins: 175,
     startingHints: 2,
     tagline: 'Contraband Stamp hustler — turns 1-feature near-misses into heist matches while fattening Greedy Chests.',
   },
@@ -136,7 +135,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Crafty Platypus',
     starterWeapon: 'magnet',
     maxHearts: 8,
-    startingCoins: 100,
+    startingCoins: 125,
     startingHints: 2,
     tagline: 'Shell-game memory trickster — pairs stacked Magnet Marks with rising face-down blind chains.',
   },
@@ -144,31 +143,31 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     fighter: 'Chill Capybara',
     starterWeapon: 'rally-horn',
     maxHearts: 10,
-    startingCoins: 235,
+    startingCoins: 170,
     startingHints: 3,
     tagline: 'Voltaic Stormcaller — All-Bolt matches add +1/+2 extra board traits for huge trait-step bursts while Rally Horn amps every 4th match.',
   },
   'Sleepy Sloth': {
     fighter: 'Sleepy Sloth',
     starterWeapon: 'war-drum',
-    maxHearts: 8,
-    startingCoins: 90,
+    maxHearts: 9,
+    startingCoins: 120,
     startingHints: 2,
     tagline: 'Slow Stretch napper — pause to power up hits, then chain fast War Drum sets.',
   },
   'March Hare': {
     fighter: 'March Hare',
     starterWeapon: 'glass-sword',
-    maxHearts: 7,
-    startingCoins: 55,
+    maxHearts: 8,
+    startingCoins: 115,
     startingHints: 2,
     tagline: '4/4 Beat Pocket conductor — builds on-beat Harmony stacks to empower razor-sharp Glass Sword hits.',
   },
   Monkey: {
     fighter: 'Monkey',
     starterWeapon: 'bounty-poster',
-    maxHearts: 7,
-    startingCoins: 115,
+    maxHearts: 8,
+    startingCoins: 130,
     startingHints: 2,
     tagline: 'Tap-order trickster — save your strongest Power, Holo, or Gold card for 3rd to triple its value, paired with Bounty Poster.',
   },
@@ -180,25 +179,36 @@ export interface ActTheme {
   biome: BiomeId;
 }
 
+export const SUMMIT_ALPINE_REGION_NAMES: Readonly<Record<BiomeId, string>> = {
+  meadow: 'Foothill Pines',
+  woods: 'Timberline Trail',
+  canyon: 'Ember Ridge',
+  peaks: 'Frostbite Crags',
+  summit: 'Starfall Apex',
+};
+
+export const summitRegionNameFor = (biome: BiomeId): string =>
+  SUMMIT_ALPINE_REGION_NAMES[biome] ?? SUMMIT_ALPINE_REGION_NAMES.woods;
+
 export const actThemeFor = (act: number): ActTheme => {
   const safeAct = Math.max(1, Math.floor(Number.isFinite(act) ? act : 1));
   if (safeAct === 1) {
     return {
-      title: `Starfall Summit · ${getBiome('woods').name}`,
+      title: `Starfall Summit · ${SUMMIT_ALPINE_REGION_NAMES.woods}`,
       subtitle: 'Build your 6-weapon deck, awaken Elite Evolutions, and topple the Final Boss.',
       biome: 'woods',
     };
   }
   if (safeAct === 2) {
     return {
-      title: `Endless Act 2 · ${getBiome('canyon').name}`,
+      title: `Endless Act 2 · ${SUMMIT_ALPINE_REGION_NAMES.canyon}`,
       subtitle: 'Counter-Parries intensify and builds catch fire.',
       biome: 'canyon',
     };
   }
   if (safeAct === 3) {
     return {
-      title: `Endless Act 3 · ${getBiome('summit').name}`,
+      title: `Endless Act 3 · ${SUMMIT_ALPINE_REGION_NAMES.summit}`,
       subtitle: 'Shading Surge & Summit Titans stand at the peak.',
       biome: 'summit',
     };
@@ -206,7 +216,7 @@ export const actThemeFor = (act: number): ActTheme => {
   const endlessBiomes: BiomeId[] = ['peaks', 'canyon', 'summit'];
   const biome = endlessBiomes[(safeAct - 4) % endlessBiomes.length];
   return {
-    title: `Endless Act ${safeAct} · ${getBiome(biome).name}`,
+    title: `Endless Act ${safeAct} · ${SUMMIT_ALPINE_REGION_NAMES[biome]}`,
     subtitle: 'Infinite Starfall scaling — push your build past all limits!',
     biome,
   };
@@ -602,6 +612,7 @@ export const generateSpireEncounter = (o: {
     encounterId: id,
   });
 
+  // Shading Surge is driven by the encounter's dimension profile (and always active on Endless Act 2 Boss / Act 3+)
   const shadingSurge = Boolean(dimensions.surge) || act >= 3 || (act === 2 && kind === 'boss');
   const boardSize = canReach4D(dimensions, shadingSurge) || act >= 2 || row >= 5 || kind !== 'skirmish' ? 15 : 12;
 

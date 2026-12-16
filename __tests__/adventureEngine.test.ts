@@ -176,17 +176,17 @@ describe('fighter passives', () => {
     expect(before - playSet(s).foeHp).toBe(64);
   });
 
-  it('Sly Fox — quick Sets chain a combo (+3/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+10 & ×1.35)', () => {
+  it('Sly Fox — quick Sets chain a combo (+5/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+15 & ×1.50)', () => {
     let s = fight('Sly Fox', { features: ['hearts', 'gear'] });
     const hit = (st: RunState) => { const next = playSet(tick(st, 1000)); return { next, dmg: st.foeHp - next.foeHp }; };
     let r = hit(s);
     expect([r.next.combo, r.dmg]).toEqual([1, 24]);
     r = hit(r.next);
-    expect([r.next.combo, r.dmg]).toEqual([2, 36]);
+    expect([r.next.combo, r.dmg]).toEqual([2, 44]);
     r = hit(hit(r.next).next);
     expect([r.next.combo, r.next.passive.hotStreak]).toEqual([4, true]);
     r = hit(r.next);
-    expect(r.dmg).toBe(Math.round(25 * 1.35 * 4));
+    expect(r.dmg).toBe(Math.round((6 + 15 + 15) * 1.5 * 4));
     s = miss(r.next);
     expect([s.combo, s.passive.hotStreak, s.maxCombo]).toEqual([0, false, 5]);
   });
@@ -219,20 +219,20 @@ describe('fighter passives', () => {
     expect(before - s.foeHp).toBe(6 * 4);
   });
 
-  it('Emperor Penguin — Patience rewards slow Sets (+5); Deep Freeze stops the clock on Rainbows', () => {
-    let s = tick(fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear'] }), 6000, 500);
+  it('Emperor Penguin — Patience rewards slow Sets (+15 at 4s+); Deep Freeze stops the clock on Rainbows (2.5s)', () => {
+    let s = tick(fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear'] }), 5000, 500);
     let before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(11 * 4);
+    expect(before - s.foeHp).toBe(21 * 4);
     before = s.foeHp;
     expect(before - playSet(tick(s, 1000)).foeHp).toBe(6 * 4);
 
     let r = fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear', 'rainbow'], seed: 3 });
     for (let i = 0; i < 40 && !findSet(r, set => isRainbow(set, r.attributes)); i++) r = playSet(r);
     r = playSet(r, findSet(r, set => isRainbow(set, r.attributes))!);
-    expect(r.frozenMs).toBe(1500);
+    expect(r.frozenMs).toBe(2500);
     const t = r.timeLeft;
-    r = tick(r, 1500, 500);
+    r = tick(r, 2500, 500);
     expect(r.timeLeft).toBe(t);
     expect(tick(r, 1000, 500).timeLeft).toBeLessThan(t!);
   });

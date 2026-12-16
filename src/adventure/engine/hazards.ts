@@ -39,18 +39,47 @@ export const resolveTrapsOnSet = (
   let sprung = 0;
   const items: FightLogMathItem[] = [];
 
-  const bombs = d.timeBombIds.filter(id => ids.has(id));
-  if (bombs.length) {
-    const bombInfo = bombs.map(id => {
+  const timeBombSet = new Set(d.timeBombIds);
+  // Defuse BOTH stage Time Bombs (`d.timeBombIds`) AND enemy-placed Bombs / Countdowns (`hasBomb`/`hasCountdown`)!
+  const bombIds = new Set<string>();
+  for (const id of d.timeBombIds) {
+    if (ids.has(id)) bombIds.add(id);
+  }
+  for (const c of matched) {
+    const live = d.board.find(b => b.id === c.id) ?? c;
+    if (live.hasBomb || live.hasCountdown || c.hasBomb || c.hasCountdown) {
+      bombIds.add(c.id);
+    }
+  }
+  if (bombIds.size > 0) {
+    const toSec = (raw?: number): number | undefined => {
+      if (raw === undefined || !Number.isFinite(raw)) return undefined;
+      return raw > 120 ? raw / 1000 : raw;
+    };
+    const bombInfo = [...bombIds].map(id => {
       const slot = d.board.findIndex(c => c.id === id);
       const live = slot >= 0 ? d.board[slot] : matched.find(c => c.id === id);
-      return { id, slot, remaining: live?.countdownTimer ?? BOMB_HOT_THRESHOLD_SEC };
+      const remaining =
+        toSec(live?.countdownTimer) ??
+        toSec(live?.bombTimer) ??
+        BOMB_HOT_THRESHOLD_SEC;
+      return { id, slot, remaining, wasStageBomb: timeBombSet.has(id) };
     });
-    d.timeBombIds = d.timeBombIds.filter(id => !ids.has(id));
+    if (d.timeBombIds.length > 0) {
+      d.timeBombIds = d.timeBombIds.filter(id => !bombIds.has(id));
+    }
     updateCards(
       d,
-      d.board.map((c, i) => (ids.has(c.id) && c.hasCountdown ? i : -1)).filter(i => i >= 0),
-      c => ({ ...c, hasCountdown: false, countdownTimer: undefined })
+      d.board
+        .map((c, i) => (bombIds.has(c.id) && (c.hasCountdown || c.hasBomb) ? i : -1))
+        .filter(i => i >= 0),
+      c => ({
+        ...c,
+        hasCountdown: false,
+        countdownTimer: undefined,
+        hasBomb: false,
+        bombTimer: undefined,
+      })
     );
     for (const b of bombInfo) {
       let dmg = BOMB_DEFUSE_BASE_DAMAGE;

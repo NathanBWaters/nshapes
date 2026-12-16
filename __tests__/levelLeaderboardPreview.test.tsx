@@ -371,7 +371,7 @@ describe('Clean pre-battle trophy chrome, LeaderboardModal overhaul & UsernameMo
               stars: 3,
               victory: true,
             },
-            build: { fighter: 'Sly Fox', weapons: [], skillNodes: [] },
+            build: { fighter: 'Sly Fox', weapons: [] },
             paceTrace: [],
             createdAt: 1730000000000,
           },

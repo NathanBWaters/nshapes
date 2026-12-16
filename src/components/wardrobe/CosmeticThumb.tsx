@@ -26,38 +26,7 @@ export interface CosmeticThumbProps {
   testID?: string;
 }
 
-const THUMB_WARM_INK = '#4D3A2A';
-const DARK_INK_HEXES = new Set([
-  '#231A16', '#1E1E1E', '#161412', '#121212', '#000000', '#1A1410', '#261B15', MOCHI_INK.toUpperCase(),
-]);
-const isDarkInkColor = (hex?: string): boolean => Boolean(hex && DARK_INK_HEXES.has(hex.trim().toUpperCase()));
-
-function liftWarmPastel(hex: string, amount = 0.14): string {
-  const clean = hex.trim().replace('#', '');
-  const n = clean.length === 6 ? parseInt(clean, 16) : Number.NaN;
-  if (Number.isNaN(n)) return hex;
-  const blend = (c: number, t: number) => Math.min(255, Math.round(c + (t - c) * amount));
-  const [r, g, b] = [blend((n >> 16) & 255, 255), blend((n >> 8) & 255, 253), blend(n & 255, 247)];
-  return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
-}
-
-const DEFAULT_THUMB_PALETTE_LIFT: Readonly<Record<string, readonly [string, string, string]>> = {
-  party_cone: ['#F36C78', '#FFE164', '#5BCBE3'],
-  sleepy_nightcap: ['#BDB5ED', '#FFFBF3', '#968CD1'],
-  propeller_beanie: ['#EC5E52', '#5299DF', '#FFDC54'],
-  floppy_bunny_ears: ['#FFFDF8', '#F8B5C2', '#FFE6ED'],
-  sunbeam_shades: ['#F4BC3F', '#CE8643', '#FFFFFF'],
-  gecko_goggles: ['#DDA54B', '#F2DE8E', '#8E6242'],
-  ribbed_knit_beanie: ['#B49581', '#967763', '#D8C0AE'],
-  explorer_cap: ['#E2CCA4', '#C4A778', '#F4E5C6'],
-  tiny_green_fedora: ['#7BAE6E', '#55844B', '#B4D6A6'],
-  perched_tangerine: ['#FA9738', '#FCD282', '#6CA858'],
-  tiny_top_hat: ['#6E6873', '#9E96A4', '#F4CB5C'],
-  royal_crown: ['#FDE168', '#E4AA24', '#E85C52'],
-  rubber_duck_perch: ['#FFE15A', '#F59A34', '#FFF9D8'],
-  wizard_hat: ['#8172BA', '#FFE266', '#68B8E0'],
-  frog_bucket_hat: ['#92C77C', '#6BA257', '#F8B8BE'],
-};
+const THUMB_WARM_INK = MOCHI_INK;
 
 const SLOT_VIEWBOX: Readonly<Record<CosmeticSlot, string>> = {
   hat: '21 -2 58 35', eyewear: '26 32 48 21', neck: '27 51 46 22',
@@ -67,18 +36,11 @@ const ITEM_VIEWBOX: Readonly<Record<string, string>> = {
   star_bandana: '30 51 48 22', party_cone: '27 -3 46 35',
 };
 
-function resolveThumbColors(item: CosmeticItemDef, colors: CosmeticColorSet): CosmeticColorSet {
-  const isDefault =
-    colors.primary === item.defaultColors.primary &&
-    colors.secondary === item.defaultColors.secondary &&
-    colors.accent === item.defaultColors.accent;
-  const curated = isDefault ? DEFAULT_THUMB_PALETTE_LIFT[item.id] : undefined;
-  if (curated) return { ...colors, primary: curated[0], secondary: curated[1], accent: curated[2], stroke: THUMB_WARM_INK };
+/** Preserve true stage colors 1:1 so store thumbnails match what actually equips on the rig. */
+export function resolveThumbColors(_item: CosmeticItemDef, colors: CosmeticColorSet): CosmeticColorSet {
   return {
     ...colors,
-    primary: isDefault ? liftWarmPastel(colors.primary, 0.12) : colors.primary,
-    secondary: isDefault ? liftWarmPastel(colors.secondary, 0.1) : colors.secondary,
-    stroke: isDarkInkColor(colors.stroke) || !colors.stroke ? THUMB_WARM_INK : colors.stroke,
+    stroke: colors.stroke ?? THUMB_WARM_INK,
   };
 }
 
@@ -102,7 +64,7 @@ function resolveColorToken(token: string | undefined, colors: CosmeticColorSet, 
   if (token === 'secondary' || token === 'marking') return colors.secondary;
   if (token === 'accent' || token === 'cheek') return colors.accent;
   if (token === 'stroke') return colors.stroke ?? THUMB_WARM_INK;
-  return token === 'none' ? 'none' : isDarkInkColor(token) ? THUMB_WARM_INK : token;
+  return token === 'none' ? 'none' : token;
 }
 
 type GradEntry =
@@ -123,14 +85,14 @@ function renderShapes(shapes: readonly RigShapeSpec[], colors: CosmeticColorSet,
       );
     }
 
-    const isCastShadow = isDarkInkColor(spec.fill) && spec.opacity !== undefined && spec.opacity <= 0.32;
+    const isCastShadow = typeof spec.fill === 'string' && spec.opacity !== undefined && spec.opacity <= 0.32 && (spec.fill === '#000000' || spec.fill === '#121212' || spec.fill === '#161412' || spec.fill === MOCHI_INK);
     let fill = isCastShadow ? '#6E523A' : resolveColorToken(spec.fill, colors, 'none');
     if (spec.radialGradient) {
       const rg = spec.radialGradient;
       const id = `ct-rg-${key}`;
       grads.push({
         kind: 'radial', id, cx: rg.cx, cy: rg.cy, r: rg.r, fx: rg.fx, fy: rg.fy,
-        stops: rg.stops.map((st, sIdx) => ({ ...st, color: sIdx === rg.stops.length - 1 ? liftWarmPastel(st.color, 0.1) : st.color })),
+        stops: rg.stops,
       });
       fill = `url(#${id})`;
     } else if (spec.gradient) {
@@ -138,7 +100,7 @@ function renderShapes(shapes: readonly RigShapeSpec[], colors: CosmeticColorSet,
       const id = `ct-g-${key}`;
       grads.push({
         kind: 'linear', id, x1: g.x1 ?? 0.16, y1: g.y1 ?? 0.06, x2: g.x2 ?? 0.86, y2: g.y2 ?? 0.94,
-        stops: g.stops?.length ? g.stops : [{ offset: 0, color: liftWarmPastel(g.lit, 0.08) }, { offset: 0.52, color: g.base }, { offset: 1, color: liftWarmPastel(g.shadow, 0.12) }],
+        stops: g.stops?.length ? g.stops : [{ offset: 0, color: g.lit }, { offset: 0.52, color: g.base }, { offset: 1, color: g.shadow }],
       });
       fill = `url(#${id})`;
     }
@@ -146,7 +108,7 @@ function renderShapes(shapes: readonly RigShapeSpec[], colors: CosmeticColorSet,
     const rawStroke = spec.stroke !== undefined
       ? resolveColorToken(spec.stroke, colors, colors.stroke ?? THUMB_WARM_INK)
       : spec.strokeWidth ? (colors.stroke ?? THUMB_WARM_INK) : undefined;
-    const warmInk = rawStroke === THUMB_WARM_INK || isDarkInkColor(spec.stroke) || spec.stroke === 'stroke';
+    const warmInk = rawStroke === THUMB_WARM_INK || spec.stroke === 'stroke';
     const common = {
       fill, stroke: rawStroke,
       strokeWidth: spec.strokeWidth !== undefined ? Math.max(0.95, Number((spec.strokeWidth * (warmInk ? 0.62 : 0.9)).toFixed(2))) : undefined,

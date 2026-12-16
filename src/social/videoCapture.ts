@@ -627,7 +627,13 @@ export async function captureElementPngBlob(element: HTMLElement, width?: number
 
 export async function deliverVideoBlob(blob: Blob, mimeType: string, fileBaseName: string, framesCaptured: number): Promise<HighlightVideoResult> {
   const fileName = `${fileBaseName.replace(/[^a-zA-Z0-9_-]/g, '-')}.${mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
-  const base = { supported: true, mimeType, framesCaptured, blob };
+  const base = { supported: Platform.OS === 'web', mimeType, framesCaptured, blob };
+  if (Platform.OS !== 'web') {
+    return {
+      ok: false, ...base, supported: false, channel: 'unsupported',
+      message: 'Video file downloads are available on Web — tap Share Link to share this replay on mobile!',
+    };
+  }
   if (typeof File !== 'undefined') {
     const shareRes = await tryWebShare({ title: 'TrioEvo Highlight Reel', text: 'Check out my TrioEvo Highlight Reel!', file: new File([blob], fileName, { type: mimeType }) });
     if (shareRes === 'shared') return { ok: true, ...base, channel: 'web_share_file', message: 'Shared highlight video!' };

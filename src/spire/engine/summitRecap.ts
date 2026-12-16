@@ -736,8 +736,10 @@ export function buildSummitRecap(input: BuildSummitRecapInput): SummitRecapBundl
 
   const highlights = explicitHighlights ?? run.climbHighlights;
   const won = run.phase === 'victory';
-  const totalFloors = Math.max(run.stats.floorsCleared, run.map?.rows ? run.map.rows * FINAL_SUMMIT_ACT : 7, 7);
-  const floorsCleared = Math.max(0, run.stats.floorsCleared);
+  const rowsPerAct = run.map?.rows ?? 9;
+  const expectedActFloors = Math.max(1, run.act || FINAL_SUMMIT_ACT) * rowsPerAct;
+  const totalFloors = Math.max(run.stats.floorsCleared, expectedActFloors, rowsPerAct);
+  const floorsCleared = won ? Math.max(run.stats.floorsCleared, expectedActFloors) : Math.max(0, run.stats.floorsCleared);
   const seed = run.isDaily && run.dailyDate ? `DAILY ${run.dailyDate}` : `#${run.seed}`;
   const isCoop = Boolean(
     (coopPlayers && coopPlayers.length >= 2) ||

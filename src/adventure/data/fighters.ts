@@ -84,7 +84,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'caro-asercion/fox',
     signature: 'fighter_fire',
     summary: 'Speed Demon: powers up when you make matches quickly.',
-    blurb: 'Speed demon: make manual matches within 6s to build Combo; every 3 Combo steps powers up your next manual match for +10 damage and ×1.35.',
+    blurb: 'Speed demon: make manual matches within 6.5s to build Combo; every 3 Combo steps powers up your next manual match for +15 damage and ×1.5.',
     passives: ['combo', 'hot_streak'],
   },
   {
@@ -102,7 +102,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/penguin',
     signature: 'fighter_foresight',
     summary: 'Patient Sniper: hits harder when you take your time and slows enemies on Rainbow matches.',
-    blurb: 'Patient sniper: wait 5s+ for Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers in timed fights while Patience keeps ticking.',
+    blurb: 'Patient sniper: wait 4s+ for +15 Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers for 2.5s in timed fights while Patience keeps ticking.',
     passives: ['patience', 'deep_freeze'],
   },
   {
@@ -129,7 +129,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'lorc/turtle',
     signature: 'fighter_cairn',
     summary: 'Turtle Spot: grows a special board spot bigger every time you match on it, or shatters it if you skip it too many times.',
-    blurb: 'Turtle spot: one board position has a Turtle icon starting at +10 damage; every match on it adds +10 damage to that spot. Matches without it deal 20% less — and 3 matches in a row without it shatter the spot for 2× its damage, permanently.',
+    blurb: 'Turtle spot: one board position has a Turtle icon starting at +10 damage; every match on it adds +10 damage to that spot. While active, matches without it deal 15% less — and 3 matches in a row without it shatter the spot for 2× its damage, ending both the spot and its penalty.',
     passives: ['living_monument'],
   },
   {
@@ -147,7 +147,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'lorc/pig-face',
     signature: 'fighter_prism',
     summary: 'Color Climber: powers up when each match has more differing features than the last.',
-    blurb: 'Color climber: make matches with more differing features in a row (1, then 2, then 3) for rising damage and evolution charge, but repeating the same count twice deals 25% less.',
+    blurb: 'Color climber: make matches with more differing features in a row (1, then 2, then 3) for rising damage and evolution charge, but repeating the same count twice deals 15% less.',
     passives: ['chromatic_ladder'],
   },
   {
@@ -156,7 +156,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/raccoon-head',
     signature: 'fighter_raccoon',
     summary: 'Masked Forger: turns close near-misses into bonus matches with a special stamp.',
-    blurb: 'Masked forger: starts with a Stamp (recharges every 3 honest manual matches) that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and any un-forged mistake costs 2 hearts.',
+    blurb: 'Masked forger: starts with a Stamp (recharges every 2 honest manual matches) that turns 1-feature near-misses into bonus Contraband matches (+12 and ×1.35), while honest matches deal 10% less and any un-forged mistake costs 2 hearts.',
     passives: ['counterfeit_stamp'],
   },
   {
@@ -174,7 +174,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'caro-asercion/capybara',
     signature: 'fighter_storm',
     summary: 'Storm Caller: matches all-bolt cards to summon a storm that adds extra features for huge hits.',
-    blurb: 'Storm caller: match all Bolts to start a 7s Storm (+1 board feature like Shading for ×2 damage), and match all Bolts again for a 2nd feature like Background Color (×4) and +7s — calm matches deal 25% less, and failing to match unhinted in 7s costs 1 heart.',
+    blurb: 'Storm caller: match all Bolts to start a 9s Storm (+1 board feature like Shading for ×2 damage), and match all Bolts again for a 2nd feature like Background Color (×4) and +9s — calm matches deal 15% less, and failing to match unhinted in 9s costs 1 heart.',
     passives: ['voltaic_storm'],
   },
   {
@@ -183,7 +183,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'caro-asercion/sloth',
     signature: 'fighter_viper',
     summary: 'Ambush Napper: waits to charge up a big match, then chains fast follow-up matches.',
-    blurb: 'Ambush napper: waiting up to 9.5s boosts your next match up to ×1.5, then you must land a 2nd match within 3s or lose 1 heart — and a 3rd match within 3s hits for ×2.',
+    blurb: 'Ambush napper: waiting up to 7.5s boosts your next match up to ×1.5, then you must land a 2nd match within 4.5s (×1.25) or lose 1 heart (non-lethal at 1 heart) — and a 3rd match within 4.5s hits for ×2.',
     passives: ['coiled_ambush'],
   },
   {
@@ -192,7 +192,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/rabbit',
     signature: 'fighter_hare',
     summary: 'Rhythm Conductor: powers up when you make matches in a steady beat.',
-    blurb: 'Rhythm conductor: match inside the pulsing beat window (2.2s–4.4s) to build Harmony for rising damage and doubled next weapon triggers every 2nd beat at Peak Harmony (4+ stacks), but rushing or dragging deals 25% less and resets.',
+    blurb: 'Rhythm conductor: match inside the pulsing beat window (1.8s–5.2s) to build Harmony for rising damage and doubled next weapon triggers every 2nd beat at Peak Harmony (4+ stacks), while rushing or dragging deals 15% less and resets.',
     passives: ['four_four_pocket'],
   },
   {

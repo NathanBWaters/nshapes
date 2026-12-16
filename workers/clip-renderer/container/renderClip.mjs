@@ -145,13 +145,29 @@ function installPostClockHooks(frameStepMs) {
   };
 }
 
+const DEFAULT_CLIP_RENDER_TIMEOUT_MS = Math.max(
+  15_000,
+  Number(process.env.CLIP_RENDER_TIMEOUT_MS) || 180_000,
+);
+
+function killProcSafe(proc) {
+  if (!proc) return;
+  try { proc.stdin?.destroy?.(); } catch {}
+  try {
+    if (!proc.killed && proc.exitCode === null) proc.kill('SIGKILL');
+  } catch {}
+}
+
 function spawnFfmpeg(args, stdinMode, errPrefix) {
   const proc = spawn('ffmpeg', args, { stdio: [stdinMode, 'ignore', 'pipe'] });
   let stderr = '';
   proc.stderr.on('data', (d) => { stderr += d.toString(); });
+  if (proc.stdin) proc.stdin.on('error', () => {});
   const done = new Promise((resolve, reject) => {
     proc.on('error', reject);
-    proc.on('close', (code) => code === 0 ? resolve() : reject(new Error(`${errPrefix} (${code}): ${stderr.slice(-600)}`)));
+    proc.on('close', (code, signal) => code === 0
+      ? resolve()
+      : reject(new Error(`${errPrefix} (${code ?? signal ?? 'unknown'}): ${stderr.slice(-600)}`)));
   });
   return { proc, done };
 }
@@ -166,12 +182,25 @@ export function enqueueClipRender(job) {
 export async function renderClipJob(job) {
   const startedAt = Date.now();
   if (!job?.replayBundle?.recordingJson || !job?.replayBundle?.saveSnapshotJson) throw new Error('Missing replayBundle.recordingJson or replayBundle.saveSnapshotJson.');
+  const timeoutMs = Math.max(5_000, Math.min(300_000, Number(job.timeoutMs) || DEFAULT_CLIP_RENDER_TIMEOUT_MS));
+  const deadline = startedAt + timeoutMs;
+  const checkDeadline = () => {
+    if (Date.now() > deadline) throw new Error(`Clip render timed out after ${Math.round(timeoutMs / 1000)}s.`);
+  };
   const vp = resolveClipViewport(job), renderUrl = `${resolveAllowedAppBaseUrl(job.appBaseUrl)}/clip-render`;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-clip-'));
   const [rawVideoPath, wavPath, finalVideoPath] = ['video.mp4', 'audio.wav', 'final.mp4'].map((f) => path.join(tmpDir, f));
   const context = await (await getWarmBrowser()).newContext({
     viewport: { width: vp.cssWidth, height: vp.cssHeight }, deviceScaleFactor: vp.dpr, reducedMotion: 'no-preference',
   });
+  let activeFfmpeg = null;
+  let timedOut = false;
+  const hardTimer = setTimeout(() => {
+    timedOut = true;
+    killProcSafe(activeFfmpeg);
+    context.close().catch(() => {});
+  }, timeoutMs);
+  hardTimer.unref?.();
 
   try {
     const page = await context.newPage();
@@ -189,10 +218,11 @@ export async function renderClipJob(job) {
     await page.clock.install({ time: EPOCH });
     await page.clock.pauseAt(EPOCH + 1000);
     await page.addInitScript(installPostClockHooks, stepMs);
-    await page.goto(renderUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await page.goto(renderUrl, { waitUntil: 'domcontentloaded', timeout: Math.min(60_000, timeoutMs) });
 
     let ready = false, bootError = null;
-    for (const deadline = Date.now() + 60_000; Date.now() < deadline;) {
+    for (const bootDeadline = Math.min(deadline, Date.now() + 60_000); Date.now() < bootDeadline;) {
+      checkDeadline();
       const status = await page.evaluate(() => { const api = window.__trioevoClipControl; return api ? { ready: api.isReady(), error: api.getError() } : { ready: false, error: null }; }).catch(() => ({ ready: false, error: null }));
       if (status.error) { bootError = status.error; break; }
       if (status.ready) { ready = true; break; }
@@ -217,9 +247,11 @@ export async function renderClipJob(job) {
       '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
       '-r', String(vp.fps), '-movflags', '+faststart', rawVideoPath,
     ], 'pipe', 'ffmpeg video encode failed');
+    activeFfmpeg = ffmpegProc;
 
     const cdp = await context.newCDPSession(page);
     for (let f = 0; f < totalFrames; f++) {
+      if (f % 15 === 0) checkDeadline();
       const tMs = f * stepMs, isTransition = transitionFrames.has(f);
       if (f > 0) await page.clock.runFor(stepMs);
       await page.evaluate(([now, step, deep]) => window.__clipStep(now, step, deep), [tMs, stepMs, isTransition]);
@@ -228,26 +260,44 @@ export async function renderClipJob(job) {
         await page.evaluate(([now, step]) => window.__clipStep(now, step, true), [tMs, stepMs]);
       }
       const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 94, fromSurface: true });
-      if (!ffmpegProc.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise((r) => ffmpegProc.stdin.once('drain', r));
+      if (ffmpegProc.killed || ffmpegProc.exitCode !== null) throw new Error('ffmpeg exited unexpectedly during frame capture.');
+      if (!ffmpegProc.stdin.write(Buffer.from(shot.data, 'base64'))) {
+        await new Promise((r, rej) => {
+          const onDrain = () => { ffmpegProc.off('close', onEarlyClose); r(); };
+          const onEarlyClose = () => { ffmpegProc.stdin.off('drain', onDrain); rej(new Error('ffmpeg closed pipe during encode.')); };
+          ffmpegProc.stdin.once('drain', onDrain);
+          ffmpegProc.once('close', onEarlyClose);
+        });
+      }
     }
     ffmpegProc.stdin.end();
     await ffmpegDone;
+    activeFfmpeg = null;
+    checkDeadline();
 
     const wavBase64 = await page.evaluate(() => window.__trioevoClipControl?.renderAudioWavBase64());
     const hasAudio = typeof wavBase64 === 'string' && wavBase64.length > 64;
     if (hasAudio) {
       fs.writeFileSync(wavPath, Buffer.from(wavBase64, 'base64'));
-      await spawnFfmpeg([
+      const mux = spawnFfmpeg([
         '-y', '-i', rawVideoPath, '-i', wavPath, '-c:v', 'copy',
         '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-shortest', '-movflags', '+faststart', finalVideoPath,
-      ], 'ignore', 'ffmpeg exited with code').done;
+      ], 'ignore', 'ffmpeg audio mux failed');
+      activeFfmpeg = mux.proc;
+      await mux.done;
+      activeFfmpeg = null;
     } else fs.copyFileSync(rawVideoPath, finalVideoPath);
 
     return {
       buffer: fs.readFileSync(finalVideoPath), width: vp.outputWidth, height: vp.outputHeight,
       fps: vp.fps, format: vp.format, durationMs: totalDurationMs, frames: totalFrames, hasAudio, renderMs: Date.now() - startedAt,
     };
+  } catch (err) {
+    if (timedOut) throw new Error(`Clip render timed out after ${Math.round(timeoutMs / 1000)}s.`);
+    throw err;
   } finally {
+    clearTimeout(hardTimer);
+    killProcSafe(activeFfmpeg);
     await context.close().catch(() => {});
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

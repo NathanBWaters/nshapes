@@ -64,6 +64,15 @@ function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
   return next;
 }
 
+interface CachedWardrobeSnapshot {
+  raw: string | undefined;
+  loadouts: CharacterWardrobeMap;
+  unlocked: Set<WardrobeAssetKey>;
+  unseen: Set<WardrobeAssetKey>;
+}
+
+let cachedSnapshot: CachedWardrobeSnapshot | null = null;
+
 function readRawStorage(): string | undefined {
   try {
     const val = storage.getString(WARDROBE_STORAGE_KEY);
@@ -76,13 +85,17 @@ function readRawStorage(): string | undefined {
 }
 
 function writeRawStorage(serialized: string): void {
-  try { storage.set(WARDROBE_STORAGE_KEY, serialized); } catch { /* ignore quota */ }
+  try {
+    storage.set(WARDROBE_STORAGE_KEY, serialized);
+    return;
+  } catch { /* fall back to localStorage only when primary storage fails */ }
   if (typeof window !== 'undefined' && window.localStorage) {
     try { window.localStorage.setItem(WARDROBE_STORAGE_KEY, serialized); } catch { /* ignore web storage */ }
   }
 }
 
 function clearRawStorage(): void {
+  cachedSnapshot = null;
   safeStorageRemove(storage, WARDROBE_STORAGE_KEY);
   if (typeof window !== 'undefined' && window.localStorage) {
     try { window.localStorage.removeItem(WARDROBE_STORAGE_KEY); } catch { /* ignore web storage */ }
@@ -137,15 +150,58 @@ function normalizeUnseenAssetSet(rawList: unknown, unlockedSet: ReadonlySet<Ward
   return set;
 }
 
-function readPersistedPayloadMeta(): { unlockedRaw: unknown; unseenRaw: unknown } {
-  const raw = readRawStorage();
-  if (!raw) return { unlockedRaw: undefined, unseenRaw: undefined };
-  try {
-    const parsed = JSON.parse(raw) as Partial<PersistedWardrobePayload>;
-    return { unlockedRaw: parsed?.unlockedAssets, unseenRaw: parsed?.unseenUnlockedAssets };
-  } catch {
-    return { unlockedRaw: undefined, unseenRaw: undefined };
+function parseSnapshotFromRaw(raw: string | undefined): CachedWardrobeSnapshot {
+  const loadouts = createDefaultWardrobeMap();
+  if (!raw) {
+    return {
+      raw,
+      loadouts,
+      unlocked: normalizeUnlockedAssetSet(undefined, loadouts),
+      unseen: new Set<WardrobeAssetKey>(),
+    };
   }
+  try {
+    const parsed = JSON.parse(raw) as Partial<PersistedWardrobePayload> & Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') {
+      return {
+        raw,
+        loadouts,
+        unlocked: normalizeUnlockedAssetSet(undefined, loadouts),
+        unseen: new Set<WardrobeAssetKey>(),
+      };
+    }
+    const source = parsed.loadouts && typeof parsed.loadouts === 'object' ? (parsed.loadouts as Record<string, unknown>) : parsed;
+    for (const id of RIG_CHARACTER_IDS) {
+      if (source[id] && typeof source[id] === 'object' && !Array.isArray(source[id])) {
+        loadouts[id] = normalizeLoadout(source[id]);
+      }
+    }
+    for (const [rawKey, rawVal] of Object.entries(source)) {
+      if (!rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) continue;
+      if ((RIG_CHARACTER_IDS as readonly string[]).includes(rawKey)) continue;
+      const migratedId = resolveRigCharacterId(rawKey);
+      if (!migratedId) continue;
+      const candidate = normalizeLoadout(rawVal);
+      if (isLoadoutEmpty(loadouts[migratedId]) && !isLoadoutEmpty(candidate)) loadouts[migratedId] = candidate;
+    }
+    const unlocked = normalizeUnlockedAssetSet(parsed.unlockedAssets, loadouts);
+    const unseen = normalizeUnseenAssetSet(parsed.unseenUnlockedAssets, unlocked);
+    return { raw, loadouts, unlocked, unseen };
+  } catch {
+    return {
+      raw,
+      loadouts,
+      unlocked: normalizeUnlockedAssetSet(undefined, loadouts),
+      unseen: new Set<WardrobeAssetKey>(),
+    };
+  }
+}
+
+function getCachedSnapshot(): CachedWardrobeSnapshot {
+  const raw = readRawStorage();
+  if (cachedSnapshot && cachedSnapshot.raw === raw) return cachedSnapshot;
+  cachedSnapshot = parseSnapshotFromRaw(raw);
+  return cachedSnapshot;
 }
 
 function persistPayload(
@@ -159,18 +215,22 @@ function persistPayload(
     unlockedAssets: [...unlockedSet],
     unseenUnlockedAssets: [...unseenSet],
   };
-  writeRawStorage(JSON.stringify(payload));
+  const serialized = JSON.stringify(payload);
+  writeRawStorage(serialized);
+  cachedSnapshot = {
+    raw: serialized,
+    loadouts: cloneMap(loadouts),
+    unlocked: new Set(unlockedSet),
+    unseen: new Set(unseenSet),
+  };
 }
 
 export function loadUnlockedWardrobeAssets(): Set<WardrobeAssetKey> {
-  return normalizeUnlockedAssetSet(readPersistedPayloadMeta().unlockedRaw, loadWardrobeMap());
+  return new Set(getCachedSnapshot().unlocked);
 }
 
 export function loadUnseenWardrobeAssets(): Set<WardrobeAssetKey> {
-  const map = loadWardrobeMap();
-  const meta = readPersistedPayloadMeta();
-  const unlocked = normalizeUnlockedAssetSet(meta.unlockedRaw, map);
-  return normalizeUnseenAssetSet(meta.unseenRaw, unlocked);
+  return new Set(getCachedSnapshot().unseen);
 }
 
 export function saveWardrobeState(
@@ -179,13 +239,13 @@ export function saveWardrobeState(
   unseen?: ReadonlySet<WardrobeAssetKey> | readonly WardrobeAssetKey[]
 ): void {
   const clean = cloneMap(map);
-  const meta = readPersistedPayloadMeta();
+  const snap = getCachedSnapshot();
   const resolvedSet = normalizeUnlockedAssetSet(
-    unlocked !== undefined ? (Array.isArray(unlocked) ? unlocked : [...unlocked]) : meta.unlockedRaw,
+    unlocked !== undefined ? (Array.isArray(unlocked) ? unlocked : [...unlocked]) : [...snap.unlocked],
     clean
   );
   const resolvedUnseen = normalizeUnseenAssetSet(
-    unseen !== undefined ? (Array.isArray(unseen) ? unseen : [...unseen]) : meta.unseenRaw,
+    unseen !== undefined ? (Array.isArray(unseen) ? unseen : [...unseen]) : [...snap.unseen],
     resolvedSet
   );
   persistPayload(clean, resolvedSet, resolvedUnseen);
@@ -195,38 +255,14 @@ export function saveWardrobeState(
 }
 
 export function loadWardrobeMap(): CharacterWardrobeMap {
-  const fallback = createDefaultWardrobeMap();
-  const raw = readRawStorage();
-  if (!raw) return fallback;
-  try {
-    const parsed = JSON.parse(raw) as Partial<PersistedWardrobePayload> & Record<string, unknown>;
-    if (!parsed || typeof parsed !== 'object') return fallback;
-    const source = parsed.loadouts && typeof parsed.loadouts === 'object' ? (parsed.loadouts as Record<string, unknown>) : parsed;
-
-    for (const id of RIG_CHARACTER_IDS) {
-      if (source[id] && typeof source[id] === 'object' && !Array.isArray(source[id])) {
-        fallback[id] = normalizeLoadout(source[id]);
-      }
-    }
-    for (const [rawKey, rawVal] of Object.entries(source)) {
-      if (!rawVal || typeof rawVal !== 'object' || Array.isArray(rawVal)) continue;
-      if ((RIG_CHARACTER_IDS as readonly string[]).includes(rawKey)) continue;
-      const migratedId = resolveRigCharacterId(rawKey);
-      if (!migratedId) continue;
-      const candidate = normalizeLoadout(rawVal);
-      if (isLoadoutEmpty(fallback[migratedId]) && !isLoadoutEmpty(candidate)) fallback[migratedId] = candidate;
-    }
-    return fallback;
-  } catch {
-    return fallback;
-  }
+  return cloneMap(getCachedSnapshot().loadouts);
 }
 
 export function saveWardrobeMap(map: CharacterWardrobeMap): void {
   const clean = cloneMap(map);
-  const meta = readPersistedPayloadMeta();
-  const unlockedSet = normalizeUnlockedAssetSet(meta.unlockedRaw, clean);
-  const unseenSet = normalizeUnseenAssetSet(meta.unseenRaw, unlockedSet);
+  const snap = getCachedSnapshot();
+  const unlockedSet = normalizeUnlockedAssetSet([...snap.unlocked], clean);
+  const unseenSet = normalizeUnseenAssetSet([...snap.unseen], unlockedSet);
   persistPayload(clean, unlockedSet, unseenSet);
   notifyAll(listeners, cloneMap(clean));
 }
@@ -462,33 +498,30 @@ export const WardrobeStorage = {
 
   getUnlockedAssets: (): Set<WardrobeAssetKey> => loadUnlockedWardrobeAssets(),
   getUnseenAssets: (): Set<WardrobeAssetKey> => loadUnseenWardrobeAssets(),
-  isAssetNew: (key: WardrobeAssetKey): boolean => loadUnseenWardrobeAssets().has(key),
+  isAssetNew: (key: WardrobeAssetKey): boolean => getCachedSnapshot().unseen.has(key),
   markAssetSeen: (key: WardrobeAssetKey): void => WardrobeStorage.markAssetsSeen([key]),
   markAssetsSeen: (keys: readonly WardrobeAssetKey[]): void => {
     if (!keys || keys.length === 0) return;
-    const currentMap = loadWardrobeMap();
-    const meta = readPersistedPayloadMeta();
-    const unlockedSet = normalizeUnlockedAssetSet(meta.unlockedRaw, currentMap);
-    const unseenSet = normalizeUnseenAssetSet(meta.unseenRaw, unlockedSet);
+    const snap = getCachedSnapshot();
+    const unseenSet = new Set(snap.unseen);
     let changed = false;
     for (const key of keys) if (unseenSet.delete(key)) changed = true;
     if (!changed) return;
-    persistPayload(cloneMap(currentMap), unlockedSet, unseenSet);
+    persistPayload(cloneMap(snap.loadouts), snap.unlocked, unseenSet);
     notifyAll(unseenListeners, new Set(unseenSet));
   },
 
-  isAssetUnlocked: (key: WardrobeAssetKey): boolean => loadUnlockedWardrobeAssets().has(key),
-  isCosmeticUnlocked: (cosmeticId: string): boolean => loadUnlockedWardrobeAssets().has(cosmeticAssetKey(cosmeticId)),
+  isAssetUnlocked: (key: WardrobeAssetKey): boolean => getCachedSnapshot().unlocked.has(key),
+  isCosmeticUnlocked: (cosmeticId: string): boolean => getCachedSnapshot().unlocked.has(cosmeticAssetKey(cosmeticId)),
   isEyeStyleUnlocked: (eyeStyleId: EyeStyleSelection): boolean =>
-    eyeStyleId === 'default' || loadUnlockedWardrobeAssets().has(eyeAssetKey(eyeStyleId)),
-  isEmoteUnlocked: (emoteId: string): boolean => loadUnlockedWardrobeAssets().has(emoteAssetKey(emoteId)),
+    eyeStyleId === 'default' || getCachedSnapshot().unlocked.has(eyeAssetKey(eyeStyleId)),
+  isEmoteUnlocked: (emoteId: string): boolean => getCachedSnapshot().unlocked.has(emoteAssetKey(emoteId)),
 
   unlockAssets: (keys: readonly WardrobeAssetKey[], options?: { silent?: boolean }): WardrobeAssetKey[] => {
     if (!keys || keys.length === 0) return [];
-    const currentMap = loadWardrobeMap();
-    const meta = readPersistedPayloadMeta();
-    const currentSet = normalizeUnlockedAssetSet(meta.unlockedRaw, currentMap);
-    const unseenSet = normalizeUnseenAssetSet(meta.unseenRaw, currentSet);
+    const snap = getCachedSnapshot();
+    const currentSet = new Set(snap.unlocked);
+    const unseenSet = new Set(snap.unseen);
     const newlyUnlocked: WardrobeAssetKey[] = [];
     let unseenChanged = false;
     for (const rawKey of keys) {
@@ -501,7 +534,7 @@ export const WardrobeStorage = {
       newlyUnlocked.push(rawKey);
     }
     if (newlyUnlocked.length === 0) return [];
-    persistPayload(cloneMap(currentMap), currentSet, unseenSet);
+    persistPayload(cloneMap(snap.loadouts), currentSet, unseenSet);
     notifyAll(unlockListeners, new Set(currentSet));
     if (unseenChanged) notifyAll(unseenListeners, new Set(unseenSet));
     return newlyUnlocked;

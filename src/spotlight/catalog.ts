@@ -106,7 +106,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
       'Stuck on the board? Tap this lightbulb anytime to highlight a full 3-card match!', { mood: 'curious', ctaLabel: 'Good to know!', cutout: PILL })),
   combat('combat_sacrifice_redraw', 84, 'Swap Clogged Cards (SWAP 1♥)', 'Explains the red SWAP 1♥ button introduced on 2-6 to clear clogged boards.',
     step('sacrifice-btn', 'combat:sacrifice-btn', 'NEW BUTTON', 'lorc/recycle', 'Swap Clogged Cards (SWAP 1♥)',
-      'Board clogged? With 2+ Hearts, tap SWAP 1♥ to spend 1 Heart, deal 3 fresh cards, and blast the foe!', { mood: 'curious', cutout: PILL })),
+      'Board clogged? With 2+ Hearts, tap SWAP 1♥ twice to spend 1 Heart, deal 3 fresh cards, and blast the foe!', { mood: 'curious', cutout: PILL })),
   combat('combat_score_equation', 75, 'Damage Equation Bar', 'Tells new players what the Damage Bar shows without opening the busy detail modal.',
     step('score-bar', 'combat:score-bar', 'DAMAGE BAR', 'lorc/crossed-swords', 'Your Damage Bar',
       'Your match plus any Bomb or weapon blasts add up right here so you see the total damage!', { cutout: R10 })),

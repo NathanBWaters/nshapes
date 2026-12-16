@@ -94,15 +94,14 @@ const SpireEvent: React.FC<Props> = ({
                   const isCoopHoard = isCoopEvent && `${def.id}:${opt.id}` === 'sleeping_hoard:wake';
                   const displayLabel = isCoopHoard ? 'Raid the Hoard!' : opt.label;
                   const displayDetail = isCoopHoard
-                    ? run.hearts <= 1
-                      ? 'Dash past the stirring Guardian for +90 coins & a Level 2 weapon draft!'
-                      : 'Take 1 ♥ recoil → Draft a Level 2 weapon & grab +110 coins!'
+                    ? 'Take 1 ♥ recoil → Draft a Level 2 weapon & grab +110 coins!'
                     : opt.detail;
+                  const effectiveMinHearts = isCoopHoard ? 2 : opt.minHearts;
                   const lockedCoins = opt.minCoins !== undefined && run.coins < opt.minCoins;
-                  const lockedHearts = opt.minHearts !== undefined && run.hearts < opt.minHearts;
+                  const lockedHearts = effectiveMinHearts !== undefined && run.hearts < effectiveMinHearts;
                   const lockedWeapon = Boolean(opt.needsWeapon) && held.length === 0;
                   const disabled = lockedCoins || lockedHearts || lockedWeapon;
-                  const lockNote = lockedCoins ? `Needs ${opt.minCoins} coins` : lockedHearts ? `Needs ${opt.minHearts}+ ♥` : lockedWeapon ? 'No upgradeable weapon' : null;
+                  const lockNote = lockedCoins ? `Needs ${opt.minCoins} coins` : lockedHearts ? `Needs ${effectiveMinHearts}+ ♥` : lockedWeapon ? 'No upgradeable weapon' : null;
                   return (
                     <SpireStaggerItem key={opt.id} index={idx} count={def.options.length} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
                       <SpireTactilePressable

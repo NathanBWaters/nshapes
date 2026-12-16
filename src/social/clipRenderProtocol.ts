@@ -52,8 +52,14 @@ export function resolveClipViewport(input: {
 }
 
 export function buildClipCacheKey(
-  replayId: string, vp: Pick<ResolvedClipViewport, 'format' | 'outputWidth' | 'outputHeight' | 'fps'>,
+  replayId: string,
+  vp: Pick<ResolvedClipViewport, 'format' | 'outputWidth' | 'outputHeight' | 'fps'>,
+  contentHash?: string,
 ): string {
-  const safeId = replayId.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase() || 'CLIP';
-  return `clip-v2-${safeId}-${vp.format}-${vp.outputWidth}x${vp.outputHeight}-${vp.fps}fps.mp4`;
+  const safeId = replayId.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase().slice(0, 24) || 'CLIP';
+  const safeHash = contentHash?.trim()
+    ? contentHash.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)
+    : '';
+  const keyPart = safeHash ? `${safeId}-${safeHash}` : safeId;
+  return `clip-v2-${keyPart}-${vp.format}-${vp.outputWidth}x${vp.outputHeight}-${vp.fps}fps.mp4`;
 }

@@ -513,12 +513,12 @@ describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
     };
     const view = render(el(Probe));
     try {
-      client.connect('FOX7');
+      client.connect('K7NP');
       const ws = MockCoopWebSocket.instances[0];
       act(() => {
         ws.simulateOpen();
         const snap = makeCoopRoomSnapshot({
-          code: 'FOX7', phase: 'fight', seq: 1,
+          code: 'K7NP', phase: 'fight', seq: 1,
           fight: makeCoopFightSnapshot({ fightId: 'f-once', bossHp: 500, bossMaxHp: 500, damageByPlayer: {}, setsByPlayer: {} }),
         });
         ws.onmessage?.({ data: JSON.stringify({ type: 'SNAPSHOT', snapshot: snap, yourPlayerId: 'p1', sessionToken: 'tok-1' }) });

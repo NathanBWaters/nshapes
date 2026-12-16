@@ -17,6 +17,7 @@ import { isMapKeyClaimed, mapKeyOnLevel, readyMapKeys } from './data/mapKeys';
 import { levelFoe } from './data/foes';
 import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
+import { LOSS_STREAK_ASSIST_STEPS, STUCK_NUDGE_LOSS_THRESHOLD } from './data/relief';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
 import { COACH_KEYS, isLevelCleared } from './progress';
@@ -191,11 +192,26 @@ export const explainInvalidPick = (cards: readonly Card[], attributes: readonly 
 export const THIRD_WORLD_INTRO_ASSIST_STEPS: readonly number[] = [28];
 export const MAX_LEVEL_1_4_ASSISTS = 2;
 
-export const assistCapFor = (level: LevelDef): number | null =>
-  level.rules.sandbox ? 0 : level.id === '1-4' ? MAX_LEVEL_1_4_ASSISTS : level.biome === 'meadow' && level.rules.attributes.length <= 2 ? null : 0;
-export const assistStepsFor = (level: LevelDef, _consecutiveLosses = 0): readonly number[] | null =>
-  level.rules.sandbox ? null : level.id === MAIN_LEVELS[0].id ? ASSIST_RULES.firstLevel
-    : level.biome === 'meadow' && level.rules.attributes.length <= 2 ? ASSIST_RULES.twoTraits : [];
+export const assistCapFor = (level: LevelDef, consecutiveLosses = 0): number | null =>
+  level.rules.sandbox
+    ? 0
+    : level.id === '1-4'
+      ? MAX_LEVEL_1_4_ASSISTS
+      : level.biome === 'meadow' && level.rules.attributes.length <= 2
+        ? null
+        : worldNumber(level.biome) >= 3 && consecutiveLosses >= STUCK_NUDGE_LOSS_THRESHOLD
+          ? null
+          : 0;
+export const assistStepsFor = (level: LevelDef, consecutiveLosses = 0): readonly number[] | null =>
+  level.rules.sandbox
+    ? null
+    : level.id === MAIN_LEVELS[0].id
+      ? ASSIST_RULES.firstLevel
+      : level.biome === 'meadow' && level.rules.attributes.length <= 2
+        ? ASSIST_RULES.twoTraits
+        : worldNumber(level.biome) >= 3 && consecutiveLosses >= STUCK_NUDGE_LOSS_THRESHOLD
+          ? LOSS_STREAK_ASSIST_STEPS
+          : [];
 export const assistCardsFor = (level: LevelDef, quietMs: number, consecutiveLosses = 0): number => {
   const steps = assistStepsFor(level, consecutiveLosses);
   return steps?.length ? steps.filter(s => quietMs >= s * 1000).length : 0;
@@ -287,7 +303,7 @@ export const computeLiveGuidance = (
   const first = run.level.id === MAIN_LEVELS[0].id;
   const idx = mainIndexOf(run.level);
   const quietMs = run.elapsedMs - run.lastMatchAtMs;
-  const cap = assistCapFor(run.level);
+  const cap = assistCapFor(run.level, consecutiveLosses);
   const assistCapped = cap !== null && assistsUsed >= cap;
   const assist = noAssist || assistCapped ? 0 : assistCardsFor(run.level, quietMs, consecutiveLosses);
   const surgeNudgeDue = Boolean(run.surge?.active) && !noAssist && surgeGuidedCount < 2 && SURGE_RULES.surgeMs - run.surge!.msLeft >= 5000 && quietMs >= 5000;
@@ -477,7 +493,7 @@ export const foeMidFightBark = (run: RunState): { key: string; text: string } | 
   if (run.status !== 'playing' || run.level.rules.sandbox || (!run.level.isBoss && run.foe.tier < 3)) return null;
   const share = run.foeMaxHp > 0 ? run.foeHp / run.foeMaxHp : 1;
   return run.foeHp > 0 && share <= 0.5
-    ? { key: `foe-half-${run.wave}`, text: run.level.isBoss ? 'Not bad… now feel my full power!' : 'Hold still, pesky critter!' }
+    ? { key: `foe-half-${run.wave}`, text: run.level.isBoss ? 'Not bad… now feel my full power!' : 'Hold still, pesky Earthling!' }
     : null;
 };
 

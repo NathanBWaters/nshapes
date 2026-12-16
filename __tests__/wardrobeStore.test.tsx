@@ -214,7 +214,7 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       expect(hidden.queryByTestId('style-store-modal')).toBeNull();
       hidden.unmount();
 
-      const view = render(wrap(<StyleStoreModal visible onClose={onClose} initialCharacter="orange_tabby" />));
+      const view = render(wrap(<StyleStoreModal visible onClose={onClose} initialCharacter="orange_tabby" unlockedFighters={['Orange Tabby', 'Panda']} />));
       expect([Boolean(view.getByTestId('style-store-modal')), Boolean(view.getByTestId('style-store-free-banner')), Boolean(view.getByText('EARN BY PLAYING')), Boolean(view.getByText('0/6 WORN'))]).toEqual([true, true, true, true]);
 
       const firstHat = HATS[0];

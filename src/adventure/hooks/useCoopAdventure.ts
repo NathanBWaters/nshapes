@@ -4,9 +4,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
-import type { CoopCombatSession, LevelDef, RunState } from '@/adventure/types';
+import type { CoopCombatSession, LevelDef, RunReliefOptions, RunState } from '@/adventure/types';
 import { foeDisplay } from '@/adventure/data/foes';
 import { resolveParrySpec } from '@/adventure/data/parry';
+import { FRIENDLY_TAILWIND } from '@/adventure/data/relief';
 import { computeStars } from '@/adventure/engine/run';
 import { levelChallengesOf } from '@/adventure/data/levelChallenges';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
@@ -55,21 +56,29 @@ export const scaleAdventureLevelForCoop = (level: LevelDef, partySize: number, a
 };
 
 export const buildAdventureStartFightPayload = (
-  level: LevelDef, roomCode: string, partySize: number, opts?: { fightId?: string; timerSec?: number },
+  level: LevelDef, roomCode: string, partySize: number, opts?: { fightId?: string; timerSec?: number; relief?: RunReliefOptions },
 ): Omit<Extract<CoopClientMessage, { type: 'START_FIGHT' }>, 'type'> => {
   const scaled = scaleAdventureLevelForCoop(level, clampCoopPartySize(partySize));
-  const waveMaxHps = scaled.foes.map(f => Math.max(1, Math.round(f.hp)));
+  const relief = opts?.relief;
+  const foeHpScale = typeof relief?.foeHpScale === 'number' && Number.isFinite(relief.foeHpScale) && relief.foeHpScale > 0 ? relief.foeHpScale : 1;
+  const timerScale = typeof relief?.timerScale === 'number' && Number.isFinite(relief.timerScale) && relief.timerScale > 0 ? relief.timerScale : 1;
+  const parryWindupScale = typeof relief?.parryWindupScale === 'number' && Number.isFinite(relief.parryWindupScale) && relief.parryWindupScale > 0 ? relief.parryWindupScale : 1;
+  const waveMaxHps = scaled.foes.map(f => Math.max(1, Math.round(f.hp * foeHpScale)));
   const waveFoeNames = scaled.foes.map(f => foeDisplay(f).name);
   const moveOnly = typeof level.rules.moves === 'number' && level.rules.moves > 0 && typeof level.rules.timer !== 'number';
   const parry = resolveParrySpec(level, level.foes[0]);
+  const rawTimer = opts?.timerSec ?? (typeof level.rules.timer === 'number' ? level.rules.timer * timerScale : 90 * timerScale);
+  const rawMoves = typeof level.rules.moves === 'number' && level.rules.moves > 0
+    ? Math.round(level.rules.moves * (relief?.tailwindActive ? FRIENDLY_TAILWIND.moveScale : 1))
+    : undefined;
   return {
     fightId: opts?.fightId ?? `adv-${roomCode}-${level.id}-${Date.now()}`,
     nodeId: level.id, levelId: level.id, foeName: waveFoeNames[0] ?? level.name,
     bossMaxHp: waveMaxHps[0] ?? 100, totalWaves: Math.max(1, scaled.foes.length),
     waveMaxHps, waveFoeNames,
-    timerSec: moveOnly ? 0 : Math.max(0, Math.round(opts?.timerSec ?? level.rules.timer ?? 90)),
-    ...(typeof level.rules.moves === 'number' && level.rules.moves > 0 ? { moveLimit: Math.round(level.rules.moves) } : {}),
-    ...(parry ? { parryCooldownMs: parry.cooldownMs, parryWindupMs: parry.windupMs } : {}),
+    timerSec: moveOnly ? 0 : Math.max(0, Math.round(rawTimer)),
+    ...(rawMoves !== undefined ? { moveLimit: rawMoves } : {}),
+    ...(parry ? { parryCooldownMs: parry.cooldownMs, parryWindupMs: Math.round(parry.windupMs * parryWindupScale) } : {}),
   };
 };
 
@@ -108,7 +117,8 @@ export interface UseCoopAdventureResult {
   createRoom: () => Promise<void>; joinRoom: (code: string) => void; leaveRoom: () => void;
   kickPlayer: (playerId: string) => void; clearError: () => void;
   reconnectRoom: () => void; toggleReady: () => void; selectLevel: (levelId: string, openPreview?: boolean) => void;
-  startFight: (level: LevelDef, opts?: { timerSec?: number }) => void; returnToMap: () => void;
+  startFight: (level: LevelDef, opts?: { timerSec?: number; relief?: RunReliefOptions }) => void; returnToMap: () => void;
+  leaveFight: () => void;
   syncFighterAndWardrobe: (fighter: CharacterName, wardrobe?: WardrobeLoadout) => void;
   reportMovesExhausted: (movesUsed?: number) => void;
   submitFightBreakdown: (fightRun: RunState, level: LevelDef) => void;
@@ -142,6 +152,10 @@ export const useCoopAdventure = ({
   const lastPreviewedSelectionRef = useRef<string | null>(null);
   const lastLobbySyncHashRef = useRef<string | null>(null);
   const autoJoinedCodeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    sessionStore.sweepExpired();
+  }, []);
 
   const recordFinishedFightComparison = useCallback((fight: CoopFightSnapshot, players: readonly CoopPlayerInfo[], localPid: string) => {
     if (players.length) setLastFightComparison(buildAdventureFightComparison(fight, players, localPid));
@@ -315,7 +329,7 @@ export const useCoopAdventure = ({
 
   const joinRoom = useCallback((rawCode: string) => {
     const normalized = normalizeCoopRoomCode(rawCode);
-    if (!normalized) { setErrorMessage('Enter a valid 4-character room code.'); return; }
+    if (!normalized) { setErrorMessage('Enter a valid 4-character room code (no 0, 1, I, or O).'); return; }
     setErrorMessage(null);
     const stored = sessionStore.load(normalized);
     disposeClient();
@@ -419,7 +433,7 @@ export const useCoopAdventure = ({
   }, [clientRef, snapshotRef]);
 
   const selectLevel = useCallback((levelId: string, openPreview = true) => { clientRef.current?.selectAdventureLevel?.(levelId, { openPreview }); }, [clientRef]);
-  const startFight = useCallback((level: LevelDef, opts?: { timerSec?: number }) => {
+  const startFight = useCallback((level: LevelDef, opts?: { timerSec?: number; relief?: RunReliefOptions }) => {
     const client = clientRef.current;
     const snap = snapshotRef.current;
     if (!client || !snap) return;
@@ -429,6 +443,12 @@ export const useCoopAdventure = ({
     client.startFight(buildAdventureStartFightPayload(level, snap.code, activeCount, opts));
   }, [clientRef, snapshotRef]);
   const returnToMap = useCallback(() => { clientRef.current?.returnToAdventureMap?.(); }, [clientRef]);
+  const leaveFight = useCallback(() => {
+    setOptimisticMovesExhausted(false);
+    setInboundEvents([]);
+    setGiftCharge(0);
+    clientRef.current?.leaveFight?.();
+  }, [clientRef, setGiftCharge, setInboundEvents]);
   const reportMovesExhausted = useCallback((movesUsed?: number) => { setOptimisticMovesExhausted(true); clientRef.current?.reportMovesExhausted?.(movesUsed); }, [clientRef]);
 
   const submitFightBreakdown = useCallback((fightRun: RunState, level: LevelDef) => {
@@ -484,6 +504,6 @@ export const useCoopAdventure = ({
     spectatingFight, localMovesExhausted, movesExhaustedByPlayer, partySize, hpMultiplier: partySize,
     canStartFight, allGuestsReady, readyCount, connectedCount, activeFight, lastFightComparison, lastFightBreakdowns,
     combatSession, createRoom, joinRoom, leaveRoom, kickPlayer, clearError, reconnectRoom, toggleReady, selectLevel, startFight,
-    returnToMap, syncFighterAndWardrobe, reportMovesExhausted, submitFightBreakdown,
+    returnToMap, leaveFight, syncFighterAndWardrobe, reportMovesExhausted, submitFightBreakdown,
   };
 };

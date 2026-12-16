@@ -15,6 +15,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
 import { FIGHTER_RESCUE_BADGES, getFighter } from '../data/fighters';
 import { FIGHTER_TUTORIALS } from '../fighterTutorials';
@@ -32,6 +33,7 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winW > winH && winH <= 440;
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const actionFiredRef = useRef(false);
   const lastFighterRef = useRef<CharacterName | null>(fighter);
   if (fighter) lastFighterRef.current = fighter;
@@ -62,6 +64,9 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
   const def = getFighter(activeFighter);
   const meta = FIGHTER_TUTORIALS[activeFighter];
   const badge = FIGHTER_RESCUE_BADGES[activeFighter];
+  const scaled11 = scaleText(11, textScale);
+  const titleFontSize = scaleText(isShortLandscape ? 16 : 19, textScale);
+  const pitchFontSize = scaleText(isShortLandscape ? 11.5 : 12.5, textScale);
 
   return (
     <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={handleSkip}>
@@ -93,11 +98,11 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
                   </View>
                   <View style={st.headerCopy}>
                     <View style={st.eyebrowRow}>
-                      <View style={st.eyebrowPill}><Text style={st.eyebrowText}>PRACTICE DRILL</Text></View>
-                      {badge && <View style={st.rolePill}><Text style={st.roleText}>{badge}</Text></View>}
+                      <View style={st.eyebrowPill}><Text style={[st.eyebrowText, { fontSize: scaled11 }]}>PRACTICE DRILL</Text></View>
+                      {badge && <View style={st.rolePill}><Text style={[st.roleText, { fontSize: scaled11 }]}>{badge}</Text></View>}
                     </View>
-                    <Text style={[st.title, isShortLandscape && st.titleShortLand]}>Try {def.name}&apos;s Mechanics?</Text>
-                    <Text style={[st.pitch, isShortLandscape && st.pitchShortLand]}>{meta.shortPitch}</Text>
+                    <Text style={[st.title, isShortLandscape && st.titleShortLand, { fontSize: titleFontSize, lineHeight: Math.round(titleFontSize * 1.2) }]}>Try {def.name}&apos;s Mechanics?</Text>
+                    <Text style={[st.pitch, isShortLandscape && st.pitchShortLand, { fontSize: pitchFontSize, lineHeight: Math.round(pitchFontSize * 1.35) }]}>{meta.shortPitch}</Text>
                   </View>
                 </View>
 
@@ -123,11 +128,11 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
                     accessibilityLabel="Skip tutorial for now"
                     style={[st.skipBtn, isShortLandscape && st.skipBtnShortLand]}
                   >
-                    <Text style={st.skipText}>Skip for now</Text>
+                    <Text style={[st.skipText, { fontSize: scaleText(13.5, textScale) }]}>Skip for now</Text>
                   </TouchableOpacity>
                 </View>
                 {!isShortLandscape && (
-                  <Text style={st.replayNote}>You can replay any fighter&apos;s tutorial anytime in Camp.</Text>
+                  <Text style={[st.replayNote, { fontSize: scaled11 }]}>You can replay any fighter&apos;s tutorial anytime in Camp.</Text>
                 )}
               </ScrollView>
             </Animated.View>
@@ -159,9 +164,9 @@ const st = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 0, gap: 4 },
   eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
   eyebrowPill: { backgroundColor: PAPER.teal, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
-  eyebrowText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.cream },
+  eyebrowText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: PAPER.cream },
   rolePill: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: PAPER.borderWarm, paddingHorizontal: 7, paddingVertical: 2 },
-  roleText: { fontSize: 9.5, fontWeight: '800', color: PAPER.ink },
+  roleText: { fontSize: 11, fontWeight: '800', color: PAPER.ink },
   title: { fontFamily: DISPLAY_FONT, fontSize: 19, lineHeight: 22, fontWeight: '900', color: PAPER.ink },
   titleShortLand: { fontSize: 16, lineHeight: 19 },
   pitch: { fontSize: 12.5, lineHeight: 17, fontWeight: '600', color: PAPER.inkMuted },

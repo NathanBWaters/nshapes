@@ -24,6 +24,7 @@ import { buildSpireWeaponBuilds, SPIRE_FIGHT_FEATURES } from '../spire/engine/br
 import { formatBigNumber, formatMultiplier } from '../utils/bigNumber';
 import { normalizeFighterName } from '../utils/fighterMigration';
 import { isValidCombination } from '../utils/gameUtils';
+import { safeDisplayNameForViewer } from '../social/username';
 import { clamp, round1, round2 } from './directorUtils';
 import type { DirectorRecordedMeta, DirectorRenderRequest } from './protocol';
 import type {
@@ -38,8 +39,41 @@ const TRAIT_LABELS: Partial<Record<AttributeName, Record<string, string>>> = {
   shape: { oval: 'Circle', diamond: 'Triangle', squiggle: 'Bolt' }, color: { red: 'Orange', green: 'Blue', purple: 'Pink' },
   shading: { solid: 'Solid', striped: 'Striped', open: 'Open' }, background: { white: 'White', beige: 'Mist', charcoal: 'Charcoal' },
 };
-const FX_BUDGET = { maxBoardSettleMs: 450, maxCascadeMs: 650, shatterMs: 160, vaporiseMs: 160, slackMs: 20 } as const;
-const FX_TIMING = { gridMs: 62.5, flightMs: 240, strikeMs: 80, settleMs: 60, maxSteps: 14, chainLead: 2 } as const;
+type FxTimingConfig = {
+  budget: {
+    maxBoardSettleMs: number; maxCascadeMs: number;
+    ghostBreakMs: { shatter: number; vaporise: number }; ghostSlackMs: number;
+  };
+  timing: { gridMs: number; flightMs: number; strikeMs: number; settleMs: number; maxSteps: number };
+  chainLead: number;
+};
+
+const FALLBACK_FX_CONFIG: FxTimingConfig = {
+  budget: { maxBoardSettleMs: 450, maxCascadeMs: 650, ghostBreakMs: { shatter: 160, vaporise: 160 }, ghostSlackMs: 20 },
+  timing: { gridMs: 62.5, flightMs: 240, strikeMs: 80, settleMs: 60, maxSteps: 14 },
+  chainLead: 2,
+};
+
+function loadFxTimingConfig(): FxTimingConfig {
+  try {
+    // Load canonical FX_BUDGET / FX_TIMING / CHAIN_LEAD from adventure/fx/script when RN modules resolve (Jest/app);
+    // gracefully fall back in pure-Node CLI containers where react-native Flow syntax is absent.
+    const scriptMod = require('../adventure/fx/script') as { FX_BUDGET?: FxTimingConfig['budget']; FX_TIMING?: FxTimingConfig['timing'] };
+    const audioMod = require('../audio/fightAudio') as { CHAIN_LEAD?: number };
+    if (scriptMod?.FX_BUDGET && scriptMod?.FX_TIMING) {
+      return {
+        budget: scriptMod.FX_BUDGET,
+        timing: scriptMod.FX_TIMING,
+        chainLead: typeof audioMod?.CHAIN_LEAD === 'number' ? audioMod.CHAIN_LEAD : FALLBACK_FX_CONFIG.chainLead,
+      };
+    }
+  } catch { /* pure Node tsx runtime without react-native */ }
+  return FALLBACK_FX_CONFIG;
+}
+
+const FX_CFG = loadFxTimingConfig();
+export const DIRECTOR_FX_BUDGET = FX_CFG.budget;
+export const DIRECTOR_FX_TIMING = { ...FX_CFG.timing, chainLead: FX_CFG.chainLead } as const;
 const SOUR_CALLS = ['Off the rope', 'Glass Sword shattered', 'Thorns bite', 'Fuse burnt out', 'The curse spreads', 'Rust'] as const;
 
 const BEAT_ICONS: Record<EvaluatedCascadeBeat['kind'], IconName> = {
@@ -163,25 +197,25 @@ function buildCascadeBeats(
   }
 
   const hasHit = merged.some(isSetHit), steps = merged.filter((e) => takesSlot(e, hasHit)).length;
-  const grid = FX_TIMING.gridMs, flight = Math.max(1, Math.round(FX_TIMING.flightMs / grid)) * grid, lead = merged.find(isLead);
+  const grid = DIRECTOR_FX_TIMING.gridMs, flight = Math.max(1, Math.round(DIRECTOR_FX_TIMING.flightMs / grid)) * grid, lead = merged.find(isLead);
   const dealt = new Set(merged.filter((e) => e.type === 'hit' && e.text).map((e) => `${e.source ?? ''}|${e.text}`));
   const echoesHit = (e: RunEvent) => e.type === 'rule' && dealt.has(`${e.source ?? ''}|${e.text}`);
-  const maxCap = (hasHit ? FX_TIMING.chainLead : 0) + FX_TIMING.maxSteps;
+  const maxCap = (hasHit ? DIRECTOR_FX_TIMING.chainLead : 0) + DIRECTOR_FX_TIMING.maxSteps;
   let maxStepMs = (steps <= 3 ? 2 : steps <= 7 ? 1.5 : 1) * grid;
 
   const planned: { e: RunEvent; slotIdx: number; flies: boolean }[] = [];
-  let scanSlot = hasHit ? FX_TIMING.chainLead : 0, scanTaken = 0;
+  let scanSlot = hasHit ? DIRECTOR_FX_TIMING.chainLead : 0, scanTaken = 0;
   for (const e of merged) {
     const takes = takesSlot(e, hasHit), slotIdx = e === lead ? 0 : Math.min(scanSlot, maxCap), idx = scanTaken;
     if (takes) { scanSlot++; scanTaken++; }
     const flies = FLYING_EVENTS.has(e.type) && !isSour(e) && isContrib(e) && !echoesHit(e);
     if (slotIdx > 0) {
       if (!AMBIENT_EVENTS.has(e.type) && !e.clock) {
-        maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - (flies ? flight : FX_TIMING.strikeMs)) / slotIdx));
+        maxStepMs = Math.min(maxStepMs, Math.max(0, (DIRECTOR_FX_BUDGET.maxCascadeMs - DIRECTOR_FX_TIMING.settleMs - (flies ? flight : DIRECTOR_FX_TIMING.strikeMs)) / slotIdx));
       }
-      if (!(takes && idx >= FX_TIMING.maxSteps) && e !== lead && e.cards?.some(Boolean)) {
-        const clearMs = (e.type === 'laser' ? FX_BUDGET.vaporiseMs : FX_BUDGET.shatterMs) + FX_BUDGET.slackMs;
-        maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxBoardSettleMs - clearMs) / slotIdx));
+      if (!(takes && idx >= DIRECTOR_FX_TIMING.maxSteps) && e !== lead && e.cards?.some(Boolean)) {
+        const clearMs = (e.type === 'laser' ? DIRECTOR_FX_BUDGET.ghostBreakMs.vaporise : DIRECTOR_FX_BUDGET.ghostBreakMs.shatter) + DIRECTOR_FX_BUDGET.ghostSlackMs;
+        maxStepMs = Math.min(maxStepMs, Math.max(0, (DIRECTOR_FX_BUDGET.maxBoardSettleMs - clearMs) / slotIdx));
       }
     }
     if (!echoesHit(e)) planned.push({ e, slotIdx, flies });
@@ -196,7 +230,7 @@ function buildCascadeBeats(
     const amount = kind === 'parry' || kind === 'evo' ? 0 : scaleAmt(e.amount ?? 0);
     const slots = e.slots?.length ? [...e.slots] : e === lead ? [...chosenSlots] : undefined;
     out.push({
-      atMs: Math.round(slotIdx * stepMs), flightMs: Math.round(flies ? flight : FX_TIMING.strikeMs), kind,
+      atMs: Math.round(slotIdx * stepMs), flightMs: Math.round(flies ? flight : DIRECTOR_FX_TIMING.strikeMs), kind,
       sourceLabel: meta.sourceLabel, ...(meta.sourceWeaponId ? { sourceWeaponId: meta.sourceWeaponId } : {}),
       sourceIcon: meta.sourceIcon, amount, ...(slots?.length ? { slots } : {}),
       ...(isFinish && (e === lead || amount > 0) ? { isFinishingBlow: true } : {}),
@@ -622,23 +656,22 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
   const { finalState, rawMoves, manualMatchActions, hintActions } = replayAndCaptureMoves(recording as FightRecording, initialState);
   const recordedMeta: DirectorRecordedMeta | null = request.recordedMeta ?? null;
 
-  const replayedTotal = Math.max(0, finalState.totalDamage), recordedTotal = posFinite(request.stats?.totalDamage);
-  const ratio = recordedTotal > 0 && replayedTotal > 0 ? recordedTotal / replayedTotal : 1;
-  const headlineScaleFactor = ratio >= 1.05 ? ratio : 1;
-  const scaleDmg = (n: number) => Math.round(n * headlineScaleFactor);
+  // Report honest deterministic replay numbers — NEVER inflate every hit by untrusted client stats.totalDamage.
+  const replayedTotal = Math.max(0, finalState.totalDamage);
+  const headlineScaleFactor = 1;
+  const scaleDmg = (n: number) => Math.round(n);
 
-  const won = request.won ?? request.stats?.victory ?? finalState.status === 'won';
-  const stars = request.stars ?? request.stats?.stars ?? (won ? 3 : 0);
-  const clearMs = Math.max(1000, Math.round(request.stats?.clearMs ?? finalState.elapsedMs));
-  const totalDamage = headlineScaleFactor > 1 ? Math.round(recordedTotal) : Math.round(Math.max(replayedTotal, recordedTotal));
-  const totalSets = Math.max(finalState.matches, Math.round(request.stats?.matches ?? 0));
-  const mistakes = request.stats?.mistakes !== undefined ? Math.max(0, Math.round(request.stats.mistakes)) : finalState.mistakes;
-  const parries = Math.max(finalState.parriesLanded, recordedMeta?.parries ?? 0);
-  const perfectParries = Math.max(finalState.perfectParriesLanded, recordedMeta?.perfectParries ?? 0);
-  const evolutionsTriggered = Math.max(finalState.evolutionsTriggered, recordedMeta?.evolutionsTriggered ?? 0);
+  const won = finalState.status === 'won';
+  const stars = won ? Math.max(1, Math.min(25, Math.round(request.stars ?? request.stats?.stars ?? 3))) : 0;
+  const clearMs = Math.max(1000, Math.round(finalState.elapsedMs > 0 ? finalState.elapsedMs : (request.stats?.clearMs ?? 1000)));
+  const totalDamage = Math.round(replayedTotal);
+  const totalSets = finalState.matches;
+  const mistakes = finalState.mistakes;
+  const parries = finalState.parriesLanded;
+  const perfectParries = finalState.perfectParriesLanded;
+  const evolutionsTriggered = finalState.evolutionsTriggered;
 
-  const maxCandidates = rawMoves.length <= 20 ? 16 : rawMoves.length <= 40 ? 10 : 6, isSingleWave = level.foes.length <= 1;
-  let runningScaledWaveDmg = 0, lastWave = rawMoves[0]?.stateBefore.wave ?? 0;
+  const maxCandidates = rawMoves.length <= 20 ? 16 : rawMoves.length <= 40 ? 10 : 6;
   let peakMoveIndex = rawMoves.length ? 0 : -1, peakMoveDamage = -1, clincherMoveIndex = rawMoves.length - 1;
   for (let i = rawMoves.length - 1; i >= 0; i--) { if (rawMoves[i].rawDamage > 0 || rawMoves[i].events.length) { clincherMoveIndex = i; break; } }
 
@@ -665,16 +698,8 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     );
 
     const foeMaxHp = Math.max(1, Math.round(rm.stateBefore.foeMaxHp));
-    let foeHpBefore: number, foeHpAfter: number;
-    if (headlineScaleFactor === 1) {
-      foeHpBefore = Math.max(0, Math.round(rm.stateBefore.foeHp));
-      foeHpAfter = Math.max(0, Math.round(rm.stateAfter.foeHp));
-    } else {
-      if (rm.stateBefore.wave !== lastWave) { runningScaledWaveDmg = 0; lastWave = rm.stateBefore.wave; }
-      foeHpBefore = Math.max(0, Math.round(foeMaxHp - runningScaledWaveDmg));
-      runningScaledWaveDmg += chosenDamage;
-      foeHpAfter = (i === rawMoves.length - 1 || i === clincherMoveIndex) && won && isSingleWave ? 0 : Math.max(0, Math.round(foeMaxHp - runningScaledWaveDmg));
-    }
+    const foeHpBefore = Math.max(0, Math.round(rm.stateBefore.foeHp));
+    const foeHpAfter = Math.max(0, Math.round(rm.stateAfter.foeHp));
 
     const heartsBefore = rm.stateBefore.hearts ?? rm.stateBefore.maxHearts ?? 3, maxHearts = rm.stateBefore.maxHearts ?? Math.max(heartsBefore, 1);
     const isLowHeartClutch = heartsBefore <= 1 && (rm.isParry || rm.events.some((ev) => ev.type === 'heal' || ev.type === 'nine_lives' || ev.type === 'shield_blocked'));
@@ -758,15 +783,12 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     fighter, fighterPassiveName, weapons, synergyBridges, finalState, hintActions, evolutionsTriggered, parries, perfectParries,
   );
   const lastFoeDef = level.foes[level.foes.length - 1], lastFoe = lastFoeDef ? foeDisplay(lastFoeDef) : null;
-  const recBig = posFinite(request.stats?.biggestHit), recDpm = posFinite(request.stats?.dpm);
-  const biggestHit = headlineScaleFactor > 1 && recBig > 0
-    ? Math.round(recBig)
-    : Math.max(Math.round(finalState.biggestHit), Math.round(recBig), Math.max(0, peakMoveDamage));
-  const dpm = recDpm > 0 ? Math.round(recDpm) : Math.round(totalDamage / Math.max(0.01, clearMs / 60_000));
+  const biggestHit = Math.max(Math.round(finalState.biggestHit), Math.max(0, peakMoveDamage));
+  const dpm = Math.round(totalDamage / Math.max(0.01, clearMs / 60_000));
   const maxHearts = finalState.maxHearts ?? finalState.hearts ?? 3;
 
   return {
-    replayId: request.replayId?.trim() || 'LOCAL', displayName: request.displayName?.trim() || 'Trail Critter', mode,
+    replayId: request.replayId?.trim() || 'LOCAL', displayName: safeDisplayNameForViewer(request.displayName), mode,
     levelId: request.build?.levelId || level.id, levelName: request.build?.levelName || level.name, biomeId: (level.biome || 'meadow') as BiomeId,
     fighter, fighterPassiveName, fighterPassivePlain, wardrobe,
     foeName: request.build?.foeName ?? finalState.foeName ?? lastFoe?.name ?? 'Foe',

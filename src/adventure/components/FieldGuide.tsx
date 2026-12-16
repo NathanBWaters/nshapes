@@ -14,6 +14,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { sfx } from '@/audio';
 import type { AdventureSave, MechanicDef, UnlockableFeature } from '../types';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '../data/armory';
@@ -82,6 +83,7 @@ const NoteCard: React.FC<{
 const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJumpToBounty }) => {
   const insets = useSafeAreaInsets();
   const colorblind = useColorblind();
+  const textScale = useTextScale();
   const [tab, setTab] = useState<GuideTab>('mechanics');
   const [open, setOpen] = useState<MechanicDef | null>(null);
   const [evoQuery, setEvoQuery] = useState('');
@@ -173,7 +175,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
     const parryKnown = isMechanicKnown(save, 'set_parry') || levelReached(save, '1-6');
     const tips = [
       woodsOpen
-        ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s base damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
+        ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s match damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
         : '• Belt Synergies: weapons sharing Synergy tags (like Blasts or Marks) boost each other’s power when carried together on your belt.',
       ...(save.armory.includes('understudy') ? ['• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).'] : []),
       ...(levelReached(save, '2-5') || levelReached(save, '2-6') ? ['• Swap (1 Heart, 2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).'] : []),
@@ -225,9 +227,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
             </View>
           </TouchableOpacity>
           <View style={st.titleIconPlate}><Image source={NB3_ASSETS.mapIconGuide} resizeMode="contain" accessibilityIgnoresInvertColors style={st.titleIconImg} /></View>
-          <Text style={st.title} numberOfLines={1}>{TAB_TITLE[tab]}</Text>
+          <Text style={[st.title, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{TAB_TITLE[tab]}</Text>
           <View style={{ flex: 1 }} />
-          <View style={st.countPill}><Text style={st.count} numberOfLines={1}>{countLabel}</Text></View>
+          <View style={st.countPill}><Text style={[st.count, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{countLabel}</Text></View>
         </View>
         <View style={st.tabsBar}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.tabsScrollContent}>
@@ -248,8 +250,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               <PaperSurface tone="gold" stitched stitchInset={4} elevation="sm" radius={12} borderWidth={1.75} borderColor={PAPER.goldEdge} style={st.walkthroughSurface} contentStyle={st.walkthroughCard}>
                 <View style={st.walkthroughIcon}><PaperSticker borderPx={1.4} showShadow={false}><Icon name="lorc/crossed-swords" size={21} color={INK} /></PaperSticker></View>
                 <View style={st.walkthroughTextWrap}>
-                  <Text style={st.walkthroughTitle}>Replay How to Play</Text>
-                  <Text style={st.walkthroughSub}>Practice matching shapes and colors with step-by-step hints.</Text>
+                  <Text style={[st.walkthroughTitle, { fontSize: scaleText(14.5, textScale) }]}>Replay How to Play</Text>
+                  <Text style={[st.walkthroughSub, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.36) }]}>Practice matching shapes and colors with step-by-step hints.</Text>
                 </View>
               </PaperSurface>
             </TouchableOpacity>
@@ -260,19 +262,19 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 <View style={[st.icon, !k && st.iconLocked]}>
                   {k ? <PaperSticker borderPx={1.3} showShadow={false}><Icon name={m.icon} size={26} color={INK} /></PaperSticker> : <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />}
                 </View>
-                <Text style={st.name} numberOfLines={2}>{k ? m.title : '???'}</Text>
-                <Text style={st.where} numberOfLines={1}>{k ? where : 'Locked'}</Text>
+                <Text style={[st.name, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{k ? m.title : '???'}</Text>
+                <Text style={[st.where, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{k ? where : 'Locked'}</Text>
               </PaperSurface>
             </TouchableOpacity>
           ))}
           {(hazardsSeen.timeBombs || hazardsSeen.snares) && (
             <NoteCard testID="guide-hazards" tapeVariant="kraft" tapeAngle={10} tapeWidth={44} tapeOpacity={0.8} ribbonTone="terracotta" ribbonIcon="lorc/wolf-trap" ribbonLabel="Hazards">
-              {hazardsSeen.timeBombs && <Text style={st.howBody}>Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose 1 Heart. Defusing under 8s scores a Hot bonus (+14 base), and under 5s scores a Clutch bonus (+24 base)!</Text>}
-              {hazardsSeen.snares && <Text style={st.howBody}>Snare: an arrow in the corner points at a neighbor. Matching the snared card costs a heart; matching the card it points at defuses it for +8 base damage.</Text>}
+              {hazardsSeen.timeBombs && <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>Time Bomb: a card with a fuse counts down. Match it before it reaches 0, or lose 1 Heart. Defusing under 8s scores a Hot bonus (+14 damage), and under 5s scores a Clutch bonus (+24 damage)!</Text>}
+              {hazardsSeen.snares && <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>Snare: an arrow in the corner points at a neighbor. Matching the snared card costs a heart; matching the card it points at defuses it for +8 bonus damage.</Text>}
             </NoteCard>
           )}
           <NoteCard testID="guide-combat-tips" tapeVariant="mint" tapeAngle={-8} tapeWidth={46} tapeOpacity={0.82} tapeLeft ribbonTone="teal" ribbonIcon="lorc/crossed-swords" ribbonLabel="Combat & Belt Rules">
-            <Text style={st.howBody}>{combatTipsText}</Text>
+            <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>{combatTipsText}</Text>
           </NoteCard>
         </ScrollView>
       )}
@@ -280,7 +282,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       {tab === 'fighters' && (
         <ScrollView contentContainerStyle={[st.recipesWrap, { paddingBottom: insets.bottom + 24 }]}>
           <NoteCard testID="guide-skill-trees" tapeVariant="cream" tapeAngle={-6} tapeWidth={50} tapeHeight={13} tapeOpacity={0.84} tone="lavender" borderColor="#C3B0DF" ribbonTone="purple" ribbonIcon="lorc/spark-spirit" ribbonLabel="Fighter Abilities">
-            <Text style={st.howBody}>Every fighter brings their own always-on signature abilities into battle. Swap fighters anytime before a fight to match your Weapon Belt and the foe ahead.</Text>
+            <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>Every fighter brings their own always-on signature abilities into battle. Swap fighters anytime before a fight to match your Weapon Belt and the foe ahead.</Text>
           </NoteCard>
           {FIGHTERS.map(f => {
             const met = save.unlockedFighters.includes(f.name);
@@ -293,8 +295,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                       {met ? <FighterAvatar character={f.name} size={46} animate={false} lightweight /> : <Silhouette icon={f.icon} size={22} light />}
                     </View>
                     <View style={[st.flexCol, { gap: 2 }]}>
-                      <Text style={st.recipeName} numberOfLines={1}>{met ? f.name : 'Mystery Friend'}</Text>
-                      <Text style={st.recipeBadge}>{met ? f.blurb : 'Rescue by playing Adventure Mode'}</Text>
+                      <Text style={[st.recipeName, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{met ? f.name : 'Mystery Friend'}</Text>
+                      <Text style={[st.recipeBadge, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.38) }]}>{met ? f.blurb : 'Rescue by playing Adventure Mode'}</Text>
                     </View>
                   </View>
                   {met && (
@@ -304,7 +306,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                         return (
                           <View key={id} style={st.reqRow}>
                             <View style={st.reqIconDot}><PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={20} color={INK} /></View>
-                            <Text style={st.reqText}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
+                            <Text style={[st.reqText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
                           </View>
                         );
                       })}
@@ -324,7 +326,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               <NoteCard testID="guide-evolutions-how" tapeVariant="lavender" tapeAngle={-8} tapeWidth={48} tapeOpacity={0.85} tone="lavender" borderColor="#C3B0DF" ribbonTone="purple" ribbonIcon="lorc/crystal-shine" ribbonLabel={`Weapon Evolutions (${unlockedEvoCount}/${totalEvoCount})`}>
-                <Text style={st.howBody}>
+                <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>
                   1. Unlock Weapon Evolutions through Weapon Bounties &amp; milestones ({unlockedEvoCount} unlocked · {discoveredEvoCount} triggered).{'\n'}
                   2. Equip 1 Evolution per weapon in the Armory or Level Preview.{'\n'}
                   3. Hit that weapon’s in-fight trigger to awaken it — Permanent evolutions stay active all fight and power up again when re-triggered, while One-Shot evolutions unleash a single huge finisher!
@@ -333,7 +335,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               <PaperSurface tone="cream" stitched stitchInset={3} elevation="sm" radius={12} borderWidth={1.75} borderColor={PAPER.kraftRim} style={st.cardLedge} contentStyle={st.filterCard}>
                 <View style={st.searchRow}>
                   <Icon name="lorc/magnifying-glass" size={14} color={PAPER.inkMuted} noShadow />
-                  <TextInput testID="guide-evo-search" value={evoQuery} onChangeText={setEvoQuery} placeholder="Search weapon, evolution, or bounty..." placeholderTextColor={PAPER.inkSoft} style={st.searchInput} accessibilityLabel="Search Evolutions" />
+                  <TextInput testID="guide-evo-search" value={evoQuery} onChangeText={setEvoQuery} placeholder="Search weapon, evolution, or bounty..." placeholderTextColor={PAPER.inkSoft} style={[st.searchInput, { fontSize: scaleText(13, textScale) }]} accessibilityLabel="Search Evolutions" />
                   {evoQuery.length > 0 && <TouchableOpacity onPress={() => setEvoQuery('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="lorc/cross-mark" size={13} color={INK} /></TouchableOpacity>}
                 </View>
                 <View style={st.filterRow}>
@@ -342,14 +344,14 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                     { id: 'discovered', label: `Triggered (${discoveredEvoCount})` }, { id: 'locked', label: `Locked (${lockedEvoCount})` },
                   ] as const).map(f => (
                     <TouchableOpacity key={f.id} testID={`guide-evo-filter-${f.id}`} onPress={() => { sfx('click'); setEvoFilter(f.id); }} style={[st.filterPill, evoFilter === f.id && st.filterPillOn]} accessibilityRole="button" accessibilityState={{ selected: evoFilter === f.id }}>
-                      <Text style={[st.filterPillText, evoFilter === f.id && st.filterPillTextOn]}>{f.label}</Text>
+                      <Text style={[st.filterPillText, evoFilter === f.id && st.filterPillTextOn, { fontSize: scaleText(11, textScale) }]}>{f.label}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               </PaperSurface>
             </View>
           }
-          ListEmptyComponent={<View style={st.emptyBox}><Text style={st.howBody}>No evolutions match this filter yet.</Text></View>}
+          ListEmptyComponent={<View style={st.emptyBox}><Text style={[st.howBody, { fontSize: scaleText(12.5, textScale) }]}>No evolutions match this filter yet.</Text></View>}
           renderItem={({ item: group }) => {
             const w = armoryBaseWeapon(group.weaponId);
             const unownedLockedOnly = !group.ownedWeapon && group.items.every(it => !it.unlocked);
@@ -362,8 +364,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                     <View style={st.weaponAvatarPlate}><Silhouette icon="lorc/uncertainty" size={20} light /></View>
                   )}
                   <View style={st.flexCol}>
-                    <Text style={st.weaponGroupName} numberOfLines={1}>{group.ownedWeapon ? group.weaponName : 'Mystery Weapon'}</Text>
-                    <Text style={st.weaponGroupSub}>{group.ownedWeapon ? 'In Armory' : 'Unlock by playing'} · {group.unlockedCount}/{group.totalCount} unlocked</Text>
+                    <Text style={[st.weaponGroupName, { fontSize: scaleText(15, textScale) }]} numberOfLines={1}>{group.ownedWeapon ? group.weaponName : 'Mystery Weapon'}</Text>
+                    <Text style={[st.weaponGroupSub, { fontSize: scaleText(11, textScale) }]}>{group.ownedWeapon ? 'In Armory' : 'Unlock by playing'} · {group.unlockedCount}/{group.totalCount} unlocked</Text>
                   </View>
                   <View style={st.pipsRow}>
                     {Array.from({ length: group.totalCount }, (_, idx) => <View key={idx} style={[st.evoPip, idx < group.unlockedCount && st.evoPipOn]} />)}
@@ -373,28 +375,28 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   {unownedLockedOnly ? (
                     <View style={st.mysteryWeaponNote} testID={`guide-evo-mystery-${group.weaponId}`}>
                       <Icon name="lorc/padlock" size={14} color={PAPER.inkSoft} noShadow />
-                      <Text style={st.mysteryWeaponNoteText}>Discover this Mystery Weapon in Adventure Mode to reveal its Evolutions.</Text>
+                      <Text style={[st.mysteryWeaponNoteText, { fontSize: scaleText(12, textScale) }]}>Discover this Mystery Weapon in Adventure Mode to reveal its Evolutions.</Text>
                     </View>
                   ) : group.items.map(({ vm, unlocked, discovered, equipped }) => unlocked ? (
                     <View key={vm.id} testID={`guide-evo-${vm.id}`} style={[st.evoItemRow, equipped && st.evoItemEquipped]}>
                       <View style={st.evoMiniIcon}><Icon name={vm.icon} size={15} color={INK} noShadow /></View>
                       <View style={[st.flexCol, { gap: 2 }]}>
                         <View style={st.evoItemTop}>
-                          <Text style={st.evoItemName} numberOfLines={1}>{vm.name}</Text>
+                          <Text style={[st.evoItemName, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{vm.name}</Text>
                           <View style={st.evoItemBadges}>
-                            {vm.oneShot ? <View style={st.evoOneShotPill}><Text style={st.evoOneShotText}>ONE-SHOT</Text></View>
-                              : vm.permanent ? <View style={st.evoPermPill}><Text style={st.evoPermText}>PERMANENT</Text></View> : null}
-                            <Text style={st.evoItemTag}>{equipped ? 'EQUIPPED' : discovered ? 'TRIGGERED' : 'UNLOCKED'}</Text>
+                            {vm.oneShot ? <View style={st.evoOneShotPill}><Text style={[st.evoOneShotText, { fontSize: scaleText(11, textScale) }]}>ONE-SHOT</Text></View>
+                              : vm.permanent ? <View style={st.evoPermPill}><Text style={[st.evoPermText, { fontSize: scaleText(11, textScale) }]}>PERMANENT</Text></View> : null}
+                            <Text style={[st.evoItemTag, { fontSize: scaleText(11, textScale) }]}>{equipped ? 'EQUIPPED' : discovered ? 'TRIGGERED' : 'UNLOCKED'}</Text>
                           </View>
                         </View>
-                        <Text style={st.evoItemCond}>Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}</Text>
-                        <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={st.evoItemDesc} />
+                        <Text style={[st.evoItemCond, { fontSize: scaleText(11.5, textScale) }]}>Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}</Text>
+                        <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]} />
                         {vm.synergyEdges.length > 0 && (
                           <View style={st.evoSynRow}>
                             {vm.synergyEdges.map(edge => (
                               <View key={`${edge.edgeRole}-${edge.id}`} style={[st.evoSynPill, { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color }, edge.edgeRole === 'anti' && st.evoSynPillAnti]}>
                                 <Icon name={edge.icon} size={9} color={edge.color} noShadow />
-                                <Text style={st.evoSynText}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
+                                <Text style={[st.evoSynText, { fontSize: scaleText(11, textScale) }]}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
                               </View>
                             ))}
                           </View>
@@ -406,7 +408,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   ) : (
                     <View key={vm.id} testID={`guide-evo-${vm.id}`} style={st.mysteryWeaponNote}>
                       <Icon name="lorc/padlock" size={14} color={PAPER.inkSoft} noShadow />
-                      <Text style={st.mysteryWeaponNoteText}>Mystery Evolution · Unlock by playing</Text>
+                      <Text style={[st.mysteryWeaponNoteText, { fontSize: scaleText(12, textScale) }]}>Mystery Evolution · Unlock by playing</Text>
                     </View>
                   ))}
                 </View>
@@ -454,7 +456,7 @@ const st = StyleSheet.create({
   icon: { width: 46, height: 46, borderRadius: 23, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderColor: '#D6C4A6', alignItems: 'center', justifyContent: 'center' },
   iconLocked: { backgroundColor: PAPER.creamMuted, borderColor: TONE.spentEdge },
   name: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: INK, textAlign: 'center', flexShrink: 1 },
-  where: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '700', color: PAPER.inkSoft },
+  where: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkSoft },
   noteHost: { position: 'relative', width: '100%' },
   noteTape: { position: 'absolute', top: -5, right: 14, zIndex: 20 },
   noteTapeLeft: { position: 'absolute', top: -5, left: 16, zIndex: 20 },
@@ -495,17 +497,17 @@ const st = StyleSheet.create({
   evoItemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   evoItemBadges: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   evoOneShotPill: { backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1, borderColor: PAPER.crimson, paddingHorizontal: 5.5, paddingVertical: 1 },
-  evoOneShotText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#991B1B', letterSpacing: 0.3 },
+  evoOneShotText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#991B1B', letterSpacing: 0.2 },
   evoPermPill: { backgroundColor: PAPER.lavenderBanner, borderRadius: 999, borderWidth: 1, borderColor: '#B8A6D6', paddingHorizontal: 5.5, paddingVertical: 1 },
-  evoPermText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.3 },
+  evoPermText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.2 },
   evoItemName: { flex: 1, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK },
-  evoItemTag: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: '#6D28D9' },
+  evoItemTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: '#6D28D9' },
   evoItemCond: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
   evoItemDesc: { fontFamily: BODY_FONT, fontSize: 12, color: INK, lineHeight: 16.5 },
   evoSynRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   evoSynPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5.5, paddingVertical: 1 },
   evoSynPillAnti: { borderStyle: 'dashed' },
-  evoSynText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '800', color: INK },
+  evoSynText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   mysteryWeaponNote: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', paddingHorizontal: 10, paddingVertical: 8 },
   mysteryWeaponNoteText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
 });

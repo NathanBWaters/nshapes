@@ -14,7 +14,7 @@ import UnlockReveal from '@/adventure/components/UnlockReveal';
 import FriendRescueModal from '@/adventure/components/FriendRescueModal';
 import DefeatOverlay from '@/adventure/components/DefeatOverlay';
 import StoryEndingModal from '@/adventure/components/StoryEndingModal';
-import { cardIndexForKey, DEFAULT_KEYBINDINGS, formatActionKeys, getDuplicateKeyMap, KeybindingsStorage, matchesAction } from '@/utils/keybindings';
+import { cardIndexForKey, DEFAULT_KEYBINDINGS, formatActionKeys, getDuplicateKeyMap, KEYBINDING_PRESETS, KeybindingsStorage, matchesAction } from '@/utils/keybindings';
 import { __resetKeyboardNavForTests, getKeyboardNavStackSize, KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { HapticsStorage } from '@/utils/hapticsStorage';
 import { ScreenFlashStorage, ScreenShakeStorage } from '@/utils/fxSettingsStorage';
@@ -136,11 +136,21 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
   });
 
   describe('[UI-23] Keybindings persistence, duplicates, swap, z-priority stack & KeybindingSheet', () => {
-    it('supports default 1-9/0/-/= & QWE/ASD/ZXC bindings, per-profile MMKV storage, duplicate bindings & confirm/cancel swap', () => {
+    it('supports collision-free default & preset bindings, per-profile MMKV storage, duplicate bindings & confirm/cancel swap', () => {
       expect(['1', 'q', 'Q', '9', 'c', '0', '-', '='].map(k => cardIndexForKey(k))).toEqual([0, 0, 0, 8, 8, 9, 10, 11]);
-      for (const [key, action] of [['Enter', 'confirm'], [' ', 'confirm'], ['Escape', 'cancel'], ['h', 'hint'], ['R', 'retry'], ['s', 'sacrifice']] as const) {
+      expect(getDuplicateKeyMap(DEFAULT_KEYBINDINGS)).toEqual({});
+      expect(getDuplicateKeyMap(KEYBINDING_PRESETS.numeric)).toEqual({});
+      expect(getDuplicateKeyMap(KEYBINDING_PRESETS.spatial)).toEqual({});
+      for (const [key, action] of [['Enter', 'confirm'], [' ', 'confirm'], ['Escape', 'cancel'], ['h', 'hint'], ['R', 'retry'], ['j', 'sacrifice'], ['s', 'card_4']] as const) {
         expect(matchesAction(key, action)).toBe(true);
       }
+      expect(matchesAction('s', 'sacrifice')).toBe(false);
+      expect(matchesAction('s', 'card_4', KEYBINDING_PRESETS.spatial)).toBe(true);
+      expect(matchesAction('r', 'card_9', KEYBINDING_PRESETS.spatial)).toBe(true);
+      expect(matchesAction('h', 'card_14', KEYBINDING_PRESETS.spatial)).toBe(true);
+      expect(matchesAction('i', 'hint', KEYBINDING_PRESETS.spatial)).toBe(true);
+      expect(matchesAction('o', 'retry', KEYBINDING_PRESETS.spatial)).toBe(true);
+      expect(matchesAction('j', 'sacrifice', KEYBINDING_PRESETS.spatial)).toBe(true);
       const afterDupe = KeybindingsStorage.bindAction('retry', 'h');
       expect([afterDupe.hint.includes('h'), afterDupe.retry.includes('h')]).toEqual([true, true]);
       expect(getDuplicateKeyMap(afterDupe).h).toEqual(expect.arrayContaining(['hint', 'retry']));

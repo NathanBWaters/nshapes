@@ -44,9 +44,9 @@ describe('Adventure Co-Op Client & Share URLs', () => {
   });
 
   it('builds and round-trip parses Adventure Co-Op share URLs with optional levelId and coopServer', () => {
-    const basic = buildAdventureCoopShareUrl({ code: 'fox7' });
-    expect(basic).toBe('https://trioevo.com/?mode=adventure&coop=FOX7');
-    expect(parseShareUrlParams(basic)).toEqual({ mode: 'adventure', coop: 'FOX7' });
+    const basic = buildAdventureCoopShareUrl({ code: 'fx7p' });
+    expect(basic).toBe('https://trioevo.com/?mode=adventure&coop=FX7P');
+    expect(parseShareUrlParams(basic)).toEqual({ mode: 'adventure', coop: 'FX7P' });
 
     const withLevelAndServer = buildAdventureCoopShareUrl({
       code: 'k7np', levelId: '2-10', baseUrl: 'https://play.trioevo.com/', coopServer: 'http://127.0.0.1:8787',

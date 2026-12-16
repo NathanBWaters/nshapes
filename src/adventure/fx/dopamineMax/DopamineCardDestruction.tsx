@@ -17,6 +17,8 @@ import { Svg, Circle, G, Line, Path, Polygon, Rect as SvgRect } from 'react-nati
 import { StaticCardFace } from '@/components/Card';
 import type { IconName } from '@/components/Icon';
 import type { Card as CardType, WeaponRarity } from '@/types';
+import { cardColorHex, getColorblindMode } from '@/utils/cardColors';
+import { getCardStockBackground } from '@/utils/cardVisuals';
 import { RADIUS } from '@/utils/colors';
 import { useFinisherDamageMult } from '@/utils/fxSettingsStorage';
 import { ACCESSIBLE, EASE } from '@/utils/motion';
@@ -283,6 +285,46 @@ const DestructionOverlaySvg: React.FC<{
   );
 };
 
+/* ─── Zero-SVG Lightweight Card Fragment (avoids 2–4× StaticCardFace SVG clones) ── */
+
+const LightweightCardFragment: React.FC<{ card: CardType; w: number; h: number }> = memo(({ card, w, h }) => {
+  const color = cardColorHex(card.color, card.background, getColorblindMode());
+  const bg = getCardStockBackground(card.background);
+  const count = Math.max(1, Math.min(3, card.number ?? 1));
+  const pipSize = Math.max(10, Math.min(20, Math.floor(Math.min(w, h) * (count === 3 ? 0.19 : 0.23))));
+  const isOpen = card.shading === 'open';
+  const isStriped = card.shading === 'striped';
+  const isDiamond = card.shape === 'diamond';
+  const isOval = card.shape === 'oval';
+
+  return (
+    <View
+      pointerEvents="none"
+      testID={`card-${card.shape}-${card.color}-${card.number}-${card.shading}`}
+      style={[st.lightCardFace, { backgroundColor: bg }]}
+    >
+      <View pointerEvents="none" style={st.lightPipRow}>
+        {Array.from({ length: count }, (_, idx) => (
+          <View
+            key={idx}
+            pointerEvents="none"
+            style={{
+              width: isOval ? pipSize * 0.84 : isDiamond ? pipSize * 0.78 : pipSize * 0.92,
+              height: isOval ? pipSize * 1.15 : isDiamond ? pipSize * 0.78 : pipSize * 1.04,
+              borderRadius: isOval ? pipSize : isDiamond ? 2 : Math.round(pipSize * 0.36),
+              borderWidth: isOpen || isStriped ? 2.2 : 1.2,
+              borderColor: color,
+              backgroundColor: isOpen ? 'transparent' : isStriped ? `${color}48` : color,
+              transform: isDiamond ? [{ rotate: '45deg' }] : card.shape === 'squiggle' ? [{ skewX: '-16deg' }] : undefined,
+            }}
+          />
+        ))}
+      </View>
+    </View>
+  );
+});
+LightweightCardFragment.displayName = 'LightweightCardFragment';
+
 /* ─── Shared Mode Helpers & Reduced Motion ────────────────────────────────── */
 
 const ReducedDestruction: React.FC<{ p: SharedValue<number>; ghostCard: CardType; w: number; h: number; flashColor: string }> = ({
@@ -363,7 +405,7 @@ const SplitHalfPiece: React.FC<{
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: isSecond ? radius : 0, width: box, height: radius, overflow: 'hidden' }}>
           <View pointerEvents="none" style={[counterRot, { top: isSecond ? -radius : 0 }]}>
             <View pointerEvents="none" style={innerCard}>
-              <StaticCardFace card={ghostCard} />
+              <LightweightCardFragment card={ghostCard} w={w} h={h} />
               {tintColor && tintStyle && <Animated.View pointerEvents="none" style={[st.absFill, st.cardTint, { backgroundColor: tintColor }, tintStyle]} />}
             </View>
           </View>
@@ -459,7 +501,7 @@ const QuadPiece: React.FC<{
 
   return (
     <Animated.View pointerEvents="none" style={[st.quadClip, { left: cl, top: ct, width: cw, height: ch }, qStyle]}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: -cl, top: -ct, width: w, height: h }}><StaticCardFace card={ghostCard} /></View>
+      <View pointerEvents="none" style={{ position: 'absolute', left: -cl, top: -ct, width: w, height: h }}><LightweightCardFragment card={ghostCard} w={w} h={h} /></View>
       <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint }, tintStyle]} />
     </Animated.View>
   );
@@ -545,7 +587,7 @@ const BandPiece: React.FC<{
   });
   return (
     <Animated.View pointerEvents="none" style={[st.bandClip, { top, width: w, height: bh }, bandStyle]}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -top, width: w, height: h }}><StaticCardFace card={ghostCard} /></View>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -top, width: w, height: h }}><LightweightCardFragment card={ghostCard} w={w} h={h} /></View>
       <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint }, tintStyle]} />
     </Animated.View>
   );
@@ -974,4 +1016,18 @@ const st = StyleSheet.create({
   quadClip: { position: 'absolute', overflow: 'hidden', borderRadius: 0, borderWidth: 0 },
   bandClip: { position: 'absolute', left: 0, overflow: 'hidden' },
   echoGhostFrame: { borderRadius: RADIUS.module, borderWidth: 3 },
+  lightCardFace: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: RADIUS.module,
+    borderWidth: 2,
+    borderColor: '#C9B79B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightPipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
 });

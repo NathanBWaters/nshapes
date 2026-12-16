@@ -25,6 +25,7 @@ import { BASE_RULES } from '@/adventure/data/rules';
 import {
   MIN_EVOLUTION_TARGET,
   conditionTarget,
+  effectiveCooldownMsFor,
   endEvolution,
   evaluateWeaponEvolutionsOnSet,
   evolutionLifecycle,
@@ -35,7 +36,7 @@ import {
 } from '@/adventure/engine/evolutions';
 import { addTime, begin, finish, mods, type Draft, type FightHooks } from '@/adventure/engine/fight';
 import { countDifferentAttributes, differingAttributes, isRainbow } from '@/adventure/engine/sets';
-import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '@/adventure/engine/sources';
+import { activeWeaponEvolutions } from '@/adventure/engine/sources';
 import {
   MAX_COLLATERAL_EVO_FIRINGS_PER_ACTION,
   MAX_EVO_ECHOES_PER_ACTION,
@@ -131,7 +132,8 @@ const assertTurnZeroCleanSlate = (state: RunState, expectedCount?: number) => {
     expect(evo.overchargeProgress ?? 0).toBe(0);
     expect(evo.activeRemainingMs).toBe(0);
     expect(evo.cooldownRemainingMs).toBe(0);
-    expect(evo.target).toBeGreaterThanOrEqual(MIN_EVOLUTION_TARGET);
+    const minTarget = (state.evolutionLabTier ?? 0) >= 3 ? 1 : (state.evolutionLabTier ?? 0) >= 1 ? 2 : MIN_EVOLUTION_TARGET;
+    expect(evo.target).toBeGreaterThanOrEqual(minTarget);
   }
 };
 
@@ -160,7 +162,8 @@ const assertEvoStateMachineInvariants = (
         expect(evo.activeRemainingMs).toBeGreaterThan(0);
       }
       if (evo.overchargeTarget !== undefined) {
-        expect(evo.overchargeTarget).toBeGreaterThanOrEqual(2);
+        const ocFloor = (state.evolutionLabTier ?? 0) >= 2 ? 1 : 2;
+        expect(evo.overchargeTarget).toBeGreaterThanOrEqual(ocFloor);
       }
     } else if (evo.phase === 'cooldown') {
       if (isPerm) {
@@ -338,17 +341,20 @@ describe('1. Exhaustive 168-evolution structural & lifecycle sweep', () => {
       expect(tracker0).toBeDefined();
       const target = tracker0!.target;
 
-      // 1. Natural progress up to target - 1 -> stays charging + almostReady
-      const sAlmost = runReducer(s0, {
-        type: 'DEV_ADVANCE_EVO',
-        weaponId: def.weaponId,
-        amount: target - 1,
-      });
-      const tAlmost = sAlmost.weaponEvolutions.find(e => e.evoId === def.id)!;
-      expect(tAlmost.phase).toBe('charging');
-      expect(tAlmost.progress).toBe(target - 1);
-      expect(tAlmost.almostReady).toBe(true);
-      assertCoreRunInvariants(sAlmost, s0, { context: `perm-almost:${def.id}` });
+      // 1. Natural progress up to target - 1 -> stays charging + almostReady (when target >= 2)
+      let sAlmost = s0;
+      if (target > 1) {
+        sAlmost = runReducer(s0, {
+          type: 'DEV_ADVANCE_EVO',
+          weaponId: def.weaponId,
+          amount: target - 1,
+        });
+        const tAlmost = sAlmost.weaponEvolutions.find(e => e.evoId === def.id)!;
+        expect(tAlmost.phase).toBe('charging');
+        expect(tAlmost.progress).toBe(target - 1);
+        expect(tAlmost.almostReady).toBe(true);
+        assertCoreRunInvariants(sAlmost, s0, { context: `perm-almost:${def.id}` });
+      }
 
       // 2. Final natural progress step -> ignites to Tier 1 active
       const sIgnited = runReducer(sAlmost, {
@@ -465,7 +471,7 @@ describe('1. Exhaustive 168-evolution structural & lifecycle sweep', () => {
         const tDirect = sEndedDirect.weaponEvolutions.find(e => e.evoId === def.id)!;
         expect(tDirect.phase).toBe('cooldown');
         expect(tDirect.activeRemainingMs).toBe(0);
-        expect(tDirect.cooldownRemainingMs).toBe(def.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs);
+        expect(tDirect.cooldownRemainingMs).toBe(effectiveCooldownMsFor(def, labTier));
         expect(tDirect.progress).toBe(0);
         expect(tDirect.almostReady).toBe(false);
         expect(tDirect.altSetsProgress ?? 0).toBe(0);
@@ -824,7 +830,7 @@ describe('2. Timed vs. Untimed Ascension parity & extendEvolutions pacing law', 
 // ─── 3. Ascension Escalation & Lab Tier Invariants ──────────────────────────
 
 describe('3. Ascension escalation & Lab tier invariants', () => {
-  it('enforces overchargeTarget escalation across Tiers 1..5, floor >= 2, Lab 0..3 reduction, and trait_cycle/inSingleSet <= 3 for all 158 permanent evolutions', () => {
+  it('enforces overchargeTarget escalation across Tiers 1..5, Lab 0..3 reduction (floor 2 at T0–T1, floor 1 at T2–T3), and trait_cycle/inSingleSet <= 3 for all permanent evolutions', () => {
     for (let idx = 0; idx < PERMANENT_EVOLUTIONS.length; idx++) {
       const def = PERMANENT_EVOLUTIONS[idx];
       const targetsByLab: number[][] = [];
@@ -849,7 +855,7 @@ describe('3. Ascension escalation & Lab tier invariants', () => {
           const tracker = s.weaponEvolutions.find(e => e.evoId === def.id)!;
           expect(tracker.ascensionTier).toBe(tier);
           const ocTarget = tracker.overchargeTarget!;
-          expect(ocTarget).toBeGreaterThanOrEqual(2);
+          expect(ocTarget).toBeGreaterThanOrEqual(labTier >= 2 ? 1 : 2);
           if (isSoftLockCapped) {
             expect(ocTarget).toBeLessThanOrEqual(3);
           }
@@ -871,7 +877,7 @@ describe('3. Ascension escalation & Lab tier invariants', () => {
         targetsByLab.push(tierTargets);
       }
 
-      // Lab Tiers 0..3 monotonically reduce overchargeTarget with floor >= 2
+      // Lab Tiers 0..3 monotonically reduce overchargeTarget (floor 2 at T1, floor 1 at T2/T3)
       for (let tierIdx = 0; tierIdx < 5; tierIdx++) {
         const t0 = targetsByLab[0][tierIdx];
         const t1 = targetsByLab[1][tierIdx];
@@ -880,17 +886,17 @@ describe('3. Ascension escalation & Lab tier invariants', () => {
         expect(t0).toBeGreaterThanOrEqual(t1);
         expect(t1).toBeGreaterThanOrEqual(t2);
         expect(t2).toBeGreaterThanOrEqual(t3);
-        expect(t3).toBeGreaterThanOrEqual(2);
+        expect(t3).toBeGreaterThanOrEqual(1);
         if (!isSoftLockCapped) {
           expect(t1).toBe(Math.max(2, t0 - 1));
-          expect(t2).toBe(Math.max(2, t0 - 2));
-          expect(t3).toBe(Math.max(2, t0 - 3));
+          expect(t2).toBe(Math.max(1, t0 - 2));
+          expect(t3).toBe(Math.max(1, t0 - 3));
         }
       }
     }
   });
 
-  it('keeps overchargeTarget >= 2 even when Encore Mask otherEvoDurationScale (0.75) stacks with Lab Tier 3', () => {
+  it('keeps overchargeTarget >= 1 even when Encore Mask otherEvoDurationScale (0.75) stacks with Lab Tier 3', () => {
     fc.assert(
       fc.property(arbSeed, arbPermanentEvo, (seed, def) => {
         if (def.weaponId === 'encore-mask') return;
@@ -913,7 +919,7 @@ describe('3. Ascension escalation & Lab tier invariants', () => {
         for (let tier = 1; tier <= 3; tier++) {
           s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: def.weaponId });
           const t = s.weaponEvolutions.find(e => e.evoId === def.id)!;
-          expect(t.overchargeTarget!).toBeGreaterThanOrEqual(2);
+          expect(t.overchargeTarget!).toBeGreaterThanOrEqual(1);
           if (def.condition.kind === 'trait_cycle') {
             expect(t.overchargeTarget!).toBeLessThanOrEqual(3);
           }

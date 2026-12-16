@@ -50,13 +50,13 @@ describe('Save migration from the v1 shape', () => {
     expect(LEGACY_FIGHTER_LEVEL_COSTS).toEqual([60, 120, 200, 320, 480, 700, 1000, 1400, 1900]);
     const migrated = migrateSave(v1());
     expect([migrated.coins, migrated.lifetimeCoins]).toEqual([100 + REFUND, 5000]);
-    expect(migrated.fighterLevels).toEqual({});
+    expect(migrated.fighterLevels).toBeUndefined();
     expect(migrateSave(migrated).coins).toBe(migrated.coins);
   });
 
   it('moves the single charm into charms and strips removed legacy Arcana keys', () => {
     const migrated = migrateSave(v1()) as AdventureSave & Record<string, unknown>;
-    expect(migrated.charm).toBeNull();
+    expect(migrated.charm).toBeUndefined();
     expect(migrated.charms).toEqual([CAMPAIGN_WEAPONS[1]]);
     expect([migrated.unlockedArcana, migrated.activeArcana, migrated.equippedArcana]).toEqual([undefined, undefined, undefined]);
   });
@@ -81,10 +81,10 @@ describe('Save migration from the v1 shape', () => {
     const loaded = loadAdventureSave();
     expect([loaded.coins, loaded.upgrades.tarot_deck]).toEqual([100 + REFUND + 80 + 180 + 800, undefined]);
     expect(loaded.charms).toEqual([CAMPAIGN_WEAPONS[1]]);
-    expect(loaded.weaponUpgrades).toEqual({});
+    expect(loaded.weaponUpgrades).toBeUndefined();
     const written = JSON.parse(mockKvStore.get('adventure_v2_save')!);
-    expect(written.fighterLevels).toEqual({});
-    expect([written.charm, written.unlockedArcana, written.equippedArcana]).toEqual([null, undefined, undefined]);
+    expect(written.fighterLevels).toBeUndefined();
+    expect([written.charm, written.unlockedArcana, written.equippedArcana]).toEqual([undefined, undefined, undefined]);
     expect(loadAdventureSave().coins).toBe(loaded.coins);
   });
 });
@@ -243,7 +243,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     };
     const m = migrateSave(old);
     expect([m.armory, m.charms, m.legacyWeaponTiers, m.weaponUpgrades, m.weaponTuning['oracle-eye'], m.coins]).toEqual([
-      ['blast-powder', 'war-drum', 'chaos-shard'], ['blast-powder'], { 'blast-powder': 2, 'war-drum': 1, 'chaos-shard': 2 }, {}, undefined, 1000 + 80 + 180 + 380 + 120 + 240,
+      ['blast-powder', 'war-drum', 'chaos-shard'], ['blast-powder'], { 'blast-powder': 2, 'war-drum': 1, 'chaos-shard': 2 }, undefined, undefined, 1000 + 80 + 180 + 380 + 120 + 240,
     ]);
     expect(migrateSave(m)).toEqual(m);
     const loaded = reconcileUnlocks(old);

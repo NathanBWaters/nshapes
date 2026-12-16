@@ -258,7 +258,7 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       expect(view.getByTestId('coop-cage-overlay')).toBeTruthy();
       expectTexts(view, ['KNOCKED OUT · 0 HEARTS', "If Penguin wins this fight, you'll return with 1 ♥!", 'delapouite/bird-cage']);
       fireEvent.press(view.getByTestId('coop-cage-cheer-btn'));
-      expect(onCheer).toHaveBeenCalledWith('cheer');
+      expect(onCheer).toHaveBeenCalledWith('Go! Go! Go!');
 
       view.rerender(el(CoopCageOverlay, { visible: false, allyName: 'Penguin', rescueProgress: 3, rescueNeeded: 3, effects: false, onCheer }));
       expect(view.queryByTestId('coop-cage-overlay')).toBeNull();

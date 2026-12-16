@@ -11,6 +11,7 @@ import type { CharacterName } from '@/types';
 import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { COLORS } from '@/utils/colors';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import {
   LazyAdventureMode, LazyLeaderboardModal, LazySettingsSheet, LazySharedReplayLandingModal,
@@ -63,6 +64,7 @@ const Game: React.FC<GameProps> = ({
   initialFriendCode, initialReplayId,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const textScale = useTextScale();
   const handledCoopDeepLinkRef = useRef<string | undefined>(
     initialCoopCode ? `${initialMode ?? 'summit'}:${initialCoopCode}` : undefined,
   );
@@ -292,10 +294,10 @@ const Game: React.FC<GameProps> = ({
       </Animated.View>
 
       {socialToast && (
-        <View style={[styles.toastWrap, { top: Math.max(12, insets.top + 8) }]} pointerEvents="box-none">
+        <View style={[styles.toastWrap, { top: Math.max(12, insets.top + 8) }]} pointerEvents="box-none" accessibilityLiveRegion="polite">
           <TouchableOpacity testID="social-toast" style={styles.toast} onPress={() => setSocialToast(null)} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="Dismiss notification">
             <Icon name="lorc/trophy" size={16} color={INK} />
-            <Text style={styles.toastText} numberOfLines={2}>{socialToast}</Text>
+            <Text style={[styles.toastText, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>{socialToast}</Text>
           </TouchableOpacity>
         </View>
       )}

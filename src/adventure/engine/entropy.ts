@@ -22,13 +22,13 @@ import type { WeaponTriggerKind } from '../rules/types';
 /** Default symmetric jitter half-width (±25% of effectivePct). */
 export const ENTROPY_JITTER_FRACTION = 0.25;
 
-/** Maximum per-channel proc percentage routed through the damped-entropy pity bag. */
-export const ENTROPY_MAX_PCT = 35;
+/** Maximum per-channel proc percentage routed through the damped-entropy pity bag (all sub-100% procs retain drought protection). */
+export const ENTROPY_MAX_PCT = 99;
 
 /** Board-proc weapon channels routed through the damped-entropy pity bag. */
 export const ENTROPY_CHANNELS = ['explosion', 'laser', 'fire', 'ricochet', 'echo', 'link'] as const;
 
-/** True when a weapon proc channel falls in the low-proc band (`0 < pct <= 35%`) using pity-bag entropy. */
+/** True when a weapon proc channel falls in the probabilistic band (`0 < pct <= 99%`) using pity-bag entropy. */
 export const shouldUseEntropy = (effectivePct: number): boolean =>
   Number.isFinite(effectivePct) && effectivePct > 0 && effectivePct <= ENTROPY_MAX_PCT;
 

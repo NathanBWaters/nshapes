@@ -527,7 +527,7 @@ export function describeEnemyContract(spec: EnemyContractSpec): void {
           const start = e.onRoundStart(board);
           const mod = start.cardModifications.find(m => m.changes.hasCountdown);
           expect(mod).toBeDefined();
-          expect(mod?.changes.countdownTimer).toBe(countdownMs);
+          expect(mod?.changes.countdownTimer).toBe(countdownMs / 1000);
           const updatedBoard = board.map(c => (c.id === mod!.cardId ? { ...c, ...mod!.changes } : c));
           const expired = e.onTick(countdownMs + 100, updatedBoard);
           expect(expired.events.some(ev => ev.type === 'countdown_expired')).toBe(true);

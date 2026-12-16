@@ -164,8 +164,8 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const isLargeSquad = Boolean(allies && allies.length >= 4);
   const allySize = Math.max(24, Math.round(heroSize * (compact ? 0.72 : 0.8)));
   const squadAvatarSize = isLargeSquad
-    ? Math.max(15, Math.round(heroSize * (compact ? 0.34 : 0.42)))
-    : Math.max(18, Math.round(heroSize * (isFourPlayer ? (compact ? 0.44 : 0.54) : compact ? 0.52 : 0.6)));
+    ? Math.max(22, Math.round(heroSize * (compact ? 0.42 : 0.48)))
+    : Math.max(22, Math.round(heroSize * (isFourPlayer ? (compact ? 0.48 : 0.56) : compact ? 0.54 : 0.6)));
   const safeMaxHearts = Math.max(1, allyMaxHearts);
   const safeHearts = Math.max(0, Math.min(safeMaxHearts, allyHearts));
   const safeGiftMax = Math.max(1, giftChargeMax);
@@ -216,6 +216,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                   <TouchableOpacity
                     key={a.playerId} testID={`coop-ally-card-${a.playerId}`} activeOpacity={isEligibleTarget ? 0.8 : 1}
                     disabled={!isEligibleTarget} onPress={() => isEligibleTarget && setSelectedTargetId(a.playerId)}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                     style={[st.squadMember, isSelected && giftReady && st.squadMemberSelected, !a.connected && st.wrapOffline]}
                     accessibilityRole="button" accessibilityState={{ disabled: !isEligibleTarget, selected: isSelected }}
                     accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
@@ -241,7 +242,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                     ) : (
                       <View testID={`coop-ally-hearts${suffix}`} style={[st.chipRow, st.chipRowCompact, (isFourPlayer || isLargeSquad) && st.chipRowFourP, isLargeSquad && st.chipRowLargeSquad]}>
                         <View testID={`coop-ally-connection${suffix}`} style={[st.connDot, isLargeSquad && st.connDotSmall, a.connected ? st.connOnline : st.connOffline]} />
-                        <Heart size={isLargeSquad ? 6.5 : isFourPlayer ? 7.5 : 8.5} filled={aHearts > 0} />
+                        <Heart size={isLargeSquad ? 9 : isFourPlayer ? 9.5 : 10} filled={aHearts > 0} />
                         <Text style={[st.squadHeartText, isFourPlayer && st.squadHeartTextTight, isLargeSquad && st.squadHeartTextLargeSquad]}>{aHearts}/{aMax}</Text>
                       </View>
                     )}
@@ -316,13 +317,13 @@ const st = StyleSheet.create({
   squadGrid: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 },
   squadRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
   squadRowTight: { gap: 2 },
-  squadMember: { alignItems: 'center', gap: 1, borderRadius: 6, paddingHorizontal: 1 },
+  squadMember: { alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 7, paddingHorizontal: 3, paddingVertical: 2, minWidth: 38, minHeight: 38 },
   squadMemberSelected: { backgroundColor: 'rgba(245, 184, 0, 0.24)' },
-  squadHeartText: { ...TABULAR, fontSize: 8.5, fontWeight: '900', color: INK },
-  squadHeartTextTight: { fontSize: 8 },
-  squadHeartTextLargeSquad: { fontSize: 7.5 },
-  squadRescuePill: { paddingHorizontal: 4, paddingVertical: 1 },
-  squadRescueTextTight: { fontSize: 7.5 },
+  squadHeartText: { ...TABULAR, fontSize: 10.5, fontWeight: '900', color: INK },
+  squadHeartTextTight: { fontSize: 10 },
+  squadHeartTextLargeSquad: { fontSize: 10 },
+  squadRescuePill: { paddingHorizontal: 5, paddingVertical: 1.5 },
+  squadRescueTextTight: { fontSize: 10 },
   avatarWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   cageOverlayBadge: { position: 'absolute', bottom: -1, right: -3, backgroundColor: '#FEF3C7', borderRadius: 999, borderWidth: 1.5, borderColor: '#D97706', padding: 2 },
   comboBadge: { position: 'absolute', top: -3, right: -5, backgroundColor: COLORS.orangeSurface, borderRadius: 999, borderWidth: 1.25, borderColor: INK, paddingHorizontal: 4, paddingVertical: 0.5 },

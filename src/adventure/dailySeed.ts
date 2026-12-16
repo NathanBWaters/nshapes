@@ -1,4 +1,4 @@
-/** Deterministic Daily Seeds, Rotating Daily Summit Mutators, Rating Percentiles, Share URLs & Cards. */
+/** Deterministic Daily Seeds, Rotating Daily Summit Mutators, Summit Rating Tiers, Share URLs & Cards. */
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { COOP_CODE_LENGTH, normalizeRoomCode } from '@/coop/protocol';
@@ -93,13 +93,19 @@ export interface SummitRatingInput {
   evolutionsForged: number; ascension: number; act: number; endless?: boolean;
 }
 export interface SummitRatingBreakdown {
-  rating: number; percentile: number; tierName: string; tierColor: string; framingLine: string;
+  rating: number;
+  /** Progress percentage (0–100) toward the Starfall Apex rating tier (3,400). */
+  tierProgress: number;
+  /** Alias for `tierProgress` kept for callers expecting a numeric 0–100 progress bar value (never a fabricated player percentile). */
+  percentile: number;
+  tierName: string; tierColor: string; framingLine: string;
   floorPoints: number; dpmPoints: number; parryPoints: number; evolutionPoints: number; ascensionMultiplier: number;
 }
 const RATING_TIERS: readonly (readonly [number, string, string])[] = [
   [3400, 'Starfall Apex', '#7C3AED'], [2400, 'Ascendant', '#D97706'],
   [1600, 'Peak Seeker', '#0F766E'], [900, 'Ridge Climber', '#2563EB'], [0, 'Trailblazer', '#475569'],
 ];
+const APEX_RATING_TARGET = 3400;
 
 export const computeSummitRating = (input: SummitRatingInput): SummitRatingBreakdown => {
   const floors = Math.max(0, Math.floor(safeFinite(input.floorsCleared)));
@@ -110,10 +116,10 @@ export const computeSummitRating = (input: SummitRatingInput): SummitRatingBreak
   const evolutionPoints = Math.max(0, safeFinite(input.evolutionsForged)) * 35;
   const ascensionMultiplier = Number((1 + Math.max(0, safeFinite(input.ascension)) * 0.08).toFixed(2));
   const rating = Math.max(100, Math.round((floorPoints + dpmPoints + parryPoints + evolutionPoints) * ascensionMultiplier));
-  const percentile = Math.max(5, Math.min(99, Math.round(100 / (1 + Math.exp(-(rating - 1650) / 620)))));
+  const tierProgress = Math.max(0, Math.min(100, Math.round((rating / APEX_RATING_TARGET) * 100)));
   const [, tierName, tierColor] = RATING_TIERS.find(([min]) => rating >= min) ?? RATING_TIERS[RATING_TIERS.length - 1];
-  const framingLine = `Summit Rating: ${rating.toLocaleString('en-US')} · ${tierName} Tier — outscored ~${percentile}% of climbers`;
-  return { rating, percentile, tierName, tierColor, framingLine, floorPoints, dpmPoints, parryPoints, evolutionPoints, ascensionMultiplier };
+  const framingLine = `Summit Rating: ${rating.toLocaleString('en-US')} · ${tierName} Tier`;
+  return { rating, tierProgress, percentile: tierProgress, tierName, tierColor, framingLine, floorPoints, dpmPoints, parryPoints, evolutionPoints, ascensionMultiplier };
 };
 
 const buildShareUrl = (baseUrl: string | undefined, params: string[]): string =>
@@ -211,7 +217,10 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
 };
 
 const renderActEmojiTrack = (act: number, floorsCleared: number, victory: boolean, defeatedAct: number): string => {
-  const clearedInAct = Math.max(0, Math.min(SUMMIT_FLOORS_PER_ACT, floorsCleared - (act - 1) * SUMMIT_FLOORS_PER_ACT));
+  const effectiveCleared = victory && act <= defeatedAct
+    ? Math.max(floorsCleared, act * SUMMIT_FLOORS_PER_ACT)
+    : floorsCleared;
+  const clearedInAct = Math.max(0, Math.min(SUMMIT_FLOORS_PER_ACT, effectiveCleared - (act - 1) * SUMMIT_FLOORS_PER_ACT));
   let pips = '';
   for (let i = 0; i < SUMMIT_FLOORS_PER_ACT; i++) {
     pips += i < clearedInAct ? (i === SUMMIT_FLOORS_PER_ACT - 1 ? '👑' : '🟩') : !victory && act === defeatedAct && i === clearedInAct ? '🟥' : '⬜';

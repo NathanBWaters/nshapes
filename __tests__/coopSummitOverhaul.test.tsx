@@ -48,7 +48,7 @@ jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockW
 
 const makeAshSnapshot = (overrides: Partial<CoopRoomSnapshot> = {}): CoopRoomSnapshot =>
   makeCoopRoomSnapshot({
-    code: 'ASH1', phase: 'reward', updatedAt: 2000, seed: 7777, floor: 5, currentNodeId: 'a1-r4-c0', seq: 10,
+    code: 'ASH7', phase: 'reward', updatedAt: 2000, seed: 7777, floor: 5, currentNodeId: 'a1-r4-c0', seq: 10,
     players: [
       makeCoopPlayer({ playerId: 'p_jared', role: 'host', name: 'Jared', fighter: 'Orange Tabby', ready: true, lastSeenAt: 2000, hearts: 6, maxHearts: 6 }),
       makeCoopPlayer({ playerId: 'p_ash', role: 'guest', name: 'Ash', fighter: 'Corgi', ready: true, lastSeenAt: 2000, hearts: 5, maxHearts: 6 }),
@@ -92,7 +92,7 @@ const mountAshSummit = (opts: {
         if (o?.exitToSetup) setInSetup(true);
       },
       clientFactory: cOpts => {
-        const c = new MockCoopClient({ ...cOpts, playerId: cOpts.playerId ?? 'p_ash', sessionToken: 'tok-ash', defaultCode: 'ASH1', initialStatus: 'connected' });
+        const c = new MockCoopClient({ ...cOpts, playerId: cOpts.playerId ?? 'p_ash', sessionToken: 'tok-ash', defaultCode: 'ASH7', initialStatus: 'connected' });
         clients.push(c);
         return c;
       },
@@ -127,13 +127,13 @@ const mountFightSync = (initialRun: RunState, initialSession: CoopCombatSession,
 describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 Orange', () => {
   beforeEach(() => {
     if (typeof window !== 'undefined' && window.sessionStorage) window.sessionStorage.clear();
-    storage.remove('spire_coop_resumable_v1_ASH1');
+    storage.remove('spire_coop_resumable_v1_ASH7');
   });
 
   it('clears stale phaseReady on FIGHT_ENDED, queues & auto-retries Ready across disconnects, and flushes lethal fight->reward races', () => {
     const h = mountAshSummit();
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       const client = h.clients[0];
       const staleSnap = makeAshSnapshot({
         phase: 'fight', phaseReady: { p_ash: true, p_jared: true },
@@ -150,7 +150,7 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
       expect(h.coop().phaseReadyByPlayer.p_ash).toBeFalsy();
 
       act(() => h.setRun({
-        ...createSpireRun('Corgi', 0, 7777), phase: 'reward', coopRoomCode: 'ASH1', coopPartySize: 2,
+        ...createSpireRun('Corgi', 0, 7777), phase: 'reward', coopRoomCode: 'ASH7', coopPartySize: 2,
         reward: makeSpireReward({ foeName: 'Direwolf', coinsEarned: 55, dpm: 500, biggestHit: 90, parries: 1, weaponClaimed: true }),
       }));
 
@@ -175,7 +175,7 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
     let ashCorgi = grantSpireWeapon(grantSpireWeapon(grantSpireWeapon(createSpireRun('Corgi', 0, 7777), 'war-drum', 3), 'snowball', 2), 'understudy', 2);
     const corgiEvo = evolutionsForWeapon(ashCorgi.weapons[0])[0].id;
     ashCorgi = {
-      ...ashCorgi, coopRoomCode: 'ASH1', coopPartySize: 2, floor: 6, coins: 285, hearts: 5, maxHearts: 7,
+      ...ashCorgi, coopRoomCode: 'ASH7', coopPartySize: 2, floor: 6, coins: 285, hearts: 5, maxHearts: 7,
       unlockedEvolutions: [corgiEvo], equippedEvolutions: { [ashCorgi.weapons[0]]: corgiEvo },
       upgrades: { ...ashCorgi.upgrades, 'power-core': 2 },
     };
@@ -194,12 +194,12 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
 
     const h = mountAshSummit({ selectedFighter: 'Orange Tabby' });
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       act(() => { h.clients[0].emitSnapshot(snapWithBuild); h.setRun(ashCorgi); });
       act(() => h.coop().leaveRoom());
       if (typeof window !== 'undefined' && window.sessionStorage) window.sessionStorage.clear();
 
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       const rejoinClient = h.clients[h.clients.length - 1];
       expect(rejoinClient.connectCalls[0].opts).toMatchObject({ playerId: 'p_ash', fighter: 'Corgi', sessionToken: 'tok-ash' });
       act(() => rejoinClient.emitSnapshot(snapWithBuild));
@@ -219,7 +219,7 @@ describe('3 & 4. Locked Before Battle & Understudy-Only Weapon Ordering UI', () 
 
     const preview = render(wrap(
       <SpireEncounterPreview
-        run={{ ...inPreview, coopPartySize: 2, coopRoomCode: 'ASH1' }} encounter={inPreview.activeEncounter!}
+        run={{ ...inPreview, coopPartySize: 2, coopRoomCode: 'ASH7' }} encounter={inPreview.activeEncounter!}
         coopReady={{ allyName: 'Jared', localReady: false, allyReady: false, allyConnected: true }}
         onFight={noop} onBack={jest.fn()} onInspectBuild={noop}
       />,
@@ -314,7 +314,7 @@ describe('6. Summit Progression, Economy & 1-Act Pacing Overhaul', () => {
 
     const skirmishEnc = generateSpireEncounter({ act: 1, row: 0, kind: 'skirmish', ascension: 0, rng: createRng(1), id: 'sk-1' });
     expect(completeSpireBattle({ ...base, phase: 'fight', activeEncounter: skirmishEnc }, dummyWin).reward?.evolutionOptions ?? []).toEqual([]);
-    expect(buildShopState({ ...base, act: 2, coins: 500 }, createRng(2)).evoTome).toBeUndefined();
+    expect('evoTome' in buildShopState({ ...base, act: 2, coins: 500 }, createRng(2))).toBe(false);
 
     const eliteEnc = generateSpireEncounter({ act: 1, row: 2, kind: 'elite', ascension: 0, rng: createRng(3), id: 'el-1' });
     const afterElite = completeSpireBattle({ ...base, coins: 300, phase: 'fight', activeEncounter: eliteEnc }, dummyWin);
@@ -364,7 +364,7 @@ describe('7. Teammate Damage Breakdown Selection', () => {
       p_jared: makeCoopBreakdown('Blast Powder', 1200, 'Blast Powder led Jared'),
       p_ash: makeCoopBreakdown('Twin Seed', 1850, 'Twin Seed carried Ash'),
     };
-    const coopRun = { ...run, coopPartySize: 2 as const, coopRoomCode: 'ASH1' };
+    const coopRun = { ...run, coopPartySize: 2 as const, coopRoomCode: 'ASH7' };
 
     const rewardView = render(wrap(
       <SpireRewardScreen {...spireRewardProps(
@@ -392,23 +392,23 @@ describe('7. Teammate Damage Breakdown Selection', () => {
 
 describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
   afterEach(() => {
-    storage.remove('spire_coop_resumable_v1_ASH1');
+    storage.remove('spire_coop_resumable_v1_ASH7');
     if (typeof window !== 'undefined' && window.sessionStorage) window.sessionStorage.clear();
   });
 
   it('Bug #1 & #12: reconstructs from server SNAPSHOT on rejoin phase/node mismatch and deterministically regenerates reward options + coins', () => {
     const baseRun = createSpireRun('Corgi', 0, 7777);
     const firstNode = reachableNodeIds(baseRun.map, null)[0];
-    const stalePreviewRun: SpireRun = { ...selectSpireNode(baseRun, firstNode), coopRoomCode: 'ASH1', coopPartySize: 2 };
+    const stalePreviewRun: SpireRun = { ...selectSpireNode(baseRun, firstNode), coopRoomCode: 'ASH7', coopPartySize: 2 };
     expect(stalePreviewRun.phase).toBe('preview');
 
-    storage.set('spire_coop_resumable_v1_ASH1', JSON.stringify({
-      roomCode: 'ASH1', playerId: 'p_ash', sessionToken: 'tok-ash', fighter: 'Corgi', run: stalePreviewRun, savedAt: Date.now(),
+    storage.set('spire_coop_resumable_v1_ASH7', JSON.stringify({
+      roomCode: 'ASH7', playerId: 'p_ash', sessionToken: 'tok-ash', fighter: 'Corgi', run: stalePreviewRun, savedAt: Date.now(),
     }));
 
     const h = mountAshSummit({ selectedFighter: 'Orange Tabby' });
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       const baseAsh = makeAshSnapshot();
       const serverSnap = makeAshSnapshot({
         phase: 'reward', currentNodeId: firstNode, floor: 1,
@@ -427,21 +427,21 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
   });
 
   it('Bug #2 & #3: stale localStorage exitedAt Floor-1 run never overwrites fresher Floor-5 server build, and active climb persists identity across sessionStorage wipes', () => {
-    storage.set('spire_coop_resumable_v1_ASH1', JSON.stringify({
-      roomCode: 'ASH1', playerId: 'p_ash', sessionToken: 'tok-ash', fighter: 'Corgi',
-      run: { ...createSpireRun('Corgi', 0, 7777), coopRoomCode: 'ASH1', coopPartySize: 2, floor: 1, coins: 50 },
+    storage.set('spire_coop_resumable_v1_ASH7', JSON.stringify({
+      roomCode: 'ASH7', playerId: 'p_ash', sessionToken: 'tok-ash', fighter: 'Corgi',
+      run: { ...createSpireRun('Corgi', 0, 7777), coopRoomCode: 'ASH7', coopPartySize: 2, floor: 1, coins: 50 },
       exitedAt: Date.now() - 60_000,
     }));
 
     const serverFloor5Base = grantSpireWeapon(createSpireRun('Corgi', 0, 7777), 'war-drum', 3);
     const serverFloor5: SpireRun = {
-      ...serverFloor5Base, coopRoomCode: 'ASH1', coopPartySize: 2, floor: 5, coins: 320,
+      ...serverFloor5Base, coopRoomCode: 'ASH7', coopPartySize: 2, floor: 5, coins: 320,
       stats: { ...serverFloor5Base.stats, skirmishesWon: 3, elitesWon: 1 },
     };
 
     const h = mountAshSummit({ selectedFighter: 'Orange Tabby' });
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       const baseAsh = makeAshSnapshot();
       act(() => h.clients[0].emitSnapshot(makeAshSnapshot({
         phase: 'map', floor: 5, currentNodeId: null,
@@ -451,7 +451,7 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
       expect(h.run()).toMatchObject({ floor: 5, coins: 320 });
       expect(h.run()?.weapons).toContain('war-drum');
 
-      const persisted = JSON.parse(storage.getString('spire_coop_resumable_v1_ASH1')!);
+      const persisted = JSON.parse(storage.getString('spire_coop_resumable_v1_ASH7')!);
       expect(persisted).toMatchObject({ playerId: 'p_ash', sessionToken: 'tok-ash' });
       expect(persisted.exitedAt).toBeUndefined();
       expect(persisted.run.floor).toBe(5);
@@ -461,12 +461,12 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
   it('Bug #4: back-to-back PHASE_ADVANCED (reward -> victory) + SNAPSHOT (victory) fires victory transition only ONCE', () => {
     let victoryCalls = 0;
     const rewardRun: SpireRun = {
-      ...createSpireRun('Corgi', 0, 7777), phase: 'reward', coopRoomCode: 'ASH1', coopPartySize: 2,
+      ...createSpireRun('Corgi', 0, 7777), phase: 'reward', coopRoomCode: 'ASH7', coopPartySize: 2,
       reward: makeSpireReward({ nodeKind: 'boss', foeName: 'Starfall Sovereign', coinsEarned: 150, dpm: 900, biggestHit: 180, parries: 3, perfectParries: 1, weaponClaimed: true, isActBoss: true }),
     };
     const h = mountAshSummit({ initialRun: rewardRun, initialInSetup: false, onRunSet: n => { if (n?.phase === 'victory') victoryCalls += 1; } });
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       act(() => {
         h.clients[0].emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'reward', toPhase: 'victory', act: 1, floor: 9, seq: 42 });
         h.clients[0].emitSnapshot(makeAshSnapshot({ phase: 'victory', floor: 9 }));
@@ -477,12 +477,12 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
 
   it('Bug #5 & #6: START_FIGHT includes Shop Hourglass bonus, TICK propagates time-penalty/Deep Freeze/clockSlowPct deltas, and sharedOutcome won overrides simultaneous local timeout', () => {
     const baseRun = createSpireRun('Corgi', 0, 7777);
-    const previewNoHourglass: SpireRun = { ...selectSpireNode(baseRun, reachableNodeIds(baseRun.map, null)[0]), coopRoomCode: 'ASH1', coopPartySize: 2 };
+    const previewNoHourglass: SpireRun = { ...selectSpireNode(baseRun, reachableNodeIds(baseRun.map, null)[0]), coopRoomCode: 'ASH7', coopPartySize: 2 };
     const baseTimerSec = spireEncounterToLevel(previewNoHourglass, previewNoHourglass.activeEncounter!, { coopPartySize: 2 }).rules.timer ?? previewNoHourglass.activeEncounter!.timer;
 
     const h = mountAshSummit({ initialRun: { ...previewNoHourglass, upgrades: { ...baseRun.upgrades, hourglass: 2 } }, initialInSetup: false });
     try {
-      act(() => h.coop().joinRoom('ASH1'));
+      act(() => h.coop().joinRoom('ASH7'));
       act(() => h.clients[0].emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'preview', toPhase: 'fight', act: 1, floor: 1, seq: 12 }));
       expect(h.clients[0].startFight).toHaveBeenCalled();
       expect((h.clients[0].startFight.mock.calls[0] as unknown as [{ timerSec?: number }])[0].timerSec).toBe(baseTimerSec + 16);
@@ -530,7 +530,7 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
     const endCmp = makeJaredAshComparison('climb', 900, 1100, 10, 12, 60_000, [{ tMs: 0, label: 'Fl 1', byPlayer: { p_jared: 900, p_ash: 1100 } }]);
     const endView = render(wrap(
       <SpireEndScreen {...spireEndProps(
-        { ...run, phase: 'victory', coopPartySize: 2, coopRoomCode: 'ASH1' }, true,
+        { ...run, phase: 'victory', coopPartySize: 2, coopRoomCode: 'ASH7' }, true,
         { coopClimbComparison: endCmp, coopBreakdowns: { p_jared: localBreakdown }, coopLocalPlayerId: 'p_jared' },
       )} />,
     ));

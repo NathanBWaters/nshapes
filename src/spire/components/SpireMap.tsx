@@ -1,6 +1,6 @@
 /**
  * Starfall Summit — Branching Act Map.
- * Renders the 7-row branching climb DAG from Row 0 (Entrance) upward to Row 6 (Act Boss)
+ * Renders the 9-row branching climb DAG from Row 0 (Entrance) upward to Row 8 (Final Summit Boss)
  * with SVG connecting trails, corner-notched room tiles, bobbing reachable nodes, and Boss preview.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,13 +20,13 @@ import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, STAGGER, staggerDelay } from '@/utils/motion';
-import { getBiome } from '@/adventure/data/biomes';
 import { foeDisplay } from '@/adventure/data/foes';
 import type { BiomeId } from '@/adventure/types';
 import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices, ShadingSurgeNotice } from '@/adventure/components/SharedCards';
 import { Bob, Eyebrow, Skulls } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
+import { summitRegionNameFor } from '../data/encounters';
 import { scaleFoeHpForParty, spireEncounterLoadout } from '../engine/bridge';
 import { reachableNodeIds } from '../engine/mapGen';
 import type { SpireCoopMapVotes, SpireNode, SpireNodeKind, SpireRun } from '../types';
@@ -154,7 +154,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   const [viewH, setViewH] = useState(0);
   const [bossModalOpen, setBossModalOpen] = useState(false);
   const { map } = run;
-  const biome = getBiome(map.biome);
+  const regionName = summitRegionNameFor(map.biome);
   const reachable = useMemo(() => new Set(reachableNodeIds(map, run.currentNodeId)), [map, run.currentNodeId]);
 
   const totalH = TOP_PAD + BOSS_ROW_EXTRA + Math.max(0, map.rows - 1) * ROW_H + 96;
@@ -253,7 +253,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           <View style={[st.actRibbonHost, isNarrow && st.actRibbonHostNarrow]}>
             <NineSlicePlate source={NB3_SUMMIT_ASSETS.actRibbon} slice={NB3_SUMMIT_SLICES.actRibbon.slice} edgeWidth={NB3_SUMMIT_SLICES.actRibbon.edgeWidth} style={spireUiStyles.plateFill} />
             <Text style={[st.actTitle, isNarrow && st.actTitleNarrow]} numberOfLines={1}>
-              {run.endless ? `Endless Act ${map.act} · ${biome.name}` : `Act ${map.act} · ${biome.name}`}
+              {run.endless ? `Endless Act ${map.act} · ${regionName}` : `Act ${map.act} · ${regionName}`}
             </Text>
           </View>
 

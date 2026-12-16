@@ -325,12 +325,14 @@ const SpireShop: React.FC<Props> = ({
                                       label: btnLabel,
                                       onPress: () => {
                                         if (giftingWeapons && coopShop) {
+                                          const sent = target.id !== undefined
+                                            ? coopShop.onGiftWeaponToAlly(i, target.id)
+                                            : coopShop.onGiftWeaponToAlly(i);
+                                          if (sent === false) return;
                                           band.cue('register');
                                           band.fire(w.id, 4);
                                           bumpFlourish(fKey);
                                           setSwapIdx(null);
-                                          if (target.id !== undefined) coopShop.onGiftWeaponToAlly(i, target.id);
-                                          else coopShop.onGiftWeaponToAlly(i);
                                           return;
                                         }
                                         if (needsSwap) { sfx('click'); setSwapIdx(prev => (prev === i ? null : i)); return; }
@@ -438,9 +440,11 @@ const SpireShop: React.FC<Props> = ({
                       coinPrice: !coopShop.giftedHeal,
                       label: coopShop.giftedHeal ? 'USED' : `Gift ${formatCoins(coopShop.giftHealCost)}`,
                       onPress: () => {
+                        const sent = target.id !== undefined
+                          ? coopShop.onGiftHealToAlly(target.id)
+                          : coopShop.onGiftHealToAlly();
+                        if (sent === false) return;
                         band.cue('heal');
-                        if (target.id !== undefined) coopShop.onGiftHealToAlly(target.id);
-                        else coopShop.onGiftHealToAlly();
                       },
                     })}
                   </View>

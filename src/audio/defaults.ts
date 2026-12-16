@@ -10,7 +10,7 @@ import type {
 } from './types';
 
 export const SONG_IDS: readonly SongId[] = [
-  'cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift', 'classic',
+  'classic', 'cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift',
 ];
 
 const meta = (
@@ -19,12 +19,12 @@ const meta = (
 ): SongMetadata => ({ id, title, tagline, inspiredBy, genre, bpm, keyLabel, mode, accentHex, ...(isClassic ? { isClassic } : {}) });
 
 export const SONG_CATALOG: Record<SongId, SongMetadata> = {
-  'velvet-guillotine': meta('velvet-guillotine', 'Velvet Guillotine', 'French-electro funk stomp, slap/fuzz bass & slasher-disco drops', '70% Looking For Tracy Tzu (Carpenter Brut) + 30% Playlist', 'Darksynth · French Electro', 108, 'G Minor', 'aeolian', '#D93B58'),
-  'cloudline-drift': meta('cloudline-drift', 'Cloudline Drift', 'Warm cassette chillsynth, Bar-6 sunset lift & velvety Juno pads', '70% Descend (Emil Rottmayer) + 30% Playlist', 'Chillsynth · Dreamwave', 110, 'E Minor Hex', 'dorian', '#3B9BD9'),
-  'redline-interceptor': meta('redline-interceptor', 'Redline Interceptor', '126 BPM midnight turbo outrun, 16th saw bass & twin-lead shred', '70% Highway Violence (Quixotic) + 30% Playlist', 'Turbo Outrun · Action', 126, 'D Minor', 'aeolian', '#F26419'),
-  'sunset-boulevard': meta('sunset-boulevard', 'Sunset Boulevard', 'Miami synth-funk boogie, 9 dB sidechain bounce & formant chops', '70% Palms (Quixotic) + 30% Playlist', 'Synth-Funk · Miami Boogie', 106, 'A Minor', 'aeolian', '#E85DA8'),
-  'orbital-drift': meta('orbital-drift', 'Orbital Drift', 'Zero-G spacewave, plush sub cushion & sparkling starlight arps', '70% Intelestellar (Voyager) + 30% Playlist', 'Spacewave · Cosmic Chill', 102, 'C Dorian (-8c)', 'dorian', '#6C63FF'),
-  classic: meta('classic', 'Classic TrioEvo', 'Original frozen chiptune adventure score & signature motif', 'Original TrioEvo Chiptune Score (Frozen)', 'Classic Chiptune', 118, 'C Modal', 'ionian', '#E0A82E', true),
+  'velvet-guillotine': meta('velvet-guillotine', 'Velvet Guillotine', 'French-electro funk stomp, slap/fuzz bass & midnight synth drops', 'Original TrioEvo Darksynth Score · Heavy Bass & Electro Stomp', 'Darksynth · French Electro', 108, 'G Minor', 'aeolian', '#D93B58'),
+  'cloudline-drift': meta('cloudline-drift', 'Cloudline Drift', 'Warm cassette chillsynth, Bar-6 sunset lift & velvety Juno pads', 'Original TrioEvo Chillsynth Score · Warm Tape Pads & Horizon Arps', 'Chillsynth · Dreamwave', 110, 'E Minor Hex', 'dorian', '#3B9BD9'),
+  'redline-interceptor': meta('redline-interceptor', 'Redline Interceptor', '126 BPM midnight turbo outrun, 16th saw bass & twin-lead shred', 'Original TrioEvo Outrun Score · Turbo Saw Bass & Twin Leads', 'Turbo Outrun · Action', 126, 'D Minor', 'aeolian', '#F26419'),
+  'sunset-boulevard': meta('sunset-boulevard', 'Sunset Boulevard', 'Miami synth-funk boogie, 9 dB sidechain bounce & formant chops', 'Original TrioEvo Synth-Funk Score · Sidechain Boogie & Brass', 'Synth-Funk · Miami Boogie', 106, 'A Minor', 'aeolian', '#E85DA8'),
+  'orbital-drift': meta('orbital-drift', 'Orbital Drift', 'Zero-G spacewave, plush sub cushion & sparkling starlight arps', 'Original TrioEvo Spacewave Score · Plush Sub & Starlight Arps', 'Spacewave · Cosmic Chill', 102, 'C Dorian (-8c)', 'dorian', '#6C63FF'),
+  classic: meta('classic', 'Classic TrioEvo', 'Adaptive chiptune adventure score with 10 biome & boss arrangements', 'Original TrioEvo Adaptive Score · 10 World & Boss Themes', 'Classic Chiptune', 118, 'C Modal', 'ionian', '#E0A82E', true),
 };
 
 export interface SongOverrideConfig { gain: number; bpmScale: number }
@@ -446,7 +446,7 @@ const amb = (
 export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   schemaVersion: AUDIO_CONFIG_SCHEMA_VERSION,
   soundtrack: {
-    activeSong: 'cloudline-drift', dynamicPitchShift: false, sidechainDepth: 1.0, overworldLightSnare: true,
+    activeSong: 'classic', dynamicPitchShift: false, sidechainDepth: 1.0, overworldLightSnare: true,
     songOverrides: {
       'velvet-guillotine': { gain: 1.16, bpmScale: 1 }, 'cloudline-drift': { gain: 1.03, bpmScale: 1 },
       'redline-interceptor': { gain: 1.01, bpmScale: 1 }, 'sunset-boulevard': { gain: 1.24, bpmScale: 1 },

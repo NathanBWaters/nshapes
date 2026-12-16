@@ -1,10 +1,22 @@
 import React, { memo } from 'react';
-import { Image, View, type ImageSourcePropType, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Image,
+  Platform,
+  View,
+  type ImageSourcePropType,
+  type ImageStyle,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { type SvgProps } from 'react-native-svg';
-import { Nb3Image } from './papercraft/Nb3Image';
+import { Nb3Image, type Nb3ImageProps } from './papercraft/Nb3Image';
 
 // Brand mark (only non-papercraft SVG left in ICON_REGISTRY — rendered as 11px white Discord glyph)
 import DiscordSymbol from '../../assets/icons/discord-symbol.svg';
+
+// Forward-compatible Nb3Image type supporting `tintColor` coordinated with Nb3Image.tsx
+type Nb3ImageWithTintProps = Nb3ImageProps & { tintColor?: string };
+const Nb3ImageWithTint = Nb3Image as React.ComponentType<Nb3ImageWithTintProps>;
 
 // Nano Banana 3 die-cut papercraft WebP sticker assets (zero legacy monochrome game-icons SVGs)
 const ART_HOME_ICON_SUMMIT = require('../../assets/papercraft/home-icon-summit.webp') as ImageSourcePropType;
@@ -198,7 +210,7 @@ const ICON_REGISTRY = {
   'lorc/vulture': ART_ICONS_CRITTER_BIRD,
   'lorc/crab': ART_ICONS_CRITTER_AQUATIC,
   'lorc/evil-bat': ART_ICONS_CRITTER_BIRD,
-  'lorc/bee': ART_ICONS_CRITTER_AQUATIC,
+  'lorc/bee': ART_ICONS_CRITTER_BIRD,
   'lorc/frog': ART_ICONS_CRITTER_AQUATIC,
   'lorc/mouse': ART_ICONS_CRITTER_BEAST,
   'delapouite/ermine': ART_ICONS_CRITTER_BEAST,
@@ -206,11 +218,11 @@ const ICON_REGISTRY = {
   'lorc/wolf-head': ART_ICONS_CRITTER_BEAST,
   'lorc/raven': ART_ICONS_CRITTER_BIRD,
   'lorc/swan': ART_ICONS_CRITTER_BIRD,
-  'lorc/scorpion': ART_ICONS_CRITTER_AQUATIC,
+  'lorc/scorpion': ART_ICONS_UI_CLAW_SLASHES,
   'caro-asercion/mole': ART_ICONS_CRITTER_BEAST,
   'delapouite/raccoon-head': ART_PASSIVES_COUNTERFEIT_STAMP,
   'lorc/uncertainty': ART_MAP_ICON_QUESTION,
-  'carl-olsen/spider-face': ART_ICONS_CRITTER_AQUATIC,
+  'carl-olsen/spider-face': ART_WEAPONS_WEB_WEAVER,
   'lorc/turtle': ART_PASSIVES_LIVING_MONUMENT,
   'lorc/turtle-shell': ART_PASSIVES_LIVING_MONUMENT,
   'darkzaitzev/chameleon-glyph': ART_ICONS_CRITTER_DRAGON,
@@ -233,7 +245,7 @@ const ICON_REGISTRY = {
   'caro-asercion/goblin': ART_ICONS_CRITTER_SKULL_BOSS,
   'delapouite/golem-head': ART_ICONS_UI_STONE_PILE,
   'lorc/imp': ART_ICONS_CRITTER_SKULL_BOSS,
-  'delapouite/ant': ART_ICONS_CRITTER_AQUATIC,
+  'delapouite/ant': ART_ICONS_CRITTER_BEAST,
   'delapouite/giant-squid': ART_ICONS_CRITTER_AQUATIC,
   'caro-asercion/porcupine': ART_ICONS_CRITTER_BEAST,
   'delapouite/tapir': ART_ICONS_CRITTER_BEAST,
@@ -310,7 +322,7 @@ const ICON_REGISTRY = {
   'lorc/trophy': ART_HUB_LB_TROPHY,
   'lorc/rainbow-star': ART_WEAPONS_RAINBOW_CHARM,
   'lorc/radar-sweep': ART_ICONS_SYN_BULLSEYE,
-  'lorc/skull-crack': ART_ICONS_UI_CLAW_SLASHES,
+  'lorc/skull-crack': ART_SUMMIT_ICON_SKULL,
   'lorc/chained-heart': ART_ICONS_UI_CHAINED_HEART,
   'lorc/broken-heart-zone': ART_ICONS_UI_BROKEN_HEART,
   'lorc/cobweb': ART_WEAPONS_WEB_WEAVER,
@@ -331,7 +343,7 @@ const ICON_REGISTRY = {
   'lorc/mountaintop': ART_HOME_ICON_SUMMIT,
   'delapouite/falling-star': ART_ICONS_SYN_SPARKLES,
   'lorc/comet-spark': ART_ICONS_SYN_SPARKLES,
-  'lorc/scythe': ART_ICONS_UI_SWORD_CLASH,
+  'lorc/scythe': ART_ICONS_CRITTER_SKULL_BOSS,
   'delapouite/fire-gem': ART_ICONS_SYN_GEMS,
   'delapouite/angry-eyes': ART_ICONS_UI_THIRD_EYE,
   'delapouite/backward-time': ART_ICONS_SYN_RECYCLE,
@@ -340,7 +352,7 @@ const ICON_REGISTRY = {
   'delapouite/bird-cage': ART_ICONS_UI_BIRD_CAGE,
   'delapouite/book-pile': ART_MAP_ICON_GUIDE,
   'delapouite/boomerang': ART_ICONS_UI_BOOMERANG,
-  'delapouite/broom': ART_ICONS_UI_BOOMERANG,
+  'delapouite/broom': ART_WEAPONS_NEAT_FREAK,
   'delapouite/burning-forest': ART_ICONS_UI_FIREBALL,
   'delapouite/church': ART_ICONS_UI_LIGHTHOUSE,
   'delapouite/dynamite': ART_WEAPONS_LONG_FUSE,
@@ -356,7 +368,7 @@ const ICON_REGISTRY = {
   'delapouite/metronome': ART_PASSIVES_FOUR_FOUR_POCKET,
   'delapouite/moon-bats': ART_ICONS_UI_MOON,
   'delapouite/moon-orbit': ART_ICONS_UI_MOON,
-  'delapouite/mountain-cave': ART_ICONS_UI_COMPASS,
+  'delapouite/mountain-cave': ART_HOME_ICON_SUMMIT,
   'delapouite/rolling-dices': ART_ICONS_SYN_DICE,
   'delapouite/rope-coil': ART_WEAPONS_TIGHTROPE,
   'delapouite/scroll-quill': ART_ICONS_UI_SCROLL,
@@ -365,7 +377,7 @@ const ICON_REGISTRY = {
   'delapouite/star-formation': ART_ICONS_SYN_SPARKLES,
   'delapouite/stone-wall': ART_ICONS_UI_STONE_PILE,
   'delapouite/sunflower': ART_ICONS_UI_SUN,
-  'delapouite/temple-gate': ART_ICONS_UI_LIGHTHOUSE,
+  'delapouite/temple-gate': ART_ICONS_UNLOCK_SECRET_PATH,
   'delapouite/time-synchronization': ART_ICONS_SYN_RECYCLE,
   'delapouite/torch': ART_ICONS_UI_CANDLE,
   'delapouite/trumpet-flag': ART_ICONS_UI_TICKET,
@@ -407,7 +419,7 @@ const ICON_REGISTRY = {
   'lorc/ghost': ART_ICONS_UI_GHOST,
   'lorc/glass-heart': ART_ICONS_UI_HEART,
   'lorc/gold-scarab': ART_ICONS_UI_GOLD_BAR,
-  'lorc/guillotine': ART_ICONS_UI_SWORD_CLASH,
+  'lorc/guillotine': ART_WEAPONS_GLASS_SWORD,
   'lorc/heart-organ': ART_ICONS_UI_HEART,
   'lorc/laser-precision': ART_WEAPONS_PRISMATIC_RAY,
   'lorc/lightning-arc': ART_ICONS_UI_LIGHTNING,
@@ -425,7 +437,7 @@ const ICON_REGISTRY = {
   'lorc/sands-of-time': ART_ICONS_UPGRADE_HOURGLASS,
   'lorc/satellite': ART_ICONS_UI_CLOCKWORK,
   'lorc/scroll-unfurled': ART_ICONS_UI_SCROLL,
-  'lorc/sewing-needle': ART_ICONS_UI_BOOMERANG,
+  'lorc/sewing-needle': ART_WEAPONS_CARD_LASSO,
   'lorc/shattered-glass': ART_WEAPONS_GLASS_SWORD,
   'lorc/shield-reflect': ART_ICONS_UI_SHIELD_REFLECT,
   'lorc/shouting': ART_ICONS_UI_SOUND_ON,
@@ -490,35 +502,35 @@ const ICON_REGISTRY = {
   'lorc/manacles': ART_ICONS_UI_CHAINED_HEART,
   'lorc/rose': ART_ICONS_UI_ROSE,
   'delapouite/amphora': ART_WEAPONS_LIFE_VESSEL,
-  'delapouite/swamp': ART_ICONS_UI_STONE_PILE,
+  'delapouite/swamp': ART_WEAPONS_TAR_PIT,
   'lorc/fedora': ART_ICONS_UI_FEDORA_MASK,
   'delapouite/alarm-clock': ART_ICONS_UI_STOPWATCH,
   'delapouite/iceberg': ART_WEAPONS_ICE_BLOCK,
   'skoll/open-treasure-chest': ART_WEAPONS_GREEDY_CHEST,
   'darkzaitzev/acrobatic': ART_WEAPONS_TIGHTROPE,
-  'delapouite/fried-eggs': ART_WEAPONS_HOT_POTATO,
+  'delapouite/fried-eggs': ART_WEAPONS_GOLDEN_GOOSE,
   'delapouite/direction-signs': ART_ICONS_UI_COMPASS,
   'delapouite/metal-detector': ART_WEAPONS_MAGNET,
-  'delapouite/pitchfork': ART_ICONS_UI_SWORD_CLASH,
+  'delapouite/pitchfork': ART_WEAPONS_THORN_BUSH,
   'delapouite/prisoner': ART_ICONS_UI_BIRD_CAGE,
   'lorc/water-splash': ART_ICONS_UI_WAVE,
-  'delapouite/door': ART_ICONS_UI_LIGHTHOUSE,
+  'delapouite/door': ART_ICONS_UNLOCK_SECRET_PATH,
   'delapouite/stamper': ART_PASSIVES_COUNTERFEIT_STAMP,
   'lorc/angel-wings': ART_ICONS_UI_FEATHER,
-  'lorc/crown-of-thorns': ART_ICONS_UI_ROSE,
+  'lorc/crown-of-thorns': ART_WEAPONS_THORN_BUSH,
   'delapouite/matchbox': ART_WEAPONS_FLINT_SPARK,
   'lorc/pine-tree': ART_ICONS_SYN_TREE_BRANCH,
   'quoting/card-pickup': ART_ICONS_UI_CARD_EXCHANGE,
   'lorc/backup': ART_ICONS_UI_GHOST,
   'lorc/double-face-mask': ART_ICONS_UI_FEDORA_MASK,
-  'lorc/bowie-knife': ART_ICONS_UI_SWORD_CLASH,
+  'lorc/bowie-knife': ART_ICONS_UI_CLAW_SLASHES,
   'darkzaitzev/smoke-bomb': ART_ICONS_UI_FLUFFY_CLOUD,
   'lorc/fluffy-cloud': ART_ICONS_UI_FLUFFY_CLOUD,
   'delapouite/hand-ok': ART_ICONS_UI_THUMB_UP,
   'delapouite/gold-stack': ART_ICONS_UI_GOLD_BAR,
   'lorc/tribal-mask': ART_WEAPONS_CURSED_IDOL,
-  'lorc/quicksand': ART_ICONS_UI_STONE_PILE,
-  'delapouite/flail': ART_ICONS_UI_SWORD_CLASH,
+  'lorc/quicksand': ART_WEAPONS_TAR_PIT,
+  'delapouite/flail': ART_WEAPONS_CHAIN_GANG,
   'lorc/thorny-tentacle': ART_WEAPONS_THORN_BUSH,
   'lorc/powder': ART_WEAPONS_BLAST_POWDER,
   'lorc/cursed-star': ART_ICONS_SYN_SPARKLES,
@@ -568,6 +580,13 @@ const ICON_REGISTRY = {
 // TypeScript union type of all valid icon names - use this for type-safe icon references
 export type IconName = keyof typeof ICON_REGISTRY;
 
+/** Read-only lookup helper for tests and dev tooling. */
+export function getIconRegistryEntry(name: IconName): ImageSourcePropType | React.FC<SvgProps> {
+  return ICON_REGISTRY[name];
+}
+
+const DEFAULT_ICON_COLOR = '#383838';
+
 const HAS_RN_IMAGE =
   typeof Image === 'function' || (typeof Image === 'object' && Image !== null);
 
@@ -581,15 +600,134 @@ function getCachedBoxStyle(size: number): ImageStyle {
   return cached;
 }
 
+export type IconColorTreatment =
+  | { mode: 'natural' }
+  | { mode: 'tint'; color: string }
+  | { mode: 'muted'; opacity: number }
+  | { mode: 'light-contrast'; color: string }
+  | { mode: 'accent'; color: string; haloColor: string; borderColor: string };
+
+interface ParsedRgb {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+function parseCssColor(raw: string): ParsedRgb | null {
+  const s = raw.trim().toLowerCase();
+  if (!s || s === 'transparent') return null;
+  if (s === 'white') return { r: 255, g: 255, b: 255, a: 1 };
+  if (s === 'black') return { r: 0, g: 0, b: 0, a: 1 };
+  if (s.startsWith('#')) {
+    const hex = s.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      const r = parseInt(hex[0] + hex[0], 16);
+      const g = parseInt(hex[1] + hex[1], 16);
+      const b = parseInt(hex[2] + hex[2], 16);
+      const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+      if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+      return { r, g, b, a };
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
+      const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+      if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return null;
+      return { r, g, b, a };
+    }
+    return null;
+  }
+  const rgbaMatch = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/);
+  if (rgbaMatch) {
+    return {
+      r: Math.min(255, Math.max(0, Number(rgbaMatch[1]))),
+      g: Math.min(255, Math.max(0, Number(rgbaMatch[2]))),
+      b: Math.min(255, Math.max(0, Number(rgbaMatch[3]))),
+      a: rgbaMatch[4] !== undefined ? Math.min(1, Math.max(0, Number(rgbaMatch[4]))) : 1,
+    };
+  }
+  return null;
+}
+
+const COLOR_TREATMENT_CACHE = new Map<string, IconColorTreatment>();
+
+/**
+ * Resolves how an explicit `color` or `tintColor` should be rendered on a full-color
+ * NB3 die-cut papercraft sticker without obliterating its art into a flat blob:
+ * - Explicit `tintColor` applies true monochrome silhouette tinting.
+ * - Default/neutral dark ink (`#383838`, `PAPER.ink`, black) renders the sticker naturally.
+ * - Neutral mid-gray (`#6B7280`, `#94A3B8`) renders a muted cooldown/disabled state.
+ * - High-contrast white/cream (`#FFFFFF`, `COLORS.canvasWhite`) adds a crisp light contrast halo.
+ * - Vivid semantic accents (`#DC2626`, `#6D28D9`, `#1D4ED8`, `#F59E0B`, etc.) add a contrast-safe
+ *   chromatic rim/halo so status cues read unmistakably while preserving the sticker art.
+ */
+export function resolveIconColorTreatment(
+  color?: string,
+  tintColor?: string
+): IconColorTreatment {
+  const trimmedTint = tintColor?.trim();
+  if (trimmedTint) {
+    return { mode: 'tint', color: trimmedTint };
+  }
+  const trimmedColor = color?.trim();
+  if (!trimmedColor || trimmedColor.toLowerCase() === DEFAULT_ICON_COLOR) {
+    return { mode: 'natural' };
+  }
+
+  const cached = COLOR_TREATMENT_CACHE.get(trimmedColor);
+  if (cached) return cached;
+
+  const rgb = parseCssColor(trimmedColor);
+  let treatment: IconColorTreatment = { mode: 'natural' };
+  if (rgb && rgb.a > 0.05) {
+    const r = rgb.r / 255;
+    const g = rgb.g / 255;
+    const b = rgb.b / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const sat = max === 0 ? 0 : delta / max;
+
+    if (lum >= 0.85 && sat <= 0.22) {
+      treatment = { mode: 'light-contrast', color: trimmedColor };
+    } else if ((lum < 0.18 && delta < 0.18) || (sat <= 0.22 && lum < 0.26)) {
+      // Neutral/warm dark ink (e.g. PAPER.ink #2B1D14, slate ink #1E293B, black) -> natural sticker
+      treatment = { mode: 'natural' };
+    } else if (sat <= 0.18 && lum >= 0.26 && lum <= 0.78) {
+      // Muted / disabled gray (e.g. #6B7280, #94A3B8)
+      treatment = { mode: 'muted', opacity: 0.54 };
+    } else {
+      treatment = {
+        mode: 'accent',
+        color: trimmedColor,
+        haloColor: `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, 0.22)`,
+        borderColor: `rgba(${Math.round(rgb.r)}, ${Math.round(rgb.g)}, ${Math.round(rgb.b)}, 0.52)`,
+      };
+    }
+  }
+
+  if (COLOR_TREATMENT_CACHE.size < 128) {
+    COLOR_TREATMENT_CACHE.set(trimmedColor, treatment);
+  }
+  return treatment;
+}
+
 interface IconProps {
   /** Icon path like "lorc/crown-coin" or "lorc/cat" */
   name: IconName;
   /** Icon size in pixels (default: 24) */
   size?: number;
-  /** Optional fill color (used for monochrome brand marks like discord-symbol) */
+  /** Semantic fill/accent color (fill for SVG brand marks; contrast-safe accent/muted cue on NB3 stickers) */
   color?: string;
+  /** Optional explicit monochrome silhouette tint applied directly to the icon image */
+  tintColor?: string;
   /** Additional styles for the container */
   style?: StyleProp<ViewStyle>;
+  /** Optional testID forwarded to the rendered icon root */
+  testID?: string;
   /** Retained for API compatibility; NB3 stickers carry their own die-cut paper border */
   noShadow?: boolean;
 }
@@ -597,45 +735,96 @@ interface IconProps {
 const Icon: React.FC<IconProps> = memo(function Icon({
   name,
   size = 24,
-  color = '#383838',
+  color = DEFAULT_ICON_COLOR,
+  tintColor,
   style,
+  testID,
 }) {
   const entry = ICON_REGISTRY[name];
 
   if (!entry) {
     console.warn(`Icon not found in registry: ${name}`);
-    return <View style={[{ width: size, height: size }, style]} />;
+    return <View testID={testID} style={[{ width: size, height: size }, style]} />;
   }
 
   if (typeof entry === 'function') {
     const SvgComponent = entry as React.FC<SvgProps>;
+    const svgColor = tintColor ?? color;
     return (
-      <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
-        <SvgComponent width={size} height={size} fill={color} color={color} />
+      <View testID={testID} style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
+        <SvgComponent width={size} height={size} fill={svgColor} color={svgColor} />
       </View>
     );
   }
 
   if (!HAS_RN_IMAGE) {
-    return <View style={[{ width: size, height: size }, style]} />;
+    return <View testID={testID} style={[{ width: size, height: size }, style]} />;
   }
 
-  // Render die-cut NB3 papercraft WebP sticker directly (10% visual boost at <=18px for die-cut border parity)
+  const treatment = resolveIconColorTreatment(color, tintColor);
+
+  // Render die-cut NB3 papercraft WebP sticker directly (12% visual boost at <=18px for die-cut border parity)
   const renderPx = size <= 18 ? Math.round(size * 1.12) : size;
+  const baseBox = getCachedBoxStyle(renderPx);
+  const isNative = Platform.OS !== 'web';
+
+  let imgStyle: StyleProp<ImageStyle> = baseBox;
+  let webFilterStyle: ImageStyle | undefined;
+  if (treatment.mode === 'tint') {
+    imgStyle = isNative ? [baseBox, { tintColor: treatment.color }] : baseBox;
+  } else if (treatment.mode === 'muted') {
+    webFilterStyle = isNative
+      ? { opacity: treatment.opacity }
+      : ({ opacity: treatment.opacity, filter: 'grayscale(0.85)' } as unknown as ImageStyle);
+    imgStyle = [baseBox, webFilterStyle];
+  } else if (treatment.mode === 'light-contrast' && !isNative) {
+    webFilterStyle = { filter: 'drop-shadow(0 0 1.5px rgba(255,255,255,0.88))' } as unknown as ImageStyle;
+    imgStyle = [baseBox, webFilterStyle];
+  } else if (treatment.mode === 'accent' && !isNative) {
+    webFilterStyle = { filter: `drop-shadow(0 0 1.6px ${treatment.color})` } as unknown as ImageStyle;
+    imgStyle = [baseBox, webFilterStyle];
+  }
+
   const img = (
-    <Nb3Image
+    <Nb3ImageWithTint
+      testID={!style && renderPx === size && treatment.mode === 'natural' ? testID : undefined}
       source={entry as ImageSourcePropType}
       resizeMode="contain"
-      style={getCachedBoxStyle(renderPx)}
+      tintColor={treatment.mode === 'tint' ? treatment.color : undefined}
+      style={imgStyle}
     />
   );
 
-  if (!style && renderPx === size) {
+  if (!style && renderPx === size && treatment.mode === 'natural') {
     return img;
   }
 
+  const accentBadgeStyle: ViewStyle | undefined =
+    treatment.mode === 'accent' && isNative
+      ? {
+          backgroundColor: treatment.haloColor,
+          borderColor: treatment.borderColor,
+          borderWidth: 1,
+          borderRadius: Math.ceil(size / 2),
+        }
+      : treatment.mode === 'light-contrast' && isNative
+        ? {
+            backgroundColor: 'rgba(255,255,255,0.22)',
+            borderColor: 'rgba(255,255,255,0.55)',
+            borderWidth: 1,
+            borderRadius: Math.ceil(size / 2),
+          }
+        : undefined;
+
   return (
-    <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }, style]}>
+    <View
+      testID={testID}
+      style={[
+        { width: size, height: size, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+        accentBadgeStyle,
+        style,
+      ]}
+    >
       {img}
     </View>
   );

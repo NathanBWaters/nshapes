@@ -1,6 +1,7 @@
 import { EFFECT_CAPS, getEffectiveStat, isStatCapped, EffectCapType } from '@/utils/gameConfig';
-import { DEFAULT_EFFECT_CAPS, DEFAULT_PLAYER_STATS, WEAPONS, calculatePlayerTotalStats } from '@/utils/gameDefinitions';
-import { EffectCaps, Player } from '@/types';
+import { DEFAULT_EFFECT_CAPS, DEFAULT_PLAYER_STATS, WEAPONS } from '@/utils/gameDefinitions';
+import { applyWeaponToStats } from '@/adventure/loadout';
+import { EffectCaps } from '@/types';
 
 describe('Effect Cap System', () => {
   describe('EFFECT_CAPS configuration', () => {
@@ -58,14 +59,7 @@ describe('Effect Cap System', () => {
 
   describe('caps are fixed', () => {
     it('weapons add to stats but never change the caps', () => {
-      const player: Player = {
-        id: 'p',
-        username: 'p',
-        character: { name: 'Orange Tabby', description: '', icon: 'lorc/cat', baseStats: {}, startingWeapons: [] },
-        stats: { ...DEFAULT_PLAYER_STATS },
-        weapons: WEAPONS,
-      };
-      const total = calculatePlayerTotalStats(player);
+      const total = WEAPONS.reduce((stats, w) => applyWeaponToStats(stats, w), { ...DEFAULT_PLAYER_STATS });
       expect(total.effectCaps).toEqual(DEFAULT_EFFECT_CAPS);
       expect(total.explosionChance).toBeGreaterThan(DEFAULT_PLAYER_STATS.explosionChance);
       const caps: EffectCaps = { ...DEFAULT_EFFECT_CAPS };

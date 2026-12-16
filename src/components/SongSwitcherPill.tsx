@@ -96,7 +96,7 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
                         {song.isClassic ? (
                           <View style={st.classicBadge}>
                             <Icon name="lorc/rainbow-star" size={11} color={COLORS.deepOnyx} noShadow />
-                            <Text style={st.classicBadgeText} numberOfLines={1}>Original Frozen Chiptune Score</Text>
+                            <Text style={st.classicBadgeText} numberOfLines={1}>10 Adaptive World Scores</Text>
                           </View>
                         ) : null}
                       </View>
@@ -136,7 +136,7 @@ export const SongSwitcherPill: React.FC<SongSwitcherPillProps> = ({
   compact = false, iconOnly = false, testID = 'song-switcher-pill', style,
 }) => {
   const activeSong = useAudioConfig().draft.soundtrack.activeSong;
-  const meta = SONG_CATALOG[activeSong] ?? SONG_CATALOG['cloudline-drift'];
+  const meta = SONG_CATALOG[activeSong] ?? SONG_CATALOG.classic;
   const [open, setOpen] = useState(false);
   const [modalMounted, setModalMounted] = useState(false);
 

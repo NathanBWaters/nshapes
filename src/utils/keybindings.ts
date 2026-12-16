@@ -29,7 +29,7 @@ export const KEY_ACTION_META: Readonly<Record<KeyAction, KeyActionMeta>> = Objec
   mkMeta('cancel', 'Pause / Back', 'Back', 'Pause live battles or close the topmost modal/sheet', 'menu'),
   mkMeta('hint', 'Hint', 'Hint', 'Highlight a card from a valid Set when hints are available', 'battle'),
   mkMeta('retry', 'Instant Retry', 'Retry', 'Restart immediately from Defeat Overlay or Results', 'battle'),
-  mkMeta('sacrifice', 'Sacrifice / Redraw', 'Sacrifice', 'Spend 1 heart to sweep clogged cards and deal fresh ones', 'battle'),
+  mkMeta('sacrifice', 'Swap 1♥ (Redraw)', 'Swap 1♥', 'Spend 1 heart to sweep clogged cards and deal fresh ones', 'battle'),
   mkMeta('clear', 'Clear Selection', 'Clear', 'Deselect all currently picked cards on the board', 'battle'),
   mkMeta('nav_up', 'Move Up', 'Up', 'Navigate upward in menus and pickers', 'menu'),
   mkMeta('nav_down', 'Move Down', 'Down', 'Navigate downward in menus and pickers', 'menu'),
@@ -39,12 +39,16 @@ export const KEY_ACTION_META: Readonly<Record<KeyAction, KeyActionMeta>> = Objec
 ]) as Record<KeyAction, KeyActionMeta>;
 
 const BASE_UTILITY_BINDINGS: Record<UtilityAction, string[]> = {
-  confirm: ['Enter', ' '], cancel: ['Escape'], hint: ['h'], retry: ['r'], sacrifice: ['s'],
+  confirm: ['Enter', ' '], cancel: ['Escape'], hint: ['h'], retry: ['r'], sacrifice: ['j'],
   clear: ['Backspace'], nav_up: ['ArrowUp'], nav_down: ['ArrowDown'], nav_left: ['ArrowLeft'], nav_right: ['ArrowRight'],
 };
 
-const buildCardBindings = (slots: readonly string[][]): Readonly<KeybindingsMap> => ({
+const buildCardBindings = (
+  slots: readonly string[][],
+  utilityOverrides?: Partial<Record<UtilityAction, string[]>>
+): Readonly<KeybindingsMap> => ({
   ...BASE_UTILITY_BINDINGS,
+  ...utilityOverrides,
   ...(Object.fromEntries(CARD_SLOT_ACTIONS.map((a, i) => [a, slots[i]])) as Record<CardSlotAction, string[]>),
 });
 
@@ -56,15 +60,20 @@ export const DEFAULT_KEYBINDINGS: Readonly<KeybindingsMap> = buildCardBindings([
 export const KEYBINDING_PRESETS: Readonly<Record<KeybindingPresetId, Readonly<KeybindingsMap>>> = {
   standard: DEFAULT_KEYBINDINGS,
   numeric: buildCardBindings([...'1234567890-=[]\\;\'/'].map(k => [k])),
-  spatial: buildCardBindings([...'qweasdzxcrtyfghvbn'].map(k => [k])),
+  spatial: buildCardBindings([...'qweasdzxcrtyfghvbn'].map(k => [k]), {
+    hint: ['i'],
+    retry: ['o'],
+    sacrifice: ['j'],
+  }),
 };
 
 const SPECIAL_KEY_CANONICAL: Record<string, string> = {
   enter: 'Enter', return: 'Enter', escape: 'Escape', esc: 'Escape', space: ' ', spacebar: ' ', ' ': ' ',
-  backspace: 'Backspace', tab: 'Tab', arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight',
+  backspace: 'Backspace', delete: 'Delete', del: 'Delete', tab: 'Tab',
+  arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight',
 };
 const SPECIAL_KEY_LABELS: Record<string, string> = {
-  ' ': 'SPACE', Enter: 'ENTER', Escape: 'ESC', Backspace: 'BKSP', Tab: 'TAB',
+  ' ': 'SPACE', Enter: 'ENTER', Escape: 'ESC', Backspace: 'BKSP', Delete: 'DEL', Tab: 'TAB',
   ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
 };
 const IGNORED_MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock', 'ScrollLock', 'Dead', 'Unidentified']);
@@ -173,6 +182,8 @@ export const KeybindingsStorage = {
   },
   unbindKey: (action: KeyAction, rawKey: string, profileId = 'default'): KeybindingsMap =>
     updateProfile(profileId, cur => { const norm = normalizeKey(rawKey); cur[action] = (cur[action] ?? []).filter(k => k !== norm); }),
+  unbindAction: (action: KeyAction, profileId = 'default'): KeybindingsMap =>
+    updateProfile(profileId, cur => { cur[action] = []; }),
   swapConfirmCancel: (profileId = 'default'): KeybindingsMap =>
     updateProfile(profileId, cur => { [cur.confirm, cur.cancel] = [[...cur.cancel], [...cur.confirm]]; }),
   applyPreset: (preset: KeybindingPresetId, profileId = 'default'): KeybindingsMap => KeybindingsStorage.set(KEYBINDING_PRESETS[preset], profileId),

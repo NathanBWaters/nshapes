@@ -6,14 +6,43 @@ import { NB3_HUB_ASSETS } from './nb3HubAssets';
 import { NB3_SUMMIT_ASSETS } from './nb3SummitAssets';
 
 const PRELOADED_URIS = new Set<string>();
-const DECODED_WEB_KEEPALIVE: unknown[] = [];
-const MAX_KEEPALIVE = 72;
+/** Bounded LRU keepalive for decoded Web images so hot textures stay crisp without pinning 72+ bitmaps forever. */
+export const MAX_NB3_WEB_KEEPALIVE = 24;
+const DECODED_WEB_KEEPALIVE = new Map<string, unknown>();
 let criticalWarmupScheduled = false;
 
+function touchKeepalive(uri: string, img: unknown): void {
+  if (DECODED_WEB_KEEPALIVE.has(uri)) {
+    DECODED_WEB_KEEPALIVE.delete(uri);
+  } else if (DECODED_WEB_KEEPALIVE.size >= MAX_NB3_WEB_KEEPALIVE) {
+    const oldestKey = DECODED_WEB_KEEPALIVE.keys().next().value;
+    if (oldestKey !== undefined) DECODED_WEB_KEEPALIVE.delete(oldestKey);
+  }
+  DECODED_WEB_KEEPALIVE.set(uri, img);
+}
+
+export function getNb3WebKeepaliveCount(): number {
+  return DECODED_WEB_KEEPALIVE.size;
+}
+
+export function clearNb3PreloadCacheForTest(): void {
+  PRELOADED_URIS.clear();
+  DECODED_WEB_KEEPALIVE.clear();
+  criticalWarmupScheduled = false;
+}
+
 export function preloadNb3Source(source: ImageSourcePropType | undefined): void {
-  if (!source || (typeof process !== 'undefined' && process.env?.JEST_WORKER_ID)) return;
+  if (!source) return;
+  if (typeof process !== 'undefined' && process.env?.JEST_WORKER_ID && !(globalThis as { __ALLOW_NB3_PRELOAD_IN_TEST__?: boolean }).__ALLOW_NB3_PRELOAD_IN_TEST__) {
+    return;
+  }
   const uri = resolvePaperTextureUri(source);
-  if (!uri || PRELOADED_URIS.has(uri)) return;
+  if (!uri) return;
+  if (PRELOADED_URIS.has(uri)) {
+    const existing = DECODED_WEB_KEEPALIVE.get(uri);
+    if (existing !== undefined) touchKeepalive(uri, existing);
+    return;
+  }
   PRELOADED_URIS.add(uri);
 
   if (Platform.OS === 'web') {
@@ -23,7 +52,7 @@ export function preloadNb3Source(source: ImageSourcePropType | undefined): void 
       img.decoding = 'async';
       img.src = uri;
       if (typeof img.decode === 'function') img.decode().catch(() => {});
-      if (DECODED_WEB_KEEPALIVE.length < MAX_KEEPALIVE) DECODED_WEB_KEEPALIVE.push(img);
+      touchKeepalive(uri, img);
     } catch { /* non-fatal */ }
     return;
   }

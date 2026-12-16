@@ -71,7 +71,7 @@ describe('fight log', () => {
   });
 
   it('a hint or a pick is its own entry', () => {
-    const s = runReducer(startFight(), { type: 'USE_HINT' });
+    const s = runReducer(startFight({ level: testLevel({ rules: { startingHints: 2 } }), features: ['hearts', 'gear', 'hints'] }), { type: 'USE_HINT' });
     expect(s.log[s.log.length - 1].kind).toBe('hint');
     expect(findSet(s)).toBeDefined();
   });

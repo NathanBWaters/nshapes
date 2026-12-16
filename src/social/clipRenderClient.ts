@@ -3,12 +3,14 @@
  */
 import { Platform } from 'react-native';
 import { toFriendlyError } from '@/utils/friendlyError';
+import { ensureSocialProfile } from './client';
 import type { ClipRenderRequest } from './clipRenderProtocol';
-import { isAbortError, readResponseErrorMessage, resolveRendererEndpoint } from './delivery';
+import { canDeliverVideoOnPlatform, isAbortError, readResponseErrorMessage, resolveRendererEndpoint } from './delivery';
+import { SocialProfileStorage } from './profile';
 import { deliverVideoBlob, type HighlightVideoResult } from './videoCapture';
 
 export interface ServerClipRenderOptions {
-  rendererUrl?: string | null; serverBaseUrl?: string | null; fileBaseName?: string;
+  rendererUrl?: string | null; serverBaseUrl?: string | null; authToken?: string | null; fileBaseName?: string;
   skipDelivery?: boolean; signal?: AbortSignal; fetchImpl?: typeof fetch;
 }
 
@@ -40,16 +42,28 @@ const clipFail = (message: string, channel: 'failed' | 'cancelled' | 'unsupporte
 export async function renderAndDeliverServerClip(
   request: ClipRenderRequest, options: ServerClipRenderOptions = {},
 ): Promise<ServerClipRenderResult> {
+  if (!options.skipDelivery && !canDeliverVideoOnPlatform()) {
+    return clipFail('60 FPS video download is available on Web — tap Share Link to share this replay from mobile.', 'unsupported');
+  }
   const fetcher = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetcher !== 'function') return clipFail('Video export needs an internet connection on this device.', 'unsupported');
 
   const localOrigin = request.appBaseUrl ?? detectLocalAppOrigin();
   const payload: ClipRenderRequest = { ...request, format: request.format ?? 'vertical', fps: request.fps ?? 60, ...(localOrigin ? { appBaseUrl: localOrigin } : {}) };
 
+  let token = options.authToken?.trim() || SocialProfileStorage.load()?.token || null;
+  if (!token && !options.fetchImpl) {
+    const ensured = await ensureSocialProfile(request.build?.fighter, undefined, { serverBaseUrl: options.serverBaseUrl }).catch(() => null);
+    token = ensured?.token ?? null;
+  }
+
   let res: Response;
   try {
     res = await fetcher(resolveClipRenderEndpoint(options), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: options.signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(payload),
+      signal: options.signal,
     });
   } catch (err) {
     if (isAbortError(err)) return clipFail('Clip render cancelled.', 'cancelled');

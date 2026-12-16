@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { formatRunShareText, renderShareCardPngBlob } from '@/social/share';
-import { compositeLiveCanvases, detectSupportedVideoMimeType, getVideoCaptureCapability, isOnDeviceVideoCaptureSupported, measureUnscaledElementSize, probeForeignObjectClean, resetVideoCaptureCapabilityCacheForTest, serializeElementToSvgMarkup, startLiveElementVideoRecording } from '@/social/videoCapture';
+import { compositeLiveCanvases, deliverVideoBlob, detectSupportedVideoMimeType, getVideoCaptureCapability, isOnDeviceVideoCaptureSupported, measureUnscaledElementSize, probeForeignObjectClean, resetVideoCaptureCapabilityCacheForTest, serializeElementToSvgMarkup, startLiveElementVideoRecording } from '@/social/videoCapture';
 import { chip } from '@/audio/chip';
 
 const withWebGlobals = async (overrides: Record<string, unknown>, fn: () => Promise<void> | void) => {
@@ -23,7 +23,7 @@ describe('Social Sharing & On-Device Highlight Video Capture', () => {
       displayName: 'Alex', mode: 'adventure', replayId: 'K7M2P9X',
       fallbackUrl: 'https://trioevo.com/?mode=adventure&level=1-4',
       stats: { dpm: 940, clearMs: 31200, biggestHit: 128, totalDamage: 488, matches: 7, mistakes: 0, stars: 3, victory: true },
-      build: { fighter: 'Sly Fox', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [], levelId: '1-4', levelName: 'Boom Practice', stars: 3 },
+      build: { fighter: 'Sly Fox', weapons: [{ id: 'blast-powder', level: 2 }], levelId: '1-4', levelName: 'Boom Practice', stars: 3 },
       serverBaseUrl: 'https://worker.example',
     });
     for (const s of ['Alex', '★★★', '940 DPM', '0:31.2', 'Best Hit 128', 'Blast Powder', 'https://worker.example/r/K7M2P9X']) expect(advText).toContain(s);
@@ -73,8 +73,12 @@ describe('Social Sharing & On-Device Highlight Video Capture', () => {
     expect(await renderShareCardPngBlob({
       displayName: 'Alex', mode: 'adventure', fallbackUrl: 'https://example.com',
       stats: { dpm: 500, clearMs: 25000, biggestHit: 90, totalDamage: 300, matches: 5, mistakes: 0, stars: 3, victory: true },
-      build: { fighter: 'Orange Tabby', weapons: [], skillNodes: [] },
+      build: { fighter: 'Orange Tabby', weapons: [] },
     })).toBeNull();
+
+    // #70: deliverVideoBlob fails gracefully on native without touching DOM document.createElement('a')
+    const nativeRes = await deliverVideoBlob(new Blob(['mp4'], { type: 'video/mp4' }), 'video/mp4', 'clip', 60);
+    expect(nativeRes).toMatchObject({ ok: false, channel: 'unsupported' });
   });
 
   it('serializeElementToSvgMarkup strips hidden RNW opacity:0 dummy <img> and punches out StageBackdrop for GPU underlay blit', () => {

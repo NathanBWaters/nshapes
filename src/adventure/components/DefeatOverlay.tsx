@@ -16,6 +16,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { sfx } from '@/audio';
 import type { LevelDef, RunState } from '../types';
@@ -52,6 +53,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
 }) => {
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
+  const textScale = useTextScale();
   const backdropO = useSharedValue(0);
   const op = useSharedValue(0);
   const y = useSharedValue(reduced ? 0 : 18);
@@ -134,25 +136,25 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             <View style={st.header}>
               <PaperTextureLayer tone="walnut" opacity={0.62} />
               <PaperRibbon tone="crimson" size="xs" stitched style={st.causeRibbon}>
-                <Text testID="defeat-cause" style={st.causeText}>{causeOfDefeat(run).toUpperCase()}</Text>
+                <Text testID="defeat-cause" style={[st.causeText, { fontSize: scaleText(11, textScale) }]}>{causeOfDefeat(run).toUpperCase()}</Text>
               </PaperRibbon>
               <View style={st.matchup}>
                 <LivingBreath seedKey={`defeat-fighter-${run.fighter}`} size={46}>
                   <FighterAvatar character={run.fighter} size={46} mood="defeat" animate={false} framed />
                 </LivingBreath>
-                <Text style={st.vsText}>VS</Text>
+                <Text style={[st.vsText, { fontSize: scaleText(11, textScale) }]}>VS</Text>
                 <LivingBreath seedKey={`defeat-foe-${run.foeName}`} size={46}>
                   <EnemyAvatar enemy={{ name: run.foeName, icon: run.foeIcon, tier: run.foe.tier }} size={46} hp={run.foeHp} maxHp={run.foeMaxHp} mood="victory" variant="closeup" animate={false} lightweight framed />
                 </LivingBreath>
               </View>
-              <Text style={st.title}>{level.id} · {level.name}</Text>
+              <Text style={[st.title, { fontSize: scaleText(18, textScale) }]}>{level.id} · {level.name}</Text>
               {nearMiss ? (
-                <Text testID="defeat-near-miss" style={st.nearMiss}>So close! {run.foeName} had just {hpLeft} HP left!</Text>
+                <Text testID="defeat-near-miss" style={[st.nearMiss, { fontSize: scaleText(13.5, textScale) }]}>So close! {run.foeName} had just {hpLeft} HP left!</Text>
               ) : (
-                <Text style={st.sub}>{run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)</Text>
+                <Text style={[st.sub, { fontSize: scaleText(12.5, textScale) }]}>{run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)</Text>
               )}
               {run.timeLeft !== null && (
-                <Text testID="defeat-time-left" style={st.timeLeftPill}>
+                <Text testID="defeat-time-left" style={[st.timeLeftPill, { fontSize: scaleText(11, textScale) }]}>
                   {run.timeLeft <= 0 ? '0:00 left (Time Up)' : formatRemainingTimeLeft(run.timeLeft)}
                 </Text>
               )}
@@ -161,8 +163,8 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             {!result.save.coinsUnlocked && (
               <View testID="defeat-closest-bar" style={st.progressBox}>
                 <View style={st.progressHead}>
-                  <Text style={st.progressLabel}>{result.isClosestYet ? 'CLOSEST YET!' : 'ENEMY HEALTH DEALT'}</Text>
-                  <Text style={st.progressPct}>{dealtPct}% dealt{bestDealtPct > dealtPct ? ` · best ${bestDealtPct}%` : ''}</Text>
+                  <Text style={[st.progressLabel, { fontSize: scaleText(11, textScale) }]}>{result.isClosestYet ? 'CLOSEST YET!' : 'ENEMY HEALTH DEALT'}</Text>
+                  <Text style={[st.progressPct, { fontSize: scaleText(11.5, textScale) }]}>{dealtPct}% dealt{bestDealtPct > dealtPct ? ` · best ${bestDealtPct}%` : ''}</Text>
                 </View>
                 <View style={st.progressTrack}>
                   {bestDealtPct > dealtPct && <Animated.View style={[st.progressBarBase, st.progressBestFill, bestBarStyle]} />}
@@ -170,8 +172,8 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 </View>
               </View>
             )}
-            {result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0 && (
-              <Text testID="defeat-hidden-purse" style={st.purseNote}>+{formatCoins(result.hiddenPurseDeposited ?? 0)} coins quietly saved toward your Loot Purse!</Text>
+            {(result.hiddenPurseDeposited ?? 0) > 0 && (
+              <Text testID="defeat-hidden-purse" style={[st.purseNote, { fontSize: scaleText(11.5, textScale) }]}>+{formatCoins(result.hiddenPurseDeposited ?? 0)} coins quietly saved toward your Loot Purse!</Text>
             )}
 
             {diagnostic && (
@@ -202,13 +204,13 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               >
                 <Icon name="lorc/feather" size={16} color={tailwindOn ? COLORS.tealSurface : INK} />
                 <View style={bs.flex1}>
-                  <Text style={st.tailwindTitle}>Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}</Text>
-                  <Text style={st.tailwindSub}>
+                  <Text style={[st.tailwindTitle, { fontSize: scaleText(12.5, textScale) }]}>Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}</Text>
+                  <Text style={[st.tailwindSub, { fontSize: scaleText(11, textScale) }]}>
                     Easier mode: {tailwindModifierText} {TAILWIND_STAR_CAP > 0 ? `(earns up to ${TAILWIND_STAR_CAP}★)` : '(clears stage; Challenge ★ stay off)'}
                   </Text>
                 </View>
                 <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
-                  <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>{tailwindOn ? 'ON' : 'TRY'}</Text>
+                  <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn, { fontSize: scaleText(11, textScale) }]}>{tailwindOn ? 'ON' : 'TRY'}</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -224,13 +226,14 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               disabled={retryDisabled}
               icon="lorc/return-arrow"
               label={retryLabel}
+              textStyle={{ fontSize: scaleText(16, textScale) }}
               onPress={handleKeyboardRetry}
               accessibilityLabel={retryDisabled ? retryLabel : 'Retry level immediately'}
             />
             <View style={st.secondaryRow}>
               {secActions.map(a => (
                 <TouchableOpacity key={a.testID} testID={a.testID} onPress={() => { sfx('click'); a.onPress(); }} style={st.secBtn} activeOpacity={0.8} accessibilityRole="button">
-                  <Text style={st.secText}>{a.label}</Text>
+                  <Text style={[st.secText, { fontSize: scaleText(12, textScale) }]}>{a.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -272,11 +275,11 @@ const st = StyleSheet.create({
   tailwindSub: { fontSize: 11, fontWeight: '700', color: INK, opacity: 0.78 },
   tailwindPill: { backgroundColor: COLORS.canvasWhite, borderRadius: 999, borderWidth: 1.5, borderColor: INK, paddingHorizontal: 9, paddingVertical: 3 },
   tailwindPillOn: { backgroundColor: COLORS.tealSurface, borderColor: COLORS.tealSurface },
-  tailwindPillText: { fontSize: 10.5, fontWeight: '900', color: INK },
+  tailwindPillText: { fontSize: 11, fontWeight: '900', color: INK },
   tailwindPillTextOn: { color: COLORS.canvasWhite },
   actions: { borderTopWidth: 1.5, borderTopColor: PAPER.kraftDark, borderStyle: 'dashed', backgroundColor: PAPER.creamDeep, padding: 12, gap: 8, zIndex: 2 },
   secondaryRow: { flexDirection: 'row', gap: 6 },
-  secBtn: { flex: 1, minHeight: 40, backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, ...PAPER_SHADOW.sm },
+  secBtn: { flex: 1, minHeight: 44, backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, ...PAPER_SHADOW.sm },
   secText: { color: INK, fontWeight: '800', fontSize: 12, textAlign: 'center' },
 });
 

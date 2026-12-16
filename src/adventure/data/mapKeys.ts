@@ -24,29 +24,29 @@ export interface MapKeyDef {
 }
 
 /**
- * 14 Golden Keys anchored on main battle nodes across Worlds 1–5, matching the
- * 14 rescuable friends one-to-one:
- *   World 1 (keys 1–2): 1-4 (2nd fighter!) & 1-6 (3rd fighter right after 1-6!)
- *   World 2 (keys 3–4): 2-5 & 2-9
- *   World 3 (keys 5–7): 3-5, 3-7, 3-9
- *   World 4 (keys 8–11): 4-2, 4-5, 4-8, 4-10
- *   World 5 (keys 12–14): 5-1, 5-2, 5-3 (all 15 crew ready before 5-5 Boss!)
+ * 14 Golden Keys evenly paced across Worlds 1–5 (3 / 3 / 3 / 3 / 2, zero back-to-back stages),
+ * matching the 14 rescuable friends one-to-one so every Golden Key lets you free any locked friend:
+ *   World 1 (keys 1–3): 1-4, 1-6, 1-9
+ *   World 2 (keys 4–6): 2-3, 2-6, 2-9
+ *   World 3 (keys 7–9): 3-3, 3-6, 3-9
+ *   World 4 (keys 10–12): 4-3, 4-6, 4-9
+ *   World 5 (keys 13–14): 5-1, 5-3 (all 15 crew ready before the World 5 Overlord fork!)
  */
 export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-1', afterLevel: '1-4', beforeLevel: '1-5', defaultFighter: 'Sly Fox', location: 'Sunny Meadow Glade' },
   { id: 'key-2', afterLevel: '1-6', beforeLevel: '1-7', defaultFighter: 'Corgi', location: 'Bloom Hill' },
-  { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Panda', location: 'Crash-Site Woods' },
-  { id: 'key-4', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Emperor Penguin', location: 'Saucer Launchpad' },
-  { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Axolotl', location: 'S.S. Galaxy Noggin' },
-  { id: 'key-6', afterLevel: '3-7', beforeLevel: '3-8', defaultFighter: 'Cairn Turtle', location: 'Starship Hull Bay' },
-  { id: 'key-7', afterLevel: '3-9', beforeLevel: '3-10', defaultFighter: 'Ember Tiger', location: 'Warp Bridge Deck' },
-  { id: 'key-8', afterLevel: '4-2', beforeLevel: '4-3', defaultFighter: 'Plump Pig', location: 'Planet Noggin-9' },
-  { id: 'key-9', afterLevel: '4-5', beforeLevel: '4-6', defaultFighter: 'Bandit Raccoon', location: 'Crystal Crater' },
-  { id: 'key-10', afterLevel: '4-8', beforeLevel: '4-9', defaultFighter: 'Crafty Platypus', location: 'Alien Plaza' },
-  { id: 'key-11', afterLevel: '4-10', beforeLevel: '4-11', defaultFighter: 'Chill Capybara', location: 'Citadel Approach' },
-  { id: 'key-12', afterLevel: '5-1', beforeLevel: '5-2', defaultFighter: 'Sleepy Sloth', location: 'Citadel Courtyard' },
-  { id: 'key-14', afterLevel: '5-2', beforeLevel: '5-3', defaultFighter: 'Monkey', location: 'Royal Gallery' },
-  { id: 'key-13', afterLevel: '5-3', beforeLevel: '5-4', defaultFighter: 'March Hare', location: 'Overlord Hall' },
+  { id: 'key-3', afterLevel: '1-9', beforeLevel: '1-10', defaultFighter: 'Panda', location: 'Meadow Overlook' },
+  { id: 'key-4', afterLevel: '2-3', beforeLevel: '2-4', defaultFighter: 'Emperor Penguin', location: 'Crash-Site Canopy' },
+  { id: 'key-5', afterLevel: '2-6', beforeLevel: '2-7', defaultFighter: 'Axolotl', location: 'Crash-Site Woods' },
+  { id: 'key-6', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Cairn Turtle', location: 'Saucer Launchpad' },
+  { id: 'key-7', afterLevel: '3-3', beforeLevel: '3-4', defaultFighter: 'Ember Tiger', location: 'S.S. Galaxy Noggin' },
+  { id: 'key-8', afterLevel: '3-6', beforeLevel: '3-7', defaultFighter: 'Plump Pig', location: 'Starship Hull Bay' },
+  { id: 'key-9', afterLevel: '3-9', beforeLevel: '3-10', defaultFighter: 'Bandit Raccoon', location: 'Warp Bridge Deck' },
+  { id: 'key-10', afterLevel: '4-3', beforeLevel: '4-4', defaultFighter: 'Crafty Platypus', location: 'Planet Noggin-9' },
+  { id: 'key-11', afterLevel: '4-6', beforeLevel: '4-7', defaultFighter: 'Chill Capybara', location: 'Crystal Crater' },
+  { id: 'key-12', afterLevel: '4-9', beforeLevel: '4-10', defaultFighter: 'Sleepy Sloth', location: 'Citadel Approach' },
+  { id: 'key-13', afterLevel: '5-1', beforeLevel: '5-2', defaultFighter: 'March Hare', location: 'Citadel Courtyard' },
+  { id: 'key-14', afterLevel: '5-3', beforeLevel: '5-4', defaultFighter: 'Monkey', location: 'Overlord Hall' },
 ];
 
 export const getMapKey = (id: string): MapKeyDef | undefined => MAP_KEYS.find(k => k.id === id);
@@ -74,7 +74,7 @@ export const isMapKeyClaimed = (save: Partial<Pick<AdventureSave, 'claimedMapKey
 export const lockedFighters = (save: Pick<AdventureSave, 'unlockedFighters'>): FighterDef[] =>
   FIGHTERS.filter(f => !save.unlockedFighters.includes(f.name));
 
-/** Non-starting friends (the 5 rescueable friends). */
+/** Non-starting friends (all 14 rescuable friends). */
 export const RESCUABLE_FIGHTERS: readonly FighterDef[] = FIGHTERS.filter(
   f => !STARTING_FIGHTERS.includes(f.name)
 );

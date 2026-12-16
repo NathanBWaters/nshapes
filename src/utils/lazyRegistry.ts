@@ -16,10 +16,10 @@ export const LazySpireMode = lazySplitNamed(() => import('./deferredBundle'), 'S
 export const LazyLeaderboardModal = lazySplitNamed(() => import('./deferredBundle'), 'LeaderboardModal');
 export const LazyReplayTheaterModal = lazySplitNamed(() => import('./deferredBundle'), 'ReplayTheaterModal');
 export const LazySharedReplayLandingModal = lazySplitNamed(() => import('./deferredBundle'), 'SharedReplayLandingModal');
-export const LazyRewardsSummitStudioView = lazySplitNamed(() => import('./deferredBundle'), 'RewardsSummitStudioView');
-export const LazyFeedbackDeckScreen = lazySplitNamed(() => import('./deferredBundle'), 'FeedbackDeckScreen');
-export const LazyFxFeedbackDeckScreen = lazySplitNamed(() => import('./deferredBundle'), 'FxFeedbackDeckScreen');
-export const LazyItemFeedbackModal = lazySplitNamed(() => import('./deferredBundle'), 'ItemFeedbackModal');
+export const LazyRewardsSummitStudioView = lazySplitNamed(() => import('@/dev/RewardsSummitStudioView'), 'RewardsSummitStudioView');
+export const LazyFeedbackDeckScreen = lazySplitNamed(() => import('@/feedback/components/FeedbackDeckScreen'), 'FeedbackDeckScreen');
+export const LazyFxFeedbackDeckScreen = lazySplitNamed(() => import('@/feedback/components/FxFeedbackDeckScreen'), 'FxFeedbackDeckScreen');
+export const LazyItemFeedbackModal = lazySplitNamed(() => import('@/feedback/components/ItemFeedbackModal'), 'ItemFeedbackModal');
 
 export const LazySettingsSheet = lazySplitNamed(() => import('@/components/SettingsSheet'), 'SettingsSheet');
 export const LazyStyleStoreModal = lazySplit(() => import('@/components/wardrobe/StyleStoreModal'));

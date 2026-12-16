@@ -24,14 +24,35 @@ export const fxClock: { slow: number; bulletTime: number; bulletTimeRamp: Bullet
   bulletTimeRamp: null,
 };
 
-subscribeDevOverrides(s => { fxClock.slow = fxClockSlowForSpeed(s.slowMoRate); });
+const fxClockListeners = new Set<() => void>();
+const notifyFxClock = (): void => {
+  fxClockListeners.forEach(fn => {
+    try { fn(); } catch { /* ignore listener errors */ }
+  });
+};
+
+export const subscribeFxClock = (listener: () => void): (() => void) => {
+  fxClockListeners.add(listener);
+  return () => { fxClockListeners.delete(listener); };
+};
+
+subscribeDevOverrides(s => {
+  fxClock.slow = fxClockSlowForSpeed(s.slowMoRate);
+  notifyFxClock();
+});
 
 export const setBulletTime = (active: boolean, easeInMs = 0): void => {
-  if (!active) { fxClock.bulletTime = 1; fxClock.bulletTimeRamp = null; return; }
+  if (!active) {
+    fxClock.bulletTime = 1;
+    fxClock.bulletTimeRamp = null;
+    notifyFxClock();
+    return;
+  }
   const targetSlow = activeBulletTimeSlow();
   fxClock.bulletTime = targetSlow;
   const dur = Number.isFinite(easeInMs) && easeInMs > 0 ? Math.min(2000, easeInMs) : 0;
   fxClock.bulletTimeRamp = dur > 0 ? { startMs: clockNowMs(), durationMs: dur, targetSlow } : null;
+  notifyFxClock();
 };
 
 export const sampleBulletTimeSlow = (nowMs: number = clockNowMs()): number => {

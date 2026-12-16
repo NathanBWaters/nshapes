@@ -170,7 +170,7 @@ export interface Loadout {
   equippedEvolutions: Record<string, string>;
   /** All unlocked per-weapon evolution IDs (used for mid-fight weapon picks & shop buys) */
   unlockedWeaponEvolutions: string[];
-  /** Workshop Evolution Lab tier (+2s duration per tier) */
+  /** Workshop Evolution Lab tier (lowers evolution charge & power-up step requirements) */
   evolutionLabTier: number;
 }
 

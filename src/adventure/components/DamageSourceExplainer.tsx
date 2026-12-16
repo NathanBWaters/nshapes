@@ -8,6 +8,7 @@ import Icon, { type IconName } from '@/components/Icon';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
@@ -59,25 +60,25 @@ const PER_CARD = BASE_RULES.cardBasePoints;
 const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
   'bonus:holo': {
     title: 'Holo Shine', icon: 'delapouite/sparkles', categoryLabel: 'HOLO', categoryColor: C.holo, subtitle: 'Holo Card Bonus',
-    what: `Each Holo card matched adds +${BASE_RULES.holoCardBonus} base damage and +${HOLO_PCT}% additive match multiplier (×1.2 / ×1.4 / ×1.6 for 1 / 2 / 3 Holo cards).`,
+    what: `Each Holo card matched adds +${BASE_RULES.holoCardBonus} match damage and +${HOLO_PCT}% match multiplier (×1.2 / ×1.4 / ×1.6 for 1 / 2 / 3 Holo cards).`,
     details: [tip(C.holo, 'Weapons like Field Stone, Catalyst Prism, Ice Block, and several Weapon Evolutions convert board cards into Holo.', 'How to spawn more', 'delapouite/sparkles')],
   },
   'summit:resonance': {
     title: 'Summit Resonance', icon: 'lorc/crystal-shine', categoryLabel: 'SUMMIT', categoryColor: '#7C3AED', subtitle: 'Starfall Summit Blessing',
-    what: 'Starfall Summit Resonance ramps up over your first 6 matches each floor, multiplying every match hit once your climb engine is warm.',
-    details: [tip('#7C3AED', 'Stack Resonance across Starfall Summit floors to scale late-climb battles alongside your weapons and evolutions.', 'How to build it', 'delapouite/sparkles')],
+    what: 'Starfall Summit Resonance ramps up over your first 6 Sets each floor, multiplying every Set hit once your climb engine is warm.',
+    details: [tip('#7C3AED', 'Stack Resonance across Starfall Summit floors to scale late-climb battles alongside your weapons and Evolutions.', 'How to build it', 'delapouite/sparkles')],
   },
   'summit:slot_mastery': {
     title: 'Summit Slot Mastery', icon: 'lorc/anvil-impact', categoryLabel: 'SUMMIT', categoryColor: '#B45309', subtitle: 'Starfall Summit Mastery',
     what: 'Permanent Board-Slot Power forged through Starfall Summit Slot Mastery, empowering matched board sockets across refills.',
-    details: [tip('#B45309', 'Board-Slot Power stays anchored to board sockets even after new cards deal in, feeding every match multiplier.', 'Why it lasts', 'lorc/anvil-impact')],
+    details: [tip('#B45309', 'Board-Slot Power stays anchored to board sockets even after new cards deal in, feeding every Set multiplier.', 'Why it lasts', 'lorc/anvil-impact')],
   },
   'bonus:parry': {
     title: 'Parry Counter', icon: 'lorc/sword-clash', categoryLabel: 'COUNTER', categoryColor: C.parry, subtitle: 'Combat Mechanic',
-    what: `Matching the foe's telegraphed Counter Match shatters their attack and explodes for +${PARRY_RULES.anyParryFlat} base & ×${PARRY_RULES.anyParryMult} (any-match), +${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult} (specific counter), or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Counter zone.`,
+    what: `Matching the foe's telegraphed Counter Set shatters their attack and explodes for +${PARRY_RULES.anyParryFlat} damage & ×${PARRY_RULES.anyParryMult} (any Set), +${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult} (specific counter), or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Counter zone.`,
     details: [
-      tip('#B45309', `Land the Counter Match inside the ${PERFECT_WIN}s glowing gold zone for an instant +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult} damage explosion, and +${PARRY_RULES.perfectParryCoins} coins.`, 'Perfect Counter', 'lorc/stopwatch'),
-      tip(C.parry, `Counter explosions multiply cleanly with Rainbow, Evolutions, Holo, Board-Slot Power, and Shading Surge for huge single-hit bursts.`, 'Stacks with everything', 'lorc/sword-clash'),
+      tip('#B45309', `Land the Counter Set inside the ${PERFECT_WIN}s glowing gold zone for an instant +${PARRY_RULES.perfectParryFlat} damage, ×${PARRY_RULES.perfectParryMult} explosion, and +${PARRY_RULES.perfectParryCoins} coins.`, 'Perfect Counter', 'lorc/stopwatch'),
+      tip(C.parry, `Counter explosions multiply cleanly with Rainbow, Evolutions, Holo, Board-Slot Power, and Trait Surge for huge single-hit bursts.`, 'Stacks with everything', 'lorc/sword-clash'),
     ],
   },
   'bonus:dimension': {
@@ -85,58 +86,58 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
     what: 'Each extra card trait doubles ALL your damage (×2 per trait): 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×4, 4 Traits = ×8, and 5 Traits = ×16.',
     details: [
       tip(C.dimension, 'Enemies begin with fewer active traits and unlock more over time, after enough moves, or early when you clear a Fast-Track goal.', 'Escalation', 'delapouite/upgrade'),
-      tip(C.surge, 'Clarity Lens simplifies a trait (halving the trait multiplier for easier matching), while Trait Surge and Voltaic Storm add an extra trait for an instant ×2 jump.', 'Clarity, Surge & Storm', 'lorc/spectacle-lenses'),
+      tip(C.surge, 'Clarity Lens simplifies a trait for easier matching while keeping your full trait multiplier, while Trait Surge and Voltaic Storm add an extra trait for an instant ×2 jump.', 'Clarity, Surge & Storm', 'lorc/spectacle-lenses'),
     ],
   },
   'bonus:surge': {
     title: 'Trait Surge', icon: 'lorc/power-lightning', categoryLabel: 'SURGE', categoryColor: C.surge, subtitle: 'Combat Mechanic',
     what: `Every ${CALM_SEC} seconds, Trait Surge temporarily unlocks an extra card trait (such as Shading, Number, Shape, or Color) for ${SURGE_SEC} seconds — adding +1 Trait for a pure ×2 damage jump!`,
-    details: [tip(C.surge, `Watch for the ${WARN_SEC}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that extra-trait burst even further.`, 'How to play it')],
+    details: [tip(C.surge, `Watch for the ${WARN_SEC}-second heads-up warning. Stack a Rainbow Set, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that extra-trait burst even further.`, 'How to play it')],
   },
   'bonus:rainbow': {
-    title: 'Rainbow Match', icon: 'lorc/rainbow-star', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Mechanic',
-    what: 'Matches where all 3 cards have different colors trigger Rainbow bonuses, Prism synergy, and multipliers.',
+    title: 'Rainbow Set', icon: 'lorc/rainbow-star', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Mechanic',
+    what: 'Sets where all 3 cards have different colors trigger Rainbow bonuses, Prism synergy, and multipliers.',
     details: [tip('#7C3AED', 'Pick three cards with three different colors. Pairs strongly with Rainbow Charm, Catalyst Prism, and Clarity Lens.', 'How to spot it')],
   },
   'bonus:all_unique': {
-    title: 'All Unique Match', icon: 'lorc/rainbow-star', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Mechanic',
-    what: 'Matches where every active feature differs across all 3 cards score peak Prism synergy, Purity escalation, and bonus multipliers.',
+    title: 'All Unique Set', icon: 'lorc/rainbow-star', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Mechanic',
+    what: 'Sets where every active feature differs across all 3 cards score peak Prism synergy, Purity escalation, and bonus multipliers.',
     details: [tip('#7C3AED', 'Pick three cards that share zero features — different shapes, colors, and numbers (plus different shadings when active).', 'How to spot it')],
   },
   'bonus:marks': {
     title: 'Mark Amplification', icon: 'lorc/archery-target', categoryLabel: 'BONUS', categoryColor: '#DC2626', subtitle: 'Fight-Long Mark Scaling',
-    what: 'Permanent fight-long multiplier applied whenever a match includes any Marked card (Marker, Wanted, Piñata, Chest, Hot Potato, or lifted Curse).',
-    details: [tip('#DC2626', 'Include at least one Marked card in your 3-card match to cash in your full Mark Amplification multiplier.', 'How to trigger it', 'lorc/archery-target')],
+    what: 'Permanent fight-long multiplier applied whenever a Set includes any Marked card (Marker, Wanted, Piñata, Chest, Hot Potato, or lifted Curse).',
+    details: [tip('#DC2626', 'Include at least one Marked card in your 3-card Set to cash in your full Mark Amplification multiplier.', 'How to trigger it', 'lorc/archery-target')],
   },
   'bonus:purity': {
     title: 'Purity Chain', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Combat Mechanic',
-    what: 'Escalating across diversity tiers (1 different trait → 2 different → All Unique) builds a Purity streak that folds escalating flat base damage into your match before multipliers.',
-    details: [tip(C.passive, 'Step up your match diversity in consecutive moves so the escalating base damage gets multiplied by Rainbow, Holo, Evolutions, Parry, and Shading Surge.', 'How to chain it')],
+    what: 'Escalating across variety tiers (1 different trait → 2 different → All Unique) builds a Purity streak that folds extra match damage into your Set before multipliers.',
+    details: [tip(C.passive, 'Step up your Set variety in consecutive moves so the extra match damage gets multiplied by Rainbow, Holo, Evolutions, Parry, and Trait Surge.', 'How to chain it')],
   },
   'bonus:traps': {
     title: 'Trap Defusal', icon: 'lorc/checked-shield', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Combat Mechanic',
-    what: 'Defusing Time Bombs or Snares folds bonus damage straight into BASE before multipliers — Time Bombs hurl at the foe (up to +24 Clutch base under 5s) and feed Hazards synergy.',
-    details: [tip(C.passive, 'Clear Time Bombs safely, or dare a Hot (<8s) or Clutch (<5s) defusal to convert enemy hazards into huge multiplied base damage and Hazards stacks.', 'How to play it')],
+    what: 'Defusing Time Bombs or Snares adds bonus damage straight into your Set before multipliers — Time Bombs hurl at the foe (up to +24 Clutch damage under 5s) and fuel Hazards combos.',
+    details: [tip(C.passive, 'Clear Time Bombs safely, or dare a Hot (<8s) or Clutch (<5s) defusal to convert enemy hazards into huge multiplied damage and Hazards combos.', 'How to play it')],
   },
   'set:cards': {
-    title: 'Matched Cards', icon: 'lorc/crossed-swords', categoryLabel: 'MATCHES', categoryColor: C.sets, subtitle: 'Core Damage',
-    what: `Base damage from every valid 3-card match you made (${PER_CARD} per card = ${PER_CARD * 3} per match), summed with card bonuses, Synergy hooks, and flat bonuses before multipliers apply.`,
-    details: [tip(C.sets, `Every matched card starts at ${PER_CARD} base damage (${PER_CARD * 3} per match). Power cards, Holo cards, Synergy hooks, and active Evolutions stack into this base before match multipliers fire.`, 'How match math works')],
+    title: 'Matched Cards', icon: 'lorc/crossed-swords', categoryLabel: 'SETS', categoryColor: C.sets, subtitle: 'Core Damage',
+    what: `Core damage from every valid 3-card Set you made (${PER_CARD} per card = ${PER_CARD * 3} per Set), added together with card bonuses, weapon synergies, and flat bonuses before multipliers apply.`,
+    details: [tip(C.sets, `Every matched card starts at ${PER_CARD} damage (${PER_CARD * 3} per Set). Power cards, Holo cards, weapon synergies, and active Evolutions stack into this total before multipliers fire.`, 'How Set damage works')],
   },
   'set:card_bonus': {
     title: 'Power & Holo Cards', icon: 'lorc/flat-star', categoryLabel: 'CARDS', categoryColor: C.cardBonus, subtitle: 'Board Card Bonus',
-    what: `Extra base damage stored on Power cards (+${BASE_RULES.powerCardBonus}), Holo cards (+${BASE_RULES.holoCardBonus} & ×1.2), War Drum boosts, and bonus cards — added into your match before multipliers.`,
-    details: [tip(C.cardBonus, 'Bonus damage printed on a card counts as base match damage, so Holo, Active Evolutions, Rainbow, Parry, and Shading Surge multipliers amplify it directly.', 'Why it hits hard')],
+    what: `Extra match damage stored on Power cards (+${BASE_RULES.powerCardBonus}), Holo cards (+${BASE_RULES.holoCardBonus} & ×1.2), War Drum boosts, and bonus cards — added into your Set before multipliers.`,
+    details: [tip(C.cardBonus, 'Bonus damage printed on a card counts as match damage, so Holo, Active Evolutions, Rainbow, Parry, and Trait Surge multipliers amplify it directly.', 'Why it hits hard')],
   },
   'fx:burn': {
     title: 'Burn Damage', icon: 'lorc/candle-flame', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Board Effect',
-    what: 'Burning cards scorch the foe immediately as they burst and chain during match resolution, dealing burn damage boosted by that match’s multipliers and feeding Burn synergy.',
-    details: [tip(C.cardBonus, 'Every fire wave resolves immediately as part of the match that lit it — stack match multipliers like Holo, Rainbow, or Parry to amplify the entire chain burn.')],
+    what: 'Burning cards scorch the foe immediately as they burst and chain during Set resolution, dealing burn damage boosted by that Set’s multipliers and fueling Burn combos.',
+    details: [tip(C.cardBonus, 'Every fire wave resolves immediately as part of the Set that lit it — stack multipliers like Holo, Rainbow, or Parry to amplify the entire chain burn.')],
   },
   'fx:blast': {
     title: 'Explosions', icon: 'lorc/bright-explosion', categoryLabel: 'BONUS', categoryColor: C.parry, subtitle: 'Board Effect',
-    what: "Explosions shatter neighboring cards around your match, folding every destroyed card's base damage into your hit and feeding Blast synergy.",
-    details: [tip(C.parry, 'Matches near the center of the board touch more neighboring cards and produce bigger blasts.')],
+    what: "Explosions shatter neighboring cards around your Set, folding every destroyed card's damage into your hit and fueling Blast combos.",
+    details: [tip(C.parry, 'Sets near the center of the board touch more neighboring cards and produce bigger blasts.')],
   },
   'fx:laser': {
     title: 'Laser Beams', icon: 'lorc/lightning-arc', categoryLabel: 'BONUS', categoryColor: C.skill, subtitle: 'Board Effect',
@@ -146,30 +147,30 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
   'fx:ricochet': {
     title: 'Ricochets', icon: 'lorc/bouncing-sword', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Board Effect',
     what: 'Ricochet shards bounce randomly across the board, shattering extra cards and chaining bonus hits into the foe.',
-    details: [tip('#7C3AED', 'Each bounce can trigger another bounce and feed extra damage and Blast synergy directly into your combos.')],
+    details: [tip('#7C3AED', 'Each bounce can trigger another bounce and feed extra damage and Blast combos directly into your hits.')],
   },
   'fx:link': {
     title: 'Linked Cards', icon: 'lorc/lightning-branches', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Board Effect',
-    what: 'Linked cards are tethered in pairs — matching or destroying one pulls its partner down with it for bonus damage and Links synergy.',
+    what: 'Linked cards are tethered in pairs — matching or destroying one pulls its partner down with it for bonus damage and Links combos.',
     details: [tip(C.passive, 'Look for matching link rings on cards; clearing one side triggers its tethered partner for free.')],
   },
-  'fx:board_wipe': { title: 'Board Wipe', icon: 'lorc/bright-explosion', categoryLabel: 'BONUS', categoryColor: C.parry, subtitle: 'Board Effect', what: 'Sweeping every card on the board deals massive bonus damage and feeds Board Wipe synergy hooks across your belt.', details: [] },
-  'fx:triggered': { title: 'Triggered Effects', icon: 'lorc/bright-explosion', categoryLabel: 'BONUS', categoryColor: C.bonus, subtitle: 'Combat Effect', what: 'Follow-up damage triggered immediately after your matches by active combat rules, board effects, and item procs.', details: [] },
+  'fx:board_wipe': { title: 'Board Wipe', icon: 'lorc/bright-explosion', categoryLabel: 'BONUS', categoryColor: C.parry, subtitle: 'Board Effect', what: 'Sweeping every card on the board deals massive bonus damage and triggers Board Wipe combos across your belt.', details: [] },
+  'fx:triggered': { title: 'Triggered Effects', icon: 'lorc/bright-explosion', categoryLabel: 'BONUS', categoryColor: C.bonus, subtitle: 'Combat Effect', what: 'Follow-up damage triggered immediately after your Sets by active combat rules, board effects, and weapon triggers.', details: [] },
   'bonus:board_power': {
     title: 'Board-Slot Power', icon: 'lorc/anvil-impact', categoryLabel: 'SLOT POWER', categoryColor: '#B45309', subtitle: 'Permanent Board Slot Bonus',
-    what: 'Permanent base damage forged directly onto specific board positions. Unlike temporary Card Power, Board-Slot Power persists across card refills all fight long and gets multiplied by every match multiplier.',
-    details: [tip('#B45309', 'Make matches across glowing forged slots repeatedly to cash in their permanent bonus every time new cards deal into them.', 'How to grow it', 'lorc/anvil-impact')],
+    what: 'Permanent match damage forged directly onto specific board positions. Unlike temporary Card Power, Board-Slot Power persists across card refills all fight long and gets multiplied by every Set multiplier.',
+    details: [tip('#B45309', 'Make Sets across glowing forged slots repeatedly to cash in their permanent bonus every time new cards deal into them.', 'How to grow it', 'lorc/anvil-impact')],
   },
-  'bonus:battle_scaling': { title: 'Battle Scaling', icon: 'lorc/anvil-impact', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Fight-Long Scaling', what: 'Permanent flat base damage forged into your matches for the remainder of this battle. Stacks into BASE before multipliers apply.', details: [] },
-  'bonus:time_surge': { title: 'Time Surge', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.skill, subtitle: 'Untimed Conversion', what: 'On untimed levels, bonus time effects convert cleanly into flat base damage on your next match so Time weapons stay strong everywhere.', details: [] },
-  'bonus:clock_slow': { title: 'Clock Slow', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.skill, subtitle: 'Untimed Conversion', what: 'On untimed levels, clock-slow modifiers convert into bonus base damage (+10% per 10% slow) folded into your match before multipliers.', details: [] },
-  'bonus:number_lock': { title: 'Number Lock', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: C.synergy, subtitle: 'Fight-Long Scaling', what: 'Permanent bonus base damage applied whenever all three matched cards share the same number.', details: [] },
-  'bonus:flat': { title: 'Match Bonuses', icon: 'lorc/spark-spirit', categoryLabel: 'BONUS', categoryColor: C.bonus, subtitle: 'Combat Bonus', what: 'Flat bonus damage added directly into your matches before match multipliers apply.', details: [] },
-  'bonus:mult': { title: 'Match Multipliers', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Multiplier', what: 'Combined multiplier bonuses (Holo, Active Evolutions, Rainbow, Parry, Shading Surge) that amplify your matched cards and flat match damage together.', details: [] },
-  'bonus:next_set_boost': { title: 'Next-Match Boost', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Saved Multiplier', what: 'A stored next-match multiplier charged up by an earlier passive, weapon, or Evolution trigger and cashed in on your next match.', details: [] },
-  'bonus:pinata': { title: 'Piñata', icon: 'delapouite/pinata', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Marked Bounty Card', what: 'Cracking a Sticky Piñata card cashes out its stored bounty damage — folded straight into your match before multipliers or bursting on shatter.', details: [] },
-  'bonus:slow_start': { title: 'Slow Start', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Early-Fight Tradeoff', what: 'An early-match multiplier drawback carried by high-upside late-game passives on your opening matches before their engine scales.', details: [] },
-  'bonus:echo': { title: 'Echo Match', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Automatic Follow-Up Match', what: 'An automatic Echo Match fired off the board right after your manual match, inheriting active multipliers and Echo amplification.', details: [] },
+  'bonus:battle_scaling': { title: 'Battle Scaling', icon: 'lorc/anvil-impact', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Fight-Long Scaling', what: 'Permanent extra match damage forged into your Sets for the remainder of this battle, added before multipliers apply.', details: [] },
+  'bonus:time_surge': { title: 'Time Surge', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.skill, subtitle: 'Untimed Conversion', what: 'On untimed levels, bonus time effects convert cleanly into extra match damage on your next Set so Time weapons stay strong everywhere.', details: [] },
+  'bonus:clock_slow': { title: 'Clock Slow', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.skill, subtitle: 'Untimed Conversion', what: 'On untimed levels, clock-slow modifiers convert into bonus match damage (+10% per 10% slow) folded into your Set before multipliers.', details: [] },
+  'bonus:number_lock': { title: 'Number Lock', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: C.synergy, subtitle: 'Fight-Long Scaling', what: 'Permanent bonus match damage applied whenever all three matched cards share the same number.', details: [] },
+  'bonus:flat': { title: 'Set Bonuses', icon: 'lorc/spark-spirit', categoryLabel: 'BONUS', categoryColor: C.bonus, subtitle: 'Combat Bonus', what: 'Extra match damage added directly into your Sets before multipliers apply.', details: [] },
+  'bonus:mult': { title: 'Set Multipliers', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Multiplier', what: 'Combined multiplier bonuses (Holo, Active Evolutions, Rainbow, Parry, Trait Surge) that amplify your matched cards and bonus damage together.', details: [] },
+  'bonus:next_set_boost': { title: 'Next-Set Boost', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Saved Multiplier', what: 'A stored next-Set multiplier charged up by an earlier passive, weapon, or Evolution trigger and cashed in on your next Set.', details: [] },
+  'bonus:pinata': { title: 'Piñata', icon: 'delapouite/pinata', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Marked Bounty Card', what: 'Cracking a Sticky Piñata card cashes out its stored bounty damage — folded straight into your Set before multipliers or bursting on shatter.', details: [] },
+  'bonus:slow_start': { title: 'Slow Start', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Early-Fight Tradeoff', what: 'An early-Set multiplier drawback carried by high-upside late-game passives on your opening Sets before their engine scales.', details: [] },
+  'bonus:echo': { title: 'Echo Set', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Automatic Follow-Up Set', what: 'An automatic Echo Set fired off the board right after your manual Set, inheriting active multipliers and Echo amplification.', details: [] },
 };
 
 const FALLBACK_BY_KIND: Record<string, { label: string; color: string; sub: string }> = {
@@ -220,15 +221,15 @@ export const resolveDamageSourceCopy = (opts: {
   if (prefix === 'synergy' || sourceId === 'bonus:synergy') {
     const attrMeta = rawId && rawId in SYNERGY_ATTR_META ? SYNERGY_ATTR_META[rawId as SynergyAttrId] : undefined;
     return {
-      title: attrMeta ? `${attrMeta.label} Synergy` : (name ?? 'Synergy Hooks'),
+      title: attrMeta ? `${attrMeta.label} Synergy` : (name ?? 'Weapon Synergies'),
       icon: attrMeta?.icon ?? icon ?? 'delapouite/sparkles',
       categoryLabel: 'SYNERGY',
       categoryColor: attrMeta?.color ?? C.synergy,
-      subtitle: subtitle ?? 'Synergy Graph Scaling',
+      subtitle: subtitle ?? 'Belt Synergy Bonus',
       what: attrMeta
-        ? `${attrMeta.description} Weapons sharing ${attrMeta.label} feed each other's base damage all fight long.`
-        : 'Base damage added by your belt weapons feeding off live Synergy Graph counters (Burn, Blast, Links, Holo, Echoes, Streaks, and more).',
-      details: [tip(C.synergy, 'Pair Producer weapons (▲) with Consumer weapons (◆) that share a Synergy tag so every action scales your whole belt.', 'How to build it')],
+        ? `${attrMeta.description} Weapons sharing ${attrMeta.label} boost each other's match damage all fight long.`
+        : 'Extra match damage added by belt weapons teaming up through shared combo tags (Burn, Blast, Links, Holo, Echoes, Streaks, and more).',
+      details: [tip(C.synergy, 'Pair weapons that share a Synergy tag so every trigger powers up the rest of your belt.', 'How to build it')],
     };
   }
 
@@ -302,6 +303,7 @@ export const resolveDamageSourceCopy = (opts: {
 const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
   sourceId, name, kind, icon, accentColor, badge, subtitle, description, result, scopeLabel = 'THIS FIGHT', defaultOpen = false, testID,
 }) => {
+  const textScale = useTextScale();
   const [open, setOpen] = useState(defaultOpen);
   const info = resolveDamageSourceCopy({ sourceId, name, kind, icon, subtitle, description });
   const hasMore = info.details.length > 0;
@@ -326,23 +328,23 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
           </View>
           <View style={st.titleBlock}>
             <View style={st.nameRow}>
-              <Text style={st.name} numberOfLines={1}>{info.title}</Text>
-              {badge && <Text style={st.badge}>{badge}</Text>}
+              <Text style={[st.name, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{info.title}</Text>
+              {badge && <Text style={[st.badge, { fontSize: scaleText(11, textScale) }]}>{badge}</Text>}
             </View>
             <View style={st.tags}>
-              <View style={[st.kind, { backgroundColor: info.categoryColor }]}><Text style={st.kindText}>{info.categoryLabel}</Text></View>
-              {!!info.subtitle && <Text style={st.subtitle} numberOfLines={1}>{info.subtitle}</Text>}
+              <View style={[st.kind, { backgroundColor: info.categoryColor }]}><Text style={[st.kindText, { fontSize: scaleText(11, textScale) }]}>{info.categoryLabel}</Text></View>
+              {!!info.subtitle && <Text style={[st.subtitle, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{info.subtitle}</Text>}
             </View>
           </View>
           {hasMore && <View style={st.caretPill}><Text style={st.caret}>{open ? '▲' : '▼'}</Text></View>}
         </View>
 
-        <EvoRichText text={info.what} style={st.what} testID={`damage-source-what-${sourceId}`} />
+        <EvoRichText text={info.what} style={[st.what, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.42) }]} testID={`damage-source-what-${sourceId}`} />
 
         {result && (
           <View style={st.result} testID={`damage-source-result-${sourceId}`}>
-            <Text style={st.resultLabel}>{scopeLabel}</Text>
-            <Text style={st.resultText}>{result.text}</Text>
+            <Text style={[st.resultLabel, { fontSize: scaleText(11, textScale) }]}>{scopeLabel}</Text>
+            <Text style={[st.resultText, { fontSize: scaleText(13.5, textScale) }]}>{result.text}</Text>
             {result.share !== undefined && result.share > 0 && (
               <View style={st.track}>
                 <View style={[st.bar, { width: `${Math.max(3, Math.min(100, result.share * 100))}%`, backgroundColor: barColor }]} />
@@ -359,7 +361,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
               <View style={[st.mark, { borderColor: row.color }]}>
                 {row.weaponId ? <WeaponArtIcon weaponId={row.weaponId} fallbackIcon={row.icon} size={18} /> : <Icon name={row.icon} size={16} color={row.color} />}
               </View>
-              <Text style={st.rowText}><Text style={st.rowTitle}>{row.title}: </Text>{row.text}</Text>
+              <Text style={[st.rowText, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.44) }]}><Text style={st.rowTitle}>{row.title}: </Text>{row.text}</Text>
             </View>
           ))}
         </View>
@@ -376,16 +378,16 @@ const st = StyleSheet.create({
   titleBlock: { flex: 1, minWidth: 0, gap: 3 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   name: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 16, fontWeight: '900', color: INK },
-  badge: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: INK, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: PAPER.goldEdge, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', flexShrink: 0 },
+  badge: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: PAPER.goldEdge, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', flexShrink: 0 },
   tags: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   kind: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 },
-  kindText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: COLORS.canvasWhite },
+  kindText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: COLORS.canvasWhite },
   subtitle: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   caretPill: { width: 24, height: 24, borderRadius: 7, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#D4C3A8', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  caret: { fontSize: 10, fontWeight: '900', color: INK, opacity: 0.72 },
+  caret: { fontSize: 11, fontWeight: '900', color: INK, opacity: 0.72 },
   what: { fontFamily: BODY_FONT, fontSize: 14.5, lineHeight: 20.5, color: INK, marginTop: 8, flexShrink: 1 },
   result: { marginTop: 8, backgroundColor: PAPER.creamDeep, borderRadius: 9, borderWidth: 1.2, borderStyle: 'dashed', borderColor: PAPER.kraftDark, padding: 9, gap: 3 },
-  resultLabel: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1.3, color: PAPER.inkSoft },
+  resultLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: PAPER.inkSoft },
   resultText: { fontFamily: BODY_FONT, fontSize: 13.5, fontWeight: '700', color: INK, flexShrink: 1 },
   track: { height: 7, borderRadius: 999, backgroundColor: PAPER.creamMuted, borderWidth: 0.75, borderColor: '#D6C5AA', overflow: 'hidden', marginTop: 3 },
   bar: { height: 7, borderRadius: 999, backgroundColor: '#eb6834' },

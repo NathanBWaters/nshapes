@@ -154,7 +154,7 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     expect(cardLaunchScaleForDamage(100, true, FinisherDamageMultStorage.get())).toBeCloseTo(cardLaunchScaleForDamage(300, false), 5);
 
     resetFinisherTuningDefaults();
-    expect([FinisherSlowMoHoldMsStorage.get(), FinisherBulletSpeedStorage.get(), FinisherDamageMultStorage.get(), FinisherNormalLeadMsStorage.get(), FinisherSlowMoEaseMsStorage.get(), FinisherBannerDelayMsStorage.get()]).toEqual([1800, 0.1, 5, 80, 380, 1800]);
+    expect([FinisherSlowMoHoldMsStorage.get(), FinisherBulletSpeedStorage.get(), FinisherDamageMultStorage.get(), FinisherNormalLeadMsStorage.get(), FinisherSlowMoEaseMsStorage.get(), FinisherBannerDelayMsStorage.get()]).toEqual([1800, 0.1, 5, 80, 380, 800]);
   });
 
   it('honors live FinisherSlowMoHoldMsStorage changes in KillCamOverlay and DefeatFreezeOverlay', () => {
@@ -173,9 +173,9 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     defeatView.unmount(); resetFinisherTuningDefaults();
   });
 
-  it('eases bullet-time smoothly over 380ms from 1× to 0.1×, pops finishing blows with 0ms explosion delay, and keeps KillCam unobstructed for 1.8s', () => {
+  it('eases bullet-time smoothly over 380ms from 1× to 0.1×, pops finishing blows with 0ms explosion delay, and mounts KillCam banner cleanly on default wins', () => {
     jest.useFakeTimers(); resetFinisherTuningDefaults();
-    expect([SLOWMO_BANNER_DELAY_MS, SLOWMO_EASE_IN_MS, FinisherNormalLeadMsStorage.get(), FinisherSlowMoEaseMsStorage.get(), FinisherBannerDelayMsStorage.get()]).toEqual([1800, 380, FINISHER_DEFAULT_NORMAL_LEAD_MS, FINISHER_DEFAULT_EASE_MS, FINISHER_DEFAULT_BANNER_DELAY_MS]);
+    expect([SLOWMO_BANNER_DELAY_MS, SLOWMO_EASE_IN_MS, FinisherNormalLeadMsStorage.get(), FinisherSlowMoEaseMsStorage.get(), FinisherBannerDelayMsStorage.get()]).toEqual([800, 380, FINISHER_DEFAULT_NORMAL_LEAD_MS, FINISHER_DEFAULT_EASE_MS, FINISHER_DEFAULT_BANNER_DELAY_MS]);
 
     const perfSpy = jest.spyOn(performance, 'now').mockReturnValue(1000);
     setBulletTime(true, 380);
@@ -190,15 +190,17 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     expect(buildDopamineBursts(finBeats, makeAnchors()).bursts[0]?.explosionDelayMs).toBe(0);
 
     silenceKillCamAudio();
+    // Standard non-boss win (1800ms hold): unobstructed for first 750ms, then headline mounts at 800ms!
     const defaultView = render(killCamEl({ ignition: makeIgnition({ id: 706 }) }));
-    advance(1750);
+    advance(750);
     expect([Boolean(defaultView.getByTestId('kill-cam-skip-hint')), defaultView.queryByTestId('kill-cam-headline')]).toEqual([true, null]);
+    advance(100);
+    expect(defaultView.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
     defaultView.unmount();
 
     const view = render(killCamEl({ ignition: makeIgnition({ id: 707 }), holdMs: 3300 }));
     advance(500); expect([Boolean(view.getByTestId('kill-cam-skip-hint')), view.queryByTestId('kill-cam-headline')]).toEqual([true, null]);
-    advance(1200); expect(view.queryByTestId('kill-cam-headline')).toBeNull();
-    advance(120); expect(view.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
+    advance(350); expect(view.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
     view.unmount();
 
     FinisherBannerDelayMsStorage.set(FINISHER_BANNER_DELAY_OFF);

@@ -248,10 +248,10 @@ describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
   });
 });
 
-describe('D5 — Unified Patience (5s Base) & Real-Time Deep Freeze', () => {
-  it('patientWindowMs defaults to 5000ms and realElapsedMs keeps advancing during Deep Freeze', () => {
+describe('D5 — Unified Patience (4s Base) & Real-Time Deep Freeze', () => {
+  it('patientWindowMs defaults to 4000ms and realElapsedMs keeps advancing during Deep Freeze', () => {
     const baseRun = startV2Fight([], {}, { fighter: 'Emperor Penguin' });
-    expect([BASE_PATIENCE_MS, MIN_PATIENCE_MS, patientWindowMs(baseRun as never)]).toEqual([5000, 2500, 5000]);
+    expect([BASE_PATIENCE_MS, MIN_PATIENCE_MS, patientWindowMs(baseRun as never)]).toEqual([4000, 2500, 4000]);
     const s = runReducer({ ...baseRun, board: cleanBoard(), frozenMs: 8000, timeLeft: 100, elapsedMs: 1000, realElapsedMs: 1000, lastMatchRealMs: 1000 }, { type: 'TICK', ms: 5500 });
     expect([s.timeLeft, s.realElapsedMs]).toEqual([100, 6500]);
     const afterSet = matchAndReplace(s, s.board.slice(0, 3));

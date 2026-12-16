@@ -289,7 +289,7 @@ export interface FightHooks {
   /** Advance all charging weapon evolutions by `amount` ticks (Prism Frog Apex / `chargeEvolutions` rule effect). */
   chargeEvolutions?(d: Draft, amount: number): boolean;
   /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions). */
-  ascendEvolutions?(d: Draft, scope: 'all' | 'self' | 'other', amount: number, ownerWeaponId?: string): boolean;
+  ascendEvolutions?(d: Draft, scope: 'all' | 'self' | 'other', amount: number, ownerWeaponId?: string, activeOnly?: boolean): boolean;
   /** Anti-Evo suppress: end an active evolution early to fuel cross-system payoffs. */
   suppressEvolution?(d: Draft, target: 'other' | 'self', ownerWeaponId?: string): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
@@ -1589,7 +1589,7 @@ export const syncEnemyCounters = (d: Draft) => {
     let want = Math.round(d.baseChances[key] ?? 0);
     const modKey = COUNTER_MOD_BY_STAT[key];
     if (modKey && statMods && statMods[modKey]) {
-      want = applyWeaponCounter(want);
+      want = applyWeaponCounter(want, statMods[modKey]);
     }
     if (stats[key] !== want) {
       if (stats === d.stats) stats = { ...stats };
@@ -1885,15 +1885,6 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions, batch?: DealTricksBatch
     card.holoBy = 'natural';
   }
   card = applySimplifiedTraits(d, dealTricks(d, card, batch));
-  // Mimic Octopus Fog Diver: friendly Fog Lantern cards become selectable Veiled shells
-  if (
-    hasPassive(d, 'three_shell_finale') &&
-    card.isFaceDown &&
-    card.fogFlipAt !== undefined &&
-    tuning(d, 'mimic.fogAsShell') > 0
-  ) {
-    card = { ...card, isFaceDown: false, fogFlipAt: undefined, veiled: true };
-  }
   if (opts?.skipFoeDrawEffects) return card;
   return d.foe.onCardDraw(card, d._foeRng.next);
 };
@@ -3197,9 +3188,6 @@ export const consumeShieldHit = (d: Draft): boolean => {
   bumpSynergy(d, 'shields', 1);
   emit(d, 'shield_blocked', totalShields(d));
   enqueue(d, 'shieldBlocked');
-  if (hasPassive(d, 'coiled_ambush') && tuning(d, 'viper.shieldFullCoil') > 0) {
-    d.passive.viperCoilMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult'));
-  }
   return true;
 };
 
@@ -3307,24 +3295,53 @@ export const addTime = (
   const allowed = seconds > 0 && banked ? Math.min(seconds, d.timeBank!) : seconds;
   d.timeLeft = Math.max(0, cap === null ? d.timeLeft + allowed : Math.min(Math.max(cap, d.timeLeft), d.timeLeft + allowed));
   const gained = d.timeLeft - before;
-  if (gained > 0) {
-    if (banked) d.timeBank = Math.max(0, d.timeBank! - gained);
-    d.fightMetrics.timeGainedSec = Math.round((d.fightMetrics.timeGainedSec + gained) * 10) / 10;
-    bumpSynergy(d, 'time', Math.max(1, Math.round(gained)));
-    emit(d, 'time_gain', Math.round(gained * 10) / 10);
+  // Overflow at clock cap (e.g. Time Drop / Temporal Rift firing while clock is full):
+  // convert excess seconds cleanly into Time Surge bonus damage so procs are never wasted!
+  const capOverflow = seconds > 0 && cap !== null ? Math.max(0, allowed - Math.max(0, gained)) : 0;
+  if (gained > 0 || capOverflow > 0) {
+    if (banked && gained > 0) d.timeBank = Math.max(0, d.timeBank! - gained);
+    if (gained > 0) {
+      d.fightMetrics.timeGainedSec = Math.round((d.fightMetrics.timeGainedSec + gained) * 10) / 10;
+    }
+    if (capOverflow > 0) {
+      const overflowDmg = Math.round(capOverflow * 2);
+      if (overflowDmg > 0) {
+        if (d._setCtx?.fold) {
+          foldSetRuleDamage(
+            d,
+            overflowDmg,
+            { label: 'Time Surge', note: 'clock-cap overflow conversion', sourceRef: 'bonus:time_surge' },
+            d._setCtx.fold
+          );
+        } else {
+          d.nextSetBonusDamage = (d.nextSetBonusDamage ?? 0) + overflowDmg;
+        }
+      }
+    }
+    const effectiveTotal = Math.max(0, gained) + capOverflow;
+    bumpSynergy(d, 'time', Math.max(1, Math.round(effectiveTotal)));
+    emit(
+      d,
+      'time_gain',
+      Math.round(effectiveTotal * 10) / 10,
+      gained <= 0 && capOverflow > 0 ? 'Time Surge' : undefined
+    );
     rollTemporalRift();
   } else if (seconds < 0 && d.timeLeft < before) {
     bumpSynergy(d, 'time', Math.max(1, Math.round(before - d.timeLeft)));
   }
-  return Math.max(0, gained);
+  return Math.max(0, gained + capOverflow);
 };
 
 export const addHints = (d: Draft, n: number) => {
   if (!d.features.has('hints') || n <= 0) return;
-  const hints = d.stats.hints + n;
-  d.stats = { ...d.stats, hints, maxHints: Math.max(d.stats.maxHints, hints) };
-  bumpSynergy(d, 'hints', n);
-  emit(d, 'hint', n);
+  const cap = Math.max(1, d.stats.maxHints, d.stats.hints);
+  const nextHints = Math.min(cap, d.stats.hints + n);
+  const gained = nextHints - d.stats.hints;
+  if (gained <= 0) return;
+  d.stats = { ...d.stats, hints: nextHints };
+  bumpSynergy(d, 'hints', gained);
+  emit(d, 'hint', gained);
   enqueue(d, 'hintGained');
 };
 

@@ -218,8 +218,8 @@ function useDismissOnComplete(met: boolean, isPreservation: boolean, reducedMoti
 export const ChallengeStrip: React.FC<{
   text: string; met: boolean; failed: boolean; isPreservation?: boolean; starLabel?: string;
   secondaryGoal?: ChallengeProgress; secondaryStarLabel?: string;
-  guardPress?: boolean; noBottomBleed?: boolean; onPress?: () => void;
-}> = ({ text, met, failed, isPreservation = false, starLabel, secondaryGoal, secondaryStarLabel, guardPress = false, noBottomBleed = false, onPress }) => {
+  guardPress?: boolean; noBottomBleed?: boolean; onPress?: () => void; onGuardedTap?: () => void;
+}> = ({ text, met, failed, isPreservation = false, starLabel, secondaryGoal, secondaryStarLabel, guardPress = false, noBottomBleed = false, onPress, onGuardedTap }) => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
   const hasSecondary = Boolean(secondaryGoal);
@@ -279,12 +279,12 @@ export const ChallengeStrip: React.FC<{
   return (
     <TouchableOpacity
       testID="run-challenge"
-      onPress={guardPress ? NOOP : onPress}
+      onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
       hitSlop={hitSlopFor(180, showSecondaryRow && showPrimaryRow ? 44 : 24, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
+      activeOpacity={guardPress ? 0.88 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={a11yLabel}
     >
@@ -348,8 +348,8 @@ export const shortChallengeBadge = (text: string, met: boolean, failed: boolean)
 /** Compact ★★★ progress pill used in Band 1 or Band 4; zero bounce, fades out cleanly on progressive completion. */
 export const CompactChallengePill: React.FC<{
   text: string; met: boolean; failed: boolean; isPreservation?: boolean; starLabel?: string;
-  ultraCompact?: boolean; guardPress?: boolean; noBottomBleed?: boolean; tall?: boolean; onPress?: () => void;
-}> = ({ text, met, failed, isPreservation = false, starLabel, ultraCompact = false, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
+  ultraCompact?: boolean; guardPress?: boolean; noBottomBleed?: boolean; tall?: boolean; onPress?: () => void; onGuardedTap?: () => void;
+}> = ({ text, met, failed, isPreservation = false, starLabel, ultraCompact = false, guardPress = false, noBottomBleed = false, tall = false, onPress, onGuardedTap }) => {
   const reducedMotion = useReducedMotion();
   const first = useRef(true);
   const prevMet = useRef(met);
@@ -368,12 +368,12 @@ export const CompactChallengePill: React.FC<{
   return (
     <TouchableOpacity
       testID="run-challenge"
-      onPress={guardPress ? NOOP : onPress}
+      onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
       hitSlop={hitSlopFor(56, tall ? 29 : 22, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
+      activeOpacity={guardPress ? 0.88 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`Optional challenge: ${text}${met ? ', done' : ''}`}
     >
@@ -471,7 +471,7 @@ export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; com
           <Icon name="lorc/laser-warning" size={compact ? 14 : 16} noShadow />
         </Animated.View>
       )}
-      <View style={[battleHudStyles.movesCountPill, compact && battleHudStyles.movesCountPillCompact, isLow && battleHudStyles.movesCountPillLow, isCritical && battleHudStyles.movesCountPillCritical]}>
+      <View testID="run-moves-count-pill" style={[battleHudStyles.movesCountPill, compact && battleHudStyles.movesCountPillCompact, isLow && battleHudStyles.movesCountPillLow, isCritical && battleHudStyles.movesCountPillCritical]}>
         <Text style={[battleHudStyles.movesCountText, isLow && battleHudStyles.movesCountTextLow, isCritical && battleHudStyles.movesCountTextCritical]}>{movesLeft}</Text>
       </View>
       <Text style={[battleHudStyles.movesLabelText, isLow && battleHudStyles.movesLabelTextLow, isCritical && battleHudStyles.movesLabelTextCritical]} numberOfLines={1}>{label}</Text>
@@ -538,7 +538,7 @@ export const battleHudStyles = StyleSheet.create({
   heartEmpty: { opacity: 0.24 },
   heartsPillCompact: { paddingHorizontal: 5, paddingVertical: 1 },
   heartsPillInline: { marginBottom: 3, marginLeft: 2 },
-  heartsYouTag: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5, color: COLORS.tealSurface, marginRight: 2 },
+  heartsYouTag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: COLORS.tealSurface, marginRight: 2 },
   heartsText: { ...TABULAR, fontWeight: '900', color: INK, fontSize: 11 },
   heartsTextCompact: { fontSize: 11 },
   actionDockRow: { ...ROW_BETWEEN, gap: 6 },
@@ -561,7 +561,7 @@ export const battleHudStyles = StyleSheet.create({
   dualChallengeWrap: { gap: 2.5 },
   challenge: { ...ROW, position: 'relative', gap: 5, minHeight: 23, backgroundColor: PAPER.cream, borderRadius: 7, borderWidth: 1.25, borderBottomWidth: 2, borderColor: PAPER.kraftDark, borderStyle: 'dashed', paddingHorizontal: 7, paddingVertical: 2, overflow: 'hidden', ...PAPER_SHADOW.sm },
   challengeMet: { backgroundColor: '#D8EFE8', borderColor: PAPER.teal, borderStyle: 'solid' },
-  challengeStar: { color: '#E5A910', fontSize: 11, fontWeight: '900' },
+  challengeStar: { color: '#7D4D00', fontSize: 11, fontWeight: '900' },
   challengeText: { ...TABULAR, flex: 1, fontSize: 11, fontWeight: '800', color: INK },
   compactChallengePill: paperPill(PAPER.stickerWhite, '#CBB38E', { position: 'relative', justifyContent: 'center', gap: 3.5, height: 22, paddingHorizontal: 7, borderBottomWidth: 2.5, borderBottomColor: '#A38660', flexShrink: 0, overflow: 'hidden', ...PAPER_SHADOW.sm }),
   compactChallengePillNb3: NB3_TRANSPARENT,
@@ -575,14 +575,14 @@ export const battleHudStyles = StyleSheet.create({
   movesBadgeLow: { backgroundColor: '#FCE6CE', borderColor: PAPER.terracotta, borderTopColor: '#E38B55', borderBottomColor: '#9E4A19' },
   movesBadgeCritical: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderTopColor: '#9E2D28', borderBottomColor: '#6E1A18' },
   movesUrgentIcon: { ...CENTER, marginLeft: 1, flexShrink: 0 },
-  movesCountPill: { ...CENTER, minWidth: 23, height: 22, borderRadius: 11, paddingHorizontal: 5.5, backgroundColor: '#B59870', borderWidth: 1, borderColor: '#91744F' },
+  movesCountPill: { ...CENTER, minWidth: 23, height: 22, borderRadius: 11, paddingHorizontal: 5.5, backgroundColor: '#5C4429', borderWidth: 1, borderColor: '#3E2D1A' },
   movesCountPillCompact: { minWidth: 20, height: 18, borderRadius: 9, paddingHorizontal: 4.5 },
-  movesCountPillLow: { backgroundColor: PAPER.terracotta, borderColor: '#9E4A19' },
+  movesCountPillLow: { backgroundColor: COLORS.orangeSurface, borderColor: '#8A340E' },
   movesCountPillCritical: { backgroundColor: PAPER.cream, borderColor: PAPER.crimsonDark },
   movesCountText: { ...TABULAR, fontSize: 12, fontWeight: '900', color: '#FFFDF7' },
   movesCountTextLow: { color: '#FFFDF7' },
   movesCountTextCritical: { color: PAPER.crimsonDark },
-  movesLabelText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.45, color: INK },
+  movesLabelText: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: INK },
   movesLabelTextLow: { color: '#8A340E' },
   movesLabelTextCritical: { color: '#FFFDF7' },
   boardWrap: { ...FLEX_MIN, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },

@@ -118,8 +118,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (${dbl}% chance for 2, lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`
-            : `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
+            ? `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (${dbl}% chance for 2, keeping your full trait multiplier!) and gives every card on the board +${num(focus)} temporary Card Power.`
+            : `Every ${every}th match simplifies 1 board trait for ${fmtSec(v.seconds)}s (keeping your full trait multiplier!) and gives every card on the board +${num(focus)} temporary Card Power.`,
         shortDescription:
           dbl > 0
             ? `Every ${every}th match: simplify ${fmtSec(v.seconds)}s (${dbl}% for 2 traits) & +${num(focus)} Card Power`
@@ -223,13 +223,10 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       strike: { label: 'Rainbow Match damage', unit: 'dmg', base: 4, perLevel: 3 },
-      extend: { label: 'Evolution charge (3 = 1 step)', unit: 'count', base: 3, perLevel: 1 },
+      extend: { label: 'Active evolution steps', unit: 'count', base: 1, perLevel: 1, byLevel: [1, 1, 1, 2, 2], whole: true },
     },
     build: v => {
-      const charge = d1(v.extend);
-      const extendMs = r(charge * 1000);
-      const steps = Math.floor(extendMs / 3000);
-      const hasCarry = extendMs % 3000 > 0;
+      const steps = Math.max(1, r(v.extend));
       const stepLabel = `+${steps} ${steps === 1 ? 'step' : 'steps'}`;
       return {
         rules: [
@@ -238,13 +235,13 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
             effects: [
               { do: 'damage', amount: d1(v.strike) },
               { do: 'convert', to: 'holo', count: 1 },
-              { do: 'extendEvolutions', ms: extendMs },
+              { do: 'ascendEvolution', target: 'all', amount: steps },
             ],
             callout: 'Prism!',
           },
         ],
-        description: `Rainbow Matches (all different colors) hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and add ${num(charge)} evolution charge (${stepLabel}${hasCarry ? ' now, extra carries over' : ''}) to active evolutions.`,
-        shortDescription: `Rainbow Matches: +${num(v.strike)} damage, 1 Holo card & ${num(charge)} evolution charge (${stepLabel})`,
+        description: `Rainbow Matches (all different colors) hit for +${num(v.strike)} bonus damage, turn 1 card Holo, and advance all active evolutions by ${stepLabel}.`,
+        shortDescription: `Rainbow Matches: +${num(v.strike)} damage, 1 Holo card & ${stepLabel} active evolution charge`,
       };
     },
   },
@@ -307,7 +304,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     description: '',
     shortDescription: '',
     flavorText: 'One mark starts a hunt. Five turn a card into a bullseye.',
-    icon: 'lorc/magnet',
+    icon: 'lorc/archery-target',
     effects: {},
     maxCount: 1,
     stats: { damage: { label: 'Damage per Mark', unit: 'dmg', base: 4, perLevel: 1.5, byLevel: [4, 5, 7, 9, 10] } },
@@ -616,8 +613,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { curseChance: d1(v.chance), curseFlatDamage: d1(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives cursed and locked for ${T.curseMs / 1000}s. When the timer ends, it either unlocks as a Marked reward card (+${num(v.damage)} damage and ×${T.curseMultiplier}) or spreads to a neighbor.`,
-      shortDescription: `${num(v.chance)}% cursed cards: wait ${T.curseMs / 1000}s for Marked +${num(v.damage)} & ×${T.curseMultiplier}`,
+      description: `${num(v.chance)}% chance a new card arrives cursed and locked for ${T.curseMs / 1000}s. When the timer ends, there is a 50% chance it unlocks as a Marked reward card (+${num(v.damage)} damage and ×${T.curseMultiplier}) and a 50% chance it spreads to a neighbor.`,
+      shortDescription: `${num(v.chance)}% cursed cards: after ${T.curseMs / 1000}s, 50% Marked +${num(v.damage)} & ×${T.curseMultiplier} (50% spreads)`,
     }),
   },
 
@@ -721,7 +718,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { chance: { label: 'Decoy chance', unit: '%', base: 25, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 48, perLevel: 18 } },
     build: v => ({
       modifiers: { decoyChance: d1(v.chance), decoyDamage: d1(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same match for +${num(v.damage)} base damage.`,
+      description: `${num(v.chance)}% chance a new card arrives as a hidden Decoy — identical to another card except for 1 changed feature. Spot and match a near-twin pair together in one match for +${num(v.damage)} base damage.`,
       shortDescription: `${num(v.chance)}% unmarked near-copies: match the pair together for +${num(v.damage)} damage`,
     }),
   },

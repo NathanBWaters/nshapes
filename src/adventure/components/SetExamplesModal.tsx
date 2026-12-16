@@ -103,24 +103,29 @@ const CycleDots: React.FC<{ rowId: string; count: number; activeIdx: number; val
 
 const SpeakerStickerBadge: React.FC<{ fighter: CharacterName; speakerShort: string; size: number; seedKey: string; active: boolean }> = ({
   fighter, speakerShort, size, seedKey, active,
-}) => (
-  <>
-    <LivingBreath seedKey={seedKey} size={size} amplitude={0.024} active={active}>
-      <PaperSticker borderPx={2.2} showShadow>
-        <FighterAvatar character={fighter} size={size} mood="idle" emotion="aha_hint" animate={false} lightweight closeup="face" paperCutout={false} showStandeeBase={false} />
-      </PaperSticker>
-    </LivingBreath>
-    <View style={st.speakerTag}><Text style={st.speakerTagText} numberOfLines={1}>{speakerShort}</Text></View>
-  </>
-);
+}) => {
+  const textScale = useTextScale();
+  return (
+    <>
+      <LivingBreath seedKey={seedKey} size={size} amplitude={0.024} active={active}>
+        <PaperSticker borderPx={2.2} showShadow>
+          <FighterAvatar character={fighter} size={size} mood="idle" emotion="aha_hint" animate={false} lightweight closeup="face" paperCutout={false} showStandeeBase={false} />
+        </PaperSticker>
+      </LivingBreath>
+      <View style={st.speakerTag}><Text style={[st.speakerTagText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{speakerShort}</Text></View>
+    </>
+  );
+};
 
 const TraitVerdictChip: React.FC<{ chip: ExampleTraitChip; rowValid: boolean; compact: boolean }> = ({ chip, rowValid, compact }) => {
+  const textScale = useTextScale();
   const isFail = chip.ruleTag === 'fail';
   const variant = isFail ? 'fail' : !rowValid ? 'muted' : chip.ruleTag === 'diff' ? 'diff' : 'same';
   const mark = isFail ? '✗' : '✓';
+  const chipFontSize = scaleText(11, textScale);
   return (
     <View style={[st.chip, compact && st.chipCompact, CHIP_BOX[variant]]}>
-      <Text style={[st.chipText, compact && st.chipTextCompact, CHIP_TEXT[variant]]}>
+      <Text style={[st.chipText, compact && st.chipTextCompact, CHIP_TEXT[variant], { fontSize: chipFontSize, lineHeight: Math.round(chipFontSize * 1.3) }]}>
         {isFail ? `${mark} ` : ''}{chip.prefix ? `${chip.prefix}: ` : ''}{chip.text}{!isFail && chip.prefix ? ` ${mark}` : ''}
       </Text>
     </View>
@@ -131,6 +136,7 @@ const ExampleStripRow: React.FC<{
   row: SetExampleRow; attributes: readonly AttributeName[]; index: number; stageKey: string; immediateEntrance?: boolean;
   rotationTick: number; colorblind: boolean; reduced: boolean; cardWidth: number; cardHeight: number; compact: boolean;
 }> = ({ row, attributes, index, stageKey, immediateEntrance = false, rotationTick, colorblind, reduced, cardWidth, cardHeight, compact }) => {
+  const textScale = useTextScale();
   const rowDelay = (immediateEntrance ? 0 : OVERLAP.uiContentMs) + index * STAGGER.card;
   const rowAnim = usePopEntrance(true, `${stageKey}-${index}`, 8, 1, rowDelay, reduced);
   const badgeAnim = usePopEntrance(true, `${stageKey}-${index}`, 0, 0.72, reduced ? rowDelay : rowDelay + OVERLAP.primaryMs, reduced);
@@ -165,7 +171,7 @@ const ExampleStripRow: React.FC<{
     >
       {row.categoryLabel ? (
         <View style={st.categoryHeaderRow}>
-          <Text style={[st.categoryLabel, { color: row.valid ? VALID_GREEN_DARK : INVALID_RED_DARK }]} numberOfLines={1}>{row.categoryLabel}</Text>
+          <Text style={[st.categoryLabel, { color: row.valid ? VALID_GREEN_DARK : INVALID_RED_DARK, fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{row.categoryLabel}</Text>
           {variantCount > 1 && <CycleDots rowId={row.id} count={variantCount} activeIdx={activeVariantIdx} valid={row.valid} />}
         </View>
       ) : null}
@@ -279,7 +285,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   useKeyboardNav({
     enabled: isOpen && !closing, priority: KEY_PRIORITY.MODAL,
     onConfirm: () => { if (stage === 'quiz') { if (activeSession.quizSelection !== null) handleQuizNext(); } else handleStepAdvance(); },
-    onCancel: () => { if (stage === 'combined' || effectiveReviewMode) handleDismiss(); },
+    onCancel: handleDismiss,
   });
 
   const activeStepRows: readonly SetExampleRow[] = useMemo(() => {
@@ -289,7 +295,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
     return stage === 'combined' ? activeGuide.rows : [];
   }, [activeGuide, stage]);
 
-  const shouldRotate = isOpen && !closing && appActive && (stage === 'valid' || stage === 'invalid') && activeStepRows.some(r => (r.variants?.length ?? 0) > 1);
+  const shouldRotate = isOpen && !closing && appActive && !reduced && (stage === 'valid' || stage === 'invalid') && activeStepRows.some(r => (r.variants?.length ?? 0) > 1);
   useEffect(() => {
     if (!shouldRotate) return;
     const unregister = registerInterval('SetExamplesModal:rotate');
@@ -320,7 +326,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   if (isTooltipStage && activeGuide.introTooltip) {
     const tip = activeGuide.introTooltip;
     return (
-      <MotionModal visible interactive transparent onRequestClose={handleTooltipNext}>
+      <MotionModal visible interactive transparent onRequestClose={handleDismiss}>
         <View style={[st.tooltipOverlay, { paddingTop: pad.top + (isShortLandscape ? 4 : 6), paddingBottom: pad.bottom, paddingLeft: pad.left + 2, paddingRight: pad.right + 2 }, isWide && !isShortLandscape && st.tooltipOverlayWide]} pointerEvents={closing ? 'none' : 'auto'}>
           <Animated.View testID="tutorial-tooltip" role={closing ? undefined : 'dialog'} aria-modal={!closing} style={[st.tooltipCardOuter, isWide && !isShortLandscape && st.tooltipCardWide, tooltipAnim]}>
             <View style={st.tooltipCard}>
@@ -331,13 +337,18 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                 <View style={st.tooltipRow}>
                   <View style={st.avatarCol}><SpeakerStickerBadge fighter={fighter} speakerShort={speakerShort} size={tooltipAvatarSize} seedKey={`tutorial-tooltip-${fighter}`} active={isOpen && !closing} /></View>
                   <View style={st.tooltipCopyCol}>
-                    <Text style={st.tooltipBadge} numberOfLines={1}>{tip.badge}</Text>
-                    <Text testID="tutorial-tooltip-title" style={[st.tooltipTitle, { fontSize: scaleText(compact ? 14 : 16, textScale) }]}>{tip.title}</Text>
-                    <Text testID="tutorial-tooltip-body" style={[st.tooltipBody, { fontSize: scaleText(compact ? 12 : 13, textScale) }]}>“{tip.body}”</Text>
+                    <View style={st.tooltipHeaderRow}>
+                      <Text style={[st.tooltipBadge, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tip.badge}</Text>
+                      <TouchableOpacity testID="set-examples-skip" onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={st.tooltipSkipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip examples">
+                        <Text style={[st.tooltipSkipText, { fontSize: scaleText(12, textScale) }]}>Skip</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <Text testID="tutorial-tooltip-title" style={[st.tooltipTitle, { fontSize: scaleText(compact ? 14 : 16, textScale), lineHeight: Math.round(scaleText(compact ? 14 : 16, textScale) * 1.28) }]}>{tip.title}</Text>
+                    <Text testID="tutorial-tooltip-body" style={[st.tooltipBody, { fontSize: scaleText(compact ? 12 : 13, textScale), lineHeight: Math.round(scaleText(compact ? 12 : 13, textScale) * 1.38) }]}>“{tip.body}”</Text>
                   </View>
                 </View>
                 <View style={st.tooltipFooter}>
-                  <View style={st.tooltipBtnWrap}><StitchedButton testID="tutorial-tooltip-next" onPress={handleTooltipNext} variant="gold" size={compact ? 'sm' : 'md'} fullWidth label={tip.ctaLabel} textStyle={st.ctaText} /></View>
+                  <View style={st.tooltipBtnWrap}><StitchedButton testID="tutorial-tooltip-next" onPress={handleTooltipNext} variant="gold" size={compact ? 'sm' : 'md'} fullWidth label={tip.ctaLabel} textStyle={[st.ctaText, { fontSize: scaleText(15, textScale) }]} /></View>
                 </View>
               </View>
             </View>
@@ -389,7 +400,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   );
 
   return (
-    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={stage === 'combined' || effectiveReviewMode ? handleDismiss : undefined}>
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={handleDismiss}>
       <View style={[st.overlay, { paddingTop: pad.top, paddingBottom: pad.bottom, paddingLeft: pad.left, paddingRight: pad.right }]} pointerEvents={closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} />
         <Animated.View testID="set-examples-modal" role={closing ? undefined : 'dialog'} aria-modal={!closing} style={[st.panelWrap, { maxHeight: modalMaxH }, panelStyle]}>
@@ -399,8 +410,13 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
             <Animated.View style={[st.bodyContainer, contentStyle]}>
               <View style={[st.header, compact && st.headerCompact]}>
                 <View style={st.headerTopRow}>
-                  <PaperRibbon tone={activeGuide.id === 'number' ? 'teal' : stage === 'invalid' ? 'crimson' : 'gold'} size="xs" notches="right" label={ribbonLabel} style={st.ribbon} textStyle={st.ribbonText} />
-                  <Text testID="set-examples-title" style={[st.title, { fontSize: scaleText(compact ? 16 : 18, textScale) }]}>{modalTitle}</Text>
+                  <View style={st.headerTitleGroup}>
+                    <PaperRibbon tone={activeGuide.id === 'number' ? 'teal' : stage === 'invalid' ? 'crimson' : 'gold'} size="xs" notches="right" label={ribbonLabel} style={st.ribbon} textStyle={[st.ribbonText, { fontSize: scaleText(11, textScale) }]} />
+                    <Text testID="set-examples-title" style={[st.title, { fontSize: scaleText(compact ? 16 : 18, textScale), lineHeight: Math.round(scaleText(compact ? 16 : 18, textScale) * 1.2) }]}>{modalTitle}</Text>
+                  </View>
+                  <TouchableOpacity testID="set-examples-skip" onPress={handleDismiss} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.headerSkipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip examples">
+                    <Text style={[st.headerSkipText, { fontSize: scaleText(12, textScale) }]}>Skip</Text>
+                  </TouchableOpacity>
                 </View>
 
                 {stepTabs.length > 0 && (
@@ -410,7 +426,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                       const done = (tab.id === 'valid' && (stage === 'invalid' || stage === 'quiz')) || (tab.id === 'invalid' && stage === 'quiz');
                       return (
                         <View key={tab.id} style={[st.stepPill, active && st.stepPillActive, done && st.stepPillDone]}>
-                          <Text style={[st.stepPillText, active && st.stepPillTextActive, done && st.stepPillTextDone]}>{done ? `✓ ${tab.label}` : tab.label}</Text>
+                          <Text style={[st.stepPillText, active && st.stepPillTextActive, done && st.stepPillTextDone, { fontSize: scaleText(11, textScale) }]}>{done ? `✓ ${tab.label}` : tab.label}</Text>
                         </View>
                       );
                     })}
@@ -421,15 +437,15 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                   <View testID="set-examples-rule-box" style={[st.ruleBox, compact && st.ruleBoxCompact]}>
                     {stage !== 'invalid' && (
                       <View style={st.ruleLine}>
-                        <Text style={[st.ruleLead, compact && st.ruleLeadCompact]}>{currentStepDef?.ruleLead ?? (activeGuide.attributes.length === 1 ? 'Pick 3 cards:' : 'Every trait:')}</Text>
-                        <View style={[st.ruleHighlightPill, st.rulePillSame]}><Text style={st.rulePillSameText}>ALL THE SAME</Text></View>
-                        <Text style={[st.ruleOr, compact && st.ruleLeadCompact]}>or</Text>
-                        <View style={[st.ruleHighlightPill, st.rulePillDiff]}><Text style={st.rulePillDiffText}>ALL DIFFERENT</Text></View>
+                        <Text style={[st.ruleLead, compact && st.ruleLeadCompact, { fontSize: scaleText(compact ? 11 : 12, textScale) }]}>{currentStepDef?.ruleLead ?? (activeGuide.attributes.length === 1 ? 'Pick 3 cards:' : 'Every trait:')}</Text>
+                        <View style={[st.ruleHighlightPill, st.rulePillSame]}><Text style={[st.rulePillSameText, { fontSize: scaleText(11, textScale) }]}>ALL THE SAME</Text></View>
+                        <Text style={[st.ruleOr, compact && st.ruleLeadCompact, { fontSize: scaleText(11.5, textScale) }]}>or</Text>
+                        <View style={[st.ruleHighlightPill, st.rulePillDiff]}><Text style={[st.rulePillDiffText, { fontSize: scaleText(11, textScale) }]}>ALL DIFFERENT</Text></View>
                       </View>
                     )}
                     {(stage === 'invalid' || stage === 'combined') && (
                       <View style={st.ruleWrongPill}>
-                        <Text style={[st.ruleWrongText, compact && st.ruleWrongTextCompact]}>✗ {currentStepDef?.wrongRuleLabel ?? activeGuide.wrongRuleLabel}</Text>
+                        <Text style={[st.ruleWrongText, compact && st.ruleWrongTextCompact, { fontSize: scaleText(11, textScale) }]}>✗ {currentStepDef?.wrongRuleLabel ?? activeGuide.wrongRuleLabel}</Text>
                       </View>
                     )}
                   </View>
@@ -439,7 +455,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                       const outcome = activeSession.quizOutcomes[idx];
                       return (
                         <View key={q.id} style={[st.quizDot, idx === activeSession.quizIndex && st.quizDotCurrent, outcome === 'correct' && st.quizDotCorrect, outcome === 'wrong' && st.quizDotWrong]}>
-                          <Text style={[st.quizDotText, (outcome === 'correct' || outcome === 'wrong') && st.quizDotTextFilled]}>
+                          <Text style={[st.quizDotText, (outcome === 'correct' || outcome === 'wrong') && st.quizDotTextFilled, { fontSize: scaleText(11, textScale) }]}>
                             {outcome === 'correct' ? '✓' : outcome === 'wrong' ? '•' : `${idx + 1}`}
                           </Text>
                         </View>
@@ -459,22 +475,22 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                     {!quizAnswered ? (
                       <View style={st.quizChoiceBlock}>
                         <View style={st.quizChoiceRow}>
-                          <TouchableOpacity testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={st.quizChoiceText}>✓ Valid</Text></TouchableOpacity>
-                          <TouchableOpacity testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={st.quizChoiceText}>✗ Not Valid</Text></TouchableOpacity>
+                          <TouchableOpacity testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✓ Valid</Text></TouchableOpacity>
+                          <TouchableOpacity testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✗ Not Valid</Text></TouchableOpacity>
                         </View>
                         <TouchableOpacity testID="set-quiz-skip" onPress={handleDismiss} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Skip quiz" style={st.quizSkipBtn}>
-                          <Text style={st.quizSkipText}>Skip Quiz ›</Text>
+                          <Text style={[st.quizSkipText, { fontSize: scaleText(12, textScale) }]}>Skip Quiz ›</Text>
                         </TouchableOpacity>
                       </View>
                     ) : (
                       <View testID="set-quiz-feedback" style={[st.quizFeedbackBox, quizGuessedRight ? st.quizFeedbackValid : st.quizFeedbackInvalid]}>
-                        <Text testID="set-quiz-feedback-heading" style={[st.quizFeedbackHeading, { color: quizGuessedRight ? VALID_GREEN_DARK : INVALID_RED_DARK }]}>
+                        <Text testID="set-quiz-feedback-heading" style={[st.quizFeedbackHeading, { color: quizGuessedRight ? VALID_GREEN_DARK : INVALID_RED_DARK, fontSize: scaleText(13, textScale) }]}>
                           {quizGuessedRight
                             ? (activeQuestion.valid ? '✓ Correct! That’s a valid match!' : '✓ Correct! Good catch — that’s NOT a match!')
                             : (activeQuestion.valid ? '✗ Not quite — that one IS a match!' : '✗ Not quite — that one is NOT a match!')}
                         </Text>
                         <View style={st.chipsRow}>{activeQuizChips.map(chip => <TraitVerdictChip key={chip.attr} chip={chip} rowValid={activeQuestion.valid} compact={compact} />)}</View>
-                        <Text testID="set-quiz-explanation" style={[st.quizExplanation, { fontSize: scaleText(compact ? 11.5 : 12.5, textScale) }]}>{quizExplanation}</Text>
+                        <Text testID="set-quiz-explanation" style={[st.quizExplanation, { fontSize: scaleText(compact ? 11.5 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11.5 : 12.5, textScale) * 1.38) }]}>{quizExplanation}</Text>
                       </View>
                     )}
                   </View>
@@ -482,9 +498,9 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                   renderStripRows(activeStepRows, `${activeGuide.id}-${stage}`, { immediate: stage === 'invalid', tick: rotationTick })
                 ) : (
                   <>
-                    <View style={st.sectionHeaderRow}><Text style={[st.sectionLabel, { color: VALID_GREEN_DARK }]}>✓ VALID MATCHES ({validRows.length})</Text></View>
+                    <View style={st.sectionHeaderRow}><Text style={[st.sectionLabel, { color: VALID_GREEN_DARK, fontSize: scaleText(11, textScale) }]}>✓ VALID MATCHES ({validRows.length})</Text></View>
                     {renderStripRows(validRows, `${activeGuide.id}-combined`)}
-                    <View style={[st.sectionHeaderRow, st.sectionHeaderInvalid]}><Text style={[st.sectionLabel, { color: INVALID_RED_DARK }]}>✗ NOT A MATCH — ONLY 2 OF ONE THING ({invalidRows.length})</Text></View>
+                    <View style={[st.sectionHeaderRow, st.sectionHeaderInvalid]}><Text style={[st.sectionLabel, { color: INVALID_RED_DARK, fontSize: scaleText(11, textScale) }]}>✗ NOT A MATCH — ONLY 2 OF ONE THING ({invalidRows.length})</Text></View>
                     {renderStripRows(invalidRows, `${activeGuide.id}-combined`, { offset: validRows.length })}
                   </>
                 )}
@@ -497,7 +513,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                       <PaperTextureLayer tone="navy" opacity={0.86} borderRadius={10} />
                       <View pointerEvents="none" style={st.speechStitch} />
                       <View pointerEvents="none" style={st.speechTailRight} />
-                      <Text testID="set-examples-speaker-text" style={[st.speechText, { fontSize: scaleText(isNarrow ? 11 : 12, textScale) }]}>“{speakerLine}”</Text>
+                      <Text testID="set-examples-speaker-text" style={[st.speechText, { fontSize: scaleText(isNarrow ? 11 : 12, textScale), lineHeight: Math.round(scaleText(isNarrow ? 11 : 12, textScale) * 1.38) }]}>“{speakerLine}”</Text>
                     </View>
                     <Animated.View style={[st.avatarWrap, fighterAnim]}>
                       <SpeakerStickerBadge fighter={fighter} speakerShort={speakerShort} size={avatarSize} seedKey={`set-examples-${fighter}`} active={isOpen && !closing} />
@@ -509,22 +525,22 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                   {isShortLandscape && (
                     <View style={st.landscapeAvatarRow} testID="set-examples-speaker">
                       <FighterAvatar character={fighter} size={avatarSize} mood="idle" emotion="aha_hint" animate={false} lightweight closeup="face" paperCutout={false} showStandeeBase={false} />
-                      <Text testID="set-examples-speaker-text" style={st.landscapeSpeechText} numberOfLines={2}>“{speakerLine}”</Text>
+                      <Text testID="set-examples-speaker-text" style={[st.landscapeSpeechText, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>“{speakerLine}”</Text>
                     </View>
                   )}
                   {stage === 'quiz' ? (
                     quizAnswered ? (
                       <View style={isShortLandscape ? st.landscapeBtnWrap : undefined}>
-                        <StitchedButton testID={isFinalQuizQuestion ? 'set-examples-cta' : 'set-quiz-next'} onPress={handleQuizNext} variant="gold" size={isShortLandscape ? 'sm' : 'md'} fullWidth label={primaryCtaLabel} textStyle={st.ctaText} />
+                        <StitchedButton testID={isFinalQuizQuestion ? 'set-examples-cta' : 'set-quiz-next'} onPress={handleQuizNext} variant="gold" size={isShortLandscape ? 'sm' : 'md'} fullWidth label={primaryCtaLabel} textStyle={[st.ctaText, { fontSize: scaleText(15, textScale) }]} />
                       </View>
                     ) : null
                   ) : (
                     <View style={[st.ctaStack, isShortLandscape && st.landscapeBtnWrap]}>
-                      <StitchedButton testID="set-examples-cta" onPress={handleStepAdvance} variant="gold" size={isShortLandscape ? 'sm' : 'md'} fullWidth label={primaryCtaLabel} textStyle={st.ctaText} />
+                      <StitchedButton testID="set-examples-cta" onPress={handleStepAdvance} variant="gold" size={isShortLandscape ? 'sm' : 'md'} fullWidth label={primaryCtaLabel} textStyle={[st.ctaText, { fontSize: scaleText(15, textScale) }]} />
                       {effectiveReviewMode && stage === 'valid' ? (
-                        <TouchableOpacity testID="set-examples-close-review" onPress={handleDismiss} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Back to board"><Text style={st.reviewSecondaryText}>Back to Board</Text></TouchableOpacity>
+                        <TouchableOpacity testID="set-examples-close-review" onPress={handleDismiss} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Back to board"><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Back to Board</Text></TouchableOpacity>
                       ) : effectiveReviewMode && stage === 'invalid' && quizDef ? (
-                        <TouchableOpacity testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel={`Try the ${quizDef.questions.length}-question quiz`}><Text style={st.reviewSecondaryText}>Try {quizDef.questions.length}-Question Quiz</Text></TouchableOpacity>
+                        <TouchableOpacity testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel={`Try the ${quizDef.questions.length}-question quiz`}><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Try {quizDef.questions.length}-Question Quiz</Text></TouchableOpacity>
                       ) : null}
                     </View>
                   )}
@@ -551,7 +567,10 @@ const st = StyleSheet.create({
   tooltipRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minWidth: 0 },
   avatarCol: { alignItems: 'center', flexShrink: 0 },
   tooltipCopyCol: { flex: 1, minWidth: 0, gap: 3 },
-  tooltipBadge: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.8, color: PAPER.gold, textTransform: 'uppercase' },
+  tooltipHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  tooltipBadge: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: PAPER.gold, textTransform: 'uppercase', flexShrink: 1 },
+  tooltipSkipBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1.2, borderColor: 'rgba(250, 244, 230, 0.35)', backgroundColor: 'rgba(255, 255, 255, 0.1)', minHeight: 30, justifyContent: 'center' },
+  tooltipSkipText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: '#FAF4E6' },
   tooltipTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FAF4E6', lineHeight: 20, flexShrink: 1 },
   tooltipBody: { fontFamily: BODY_FONT, fontWeight: '700', color: '#EDE6D6', lineHeight: 17.5, flexShrink: 1 },
   tooltipFooter: { flexDirection: 'row', justifyContent: 'flex-end' },
@@ -565,15 +584,18 @@ const st = StyleSheet.create({
   bodyContainer: { flexShrink: 1, minHeight: 0 },
   header: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 6, gap: 6 },
   headerCompact: { paddingHorizontal: 9, paddingTop: 9, paddingBottom: 4, gap: 4 },
-  headerTopRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  headerTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
+  headerTitleGroup: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, minWidth: 0 },
+  headerSkipBtn: { minHeight: 34, paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, borderWidth: 1.4, borderBottomWidth: 2.5, borderColor: '#BFA782', backgroundColor: '#F3E8D2', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  headerSkipText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#5A4632' },
   ribbon: { maxWidth: '100%' },
-  ribbonText: { fontSize: 9.5, letterSpacing: 0.7 },
+  ribbonText: { fontSize: 11, letterSpacing: 0.6 },
   title: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1, lineHeight: 21 },
   stepPillsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
   stepPill: { borderRadius: 999, borderWidth: 1, borderColor: '#CDB792', backgroundColor: '#F3E8D2', paddingHorizontal: 7, paddingVertical: 1.5 },
   stepPillActive: { backgroundColor: '#1F2E42', borderColor: '#131D2B' },
   stepPillDone: { backgroundColor: '#D8F3E8', borderColor: '#3BA17A' },
-  stepPillText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.35, color: '#6C5943' },
+  stepPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, color: '#6C5943' },
   stepPillTextActive: { color: PAPER.gold },
   stepPillTextDone: { color: '#115B41' },
   ruleBox: { backgroundColor: '#FFFDF7', borderRadius: 10, borderWidth: 1.4, borderBottomWidth: 2.5, borderColor: '#D6C3A0', borderBottomColor: '#BEA67E', paddingHorizontal: 9, paddingVertical: 6, gap: 4, alignItems: 'center' },
@@ -584,18 +606,18 @@ const st = StyleSheet.create({
   ruleOr: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#6B5844' },
   ruleHighlightPill: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1.5, borderWidth: 1.2 },
   rulePillSame: { backgroundColor: '#D8F3E8', borderColor: '#2A8F6B' },
-  rulePillSameText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4, color: '#115B41' },
+  rulePillSameText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.35, color: '#115B41' },
   rulePillDiff: { backgroundColor: '#FDEFC2', borderColor: '#C88D19' },
-  rulePillDiffText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.4, color: '#7A4C05' },
+  rulePillDiffText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.35, color: '#7A4C05' },
   ruleWrongPill: { backgroundColor: '#FDE8E6', borderColor: '#D65A54', borderWidth: 1.2, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
   ruleWrongText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.25, color: INVALID_RED_DARK, textAlign: 'center' },
-  ruleWrongTextCompact: { fontSize: 10.5 },
+  ruleWrongTextCompact: { fontSize: 11 },
   rowsScroll: { flexShrink: 1, minHeight: 0 },
   rowsContent: { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8, gap: 5 },
   rowsContentCompact: { paddingHorizontal: 9, paddingTop: 2, paddingBottom: 6, gap: 4 },
   sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, marginTop: 1 },
   sectionHeaderInvalid: { marginTop: 5 },
-  sectionLabel: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.65, flexShrink: 1 },
+  sectionLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.55, flexShrink: 1 },
   rowsGroup: { gap: 7 },
   rowsGroupCompact: { gap: 5 },
   exampleRow: { borderRadius: 10, borderWidth: 1.4, borderBottomWidth: 2.2, paddingHorizontal: 9, paddingVertical: 6.5, gap: 5 },
@@ -603,12 +625,12 @@ const st = StyleSheet.create({
   exampleRowValid: { backgroundColor: VALID_TINT, borderColor: VALID_BORDER, borderBottomColor: '#62B88C' },
   exampleRowInvalid: { backgroundColor: INVALID_TINT, borderColor: INVALID_BORDER, borderBottomColor: '#D4807B' },
   categoryHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  categoryLabel: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.35, flexShrink: 1 },
+  categoryLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, flexShrink: 1 },
   exampleTopLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardsCluster: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   cardsClusterCompact: { gap: 4 },
   fallbackCard: { flex: 1, borderRadius: 6, borderWidth: 1.2, borderColor: '#C9B79C', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 2 },
-  fallbackCardText: { fontSize: 8.5, fontWeight: '800', color: INK, textAlign: 'center' },
+  fallbackCardText: { fontSize: 11, fontWeight: '800', color: INK, textAlign: 'center' },
   verdictStamp: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1.8, borderBottomWidth: 3, flexShrink: 0, ...PAPER_SHADOW.sm },
   verdictStampCompact: { width: 30, height: 30, borderRadius: 15 },
   verdictStampValid: { backgroundColor: VALID_GREEN, borderColor: '#56C88C', borderBottomColor: VALID_GREEN_DARK },
@@ -627,8 +649,8 @@ const st = StyleSheet.create({
   chipDiff: { backgroundColor: '#FCEEC2', borderColor: '#CFA034' },
   chipMutedPass: { backgroundColor: 'rgba(255, 255, 255, 0.78)', borderColor: '#C5B5A0' },
   chipFail: { backgroundColor: '#FADAD8', borderColor: INVALID_RED },
-  chipText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '900', lineHeight: 13.5, flexShrink: 1 },
-  chipTextCompact: { fontSize: 9.8, lineHeight: 12.5 },
+  chipText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', lineHeight: 14, flexShrink: 1 },
+  chipTextCompact: { fontSize: 11, lineHeight: 14 },
   chipTextSame: { color: '#115B41' },
   chipTextDiff: { color: '#7A4C05' },
   chipTextMutedPass: { color: '#5C4D3D' },
@@ -638,7 +660,7 @@ const st = StyleSheet.create({
   quizDotCurrent: { borderColor: '#1F2E42', borderWidth: 2, backgroundColor: '#FDEFC2' },
   quizDotCorrect: { backgroundColor: VALID_GREEN, borderColor: VALID_GREEN_DARK },
   quizDotWrong: { backgroundColor: '#C87826', borderColor: '#8A4E10' },
-  quizDotText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: INK },
+  quizDotText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK },
   quizDotTextFilled: { color: '#FFFFFF' },
   quizPanel: { backgroundColor: '#FFFDF7', borderRadius: 12, borderWidth: 1.4, borderBottomWidth: 2.5, borderColor: '#D6C3A0', borderBottomColor: '#BEA67E', paddingHorizontal: 11, paddingVertical: 10, gap: 10, alignItems: 'center' },
   quizPanelCompact: { paddingHorizontal: 8, paddingVertical: 8, gap: 8 },
@@ -667,14 +689,14 @@ const st = StyleSheet.create({
   speechText: { position: 'relative', zIndex: 2, fontFamily: BODY_FONT, fontWeight: '700', color: PAPER.cream, lineHeight: 16, flexShrink: 1 },
   avatarWrap: { alignItems: 'center', flexShrink: 0, paddingRight: 2 },
   speakerTag: { marginTop: -6, backgroundColor: PAPER.cream, borderRadius: 5, borderWidth: 1.2, borderColor: '#B59B76', paddingHorizontal: 6, paddingVertical: 1, transform: [{ rotate: '-3deg' }], ...PAPER_SHADOW.sm },
-  speakerTagText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
+  speakerTagText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, color: INK, textTransform: 'uppercase' },
   landscapeCtaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   landscapeAvatarRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   landscapeSpeechText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK, lineHeight: 14 },
   landscapeBtnWrap: { minWidth: 155 },
   ctaStack: { gap: 6 },
-  reviewSecondaryBtn: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 3 },
-  reviewSecondaryText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#6C5943', textDecorationLine: 'underline' },
+  reviewSecondaryBtn: { alignSelf: 'center', minHeight: 36, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 4 },
+  reviewSecondaryText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: '#6C5943', textDecorationLine: 'underline' },
   ctaText: { fontFamily: DISPLAY_FONT, color: INK, fontWeight: '900', fontSize: 15, letterSpacing: 0.8, textTransform: 'uppercase' },
 });
 

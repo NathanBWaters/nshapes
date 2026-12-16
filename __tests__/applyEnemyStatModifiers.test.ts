@@ -61,65 +61,65 @@ const createBaseStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => (
 });
 
 describe('applyEnemyStatModifiers', () => {
-  describe('division by 3 behavior', () => {
-    it('divides explosion chance by 3 when enemy has explosion reduction', () => {
+  describe('percentage reduction behavior', () => {
+    it('applies exact configured explosion reduction percentage', () => {
       const baseStats = createBaseStats({ explosionChance: 40 });
       const enemy = createMockEnemyWithModifiers({ explosionChanceReduction: 35 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 40 / 3 ≈ 13 (rounded)
-      expect(result.explosionChance).toBe(13);
+      // 40 * (1 - 0.35) = 26
+      expect(result.explosionChance).toBe(26);
     });
 
-    it('divides fire spread chance by 3 when enemy has fire reduction', () => {
+    it('applies exact configured fire spread reduction percentage', () => {
       const baseStats = createBaseStats({ fireSpreadChance: 30 });
       const enemy = createMockEnemyWithModifiers({ fireSpreadChanceReduction: 20 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 30 / 3 = 10
-      expect(result.fireSpreadChance).toBe(10);
+      // 30 * (1 - 0.20) = 24
+      expect(result.fireSpreadChance).toBe(24);
     });
 
-    it('divides laser chance by 3 when enemy has laser reduction', () => {
+    it('applies exact configured laser reduction percentage', () => {
       const baseStats = createBaseStats({ laserChance: 45 });
       const enemy = createMockEnemyWithModifiers({ laserChanceReduction: 25 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 45 / 3 = 15
-      expect(result.laserChance).toBe(15);
+      // Math.round(45 * 0.75) = 34
+      expect(result.laserChance).toBe(34);
     });
 
-    it('divides hint gain chance by 3 when enemy has hint reduction', () => {
+    it('applies exact configured hint gain reduction percentage', () => {
       const baseStats = createBaseStats({ hintGainChance: 60 });
       const enemy = createMockEnemyWithModifiers({ hintGainChanceReduction: 35 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 60 / 3 = 20
-      expect(result.hintGainChance).toBe(20);
+      // 60 * 0.65 = 39
+      expect(result.hintGainChance).toBe(39);
     });
 
-    it('divides time gain chance by 3 when enemy has time reduction', () => {
+    it('applies exact configured time gain reduction percentage', () => {
       const baseStats = createBaseStats({ timeGainChance: 24 });
       const enemy = createMockEnemyWithModifiers({ timeGainChanceReduction: 15 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 24 / 3 = 8
-      expect(result.timeGainChance).toBe(8);
+      // Math.round(24 * 0.85) = 20
+      expect(result.timeGainChance).toBe(20);
     });
 
-    it('divides healing chance by 3 when enemy has healing reduction', () => {
+    it('applies exact configured healing reduction percentage', () => {
       const baseStats = createBaseStats({ healingChance: 33 });
       const enemy = createMockEnemyWithModifiers({ healingChanceReduction: 20 });
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      // 33 / 3 = 11
-      expect(result.healingChance).toBe(11);
+      // Math.round(33 * 0.80) = 26
+      expect(result.healingChance).toBe(26);
     });
   });
 
@@ -194,9 +194,9 @@ describe('applyEnemyStatModifiers', () => {
 
       const result = applyEnemyStatModifiers(baseStats, enemy);
 
-      expect(result.explosionChance).toBe(10);  // 30 / 3
-      expect(result.fireSpreadChance).toBe(20);  // 60 / 3
-      expect(result.healingChance).toBe(15);  // 45 / 3
+      expect(result.explosionChance).toBe(24);  // 30 * 0.80
+      expect(result.fireSpreadChance).toBe(42);  // 60 * 0.70
+      expect(result.healingChance).toBe(34);  // Math.round(45 * 0.75)
     });
   });
 
@@ -213,7 +213,9 @@ describe('applyEnemyStatModifiers', () => {
         features: ['hearts', 'gear'],
       });
       expect(dummyRun.stats.fireSpreadChance).toBeGreaterThan(0);
-      expect(crabRun.stats.fireSpreadChance).toBe(Math.round(dummyRun.stats.fireSpreadChance / 3));
+      const crabRed = crabRun.foe.getStatModifiers().fireSpreadChanceReduction ?? 0;
+      expect(crabRed).toBeGreaterThan(0);
+      expect(crabRun.stats.fireSpreadChance).toBe(Math.max(1, Math.round(dummyRun.stats.fireSpreadChance * (1 - crabRed / 100))));
       const counters = activeEnemyCounters(crabRun);
       expect(counters).toContainEqual(
         expect.objectContaining({ stat: 'fireSpreadChance', label: 'Fire Spread' })

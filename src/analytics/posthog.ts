@@ -5,9 +5,11 @@ import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { subscribeAppActive } from '@/utils/appLifecycle';
 import { version as APP_VERSION } from '../../package.json';
-import { CURRENT_BALANCE_ERA_ID } from './balanceEras';
+import { CURRENT_BALANCE_ERA_ID } from './currentBalanceEra';
 import { POSTHOG_HOST, POSTHOG_PROJECT_ID, POSTHOG_PROJECT_KEY, SESSION_TIMEOUT_MS } from './config';
-import { round1, round3 } from './normalizers';
+
+const round1 = (n: number): number => Math.round(n * 10) / 10;
+const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export { POSTHOG_HOST, POSTHOG_PROJECT_KEY, POSTHOG_PROJECT_ID, SESSION_TIMEOUT_MS };
 
@@ -16,8 +18,10 @@ const KEYS = {
   queue: 'analytics_queue', optOut: 'analytics_opt_out', session: 'analytics_session',
   profile: 'analytics_profile', staged: 'analytics_staged_event', localHistory: 'analytics_local_history',
 } as const;
-const MAX_QUEUE_BYTES = 1_500_000, MAX_EVENT_BYTES = 900_000, MAX_LOCAL_HISTORY = 120;
+const MAX_QUEUE_BYTES = 512_000, MAX_EVENT_BYTES = 128_000, MAX_LOCAL_HISTORY = 120;
 const TEST_UUID = '00000000-0000-4000-8000-000000000000';
+const OPTED_OUT_ID = 'opted-out';
+const OPTED_OUT_PLAYER_CODE = 'TRIO-OPTEDOUT';
 
 export type JourneyStage = 'new_player' | 'onboarding' | 'early_adventure' | 'mid_adventure' | 'late_adventure' | 'veteran' | 'free_play_explorer';
 export interface PlayerAnalyticsProfile {
@@ -47,12 +51,12 @@ export interface AnalyticsInspectorState {
 }
 
 let isTest = typeof process !== 'undefined' && !!process.env?.JEST_WORKER_ID;
-let flushing: Promise<void> | null = null, started = false, unsubscribeLifecycle: (() => void) | null = null;
+let flushing: Promise<void> | null = null, started = false, startRequested = false, unsubscribeLifecycle: (() => void) | null = null;
 let stagedMemory: StagedEvent | null | undefined;
 
 export const __enableAnalyticsForTests = () => { isTest = false; };
 export const __resetAnalyticsForTests = () => {
-  started = false; flushing = null; stagedMemory = undefined;
+  started = false; startRequested = false; flushing = null; stagedMemory = undefined;
   if (unsubscribeLifecycle) { unsubscribeLifecycle(); unsubscribeLifecycle = null; }
 };
 
@@ -66,27 +70,56 @@ const uuid = (): string => {
   return gc?.randomUUID ? gc.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => { const r = (Math.random() * 16) | 0; return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16); });
 };
 
-export const installId = (): string => {
-  if (isTest) return TEST_UUID;
-  let id = readKey(KEYS.install);
-  if (!id) { id = uuid(); writeKey(KEYS.install, id); }
-  return id;
-};
-export const distinctId = (): string => readKey(KEYS.distinctId) ?? installId();
-export const playerCode = (): string => {
-  const cached = readKey(KEYS.playerCode);
-  if (cached) return cached;
-  const code = `TRIO-${fnv1a32(installId()).toString(16).toUpperCase().padStart(8, '0')}`;
-  writeKey(KEYS.playerCode, code);
-  return code;
-};
 const isAutoBrowser = () => typeof navigator !== 'undefined' && (navigator as { webdriver?: boolean }).webdriver === true;
 export const analyticsOptedOut = (): boolean => readKey(KEYS.optOut) === '1';
 export const analyticsEnabled = (): boolean => !isTest && !isAutoBrowser() && !analyticsOptedOut();
 
+export const installId = (): string => {
+  if (isTest) return TEST_UUID;
+  if (analyticsOptedOut()) return readKey(KEYS.install) ?? OPTED_OUT_ID;
+  let id = readKey(KEYS.install);
+  if (!id) { id = uuid(); writeKey(KEYS.install, id); }
+  return id;
+};
+export const distinctId = (): string => {
+  if (analyticsOptedOut()) return readKey(KEYS.distinctId) ?? readKey(KEYS.install) ?? OPTED_OUT_ID;
+  return readKey(KEYS.distinctId) ?? installId();
+};
+export const playerCode = (): string => {
+  const cached = readKey(KEYS.playerCode);
+  if (cached) return cached;
+  if (analyticsOptedOut()) return OPTED_OUT_PLAYER_CODE;
+  const code = `TRIO-${fnv1a32(installId()).toString(16).toUpperCase().padStart(8, '0')}`;
+  writeKey(KEYS.playerCode, code);
+  return code;
+};
+
+const ensureLifecycleSubscribed = () => {
+  if (unsubscribeLifecycle) return;
+  unsubscribeLifecycle = subscribeAppActive(active => {
+    if (!analyticsEnabled()) return;
+    if (active) { touchSession(); void flush(); }
+    else if (!commitStagedEvent('app_backgrounded', true)) void flush();
+  });
+};
+
 export const setAnalyticsEnabled = (on: boolean) => {
-  if (on) { removeKey(KEYS.optOut); stagedMemory = undefined; }
-  else { writeKey(KEYS.optOut, '1'); removeKey(KEYS.queue); removeKey(KEYS.staged); removeKey(KEYS.session); stagedMemory = null; }
+  if (on) {
+    removeKey(KEYS.optOut);
+    stagedMemory = undefined;
+    if (startRequested) {
+      if (!started) startAnalytics();
+      else ensureLifecycleSubscribed();
+    }
+  } else {
+    writeKey(KEYS.optOut, '1');
+    removeKey(KEYS.queue);
+    removeKey(KEYS.staged);
+    removeKey(KEYS.session);
+    stagedMemory = null;
+    started = false;
+    if (unsubscribeLifecycle) { unsubscribeLifecycle(); unsubscribeLifecycle = null; }
+  }
 };
 export const resetPlayerIdentity = () => {
   stagedMemory = null;
@@ -107,7 +140,7 @@ export const readPlayerProfile = (): PlayerAnalyticsProfile => {
     return { ...emptyProfile(parsed.firstSeenAt), ...parsed, fighterCounts: parsed.fighterCounts ?? {}, weaponCounts: parsed.weaponCounts ?? {} };
   }
   const created = emptyProfile(new Date().toISOString());
-  writeKey(KEYS.profile, JSON.stringify(created));
+  if (!analyticsOptedOut()) writeKey(KEYS.profile, JSON.stringify(created));
   return created;
 };
 
@@ -211,10 +244,11 @@ export const flush = (): Promise<void> => {
   const batch = readArray<QueuedEvent>(KEYS.queue);
   if (batch.length === 0) return Promise.resolve();
   let drainMore = false;
+  const body = JSON.stringify({ api_key: POSTHOG_PROJECT_KEY, batch });
   flushing = fetch(`${POSTHOG_HOST}/batch/`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ api_key: POSTHOG_PROJECT_KEY, batch }),
-    ...(Platform.OS === 'web' ? { keepalive: JSON.stringify(batch).length < 60_000 } : {}),
+    body,
+    ...(Platform.OS === 'web' ? { keepalive: body.length < 60_000 } : {}),
   })
     .then(res => {
       if (!res.ok && (res.status >= 500 || res.status === 429 || res.status === 408)) return;
@@ -332,13 +366,11 @@ export const getAnalyticsInspectorState = (): AnalyticsInspectorState => {
 export const clearAnalyticsInspectorHistory = () => removeKey(KEYS.localHistory);
 
 export const startAnalytics = () => {
+  startRequested = true;
   if (started || !analyticsEnabled()) return;
   started = true;
   if (readStaged()) commitStagedEvent('recovered_on_start', false);
   touchSession();
   capture('app_opened');
-  unsubscribeLifecycle = subscribeAppActive(active => {
-    if (active) { touchSession(); void flush(); }
-    else if (!commitStagedEvent('app_backgrounded', true)) void flush();
-  });
+  ensureLifecycleSubscribed();
 };

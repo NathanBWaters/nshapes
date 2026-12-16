@@ -265,12 +265,14 @@ const SpireCampfire: React.FC<Props> = ({
                       disabled={!target.connected || target.maxHearts <= 1}
                       cardStyle={st.duoOptCard}
                       onPress={() => {
+                        const sent = target.id !== undefined
+                          ? coopCampfire.onHealAlly(target.id)
+                          : coopCampfire.onHealAlly();
+                        if (sent === false) return;
                         band.cue('heal');
                         setActedMood('victory');
                         setReaction({ type: 'heal', id: ++reactionSeqRef.current });
                         pulseFire();
-                        if (target.id !== undefined) coopCampfire.onHealAlly(target.id);
-                        else coopCampfire.onHealAlly();
                       }}
                     />
                   </SpireStaggerItem>
@@ -336,17 +338,19 @@ const SpireCampfire: React.FC<Props> = ({
                               label={isDuo ? 'Duo Forge' : isStarforge ? 'Starforge' : 'Forge'}
                               disabled={isDuo && !target.connected}
                               onPress={() => {
+                                if (isDuo && coopCampfire) {
+                                  const sent = target.id !== undefined
+                                    ? coopCampfire.onDuoForge(w.id, target.id)
+                                    : coopCampfire.onDuoForge(w.id);
+                                  if (sent === false) return;
+                                } else {
+                                  onForge(w.id);
+                                }
                                 band.cue('levelUp');
                                 setActedMood('victory');
                                 setReaction({ type: 'powerup', id: ++reactionSeqRef.current });
                                 pulseFire();
                                 setForgedUpgrade(isStarforge ? null : { weaponId: w.id, fromLevel: lv, toLevel: nextLv, isDuo });
-                                if (isDuo && coopCampfire) {
-                                  if (target.id !== undefined) coopCampfire.onDuoForge(w.id, target.id);
-                                  else coopCampfire.onDuoForge(w.id);
-                                } else {
-                                  onForge(w.id);
-                                }
                               }}
                             />
                           }

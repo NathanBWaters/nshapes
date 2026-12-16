@@ -21,7 +21,6 @@ import {
   bumpSynergy,
   dealDamage,
   emit,
-  empowerBoard,
   enqueue,
   foeMultiplier,
   GRID_COLS,
@@ -43,7 +42,7 @@ import {
   updateCards,
   type Draft,
 } from './fight';
-import { isCardHazard, isCardMarked, isCardSticky, isCardStickyOrCracked, type BountyState } from './cardPredicates';
+import { isCardHazard, isCardMarked, isCardStickyOrCracked, type BountyState } from './cardPredicates';
 import { allSets, canMatchLockedCurse, countDifferentAttributes, hasAnySet, isCardSelectable, isSelectable } from './sets';
 
 export const defaultTurtleSlot = (boardLen: number): number => {
@@ -96,7 +95,7 @@ export const initPassives = (d: Draft) => {
     turtleSpotMisses: 0,
     stampReady: has('counterfeit_stamp'),
     viperCoilMult: 1,
-    hareFermataShield: has('four_four_pocket') && tuning(d, 'beat.waveStartFermata') > 0,
+    hareFermataShield: false,
   };
   // Wave-expiring Overshield (Orange Tabby Wave-1 Shield)
   // Level 1-2 (`Red Clover`, Hearts intro): gate Orange Tabby's Wave-1 Shield OFF so a mistake
@@ -115,31 +114,6 @@ export const onBoardReadyPassives = (d: Draft) => {
   }
   if (hasPassive(d, 'chromatic_ladder')) {
     updatePrismFreeNote(d);
-  }
-  if (hasPassive(d, 'three_shell_finale') && tuning(d, 'mimic.waveStartShells') > 0) {
-    const count = Math.max(0, Math.round(tuning(d, 'mimic.waveStartShells')));
-    const maxShells = Math.min(
-      Math.max(1, Math.round(tuning(d, 'mimic.shellMax') || 9)),
-      Math.max(3, d.board.length - 2)
-    );
-    const currentShells = d.board.filter(
-      (c, i) => touchable(d, i) && (c.veiled || c.veiledFlashUntilMs !== undefined)
-    ).length;
-    const toSpawn = Math.min(count, Math.max(0, maxShells - currentShells));
-    if (toSpawn > 0) {
-      const candidates = d.board
-        .map((c, i) =>
-          touchable(d, i) && isSelectable(c) && !isCardHazard(c) && !c.veiled && c.veiledFlashUntilMs === undefined ? i : -1
-        )
-        .filter(i => i >= 0);
-      const chosen = d._rng.shuffle(candidates).slice(0, toSpawn);
-      if (chosen.length > 0) {
-        const baseFlash = tuning(d, 'mimic.shellFlashMs') || tuning(d, 'mimic.flashMs') || 2500;
-        const flashMs = Math.max(3000, baseFlash) + 500 * Math.max(0, d.attributes.length - 3);
-        updateCards(d, chosen, c => ({ ...c, veiled: false, veiledFlashUntilMs: d.elapsedMs + flashMs }));
-        emit(d, 'shell_veil', flashMs, undefined, { slots: chosen });
-      }
-    }
   }
 };
 
@@ -172,9 +146,6 @@ export const onWaveStartPassives = (d: Draft) => {
     d.passive.hareBeatElapsedMs = 0;
     d.passive.hareHarmony = 0;
     d.passive.harePeakToggle = false;
-    if (tuning(d, 'beat.waveStartFermata') > 0) {
-      d.passive.hareFermataShield = true;
-    }
   }
   if (hasPassive(d, 'three_shell_finale')) {
     d.passive.platypusBlindChain = 0;
@@ -284,10 +255,10 @@ export const consumeHotStreak = (d: Draft): { mult: number; flat: number } => {
 
 // ─── Set scoring (original 6) ───────────────────────────────────────────────
 
-export const BASE_PATIENCE_MS = 5000;
+export const BASE_PATIENCE_MS = 4000;
 export const MIN_PATIENCE_MS = 2500;
 
-/** Shared pure Patience window computation (5000ms base, floor 2500ms). */
+/** Shared pure Patience window computation (4000ms base, floor 2500ms). */
 export const patientWindowMsForMods = (
   pt: Readonly<Partial<Record<string, number>>> | undefined,
   traits: number
@@ -703,8 +674,8 @@ export const beatPocketForValues = (
 /** March Hare: trait-scaled `[minMs, maxMs]` Beat Pocket window. */
 export const beatPocketFor = (d: Draft): { minMs: number; maxMs: number } =>
   beatPocketForValues(
-    tuning(d, 'beat.minMs') || 2200,
-    tuning(d, 'beat.maxMs') || 4400,
+    tuning(d, 'beat.minMs') || 1800,
+    tuning(d, 'beat.maxMs') || 5200,
     d.attributes.length
   );
 
@@ -853,7 +824,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const stepDmg = Math.max(0, Math.round(tuning(d, 'cairn.stepDamage') || 10));
     const maxMisses = Math.max(1, Math.round(tuning(d, 'cairn.shatterMisses') || 3));
     const shatterMult = Math.max(0, tuning(d, 'cairn.shatterMult') ?? 2);
-    const offSpotMult = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.8));
+    const offSpotMult = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.85));
 
     if (hitTurtle && slot !== null) {
       const curDmg = Math.max(0, d.passive.turtleSpotDamage);
@@ -874,14 +845,15 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         enqueue(d, 'cairnChiseled');
       });
     } else if (!inp.auto) {
-      // Every manual match not including the Turtle spot deals 20% less (even after the spot shatters!)
-      addMult('Off-Spot', offSpotMult, 'no Turtle spot in match', 'passive:living_monument');
       if (d._setCtx) {
         d._setCtx.cairnsInSet = 0;
         d._setCtx.cairnShatteredInSet = false;
         d._setCtx.cairnMaxTierInSet = 0;
       }
+      // Off-Spot penalty applies ONLY while the Turtle spot is active; once shattered (`slot === null`),
+      // both the spot and its damage penalty end cleanly instead of cursing the rest of the fight.
       if (slot !== null) {
+        addMult('Off-Spot', offSpotMult, 'no Turtle spot in match', 'passive:living_monument');
         const nextMisses = d.passive.turtleSpotMisses + 1;
         if (nextMisses >= maxMisses) {
           const accumulated = Math.max(0, d.passive.turtleSpotDamage);
@@ -1011,14 +983,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     if (!inp.auto && inp.diffCount > 0) {
       const prev = d.passive.prismPrevDiff;
       const diff = inp.diffCount;
-      const vaultSkip = tuning(d, 'ladder.vaultSkip') > 0;
-      const reverseOctave = tuning(d, 'ladder.reverseOctave') > 0;
 
       if (prev > 0 && diff > prev) {
-        const nextRung =
-          vaultSkip && prev === 1 && diff >= 3
-            ? Math.min(4, Math.max(3, diff))
-            : Math.min(4, Math.max(2, d.passive.prismRung + 1));
+        const nextRung = Math.min(4, Math.max(2, d.passive.prismRung + 1));
         d.passive.prismRung = nextRung;
         d.passive.prismPrevDiff = diff;
         if (d._setCtx) {
@@ -1026,21 +993,21 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d._setCtx.ladderRepeat = false;
         }
         if (nextRung === 2) {
-          const flat2 = tuning(d, 'ladder.rung2Flat') || 8;
+          const flat2 = tuning(d, 'ladder.rung2Flat') || 6;
           const mult2 =
             d.attributes.length <= 2
-              ? Math.max(1.35, (tuning(d, 'ladder.rung2Mult') || 1.25) + 0.1)
-              : (tuning(d, 'ladder.rung2Mult') || 1.25);
+              ? Math.max(1.30, (tuning(d, 'ladder.rung2Mult') || 1.20) + 0.1)
+              : (tuning(d, 'ladder.rung2Mult') || 1.20);
           addFlat('Chromatic Rung 2', flat2, `${prev}→${diff} differing traits`);
           addMult('Chromatic Ladder', mult2, 'ascending step');
         } else if (nextRung === 3) {
-          const flat3 = tuning(d, 'ladder.rung3Flat') || 18;
-          const mult3 = tuning(d, 'ladder.rung3Mult') || 1.6;
+          const flat3 = tuning(d, 'ladder.rung3Flat') || 12;
+          const mult3 = tuning(d, 'ladder.rung3Mult') || 1.35;
           addFlat('Prism Apex (Rung 3)', flat3, `${prev}→${diff} Rainbow climb`);
           addMult('Chromatic Ladder', mult3, 'Rung 3 Apex!');
         } else {
-          const flat4 = tuning(d, 'ladder.rung4Flat') || 30;
-          const mult4 = tuning(d, 'ladder.rung4Mult') || 2.0;
+          const flat4 = tuning(d, 'ladder.rung4Flat') || 20;
+          const mult4 = tuning(d, 'ladder.rung4Mult') || 1.55;
           addFlat('Quadra Apex (Rung 4)', flat4, `${prev}→${diff} 4-trait climb`);
           addMult('Chromatic Ladder', mult4, 'Rung 4 Quadra Apex!');
         }
@@ -1064,26 +1031,12 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d._setCtx.ladderRepeat = !inp.prismFreeNoteBeforeSet;
         }
         if (!inp.prismFreeNoteBeforeSet) {
-          const repMult = Math.min(1, Math.max(0.5, tuning(d, 'ladder.repeatMult') || 0.75));
+          const repMult = Math.min(1, Math.max(0.5, tuning(d, 'ladder.repeatMult') || 0.85));
           addMult('Repeat Note', repMult, `back-to-back ${diff}-diff repeat`);
           postTasks.push(() => {
             emit(d, 'ladder_repeat', diff, `Repeat ×${repMult}`);
           });
         }
-      } else if (prev > 0 && diff < prev && reverseOctave) {
-        const nextRung = Math.min(4, Math.max(2, d.passive.prismRung + 1));
-        d.passive.prismRung = nextRung;
-        d.passive.prismPrevDiff = diff;
-        if (d._setCtx) {
-          d._setCtx.ladderRung = nextRung;
-          d._setCtx.ladderRepeat = false;
-        }
-        addFlat('Grand Symphony', 8, `descending octave ${prev}→${diff}`);
-        addMult('Grand Symphony', 1.25, 'reverse climb');
-        postTasks.push(() => {
-          emit(d, 'ladder_climb', nextRung, `Octave Rung ${nextRung}!`);
-          enqueue(d, 'ladderClimb', undefined, undefined, { rung: nextRung });
-        });
       } else {
         d.passive.prismRung = 1;
         d.passive.prismPrevDiff = diff;
@@ -1099,11 +1052,11 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
   if (hasPassive(d, 'counterfeit_stamp')) {
     if (inp.contraband) {
       if (d._setCtx) d._setCtx.contraband = true;
-      const baseFlat = tuning(d, 'contraband.flat') || 11;
+      const baseFlat = tuning(d, 'contraband.flat') || 12;
       const traits = d.attributes.length;
       const traitShift = traits <= 2 ? -5 : traits === 3 ? 0 : traits === 4 ? 3 : 6;
       const contraFlat = Math.max(4, baseFlat + traitShift);
-      const contraMult = Math.max(1, tuning(d, 'contraband.mult') || 1.3);
+      const contraMult = Math.max(1, tuning(d, 'contraband.mult') || 1.35);
       addFlat('Contraband Match', contraFlat, '1-feature near-miss forged!');
       addMult('Counterfeit Stamp', contraMult, 'Contraband heist');
       postTasks.push(() => {
@@ -1111,13 +1064,11 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         enqueue(d, 'contrabandSet');
       });
     } else if (!inp.auto) {
-      const honestTax = tuning(d, 'contraband.honestFlatTax');
-      const honestMult = Math.min(1, Math.max(0.5, tuning(d, 'contraband.honestMult') || 0.9));
-      if (honestTax !== 0) addFlat('Honest Tax', honestTax, 'legal match toll');
+      const honestMult = Math.min(1, Math.max(0.5, tuning(d, 'contraband.honestMult') || 0.90));
       addMult('Honest Tax', honestMult, 'legal match tax');
       postTasks.push(() => {
         if (!d.passive.stampReady) {
-          const every = Math.max(1, Math.round(tuning(d, 'contraband.stampEvery') || 3));
+          const every = Math.max(1, Math.round(tuning(d, 'contraband.stampEvery') || 2));
           d.passive.stampProgress += 1;
           if (d.passive.stampProgress >= every) {
             d.passive.stampReady = true;
@@ -1146,12 +1097,6 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       const blindMult = Math.round((1 + step * nextChain) * 100) / 100;
       addMult('Shell Game', blindMult, `blind chain #${nextChain}`, 'passive:three_shell_finale');
 
-      const multiStep = Math.max(0, tuning(d, 'mimic.multiShellStep') || 0);
-      if (veiledCount >= 2 && multiStep > 0) {
-        const sweepMult = Math.round((1 + (veiledCount - 1) * multiStep) * 100) / 100;
-        addMult('Multi-Shell Sweep', sweepMult, `${veiledCount} face-down cards swept`, 'passive:three_shell_finale');
-      }
-
       const veiledSlots = veiledInSet
         .map(c => d.board.findIndex(b => b.id === c.id))
         .filter(i => i >= 0);
@@ -1167,14 +1112,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         enqueue(d, 'blindShellMatched', undefined, undefined, { veiledCount });
       });
     } else if ((d.passive.platypusBlindChain ?? 0) > 0) {
-      if (tuning(d, 'mimic.chainKeepSkip') > 0 && !d.ruleState.__shellChainSavedThisWave?.fired) {
-        d.ruleState.__shellChainSavedThisWave = { fired: true };
-        postTasks.push(() => {
-          emit(d, 'rule', undefined, 'Shell Chain Saved!');
-        });
-      } else {
-        d.passive.platypusBlindChain = 0;
-      }
+      d.passive.platypusBlindChain = 0;
     }
   }
 
@@ -1192,21 +1130,6 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     if (d._setCtx) {
       d._setCtx.focalCards = [c2];
       d._setCtx.focalSlot = slot2;
-    }
-
-    // Sticky Mischief (`monkey.thirdInstaCrack`): picking a Sticky/Armored card 3rd cracks it instantly
-    if (isCardSticky(c2) && tuning(d, 'monkey.thirdInstaCrack') > 0) {
-      const s3 = d.board.findIndex(b => b.id === c2.id);
-      const snowHoloCrack = Boolean(m.stickyProtectsSnowball);
-      if (s3 >= 0) {
-        updateCards(d, [s3], c => ({
-          ...c,
-          health: undefined,
-          wasSticky: true,
-          ...(c.tar === 1 ? { tar: 2 as const } : {}),
-          ...(snowHoloCrack ? { holo: true } : {}),
-        }));
-      }
     }
 
     const earlyW = Math.max(0, Math.min(1.5, tuning(d, 'monkey.earlyMult') || 0.50));
@@ -1316,13 +1239,12 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         addMult(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Mult, 'Storm Tier 2');
       }
     } else if (!inp.auto && !isAllBolt) {
-      const calmMult = Math.min(1, Math.max(0.30, tuning(d, 'storm.calmMult') || 0.45));
+      const calmMult = Math.min(1, Math.max(0.30, tuning(d, 'storm.calmMult') || 0.85));
       addMult('Calm Damper', calmMult, 'outside Voltaic Storm');
     }
 
     if (!inp.auto) {
-      const holoSatisfies = tuning(d, 'storm.holoSatisfiesHinted') > 0 && inp.matched.some(c => c.holo);
-      const satisfies = !inp.hinted || holoSatisfies;
+      const satisfies = !inp.hinted;
 
       if (isAllBolt && curTier === 0) {
         postTasks.push(() => {
@@ -1383,7 +1305,9 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
 
   // ── 7. Sleepy Sloth (`coiled_ambush` · Slow Stretch) ──
   if (hasPassive(d, 'coiled_ambush')) {
-    const windowMs = Math.max(1500, tuning(d, 'viper.chainWindowMs') || 3000);
+    const baseWindowMs = Math.max(1500, tuning(d, 'viper.chainWindowMs') || 4500);
+    const windowMs = baseWindowMs + 500 * Math.max(0, d.attributes.length - 3);
+    const winSecLabel = `${Math.round(windowMs / 100) / 10}s`;
     if (!inp.auto) {
       const step = d.passive.viperFlurryStep;
 
@@ -1400,23 +1324,23 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         d.passive.viperFlurryStep = 1;
         d.passive.viperChainMsLeft = windowMs;
         postTasks.push(() => {
-          emit(d, 'viper_strike', 1, 'STRETCH 1 · 3s!');
+          emit(d, 'viper_strike', 1, `STRETCH 1 · ${winSecLabel}!`);
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 1 });
         });
       } else if (step === 1) {
-        const m2 = Math.max(1, tuning(d, 'viper.secondStrikeMult') || 1.15);
+        const m2 = Math.max(1, tuning(d, 'viper.secondStrikeMult') || 1.25);
         if (d._setCtx) d._setCtx.viperStep = 2;
-        addMult('Double Stretch', m2, '2nd match inside 3s chain', undefined, 'base');
+        addMult('Double Stretch', m2, `2nd match inside ${winSecLabel} chain`, undefined, 'base');
         d.passive.viperFlurryStep = 2;
         d.passive.viperChainMsLeft = windowMs;
         postTasks.push(() => {
           emit(d, 'viper_strike', 2, 'DOUBLE STRETCH!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 2 });
         });
-      } else if (step === 2) {
+      } else {
         const m3 = Math.max(1.5, tuning(d, 'viper.thirdStrikeMult') || 2.0);
         if (d._setCtx) d._setCtx.viperStep = 3;
-        addMult('Triple Stretch', m3, '3rd match inside 3s chain!');
+        addMult('Triple Stretch', m3, `3rd match inside ${winSecLabel} chain!`);
         if (d.movesLeft !== null) {
           const used = d.ruleState.__viperMoveRefunds?.waveFirings ?? 0;
           if (used < 2) {
@@ -1424,34 +1348,14 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             d.ruleState.__viperMoveRefunds = { waveFirings: used + 1 };
           }
         }
-        const fourth = tuning(d, 'viper.fourthStrikeMult') || 0;
-        if (fourth > 0) {
-          d.passive.viperFlurryStep = 3;
-          d.passive.viperChainMsLeft = windowMs;
-        } else {
-          d.passive.viperFlurryStep = 0;
-          d.passive.viperChainMsLeft = 0;
-          d.passive.viperCoilMult = 1;
-        }
-        postTasks.push(() => {
-          emit(d, 'viper_strike', 3, 'TRIPLE STRETCH ×2!');
-          enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 3 });
-        });
-      } else {
-        const m4 = Math.max(2.0, tuning(d, 'viper.fourthStrikeMult') || 2.5);
-        if (d._setCtx) d._setCtx.viperStep = 4;
-        addMult('Quad Stretch', m4, '4th match inside 3s chain!');
         d.passive.viperFlurryStep = 0;
         d.passive.viperChainMsLeft = 0;
         d.passive.viperCoilMult = 1;
         postTasks.push(() => {
-          emit(d, 'viper_strike', 4, 'QUAD STRETCH ×2.5!');
-          enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 4 });
+          emit(d, 'viper_strike', 3, 'TRIPLE STRETCH ×2!');
+          enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 3 });
         });
       }
-    } else if (tuning(d, 'viper.echoSatisfiesChain') > 0 && d.passive.viperFlurryStep === 1) {
-      d.passive.viperFlurryStep = 2;
-      d.passive.viperChainMsLeft = Math.max(d.passive.viperChainMsLeft, windowMs);
     }
   }
 
@@ -1462,27 +1366,19 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     d.passive.hareBeatElapsedMs = 0;
 
     const isWaveOpener = d.setsThisWave === 0;
-    const isParryOnBeat =
-      inp.parryKind === 'perfect' ||
-      (inp.parryKind === 'parry' && tuning(d, 'beat.anyParryOnBeat') > 0);
-    const isHalfBeat =
-      !isWaveOpener && tuning(d, 'beat.halfBeatEnabled') > 0 && elapsed >= 900 && elapsed <= 1300;
+    const isParryOnBeat = inp.parryKind === 'perfect';
     const isMainPocket = elapsed >= minMs && elapsed <= maxMs;
-    const isOnBeat = isWaveOpener || isParryOnBeat || isHalfBeat || isMainPocket;
+    const isOnBeat = isWaveOpener || isParryOnBeat || isMainPocket;
 
     if (isOnBeat) {
       const maxStacks = hareMaxHarmonyOf(d);
-      d.passive.hareHarmony = Math.min(maxStacks, d.passive.hareHarmony + (isHalfBeat ? 2 : 1));
+      d.passive.hareHarmony = Math.min(maxStacks, d.passive.hareHarmony + 1);
       const stacks = d.passive.hareHarmony;
       if (d._setCtx) d._setCtx.harmonyAfter = stacks;
       const flatPer = tuning(d, 'beat.flatPerStack') || 4;
-      const multPer = tuning(d, 'beat.multPerStack') || 0.1;
+      const multPer = tuning(d, 'beat.multPerStack') || 0.10;
       if (flatPer > 0) {
-        addFlat(
-          isHalfBeat ? 'Double-Time Beat' : 'On-Beat Harmony',
-          stacks * flatPer,
-          `${stacks}/${maxStacks} Harmony`
-        );
+        addFlat('On-Beat Harmony', stacks * flatPer, `${stacks}/${maxStacks} Harmony`);
       }
       addMult('4/4 Pocket', 1 + stacks * multPer, `${stacks} Harmony stack${stacks === 1 ? '' : 's'}`);
 
@@ -1494,19 +1390,11 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
 
       postTasks.push(() => {
         if (stacks >= 4) {
-          if (tuning(d, 'beat.everyPeakDoubles') > 0) {
+          d.passive.harePeakToggle = !d.passive.harePeakToggle;
+          if (d.passive.harePeakToggle) {
             d.doubleNext += 1;
             emit(d, 'double_ready', d.doubleNext);
-          } else {
-            d.passive.harePeakToggle = !d.passive.harePeakToggle;
-            if (d.passive.harePeakToggle) {
-              d.doubleNext += 1;
-              emit(d, 'double_ready', d.doubleNext);
-            }
           }
-        }
-        if (inp.rainbow && tuning(d, 'beat.rainbowFermata') > 0) {
-          d.passive.hareFermataShield = true;
         }
         emit(d, 'beat_hit', stacks, `Harmony ${stacks}`);
         enqueue(d, 'onBeat', undefined, undefined, { harmony: stacks });
@@ -1518,7 +1406,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
         emit(d, 'rule', undefined, 'Fermata Saved!');
       });
     } else {
-      const offMult = Math.min(1, Math.max(0.5, tuning(d, 'beat.offBeatMult') || 0.75));
+      const offMult = Math.min(1, Math.max(0.5, tuning(d, 'beat.offBeatMult') || 0.85));
       const label = elapsed < minMs ? 'Rushed!' : 'Dragged!';
       addMult(label, offMult, 'outside 4/4 beat pocket');
       d.passive.hareHarmony = 0;
@@ -1615,10 +1503,6 @@ export const afterSetPassives = (d: Draft, matched: Card[], rainbow: boolean, au
       d.passive.zoomiesIn = Math.max(1, tuning(d, 'zoomies.every'));
       redeal(d);
       grantBonusCards(d, tuning(d, 'zoomies.powerCards'), 'power', new Set());
-      const zoomEmpower = Math.max(0, tuning(d, 'zoomies.empower'));
-      if (zoomEmpower > 0) {
-        empowerBoard(d, zoomEmpower, 'passive:zoomies');
-      }
       const zoomShield = Math.max(0, tuning(d, 'zoomies.shield'));
       if (zoomShield > 0) addShields(d, zoomShield, 'fight');
     }
@@ -1668,16 +1552,14 @@ export const onMistakePassives = (d: Draft): void => {
 export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
   if (d.status !== 'playing' || d.caged) return;
 
-  // Snap Viper: Coil ramps on realMs while idle (`viperFlurryStep === 0`)
+  // Sleepy Sloth: Coil ramps on realMs while idle (`viperFlurryStep === 0`)
   if (hasPassive(d, 'coiled_ambush')) {
     if (d.passive.viperFlurryStep === 0 && realMs > 0) {
       const chargeMs =
-        Math.max(2000, tuning(d, 'viper.coilChargeMs') || 6000) +
+        Math.max(2000, tuning(d, 'viper.coilChargeMs') || 7500) +
         1500 * Math.max(0, d.attributes.length - 3);
       const maxMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult') || 1.5);
-      const speedMult =
-        tuning(d, 'viper.windupDoubleCoil') > 0 && d.parry?.phase === 'windup' ? 2 : 1;
-      const gain = ((maxMult - 1) / chargeMs) * realMs * speedMult;
+      const gain = ((maxMult - 1) / chargeMs) * realMs;
       d.passive.viperCoilMult = Math.min(maxMult, Math.round((d.passive.viperCoilMult + gain) * 1000) / 1000);
     } else if (d.passive.viperFlurryStep >= 1 && activeMs > 0) {
       d.passive.viperChainMsLeft = Math.max(0, d.passive.viperChainMsLeft - activeMs);
@@ -1688,8 +1570,13 @@ export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
         d.passive.viperChainMsLeft = 0;
         d.passive.viperCoilMult = 1;
         if (failedMandatory) {
-          emit(d, 'viper_overextend', 1, 'Overextended! −1♥');
-          hurt(d, 1);
+          // Non-lethal at 1 heart: prevents Sloth from self-KO'ing under pressure
+          if (d.hearts !== null && d.hearts > 1) {
+            emit(d, 'viper_overextend', 1, 'Overextended! −1♥');
+            hurt(d, 1);
+          } else {
+            emit(d, 'viper_overextend', 0, 'Overextended! (Winded)');
+          }
         }
       }
     }

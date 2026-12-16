@@ -203,19 +203,19 @@ describe('Native Runtime & Store Compliance', () => {
   describe('Deep links, unmatched routes, Co-Op URLs & haptics', () => {
     it('safely parses valid deep links and ignores malformed percent-encoding without throwing', () => {
       expect(
-        parseShareUrlParams('trioevo://?coop=FOX7&seed=4201&replay=REPLAY1'),
+        parseShareUrlParams('trioevo://?coop=K7NP&seed=4201&replay=REPLAY1'),
       ).toMatchObject({
-        coop: 'FOX7',
+        coop: 'K7NP',
         seedRaw: '4201',
         replay: 'REPLAY1',
       });
 
       expect(() =>
-        parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=FOX7&level=%ZZ'),
+        parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=K7NP&level=%ZZ'),
       ).not.toThrow();
 
-      const parsed = parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=FOX7');
-      expect(parsed.coop).toBe('FOX7');
+      const parsed = parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=K7NP');
+      expect(parsed.coop).toBe('K7NP');
       expect(parsed.seedRaw).toBe('%E0%A4%A');
     });
 
@@ -318,7 +318,10 @@ describe('Native Runtime & Store Compliance', () => {
         const chip = new Chip();
         const restore = chip.useContext(fakeCtx);
         try {
-          expect(fakeShaper.oversample).toBe('none');
+          // #17: native fallback uses 4096-sample 2x-oversampled soft-knee limiter curve
+          expect(fakeShaper.oversample).toBe('2x');
+          expect(fakeShaper.curve).toBeInstanceOf(Float32Array);
+          expect((fakeShaper.curve as Float32Array).length).toBe(4096);
           expect(() =>
             chip.noise({ at: 0, dur: 0.08, vol: 0, filter: 0, sweepTo: 0 }),
           ).not.toThrow();

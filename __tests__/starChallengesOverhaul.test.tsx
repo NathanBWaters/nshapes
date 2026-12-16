@@ -365,11 +365,11 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const saveBare = toggleLevelChallenge(createMaxedSave(), '1-5F', togBare.id);
       expect(createRun(lvl15f, saveBare, { seed: 5, relief: resolveRunReliefOptions(lvl15f, saveBare) }).weapons).toHaveLength(0);
 
-      // 2-8B Sudden Death (heartsCap: 1)
-      const lvl28b = getLevel('2-8B');
-      const togSD = levelChallengesOf(lvl28b).find(c => c.modifier?.heartsCap === 1)!;
-      const saveSD = toggleLevelChallenge(createMaxedSave(), '2-8B', togSD.id);
-      const runSD = createRun(lvl28b, saveSD, { seed: 5, relief: resolveRunReliefOptions(lvl28b, saveSD) });
+      // 4-4 True Glass Cannon (heartsCap: 1)
+      const lvl44 = getLevel('4-4');
+      const togSD = levelChallengesOf(lvl44).find(c => c.modifier?.heartsCap === 1)!;
+      const saveSD = toggleLevelChallenge(createMaxedSave(), '4-4', togSD.id);
+      const runSD = createRun(lvl44, saveSD, { seed: 5, relief: resolveRunReliefOptions(lvl44, saveSD) });
       expect([runSD.hearts, runSD.maxHearts]).toEqual([1, 1]);
 
       // 2-2 Raw Arsenal (noEvolutions)
@@ -378,11 +378,11 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const saveRaw = toggleLevelChallenge(createMaxedSave(), '2-2', togRaw.id);
       expect(createRun(lvl22, saveRaw, { seed: 5, relief: resolveRunReliefOptions(lvl22, saveRaw) }).weaponEvolutions).toHaveLength(0);
 
-      // 2-5C Pure Instinct (noPassives)
-      const lvl25c = getLevel('2-5C');
-      const togNoP = levelChallengesOf(lvl25c).find(c => c.modifier?.noPassives)!;
-      const saveNoP = toggleLevelChallenge(createMaxedSave(), '2-5C', togNoP.id);
-      expect(createRun(lvl25c, saveNoP, { seed: 5, relief: resolveRunReliefOptions(lvl25c, saveNoP) }).passives).toHaveLength(0);
+      // 4-2E Pure Instinct (noPassives)
+      const lvl42e = getLevel('4-2E');
+      const togNoP = levelChallengesOf(lvl42e).find(c => c.modifier?.noPassives)!;
+      const saveNoP = toggleLevelChallenge(createMaxedSave(), '4-2E', togNoP.id);
+      expect(createRun(lvl42e, saveNoP, { seed: 5, relief: resolveRunReliefOptions(lvl42e, saveNoP) }).passives).toHaveLength(0);
 
       // 2-8 Cursed Wounds (noHealing blocks starting shields)
       const lvl28 = getLevel('2-8');
@@ -411,12 +411,12 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const fast21 = runReducer(createRun(lvl21, saveClk, { seed: 5, relief: resolveRunReliefOptions(lvl21, saveClk) }), { type: 'TICK', ms: 10000 });
       expect(fast21.timeLeft!).toBeLessThan(base21.timeLeft!);
 
-      // 1-9 Orange Fuse (forcedCounterParry sets color red)
+      // 1-9 Ascending Fuse (forcedCounterParry sets diff_number so All-Orange toggle can never clash with Orange lock)
       const lvl19 = getLevel('1-9');
       const togParry = levelChallengesOf(lvl19).find(c => c.modifier?.forcedCounterParry)!;
       const saveParry = toggleLevelChallenge(createSaveBefore('1-9'), '1-9', togParry.id);
       const runParry = createRun(lvl19, saveParry, { seed: 5, relief: resolveRunReliefOptions(lvl19, saveParry) });
-      expect(runParry.parry?.spec.counter).toEqual({ kind: 'color', color: 'red' });
+      expect(runParry.parry?.spec.counter).toEqual({ kind: 'diff_number' });
     });
 
     it('evaluates new creative ChallengeDef kinds accurately (colorSweep, shapeSweep, sameRowSets, maxOverkill, maxSimultaneousEvos, maxCardsDestroyedInSet, speedClear, noHints)', () => {

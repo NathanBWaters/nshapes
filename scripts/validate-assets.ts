@@ -11,13 +11,14 @@ import { ALL_ARMORY_WEAPON_IDS } from '../src/adventure/data/armory';
 const ROOT = path.resolve(__dirname, '..');
 const KB = 1024, MB = 1024 * 1024;
 const BUDGETS = {
-  enemyAssetMaxBytes: 400 * KB, enemyAssetMaxDim: 1280,
+  enemyAssetMaxBytes: 400 * KB, enemyAssetMaxDim: 1280, enemiesTotalMaxBytes: Math.round(21 * MB),
   backdropMaxBytes: 120 * KB, backdropMaxW: 1280, backdropMaxH: 720,
   papercraftFileMaxBytes: 120 * KB, papercraftStandardTotalMaxBytes: Math.round(3.8 * MB),
   papercraftCombinedTotalMaxBytes: Math.round(6.6 * MB), papercraftMaxEdge: 1400, papercraftMaxPixels: 1_000_000,
   weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 820 * KB, weaponSmMaxEdgeCeiling: 168,
   weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(3.1 * MB), weaponAspectMaxDelta: 0.03,
   minRetinaDensityRatio: 2.5, texturesTotalMaxBytes: 100 * KB, texturesMaxDim: 256,
+  assetsTotalMaxBytes: Math.round(28 * MB),
 } as const;
 
 interface ImageDims { w: number; h: number; }
@@ -34,16 +35,79 @@ function readWebpDims(buf: Buffer): ImageDims | null {
   return null;
 }
 
-function walkFiles(dir: string): string[] {
+function walkFiles(dir: string, includeDotFiles = false): string[] {
   if (!fs.existsSync(dir)) return [];
   const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === '.DS_Store') continue;
+    if (!includeDotFiles && e.name === '.DS_Store') continue;
     const full = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...walkFiles(full));
+    if (e.isDirectory()) out.push(...walkFiles(full, includeDotFiles));
     else if (e.isFile()) out.push(full);
   }
   return out.sort();
+}
+
+function collectReferencedAssets(dirs: readonly string[]): Set<string> {
+  const referenced = new Set<string>();
+  const refRe = /(?:require\s*\(\s*|from\s+)['"]([^'"]*assets\/(?:icons|sounds|backdrops)\/[^'"]+)['"]/g;
+  for (const dir of dirs) {
+    for (const file of walkFiles(path.join(ROOT, dir))) {
+      if (!file.endsWith('.ts') && !file.endsWith('.tsx')) continue;
+      const content = fs.readFileSync(file, 'utf8');
+      for (const m of content.matchAll(refRe)) {
+        const rawSpec = m[1];
+        const abs = rawSpec.startsWith('.') ? path.resolve(path.dirname(file), rawSpec) : path.join(ROOT, rawSpec.replace(/^@\//, ''));
+        referenced.add(rel(abs));
+      }
+    }
+  }
+  return referenced;
+}
+
+function auditOrphanedAndTotalAssets(errors: string[]): { totalAssetsBytes: number; iconFiles: number; soundFiles: number } {
+  const allAssetFiles = walkFiles(path.join(ROOT, 'assets'), true);
+  let totalAssetsBytes = 0;
+  for (const file of allAssetFiles) {
+    if (path.basename(file) === '.DS_Store') {
+      errors.push(`Stray macOS metadata file under assets/: ${rel(file)} — remove it.`);
+      continue;
+    }
+    totalAssetsBytes += fs.statSync(file).size;
+  }
+  if (totalAssetsBytes > BUDGETS.assetsTotalMaxBytes) {
+    errors.push(`assets/ total size is ${(totalAssetsBytes / MB).toFixed(2)} MB (budget <= ${(BUDGETS.assetsTotalMaxBytes / MB).toFixed(2)} MB).`);
+  }
+
+  const referenced = collectReferencedAssets(['src', 'app']);
+
+  const iconFiles = walkFiles(path.join(ROOT, 'assets/icons'), true);
+  for (const file of iconFiles) {
+    if (path.basename(file) === '.DS_Store') continue;
+    const relPath = rel(file);
+    if (!referenced.has(relPath)) {
+      errors.push(`Orphaned asset in assets/icons/: ${relPath} is not imported or required by src/ or app/.`);
+    }
+  }
+
+  const soundFiles = walkFiles(path.join(ROOT, 'assets/sounds'), true);
+  for (const file of soundFiles) {
+    if (path.basename(file) === '.DS_Store') continue;
+    const relPath = rel(file);
+    if (!referenced.has(relPath)) {
+      errors.push(`Orphaned audio file in assets/sounds/: ${relPath} is not referenced (audio is procedurally synthesized).`);
+    }
+  }
+
+  const backdropFiles = walkFiles(path.join(ROOT, 'assets/backdrops'), true);
+  for (const file of backdropFiles) {
+    if (path.basename(file) === '.DS_Store') continue;
+    const relPath = rel(file);
+    if (!referenced.has(relPath)) {
+      errors.push(`Orphaned backdrop in assets/backdrops/: ${relPath} is not imported or required by src/ or app/.`);
+    }
+  }
+
+  return { totalAssetsBytes, iconFiles: iconFiles.length, soundFiles: soundFiles.length };
 }
 
 function scanWebpDir(
@@ -261,6 +325,9 @@ function auditArtIconCallsites(errors: string[], smMaxPx: number) {
 function main(): void {
   const errors: string[] = [];
   const enemies = scanWebpDir('assets/enemies', errors, { maxBytes: BUDGETS.enemyAssetMaxBytes, maxW: BUDGETS.enemyAssetMaxDim, maxH: BUDGETS.enemyAssetMaxDim });
+  if (enemies.totalBytes > BUDGETS.enemiesTotalMaxBytes) {
+    errors.push(`assets/enemies/ total size is ${(enemies.totalBytes / MB).toFixed(2)} MB (budget <= ${(BUDGETS.enemiesTotalMaxBytes / MB).toFixed(2)} MB).`);
+  }
   const backdrops = scanWebpDir('assets/backdrops', errors, { maxBytes: BUDGETS.backdropMaxBytes, maxW: BUDGETS.backdropMaxW, maxH: BUDGETS.backdropMaxH, nonEmpty: true });
   const papercraft = scanWebpDir('assets/papercraft', errors, { maxBytes: BUDGETS.papercraftFileMaxBytes, maxEdge: BUDGETS.papercraftMaxEdge, maxPixels: BUDGETS.papercraftMaxPixels });
 
@@ -323,10 +390,11 @@ function main(): void {
 
   const textures = scanWebpDir('assets/textures', errors, { maxW: BUDGETS.texturesMaxDim, maxH: BUDGETS.texturesMaxDim });
   if (textures.totalBytes > BUDGETS.texturesTotalMaxBytes) errors.push(`assets/textures/ total size is ${fmtKb(textures.totalBytes)} (budget <= ${fmtKb(BUDGETS.texturesTotalMaxBytes)}).`);
+  const hygiene = auditOrphanedAndTotalAssets(errors);
   checkStaticConfigs(errors);
 
   if (errors.length) { console.error(`\n✗ Asset & bundle budget validation FAILED (${errors.length} issue(s)):\n${errors.map(e => `  • ${e}`).join('\n')}`); process.exit(1); }
-  console.log(`✓ Asset & bundle budgets validated: ${enemies.items.length} enemy WebP assets${enemies.items.length ? ` (max ${fmtKb(enemies.maxBytes)})` : ''}, ${backdrops.items.length} WebP backdrops (max ${fmtKb(backdrops.maxBytes)}), ${papercraft.items.length} WebP papercraft (std ${(papercraftStdBytes / MB).toFixed(2)} MB + on-demand hd ${(papercraftHdBytes / MB).toFixed(2)} MB, max ${fmtKb(papercraft.maxBytes)}), weapon tiers (${weaponSmAssets.size}/${ALL_ARMORY_WEAPON_IDS.length} sm >=${minWeaponSmMajorPx}px [${fmtKb(weaponSmTotalBytes)}] + hd ${minWeaponHdMajorPx}–${maxWeaponHdMajorPx}px [${(papercraftHdBytes / MB).toFixed(2)} MB]; ${cs.weaponCalls} callsites max ${cs.maxWeaponSize}pt @ ${cs.maxWeaponLoc}; ${cs.passiveCalls} passive callsites max ${cs.maxPassiveSize}pt), ${textures.items.length} WebP textures (${fmtKb(textures.totalBytes)}), public/_headers immutable OK, babel omitNativeOnlyData OK.`);
+  console.log(`✓ Asset & bundle budgets validated: ${(hygiene.totalAssetsBytes / MB).toFixed(2)} MB total assets (icons=${hygiene.iconFiles}, sounds=${hygiene.soundFiles}), ${enemies.items.length} enemy WebP assets (${(enemies.totalBytes / MB).toFixed(2)} MB, max ${fmtKb(enemies.maxBytes)}), ${backdrops.items.length} WebP backdrops (max ${fmtKb(backdrops.maxBytes)}), ${papercraft.items.length} WebP papercraft (std ${(papercraftStdBytes / MB).toFixed(2)} MB + on-demand hd ${(papercraftHdBytes / MB).toFixed(2)} MB, max ${fmtKb(papercraft.maxBytes)}), weapon tiers (${weaponSmAssets.size}/${ALL_ARMORY_WEAPON_IDS.length} sm >=${minWeaponSmMajorPx}px [${fmtKb(weaponSmTotalBytes)}] + hd ${minWeaponHdMajorPx}–${maxWeaponHdMajorPx}px [${(papercraftHdBytes / MB).toFixed(2)} MB]; ${cs.weaponCalls} callsites max ${cs.maxWeaponSize}pt @ ${cs.maxWeaponLoc}; ${cs.passiveCalls} passive callsites max ${cs.maxPassiveSize}pt), ${textures.items.length} WebP textures (${fmtKb(textures.totalBytes)}), public/_headers immutable OK, babel omitNativeOnlyData OK.`);
 }
 
 main();

@@ -40,7 +40,7 @@ const LockedCardShell: React.FC<{
         <Text style={[st.title, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{title}</Text>
         <Text style={[st.sub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{sub}</Text>
       </View>
-      <View style={st.lockedPill} testID={pillTestID}><MutedTaupePadlock size={12} /><Text style={st.lockedPillText}>LOCKED</Text></View>
+      <View style={st.lockedPill} testID={pillTestID}><MutedTaupePadlock size={12} /><Text style={[st.lockedPillText, { fontSize: scaleText(11, textScale) }]}>LOCKED</Text></View>
     </View>
     {children}
   </View>
@@ -52,8 +52,8 @@ const UnlockNoticeSurface: React.FC<{
 }> = ({ testID, badgeIcon, badgeLabel, badgeStyle, stageTag, body, textScale, children }) => (
   <PaperSurface testID={testID} tone="cream" radius={10} elevation="sm" borderColor="#D8C6AA" contentStyle={st.achBox}>
     <View style={st.achTop}>
-      <View style={badgeStyle}><CraftIcon name={badgeIcon} size={13} /><Text style={st.badgeText}>{badgeLabel}</Text></View>
-      {stageTag && <Text style={st.achStageTag} numberOfLines={1}>{stageTag}</Text>}
+      <View style={badgeStyle}><CraftIcon name={badgeIcon} size={13} /><Text style={[st.badgeText, { fontSize: scaleText(11, textScale) }]}>{badgeLabel}</Text></View>
+      {stageTag && <Text style={[st.achStageTag, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{stageTag}</Text>}
     </View>
     <Text style={[st.achText, scaledLine(12.5, textScale, 1.38)]}>{body}</Text>
     {children}
@@ -113,7 +113,7 @@ export const SummitLockedEvolutionsCard: React.FC<SummitLockedEvolutionsCardProp
       title={title} sub="Defeat Elites to unlock" textScale={textScale} style={style}
       accessibilityLabel={`${title}. Defeat Elites during this Starfall Summit climb to draft and unlock Evolutions.`}
     >
-      <UnlockNoticeSurface testID={`evo-summit-unlock-${weaponId}`} badgeIcon="sparkles" badgeLabel="ELITE REWARD" badgeStyle={st.summitBadge} stageTag="Starfall Summit" body="Defeat Elites (or Act Bosses & Shop Tomes) on this climb to draft and unlock Evolutions." textScale={textScale} />
+      <UnlockNoticeSurface testID={`evo-summit-unlock-${weaponId}`} badgeIcon="sparkles" badgeLabel="ELITE REWARD" badgeStyle={st.summitBadge} stageTag="Starfall Summit" body="Defeat Elites or Act Bosses on this climb to draft and unlock Evolutions." textScale={textScale} />
     </LockedCardShell>
   );
 };

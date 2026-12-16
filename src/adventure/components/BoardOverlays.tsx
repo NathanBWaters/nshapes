@@ -72,17 +72,17 @@ const TurtleSpotBadge: React.FC<{
 };
 
 export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
-  board, slotBonus, rows, effects, reduced, turtleSpot = null,
+  board, slotBonus, rows, columns = 3, effects, reduced, turtleSpot = null,
 }: {
-  board: readonly Card[]; slotBonus?: readonly number[]; rows: number; effects: boolean; reduced: boolean;
+  board: readonly Card[]; slotBonus?: readonly number[]; rows: number; columns?: number; effects: boolean; reduced: boolean;
   turtleSpot?: TurtleSpotOverlayState | null;
 }) {
   return (
   <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
     {Array.from({ length: rows }).map((_, rowIdx) => (
       <View key={rowIdx} style={st.slotOverlayRow}>
-        {[0, 1, 2].map(colIdx => {
-          const slotIdx = rowIdx * 3 + colIdx;
+        {Array.from({ length: columns }).map((_, colIdx) => {
+          const slotIdx = rowIdx * columns + colIdx;
           const card = board[slotIdx];
           const bonus = slotBonus?.[slotIdx] ?? 0;
           const isSticky = Boolean(card && !card.isDud && !card.isFaceDown && isCardSticky(card));
@@ -100,7 +100,7 @@ export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
                       turtleRemaining <= 1 && st.turtleSpotFrameDanger,
                     ]}
                   />
-                  <View style={st.turtleSpotBadgeAnchor}>
+                  <View testID="turtle-spot-badge-anchor" style={st.turtleSpotBadgeAnchor}>
                     <TurtleSpotBadge
                       damage={turtleSpot.damage}
                       misses={turtleSpot.misses}
@@ -114,7 +114,7 @@ export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
               {bonus > 0 && (
                 <>
                   <View style={st.slotPowerSocketRim} testID={`slot-power-frame-${slotIdx}`} />
-                  <View style={st.slotPowerBadgeAnchor}>
+                  <View testID={`slot-power-badge-anchor-${slotIdx}`} style={st.slotPowerBadgeAnchor}>
                     <SlotPowerBadge slotIndex={slotIdx} bonus={bonus} effects={effects} reduced={reduced} />
                   </View>
                 </>
@@ -272,14 +272,14 @@ const st = StyleSheet.create({
   slotOverlayGrid: { ...StyleSheet.absoluteFillObject, padding: 5, gap: 5, zIndex: 24 },
   slotOverlayRow: { flex: 1, flexDirection: 'row', gap: 5, minHeight: 0 },
   slotOverlayCell: { ...FLEX_MIN, minHeight: 0, position: 'relative' },
-  slotPowerSocketRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.goldDark, backgroundColor: 'rgba(242, 199, 68, 0.10)' },
-  slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
+  slotPowerSocketRim: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 10, backgroundColor: 'rgba(242, 199, 68, 0.11)' },
+  slotPowerBadgeAnchor: { position: 'absolute', right: 3, bottom: -4, alignItems: 'flex-end' },
   slotPowerBadge: { ...ROW, gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
   slotPowerBadgeText: { ...TABULAR, fontSize: 11, fontWeight: '900', color: '#78480E' },
-  turtleSpotFrame: { position: 'absolute', left: -2, right: -2, top: -2, bottom: -2, borderRadius: 13, borderWidth: 2.5, borderColor: '#059669', backgroundColor: 'rgba(16, 185, 129, 0.09)' },
-  turtleSpotFrameWarn: { borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.11)' },
-  turtleSpotFrameDanger: { borderColor: '#DC2626', backgroundColor: 'rgba(239, 68, 68, 0.14)' },
-  turtleSpotBadgeAnchor: { position: 'absolute', left: 0, right: 0, top: -4, alignItems: 'center' },
+  turtleSpotFrame: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 10, backgroundColor: 'rgba(16, 185, 129, 0.11)' },
+  turtleSpotFrameWarn: { backgroundColor: 'rgba(245, 158, 11, 0.13)' },
+  turtleSpotFrameDanger: { backgroundColor: 'rgba(239, 68, 68, 0.16)' },
+  turtleSpotBadgeAnchor: { position: 'absolute', right: 3, top: -4, alignItems: 'flex-end' },
   turtleSpotBadge: { ...ROW, gap: 3, backgroundColor: '#D1FAE5', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#047857', paddingHorizontal: 6.5, paddingVertical: 1.5, ...PAPER_SHADOW.sm },
   turtleSpotBadgeWarn: { backgroundColor: '#FEF3C7', borderColor: '#B45309' },
   turtleSpotBadgeDanger: { backgroundColor: '#DC2626', borderColor: '#7F1D1D' },
@@ -290,7 +290,7 @@ const st = StyleSheet.create({
   turtlePipWarn: { backgroundColor: '#D97706' },
   turtlePipDanger: { backgroundColor: '#FEF08A' },
   turtlePipSpent: { backgroundColor: 'rgba(15, 23, 42, 0.22)' },
-  stickyCardRim: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 10, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.terracotta },
+  stickyCardRim: { position: 'absolute', left: 3, right: 3, top: 3, bottom: 3, borderRadius: 10, backgroundColor: 'rgba(217, 107, 43, 0.09)' },
   boardCueOverlay: { ...CENTER, position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, zIndex: 35 },
   boardCuePill: { ...ROW, gap: 5, borderRadius: 10, borderWidth: 2.5, borderBottomWidth: 3.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 13, paddingVertical: 5, ...PAPER_SHADOW.md },
   boardCueText: { fontSize: 12.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.8 },

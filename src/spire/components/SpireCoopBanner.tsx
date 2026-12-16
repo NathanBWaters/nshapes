@@ -1,7 +1,7 @@
 /**
  * Starfall Summit — Persistent 2–8P Co-Op Top Banner.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
@@ -28,6 +28,7 @@ export interface SpireCoopBannerProps {
   onContinueWithoutOffline?: () => void;
   isHost?: boolean;
   onLeaveRoom?: () => void;
+  onKickPlayer?: (playerId: string) => void;
 }
 
 const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
@@ -44,10 +45,17 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   onContinueWithoutOffline,
   isHost = false,
   onLeaveRoom,
+  onKickPlayer,
 }) => {
   const [confirmLeave, setConfirmLeave] = useState(false);
-  useEffect(() => { setConfirmLeave(false); }, [roomCode]);
-  const alliesList = allies ? [...allies] : ally ? [ally] : [];
+  const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
+  useEffect(() => { setConfirmLeave(false); setConfirmKickId(null); }, [roomCode]);
+  const alliesList = useMemo(() => (allies ? [...allies] : ally ? [ally] : []), [allies, ally]);
+  useEffect(() => {
+    if (confirmKickId && !alliesList.some(a => a.playerId === confirmKickId)) setConfirmKickId(null);
+  }, [alliesList, confirmKickId]);
+  const canKick = Boolean(isHost && onKickPlayer);
+  const kickTarget = confirmKickId ? alliesList.find(a => a.playerId === confirmKickId) ?? null : null;
   const partyCount = Math.max(1, 1 + alliesList.length);
   const primaryAlly = alliesList[0] ?? null;
 
@@ -90,6 +98,23 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
             {compact ? pill.short : pill.label.replace(' ✓', '✓')}
           </Text>
         </View>
+        {canKick && (
+          <TouchableOpacity
+            testID={`coop-banner-kick-${member.playerId}`}
+            activeOpacity={0.8}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${member.name} from party`}
+            onPress={() => {
+              sfx('click');
+              setConfirmLeave(false);
+              setConfirmKickId(cur => (cur === member.playerId ? null : member.playerId));
+            }}
+            style={st.kickChipBtn}
+          >
+            <Icon name="lorc/cross-mark" size={compact ? 8 : 9} color={PAPER.crimsonDark} noShadow />
+          </TouchableOpacity>
+        )}
       </View>
     );
   };
@@ -130,6 +155,23 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
             <View testID="coop-banner-ally-status" style={[st.statusPill, { backgroundColor: singleStatusPill.bg, borderColor: singleStatusPill.border }]}>
               <Text style={[st.statusText, { color: singleStatusPill.fg }]}>{singleStatusPill.label}</Text>
             </View>
+            {canKick && primaryAlly && (
+              <TouchableOpacity
+                testID={`coop-banner-kick-${primaryAlly.playerId}`}
+                activeOpacity={0.8}
+                hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${primaryAlly.name} from party`}
+                onPress={() => {
+                  sfx('click');
+                  setConfirmLeave(false);
+                  setConfirmKickId(cur => (cur === primaryAlly.playerId ? null : primaryAlly.playerId));
+                }}
+                style={st.kickChipBtn}
+              >
+                <Icon name="lorc/cross-mark" size={9} color={PAPER.crimsonDark} noShadow />
+              </TouchableOpacity>
+            )}
           </>
         )}
 
@@ -139,13 +181,40 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel="Leave Co-Op Party"
-            onPress={() => { sfx('click'); setConfirmLeave(v => !v); }}
+            onPress={() => { sfx('click'); setConfirmKickId(null); setConfirmLeave(v => !v); }}
             style={st.leavePill}
           >
             <Text style={st.leavePillText}>Leave</Text>
           </TouchableOpacity>
         )}
       </View>
+
+      {kickTarget && onKickPlayer && (
+        <View style={st.leaveConfirmBar} testID="coop-banner-kick-confirm-bar">
+          <Text style={st.leaveConfirmText} numberOfLines={1}>
+            Remove {kickTarget.name} from the party?
+          </Text>
+          <View style={st.leaveConfirmActions}>
+            <TouchableOpacity testID="coop-banner-kick-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmKickId(null); }} style={st.leaveStayBtn}>
+              <Text style={st.leaveStayText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="coop-banner-kick-confirm"
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              onPress={() => {
+                sfx('back');
+                const targetId = kickTarget.playerId;
+                setConfirmKickId(null);
+                onKickPlayer(targetId);
+              }}
+              style={st.leaveConfirmBtn}
+            >
+              <Text style={st.leaveConfirmBtnText}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {confirmLeave && onLeaveRoom && (
         <View style={st.leaveConfirmBar} testID="coop-banner-leave-confirm-bar">
@@ -238,6 +307,7 @@ const st = StyleSheet.create({
   statusText: { fontFamily: BODY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
   leavePill: { flexShrink: 0, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2.5 },
   leavePillText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.crimsonDark },
+  kickChipBtn: { flexShrink: 0, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.25, borderRadius: 999, padding: 3, alignItems: 'center', justifyContent: 'center' },
   leaveConfirmBar: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: PAPER.roseBanner, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: PAPER.crimson, paddingHorizontal: 10, paddingVertical: 5 },
   leaveConfirmText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.crimsonDark },
   leaveConfirmActions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },

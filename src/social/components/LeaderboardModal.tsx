@@ -28,8 +28,10 @@ import { getTodayUtcDate } from '@/adventure/dailySeed';
 import { INK } from '@/adventure/components/ui';
 import type { AdventureSave } from '@/adventure/types';
 import {
-  ensureSocialProfile, fetchSocialFriends, fetchSocialLeaderboard, fetchSocialReplay,
-  pairSocialFriend, removeSocialFriend, subscribeSocialInvalidation,
+  blockSocialPlayer, ensureSocialProfile, fetchSocialFriendRequests, fetchSocialFriends,
+  fetchSocialLeaderboard, fetchSocialReplay, pairSocialFriend, removeSocialFriend,
+  respondSocialFriendRequest, submitSocialModerationReport, subscribeSocialInvalidation,
+  unblockSocialPlayer,
 } from '../client';
 import { applyCopiedBuild, type CopyBuildResult } from '../copyBuild';
 import { BlockedSocialPlayersStorage, buildLeaderboardReportUrl, type BlockedSocialPlayer } from '../moderation';
@@ -38,7 +40,8 @@ import {
   EMPTY_FROZEN_WARDROBE, SOCIAL_METRICS, SOCIAL_METRIC_LABELS, adventureLeaderboardScope,
   formatClearTime, formatFriendCodeDisplay, resolveFrozenWardrobe, summitDailyLeaderboardScope,
   summitStandardLeaderboardScope, type SocialAudience, type SocialFriendEntry,
-  type SocialLeaderboardEntry, type SocialMetric, type SocialProfileWithToken, type SocialReplayResponse,
+  type SocialFriendRequestEntry, type SocialLeaderboardEntry, type SocialMetric,
+  type SocialProfileWithToken, type SocialReplayResponse,
 } from '../protocol';
 import { shareFriendInvite } from '../share';
 import { findCollidingDisplayNames, formatDisambiguatedName, safeDisplayNameForViewer } from '../username';
@@ -121,6 +124,34 @@ const AdventureLevelStrip: React.FC<{ activeLevelId: string; onSelectLevel: (id:
   },
 );
 
+const SUMMIT_SCOPE_PRESETS: readonly { label: string; scope: string; testID: string }[] = [
+  { label: 'All / A0', scope: summitStandardLeaderboardScope({ ascension: 0, endless: false }), testID: 'scope-summit-a0' },
+  { label: 'A1', scope: summitStandardLeaderboardScope({ ascension: 1, endless: false }), testID: 'scope-summit-a1' },
+  { label: 'A5', scope: summitStandardLeaderboardScope({ ascension: 5, endless: false }), testID: 'scope-summit-a5' },
+  { label: 'A10', scope: summitStandardLeaderboardScope({ ascension: 10, endless: false }), testID: 'scope-summit-a10' },
+  { label: 'A20', scope: summitStandardLeaderboardScope({ ascension: 20, endless: false }), testID: 'scope-summit-a20' },
+  { label: 'Endless A0', scope: summitStandardLeaderboardScope({ ascension: 0, endless: true }), testID: 'scope-summit-endless-a0' },
+  { label: 'Classic', scope: summitStandardLeaderboardScope(), testID: 'scope-summit-standard' },
+];
+
+const SummitTierStrip: React.FC<{ activeScope: string; onSelectScope: (scope: string) => void }> = React.memo(
+  function SummitTierStrip({ activeScope, onSelectScope }) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.levelStrip} contentContainerStyle={st.levelStripContent}>
+        {SUMMIT_SCOPE_PRESETS.map(preset => {
+          const selected = activeScope === preset.scope;
+          return (
+            <TouchableOpacity key={preset.scope} testID={preset.testID} onPress={() => onSelectScope(preset.scope)} style={[st.levelChip, selected && st.levelChipOn]} hitSlop={SLOP_V6}>
+              <PaperPillBg opacity={0.28} stitchStyle={[st.levelChipStitch, selected && st.levelChipStitchOn]} />
+              <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{preset.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    );
+  },
+);
+
 const LeaderboardEntryRow: React.FC<{
   entry: SocialLeaderboardEntry; metric: SocialMetric; disambiguateName: boolean; isNarrow: boolean;
   compactWeapons: boolean; hasWatchHandler: boolean; canCopyBuild: boolean; hasChallengeHandler: boolean;
@@ -133,7 +164,7 @@ const LeaderboardEntryRow: React.FC<{
   hasChallengeHandler, isLoadingReplay, onOpenUsername, onInspectWeapon, onWatchEntry, onCopyBuild, onChallengeEntry, onModerateEntry,
 }) {
   const safeName = safeDisplayNameForViewer(entry.displayName);
-  const displayNameLabel = formatDisambiguatedName(safeName, entry.friendCode, disambiguateName);
+  const displayNameLabel = formatDisambiguatedName(safeName, entry.friendCode, disambiguateName, entry.playerId);
   const clampedStars = entry.mode === 'adventure' ? Math.max(0, Math.min(3, Math.round(entry.stats.stars || 0))) : 0;
   const frozenWardrobe = useMemo(() => resolveFrozenWardrobe(entry.appearance), [entry.appearance]);
   const weapons = entry.build?.weapons ?? [];
@@ -279,6 +310,7 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
   const [view, setView] = useState<SocialAudience>(() => resolveSmartInitialView(initialView));
   const [metric, setMetric] = useState<SocialMetric>(initialMetric);
   const [friends, setFriends] = useState<SocialFriendEntry[]>(() => SocialProfileStorage.loadFriends());
+  const [incomingRequests, setIncomingRequests] = useState<SocialFriendRequestEntry[]>([]);
   const [entries, setEntries] = useState<SocialLeaderboardEntry[]>([]);
   const [visibleRowLimit, setVisibleRowLimit] = useState(INITIAL_VISIBLE_ROWS);
   const [selfEntry, setSelfEntry] = useState<SocialLeaderboardEntry | null>(null);
@@ -326,6 +358,10 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
       setBootProfile(p);
       const fRes = await fetchSocialFriends({ serverBaseUrl });
       if (!cancelled && fRes.ok) { setFriends(fRes.friends); setFriendCount(fRes.friends.length); }
+      if (typeof fetchSocialFriendRequests === 'function') {
+        const reqRes = await fetchSocialFriendRequests({ serverBaseUrl });
+        if (!cancelled && reqRes.ok) setIncomingRequests(reqRes.incoming);
+      }
     })();
     return () => { cancelled = true; };
   }, [visible, adventureSave?.selectedFighter, serverBaseUrl]);
@@ -375,11 +411,36 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
     sfx('confirm');
     setFriendCodeInput('');
     const name = safeDisplayNameForViewer(res.data.friend.displayName);
-    setStatusBanner(res.data.alreadyFriends ? `Already friends with ${name}!` : `Added ${name} as a friend!`);
+    setStatusBanner(
+      res.data.pending
+        ? `Friend request sent to ${name}! They'll appear once they accept.`
+        : res.data.alreadyFriends
+          ? `Already friends with ${name}!`
+          : `Added ${name} as a friend!`,
+    );
     const fRes = await fetchSocialFriends({ serverBaseUrl });
     if (fRes.ok) { setFriends(fRes.friends); setFriendCount(fRes.friends.length); }
+    if (typeof fetchSocialFriendRequests === 'function') {
+      const reqRes = await fetchSocialFriendRequests({ serverBaseUrl });
+      if (reqRes.ok) setIncomingRequests(reqRes.incoming);
+    }
     void loadBoard();
   }, [friendCodeInput, adventureSave?.selectedFighter, profile?.fighter, serverBaseUrl, loadBoard]);
+
+  const handleRespondFriendRequest = useCallback(async (req: SocialFriendRequestEntry, accept: boolean) => {
+    if (typeof respondSocialFriendRequest !== 'function') return;
+    sfx(accept ? 'confirm' : 'click');
+    const res = await respondSocialFriendRequest(req.playerId, accept, { serverBaseUrl });
+    if (!res.ok) { setStatusBanner(res.error); return; }
+    setIncomingRequests(prev => prev.filter(r => r.playerId !== req.playerId));
+    const name = safeDisplayNameForViewer(req.displayName);
+    setStatusBanner(accept ? `Added ${name} as a friend!` : `Declined friend request from ${name}.`);
+    if (accept) {
+      const fRes = await fetchSocialFriends({ serverBaseUrl });
+      if (fRes.ok) { setFriends(fRes.friends); setFriendCount(fRes.friends.length); }
+      void loadBoard();
+    }
+  }, [serverBaseUrl, loadBoard]);
 
   const handleRemoveFriend = useCallback(async (friend: SocialFriendEntry) => {
     sfx('click');
@@ -414,23 +475,31 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
     sfx('click');
     const safeName = safeDisplayNameForViewer(entry.displayName);
     BlockedSocialPlayersStorage.block(entry.playerId, safeName);
+    if (typeof blockSocialPlayer === 'function') void blockSocialPlayer(entry.playerId, { serverBaseUrl });
     setModerationTarget(null);
     setStatusBanner(`Hidden ${safeName} from leaderboards.`);
-  }, []);
+  }, [serverBaseUrl]);
 
   const handleReportAndHidePlayer = useCallback(async (entry: SocialLeaderboardEntry) => {
     sfx('click');
     const safeName = safeDisplayNameForViewer(entry.displayName);
     BlockedSocialPlayersStorage.block(entry.playerId, safeName);
+    if (typeof blockSocialPlayer === 'function') void blockSocialPlayer(entry.playerId, { serverBaseUrl });
+    if (typeof submitSocialModerationReport === 'function') {
+      void submitSocialModerationReport(
+        { targetPlayerId: entry.playerId, targetDisplayName: entry.displayName, replayId: entry.replayId, scope: entry.scope, reason: 'leaderboard_name' },
+        { serverBaseUrl },
+      );
+    }
     setModerationTarget(null);
     const url = buildLeaderboardReportUrl({ playerId: entry.playerId, displayName: entry.displayName, scope: entry.scope, replayId: entry.replayId });
     try {
       await Linking.openURL(url);
-      setStatusBanner(`Hidden ${safeName} and opened support report page.`);
+      setStatusBanner(`Reported and hidden ${safeName}.`);
     } catch {
-      setStatusBanner((await copyToClipboard(url)) ? `Hidden ${safeName}. Report link copied to clipboard.` : `Hidden ${safeName} from leaderboards.`);
+      setStatusBanner((await copyToClipboard(url)) ? `Reported and hidden ${safeName}. Report link copied.` : `Reported and hidden ${safeName} from leaderboards.`);
     }
-  }, []);
+  }, [serverBaseUrl]);
 
   const handleCopyBuild = useCallback((entry: SocialLeaderboardEntry) => {
     if (!adventureSave) { setStatusBanner('Open Adventure Mode to equip copied builds.'); return; }
@@ -470,9 +539,21 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
         emptyFriendsTitle: 'Challenge friends on Today’s Climb!', emptyTitle: 'No Daily Summit scores yet', emptySubtitle: 'Finish today’s climb to claim the #1 spot!',
       };
     }
+    const endlessMatch = /^summit:endless(?::a(\d+))?$/.exec(scope);
+    const ascMatch = /^summit:a(\d+)$/.exec(scope);
+    const summitLabel = endlessMatch
+      ? `Starfall Summit · Endless${endlessMatch[1] ? ` (A${endlessMatch[1]})` : ''}`
+      : ascMatch
+        ? `Starfall Summit · Ascension ${ascMatch[1]} Climb`
+        : 'Starfall Summit · Full Climb';
+    const summitBadge = endlessMatch
+      ? `ENDLESS${endlessMatch[1] ? ` A${endlessMatch[1]}` : ''}`
+      : ascMatch
+        ? `A${ascMatch[1]}`
+        : 'STANDARD';
     return {
       eyebrow: 'SUMMIT HIGH SCORES', title: 'Starfall Summit', bannerCraftIcon: 'mountain-comet',
-      bannerLabel: 'Starfall Summit · 3-Act Climb', bannerBadge: 'STANDARD',
+      bannerLabel: summitLabel, bannerBadge: summitBadge,
       emptyFriendsTitle: 'Challenge friends on the Summit!', emptyTitle: 'No Summit scores yet', emptySubtitle: 'Complete a climb to claim the #1 spot!',
     };
   }, [scopeMode, activeAdventureLevelId, activeAdventureLevel, activeFoeName, scope, todayUtc]);
@@ -637,13 +718,41 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                     </ScrollView>
                   )}
 
+                  {incomingRequests.length > 0 && (
+                    <View style={st.blockedSection} testID="friend-requests-section">
+                      <Text style={st.blockedHeading}>FRIEND REQUESTS ({incomingRequests.length})</Text>
+                      {incomingRequests.map(req => (
+                        <View key={req.playerId} style={st.friendRow}>
+                          <FaceAvatar character={req.fighter} size={26} framed lightweight loadoutOverride={req.wardrobe ?? EMPTY_FROZEN_WARDROBE} />
+                          <Text style={st.friendName} numberOfLines={1}>{safeDisplayNameForViewer(req.displayName)}</Text>
+                          <TouchableOpacity testID={`accept-friend-${req.playerId}`} onPress={() => void handleRespondFriendRequest(req, true)} style={[st.smallBtn, st.bgGold, { minHeight: 28, paddingVertical: 3, paddingHorizontal: 8 }]} hitSlop={SLOP_SM}>
+                            <Text style={[st.smallBtnText, { fontSize: 11 }]}>Accept</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity testID={`decline-friend-${req.playerId}`} onPress={() => void handleRespondFriendRequest(req, false)} style={st.removeBtn} hitSlop={SLOP_SM}>
+                            <Text style={st.removeBtnText}>Decline</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
                   {blockedPlayers.length > 0 && (
                     <View style={st.blockedSection} testID="blocked-players-section">
                       <Text style={st.blockedHeading}>HIDDEN PLAYERS ({blockedPlayers.length})</Text>
                       {blockedPlayers.map(bp => (
                         <View key={bp.playerId} style={st.friendRow}>
                           <Text style={st.friendName} numberOfLines={1}>{bp.displayName}</Text>
-                          <TouchableOpacity testID={`unblock-player-${bp.playerId}`} onPress={() => { sfx('click'); BlockedSocialPlayersStorage.unblock(bp.playerId); setStatusBanner(`Restored ${bp.displayName} to leaderboards.`); }} style={st.removeBtn} hitSlop={SLOP_SM}>
+                          <TouchableOpacity
+                            testID={`unblock-player-${bp.playerId}`}
+                            onPress={() => {
+                              sfx('click');
+                              BlockedSocialPlayersStorage.unblock(bp.playerId);
+                              if (typeof unblockSocialPlayer === 'function') void unblockSocialPlayer(bp.playerId, { serverBaseUrl });
+                              setStatusBanner(`Restored ${bp.displayName} to leaderboards.`);
+                            }}
+                            style={st.removeBtn}
+                            hitSlop={SLOP_SM}
+                          >
                             <Text style={st.removeBtnText}>Restore</Text>
                           </TouchableOpacity>
                         </View>
@@ -673,6 +782,7 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                     })}
                   </View>
                   {scopeMode === 'adventure' && <AdventureLevelStrip activeLevelId={activeAdventureLevelId} onSelectLevel={handleSelectAdventureLevel} />}
+                  {scopeMode === 'summit' && <SummitTierStrip activeScope={scope} onSelectScope={next => { sfx('click'); setScope(next); }} />}
                 </>
               )}
 

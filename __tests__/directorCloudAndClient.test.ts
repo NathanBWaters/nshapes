@@ -67,18 +67,35 @@ describe("TrioEvo Director's Cut — Protocol, Cache Keys, CLI & Client", () => 
     ]).toEqual([60, 30, 60, 60, 30]);
   });
 
-  it('builds deterministic cache keys partitioned by replayId, duration, dims, and fps', () => {
+  it('builds deterministic cache keys partitioned by replayId, contentHash, duration, dims, and fps (#8)', () => {
     const keys = [
       buildDirectorCacheKey({ replayId: 'rby6n8k', durationSec: 60, fps: 30 }),
       buildDirectorCacheKey({ replayId: 'RBY6N8K', durationSec: 60, fps: 60 }),
       buildDirectorCacheKey({ replayId: 'rby6n8k', durationSec: 30, fps: 30 }),
       buildDirectorCacheKey({ replayId: null, contentHash: 'deadbeef1234567890abcdef9999', durationSec: 120, fps: 60 }),
+      buildDirectorCacheKey({ replayId: 'RBY6N8K', contentHash: 'aaaa1111bbbb2222cccc3333', durationSec: 60, fps: 30 }),
+      buildDirectorCacheKey({ replayId: 'RBY6N8K', contentHash: '999988887777666655554444', durationSec: 60, fps: 30 }),
     ];
     expect(keys).toEqual([
       'director-v1-RBY6N8K-60s-1080x1920-30fps.mp4', 'director-v1-RBY6N8K-60s-1080x1920-60fps.mp4',
       'director-v1-RBY6N8K-30s-1080x1920-30fps.mp4', 'director-v1-deadbeef1234567890abcdef-120s-1080x1920-60fps.mp4',
+      'director-v1-RBY6N8K-aaaa1111bbbb2222cccc3333-60s-1080x1920-30fps.mp4',
+      'director-v1-RBY6N8K-999988887777666655554444-60s-1080x1920-30fps.mp4',
     ]);
-    expect(new Set(keys).size).toBe(4);
+    expect(new Set(keys).size).toBe(6);
+  });
+
+  it('Dockerfile copies all transitive scripts/lib imports of scripts/director-cut.ts (#6)', () => {
+    const dockerfile = fs.readFileSync(path.resolve(__dirname, '../workers/clip-renderer/Dockerfile'), 'utf8');
+    for (const requiredFile of [
+      'scripts/director-cut.ts',
+      'scripts/lib/loadEnv.ts',
+      'scripts/lib/fetchGameById.ts',
+      'scripts/lib/posthogFetch.ts',
+      'package.json',
+    ]) {
+      expect(dockerfile).toContain(requiredFile);
+    }
   });
 
   it('resolves Director endpoints and preserves /social/director/jobs proxy prefix on relative URLs', () => {
@@ -215,9 +232,15 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
 
   beforeEach(() => { workerMod.resetDirectorEdgeRateLimitForTest(); });
 
-  const postJobReq = (body: unknown, ip: string) => new Request('https://clip.example/director/jobs', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify(body),
-  });
+  const TEST_SECRET = 'clip-renderer-test-secret-0123456789';
+  const postJobReq = (body: unknown, ip: string, opts: { auth?: boolean; origin?: string } = {}) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip };
+    if (opts.auth !== false) headers['X-Clip-Renderer-Secret'] = TEST_SECRET;
+    if (opts.origin) headers.Origin = opts.origin;
+    return new Request('https://clip.example/director/jobs', {
+      method: 'POST', headers, body: JSON.stringify(body),
+    });
+  };
 
   it('encodes and decodes shard-pinned, Mac tunnel, and Edge cache jobIds deterministically', () => {
     const idx = workerMod.selectShardIndex('RBY6N8K');
@@ -283,14 +306,16 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
     } finally { fs.rmSync(tmpCache, { recursive: true, force: true }); }
   });
 
-  it('routes Cloudflare Worker POST/poll/video to the exact shard and serves repeat requests from Edge Cache', async () => {
+  it('routes Cloudflare Worker POST/poll/video to the exact shard, requires auth, prevents cache poisoning, and serves repeat requests from Edge Cache (#7, #8, #26)', async () => {
     await withMockEdgeCache(async () => {
       const shardFetches: { shard: string; url: string; shardHeader: string | null }[] = [];
       const expectedShardIdx = workerMod.selectShardIndex('RBY6N8K');
       const expectedShardName = `clip-shard-${expectedShardIdx}`;
-      const cacheKey = buildDirectorCacheKey({ replayId: 'RBY6N8K', durationSec: 60, fps: 30 });
+      const contentHash = directorJobsMod.computeDirectorContentHash(SAMPLE_REQUEST);
+      const cacheKey = buildDirectorCacheKey({ replayId: 'RBY6N8K', contentHash, durationSec: 60, fps: 30 });
       const jobId = `s${expectedShardIdx}-abc123`;
       const mockEnv = {
+        CLIP_RENDERER_SECRET: TEST_SECRET,
         CLIP_RENDERER: {
           idFromName: (name: string) => name,
           get: (shard: string) => ({
@@ -306,6 +331,9 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       const waitTasks: Promise<unknown>[] = [];
       const ctx = { waitUntil: (p: Promise<unknown>) => waitTasks.push(p) };
 
+      // #7: Unauthenticated POST is rejected with 401
+      expect((await workerMod.default.fetch(postJobReq(SAMPLE_REQUEST, '1.2.3.4', { auth: false }), mockEnv, ctx)).status).toBe(401);
+
       expect((await workerMod.default.fetch(postJobReq(SAMPLE_REQUEST, '1.2.3.4'), mockEnv, ctx)).status).toBe(202);
       expect(shardFetches[0]).toEqual({ shard: expectedShardName, url: 'http://container/director/jobs', shardHeader: `s${expectedShardIdx}` });
       expect((await workerMod.default.fetch(new Request(`https://clip.example/director/jobs/${jobId}`), mockEnv, ctx)).status).toBe(200);
@@ -318,19 +346,38 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       const edgeJson = (await edgePostRes.json()) as { job: DirectorJobStatus; videoUrl: string };
       expect([edgePostRes.status, edgePostRes.headers.get('X-Director-Cache'), edgeJson.job.cacheHit, edgeJson.job.jobId.startsWith('edge-'), shardFetches.length]).toEqual([200, 'EDGE-HIT', true, true, 3]);
 
+      // #8: Different payload with the SAME replayId MUST NOT hit the poisoned/unrelated cache entry
+      const alteredReq = {
+        ...SAMPLE_REQUEST,
+        replayBundle: {
+          ...SAMPLE_REQUEST.replayBundle,
+          recordingJson: JSON.stringify({ format: 1, seed: 9999, actions: [] }),
+        },
+      };
+      const alteredRes = await workerMod.default.fetch(postJobReq(alteredReq, '9.9.9.8'), mockEnv, ctx);
+      expect(alteredRes.status).toBe(202);
+      expect(shardFetches).toHaveLength(4);
+
       const edgeVidRes = await workerMod.default.fetch(new Request(`https://clip.example${edgeJson.videoUrl}`), mockEnv, ctx);
-      expect([edgeVidRes.status, edgeVidRes.headers.get('X-Director-Cache'), shardFetches.length]).toEqual([200, 'EDGE-HIT', 3]);
+      expect([edgeVidRes.status, edgeVidRes.headers.get('X-Director-Cache'), shardFetches.length]).toEqual([200, 'EDGE-HIT', 4]);
     });
   });
 
-  it('serves R2 hits without waking containers, enforces Worker 429 rate limits, and honors mac/cloud FPS defaults', async () => {
+  it('serves R2 hits without waking containers, enforces Worker 429 rate limits, enforces CORS allowlist, and honors mac/cloud FPS defaults (#7, #8, #85, #99)', async () => {
     await withMockEdgeCache(async edgeStore => {
-      const r2Key = buildDirectorCacheKey({ replayId: 'R2HIT99', durationSec: 30, fps: 30 });
+      const r2Req = { ...SAMPLE_REQUEST, replayId: 'R2HIT99', durationSec: 30 as const };
+      const r2Key = buildDirectorCacheKey({
+        replayId: 'R2HIT99',
+        contentHash: directorJobsMod.computeDirectorContentHash(r2Req),
+        durationSec: 30,
+        fps: 30,
+      });
       const mp4Bytes = makeFakeMp4Bytes('ftyp');
       const r2Objects = new Map<string, Uint8Array<ArrayBuffer>>([[r2Key, mp4Bytes]]);
       let containerCalls = 0;
 
       const mockEnv = {
+        CLIP_RENDERER_SECRET: TEST_SECRET,
         DIRECTOR_BUCKET: {
           head: async (key: string) => (r2Objects.has(key) ? { size: r2Objects.get(key)!.byteLength } : null),
           get: async (key: string) => { const buf = r2Objects.get(key); return buf ? { body: new Blob([buf]).stream(), size: buf.byteLength, httpMetadata: { contentType: 'video/mp4' }, customMetadata: { durationSec: '30', fps: '30' } } : null; },
@@ -344,7 +391,7 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       const waitTasks: Promise<unknown>[] = [];
       const ctx = { waitUntil: (p: Promise<unknown>) => waitTasks.push(p) };
 
-      const r2Post = await workerMod.default.fetch(postJobReq({ ...SAMPLE_REQUEST, replayId: 'R2HIT99', durationSec: 30 }, '10.0.0.1'), mockEnv, ctx);
+      const r2Post = await workerMod.default.fetch(postJobReq(r2Req, '10.0.0.1'), mockEnv, ctx);
       const r2Json = (await r2Post.json()) as { job: DirectorJobStatus; videoUrl: string };
       expect([r2Post.status, r2Post.headers.get('X-Director-Cache'), r2Json.job.cacheHit, containerCalls]).toEqual([200, 'R2-HIT', true, 0]);
 
@@ -357,13 +404,32 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       expect(blockedRes.status).toBe(429);
       expect(Number(blockedRes.headers.get('Retry-After'))).toBeGreaterThan(0);
 
+      // #26: Oversized body >2MB returns 413
+      const hugeRes = await workerMod.default.fetch(
+        new Request('https://clip.example/director/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Clip-Renderer-Secret': TEST_SECRET, 'CF-Connecting-IP': '10.0.0.5' },
+          body: JSON.stringify({ replayBundle: { recordingJson: 'a'.repeat(2 * 1024 * 1024 + 128), saveSnapshotJson: '{}' } }),
+        }),
+        mockEnv,
+        ctx,
+      );
+      expect(hugeRes.status).toBe(413);
+
       const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-dir-fps-'));
       try {
         const noopPipeline = async ({ outPath }: { outPath: string }) => { fs.writeFileSync(outPath, Buffer.from(mp4Bytes)); return { actualDurationMs: 30_000, renderMs: 50 }; };
-        const macMgr = directorJobsMod.createDirectorJobManager({ mode: 'mac', cacheDir: tmpCache, runPipeline: noopPipeline });
+        const macMgr = directorJobsMod.createDirectorJobManager({ mode: 'mac', cacheDir: tmpCache, maxDiskCacheEntries: 2, runPipeline: noopPipeline });
         const macJob = macMgr.createJob({ ...SAMPLE_REQUEST, replayId: 'MACFPS1', durationSec: 30 }).body.job as DirectorJobStatus;
         expect([macJob.fps, macJob.jobId.startsWith('mac-')]).toEqual([60, true]);
         await macMgr.waitForIdle();
+
+        // #99: Disk cache eviction keeps <= maxDiskCacheEntries .mp4 files on disk
+        macMgr.createJob({ ...SAMPLE_REQUEST, replayId: 'MACFPS2', durationSec: 30 });
+        await macMgr.waitForIdle();
+        macMgr.createJob({ ...SAMPLE_REQUEST, replayId: 'MACFPS3', durationSec: 30 });
+        await macMgr.waitForIdle();
+        expect(fs.readdirSync(tmpCache).filter(f => f.endsWith('.mp4')).length).toBeLessThanOrEqual(2);
 
         const cfMgr = directorJobsMod.createDirectorJobManager({ mode: 'cloudflare', cacheDir: tmpCache, runPipeline: noopPipeline });
         const cfJob = cfMgr.createJob({ ...SAMPLE_REQUEST, replayId: 'CFFPS60', durationSec: 30 }, { queryFps: '60', shardPrefix: 's2' }).body.job as DirectorJobStatus;
@@ -390,17 +456,25 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       const localHit = await workerMod.default.fetch(postJobReq(localReq, '10.0.0.9'), mockEnv, ctx);
       expect([localHit.status, localHit.headers.get('X-Director-Cache')]).toEqual([200, 'R2-HIT']);
 
-      // Unreachable Mac tunnel on GET job status returns CORS-safe 502 JSON instead of throwing
+      // Unreachable Mac tunnel on GET job status returns CORS-allowlisted 502 JSON instead of wildcard '*' (#85)
       const prevFetch = globalThis.fetch;
       globalThis.fetch = jest.fn(async () => { throw new Error('connect ECONNREFUSED'); }) as unknown as typeof fetch;
       try {
-        const macDown = await workerMod.default.fetch(
-          new Request('https://clip.example/director/jobs/mac-deadbeef0000'),
+        const macDownAllowed = await workerMod.default.fetch(
+          new Request('https://clip.example/director/jobs/mac-deadbeef0000', { headers: { Origin: 'https://trioevo.com' } }),
           { ...mockEnv, MAC_TUNNEL_URL: 'https://mac.invalid' },
           ctx,
         );
-        expect(macDown.status).toBe(502);
-        expect(macDown.headers.get('Access-Control-Allow-Origin')).toBe('*');
+        expect(macDownAllowed.status).toBe(502);
+        expect(macDownAllowed.headers.get('Access-Control-Allow-Origin')).toBe('https://trioevo.com');
+
+        const macDownEvil = await workerMod.default.fetch(
+          new Request('https://clip.example/director/jobs/mac-deadbeef0000', { headers: { Origin: 'https://evil.attacker.tld' } }),
+          { ...mockEnv, MAC_TUNNEL_URL: 'https://mac.invalid' },
+          ctx,
+        );
+        expect(macDownEvil.status).toBe(502);
+        expect(macDownEvil.headers.get('Access-Control-Allow-Origin')).toBeNull();
       } finally {
         globalThis.fetch = prevFetch;
       }

@@ -50,7 +50,7 @@ export const ASCENSION_DESCRIPTIONS: readonly string[] = [
   'Start with another −1 Max Heart (min 3).',
   'Elites and Bosses gain another +10% HP.',
   'Fight clocks shorten by another 4%.',
-  'STARFALL APEX — final Boss gauntlet (+15% Elite & Boss HP & faster parries).',
+  'STARFALL APEX — final gauntlet (+15% Elite & Boss HP & faster Parries).',
 ];
 
 export const ascensionModifiers = (level: number): AscensionModifiers => {

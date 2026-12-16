@@ -3,7 +3,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions,
+  ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions,
   View, type GestureResponderEvent, type LayoutChangeEvent,
 } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -32,7 +32,7 @@ import { playSelect } from '@/utils/sounds';
 import { DIRECTOR_DURATIONS, type DirectorDurationSec } from '@/director/protocol';
 import { renderAndDeliverServerClip } from '../clipRenderClient';
 import { resolveClipViewport, type ClipRenderFormat } from '../clipRenderProtocol';
-import { blobToDataUrl, downloadBlobWeb, tryWebShare } from '../delivery';
+import { blobToDataUrl, canDeliverVideoOnPlatform, downloadBlobWeb, tryWebShare } from '../delivery';
 import { formatDirectorStageLabel, renderAndDeliverDirectorsCut } from '../directorClient';
 import { buildHighlightReelFromFight, resolveClipPickSchedule, type HighlightMarker, type HighlightMarkerKind, type HighlightReelPlan } from '../highlightReel';
 import { safeDisplayNameForViewer } from '../moderation';
@@ -93,7 +93,7 @@ async function deliverPngBlob(blob: Blob, fileName: string): Promise<string> {
   return downloadBlobWeb(blob, fileName, 1000) ? `Saved ${fileName}!` : 'Card snapshot ready.';
 }
 
-type ExportJobState = { kind: 'clip' | 'director'; progress: number; stageLabel: string } | null;
+type ExportJobState = { kind: 'clip' | 'director'; progress: number; stageLabel: string; indeterminate?: boolean } | null;
 
 const TheaterBtn: React.FC<{
   testID: string; icon?: IconName; iconSize?: number; label?: string;
@@ -119,11 +119,20 @@ const TheaterBtn: React.FC<{
   );
 };
 
-const ExportProgressBar: React.FC<{ progress: number; director: boolean; fullMode?: boolean }> = ({ progress, director, fullMode }) => (
+const ExportProgressBar: React.FC<{ progress: number; director: boolean; indeterminate?: boolean; stageLabel?: string; fullMode?: boolean }> = ({
+  progress, director, indeterminate, stageLabel, fullMode,
+}) => (
   <View style={fullMode ? st.fullModeProgressWrap : st.recordProgressWrap} testID="replay-theater-recording-progress">
-    <View style={st.recordProgressTrack}>
-      <View style={[st.recordProgressFill, director && { backgroundColor: PAPER.teal }, { width: `${Math.max(6, Math.round(progress * 100))}%` }]} />
-    </View>
+    {indeterminate ? (
+      <View style={st.indeterminateRow} testID="replay-theater-indeterminate-progress">
+        <ActivityIndicator size="small" color={director ? PAPER.teal : PAPER.crimson} />
+        <Text style={st.indeterminateLabel} numberOfLines={1}>{stageLabel || 'Rendering 60 FPS video on server…'}</Text>
+      </View>
+    ) : (
+      <View style={st.recordProgressTrack}>
+        <View style={[st.recordProgressFill, director && { backgroundColor: PAPER.teal }, { width: `${Math.max(6, Math.round(progress * 100))}%` }]} />
+      </View>
+    )}
   </View>
 );
 
@@ -213,7 +222,6 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const reelStageRef = useRef<View | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const exportBusyRef = useRef(false);
-  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyIdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const autoStartedKeyRef = useRef<string | null>(null);
@@ -251,7 +259,6 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
   const clearTimers = useCallback(() => { timersRef.current.forEach(clearTimeout); timersRef.current = []; }, []);
   const stopRecorder = useCallback((cancelOnly: boolean) => {
-    if (progressTimerRef.current) { clearTimeout(progressTimerRef.current); progressTimerRef.current = null; }
     if (cancelOnly) exportAbortRef.current?.abort();
     exportAbortRef.current = null;
     exportBusyRef.current = false;
@@ -360,7 +367,8 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const actFadeStyle = useAnimatedStyle(() => ({ opacity: actOpacity.value }));
 
   const effectiveReplayBundle = effectivePlan?.replayBundle ?? replay?.replayBundle ?? null;
-  const canRenderServerVideo = Boolean(effectiveReplayBundle);
+  const isPlatformVideoSupported = canDeliverVideoOnPlatform();
+  const canRenderServerVideo = Boolean(effectiveReplayBundle) && isPlatformVideoSupported;
   const busyExporting = exportJob !== null;
   const recording = exportJob?.kind === 'clip';
   const directorExporting = exportJob?.kind === 'director';
@@ -368,12 +376,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   const runVideoExport = useCallback(async (
     kind: 'clip' | 'director', initialProgress: number, initialStageLabel: string,
     initialStatus: string, errorFallback: string, task: (signal?: AbortSignal) => Promise<HighlightVideoResult>,
+    indeterminate = false,
   ) => {
     if (exportBusyRef.current) return;
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     exportAbortRef.current = ctrl;
     exportBusyRef.current = true;
-    setExportJob({ kind, progress: initialProgress, stageLabel: initialStageLabel });
+    setExportJob({ kind, progress: initialProgress, stageLabel: initialStageLabel, indeterminate });
     setStatusNote(initialStatus);
     try {
       const result = await task(ctrl?.signal);
@@ -383,7 +392,6 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     } catch {
       setStatusNote(errorFallback);
     } finally {
-      if (progressTimerRef.current) { clearTimeout(progressTimerRef.current); progressTimerRef.current = null; }
       exportAbortRef.current = null;
       exportBusyRef.current = false;
       setExportJob(null);
@@ -407,26 +415,21 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
   const exportServerClip = useCallback(async (formatOverride?: ClipRenderFormat) => {
     const base = buildBaseExportPayload();
-    if (!effectivePlan || !base) return;
+    if (!effectivePlan || !base || !canDeliverVideoOnPlatform()) return;
     const chosenFormat = formatOverride ?? clipFormat;
     const vp = resolveClipViewport({ format: chosenFormat, viewportWidth: Math.round(winW), viewportHeight: Math.round(winH), fps: 60 });
-    let step = 0;
-    const tick = () => {
-      if (!exportBusyRef.current) return;
-      const pct = Math.min(0.9, 0.12 + ++step * 0.08);
-      setExportJob(prev => (prev?.kind === 'clip' ? { ...prev, progress: pct } : prev));
-      if (pct < 0.9) progressTimerRef.current = setTimeout(tick, 1100);
-    };
-    progressTimerRef.current = setTimeout(tick, 900);
+    const stageText = chosenFormat === 'match'
+      ? `Rendering 60 FPS HD clip (${vp.outputWidth}×${vp.outputHeight} Match Screen)…`
+      : 'Rendering 60 FPS HD clip (9:16 Reels / TikTok)…';
 
     await runVideoExport(
-      'clip', 0.12, '',
-      chosenFormat === 'match' ? `Rendering 60 FPS HD clip (${vp.outputWidth}×${vp.outputHeight} Match Screen)…` : 'Rendering 60 FPS HD clip (9:16 Reels / TikTok)…',
+      'clip', 0, stageText, stageText,
       'Could not render 60 FPS clip right now — try Share Link instead.',
       signal => renderAndDeliverServerClip(
         { ...base, displayName: effectivePlan.displayName, format: chosenFormat, viewportWidth: Math.round(winW), viewportHeight: Math.round(winH), fps: 60 },
         { serverBaseUrl, fileBaseName: `trioevo-highlight-${base.replayId ?? effectivePlan.build.levelId ?? effectivePlan.mode}`, signal },
       ),
+      true,
     );
   }, [effectivePlan, buildBaseExportPayload, clipFormat, winW, winH, serverBaseUrl, runVideoExport]);
 
@@ -893,7 +896,14 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     </View>
 
                     <View style={st.highlightsChrome} onLayout={onChromeLayout('ctrl')}>
-                      {exportJob && <ExportProgressBar progress={exportJob.progress} director={directorExporting} />}
+                      {exportJob && (
+                        <ExportProgressBar
+                          progress={exportJob.progress}
+                          director={directorExporting}
+                          indeterminate={exportJob.indeterminate}
+                          stageLabel={exportJob.stageLabel}
+                        />
+                      )}
 
                       <View style={st.reelControlsRow}>
                         {effectivePlan.clips.length > 0 && (
@@ -927,8 +937,9 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                         </View>
                       ) : (
                         <Text style={st.capabilityNote} testID="replay-theater-capability-note">
-                          Full 60 FPS video export requires a recorded fight tape — share the interactive replay link
-                          {capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}
+                          {effectiveReplayBundle && !isPlatformVideoSupported
+                            ? "60 FPS & Director's Cut MP4 downloads are available on Web — tap Share Link to share this replay!"
+                            : `Full 60 FPS video export requires a recorded fight tape — share the interactive replay link${capability.canCaptureDomPng ? ' or save a Card PNG instead.' : ' instead.'}`}
                         </Text>
                       )}
                     </View>
@@ -1052,6 +1063,8 @@ const st = StyleSheet.create({
   recordProgressWrap: { alignSelf: 'stretch', paddingHorizontal: 12, paddingBottom: 6 },
   recordProgressTrack: { height: 6, borderRadius: 3, backgroundColor: PAPER.kraftLight, borderWidth: 1, borderColor: PAPER.kraftDark, overflow: 'hidden' },
   recordProgressFill: { height: '100%', backgroundColor: PAPER.crimson },
+  indeterminateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 2 },
+  indeterminateLabel: { fontSize: 11, fontWeight: '800', color: PAPER.ink, flexShrink: 1 },
   fullModeProgressWrap: { alignSelf: 'stretch', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: PAPER.creamDeep, borderTopWidth: 1, borderColor: PAPER.kraftLight },
   reelControlsRow: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 7, backgroundColor: PAPER.creamDeep, borderTopWidth: 1.5, borderColor: PAPER.kraftDark },
   capabilityNote: { alignSelf: 'stretch', paddingHorizontal: 12, paddingBottom: 6, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center', backgroundColor: PAPER.creamDeep },

@@ -3,7 +3,7 @@
  * damage story, unlocks, bounties, and sticky footer CTAs (choreography in ResultsMotion.tsx).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { ScrollView, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
@@ -19,6 +19,7 @@ import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercr
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { formatCoins } from '@/utils/currency';
 import { storage } from '@/utils/storage';
@@ -154,6 +155,7 @@ const RewardsClaimCta: React.FC<{
 }> = ({ title, subtitle, hasMapKey, reduced, onPress }) => {
   const appActive = useAppActive();
   const osReduced = useReducedMotion();
+  const textScale = useTextScale();
   const shouldAnimate = appActive && !reduced && !osReduced;
   const pulse = useSharedValue(0);
   const arrowX = useSharedValue(0);
@@ -204,7 +206,7 @@ const RewardsClaimCta: React.FC<{
     <View style={st.rewardsCtaShell}>
       <View testID="results-claim-rewards-pill" style={st.rewardsTapPill} pointerEvents="none">
         <CraftIcon name="sparkles" size={12} />
-        <Text style={st.rewardsTapPillText}>TAP TO OPEN!</Text>
+        <Text style={[st.rewardsTapPillText, { fontSize: scaleText(11, textScale) }]}>TAP TO OPEN!</Text>
       </View>
       <View style={st.rewardsCtaPulseWrap}>
         <Animated.View pointerEvents="none" style={[st.rewardsHalo, haloStyle]} />
@@ -229,8 +231,8 @@ const RewardsClaimCta: React.FC<{
             <CraftIcon name={hasMapKey ? 'key' : 'chest'} size={25} sticker />
           </View>
           <View style={[bs.flex1, { zIndex: 2 }]}>
-            <Text style={st.rewardsLabel}>{title}</Text>
-            <Text style={st.rewardsCtaSub}>{subtitle}</Text>
+            <Text style={[st.rewardsLabel, { fontSize: scaleText(15, textScale) }]}>{title}</Text>
+            <Text style={[st.rewardsCtaSub, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.32) }]}>{subtitle}</Text>
           </View>
           <Animated.View testID="results-claim-rewards-arrow" style={[st.rewardsArrowPill, arrowStyle]}>
             <Text style={st.rewardsArrowGlyph}>→</Text>
@@ -250,6 +252,9 @@ const LevelResults: React.FC<Props> = ({
   coopComparison = null, coopBreakdowns, coopRoomCode = null, coopIsHost = false, coopPartySize = 1,
 }) => {
   const colorblind = useColorblind();
+  const textScale = useTextScale();
+  const resultsScrollRef = useRef<ScrollView | null>(null);
+  const damageStoryYRef = useRef(0);
   const [replayOpen, setReplayOpen] = useState(false);
   const [skipAnim, setSkipAnim] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
@@ -516,9 +521,47 @@ const LevelResults: React.FC<Props> = ({
     </View>
   ) : null;
 
+  const pastLevel14 = practice || mainIndexOf(level) >= mainIndexOf(getLevel('1-4'));
+  const canOpenReplay = run.log.length > 1 && pastLevel14;
+  const canQuickShare = !practice && !isFirstTimeNoGear;
+  const showPendingReviewBar = hasPendingRewards && (showDamageStory || canOpenReplay || canQuickShare);
+  const handleJumpToDamageStory = useCallback(() => {
+    sfx('click');
+    onUserInspecting?.();
+    resultsScrollRef.current?.scrollTo({ y: Math.max(0, damageStoryYRef.current - 12), animated: !reduced });
+  }, [onUserInspecting, reduced]);
+  const handleOpenReplay = useCallback(() => {
+    sfx('click');
+    onUserInspecting?.();
+    onReplayOpened?.();
+    setReplayOpen(true);
+  }, [onUserInspecting, onReplayOpened]);
+
   const footerNode = hasPendingRewards ? (
     <>
       {coopSyncNode}
+      {showPendingReviewBar && (
+        <View style={st.pendingReviewRow} testID="results-pending-review-bar">
+          {showDamageStory && (
+            <TouchableOpacity testID="results-pending-damage" onPress={handleJumpToDamageStory} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Inspect Damage Story">
+              <CraftIcon name="swords" size={14} />
+              <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Damage</Text>
+            </TouchableOpacity>
+          )}
+          {canOpenReplay && (
+            <TouchableOpacity testID="results-pending-replay" onPress={handleOpenReplay} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Inspect Detailed Game Replay">
+              <Icon name="lorc/magnifying-glass" size={13} color={INK} noShadow />
+              <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Replay</Text>
+            </TouchableOpacity>
+          )}
+          {canQuickShare && (
+            <TouchableOpacity testID="results-pending-share" onPress={() => { onUserInspecting?.(); void handleShareRun(); }} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Share fight results">
+              <Icon name="lorc/trophy" size={13} color={INK} noShadow />
+              <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Share</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
       <RewardsClaimCta
         title={rewardsCtaTitle}
         subtitle={rewardsCtaSub}
@@ -538,28 +581,28 @@ const LevelResults: React.FC<Props> = ({
           leading={<View style={[st.ctaBadge, st.nextFoe]}><PaperSticker borderPx={1.5} showShadow={false}><EnemyAvatar enemy={nextFoe} size={32} mood="menacing" variant="closeup" animate={false} lightweight /></PaperSticker></View>}
           body={
             <>
-              <Text style={st.nextLabel} numberOfLines={2}>NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}</Text>
+              <Text style={[st.nextLabel, { fontSize: scaleText(14, textScale) }]} numberOfLines={2}>NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}</Text>
               {level.id === '1-1' && nextLevel.id === '1-2' ? (
-                <Text style={st.nextSub} numberOfLines={1}>Bring Blast Powder &amp; Snowball!</Text>
+                <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Bring Blast Powder &amp; Snowball!</Text>
               ) : nextIsNew ? (
-                <Text style={st.nextSub} numberOfLines={1}>New: {getMechanic(nextLevel.introduces).title}</Text>
+                <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>New: {getMechanic(nextLevel.introduces).title}</Text>
               ) : null}
             </>
           }
           trailing={<CraftIcon name="swords" size={22} sticker />}
         />
       ) : !inCoopParty || coopIsHost ? (
-        <StitchedButton testID="results-retry" variant="gold" size="md" fullWidth label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} onPress={handleRetryPress} />
+        <StitchedButton testID="results-retry" variant="gold" size="md" fullWidth label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} textStyle={{ fontSize: scaleText(15, textScale) }} onPress={handleRetryPress} />
       ) : null}
       <View style={st.footerRow}>
         {(!inCoopParty || coopIsHost) && canGoOn && level.id !== '1-1' && (
-          <StitchedButton testID="results-retry" variant="cream" size="sm" fullWidth label={stageMastered ? 'Replay' : 'Try Again'} icon="lorc/cycle" onPress={handleRetryPress} style={{ flex: 1 }} />
+          <StitchedButton testID="results-retry" variant="cream" size="sm" fullWidth label={stageMastered ? 'Replay' : 'Try Again'} icon="lorc/cycle" textStyle={{ fontSize: scaleText(12.5, textScale) }} onPress={handleRetryPress} style={{ flex: 1 }} />
         )}
-        {mapUnlocked && <StitchedButton testID="results-map" variant="cream" size="sm" fullWidth label="Map" icon="lorc/field" onPress={handleMapPress} style={{ flex: 1 }} />}
+        {mapUnlocked && <StitchedButton testID="results-map" variant="cream" size="sm" fullWidth label="Map" icon="lorc/field" textStyle={{ fontSize: scaleText(12.5, textScale) }} onPress={handleMapPress} style={{ flex: 1 }} />}
         {campUnlocked && (
           <StitchedButton testID="results-camp" variant="cream" size="sm" fullWidth accessibilityLabel="Camp" onPress={() => handleCampPress()} style={{ flex: 1 }}>
             <CraftIcon name="campfire" size={15} />
-            <Text numberOfLines={1} style={st.footerCampText}>Camp</Text>
+            <Text numberOfLines={1} style={[st.footerCampText, { fontSize: scaleText(12.5, textScale) }]}>Camp</Text>
           </StitchedButton>
         )}
       </View>
@@ -567,7 +610,6 @@ const LevelResults: React.FC<Props> = ({
   );
 
   const modalOverlayOpen = Boolean(highlightReelPlan || replayOpen);
-  const pastLevel14 = practice || mainIndexOf(level) >= mainIndexOf(getLevel('1-4'));
 
   return (
     <BattleResultsShell
@@ -575,6 +617,7 @@ const LevelResults: React.FC<Props> = ({
       cardMaxWidth={440}
       reduced={reduced || modalOverlayOpen}
       stampStars={won && !practice ? animStars : 0}
+      scrollRef={resultsScrollRef}
       onScrollBeginDrag={onUserInspecting}
       footer={footerNode}
       footerTestID="results-actions"
@@ -607,7 +650,7 @@ const LevelResults: React.FC<Props> = ({
         {!practice && <ResultStars stars={displayedStageStars} savedStars={savedStageStars} max={Math.max(1, stageMaxStars)} won={won} size={48} reduced={reduced} darkSocket />}
         {!practice && won && stageMaxStars > 0 && (
           <FadeAt at={missesShownMs(animStars)} reduced={reduced}>
-            <Text style={st.shards} testID="results-shards">
+            <Text style={[st.shards, { fontSize: scaleText(12, textScale) }]} testID="results-shards">
               {stageMastered
                 ? savedStageStars > 0 && newStarsEarned > 0 ? `+${newStarsEarned} new ★ banked · All ${stageMaxStars} ★ mastered!` : `All ${stageMaxStars} ★ mastered!`
                 : newStarsEarned > 0 ? `+${newStarsEarned} new ★ banked · Stage ${stageEarnedStars}/${stageMaxStars} ★` : `Stage Stars: ${stageEarnedStars}/${stageMaxStars} ★`}
@@ -639,11 +682,11 @@ const LevelResults: React.FC<Props> = ({
             <PaperSurface tone="cream" stitched stitchInset={3} radius={RADIUS.module} borderColor={PAPER.goldDark} elevation="sm" contentStyle={st.claimUsernameCard}>
               <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
               <View style={bs.flex1}>
-                <Text style={st.claimUsernameTitle} numberOfLines={2}>Put your name on the leaderboard</Text>
-                <Text style={st.claimUsernameSub} numberOfLines={2}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
+                <Text style={[st.claimUsernameTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>Put your name on the leaderboard</Text>
+                <Text style={[st.claimUsernameSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
               </View>
               <TouchableOpacity testID="results-set-username-btn" onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.claimUsernameBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
-                <Text style={st.claimUsernameBtnText}>Set Name</Text>
+                <Text style={[st.claimUsernameBtnText, { fontSize: scaleText(11.5, textScale) }]}>Set Name</Text>
               </TouchableOpacity>
               <TouchableOpacity testID="results-dismiss-username-btn" onPress={() => { sfx('click'); setUsernameNudgeDismissed(true); }} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={st.claimUsernameDismiss} accessibilityRole="button" accessibilityLabel="Dismiss username suggestion">
                 <Icon name="lorc/cross-mark" size={13} color={PAPER.inkMuted} noShadow />
@@ -690,8 +733,8 @@ const LevelResults: React.FC<Props> = ({
             <View style={st.retryNudgeTop}>
               <CraftIcon name="star" size={22} sticker />
               <View style={bs.flex1}>
-                <Text style={st.retryNudgeTitle}>Want more Stars? You can retry anytime!</Text>
-                <Text style={st.retryNudgeBody}>Retries are free and every Challenge Star you earn is kept forever!</Text>
+                <Text style={[st.retryNudgeTitle, { fontSize: scaleText(12.5, textScale) }]}>Want more Stars? You can retry anytime!</Text>
+                <Text style={[st.retryNudgeBody, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>Retries are free and every Challenge Star you earn is kept forever!</Text>
               </View>
             </View>
             <StitchedButton testID="results-retry-nudge-btn" variant="cream" size="sm" fullWidth icon="lorc/cycle" label="Try Again for Extra ★" accessibilityLabel="Try again for extra stars" onPress={() => { sfx('confirm'); handleRetryPress(); }} />
@@ -711,18 +754,29 @@ const LevelResults: React.FC<Props> = ({
         )}
 
         {showDamageStory && (
-          <BattleDamageStory
-            story={inspectedCoopStory ?? damageStory}
-            weaponBuilds={inspectedCoopStory ? undefined : run.weaponBuilds}
-            equippedEvolutions={inspectedCoopStory ? undefined : run.equippedEvolutions}
-            unlockedEvolutionIds={inspectedCoopStory ? undefined : result.save.unlockedWeaponEvolutions}
-            defaultExpanded
-            startDelayMs={storyStartDelayMs}
-            active
-            reduced={reduced}
-            onInteract={onUserInspecting}
-          />
+          <View
+            style={st.stretch}
+            onLayout={e => { damageStoryYRef.current = e.nativeEvent.layout.y; }}
+          >
+            <BattleDamageStory
+              story={inspectedCoopStory ?? damageStory}
+              weaponBuilds={inspectedCoopStory ? undefined : run.weaponBuilds}
+              equippedEvolutions={inspectedCoopStory ? undefined : run.equippedEvolutions}
+              unlockedEvolutionIds={inspectedCoopStory ? undefined : result.save.unlockedWeaponEvolutions}
+              defaultExpanded
+              startDelayMs={storyStartDelayMs}
+              active
+              reduced={reduced}
+              onInteract={onUserInspecting}
+            />
+          </View>
         )}
+
+        {canOpenReplay && (
+          <StitchedButton testID="results-replay" label="Detailed Game View" variant="cream" icon="lorc/magnifying-glass" size="sm" fullWidth textStyle={{ fontSize: scaleText(12.5, textScale) }} onPress={handleOpenReplay} />
+        )}
+
+        {onRateFun && pastLevel14 && <RoundFunPrompt rating={funRating} tags={funTags} onChange={onRateFun} testIDPrefix="results-fun" />}
 
         {unlocksRevealed && slotUnlocks.map(su => (
           <View key={su.slotNumber} style={[st.bannerCard, st.goldCard, { gap: 8 }]} testID={`results-slot-unlock-${su.slotNumber}`}>
@@ -730,8 +784,8 @@ const LevelResults: React.FC<Props> = ({
             <View pointerEvents="none" style={st.ctaStitchGold} />
             <Icon name="lorc/belt-buckles" size={20} color={INK} />
             <View style={bs.flex1}>
-              <Text style={st.slotBannerTitle} numberOfLines={1}>{su.slotNumber === 4 ? '4TH' : '5TH'} WEAPON SLOT UNLOCKED!</Text>
-              <Text style={st.slotBannerSub} numberOfLines={2}>Carry {su.slotNumber} weapons into every fight for deeper Synergies.</Text>
+              <Text style={[st.slotBannerTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{su.slotNumber === 4 ? '4TH' : '5TH'} WEAPON SLOT UNLOCKED!</Text>
+              <Text style={[st.slotBannerSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>Carry {su.slotNumber} weapons into every fight for deeper Synergies.</Text>
             </View>
             <TouchableOpacity onPress={() => { sfx('click'); onCamp('armory'); }} style={st.slotBannerBtn} activeOpacity={0.85} accessibilityRole="button">
               <Text style={st.slotBannerBtnText}>Armory</Text>
@@ -796,12 +850,12 @@ const LevelResults: React.FC<Props> = ({
 
         {(showNumbers || practice || (hasAnyEvoUnlocked && run.evolutionsTriggered > 0)) && (
           <BattleStatsRow>
-            {showNumbers && <BattleStatTile testID="results-total-damage" icon="lorc/crossed-swords" craftIcon="swords" label="Total dmg" value={`${run.totalDamage}`} />}
+            {showNumbers && <BattleStatTile testID="results-total-damage" icon="lorc/crossed-swords" craftIcon="swords" label="Total damage" value={`${run.totalDamage}`} />}
             {(showNumbers || practice) && <BattleStatTile testID="results-sets" icon="lorc/checked-shield" craftIcon="shield" label="Matches" value={`${run.matches}`} />}
             {(showNumbers || practice) && <BattleStatTile testID="results-mistakes" icon="lorc/cross-mark" label="Mistakes" value={`${run.mistakes}`} />}
-            {peakBase > 0 && (showNumbers || practice) && <BattleStatTile testID="results-peak-base" icon="lorc/fist" label="Base hit" value={`${peakBase}`} hot={peakBase >= 20} />}
+            {peakBase > 0 && (showNumbers || practice) && <BattleStatTile testID="results-peak-base" icon="lorc/fist" label="Top Match" value={`${peakBase}`} hot={peakBase >= 20} />}
             {practice && run.matches > 0 && <BattleStatTile testID="results-per-set" icon="lorc/target-dummy" craftIcon="target" label="Per Match" value={`${Math.round(run.totalDamage / run.matches)}`} />}
-            {hasAnyEvoUnlocked && (run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && <BattleStatTile testID="results-evolutions" icon="lorc/crystal-shine" label="Evos" value={`${run.evolutionsTriggered}`} hot={run.evolutionsTriggered >= 2} />}
+            {hasAnyEvoUnlocked && (run.evolutionsTriggered > 0 || run.weaponEvolutions.length > 0) && <BattleStatTile testID="results-evolutions" icon="lorc/crystal-shine" label="Evolutions" value={`${run.evolutionsTriggered}`} hot={run.evolutionsTriggered >= 2} />}
           </BattleStatsRow>
         )}
 
@@ -880,8 +934,8 @@ const LevelResults: React.FC<Props> = ({
             <View pointerEvents="none" style={st.ctaStitchGold} />
             <CraftIcon name="trophy" size={24} sticker />
             <View style={[bs.flex1, { gap: 3 }]}>
-              <Text style={st.bossClearTitle}>{biome.name.toUpperCase()} BOSS DEFEATED!</Text>
-              <Text style={st.bossClearSub}>
+              <Text style={[st.bossClearTitle, { fontSize: scaleText(13, textScale) }]}>{biome.name.toUpperCase()} BOSS DEFEATED!</Text>
+              <Text style={[st.bossClearSub, { fontSize: scaleText(12, textScale) }]}>
                 {STORY_BOSS_CALLBACKS[level.id] ?? (nextLevel && nextUnlocked ? `The road to ${getBiome(nextLevel.biome).name} is open!` : 'Region complete!')}
               </Text>
               {isFinaleLevel(level) && onWatchEnding && !hasPendingRewards && (
@@ -897,15 +951,9 @@ const LevelResults: React.FC<Props> = ({
           <View style={[st.bannerCard, st.navyCard, { gap: 8 }]}>
             <View pointerEvents="none" style={st.darkCardStitch} />
             <Icon name="lorc/padlock" size={18} color={PAPER.goldLight} />
-            <Text style={st.biomeOpenText}>New region unlocked: {getBiome(newlyReachableBiome as LevelDef['biome']).name}!</Text>
+            <Text style={[st.biomeOpenText, { fontSize: scaleText(13, textScale) }]}>New region unlocked: {getBiome(newlyReachableBiome as LevelDef['biome']).name}!</Text>
           </View>
         )}
-
-        {run.log.length > 1 && pastLevel14 && (
-          <StitchedButton testID="results-replay" label="Detailed Game View" variant="cream" icon="lorc/magnifying-glass" size="sm" fullWidth onPress={() => { onUserInspecting?.(); onReplayOpened?.(); setReplayOpen(true); }} />
-        )}
-
-        {onRateFun && pastLevel14 && <RoundFunPrompt rating={funRating} tags={funTags} onChange={onRateFun} testIDPrefix="results-fun" />}
       </View>
     </BattleResultsShell>
   );
@@ -914,13 +962,13 @@ const LevelResults: React.FC<Props> = ({
 const st = StyleSheet.create({
   stretch: { alignSelf: 'stretch' },
   breakdownObjectiveBadge: { minWidth: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: '#E8F3EE', borderRadius: 7, borderWidth: 1, borderColor: '#8FBFAF', paddingHorizontal: 6, paddingVertical: 3, flexShrink: 0 },
-  breakdownObjectiveTag: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.4 },
+  breakdownObjectiveTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.tealDark, letterSpacing: 0.3 },
   breakdownStarPill: { minWidth: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2.5, backgroundColor: '#EFE6D5', borderRadius: 7, borderWidth: 1, borderColor: '#CBB89A', paddingHorizontal: 6, paddingVertical: 3, flexShrink: 0 },
   breakdownStarPillDone: { backgroundColor: '#FCE8A6', borderColor: PAPER.goldEdge },
   breakdownStarPillText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   breakdownStarPillTextDim: { color: PAPER.inkMuted },
   unlockSourceTag: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: 'rgba(255, 240, 178, 0.16)', borderRadius: 6, borderWidth: 1, borderColor: 'rgba(255, 224, 102, 0.4)', paddingHorizontal: 6, paddingVertical: 2, flexShrink: 0 },
-  unlockSourceTagText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: PAPER.goldLight },
+  unlockSourceTagText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: PAPER.goldLight },
   bountyCoinRow: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
   footerCampText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.ink },
   ctaTopRim: { position: 'absolute', top: 0, left: 0, right: 0, height: 1.5, backgroundColor: PAPER_RIM.light },
@@ -945,14 +993,14 @@ const st = StyleSheet.create({
   bountyCoinTag: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.goldLight, fontSize: 12, flexShrink: 0, fontVariant: ['tabular-nums'] },
   bountyRewardPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   bountyWeaponPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: PAPER.goldEdge, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: '100%' },
-  bountyWeaponPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: INK },
+  bountyWeaponPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK },
   bountyEvoPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#6D28D9', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, maxWidth: '100%' },
-  bountyEvoPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#F3E8FF' },
+  bountyEvoPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#F3E8FF' },
   newBountiesBanner: { gap: 8, backgroundColor: PAPER.teal, borderBottomWidth: 3.5, borderColor: PAPER.tealDark, borderBottomColor: '#113A34', paddingHorizontal: 11, paddingVertical: 9 },
   newBountiesTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: COLORS.canvasWhite },
-  newBountiesSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: '#DDF2EE' },
+  newBountiesSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: '#DDF2EE' },
   bountyHookBox: { paddingHorizontal: 10, paddingVertical: 9, gap: 6 },
-  bountyHookHeader: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: INK },
+  bountyHookHeader: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK },
   bountyHookRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0, paddingTop: 2 },
   bountyHookRowDivider: { borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#D6C4A6', paddingTop: 6 },
   bountyHookName: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK },
@@ -994,7 +1042,10 @@ const st = StyleSheet.create({
     paddingVertical: 2.5,
     ...PAPER_SHADOW.sm,
   },
-  rewardsTapPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.9, color: PAPER.goldLight },
+  rewardsTapPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.7, color: PAPER.goldLight },
+  pendingReviewRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', maxWidth: 440, width: '100%' },
+  pendingReviewBtn: { flex: 1, minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: PAPER.cream, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim, paddingHorizontal: 8, paddingVertical: 5, ...PAPER_SHADOW.sm },
+  pendingReviewText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK, flexShrink: 1 },
   rewardsCtaPulseWrap: { position: 'relative', alignSelf: 'stretch', width: '100%' },
   rewardsHalo: {
     position: 'absolute',

@@ -224,7 +224,6 @@ export const evaluateLevelChallenge = (
   run: RunState,
   ch: LevelChallengeDef
 ): EvaluatedLevelChallenge => {
-  const isGuidedIntro = run.level.mainObjective?.kind === 'guided_intro' || run.level.id === '1-1';
   if (ch.mode === 'toggle') {
     const active = !run.tailwindActive && Boolean(run.activeChallengeIds?.includes(ch.id));
     if (!active) {
@@ -264,18 +263,7 @@ export const evaluateLevelChallenge = (
     };
   }
 
-  // Always-on challenge
-  if (isGuidedIntro && run.status === 'won') {
-    return {
-      challenge: ch,
-      active: true,
-      met: true,
-      failed: false,
-      isPreservation: false,
-      statusText: 'DONE',
-      progressText: ch.description,
-    };
-  }
+  // Always-on challenge (always evaluates its actual objective condition — including 1-1 First Boom!)
   if (!ch.condition) {
     return {
       challenge: ch,

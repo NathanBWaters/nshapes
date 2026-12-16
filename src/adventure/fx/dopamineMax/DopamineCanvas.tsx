@@ -22,7 +22,7 @@ import { Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { EASE } from '@/utils/motion';
-import { fxMs } from '../clock';
+import { effectiveCanvasSlow, fxClock, fxMs, subscribeFxClock } from '../clock';
 import {
   createSeededRng,
   damageDistanceScale,
@@ -33,7 +33,7 @@ import {
   HOMING_FLIGHT_MIN_MS,
   MAX_HIGH_DAMAGE_TTL_MS,
 } from './particleEngine';
-import type { DopamineBurstPayload, DopamineCanvasProps, Point } from './types';
+import type { DopamineBurstPayload, DopamineCanvasProps, ParticleShape, Point } from './types';
 import { BURST_PATTERN_ID, computePatternLaunchInto, type LaunchOut } from './weaponPaths';
 
 export type { DopamineCanvasProps };
@@ -46,15 +46,82 @@ const MAX_NATIVE_BURSTS = 8;
 const IMPACT_BOX_HALF = 36;
 const IMPACT_BOX_SIZE = IMPACT_BOX_HALF * 2;
 
-const NATIVE_POOL_SIZE = 48;
+const NATIVE_POOL_SIZE = 64;
 /**
- * Flat SoA layout per pooled native particle (14 floats):
+ * Flat SoA layout per pooled native particle (17 floats):
  * 0: ageMs (-1 = dead), 1: ttlMs, 2: x, 3: y, 4: vx, 5: vy,
- * 6: gravity, 7: drag, 8: size, 9: rotRad, 10: spin, 11: phase, 12: bouncesLeft, 13: restitution
+ * 6: gravity, 7: drag, 8: size, 9: rotRad, 10: spin, 11: phase,
+ * 12: bouncesLeft, 13: restitution, 14: aspectX, 15: aspectY, 16: rotOffsetRad
  */
-const NATIVE_STRIDE = 14;
+const NATIVE_STRIDE = 17;
 const POOL_INDICES: readonly number[] = Array.from({ length: NATIVE_POOL_SIZE }, (_, i) => i);
 const NATIVE_LAUNCH_OUT: LaunchOut = { x: 0, y: 0, vx: 0, vy: 0, rotation: 0, spawnDelayMs: 0, swirlPull: 0, pathParam: 0 };
+
+export type NativeParticleShapeKind = 'orb' | 'diamond' | 'streak' | 'ribbon' | 'petal' | 'chip';
+
+export interface NativeParticleShapeProfile {
+  kind: NativeParticleShapeKind;
+  borderRadius: number;
+  aspectX: number;
+  aspectY: number;
+  rotOffsetRad: number;
+}
+
+const SHAPE_PROFILES: Record<NativeParticleShapeKind, NativeParticleShapeProfile> = {
+  orb: { kind: 'orb', borderRadius: 10, aspectX: 1, aspectY: 1, rotOffsetRad: 0 },
+  diamond: { kind: 'diamond', borderRadius: 2, aspectX: 0.94, aspectY: 0.94, rotOffsetRad: Math.PI * 0.25 },
+  streak: { kind: 'streak', borderRadius: 3, aspectX: 1.56, aspectY: 0.52, rotOffsetRad: 0 },
+  ribbon: { kind: 'ribbon', borderRadius: 2, aspectX: 1.38, aspectY: 0.62, rotOffsetRad: 0 },
+  petal: { kind: 'petal', borderRadius: 8, aspectX: 1.18, aspectY: 0.72, rotOffsetRad: 0 },
+  chip: { kind: 'chip', borderRadius: 4, aspectX: 1.08, aspectY: 0.86, rotOffsetRad: 0 },
+};
+
+const ORB_SHAPES = new Set<ParticleShape>([
+  'coin', 'bubble', 'heart', 'ember', 'smoke', 'eye-glint', 'tar-blob', 'seed-pod', 'soul-wisp', 'lens-ring',
+]);
+const DIAMOND_SHAPES = new Set<ParticleShape>([
+  'shard', 'prism-tri', 'star4', 'star8', 'snowflake', 'ice-crystal', 'shield-chip', 'card-suit',
+]);
+const STREAK_SHAPES = new Set<ParticleShape>([
+  'spark', 'lightning-seg', 'bolt-chevron', 'thorn', 'origami-dart', 'flame-tongue', 'spark-fuse',
+]);
+const RIBBON_SHAPES = new Set<ParticleShape>([
+  'confetti', 'ribbon-curl', 'feather', 'wave-arc', 'tag-pennant', 'stamp-ticket',
+]);
+const PETAL_SHAPES = new Set<ParticleShape>([
+  'petal', 'clover', 'crescent', 'broken-heart', 'mask-half',
+]);
+
+export const nativeShapeProfileFor = (shape: ParticleShape | undefined): NativeParticleShapeProfile => {
+  if (!shape) return SHAPE_PROFILES.chip;
+  if (ORB_SHAPES.has(shape)) return SHAPE_PROFILES.orb;
+  if (DIAMOND_SHAPES.has(shape)) return SHAPE_PROFILES.diamond;
+  if (STREAK_SHAPES.has(shape)) return SHAPE_PROFILES.streak;
+  if (RIBBON_SHAPES.has(shape)) return SHAPE_PROFILES.ribbon;
+  if (PETAL_SHAPES.has(shape)) return SHAPE_PROFILES.petal;
+  return SHAPE_PROFILES.chip;
+};
+
+/** Monotonic sleep deadline so a brief burst can never freeze an earlier longer-lived burst. */
+export const computeNextSleepDeadlineMs = (
+  currentDeadlineMs: number,
+  nowMs: number,
+  maxLifeMs: number,
+  clockSlow = 1,
+  padMs = 140,
+): number => {
+  const safeSlow = Number.isFinite(clockSlow) && clockSlow > 0 ? Math.max(1, Math.min(20, clockSlow)) : 1;
+  const candidate = nowMs + Math.ceil(Math.max(0, maxLifeMs) * safeSlow) + padMs;
+  return candidate > currentDeadlineMs ? candidate : currentDeadlineMs;
+};
+
+/** Pure bullet-time / slow-mo dt scaler for NativeParticleLoop (parity with Web `scaleCanvasFrameDtMs`). */
+export const scaleNativeFrameDtMs = (rawDtMs: number, clockSlow: number): number => {
+  'worklet';
+  const clamped = rawDtMs > 33 ? 33 : rawDtMs < 0 ? 0 : rawDtMs;
+  const slow = clockSlow > 0.1 ? (clockSlow < 20 ? clockSlow : 20) : 0.1;
+  return clamped / slow;
+};
 
 const starPoints = (cx: number, cy: number, outerR: number, innerR: number, spikes: number, phaseRad = 0): string => {
   const parts: string[] = [];
@@ -89,7 +156,8 @@ const NativePaperChip: React.FC<{
   index: number;
   poolBuf: SharedValue<number[]>;
   fillColor: string;
-}> = React.memo(({ index, poolBuf, fillColor }) => {
+  borderRadius: number;
+}> = React.memo(({ index, poolBuf, fillColor, borderRadius }) => {
   const base = index * NATIVE_STRIDE;
 
   const chipStyle = useAnimatedStyle(() => {
@@ -107,15 +175,18 @@ const NativePaperChip: React.FC<{
     const exit = t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
     const r = arr[base + 8] * enter * (0.45 + 0.55 * exit);
     const scale = r * 0.1;
+    const aspectX = arr[base + 14] || 1;
+    const aspectY = arr[base + 15] || 1;
+    const rotOffset = arr[base + 16] || 0;
     const flipY = 0.26 + 0.74 * Math.abs(Math.cos(arr[base + 11]));
     return {
       opacity: exit > 0 ? exit : 0,
       transform: [
         { translateX: arr[base + 2] - 10 },
         { translateY: arr[base + 3] - 10 },
-        { rotate: `${arr[base + 9]}rad` },
-        { scaleX: scale },
-        { scaleY: scale * flipY },
+        { rotate: `${arr[base + 9] + rotOffset}rad` },
+        { scaleX: scale * aspectX },
+        { scaleY: scale * aspectY * flipY },
       ],
     };
   });
@@ -123,7 +194,7 @@ const NativePaperChip: React.FC<{
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.paperChip, { backgroundColor: fillColor }, chipStyle]}
+      style={[styles.paperChip, { backgroundColor: fillColor, borderRadius }, chipStyle]}
     />
   );
 });
@@ -174,13 +245,35 @@ const NativeParticleLoop: React.FC<{
   poolAlive: SharedValue<number>;
   viewW: SharedValue<number>;
   viewH: SharedValue<number>;
-}> = React.memo(({ active, poolBuf, poolAlive, viewW, viewH }) => {
+  clockSlowSV: SharedValue<number>;
+  btTargetSV: SharedValue<number>;
+  btRampDurSV: SharedValue<number>;
+  btRampElapsedSV: SharedValue<number>;
+}> = React.memo(({ active, poolBuf, poolAlive, viewW, viewH, clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV }) => {
   useGuardedFrameCallback(
     frameInfo => {
       'worklet';
       if (poolAlive.value === 0) return;
       const rawDt = frameInfo.timeSincePreviousFrame ?? 16.67;
-      const dtMs = rawDt > 33 ? 33 : rawDt < 0 ? 0 : rawDt;
+      const clampedRealDt = rawDt > 33 ? 33 : rawDt < 0 ? 0 : rawDt;
+      if (clampedRealDt <= 0) return;
+
+      let btSlow = btTargetSV.value;
+      const rampDur = btRampDurSV.value;
+      if (btSlow > 1 && rampDur > 0) {
+        const elapsed = btRampElapsedSV.value + clampedRealDt;
+        btRampElapsedSV.value = elapsed;
+        if (elapsed < rampDur) {
+          const u = elapsed / rampDur;
+          const inv = 1 - u;
+          const eased = 1 - inv * inv * inv;
+          const targetSpeed = 1 / btSlow;
+          const blendedSpeed = 1 + (targetSpeed - 1) * eased;
+          const clampedSpeed = blendedSpeed < targetSpeed ? targetSpeed : blendedSpeed > 1 ? 1 : blendedSpeed;
+          btSlow = 1 / clampedSpeed;
+        }
+      }
+      const dtMs = scaleNativeFrameDtMs(clampedRealDt, clockSlowSV.value * btSlow);
       if (dtMs <= 0) return;
       const dtSec = dtMs * 0.001;
       const vw = viewW.value;
@@ -255,13 +348,32 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
   const poolAlive = useSharedValue(0);
   const viewW = useSharedValue(width);
   const viewH = useSharedValue(height);
-  const [chipColors, setChipColors] = useState<string[]>(() => new Array<string>(NATIVE_POOL_SIZE).fill('#F59E0B'));
-  const chipColorsRef = useRef<string[]>(chipColors);
+  const clockSlowSV = useSharedValue(fxClock.slow);
+  const btTargetSV = useSharedValue(fxClock.bulletTime);
+  const btRampDurSV = useSharedValue(fxClock.bulletTimeRamp?.durationMs ?? 0);
+  const btRampElapsedSV = useSharedValue(0);
+  const [chipVisuals, setChipVisuals] = useState<{ colors: string[]; radii: number[] }>(() => ({
+    colors: new Array<string>(NATIVE_POOL_SIZE).fill('#F59E0B'),
+    radii: new Array<number>(NATIVE_POOL_SIZE).fill(4),
+  }));
+  const chipVisualsRef = useRef(chipVisuals);
   const [hasLiveParticles, setHasLiveParticles] = useState(false);
 
   const seenIdsRef = useRef<Set<string>>(new Set());
   const writeCursorRef = useRef(0);
   const sleepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sleepUntilRef = useRef(0);
+
+  useEffect(() => {
+    const syncClock = () => {
+      clockSlowSV.value = fxClock.slow;
+      btTargetSV.value = fxClock.bulletTime;
+      btRampDurSV.value = fxClock.bulletTimeRamp?.durationMs ?? 0;
+      btRampElapsedSV.value = 0;
+    };
+    syncClock();
+    return subscribeFxClock(syncClock);
+  }, [clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV]);
 
   useEffect(() => {
     viewW.value = width;
@@ -272,6 +384,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
     if (!canRun) {
       poolAlive.value = 0;
       setHasLiveParticles(false);
+      sleepUntilRef.current = 0;
       if (sleepTimerRef.current) { clearTimeout(sleepTimerRef.current); sleepTimerRef.current = null; }
       return;
     }
@@ -288,7 +401,8 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
     if (seen.size > 300) seenIdsRef.current = new Set(bursts.map(b => b.id));
     if (fresh.length === 0) return;
 
-    const nextColors = chipColorsRef.current.slice();
+    const nextColors = chipVisualsRef.current.colors.slice();
+    const nextRadii = chipVisualsRef.current.radii.slice();
     const spawned: number[] = [];
     let maxLifeMs = 0;
 
@@ -302,6 +416,8 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
       const distMult = damageDistanceScale(simDmg);
       const ttlMult = damageTtlScale(simDmg);
       const pal = spec.palette && spec.palette.length > 0 ? spec.palette : [burst.profile.primaryColor, burst.profile.secondaryColor];
+      const primaryShape = nativeShapeProfileFor(spec.primary);
+      const secondaryShape = nativeShapeProfileFor(spec.secondary ?? spec.primary);
       const bounceOn = Boolean(burst.edgeBounce ?? edgeBounce);
       const bounces = bounceOn ? (simDmg > 100000 ? 5 : 2) : 0;
       const rest = spec.restitution ?? 0.78;
@@ -326,7 +442,9 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
           k, perBurst, 0, pathParamBias, rng, NATIVE_LAUNCH_OUT,
         );
 
+        const shapeProf = k % 3 === 0 ? secondaryShape : primaryShape;
         nextColors[slotIdx] = pal[k % pal.length];
+        nextRadii[slotIdx] = shapeProf.borderRadius;
         spawned.push(
           slotIdx, 0, ttlMs,
           NATIVE_LAUNCH_OUT.x, NATIVE_LAUNCH_OUT.y,
@@ -334,18 +452,21 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
           spec.gravity, spec.drag ?? 0.94, size,
           NATIVE_LAUNCH_OUT.rotation, (rng() * 2 - 1) * (spec.spinSpeed ?? 7.5),
           rng() * Math.PI * 2, bounces, rest,
+          shapeProf.aspectX, shapeProf.aspectY, shapeProf.rotOffsetRad,
         );
       }
     }
 
     if (spawned.length > 0) {
-      chipColorsRef.current = nextColors;
-      setChipColors(nextColors);
+      const nextVisuals = { colors: nextColors, radii: nextRadii };
+      chipVisualsRef.current = nextVisuals;
+      setChipVisuals(nextVisuals);
       setHasLiveParticles(true);
       poolAlive.value = 1;
       poolBuf.modify(arr => {
         'worklet';
-        for (let p = 0; p < spawned.length; p += 15) {
+        const stridePlusSlot = NATIVE_STRIDE + 1;
+        for (let p = 0; p < spawned.length; p += stridePlusSlot) {
           const base = spawned[p] * NATIVE_STRIDE;
           arr[base] = spawned[p + 1];
           arr[base + 1] = spawned[p + 2];
@@ -361,14 +482,35 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
           arr[base + 11] = spawned[p + 12];
           arr[base + 12] = spawned[p + 13];
           arr[base + 13] = spawned[p + 14];
+          arr[base + 14] = spawned[p + 15];
+          arr[base + 15] = spawned[p + 16];
+          arr[base + 16] = spawned[p + 17];
         }
         return arr;
       });
+      const now = Date.now();
+      const nextDeadline = computeNextSleepDeadlineMs(sleepUntilRef.current, now, maxLifeMs, effectiveCanvasSlow());
+      sleepUntilRef.current = nextDeadline;
       if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
-      sleepTimerRef.current = setTimeout(() => {
-        setHasLiveParticles(false);
-        sleepTimerRef.current = null;
-      }, maxLifeMs + 120);
+      const scheduleSleep = (delayMs: number) => {
+        sleepTimerRef.current = setTimeout(() => {
+          const rem = sleepUntilRef.current - Date.now();
+          if (rem > 20) {
+            scheduleSleep(rem);
+            return;
+          }
+          // Under bullet-time or slow-mo, live particles may still be ticking — re-check rather than freezing mid-air
+          if (poolAlive.value > 0 && effectiveCanvasSlow() > 1.05) {
+            sleepUntilRef.current = Date.now() + 240;
+            scheduleSleep(240);
+            return;
+          }
+          sleepUntilRef.current = 0;
+          setHasLiveParticles(false);
+          sleepTimerRef.current = null;
+        }, Math.max(40, delayMs));
+      };
+      scheduleSleep(nextDeadline - now);
     }
   }, [bursts, canRun, edgeBounce, poolAlive, poolBuf]);
 
@@ -402,10 +544,26 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
   return (
     <View testID="dopamine-max-canvas" pointerEvents="none" style={[styles.overlay, { width, height }]}>
       {shouldTick && (
-        <NativeParticleLoop active={shouldTick} poolBuf={poolBuf} poolAlive={poolAlive} viewW={viewW} viewH={viewH} />
+        <NativeParticleLoop
+          active={shouldTick}
+          poolBuf={poolBuf}
+          poolAlive={poolAlive}
+          viewW={viewW}
+          viewH={viewH}
+          clockSlowSV={clockSlowSV}
+          btTargetSV={btTargetSV}
+          btRampDurSV={btRampDurSV}
+          btRampElapsedSV={btRampElapsedSV}
+        />
       )}
       {POOL_INDICES.map(idx => (
-        <NativePaperChip key={idx} index={idx} poolBuf={poolBuf} fillColor={chipColors[idx]} />
+        <NativePaperChip
+          key={idx}
+          index={idx}
+          poolBuf={poolBuf}
+          fillColor={chipVisuals.colors[idx]}
+          borderRadius={chipVisuals.radii[idx]}
+        />
       ))}
       {impactBursts.map(ib => (
         <NativeEnemyImpactLayer key={`imp-${ib.id}`} target={ib.target} delayMs={ib.delayMs} />

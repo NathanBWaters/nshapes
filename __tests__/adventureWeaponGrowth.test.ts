@@ -351,15 +351,15 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     }
   });
 
-  it('Crystal Orb L1 Workshop tuning grants guaranteed whole-unit starting hints without random fight-start rounding ([GP-19])', () => {
+  it('Crystal Orb L1 Workshop tuning grants guaranteed +1/tier whole-unit starting hints without +0 dead tiers or random fight-start rounding ([GP-19])', () => {
     const base = armoryBaseWeapon('crystal-orb')!;
     const lv1T4 = getArmoryWeapon('crystal-orb', { 'crystal-orb': { level: 1, tuning: { maxHints: 4 } } })!;
-    expect([lv1T4.effects.maxHints, lv1T4.effects.hints, base.effects.maxHints]).toEqual([4, 4, 2]);
+    expect([lv1T4.effects.maxHints, lv1T4.effects.hints, base.effects.maxHints]).toEqual([6, 6, 2]);
     const save = { ...createMaxedSave(), charms: ['crystal-orb'], upgrades: {}, weaponTuning: { 'crystal-orb': { maxHints: 4 } } };
     const lv1Build = { 'crystal-orb': { level: 1, tuning: { maxHints: 4 } } };
     const f = new Set(['hearts', 'gear', 'hints'] as const);
-    expect(startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, f, () => 0.1, { weaponBuilds: lv1Build }).stats.hints).toBe(4);
-    expect(startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, f, () => 0.9, { weaponBuilds: lv1Build }).stats.hints).toBe(4);
+    expect(startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, f, () => 0.1, { weaponBuilds: lv1Build }).stats.hints).toBe(6);
+    expect(startingLoadout(testLevel({ rules: { startingHints: 0 } }), save, f, () => 0.9, { weaponBuilds: lv1Build }).stats.hints).toBe(6);
   });
 
   it('Life Link grants a wave mistake shield, scales maxHealth, and fires Life Pulse on every 4th Set at full hearts', () => {

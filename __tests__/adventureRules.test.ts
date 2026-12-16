@@ -8,7 +8,6 @@ import { BASE_RULES } from '@/adventure/data/rules';
 import { challengeProgress, describeChallenge } from '@/adventure/engine/challenges';
 import { SNARE_DEFUSE_DAMAGE, snareTarget } from '@/adventure/engine/fight';
 import { BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE } from '@/adventure/engine/hazards';
-import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { getLevel } from '@/adventure/data/levels';
 import { createNewSave } from '@/adventure/progress';
@@ -277,7 +276,7 @@ describe('rule interpreter', () => {
     expect(after.nextSetMultiplier).toBe(2);
     expect(after.combo).toBe(3);
     const { next, dmg } = damageOf(after);
-    expect(dmg).toBe((6 + 9) * 2 * 4);
+    expect(dmg).toBe((6 + 15) * 2 * 4);
     expect(next.nextSetMultiplier).toBe(1);
   });
 });
@@ -295,7 +294,7 @@ describe('per-weapon timed evolutions in combat', () => {
     unlockedWeaponEvolutions: [napalm.id], equippedEvolutions: { 'blast-powder': napalm.id },
   };
 
-  it('arms one evolution tracker per equipped weapon with an unlocked evolution and extends duration via Evolution Lab', () => {
+  it('arms one evolution tracker per equipped weapon with an unlocked evolution and lowers overchargeTarget via Evolution Lab', () => {
     const s = startFight({ save: armedSave, features: ['hearts', 'gear', 'evolutions'] });
     expect(s.weaponEvolutions.map(t => t.evoId)).toEqual([evoA.id, evoB.id]);
     expect(startFight({ save: { ...armedSave, unlockedWeaponEvolutions: [], equippedEvolutions: {} } }).weaponEvolutions).toEqual([]);
@@ -303,7 +302,8 @@ describe('per-weapon timed evolutions in combat', () => {
       startFight({ save: { ...armedSave, upgrades: { evolution_lab: 3 } }, features: ['hearts', 'gear', 'evolutions'] }),
       { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' },
     );
-    expect(withLab.weaponEvolutions[0].durationMs).toBe(evoA.durationMs + 3 * EVOLUTION_CHASSIS.labDurationMsPerTier);
+    expect(withLab.weaponEvolutions[0].durationMs).toBe(evoA.durationMs);
+    expect(withLab.weaponEvolutions[0].overchargeTarget).toBe(1);
   });
 
   it('does not fire post-mortem evolution ignition after the final foe is already defeated by the Set', () => {

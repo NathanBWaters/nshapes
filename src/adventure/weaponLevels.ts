@@ -3,10 +3,11 @@
  *
  * - LEVEL is derived purely from save progress so re-granting rewards on load
  *   can never count one twice:
- *     - Campaign weapons (48): every earned reward (star or bounty) naming the
- *       weapon is one copy found; the first unlocks Lv 1 and each extra is +1.
- *     - Bounty-Exclusive weapons (16): unlock at Lv 1, gain +1 per completed
- *       own weapon bounty (T1/T2/T3 -> Lv 2/3/4), and +1 on clearing 5-5 (Lv 5).
+ *     - Campaign weapons (51): every earned reward (stage clear, challenge bonus, or
+ *       bounty) naming the weapon is one copy found; the first unlocks Lv 1 and each extra is +1.
+ *     - Bounty-Exclusive weapons (18): unlock at Lv 1, gain +1 per completed
+ *       own weapon bounty (T1/T2/T3 -> Lv 2/3/4), and +1 on clearing any World 5 Overlord
+ *       (5-5, 5-5B, or 5-5C -> Lv 5).
  *     - Legacy rare/epic copies (`save.legacyWeaponTiers`) act as a level floor.
  * - TUNING is bought at the Workshop per number (`save.weaponTuning`).
  *
@@ -26,7 +27,7 @@ import {
   type WeaponBuilds,
 } from './data/weaponStats';
 
-/** Campaign finale stage that grants the final Lv 5 step for Bounty-Exclusive weapons. */
+/** Headline World 5 finale stage ID; clearing any World 5 Overlord (5-5, 5-5B, or 5-5C) grants Lv 5 for Bounty-Exclusive weapons. */
 export const BOUNTY_EXCLUSIVE_CAPSTONE_LEVEL = '5-5';
 
 /** True when `save` has cleared `levelId` (Main Objective completed or legacy `stars >= 1`). */
@@ -45,7 +46,7 @@ const rewardsEarned = (save: AdventureSave, id: string): number =>
           : s.via === 'bounty' && save.completedBounties.includes(s.bounty.id)
   ).length;
 
-/** Level-ups above Lv 1 earned for one of the 16 Bounty-Exclusive weapons. */
+/** Level-ups above Lv 1 earned for one of the 18 Bounty-Exclusive weapons. */
 const bountyExclusiveLevelSteps = (save: AdventureSave, id: string): number => {
   const ownCompleted = getWeaponBounties(id).filter(b => save.completedBounties.includes(b.id)).length;
   const capstone = FINALE_LEVEL_IDS.some(lvlId => hasCleared(save, lvlId)) ? 1 : 0;
@@ -53,7 +54,7 @@ const bountyExclusiveLevelSteps = (save: AdventureSave, id: string): number => {
   return ownCompleted + capstone + extraCopies;
 };
 
-/** The weapon's level (1-5): derived from copies / own bounties + 5-5, never below an old save's floor. */
+/** The weapon's level (1-5): derived from copies / own bounties + World 5 Overlord clear, never below an old save's floor. */
 export const weaponLevel = (save: AdventureSave, id: string): number => {
   const steps = isBountyExclusiveWeapon(id)
     ? bountyExclusiveLevelSteps(save, id)

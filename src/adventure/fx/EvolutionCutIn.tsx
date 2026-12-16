@@ -27,6 +27,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { triggerEvolutionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
+import { registerInfiniteAnimation } from '@/utils/perfWatchdog';
 import { EvoRichText } from '../components/EvoRichText';
 import { evolutionConditionShort } from '../data/evolutions';
 import type { WeaponEvolutionDef } from '../types';
@@ -57,9 +58,10 @@ const SpeedLine: React.FC<{ span: number; top: `${number}%`; width: number; heig
   const x = useSharedValue(0);
   useEffect(() => {
     if (!appActive || reducedMotion) { cancelAnimation(x); return; }
+    const unreg = registerInfiniteAnimation('EvolutionCutIn.speedLine');
     x.value = 0;
     x.value = withDelay(fxMs(delay), withRepeat(withTiming(1, { duration: fxMs(ms), easing: EASE.linear }), -1));
-    return () => cancelAnimation(x);
+    return () => { unreg(); cancelAnimation(x); };
   }, [appActive, reducedMotion, x, ms, delay]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: span - (span + width) * x.value }] }));
   return reducedMotion ? null : (
@@ -175,10 +177,11 @@ const AwakeningCard: React.FC<{
 
   useEffect(() => {
     if (!appActive || reducedMotion) { cancelAnimation(medalGlow); medalGlow.value = 1; return; }
+    const unreg = registerInfiniteAnimation('EvolutionCutIn.medalGlow');
     const settleDelay = (queuePos === 0 ? BAND_OPEN_DELAY_MS + OVERLAP.uiContentMs : 24) + MS.quick + 120;
     medalGlow.value = 1;
     medalGlow.value = withDelay(fxMs(settleDelay), withRepeat(withTiming(1.05, { duration: MS.hero, easing: EASE.drift }), -1, true));
-    return () => cancelAnimation(medalGlow);
+    return () => { unreg(); cancelAnimation(medalGlow); };
   }, [appActive, reducedMotion, entry.evolution.id, queuePos, medalGlow]);
 
   const cardStyle = useAnimatedStyle(() => ({ opacity: cardP.value, transform: [{ translateY: (1 - cardP.value) * 14 }, { scale: 0.96 + 0.04 * cardP.value }] }));
@@ -263,9 +266,10 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
   useEffect(() => {
     if (reducedMotion) { cancelAnimation(prompt); prompt.value = withTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui, ...STAYS }); return () => cancelAnimation(prompt); }
     if (!appActive) { cancelAnimation(prompt); prompt.value = 0.75; return; }
+    const unreg = registerInfiniteAnimation('EvolutionCutIn.prompt');
     prompt.value = 0;
     prompt.value = withDelay(fxMs(PROMPT_REVEAL_MS), withSequence(withTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui }), withRepeat(withTiming(0.42, { duration: 640, easing: EASE.drift }), -1, true)));
-    return () => cancelAnimation(prompt);
+    return () => { unreg(); cancelAnimation(prompt); };
   }, [appActive, reducedMotion, prompt]);
 
   const handleTap = useCallback(() => {

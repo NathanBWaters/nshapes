@@ -17,6 +17,7 @@ import {
   saveItemFeedback, setFeedbackAuthorName, syncMyFeedbackFromServer,
 } from '@/feedback/store';
 import type { ItemFeedbackEntry } from '@/feedback/protocol';
+import { SocialProfileStorage } from '@/social/profile';
 
 jest.mock('@/components/Icon', () => {
   const R = require('react');
@@ -46,6 +47,16 @@ const mkFeedbackFetch = (serverEntry: ItemFeedbackEntry, allowDelete = false) =>
 
 beforeEach(() => {
   __resetFeedbackStoreForTests();
+  SocialProfileStorage.save({
+    playerId: 'p-1',
+    token: 'tok_feedback_test_12345',
+    friendCode: 'FBK123',
+    displayName: 'Nathan',
+    hasCustomName: true,
+    fighter: 'Sly Fox',
+    createdAt: 1000,
+    updatedAt: 1000,
+  });
   (global as unknown as { fetch?: unknown }).fetch = jest.fn(() => Promise.resolve(jsonResp(503, {})));
 });
 

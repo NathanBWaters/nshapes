@@ -6,7 +6,7 @@ export const PAPER = {
   cream: '#FAF5E8', creamDeep: '#EFE4CE', creamMuted: '#E2D3B8', kraftTray: '#E8D6B9',
   kraft: '#D4B88C', kraftLight: '#E5D1B0', kraftDark: '#B69362', kraftRim: '#8C7254',
   corrugated: '#805E3A', corrugatedDark: '#5C4024',
-  ink: '#362920', inkMuted: '#665648', inkSoft: '#8C7A68', borderWarm: '#B89C7A', borderInk: '#4A3B2C',
+  ink: '#362920', inkMuted: '#5C4C3E', inkSoft: '#5C4C3E', borderWarm: '#B89C7A', borderInk: '#4A3B2C',
   gold: '#F6CA32', goldLight: '#FFE46B', goldDark: '#D49C1C', goldEdge: '#9C6B10',
   teal: '#29696A', tealLight: '#358081', tealDark: '#1A4E50',
   walnut: '#44362B', walnutSurface: '#544335', walnutBorder: '#7A6653',

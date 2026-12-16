@@ -170,9 +170,9 @@ describe('side paths are secret until they open', () => {
     const wrongChallengeTrial = applyLevelResult(clearOnlyTrial.save, trialParent, 0, 0, undefined, { cleared: true, completedChallengeIds: [trialOtherId] });
     expect(isPathHidden(trial, wrongChallengeTrial.save)).toBe(true);
 
-    // Rescuing Corgi via 3-7's Golden Key does NOT open 2-5C
-    const at37 = applyLevelResult({ ...wrongChallengeTrial.save, clearedLevels: [...(wrongChallengeTrial.save.clearedLevels ?? []), '3-7'] }, getLevel('3-7'), 0, 0, undefined, { cleared: true, completedChallengeIds: [] }).save;
-    const rescuedCorgi = claimMapKey(at37, 'key-6', 'Corgi');
+    // Rescuing Corgi via key-6's Golden Key (2-9) does NOT open 2-5C
+    const atKey6 = applyLevelResult({ ...wrongChallengeTrial.save, clearedLevels: [...(wrongChallengeTrial.save.clearedLevels ?? []), '2-9'] }, getLevel('2-9'), 0, 0, undefined, { cleared: true, completedChallengeIds: [] }).save;
+    const rescuedCorgi = claimMapKey(atKey6, 'key-6', 'Corgi');
     expect(rescuedCorgi.unlockedFighters).toContain('Corgi');
     expect(isPathHidden(trial, rescuedCorgi)).toBe(true);
 
@@ -351,7 +351,6 @@ describe('the screens around it', () => {
       revealedPaths: [DUMMY.id],
     };
     const view = render(wrap(<AdventureMode initialSave={save} onExit={noop} />));
-    fireEvent.press(view.getByTestId(`map-node-${DUMMY.id}`));
     fireEvent.press(view.getByTestId(`map-node-${DUMMY.id}`));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(500); });

@@ -18,6 +18,10 @@ import { useCoopFightSync } from '@/adventure/hooks/useCoopFightSync';
 import { AdventureCoopModal } from '@/adventure/components/AdventureCoopModal';
 import { AdventureCoopBanner } from '@/adventure/components/AdventureCoopBanner';
 import { AdventureCoopPreviewBar } from '@/adventure/components/AdventureCoopPreviewBar';
+import CoopAllyHud from '@/adventure/components/CoopAllyHud';
+import CoopCageOverlay from '@/adventure/components/CoopCageOverlay';
+import { createCoopSessionStorage } from '@/coop/useCoopRoomSession';
+import { storage } from '@/utils/storage';
 import type { CoopRoomSnapshot } from '@/coop/protocol';
 import { copyToClipboard } from '@/utils/clipboard';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
@@ -256,6 +260,10 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
     act(() => mockClient.emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'reward', toPhase: 'map', act: 1, floor: 1, seq: 6 }));
     expect(onReturnedToMap).toHaveBeenCalled();
 
+    // #63: explicit leaveFight notification sends LEAVE_FIGHT to server
+    act(() => { latest.leaveFight(); });
+    expect(mockClient.leaveFight).toHaveBeenCalledTimes(1);
+
     act(() => latest.leaveRoom());
     expect(latest).toMatchObject({ isCoop: false, roomCode: null });
     if (typeof window !== 'undefined' && window.sessionStorage) {
@@ -265,8 +273,8 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
 
   it('handles mid-fight drop-in spectating joiner without launching active fight until fight finishes', () => {
     const onFightStarted = jest.fn();
-    render(<Harness initialCoopCode="JOIN" selectedFighter="Corgi" playerName="LateJoiner" activeLevel={getLevel('2-1')} onFightStarted={onFightStarted} />);
-    expect(mockClient.connect).toHaveBeenCalledWith('JOIN', expect.objectContaining({ mode: 'adventure', joinOnly: true }));
+    render(<Harness initialCoopCode="J7NP" selectedFighter="Corgi" playerName="LateJoiner" activeLevel={getLevel('2-1')} onFightStarted={onFightStarted} />);
+    expect(mockClient.connect).toHaveBeenCalledWith('J7NP', expect.objectContaining({ mode: 'adventure', joinOnly: true }));
 
     const activeFight = makeCoopFightSnapshot({
       fightId: 'mid-fight-1', nodeId: '2-1', levelId: '2-1', foeName: 'Foe',
@@ -275,7 +283,7 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
     act(() => {
       mockClient.emitStatus('connected');
       mockClient.emitSnapshot(makeAdvSnapshot({
-        code: 'JOIN', phase: 'fight', adventureLevelId: '2-1', fight: activeFight,
+        code: 'J7NP', phase: 'fight', adventureLevelId: '2-1', fight: activeFight,
         players: [
           makeCoopPlayer({ playerId: 'p_leader', role: 'host', name: 'Host' }),
           makeCoopPlayer({ playerId: 'p_guest', name: 'Guest' }),
@@ -292,11 +300,11 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
   });
 
   it('tracks per-player move exhaustion on untimed World 1 levels', () => {
-    render(<Harness initialCoopCode="MOVE" selectedFighter="Orange Tabby" playerName="Host" activeLevel={getLevel('1-2')} />);
+    render(<Harness initialCoopCode="MV7P" selectedFighter="Orange Tabby" playerName="Host" activeLevel={getLevel('1-2')} />);
     act(() => {
       mockClient.emitStatus('connected');
       mockClient.emitSnapshot(makeAdvSnapshot({
-        code: 'MOVE', phase: 'fight', adventureLevelId: '1-2',
+        code: 'MV7P', phase: 'fight', adventureLevelId: '1-2',
         fight: makeCoopFightSnapshot({
           fightId: 'w1-move-1', nodeId: '1-2', levelId: '1-2', foeName: 'Meadow Foe',
           bossHp: 120, bossMaxHp: 240, moveLimit: 8, movesExhaustedByPlayer: {},
@@ -383,20 +391,20 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
     expect(onCreateRoom).toHaveBeenCalledTimes(1);
     const joinInput = view.getByTestId('adv-coop-join-input');
     expect(joinInput.props.maxLength).toBeUndefined();
-    fireEvent.changeText(joinInput, '  fox-7 ');
+    fireEvent.changeText(joinInput, '  k7-np ');
     fireEvent.press(view.getByTestId('adv-coop-join-btn'));
-    expect(onJoinRoom).toHaveBeenCalledWith('FOX7');
+    expect(onJoinRoom).toHaveBeenCalledWith('K7NP');
 
     const players8 = Array.from({ length: 8 }, (_, idx) =>
       makeAdvPlayer({ playerId: `p_${idx + 1}`, role: idx === 0 ? 'host' : 'guest', name: `Hero ${idx + 1}`, fighter: 'Orange Tabby', ready: true, phaseReady: true }),
     );
     view.rerender(wrap(
-      <AdventureCoopModal {...common} roomCode="FOX7" connectionState="connected" isHost players={players8} localPlayer={players8[0]} selectedLevelId="3-5" />,
+      <AdventureCoopModal {...common} roomCode="K7NP" connectionState="connected" isHost players={players8} localPlayer={players8[0]} selectedLevelId="3-5" />,
     ));
     expectIds(view, ['adv-coop-room-code', 'adv-coop-slot-p_8']);
 
     await act(async () => { fireEvent.press(view.getByTestId('adv-coop-copy-link-btn')); });
-    expect(copyToClipboard).toHaveBeenCalledWith(expect.stringContaining('mode=adventure&coop=FOX7&level=3-5'));
+    expect(copyToClipboard).toHaveBeenCalledWith(expect.stringContaining('mode=adventure&coop=K7NP&level=3-5'));
     fireEvent.press(view.getByTestId('adv-coop-leave-btn'));
     expect(onLeaveRoom).toHaveBeenCalledTimes(1);
   });
@@ -436,14 +444,14 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
   });
 
   it('routes ?mode=adventure&coop=CODE straight into AdventureMode while keeping bare ?coop=CODE on Starfall Summit', () => {
-    const url = buildAdventureCoopShareUrl({ code: 'FOX7', levelId: '2-4', coopServer: 'https://coop.example.test' });
-    expect(parseShareUrlParams(url)).toMatchObject({ mode: 'adventure', coop: 'FOX7', levelId: '2-4', coopServer: 'https://coop.example.test' });
+    const url = buildAdventureCoopShareUrl({ code: 'K7NP', levelId: '2-4', coopServer: 'https://coop.example.test' });
+    expect(parseShareUrlParams(url)).toMatchObject({ mode: 'adventure', coop: 'K7NP', levelId: '2-4', coopServer: 'https://coop.example.test' });
 
     const Game = require('@/components/Game').default;
     mockCapturedAdventureProps.mockClear(); mockCapturedSpireProps.mockClear();
-    expect(render(wrap(<Game initialMode="adventure" initialCoopCode="FOX7" initialLevelId="2-4" initialCoopServer="https://coop.example.test" />)).getByTestId('mock-adventure-mode')).toBeTruthy();
+    expect(render(wrap(<Game initialMode="adventure" initialCoopCode="K7NP" initialLevelId="2-4" initialCoopServer="https://coop.example.test" />)).getByTestId('mock-adventure-mode')).toBeTruthy();
     expect(mockCapturedAdventureProps).toHaveBeenCalledWith(expect.objectContaining({
-      initialCoopCode: 'FOX7', initialCoopServer: 'https://coop.example.test', devLevelId: '2-4',
+      initialCoopCode: 'K7NP', initialCoopServer: 'https://coop.example.test', devLevelId: '2-4',
     }));
     expect(mockCapturedSpireProps).not.toHaveBeenCalled();
 
@@ -535,5 +543,112 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
 
     const nearTimeout: RunState = { ...createRun(getLevel('2-1'), save, { seed: 505, overrides: { isCoop: true } }), timeLeft: 0.2 };
     expect(runReducer(nearTimeout, { type: 'TICK', ms: 500 })).toMatchObject({ timeLeft: 0, status: 'playing', endReason: null });
+  });
+
+  it('[#62, #63, #64, #65, #95] scales Adventure START_FIGHT by Host relief, sends LEAVE_FIGHT, shows 0/1/I/O hint, sweeps expired sessions, and wires CoopCageOverlay cheers + 5-8P CoopAllyHud', () => {
+    // #62: Host Optional Challenges / relief HP & timer & move scaling included in START_FIGHT payload
+    const lvl = getLevel('2-1');
+    const basePayload = buildAdventureStartFightPayload(lvl, 'K7NP', 2);
+    const hardPayload = buildAdventureStartFightPayload(lvl, 'K7NP', 2, {
+      relief: { foeHpScale: 1.5, timerScale: 0.8, parryWindupScale: 0.85 },
+    });
+    expect(hardPayload.bossMaxHp).toBeGreaterThan(basePayload.bossMaxHp);
+    expect(hardPayload.bossMaxHp).toBe(Math.round(basePayload.bossMaxHp * 1.5));
+    expect(hardPayload.timerSec!).toBeLessThan(basePayload.timerSec!);
+
+    const w1Lvl = getLevel('1-2');
+    const tailwindPayload = buildAdventureStartFightPayload(w1Lvl, 'K7NP', 2, {
+      relief: { foeHpScale: 0.8, tailwindActive: true },
+    });
+    const baseW1 = buildAdventureStartFightPayload(w1Lvl, 'K7NP', 2);
+    expect(tailwindPayload.bossMaxHp).toBeLessThan(baseW1.bossMaxHp);
+    expect(tailwindPayload.moveLimit!).toBeGreaterThan(baseW1.moveLimit!);
+
+    // #63: AdventureCoopPreviewBar honors canStartFight === false for Host
+    const players = [
+      makeAdvPlayer({ playerId: 'p_host', role: 'host', name: 'Host', fighter: 'Orange Tabby', ready: true, phaseReady: true }),
+      makeAdvPlayer({ playerId: 'p_guest', role: 'guest', name: 'Guest', fighter: 'Sly Fox', ready: false }),
+    ];
+    const blockedHostBar = render(wrap(
+      <AdventureCoopPreviewBar
+        roomCode="K7NP" isHost players={players} localPlayer={players[0]} partySize={2} hpMultiplier={2}
+        spectatingFight={false} canStartFight={false} allGuestsReady={false} readyCount={1} connectedCount={2}
+        isPreviewPhase onToggleReady={noop} onStartPartyFight={noop} onOpenPartyModal={noop}
+      />,
+    ));
+    expect(blockedHostBar.getByTestId('adv-coop-preview-status').props.children).toBeTruthy();
+
+    // #64: AdventureCoopModal shows inline 0/1/I/O hint when ambiguous characters are typed
+    const modal = render(wrap(
+      <AdventureCoopModal
+        visible roomCode={null} connectionState="idle" isHost={false} players={[]} localPlayer={null}
+        onCreateRoom={noop} onJoinRoom={noop} onLeaveRoom={noop} onToggleReady={noop} onClose={noop}
+      />,
+    ));
+    fireEvent.changeText(modal.getByTestId('adv-coop-join-input'), 'FOX0');
+    expect(modal.getByTestId('adv-coop-code-hint')).toBeTruthy();
+
+    // #65: createCoopSessionStorage().sweepExpired() removes stale persistent keys and keeps fresh ones
+    const testPrefix = 'trioevo_test_sweep_v1_';
+    const store = createCoopSessionStorage<{ roomCode: string; playerId: string; sessionToken: string | null; fighter: 'Orange Tabby'; savedAt?: number }>({
+      sessionKeyPrefix: 'trioevo_test_sess_',
+      persistentKeyPrefix: testPrefix,
+      ttlMs: 60_000,
+    });
+    const now = 1_000_000;
+    storage.set(`${testPrefix}OLD7`, JSON.stringify({ roomCode: 'OLD7', playerId: 'p1', sessionToken: 't1', fighter: 'Orange Tabby', savedAt: now - 120_000 }));
+    storage.set(`${testPrefix}NEW7`, JSON.stringify({ roomCode: 'NEW7', playerId: 'p2', sessionToken: 't2', fighter: 'Orange Tabby', savedAt: now - 5_000 }));
+    expect(store.sweepExpired(now)).toBe(1);
+    expect(storage.getString(`${testPrefix}OLD7`)).toBeUndefined();
+    expect(storage.getString(`${testPrefix}NEW7`)).toBeTruthy();
+    storage.remove(`${testPrefix}NEW7`);
+
+    // #95: CoopCageOverlay sends the actual rotating cheer message instead of hardcoded 'cheer'
+    const onCheer = jest.fn();
+    const cage = render(wrap(
+      <CoopCageOverlay visible allyName="Fox" rescueProgress={1} rescueNeeded={3} onCheer={onCheer} />,
+    ));
+    fireEvent.press(cage.getByTestId('coop-cage-cheer-btn'));
+    expect(onCheer).toHaveBeenCalledTimes(1);
+    expect(onCheer.mock.calls[0][0]).not.toBe('cheer');
+    expect(typeof onCheer.mock.calls[0][0]).toBe('string');
+    expect(onCheer.mock.calls[0][0].length).toBeGreaterThan(4);
+
+    // #95: 8P CoopAllyHud renders all 7 ally cards cleanly with legible avatars & tap targets
+    const allies7 = Array.from({ length: 7 }, (_, i) => ({
+      playerId: `p${i + 2}`, fighter: 'Sly Fox' as const, name: `Hero${i + 2}`,
+      hearts: 4, maxHearts: 5, caged: false, rescueProgress: 0, rescueNeeded: 3, connected: true, combo: 0,
+    }));
+    const hud8 = render(wrap(
+      <CoopAllyHud
+        allyFighter="Sly Fox" allyName="your allies" allyHearts={4} allyMaxHearts={5} allyCaged={false}
+        allyConnected allyCombo={0} allies={allies7} heroSize={56} compact giftCharge={3} giftChargeMax={3} onSendGift={noop}
+      />,
+    ));
+    expectIds(hud8, allies7.map(a => `coop-ally-card-${a.playerId}`));
+
+    // #65: useCoopFightSync preserves local gift charge when onSendGift returns false
+    const failingSendGift = jest.fn(() => false);
+    const giftRun = createRun(getLevel('1-2'), createNewSave(), { seed: 303, overrides: { isCoop: true } });
+    let handleSendGift!: (gift: 'wild_card' | 'heal' | 'cleanse', targetId?: string) => void;
+    let latestGiftCharge = 0;
+    const GiftProbe: React.FC<{ run: RunState }> = ({ run }) => {
+      const runRef = useRef(run); runRef.current = run;
+      const sync = useCoopFightSync({
+        coopSession: makeCoopCombatSession({ giftCharge: undefined, giftChargeMax: 3 }, { onSendGift: failingSendGift }),
+        run, runRef, ended: false, isVictory: false, inParryWindup: false, parryCounterAvailable: false,
+        dispatch: noop, later: noop, onClearTaunting: noop, conductor: { triggerHeal: noop, triggerPowerup: noop },
+      });
+      handleSendGift = sync.handleSendCoopGift;
+      latestGiftCharge = sync.localGiftSets;
+      return null;
+    };
+    const giftView = render(<GiftProbe run={giftRun} />);
+    giftView.rerender(<GiftProbe run={{ ...giftRun, matches: giftRun.matches + 3 }} />);
+    expect(latestGiftCharge).toBe(3);
+    act(() => { handleSendGift('wild_card'); });
+    expect(failingSendGift).toHaveBeenCalledTimes(1);
+    expect(latestGiftCharge).toBe(3);
+    giftView.unmount();
   });
 });

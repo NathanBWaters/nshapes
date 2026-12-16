@@ -1,12 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import type { ListItemFeedbackResponse, ListMyFeedbackResponse } from '../../../src/feedback/protocol';
-import { createProfile, patchFeedback, socialFetch, socialJson, submitFeedback } from './testHarness';
+import { TEST_ADMIN_KEY, createProfile, execSocialSql, patchFeedback, socialFetch, socialJson, submitFeedback } from './testHarness';
 
 describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fighters)', () => {
-  it('supports zero-login playerCode and bearer-authenticated feedback, upserts, aggregates, admin resolve, and re-opening', async () => {
+  it('requires Bearer auth for feedback mutations, requires X-Admin-Key for GET /feedback, and blocks playerCode hijacking (#14)', async () => {
     const nathan = await createProfile('Nathan', 'Sly Fox');
+    const mom = await createProfile('Mom', 'Corgi');
+    const attacker = await createProfile('Attacker', 'Panda');
     const targetId = 'mending-charm:sanctuary-pulse';
     const baseEvo = { targetType: 'evolution', targetId, targetName: 'Sanctuary Pulse', parentId: 'mending-charm', appVersion: '0.1.275', balanceEra: 'E39' };
+
+    // #14: Unauthenticated playerCode-only submissions, listing, and deletes are rejected with 401
+    expect((await socialFetch('/feedback', {
+      method: 'POST',
+      body: { ...baseEvo, playerCode: 'MOM-70', authorName: 'Mom', verdict: 'love', tags: ['clear_first_read'], note: 'Unauth attempt' },
+    })).status).toBe(401);
+    expect((await socialFetch('/feedback/mine?playerCode=MOM-70')).status).toBe(401);
+    expect((await socialFetch(`/feedback/evolution/${encodeURIComponent(targetId)}?playerCode=MOM-70`, { method: 'DELETE' })).status).toBe(401);
+    expect((await socialFetch('/feedback?targetType=evolution&status=open')).status).toBe(401);
+    expect((await socialFetch('/feedback?targetType=evolution&status=open', { adminKey: 'wrong-key' })).status).toBe(401);
+
+    // Seed a legacy code:VICTIM row to verify an authenticated attacker passing victim's playerCode CANNOT adopt, read, or delete it
+    await execSocialSql(
+      'global-v1',
+      `INSERT INTO item_feedback (id, target_type, target_id, target_name, parent_id, player_id, player_code, author_name, verdict, tags_json, note, copy_snapshot, app_version, balance_era, status, created_at, updated_at) VALUES ('fb_legacy_victim', 'evolution', ?, 'Sanctuary Pulse', 'mending-charm', 'code:VICTIM-1', 'VICTIM-1', 'Victim', 'love', '[]', 'Private victim note', '', '0.1.200', 'E39', 'open', 1700000000000, 1700000000000)`,
+      targetId,
+    );
+    const attackerMine = await socialJson<ListMyFeedbackResponse>('/feedback/mine?playerCode=VICTIM-1', { token: attacker.token, status: 200 });
+    expect(attackerMine.entries).toHaveLength(0);
+    const attackerDel = await socialJson<{ removed: boolean }>(`/feedback/evolution/${encodeURIComponent(targetId)}?playerCode=VICTIM-1`, {
+      method: 'DELETE', token: attacker.token, status: 200,
+    });
+    expect(attackerDel.removed).toBe(false);
+    // Clean up legacy victim row so counts below stay exact
+    await execSocialSql('global-v1', `DELETE FROM item_feedback WHERE id = 'fb_legacy_victim'`);
 
     const created = await submitFeedback({
       ...baseEvo, authorName: 'Nathan', verdict: 'needs_work', tags: ['hard_to_trigger', 'awesome_tradeoff'],
@@ -18,13 +45,19 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     expect(created.entry.verdict).toBe('needs_work');
     expect(created.entry.status).toBe('open');
     expect(created.entry.fightContext?.floor).toBe(7);
-    await submitFeedback({ ...baseEvo, playerCode: 'MOM-70', authorName: 'Mom', verdict: 'love', tags: ['clear_first_read', 'great_fantasy'], note: 'Super clear!' });
-    const list = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=evolution&status=open', { status: 200 });
+
+    await submitFeedback({
+      ...baseEvo, authorName: 'Mom', verdict: 'love', tags: ['clear_first_read', 'great_fantasy'], note: 'Super clear!',
+    }, { token: mom.token });
+
+    const list = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=evolution&status=open', {
+      adminKey: TEST_ADMIN_KEY, status: 200,
+    });
     expect(list.totalCount).toBe(2);
     expect(list.aggregates).toHaveLength(1);
     expect(list.aggregates[0].love).toBe(1);
     expect(list.aggregates[0].needsWork).toBe(1);
-    const nathanOnly = await socialJson<ListItemFeedbackResponse>('/feedback?author=nathan');
+    const nathanOnly = await socialJson<ListItemFeedbackResponse>('/feedback?author=nathan', { adminKey: TEST_ADMIN_KEY, status: 200 });
     expect(nathanOnly.entries).toHaveLength(1);
     expect(nathanOnly.entries[0].authorName).toBe('Nathan');
 
@@ -68,9 +101,12 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     });
     expect(patched2Again.entry.history).toHaveLength(2);
     expect(patched2Again.entry.history?.[1].agentReply).toContain('(verified)');
-    const del = await socialJson<{ removed: boolean }>(`/feedback/evolution/${encodeURIComponent(targetId)}?playerCode=MOM-70`, { method: 'DELETE', status: 200 });
+
+    const del = await socialJson<{ removed: boolean }>(`/feedback/evolution/${encodeURIComponent(targetId)}`, {
+      method: 'DELETE', token: mom.token, status: 200,
+    });
     expect(del.removed).toBe(true);
-    expect((await socialJson<ListMyFeedbackResponse>('/feedback/mine?playerCode=MOM-70')).entries).toHaveLength(0);
+    expect((await socialJson<ListMyFeedbackResponse>('/feedback/mine', { token: mom.token })).entries).toHaveLength(0);
   });
 
   it('stores, filters, aggregates, and resolves weapon_fx and board_fx visual feedback with VFX tags and Change Ledger', async () => {
@@ -95,12 +131,12 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
       copySnapshot: 'Core Cascades: Hyper-Cascade | Break: prism-vaporise | Sig: prism-beam',
     }, { token: nathan.token });
 
-    const weaponFxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=weapon_fx&status=open');
+    const weaponFxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=weapon_fx&status=open', { adminKey: TEST_ADMIN_KEY, status: 200 });
     expect(weaponFxList.entries).toHaveLength(1);
     expect(weaponFxList.entries[0].targetId).toBe('ice-block');
     expect(weaponFxList.aggregates[0].needsWork).toBe(1);
     expect(weaponFxList.aggregates[0].topTags).toContain('fx_weak_card_break');
-    const boardFxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=board_fx&status=open');
+    const boardFxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=board_fx&status=open', { adminKey: TEST_ADMIN_KEY, status: 200 });
     expect(boardFxList.entries).toHaveLength(1);
     expect(boardFxList.entries[0].targetId).toBe('hyper-cascade');
     expect(boardFxList.aggregates[0].love).toBe(1);
@@ -131,7 +167,7 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
       copySnapshot: 'Payouts & Parries SFX: Perfect Counter Explosion | Cue: perfectParry',
       fightContext: songCtx('redline-interceptor', 'Redline Interceptor'),
     }, { token: nathan.token });
-    const sfxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=weapon_sfx&status=open');
+    const sfxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=weapon_sfx&status=open', { adminKey: TEST_ADMIN_KEY, status: 200 });
     expect(sfxList.entries).toHaveLength(1);
     expect(sfxList.entries[0].fightContext?.songTitle).toBe('Velvet Guillotine');
   });

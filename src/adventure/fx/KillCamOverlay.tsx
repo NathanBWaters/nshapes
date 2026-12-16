@@ -141,7 +141,11 @@ const KillCamOverlayActive: React.FC<Props> = ({
   const effectiveBoss = isBoss || Boolean(ignition?.isBossOrElite && !isElite);
   const isFullCinema = !isQuiet && cinemaMode === 'full', isBriskCinema = !isQuiet && cinemaMode === 'brisk';
   const holdDurationMs = Math.max(400, holdMsProp ?? configuredHoldMs) + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
-  const shouldShowFullBanner = resolvedBannerDelayMs !== FINISHER_BANNER_DELAY_OFF && resolvedBannerDelayMs >= 0 && resolvedBannerDelayMs < holdDurationMs - 140;
+  const bannersEnabled = resolvedBannerDelayMs !== FINISHER_BANNER_DELAY_OFF && resolvedBannerDelayMs >= 0;
+  const minBannerHoldMs = Math.min(450, Math.max(200, Math.round(holdDurationMs * 0.35)));
+  const maxBannerDelayMs = Math.max(48, holdDurationMs - minBannerHoldMs);
+  const effectiveBannerDelayMs = bannersEnabled ? Math.min(resolvedBannerDelayMs, maxBannerDelayMs) : FINISHER_BANNER_DELAY_OFF;
+  const shouldShowFullBanner = bannersEnabled && effectiveBannerDelayMs < holdDurationMs - 140;
   const distScale = viewportShakeScale(stageSize.w);
   const letterboxH = stageSize.h > 0 && stageSize.h < 520 ? Math.max(24, Math.round(stageSize.h * 0.082)) : LETTERBOX_H;
   const triggerKey = victory ? `win:${ignition?.id ?? 0}` : null;
@@ -229,7 +233,7 @@ const KillCamOverlayActive: React.FC<Props> = ({
 
       ruleScale.value = 0; bannerOp.value = 0; bannerScale.value = 1.14;
       if (shouldShowFullBanner) {
-        const bannerAtMs = fxMs(Math.max(48, resolvedBannerDelayMs)), left = Math.max(120, holdMs - bannerAtMs);
+        const bannerAtMs = fxMs(Math.max(48, effectiveBannerDelayMs)), left = Math.max(120, holdMs - bannerAtMs);
         timers.current.push(setTimeout(() => setShowBanner(true), bannerAtMs));
         ruleScale.value = withDelay(bannerAtMs, withSequence(withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }), withDelay(Math.max(40, left - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))));
         bannerScale.value = withDelay(bannerAtMs, withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }));

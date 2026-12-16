@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
@@ -329,47 +329,86 @@ const StaticFighterAvatar: React.FC<FighterAvatarProps> = memo(function StaticFi
   );
 });
 
-const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function AnimatedFighterAvatar(props) {
-  const {
-    emotion = null, reaction = null, isParryWindow = false, hasShield = false, eyeStyle = null,
-    gazeOffset, emote = null, emotePlayId, cheerReleaseMs, animate = true, paused = false,
-    lightweight = false, quiet = false, interactive = false, onPet, testID,
-  } = props;
-  const appActive = useAppActive();
-  const reducedMotion = useReducedMotion();
-  const meta = useResolvedFighter(props);
-  const shouldAnimate = animate && !paused && !lightweight && !reducedMotion && appActive;
-  const personality = useMemo(() => getFighterPersonality(meta.characterName), [meta.characterName]);
-  const effectiveCheerReleaseMs = reaction?.releaseMs ?? cheerReleaseMs;
+const SKELETAL_TAP_STREAK_WINDOW_MS = 2400;
+const SKELETAL_TAP_STREAK_THRESHOLD = 5;
+const SKELETAL_GROUND_SHADOW_STYLE = { opacity: 0.19 } as const;
+const SKELETAL_GROUND_PENUMBRA_STYLE = { opacity: 0.15 } as const;
+const CENTRE_GAZE: Point2D = { x: 0, y: 0 };
 
-  const motion = useCreatureMotion(FIGHTER_MOTION, {
-    name: meta.characterName, size: meta.size, mood: meta.mood, healthState: meta.healthState,
-    personality, pivots: getFighterPivots(meta.characterName), massClass: getFighterMassClass(meta.characterName),
-    reaction, cheerReleaseMs: effectiveCheerReleaseMs, animate: meta.usesSkeletalRig ? false : shouldAnimate,
-    stillReactions: meta.usesSkeletalRig ? true : quiet, reactionIntensity: cheerIntensity(meta.streak),
-    lively: meta.usesSkeletalRig ? false : !lightweight, interactive,
-    onTap: onPet as ((r: FighterAvatarReactionType) => void) | undefined,
-  });
+/**
+ * Lightweight reaction/tap/gaze bookkeeping for Mashimaro `SkeletalRigRenderer` fighters.
+ * Avoids mounting legacy `useCreatureMotion` (23 bone SharedValues + 8 worklets + frame callback).
+ */
+function useSkeletalFighterState(opts: {
+  characterName: string;
+  mood: FighterAmbientMood;
+  healthState: ReturnType<typeof getFighterHealthState>;
+  reaction: FighterAvatarReactionEvent | null;
+  interactive: boolean;
+  onPet?: (reactionType: 'pet' | 'dizzy_joy') => void;
+}) {
+  const { characterName, mood, healthState, reaction, interactive, onPet } = opts;
+  const [activeReaction, setActiveReaction] = useState<FighterAvatarReactionType | null>(reaction?.type ?? null);
+  const [reactionKey, setReactionKey] = useState(reaction ? 1 : 0);
+  const playCountRef = useRef(reaction ? 1 : 0);
+  const lastExternalIdRef = useRef<number | null>(reaction?.id ?? null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tapTimestampsRef = useRef<number[]>([]);
+  const massClass = useMemo(() => getFighterMassClass(characterName), [characterName]);
 
-  const rigReaction = useMemo<RigReactionEvent | null>(() => (
-    meta.usesSkeletalRig && motion.activeReaction
-      ? { type: motion.activeReaction, id: motion.reactionKey, tier: reaction?.tier, hitTier: reaction?.hitTier, releaseMs: effectiveCheerReleaseMs }
-      : null
-  ), [meta.usesSkeletalRig, motion.activeReaction, motion.reactionKey, reaction?.tier, reaction?.hitTier, effectiveCheerReleaseMs]);
-
-  const explicitRigEmotion: RigEmotionId | null | undefined =
-    emotion ?? (
-      motion.activeReaction && reaction && motion.activeReaction === reaction.type && reaction.emotion
-        ? reaction.emotion
-        : isParryWindow && !motion.activeReaction && !emote ? (hasShield ? 'shield_block' : 'focused') : undefined
-    );
-
-  const lightweightRigStyle = useLightweightBreathStyle(
-    animate && !paused && lightweight && !reducedMotion && appActive && !quiet && !meta.usesSkeletalRig,
-    FIGHTER_MOTION.initialPhases(meta.characterName).breath / (Math.PI * 2),
-    personality.breathCycleMs, personality.breathIntensity, meta.size, 320
+  const triggerReaction = useCallback(
+    (type: FighterAvatarReactionType) => {
+      if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+      playCountRef.current += 1;
+      setActiveReaction(type);
+      setReactionKey(playCountRef.current);
+      const holdMs = FIGHTER_MOTION.resolveReactionHoldMs?.(type, { chain: 0, intensity: 0, massClass, name: characterName })
+        ?? FIGHTER_MOTION.reactionHoldMs[type]
+        ?? 850;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        setActiveReaction(null);
+      }, holdMs);
+    },
+    [characterName, massClass],
   );
 
+  useEffect(() => {
+    if (reaction && reaction.id !== lastExternalIdRef.current) {
+      lastExternalIdRef.current = reaction.id;
+      triggerReaction(reaction.type);
+    }
+  }, [reaction, triggerReaction]);
+
+  useEffect(() => () => {
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+  }, []);
+
+  const handlePress = useCallback(() => {
+    if (!interactive) return;
+    const now = Date.now();
+    const recent = tapTimestampsRef.current.filter(t => now - t < SKELETAL_TAP_STREAK_WINDOW_MS);
+    recent.push(now);
+    tapTimestampsRef.current = recent;
+    let type: 'pet' | 'dizzy_joy' = 'pet';
+    if (recent.length >= SKELETAL_TAP_STREAK_THRESHOLD) {
+      tapTimestampsRef.current = [];
+      type = 'dizzy_joy';
+    }
+    triggerReaction(type);
+    onPet?.(type);
+  }, [interactive, triggerReaction, onPet]);
+
+  const gaze = useMemo<Point2D>(
+    () => FIGHTER_MOTION.resolveGaze({ mood, healthState, activeReaction, idleGaze: CENTRE_GAZE }),
+    [mood, healthState, activeReaction],
+  );
+
+  return { activeReaction, reactionKey, gaze, handlePress };
+}
+
+/** Shared framed streak badge & border highlight hook for both Skeletal and Legacy fighter avatars. */
+function useFramedFighterChrome(meta: ReturnType<typeof useResolvedFighter>, reducedMotion: boolean, quiet: boolean) {
   const hasHighlight = meta.framed && (meta.isCriticalFrame || meta.isStreakFrame);
   const [highlightKind, setHighlightKind] = useState<'critical' | 'streak' | null>(() => (meta.isCriticalFrame ? 'critical' : meta.isStreakFrame ? 'streak' : null));
   const frameOpacity = useSharedValue(hasHighlight ? 1 : 0), frameScale = useSharedValue(1);
@@ -442,6 +481,119 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
   const frameHighlightStyle = useAnimatedStyle(() => ({ opacity: frameOpacity.value, transform: [{ scale: frameScale.value }] }));
   const streakBadgeAnimStyle = useAnimatedStyle(() => ({ opacity: badgeOpacity.value, transform: [{ translateY: badgeTy.value }, { scale: badgeScale.value }] }));
 
+  return { highlightKind, badgeMounted, displayedStreak, frameHighlightStyle, streakBadgeAnimStyle };
+}
+
+const SKELETAL_EMPTY_ROOT_STYLE = {} as const;
+
+/**
+ * Decoupled skeletal fighter host — never mounts legacy `useCreatureMotion`, saving 23 SharedValues,
+ * 8 Reanimated worklets, and 1 frame callback per living hero.
+ */
+const SkeletalFighterAvatar: React.FC<FighterAvatarProps> = memo(function SkeletalFighterAvatar(props) {
+  const {
+    emotion = null, reaction = null, isParryWindow = false, hasShield = false, eyeStyle = null,
+    gazeOffset, emote = null, emotePlayId, cheerReleaseMs, animate = true, paused = false,
+    lightweight = false, quiet = false, interactive = false, onPet, testID,
+  } = props;
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const meta = useResolvedFighter(props);
+  const shouldAnimate = animate && !paused && !lightweight && !reducedMotion && appActive;
+  const personality = useMemo(() => getFighterPersonality(meta.characterName), [meta.characterName]);
+  const effectiveCheerReleaseMs = reaction?.releaseMs ?? cheerReleaseMs;
+
+  const skel = useSkeletalFighterState({
+    characterName: meta.characterName, mood: meta.mood, healthState: meta.healthState,
+    reaction, interactive, onPet,
+  });
+
+  const rigReaction = useMemo<RigReactionEvent | null>(() => (
+    skel.activeReaction
+      ? { type: skel.activeReaction, id: skel.reactionKey, tier: reaction?.tier, hitTier: reaction?.hitTier, releaseMs: effectiveCheerReleaseMs }
+      : null
+  ), [skel.activeReaction, skel.reactionKey, reaction?.tier, reaction?.hitTier, effectiveCheerReleaseMs]);
+
+  const explicitRigEmotion: RigEmotionId | null | undefined =
+    emotion ?? (
+      skel.activeReaction && reaction && skel.activeReaction === reaction.type && reaction.emotion
+        ? reaction.emotion
+        : isParryWindow && !skel.activeReaction && !emote ? (hasShield ? 'shield_block' : 'focused') : undefined
+    );
+
+  const chrome = useFramedFighterChrome(meta, reducedMotion, quiet);
+
+  return (
+    <CreatureStage
+      size={meta.size} frame={meta.frame} testID={testID ?? 'fighter-avatar'}
+      accessibilityLabel={`${meta.characterName} fighter (${meta.healthState})`}
+      interactive={interactive} onPress={skel.handlePress} paperCutout={meta.resolvedPaperCutout}
+      showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={meta.silhouette} animatedCutout={animate}
+      rigRootStyle={SKELETAL_EMPTY_ROOT_STYLE}
+      shadow={lightweight || meta.silhouette || meta.closeup === 'face' ? undefined : {
+        testID: 'fighter-ground-shadow', minWidth: 14, minHeight: 4, style: SKELETAL_GROUND_SHADOW_STYLE, penumbraStyle: SKELETAL_GROUND_PENUMBRA_STYLE,
+      }}
+      rig={renderFighterRig(meta, {
+        eyeStyle, gazeOffset: gazeOffset ?? skel.gaze, emotion: explicitRigEmotion, reaction: rigReaction,
+        emote, emotePlayId, animate, paused, lightweight, quiet, damageAnimate: shouldAnimate,
+      })}
+    >
+      {meta.framed && chrome.highlightKind && (
+        <Animated.View pointerEvents="none" testID="fighter-frame-highlight" style={[styles.frameHighlight, { borderRadius: meta.frameRadius, borderColor: chrome.highlightKind === 'critical' ? COLORS.impactRed : COLORS.actionYellow }, chrome.frameHighlightStyle]} />
+      )}
+      {!meta.silhouette && !lightweight && (
+        <FighterEffectsOverlay
+          activeReaction={skel.activeReaction ? (OVERLAY_MAP[skel.activeReaction] ?? (skel.activeReaction as FighterOverlayReactionType)) : null}
+          reactionId={skel.reactionKey} mood={meta.mood} personality={personality} size={meta.size}
+          animate={shouldAnimate} stillBurst={quiet} intensity={cheerIntensity(meta.streak)} cheerReleaseMs={effectiveCheerReleaseMs}
+        />
+      )}
+      {chrome.badgeMounted && (
+        <Animated.View style={[styles.streakBadge, chrome.streakBadgeAnimStyle]} pointerEvents="none" testID="fighter-streak-badge">
+          <Text style={styles.streakBadgeText}>{chrome.displayedStreak}x</Text>
+        </Animated.View>
+      )}
+    </CreatureStage>
+  );
+});
+
+const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function AnimatedFighterAvatar(props) {
+  const {
+    emotion = null, reaction = null, isParryWindow = false, hasShield = false, eyeStyle = null,
+    gazeOffset, emote = null, emotePlayId, cheerReleaseMs, animate = true, paused = false,
+    lightweight = false, quiet = false, interactive = false, onPet, testID,
+  } = props;
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const meta = useResolvedFighter(props);
+  const shouldAnimate = animate && !paused && !lightweight && !reducedMotion && appActive;
+  const personality = useMemo(() => getFighterPersonality(meta.characterName), [meta.characterName]);
+  const effectiveCheerReleaseMs = reaction?.releaseMs ?? cheerReleaseMs;
+
+  const motion = useCreatureMotion(FIGHTER_MOTION, {
+    name: meta.characterName, size: meta.size, mood: meta.mood, healthState: meta.healthState,
+    personality, pivots: getFighterPivots(meta.characterName), massClass: getFighterMassClass(meta.characterName),
+    reaction, cheerReleaseMs: effectiveCheerReleaseMs, animate: shouldAnimate,
+    stillReactions: quiet, reactionIntensity: cheerIntensity(meta.streak),
+    lively: !lightweight, interactive,
+    onTap: onPet as ((r: FighterAvatarReactionType) => void) | undefined,
+  });
+
+  const explicitRigEmotion: RigEmotionId | null | undefined =
+    emotion ?? (
+      motion.activeReaction && reaction && motion.activeReaction === reaction.type && reaction.emotion
+        ? reaction.emotion
+        : isParryWindow && !motion.activeReaction && !emote ? (hasShield ? 'shield_block' : 'focused') : undefined
+    );
+
+  const lightweightRigStyle = useLightweightBreathStyle(
+    animate && !paused && lightweight && !reducedMotion && appActive && !quiet,
+    FIGHTER_MOTION.initialPhases(meta.characterName).breath / (Math.PI * 2),
+    personality.breathCycleMs, personality.breathIntensity, meta.size, 320
+  );
+
+  const chrome = useFramedFighterChrome(meta, reducedMotion, quiet);
+
   return (
     <CreatureStage
       size={meta.size} frame={meta.frame} testID={testID ?? 'fighter-avatar'}
@@ -451,14 +603,14 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
       shadow={lightweight || meta.silhouette || meta.closeup === 'face' ? undefined : {
         testID: 'fighter-ground-shadow', minWidth: 14, minHeight: 4, style: motion.groundShadowStyle, penumbraStyle: motion.groundPenumbraStyle,
       }}
-      rigRootStyle={meta.usesSkeletalRig ? undefined : lightweight ? lightweightRigStyle : motion.rigRootStyle}
+      rigRootStyle={lightweight ? lightweightRigStyle : motion.rigRootStyle}
       rig={renderFighterRig(meta, {
-        eyeStyle, gazeOffset: gazeOffset ?? motion.gaze, emotion: explicitRigEmotion, reaction: rigReaction,
+        eyeStyle, gazeOffset: gazeOffset ?? motion.gaze, emotion: explicitRigEmotion, reaction: null,
         emote, emotePlayId, animate, paused, lightweight, quiet, damageAnimate: shouldAnimate, headStyle: motion.headStyle,
       })}
     >
-      {meta.framed && highlightKind && (
-        <Animated.View pointerEvents="none" testID="fighter-frame-highlight" style={[styles.frameHighlight, { borderRadius: meta.frameRadius, borderColor: highlightKind === 'critical' ? COLORS.impactRed : COLORS.actionYellow }, frameHighlightStyle]} />
+      {meta.framed && chrome.highlightKind && (
+        <Animated.View pointerEvents="none" testID="fighter-frame-highlight" style={[styles.frameHighlight, { borderRadius: meta.frameRadius, borderColor: chrome.highlightKind === 'critical' ? COLORS.impactRed : COLORS.actionYellow }, chrome.frameHighlightStyle]} />
       )}
       {!meta.silhouette && !lightweight && (
         <FighterEffectsOverlay
@@ -467,9 +619,9 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
           animate={shouldAnimate} stillBurst={quiet} intensity={cheerIntensity(meta.streak)} cheerReleaseMs={effectiveCheerReleaseMs}
         />
       )}
-      {badgeMounted && (
-        <Animated.View style={[styles.streakBadge, streakBadgeAnimStyle]} pointerEvents="none" testID="fighter-streak-badge">
-          <Text style={styles.streakBadgeText}>{displayedStreak}x</Text>
+      {chrome.badgeMounted && (
+        <Animated.View style={[styles.streakBadge, chrome.streakBadgeAnimStyle]} pointerEvents="none" testID="fighter-streak-badge">
+          <Text style={styles.streakBadgeText}>{chrome.displayedStreak}x</Text>
         </Animated.View>
       )}
     </CreatureStage>
@@ -477,11 +629,13 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
 });
 
 export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function FighterAvatar(props) {
-  if (props.lightweight && !props.interactive && props.reaction == null && props.emote == null) {
-    const name = typeof props.character === 'string' ? props.character : props.character?.name ?? 'Orange Tabby';
-    if ((props.animate ?? true) === false || findCharacterAppearance(name) !== null) return <StaticFighterAvatar {...props} />;
+  const name = typeof props.character === 'string' ? props.character : props.character?.name ?? 'Orange Tabby';
+  const hasSkeletalRig = findCharacterAppearance(name) !== null;
+  if (!props.interactive && props.reaction == null && props.emote == null) {
+    if (props.animate === false) return <StaticFighterAvatar {...props} />;
+    if (props.lightweight && hasSkeletalRig) return <StaticFighterAvatar {...props} />;
   }
-  return <AnimatedFighterAvatar {...props} />;
+  return hasSkeletalRig ? <SkeletalFighterAvatar {...props} /> : <AnimatedFighterAvatar {...props} />;
 });
 
 const styles = StyleSheet.create({

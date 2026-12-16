@@ -43,7 +43,7 @@ describe('imagePreload + WebP backdrops', () => {
     );
   });
 
-  it('ships crisp WebP files for all 5 biome backdrops + story ending plate', () => {
+  it('ships crisp WebP files for all 5 NB3 biome stage backdrops + active story backdrop plates', () => {
     expect(Object.keys(BIOME_BACKDROP_ASSETS).sort()).toEqual([
       'canyon',
       'meadow',
@@ -51,7 +51,16 @@ describe('imagePreload + WebP backdrops', () => {
       'summit',
       'woods',
     ]);
-    for (const slug of ['meadow', 'woods', 'canyon', 'peaks', 'summit', 'story-ending-plate']) {
+    for (const slug of ['meadow', 'woods', 'canyon', 'peaks', 'summit']) {
+      const stagePath = path.join(ROOT, 'assets', 'papercraft', `stage-${slug}.webp`);
+      expect(fs.existsSync(stagePath)).toBe(true);
+      const sz = fs.statSync(stagePath).size;
+      expect(sz).toBeGreaterThan(10_000);
+      expect(sz).toBeLessThanOrEqual(120_000);
+      // Legacy unreferenced duplicate backdrops in assets/backdrops/ must stay purged
+      expect(fs.existsSync(path.join(ROOT, 'assets', 'backdrops', `${slug}.webp`))).toBe(false);
+    }
+    for (const slug of ['intro-abduction', 'intro-hero', 'intro-keys', 'story-ending-plate']) {
       const webpPath = path.join(ROOT, 'assets', 'backdrops', `${slug}.webp`);
       expect(fs.existsSync(webpPath)).toBe(true);
       const sz = fs.statSync(webpPath).size;

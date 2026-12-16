@@ -2,7 +2,7 @@
  * The Alien Invasion Cold-Open (3 papercraft beats: abduction -> keys -> hero).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -15,10 +15,12 @@ import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useAppActive } from '@/hooks/useAppActive';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { CREATURE_FX, EASE, HIT, MS, OVERLAP, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import { STORY, STORY_CAPTIVE_FRIENDS, STORY_RAIDER_LEVELS, getStoryIntroBackdrop, type StoryBeat } from '../data/story';
@@ -65,6 +67,7 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
   const insets = useSafeAreaInsets();
   const appActive = useAppActive();
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 520;
   const width = Math.min(Math.max(240, winW - insets.left - insets.right), 480);
@@ -117,16 +120,12 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
   const handleSkip = useCallback(() => { if (!doneFiredRef.current) { sfx('click'); finishOnce(); } }, [finishOnce]);
   const togglePause = useCallback(() => { sfx('click'); setPaused(p => !p); }, []);
 
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (e.key === 'Escape') { e.preventDefault(); togglePause(); }
-      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (paused) { sfx('click'); setPaused(false); } else next(); }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paused, togglePause, next]);
+  useKeyboardNav({
+    enabled: true,
+    priority: KEY_PRIORITY.OVERLAY,
+    onCancel: togglePause,
+    onConfirm: () => { if (paused) { sfx('click'); setPaused(false); } else next(); },
+  });
 
   const beatO = useSharedValue(1);
   const beatX = useSharedValue(0);
@@ -156,7 +155,7 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
       </Animated.View>
 
       <StoryFooterBar compact={isShortLandscape}>
-        <StitchedButton testID="story-next" onPress={next} variant="gold" size={isShortLandscape ? 'sm' : 'lg'} fullWidth label={last ? 'Let’s go!' : 'Next'} textStyle={[sb.ctaText, st.ctaText, isShortLandscape && st.ctaTextCompact]} />
+        <StitchedButton testID="story-next" onPress={next} variant="gold" size={isShortLandscape ? 'sm' : 'lg'} fullWidth label={last ? 'Let’s go!' : 'Next'} textStyle={[sb.ctaText, st.ctaText, isShortLandscape && st.ctaTextCompact, { fontSize: scaleText(isShortLandscape ? 14.5 : 17, textScale) }]} />
       </StoryFooterBar>
     </View>
   );
@@ -164,6 +163,7 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
 
 const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean }> = ({ beat, fighter, settled, compact = false }) => {
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const p = useSharedValue(reduced || settled ? 1 : 0);
   useEffect(() => {
     if (reduced || settled) { cancelAnimation(p); p.value = 1; return; }
@@ -171,11 +171,13 @@ const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolea
     return () => cancelAnimation(p);
   }, [beat.scene, reduced, settled, p]);
   const style = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 10 }] }));
+  const titleSize = scaleText(compact ? 18 : 24, textScale);
+  const bodySize = scaleText(compact ? 13 : 15, textScale);
   return (
     <Animated.View style={[st.words, compact && st.wordsCompact, style]}>
-      {beat.spoken && <PaperRibbon tone="gold" size="xs" stitched label={`YOUR HERO · ${fighter.toUpperCase()}`} style={st.centerRibbon} textStyle={st.speakerRibbonText} />}
-      <Text style={[st.title, compact && st.titleCompact]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
-      <Text style={[st.text, compact && st.textCompact]}>{beat.body}</Text>
+      {beat.spoken && <PaperRibbon tone="gold" size="xs" stitched label={`YOUR HERO · ${fighter.toUpperCase()}`} style={st.centerRibbon} textStyle={[st.speakerRibbonText, { fontSize: scaleText(11, textScale) }]} />}
+      <Text style={[st.title, compact && st.titleCompact, { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.22) }]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
+      <Text style={[st.text, compact && st.textCompact, { fontSize: bodySize, lineHeight: Math.round(bodySize * 1.38) }]}>{beat.body}</Text>
     </Animated.View>
   );
 };
@@ -483,7 +485,7 @@ const st = StyleSheet.create({
   ufoPilotHead: { marginBottom: -14, zIndex: 2 },
   heroShockWrap: { position: 'absolute', left: 10, bottom: 44, alignItems: 'center', zIndex: 4 },
   shockBadge: { backgroundColor: PAPER.goldLight, borderWidth: 1.5, borderColor: INK, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, marginBottom: 2 },
-  shockBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: INK },
+  shockBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK },
   captiveRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   droppedKeysRow: { position: 'absolute', left: 0, right: 0, bottom: 6, flexDirection: 'row', justifyContent: 'center', gap: 32 },
   keyBadge: { width: 38, height: 38, borderRadius: 19, backgroundColor: GOLD, borderWidth: 2, borderBottomWidth: 4, borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
@@ -495,14 +497,14 @@ const st = StyleSheet.create({
   poppedLootRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   miniKeyPop: { width: 32, height: 32, borderRadius: 16, backgroundColor: GOLD, borderWidth: 1.5, borderColor: PAPER.goldEdge, alignItems: 'center', justifyContent: 'center' },
   centerRibbon: { alignSelf: 'center', maxWidth: '100%' },
-  choiceRibbonText: { fontSize: 10, letterSpacing: 0.6 },
+  choiceRibbonText: { fontSize: 11, letterSpacing: 0.6 },
   heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 10, alignItems: 'center' },
   heroShowdownRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   heroKeyMedallion: { width: 44, height: 44, borderRadius: 22, backgroundColor: GOLD, borderWidth: 2, borderBottomWidth: 4, borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   keyMedallionStitch: insetStitchStyle(3, 19, 'rgba(116, 79, 14, 0.48)'),
   words: { alignSelf: 'stretch', alignItems: 'center', gap: 8, paddingHorizontal: 24, minHeight: 112 },
   wordsCompact: { gap: 2, paddingHorizontal: 16, minHeight: 0 },
-  speakerRibbonText: { fontSize: 10.5, letterSpacing: 1 },
+  speakerRibbonText: { fontSize: 11, letterSpacing: 1 },
   title: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 24, lineHeight: 29, textAlign: 'center', textShadowColor: 'rgba(14, 20, 28, 0.65)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 3 },
   titleCompact: { fontSize: 18, lineHeight: 22 },
   text: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },

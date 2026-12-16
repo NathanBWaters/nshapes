@@ -303,7 +303,8 @@ describe('Performance, Battery, and Background Lifecycle', () => {
         }
         const voicesWhileActive = chipMod.chip.voiceCount;
         expect(voicesWhileActive).toBeGreaterThan(0);
-        expect(mockNav.audioSession.type).toBe('playback');
+        // iOS Web audioSession matches native iOS `ambient` so physical silent switch is respected
+        expect(mockNav.audioSession.type).toBe('ambient');
 
         // Background transition: band must halt, context must suspend, audioSession yields
         lifecycleMod.__setAppActiveForTests(false);

@@ -110,8 +110,9 @@ describe('Set-Parry live combat loop (Timing, Perfect Counter Explosion, Unparri
     expect(s.parry?.phase).toBe('calm');
     s = tickIntoPerfect(s);
     const bounds = perfectWindowBounds(s.parry!);
-    expect(bounds.endPct).toBeLessThan(0.95);
-    expect(bounds.startPct).toBeGreaterThanOrEqual(0.14);
+    expect(bounds.endPct).toBe(1);
+    expect(bounds.startPct).toBeGreaterThanOrEqual(0.35);
+    expect(bounds.startPct).toBeLessThan(1);
     expect(s.parry?.phase).toBe('windup');
     expect(isInPerfectWindow(s.parry)).toBe(true);
     expect(eventsOf(s, 'parry_warn')).toHaveLength(1);
@@ -176,23 +177,18 @@ describe('Set-Parry live combat loop (Timing, Perfect Counter Explosion, Unparri
     expect(s.parry!.stallsUsed).toBe(1);
   });
 
-  it('places the Perfect Parry sweet-spot closer to the middle (~38%–72%) and varies it across consecutive attacks', () => {
-    const centers = new Set<number>();
+  it('anchors the Perfect Parry sweet-spot to the clutch final golden window [1 - widthFrac, 1]', () => {
     for (let attackIdx = 0; attackIdx < 6; attackIdx++) {
       const range = pickPerfectWindowRange(12000, 3500, 4242, attackIdx);
-      const center = (range.startPct + range.endPct) / 2;
-      expect(center).toBeGreaterThanOrEqual(0.37);
-      expect(center).toBeLessThanOrEqual(0.73);
-      expect(range.endPct).toBeLessThan(0.95);
-      centers.add(Math.round(center * 100));
+      expect(range.endPct).toBe(1);
+      expect(range.startPct).toBeCloseTo(1 - 3500 / 12000, 2);
     }
-    expect(centers.size).toBeGreaterThanOrEqual(4);
 
-    let s = createRun(makeParryLevel(mkSpec({ attackName: 'Mid Swing', cooldownMs: 8000, perfectWindowMs: 3000 })), baseSave(), { seed: 123 });
+    let s = createRun(makeParryLevel(mkSpec({ attackName: 'Clutch Swing', cooldownMs: 8000, perfectWindowMs: 3000 })), baseSave(), { seed: 123 });
     while (s.parry?.phase !== 'windup') s = tick(s, 250, 250);
     const bounds = perfectWindowBounds(s.parry!);
-    expect(bounds.startPct).toBeGreaterThanOrEqual(0.18);
-    expect(bounds.endPct).toBeLessThan(0.95);
+    expect(bounds.startPct).toBeGreaterThanOrEqual(0.5);
+    expect(bounds.endPct).toBe(1);
     expect(isInPerfectWindow(s.parry)).toBe(false);
 
     const earlySet = findSet(s)!;

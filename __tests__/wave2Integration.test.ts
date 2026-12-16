@@ -9,6 +9,7 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getFinaleBossLevel, getLevel } from '@/adventure/data/levels';
 import { getParryArchetype, PARRY_RULES } from '@/adventure/data/parry';
 import {
+  LOSS_STREAK_ASSIST_STEPS,
   resolveRunReliefOptions,
   STUCK_NUDGE_LOSS_THRESHOLD,
 } from '@/adventure/data/relief';
@@ -89,15 +90,18 @@ describe('Seam B: Relief coin settlement & World 3–5 3-loss coach stuck nudge'
     expect(settled.coinsBanked).toBe(afterMatch.coins);
   });
 
-  it('coach.ts stops automatic stuck-hints after 1-4 (returns [] from 1-5 onward) and caps 1-4 assists at 2', () => {
+  it('coach.ts activates the gentle 25s stuck-nudge on World 3–5 at >=3 losses, stays quiet at <3 losses, and caps 1-4 assists at 2', () => {
     const lvl32 = getLevel('3-2');
     expect(assistStepsFor(lvl32, 0)).toEqual([]);
-    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual([]);
-    expect(assistCardsFor(lvl32, 60000, 3)).toBe(0);
+    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD - 1)).toEqual([]);
+    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual(LOSS_STREAK_ASSIST_STEPS);
+    expect(assistCardsFor(lvl32, 24000, 3)).toBe(0);
+    expect(assistCardsFor(lvl32, 25000, 3)).toBe(1);
 
     let run = createRun(lvl32, createMaxedSave(), { seed: 9 });
     run = { ...run, elapsedMs: 60000, lastMatchAtMs: 0 };
-    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 })).toBeNull();
+    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 0 })).toBeNull();
+    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 })?.kind).toBe('rescue');
 
     // On 1-4, stuck rescue still fires up to 2 times and stops once assistsUsed reaches 2
     const lvl14 = getLevel('1-4');

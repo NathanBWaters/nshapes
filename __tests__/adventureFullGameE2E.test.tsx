@@ -662,7 +662,7 @@ describe('Adventure Mode full-game E2E', () => {
     expect(save.armory).toEqual(firstWeapons);
     // Won weapons go straight into the free charm slots
     expect(equippedCharms(save)).toEqual(firstWeapons);
-    expect(save.fighterLevels).toEqual({});
+    expect(save.fighterLevels).toBeUndefined();
     expect(save.coinsUnlocked).toBe(false);
     expect(save.workshopUnlocked).toBe(false);
 
@@ -1051,7 +1051,7 @@ describe('Adventure Mode full-game E2E', () => {
     const migrated = loadAdventureSave();
     // 500 base + 180 fighterLevels refund + 800 legacy tarot_deck tier 1 refund
     expect(migrated.coins).toBe(500 + 60 + 120 + 800);
-    expect(migrated.fighterLevels).toEqual({});
+    expect(migrated.fighterLevels).toBeUndefined();
     expect(migrated.upgrades.tarot_deck).toBeUndefined();
     expect(migrated.charms[0]).toBe(charm);
     expect('equippedArcana' in migrated).toBe(false);

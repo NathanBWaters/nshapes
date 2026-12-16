@@ -2,13 +2,20 @@
 import { MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
 import { resolveEquippedEvoId } from '@/adventure/engine/evolutions';
 import type { BattleRecord } from '@/adventure/history';
-import type { FightTape } from '@/adventure/engine/replay';
+import type { FightRecording, FightTape } from '@/adventure/engine/replay';
 import type {
-  AdventureSave, BiomeId, DimensionProfile, LevelDef, LevelHazards, ParrySpec, RunState, SummitRunScaling,
+  AdventureSave, BiomeId, BountyStats, DimensionProfile, LevelDef, LevelHazards, ParrySpec, RunState, SummitRunScaling,
 } from '@/adventure/types';
-import { median, round3 } from './normalizers';
 import { capture, commitStagedEvent, stageEvent, updateFightFeedbackInAnalytics, type FightProfileUpdate } from './posthog';
 import type { FunRating, FunTag } from './ratingTypes';
+
+const round3 = (n: number): number => Math.round(n * 1000) / 1000;
+const median = (vals: readonly number[]): number => {
+  if (vals.length === 0) return 0;
+  const s = [...vals].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
 
 export const FIGHT_EVENT = 'fight_ended';
 export const FIGHT_RATED_EVENT = 'fight_rated';
@@ -47,6 +54,112 @@ export interface SpireFightMeta {
 export interface FightEventExtras {
   fightId?: string; funRating?: FunRating | null; funTags?: FunTag[]; replayOpened?: boolean;
   afterSave?: AdventureSave; spire?: SpireFightMeta; tailwindActive?: boolean;
+}
+
+const MAX_ANALYTICS_RECORDING_BYTES = 40_000;
+const SLOT_UNLOCK_LEVEL_IDS = new Set(['1-10', '2-10']);
+
+const EMPTY_BOUNTY_STATS: BountyStats = {
+  totalSets: 0, rainbowSets: 0, purityChains: 0, threeStepPurities: 0,
+  flawlessTimedWins: 0, maxOverkill: 0, evolutionsForged: 0, destructiveFights: 0,
+  trapsDefused: 0, biggestHit: 0, parriesLanded: 0, fighterWins: {},
+};
+
+/**
+ * Strip non-replay save bloat (bounty progress, cosmetics, play history, unequipped armory)
+ * while preserving 100% of fields read by `replayFight()` / `startingLoadout()` / `resolveRunReliefOptions()`.
+ */
+export function compactSaveForAnalytics(save: AdventureSave, level: LevelDef): AdventureSave {
+  const isSandbox = Boolean(level.rules.sandbox);
+  const equippedCharms = [...new Set(save.charms ?? [])].filter(id => (save.armory ?? []).includes(id));
+  const charmSet = new Set(equippedCharms);
+
+  const pickByCharm = <T,>(rec: Record<string, T> | undefined): Record<string, T> => {
+    const out: Record<string, T> = {};
+    if (!rec) return out;
+    for (const id of equippedCharms) {
+      if (rec[id] !== undefined) out[id] = rec[id];
+    }
+    return out;
+  };
+
+  const compactStars: Record<string, number> = {};
+  for (const [k, v] of Object.entries(save.stars ?? {})) {
+    if ((v ?? 0) > 0 && (isSandbox || k === level.id || SLOT_UNLOCK_LEVEL_IDS.has(k))) {
+      compactStars[k] = v;
+    }
+  }
+  const compactCleared = (save.clearedLevels ?? []).filter(
+    id => isSandbox || id === level.id || SLOT_UNLOCK_LEVEL_IDS.has(id),
+  );
+  const compactUpgrades: Record<string, number> = {};
+  for (const [k, v] of Object.entries(save.upgrades ?? {})) {
+    if (typeof v === 'number' && v > 0) compactUpgrades[k] = v;
+  }
+
+  const allUnlockedEvos = save.unlockedWeaponEvolutions ?? [];
+  const relevantUnlockedEvos = allUnlockedEvos.filter(evoId => {
+    const wid = evoId.split(':')[0];
+    return charmSet.has(wid);
+  });
+  if (relevantUnlockedEvos.length === 0 && allUnlockedEvos.length > 0) {
+    relevantUnlockedEvos.push(allUnlockedEvos[0]);
+  }
+
+  const levelChallenges = save.activeChallengeToggles?.[level.id];
+  const levelLosses = save.consecutiveLosses?.[level.id];
+
+  return {
+    version: 1,
+    coins: 0,
+    lifetimeCoins: 0,
+    stars: compactStars,
+    ...(compactCleared.length > 0 ? { clearedLevels: compactCleared } : {}),
+    ...(levelChallenges && levelChallenges.length > 0 ? { activeChallengeToggles: { [level.id]: [...levelChallenges] } } : {}),
+    plays: {},
+    fighterLevels: {},
+    unlockedFighters: [save.selectedFighter],
+    armory: equippedCharms,
+    upgrades: compactUpgrades,
+    weaponUpgrades: pickByCharm(save.weaponUpgrades),
+    weaponTuning: pickByCharm(save.weaponTuning),
+    legacyWeaponTiers: pickByCharm(save.legacyWeaponTiers),
+    coinsUnlocked: Boolean(save.coinsUnlocked),
+    workshopUnlocked: Boolean(save.workshopUnlocked),
+    seenMechanics: isSandbox
+      ? [...(save.seenMechanics ?? [])]
+      : (save.seenMechanics ?? []).filter(m => m === level.introduces),
+    seenCoachMarks: [],
+    selectedFighter: save.selectedFighter,
+    charm: save.charm,
+    charms: equippedCharms,
+    equippedEvolutions: pickByCharm(save.equippedEvolutions),
+    unlockedWeaponEvolutions: relevantUnlockedEvos,
+    bountiesUnlocked: false,
+    completedBounties: [],
+    bountyProgress: {},
+    bountyStats: EMPTY_BOUNTY_STATS,
+    unlockedEvolutions: [],
+    discoveredEvolutions: [],
+    musicOn: false,
+    effectsOn: false,
+    revealedPaths: [],
+    claimedMapKeys: {},
+    ...(typeof levelLosses === 'number' && levelLosses > 0 ? { consecutiveLosses: { [level.id]: levelLosses } } : {}),
+    ...(save.tailwindActive ? { tailwindActive: true } : {}),
+  };
+}
+
+function compactRecordingForAnalytics(
+  recording: FightRecording,
+): { recording?: FightRecording; recording_omitted_bytes?: number } {
+  try {
+    const len = JSON.stringify(recording).length;
+    if (len <= MAX_ANALYTICS_RECORDING_BYTES) return { recording };
+    return { recording_omitted_bytes: len };
+  } catch {
+    return {};
+  }
 }
 
 const highestWorldFromSave = (save: AdventureSave, wonWorld: number | null): number => {
@@ -137,7 +250,10 @@ export const fightEventProps = (
     fun_rating: funRating, fun_score: funRating === 'up' ? 1 : funRating === 'down' ? 0 : null,
     fun_tags: extras.funTags ?? record.funTags ?? [], replay_opened: extras.replayOpened ?? false,
     tailwindActive: Boolean(extras.tailwindActive ?? run.tailwindActive ?? false),
-    seed: tape.recording.seed, recording_format: tape.recording.format, recording: tape.recording, save: tape.save,
+    seed: tape.recording.seed,
+    recording_format: tape.recording.format,
+    ...compactRecordingForAnalytics(tape.recording),
+    save: compactSaveForAnalytics(tape.save, level),
   };
 };
 

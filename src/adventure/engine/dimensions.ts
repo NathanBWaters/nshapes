@@ -50,10 +50,11 @@ export const SURGE_TRAIT_PRIORITY: readonly DimensionTrait[] = ['shading', 'numb
 export const EXTRA_TRAIT_PRIORITY: readonly AttributeName[] = ['shading', 'number', 'shape', 'color', 'background'];
 
 /**
- * Enemy Health scale automatically paired with `extraTraits: 1` so the natural ×2
- * trait-damage jump stays thrilling while keeping the fight genuinely harder.
+ * Enemy Health scale automatically paired with `extraTraits: 1` so adding a trait
+ * (which doubles damage via the natural ×2 trait multiplier) still makes the fight
+ * genuinely harder per match (`2.5×` HP vs `2.0×` damage → +25% matches AND harder scanning).
  */
-export const EXTRA_TRAIT_HP_SCALE = 1.5;
+export const EXTRA_TRAIT_HP_SCALE = 2.5;
 
 /**
  * Apply Toggleable Challenge dimension modifiers (`extraTraits`, `instantMaxTraits`, `shadingSurge`)
@@ -238,13 +239,12 @@ export const activeSimplifiedTraits = (s: Pick<RunState, 'simplified'>): Attribu
 };
 
 /**
- * Effective board dimensions after subtracting active Clarity Lens simplifications (minimum 1).
- * 1D = 1, 2D = 2, 3D = 3, 4D = 4, 5D = 5.
+ * Effective board dimensions used for the unified trait-count multiplier (1D..5D).
+ * Clarity Lens (`s.simplified`) simplifies scanning without penalizing the player's
+ * dimension multiplier (fixing the Clarity Lens self-sabotage bug).
  */
-export const effectiveDimensions = (s: Pick<RunState, 'attributes' | 'simplified'>): number => {
-  const simplified = activeSimplifiedTraits(s);
-  return Math.max(1, s.attributes.filter(a => !simplified.includes(a)).length);
-};
+export const effectiveDimensions = (s: Pick<RunState, 'attributes' | 'simplified'>): number =>
+  Math.max(1, new Set(s.attributes).size);
 
 /**
  * Cumulative trait-count multipliers (×2 per added trait):
@@ -434,14 +434,14 @@ export const isParryCounterPossible = (
       return true;
     case 'color':
       if (banColors.has(req.color)) return false;
+      if (!active.has('color')) return false;
       if (forced.has('color')) return forced.get('color') === req.color;
-      if (active.has('color')) return true;
-      return defaultLockedValue('color', ctx.locks) === req.color;
+      return true;
     case 'shape':
       if (banShapes.has(req.shape)) return false;
+      if (!active.has('shape')) return false;
       if (forced.has('shape')) return forced.get('shape') === req.shape;
-      if (active.has('shape')) return true;
-      return defaultLockedValue('shape', ctx.locks) === req.shape;
+      return true;
     case 'same_number':
       return active.has('number');
     case 'diff_number':
@@ -631,6 +631,14 @@ export const escalateDimension = (d: Draft, step: DimensionStep): boolean => {
   // If this trait was temporarily unlocked by Surge, promote it to permanent so endSurge won't revert it
   if (d.surge?.surgeTrait === trait) {
     d.surge = { ...d.surge, surgeTrait: null };
+  }
+  // Once all 4 surgeable traits are permanently unlocked, retire Surge cleanly so no ghost ×1.00 surges loop
+  const preferredSurge = dim.profile.surge?.trait;
+  const hasUnreachedSurgeTrait =
+    (preferredSurge !== undefined && !nextUnlocked.includes(preferredSurge)) ||
+    SURGE_TRAIT_PRIORITY.some(t => !nextUnlocked.includes(t));
+  if (d.surge && !hasUnreachedSurgeTrait) {
+    d.surge = null;
   }
 
   d.dimension = {

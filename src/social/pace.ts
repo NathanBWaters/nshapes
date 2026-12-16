@@ -3,7 +3,7 @@
  * Enemy-HP Pace Traces, and deterministic Replay Save Snapshots.
  */
 import { version as APP_VERSION } from '../../package.json';
-import { CURRENT_BALANCE_ERA_ID } from '@/analytics/balanceEras';
+import { CURRENT_BALANCE_ERA_ID } from '@/analytics/currentBalanceEra';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
@@ -143,19 +143,44 @@ export function buildAdventureSubmitRequest(params: {
   };
 }
 
+export function computeSummitClimbDurationMs(spireRun: SpireRun, victory: boolean, lastFight: SpireLastFightSnapshot | null): number {
+  const recordedFloors = spireRun.climbHighlights?.floors ?? [];
+  const sumFloorMs = recordedFloors.reduce(
+    (sum, f) => sum + (Number.isFinite(f.elapsedMs) ? Math.max(0, Math.round(f.elapsedMs)) : 0),
+    0,
+  );
+  const lastRunElapsedMs = lastFight?.run && Number.isFinite(lastFight.run.elapsedMs)
+    ? Math.max(0, Math.round(lastFight.run.elapsedMs))
+    : 0;
+  if (sumFloorMs > 0) {
+    const lastFloor = recordedFloors[recordedFloors.length - 1];
+    // On defeat, if the losing fight wasn't appended to climbHighlights.floors yet, include it without double-counting.
+    const needsAppendLostFight = !victory && lastRunElapsedMs > 0 && lastFloor?.won === true;
+    const total = sumFloorMs + (needsAppendLostFight ? lastRunElapsedMs : 0);
+    return Math.max(500, total, lastRunElapsedMs);
+  }
+  if (lastRunElapsedMs > 0) return Math.max(500, lastRunElapsedMs);
+  return Math.max(1000, spireRun.stats.floorsCleared * 35_000);
+}
+
 export function buildSummitSubmitRequest(params: {
   spireRun: SpireRun; victory: boolean; lastFight: SpireLastFightSnapshot | null;
   challengedReplayId?: string; wardrobe?: WardrobeLoadout | FrozenWardrobeSnapshot | null; clientRunId?: string;
 }): SubmitRunRequest {
   const { spireRun, victory, lastFight, challengedReplayId, wardrobe } = params;
-  const scope = spireRun.isDaily && spireRun.dailyDate ? summitDailyLeaderboardScope(spireRun.dailyDate) : summitStandardLeaderboardScope();
+  const scope = spireRun.isDaily && spireRun.dailyDate
+    ? summitDailyLeaderboardScope(spireRun.dailyDate)
+    : summitStandardLeaderboardScope({ ascension: spireRun.ascension, endless: spireRun.endless });
   const lastRun = lastFight?.run;
-  const clearMs = Math.max(100, Math.round(lastRun?.elapsedMs ?? Math.max(1000, spireRun.stats.floorsCleared * 35_000)));
+  const clearMs = computeSummitClimbDurationMs(spireRun, victory, lastFight);
   const weapons = spireRun.weapons.map(id => ({
     id, level: spireRun.weaponLevels?.[id] ?? 1,
     ...(spireRun.equippedEvolutions?.[id] ? { evolutionId: spireRun.equippedEvolutions[id] } : {}),
   }));
   const appearance = buildFrozenAppearanceSnapshot({ fighter: spireRun.fighter, weapons, wardrobe, foeName: lastRun?.foeName, foeIcon: lastRun?.foeIcon });
+  const totalMistakes = typeof spireRun.climbHighlights?.totalMistakes === 'number' && Number.isFinite(spireRun.climbHighlights.totalMistakes)
+    ? Math.max(0, Math.round(spireRun.climbHighlights.totalMistakes))
+    : (lastRun?.mistakes ?? 0);
 
   return {
     scope, mode: 'summit', seed: spireRun.seed,
@@ -163,7 +188,7 @@ export function buildSummitSubmitRequest(params: {
       dpm: Math.round(spireRun.stats.peakDpm || (lastRun ? damagePerMinute(lastRun) : 0)), clearMs,
       biggestHit: Math.round(spireRun.stats.biggestHit || lastRun?.biggestHit || 0),
       totalDamage: Math.round(spireRun.stats.totalDamage || lastRun?.totalDamage || 0),
-      matches: spireRun.stats.totalSets || lastRun?.matches || 0, mistakes: lastRun?.mistakes ?? 0,
+      matches: spireRun.stats.totalSets || lastRun?.matches || 0, mistakes: totalMistakes,
       stars: victory ? 3 : 0, victory, floorsCleared: spireRun.stats.floorsCleared, act: spireRun.act, ascension: spireRun.ascension,
     },
     build: {

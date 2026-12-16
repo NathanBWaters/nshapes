@@ -148,10 +148,20 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     host.send({ type: 'SEND_GIFT', kind: 'heal' });
     await guest.waitType('GIFT_RECEIVED', m => m.kind === 'heal' && m.toPlayerId === 'p_guest');
     await guest.waitType('PLAYER_PRESENCE', m => m.player.playerId === 'p_guest' && m.player.hearts === 4);
+    // shop_gift is rejected during fight phase (#11)
     host.send({ type: 'SEND_GIFT', kind: 'shop_gift', shopGift: { giftType: 'weapon', weaponId: 'blast-powder', weaponLevel: 2 } });
-    await guest.waitType('GIFT_RECEIVED', m => m.kind === 'shop_gift' && m.shopGift?.weaponId === 'blast-powder');
+    await host.waitType('ERROR', m => m.code === 'INVALID_PHASE');
     guest.send({ type: 'EMOTE', emote: 'cheer', text: 'You got this!' });
     await host.waitType('EMOTE_RECEIVED', m => m.fromPlayerId === 'p_guest' && m.emote === 'cheer');
+    // Finish fight -> reward -> map -> shop, then verify shop_gift succeeds in shop phase with clamped level
+    host.send({ type: 'DEAL_DAMAGE', amount: 300 });
+    await guest.waitType('FIGHT_ENDED', m => m.outcome === 'victory');
+    sendAll([host, guest], { type: 'PHASE_READY', ready: true, nextPhase: 'map' });
+    await host.waitType('PHASE_ADVANCED', m => m.toPhase === 'map');
+    sendAll([host, guest], { type: 'VOTE_NODE', nodeId: 'r1-c0', nodeKind: 'shop' });
+    await guest.waitType('NODE_SELECTED', m => m.nextPhase === 'shop');
+    host.send({ type: 'SEND_GIFT', kind: 'shop_gift', shopGift: { giftType: 'weapon', weaponId: 'blast-powder', weaponLevel: 2 } });
+    await guest.waitType('GIFT_RECEIVED', m => m.kind === 'shop_gift' && m.shopGift?.weaponId === 'blast-powder' && m.shopGift?.weaponLevel === 2);
     closeAll(host, guest);
   });
 });
@@ -165,7 +175,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     host.send({ type: 'SYNERGY_DELTA', deltas: { burn: 5 } });
     await host.waitType('SYNERGY_SYNC', m => m.synergy.burn === 5);
 
-    const guestRejoined = await joinClient(code, 'p_guest', 'Fox');
+    const guestRejoined = await joinClient(code, 'p_guest', 'Fox', { sessionToken: guest.sessionToken });
     expect(guestRejoined.initSnap.snapshot.phase).toBe('fight');
     expect(guestRejoined.initSnap.snapshot.fight?.bossHp).toBe(310);
     expect(guestRejoined.initSnap.snapshot.fight?.synergy.burn).toBe(5);
@@ -344,7 +354,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     sendAll([p1, p2], { type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
     await p1.waitType('PLAYER_PRESENCE', m => m.player.playerId === 'p2' && m.player.caged);
     await expectPhase(stub, 'fight');
-    const p3b = await joinClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin' });
+    const p3b = await joinClient(code, 'p3', 'Penguin', { fighter: 'Emperor Penguin', sessionToken: p3.sessionToken });
     p3b.send({ type: 'DEAL_DAMAGE', amount: 282, combo: 1 });
     await p1.waitType('FIGHT_ENDED', m => m.outcome === 'victory');
     p3b.close();
@@ -371,7 +381,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
       weapons: ['twin-seed', 'blast-powder', 'pinata', 'echo-stone'],
       weaponLevels: { 'twin-seed': 3, 'blast-powder': 2, pinata: 2, 'echo-stone': 1 },
       equippedEvolutions: { 'twin-seed': 'twin-seed-evo-1' }, unlockedEvolutions: ['twin-seed-evo-1'],
-      skillNodes: ['corgi-n1', 'corgi-n2'], upgrades: { 'sharp-eye': 2 }, lastChallengeKinds: ['colorSets'],
+      upgrades: { 'sharp-eye': 2 }, lastChallengeKinds: ['colorSets'],
     });
     const originalChallenges = [{ id: 'c1', label: 'Land 3 Rainbow matches', coins: 35, challenge: { kind: 'rainbow', n: 3 } }];
     ash.send({ type: 'SYNC_PLAYER_STATE', build: ashBuild, lockedNodeId: 'a1-r5-c1', lockedChallenges: originalChallenges });
@@ -407,7 +417,7 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     expect(restoredAsh?.build?.weaponLevels).toEqual(ashBuild.weaponLevels);
     expect(restoredAsh?.build?.equippedEvolutions).toEqual(ashBuild.equippedEvolutions);
     expect(restoredAsh?.build?.coins).toBe(345);
-    expect(restoredAsh?.build?.skillNodes).toEqual(['corgi-n1', 'corgi-n2']);
+    expect('skillNodes' in (restoredAsh?.build ?? {})).toBe(false);
     expect(ashRejoined.initSnap.snapshot.fight?.breakdownByPlayer?.p_ash?.totalDamage).toBe(180);
     ashRejoined.send({ type: 'JOIN', playerId: 'p_ash', name: 'Ash', fighter: 'Orange Tabby', sessionToken: ash.sessionToken });
     expect(playerOf((await ashRejoined.nextMessage('SNAPSHOT')).snapshot, 'p_ash')?.fighter).toBe('Corgi');
@@ -449,6 +459,18 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     expect((await getSnap(stub))?.players).toHaveLength(2);
     intruder.close();
 
+    // Tokenless seat-hijack attempt using an existing playerId is rejected without leaking sessionToken (#10)
+    const hijacker = await connectClient(code, 'p_host', 'Host', { fighter: 'Orange Tabby' });
+    await hijacker.waitType('ERROR', m => m.code === 'INVALID_MESSAGE');
+    expect(hijacker.messages.some(m => m.type === 'SNAPSHOT')).toBe(false);
+    hijacker.close();
+
+    // Wrong token on existing playerId is also rejected (#10)
+    const wrongTok = await connectClient(code, 'p_host', 'Host', { fighter: 'Orange Tabby', sessionToken: 'wrong-token' });
+    await wrongTok.waitType('ERROR', m => m.code === 'INVALID_MESSAGE');
+    expect(wrongTok.messages.some(m => m.type === 'SNAPSHOT')).toBe(false);
+    wrongTok.close();
+
     const hostRejoin = await joinClient(code, 'p_new_tab_id', 'Host', { fighter: 'Orange Tabby', sessionToken: host.sessionToken });
     expect(hostRejoin.initSnap.yourPlayerId).toBe('p_host');
     expect(hostRejoin.initSnap.snapshot.players).toHaveLength(2);
@@ -456,6 +478,42 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     expect(guestRejoin.initSnap.yourPlayerId).toBe('p_guest');
     expect(guestRejoin.initSnap.snapshot.players).toHaveLength(2);
     closeAll(hostRejoin, guestRejoin);
+  });
+
+  it('enforces host-only START_FIGHT, min boss HP, bounded TIME_DELTA, and kicked player room bans (#10, #11, #65)', async () => {
+    const { code, stub } = await createRoom();
+    const [host, guest] = await joinParty(code, [['p_host', 'Host', 'Orange Tabby'], ['p_guest', 'Guest', 'Sly Fox']]);
+    await readyAndStartClimb([host, guest]);
+    sendAll([host, guest], { type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    await guest.waitType('NODE_SELECTED', m => m.nextPhase === 'preview');
+    sendAll([host, guest], { type: 'PHASE_READY', ready: true });
+    await guest.waitType('PHASE_ADVANCED', m => m.toPhase === 'fight');
+
+    // Guest cannot hijack fight initialization with 1-HP boss (#11)
+    guest.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Cheese Boss', bossMaxHp: 1, timerSec: 60 });
+    await guest.waitType('ERROR', m => m.code === 'NOT_HOST');
+
+    // Host cannot start a < 50 HP boss (#11)
+    host.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Tiny Boss', bossMaxHp: 10, timerSec: 60 });
+    await host.waitType('ERROR', m => m.code === 'INVALID_MESSAGE');
+
+    // Valid host START_FIGHT starts cleanly; repeated positive TIME_DELTA is capped at initial + 120s (#11)
+    host.send({ type: 'START_FIGHT', nodeId: 'a1-r0-c0', foeName: 'Real Boss', bossMaxHp: 300, timerSec: 60 });
+    await guest.waitType('FIGHT_STARTED', m => m.fight.bossMaxHp === 300);
+    for (let i = 0; i < 6; i++) host.send({ type: 'TIME_DELTA', deltaSec: 60 });
+    await new Promise(resolve => setTimeout(resolve, 35));
+    const cappedSnap = await getSnap(stub);
+    expect(cappedSnap?.fight?.timerRemainingMs ?? 0).toBeLessThanOrEqual(180_000);
+
+    // Kicked player is banned from rejoining the same room (#65)
+    const kickedToken = guest.sessionToken;
+    host.send({ type: 'KICK_PLAYER', targetPlayerId: 'p_guest' });
+    await guest.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    const bannedById = await connectClient(code, 'p_guest', 'Troll');
+    await bannedById.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    const bannedByTok = await connectClient(code, 'p_alt_id', 'TrollAlt', { sessionToken: kickedToken });
+    await bannedByTok.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    closeAll(host, guest, bannedById, bannedByTok);
   });
 
   it('reconciles racing FIGHT_TIMEOUT after lethal Boss KO, tops up Hourglass timer on duplicate START_FIGHT, avoids double-counting synergy.parries, and skips 1-HP Glass Cannon allies for heal gifts', async () => {

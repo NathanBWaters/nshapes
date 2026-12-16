@@ -73,8 +73,14 @@ export function normalizeDirectorFps(raw?: number | string | null, mode: 'local'
 export function buildDirectorCacheKey(params: {
   replayId?: string | null; contentHash?: string; durationSec: DirectorDurationSec; fps: 30 | 60;
 }): string {
-  const rawId = params.replayId?.trim()
-    ? params.replayId.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase()
-    : params.contentHash?.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'RUN';
+  const safeReplay = params.replayId?.trim()
+    ? params.replayId.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase().slice(0, 24)
+    : '';
+  const safeHash = params.contentHash?.trim()
+    ? params.contentHash.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24)
+    : '';
+  const rawId = safeReplay && safeHash
+    ? `${safeReplay}-${safeHash}`
+    : safeHash || safeReplay || 'RUN';
   return `director-v${DIRECTOR_SCHEMA_VERSION}-${rawId}-${params.durationSec}s-${DIRECTOR_VIDEO_WIDTH}x${DIRECTOR_VIDEO_HEIGHT}-${params.fps}fps.mp4`;
 }

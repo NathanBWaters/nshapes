@@ -131,7 +131,7 @@ describe('Deliverable 3: CoopClient & Hook KICK_PLAYER + KICKED_BY_HOST handling
     client.onError(e => errors.push(e));
     client.onStatusChange(s => statuses.push(s));
 
-    client.connect('FOX7');
+    client.connect('K7NP');
     const ws = MockCoopWebSocket.instances[0];
     ws.simulateOpen();
     expect(client.kickPlayer('p2')).toBe(true);
@@ -207,8 +207,8 @@ describe('Deliverable 3: CoopClient & Hook KICK_PLAYER + KICKED_BY_HOST handling
     expect(sumHook.errorMessage).toBe('You were removed from the party by the host.');
 
     // Lone survivor on a Summit barrier phase is never soft-locked waiting on a departed teammate
-    const loneMock = new MockCoopClient({ playerId: 'p1', mode: 'summit', defaultCode: 'ONE9' });
-    const loneRun = { ...createSpireRun('Orange Tabby', 0, 99), phase: 'preview' as const, coopPartySize: 2 as const, coopRoomCode: 'ONE9' };
+    const loneMock = new MockCoopClient({ playerId: 'p1', mode: 'summit', defaultCode: 'XN9P' });
+    const loneRun = { ...createSpireRun('Orange Tabby', 0, 99), phase: 'preview' as const, coopPartySize: 2 as const, coopRoomCode: 'XN9P' };
     let loneHook!: ReturnType<typeof useCoopSummit>;
     const LoneProbe = () => {
       loneHook = useCoopSummit({
@@ -218,10 +218,10 @@ describe('Deliverable 3: CoopClient & Hook KICK_PLAYER + KICKED_BY_HOST handling
       return null;
     };
     render(<LoneProbe />);
-    act(() => { loneHook.joinRoom('ONE9'); });
+    act(() => { loneHook.joinRoom('XN9P'); });
     act(() => {
       loneMock.emitSnapshot(makeCoopRoomSnapshot({
-        code: 'ONE9', phase: 'preview',
+        code: 'XN9P', phase: 'preview',
         players: [makeCoopPlayer({ playerId: 'p1', role: 'host', name: 'Host', fighter: 'Orange Tabby', phaseReady: true })],
         phaseReady: { p1: true },
       }));
@@ -241,7 +241,7 @@ describe('Deliverables 1 & 3: Co-Op UI (Kick confirm, Leave Party, Auto-Ready, D
     ];
     const view = render(wrap(
       <AdventureCoopModal
-        visible roomCode="FOX7" connectionState="connected" isHost players={players} localPlayer={players[0]}
+        visible roomCode="K7NP" connectionState="connected" isHost players={players} localPlayer={players[0]}
         inActiveFight onCreateRoom={noop} onJoinRoom={noop} onLeaveRoom={onLeave} onKickPlayer={onKick}
         onToggleReady={noop} onClose={noop}
       />,
@@ -270,7 +270,7 @@ describe('Deliverables 1 & 3: Co-Op UI (Kick confirm, Leave Party, Auto-Ready, D
     // Guest does NOT see kick buttons
     view.rerender(wrap(
       <AdventureCoopModal
-        visible roomCode="FOX7" connectionState="connected" isHost={false} players={players} localPlayer={players[1]}
+        visible roomCode="K7NP" connectionState="connected" isHost={false} players={players} localPlayer={players[1]}
         onCreateRoom={noop} onJoinRoom={noop} onLeaveRoom={onLeave} onKickPlayer={onKick}
         onToggleReady={noop} onClose={noop}
       />,

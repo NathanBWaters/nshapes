@@ -12,8 +12,8 @@ import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { formatBigNumber } from '@/utils/bigNumber';
 
-export const EVO_ACCENT = '#DF5A00';
-export const EVO_ACCENT_DARK = '#9A3412';
+export const EVO_ACCENT = '#AE3D00';
+export const EVO_ACCENT_DARK = '#7C2A00';
 export const EVO_CREAM = '#FAF6EA';
 export const EVO_KRAFT_EDGE = '#B89F7D';
 export const EVO_GOLD = '#F5BE38';
@@ -34,7 +34,7 @@ export const EvoInlinePill: React.FC<{ onPress?: () => void; liveCount?: number;
   const showCount = liveCount !== undefined;
   const pill = (
     <View style={[st.inlinePill, compact && st.inlinePillCompact, Platform.OS === 'web' && (st.inlineWeb as ViewStyle)]}>
-      <Text style={[st.inlineText, compact && st.inlineTextCompact]} allowFontScaling={false}>
+      <Text style={[st.inlineText, compact && st.inlineTextCompact]}>
         {showCount ? `EVO ${liveCount}` : 'EVO'}
       </Text>
       <EvoGlyph size={compact ? 9 : 10.5} />
@@ -44,7 +44,7 @@ export const EvoInlinePill: React.FC<{ onPress?: () => void; liveCount?: number;
   return (
     <TouchableOpacity testID={testID ?? 'evo-inline-pill'} onPress={onPress} activeOpacity={0.78}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-      accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+      accessibilityRole="button"
       accessibilityLabel={showCount ? `EVO Counter, currently ${liveCount}. Tap to learn how it works.` : 'EVO Counter. Tap to learn how it works.'}
       style={Platform.OS === 'web' ? (st.inlineWebWrap as ViewStyle) : undefined}>
       {pill}
@@ -98,15 +98,15 @@ export const EvoHudPill: React.FC<{
           accessibilityRole="button" accessibilityLabel={`EVO Counter ${count}. Tap for explanation.`}
           style={[st.hudPill, compact && st.hudPillCompact, !isHot && st.hudPillIdle, highlightPulse && st.hudPillHighlight]}>
           <EvoGlyph size={compact ? 11 : 13} color={isHot ? EVO_GOLD : '#E8C988'} />
-          <Text style={[st.hudLabel, compact && st.hudLabelCompact, !isHot && st.hudLabelIdle]} allowFontScaling={false}>EVO</Text>
+          <Text style={[st.hudLabel, compact && st.hudLabelCompact, !isHot && st.hudLabelIdle]}>EVO</Text>
           <View style={[st.hudNumChip, !isHot && st.hudNumChipIdle]}>
-            <Text style={[st.hudNumText, compact && st.hudNumTextCompact, !isHot && st.hudNumTextIdle]} allowFontScaling={false}>{countText}</Text>
+            <Text style={[st.hudNumText, compact && st.hudNumTextCompact, !isHot && st.hudNumTextIdle]}>{countText}</Text>
           </View>
         </TouchableOpacity>
       </Animated.View>
       {deltaLabel !== null && (
         <Animated.View pointerEvents="none" style={[st.deltaFloat, deltaAnimStyle]}>
-          <Text style={[st.deltaText, deltaLabel.startsWith('-') && st.deltaTextSpend]} allowFontScaling={false}>{deltaLabel}</Text>
+          <Text style={[st.deltaText, deltaLabel.startsWith('-') && st.deltaTextSpend]}>{deltaLabel}</Text>
         </Animated.View>
       )}
     </View>
@@ -128,12 +128,12 @@ const st = StyleSheet.create({
   hudPillHighlight: { borderColor: EVO_ACCENT },
   hudLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: EVO_ACCENT, letterSpacing: 0.6 },
   hudLabelCompact: { fontSize: 11, letterSpacing: 0.4 },
-  hudLabelIdle: { color: '#B45309', opacity: 0.85 },
+  hudLabelIdle: { color: '#7C3A06' },
   hudNumChip: { backgroundColor: EVO_ACCENT, borderRadius: 999, minWidth: 18, paddingHorizontal: 5, paddingVertical: 0.5, alignItems: 'center', justifyContent: 'center' },
   hudNumChipIdle: { backgroundColor: '#D6C4A8' },
   hudNumText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#FFFDF7' },
   hudNumTextCompact: { fontSize: 11 },
-  hudNumTextIdle: { color: '#57534E' },
+  hudNumTextIdle: { color: '#362920' },
   deltaFloat: { position: 'absolute', top: -13, alignSelf: 'center', backgroundColor: EVO_GOLD, borderWidth: 1.2, borderColor: COLORS.deepOnyx, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 0.5 },
   deltaText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: COLORS.deepOnyx },
   deltaTextSpend: { color: '#B91C1C' },

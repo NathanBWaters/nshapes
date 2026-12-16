@@ -257,24 +257,21 @@ describe('AdventureMap interactive branch selection (1-4D Training Dummy ↔ 1-4
       )
     );
 
-    // 1. Tap Training Dummy (1-4D) -> expands as Hero Stage & updates Play CTA to Practice Arena
+    // 1. Tap Training Dummy (1-4D) -> expands as Hero Stage, updates Play CTA & opens preview on single tap
     fireEvent.press(view.getByTestId('map-node-1-4D'));
     expect(view.getByTestId('map-node-1-4D').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('map-node-1-4').props.accessibilityState?.selected).toBe(false);
     expect(view.getByText('Practice Arena')).toBeTruthy();
-    expect(onSelectLevel).not.toHaveBeenCalled();
+    expect(onSelectLevel).toHaveBeenCalledTimes(1);
+    expect(onSelectLevel.mock.calls[0][0].id).toBe('1-4D');
 
-    // 2. Tap Stage 4 (1-4) -> cleanly switches focus back to 1-4 (not blocked by enlarged 1-4D!)
+    // 2. Tap Stage 4 (1-4) -> cleanly switches focus back to 1-4 (not blocked by enlarged 1-4D!) and opens preview on single tap
     fireEvent.press(view.getByTestId('map-node-1-4'));
     expect(view.getByTestId('map-node-1-4').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('map-node-1-4D').props.accessibilityState?.selected).toBe(false);
     expect(view.getByText('Play Battle 4')).toBeTruthy();
-    expect(onSelectLevel).not.toHaveBeenCalled();
-
-    // 3. Second tap on focused Stage 4 opens pre-battle preview for 1-4
-    fireEvent.press(view.getByTestId('map-node-1-4'));
-    expect(onSelectLevel).toHaveBeenCalledTimes(1);
-    expect(onSelectLevel.mock.calls[0][0].id).toBe('1-4');
+    expect(onSelectLevel).toHaveBeenCalledTimes(2);
+    expect(onSelectLevel.mock.calls[1][0].id).toBe('1-4');
   });
 
   it('lets the player freely switch focus across chained side branches (3-3 ↔ 3-3E ↔ 3-3E2)', () => {
@@ -334,18 +331,16 @@ describe('AdventureMap interactive branch selection (1-4D Training Dummy ↔ 1-4
     expect(view.getByTestId('map-finale-title-5-5B')).toBeTruthy();
     expect(view.getByTestId('map-finale-title-5-5C')).toBeTruthy();
 
-    // Tap 5-5B (Nebula Tri-Hydra) to select, then tap again to open its briefing
+    // Single tap on 5-5B (Nebula Tri-Hydra) selects and opens its briefing
     fireEvent.press(view.getByTestId('map-node-5-5B'));
     expect(view.getByTestId('map-node-5-5B').props.accessibilityState?.selected).toBe(true);
-    fireEvent.press(view.getByTestId('map-node-5-5B'));
     expect(onSelectLevel).toHaveBeenCalledTimes(1);
     expect(onSelectLevel.mock.calls[0][0].id).toBe('5-5B');
 
-    // Switch to 5-5C (Chrono-Architect Zero) and open its briefing
+    // Single tap on 5-5C (Chrono-Architect Zero) selects and opens its briefing
     fireEvent.press(view.getByTestId('map-node-5-5C'));
     expect(view.getByTestId('map-node-5-5C').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('map-node-5-5B').props.accessibilityState?.selected).toBe(false);
-    fireEvent.press(view.getByTestId('map-node-5-5C'));
     expect(onSelectLevel).toHaveBeenCalledTimes(2);
     expect(onSelectLevel.mock.calls[1][0].id).toBe('5-5C');
   });

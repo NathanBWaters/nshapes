@@ -1061,12 +1061,25 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   }
   const sitting = d.board.map((c, i) => (!ids.has(c.id) && !d.replacing.includes(c.id) ? i : -1)).filter(i => i >= 0);
   if (on(m.rustGold)) {
-    // Every card that sat through this Set rusts; at the limit it turns golden instead
+    // Every card that sat through this Set ages by +1 (uncapped so true seniority is preserved, zero slot-0 bias!)
+    const threshold = rustSets(d);
     const rusting = sitting.filter(i => !d.board[i].rusted && isSelectable(d.board[i]));
-    updateCards(d, rusting, c => ({ ...c, rust: Math.min(rustSets(d), (c.rust ?? 0) + 1) }));
-    // One card a Set turns golden: the first that has sat long enough
-    const ripe = rusting.find(i => (d.board[i].rust ?? 0) >= rustSets(d));
-    if (ripe !== undefined) {
+    updateCards(d, rusting, c => ({ ...c, rust: (c.rust ?? 0) + 1 }));
+    // One card per Set turns golden: pick the strictly oldest card past the threshold (random tie-break via RNG)
+    let maxRust = threshold - 1;
+    let oldestCandidates: number[] = [];
+    for (const i of rusting) {
+      const age = d.board[i].rust ?? 0;
+      if (age < threshold) continue;
+      if (age > maxRust) {
+        maxRust = age;
+        oldestCandidates = [i];
+      } else if (age === maxRust) {
+        oldestCandidates.push(i);
+      }
+    }
+    if (oldestCandidates.length > 0) {
+      const ripe = oldestCandidates.length === 1 ? oldestCandidates[0] : d._rng.pick(oldestCandidates);
       const gold = Math.round(m.rustGold ?? 0);
       const ripeId = d.board[ripe].id;
       g.rustGoldStamped = { ...(g.rustGoldStamped ?? {}), [ripeId]: gold };
@@ -1113,9 +1126,9 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
     g.mirrorMemory = [g.lastSetSlots, ...g.mirrorMemory].filter(slots => slots.length > 0).slice(0, 3);
     g.lastSetSlots = set.slots;
   }
-  // Glass Sword: if shattered, landing a Rainbow Set or 3 consecutive clean Sets reforges it!
+  // Glass Sword: if shattered, landing a Rainbow Match, Parry, or 3 consecutive clean matches reforges it!
   if (on(m.glassDamage) && g.glassBroken) {
-    if (d._setCtx?.rainbow) {
+    if (d._setCtx?.rainbow || d._setCtx?.parryKind === 'parry' || d._setCtx?.parryKind === 'perfect') {
       repairGlass(d);
     } else {
       g.glassReforgeStreak = (g.glassReforgeStreak ?? 0) + 1;

@@ -437,18 +437,18 @@ describe('the fight the band hears', () => {
   });
 });
 
-describe('[AU-01] AAC .m4a sound assets (zero .ogg remaining)', () => {
-  const walkFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(ent => {
-    const full = path.join(dir, ent.name);
-    return ent.isDirectory() ? walkFiles(full) : [full];
-  });
+describe('[AU-01] Procedural synth audio (zero dead bundled sound files)', () => {
+  const walkFiles = (dir: string): string[] =>
+    fs.existsSync(dir)
+      ? fs.readdirSync(dir, { withFileTypes: true }).flatMap(ent => {
+          const full = path.join(dir, ent.name);
+          return ent.isDirectory() ? walkFiles(full) : [full];
+        })
+      : [];
 
-  it('contains zero .ogg or uncompressed .wav files anywhere under assets/sounds/', () => {
+  it('contains zero orphaned .m4a, .ogg, or uncompressed .wav files under assets/sounds/', () => {
     const all = walkFiles(path.resolve(__dirname, '..', 'assets', 'sounds'));
-    expect(all.filter(f => /\.(ogg|wav)$/i.test(f))).toEqual([]);
-    const m4as = all.filter(f => f.toLowerCase().endsWith('.m4a'));
-    expect(m4as.length).toBeGreaterThanOrEqual(26);
-    for (const file of m4as) expect(fs.statSync(file).size).toBeGreaterThan(100);
+    expect(all.filter(f => /\.(m4a|ogg|wav|mp3)$/i.test(f))).toEqual([]);
   });
 });
 
@@ -842,7 +842,7 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
       expect(countAfterSecond).toBeGreaterThan(countAfterFirst);
       expect(countAfterThird).toBeGreaterThan(countAfterSecond);
       expect(spy.resumeMock).toHaveBeenCalledTimes(1);
-      expect(audioSession.type).toBe('playback');
+      expect(audioSession.type).toBe('ambient');
 
       // Resolve resume -> clears idleSuspended and re-arms next idle auto-suspend
       spy.resolveResume();

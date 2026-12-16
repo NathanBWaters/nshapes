@@ -179,9 +179,10 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     }
   });
 
-  it('always awards 1-1’s 1★ Optional Challenge even if a beginner makes mistakes while learning', () => {
+  it('evaluates 1-1’s First Boom (1+ explosion) Optional Challenge honestly even if a beginner makes mistakes while learning', () => {
     const run = createRun(getLevel('1-1'), createNewSave(), { seed: 5 });
-    expect(computeStars({ ...run, status: 'won', endReason: 'defeated', mistakes: 6 })).toBe(1);
+    expect(computeStars({ ...run, status: 'won', endReason: 'defeated', mistakes: 6, fightMetrics: { ...run.fightMetrics, blasts: 0 } })).toBe(0);
+    expect(computeStars({ ...run, status: 'won', endReason: 'defeated', mistakes: 6, fightMetrics: { ...run.fightMetrics, blasts: 1 } })).toBe(1);
     expect(tutorialMissingPattern(run.openingTutorial)).toBe('diff');
   });
 

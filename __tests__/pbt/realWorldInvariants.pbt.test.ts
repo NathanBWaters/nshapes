@@ -493,8 +493,9 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
 
           // Drive a chain of non-MATCH damaging actions: USE_HINT (3x with cooldown ticks to trigger Ascension/Encore), SACRIFICE, INVALID, TICK
           for (let h = 0; h < 3 && s.status === 'playing'; h++) {
-            if ((s.hintCooldownMs ?? 0) > 0) {
-              s = stepAndCheck(s, { type: 'TICK', ms: s.hintCooldownMs! }, `hintCdTick-${h}`, (p, n) => {
+            const cdMs = Math.max(s.hintCooldownMs ?? 0, s.sacrificeCooldownMs ?? 0);
+            if (cdMs > 0) {
+              s = stepAndCheck(s, { type: 'TICK', ms: cdMs }, `hintCdTick-${h}`, (p, n) => {
                 if (n.totalDamage > p.totalDamage) evoOrTickDmgHits += 1;
               });
               if (s.status !== 'playing') break;
@@ -2100,7 +2101,6 @@ describe('PBT 3.0 — 9. Historical Gap #4: Summit Shop Offer Preservation, Maxe
               },
             ],
             upgrades: [{ upgradeId: 'heavy_hitter', price: 45, sold: false, locked: false }],
-            evoTome: null,
             healCost: 30,
             healAmount: 2,
             healed: false,

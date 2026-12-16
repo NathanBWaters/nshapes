@@ -1,11 +1,11 @@
 /**
- * Full-width bottom Counter Bar tray (60fps GPU scaleX fill + board-shift tray + shatter explosion).
+ * Full-width bottom Counter Bar tray (60fps GPU scaleX fill + fixed-height reserved tray + shatter explosion).
  *
- * - Collapsed (`height: 0`, hidden) during `phase === 'calm'` for zero screen clutter.
- * - Smoothly rises at the bottom of the board on `phase === 'windup'`, gently shifting
- *   the board upward so eyes locked on cards immediately notice an incoming attack.
+ * - Reserves a fixed height on Parry fights so cards NEVER shift vertically mid-combat when windups start or end.
+ * - During `phase === 'calm'`, stays visually hidden (`opacity: 0`, `pointerEvents: 'none'`) inside its reserved slot.
+ * - Slides in via GPU-only `opacity`/`translateY` on `phase === 'windup'`.
  * - On Counter / Perfect Counter (`parries` increments), holds a 340ms explosive shatter
- *   beat (crack fissures + shockwave ring + 8 cut-paper shards) before collapsing back to 0.
+ *   beat (crack fissures + shockwave ring + 8 cut-paper shards) before fading back out.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -136,13 +136,15 @@ export interface ParryIntentBarProps {
   bottomTray?: boolean;
   /** Guard accidental single taps on mobile portrait (require 250ms long-press to inspect). */
   guardPress?: boolean;
+  /** Brief feedback callback when a guarded single tap occurs (avoids silent dead taps). */
+  onGuardedTap?: () => void;
 }
 
 const NOOP = () => {};
 
 const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
   parry, active, counterOverride, counterAvailable = true, compact = false,
-  effects = true, onPress, onTraySettled, bottomTray = true, guardPress = false,
+  effects = true, onPress, onTraySettled, bottomTray = true, guardPress = false, onGuardedTap,
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -206,26 +208,21 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     ? Math.max(8, Math.min(100 - (perfectLeftPct ?? 0), (perfectBounds.endPct - perfectBounds.startPct) * 100))
     : null;
 
-  // Tray expand/collapse animation (shifts board upward smoothly on windup, collapses cleanly on calm)
+  // Fixed-height tray with GPU-only slide/fade (never animates layout height so cards never jump under fingers)
   const targetTrayH = compact ? COUNTER_BAR_TRAY_COMPACT_H : COUNTER_BAR_TRAY_H;
-  const trayH = useSharedValue(bottomTray ? (isTrayOpen ? targetTrayH : 0) : targetTrayH);
   const traySlide = useSharedValue(isTrayOpen ? 1 : 0);
   const prevOpenRef = useRef(isTrayOpen);
 
   useEffect(() => {
     const openChanged = prevOpenRef.current !== isTrayOpen;
     prevOpenRef.current = isTrayOpen;
-    cancelAnimation(trayH);
     cancelAnimation(traySlide);
 
-    const nextH = bottomTray ? (isTrayOpen ? targetTrayH : 0) : targetTrayH;
     const nextSlide = isTrayOpen ? 1 : 0;
     const dur = !effects || reducedMotion
       ? ACCESSIBLE.fadeMs
       : isTrayOpen ? MS.quick : exitMs(MS.quick);
-    const ease = isTrayOpen ? EASE.enterSoft : EASE.exitSoft;
 
-    trayH.value = withTiming(nextH, { duration: dur, easing: ease, ...STAYS });
     traySlide.value = withTiming(nextSlide, { duration: dur, easing: isTrayOpen ? EASE.popSoft : EASE.exitSoft, ...STAYS });
 
     if (openChanged && onTraySettledRef.current) {
@@ -235,12 +232,9 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
         onTraySettledRef.current?.();
       }, dur + 24);
     }
-    return () => { cancelAnimation(trayH); cancelAnimation(traySlide); };
-  }, [isTrayOpen, bottomTray, targetTrayH, effects, reducedMotion, trayH, traySlide]);
+    return () => { cancelAnimation(traySlide); };
+  }, [isTrayOpen, bottomTray, targetTrayH, effects, reducedMotion, traySlide]);
 
-  const trayAnimStyle = useAnimatedStyle(() => ({
-    height: trayH.value,
-  }));
   const slideAnimStyle = useAnimatedStyle(() => ({
     opacity: Math.max(0, Math.min(1, traySlide.value)),
     transform: [{ translateY: reducedMotion ? 0 : (1 - traySlide.value) * 14 }],
@@ -417,10 +411,10 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     : ['#14B8A6', '#5EEAD4', '#F5B800', '#FFFFFF'];
 
   return (
-    <Animated.View
+    <View
       testID="parry-tray"
       pointerEvents={isTrayOpen ? 'box-none' : 'none'}
-      style={[st.tray, isExploding && st.trayExploding, trayAnimStyle]}
+      style={[st.tray, { height: targetTrayH }, isExploding && st.trayExploding]}
     >
       <Animated.View style={[st.trayInner, compact && st.trayInnerCompact, slideAnimStyle]}>
         {isExploding && effects && !reducedMotion && (
@@ -449,11 +443,11 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
         )}
         <TouchableOpacity
           testID="run-parry-bar"
-          onPress={guardPress ? NOOP : onPress}
+          onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
           onLongPress={guardPress ? onPress : undefined}
           delayLongPress={250}
           disabled={!onPress || !isTrayOpen}
-          activeOpacity={guardPress ? 1 : 0.82}
+          activeOpacity={guardPress ? 0.88 : 0.82}
           accessibilityRole={onPress ? 'button' : undefined}
           accessibilityState={{ expanded: isTrayOpen }}
           accessibilityLabel={fullLabel || 'Counter bar hidden'}
@@ -548,7 +542,7 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
           </Animated.View>
         </TouchableOpacity>
       </Animated.View>
-    </Animated.View>
+    </View>
   );
 };
 
@@ -605,7 +599,7 @@ const st = StyleSheet.create({
     borderColor: '#B45309',
   },
   perfectZoneActive: { backgroundColor: 'rgba(253, 224, 71, 0.88)', borderColor: INK },
-  perfectStar: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#92400E', opacity: 0.72 },
+  perfectStar: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E', opacity: 0.72 },
   perfectStarActive: { color: INK, opacity: 0.95 },
   cracksLayer: { ...StyleSheet.absoluteFillObject, justifyContent: 'center' },
   crackLine: { position: 'absolute', width: 2.5, borderRadius: 1.5, borderWidth: 0.5, borderColor: INK },
@@ -630,7 +624,7 @@ const st = StyleSheet.create({
     position: 'absolute', right: 6, backgroundColor: COLORS.canvasWhite, borderRadius: 999,
     borderWidth: 1, borderColor: '#B91C1C', paddingHorizontal: 6, paddingVertical: 1.5,
   },
-  stallText: { ...TABULAR, fontSize: 8.5, fontWeight: '900', color: '#B91C1C' },
+  stallText: { ...TABULAR, fontSize: 11, fontWeight: '900', color: '#B91C1C' },
 });
 
 export default React.memo(ParryIntentBar);

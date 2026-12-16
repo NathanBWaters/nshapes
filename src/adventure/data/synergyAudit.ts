@@ -1077,6 +1077,15 @@ export const auditSynergyGraph = (): SynergyGraphAuditResult => {
     const touched = [...new Set<SynergyAttrId>([...enSet, ...paSet, ...anSet])];
 
     for (const tag of touched) {
+      if (item.kind === 'evolution' && paSet.has(tag) && anSet.has(tag)) {
+        honestyIssues.push({
+          kind: item.kind,
+          id: item.id,
+          weaponId: item.weaponId,
+          tag,
+          reason: `Contradictory metadata: '${tag}' is listed in both payoffs and anti`,
+        });
+      }
       if (!backedNodes.has(tag)) {
         honestyIssues.push({
           kind: item.kind,

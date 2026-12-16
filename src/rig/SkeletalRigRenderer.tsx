@@ -89,6 +89,7 @@ import {
 } from './RigBattleWear';
 import type {
   CharacterPalette,
+  CharacterSockets,
   CosmeticColorSet,
   CosmeticItemDef,
   EmoteDef,
@@ -301,6 +302,43 @@ interface RigSvgLayerProps {
   inkExpandWidth?: number;
 }
 
+/** Check whether any shape in `shapes` will actually render under `renderMode` (avoids mounting empty `<Svg>`/`<Animated.View>`). */
+function hasShapesForMode(
+  shapes: readonly RigShapeSpec[],
+  renderMode: RigLayerRenderMode,
+  silhouette: boolean,
+): boolean {
+  if (shapes.length === 0) return false;
+  if ((renderMode === 'fill' || renderMode === 'bodyFill' || renderMode === 'frontFill' || renderMode === 'backFill') && silhouette) {
+    return false;
+  }
+  for (let i = 0; i < shapes.length; i++) {
+    const s = shapes[i];
+    if (s.kind === 'rim') {
+      if (!silhouette && renderMode !== 'ink' && renderMode !== 'strokeOnly' && renderMode !== 'frontFill' && renderMode !== 'backFill') {
+        return true;
+      }
+      continue;
+    }
+    if (s.skipInSilhouette && (silhouette || renderMode === 'ink')) continue;
+    if ((silhouette || renderMode === 'ink') && typeof s.opacity === 'number' && s.opacity < 0.45) continue;
+    if (s.kind === 'group') {
+      if (hasShapesForMode(s.children, renderMode, silhouette)) return true;
+      continue;
+    }
+    if (renderMode === 'ink' && (s.fill === 'stroke' || s.fill === 'none' || s.kind === 'line' || s.skipInSilhouette)) continue;
+    const isStrokeRibbon = s.fill === 'stroke' || s.kind === 'line';
+    const hasOutlineStroke = !isStrokeRibbon && Boolean(s.stroke && s.stroke !== 'none' && (s.strokeWidth ?? 0) > 0);
+    if (renderMode === 'strokeOnly' && !isStrokeRibbon && !hasOutlineStroke) continue;
+    if ((renderMode === 'fill' || renderMode === 'bodyFill') && s.fill === 'stroke') continue;
+    if (renderMode === 'bodyFill' && (s.frontOnly || s.backOnly)) continue;
+    if (renderMode === 'frontFill' && !s.frontOnly) continue;
+    if (renderMode === 'backFill' && !s.backOnly) continue;
+    return true;
+  }
+  return false;
+}
+
 const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
   shapes,
   extraNode,
@@ -311,7 +349,7 @@ const RigSvgLayer: React.FC<RigSvgLayerProps> = memo(function RigSvgLayer({
   renderMode = 'all',
   inkExpandWidth = 3.8,
 }) {
-  if (shapes.length === 0 && !extraNode) return null;
+  if (!extraNode && !hasShapesForMode(shapes, renderMode, silhouette)) return null;
   if ((renderMode === 'fill' || renderMode === 'bodyFill' || renderMode === 'frontFill' || renderMode === 'backFill') && silhouette) {
     return null;
   }
@@ -1085,45 +1123,430 @@ const LiveArmPair: React.FC<LiveArmPairProps> = memo(function LiveArmPair({
   );
 });
 
+/* -------------------------------------------------------------------------- */
+/* Optional Animated Sub-Layer Wrappers (Zero Unused Worklets When Unmounted) */
+/* -------------------------------------------------------------------------- */
+
+interface LiveRigAnimCtx {
+  boneBuf: SharedValue<number[]>;
+  frondBuf: SharedValue<number[]>;
+  armBuf: SharedValue<number[]>;
+  faceBuf: SharedValue<number[]>;
+  volBuf: SharedValue<number[]>;
+  vfxBuf: SharedValue<number[]>;
+  frameTick: SharedValue<number>;
+  vfxTick: SharedValue<number>;
+  armTick: SharedValue<number>;
+  lightweight: boolean;
+  shouldRunLiveLoop: boolean;
+  shouldLightweightBreathe: boolean;
+  lightweightBreath: SharedValue<number>;
+  lightweightBreathAmp: number;
+  mouthSocket: { x: number; y: number };
+  battleWearLayout: RigBattleWearLayout;
+  battleWear: RigBattleWearAnimState;
+  hasCustomTailBackCenter: boolean;
+  pivots: ReturnType<typeof resolveBonePivots>;
+  staticBones: Partial<Record<RigBoneName, { tx: number; ty: number; rot: number; scaleX: number; scaleY: number }>> | null;
+  rc: ReactionChannels;
+  hatItem: CosmeticItemDef | null;
+  propItem: CosmeticItemDef | null;
+}
+
+const AnimatedBoneWrap: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  bone: RigBoneName;
+  pivot: Point2D;
+  unit: number;
+  reactTx?: SharedValue<number>;
+  reactTy?: SharedValue<number>;
+  reactRot?: SharedValue<number>;
+  reactScaleY?: SharedValue<number>;
+  children: React.ReactNode;
+}> = ({ liveCtx, bone, pivot, unit, reactTx, reactTy, reactRot, reactScaleY, children }) => {
+  if (!liveCtx) return <>{children}</>;
+  return (
+    <AnimatedBoneWrapInner
+      boneBuf={liveCtx.boneBuf}
+      bone={bone}
+      pivot={pivot}
+      unit={unit}
+      reactTx={reactTx}
+      reactTy={reactTy}
+      reactRot={reactRot}
+      reactScaleY={reactScaleY}
+      staticBone={liveCtx.staticBones?.[bone]}
+    >
+      {children}
+    </AnimatedBoneWrapInner>
+  );
+};
+
+const AnimatedBoneWrapInner: React.FC<{
+  boneBuf: SharedValue<number[]>;
+  bone: RigBoneName;
+  pivot: Point2D;
+  unit: number;
+  reactTx?: SharedValue<number>;
+  reactTy?: SharedValue<number>;
+  reactRot?: SharedValue<number>;
+  reactScaleY?: SharedValue<number>;
+  staticBone?: { tx: number; ty: number; rot: number; scaleX: number; scaleY: number };
+  children: React.ReactNode;
+}> = ({ boneBuf, bone, pivot, unit, reactTx, reactTy, reactRot, reactScaleY, staticBone, children }) => {
+  const style = useBoneStyle(boneBuf, bone, pivot, unit, reactTx, reactTy, reactRot, reactScaleY, staticBone);
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+};
+
+const AnimatedGroundShadow: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  unit: number;
+}> = memo(function AnimatedGroundShadow({ liveCtx, unit }) {
+  const shadowAnchorY = (91.5 - 50) * unit;
+  const staticHips = liveCtx.staticBones?.hips;
+  const hasStaticHips = staticHips !== undefined;
+  const staticHipsTx = staticHips?.tx ?? 0;
+  const staticHipsTy = staticHips?.ty ?? 0;
+  const staticHipsSx = staticHips?.scaleX ?? 1;
+  const { boneBuf, lightweight, shouldLightweightBreathe, lightweightBreath, lightweightBreathAmp, rc } = liveCtx;
+  const shadowStyle = useAnimatedStyle(() => {
+    if (lightweight) {
+      const sy = shouldLightweightBreathe ? 1 + lightweightBreath.value * lightweightBreathAmp : 1;
+      return { opacity: 0.62, transform: [{ translateY: shadowAnchorY }, { scaleX: 1 / sy }, { scaleY: 1 }, { translateY: -shadowAnchorY }] };
+    }
+    const buf = boneBuf.value;
+    const tx = (hasStaticHips ? staticHipsTx : buf[0]) + rc.hipsTx.value;
+    const ty = (hasStaticHips ? staticHipsTy : buf[1]) + rc.hipsTy.value;
+    const reactSy = rc.hipsScaleY.value;
+    const hipsSx = (hasStaticHips ? staticHipsSx : buf[3]) * (reactSy !== 1 ? 1 / clampWorklet(reactSy, 0.68, 1.35) : 1);
+    return {
+      opacity: clampWorklet(0.62 + ty * 0.018, 0.24, 0.72),
+      transform: [
+        { translateX: tx * unit }, { translateY: shadowAnchorY },
+        { scaleX: hipsSx * clampWorklet(1 + ty * 0.024, 0.64, 1.18) },
+        { scaleY: clampWorklet(1 + ty * 0.018, 0.68, 1.14) },
+        { translateY: -shadowAnchorY },
+      ],
+    };
+  });
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, shadowStyle]}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+        <Ellipse cx={50} cy={91.5} rx={32} ry={5.8} fill={MOCHI_GROUND_SHADOW} opacity={1} />
+      </Svg>
+    </Animated.View>
+  );
+});
+
+const AnimatedFrondWrap: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  slotIdx: number;
+  side: -1 | 1;
+  isTop: boolean;
+  pivot: Point2D;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ liveCtx, slotIdx, side, isTop, pivot, unit, children }) => {
+  if (!liveCtx) return <>{children}</>;
+  return (
+    <AnimatedFrondWrapInner
+      frondBuf={liveCtx.frondBuf}
+      volBuf={liveCtx.volBuf}
+      frameTick={liveCtx.frameTick}
+      slotIdx={slotIdx}
+      side={side}
+      isTop={isTop}
+      pivot={pivot}
+      unit={unit}
+    >
+      {children}
+    </AnimatedFrondWrapInner>
+  );
+};
+
+const AnimatedFrondWrapInner: React.FC<{
+  frondBuf: SharedValue<number[]>;
+  volBuf: SharedValue<number[]>;
+  frameTick: SharedValue<number>;
+  slotIdx: number;
+  side: -1 | 1;
+  isTop: boolean;
+  pivot: Point2D;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ frondBuf, volBuf, frameTick, slotIdx, side, isTop, pivot, unit, children }) => {
+  const style = useFrondStyle(frondBuf, volBuf, frameTick, slotIdx, side, isTop, pivot, unit);
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+};
+
+const AnimatedWhiskerWrap: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  side: 'left' | 'right';
+  children: React.ReactNode;
+}> = ({ liveCtx, side, children }) => {
+  if (!liveCtx) return <>{children}</>;
+  return <AnimatedWhiskerWrapInner frameTick={liveCtx.frameTick} volBuf={liveCtx.volBuf} side={side}>{children}</AnimatedWhiskerWrapInner>;
+};
+
+const AnimatedWhiskerWrapInner: React.FC<{
+  frameTick: SharedValue<number>;
+  volBuf: SharedValue<number[]>;
+  side: 'left' | 'right';
+  children: React.ReactNode;
+}> = ({ frameTick, volBuf, side, children }) => {
+  const isRight = side === 'right';
+  const style = useAnimatedStyle(() => {
+    if (frameTick.value < 0 || volBuf.value[4] > 0.5) return { opacity: 0 };
+    const c = clampWorklet((0.56 + (isRight ? -volBuf.value[0] : volBuf.value[0])) / 0.34, 0, 1);
+    return { opacity: c * c * (3 - 2 * c) };
+  });
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+};
+
+const AnimatedBeakLayer: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  unit: number;
+  silhouette: boolean;
+  beakLower: { shapes: readonly RigShapeSpec[]; customNode: React.ReactNode | null };
+  beakUpper: { shapes: readonly RigShapeSpec[]; customNode: React.ReactNode | null };
+  svgBase: { palette: CharacterPalette; silhouette: boolean; uid: string };
+}> = ({ liveCtx, unit, silhouette, beakLower, beakUpper, svgBase }) => {
+  if (!liveCtx) {
+    return (
+      <>
+        {beakLower.shapes.length > 0 && <RigSvgLayer shapes={beakLower.shapes} extraNode={beakLower.customNode} {...svgBase} layerTag="beakl" />}
+        {beakUpper.shapes.length > 0 && <RigSvgLayer shapes={beakUpper.shapes} extraNode={beakUpper.customNode} {...svgBase} layerTag="beaku" />}
+      </>
+    );
+  }
+  return <AnimatedBeakLayerInner liveCtx={liveCtx} unit={unit} silhouette={silhouette} beakLower={beakLower} beakUpper={beakUpper} svgBase={svgBase} />;
+};
+
+const AnimatedBeakLayerInner: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  unit: number;
+  silhouette: boolean;
+  beakLower: { shapes: readonly RigShapeSpec[]; customNode: React.ReactNode | null };
+  beakUpper: { shapes: readonly RigShapeSpec[]; customNode: React.ReactNode | null };
+  svgBase: { palette: CharacterPalette; silhouette: boolean; uid: string };
+}> = ({ liveCtx, unit, silhouette, beakLower, beakUpper, svgBase }) => {
+  const { frameTick, faceBuf, mouthSocket } = liveCtx;
+  const beakOx = (mouthSocket.x - 50) * unit, beakOy = (mouthSocket.y - 50) * unit;
+  const beakUpperStyle = useAnimatedStyle(() =>
+    frameTick.value < 0 ? { opacity: 0 } : { transform: [{ translateX: beakOx }, { translateY: -faceBuf.value[FACE_BUF.mouthOpen] * 1.15 * unit + beakOy }, { translateX: -beakOx }, { translateY: -beakOy }] }
+  );
+  const beakLowerStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const open = faceBuf.value[FACE_BUF.mouthOpen];
+    return { transform: [{ translateX: beakOx }, { translateY: open * 2.1 * unit + beakOy }, { scaleY: 1 + open * 0.14 }, { translateX: -beakOx }, { translateY: -beakOy }] };
+  });
+  const beakCavityStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const open = faceBuf.value[FACE_BUF.mouthOpen];
+    return {
+      opacity: open > 0.08 ? Math.min(1, (open - 0.08) * 5) : 0,
+      transform: [{ translateX: beakOx }, { translateY: open * 0.55 * unit + beakOy }, { scaleX: 0.84 + open * 0.2 }, { scaleY: 0.2 + open * 0.96 }, { translateX: -beakOx }, { translateY: -beakOy }],
+    };
+  });
+  return (
+    <>
+      {!silhouette && (
+        <Animated.View style={[StyleSheet.absoluteFill, beakCavityStyle]}>
+          <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+            <Ellipse cx={mouthSocket.x} cy={mouthSocket.y + 0.65} rx={6.35} ry={3.2} fill="#A54346" stroke={MOCHI_INK} strokeWidth={2.05} />
+            <Ellipse cx={mouthSocket.x} cy={mouthSocket.y + 1.9} rx={3.1} ry={1.45} fill="#E4888A" />
+          </Svg>
+        </Animated.View>
+      )}
+      {beakLower.shapes.length > 0 && (
+        <Animated.View style={[StyleSheet.absoluteFill, beakLowerStyle]}>
+          <RigSvgLayer shapes={beakLower.shapes} extraNode={beakLower.customNode} {...svgBase} layerTag="beakl" />
+        </Animated.View>
+      )}
+      {beakUpper.shapes.length > 0 && (
+        <Animated.View style={[StyleSheet.absoluteFill, beakUpperStyle]}>
+          <RigSvgLayer shapes={beakUpper.shapes} extraNode={beakUpper.customNode} {...svgBase} layerTag="beaku" />
+        </Animated.View>
+      )}
+    </>
+  );
+};
+
+const AnimatedEyewearLayer: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  sockets: CharacterSockets;
+  unit: number;
+  silhouette: boolean;
+  eyewearShapes: readonly RigShapeSpec[];
+  eyewearAnimatedShapes: readonly RigShapeSpec[];
+  svgBase: { palette: CharacterPalette; silhouette: boolean; uid: string };
+}> = ({ liveCtx, sockets, unit, silhouette, eyewearShapes, eyewearAnimatedShapes, svgBase }) => {
+  if (!liveCtx) {
+    return <RigSvgLayer shapes={eyewearShapes} {...svgBase} layerTag="eye" />;
+  }
+  return (
+    <AnimatedEyewearLayerInner
+      liveCtx={liveCtx}
+      sockets={sockets}
+      unit={unit}
+      silhouette={silhouette}
+      eyewearShapes={eyewearShapes}
+      eyewearAnimatedShapes={eyewearAnimatedShapes}
+      svgBase={svgBase}
+    />
+  );
+};
+
+const AnimatedEyewearLayerInner: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  sockets: CharacterSockets;
+  unit: number;
+  silhouette: boolean;
+  eyewearShapes: readonly RigShapeSpec[];
+  eyewearAnimatedShapes: readonly RigShapeSpec[];
+  svgBase: { palette: CharacterPalette; silhouette: boolean; uid: string };
+}> = ({ liveCtx, sockets, unit, silhouette, eyewearShapes, eyewearAnimatedShapes, svgBase }) => {
+  const { frameTick, volBuf } = liveCtx;
+  const eyesOx = (sockets.eyes.x - 50) * unit, eyesOy = (sockets.eyes.y - 50) * unit;
+  const eyewearParallaxStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const v = volBuf.value;
+    const peek = v[5] <= 1.5 ? v[5] * 3.8 : v[5];
+    return {
+      opacity: v[4] > 0.5 ? 0 : 1,
+      transform: [
+        { translateX: v[0] * 8.4 * unit + eyesOx }, { translateY: (v[2] * 5.2 + peek) * unit + eyesOy },
+        { rotate: `${peek * 1.3}deg` }, { scaleX: 0.8 + 0.2 * Math.max(0, v[1]) },
+        { translateX: -eyesOx }, { translateY: -eyesOy },
+      ],
+    };
+  });
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, eyewearParallaxStyle]}>
+      <RigSvgLayer shapes={eyewearShapes} {...svgBase} layerTag="eye" />
+      {!silhouette && eyewearAnimatedShapes.length > 0 && (
+        <AnimatedLensGlint frameTick={frameTick} volBuf={volBuf} unit={unit}>
+          <RigSvgLayer shapes={eyewearAnimatedShapes} palette={svgBase.palette} silhouette={false} uid={svgBase.uid} layerTag="eyeg" />
+        </AnimatedLensGlint>
+      )}
+    </Animated.View>
+  );
+};
+
+const AnimatedLensGlint: React.FC<{
+  frameTick: SharedValue<number>;
+  volBuf: SharedValue<number[]>;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ frameTick, volBuf, unit, children }) => {
+  const lensGlintStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const g = volBuf.value[7];
+    if (g >= 0.99) return { opacity: 0, transform: [{ translateX: -12 * unit }] };
+    return { opacity: (g < 0.2 ? g / 0.2 : 1 - (g - 0.2) / 0.8) * 0.75, transform: [{ translateX: (-10 + g * 20) * unit }] };
+  });
+  return <Animated.View style={[StyleSheet.absoluteFill, lensGlintStyle]}>{children}</Animated.View>;
+};
+
+const AnimatedHatExtraWrap: React.FC<{
+  liveCtx?: LiveRigAnimCtx;
+  sockets: CharacterSockets;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ liveCtx, sockets, unit, children }) => {
+  if (!liveCtx) return <>{children}</>;
+  return <AnimatedHatExtraWrapInner liveCtx={liveCtx} sockets={sockets} unit={unit}>{children}</AnimatedHatExtraWrapInner>;
+};
+
+const AnimatedHatExtraWrapInner: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  sockets: CharacterSockets;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ liveCtx, sockets, unit, children }) => {
+  const { frameTick, volBuf, hatItem } = liveCtx;
+  const hatAnimAnchor = useMemo(
+    () => (hatItem?.animatedAnchor ? hatItem.animatedAnchor(sockets) : { x: sockets.hat.x, y: sockets.hat.y - 11.4 }),
+    [hatItem, sockets]
+  );
+  const propHubOx = (hatAnimAnchor.x - 50) * unit, propHubOy = (hatAnimAnchor.y - 50) * unit;
+  const hatAnimatedMode = hatItem?.animatedMode ?? 'spin_propeller';
+  const hatAnimatedStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const rad = volBuf.value[6];
+    if (hatAnimatedMode === 'bob_float') return { transform: [{ translateY: Math.sin(rad * 0.35) * 1.8 * unit }] };
+    const sx = Math.cos(rad), absSx = Math.abs(sx);
+    return {
+      transform: [
+        { translateX: propHubOx }, { translateY: propHubOy }, { rotate: `${Math.sin(rad) * 4.5}deg` },
+        { scaleX: sx < 0 ? -(0.16 + 0.84 * absSx) : 0.16 + 0.84 * absSx }, { scaleY: 0.68 + 0.32 * absSx },
+        { translateX: -propHubOx }, { translateY: -propHubOy },
+      ],
+    };
+  });
+  return <Animated.View style={[StyleSheet.absoluteFill, hatAnimatedStyle]}>{children}</Animated.View>;
+};
+
+const AnimatedLivePropWrap: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  staticArmBuf: readonly number[] | null;
+  sockets: CharacterSockets;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ liveCtx, staticArmBuf, sockets, unit, children }) => {
+  const { armTick, armBuf, propItem } = liveCtx;
+  const handRAngle = sockets.handR.angle ?? 12;
+  const isGloveProp = propItem?.id === 'foam_finger';
+  const livePropStyle = useAnimatedStyle(() =>
+    armTick.value < 0
+      ? { opacity: 0 }
+      : buildPropTransform(staticArmBuf ?? armBuf.value, sockets.handR.x, sockets.handR.y, handRAngle, isGloveProp, unit)
+  );
+  return <Animated.View style={[StyleSheet.absoluteFill, livePropStyle]}>{children}</Animated.View>;
+};
+
+const AnimatedTailBackCenterWrap: React.FC<{
+  liveCtx: LiveRigAnimCtx;
+  unit: number;
+  children: React.ReactNode;
+}> = ({ liveCtx, unit, children }) => {
+  const { frameTick, volBuf } = liveCtx;
+  const tailBackOy = (82 - 50) * unit;
+  const style = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const byTheta = volBuf.value[3] * (Math.PI / 2);
+    if (Math.cos(byTheta) > 0.14) return { opacity: 0 };
+    const u = Math.sin(byTheta), absU = Math.abs(u);
+    if (absU >= 0.22) return { opacity: 0 };
+    return {
+      opacity: 1,
+      transform: [
+        { translateX: -u * 14.0 * unit }, { translateY: tailBackOy }, { rotate: `${-u * 26}deg` },
+        { scaleX: 0.94 + 0.08 * (1 - absU) }, { scaleY: 0.96 + 0.06 * (1 - absU) }, { translateY: -tailBackOy },
+      ],
+    };
+  });
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+};
+
 interface AnimatedLayerStyles {
   hips: ViewStyle;
-  shadow: ViewStyle;
   legBack: ViewStyle;
   legFront: ViewStyle;
   torso: ViewStyle;
-  cape: ViewStyle;
-  neck: ViewStyle;
   tail: ViewStyle;
   tailBackView: ViewStyle;
-  tailBackCenter: ViewStyle;
-  armBack: ViewStyle;
-  forearmBack: ViewStyle;
-  armFront: ViewStyle;
-  forearmFront: ViewStyle;
-  prop: ViewStyle;
-  liveProp: ViewStyle;
   head: ViewStyle;
   earBack: ViewStyle;
   earFront: ViewStyle;
-  hat: ViewStyle;
   bodyYaw: ViewStyle;
-  frondsBack: readonly [ViewStyle, ViewStyle, ViewStyle];
-  frondsFront: readonly [ViewStyle, ViewStyle, ViewStyle];
   headFrontVis: ViewStyle;
   headBackVis: ViewStyle;
   torsoFrontVis: ViewStyle;
   torsoFrontBelt: ViewStyle;
   torsoBackVis: ViewStyle;
   earInnerVis: ViewStyle;
-  whiskerHideRight: ViewStyle;
-  whiskerHideLeft: ViewStyle;
   snoutParallax: ViewStyle;
-  beakUpper: ViewStyle;
-  beakLower: ViewStyle;
-  beakCavity: ViewStyle;
-  eyewearParallax: ViewStyle;
-  lensGlint: ViewStyle;
-  hatAnimated: ViewStyle;
 }
 
 interface RigLayerTreeProps {
@@ -1152,21 +1575,7 @@ interface RigLayerTreeProps {
   lightweightHipsStyle?: ViewStyle;
   lightweightShadowStyle?: ViewStyle;
   /** Live buffers & animated battle-wear (only present in Animated mode) */
-  liveCtx?: {
-    armBuf: SharedValue<number[]>;
-    faceBuf: SharedValue<number[]>;
-    volBuf: SharedValue<number[]>;
-    vfxBuf: SharedValue<number[]>;
-    frameTick: SharedValue<number>;
-    vfxTick: SharedValue<number>;
-    armTick: SharedValue<number>;
-    lightweight: boolean;
-    shouldRunLiveLoop: boolean;
-    mouthSocket: { x: number; y: number };
-    battleWearLayout: RigBattleWearLayout;
-    battleWear: RigBattleWearAnimState;
-    hasCustomTailBackCenter: boolean;
-  };
+  liveCtx?: LiveRigAnimCtx;
 }
 
 const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
@@ -1182,7 +1591,6 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
   const hasArticulatedBeak = Boolean(character.parts.beakUpper || character.parts.beakLower);
   const earMode = sockets.hat.earMode;
   const hipsStyle = anim?.hips ?? lightweightHipsStyle;
-  const shadowStyle = anim?.shadow ?? lightweightShadowStyle;
   const svgBase = { palette, silhouette, uid };
 
   const staticBattleWear = useMemo(
@@ -1197,7 +1605,9 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
 
   const renderEarSide = (
     fronds: readonly RigFrondSpec[] | undefined,
-    frondStyles: readonly [ViewStyle, ViewStyle, ViewStyle] | undefined,
+    frondSide: -1 | 1,
+    frondOffset: number,
+    fallbackPivot: Point2D,
     baseShapes: readonly RigShapeSpec[],
     frontShapes: readonly RigShapeSpec[],
     customNode: React.ReactNode,
@@ -1207,9 +1617,21 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
     <BoneWrap anim={wrapStyle}>
       {hasFronds && fronds ? (
         <>
-          {fronds[0] && <BoneWrap anim={frondStyles?.[0]}><RigSvgLayer shapes={fronds[0].shapes} {...svgBase} layerTag={`${tagPrefix}0`} /></BoneWrap>}
-          {fronds[1] && <BoneWrap anim={frondStyles?.[1]}><RigSvgLayer shapes={fronds[1].shapes} {...svgBase} layerTag={`${tagPrefix}1`} /></BoneWrap>}
-          {fronds[2] && <BoneWrap anim={frondStyles?.[2]}><RigSvgLayer shapes={fronds[2].shapes} {...svgBase} layerTag={`${tagPrefix}2`} /></BoneWrap>}
+          {fronds[0] && (
+            <AnimatedFrondWrap liveCtx={liveCtx} slotIdx={frondOffset} side={frondSide} isTop pivot={fronds[0].pivot ?? fallbackPivot} unit={unit}>
+              <RigSvgLayer shapes={fronds[0].shapes} {...svgBase} layerTag={`${tagPrefix}0`} />
+            </AnimatedFrondWrap>
+          )}
+          {fronds[1] && (
+            <AnimatedFrondWrap liveCtx={liveCtx} slotIdx={frondOffset + 1} side={frondSide} isTop={false} pivot={fronds[1].pivot ?? fallbackPivot} unit={unit}>
+              <RigSvgLayer shapes={fronds[1].shapes} {...svgBase} layerTag={`${tagPrefix}1`} />
+            </AnimatedFrondWrap>
+          )}
+          {fronds[2] && (
+            <AnimatedFrondWrap liveCtx={liveCtx} slotIdx={frondOffset + 2} side={frondSide} isTop={false} pivot={fronds[2].pivot ?? fallbackPivot} unit={unit}>
+              <RigSvgLayer shapes={fronds[2].shapes} {...svgBase} layerTag={`${tagPrefix}2`} />
+            </AnimatedFrondWrap>
+          )}
         </>
       ) : (
         <>
@@ -1224,30 +1646,44 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
     </BoneWrap>
   );
 
-  const earBackLayer = renderEarSide(frondsBack, anim?.frondsBack, resolvedParts.earBackBaseShapes, resolvedParts.earBackFrontShapes, resolvedParts.earBack.customNode, anim?.earBack, 'earb');
-  const earFrontLayer = renderEarSide(frondsFront, anim?.frondsFront, resolvedParts.earFrontBaseShapes, resolvedParts.earFrontFrontShapes, resolvedParts.earFront.customNode, anim?.earFront, 'earf');
+  const fallbackEarBackPivot = liveCtx?.pivots.earBack ?? sockets.hat;
+  const fallbackEarFrontPivot = liveCtx?.pivots.earFront ?? sockets.hat;
+  const earBackLayer = renderEarSide(frondsBack, -1, 0, fallbackEarBackPivot, resolvedParts.earBackBaseShapes, resolvedParts.earBackFrontShapes, resolvedParts.earBack.customNode, anim?.earBack, 'earb');
+  const earFrontLayer = renderEarSide(frondsFront, 1, 3, fallbackEarFrontPivot, resolvedParts.earFrontBaseShapes, resolvedParts.earFrontFrontShapes, resolvedParts.earFront.customNode, anim?.earFront, 'earf');
   const hatBackLayer = resolvedParts.hatBackShapes.length > 0 ? (
-    <BoneWrap anim={anim?.hat}><RigSvgLayer shapes={resolvedParts.hatBackShapes} {...svgBase} layerTag="hatb" /></BoneWrap>
+    <AnimatedBoneWrap liveCtx={liveCtx} bone="hatBounce" pivot={sockets.hat} unit={unit} reactTy={liveCtx?.rc.hatTy} reactRot={liveCtx?.rc.hatRot}>
+      <RigSvgLayer shapes={resolvedParts.hatBackShapes} {...svgBase} layerTag="hatb" />
+    </AnimatedBoneWrap>
   ) : null;
   const hatFrontLayer = resolvedParts.hatFrontShapes.length > 0 || resolvedParts.hatAnimatedShapes.length > 0 ? (
-    <BoneWrap anim={anim?.hat}>
+    <AnimatedBoneWrap liveCtx={liveCtx} bone="hatBounce" pivot={sockets.hat} unit={unit} reactTy={liveCtx?.rc.hatTy} reactRot={liveCtx?.rc.hatRot}>
       {resolvedParts.hatFrontShapes.length > 0 && <RigSvgLayer shapes={resolvedParts.hatFrontShapes} {...svgBase} layerTag="hatf" />}
       {resolvedParts.hatAnimatedShapes.length > 0 && (
-        <BoneWrap anim={anim?.hatAnimated}><RigSvgLayer shapes={resolvedParts.hatAnimatedShapes} {...svgBase} layerTag="hata" /></BoneWrap>
+        <AnimatedHatExtraWrap liveCtx={liveCtx} sockets={sockets} unit={unit}>
+          <RigSvgLayer shapes={resolvedParts.hatAnimatedShapes} {...svgBase} layerTag="hata" />
+        </AnimatedHatExtraWrap>
       )}
-    </BoneWrap>
+    </AnimatedBoneWrap>
   ) : null;
 
   const armPairCommon = liveArmSpec
     ? { spec: liveArmSpec, armBuf: liveCtx?.armBuf, frameTick: liveCtx?.armTick, staticArmBuf, palette, silhouette, uid, suppressRightFingers: hasPropEquipped }
     : null;
   const outwardFlippers = liveArmSpec ? (liveArmSpec.restBaseDeg ?? -14) >= 20 : false;
+  const hasTorsoFrontFill = hasShapesForMode(resolvedParts.torsoBaseShapes, 'frontFill', silhouette);
+  const hasTorsoBackFill = hasShapesForMode(resolvedParts.torsoBaseShapes, 'backFill', silhouette);
+  const hasLegBackFrontFill = hasShapesForMode(resolvedParts.legBack.shapes, 'frontFill', silhouette);
+  const hasLegBackBackFill = hasShapesForMode(resolvedParts.legBack.shapes, 'backFill', silhouette);
+  const hasLegFrontFrontFill = hasShapesForMode(resolvedParts.legFront.shapes, 'frontFill', silhouette);
+  const hasLegFrontBackFill = hasShapesForMode(resolvedParts.legFront.shapes, 'backFill', silhouette);
 
   return (
     <View testID={testID} style={[styles.root, { width: size, height: size }, closeup === 'face' && styles.clipFace]} pointerEvents="none">
       {showShadow && closeup === 'full' && !silhouette && (
-        shadowStyle ? (
-          <Animated.View style={[StyleSheet.absoluteFill, shadowStyle]}>
+        liveCtx ? (
+          <AnimatedGroundShadow liveCtx={liveCtx} unit={unit} />
+        ) : lightweightShadowStyle ? (
+          <Animated.View style={[StyleSheet.absoluteFill, lightweightShadowStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               <Ellipse cx={50} cy={91.5} rx={32} ry={5.8} fill={MOCHI_GROUND_SHADOW} opacity={1} />
             </Svg>
@@ -1270,7 +1706,9 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
         <BoneWrap anim={hipsStyle}>
           {resolvedParts.capeBackShapes.length > 0 && (
             <BoneWrap anim={anim?.torso}>
-              <BoneWrap anim={anim?.cape}><RigSvgLayer shapes={resolvedParts.capeBackShapes} {...svgBase} layerTag="cape" /></BoneWrap>
+              <AnimatedBoneWrap liveCtx={liveCtx} bone="capeSway" pivot={sockets.back} unit={unit} reactRot={liveCtx?.rc.capeRot}>
+                <RigSvgLayer shapes={resolvedParts.capeBackShapes} {...svgBase} layerTag="cape" />
+              </AnimatedBoneWrap>
             </BoneWrap>
           )}
           <BoneWrap anim={anim?.torso}>
@@ -1299,10 +1737,12 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
               <BoneWrap anim={anim?.bodyYaw}>
                 <RigSvgLayer shapes={resolvedParts.torsoBaseShapes} extraNode={resolvedParts.torsoExtra} {...svgBase} layerTag="torsof" renderMode="bodyFill" />
                 {armPairCommon && outwardFlippers && <LiveArmPair {...armPairCommon} pass="fill" />}
-                <BoneWrap anim={anim?.torsoFrontBelt}>
-                  <RigSvgLayer shapes={resolvedParts.torsoBaseShapes} {...svgBase} layerTag="torsoff" renderMode="frontFill" />
-                </BoneWrap>
-                {anim && (
+                {hasTorsoFrontFill && (
+                  <BoneWrap anim={anim?.torsoFrontBelt}>
+                    <RigSvgLayer shapes={resolvedParts.torsoBaseShapes} {...svgBase} layerTag="torsoff" renderMode="frontFill" />
+                  </BoneWrap>
+                )}
+                {anim && hasTorsoBackFill && (
                   <BoneWrap anim={anim.torsoBackVis}>
                     <RigSvgLayer shapes={resolvedParts.torsoBaseShapes} {...svgBase} layerTag="torsob" renderMode="backFill" />
                   </BoneWrap>
@@ -1317,13 +1757,13 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
           <>
             <BoneWrap anim={anim?.legBack}>
               <RigSvgLayer shapes={resolvedParts.legBack.shapes} extraNode={resolvedParts.legBack.customNode} palette={palette} silhouette={false} uid={uid} layerTag="legbf" renderMode="bodyFill" />
-              <BoneWrap anim={anim?.torsoFrontVis}><RigSvgLayer shapes={resolvedParts.legBack.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legbff" renderMode="frontFill" /></BoneWrap>
-              {anim && <BoneWrap anim={anim.torsoBackVis}><RigSvgLayer shapes={resolvedParts.legBack.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legbfb" renderMode="backFill" /></BoneWrap>}
+              {hasLegBackFrontFill && <BoneWrap anim={anim?.torsoFrontVis}><RigSvgLayer shapes={resolvedParts.legBack.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legbff" renderMode="frontFill" /></BoneWrap>}
+              {anim && hasLegBackBackFill && <BoneWrap anim={anim.torsoBackVis}><RigSvgLayer shapes={resolvedParts.legBack.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legbfb" renderMode="backFill" /></BoneWrap>}
             </BoneWrap>
             <BoneWrap anim={anim?.legFront}>
               <RigSvgLayer shapes={resolvedParts.legFront.shapes} extraNode={resolvedParts.legFront.customNode} palette={palette} silhouette={false} uid={uid} layerTag="legff" renderMode="bodyFill" />
-              <BoneWrap anim={anim?.torsoFrontVis}><RigSvgLayer shapes={resolvedParts.legFront.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legfff" renderMode="frontFill" /></BoneWrap>
-              {anim && <BoneWrap anim={anim.torsoBackVis}><RigSvgLayer shapes={resolvedParts.legFront.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legffb" renderMode="backFill" /></BoneWrap>}
+              {hasLegFrontFrontFill && <BoneWrap anim={anim?.torsoFrontVis}><RigSvgLayer shapes={resolvedParts.legFront.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legfff" renderMode="frontFill" /></BoneWrap>}
+              {anim && hasLegFrontBackFill && <BoneWrap anim={anim.torsoBackVis}><RigSvgLayer shapes={resolvedParts.legFront.shapes} palette={palette} silhouette={false} uid={uid} layerTag="legffb" renderMode="backFill" /></BoneWrap>}
             </BoneWrap>
           </>
         )}
@@ -1356,13 +1796,15 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
 
             {anim && (
               <>
-                <BoneWrap anim={anim.tailBackView}>
-                  <RigSvgLayer shapes={resolvedParts.tailBack.shapes} extraNode={resolvedParts.tailBack.customNode} {...svgBase} layerTag="tailbk" />
-                </BoneWrap>
-                {liveCtx?.hasCustomTailBackCenter && (
-                  <BoneWrap anim={anim.tailBackCenter}>
-                    <RigSvgLayer shapes={resolvedParts.tailBackCenter.shapes} extraNode={resolvedParts.tailBackCenter.customNode} {...svgBase} layerTag="tailbkc" />
+                {(resolvedParts.tailBack.shapes.length > 0 || resolvedParts.tailBack.customNode) && (
+                  <BoneWrap anim={anim.tailBackView}>
+                    <RigSvgLayer shapes={resolvedParts.tailBack.shapes} extraNode={resolvedParts.tailBack.customNode} {...svgBase} layerTag="tailbk" />
                   </BoneWrap>
+                )}
+                {liveCtx?.hasCustomTailBackCenter && (
+                  <AnimatedTailBackCenterWrap liveCtx={liveCtx} unit={unit}>
+                    <RigSvgLayer shapes={resolvedParts.tailBackCenter.shapes} extraNode={resolvedParts.tailBackCenter.customNode} {...svgBase} layerTag="tailbkc" />
+                  </AnimatedTailBackCenterWrap>
                 )}
               </>
             )}
@@ -1371,9 +1813,9 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
               <BoneWrap anim={anim?.bodyYaw}><RigSvgLayer shapes={resolvedParts.outfitNeckShapes} {...svgBase} layerTag="outfitn" /></BoneWrap>
             )}
             {resolvedParts.neckOverlayShapes.length > 0 && (
-              <BoneWrap anim={anim?.neck}>
+              <AnimatedBoneWrap liveCtx={liveCtx} bone="neckSway" pivot={sockets.neck} unit={unit} reactRot={liveCtx?.rc.neckRot}>
                 <BoneWrap anim={anim?.bodyYaw}><RigSvgLayer shapes={resolvedParts.neckOverlayShapes} {...svgBase} layerTag="neck" /></BoneWrap>
-              </BoneWrap>
+              </AnimatedBoneWrap>
             )}
 
             <BoneWrap anim={anim?.head}>
@@ -1419,10 +1861,14 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
                 )}
                 {!silhouette && <RigSvgLayer shapes={resolvedParts.headShapes} palette={palette} silhouette={false} uid={uid} layerTag="headk" renderMode="strokeOnly" />}
                 {resolvedParts.headHideRightShapes.length > 0 && (
-                  <BoneWrap anim={anim?.whiskerHideRight}><RigSvgLayer shapes={resolvedParts.headHideRightShapes} {...svgBase} layerTag="whkl" /></BoneWrap>
+                  <AnimatedWhiskerWrap liveCtx={liveCtx} side="right">
+                    <RigSvgLayer shapes={resolvedParts.headHideRightShapes} {...svgBase} layerTag="whkl" />
+                  </AnimatedWhiskerWrap>
                 )}
                 {resolvedParts.headHideLeftShapes.length > 0 && (
-                  <BoneWrap anim={anim?.whiskerHideLeft}><RigSvgLayer shapes={resolvedParts.headHideLeftShapes} {...svgBase} layerTag="whkr" /></BoneWrap>
+                  <AnimatedWhiskerWrap liveCtx={liveCtx} side="left">
+                    <RigSvgLayer shapes={resolvedParts.headHideLeftShapes} {...svgBase} layerTag="whkr" />
+                  </AnimatedWhiskerWrap>
                 )}
                 {liveCtx && !silhouette && (liveCtx.battleWear.mountDamage || liveCtx.battleWear.mountKO) && (
                   <View style={StyleSheet.absoluteFill} pointerEvents="none" testID={`fighter-damage-${healthState}`}>
@@ -1456,30 +1902,27 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
 
               {hasArticulatedBeak && (
                 <BoneWrap anim={anim?.snoutParallax}>
-                  {anim && liveCtx && !silhouette && (
-                    <BoneWrap anim={anim.beakCavity}>
-                      <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
-                        <Ellipse cx={liveCtx.mouthSocket.x} cy={liveCtx.mouthSocket.y + 0.65} rx={6.35} ry={3.2} fill="#A54346" stroke={MOCHI_INK} strokeWidth={2.05} />
-                        <Ellipse cx={liveCtx.mouthSocket.x} cy={liveCtx.mouthSocket.y + 1.9} rx={3.1} ry={1.45} fill="#E4888A" />
-                      </Svg>
-                    </BoneWrap>
-                  )}
-                  {resolvedParts.beakLower.shapes.length > 0 && (
-                    <BoneWrap anim={anim?.beakLower}><RigSvgLayer shapes={resolvedParts.beakLower.shapes} extraNode={resolvedParts.beakLower.customNode} {...svgBase} layerTag="beakl" /></BoneWrap>
-                  )}
-                  {resolvedParts.beakUpper.shapes.length > 0 && (
-                    <BoneWrap anim={anim?.beakUpper}><RigSvgLayer shapes={resolvedParts.beakUpper.shapes} extraNode={resolvedParts.beakUpper.customNode} {...svgBase} layerTag="beaku" /></BoneWrap>
-                  )}
+                  <AnimatedBeakLayer
+                    liveCtx={liveCtx}
+                    unit={unit}
+                    silhouette={silhouette}
+                    beakLower={resolvedParts.beakLower}
+                    beakUpper={resolvedParts.beakUpper}
+                    svgBase={svgBase}
+                  />
                 </BoneWrap>
               )}
 
               {resolvedParts.eyewearShapes.length > 0 && (
-                <BoneWrap anim={anim?.eyewearParallax}>
-                  <RigSvgLayer shapes={resolvedParts.eyewearShapes} {...svgBase} layerTag="eye" />
-                  {anim && !silhouette && resolvedParts.eyewearAnimatedShapes.length > 0 && (
-                    <BoneWrap anim={anim.lensGlint}><RigSvgLayer shapes={resolvedParts.eyewearAnimatedShapes} palette={palette} silhouette={false} uid={uid} layerTag="eyeg" /></BoneWrap>
-                  )}
-                </BoneWrap>
+                <AnimatedEyewearLayer
+                  liveCtx={liveCtx}
+                  sockets={sockets}
+                  unit={unit}
+                  silhouette={silhouette}
+                  eyewearShapes={resolvedParts.eyewearShapes}
+                  eyewearAnimatedShapes={resolvedParts.eyewearAnimatedShapes}
+                  svgBase={svgBase}
+                />
               )}
 
               {hatFrontLayer}
@@ -1497,15 +1940,21 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
             {liveArmSpec ? (
               <>
                 {resolvedParts.outfitArmBackShapes.length > 0 && (
-                  <BoneWrap anim={anim?.armBack}><RigSvgLayer shapes={resolvedParts.outfitArmBackShapes} {...svgBase} layerTag="oarmb" /></BoneWrap>
+                  <AnimatedBoneWrap liveCtx={liveCtx} bone="armBack" pivot={liveCtx?.pivots.armBack ?? sockets.handR} unit={unit} reactTy={liveCtx?.rc.armBackTy} reactRot={liveCtx?.rc.armBackRot}>
+                    <RigSvgLayer shapes={resolvedParts.outfitArmBackShapes} {...svgBase} layerTag="oarmb" />
+                  </AnimatedBoneWrap>
                 )}
                 {resolvedParts.outfitArmFrontShapes.length > 0 && (
-                  <BoneWrap anim={anim?.armFront}><RigSvgLayer shapes={resolvedParts.outfitArmFrontShapes} {...svgBase} layerTag="oarmf" /></BoneWrap>
+                  <AnimatedBoneWrap liveCtx={liveCtx} bone="armFront" pivot={liveCtx?.pivots.armFront ?? sockets.handR} unit={unit} reactTy={liveCtx?.rc.armFrontTy} reactRot={liveCtx?.rc.armFrontRot}>
+                    <RigSvgLayer shapes={resolvedParts.outfitArmFrontShapes} {...svgBase} layerTag="oarmf" />
+                  </AnimatedBoneWrap>
                 )}
                 {resolvedParts.propShapes.length > 0 && (
-                  anim ? (
+                  liveCtx && anim ? (
                     <BoneWrap anim={anim.bodyYaw}>
-                      <BoneWrap anim={anim.liveProp}><RigSvgLayer shapes={resolvedParts.propShapes} {...svgBase} layerTag="prop" /></BoneWrap>
+                      <AnimatedLivePropWrap liveCtx={liveCtx} staticArmBuf={staticArmBuf} sockets={sockets} unit={unit}>
+                        <RigSvgLayer shapes={resolvedParts.propShapes} {...svgBase} layerTag="prop" />
+                      </AnimatedLivePropWrap>
                     </BoneWrap>
                   ) : (
                     <View style={[StyleSheet.absoluteFill, staticPropStyle]} pointerEvents="none">
@@ -1516,23 +1965,27 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
               </>
             ) : (
               <>
-                <BoneWrap anim={anim?.armBack}>
+                <AnimatedBoneWrap liveCtx={liveCtx} bone="armBack" pivot={liveCtx?.pivots.armBack ?? sockets.handR} unit={unit} reactTy={liveCtx?.rc.armBackTy} reactRot={liveCtx?.rc.armBackRot}>
                   <RigSvgLayer shapes={resolvedParts.armBackShapes} extraNode={resolvedParts.armBackExtra} {...svgBase} layerTag="armb" />
                   {(resolvedParts.forearmBack.shapes.length > 0 || resolvedParts.forearmBack.customNode) && (
-                    <BoneWrap anim={anim?.forearmBack}><RigSvgLayer shapes={resolvedParts.forearmBack.shapes} extraNode={resolvedParts.forearmBack.customNode} {...svgBase} layerTag="foreb" /></BoneWrap>
+                    <AnimatedBoneWrap liveCtx={liveCtx} bone="forearmBack" pivot={liveCtx?.pivots.forearmBack ?? sockets.handR} unit={unit} reactRot={liveCtx?.rc.foreBackRot}>
+                      <RigSvgLayer shapes={resolvedParts.forearmBack.shapes} extraNode={resolvedParts.forearmBack.customNode} {...svgBase} layerTag="foreb" />
+                    </AnimatedBoneWrap>
                   )}
-                </BoneWrap>
-                <BoneWrap anim={anim?.armFront}>
+                </AnimatedBoneWrap>
+                <AnimatedBoneWrap liveCtx={liveCtx} bone="armFront" pivot={liveCtx?.pivots.armFront ?? sockets.handR} unit={unit} reactTy={liveCtx?.rc.armFrontTy} reactRot={liveCtx?.rc.armFrontRot}>
                   <RigSvgLayer shapes={resolvedParts.armFrontShapes} extraNode={resolvedParts.armFrontExtra} {...svgBase} layerTag="armf" />
-                  <BoneWrap anim={anim?.forearmFront}>
+                  <AnimatedBoneWrap liveCtx={liveCtx} bone="forearmFront" pivot={liveCtx?.pivots.forearmFront ?? sockets.handR} unit={unit} reactRot={liveCtx?.rc.foreFrontRot}>
                     {(resolvedParts.forearmFront.shapes.length > 0 || resolvedParts.forearmFront.customNode) && (
                       <RigSvgLayer shapes={resolvedParts.forearmFront.shapes} extraNode={resolvedParts.forearmFront.customNode} {...svgBase} layerTag="foref" />
                     )}
                     {resolvedParts.propShapes.length > 0 && (
-                      <BoneWrap anim={anim?.prop}><RigSvgLayer shapes={resolvedParts.propShapes} {...svgBase} layerTag="prop" /></BoneWrap>
+                      <AnimatedBoneWrap liveCtx={liveCtx} bone="prop" pivot={sockets.handR} unit={unit}>
+                        <RigSvgLayer shapes={resolvedParts.propShapes} {...svgBase} layerTag="prop" />
+                      </AnimatedBoneWrap>
                     )}
-                  </BoneWrap>
-                </BoneWrap>
+                  </AnimatedBoneWrap>
+                </AnimatedBoneWrap>
               </>
             )}
           </BoneWrap>
@@ -2232,8 +2685,8 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       armFrontRot: armFrontReactRot, armFrontTy: armFrontReactTy, armFrontReach: armFrontReactReach,
       armBackRot: armBackReactRot, armBackTy: armBackReactTy, foreFrontRot: forearmFrontReactRot, foreBackRot: forearmBackReactRot,
       legBackTy: legBackReactTy, legBackRot: legBackReactRot, legFrontTy: legFrontReactTy, legFrontRot: legFrontReactRot,
-      hatTy: hatReactTy, hatRot: hatReactRot, earBackRot: earBackReactRot, earFrontRot: earFrontReactRot,
-      tailRot: tailReactRot, neckRot: neckReactRot, capeRot: capeReactRot,
+      earBackRot: earBackReactRot, earFrontRot: earFrontReactRot,
+      tailRot: tailReactRot,
       headYaw: headYawReact, headPitch: headPitchReact, bodyYaw: bodyYawReact, eyewearPeek: eyewearPeekReact,
     } = rc;
 
@@ -2856,36 +3309,10 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const staticBones = scrubSample?.bones ?? null;
     const hipsUpperStyle = useBoneStyle(boneBuf, 'hips', pivots.hips, unit, hipsReactTx, hipsReactTy, hipsReactRot, hipsReactScaleY, staticBones?.hips);
 
-    const shadowAnchorY = (91.5 - 50) * unit;
-    const hasStaticHips = staticBones?.hips !== undefined;
-    const staticHipsTx = staticBones?.hips.tx ?? 0, staticHipsTy = staticBones?.hips.ty ?? 0, staticHipsSx = staticBones?.hips.scaleX ?? 1;
-    const shadowStyle = useAnimatedStyle(() => {
-      if (lightweight) {
-        const sy = shouldLightweightBreathe ? 1 + lightweightBreath.value * lightweightBreathAmp : 1;
-        return { opacity: 0.62, transform: [{ translateY: shadowAnchorY }, { scaleX: 1 / sy }, { scaleY: 1 }, { translateY: -shadowAnchorY }] };
-      }
-      const buf = boneBuf.value;
-      const tx = (hasStaticHips ? staticHipsTx : buf[0]) + hipsReactTx.value;
-      const ty = (hasStaticHips ? staticHipsTy : buf[1]) + hipsReactTy.value;
-      const reactSy = hipsReactScaleY.value;
-      const hipsSx = (hasStaticHips ? staticHipsSx : buf[3]) * (reactSy !== 1 ? 1 / clampWorklet(reactSy, 0.68, 1.35) : 1);
-      return {
-        opacity: clampWorklet(0.62 + ty * 0.018, 0.24, 0.72),
-        transform: [
-          { translateX: tx * unit }, { translateY: shadowAnchorY },
-          { scaleX: hipsSx * clampWorklet(1 + ty * 0.024, 0.64, 1.18) },
-          { scaleY: clampWorklet(1 + ty * 0.018, 0.68, 1.14) },
-          { translateY: -shadowAnchorY },
-        ],
-      };
-    });
-
     const legBackWorldStyle = useWorldLegStyle(-1, boneBuf, pinBuf, frameTick, lightweight, pivots.legBack, unit, hipsReactTx, hipsReactTy, hipsReactRot, hipsReactScaleY, legBackReactTy, legBackReactRot, staticBones?.hips, staticBones?.legBack);
     const legFrontWorldStyle = useWorldLegStyle(1, boneBuf, pinBuf, frameTick, lightweight, pivots.legFront, unit, hipsReactTx, hipsReactTy, hipsReactRot, hipsReactScaleY, legFrontReactTy, legFrontReactRot, staticBones?.hips, staticBones?.legFront);
 
     const torsoStyle = useBoneStyle(boneBuf, 'torso', pivots.torso, unit, undefined, undefined, torsoReactRot, undefined, staticBones?.torso);
-    const capeStyle = useBoneStyle(boneBuf, 'capeSway', sockets.back, unit, undefined, undefined, capeReactRot, undefined, staticBones?.capeSway);
-    const neckStyle = useBoneStyle(boneBuf, 'neckSway', sockets.neck, unit, undefined, undefined, neckReactRot, undefined, staticBones?.neckSway);
 
     const tailOx = (pivots.tail.x - 50) * unit, tailOy = (pivots.tail.y - 50) * unit;
     const tailIdx = BONE_INDEX.tail * 5;
@@ -2975,27 +3402,6 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       };
     });
 
-    const tailBackCenterStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0 || !hasCustomTailBackCenter) return { opacity: 0 };
-      const byTheta = volBuf.value[3] * (Math.PI / 2);
-      if (Math.cos(byTheta) > 0.14) return { opacity: 0 };
-      const u = Math.sin(byTheta), absU = Math.abs(u);
-      if (absU >= 0.22) return { opacity: 0 };
-      return {
-        opacity: 1,
-        transform: [
-          { translateX: -u * 14.0 * unit }, { translateY: tailBackOy }, { rotate: `${-u * 26}deg` },
-          { scaleX: 0.94 + 0.08 * (1 - absU) }, { scaleY: 0.96 + 0.06 * (1 - absU) }, { translateY: -tailBackOy },
-        ],
-      };
-    });
-
-    const armBackStyle = useBoneStyle(boneBuf, 'armBack', pivots.armBack, unit, undefined, armBackReactTy, armBackReactRot, undefined, staticBones?.armBack);
-    const forearmBackStyle = useBoneStyle(boneBuf, 'forearmBack', pivots.forearmBack, unit, undefined, undefined, forearmBackReactRot, undefined, staticBones?.forearmBack);
-    const armFrontStyle = useBoneStyle(boneBuf, 'armFront', pivots.armFront, unit, undefined, armFrontReactTy, armFrontReactRot, undefined, staticBones?.armFront);
-    const forearmFrontStyle = useBoneStyle(boneBuf, 'forearmFront', pivots.forearmFront, unit, undefined, undefined, forearmFrontReactRot, undefined, staticBones?.forearmFront);
-    const propStyle = useBoneStyle(boneBuf, 'prop', sockets.handR, unit, undefined, undefined, undefined, undefined, staticBones?.prop);
-
     const staticArmBuf = useMemo<readonly number[] | null>(() => {
       if (!liveArmSpec || (shouldRunLiveLoop && !staticBones && !useStaticIdleArms)) return null;
       const out = makeRestArmBuffer(liveArmSpec);
@@ -3019,29 +3425,13 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       armTick.value = (armTick.value + 1) % 1000000;
     }, [staticArmBuf, armBuf, armTick]);
 
-    const handRAngle = sockets.handR.angle ?? 12;
-    const isGloveProp = propItem?.id === 'foam_finger';
-    const livePropStyle = useAnimatedStyle(() =>
-      armTick.value < 0
-        ? { opacity: 0 }
-        : buildPropTransform(staticArmBuf ?? armBuf.value, sockets.handR.x, sockets.handR.y, handRAngle, isGloveProp, unit)
-    );
-
     const headStyle = useBoneStyle(boneBuf, 'head', pivots.head, unit, undefined, headReactTy, headReactRot, undefined, staticBones?.head);
     const earBackStyle = useBoneStyle(boneBuf, 'earBack', pivots.earBack, unit, undefined, undefined, earBackReactRot, undefined, staticBones?.earBack);
     const earFrontStyle = useBoneStyle(boneBuf, 'earFront', pivots.earFront, unit, undefined, undefined, earFrontReactRot, undefined, staticBones?.earFront);
-    const hatStyle = useBoneStyle(boneBuf, 'hatBounce', sockets.hat, unit, undefined, hatReactTy, hatReactRot, undefined, staticBones?.hatBounce);
 
     const bodyYawStyle = useAnimatedStyle(() =>
       frameTick.value < 0 ? { opacity: 0 } : { transform: [{ translateX: Math.sin(volBuf.value[3] * (Math.PI / 2)) * 1.35 * unit }] }
     );
-
-    const frondBack0Style = useFrondStyle(frondBuf, volBuf, frameTick, 0, -1, true, frondsBack?.[0]?.pivot ?? pivots.earBack, unit);
-    const frondBack1Style = useFrondStyle(frondBuf, volBuf, frameTick, 1, -1, false, frondsBack?.[1]?.pivot ?? pivots.earBack, unit);
-    const frondBack2Style = useFrondStyle(frondBuf, volBuf, frameTick, 2, -1, false, frondsBack?.[2]?.pivot ?? pivots.earBack, unit);
-    const frondFront0Style = useFrondStyle(frondBuf, volBuf, frameTick, 3, 1, true, frondsFront?.[0]?.pivot ?? pivots.earFront, unit);
-    const frondFront1Style = useFrondStyle(frondBuf, volBuf, frameTick, 4, 1, false, frondsFront?.[1]?.pivot ?? pivots.earFront, unit);
-    const frondFront2Style = useFrondStyle(frondBuf, volBuf, frameTick, 5, 1, false, frondsFront?.[2]?.pivot ?? pivots.earFront, unit);
 
     const headFrontVisStyle = useAnimatedStyle(() => ({ opacity: frameTick.value < 0 || volBuf.value[4] > 0.5 ? 0 : 1 }));
     const headBackVisStyle = useAnimatedStyle(() => ({ opacity: frameTick.value >= 0 && volBuf.value[4] > 0.5 ? 1 : 0 }));
@@ -3053,16 +3443,6 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       if (byCos <= 0.14) return { opacity: 0 };
       return { opacity: 1, transform: [{ translateX: Math.sin(byTheta) * 10.2 * unit }, { scaleX: Math.max(0.32, Math.pow(byCos, 0.58)) }] };
     });
-    const whiskerHideRightVisStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0 || volBuf.value[4] > 0.5) return { opacity: 0 };
-      const c = clampWorklet((0.56 - volBuf.value[0]) / 0.34, 0, 1);
-      return { opacity: c * c * (3 - 2 * c) };
-    });
-    const whiskerHideLeftVisStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0 || volBuf.value[4] > 0.5) return { opacity: 0 };
-      const c = clampWorklet((0.56 + volBuf.value[0]) / 0.34, 0, 1);
-      return { opacity: c * c * (3 - 2 * c) };
-    });
 
     const snoutParallaxStyle = useAnimatedStyle(() => {
       if (frameTick.value < 0) return { opacity: 0 };
@@ -3070,66 +3450,6 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       return {
         opacity: v[4] > 0.5 ? 0 : 1,
         transform: [{ translateX: (f[FACE_BUF.faceTx] + v[0] * 1.1) * unit }, { translateY: f[FACE_BUF.faceTy] * unit }, { scaleX: f[FACE_BUF.faceScaleX] }],
-      };
-    });
-
-    const beakOx = (mouthSocket.x - 50) * unit, beakOy = (mouthSocket.y - 50) * unit;
-    const beakUpperStyle = useAnimatedStyle(() =>
-      frameTick.value < 0 ? { opacity: 0 } : { transform: [{ translateX: beakOx }, { translateY: -faceBuf.value[FACE_BUF.mouthOpen] * 1.15 * unit + beakOy }, { translateX: -beakOx }, { translateY: -beakOy }] }
-    );
-    const beakLowerStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
-      const open = faceBuf.value[FACE_BUF.mouthOpen];
-      return { transform: [{ translateX: beakOx }, { translateY: open * 2.1 * unit + beakOy }, { scaleY: 1 + open * 0.14 }, { translateX: -beakOx }, { translateY: -beakOy }] };
-    });
-    const beakCavityStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
-      const open = faceBuf.value[FACE_BUF.mouthOpen];
-      return {
-        opacity: open > 0.08 ? Math.min(1, (open - 0.08) * 5) : 0,
-        transform: [{ translateX: beakOx }, { translateY: open * 0.55 * unit + beakOy }, { scaleX: 0.84 + open * 0.2 }, { scaleY: 0.2 + open * 0.96 }, { translateX: -beakOx }, { translateY: -beakOy }],
-      };
-    });
-
-    const eyesOx = (sockets.eyes.x - 50) * unit, eyesOy = (sockets.eyes.y - 50) * unit;
-    const eyewearParallaxStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
-      const v = volBuf.value;
-      const peek = v[5] <= 1.5 ? v[5] * 3.8 : v[5];
-      return {
-        opacity: v[4] > 0.5 ? 0 : 1,
-        transform: [
-          { translateX: v[0] * 8.4 * unit + eyesOx }, { translateY: (v[2] * 5.2 + peek) * unit + eyesOy },
-          { rotate: `${peek * 1.3}deg` }, { scaleX: 0.8 + 0.2 * Math.max(0, v[1]) },
-          { translateX: -eyesOx }, { translateY: -eyesOy },
-        ],
-      };
-    });
-
-    const lensGlintStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
-      const g = volBuf.value[7];
-      if (g >= 0.99) return { opacity: 0, transform: [{ translateX: -12 * unit }] };
-      return { opacity: (g < 0.2 ? g / 0.2 : 1 - (g - 0.2) / 0.8) * 0.75, transform: [{ translateX: (-10 + g * 20) * unit }] };
-    });
-
-    const hatAnimAnchor = useMemo(
-      () => (hatItem?.animatedAnchor ? hatItem.animatedAnchor(sockets) : { x: sockets.hat.x, y: sockets.hat.y - 11.4 }),
-      [hatItem, sockets]
-    );
-    const propHubOx = (hatAnimAnchor.x - 50) * unit, propHubOy = (hatAnimAnchor.y - 50) * unit;
-    const hatAnimatedMode = hatItem?.animatedMode ?? 'spin_propeller';
-    const hatAnimatedStyle = useAnimatedStyle(() => {
-      if (frameTick.value < 0) return { opacity: 0 };
-      const rad = volBuf.value[6];
-      if (hatAnimatedMode === 'bob_float') return { transform: [{ translateY: Math.sin(rad * 0.35) * 1.8 * unit }] };
-      const sx = Math.cos(rad), absSx = Math.abs(sx);
-      return {
-        transform: [
-          { translateX: propHubOx }, { translateY: propHubOy }, { rotate: `${Math.sin(rad) * 4.5}deg` },
-          { scaleX: sx < 0 ? -(0.16 + 0.84 * absSx) : 0.16 + 0.84 * absSx }, { scaleY: 0.68 + 0.32 * absSx },
-          { translateX: -propHubOx }, { translateY: -propHubOy },
-        ],
       };
     });
 
@@ -3145,19 +3465,13 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const animStyles: AnimatedLayerStyles = {
       hips: lightweight ? lightweightHipsStyle : hipsUpperStyle,
-      shadow: shadowStyle, legBack: legBackWorldStyle, legFront: legFrontWorldStyle,
-      torso: torsoStyle, cape: capeStyle, neck: neckStyle, tail: tailStyle,
-      tailBackView: tailBackViewStyle, tailBackCenter: tailBackCenterStyle,
-      armBack: armBackStyle, forearmBack: forearmBackStyle, armFront: armFrontStyle, forearmFront: forearmFrontStyle,
-      prop: propStyle, liveProp: livePropStyle, head: headStyle, earBack: earBackStyle, earFront: earFrontStyle,
-      hat: hatStyle, bodyYaw: bodyYawStyle,
-      frondsBack: [frondBack0Style, frondBack1Style, frondBack2Style],
-      frondsFront: [frondFront0Style, frondFront1Style, frondFront2Style],
+      legBack: legBackWorldStyle, legFront: legFrontWorldStyle,
+      torso: torsoStyle, tail: tailStyle, tailBackView: tailBackViewStyle,
+      head: headStyle, earBack: earBackStyle, earFront: earFrontStyle,
+      bodyYaw: bodyYawStyle,
       headFrontVis: headFrontVisStyle, headBackVis: headBackVisStyle,
       torsoFrontVis: torsoFrontVisStyle, torsoFrontBelt: torsoFrontBeltStyle, torsoBackVis: torsoBackVisStyle,
-      earInnerVis: headFrontVisStyle, whiskerHideRight: whiskerHideRightVisStyle, whiskerHideLeft: whiskerHideLeftVisStyle,
-      snoutParallax: snoutParallaxStyle, beakUpper: beakUpperStyle, beakLower: beakLowerStyle, beakCavity: beakCavityStyle,
-      eyewearParallax: eyewearParallaxStyle, lensGlint: lensGlintStyle, hatAnimated: hatAnimatedStyle,
+      earInnerVis: headFrontVisStyle, snoutParallax: snoutParallaxStyle,
     };
 
     return (
@@ -3182,8 +3496,10 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         staticArmBuf={staticArmBuf}
         anim={animStyles}
         liveCtx={{
-          armBuf, faceBuf, volBuf, vfxBuf, frameTick, vfxTick, armTick, lightweight, shouldRunLiveLoop,
+          boneBuf, frondBuf, armBuf, faceBuf, volBuf, vfxBuf, frameTick, vfxTick, armTick,
+          lightweight, shouldRunLiveLoop, shouldLightweightBreathe, lightweightBreath, lightweightBreathAmp,
           mouthSocket, battleWearLayout, battleWear, hasCustomTailBackCenter,
+          pivots, staticBones, rc, hatItem, propItem,
         }}
       />
     );
@@ -3194,18 +3510,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(func
   const animate = props.animate ?? true;
   const lightweight = props.lightweight ?? false;
   const hasDynamicCue = props.reaction != null || props.emote != null || props.scrubEmoteProgress !== undefined;
-  const wantAnimated = (animate && !lightweight) || hasDynamicCue;
-  const wantLightweight = animate && lightweight && !hasDynamicCue;
-
-  const [mountedTier, setMountedTier] = useState<'static' | 'lightweight' | 'animated'>(() =>
-    wantAnimated ? 'animated' : wantLightweight ? 'lightweight' : 'static'
-  );
   const activeTier: 'static' | 'lightweight' | 'animated' =
-    wantAnimated || mountedTier === 'animated' ? 'animated' : wantLightweight || mountedTier === 'lightweight' ? 'lightweight' : 'static';
-
-  useEffect(() => {
-    if (activeTier !== mountedTier) setMountedTier(activeTier);
-  }, [activeTier, mountedTier]);
+    (animate && !lightweight) || hasDynamicCue ? 'animated' : animate && lightweight ? 'lightweight' : 'static';
 
   if (activeTier === 'static') return <StaticRigShell {...props} />;
   if (activeTier === 'lightweight') return <LightweightSkeletalRigRenderer {...props} />;

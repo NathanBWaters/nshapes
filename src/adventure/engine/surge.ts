@@ -20,6 +20,7 @@ import {
   isPermanentlyUnlockedTrait,
   mutateBoardForTrait,
   pickSurgeTrait,
+  SURGE_TRAIT_PRIORITY,
   TRAIT_DISPLAY_NAME,
 } from './dimensions';
 import { bumpSynergy, emit, pruneSimplifiedAttributes, reflashVeiledShells, type Draft } from './fight';
@@ -56,10 +57,32 @@ const cardAttrValue = (c: Card, attr: AttributeName): string | number =>
 const withCardAttr = (c: Card, attr: AttributeName, value: string | number): Card =>
   ({ ...c, [attr]: value }) as Card;
 
+const hasRemainingPermanentSurgeTrait = (d: Draft): boolean => {
+  const preferred = d.dimension?.profile.surge?.trait;
+  if (preferred && !isPermanentlyUnlockedTrait(d, preferred)) return true;
+  return SURGE_TRAIT_PRIORITY.some(t => !isPermanentlyUnlockedTrait(d, t));
+};
+
+const retireExhaustedSurge = (d: Draft): void => {
+  d.surge = null;
+  if (d.dimension && d.dimension.surgeTrait !== null) {
+    d.dimension = { ...d.dimension, surgeTrait: null };
+  }
+};
+
 const startSurge = (d: Draft, surge: SurgeState) => {
   const trait = pickSurgeTrait(d);
+  if (!trait || d.attributes.includes(trait)) {
+    // Never fire a ghost ×1.00 / +0 surge when no inactive surgeable trait exists.
+    if (!hasRemainingPermanentSurgeTrait(d)) {
+      retireExhaustedSurge(d);
+    } else {
+      // All surgeable traits are only temporarily active (e.g. Shading override or Storm); hold calm until one reverts.
+      d.surge = { ...surge, active: false, msLeft: Math.max(1000, getEffectiveSurgeRules().warnMs), surgeTrait: null };
+    }
+    return;
+  }
   const surgeMs = surge.surgeMs ?? d.dimension?.profile.surge?.surgeMs ?? getEffectiveSurgeRules().surgeMs;
-  const wasActive = trait ? d.attributes.includes(trait) : true;
   const effBefore = effectiveDimensions(d);
 
   d.surge = {
@@ -72,17 +95,15 @@ const startSurge = (d: Draft, surge: SurgeState) => {
   if (d.dimension) {
     d.dimension = { ...d.dimension, surgeTrait: trait };
   }
-  if (trait && !wasActive) {
-    d.attributes = [...d.attributes, trait];
-    mutateBoardForTrait(d, trait, { ensureVariation: true });
-  }
+  d.attributes = [...d.attributes, trait];
+  mutateBoardForTrait(d, trait, { ensureVariation: true });
   reflashVeiledShells(d, 1500);
   if (trait === 'shading') {
     d.fightMetrics.shadingTriggered += 1;
     bumpSynergy(d, 'shading', 1);
   }
-  const stepMult = trait && !wasActive ? dimensionStepMultiplier(effBefore, effectiveDimensions(d)) : 1;
-  emit(d, 'surge_start', stepMult, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
+  const stepMult = dimensionStepMultiplier(effBefore, effectiveDimensions(d));
+  emit(d, 'surge_start', stepMult, TRAIT_DISPLAY_NAME[trait]);
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {
@@ -104,6 +125,9 @@ const endSurge = (d: Draft, surge: SurgeState) => {
       pruneSimplifiedAttributes(d, [trait]);
       reflashVeiledShells(d, 1500);
     }
+  }
+  if (!hasRemainingPermanentSurgeTrait(d)) {
+    retireExhaustedSurge(d);
   }
   emit(d, 'surge_end', undefined, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
 };
@@ -199,6 +223,16 @@ export const tickSurge = (d: Draft, ms: number) => {
   const warnAt = getEffectiveSurgeRules().warnMs;
   while (rem > 0 && d.surge && guard++ < 64) {
     const surge = d.surge;
+    if (!surge.active) {
+      if (!hasRemainingPermanentSurgeTrait(d)) {
+        retireExhaustedSurge(d);
+        return;
+      }
+      if (pickSurgeTrait(d) === null) {
+        // Temporarily at 4D+ (e.g. Shading override or Storm): pause calm countdown without ghost surge_warn
+        return;
+      }
+    }
     if (surge.msLeft > rem) {
       const msLeft = surge.msLeft - rem;
       if (!surge.active && surge.msLeft > warnAt && msLeft <= warnAt) emit(d, 'surge_warn', Math.ceil(msLeft / 1000));

@@ -57,14 +57,16 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
   const baseStyle = fill ? styles.fillCentered : styles.centered;
   const isActive = enabled && !silhouetteMode && borderPx > 0;
 
-  // Skip per-frame CSS `filter: drop-shadow(...)` on animated Web subtrees (forces full offscreen
-  // FBO re-raster + Gaussian blur every frame on 3× DPR WebKit; live rigs already have crisp ink
-  // outlines & grounded shadow ellipses / standee bases). For static stickers <= 3.6px, use the
-  // crisp 4-cardinal + shadow (5-pass) outline instead of 9 passes (~45% less GPU filter work).
-  if (isActive && Platform.OS === 'web' && !disableWebFilter && !animated) {
-    const webFilter = buildOutlineFilter(borderPx <= 3.6, borderPx, borderColor, shadowColor, showShadow);
+  // On Web, static stickers get the full die-cut outline + warm tabletop shadow; animated rigs
+  // use a lightweight 4-cardinal 0-blur die-cut rim (zero Gaussian blur pass) so the signature
+  // white cutout stays intact during motion without costly per-frame blur FBOs.
+  if (isActive && Platform.OS === 'web' && !disableWebFilter) {
+    const useCompact = animated || borderPx <= 3.6;
+    const effectivePx = animated ? Math.min(2.2, borderPx) : borderPx;
+    const includeShadow = showShadow && !animated;
+    const webFilter = buildOutlineFilter(useCompact, effectivePx, borderColor, shadowColor, includeShadow);
     if (webFilter) {
-      const pad = Math.ceil(borderPx * 1.35 + (showShadow ? 8 : 4));
+      const pad = Math.ceil(effectivePx * 1.35 + (includeShadow ? 8 : 4));
       const filterStyle = memoGet(WEB_STYLE_CACHE, `${fill ? 1 : 0}|${pad}|${webFilter}`, () =>
         (fill
           ? { top: -pad, right: -pad, bottom: -pad, left: -pad, padding: pad, filter: webFilter }
@@ -80,10 +82,23 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
     }
   }
 
+  const nativeRimStyle: ViewStyle | undefined = isActive && Platform.OS !== 'web'
+    ? {
+        borderWidth: Math.max(1.25, Math.min(2.5, Number((borderPx * 0.75).toFixed(2)))),
+        borderColor,
+        borderRadius: 14,
+      }
+    : undefined;
+
   return (
     <View
       pointerEvents="box-none" testID={testID}
-      style={[baseStyle, isActive && Platform.OS !== 'web' && showShadow ? styles.nativeShadow : undefined, style]}
+      style={[
+        baseStyle,
+        nativeRimStyle,
+        isActive && Platform.OS !== 'web' && showShadow ? styles.nativeShadow : undefined,
+        style,
+      ]}
     >
       {children}
     </View>
@@ -95,7 +110,13 @@ const styles = StyleSheet.create({
   fillCentered: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   webFill: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   webInline: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
-  nativeShadow: { shadowColor: '#2C1E12', shadowOffset: { width: 0, height: 2.2 }, shadowOpacity: 0.3, shadowRadius: 3.6 },
+  nativeShadow: {
+    shadowColor: '#2C1E12',
+    shadowOffset: { width: 0, height: 2.2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3.6,
+    elevation: 4,
+  },
 });
 
 export default PaperSticker;

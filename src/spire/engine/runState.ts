@@ -689,13 +689,9 @@ export const buildShopState = (
     });
   const upgrades = [...keptUpgrades, ...freshUpgrades];
 
-  // Evolutions are exclusively earned from Elite victories (never sold in Shops)
-  const evoTome: SpireShopState['evoTome'] = null;
-
   return {
     weapons,
     upgrades,
-    ...(evoTome ? { evoTome } : {}),
     healCost: Math.round(45 * priceScale),
     healAmount: Math.max(2, Math.ceil(run.maxHearts * 0.4)),
     healed: false,
@@ -748,7 +744,7 @@ export const createSpireRun = (
     coins,
     startingHints: kit.startingHints + dailyMod.startingHintsDelta,
     upgrades,
-    extraEvolutionDurationMs: dailyMod.extraEvolutionDurationMs,
+    extraEvolutionDurationMs: 0,
     extraEvolutionChargeBonus: dailyMod.extraEvolutionChargeBonus,
     weapons: [kit.starterWeapon],
     weaponLevels: { [kit.starterWeapon]: 2 },
@@ -1017,7 +1013,11 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
 
   const nextStats = {
     ...run.stats,
-    floorsCleared: run.stats.floorsCleared + (won ? 1 : 0),
+    floorsCleared: won
+      ? enc.kind === 'boss'
+        ? Math.max(run.stats.floorsCleared + 1, run.act * SUMMIT_MAP_ROWS)
+        : run.stats.floorsCleared + 1
+      : run.stats.floorsCleared,
     skirmishesWon: run.stats.skirmishesWon + (won && enc.kind === 'skirmish' ? 1 : 0),
     elitesWon: run.stats.elitesWon + (won && enc.kind === 'elite' ? 1 : 0),
     bossesWon: run.stats.bossesWon + (won && enc.kind === 'boss' ? 1 : 0),
@@ -1644,30 +1644,6 @@ export const shopForgeWeapon = (run: SpireRun, weaponId: string): SpireRun => {
   });
 };
 
-/** Purchase the Shop's Evolution Tome to unlock & arm an Evolution for a held weapon. */
-export const shopBuyEvoTome = (run: SpireRun): SpireRun => {
-  if (run.phase !== 'shop' || !run.shop?.evoTome || run.shop.evoTome.sold) return run;
-  const tome = run.shop.evoTome;
-  if (run.coins < tome.price || !run.weapons.includes(tome.weaponId)) return run;
-  const def = getWeaponEvolution(tome.evoId);
-  if (!def || def.weaponId !== tome.weaponId) return run;
-  const prevUnlocked = run.unlockedEvolutions ?? [];
-  const unlockedEvolutions = prevUnlocked.includes(tome.evoId) ? prevUnlocked : [...prevUnlocked, tome.evoId];
-  const equippedEvolutions = { ...(run.equippedEvolutions ?? {}) };
-  if (!equippedEvolutions[tome.weaponId]) equippedEvolutions[tome.weaponId] = tome.evoId;
-  return {
-    ...run,
-    coins: run.coins - tome.price,
-    stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + tome.price },
-    unlockedEvolutions,
-    equippedEvolutions,
-    shop: {
-      ...run.shop,
-      evoTome: { ...tome, sold: true },
-    },
-  };
-};
-
 export const shopReroll = (run: SpireRun): SpireRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
   if (run.coins < run.shop.rerollCost) return run;
@@ -1692,10 +1668,15 @@ export const shopReroll = (run: SpireRun): SpireRun => {
   });
 };
 
+const markNonCombatFloorCleared = (run: SpireRun): SpireRun['stats'] => ({
+  ...run.stats,
+  floorsCleared: Math.max(run.stats.floorsCleared, Math.min(run.floor, run.stats.floorsCleared + 1)),
+});
+
 export const leaveShop = (run: SpireRun): SpireRun => {
   if (run.phase !== 'shop') return run;
   const lockedShop = run.shop ? extractLockedShop(run.shop) : undefined;
-  return { ...run, shop: null, lockedShop, phase: 'map' };
+  return { ...run, stats: markNonCombatFloorCleared(run), shop: null, lockedShop, phase: 'map' };
 };
 
 // ─── Campfire (Rest / Forge) ────────────────────────────────────────────────
@@ -1746,7 +1727,7 @@ export const campfireForge = (run: SpireRun, weaponId: string): SpireRun => {
 
 export const leaveCampfire = (run: SpireRun): SpireRun => {
   if (run.phase !== 'campfire') return run;
-  return { ...run, campfire: null, phase: 'map' };
+  return { ...run, stats: markNonCombatFloorCleared(run), campfire: null, phase: 'map' };
 };
 
 // ─── Treasure Vault ─────────────────────────────────────────────────────────
@@ -1793,7 +1774,7 @@ export const claimTreasure = (
 
 export const leaveTreasure = (run: SpireRun): SpireRun => {
   if (run.phase !== 'treasure') return run;
-  return { ...run, treasure: null, phase: 'map' };
+  return { ...run, stats: markNonCombatFloorCleared(run), treasure: null, phase: 'map' };
 };
 
 // ─── Mystery Events ─────────────────────────────────────────────────────────
@@ -1803,8 +1784,10 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
   const ev = getSpireEvent(run.event.eventId);
   const opt = ev.options.find(o => o.id === optionId);
   if (!opt) return run;
+  const isCoopHoardWake = (run.coopPartySize ?? 1) >= 2 && ev.id === 'sleeping_hoard' && optionId === 'wake';
+  const effectiveMinHearts = isCoopHoardWake ? 2 : opt.minHearts;
   if (opt.minCoins && run.coins < opt.minCoins) return run;
-  if (opt.minHearts && run.hearts < opt.minHearts) return run;
+  if (effectiveMinHearts && run.hearts < effectiveMinHearts) return run;
   if (opt.needsWeapon && run.weapons.length === 0) return run;
 
   return withRng(run, rng => {
@@ -1861,7 +1844,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       }
       case 'cursed_anvil:salvage':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Reinforced your strike: +2 flat damage on every match!';
+        outcomeText = 'Reinforced your strike: +2 base damage on every match!';
         break;
 
       case 'mirror_pond:study': {
@@ -1882,7 +1865,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'wandering_alchemist:elixir':
         next = bumpUpgrade({ ...next, hearts: Math.max(1, next.hearts - 1) }, 'heavy_hitter', 1);
         pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-        outcomeText = 'Alchemical fire surges through you (−1 ♥, +2 Heavy Hitter base damage). Draft a Level 2 weapon!';
+        outcomeText = 'Alchemical fire surges through you (−1 ♥, +2 base damage on every match). Draft a Level 2 weapon!';
         break;
       case 'wandering_alchemist:heart':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 2) };
@@ -1911,7 +1894,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
               outcomeText = `Double sixes! Won +135 coins and upgraded ${wName} to Lv ${next.weaponLevels[wId]}!`;
             } else {
               next = { ...next, coins: next.coins + 100 };
-              outcomeText = 'Double sixes! Belt maxed (6/6) — won +235 coins jackpot gold!';
+              outcomeText = 'Double sixes! Belt maxed (6/6) — won +235 jackpot Coins!';
             }
           } else {
             const prize = rollSynergyWeapons(next, rng, 1, 2, { allowUpgrade: false })[0];
@@ -1939,19 +1922,11 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         // so adapt `wake` into a bold Hoard Raid with immediate Level 2 weapon + Coins instead of
         // silently discarding a solo-only ambush encounter!
         if ((next.coopPartySize ?? 1) >= 2) {
-          if (next.hearts > 1) {
-            next = { ...next, hearts: Math.max(1, next.hearts - 1), coins: next.coins + 110 };
-            pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-            outcomeTitle = 'HOARD RAIDED!';
-            outcomeText =
-              'You swipe the vault while the Guardian stirs (−1 ♥, +110 coins). Draft a Level 2 weapon!';
-          } else {
-            next = { ...next, coins: next.coins + 90 };
-            pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-            outcomeTitle = 'HOARD RAIDED!';
-            outcomeText =
-              'You dash past the stirring Guardian and snatch +90 coins! Draft a Level 2 weapon!';
-          }
+          next = { ...next, hearts: Math.max(1, next.hearts - 1), coins: next.coins + 110 };
+          pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
+          outcomeTitle = 'HOARD RAIDED!';
+          outcomeText =
+            'You swipe the vault while the Guardian stirs (−1 ♥, +110 coins). Draft a Level 2 weapon!';
           break;
         }
         const excludeEnemies = new Set<string>(next.seenEnemies ?? []);
@@ -2033,7 +2008,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'bounty_camp:spar':
         next = bumpUpgrade(next, 'heavy_hitter', 2);
-        outcomeText = 'Sharpened form! +4 flat damage on every match.';
+        outcomeText = 'Sharpened form! +4 base damage on every match.';
         break;
 
       case 'shady_peddler:buy_crate': {
@@ -2059,7 +2034,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
                 : 'Belt maxed (6/6)! Inside the crate: a pristine Level 3 Synergy Weapon to swap in (or skip for +25 coins)!';
           } else {
             next = { ...next, coins: next.coins + 110 };
-            outcomeText = 'A stash of rare gold coins (+110 coins)!';
+            outcomeText = 'A stash of rare Coins (+110 coins)!';
           }
         } else {
           const prize = rollSynergyWeapons(next, rng, 1, 3, { allowUpgrade: false })[0];
@@ -2069,7 +2044,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
             outcomeText = `Inside the crate: a pristine Level 3 ${wName}!`;
           } else {
             next = { ...next, coins: next.coins + 110 };
-            outcomeText = 'A stash of rare gold coins (+110 coins)!';
+            outcomeText = 'A stash of rare Coins (+110 coins)!';
           }
         }
         break;
@@ -2096,7 +2071,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText = `Prism overdrive (−1 ♥) — Starforged ${getArmoryWeapon(starTarget)?.name ?? starTarget} & etched +2 permanent Board-Slot Power!`;
         } else {
           next = bumpUpgrade(next, 'heavy_hitter', 2);
-          outcomeText = 'Your belt is already maxed — gained +4 flat match damage instead!';
+          outcomeText = 'Your belt is already maxed — gained +4 base damage on every match instead!';
         }
         break;
       }
@@ -2109,7 +2084,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           'evolution_lab',
           1,
         );
-        outcomeText = 'Prism resonance! +4 flat match damage, +1 opening Board-Slot Power & +1 Evolution Lab!';
+        outcomeText = 'Prism resonance! +4 base damage on every match, +1 opening Board-Slot Power & +1 Evolution Lab!';
         break;
       case 'prism_obelisk:bask':
         next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
@@ -2170,7 +2145,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'echoing_cavern:strike':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
-        outcomeText = 'Resonance crystal shattered! +2 flat damage on every match.';
+        outcomeText = 'Resonance crystal shattered! +2 base damage on every match.';
         break;
     }
 
@@ -2291,5 +2266,5 @@ export const leaveEvent = (run: SpireRun): SpireRun => {
       phase: 'preview',
     };
   }
-  return { ...run, event: null, phase: 'map' };
+  return { ...run, stats: markNonCombatFloorCleared(run), event: null, phase: 'map' };
 };

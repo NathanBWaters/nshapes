@@ -151,8 +151,9 @@ export function applyEnemyStatModifiers(
   const modifiedStats = { ...baseStats };
 
   for (const { modifier, stat } of Object.values(WEAPON_COUNTERS)) {
-    if (modifiers[modifier] && modifiedStats[stat] !== undefined) {
-      modifiedStats[stat] = applyWeaponCounter(modifiedStats[stat]);
+    const reduction = modifiers[modifier];
+    if (reduction && modifiedStats[stat] !== undefined) {
+      modifiedStats[stat] = applyWeaponCounter(modifiedStats[stat], reduction);
     }
   }
 

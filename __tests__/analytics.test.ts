@@ -2,8 +2,14 @@
  * Analytics client (src/analytics/posthog.ts) and the per-fight event.
  */
  
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { storage } from '@/utils/storage';
-import { __enableAnalyticsForTests, capture, flush, installId, setAnalyticsEnabled } from '@/analytics/posthog';
+import {
+  __enableAnalyticsForTests, __resetAnalyticsForTests, capture, distinctId, flush,
+  installId, playerCode, readPlayerProfile, setAnalyticsEnabled, startAnalytics,
+} from '@/analytics/posthog';
 import { fightEventProps } from '@/analytics/fightEvent';
 import { battleRecord } from '@/adventure/history';
 import { getLevel } from '@/adventure/data/levels';
@@ -78,12 +84,69 @@ describe('analytics client', () => {
     expect(e.properties.recording).toBeUndefined();
   });
 
-  it('sends nothing once the player opts out', async () => {
+  it('sends nothing and never mints persistent IDs once opted out, and re-registers lifecycle hooks when toggled back ON (#83)', async () => {
+    __resetAnalyticsForTests();
+    storage.remove('analytics_install_id');
+    storage.remove('analytics_player_code');
+    storage.remove('analytics_profile');
+
     setAnalyticsEnabled(false);
+    expect(installId()).toBe('opted-out');
+    expect(distinctId()).toBe('opted-out');
+    expect(playerCode()).toBe('TRIO-OPTEDOUT');
+    readPlayerProfile();
+    expect(storage.getString('analytics_install_id')).toBeUndefined();
+    expect(storage.getString('analytics_player_code')).toBeUndefined();
+    expect(storage.getString('analytics_profile')).toBeUndefined();
+
+    // Boot while opted out, then toggle ON -> startAnalytics + lifecycle subscription activate
+    startAnalytics();
     capture('nope');
     await flush();
     expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
     setAnalyticsEnabled(true);
+    await flush();
+    expect(fetchMock).toHaveBeenCalled();
+    const sent = JSON.parse(fetchMock.mock.calls[0][1].body).batch as { event: string }[];
+    expect(sent.some(e => e.event === 'app_opened')).toBe(true);
+
+    // Lifecycle hook flushes when app returns to foreground
+    fetchMock.mockClear();
+    capture('after_toggle', { ok: true }, { deferFlush: true });
+    __setAppActiveForTests(false);
+    await flush();
+    expect(fetchMock).toHaveBeenCalled();
+    __setAppActiveForTests(true);
+    __resetAnalyticsForTests();
+  });
+
+  it('keeps runtime posthog.ts and fightEvent.ts transitively decoupled from heavy balanceEras.json (#83)', () => {
+    const analyticsDir = path.resolve(__dirname, '../src/analytics');
+    const visited = new Set<string>();
+    const queue = ['posthog.ts', 'fightEvent.ts'];
+    const importRe = /(?:from|import)\s+['"](\.[^'"]+)['"]/g;
+
+    while (queue.length > 0) {
+      const rel = queue.shift()!;
+      if (visited.has(rel)) continue;
+      visited.add(rel);
+      const fullPath = path.join(analyticsDir, rel);
+      expect(rel).not.toMatch(/balanceEras(?:\.ts|\.json)?$/);
+      const src = fs.readFileSync(fullPath, 'utf8');
+      for (const m of src.matchAll(importRe)) {
+        const spec = m[1];
+        expect(spec).not.toMatch(/balanceEras/);
+        if (spec.startsWith('./')) {
+          const candidate = spec.endsWith('.ts') || spec.endsWith('.json') ? spec.slice(2) : `${spec.slice(2)}.ts`;
+          if (fs.existsSync(path.join(analyticsDir, candidate))) queue.push(candidate);
+        }
+      }
+    }
+    expect(visited.has('currentBalanceEra.ts')).toBe(true);
+    expect(visited.has('normalizers.ts')).toBe(false);
+    expect(visited.has('balanceEras.ts')).toBe(false);
   });
 });
 
@@ -103,7 +166,9 @@ describe('fight_ended event', () => {
     const props = fightEventProps(level, s, battleRecord(level, s, { at: 0, left: true }), tape);
     expect(props).toMatchObject({ level_id: '2-6', world: 2, outcome: 'left', seed: 3, recording_format: 1 });
     expect(replayFight(level, props.save, JSON.parse(JSON.stringify(props.recording))).elapsedMs).toBe(s.elapsedMs);
-    expect(JSON.stringify(props).length).toBeLessThan(900_000);
+    // #83: Compacted fight_ended payload stays small enough for web keepalive (<60 KB) even for a maxed save
+    expect(JSON.stringify(props).length).toBeLessThan(60_000);
+    expect(JSON.stringify(props.save).length).toBeLessThan(JSON.stringify(save).length);
   });
 
   it('counts the Sets made on a pointed-out card (a guided step, stuck help, a hint)', () => {

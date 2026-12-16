@@ -181,7 +181,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     expect(trackerOf(s, 'blast-powder')).toMatchObject({ phase: 'active', ascensionTier: 2, triggersCount: 2 });
   });
 
-  it('runs openingEffects on ignition, Evolution Lab +2s/tier, and Encore Mask replay on Ascension with clean 0-progress reset', () => {
+  it('runs openingEffects on ignition, preserves permanent active phase without dead labDurationMsPerTier, and replays Encore Mask on Ascension with clean 0-progress reset', () => {
     const evo = WEAPON_EVOLUTIONS.find(
       e => !e.oneShot && (e.openingEffects?.length ?? 0) > 0 && !(e.openingEffects ?? []).some(ef => ef.do === 'endEvolution') && e.weaponId !== 'encore-mask',
     )!;
@@ -191,7 +191,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
       evo.weaponId,
     );
     const tActive = trackerOf(s, evo.weaponId);
-    expect(tActive).toMatchObject({ phase: 'active', permanent: true, durationMs: evo.durationMs + 8000 });
+    expect(tActive).toMatchObject({ phase: 'active', permanent: true, durationMs: evo.durationMs + 4000 });
     s = tick(s, tActive.activeRemainingMs + 250, 250);
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
     const hpBefore = s.foeHp;
@@ -236,7 +236,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     expect(trackerOf(s3, 'blast-powder').activeRemainingMs).toBe(Math.min(35000, evo.durationMs * 2));
 
     const longEvo = getWeaponEvolution('catalyst-prism:harmonic-convergence')!;
-    let s4 = triggerEvo(withWeapons(startEvoFight(['catalyst-prism', 'encore-mask'], { 'catalyst-prism': longEvo.id, 'encore-mask': 'encore-mask:standing-ovation' }, { upgrades: { evolution_lab: 3 }, rules: { extraEvolutionDurationMs: 6000 } }), relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 5000 }] }])), 'catalyst-prism');
+    let s4 = triggerEvo(withWeapons(startEvoFight(['catalyst-prism', 'encore-mask'], { 'catalyst-prism': longEvo.id, 'encore-mask': 'encore-mask:standing-ovation' }, { upgrades: { evolution_lab: 3 }, rules: { extraEvolutionDurationMs: 12000 } }), relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'extendEvolutions', ms: 5000 }] }])), 'catalyst-prism');
     const longBefore = trackerOf(s4, 'catalyst-prism').activeRemainingMs;
     expect(longBefore).toBeGreaterThan(35000);
     expect(trackerOf(miss(s4), 'catalyst-prism').activeRemainingMs).toBe(longBefore);
@@ -574,7 +574,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(trackerOf(easy, 'prismatic-ray')).toMatchObject({ ascensionTier: 2, overchargeTarget: 5 });
     expect(easy.evoCounter).toBe(2);
 
-    for (const [labTier, t1, t2] of [[1, 2, 4], [2, 2, 3], [3, 2, 2]] as const) {
+    for (const [labTier, t1, t2] of [[1, 2, 4], [2, 1, 3], [3, 1, 2]] as const) {
       let labRun = triggerEvo(startEvoFight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:orbital-lance' }, { upgrades: { evolution_lab: labTier } }), 'prismatic-ray');
       expect(trackerOf(labRun, 'prismatic-ray').overchargeTarget).toBe(t1);
       labRun = triggerEvo(labRun, 'prismatic-ray');

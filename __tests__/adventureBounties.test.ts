@@ -199,8 +199,8 @@ describe('200-Bounty Progression Web — Runtime Gating, Tracking & Auto-Equip',
     const f3 = applyLevelResult(save, level, 1, 0, mkRunWithMetrics(save, { rainbows: 4 }));
     save = f3.save;
     expect(f3.completedBounties.map(b => b.id)).toContain(t2.id);
-    expect(save.unlockedWeaponEvolutions).toContain('collectors-album:foil-edition');
-    expect(equippedEvolutionOf(save, 'collectors-album')).toBe('collectors-album:foil-edition');
+    expect(save.unlockedWeaponEvolutions).toContain('rainbow-charm:chroma-cascade');
+    expect(equippedEvolutionOf(save, 'rainbow-charm')).toBe('rainbow-charm:spectrum-flare');
 
     const f4 = applyLevelResult(save, level, 1, 0, mkRunWithMetrics(save, { rainbows: 4 }));
     expect(f4.completedBounties.map(b => b.id)).not.toContain(t2.id);

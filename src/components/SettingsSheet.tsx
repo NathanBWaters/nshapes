@@ -28,14 +28,24 @@ import { HapticsStorage } from '@/utils/hapticsStorage';
 import {
   DopamineMaxStorage, FIGHT_EFFECTS_STORAGE_KEY, FightEffectsStorage, ScreenFlashStorage, ScreenShakeStorage,
 } from '@/utils/fxSettingsStorage';
-import { TEXT_SIZE_SCALES, TextSizeStorage, useTextSize, type TextSizeMode } from '@/utils/textSizeStorage';
-import { ColorblindStorage, MusicStorage, SoundStorage } from '@/utils/storage';
-import { analyticsOptedOut, playerCode, setAnalyticsEnabled } from '@/analytics/posthog';
+import { scaleText, TEXT_SIZE_SCALES, TextSizeStorage, useTextScale, useTextSize, type TextSizeMode } from '@/utils/textSizeStorage';
+import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
+import { safeStorageRemove } from '@/utils/storageHelpers';
+import {
+  analyticsOptedOut, clearAnalyticsInspectorHistory, playerCode, setAnalyticsEnabled, startAnalytics,
+} from '@/analytics/posthog';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useFeedbackStore } from '@/feedback/store';
-import { resetAdventureSave } from '@/adventure/save';
+import { useWardrobe } from '@/context/WardrobeContext';
+import { clearLoadoutPreset } from '@/adventure/loadoutPresets';
+import {
+  ADVENTURE_IMPORT_BACKUP_KEY, hydrateAdventureSave, resetAdventureSave, writeAdventureSave,
+} from '@/adventure/save';
+import * as saveShareModule from '@/adventure/saveShare';
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
-import { resetSpireStorage } from '@/spire/save';
+import {
+  hydrateSpireMeta, hydrateSpireRun, resetSpireStorage, writeSpireMeta, writeSpireRun,
+} from '@/spire/save';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
@@ -64,9 +74,69 @@ const SOUNDTRACK_PAPER_TONES = [
   { bg: '#DCECF7', border: '#A8C7DF' },
 ] as const;
 
-const HIT_SLOP_STEP = { top: 10, bottom: 10, left: 6, right: 6 } as const;
-const HIT_SLOP_CHIP = { top: 4, bottom: 4, left: 2, right: 2 } as const;
+const HIT_SLOP_STEP = { top: 10, bottom: 10, left: 8, right: 8 } as const;
+const HIT_SLOP_CHIP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+
+const SPIRE_META_IMPORT_BACKUP_KEY = 'spire_v1_meta_pre_import';
+const SPIRE_RUN_IMPORT_BACKUP_KEY = 'spire_v1_run_pre_import';
+const FEEDBACK_RESET_KEYS = [
+  'trioevo_item_feedback_entries_v1',
+  'trioevo_item_feedback_pending_v1',
+  'trioevo_item_feedback_author_v1',
+] as const;
+
+const isDevBuild = (): boolean => typeof __DEV__ !== 'undefined' && __DEV__;
+
+interface SaveShareBackupHelpers {
+  hasPreImportSaveBackup?: () => boolean;
+  restorePreImportSaveBackup?: () => { ok: boolean; error?: string };
+}
+
+const hasLocalPreImportBackup = (): boolean => {
+  const mod = saveShareModule as unknown as SaveShareBackupHelpers;
+  if (typeof mod.hasPreImportSaveBackup === 'function') {
+    try { return mod.hasPreImportSaveBackup(); } catch { /* fallback */ }
+  }
+  try {
+    return Boolean(storage.getString(ADVENTURE_IMPORT_BACKUP_KEY) || storage.getString(SPIRE_META_IMPORT_BACKUP_KEY));
+  } catch {
+    return false;
+  }
+};
+
+const restoreLocalPreImportBackup = (): { ok: boolean; error?: string } => {
+  const mod = saveShareModule as unknown as SaveShareBackupHelpers;
+  if (typeof mod.restorePreImportSaveBackup === 'function') {
+    try { return mod.restorePreImportSaveBackup(); } catch { /* fallback */ }
+  }
+  try {
+    const rawAdv = storage.getString(ADVENTURE_IMPORT_BACKUP_KEY);
+    const rawMeta = storage.getString(SPIRE_META_IMPORT_BACKUP_KEY);
+    const rawRun = storage.getString(SPIRE_RUN_IMPORT_BACKUP_KEY);
+    if (!rawAdv && !rawMeta) return { ok: false, error: 'No previous save backup was found.' };
+    let restoredAny = false;
+    if (rawAdv) {
+      const adv = hydrateAdventureSave(JSON.parse(rawAdv));
+      if (adv) { writeAdventureSave(adv); restoredAny = true; }
+    }
+    if (rawMeta) {
+      const meta = hydrateSpireMeta(JSON.parse(rawMeta));
+      if (meta) { writeSpireMeta(meta); restoredAny = true; }
+    }
+    if (rawRun) {
+      const run = hydrateSpireRun(JSON.parse(rawRun));
+      if (run) writeSpireRun(run);
+    }
+    if (!restoredAny) return { ok: false, error: 'Could not read the previous save backup.' };
+    safeStorageRemove(storage, ADVENTURE_IMPORT_BACKUP_KEY);
+    safeStorageRemove(storage, SPIRE_META_IMPORT_BACKUP_KEY);
+    safeStorageRemove(storage, SPIRE_RUN_IMPORT_BACKUP_KEY);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not restore the previous save backup.' };
+  }
+};
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const snapVol = (n: number): number => Number((Math.round(clamp01(n) / 0.05) * 0.05).toFixed(4));
@@ -151,8 +221,8 @@ function useAudioHapticsPrefs(active: boolean, onMusicChange?: (enabled: boolean
 // ─── Reusable Sub-Components ────────────────────────────────────────────────
 
 const SettingsVolumeRow: React.FC<{
-  label: string; value: number; disabled?: boolean; onChange: (val: number) => void; testID: string;
-}> = ({ label, value, disabled = false, onChange, testID }) => {
+  label: string; value: number; disabled?: boolean; onChange: (val: number) => void; testID: string; textScale?: number;
+}> = ({ label, value, disabled = false, onChange, testID, textScale = 1 }) => {
   const [trackW, setTrackW] = useState(140);
   const trackWRef = useRef(140);
   const onChangeRef = useRef(onChange);
@@ -188,7 +258,7 @@ const SettingsVolumeRow: React.FC<{
     <View testID={testID} accessibilityRole="adjustable" accessibilityLabel={`${label} Volume`}
       accessibilityValue={{ min: 0, max: 1, now: ratio, text: pctText }}
       style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}>
-      <Text numberOfLines={1} style={styles.slimVolLabel}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.slimVolLabel, { fontSize: scaleText(12.5, textScale) }]}>{label}</Text>
       <Pressable testID={`${testID}-dec`} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}
         disabled={disabled || ratio <= 0} hitSlop={HIT_SLOP_STEP}
         onPress={() => onChange(snapVol(ratio - 0.05))} style={stepBtnStyle}>
@@ -216,7 +286,7 @@ const SettingsVolumeRow: React.FC<{
       </Pressable>
       <View style={styles.slimVolBadge}>
         <View pointerEvents="none" style={styles.slimVolBadgeStitch} />
-        <Text testID={`${testID}-value`} style={styles.slimVolValue} numberOfLines={1}>{pctText}</Text>
+        <Text testID={`${testID}-value`} style={[styles.slimVolValue, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{pctText}</Text>
       </View>
     </View>
   );
@@ -280,15 +350,15 @@ const ColorblindPreviewSwatch: React.FC<{
 
 const ToggleChip: React.FC<{
   testID: string; icon: IconName; label: string; a11yLabel: string; active: boolean;
-  onPress: () => void; style?: StyleProp<ViewStyle>; hitSlop?: Insets;
-}> = ({ testID, icon, label, a11yLabel, active, onPress, style, hitSlop = HIT_SLOP_CHIP }) => (
+  onPress: () => void; style?: StyleProp<ViewStyle>; hitSlop?: Insets; textScale?: number;
+}> = ({ testID, icon, label, a11yLabel, active, onPress, style, hitSlop = HIT_SLOP_CHIP, textScale = 1 }) => (
   <TouchableOpacity testID={testID} hitSlop={hitSlop} accessibilityRole="button"
     accessibilityState={{ checked: active }} accessibilityLabel={a11yLabel}
     style={[styles.quickToggleChip, style, active ? styles.toggleButtonOn : styles.toggleButtonOff]}
     onPress={onPress}>
     <View pointerEvents="none" style={[styles.chipStitch, active ? styles.chipStitchLight : styles.chipStitchDark]} />
     <Icon name={icon} size={15} color={active ? COLORS.canvasWhite : COLORS.slateCharcoal} noShadow />
-    <Text style={[styles.quickToggleLabel, active ? styles.toggleTextOn : styles.toggleTextOff]} numberOfLines={1}>
+    <Text style={[styles.quickToggleLabel, { fontSize: scaleText(12, textScale) }, active ? styles.toggleTextOn : styles.toggleTextOff]} numberOfLines={1}>
       {label}
     </Text>
   </TouchableOpacity>
@@ -297,10 +367,10 @@ const ToggleChip: React.FC<{
 const SettingRow: React.FC<{
   icon?: IconName; iconSize?: number; iconColor?: string; title: string; subtitle?: string;
   subtitleTestID?: string; subtitleFontSize?: number; titleBadge?: string; noBorder?: boolean;
-  rowTestID?: string; right: React.ReactNode;
+  rowTestID?: string; textScale?: number; right: React.ReactNode;
 }> = ({
   icon, iconSize = 18, iconColor = COLORS.slateCharcoal, title, subtitle, subtitleTestID,
-  subtitleFontSize, titleBadge, noBorder, rowTestID, right,
+  subtitleFontSize, titleBadge, noBorder, rowTestID, textScale = 1, right,
 }) => (
   <View style={noBorder ? styles.settingRowNoBorder : styles.settingRow} testID={rowTestID}>
     <View style={styles.settingLabel}>
@@ -308,15 +378,15 @@ const SettingRow: React.FC<{
       <View style={styles.labelCol}>
         {titleBadge ? (
           <View style={styles.usernameTitleRow}>
-            <Text style={styles.settingText}>{title}</Text>
+            <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>{title}</Text>
             <View style={styles.usernameDefaultBadge}>
-              <Text style={styles.usernameDefaultBadgeText}>{titleBadge}</Text>
+              <Text style={[styles.usernameDefaultBadgeText, { fontSize: scaleText(11, textScale) }]}>{titleBadge}</Text>
             </View>
           </View>
-        ) : <Text style={styles.settingText}>{title}</Text>}
+        ) : <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>{title}</Text>}
         {subtitle !== undefined && (
           <Text testID={subtitleTestID} numberOfLines={subtitleTestID === 'options-username-value' ? 1 : undefined}
-            style={[styles.settingSubtext, subtitleFontSize ? { fontSize: subtitleFontSize } : undefined]}>
+            style={[styles.settingSubtext, { fontSize: subtitleFontSize ?? scaleText(11, textScale) }]}>
             {subtitle}
           </Text>
         )}
@@ -328,15 +398,15 @@ const SettingRow: React.FC<{
 
 const ToggleBtn: React.FC<{
   testID: string; on: boolean; onPress: () => void; label?: string; role?: 'button' | 'switch';
-  a11yLabel?: string; stitched?: boolean; hitSlop?: Insets; letterSpacing?: number;
-}> = ({ testID, on, onPress, label, role = 'button', a11yLabel, stitched, hitSlop, letterSpacing }) => (
+  a11yLabel?: string; stitched?: boolean; hitSlop?: Insets; letterSpacing?: number; textScale?: number;
+}> = ({ testID, on, onPress, label, role = 'button', a11yLabel, stitched, hitSlop = HIT_SLOP_CHIP, letterSpacing, textScale = 1 }) => (
   <TouchableOpacity testID={testID} hitSlop={hitSlop} accessibilityRole={role}
     accessibilityState={label === undefined ? { checked: on } : undefined}
     accessibilityLabel={a11yLabel}
     style={[styles.toggleButton, on ? styles.toggleButtonOn : styles.toggleButtonOff]}
     onPress={onPress}>
     {stitched && <View pointerEvents="none" style={[styles.chipStitch, on ? styles.chipStitchLight : styles.chipStitchDark]} />}
-    <Text style={[styles.toggleButtonText, on ? styles.toggleTextOn : styles.toggleTextOff, letterSpacing ? { letterSpacing } : undefined]}>
+    <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, on ? styles.toggleTextOn : styles.toggleTextOff, letterSpacing ? { letterSpacing } : undefined]}>
       {label ?? (on ? 'ON' : 'OFF')}
     </Text>
   </TouchableOpacity>
@@ -391,6 +461,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [flashEnabled, setFlashEnabled] = useState(() => ScreenFlashStorage.get());
   const [colorblindOn, setColorblindOn] = useState(readColorblindPref);
   const textSize = useTextSize();
+  const liveTextScale = useTextScale();
+  const wardrobe = useWardrobe();
+  const devEnabled = isDevBuild();
 
   const [showKeybindings, setShowKeybindings] = useState(false);
   const [showAudioStudio, setShowAudioStudio] = useState(false);
@@ -407,6 +480,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [restoreInput, setRestoreInput] = useState('');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreSuccess, setRestoreSuccess] = useState(false);
+  const [hasPreImportBackup, setHasPreImportBackup] = useState(() => hasLocalPreImportBackup());
+  const [preImportRestored, setPreImportRestored] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
@@ -423,6 +498,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setAnalyticsOn(!analyticsOptedOut());
     setCopiedCode(false); setBackupCode(null); setBackupCopied(false);
     setShowRestoreBox(false); setRestoreInput(''); setRestoreError(null); setRestoreSuccess(false);
+    setHasPreImportBackup(hasLocalPreImportBackup()); setPreImportRestored(false);
     setConfirmingReset(false); setResetDone(false); setGuidesResetDone(false); setLinkNotice(null);
     const unsubs = [
       FightEffectsStorage.subscribe(setLocalEffectsOn),
@@ -457,15 +533,33 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const handleImportBackup = () => {
-    setRestoreError(null); setRestoreSuccess(false);
+    setRestoreError(null); setRestoreSuccess(false); setPreImportRestored(false);
     const res = importFullSaveBackup(restoreInput);
     if (!res.ok) { setRestoreError(res.error); return; }
     setRestoreSuccess(true); setRestoreInput(''); setShowRestoreBox(false);
+    setHasPreImportBackup(hasLocalPreImportBackup());
+    onSaveRestored?.();
+  };
+
+  const handleRestorePreviousSave = () => {
+    setRestoreError(null); setRestoreSuccess(false);
+    const res = restoreLocalPreImportBackup();
+    if (!res.ok) { setRestoreError(res.error ?? 'Could not restore previous save.'); return; }
+    setPreImportRestored(true);
+    setHasPreImportBackup(hasLocalPreImportBackup());
     onSaveRestored?.();
   };
 
   const handleConfirmReset = () => {
-    resetAdventureSave(); resetSpireStorage(); SpotlightStorage.resetAll();
+    resetAdventureSave();
+    resetSpireStorage();
+    SpotlightStorage.resetAll();
+    wardrobe.resetAll();
+    clearLoadoutPreset(0);
+    clearLoadoutPreset(1);
+    clearLoadoutPreset(2);
+    clearAnalyticsInspectorHistory();
+    for (const key of FEEDBACK_RESET_KEYS) safeStorageRemove(storage, key);
     setConfirmingReset(false); setResetDone(true);
     onResetGame?.();
   };
@@ -492,7 +586,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const feedbackEntries = Object.values(useFeedbackStore().entriesByKey);
   const addressedFeedbackCount = feedbackEntries.filter(e => e.status === 'addressed' && !FX_FEEDBACK_TYPES.has(e.targetType)).length;
   const addressedFxFeedbackCount = feedbackEntries.filter(e => e.status === 'addressed' && FX_FEEDBACK_TYPES.has(e.targetType)).length;
-  const textScale = TEXT_SIZE_SCALES[textSize];
+  const textScale = liveTextScale || TEXT_SIZE_SCALES[textSize];
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 32, sheet: true });
   if (!rendered && !showKeybindings && !showAudioStudio && !showUsernameModal) return null;
@@ -521,8 +615,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   edgeWidth={{ top: 8, right: 12, bottom: 10, left: 12 }} />
                 <View style={styles.headerLeftGroup}>
                   <Image source={NB3_ASSETS.homeTileGear} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: 34, height: 34 }} />
-                  <PaperTitle text="SETTINGS" size={22} align="left" color="#124E47" outlineColor={PAPER.stickerWhite}
-                    extrudeColor="#0A302B" outlineWidth={2.8} extrudeDepth={2} style={styles.headerTitlePaper} />
+                  <PaperTitle text="SETTINGS" size={22} align="left" color={PAPER.stickerWhite} outlineColor="#0E3B35"
+                    extrudeColor="#0A2B26" outlineWidth={2.8} extrudeDepth={2} style={styles.headerTitlePaper} />
                 </View>
                 <View style={styles.closeSlotWrap}>
                   <TouchableOpacity testID="options-close" onPress={onClose} accessibilityRole="button"
@@ -534,13 +628,13 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
               <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
                 <ScrollView style={styles.scrollArea} contentContainerStyle={styles.content} bounces={false}>
-                  <Text style={[styles.groupHeading, styles.groupHeadingFirst]}>AUDIO &amp; TOUCH</Text>
+                  <Text style={[styles.groupHeading, styles.groupHeadingFirst, { fontSize: scaleText(11, textScale) }]}>AUDIO &amp; TOUCH</Text>
                   <View style={styles.quickToggleGrid}>
-                    <ToggleChip testID="options-music-toggle" icon="delapouite/harp" label="Music"
+                    <ToggleChip testID="options-music-toggle" icon="delapouite/harp" label="Music" textScale={textScale}
                       a11yLabel={`Music ${musicEnabled ? 'on' : 'off'}`} active={musicEnabled} onPress={toggleMusic} />
-                    <ToggleChip testID="options-sfx-toggle" icon="delapouite/sound-on" label="SFX"
+                    <ToggleChip testID="options-sfx-toggle" icon="delapouite/sound-on" label="SFX" textScale={textScale}
                       a11yLabel={`Sound Effects ${soundEnabled ? 'on' : 'off'}`} active={soundEnabled} onPress={toggleSfx} />
-                    <ToggleChip testID="options-haptics-toggle" icon="lorc/echo-ripples" label="Haptics"
+                    <ToggleChip testID="options-haptics-toggle" icon="lorc/echo-ripples" label="Haptics" textScale={textScale}
                       a11yLabel={`Haptics ${hapticsEnabled ? 'on' : 'off'}`} active={hapticsEnabled} onPress={toggleHaptics} />
                   </View>
 
@@ -551,7 +645,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       ['sfx', 'SFX', !soundEnabled],
                       ['ambience', 'Ambience', !musicEnabled && !soundEnabled],
                     ] as const).map(([key, lbl, dis]) => (
-                      <SettingsVolumeRow key={key} testID={`options-vol-${key}`} label={lbl}
+                      <SettingsVolumeRow key={key} testID={`options-vol-${key}`} label={lbl} textScale={textScale}
                         value={audioSnap.draft.volumes[key]} disabled={dis}
                         onChange={(v) => AudioConfigStore.setVolume(key, v, { persist: true })} />
                     ))}
@@ -560,7 +654,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   <View style={styles.soundtrackSection} testID="settings-soundtrack-section">
                     <View style={styles.soundtrackHeader}>
                       <Icon name="delapouite/harp" size={14} color="#176057" noShadow />
-                      <Text style={styles.soundtrackHeading} numberOfLines={1}>SOUNDTRACK</Text>
+                      <Text style={[styles.soundtrackHeading, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>SOUNDTRACK</Text>
                     </View>
                     <View style={styles.soundtrackScrollWrap}>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.soundtrackChipRow}>
@@ -570,12 +664,13 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           const tone = SOUNDTRACK_PAPER_TONES[idx % SOUNDTRACK_PAPER_TONES.length];
                           return (
                             <TouchableOpacity key={id} testID={`settings-song-${id}`} accessibilityRole="button"
+                              hitSlop={HIT_SLOP_CHIP}
                               accessibilityState={{ selected }} accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
                               onPress={withAudioUnlock(() => AudioConfigStore.setActiveSong(id as SongId, { persist: true }))}
                               style={[styles.songChip, !selected && { backgroundColor: tone.bg, borderColor: tone.border }, selected && styles.songChipSelected]}>
                               <View pointerEvents="none" style={[styles.songChipStitch, selected && styles.songChipStitchSelected]} />
                               <View style={[styles.songDot, { backgroundColor: meta.accentHex }, selected && styles.songDotSelected]} />
-                              <Text style={[styles.songChipTitle, selected && styles.songChipTitleSelected]} numberOfLines={1}>{meta.title}</Text>
+                              <Text style={[styles.songChipTitle, { fontSize: scaleText(11.5, textScale) }, selected && styles.songChipTitleSelected]} numberOfLines={1}>{meta.title}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -586,7 +681,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
                   <View style={styles.sectionDivider} />
                   <View style={styles.groupHeadingRow}>
-                    <Text style={styles.groupHeading}>VISUAL COMFORT</Text>
+                    <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>VISUAL COMFORT</Text>
                     {Svg && Path ? (
                       <View pointerEvents="none" style={styles.headingSparkles}>
                         <Svg width={15} height={14} viewBox="0 0 15 14">
@@ -597,31 +692,31 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     ) : null}
                   </View>
 
-                  <SettingRow icon="delapouite/sparkles" title="Fight Effects"
+                  <SettingRow icon="delapouite/sparkles" title="Fight Effects" textScale={textScale}
                     subtitle={osReducedMotion ? 'OS Reduced Motion detected — calm visuals stay active' : undefined}
-                    right={<ToggleBtn testID="options-effects-toggle" on={effectiveEffectsOn} onPress={handleToggleEffects} stitched />} />
+                    right={<ToggleBtn testID="options-effects-toggle" on={effectiveEffectsOn} onPress={handleToggleEffects} stitched textScale={textScale} />} />
 
-                  <SettingRow icon="lorc/bright-explosion" title="Dopamine Max"
+                  <SettingRow icon="lorc/bright-explosion" title="Dopamine Max" textScale={textScale}
                     subtitle="Vivid weapon destruction & particle bursts right after each match"
                     right={<ToggleBtn testID="settings-dopamine-max-toggle" role="switch" hitSlop={HIT_SLOP_CHIP}
-                      a11yLabel={`Dopamine Max ${dopamineMaxEnabled ? 'on' : 'off'}`} on={dopamineMaxEnabled} stitched
+                      a11yLabel={`Dopamine Max ${dopamineMaxEnabled ? 'on' : 'off'}`} on={dopamineMaxEnabled} stitched textScale={textScale}
                       onPress={togglePref(dopamineMaxEnabled, setDopamineMax, DopamineMaxStorage)} />} />
 
                   <View style={styles.comfortChipsRow}>
                     <ToggleChip testID="options-shake-toggle" icon="lorc/big-wave" label={`Shake ${shakeEnabled ? 'ON' : 'OFF'}`}
-                      a11yLabel={`Screen Shake ${shakeEnabled ? 'on' : 'off'}`} active={shakeEnabled}
+                      a11yLabel={`Screen Shake ${shakeEnabled ? 'on' : 'off'}`} active={shakeEnabled} textScale={textScale}
                       onPress={togglePref(shakeEnabled, setShakeEnabled, ScreenShakeStorage)}
                       hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }} style={{ paddingHorizontal: 8 }} />
                     <ToggleChip testID="options-flash-toggle" icon="lorc/sun" label={`Flash ${flashEnabled ? 'ON' : 'OFF'}`}
-                      a11yLabel={`Screen Flash ${flashEnabled ? 'on' : 'off'}`} active={flashEnabled}
+                      a11yLabel={`Screen Flash ${flashEnabled ? 'on' : 'off'}`} active={flashEnabled} textScale={textScale}
                       onPress={togglePref(flashEnabled, setFlashEnabled, ScreenFlashStorage)}
                       hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }} style={{ paddingHorizontal: 8 }} />
                   </View>
 
                   <View style={styles.colorblindBlock}>
-                    <SettingRow noBorder icon="lorc/spectacles" title="Colorblind Mode"
-                      subtitle="Adds letter labels (O/B/P) on cards to tell colors apart"
-                      right={<ToggleBtn testID="options-colorblind-toggle" on={colorblindOn}
+                    <SettingRow noBorder icon="lorc/spectacles" title="Colorblind Mode" textScale={textScale}
+                      subtitle="High-contrast palette + O/B/P color & W/M/D stock (White, Mist, Dark) tags"
+                      right={<ToggleBtn testID="options-colorblind-toggle" on={colorblindOn} textScale={textScale}
                         onPress={togglePref(colorblindOn, setColorblindOn, ColorblindStorage)} />} />
                     <View style={styles.previewStrip} testID="settings-colorblind-preview">
                       <View style={styles.previewCardsRow}>
@@ -634,18 +729,21 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                                 <ColorblindPreviewSwatch kind={item.id} shapeColor={shapeHex} colorblindOn={colorblindOn}
                                   cbCode={cardColorCode(item.card.color, colorblindOn)} bgCode={bgMeta.code} bgBadgeText={bgMeta.badgeText} />
                               </View>
-                              <Text style={styles.previewCaption} numberOfLines={1}>
+                              <Text style={[styles.previewCaption, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
                                 {colorblindOn ? item.cbTag : `${item.stockLabel} · ${item.colorLabel}`}
                               </Text>
                             </View>
                           );
                         })}
                       </View>
+                      <Text testID="settings-colorblind-legend" style={[styles.previewLegend, { fontSize: scaleText(11, textScale) }]}>
+                        Stock: W = White · M = Mist · D = Dark   |   Ink: O = Orange · B = Blue · P = Pink
+                      </Text>
                     </View>
                   </View>
 
-                  <SettingRow icon="lorc/open-book" title="Text Size" subtitle="Sample: Match 3 cards to fire your weapons!"
-                    subtitleTestID="options-text-size-sample" subtitleFontSize={Math.round(11 * textScale)}
+                  <SettingRow icon="lorc/open-book" title="Text Size" subtitle="Sample: Match 3 cards to fire your weapons!" textScale={textScale}
+                    subtitleTestID="options-text-size-sample" subtitleFontSize={scaleText(11.5, textScale)}
                     right={
                       <View style={styles.segmentedGroup}>
                         {(['normal', 'large'] as const).map((sz: TextSizeMode) => {
@@ -654,7 +752,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                             <TouchableOpacity key={sz} testID={`options-text-size-${sz}`} accessibilityRole="button"
                               accessibilityState={{ selected: sel }} onPress={() => TextSizeStorage.set(sz)}
                               style={[styles.segmentBtn, sel ? styles.segmentBtnOn : styles.segmentBtnOff]}>
-                              <Text style={[styles.segmentText, sel ? styles.toggleTextOn : styles.toggleTextOff]}>
+                              <Text style={[styles.segmentText, { fontSize: scaleText(12, textScale) }, sel ? styles.toggleTextOn : styles.toggleTextOff]}>
                                 {sz === 'normal' ? 'Normal' : 'Large'}
                               </Text>
                             </TouchableOpacity>
@@ -663,68 +761,76 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       </View>
                     } />
 
-                  <Text style={styles.groupHeading}>AUDIO MIXER</Text>
-                  <SettingRow icon="skoll/sound-waves" title="Dynamic Pitch Shifts" subtitle="Lift key during hot streaks & evolutions"
-                    right={<ToggleBtn testID="settings-toggle-pitch-shift" role="switch" on={soundtrack.dynamicPitchShift}
+                  <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>AUDIO MIXER</Text>
+                  <SettingRow icon="skoll/sound-waves" title="Dynamic Pitch Shifts" subtitle="Lift key during hot streaks & evolutions" textScale={textScale}
+                    right={<ToggleBtn testID="settings-toggle-pitch-shift" role="switch" on={soundtrack.dynamicPitchShift} textScale={textScale}
                       onPress={withAudioUnlock(() => AudioConfigStore.setDynamicPitchShift(!soundtrack.dynamicPitchShift, { persist: true }))} />} />
-                  <SettingRow icon="delapouite/drum" title="Overworld Light Snare" subtitle="Soft brush snare on calm screens"
-                    right={<ToggleBtn testID="settings-toggle-overworld-snare" role="switch" on={soundtrack.overworldLightSnare}
+                  <SettingRow icon="delapouite/drum" title="Overworld Light Snare" subtitle="Soft brush snare on calm screens" textScale={textScale}
+                    right={<ToggleBtn testID="settings-toggle-overworld-snare" role="switch" on={soundtrack.overworldLightSnare} textScale={textScale}
                       onPress={withAudioUnlock(() => AudioConfigStore.setOverworldLightSnare(!soundtrack.overworldLightSnare, { persist: true }))} />} />
-                  <SettingRow icon="skoll/sound-waves" title="Audio Studio & Mixer"
-                    subtitle={audioSnap.modifiedSections.length > 0
-                      ? `${audioSnap.modifiedSections.length} customized section${audioSnap.modifiedSections.length === 1 ? '' : 's'}`
-                      : 'EQ, synths, tracks & JSON export'}
-                    right={<ToggleBtn testID="options-audio-studio" on={false} label="MIXER" letterSpacing={0.5}
-                      onPress={() => setShowAudioStudio(true)} />} />
+                  {devEnabled && (
+                    <SettingRow icon="skoll/sound-waves" title="Audio Studio & Mixer" textScale={textScale}
+                      subtitle={audioSnap.modifiedSections.length > 0
+                        ? `${audioSnap.modifiedSections.length} customized section${audioSnap.modifiedSections.length === 1 ? '' : 's'}`
+                        : 'EQ, synths, tracks & JSON export'}
+                      right={<ToggleBtn testID="options-audio-studio" on={false} label="MIXER" letterSpacing={0.5} textScale={textScale}
+                        onPress={() => setShowAudioStudio(true)} />} />
+                  )}
 
-                  <Text style={styles.groupHeading}>CONTROLS &amp; GUIDE</Text>
-                  <SettingRow icon="lorc/light-bulb" iconSize={20} title="Guided Spotlights"
+                  <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>CONTROLS &amp; GUIDE</Text>
+                  <SettingRow icon="lorc/light-bulb" iconSize={20} title="Guided Spotlights" textScale={textScale}
                     subtitle={spotlightState.disabledAll
                       ? 'Paused — turn on for step-by-step feature walkthroughs'
                       : `Active (${spotlightState.seenIds.length}/${SPOTLIGHT_CATALOG.length} seen)`}
-                    right={<ToggleBtn testID="options-spotlight-guides-toggle" role="switch" on={!spotlightState.disabledAll}
+                    right={<ToggleBtn testID="options-spotlight-guides-toggle" role="switch" on={!spotlightState.disabledAll} textScale={textScale}
                       onPress={() => {
                         triggerHaptic('light'); setGuidesResetDone(false);
                         const nextDisabled = !spotlightState.disabledAll;
                         if (spotlight) spotlight.setGuidesDisabled(nextDisabled);
                         else SpotlightStorage.setDisabled(nextDisabled);
                       }} />} />
-                  <SettingRow icon="lorc/open-book" iconSize={20} title="Reset Guided Spotlights"
+                  <SettingRow icon="lorc/open-book" iconSize={20} title="Reset Guided Spotlights" textScale={textScale}
                     subtitle={guidesResetDone ? 'All guides reset — they will walk you through again!' : 'Replay every combat & menu spotlight tutorial from scratch'}
-                    right={<ToggleBtn testID="options-spotlight-guides-reset" on={false} label={guidesResetDone ? 'DONE' : 'RESET'}
+                    right={<ToggleBtn testID="options-spotlight-guides-reset" on={false} label={guidesResetDone ? 'DONE' : 'RESET'} textScale={textScale}
                       onPress={() => { triggerHaptic('light'); SpotlightStorage.resetAll(); setGuidesResetDone(true); }} />} />
                   {Platform.OS === 'web' && (
-                    <SettingRow icon="lorc/gear-hammer" iconSize={20} title="Keyboard Controls" subtitle="Customize board hotkeys & swap Confirm/Back"
-                      right={<ToggleBtn testID="options-keyboard-controls" on={false} label="KEYS" onPress={() => setShowKeybindings(true)} />} />
+                    <SettingRow icon="lorc/gear-hammer" iconSize={20} title="Keyboard Controls" subtitle="Customize board hotkeys & swap Confirm/Back" textScale={textScale}
+                      right={<ToggleBtn testID="options-keyboard-controls" on={false} label="KEYS" textScale={textScale} onPress={() => setShowKeybindings(true)} />} />
                   )}
                   {onReplayWalkthrough && (
-                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Replay 1-1 Walkthrough" subtitle="Practice the opening guided level again"
-                      right={<ToggleBtn testID="options-replay-walkthrough" on={false} label="PLAY" onPress={() => { onClose(); onReplayWalkthrough(); }} />} />
+                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Replay 1-1 Walkthrough" subtitle="Practice the opening guided level again" textScale={textScale}
+                      right={<ToggleBtn testID="options-replay-walkthrough" on={false} label="PLAY" textScale={textScale} onPress={() => { onClose(); onReplayWalkthrough(); }} />} />
                   )}
 
-                  <Text style={styles.groupHeading}>SAVE BACKUP CODE</Text>
+                  <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>SAVE BACKUP CODE</Text>
                   <View style={styles.backupBox} testID="settings-save-backup">
                     <View style={styles.backupHeader}>
                       <Icon name="lorc/scroll-unfurled" size={20} color={COLORS.slateCharcoal} noShadow />
                       <View style={styles.labelCol}>
-                        <Text style={styles.settingText}>Export or Restore Save</Text>
-                        <Text style={styles.settingSubtext}>Transfer Adventure &amp; Starfall Summit progress between browsers or devices</Text>
+                        <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Export or Restore Save</Text>
+                        <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>Transfer Adventure &amp; Starfall Summit progress between browsers or devices</Text>
                       </View>
                     </View>
                     <View style={styles.backupButtonsRow}>
                       <TouchableOpacity testID="options-backup-export" accessibilityRole="button"
                         style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleExportBackup}>
-                        <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>{backupCopied ? 'COPIED CODE' : 'EXPORT CODE'}</Text>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>{backupCopied ? 'COPIED CODE' : 'EXPORT CODE'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity testID="options-backup-restore-toggle" accessibilityRole="button"
                         style={[styles.backupBtn, styles.toggleButtonOff]}
-                        onPress={() => { setShowRestoreBox(v => !v); setRestoreError(null); setRestoreSuccess(false); }}>
-                        <Text style={[styles.toggleButtonText, styles.toggleTextOff]}>{showRestoreBox ? 'HIDE RESTORE' : 'RESTORE CODE'}</Text>
+                        onPress={() => { setShowRestoreBox(v => !v); setRestoreError(null); setRestoreSuccess(false); setPreImportRestored(false); }}>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOff]}>{showRestoreBox ? 'HIDE RESTORE' : 'RESTORE CODE'}</Text>
                       </TouchableOpacity>
                     </View>
+                    {hasPreImportBackup && (
+                      <TouchableOpacity testID="options-backup-restore-previous" accessibilityRole="button"
+                        style={[styles.backupBtn, styles.restorePrevBtn]} onPress={handleRestorePreviousSave}>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12, textScale) }, styles.toggleTextOff]}>RESTORE PREVIOUS SAVE BACKUP</Text>
+                      </TouchableOpacity>
+                    )}
                     {backupCode && (
                       <View style={styles.backupCodeDisplay}>
-                        <Text testID="options-backup-code" selectable numberOfLines={3} style={styles.backupCodeText}>{backupCode}</Text>
+                        <Text testID="options-backup-code" selectable numberOfLines={3} style={[styles.backupCodeText, { fontSize: scaleText(11, textScale) }]}>{backupCode}</Text>
                       </View>
                     )}
                     {showRestoreBox && (
@@ -734,62 +840,70 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           autoCapitalize="none" autoCorrect={false} multiline style={styles.restoreInput} />
                         <TouchableOpacity testID="options-backup-import" accessibilityRole="button"
                           style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleImportBackup}>
-                          <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>APPLY BACKUP</Text>
+                          <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>APPLY BACKUP</Text>
                         </TouchableOpacity>
                       </View>
                     )}
-                    {restoreError && <Text testID="options-backup-error" style={styles.backupErrorText}>{restoreError}</Text>}
-                    {restoreSuccess && <Text testID="options-backup-success" style={styles.backupSuccessText}>Save restored cleanly! Previous save was backed up first.</Text>}
+                    {restoreError && <Text testID="options-backup-error" style={[styles.backupErrorText, { fontSize: scaleText(12, textScale) }]}>{restoreError}</Text>}
+                    {restoreSuccess && <Text testID="options-backup-success" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Save restored cleanly! Previous save was backed up first.</Text>}
+                    {preImportRestored && <Text testID="options-backup-restored-previous" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Previous save backup restored cleanly!</Text>}
                   </View>
 
-                  <Text style={styles.groupHeading}>DATA &amp; SUPPORT</Text>
-                  <SettingRow icon="delapouite/scroll-quill" iconSize={20} title="Feedback"
-                    subtitle={addressedFeedbackCount > 0 ? `${addressedFeedbackCount} updated — tap to re-check!` : 'Rate weapons, evolutions, passives & fighters'}
-                    right={<ToggleBtn testID="options-feedback-open" on label="OPEN" a11yLabel="Open Feedback Deck"
-                      onPress={() => { onClose(); openFeedbackDeck(); }} />} />
-                  <SettingRow icon="lorc/bright-explosion" iconSize={20} iconColor="#D97706" title="Visual & Sound FX"
-                    subtitle={addressedFxFeedbackCount > 0 ? `${addressedFxFeedbackCount} FX updated — tap to inspect!` : 'Grade looping weapon visuals, SFX & battle songs'}
-                    right={<ToggleBtn testID="options-fx-feedback-open" on label="OPEN" a11yLabel="Open Visual and Sound FX Grading Deck"
-                      onPress={() => { onClose(); openFxFeedbackDeck(); }} />} />
-                  <SettingRow rowTestID="options-dev-rewards-row" icon="lorc/trophy" iconSize={20} iconColor="#D97706"
-                    title="Victory & Summit Studio" subtitle="Preview Adventure wins, Summit awards (1–8P), Highlight Reel & Crew Photo"
-                    right={<ToggleBtn testID="options-dev-rewards-open" on label="OPEN" a11yLabel="Open Victory and Summit Studio"
-                      onPress={() => { onClose(); openRewardsStudio(); }} />} />
-                  {typeof __DEV__ !== 'undefined' && __DEV__ && (
-                    <SettingRow rowTestID="options-dev-fx-row" icon="lorc/gear-hammer" iconSize={20} title="Weapon FX Studio"
-                      subtitle="Dev sandbox: trigger every weapon FX, cascade & slow-mo"
-                      right={<ToggleBtn testID="options-dev-fx-open" on={false} label="OPEN" a11yLabel="Open Weapon FX Dev Studio"
-                        onPress={() => handleOpenDevRoute('/dev/fx')} />} />
+                  <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>DATA &amp; SUPPORT</Text>
+                  {devEnabled && (
+                    <>
+                      <SettingRow icon="delapouite/scroll-quill" iconSize={20} title="Feedback" textScale={textScale}
+                        subtitle={addressedFeedbackCount > 0 ? `${addressedFeedbackCount} updated — tap to re-check!` : 'Rate weapons, evolutions, passives & fighters'}
+                        right={<ToggleBtn testID="options-feedback-open" on label="OPEN" a11yLabel="Open Feedback Deck" textScale={textScale}
+                          onPress={() => { onClose(); openFeedbackDeck(); }} />} />
+                      <SettingRow icon="lorc/bright-explosion" iconSize={20} iconColor="#D97706" title="Visual & Sound FX" textScale={textScale}
+                        subtitle={addressedFxFeedbackCount > 0 ? `${addressedFxFeedbackCount} FX updated — tap to inspect!` : 'Grade looping weapon visuals, SFX & battle songs'}
+                        right={<ToggleBtn testID="options-fx-feedback-open" on label="OPEN" a11yLabel="Open Visual and Sound FX Grading Deck" textScale={textScale}
+                          onPress={() => { onClose(); openFxFeedbackDeck(); }} />} />
+                      <SettingRow rowTestID="options-dev-rewards-row" icon="lorc/trophy" iconSize={20} iconColor="#D97706" textScale={textScale}
+                        title="Victory & Summit Studio" subtitle="Preview Adventure wins, Summit awards (1–8P), Highlight Reel & Crew Photo"
+                        right={<ToggleBtn testID="options-dev-rewards-open" on label="OPEN" a11yLabel="Open Victory and Summit Studio" textScale={textScale}
+                          onPress={() => { onClose(); openRewardsStudio(); }} />} />
+                      <SettingRow rowTestID="options-dev-fx-row" icon="lorc/gear-hammer" iconSize={20} title="Weapon FX Studio" textScale={textScale}
+                        subtitle="Dev sandbox: trigger every weapon FX, cascade & slow-mo"
+                        right={<ToggleBtn testID="options-dev-fx-open" on={false} label="OPEN" a11yLabel="Open Weapon FX Dev Studio" textScale={textScale}
+                          onPress={() => handleOpenDevRoute('/dev/fx')} />} />
+                    </>
                   )}
-                  <SettingRow icon="delapouite/chart" iconSize={20} title="Gameplay Analytics"
-                    right={<ToggleBtn testID="options-analytics-toggle" on={analyticsOn}
-                      onPress={() => { const next = !analyticsOn; setAnalyticsEnabled(next); setAnalyticsOn(next); }} />} />
-                  <SettingRow rowTestID="options-username-row" icon="delapouite/scroll-quill" iconSize={20} title="Player Username"
+                  <SettingRow icon="delapouite/chart" iconSize={20} title="Gameplay Analytics" textScale={textScale}
+                    right={<ToggleBtn testID="options-analytics-toggle" on={analyticsOn} textScale={textScale}
+                      onPress={() => {
+                        const next = !analyticsOn;
+                        setAnalyticsEnabled(next);
+                        if (next) startAnalytics();
+                        setAnalyticsOn(next);
+                      }} />} />
+                  <SettingRow rowTestID="options-username-row" icon="delapouite/scroll-quill" iconSize={20} title="Player Username" textScale={textScale}
                     titleBadge={!socialProfile?.hasCustomName ? 'Default' : undefined}
                     subtitle={socialProfile?.displayName ?? 'Not set yet'} subtitleTestID="options-username-value"
-                    right={<ToggleBtn testID="options-edit-username" on label={socialProfile?.hasCustomName ? 'EDIT' : 'SET'}
+                    right={<ToggleBtn testID="options-edit-username" on label={socialProfile?.hasCustomName ? 'EDIT' : 'SET'} textScale={textScale}
                       a11yLabel="Edit Player Username" onPress={() => { triggerHaptic('light'); setShowUsernameModal(true); }} />} />
 
                   <View style={styles.settingRow}>
                     <View style={styles.labelCol}>
-                      <Text style={styles.settingText}>Player ID</Text>
-                      <Text style={styles.playerCodeText} testID="options-player-code">{code}</Text>
+                      <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Player ID</Text>
+                      <Text style={[styles.playerCodeText, { fontSize: scaleText(12, textScale) }]} testID="options-player-code">{code}</Text>
                     </View>
-                    <ToggleBtn testID="options-copy-player-code" on={false} label={copiedCode ? 'COPIED' : 'COPY'}
+                    <ToggleBtn testID="options-copy-player-code" on={false} label={copiedCode ? 'COPIED' : 'COPY'} textScale={textScale}
                       onPress={async () => { if (await copyToClipboard(code)) setCopiedCode(true); }} />
                   </View>
 
                   <View style={styles.legalLinksRow}>
                     <TouchableOpacity testID="options-privacy-link" accessibilityRole="link" style={styles.legalLinkButton}
                       onPress={() => openExternalUrl(storeConfig.privacyPolicyUrl)}>
-                      <Text style={styles.legalLinkText}>Privacy Policy</Text>
+                      <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Privacy Policy</Text>
                     </TouchableOpacity>
                     <TouchableOpacity testID="options-support-link" accessibilityRole="link" style={styles.legalLinkButton}
                       onPress={() => openExternalUrl(storeConfig.supportUrl)}>
-                      <Text style={styles.legalLinkText}>Support &amp; FAQ</Text>
+                      <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Support &amp; FAQ</Text>
                     </TouchableOpacity>
                   </View>
-                  {linkNotice && <Text style={styles.linkNoticeText} testID="options-link-notice">{linkNotice}</Text>}
+                  {linkNotice && <Text style={[styles.linkNoticeText, { fontSize: scaleText(12, textScale) }]} testID="options-link-notice">{linkNotice}</Text>}
 
                   {showReset && (
                     <View style={styles.resetBlock}>
@@ -797,8 +911,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         <View style={styles.settingLabel}>
                           <Icon name="lorc/recycle" size={20} color={COLORS.redSurface} noShadow />
                           <View style={styles.labelCol}>
-                            <Text style={styles.settingText}>Reset Game</Text>
-                            <Text style={styles.resetSubtext}>Erase all stars, unlocks &amp; saved progress</Text>
+                            <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Reset Game</Text>
+                            <Text style={[styles.resetSubtext, { fontSize: scaleText(11.5, textScale) }]}>Erase all stars, unlocks, wardrobe, presets &amp; saved progress</Text>
                           </View>
                         </View>
                         {!confirmingReset && (
@@ -808,38 +922,38 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                             {resetDone ? (
                               <View style={styles.resetDoneInline}>
                                 <Icon name="lorc/checked-shield" size={14} color={COLORS.canvasWhite} noShadow />
-                                <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>DONE</Text>
+                                <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>DONE</Text>
                               </View>
-                            ) : <Text style={[styles.toggleButtonText, styles.resetOutlineText]}>RESET</Text>}
+                            ) : <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.resetOutlineText]}>RESET</Text>}
                           </TouchableOpacity>
                         )}
                       </View>
                       {confirmingReset && (
                         <View style={styles.confirmBox} testID="options-reset-confirm-box">
-                          <Text style={styles.confirmWarningText}>
-                            Start over from scratch? This permanently erases all Adventure stars, coins, weapons, fighters, battle history, and saved runs.
+                          <Text style={[styles.confirmWarningText, { fontSize: scaleText(13, textScale) }]}>
+                            Start over from scratch? This permanently erases all Adventure stars, coins, weapons, fighters, wardrobe outfits, presets, battle history, and saved runs.
                           </Text>
                           <View style={styles.confirmButtonsRow}>
                             <TouchableOpacity testID="options-reset-cancel" accessibilityRole="button"
                               style={[styles.confirmActionBtn, styles.toggleButtonOff]} onPress={() => setConfirmingReset(false)}>
-                              <Text style={[styles.toggleButtonText, styles.toggleTextOff]}>CANCEL</Text>
+                              <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOff]}>CANCEL</Text>
                             </TouchableOpacity>
                             <TouchableOpacity testID="options-reset-confirm" accessibilityRole="button"
                               style={[styles.confirmActionBtn, styles.dangerSolidButton]} onPress={handleConfirmReset}>
-                              <Text style={[styles.toggleButtonText, styles.toggleTextOn]}>START OVER</Text>
+                              <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>START OVER</Text>
                             </TouchableOpacity>
                           </View>
                         </View>
                       )}
                       {resetDone && !confirmingReset && (
-                        <Text style={styles.resetDoneText} testID="options-reset-done">
+                        <Text style={[styles.resetDoneText, { fontSize: scaleText(13, textScale) }]} testID="options-reset-done">
                           All progress cleared — ready for a fresh start!
                         </Text>
                       )}
                     </View>
                   )}
 
-                  <Text style={styles.versionCaption} testID="options-version">
+                  <Text style={[styles.versionCaption, { fontSize: scaleText(11, textScale) }]} testID="options-version">
                     TrioEvo v{storeConfig.storeVersion} (build {displayBuildVersion}) · © 2026 PlayAid LLC
                   </Text>
                 </ScrollView>
@@ -849,7 +963,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     accessibilityRole="button" accessibilityLabel="Done" style={[styles.doneSunnyBtn, PAPER_SHADOW.md]}>
                     <NineSlicePlate source={NB3_HUB_ASSETS.pillGold} slice={NB3_HUB_SLICES.pillGold.slice}
                       edgeWidth={{ top: 10, right: 14, bottom: 12, left: 14 }} />
-                    <Text style={styles.doneSunnyText}>DONE</Text>
+                    <Text style={[styles.doneSunnyText, { fontSize: scaleText(15, textScale) }]}>DONE</Text>
                   </TouchableOpacity>
                 </View>
               </Animated.View>
@@ -859,7 +973,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
       </MotionModal>
 
       <KeybindingSheet visible={showKeybindings} onClose={() => setShowKeybindings(false)} />
-      <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />
+      {devEnabled && <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />}
       <UsernameModal visible={showUsernameModal} onClose={() => setShowUsernameModal(false)} testID="options-username-modal" />
     </>
   );
@@ -963,33 +1077,33 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 18 },
   groupHeadingRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   headingSparkles: { marginTop: 2 },
-  groupHeading: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 1.1, color: '#176057', marginTop: 5, marginBottom: 4 },
+  groupHeading: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: '#176057', marginTop: 5, marginBottom: 4 },
   groupHeadingFirst: { marginTop: 0 },
   sectionDivider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(92, 68, 44, 0.22)', marginTop: 4 },
   quickToggleGrid: { flexDirection: 'row', gap: 7, marginBottom: 4 },
   quickToggleChip: {
-    position: 'relative', flex: 1, minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 5, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, paddingHorizontal: 7, paddingVertical: 3, ...PAPER_SHADOW.sm,
+    position: 'relative', flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 5, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, paddingHorizontal: 7, paddingVertical: 5, ...PAPER_SHADOW.sm,
   },
   chipStitch: DASHED_INSET(3, 6),
   chipStitchLight: { borderColor: PAPER.stitchLight },
   chipStitchDark: { borderColor: PAPER.stitchDark },
   quickToggleLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800' },
-  volumeSection: { paddingVertical: 1, gap: 2 },
-  slimVolRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 30 },
+  volumeSection: { paddingVertical: 1, gap: 4 },
+  slimVolRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
   slimVolDisabled: { opacity: 0.45 },
   slimVolLabel: { width: 68, flexShrink: 0, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '700', color: PAPER.ink },
   slimStepBtn: {
-    position: 'relative', width: 26, height: 26, borderRadius: 13, backgroundColor: PAPER.cream,
+    position: 'relative', width: 28, height: 28, borderRadius: 14, backgroundColor: PAPER.cream,
     borderWidth: 1.25, borderColor: '#BCA37F', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm,
   },
   slimStepBtnDisabled: { opacity: 0.42 },
   slimStepBtnPressed: { transform: [{ scale: 0.93 }] },
-  slimStepStitch: { ...DASHED_INSET(2, 11, 0.9), borderColor: 'rgba(122, 92, 54, 0.35)' },
+  slimStepStitch: { ...DASHED_INSET(2, 12, 0.9), borderColor: 'rgba(122, 92, 54, 0.35)' },
   slimMinusBar: { width: 8, height: 1.8, borderRadius: 1, backgroundColor: PAPER.ink },
   slimPlusWrap: { width: 8, height: 8, alignItems: 'center', justifyContent: 'center' },
   slimPlusVertBar: { position: 'absolute', width: 1.8, height: 8, borderRadius: 1, backgroundColor: PAPER.ink },
-  slimTrackTouch: { flex: 1, height: 24, justifyContent: 'center', position: 'relative' },
+  slimTrackTouch: { flex: 1, height: 36, justifyContent: 'center', position: 'relative' },
   slimTrackOuter: { height: 6, borderRadius: 999, backgroundColor: '#E6DAC4', borderWidth: 1, borderColor: '#C5B08F', overflow: 'hidden', position: 'relative' },
   slimTrackFill: { height: '100%', borderRadius: 999, backgroundColor: '#C9A777' },
   slimTrackStitch: { position: 'absolute', top: 1, right: 2, bottom: 1, left: 2, borderRadius: 999, borderWidth: 0.75, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.36)' },
@@ -1000,44 +1114,45 @@ const styles = StyleSheet.create({
   slimVolValue: { flexShrink: 1, textAlign: 'center', fontFamily: BODY_FONT, fontVariant: ['tabular-nums'], fontSize: 11, fontWeight: '800', color: PAPER.ink },
   soundtrackSection: { marginTop: 4, gap: 3 },
   soundtrackHeader: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  soundtrackHeading: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9, color: '#176057' },
+  soundtrackHeading: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.9, color: '#176057' },
   soundtrackScrollWrap: { position: 'relative' },
   soundtrackFadeMask: { position: 'absolute', top: 0, right: 0, bottom: 0, width: 18 },
-  soundtrackChipRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 1, paddingRight: 16 },
+  soundtrackChipRow: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 2, paddingRight: 16 },
   songChip: {
-    position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 27, paddingHorizontal: 9,
-    paddingVertical: 3, borderRadius: 999, borderWidth: 1.25, borderColor: '#D4C3A8', backgroundColor: PAPER.cream, ...PAPER_SHADOW.sm,
+    position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 10,
+    paddingVertical: 5, borderRadius: 999, borderWidth: 1.25, borderColor: '#D4C3A8', backgroundColor: PAPER.cream, ...PAPER_SHADOW.sm,
   },
   songChipSelected: { backgroundColor: '#1B6B62', borderColor: '#124D46' },
   songChipStitch: { ...DASHED_INSET(2, 999, 0.9), borderColor: PAPER.stitchDark },
   songChipStitchSelected: { borderColor: PAPER.stitchLight },
   songDot: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
   songDotSelected: { borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.85)' },
-  songChipTitle: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink },
+  songChipTitle: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
   songChipTitleSelected: { color: COLORS.canvasWhite },
   comfortChipsRow: { flexDirection: 'row', gap: 7, paddingVertical: 4, ...ROW_DIVIDER },
-  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 4, ...ROW_DIVIDER },
-  settingRowNoBorder: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 2 },
+  settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 5, ...ROW_DIVIDER },
+  settingRowNoBorder: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingVertical: 3 },
   settingLabel: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
   labelCol: { flex: 1, minWidth: 0 },
   settingText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 13.5, fontWeight: '800', color: PAPER.ink },
-  settingSubtext: { fontFamily: BODY_FONT, flexShrink: 1, fontSize: 10.5, fontWeight: '600', color: '#4A382B', marginTop: 1 },
+  settingSubtext: { fontFamily: BODY_FONT, flexShrink: 1, fontSize: 11, fontWeight: '600', color: '#4A382B', marginTop: 1 },
   colorblindBlock: { paddingTop: 4, paddingBottom: 14, ...ROW_DIVIDER, gap: 5 },
-  previewStrip: { backgroundColor: '#EADAC0', borderRadius: 11, borderWidth: 1.25, borderColor: '#CEB896', paddingHorizontal: 7, paddingVertical: 6 },
+  previewStrip: { backgroundColor: '#EADAC0', borderRadius: 11, borderWidth: 1.25, borderColor: '#CEB896', paddingHorizontal: 7, paddingVertical: 6, gap: 5 },
   previewCardsRow: { flexDirection: 'row', gap: 7 },
   previewCardCol: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
-  previewCardFrame: { width: '100%', height: 44 },
+  previewCardFrame: { width: '100%', height: 48 },
   swatchCard: { position: 'relative', flex: 1, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, ...PAPER_SHADOW.md },
   swatchBadgeRow: { position: 'absolute', top: 2, left: 3, right: 3, flexDirection: 'row', justifyContent: 'space-between', zIndex: 3 },
-  swatchBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', paddingHorizontal: 3, borderRadius: 3, overflow: 'hidden' },
+  swatchBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', paddingHorizontal: 3, borderRadius: 3, overflow: 'hidden' },
   previewFallbackDot: { width: 18, height: 18, borderRadius: 9 },
   previewCaption: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink, textAlign: 'center' },
+  previewLegend: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.ink, textAlign: 'center' },
   segmentedGroup: { flexDirection: 'row', backgroundColor: COLORS.paperBeige, borderRadius: 10, padding: 3, gap: 3 },
-  segmentBtn: { minWidth: 60, minHeight: 36, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  segmentBtn: { minWidth: 60, minHeight: 44, paddingHorizontal: 10, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
   segmentBtnOn: { backgroundColor: '#1B6B62' },
   segmentBtnOff: { backgroundColor: 'transparent' },
   segmentText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800' },
-  toggleButton: { position: 'relative', paddingHorizontal: 13, minHeight: 30, minWidth: 58, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
+  toggleButton: { position: 'relative', paddingHorizontal: 13, minHeight: 44, minWidth: 58, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   toggleButtonOn: { backgroundColor: '#1B6B62', borderColor: '#124D46' },
   toggleButtonOff: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftDark },
   toggleButtonText: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '800' },
@@ -1047,6 +1162,7 @@ const styles = StyleSheet.create({
   backupHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   backupButtonsRow: { flexDirection: 'row', gap: 8 },
   backupBtn: { flex: 1, minHeight: 44, borderRadius: RADIUS.button, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  restorePrevBtn: { backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: PAPER.kraftRim },
   backupCodeDisplay: { backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1, borderColor: '#CFC8BD', padding: 8 },
   backupCodeText: { fontFamily: MONO_FONT, fontSize: 11, color: COLORS.deepOnyx },
   restorePanel: { gap: 8 },
@@ -1074,7 +1190,7 @@ const styles = StyleSheet.create({
   dangerSolidButton: { backgroundColor: COLORS.redSurface },
   resetDoneText: { fontSize: 13, fontWeight: '700', color: COLORS.tealSurface },
   linkNoticeText: { fontSize: 12, fontWeight: '700', color: COLORS.tealSurface, textAlign: 'center', paddingHorizontal: 8 },
-  versionCaption: { textAlign: 'center', fontSize: 11, color: COLORS.slateCharcoal, opacity: 0.65, paddingTop: 6, paddingBottom: 10 },
+  versionCaption: { textAlign: 'center', fontSize: 11, color: PAPER.inkSoft, paddingTop: 6, paddingBottom: 10 },
   doneBar: { position: 'relative', zIndex: 5, backgroundColor: PAPER.cream, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(92, 68, 44, 0.16)' },
   doneSunnyBtn: { position: 'relative', width: '100%', minHeight: 46, borderRadius: 11, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   doneSunnyText: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', letterSpacing: 1.1, color: PAPER.ink },

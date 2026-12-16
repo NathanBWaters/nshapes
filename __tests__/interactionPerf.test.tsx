@@ -102,15 +102,17 @@ describe('Interaction & Render-Budget Perf Guardrails', () => {
     mockStaticCardFaceMountCount = 0;
   });
 
-  it('mounts 0 full <Card> instances during DopamineCardDestruction across shatter, slice, and single modes', () => {
-    const stylesToCheck: readonly CardDestructionStyle[] = [
+  it('mounts 0 full <Card> instances during DopamineCardDestruction across shatter, slice, band, and single modes', () => {
+    const multiPieceStyles: readonly CardDestructionStyle[] = [
       'shatter-blast',
       'frost-shatter',
       'slice-diagonal',
       'prism-vaporise',
     ];
 
-    for (const styleKind of stylesToCheck) {
+    for (const styleKind of multiPieceStyles) {
+      mockFullCardMountCount = 0;
+      mockStaticCardFaceMountCount = 0;
       const view = render(
         <DopamineCardDestruction
           card={SAMPLE_CARD}
@@ -124,9 +126,30 @@ describe('Interaction & Render-Budget Perf Guardrails', () => {
         />
       );
       expect(mockFullCardMountCount).toBe(0);
-      expect(mockStaticCardFaceMountCount).toBeGreaterThan(0);
+      // Multi-piece break styles render zero-SVG lightweight fragments instead of cloning 2-4 <StaticCardFace> SVGs
+      expect(mockStaticCardFaceMountCount).toBe(0);
+      expect(view.getAllByTestId('card-diamond-red-2-solid').length).toBeGreaterThanOrEqual(2);
       view.unmount();
     }
+
+    // Intact pre-break card still renders 1 lightweight <StaticCardFace> and 0 full <Card>
+    mockFullCardMountCount = 0;
+    mockStaticCardFaceMountCount = 0;
+    const singleView = render(
+      <DopamineCardDestruction
+        card={SAMPLE_CARD}
+        rect={SAMPLE_RECT}
+        styleKind="shatter-blast"
+        primaryColor="#F97316"
+        secondaryColor="#FDE047"
+        coreColor="#FFFFFF"
+        ms={340}
+        broken={false}
+      />
+    );
+    expect(mockFullCardMountCount).toBe(0);
+    expect(mockStaticCardFaceMountCount).toBe(1);
+    singleView.unmount();
   });
 
   it('skips O(N²) allSets() in computeLiveGuidance on non-tutorial level 2-1 ticks & taps', () => {

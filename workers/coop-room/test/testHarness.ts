@@ -216,7 +216,7 @@ export function expectFreshLobbySnap(snap: CoopRoomSnapshot | null): void {
 export const makePlayerBuild = (overrides?: Partial<CoopPlayerBuildState>): CoopPlayerBuildState => ({
   fighter: 'Orange Tabby', act: 1, floor: 1, hearts: 5, maxHearts: 5, coins: 150,
   weapons: ['blast-powder'], weaponLevels: { 'blast-powder': 2 }, equippedEvolutions: {},
-  unlockedEvolutions: [], skillNodes: [], upgrades: {}, lastChallengeKinds: [], ...overrides,
+  unlockedEvolutions: [], upgrades: {}, lastChallengeKinds: [], ...overrides,
 });
 
 export async function socialFetch(path: string, opts?: FetchOpts): Promise<Response> {

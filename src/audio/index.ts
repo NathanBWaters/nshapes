@@ -6,7 +6,6 @@ import { Platform } from 'react-native';
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
-import { AUTO_BALANCE_PROFILES, measureAudioLoudness, runAutoBalance } from './autoBalance';
 import { band, chordConsonantLadderDegree, CUE_NAMES } from './band';
 import { chip, foldFreq, noteToFreq, type SfxTier, type Space } from './chip';
 import {
@@ -28,7 +27,9 @@ import { WEAPON_VOICES } from './voices';
 
 export const audioSupported = (): boolean => chip.available;
 
-const setAudioSessionType = (type: 'playback' | 'ambient') => {
+// Unify iOS Safari Web & Native iOS silent-switch behavior: use 'ambient' consistently so the
+// hardware mute switch is respected and user background music/podcasts are never interrupted.
+const setAudioSessionType = (type: 'ambient') => {
   if (typeof navigator === 'undefined') return;
   const nav = navigator as unknown as { audioSession?: { type: string } };
   if (nav.audioSession && nav.audioSession.type !== type) { try { nav.audioSession.type = type; } catch { /* unsupported */ } }
@@ -105,7 +106,7 @@ const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
   if (syncingPlayback || !getIsAppActive() || ctx.state !== 'running') return;
   syncingPlayback = true;
   try {
-    setAudioSessionType('playback');
+    setAudioSessionType('ambient');
     const alreadyUnlocked = unlockedLiveCtx === ctx;
     unlockedLiveCtx = ctx; detachGestureListeners(); chip.markLiveRunning(ctx);
     if (band.current && audioFlags.music) { if (!band.isPlaying) band.play(band.current); else if (!alreadyUnlocked) band.cushion(cushionSec); }
@@ -139,7 +140,7 @@ export const unlockAudio = () => {
     return;
   }
   const wasIdleSuspended = chip.isIdleSuspended;
-  setAudioSessionType('playback');
+  setAudioSessionType('ambient');
   if (!chip.ensure(true, false)) return;
   const ctx = chip.liveContext;
   if (!ctx) return;
@@ -154,7 +155,7 @@ const installGestureUnlock = () => {
   chip.configureIdleSuspend(
     () => !band.isPlaying && !ambience.isPlaying,
     () => setAudioSessionType('ambient'),
-    () => setAudioSessionType('playback')
+    () => setAudioSessionType('ambient')
   );
   chip.subscribeAutoplayState(() => {
     const ctx = chip.liveContext;
@@ -179,7 +180,7 @@ const installGestureUnlock = () => {
         setAudioSessionType('ambient');
         return;
       }
-      setAudioSessionType('playback');
+      setAudioSessionType('ambient');
       if (ctx.state === 'running') startPendingPlayback(ctx, 1.6); else { attachGestureListeners(); resumeAndStart(ctx, 1.6); }
     } else { attachGestureListeners(); if (chip.ctx) ambience.sync(); }
   });
@@ -344,17 +345,10 @@ const withNow = (t: number, fn: () => void) => {
 
 installGestureUnlock();
 
-export {
-  AUTO_BALANCE_PROFILE_IDS, AUTO_BALANCE_PROFILES, applyAutoBalanceDspPreset,
-  measureAudioLoudness, runAutoBalance,
-  type AutoBalanceOptions, type AutoBalanceProfile, type AutoBalanceProfileId,
-  type AutoBalanceProgress, type AutoBalanceResult, type FullMixAudit, type LoudnessMetrics,
-} from './autoBalance';
-
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).__trioevoAudio = {
-    chip, music, band, ambience, sfx, renderOffline, measureAudioLoudness, runAutoBalance,
-    AUTO_BALANCE_PROFILES, AudioConfigStore, FACTORY_AUDIO_CONFIG, setSfxEnabled, setSfxOverride,
+    chip, music, band, ambience, sfx, renderOffline,
+    AudioConfigStore, FACTORY_AUDIO_CONFIG, setSfxEnabled, setSfxOverride,
     setMusicEnabled, audioFlags, CUE_NAMES, WEAPON_VOICES, FIGHTER_VOICE_IDS, SONG_IDS, SONG_CATALOG, SONG_PACKS,
   };
 }

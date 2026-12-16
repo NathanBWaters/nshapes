@@ -134,23 +134,23 @@ describe('Golden Rescue Keys — data & progression', () => {
     // Double-claiming the same key is a no-op
     expect(claimMapKey(save, 'key-1', 'Corgi')).toBe(save);
 
-    // Reach all remaining keys across Worlds 1–5 (`key-2` on 1-6 -> 3rd fighter right after 1-6!) and claim in arbitrary order
+    // Reach all remaining keys across Worlds 1–5 (3/3/3/3/2 evenly paced!) and claim in arbitrary order
     save = {
       ...save,
       stars: {
         ...save.stars,
         '1-6': 1,
-        '2-5': 1,
+        '1-9': 1,
+        '2-3': 1,
+        '2-6': 1,
         '2-9': 1,
-        '3-5': 1,
-        '3-7': 1,
+        '3-3': 1,
+        '3-6': 1,
         '3-9': 1,
-        '4-2': 1,
-        '4-5': 1,
-        '4-8': 1,
-        '4-10': 1,
+        '4-3': 1,
+        '4-6': 1,
+        '4-9': 1,
         '5-1': 1,
-        '5-2': 1,
         '5-3': 1,
       },
     };
@@ -179,7 +179,7 @@ describe('Golden Rescue Keys — data & progression', () => {
   it('migrates legacy saves cleanly in reconcileUnlocks without losing friends or duplicating keys', () => {
     const legacy = {
       ...createNewSave(),
-      stars: { '1-1': 3, '1-4': 3, '1-5': 3, '1-6': 3, '2-5': 2 },
+      stars: { '1-1': 3, '1-4': 3, '1-5': 3, '1-6': 3, '1-9': 2 },
       unlockedFighters: ['Orange Tabby' as const, 'Sly Fox' as const, 'Corgi' as const],
       claimedMapKeys: {},
     };
@@ -187,7 +187,7 @@ describe('Golden Rescue Keys — data & progression', () => {
     expect(reconciled.unlockedFighters).toEqual(['Orange Tabby', 'Sly Fox', 'Corgi']);
     expect(Object.keys(reconciled.claimedMapKeys)).toEqual(['key-1', 'key-2']);
     expect(Object.values(reconciled.claimedMapKeys)).toEqual(['Sly Fox', 'Corgi']);
-    // key-3 (after 2-5) is immediately ready for the player's next choice!
+    // key-3 (after 1-9) is immediately ready for the player's next choice!
     expect(readyMapKeys(reconciled).map(k => k.id)).toEqual(['key-3']);
   });
 
@@ -380,6 +380,9 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     fireEvent.press(screenClaimAll.getByTestId('rescue-confirm-btn'));
     act(() => { jest.advanceTimersByTime(800); });
     fireEvent.press(screenClaimAll.getByTestId('rescue-keep-fighter'));
+    act(() => { jest.advanceTimersByTime(600); });
+    // After Claim All + key rescue, returns cleanly to LevelResults (#75) so players can inspect results or open the Map
+    fireEvent.press(screenClaimAll.getByTestId('results-map'));
     act(() => { jest.advanceTimersByTime(600); });
     expect(screenClaimAll.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Corgi');
     screenClaimAll.unmount();

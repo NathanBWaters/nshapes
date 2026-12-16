@@ -355,7 +355,8 @@ describe('Wave 3B: [OB-13] & [OB-17] DefeatOverlay instant retry, Closest Yet! b
     expect(screen.getByTestId('defeat-overlay')).toBeTruthy();
     expect(screen.getByTestId('defeat-near-miss')).toBeTruthy();
     expect(screen.getByTestId('defeat-closest-bar')).toBeTruthy();
-    expect(screen.queryByTestId('defeat-hidden-purse')).toBeNull();
+    // Hidden purse notice shows on pre-1-3 losses whenever coins are deposited (coinsUnlocked is false before 1-3!)
+    expect(screen.getByTestId('defeat-hidden-purse')).toBeTruthy();
     expect(screen.getByTestId('defeat-tailwind-toggle')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('defeat-tailwind-toggle'));
@@ -386,7 +387,9 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     expect(foeMidFightBark({ ...bossRun, foeHp: bossRun.foeMaxHp / 2 })?.key).toBe('foe-half-0');
     expect(STORY_RAIDER_TAUNTS['1-10']).toMatch(/Golden Pod Keys/i);
     expect(STORY_RAIDER_TAUNTS['2-4']).toMatch(/Pod Keys/i);
-    expect(STORY_BOSS_CALLBACKS['5-5']).toMatch(/Galaxy Noggin/i);
+    expect(STORY_BOSS_CALLBACKS['5-5']).toMatch(/All the Brains/i);
+    expect(STORY_BOSS_CALLBACKS['5-5B']).toMatch(/Nebula Tri-Hydra/i);
+    expect(STORY_BOSS_CALLBACKS['5-5C']).toMatch(/Chrono-Architect Zero/i);
   });
 
   it('caps mechanic-intro opening taunt at 900ms on 1-2 and auto-advances waves without a mid-wave shop modal', () => {

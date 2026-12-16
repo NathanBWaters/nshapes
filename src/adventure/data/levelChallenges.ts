@@ -72,7 +72,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "1-9": [
     ["bomb-squad", "Bomb Squad", "Defuse 3 Time Bombs before they pop", { kind: "defuseTraps", n: 3 }, { synergyHint: "hazards" }],
-    ["short-fuse", "Orange Fuse", "Time Bombs burn faster (14s) and attacks demand an All-Orange Parry", undefined, { mode: "toggle", modifier: { timeBombs: { every: 5, seconds: 14 }, forcedCounterParry: { kind: "color", color: "red" } } }],
+    ["short-fuse", "Ascending Fuse", "Time Bombs burn faster (14s) and attacks demand an Ascending (1-2-3) Parry", undefined, { mode: "toggle", modifier: { timeBombs: { every: 5, seconds: 14 }, forcedCounterParry: { kind: "diff_number" } } }],
   ],
   "1-10": [
     ["shell-cracker", "Armor Cracker", "Crack Commander Clank-Dome’s armored card", { kind: "enemy" }],
@@ -105,7 +105,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "2-5": [
     ["powered-up", "Power Collector", "Match 5 Power, Gold, or Holo cards", { kind: "bonusCards", n: 5 }, { synergyHint: "board_power" }],
     ["web-snap", "Link Snapping", "Break 4 Linked cards (try Web Spinner or Link Stone!)", { kind: "linksDestroyed", n: 4 }, { stars: 2, synergyHint: "links" }],
-    ["tight-table", "Tight Table", "Fight on a cramped 9-card board with fewer matches at once", undefined, { stars: 2, mode: "toggle", modifier: { boardSizeDelta: -3 } }],
+    ["tight-table", "Tight Table", "Fight on a cramped 9-card board (capped at 9 — Field Stone can’t widen it)", undefined, { stars: 2, mode: "toggle", modifier: { boardSizeDelta: -3 } }],
   ],
   "2-6": [
     ["blast-clear", "Junk Buster", "Trigger 3 Blasts or Explosions", { kind: "explosions", n: 3 }, { synergyHint: "destruction" }],
@@ -134,11 +134,11 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "2-5C": [
     ["fetch-fest", "Bonus Fetch", "Match 8 Power, Gold, or Holo cards", { kind: "bonusCards", n: 8 }, { stars: 2, synergyHint: "board_power" }],
-    ["pure-instinct", "Pure Instinct", "Fighter passive abilities are OFF — win on pure Weapon Belt skill", undefined, { stars: 2, mode: "toggle", modifier: { noPassives: true } }],
+    ["zoomies-sprint", "Debris Yard", "Clock ticks 25% faster and Junk cards drop every 3 matches — clear them with Corgi’s Zoomies!", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.25, dudsEvery: 3 } }],
   ],
   "2-8B": [
     ["heavy-slam", "Last Stand Haymaker", "Deal 550+ damage in one match", { kind: "bigHit", n: 550 }, { stars: 2 }],
-    ["sudden-death", "Sudden Death", "Start at 1 Heart max — instant Last Stand power, zero room for error!", undefined, { stars: 2, mode: "toggle", modifier: { heartsCap: 1 } }],
+    ["no-safety-net", "No Safety Net", "Healing & Overshields are OFF and Ram-Grudge attacks 20% faster — earn Last Stand the hard way!", undefined, { stars: 2, mode: "toggle", modifier: { noHealing: true, parrySpeedBonusPct: 0.2 } }],
   ],
   "2-9P": [
     ["rainbow-freeze", "Frost Rainbow", "Land 4 Rainbow Matches", { kind: "rainbows", n: 4 }, { stars: 2, synergyHint: "prism" }],
@@ -167,7 +167,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "3-5": [
     ["shape-sweep", "Shape Collector", "Make an All-Circle, All-Triangle, and All-Bolt match", { kind: "shapeSweep" }, { stars: 2, synergyHint: "shape_circle" }],
     ["link-detonator", "Chain Breaker", "Break 6 Linked cards (try Web Spinner + Link Stone!)", { kind: "linksDestroyed", n: 6 }, { stars: 2, synergyHint: "links" }],
-    ["cramped-bulkhead", "Cramped Bulkhead", "Fight on a tighter 12-card table and Dam-Bot Chomp attacks 15% faster", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, parrySpeedBonusPct: 0.15 } }],
+    ["cramped-bulkhead", "Cramped Bulkhead", "Fight on a capped 12-card table (Field Stone can’t widen it) and Dam-Bot Chomp attacks 15% faster", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, parrySpeedBonusPct: 0.15 } }],
   ],
   "3-6": [
     ["high-roller", "High Roller", "Deal 2,500+ damage in one match", { kind: "bigHit", n: 2500 }, { stars: 2 }],
@@ -204,7 +204,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "3-5P": [
     ["lagoon-sprint", "Lagoon Sprint", "Win with 25+ seconds left", { kind: "timeLeft", n: 25 }, { stars: 2, synergyHint: "time" }],
-    ["silenced-lagoon", "Pure Instinct", "Fighter passive abilities are OFF — win on pure belt & Trait Surge skill", undefined, { stars: 3, mode: "toggle", modifier: { noPassives: true, shadingSurge: true } }],
+    ["tidal-surge", "Riptide Counter", "Hydro-Pinch attacks 25% faster and mistakes cost 2 Hearts — ride Tidal Counter to survive!", undefined, { stars: 3, mode: "toggle", modifier: { parrySpeedBonusPct: 0.25, mistakePenalty: "double_heart" } }],
   ],
   "3-8E": [
     ["ink-streak", "Abyssal Focus", "Make 8 matches in a row without a mistake", { kind: "streak", n: 8 }, { stars: 2, synergyHint: "streaks" }],
@@ -223,7 +223,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "4-3": [
     ["overkill-orbit", "Orbital Overkill", "Finish Orbit-Vulture with 1,200+ Overkill damage", { kind: "maxOverkill", n: 1200 }, { stars: 2, synergyHint: "destruction" }],
     ["laser-barrage", "Orbital Lasers", "Trigger 6 Lasers (try Prismatic Ray + Amplifier!)", { kind: "lasers", n: 6 }, { stars: 3, synergyHint: "destruction" }],
-    ["tight-orbit", "Tight Orbit", "Cramped 12-card table with live 16s Time Bombs dropping every 6 matches", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, timeBombs: { every: 6, seconds: 16 } } }],
+    ["tight-orbit", "Tight Orbit", "Capped 12-card table (Field Stone can’t widen it) with live 16s Time Bombs dropping every 6 matches", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, timeBombs: { every: 6, seconds: 16 } } }],
   ],
   "4-4": [
     ["mega-hit", "Glass Haymaker", "Deal 8,000+ damage in a single match", { kind: "bigHit", n: 8000 }, { stars: 3 }],
@@ -303,7 +303,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "5-4": [
     ["perfect-guard", "Royal Counter", "Land 2 Perfect Parries", { kind: "perfectParries", n: 2 }, { stars: 3, synergyHint: "parries" }],
     ["master-architect", "Master Architect", "Add +40 Permanent Board-Slot Power", { kind: "slotPowerAdded", n: 40 }, { stars: 4, synergyHint: "board_power" }],
-    ["throne-gauntlet", "Throne Gauntlet", "Cramped 12-card table, Hints OFF, and wrong matches cost 2 Hearts", undefined, { stars: 5, mode: "toggle", modifier: { boardSizeDelta: -3, mistakePenalty: "double_heart", noHints: true } }],
+    ["throne-gauntlet", "Throne Gauntlet", "Capped 12-card table (Field Stone can’t widen it), Hints OFF, and wrong matches cost 2 Hearts", undefined, { stars: 5, mode: "toggle", modifier: { boardSizeDelta: -3, mistakePenalty: "double_heart", noHints: true } }],
   ],
   "5-5": [
     ["mind-over-matter", "Mind Over Matter", "Awaken 3 different Weapon Evolutions in one fight", { kind: "distinctEvolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],

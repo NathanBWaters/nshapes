@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import RivalComparisonCard from '@/social/components/RivalComparisonCard';
 import LeaderboardModal from '@/social/components/LeaderboardModal';
@@ -52,7 +53,7 @@ jest.mock('@/social/client', () => {
         entries: view === 'global' ? [mkEntry({
           replayId: 'RPL1234', playerId: 'p-rival', displayName: 'PixelFox', friendCode: 'FOX999', seed: 4242,
           stats: { dpm: 420, clearMs: 31200, biggestHit: 54, totalDamage: 220, matches: 11, mistakes: 0, stars: 3, victory: true },
-          build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [] },
+          build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 2 }] },
           paceTrace: [{ tMs: 0, foeHpPct: 1, dmg: 0 }, { tMs: 31200, foeHpPct: 0, dmg: 220 }],
           createdAt: 1730000000000,
         })] : [],
@@ -67,7 +68,7 @@ const SELF_STATS: SocialRunStats = { dpm: 480, clearMs: 28000, biggestHit: 62, t
 const RIVAL_ENTRY = makeLeaderboardEntry({
   replayId: 'RPL7777', playerId: 'p-rival', displayName: 'Starlight', friendCode: 'STAR88', isFriend: true, seed: 1337,
   stats: { dpm: 410, clearMs: 31500, biggestHit: 48, totalDamage: 215, matches: 11, mistakes: 0, stars: 3, victory: true },
-  build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 1 }], skillNodes: [] },
+  build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 1 }] },
   paceTrace: [{ tMs: 0, foeHpPct: 1, dmg: 0 }, { tMs: 15000, foeHpPct: 0.45, dmg: 118 }, { tMs: 31500, foeHpPct: 0, dmg: 215 }],
   createdAt: 1730000000000,
 });
@@ -208,7 +209,7 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     legacyView.unmount();
   });
 
-  it('ReplayTheaterModal renders honest video capability UI when browser cannot record video vs when supported', async () => {
+  it('ReplayTheaterModal gates server video downloads on native (#70) and renders honest Web capability UI', async () => {
     const replay = makeRivalReplay({
       replayId: 'CAP0001', displayName: 'CapCheck', friendCode: 'CAP111', seed: 2026,
       replayBundle: {
@@ -217,19 +218,36 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
       },
     });
     const capSpy = jest.spyOn(videoCapture, 'getVideoCaptureCapability');
+    const prevOS = Platform.OS;
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    try {
+      // #70: On native (iOS/Android), server MP4 download controls are cleanly gated instead of attempting DOM downloads
+      Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+      capSpy.mockResolvedValueOnce({ canRecordVideo: false, canCaptureDomPng: false, mimeType: null, reason: 'On-device DOM video capture is only available on supported Web browsers.' });
+      const nativeView = render(<ReplayTheaterModal visible replay={replay} initialMode="highlights" onClose={noop} />);
+      await waitFor(() => expectIds(nativeView, ['replay-theater-capability-note', 'replay-theater-share-link']));
+      expect(nativeView.queryByTestId('highlight-reel-save-video')).toBeNull();
+      nativeView.unmount();
 
-    capSpy.mockResolvedValueOnce({ canRecordVideo: false, canCaptureDomPng: true, mimeType: null, reason: 'Unsupported in Safari' });
-    const unsupportedView = render(<ReplayTheaterModal visible replay={{ ...replay, replayBundle: null }} initialMode="highlights" onClose={noop} />);
-    await waitFor(() => expectIds(unsupportedView, ['replay-theater-capability-note', 'replay-theater-save-png', 'replay-theater-share-link']));
-    expect(unsupportedView.queryByTestId('highlight-reel-save-video')).toBeNull();
-    unsupportedView.unmount();
+      // On Web: missing replayBundle still shows honest unsupported note, while valid replayBundle unlocks Web video controls
+      Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+      (globalThis as { document?: unknown }).document = { createElement: () => ({}) };
+      capSpy.mockResolvedValueOnce({ canRecordVideo: false, canCaptureDomPng: true, mimeType: null, reason: 'Unsupported in Safari' });
+      const unsupportedView = render(<ReplayTheaterModal visible replay={{ ...replay, replayBundle: null }} initialMode="highlights" onClose={noop} />);
+      await waitFor(() => expectIds(unsupportedView, ['replay-theater-capability-note', 'replay-theater-save-png', 'replay-theater-share-link']));
+      expect(unsupportedView.queryByTestId('highlight-reel-save-video')).toBeNull();
+      unsupportedView.unmount();
 
-    capSpy.mockResolvedValueOnce({ canRecordVideo: false, canCaptureDomPng: true, mimeType: null });
-    const supportedView = render(<ReplayTheaterModal visible replay={replay} initialMode="highlights" onClose={noop} />);
-    await waitFor(() => expectIds(supportedView, ['highlight-reel-save-video', 'clip-format-vertical', 'clip-format-match']));
-    expect(supportedView.queryByTestId('replay-theater-capability-note')).toBeNull();
-    supportedView.unmount();
-    capSpy.mockRestore();
+      capSpy.mockResolvedValueOnce({ canRecordVideo: false, canCaptureDomPng: true, mimeType: null });
+      const supportedView = render(<ReplayTheaterModal visible replay={replay} initialMode="highlights" onClose={noop} />);
+      await waitFor(() => expectIds(supportedView, ['highlight-reel-save-video', 'clip-format-vertical', 'clip-format-match']));
+      expect(supportedView.queryByTestId('replay-theater-capability-note')).toBeNull();
+      supportedView.unmount();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: prevOS, configurable: true });
+      (globalThis as { document?: unknown }).document = prevDoc;
+      capSpy.mockRestore();
+    }
   });
 
   it('SharedReplayLandingModal uses frozen wardrobe, opens WeaponExplainer on weapon chip tap, and triggers Highlight Reel & Share actions', async () => {
@@ -238,7 +256,7 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     const replay = makeRivalReplay({
       replayId: 'SHRD999',
       appearance: { v: 1, fighter: 'Orange Tabby', wardrobe: emptyWardrobe({ hat: 'wizard_hat', eyeStyle: 'happy_arcs' }) },
-      build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [] },
+      build: { fighter: 'Orange Tabby', levelId: '1-1', weapons: [{ id: 'blast-powder', level: 2 }] },
       replayBundle: { recordingJson: JSON.stringify({ format: 1, seed: 1337, actions: [] }) },
     });
     const onWatchHighlights = jest.fn();

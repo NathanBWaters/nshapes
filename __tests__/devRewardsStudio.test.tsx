@@ -291,11 +291,26 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     expect(reelView.getByTestId('summit-highlight-reel-modal')).toBeTruthy();
   });
 
-  it('exposes Victory & Summit Studio in SettingsSheet even when __DEV__ is false and opens RewardsStudioHost without Expo Router', () => {
+  it('hides internal Dev Studios in production (__DEV__ === false) and opens RewardsStudioHost cleanly in dev builds', () => {
     const g = globalThis as unknown as { __DEV__: boolean };
     const prevDev = g.__DEV__;
-    g.__DEV__ = false;
 
+    // Production (__DEV__ === false): all internal dev/QA studios & audio mixer are hidden
+    g.__DEV__ = false;
+    try {
+      const prodView = render(wrap(<SettingsSheet visible onClose={jest.fn()} />));
+      expect(prodView.queryByTestId('options-dev-rewards-row')).toBeNull();
+      expect(prodView.queryByTestId('options-dev-fx-row')).toBeNull();
+      expect(prodView.queryByTestId('options-feedback-open')).toBeNull();
+      expect(prodView.queryByTestId('options-fx-feedback-open')).toBeNull();
+      expect(prodView.queryByTestId('options-audio-studio')).toBeNull();
+      prodView.unmount();
+    } finally {
+      g.__DEV__ = prevDev;
+    }
+
+    // Development (__DEV__ === true): Victory & Summit Studio is visible and opens RewardsStudioHost
+    g.__DEV__ = true;
     try {
       const onClose = jest.fn();
       const view = render(
@@ -311,11 +326,9 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
       expect(view.queryByTestId('rewards-studio-host-modal')).toBeNull();
       expect(isRewardsStudioOpen()).toBe(false);
 
-      // Even in production PWA (__DEV__ === false), Victory & Summit Studio is visible
-      // while dev-only Weapon FX Studio remains hidden
       expect(view.getByTestId('options-dev-rewards-row')).toBeTruthy();
       expect(view.getByText('Victory & Summit Studio')).toBeTruthy();
-      expect(view.queryByTestId('options-dev-fx-row')).toBeNull();
+      expect(view.getByTestId('options-dev-fx-row')).toBeTruthy();
 
       // Tapping OPEN closes SettingsSheet and opens RewardsStudioHost without touching Expo Router
       fireEvent.press(view.getByTestId('options-dev-rewards-open'));

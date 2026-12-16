@@ -194,8 +194,8 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     expect(s.synergy.holo).toBe(1 + s.board.filter(c => c.holo).length);
   });
 
-  it('Catalyst Prism fires Prism! on Rainbow Sets (zero legacy passive hook) to spawn Holo and extend active evolutions', () => {
-    const expectedExtendMs = Math.round(weaponStatDefs(armoryBaseWeapon('catalyst-prism')!).extend.base * 1000);
+  it('Catalyst Prism fires Prism! on Rainbow Sets (zero legacy passive hook) to spawn Holo and advance active evolutions directly by steps', () => {
+    const expectedSteps = Math.max(1, Math.round(weaponStatDefs(armoryBaseWeapon('catalyst-prism')!).extend.base));
     let s = startFight({
       save: {
         selectedFighter: 'Axolotl', armory: ['catalyst-prism', 'blast-powder'], charms: ['catalyst-prism', 'blast-powder'],
@@ -205,7 +205,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
       features: ['hearts', 'gear', 'rainbow', 'evolutions'],
     });
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const remBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs;
+    const ocBefore = s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress ?? 0;
 
     const cards: [Card, Card, Card] = [
       mkCard('ps-1', 'oval', 'red', 1, { holo: false }),
@@ -213,7 +213,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
       mkCard('ps-3', 'squiggle', 'purple', 3, { holo: false }),
     ];
     s = runReducer({ ...s, board: [...cards, ...s.board.slice(3)] }, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
-    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.activeRemainingMs).toBe(remBefore + expectedExtendMs);
+    expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress).toBe(ocBefore + expectedSteps);
     expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism!')).toBe(true);
     expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Prism Shine!')).toBe(false);
   });
@@ -243,7 +243,7 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
       anyParryFlat: 10, counterParryFlat: 20, perfectParryFlat: 30,
     });
     expect(TRICK_RULES).toMatchObject({ curseMultiplier: 1.35, offRopeMultiplier: 0.7, rustCoins: 8 });
-    expect(PASSIVE_TUNING.hot_streak).toMatchObject({ 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 });
+    expect(PASSIVE_TUNING.hot_streak).toMatchObject({ 'hotStreak.multiplier': 1.5, 'hotStreak.damage': 15 });
 
     let surged = tick(startFight({
       save: { selectedFighter: 'Axolotl', armory: [], charms: [] },

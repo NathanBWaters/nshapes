@@ -1,14 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   COOP_CAGE_RESCUE_SETS, COOP_DEFAULT_MAX_HEARTS, COOP_FIGHTER_NAMES,
-  COOP_MAX_FIGHT_TIMER_MS, COOP_MAX_FIGHT_TIMER_SEC, COOP_MAX_PLAYERS, COOP_MAX_SINGLE_HIT_DAMAGE,
-  COOP_RECONNECT_GRACE_MS, COOP_REVIVE_HEARTS,
+  COOP_MAX_CUMULATIVE_TIME_BONUS_MS, COOP_MAX_FIGHT_TIMER_MS, COOP_MAX_FIGHT_TIMER_SEC,
+  COOP_MAX_GIFT_HEAL_AMOUNT, COOP_MAX_GIFT_WEAPON_LEVEL, COOP_MAX_PLAYERS,
+  COOP_MAX_SINGLE_HIT_DAMAGE, COOP_MIN_BOSS_HP, COOP_RECONNECT_GRACE_MS, COOP_REVIVE_HEARTS,
   COOP_ROOM_IDLE_TTL_MS, createEmptySynergyCounters, defaultNextPhaseAfterBarrier,
   isCoopRoomMode, mapNodeKindToPhase, normalizeRoomCode, parseClientMessage,
   parseWireFighterName, type CoopClientMessage, type CoopErrorCode, type CoopFighterName,
   type CoopFightSnapshot, type CoopPhase, type CoopPlayerBuildState, type CoopPlayerInfo,
   type CoopRole, type CoopRoomMode, type CoopRoomSnapshot, type CoopServerMessage,
-  type CoopThemePackId, type CoopWardrobeLoadout,
+  type CoopShopGiftPayload, type CoopThemePackId, type CoopWardrobeLoadout,
 } from '../../../src/coop/protocol';
 import { ensureColumns, generateId, safeJsonParse, sqlAll, sqlOne } from './shared';
 
@@ -16,10 +17,17 @@ export interface Env {
   COOP_ROOM: DurableObjectNamespace<CoopRoom>;
 }
 
-/** Reconnect grace window while evaluating mid-fight defeat on heart/move updates (re-checked via DO alarm upon expiry). */
-const ACTIVE_FIGHT_DISCONNECT_GRACE_MS = 15_000;
+/** Unified reconnect grace window for active-fight disconnect/defeat evaluation (re-checked via DO alarm upon expiry). */
+const ACTIVE_FIGHT_DISCONNECT_GRACE_MS = COOP_RECONNECT_GRACE_MS;
 /** Maximum cumulative timer extension allowed via duplicate Hourglass START_FIGHT reconciliation above the fight's initial clock. */
 const MAX_START_FIGHT_TIMER_TOPUP_SEC = 60;
+/** Maximum negative clock adjustment accepted in a single TIME_DELTA message. */
+const MAX_NEGATIVE_TIME_DELTA_SEC = 20;
+const MAX_COMBAT_GIFTS_PER_FIGHT = 12;
+const MAX_SHOP_GIFTS_PER_STOP = 4;
+const MAX_CAMPFIRE_GIFTS_PER_STOP = 1;
+/** Window after POST /room during which the room accepts initial WS joins before any players connect. */
+const FRESH_ROOM_JOIN_WINDOW_MS = 60_000;
 
 type SqlRow = Record<string, SqlStorageValue>;
 type Msg<T extends CoopClientMessage['type']> = Extract<CoopClientMessage, { type: T }>;
@@ -28,7 +36,7 @@ type RoomStateRow = SqlRow & {
   id: number; code: string; mode: string; adventure_level_id: string | null; phase: string;
   seed: number; ascension: number; theme_packs: string; act: number; floor: number;
   current_node_id: string | null; created_at: number; updated_at: number; seq: number;
-  fight_json: string | null; node_challenges_json: string | null;
+  fight_json: string | null; node_challenges_json: string | null; stop_gifts_json: string | null;
 };
 type PlayerRow = SqlRow & {
   player_id: string; role: string; name: string; fighter: string; session_token: string;
@@ -88,7 +96,7 @@ export class CoopRoom extends DurableObject<Env> {
         adventure_level_id TEXT, phase TEXT NOT NULL, seed INTEGER NOT NULL, ascension INTEGER NOT NULL,
         theme_packs TEXT NOT NULL, act INTEGER NOT NULL, floor INTEGER NOT NULL, current_node_id TEXT,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, seq INTEGER NOT NULL,
-        fight_json TEXT, node_challenges_json TEXT
+        fight_json TEXT, node_challenges_json TEXT, stop_gifts_json TEXT
       );
       CREATE TABLE IF NOT EXISTS players (
         player_id TEXT PRIMARY KEY, role TEXT NOT NULL, name TEXT NOT NULL, fighter TEXT NOT NULL,
@@ -98,9 +106,12 @@ export class CoopRoom extends DurableObject<Env> {
         phase_ready INTEGER NOT NULL, spectating_fight INTEGER NOT NULL DEFAULT 0, joined_order INTEGER NOT NULL,
         build_json TEXT, wardrobe_json TEXT
       );
+      CREATE TABLE IF NOT EXISTS banned_identities (
+        key TEXT PRIMARY KEY, banned_at INTEGER NOT NULL
+      );
     `);
     ensureColumns(this.sql, 'room_state', [
-      ['node_challenges_json', 'TEXT'], ['mode', "TEXT NOT NULL DEFAULT 'summit'"], ['adventure_level_id', 'TEXT'],
+      ['node_challenges_json', 'TEXT'], ['mode', "TEXT NOT NULL DEFAULT 'summit'"], ['adventure_level_id', 'TEXT'], ['stop_gifts_json', 'TEXT'],
     ]);
     ensureColumns(this.sql, 'players', [
       ['build_json', 'TEXT'], ['wardrobe_json', 'TEXT'], ['spectating_fight', 'INTEGER NOT NULL DEFAULT 0'],
@@ -145,14 +156,15 @@ export class CoopRoom extends DurableObject<Env> {
 
     const now = Date.now();
     const joinOnly = url.searchParams.get('joinOnly') === '1' || url.searchParams.get('joinOnly') === 'true';
+    const allowCreate = !joinOnly && (url.searchParams.get('create') === '1' || url.searchParams.get('create') === 'true');
     let existingRoom = this.getRoomRow();
     if (existingRoom && this.getRoomMode(existingRoom) === 'adventure') {
       this.reapExpiredAdventurePlayers(now);
       existingRoom = this.getRoomRow();
     }
     const existingPlayers = existingRoom ? this.getPlayerRows() : [];
-    const freshlyInitialized = existingRoom !== null && existingRoom.seq === 0 && now - existingRoom.created_at <= 15_000;
-    if (joinOnly && (!existingRoom || (existingPlayers.length === 0 && !freshlyInitialized))) {
+    const freshlyInitialized = existingRoom !== null && existingRoom.seq === 1 && now - existingRoom.created_at <= FRESH_ROOM_JOIN_WINDOW_MS;
+    if (!allowCreate && (!existingRoom || (existingPlayers.length === 0 && !freshlyInitialized))) {
       const [client, server] = Object.values(new WebSocketPair());
       return this.rejectSocket(
         client, server, 'ROOM_NOT_FOUND',
@@ -177,26 +189,32 @@ export class CoopRoom extends DurableObject<Env> {
     const providedToken = url.searchParams.get('sessionToken')?.trim() || null;
     const [client, server] = Object.values(new WebSocketPair());
 
+    if (this.isBannedIdentity(requestedPlayerId, providedToken)) {
+      return this.rejectSocket(
+        client, server, 'KICKED_BY_HOST',
+        'You were removed from this party by the host.',
+        4004, 'KICKED_BY_HOST',
+      );
+    }
+
     if (roomMode === 'adventure') {
       this.reapExpiredAdventurePlayers(now);
       roomRow = this.getRoomRow() ?? roomRow;
     }
 
     const players = this.getPlayerRows();
-    let existingPlayer = players.find(p => p.player_id === requestedPlayerId)
-      ?? (providedToken ? players.find(p => p.session_token === providedToken) : undefined);
-
-    // Summit mid-climb fallback matching prevents duplicate slots when climbers rejoin from fresh tabs
-    if (!existingPlayer && roomMode === 'summit' && roomRow.phase !== 'lobby') {
-      const normName = name.trim().toLowerCase();
-      const single = (pred: (p: PlayerRow) => boolean) => {
-        const m = players.filter(p => p.connected === 0 && pred(p));
-        return m.length === 1 ? m[0] : undefined;
-      };
-      if (normName && normName !== 'climber') existingPlayer = single(p => p.name.trim().toLowerCase() === normName);
-      if (!existingPlayer && url.searchParams.has('fighter') && parsedQueryFighter) existingPlayer = single(p => p.fighter === parsedQueryFighter);
-      if (!existingPlayer && players.length >= 2) existingPlayer = single(() => true);
+    const existingById = players.find(p => p.player_id === requestedPlayerId);
+    const existingByToken = providedToken ? players.find(p => p.session_token === providedToken) : undefined;
+    if (existingById) {
+      if (!providedToken || providedToken !== existingById.session_token) {
+        return this.rejectSocket(
+          client, server, 'INVALID_MESSAGE',
+          'Could not verify your co-op session token. Rejoin from your original session or create a new party.',
+          4006, 'UNAUTHORIZED_RECONNECT',
+        );
+      }
     }
+    const existingPlayer = existingById ?? existingByToken;
     const playerId = existingPlayer ? existingPlayer.player_id : requestedPlayerId;
 
     if (!existingPlayer && roomMode === 'summit' && roomRow.phase !== 'lobby') {
@@ -242,7 +260,7 @@ export class CoopRoom extends DurableObject<Env> {
     } else {
       const role: CoopRole = activePlayers.some(p => p.role === 'host') ? 'guest' : 'host';
       const joinedOrder = activePlayers.reduce((max, p) => Math.max(max, p.joined_order), 0) + 1;
-      sessionToken = providedToken || generateId('tok');
+      sessionToken = generateId('tok');
       const liveFight = roomMode === 'adventure' && roomRow.phase === 'fight' ? safeJsonParse<CoopFightSnapshot | null>(roomRow.fight_json, null) : null;
       const spectatingFight = liveFight && liveFight.outcome === 'active' ? 1 : 0;
       const taken = new Set(activePlayers.map(p => p.fighter));
@@ -319,7 +337,7 @@ export class CoopRoom extends DurableObject<Env> {
     const snapshot = this.loadSnapshotOrThrow();
     const updatedPlayer = snapshot.players.find(p => p.playerId === identity.playerId);
     if (updatedPlayer) this.broadcastPresence(updatedPlayer, 'disconnected', snapshot.players, seq, ws);
-    if (room.phase === 'fight') this.checkActiveFightDefeatAfterRosterChange(room, now);
+    if (room.phase === 'fight') this.checkActiveFightDefeatAfterRosterChange(room, now, { respectReconnectGrace: true });
     await this.scheduleIdleCleanup(now);
   }
 
@@ -332,6 +350,7 @@ export class CoopRoom extends DurableObject<Env> {
       return;
     }
     this.sql.exec(`DELETE FROM players;`);
+    this.sql.exec(`DELETE FROM banned_identities;`);
     this.sql.exec(`DELETE FROM room_state;`);
     await this.ctx.storage.deleteAlarm();
   }
@@ -344,6 +363,10 @@ export class CoopRoom extends DurableObject<Env> {
     const room = this.getRoomRow();
     const sender = this.getPlayerRow(identity.playerId);
     if (!room || !sender) { this.sendError(ws, 'ROOM_NOT_FOUND', 'This party room has closed. Create a new room to keep playing.'); return; }
+    if (identity.sessionToken !== sender.session_token) {
+      this.sendError(ws, 'INVALID_MESSAGE', 'Your co-op session token is no longer valid. Please rejoin.');
+      return;
+    }
 
     switch (msg.type) {
       case 'JOIN': return this.onJoin(ws, room, sender, msg, now);
@@ -364,7 +387,7 @@ export class CoopRoom extends DurableObject<Env> {
       case 'TIME_DELTA': return this.onTimeDelta(ws, room, sender, msg, now);
       case 'SYNC_PLAYER_STATE': return this.onSyncPlayerState(room, sender, msg, now);
       case 'SUBMIT_FIGHT_BREAKDOWN': return this.onSubmitFightBreakdown(room, sender, msg, now);
-      case 'SEND_GIFT': return this.onSendGift(sender, msg, now);
+      case 'SEND_GIFT': return this.onSendGift(ws, room, sender, msg, now);
       case 'EMOTE':
         return this.broadcast({ type: 'EMOTE_RECEIVED', fromPlayerId: sender.player_id, emote: msg.emote, text: msg.text, sentAt: now, seq: this.bumpRoomSeq(now) });
       case 'SET_PHASE': return this.onSetPhase(ws, room, sender, msg, now);
@@ -374,6 +397,7 @@ export class CoopRoom extends DurableObject<Env> {
       case 'SELECT_ADVENTURE_LEVEL': return this.onSelectAdventureLevel(ws, room, sender, msg, now);
       case 'PLAYER_MOVES_EXHAUSTED': return this.onPlayerMovesExhausted(ws, room, sender, now);
       case 'RETURN_TO_ADVENTURE_MAP': return this.onReturnToAdventureMap(ws, room, sender, now);
+      case 'LEAVE_FIGHT': return this.onLeaveFight(ws, room, sender, now);
       case 'KICK_PLAYER': return this.onKickPlayer(ws, room, sender, msg, now);
       case 'LEAVE_LOBBY':
         return this.removeLobbyPlayer(ws, room, sender, now);
@@ -410,6 +434,11 @@ export class CoopRoom extends DurableObject<Env> {
 
     if (room.phase === 'fight') {
       this.rescaleActiveFightAfterRemoval(room, target, players, now);
+    }
+    // Ban the kicked player's ID and session token for the life of this room so they cannot immediately rejoin.
+    this.sql.exec(`INSERT OR REPLACE INTO banned_identities (key, banned_at) VALUES (?, ?)`, `pid:${target.player_id}`, now);
+    if (target.session_token) {
+      this.sql.exec(`INSERT OR REPLACE INTO banned_identities (key, banned_at) VALUES (?, ?)`, `tok:${target.session_token}`, now);
     }
     // Delete the player row BEFORE closing sockets so webSocketClose sees the player is already gone.
     this.sql.exec(`DELETE FROM players WHERE player_id = ?`, target.player_id);
@@ -450,7 +479,7 @@ export class CoopRoom extends DurableObject<Env> {
       else nextAct = room.act + 1;
     }
     this.sql.exec(
-      `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`,
+      `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
       toPhase, nextAct, room.floor, nextAct > room.act ? null : room.current_node_id,
       toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null, now,
     );
@@ -567,7 +596,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
     this.sql.exec(
       `UPDATE room_state SET phase = 'map', seed = ?, ascension = ?, theme_packs = ?, act = 1, floor = 1,
-         current_node_id = NULL, fight_json = NULL, node_challenges_json = '{}', updated_at = ? WHERE id = 1`,
+         current_node_id = NULL, fight_json = NULL, node_challenges_json = '{}', stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
       typeof msg.seed === 'number' ? msg.seed : room.seed,
       typeof msg.ascension === 'number' ? msg.ascension : room.ascension,
       Array.isArray(msg.themePacks) ? JSON.stringify(msg.themePacks) : room.theme_packs, now,
@@ -595,7 +624,7 @@ export class CoopRoom extends DurableObject<Env> {
     if (unanimous || leaderConfirmed) {
       const selectedNodeId = msg.nodeId!;
       const nextPhase: CoopPhase = msg.nextPhase ?? mapNodeKindToPhase(msg.nodeKind);
-      this.sql.exec(`UPDATE room_state SET current_node_id = ?, phase = ?, fight_json = NULL, updated_at = ? WHERE id = 1`, selectedNodeId, nextPhase, now);
+      this.sql.exec(`UPDATE room_state SET current_node_id = ?, phase = ?, fight_json = NULL, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, selectedNodeId, nextPhase, now);
       this.sql.exec(`UPDATE players SET voted_node_id = NULL, phase_ready = 0`);
       const seq = this.bumpRoomSeq(now);
       const snapshot = this.loadSnapshotOrThrow();
@@ -648,7 +677,7 @@ export class CoopRoom extends DurableObject<Env> {
         else nextAct = room.act + 1;
       }
       this.sql.exec(
-        `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`,
+        `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
         toPhase, nextAct, nextFloor, nextAct > room.act ? null : room.current_node_id,
         toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null, now,
       );
@@ -668,7 +697,7 @@ export class CoopRoom extends DurableObject<Env> {
       return this.sendError(ws, 'INVALID_PHASE', 'Finish the current battle before picking another stage.');
     }
     const nextPhase: CoopPhase = msg.openPreview === false ? 'map' : 'preview';
-    this.sql.exec(`UPDATE room_state SET adventure_level_id = ?, current_node_id = ?, phase = ?, fight_json = NULL, updated_at = ? WHERE id = 1`, msg.levelId, msg.levelId, nextPhase, now);
+    this.sql.exec(`UPDATE room_state SET adventure_level_id = ?, current_node_id = ?, phase = ?, fight_json = NULL, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, msg.levelId, msg.levelId, nextPhase, now);
     this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, spectating_fight = 0, caged = 0, rescue_progress = 0, hearts = CASE WHEN hearts <= 0 THEN max_hearts ELSE hearts END`);
     const seq = this.bumpRoomSeq(now);
     const snapshot = this.loadSnapshotOrThrow();
@@ -682,9 +711,31 @@ export class CoopRoom extends DurableObject<Env> {
       ws, room, sender, 'Returning to the map is only available in Adventure Co-Op.', 'Only the host can return the party to the map.', now,
     );
     if (!refreshed) return;
-    this.sql.exec(`UPDATE room_state SET phase = 'map', fight_json = NULL, updated_at = ? WHERE id = 1`, now);
+    this.sql.exec(`UPDATE room_state SET phase = 'map', fight_json = NULL, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, now);
     this.sql.exec(`UPDATE players SET spectating_fight = 0, caged = 0, rescue_progress = 0, phase_ready = 0, voted_node_id = NULL, combo = 0, hearts = CASE WHEN hearts <= 0 THEN max_hearts ELSE hearts END`);
     this.finishPhaseAdvance(refreshed.phase as CoopPhase, 'map', now);
+  }
+
+  private onLeaveFight(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, now: number): void {
+    const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
+    if (this.getRoomMode(room) !== 'adventure' || room.phase !== 'fight' || !fight || fight.outcome !== 'active') {
+      return this.sendSnapshotTo(ws, sender);
+    }
+    const playersBefore = this.getPlayerRows();
+    if (this.isNonParticipant(fight, sender)) return this.sendSnapshotTo(ws, sender);
+
+    this.rescaleActiveFightAfterRemoval(room, sender, playersBefore, now);
+    this.sql.exec(`UPDATE players SET spectating_fight = 1, caged = 0, combo = 0, last_seen_at = ? WHERE player_id = ?`, now, sender.player_id);
+    const seq = this.bumpRoomSeq(now);
+    const snapshot = this.loadSnapshotOrThrow();
+    const updated = snapshot.players.find(p => p.playerId === sender.player_id);
+    if (updated) this.broadcastPresence(updated, 'updated', snapshot.players, seq);
+    this.broadcastSnapshots(snapshot);
+
+    const fresh = this.getRoomRow();
+    if (fresh?.phase === 'fight') {
+      this.checkActiveFightDefeatAfterRosterChange(fresh, now, { respectReconnectGrace: true });
+    }
   }
 
   private onPlayerMovesExhausted(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, now: number): void {
@@ -743,10 +794,17 @@ export class CoopRoom extends DurableObject<Env> {
       return this.sendCurrentSnapshot(ws);
     }
 
+    const allPlayers = this.getPlayerRows();
+    const currentSender = this.getPlayerRow(sender.player_id) ?? sender;
+    const isLeader = this.isEffectiveLeader(currentSender, allPlayers);
+
     if (roomMode === 'summit') {
       if ((existingFight?.nodeId === msg.nodeId && existingFight.outcome !== 'active') ||
           ((room.phase === 'reward' || room.phase === 'defeat' || room.phase === 'victory') && room.current_node_id === msg.nodeId)) {
         return this.sendCurrentSnapshot(ws);
+      }
+      if (!isLeader) {
+        return this.sendError(ws, 'NOT_HOST', 'Only the host can start the battle.');
       }
       if ((room.phase !== 'preview' && room.phase !== 'fight') || (room.current_node_id !== null && msg.nodeId !== room.current_node_id)) {
         return this.sendError(
@@ -757,11 +815,12 @@ export class CoopRoom extends DurableObject<Env> {
         );
       }
     } else {
-      const players = this.getPlayerRows();
-      const currentSender = this.getPlayerRow(sender.player_id) ?? sender;
       if ((msg.fightId && existingFight?.fightId === msg.fightId && existingFight.outcome !== 'active') ||
-          ((room.phase === 'reward' || room.phase === 'defeat' || room.phase === 'victory') && !this.isEffectiveLeader(currentSender, players))) {
+          ((room.phase === 'reward' || room.phase === 'defeat' || room.phase === 'victory') && !isLeader)) {
         return this.sendSnapshotTo(ws, currentSender);
+      }
+      if (!isLeader) {
+        return this.sendError(ws, 'NOT_HOST', 'Only the host can start the battle.');
       }
       if (!ALLOWED_ADVENTURE_START_PHASES.has(room.phase)) {
         return this.sendError(ws, 'INVALID_PHASE', 'Wait for your party to get ready before starting this battle.');
@@ -771,11 +830,17 @@ export class CoopRoom extends DurableObject<Env> {
     const cooldownMs = msg.parryCooldownMs ?? 8000;
     const totalWaves = Math.max(msg.totalWaves ?? 1, msg.waveMaxHps?.length ?? 1);
     const initialBossMaxHp = msg.waveMaxHps?.length ? msg.waveMaxHps[0] : msg.bossMaxHp;
+    const hasInvalidWaveHp = Boolean(msg.waveMaxHps?.some(hp => !Number.isFinite(hp) || hp < COOP_MIN_BOSS_HP));
+    if (!Number.isFinite(initialBossMaxHp) || initialBossMaxHp < COOP_MIN_BOSS_HP || hasInvalidWaveHp) {
+      return this.sendError(ws, 'INVALID_MESSAGE', 'Invalid battle boss HP.');
+    }
     const initialFoeName = msg.waveFoeNames?.length ? msg.waveFoeNames[0] : msg.foeName;
     const timerSec = typeof msg.timerSec === 'number' ? msg.timerSec : msg.moveLimit !== undefined ? 0 : 150;
+    if (timerSec !== 0 && (timerSec < 10 || timerSec > COOP_MAX_FIGHT_TIMER_SEC)) {
+      return this.sendError(ws, 'INVALID_MESSAGE', 'Invalid battle timer.');
+    }
     const levelId = msg.levelId ?? (roomMode === 'adventure' ? (room.adventure_level_id ?? msg.nodeId) : undefined);
 
-    const allPlayers = this.getPlayerRows();
     const connected = allPlayers.filter(p => p.connected === 1);
     const activeFighterIds = roomMode === 'adventure' ? (connected.length > 0 ? connected : allPlayers).map(p => p.player_id) : undefined;
 
@@ -796,13 +861,13 @@ export class CoopRoom extends DurableObject<Env> {
     };
 
     if (roomMode === 'adventure') {
-      this.sql.exec(`UPDATE room_state SET phase = 'fight', current_node_id = ?, adventure_level_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`, msg.nodeId, levelId ?? msg.nodeId, JSON.stringify(fight), now);
+      this.sql.exec(`UPDATE room_state SET phase = 'fight', current_node_id = ?, adventure_level_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, msg.nodeId, levelId ?? msg.nodeId, JSON.stringify(fight), now);
       const activeSet = new Set(activeFighterIds ?? []);
       for (const p of allPlayers) {
         this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, combo = 0, hearts = max_hearts, spectating_fight = ? WHERE player_id = ?`, activeSet.has(p.player_id) ? 0 : 1, p.player_id);
       }
     } else {
-      this.sql.exec(`UPDATE room_state SET phase = 'fight', current_node_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`, msg.nodeId, JSON.stringify(fight), now);
+      this.sql.exec(`UPDATE room_state SET phase = 'fight', current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, msg.nodeId, JSON.stringify(fight), now);
       this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, combo = 0, spectating_fight = 0, hearts = CASE WHEN hearts <= 0 THEN 1 ELSE hearts END`);
     }
 
@@ -820,7 +885,8 @@ export class CoopRoom extends DurableObject<Env> {
       return;
     }
 
-    const amount = Math.min(COOP_MAX_SINGLE_HIT_DAMAGE, Math.max(0, Math.round(msg.amount)));
+    const perFightHitCap = Math.min(COOP_MAX_SINGLE_HIT_DAMAGE, Math.max(fight.bossMaxHp * 5, 10_000));
+    const amount = Math.min(perFightHitCap, Math.max(0, Math.round(msg.amount)));
     const prevWaveMaxHp = fight.bossMaxHp;
     fight.bossHp = Math.max(0, fight.bossHp - amount);
     fight.damageByPlayer[sender.player_id] = (fight.damageByPlayer[sender.player_id] ?? 0) + amount;
@@ -902,6 +968,7 @@ export class CoopRoom extends DurableObject<Env> {
   private onBoardCounterStatus(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'BOARD_COUNTER_STATUS'>, now: number): void {
     const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight) return;
+    if (fight.boardHasCounter[sender.player_id] === msg.hasCounter && fight.fairnessStalled === false) return;
     fight.parryByPlayer = { ...(fight.parryByPlayer ?? {}) };
     fight.boardHasCounter[sender.player_id] = msg.hasCounter;
     fight.fairnessStalled = false;
@@ -971,7 +1038,11 @@ export class CoopRoom extends DurableObject<Env> {
     const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight || sender.caged === 1 || this.isNonParticipant(fight, sender) || Boolean(fight.movesExhaustedByPlayer?.[sender.player_id]) || fight.timerSec === 0) return;
 
-    const nextRemainingMs = Math.max(0, Math.min(COOP_MAX_FIGHT_TIMER_MS, this.computeLiveFightTimerMs(fight, now) + Math.round(msg.deltaSec * 1000)));
+    const clampedDeltaSec = Math.max(-MAX_NEGATIVE_TIME_DELTA_SEC, Math.min(60, msg.deltaSec));
+    const liveMs = this.computeLiveFightTimerMs(fight, now);
+    const baseTimerMs = (fight.initialTimerSec ?? fight.timerSec) * 1000;
+    const maxRemainingMs = Math.min(COOP_MAX_FIGHT_TIMER_MS, Math.max(liveMs, baseTimerMs + COOP_MAX_CUMULATIVE_TIME_BONUS_MS));
+    const nextRemainingMs = Math.max(0, Math.min(maxRemainingMs, liveMs + Math.round(clampedDeltaSec * 1000)));
     fight.timerRemainingMs = nextRemainingMs;
     fight.timerUpdatedAt = now;
     fight.serverNow = now;
@@ -981,7 +1052,7 @@ export class CoopRoom extends DurableObject<Env> {
 
     this.broadcast({
       type: 'TIME_SYNC', timerRemainingMs: nextRemainingMs, timerSec: fight.timerSec,
-      serverNow: now, deltaSec: msg.deltaSec, fromPlayerId: sender.player_id, seq: this.bumpRoomSeq(now),
+      serverNow: now, deltaSec: clampedDeltaSec, fromPlayerId: sender.player_id, seq: this.bumpRoomSeq(now),
     });
   }
 
@@ -1021,9 +1092,62 @@ export class CoopRoom extends DurableObject<Env> {
     this.broadcast({ type: 'FIGHT_BREAKDOWN_UPDATED', fightId: fight.fightId, playerId: sender.player_id, breakdown: msg.breakdown, seq: this.bumpRoomSeq(now) });
   }
 
-  private onSendGift(sender: PlayerRow, msg: Msg<'SEND_GIFT'>, now: number): void {
+  private onSendGift(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'SEND_GIFT'>, now: number): void {
+    const roomMode = this.getRoomMode(room);
+    const stopGifts = safeJsonParse<Record<string, number>>(room.stop_gifts_json, {});
+    const giftCountKey = `${room.phase}:${sender.player_id}`;
+    const usedCount = stopGifts[giftCountKey] ?? 0;
+
+    let sanitizedShopGift: CoopShopGiftPayload | undefined;
+    let effectiveHealAmount = 1;
+
+    if (msg.kind === 'shop_gift') {
+      if (roomMode !== 'summit' || (room.phase !== 'shop' && room.phase !== 'campfire')) {
+        return this.sendError(ws, 'INVALID_PHASE', 'Shop and campfire gifts can only be sent during a Summit shop or campfire stop.');
+      }
+      const rawShopGift = msg.shopGift;
+      if (!rawShopGift) {
+        return this.sendError(ws, 'INVALID_MESSAGE', 'Missing gift payload.');
+      }
+      const limit = room.phase === 'campfire' ? MAX_CAMPFIRE_GIFTS_PER_STOP : MAX_SHOP_GIFTS_PER_STOP;
+      if (usedCount >= limit) {
+        return this.sendError(ws, 'INVALID_MESSAGE', 'You have already used your gift allowance at this stop.');
+      }
+      if (room.phase === 'shop') {
+        if (rawShopGift.giftType === 'heal') {
+          effectiveHealAmount = Math.max(1, Math.min(2, Math.round(rawShopGift.healAmount ?? 1)));
+          sanitizedShopGift = { giftType: 'heal', healAmount: effectiveHealAmount, ...(rawShopGift.label ? { label: rawShopGift.label } : {}) };
+        } else if (rawShopGift.giftType === 'weapon' && rawShopGift.weaponId) {
+          const weaponLevel = Math.max(1, Math.min(COOP_MAX_GIFT_WEAPON_LEVEL, Math.round(rawShopGift.weaponLevel ?? 1)));
+          sanitizedShopGift = { giftType: 'weapon', weaponId: rawShopGift.weaponId, weaponLevel, ...(rawShopGift.label ? { label: rawShopGift.label } : {}) };
+        } else {
+          return this.sendError(ws, 'INVALID_MESSAGE', 'Invalid shop gift.');
+        }
+      } else {
+        if (rawShopGift.giftType === 'heal') {
+          effectiveHealAmount = Math.max(1, Math.min(COOP_MAX_GIFT_HEAL_AMOUNT, Math.round(rawShopGift.healAmount ?? 2)));
+          sanitizedShopGift = { giftType: 'heal', healAmount: effectiveHealAmount, ...(rawShopGift.label ? { label: rawShopGift.label } : {}) };
+        } else if (rawShopGift.giftType === 'forge') {
+          sanitizedShopGift = { giftType: 'forge', ...(rawShopGift.label ? { label: rawShopGift.label } : {}) };
+        } else {
+          return this.sendError(ws, 'INVALID_MESSAGE', 'Invalid campfire gift.');
+        }
+      }
+    } else {
+      const fight = this.requireActiveFight(ws, room, 'Combat gifts can only be sent during an active battle.');
+      if (!fight) return;
+      if (sender.caged === 1 || this.isNonParticipant(fight, sender) || Boolean(fight.movesExhaustedByPlayer?.[sender.player_id])) {
+        return this.sendError(ws, 'INVALID_PHASE', 'You cannot send a combat gift right now.');
+      }
+      if (usedCount >= MAX_COMBAT_GIFTS_PER_FIGHT) {
+        return this.sendError(ws, 'INVALID_MESSAGE', 'Gift limit reached for this battle.');
+      }
+      effectiveHealAmount = 1;
+      sanitizedShopGift = undefined;
+    }
+
     const others = this.getPlayerRows().filter(p => p.player_id !== sender.player_id);
-    const isHealGift = msg.kind === 'heal' || (msg.kind === 'shop_gift' && msg.shopGift?.giftType === 'heal');
+    const isHealGift = msg.kind === 'heal' || (msg.kind === 'shop_gift' && sanitizedShopGift?.giftType === 'heal');
     let target = msg.targetPlayerId ? others.find(p => p.player_id === msg.targetPlayerId) : undefined;
     if (!target && others.length > 0) {
       if (isHealGift) {
@@ -1044,16 +1168,19 @@ export class CoopRoom extends DurableObject<Env> {
     }
     if (!target) return;
 
+    stopGifts[giftCountKey] = usedCount + 1;
+    this.sql.exec(`UPDATE room_state SET stop_gifts_json = ?, updated_at = ? WHERE id = 1`, JSON.stringify(stopGifts), now);
+
     let healedTarget = false;
     if (isHealGift && target.caged === 0) {
-      const nextHearts = Math.min(target.max_hearts, target.hearts + (msg.shopGift?.healAmount ?? 1));
+      const nextHearts = Math.min(target.max_hearts, target.hearts + effectiveHealAmount);
       if (nextHearts !== target.hearts) {
         this.sql.exec(`UPDATE players SET hearts = ? WHERE player_id = ?`, nextHearts, target.player_id);
         healedTarget = true;
       }
     }
     const seq = this.bumpRoomSeq(now);
-    this.broadcast({ type: 'GIFT_RECEIVED', fromPlayerId: sender.player_id, toPlayerId: target.player_id, kind: msg.kind, shopGift: msg.shopGift, label: msg.label, seq });
+    this.broadcast({ type: 'GIFT_RECEIVED', fromPlayerId: sender.player_id, toPlayerId: target.player_id, kind: msg.kind, shopGift: sanitizedShopGift, label: msg.label, seq });
     if (healedTarget) {
       const snapshot = this.loadSnapshotOrThrow();
       this.broadcastPresence(snapshot.players.find(p => p.playerId === target.player_id)!, 'updated', snapshot.players, seq);
@@ -1082,7 +1209,7 @@ export class CoopRoom extends DurableObject<Env> {
       (msg.phase === 'fight' && fromPhase === 'fight' && existingFight?.outcome === 'active' && (nextNodeId === null || existingFight.nodeId === nextNodeId));
 
     this.sql.exec(
-      `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`,
+      `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
       msg.phase, typeof msg.act === 'number' ? msg.act : room.act, typeof msg.floor === 'number' ? msg.floor : room.floor,
       nextNodeId, preserveFight ? room.fight_json : null, now,
     );
@@ -1243,13 +1370,24 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private insertFreshRoom(code: string, mode: CoopRoomMode, now: number): void {
+    this.sql.exec(`DELETE FROM banned_identities;`);
     this.sql.exec(
       `INSERT OR REPLACE INTO room_state (
         id, code, mode, adventure_level_id, phase, seed, ascension, theme_packs, act, floor,
-        current_node_id, created_at, updated_at, seq, fight_json, node_challenges_json
-      ) VALUES (1, ?, ?, NULL, 'lobby', ?, 0, '[]', 1, 1, NULL, ?, ?, 1, NULL, '{}')`,
+        current_node_id, created_at, updated_at, seq, fight_json, node_challenges_json, stop_gifts_json
+      ) VALUES (1, ?, ?, NULL, 'lobby', ?, 0, '[]', 1, 1, NULL, ?, ?, 1, NULL, '{}', '{}')`,
       code, mode, generateSeed(), now, now,
     );
+  }
+
+  private isBannedIdentity(playerId: string, sessionToken: string | null): boolean {
+    if (sqlOne<{ key: string }>(this.sql, `SELECT key FROM banned_identities WHERE key = ?`, `pid:${playerId}`)) {
+      return true;
+    }
+    if (sessionToken && sqlOne<{ key: string }>(this.sql, `SELECT key FROM banned_identities WHERE key = ?`, `tok:${sessionToken}`)) {
+      return true;
+    }
+    return false;
   }
 
   private ensureRoomRow(code: string, now: number, mode: CoopRoomMode = 'summit'): RoomStateRow {
@@ -1384,7 +1522,9 @@ export class CoopRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets()) {
       const identity = this.getSocketIdentity(ws);
       const player = identity ? playersById.get(identity.playerId) : undefined;
-      if (player) this.sendToSocket(ws, { type: 'SNAPSHOT', snapshot, yourPlayerId: player.player_id, sessionToken: player.session_token });
+      if (player && identity && identity.sessionToken === player.session_token) {
+        this.sendToSocket(ws, { type: 'SNAPSHOT', snapshot, yourPlayerId: player.player_id, sessionToken: player.session_token });
+      }
     }
   }
 

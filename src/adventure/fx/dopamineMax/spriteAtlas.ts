@@ -4,9 +4,9 @@
  * Provides TWO zero-per-frame-path-overhead backends from the exact same `drawPaperShape` source:
  * 1. `getMaterialAtlasCanvas()`: Single 1024×1024 4-channel RGBA material atlas (8×8 grid of
  *    128×128 tiles, all 57 shape/variant slots) baked ONCE per session for WebGL2 instanced quads.
- * 2. `getCanvas2DSpriteCache()`: Lazy LRU-capped HiDPI colored sprite-stamp + shared warm-sepia
- *    shadow-atlas cache so Canvas2D fallback draws each particle in 1–2 `drawImage` blits instead
- *    of 20–45 vector path/bezier/stroke/save/restore calls.
+ * 2. `getCanvas2DSpriteCache()`: Lazy LRU-capped HiDPI colored sprite-stamp cache (with baked
+ *    warm-sepia drop shadows per stamp) so Canvas2D fallback draws each particle in 1 `drawImage`
+ *    blit instead of 20–45 vector path/bezier/stroke/save/restore calls — zero unread shadow atlas.
  *
  * Returns `null` cleanly in Node/Jest environments where offscreen 2D canvas is unavailable.
  */
@@ -53,7 +53,6 @@ export function createAtlasSurface(width: number, height: number): {
 }
 
 let cachedMaterialAtlas: AtlasSurface | null | undefined;
-let cachedShadowAtlas: AtlasSurface | null | undefined;
 
 /**
  * Bake the 1024×1024 4-channel RGBA paper material atlas ONCE per session.
@@ -94,52 +93,12 @@ export function getMaterialAtlasCanvas(): AtlasSurface | null {
 const SEPIA_SOLID = '#301C0C';
 
 /**
- * Bake the 1024×1024 shared warm-sepia paper silhouette shadow atlas ONCE per session.
- */
-export function getShadowAtlasCanvas(): AtlasSurface | null {
-  if (cachedShadowAtlas !== undefined) return cachedShadowAtlas;
-  const created = createAtlasSurface(ATLAS_TEX_PX, ATLAS_TEX_PX);
-  if (!created) {
-    cachedShadowAtlas = null;
-    return null;
-  }
-  const { surface, ctx } = created;
-  ctx.clearRect(0, 0, ATLAS_TEX_PX, ATLAS_TEX_PX);
-
-  for (let shapeId = 0; shapeId < PARTICLE_SHAPE_COUNT; shapeId++) {
-    const vCount = SHAPE_VARIANT_COUNT[shapeId];
-    const baseTile = SHAPE_ATLAS_BASE_TILE[shapeId];
-    for (let v = 0; v < vCount; v++) {
-      const tileIdx = baseTile + v;
-      const col = tileIdx % ATLAS_GRID_COLS;
-      const row = (tileIdx / ATLAS_GRID_COLS) | 0;
-      const cx = col * ATLAS_TILE_PX + ATLAS_TILE_PX * 0.5;
-      const cy = row * ATLAS_TILE_PX + ATLAS_TILE_PX * 0.5;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(col * ATLAS_TILE_PX + 2, row * ATLAS_TILE_PX + 2, ATLAS_TILE_PX - 4, ATLAS_TILE_PX - 4);
-      ctx.clip();
-      ctx.translate(cx, cy);
-      drawPaperShape(ctx, shapeId, ATLAS_BASE_R, SEPIA_SOLID, SEPIA_SOLID, SEPIA_SOLID, SEPIA_SOLID, v, true);
-      ctx.restore();
-    }
-  }
-  cachedShadowAtlas = surface;
-  return surface;
-}
-
-/**
  * Lazy LRU-capped HiDPI colored sprite-stamp cache for Canvas2D fallback.
  * Keyed by `(tileIdx, primaryIdx, secondaryIdx, coreIdx, inkIdx)` packed into a single number/string.
  */
 export class Canvas2DSpriteCache {
   private readonly stamps = new Map<number, AtlasSurface>();
   private readonly overflowStamps = new Map<string, AtlasSurface>();
-  public readonly shadowAtlas: AtlasSurface;
-
-  constructor(shadowAtlas: AtlasSurface) {
-    this.shadowAtlas = shadowAtlas;
-  }
 
   private bakeStamp(
     shapeId: number,
@@ -230,11 +189,11 @@ let sharedC2DCache: Canvas2DSpriteCache | null | undefined;
 
 export function getCanvas2DSpriteCache(): Canvas2DSpriteCache | null {
   if (sharedC2DCache !== undefined) return sharedC2DCache;
-  const shadowAtlas = getShadowAtlasCanvas();
-  if (!shadowAtlas) {
+  const probe = createAtlasSurface(1, 1);
+  if (!probe) {
     sharedC2DCache = null;
     return null;
   }
-  sharedC2DCache = new Canvas2DSpriteCache(shadowAtlas);
+  sharedC2DCache = new Canvas2DSpriteCache();
   return sharedC2DCache;
 }

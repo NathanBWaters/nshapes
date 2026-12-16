@@ -99,15 +99,18 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(s.passive.turtleSpotMisses).toBe(0);
   });
 
-  it('shatters after 3 consecutive off-spot matches for 2× accumulated damage, vanishes permanently across waves, and keeps −20%', () => {
+  it('shatters after 3 consecutive off-spot matches for 2× accumulated damage, vanishes permanently across waves, and ends the off-spot penalty', () => {
+    const startDmg = T['cairn.startDamage'];
+    const stepDmg = T['cairn.stepDamage'];
     const offMult = T['cairn.unanchoredMult'];
     const shatterMult = T['cairn.shatterMult'];
     let s: RunState = { ...startTurtle(1), board: makeStructuredBoard() };
-    // Grow twice: +10 → +20 → +30
+    // Grow twice: start → +step → +2*step
     s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
     s = { ...s, board: makeStructuredBoard() };
     s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
-    expect(s.passive.turtleSpotDamage).toBe(30);
+    const grownDmg = startDmg + stepDmg * 2;
+    expect(s.passive.turtleSpotDamage).toBe(grownDmg);
 
     // 2 consecutive off-spot matches: spot stays alive at 2 misses
     s = { ...s, board: makeStructuredBoard() };
@@ -129,15 +132,15 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(s.passive.cairnShatteredCount).toBe(1);
     const shatterEvents = eventsOf(s, 'cairn_shatter');
     expect(shatterEvents).toHaveLength(1);
-    const expectedShatter = Math.round(30 * shatterMult * dimMult);
+    const expectedShatter = Math.round(grownDmg * shatterMult * dimMult);
     expect(shatterEvents[0].amount).toBe(expectedShatter);
-    // Total turn damage = off-spot Set hit (6 × 0.80 × 4 = 19) + shatter burst (30 × 2 × 4 = 240)
+    // Total turn damage = off-spot Set hit + shatter burst
     expect(beforeHp - s.foeHp).toBe(Math.round(6 * offMult * dimMult) + expectedShatter);
 
-    // Subsequent match after shatter STILL suffers -20% (×0.80) and does NOT respawn the Turtle Spot
+    // Subsequent match after shatter NO LONGER suffers Off-Spot penalty and does NOT respawn the Turtle Spot
     s = { ...s, board: makeStructuredBoard() };
     s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
-    expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
+    expect(hasMult(s, 'Off-Spot', offMult)).toBe(false);
     expect(s.passive.turtleSlot).toBeNull();
 
     // Even across a wave transition (NEXT_WAVE), a shattered Turtle Spot stays permanently gone
@@ -170,9 +173,9 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(s.passive.cairnShatteredCount).toBe(1);
     expect(eventsOf(s, 'cairn_shatter')).toHaveLength(1);
     expect(eventsOf(s, 'cairn_shatter')[0].amount).toBe(0);
-    // And -20% stays active afterward
+    // And Off-Spot penalty ends cleanly once shattered
     s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
-    expect(hasMult(s, 'Off-Spot', T['cairn.unanchoredMult'])).toBe(true);
+    expect(hasMult(s, 'Off-Spot', T['cairn.unanchoredMult'])).toBe(false);
   });
 });
 
@@ -277,7 +280,7 @@ describe('3. Plump Pig (chromatic_ladder)', () => {
     s = matchAndReplace(s, [s.board[6], s.board[7], s.board[8]]);
     expect(s.passive.prismRung).toBe(1);
     expect(eventsOf(s, 'ladder_repeat')).toHaveLength(1);
-    expect(hasMult(s, 'Repeat Note', 0.75)).toBe(true);
+    expect(hasMult(s, 'Repeat Note', T['ladder.repeatMult'])).toBe(true);
 
     const onlyDiff1Board: Card[] = [
       mkCard('f0', 'oval', 'red', 1), mkCard('f1', 'diamond', 'red', 1), mkCard('f2', 'squiggle', 'red', 1),
@@ -297,16 +300,15 @@ describe('3. Plump Pig (chromatic_ladder)', () => {
 describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
   const T = PASSIVE_TUNING.counterfeit_stamp;
 
-  it('starts with Stamp ready, forges 1-trait Contraband preserving streaks, recharges Stamp every 3 Honest Sets, taxes Honest Sets, and busts 2+-trait misses for −2♥', () => {
-    const [contraFlat, contraMult, honestTax, honestMult, stampEvery]: number[] = [
-      T['contraband.flat'], T['contraband.mult'], T['contraband.honestFlatTax'], T['contraband.honestMult'], T['contraband.stampEvery'],
+  it('starts with Stamp ready, forges 1-trait Contraband preserving streaks, recharges Stamp every 2 Honest Sets, taxes Honest Sets, and busts 2+-trait misses for −2♥', () => {
+    const [contraFlat, contraMult, honestMult, stampEvery]: number[] = [
+      T['contraband.flat'], T['contraband.mult'], T['contraband.honestMult'], T['contraband.stampEvery'],
     ];
     let s = clearEvents({ ...startF('Bandit Raccoon'), board: makeStructuredBoard() });
     expect(s.passive.stampReady).toBe(true);
-    expect(stampEvery).toBe(3);
+    expect(stampEvery).toBe(2);
 
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    if (honestTax !== 0) expect(hasFlat(s, 'Honest Tax', honestTax)).toBe(true);
     expect(hasMult(s, 'Honest Tax', honestMult)).toBe(true);
     expect([s.combo, s.cleanStreak]).toEqual([1, 1]);
 
@@ -410,8 +412,8 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
   const T = PASSIVE_TUNING.voltaic_storm;
   const startJelly = (waves = 1) => startF('Chill Capybara', { waves, features: ['hearts', 'gear', 'hints'] });
 
-  it('triggers +1D & 7s timer on All-Bolt, ignores hinted Sets for satisfaction, deals −1♥ backlash on failure, and escalates to +2D & +7s on 2nd All-Bolt', () => {
-    expect([T['storm.durationMs'], T['storm.tier1Flat'], T['storm.tier1Mult'], T['storm.tier2Flat'], T['storm.tier2Mult']]).toEqual([7000, 0, 1, 0, 1]);
+  it('triggers +1D & 9s timer on All-Bolt, ignores hinted Sets for satisfaction, deals −1♥ backlash on failure, and escalates to +2D & +9s on 2nd All-Bolt', () => {
+    expect([T['storm.durationMs'], T['storm.tier1Flat'], T['storm.tier1Mult'], T['storm.tier2Flat'], T['storm.tier2Mult']]).toEqual([9000, 0, 1, 0, 1]);
     let s = clearEvents({ ...startJelly(), board: makeStructuredBoard() });
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
     expect(s.passive.stormTier).toBe(0);
@@ -419,7 +421,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
 
     s = clearEvents({ ...s, board: makeStructuredBoard() });
     s = matchAndReplace(s, [s.board[9], s.board[10], s.board[11]]);
-    expect(s.passive).toMatchObject({ stormTier: 1, stormMsLeft: 7000, stormSatisfied: false });
+    expect(s.passive).toMatchObject({ stormTier: 1, stormMsLeft: 9000, stormSatisfied: false });
     expect([s.attributes.length, s.passive.stormAddedAttrs.length, hasAnySet(s.board, s.attributes), eventsOf(s, 'storm_start').length]).toEqual([4, 1, true, 1]);
 
     let hinted = clearEvents(s);
@@ -429,7 +431,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(hinted.passive.stormSatisfied).toBe(false);
     expect(lastSetEntry(hinted)!.set).toMatchObject({ dimensionMultiplier: 8, effectiveDimensions: 4 });
     const heartsBefore = hinted.hearts!;
-    hinted = tick(hinted, 7250);
+    hinted = tick(hinted, 9250);
     expect([hinted.hearts, eventsOf(hinted, 'storm_backlash').length, hinted.passive.stormTier]).toEqual([heartsBefore - 1, 1, 0]);
     expect(hinted.attributes).toEqual(['shape', 'color', 'number']);
 
@@ -437,7 +439,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     const extraAttr = esc.passive.stormAddedAttrs[0];
     esc = { ...esc, board: makeStructuredBoard({ 9: { shape: 'squiggle', color: 'red', number: 3, [extraAttr]: 'solid' } as Partial<Card>, 10: { shape: 'squiggle', color: 'green', number: 3, [extraAttr]: 'solid' } as Partial<Card>, 11: { shape: 'squiggle', color: 'purple', number: 3, [extraAttr]: 'solid' } as Partial<Card> }) };
     esc = matchAndReplace(esc, [esc.board[9], esc.board[10], esc.board[11]]);
-    expect(esc.passive).toMatchObject({ stormTier: 2, stormMsLeft: 12000 });
+    expect(esc.passive).toMatchObject({ stormTier: 2, stormMsLeft: 16000 });
     expect([esc.attributes.length, esc.passive.stormAddedAttrs.length, eventsOf(esc, 'storm_escalate').length]).toEqual([5, 2, 1]);
 
     const t2Set = allSets(esc.board, esc.attributes)[0];
@@ -446,7 +448,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(esc.passive.stormSatisfied).toBe(true);
     expect(lastSetEntry(esc)!.set).toMatchObject({ dimensionMultiplier: 16, effectiveDimensions: 5 });
     const heartsSafe = esc.hearts!;
-    esc = tick(esc, 12500);
+    esc = tick(esc, 16500);
     expect([esc.hearts, esc.passive.stormTier, eventsOf(esc, 'storm_end').length]).toEqual([heartsSafe, 0, 1]);
     expect(esc.attributes).toEqual(['shape', 'color', 'number']);
   });
@@ -468,9 +470,9 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
   const T = PASSIVE_TUNING.coiled_ambush;
   const startViper = (waves = 1) => startF('Sleepy Sloth', { waves });
 
-  it('ramps Coil up to 1.5×, loses 1♥ if Set 2 misses 3s chain, hits 1.15× on Set 2 & 2.0× on Set 3', () => {
+  it('ramps Coil up to 1.5×, loses 1♥ (non-lethal at 1♥) if Set 2 misses 4.5s chain, hits 1.25× on Set 2 & 2.0× on Set 3', () => {
     const chargeMs = T['viper.coilChargeMs'];
-    expect([T['viper.coilMaxMult'], T['viper.chainWindowMs'], T['viper.secondStrikeMult'], T['viper.thirdStrikeMult']]).toEqual([1.5, 3000, 1.15, 2.0]);
+    expect([T['viper.coilMaxMult'], T['viper.chainWindowMs'], T['viper.secondStrikeMult'], T['viper.thirdStrikeMult']]).toEqual([1.5, 4500, 1.25, 2.0]);
     let s = clearEvents({ ...startViper(), board: makeStructuredBoard() });
     expect(s.passive.viperCoilMult).toBe(1);
     s = tick(s, Math.round(chargeMs / 2));
@@ -481,17 +483,21 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
 
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
     expect(hasMult(s, 'Slow Stretch', 1.5)).toBe(true);
-    expect(s.passive).toMatchObject({ viperCoilMult: 1, viperFlurryStep: 1, viperChainMsLeft: 3000 });
+    expect(s.passive).toMatchObject({ viperCoilMult: 1, viperFlurryStep: 1, viperChainMsLeft: 4500 });
     expect(eventsOf(s, 'viper_strike').some(e => e.amount === 1)).toBe(true);
 
-    const missed = tick(clearEvents(s), 3250);
+    const missed = tick(clearEvents(s), 4750);
     expect([missed.hearts, missed.passive.viperFlurryStep, eventsOf(missed, 'viper_overextend').length]).toEqual([4, 0, 1]);
+
+    // Non-lethal at 1 heart: Winded without self-KO
+    const lowHpMissed = tick(clearEvents({ ...s, hearts: 1 }), 4750);
+    expect([lowHpMissed.hearts, lowHpMissed.status, lowHpMissed.passive.viperFlurryStep]).toEqual([1, 'playing', 0]);
 
     let chained = tick(clearEvents({ ...s, board: makeStructuredBoard() }), 1000);
     chained = matchAndReplace(chained, [chained.board[3], chained.board[4], chained.board[5]]);
-    expect(hasMult(chained, 'Double Stretch', 1.15)).toBe(true);
-    expect(chained.passive).toMatchObject({ viperFlurryStep: 2, viperChainMsLeft: 3000 });
-    const safeAfter2 = tick(clearEvents(chained), 3500);
+    expect(hasMult(chained, 'Double Stretch', 1.25)).toBe(true);
+    expect(chained.passive).toMatchObject({ viperFlurryStep: 2, viperChainMsLeft: 4500 });
+    const safeAfter2 = tick(clearEvents(chained), 5000);
     expect([safeAfter2.hearts, safeAfter2.passive.viperFlurryStep]).toEqual([5, 0]);
 
     chained = tick(clearEvents({ ...chained, board: makeStructuredBoard() }), 1000);
@@ -514,9 +520,9 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
 describe('8. March Hare (four_four_pocket)', () => {
   const T = PASSIVE_TUNING.four_four_pocket;
 
-  it('climbs Harmony 0→5 inside the 2.2s–4.4s Beat Pocket with Peak doubleNext, and resets with ×0.75 on Rush or Drag', () => {
+  it('climbs Harmony 0→5 inside the 1.8s–5.2s Beat Pocket with Peak doubleNext, and resets with ×0.85 on Rush or Drag', () => {
     const [flatPer, multPer] = [T['beat.flatPerStack'], T['beat.multPerStack']];
-    expect([T['beat.minMs'], T['beat.maxMs'], T['beat.offBeatMult']]).toEqual([2200, 4400, 0.75]);
+    expect([T['beat.minMs'], T['beat.maxMs'], T['beat.offBeatMult']]).toEqual([1800, 5200, 0.85]);
     let s = clearEvents({ ...startF('March Hare'), board: makeStructuredBoard() });
     expect(s.passive.hareHarmony).toBe(0);
 
@@ -532,10 +538,10 @@ describe('8. March Hare (four_four_pocket)', () => {
       expect(hasMult(s, '4/4 Pocket', 1 + target * multPer)).toBe(true);
       if (target === 4) { expect(s.doubleNext).toBeGreaterThanOrEqual(1); expect(eventsOf(s, 'double_ready')).toHaveLength(1); }
     }
-    for (const [ms, label] of [[1000, 'Rushed!'], [5000, 'Dragged!']] as const) {
+    for (const [ms, label] of [[1000, 'Rushed!'], [6000, 'Dragged!']] as const) {
       const off = playSet(tick(clearEvents({ ...s, board: makeStructuredBoard() }), ms));
       expect(off.passive.hareHarmony).toBe(0);
-      expect(hasMult(off, label, 0.75)).toBe(true);
+      expect(hasMult(off, label, 0.85)).toBe(true);
       expect(eventsOf(off, 'beat_miss').some(e => e.text === label)).toBe(true);
     }
   });
@@ -582,12 +588,12 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
 });
 
 describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs, Synergy Graph)', () => {
-  it('places Golden Rescue Keys key-6..key-14 across Worlds 3–5 matching all 9 single-root fighters 1:1 before 5-5 Boss', () => {
+  it('places Golden Rescue Keys key-6..key-14 in ascending order across Worlds 2–5 matching all 9 single-root fighters 1:1 before 5-5 Boss', () => {
     expect([FIGHTERS.length, RESCUABLE_FIGHTERS.length, MAP_KEYS.length]).toEqual([15, 14, 14]);
     expect(STARTING_FIGHTERS).toEqual(['Orange Tabby']);
     const lateKeys = MAP_KEYS.slice(5);
-    expect(lateKeys.map(k => k.id)).toEqual(['key-6', 'key-7', 'key-8', 'key-9', 'key-10', 'key-11', 'key-12', 'key-14', 'key-13']);
-    expect(lateKeys.map(k => k.defaultFighter)).toEqual(['Cairn Turtle', 'Ember Tiger', 'Plump Pig', 'Bandit Raccoon', 'Crafty Platypus', 'Chill Capybara', 'Sleepy Sloth', 'Monkey', 'March Hare']);
+    expect(lateKeys.map(k => k.id)).toEqual(['key-6', 'key-7', 'key-8', 'key-9', 'key-10', 'key-11', 'key-12', 'key-13', 'key-14']);
+    expect(lateKeys.map(k => k.defaultFighter)).toEqual(['Cairn Turtle', 'Ember Tiger', 'Plump Pig', 'Bandit Raccoon', 'Crafty Platypus', 'Chill Capybara', 'Sleepy Sloth', 'March Hare', 'Monkey']);
     const mainLevels = LEVELS.filter(l => !l.branchOf);
     const bossIndex = mainLevels.findIndex(l => l.id === '5-5');
     for (const k of lateKeys) {

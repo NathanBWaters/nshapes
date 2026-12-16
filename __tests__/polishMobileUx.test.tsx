@@ -116,7 +116,7 @@ describe('Lane 6 Pillar 2: Dressing Room ~40% Showcase Stage & Spoiler-Free Lock
     expect(shortLandscape.heroSize).toBeLessThanOrEqual(shortLandscape.stageHeight - 32);
   });
 
-  it('renders ~40% stage showcase, cosmetic-only fun pill, and hides locked level spoilers in StyleStoreModal', () => {
+  it('renders ~40% stage showcase, cosmetic-only fun pill, real authored unlock hints, and locked unrescued fighters in StyleStoreModal', () => {
     const view = render(wrapWardrobe(<StyleStoreModal visible onClose={jest.fn()} initialCharacter="orange_tabby" />));
     const showcaseBodyStyle = StyleSheet.flatten(view.getByTestId('style-store-showcase-body').props.style);
     expect(showcaseBodyStyle.flex).toBeUndefined();
@@ -127,8 +127,10 @@ describe('Lane 6 Pillar 2: Dressing Room ~40% Showcase Stage & Spoiler-Free Lock
     expect(view.getByTestId('style-store-cosmetic-only-pill')).toHaveTextContent('Just for fun · No combat stats');
 
     const allText = collectAllText(view.toJSON()).join(' ');
-    expect(allText).toContain('Secret Look');
-    expect(allText).not.toMatch(/\b1-5\s*★|\b1-10\s*Boss|\b2-1\s*Clear/);
+    // #91: real authored hints from cosmeticUnlocks.ts replace generic "Secret Look", while unrescued fighters stay locked
+    expect(allText).not.toContain('Secret Look');
+    expect(allText).toContain('Locked');
+    expect(allText).toMatch(/\b\d+-\d+\b|Summit/i);
     expect(view.queryByTestId('style-store-render-mode-toggle')).toBeNull();
     view.unmount();
   });

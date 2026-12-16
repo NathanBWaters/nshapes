@@ -15,6 +15,7 @@ import {
   KeybindingsStorage, useKeybindings, type KeyAction, type KeybindingPresetId,
 } from '@/utils/keybindings';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import Icon from './Icon';
 import { MotionModal } from './MotionModal';
 import { CorrugatedFrame, ScallopedHeader, StitchedButton } from './papercraft';
@@ -30,17 +31,19 @@ export interface KeybindingSheetProps {
 }
 
 const PRIMARY_ACTIONS: readonly KeyAction[] = ['confirm', 'cancel', 'hint', 'retry', 'sacrifice', 'clear'];
-const DIAGRAM_SLOTS = CARD_SLOT_ACTIONS.slice(0, 12);
+const NAVIGATION_ACTIONS: readonly KeyAction[] = ['nav_up', 'nav_down', 'nav_left', 'nav_right'];
+const DIAGRAM_SLOTS = CARD_SLOT_ACTIONS;
 const PRESET_OPTIONS: readonly { id: KeybindingPresetId; label: string; hint: string }[] = [
   { id: 'standard', label: 'Combined', hint: '1-9 & QWE' },
   { id: 'numeric', label: 'Numeric', hint: '1-9 / 0 / - / =' },
-  { id: 'spatial', label: 'Spatial', hint: 'QWE / ASD / ZXC' },
+  { id: 'spatial', label: 'Spatial', hint: 'QWE / RTY + I/O/J' },
 ];
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, profileId = 'default' }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { height: winH } = useWindowDimensions();
+  const textScale = useTextScale();
   const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 20) * 0.92) - 22);
   const bindings = useKeybindings(profileId);
   const [listeningAction, setListeningAction] = useState<KeyAction | null>(null);
@@ -74,6 +77,14 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
   useKeyboardNav({ enabled: visible && listeningAction === null, priority: KEY_PRIORITY.OVERLAY, profileId, onCancel: handleClose });
 
   const tapAction = (fn: () => void) => { triggerHaptic('light'); playSound('click'); fn(); };
+  const handleUnbindAction = useCallback((action: KeyAction) => {
+    const meta = KEY_ACTION_META[action];
+    KeybindingsStorage.unbindAction(action, profileId);
+    setListeningAction(prev => (prev === action ? null : prev));
+    setStatusMessage(`Unbound ${meta.shortLabel}.`);
+    triggerHaptic('light');
+    playSound('click');
+  }, [profileId]);
   const hasSharedKeysForAction = (action: KeyAction) => (bindings[action] ?? []).some(k => (duplicateMap[k]?.length ?? 0) > 1);
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 32, sheet: true });
@@ -103,19 +114,28 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
               {listeningAction && (
                 <View style={styles.listeningBanner} testID="keybinding-listening-banner">
                   <View style={styles.flexCol}>
-                    <Text style={styles.listeningTitle}>Press any key for {KEY_ACTION_META[listeningAction].label}</Text>
-                    <Text style={styles.listeningSub}>
+                    <Text style={[styles.listeningTitle, { fontSize: scaleText(13, textScale) }]}>Press any key for {KEY_ACTION_META[listeningAction].label}</Text>
+                    <Text style={[styles.listeningSub, { fontSize: scaleText(11, textScale) }]}>
                       {bindMode === 'add' ? 'Adding a secondary key (existing keys stay bound).' : 'Replaces current key. Duplicate bindings across actions are allowed.'}
                     </Text>
                   </View>
-                  <TouchableOpacity testID="keybinding-cancel-listen" onPress={() => setListeningAction(null)} accessibilityRole="button" style={styles.cancelListenBtn}>
-                    <Text style={styles.cancelListenText}>Cancel</Text>
-                  </TouchableOpacity>
+                  <View style={styles.listeningBtns}>
+                    {(bindings[listeningAction]?.length ?? 0) > 0 && (
+                      <TouchableOpacity testID="keybinding-unbind-listening" onPress={() => handleUnbindAction(listeningAction)}
+                        accessibilityRole="button" accessibilityLabel={`Unbind ${KEY_ACTION_META[listeningAction].label}`}
+                        style={styles.unbindListenBtn}>
+                        <Text style={[styles.unbindListenText, { fontSize: scaleText(11.5, textScale) }]}>Unbind</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity testID="keybinding-cancel-listen" onPress={() => setListeningAction(null)} accessibilityRole="button" style={styles.cancelListenBtn}>
+                      <Text style={[styles.cancelListenText, { fontSize: scaleText(12, textScale) }]}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               )}
               {statusMessage && !listeningAction && (
                 <View style={styles.statusBanner} testID="keybinding-status">
-                  <Text style={styles.statusText}>{statusMessage}</Text>
+                  <Text style={[styles.statusText, { fontSize: scaleText(12, textScale) }]}>{statusMessage}</Text>
                 </View>
               )}
 
@@ -123,8 +143,8 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                 <View style={styles.sectionBox} testID="keybinding-visual-diagram">
                   <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
                   <View style={styles.sectionHeadRow}>
-                    <Text style={styles.sectionTitle}>BOARD KEYMAP DIAGRAM</Text>
-                    <Text style={styles.sectionHint}>Tap any card slot to rebind</Text>
+                    <Text style={[styles.sectionTitle, { fontSize: scaleText(11, textScale) }]}>BOARD KEYMAP DIAGRAM (#1–#18)</Text>
+                    <Text style={[styles.sectionHint, { fontSize: scaleText(11, textScale) }]}>Tap any card slot to rebind</Text>
                   </View>
                   <View style={styles.diagramGrid}>
                     {DIAGRAM_SLOTS.map((slotAction, idx) => {
@@ -136,8 +156,8 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                           onPress={() => tapAction(() => { setStatusMessage(null); setListeningAction(p => (p === slotAction ? null : slotAction)); })}
                           accessibilityRole="button" accessibilityLabel={`Rebind Card ${idx + 1}: currently ${formatActionKeys(keys)}`}
                           style={({ pressed }) => [styles.diagramCell, active && styles.listeningCell, shared && !active && styles.diagramCellShared, pressed && styles.pressed, WEB_POINTER]}>
-                          <Text style={styles.diagramSlotNum}>#{idx + 1}</Text>
-                          <Text style={styles.diagramKeyText} numberOfLines={1}>{active ? 'PRESS...' : formatActionKeys(keys)}</Text>
+                          <Text style={[styles.diagramSlotNum, { fontSize: scaleText(11, textScale) }]}>#{idx + 1}</Text>
+                          <Text style={[styles.diagramKeyText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{active ? 'PRESS...' : formatActionKeys(keys)}</Text>
                         </Pressable>
                       );
                     })}
@@ -150,7 +170,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                       <TouchableOpacity key={mode} testID={`keybinding-mode-${mode}`} onPress={() => setBindMode(mode)}
                         accessibilityRole="button" accessibilityState={{ selected: bindMode === mode }}
                         style={[styles.modePill, bindMode === mode && styles.modePillActive]}>
-                        <Text style={[styles.modePillText, bindMode === mode && styles.modePillTextActive]}>{label}</Text>
+                        <Text style={[styles.modePillText, { fontSize: scaleText(12, textScale) }, bindMode === mode && styles.modePillTextActive]}>{label}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -161,7 +181,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                       setStatusMessage(`Swapped Confirm (${formatActionKeys(next.confirm)}) and Back (${formatActionKeys(next.cancel)}).`);
                     })}>
                     <Icon name="lorc/cycle" size={16} color={COLORS.deepOnyx} noShadow />
-                    <Text style={styles.swapBtnText}>
+                    <Text style={[styles.swapBtnText, { fontSize: scaleText(12, textScale) }]}>
                       Swap Confirm ({formatActionKeys(bindings.confirm)}) / Back ({formatActionKeys(bindings.cancel)})
                     </Text>
                   </TouchableOpacity>
@@ -173,8 +193,8 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                           setListeningAction(null);
                           setStatusMessage(`Applied ${p.label} keyboard layout.`);
                         })}>
-                        <Text style={styles.presetTitle}>{p.label}</Text>
-                        <Text style={styles.presetHint}>{p.hint}</Text>
+                        <Text style={[styles.presetTitle, { fontSize: scaleText(12, textScale) }]}>{p.label}</Text>
+                        <Text style={[styles.presetHint, { fontSize: scaleText(11, textScale) }]}>{p.hint}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -182,7 +202,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
 
                 <View style={styles.sectionBox}>
                   <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
-                  <Text style={styles.sectionTitle}>MENU & BATTLE ACTIONS</Text>
+                  <Text style={[styles.sectionTitle, { fontSize: scaleText(11, textScale) }]}>MENU &amp; BATTLE ACTIONS</Text>
                   {PRIMARY_ACTIONS.map(action => {
                     const meta = KEY_ACTION_META[action];
                     const active = listeningAction === action;
@@ -192,17 +212,65 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                       <View key={action} style={styles.actionRow}>
                         <View style={styles.flexCol}>
                           <View style={styles.actionNameRow}>
-                            <Text style={styles.actionLabel}>{meta.label}</Text>
-                            {shared && <View style={styles.sharedBadge} testID={`keybinding-shared-${action}`}><Text style={styles.sharedBadgeText}>SHARED</Text></View>}
+                            <Text style={[styles.actionLabel, { fontSize: scaleText(13.5, textScale) }]}>{meta.label}</Text>
+                            {shared && <View style={styles.sharedBadge} testID={`keybinding-shared-${action}`}><Text style={[styles.sharedBadgeText, { fontSize: scaleText(11, textScale) }]}>SHARED</Text></View>}
                           </View>
-                          <Text style={styles.actionDesc}>{meta.description}</Text>
+                          <Text style={[styles.actionDesc, { fontSize: scaleText(11.5, textScale) }]}>{meta.description}</Text>
                         </View>
-                        <TouchableOpacity testID={`keybinding-action-${action}`} accessibilityRole="button"
-                          accessibilityLabel={`Bind ${meta.label}, currently ${formatActionKeys(keys)}`}
-                          onPress={() => tapAction(() => { setStatusMessage(null); setListeningAction(p => (p === action ? null : action)); })}
-                          style={[styles.keycapBtn, active && styles.listeningCell]}>
-                          <Text style={styles.keycapText}>{active ? 'PRESS KEY' : formatActionKeys(keys)}</Text>
-                        </TouchableOpacity>
+                        <View style={styles.actionBtnsCol}>
+                          <TouchableOpacity testID={`keybinding-action-${action}`} accessibilityRole="button"
+                            accessibilityLabel={`Bind ${meta.label}, currently ${formatActionKeys(keys)}`}
+                            onPress={() => tapAction(() => { setStatusMessage(null); setListeningAction(p => (p === action ? null : action)); })}
+                            style={[styles.keycapBtn, active && styles.listeningCell]}>
+                            <Text style={[styles.keycapText, { fontSize: scaleText(11.5, textScale) }]}>{active ? 'PRESS KEY' : formatActionKeys(keys)}</Text>
+                          </TouchableOpacity>
+                          {keys.length > 0 && (
+                            <TouchableOpacity testID={`keybinding-unbind-${action}`} accessibilityRole="button"
+                              accessibilityLabel={`Unbind ${meta.label}`}
+                              onPress={() => handleUnbindAction(action)}
+                              style={styles.unbindSmallBtn}>
+                              <Text style={[styles.unbindSmallText, { fontSize: scaleText(11, textScale) }]}>Unbind</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.sectionBox} testID="keybinding-navigation-section">
+                  <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
+                  <Text style={[styles.sectionTitle, { fontSize: scaleText(11, textScale) }]}>ARROW NAVIGATION</Text>
+                  {NAVIGATION_ACTIONS.map(action => {
+                    const meta = KEY_ACTION_META[action];
+                    const active = listeningAction === action;
+                    const shared = hasSharedKeysForAction(action);
+                    const keys = bindings[action] ?? [];
+                    return (
+                      <View key={action} style={styles.actionRow}>
+                        <View style={styles.flexCol}>
+                          <View style={styles.actionNameRow}>
+                            <Text style={[styles.actionLabel, { fontSize: scaleText(13.5, textScale) }]}>{meta.label}</Text>
+                            {shared && <View style={styles.sharedBadge} testID={`keybinding-shared-${action}`}><Text style={[styles.sharedBadgeText, { fontSize: scaleText(11, textScale) }]}>SHARED</Text></View>}
+                          </View>
+                          <Text style={[styles.actionDesc, { fontSize: scaleText(11.5, textScale) }]}>{meta.description}</Text>
+                        </View>
+                        <View style={styles.actionBtnsCol}>
+                          <TouchableOpacity testID={`keybinding-action-${action}`} accessibilityRole="button"
+                            accessibilityLabel={`Bind ${meta.label}, currently ${formatActionKeys(keys)}`}
+                            onPress={() => tapAction(() => { setStatusMessage(null); setListeningAction(p => (p === action ? null : action)); })}
+                            style={[styles.keycapBtn, active && styles.listeningCell]}>
+                            <Text style={[styles.keycapText, { fontSize: scaleText(11.5, textScale) }]}>{active ? 'PRESS KEY' : formatActionKeys(keys)}</Text>
+                          </TouchableOpacity>
+                          {keys.length > 0 && (
+                            <TouchableOpacity testID={`keybinding-unbind-${action}`} accessibilityRole="button"
+                              accessibilityLabel={`Unbind ${meta.label}`}
+                              onPress={() => handleUnbindAction(action)}
+                              style={styles.unbindSmallBtn}>
+                              <Text style={[styles.unbindSmallText, { fontSize: scaleText(11, textScale) }]}>Unbind</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
                       </View>
                     );
                   })}
@@ -215,7 +283,7 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({ visible, onClose, pro
                     setStatusMessage('Restored default keyboard controls.');
                   })}>
                   <Icon name="lorc/recycle" size={16} color={COLORS.redSurface} noShadow />
-                  <Text style={styles.resetBtnText}>Reset Default Keybindings</Text>
+                  <Text style={[styles.resetBtnText, { fontSize: scaleText(13, textScale) }]}>Reset Default Keybindings</Text>
                 </TouchableOpacity>
               </ScrollView>
 
@@ -242,6 +310,9 @@ const styles = StyleSheet.create({
   listeningBanner: { backgroundColor: PAPER.gold, borderBottomWidth: 2, borderBottomColor: PAPER.goldEdge, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   listeningTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '800', color: PAPER.ink },
   listeningSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: PAPER.ink, marginTop: 2 },
+  listeningBtns: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  unbindListenBtn: { minHeight: 44, minWidth: 60, paddingHorizontal: 10, borderRadius: RADIUS.button, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: COLORS.redSurface, ...CENTER },
+  unbindListenText: { fontSize: 11.5, fontWeight: '800', color: COLORS.redSurface },
   cancelListenBtn: { minHeight: 44, minWidth: 64, paddingHorizontal: 12, borderRadius: RADIUS.button, backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: PAPER.kraftRim, ...CENTER },
   cancelListenText: { fontSize: 12, fontWeight: '800', color: PAPER.ink },
   statusBanner: { backgroundColor: '#E3F3EE', borderBottomWidth: 1, borderBottomColor: PAPER.teal, paddingHorizontal: 14, paddingVertical: 8 },
@@ -256,7 +327,7 @@ const styles = StyleSheet.create({
   diagramCell: { width: '31.5%', minHeight: 48, backgroundColor: COLORS.canvasWhite, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: COLORS.slateCharcoal, padding: 6, ...CENTER, gap: 2 },
   listeningCell: { backgroundColor: COLORS.actionYellow, borderColor: COLORS.deepOnyx },
   diagramCellShared: { borderColor: COLORS.orangeSurface },
-  diagramSlotNum: { fontSize: 10, fontWeight: '700', color: COLORS.slateCharcoal, opacity: 0.7 },
+  diagramSlotNum: { fontSize: 11, fontWeight: '700', color: COLORS.slateCharcoal, opacity: 0.78 },
   diagramKeyText: { fontSize: 12, fontWeight: '800', fontFamily: MONO_FONT, color: COLORS.deepOnyx },
   pressed: { transform: [{ scale: 0.97 }], opacity: 0.9 },
   quickTools: { gap: 8 },
@@ -270,15 +341,18 @@ const styles = StyleSheet.create({
   presetRow: { flexDirection: 'row', gap: 6 },
   presetBtn: { flex: 1, minHeight: 44, backgroundColor: COLORS.canvasWhite, borderRadius: RADIUS.button, borderWidth: 1.5, borderColor: COLORS.slateCharcoal, padding: 6, ...CENTER },
   presetTitle: { fontSize: 12, fontWeight: '800', color: COLORS.deepOnyx },
-  presetHint: { fontSize: 10, fontWeight: '600', color: COLORS.slateCharcoal, opacity: 0.78 },
+  presetHint: { fontSize: 11, fontWeight: '600', color: COLORS.slateCharcoal, opacity: 0.85, textAlign: 'center' },
   actionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#DFD8CC' },
   actionNameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   actionLabel: { flexShrink: 1, fontSize: 13.5, fontWeight: '800', color: COLORS.deepOnyx },
-  actionDesc: { flexShrink: 1, fontSize: 11, fontWeight: '500', color: COLORS.slateCharcoal, marginTop: 2 },
+  actionDesc: { flexShrink: 1, fontSize: 11.5, fontWeight: '500', color: COLORS.slateCharcoal, marginTop: 2 },
   sharedBadge: { backgroundColor: COLORS.orangeSurface, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  sharedBadgeText: { fontSize: 9, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
-  keycapBtn: { minWidth: 96, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderBottomWidth: 3, borderColor: COLORS.slateCharcoal, ...CENTER },
+  sharedBadgeText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.6 },
+  actionBtnsCol: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  keycapBtn: { minWidth: 88, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderBottomWidth: 3, borderColor: COLORS.slateCharcoal, ...CENTER },
   keycapText: { fontSize: 11.5, fontWeight: '800', fontFamily: MONO_FONT, color: COLORS.deepOnyx },
+  unbindSmallBtn: { minWidth: 56, minHeight: 44, paddingHorizontal: 8, borderRadius: 6, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: COLORS.redSurface, ...CENTER },
+  unbindSmallText: { fontSize: 11, fontWeight: '800', color: COLORS.redSurface },
   resetBtn: { minHeight: 44, flexDirection: 'row', ...CENTER, gap: 8, backgroundColor: COLORS.canvasWhite, borderRadius: RADIUS.button, borderWidth: 1.5, borderColor: COLORS.redSurface, paddingHorizontal: 14, paddingVertical: 10 },
   resetBtnText: { flexShrink: 1, fontSize: 13, fontWeight: '800', color: COLORS.redSurface },
   doneBar: { padding: 12, borderTopWidth: 1, borderTopColor: PAPER.kraftDark },

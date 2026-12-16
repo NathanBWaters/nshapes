@@ -1774,11 +1774,14 @@ const runEffect = (
         didWork: multiplyCardPower(d, e.factor, e.target ?? 'all', e.minAdd ?? 0) > 0,
         foldedBase: 0,
       };
-    case 'ascendEvolution':
+    case 'ascendEvolution': {
+      // Base weapons (e.g. Catalyst Prism) only boost already-active evolutions and never externally charge un-ignited ones.
+      const isEvoSource = currentProvenanceSource(d, '').startsWith('evo:');
       return {
-        didWork: Boolean(d._hooks.ascendEvolutions?.(d, e.target ?? 'self', e.amount ?? 1, ownerWeaponId)),
+        didWork: Boolean(d._hooks.ascendEvolutions?.(d, e.target ?? 'self', e.amount ?? 1, ownerWeaponId, !isEvoSource)),
         foldedBase: 0,
       };
+    }
     case 'damageEvo': {
       const rawBase = evalEvoFormula(e.formula, d.evoCounter ?? 0, 'damage', e.cap);
       if (rawBase <= 0) return { didWork: false, foldedBase: 0 };

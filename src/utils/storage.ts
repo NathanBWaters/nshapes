@@ -30,39 +30,37 @@ const STORAGE_KEYS = {
   COLORBLIND_MODE: 'colorblind_mode',
 } as const;
 
-export const MusicStorage: BoolPrefStore = createBoolPref(
+export const SoundStorage: BoolPrefStore = createBoolPref(
+  storage,
+  STORAGE_KEYS.SOUND_ENABLED,
+  true
+);
+
+const rawMusicStorage = createBoolPref(
   storage,
   STORAGE_KEYS.MUSIC_ENABLED,
   () => SoundStorage.get()
 );
 
-const musicMirrorListeners = new Set<BoolPrefListener>();
-const baseMusicSubscribe = MusicStorage.subscribe;
-MusicStorage.subscribe = (listener: BoolPrefListener) => {
-  const unsub = baseMusicSubscribe(listener);
-  musicMirrorListeners.add(listener);
-  return () => {
-    unsub();
-    musicMirrorListeners.delete(listener);
-  };
+/**
+ * Music preference store that falls back to `SoundStorage` when unset,
+ * cleanly forwarding `SoundStorage` updates without monkey-patching `.subscribe`.
+ */
+export const MusicStorage: BoolPrefStore = {
+  hasValue: () => rawMusicStorage.hasValue(),
+  get: () => rawMusicStorage.get(),
+  set: (enabled: boolean) => rawMusicStorage.set(enabled),
+  subscribe: (listener: BoolPrefListener) => {
+    const unsubMusic = rawMusicStorage.subscribe(listener);
+    const unsubSound = SoundStorage.subscribe(enabled => {
+      if (!rawMusicStorage.hasValue()) listener(enabled);
+    });
+    return () => {
+      unsubMusic();
+      unsubSound();
+    };
+  },
 };
-
-export const SoundStorage: BoolPrefStore = createBoolPref(
-  storage,
-  STORAGE_KEYS.SOUND_ENABLED,
-  true,
-  enabled => {
-    if (!MusicStorage.hasValue()) {
-      musicMirrorListeners.forEach(fn => {
-        try {
-          fn(enabled);
-        } catch {
-          // Ignore subscriber errors
-        }
-      });
-    }
-  }
-);
 
 export const ColorblindStorage: BoolPrefStore = createBoolPref(
   storage,

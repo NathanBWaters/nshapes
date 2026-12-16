@@ -19,6 +19,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, SPRITE_TX, STAYS, reducedMs } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import { useEvoCounterExplainer } from '@/adventure/components/EvoCounterExplainer';
@@ -146,10 +147,10 @@ const UtilityTile: React.FC<{
 );
 
 function ModeCard({
-  onPress, variant, title, subtitle, badge, disabled = false, accessibilityLabel,
+  onPress, variant, title, subtitle, badge, disabled = false, accessibilityLabel, textScale = 1,
 }: {
   onPress?: () => void; variant: 'spire'; icon?: IconName; title: string; subtitle: string;
-  badge?: string; disabled?: boolean; accessibilityLabel?: string;
+  badge?: string; disabled?: boolean; accessibilityLabel?: string; textScale?: number;
 }) {
   const reducedMotion = useReducedMotion();
   const pressedSV = useSharedValue(0);
@@ -187,15 +188,15 @@ function ModeCard({
           </View>
           <View style={styles.buttonTextContainer}>
             <View style={styles.buttonTitleRow}>
-              <Text style={[styles.menuButtonText, styles.menuButtonTextLight]}>{title}</Text>
+              <Text style={[styles.menuButtonText, styles.menuButtonTextLight, { fontSize: scaleText(15.5, textScale) }]}>{title}</Text>
               {badge && (
                 <View style={[styles.menuBadge, styles.spireBadgeWrap]}>
                   <NineSlicePlate source={NB3_ASSETS.homePillRoguelike} slice={NB3_SLICES.homePillRoguelike.slice} edgeWidth={NB3_SLICES.homePillRoguelike.edgeWidth} />
-                  <Text style={[styles.menuBadgeText, styles.spireBadgeText]}>{badge}</Text>
+                  <Text style={[styles.menuBadgeText, styles.spireBadgeText, { fontSize: scaleText(11, textScale) }]}>{badge}</Text>
                 </View>
               )}
             </View>
-            <Text style={[styles.menuButtonSubtext, WEB_TEXT_PRETTY, styles.menuButtonSubtextLight]}>{subtitle}</Text>
+            <Text style={[styles.menuButtonSubtext, WEB_TEXT_PRETTY, styles.menuButtonSubtextLight, { fontSize: scaleText(12.2, textScale) }]}>{subtitle}</Text>
           </View>
         </View>
       </AnimatedPressable>
@@ -210,6 +211,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const isNarrow = winW < 365;
   const isShort = winH <= 600;
   const reducedMotion = useReducedMotion();
+  const textScale = useTextScale();
   const { openStyleStore, getLoadout, isStoreOpen } = useWardrobe();
   const { isFeedbackOpen } = useItemFeedback();
   const isMenuPaused = paused || isStoreOpen || isFeedbackOpen;
@@ -452,6 +454,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
           <View style={[styles.subtitleRibbonWrap, { maxWidth: isShort ? 304 : isNarrow ? 314 : 362 }]}>
             <Image source={NB3_ASSETS.homeSubtitleRibbon} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
             <Text style={[styles.pitch, isNarrow && styles.pitchNarrow, isShort && styles.pitchShort,
+              { fontSize: scaleText(isShort || isNarrow ? 11 : 11.5, textScale) },
               Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle) : null]}
               testID="menu-pitch" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
               {UNIFIED_ELEVATOR_PITCH}
@@ -471,9 +474,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   <WashiTape variant="gold" angle={14} width={36} height={11} opacity={0.76} style={styles.startHereTape} />
                   <View style={styles.startHerePill}>
                     <CraftIcon name="sparkles" size={13} />
-                    <Text style={styles.startHerePillText}>START HERE!</Text>
+                    <Text style={[styles.startHerePillText, { fontSize: scaleText(11, textScale) }]}>START HERE!</Text>
                   </View>
-                  <Text style={styles.startHereQuip}>{startHereQuip}</Text>
+                  <Text style={[styles.startHereQuip, { fontSize: scaleText(12, textScale) }]}>{startHereQuip}</Text>
                 </View>
                 <View pointerEvents="none" style={styles.startHereTail} />
               </Pressable>
@@ -531,12 +534,13 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="button" accessibilityLabel={`Adventure: ${adventure.title}`} testID="menu-adventure"
                 style={[styles.heroPlaqueOverlay, WEB_POINTER]}>
                 <View style={styles.heroTitleRow}>
-                  <Text style={[styles.heroTitle, adventure.isFresh && styles.heroTitleFresh, isNarrow && styles.heroTitleNarrow, isShort && styles.heroTitleShort, WEB_TEXT_BALANCE]}
+                  <Text style={[styles.heroTitle, adventure.isFresh && styles.heroTitleFresh, isNarrow && styles.heroTitleNarrow, isShort && styles.heroTitleShort,
+                    { fontSize: scaleText(isShort ? 19 : isNarrow ? 20 : adventure.isFresh ? 21 : 25, textScale) }, WEB_TEXT_BALANCE]}
                     numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{adventure.title}</Text>
                   {(adventure.isFresh || (keyboardActive && Platform.OS === 'web')) && (
                     <View style={styles.heroTitlePills}>
-                      {adventure.isFresh && <View style={styles.heroBadge}><Text style={styles.heroBadgeText}>ADVENTURE</Text></View>}
-                      {keyboardActive && Platform.OS === 'web' && <View style={styles.keycapBadge} testID="menu-enter-keycap"><Text style={styles.keycapBadgeText}>ENTER</Text></View>}
+                      {adventure.isFresh && <View style={styles.heroBadge}><Text style={[styles.heroBadgeText, { fontSize: scaleText(11, textScale) }]}>ADVENTURE</Text></View>}
+                      {keyboardActive && Platform.OS === 'web' && <View style={styles.keycapBadge} testID="menu-enter-keycap"><Text style={[styles.keycapBadgeText, { fontSize: scaleText(11, textScale) }]}>ENTER</Text></View>}
                     </View>
                   )}
                 </View>
@@ -545,15 +549,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   <View style={styles.heroSubtitleRow}>
                     <Text style={styles.srOnlyText}>{`${adventure.subtitlePrefix}   ★ ${adventure.stars}`}</Text>
                     <Text accessible={false} importantForAccessibility="no"
-                      style={[styles.heroSubtitle, isNarrow && styles.heroSubtitleNarrow, WEB_TEXT_PRETTY]}
+                      style={[styles.heroSubtitle, isNarrow && styles.heroSubtitleNarrow, { fontSize: scaleText(isNarrow ? 11.2 : 13.2, textScale) }, WEB_TEXT_PRETTY]}
                       numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{adventure.subtitlePrefix}</Text>
                     <View style={styles.heroStarGroup} accessible={false} importantForAccessibility="no-hide-descendants">
                       <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.heroStarImg} />
-                      <Text style={[styles.heroSubtitleCount, isNarrow && styles.heroSubtitleNarrow]}>{adventure.stars}</Text>
+                      <Text style={[styles.heroSubtitleCount, isNarrow && styles.heroSubtitleNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{adventure.stars}</Text>
                     </View>
                   </View>
                 ) : (
-                  <Text style={[styles.heroSubtitle, adventure.isFresh && styles.heroSubtitleFresh, isNarrow && styles.heroSubtitleNarrow, WEB_TEXT_PRETTY]}
+                  <Text style={[styles.heroSubtitle, adventure.isFresh && styles.heroSubtitleFresh, isNarrow && styles.heroSubtitleNarrow,
+                    { fontSize: scaleText(isNarrow ? 11.2 : adventure.isFresh ? 11.8 : 13.2, textScale) }, WEB_TEXT_PRETTY]}
                     numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>{adventure.subtitle}</Text>
                 )}
               </Pressable>
@@ -564,7 +569,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
             <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
               <View style={styles.expandedModesStack}>
                 <ModeCard onPress={onSelectSpire} variant="spire" icon="lorc/mountaintop"
-                  title={spire.title} subtitle={spire.subtitle} badge={spire.badge}
+                  title={spire.title} subtitle={spire.subtitle} badge={spire.badge} textScale={textScale}
                   accessibilityLabel={`Starfall Summit: ${spire.subtitle}`} />
               </View>
             </Animated.View>
@@ -631,16 +636,16 @@ const styles = StyleSheet.create({
   utilityTileBtn: { position: 'relative', ...CENTER },
   musicUnlockPill: { flexDirection: 'row', ...CENTER, flexShrink: 1, gap: 4, height: 36, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#FFF6D8', borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim },
   musicUnlockPillText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink, flexShrink: 1 },
-  styleCountDot: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: '#D9413B', borderWidth: 2, borderColor: '#FFFFFF', ...CENTER, zIndex: 6 },
-  styleCountDotText: { fontSize: 10, fontWeight: '900', fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], color: '#FFFFFF' },
+  styleCountDot: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, backgroundColor: COLORS.redSurface, borderWidth: 2, borderColor: '#FFFFFF', ...CENTER, zIndex: 6 },
+  styleCountDotText: { fontSize: 11, fontWeight: '900', fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], color: '#FFFFFF' },
   titleSection: { position: 'relative', zIndex: 3, alignItems: 'center', width: '100%', maxWidth: 440, alignSelf: 'center', marginTop: 22, marginBottom: 4 },
   titleSectionShort: { marginTop: 0, marginBottom: 0 },
   logoFrame: { width: '92%', aspectRatio: NB3_METRICS.homeTitleAspect, ...CENTER },
   titleEvoTapZone: { position: 'absolute', right: '4%', top: '10%', width: '44%', height: '80%', borderRadius: 14 },
   subtitleRibbonWrap: { position: 'relative', width: '100%', aspectRatio: NB3_METRICS.homeRibbonAspect, ...CENTER, marginTop: -6, paddingHorizontal: '7.5%', paddingBottom: '4.5%' },
-  pitch: { fontFamily: BODY_FONT, fontSize: 11.4, lineHeight: 15, fontWeight: '800', color: '#2F261D', textAlign: 'center', letterSpacing: -0.1, flexShrink: 1, zIndex: 2 },
-  pitchNarrow: { fontSize: 9.7, letterSpacing: -0.25 },
-  pitchShort: { fontSize: 9.8 },
+  pitch: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '800', color: '#2F261D', textAlign: 'center', letterSpacing: -0.1, flexShrink: 1, zIndex: 2 },
+  pitchNarrow: { fontSize: 11, letterSpacing: -0.25 },
+  pitchShort: { fontSize: 11 },
   menuSection: { position: 'relative', zIndex: 3, gap: 11, width: '100%', maxWidth: 440, alignSelf: 'center' },
   menuSectionShort: { gap: 6 },
   heroStack: { width: '100%', alignItems: 'center' },
@@ -648,8 +653,8 @@ const styles = StyleSheet.create({
   startHereTilted: { transform: [{ rotate: '-1deg' }] },
   startHereBubble: { position: 'relative', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, maxWidth: '100%', backgroundColor: PAPER.cream, borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: PAPER.kraftRim, paddingHorizontal: 10, paddingVertical: 6 },
   startHereTape: { position: 'absolute', top: -6, right: 12, zIndex: 6 },
-  startHerePill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.terracotta, borderRadius: 999, borderWidth: 1, borderColor: '#9E4315', paddingHorizontal: 7, paddingVertical: 2 },
-  startHerePillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.7, color: '#FFFFFF' },
+  startHerePill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#B84300', borderRadius: 999, borderWidth: 1, borderColor: '#7C2A00', paddingHorizontal: 7, paddingVertical: 2 },
+  startHerePillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.7, color: '#FFFFFF' },
   startHereQuip: { flexShrink: 1, fontSize: 12, lineHeight: 15.5, fontWeight: '800', color: PAPER.ink },
   startHereTail: { position: 'absolute', left: 44, bottom: -5, width: 11, height: 11, backgroundColor: PAPER.cream, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: PAPER.kraftRim, transform: [{ rotate: '45deg' }] },
   nb3Shadowbox: { position: 'relative', width: '100%', aspectRatio: NB3_METRICS.homeShadowboxAspect, overflow: 'visible' },
@@ -671,9 +676,9 @@ const styles = StyleSheet.create({
   heroTitleNarrow: { fontSize: 20, lineHeight: 23 },
   heroTitleShort: { fontSize: 19, lineHeight: 22 },
   heroBadge: { backgroundColor: PAPER.ink, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  heroBadgeText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.85, color: PAPER.goldLight },
+  heroBadgeText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.85, color: PAPER.goldLight },
   keycapBadge: { backgroundColor: PAPER.cream, borderRadius: 5, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.ink, paddingHorizontal: 7, paddingVertical: 2 },
-  keycapBadgeText: { fontSize: 10, fontWeight: '900', fontFamily: MONO_FONT, color: PAPER.ink },
+  keycapBadgeText: { fontSize: 11, fontWeight: '900', fontFamily: MONO_FONT, color: PAPER.ink },
   heroSubtitleRow: { position: 'relative', flexDirection: 'row', ...CENTER, flexWrap: 'nowrap', gap: 7, maxWidth: '100%' },
   heroStarGroup: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
   heroStarImg: { width: 17, height: 17 },
@@ -698,7 +703,7 @@ const styles = StyleSheet.create({
   menuButtonTextLight: { color: '#FFFDF7' },
   menuBadge: { position: 'relative', ...CENTER },
   spireBadgeWrap: { paddingHorizontal: 10, paddingVertical: 3.5 },
-  menuBadgeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.45, zIndex: 2 },
+  menuBadgeText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.45, zIndex: 2 },
   spireBadgeText: { color: '#341D0C' },
   menuButtonSubtext: { fontFamily: BODY_FONT, fontSize: 12.2, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   menuButtonSubtextLight: { color: '#E9F2EE' },

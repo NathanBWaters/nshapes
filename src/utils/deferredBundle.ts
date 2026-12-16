@@ -6,10 +6,13 @@
  * `<script>` tags on `/`. Consolidating the overlapping gameplay modes,
  * battle/FX screens, and heavy modals behind this single async boundary keeps
  * their entire shared graph (combat engine UI, cards, FX layers, armory/skill
- * cards, replay theater, feedback decks, summit studio) completely out of
- * cold-boot `/` JS while letting idle prefetch warm everything in one request.
+ * cards, replay theater) completely out of cold-boot `/` JS while letting idle
+ * prefetch warm everything in one request.
  *
- * Truly isolated leaf chunks (`StyleStoreModal`, `AudioStudio`) stay in their own separate async chunks.
+ * Dev studios and QA feedback decks (`RewardsSummitStudioView`, `FeedbackDeckScreen`,
+ * `FxFeedbackDeckScreen`, `ItemFeedbackModal`) plus isolated leaf chunks
+ * (`StyleStoreModal`, `AudioStudio`) live in separate on-demand async chunks in
+ * `lazyRegistry.ts` and are NEVER preloaded on production idle boot.
  */
 export { default as AdventureMode } from '@/adventure/AdventureMode';
 export { default as AdventureRun } from '@/adventure/components/AdventureRun';
@@ -25,8 +28,4 @@ export { default as LeaderboardModal } from '@/social/components/LeaderboardModa
 export { default as ReplayTheaterModal } from '@/social/components/ReplayTheaterModal';
 export { default as SharedReplayLandingModal } from '@/social/components/SharedReplayLandingModal';
 export { applyCopiedBuild } from '@/social/copyBuild';
-export { RewardsSummitStudioView } from '@/dev/RewardsSummitStudioView';
-export { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
-export { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
-export { ItemFeedbackModal } from '@/feedback/components/ItemFeedbackModal';
 export { lookupFeedbackItem } from '@/feedback/catalog';

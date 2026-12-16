@@ -43,10 +43,29 @@ const BLOCKED_SUBSTRINGS = [
 const LEET_MAP: Readonly<Record<string, string>> = {
   '0': 'o', '1': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 'a', '5': 's', '$': 's', '7': 't', '8': 'b',
 };
+/** Cyrillic, Greek & extended Latin lookalikes folded to ASCII before moderation & reserved checks. */
+const CONFUSABLE_MAP: Readonly<Record<string, string>> = {
+  '\u0430': 'a', '\u0432': 'b', '\u0441': 'c', '\u0501': 'd', '\u0435': 'e', '\u0451': 'e', '\u0454': 'e',
+  '\u0493': 'f', '\u0261': 'g', '\u04bb': 'h', '\u043d': 'h', '\u0456': 'i', '\u0457': 'i', '\u0458': 'j',
+  '\u043a': 'k', '\u04cf': 'l', '\u043c': 'm', '\u043f': 'n', '\u043e': 'o', '\u0440': 'p', '\u051b': 'q',
+  '\u0433': 'r', '\u0455': 's', '\u0442': 't', '\u0443': 'y', '\u04af': 'y', '\u0475': 'v', '\u051d': 'w',
+  '\u0445': 'x', '\u0437': 'e', '\u044c': 'b', '\u044a': 'b', '\u0438': 'u',
+  '\u03b1': 'a', '\u03b2': 'b', '\u03b5': 'e', '\u03b6': 'z', '\u03b7': 'n', '\u03b9': 'i', '\u03ba': 'k',
+  '\u03bc': 'u', '\u03bd': 'v', '\u03bf': 'o', '\u03c1': 'p', '\u03c2': 's', '\u03c3': 's', '\u03c4': 't',
+  '\u03c5': 'u', '\u03c7': 'x', '\u03c9': 'w',
+  '\u0131': 'i', '\u017f': 's', '\u00f8': 'o', '\u00f0': 'd', '\u00fe': 'p', '\u0142': 'l', '\u0111': 'd',
+  '\u00df': 'ss', '\u00e6': 'ae', '\u0153': 'oe',
+};
 const ADMIN_ROLES = new Set(['admin', 'administrator', 'moderator']);
 const STAFF_ROLES = new Set(['official', 'staff', 'support', 'system', 'team']);
 
-const foldAscii = (raw: string): string => raw.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+export function foldConfusables(raw: string): string {
+  const compat = raw.normalize('NFKC').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let out = '';
+  for (const ch of compat) out += CONFUSABLE_MAP[ch] ?? ch;
+  return out;
+}
+const foldAscii = (raw: string): string => foldConfusables(raw);
 const collapseRepeats = (token: string): string => token.replace(/(.)\1{2,}/g, '$1$1');
 const matchesBlocked = (s: string): boolean =>
   Boolean(s && (WORD_SET.has(s) || WORD_SET.has(collapseRepeats(s)) || WORD_SET.has(s.replace(/(.)\1+/g, '$1'))));
@@ -106,7 +125,9 @@ export function validateUsername(raw: string): UsernameValidationResult {
   const normalized = raw.trim().replace(/\s+/g, ' ');
   if (normalized.length < USERNAME_MIN_LEN) return fail('too_short', `Username must be at least ${USERNAME_MIN_LEN} characters.`);
   if (normalized.length > USERNAME_MAX_LEN) return fail('too_long', `Username must be ${USERNAME_MAX_LEN} characters or fewer.`);
-  if (URL_OR_EMAIL_RE.test(normalized)) return fail('url_or_email', 'Usernames cannot contain links or email addresses.');
+  if (URL_OR_EMAIL_RE.test(normalized) || URL_OR_EMAIL_RE.test(foldAscii(normalized))) {
+    return fail('url_or_email', 'Usernames cannot contain links or email addresses.');
+  }
   if (!ALLOWED_CHARS_RE.test(normalized) || !HAS_ALNUM_RE.test(normalized)) {
     return fail('invalid_chars', "Use letters, numbers, spaces, or _ - . ' only.");
   }
@@ -115,10 +136,17 @@ export function validateUsername(raw: string): UsernameValidationResult {
   return { ok: true, normalized };
 }
 
-export function formatDisambiguatedName(displayName: string, friendCode: string, hasCollision: boolean): string {
+export function formatDisambiguatedName(
+  displayName: string,
+  friendCode: string,
+  hasCollision: boolean,
+  fallbackId?: string,
+): string {
   if (!hasCollision) return displayName;
   const cleanCode = (friendCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  return cleanCode.length < 3 ? displayName : `${displayName} #${cleanCode.slice(0, 3)}`;
+  if (cleanCode.length >= 3) return `${displayName} #${cleanCode.slice(0, 3)}`;
+  const cleanFallback = (fallbackId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(-3);
+  return cleanFallback.length >= 3 ? `${displayName} #${cleanFallback}` : displayName;
 }
 
 export function findCollidingDisplayNames(entries: readonly { displayName: string }[]): Set<string> {

@@ -1,5 +1,5 @@
 import React, { memo, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, BoardConnection } from '@/types';
 import Card from './Card';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
@@ -21,7 +21,22 @@ import { playLinkBurst, playSelect, playSound } from '@/utils/sounds';
 const REWARD_REVEAL_MS = 1500;
 export const BOARD_SLEEPY_IDLE_MS = 25000;
 const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shading'];
-const COLUMNS = 3;
+const DEFAULT_COLUMNS = 3;
+
+/**
+ * Resolve responsive board column count: 3 columns on portrait/tall screens (and on boards with a
+ * 2x2 Giant card whose engine shadows assume 3-column indexing), switching cleanly to 4–5 columns
+ * on short wide landscape viewports (`winW > winH && winH < 540`) so 12–18 card boards stay legible.
+ */
+export const resolveBoardColumns = (
+  cardCount: number,
+  isShortLandscape: boolean,
+  hasGiantCard = false
+): number => {
+  if (!isShortLandscape || hasGiantCard || cardCount <= 9) return DEFAULT_COLUMNS;
+  if (cardCount <= 12 || cardCount === 16) return 4;
+  return 5;
+};
 
 const nowTapMs = () =>
   typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -88,6 +103,8 @@ interface GameBoardProps {
   /** Authoritative card IDs currently queued for replacement by the parent engine (e.g. `run.replacing`). Cards kept on the board outside this list (like Cairn Turtle's stone card) stay visible and immediately clickable. */
   replacingCardIds?: readonly string[];
   suppressAutoCommit?: boolean;
+  /** Optional explicit grid column count override (defaults to responsive 3 / 4–5 in short wide landscape). */
+  columns?: number;
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -101,8 +118,13 @@ const GameBoard: React.FC<GameBoardProps> = ({
   dimmedOpacity = 0.4, slotRef, onSlotLayout, quietRewards = false, effects = true,
   rng, procAccum, triggerCardSlot, triggerClearSelection, disableSleepyIdle = false,
   skipEchoRoll = false, bounty = null, externalMatchedCardIds, replacingCardIds, suppressAutoCommit = false,
+  columns: columnsProp,
 }) => {
   recordComponentRender('GameBoard');
+  const { width: winW, height: winH } = useWindowDimensions();
+  const isShortLandscape = winW > winH && winH > 0 && winH < 540;
+  const hasGiantCard = useMemo(() => cards.some(c => Boolean(c.isGiant || c.giantHostId)), [cards]);
+  const cols = columnsProp ?? resolveBoardColumns(cards.length, isShortLandscape, hasGiantCard);
   const rngRef = useRef(rng);
   rngRef.current = rng;
   const nextRand = useCallback(() => (rngRef.current ? rngRef.current() : Math.random()), []);
@@ -197,16 +219,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   const spaciousSingleBoard = !activeAttributes.includes('number');
   const rows: CardType[][] = [];
-  for (let i = 0; i < cards.length; i += COLUMNS) rows.push(cards.slice(i, i + COLUMNS));
+  for (let i = 0; i < cards.length; i += cols) rows.push(cards.slice(i, i + cols));
 
   const seenCardIdsRef = useRef<Set<string> | null>(null);
   const dealDelays = useMemo(() => {
     const seen = seenCardIdsRef.current;
-    const fresh = cards.map((c, i) => ({ id: c.id, d: Math.floor(i / COLUMNS) + (i % COLUMNS) })).filter(c => !seen || !seen.has(c.id));
+    const fresh = cards.map((c, i) => ({ id: c.id, d: Math.floor(i / cols) + (i % cols) })).filter(c => !seen || !seen.has(c.id));
     const diags = [...new Set(fresh.map(c => c.d))].sort((a, b) => a - b);
     const gap = diags.length > 1 ? Math.min(STAGGER.card, CARD_MOTION.dealSweepMs / (diags.length - 1)) : 0;
     return new Map(fresh.map(c => [c.id, Math.round(diags.indexOf(c.d) * gap)]));
-  }, [cards]);
+  }, [cards, cols]);
   useEffect(() => { seenCardIdsRef.current = new Set(cards.map(c => c.id)); }, [cards]);
 
   useEffect(() => {
@@ -514,7 +536,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   }, []);
   const rowCount = Math.max(1, rows.length);
   const hasMeasuredGrid = gridDims.w > 24 && gridDims.h > 24;
-  const cellW = hasMeasuredGrid ? (gridDims.w - 18 - (COLUMNS - 1) * 9) / COLUMNS : 0;
+  const cellW = hasMeasuredGrid ? (gridDims.w - 18 - (cols - 1) * 9) / cols : 0;
   const cellH = hasMeasuredGrid ? (gridDims.h - 16 - (rowCount - 1) * 9) / rowCount : 0;
   const giantOverlayItems: { card: CardType; boardIndex: number; rowIndex: number; colIndex: number }[] = [];
 
@@ -561,9 +583,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
     <View testID="game-board" nativeID="gameboard-container" style={styles.container}>
       <View nativeID="gameboard-grid" style={styles.board} onLayout={handleGridLayout}>
         {rows.map((row, rowIndex) => (
-          <View key={rowIndex} nativeID={`card-row-${rowIndex}`} style={styles.row}>
+          <View key={rowIndex} nativeID={`card-row-${rowIndex}`} testID={`card-row-${rowIndex}`} style={styles.row}>
             {row.map((card, colIndex) => {
-              const boardIndex = rowIndex * COLUMNS + colIndex;
+              const boardIndex = rowIndex * cols + colIndex;
               if (card.giantHostId) {
                 return (
                   <View
@@ -627,7 +649,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 </View>
               );
             })}
-            {Array.from({ length: COLUMNS - row.length }).map((_, i) => (
+            {Array.from({ length: Math.max(0, cols - row.length) }).map((_, i) => (
               <View key={`empty-${rowIndex}-${i}`} style={styles.cardWrapper} />
             ))}
           </View>
@@ -685,6 +707,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
             gridW={gridDims.w}
             gridH={gridDims.h}
             rowCount={rowCount}
+            columns={cols}
           />
         )}
       </View>

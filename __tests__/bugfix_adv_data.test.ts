@@ -30,20 +30,22 @@ const card = (id: string, shape: Card['shape'], color: Card['color'], number: Ca
 describe('Adventure Data & Persistence bugfix regressions', () => {
   beforeEach(() => { storage.clearAll(); });
 
-  it('[BUG-DATA-01] parryOnboardingCallout fires inside the real mid-bar Perfect Parry zone, not after it closes', () => {
+  it('[BUG-DATA-01] parryOnboardingCallout fires inside the clutch final golden Perfect Parry zone, not before it opens', () => {
     const spec16 = resolveParrySpec(getLevel('1-6'))!;
     const { startPct, endPct } = pickPerfectWindowRange(spec16.windupMs, spec16.perfectWindowMs, 12345, 0);
+    expect(endPct).toBe(1);
     const midMsLeft = Math.round(spec16.windupMs * (1 - (startPct + endPct) / 2));
-    expect(midMsLeft).toBeGreaterThan(spec16.perfectWindowMs);
+    expect(midMsLeft).toBeGreaterThan(0);
+    expect(midMsLeft).toBeLessThanOrEqual(spec16.perfectWindowMs);
 
     const midState: ParryState = { spec: spec16, phase: 'windup', msLeft: midMsLeft, durationMs: spec16.windupMs, perfectStartPct: startPct, perfectEndPct: endPct, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0 };
     const flags = { seenWindup: true, seenPerfect: false, seenCounter: false };
     expect(isInPerfectWindow(midState)).toBe(true);
     expect(parryOnboardingCallout(midState, flags)?.key).toBe(COACH_KEYS.parryFirstPerfect);
 
-    const lateState: ParryState = { ...midState, msLeft: Math.min(spec16.perfectWindowMs - 500, Math.round(spec16.windupMs * (1 - Math.min(0.98, endPct + 0.05)))) };
-    expect(isInPerfectWindow(lateState)).toBe(false);
-    expect(parryOnboardingCallout(lateState, flags)).toBeNull();
+    const earlyState: ParryState = { ...midState, msLeft: Math.round(spec16.windupMs * (1 - Math.max(0.05, startPct - 0.15))) };
+    expect(isInPerfectWindow(earlyState)).toBe(false);
+    expect(parryOnboardingCallout(earlyState, flags)).toBeNull();
   });
 
   it('[BUG-DATA-02] computeLiveGuidance on 1-3 teaches All-Different instead of misdirecting to Rainbow Matches', () => {
@@ -251,23 +253,23 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
 
   it('[BUG-DATA-17] fighter tutorials in mechanics.ts match live PASSIVE_TUNING numbers and avoid diffCount jargon', () => {
     const checks: [keyof typeof MECHANICS, string[]][] = [
-      ['fighter_fire', [`${PASSIVE_TUNING.combo['combo.windowMs'] / 1000} seconds`, `+${PASSIVE_TUNING.combo['combo.perStep']}`, 'every 3 Combo steps']],
-      ['fighter_cairn', ['+10 damage', 'Double its damage', '20% less damage']],
+      ['fighter_fire', ['every 3 Combo steps']],
+      ['fighter_cairn', ['+10 damage', 'Double its damage', '15% less damage']],
       ['fighter_drake', ['8.5s', '+3 (+14 White-Hot)', '×1.08']],
-      ['fighter_raccoon', ['every 3 honest manual matches', '+6 & ×1.15', '×0.80']],
+      ['fighter_raccoon', ['every 2 honest manual matches', '+12 & ×1.35', '×0.90']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],
-      ['fighter_storm', ['7s Storm', '×2 damage', '×4 damage', '×0.75']],
-      ['fighter_hare', ['+2 & +5%']],
+      ['fighter_storm', ['9s Storm', '×2 damage', '×4 damage', '×0.85']],
+      ['fighter_hare', ['+4 & +10%']],
     ];
     for (const [id, needles] of checks) for (const n of needles) expect(MECHANICS[id].body.join(' ')).toContain(n);
-    expect(PASSIVE_TUNING.zoomies['zoomies.empower']).toBe(0);
+    expect('zoomies.empower' in PASSIVE_TUNING.zoomies).toBe(false);
     expect(MECHANICS.fighter_growth.body.join(' ')).not.toContain('+1 Card Power across the board');
     const prismBlob = JSON.stringify(MECHANICS.fighter_prism);
     expect(prismBlob).not.toContain('diffCount');
     expect(prismBlob).toContain('1, then 2, then 3+');
-    expect(prismBlob).toContain('25% less damage');
-    expect(MECHANICS.fighter_hare.coachMark?.text).toContain('+10 & ×1.25');
+    expect(prismBlob).toContain('15% less damage');
+    expect(MECHANICS.fighter_hare.coachMark?.text).toContain('+20 & ×1.50');
   });
 
   it('[BUG-DATA-19] weaponGuide cursed-idol describes lifted Mark chip as ×1.35', () => {

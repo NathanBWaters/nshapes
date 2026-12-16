@@ -1,3 +1,4 @@
+import { runDurableObjectAlarm } from 'cloudflare:test';
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -115,12 +116,19 @@ describe('PBT 4.0 L2 — Real Miniflare SQLite CoopRoom Durable Object Soundness
                 }
                 case 'startFight': {
                   const nodeId = op.useMatchingNode ? (prevSnap.currentNodeId ?? 'a1-r0-c0') : 'mismatched-bogus-node';
+                  const hostConnected = prevSnap.players.some(p => p.role === 'host' && p.connected);
+                  const isLeader = actorInfo.role === 'host' || (!hostConnected && prevSnap.players.find(p => p.connected)?.playerId === actorInfo.playerId);
                   const replies = await actor.syncSend({ type: 'START_FIGHT', nodeId, foeName: 'Starlight Sentinel', bossMaxHp: op.bossMaxHp, timerSec: op.timerSec });
+                  const isRunningSameNode = prevSnap.phase === 'fight' && prevSnap.fight?.outcome === 'active' && prevSnap.fight.nodeId === nodeId;
                   const isZombie =
                     (prevSnap.fight && prevSnap.fight.nodeId === nodeId && prevSnap.fight.outcome !== 'active') ||
                     ((prevSnap.phase === 'reward' || prevSnap.phase === 'defeat' || prevSnap.phase === 'victory') && prevSnap.currentNodeId === nodeId);
                   const allowed = (prevSnap.phase === 'preview' || prevSnap.phase === 'fight') && (prevSnap.currentNodeId === null || nodeId === prevSnap.currentNodeId);
-                  if (!isZombie && !allowed) expect(replies.some(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE'), `${ctx}: illegal START_FIGHT`).toBe(true);
+                  if (!isRunningSameNode && !isZombie && !isLeader) {
+                    expect(replies.some(m => m.type === 'ERROR' && m.code === 'NOT_HOST'), `${ctx}: non-leader START_FIGHT`).toBe(true);
+                  } else if (!isRunningSameNode && !isZombie && !allowed) {
+                    expect(replies.some(m => m.type === 'ERROR' && m.code === 'INVALID_PHASE'), `${ctx}: illegal START_FIGHT`).toBe(true);
+                  }
                   break;
                 }
                 case 'dealDamage': {
@@ -264,8 +272,14 @@ describe('PBT 4.0 L2 — Real Miniflare SQLite CoopRoom Durable Object Soundness
     try {
       await r2.p1.syncSend({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
       expect(playerOf(await getSnap(r2.stub), 'p1')?.caged).toBe(true);
-      const defeatP = r2.p1.waitType('FIGHT_ENDED', m => m.outcome === 'defeat');
+      // Disconnecting the last uncaged ally preserves the 60s reconnect grace window (no 0ms party wipe, #12)
       r2.p2.close();
+      await r2.p1.waitType('PLAYER_PRESENCE', m => m.player.playerId === 'p2' && m.event === 'disconnected');
+      await expectPhase(r2.stub, 'fight');
+      // After grace expires and alarm fires, the fight resolves as defeat
+      await backdatePlayer(r2.stub, 'p2', COOP_RECONNECT_GRACE_MS + 5_000, true);
+      const defeatP = r2.p1.waitType('FIGHT_ENDED', m => m.outcome === 'defeat');
+      await runDurableObjectAlarm(r2.stub);
       await defeatP;
       await expectPhase(r2.stub, 'defeat');
     } finally {

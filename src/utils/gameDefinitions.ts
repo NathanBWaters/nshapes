@@ -1,5 +1,5 @@
-import { BridgeEffectType, BridgeTriggerType, Character, Player, PlayerStats, Weapon, WeaponRarity } from '../types';
-import { DEFAULT_EFFECT_CAPS, STARTING_STATS, getRarityChancesForRound } from './gameConfig';
+import { BridgeEffectType, BridgeTriggerType, Character, PlayerStats, Weapon, WeaponRarity } from '../types';
+import { DEFAULT_EFFECT_CAPS, STARTING_STATS } from './gameConfig';
 
 export { DEFAULT_EFFECT_CAPS };
 
@@ -108,12 +108,7 @@ export const SHARED_WEAPONS: Weapon[] = [
   mkWpn('neural-network', 'Neural Network', 'legendary', 12, 'When you create a connection, 30% chance to create a second random connection.', '30% bonus link', 'The network grows itself.', 'lorc/brainstorm', { bonusConnectionChance: 30 }, { specialEffect: 'neuralNetwork', perLevel: { bonusConnectionChance: 10 }, maxCount: 1 }),
 ];
 
-/** Free-Play-only weapon definitions kept separate from Adventure's Armory catalog. */
-export const FREE_PLAY_ONLY_DEFINITIONS: Weapon[] = [
-  mkWpn('sympathetic-flames', 'Sympathetic Flames', 'rare', 15, 'Cards at connected positions have 2x fire spread chance.', '2x fire on linked', 'Where one burns, all burn.', 'lorc/fire-ring', { linkedFireMultiplier: 2 }, { specialEffect: 'sympatheticFlames' }),
-];
-
-export const WEAPONS: Weapon[] = [...SHARED_WEAPONS, ...FREE_PLAY_ONLY_DEFINITIONS];
+export const WEAPONS: Weapon[] = [...SHARED_WEAPONS];
 
 const LEGACY_TIERS: [string, number][] = [
   ['blast-powder', 2], ['flint-spark', 2], ['mending-charm', 2], ['prismatic-ray', 2], ['echo-stone', 2], ['field-stone', 2],
@@ -164,58 +159,8 @@ export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
   ...Object.fromEntries(Object.entries(LEGACY_WEAPON_IDS).filter(([id, to]) => (to === null ? id.endsWith('-mastery') : id.endsWith('-rare'))).map(([id]) => [id, 'rare' as const])),
 };
 
-export const getPlayerWeaponCount = (weaponName: string, playerWeapons: Weapon[]): number =>
-  playerWeapons.filter(w => w.name === weaponName).length;
-
-export const canObtainWeapon = (weapon: Weapon, playerWeapons: Weapon[]): boolean =>
-  weapon.maxCount === undefined || getPlayerWeaponCount(weapon.name, playerWeapons) < weapon.maxCount;
-
-export const getRandomShopWeapon = (playerWeapons?: Weapon[], round = 5, luck = 0): Weapon => {
-  const roll = Math.random(), chances = getRarityChancesForRound(round), luckMult = Math.pow(1.1, luck);
-  const legendary = Math.min(chances.legendary * luckMult, 0.5), epic = Math.min(chances.epic * luckMult, 0.5);
-  const rarity: WeaponRarity = roll < legendary ? 'legendary' : roll < legendary + epic ? 'epic' : roll < legendary + epic + chances.rare ? 'rare' : 'common';
-
-  let pool = WEAPONS.filter(w => w.rarity === rarity);
-  if (playerWeapons) {
-    pool = pool.filter(w => canObtainWeapon(w, playerWeapons));
-    if (!pool.length) {
-      const any = WEAPONS.filter(w => canObtainWeapon(w, playerWeapons));
-      pool = any.length ? any : WEAPONS.filter(w => w.rarity === rarity);
-    }
-  }
-  if (!pool.length) pool = WEAPONS.filter(w => w.rarity === 'common');
-  if (!pool.length) { console.warn('getRandomShopWeapon: No weapons found for any rarity, using fallback'); return WEAPONS[0]; }
-  return pool[Math.floor(Math.random() * pool.length)];
-};
-
-export const generateShopWeapons = (count: number, playerWeapons?: Weapon[], round = 5, luck = 0): Weapon[] =>
-  Array.from({ length: count }, () => getRandomShopWeapon(playerWeapons, round, luck));
-
-export const getWeaponsByRarity = (rarity: WeaponRarity): Weapon[] => WEAPONS.filter(w => w.rarity === rarity);
 export const getCharacterByName = (name: string): Character | undefined => CHARACTERS.find(c => c.name === name);
 export const getWeaponByName = (name: string): Weapon | undefined => WEAPONS.find(w => w.name === name);
-
-export const initializePlayer = (id: string, username: string, characterName: string): Player => {
-  const character = getCharacterByName(characterName);
-  if (!character) throw new Error(`Character ${characterName} not found`);
-  const weapons = character.startingWeapons.map(name => {
-    const weapon = getWeaponByName(name);
-    if (!weapon) throw new Error(`Starting weapon ${name} not found`);
-    return weapon;
-  });
-  return { id, username, character, stats: { ...DEFAULT_PLAYER_STATS, ...character.baseStats }, weapons };
-};
-
-export const calculatePlayerTotalStats = (player: Player): PlayerStats => {
-  const totalStats: PlayerStats = { ...player.stats, ...(player.stats.effectCaps ? { effectCaps: { ...player.stats.effectCaps } } : {}) };
-  const out = totalStats as unknown as Record<string, number>;
-  for (const weapon of player.weapons) {
-    for (const [key, value] of Object.entries(weapon.effects)) {
-      if (key !== 'effectCaps' && typeof value === 'number' && typeof out[key] === 'number') out[key] += value;
-    }
-  }
-  return totalStats;
-};
 
 export interface BridgeEffectResult { effect: BridgeEffectType; amount?: number; weaponName: string; }
 

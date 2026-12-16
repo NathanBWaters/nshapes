@@ -20,7 +20,7 @@ import { getLevel } from '@/adventure/data/levels';
 import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
 import { createRun } from '@/adventure/engine/run';
 import Camp from '@/adventure/components/Camp';
-import FriendRescueModal, { RESCUE_OFFER_LIMIT } from '@/adventure/components/FriendRescueModal';
+import FriendRescueModal from '@/adventure/components/FriendRescueModal';
 import { PassiveChip } from '@/adventure/components/PassiveChips';
 import { describeLines } from '@/adventure/components/fightReplayText';
 import type { AdventureSave } from '@/adventure/types';
@@ -52,9 +52,8 @@ const INSETS = {
 };
 const wrap = (node: React.ReactElement) => <SafeAreaProvider initialMetrics={INSETS}>{node}</SafeAreaProvider>;
 
-describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
+describe('Complexity-Ordered Friend Rescue Picker', () => {
   it('orders all 14 rescuable fighters from simplest to most complex, starting with Sly Fox, Emperor Penguin, Corgi', () => {
-    expect(RESCUE_OFFER_LIMIT).toBe(3);
     expect(FIGHTER_COMPLEXITY_ORDER).toEqual([
       'Sly Fox',
       'Emperor Penguin',
@@ -80,7 +79,7 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
     expect(sorted.map(f => f.name)).toEqual([...FIGHTER_COMPLEXITY_ORDER]);
   });
 
-  it('FriendRescueModal shows ONLY 3 complexity-ordered fighters at a time and advances to the next tier as friends are freed', () => {
+  it('FriendRescueModal shows ALL locked friends in complexity order and removes rescued friends on subsequent keys', () => {
     const key1 = MAP_KEYS[0];
     const save1 = createSaveBefore('1-5', { leaveKeysReady: true });
     const screen1 = render(
@@ -95,17 +94,17 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
       )
     );
 
-    // Exactly the first 3 complexity-ordered fighters appear
+    // Every locked fighter is selectable in the scrollable picker (no artificial 3-fighter cap)
     expect(screen1.getByTestId('rescue-option-Sly Fox')).toBeTruthy();
     expect(screen1.getByTestId('rescue-option-Emperor Penguin')).toBeTruthy();
     expect(screen1.getByTestId('rescue-option-Corgi')).toBeTruthy();
-    expect(screen1.queryByTestId('rescue-option-Cairn Turtle')).toBeNull();
-    expect(screen1.queryByTestId('rescue-option-Axolotl')).toBeNull();
-    expect(screen1.queryByTestId('rescue-option-March Hare')).toBeNull();
-    expect(screen1.getByText(/next Golden Key reveals more/i)).toBeTruthy();
+    expect(screen1.getByTestId('rescue-option-Cairn Turtle')).toBeTruthy();
+    expect(screen1.getByTestId('rescue-option-Axolotl')).toBeTruthy();
+    expect(screen1.getByTestId('rescue-option-March Hare')).toBeTruthy();
+    expect(screen1.getByText(/Pick any of your \d+ caged friends/i)).toBeTruthy();
     screen1.unmount();
 
-    // After freeing Sly Fox, Key 2 reveals Emperor Penguin, Corgi, and Cairn Turtle (still 3 at a time!)
+    // After freeing Sly Fox, Key 2 omits Sly Fox and still shows all remaining locked friends
     const save2: AdventureSave = {
       ...save1,
       unlockedFighters: [...save1.unlockedFighters, 'Sly Fox'],
@@ -125,10 +124,10 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
     expect(screen2.getByTestId('rescue-option-Emperor Penguin')).toBeTruthy();
     expect(screen2.getByTestId('rescue-option-Corgi')).toBeTruthy();
     expect(screen2.getByTestId('rescue-option-Cairn Turtle')).toBeTruthy();
-    expect(screen2.queryByTestId('rescue-option-Panda')).toBeNull();
+    expect(screen2.getByTestId('rescue-option-Panda')).toBeTruthy();
     screen2.unmount();
 
-    // When only 2 friends remain (Chill Capybara & March Hare), shows those final 2 without "next key reveals more"
+    // When only 2 friends remain (Chill Capybara & March Hare), shows those final 2
     const saveFinal2: AdventureSave = {
       ...save1,
       unlockedFighters: ['Orange Tabby', ...FIGHTER_COMPLEXITY_ORDER.slice(0, 12)],
@@ -146,7 +145,7 @@ describe('Curated 3-Fighter Rescue Tiers & Complexity Ordering', () => {
     );
     expect(screenFinal.getByTestId('rescue-option-Chill Capybara')).toBeTruthy();
     expect(screenFinal.getByTestId('rescue-option-March Hare')).toBeTruthy();
-    expect(screenFinal.getByText(/Pick 1 of your last 2 caged friends/i)).toBeTruthy();
+    expect(screenFinal.getByText(/Pick any of your 2 caged friends/i)).toBeTruthy();
     screenFinal.unmount();
   });
 });
@@ -238,7 +237,7 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
 
   it('gives every fighter a 1-sentence, zero-number plain-English summary and gates full passive text behind Details toggles', () => {
     expect(getFighter('Sly Fox').summary).toBe('Speed Demon: powers up when you make matches quickly.');
-    expect(getPassive('combo').text).toMatch(/^Keep matches within 6s to build Combo/i);
+    expect(getPassive('combo').text).toMatch(/^Keep matches within 6\.5s to build Combo/i);
 
     for (const f of FIGHTERS) {
       // Zero digits, zero math operators, strictly one sentence
@@ -278,7 +277,7 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
     expect(rescue.queryByTestId('rescue-passive-combo')).toBeNull();
     fireEvent.press(rescue.getByTestId('rescue-details-toggle-Sly Fox'));
     expect(rescue.getByTestId('rescue-passive-combo')).toBeTruthy();
-    expect(rescue.getByText(/Keep matches within 6s to build Combo/i)).toBeTruthy();
+    expect(rescue.getByText(/Keep matches within 6\.5s to build Combo/i)).toBeTruthy();
     fireEvent.press(rescue.getByTestId('rescue-details-toggle-Sly Fox'));
     expect(rescue.queryByTestId('rescue-passive-combo')).toBeNull();
     rescue.unmount();
@@ -302,8 +301,8 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
     expect(getFighter('Corgi').blurb).toMatch(/\(\+5 bonus damage\)/i);
     expect(getPassive('fetch').text).toMatch(/\(\+5 bonus damage\)/i);
 
-    expect(getFighter('Sleepy Sloth').blurb).toMatch(/9\.5s/i);
-    expect(getPassive('coiled_ambush').text).toMatch(/9\.5s/i);
+    expect(getFighter('Sleepy Sloth').blurb).toMatch(/7\.5s/i);
+    expect(getPassive('coiled_ambush').text).toMatch(/7\.5s/i);
 
     expect(getFighter('Axolotl').blurb).toMatch(/golden sweet spot/i);
     expect(getPassive('tidal_counter').text).toMatch(/golden sweet spot/i);
@@ -328,9 +327,9 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
   it('keeps Rescue Key #1 descriptions kid-friendly for World 1 untimed fights (Emperor Penguin & Corgi)', () => {
     const penguin = getFighter('Emperor Penguin');
     const deepFreeze = getPassive('deep_freeze');
-    expect(penguin.blurb).toMatch(/slow enemies.*freeze timers in timed fights/i);
+    expect(penguin.blurb).toMatch(/slow enemies.*freeze timers.*in timed fights/i);
     expect(penguin.blurb).not.toMatch(/freeze the clock/i);
-    expect(deepFreeze.text).toMatch(/slows enemies.*freezes timers in timed fights/i);
+    expect(deepFreeze.text).toMatch(/slows enemies.*freezes timers.*in timed fights/i);
     expect(deepFreeze.text).not.toMatch(/freezes the clock/i);
 
     const corgi = getFighter('Corgi');

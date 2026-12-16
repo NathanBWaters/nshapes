@@ -129,12 +129,12 @@ const SpireEndScreen: React.FC<Props> = ({
   const crestScale = useSharedValue(motionReduced ? 1 : victory ? SCALE.slam : 0.78);
   const crestY = useSharedValue(motionReduced ? 0 : victory ? -12 : -6);
   const crestOp = useSharedValue(motionReduced ? 1 : 0.35);
-  const barFill = useSharedValue(motionReduced ? rating.percentile / 100 : 0);
+  const barFill = useSharedValue(motionReduced ? rating.tierProgress / 100 : 0);
 
   useEffect(() => {
     if (SPIRE_MOTION_INSTANT) return;
     if (reduced) {
-      crestScale.value = 1; crestY.value = 0; crestOp.value = 1; barFill.value = rating.percentile / 100;
+      crestScale.value = 1; crestY.value = 0; crestOp.value = 1; barFill.value = rating.tierProgress / 100;
       return;
     }
     crestOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
@@ -143,13 +143,13 @@ const SpireEndScreen: React.FC<Props> = ({
       withTiming(victory ? 0.92 : 1.04, { duration: MS.quick, easing: victory ? EASE.impact : EASE.enter }),
       withSpring(1, victory ? SPRING.playful : SPRING.heavy),
     );
-    barFill.value = withDelay(MS.quick, withTiming(rating.percentile / 100, { duration: MS.panel + MS.feedback, easing: EASE.enterSoft }));
+    barFill.value = withDelay(MS.quick, withTiming(rating.tierProgress / 100, { duration: MS.panel + MS.feedback, easing: EASE.enterSoft }));
     const cheerTimer = setTimeout(() => { if (victory) setHeroReactionId(1); }, MS.feedback);
     return () => {
       clearTimeout(cheerTimer);
       cancelAnimation(crestScale); cancelAnimation(crestY); cancelAnimation(crestOp); cancelAnimation(barFill);
     };
-  }, [victory, reduced, rating.percentile, crestScale, crestY, crestOp, barFill]);
+  }, [victory, reduced, rating.tierProgress, crestScale, crestY, crestOp, barFill]);
 
   const crestAnim = useAnimatedStyle(() => ({ opacity: crestOp.value, transform: [{ translateY: crestY.value }, { scale: crestScale.value }] }));
   const barAnim = useAnimatedStyle(() => {
@@ -352,7 +352,7 @@ const SpireEndScreen: React.FC<Props> = ({
         <BattleResultsSocialBar
           onShare={handleCopyShare}
           onSaveVideo={handleSaveVideo}
-          videoLabel={canCaptureVideo ? 'Save Clip' : 'Highlight Reel'}
+          videoLabel={canCaptureVideo ? 'Save Clip' : 'Fight Clip'}
           onOpenLeaderboard={onOpenLeaderboard}
           leaderboardLabel={socialResult?.ranks.friends.dpm ? `Friends #${socialResult.ranks.friends.dpm}` : 'Leaderboard'}
           shareNote={shareNote}
@@ -427,7 +427,7 @@ const SpireEndScreen: React.FC<Props> = ({
               ))}
             </View>
             <View style={st.recapCtaRow}>
-              <StitchedButton testID="spire-open-highlight-reel" variant="gold" size="sm" fullWidth icon="delapouite/theater" label="Highlight Reel" accessibilityLabel="Watch Summit Highlight Reel" onPress={() => { sfx('confirm'); setShowGroupPhoto(false); setShowSummitReel(true); }} style={st.flexReelBtn} />
+              <StitchedButton testID="spire-open-highlight-reel" variant="gold" size="sm" fullWidth icon="delapouite/theater" label="Summit Reel" accessibilityLabel="Watch Summit Highlight Reel" onPress={() => { sfx('confirm'); setShowGroupPhoto(false); setShowSummitReel(true); }} style={st.flexReelBtn} />
               <StitchedButton testID="spire-open-group-photo" variant="teal" size="sm" fullWidth icon="delapouite/sparkles" label="Crew Photo" accessibilityLabel="Open Summit Crew Photo Studio" onPress={() => { sfx('confirm'); setShowSummitReel(false); setShowGroupPhoto(true); }} style={spireUiStyles.flexOne} />
             </View>
           </PaperSurface>
@@ -440,7 +440,11 @@ const SpireEndScreen: React.FC<Props> = ({
               {run.isDaily && run.dailyDate && <Text style={st.dailyTag}>DAILY · {run.dailyDate}</Text>}
             </View>
             <SpireCountUp target={rating.rating} delayMs={MS.quick + OVERLAP.primaryMs} ticks={10} prefix="Summit Rating " style={st.ratingValue} />
-            <Text style={st.ratingPercentile}>Outscored ~{rating.percentile}% of climbers</Text>
+            <Text style={st.ratingPercentile} testID="spire-end-rating-tier-summary">
+              {rating.tierProgress >= 100
+                ? 'Starfall Apex Tier Achieved!'
+                : `${rating.tierName} Tier · ${rating.tierProgress}% toward Starfall Apex`}
+            </Text>
             <View style={st.ratingTrack} onLayout={e => setBarW(Math.floor(e.nativeEvent.layout.width))}><Animated.View style={[st.ratingFill, barAnim]} /></View>
             <View style={st.breakdownRow}>
               <Text style={st.breakdownChip}>Floors +{rating.floorPoints}</Text>

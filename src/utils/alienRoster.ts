@@ -305,7 +305,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = ROSTER_ROWS.map(
         ? 'practice'
         : levelId
           ? 'adventure'
-          : 'freeplay_only';
+          : 'summit_pool';
     return {
       slug,
       legacyKey,
@@ -393,6 +393,11 @@ export function resolveAlienSlug(nameOrSlug: string | null | undefined): string 
 export function isFinaleBossSlug(value: string | null | undefined): value is FinaleBossSlug {
   return value === 'all-the-brains' || value === 'nebula-tri-hydra' || value === 'chrono-architect-zero';
 }
+
+/** 12 extra non-campaign Cerebrum Armada aliens reserved for the Starfall Summit enemy pool. */
+export const SUMMIT_BONUS_ALIENS: readonly AlienRosterEntry[] = ALIEN_ROSTER.filter(
+  e => e.modeScope === 'summit_pool'
+);
 
 /** Resolve a FinaleBossProfile from a slug, alienName, or legacyKey (e.g. "The Hydra"). */
 export function getFinaleBossProfile(nameOrSlug: string | null | undefined): FinaleBossProfile | undefined {

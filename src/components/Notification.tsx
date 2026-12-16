@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, w
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { EASE, MS, STAYS, exitMs, reducedMs } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 
 interface NotificationProps {
   message: string; type: 'success' | 'error' | 'info' | 'warning'; onClose: () => void; duration?: number;
@@ -11,6 +12,7 @@ interface NotificationProps {
 
 const Notification: React.FC<NotificationProps> = ({ message, type, onClose, duration = 2600 }) => {
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const opacity = useSharedValue(0);
   const translateY = useSharedValue(reduced ? 0 : 10);
   const onCloseRef = useRef(onClose);
@@ -44,8 +46,13 @@ const Notification: React.FC<NotificationProps> = ({ message, type, onClose, dur
 
   const animStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ translateY: translateY.value }] }));
   return (
-    <Animated.View pointerEvents="none" style={[styles.container, styles[type] ?? styles.info, animStyle]}>
-      <Text style={styles.text}>{message}</Text>
+    <Animated.View
+      pointerEvents="none"
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={[styles.container, styles[type] ?? styles.info, animStyle]}
+    >
+      <Text style={[styles.text, { fontSize: scaleText(13, textScale) }]}>{message}</Text>
     </Animated.View>
   );
 };
@@ -57,9 +64,9 @@ const styles = StyleSheet.create({
     shadowColor: COLORS.deepOnyx, shadowOffset: { width: 2, height: 2 }, shadowOpacity: 0.2, shadowRadius: 0, elevation: 4,
   },
   text: { color: COLORS.canvasWhite, fontSize: 13, fontWeight: '700', textAlign: 'center', letterSpacing: 0.2 },
-  success: { backgroundColor: COLORS.logicTeal },
-  error: { backgroundColor: COLORS.impactRed },
-  warning: { backgroundColor: COLORS.impactOrange },
+  success: { backgroundColor: COLORS.tealSurface },
+  error: { backgroundColor: COLORS.redSurface },
+  warning: { backgroundColor: COLORS.orangeSurface },
   info: { backgroundColor: COLORS.slateCharcoal },
 });
 

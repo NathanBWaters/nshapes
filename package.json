@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.410",
+  "version": "0.1.411",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -115,7 +115,6 @@
     "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-audio-api": "^1.0.1",
-    "react-native-copilot": "^3.3.3",
     "react-native-mmkv": "^4.1.0",
     "react-native-nitro-modules": "0.32.0",
     "react-native-reanimated": "~4.1.1",
@@ -123,9 +122,7 @@
     "react-native-screens": "~4.16.0",
     "react-native-svg": "15.12.1",
     "react-native-web": "^0.21.2",
-    "react-native-worklets": "0.5.1",
-    "three": "^0.187.0",
-    "uuid": "^9.0.0"
+    "react-native-worklets": "0.5.1"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -134,8 +131,6 @@
     "@testing-library/react-native": "^13.3.3",
     "@types/jest": "29.5.14",
     "@types/react": "~19.1.10",
-    "@types/three": "^0.187.0",
-    "@types/uuid": "^9.0.3",
     "babel-preset-expo": "~54.0.12",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~10.0.0",

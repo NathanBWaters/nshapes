@@ -23,9 +23,13 @@ export interface CardColorTriplet { readonly red: string; readonly green: string
 const UNIVERSAL_LIGHT: CardColorTriplet = { red: '#DF5A00', green: '#007ED9', purple: '#940E65' };
 const UNIVERSAL_DARK: CardColorTriplet = { red: '#FFAC24', green: '#7CE4FF', purple: '#E6459E' };
 
+/** Distinct Okabe-Ito-inspired high-contrast palette for Colorblind Mode (>=4.5:1 on white, Viénot >=105 across P/D/T). */
+const COLORBLIND_LIGHT: CardColorTriplet = { red: '#C94B00', green: '#0072B2', purple: '#6E084B' };
+const COLORBLIND_DARK: CardColorTriplet = { red: '#FFB51A', green: '#90EEFF', purple: '#EC4AA3' };
+
 export const CARD_PALETTES = {
   standard: { light: UNIVERSAL_LIGHT, dark: UNIVERSAL_DARK },
-  colorblind: { light: UNIVERSAL_LIGHT, dark: UNIVERSAL_DARK },
+  colorblind: { light: COLORBLIND_LIGHT, dark: COLORBLIND_DARK },
 } as const;
 
 export const COLORBLIND_COLOR_CODES: Readonly<Record<Color, 'O' | 'B' | 'P'>> = { red: 'O', green: 'B', purple: 'P' };

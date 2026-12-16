@@ -22,6 +22,10 @@ export interface CoopWsUrlParams {
   joinOnly?: boolean;
 }
 
+const TRUSTED_PROD_HOSTS = new Set(['api.trioevo.com', 'trioevo.com', 'www.trioevo.com']);
+const DEV_LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const defaultAllowDevLocal = (): boolean => typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
+
 /** Normalize any `http(s)://` or `ws(s)://` URL into matching HTTP + WS base origins. */
 export function normalizeCoopServerBase(rawUrl: string): { httpBaseUrl: string; wsBaseUrl: string } | null {
   const trimmed = rawUrl.trim();
@@ -41,7 +45,7 @@ export function normalizeCoopServerBase(rawUrl: string): { httpBaseUrl: string; 
     if (!isSecure && rawScheme !== 'http:' && rawScheme !== 'ws:') return null;
 
     const parsed = new URL(candidate.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://'));
-    if (!parsed.host) return null;
+    if (!parsed.host || parsed.username || parsed.password) return null;
 
     const cleanPath = parsed.pathname.replace(/\/+$/, '');
     return {
@@ -53,8 +57,25 @@ export function normalizeCoopServerBase(rawUrl: string): { httpBaseUrl: string; 
   }
 }
 
-/** Read `?coopServer=...` from the current browser URL when running on Web. */
-export function readCoopServerFromQuery(search?: string): string | null {
+/** Strict origin allowlist for untrusted URL query params (`?coopServer=`, `?directorRenderer=`, `?clipRenderer=`). */
+export function isTrustedCoopServerOrigin(rawUrl: string, allowDevLocal = defaultAllowDevLocal()): boolean {
+  const normalized = normalizeCoopServerBase(rawUrl);
+  if (!normalized) return false;
+  try {
+    const parsed = new URL(normalized.httpBaseUrl);
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    const isProdHost = TRUSTED_PROD_HOSTS.has(host) || (host.endsWith('.trioevo.com') && host.length > '.trioevo.com'.length);
+    if (isProdHost) return parsed.protocol === 'https:';
+    if (allowDevLocal && DEV_LOCAL_HOSTS.has(host)) return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Read allowlisted `?coopServer=...` from the current browser URL when running on Web. */
+export function readCoopServerFromQuery(search?: string, allowDevLocal = defaultAllowDevLocal()): string | null {
   const rawSearch =
     typeof search === 'string'
       ? search
@@ -66,17 +87,19 @@ export function readCoopServerFromQuery(search?: string): string | null {
     const value = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch)
       .get('coopServer')
       ?.trim();
-    return value || null;
+    if (!value || !isTrustedCoopServerOrigin(value, allowDevLocal)) return null;
+    return value;
   } catch {
     return null;
   }
 }
 
-/** Resolve Co-Op server URLs in priority order: explicit -> query -> env -> production default. */
+/** Resolve Co-Op server URLs in priority order: explicit -> allowlisted query -> env -> production default. */
 export function resolveCoopServerConfig(options?: {
   explicitServerUrl?: string;
   querySearch?: string;
   envUrl?: string;
+  allowDevLocal?: boolean;
 }): CoopServerConfig {
   const envUrl =
     typeof options?.envUrl === 'string'
@@ -87,7 +110,7 @@ export function resolveCoopServerConfig(options?: {
 
   const candidates: readonly [string | null | undefined, CoopServerConfigSource][] = [
     [options?.explicitServerUrl?.trim(), 'explicit'],
-    [readCoopServerFromQuery(options?.querySearch), 'query'],
+    [readCoopServerFromQuery(options?.querySearch, options?.allowDevLocal), 'query'],
     [envUrl, 'env'],
   ];
 

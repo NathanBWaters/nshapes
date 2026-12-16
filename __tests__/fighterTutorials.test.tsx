@@ -10,6 +10,7 @@ import AdventureMode from '@/adventure/AdventureMode';
 import AdventureRun from '@/adventure/components/AdventureRun';
 import { CARD_MOTION } from '@/components/CardMotion';
 import { FIGHTERS } from '@/adventure/data/fighters';
+import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import {
   FIGHTER_TUTORIALS,
   advanceFighterTutorialTracker,
@@ -362,9 +363,9 @@ describe('Fighter Mechanics Tutorials — Adventure Mode UI flows', () => {
       });
     };
 
-    // Turtle Spot starts visible on the board at +10
+    // Turtle Spot starts visible on the board at PASSIVE_TUNING startDamage
     expect(screen.getByTestId('turtle-spot-badge')).toBeTruthy();
-    expect(screen.getByText('+10')).toBeTruthy();
+    expect(screen.getByText(`+${PASSIVE_TUNING.living_monument['cairn.startDamage']}`)).toBeTruthy();
     expect(screen.getByText('STEP 1/3')).toBeTruthy();
 
     let sawStep2 = false;

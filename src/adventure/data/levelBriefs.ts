@@ -131,7 +131,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     headline: 'Gold Coin Cards',
     sentence: 'Bling-Digger dusts a random card in gold worth +2 bonus coins, rewarding clean matches that scoop them all up.',
     visual: 'gold_card',
-    badgeText: '+2¢',
+    badgeText: '+2',
   },
   '1-9': {
     headline: 'Time Bombs',
@@ -225,7 +225,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     headline: 'Coin Rush',
     sentence: 'Bonus coins rain down across three quick alien bazaar waves aboard the Galaxy Noggin, making this the best spot to fund Camp upgrades.',
     visual: 'coin_rush',
-    badgeText: '+¢',
+    badgeText: 'COINS',
   },
   '3-5': {
     headline: 'Surge Burst',
@@ -379,9 +379,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ SIDE BRANCHES — FIGHTER TRIALS & ELITES ════════════════════
   '1-5F': {
     headline: 'Sly Fox: Combo',
-    sentence: "Chain matches within 6 seconds to build Sly Fox's Combo and trigger Hot Streak every 3 steps while Pounce-Bloop watches for a 45s stall.",
+    sentence: "Chain matches within 6.5 seconds to build Sly Fox's Combo and trigger Hot Streak every 3 steps while Pounce-Bloop watches for a 45s stall.",
     visual: 'fighter_trial',
-    badgeText: '6s COMBO',
+    badgeText: '6.5s COMBO',
   },
   '2-5C': {
     headline: 'Corgi: Fetch & Zoomies',
@@ -397,7 +397,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '2-9P': {
     headline: 'Penguin: Deep Freeze',
-    sentence: "Fire Rainbow Matches to freeze Chrono-Swoop's 35%-faster clock for 1.5 seconds and line up Emperor Penguin's Patience bonus.",
+    sentence: "Fire Rainbow Matches to freeze Chrono-Swoop's 35%-faster clock for 2.5 seconds and line up Emperor Penguin's Patience bonus.",
     visual: 'fighter_trial',
     badgeText: 'FREEZE',
   },
@@ -478,8 +478,8 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   attr_number: { visual: 'trio_number' },
   rainbow: { visual: 'trio_rainbow' },
   big_hits: { visual: 'big_hits', badgeText: '300+' },
-  golden_mole: { visual: 'gold_card', badgeText: '+2¢' },
-  coins: { visual: 'gold_card', badgeText: '+3¢' },
+  golden_mole: { visual: 'gold_card', badgeText: '+2' },
+  coins: { visual: 'gold_card', badgeText: '+3' },
   time_bombs: { visual: 'bomb', badgeText: '20s' },
   triple_card: { visual: 'armor', badgeText: '3 HITS' },
   timer: { visual: 'timer', badgeText: 'CLOCK' },
@@ -496,7 +496,7 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   charm_slots: { visual: 'sabotage', badgeText: '⅓' },
   sabotage: { visual: 'sabotage', badgeText: '⅓' },
   waves: { visual: 'waves', badgeText: '3 WAVES' },
-  coin_rush: { visual: 'coin_rush', badgeText: '+¢' },
+  coin_rush: { visual: 'coin_rush', badgeText: 'COINS' },
   dam_breaker: { visual: 'trio_shading', badgeText: '×2' },
   high_stakes: { visual: 'double_damage', badgeText: '2×' },
   card_removal: { visual: 'vanish', badgeText: '-1/20s' },

@@ -1,6 +1,6 @@
 /**
  * Difficulty Relief ("Friendly Tailwind"), World 3–5 Loss-Streak Stuck Nudge,
- * Pre-1-8 Hidden Purse & Retreat Coin Retention.
+ * Pre-1-3 Hidden Purse & Retreat Coin Retention.
  *
  * Pure data & helper functions consumed by progress.ts, save.ts, LevelPreview.tsx,
  * AdventureMode.tsx, AdventureRun.tsx, coach.ts, fightEvent.ts, and engine/run.ts.
@@ -47,13 +47,13 @@ export const RETREAT_COIN_MIN_SETS = 5;
 /** Share of earned fight coins retained when retreating after ≥ RETREAT_COIN_MIN_SETS. */
 export const RETREAT_COIN_RETENTION = 0.5;
 
-// ─── Pre-1-8 Hidden Purse (Progress Feel Before Coin Drops Unlock) ───────────
+// ─── Pre-1-3 Hidden Purse (Progress Feel Before Coin Drops Unlock) ───────────
 
-/** Coins quietly banked per pre-1-8 defeat (scales gently from 5 to 10 coins with progress). */
+/** Coins quietly banked per pre-1-3 defeat (scales gently from 5 to 10 coins with progress). */
 export const HIDDEN_PURSE_MIN_COINS = 5;
 export const HIDDEN_PURSE_MAX_COINS = 10;
 
-/** Compute how many coins a pre-1-8 defeat quietly tucks into the hidden purse (5–10 coins). */
+/** Compute how many coins a pre-1-3 defeat quietly tucks into the hidden purse (5–10 coins). */
 export const computeHiddenPurseDeposit = (matchesMade: number, foeHpPctRemaining: number): number => {
   const safeHpPct = Number.isFinite(foeHpPctRemaining) ? foeHpPctRemaining : 1;
   const safeMatches = Number.isFinite(matchesMade) ? matchesMade : 0;

@@ -144,6 +144,70 @@
       font-size: 13px;
       color: var(--muted);
     }
+    .report-card {
+      border-color: #B91C1C;
+      background: #FFFDFB;
+    }
+    .report-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .field input,
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--ink);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .field textarea {
+      min-height: 76px;
+      resize: vertical;
+    }
+    .btn-report {
+      background: #B91C1C;
+      color: #FFFFFF;
+      cursor: pointer;
+    }
+    .btn-report:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .report-status {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      display: none;
+    }
+    .report-status.ok {
+      display: block;
+      background: #ECFDF5;
+      border: 1.5px solid #059669;
+      color: #065F46;
+    }
+    .report-status.err {
+      display: block;
+      background: #FEF2F2;
+      border: 1.5px solid #DC2626;
+      color: #991B1B;
+    }
     footer {
       max-width: 780px;
       margin: 0 auto 40px;
@@ -185,6 +249,53 @@
         (<code>TRIO-...</code>), and include the version shown at the bottom of Settings along with
         your device model and iOS/Android version.
       </div>
+    </section>
+
+    <section class="card report-card" id="report-section">
+      <h2>Report an Inappropriate Leaderboard Name or Replay</h2>
+      <p>
+        Spot an offensive username, suspicious score, or inappropriate leaderboard entry? Submit a
+        moderation report directly to our review queue below (if you came here from the in-app
+        <strong>Report &amp; Hide</strong> button, the player details are pre-filled for you).
+      </p>
+      <form id="ugc-report-form" novalidate>
+        <div class="report-grid">
+          <div class="field">
+            <label for="report-reason">Report Reason</label>
+            <select id="report-reason" name="reason">
+              <option value="leaderboard_name">Inappropriate Display Name</option>
+              <option value="harassment">Harassment / Abuse</option>
+              <option value="cheating">Suspicious / Impossible Score</option>
+              <option value="other">Other Safety Issue</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="report-player-id">Player ID</label>
+            <input id="report-player-id" name="targetPlayerId" type="text" maxlength="64" placeholder="e.g. p_abc123..." required />
+          </div>
+          <div class="field">
+            <label for="report-display-name">Display Name (optional)</label>
+            <input id="report-display-name" name="targetDisplayName" type="text" maxlength="40" placeholder="Shown leaderboard name" />
+          </div>
+          <div class="field">
+            <label for="report-replay-id">Replay ID (optional)</label>
+            <input id="report-replay-id" name="replayId" type="text" maxlength="24" placeholder="e.g. R-..." />
+          </div>
+          <div class="field">
+            <label for="report-scope">Leaderboard Scope (optional)</label>
+            <input id="report-scope" name="scope" type="text" maxlength="48" placeholder="e.g. adventure:1-1" />
+          </div>
+        </div>
+        <div class="field" style="margin-bottom: 12px;">
+          <label for="report-details">Additional Details (optional)</label>
+          <textarea id="report-details" name="details" maxlength="400" placeholder="Anything else our moderation team should know..."></textarea>
+        </div>
+        <div class="actions" style="margin-top: 8px;">
+          <button id="report-submit-btn" class="btn btn-report" type="submit">Submit Moderation Report</button>
+          <a id="report-email-fallback" class="btn btn-guide" href="mailto:nathan@trioevo.com?subject=TrioEvo%20Moderation%20Report">Email Report Instead</a>
+        </div>
+        <div id="report-status" class="report-status" role="status" aria-live="polite"></div>
+      </form>
     </section>
 
     <section class="card">
@@ -276,9 +387,10 @@
       <p>
         Open <strong>Ranks</strong> from the Main Menu and tap the <strong>Hide / Report</strong>
         control on any leaderboard entry. Hiding immediately removes that player from your
-        leaderboards on your device (you can manage or unhide blocked players anytime inside
-        <strong>Ranks &rarr; Friends</strong>), and reporting opens this Support page so you can
-        flag the display name or Friend Code via GitHub Issues or Discord for removal.
+        leaderboards and blocks friend requests from them (you can manage or unhide blocked players
+        anytime inside <strong>Ranks &rarr; Friends</strong>), and reporting logs the entry directly
+        in our moderation queue and opens the <a class="inline" href="#report-section">Report Form</a>
+        above if you want to add extra details.
       </p>
 
       <h3>How do I opt out of Gameplay Analytics or request data deletion?</h3>
@@ -314,5 +426,118 @@
       <a class="inline" href="/">Play on Web</a>
     </span>
   </footer>
+
+  <script>
+    (function () {
+      var REPORT_ENDPOINT = 'https://api.trioevo.com/social/report';
+      var params = new URLSearchParams(window.location.search);
+      var form = document.getElementById('ugc-report-form');
+      var section = document.getElementById('report-section');
+      var reasonEl = document.getElementById('report-reason');
+      var playerIdEl = document.getElementById('report-player-id');
+      var displayNameEl = document.getElementById('report-display-name');
+      var replayIdEl = document.getElementById('report-replay-id');
+      var scopeEl = document.getElementById('report-scope');
+      var detailsEl = document.getElementById('report-details');
+      var submitBtn = document.getElementById('report-submit-btn');
+      var emailFallback = document.getElementById('report-email-fallback');
+      var statusEl = document.getElementById('report-status');
+      if (!form || !playerIdEl || !statusEl) return;
+
+      var qReport = (params.get('report') || '').trim();
+      var qPlayerId = (params.get('playerId') || '').trim().slice(0, 64);
+      var qDisplayName = (params.get('displayName') || '').trim().slice(0, 40);
+      var qReplayId = (params.get('replayId') || '').trim().slice(0, 24);
+      var qScope = (params.get('scope') || '').trim().slice(0, 48);
+
+      if (qReport && reasonEl) {
+        for (var i = 0; i < reasonEl.options.length; i++) {
+          if (reasonEl.options[i].value === qReport) {
+            reasonEl.value = qReport;
+            break;
+          }
+        }
+      }
+      if (qPlayerId) playerIdEl.value = qPlayerId;
+      if (qDisplayName && displayNameEl) displayNameEl.value = qDisplayName;
+      if (qReplayId && replayIdEl) replayIdEl.value = qReplayId;
+      if (qScope && scopeEl) scopeEl.value = qScope;
+
+      function updateEmailHref() {
+        if (!emailFallback) return;
+        var lines = [
+          'Reason: ' + (reasonEl ? reasonEl.value : 'leaderboard_name'),
+          'Player ID: ' + (playerIdEl.value || '').trim(),
+          'Display Name: ' + (displayNameEl ? displayNameEl.value.trim() : ''),
+          'Replay ID: ' + (replayIdEl ? replayIdEl.value.trim() : ''),
+          'Scope: ' + (scopeEl ? scopeEl.value.trim() : ''),
+          'Details: ' + (detailsEl ? detailsEl.value.trim() : ''),
+        ];
+        emailFallback.href =
+          'mailto:nathan@trioevo.com?subject=' +
+          encodeURIComponent('TrioEvo Moderation Report') +
+          '&body=' +
+          encodeURIComponent(lines.join('\n'));
+      }
+      updateEmailHref();
+      form.addEventListener('input', updateEmailHref);
+
+      if (qReport || qPlayerId) {
+        if (section && typeof section.scrollIntoView === 'function') {
+          section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+
+      function showStatus(ok, message) {
+        statusEl.className = 'report-status ' + (ok ? 'ok' : 'err');
+        statusEl.textContent = message;
+      }
+
+      form.addEventListener('submit', function (evt) {
+        evt.preventDefault();
+        var targetPlayerId = playerIdEl.value.trim();
+        var replayId = replayIdEl ? replayIdEl.value.trim() : '';
+        if (!targetPlayerId && !replayId) {
+          showStatus(false, 'Please provide a Player ID or Replay ID so our team can locate the entry.');
+          return;
+        }
+        submitBtn.disabled = true;
+        showStatus(true, 'Submitting report...');
+        var payload = {
+          reason: reasonEl ? reasonEl.value : 'leaderboard_name',
+          targetPlayerId: targetPlayerId || undefined,
+          targetDisplayName: displayNameEl && displayNameEl.value.trim() ? displayNameEl.value.trim() : undefined,
+          replayId: replayId || undefined,
+          scope: scopeEl && scopeEl.value.trim() ? scopeEl.value.trim() : undefined,
+          details: detailsEl && detailsEl.value.trim() ? detailsEl.value.trim() : undefined,
+        };
+        fetch(REPORT_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+          .then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (data) {
+              if (!res.ok) {
+                throw new Error((data && data.error) || ('Request failed (HTTP ' + res.status + ')'));
+              }
+              var id = data && data.reportId ? ' (Reference: ' + data.reportId + ')' : '';
+              showStatus(true, 'Thank you! Your moderation report has been received for review' + id + '.');
+            });
+          })
+          .catch(function (err) {
+            showStatus(
+              false,
+              'Could not reach the report service right now (' +
+                (err && err.message ? err.message : 'network error') +
+                '). You can use "Email Report Instead" above to send it directly.',
+            );
+          })
+          .finally(function () {
+            submitBtn.disabled = false;
+          });
+      });
+    })();
+  </script>
 </body>
 </html>

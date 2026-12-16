@@ -19,6 +19,7 @@ import {
 } from '@/coop/useCoopRoomSession';
 import { createRng, randomSeed } from '@/adventure/engine/rng';
 import type { WardrobeLoadout } from '@/rig/types';
+import { useSocialProfile } from '@/social/profile';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { extractFloorHighlight, mergeClimbHighlights, toCoopHighlightStats } from '../engine/summitRecap';
 import { clampCoopPartySize, isCoopPartySize, spireEncounterLoadout, spireEncounterToLevel } from '../engine/bridge';
@@ -29,7 +30,7 @@ import {
 } from '../engine/coopHelpers';
 import { generateActMap, reachableNodeIds } from '../engine/mapGen';
 import {
-  cancelSpirePreview, computeSummitInterest, createSpireRun, finishSpireRewards,
+  cancelSpirePreview, computeSummitInterest, createSpireRun, enterEndlessSpire, finishSpireRewards,
   leaveCampfire, leaveEvent, leaveShop, leaveTreasure, rollEvolutionOptions,
   rollSynergyWeapons, selectSpireNode, startSpireEncounter,
 } from '../engine/runState';
@@ -303,6 +304,9 @@ function resolveLocalPhaseExit(cur: SpireRun, targetPhase: CoopPhase): { next: S
     const fin = finishSpireRewards(cur);
     return { next: targetPhase === 'victory' ? { ...fin, phase: 'victory' } : fin, fromReward: true };
   }
+  if (cur.phase === 'victory' && targetPhase === 'map') {
+    return { next: enterEndlessSpire(cur) };
+  }
   if (targetPhase === 'map') {
     if (cur.phase === 'preview') return { next: cancelSpirePreview(cur) };
     if (cur.phase === 'shop') return { next: leaveShop(cur) };
@@ -343,6 +347,7 @@ export interface UseCoopSummitOptions {
   initialCoopCode?: string;
   initialCoopServer?: string;
   selectedFighter: CharacterName;
+  playerName?: string;
   ascension: number;
   seed: number;
   run: SpireRun | null;
@@ -376,6 +381,7 @@ export interface UseCoopSummitResult {
   updateAscension: (ascension: number) => void;
   toggleLobbyReady: () => void;
   startDuoClimb: () => void;
+  enterEndless: () => void;
   voteMapNode: (nodeId: string) => void;
   cancelPreview: () => void;
   markPhaseReady: (nextPhase?: CoopPhase, opts?: { act?: number; floor?: number }) => void;
@@ -397,10 +403,11 @@ export interface UseCoopSummitResult {
 }
 
 export const useCoopSummit = ({
-  initialCoopServer, selectedFighter, ascension, seed, run, inSetup, onSetCoopRun,
+  initialCoopServer, selectedFighter, playerName, ascension, seed, run, inSetup, onSetCoopRun,
   clientFactory = loadDefaultCoopClient,
 }: UseCoopSummitOptions): UseCoopSummitResult => {
   const core = useCoopRoomSessionCore();
+  const socialProfile = useSocialProfile();
   const {
     clientRef, snapshot, snapshotRef, setSnapshot, clientStatus, setClientStatus,
     creating, setCreating, errorMessage, setErrorMessage, roomCode, setRoomCode,
@@ -414,6 +421,12 @@ export const useCoopSummit = ({
   const inSetupRef = useRef<boolean>(inSetup); inSetupRef.current = inSetup;
   const onSetCoopRunRef = useRef(onSetCoopRun); onSetCoopRunRef.current = onSetCoopRun;
   const fighterRef = useRef<CharacterName>(selectedFighter); fighterRef.current = selectedFighter;
+  const resolvedPlayerName = playerName?.trim() || (socialProfile?.hasCustomName ? socialProfile.displayName?.trim() : '') || selectedFighter;
+  const playerNameRef = useRef<string>(resolvedPlayerName); playerNameRef.current = resolvedPlayerName;
+
+  useEffect(() => {
+    sessionStore.sweepExpired();
+  }, []);
 
   const applyCoopRun = useCallback((next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => {
     runRef.current = next;
@@ -466,19 +479,33 @@ export const useCoopSummit = ({
     const enc = targetRun.activeEncounter;
     const nodeId = targetRun.currentNodeId;
     if (!client || !enc || !nodeId) return;
-    const fightKey = `${targetRun.act}-${targetRun.floor}-${nodeId}`;
-    if (lastStartedFightNodeRef.current === fightKey) return;
-    lastStartedFightNodeRef.current = fightKey;
-    const ps = clampCoopPartySize(Math.max(2, snapshotRef.current?.players.length ?? targetRun.coopPartySize ?? 2));
+    const snap = snapshotRef.current;
+    const players = snap?.players ?? [];
+    const localPid = client.getPlayerId();
+    const localP = players.find(p => p.playerId === localPid);
+    const isEffectiveLeader = !players.length || localP?.role === 'host' ||
+      (!players.some(p => p.role === 'host' && p.connected) && players.find(p => p.connected)?.playerId === localPid);
+    const liveFight = snap?.fight;
+    const fightAlreadyRunning = Boolean(liveFight?.outcome === 'active' && liveFight.nodeId === nodeId);
+
+    const ps = clampCoopPartySize(Math.max(2, players.length || targetRun.coopPartySize || 2));
     const scaledLevel = spireEncounterToLevel(targetRun, enc, { coopPartySize: ps });
     const loadout = spireEncounterLoadout(targetRun, enc, { coopPartySize: ps });
     const baseTimerSec = scaledLevel.rules.timer ?? enc.timer;
     const localHourglass = Math.max(0, targetRun.upgrades?.hourglass ?? 0);
-    const maxPartyHourglass = Math.max(localHourglass, ...(snapshotRef.current?.players ?? []).map(p => Math.max(0, p.build?.upgrades?.hourglass ?? 0)));
+    const maxPartyHourglass = Math.max(localHourglass, ...players.map(p => Math.max(0, p.build?.upgrades?.hourglass ?? 0)));
+    const desiredTimerSec = Math.max(loadout.timer ?? baseTimerSec + localHourglass * 8, baseTimerSec + maxPartyHourglass * 8);
+
+    // Only the effective leader initiates a brand-new fight; non-leaders only top up Hourglass on an already-running fight.
+    if (!isEffectiveLeader && (!fightAlreadyRunning || desiredTimerSec <= (liveFight?.timerSec ?? 0))) return;
+
+    const fightKey = `${targetRun.act}-${targetRun.floor}-${nodeId}`;
+    if (lastStartedFightNodeRef.current === fightKey) return;
+    lastStartedFightNodeRef.current = fightKey;
     client.startFight({
       fightId: `${targetRun.coopRoomCode ?? 'coop'}-${fightKey}`, nodeId, foeName: enc.name,
       bossMaxHp: scaledLevel.foes[0]?.hp ?? 100, totalWaves: scaledLevel.foes.length,
-      timerSec: Math.max(loadout.timer ?? baseTimerSec + localHourglass * 8, baseTimerSec + maxPartyHourglass * 8),
+      timerSec: desiredTimerSec,
       parryCooldownMs: enc.parry.cooldownMs, parryWindupMs: enc.parry.windupMs,
     });
   }, [clientRef, snapshotRef]);
@@ -711,7 +738,7 @@ export const useCoopSummit = ({
       if (!savedPlayerId || clientRef.current.getPlayerId() === savedPlayerId) return clientRef.current;
       disposeClient();
     }
-    const client = clientFactory({ serverUrl: initialCoopServer, playerId: savedPlayerId, name: fighterRef.current, fighter: fighterRef.current });
+    const client = clientFactory({ serverUrl: initialCoopServer, playerId: savedPlayerId, name: playerNameRef.current, fighter: fighterRef.current });
     client.onSnapshot(handleSnapshot);
     client.onMessage(handleServerMessage);
     client.onStatusChange(status => {
@@ -763,7 +790,7 @@ export const useCoopSummit = ({
   const createRoom = useCallback(async () => {
     setErrorMessage(null); setCreating(true);
     try {
-      const res = await ensureClient().createAndJoin({ name: fighterRef.current, fighter: fighterRef.current });
+      const res = await ensureClient().createAndJoin({ name: playerNameRef.current, fighter: fighterRef.current });
       setRoomCode(res.code); setCreating(false);
     } catch (err) {
       setCreating(false); setErrorMessage(toFriendlyError(err, 'Couldn’t create a Co-Op room right now. Please try again.'));
@@ -772,19 +799,20 @@ export const useCoopSummit = ({
 
   const joinRoom = useCallback((rawCode: string) => {
     const normalized = normalizeCoopRoomCode(rawCode);
-    if (!normalized) { setErrorMessage('Enter a valid 4-character room code.'); return; }
+    if (!normalized) { setErrorMessage('Enter a valid 4-character room code (no 0, 1, I, or O).'); return; }
     setErrorMessage(null);
     const saved = sessionStore.load(normalized);
     const client = ensureClient(saved?.playerId);
     const useFighter = saved?.fighter ?? fighterRef.current;
+    const joinName = playerName?.trim() || (socialProfile?.hasCustomName ? socialProfile.displayName?.trim() : '') || useFighter;
     client.connect(normalized, {
       playerId: saved?.playerId,
       sessionToken: saved?.sessionToken ?? undefined,
       fighter: useFighter,
-      name: useFighter,
+      name: joinName,
       joinOnly: true,
     });
-  }, [ensureClient, setErrorMessage]);
+  }, [ensureClient, playerName, setErrorMessage, socialProfile?.displayName, socialProfile?.hasCustomName]);
 
   const leaveRoom = useCallback(() => {
     const code = roomCode ?? snapshot?.code;
@@ -803,9 +831,11 @@ export const useCoopSummit = ({
           run: curRun ?? stored?.run ?? null, exitedAt: Date.now(),
         }, { persistent: true });
       }
-    } else sessionStore.clear(code);
+    } else {
+      sessionStore.clear(code);
+      clientRef.current?.leaveLobby?.();
+    }
 
-    clientRef.current?.leaveLobby?.();
     clientRef.current?.disconnect();
     disposeClient();
     pendingPhaseReadyRef.current = null;
@@ -825,8 +855,11 @@ export const useCoopSummit = ({
   const updateFighter = useCallback((fighter: CharacterName) => {
     fighterRef.current = fighter;
     const wardrobe = getLocalWardrobeSafe(fighter);
-    clientRef.current?.updateLobby({ fighter, name: fighter, ...(wardrobe ? { wardrobe } : {}) });
-  }, [clientRef]);
+    const hasCustomProfileName = Boolean(playerName?.trim() || (socialProfile?.hasCustomName && socialProfile.displayName?.trim()));
+    const nextName = hasCustomProfileName ? playerNameRef.current : fighter;
+    playerNameRef.current = nextName;
+    clientRef.current?.updateLobby({ fighter, name: nextName, ...(wardrobe ? { wardrobe } : {}) });
+  }, [clientRef, playerName, socialProfile?.displayName, socialProfile?.hasCustomName]);
 
   const updateAscension = useCallback((nextAsc: number) => { clientRef.current?.updateLobby({ ascension: nextAsc }); }, [clientRef]);
   const toggleLobbyReady = useCallback(() => {
@@ -842,6 +875,12 @@ export const useCoopSummit = ({
     }
     c.startClimb({ seed: seed > 0 ? seed : randomSeed(), ascension });
   }, [ascension, clientRef, seed]);
+  const enterEndless = useCallback(() => {
+    const c = clientRef.current;
+    const cur = runRef.current;
+    if (!c || !cur || cur.phase !== 'victory') return;
+    c.setPhase('map', { act: cur.act + 1, floor: cur.floor, currentNodeId: null });
+  }, [clientRef]);
   const voteMapNode = useCallback((nodeId: string) => {
     const c = clientRef.current;
     const node = runRef.current?.phase === 'map' ? runRef.current.map.nodes.find(n => n.id === nodeId) : undefined;
@@ -1020,36 +1059,38 @@ export const useCoopSummit = ({
       ...sharedAllyNodeMeta,
       giftHealCost: run.shop.healCost, giftHealAmount: COOP_SHOP_GIFT_HEAL_AMOUNT,
       giftedHeal: giftedShopHealKey === `${run.id}:${run.floor}`,
-      onGiftHealToAlly: (targetId?: string) => {
+      onGiftHealToAlly: (targetId?: string): boolean => {
         const cur = runRef.current;
-        if (!cur) return;
+        if (!cur) return false;
         const curKey = `${cur.id}:${cur.floor}`;
-        if (giftedShopHealKeyRef.current === curKey) return;
+        if (giftedShopHealKeyRef.current === curKey) return false;
         const rec = resolveAllyTarget(targetId);
         const res = applyCoopShopGiftHeal(cur);
-        if (!res || !rec) return;
-        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.healAmount, label: `Trail Tonic (+${res.healAmount} ♥)` } });
+        if (!res || !rec) return false;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.healAmount, label: `Trail Tonic (+${res.healAmount} ♥)` } }) === true;
         if (!sent) {
           showNotice('Reconnect to send gifts to your ally.');
-          return;
+          return false;
         }
         giftedShopHealKeyRef.current = curKey; setGiftedShopHealKey(curKey);
         applyCoopRun(res.run);
         showNotice(`Gifted +${res.healAmount} ♥ to ${nameOf(rec)}!`);
+        return true;
       },
-      onGiftWeaponToAlly: (offerIndex: number, targetId?: string) => {
+      onGiftWeaponToAlly: (offerIndex: number, targetId?: string): boolean => {
         const cur = runRef.current;
         const rec = resolveAllyTarget(targetId);
         const res = cur ? applyCoopShopGiftWeapon(cur, offerIndex) : null;
-        if (!res || !rec) return;
+        if (!res || !rec) return false;
         const weaponName = getArmoryWeapon(res.weaponId)?.name ?? res.weaponId;
-        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'weapon', weaponId: res.weaponId, weaponLevel: res.level, label: weaponName } });
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'weapon', weaponId: res.weaponId, weaponLevel: res.level, label: weaponName } }) === true;
         if (!sent) {
           showNotice('Reconnect to send gifts to your ally.');
-          return;
+          return false;
         }
         applyCoopRun(res.run);
         showNotice(`Gifted ${weaponName} to ${nameOf(rec)}!`);
+        return true;
       },
     };
   }, [isCoopClimbActive, run, allyRaw, sharedAllyNodeMeta, resolveAllyTarget, giftedShopHealKey, applyCoopRun, clientRef, nameOf, showNotice]);
@@ -1059,35 +1100,37 @@ export const useCoopSummit = ({
     const allyHealAmount = Math.max(2, run.campfire.healAmount);
     return {
       ...sharedAllyNodeMeta, allyHealAmount,
-      onHealAlly: (targetId?: string) => {
+      onHealAlly: (targetId?: string): boolean => {
         const cur = runRef.current;
         const rec = resolveAllyTarget(targetId);
-        if (!cur || !rec) return;
+        if (!cur || !rec) return false;
         const recName = nameOf(rec);
         const res = applyCoopCampfireHealAlly(cur, recName, allyHealAmount);
-        if (!res) return;
-        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.allyHealAmount, label: `Campfire Warmth (+${res.allyHealAmount} ♥)` } });
+        if (!res) return false;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'heal', healAmount: res.allyHealAmount, label: `Campfire Warmth (+${res.allyHealAmount} ♥)` } }) === true;
         if (!sent) {
           showNotice('Reconnect to send gifts to your ally.');
-          return;
+          return false;
         }
         applyCoopRun(res.run);
         showNotice(`Sent +${res.allyHealAmount} ♥ warmth to ${recName}!`);
+        return true;
       },
-      onDuoForge: (weaponId: string, targetId?: string) => {
+      onDuoForge: (weaponId: string, targetId?: string): boolean => {
         const cur = runRef.current;
         const rec = resolveAllyTarget(targetId);
-        if (!cur || !rec) return;
+        if (!cur || !rec) return false;
         const recName = nameOf(rec);
         const res = applyCoopCampfireDuoForge(cur, weaponId, recName);
-        if (!res) return;
-        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'forge', label: 'Duo Forge Spark' } });
+        if (!res) return false;
+        const sent = clientRef.current?.sendGift('shop_gift', { targetPlayerId: rec.playerId, shopGift: { giftType: 'forge', label: 'Duo Forge Spark' } }) === true;
         if (!sent) {
           showNotice('Reconnect to send gifts to your ally.');
-          return;
+          return false;
         }
         applyCoopRun(res.run);
         showNotice(`Sent a Duo Forge spark to ${recName}!`);
+        return true;
       },
     };
   }, [isCoopClimbActive, run, allyRaw, sharedAllyNodeMeta, resolveAllyTarget, applyCoopRun, clientRef, nameOf, showNotice]);
@@ -1131,7 +1174,7 @@ export const useCoopSummit = ({
     isHost, localPlayer, allyPlayer, allyPlayers, partySize, phaseReadyByPlayer,
     canStartClimb, canContinueWithoutOffline, snapshot, notice, allyPhaseReady: allAlliesPhaseReady,
     createRoom, joinRoom, leaveRoom, kickPlayer, clearError, updateFighter, updateAscension, toggleLobbyReady,
-    startDuoClimb, voteMapNode, cancelPreview, markPhaseReady, continueWithoutOffline,
+    startDuoClimb, enterEndless, voteMapNode, cancelPreview, markPhaseReady, continueWithoutOffline,
     reconnectRoom, syncHearts, startActiveEncounterFight: sendStartFightForRun, submitFightBreakdown,
     lastFightComparison, climbComparison, lastFightBreakdowns, climbHighlights,
     mapVotes, shopConfig, campfireConfig,

@@ -8,12 +8,12 @@ import type { PassiveDef, PassiveId } from '../types';
 export const PASSIVE_TUNING = {
   nine_lives: { 'nineLives.charges': 1, 'nineLives.waveShield': 1 },
   scrappy: { 'scrappy.base': 4, 'scrappy.perHeart': 3 },
-  combo: { 'combo.windowMs': 6000, 'combo.max': 3, 'combo.perStep': 3 },
-  hot_streak: { 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 },
+  combo: { 'combo.windowMs': 6500, 'combo.max': 3, 'combo.perStep': 5 },
+  hot_streak: { 'hotStreak.multiplier': 1.50, 'hotStreak.damage': 15 },
   last_stand: { 'lastStand.multiplier': 2 },
-  patience: { 'patience.windowMs': 5000, 'patience.damage': 5 },
-  deep_freeze: { 'deepFreeze.ms': 1500 },
-  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 0, 'zoomies.shield': 1 },
+  patience: { 'patience.windowMs': 4000, 'patience.damage': 15 },
+  deep_freeze: { 'deepFreeze.ms': 2500 },
+  zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.shield': 1 },
   fetch: { 'fetch.count': 1 },
   big_scoop: { 'scoop.every': 6 },
   tidal_counter: { 'tidalCounter.windowPct': 35, 'tidalCounter.scoopAdvance': 2, 'tidalCounter.damage': 8 },
@@ -22,7 +22,7 @@ export const PASSIVE_TUNING = {
     'cairn.stepDamage': 10,
     'cairn.shatterMisses': 3,
     'cairn.shatterMult': 2,
-    'cairn.unanchoredMult': 0.80,
+    'cairn.unanchoredMult': 0.85,
   },
   crucible_blaze: {
     'ember.durationMs': 8500,
@@ -34,25 +34,21 @@ export const PASSIVE_TUNING = {
     'ember.passiveCap': 3,
   },
   chromatic_ladder: {
-    'ladder.rung2Flat': 3,
-    'ladder.rung2Mult': 1.12,
-    'ladder.rung3Flat': 6,
-    'ladder.rung3Mult': 1.22,
-    'ladder.rung4Flat': 12,
-    'ladder.rung4Mult': 1.40,
-    'ladder.repeatMult': 0.75,
+    'ladder.rung2Flat': 6,
+    'ladder.rung2Mult': 1.20,
+    'ladder.rung3Flat': 12,
+    'ladder.rung3Mult': 1.35,
+    'ladder.rung4Flat': 20,
+    'ladder.rung4Mult': 1.55,
+    'ladder.repeatMult': 0.85,
     'ladder.apexEvoTicks': 1,
-    'ladder.vaultSkip': 0,
-    'ladder.reverseOctave': 0,
   },
   counterfeit_stamp: {
-    'contraband.stampEvery': 3,
-    'contraband.flat': 6,
-    'contraband.mult': 1.15,
-    'contraband.honestFlatTax': 0,
-    'contraband.honestMult': 0.80,
+    'contraband.stampEvery': 2,
+    'contraband.flat': 12,
+    'contraband.mult': 1.35,
+    'contraband.honestMult': 0.90,
     'contraband.felonyHearts': 2,
-    'contraband.bailBondCoins': 0,
   },
   three_shell_finale: {
     'mimic.shellFlashMs': 2500,
@@ -60,52 +56,35 @@ export const PASSIVE_TUNING = {
     'mimic.shellMax': 9,
     'mimic.refillShellCount': 1,
     'mimic.veiledMistakeSec': 3,
-    'mimic.multiShellStep': 0,
-    'mimic.fogAsShell': 0,
-    'mimic.chainKeepSkip': 0,
-    'mimic.waveStartShells': 0,
   },
   voltaic_storm: {
-    'storm.durationMs': 7000,
-    'storm.maxTimerMs': 14000,
+    'storm.durationMs': 9000,
+    'storm.maxTimerMs': 18000,
     'storm.tier1Flat': 0,
     'storm.tier1Mult': 1,
     'storm.tier2Flat': 0,
     'storm.tier2Mult': 1,
-    'storm.calmMult': 0.75,
-    'storm.boltBiasPct': 5,
-    'storm.holoSatisfiesHinted': 0,
+    'storm.calmMult': 0.85,
+    'storm.boltBiasPct': 10,
   },
   coiled_ambush: {
     'viper.coilMaxMult': 1.50,
-    'viper.coilChargeMs': 9500,
-    'viper.chainWindowMs': 3000,
-    'viper.secondStrikeMult': 1.15,
+    'viper.coilChargeMs': 7500,
+    'viper.chainWindowMs': 4500,
+    'viper.secondStrikeMult': 1.25,
     'viper.thirdStrikeMult': 2.00,
-    'viper.fourthStrikeMult': 0,
-    'viper.echoSatisfiesChain': 0,
-    'viper.windupDoubleCoil': 0,
-    'viper.shieldFullCoil': 0,
   },
   four_four_pocket: {
-    'beat.minMs': 2200,
-    'beat.maxMs': 4400,
-    'beat.flatPerStack': 2,
-    'beat.multPerStack': 0.05,
+    'beat.minMs': 1800,
+    'beat.maxMs': 5200,
+    'beat.flatPerStack': 4,
+    'beat.multPerStack': 0.10,
     'beat.maxStacks': 5,
-    'beat.offBeatMult': 0.75,
-    'beat.halfBeatEnabled': 0,
-    'beat.anyParryOnBeat': 0,
-    'beat.everyPeakDoubles': 0,
-    'beat.rainbowFermata': 0,
-    'beat.waveStartFermata': 0,
+    'beat.offBeatMult': 0.85,
   },
   third_card_crown: {
     'monkey.earlyMult': 0.50,
     'monkey.thirdMult': 3.00,
-    'monkey.thirdInstaCrack': 0,
-    'monkey.thirdSlotPaint': 0,
-    'monkey.thirdEchoOnce': 0,
   },
 } as const satisfies Record<PassiveId, Record<string, number>>;
 
@@ -160,7 +139,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `While at 1 heart, you deal ${multLabel}.`;
   },
   patience: t => {
-    const ms = Math.max(2500, t['patience.windowMs'] ?? 5000);
+    const ms = Math.max(2500, t['patience.windowMs'] ?? 4000);
     return `A match made ${secs(ms)}+ after the last one deals +${t['patience.damage']} damage (keeps ticking during Deep Freeze).`;
   },
   deep_freeze: t =>
@@ -169,9 +148,6 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const extras: string[] = [];
     if (t['zoomies.powerCards'] > 0) {
       extras.push(`creates ${t['zoomies.powerCards']} glowing Power card${s(t['zoomies.powerCards'])} (+5 bonus damage)`);
-    }
-    if ((t['zoomies.empower'] ?? 0) > 0) {
-      extras.push(`adds +${t['zoomies.empower']} Card Power`);
     }
     if ((t['zoomies.shield'] ?? 0) > 0) {
       extras.push(`grants ${t['zoomies.shield']} Shield`);
@@ -199,7 +175,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const mult = Math.round(t['cairn.shatterMult'] * 100) / 100;
     const lessPct = Math.round((1 - Math.min(1, t['cairn.unanchoredMult'])) * 100);
     const shatterPhrase = mult === 2 ? 'Double its damage' : mult === 3 ? 'Triple its damage' : `${mult}× its damage`;
-    return `+ One board spot has a Turtle icon (starts at +${start} damage); every match on it adds +${step} damage to that spot. − Matches without it deal ${lessPct}% less, and ${misses} matches in a row without it shatter the spot for ${shatterPhrase} (permanently gone).`;
+    return `+ One board spot has a Turtle icon (starts at +${start} damage); every match on it adds +${step} damage to that spot. − While active, matches without it deal ${lessPct}% less, and ${misses} matches in a row without it shatter the spot for ${shatterPhrase} (ending both the spot and its penalty).`;
   },
   crucible_blaze: t => {
     const dur = secs(t['ember.durationMs']);
@@ -225,11 +201,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const every = Math.max(1, Math.round(t['contraband.stampEvery']));
     const flat = Math.round(t['contraband.flat']);
     const mult = Math.round(t['contraband.mult'] * 100) / 100;
-    const tax = Math.round(t['contraband.honestFlatTax']);
     const lessPct = Math.round((1 - Math.min(1, t['contraband.honestMult'])) * 100);
     const felony = Math.max(1, Math.round(t['contraband.felonyHearts']));
-    const taxPart = tax < 0 ? `${tax} damage and ${lessPct}% less` : `${lessPct}% less`;
-    return `+ Start with a Forgery Stamp (recharges every ${every} honest manual matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and any un-forged mistake costs ${felony} hearts.`;
+    return `+ Start with a Forgery Stamp (recharges every ${every} honest manual matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${lessPct}% less, and any un-forged mistake costs ${felony} hearts.`;
   },
   three_shell_finale: t => {
     const flash = secs(t['mimic.shellFlashMs'] ?? 2500);
@@ -264,7 +238,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const s2 = Math.round(t['viper.secondStrikeMult'] * 100) / 100;
     const s3 = Math.round(t['viper.thirdStrikeMult'] * 100) / 100;
     const s3Text = s3 === 2 ? 'deals Double Damage' : s3 === 3 ? 'deals Triple Damage' : `hits ×${s3}`;
-    return `+ Pause up to ${charge} to boost your next match up to ×${coil}. After your 1st match, a 2nd match within ${win} hits ×${s2}, and a 3rd match within ${win} ${s3Text}. − Fail to make your 2nd match within ${win} and you lose 1 heart.`;
+    return `+ Pause up to ${charge} to boost your next match up to ×${coil}. After your 1st match, a 2nd match within ${win} hits ×${s2}, and a 3rd match within ${win} ${s3Text}. − Fail to make your 2nd match within ${win} and you lose 1 heart (cannot knock you out at 1 heart).`;
   },
   four_four_pocket: t => {
     const lo = secs(t['beat.minMs']);

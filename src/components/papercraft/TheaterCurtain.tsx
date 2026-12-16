@@ -119,7 +119,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
     <View testID={testID} style={[styles.backdrop, style]}>
       {showSpotlight ? (
         <View pointerEvents="none" style={shiftTallPortrait ? styles.bgStageShift : StyleSheet.absoluteFillObject}>
-          <Nb3Image testID="theater-bg-image" source={NB3_BATTLE_UI_ASSETS.theaterBg} resizeMode="stretch" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
+          <Nb3Image testID="theater-bg-image" source={NB3_BATTLE_UI_ASSETS.theaterBg} resizeMode="cover" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
           {HAS_THEATER_SVG && (
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, spotlightVeilStyle]}>
               <Svg width="100%" height="100%" viewBox="0 0 400 640" preserveAspectRatio="none">
@@ -135,13 +135,13 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
 
       <View pointerEvents="none" style={[styles.curtainLayer, shiftTallPortrait && styles.curtainLayerTallShift, isCompact && styles.curtainLayerCompact]}>
         <Animated.View style={[craftBaseStyles.fullImg, curtainFrameStyle]} testID="theater-curtain-frame">
-          <Nb3Image testID="theater-curtain-image" source={NB3_BATTLE_UI_ASSETS.theaterCurtains} resizeMode="stretch" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
+          <Nb3Image testID="theater-curtain-image" source={NB3_BATTLE_UI_ASSETS.theaterCurtains} resizeMode="cover" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
         </Animated.View>
       </View>
 
       {showStars && (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFillObject, styles.starsLayer, starsLayerStyle]}>
-          <Nb3Image source={NB3_BATTLE_UI_ASSETS.theaterStars} resizeMode="stretch" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
+          <Nb3Image source={NB3_BATTLE_UI_ASSETS.theaterStars} resizeMode="contain" accessibilityIgnoresInvertColors style={craftBaseStyles.fullImg} />
         </Animated.View>
       )}
 

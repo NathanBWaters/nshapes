@@ -341,7 +341,7 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
     expect(createSpireRun('Orange Tabby', 0, 4242).upgrades.evolution_lab).toBe(1);
     const surge = createSpireRun('Orange Tabby', 0, 4242, { daily: { dateKey: '2026-11-26', mutatorId: 'catalyst_surge' } });
     expect(surge.upgrades.evolution_lab).toBe(2);
-    expect([surge.extraEvolutionDurationMs, surge.extraEvolutionChargeBonus]).toEqual([6000, 0]);
+    expect([surge.extraEvolutionDurationMs, surge.extraEvolutionChargeBonus]).toEqual([0, 0]);
   });
 
   it('[ONBOARDING-CHROME] SettingsSheet toggles Guided Spotlights and Notification uses readable 2600ms timing without forced uppercase', () => {
@@ -632,10 +632,10 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
     act(() => { retryClients[0].emitError({ code: 'ROOM_NOT_FOUND', message: 'Room ZZZZ not found. Double-check the 4-character code or create a new room.' }); });
     expect(joinHook.roomCode).toBeNull();
     expect(joinHook.errorMessage).toContain('Room ZZZZ not found');
-    act(() => { joinHook.joinRoom('fox7'); });
-    expect(retryClients[1].connect).toHaveBeenCalledWith('FOX7', expect.objectContaining({ joinOnly: true }));
-    act(() => { retryClients[1].emitSnapshot(makeCoopRoomSnapshot({ code: 'FOX7' })); });
-    expect(joinHook.roomCode).toBe('FOX7');
+    act(() => { joinHook.joinRoom('k7np'); });
+    expect(retryClients[1].connect).toHaveBeenCalledWith('K7NP', expect.objectContaining({ joinOnly: true }));
+    act(() => { retryClients[1].emitSnapshot(makeCoopRoomSnapshot({ code: 'K7NP' })); });
+    expect(joinHook.roomCode).toBe('K7NP');
     expect(joinHook.errorMessage).toBeNull();
     joinView.unmount();
   });

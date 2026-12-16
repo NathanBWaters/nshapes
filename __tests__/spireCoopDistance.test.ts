@@ -49,7 +49,7 @@ const el = React.createElement;
 type ErrCode = Extract<CoopServerMessage, { type: 'ERROR' }>['code'];
 
 class InMemoryCoopServer {
-  code = 'DUO7'; phase: CoopPhase = 'lobby'; seed = 4242; ascension = 0; act = 1; floor = 1;
+  code = 'DUX7'; phase: CoopPhase = 'lobby'; seed = 4242; ascension = 0; act = 1; floor = 1;
   currentNodeId: string | null = null; seq = 1; fight: CoopFightSnapshot | null = null;
   players: CoopPlayerInfo[] = []; errors: { playerId: string; code: string; message: string }[] = [];
   sockets = new Map<string, ServerBoundSocket>();
@@ -299,7 +299,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
   beforeEach(() => {
     __setAppActiveForTests(true);
     if (typeof window !== 'undefined' && window.sessionStorage) window.sessionStorage.clear();
-    storage.remove('spire_coop_resumable_v1_DUO7');
+    storage.remove('spire_coop_resumable_v1_DUX7');
   });
 
   it('unifies canonical roster lists and renders all 14 fighters with stats & Ready Up copy in SpireCoopLobby', () => {
@@ -315,7 +315,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     expect(parseClientMessage({ type: 'UPDATE_LOBBY', fighter: 'Moon Owl' })).toEqual({ type: 'UPDATE_LOBBY', fighter: 'Moon Owl' });
 
     const screen = render(wrap(el(SpireCoopLobby, coopLobbyProps({
-      roomCode: 'DUO7', selectedFighter: 'Ember Tiger',
+      roomCode: 'DUX7', selectedFighter: 'Ember Tiger',
       localPlayer: makeCoopPlayer({ playerId: 'p1', role: 'host', name: 'Ember Tiger', fighter: 'Ember Tiger', hearts: 6, maxHearts: 6 }),
       onSelectFighter: jest.fn(),
     }))));
@@ -336,8 +336,8 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     try {
       await act(async () => { await host.getCoop().createRoom(); await flushMicrotasks(); });
       if (typeof window !== 'undefined' && window.sessionStorage) window.sessionStorage.clear();
-      storage.remove('spire_coop_resumable_v1_DUO7');
-      await act(async () => { guest.getCoop().joinRoom('DUO7'); await flushMicrotasks(); });
+      storage.remove('spire_coop_resumable_v1_DUX7');
+      await act(async () => { guest.getCoop().joinRoom('DUX7'); await flushMicrotasks(); });
       await act(async () => {
         host.getCoop().updateFighter('Ember Tiger'); guest.getCoop().updateFighter('Axolotl');
         host.getCoop().toggleLobbyReady(); guest.getCoop().toggleLobbyReady();

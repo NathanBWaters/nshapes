@@ -60,8 +60,46 @@ export const makeSoftClipCurve = (samples: number = MASTER_BUS.softClipSamples, 
   return curve;
 };
 
+export const makeNativeLimiterCurve = (
+  thresholdDb: number = MASTER_BUS.limiterThreshold,
+  kneeDb: number = MASTER_BUS.limiterKnee,
+  ratio: number = MASTER_BUS.limiterRatio,
+  softClipDrive: number = MASTER_BUS.softClipDrive,
+  samples: number = MASTER_BUS.softClipSamples,
+): Float32Array<ArrayBuffer> => {
+  const n = Number.isFinite(samples) ? Math.max(256, Math.floor(samples)) : MASTER_BUS.softClipSamples;
+  const thDb = Number.isFinite(thresholdDb) ? Math.max(-30, Math.min(0, thresholdDb)) : MASTER_BUS.limiterThreshold;
+  const knDb = Number.isFinite(kneeDb) ? Math.max(0, Math.min(30, kneeDb)) : MASTER_BUS.limiterKnee;
+  const rat = Number.isFinite(ratio) ? Math.max(1, Math.min(20, ratio)) : MASTER_BUS.limiterRatio;
+  const drive = Number.isFinite(softClipDrive) ? Math.max(0.2, softClipDrive) : MASTER_BUS.softClipDrive;
+  const curve = new Float32Array(n);
+  const normDrive = Math.tanh(drive);
+  const halfKnee = knDb * 0.5;
+
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    const absX = Math.abs(x);
+    if (absX < 1e-7) { curve[i] = 0; continue; }
+    const sign = x < 0 ? -1 : 1;
+    const xDb = 20 * Math.log10(absX);
+    let yDb = xDb;
+    if (knDb > 0.01 && xDb > thDb - halfKnee && xDb < thDb + halfKnee) {
+      const delta = xDb - thDb + halfKnee;
+      yDb = xDb + ((1 / rat - 1) * delta * delta) / (2 * knDb);
+    } else if (xDb >= thDb + halfKnee) {
+      yDb = thDb + (xDb - thDb) / rat;
+    }
+    const limited = Math.pow(10, yDb / 20);
+    const shaped = normDrive > 1e-6 ? (Math.tanh(drive * limited) / normDrive) * SOFT_CLIP_CEILING : limited * SOFT_CLIP_CEILING;
+    curve[i] = sign * Math.min(SOFT_CLIP_CEILING, shaped);
+  }
+  return curve;
+};
+
 let cachedSoftClipCurve: Float32Array<ArrayBuffer> | null = null;
 const getDefaultSoftClipCurve = (): Float32Array<ArrayBuffer> => (cachedSoftClipCurve ??= makeSoftClipCurve());
+const nativeLimiterSig = (m: AudioConfig['master']): string =>
+  `${m.limiterThreshold}:${m.limiterKnee}:${m.limiterRatio}:${m.softClipDrive}`;
 
 type Ctx = BaseAudioContext;
 interface TrackedVoice {
@@ -184,7 +222,7 @@ interface ChipGraph {
   monitorFiltersWired: boolean; monitorBypassConnected: boolean;
   musicDspActive: boolean; hallOutputConnected: boolean; hallSfxActiveUntil: number;
   analyser: AnalyserNode | null; analyserBuf: Float32Array<ArrayBuffer> | null;
-  warmStage: number; warmGen: number; currentMusicLevel: number; lastSoftClipDrive: number;
+  warmStage: number; warmGen: number; currentMusicLevel: number; lastSoftClipDrive: number; lastNativeLimiterSig: string;
   masterFallbackMode: 'compressor' | 'shaper' | 'plain'; sidechainPrimed: boolean;
   musicDuck: DuckState; sfxDuck: DuckState;
   tierStats: Record<SfxTier, { count: number; lastAt: number }>;
@@ -203,7 +241,7 @@ const freshGraph = (warmGen = 0): ChipGraph => ({
   monitorFiltersWired: false, monitorBypassConnected: false,
   musicDspActive: true, hallOutputConnected: true, hallSfxActiveUntil: -Infinity,
   analyser: null, analyserBuf: null,
-  warmStage: 3, warmGen, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive,
+  warmStage: 3, warmGen, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive, lastNativeLimiterSig: '',
   masterFallbackMode: 'compressor', sidechainPrimed: false,
   musicDuck: { at: -Infinity, end: -Infinity, depth: 0 }, sfxDuck: { at: -Infinity, end: -Infinity, depth: 0 },
   tierStats: { S: { count: 0, lastAt: -Infinity }, A: { count: 0, lastAt: -Infinity }, B: { count: 0, lastAt: -Infinity }, C: { count: 0, lastAt: -Infinity } },
@@ -253,6 +291,7 @@ export class Chip {
   get isOffline(): boolean { return Boolean(this.ctx && typeof (this.ctx as { startRendering?: unknown }).startRendering === 'function'); }
   get available(): boolean { return getAudioContextCtor() !== null; }
   get monitorMode(): MonitorMode { return this._monitorMode; }
+  get masterLimiterMode(): 'compressor' | 'shaper' | 'plain' { return this.g.masterFallbackMode; }
   get isIdleSuspended(): boolean { return this.idleSuspended; }
   get isMusicDspActive(): boolean { return this.g.musicDspActive; }
   get now(): number { return this.ctx?.currentTime ?? 0; }
@@ -638,9 +677,15 @@ export class Chip {
       g.masterFallbackMode = 'shaper';
       const shaper = (g.masterShaper = ctx.createWaveShaper());
       g.lastSoftClipDrive = cfg.master.softClipDrive;
-      shaper.curve = makeSoftClipCurve(256, Math.max(0.2, cfg.master.softClipDrive * (1.35 / MASTER_BUS.softClipDrive)));
-      shaper.oversample = 'none';
-      this.master.gain.value = (0.82 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
+      g.lastNativeLimiterSig = nativeLimiterSig(cfg.master);
+      shaper.curve = makeNativeLimiterCurve(
+        cfg.master.limiterThreshold,
+        cfg.master.limiterKnee,
+        cfg.master.limiterRatio,
+        cfg.master.softClipDrive,
+        MASTER_BUS.softClipSamples,
+      );
+      try { shaper.oversample = '2x'; } catch { shaper.oversample = 'none'; }
       postMaster = postEq.connect(shaper);
     } else {
       g.masterFallbackMode = 'plain';
@@ -785,7 +830,7 @@ export class Chip {
     const ctx = this.ctx;
     if (!ctx) return;
     const g = this.g;
-    const masterScale = g.masterFallbackMode === 'shaper' ? 0.82 / MASTER_BUS.gain : g.masterFallbackMode === 'plain' ? 0.78 / MASTER_BUS.gain : 1;
+    const masterScale = g.masterFallbackMode === 'plain' ? 0.78 / MASTER_BUS.gain : 1;
     if (this.master) this.master.gain.value = cfg.master.gain * cfg.volumes.master * masterScale;
     setBiquad(g.masterHpf, cfg.master.hpfHz, cfg.master.hpfQ);
     setBiquad(g.masterPresence, cfg.master.presenceHz, cfg.master.presenceQ, cfg.master.presenceGainDb);
@@ -794,11 +839,26 @@ export class Chip {
       g.masterLimiter.threshold.value = cfg.master.limiterThreshold; g.masterLimiter.knee.value = cfg.master.limiterKnee;
       g.masterLimiter.ratio.value = cfg.master.limiterRatio; g.masterLimiter.attack.value = cfg.master.limiterAttack; g.masterLimiter.release.value = cfg.master.limiterRelease;
     }
-    if (g.masterShaper && Math.abs(g.lastSoftClipDrive - cfg.master.softClipDrive) > 0.001) {
-      g.lastSoftClipDrive = cfg.master.softClipDrive;
-      const samples = g.masterFallbackMode === 'shaper' ? 256 : MASTER_BUS.softClipSamples;
-      const drive = g.masterFallbackMode === 'shaper' ? Math.max(0.2, cfg.master.softClipDrive * (1.35 / MASTER_BUS.softClipDrive)) : cfg.master.softClipDrive;
-      try { g.masterShaper.curve = makeSoftClipCurve(samples, drive); } catch { /* ignore */ }
+    if (g.masterShaper) {
+      if (g.masterFallbackMode === 'shaper') {
+        const sig = nativeLimiterSig(cfg.master);
+        if (sig !== g.lastNativeLimiterSig) {
+          g.lastNativeLimiterSig = sig;
+          g.lastSoftClipDrive = cfg.master.softClipDrive;
+          try {
+            g.masterShaper.curve = makeNativeLimiterCurve(
+              cfg.master.limiterThreshold,
+              cfg.master.limiterKnee,
+              cfg.master.limiterRatio,
+              cfg.master.softClipDrive,
+              MASTER_BUS.softClipSamples,
+            );
+          } catch { /* ignore */ }
+        }
+      } else if (Math.abs(g.lastSoftClipDrive - cfg.master.softClipDrive) > 0.001) {
+        g.lastSoftClipDrive = cfg.master.softClipDrive;
+        try { g.masterShaper.curve = makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive); } catch { /* ignore */ }
+      }
     }
     const targetMusicGain = cfg.buses.musicBusGain * cfg.volumes.music * g.currentMusicLevel;
     for (const node of [this.musicBus, g.musicHallLevel]) {

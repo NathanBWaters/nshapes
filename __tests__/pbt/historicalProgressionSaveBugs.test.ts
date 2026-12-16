@@ -21,7 +21,6 @@ import { LEVELS, SIDE_PATHS, getLevel } from '@/adventure/data/levels';
 import { levelMaxStars } from '@/adventure/data/levelChallenges';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { parryCounterMeta } from '@/adventure/data/parry';
-import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import {
   applyTailwindStarCap,
   computeHiddenPurseDeposit,
@@ -85,7 +84,7 @@ import {
   normalizeFighterName,
 } from '@/utils/fighterMigration';
 import { normalizeCanonicalFighterName } from '@/utils/fighterRoster';
-import { canObtainWeapon, getRandomShopWeapon, WEAPONS } from '@/utils/gameDefinitions';
+import { WEAPONS } from '@/utils/gameDefinitions';
 import { KeybindingsStorage } from '@/utils/keybindings';
 import { storage } from '@/utils/storage';
 import { createBoolPref } from '@/utils/storageHelpers';
@@ -531,7 +530,7 @@ describe('Historical Progression, Save, Migration, Codec, Storage & Wardrobe Bug
     // BUG-DATA-17: Zero diffCount jargon across ALL MECHANICS & synced PASSIVE_TUNING
     const allMechBlob = JSON.stringify(MECHANICS);
     expect(allMechBlob).not.toContain('diffCount');
-    expect(MECHANICS.fighter_fire.body.join(' ')).toContain(`${PASSIVE_TUNING.combo['combo.windowMs'] / 1000} seconds`);
+    expect(MECHANICS.fighter_fire.body.join(' ')).toContain('every 3 Combo steps');
 
     // BUG-DATA-19/20: cursed-idol ×1.35 & parryCounterMeta exact_same
     expect(weaponGuide('cursed-idol').look?.text).toContain('×1.35');
@@ -653,8 +652,8 @@ describe('Historical Progression, Save, Migration, Codec, Storage & Wardrobe Bug
     }
   });
 
-  // ── BUG-CORE-25 (485b042f): formatBigNumber, formatMultiplier & shop pool ─
-  it('[485b042f BUG-CORE-25] formatBigNumber & formatMultiplier never emit -0, -×0, NaN, Infinity, ×1000, or unpromoted 1000K/M/B/T across suffix boundaries, and getRandomShopWeapon falls back when rolled rarity is maxed', () => {
+  // ── BUG-CORE-25 (485b042f): formatBigNumber & formatMultiplier ─────────────
+  it('[485b042f BUG-CORE-25] formatBigNumber & formatMultiplier never emit -0, -×0, NaN, Infinity, ×1000, or unpromoted 1000K/M/B/T across suffix boundaries', () => {
     fc.assert(
       fc.property(
         fc.oneof(
@@ -692,20 +691,7 @@ describe('Historical Progression, Save, Migration, Codec, Storage & Wardrobe Bug
       ),
       pbtParams({ numRuns: 200 })
     );
-
-    // Shop pool fallback when rolled rarity (legendary) is completely maxed out
-    const legendaries = WEAPONS.filter(w => w.rarity === 'legendary');
-    const maxedLegendaries = legendaries.flatMap(w =>
-      Array.from({ length: w.maxCount ?? 1 }, (_, i) => ({ ...w, id: `${w.id}-${i}` }))
-    );
-    const spy = jest.spyOn(Math, 'random').mockReturnValue(0.0001);
-    try {
-      const picked = getRandomShopWeapon(maxedLegendaries, 10, 5);
-      expect(picked.rarity).not.toBe('legendary');
-      expect(canObtainWeapon(picked, maxedLegendaries)).toBe(true);
-    } finally {
-      spy.mockRestore();
-    }
+    expect(WEAPONS.every(w => Boolean(w.id && w.name))).toBe(true);
   });
 
   // ── BUG-AR-27 (485b042f): Wardrobe randomizer never leaks locked eyeStyles ─

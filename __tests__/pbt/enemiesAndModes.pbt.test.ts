@@ -87,7 +87,6 @@ import {
   resolveEventPendingForge,
   resolveEventPendingWeapon,
   selectSpireNode,
-  shopBuyEvoTome,
   shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
@@ -1060,7 +1059,6 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
               if (run.shop && run.weapons.length > 0) {
                 run = shopForgeWeapon(run, run.weapons[pick() % run.weapons.length]);
               }
-              if (run.shop?.evoTome) run = shopBuyEvoTome(run);
               if (run.shop && pick() % 2 === 0) run = shopReroll(run);
               if (run.shop && run.weapons.length > 2 && pick() % 3 === 0) {
                 run = shopSellWeapon(run, run.weapons[run.weapons.length - 1]);

@@ -10,7 +10,7 @@ import {
   createSecondOrderState, expApproach, sampleOrganicBreath, sampleOverlappingWave, stepSecondOrderInPlace,
 } from '@/utils/proceduralMotion';
 import {
-  BLINK, CREATURE_ACTING, EASE, HIT, HitKind, HitTier, MASS_CLASS, MS, OVERLAP, SPRITE_TX,
+  BLINK, CREATURE_ACTING, EASE, HIT, HitKind, HitTier, MASS_CLASS, MS, OVERLAP,
   hitstopHoldMs, nextDeterministicUnit, seedFromKey,
 } from '@/utils/motion';
 import { BlinkStage, CreatureJointPivots, CreatureMassClass, GazeOffset, ReactionChannels } from './types';
@@ -21,7 +21,7 @@ const asPart = (style: ReturnType<typeof useAnimatedStyle>): PartStyle => style 
 
 export interface ReactionContext {
   chain: number; intensity: number; hitTier?: HitTier; hitKind?: HitKind; moveKind?: string;
-  cheerReleaseMs?: number; compact?: boolean; massClass?: CreatureMassClass; name?: string; atlasBakedIdle?: boolean;
+  cheerReleaseMs?: number; compact?: boolean; massClass?: CreatureMassClass; name?: string;
 }
 
 type Spring = readonly [f: number, z: number, r: number];
@@ -68,7 +68,6 @@ interface CreatureMotionInput<Mood extends string, Reaction extends string> {
   massClass?: CreatureMassClass;
   speciesChoreography?: (type: Reaction, channels: ReactionChannels, size: number, context: ReactionContext) => boolean | void;
   speciesFidget?: (roll: number, channels: ReactionChannels, size: number) => boolean | void;
-  atlasBakedIdle?: boolean; spriteTempo?: number;
 }
 
 interface SimState {
@@ -106,18 +105,18 @@ function stepSpring(st: SecondOrderState, target: number, dt: number, sp: Spring
 
 function computeGroundShadowStyle(
   s: SimState, bodyTxVal: number, bodyTyVal: number, reactionScaleYVal: number, scaleXVal: number,
-  size: number, hop: number, baseBreathAmp: number, atlasBakedIdle: boolean,
+  size: number, hop: number, baseBreathAmp: number,
   shadowOpacity: number, shrinkX: number, shrinkY: number, isPenumbra: boolean
 ) {
   'worklet';
-  const breathWave = atlasBakedIdle ? 0 : sampleOrganicBreath(s.breathPhase, s.driftPhase) * s.breathAmpScale;
-  const celebrationHop = atlasBakedIdle ? 0 : -Math.abs(Math.sin(s.breathPhase)) * size * hop * s.bounceBlend;
-  const totalTy = bodyTyVal + (atlasBakedIdle ? 0 : s.leanY.y) + celebrationHop;
+  const breathWave = sampleOrganicBreath(s.breathPhase, s.driftPhase) * s.breathAmpScale;
+  const celebrationHop = -Math.abs(Math.sin(s.breathPhase)) * size * hop * s.bounceBlend;
+  const totalTy = bodyTyVal + s.leanY.y + celebrationHop;
   const lift = Math.min(1, Math.max(0, -totalTy) / Math.max(8, size * 0.28));
   const stomp = Math.min(1, Math.max(0, totalTy) / Math.max(6, size * 0.14));
-  const combinedScaleY = reactionScaleYVal * (atlasBakedIdle ? 1 : s.postureStretchY.y) * (1 + breathWave * baseBreathAmp);
+  const combinedScaleY = reactionScaleYVal * s.postureStretchY.y * (1 + breathWave * baseBreathAmp);
   const finalScaleX = Math.max(0.68, Math.min(1.45, computeVolumePreservedScale(combinedScaleY).scaleX * scaleXVal));
-  const tx = (bodyTxVal + (atlasBakedIdle ? 0 : s.leanX.y)) * 0.55;
+  const tx = (bodyTxVal + s.leanX.y) * 0.55;
   const sq = Math.max(0, 1 - combinedScaleY);
   if (isPenumbra) {
     return {
@@ -152,7 +151,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const {
     name, size, mood, healthState, personality, pivots, reaction, animate, lively, interactive, onTap,
     hitTier, hitKind, cheerReleaseMs, massClass, speciesChoreography, speciesFidget,
-    atlasBakedIdle = false, spriteTempo = 1, stillReactions = false, reactionIntensity = 0,
+    stillReactions = false, reactionIntensity = 0,
   } = input;
   const isCompact = size <= CREATURE_ACTING.compactSizePx;
   const resolvedMassClass: CreatureMassClass = massClass ?? config.massClass ?? 'standard';
@@ -201,8 +200,6 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const pawBounce = useSharedValue(0), pawTx = useSharedValue(0), pawRotate = useSharedValue(0);
   const headTx = useSharedValue(0), scaleX = useSharedValue(1), bodySkewX = useSharedValue(0);
   const lidClose = useSharedValue(0), compactHeadScale = useSharedValue(1);
-  const spriteClockMs = useSharedValue(0), spriteIdleSec = useSharedValue(0);
-  const spriteTempoSV = useSharedValue(spriteTempo), targetSpriteTempoSV = useSharedValue(spriteTempo);
   const stepAccumSec = useSharedValue(CREATURE_STEP_SEC), stepElapsedSec = useSharedValue(0);
   const reactionHitstopMs = useSharedValue<number>(hitstopHoldMs(reaction?.tier ?? reaction?.hitTier ?? hitTier ?? 0, reaction?.moveKind, 0));
 
@@ -225,9 +222,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     const pose = computeMoodPoseTargets(config.moodMotion, mood, healthState, size, gaze.x, gaze.y);
     const blends = config.targetBlends(mood, healthState);
     targets.value = { rates, pose, bounce: blends.bounce, tremor: blends.tremor };
-    targetSpriteTempoSV.value = spriteTempo;
     if (!animate) {
-      spriteTempoSV.value = spriteTempo;
       stepAccumSec.value = CREATURE_STEP_SEC;
       stepElapsedSec.value = 0;
       clearRef(reactionLeadTimerRef);
@@ -239,7 +234,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
         ...makePoseStates(pose),
       };
     }
-  }, [config, mood, healthState, size, personality.breathCycleMs, personality.tailCycleMs, gaze.x, gaze.y, animate, targets, sim, resetImpulseChannels, spriteTempo, spriteTempoSV, targetSpriteTempoSV, stepAccumSec, stepElapsedSec]);
+  }, [config, mood, healthState, size, personality.breathCycleMs, personality.tailCycleMs, gaze.x, gaze.y, animate, targets, sim, resetImpulseChannels, stepAccumSec, stepElapsedSec]);
 
   const { easing, drift, poseSprings } = config;
 
@@ -254,17 +249,6 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     const clampedDtMs = Math.min(dtMs, 110);
     const dt = clampedDtMs / 1000;
 
-    spriteClockMs.value += clampedDtMs;
-    const nextTempo = expApproach(spriteTempoSV.value, targetSpriteTempoSV.value, SPRITE_TX.tempoApproachRate, dt);
-    spriteTempoSV.value = nextTempo;
-    spriteIdleSec.value += dt * nextTempo;
-
-    // Baked alien standee rigs skip vector sim updates altogether when no urgency tremor is active,
-    // keeping all downstream vector-rig & shadow `useAnimatedStyle` worklets dormant at idle.
-    if (atlasBakedIdle && targets.value.tremor === 0 && sim.value.tremorBlend === 0) {
-      return;
-    }
-
     const prevStepIdx = Math.floor(stepElapsedSec.value * CREATURE_STEP_FPS);
     const nextElapsed = (stepElapsedSec.value + dt) % 10000;
     stepElapsedSec.value = nextElapsed;
@@ -278,13 +262,6 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     const stepSim = <T extends SimState>(cur: T): T => {
       'worklet';
       const tgt = targets.value;
-      if (atlasBakedIdle) {
-        cur.wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
-        const nextTremor = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
-        cur.tremorBlend = tgt.tremor === 0 && nextTremor < 0.001 ? 0 : nextTremor;
-        cur.wagPhase = advancePhase(cur.wagPhase, cur.wagHz, stepDt);
-        return cur;
-      }
       cur.breathHz = expApproach(cur.breathHz, tgt.rates.breathHz, easing.breathHz, stepDt);
       cur.wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
       cur.swayHz = expApproach(cur.swayHz, tgt.rates.swayHz, easing.swayHz, stepDt);
@@ -332,12 +309,12 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
       const context: ReactionContext = {
         chain, intensity: reactionIntensity, hitTier: meta?.hitTier ?? hitTier, hitKind: meta?.hitKind ?? hitKind,
         moveKind: meta?.moveKind, cheerReleaseMs: meta?.cheerReleaseMs ?? cheerReleaseMs,
-        compact: isCompact, massClass: resolvedMassClass, name, atlasBakedIdle,
+        compact: isCompact, massClass: resolvedMassClass, name,
       };
       reactionHitstopMs.value = hitstopHoldMs(context.hitTier ?? 0, context.moveKind, chain);
       const rawHoldMs = config.resolveReactionHoldMs?.(type, context) ?? config.reactionHoldMs[type] ?? 850;
-      const holdMs = config.resolveReactionHoldMs || atlasBakedIdle || massTimeMult === 1 ? rawHoldMs : Math.round(rawHoldMs * massTimeMult);
-      const softBlink = !atlasBakedIdle && animate && !stillReactions && lively && healthState !== 'knocked_out' && holdMs > BLINK.closeMs * 3;
+      const holdMs = config.resolveReactionHoldMs || massTimeMult === 1 ? rawHoldMs : Math.round(rawHoldMs * massTimeMult);
+      const softBlink = animate && !stillReactions && lively && healthState !== 'knocked_out' && holdMs > BLINK.closeMs * 3;
 
       if (softBlink) {
         reactionLeadTimerRef.current = setTimeout(() => {
@@ -365,7 +342,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
         if (speciesChoreography?.(type, channels, size, context) !== true) config.playReaction(type, channels, size, context);
       }
     },
-    [config, animate, stillReactions, lively, healthState, reactionIntensity, size, channels, hitTier, hitKind, cheerReleaseMs, isCompact, resolvedMassClass, massTimeMult, speciesChoreography, compactHeadScale, lidClose, name, atlasBakedIdle, reactionHitstopMs]
+    [config, animate, stillReactions, lively, healthState, reactionIntensity, size, channels, hitTier, hitKind, cheerReleaseMs, isCompact, resolvedMassClass, massTimeMult, speciesChoreography, compactHeadScale, lidClose, name, reactionHitstopMs]
   );
 
   const lastExternalIdRef = useRef<number | null>(null);
@@ -387,7 +364,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   }, [resetImpulseChannels]);
 
   useEffect(() => {
-    if (!animate || !lively || atlasBakedIdle || healthState === 'knocked_out') {
+    if (!animate || !lively || healthState === 'knocked_out') {
       cancelAnimation(lidClose);
       lidClose.value = 0;
       setBlinkStage(0);
@@ -440,7 +417,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
       timers.forEach(clearTimeout);
       timers.clear();
     };
-  }, [config, name, size, personality.breathCycleMs, personality.tailCycleMs, animate, lively, atlasBakedIdle, healthState, channels, speciesFidget, lidClose]);
+  }, [config, name, size, personality.breathCycleMs, personality.tailCycleMs, animate, lively, healthState, channels, speciesFidget, lidClose]);
 
   const handlePress = useCallback(() => {
     if (!interactive) return;
@@ -464,20 +441,20 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const { breathIntensity: baseBreathAmp, idleTiltDeg: idleTiltAmp, earSwayDeg: earAmp, tailWagDeg: tailAmp } = personality;
   const { hop, danceTiltDeg, tremorFreq, tremorAmpPx, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, pawTap, pawTapThreshold, pawTapGain } = config.look;
 
-  const groundShadowStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, atlasBakedIdle, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, false));
-  const groundPenumbraStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, atlasBakedIdle, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, true));
+  const groundShadowStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, false));
+  const groundPenumbraStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, true));
 
   const rigRootStyle = useAnimatedStyle(() => {
     const s = sim.value;
     const tremorX = Math.sin(s.wagPhase * tremorFreq) * tremorAmpPx * s.tremorBlend;
-    const breathWave = atlasBakedIdle ? 0 : sampleOrganicBreath(s.breathPhase, s.driftPhase) * s.breathAmpScale;
-    const swayWave = atlasBakedIdle ? 0 : Math.sin(s.swayPhase) * s.swayAmpScale;
+    const breathWave = sampleOrganicBreath(s.breathPhase, s.driftPhase) * s.breathAmpScale;
+    const swayWave = Math.sin(s.swayPhase) * s.swayAmpScale;
     const rawTy = bodyTy.value;
-    const tx = bodyTx.value + (atlasBakedIdle ? 0 : s.leanX.y) + tremorX;
-    const ty = atlasBakedIdle ? (rawTy < 0 ? rawTy * 0.45 : rawTy * 0.5) : rawTy + s.leanY.y - Math.abs(Math.sin(s.breathPhase)) * size * hop * s.bounceBlend;
-    const rot = bodyRotate.value + (atlasBakedIdle ? 0 : s.bodyTilt.y + swayWave * (idleTiltAmp + danceTiltDeg * s.bounceBlend));
+    const tx = bodyTx.value + s.leanX.y + tremorX;
+    const ty = rawTy + s.leanY.y - Math.abs(Math.sin(s.breathPhase)) * size * hop * s.bounceBlend;
+    const rot = bodyRotate.value + s.bodyTilt.y + swayWave * (idleTiltAmp + danceTiltDeg * s.bounceBlend);
     const { scaleX: volScaleX, scaleY } = computeVolumePreservedScale(
-      atlasBakedIdle ? reactionScaleY.value : reactionScaleY.value * s.postureStretchY.y * (1 + breathWave * baseBreathAmp)
+      reactionScaleY.value * s.postureStretchY.y * (1 + breathWave * baseBreathAmp)
     );
     return {
       transform: [
@@ -489,7 +466,6 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   });
 
   const headStyle = useAnimatedStyle(() => {
-    if (atlasBakedIdle) return { transform: [] };
     const s = sim.value;
     const laggedBreath = sampleOverlappingWave(s.breathPhase, OVERLAP.headRad, 0.14) * s.breathAmpScale;
     const laggedSway = sampleOverlappingWave(s.swayPhase, OVERLAP.swayRad, 0.1) * s.swayAmpScale;
@@ -525,6 +501,6 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     rigRootStyle: asPart(rigRootStyle), groundShadowStyle: asPart(groundShadowStyle), groundPenumbraStyle: asPart(groundPenumbraStyle),
     headStyle: asPart(headStyle), leftEarStyle: asPart(leftEarStyle), rightEarStyle: asPart(rightEarStyle),
     tailStyle: asPart(tailStyle), pawStyle: asPart(pawStyle),
-    bodyTy, reactionScaleY, spriteClockMs, spriteIdleSec, reactionHitstopMs,
+    bodyTy, reactionScaleY, reactionHitstopMs,
   };
 }

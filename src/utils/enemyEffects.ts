@@ -284,8 +284,19 @@ export const WEAPON_COUNTERS = {
   healing: { modifier: 'healingChanceReduction', stat: 'healingChance', label: 'Healing' },
 } as const satisfies Record<string, { modifier: keyof EnemyStatModifiers; stat: keyof PlayerStats; label: string }>;
 
-/** A countered stat keeps a third of its value, so the player never loses the effect outright. */
-export const applyWeaponCounter = (statValue: number): number => Math.round(statValue / 3);
+/**
+ * Reduce a weapon stat by the enemy's configured reduction percentage (`15`–`60` = `-15%` to `-60%`,
+ * clamped to `0%..95%`). Falls back to keeping one third (`-67%`) only when no reduction is provided.
+ */
+export const applyWeaponCounter = (statValue: number, reduction?: number): number => {
+  if (statValue <= 0) return 0;
+  if (reduction === undefined || !Number.isFinite(reduction)) {
+    return Math.round(statValue / 3);
+  }
+  const pct = reduction > 0 && reduction <= 1 ? reduction * 100 : reduction;
+  const clampedPct = Math.max(0, Math.min(95, pct));
+  return Math.max(0, Math.round(statValue * (1 - clampedPct / 100)));
+};
 
 /**
  * WeaponCounterEffect - Reduces effectiveness of player weapons
@@ -647,7 +658,7 @@ export const BombEffect: EffectBehavior = {
     const bombTimers = (internalState.bombTimers as Record<string, number>) || {};
     const showBombCards = Object.entries(bombTimers).map(([cardId, timer]) => ({
       cardId,
-      timeRemaining: Math.max(0, timer),
+      timeRemaining: Math.max(0, timer / 1000),
     }));
     return showBombCards.length > 0 ? { showBombCards } : {};
   },
@@ -684,7 +695,7 @@ export const CountdownEffect: EffectBehavior = {
       cardModifications: [
         {
           cardId: target.id,
-          changes: { hasCountdown: true, countdownTimer: countdownMs },
+          changes: { hasCountdown: true, countdownTimer: Math.max(0, countdownMs / 1000) },
         },
       ],
       events: [],
@@ -713,7 +724,7 @@ export const CountdownEffect: EffectBehavior = {
         cardModifications: [
           {
             cardId: newTarget.id,
-            changes: { hasCountdown: true, countdownTimer: countdownMs },
+            changes: { hasCountdown: true, countdownTimer: Math.max(0, countdownMs / 1000) },
           },
         ],
         events: [],
@@ -741,14 +752,14 @@ export const CountdownEffect: EffectBehavior = {
         cardModifications: [
           {
             cardId: newTarget.id,
-            changes: { hasCountdown: true, countdownTimer: countdownMs },
+            changes: { hasCountdown: true, countdownTimer: Math.max(0, countdownMs / 1000) },
           },
         ],
         events: [],
       };
     }
 
-    // Decrement timer
+    // Decrement timer (internalState in ms; Card.countdownTimer in canonical seconds)
     let timer = (internalState.countdownTimer as number | undefined) ?? countdownMs;
     timer -= deltaMs;
     internalState.countdownTimer = timer;
@@ -756,7 +767,7 @@ export const CountdownEffect: EffectBehavior = {
     const cardModifications: { cardId: string; changes: Partial<Card> }[] = [
       {
         cardId: countdownCardId,
-        changes: { countdownTimer: Math.max(0, timer) },
+        changes: { countdownTimer: Math.max(0, timer / 1000) },
       },
     ];
 
@@ -787,7 +798,7 @@ export const CountdownEffect: EffectBehavior = {
         internalState.countdownNeedsTarget = false;
         cardModifications.push({
           cardId: newTarget.id,
-          changes: { hasCountdown: true, countdownTimer: countdownMs },
+          changes: { hasCountdown: true, countdownTimer: Math.max(0, countdownMs / 1000) },
         });
       } else {
         internalState.countdownCardId = undefined;

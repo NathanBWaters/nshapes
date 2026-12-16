@@ -1518,7 +1518,7 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         if (breakdown.finalBonus > 0) {
           expect(eqText).toContain(`+${fmtEqNum(breakdown.finalBonus)}`);
         }
-        expect(eqText).toContain(`${fmtEqNum(breakdown.finalTotal)} dmg`);
+        expect(eqText).toContain(`${fmtEqNum(breakdown.finalTotal)} damage`);
 
         // Total parity with engine ignition
         const expectedTotal = Math.round(ignition.turnDamage ?? ignition.math.hit);
@@ -1538,7 +1538,7 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         for (let i = 0; i < matchedCards.length; i++) {
           const cardNode = view.getByTestId(`match-card-${i}`);
           const cardText = collectAllText(cardNode).join(' ');
-          expect(cardText).toContain(`${loggedCardPoints(matchedCards[i])} dmg`);
+          expect(cardText).toContain(`${loggedCardPoints(matchedCards[i])} damage`);
         }
 
         view.unmount();

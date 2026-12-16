@@ -11,6 +11,7 @@ import { CraftIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER } from '@/utils/colors';
 import { EASE, MS, STAYS } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
 import { getFighter } from '../data/fighters';
 import { INK } from './ui';
@@ -31,6 +32,7 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
   returnLabel = 'Done', onDone, testID = 'fighter-tutorial-bar',
 }) => {
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const def = getFighter(fighter);
   const pulse = useSharedValue(1);
 
@@ -52,11 +54,11 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
       <View style={st.topRow}>
         <Animated.View style={[st.titleRow, badgeAnimStyle]}>
           {completed ? <CraftIcon name="check-badge" size={16} /> : <Icon name={def.icon} size={15} color={INK} noShadow />}
-          <Text style={st.title} numberOfLines={1}>
+          <Text style={[st.title, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>
             {completed ? `${def.shortName} Ready!` : `${def.shortName} Tutorial`}
           </Text>
-          <View style={[st.stepPill, completed && st.stepPillDone]}>
-            <Text style={[st.stepPillText, completed && st.stepPillTextDone]}>{stepLabel}</Text>
+          <View testID="fighter-tutorial-step-pill" style={[st.stepPill, completed && st.stepPillDone]}>
+            <Text style={[st.stepPillText, { fontSize: scaleText(11, textScale) }, completed && st.stepPillTextDone]}>{stepLabel}</Text>
           </View>
           <View style={st.dots} accessibilityElementsHidden>
             {Array.from({ length: totalSteps }, (_, idx) => (
@@ -76,13 +78,13 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
           accessibilityLabel={completed ? `Finish tutorial and ${returnLabel}` : `Skip tutorial and ${returnLabel}`}
           style={[st.exitBtn, completed ? st.exitBtnDone : st.exitBtnSkip]}
         >
-          <Text style={[st.exitBtnText, completed ? st.exitBtnTextDone : st.exitBtnTextSkip]} numberOfLines={1}>
+          <Text style={[st.exitBtnText, { fontSize: scaleText(11, textScale) }, completed ? st.exitBtnTextDone : st.exitBtnTextSkip]} numberOfLines={1}>
             {completed ? returnLabel : 'Skip'}
           </Text>
         </TouchableOpacity>
       </View>
 
-      <Text testID="fighter-tutorial-goal" style={[st.goal, completed && st.goalComplete]} numberOfLines={2}>
+      <Text testID="fighter-tutorial-goal" style={[st.goal, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.32) }, completed && st.goalComplete]} numberOfLines={2}>
         {stepGoal}
       </Text>
     </View>
@@ -91,18 +93,18 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
 
 const st = StyleSheet.create({
   root: { backgroundColor: '#FFFBEB', borderBottomWidth: 2, borderBottomColor: PAPER.borderInk, paddingHorizontal: 10, paddingVertical: 6, gap: 4 },
-  rootComplete: { backgroundColor: '#ECFDF5', borderBottomColor: COLORS.logicTeal },
+  rootComplete: { backgroundColor: '#ECFDF5', borderBottomColor: COLORS.tealSurface },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   titleRow: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { fontSize: 12.5, fontWeight: '900', color: INK, flexShrink: 1 },
   stepPill: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: PAPER.borderWarm, paddingHorizontal: 6, paddingVertical: 1.5 },
-  stepPillDone: { backgroundColor: COLORS.logicTeal, borderColor: COLORS.logicTeal },
-  stepPillText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.5, color: INK },
+  stepPillDone: { backgroundColor: COLORS.tealSurface, borderColor: PAPER.tealDark },
+  stepPillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: INK },
   stepPillTextDone: { color: COLORS.canvasWhite },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#D6CCBE', borderWidth: 1, borderColor: '#9C8E7E' },
   dotActive: { width: 14, backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
-  dotDone: { backgroundColor: COLORS.logicTeal, borderColor: '#0F766E' },
+  dotDone: { backgroundColor: COLORS.tealSurface, borderColor: PAPER.tealDark },
   exitBtn: { borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, minHeight: 30, alignItems: 'center', justifyContent: 'center', maxWidth: 150 },
   exitBtnSkip: { backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: PAPER.borderWarm },
   exitBtnDone: { backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 3, borderColor: INK },

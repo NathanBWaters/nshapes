@@ -2,7 +2,7 @@
  * Inline `{evo}` Rich Text Renderer (`EvoRichText.tsx`).
  */
 import React from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import { EvoInlinePill, EVO_ACCENT_DARK, EVO_GOLD } from '@/components/EvoBadge';
 import { MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
@@ -56,11 +56,11 @@ export const EvoRichText: React.FC<EvoRichTextProps> = ({
             onPress={handleOpen}
             activeOpacity={0.8}
             hitSlop={HIT_SLOP_4}
-            accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
+            accessibilityRole="button"
             accessibilityLabel={`Current EVO scaling value: ${liveValue}. Tap to learn more.`}
           >
             <View style={st.liveChip}>
-              <Text style={st.liveChipText} allowFontScaling={false}>Now {liveValue}</Text>
+              <Text style={st.liveChipText}>Now {liveValue}</Text>
             </View>
           </TouchableOpacity>
         </>

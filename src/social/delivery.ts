@@ -2,9 +2,21 @@
  * Shared client delivery & HTTP renderer helpers for Social sharing and video export.
  */
 import { Platform, Share } from 'react-native';
+import { isTrustedCoopServerOrigin } from '@/coop/config';
 import { copyToClipboard } from '@/utils/clipboard';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { resolveSocialHttpBaseUrl } from './client';
+
+/** Whether the current platform can actually save or share a rendered MP4 Blob locally. */
+export function canDeliverVideoOnPlatform(): boolean {
+  if (Platform.OS !== 'web') return false;
+  const canDownload = typeof document !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+  const canWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  return canDownload || canWebShare;
+}
+
+export const isTrustedRendererOrigin = (rawUrl: string, allowDevLocal?: boolean): boolean =>
+  isTrustedCoopServerOrigin(rawUrl, allowDevLocal);
 
 export const isAbortError = (err: unknown): boolean =>
   Boolean(err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError');
@@ -96,6 +108,7 @@ export function resolveRendererEndpoint(opts: {
   envKeys: readonly string[];
   normalize: (raw: string) => string;
   defaultPath: string;
+  allowDevLocal?: boolean;
 }): string {
   if (opts.rendererUrl?.trim()) return opts.normalize(opts.rendererUrl);
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.search) {
@@ -103,7 +116,7 @@ export function resolveRendererEndpoint(opts: {
       const params = new URLSearchParams(window.location.search);
       for (const key of opts.queryParams) {
         const val = params.get(key)?.trim();
-        if (val) return opts.normalize(val);
+        if (val && isTrustedRendererOrigin(val, opts.allowDevLocal)) return opts.normalize(val);
       }
     } catch { /* ignore */ }
   }

@@ -70,10 +70,9 @@ export interface SpireShopUpgradeOffer {
   upgradeId: SpireShopUpgradeKind; price: number; sold?: boolean; locked?: boolean;
 }
 export interface SpireLockedShopItems { weapons: SpireShopWeaponOffer[]; upgrades: SpireShopUpgradeOffer[] }
-export interface SpireShopEvoTomeOffer { evoId: string; weaponId: string; price: number; sold?: boolean }
 
 export interface SpireShopState {
-  weapons: SpireShopWeaponOffer[]; upgrades: SpireShopUpgradeOffer[]; evoTome?: SpireShopEvoTomeOffer | null;
+  weapons: SpireShopWeaponOffer[]; upgrades: SpireShopUpgradeOffer[];
   healCost: number; healAmount: number; healed: boolean; forgeCost: number; forged: boolean;
   rerollCost: number; rerolls: number;
 }
@@ -151,13 +150,13 @@ interface SpireCoopAllyActionBase {
 }
 export interface SpireCoopShopConfig extends SpireCoopAllyActionBase {
   giftHealCost: number; giftHealAmount: number; giftedHeal: boolean;
-  onGiftHealToAlly: (targetPlayerId?: string) => void;
-  onGiftWeaponToAlly: (offerIndex: number, targetPlayerId?: string) => void;
+  onGiftHealToAlly: (targetPlayerId?: string) => boolean | void;
+  onGiftWeaponToAlly: (offerIndex: number, targetPlayerId?: string) => boolean | void;
 }
 export interface SpireCoopCampfireConfig extends SpireCoopAllyActionBase {
   allyHealAmount: number;
-  onHealAlly: (targetPlayerId?: string) => void;
-  onDuoForge: (weaponId: string, targetPlayerId?: string) => void;
+  onHealAlly: (targetPlayerId?: string) => boolean | void;
+  onDuoForge: (weaponId: string, targetPlayerId?: string) => boolean | void;
 }
 export interface SpireCoopBarrierAllyView {
   playerId: string; name: string; fighter: CharacterName; ready: boolean; connected: boolean;

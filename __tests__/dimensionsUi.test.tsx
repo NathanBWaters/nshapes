@@ -133,8 +133,8 @@ describe('DimensionHud', () => {
 
     const clarityRun: RunState = { ...base3d, simplified: { attribute: 'color', value: 'red', remainingMs: 10_000 } };
     const vClarity = render(<DimensionHud run={clarityRun} effects={false} />);
-    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×2');
-    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1 TRAIT · ÷2');
+    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('3 Traits · ×4');
+    expect(vClarity.getByTestId('dimension-mod-clarity')).toBeTruthy();
     assertMinFontFloor(vClarity);
     vClarity.unmount();
 

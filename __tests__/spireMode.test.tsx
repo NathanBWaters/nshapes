@@ -12,12 +12,16 @@ import { createNewSave } from '@/adventure/progress';
 import { SUMMIT_MAP_ROWS, generateActMap, reachableNodeIds } from '@/spire/engine/mapGen';
 import { SPIRE_EVENTS } from '@/spire/data/events';
 import {
-  ACT_LEVEL_POOLS, SPIRE_WEAPON_POOL, STARTER_KITS, canonicalLevelEnemyName, generateSpireEncounter,
+  ACT_LEVEL_POOLS, SPIRE_WEAPON_POOL, STARTER_KITS, SUMMIT_ALPINE_REGION_NAMES,
+  actThemeFor, canonicalLevelEnemyName, generateSpireEncounter,
 } from '@/spire/data/encounters';
+import { ASCENSION_DESCRIPTIONS } from '@/spire/data/ascensions';
+import { buildSummitRecap } from '@/spire/engine/summitRecap';
+import { formatSpireShareCard } from '@/spire/engine/share';
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { weaponRole } from '@/adventure/data/weaponRoles';
 import {
-  BROTATO_FIGHTER_TAG_CHANCE, BROTATO_RELATED_BASE_CHANCE, FIGHTER_WANTED_TAGS, MAX_SHOP_LOCKS,
+  BROTATO_FIGHTER_TAG_CHANCE, BROTATO_RELATED_BASE_CHANCE, EVOLUTION_REROLL_COST, FIGHTER_WANTED_TAGS, MAX_SHOP_LOCKS,
   MAX_SUMMIT_WEAPONS, SPIRE_SHOP_UPGRADE_IDS, advanceToNextAct, brotatoRelatedPoolChance,
   campfireForge, campfireRest, cancelSpirePreview, chooseEventOption, claimRewardEvolution,
   claimRewardWeapon, claimTreasure, completeSpireBattle, createDailySpireRun, createSpireRun,
@@ -59,6 +63,7 @@ import SpireSwapPicker from '@/spire/components/SpireSwapPicker';
 import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
 import SpireMode from '@/spire/components/SpireMode';
 import { formatAscensionDescription, formatSpireEventDisplay, formatSpireEventOutcomeText } from '@/spire/data/displayCopy';
+import * as socialClient from '@/social/client';
 import type { SpireRewardBundle, SpireRun, SpireShopState } from '@/spire/types';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 import {
@@ -894,7 +899,8 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
     const endView = renderEnd(dailyRun, true, { onEnterEndless: noop });
     expectIds(endView, ['spire-end-rating', 'spire-end-share-card']);
     const endText = assertNoSpireText(endView.toJSON());
-    for (const s of ['Summit Rating', 'Outscored ~', '?mode=summit&seed=']) expect(endText).toContain(s);
+    for (const s of ['Summit Rating', '?mode=summit&seed=']) expect(endText).toContain(s);
+    expect(endText).not.toContain('Outscored ~');
   });
 });
 
@@ -991,8 +997,11 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     expect(anvil.story).not.toContain('charm');
     expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every match.');
     expect(formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!).story).toContain('orange, blue, and pink');
-    expect(formatSpireEventOutcomeText('bounty_camp', 'Sharpened form! +2 flat damage on every Set.')).toBe('Sharpened form! +4 base damage on every match.');
-    expect(formatSpireEventOutcomeText('wandering_alchemist', 'Overdrive tonic! +5s evolution duration!')).toContain('Permanent Evolutions power up faster!');
+    // #69: underlying event outcomes use canonical wording directly without regex monkeypatches
+    const sparRes = chooseEventOption(enterSpireNode(createSpireRun('Orange Tabby', 0, 5150), 'event', {}, { eventId: 'bounty_camp' }), 'spar');
+    expect(sparRes.event?.outcomeText).toBe('Sharpened form! +4 base damage on every match.');
+    const catRes = chooseEventOption(enterSpireNode(createSpireRun('Orange Tabby', 0, 5150), 'event', {}, { eventId: 'wandering_alchemist' }), 'catalyst');
+    expect(catRes.event?.outcomeText).toContain('Permanent Evolutions power up faster');
 
     for (const [eventId, optionId, expectResonance] of [['wandering_alchemist', 'catalyst', false], ['ancient_library', 'fusion', true], ['starlight_forge', 'attune_cairn', false], ['prism_obelisk', 'prism_shard', false]] as const) {
       const evRun = enterSpireNode(createSpireRun('Orange Tabby', 0, 5150), 'event', {}, { eventId });
@@ -1093,7 +1102,7 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
       );
       expect(checkTargets()).toEqual({ fighters: true, start: false });
       expectIds(view, ['spire-setup-help-btn', 'spire-setup-evo-bonus']);
-      expect(view.getByText('A0 Standard · A1 Unlocked')).toBeTruthy();
+      expect(view.getByText('A0 Standard · Win to unlock A1')).toBeTruthy();
       const evoBonusText = view.getByText(/Permanent Evolutions power up faster/);
       expect(evoBonusText).toBeTruthy();
       expect(evoBonusText.props.numberOfLines).toBeUndefined();
@@ -1173,6 +1182,124 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
       const secondView = render(wrap(<SpotlightProvider><SpireMode initialRun={fightRun} onExit={noop} /></SpotlightProvider>));
       expect(lastMockAdventureRunProps!.save.seenCoachMarks).toContain('match:first_mismatch_pause');
       secondView.unmount();
+    });
+  });
+
+  describe('Top 100 Summit Hardening & Polish (#66, #67, #68, #69, #74, #80, #93, #96, #98)', () => {
+    it('[#66] counts non-combat stops & Boss Victory toward floorsCleared so Act 1 wins reach 9/9 with Boss Crown', () => {
+      let run = createSpireRun('Orange Tabby', 0, 1234);
+      const shopRun = enterSpireNode(run, 'shop', { floor: 2 });
+      const afterShop = leaveShop(shopRun);
+      expect(afterShop.stats.floorsCleared).toBeGreaterThanOrEqual(1);
+
+      const bossNode = run.map.nodes.find(n => n.kind === 'boss')!;
+      const winFight = {
+        ...createRun(spireEncounterToLevel(run, bossNode.encounter!), spireRunToVirtualSave(run), { seed: 42 }),
+        status: 'won' as const, endReason: 'defeated' as const, foeHp: 0, timeLeft: 25,
+      };
+      const wonBoss = completeSpireBattle({ ...run, phase: 'fight', floor: 9, currentNodeId: bossNode.id, activeEncounter: bossNode.encounter! }, winFight);
+      expect(wonBoss.stats.floorsCleared).toBe(SUMMIT_MAP_ROWS);
+      expect(formatSpireShareCard({ ...wonBoss, phase: 'victory' }, true)).toContain('👑');
+      expect(buildSummitRecap({ run: { ...wonBoss, phase: 'victory' } }).floorsCleared).toBe(SUMMIT_MAP_ROWS);
+    });
+
+    it('[#67, #68, #69, #93, #98] compresses STARTER_KITS, guarantees Row 4 Elites, preserves $150 Evo Reroll, eliminates displayCopy regex hacks, blocks 1-heart Co-Op Hoard wake, and uses alpine Summit themes', () => {
+      // #67: compressed gold (<= 1.6x) and heart (<= 2) spreads across all 15 fighters
+      const kits = Object.values(STARTER_KITS);
+      const golds = kits.map(k => k.startingCoins);
+      const hearts = kits.map(k => k.maxHearts);
+      expect(Math.max(...golds) / Math.min(...golds)).toBeLessThanOrEqual(1.6);
+      expect(Math.max(...hearts) - Math.min(...hearts)).toBeLessThanOrEqual(2);
+
+      // #68: Row 4 is guaranteed 100% Elite on Act 1 so Evolutions are never skippable; EVOLUTION_REROLL_COST unchanged at 150
+      const act1Map = generateActMap(1, 7777, 0);
+      const row4Nodes = act1Map.nodes.filter(n => n.row === 4);
+      expect(row4Nodes).toHaveLength(3);
+      expect(row4Nodes.every(n => n.kind === 'elite')).toBe(true);
+      expect(EVOLUTION_REROLL_COST).toBe(150);
+
+      // #69: zero regex monkeypatches in displayCopy.ts and canonical wording in source data
+      expect(formatSpireEventOutcomeText('bounty_camp', 'Raw custom text')).toBe('Raw custom text');
+      for (const ev of SPIRE_EVENTS) {
+        expect(ev.story).not.toMatch(/fusion schematics|\bcharm\b/i);
+        for (const opt of ev.options) {
+          expect(opt.detail).not.toMatch(/Heavy Hitter base damage|flat damage|gold coins/i);
+        }
+      }
+      for (const desc of ASCENSION_DESCRIPTIONS) {
+        expect(desc).not.toMatch(/Act 2|Act 3|gold\b/i);
+      }
+
+      // #93: Co-Op sleeping_hoard:wake requires >= 2 hearts (never a 0-cost free pinata at 1 heart)
+      const oneHeartCoop: SpireRun = {
+        ...createSpireRun('Sly Fox', 0, 3333),
+        hearts: 1, coopPartySize: 2, coopRoomCode: 'K7NP', phase: 'event',
+        event: { eventId: 'sleeping_hoard', resolved: false },
+      };
+      expect(chooseEventOption(oneHeartCoop, 'wake')).toBe(oneHeartCoop);
+
+      // #98: Alpine Summit region names with zero Adventure sci-fi biome strings
+      for (const act of [1, 2, 3, 4, 5]) {
+        const theme = actThemeFor(act);
+        expect(theme.title).not.toMatch(/Crash-Site|Noggin|Alien|Starship/i);
+        expect(Object.values(SUMMIT_ALPINE_REGION_NAMES).some(n => theme.title.includes(n))).toBe(true);
+      }
+      const mapText = collectText(render(wrap(<SpireMap run={createSpireRun('Orange Tabby', 0, 1111)} onSelectNode={noop} />)).toJSON());
+      expect(mapText).toContain('Timberline Trail');
+      expect(mapText).not.toMatch(/Crash-Site|Noggin/i);
+    });
+
+    it('[#74, #96] requires 2-step overwrite confirm in SpireSetup when an active climb exists and disambiguates SpireEndScreen clip vs reel buttons', () => {
+      const onStartNew = jest.fn();
+      const activeRun = createSpireRun('Orange Tabby', 0, 4242);
+      const setupView = renderSetup({ activeRun, onStartNew });
+
+      // First tap arms overwrite confirmation instead of immediately wiping active run
+      fireEvent.press(setupView.getByTestId('spire-start-climb'));
+      expect(onStartNew).not.toHaveBeenCalled();
+      expect(setupView.getByTestId('spire-overwrite-confirm-row')).toBeTruthy();
+      fireEvent.press(setupView.getByTestId('spire-overwrite-cancel'));
+      expect(onStartNew).not.toHaveBeenCalled();
+
+      fireEvent.press(setupView.getByTestId('spire-start-climb'));
+      fireEvent.press(setupView.getByTestId('spire-overwrite-confirm'));
+      expect(onStartNew).toHaveBeenCalledTimes(1);
+
+      // Daily tab also requires 2-step confirm before overwriting active run
+      fireEvent.press(setupView.getByTestId('spire-tab-daily'));
+      fireEvent.press(setupView.getByTestId('spire-start-daily'));
+      expect(onStartNew).toHaveBeenCalledTimes(1);
+      fireEvent.press(setupView.getByTestId('spire-overwrite-confirm'));
+      expect(onStartNew).toHaveBeenCalledTimes(2);
+
+      // #96: SpireEndScreen uses distinct "Fight Clip" / "Summit Reel" labels and zero "Outscored ~"
+      const endText = collectText(renderEnd({ ...activeRun, phase: 'victory', floor: 9 }, true, { onOpenReplay: noop, onOpenHighlightReel: noop }).toJSON());
+      expect(endText).toContain('Fight Clip');
+      expect(endText).toContain('Summit Reel');
+      expect(endText).not.toContain('Outscored ~');
+    });
+
+    it('[#80] SpireMode never submits Co-Op Summit runs to solo social leaderboards', () => {
+      const submitSpy = jest.spyOn(socialClient, 'submitSocialRun').mockResolvedValue({ ok: false, error: 'mock' } as never);
+      try {
+        const coopVictory: SpireRun = {
+          ...createSpireRun('Orange Tabby', 0, 5050),
+          phase: 'victory', floor: 9, coopPartySize: 4, coopRoomCode: 'K7NP',
+        };
+        const coopView = render(wrap(<SpotlightProvider><SpireMode initialRun={coopVictory} onExit={noop} /></SpotlightProvider>));
+        expect(submitSpy).not.toHaveBeenCalled();
+        coopView.unmount();
+
+        const soloVictory: SpireRun = {
+          ...createSpireRun('Orange Tabby', 0, 5051),
+          phase: 'victory', floor: 9,
+        };
+        const soloView = render(wrap(<SpotlightProvider><SpireMode initialRun={soloVictory} onExit={noop} /></SpotlightProvider>));
+        expect(submitSpy).toHaveBeenCalledTimes(1);
+        soloView.unmount();
+      } finally {
+        submitSpy.mockRestore();
+      }
     });
   });
 });

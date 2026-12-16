@@ -10,6 +10,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, STAYS } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { GuidanceKind } from '../coach';
 import { cancelAll } from './storybookChrome';
 import { INK } from './ui';
@@ -91,6 +92,7 @@ const StageBubble: React.FC<Props> = ({
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const textScale = useTextScale();
   const [bg, edge, tabBg, tabText] = TONE[kind];
   const foeSide = tail === 'right' || tail === 'down-right';
 
@@ -156,10 +158,10 @@ const StageBubble: React.FC<Props> = ({
       {!compact && <WashiTape variant={foeSide ? 'cream' : 'kraft'} width={26} height={8} angle={foeSide ? -24 : 22} opacity={0.68} style={foeSide ? st.tapeTopLeft : st.tapeTopRight} />}
       {speaker ? (
         <View style={[st.speakerTab, compact && st.speakerTabCompact, foeSide && st.speakerTabRight, { backgroundColor: tabBg }]}>
-          <Text testID="stage-bubble-speaker" style={[st.speaker, compact && st.speakerCompact, { color: tabText }]} numberOfLines={1}>{speaker}</Text>
+          <Text testID="stage-bubble-speaker" style={[st.speaker, compact && st.speakerCompact, { color: tabText, fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{speaker}</Text>
         </View>
       ) : null}
-      <Text style={[st.text, compact && st.textCompact, speaker && !compact && st.textWithTab]} numberOfLines={maxTextLines}>{text}</Text>
+      <Text style={[st.text, compact && st.textCompact, speaker && !compact && st.textWithTab, { fontSize: scaleText(compact ? 11 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11 : 12.5, textScale) * 1.24) }]} numberOfLines={maxTextLines}>{text}</Text>
     </>
   );
 
@@ -202,11 +204,11 @@ const st = StyleSheet.create({
   speakerTab: { position: 'relative', zIndex: 3, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, marginTop: -12, marginBottom: 1.5, borderWidth: 1, borderTopColor: 'rgba(255, 253, 245, 0.36)', borderLeftColor: 'rgba(54, 41, 32, 0.22)', borderRightColor: 'rgba(54, 41, 32, 0.22)', borderBottomWidth: 2.2, borderBottomColor: 'rgba(42, 24, 14, 0.38)', ...PAPER_SHADOW.sm },
   speakerTabCompact: { marginTop: 0, marginBottom: 0.5, paddingHorizontal: 5, paddingVertical: 0.5, borderRadius: 4 },
   speakerTabRight: { alignSelf: 'flex-end' },
-  speaker: { flexShrink: 1, fontSize: 9, lineHeight: 11, fontWeight: '900', letterSpacing: 0.65, textTransform: 'uppercase' },
-  speakerCompact: { fontSize: 8, lineHeight: 9.5, letterSpacing: 0.45 },
+  speaker: { flexShrink: 1, fontSize: 11, lineHeight: 13, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase' },
+  speakerCompact: { fontSize: 11, lineHeight: 12, letterSpacing: 0.35 },
   text: { position: 'relative', zIndex: 2, flexShrink: 1, fontSize: 12.5, lineHeight: 15.5, fontWeight: '800', color: INK },
   textWithTab: { paddingTop: 0.5 },
-  textCompact: { fontSize: 10, lineHeight: 12, fontWeight: '800' },
+  textCompact: { fontSize: 11, lineHeight: 13, fontWeight: '800' },
 });
 
 export default StageBubble;

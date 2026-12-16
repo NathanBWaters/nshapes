@@ -57,20 +57,20 @@ const burstHiddenPurse = (save: AdventureSave): { save: AdventureSave; burst: nu
 
 export const createNewSave = (): AdventureSave => ({
   version: 1, coins: 0, lifetimeCoins: 0, stars: {}, clearedLevels: [], completedChallenges: {},
-  activeChallengeToggles: {}, plays: {}, fighterLevels: {}, unlockedFighters: [...STARTING_FIGHTERS],
-  armory: [], charm: null, charms: [], equippedEvolutions: {}, unlockedWeaponEvolutions: [],
+  activeChallengeToggles: {}, plays: {}, unlockedFighters: [...STARTING_FIGHTERS],
+  armory: [], charms: [], equippedEvolutions: {}, unlockedWeaponEvolutions: [],
   unlockedCosmetics: [], bountiesUnlocked: false, completedBounties: [], bountyProgress: {},
   bountyStats: {
     totalSets: 0, rainbowSets: 0, purityChains: 0, threeStepPurities: 0, flawlessTimedWins: 0,
     maxOverkill: 0, evolutionsForged: 0, destructiveFights: 0, fighterWins: {}, trapsDefused: 0, biggestHit: 0, parriesLanded: 0,
   },
-  unlockedEvolutions: [], discoveredEvolutions: [], legacyEvoMigrated: false,
-  upgrades: {}, weaponUpgrades: {}, weaponTuning: {}, legacyWeaponTiers: {},
+  discoveredEvolutions: [], legacyEvoMigrated: true,
+  upgrades: {}, weaponTuning: {},
   coinsUnlocked: false, workshopUnlocked: false, seenMechanics: [], seenCoachMarks: [],
   selectedFighter: 'Orange Tabby', musicOn: true, effectsOn: true, revealedPaths: [],
   claimedMapKeys: {}, consecutiveLosses: {}, hiddenPurse: 0,
   tailwindActive: false, bestFoeHpPct: {}, endingSeen: false, defeatedFinaleBosses: [],
-});
+}) as unknown as AdventureSave;
 
 export const isLevelCleared = (save: ClearSave, levelId: string): boolean =>
   Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
@@ -114,7 +114,23 @@ export const CAMPAIGN_STARS = LEVELS.reduce((acc, l) => acc + levelMaxStars(l), 
 export const totalStarsEarned = (save: AdventureSave): number => Object.values(save.stars).reduce((a, b) => a + b, 0);
 export const totalStars = totalStarsEarned;
 export const maxStars = (): number => CAMPAIGN_STARS;
-export const isBiomeOpen = (save: AdventureSave, biomeId: LevelDef['biome']): boolean => totalStarsEarned(save) >= getBiome(biomeId).starGate;
+const BIOME_ORDER = BIOMES.map(b => b.id);
+
+/**
+ * True when every main-road level in every world preceding `biomeId` has been cleared
+ * (including Friendly Tailwind clears), so struggling players are never hard-locked
+ * at a World Star Gate with 0★ after beating the preceding world's boss.
+ */
+export const hasClearedPrecedingWorlds = (save: ClearSave, biomeId: LevelDef['biome']): boolean => {
+  const idx = BIOME_ORDER.indexOf(biomeId);
+  if (idx <= 0) return true;
+  const earlierBiomes = new Set(BIOME_ORDER.slice(0, idx));
+  const earlierMainLevels = MAIN_LEVELS.filter(l => earlierBiomes.has(l.biome));
+  return earlierMainLevels.length > 0 && earlierMainLevels.every(l => isLevelCleared(save, l.id));
+};
+
+export const isBiomeOpen = (save: AdventureSave, biomeId: LevelDef['biome']): boolean =>
+  totalStarsEarned(save) >= getBiome(biomeId).starGate || hasClearedPrecedingWorlds(save, biomeId);
 export const hasClearedAnyFinaleBoss = (save: ClearSave & Pick<AdventureSave, 'defeatedFinaleBosses'>): boolean =>
   FINALE_LEVEL_IDS.some(id => isLevelCleared(save, id)) || (save.defeatedFinaleBosses?.length ?? 0) > 0;
 
@@ -218,7 +234,17 @@ export const migrateWeaponIds = (save: AdventureSave): AdventureSave => {
       for (const val of Object.values(tuning)) refund += sumSlice(TUNING_COSTS, clampTuningTier(val));
     }
   }
-  return { ...save, coins: save.coins + refund, armory, charms, weaponUpgrades: {}, weaponTuning, legacyWeaponTiers };
+  const { weaponUpgrades: _wu, legacyWeaponTiers: _lwt, ...cleanSave } = save as AdventureSave & {
+    weaponUpgrades?: unknown; legacyWeaponTiers?: unknown;
+  };
+  return {
+    ...cleanSave,
+    coins: save.coins + refund,
+    armory,
+    charms,
+    weaponTuning,
+    ...(Object.keys(legacyWeaponTiers).length > 0 ? { legacyWeaponTiers } : {}),
+  } as AdventureSave;
 };
 
 const migrateCompletedBounties = (completed: readonly string[] | undefined): string[] => {
@@ -268,20 +294,24 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
   if (beltRefund > 0) upgrades.charm_belt = 1;
   delete upgrades.tarot_deck;
   delete upgrades.second_wind;
-  const { unlockedArcana: _a, activeArcana: _b, equippedArcana: _c, cauldronWager: _w, ...rest } = save as AdventureSave & {
+  const {
+    unlockedArcana: _a, activeArcana: _b, equippedArcana: _c, cauldronWager: _w,
+    fighterLevels: _fl, charm: _ch, ...rest
+  } = save as AdventureSave & {
     unlockedArcana?: unknown; activeArcana?: unknown; equippedArcana?: unknown; cauldronWager?: unknown;
+    fighterLevels?: unknown; charm?: unknown;
   };
   const equippedEvolutions: Record<string, string> = {};
   for (const [wId, evoId] of Object.entries(save.equippedEvolutions ?? {})) {
     if (isWeaponEvolutionId(evoId) && weaponIdOfEvolution(evoId) === wId) equippedEvolutions[wId] = evoId;
   }
   const unlockedFighters = migrateFighterList(save.unlockedFighters);
-  const next: AdventureSave = {
+  const next = {
     ...rest,
     coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund + deckRefund + secondWindRefund,
     upgrades,
     seenMechanics: [...new Set((save.seenMechanics ?? []).filter(m => m !== 'graces').map(m => (m === 'fighter_grace' ? 'fighter_grudge' : m)))],
-    fighterLevels: {}, selectedFighter: migrateCharacterName(save.selectedFighter),
+    selectedFighter: migrateCharacterName(save.selectedFighter),
     unlockedFighters: unlockedFighters.length > 0 ? unlockedFighters : [...STARTING_FIGHTERS],
     claimedMapKeys: migrateClaimedMapKeys(save.claimedMapKeys), seenCoachMarks: normalizeCoachMarks(save.seenCoachMarks),
     charms: save.charms ?? [], equippedEvolutions,
@@ -292,13 +322,13 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
       fighterWins: migrateFighterNumberRecord<Partial<Record<CharacterName, number>>>(save.bountyStats?.fighterWins, 'sum'),
       parriesLanded: save.bountyStats?.parriesLanded ?? 0,
     },
-    charm: null, consecutiveLosses: save.consecutiveLosses ?? {}, hiddenPurse: save.hiddenPurse ?? 0,
+    consecutiveLosses: save.consecutiveLosses ?? {}, hiddenPurse: save.hiddenPurse ?? 0,
     tailwindActive: save.tailwindActive ?? false, bestFoeHpPct: save.bestFoeHpPct ?? {},
     clearedLevels: Array.isArray(save.clearedLevels) ? [...new Set(save.clearedLevels)] : [],
     completedChallenges: save.completedChallenges ? { ...save.completedChallenges } : {},
     activeChallengeToggles: save.activeChallengeToggles ? { ...save.activeChallengeToggles } : {},
     endingSeen: save.endingSeen ?? false,
-  };
+  } as AdventureSave;
   if (save.charm && !next.charms.includes(save.charm)) next.charms = [save.charm, ...next.charms];
   return migrateWeaponIds(next);
 };
@@ -315,6 +345,7 @@ type LockReason =
 
 const checkMainPrefixAndGate = (save: AdventureSave, prefixLen: number, biome: LevelDef['biome']): LockReason | null => {
   for (let i = 0; i < prefixLen; i++) if (!isLevelCleared(save, MAIN_LEVELS[i].id)) return { kind: 'previous' };
+  if (isBiomeOpen(save, biome)) return null;
   const gate = getBiome(biome).starGate;
   const have = totalStars(save);
   return have < gate ? { kind: 'stars', need: gate, have } : null;
@@ -549,6 +580,11 @@ export const applyLevelResult = (
   const granted: GrantedReward[] = [];
   const unlocks: Unlock[] = [];
   let starCoins = 0;
+  const luckyPursePct = getUpgrade('lucky_purse').coinBonusPercent?.(save.upgrades?.lucky_purse ?? 0) ?? 0;
+  const scaleLuckyCoins = (coins: number): number =>
+    coins > 0 && luckyPursePct > 0 ? Math.round(coins * (1 + luckyPursePct / 100)) : coins;
+  const withLuckyCoins = (reward: RewardDef): RewardDef =>
+    reward.coins > 0 && luckyPursePct > 0 ? { ...reward, coins: scaleLuckyCoins(reward.coins) } : reward;
   const firstClear = !wasCleared && cleared;
   const applyGrant = (reward: RewardDef, star: number, earnedBefore?: AdventureSave) => {
     const res = grant(next, reward, star, true, earnedBefore);
@@ -560,7 +596,7 @@ export const applyLevelResult = (
     const earnedBefore = next;
     const prevCleared = next.clearedLevels ?? [];
     next = { ...next, clearedLevels: prevCleared.includes(level.id) ? prevCleared : [...prevCleared, level.id] };
-    const clearReward = clearRewardOf(level);
+    const clearReward = withLuckyCoins(clearRewardOf(level));
     const added = applyGrant(clearReward, 1, earnedBefore);
     const blastTaughtLive = Boolean(level.id === '1-1' && run?.openingTutorial?.weaponGiven);
     unlocks.push(...(blastTaughtLive ? added.filter(u => !(u.kind === 'weapon' && u.id === 'blast-powder' && u.level === undefined)) : added));
@@ -583,14 +619,15 @@ export const applyLevelResult = (
   let nextLevelStars = previousStars;
   if (levelChallenges.length > 0) {
     const earnedBeforeChallenges = next;
-    const newChCoins = newlyCompletedChallengeIds.reduce((s, id) => s + (validChallengeMap.get(id)?.coins ?? 0), 0);
+    const newChCoins = scaleLuckyCoins(newlyCompletedChallengeIds.reduce((s, id) => s + (validChallengeMap.get(id)?.coins ?? 0), 0));
     if (newChCoins > 0) { next = addCoins(next, newChCoins); starCoins += newChCoins; }
     nextLevelStars = Math.min(levelMaxStars(level), Math.max(previousStars, mergedCompleted.reduce((a, id) => a + (validChallengeMap.get(id)?.stars ?? 0), 0)));
     const nextCompletedMap = { ...(next.completedChallenges ?? {}) };
     if (mergedCompleted.length > 0) nextCompletedMap[level.id] = mergedCompleted;
     next = { ...next, completedChallenges: nextCompletedMap, stars: nextLevelStars > 0 ? { ...next.stars, [level.id]: nextLevelStars } : next.stars };
-    const challengeBonus = challengeBonusRewardOf(level);
-    if (challengeBonus && previousStars === 0 && nextLevelStars >= 1) {
+    const rawChallengeBonus = challengeBonusRewardOf(level);
+    if (rawChallengeBonus && previousStars === 0 && nextLevelStars >= 1) {
+      const challengeBonus = withLuckyCoins(rawChallengeBonus);
       unlocks.push(...applyGrant(challengeBonus, 2, earnedBeforeChallenges));
       if (challengeBonus.coins > 0) starCoins += challengeBonus.coins;
       granted.push({ star: 2, reward: challengeBonus });
@@ -651,10 +688,11 @@ export const applyLevelResult = (
         completedBounties.push(b);
         const pruned = { ...(next.bountyProgress ?? {}) };
         delete pruned[b.id];
-        const result = grant({ ...next, completedBounties: [...next.completedBounties, b.id], bountyProgress: pruned }, b.reward, 0, true, next);
+        const bountyReward = withLuckyCoins(b.reward);
+        const result = grant({ ...next, completedBounties: [...next.completedBounties, b.id], bountyProgress: pruned }, bountyReward, 0, true, next);
         next = result.save;
         unlocks.push(...result.unlocks);
-        bountyCoins += b.reward.coins;
+        bountyCoins += bountyReward.coins;
       }
     }
     const milestoneCosmetics = cosmeticsForBountyMilestone(next.completedBounties.length);
@@ -783,25 +821,23 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     unlockedFighters, claimedMapKeys, armory: validArmory,
   };
 
-  if (!next.legacyEvoMigrated) {
-    const legacyCount = (next.unlockedEvolutions ?? []).filter(id => !isWeaponEvolutionId(id)).length;
-    const legacyDisc = (next.discoveredEvolutions ?? []).filter(id => !isWeaponEvolutionId(id)).length;
-    if (legacyCount > 0 || legacyDisc > 0) {
-      const credit = Math.min(validArmory.length, legacyCount + Math.floor(legacyDisc / 4));
-      if (credit > 0) {
-        const equippedSet = new Set(next.charms);
-        const prioritized = [...validArmory].sort((a, b) =>
-          (Number(equippedSet.has(b)) - Number(equippedSet.has(a))) || (weaponLevel(next, b) - weaponLevel(next, a)) || a.localeCompare(b)
-        );
-        let grantedCount = 0;
-        for (const wId of prioritized) {
-          if (grantedCount >= credit) break;
-          const evoA = defaultEvolutionForWeapon(wId);
-          if (evoA && !(next.unlockedWeaponEvolutions ?? []).includes(evoA.id)) { regrant({ coins: 0, evolution: evoA.id }); grantedCount++; }
-        }
+  const legacyCount = (next.unlockedEvolutions ?? []).filter(id => !isWeaponEvolutionId(id)).length;
+  const legacyDisc = (next.discoveredEvolutions ?? []).filter(id => !isWeaponEvolutionId(id)).length;
+  if (legacyCount > 0 || legacyDisc > 0) {
+    const credit = Math.min(validArmory.length, legacyCount + Math.floor(legacyDisc / 4));
+    if (credit > 0) {
+      const equippedSet = new Set(next.charms);
+      const prioritized = [...validArmory].sort((a, b) =>
+        (Number(equippedSet.has(b)) - Number(equippedSet.has(a))) || (weaponLevel(next, b) - weaponLevel(next, a)) || a.localeCompare(b)
+      );
+      let grantedCount = 0;
+      for (const wId of prioritized) {
+        if (grantedCount >= credit) break;
+        const evoA = defaultEvolutionForWeapon(wId);
+        if (evoA && !(next.unlockedWeaponEvolutions ?? []).includes(evoA.id)) { regrant({ coins: 0, evolution: evoA.id }); grantedCount++; }
       }
-      next = { ...next, legacyEvoMigrated: true };
     }
+    next = { ...next, legacyEvoMigrated: true };
   }
 
   if (validArmory.length <= charmSlotsOf(next) && starRewardWeapons.size > 0) {
@@ -825,15 +861,17 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     if (!doneSet.has(bId) && getBounty(bId) && typeof val === 'number' && Number.isFinite(val) && val > 0) cleanBountyProgress[bId] = val;
   }
 
+  const { unlockedEvolutions: _ue, ...cleanNext } = next as AdventureSave & { unlockedEvolutions?: unknown };
   return trimEquipped({
-    ...next,
+    ...cleanNext,
+    legacyEvoMigrated: true,
     weaponTuning: pruneWeaponTuningToArmory(next.weaponTuning, next.armory),
     unlockedWeaponEvolutions: validUnlockedEvos,
     unlockedCosmetics: [...new Set((next.unlockedCosmetics ?? []).filter(isValidWardrobeAssetKey))],
     equippedEvolutions: cleanEquippedEvos,
     discoveredEvolutions: [...new Set((next.discoveredEvolutions ?? []).filter(isWeaponEvolutionId))],
     bountyProgress: cleanBountyProgress,
-  });
+  } as AdventureSave);
 };
 
 export const isMechanicKnown = (save: AdventureSave, mechanicId: string): boolean =>

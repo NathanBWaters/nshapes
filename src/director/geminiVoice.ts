@@ -1,4 +1,5 @@
 /** TrioEvo Director's Cut — Signature Hype Analyst TTS & Kinetic Caption Aligner. */
+import { isProfaneText } from '../social/username';
 import {
   clamp, extractInteractionAudio, extractInteractionText, GeminiHttpError,
   postGeminiJson, resolveGeminiApiKey, round3, writeBinaryInDir,
@@ -211,13 +212,23 @@ const userPayload = (model: string, content: unknown[], extra: Record<string, un
   model, input: [{ type: 'user_input', content }], ...extra,
 });
 
+const TTS_CTRL_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const MAX_TTS_NARRATION_CHARS = 500;
+
+export function sanitizeTtsNarration(raw: string): string {
+  const cleaned = String(raw ?? '').replace(TTS_CTRL_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_TTS_NARRATION_CHARS);
+  if (!cleaned || isProfaneText(cleaned)) return 'Watch this TrioEvo highlight combo unfold!';
+  return cleaned;
+}
+
 export async function synthesizeSceneSpeechWav(p: {
   narration: string; vocalTone: VocalDeliveryTone; apiKey: string; fetchImpl: typeof fetch; timeoutMs: number;
 }): Promise<{ wavBytes: Uint8Array; info: WavInfo }> {
   const style = VOCAL_TONE_STYLE_MAP[p.vocalTone] ?? VOCAL_TONE_STYLE_MAP.building;
+  const safeNarration = sanitizeTtsNarration(p.narration);
   const payload = userPayload(
     GEMINI_TTS_MODEL,
-    [{ type: 'text', text: p.narration, annotations: [{ type: 'speech_metadata', speaker: HYPE_ANALYST_SPEAKER, style }] }],
+    [{ type: 'text', text: safeNarration, annotations: [{ type: 'speech_metadata', speaker: HYPE_ANALYST_SPEAKER, style }] }],
     {
       response_format: { type: 'audio' },
       generation_config: {

@@ -211,8 +211,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     sfx('confirm');
     openItemFeedback({ targetType, targetId, equippedEvolutionId: evoSummary?.equippedId ?? equippedEvolutionId ?? null });
   };
-  const handleWeaponFeedback = disableFeedbackLongPress ? undefined : () => openFeedback('weapon', weapon.id);
-  const handleEvoFeedback = disableFeedbackLongPress ? undefined : (evoId: string) => openFeedback('evolution', evoId);
+  const allowFeedback = __DEV__ && !disableFeedbackLongPress;
+  const handleWeaponFeedback = allowFeedback ? () => openFeedback('weapon', weapon.id) : undefined;
+  const handleEvoFeedback = allowFeedback ? (evoId: string) => openFeedback('evolution', evoId) : undefined;
   const useTornBottom = tornBottom ?? evolutionUnlockContext === 'summit';
 
   const descriptionBlock = (

@@ -1,6 +1,6 @@
 /**
  * Starfall Summit — Staged Post-Battle Victory & Brotato-Style Draft Screens.
- * Step flow per victory: `results` → `weapon` → `evolution` (Act 3 non-Endless skips upgrades).
+ * Step flow per victory: `results` → `weapon` → `evolution` (Act 1 Final Boss non-Endless skips upgrades).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type ScrollView } from 'react-native';
@@ -116,15 +116,15 @@ const SpireRewardScreen: React.FC<Props> = ({
 }) => {
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
-  const isFinalAct3Win = Boolean(reward.isActBoss && run.act === FINAL_SUMMIT_ACT && !run.endless);
+  const isFinalSummitWin = Boolean(reward.isActBoss && run.act === FINAL_SUMMIT_ACT && !run.endless);
 
   const stages = useMemo<SpireRewardStage[]>(() => {
     const out: SpireRewardStage[] = ['results'];
-    if (isFinalAct3Win) return out;
+    if (isFinalSummitWin) return out;
     if (reward.weaponOptions.length > 0) out.push('weapon');
     if ((reward.evolutionOptions?.length ?? 0) > 0) out.push('evolution');
     return out;
-  }, [isFinalAct3Win, reward.weaponOptions.length, reward.evolutionOptions]);
+  }, [isFinalSummitWin, reward.weaponOptions.length, reward.evolutionOptions]);
 
   const rewardKey = `${run.act}-${run.floor}-${reward.nodeKind}-${reward.foeName}`;
   const [stage, setStage] = useState<SpireRewardStage>('results');
@@ -164,7 +164,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   useAutoSpotlight({
     tourId: 'spire_reward_draft',
     speaker: run.fighter,
-    enabled: !isFinalAct3Win && !coopReady && stage === 'weapon' && !reward.weaponClaimed,
+    enabled: !isFinalSummitWin && !coopReady && stage === 'weapon' && !reward.weaponClaimed,
     delayMs: 360,
     dismissWhenDisabled: true,
     dismissOnUnmount: true,
@@ -172,12 +172,12 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   const unclaimedStages = useMemo<SpireRewardStage[]>(() => {
-    if (isFinalAct3Win) return [];
+    if (isFinalSummitWin) return [];
     const list: SpireRewardStage[] = [];
     if (stages.includes('weapon') && !reward.weaponClaimed) list.push('weapon');
     if (stages.includes('evolution') && !reward.evolutionClaimed) list.push('evolution');
     return list;
-  }, [isFinalAct3Win, stages, reward.weaponClaimed, reward.evolutionClaimed]);
+  }, [isFinalSummitWin, stages, reward.weaponClaimed, reward.evolutionClaimed]);
   const nextUnclaimedStage = unclaimedStages.find(s => s !== stage) ?? unclaimedStages[0] ?? null;
 
   const offerWeapons = useMemo<Record<string, Weapon>>(() => {
@@ -226,15 +226,15 @@ const SpireRewardScreen: React.FC<Props> = ({
   const inspectedIsUpgrade = Boolean(inspectedOffer && inspectedHeldLv !== undefined && inspectedHeldLv < MAX_WEAPON_LEVEL);
   const inspectedWeapon = inspectedOffer ? offerWeapons[inspectedOffer.weaponId] : undefined;
 
-  const baseCta = getCoopReadyCta(isFinalAct3Win ? undefined : coopReady, {
-    soloLabel: isFinalAct3Win ? 'Claim Summit Victory!' : reward.isActBoss ? `Advance to Act ${run.act + 1}` : 'Continue to Map',
-    soloIcon: isFinalAct3Win ? 'lorc/trophy' : 'lorc/mountaintop',
-    readyLabel: 'Ready',
-    togetherLabel: 'Ready — Continue Together!',
+  const baseCta = getCoopReadyCta(coopReady, {
+    soloLabel: isFinalSummitWin ? 'Claim Summit Victory!' : reward.isActBoss ? `Advance to Act ${run.act + 1}` : 'Continue to Map',
+    soloIcon: isFinalSummitWin ? 'lorc/trophy' : 'lorc/mountaintop',
+    readyLabel: isFinalSummitWin ? 'Ready for Victory!' : 'Ready',
+    togetherLabel: isFinalSummitWin ? 'Ready — Claim Victory Together!' : 'Ready — Continue Together!',
   });
 
   const handlePressContinue = () => {
-    if (!isFinalAct3Win && unclaimedStages.length > 0 && !confirmSkip) {
+    if (!isFinalSummitWin && unclaimedStages.length > 0 && !confirmSkip) {
       sfx('click');
       setConfirmSkip(true);
       return;
@@ -294,7 +294,6 @@ const SpireRewardScreen: React.FC<Props> = ({
         .filter((x): x is { def: NonNullable<ReturnType<typeof getWeaponEvolution>>; parentWeapon: Weapon | undefined } => Boolean(x)),
     [reward.evolutionOptions, run.weaponLevels],
   );
-  const labTier = run.upgrades?.evolution_lab ?? 0;
 
   const advanceNext = Boolean(nextUnclaimedStage && stage !== nextUnclaimedStage);
   const primaryCta: { testID: string; label: string; icon: IconName; disabled: boolean; onPress: () => void } = advanceNext && nextUnclaimedStage
@@ -389,7 +388,7 @@ const SpireRewardScreen: React.FC<Props> = ({
         reduced={motionReduced}
         bannerText={
           reward.isActBoss
-            ? isFinalAct3Win ? 'SUMMIT CONQUERED!' : `ACT ${run.act} BOSS CLEARED`
+            ? isFinalSummitWin ? 'SUMMIT CONQUERED!' : `ACT ${run.act} BOSS CLEARED`
             : reward.nodeKind === 'elite' ? 'ELITE VICTORY' : 'BATTLE VICTORY'
         }
         matchup={
@@ -688,8 +687,7 @@ const SpireRewardScreen: React.FC<Props> = ({
               <View style={st.gap8}>
                 {evolutionChoices.map(({ def, parentWeapon }, i) => {
                   const lifecycle = evolutionLifecycle(def);
-                  const secs = Math.round((def.durationMs + Math.max(0, labTier) * 2000 + Math.max(0, run.extraEvolutionDurationMs ?? 0)) / 1000);
-                  const lifecycleLabel = lifecycle === 'one_shot' ? 'Burst' : lifecycle === 'permanent' ? 'Permanent' : `${secs}s Overdrive`;
+                  const lifecycleLabel = lifecycle === 'one_shot' ? 'Burst' : 'Permanent';
                   return (
                     <SpireTactilePressable
                       key={def.id}
@@ -724,7 +722,7 @@ const SpireRewardScreen: React.FC<Props> = ({
           </PaperSurface>
         )}
 
-        {stage !== 'results' && !isFinalAct3Win && (onReorderWeapon || onSelectEvolution) && (
+        {stage !== 'results' && !isFinalSummitWin && (onReorderWeapon || onSelectEvolution) && (
           <SpireBeltBar
             run={run}
             unlockedEvolutionIds={run.unlockedEvolutions}

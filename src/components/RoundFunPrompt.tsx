@@ -13,7 +13,10 @@ import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { NEGATIVE_FUN_TAGS, POSITIVE_FUN_TAGS, type FunRating, type FunTag } from '@/analytics/fightEvent';
+
+const TAG_HIT_SLOP = { top: 5, bottom: 5, left: 4, right: 4 } as const;
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INK = COLORS.slateCharcoal;
@@ -54,6 +57,7 @@ const FunThumbButton: React.FC<{
 const RoundFunPrompt: React.FC<Props> = ({
   rating, tags = [], onChange, compact = false, title = 'Was that round fun?', testIDPrefix = 'fun',
 }) => {
+  const textScale = useTextScale();
   const handleVote = (next: FunRating) => {
     sfx('click'); void triggerHaptic('light');
     if (rating === next) { onChange(null, []); return; }
@@ -75,10 +79,10 @@ const RoundFunPrompt: React.FC<Props> = ({
       <PaperSurface tone="cream" stitched stitchInset={4} radius={RADIUS.module} elevation="sm" foldedCorner="br"
         borderColor={PAPER.kraftDark} contentStyle={[st.box, compact && st.boxCompact]}>
         <View style={st.headerRow}>
-          <Text style={[st.question, compact && st.questionCompact]}>{title}</Text>
+          <Text style={[st.question, compact && st.questionCompact, { fontSize: scaleText(compact ? 12.5 : 13.5, textScale) }]}>{title}</Text>
           {rating !== null && (
             <PopIn key={rating} style={st.savedBadge}>
-              <Text style={st.savedText} testID={`${testIDPrefix}-saved`}>Saved</Text>
+              <Text style={[st.savedText, { fontSize: scaleText(11, textScale) }]} testID={`${testIDPrefix}-saved`}>Saved</Text>
             </PopIn>
           )}
         </View>
@@ -95,9 +99,9 @@ const RoundFunPrompt: React.FC<Props> = ({
               return (
                 <PopIn key={`${rating}-${tag.id}`} delay={staggerDelay(idx, availableTags.length, STAGGER.card)}>
                   <TouchableOpacity testID={`${testIDPrefix}-tag-${tag.id}`} accessibilityRole="button"
-                    accessibilityState={{ selected }} activeOpacity={0.8} onPress={() => handleTag(tag.id)}
+                    accessibilityState={{ selected }} activeOpacity={0.8} hitSlop={TAG_HIT_SLOP} onPress={() => handleTag(tag.id)}
                     style={[st.tagChip, compact && st.tagChipCompact, selected && (rating === 'up' ? st.tagChipUp : st.tagChipDown)]}>
-                    <Text style={[st.tagText, selected && st.tagTextActive]}>{tag.label}</Text>
+                    <Text style={[st.tagText, { fontSize: scaleText(12, textScale) }, selected && st.tagTextActive]}>{tag.label}</Text>
                   </TouchableOpacity>
                 </PopIn>
               );
@@ -118,7 +122,7 @@ const st = StyleSheet.create({
   question: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK, letterSpacing: 0.3, flexShrink: 1 },
   questionCompact: { fontSize: 12.5 },
   savedBadge: { backgroundColor: PAPER.gold, borderRadius: 6, borderWidth: 1.25, borderColor: PAPER.goldEdge, paddingHorizontal: 7, paddingVertical: 2 },
-  savedText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: INK, letterSpacing: 0.4, textTransform: 'uppercase' },
+  savedText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.4, textTransform: 'uppercase' },
   thumbsRow: { flexDirection: 'row', gap: 10 },
   thumbBtn: {
     position: 'relative', flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
@@ -133,8 +137,8 @@ const st = StyleSheet.create({
   thumbLabel: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: INK },
   thumbLabelActive: { color: COLORS.canvasWhite },
   tagsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: '100%', minWidth: 0 },
-  tagChip: { minHeight: 34, maxWidth: '100%', justifyContent: 'center', backgroundColor: PAPER.stickerWhite, borderRadius: 8, borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: PAPER.kraftDark, paddingHorizontal: 10, paddingVertical: 5 },
-  tagChipCompact: { paddingHorizontal: 9, paddingVertical: 4 },
+  tagChip: { minHeight: 44, minWidth: 44, maxWidth: '100%', justifyContent: 'center', backgroundColor: PAPER.stickerWhite, borderRadius: 8, borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: PAPER.kraftDark, paddingHorizontal: 11, paddingVertical: 7 },
+  tagChipCompact: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 6 },
   tagChipUp: { backgroundColor: '#D7EFEA', borderColor: PAPER.teal },
   tagChipDown: { backgroundColor: '#FCE5D4', borderColor: '#C24E1A' },
   tagText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK, flexShrink: 1 },

@@ -4,10 +4,9 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import {
-  AUTO_BALANCE_PROFILE_IDS, AUTO_BALANCE_PROFILES, renderOffline, runAutoBalance,
-  type AutoBalanceProfileId, type AutoBalanceProgress,
-} from '@/audio';
+import { renderOffline } from '@/audio';
+import { chip } from '@/audio/chip';
+import type { AutoBalanceProfileId, AutoBalanceProgress } from '@/audio/autoBalance';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import {
   AudioConfigStore, FACTORY_AUDIO_CONFIG, SONG_CATALOG, deepEqual,
@@ -18,6 +17,17 @@ import {
   AudioSlider, FieldSliders, GainToggleBlock, SectionCard, StudioActionBtn, StudioChip,
   ToggleRow, fmtMult, pct, studioSt, toDb, type NumericKey, type SliderField,
 } from './AudioControls';
+
+const AUTO_BALANCE_PROFILE_META: Readonly<Record<AutoBalanceProfileId, { label: string; description: string }>> = {
+  cardFocus: { label: 'Card-Focus (Default)', description: 'Calm, spacious puzzle bed with crisp tactile card clicks & punchy hits.' },
+  arcade: { label: 'Arcade Punch', description: 'Higher-energy soundtrack with bold battle hits and lively weapon stings.' },
+  chill: { label: 'Chill Study', description: 'Soft, low-fatigue background groove for long relaxed sessions.' },
+  sfxPriority: { label: 'SFX Priority', description: 'Lower music bed so every parry, hazard alert & weapon proc stands out.' },
+};
+const AUTO_BALANCE_PROFILE_ORDER: readonly AutoBalanceProfileId[] = ['cardFocus', 'arcade', 'chill', 'sfxPriority'];
+
+const TIME_DOMAIN_LIMITER_KEYS = new Set<string>(['limiterAttack', 'limiterRelease']);
+const ALL_LIMITER_KEYS = new Set<string>(['limiterThreshold', 'limiterKnee', 'limiterRatio', 'limiterAttack', 'limiterRelease']);
 
 const LAYER_LABELS: readonly [MusicLayerKey, string, string][] = [
   ['lead', 'Lead Melody', 'Primary theme voice (pulse1 / vibes / kalimba / celesta)'],
@@ -128,6 +138,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
     setAbReport(null);
     setAbProgress({ stage: 'Starting ITU-R BS.1770 K-weighted LUFS scan…', done: 0, total: 1 });
     try {
+      const { runAutoBalance } = await import('@/audio/autoBalance');
       const res = await runAutoBalance({
         profile: abProfile, scope: abScope, baseConfig: AudioConfigStore.getDraft(),
         onProgress: (p) => { if (mountedRef.current) setAbProgress(p); },
@@ -200,9 +211,15 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
   };
 
   const activeSong = cfg.soundtrack.activeSong;
-  const activeSongMeta = SONG_CATALOG[activeSong] ?? SONG_CATALOG['cloudline-drift'];
+  const activeSongMeta = SONG_CATALOG[activeSong] ?? SONG_CATALOG.classic;
   const songOv = cfg.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
   const defSongOv = FACTORY_AUDIO_CONFIG.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
+  const limiterMode = chip.masterLimiterMode;
+  const visibleMasterFields = limiterMode === 'compressor'
+    ? MASTER_FIELDS
+    : limiterMode === 'shaper'
+      ? MASTER_FIELDS.filter((f) => !TIME_DOMAIN_LIMITER_KEYS.has(f.key))
+      : MASTER_FIELDS.filter((f) => !ALL_LIMITER_KEYS.has(f.key));
 
   return (
     <View style={studioSt.col}>
@@ -228,18 +245,18 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         icon="delapouite/sparkles"
       >
         <View style={studioSt.wrap}>
-          {AUTO_BALANCE_PROFILE_IDS.map((id) => (
-            <StudioChip key={id} testID={`studio-autobalance-profile-${id}`} label={AUTO_BALANCE_PROFILES[id].label} small active={abProfile === id} accent={abProfile === id ? 'yellow' : 'ink'} onPress={() => setAbProfile(id)} />
+          {AUTO_BALANCE_PROFILE_ORDER.map((id) => (
+            <StudioChip key={id} testID={`studio-autobalance-profile-${id}`} label={AUTO_BALANCE_PROFILE_META[id].label} small active={abProfile === id} accent={abProfile === id ? 'yellow' : 'ink'} onPress={() => setAbProfile(id)} />
           ))}
         </View>
-        <Text style={studioSt.hintText}>{AUTO_BALANCE_PROFILES[abProfile].description}</Text>
+        <Text style={studioSt.hintText}>{AUTO_BALANCE_PROFILE_META[abProfile].description}</Text>
         <View style={studioSt.wrap}>
           <StudioChip testID="studio-autobalance-scope-mix" label="Worlds + Stems + Tiers (~1.5s)" small active={abScope === 'mix'} accent={abScope === 'mix' ? 'teal' : 'ink'} onPress={() => setAbScope('mix')} />
           <StudioChip testID="studio-autobalance-scope-full" label="Full + All 64 Weapons (~4s)" small active={abScope === 'full'} accent={abScope === 'full' ? 'teal' : 'ink'} onPress={() => setAbScope('full')} />
         </View>
         <StudioActionBtn
           testID="studio-autobalance-run" disabled={abRunning} onPress={handleRunAutoBalance}
-          label={abRunning && abProgress ? `CALIBRATING (${abProgress.done}/${abProgress.total}): ${abProgress.stage}` : `AUTO-BALANCE MIX — ${AUTO_BALANCE_PROFILES[abProfile].label.toUpperCase()}`}
+          label={abRunning && abProgress ? `CALIBRATING (${abProgress.done}/${abProgress.total}): ${abProgress.stage}` : `AUTO-BALANCE MIX — ${AUTO_BALANCE_PROFILE_META[abProfile].label.toUpperCase()}`}
         />
         {abReport ? (
           <View style={studioSt.col}>
@@ -279,7 +296,14 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
       </SectionCard>
 
       <SectionCard title="Master Bus EQ, Limiter & Soft-Clipper" subtitle="Phone-speaker-safe mastering chain updated live on the AudioContext" icon="lorc/resonance" collapsible defaultExpanded={false} modified={!deepEqual(cfg.master, FACTORY_AUDIO_CONFIG.master)} onReset={() => AudioConfigStore.resetSection('master')}>
-        <FieldSliders data={cfg.master} defaults={FACTORY_AUDIO_CONFIG.master} fields={MASTER_FIELDS} onField={(k, v) => AudioConfigStore.update((d) => { d.master[k] = v; })} />
+        {limiterMode !== 'compressor' ? (
+          <Text testID="studio-limiter-fallback-note" style={studioSt.hintText}>
+            {limiterMode === 'shaper'
+              ? 'Native soft-limiter curve active (4096-pt 2× oversampled threshold/knee/ratio); time-domain attack/release sliders are hidden on this runtime.'
+              : 'Hardware DynamicsCompressorNode & WaveShaperNode unavailable on this runtime; safety headroom trim active.'}
+          </Text>
+        ) : null}
+        <FieldSliders data={cfg.master} defaults={FACTORY_AUDIO_CONFIG.master} fields={visibleMasterFields} onField={(k, v) => AudioConfigStore.update((d) => { d.master[k] = v; })} />
       </SectionCard>
 
       <SectionCard title="Reverb Rooms & Tempo Echo" subtitle="Shared Hall Convolver, Tight SFX Room Convolver & Music Tempo Delay" icon="lorc/echo-ripples" collapsible defaultExpanded={false} modified={!deepEqual(cfg.space, FACTORY_AUDIO_CONFIG.space)} onReset={() => AudioConfigStore.resetSection('space')}>

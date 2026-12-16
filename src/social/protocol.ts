@@ -28,7 +28,6 @@ export interface SocialWeaponBuildEntry { id: string; level: number; evolutionId
 export interface SocialBuildSnapshot {
   fighter: string;
   weapons: SocialWeaponBuildEntry[];
-  skillNodes?: string[];
   upgrades?: Record<string, number>;
   levelId?: string;
   levelName?: string;
@@ -120,7 +119,36 @@ export interface SocialReplayResponse extends SocialRunSummary { replayBundle: S
 export interface PatchProfileRequest { displayName?: string; fighter?: string; wardrobe?: FrozenWardrobeSnapshot | null }
 export interface UpsertProfileRequest extends PatchProfileRequest { playerId?: string; displayName: string; fighter: string; hasCustomName?: boolean }
 export interface PairFriendRequest { friendCode: string }
-export interface PairFriendResponse { friend: SocialFriendEntry; alreadyFriends: boolean }
+export interface PairFriendResponse {
+  friend: SocialFriendEntry;
+  alreadyFriends: boolean;
+  pending?: boolean;
+  status?: 'friends' | 'pending';
+}
+
+export interface SocialFriendRequestEntry {
+  playerId: string;
+  displayName: string;
+  hasCustomName?: boolean;
+  fighter: string;
+  wardrobe?: FrozenWardrobeSnapshot | null;
+  requestedAt: number;
+  direction: 'incoming' | 'outgoing';
+}
+
+export interface SubmitModerationReportRequest {
+  targetPlayerId?: string;
+  targetDisplayName?: string;
+  replayId?: string;
+  scope?: string;
+  reason?: string;
+  details?: string;
+}
+
+export interface SubmitModerationReportResponse {
+  reportId: string;
+  received: true;
+}
 
 export interface SubmitRunRequest {
   scope: string; mode: SocialRunMode; seed: number; stats: SocialRunStats;
@@ -141,7 +169,7 @@ export interface SubmitRunResponse {
 export interface LeaderboardResponse {
   scope: string; metric: SocialMetric; view: SocialAudience;
   entries: SocialLeaderboardEntry[]; selfEntry: SocialLeaderboardEntry | null;
-  totalCount: number; friendCount: number;
+  totalCount: number; friendCount: number; balanceEra?: string;
 }
 
 const CTRL_RE = /[\u0000-\u001F\u007F]/g;
@@ -248,13 +276,22 @@ export const isValidSocialAudience = (raw?: string | null): raw is SocialAudienc
 
 export const adventureLeaderboardScope = (levelId: string): string => `adventure:${levelId.trim()}`;
 export const summitDailyLeaderboardScope = (dateKey: string): string => `summit:daily:${dateKey.trim()}`;
-export const summitStandardLeaderboardScope = (): string => 'summit:standard';
+export const summitStandardLeaderboardScope = (opts?: { ascension?: number; endless?: boolean }): string => {
+  if (!opts) return 'summit:standard';
+  const asc = Math.max(0, Math.min(20, Math.round(Number(opts.ascension) || 0)));
+  return opts.endless ? `summit:endless:a${asc}` : `summit:a${asc}`;
+};
 
 export function isValidScope(scope?: string | null): boolean {
   if (!scope || typeof scope !== 'string') return false;
   const s = scope.trim();
-  return s.length >= 4 && s.length <= 64 &&
-    (s === 'summit:standard' || /^adventure:[A-Za-z0-9_-]{1,20}$/.test(s) || /^(?:summit|freeplay):daily:\d{4}-\d{2}-\d{2}$/.test(s));
+  return s.length >= 4 && s.length <= 64 && (
+    s === 'summit:standard'
+    || /^summit:a(?:[0-9]|1[0-9]|20)$/.test(s)
+    || /^summit:endless(?::a(?:[0-9]|1[0-9]|20))?$/.test(s)
+    || /^adventure:[A-Za-z0-9_-]{1,20}$/.test(s)
+    || /^(?:summit|freeplay):daily:\d{4}-\d{2}-\d{2}$/.test(s)
+  );
 }
 
 export function generateSocialCode(

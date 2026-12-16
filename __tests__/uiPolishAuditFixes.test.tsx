@@ -190,8 +190,8 @@ describe('Round 1 UI, FX, copy, and layout polish regressions', () => {
       expect(view.getByTestId('match-card-weight-0')).toHaveTextContent('1st ×0.5');
       expect(view.getByTestId('match-card-weight-1')).toHaveTextContent('2nd ×0.5');
       expect(view.getByTestId('match-card-weight-2')).toHaveTextContent('3rd ×3');
-      expect(view.getByTestId('match-card-0')).toHaveTextContent(/1 dmg/);
-      expect(view.getByTestId('match-card-2')).toHaveTextContent(/6 dmg/);
+      expect(view.getByTestId('match-card-0')).toHaveTextContent(/1 damage/);
+      expect(view.getByTestId('match-card-2')).toHaveTextContent(/6 damage/);
 
       fireEvent.press(view.getByTestId('match-card-2'));
       expect(view.getByTestId('match-card-detail-2')).toHaveTextContent(/6 damage/);

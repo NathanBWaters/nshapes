@@ -15,6 +15,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { StaticCardFace } from '@/components/Card';
 import type { IconName } from '@/components/Icon';
 import type { Card as CardType, WeaponRarity } from '@/types';
+import { cardColorHex, getColorblindMode } from '@/utils/cardColors';
+import { getCardStockBackground } from '@/utils/cardVisuals';
 import { RADIUS } from '@/utils/colors';
 import { useFinisherDamageMult } from '@/utils/fxSettingsStorage';
 import { ACCESSIBLE } from '@/utils/motion';
@@ -91,11 +93,39 @@ export const evalInfernoBurnFraction = (t: number): number => {
 
 /* ─── Cardstock Pip Colors & Cached Pre-Baked HiDPI Impact Overlays ───────── */
 
-const CARD_COLOR_HEX: Record<string, string> = {
-  red: '#D94826',
-  green: '#1C8A58',
-  purple: '#7E3AF2',
-  blue: '#1E73B8',
+const renderWebCardShapePips = (card: CardType, pipColor: string, w: number, h: number) => {
+  const count = Math.max(1, Math.min(3, card.number ?? 1));
+  const pipBase = Math.max(10, Math.min(20, Math.floor(Math.min(w, h) * (count === 3 ? 0.19 : 0.23))));
+  const isOpen = card.shading === 'open';
+  const isStriped = card.shading === 'striped';
+  const isOval = card.shape === 'oval';
+  const isDiamond = card.shape === 'diamond';
+  const isSquiggle = card.shape === 'squiggle';
+  const fillBg = isOpen
+    ? 'transparent'
+    : isStriped
+      ? `repeating-linear-gradient(135deg, ${pipColor} 0 2.5px, transparent 2.5px 5.5px)`
+      : pipColor;
+
+  return Array.from({ length: count }, (_, pipIdx) => (
+    <div
+      key={pipIdx}
+      data-card-shape={card.shape}
+      data-card-shading={card.shading}
+      style={{
+        width: isOval ? pipBase * 0.84 : isDiamond ? pipBase * 0.82 : pipBase * 0.92,
+        height: isOval ? pipBase * 1.16 : isDiamond ? pipBase * 0.82 : pipBase * 1.06,
+        borderRadius: isOval ? '999px' : isSquiggle ? '42% 58% 42% 58% / 60% 40% 60% 40%' : 2,
+        transform: isDiamond ? 'rotate(45deg)' : isSquiggle ? 'skewX(-14deg)' : undefined,
+        border: `2px solid ${pipColor}`,
+        background: fillBg,
+        opacity: 0.92,
+        boxSizing: 'border-box',
+        flexShrink: 0,
+        pointerEvents: 'none',
+      }}
+    />
+  ));
 };
 
 const OVERLAY_BITMAP_CACHE = new Map<string, string>();
@@ -253,7 +283,8 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
   const reducedRef = useRef<HTMLDivElement | null>(null);
 
   const ghostCard = useMemo<CardType>(() => ({ ...card, selected: false, isHint: false, onFire: false }), [card]);
-  const pipColor = CARD_COLOR_HEX[card.color] ?? primaryColor;
+  const pipColor = cardColorHex(card.color, card.background, getColorblindMode()) || primaryColor;
+  const cardBg = spec.id === 'inferno-char' ? '#2A1D17' : getCardStockBackground(card.background);
 
   useEffect(() => {
     if (!broken) return;
@@ -384,73 +415,79 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
   const ovW = w * 1.28;
   const ovH = h * 1.24;
 
-  const pieceBoxes: React.CSSProperties[] = [];
+  const pieceBoxes: { style: React.CSSProperties; offsetX: number; offsetY: number }[] = [];
   if (spec.mode === 'quad-shatter') {
     const hw = w * 0.5; const hh = h * 0.5;
     pieceBoxes.push(
-      { left: 0, top: 0, width: hw, height: hh, borderTopLeftRadius: RADIUS.module },
-      { left: hw, top: 0, width: hw, height: hh, borderTopRightRadius: RADIUS.module },
-      { left: 0, top: hh, width: hw, height: hh, borderBottomLeftRadius: RADIUS.module },
-      { left: hw, top: hh, width: hw, height: hh, borderBottomRightRadius: RADIUS.module },
+      { style: { left: 0, top: 0, width: hw, height: hh, borderTopLeftRadius: RADIUS.module }, offsetX: 0, offsetY: 0 },
+      { style: { left: hw, top: 0, width: hw, height: hh, borderTopRightRadius: RADIUS.module }, offsetX: hw, offsetY: 0 },
+      { style: { left: 0, top: hh, width: hw, height: hh, borderBottomLeftRadius: RADIUS.module }, offsetX: 0, offsetY: hh },
+      { style: { left: hw, top: hh, width: hw, height: hh, borderBottomRightRadius: RADIUS.module }, offsetX: hw, offsetY: hh },
     );
   } else if (spec.mode === 'scanline-bands') {
     const bh = h / 3;
     pieceBoxes.push(
-      { left: 0, top: 0, width: w, height: bh + 1, borderTopLeftRadius: RADIUS.module, borderTopRightRadius: RADIUS.module },
-      { left: 0, top: bh, width: w, height: bh + 1 },
-      { left: 0, top: bh * 2, width: w, height: bh, borderBottomLeftRadius: RADIUS.module, borderBottomRightRadius: RADIUS.module },
+      { style: { left: 0, top: 0, width: w, height: bh + 1, borderTopLeftRadius: RADIUS.module, borderTopRightRadius: RADIUS.module }, offsetX: 0, offsetY: 0 },
+      { style: { left: 0, top: bh, width: w, height: bh + 1 }, offsetX: 0, offsetY: bh },
+      { style: { left: 0, top: bh * 2, width: w, height: bh, borderBottomLeftRadius: RADIUS.module, borderBottomRightRadius: RADIUS.module }, offsetX: 0, offsetY: bh * 2 },
     );
   } else if (spec.mode === 'split-halves') {
     if (styleKind === 'slice-diagonal') {
       // Preserve Glass Sword's iconic diagonal katana split via zero-cost GPU CSS polygon clip
       pieceBoxes.push(
-        { left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module, clipPath: 'polygon(0 0, 100% 0, 0 100%)' },
-        { left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' },
+        { style: { left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module, clipPath: 'polygon(0 0, 100% 0, 0 100%)' }, offsetX: 0, offsetY: 0 },
+        { style: { left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module, clipPath: 'polygon(100% 0, 100% 100%, 0 100%)' }, offsetX: 0, offsetY: 0 },
       );
     } else {
       const hw = w * 0.5;
       pieceBoxes.push(
-        { left: 0, top: 0, width: hw + 1, height: h, borderTopLeftRadius: RADIUS.module, borderBottomLeftRadius: RADIUS.module },
-        { left: hw, top: 0, width: hw, height: h, borderTopRightRadius: RADIUS.module, borderBottomRightRadius: RADIUS.module },
+        { style: { left: 0, top: 0, width: hw + 1, height: h, borderTopLeftRadius: RADIUS.module, borderBottomLeftRadius: RADIUS.module }, offsetX: 0, offsetY: 0 },
+        { style: { left: hw, top: 0, width: hw, height: h, borderTopRightRadius: RADIUS.module, borderBottomRightRadius: RADIUS.module }, offsetX: hw, offsetY: 0 },
       );
     }
   } else {
-    pieceBoxes.push({ left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module });
+    pieceBoxes.push({ style: { left: 0, top: 0, width: w, height: h, borderRadius: RADIUS.module }, offsetX: 0, offsetY: 0 });
   }
+
+  const shapePips = renderWebCardShapePips(card, pipColor, w, h);
 
   return (
     <div
       data-testid={`dopamine-destruct-${styleKind}`}
       style={{ position: 'relative', width: w, height: h, pointerEvents: 'none', overflow: 'visible' }}
     >
-      {pieceBoxes.map((box, idx) => (
+      {pieceBoxes.map((piece, idx) => (
         <div
           key={idx}
           ref={el => { pieceRefs.current[idx] = el; }}
+          data-testid={`card-${card.shape}-${card.color}-${card.number}-${card.shading}`}
           style={{
             position: 'absolute',
-            ...box,
-            backgroundColor: spec.id === 'inferno-char' ? '#2A1D17' : WHITE_HOT,
+            ...piece.style,
+            backgroundColor: cardBg,
             border: `1.5px solid ${spec.id === 'inferno-char' ? '#FF7A1A' : '#C9B79B'}`,
             boxShadow: '1.5px 2.5px 0 rgba(48, 28, 12, 0.28)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
+            overflow: 'hidden',
             pointerEvents: 'none',
             boxSizing: 'border-box',
           }}
         >
           <div
             style={{
-              width: Math.max(8, Math.min(18, w * 0.18)),
-              height: Math.max(8, Math.min(18, w * 0.18)),
-              borderRadius: card.shape === 'oval' ? '50%' : 3,
-              transform: card.shape === 'diamond' ? 'rotate(45deg)' : undefined,
-              backgroundColor: pipColor,
-              opacity: 0.88,
+              position: 'absolute',
+              left: -piece.offsetX,
+              top: -piece.offsetY,
+              width: w,
+              height: h,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
               pointerEvents: 'none',
             }}
-          />
+          >
+            {shapePips}
+          </div>
         </div>
       ))}
 

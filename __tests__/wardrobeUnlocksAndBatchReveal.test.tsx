@@ -19,7 +19,8 @@ import { EYEWEAR_BY_ID } from '@/rig/cosmetics/eyewear';
 import { SkeletalRigRenderer } from '@/rig';
 import {
   ALL_WARDROBE_ASSET_KEYS, EARLY_CAMPAIGN_COSMETIC_PAIRS, STARTER_WARDROBE_ASSET_KEYS,
-  WARDROBE_UNLOCK_RULES, cosmeticsForAdventureStar, evaluateSpireWardrobeUnlocks, parseWardrobeAssetKey, type WardrobeAssetKey,
+  WARDROBE_UNLOCK_RULES, cosmeticsForAdventureStar, evaluateSpireWardrobeUnlocks, formatWardrobeUnlockHint,
+  getWardrobeUnlockSource, parseWardrobeAssetKey, type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { collectAllText, wrapWardrobe as wrap } from './testUtils/audioFxTestHarness';
@@ -99,7 +100,11 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       const view = render(wrap(<StyleStoreModal visible onClose={noop} initialCharacter="orange_tabby" />));
       expect([Boolean(view.getByTestId('style-store-unlock-count')), Boolean(view.getByText('10/167')), Boolean(view.getByTestId('style-store-locked-royal_crown'))]).toEqual([true, true, true]);
       press(view, 'style-store-item-royal_crown');
-      expect([WardrobeStorage.get('orange_tabby').hat, Boolean(view.getByText(/Secret Look · Unlock by playing/))]).toEqual([null, true]);
+      const royalCrownHint = formatWardrobeUnlockHint(getWardrobeUnlockSource('cosmetic:royal_crown'));
+      expect([
+        WardrobeStorage.get('orange_tabby').hat,
+        Boolean(view.getByText(new RegExp(royalCrownHint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))),
+      ]).toEqual([null, true]);
 
       press(view, 'style-store-surprise');
       const lo = WardrobeStorage.get('orange_tabby');

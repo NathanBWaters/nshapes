@@ -68,21 +68,28 @@ describe('[UI-08] [UI-09] [UI-14] WCAG Contrast, Universal CVD Triad & Blueprint
     expect([BACKGROUND_COLORS, BACKGROUND_COLORS]).toEqual([{ white: '#FFFFFF', beige: '#E2ECF7', charcoal: '#383838' }, CARD_STOCK_BACKGROUND]);
     const mistLum = luminance(BACKGROUND_COLORS.beige);
     expect(mistLum > 0.8 && mistLum < 0.86).toBe(true);
+    // Colorblind palette is a distinct Okabe-Ito-inspired high-contrast palette (not identical to standard)
+    expect(CARD_PALETTES.colorblind.light).not.toEqual(CARD_PALETTES.standard.light);
+    expect(CARD_PALETTES.colorblind.dark).not.toEqual(CARD_PALETTES.standard.dark);
     for (const cb of [false, true]) {
+      const pal = CARD_PALETTES[cb ? 'colorblind' : 'standard'];
       for (const c of ['red', 'green', 'purple'] as Color[]) {
         const [lightHex, darkHex] = [cardColorHex(c, 'white', cb), cardColorHex(c, 'charcoal', cb)];
-        expect([lightHex, darkHex]).toEqual([CARD_LIGHT_COLORS[c], CARD_DARK_COLORS[c]]);
+        expect([lightHex, darkHex]).toEqual([pal.light[c], pal.dark[c]]);
+        if (!cb) expect([lightHex, darkHex]).toEqual([CARD_LIGHT_COLORS[c], CARD_DARK_COLORS[c]]);
         expect(contrastRatio(lightHex, BACKGROUND_COLORS.white) >= 3.0 && contrastRatio(lightHex, BACKGROUND_COLORS.beige) >= 3.0 && contrastRatio(darkHex, BACKGROUND_COLORS.charcoal) >= 3.0).toBe(true);
       }
     }
   });
 
-  it('maintains Viénot Protanopia, Deuteranopia, and Tritanopia RGB distance >= 100 across both Light and Dark universal palettes', () => {
-    const [light, dark] = [Object.values(CARD_PALETTES.standard.light), Object.values(CARD_PALETTES.standard.dark)];
-    for (const kind of ['protan', 'deutan', 'tritan'] as CvdKind[]) {
-      expect(minCvdDist(light, kind) >= 100 && minCvdDist(dark, kind) >= 100).toBe(true);
+  it('maintains Viénot Protanopia, Deuteranopia, and Tritanopia RGB distance >= 100 across both Standard and Colorblind palettes', () => {
+    for (const mode of ['standard', 'colorblind'] as const) {
+      const [light, dark] = [Object.values(CARD_PALETTES[mode].light), Object.values(CARD_PALETTES[mode].dark)];
+      for (const kind of ['protan', 'deutan', 'tritan'] as CvdKind[]) {
+        expect(minCvdDist(light, kind) >= 100 && minCvdDist(dark, kind) >= 100).toBe(true);
+      }
+      expect(minLumStep(dark)).toBeGreaterThanOrEqual(0.15);
     }
-    expect(minLumStep(dark)).toBeGreaterThanOrEqual(0.15);
   });
 
   it('verifies >=4.5:1 WCAG AA contrast for all white-on-surface button tokens and high-contrast double-stroke selection', () => {
@@ -101,8 +108,10 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
 
   it('aligns labels, single-letter codes, parry metadata, GearChips, and challenge copy 1:1', () => {
     expect([COLORBLIND_COLOR_CODES, COLORBLIND_COLOR_LABELS]).toEqual([{ red: 'O', green: 'B', purple: 'P' }, { red: 'orange', green: 'blue', purple: 'pink' }]);
-    const expected: Record<Color, { label: string; code: string; hex: string }> = {
-      red: { label: 'orange', code: 'O', hex: '#DF5A00' }, green: { label: 'blue', code: 'B', hex: '#007ED9' }, purple: { label: 'pink', code: 'P', hex: '#940E65' },
+    const expected: Record<Color, { label: string; code: string; cbHex: string; stdHex: string }> = {
+      red: { label: 'orange', code: 'O', cbHex: CARD_PALETTES.colorblind.light.red, stdHex: CARD_LIGHT_COLORS.red },
+      green: { label: 'blue', code: 'B', cbHex: CARD_PALETTES.colorblind.light.green, stdHex: CARD_LIGHT_COLORS.green },
+      purple: { label: 'pink', code: 'P', cbHex: CARD_PALETTES.colorblind.light.purple, stdHex: CARD_LIGHT_COLORS.purple },
     };
     for (const c of ['red', 'green', 'purple'] as Color[]) {
       const e = expected[c];
@@ -110,7 +119,7 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
       expect([
         cardColorLabel(c, true), cardColorLabel(c, false), cardColorCode(c, true), cardColorHex(c, 'white', true),
         parry.shortLabel, parry.color, fmt.shortLabel, fmt.color, wantedLabel('color', c, true), wantedLabel('color', c, false),
-      ]).toEqual([e.label, e.label, e.code, e.hex, `ALL ${e.label.toUpperCase()} (${e.code})`, e.hex, `ALL ${e.label.toUpperCase()} (${e.code})`, e.hex, `${e.label} (${e.code})`, e.label]);
+      ]).toEqual([e.label, e.label, e.code, e.cbHex, `ALL ${e.label.toUpperCase()} (${e.code})`, e.cbHex, `ALL ${e.label.toUpperCase()} (${e.code})`, e.stdHex, `${e.label} (${e.code})`, e.label]);
       expect(parry.explain.toLowerCase()).toContain(`${e.label} (${e.code.toLowerCase()})`);
     }
     expect(parryCounterMeta({ kind: 'color', color: 'green' }, false).shortLabel).toBe('ALL BLUE');
@@ -168,7 +177,7 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
 
     const chips = render(React.createElement(GearChips, { run, mods: gearModifiers(run) }));
     expect(chips.getByTestId('run-bounty-chip')).toHaveTextContent('Marked: blue (B) · 2');
-    expect(styleOf(chips, 'run-bounty-color-dot').backgroundColor).toBe('#007ED9');
+    expect(styleOf(chips, 'run-bounty-color-dot').backgroundColor).toBe(CARD_PALETTES.colorblind.light.green);
     chips.unmount();
 
     const inspector = render(React.createElement(HudInspector, { target: { kind: 'foe' }, run, shownHp: run.foeHp, challenge: { text: 'Make 2 all-blue Sets', met: false, failed: false }, onClose: () => {} }));
@@ -225,9 +234,10 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     marked.unmount();
   });
 
-  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P colorblind copy in SettingsSheet', () => {
+  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P & W/M/D colorblind copy in SettingsSheet', () => {
     const view = render(React.createElement(SettingsSheet, { visible: true, onClose: () => {} }));
-    expect(view.getByText('Adds letter labels (O/B/P) on cards to tell colors apart')).toBeTruthy();
+    expect(view.getByText(/O\/B\/P color & W\/M\/D stock \(White, Mist, Dark\)/)).toBeTruthy();
+    expect(view.getByTestId('settings-colorblind-legend')).toHaveTextContent(/W = White .* M = Mist .* D = Dark/);
     let foundTeal = false;
     walkJson(view.toJSON() as JsonTreeNode, n => {
       if (n.type !== 'View') return;

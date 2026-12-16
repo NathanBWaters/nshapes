@@ -1,7 +1,7 @@
 /**
  * Visual Match Examples & Interactive Quiz — data-driven teaching decks for
- * World 1-1's progressive tutorial phases (`color`, `shape`, `combine`) and
- * World 1-5's 3rd-dimension debut (`number`).
+ * World 1-1's progressive tutorial phases (`color`, `shape`, `combine`),
+ * World 1-5's 3rd-trait debut (`number`), and 5th-trait Card Backgrounds (`background`).
  *
  * World 1-1 uses a focused, low-cognitive-load stepped flow:
  *   1. Board-first Character Tutorial Tooltip (shows the live board first, gives
@@ -13,12 +13,12 @@
  *
  * World 1-5 (`number`) retains its concise 3-valid / 2-invalid reference card.
  */
-import type { AttributeName, Card, Color, Number as CardNumber, Shape } from '@/types';
-import { cardColorCode, cardColorLabel } from '@/utils/cardColors';
+import type { AttributeName, Background, Card, Color, Number as CardNumber, Shape } from '@/types';
+import { cardBgPatternMeta, cardColorCode, cardColorLabel } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
 import type { DemoCard } from '../types';
 
-export type SetExampleGuideId = 'color' | 'shape' | 'combine' | 'number';
+export type SetExampleGuideId = 'color' | 'shape' | 'combine' | 'number' | 'background';
 
 /** Rotation cadence (ms) for in-place rotating card examples (1.5s). */
 export const EXAMPLE_ROTATE_MS = 1500;
@@ -135,7 +135,14 @@ export const COMBINE_QUIZ_QUESTIONS: readonly SetQuizQuestion[] = [
 const SH_C: Record<string, Shape> = { d: 'diamond', o: 'oval', s: 'squiggle' };
 const CL_C: Record<string, Color> = { r: 'red', g: 'green', p: 'purple' };
 const SD_C: Record<string, DemoCard['shading']> = { s: 'solid', t: 'striped', o: 'open' };
-const dc = (code: string): DemoCard => ({ shape: SH_C[code[0]], color: CL_C[code[1]], number: Number(code[2]) as 1 | 2 | 3, shading: SD_C[code[3]] });
+const BG_C: Record<string, Background> = { w: 'white', b: 'beige', c: 'charcoal' };
+const dc = (code: string): DemoCard => ({
+  shape: SH_C[code[0]],
+  color: CL_C[code[1]],
+  number: Number(code[2]) as 1 | 2 | 3,
+  shading: SD_C[code[3]],
+  ...(code[4] && BG_C[code[4]] ? { background: BG_C[code[4]] } : {}),
+});
 const tri = (a: string, b: string, c: string): DemoCardTriple => [dc(a), dc(b), dc(c)];
 
 export const SET_EXAMPLE_GUIDES: Readonly<Record<SetExampleGuideId, SetExampleGuideDef>> = {
@@ -286,6 +293,22 @@ export const SET_EXAMPLE_GUIDES: Readonly<Record<SetExampleGuideId, SetExampleGu
       { id: "number-invalid-two-orange-123", valid: false, cards: tri("or1s", "or2s", "og3s") },
     ],
   },
+  background: {
+    id: "background",
+    attributes: ["shape", "color", "number", "shading", "background"],
+    ribbon: "5TH TRAIT · CARD BACKGROUNDS",
+    title: "Card Backgrounds (White · Warm · Dark)",
+    wrongRuleLabel: "Only 2 of ANY trait is WRONG",
+    speakerLine: "Cards now show White, Warm, or Dark backgrounds! All 5 traits must be all the same or all different!",
+    ctaLabel: "Got It — Let’s Play!",
+    rows: [
+      { id: "background-valid-all-diff-bg", valid: true, cards: tri("dr1sw", "dr1sb", "dr1sc") },
+      { id: "background-valid-same-dark", valid: true, cards: tri("dr1sc", "og2tc", "sp3oc") },
+      { id: "background-valid-all-5-diff", valid: true, cards: tri("dr1sw", "og2tb", "sp3oc") },
+      { id: "background-invalid-two-white", valid: false, cards: tri("dr1sw", "dr1sw", "dr1sc") },
+      { id: "background-invalid-two-warm", valid: false, cards: tri("dr1sb", "og2tb", "sp3oc") },
+    ],
+  },
 };
 
 export const getSetExampleGuide = (id: SetExampleGuideId): SetExampleGuideDef => SET_EXAMPLE_GUIDES[id];
@@ -355,7 +378,9 @@ export const describeExampleCards = (
             ? `3 ${colorWord(v as Color, colorblind)}`
             : attr === 'shape'
               ? `3 ${shapeWord(v as Shape, true)}`
-              : `all ${v}s`;
+              : attr === 'background'
+                ? `3 ${cardBgPatternMeta(String(v), colorblind).word}`
+                : `all ${v}s`;
         return { attr, ruleTag: 'same', text: `ALL SAME · ${detail}` };
       }
       const sameShort = attr === 'number' ? `ALL ${v}s` : threePlus ? 'SAME' : 'ALL SAME';
@@ -396,6 +421,8 @@ export const describeExampleCards = (
       detail = `2 ${shapeWord(pairVal as Shape, true)} + 1 ${shapeWord(oddVal as Shape)}`;
     } else if (attr === 'number') {
       detail = `two ${pairVal}s + one ${oddVal}`;
+    } else if (attr === 'background') {
+      detail = `2 ${cardBgPatternMeta(String(pairVal), colorblind).word} + 1 ${cardBgPatternMeta(String(oddVal), colorblind).word}`;
     } else {
       detail = `2 ${String(pairVal)} + 1 ${String(oddVal)}`;
     }
@@ -433,6 +460,7 @@ export const explainQuizQuestion = (
       if (chip.ruleTag === 'same') {
         if (chip.attr === 'color') return `Color is all the same (3 ${colorWord(vals[0] as Color, colorblind)})`;
         if (chip.attr === 'shape') return `Shape is all the same (3 ${shapeWord(vals[0] as Shape, true)})`;
+        if (chip.attr === 'background') return `Back is all the same (3 ${cardBgPatternMeta(String(vals[0]), colorblind).word})`;
         return `${ATTR_SHORT_TITLE[chip.attr]} is all the same`;
       }
       if (chip.attr === 'color') return 'Color is all different';

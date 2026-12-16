@@ -3,6 +3,7 @@ import type { AttributeName, Card, CharacterName } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, RunState } from './types';
 import { getLevel } from './data/levels';
+import { PASSIVE_TUNING } from './data/passives';
 import { companionVoice, evaluateTripleTraits, explainInvalidPick, resolvePracticeLevel, type GuidedBoardHint, type TraitCheckPill } from './coach';
 import { createRun } from './engine/run';
 import { dimensionStepMultiplier, effectiveDimensions } from './engine/dimensions';
@@ -16,20 +17,40 @@ export interface FighterTutorialMeta {
 }
 type TutorialRow = readonly [CharacterName, string, string, number, readonly string[], { usesParry?: true; showsTraitChecks?: true }?];
 
+const fmtSec = (ms: number): string => {
+  const s = ms / 1000;
+  return Number.isInteger(s) ? `${s}s` : `${Number(s.toFixed(1))}s`;
+};
+const fmtMult = (m: number): string => (Number.isInteger(m) ? `${m}` : m.toFixed(2));
+const FOX_WIN = fmtSec(PASSIVE_TUNING.combo['combo.windowMs']);
+const FOX_STEP = PASSIVE_TUNING.combo['combo.perStep'];
+const FOX_HOT_DMG = PASSIVE_TUNING.hot_streak['hotStreak.damage'];
+const FOX_HOT_MULT = fmtMult(PASSIVE_TUNING.hot_streak['hotStreak.multiplier']);
+const PENG_WIN = fmtSec(PASSIVE_TUNING.patience['patience.windowMs']);
+const PENG_DMG = PASSIVE_TUNING.patience['patience.damage'];
+const CAIRN_START = PASSIVE_TUNING.living_monument['cairn.startDamage'];
+const CAIRN_STEP = PASSIVE_TUNING.living_monument['cairn.stepDamage'];
+const CAIRN_OFF_PCT = Math.round((1 - PASSIVE_TUNING.living_monument['cairn.unanchoredMult']) * 100);
+const PIG_REPEAT_PCT = Math.round((1 - PASSIVE_TUNING.chromatic_ladder['ladder.repeatMult']) * 100);
+const RACCOON_FLAT = PASSIVE_TUNING.counterfeit_stamp['contraband.flat'];
+const RACCOON_MULT = fmtMult(PASSIVE_TUNING.counterfeit_stamp['contraband.mult']);
+const STORM_DUR = fmtSec(PASSIVE_TUNING.voltaic_storm['storm.durationMs']);
+const SLOTH_CHAIN = fmtSec(PASSIVE_TUNING.coiled_ambush['viper.chainWindowMs']);
+
 const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Orange Tabby', "Try Orange Tabby's +4 claw bonus, Wave-1 Shield, and comeback power in a quick practice drill.", 'Tabby adds +4 claws on every match (+3 per missing heart), starts Wave 1 with a Shield, and survives one knockout!', 15, ['Claw Bonus', 'One More']],
-  ['Sly Fox', "Practice Sly Fox's fast 6-second Combo chain and +10 / ×1.35 Hot Streak finisher.", 'Match within 6s to build Combo (+3 each), and unleash Hot Streak (+10 & ×1.35) every 3 steps!', 20, ['Start Fast', 'Build Combo', 'Hot Streak!']],
-  ['Panda', "Drop down to 1 heart to activate Panda's Last Stand, then smash for 2× damage.", 'Last Stand doubles all of Panda’s damage (2×) whenever you are at 1 heart — risk dropping low early for huge hits!', 15, ['Drop to 1 Heart', 'Deal 2× Damage']],
-  ['Emperor Penguin', "Feel Emperor Penguin's 5-second Patience bonus and Rainbow Match Deep Freeze.", 'Wait 5s+ for +5 Patience hits, and match all 3 colors (Rainbow) to Freeze timers while Patience keeps charging!', 20, ['Wait for Patience', 'Deep Freeze'], { showsTraitChecks: true }],
+  ['Sly Fox', `Practice Sly Fox's fast ${FOX_WIN} Combo chain and +${FOX_HOT_DMG} / ×${FOX_HOT_MULT} Hot Streak finisher.`, `Match within ${FOX_WIN} to build Combo (+${FOX_STEP} each), and unleash Hot Streak (+${FOX_HOT_DMG} & ×${FOX_HOT_MULT}) every 3 steps!`, 20, ['Start Fast', 'Build Combo', 'Hot Streak!']],
+  ['Panda', "Feel Panda's 2× Last Stand power while down to your final 1 heart — no wrong moves needed!", 'Last Stand doubles all of Panda’s damage (2×) whenever you are at 1 heart — stay sharp or pair with Overshields on the edge!', 15, ['Last Stand (2×)', 'Stay Sharp!']],
+  ['Emperor Penguin', `Feel Emperor Penguin's ${PENG_WIN} Patience bonus and Rainbow Match Deep Freeze.`, `Wait ${PENG_WIN}+ for +${PENG_DMG} Patience hits, and match all 3 colors (Rainbow) to Freeze timers while Patience keeps charging!`, 20, ['Wait for Patience', 'Deep Freeze'], { showsTraitChecks: true }],
   ['Corgi', "Practice Fetching fresh bonus cards and triggering Corgi's 5th-match Zoomies board refresh.", 'Match glowing bonus cards to Fetch more, and every 5th match unleashes Zoomies (fresh board, 2 Power cards & Shield)!', 20, ['Fetch Bonus', 'Zoomies!']],
   ['Axolotl', "Practice Axolotl's wider golden Perfect Parry window and Big Scoop free Echo Matches.", 'Parry enemy attacks (wider gold sweet spot!) for +8 splash damage and +2 speed toward Big Scoop Echo Matches!', 20, ['Tidal Counter', 'Big Scoop Echo'], { usesParry: true }],
-  ['Cairn Turtle', 'Grow your Turtle board spot (+10 each match on it), then skip it 3 times in a row to shatter it for 2×!', 'Match on the Turtle board spot to grow it +10 each time (+10 → +20 → +30). Matches without it deal 20% less — skip it 3 times in a row and it shatters for 2× damage and vanishes!', 20, ['Match Turtle Spot', 'Grow It Bigger', '3 Skips = Shatter!']],
+  ['Cairn Turtle', `Grow your Turtle board spot (+${CAIRN_STEP} each match on it), then skip it 3 times in a row to shatter it for 2×!`, `Match on the Turtle board spot to grow it +${CAIRN_STEP} each time (+${CAIRN_START} → +${CAIRN_START + CAIRN_STEP} → +${CAIRN_START + CAIRN_STEP * 2}). Matches without it deal ${CAIRN_OFF_PCT}% less — skip it 3 times in a row and it shatters for 2× damage and vanishes!`, 20, ['Match Turtle Spot', 'Grow It Bigger', '3 Skips = Shatter!']],
   ['Ember Tiger', 'Ignite burning Ember cards and catch them White-Hot right before they turn to Ash.', 'Match burning Embers before they turn to Ash — catch them White-Hot in the final 2.5s for massive damage!', 20, ['Light Ember', 'Devour Ember']],
   ['Plump Pig', "Climb Plump Pig's Chromatic Ladder from 1 differing feature up to 2 and 3 in a row.", 'Climb differing features in order (1 → 2 → 3) for rising damage — never repeat the same count twice!', 20, ['1 Difference', '2 Differences', 'All 3 Different'], { showsTraitChecks: true }],
   ['Bandit Raccoon', "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.", 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!', 15, ['Forge Contraband', 'Recharge Stamp'], { showsTraitChecks: true }],
   ['Crafty Platypus', 'Watch a fresh card flash before flipping face-down, then match it blind for a Shell Game bonus.', 'Memorize newly dealt cards before they flip face-down — matching them chains ×1.30, ×1.60, ×1.90… (Peek is free)!', 20, ['Watch Flip', 'Match Face-Down']],
-  ['Chill Capybara', 'Match 3 Bolts to summon a 7-second Voltaic Storm and score a huge extra-feature hit.', 'Match 3 Bolts to summon a 7s Storm (+1 board feature for a huge trait-step jump) — always land 1 unhinted match before it ends!', 20, ['Call the Storm', 'Ride the Storm'], { showsTraitChecks: true }],
-  ['Sleepy Sloth', 'Let Nap Charge climb, then snap two matches back-to-back within 3 seconds.', 'Pre-spot 2 Sets while Nap Charge builds up to ×1.5, then snap Match 2 within 3s (and Match 3 for ×2)!', 20, ['Nap Charge', '3-Second Snap']],
+  ['Chill Capybara', `Match 3 Bolts to summon a ${STORM_DUR} Voltaic Storm and score a huge extra-feature hit.`, `Match 3 Bolts to summon a ${STORM_DUR} Storm (+1 board feature for a huge trait-step jump) — always land 1 unhinted match before it ends!`, 20, ['Call the Storm', 'Ride the Storm'], { showsTraitChecks: true }],
+  ['Sleepy Sloth', `Let Nap Charge climb, then snap two matches back-to-back within ${SLOTH_CHAIN}.`, `Pre-spot 2 Sets while Nap Charge builds up to ×1.5, then snap Match 2 within ${SLOTH_CHAIN} (and Match 3 for ×2)!`, 20, ['Nap Charge', `${SLOTH_CHAIN} Snap`]],
   ['March Hare', "Feel March Hare's pulsing 4/4 Beat Pocket and match inside the green ON BEAT window.", 'Watch the pulsing beat bar — match inside the green ON BEAT zone to stack Harmony (never rush or drag)!', 20, ['Downbeat Opener', 'Catch the Beat']],
   ['Monkey', "Practice Monkey's tap order: 1st & 2nd cards count half (½×), and your 3rd card counts triple (3×)!", 'Your 1st & 2nd picks count half (½×), and your 3rd pick counts triple (3×) — always tap your best bonus card LAST!', 20, ['Crown 3rd Card', 'Try Again']],
 ];
@@ -69,14 +90,14 @@ export const advanceFighterTutorialTracker = (prev: FighterTutorialTracker, run:
       case 'Orange Tabby':
       case 'Monkey': at(run.matches >= 1, 1); finish(run.matches >= 2); break;
       case 'Sly Fox': at(run.matches >= 1, 1); at(run.passive.hotStreak || c('hot_streak') >= 1 || c('hot_streak_hit') >= 1, 2); finish(c('hot_streak_hit') >= 1); break;
-      case 'Panda': at(run.hearts === 1 || c('last_stand') >= 1, 1); finish(c('last_stand') >= 1, 1); break;
+      case 'Panda': at(run.matches >= 1 || c('last_stand') >= 1, 1); finish(c('last_stand') >= 2 || (c('last_stand') >= 1 && run.matches >= 2), 1); break;
       case 'Emperor Penguin': at(c('patience') >= 1 || run.fightMetrics.patientSets >= 1, 1); finish(stepIndex >= 1 && (c('freeze') >= 1 || run.fightMetrics.freezes >= 1)); break;
       case 'Corgi': at(c('fetch') >= 1, 1); finish(c('redeal') >= 1, 1); break;
       case 'Axolotl': at(run.passive.tidalCounters >= 1 || c('tidal_counter') >= 1, 1); finish(c('scoop') >= 1, 1); break;
       case 'Cairn Turtle': {
         const hits = c('cairn_chisel');
-        at(hits >= 1 || run.passive.turtleSpotDamage >= 20 || run.passive.cairnShatteredCount >= 1, 1);
-        at(hits >= 2 || run.passive.turtleSpotDamage >= 30 || run.passive.cairnShatteredCount >= 1, 2);
+        at(hits >= 1 || run.passive.turtleSpotDamage >= CAIRN_START + CAIRN_STEP || run.passive.cairnShatteredCount >= 1, 1);
+        at(hits >= 2 || run.passive.turtleSpotDamage >= CAIRN_START + CAIRN_STEP * 2 || run.passive.cairnShatteredCount >= 1, 2);
         finish(run.passive.cairnShatteredCount >= 1 || c('cairn_shatter') >= 1, 2);
         break;
       }
@@ -185,9 +206,7 @@ export const computeFighterTutorialGuidance = (
   }
   if (run.replacing.length > 0 && run.matches > 0) return build(`${voice.cheer} Nice hit!`, stepTitle, { kind: 'cheer', useCue: false });
 
-  const intentionalNonMatchStep =
-    (tracker.fighter === 'Panda' && (clampedStep === 0 || (run.hearts !== null && run.hearts > 1))) ||
-    (tracker.fighter === 'Bandit Raccoon' && clampedStep === 0);
+  const intentionalNonMatchStep = tracker.fighter === 'Bandit Raccoon' && clampedStep === 0;
   if (opts.mistakeNote && selectedCount === 0 && !intentionalNonMatchStep && sets.length > 0) {
     const hasTriple = opts.mistakeCards?.length === 3;
     const explain = hasTriple ? explainInvalidPick(opts.mistakeCards!, run.attributes, run.fighter, colorblind) : opts.mistakeNote;
@@ -210,23 +229,24 @@ export const computeFighterTutorialGuidance = (
           });
 
     case 'Sly Fox':
-      if (clampedStep === 0) return build(`${voice.hello} Match fast (within 6s) for Combo — tap these 3!`, 'Make a match to start Sly Fox’s 6s Combo window', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Match fast within 6s to build Combo!` });
+      if (clampedStep === 0) return build(`${voice.hello} Match fast (within ${FOX_WIN}) for Combo — tap these 3!`, `Make a match to start Sly Fox’s ${FOX_WIN} Combo window`, { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Match fast within ${FOX_WIN} to build Combo!` });
       if (clampedStep === 1) {
         const msg = run.combo <= 0 ? 'Combo cooled off — tap these 3 quickly to start again!'
-          : run.combo === 1 ? 'Quick! Tap these 3 within 6s for Combo ×2 (+3 dmg)!'
-            : run.combo === 2 ? 'Combo ×2 (+3 dmg)! Keep rolling — tap these 3 fast!' : 'Combo ×3 (+6 dmg)! One more quick match arms Hot Streak!';
-        return build(msg, `Keep matching within 6s to arm Hot Streak (Combo ×${Math.max(1, run.combo)}/4)`, { target: anyTarget, mood: 'streak' });
+          : run.combo === 1 ? `Quick! Tap these 3 within ${FOX_WIN} for Combo ×2 (+${FOX_STEP} dmg)!`
+            : run.combo === 2 ? `Combo ×2 (+${FOX_STEP} dmg)! Keep rolling — tap these 3 fast!` : `Combo ×3 (+${FOX_STEP * 2} dmg)! One more quick match arms Hot Streak!`;
+        return build(msg, `Keep matching within ${FOX_WIN} to arm Hot Streak (Combo ×${Math.max(1, run.combo)}/4)`, { target: anyTarget, mood: 'streak' });
       }
-      return build('HOT STREAK READY! Tap these 3 for +10 dmg & ×1.35!', 'Unleash Hot Streak (+10 damage & ×1.35)!', { target: anyTarget, dimOpacity: 0.45, fallbackMsg: 'HOT STREAK READY! Make a match for +10 dmg & ×1.35!' });
+      return build(`HOT STREAK READY! Tap these 3 for +${FOX_HOT_DMG} dmg & ×${FOX_HOT_MULT}!`, `Unleash Hot Streak (+${FOX_HOT_DMG} damage & ×${FOX_HOT_MULT})!`, { target: anyTarget, dimOpacity: 0.45, fallbackMsg: `HOT STREAK READY! Make a match for +${FOX_HOT_DMG} dmg & ×${FOX_HOT_MULT}!` });
 
     case 'Panda':
-      if (clampedStep === 0 || (run.hearts !== null && run.hearts > 1)) {
-        const mismatch = findMismatchTriple(available, run.attributes, 2) ?? findMismatchTriple(available, run.attributes, 1);
-        return build(`${voice.hello} At 1 heart, Panda deals 2× damage! Tap these 3 non-matching cards to drop to 1 heart!`, 'Tap the 3 glowing non-matching cards to drop to 1 heart and activate Last Stand (2×)', {
-          target: mismatch, dimOpacity: 0.42, mood: 'curious', fallbackMsg: `${voice.hello} Tap 3 non-matching cards to drop to 1 heart for 2× damage!`,
+      if (clampedStep === 0) {
+        return build(`${voice.hello} Down to 1 heart — 2× LAST STAND is active! Tap these 3 matching cards to smash for double damage!`, 'Match the 3 glowing cards at 1 heart to unleash 2× Last Stand damage!', {
+          target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} At 1 heart, Last Stand doubles your damage — make a match!`,
         });
       }
-      return build('1 heart left — 2× LAST STAND ACTIVE! Tap these 3 to smash for double damage!', 'Match these 3 cards at 1 heart to unleash 2× Last Stand damage!', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: '1 heart left — Last Stand (2×) is active! Make a match!' });
+      return build('Double damage! Stay sharp at 1 heart (zero wrong taps!) — tap these 3 to finish the drill!', 'Land 1 more clean 2× Last Stand match without a mistake!', {
+        target: anyTarget, dimOpacity: 0.42, mood: 'streak', fallbackMsg: 'Make 1 more clean match at 1 heart for 2× Last Stand damage!',
+      });
 
     case 'Emperor Penguin': {
       if (clampedStep === 0) {
@@ -234,11 +254,11 @@ export const computeFighterTutorialGuidance = (
         const sinceReal = (run.realElapsedMs ?? run.elapsedMs) - (run.lastMatchRealMs ?? run.lastMatchAtMs);
         if (sinceReal < waitMs) {
           const secsLeft = Math.max(1, Math.ceil((waitMs - sinceReal) / 1000));
-          return build(`${voice.hello} Pause ${secsLeft}s until Patience lights up "ready" (+5 dmg)…`, `Wait ${secsLeft}s without matching until Patience says ready`, { mood: 'curious', useCue: false });
+          return build(`${voice.hello} Pause ${secsLeft}s until Patience lights up "ready" (+${PENG_DMG} dmg)…`, `Wait ${secsLeft}s without matching until Patience says ready`, { mood: 'curious', useCue: false });
         }
         const nonRainbow = sets.find(s => !isAllColorsDiff(s));
-        return build('Patience is READY (+5 dmg)! Tap these 3 for a sniper hit!', 'Patience is ready — match these 3 cards for +5 sniper damage!', {
-          target: preferWithHeld(nonRainbow ? [nonRainbow, ...sets] : sets, selectedCards), dimOpacity: 0.42, fallbackMsg: 'Patience is READY (+5 dmg)! Make a match!',
+        return build(`Patience is READY (+${PENG_DMG} dmg)! Tap these 3 for a sniper hit!`, `Patience is ready — match these 3 cards for +${PENG_DMG} sniper damage!`, {
+          target: preferWithHeld(nonRainbow ? [nonRainbow, ...sets] : sets, selectedCards), dimOpacity: 0.42, fallbackMsg: `Patience is READY (+${PENG_DMG} dmg)! Make a match!`,
         });
       }
       const rainbow = preferWithHeld(sets.filter(isAllColorsDiff), selectedCards);
@@ -287,11 +307,11 @@ export const computeFighterTutorialGuidance = (
         const spotTarget = preferWithHeld(spotSets, selectedCards);
         if (spotTarget) {
           const msg = clampedStep === 0
-            ? `${voice.hello} See the Turtle spot (+${spotDmg})? Tap these 3 using that spot to grow it to +${spotDmg + 10}!`
-            : `Now the Turtle spot is +${spotDmg}! Match the new card on that same spot to grow it to +${spotDmg + 10}!`;
+            ? `${voice.hello} See the Turtle spot (+${spotDmg})? Tap these 3 using that spot to grow it to +${spotDmg + CAIRN_STEP}!`
+            : `Now the Turtle spot is +${spotDmg}! Match the new card on that same spot to grow it to +${spotDmg + CAIRN_STEP}!`;
           const goal = clampedStep === 0
-            ? `Match 3 cards including the Turtle spot (+${spotDmg} → +${spotDmg + 10})`
-            : `Match on the Turtle spot again (+${spotDmg} → +${spotDmg + 10})`;
+            ? `Match 3 cards including the Turtle spot (+${spotDmg} → +${spotDmg + CAIRN_STEP})`
+            : `Match on the Turtle spot again (+${spotDmg} → +${spotDmg + CAIRN_STEP})`;
           return build(msg, goal, { target: spotTarget, dimOpacity: 0.42, mood: clampedStep === 0 ? 'victory' : 'streak' });
         }
         return build(
@@ -304,7 +324,7 @@ export const computeFighterTutorialGuidance = (
       if (offTarget) {
         const shatterDmg = Math.max(0, spotDmg * 2);
         const msg = misses === 0
-          ? `Nice (+${spotDmg})! Off-spot matches deal 20% less — skip the Turtle spot 3 times in a row to SHATTER it for 2×! Skip 1/3:`
+          ? `Nice (+${spotDmg})! Off-spot matches deal ${CAIRN_OFF_PCT}% less — skip the Turtle spot 3 times in a row to SHATTER it for 2×! Skip 1/3:`
           : misses === 1
             ? '1 of 3 skips! Skip the Turtle spot once more — tap these 3 (2/3):'
             : `2 of 3 skips — one more! Tap these 3 off-spot cards to SHATTER the Turtle spot for 2× (+${shatterDmg})!`;
@@ -346,7 +366,7 @@ export const computeFighterTutorialGuidance = (
       if (!target) return build('No higher step on board — clear these 3 for fresh cards!', 'Clear a match to deal a higher-difference Set', { glowIds: anyGlow, mood: 'curious', useCue: false });
       const diff = countDifferentAttributes(target, run.attributes);
       const msg = liveRung === 0
-        ? ((tracker.eventsSeen.ladder_repeat ?? 0) > 0 ? 'Same count twice resets the Ladder (-25%)! Start fresh with 1 difference!' : `${voice.hello} Climb the Ladder! Start small with a ${diff}-difference match!`)
+        ? ((tracker.eventsSeen.ladder_repeat ?? 0) > 0 ? `Same count twice resets the Ladder (-${PIG_REPEAT_PCT}%)! Start fresh with 1 difference!` : `${voice.hello} Climb the Ladder! Start small with a ${diff}-difference match!`)
         : diff >= totalSteps ? `Rung ${liveRung}! Now climb to ALL ${diff} different features for the big payoff!` : `Rung ${liveRung}! Step UP to ${diff} different features (never repeat ${run.passive.prismPrevDiff})!`;
       return build(msg, liveRung === 0 ? `Match ${diff} differing feature to start Step 1 of the Ladder` : `Step UP to ${diff} differing features (more than your last match!)`, {
         target, dimOpacity: 0.42, mood: diff >= totalSteps ? 'victory' : 'streak', pills: evaluateTripleTraits(target, run.attributes, colorblind),
@@ -361,7 +381,7 @@ export const computeFighterTutorialGuidance = (
           pills: nearMiss ? evaluateTripleTraits(nearMiss, run.attributes, colorblind) : undefined,
         });
       }
-      return build('Smooth steal (+6 & ×1.15)! Real matches recharge your Stamp — tap these 3!', 'Make 1 honest match to start recharging your Stamp (avoid 2-feature misses!)', {
+      return build(`Smooth steal (+${RACCOON_FLAT} & ×${RACCOON_MULT})! Real matches recharge your Stamp — tap these 3!`, 'Make 1 honest match to start recharging your Stamp (avoid 2-feature misses!)', {
         target: anyTarget, dimOpacity: 0.42, mood: 'curious', fallbackMsg: 'Real matches recharge your Stamp (never miss by 2+ features)!',
         pills: anyTarget ? evaluateTripleTraits(anyTarget, run.attributes, colorblind) : undefined,
       });
@@ -381,7 +401,7 @@ export const computeFighterTutorialGuidance = (
       if (clampedStep === 0 || run.passive.stormTier === 0) {
         const boltTarget = preferWithHeld(sets.filter(isAllBolts), selectedCards);
         return boltTarget
-          ? build(clampedStep > 0 ? 'Storm ended! Match 3 Bolts to summon it again, then land 1 match in 7s!' : `${voice.hello} Match 3 Bolts to call a 7s Storm & add a board feature!`, 'Match 3 Lightning Bolts to summon a 7-second Voltaic Storm!', { target: boltTarget, dimOpacity: 0.42 })
+          ? build(clampedStep > 0 ? `Storm ended! Match 3 Bolts to summon it again, then land 1 match in ${STORM_DUR}!` : `${voice.hello} Match 3 Bolts to call a ${STORM_DUR} Storm & add a board feature!`, `Match 3 Lightning Bolts to summon a ${STORM_DUR} Voltaic Storm!`, { target: boltTarget, dimOpacity: 0.42 })
           : build('Clear these 3 to deal more Bolts, then match 3 Bolts for a Storm!', 'Clear a match to bring 3 Bolts onto the board', { glowIds: anyGlow, mood: 'curious', useCue: false });
       }
       const traitName = addedTrait === 'shading' ? 'Shading' : addedTrait === 'number' ? 'Number' : addedTrait === 'background' ? 'Card Color' : 'the new feature';
@@ -389,8 +409,8 @@ export const computeFighterTutorialGuidance = (
       const effDim = effectiveDimensions(run);
       const nonStormDim = effectiveDimensions({ attributes: run.attributes.filter(a => !stormAdded.includes(a)), simplified: run.simplified });
       const stormStep = dimensionStepMultiplier(nonStormDim, effDim);
-      return build(`STORM ACTIVE (×${stormStep} dmg)! Check ${traitName} too — tap these 3 before 7s ends!`, `Storm is live (+${traitName}, ×${stormStep} dmg)! Land 1 match before the 7s timer runs out!`, {
-        target: anyTarget, dimOpacity: 0.42, fallbackMsg: `STORM ACTIVE (×${stormStep} dmg)! Match before the 7s timer ends!`,
+      return build(`STORM ACTIVE (×${stormStep} dmg)! Check ${traitName} too — tap these 3 before ${STORM_DUR} ends!`, `Storm is live (+${traitName}, ×${stormStep} dmg)! Land 1 match before the ${STORM_DUR} timer runs out!`, {
+        target: anyTarget, dimOpacity: 0.42, fallbackMsg: `STORM ACTIVE (×${stormStep} dmg)! Match before the ${STORM_DUR} timer ends!`,
         pills: anyTarget ? evaluateTripleTraits(anyTarget, run.attributes, colorblind) : undefined, showTraitChecks: true,
       });
     }
@@ -401,17 +421,22 @@ export const computeFighterTutorialGuidance = (
           return build(`${voice.hello} Pause a moment to build Nap Charge (spot 2 Sets first!)…`, `Charging Nap Power (${run.passive.viperCoilMult.toFixed(2)}×) — spot 2 Sets before striking!`, { mood: 'curious', useCue: false });
         }
         return build(
-          clampedStep > 0 ? '3s ran out! Tap these 3, then snap a 2nd match fast within 3s!' : `Nap Charged (${run.passive.viperCoilMult.toFixed(2)}×)! Tap these 3, then strike again in 3s!`,
-          'Strike Match 1 now — get ready to snap Match 2 within 3 seconds!', { target: anyTarget, dimOpacity: 0.42, mood: 'anticipation' }
+          clampedStep > 0 ? `${SLOTH_CHAIN} ran out! Tap these 3, then snap a 2nd match fast within ${SLOTH_CHAIN}!` : `Nap Charged (${run.passive.viperCoilMult.toFixed(2)}×)! Tap these 3, then strike again in ${SLOTH_CHAIN}!`,
+          `Strike Match 1 now — get ready to snap Match 2 within ${SLOTH_CHAIN}!`, { target: anyTarget, dimOpacity: 0.42, mood: 'anticipation' }
         );
       }
       const secs = (Math.max(0, run.passive.viperChainMsLeft) / 1000).toFixed(1);
-      return build(`SNAP! Tap these 3 within ${secs}s to finish the ambush!`, `Land Match 2 within ${secs}s (a 3rd match within 3s hits ×2!)`, { target: anyTarget, fallbackMsg: `SNAP! Make a 2nd match within ${secs}s!` });
+      return build(`SNAP! Tap these 3 within ${secs}s to finish the ambush!`, `Land Match 2 within ${secs}s (a 3rd match within ${SLOTH_CHAIN} hits ×2!)`, { target: anyTarget, fallbackMsg: `SNAP! Make a 2nd match within ${secs}s!` });
     }
 
     case 'March Hare': {
       if (clampedStep === 0) return build(`${voice.hello} Your opening match is always ON BEAT — tap these 3!`, 'Tap these 3 cards for your free ON BEAT opener!', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make your opening match ON BEAT!` });
-      const { minMs, maxMs } = beatPocketForValues(2200, 4400, run.attributes.length, 0);
+      const { minMs, maxMs } = beatPocketForValues(
+        PASSIVE_TUNING.four_four_pocket['beat.minMs'],
+        PASSIVE_TUNING.four_four_pocket['beat.maxMs'],
+        run.attributes.length,
+        0
+      );
       const elapsed = run.passive.hareBeatElapsedMs;
       const zone = elapsed < minMs ? 'RUSH' : elapsed <= maxMs ? 'ON_BEAT' : 'DRAG';
       return build(
@@ -474,7 +499,6 @@ const openingBoardMatchesFighter = (fighter: CharacterName, run: RunState): bool
     case 'Corgi': case 'Monkey': return sets.some(s => s.some(isBonusCard));
     case 'Plump Pig': return sets.some(s => countDifferentAttributes(s, run.attributes) === 1);
     case 'Bandit Raccoon': return findMismatchTriple(available, run.attributes, 1) !== null;
-    case 'Panda': return findMismatchTriple(available, run.attributes, 2) !== null || findMismatchTriple(available, run.attributes, 1) !== null;
     default: return sets.length >= 2;
   }
 };
@@ -506,7 +530,7 @@ export const buildFighterTutorialConfig = (fighter: CharacterName, save: Adventu
     rules: {
       ...resolved.rules,
       startingHints: 0,
-      ...(fighter === 'Panda' ? { hearts: 2 } : {}),
+      ...(fighter === 'Panda' ? { hearts: 1 } : {}),
     },
   };
   return { level, tutorialSave, features, seed: pickFighterTutorialSeed(fighter, level, tutorialSave, features) };

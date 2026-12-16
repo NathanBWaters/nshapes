@@ -79,7 +79,7 @@ const previewOf = (level: LevelDef, save: AdventureSave) =>
   render(wrap(<LevelPreview level={level} save={save} onClose={jest.fn()} onPlay={jest.fn()} onSelectFighter={jest.fn()} onSelectCharm={jest.fn()} onShowMechanic={jest.fn()} />));
 
 describe('Phase-B Onboarding: DefeatOverlay pre-1-3 gates & conditional copy', () => {
-  it('hides Camp, Map, quick-action, and hidden purse coins pre-1-3, renames Out of Matches, and builds conditional Tailwind copy', () => {
+  it('hides Camp, Map, and quick-action pre-1-3, shows hidden purse deposit notice, renames Out of Matches, and builds conditional Tailwind copy', () => {
     const lvl12 = getLevel('1-2'), savePre13: AdventureSave = { ...createSaveBefore('1-2'), coinsUnlocked: false, consecutiveLosses: { '1-2': 2 } };
     const run12: RunState = { ...createRun(lvl12, savePre13, { seed: 12 }), status: 'lost', endReason: null, movesLeft: 0, hearts: 2, foeHp: 12, foeMaxHp: 42, matches: 6 };
     const onMap = jest.fn();
@@ -87,7 +87,8 @@ describe('Phase-B Onboarding: DefeatOverlay pre-1-3 gates & conditional copy', (
     const text = collectAllText(view.toJSON());
     expect(text).toContain('OUT OF MATCHES');
     expect(text).not.toContain('OUT OF MOVES');
-    for (const id of ['defeat-camp', 'defeat-map', 'defeat-quick-action', 'defeat-hidden-purse']) expect(view.queryByTestId(id)).toBeNull();
+    for (const id of ['defeat-camp', 'defeat-map', 'defeat-quick-action']) expect(view.queryByTestId(id)).toBeNull();
+    expect(view.getByTestId('defeat-hidden-purse')).toBeTruthy();
     expect(text).toContain('+2 Hearts');
     expect(text).toContain('+20% extra matches');
     expect(text).not.toMatch(/extra time|slower enemy attacks/i);
@@ -347,16 +348,16 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
 
   it('syncs mechanics.ts fighter numbers to passives.ts and sweeps workshop/evolutions/guide/copy', () => {
     const bodyChecks: [keyof typeof MECHANICS, string[]][] = [
-      ['fighter_fire', ['within 6 seconds', '+3 base damage each, up to +9', '+10 base damage and ×1.35']],
+      ['fighter_fire', ['within 6.5 seconds', '+5 base damage each, up to +15', '+15 base damage and ×1.50']],
       ['fighter_growth', ['every 5th manual match', '1 Shield']],
-      ['fighter_cairn', ['20% less damage', 'Double']],
+      ['fighter_cairn', ['15% less damage', 'Double']],
       ['fighter_drake', ['8.5s', '+14 White-Hot', '×1.08']],
-      ['fighter_prism', ['more differing features in a row', '25% less damage']],
-      ['fighter_raccoon', ['every 3 honest manual matches', '+6 & ×1.15']],
+      ['fighter_prism', ['more differing features in a row', '15% less damage']],
+      ['fighter_raccoon', ['every 2 honest manual matches', '+12 & ×1.35']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],
-      ['fighter_storm', ['7s Storm', '×2 damage', '×4 damage', '25% less']],
-      ['fighter_hare', ['2.2s–4.4s', '+10 & ×1.25']],
+      ['fighter_storm', ['9s Storm', '×2 damage', '×4 damage', '15% less']],
+      ['fighter_hare', ['1.8s–5.2s', '+20 & ×1.50']],
     ];
     for (const [k, needles] of bodyChecks) {
       const joined = MECHANICS[k].body.join(' ');

@@ -1,22 +1,27 @@
 /**
- * Starfall Summit — Summit Rating, GSP-Style Percentile Framing &
- * Spoiler-Free Share Card helpers.
+ * Starfall Summit — Summit Rating, Tier Framing & Spoiler-Free Share Card helpers.
  */
 import {
   buildSummitShareUrl,
   computeSummitRating,
   formatSummitShareCard,
   getSummitDailyMutator,
+  SUMMIT_FLOORS_PER_ACT,
   type SummitRatingBreakdown,
 } from '@/adventure/dailySeed';
 import type { SpireRun } from '../types';
 
 export type { SummitRatingBreakdown };
 
-/** Compute Summit Rating + GSP-style percentile framing for a completed or active climb. */
+const effectiveClearedFloors = (run: SpireRun, victory: boolean): number => {
+  const actTotal = Math.max(1, run.act) * SUMMIT_FLOORS_PER_ACT;
+  return victory ? Math.max(run.stats.floorsCleared, actTotal) : run.stats.floorsCleared;
+};
+
+/** Compute Summit Rating + tier framing for a completed or active climb. */
 export const computeSpireRating = (run: SpireRun, victory: boolean): SummitRatingBreakdown =>
   computeSummitRating({
-    floorsCleared: run.stats.floorsCleared,
+    floorsCleared: effectiveClearedFloors(run, victory),
     victory,
     peakDpm: run.stats.peakDpm,
     parries: run.stats.parries,
@@ -52,8 +57,8 @@ export const formatSpireShareCard = (
     fighter: run.fighter,
     ascension: run.ascension,
     act: run.act,
-    floor: run.floor,
-    floorsCleared: run.stats.floorsCleared,
+    floor: victory ? Math.max(run.floor, Math.max(1, run.act) * SUMMIT_FLOORS_PER_ACT) : run.floor,
+    floorsCleared: effectiveClearedFloors(run, victory),
     victory,
     endless: run.endless,
     peakDpm: run.stats.peakDpm,

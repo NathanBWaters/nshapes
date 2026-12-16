@@ -2,7 +2,7 @@
  * Inter-World Papercraft Transit Machines for AdventureMap:
  * Boost Launchpad, Boarding UFO Saucer, Hyper-Teleporter, and Citadel Warp-Cannon.
  */
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View, type ImageSourcePropType } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -20,7 +20,9 @@ import type { CharacterName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { ARC, EASE, SPRING, sampleJumpArcY } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { BiomeId } from '../types';
+import { formatBattleShort } from '../battleLabels';
 import { MAP_TRANSIT_HEIGHT, MAP_TRANSIT_WIDTH } from './mapLayoutGeometry';
 import { cancelAll } from './storybookChrome';
 
@@ -72,10 +74,24 @@ export const WorldTransitStation: React.FC<{
   onPress: (transit: TransitPos) => void;
 }> = memo(function WorldTransitStation({ transit, unlocked, riding, rideKey, inWindow, still, onPress }) {
   const { spec, x, y } = transit;
+  const textScale = useTextScale();
+  const [lockedToastVisible, setLockedToastVisible] = useState(false);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scaleX = useSharedValue(1);
   const scaleY = useSharedValue(1);
   const tilt = useSharedValue(0);
   const pulse = useSharedValue(0);
+
+  useEffect(() => {
+    if (unlocked) {
+      setLockedToastVisible(false);
+      if (toastTimerRef.current) { clearTimeout(toastTimerRef.current); toastTimerRef.current = null; }
+    }
+  }, [unlocked]);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) { clearTimeout(toastTimerRef.current); toastTimerRef.current = null; }
+  }, []);
 
   useEffect(() => {
     if (!riding || still) {
@@ -106,8 +122,16 @@ export const WorldTransitStation: React.FC<{
   const auraStyle = useAnimatedStyle(() => ({ opacity: pulse.value * 0.85, transform: [{ scale: 0.72 + pulse.value * 0.78 }] }));
 
   const handlePress = () => {
-    if (!unlocked && !still) {
-      tilt.value = withSequence(withTiming(-7, { duration: 60 }), withTiming(7, { duration: 70 }), withTiming(-4, { duration: 60 }), withSpring(0, SPRING.snappy));
+    if (!unlocked) {
+      if (!still) {
+        tilt.value = withSequence(withTiming(-7, { duration: 60 }), withTiming(7, { duration: 70 }), withTiming(-4, { duration: 60 }), withSpring(0, SPRING.snappy));
+      }
+      setLockedToastVisible(true);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => {
+        setLockedToastVisible(false);
+        toastTimerRef.current = null;
+      }, 2600);
     }
     onPress(transit);
   };
@@ -119,13 +143,21 @@ export const WorldTransitStation: React.FC<{
 
   return (
     <View style={[styles.stationWrap, posStyle]} pointerEvents="box-none">
+      {!unlocked && lockedToastVisible && (
+        <View testID={`map-transit-locked-toast-${spec.id}`} accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.lockedToast, PAPER_SHADOW.sm]}>
+          <Text style={[styles.lockedToastText, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>
+            Beat {formatBattleShort(spec.afterLevel)} to unlock
+          </Text>
+        </View>
+      )}
       <TouchableOpacity
         testID={`map-transit-${spec.id}`}
         onPress={handlePress}
         activeOpacity={0.86}
         accessibilityRole="button"
-        accessibilityLabel={`${spec.title} — ${unlocked ? spec.subtitle : `Clear ${spec.afterLevel} to unlock`}`}
-        accessibilityState={{ disabled: !unlocked }}
+        accessibilityLabel={`${spec.title} — ${unlocked ? spec.subtitle : `Locked. Beat ${formatBattleShort(spec.afterLevel)} to unlock`}`}
+        accessibilityHint={unlocked ? `Travel to ${spec.subtitle}` : `Tap to see how to unlock ${spec.title}`}
+        accessibilityState={{ disabled: false }}
         style={styles.stationBtn}
       >
         <Animated.View pointerEvents="none" style={[styles.stationAura, { backgroundColor: spec.beamColor }, auraStyle]} />
@@ -138,7 +170,7 @@ export const WorldTransitStation: React.FC<{
           )}
         </Animated.View>
         <View pointerEvents="none" style={[styles.stationBadge, PAPER_SHADOW.sm, { borderColor: unlocked ? spec.accentColor : '#B49E7E' }, !unlocked && styles.stationBadgeLocked]}>
-          <Text style={[styles.stationBadgeText, !unlocked && styles.stationBadgeTextLocked]} numberOfLines={1}>
+          <Text style={[styles.stationBadgeText, !unlocked && styles.stationBadgeTextLocked, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
             {unlocked ? spec.title : `LOCKED · ${spec.afterLevel}`}
           </Text>
         </View>
@@ -308,8 +340,10 @@ const styles = StyleSheet.create({
   lockImg: { width: 24, height: 28 },
   stationBadge: { marginTop: -6, backgroundColor: PAPER.cream, borderRadius: 9, borderWidth: 1.8, borderBottomWidth: 3, paddingHorizontal: 9, paddingVertical: 2.5 },
   stationBadgeLocked: { backgroundColor: PAPER.creamMuted },
-  stationBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.ink },
+  stationBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: PAPER.ink },
   stationBadgeTextLocked: { color: PAPER.inkSoft },
+  lockedToast: { position: 'absolute', top: -30, zIndex: 14, backgroundColor: PAPER.walnut, borderRadius: 9, borderWidth: 1.5, borderColor: PAPER.gold, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 210 },
+  lockedToastText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.cream, textAlign: 'center' },
   warpBeam: { position: 'absolute', width: 56, borderRadius: 28, borderWidth: 2, zIndex: 9 },
   arrivalRing: { position: 'absolute', width: 84, height: 84, borderRadius: 42, borderWidth: 5, backgroundColor: 'rgba(255, 250, 224, 0.24)', zIndex: 10 },
   flyingSaucerWrap: { position: 'absolute', width: 112, height: 112, alignItems: 'center', justifyContent: 'center', zIndex: 11 },

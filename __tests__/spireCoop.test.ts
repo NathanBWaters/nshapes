@@ -27,6 +27,7 @@ import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageCompariso
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { disambiguateCoopPlayerNames, reconstructCoopRunFromSnapshot, useCoopSummit, type UseCoopSummitResult } from '@/spire/hooks/useCoopSummit';
 import { COOP_MAX_PLAYERS, COOP_PLAYER_PALETTE, type CoopRoomSnapshot } from '@/coop/protocol';
+import { SocialProfileStorage } from '@/social/profile';
 import type { CoopFighterName } from '@/spire/hooks/coopContracts';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 import {
@@ -46,7 +47,7 @@ jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockW
 const el = React.createElement;
 
 const mountSummitHook = (opts: { fighter?: CoopFighterName; seed?: number; playerId?: string } = {}) => {
-  const client = new MockCoopClient({ playerId: opts.playerId ?? 'p1', defaultCode: 'FOX7' });
+  const client = new MockCoopClient({ playerId: opts.playerId ?? 'p1', defaultCode: 'K7NP' });
   let latestHook: UseCoopSummitResult | null = null;
   let currentRun: SpireRun | null = null;
   let inSetup = true;
@@ -88,17 +89,17 @@ async function launchPartyToFight(m: ReturnType<typeof mountSummitHook>, snap: C
 
 describe('Starfall Summit 2P Co-Op', () => {
   describe('URL Deep-Linking & Share URL Builder', () => {
-    it('parses ?mode=summit&coop=FOX7 and normalizes lowercase codes to uppercase', () => {
-      expect(normalizeCoopRoomCode('fox7')).toBe('FOX7');
+    it('parses ?mode=summit&coop=K7NP and normalizes lowercase codes to uppercase', () => {
+      expect(normalizeCoopRoomCode('k7np')).toBe('K7NP');
       expect(normalizeCoopRoomCode('  k9m2  ')).toBe('K9M2');
       for (const bad of ['ABC', 'ABCDE', 'AB-7']) expect(normalizeCoopRoomCode(bad)).toBeUndefined();
-      expect(parseShareUrlParams('?mode=summit&coop=fox7')).toEqual({ mode: 'summit', coop: 'FOX7' });
+      expect(parseShareUrlParams('?mode=summit&coop=k7np')).toEqual({ mode: 'summit', coop: 'K7NP' });
     });
 
     it('parses optional coopServer override and builds round-trip invite URLs', () => {
-      const url = buildSummitCoopShareUrl({ code: 'fox7', baseUrl: 'http://127.0.0.1:8081/', coopServer: 'http://127.0.0.1:8787' });
-      expect(url).toBe('http://127.0.0.1:8081/?mode=summit&coop=FOX7&coopServer=http%3A%2F%2F127.0.0.1%3A8787');
-      expect(parseShareUrlParams(url)).toEqual({ mode: 'summit', coop: 'FOX7', coopServer: 'http://127.0.0.1:8787' });
+      const url = buildSummitCoopShareUrl({ code: 'k7np', baseUrl: 'http://127.0.0.1:8081/', coopServer: 'http://127.0.0.1:8787' });
+      expect(url).toBe('http://127.0.0.1:8081/?mode=summit&coop=K7NP&coopServer=http%3A%2F%2F127.0.0.1%3A8787');
+      expect(parseShareUrlParams(url)).toEqual({ mode: 'summit', coop: 'K7NP', coopServer: 'http://127.0.0.1:8787' });
       expect(buildSummitCoopShareUrl({ code: 'R4P9' })).toBe(`${DEFAULT_SHARE_BASE_URL}/?mode=summit&coop=R4P9`);
     });
   });
@@ -212,7 +213,7 @@ describe('Starfall Summit 2P Co-Op', () => {
     it('drives lobby -> map vote -> live combat sync -> incoming shop gift -> reconnect hydration', async () => {
       const m = mountSummitHook({ seed: 5555 });
       await act(async () => { await m.hook().createRoom(); });
-      expect(m.hook().roomCode).toBe('FOX7');
+      expect(m.hook().roomCode).toBe('K7NP');
 
       const [host, guest] = makeParty(['Orange Tabby', 'Sly Fox']);
       const lobbySnap = makeCoopRoomSnapshot({ seed: 5555, players: [host, guest] });
@@ -249,7 +250,8 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(m.client.dealDamage).toHaveBeenCalledWith({ amount: 45, combo: 2, isRainbow: true });
       expect(m.client.reportParry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'perfect' }));
       expect(m.client.sendSynergyDelta).toHaveBeenCalledWith({ burn: 2 });
-      expect(m.client.reportBoardCounterStatus).toHaveBeenCalledWith(true);
+      // #95: zombie BOARD_COUNTER_STATUS outbound churn is retired
+      expect(m.client.reportBoardCounterStatus).not.toHaveBeenCalled();
 
       act(() => {
         m.client.emitMessage({ type: 'BOSS_DAMAGED', fromPlayerId: 'p2', amount: 60, bossHp: 115, bossMaxHp: 175, lethal: false, seq: 4 });
@@ -269,8 +271,8 @@ describe('Starfall Summit 2P Co-Op', () => {
   describe('Co-Op UI Components', () => {
     it('renders SpireCoopLobby entry/auto-join and ready/start host controls with E2E testIDs', () => {
       const [onJoinRoom, onCreateRoom] = [jest.fn(), jest.fn()];
-      const screen = render(wrap(el(SpireCoopLobby, coopLobbyProps({ roomCode: null, connectionState: 'idle', isHost: false, initialCoopCode: 'fox7', onCreateRoom, onJoinRoom }))));
-      expect(onJoinRoom).toHaveBeenCalledWith('FOX7');
+      const screen = render(wrap(el(SpireCoopLobby, coopLobbyProps({ roomCode: null, connectionState: 'idle', isHost: false, initialCoopCode: 'k7np', onCreateRoom, onJoinRoom }))));
+      expect(onJoinRoom).toHaveBeenCalledWith('K7NP');
       expectIds(screen, ['coop-create-btn', 'coop-join-input', 'coop-join-btn']);
       fireEvent.press(screen.getByTestId('coop-create-btn'));
       expect(onCreateRoom).toHaveBeenCalledTimes(1);
@@ -282,9 +284,9 @@ describe('Starfall Summit 2P Co-Op', () => {
       const roomScreen = render(wrap(el(SpireCoopLobby, coopLobbyProps({
         localPlayer: p1, allyPlayer: p2, canStartClimb: true, coopServer: 'http://127.0.0.1:8787', onToggleReady: onReady, onStartClimb: onStart,
       }))));
-      expect(roomScreen.getByTestId('coop-room-code').props.children).toBe('FOX7');
+      expect(roomScreen.getByTestId('coop-room-code').props.children).toBe('K7NP');
       expect(roomScreen.getByTestId('coop-ally-status')).toBeTruthy();
-      expect(roomScreen.getByTestId('coop-invite-url').props.children).toContain('coop=FOX7');
+      expect(roomScreen.getByTestId('coop-invite-url').props.children).toContain('coop=K7NP');
       fireEvent.press(roomScreen.getByTestId('coop-ready-btn'));
       expect(onReady).toHaveBeenCalledTimes(1);
       fireEvent.press(roomScreen.getByTestId('coop-start-btn'));
@@ -293,7 +295,7 @@ describe('Starfall Summit 2P Co-Op', () => {
 
     it('renders SpireCoopBanner with room code, ally status, and reconnecting banner', () => {
       const screen = render(wrap(el(SpireCoopBanner, {
-        roomCode: 'FOX7', connectionState: 'connected',
+        roomCode: 'K7NP', connectionState: 'connected',
         ally: makeCoopPlayer({ playerId: 'p2', fighter: 'Sly Fox', ready: true, connected: false, hearts: 4 }),
         notice: 'Fox gifted you +2 ♥!',
       })));
@@ -302,7 +304,7 @@ describe('Starfall Summit 2P Co-Op', () => {
 
     it('auto-selects 2P Co-Op Duo in SpireSetup when initialCoopCode is passed', () => {
       const screen = render(wrap(el(SpireSetup, {
-        activeRun: null, meta: createInitialSpireMeta(), initialCoopCode: 'FOX7',
+        activeRun: null, meta: createInitialSpireMeta(), initialCoopCode: 'K7NP',
         onStartNew: noop, onResume: noop, onAbandonActive: noop, onExit: noop,
       })));
       expectIds(screen, ['spire-mode-solo', 'spire-mode-coop', 'coop-lobby']);
@@ -440,7 +442,7 @@ describe('Starfall Summit 2P Co-Op', () => {
       fireEvent.press(campView.getByTestId('spire-campfire-heal-ally'));
       expect(onCampHeal).toHaveBeenCalledWith('p3');
 
-      await launchPartyToFight(mountSummitHook({ seed: 5150 }), makeCoopRoomSnapshot({ code: 'TRIO', seed: 5150, players: party3 }), 3);
+      await launchPartyToFight(mountSummitHook({ seed: 5150 }), makeCoopRoomSnapshot({ code: 'TR7P', seed: 5150, players: party3 }), 3);
     });
 
     it('attributes 4P cage rescues to the rescuer, emits allyPlayerId, calls leaveLobby(), and routes per-ally reactions in CoopAllyHud', async () => {
@@ -469,7 +471,8 @@ describe('Starfall Summit 2P Co-Op', () => {
       expectIds(hud4p, ['coop-ally-avatar', 'coop-ally-avatar-1', 'coop-ally-avatar-2', 'coop-ally-card-p4']);
 
       act(() => m.hook().leaveRoom());
-      expect(m.client.leaveLobby).toHaveBeenCalled();
+      // #64: mid-climb leaveRoom disconnects WITHOUT calling leaveLobby() so rejoin works
+      expect(m.client.leaveLobby).not.toHaveBeenCalled();
       expect(m.client.disconnect).toHaveBeenCalled();
     });
 
@@ -480,7 +483,7 @@ describe('Starfall Summit 2P Co-Op', () => {
       const m = mountSummitHook({ fighter: 'Axolotl', seed: 8888 });
       await act(async () => { await m.hook().createRoom(); });
       act(() => m.client.emitSnapshot(makeCoopRoomSnapshot({
-        code: 'CONC', phase: 'fight', seed: 8888, floor: 1, currentNodeId: 'a1-r0-c0',
+        code: 'CNCT', phase: 'fight', seed: 8888, floor: 1, currentNodeId: 'a1-r0-c0',
         players: makeParty(['Axolotl', 'Sly Fox', 'Axolotl', 'Panda']),
         fight: makeCoopFightSnapshot({ fightId: 'f-conc', bossHp: 376, bossMaxHp: 376, parryMsLeft: 8000, parryDurationMs: 8000 }),
       })));
@@ -495,7 +498,7 @@ describe('Starfall Summit 2P Co-Op', () => {
 
       const onContinueOffline = jest.fn();
       const banner = render(el(SpireCoopBanner, {
-        roomCode: 'CONC', connectionState: 'connected', ally: m.hook().allyPlayer,
+        roomCode: 'CNCT', connectionState: 'connected', ally: m.hook().allyPlayer,
         allies: m.hook().allyPlayers.map((a, i) => ({ ...a, connected: i === 0 })),
         canContinueWithoutOffline: true, onContinueWithoutOffline: onContinueOffline,
       }));
@@ -511,13 +514,13 @@ describe('Starfall Summit 2P Co-Op', () => {
       );
       const allies = party.slice(1);
 
-      const lobby = render(wrap(el(SpireCoopLobby, coopLobbyProps({ roomCode: 'RAID', localPlayer: party[0], allyPlayer: party[1], allyPlayers: allies, canStartClimb: true }))));
+      const lobby = render(wrap(el(SpireCoopLobby, coopLobbyProps({ roomCode: 'RADE', localPlayer: party[0], allyPlayer: party[1], allyPlayers: allies, canStartClimb: true }))));
       expectIds(lobby, [2, 3, 4, 5, 6, 7, 8].map(s => `coop-party-slot-${s}`));
       expect(lobby.getByText('8P Party · 8× Foe HP')).toBeTruthy();
       expect(lobby.getByText('Start 8P Climb')).toBeTruthy();
 
-      const banner = render(wrap(el(SpireCoopBanner, { roomCode: 'RAID', connectionState: 'connected', ally: allies[0], allies, phaseReadyByPlayer: { p2: true, p8: true } })));
-      expect(banner.getByText('RAID · 8P')).toBeTruthy();
+      const banner = render(wrap(el(SpireCoopBanner, { roomCode: 'RADE', connectionState: 'connected', ally: allies[0], allies, phaseReadyByPlayer: { p2: true, p8: true } })));
+      expect(banner.getByText('RADE · 8P')).toBeTruthy();
       expectIds(banner, ['coop-banner-ally-status', ...[1, 2, 3, 4, 5, 6].map(i => `coop-banner-ally-status-${i}`)]);
 
       const onSendGift = jest.fn();
@@ -557,7 +560,67 @@ describe('Starfall Summit 2P Co-Op', () => {
       expect(cmp.getByText('Hero8 Leads')).toBeTruthy();
       expectIds(cmp, ['coop-damage-player-local', 'coop-damage-player-ally', ...[1, 2, 3, 4, 5, 6].map(i => `coop-damage-player-ally-${i}`)]);
 
-      await launchPartyToFight(mountSummitHook({ seed: 8181 }), makeCoopRoomSnapshot({ code: 'RAID', seed: 8181, players: party }), 8);
+      await launchPartyToFight(mountSummitHook({ seed: 8181 }), makeCoopRoomSnapshot({ code: 'RADE', seed: 8181, players: party }), 8);
+    });
+
+    it('[#64, #65, #68, #95] supports lobby vs mid-climb leaveRoom, mid-climb Host kick in SpireCoopBanner, Co-Op Final Boss ready CTA, Endless Co-Op, and custom social profile usernames', async () => {
+      // #95: useCoopSummit adopts custom SocialProfileStorage displayName on room create
+      SocialProfileStorage.save({
+        playerId: 'sp_1', token: 'tok_1', friendCode: 'K7NP-22', displayName: 'CaptainNathan',
+        hasCustomName: true, fighter: 'Orange Tabby', createdAt: 1000, updatedAt: 1000,
+      });
+      try {
+        const lobbyM = mountSummitHook({ fighter: 'Orange Tabby', seed: 1010 });
+        await act(async () => { await lobbyM.hook().createRoom(); });
+        expect(lobbyM.client.createAndJoin).toHaveBeenCalledWith(expect.objectContaining({ name: 'CaptainNathan' }));
+
+        // #64: leaving while still in lobby DOES call leaveLobby() + disconnect()
+        act(() => lobbyM.client.emitSnapshot(makeCoopRoomSnapshot({ code: 'K7NP', phase: 'lobby' })));
+        lobbyM.sync();
+        act(() => lobbyM.hook().leaveRoom());
+        expect(lobbyM.client.leaveLobby).toHaveBeenCalledTimes(1);
+        expect(lobbyM.client.disconnect).toHaveBeenCalled();
+
+        // #68: enterEndless() advances Co-Op victory -> map (Act 2 Endless)
+        const endlessM = mountSummitHook({ fighter: 'Orange Tabby', seed: 2020 });
+        await act(async () => { await endlessM.hook().createRoom(); });
+        const party2 = makeParty(['Orange Tabby', 'Sly Fox']);
+        const winSnap = makeCoopRoomSnapshot({ code: 'K7NP', phase: 'victory', act: 1, floor: 9, players: party2 });
+        act(() => endlessM.client.emitSnapshot(winSnap));
+        endlessM.sync();
+        act(() => endlessM.hook().enterEndless());
+        expect(endlessM.client.setPhase).toHaveBeenCalledWith('map', expect.objectContaining({ act: 2, currentNodeId: null }));
+        act(() => endlessM.client.emitMessage({ type: 'PHASE_ADVANCED', fromPhase: 'victory', toPhase: 'map', act: 2, floor: 1, seq: 10 }));
+        endlessM.sync();
+        expect(endlessM.run()?.endless).toBe(true);
+        expect(endlessM.run()?.act).toBe(2);
+      } finally {
+        SocialProfileStorage.clear();
+      }
+
+      // #65: mid-climb Host kick in SpireCoopBanner with 2-step confirmation
+      const onKick = jest.fn();
+      const allyP2 = makeCoopPlayer({ playerId: 'p2', name: 'TrollFox', fighter: 'Sly Fox', ready: true, connected: true });
+      const banner = render(wrap(el(SpireCoopBanner, {
+        roomCode: 'K7NP', connectionState: 'connected', isHost: true, ally: allyP2, allies: [allyP2], onKickPlayer: onKick,
+      })));
+      fireEvent.press(banner.getByTestId('coop-banner-kick-p2'));
+      expect(onKick).not.toHaveBeenCalled();
+      expect(banner.getByTestId('coop-banner-kick-confirm-bar')).toBeTruthy();
+      fireEvent.press(banner.getByTestId('coop-banner-kick-confirm'));
+      expect(onKick).toHaveBeenCalledWith('p2');
+
+      // #68: Co-Op Final Boss Victory RewardScreen preserves Ready barrier instead of stranding players
+      const bossReward = makeSpireReward({
+        nodeKind: 'boss', foeName: 'Starfall Sovereign', coinsEarned: 150, dpm: 900, biggestHit: 180,
+        parries: 3, perfectParries: 1, weaponClaimed: true, isActBoss: true,
+      });
+      const bossRun = { ...createSpireRun('Orange Tabby', 0, 4444), coopPartySize: 2 as const, coopRoomCode: 'K7NP' };
+      const bossRewardView = render(wrap(el(SpireRewardScreen, spireRewardProps(bossRun, bossReward, {
+        coopReady: { allyName: 'Fox', localReady: true, allyReady: false, allyConnected: true },
+      }))));
+      expect(bossRewardView.getByTestId('spire-reward-coop-status')).toBeTruthy();
+      expect(bossRewardView.getAllByText('Waiting for Fox…').length).toBeGreaterThanOrEqual(1);
     });
   });
 });

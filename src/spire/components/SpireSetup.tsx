@@ -146,6 +146,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [confirmStartKind, setConfirmStartKind] = useState<'standard' | 'daily' | null>(null);
   const hasSharedLaunch = Boolean(initialSeed || initialFighter || initialAscension !== undefined || initialDailyDate);
   const [showSeedTools, setShowSeedTools] = useState(hasSharedLaunch);
 
@@ -154,12 +155,17 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       setClimbMode('coop');
     }
   }, [initialCoopCode, coopLobbyProps?.roomCode, coopLobbyProps?.errorMessage]);
-  useEffect(() => { setConfirmAbandon(false); }, [activeRun?.id]);
+  useEffect(() => { setConfirmAbandon(false); setConfirmStartKind(null); }, [activeRun?.id, tab, climbMode]);
   useEffect(() => {
     if (!confirmAbandon) return;
     const timer = setTimeout(() => setConfirmAbandon(false), 4000);
     return () => clearTimeout(timer);
   }, [confirmAbandon]);
+  useEffect(() => {
+    if (!confirmStartKind) return;
+    const timer = setTimeout(() => setConfirmStartKind(null), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmStartKind]);
   useEffect(() => { setCopiedLink(false); }, [seed, fighter, ascension]);
 
   const dailyDate = useMemo(() => normalizeDateKey(initialDailyDate), [initialDailyDate]);
@@ -178,7 +184,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
   const handleSelectSoloFighter = useCallback((next: CharacterName) => { sfx('click'); setFighter(next); }, []);
   const maxSelectableAsc = Math.max(
-    1,
+    0,
     meta.highestAscensionUnlocked,
     typeof initialAscension === 'number' ? Math.min(MAX_ASCENSION, initialAscension) : 0,
   );
@@ -259,7 +265,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
             <Text testID="spire-asc-value" style={st.ascTitle} numberOfLines={1}>ASCENSION {ascension}</Text>
           </SpireStatPop>
           <Text style={st.ascUnlockHint} numberOfLines={1}>
-            {maxSelectableAsc <= 1 ? 'A0 Standard · A1 Unlocked' : `Unlocked A${maxSelectableAsc} · Stacks`}
+            {maxSelectableAsc <= 0 ? 'A0 Standard · Win to unlock A1' : maxSelectableAsc === 1 ? 'A0 Standard · A1 Unlocked' : `Unlocked A${maxSelectableAsc} · Stacks`}
           </Text>
         </View>
         <SpireTactilePressable
@@ -597,10 +603,42 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <PaperTextureLayer tone="walnut" opacity={0.72} />
           <View style={st.footerConstrain}>
-            {tab === 'daily' ? (
+            {confirmStartKind && hasLiveActiveRun && activeRun ? (
+              <View style={st.overwriteConfirmBox} testID="spire-overwrite-confirm-row">
+                <Text style={st.overwriteConfirmText} numberOfLines={2}>
+                  Replace your in-progress {activeRun.fighter} climb ({activeRun.floor <= 0 ? 'Start' : `Floor ${activeRun.floor}`})?
+                </Text>
+                <View style={st.overwriteConfirmBtns}>
+                  <StitchedButton
+                    testID="spire-overwrite-cancel"
+                    size="sm"
+                    variant="cream"
+                    label="Cancel"
+                    onPress={() => { sfx('click'); setConfirmStartKind(null); }}
+                  />
+                  <StitchedButton
+                    testID="spire-overwrite-confirm"
+                    size="sm"
+                    variant="crimson"
+                    label={confirmStartKind === 'daily' ? 'Replace & Start Daily' : 'Replace & Start Fresh'}
+                    onPress={() => {
+                      const kind = confirmStartKind;
+                      setConfirmStartKind(null);
+                      if (kind === 'daily') startDailyClimb();
+                      else { sfx('confirm'); onStartNew(fighter, ascension, seed); }
+                    }}
+                    style={spireUiStyles.flexOne}
+                    fullWidth
+                  />
+                </View>
+              </View>
+            ) : tab === 'daily' ? (
               <SpireTactilePressable
                 testID="spire-start-daily"
-                onPress={startDailyClimb}
+                onPress={() => {
+                  if (hasLiveActiveRun) { sfx('click'); setConfirmStartKind('daily'); return; }
+                  startDailyClimb();
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={dailyClearedToday ? "Replay Today's Daily Climb" : 'Begin Daily Climb'}
                 style={st.dailyHeroCtaBtn}
@@ -618,7 +656,11 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   testID="spire-start-climb"
                   accessibilityRole="button"
                   accessibilityLabel={hasLiveActiveRun ? 'Start Fresh Climb' : 'Begin Summit Climb'}
-                  onPress={() => { sfx('confirm'); onStartNew(fighter, ascension, seed); }}
+                  onPress={() => {
+                    if (hasLiveActiveRun) { sfx('click'); setConfirmStartKind('standard'); return; }
+                    sfx('confirm');
+                    onStartNew(fighter, ascension, seed);
+                  }}
                   style={[st.beginClimbBtn, !isNarrow && st.beginClimbBtnFlex]}
                 >
                   <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubCtaGold} slice={NB3_SUMMIT_SLICES.hubCtaGold.slice} edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth} style={spireUiStyles.plateFill} />
@@ -731,6 +773,9 @@ const st = StyleSheet.create({
   starterChip: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#EFE3CE', borderWidth: 1.25, borderColor: '#D5C09F', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   starterName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.ink },
   starterDesc: { fontFamily: BODY_FONT, fontSize: 11.5, color: PAPER.inkMuted, lineHeight: 15 },
+  overwriteConfirmBox: { backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.5, borderRadius: 12, padding: 10, gap: 8 },
+  overwriteConfirmText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.crimsonDark, textAlign: 'center' },
+  overwriteConfirmBtns: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
 
 export default SpireSetup;

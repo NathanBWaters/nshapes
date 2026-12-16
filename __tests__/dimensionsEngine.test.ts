@@ -81,25 +81,25 @@ describe('Dynamic Enemy Dimensions Engine', () => {
     });
   });
 
-  describe('2. Clarity Lens (-1 trait step tradeoff)', () => {
-    it('drops 3D (×4) to 2D (×2) while simplified, and 1D stays floored at ×1', () => {
+  describe('2. Clarity Lens (preserves full trait multiplier while simplifying)', () => {
+    it('keeps 3D (×4) damage multiplier intact while simplifying 1 or 2 traits', () => {
       const s0 = stripCardBonuses(startFight({ level: colossusLevel(['shape', 'color', 'number']), features: plainFeatures, seed: 3 }));
       expect(dimensionMultiplier(s0)).toBe(4);
 
       const simplified1: RunState = { ...s0, simplified: { attribute: 'number', value: 1, remainingMs: 10_000 }, board: s0.board.map(c => ({ ...c, number: 1 })) };
       expect(activeSimplifiedTraits(simplified1)).toEqual(['number']);
-      expect([effectiveDimensions(simplified1), dimensionMultiplier(simplified1)]).toEqual([2, 2]);
+      expect([effectiveDimensions(simplified1), dimensionMultiplier(simplified1)]).toEqual([3, 4]);
       const set1 = findSet(simplified1)!;
-      expect(runReducer(simplified1, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) }).totalDamage).toBe(20);
+      expect(runReducer(simplified1, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) }).totalDamage).toBe(40);
 
       const simplified2: RunState = {
         ...s0, simplified: { attribute: 'number', value: 1, remainingMs: 10_000, also: { attribute: 'shape', value: 'oval' } },
         board: s0.board.map(c => ({ ...c, number: 1, shape: 'oval' })),
       };
-      expect([effectiveDimensions(simplified2), dimensionMultiplier(simplified2)]).toEqual([1, 1]);
+      expect([effectiveDimensions(simplified2), dimensionMultiplier(simplified2)]).toEqual([3, 4]);
       const set2 = findSet(simplified2)!;
-      expect(runReducer(simplified2, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) }).totalDamage).toBe(10);
-      expect(getArmoryWeapon('clarity-lens')?.description).toMatch(/lowering the trait multiplier/);
+      expect(runReducer(simplified2, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) }).totalDamage).toBe(40);
+      expect(getArmoryWeapon('clarity-lens')?.description).toMatch(/keeping your full trait multiplier/);
     });
   });
 
@@ -282,10 +282,12 @@ describe('Dynamic Enemy Dimensions Engine', () => {
   });
 
   describe('8. Parry possibility gating for locked / lower-dimension / simplified / banished boards', () => {
-    it('evaluates isParryCounterPossible accurately and suppresses impossible counters until required trait unlocks', () => {
+    it('evaluates isParryCounterPossible accurately, rejects trivially free locked color/shape counters, and falls back to fair opening Timing Parries until required trait unlocks', () => {
       const blueBoltLocks = { color: 'green' as const, shape: 'squiggle' as const };
       expect(isParryCounterPossible({ kind: 'color', color: 'red' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(false);
-      expect(isParryCounterPossible({ kind: 'color', color: 'green' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(true);
+      // Locked color trait must NOT allow trivially free Counter-Parries on every match
+      expect(isParryCounterPossible({ kind: 'color', color: 'green' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'shape', shape: 'squiggle' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(false);
       expect(isParryCounterPossible({ kind: 'diff_number' }, { attributes: ['color', 'shape'] })).toBe(false);
       expect(isParryCounterPossible({ kind: 'same_number' }, { attributes: ['color', 'shape'] })).toBe(false);
       expect(isParryCounterPossible({ kind: 'exact_same', count: 2 }, { attributes: ['color'] })).toBe(false);
@@ -301,7 +303,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       expect(isParryCounterPossible({ kind: 'exact_diff', count: 2 }, { attributes: ['shape', 'color', 'number'], banishedColors: ['red'] })).toBe(true);
       expect(isParryCounterPossible({ kind: 'diff_number' }, { attributes: ['shape', 'color', 'number'], forbid123: true })).toBe(false);
       expect(adaptParryRequirement({ kind: 'color', color: 'red' }, ['number'], blueBoltLocks)).toEqual({ kind: 'any' });
-      expect(adaptParryRequirement({ kind: 'color', color: 'green' }, ['number'], blueBoltLocks)).toEqual({ kind: 'color', color: 'green' });
+      expect(adaptParryRequirement({ kind: 'color', color: 'green' }, ['number'], blueBoltLocks)).toEqual({ kind: 'any' });
 
       const parry: ParrySpec = { attackName: 'Flame Sweep', icon: 'lorc/sword-clash', counter: { kind: 'color', color: 'red' }, cooldownMs: 4_000, windupMs: 8_000, perfectWindowMs: 2_500, penalty: 'heart' };
       const level = testLevel({
@@ -311,35 +313,37 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       let s = startFight({ level, features: plainFeatures, seed: 55 });
       expect(boardHasCounterSet(s.board, s.attributes, parry.counter, blueBoltLocks)).toBe(false);
 
-      // Tick far past the 4s cooldown while Color is still locked to Blue — counter MUST NOT trigger!
-      s = tick(s, 12_000, 500);
-      expect(s.parry?.phase).toBe('calm');
-      expect(s.parry?.msLeft).toBe(0);
-      expect(s.hearts).toBe(5);
-      expect(s.fightMetrics.parriesSkipped).toBe(0);
+      // Past the opening 4s cooldown while Color is pending unlock, foe telegraphs a fair Timing Parry (`any`) instead of freezing pacifist!
+      s = tick(s, 6_000, 500);
+      expect(s.parry?.phase).toBe('windup');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'any' });
 
-      // Matching unlocks Color -> next tick triggers the real ALL ORANGE counter cleanly!
+      // Matching parries the opening Timing Parry AND unlocks Color -> next windup restores the canonical ALL ORANGE counter!
       s = playSet(s, findSet(s)!);
       expect(s.attributes).toEqual(['number', 'color']);
-      s = tick(s, 500, 500);
+      expect(s.parry?.phase).toBe('calm');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'color', color: 'red' });
+      s = tick(s, 5_000, 500);
       expect(s.parry?.phase).toBe('windup');
       expect(s.parry?.spec.counter).toEqual({ kind: 'color', color: 'red' });
     });
 
-    it('suppresses exact_same(2) on 2D boards until 3D unlocks, then triggers cleanly', () => {
+    it('falls back to opening Timing Parry while 2D is pending 3D escalation, then restores exact_same(2) once 3D unlocks', () => {
       const parry: ParrySpec = { attackName: 'Scrap Hurl', icon: 'lorc/stone-block', counter: { kind: 'exact_same', count: 2 }, cooldownMs: 5_000, windupMs: 10_000, perfectWindowMs: 3_000, penalty: 'heart' };
       const level = testLevel({
         foes: [{ name: 'Scrapper', hp: 500_000, parry }],
         rules: { attributes: ['number', 'color'], boardSize: 12, hearts: 5, dimensions: { start: ['number', 'color'], locks: { shape: 'diamond' }, steps: [{ addTrait: 'shape', atMoves: 1 }] } },
       });
       let s = startFight({ level, features: plainFeatures, seed: 71 });
-      s = tick(s, 10_000, 500);
-      expect(s.parry?.phase).toBe('calm');
-      expect(s.hearts).toBe(5);
+      s = tick(s, 6_000, 500);
+      expect(s.parry?.phase).toBe('windup');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'any' });
 
       s = playSet(s, findSet(s)!);
       expect(s.attributes).toEqual(['number', 'color', 'shape']);
-      s = tick(s, 500, 500);
+      expect(s.parry?.phase).toBe('calm');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'exact_same', count: 2 });
+      s = tick(s, 6_000, 500);
       expect(s.parry?.phase).toBe('windup');
       expect(s.parry?.spec.counter).toEqual({ kind: 'exact_same', count: 2 });
     });

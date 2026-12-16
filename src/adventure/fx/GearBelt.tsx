@@ -23,6 +23,7 @@ export type { EvolutionLiveStateVM };
 
 const GAP = 6, BADGE_HOLD_MS = 1350, URGENT_SEC = 5, FEEDBACK_RING_DELAY_MS = 320;
 export const FEEDBACK_HOLD_MS = 2000;
+const isDevFeedbackEnabled = (): boolean => typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
 const BADGE_BG: Record<BeltBadge['kind'], string> = { flat: '#1E6F9A', mult: PAPER.crimson, fx: PAPER.terracotta };
 const SPECIAL_EFFECT_COUNTER: Partial<Record<NonNullable<Weapon['specialEffect']>, ActiveWeaponCounter['type']>> = {
   fire: 'fire', explosive: 'explosion', laser: 'laser', hintGain: 'hint', timeGain: 'time', healing: 'healing',
@@ -72,9 +73,11 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
   const badgeOp = useSharedValue(0), badgeScale = useSharedValue(1), badgeY = useSharedValue(0);
   const slotScale = useSharedValue(1), railScaleX = useSharedValue(0), holdBarScaleX = useSharedValue(0), holdBarOp = useSharedValue(0);
 
+  const devFeedback = isDevFeedbackEnabled() ? onFeedback : undefined;
+
   useEffect(() => () => { if (holdDelayRef.current) clearTimeout(holdDelayRef.current); cancelAll(holdBarScaleX, holdBarOp); }, [holdBarScaleX, holdBarOp]);
   const startHoldVisual = () => {
-    if (guardPress || !onFeedback) return;
+    if (guardPress || !devFeedback) return;
     if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
     holdDelayRef.current = setTimeout(() => {
       holdDelayRef.current = null; holdBarOp.value = 1; holdBarScaleX.value = 0;
@@ -255,7 +258,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
       <Animated.View style={slotAnimStyle}>
         <TouchableOpacity
           onPress={guardPress ? NOOP_BELT_PRESS : handleInspectPress}
-          onLongPress={guardPress ? handleInspectPress : onFeedback ? () => { resetHoldVisual(); onFeedback(weapon); } : undefined}
+          onLongPress={guardPress ? handleInspectPress : devFeedback ? () => { resetHoldVisual(); devFeedback(weapon); } : undefined}
           onPressIn={startHoldVisual} onPressOut={resetHoldVisual} delayLongPress={guardPress ? 250 : FEEDBACK_HOLD_MS}
           hitSlop={slotHitSlop} activeOpacity={guardPress ? 1 : 0.7}
           style={[st.item, { width: boxSize, height: boxSize }, isAlmostReady && st.itemAlmostReady, isActive && st.itemEvolved, isCooldown && st.itemCooldown, counter && !isActive && st.itemCountered]}
@@ -264,7 +267,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
           <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={8} />
           <View pointerEvents="none" style={st.tileTopRim} />
           <View pointerEvents="none" style={[st.stitchFrame, isActive && { borderColor: 'rgba(130, 88, 12, 0.55)' }, isAlmostReady && { borderColor: 'rgba(180, 83, 9, 0.55)' }]} />
-          {onFeedback && !guardPress && <Animated.View pointerEvents="none" testID={`belt-feedback-hold-${weapon.id}`} style={[st.feedbackHoldBar, holdBarStyle]} />}
+          {devFeedback && !guardPress && <Animated.View pointerEvents="none" testID={`belt-feedback-hold-${weapon.id}`} style={[st.feedbackHoldBar, holdBarStyle]} />}
           {isAlmostReady && <Animated.View pointerEvents="none" testID={`belt-evo-anticipation-${weapon.id}`} style={[st.pulseRim, { borderColor: '#F59E0B' }, anticipationRimStyle]} />}
           {isUrgent && <Animated.View pointerEvents="none" testID={`belt-evo-urgent-${weapon.id}`} style={[st.pulseRim, { borderColor: COLORS.impactRed }, urgentRimStyle]} />}
 

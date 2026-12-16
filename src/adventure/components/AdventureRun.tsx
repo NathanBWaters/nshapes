@@ -7,7 +7,7 @@ import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay,
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import SvgDefault from 'react-native-svg';
 import CardView, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
-import GameBoard from '@/components/GameBoard';
+import GameBoard, { resolveBoardColumns } from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
@@ -115,7 +115,7 @@ import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, 
 import { fxMs } from '../fx/clock';
 import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
-import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS } from '../fx/KillCamOverlay';
+import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } from '../fx/KillCamOverlay';
 import { evolutionIdOfEvent, flightFor } from '../fx/script';
 import { counterForWeapon } from '../fx/GearBelt';
 import { buildAllLiveEvolutions, isLiveEvoPermanent, resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
@@ -130,7 +130,7 @@ import WeaponExplainer from './WeaponExplainer';
 import HudInspector, { type HudInspectTarget } from './HudInspector';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
-import ParryIntentBar from './ParryIntentBar';
+import ParryIntentBar, { COUNTER_BAR_TRAY_COMPACT_H, COUNTER_BAR_TRAY_H } from './ParryIntentBar';
 import { DimensionHud } from './DimensionHud';
 import CoopAllyHud from './CoopAllyHud';
 import CoopCageOverlay from './CoopCageOverlay';
@@ -139,7 +139,7 @@ import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
 import FighterTutorialBar from './FighterTutorialBar';
 import { advanceFighterTutorialTracker, computeFighterTutorialGuidance, createFighterTutorialTracker, type FighterTutorialTracker } from '../fighterTutorials';
-import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { SpotlightStorage, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
@@ -156,6 +156,8 @@ const FOE_TAUNT_MS = 2400;
 const INTRO_TAUNT_MS = 900;
 const AUTO_WAVE_MS = 650;
 const LAST_SET_MS = 4800;
+const SWAP_CONFIRM_MS = 3000;
+const GUARD_HINT_TOAST_MS = 2200;
 
 export interface RecordedDefeat {
   result: ResultApplication;
@@ -167,7 +169,7 @@ export interface RecordedDefeat {
 }
 
 const WIDE_STAGE_PASSIVES = new Set<PassiveId>(['four_four_pocket']);
-const STAGE = { minShort: 48, min: 54, minMid: 66, wideH: 156, wideFrom: 560, maxGuide: 248, maxSparse: 242, chromePx: 96, roomy: 94, speechPx: 38 } as const;
+const STAGE = { minShort: 48, min: 54, minMid: 66, wideH: 156, wideFrom: 560, maxGuide: 248, maxSparse: 242, chromePx: 92, roomy: 94, speechPx: 38 } as const;
 
 const HUD_INSPECT_TIP_STORAGE_KEY = 'trioevo:hud_inspect_tip_seen';
 let hudInspectTipShown = false;
@@ -408,6 +410,11 @@ const AdventureRun: React.FC<Props> = ({
   const [inspect, setInspect] = useState<Weapon | null>(null);
   const [hudInspect, setHudInspect] = useState<HudInspectTarget | null>(null);
   const [evoExplainerPaused, setEvoExplainerPaused] = useState(false);
+  const [pendingFirstEvoIntro, setPendingFirstEvoIntro] = useState<{ evoLabel?: string; evoCounter: number } | null>(null);
+  const [swapArmed, setSwapArmed] = useState(false);
+  const swapArmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [guardHintToast, setGuardHintToast] = useState<string | null>(null);
+  const guardHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { openEvoExplainer, registerFightContext } = useEvoCounterExplainer();
   const [showInspectGuardTip, setShowInspectGuardTip] = useState(false);
   const [evolutionHint, setEvolutionHint] = useState(false);
@@ -638,6 +645,8 @@ const AdventureRun: React.FC<Props> = ({
     clearTimerRef(finishTimerRef);
     clearTimerRef(finaleTimerRef);
     clearTimerRef(defeatStrikeTimerRef);
+    clearTimerRef(swapArmTimerRef);
+    clearTimerRef(guardHintTimerRef);
   }, []);
 
   useEffect(() => () => {
@@ -843,9 +852,10 @@ const AdventureRun: React.FC<Props> = ({
         if (!fightEnded && !isCoop && !practice && !autoPlayer && !replayDriver && !seenCoach.current.has(COACH_KEYS.evoCounterIntro)) {
           seenCoach.current.add(COACH_KEYS.evoCounterIntro);
           onCoachMarkSeen(COACH_KEYS.evoCounterIntro);
+          SpotlightStorage.markSeen('combat_evolution_ignited');
           const evoLabel = e.text;
           const currentEvoCount = Math.max(1, run.evoCounter ?? 1);
-          later(() => openEvoExplainer({ fighter: run.fighter, evoCounter: currentEvoCount, firstTime: true, triggeredEvoName: evoLabel }), effects ? 950 : 80);
+          setPendingFirstEvoIntro({ evoLabel, evoCounter: currentEvoCount });
         }
       }
       if (e.type === 'blast' && run.openingTutorial?.phase === 'weapon' && !blastTutorialBannerShownRef.current) {
@@ -882,7 +892,15 @@ const AdventureRun: React.FC<Props> = ({
   const fightVictory = isVictoryRun(run);
   const victoryStars = chrome?.starlessVictory ? null : computeStars(run);
   const isEliteFight = Boolean(chrome?.isEliteEncounter || level.branchOf);
-  const killCamMode = slowMoCinema ? 'full' : 'brisk';
+  const previousBestStars = startSave.stars?.[effectiveLevel.id] ?? 0;
+  const killCamMode = slowMoCinema
+    ? resolveKillCamMode({
+        isBoss: Boolean(level.isBoss),
+        isElite: isEliteFight,
+        previousBestStars,
+        stars: victoryStars,
+      })
+    : 'brisk';
   const killCamHoldMs = finisherHoldMs + (level.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
   const defeatBulletTimeMs = resolveDefeatBulletTimeMs(finisherHoldMs);
   const fatalSource = useMemo(() => (ended && !fightVictory && !practice ? resolveFatalSource(run) : null), [ended, fightVictory, practice, run]);
@@ -974,6 +992,9 @@ const AdventureRun: React.FC<Props> = ({
   useEffect(() => {
     if (!ended) return;
     setPaused(false); setInspect(null); setHudInspect(null); setSettingsOpen(false);
+    setPendingFirstEvoIntro(null);
+    clearTimerRef(swapArmTimerRef); setSwapArmed(false);
+    clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]);
   }, [ended]);
@@ -1042,6 +1063,9 @@ const AdventureRun: React.FC<Props> = ({
     setMegaFlash(0); setIsRetry(true); setAttemptKey(k => k + 1);
     setOpening(false); setTaunting(false); setPaused(false); setInspect(null); setHudInspect(null);
     setSettingsOpen(false); setEvolutionHint(false); setCoachDismissed(false);
+    setPendingFirstEvoIntro(null);
+    clearTimerRef(swapArmTimerRef); setSwapArmed(false);
+    clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]); setBoardCue(null);
     shownPatternNudgesRef.current.clear();
@@ -1086,6 +1110,7 @@ const AdventureRun: React.FC<Props> = ({
 
   const clearTransientFeedbackForMatch = useCallback(() => {
     setMistakeNote(null); setMistakeCards(null); setEventBannerNote(null);
+    clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     if (assistShownThisMatchRef.current) { assistShownThisMatchRef.current = false; setAssistsUsed(c => c + 1); }
     if (runRef.current.surge?.active) markSurgeGuidedProgress();
   }, [markSurgeGuidedProgress]);
@@ -1400,11 +1425,50 @@ const AdventureRun: React.FC<Props> = ({
   const { replayRelevantCombatGuide } = useCombatSpotlights({
     run, level: effectiveLevel, anchors, stageOriginRef, autoPlayer: Boolean(autoPlayer || isReplayClean),
     isCoop, isSpire: Boolean(chrome), practice, ended, opening, fxBusy: fx.busy,
-    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(pendingPatternNudge) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
-    evolutionCutInActive: Boolean(fx.cutIn), showPassivesHud, showDamageHud, canInspectScoreBar,
+    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(pendingFirstEvoIntro) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(pendingPatternNudge) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
+    evolutionCutInActive: Boolean(fx.cutIn),
+    suppressEvoIgnitedSpotlight: !isCoop && (Boolean(pendingFirstEvoIntro) || evoExplainerPaused || seenCoach.current.has(COACH_KEYS.evoCounterIntro)),
+    showPassivesHud, showDamageHud, canInspectScoreBar,
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
     showInactivityBar: Boolean(ui.showInactivityBar),
   });
+
+  useEffect(() => {
+    if (
+      !pendingFirstEvoIntro ||
+      fx.cutIn ||
+      fx.busy ||
+      ended ||
+      paused ||
+      spotlightFrozen ||
+      spotlight?.isActive ||
+      inspect ||
+      hudInspect ||
+      evoExplainerPaused ||
+      activeExamplesGuide ||
+      pendingExamplesGuide ||
+      activePatternNudge ||
+      pendingPatternNudge ||
+      firstMismatchCards ||
+      tip ||
+      settingsOpen ||
+      isFeedbackOpen
+    ) {
+      return;
+    }
+    const payload = pendingFirstEvoIntro;
+    setPendingFirstEvoIntro(null);
+    openEvoExplainer({
+      fighter: runRef.current.fighter,
+      evoCounter: Math.max(payload.evoCounter, runRef.current.evoCounter ?? 1),
+      firstTime: true,
+      triggeredEvoName: payload.evoLabel,
+    });
+  }, [
+    pendingFirstEvoIntro, fx.cutIn, fx.busy, ended, paused, spotlightFrozen, spotlight?.isActive,
+    inspect, hudInspect, evoExplainerPaused, activeExamplesGuide, pendingExamplesGuide,
+    activePatternNudge, pendingPatternNudge, firstMismatchCards, tip, settingsOpen, isFeedbackOpen, openEvoExplainer,
+  ]);
 
   const parryPhase = run.parry?.phase;
   const parryCounter = run.parry?.spec.counter;
@@ -1471,13 +1535,36 @@ const AdventureRun: React.FC<Props> = ({
   const sacrificeCdSec = Math.ceil((run.sacrificeCooldownMs ?? 0) / 1000);
   const sacrificeOnCooldown = sacrificeTimed ? sacrificeCdSec > 0 : Boolean(run.sacrificeUsedThisWave);
   const canSacrifice = playing && !fx.cutIn && sacrificeUnlocked && run.hearts !== null && run.hearts > 1 && !sacrificeOnCooldown;
+  const disarmSwap = useCallback(() => {
+    clearTimerRef(swapArmTimerRef);
+    setSwapArmed(false);
+  }, []);
+  useEffect(() => {
+    if (!canSacrifice || ended || paused) disarmSwap();
+  }, [canSacrifice, ended, paused, disarmSwap]);
   const handleSacrifice = useCallback(() => {
     if (!canSacrifice) return;
+    disarmSwap();
     void triggerHaptic?.('warning');
     triggerMistake({ isInvalidSet: false });
     setMistakeNote(null); setMistakeCards(null); setEventBannerNote(null);
     dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCardsRef.current.map(c => c.id) });
-  }, [canSacrifice, dispatch, triggerMistake]);
+  }, [canSacrifice, disarmSwap, dispatch, triggerMistake]);
+  const handleSacrificeButtonPress = useCallback(() => {
+    if (!canSacrifice) return;
+    if (!swapArmed) {
+      sfx('click');
+      void selectionHaptic?.();
+      setSwapArmed(true);
+      clearTimerRef(swapArmTimerRef);
+      swapArmTimerRef.current = setTimeout(() => {
+        swapArmTimerRef.current = null;
+        setSwapArmed(false);
+      }, SWAP_CONFIRM_MS);
+      return;
+    }
+    handleSacrifice();
+  }, [canSacrifice, swapArmed, handleSacrifice]);
 
   const hintCooldownMs = run.hintCooldownMs ?? 0;
   const canUseHint =
@@ -1500,7 +1587,7 @@ const AdventureRun: React.FC<Props> = ({
     priority: KEY_PRIORITY.SCREEN,
     onCancel: () => setPaused(true),
     onHint: run.features.has('hints') ? () => { if (canUseHint) setHintTrigger(t => t + 1); } : undefined,
-    onSacrifice: sacrificeUnlocked ? handleSacrifice : undefined,
+    onSacrifice: sacrificeUnlocked ? handleSacrificeButtonPress : undefined,
     onClear: () => setClearSelectionTrigger(t => t + 1),
     onCardSlot: index => { if (playing && !fx.cutIn && index < run.board.length) setKeyCardSlot(prev => ({ index, seq: (prev?.seq ?? 0) + 1 })); },
   });
@@ -1673,7 +1760,11 @@ const AdventureRun: React.FC<Props> = ({
       : Math.min(390, Math.max(350, Math.round(stage.w * 0.305)))
     : stage.w > 0 ? stage.w : 375;
 
-  const boardRows = Math.max(1, Math.ceil(run.board.length / 3));
+  const hasGiantOnBoard = useMemo(() => run.board.some(c => Boolean(c.isGiant || c.giantHostId)), [run.board]);
+  const boardColumns = typeof resolveBoardColumns === 'function'
+    ? resolveBoardColumns(run.board.length, isShortLandscape, hasGiantOnBoard)
+    : 3;
+  const boardRows = Math.max(1, Math.ceil(run.board.length / boardColumns));
   const stageLayoutRows = Math.max(maxStageBoardRows, boardRows);
   const compactBoardRows = !isWide && stageLayoutRows >= 5;
   const isCompactGrid = run.board.length <= 9;
@@ -1684,7 +1775,8 @@ const AdventureRun: React.FC<Props> = ({
     !run.openingTutorial && !isReplayClean &&
     (!fighterTutorial || fighterTutorial === 'Chill Capybara' || (run.passive?.stormAddedAttrs?.length ?? 0) > 0) &&
     (Boolean(run.dimension) || Boolean(run.simplified) || (run.passive?.stormAddedAttrs?.length ?? 0) > 0 || Boolean(run.surge) || run.attributes.length >= 1);
-  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDimensionHud ? 26 : 0) + (showDamageHud || run.surge ? 30 : 0);
+  const parryReservedPx = run.parry ? (isShortPhone ? COUNTER_BAR_TRAY_COMPACT_H : COUNTER_BAR_TRAY_H) : 0;
+  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDimensionHud ? 22 : 0) + (showDamageHud || run.surge ? 28 : 0) + parryReservedPx;
   const stageH = isWide
     ? isShortLandscape ? Math.min(STAGE.wideH, Math.max(68, Math.round(stage.h * 0.195))) : STAGE.wideH
     : stageLayoutRows >= 5 ? (isShortPhone ? STAGE.minShort : STAGE.min)
@@ -1770,6 +1862,21 @@ const AdventureRun: React.FC<Props> = ({
   const hasAnySynergyItems = purityLive || Boolean(run.simplified) || run.doubleNext > 0 || run.nextSetMultiplier > 1 || selfShadingActive || totalSlotBonus > 0 || hasTrickGearChips(gearMods);
   const hasSynergyChips = !inlineSynergyOnBelt && hasAnySynergyItems;
   const thumbZoneGuarded = !isWide && (run.parry?.phase === 'windup' || boardSelectedCount > 0);
+  const handleGuardedChipTap = useCallback(() => {
+    void selectionHaptic?.();
+    setGuardHintToast('Hold chip to inspect mid-Match');
+    clearTimerRef(guardHintTimerRef);
+    guardHintTimerRef.current = setTimeout(() => {
+      guardHintTimerRef.current = null;
+      setGuardHintToast(null);
+    }, GUARD_HINT_TOAST_MS);
+  }, []);
+  useEffect(() => {
+    if (!thumbZoneGuarded && guardHintToast) {
+      clearTimerRef(guardHintTimerRef);
+      setGuardHintToast(null);
+    }
+  }, [thumbZoneGuarded, guardHintToast]);
 
   const noteInspectTip = useCallback(() => {
     if (!isWide && !isHudInspectTipSeen()) { markHudInspectTipSeen(); setShowInspectGuardTip(true); }
@@ -1777,6 +1884,8 @@ const AdventureRun: React.FC<Props> = ({
   }, [isWide]);
   const openHudInspect = useCallback((target: HudInspectTarget) => {
     sfx('click');
+    clearTimerRef(guardHintTimerRef);
+    setGuardHintToast(null);
     if (target.kind === 'score') {
       spotlight?.notifyTargetActivated('combat:score-bar');
       if (runRef.current.openingTutorial && !runRef.current.openingTutorial.breakdownInspected) dispatch({ type: 'TUTORIAL_MARK_INSPECTED' });
@@ -1784,41 +1893,44 @@ const AdventureRun: React.FC<Props> = ({
     noteInspectTip();
     setHudInspect(target);
   }, [spotlight, dispatch, noteInspectTip]);
-  const openWeaponInspect = useCallback((weapon: Weapon) => { sfx('click'); noteInspectTip(); setInspect(weapon); }, [noteInspectTip]);
+  const openWeaponInspect = useCallback((weapon: Weapon) => { sfx('click'); clearTimerRef(guardHintTimerRef); setGuardHintToast(null); noteInspectTip(); setInspect(weapon); }, [noteInspectTip]);
   const openWeaponFeedback = useCallback((weapon: Weapon) => {
+    if (!isDevBuild) return;
     sfx('confirm');
     openItemFeedback({
       targetType: 'weapon', targetId: weapon.id, equippedEvolutionId: save.equippedEvolutions?.[weapon.id] ?? null,
       fightContext: { mode: chrome ? 'spire' : 'adventure', levelId: level.id, fighter: save.selectedFighter, equippedWeapons: run.weapons.map(w => w.id), damageDealt: Math.round(run.totalDamage) },
     });
-  }, [openItemFeedback, save.equippedEvolutions, save.selectedFighter, chrome, level.id, run.weapons, run.totalDamage]);
+  }, [isDevBuild, openItemFeedback, save.equippedEvolutions, save.selectedFighter, chrome, level.id, run.weapons, run.totalDamage]);
 
   const usePortrait4Band = !isWide;
   const isUltraNarrowPortrait = usePortrait4Band && stage.w > 0 && stage.w < 360;
   const showChallenge = !practice && !chrome?.statusBanner && level.id !== '1-1';
   const collapseChallengeToTopBar = showChallenge && compactBoardRows && allGoalsSettled;
-  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows);
-  const hasUnifiedDamageSurge = usePortrait4Band && !practice && showDamageHud && Boolean(run.surge);
-  const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const stageHeroPassives = usePortrait4Band && !coopSession && !fighterTutorial && showPassivesHud ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id)) : [];
   const overflowPassives = usePortrait4Band && showPassivesHud ? (coopSession || fighterTutorial ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id))) : [];
+  const showPortraitOverflowRow = usePortrait4Band && (overflowPassives.length > 0 || (Boolean(coopSession) && totalOvershields > 0) || hasAnySynergyItems);
+  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows || showDimensionHud || showPortraitOverflowRow || Boolean(run.parry));
+  const hasUnifiedDamageSurge = usePortrait4Band && !practice && showDamageHud && Boolean(run.surge);
+  const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const portraitRightReserve = usePortrait4Band ? (run.features.has('hints') ? 60 : 0) + (sacrificeUnlocked ? (isUltraNarrowPortrait ? 52 : 100) : 0) + (showCoinsHud && run.coins > 0 ? 54 : 0) + 12 : 0;
   const showPortraitActionDock = usePortrait4Band && (hasBeltDock || run.features.has('hints') || sacrificeUnlocked || (showCoinsHud && run.coins > 0));
-  const showPortraitOverflowRow = usePortrait4Band && (overflowPassives.length > 0 || (Boolean(coopSession) && totalOvershields > 0) || hasAnySynergyItems);
   const beltReservedRightPx = usePortrait4Band
     ? portraitRightReserve
     : useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? (run.movesLeft !== null ? 142 : 116) : 0;
   const boardMaxWidth = isWide
     ? isShortLandscape
-      ? Math.min(boardRows <= 2 ? 480 : 640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
+      ? boardColumns >= 4
+        ? Math.min(boardColumns >= 5 ? 760 : 680, Math.max(380, Math.round((stage.h - 12) * (boardColumns / Math.max(2, boardRows)) * 1.15)))
+        : Math.min(boardRows <= 2 ? 480 : 640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
       : Math.min(boardRows <= 2 ? 560 : 760, Math.max(460, Math.round((stage.h - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
     : undefined;
   const compactBoardMaxHeight = useMemo(() => {
     if (!isCompactGrid || stage.w <= 0) return undefined;
     const availW = isWide ? Math.min(boardMaxWidth ?? 560, Math.max(260, stage.w - hudPanelW - 24)) : Math.min(stage.w - 18, 560);
-    const colW = Math.max(72, (availW - 32) / 3);
+    const colW = Math.max(72, (availW - 32) / boardColumns);
     return Math.round(boardRows * (colW * (boardRows <= 2 ? 1.06 : 1.05)) + Math.max(0, boardRows - 1) * 8 + 14);
-  }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardRows]);
+  }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardColumns, boardRows]);
 
   const openScoreInspect = useCallback(() => openHudInspect({ kind: 'score' }), [openHudInspect]);
   const openFoeInspect = useCallback(() => openHudInspect({ kind: 'foe' }), [openHudInspect]);
@@ -1852,10 +1964,10 @@ const AdventureRun: React.FC<Props> = ({
   const railHitSlop = hitSlopFor(44, 24, !isWide);
 
   const guardBuffPress = (which: 'purity' | 'double' | 'charged' | 'simplified' | 'shields') => ({
-    onPress: thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'buff', which }),
+    onPress: thumbZoneGuarded ? handleGuardedChipTap : () => openHudInspect({ kind: 'buff', which }),
     onLongPress: thumbZoneGuarded ? () => openHudInspect({ kind: 'buff', which }) : undefined,
     delayLongPress: 250,
-    activeOpacity: thumbZoneGuarded ? 1 : 0.75,
+    activeOpacity: thumbZoneGuarded ? 0.88 : 0.75,
     accessibilityRole: 'button' as const,
   });
 
@@ -1920,7 +2032,7 @@ const AdventureRun: React.FC<Props> = ({
         weapons={run.weapons} evolutions={liveEvolutions} growth={run.growth} liveBadges={beltLiveBadges} ignition={run.lastSetIgnition}
         counters={enemyCounters} active={ticking} effects={effects} reduced={!effects} width={hudPanelW}
         reservedRightPx={beltReservedRightPx} guardPress={thumbZoneGuarded} noBottomBleed={noBottomBleed}
-        onInspect={openWeaponInspect} onFeedback={openWeaponFeedback}
+        onInspect={openWeaponInspect} onFeedback={isDevBuild ? openWeaponFeedback : undefined}
       />
     </SpotlightTarget>
   );
@@ -1935,7 +2047,7 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   const renderActionControls = (portraitDock: boolean) => {
-    const verb = portraitDock ? 'Sacrifice' : 'Swap';
+    const verb = 'Swap';
     return (
       <>
         {showCoinsHud && (
@@ -1954,22 +2066,32 @@ const AdventureRun: React.FC<Props> = ({
           <SpotlightTarget id="combat:sacrifice-btn">
             <TouchableOpacity
               testID="run-sacrifice"
-              onPress={handleSacrifice}
+              onPress={handleSacrificeButtonPress}
               disabled={!canSacrifice}
               hitSlop={hitSlopFor(44, 30, portraitDock)}
               activeOpacity={0.75}
-              style={[st.sacrificeBtn, boardSelectedCount > 0 && canSacrifice && st.sacrificeBtnArmed, !canSacrifice && { opacity: 0.4 }]}
+              style={[
+                st.sacrificeBtn,
+                boardSelectedCount > 0 && canSacrifice && st.sacrificeBtnArmed,
+                swapArmed && canSacrifice && st.sacrificeBtnConfirm,
+                !canSacrifice && { opacity: 0.4 },
+              ]}
               accessibilityRole="button"
               accessibilityLabel={
                 sacrificeOnCooldown
                   ? sacrificeTimed ? `${verb} cooling down, ${sacrificeCdSec} seconds left` : `${verb} already used this wave`
                   : run.hearts !== null && run.hearts <= 1 ? `${verb} requires more than 1 heart`
+                  : swapArmed ? 'Tap again to confirm spending 1 heart to redraw 3 cards'
                   : `${verb} 1 heart to redraw 3 cards and deal 18 shockwave damage`
               }
             >
               <CraftIcon name="recycle" size={13} />
-              <Text style={st.sacrificeText} numberOfLines={1}>
-                {sacrificeOnCooldown ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED') : isUltraNarrowPortrait ? '1♥' : 'SWAP 1♥'}
+              <Text style={[st.sacrificeText, swapArmed && canSacrifice && st.sacrificeTextConfirm]} numberOfLines={1}>
+                {sacrificeOnCooldown
+                  ? (sacrificeTimed ? `${sacrificeCdSec}s` : 'USED')
+                  : swapArmed && canSacrifice
+                    ? (isUltraNarrowPortrait ? '-1♥?' : 'CONFIRM -1♥?')
+                    : isUltraNarrowPortrait ? '1♥' : 'SWAP 1♥'}
               </Text>
             </TouchableOpacity>
           </SpotlightTarget>
@@ -2000,6 +2122,7 @@ const AdventureRun: React.FC<Props> = ({
         guardPress={thumbZoneGuarded}
         noBottomBleed={noBottomBleed}
         onPress={() => openHudInspect({ kind: 'challenge' })}
+        onGuardedTap={handleGuardedChipTap}
       />
     </SpotlightTarget>
   );
@@ -2039,9 +2162,9 @@ const AdventureRun: React.FC<Props> = ({
         />
         {purityLive && (
           <TouchableOpacity testID="run-purity-chip" style={[st.purityChip, run.purityChain >= 2 && st.purityChipHot]} {...guardBuffPress('purity')} hitSlop={railHitSlop}
-            accessibilityLabel={`Purity chain times ${Math.max(1, run.purityChain)}, next needs ${run.lastDiffCount + 1} or more varied traits`}>
+            accessibilityLabel={`Purity chain times ${Math.max(1, run.purityChain)}, next needs ${run.lastDiffCount + 1} or more different traits`}>
             <Icon name="lorc/lightning-branches" size={12} color={run.purityChain >= 2 ? TONE.upside : INK} noShadow />
-            <Text style={[st.purityChipText, chipFont]} numberOfLines={1}>Purity ×{Math.max(1, run.purityChain)} · {run.lastDiffCount + 1}+ varied</Text>
+            <Text style={[st.purityChipText, chipFont]} numberOfLines={1}>Purity ×{Math.max(1, run.purityChain)} · {run.lastDiffCount + 1}+ different</Text>
           </TouchableOpacity>
         )}
         {run.doubleNext > 0 && (
@@ -2088,7 +2211,7 @@ const AdventureRun: React.FC<Props> = ({
     <View style={[st.counterTrayWrap, boardMaxWidth ? { maxWidth: boardMaxWidth } : null]}>
       <Anchor name="counterBar" style={st.counterTrayAnchor}>
         <SpotlightTarget id="combat:parry-bar" style={st.counterTrayAnchor}>
-          <ParryIntentBar {...parryProps} guardPress={thumbZoneGuarded} onPress={openFoeInspect} />
+          <ParryIntentBar {...parryProps} guardPress={thumbZoneGuarded} onPress={openFoeInspect} onGuardedTap={handleGuardedChipTap} />
         </SpotlightTarget>
       </Anchor>
     </View>
@@ -2142,14 +2265,14 @@ const AdventureRun: React.FC<Props> = ({
                     <Text style={[st.replayBadgeText, replayDriver.highlightBadge.isClincher && st.replayBadgeTextClincher]} numberOfLines={1}>{replayDriver.highlightBadge.badge}</Text>
                   </View>
                   <View style={st.replayDmgPill}>
-                    <Text style={st.replayDmgText} numberOfLines={1}>{Math.round(replayDriver.highlightBadge.damage)} DMG</Text>
+                    <Text style={st.replayDmgText} numberOfLines={1}>{Math.round(replayDriver.highlightBadge.damage)} damage</Text>
                   </View>
                 </View>
               ) : showTopChallengeSlot ? (
                 challengeInTopBar ? (
                   <SpotlightTarget id="combat:goal-chip">
                     <CompactChallengePill text={formatChallengeText(challenge.text, colorblind)} met={challenge.met} failed={challenge.failed}
-                      isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} ultraCompact={isUltraNarrowPortrait} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} />
+                      isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} ultraCompact={isUltraNarrowPortrait} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} onGuardedTap={handleGuardedChipTap} />
                   </SpotlightTarget>
                 ) : (
                   <SpotlightTarget id="combat:goal-chip">
@@ -2410,7 +2533,7 @@ const AdventureRun: React.FC<Props> = ({
                     {renderScoreBar(false, true, { flex: 1.48, minWidth: 0 })}
                     <SpotlightTarget id="combat:goal-chip" style={{ flexShrink: 0 }}>
                       <CompactChallengePill text={formatChallengeText(challenge.text, colorblind)} met={challenge.met} failed={challenge.failed}
-                        isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed tall onPress={() => openHudInspect({ kind: 'challenge' })} />
+                        isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed tall onPress={() => openHudInspect({ kind: 'challenge' })} onGuardedTap={handleGuardedChipTap} />
                     </SpotlightTarget>
                   </View>
                 ) : (
@@ -2543,7 +2666,7 @@ const AdventureRun: React.FC<Props> = ({
             )}
             <CardBoardProvider overlay={cardBoardOverlay} clockMs={gambleClockMs}>
               <GameBoard
-                key={attemptKey} cards={run.board} connections={run.connections} onMatch={handleMatch} onContrabandMatch={handleContrabandMatch}
+                key={attemptKey} cards={run.board} columns={boardColumns} connections={run.connections} onMatch={handleMatch} onContrabandMatch={handleContrabandMatch}
                 canForgeNearMiss={run.passives.includes('counterfeit_stamp') && run.passive.stampReady} allowSelectClogged={canSacrifice}
                 allowLockedCurseMatch={allowLockedCurseMatch} onInvalidSelection={handleInvalid} playerStats={boardPlayerStats} skipEchoRoll
                 bounty={run.gear.bounty} weapons={run.weapons} procAccum={run.procAccum}
@@ -2562,10 +2685,17 @@ const AdventureRun: React.FC<Props> = ({
                 board={run.board}
                 slotBonus={run.slotBonus}
                 rows={boardRows}
+                columns={boardColumns}
                 effects={effects}
                 reduced={reducedMotion}
                 turtleSpot={turtleSpotOverlay}
               />
+            )}
+            {guardHintToast && !ended && (
+              <View testID="hud-guard-hint-toast" pointerEvents="none" accessibilityLiveRegion="polite" style={st.guardHintToast}>
+                <CraftIcon name="lightbulb" size={12} />
+                <Text style={[st.guardHintToastText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{guardHintToast}</Text>
+              </View>
             )}
             {boardCue && <BoardCueFlash key={boardCue.seq} kind={boardCue.kind} label={boardCue.label} effects={effects} reduced={reducedMotion} />}
             {coopSession?.state.localMovesExhausted && !ended && !run.caged && (
@@ -2862,7 +2992,7 @@ const AdventureRun: React.FC<Props> = ({
               {showInspectGuardTip && (
                 <View style={st.inspectGuardTip} testID="hud-inspect-guard-tip">
                   <CraftIcon name="lightbulb" size={14} />
-                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Score bar to inspect mid-Match.</Text>
+                  <Text style={st.inspectGuardTipText}>Tip: Hold any chip or tap ? on the Damage bar to inspect mid-Match.</Text>
                 </View>
               )}
             </ScrollView>
@@ -2886,9 +3016,9 @@ const st = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
   combatCanvas: { flex: 1, minHeight: 0 },
   rootWide: { flexDirection: 'row' },
-  hudTopPinned: { position: 'relative', backgroundColor: '#FAF4E6', borderBottomWidth: 1.5, borderBottomColor: '#C8B08E', paddingVertical: 4, zIndex: 256, ...PAPER_SHADOW.sm },
+  hudTopPinned: { position: 'relative', backgroundColor: '#FAF4E6', borderBottomWidth: 1.5, borderBottomColor: '#C8B08E', paddingVertical: 3, zIndex: 256, ...PAPER_SHADOW.sm },
   hud: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: '#C2A67E', paddingHorizontal: 8, paddingTop: 3, paddingBottom: 4, gap: 3, zIndex: 20, ...PAPER_SHADOW.sm },
-  hudPortrait: { backgroundColor: '#DFCCB0', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 6, gap: 0, borderBottomWidth: 1.75, borderBottomColor: '#BDA078', ...PAPER_SHADOW.md },
+  hudPortrait: { backgroundColor: '#DFCCB0', paddingHorizontal: 0, paddingTop: 0, paddingBottom: 4, gap: 0, borderBottomWidth: 1.75, borderBottomColor: '#BDA078', ...PAPER_SHADOW.md },
   hudCompact: { paddingVertical: 2.5, gap: 2 },
   hudWide: { borderBottomWidth: 0, borderRightWidth: 2, borderRightColor: PAPER.kraftRim, padding: 12, gap: 8, justifyContent: 'flex-start', minHeight: 0, overflow: 'hidden' },
   hudWideShort: { paddingHorizontal: 8, paddingVertical: 6, gap: 5 },
@@ -2900,7 +3030,7 @@ const st = StyleSheet.create({
   hudWideBodyContent: { gap: 7, flexGrow: 1 },
   hudShortLandscapeBodyContent: { gap: 4 },
   hudTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hudTopPortrait: { paddingHorizontal: 8, paddingBottom: 3 },
+  hudTopPortrait: { paddingHorizontal: 8, paddingBottom: 2 },
   foeInspectFull: { flex: 1, minWidth: 0, minHeight: 36, gap: 2, justifyContent: 'center' },
   foeNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   foeNameTap: { flex: 1, minWidth: 0, minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -2911,19 +3041,19 @@ const st = StyleSheet.create({
   bossTag: { backgroundColor: PAPER.gold, borderWidth: 1.2, borderColor: PAPER.goldEdge, borderRadius: 4, paddingHorizontal: 4.5, paddingVertical: 0.5, overflow: 'hidden', flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
   bossTagCompact: { paddingHorizontal: 4, paddingVertical: 0.5 },
   bossTagText: { fontWeight: '900', fontSize: 11, letterSpacing: 0.8, color: INK },
-  bossTagTextCompact: { fontSize: 9.5, letterSpacing: 0.5 },
+  bossTagTextCompact: { fontSize: 11, letterSpacing: 0.4 },
   collapsedChallengePill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
   statusPill: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: '58%', backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.2, borderBottomWidth: 2, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1 },
   statusPillText: { ...TABULAR_SM, flexShrink: 1, fontWeight: '800', color: INK },
   stage: { borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 7, overflow: 'visible', ...PAPER_SHADOW.sm },
   stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 6 },
-  stageFullBleed: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 1.5, borderBottomWidth: 0, paddingHorizontal: 10, paddingBottom: 14 },
+  stageFullBleed: { borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 1.5, borderBottomWidth: 0, paddingHorizontal: 10, paddingBottom: 12 },
   stageClipFullBleed: { borderRadius: 0 },
   stageApron: { position: 'relative', zIndex: 25, backgroundColor: '#8E6A43', borderBottomWidth: 2.5, borderBottomColor: '#634628', paddingHorizontal: 10, paddingBottom: 3, overflow: 'visible', ...PAPER_SHADOW.md },
   stageApronBg: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   stageApronImgPin: { position: 'absolute', top: 0, left: 0, right: 0, height: 92 },
-  portraitLowerBands: { position: 'relative', zIndex: 35, paddingHorizontal: 8, paddingTop: 5, gap: 4 },
-  portraitLowerBandsCompact: { paddingTop: 3.5, gap: 3 },
+  portraitLowerBands: { position: 'relative', zIndex: 35, paddingHorizontal: 8, paddingTop: 3.5, gap: 3 },
+  portraitLowerBandsCompact: { paddingTop: 2.5, gap: 2 },
   heroStageMeta: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 2.5, paddingBottom: 2, flexShrink: 1 },
   heroStageChips: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
   stageMicroChip: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 22, paddingHorizontal: 6, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#D2C0A4', backgroundColor: PAPER.stickerWhite, ...PAPER_SHADOW.sm },
@@ -2933,7 +3063,7 @@ const st = StyleSheet.create({
   compactBubbleOverlay: { position: 'absolute', top: 2, bottom: 2, zIndex: 25, justifyContent: 'center', alignItems: 'center' },
   coopToastWrap: { position: 'absolute', top: -10, left: 10, right: 10, alignItems: 'center', zIndex: 40 },
   coopToastPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F0FDFA', borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 1.5, maxWidth: '84%' },
-  coopToastText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#115E59' },
+  coopToastText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#115E59' },
   dualSpeechRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   dualSpeechHalf: { flex: 1, minWidth: 0 },
   stageFloor: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
@@ -2950,7 +3080,7 @@ const st = StyleSheet.create({
   pauseBtn: { position: 'relative', width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   nb3FullImg: { width: '100%', height: '100%' },
   youTagPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream },
-  youTagText: { fontSize: 8.5, fontWeight: '900', letterSpacing: 0.7, color: COLORS.tealSurface },
+  youTagText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: COLORS.tealSurface },
   foeName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: INK, flexShrink: 1 },
   waveWrap: { flexShrink: 0 },
   wave: { fontWeight: '900', fontSize: 11, color: PAPER.inkMuted, letterSpacing: 0.3, fontVariant: ['tabular-nums'] },
@@ -2989,7 +3119,9 @@ const st = StyleSheet.create({
   coinChipText: { ...TABULAR_SM, flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', color: INK },
   sacrificeBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 30, paddingHorizontal: 7.5, paddingVertical: 2, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.8, borderColor: '#B55B54', borderBottomColor: '#8B352F', backgroundColor: '#FCE9E6', ...PAPER_SHADOW.sm },
   sacrificeBtnArmed: { backgroundColor: '#FAD4CE', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
+  sacrificeBtnConfirm: { backgroundColor: '#991B1B', borderColor: '#450A0A', borderBottomColor: '#450A0A' },
   sacrificeText: { ...TABULAR_SM, flexShrink: 1, fontWeight: '900', color: '#991B1B' },
+  sacrificeTextConfirm: { color: '#FFFDF7' },
   synergyRow: { flexDirection: 'row', alignItems: 'center', gap: 3.5, flexWrap: 'wrap' },
   purityChip: { ...CHIP_BASE, backgroundColor: COLORS.paperBeige, borderColor: INK },
   purityChipHot: { backgroundColor: '#CCFBF1', borderColor: TONE.upside },
@@ -3001,7 +3133,7 @@ const st = StyleSheet.create({
   frozen: { position: 'absolute', top: 10, alignSelf: 'center', zIndex: 60, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   frozenText: { fontWeight: '900', fontSize: 12, color: '#1D4ED8', letterSpacing: 1, fontVariant: ['tabular-nums'] },
   challengeMet: { backgroundColor: '#D4F4EE' },
-  challengeStar: { color: '#E0A800', fontSize: 11, fontWeight: '900' },
+  challengeStar: { color: '#7D4D00', fontSize: 11, fontWeight: '900' },
   threatRail: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   threatRailStacked: { flexDirection: 'column', gap: 5 },
   threatRowSlot: { flexDirection: 'row', width: '100%' },
@@ -3025,7 +3157,7 @@ const st = StyleSheet.create({
   wideWeaponLiveCold: { fontSize: 11, fontWeight: '900', color: '#0F3A60', backgroundColor: '#DBEAFE', borderRadius: 4, borderWidth: 1, borderColor: '#1D4ED8', paddingHorizontal: 4, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   wideEvoBlock: { gap: 2 },
   wideEvoLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  wideEvoText: { flex: 1, flexShrink: 1, fontSize: 9.5, fontWeight: '800', color: '#4C1D95', fontVariant: ['tabular-nums'] },
+  wideEvoText: { flex: 1, flexShrink: 1, fontSize: 11, fontWeight: '800', color: '#4C1D95', fontVariant: ['tabular-nums'] },
   wideEvoTextAlmost: { color: '#92400E', fontWeight: '900' },
   wideEvoTextUrgent: { color: '#B91C1C', fontWeight: '900' },
   wideEvoTextCooldown: { color: '#4B5563' },
@@ -3091,10 +3223,12 @@ const st = StyleSheet.create({
   replayBadgeGroup: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
   replayBadgePill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, borderColor: INK, flexShrink: 1 },
   replayBadgePillClincher: { backgroundColor: INK },
-  replayBadgeText: { flexShrink: 1, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4, color: INK },
+  replayBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 0.3, color: INK },
   replayBadgeTextClincher: { color: COLORS.actionYellow },
   replayDmgPill: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.5, borderColor: '#0F5132', flexShrink: 0 },
-  replayDmgText: { fontSize: 9.5, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
+  replayDmgText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
+  guardHintToast: { position: 'absolute', top: 6, alignSelf: 'center', maxWidth: '94%', zIndex: 70, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FAF0CA', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldDark, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, ...PAPER_SHADOW.md },
+  guardHintToastText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5C3A06' },
   coopMovesBanner: { position: 'absolute', top: 12, alignSelf: 'center', maxWidth: '92%', zIndex: 62, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PAPER.cream, borderWidth: 2, borderColor: PAPER.teal, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 7, ...PAPER_SHADOW.md },
   coopMovesBannerText: { fontWeight: '900', color: PAPER.tealDark, flexShrink: 1 },
 });

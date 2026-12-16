@@ -277,7 +277,7 @@ describe('Seam 2 — Pause audio pills in AdventureRun & the Camp Settings launc
 });
 
 describe('Seam 3 — AdventureRun desktop keyboard controls on the z-priority stack', () => {
-  it('card-slot keys toggle cards, Backspace clears, H hints and S sacrifices', () => {
+  it('card-slot keys toggle cards (incl. S for card 5 without heart loss), Backspace clears, H hints and J swaps with 2-step confirmation', () => {
     withWebPlatform(dispatchKey => {
       const view = renderRun();
       expect(selectedFlags(view).some(Boolean)).toBe(false);
@@ -297,11 +297,18 @@ describe('Seam 3 — AdventureRun desktop keyboard controls on the z-priority st
       dispatchKey('h');
       expect(view.getByTestId('run-hint')).toHaveTextContent('2');
 
-      // S sacrifices 1 heart where Sacrifice exists (instead of selecting slot 5)
+      // S selects center card (slot 5) without accidentally burning a heart (#4)
       expect(view.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
       dispatchKey('s');
+      expect(view.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
+      expect(selectedFlags(view)[4]).toBe(true);
+      dispatchKey('Backspace');
+
+      // J arms and confirms Swap 1♥ (#4 + #74 2-step confirmation)
+      dispatchKey('j');
+      expect(view.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
+      dispatchKey('j');
       expect(view.getByLabelText('Your hearts: 2 of 3')).toBeTruthy();
-      expect(selectedFlags(view)[4]).toBe(false);
     });
   });
 

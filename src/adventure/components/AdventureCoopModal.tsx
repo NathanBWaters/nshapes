@@ -86,6 +86,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
   };
 
   const normalizedInput = normalizeCoopRoomCode(joinInput);
+  const hasAmbiguousCodeChar = /[01IO]/i.test(joinInput);
   const busyConnecting = connectionState === 'creating' || connectionState === 'connecting';
   const conn = CONN_BADGE[connectionState];
   const localReady = Boolean(localPlayer && (isPreviewPhase ? localPlayer.phaseReady : localPlayer.ready));
@@ -154,7 +155,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     <TextInput
                       testID="adv-coop-join-input" value={joinInput}
                       onChangeText={val => setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
-                      placeholder="FOX7" placeholderTextColor={PAPER.inkSoft} autoCapitalize="characters" autoCorrect={false}
+                      placeholder="K7NP" placeholderTextColor={PAPER.inkSoft} autoCapitalize="characters" autoCorrect={false}
                       style={st.codeInput} accessibilityLabel="4-character Adventure Co-Op room code"
                     />
                     <StitchedButton
@@ -164,6 +165,9 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                       style={{ flex: 1 }}
                     />
                   </View>
+                  {hasAmbiguousCodeChar ? (
+                    <Text testID="adv-coop-code-hint" style={st.codeHint}>Room codes never use 0, 1, I, or O.</Text>
+                  ) : null}
                 </View>
               ) : (
                 <View style={st.stack}>
@@ -339,6 +343,7 @@ const st = StyleSheet.create({
   dividerLine: { flex: 1, height: 1.5, backgroundColor: PAPER.kraftRim },
   dividerText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.9, color: PAPER.inkMuted },
   joinRow: { ...ROW, gap: 8 },
+  codeHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.crimsonDark, textAlign: 'center' },
   codeInput: { width: 112, height: 44, backgroundColor: PAPER.stickerWhite, borderColor: PAPER.kraftRim, borderWidth: 2, borderRadius: 11, paddingHorizontal: 10, textAlign: 'center', fontFamily: MONO_FONT, fontSize: 18, fontWeight: '900', letterSpacing: 3, color: PAPER.ink },
   codeBoxInner: { ...ROW_BETWEEN, padding: 10, gap: 8, flexWrap: 'wrap' },
   codeLeft: { gap: 1 },

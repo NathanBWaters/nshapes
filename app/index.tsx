@@ -47,7 +47,8 @@ export default function Home() {
   }
   const parsed = parseShareUrlParams(queryParts.join('&'));
 
-  const isAutoPlayer = firstParam(params.autoplayer) === 'true';
+  const isAutoPlayer =
+    typeof __DEV__ !== "undefined" && __DEV__ && firstParam(params.autoplayer) === "true";
 
   const initialLevelId =
     parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;

@@ -262,9 +262,14 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse & Retreat
     const onToggleTailwind = jest.fn();
     const view = render(wrap(<LevelPreview level={getLevel('3-2')} save={save} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} onToggleTailwind={onToggleTailwind} />));
     expect(view.getByTestId('preview-tailwind-card')).toBeTruthy();
-    expect(view.queryByTestId('preview-stuck-nudge')).toBeNull();
+    expect(view.getByTestId('preview-stuck-nudge')).toBeTruthy();
     expect(view.queryByTestId('preview-cauldron')).toBeNull();
     fireEvent.press(view.getByTestId('preview-tailwind-toggle'));
     expect(onToggleTailwind).toHaveBeenCalledWith(true);
+    view.unmount();
+
+    const freshW3 = { ...createSaveBefore('3-2'), coins: 200, consecutiveLosses: {}, tailwindActive: false };
+    const freshView = render(wrap(<LevelPreview level={getLevel('3-2')} save={freshW3} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />));
+    expect(freshView.queryByTestId('preview-stuck-nudge')).toBeNull();
   });
 });

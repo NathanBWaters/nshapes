@@ -105,7 +105,7 @@ export class MockCoopClient implements CoopClientLike {
   constructor(opts: Partial<CoopClientOptions> & MockCoopClientConfig = {}) {
     this.playerId = opts.playerId ?? 'p1';
     this.sessionToken = opts.sessionToken !== undefined ? opts.sessionToken : 'tok-1';
-    this.defaultCode = opts.defaultCode ?? 'FOX7';
+    this.defaultCode = opts.defaultCode ?? 'K7NP';
     this.mode = opts.mode ?? 'summit';
     this.status = opts.initialStatus ?? 'idle';
   }
@@ -163,6 +163,7 @@ export class MockCoopClient implements CoopClientLike {
   selectAdventureLevel = jest.fn(() => true);
   reportMovesExhausted = jest.fn(() => true);
   returnToAdventureMap = jest.fn(() => true);
+  leaveFight = jest.fn(() => true);
   syncPlayerState = jest.fn((build: unknown) => { this.syncPlayerStateCalls.push(build); return true; });
   submitFightBreakdown = jest.fn(() => true);
   send = jest.fn(() => true);
@@ -207,7 +208,7 @@ export const makeCoopFightSnapshot = (overrides: Partial<CoopFightSnapshot> = {}
 });
 
 export const makeCoopRoomSnapshot = (overrides: Partial<CoopRoomSnapshot> = {}): CoopRoomSnapshot => ({
-  code: 'FOX7', phase: 'lobby', createdAt: 1000, updatedAt: 1000, seed: 4242, ascension: 0, themePacks: [],
+  code: 'K7NP', phase: 'lobby', createdAt: 1000, updatedAt: 1000, seed: 4242, ascension: 0, themePacks: [],
   act: 1, floor: 0, currentNodeId: null,
   players: [
     makeCoopPlayer({ playerId: 'p1', role: 'host', name: 'Host', fighter: 'Orange Tabby' }),
@@ -300,7 +301,7 @@ export const makeSpireShop = (overrides: Partial<SpireShopState> = {}): SpireSho
 });
 
 export const coopLobbyProps = (over: Record<string, unknown> = {}) => ({
-  roomCode: 'FOX7', connectionState: 'connected' as const, isHost: true, localPlayer: null, allyPlayer: null,
+  roomCode: 'K7NP', connectionState: 'connected' as const, isHost: true, localPlayer: null, allyPlayer: null,
   selectedFighter: 'Orange Tabby' as CoopFighterName, ascension: 0, maxSelectableAsc: 1, canStartClimb: false,
   onSelectFighter: noop, onCreateRoom: noop, onJoinRoom: noop, onLeaveRoom: noop, onToggleReady: noop, onStartClimb: noop,
   ...over,
@@ -339,7 +340,7 @@ export const makeLeaderboardEntry = (overrides: Partial<SocialLeaderboardEntry> 
   rank: 1, replayId: 'REP1234', playerId: 'p-1', displayName: 'StarRunner', fighter: 'Orange Tabby',
   friendCode: 'STR123', seed: 42, mode: 'adventure', scope: 'adventure:1-1',
   stats: { dpm: 420, clearMs: 32000, biggestHit: 88, totalDamage: 240, matches: 7, mistakes: 0, stars: 3, victory: true },
-  build: { fighter: 'Orange Tabby', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [] },
+  build: { fighter: 'Orange Tabby', weapons: [{ id: 'blast-powder', level: 2 }] },
   paceTrace: [], hasRecording: true, isFriend: false, isSelf: false, createdAt: 1_700_000_000_000, ...overrides,
 });
 
@@ -347,7 +348,7 @@ export const makeSocialReplay = (overrides: Partial<SocialReplayResponse> = {}):
   replayId: 'REP9999', playerId: 'p-rival', displayName: 'StarRunner', fighter: 'Orange Tabby',
   friendCode: 'RIV123', seed: 42, mode: 'adventure', scope: 'adventure:1-1',
   stats: { dpm: 500, clearMs: 30000, biggestHit: 90, totalDamage: 250, matches: 6, mistakes: 0, stars: 3, victory: true },
-  build: { fighter: 'Orange Tabby', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [], levelId: '1-1', levelName: 'Meadow' },
+  build: { fighter: 'Orange Tabby', weapons: [{ id: 'blast-powder', level: 2 }], levelId: '1-1', levelName: 'Meadow' },
   paceTrace: [], replayBundle: null, createdAt: 1_700_000_000_000, ...overrides,
 });
 

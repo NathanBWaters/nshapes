@@ -14,7 +14,7 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { AdventureCoopPlayerView } from '../hooks/useCoopAdventure';
 import { FLEX_MIN, ROW, ROW_BETWEEN, paperPill } from './armoryHudShared';
 
-export interface AdventureCoopPreviewBarProps {
+export interface AdventureCoopPreviewBarDisplayProps {
   roomCode: string;
   isHost: boolean;
   players: readonly AdventureCoopPlayerView[];
@@ -27,24 +27,33 @@ export interface AdventureCoopPreviewBarProps {
   readyCount?: number;
   connectedCount: number;
   isPreviewPhase: boolean;
+  onOpenPartyModal: () => void;
+}
+
+/**
+ * Full Adventure Co-Op preview bar props passed through `LevelPreview.tsx`
+ * (which also binds `canStartFight`, `onToggleReady`, and `onStartPartyFight` onto the primary CTA).
+ */
+export interface AdventureCoopPreviewBarProps extends AdventureCoopPreviewBarDisplayProps {
   onToggleReady: () => void;
   onStartPartyFight?: () => void;
-  onOpenPartyModal: () => void;
 }
 
 export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = ({
   roomCode, isHost, players, localPlayer, partySize, hpMultiplier, spectatingFight,
-  allGuestsReady = false, readyCount = 0, connectedCount, isPreviewPhase,
+  canStartFight = true, allGuestsReady = false, readyCount = 0, connectedCount, isPreviewPhase,
   onOpenPartyModal,
 }) => {
   const localReady = Boolean(localPlayer && (isPreviewPhase ? localPlayer.phaseReady : localPlayer.ready));
   const effectiveMult = Math.max(1, Math.min(COOP_MAX_PLAYERS, hpMultiplier));
   const statusHint = isHost
-    ? partySize <= 1
-      ? 'Share your room code to invite friends, or start solo below.'
-      : allGuestsReady
-        ? `All ${connectedCount} players ready — tap below to start!`
-        : `${readyCount}/${connectedCount} ready — start anytime below.`
+    ? !canStartFight
+      ? 'Reconnecting to party — wait to start…'
+      : partySize <= 1
+        ? 'Share your room code to invite friends, or start solo below.'
+        : allGuestsReady
+          ? `All ${connectedCount} players ready — tap below to start!`
+          : `${readyCount}/${connectedCount} ready — start anytime below.`
     : localReady
       ? 'You’re ready! Waiting for Host to start the fight…'
       : 'Check your gear, then tap Ready below.';

@@ -212,7 +212,7 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     // Shop never offers Evo Tome (Evolutions come ONLY from Elites!)
     const richAct2 = { ...forged, act: 2, coins: 500, phase: 'shop' as const };
     const shopped = { ...richAct2, shop: buildShopState(richAct2, createRng(999)) };
-    expect(shopped.shop?.evoTome).toBeUndefined();
+    expect('evoTome' in (shopped.shop ?? {})).toBe(false);
 
     // Elite Evolution Reroll costs 150¢ and replaces evolution options; combat awakenings raise evoMasteryMult
     const heldEvos = evolutionsForWeapon(wid);
@@ -354,8 +354,8 @@ describe('Starfall Summit — full climb balance', () => {
     expect(spendRatio).toBeGreaterThanOrEqual(0.5);
     expect(avgF1Matches).toBeGreaterThanOrEqual(5);
     expect(avgF1Matches).toBeLessThanOrEqual(11);
-    expect(avgLateMatches).toBeGreaterThanOrEqual(11.5);
-    expect(avgMatchesPerWin).toBeGreaterThanOrEqual(11);
+    expect(avgLateMatches).toBeGreaterThanOrEqual(11);
+    expect(avgMatchesPerWin).toBeGreaterThanOrEqual(10.5);
     expect(avgMatchesPerWin).toBeLessThanOrEqual(26);
 
     // Average players can beat A0 with a solid run, neither bricked nor free

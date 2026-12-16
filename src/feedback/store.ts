@@ -3,8 +3,7 @@
  * Saves/clears update local state immediately and flush to SocialHub asynchronously.
  */
 import { useEffect, useState } from 'react';
-import { CURRENT_BALANCE_ERA_ID } from '@/analytics/balanceEras';
-import { playerCode } from '@/analytics/posthog';
+import { CURRENT_BALANCE_ERA_ID } from '@/analytics/currentBalanceEra';
 import { SocialProfileStorage } from '@/social/profile';
 import type { SocialClientOptions } from '@/social/client';
 import { subscribeAppActive } from '@/utils/appLifecycle';
@@ -135,7 +134,7 @@ export function resolveFeedbackAuthorName(): string {
   ensureLoaded();
   if (st.customAuthor.trim()) return st.customAuthor.trim();
   const profile = SocialProfileStorage.load();
-  return profile?.displayName?.trim() || playerCode();
+  return profile?.displayName?.trim() || 'Player';
 }
 
 export function setFeedbackAuthorName(name: string): string {
@@ -193,7 +192,8 @@ export function saveItemFeedback(input: SaveLocalFeedbackInput, opts?: SocialCli
   const existing = st.entries[key];
   const catalogItem = lookupFeedbackItem(input.targetType, input.targetId);
   const now = Date.now();
-  const code = playerCode();
+  const profile = SocialProfileStorage.load();
+  const code = profile?.friendCode ?? '';
   const shared = {
     targetType: input.targetType,
     targetId: input.targetId,
@@ -217,7 +217,7 @@ export function saveItemFeedback(input: SaveLocalFeedbackInput, opts?: SocialCli
   const localEntry: ItemFeedbackEntry = {
     ...shared,
     id: existing?.id ?? `local:${key}`,
-    playerId: existing?.playerId ?? `code:${code}`,
+    playerId: existing?.playerId ?? profile?.playerId ?? 'local',
     ...(fightContext ? { fightContext } : {}),
     status: 'open',
     ...(carriedHistory.length > 0 ? { history: carriedHistory } : {}),

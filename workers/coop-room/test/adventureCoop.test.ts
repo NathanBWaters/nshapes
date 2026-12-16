@@ -243,7 +243,7 @@ describe('Adventure Mode Multi-Wave Bosses, Move-Limited Levels, 4D/5D Hits & Ma
     closeAll(p1, p2);
   });
 
-  it('ends 2P Adventure Co-Op automatically in BOTH orders (out-of-moves -> out-of-hearts AND out-of-hearts -> out-of-moves) and resolves 15s disconnect grace via DO alarm', async () => {
+  it('ends 2P Adventure Co-Op automatically in BOTH orders (out-of-moves -> out-of-hearts AND out-of-hearts -> out-of-moves) and resolves unified 60s disconnect grace via DO alarm', async () => {
     const { code, stub, p1, p2 } = await setupAdventureRoom([['p1', 'Nathan', 'Sly Fox'], ['p2', 'Mom', 'Orange Tabby']], '1-4');
     const launchGecko = (fightId: string, bossMaxHp: number) =>
       p1.send({ type: 'START_FIGHT', fightId, nodeId: '1-4', levelId: '1-4', foeName: 'Sunny Gecko', bossMaxHp, moveLimit: 11 });
@@ -278,11 +278,36 @@ describe('Adventure Mode Multi-Wave Bosses, Move-Limited Levels, 4D/5D Hits & Ma
     await expectPhase(stub, 'fight');
     await inRoomDo(stub, async (_inst, state) => {
       expect(await state.storage.getAlarm()).not.toBeNull();
+      // At 20s (< 60s unified grace window), party must NOT wipe yet
       state.storage.sql.exec(`UPDATE players SET last_seen_at = ? WHERE player_id = 'p3'`, Date.now() - 20_000);
+    });
+    await runDurableObjectAlarm(stub);
+    await expectPhase(stub, 'fight');
+    await inRoomDo(stub, async (_inst, state) => {
+      state.storage.sql.exec(`UPDATE players SET last_seen_at = ? WHERE player_id = 'p3'`, Date.now() - (COOP_RECONNECT_GRACE_MS + 5_000));
     });
     await runDurableObjectAlarm(stub);
     await p1.waitType('FIGHT_ENDED', m => m.outcome === 'defeat' && m.reason === 'out_of_moves' && m.fight.fightId === 'repro-grace-alarm');
     await expectPhase(stub, 'defeat');
+    closeAll(p1, p2);
+  });
+
+  it('handles Guest LEAVE_FIGHT mid-battle by moving them to spectatingFight and rescaling remaining boss HP (#63)', async () => {
+    const { stub, p1, p2 } = await setupAdventureRoom([['p1', 'Host', 'Orange Tabby'], ['p2', 'Guest', 'Sly Fox']], '1-5');
+    p1.send({ type: 'START_FIGHT', fightId: 'f-leave-1', nodeId: '1-5', levelId: '1-5', foeName: 'Boulder Beetle', bossMaxHp: 600, waveMaxHps: [600, 800], totalWaves: 2, timerSec: 90 });
+    await p2.waitType('FIGHT_STARTED', m => m.fight.fightId === 'f-leave-1');
+    p1.send({ type: 'DEAL_DAMAGE', amount: 200, waveIndex: 0 });
+    await p2.waitType('BOSS_DAMAGED', m => m.bossHp === 400);
+
+    // Guest quits mid-fight without leaving the party room
+    p2.send({ type: 'LEAVE_FIGHT' });
+    const rescaledSnap = await p1.waitType('SNAPSHOT', m => m.snapshot.players.find(p => p.playerId === 'p2')?.spectatingFight === true);
+    expect(rescaledSnap.snapshot.players).toHaveLength(2);
+    expect(rescaledSnap.snapshot.fight?.bossMaxHp).toBe(300);
+    expect(rescaledSnap.snapshot.fight?.bossHp).toBe(200);
+    expect(rescaledSnap.snapshot.fight?.waveMaxHps).toEqual([300, 400]);
+    expect(rescaledSnap.snapshot.fight?.activeFighterIds).toEqual(['p1']);
+    await expectPhase(stub, 'fight');
     closeAll(p1, p2);
   });
 

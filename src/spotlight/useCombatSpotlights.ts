@@ -111,13 +111,13 @@ export interface UseCombatSpotlightsParams {
   run: RunState; level: LevelDef; anchors: Anchors; stageOriginRef: React.RefObject<View | null>;
   autoPlayer?: boolean; isCoop: boolean; isSpire?: boolean; practice: boolean; ended: boolean;
   opening: boolean; fxBusy: boolean; blockedByModal: boolean;
-  evolutionCutInActive?: boolean; evoCutInShown?: boolean; showPassivesHud: boolean;
+  evolutionCutInActive?: boolean; evoCutInShown?: boolean; suppressEvoIgnitedSpotlight?: boolean; showPassivesHud: boolean;
   showDamageHud?: boolean; canInspectScoreBar?: boolean; sacrificeUnlocked?: boolean; showInactivityBar?: boolean;
 }
 
 export function useCombatSpotlights({
   run, level, anchors, stageOriginRef, autoPlayer, isCoop, isSpire = false, practice, ended,
-  opening, fxBusy, blockedByModal, evolutionCutInActive = false, evoCutInShown = false,
+  opening, fxBusy, blockedByModal, evolutionCutInActive = false, evoCutInShown = false, suppressEvoIgnitedSpotlight = false,
   showPassivesHud, showDamageHud = false, canInspectScoreBar = false,
   sacrificeUnlocked = false, showInactivityBar = false,
 }: UseCombatSpotlightsParams) {
@@ -125,11 +125,11 @@ export function useCombatSpotlights({
   const setSpeaker = spotlight?.setSpeaker;
   const dismissTransient = spotlight?.dismissTransient;
   const triggerTour = spotlight?.triggerTour;
-  const paceRef = useRef({ lastHudMatch: -999, hudCount: 0, cutInPlayed: new Set<string>() });
+  const paceRef = useRef({ lastHudMatch: -999, lastUrgentMatch: -999, hudCount: 0, cutInPlayed: new Set<string>() });
   const coopTipShownAtMatchesRef = useRef<number | null>(null);
 
   useEffect(() => {
-    paceRef.current = { lastHudMatch: -999, hudCount: 0, cutInPlayed: new Set() };
+    paceRef.current = { lastHudMatch: -999, lastUrgentMatch: -999, hudCount: 0, cutInPlayed: new Set() };
     coopTipShownAtMatchesRef.current = null;
   }, [level.id]);
   useEffect(() => setSpeaker?.(run.fighter), [setSpeaker, run.fighter]);
@@ -256,6 +256,7 @@ export function useCombatSpotlights({
         if (isCoop && !COOP_COMBAT_TOOLTIP_TOURS.has(id)) continue;
         if (triggerTour(id, { speaker: run.fighter, nonBlocking: isCoop })) {
           paceRef.current.lastHudMatch = run.matches;
+          if (!isHud) paceRef.current.lastUrgentMatch = run.matches;
           if (isCoop) coopTipShownAtMatchesRef.current = run.matches;
           if (isHud) paceRef.current.hudCount += 1;
           return true;
@@ -264,9 +265,14 @@ export function useCombatSpotlights({
       return false;
     };
 
-    const skipEvo = Boolean(evoCutInShown) || Boolean(evolvedWeaponId && paceRef.current.cutInPlayed.has(evolvedWeaponId));
+    const skipEvo =
+      Boolean(evoCutInShown) ||
+      Boolean(suppressEvoIgnitedSpotlight) ||
+      Boolean(evolvedWeaponId && paceRef.current.cutInPlayed.has(evolvedWeaponId));
     const tut = run.openingTutorial;
-    if (tryFire([
+    // Never chain multiple blocking urgent tours back-to-back on the same match/windup beat.
+    const canFireUrgent = isCoop || run.matches > paceRef.current.lastUrgentMatch;
+    if (canFireUrgent && tryFire([
       run.parry?.phase === 'windup' && (!seen('combat_counter_bar') ? 'combat_counter_bar' : run.parry.spec.counter.kind !== 'any' && 'combat_counter_specific'),
       evolvedWeaponId && !evolutionCutInActive && !skipEvo && 'combat_evolution_ignited',
       slots.snare >= 0 && 'combat_snare_card',
@@ -286,7 +292,7 @@ export function useCombatSpotlights({
       !isSpire && !isFirstLevel && run.hearts !== null && 'combat_hearts_and_goals',
       run.weapons.length > 0 && 'combat_weapon_belt',
       canInspectScoreBar && hasDamage && 'combat_score_modal',
-      !canInspectScoreBar && !skipEarly && !isSecondLevel && hasDamage && 'combat_score_equation',
+      !canInspectScoreBar && !seen('combat_score_modal') && !skipEarly && !isSecondLevel && hasDamage && 'combat_score_equation',
       evolvingWeaponId && 'combat_evolution_charging',
       !skipEarly && specialSlotIdx >= 0 && specialPick && specialBonusTourIdForKind(specialPick),
       !isSpireFirstFloor && run.features.has('hints') && run.stats.hints > 0 && 'combat_hints',
@@ -294,7 +300,7 @@ export function useCombatSpotlights({
       !isSpireFirstFloor && passiveIds.length > 0 && 'combat_passives_hud',
     ], true);
   }, [
-    canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, isSpire, isFirstLevel, level.id,
+    canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, suppressEvoIgnitedSpotlight, isSpire, isFirstLevel, level.id,
     run.fighter, run.matches, run.parry, run.surge?.active, run.hearts, run.weapons, run.features,
     run.stats.hints, run.lastSetIgnition, run.openingTutorial, showDamageHud, canInspectScoreBar,
     sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, slots, specialSlotIdx, specialPick, passiveIds.length,
