@@ -396,24 +396,24 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
       page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring'),
       'Card selection must survive portrait -> landscape rotation'
     ).toBeVisible();
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 844x390');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 844x390');
     await assertCoachBubbleBounded('Adv 2-4 @ 844x390');
 
     // Direct 844x390 -> 667x375 rotation (repro sequence for coach bubble collapse)
     await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 2-4 844x390 -> 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 667x375 (from 844x390)');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 667x375 (from 844x390)');
     await assertCoachBubbleBounded('Adv 2-4 @ 667x375 (from 844x390)');
 
     // Rotate 667x375 -> 375x667 -> 667x375
     await rotateAndSettle(page, VP.seP.width, VP.seP.height, errors, 'Adv 2-4 -> 375x667');
     await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 2-4 P->L 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 667x375');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 667x375');
     await assertCoachBubbleBounded('Adv 2-4 @ 667x375');
 
     // Rotate 667x375 -> 412x915 -> 915x412 (Android wide breakpoint)
     await rotateAndSettle(page, VP.androidP.width, VP.androidP.height, errors, 'Adv 2-4 -> 412x915');
     await rotateAndSettle(page, VP.androidL.width, VP.androidL.height, errors, 'Adv 2-4 P->L 915x412');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 915x412');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 915x412');
 
     // Header buttons & weapons must remain reachable and clickable without pushing header offscreen
     await assertControlInViewportAndHittable(page, page.getByTestId('run-pause'), 'Adv 2-4 @ 915x412 run-pause');
@@ -477,13 +477,13 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
     await page.waitForTimeout(350);
 
     await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'Adv 3-3 15-card @ 844x390');
-    await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 844x390');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 844x390');
 
     await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 3-3 15-card @ 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 667x375');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 667x375');
 
     await rotateAndSettle(page, VP.androidL.width, VP.androidL.height, errors, 'Adv 3-3 15-card @ 915x412');
-    await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 915x412');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 915x412');
 
     await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, 'Adv 3-3 15-card back to 390x844');
     await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 390x844');
@@ -791,11 +791,11 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
       page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring'),
       'Spire Combat card selection must survive portrait -> landscape rotation'
     ).toBeVisible();
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Spire Combat @ 844x390');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Spire Combat @ 844x390');
 
     // Rotate 844x390 -> 667x375 -> 390x844
     await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Spire Combat @ 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Spire Combat @ 667x375');
+    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Spire Combat @ 667x375');
 
     await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, 'Spire Combat L->P 390x844');
     await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Spire Combat back @ 390x844');

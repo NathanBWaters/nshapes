@@ -437,7 +437,7 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
 
     // Deep-link straight from the locked evolution's BountyCard to the Camp Bounty Board
     await page.getByTestId('evo-bounty-jump-blast-powder:supernova-core').click();
-    await expect(page.getByTestId('bounty-card-bounty_flint_spark_3')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('bounty-card-bounty_blast_powder_3')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(250);
     await assertAllTextVisible(page, 'Camp Bounty Board Deep-Link from FieldGuide (375x667)');
   });
@@ -526,9 +526,13 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await page.waitForTimeout(2600);
       await assertZeroMapNodeOverlap(`before:1-5 initial (${vp.width}x${vp.height})`);
 
-      // 2. Tap Training Dummy (1-4D) via real pointer click -> expands into Hero Stage
+      // 2. Tap Training Dummy (1-4D) via real pointer click -> expands into Hero Stage (and single-tap opens Preview)
       await page.getByTestId('map-node-1-4D').scrollIntoViewIfNeeded();
       await page.getByTestId('map-node-1-4D').click();
+      if (await page.getByTestId('preview-close').isVisible({ timeout: 2500 }).catch(() => false)) {
+        await page.getByTestId('preview-close').click();
+        await expect(page.getByTestId('preview-close')).toBeHidden({ timeout: 5000 });
+      }
       await expect(page.getByTestId('map-play-next')).toContainText('Practice Arena', { timeout: 5000 });
       await page.waitForTimeout(600);
       await assertZeroMapNodeOverlap(`before:1-5 1-4D Hero (${vp.width}x${vp.height})`);
@@ -536,6 +540,10 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       // 3. Re-select Stage 4 (1-4) via real pointer click (MUST NOT be blocked by enlarged 1-4D!)
       await page.getByTestId('map-node-1-4').scrollIntoViewIfNeeded();
       await page.getByTestId('map-node-1-4').click();
+      if (await page.getByTestId('preview-close').isVisible({ timeout: 2500 }).catch(() => false)) {
+        await page.getByTestId('preview-close').click();
+        await expect(page.getByTestId('preview-close')).toBeHidden({ timeout: 5000 });
+      }
       await expect(page.getByTestId('map-play-next')).toContainText('Play Battle 4', { timeout: 5000 });
       await page.waitForTimeout(600);
       await assertZeroMapNodeOverlap(`before:1-5 1-4 Hero (${vp.width}x${vp.height})`);

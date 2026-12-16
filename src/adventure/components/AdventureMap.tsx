@@ -622,7 +622,7 @@ const AdventureMap: React.FC<Props> = ({
             <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topOctagonImg} />
           </View>
         </TouchableOpacity>
-        <Text style={[s.title, isNarrow && s.titleNarrow, { fontSize: scaleText(isNarrow ? 13 : 16.5, textScale) }]} numberOfLines={1}>ADVENTURE</Text>
+        <Text style={[s.title, isNarrow && s.titleNarrow, { fontSize: scaleText(isNarrow ? 12 : 16.5, textScale) }]} numberOfLines={1}>ADVENTURE</Text>
         {spotlight && !spotlight.persisted.disabledAll && (
           <View style={s.helpBadgeWrap}>
             <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
@@ -644,15 +644,15 @@ const AdventureMap: React.FC<Props> = ({
           <SpotlightTarget id="map:stars">
             <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
               <ChamferedBadgeBackdrop />
-              <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topStarImg} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 12 : 13.5, textScale) }]}>{stars}</Text>
+              <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={[s.topStarImg, isNarrow && s.topStarImgNarrow]} />
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{stars}</Text>
             </View>
           </SpotlightTarget>
           {save.coinsUnlocked && (
             <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
               <ChamferedBadgeBackdrop wide />
-              <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topCoinsImg} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 12 : 13.5, textScale) }]}>{formatCoins(save.coins)}</Text>
+              <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={[s.topCoinsImg, isNarrow && s.topCoinsImgNarrow]} />
+              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{formatCoins(save.coins)}</Text>
             </View>
           )}
         </View>
@@ -1209,27 +1209,29 @@ const s = StyleSheet.create({
   barTextureClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   topBar: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: '#D0BD9F', zIndex: 14 },
   topBarStitch: { position: 'absolute', left: 6, right: 6, bottom: 2.5, height: 0, borderBottomWidth: 1.4, borderStyle: 'dashed', borderColor: '#B59B78', zIndex: 2 },
-  topBarNarrow: { gap: 5, paddingHorizontal: 8 },
+  topBarNarrow: { gap: 3, paddingHorizontal: 5 },
   topBarCompact: { paddingVertical: 5 },
-  helpBadgeWrap: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
+  helpBadgeWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
   resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 0, zIndex: 3 },
-  resourceClusterNarrow: { gap: 4 },
+  resourceClusterNarrow: { gap: 3 },
   coopPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark, borderWidth: 1.5, borderBottomWidth: 2.5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minWidth: 44, minHeight: 38 },
-  coopPillCompact: { paddingHorizontal: 8, gap: 3 },
+  coopPillCompact: { paddingHorizontal: 6, gap: 2 },
   coopPillActive: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal },
   coopPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   coopPillTextActive: { color: PAPER.tealDark },
   resourceBadge: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, minHeight: 32 },
-  resourceBadgeNarrow: { gap: 3, paddingHorizontal: 7 },
+  resourceBadgeNarrow: { gap: 2, paddingHorizontal: 5 },
   resourceCount: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontSize: 13.5, fontVariant: ['tabular-nums'] },
-  resourceCountNarrow: { fontSize: 12 },
+  resourceCountNarrow: { fontSize: 11.5 },
   menuBtn: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
   backArrowSlot: { alignItems: 'center', justifyContent: 'center' },
   topOctagonImg: { width: 39, height: 39 },
   topStarImg: { width: 19, height: 19 },
+  topStarImgNarrow: { width: 15, height: 15 },
   topCoinsImg: { width: 22, height: 21 },
+  topCoinsImgNarrow: { width: 16, height: 16 },
   title: { flex: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.7, color: '#6E5035', fontSize: 16.5, zIndex: 3 },
-  titleNarrow: { fontSize: 13, letterSpacing: 0.4, minWidth: 84 },
+  titleNarrow: { fontSize: 12, letterSpacing: 0.2, minWidth: 0 },
   guideBannerFloat: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, zIndex: 11 },
   guideBannerCompact: { paddingTop: 4, paddingBottom: 2 },
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },

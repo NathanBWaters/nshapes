@@ -538,6 +538,7 @@ const Camp: React.FC<Props> = ({
           </View>
         )}
 
+        <View style={st.contentStage}>
         {tab === 'bounties' ? (
           <View style={{ flex: 1 }}>
             <BountyBoard
@@ -1012,6 +1013,7 @@ const Camp: React.FC<Props> = ({
             </>
           );
         })()}
+        </View>
 
         {returnLevel && onReturnToLevel && (
           <View testID="camp-return-bar" style={[st.returnBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -1162,25 +1164,27 @@ const CampArmoryTile: React.FC<{
     onToggleEquip(w.id);
   }, [w.id, onToggleEquip]);
   const tileBody = (
-    <TouchableOpacity testID={`camp-armory-${w.id}`} onPress={handlePress} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect`} style={[st.armoryItem, isViewing && (equipped ? st.armoryItemViewingEquipped : st.armoryItemViewing)]}>
+    <View style={[st.armoryItem, isViewing && (equipped ? st.armoryItemViewingEquipped : st.armoryItemViewing)]}>
       <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth} />
-      {equipped && <View style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}><Text style={[st.armoryEquippedBadgeText, { fontSize: scaleText(11, textScale) }]}>✓ {slot + 1}</Text></View>}
-      <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
-      <Text style={[st.armoryName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{w.name}</Text>
-      <View style={st.tileMetaRow}>
-        <Text style={[st.armoryLevelText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Lv {wLevel}</Text>
-        {unlockedEvoCount > 0 && (
-          <View style={st.evoPips} accessibilityLabel={`${unlockedEvoCount} evolution${unlockedEvoCount === 1 ? '' : 's'} unlocked`}>
-            {Array.from({ length: unlockedEvoCount }, (_, pip) => <View key={pip} style={st.evoPipDotOn} />)}
+      {equipped && <View pointerEvents="none" style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}><Text style={[st.armoryEquippedBadgeText, { fontSize: scaleText(11, textScale) }]}>✓ {slot + 1}</Text></View>}
+      <TouchableOpacity testID={`camp-armory-${w.id}`} onPress={handlePress} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect`} style={st.armoryInspectZone}>
+        <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
+        <Text style={[st.armoryName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{w.name}</Text>
+        <View style={st.tileMetaRow}>
+          <Text style={[st.armoryLevelText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Lv {wLevel}</Text>
+          {unlockedEvoCount > 0 && (
+            <View style={st.evoPips} accessibilityLabel={`${unlockedEvoCount} evolution${unlockedEvoCount === 1 ? '' : 's'} unlocked`}>
+              {Array.from({ length: unlockedEvoCount }, (_, pip) => <View key={pip} style={st.evoPipDotOn} />)}
+            </View>
+          )}
+        </View>
+        {matchedEvoCount > 0 && (
+          <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
+            <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
+            <Text style={[st.evoFilterTileText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evolution' : `${matchedEvoCount} Evolutions`}</Text>
           </View>
         )}
-      </View>
-      {matchedEvoCount > 0 && (
-        <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
-          <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
-          <Text style={[st.evoFilterTileText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evolution' : `${matchedEvoCount} Evolutions`}</Text>
-        </View>
-      )}
+      </TouchableOpacity>
       <TouchableOpacity
         testID={`camp-armory-equip-${w.id}`}
         onPress={handleToggleEquip}
@@ -1194,8 +1198,8 @@ const CampArmoryTile: React.FC<{
           {equipped ? 'Unequip' : beltFull ? 'Swap' : 'Equip'}
         </Text>
       </TouchableOpacity>
-      {isViewing && <View style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />}
-    </TouchableOpacity>
+      {isViewing && <View pointerEvents="none" style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />}
+    </View>
   );
   const wrapped = isSpotlightArmoryWeapon ? <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={scrollRef}>{tileBody}</SpotlightTarget> : tileBody;
   return animateEntry ? <PopIn delay={delayMs} style={st.armoryTileWrap}>{wrapped}</PopIn> : <View style={st.armoryTileWrap}>{wrapped}</View>;
@@ -1312,6 +1316,7 @@ const st = StyleSheet.create({
   hubTitleLocked: { color: '#3E3228' },
   hubSub: { ...TABULAR, fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16, flexShrink: 1 },
   hubSubLocked: { color: '#5A4A3A' },
+  contentStage: { flex: 1, position: 'relative', minHeight: 0 },
   dockBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 14, 10, 0.36)', zIndex: 20 },
   dock: { position: 'relative', zIndex: 25, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderTopWidth: 2, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream, paddingTop: 6, maxHeight: '50%', overflow: 'hidden', ...PAPER_SHADOW.lg },
   dockTopChrome: { ...ROW, justifyContent: 'center', paddingHorizontal: 14, paddingTop: 4, paddingBottom: 6, minHeight: 38 },
@@ -1420,6 +1425,7 @@ const st = StyleSheet.create({
   slotWrapDragging: { zIndex: 20, elevation: 12 },
   slotNo: { ...TABULAR, fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: PAPER.kraftLight },
   armoryItem: { width: '100%', paddingHorizontal: 9, paddingVertical: 11, alignItems: 'center', gap: 3.5, position: 'relative' },
+  armoryInspectZone: { width: '100%', alignItems: 'center', gap: 3.5 },
   armoryItemViewing: { borderColor: PAPER.teal, borderWidth: 2, borderRadius: 12 },
   armoryItemViewingEquipped: { borderColor: PAPER.goldEdge, borderWidth: 2, borderRadius: 12 },
   armoryEquippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: PAPER.teal, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
