@@ -368,6 +368,7 @@ const SpireCampfire: React.FC<Props> = ({
                   weapon={focusedWeapon}
                   build={builds[focusedWeapon.id]}
                   evolutionMode="preview"
+                  showEvolutionsWhenClosed
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                   evolutionUnlockContext="summit"

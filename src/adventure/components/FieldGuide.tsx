@@ -88,6 +88,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
   const [open, setOpen] = useState<MechanicDef | null>(null);
   const [evoQuery, setEvoQuery] = useState('');
   const [evoFilter, setEvoFilter] = useState<EvoFilter>('all');
+  const [expandedEvos, setExpandedEvos] = useState<Partial<Record<string, boolean>>>({});
 
   const evoId = evolutionsMechanicId();
   const unlockedEvoSet = useMemo(() => new Set(save.unlockedWeaponEvolutions ?? []), [save.unlockedWeaponEvolutions]);
@@ -144,7 +145,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           if ((evoFilter === 'unlocked' && !item.unlocked) || (evoFilter === 'locked' && item.unlocked) || (evoFilter === 'discovered' && !item.discovered)) return false;
           if (!q) return true;
           if (item.unlocked) {
-            return `${ownedWeapon ? w.name : 'mystery weapon'} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ')}`.toLowerCase().includes(q);
+            return `${ownedWeapon ? w.name : 'mystery weapon'} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.summary} ${item.vm.effectText} ${item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ')}`.toLowerCase().includes(q);
           }
           if (!ownedWeapon) {
             return 'mystery weapon locked'.includes(q);
@@ -377,10 +378,12 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                       <Icon name="lorc/padlock" size={14} color={PAPER.inkSoft} noShadow />
                       <Text style={[st.mysteryWeaponNoteText, { fontSize: scaleText(12, textScale) }]}>Discover this Mystery Weapon in Adventure Mode to reveal its Evolutions.</Text>
                     </View>
-                  ) : group.items.map(({ vm, unlocked, discovered, equipped }) => unlocked ? (
+                  ) : group.items.map(({ vm, unlocked, discovered, equipped }) => unlocked ? (() => {
+                    const detailsOpen = Boolean(expandedEvos[vm.id]);
+                    return (
                     <View key={vm.id} testID={`guide-evo-${vm.id}`} style={[st.evoItemRow, equipped && st.evoItemEquipped]}>
                       <View style={st.evoMiniIcon}><Icon name={vm.icon} size={15} color={INK} noShadow /></View>
-                      <View style={[st.flexCol, { gap: 2 }]}>
+                      <View style={[st.flexCol, { gap: 3 }]}>
                         <View style={st.evoItemTop}>
                           <Text style={[st.evoItemName, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{vm.name}</Text>
                           <View style={st.evoItemBadges}>
@@ -390,20 +393,39 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                           </View>
                         </View>
                         <Text style={[st.evoItemCond, { fontSize: scaleText(11.5, textScale) }]}>Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}</Text>
-                        <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]} />
-                        {vm.synergyEdges.length > 0 && (
-                          <View style={st.evoSynRow}>
-                            {vm.synergyEdges.map(edge => (
-                              <View key={`${edge.edgeRole}-${edge.id}`} style={[st.evoSynPill, { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color }, edge.edgeRole === 'anti' && st.evoSynPillAnti]}>
-                                <Icon name={edge.icon} size={9} color={edge.color} noShadow />
-                                <Text style={[st.evoSynText, { fontSize: scaleText(11, textScale) }]}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
+                        <Text style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]}>{vm.summary}</Text>
+                        <View style={st.evoDetailsFooter}>
+                          <TouchableOpacity
+                            testID={`guide-evo-details-toggle-${vm.id}`}
+                            onPress={() => { sfx('click'); setExpandedEvos(prev => ({ ...prev, [vm.id]: !prev[vm.id] })); }}
+                            activeOpacity={0.78}
+                            accessibilityRole="button"
+                            accessibilityState={{ expanded: detailsOpen }}
+                            accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${vm.name}`}
+                            style={st.evoDetailsBtn}
+                          >
+                            <Text style={[st.evoDetailsBtnText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                          </TouchableOpacity>
+                        </View>
+                        {detailsOpen && (
+                          <View style={st.evoDetailsBox} testID={`guide-evo-details-${vm.id}`}>
+                            <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]} />
+                            {vm.synergyEdges.length > 0 && (
+                              <View style={st.evoSynRow}>
+                                {vm.synergyEdges.map(edge => (
+                                  <View key={`${edge.edgeRole}-${edge.id}`} style={[st.evoSynPill, { backgroundColor: edge.paleBg, borderColor: edge.edgeRole === 'anti' ? '#D97706' : edge.color }, edge.edgeRole === 'anti' && st.evoSynPillAnti]}>
+                                    <Icon name={edge.icon} size={9} color={edge.color} noShadow />
+                                    <Text style={[st.evoSynText, { fontSize: scaleText(11, textScale) }]}>{edge.glyph} {edge.shortRoleLabel} · {edge.label}</Text>
+                                  </View>
+                                ))}
                               </View>
-                            ))}
+                            )}
                           </View>
                         )}
                       </View>
                     </View>
-                  ) : group.ownedWeapon ? (
+                    );
+                  })() : group.ownedWeapon ? (
                     <LockedEvolutionCard key={vm.id} option={vm} saveContext={save} onJumpToBounty={save.bountiesUnlocked ? onJumpToBounty : undefined} testID={`guide-evo-${vm.id}`} />
                   ) : (
                     <View key={vm.id} testID={`guide-evo-${vm.id}`} style={st.mysteryWeaponNote}>
@@ -504,6 +526,10 @@ const st = StyleSheet.create({
   evoItemTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: '#6D28D9' },
   evoItemCond: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4C1D95' },
   evoItemDesc: { fontFamily: BODY_FONT, fontSize: 12, color: INK, lineHeight: 16.5 },
+  evoDetailsFooter: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 2 },
+  evoDetailsBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1, borderColor: '#CBB89A' },
+  evoDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
+  evoDetailsBox: { backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 8, gap: 4, marginTop: 2 },
   evoSynRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
   evoSynPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5.5, paddingVertical: 1 },
   evoSynPillAnti: { borderStyle: 'dashed' },

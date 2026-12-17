@@ -38,7 +38,7 @@ export interface WeaponEvolutionVM {
   name: string; icon: IconName; accent: string;
   conditionShort: string; conditionFull: string;
   lifecycle: WeaponEvolutionLifecycle; permanent: boolean; durationSec: number | null; oneShot: boolean;
-  isWorkhorse: boolean; effectText: string; shortVerb: string; evoScaling?: EvoScalingSpec;
+  isWorkhorse: boolean; summary: string; effectText: string; shortVerb: string; evoScaling?: EvoScalingSpec;
   synergyTags: readonly SynergyAttrId[]; synergyEdges: readonly EvolutionSynergyEdgeVM[];
   unlockBounty?: BountyDef; unlockBountyId?: string; unlockBountyTitle?: string;
   unlockSource?: UnlockSource | null; unlockHintText: string | null;
@@ -52,7 +52,7 @@ export interface WeaponEvolutionSummaryVM {
 
 export interface EvolutionLiveStateVM {
   weaponId: string; evolutionId: string; evolutionName: string; icon: IconName; accent: string;
-  phase: WeaponEvolutionPhase; conditionShort: string; conditionFull: string; effectText: string;
+  phase: WeaponEvolutionPhase; conditionShort: string; conditionFull: string; summary?: string; effectText: string;
   evoScaling?: EvoScalingSpec; lifecycle?: WeaponEvolutionLifecycle; permanent?: boolean; oneShot?: boolean;
   ascensionTier?: number; overchargeProgress?: number; overchargeTarget?: number;
   progress: number; target: number; almostReady: boolean;
@@ -137,7 +137,7 @@ export const buildWeaponEvolutionVM = (
     lifecycle, permanent: lifecycle === 'permanent',
     durationSec: lifecycle === 'timed' ? Math.round((def.durationMs + labBonusMs) / 1000) : null,
     oneShot: lifecycle === 'one_shot', isWorkhorse: Boolean(def.isWorkhorse),
-    effectText: def.tagline, shortVerb: evolutionShortVerb(def),
+    summary: def.summary, effectText: def.tagline, shortVerb: evolutionShortVerb(def),
     ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
     synergyTags: synergyEdges.map(e => e.id), synergyEdges,
     unlockBounty: bounty, unlockBountyId: bounty?.id, unlockBountyTitle: bounty?.name,
@@ -198,7 +198,7 @@ export const buildEvolutionLiveState = (
     icon: def.icon, accent: def.accent, phase: runtime.phase,
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
-    effectText: def.tagline, ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
+    summary: def.summary, effectText: def.tagline, ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
     lifecycle, permanent, oneShot: lifecycle === 'one_shot', ascensionTier,
     overchargeProgress: permanent ? Math.max(0, runtime.overchargeProgress ?? 0) : 0,
     overchargeTarget: permanent ? Math.max(1, runtime.overchargeTarget ?? target) : target,

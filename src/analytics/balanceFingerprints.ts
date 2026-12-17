@@ -93,6 +93,7 @@ const COSMETIC_KEYS = new Set([
   'callout',
   'taunt',
   'blurb',
+  'summary',
   'look',
   'say',
   'text',

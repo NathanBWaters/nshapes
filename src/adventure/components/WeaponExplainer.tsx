@@ -26,6 +26,7 @@ import { weaponGuide } from '../data/weaponGuide';
 import { WEAPON_GROWTH, growthKey, growthText, type GrowthState } from '../data/weaponGrowth';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { BASE_BUILD, formatStat, weaponStatDefs, weaponStatLines, type WeaponBuild, type WeaponStatDef } from '../data/weaponStats';
+import { weaponSummary } from '../data/weaponSummaries';
 import { bracketParam } from '../data/weapons/schema';
 import type { ActiveWeaponCounter } from '../engine/fight';
 import {
@@ -194,6 +195,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 
   const hasEvolutions = orderedOptions.length > 0;
   const hasUnlockedEvos = unlockedOptions.length > 0;
+  const playerHasAnyEvo = Boolean((saveContext?.unlockedWeaponEvolutions?.length ?? 0) > 0);
   const armoryCount = saveContext?.armory?.length;
   const synergyUnlocked = armoryCount === undefined || armoryCount >= 6;
   const hasActiveFilter = Boolean(activeFilterAttrs && activeFilterAttrs.size > 0);
@@ -205,8 +207,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const showGrowthClosed = grows.length > 0 && hasActiveGrowth;
   const evoSectionTitle = lockedOptions.length > 0 ? `EVOLUTIONS (${unlockedOptions.length}/${orderedOptions.length})` : orderedOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${orderedOptions.length})`;
   const showFullSelect = evolutionMode === 'select' && hasEvolutions && (open || (showEvolutionsWhenClosed && hasUnlockedEvos));
+  const showFullPreview = evolutionMode === 'preview' && hasEvolutions && !open && showEvolutionsWhenClosed && hasUnlockedEvos;
   const showLivePanel = evolutionMode === 'live' && Boolean(liveEvolution);
-  const showClosedEvoBar = evolutionMode !== 'none' && hasEvolutions && !showFullSelect && !showLivePanel && (hasUnlockedEvos || open);
+  const showClosedEvoBar = evolutionMode !== 'none' && hasEvolutions && !showFullSelect && !showFullPreview && !showLivePanel && (hasUnlockedEvos || open || (showEvolutionsWhenClosed && playerHasAnyEvo));
 
   const handleEquipEvolution = (evo: WeaponEvolutionVM) => {
     sfx('confirm');
@@ -222,10 +225,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const handleEvoFeedback = allowFeedback ? (evoId: string) => openFeedback('evolution', evoId) : undefined;
   const useTornBottom = tornBottom ?? evolutionUnlockContext === 'summit';
 
+  const summaryText = useMemo(() => weaponSummary(weapon, mirrorTarget), [weapon, mirrorTarget]);
+  const exactDescription = baseBuilt?.description ?? weapon.description;
+
   const descriptionBlock = (
     <>
       <Text style={[st.what, highlightBaseMatch && st.whatInMatchBox, scaledLine(13, textScale, 1.35)]} testID={`weapon-explainer-what-${weapon.id}`}>
-        {baseBuilt?.description ?? weapon.description}
+        {summaryText}
       </Text>
       {guide.kind !== 'always' && !hideAutoNote && <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>Triggers automatically when you match</Text>}
     </>
@@ -409,12 +415,16 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const rowTextStyle = [st.rowText, scaledLine(14, textScale, 1.42)];
   const belowFoldBody = (
     <>
-      {showFullSelect && renderEvoList(true, `weapon-explainer-evo-selector-${weapon.id}`, true)}
       {open && (
-        <View style={[st.more, useTornBottom && !flat && !showFullSelect && st.moreTorn]} testID={`weapon-explainer-more-${weapon.id}`}>
+        <View style={[st.more, useTornBottom && !flat && st.moreTorn]} testID={`weapon-explainer-more-${weapon.id}`}>
+          <View style={st.exactDescBox} testID={`weapon-explainer-exact-desc-box-${weapon.id}`}>
+            <Text style={st.exactDescLabel}>EXACT DETAILS</Text>
+            <Text style={[st.exactDescText, scaledLine(12.5, textScale, 1.4)]} testID={`weapon-explainer-exact-desc-${weapon.id}`}>
+              {exactDescription}
+            </Text>
+          </View>
           {!showGrowthClosed && growthBox}
           {synergyChipsStrip}
-          {evolutionMode === 'preview' && orderedOptions.length > 0 && renderEvoList(false, `weapon-explainer-evo-preview-${weapon.id}`, false)}
           <WeaponDemoClip weaponId={weapon.id} />
           {guide.look && (
             <View style={st.row}>
@@ -450,8 +460,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             <CraftIcon name="speaker" size={18} />
             <Text style={rowTextStyle}><Text style={st.rowTitle}>{taps > 0 ? 'Playing: ' : 'Hear it: '}</Text>{INSTRUMENT_NAMES[voice.inst]}. {voice.why}</Text>
           </TouchableOpacity>
+          {evolutionMode === 'preview' && orderedOptions.length > 0 && renderEvoList(false, `weapon-explainer-evo-preview-${weapon.id}`, false)}
         </View>
       )}
+      {showFullSelect && renderEvoList(true, `weapon-explainer-evo-selector-${weapon.id}`, true)}
+      {showFullPreview && renderEvoList(false, `weapon-explainer-evo-preview-${weapon.id}`, false)}
     </>
   );
 
@@ -461,7 +474,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     return (
       <View style={[st.tornHost, style]} testID={rootTestId}>
         <PaperSurface tone="cream" stitched stitchInset={4} stitchColor="rgba(184, 158, 122, 0.44)" foldCrease tornBottom elevation="lg" radius={14} borderColor="#CCB797" contentStyle={st.cardInnerTorn}>{primaryBody}</PaperSurface>
-        {Boolean((showFullSelect && evoSummary) || open) && <View style={st.tornBelowFold}>{belowFoldBody}</View>}
+        {Boolean(((showFullSelect || showFullPreview) && evoSummary) || open) && <View style={st.tornBelowFold}>{belowFoldBody}</View>}
       </View>
     );
   }
@@ -478,14 +491,29 @@ const EvoOptionCard: React.FC<{
   textScale: number; evoCounter?: number; onSelect?: () => void; onLongPressFeedback?: () => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
 }> = ({ option, equipped, highlighted = false, triggerHighlighted = false, activeFilterAttrs, interactive, reduced, textScale, evoCounter, onSelect, onLongPressFeedback, onPressSynergyTag }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const animStyle = useRisingScalePop(equipped ? 1 : 0, !reduced, { peak: SCALE.pop, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
   const isInteractiveRadio = interactive && Boolean(onSelect);
+  const hasFilter = Boolean(activeFilterAttrs && activeFilterAttrs.size > 0);
+  const showSynergyStrip = option.synergyEdges.length > 0 && (detailsOpen || hasFilter);
+  const synergyStrip = showSynergyStrip ? (
+    <View style={st.evoSynergyRow}>
+      {option.synergyEdges.map(edge => (
+        <SynergyTagPill
+          key={`${edge.edgeRole}-${edge.id}`} id={edge.id} icon={edge.icon} label={edge.label} roleLabel={edge.roleLabel} edgeRole={edge.edgeRole}
+          color={edge.color} compact isFilterMatch={Boolean(activeFilterAttrs?.has(edge.id))} testID={`evo-synergy-chip-${option.id}-${edge.id}`}
+          accessibilityHint="Filter Armory by this Synergy" onPress={onPressSynergyTag ? () => { sfx('click'); onPressSynergyTag(edge.id); } : undefined}
+        />
+      ))}
+    </View>
+  ) : null;
+
   return (
     <Animated.View style={[st.evoCard, equipped && st.evoCardActive, highlighted && !triggerHighlighted && st.evoCardHighlighted, triggerHighlighted && st.evoCardTriggerHighlighted, animStyle]}>
       <PressOrView
         testID={`evo-option-${option.id}`} onPress={isInteractiveRadio ? onSelect : undefined} onLongPress={onLongPressFeedback} delayLongPress={900}
         accessibilityRole={isInteractiveRadio ? 'radio' : undefined} accessibilityState={isInteractiveRadio ? { checked: equipped } : undefined}
-        accessibilityLabel={isInteractiveRadio ? `${option.name} evolution: ${option.conditionFull}. ${equipped ? 'Active' : 'Tap to equip'}` : undefined}
+        accessibilityLabel={isInteractiveRadio ? `${option.name} evolution: ${option.summary} Trigger: ${option.conditionFull}. ${equipped ? 'Active' : 'Tap to equip'}` : undefined}
       >
         <View style={st.evoMainContent}>
           <View style={st.evoCardTop}>
@@ -515,18 +543,31 @@ const EvoOptionCard: React.FC<{
                 : option.durationSec !== null ? <View style={st.evoDurRow}><CraftIcon name="stopwatch" size={12} /><Text style={st.evoDurText}>{option.durationSec}s</Text></View> : null}
             </View>
           </View>
-          <EvoRichText text={option.effectText} evoCounter={evoCounter} evoScaling={option.evoScaling} style={[st.evoEffect, scaledLine(13.5, textScale, 1.44)]} />
+          <Text testID={`evo-summary-${option.id}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>
+            {option.summary}
+          </Text>
         </View>
       </PressOrView>
-      {option.synergyEdges.length > 0 && (
-        <View style={st.evoSynergyRow}>
-          {option.synergyEdges.map(edge => (
-            <SynergyTagPill
-              key={`${edge.edgeRole}-${edge.id}`} id={edge.id} icon={edge.icon} label={edge.label} roleLabel={edge.roleLabel} edgeRole={edge.edgeRole}
-              color={edge.color} compact isFilterMatch={Boolean(activeFilterAttrs?.has(edge.id))} testID={`evo-synergy-chip-${option.id}-${edge.id}`}
-              accessibilityHint="Filter Armory by this Synergy" onPress={onPressSynergyTag ? () => { sfx('click'); onPressSynergyTag(edge.id); } : undefined}
-            />
-          ))}
+      <View style={st.evoFooterRow}>
+        <View style={FLEX_MIN}>{!detailsOpen && synergyStrip}</View>
+        <TouchableOpacity
+          testID={`evo-details-toggle-${option.id}`}
+          onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
+          activeOpacity={0.78}
+          hitSlop={HIT_SLOP_4}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: detailsOpen }}
+          accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${option.name}`}
+          style={st.evoDetailsBtn}
+        >
+          <Text style={st.evoDetailsBtnText}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+        </TouchableOpacity>
+      </View>
+      {detailsOpen && (
+        <View style={st.evoDetailsBox} testID={`evo-details-${option.id}`}>
+          <Text style={st.exactDescLabel}>EXACT DETAILS</Text>
+          <EvoRichText text={option.effectText} evoCounter={evoCounter} evoScaling={option.evoScaling} style={[st.exactDescText, scaledLine(12.5, textScale, 1.42)]} />
+          {synergyStrip}
         </View>
       )}
     </Animated.View>
@@ -536,26 +577,51 @@ const EvoOptionCard: React.FC<{
 const LiveEvolutionCard: React.FC<{
   live: EvolutionLiveStateVM; evoCounter?: number; textScale: number; onLongPressFeedback?: () => void;
 }> = ({ live, evoCounter, textScale, onLongPressFeedback }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const vm = resolveLiveEvoDisplay(live, 'card');
   return (
-    <PressOrView testID={`weapon-explainer-live-evo-${live.weaponId}`} onLongPress={onLongPressFeedback} delayLongPress={900} style={[st.liveEvoCard, vm.isActive && st.liveEvoActive, vm.isAlmost && st.liveEvoAlmost]}>
-      <View style={st.liveEvoHead}>
-        <Icon name={live.icon} size={16} color={INK} noShadow />
-        <Text style={[st.evoName, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{live.evolutionName}</Text>
-        <View style={[st.liveEvoPill, vm.isActive && { backgroundColor: COLORS.actionYellow }, vm.isAlmost && { backgroundColor: '#FDE68A' }]}>
-          <Text style={st.liveEvoPillText}>{vm.badgeText}</Text>
+    <View style={[st.liveEvoCard, vm.isActive && st.liveEvoActive, vm.isAlmost && st.liveEvoAlmost]} testID={`weapon-explainer-live-evo-${live.weaponId}`}>
+      <PressOrView onLongPress={onLongPressFeedback} delayLongPress={900} style={{ gap: 5 }}>
+        <View style={st.liveEvoHead}>
+          <Icon name={live.icon} size={16} color={INK} noShadow />
+          <Text style={[st.evoName, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{live.evolutionName}</Text>
+          <View style={[st.liveEvoPill, vm.isActive && { backgroundColor: COLORS.actionYellow }, vm.isAlmost && { backgroundColor: '#FDE68A' }]}>
+            <Text style={st.liveEvoPillText}>{vm.badgeText}</Text>
+          </View>
         </View>
+        <Text style={[st.evoCond, scaledLine(12, textScale, 1.35)]}>{vm.progressLine}</Text>
+        <View style={st.liveTrack}><View style={[st.liveFill, { backgroundColor: vm.barColor, transform: [{ scaleX: Math.max(0.02, vm.ratio) }] }]} /></View>
+        <Text testID={`live-evo-summary-${live.weaponId}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>{live.summary ?? live.effectText}</Text>
+      </PressOrView>
+      <View style={st.evoFooterRow}>
+        <View style={FLEX_MIN}>
+          {vm.isActive && vm.isPermanent ? (
+            <View style={st.liveFooterRow}>
+              <Icon name="various-artists/infinity" size={11} color="#5B21B6" noShadow />
+              <Text style={st.liveCountText}>Permanent · Stays active all fight{vm.tier > 1 ? ` · Boosted ${vm.tier - 1}×` : ''}</Text>
+            </View>
+          ) : live.triggersThisFight > 0 ? <Text style={st.liveCountText}>Triggered {live.triggersThisFight}× this fight{vm.isOneShot ? ' · One-Shot finisher' : ''}</Text> : null}
+        </View>
+        <TouchableOpacity
+          testID={`live-evo-details-toggle-${live.weaponId}`}
+          onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
+          activeOpacity={0.78}
+          hitSlop={HIT_SLOP_4}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: detailsOpen }}
+          accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} exact details for ${live.evolutionName}`}
+          style={st.evoDetailsBtn}
+        >
+          <Text style={st.evoDetailsBtnText}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+        </TouchableOpacity>
       </View>
-      <Text style={[st.evoCond, scaledLine(12, textScale, 1.35)]}>{vm.progressLine}</Text>
-      <View style={st.liveTrack}><View style={[st.liveFill, { backgroundColor: vm.barColor, transform: [{ scaleX: Math.max(0.02, vm.ratio) }] }]} /></View>
-      <EvoRichText text={live.effectText} evoCounter={evoCounter} evoScaling={live.evoScaling} style={[st.evoEffect, scaledLine(13.5, textScale, 1.44)]} />
-      {vm.isActive && vm.isPermanent ? (
-        <View style={st.liveFooterRow}>
-          <Icon name="various-artists/infinity" size={11} color="#5B21B6" noShadow />
-          <Text style={st.liveCountText}>Permanent · Stays active all fight{vm.tier > 1 ? ` · Boosted ${vm.tier - 1}×` : ''}</Text>
+      {detailsOpen && (
+        <View style={st.evoDetailsBox} testID={`live-evo-details-${live.weaponId}`}>
+          <Text style={st.exactDescLabel}>EXACT DETAILS</Text>
+          <EvoRichText text={live.effectText} evoCounter={evoCounter} evoScaling={live.evoScaling} style={[st.exactDescText, scaledLine(12.5, textScale, 1.42)]} />
         </View>
-      ) : live.triggersThisFight > 0 ? <Text style={st.liveCountText}>Triggered {live.triggersThisFight}× this fight{vm.isOneShot ? ' · One-Shot finisher' : ''}</Text> : null}
-    </PressOrView>
+      )}
+    </View>
   );
 };
 
@@ -629,7 +695,14 @@ const st = StyleSheet.create({
   evoSelectPill: paperBox(PAPER.creamDeep, PAPER.kraftRim, 6, { borderBottomWidth: 2, paddingHorizontal: 7, paddingVertical: 2 }),
   evoSelectText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
   evoDurRow: { ...ROW, gap: 2 }, evoDurText: { ...TABULAR, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted },
-  evoEffect: { fontFamily: BODY_FONT, fontSize: 13.5, fontWeight: '600', color: PAPER.ink, lineHeight: 19.5 },
+  evoEffect: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '600', color: PAPER.ink, lineHeight: 18.5 },
+  evoFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+  evoDetailsBtn: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#CEBC9E', flexShrink: 0 },
+  evoDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
+  evoDetailsBox: paperBox(PAPER.creamDeep, '#CEBC9E', 9, { borderWidth: 1.25, borderStyle: 'dashed', paddingHorizontal: 9, paddingVertical: 7, gap: 6 }),
+  exactDescBox: paperBox(PAPER.creamDeep, '#CEBC9E', 9, { borderWidth: 1.25, borderStyle: 'dashed', paddingHorizontal: 10, paddingVertical: 7.5, gap: 3 }),
+  exactDescLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: PAPER.inkMuted },
+  exactDescText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '600', color: PAPER.ink, lineHeight: 18 },
   evoSynergyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   evoSynPill: { ...ROW, gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 7, paddingVertical: 2 },
   evoSynText: { flexShrink: 1, fontSize: 11, fontWeight: '900' },

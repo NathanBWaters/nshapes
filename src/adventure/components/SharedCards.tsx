@@ -19,10 +19,10 @@ import { evolutionConditionShort } from '../data/evolutions';
 import { getFighter } from '../data/fighters';
 import type { FoeDisplay } from '../data/foes';
 import { getPassive } from '../data/passives';
+import { weaponSummary } from '../data/weaponSummaries';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { CENTER, FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, paperPill, paperShadowBox, solidSynergyBorder, solidSynergyFill } from './armoryHudShared';
-import { EvoRichText } from './EvoRichText';
 import { INK, TONE } from './ui';
 
 /** Maps common monochrome IconNames onto cohesive cel-shaded CraftIcons. */
@@ -121,7 +121,7 @@ export const WeaponEvolutionRow: React.FC<{
       <View style={[FLEX_MIN, { gap: 1 }]}>
         <Text style={[st.evoName, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{evolution.name}{owner ? ` · ${owner.name}` : ''}</Text>
         <Text style={[st.evoCondSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Trigger: {evolutionConditionShort(evolution, colorblind)} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
-        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]} />
+        <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{evolution.summary}</Text>
       </View>
     </TouchableOpacity>
   );
@@ -263,7 +263,7 @@ export const WeaponOfferRow: React.FC<{
             </View>
           ))}
         </View>
-        <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{subtitle ?? weapon.shortDescription}</Text>
+        <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{subtitle ?? weaponSummary(weapon)}</Text>
       </View>
     </>
   );

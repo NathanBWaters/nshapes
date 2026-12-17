@@ -235,10 +235,13 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     const detail = view.getByTestId(`replay-math-detail-${multIdx}`);
     expect(detail).toBeTruthy();
 
-    // All visible Thorn Bush explainers (inline dropdown + gear card) show +44 base damage, NEVER +56
-    const whatNodes = view.getAllByTestId('weapon-explainer-what-thorn-bush');
-    expect(whatNodes.length).toBeGreaterThanOrEqual(2);
-    for (const node of whatNodes) {
+    // Expand Details on all visible Thorn Bush explainers (inline dropdown + gear card) and verify +44 base damage, NEVER +56
+    const toggles = view.getAllByTestId('weapon-explainer-toggle-thorn-bush');
+    expect(toggles.length).toBeGreaterThanOrEqual(2);
+    for (const toggle of toggles) fireEvent.press(toggle);
+    const exactNodes = view.getAllByTestId('weapon-explainer-exact-desc-thorn-bush');
+    expect(exactNodes.length).toBeGreaterThanOrEqual(2);
+    for (const node of exactNodes) {
       expect(String(node.props.children)).toContain('+44 base damage');
       expect(String(node.props.children)).not.toContain('+56 base damage');
     }

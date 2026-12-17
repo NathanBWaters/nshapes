@@ -28,7 +28,6 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { triggerEvolutionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
 import { registerInfiniteAnimation } from '@/utils/perfWatchdog';
-import { EvoRichText } from '../components/EvoRichText';
 import { evolutionConditionShort } from '../data/evolutions';
 import type { WeaponEvolutionDef } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
@@ -135,7 +134,7 @@ const AwakeningCardView: React.FC<{
             <Text style={[st.chipText, badge.isOneShot && { color: PAPER.crimson }]} numberOfLines={1}>{badge.label}</Text>
           </View>
         </View>
-        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={st.what} />
+        <Text style={st.what}>{evolution.summary}</Text>
         {!exiting && hint && <Text style={st.hint}>{hint}</Text>}
       </Animated.View>
     </Animated.View>

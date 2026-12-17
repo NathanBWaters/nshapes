@@ -17,6 +17,7 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getPassive } from '@/adventure/data/passives';
+import { weaponSummary } from '@/adventure/data/weaponSummaries';
 import { STARTER_KITS } from '../data/encounters';
 import { SpireCrossfadeSwap } from './SpireMotion';
 
@@ -179,7 +180,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                   <WeaponArtIcon weaponId={w1.id} fallbackIcon={w1.icon} size={44} testID={`spire-starter-weapon-art-${w1.id}`} />
                   <View style={st.starterCopy}>
                     <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
-                    <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
+                    <Text style={st.starterDesc} numberOfLines={2}>{weaponSummary(w1)}</Text>
                   </View>
                 </View>
               )}

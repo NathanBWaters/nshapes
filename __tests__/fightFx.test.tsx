@@ -371,7 +371,7 @@ describe('the stage', () => {
   it('the cut-in names the single-weapon evolution, what it does and closes on a tap after the 220ms guard', () => {
     const [evo, onDone] = [WEAPON_EVOLUTIONS[0], jest.fn()];
     const view = render(<EvolutionCutIn evolutions={[{ evolution: evo, durationSec: 20 }]} weapons={[]} size={{ w: 375, h: 700 }} onDone={onDone} />);
-    expect([Boolean(view.getByText(evo.name)), Boolean(view.getByLabelText(evo.tagline.replace(/\{evo\}/g, 'EVO'))), Boolean(view.getByText('PERMANENT')), view.queryByText('20s ACTIVE')]).toEqual([true, true, true, null]);
+    expect([Boolean(view.getByText(evo.name)), Boolean(view.getByText(evo.summary)), Boolean(view.getByText('PERMANENT')), view.queryByText('20s ACTIVE')]).toEqual([true, true, true, null]);
     fireEvent.press(view.getByTestId('evolution-cutin'));
     act(() => { jest.advanceTimersByTime(200); });
     expect(onDone).not.toHaveBeenCalled();

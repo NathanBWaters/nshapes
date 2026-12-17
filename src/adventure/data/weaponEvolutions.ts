@@ -11,6 +11,7 @@ import type { Effect, FightCounterKey, Modifiers, Rule, SynergyAttrId, WeaponTri
 import type { EvoScalingSpec } from './evoScaling';
 import { SYNERGY_ATTR_META } from './synergy';
 import { EVO_COUNTER_PASS } from './evoCounterPass';
+import { EVOLUTION_SUMMARIES } from './weaponSummaries';
 
 const cap = (s: string): string =>
   s
@@ -246,6 +247,7 @@ interface EvoExtra {
   slotIndex?: 0 | 1 | 2;
   conditionText?: string;
   conditionShort?: string;
+  summary?: string;
   tagline?: string;
   shortVerb?: string;
   durationMs?: number;
@@ -293,6 +295,7 @@ const buildEvolutions = (groups: readonly (readonly [string, readonly EvoRow[]])
         weaponId,
         slotIndex: x.slotIndex ?? (idx as 0 | 1 | 2),
         name,
+        summary: x.summary ?? EVOLUTION_SUMMARIES[id] ?? x.tagline ?? ov?.tagline ?? '',
         tagline: x.tagline ?? ov?.tagline ?? '',
         shortVerb: x.shortVerb ?? ov?.shortVerb ?? '',
         icon,

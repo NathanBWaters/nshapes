@@ -135,7 +135,7 @@ const previewEvoState = (evo: WeaponEvolutionDef, mode: BeltEvoPreview): Evoluti
   weaponId: evo.weaponId, evolutionId: evo.id, evolutionName: evo.name, icon: evo.icon, accent: evo.accent,
   phase: mode === 'active' ? 'active' : mode === 'cooldown' ? 'cooldown' : 'charging',
   conditionShort: evolutionConditionShort(evo), conditionFull: evolutionConditionText(evo),
-  effectText: evolutionShortVerb(evo), progress: mode === 'progress' || mode === 'almost' ? 2 : 0, target: 3,
+  summary: evo.summary, effectText: evolutionShortVerb(evo), progress: mode === 'progress' || mode === 'almost' ? 2 : 0, target: 3,
   almostReady: mode === 'almost', activeRemainingMs: mode === 'active' ? evo.durationMs : 0,
   activeDurationMs: evo.durationMs, cooldownRemainingMs: mode === 'cooldown' ? 3000 : 0,
   triggersThisFight: mode === 'active' || mode === 'cooldown' ? 1 : 0,

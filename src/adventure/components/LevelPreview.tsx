@@ -373,7 +373,7 @@ const LoadoutFocusedWeaponSection: React.FC<{
         focusedIsEquipped={p.focusedIsEquipped} onToggleEquip={p.onToggleEquip} onSwapIntoSlot={p.onSwapIntoSlot} onReorderSlot={p.onReorderSlot} beltFullNoteTestId="preview-belt-full-note" />
       <Animated.View style={explainerAnimStyle}>
         <WeaponExplainer key={p.weapon.id} weapon={p.weapon} build={p.builds[p.weapon.id]} evolutionMode={p.evolutionsOn ? 'select' : 'none'}
-          showEvolutionsWhenClosed={p.showEvolutionsWhenClosed}
+          showEvolutionsWhenClosed={p.showEvolutionsWhenClosed ?? true}
           equippedEvolutionId={p.equippedEvolutionId} unlockedEvolutionIds={p.unlockedEvolutionIds} beltSynergyIds={p.beltSynergyIds} mirroredWeapon={p.mirroredWeapon}
           highlightBaseMatch={p.highlightBaseMatch} highlightedEvolutionIds={p.highlightedEvolutionIds} highlightedTriggerEvolutionIds={p.highlightedTriggerEvolutionIds} activeFilterAttrs={p.activeFilterAttrs}
           onPressSynergyTag={p.onPressSynergyTag} evolutionLabTier={p.evolutionLabTier} saveContext={p.saveContext} onSelectEvolution={p.onSelectEvolution}
@@ -1518,7 +1518,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 {singleFocusedWeapon && (
                   <LoadoutFocusedWeaponSection
                     weapon={singleFocusedWeapon} charms={charms} slots={slots} builds={builds} focusedSlotIdx={focusedSlotIdx} focusedIsEquipped={focusedIsEquipped}
-                    evolutionsOn={evolutionsOn} showEvolutionsWhenClosed={activeEvoTriggers.length > 0} equippedEvolutionId={focusedEquippedEvoId} unlockedEvolutionIds={focusedUnlockedEvoIds} beltSynergyIds={focusedBeltSynergyIds}
+                    evolutionsOn={evolutionsOn} showEvolutionsWhenClosed={evolutionsOn} equippedEvolutionId={focusedEquippedEvoId} unlockedEvolutionIds={focusedUnlockedEvoIds} beltSynergyIds={focusedBeltSynergyIds}
                     mirroredWeapon={singleFocusedWeapon.id === UNDERSTUDY_ID && focusedIsEquipped ? understudyTarget ?? undefined : undefined}
                     highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
                     highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}

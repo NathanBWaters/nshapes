@@ -245,6 +245,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                       weapon={w}
                       build={{ level: treasure.weaponOffer.level, tuning: {} }}
                       evolutionMode="preview"
+                      showEvolutionsWhenClosed
                       unlockedEvolutionIds={run.unlockedEvolutions}
                       allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                       evolutionUnlockContext="summit"

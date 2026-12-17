@@ -12,6 +12,7 @@ import { COSMETICS } from '@/rig/cosmetics';
 import { cosmeticAssetKey } from '@/rig/cosmeticUnlocks';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
+import { weaponSummary } from '@/adventure/data/weaponSummaries';
 import { BOUNTIES } from '@/adventure/data/bounties';
 import { PASSIVES } from '@/adventure/data/passives';
 import { MECHANICS } from '@/adventure/data/mechanics';
@@ -330,6 +331,45 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
       fireEvent.press(veteranView.getByTestId('weapon-explainer-toggle-flint-spark'));
       expect(veteranView.getByTestId('weapon-explainer-synergy-flint-spark')).toBeTruthy();
       veteranView.unmount();
+    });
+
+    it('shows unlocked evolutions by default in the LevelPreview Weapon Belt with 1-sentence summaries and expandable Details toggles', () => {
+      const [bpEvoA, bpEvoB] = evolutionsForWeapon('blast-powder');
+      const onSelectEvolution = jest.fn();
+      const save: AdventureSave = {
+        ...createMaxedSave(),
+        charms: ['blast-powder', 'flint-spark', 'mending-charm'],
+        equippedEvolutions: { 'blast-powder': bpEvoA.id },
+        unlockedWeaponEvolutions: [bpEvoA.id, bpEvoB.id],
+      };
+
+      const view = render(wrap(<LevelPreview level={getLevel('2-1')} save={save} onSelectEvolution={onSelectEvolution} {...prevCbs} />));
+      fireEvent.press(view.getByTestId('preview-tab-loadout'));
+
+      // Weapon summary is visible immediately (simple 1-sentence, zero math); exact description is behind Details
+      const bp = getArmoryWeapon('blast-powder', weaponBuilds(save))!;
+      expect(view.getByTestId('weapon-explainer-what-blast-powder').props.children).toBe(weaponSummary(bp));
+      expect(view.queryByTestId('weapon-explainer-exact-desc-blast-powder')).toBeNull();
+
+      // Evolutions are SHOWN BY DEFAULT in the Weapon Belt without needing to tap Details
+      expect(view.getByTestId('weapon-explainer-evo-selector-blast-powder')).toBeTruthy();
+      expect(view.getByTestId(`evo-summary-${bpEvoA.id}`).props.children).toBe(bpEvoA.summary);
+      expect(view.getByTestId(`evo-summary-${bpEvoB.id}`).props.children).toBe(bpEvoB.summary);
+      expect(view.queryByTestId(`evo-details-${bpEvoA.id}`)).toBeNull();
+
+      // Expanding Details on an evolution reveals exact numbers + synergy tags without switching active evolution
+      fireEvent.press(view.getByTestId(`evo-details-toggle-${bpEvoB.id}`));
+      expect(onSelectEvolution).not.toHaveBeenCalled();
+      expect(view.getByTestId(`evo-details-${bpEvoB.id}`)).toBeTruthy();
+
+      // Tapping the evolution card itself equips it
+      fireEvent.press(view.getByTestId(`evo-option-${bpEvoB.id}`));
+      expect(onSelectEvolution).toHaveBeenCalledWith('blast-powder', bpEvoB.id);
+
+      // Tapping Details on the weapon reveals the exact numeric description
+      fireEvent.press(view.getByTestId('weapon-explainer-toggle-blast-powder'));
+      expect(view.getByTestId('weapon-explainer-exact-desc-blast-powder').props.children).toBe(bp.description);
+      view.unmount();
     });
   });
 

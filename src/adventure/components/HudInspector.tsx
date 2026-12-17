@@ -78,6 +78,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const colorblind = useColorblind();
   const textScale = useTextScale();
   const { openEvoExplainer } = useEvoCounterExplainer();
+  const [expandedEvos, setExpandedEvos] = React.useState<Partial<Record<string, boolean>>>({});
   const { height: windowH } = useWindowDimensions();
   const modalMaxH = Math.max(220, Math.round((windowH - insets.top - insets.bottom) * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
@@ -262,6 +263,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                 {liveEvos.map(evo => {
                   const weapon = weaponById.get(evo.weaponId);
                   const d = resolveLiveEvoDisplay(evo, 'inspector');
+                  const evoDetailsOpen = Boolean(expandedEvos[evo.evolutionId]);
                   return (
                     <View key={evo.evolutionId} testID={`inspector-evo-${evo.weaponId}`} style={[st.passiveCard, d.isActive && st.passiveFocus, d.isAlmost && st.evoAlmostCard]}>
                       <View style={st.rowCenter}>
@@ -272,12 +274,32 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                       </View>
                       <Text style={metaStyle}>{weapon ? `${weapon.name} · ` : ''}{d.progressLine}</Text>
                       <View style={st.evoTrack}><View style={[st.evoTrackFill, { width: `${Math.round(d.ratio * 100)}%`, backgroundColor: d.barColor }]} /></View>
-                      <EvoRichText text={evo.effectText} evoCounter={run.evoCounter ?? 0} evoScaling={evo.evoScaling} fighter={run.fighter} style={cardTextStyle} />
-                      {d.isActive && d.isPermanent ? (
-                        <Text style={metaStyle}>Permanent · Stays active all fight{d.tier > 1 ? ` · Boosted ${d.tier - 1}×` : ''}</Text>
-                      ) : evo.triggersThisFight > 0 ? (
-                        <Text style={metaStyle}>Awakened {evo.triggersThisFight}× this fight</Text>
-                      ) : null}
+                      <Text style={cardTextStyle}>{evo.summary ?? evo.effectText}</Text>
+                      <View style={st.evoFooterRow}>
+                        <View style={FLEX_MIN}>
+                          {d.isActive && d.isPermanent ? (
+                            <Text style={metaStyle}>Permanent · Stays active all fight{d.tier > 1 ? ` · Boosted ${d.tier - 1}×` : ''}</Text>
+                          ) : evo.triggersThisFight > 0 ? (
+                            <Text style={metaStyle}>Awakened {evo.triggersThisFight}× this fight</Text>
+                          ) : null}
+                        </View>
+                        <TouchableOpacity
+                          testID={`inspector-evo-details-toggle-${evo.weaponId}`}
+                          onPress={() => setExpandedEvos(prev => ({ ...prev, [evo.evolutionId]: !prev[evo.evolutionId] }))}
+                          activeOpacity={0.78}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: evoDetailsOpen }}
+                          accessibilityLabel={`${evoDetailsOpen ? 'Hide' : 'Show'} details for ${evo.evolutionName}`}
+                          style={st.evoDetailsBtn}
+                        >
+                          <Text style={[st.evoDetailsBtnText, { fontSize: scaled11 }]}>{evoDetailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {evoDetailsOpen && (
+                        <View style={st.evoDetailsBox} testID={`inspector-evo-details-${evo.weaponId}`}>
+                          <EvoRichText text={evo.effectText} evoCounter={run.evoCounter ?? 0} evoScaling={evo.evoScaling} fighter={run.fighter} style={cardTextStyle} />
+                        </View>
+                      )}
                     </View>
                   );
                 })}
@@ -443,6 +465,10 @@ const st = StyleSheet.create({
   evoStatusCooldown: { backgroundColor: '#E5E7EB', color: '#4B5563' },
   evoTrack: { height: 5, borderRadius: 3, backgroundColor: 'rgba(18, 18, 18, 0.12)', overflow: 'hidden' },
   evoTrackFill: { height: '100%', borderRadius: 3 },
+  evoFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+  evoDetailsBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1, borderColor: '#CBB89A', flexShrink: 0 },
+  evoDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
+  evoDetailsBox: { backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 8, marginTop: 2 },
   goalRow: { ...ROW, gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 8 },
   goalMet: { backgroundColor: '#D4F4EE', borderColor: COLORS.tealSurface },
   goalMissed: { backgroundColor: '#FFF1F0', borderColor: COLORS.redSurface },

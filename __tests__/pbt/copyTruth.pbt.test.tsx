@@ -71,6 +71,7 @@ import {
   type WeaponBuild,
 } from '@/adventure/data/weaponStats';
 import { WEAPON_GUIDE, hasWeaponGuide, weaponGuide } from '@/adventure/data/weaponGuide';
+import { weaponSummary } from '@/adventure/data/weaponSummaries';
 import { hasWeaponRole, weaponRole } from '@/adventure/data/weaponRoles';
 import { NO_GROWTH, growthKey } from '@/adventure/data/weaponGrowth';
 import { WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
@@ -603,7 +604,9 @@ describe('PBT 2.0 Copy Truth — 1. All 69 Armory Weapons', () => {
         );
 
         const whatNode = view.getByTestId(`weapon-explainer-what-${wb.weaponId}`);
-        expect(collectRawText(whatNode.props.children)).toBe(built.description);
+        expect(collectRawText(whatNode.props.children)).toBe(weaponSummary(built));
+        const exactNode = view.getByTestId(`weapon-explainer-exact-desc-${wb.weaponId}`);
+        expect(collectRawText(exactNode.props.children)).toBe(built.description);
 
         const allText = collectAllText(view.toJSON());
         const joined = allText.join(' ');

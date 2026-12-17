@@ -40,6 +40,7 @@ import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import { getArmoryWeapon } from '../data/armory';
 import { hasWeaponGuide, weaponGuide } from '../data/weaponGuide';
+import { weaponSummary } from '../data/weaponSummaries';
 import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
@@ -211,8 +212,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [acting, setActing] = useState(false);
   const [exiting, setExiting] = useState(false);
+  useEffect(() => { setDetailsOpen(false); }, [i]);
   const [showFirstCosmeticGuide, setShowFirstCosmeticGuide] = useState(
     () => !save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun)
   );
@@ -703,10 +706,28 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                       {w && u && (
                         <>
                           {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Level {u.level}: {w.shortDescription}</Text>}
-                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{adventureText(w.description)}</Text>
-                          {!(u.kind === 'weapon' && u.firstWeapon) && (hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText) ? (
-                            <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
-                          ) : null}
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{weaponSummary(w)}</Text>
+                          <View style={st.detailsToggleRow}>
+                            <TouchableOpacity
+                              testID="unlock-weapon-details-toggle"
+                              onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
+                              activeOpacity={0.78}
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: detailsOpen }}
+                              accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} exact details for ${w.name}`}
+                              style={st.detailsBtn}
+                            >
+                              <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                            </TouchableOpacity>
+                          </View>
+                          {detailsOpen && (
+                            <View style={st.detailsBox} testID="unlock-weapon-details">
+                              <Text style={[st.rowBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.4) }]}>{adventureText(w.description)}</Text>
+                              {!(u.kind === 'weapon' && u.firstWeapon) && (hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText) ? (
+                                <Text style={[st.note, { fontSize: scaleText(12, textScale) }]}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
+                              ) : null}
+                            </View>
+                          )}
                           {u.kind === 'weapon' && u.level === undefined && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
                               <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>
@@ -756,7 +777,25 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                             </View>
                           </View>
                           <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Trigger: {evolutionConditionText(evo, colorblind)}</Text>
-                          <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]} />
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{evo.summary}</Text>
+                          <View style={st.detailsToggleRow}>
+                            <TouchableOpacity
+                              testID="unlock-evo-details-toggle"
+                              onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
+                              activeOpacity={0.78}
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: detailsOpen }}
+                              accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} exact details for ${evo.name}`}
+                              style={st.detailsBtn}
+                            >
+                              <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                            </TouchableOpacity>
+                          </View>
+                          {detailsOpen && (
+                            <View style={st.detailsBox} testID="unlock-evo-details">
+                              <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={[st.rowBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.4) }]} />
+                            </View>
+                          )}
                           {!evoWeaponOwned && evoWeapon && <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>Ready as soon as you unlock {evoWeapon.name} in your Armory!</Text>}
                           {u?.kind === 'evolution' && u.firstEvolution && evoMechanic && (
                             <View style={st.charmBox}>
@@ -872,6 +911,10 @@ const st = StyleSheet.create({
   rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 14.5, flexShrink: 1 },
   rowTag: { color: '#8C5D18', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   rowBody: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 13.5, lineHeight: 19, flexShrink: 1, fontWeight: '600' },
+  detailsToggleRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  detailsBtn: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#CBB89A' },
+  detailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
+  detailsBox: { backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 9, gap: 5 },
   note: { fontFamily: BODY_FONT, color: '#665240', fontSize: 12.5, lineHeight: 17, fontStyle: 'italic', flexShrink: 1 },
   bountyInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 7 },
   bountyInfoText: { flex: 1, flexShrink: 1, color: PAPER.ink, fontWeight: '700', fontSize: 12.5 },

@@ -58,7 +58,7 @@ export type WeaponEvolutionLifecycle = 'permanent' | 'one_shot' | 'timed';
 export type WeaponEvolutionPhase = 'charging' | 'active' | 'cooldown';
 
 export interface WeaponEvolutionDef {
-  id: string; weaponId: string; slotIndex: 0 | 1 | 2; name: string; tagline: string; shortVerb?: string;
+  id: string; weaponId: string; slotIndex: 0 | 1 | 2; name: string; summary: string; tagline: string; shortVerb?: string;
   icon: IconName; accent: string; condition: EvolutionCondition; conditionText: string; conditionShort?: string;
   durationMs: number; cooldownMs?: number; oneShot?: boolean; lifecycle?: WeaponEvolutionLifecycle;
   difficultyTier?: 1 | 2 | 3; isWorkhorse?: boolean;

@@ -28,6 +28,7 @@ import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
+import { EvoRichText } from '@/adventure/components/EvoRichText';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponUpgradeCelebration, WeaponUpgradePreviewStrip } from '@/adventure/components/WeaponUpgradeDelta';
 import FightReplay from '@/adventure/components/FightReplay';
@@ -132,6 +133,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [replayOpen, setReplayOpen] = useState(false);
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const [expandedEvoIds, setExpandedEvoIds] = useState<Partial<Record<string, boolean>>>({});
   const [selectedBreakdownPlayerId, setSelectedBreakdownPlayerId] = useState<string | null>(null);
 
   const claimSeqRef = useRef(0);
@@ -143,6 +145,7 @@ const SpireRewardScreen: React.FC<Props> = ({
     setInspectWeaponId(null);
     setSwapIdx(null);
     setConfirmSkip(false);
+    setExpandedEvoIds({});
     claimedWeaponNameRef.current = null;
     setClaimedUpgrade(null);
     setSelectedBreakdownPlayerId(null);
@@ -688,30 +691,51 @@ const SpireRewardScreen: React.FC<Props> = ({
                 {evolutionChoices.map(({ def, parentWeapon }, i) => {
                   const lifecycle = evolutionLifecycle(def);
                   const lifecycleLabel = lifecycle === 'one_shot' ? 'Burst' : 'Permanent';
+                  const isDetailsOpen = Boolean(expandedEvoIds[def.id]);
                   return (
-                    <SpireTactilePressable
-                      key={def.id}
-                      testID={`spire-evo-pick-${i}`}
-                      small
-                      onPress={() => { band.cue('levelUp'); setConfirmSkip(false); onClaimEvolution?.(def.id); }}
-                      style={st.evoCard}
-                    >
+                    <View key={def.id} style={st.evoCard}>
                       <View pointerEvents="none" style={st.evoCardStitch} />
-                      <View style={st.evoCardHead}>
-                        {parentWeapon ? (
-                          <WeaponArtIcon weaponId={parentWeapon.id} fallbackIcon={parentWeapon.icon} size={28} />
-                        ) : (
-                          <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
-                        )}
-                        <View style={spireUiStyles.flexMinZero}>
-                          <Text style={st.evoCardTitle} numberOfLines={1}>{def.name}</Text>
-                          <Text style={st.evoCardParent} numberOfLines={1}>{parentWeapon?.name ?? def.weaponId} · {lifecycleLabel}</Text>
+                      <SpireTactilePressable
+                        testID={`spire-evo-pick-${i}`}
+                        small
+                        onPress={() => { band.cue('levelUp'); setConfirmSkip(false); onClaimEvolution?.(def.id); }}
+                        style={st.evoCardBodyPress}
+                      >
+                        <View style={st.evoCardHead}>
+                          {parentWeapon ? (
+                            <WeaponArtIcon weaponId={parentWeapon.id} fallbackIcon={parentWeapon.icon} size={28} />
+                          ) : (
+                            <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
+                          )}
+                          <View style={spireUiStyles.flexMinZero}>
+                            <Text style={st.evoCardTitle} numberOfLines={1}>{def.name}</Text>
+                            <Text style={st.evoCardParent} numberOfLines={1}>{parentWeapon?.name ?? def.weaponId} · {lifecycleLabel}</Text>
+                          </View>
+                          <View style={st.awakenPill}><Text style={st.awakenPillText}>Awaken</Text></View>
                         </View>
-                        <View style={st.awakenPill}><Text style={st.awakenPillText}>Awaken</Text></View>
+                        <Text style={st.evoCardCond}>Trigger: {evolutionConditionText(def, colorblind)}</Text>
+                        <Text style={st.evoCardTagline}>{def.summary}</Text>
+                      </SpireTactilePressable>
+                      <View style={st.evoDetailsFooter}>
+                        <SpireTactilePressable
+                          testID={`spire-evo-details-toggle-${i}`}
+                          small
+                          onPress={() => { sfx('click'); setExpandedEvoIds(prev => ({ ...prev, [def.id]: !prev[def.id] })); }}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: isDetailsOpen }}
+                          accessibilityLabel={`${isDetailsOpen ? 'Hide' : 'Show'} details for ${def.name}`}
+                          style={st.evoDetailsBtn}
+                        >
+                          <Text style={st.evoDetailsBtnText}>{isDetailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                        </SpireTactilePressable>
                       </View>
-                      <Text style={st.evoCardCond}>Trigger: {evolutionConditionText(def, colorblind)}</Text>
-                      <Text style={st.evoCardTagline}>{def.tagline}</Text>
-                    </SpireTactilePressable>
+                      {isDetailsOpen && (
+                        <View style={st.evoDetailsBox} testID={`spire-evo-details-${i}`}>
+                          <Text style={st.evoDetailsLabel}>EXACT DETAILS</Text>
+                          <EvoRichText text={def.tagline} evoScaling={def.evoScaling} style={st.evoDetailsText} />
+                        </View>
+                      )}
+                    </View>
                   );
                 })}
                 {onSkipEvolution && (
@@ -780,7 +804,14 @@ const st = StyleSheet.create({
   pickBtnText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink },
   claimedStripText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.tealDark },
   evoSub: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
-  evoCard: { position: 'relative', backgroundColor: '#F4EEFB', borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#7C4DB3', borderBottomColor: '#5B328A', padding: 11, gap: 5, ...PAPER_SHADOW.sm },
+  evoCard: { position: 'relative', backgroundColor: '#F4EEFB', borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#7C4DB3', borderBottomColor: '#5B328A', padding: 11, gap: 6, ...PAPER_SHADOW.sm },
+  evoCardBodyPress: { gap: 5 },
+  evoDetailsFooter: { flexDirection: 'row', justifyContent: 'flex-end' },
+  evoDetailsBtn: { paddingHorizontal: 8, paddingVertical: 3.5, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1, borderColor: '#CBB89A' },
+  evoDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
+  evoDetailsBox: { backgroundColor: PAPER.cream, borderRadius: 9, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', paddingHorizontal: 9, paddingVertical: 7, gap: 3 },
+  evoDetailsLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
+  evoDetailsText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '600', color: PAPER.ink, lineHeight: 17 },
   evoCardStitch: { position: 'absolute', top: 3.5, right: 3.5, bottom: 3.5, left: 3.5, borderRadius: 8, borderWidth: 1.1, borderStyle: 'dashed', borderColor: 'rgba(109, 40, 217, 0.28)' },
   evoCardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   evoCardTitle: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },

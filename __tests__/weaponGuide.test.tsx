@@ -15,6 +15,7 @@ import { describeLines, fightSummary, gearStatText, gearStats, weaponOfLine } fr
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
 import { WEAPON_GUIDE, WEAPON_KINDS, hasWeaponGuide, ownerOfEvent, weaponGuide } from '@/adventure/data/weaponGuide';
+import { EVOLUTION_SUMMARIES, WEAPON_SUMMARIES, weaponSummary } from '@/adventure/data/weaponSummaries';
 import { hasWeaponRole } from '@/adventure/data/weaponRoles';
 import { hasWeaponVoice } from '@/audio/voices';
 import { createMaxedSave, weaponBuilds } from '@/adventure/progress';
@@ -62,6 +63,26 @@ describe('the weapon guide covers every weapon', () => {
     }
   });
 
+  it('every Armory weapon and every Evolution has a Grandma-clear 1-sentence zero-number summary (Fighter Gold Standard)', () => {
+    const BANNED_RE = /\b(sets?|dmg|mult|perm|evo|hp|overheal|trio|compound|compounding|ascend|diffCount|diff-shape|1-shot)\b|Slot Power|Card Power|Overshield|\{evo\}/i;
+    const assertGoldStandard = (kind: string, id: string, summary: string | undefined) => {
+      expect({ kind, id, defined: Boolean(summary && summary.trim().length >= 25) }).toEqual({ kind, id, defined: true });
+      const t = summary!.trim();
+      expect({ kind, id, summary: t, hasDigits: /\d/.test(t) }).toEqual({ kind, id, summary: t, hasDigits: false });
+      expect({ kind, id, summary: t, hasMath: /[+×%<>=≤≥^]/.test(t) }).toEqual({ kind, id, summary: t, hasMath: false });
+      const ends = t.match(/[.!?]/g) ?? [];
+      expect({ kind, id, summary: t, sentenceEnds: ends.length }).toEqual({ kind, id, summary: t, sentenceEnds: 1 });
+      expect({ kind, id, summary: t, lenOk: t.length <= 135 }).toEqual({ kind, id, summary: t, lenOk: true });
+      expect({ kind, id, summary: t, banned: t.match(BANNED_RE)?.[0] ?? null }).toEqual({ kind, id, summary: t, banned: null });
+    };
+
+    for (const id of armory) assertGoldStandard('weapon', id, WEAPON_SUMMARIES[id]);
+    expect(Object.keys(WEAPON_SUMMARIES).sort()).toEqual([...armory].sort());
+
+    for (const evo of WEAPON_EVOLUTIONS) assertGoldStandard('evolution', evo.id, evo.summary);
+    expect(Object.keys(EVOLUTION_SUMMARIES).sort()).toEqual(WEAPON_EVOLUTIONS.map(e => e.id).sort());
+  });
+
   it('every guide row belongs to a real weapon', () => {
     for (const id of Object.keys(WEAPON_GUIDE)) expect({ id, real: getArmoryWeapon(id) !== undefined }).toEqual({ id, real: true });
   });
@@ -101,13 +122,15 @@ describe('the explainer card', () => {
     for (const id of armory) {
       const w = getArmoryWeapon(id, weaponBuilds(save))!;
       const view = render(<WeaponExplainer weapon={w} build={weaponBuilds(save)[id]} allEvolutionsUnlocked />);
-      expect(view.getByTestId(`weapon-explainer-what-${id}`).props.children).toBe(w.description);
-      // Closed state stays slim: synergy chips are tucked inside Details unless filtering.
+      expect(view.getByTestId(`weapon-explainer-what-${id}`).props.children).toBe(weaponSummary(w));
+      // Closed state stays slim: exact numbers & synergy chips are tucked inside Details unless filtering.
+      expect(view.queryByTestId(`weapon-explainer-exact-desc-${id}`)).toBeNull();
       expect(view.queryByTestId(`weapon-explainer-synergy-${id}`)).toBeNull();
       expect(view.getByTestId(`weapon-explainer-evo-summary-${id}`)).toBeTruthy();
       expect(view.queryByTestId(`weapon-explainer-more-${id}`)).toBeNull();
       fireEvent.press(view.getByTestId(`weapon-explainer-toggle-${id}`));
       expect(view.getByTestId(`weapon-explainer-more-${id}`)).toBeTruthy();
+      expect(view.getByTestId(`weapon-explainer-exact-desc-${id}`).props.children).toBe(w.description);
       expect(view.getByTestId(`weapon-explainer-synergy-${id}`)).toBeTruthy();
       expect(view.getByText(weaponGuide(id).tip, { exact: false })).toBeTruthy();
       view.unmount();
@@ -234,9 +257,7 @@ describe('the explainer card', () => {
       />
     );
 
-    const desc = String(replayView.getByTestId('weapon-explainer-what-thorn-bush').props.children);
-    expect(desc).toContain('+44 base damage');
-    expect(desc).not.toContain('+74 base damage');
+    expect(String(replayView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toBe(weaponSummary(grownThornBush));
     expect(replayView.getByTestId('weapon-explainer-scaling-thorn-bush')).toBeTruthy();
     expect(replayView.getByText(/Every 2 Thorns cleared in time: Thorn clears deal \+6 more damage and all matches hit 20% harder/i)).toBeTruthy();
     expect(replayView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
@@ -244,6 +265,10 @@ describe('the explainer card', () => {
     );
     expect(replayView.getByText('THIS MATCH')).toBeTruthy();
     expect(replayView.queryByText('THIS FIGHT')).toBeNull();
+    fireEvent.press(replayView.getByTestId('weapon-explainer-toggle-thorn-bush'));
+    const desc = String(replayView.getByTestId('weapon-explainer-exact-desc-thorn-bush').props.children);
+    expect(desc).toContain('+44 base damage');
+    expect(desc).not.toContain('+74 base damage');
     replayView.unmount();
 
     // Mid-fight 3 stacks (uncapped pure 1.20^3 = 1.73×)
@@ -255,10 +280,11 @@ describe('the explainer card', () => {
         defaultOpen={false}
       />
     );
-    expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+44 base damage');
     expect(liveView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
       'Now: 3 times (+18 Thorn damage · Matches hit 1.73× harder)'
     );
+    fireEvent.press(liveView.getByTestId('weapon-explainer-toggle-thorn-bush'));
+    expect(String(liveView.getByTestId('weapon-explainer-exact-desc-thorn-bush').props.children)).toContain('+44 base damage');
     liveView.unmount();
   });
 });
