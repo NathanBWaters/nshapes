@@ -239,7 +239,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('damage-source-more-bonus:parry')).not.toHaveTextContent(/Evolution progress tick/i);
 
     const rowChecks: [number, string, RegExp | string][] = [
-      [3, 'bonus:surge', /45 seconds.*15 seconds.*\+1 Trait.*×2/], [4, 'bonus:rainbow', /all 3 cards have different colors/],
+      [3, 'bonus:surge', /45 seconds.*22 seconds.*\+1 Trait.*×5/], [4, 'bonus:rainbow', /all 3 cards have different colors/],
       [5, 'bonus:purity', /Escalating across variety tiers/], [6, 'bonus:traps', /Time Bombs or Snares/],
       [7, 'passive:scrappy', PASSIVES.scrappy.text], [8, 'upgrade:heavy_hitter', /\+2.*base damage|\+1 damage/i],
       [9, 'set:cards', /Core damage from every valid 3-card Set/], [10, 'set:card_bonus', /Power cards.*Holo cards.*War Drum boosts/],

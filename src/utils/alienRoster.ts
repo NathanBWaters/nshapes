@@ -223,7 +223,7 @@ const ROSTER_ROWS: readonly RosterRow[] = [
   ["dj-ram-toaster", "Charging Boar", "DJ Ram-Toaster", "World 3 Boss · Chrome Stampede Overlord", 3, "3-10", "viking_helm,toaster_chest_plate,hot_potato_wand",
     "Stand still for 35 seconds and my Turbo-Toaster turns you into cosmic toast!", "B"],
   ["wave-surfer-vex", "Snow Hare", "Wave-Surfer Vex", "4-Trait Surge Cryo-Psychic", 4, "4-1", "combo_meter_visor,holo_card_cape",
-    "Catch my ×2 Trait Surge wave! Bet your deck can’t surf this peak!"],
+    "Catch my ×5 Trait Surge wave! Bet your deck can’t surf this peak!"],
   ["hyper-buzz", "Swift Bee", "Hyper-Buzz", "Supersonic Overclocked Brain-Drone", 4, "4-2", "mirror_shard_monocle,speed_goggles_helm",
     "Bzzz-FAST! Clock’s overclocked +20%—keep up with my Mirror echoes!"],
   ["slam-cortex", "Raging Bear", "Slam-Cortex", "Elite Heavy-Slam Psychic Jock", 4, "4-2E", "gravity_dumbbell_prop",

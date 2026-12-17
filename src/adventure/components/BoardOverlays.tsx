@@ -200,7 +200,7 @@ export const SurgeGlow = React.memo(function SurgeGlow({ active, effects = true 
 });
 
 export const SurgeBar = React.memo(function SurgeBar({
-  surge, active, nextTrait, stepMultiplier = 2, compact = false, effects = true,
+  surge, active, nextTrait, stepMultiplier = 5, compact = false, effects = true,
 }: {
   surge: NonNullable<RunState['surge']>; active: boolean; nextTrait?: AttributeName | null; stepMultiplier?: number; compact?: boolean; effects?: boolean;
 }) {

@@ -90,7 +90,7 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
     for (const finaleId of FINALE_LEVEL_IDS) {
       expect(getLevel(finaleId).rules.timer).toBeGreaterThanOrEqual(160);
       expect(getLevel(finaleId).rules.timer).toBeLessThanOrEqual(220);
-      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(120_000);
+      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(80_000);
     }
     for (const l of LEVELS) {
       if (Number(l.id.split('-')[0]) >= 2 && !l.isBoss && typeof l.rules.timer === 'number') {

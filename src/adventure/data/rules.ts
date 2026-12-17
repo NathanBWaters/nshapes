@@ -42,16 +42,17 @@ export const BASE_RULES = {
 /**
  * Generalized Trait Surge (expanding Shading Surge).
  * Temporarily unlocks an extra inactive board trait (`DimensionProfile.surge.trait`,
- * defaulting to `'shading'` when inactive else the next inactive trait) for a short
- * high-stakes window. Adding +1 effective trait automatically delivers the pure
- * trait-step jump (×2) via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
- * so there is ZERO double-dipping!
+ * defaulting to `'shading'` when inactive else the next inactive trait) for a generous
+ * high-stakes window (22s default, 20–22s on 4D Surges so humans can spot 1–2 manual 4D Sets).
+ * Adding +1 effective trait automatically delivers the pure convex trait-step jump
+ * (×2 → ×2.5 → ×5 → ×6) via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus`
+ * stays `0` so there is ZERO double-dipping!
  */
 export const SURGE_RULES = {
   /** Calm phase duration (ms) between surges */
   calmMs: 45000,
   /** Active surge phase duration (ms) */
-  surgeMs: 15000,
+  surgeMs: 22000,
   /** Extra multiplier on top of the pure +1 trait step jump (1 = no double-dip) */
   multiplier: 1,
   /** Extra flat base damage during a surge (0 = no double-dip) */

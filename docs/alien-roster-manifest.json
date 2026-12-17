@@ -6115,7 +6115,7 @@
       "secondaryColor": "#334155",
       "hover": true,
       "isBoss": false,
-      "taunt": "Catch my ×2 Trait Surge wave! Bet your deck can’t surf this peak!",
+      "taunt": "Catch my ×5 Trait Surge wave! Bet your deck can’t surf this peak!",
       "parrySummary": "Glacier Slam ({\"kind\":\"exact_diff\",\"count\":2})",
       "mechanicVisualCue": "surfing a glittering neon 4D Shading Surge wave while flashing a glowing ×3 multiplier scouter reticle and 2-Traits-Diff hologram (telegraphing 4-1 Surge Stack + Glacier Slam 2-Traits-Diff counter)",
       "primaryWeaponId": "encore-mask",

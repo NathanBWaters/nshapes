@@ -280,7 +280,7 @@ describe('the engine says where things happened', () => {
     const cards = [...set, ...collateral];
     const next = runReducer(s, { type: 'MATCH', cards, rewards: cards.map(c => ({ cardId: c.id, points: 1 })), effects: noFx({ explosiveCards: collateral }) });
     const [blast] = eventsOf(next, 'blast');
-    expect([blast.amount, blast.slots, blast.cards, s.foeHp - next.foeHp]).toEqual([16, collateral.map(c => s.board.findIndex(b => b.id === c.id)), collateral, (eventsOf(next, 'hit')[0].amount ?? 0) + (blast.amount ?? 0)]);
+    expect([blast.amount, blast.slots, blast.cards, s.foeHp - next.foeHp]).toEqual([20, collateral.map(c => s.board.findIndex(b => b.id === c.id)), collateral, (eventsOf(next, 'hit')[0].amount ?? 0) + (blast.amount ?? 0)]);
   });
 
   it('a blast from a rule names the cards it destroyed and the damage it dealt', () => {

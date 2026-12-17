@@ -7,6 +7,7 @@ import { resolveLegacyWeapon } from '../data/armory';
 import { LEVELS } from '../data/levels';
 import { roleLabel, WEAPON_ROLES, weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { BOTS, type BotProfile } from '../engine/bot';
+import { FOURTH_TRAIT_SCAN_RATIO } from '../engine/botProfiles';
 import type { RecordedAction } from '../engine/replay';
 import { mdTable, pct, signed } from './md';
 import { clamp, invNormalCdf, mean, pushMap, quantile, roundN, sampleStdDev } from './stats';
@@ -322,10 +323,13 @@ export const calibrateBotFromPostHog = (
     };
   });
 
-  const regBuckets = byTraitCount.filter(b => b.fights >= 3 && b.fightMedianFindSec > 0);
+  const regBuckets = byTraitCount.filter(b => b.traits <= 3 && b.fights >= 3 && b.fightMedianFindSec > 0);
   let baseReactionSec = 0.8, secondsPerAttribute = BOTS.average.secondsPerAttribute;
   let regressionMethod: 'linear' | 'floor-anchor' | 'default' = 'default';
-  const anchorBucket = byTraitCount.length ? [...byTraitCount].sort((a, b) => b.fights - a.fights)[0] : null;
+  const anchorCandidates = byTraitCount.filter(b => b.traits <= 3);
+  const anchorBucket = (anchorCandidates.length ? anchorCandidates : byTraitCount).length
+    ? [...(anchorCandidates.length ? anchorCandidates : byTraitCount)].sort((a, b) => b.fights - a.fights)[0]
+    : null;
   const timedAnchor = anchorBucket ? pacePool.filter(f => f.traits === anchorBucket.traits) : [];
   const timedMeds = timedAnchor.length >= minTimedFights
     ? timedAnchor.map(fightMedianMs).filter((x): x is number => x !== null && x > 0 && x <= maxInterSetMs).map(ms => ms / 1000) : [];
@@ -355,7 +359,15 @@ export const calibrateBotFromPostHog = (
   }
 
   const missingHighTraits = [4, 5].filter(t => (byTraitsMap.get(t)?.fights.length ?? 0) < 3);
-  const highTraitSecondsPerAttribute = missingHighTraits.length ? roundN(Math.max(secondsPerAttribute * 1.35, 1.55), 3) : undefined;
+  const think3Sec = baseReactionSec + secondsPerAttribute * 3;
+  const bucket4 = byTraitCount.find(b => b.traits === 4 && b.fights >= 3 && b.fightMedianFindSec > 0);
+  const convex4ExtraSec = Math.max(think3Sec * (FOURTH_TRAIT_SCAN_RATIO - 1), secondsPerAttribute * 6.5, 7.2);
+  const highTraitSecondsPerAttribute =
+    bucket4 !== undefined
+      ? roundN(Math.max(convex4ExtraSec, bucket4.fightMedianFindSec - think3Sec), 3)
+      : missingHighTraits.length
+        ? roundN(convex4ExtraSec, 3)
+        : undefined;
 
   // 4. Lognormal findTimeSigma (recording residuals -> order-statistic fallback)
   const traitLogMeans = new Map(byTraitCount.filter(b => b.sets > 0).map(b => [b.traits, b.lognormalMu]));

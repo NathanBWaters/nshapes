@@ -140,14 +140,16 @@ import {
   applyChallengeModifiersToLevel,
   defaultLockedValue,
   dimensionLabel,
-  dimensionMultiplier,
+  dimensionMultiplierFor,
   dimensionStepMultiplier,
   effectiveDimensions,
   initDimensionState,
   isPermanentlyUnlockedTrait,
+  matchDimensionTier,
   resetDimensionForWave,
   resolveStartingAttributes,
   tickDimension,
+  traitCountLabel,
 } from './dimensions';
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import {
@@ -1441,32 +1443,37 @@ const applyMatch = (
   multItems.push(...newPassives.multItems, ...tricks.multItems);
 
   const effDim = effectiveDimensions(d);
-  const dimMult = dimensionMultiplier(d);
-  if (dimMult > 1) {
-    const dimLbl = dimensionLabel(d);
+  const scoreDim = matchDimensionTier(d, hinted);
+  const dimMult = dimensionMultiplierFor(scoreDim);
+  if (dimMult > 1 || (hinted && effDim > 1)) {
+    const dimLbl = hinted && effDim > 1 ? `${dimensionLabel(d)} (Hinted)` : dimensionLabel(d);
     const simpCount = activeSimplifiedTraits(d).length;
     const stormAdded = d.passive.stormTier > 0 ? d.passive.stormAddedAttrs : [];
     const surgeAttr = d.surge?.active ? (d.surge.surgeTrait ?? d.dimension?.surgeTrait ?? null) : null;
-    const dimNote = d.surge?.active
-      ? `Trait Surge +1 trait (×${dimensionStepMultiplier(
-          surgeAttr ? effectiveDimensions({ attributes: d.attributes.filter(a => a !== surgeAttr), simplified: d.simplified }) : Math.max(1, effDim - 1),
-          effDim
-        )})`
-      : stormAdded.length > 0
-        ? `Voltaic Storm +${stormAdded.length} ${stormAdded.length === 1 ? 'trait' : 'traits'} (×${dimensionStepMultiplier(
-            effectiveDimensions({ attributes: d.attributes.filter(a => !stormAdded.includes(a)), simplified: d.simplified }),
+    const dimNote = hinted && effDim > 1
+      ? `Hinted match scores 1 trait tier lower (${traitCountLabel(scoreDim)} = ×${dimMult.toLocaleString()} vs manual ×${dimensionMultiplierFor(effDim).toLocaleString()})`
+      : d.surge?.active
+        ? `Trait Surge +1 trait (×${dimensionStepMultiplier(
+            surgeAttr ? effectiveDimensions({ attributes: d.attributes.filter(a => a !== surgeAttr), simplified: d.simplified }) : Math.max(1, effDim - 1),
             effDim
           )})`
-        : simpCount > 0
-          ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (÷${dimensionStepMultiplier(effDim, Math.max(1, d.attributes.length))})`
-          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 per trait)`;
-    multItems.unshift({
-      label: dimLbl,
-      amount: dimMult,
-      note: dimNote,
-      sourceRef: 'bonus:dimension',
-      scalingTier: 'base',
-    });
+        : stormAdded.length > 0
+          ? `Voltaic Storm +${stormAdded.length} ${stormAdded.length === 1 ? 'trait' : 'traits'} (×${dimensionStepMultiplier(
+              effectiveDimensions({ attributes: d.attributes.filter(a => !stormAdded.includes(a)), simplified: d.simplified }),
+              effDim
+            )})`
+          : simpCount > 0
+            ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (full ×${dimMult.toLocaleString()} kept)`
+            : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 · ×2.5 · ×5 · ×6 scaling)`;
+    if (dimMult > 1) {
+      multItems.unshift({
+        label: dimLbl,
+        amount: dimMult,
+        note: dimNote,
+        sourceRef: 'bonus:dimension',
+        scalingTier: 'base',
+      });
+    }
   }
 
   const compoundingTotal =

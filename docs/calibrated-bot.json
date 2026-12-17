@@ -22,7 +22,7 @@
     "name": "calibrated_human",
     "secondsPerAttribute": 1.067,
     "baseReactionSec": 0.8,
-    "highTraitSecondsPerAttribute": 1.55,
+    "highTraitSecondsPerAttribute": 7.2,
     "findTimeSigma": 0.729,
     "maxPaceMultiplier": 5,
     "mistakeRate": 0.0743,

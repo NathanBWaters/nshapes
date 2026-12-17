@@ -208,7 +208,7 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
     const purgeHit = after.events.find(e => e.type === 'hit' && e.text === 'Purge Marks!');
     expect(purgeHit).toBeDefined();
     expect(purgeHit!.slots).toHaveLength(7);
-    expect(purgeHit!.amount).toBe(95 * 4);
+    expect(purgeHit!.amount).toBe(95 * 5);
     expect(after.board[3].marked).toBe(false);
     expect(after.board[4].magnet).toBe(false);
     expect(after.board[5].bounty).toBeUndefined();

@@ -79,7 +79,7 @@ describe('Top-100 Combat Engine & Fighter Passive Bugfix Regressions', () => {
       features: ['hearts', 'gear'],
       seed: 11,
     });
-    expect([effectiveDimensions(s0), dimensionMultiplier(s0)]).toEqual([3, 4]);
+    expect([effectiveDimensions(s0), dimensionMultiplier(s0)]).toEqual([3, 5]);
 
     const s1: RunState = { ...s0, simplified: { attribute: 'number', value: 1, remainingMs: 10_000 } };
     const s2: RunState = {
@@ -91,8 +91,8 @@ describe('Top-100 Combat Engine & Fighter Passive Bugfix Regressions', () => {
         also: { attribute: 'shape', value: 'oval' },
       },
     };
-    expect([effectiveDimensions(s1), dimensionMultiplier(s1)]).toEqual([3, 4]);
-    expect([effectiveDimensions(s2), dimensionMultiplier(s2)]).toEqual([3, 4]);
+    expect([effectiveDimensions(s1), dimensionMultiplier(s1)]).toEqual([3, 5]);
+    expect([effectiveDimensions(s2), dimensionMultiplier(s2)]).toEqual([3, 5]);
     expect(getArmoryWeapon('clarity-lens')?.description).toContain('keeping your full trait multiplier');
   });
 
@@ -262,9 +262,9 @@ describe('Top-100 Combat Engine & Fighter Passive Bugfix Regressions', () => {
     expect(s.surge).toBeNull();
   });
 
-  it('[#42] EXTRA_TRAIT_HP_SCALE exceeds the ×2 per-trait damage jump so +1 Extra Trait is genuinely harder per match', () => {
+  it('[#42] EXTRA_TRAIT_HP_SCALE exceeds the base per-trait jump so +1 Extra Trait is genuinely harder per match', () => {
     expect(EXTRA_TRAIT_HP_SCALE).toBeGreaterThan(2);
-    expect(EXTRA_TRAIT_HP_SCALE).toBe(2.5);
+    expect(EXTRA_TRAIT_HP_SCALE).toBe(3);
   });
 
   it('[#43/#44/#45] Locked color/shape counters are rejected, opening steps telegraph Timing Parry, maxFairnessStalls is capped, and Perfect Parry anchors to final window', () => {

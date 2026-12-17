@@ -1425,10 +1425,13 @@ describe('PBT 2.0 Copy Truth — 3. Fighters & Core Passives', () => {
       for (const pid of f.passives) {
         collectRuntimeNumbers(PASSIVE_TUNING[pid], fighterTuningNums);
       }
-      // Also add canonical card/trait constants referenced in blurbs (Power card +5, Peak Harmony 4, and ×2/trait jumps: +1 trait = ×2, +2 traits = ×4)
+      // Also add canonical card/trait constants referenced in blurbs (Power card +5, Peak Harmony 4, and convex trait jumps: +1 trait = up to ×5, +2 traits = up to ×30)
       fighterTuningNums.add(5);
       fighterTuningNums.add(2);
+      fighterTuningNums.add(2.5);
       fighterTuningNums.add(4);
+      fighterTuningNums.add(6);
+      fighterTuningNums.add(30);
       for (const mm of extractMultipliers(f.blurb)) {
         if (!approxIn(fighterTuningNums, mm.val, 0.01)) {
           violations.push(`[fighter:${f.name}] blurb claims ${mm.raw} not in PASSIVE_TUNING`);

@@ -200,8 +200,8 @@ describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
     expect(after1.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
     expect(after1.events.filter(e => e.text === 'Tightrope').length).toBeGreaterThanOrEqual(2);
     const bd = buildBalatroBreakdown(after1.lastSetIgnition!);
-    expect(bd.finalBonus).toBeGreaterThanOrEqual(23 * 4);
-    expect(bd.finalBonus).toBeLessThan(40 * 4);
+    expect(bd.finalBonus).toBeGreaterThanOrEqual(23 * 5);
+    expect(bd.finalBonus).toBeLessThan(40 * 5);
 
     const prime = { ...withWeapons(startV2Fight([], {}, { fighter: 'Sly Fox', seed: 31 }), relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'nextSetMultiplier', times: 2 }, { do: 'autoSet' }], callout: 'PrimeThenEcho!' }])), board: cleanBoard() };
     const afterPrime = matchAndReplace(prime, prime.board.slice(0, 3));

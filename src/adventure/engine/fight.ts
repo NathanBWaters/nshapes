@@ -54,8 +54,8 @@ import { buildDeck, deckCopies, kindOf, mergeRefillBias, MIN_BOARD, sculptRefill
 import {
   activeLocksOf,
   defaultLockedValue,
-  dimensionMultiplier,
   isParryCounterPossible,
+  matchDimensionMultiplier,
   type ParryAvailabilityContext,
 } from './dimensions';
 import { ensureTutorialPatternOnBoard, tutorialHpFloor } from './openingTutorial';
@@ -2952,7 +2952,7 @@ export interface DealDamageOptions {
 }
 
 export const dealDamage = (d: Draft, amount: number, opts?: DealDamageOptions): number => {
-  const dimScale = opts?.raw || opts?.alreadyDimensionScaled ? 1 : dimensionMultiplier(d);
+  const dimScale = opts?.raw || opts?.alreadyDimensionScaled ? 1 : matchDimensionMultiplier(d, Boolean(d._setCtx?.hinted));
   const dmg = Math.max(0, Math.round(amount * dimScale));
   if (d.level.rules.sandbox) {
     d.totalDamage += dmg;

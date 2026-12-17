@@ -82,16 +82,16 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
     ],
   },
   'bonus:dimension': {
-    title: 'Active Traits Bonus', icon: 'lorc/cubes', categoryLabel: 'TRAITS', categoryColor: C.dimension, subtitle: '×2 Per Trait',
-    what: 'Each extra card trait doubles ALL your damage (×2 per trait): 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×4, 4 Traits = ×8, and 5 Traits = ×16.',
+    title: 'Active Traits Bonus', icon: 'lorc/cubes', categoryLabel: 'TRAITS', categoryColor: C.dimension, subtitle: '×2 · ×2.5 · ×5 · ×6 Per Trait',
+    what: 'Each added card trait ramps up ALL your damage: 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×5, 4 Traits = ×25, and 5 Traits = ×150.',
     details: [
       tip(C.dimension, 'Enemies begin with fewer active traits and unlock more over time, after enough moves, or early when you clear a Fast-Track goal.', 'Escalation', 'delapouite/upgrade'),
-      tip(C.surge, 'Clarity Lens simplifies a trait for easier matching while keeping your full trait multiplier, while Trait Surge and Voltaic Storm add an extra trait for an instant ×2 jump.', 'Clarity, Surge & Storm', 'lorc/spectacle-lenses'),
+      tip(C.surge, 'Clarity Lens simplifies a trait while keeping your full trait multiplier. Trait Surge and Voltaic Storm add +1 trait (×5 on the 4th trait!), while Hinted matches score 1 trait tier lower.', 'Clarity, Surge & Hints', 'lorc/spectacle-lenses'),
     ],
   },
   'bonus:surge': {
     title: 'Trait Surge', icon: 'lorc/power-lightning', categoryLabel: 'SURGE', categoryColor: C.surge, subtitle: 'Combat Mechanic',
-    what: `Every ${CALM_SEC} seconds, Trait Surge temporarily unlocks an extra card trait (such as Shading, Number, Shape, or Color) for ${SURGE_SEC} seconds — adding +1 Trait for a pure ×2 damage jump!`,
+    what: `Every ${CALM_SEC} seconds, Trait Surge temporarily unlocks an extra card trait (such as Shading, Number, Shape, or Color) for ${SURGE_SEC} seconds — adding +1 Trait for up to a ×5 damage jump on the 4th trait!`,
     details: [tip(C.surge, `Watch for the ${WARN_SEC}-second heads-up warning. Stack a Rainbow Set, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that extra-trait burst even further.`, 'How to play it')],
   },
   'bonus:rainbow': {

@@ -277,6 +277,7 @@ export const DEFAULT_CALIBRATED_HUMAN_BOT: BotProfile = {
   name: 'calibrated_human',
   secondsPerAttribute: 1.067,
   baseReactionSec: 0.8,
+  highTraitSecondsPerAttribute: 7.2,
   findTimeSigma: 0.747,
   maxPaceMultiplier: 5.0,
   mistakeRate: 0.0644,

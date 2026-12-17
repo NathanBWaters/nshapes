@@ -137,7 +137,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["zoomies-sprint", "Debris Yard", "Clock ticks 25% faster and Junk cards drop every 3 matches — clear them with Corgi’s Zoomies!", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.25, dudsEvery: 3 } }],
   ],
   "2-8B": [
-    ["heavy-slam", "Last Stand Haymaker", "Deal 550+ damage in one match", { kind: "bigHit", n: 550 }, { stars: 2 }],
+    ["heavy-slam", "Last Stand Haymaker", "Deal 700+ damage in one match", { kind: "bigHit", n: 700 }, { stars: 2 }],
     ["no-safety-net", "No Safety Net", "Healing & Overshields are OFF and Ram-Grudge attacks 20% faster — earn Last Stand the hard way!", undefined, { stars: 2, mode: "toggle", modifier: { noHealing: true, parrySpeedBonusPct: 0.2 } }],
   ],
   "2-9P": [
@@ -155,7 +155,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["duo-belt", "Duo Belt", "Fight with only your first 2 Weapon Belt slots active", undefined, { stars: 3, mode: "toggle", modifier: { maxWeapons: 2 } }],
   ],
   "3-3": [
-    ["haymaker", "Deck Haymaker", "Deal 3,500+ damage in a single match", { kind: "bigHit", n: 3500 }, { stars: 2 }],
+    ["haymaker", "Deck Haymaker", "Deal 3,000+ damage in a single match", { kind: "bigHit", n: 3000 }, { stars: 2 }],
     ["sticky-mess", "Piñata Smasher", "Break 4 Sticky or Piñata cards (try Piñata!)", { kind: "stickyBroken", n: 4 }, { stars: 2, synergyHint: "sticky" }],
     ["fifth-trait", "Fifth Trait", "Add +1 Extra Trait all fight — unlocks 5th Trait (Card Background Color)!", undefined, { stars: 3, mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
@@ -170,7 +170,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["cramped-bulkhead", "Cramped Bulkhead", "Fight on a capped 12-card table (Field Stone can’t widen it) and Dam-Bot Chomp attacks 15% faster", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, parrySpeedBonusPct: 0.15 } }],
   ],
   "3-6": [
-    ["high-roller", "High Roller", "Deal 2,500+ damage in one match", { kind: "bigHit", n: 2500 }, { stars: 2 }],
+    ["high-roller", "High Roller", "Deal 8,000+ damage in one match", { kind: "bigHit", n: 8000 }, { stars: 2 }],
     ["pyro-wheel", "Pyro Wheel", "Burn 8 cards in one fight (try Flint Spark!)", { kind: "cardsBurned", n: 8 }, { stars: 3, synergyHint: "burn" }],
     ["all-in-one-heart", "No Safety Net", "Max 2 Hearts and all Healing & Overshields are OFF!", undefined, { stars: 3, mode: "toggle", modifier: { heartsCap: 2, noHealing: true } }],
   ],
@@ -221,12 +221,12 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["overclocked", "Hyper Clock", "Battle clock ticks 35% faster on top of Hyper-Buzz’s haste and Hints are OFF", undefined, { stars: 4, mode: "toggle", modifier: { clockSpeedMult: 1.35, noHints: true } }],
   ],
   "4-3": [
-    ["overkill-orbit", "Orbital Overkill", "Finish Orbit-Vulture with 1,200+ Overkill damage", { kind: "maxOverkill", n: 1200 }, { stars: 2, synergyHint: "destruction" }],
+    ["overkill-orbit", "Orbital Overkill", "Finish Orbit-Vulture with 2,500+ Overkill damage", { kind: "maxOverkill", n: 2500 }, { stars: 2, synergyHint: "destruction" }],
     ["laser-barrage", "Orbital Lasers", "Trigger 6 Lasers (try Prismatic Ray + Amplifier!)", { kind: "lasers", n: 6 }, { stars: 3, synergyHint: "destruction" }],
     ["tight-orbit", "Tight Orbit", "Capped 12-card table (Field Stone can’t widen it) with live 16s Time Bombs dropping every 6 matches", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, timeBombs: { every: 6, seconds: 16 } } }],
   ],
   "4-4": [
-    ["mega-hit", "Glass Haymaker", "Deal 8,000+ damage in a single match", { kind: "bigHit", n: 8000 }, { stars: 3 }],
+    ["mega-hit", "Glass Haymaker", "Deal 12,000+ damage in a single match", { kind: "bigHit", n: 12000 }, { stars: 3 }],
     ["purity-peak", "Pure Precision", "Climb a 3-step Purity chain (1, then 2, then 3 different traits)", { kind: "purityChain", n: 3 }, { stars: 3, synergyHint: "prism" }],
     ["true-glass-cannon", "True Glass Cannon", "Start at 1 Heart max — stack Overshields or play flawlessly!", undefined, { stars: 4, mode: "toggle", modifier: { heartsCap: 1 } }],
   ],
@@ -261,7 +261,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["feral-ambush", "Laser Ambush", "Live Snares drop every 5 matches, and wrong matches scramble the board & steal 6s", undefined, { stars: 4, mode: "toggle", modifier: { snares: { every: 5 }, mistakePenalty: "shuffle_clock" } }],
   ],
   "4-11": [
-    ["dragon-slayer", "Dragon Slayer", "Deal 14,000+ damage in a single match", { kind: "bigHit", n: 14000 }, { stars: 3 }],
+    ["dragon-slayer", "Dragon Slayer", "Deal 28,000+ damage in a single match", { kind: "bigHit", n: 28000 }, { stars: 3 }],
     ["arcane-triad", "Arcane Triad", "Awaken 3 different Weapon Evolutions in one fight", { kind: "distinctEvolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],
     ["ancient-tyrant", "5-Trait Overdrive", "Starts at 4 Traits, unlocks 5th Trait (Background Color), and blocks Healing & Shields", undefined, { stars: 5, mode: "toggle", modifier: { extraTraits: 1, noHealing: true } }],
   ],
@@ -282,7 +282,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["vault-of-five", "Vault of Five", "Starts at 4 Traits and unlocks 5th Trait (Card Background Color) mid-fight!", undefined, { stars: 4, mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "4-7E2": [
-    ["oracle-evos", "Encore Mastery", "Trigger 3 Weapon Evolutions", { kind: "evolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],
+    ["oracle-evos", "Encore Mastery", "Trigger 2 Weapon Evolutions", { kind: "evolutions", n: 2 }, { stars: 3, synergyHint: "evolutions" }],
     ["oracles-curse", "Oracle’s Curse", "Hints OFF, board shuffles every 12s, and wrong matches cost 2 Hearts", undefined, { stars: 4, mode: "toggle", modifier: { mistakePenalty: "double_heart", periodicShuffleSec: 12, noHints: true } }],
   ],
   "5-1": [
@@ -292,7 +292,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "5-2": [
     ["void-demolition", "Void Demolition", "Destroy 7+ cards in a single match", { kind: "maxCardsDestroyedInSet", n: 7 }, { stars: 3, synergyHint: "destruction" }],
-    ["supernova-hit", "Supernova Strike", "Deal 3,500+ damage in a single match", { kind: "bigHit", n: 3500 }, { stars: 4 }],
+    ["supernova-hit", "Supernova Strike", "Deal 6,000+ damage in a single match", { kind: "bigHit", n: 6000 }, { stars: 4 }],
     ["void-instinct", "Void Instinct", "Fighter passives OFF, Junk cards drop every 2 matches, and attacks speed up 20%", undefined, { stars: 4, mode: "toggle", modifier: { noPassives: true, dudsEvery: 2, parrySpeedBonusPct: 0.2 } }],
   ],
   "5-3": [
@@ -307,11 +307,11 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "5-5": [
     ["mind-over-matter", "Mind Over Matter", "Awaken 3 different Weapon Evolutions in one fight", { kind: "distinctEvolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],
-    ["galaxy-brain-hit", "Galaxy Brain Hit", "Deal 65,000+ damage in a single match", { kind: "bigHit", n: 65000 }, { stars: 4 }],
+    ["galaxy-brain-hit", "Galaxy Brain Hit", "Deal 50,000+ damage in a single match", { kind: "bigHit", n: 50000 }, { stars: 4 }],
     ["singularity-mind", "5-Trait Singularity", "Starts at 4 Traits, unlocks 5th Trait (Background Color), and Boss attacks 15% faster!", undefined, { stars: 5, mode: "toggle", modifier: { extraTraits: 1, parrySpeedBonusPct: 0.15 } }],
   ],
   "5-5B": [
-    ["tri-head-overkill", "Hydra Overkill", "Finish a Hydra Head with 20,000+ Overkill damage", { kind: "maxOverkill", n: 20000 }, { stars: 3, synergyHint: "destruction" }],
+    ["tri-head-overkill", "Hydra Overkill", "Finish a Hydra Head with 30,000+ Overkill damage", { kind: "maxOverkill", n: 30000 }, { stars: 3, synergyHint: "destruction" }],
     ["hydra-tamer", "Hydra Tamer", "Land 3 Perfect Parries across the 3 Heads", { kind: "perfectParries", n: 3 }, { stars: 4, synergyHint: "parries" }],
     ["apex-hydra", "Unawakened Hydra", "Weapon Evolutions & Hints OFF, plus live 15s Time Bombs across all 3 Heads", undefined, { stars: 5, mode: "toggle", modifier: { noEvolutions: true, noHints: true, timeBombs: { every: 7, seconds: 15 } } }],
   ],

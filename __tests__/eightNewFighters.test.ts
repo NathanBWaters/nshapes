@@ -123,7 +123,7 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(s.passive.turtleSlot).toBe(4);
 
     // 3rd consecutive off-spot match: shatters for exact 2× accumulated damage (×dimMult) and disappears permanently!
-    const dimMult = 4; // 3 active traits (shape, color, number) => 2^(3-1) = 4
+    const dimMult = 5; // 3 active traits (shape, color, number) => ×5
     const beforeHp = s.foeHp;
     s = matchAndReplace(clearEvents(s), [s.board[9], s.board[10], s.board[11]]);
     expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
@@ -435,7 +435,7 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     let echoRun = withWeapons(clearEvents({ ...startPlatypus(), board: makeStructuredBoard(veilMask(3, 12)) }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'echo-test'));
     const hpBefore = echoRun.foeHp;
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
-    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'shell_match').length, echoRun.passive.platypusBlindChain, hpBefore - echoRun.foeHp]).toEqual([1, 0, 0, 48]);
+    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'shell_match').length, echoRun.passive.platypusBlindChain, hpBefore - echoRun.foeHp]).toEqual([1, 0, 0, 60]);
   });
 });
 
@@ -460,7 +460,8 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(t1Set).toBeDefined();
     hinted = matchAndReplace(hinted, t1Set, { hinted: true });
     expect(hinted.passive.stormSatisfied).toBe(false);
-    expect(lastSetEntry(hinted)!.set).toMatchObject({ dimensionMultiplier: 8, effectiveDimensions: 4 });
+    // Hinted 4D match steps down 1 trait tier to 3D (×5 instead of ×25) while active board stays 4D
+    expect(lastSetEntry(hinted)!.set).toMatchObject({ dimensionMultiplier: 5, effectiveDimensions: 4 });
     const heartsBefore = hinted.hearts!;
     hinted = tick(hinted, 9250);
     expect([hinted.hearts, eventsOf(hinted, 'storm_backlash').length, hinted.passive.stormTier]).toEqual([heartsBefore - 1, 1, 0]);
@@ -477,7 +478,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(t2Set).toBeDefined();
     esc = matchAndReplace(clearEvents(esc), t2Set);
     expect(esc.passive.stormSatisfied).toBe(true);
-    expect(lastSetEntry(esc)!.set).toMatchObject({ dimensionMultiplier: 16, effectiveDimensions: 5 });
+    expect(lastSetEntry(esc)!.set).toMatchObject({ dimensionMultiplier: 150, effectiveDimensions: 5 });
     const heartsSafe = esc.hearts!;
     esc = tick(esc, 16500);
     expect([esc.hearts, esc.passive.stormTier, eventsOf(esc, 'storm_end').length]).toEqual([heartsSafe, 0, 1]);
@@ -586,24 +587,24 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     expect([T['monkey.earlyMult'], T['monkey.thirdMult']]).toEqual([0.5, 3]);
     const plain = clearEvents({ ...startMonkey(), board: makeStructuredBoard() });
     const afterPlain = matchAndReplace(plain, [plain.board[0], plain.board[1], plain.board[2]]);
-    expect(plain.foeHp - afterPlain.foeHp).toBe(8 * 4);
+    expect(plain.foeHp - afterPlain.foeHp).toBe(8 * 5);
     expect(hasFlat(afterPlain, '1st & 2nd Card (×0.5)', -2)).toBe(true);
     expect(hasFlat(afterPlain, 'Third-Card Crown (×3)', 4)).toBe(true);
 
     const smart = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 2: { bonusPoints: 6 } }) });
     const afterSmart = matchAndReplace(smart, [smart.board[0], smart.board[1], smart.board[2]]);
-    expect(smart.foeHp - afterSmart.foeHp).toBe(26 * 4);
+    expect(smart.foeHp - afterSmart.foeHp).toBe(26 * 5);
     expect(eventsOf(afterSmart, 'monkey_crown')).toHaveLength(1);
 
     const bad = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { bonusPoints: 6 }, 1: { bonusPoints: 6 } }) });
-    expect(bad.foeHp - matchAndReplace(bad, [bad.board[0], bad.board[1], bad.board[2]]).foeHp).toBe(14 * 4);
+    expect(bad.foeHp - matchAndReplace(bad, [bad.board[0], bad.board[1], bad.board[2]]).foeHp).toBe(14 * 5);
 
     const slot = clearEvents({ ...startMonkey(), board: makeStructuredBoard(), slotBonus: [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
-    expect(slot.foeHp - matchAndReplace(slot, [slot.board[0], slot.board[1], slot.board[2]]).foeHp).toBe(20 * 4);
+    expect(slot.foeHp - matchAndReplace(slot, [slot.board[0], slot.board[1], slot.board[2]]).foeHp).toBe(20 * 5);
 
     const holo = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { holo: true } }) });
-    expect(holo.foeHp - matchAndReplace(holo, [holo.board[0], holo.board[1], holo.board[2]]).foeHp).toBe(Math.round(10 * 1.1 * 4));
-    expect(holo.foeHp - matchAndReplace(holo, [holo.board[1], holo.board[2], holo.board[0]]).foeHp).toBe(Math.round(20 * 1.6 * 4));
+    expect(holo.foeHp - matchAndReplace(holo, [holo.board[0], holo.board[1], holo.board[2]]).foeHp).toBe(Math.round(10 * 1.1 * 5));
+    expect(holo.foeHp - matchAndReplace(holo, [holo.board[1], holo.board[2], holo.board[0]]).foeHp).toBe(Math.round(20 * 1.6 * 5));
 
     const gold = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { bonusMoney: 4 } }) });
     const g1 = [gold.board[0], gold.board[1], gold.board[2]];
@@ -614,7 +615,7 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     let echoRun = withWeapons(clearEvents({ ...startMonkey(), board: makeStructuredBoard() }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'monkey-echo-test'));
     const hpBefore = echoRun.foeHp;
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
-    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'monkey_crown').length, hpBefore - echoRun.foeHp]).toEqual([1, 0, 14 * 4]);
+    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'monkey_crown').length, hpBefore - echoRun.foeHp]).toEqual([1, 0, 14 * 5]);
   });
 });
 

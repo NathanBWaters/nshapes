@@ -43,9 +43,9 @@ describe('fight log', () => {
 
     const m = miss(withWeapons(startFight(), relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'damage', amount: 5 }], callout: 'Zap!' }])));
     const me = m.log[m.log.length - 1];
-    expect(me.damage - me.setDamage).toBe(20);
+    expect(me.damage - me.setDamage).toBe(25);
     expect(describeLines(me.lines).filter(l => l.label === 'Zap!')).toEqual([
-      { label: 'Zap!', source: 'Test Relic', sourceRef: 'weapon:test-relic', count: 1, damage: 20 },
+      { label: 'Zap!', source: 'Test Relic', sourceRef: 'weapon:test-relic', count: 1, damage: 25 },
     ]);
   });
 
@@ -76,20 +76,20 @@ describe('fight log', () => {
     expect(findSet(s)).toBeDefined();
   });
 
-  it('tracks 4D Trait Surge (×8) and Holo (+4 & ×1.2) multipliers in Set math and replay text (zero Power)', () => {
+  it('tracks 4D Trait Surge (×25) and Holo (+4 & ×1.2) multipliers in Set math and replay text (zero Power)', () => {
     const surgeLevel = testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } });
     let surged = tick(startFight({ save: { selectedFighter: 'Axolotl' }, level: surgeLevel, features: ['hearts'] }), SURGE_RULES.calmMs);
     expect(surged.surge?.active).toBe(true);
     surged = playSet(surged);
     const surgeEntry = surged.log[surged.log.length - 1];
     expect(surgeEntry.set).toMatchObject({
-      effectiveDimensions: 4, dimensionMultiplier: 8, hit: surgeEntry.setDamage,
+      effectiveDimensions: 4, dimensionMultiplier: 25, hit: surgeEntry.setDamage,
     });
-    expect(surgeEntry.set?.hit).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 8 * SURGE_RULES.multiplier));
+    expect(surgeEntry.set?.hit).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 25 * SURGE_RULES.multiplier));
     const surgeMultMatches = setMathRows(surgeEntry.set!).filter(r => r.label === '4 Traits Surge' && r.value.startsWith('×'));
     expect(surgeMultMatches).toHaveLength(1);
-    expect(surgeMultMatches[0].value).toBe('×8');
-    expect(entrySummary(surgeEntry)).toContain('4 Traits ×8');
+    expect(surgeMultMatches[0].value).toBe('×25');
+    expect(entrySummary(surgeEntry)).toContain('4 Traits ×25');
     for (const l of describeLines(surgeEntry.lines)) expect(l.label).toBeTruthy();
 
     const surgedFlat = playSet(tick(
@@ -100,7 +100,7 @@ describe('fight log', () => {
     const flatRows = setMathRows(flatEntry.set!);
     expect(flatRows.find(r => r.subtotal)?.value).toBe(String(10 + SURGE_RULES.flatBonus));
     expect(flatRows.findIndex(r => r.label === '4 Traits Surge' && r.value.startsWith('×'))).toBeGreaterThan(flatRows.findIndex(r => r.subtotal));
-    expect(flatEntry.set?.hit).toBe(Math.round((10 + SURGE_RULES.flatBonus) * 8 * SURGE_RULES.multiplier));
+    expect(flatEntry.set?.hit).toBe(Math.round((10 + SURGE_RULES.flatBonus) * 25 * SURGE_RULES.multiplier));
 
     let holoRun = startFight({ save: { selectedFighter: 'Axolotl' }, features: ALL_FEATURES });
     const set = findSet(holoRun)!;
@@ -110,7 +110,7 @@ describe('fight log', () => {
     const holoEntry = holoRun.log[holoRun.log.length - 1];
     expect(holoEntry.set?.holoMultiplier).toBe(1 + BASE_RULES.holoCardMult);
     expect(entrySummary(holoEntry)).toContain('Holo ×1.2');
-    expect(holoEntry.set?.hit).toBe(Math.round((6 + BASE_RULES.holoCardBonus) * 1.2 * 4));
+    expect(holoEntry.set?.hit).toBe(Math.round((6 + BASE_RULES.holoCardBonus) * 1.2 * 5));
   });
 
   it('splits 3 matched cards from card bonuses and itemizes Greedy Chest, Magnet & Workshop bonuses', () => {

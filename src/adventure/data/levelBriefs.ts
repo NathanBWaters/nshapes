@@ -205,9 +205,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 3 · S.S. GALAXY NOGGIN ════════════════════
   '3-1': {
     headline: 'Shading & Surges',
-    sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on an extra trait, every match doubles (×2).',
+    sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on the 4th trait, every match leaps ×5.',
     visual: 'trio_shading',
-    badgeText: '×2',
+    badgeText: '×5',
   },
   '3-2': {
     headline: 'Belt Sabotage',
@@ -229,9 +229,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-5': {
     headline: 'Surge Burst',
-    sentence: 'Dam-Bot Chomp brings a massive health bar, so line up your strongest evolutions and Holo cards to cash in during ×2 Trait Surges.',
+    sentence: 'Dam-Bot Chomp brings a massive health bar, so line up your strongest evolutions and Holo cards to cash in during ×5 Trait Surges.',
     visual: 'trio_shading',
-    badgeText: '×2',
+    badgeText: '×5',
   },
   '3-6': {
     headline: 'Double or Nothing',
@@ -267,9 +267,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 4 · PLANET NOGGIN-9 ════════════════════
   '4-1': {
     headline: 'Ride the Wave',
-    sentence: 'Stack base damage, Synergy links, and active Evolutions before the pink Surge hits so the ×2 boost doubles everything together.',
+    sentence: 'Stack base damage, Synergy links, and active Evolutions before the pink Surge hits so the ×5 boost multiplies everything together.',
     visual: 'trio_shading',
-    badgeText: '×2',
+    badgeText: '×5',
   },
   '4-2': {
     headline: 'Overclocked Fight',
@@ -492,18 +492,18 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   overshields: { visual: 'overshield' },
   purity_chain: { visual: 'purity' },
   bombs: { visual: 'bomb', badgeText: '10s' },
-  attr_shading: { visual: 'trio_shading', badgeText: '×2' },
+  attr_shading: { visual: 'trio_shading', badgeText: '×5' },
   charm_slots: { visual: 'sabotage', badgeText: '⅓' },
   sabotage: { visual: 'sabotage', badgeText: '⅓' },
   waves: { visual: 'waves', badgeText: '3 WAVES' },
   coin_rush: { visual: 'coin_rush', badgeText: 'COINS' },
-  dam_breaker: { visual: 'trio_shading', badgeText: '×2' },
+  dam_breaker: { visual: 'trio_shading', badgeText: '×5' },
   high_stakes: { visual: 'double_damage', badgeText: '2×' },
   card_removal: { visual: 'vanish', badgeText: '-1/20s' },
   attr_shift: { visual: 'shift', badgeText: '20s' },
   time_steal: { visual: 'timer', badgeText: '-5s' },
   inactivity: { visual: 'inactivity', badgeText: '35s' },
-  surge_stack: { visual: 'trio_shading', badgeText: '×2' },
+  surge_stack: { visual: 'trio_shading', badgeText: '×5' },
   fast_timer: { visual: 'timer', badgeText: '+20%' },
   regen: { visual: 'heal_foe', badgeText: '+1/10s' },
   double_damage: { visual: 'double_damage', badgeText: '2×' },

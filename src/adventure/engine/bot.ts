@@ -46,6 +46,7 @@ import {
   BOTS,
   CALIBRATED_HUMAN_CLEAN,
   HUMAN_5S_MEDIAN,
+  baseThinkSecondsForTraits,
   beltCognitiveLoadFactor,
   boardCrowdFactor,
   type BotProfile,
@@ -55,6 +56,7 @@ export {
   BOTS,
   CALIBRATED_HUMAN_CLEAN,
   HUMAN_5S_MEDIAN,
+  baseThinkSecondsForTraits,
   beltCognitiveLoadFactor,
   boardCrowdFactor,
   type BotProfile,
@@ -726,7 +728,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
 
-    // Dynamic Dimension Gate prioritization: fast-tracking +1 trait = ×2 damage jump!
+    // Dynamic Dimension Gate prioritization: fast-tracking +1 trait = ×2–×6 damage jump!
     if (hasDimensionGate && setAdvancesDimensionGate(s, set, slotsBuf, linkedSlots, { bombs, defusers })) {
       score += 42;
     }
@@ -948,14 +950,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         : 0.6 + rng.next() * 0.8;
     const traits = effectiveDimensions(s);
     const wild = hasSelectableWild ? 0.65 : 1;
-    const traitScanSec =
-      bot.highTraitSecondsPerAttribute !== undefined && traits > 3
-        ? bot.secondsPerAttribute * 3 + bot.highTraitSecondsPerAttribute * (traits - 3)
-        : bot.secondsPerAttribute * traits;
-    const baseThink =
-      bot.baseReactionSec !== undefined && Number.isFinite(bot.baseReactionSec)
-        ? Math.max(0, bot.baseReactionSec) + traitScanSec
-        : traitScanSec;
+    const baseThink = baseThinkSecondsForTraits(bot, traits);
     let think = baseThink * pace * crowd * wild;
     if (bot.cognitiveLoadByWeapon || bot.cognitiveLoadByRole) {
       think *= beltCognitiveLoadFactor(s.weapons, bot);

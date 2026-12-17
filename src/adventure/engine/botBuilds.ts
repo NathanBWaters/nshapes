@@ -139,7 +139,7 @@ export const solidCharms = (save: AdventureSave, rng: Rng): string[] => {
   const nonPartners = save.armory.filter(id => !PARTNER_IDS.has(id) && id !== 'clarity-lens');
   const engineOwned = nonPartners.filter(id => {
     const r = weaponRole(id);
-    return r === 'damage' || r === 'tricks' || r === 'gambles';
+    return r === 'damage' || r === 'chains' || r === 'tempo' || r === 'tricks' || r === 'gambles';
   });
   const evoEngine = engineOwned.filter(id => hasUnlockedEvo(save, id));
   const firstPool = evoEngine.length > 0 ? evoEngine : engineOwned.length > 0 ? engineOwned : nonPartners;
@@ -152,11 +152,18 @@ export const solidCharms = (save: AdventureSave, rng: Rng): string[] => {
     const scored: { id: string; score: number }[] = [];
     for (const id of remaining) {
       const role = weaponRole(id);
+      const sameRole = charms.filter(c => weaponRole(c) === role).length;
+      const roleBonus =
+        role === 'damage' || role === 'chains' || role === 'tempo'
+          ? 2.2
+          : role === 'gambles' || role === 'board' || role === 'tricks'
+            ? 1.0
+            : 0.3;
       const score =
         beltSynergyOverlap(id, charms).length * 3 +
-        (DAMAGE_WEAPONS.includes(id) ? 2.5 : role === 'gambles' ? 2 : role === 'tricks' ? 0.5 : 0) +
+        roleBonus +
         (hasUnlockedEvo(save, id) ? 2.5 : 0) -
-        (id === 'clarity-lens' ? 6 : 0);
+        (sameRole >= 2 ? 1.8 * (sameRole - 1) : 0);
       scored.push({ id, score });
       if (score > bestScore) bestScore = score;
     }

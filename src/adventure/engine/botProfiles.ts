@@ -29,9 +29,42 @@ export interface BotProfile {
   searchCare?: number;
   /** Probability of prioritizing urgent survival/parry/goal Sets (default: expert ? 0.96 : huntsRainbows ? 0.85 : 0.6) */
   parryFocus?: number;
-  /** Seconds per attribute beyond 3 traits (guards empty 4T/5T calibration samples during Shading Surge / 5T boards) */
+  /** Seconds per attribute beyond 3 traits (convex 4T/5T slowdown guard when `traitScanSecByCount` is unset) */
   highTraitSecondsPerAttribute?: number;
+  /** Optional explicit median scan seconds by trait count `[1T, 2T, 3T, 4T, 5T]` */
+  traitScanSecByCount?: readonly number[];
 }
+
+/**
+ * Empirical PostHog 3D -> 4D median visual-scan slowdown (`~2.8×`; combinatorial valid-Set
+ * density drops `3.01×` on 15 cards with a 67% 4th-trait false-alarm rate).
+ */
+export const FOURTH_TRAIT_SCAN_RATIO = 2.8;
+/** Combinatorial 4D -> 5D visual-scan slowdown beyond 4 traits (`~3.2×`). */
+export const FIFTH_TRAIT_SCAN_RATIO = 3.2;
+
+/**
+ * Compute median base scan time (seconds, before Lognormal pace / crowd / cognitive-load
+ * multipliers) for `traits` active dimensions:
+ *  - `1..3` traits: `baseReactionSec + secondsPerAttribute * traits` (preserves 1D–3D calibration).
+ *  - `4+` traits: convex slowdown (`>= 2.8×` from 3D→4D, `×3.2` per additional trait beyond 4D)
+ *    unless explicitly overridden via `bot.traitScanSecByCount`.
+ */
+export const baseThinkSecondsForTraits = (bot: BotProfile, traits: number): number => {
+  const t = Math.max(1, Math.floor(traits));
+  const explicit = bot.traitScanSecByCount?.[t - 1];
+  if (explicit !== undefined && Number.isFinite(explicit) && explicit > 0) return explicit;
+  const base =
+    bot.baseReactionSec !== undefined && Number.isFinite(bot.baseReactionSec)
+      ? Math.max(0, bot.baseReactionSec)
+      : 0;
+  if (t <= 3) return base + bot.secondsPerAttribute * t;
+  const think3 = base + bot.secondsPerAttribute * 3;
+  const step4 = bot.highTraitSecondsPerAttribute ?? bot.secondsPerAttribute;
+  const think4 = Math.max(think3 * FOURTH_TRAIT_SCAN_RATIO, think3 + step4);
+  if (t === 4) return think4;
+  return think4 * Math.pow(FIFTH_TRAIT_SCAN_RATIO, t - 4);
+};
 
 /**
  * Cognitive-load multiplier across equipped weapons. Clamped strictly to `>= 1.00`
@@ -80,7 +113,7 @@ export const CALIBRATED_HUMAN_CLEAN: BotProfile = {
   name: 'calibrated_human_clean',
   baseReactionSec: 0.8,
   secondsPerAttribute: 1.067,
-  highTraitSecondsPerAttribute: 1.55,
+  highTraitSecondsPerAttribute: 7.2,
   findTimeSigma: 0.75,
   maxPaceMultiplier: 5.0,
   mistakeRate: 0.064,
@@ -115,7 +148,7 @@ export const HUMAN_5S_MEDIAN: BotProfile = {
   name: 'human_5s_median',
   baseReactionSec: 1.0,
   secondsPerAttribute: 1.333,
-  highTraitSecondsPerAttribute: 1.85,
+  highTraitSecondsPerAttribute: 9.0,
   findTimeSigma: 0.75,
   maxPaceMultiplier: 5.0,
   mistakeRate: 0.08,

@@ -1,8 +1,11 @@
 /**
- * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, ×2 per added trait).
+ * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, convex ×2 / ×2.5 / ×5 / ×6 per added trait).
  *
  * Pure, deterministic combat math & mid-fight dimension escalation:
- *  - Unified powers-of-2 trait-count multiplier (×2 per added trait → ×1, ×2, ×4, ×8, ×16) with ZERO exceptions.
+ *  - Convex trait-count multiplier (×1, ×2, ×5, ×25, ×150) calibrated to PostHog human search times
+ *    so every added trait yields a clear net DPS reward (~+35%–67% manual DPS per step), with ZERO double-dipping.
+ *  - Hinted matches step down 1 trait tier (`matchDimensionTier`) so Hints stay helpful for hazards/stalls
+ *    without letting "stall for 4D + spam Hints" eclipse real manual 4D skill.
  *  - Locked visual traits (`TraitLocks`) for inactive board features (e.g. Blue Bolts 1D).
  *  - Fixed-board-size in-place escalation preserving all card flags/power/links/traps
  *    while guaranteeing >= 1 selectable Set.
@@ -51,10 +54,10 @@ export const EXTRA_TRAIT_PRIORITY: readonly AttributeName[] = ['shading', 'numbe
 
 /**
  * Enemy Health scale automatically paired with `extraTraits: 1` so adding a trait
- * (which doubles damage via the natural ×2 trait multiplier) still makes the fight
- * genuinely harder per match (`2.5×` HP vs `2.0×` damage → +25% matches AND harder scanning).
+ * (up to ×5/×6 per match while slowing real human scanning ~3×–4×) still makes the fight
+ * genuinely harder overall while feeling rewarding per landed match.
  */
-export const EXTRA_TRAIT_HP_SCALE = 2.5;
+export const EXTRA_TRAIT_HP_SCALE = 3.0;
 
 /**
  * Apply Toggleable Challenge dimension modifiers (`extraTraits`, `instantMaxTraits`, `shadingSurge`)
@@ -247,26 +250,26 @@ export const effectiveDimensions = (s: Pick<RunState, 'attributes' | 'simplified
   Math.max(1, new Set(s.attributes).size);
 
 /**
- * Cumulative trait-count multipliers (×2 per added trait):
- * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×4, 4 Traits = ×8, 5 Traits = ×16.
+ * Cumulative convex trait-count multipliers (×2, ×2.5, ×5, ×6 per added trait):
+ * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×5, 4 Traits = ×25, 5 Traits = ×150.
  */
-export const DIMENSION_MULTIPLIERS: readonly number[] = [1, 2, 4, 8, 16] as const;
+export const DIMENSION_MULTIPLIERS: readonly number[] = [1, 2, 5, 25, 150] as const;
 
 /**
- * Unified trait-count multiplier (ZERO exceptions, ×2 per added trait):
+ * Unified convex trait-count multiplier (ZERO exceptions):
  *  - 1 Trait  = ×1
- *  - 2 Traits = ×2   (1→2: ×2)
- *  - 3 Traits = ×4   (2→3: ×2)
- *  - 4 Traits = ×8   (3→4: ×2)
- *  - 5 Traits = ×16  (4→5: ×2)
+ *  - 2 Traits = ×2    (1→2: ×2)
+ *  - 3 Traits = ×5    (2→3: ×2.5)
+ *  - 4 Traits = ×25   (3→4: ×5)
+ *  - 5 Traits = ×150  (4→5: ×6)
  */
 export const dimensionMultiplierFor = (dim: number): number => {
   const n = Math.max(1, Math.floor(dim));
   if (n <= DIMENSION_MULTIPLIERS.length) return DIMENSION_MULTIPLIERS[n - 1];
-  return 2 ** (n - 1);
+  return 150 * 6 ** (n - DIMENSION_MULTIPLIERS.length);
 };
 
-/** Exact multiplicative jump between two trait counts (e.g. 1→2 = 2, 2→3 = 2, 3→4 = 2, 2→4 = 4). */
+/** Exact multiplicative jump between two trait counts (e.g. 1→2 = 2, 2→3 = 2.5, 3→4 = 5, 4→5 = 6). */
 export const dimensionStepMultiplier = (fromDim: number, toDim: number): number => {
   const lo = Math.max(1, Math.floor(fromDim));
   const hi = Math.max(1, Math.floor(toDim));
@@ -275,8 +278,29 @@ export const dimensionStepMultiplier = (fromDim: number, toDim: number): number 
 };
 
 /**
+ * Effective trait tier credited for a match: unassisted manual matches earn the full
+ * active board tier (`1..5`), while Hinted matches step down 1 tier (`Math.max(1, dim - 1)`)
+ * so Hints rescue droughts/hazards without letting Hint-spam eclipse manual 4D skill.
+ */
+export const matchDimensionTier = (
+  s: Pick<RunState, 'attributes' | 'simplified'>,
+  hinted = false
+): number => {
+  const base = effectiveDimensions(s);
+  return hinted ? Math.max(1, base - 1) : base;
+};
+
+/**
+ * Effective trait multiplier for a match (full active tier when unassisted, 1 tier lower when hinted).
+ */
+export const matchDimensionMultiplier = (
+  s: Pick<RunState, 'attributes' | 'simplified'>,
+  hinted = false
+): number => dimensionMultiplierFor(matchDimensionTier(s, hinted));
+
+/**
  * Unified trait-count multiplier for live board state (ZERO exceptions):
- * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×4, 4 Traits = ×8, 5 Traits = ×16.
+ * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×5, 4 Traits = ×25, 5 Traits = ×150.
  */
 export const dimensionMultiplier = (s: Pick<RunState, 'attributes' | 'simplified'>): number =>
   dimensionMultiplierFor(effectiveDimensions(s));

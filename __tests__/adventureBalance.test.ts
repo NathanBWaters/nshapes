@@ -114,13 +114,13 @@ describe('adventure data integrity & economy legality', () => {
     }
   });
 
-  it('bot simulation honors enemy weapon counters (Wet Crab reduces fire procs ~60% without double-applying)', () => {
+  it('bot simulation honors enemy weapon counters (Wet Crab reduces fire procs by its configured ~15% without double-applying)', () => {
     const crabLevel = getLevel('3-5P');
     const calmLevel: LevelDef = {
       ...crabLevel,
-      foes: [{ name: 'Dry Crab', icon: 'lorc/crab', hp: crabLevel.foes[0].hp, parry: null }],
+      foes: [{ name: 'Dry Crab', icon: 'lorc/crab', hp: 250_000, parry: null }],
     };
-    const crabNoParry: LevelDef = { ...crabLevel, foes: [{ ...crabLevel.foes[0], parry: null }] };
+    const crabNoParry: LevelDef = { ...crabLevel, foes: [{ ...crabLevel.foes[0], hp: 250_000, parry: null }] };
     const save: AdventureSave = {
       ...createMaxedSave(),
       charms: ['flint-spark'],
@@ -137,8 +137,8 @@ describe('adventure data integrity & economy legality', () => {
       wetFires += wet.state.log.reduce((n, e) => n + e.lines.filter(l => l.type === 'fire').length, 0);
     }
     const ratio = wetFires / Math.max(1, dryFires);
-    expect(ratio).toBeGreaterThan(0.22);
-    expect(ratio).toBeLessThan(0.62);
+    expect(ratio).toBeGreaterThan(0.6);
+    expect(ratio).toBeLessThan(0.95);
   });
 });
 

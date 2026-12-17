@@ -259,7 +259,7 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
       ['fighter_raccoon', ['every 2 honest manual matches', '+12 & ×1.35', '×0.90']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],
-      ['fighter_storm', ['9s Storm', '×2 damage', '×4 damage', '×0.85']],
+      ['fighter_storm', ['9s Storm', 'up to ×5 damage', 'up to ×30 damage', '×0.85']],
       ['fighter_hare', ['+4 & +10%']],
     ];
     for (const [id, needles] of checks) for (const n of needles) expect(MECHANICS[id].body.join(' ')).toContain(n);

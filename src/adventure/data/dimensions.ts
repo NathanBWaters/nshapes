@@ -124,20 +124,20 @@ export const HYDRA_HEAD_DIMENSIONS: Readonly<Record<1 | 2 | 3, DimensionProfile>
   1: {
     start: ['shape', 'color', 'number'],
     locks: { shading: 'solid' },
-    steps: [{ addTrait: 'shading', atSec: 22 }],
-    surge: { trait: 'shading', calmMs: 12000, surgeMs: 10000 },
+    steps: [{ addTrait: 'shading', atSec: 42 }],
+    surge: { trait: 'shading', calmMs: 14000, surgeMs: 22000 },
   },
   2: {
     start: ['shading', 'color', 'number'],
     locks: { shape: 'squiggle' },
-    steps: [{ addTrait: 'shape', atSec: 18 }],
-    surge: { trait: 'shape', calmMs: 10000, surgeMs: 8000 },
+    steps: [{ addTrait: 'shape', atSec: 38 }],
+    surge: { trait: 'shape', calmMs: 12000, surgeMs: 22000 },
   },
   3: {
     start: ['shape', 'color', 'shading'],
     locks: { number: 3 },
-    steps: [{ addTrait: 'number', atSec: 12 }],
-    surge: { trait: 'number', calmMs: 8000, surgeMs: 8000 },
+    steps: [{ addTrait: 'number', atSec: 44 }],
+    surge: { trait: 'number', calmMs: 14000, surgeMs: 22000 },
   },
 };
 
@@ -146,15 +146,15 @@ export const FINALE_BOSS_DIMENSIONS: Readonly<Record<FinaleBossSlug, DimensionPr
   'all-the-brains': {
     start: ['shape', 'color', 'number'],
     locks: { shading: 'solid' },
-    steps: [{ addTrait: 'shading', atSec: 20 }],
-    surge: { trait: 'shading', calmMs: 10000, surgeMs: 9000 },
+    steps: [{ addTrait: 'shading', atSec: 44 }],
+    surge: { trait: 'shading', calmMs: 14000, surgeMs: 20000 },
   },
   'nebula-tri-hydra': HYDRA_HEAD_DIMENSIONS[3],
   'chrono-architect-zero': {
     start: ['shape', 'color', 'shading'],
     locks: { number: 2 },
-    steps: [{ addTrait: 'number', atSec: 18 }],
-    surge: { trait: 'number', calmMs: 11000, surgeMs: 8000 },
+    steps: [{ addTrait: 'number', atSec: 28 }],
+    surge: { trait: 'number', calmMs: 12000, surgeMs: 20000 },
   },
 };
 
@@ -187,45 +187,45 @@ const LEVEL_DIM_ROWS: readonly LevelDimRow[] = [
   ["2-8", ["number", "shape"], { locks: { color: "purple", shading: "solid" }, steps: [{ addTrait: "color", atSec: 28 }] }],
   ["2-9", ["color", "number"], { locks: { shape: "squiggle", shading: "solid" }, steps: [{ addTrait: "shape", atSec: 24 }] }],
   ["2-10", ["shape", "color"], { locks: { number: 2, shading: "solid" }, steps: [{ addTrait: "number", atSec: 28 }] }],
-  ["3-1", ["shading"], { locks: { shape: "oval", color: "red", number: 1 }, steps: [{ addTrait: "color", atSec: 18 }, { addTrait: "shape", atSec: 34 }], surge: { trait: "number", calmMs: 24000, surgeMs: 18000 } }],
-  ["3-2", ["shading", "color"], { locks: { shape: "diamond", number: 2 }, steps: [{ addTrait: "number", atSec: 24 }], surge: { trait: "shape", calmMs: 26000, surgeMs: 18000 } }],
-  ["3-3", ["shading"], { locks: { shape: "diamond", color: "green", number: 1 }, steps: [{ addTrait: "shape", atSec: 10 }, { addTrait: "color", atSec: 20 }, { addTrait: "number", atSec: 32 }], surge: { trait: "number", calmMs: 18000, surgeMs: 14000 } }],
-  ["3-4", ["number", "shading"], { locks: { color: "red", shape: "oval" }, steps: [{ addTrait: "color", atSec: 18 }], surge: { trait: "shape", calmMs: 20000, surgeMs: 18000 } }],
-  ["3-5", ["shape", "shading"], { locks: { color: "green", number: 3 }, steps: [{ addTrait: "number", atSec: 20 }], surge: { trait: "color", calmMs: 22000, surgeMs: 18000 } }],
-  ["3-6", ["shading", "color"], { locks: { shape: "squiggle", number: 3 }, steps: [{ addTrait: "shape", atSec: 26 }], surge: { trait: "number", calmMs: 36000, surgeMs: 14000 } }],
+  ["3-1", ["shading"], { locks: { shape: "oval", color: "red", number: 1 }, steps: [{ addTrait: "color", atSec: 18 }, { addTrait: "shape", atSec: 34 }], surge: { trait: "number", calmMs: 24000, surgeMs: 22000 } }],
+  ["3-2", ["shading", "color"], { locks: { shape: "diamond", number: 2 }, steps: [{ addTrait: "number", atSec: 24 }], surge: { trait: "shape", calmMs: 26000, surgeMs: 22000 } }],
+  ["3-3", ["shading"], { locks: { shape: "diamond", color: "green", number: 1 }, steps: [{ addTrait: "shape", atSec: 10 }, { addTrait: "color", atSec: 20 }, { addTrait: "number", atSec: 32 }], surge: { trait: "number", calmMs: 18000, surgeMs: 22000 } }],
+  ["3-4", ["number", "shading"], { locks: { color: "red", shape: "oval" }, steps: [{ addTrait: "color", atSec: 18 }], surge: { trait: "shape", calmMs: 20000, surgeMs: 22000 } }],
+  ["3-5", ["shape", "shading"], { locks: { color: "green", number: 3 }, steps: [{ addTrait: "number", atSec: 20 }], surge: { trait: "color", calmMs: 22000, surgeMs: 22000 } }],
+  ["3-6", ["shading", "color"], { locks: { shape: "squiggle", number: 3 }, steps: [{ addTrait: "shape", atSec: 26 }], surge: { trait: "number", calmMs: 30000, surgeMs: 22000 } }],
   ["3-7", ["number", "shading"], { locks: { color: "purple", shape: "diamond" }, steps: [{ addTrait: "color", atSec: 24 }, { addTrait: "shape", atSec: 60 }] }],
   ["3-8", ["color", "shading"], { locks: { shape: "oval", number: 2 }, steps: [{ addTrait: "shape", atSec: 22 }, { addTrait: "number", atSec: 56 }] }],
-  ["3-9", ["number", "color"], { locks: { shape: "squiggle", shading: "striped" }, steps: [{ addTrait: "shape", atSec: 14 }], surge: { trait: "shading", calmMs: 16000, surgeMs: 18000 } }],
+  ["3-9", ["number", "color"], { locks: { shape: "squiggle", shading: "striped" }, steps: [{ addTrait: "shape", atSec: 14 }], surge: { trait: "shading", calmMs: 16000, surgeMs: 22000 } }],
   ["3-10", ["shape", "color", "shading"], { locks: { number: 3 }, steps: [{ addTrait: "number", atSec: 34 }] }],
-  ["4-1", ["shading", "color"], { locks: { shape: "oval", number: 2 }, steps: [{ addTrait: "shape", atSec: 18 }, { addTrait: "number", atSec: 44 }], surge: { trait: "number", calmMs: 26000, surgeMs: 15000 } }],
-  ["4-2", ["number", "shading"], { locks: { color: "green", shape: "squiggle" }, steps: [{ addTrait: "color", atSec: 18 }, { addTrait: "shape", atSec: 42 }], surge: { trait: "shape", calmMs: 26000, surgeMs: 15000 } }],
-  ["4-3", ["shape", "shading"], { locks: { color: "purple", number: 1 }, steps: [{ addTrait: "color", atSec: 22 }], surge: { trait: "number", calmMs: 30000, surgeMs: 16000 } }],
-  ["4-4", ["shape", "color", "shading"], { locks: { number: 2 }, steps: [{ addTrait: "number", atSec: 32 }], surge: { trait: "number", calmMs: 18000, surgeMs: 14000 } }],
-  ["4-5", ["shading", "color", "number"], { locks: { shape: "diamond" }, steps: [{ addTrait: "shape", atSec: 34 }], surge: { trait: "shape", calmMs: 20000, surgeMs: 14000 } }],
+  ["4-1", ["shading", "color"], { locks: { shape: "oval", number: 2 }, steps: [{ addTrait: "shape", atSec: 18 }, { addTrait: "number", atSec: 44 }], surge: { trait: "number", calmMs: 24000, surgeMs: 22000 } }],
+  ["4-2", ["number", "shading"], { locks: { color: "green", shape: "squiggle" }, steps: [{ addTrait: "color", atSec: 18 }, { addTrait: "shape", atSec: 42 }], surge: { trait: "shape", calmMs: 22000, surgeMs: 22000 } }],
+  ["4-3", ["shape", "shading"], { locks: { color: "purple", number: 1 }, steps: [{ addTrait: "color", atSec: 22 }], surge: { trait: "number", calmMs: 26000, surgeMs: 22000 } }],
+  ["4-4", ["shape", "color", "shading"], { locks: { number: 2 }, steps: [{ addTrait: "number", atSec: 32 }], surge: { trait: "number", calmMs: 18000, surgeMs: 20000 } }],
+  ["4-5", ["shading", "color", "number"], { locks: { shape: "diamond" }, steps: [{ addTrait: "shape", atSec: 34 }], surge: { trait: "shape", calmMs: 20000, surgeMs: 20000 } }],
   ["4-6", ["shape", "number", "shading"], { locks: { color: "green" }, steps: [{ addTrait: "color", atSec: 30 }] }],
   ["4-7", ["color", "number"], { locks: { shape: "oval", shading: "open" }, steps: [{ addTrait: "shape", atSec: 20 }, { addTrait: "shading", atSec: 44 }] }],
-  ["4-8", ["shading", "color", "number"], { locks: { shape: "oval" }, steps: [{ addTrait: "shape", atSec: 28 }], surge: { trait: "shape", calmMs: 16000, surgeMs: 12000 } }],
+  ["4-8", ["shading", "color", "number"], { locks: { shape: "oval" }, steps: [{ addTrait: "shape", atSec: 28 }], surge: { trait: "shape", calmMs: 16000, surgeMs: 20000 } }],
   ["4-9", ["shape", "shading", "number"], { locks: { color: "purple" }, steps: [{ addTrait: "color", atSec: 26 }] }],
   ["4-10", ["shape", "color", "shading"], { locks: { number: 3 }, steps: [{ addTrait: "number", atSec: 24 }] }],
-  ["4-11", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 36 }], surge: { trait: "shading", calmMs: 20000, surgeMs: 15000 } }],
+  ["4-11", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 46 }], surge: { trait: "shading", calmMs: 24000, surgeMs: 22000 } }],
   ["5-1", ["shading", "color", "number"], { locks: { shape: "squiggle" }, steps: [{ addTrait: "shape", atSec: 22 }] }],
   ["5-2", ["shape", "shading", "number"], { locks: { color: "red" }, steps: [{ addTrait: "color", atSec: 12 }] }],
-  ["5-3", ["shape", "color", "shading"], { locks: { number: 1 }, steps: [{ addTrait: "number", atSec: 24 }], surge: { trait: "number", calmMs: 14000, surgeMs: 10000 } }],
+  ["5-3", ["shape", "color", "shading"], { locks: { number: 1 }, steps: [{ addTrait: "number", atSec: 24 }], surge: { trait: "number", calmMs: 14000, surgeMs: 20000 } }],
   ["5-4", ["shading", "color", "number"], { locks: { shape: "diamond" }, steps: [{ addTrait: "shape", atSec: 20 }] }],
-  ["5-5", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 20 }], surge: { trait: "shading", calmMs: 10000, surgeMs: 9000 } }],
-  ["5-5B", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 22 }], surge: { trait: "shading", calmMs: 12000, surgeMs: 10000 } }],
-  ["5-5C", ["shape", "color", "shading"], { locks: { number: 2 }, steps: [{ addTrait: "number", atSec: 18 }], surge: { trait: "number", calmMs: 11000, surgeMs: 8000 } }],
+  ["5-5", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 20 }], surge: { trait: "shading", calmMs: 10000, surgeMs: 20000 } }],
+  ["5-5B", ["shape", "color", "number"], { locks: { shading: "solid" }, steps: [{ addTrait: "shading", atSec: 22 }], surge: { trait: "shading", calmMs: 12000, surgeMs: 20000 } }],
+  ["5-5C", ["shape", "color", "shading"], { locks: { number: 2 }, steps: [{ addTrait: "number", atSec: 18 }], surge: { trait: "number", calmMs: 11000, surgeMs: 20000 } }],
   ["1-5F", ["color"], { locks: { shape: "squiggle", number: 1, shading: "solid" }, steps: [{ addTrait: "shape", gate: { kind: "combo_reach", target: 2, label: "Reach Combo 2", fallbackMoves: 5 } }, { addTrait: "number", gate: { kind: "combo_reach", target: 3, label: "Reach Combo 3", fallbackMoves: 9 } }] }],
   ["2-5C", ["shape"], { locks: { color: "green", number: 2, shading: "solid" }, steps: [{ addTrait: "color", gate: { kind: "bonus_cards", target: 2, label: "Match 2 Bonus Cards", fallbackSec: 30 } }, { addTrait: "number", atSec: 46 }] }],
   ["2-8B", ["number", "shape"], { locks: { color: "red", shading: "solid" }, steps: [{ addTrait: "color", atSec: 26 }] }],
   ["2-9P", ["color", "shape"], { locks: { number: 1, shading: "solid" }, steps: [{ addTrait: "number", gate: { kind: "rainbow_sets", target: 2, label: "Make 2 Rainbow Matches", fallbackSec: 35 } }] }],
   ["3-3E", ["color", "shading"], { locks: { shape: "oval", number: 1 }, steps: [{ addTrait: "number", gate: { kind: "ignite_cards", target: 2, label: "Light 2 Cards on Fire", fallbackSec: 38 } }, { addTrait: "shape", atSec: 54 }] }],
   ["3-3E2", ["shape", "color", "shading"], { locks: { number: 2 }, steps: [{ addTrait: "number", gate: { kind: "defuse_traps", target: 2, label: "Defuse 2 Traps", fallbackSec: 40 } }] }],
-  ["3-5P", ["shading", "shape"], { locks: { color: "green", number: 2 }, steps: [{ addTrait: "color", atSec: 24 }], surge: { trait: "number", calmMs: 30000, surgeMs: 16000 } }],
+  ["3-5P", ["shading", "shape"], { locks: { color: "green", number: 2 }, steps: [{ addTrait: "color", atSec: 24 }], surge: { trait: "number", calmMs: 28000, surgeMs: 22000 } }],
   ["3-8E", ["shading", "number"], { locks: { color: "purple", shape: "squiggle" }, steps: [{ addTrait: "color", atSec: 22 }, { addTrait: "shape", atSec: 44 }] }],
   ["4-2E", ["shading", "color", "number"], { locks: { shape: "diamond" }, steps: [{ addTrait: "shape", gate: { kind: "parry_landed", target: 1, label: "Land 1 Parry", fallbackMoves: 6 } }] }],
   ["4-2E2", ["shape", "color", "shading"], { locks: { number: 1 }, steps: [{ addTrait: "number", atSec: 28 }] }],
-  ["4-5E", ["shading", "shape", "number"], { locks: { color: "red" }, steps: [{ addTrait: "color", atSec: 30 }], surge: { trait: "color", calmMs: 18000, surgeMs: 12000 } }],
+  ["4-5E", ["shading", "shape", "number"], { locks: { color: "red" }, steps: [{ addTrait: "color", atSec: 30 }], surge: { trait: "color", calmMs: 18000, surgeMs: 20000 } }],
   ["4-7E", ["shading", "color", "number"], { locks: { shape: "oval" }, steps: [{ addTrait: "shape", atSec: 26 }] }],
   ["4-7E2", ["shape", "shading", "number"], { locks: { color: "purple" }, steps: [{ addTrait: "color", gate: { kind: "all_unique_sets", target: 2, label: "Make 2 All-Unique Matches", fallbackSec: 40 } }] }],
 ];
@@ -365,7 +365,7 @@ export const buildSpireDimensionProfile = (opts: {
         start,
         ...(locks ? { locks } : {}),
         steps: [{ addTrait: t1, gate: toTimedGate(srcGateStep.gate, Math.min(28, baseFallback)) }],
-        ...(row >= 4 && fourth ? { surge: { trait: fourth, calmMs: 30000, surgeMs: 15000 } } : {}),
+        ...(row >= 4 && fourth ? { surge: { trait: fourth, calmMs: 26000, surgeMs: 22000 } } : {}),
       };
     }
 
@@ -381,7 +381,7 @@ export const buildSpireDimensionProfile = (opts: {
           start: start3,
           ...(locks ? { locks } : {}),
           steps: [{ addTrait: fourth, gate: toTimedGate(srcGateStep.gate, Math.min(30, baseFallback)) }],
-          surge: { trait: fourth, calmMs: 18000, surgeMs: 12000 },
+          surge: { trait: fourth, calmMs: 18000, surgeMs: 20000 },
         };
       }
       const start2 =
@@ -411,7 +411,7 @@ export const buildSpireDimensionProfile = (opts: {
       start: start3,
       ...(locks ? { locks } : {}),
       steps: [{ addTrait: fourth, gate: toTimedGate(srcGateStep.gate, rapidFallback) }],
-      surge: { trait: fourth, calmMs: act >= 3 ? 12000 : 16000, surgeMs: 10000 },
+      surge: { trait: fourth, calmMs: act >= 3 ? 12000 : 16000, surgeMs: 20000 },
     };
   }
 
@@ -468,7 +468,7 @@ export const buildSpireDimensionProfile = (opts: {
       start: [...preset.start],
       locks: { ...preset.locks },
       steps: [{ addTrait: preset.next[0], atSec: row === 3 ? 24 : 22, atMoves: 7 }],
-      ...(row >= 4 ? { surge: { trait: preset.next[1], calmMs: 30000, surgeMs: 15000 } } : {}),
+      ...(row >= 4 ? { surge: { trait: preset.next[1], calmMs: 26000, surgeMs: 22000 } } : {}),
     };
   }
 
@@ -480,7 +480,7 @@ export const buildSpireDimensionProfile = (opts: {
       locks: { ...preset.locks },
       steps: [
         { addTrait: preset.next[0], atSec: 18, atMoves: 6 },
-        { addTrait: preset.next[1], atSec: 40, atMoves: 13 },
+        { addTrait: preset.next[1], atSec: 54, atMoves: 14 },
       ],
     };
   }
@@ -490,22 +490,22 @@ export const buildSpireDimensionProfile = (opts: {
   const atSec =
     act <= 1
       ? kind === 'boss'
-        ? 28
-        : 26
+        ? 48
+        : 44
       : act === 2
         ? kind === 'boss'
+          ? 24
+          : kind === 'elite'
+            ? 26
+            : 30
+        : kind === 'boss'
           ? 16
           : kind === 'elite'
             ? 18
-            : 22
-        : kind === 'boss'
-          ? 10
-          : kind === 'elite'
-            ? 12
-            : 16;
-  const atMoves = act <= 1 ? 8 : act === 2 ? 6 : 4;
-  const calmMs = act <= 1 ? 16000 : act === 2 ? 14000 : 12000;
-  const surgeMs = act <= 1 ? 12000 : 10000;
+            : 22;
+  const atMoves = act <= 1 ? 11 : act === 2 ? 7 : 5;
+  const calmMs = act <= 1 ? 18000 : act === 2 ? 15000 : 12000;
+  const surgeMs = 20000;
   const steps: DimensionStep[] = [{ addTrait: preset3.fourth, atSec, atMoves }];
 
   return {

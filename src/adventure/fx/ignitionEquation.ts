@@ -15,8 +15,9 @@ import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
-import { activeSimplifiedTraits, dimensionLabel, dimensionMultiplier, dimensionStepMultiplier, effectiveDimensions, traitCountLabel } from '../engine/dimensions';
+import { activeSimplifiedTraits, dimensionLabel, dimensionMultiplierFor, dimensionStepMultiplier, effectiveDimensions, matchDimensionTier, traitCountLabel } from '../engine/dimensions';
 import { CLOCK_SLOW_CAP_PCT, isCardEmber, type Draft } from '../engine/fight';
+import { isHintedSet } from '../engine/growth';
 import { beatPocketForValues, patientWindowMsForMods } from '../engine/passives';
 import { effectiveWeaponIdAt, liveRules, liveSources } from '../engine/sources';
 import { conditionsHold, scaleCount } from '../rules/engine';
@@ -428,25 +429,38 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   const patienceWinMs = patientWindowMsForMods({ 'patience.windowMs': sumTuning('patience.windowMs'), 'patience.msPerTrait': sumTuning('patience.msPerTrait') }, run.attributes?.length ?? 3);
 
   // Dimension, Holo, Surge multipliers lead the mult list
-  const effDim = effectiveDimensions(run), dimMult = dimensionMultiplier(run);
+  const hintedPreview =
+    Boolean(run.hintUsedThisSet) ||
+    isHintedSet(draft, false) ||
+    selectedCards.some(c => Boolean(c.isHint) || (run.manualHintCardIds?.includes(c.id) ?? false));
+  const effDim = effectiveDimensions(run);
+  const scoreDim = matchDimensionTier(run, hintedPreview);
+  const dimMult = dimensionMultiplierFor(scoreDim);
   if (dimMult > 1) {
-    const dimLbl = dimensionLabel(run), simpCount = activeSimplifiedTraits(run).length;
+    const baseLbl = dimensionLabel(run);
+    const dimLbl = hintedPreview && scoreDim < effDim ? `${baseLbl} (Hinted)` : baseLbl;
+    const simpCount = activeSimplifiedTraits(run).length;
     const stormAdded = (run.passive?.stormTier ?? 0) > 0 ? (run.passive?.stormAddedAttrs ?? []) : [];
     const surgeAttr = run.surge?.active ? (run.surge.surgeTrait ?? run.dimension?.surgeTrait ?? null) : null;
-    const dimNote = run.surge?.active
-      ? `Trait Surge +1 trait (×${dimensionStepMultiplier(
-          surgeAttr ? effectiveDimensions({ attributes: run.attributes.filter(a => a !== surgeAttr), simplified: run.simplified }) : Math.max(1, effDim - 1),
-          effDim
-        )})`
-      : stormAdded.length > 0
-        ? `Voltaic Storm +${plural(stormAdded.length, 'trait')} (×${dimensionStepMultiplier(
-            effectiveDimensions({ attributes: run.attributes.filter(a => !stormAdded.includes(a)), simplified: run.simplified }),
+    const dimNote = hintedPreview && scoreDim < effDim
+      ? `Hinted match steps down 1 trait tier (${traitCountLabel(effDim)} → ${traitCountLabel(scoreDim)})`
+      : run.surge?.active
+        ? `Trait Surge +1 trait (×${dimensionStepMultiplier(
+            surgeAttr ? effectiveDimensions({ attributes: run.attributes.filter(a => a !== surgeAttr), simplified: run.simplified }) : Math.max(1, effDim - 1),
             effDim
           )})`
-        : simpCount > 0
-          ? `Clarity simplified −${plural(simpCount, 'trait')} (÷${dimensionStepMultiplier(effDim, Math.max(1, run.attributes.length))})`
-          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 per trait)`;
-    addMult(dimMult, dimLbl, dimNote, `Each extra card trait doubles all damage (×2 per trait): ${traitCountLabel(effDim)} = ×${dimMult.toLocaleString()}.`, 'bonus:dimension', dimLbl);
+        : stormAdded.length > 0
+          ? `Voltaic Storm +${plural(stormAdded.length, 'trait')} (×${dimensionStepMultiplier(
+              effectiveDimensions({ attributes: run.attributes.filter(a => !stormAdded.includes(a)), simplified: run.simplified }),
+              effDim
+            )})`
+          : simpCount > 0
+            ? `Clarity Lens simplified −${plural(simpCount, 'trait')} (keeps full ×${dimMult.toLocaleString()})`
+            : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 · ×2.5 · ×5 · ×6 scaling)`;
+    const dimExplain = hintedPreview && scoreDim < effDim
+      ? `Hinted matches score 1 trait tier lower (${traitCountLabel(effDim)} → ${traitCountLabel(scoreDim)} = ×${dimMult.toLocaleString()}). Unassisted matches earn the full ×${dimensionMultiplierFor(effDim).toLocaleString()} reward.`
+      : `Each added board trait escalates all damage (×2 · ×2.5 · ×5 · ×6): ${traitCountLabel(effDim)} = ×${dimMult.toLocaleString()}.`;
+    addMult(dimMult, dimLbl, dimNote, dimExplain, 'bonus:dimension', dimLbl);
   }
   let bargainBase = 0, baseSnowStep = 0, baseGlassDmg = 0, clockSlowPct = 0, holoMultBonus = run.fightScaling?.holoMultBonus ?? 0;
   let rallyEveryN: number | undefined, earlyPenUntil = 0, earlyPenMult = 1;

@@ -401,7 +401,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
           const hpBefore = s.foeHp;
           const coinsBefore = s.coins;
           const after = playSet(s, set);
-          expect(hpBefore - after.foeHp).toBe((6 + chestSum) * 4);
+          expect(hpBefore - after.foeHp).toBe((6 + chestSum) * 5);
           // Every chest pays at least 2 coins plus base 3 coins for the Set
           expect(after.coins - coinsBefore).toBeGreaterThanOrEqual(3 + chestCount * 2);
         }
@@ -685,7 +685,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
             )
           );
           const afterBlocked = playSet(blockedRun);
-          expect(blockedRun.foeHp - afterBlocked.foeHp).toBe(6 * 4);
+          expect(blockedRun.foeHp - afterBlocked.foeHp).toBe(6 * 5);
 
           // evoCounterKey linear scaling
           let counterRun = withWeapons(
@@ -699,7 +699,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
           );
           counterRun = { ...counterRun, evoCounters: { supernova123: counterVal } };
           const afterCounter = playSet(counterRun);
-          expect(counterRun.foeHp - afterCounter.foeHp).toBe((6 + perCounterDmg * counterVal) * 4);
+          expect(counterRun.foeHp - afterCounter.foeHp).toBe((6 + perCounterDmg * counterVal) * 5);
 
           // thenEffects foldedBase callout stamping
           let slamRun = withWeapons(

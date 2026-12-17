@@ -141,7 +141,7 @@ describe('weapons grow during a fight', () => {
     let s = held(['seeker-lens'], { level });
     const { hintGainChance: chance, hints } = s.stats;
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT) * 4);
+    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT) * 5);
     expect(s.stats.hintGainChance).toBe(chance);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
     expect(stacksOf(s, 'seeker-lens')).toBe(0);
