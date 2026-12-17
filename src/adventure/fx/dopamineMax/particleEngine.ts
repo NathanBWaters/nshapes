@@ -1450,6 +1450,9 @@ export class DopamineParticleEngine {
         }
       }
       const rawSigTtl = Math.min(1400, Math.round(clamp(Math.round(350 + payload.bigTier * 24), 260, 480) * Math.min(1.8, ttlMult)));
+      const cappedSigTtl = typeof payload.signatureTtlMs === 'number' && Number.isFinite(payload.signatureTtlMs) && payload.signatureTtlMs > 0
+        ? Math.min(rawSigTtl, payload.signatureTtlMs)
+        : rawSigTtl;
       pushCapped(this.signatures, {
         kind: profile.signature,
         slotRects: effectiveRects.slice(0, 12),
@@ -1463,7 +1466,7 @@ export class DopamineParticleEngine {
         isRainbow,
         seed: (payload.seed ^ 0x9e3779b9) >>> 0,
         ageMs: 0,
-        ttlMs: isZeroDamageSpawn ? Math.min(rawSigTtl, 180) : rawSigTtl,
+        ttlMs: isZeroDamageSpawn ? Math.min(cappedSigTtl, 180) : cappedSigTtl,
       }, CAPS.signatures);
     }
 

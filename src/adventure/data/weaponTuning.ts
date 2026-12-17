@@ -52,9 +52,10 @@ export const LIFE_LINK_PULSE_EVERY = WEAPON_CADENCE.LIFE_LINK_PULSE_EVERY;
 export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': {
-    effects: { explosionChance: 20, explosionDamage: 2 },
+    effects: { explosionChance: 70, explosionDamage: 2 },
     perLevel: { explosionChance: 5, explosionDamage: 1 },
-    byLevel: { explosionChance: [20, 25, 25, 30, 35] },
+    byLevel: { explosionChance: [70, 75, 80, 85, 90] },
+    untunable: ['explosionChance'],
   },
   'flint-spark': {
     effects: { fireSpreadChance: 10, burnDamage: 1 },

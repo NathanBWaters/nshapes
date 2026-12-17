@@ -206,12 +206,47 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
         if (beat.ghosts.some(Boolean)) {
           const how = ghostBreakOf(beat);
           const ms = how === 'throw' ? Math.max(1, beat.land - beat.at - FRAME_MS) : GHOST_BREAK_MS[how];
-          nextGhosts = cur.ghosts.map(x => (x.beat === beat.key ? { ...x, broken: true, ms } : x));
-          later(() => {
-            const snap = stageStore.snapshot;
-            const filtered = snap.ghosts.filter(x => x.beat !== beat.key);
-            if (filtered.length !== snap.ghosts.length) stageStore.commit(snap.beats, filtered, setHasBeats);
-          }, ms + GHOST_SLACK_MS);
+          const delays = beat.slotDelays;
+          const isStaggered = Boolean(delays && delays.some(d => d > 0));
+          if (isStaggered && delays) {
+            const immediateKeys = new Set<string>();
+            beat.ghosts.forEach((card, i) => {
+              if (!card) return;
+              const slot = beat.slots[i];
+              if (slot === undefined) return;
+              const ghostKey = `${beat.key}:${slot}`;
+              const d = Math.max(0, delays[i] ?? 0);
+              if (d === 0) {
+                immediateKeys.add(ghostKey);
+              } else {
+                later(() => {
+                  const snap = stageStore.snapshot;
+                  let changed = false;
+                  const updated = snap.ghosts.map(x => {
+                    if (x.key !== ghostKey || x.broken) return x;
+                    changed = true;
+                    return { ...x, broken: true, ms };
+                  });
+                  if (changed) stageStore.commit(snap.beats, updated, setHasBeats);
+                }, d);
+              }
+              later(() => {
+                const snap = stageStore.snapshot;
+                const filtered = snap.ghosts.filter(x => x.key !== ghostKey);
+                if (filtered.length !== snap.ghosts.length) stageStore.commit(snap.beats, filtered, setHasBeats);
+              }, d + ms + GHOST_SLACK_MS);
+            });
+            if (immediateKeys.size > 0) {
+              nextGhosts = cur.ghosts.map(x => (immediateKeys.has(x.key) ? { ...x, broken: true, ms } : x));
+            }
+          } else {
+            nextGhosts = cur.ghosts.map(x => (x.beat === beat.key ? { ...x, broken: true, ms } : x));
+            later(() => {
+              const snap = stageStore.snapshot;
+              const filtered = snap.ghosts.filter(x => x.beat !== beat.key);
+              if (filtered.length !== snap.ghosts.length) stageStore.commit(snap.beats, filtered, setHasBeats);
+            }, ms + GHOST_SLACK_MS);
+          }
         }
         stageStore.commit(nextBeats, nextGhosts, setHasBeats);
       }, beat.at);

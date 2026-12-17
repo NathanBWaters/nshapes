@@ -7,6 +7,7 @@ import React, { memo, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { hasWeaponArtwork } from '@/components/weapons/weaponMeta';
 import type { WeaponRarity } from '@/types';
+import { BLAST_POP } from '@/utils/motion';
 import { armoryBaseWeapon } from '../../data/armory';
 import { getWeaponEvolution } from '../../data/evolutions';
 import type { Anchors } from '../anchors';
@@ -46,6 +47,8 @@ export interface WeaponStampBeat {
   slotRects: Rect[];
   nonGhostSlotRects: Rect[];
   explosionDelayMs: number;
+  slotDelays?: number[];
+  stampMs?: number;
 }
 
 export interface SlotDominanceResult {
@@ -218,7 +221,7 @@ export const weaponStampBeatsOf = (
 ): WeaponStampBeat[] => {
   const boardRect = anchors.rect('board');
   let leadRects = initialLeadRects;
-  const candidates: WeaponStampBeat[] = [];
+  const candidates: { stamp: WeaponStampBeat; delayByRectKey: Map<string, number> | null }[] = [];
   const winners = new Map<string, Beat>();
 
   for (const beat of beats) {
@@ -237,19 +240,42 @@ export const weaponStampBeatsOf = (
       ? [...resolved.slotRects]
       : resolveSlotRects(beat.slots.filter(s => !ghostSet.has(s)), anchors);
 
+    const hasStagger = Boolean(beat.slotDelays && beat.slotDelays.length > 1 && beat.slotDelays.some(d => d > 0));
+    let delayByRectKey: Map<string, number> | null = null;
+    if (hasStagger && beat.slotDelays) {
+      delayByRectKey = new Map<string, number>();
+      beat.slots.forEach((s, i) => {
+        const r = anchors.rect(`slot:${s}`);
+        if (r) {
+          const sk = slotRectKey(r);
+          if (!delayByRectKey!.has(sk)) delayByRectKey!.set(sk, Math.max(0, beat.slotDelays![i] ?? 0));
+        }
+      });
+    }
+
     claimWinningSlots(resolved.slotRects, beat, winners);
     candidates.push({
-      key: beat.key, beat, profile,
-      weaponName: artwork?.weaponName ?? null, weaponRarity: artwork?.weaponRarity, icon: profile.icon,
-      slotRects: resolved.slotRects, nonGhostSlotRects, explosionDelayMs: ACT1_EXPLOSION_DELAY_MS,
+      delayByRectKey,
+      stamp: {
+        key: beat.key, beat, profile,
+        weaponName: artwork?.weaponName ?? null, weaponRarity: artwork?.weaponRarity, icon: profile.icon,
+        slotRects: resolved.slotRects, nonGhostSlotRects,
+        explosionDelayMs: hasStagger ? BLAST_POP.burstLeadMs : ACT1_EXPLOSION_DELAY_MS,
+      },
     });
   }
 
   const out: WeaponStampBeat[] = [];
-  for (const cand of candidates) {
-    const owned = filterOwnedRects(cand.slotRects, winners, cand.key);
+  for (const { stamp, delayByRectKey } of candidates) {
+    const owned = filterOwnedRects(stamp.slotRects, winners, stamp.key);
     if (owned.length === 0) continue;
-    out.push({ ...cand, slotRects: owned, nonGhostSlotRects: filterOwnedRects(cand.nonGhostSlotRects, winners, cand.key) });
+    const ownedDelays = delayByRectKey ? owned.map(r => delayByRectKey.get(slotRectKey(r)) ?? 0) : undefined;
+    out.push({
+      ...stamp,
+      slotRects: owned,
+      nonGhostSlotRects: filterOwnedRects(stamp.nonGhostSlotRects, winners, stamp.key),
+      ...(ownedDelays ? { slotDelays: ownedDelays, stampMs: BLAST_POP.stampMs } : {}),
+    });
   }
   return out;
 };
@@ -310,6 +336,65 @@ export const buildDopamineBursts = (
         : (resolved.isFollowUpUtility ? 6 : Math.max(6, Math.min(9, 7 + Math.min(2, Math.max(0, bigTier)))))
       : undefined;
 
+    const staggeredPopPairs: { rect: Rect; delay: number }[] = [];
+    if (
+      beat.slotDelays && beat.slotDelays.length > 1 && beat.slotDelays.some(d => d > 0)
+      && !isCounterExplosion && !beat.lead && !foeOrSour
+    ) {
+      beat.slots.forEach((s, i) => {
+        const r = anchors.rect(`slot:${s}`);
+        if (r) staggeredPopPairs.push({ rect: r, delay: Math.max(0, beat.slotDelays![i] ?? 0) });
+      });
+    }
+
+    if (staggeredPopPairs.length > 1) {
+      const popCount = staggeredPopPairs.length;
+      const baseCountScale = popCount <= 3 ? 0.9 : Math.max(0.42, 3.2 / popCount);
+      const subBurstDelay = !beat.finishingBlow && Boolean(beatArtwork || effectiveProfile.icon) ? BLAST_POP.burstLeadMs : 0;
+      const isRainbowBeat = beat.event.type === 'rainbow' || beat.event.type === 'purity_max' || Boolean(profile.rainbow);
+      const targetCenter = targetRect ? centerOf(targetRect) : null;
+      for (let i = 0; i < popCount; i++) {
+        const { rect, delay } = staggeredPopPairs[i];
+        const isFirst = i === 0;
+        const isLast = i === popCount - 1;
+        const popScale = isLast ? Math.min(1, baseCountScale * 1.25) : baseCountScale;
+        const popProfile: WeaponVfxProfile = {
+          ...effectiveProfile,
+          particles: {
+            ...effectiveProfile.particles,
+            count: Math.max(4, Math.round(effectiveProfile.particles.count * popScale)),
+          },
+        };
+        const subDominant = dominance.dominantBeatKeyBySlotKey.get(slotRectKey(rect)) === beat.key;
+        const subHoming = homingTargetPoint ? (isLast ? 3 : 1) : undefined;
+        out.push({
+          id: `${beat.key}:pop:${i}`,
+          profile: popProfile,
+          sourcePoint: isFirst ? sourcePoint : null,
+          slotRects: [rect],
+          targetPoint: targetCenter,
+          boardRect,
+          step: isFirst || isLast ? beat.step : 0,
+          bigTier: isFirst || isLast ? bigTier : Math.min(1, bigTier),
+          isLeadSet: false,
+          isRainbow: isRainbowBeat,
+          delayMs: delay,
+          explosionDelayMs: subBurstDelay,
+          homingTargetPoint,
+          homingCount: subHoming,
+          damage: beat.damage,
+          isDominantOnSlot: subDominant,
+          cardDestruction: effectiveProfile.destruction,
+          isFoeOrSour: false,
+          isFinishingBlow: Boolean(beat.finishingBlow),
+          edgeBounce: Boolean(opts?.edgeBounce),
+          signatureTtlMs: isLast ? BLAST_POP.finaleSignatureTtlMs : BLAST_POP.signatureTtlMs,
+          seed: hashBeatSeed(`${beat.key}:pop:${i}`),
+        });
+      }
+      continue;
+    }
+
     out.push({
       id: beat.key, profile: effectiveProfile, sourcePoint, slotRects: burstSlotRects,
       targetPoint: targetRect ? centerOf(targetRect) : null, boardRect,
@@ -329,7 +414,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = memo(function D
   beats, allyVolleys = [], anchors, width, height, active, reduced, edgeBounce = false,
 }) {
   const lastLeadRectsRef = useRef<Rect[]>([]);
-  const lockedStampSlotsRef = useRef<Map<string, Rect[]>>(new Map());
+  const lockedStampSlotsRef = useRef<Map<string, { slotRects: Rect[]; slotDelays?: number[] }>>(new Map());
 
   const { bursts, stampBeats } = useMemo(() => {
     if (!active || reduced || beats.length === 0) {
@@ -346,10 +431,20 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = memo(function D
     const nextStampBeats: WeaponStampBeat[] = [];
     for (const stamp of rawStamps) {
       const existing = locked.get(stamp.key);
-      if (existing) { if (existing.length > 0) nextStampBeats.push({ ...stamp, slotRects: existing }); }
-      else { locked.set(stamp.key, stamp.slotRects); nextStampBeats.push(stamp); }
+      if (existing) {
+        if (existing.slotRects.length > 0) {
+          nextStampBeats.push({
+            ...stamp,
+            slotRects: existing.slotRects,
+            ...(existing.slotDelays ? { slotDelays: existing.slotDelays } : {}),
+          });
+        }
+      } else {
+        locked.set(stamp.key, { slotRects: stamp.slotRects, slotDelays: stamp.slotDelays });
+        nextStampBeats.push(stamp);
+      }
     }
-    for (const b of beats) { if (!locked.has(b.key)) locked.set(b.key, []); }
+    for (const b of beats) { if (!locked.has(b.key)) locked.set(b.key, { slotRects: [] }); }
     lastLeadRectsRef.current = lastLeadRects;
     return { bursts: nextBursts, stampBeats: nextStampBeats };
   }, [beats, anchors, active, reduced, edgeBounce]);
@@ -361,7 +456,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = memo(function D
       <DopamineCanvas bursts={bursts} allyVolleys={allyVolleys} width={width} height={height} active={active} reduced={reduced} edgeBounce={edgeBounce} />
       <View style={st.iconOverlay} pointerEvents="none" testID="dopamine-icon-top-layer">
         {stampBeats.flatMap(stamp =>
-          stamp.slotRects.map(rect => (
+          stamp.slotRects.map((rect, idx) => (
             <WeaponIconStamp
               key={`stamp-${stamp.key}-${slotRectKey(rect)}`}
               rect={rect}
@@ -372,8 +467,8 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = memo(function D
               secondaryColor={stamp.profile.secondaryColor}
               coreColor={stamp.profile.coreColor}
               inkColor={stamp.profile.inkColor}
-              ms={TOP_ICON_STAMP_MS}
-              delayMs={0}
+              ms={stamp.stampMs ?? TOP_ICON_STAMP_MS}
+              delayMs={stamp.slotDelays?.[idx] ?? 0}
               variant="over-particles"
               reduced={reduced}
               testID="dopamine-weapon-icon-stamp"

@@ -49,10 +49,17 @@ const logCue = (name: string, at: number, now: number): void => {
 export interface LoadoutPreviewState {
   phase: BattlePhase; weapons: readonly string[]; weaponLevels?: Record<string, number>; highlightWeaponId?: string | null;
 }
-export interface CueOpts { amount?: number; slot?: number; afterMs?: number; }
+export interface CueOpts {
+  amount?: number;
+  slot?: number;
+  afterMs?: number;
+  popDelaysMs?: readonly number[];
+  popSlots?: readonly number[];
+}
 interface CueCtx {
   t: number; g: number; mode: ModeName; key: number; root: number; pack: SongPack | null; barAt: number;
   amount: number; slot: number; tier: SfxTier;
+  popDelaysMs?: readonly number[]; popSlots?: readonly number[];
   suppressSlamSub?: boolean; suppressKoDup?: boolean; suppressKoSub?: boolean;
   gainScale: number; pitchMult: number; speedScale: number; spaceOverride?: Space;
   duckMusicScale: number; duckSfxScale: number;
@@ -847,6 +854,15 @@ class Band {
     this.lastCueAt[dedupeKey] = c.t;
     logCue(name, c.t, this.now);
     c.amount = o.amount ?? 0;
+    if (o.popDelaysMs && o.popDelaysMs.length > 0) {
+      c.popDelaysMs = o.popDelaysMs;
+      c.popSlots = o.popSlots;
+      if (name === 'blast') {
+        for (let i = 1; i < o.popDelaysMs.length; i++) {
+          logCue('blastPop', c.t + dtS(c, o.popDelaysMs[i] / 1000), this.now);
+        }
+      }
+    }
     if (name === 'multSlam') c.suppressSlamSub = Math.abs(c.t - this.lastHeavyPayoutAt) < 0.12;
     else if (name === 'foeDefeated') this.lastKoImpactAt = c.t;
     else if (name === 'slowMoDefeat') { c.suppressKoDup = Math.abs(c.t - this.lastKoImpactAt) < 0.25; this.lastSlowMoDefeatAt = c.t; this.lastKoImpactAt = c.t; }
@@ -1241,7 +1257,41 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   hint: c => { N(c, 'celesta', 4, 5, 0, 0.25, 0.8); N(c, 'celesta', 7, 5, c.g * 2, 0.36, 0.82); },
   timeGain: c => { runUp(c, 'toy', [0, 2, 4, 7], 5, 1, 0.12, 0.8); D(c, 'woodblockLo', 0, 0.7); D(c, 'woodblock', c.g * 2, 0.7); },
   ding: c => rung(c, c.slot, 6, 0, 0.22, 0.55),
-  blast: c => { impact(c, 1, 0.95, 55); N(c, 'brassStab', 0, 2, dtS(c, 0.014), 0.22, 0.92, undefined, 'sfxRoom'); noiseC(c, { dt: 0.014, dur: 0.28, vol: 0.65, filter: 1600, sweepTo: 140, space: 'sfxRoom' }); duckBoth(c, 0.35, 0.4, 0.37, 0.32); },
+  blast: c => {
+    const pops = c.popDelaysMs;
+    if (pops && pops.length >= 2) {
+      const n = pops.length;
+      const panFor = (idx: number): number => {
+        const s = c.popSlots?.[idx];
+        return s !== undefined ? ((s % 3) - 1) * 0.42 : (idx % 2 ? 0.35 : -0.35);
+      };
+      D(c, 'impactCrack', 0, 0.72, panFor(0), 'dry');
+      D(c, 'timpani', 0, 0.78, panFor(0), 'sfxRoom');
+      noiseC(c, { dt: 0, dur: 0.08, vol: 0.46, filter: 1650, sweepTo: 320, space: 'dry' });
+      for (let i = 1; i < n; i++) {
+        const dt = dtS(c, pops[i] / 1000);
+        const pan = panFor(i);
+        const isLast = i === n - 1;
+        const frac = i / (n - 1);
+        D(c, 'impactCrack', dt, isLast ? 0.82 : 0.46 + frac * 0.2, pan, 'dry');
+        D(c, isLast ? 'timpani' : 'woodblock', dt, isLast ? 0.85 : 0.44 + frac * 0.16, pan, 'dry');
+        noiseC(c, {
+          dt,
+          dur: isLast ? 0.22 : 0.065,
+          vol: isLast ? 0.56 : 0.32 + frac * 0.1,
+          filter: 1300 + Math.round(frac * 900),
+          sweepTo: isLast ? 150 : 380,
+          space: isLast ? 'sfxRoom' : 'dry',
+        });
+        rung(c, i - 1, 5, dt, isLast ? 0.2 : 0.09, isLast ? 0.52 : 0.28 + frac * 0.14, pan);
+      }
+      const lastDt = dtS(c, pops[n - 1] / 1000);
+      N(c, 'brassStab', 0, 2, lastDt + dtS(c, 0.01), 0.22, 0.88, undefined, 'sfxRoom');
+      duckBoth(c, 0.35, 0.42, 0.37, 0.32);
+      return;
+    }
+    impact(c, 1, 0.95, 55); N(c, 'brassStab', 0, 2, dtS(c, 0.014), 0.22, 0.92, undefined, 'sfxRoom'); noiseC(c, { dt: 0.014, dur: 0.28, vol: 0.65, filter: 1600, sweepTo: 140, space: 'sfxRoom' }); duckBoth(c, 0.35, 0.4, 0.37, 0.32);
+  },
   laser: c => { noteC(c, 'saw', fq(c, c.root + 7, 5), 0, 0.22, { vol: 0.85, space: 'sfxRoom', slideTo: fq(c, c.root, 3) }); noiseC(c, { dur: 0.1, vol: 0.2, short: true, filter: 7000, space: 'dry' }); },
   ricochet: c => [7, 4, 9].forEach((d, i) => N(c, 'steel', d, 5, i * c.g, 0.22, 0.78, [-0.7, 0.7, -0.3][i])),
   doubled: c => { N(c, 'bell', 4, 5, 0, 0.24, 0.78); N(c, 'bell', 4, 6, c.g, 0.42, 0.82); },

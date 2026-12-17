@@ -407,6 +407,8 @@ export interface DopamineBurstPayload {
   isFinishingBlow?: boolean;
   /** When true, explosion particles & torn card shards bounce off all four viewport edges. */
   edgeBounce?: boolean;
+  /** Optional upper cap (ms) on the board signature TTL (used by rapid staggered domino blasts). */
+  signatureTtlMs?: number;
   seed: number;
 }
 

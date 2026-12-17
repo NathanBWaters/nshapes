@@ -46,7 +46,7 @@ const LINK = { icon: 'lorc/linked-rings', color: '#0D9488', text: 'Matching colo
 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
-  'blast-powder': { kind: 'luck', tip: 'Stays on your belt forever (never used up!) and rolls independently on every card touching your match. Matches near the middle touch more neighbors and blast more cards.', events: ['blast'] },
+  'blast-powder': { kind: 'hunt', tip: 'Look for 3 Circles! When it triggers, every card touching your match (up, down, left, or right) explodes in a rapid chain — never used up, so aim near the middle to hit the most cards.', events: ['blast'] },
   'rainbow-charm': { kind: 'hunt', tip: 'Fires automatically whenever you match all 3 different colors (orange, blue, and pink).', events: ['rainbow'] },
   'flint-spark': { kind: 'luck', tip: 'Rolls on every card touching your match to spark chain fire and leaves permanent Board-Slot Power on the spots you matched.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
   'prismatic-ray': { kind: 'luck', tip: 'Fires automatically when you match! A laser clears a full row or column — bigger boards mean bigger lasers.', events: ['laser'] },

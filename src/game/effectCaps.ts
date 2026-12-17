@@ -18,7 +18,7 @@ interface EffectCapConfig {
 export const EFFECT_CAPS = {
   echo: { defaultCap: 45, stats: ['echoChance'] }, // Echo Stone
   laser: { defaultCap: 30, stats: ['laserChance'] }, // Prismatic Ray
-  explosion: { defaultCap: 55, stats: ['explosionChance'] }, // Blast Powder
+  explosion: { defaultCap: 100, stats: ['explosionChance'] }, // Blast Powder (70%->90% on all-Circle matches)
   hint: { defaultCap: 70, stats: ['hintGainChance'] }, // Seeker Lens
   timeGain: { defaultCap: 40, stats: ['timeGainChance'] }, // Time Drop
   healing: { defaultCap: 50, stats: ['healingChance'] }, // Mending Charm

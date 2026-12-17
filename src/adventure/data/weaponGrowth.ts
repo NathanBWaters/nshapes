@@ -438,7 +438,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
 
 /** Brief notes for weapons intentionally without separate in-fight growth tracks. */
 export const NO_GROWTH: Record<string, string> = {
-  'blast-powder': 'Reliable Tier 1 blast floor — evolutions drive its scaling.',
+  'blast-powder': 'All-Circle spatial blast hunt — leveling raises blast odds up to 90% and evolutions drive late scaling.',
   'flint-spark': 'Reliable Tier 1 fire floor — evolutions drive its scaling.',
   'prismatic-ray': 'Reliable Tier 1 laser floor — evolutions carry its scaling.',
   'chaos-shard': 'Reliable Tier 1 ricochet floor — evolutions carry its scaling.',

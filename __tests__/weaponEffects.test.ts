@@ -1,5 +1,6 @@
 import {
   getGridDimensions, getAdjacentIndices, getLineIndices, getExplosiveCards,
+  isAllCircleSet, orderExplosionWaveIndices,
   getLaserCards, getRicochetCards, getFireSpreadCards, processWeaponEffects, findValidSet,
 } from '@/utils/weaponEffects';
 import { resolveMatch } from '@/utils/matchResolution';
@@ -99,6 +100,42 @@ describe('getExplosiveCards', () => {
       const ids = getExplosiveCards(b, [b[3], b[4]], 100).map(c => c.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
+  });
+  it('only triggers on all-Circle (oval) matches (Wild cards pass) and never on non-Circle Sets', () => {
+    const b = mkBoard();
+    const mixedMatched = [mkCard('m0', 'oval', 'red', 1), mkCard('m1', 'diamond', 'green', 2), mkCard('m2', 'squiggle', 'purple', 3)];
+    const boardMixed = [b[0], mixedMatched[0], b[2], b[3], mixedMatched[1], b[5], b[6], mixedMatched[2], b[8], b[9], b[10], b[11]];
+    expect(isAllCircleSet(mixedMatched)).toBe(false);
+    expect(isAllCircleSet([])).toBe(false);
+    expect(getExplosiveCards(boardMixed, mixedMatched, 100)).toEqual([]);
+    expect(processWeaponEffects(boardMixed, mixedMatched, mkStats({ explosionChance: 100 })).explosiveCards).toEqual([]);
+
+    const diamonds = [mkCard('d0', 'diamond', 'red', 1), mkCard('d1', 'diamond', 'green', 2), mkCard('d2', 'diamond', 'purple', 3)];
+    const boardDiamonds = [b[0], diamonds[0], b[2], b[3], diamonds[1], b[5], b[6], diamonds[2], b[8], b[9], b[10], b[11]];
+    expect(isAllCircleSet(diamonds)).toBe(false);
+    expect(getExplosiveCards(boardDiamonds, diamonds, 100)).toEqual([]);
+
+    const wildCircles = [mkCard('c0', 'oval', 'red', 1), { ...mkCard('c1', 'diamond', 'green', 2), isWild: true }, mkCard('c2', 'oval', 'purple', 3)];
+    const boardWild = [b[0], wildCircles[0], b[2], b[3], wildCircles[1], b[5], b[6], wildCircles[2], b[8], b[9], b[10], b[11]];
+    expect(isAllCircleSet(wildCircles)).toBe(true);
+    const wildExploded = getExplosiveCards(boardWild, wildCircles, 100);
+    expect(wildExploded.map(c => c.id)).toEqual(['card-0', 'card-3', 'card-6', 'card-10', 'card-8', 'card-5', 'card-2']);
+  });
+  it('rolls once for the whole blast and explodes ALL orthogonally touching cards in contiguous domino wave order', () => {
+    const b = mkBoard();
+    const matched = [b[1], b[4], b[7]];
+    // Roll succeeds -> ALL 7 orthogonally touching cards explode in contiguous wave order
+    withMockRandom(() => 0.1, () => {
+      const res = getExplosiveCards(b, matched, 70);
+      expect(res.map(c => c.id)).toEqual(['card-0', 'card-3', 'card-6', 'card-10', 'card-8', 'card-5', 'card-2']);
+    });
+    // Roll misses -> ZERO cards explode (not independent per-neighbor rolls)
+    withMockRandom(() => 0.85, () => {
+      expect(getExplosiveCards(b, matched, 70)).toEqual([]);
+      expect(processWeaponEffects(b, matched, mkStats({ explosionChance: 70 })).explosiveCards).toEqual([]);
+    });
+    // Contiguous wave helper
+    expect(orderExplosionWaveIndices([2, 8, 0, 5, 10, 6, 3], 12)).toEqual([0, 3, 6, 10, 8, 5, 2]);
   });
 });
 
@@ -438,8 +475,15 @@ describe('Echo Stone and Chain Reaction', () => {
     expect(r.autoMatchedSets).toHaveLength(2);
     expect(r.notifications).toContain('Chain Reaction!');
   });
+  const mkAllCircleTwoSetBoard = (): Card[] => [
+    mkCard('row1-0', 'diamond', 'red', 1), mkCard('row1-1', 'diamond', 'red', 1), mkCard('row1-2', 'diamond', 'red', 2),
+    mkCard('set1-0', 'oval', 'red', 1), mkCard('set1-1', 'oval', 'green', 2), mkCard('set1-2', 'oval', 'purple', 3),
+    mkCard('set2-0', 'oval', 'green', 1), mkCard('set2-1', 'oval', 'purple', 2), mkCard('set2-2', 'oval', 'red', 3),
+    mkCard('row4-0', 'diamond', 'green', 1), mkCard('row4-1', 'diamond', 'green', 1), mkCard('row4-2', 'diamond', 'green', 2),
+  ];
+
   it('should trigger explosions for both original match and echo match', () => {
-    const b = mkTwoSetBoard();
+    const b = mkAllCircleTwoSetBoard();
     const r = processWeaponEffects(b, b.slice(3, 6), mkStats({ echoChance: 100, explosionChance: 100, effectCaps: UNCAPPED }), [], attrs, false);
     expect(r.autoMatchedSets).toHaveLength(1);
     expect(r.explosiveCards.length).toBeGreaterThan(0);
@@ -447,7 +491,7 @@ describe('Echo Stone and Chain Reaction', () => {
     expect(r.notifications.some(n => n.includes('Explosion'))).toBe(true);
   });
   it('should have echo-triggered explosions processed separately in GameBoard', () => {
-    const b = mkTwoSetBoard();
+    const b = mkAllCircleTwoSetBoard();
     const stats = mkStats({ echoChance: 100, explosionChance: 100, effectCaps: UNCAPPED });
     const r = processWeaponEffects(b, b.slice(3, 6), stats, [], attrs, false);
     expect(r.autoMatchedSets).toHaveLength(1);
@@ -456,7 +500,7 @@ describe('Echo Stone and Chain Reaction', () => {
     expect(echoRes.explosiveCards.filter(c => c.id.startsWith('row4-')).length).toBeGreaterThan(0);
   });
   it('should destroy whole board: match row 2, explode row 1, echo row 3, explode row 4', () => {
-    const b = mkTwoSetBoard();
+    const b = mkAllCircleTwoSetBoard();
     const matched = b.slice(3, 6);
     const stats = mkStats({ echoChance: 100, explosionChance: 100, effectCaps: UNCAPPED });
     const r = processWeaponEffects(b, matched, stats, [], attrs, false);
@@ -464,11 +508,11 @@ describe('Echo Stone and Chain Reaction', () => {
     const echoSet = r.autoMatchedSets[0];
     const echoRes = processWeaponEffects(b, echoSet, stats, [], attrs, true);
     const unique = [...new Set([...matched, ...r.explosiveCards, ...echoSet, ...echoRes.explosiveCards].map(c => c.id))];
-    expect(unique.length).toBeGreaterThanOrEqual(6);
+    expect(unique.length).toBe(12);
     expect(unique.filter(id => id.startsWith('set1-'))).toHaveLength(3);
     expect(unique.filter(id => id.startsWith('set2-'))).toHaveLength(3);
-    expect(unique.filter(id => id.startsWith('row1-')).length).toBeGreaterThan(0);
-    expect(unique.filter(id => id.startsWith('row4-')).length).toBeGreaterThan(0);
+    expect(unique.filter(id => id.startsWith('row1-'))).toHaveLength(3);
+    expect(unique.filter(id => id.startsWith('row4-'))).toHaveLength(3);
   });
   it('should not trigger echo when echoChance is 0', () => {
     const b = mkTwoSetBoard();

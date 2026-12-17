@@ -106,10 +106,20 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
 
     expect(run.openingTutorial).toMatchObject({ phase: 'weapon', weaponGiven: true, damageBarUnlocked: true, forceNextBlast: true });
     expect(run.weapons.map(w => w.id)).toEqual(['blast-powder']);
-    expect(run.stats.explosionChance).toBe(20);
+    expect(run.stats.explosionChance).toBe(70);
     expect(run.foeHp).toBeGreaterThanOrEqual(Math.round(run.foeMaxHp * OPENING_TUTORIAL_TARGETS.combineHpFloorPct));
 
-    run = playSet(run, allSets(run.board, run.attributes)[0], { useEmptyUiEffects: true });
+    // Phase 4 guarantees an all-Circle Set on board; non-Circle Sets do not consume the first blast
+    const nonCircleSet = allSets(run.board, run.attributes).find(s => !s.every(c => c.shape === 'oval'));
+    if (nonCircleSet) {
+      run = playSet(run, nonCircleSet, { useEmptyUiEffects: true });
+      expect(run.openingTutorial).toMatchObject({ forceNextBlast: true, firstBlastLanded: false });
+      expect(run.explosionsTriggered).toBe(0);
+    }
+
+    const circleSet = findPattern(run, 'same_shape:oval')!;
+    expect(circleSet).toBeDefined();
+    run = playSet(run, circleSet, { useEmptyUiEffects: true });
     expect(run.openingTutorial).toMatchObject({ forceNextBlast: false, firstBlastLanded: true });
     expect(run.explosionsTriggered).toBeGreaterThanOrEqual(1);
     expect(run.lastSetIgnition?.turnDamage).toBeGreaterThan(6);

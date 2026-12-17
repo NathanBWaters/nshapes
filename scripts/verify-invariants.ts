@@ -1721,12 +1721,15 @@ function verifySubsystem2(): void {
 
   // INV-022: weaponEffects.ts fireCards vs explosive/laser/ricochet disjointness
   check('INV-022', S, 'processWeaponEffects() fireCards disjoint from destroyed collateral', () => {
-    const board = gameUtils.createDeck(['shape', 'color', 'number']).slice(0, 12);
+    const deck = gameUtils.createDeck(['shape', 'color', 'number']);
+    const ovals = deck.filter(c => c.shape === 'oval');
+    const others = deck.filter(c => c.shape !== 'oval');
+    const board = [...ovals.slice(0, 9), ...others.slice(0, 3)];
     const sets = setsMod.allSets(board, ['shape', 'color', 'number']);
-    const matched = sets[0];
+    const matched = sets.find(s => s.every(c => c.shape === 'oval')) ?? sets[0];
     const stats = {
       ...gameDefs.DEFAULT_PLAYER_STATS,
-      explosionChance: 55,
+      explosionChance: 70,
       fireSpreadChance: 55,
       effectCaps: { ...gameDefs.DEFAULT_EFFECT_CAPS },
     };

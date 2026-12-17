@@ -611,5 +611,51 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       expect(revealIdx > hitIdx && (blastIdx < 0 || revealIdx > blastIdx)).toBe(true);
       expect([(revealedEvent!.slots?.length ?? 0) >= 1, revealedEvent!.cards?.[0]?.isFaceDown, run.board[revealedEvent!.slots![0]]?.isFaceDown]).toEqual([true, true, false]);
     });
+
+    it('staggers multi-slot blast ghosts one by one inside FX_BUDGET and forwards popDelaysMs/popSlots to fightAudio', () => {
+      jest.useFakeTimers();
+      try {
+        const waveSlots = [0, 3, 6, 10, 8, 5, 2];
+        const cards = waveSlots.map(s => mkCard(`b-${s}`, 'oval', 'red', 1));
+        const script = runScript([
+          ev('hit', { amount: 14, slots: [1, 4, 7], cards: [mkCard('h1', 'oval', 'red', 1), mkCard('h4', 'oval', 'green', 2), mkCard('h7', 'oval', 'purple', 3)] }),
+          ev('blast', { amount: 28, text: '7', slots: waveSlots, cards, source: 'w0:blast-powder#0' }),
+        ]);
+        expect(scriptHoldMs(script)).toBeLessThanOrEqual(FX_BUDGET.maxCascadeMs);
+        const seg = script.segments[0] as Extract<Segment, { kind: 'beats' }>;
+        const blast = seg.beats.find(b => b.event.type === 'blast')!;
+        expect(blast.slotDelays).toHaveLength(7);
+        const lastDelay = blast.slotDelays![6];
+        expect(blast.at + lastDelay + FX_BUDGET.ghostBreakMs.shatter + FX_BUDGET.ghostSlackMs).toBeLessThanOrEqual(FX_BUDGET.maxBoardSettleMs);
+
+        const blastSound = soundsFor(seg.events, { weapons: ['blast-powder'], combo: 2 }).find(s => s.kind === 'cue' && s.name === 'blast');
+        expect(blastSound?.kind).toBe('cue');
+        if (blastSound?.kind === 'cue') {
+          expect(blastSound.popDelaysMs).toEqual(blast.slotDelays);
+          expect(blastSound.popSlots).toEqual(waveSlots);
+        }
+
+        const { result } = renderHook(() => useFightFx({ anchors: makeStubAnchors() }));
+        act(() => { result.current.play(script); });
+
+        // At blast.at, only the first domino card (slot 0) has started breaking; slot 2 is still intact
+        act(() => { jest.advanceTimersByTime(Math.ceil(blast.at) + 1); });
+        const snapStart = result.current.getStageSnapshot!();
+        expect(snapStart.ghosts.find(g => g.beat === blast.key && g.slot === 0)?.broken).toBe(true);
+        expect(snapStart.ghosts.find(g => g.beat === blast.key && g.slot === 2)?.broken).toBe(false);
+
+        // Halfway through the wave, early slots are broken while the final slot is still waiting
+        act(() => { jest.advanceTimersByTime(Math.floor(lastDelay / 2)); });
+        const snapMid = result.current.getStageSnapshot!();
+        expect(snapMid.ghosts.find(g => g.beat === blast.key && g.slot === 3)?.broken).toBe(true);
+        expect(snapMid.ghosts.find(g => g.beat === blast.key && g.slot === 2)?.broken).toBe(false);
+
+        // By FX_BUDGET.maxBoardSettleMs, every single blast ghost has finished and cleared
+        act(() => { jest.advanceTimersByTime(FX_BUDGET.maxBoardSettleMs); });
+        expect(result.current.getStageSnapshot!().ghosts.filter(g => g.beat === blast.key)).toHaveLength(0);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

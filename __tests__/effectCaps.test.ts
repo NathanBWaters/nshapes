@@ -66,7 +66,7 @@ describe('Effect Cap System', () => {
       expect(caps.echo).toBe(45);
       expect(caps.ricochet).toBe(75);
       expect(caps.hint).toBe(70);
-      expect(caps.explosion).toBe(55);
+      expect(caps.explosion).toBe(100);
     });
   });
 });

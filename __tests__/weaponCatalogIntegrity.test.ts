@@ -303,7 +303,8 @@ describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardr
     resetDevOverrides();
     try {
       const base = armoryBaseWeapon('blast-powder')!;
-      expect(weaponValues(base, { level: 1, tuning: {} }).explosionChance).toBe(20);
+      expect(weaponValues(base, { level: 1, tuning: {} }).explosionChance).toBe(70);
+      expect([1, 2, 3, 4, 5].map(level => weaponValues(base, { level, tuning: {} }).explosionChance)).toEqual([70, 75, 80, 85, 90]);
       setDevOverrides({ weapons: { 'blast-powder': { explosionChance: 55 } } });
       expect(weaponValues(base, { level: 1, tuning: {} }).explosionChance).toBe(55);
       expect(weaponStatLines(base, { level: 1, tuning: {} }).find(l => l.key === 'explosionChance')?.value).toBe(55);
@@ -311,6 +312,6 @@ describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardr
     } finally {
       resetDevOverrides();
     }
-    expect(getArmoryWeapon('blast-powder')!.description).toContain('20%');
+    expect(getArmoryWeapon('blast-powder')!.description).toContain('70%');
   });
 });

@@ -47,9 +47,11 @@ const IMPACT_BOX_HALF = 36;
 const IMPACT_BOX_SIZE = IMPACT_BOX_HALF * 2;
 
 const NATIVE_POOL_SIZE = 64;
+const DEAD_AGE_MS = -999999;
+const DEAD_AGE_THRESHOLD = -99999;
 /**
  * Flat SoA layout per pooled native particle (17 floats):
- * 0: ageMs (-1 = dead), 1: ttlMs, 2: x, 3: y, 4: vx, 5: vy,
+ * 0: ageMs (<= DEAD_AGE_THRESHOLD = dead; -delayMs..-1 = waiting to spawn), 1: ttlMs, 2: x, 3: y, 4: vx, 5: vy,
  * 6: gravity, 7: drag, 8: size, 9: rotRad, 10: spin, 11: phase,
  * 12: bouncesLeft, 13: restitution, 14: aspectX, 15: aspectY, 16: rotOffsetRad
  */
@@ -148,7 +150,7 @@ const IMPACT_STAR_TIERS: readonly (readonly [points: string, fill: string])[] = 
 
 const createInitialPoolArray = (): number[] => {
   const arr = new Array<number>(NATIVE_POOL_SIZE * NATIVE_STRIDE).fill(0);
-  for (let i = 0; i < NATIVE_POOL_SIZE; i++) arr[i * NATIVE_STRIDE] = -1;
+  for (let i = 0; i < NATIVE_POOL_SIZE; i++) arr[i * NATIVE_STRIDE] = DEAD_AGE_MS;
   return arr;
 };
 
@@ -285,11 +287,16 @@ const NativeParticleLoop: React.FC<{
         for (let i = 0; i < NATIVE_POOL_SIZE; i++) {
           const b = i * NATIVE_STRIDE;
           const age = arr[b];
-          if (age < 0) continue;
+          if (age <= DEAD_AGE_THRESHOLD) continue;
           const nextAge = age + dtMs;
+          if (nextAge < 0) {
+            arr[b] = nextAge;
+            alive += 1;
+            continue;
+          }
           const ttl = arr[b + 1];
           if (nextAge >= ttl) {
-            arr[b] = -1;
+            arr[b] = DEAD_AGE_MS;
             continue;
           }
           alive += 1;
@@ -422,6 +429,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
       const bounces = bounceOn ? (simDmg > 100000 ? 5 : 2) : 0;
       const rest = spec.restitution ?? 0.78;
       const perBurst = simDmg > 100000 ? 16 : 8;
+      const startDelayMs = Math.min(2000, Math.max(0, Math.round((burst.delayMs ?? 0) + (burst.explosionDelayMs ?? 0))));
       const patternId = BURST_PATTERN_ID[spec.pattern] ?? 0;
       const slashRad = ((burst.profile.slashAngleDeg ?? -35) * Math.PI) / 180;
       const pathParamBias = spec.pathParam ?? 0;
@@ -435,7 +443,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
         const speed = (spec.speedMin + (spec.speedMax - spec.speedMin) * rng()) * distMult;
         const ttlMs = Math.min(MAX_HIGH_DAMAGE_TTL_MS, Math.max(180, Math.round(spec.ttlMs * ttlMult)));
         const size = Math.max(6, Math.min(18, spec.sizeMin + (spec.sizeMax - spec.sizeMin) * rng()));
-        if (ttlMs > maxLifeMs) maxLifeMs = ttlMs;
+        if (startDelayMs + ttlMs > maxLifeMs) maxLifeMs = startDelayMs + ttlMs;
 
         computePatternLaunchInto(
           patternId, cx, cy, rect.w, rect.h, speed, slashRad,
@@ -446,7 +454,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
         nextColors[slotIdx] = pal[k % pal.length];
         nextRadii[slotIdx] = shapeProf.borderRadius;
         spawned.push(
-          slotIdx, 0, ttlMs,
+          slotIdx, startDelayMs > 0 ? -startDelayMs : 0, ttlMs,
           NATIVE_LAUNCH_OUT.x, NATIVE_LAUNCH_OUT.y,
           NATIVE_LAUNCH_OUT.vx, NATIVE_LAUNCH_OUT.vy,
           spec.gravity, spec.drag ?? 0.94, size,

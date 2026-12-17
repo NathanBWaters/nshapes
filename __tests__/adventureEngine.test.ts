@@ -147,8 +147,8 @@ describe('loadout', () => {
     for (const pct of expectedChances) expect(pct % 5).toBe(0);
     expect([1, 2, 3, 4, 5].map(l => blast(l).explosionChance)).toEqual(expectedChances);
     expect([1, 2, 3, 4, 5].map(l => blast(l).explosionDamage)).toEqual(expectedDamages);
-    expect([blast(5, { explosionChance: 4 }).explosionChance, blast(5, { explosionChance: 4 }).explosionDamage]).toEqual([Math.round(expectedChances[4] * TUNING_MULTIPLIERS[4] * 10) / 10, expectedDamages[4]]);
-    expect(getArmoryWeapon('blast-powder', { 'blast-powder': { level: 3, tuning: { explosionChance: 2 } } })!.shortDescription).toContain(`${Math.round(expectedChances[2] * TUNING_MULTIPLIERS[2] * 10) / 10}%`);
+    expect([blast(5, { explosionDamage: 4 }).explosionChance, blast(5, { explosionDamage: 4 }).explosionDamage]).toEqual([expectedChances[4], Math.round(expectedDamages[4] * TUNING_MULTIPLIERS[4] * 10) / 10]);
+    expect(getArmoryWeapon('blast-powder', { 'blast-powder': { level: 3, tuning: { explosionDamage: 2 } } })!.shortDescription).toContain(`${Math.round((2 + expectedDamages[2] * TUNING_MULTIPLIERS[2]) * 10) / 10} damage`);
   });
 });
 

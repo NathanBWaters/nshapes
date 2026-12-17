@@ -361,7 +361,7 @@ const profile = (
  */
 export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfile>> = {
   // ── 1. Damage (9) ──
-  'blast-powder': profile('blast-powder', ['destruction'], ['destruction']),
+  'blast-powder': profile('blast-powder', ['destruction'], ['shape_circle', 'destruction']),
   'rainbow-charm': profile('rainbow-charm', ['prism'], ['prism']),
   'flint-spark': profile('flint-spark', ['burn', 'board_power'], ['burn']),
   'prismatic-ray': profile('prismatic-ray', ['destruction'], ['destruction']),

@@ -925,6 +925,7 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
 };
 
 const IMPERATIVE_WEAPON_MECHANICS: Readonly<Record<string, Tags>> = {
+  'blast-powder': ['shape_circle'],
   'glass-sword': ['parries', 'prism'],
   understudy: ['echoes'],
   'encore-mask': ['time'],

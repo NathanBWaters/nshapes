@@ -126,9 +126,9 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(hydrated!.seenCoachMarks).toContain('passives_Ember Tiger');
     expect(hydrated!.seenCoachMarks).not.toContain('passives_Cinder Drake');
 
-    storage.set(ADVENTURE_SAVE_KEY, JSON.stringify({ ...createNewSave(), armory: ['blast-powder'], weaponTuning: { 'blast-powder-rare': { explosionChance: 1 } }, seenCoachMarks: ['passives_Cinder Drake'] }));
+    storage.set(ADVENTURE_SAVE_KEY, JSON.stringify({ ...createNewSave(), armory: ['blast-powder'], weaponTuning: { 'blast-powder-rare': { explosionDamage: 1 } }, seenCoachMarks: ['passives_Cinder Drake'] }));
     const loaded = loadAdventureSave();
-    expect(loaded.weaponTuning['blast-powder']?.explosionChance).toBe(1);
+    expect(loaded.weaponTuning['blast-powder']?.explosionDamage).toBe(1);
     expect(loaded.seenCoachMarks).toContain('passives_Ember Tiger');
     const persisted = JSON.parse(storage.getString(ADVENTURE_SAVE_KEY)!);
     expect(persisted.weaponTuning['blast-powder-rare']).toBeUndefined();
@@ -285,9 +285,9 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
   });
 
   it('[BUG-DATA-21] weaponLevel, tuningCost, and tuningSpent guard NaN and negative tiers', () => {
-    const save: AdventureSave = { ...createNewSave(), armory: ['blast-powder'], legacyWeaponTiers: { 'blast-powder': Number.NaN }, weaponTuning: { 'blast-powder': { explosionChance: -2 } } };
-    expect([weaponLevel(save, 'blast-powder'), tuningCost(save, 'blast-powder', 'explosionChance'), tuningSpent(save, 'blast-powder')]).toEqual([1, TUNING_COSTS[0], 0]);
-    const nanSave: AdventureSave = { ...save, weaponTuning: { 'blast-powder': { explosionChance: Number.NaN } } };
-    expect([tuningSpent(nanSave, 'blast-powder'), tuningCost(nanSave, 'blast-powder', 'explosionChance')]).toEqual([0, TUNING_COSTS[0]]);
+    const save: AdventureSave = { ...createNewSave(), armory: ['blast-powder'], legacyWeaponTiers: { 'blast-powder': Number.NaN }, weaponTuning: { 'blast-powder': { explosionDamage: -2 } } };
+    expect([weaponLevel(save, 'blast-powder'), tuningCost(save, 'blast-powder', 'explosionDamage'), tuningSpent(save, 'blast-powder')]).toEqual([1, TUNING_COSTS[0], 0]);
+    const nanSave: AdventureSave = { ...save, weaponTuning: { 'blast-powder': { explosionDamage: Number.NaN } } };
+    expect([tuningSpent(nanSave, 'blast-powder'), tuningCost(nanSave, 'blast-powder', 'explosionDamage')]).toEqual([0, TUNING_COSTS[0]]);
   });
 });

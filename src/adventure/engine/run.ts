@@ -14,7 +14,7 @@ import type { AttributeName, BoardConnection, Card, CardReward, Color, PlayerSta
 import type { EnemyEvent } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
-import { getAdjacentIndices } from '@/utils/weaponEffects';
+import { getAdjacentIndices, isAllCircleSet, orderExplosionWaveIndices } from '@/utils/weaponEffects';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
 import { resolveMatch } from '@/utils/matchResolution';
 import { getLinkedDestructionPositions, selectPositionsToConnect } from '@/utils/connectionUtils';
@@ -58,7 +58,6 @@ import { boardVariety, buildDeck, deckCopies, kindsOfSet } from './dealer';
 import {
   createOpeningTutorialState,
   dealOpeningTutorialPhaseBoard,
-  OPENING_TUTORIAL_TARGETS,
   recordOpeningTutorialMatch,
   shouldUseOpeningTutorial,
   tutorialAttributesForPhase,
@@ -1856,30 +1855,18 @@ const applyMatch = (
   let routedFireHit = 0;
   const shouldForceTutorialBlast =
     !opts.auto &&
+    isAllCircleSet(matched) &&
     Boolean(d.openingTutorial && d.openingTutorial.phase === 'weapon' && d.openingTutorial.forceNextBlast);
   if (shouldForceTutorialBlast && d.openingTutorial) {
-    const naturalSlots = fx ? slotsOf(d, fx.explosiveCards.map(c => c.id)) : [];
-    const chosen = new Set<number>(naturalSlots.filter(i => touchable(d, i)));
-    if (chosen.size < OPENING_TUTORIAL_TARGETS.forcedBlastMinCards) {
-      const adjSet = new Set<number>();
-      for (const sIdx of matchedSlots) {
-        for (const aIdx of getAdjacentIndices(sIdx, d.board.length)) {
-          if (touchable(d, aIdx) && !matchedSlots.includes(aIdx) && !chosen.has(aIdx)) {
-            adjSet.add(aIdx);
-          }
+    const adjSet = new Set<number>();
+    for (const sIdx of matchedSlots) {
+      for (const aIdx of getAdjacentIndices(sIdx, d.board.length)) {
+        if (touchable(d, aIdx) && !matchedSlots.includes(aIdx)) {
+          adjSet.add(aIdx);
         }
       }
-      const adjList = d._weaponRng.shuffle([...adjSet]);
-      const targetCount = Math.min(
-        OPENING_TUTORIAL_TARGETS.forcedBlastMaxCards,
-        Math.max(OPENING_TUTORIAL_TARGETS.forcedBlastMinCards, chosen.size + adjList.length)
-      );
-      for (const aIdx of adjList) {
-        if (chosen.size >= targetCount) break;
-        chosen.add(aIdx);
-      }
     }
-    const forcedSlots = [...chosen];
+    const forcedSlots = orderExplosionWaveIndices([...adjSet], d.board.length);
     if (forcedSlots.length > 0) {
       routedExpHit = destroyCards(d, forcedSlots, 'explosion');
     }
@@ -3946,8 +3933,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
             nextTutPhase === 'shape' ? 'New Feature: Shape!' : 'Color + Shape!'
           );
         } else if (nextTutPhase === 'weapon') {
-          const refilledSlots = refill(d, indices, { scope: 'matched_slots' });
-          onRefillPassives(d, refilledSlots, 'matched_slots');
           const blastPowder = getArmoryWeapon('blast-powder', d.weaponBuilds);
           if (blastPowder && !d.weapons.some(w => w.id === 'blast-powder')) {
             d.weapons = [...d.weapons, blastPowder];
@@ -3965,6 +3950,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
             damageBarUnlocked: true,
             forceNextBlast: true,
           };
+          const refilledSlots = refill(d, indices, { scope: 'matched_slots' });
+          onRefillPassives(d, refilledSlots, 'matched_slots');
           emit(d, 'rule', undefined, 'Blast Powder!');
         }
       } else {

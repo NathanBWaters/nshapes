@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E81",
-  "currentAppVersion": "0.1.413",
+  "currentEraId": "E82",
+  "currentAppVersion": "0.1.414",
   "eras": [
     {
       "id": "E0",
@@ -1661,13 +1661,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E82",
+      "minVersion": "0.1.414",
+      "date": "2026-12-17",
+      "commit": "e2e024aa",
+      "summary": "Redesign Blast Powder to trigger on all-Circle matches (70-90% chance) and explode all touching cards in a staggered domino wave",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "bf1135fee61b0ada",
-      "src/adventure/engine/run.ts": "b2777080c6d9902c",
-      "src/adventure/engine/fight.ts": "24ca88d6dc5676fc",
+      "virtual:globalConstants": "2169742585168f07",
+      "src/adventure/engine/run.ts": "2aed333454cc4016",
+      "src/adventure/engine/fight.ts": "dcfd42a3673b95d0",
       "src/adventure/engine/gear.ts": "6c9dfa446ea1a6ef",
       "src/adventure/engine/evolutions.ts": "4ef2b0e010292424",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
@@ -1683,11 +1704,11 @@
       "src/adventure/weaponLevels.ts": "498d3165e966624a",
       "src/adventure/data/rules.ts": "af43270d821cf0ed",
       "src/adventure/data/parry.ts": "3965fbdae641b79b",
-      "src/adventure/data/weaponStats.ts": "19c171819448eba2",
+      "src/adventure/data/weaponStats.ts": "795f17fb81e16cb5",
       "src/adventure/data/upgrades.ts": "6d83bcac8cb2161f",
       "src/adventure/data/armory.ts": "74a95123c997f78a",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
-      "src/utils/weaponEffects.ts": "ac908c91538d448b",
+      "src/utils/weaponEffects.ts": "0e7112a42731ee37",
       "src/utils/matchResolution.ts": "a79ca6aab698c1ed",
       "src/utils/gameConfig.ts": "3411f907c575c45d",
       "src/utils/enemyEffects.ts": "7649af012788d666",
@@ -1703,7 +1724,7 @@
       "weapons": {
         "amplifier-coil": "e81fc2ec02cb84ec",
         "bingo-card": "8a6219277d114315",
-        "blast-powder": "81d93bd245b38bc2",
+        "blast-powder": "9b0459ef860e004b",
         "board-pendulum": "319a1eb7904be75f",
         "bounty-poster": "a3accf807b3e5a33",
         "bowling-ball": "0bf11869ed81130e",

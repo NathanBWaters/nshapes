@@ -30,7 +30,7 @@ export interface BeatSource { ref: string; name: string; anchor: AnchorName }
 
 export interface Beat {
   key: string; event: RunEvent; row: FxRow; at: number; land: number; cue: number; landed?: boolean; life: number;
-  slots: number[]; ghosts: (Card | null)[]; launch: number[]; source: BeatSource | null; label: string | null;
+  slots: number[]; slotDelays?: number[]; ghosts: (Card | null)[]; launch: number[]; source: BeatSource | null; label: string | null;
   lane: number; step: number; lead: boolean; named: boolean; tier: HitTier; bigTier?: BigHitTier;
   damage: number; displayDamage?: number; flies: boolean; sour: boolean; quiet: boolean; finishingBlow?: boolean;
 }

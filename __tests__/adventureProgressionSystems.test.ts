@@ -161,7 +161,8 @@ describe('Workshop', () => {
     expect(refundAllCamp(save)).toBe(save);
 
     for (const u of getUnlockedUpgrades(save)) save = buyUpgrade(save, u.id);
-    save = buyTuning(save, armory[0], Object.keys(getArmoryWeapon(armory[0])!.effects)[0]);
+    const tunableStat = Object.keys(getArmoryWeapon(armory[0])!.effects).find(k => canTune(save, armory[0], k))!;
+    save = buyTuning(save, armory[0], tunableStat);
     const spent = 80000 - save.coins;
     expect(spent).toBeGreaterThan(0);
     expect([refundableCoins(save), upgradeTier(save, 'charm_belt'), upgradeSpentCoins(save, 'charm_belt'), tuningSpent(save, armory[0])]).toEqual([spent, 1, 4800, 240]);
@@ -173,9 +174,14 @@ describe('Workshop', () => {
 
   it('stays locked until the Workshop feature is unlocked, and tuning needs the weapon', () => {
     const save: AdventureSave = { ...createNewSave(), coins: 5000, armory: ['blast-powder'], stars: ALL_MAIN_STARS };
-    expect([canBuyUpgrade(save, 'charm_belt'), canTune(save, 'blast-powder', 'explosionChance')]).toEqual([false, false]);
+    expect([canBuyUpgrade(save, 'charm_belt'), canTune(save, 'blast-powder', 'explosionDamage')]).toEqual([false, false]);
     const open = { ...save, workshopUnlocked: true };
-    expect([canTune(open, 'blast-powder', 'explosionChance'), canTune(open, 'blast-powder', 'noSuchStat'), canTune(open, 'echo-stone', 'echoChance')]).toEqual([true, false, false]);
+    expect([
+      canTune(open, 'blast-powder', 'explosionDamage'),
+      canTune(open, 'blast-powder', 'explosionChance'),
+      canTune(open, 'blast-powder', 'noSuchStat'),
+      canTune(open, 'echo-stone', 'echoChance'),
+    ]).toEqual([true, false, false, false]);
     expect(buyTuning(open, 'echo-stone', 'echoChance')).toBe(open);
   });
 });
@@ -222,14 +228,14 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
   it('tuning multiplies one number of the levelled weapon, tier by tier, and refunds in full', () => {
     const [first, second, third] = sourcesOf('blast-powder');
     let save = { ...earn(earn(createNewSave(), first.level.id, first.star).save, second.level.id, second.star).save, workshopUnlocked: true, coins: 10000 };
-    for (let i = 0; i < 4; i++) save = buyTuning(save, 'blast-powder', 'explosionChance');
-    expect([10000 - save.coins, canTune(save, 'blast-powder', 'explosionChance')]).toEqual([240 + 600 + 1280 + 2400, false]);
+    for (let i = 0; i < 4; i++) save = buyTuning(save, 'blast-powder', 'explosionDamage');
+    expect([10000 - save.coins, canTune(save, 'blast-powder', 'explosionDamage')]).toEqual([240 + 600 + 1280 + 2400, false]);
     const bp = ADVENTURE_TUNING['blast-powder'];
     const w = getArmoryWeapon('blast-powder', weaponBuilds(save))!;
-    expect(w.effects.explosionChance).toBe(Math.round(bp.byLevel!.explosionChance![1] * TUNING_MULTIPLIERS[4] * 10) / 10);
-    expect(w.effects.explosionDamage).toBe(bp.effects!.explosionDamage! + bp.perLevel!.explosionDamage!);
+    expect(w.effects.explosionChance).toBe(bp.byLevel!.explosionChance![1]);
+    expect(w.effects.explosionDamage).toBe(Math.round((bp.effects!.explosionDamage! + bp.perLevel!.explosionDamage!) * TUNING_MULTIPLIERS[4] * 10) / 10);
     const leveled = earn(save, third.level.id, third.star).save;
-    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionChance).toBe(Math.round(bp.byLevel!.explosionChance![2] * TUNING_MULTIPLIERS[4] * 10) / 10);
+    expect(getArmoryWeapon('blast-powder', weaponBuilds(leveled))!.effects.explosionDamage).toBe(Math.round((bp.effects!.explosionDamage! + bp.perLevel!.explosionDamage! * 2) * TUNING_MULTIPLIERS[4] * 10) / 10);
     expect([tuningSpent(save, 'blast-powder'), refundAllCamp(save).coins]).toEqual([4520, 10000]);
   });
 

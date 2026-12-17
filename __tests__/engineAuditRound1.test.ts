@@ -313,10 +313,11 @@ describe('Round 1 Engine Audit Regressions', () => {
       ...createMaxedSave(),
       charms: ['blast-powder'],
     };
-    let s = createRun(getLevel('2-4'), save, { seed: 4242 });
+    let s = createRun(getLevel('2-1'), save, { seed: 4242 });
     let sawBlast = false;
-    for (let step = 0; step < 12 && s.status === 'playing' && !sawBlast; step++) {
-      const set = allSets(s.board, s.attributes)[0];
+    for (let step = 0; step < 20 && s.status === 'playing' && !sawBlast; step++) {
+      const sets = allSets(s.board, s.attributes);
+      const set = sets.find(cand => cand.every(c => c.isWild || c.shape === 'oval')) ?? sets[0];
       if (!set) break;
       s = runReducer(s, { type: 'MATCH', cards: set, resolveWeapons: true });
       const entry = s.log[s.log.length - 1];

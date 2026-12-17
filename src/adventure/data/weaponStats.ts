@@ -191,8 +191,8 @@ type V = Record<string, number>;
  */
 const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
-    description: `Stays on your belt forever — never used up! Each card touching your match has a ${pct(v.explosionChance)} chance to explode for ${num(2 + v.explosionDamage)} damage.`,
-    shortDescription: `${pct(v.explosionChance)} per touching card to blast (${num(2 + v.explosionDamage)} damage) — never used up`,
+    description: `All-Circle matches have a ${pct(v.explosionChance)} chance to explode every card touching them for ${num(2 + v.explosionDamage)} damage each. Stays on your belt forever — never used up!`,
+    shortDescription: `All-Circle matches: ${pct(v.explosionChance)} to blast every touching card (${num(2 + v.explosionDamage)} damage, never used up)`,
   }),
   'field-stone': v => ({
     description: `Start every fight with +${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} on the board.`,

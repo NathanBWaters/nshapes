@@ -860,7 +860,7 @@ const AdventureRun: React.FC<Props> = ({
       }
       if (e.type === 'blast' && run.openingTutorial?.phase === 'weapon' && !blastTutorialBannerShownRef.current) {
         blastTutorialBannerShownRef.current = true;
-        showEventBanner('Your Bomb weapon triggered! Every match can blast nearby cards — and you keep it forever!', 5500);
+        showEventBanner('Your Bomb weapon triggered! All-Circle matches can blast every touching card — and you keep it forever!', 5500);
       }
       if (e.type === 'power_up' && !seenCoach.current.has(COACH_KEYS.weaponGrowth)) {
         seenCoach.current.add(COACH_KEYS.weaponGrowth);

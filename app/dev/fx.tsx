@@ -8,6 +8,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { band } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
+import { playSounds, soundsFor } from '@/audio/fightAudio';
 import Card from '@/components/Card';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -48,7 +49,7 @@ import {
 import { SLOWMO_BOSS_EXTRA_HOLD_MS } from '@/adventure/fx/KillCamOverlay';
 import type { EvolutionCutInEntry } from '@/adventure/fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
-import type { Beat } from '@/adventure/fx/types';
+import type { Beat, Segment } from '@/adventure/fx/types';
 import { STUDIO_THEME as T, StudioChip, StudioStepper, studioStyles } from '@/dev/studioUi';
 
 const WEAPON_IDS = ['blast-powder', 'prismatic-ray', 'chaos-shard', 'flint-spark', 'mending-charm', 'fortunes-favor'];
@@ -386,7 +387,15 @@ export default function FxStudio() {
     [triggerCombatShake, stage.w],
   );
 
-  const fx = useFightFx({ anchors, reduced: effectiveReduced, onLand: handleLand });
+  const handleSegment = useCallback(
+    (segment: Extract<Segment, { kind: 'beats' }>) => {
+      if (effectiveReduced) return 0;
+      return playSounds(soundsFor(segment.events, { weapons: WEAPON_IDS, combo: 4 }), segment.stride);
+    },
+    [effectiveReduced],
+  );
+
+  const fx = useFightFx({ anchors, reduced: effectiveReduced, onSegment: handleSegment, onLand: handleLand });
   const weapons = useMemo(() => WEAPON_IDS.map(id => getArmoryWeapon(id)).filter((w): w is NonNullable<typeof w> => Boolean(w)), []);
   const studioEvos = useMemo<WeaponEvolutionDef[]>(
     () => [defaultEvolutionForWeapon('blast-powder') ?? WEAPON_EVOLUTIONS[0], defaultEvolutionForWeapon('prismatic-ray') ?? WEAPON_EVOLUTIONS[1]].filter((e): e is WeaponEvolutionDef => Boolean(e)),
@@ -448,6 +457,18 @@ export default function FxStudio() {
     sampleEvent('fire', { amount: 2, slots: [6, 10], source: 'w3:flint-spark#0' }),
     sampleEvent('hit', { amount: 8, text: 'Burn', slots: [6, 10], source: 'w3:flint-spark#0' }),
     sampleEvent('coins', { amount: 4 }),
+  ]);
+
+  const playBlastCascade = () => playEvents([
+    sampleEvent('hit', { amount: 14, slots: [1, 4, 7] }),
+    sampleEvent('blast', {
+      amount: 28,
+      text: '7',
+      slots: [0, 3, 6, 10, 8, 5, 2],
+      cards: [0, 3, 6, 10, 8, 5, 2].map(i => BOARD[i]),
+      source: 'w0:blast-powder#0',
+    }),
+    sampleEvent('coins', { amount: 7 }),
   ]);
 
   const evolve = (list: WeaponEvolutionDef[], forceBanner = false) =>
@@ -744,6 +765,7 @@ export default function FxStudio() {
           <View style={studioStyles.chipRow}>
             <Text style={st.heading}>Play</Text>
             <FxChip label="A Set and what it sets off" onPress={() => play(CASCADE)} testID="fx-cascade" />
+            <FxChip label="Blast Powder Domino Cascade (7 touching)" onPress={playBlastCascade} testID="fx-blast-cascade" />
             <FxChip label="Synchronous Fire Cascade (2 waves)" onPress={playFireCascade} testID="fx-fire-cascade" />
             <FxChip label="Evolution (Cut-In)" onPress={() => evolve(studioEvos.slice(0, 1))} testID="fx-evolution" />
             <FxChip label="Two evolutions at once" onPress={() => evolve(studioEvos)} testID="fx-evolution-2" />

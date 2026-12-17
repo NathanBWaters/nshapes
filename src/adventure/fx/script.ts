@@ -1,6 +1,7 @@
 /** Fight events -> timed `Script` obeying `FX_BUDGET` and locked to `fightAudio.ts`. */
 import { CHAIN_LEAD, IMPACT_MS, isSetHit, isSour, takesChainSlot, type TimedEvent } from '@/audio/fightAudio';
 import { bigHitTier } from '@/utils/bigNumber';
+import { BLAST_POP, blastPopDelayMs } from '@/utils/motion';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '../data/evolutions';
 import { ownerOfEvent } from '../data/weaponGuide';
 import type { RunEvent } from '../types';
@@ -77,12 +78,21 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
   const flipSettleAtCap = Math.max(0, FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostBreakMs.flip - FX_BUDGET.ghostSlackMs);
   const flipCascadeAtCap = Math.max(0, FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - CARD_FLIP_MIDPOINT_MS);
   const flipAtCap = Math.min(flipSettleAtCap, flipCascadeAtCap);
+  const burstMaxSpread = hasFlipReveal ? BLAST_POP.flipMaxSpreadMs : BLAST_POP.maxSpreadMs;
+  const burstDelaysFor = (p: (typeof planned)[number]): number[] | undefined => {
+    if (ctx.reduced || p.quiet || p.row?.board !== 'burst') return undefined;
+    const count = p.e.slots?.length ?? 0;
+    if (count <= 1) return undefined;
+    return Array.from({ length: count }, (_, i) => blastPopDelayMs(i, count, burstMaxSpread));
+  };
 
   let maxStepMs = ctx.reduced ? grid : strideFor(taken) * grid;
   if (!ctx.reduced) {
     for (const p of planned) {
       if (!p.row || p.slotIdx <= 0) continue;
-      const dur = p.row.board === 'flip' ? CARD_FLIP_MIDPOINT_MS : p.flies ? flight : FX_TIMING.strikeMs;
+      const delays = burstDelaysFor(p);
+      const spreadMs = delays ? delays[delays.length - 1] : 0;
+      const dur = p.row.board === 'flip' ? CARD_FLIP_MIDPOINT_MS : p.flies ? flight : Math.max(FX_TIMING.strikeMs, spreadMs + FX_TIMING.strikeMs);
       if (!p.row.ambient && !p.e.clock) maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - dur) / p.slotIdx));
       if (!p.quiet && p.e !== lead && p.e.cards?.some(Boolean)) {
         if (p.row.board === 'flip') {
@@ -90,7 +100,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
         } else {
           const breakMs = p.row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter;
           const settleCap = hasFlipReveal ? Math.min(FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostSlackMs, flipAtCap) : FX_BUDGET.maxBoardSettleMs - FX_BUDGET.ghostSlackMs;
-          maxStepMs = Math.min(maxStepMs, Math.max(0, (settleCap - breakMs) / p.slotIdx));
+          maxStepMs = Math.min(maxStepMs, Math.max(0, (settleCap - breakMs - spreadMs) / p.slotIdx));
         }
       }
     }
@@ -99,13 +109,15 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
   const lanes = new Map<string, number>(), namedSources = new Set<string>(), beats: Beat[] = [], timedEvents: TimedEvent[] = [];
   let leadEndMs = 0, lastDestructEndMs = 0;
 
-  for (const { e, index, slotIdx, row, sour, echoes, flies, quiet } of planned) {
+  for (const p of planned) {
+    const { e, index, slotIdx, row, sour, echoes, flies, quiet } = p;
     if (!row) { timedEvents.push(e); continue; }
     const slotAt = ctx.reduced || e === lead ? 0 : slotIdx * step, isFlipReveal = row.board === 'flip';
     const at = isFlipReveal && !ctx.reduced
       ? Math.min(flipAtCap, Math.max(slotAt, lastDestructEndMs > 0 ? lastDestructEndMs + 20 : leadEndMs > 0 ? leadEndMs + 30 : 0))
       : slotAt;
-    const slots = e.slots ?? [], damage = row.damage ? Math.max(0, e.amount ?? 0) : 0, isLeadBeat = e === lead;
+    const slots = e.slots ?? [], slotDelays = burstDelaysFor(p), spreadMs = slotDelays ? slotDelays[slotDelays.length - 1] : 0;
+    const damage = row.damage ? Math.max(0, e.amount ?? 0) : 0, isLeadBeat = e === lead;
     const displayDamage = isLeadBeat && leadTotalDamage !== undefined && leadTotalDamage > 0 ? leadTotalDamage : damage;
     const tier = hitTier(displayDamage), bigTier = bigHitTier(displayDamage);
     const rawText = echoes ? null : (row.label?.(isLeadBeat && displayDamage !== damage ? { ...e, amount: displayDamage } : e) ?? null);
@@ -115,23 +127,25 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     const lane = lanes.get(laneKey) ?? 0;
     if (label) lanes.set(laneKey, lane + 1);
 
-    const land = ctx.reduced ? 0 : at + (isFlipReveal ? CARD_FLIP_MIDPOINT_MS : flies ? flight : FX_TIMING.strikeMs);
+    const land = ctx.reduced ? 0 : at + (isFlipReveal ? CARD_FLIP_MIDPOINT_MS : flies ? flight : Math.max(FX_TIMING.strikeMs, spreadMs + FX_TIMING.strikeMs));
     const onBoard = !!row.board && (slots.length > 0 || (!!row.from && row.from !== 'set')) && row.to !== 'board';
     const cue = ctx.reduced ? 0 : isFlipReveal || (flies && (isLeadBeat || !onBoard)) ? land : at;
     if (!ctx.reduced) {
       if (isLeadBeat) leadEndMs = Math.max(leadEndMs, land);
       if (row.board === 'burst' || row.board === 'beam' || row.board === 'zap' || row.board === 'flame') {
-        lastDestructEndMs = Math.max(lastDestructEndMs, at + (row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter));
+        lastDestructEndMs = Math.max(lastDestructEndMs, at + spreadMs + (row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter));
       }
     }
     const source = sourceOfEvent(e, ctx), named = !!source && !namedSources.has(source.ref);
     if (source) namedSources.add(source.ref);
     const heardAfterMs = cue > slotAt ? cue - slotAt : 0;
-    const timed: TimedEvent = heardAfterMs > 0 ? { ...e, heardAfterMs } : e;
+    const timed: TimedEvent = (heardAfterMs > 0 || slotDelays)
+      ? { ...e, ...(heardAfterMs > 0 ? { heardAfterMs } : {}), ...(slotDelays ? { popDelaysMs: slotDelays, popSlots: slots } : {}) }
+      : e;
     timedEvents.push(timed);
     beats.push({
-      key: `e${e.id}`, event: timed, row, at, land, cue, life: land - at + FX_TIMING.lingerMs + tier * 250,
-      slots, ghosts: e.cards ?? [], launch: slots.length ? slots : row.from === 'set' ? setSlots : [],
+      key: `e${e.id}`, event: timed, row, at, land, cue, life: land - at + spreadMs + FX_TIMING.lingerMs + tier * 250,
+      slots, ...(slotDelays ? { slotDelays } : {}), ghosts: e.cards ?? [], launch: slots.length ? slots : row.from === 'set' ? setSlots : [],
       source, named, label, lane, step: isLeadBeat ? 0 : index + 1, lead: isLeadBeat,
       tier, bigTier, damage, displayDamage, flies, sour, quiet,
       ...(ctx.isFinishingBlow && !sour && row.from !== 'foe' && row.fighter !== 'pain' ? { finishingBlow: true } : {}),

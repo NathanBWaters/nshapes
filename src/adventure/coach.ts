@@ -406,7 +406,13 @@ export const computeLiveGuidance = (
         'victory', 'lesson'
       );
     }
-    if (t.forceNextBlast) return makeHint('New Bomb weapon on your belt forever — match to see it blast!', 'victory', 'lesson');
+    if (t.forceNextBlast) {
+      const target = t.phaseMatches >= 1 ? findPatternSet('same_shape:oval') : null;
+      return makeHint('New Bomb weapon on your belt forever — match 3 Circles to blast every touching card!', 'victory', 'lesson', {
+        glowIds: target ? target.map(c => c.id) : [],
+        pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
+      });
+    }
     return makeHint(run.foeHp <= BASE_SET_DAMAGE ? `${voice.cheer} One more match knocks out ${run.foeName}!` : `${voice.cheer} Keep matching to knock out ${run.foeName}!`, 'victory', 'cheer');
   }
 

@@ -61,10 +61,10 @@ export const IMPACT_MS = 240;
 export const SOUND_AFTER_PICTURE_MS = 16;
 export const CHAIN_LEAD = 2;
 
-export type TimedEvent = RunEvent & { heardAfterMs?: number };
+export type TimedEvent = RunEvent & { heardAfterMs?: number; popDelaysMs?: number[]; popSlots?: number[] };
 export type FightSound =
   | { kind: 'payout'; combo: number; tier: number; rainbow: boolean; after?: number }
-  | { kind: 'cue'; name: CueName; amount: number; slot: number; after?: number }
+  | { kind: 'cue'; name: CueName; amount: number; slot: number; after?: number; popDelaysMs?: number[]; popSlots?: number[] }
   | { kind: 'sting'; weapon: string; slot: number; after?: number };
 
 export const isSetHit = (e: RunEvent): boolean => (e.type === 'hit' && !e.text) || e.type === 'surge_hit';
@@ -119,7 +119,10 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
     const cue = rawCue === 'rainbow' && rainbow && setHit ? null : rawCue;
     const pushedCue = Boolean(cue && !(cue === 'ding' && weapon !== null));
     let pushedSting = false;
-    if (pushedCue) out.push({ kind: 'cue', name: cue!, amount: e.amount ?? 0, slot, ...after });
+    const popMeta = e.popDelaysMs && e.popDelaysMs.length >= 2
+      ? { popDelaysMs: e.popDelaysMs, ...(e.popSlots ? { popSlots: e.popSlots } : {}) }
+      : {};
+    if (pushedCue) out.push({ kind: 'cue', name: cue!, amount: e.amount ?? 0, slot, ...after, ...popMeta });
     if (weapon && !stung.has(weapon)) { stung.add(weapon); pushedSting = true; out.push({ kind: 'sting', weapon, slot: pushedCue ? slot + 0.5 : slot, ...after }); }
     if (rawCue || weapon) { slot += 1; if (pushedCue || pushedSting) chain += 1; }
   }
@@ -135,7 +138,10 @@ export const playSounds = (sounds: readonly FightSound[], stride = 1, paceScale?
     for (const s of sounds) {
       const afterMs = typeof s.after === 'number' ? s.after / pace : undefined;
       if (s.kind === 'payout') band.payout({ ...s, afterMs });
-      else if (s.kind === 'cue') band.cue(s.name, { amount: s.amount, slot: s.slot * effStride, afterMs });
+      else if (s.kind === 'cue') {
+        const scaledPops = s.popDelaysMs ? s.popDelaysMs.map(ms => ms / pace) : undefined;
+        band.cue(s.name, { amount: s.amount, slot: s.slot * effStride, afterMs, ...(scaledPops ? { popDelaysMs: scaledPops, popSlots: s.popSlots } : {}) });
+      }
       else band.fire(s.weapon, s.slot * effStride, afterMs);
     }
   });

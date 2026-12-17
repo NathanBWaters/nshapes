@@ -98,12 +98,12 @@ describe('weaponLevelDiff & formatStatDelta', () => {
     expect(d12.changes.length).toBeGreaterThanOrEqual(2);
 
     const blast = d12.changes.find(c => c.key === 'explosionChance')!;
-    expect(blast.from).toBe(20);
-    expect(blast.to).toBe(25);
+    expect(blast.from).toBe(70);
+    expect(blast.to).toBe(75);
     expect(blast.delta).toBe(5);
-    expect(blast.maxValue).toBe(35);
-    expect(blast.fromText).toBe('20%');
-    expect(blast.toText).toBe('25%');
+    expect(blast.maxValue).toBe(90);
+    expect(blast.fromText).toBe('70%');
+    expect(blast.toText).toBe('75%');
     expect(blast.deltaText).toBe('+5%');
 
     const dmg = d12.changes.find(c => c.key === 'explosionDamage')!;
@@ -114,7 +114,7 @@ describe('weaponLevelDiff & formatStatDelta', () => {
     const d13 = weaponLevelDiff(bp, 1, 3);
     const lv3Chance = weaponStatLines(bp, { level: 3, tuning: {} }).find(s => s.key === 'explosionChance')!.value;
     expect(d13.changes.find(c => c.key === 'explosionChance')?.to).toBe(lv3Chance);
-    expect(d13.changes.find(c => c.key === 'explosionChance')?.delta).toBe(lv3Chance - 20);
+    expect(d13.changes.find(c => c.key === 'explosionChance')?.delta).toBe(lv3Chance - 70);
     expect(d13.changes.find(c => c.key === 'explosionDamage')?.deltaText).toBe('+2 damage');
   });
 
@@ -175,9 +175,9 @@ describe('WeaponExplainer upgradeToLevel preview', () => {
     const txt = collectText(preview);
     expect(txt).toContain('UPGRADE REWARDS');
     expect(txt).toContain('Blast chance');
-    expect(txt).toContain('20% → 25%');
+    expect(txt).toContain('70% → 75%');
     expect(txt).toContain('+5%');
-    expect(collectText(view.toJSON())).toContain('→ 25%');
+    expect(collectText(view.toJSON())).toContain('→ 75%');
   });
 });
 
@@ -236,7 +236,7 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
     expect(previewText).toContain('UPGRADE REWARDS');
     expect(previewText).toContain('Lv 1 → Lv 2');
     expect(previewText).toContain('Blast chance');
-    expect(previewText).toContain('20% → 25%');
+    expect(previewText).toContain('70% → 75%');
     expect(previewText).toContain('+5%');
 
     // No celebration card yet
@@ -257,8 +257,8 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
     expect(celebText).toContain('Blast Powder');
     expect(celebText).toContain('Level 1 → Level 2');
     expect(celebText).toContain('Blast chance');
-    expect(celebText).toContain('20%');
-    expect(celebText).toContain('25%');
+    expect(celebText).toContain('70%');
+    expect(celebText).toContain('75%');
     expect(celebText).toContain('+5%');
     expect(celebText).toContain('Extra blast damage (+2 base)');
     expect(celebText).toContain('+1 damage');
@@ -293,7 +293,7 @@ describe('SpireShop pre-upgrade preview & post-upgrade celebration', () => {
 
     // Continuous weapon shows concrete stat deltas before forging
     const bpPreview = collectText(view.getByTestId('spire-shop-forge-preview-blast-powder'));
-    expect(bpPreview).toContain('20% → 25%');
+    expect(bpPreview).toContain('70% → 75%');
     expect(bpPreview).toContain('+5%');
 
     // Stepping-stone weapon honestly tells player Lv 1→2 unlocks next boost at Lv 3
@@ -413,7 +413,7 @@ describe('SpireRewardScreen & SpireCampfire upgrade delta previews and celebrati
     fireEvent.press(view.getByTestId('spire-campfire-forge-open'));
 
     const preview = collectText(view.getByTestId('spire-campfire-forge-preview-blast-powder'));
-    expect(preview).toContain('20% → 25%');
+    expect(preview).toContain('70% → 75%');
     expect(preview).toContain('+5%');
 
     fireEvent.press(view.getByTestId('spire-campfire-forge-blast-powder'));

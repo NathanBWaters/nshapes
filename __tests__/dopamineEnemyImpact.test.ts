@@ -183,8 +183,16 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
       { id: 805, type: 'tidal_counter', amount: 12 }, { id: 806, type: 'nine_lives' }, { id: 807, type: 'thick_hide' }, { id: 808, type: 'cairn_shatter', slots: [0, 4] },
     ];
     const { bursts } = buildDopamineBursts(beatsOf(passiveEvents), makeAnchors());
-    expect(bursts).toHaveLength(passiveEvents.length);
-    for (const b of bursts) expectDelayedHoming(b);
+    // 7 standard passive bursts + 2 staggered domino sub-bursts for 2-slot cairn_shatter
+    expect(bursts).toHaveLength(passiveEvents.length + 1);
+    for (const b of bursts) {
+      if (b.id.includes(':pop:')) {
+        expect(b).toMatchObject({ explosionDelayMs: 48, homingTargetPoint: EXPECTED_FOE_CONTACT });
+        expect(b.homingCount).toBeGreaterThanOrEqual(1);
+      } else {
+        expectDelayedHoming(b);
+      }
+    }
   });
 
   it('NEVER sends homing volleys or Act-1 delays for foe attacks or sour drawbacks', () => {
@@ -240,7 +248,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
       { id: 5, type: 'dud', slots: [1] },
     ], [{ id: 'blast-powder', name: 'Blast Powder' }, { id: 'fortunes-favor', name: "Fortune's Favor" }, { id: 'mending-charm', name: 'Mending Charm' }]), anchors);
     expect(stamps).toHaveLength(2);
-    expect(stamps[0]).toMatchObject({ weaponName: 'Blast Powder', icon: WEAPON_DOPAMINE_PROFILES['blast-powder'].icon, explosionDelayMs: 85, slotRects: [DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']], nonGhostSlotRects: [DEFAULT_RECTS['slot:8']] });
+    expect(stamps[0]).toMatchObject({ weaponName: 'Blast Powder', icon: WEAPON_DOPAMINE_PROFILES['blast-powder'].icon, explosionDelayMs: 48, slotRects: [DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']], nonGhostSlotRects: [DEFAULT_RECTS['slot:8']] });
     expect(stamps[1]).toMatchObject({ weaponName: 'Mending Charm', icon: WEAPON_DOPAMINE_PROFILES['mending-charm'].icon, slotRects: [DEFAULT_RECTS['slot:0']] });
 
     const soloStamps = weaponStampBeatsOf(beatsOf([

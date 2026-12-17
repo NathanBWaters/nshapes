@@ -55,6 +55,45 @@ export const cascadeDelay = (index: number, firstGap: number = STAGGER.item, shr
   return Math.round(Math.min(t, STAGGER.cap));
 };
 
+/** Rapid domino-pop stagger for multi-card blasts (gathers pace like cascadeDelay, bounded inside FX_BUDGET). */
+export const BLAST_POP = {
+  firstGapMs: 36,
+  shrink: 0.88,
+  minGapMs: 20,
+  maxSpreadMs: 160,
+  flipMaxSpreadMs: 28,
+  stampMs: 175,
+  burstLeadMs: 48,
+  signatureTtlMs: 190,
+  finaleSignatureTtlMs: 240,
+} as const;
+
+export const blastPopDelayMs = (
+  index: number,
+  count: number,
+  maxSpreadMs: number = BLAST_POP.maxSpreadMs,
+): number => {
+  if (index <= 0 || count <= 1 || maxSpreadMs <= 0) return 0;
+  const clampedIdx = Math.min(index, count - 1);
+  let raw = 0;
+  let rawTotal = 0;
+  let gap: number = BLAST_POP.firstGapMs;
+  for (let i = 0; i < count - 1; i++) {
+    const step = Math.max(BLAST_POP.minGapMs, gap);
+    rawTotal += step;
+    if (i < clampedIdx) raw += step;
+    gap *= BLAST_POP.shrink;
+  }
+  if (rawTotal <= 0) return 0;
+  const scale = rawTotal > maxSpreadMs ? maxSpreadMs / rawTotal : 1;
+  return Math.round(raw * scale);
+};
+
+export const blastPopTotalSpreadMs = (
+  count: number,
+  maxSpreadMs: number = BLAST_POP.maxSpreadMs,
+): number => (count <= 1 ? 0 : blastPopDelayMs(count - 1, count, maxSpreadMs));
+
 export const SCALE = { press: 0.96, pop: 1.08, reward: 1.18, slam: 1.5, windup: 0.9 } as const;
 export const SQUASH = { squash: { x: 1.2, y: 0.8 }, stretch: { x: 0.85, y: 1.15 } } as const;
 

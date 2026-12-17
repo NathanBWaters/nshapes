@@ -468,6 +468,8 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const needRainbowScore = bot.huntsRainbows && hasRainbowPayoff;
   const hasSnared = snared.size > 0;
   const hasLinked = linkedSlots.size > 0;
+  const blastChance = Math.min(100, Math.max(0, s.stats.explosionChance ?? 0));
+  const blastDmgPerCard = 2 + (s.stats.explosionDamage ?? 0);
   const slotBonus = s.slotBonus;
 
   let bestScore = -Infinity;
@@ -619,6 +621,22 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     }
     if (needRainbowScore && rainbow(set)) {
       score += 11 * surgeMult;
+    }
+    if (
+      blastChance > 0 &&
+      (set[0].isWild || set[0].shape === 'oval') &&
+      (set[1].isWild || set[1].shape === 'oval') &&
+      (set[2].isWild || set[2].shape === 'oval')
+    ) {
+      const adj = new Set<number>();
+      for (let i = 0; i < 3; i++) {
+        const sl = slotsBuf[i];
+        if (sl < 0) continue;
+        for (const a of getAdjacentIndices(sl, s.board.length)) {
+          if (a !== slotsBuf[0] && a !== slotsBuf[1] && a !== slotsBuf[2]) adj.add(a);
+        }
+      }
+      score += (blastChance / 100) * Math.max(1, adj.size) * Math.min(4.5, blastDmgPerCard * 0.75) * surgeMult;
     }
 
     // 8 Brotato fighters: passive-aware Set scoring

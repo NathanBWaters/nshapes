@@ -275,6 +275,9 @@ export const tutorialMissingPattern = (t: OpeningTutorialState | null | undefine
     if (!t.combineSameColor) return 'same_color';
     return null;
   }
+  if (t.phase === 'weapon' && t.forceNextBlast) {
+    return 'same_shape:oval';
+  }
   return null;
 };
 
@@ -461,7 +464,7 @@ export const ensureTutorialPatternOnBoard = (
   t: OpeningTutorialState | null | undefined,
   rng: Rng
 ): Card[] => {
-  if (!t || t.phase === 'weapon' || refilledSlots.length === 0) return board;
+  if (!t || (t.phase === 'weapon' && !t.forceNextBlast) || refilledSlots.length === 0) return board;
   const missing = tutorialMissingPattern(t);
   if (!missing) return board;
 
@@ -553,15 +556,17 @@ export const ensureTutorialPatternOnBoard = (
     }
   }
 
-  // Phase 3 ('combine'): deterministically stamp a valid missing 2-trait combo onto refilled slots
+  // Phase 3 ('combine') & Phase 4 ('weapon' first Circle blast): stamp a valid missing 2-trait combo onto refilled slots
   if (attrs.includes('color') && attrs.includes('shape') && slots.length >= 3) {
     const colors = rng.shuffle(ATTRIBUTE_VALUES.color);
     const shapes = rng.shuffle(ATTRIBUTE_VALUES.shape);
     if (missing === 'same_color') {
       const col = colors[0];
       for (let k = 0; k < 3; k++) next[slots[k]] = { ...next[slots[k]], color: col, shape: shapes[k] };
-    } else if (missing === 'same_shape') {
-      const shp = shapes[0];
+    } else if (missing === 'same_shape' || missing.startsWith('same_shape:')) {
+      const shp: Shape = missing.startsWith('same_shape:')
+        ? (missing.slice('same_shape:'.length) as Shape)
+        : shapes[0];
       for (let k = 0; k < 3; k++) next[slots[k]] = { ...next[slots[k]], color: colors[k], shape: shp };
     } else if (missing === 'all_diff') {
       for (let k = 0; k < 3; k++) next[slots[k]] = { ...next[slots[k]], color: colors[k], shape: shapes[k] };

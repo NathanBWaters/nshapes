@@ -103,9 +103,45 @@ const sortedMatchedIndices = (board: readonly Card[], matchedCards: readonly Car
   return indices;
 };
 
+/** True when every concrete card in the matched Set is a Circle (`shape === 'oval'`, Wild cards pass). */
+export const isAllCircleSet = (matchedCards: readonly Card[]): boolean =>
+  matchedCards.length > 0 && matchedCards.every(c => c.isWild || c.shape === 'oval');
+
 /**
- * Get cards to explode (adjacent to matched cards)
- * Rolls explosion chance for each adjacent card
+ * Order a set of board indices into a contiguous nearest-neighbor domino wave
+ * starting from the top-leftmost card so staggered explosions flow smoothly
+ * around matched cards ("pop, pop, pop, pop") instead of jumping erratically.
+ */
+export const orderExplosionWaveIndices = (indices: readonly number[], boardLen: number): number[] => {
+  const unique = [...new Set(indices)].filter(i => i >= 0 && i < boardLen).sort((a, b) => a - b);
+  if (unique.length <= 1) return unique;
+  const cols = getGridDimensions(boardLen).cols;
+  const ordered: number[] = [unique.shift()!];
+  while (unique.length > 0) {
+    const cur = ordered[ordered.length - 1];
+    const cr = Math.floor(cur / cols);
+    const cc = cur % cols;
+    let bestPos = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < unique.length; i++) {
+      const idx = unique[i];
+      const dr = Math.floor(idx / cols) - cr;
+      const dc = (idx % cols) - cc;
+      const distSq = dr * dr + dc * dc;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestPos = i;
+      }
+    }
+    ordered.push(unique.splice(bestPos, 1)[0]);
+  }
+  return ordered;
+};
+
+/**
+ * Get cards to explode (ALL orthogonally touching cards around an all-Circle match).
+ * Rolls `explosionChance` ONCE for the whole blast; when triggered, every card touching
+ * any matched card (up/down/left/right) explodes in contiguous domino wave order.
  */
 export const getExplosiveCards = (
   board: Card[],
@@ -113,43 +149,25 @@ export const getExplosiveCards = (
   explosionChance: number,
   rng?: () => number
 ): Card[] => {
-  const cardsToExplode: Card[] = [];
+  if (explosionChance <= 0 || !isAllCircleSet(matchedCards)) return [];
+  if (nextRandom(rng) * 100 >= explosionChance) return [];
+
   const boardLen = board.length;
-  const useMask = boardLen <= 31;
-  let explodedMask = 0;
-  let explodedSet: Set<number> | null = null;
-  const adjBuf: [number, number, number, number] = [0, 0, 0, 0];
+  const adjIndices: number[] = [];
+  const seen = new Set<number>();
 
-  const orderedMatched = sortedMatchedIndices(board, matchedCards);
-  for (let m = 0; m < orderedMatched.length; m++) {
-    const matchedIndex = orderedMatched[m];
-
-    let adjLen = 0;
-    const row = (matchedIndex / GRID_COLS) | 0;
-    const col = matchedIndex - row * GRID_COLS;
-    if (row > 0) adjBuf[adjLen++] = matchedIndex - GRID_COLS;
-    if (matchedIndex + GRID_COLS < boardLen) adjBuf[adjLen++] = matchedIndex + GRID_COLS;
-    if (col > 0) adjBuf[adjLen++] = matchedIndex - 1;
-    if (col < GRID_COLS - 1 && matchedIndex + 1 < boardLen) adjBuf[adjLen++] = matchedIndex + 1;
-
-    for (let a = 0; a < adjLen; a++) {
-      const adjIndex = adjBuf[a];
-      const seen = useMask ? (explodedMask & (1 << adjIndex)) !== 0 : explodedSet !== null && explodedSet.has(adjIndex);
-      if (!seen && nextRandom(rng) * 100 < explosionChance) {
-        if (useMask) explodedMask |= 1 << adjIndex;
-        else {
-          if (!explodedSet) explodedSet = new Set();
-          explodedSet.add(adjIndex);
-        }
-        const adjCard = board[adjIndex];
-        if (adjCard && !isMatchedCardId(matchedCards, adjCard.id)) {
-          cardsToExplode.push(adjCard);
-        }
+  for (const matchedIndex of sortedMatchedIndices(board, matchedCards)) {
+    for (const adjIndex of getAdjacentIndices(matchedIndex, boardLen)) {
+      if (seen.has(adjIndex)) continue;
+      seen.add(adjIndex);
+      const adjCard = board[adjIndex];
+      if (adjCard && !isMatchedCardId(matchedCards, adjCard.id)) {
+        adjIndices.push(adjIndex);
       }
     }
   }
 
-  return cardsToExplode;
+  return orderExplosionWaveIndices(adjIndices, boardLen).map(idx => board[idx]);
 };
 
 /**
@@ -454,25 +472,21 @@ export const processWeaponEffects = (
   // Collect all echo cards to exclude from explosions/lasers/ricochet
   const echoCardIds = new Set(result.autoMatchedSets.flat().map(c => c.id));
 
-  // Explosive effect - destroy adjacent cards (excluding echo set cards)
-  if (capped.explosion > 0) {
-    if (curAccum !== undefined && shouldUseEntropy(capped.explosion)) {
-      const explodedIndices = new Set<number>();
-      for (const matchedIndex of sortedMatchedIndices(board, matchedCards)) {
-        for (const adjIndex of getAdjacentIndices(matchedIndex, board.length)) {
-          if (explodedIndices.has(adjIndex)) continue;
-          const adjCard = board[adjIndex];
-          if (!adjCard || matchedCards.some(mc => mc.id === adjCard.id) || echoCardIds.has(adjCard.id)) continue;
-          if (rollProc('explosion', capped.explosion)) {
-            explodedIndices.add(adjIndex);
-            result.explosiveCards.push(adjCard);
-          }
-        }
+  // Explosive effect (Blast Powder): all-Circle matches roll once (`capped.explosion`%) to explode ALL touching cards
+  if (capped.explosion > 0 && isAllCircleSet(matchedCards) && rollProc('explosion', capped.explosion)) {
+    const adjIndices: number[] = [];
+    const seen = new Set<number>();
+    for (const matchedIndex of sortedMatchedIndices(board, matchedCards)) {
+      for (const adjIndex of getAdjacentIndices(matchedIndex, board.length)) {
+        if (seen.has(adjIndex)) continue;
+        seen.add(adjIndex);
+        const adjCard = board[adjIndex];
+        if (!adjCard || matchedCards.some(mc => mc.id === adjCard.id) || echoCardIds.has(adjCard.id)) continue;
+        adjIndices.push(adjIndex);
       }
-    } else {
-      const rawExplosiveCards = getExplosiveCards(board, matchedCards, capped.explosion, rng);
-      // Filter out cards that are part of echo sets
-      result.explosiveCards = rawExplosiveCards.filter(c => !echoCardIds.has(c.id));
+    }
+    for (const adjIndex of orderExplosionWaveIndices(adjIndices, board.length)) {
+      result.explosiveCards.push(board[adjIndex]);
     }
     if (result.explosiveCards.length > 0) {
       result.bonusPoints += result.explosiveCards.length;

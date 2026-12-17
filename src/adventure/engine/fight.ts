@@ -2799,7 +2799,7 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions): nu
   if (!hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse)) {
     ensureBoardHasSet(d, candidate, indices, opts);
   }
-  if (d.openingTutorial && d.openingTutorial.phase !== 'weapon') {
+  if (d.openingTutorial && (d.openingTutorial.phase !== 'weapon' || d.openingTutorial.forceNextBlast)) {
     candidate = ensureTutorialPatternOnBoard(candidate, indices, d.attributes, d.openingTutorial, d._rng);
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);

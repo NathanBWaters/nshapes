@@ -52,9 +52,9 @@ const mkBridge = (
 });
 
 export const SHARED_WEAPONS: Weapon[] = [
-  mkWpn('blast-powder', 'Blast Powder', 'common', 8, '10% chance to explode adjacent cards. Destroyed cards give +1 bonus damage and +1 coin each.', 'May explode adjacent cards on match',
-    'After matching, each adjacent card (up/down/left/right) has a chance to explode. Exploded cards are destroyed and award +1 bonus damage and +1 coin each.',
-    'lorc/bright-explosion', { explosionChance: 10, explosionDamage: 0.25 }, { specialEffect: 'explosive', perLevel: { explosionChance: 5, explosionDamage: 0.25 } }),
+  mkWpn('blast-powder', 'Blast Powder', 'common', 8, 'All-Circle matches have a 70% chance to explode every touching card. Destroyed cards give +1 bonus damage and +1 coin each.', 'All-Circle matches blast every touching card',
+    'When you match 3 Circles, every card touching your match (up, down, left, or right) can explode in a rapid chain for +1 bonus damage and +1 coin each.',
+    'lorc/bright-explosion', { explosionChance: 70, explosionDamage: 0.25 }, { specialEffect: 'explosive', perLevel: { explosionChance: 5, explosionDamage: 0.25 } }),
   mkWpn('field-stone', 'Field Stone', 'common', 7, '+3 starting board size.', 'Larger starting board',
     'Start each round with more cards on the board. More cards means more possible matches to find.',
     'lorc/field', { fieldSize: 3 }, { perLevel: { fieldSize: 1 } }),

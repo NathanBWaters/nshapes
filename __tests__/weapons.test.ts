@@ -83,7 +83,7 @@ describe('Weapon Definitions', () => {
     });
 
     it.each<[string, keyof typeof DEFAULT_PLAYER_STATS, number]>([
-      ['Blast Powder', 'explosionChance', 10],
+      ['Blast Powder', 'explosionChance', 70],
       ['Mending Charm', 'healingChance', 5],
       ['Prismatic Ray', 'laserChance', 5],
       ['Chrono Shard', 'startingTime', 15],

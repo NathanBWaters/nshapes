@@ -12,14 +12,17 @@ import { act, render } from '@testing-library/react-native';
 import { FxStage, scriptFor } from '@/adventure/fx';
 import type { Anchors } from '@/adventure/fx/anchors';
 import {
+  buildDopamineBursts,
   extractBeatSourceIds,
   hashBeatSeed,
   profileForBeat,
+  weaponStampBeatsOf,
 } from '@/adventure/fx/dopamineMax';
 import type { AnchorName, Beat, Rect } from '@/adventure/fx/types';
 import type { RunEvent } from '@/adventure/types';
 import type { Card } from '@/types';
 import { DopamineMaxStorage } from '@/utils/fxSettingsStorage';
+import { BLAST_POP } from '@/utils/motion';
 
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
@@ -149,5 +152,60 @@ describe('DopamineMaxLayer & FxStage integration', () => {
     // Effects off suppresses Dopamine Max cleanly
     const quietView = render(<FxStage fx={fx} anchors={anchors} size={{ w: 375, h: 700 }} effects={false} />);
     expect(quietView.queryByTestId('dopamine-max-layer')).toBeNull();
+  });
+
+  it('emits staggered domino sub-bursts and crisp bomb stamps for multi-slot blast beats inside FX_BUDGET', () => {
+    const extraRects: Record<string, Rect> = {
+      ...DEFAULT_RECTS,
+      'slot:2': { x: 240, y: 200, w: 92, h: 112 },
+      'slot:3': { x: 16, y: 320, w: 92, h: 112 },
+      'slot:5': { x: 240, y: 320, w: 92, h: 112 },
+      'slot:6': { x: 16, y: 440, w: 92, h: 112 },
+      'slot:10': { x: 128, y: 560, w: 92, h: 112 },
+      'weapon:blast-powder': { x: 30, y: 120, w: 32, h: 32 },
+    };
+    const anchors = makeMockAnchors(extraRects);
+    const waveSlots = [0, 3, 6, 10, 8, 5, 2];
+    const seg = scriptFor(
+      [
+        { id: 20, type: 'hit', amount: 14, slots: [1, 4, 7] },
+        { id: 21, type: 'blast', amount: 28, text: '7', slots: waveSlots, cards: waveSlots.map(s => sampleCard(`b${s}`)), source: 'weapon:blast-powder' },
+      ],
+      { weapons: [{ id: 'blast-powder', name: 'Blast Powder' }] },
+    ).segments[0];
+    expect(seg.kind).toBe('beats');
+    const beats = seg.kind === 'beats' ? seg.beats : [];
+    const blastBeat = beats.find(b => b.event.type === 'blast')!;
+    expect(blastBeat.slotDelays).toHaveLength(7);
+    expect(blastBeat.slotDelays![0]).toBe(0);
+    expect(blastBeat.slotDelays![6]).toBeLessThanOrEqual(BLAST_POP.maxSpreadMs);
+    for (let i = 1; i < 7; i++) expect(blastBeat.slotDelays![i]).toBeGreaterThan(blastBeat.slotDelays![i - 1]);
+
+    const { bursts } = buildDopamineBursts(beats, anchors);
+    const popBursts = bursts.filter(b => b.id.startsWith(`${blastBeat.key}:pop:`));
+    expect(popBursts).toHaveLength(7);
+    expect(popBursts.map(b => b.delayMs)).toEqual(blastBeat.slotDelays);
+    expect(popBursts[0].sourcePoint).not.toBeNull();
+    expect(popBursts.slice(1).every(b => b.sourcePoint === null)).toBe(true);
+    expect(popBursts.every(b => b.explosionDelayMs === BLAST_POP.burstLeadMs)).toBe(true);
+    expect(popBursts[0].signatureTtlMs).toBe(BLAST_POP.signatureTtlMs);
+    expect(popBursts[6].signatureTtlMs).toBe(BLAST_POP.finaleSignatureTtlMs);
+
+    const stamps = weaponStampBeatsOf(beats, anchors);
+    const blastStamp = stamps.find(s => s.key === blastBeat.key)!;
+    expect(blastStamp.slotRects).toHaveLength(7);
+    expect(blastStamp.slotDelays).toEqual(blastBeat.slotDelays);
+    expect(blastStamp.stampMs).toBe(BLAST_POP.stampMs);
+
+    // Reduced motion removes blast stagger completely
+    const reducedSeg = scriptFor(
+      [
+        { id: 22, type: 'hit', amount: 14, slots: [1, 4, 7] },
+        { id: 23, type: 'blast', amount: 28, text: '7', slots: waveSlots, cards: waveSlots.map(s => sampleCard(`r${s}`)), source: 'weapon:blast-powder' },
+      ],
+      { weapons: [{ id: 'blast-powder', name: 'Blast Powder' }], reduced: true },
+    ).segments[0];
+    const reducedBlast = reducedSeg.kind === 'beats' ? reducedSeg.beats.find(b => b.event.type === 'blast')! : undefined;
+    expect(reducedBlast?.slotDelays).toBeUndefined();
   });
 });
