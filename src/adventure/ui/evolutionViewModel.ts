@@ -2,14 +2,15 @@
 import type { IconName } from '@/components/Icon';
 import type { EvoScalingSpec } from '../data/evoScaling';
 import type {
-  AdventureSave, BountyDef, SynergyAttrId, SynergyEdgeRole, SynergyRole,
+  AdventureSave, AppliedWeaponSwap, BountyDef, SynergyAttrId, SynergyEdgeRole, SynergyRole,
   WeaponEvolutionDef, WeaponEvolutionLifecycle, WeaponEvolutionPhase, WeaponEvolutionRuntime,
 } from '../types';
 import { getWeaponSynergyProfile } from '../data/synergy';
 import {
   evolutionConditionShort, evolutionConditionText, evolutionShortVerb,
-  evolutionsForWeapon, getWeaponEvolution, resolvedEquippedEvolution,
+  evolutionsForWeapon, resolveWeaponEvolution, resolvedEquippedEvolution,
 } from '../data/evolutions';
+import { formatSwapConditionShort, formatSwapConditionText } from '../swaps/resolve';
 import { bountyForEvolution } from '../data/bounties';
 import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID, getWeaponSlotMilestone } from '../data/features';
 import { unlockHint, unlockSource, weaponSlotMilestoneHint, type UnlockSource } from '../data/rewards';
@@ -121,19 +122,29 @@ export const buildEvolutionSynergyEdges = (def: WeaponEvolutionDef): EvolutionSy
   collectSynergyEdges(def.enables ?? [], def.payoffs ?? [], def.anti ?? [], def.synergyTags ?? []);
 
 export const buildWeaponEvolutionVM = (
-  def: WeaponEvolutionDef,
-  opts?: { colorblind?: boolean; save?: HintSaveContext; labTier?: number }
+  rawDef: WeaponEvolutionDef,
+  opts?: {
+    colorblind?: boolean; save?: HintSaveContext; labTier?: number;
+    weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
+  }
 ): WeaponEvolutionVM => {
+  const def = opts?.weaponSwaps ? (resolveWeaponEvolution(rawDef.id, opts.weaponSwaps) ?? rawDef) : rawDef;
   const colorblind = Boolean(opts?.colorblind);
   const lifecycle = resolveEvolutionLifecycle(def);
   const labBonusMs = Math.max(0, opts?.labTier ?? 0) * (EVOLUTION_CHASSIS?.labDurationMsPerTier ?? 2000);
   const bounty = bountyForEvolution(def.id);
   const synergyEdges = buildEvolutionSynergyEdges(def);
+  const conditionShort = def.swappedCondition
+    ? formatSwapConditionShort(def.condition, colorblind)
+    : evolutionConditionShort(def, colorblind);
+  const conditionFull = def.swappedCondition
+    ? formatSwapConditionText(def.condition, colorblind)
+    : evolutionConditionText(def, colorblind);
   return {
     id: def.id, weaponId: def.weaponId, slotIndex: def.slotIndex, slotLabel: SLOT_LABELS[def.slotIndex] ?? 'CORE',
     name: def.name, icon: def.icon, accent: def.accent,
-    conditionShort: evolutionConditionShort(def, colorblind),
-    conditionFull: evolutionConditionText(def, colorblind),
+    conditionShort,
+    conditionFull,
     lifecycle, permanent: lifecycle === 'permanent',
     durationSec: lifecycle === 'timed' ? Math.round((def.durationMs + labBonusMs) / 1000) : null,
     oneShot: lifecycle === 'one_shot', isWorkhorse: Boolean(def.isWorkhorse),
@@ -152,10 +163,15 @@ export const buildWeaponEvolutionsForWeapon = (
     equippedEvolutionId?: string | null; unlockedEvolutionIds?: readonly string[];
     discoveredEvolutionIds?: readonly string[]; allUnlocked?: boolean;
     colorblind?: boolean; save?: HintSaveContext; labTier?: number;
+    weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
   }
 ): WeaponEvolutionSummaryVM => {
   const defs = evolutionsForWeapon(weaponId);
-  const options = defs.map(d => buildWeaponEvolutionVM(d, { colorblind: opts?.colorblind, save: opts?.save, labTier: opts?.labTier }));
+  const options = defs.map(d =>
+    buildWeaponEvolutionVM(d, {
+      colorblind: opts?.colorblind, save: opts?.save, labTier: opts?.labTier, weaponSwaps: opts?.weaponSwaps,
+    })
+  );
   const unlockedIds = opts?.allUnlocked
     ? defs.map(d => d.id)
     : opts?.unlockedEvolutionIds !== undefined
@@ -179,9 +195,12 @@ export const buildWeaponEvolutionsForWeapon = (
 
 export const buildEvolutionLiveState = (
   runtime: WeaponEvolutionRuntime,
-  opts?: { colorblind?: boolean }
+  opts?: {
+    colorblind?: boolean;
+    weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
+  }
 ): EvolutionLiveStateVM | null => {
-  const def = getWeaponEvolution(runtime.evoId);
+  const def = resolveWeaponEvolution(runtime.evoId, opts?.weaponSwaps);
   if (!def) return null;
   const colorblind = Boolean(opts?.colorblind);
   const baseLifecycle = resolveEvolutionLifecycle(def);
@@ -193,11 +212,17 @@ export const buildEvolutionLiveState = (
     : runtime.phase === 'active'
       ? Math.max(1, runtime.ascensionTier ?? (runtime.triggersCount > 0 ? runtime.triggersCount : 1))
       : Math.max(0, runtime.ascensionTier ?? 0);
+  const conditionShort = def.swappedCondition
+    ? formatSwapConditionShort(def.condition, colorblind)
+    : evolutionConditionShort(def, colorblind);
+  const conditionFull = def.swappedCondition
+    ? formatSwapConditionText(def.condition, colorblind)
+    : evolutionConditionText(def, colorblind);
   return {
     weaponId: runtime.weaponId, evolutionId: runtime.evoId, evolutionName: def.name,
     icon: def.icon, accent: def.accent, phase: runtime.phase,
-    conditionShort: evolutionConditionShort(def, colorblind),
-    conditionFull: evolutionConditionText(def, colorblind),
+    conditionShort,
+    conditionFull,
     summary: def.summary, effectText: def.tagline, ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
     lifecycle, permanent, oneShot: lifecycle === 'one_shot', ascensionTier,
     overchargeProgress: permanent ? Math.max(0, runtime.overchargeProgress ?? 0) : 0,
@@ -210,9 +235,16 @@ export const buildEvolutionLiveState = (
   };
 };
 
+/** Alias aligned with core swap architecture spec. */
+export const buildLiveEvolutionVM = buildEvolutionLiveState;
+
+/** Map every live `WeaponEvolutionRuntime` on a fight into HUD view models. */
 export const buildAllLiveEvolutions = (
   runtimes: readonly WeaponEvolutionRuntime[],
-  opts?: { colorblind?: boolean }
+  opts?: {
+    colorblind?: boolean;
+    weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
+  }
 ): EvolutionLiveStateVM[] =>
   runtimes.map(r => buildEvolutionLiveState(r, opts)).filter((v): v is EvolutionLiveStateVM => Boolean(v));
 

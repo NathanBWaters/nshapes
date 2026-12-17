@@ -10,7 +10,7 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useColorblind } from '@/utils/cardColors';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { OVERLAP, STAGGER } from '@/utils/motion';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
@@ -122,9 +122,29 @@ const SpireBuildModal: React.FC<Props> = ({ visible, run, onReorderWeapon, onSel
             <SpotlightTarget id="spire:build-belt" scrollRef={buildScrollRef}>
               <View style={st.secBlock}>
                 <View style={st.chipGrid}>
-                  {weapons.map((w, i) => (
-                    <WeaponChip key={`${w.id}-${i}`} testID={`spire-build-weapon-${w.id}`} weapon={w} level={builds[w.id]?.level ?? 1} active={focusedWeapon?.id === w.id} onPress={() => setSelectedWeaponId(w.id)} />
-                  ))}
+                  {weapons.map((w, i) => {
+                    const isSwapped = Boolean(run.weaponSwaps?.[w.id]);
+                    return (
+                      <View key={`${w.id}-${i}`} style={st.weaponChipWrap}>
+                        <WeaponChip
+                          testID={`spire-build-weapon-${w.id}`}
+                          weapon={w}
+                          level={builds[w.id]?.level ?? 1}
+                          active={focusedWeapon?.id === w.id}
+                          onPress={() => setSelectedWeaponId(w.id)}
+                        />
+                        {isSwapped && (
+                          <View
+                            style={st.swapPip}
+                            testID={`spire-build-swapped-${w.id}`}
+                            accessibilityLabel={`${w.name} has a forged Weapon Swap`}
+                          >
+                            <Icon name="delapouite/card-exchange" size={10} color={COLORS.canvasWhite} noShadow />
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
                 </View>
                 {hasUnderstudy && onReorderWeapon && focusedWeapon && focusedIdx >= 0 && weapons.length > 1 && (
                   <View style={st.reorderRow} testID="spire-build-reorder-row">
@@ -155,6 +175,7 @@ const SpireBuildModal: React.FC<Props> = ({ visible, run, onReorderWeapon, onSel
                   evolutionUnlockContext="summit"
                   showEvolutionsWhenClosed
                   equippedEvolutionId={equippedEvos[focusedWeapon.id]}
+                  activeSwap={run.weaponSwaps?.[focusedWeapon.id]}
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
                   evolutionLabTier={labTier}
                   evolutionSpotlightId="spire:build-evos"
@@ -235,6 +256,20 @@ const st = StyleSheet.create({
   fullPillText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: PAPER.ink },
   cardGroup: { gap: 6 },
   chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  weaponChipWrap: { position: 'relative', flexDirection: 'row', alignItems: 'center' },
+  swapPip: {
+    position: 'absolute',
+    left: -4,
+    bottom: -4,
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#0F766E',
+    borderWidth: 1.5,
+    borderColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   muted: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted },
   reorderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: '#EFE4CE', borderRadius: 9, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#C5B091', paddingHorizontal: 9, paddingVertical: 6 },
   reorderLabel: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink },

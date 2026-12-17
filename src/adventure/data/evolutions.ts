@@ -4,7 +4,8 @@
  * Exposes all 207 curated permanent & 1-shot per-weapon evolutions
  * (69 Armory weapons × 3 evolutions each) plus active-evolution resolution.
  */
-import type { WeaponEvolutionDef } from '../types';
+import type { AppliedWeaponSwap, WeaponEvolutionDef } from '../types';
+import { resolveWeaponEvolution } from '../swaps/resolve';
 import {
   EVOLUTION_COUNT,
   EVOLUTION_WEAPON_COUNT,
@@ -35,6 +36,7 @@ export {
   formatEvolutionConditionText,
   getWeaponEvolution,
   isWeaponEvolutionId,
+  resolveWeaponEvolution,
 };
 
 /** Canonical alias map for any legacy or draft per-weapon evolution slugs. */
@@ -59,13 +61,18 @@ export const resolvedEquippedEvolution = (
   weaponId: string,
   equipped?: Readonly<Record<string, string>>,
   unlocked?: readonly string[],
-  opts?: { allowExplicitWhenEmptyUnlocked?: boolean }
+  opts?: {
+    allowExplicitWhenEmptyUnlocked?: boolean;
+    weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
+  }
 ): WeaponEvolutionDef | undefined => {
   const unlockedSet = unlocked ? new Set(unlocked) : null;
   const isAllowed = (def: WeaponEvolutionDef | undefined): def is WeaponEvolutionDef =>
     !!def &&
     def.weaponId === weaponId &&
     (!unlockedSet || (opts?.allowExplicitWhenEmptyUnlocked && unlockedSet.size === 0) || unlockedSet.has(def.id));
+  const withSwaps = (def: WeaponEvolutionDef | undefined): WeaponEvolutionDef | undefined =>
+    def && opts?.weaponSwaps ? (resolveWeaponEvolution(def.id, opts.weaponSwaps) ?? def) : def;
 
   const pickedId =
     equipped && Object.prototype.hasOwnProperty.call(equipped, weaponId)
@@ -73,12 +80,12 @@ export const resolvedEquippedEvolution = (
       : undefined;
   if (pickedId) {
     const picked = WEAPON_EVOLUTION_MAP.get(pickedId);
-    if (isAllowed(picked)) return picked;
+    if (isAllowed(picked)) return withSwaps(picked);
   }
 
   const all = evolutionsForWeapon(weaponId);
   if (unlockedSet) {
-    return all.find(e => unlockedSet.has(e.id));
+    return withSwaps(all.find(e => unlockedSet.has(e.id)));
   }
-  return all[0];
+  return withSwaps(all[0]);
 };

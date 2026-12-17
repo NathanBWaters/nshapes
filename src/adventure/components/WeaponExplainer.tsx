@@ -19,7 +19,21 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { SynergyAttrId, SynergyEdgeRole, WeaponGrowthDef } from '../types';
+import type {
+  AppliedWeaponSwap,
+  SummitBlueprint,
+  SynergyAttrId,
+  SynergyEdgeRole,
+  WeaponGrowthDef,
+} from '../types';
+import {
+  appliedSwapFromLens,
+  buildWeaponSwapDiff,
+  getSwapLens,
+  listEligibleLensesForWeapon,
+  type WeaponSwapDiffVM,
+} from '../swaps';
+import { SYNERGY_ATTR_META, SYNERGY_EDGE_ROLE_META } from '../ui/synergyMeta';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { armoryBaseWeapon, getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { weaponGuide } from '../data/weaponGuide';
@@ -44,7 +58,25 @@ import { EvoRichText } from './EvoRichText';
 import LockedEvolutionCard, { SummitLockedEvolutionsCard } from './LockedEvolutionCard';
 import { INK } from './ui';
 import WeaponDemoClip from './WeaponDemoClip';
+import { WeaponSwapDiff } from './WeaponSwapDiff';
 import { WeaponUpgradePreviewStrip } from './WeaponUpgradeDelta';
+
+export interface WeaponExplainerSwapLensConfig {
+  unlockedLensIds: readonly string[];
+  equippedLensId: string | null;
+  usedSlots: number;
+  maxSlots: number;
+  lensOwners: Readonly<Record<string, string>>;
+  onEquipLens: (lensId: string, weaponId: string) => void;
+  onUnequipLens: (lensId: string) => void;
+}
+
+export interface WeaponExplainerSummitBlueprintConfig {
+  blueprint: SummitBlueprint | null;
+  isActive: boolean;
+  otherActiveWeaponName?: string | null;
+  onToggleBlueprint: (blueprintId: string) => void;
+}
 
 export type WeaponExplainerEvoMode = 'select' | 'live' | 'preview' | 'none';
 export type EvolutionUnlockContext = 'adventure' | 'summit';
@@ -70,7 +102,16 @@ export interface WeaponExplainerProps {
   mirroredWeapon?: Weapon | null; showEvolutionsWhenClosed?: boolean; evolutionLabTier?: number;
   saveContext?: HintSaveContext; evolutionSpotlightId?: string;
   evolutionScrollRef?: React.RefObject<ScrollView | null>; upgradeToLevel?: number;
-  disableFeedbackLongPress?: boolean; hideAutoNote?: boolean; flat?: boolean;
+  disableFeedbackLongPress?: boolean;
+  /** Active Weapon Swap(s) on this weapon (Swap Lens, Summit Forge swap, or Summit Blueprint) */
+  activeSwap?: AppliedWeaponSwap | readonly AppliedWeaponSwap[] | null;
+  /** Optional Adventure Swap Lens equipping bar & inline compatible-Lens drawer */
+  swapLensConfig?: WeaponExplainerSwapLensConfig;
+  /** Optional Starfall Summit Trophy Blueprint ON/OFF toggle row */
+  summitBlueprintConfig?: WeaponExplainerSummitBlueprintConfig;
+  /** Enable tutorial spotlight target registration on the active swap diff (`weapon-swap-diff`) */
+  swapSpotlightEnabled?: boolean;
+  hideAutoNote?: boolean; flat?: boolean;
   tornBottom?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }
 
@@ -109,28 +150,60 @@ const formatGrowthActiveSummary = (def: WeaponGrowthDef, stacks: number, statDef
 
 const SynergyTagPill: React.FC<{
   id: SynergyAttrId; icon: IconName; label: string; roleLabel: string; edgeRole: SynergyEdgeRole;
-  color: string; paleBg?: string; beltMatch?: boolean; usePastel?: boolean; compact?: boolean;
+  color: string; paleBg?: string; beltMatch?: boolean; swapAdded?: boolean; usePastel?: boolean; compact?: boolean;
   isFilterMatch: boolean; testID: string; onPress?: () => void; accessibilityHint?: string;
 }> = ({
-  id, icon, label, roleLabel: rLabel, edgeRole, color, paleBg, beltMatch = false,
+  id, icon, label, roleLabel: rLabel, edgeRole, color, paleBg, beltMatch = false, swapAdded = false,
   usePastel = false, compact = false, isFilterMatch, testID, onPress, accessibilityHint,
 }) => {
   const roleStyle = EDGE_ROLE_COLORS[edgeRole];
   const isAnti = edgeRole === 'anti';
   const pastel = usePastel && !isFilterMatch && !isAnti && Boolean(paleBg);
-  const bg = isAnti ? (isFilterMatch ? '#CCFBF1' : roleStyle.bg) : isFilterMatch ? COLORS.tealSurface : pastel ? paleBg! : solidSynergyFill(id, color);
-  const border = isFilterMatch ? COLORS.tealSurface : beltMatch ? COLORS.logicTeal : pastel ? '#D8C2A2' : isAnti ? roleStyle.border : solidSynergyBorder(id, color);
-  const fg = isAnti ? (isFilterMatch ? COLORS.tealSurface : '#78350F') : pastel ? PAPER.ink : '#FFFFFF';
+  const bg = swapAdded
+    ? (isFilterMatch ? COLORS.tealSurface : beltMatch ? '#CCFBF1' : '#F0FDFA')
+    : isAnti
+      ? (isFilterMatch ? '#CCFBF1' : roleStyle.bg)
+      : isFilterMatch
+        ? COLORS.tealSurface
+        : pastel
+          ? paleBg!
+          : solidSynergyFill(id, color);
+  const border = isFilterMatch
+    ? COLORS.tealSurface
+    : beltMatch || swapAdded
+      ? COLORS.logicTeal
+      : pastel
+        ? '#D8C2A2'
+        : isAnti
+          ? roleStyle.border
+          : solidSynergyBorder(id, color);
+  const fg = swapAdded
+    ? (isFilterMatch ? '#FFFFFF' : PAPER.ink)
+    : isAnti
+      ? (isFilterMatch ? COLORS.tealSurface : '#78350F')
+      : pastel
+        ? PAPER.ink
+        : '#FFFFFF';
   const chipStyle = compact
     ? [st.evoSynPill, { backgroundColor: bg, borderColor: border }, isAnti && !isFilterMatch && st.dashedBorder, isFilterMatch && st.borderW2, onPress && st.borderB2]
-    : [st.synergyChip, { backgroundColor: bg, borderColor: border }, isAnti && !beltMatch && !isFilterMatch && st.dashedBorder, beltMatch && st.borderW175, isFilterMatch && st.borderW2, onPress && st.borderB25];
+    : [st.synergyChip, { backgroundColor: bg, borderColor: border }, isAnti && !beltMatch && !isFilterMatch && st.dashedBorder, (beltMatch || swapAdded) && st.borderW175, isFilterMatch && st.borderW2, onPress && st.borderB25];
 
   return (
-    <PressOrView testID={testID} onPress={onPress} activeOpacity={0.8} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={`${rLabel} ${label}${isFilterMatch ? ', matches filter' : ''}${beltMatch ? ', matches your belt' : ''}`} accessibilityHint={onPress ? accessibilityHint : undefined} style={chipStyle}>
-      <Icon name={icon} size={compact ? 11 : 12} color={pastel ? color : fg} noShadow />
+    <PressOrView
+      testID={testID}
+      onPress={onPress}
+      activeOpacity={0.8}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${rLabel} ${label}${swapAdded ? ', added by swap' : ''}${isFilterMatch ? ', matches filter' : ''}${beltMatch ? ', matches your belt' : ''}`}
+      accessibilityHint={onPress ? accessibilityHint : undefined}
+      style={chipStyle}
+    >
+      {swapAdded && <Text style={[st.synergySwapPlus, { color: isFilterMatch ? '#FFFFFF' : '#0F766E' }]}>+</Text>}
+      <Icon name={icon} size={compact ? 11 : 12} color={swapAdded ? (isFilterMatch ? '#FFFFFF' : color) : pastel ? color : fg} noShadow />
       <Text style={[compact ? st.evoSynText : st.synergyChipLabel, { color: fg }]} numberOfLines={1}>{label}</Text>
       {isAnti && <Text style={st.synergyRoleMicro}>Tradeoff</Text>}
       {isFilterMatch && <CraftIcon name="chain-link" size={11} />}
+      {swapAdded && !beltMatch && !isFilterMatch && <Icon name="delapouite/card-exchange" size={10} color="#0F766E" noShadow />}
       {beltMatch && !isFilterMatch && <CraftIcon name="sparkles" size={12} />}
     </PressOrView>
   );
@@ -144,11 +217,13 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   highlightedEvolutionIds, highlightedTriggerEvolutionIds, activeFilterAttrs, beltSynergyIds, mirroredWeapon,
   showEvolutionsWhenClosed = false, evolutionLabTier = 0, saveContext,
   evolutionSpotlightId, evolutionScrollRef, upgradeToLevel, disableFeedbackLongPress = false,
+  activeSwap, swapLensConfig, summitBlueprintConfig, swapSpotlightEnabled = true,
   hideAutoNote = false, flat = false, tornBottom, style, testID,
 }) => {
   const { openItemFeedback } = useItemFeedback();
   const { openEvoExplainer } = useEvoCounterExplainer();
   const [open, setOpen] = useState(defaultOpen);
+  const [lensDrawerOpen, setLensDrawerOpen] = useState(false);
   const [taps, setTaps] = useState(0);
   const textScale = useTextScale();
   const colorblind = useColorblind();
@@ -174,11 +249,139 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const isUnlinkedUnderstudy = weapon.id === UNDERSTUDY_ID && mirroredWeapon === null;
   const synergySourceId = mirrorTarget ? mirrorTarget.id : weapon.id;
 
-  const synergyTags = useMemo(() => (isUnlinkedUnderstudy ? [] : buildWeaponSynergyTags(synergySourceId, build.level, beltSynergyIds)), [isUnlinkedUnderstudy, synergySourceId, build.level, beltSynergyIds]);
+  const activeSwapsForWeapon = useMemo<readonly AppliedWeaponSwap[]>(() => {
+    if (!activeSwap) return [];
+    const list = Array.isArray(activeSwap) ? activeSwap : [activeSwap];
+    return list.filter(s => s && s.weaponId === weapon.id);
+  }, [activeSwap, weapon.id]);
+
   const evoSummary = useMemo(
-    () => (evolutionMode === 'none' ? null : buildWeaponEvolutionsForWeapon(weapon.id, { equippedEvolutionId, unlockedEvolutionIds, allUnlocked: allEvolutionsUnlocked, colorblind, save: saveContext, labTier: evolutionLabTier })),
-    [evolutionMode, weapon.id, equippedEvolutionId, unlockedEvolutionIds, allEvolutionsUnlocked, colorblind, saveContext, evolutionLabTier]
+    () => (evolutionMode === 'none' ? null : buildWeaponEvolutionsForWeapon(weapon.id, {
+      equippedEvolutionId, unlockedEvolutionIds, allUnlocked: allEvolutionsUnlocked, colorblind, save: saveContext, labTier: evolutionLabTier,
+      weaponSwaps: activeSwapsForWeapon.length > 0 ? activeSwapsForWeapon : undefined,
+    })),
+    [evolutionMode, weapon.id, equippedEvolutionId, unlockedEvolutionIds, allEvolutionsUnlocked, colorblind, saveContext, evolutionLabTier, activeSwapsForWeapon]
   );
+
+  const effectiveEvoId = evoSummary?.equippedId ?? equippedEvolutionId ?? undefined;
+
+  const swapDiffBundle = useMemo(() => {
+    if (activeSwapsForWeapon.length === 0) {
+      return {
+        weaponDiff: null as WeaponSwapDiffVM | null,
+        evoDiffByEvoId: new Map<string, WeaponSwapDiffVM>(),
+        equippedEvoDiff: null as WeaponSwapDiffVM | null,
+        addedSynergies: new Set<SynergyAttrId>(),
+        removedSynergies: new Set<SynergyAttrId>(),
+      };
+    }
+    const buildsMap = { [weapon.id]: build };
+    let weaponDiff: WeaponSwapDiffVM | null = null;
+    const evoDiffByEvoId = new Map<string, WeaponSwapDiffVM>();
+    let firstEvoDiff: WeaponSwapDiffVM | null = null;
+    const addedSynergies = new Set<SynergyAttrId>();
+    const removedSynergies = new Set<SynergyAttrId>();
+
+    for (const swap of activeSwapsForWeapon) {
+      const targetEvoId =
+        swap.evoId ??
+        (swap.payload.slot === 'evo_rule'
+          ? swap.payload.patch.evoId
+          : swap.payload.slot === 'evo_condition'
+            ? swap.payload.evoId
+            : undefined) ??
+        effectiveEvoId;
+      const diff = buildWeaponSwapDiff(weapon.id, swap, {
+        evoId: targetEvoId,
+        builds: buildsMap,
+        colorblind,
+      });
+      for (const a of diff.addedSynergies) addedSynergies.add(a);
+      for (const r of diff.removedSynergies) removedSynergies.add(r);
+      if (diff.targetScope === 'weapon') {
+        weaponDiff = diff;
+      } else {
+        if (targetEvoId) evoDiffByEvoId.set(targetEvoId, diff);
+        if (!firstEvoDiff) firstEvoDiff = diff;
+      }
+    }
+
+    const equippedEvoDiff =
+      (effectiveEvoId ? evoDiffByEvoId.get(effectiveEvoId) : undefined) ?? firstEvoDiff;
+
+    return {
+      weaponDiff,
+      evoDiffByEvoId,
+      equippedEvoDiff,
+      addedSynergies,
+      removedSynergies,
+    };
+  }, [activeSwapsForWeapon, weapon.id, build, effectiveEvoId, colorblind]);
+
+  const { weaponDiff, evoDiffByEvoId, equippedEvoDiff } = swapDiffBundle;
+
+  const synergyTags = useMemo(() => {
+    if (isUnlinkedUnderstudy) return [];
+    const baseTags = buildWeaponSynergyTags(synergySourceId, build.level, beltSynergyIds);
+    if (swapDiffBundle.addedSynergies.size === 0 && swapDiffBundle.removedSynergies.size === 0) {
+      return baseTags.map(t => ({ ...t, swapAdded: false }));
+    }
+    const filtered = baseTags
+      .filter(
+        t =>
+          !swapDiffBundle.removedSynergies.has(t.id) ||
+          swapDiffBundle.addedSynergies.has(t.id)
+      )
+      .map(t => ({
+        ...t,
+        swapAdded: swapDiffBundle.addedSynergies.has(t.id),
+      }));
+    const present = new Set<SynergyAttrId>(filtered.map(t => t.id));
+    for (const attr of swapDiffBundle.addedSynergies) {
+      if (present.has(attr)) continue;
+      const meta = SYNERGY_ATTR_META[attr];
+      if (!meta) continue;
+      const edgeMeta = SYNERGY_EDGE_ROLE_META.payoff;
+      filtered.push({
+        id: attr,
+        label: meta.label,
+        icon: meta.icon,
+        color: meta.color,
+        paleBg: meta.paleBg,
+        role: 'consumer',
+        edgeRole: 'payoff',
+        glyph: edgeMeta.glyph,
+        roleLabel: edgeMeta.label,
+        shortRoleLabel: edgeMeta.shortLabel,
+        hookText: meta.description,
+        beltMatch: Boolean(beltSynergyIds?.has(attr)),
+        swapAdded: true,
+      });
+      present.add(attr);
+    }
+    return filtered;
+  }, [
+    isUnlinkedUnderstudy,
+    synergySourceId,
+    build.level,
+    beltSynergyIds,
+    swapDiffBundle.addedSynergies,
+    swapDiffBundle.removedSynergies,
+  ]);
+
+  const compatibleLenses = useMemo(() => {
+    if (!swapLensConfig) return [];
+    return listEligibleLensesForWeapon(weapon.id, {
+      evoId: effectiveEvoId,
+      builds: { [weapon.id]: build },
+      unlockedLensIds: swapLensConfig.unlockedLensIds,
+    });
+  }, [swapLensConfig, weapon.id, effectiveEvoId, build]);
+
+  const equippedLensDef = swapLensConfig?.equippedLensId
+    ? getSwapLens(swapLensConfig.equippedLensId) ?? null
+    : null;
+
   const unlockedOptions = useMemo(() => (evoSummary ? evoSummary.options.filter(o => evoSummary.unlockedSet.has(o.id)) : []), [evoSummary]);
   const lockedOptions = useMemo(() => (evoSummary ? evoSummary.options.filter(o => !evoSummary.unlockedSet.has(o.id)) : []), [evoSummary]);
   const orderedOptions = useMemo(() => [...unlockedOptions, ...lockedOptions], [unlockedOptions, lockedOptions]);
@@ -199,7 +402,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const armoryCount = saveContext?.armory?.length;
   const synergyUnlocked = armoryCount === undefined || armoryCount >= 6;
   const hasActiveFilter = Boolean(activeFilterAttrs && activeFilterAttrs.size > 0);
-  const showSynergyChips = synergyUnlocked && synergyTags.length > 0 && (open || hasActiveFilter);
+  const hasSwapAddedSynergies = swapDiffBundle.addedSynergies.size > 0;
+  const showSynergyChips = synergyUnlocked && synergyTags.length > 0 && (open || hasActiveFilter || hasSwapAddedSynergies);
   const hasActiveGrowth = useMemo(
     () => grows.some((_, i) => (growth?.[growthKey(weapon.id, i)]?.stacks ?? 0) > 0),
     [grows, growth, weapon.id]
@@ -228,30 +432,66 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   const summaryText = useMemo(() => weaponSummary(weapon, mirrorTarget), [weapon, mirrorTarget]);
   const exactDescription = baseBuilt?.description ?? weapon.description;
 
+  const hideAutoBecauseSwapped =
+    weaponDiff?.slot === 'base_trigger' || weaponDiff?.slot === 'cross_weapon';
+
   const descriptionBlock = (
     <>
-      <Text style={[st.what, highlightBaseMatch && st.whatInMatchBox, scaledLine(13, textScale, 1.35)]} testID={`weapon-explainer-what-${weapon.id}`}>
-        {summaryText}
-      </Text>
-      {guide.kind !== 'always' && !hideAutoNote && <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>Triggers automatically when you match</Text>}
+      {weaponDiff ? (
+        <SpotlightTarget
+          id="weapon-swap-diff"
+          enabled={swapSpotlightEnabled}
+          scrollRef={evolutionScrollRef}
+        >
+          <WeaponSwapDiff
+            diff={weaponDiff}
+            variant="sentence"
+            showEyebrow
+            showPowerBadge
+            style={highlightBaseMatch ? st.swapDiffInMatchBox : st.swapDiffBody}
+            testID="weapon-swap-diff"
+          />
+        </SpotlightTarget>
+      ) : (
+        <Text style={[st.what, highlightBaseMatch && st.whatInMatchBox, scaledLine(13, textScale, 1.35)]} testID={`weapon-explainer-what-${weapon.id}`}>
+          {summaryText}
+        </Text>
+      )}
+      {guide.kind !== 'always' && !hideAutoNote && !hideAutoBecauseSwapped && (
+        <Text style={st.autoNote} testID={`weapon-explainer-auto-${weapon.id}`}>Triggers automatically when you match</Text>
+      )}
     </>
   );
 
   const renderEvoList = (interactive: boolean, sectionTestID: string, withSpotlight: boolean) => {
     if (!evoSummary) return null;
+    const primaryEvoSwapId =
+      interactive && !weaponDiff && equippedEvoDiff
+        ? (effectiveEvoId && evoDiffByEvoId.has(effectiveEvoId)
+            ? effectiveEvoId
+            : [...evoDiffByEvoId.keys()][0])
+        : undefined;
     const renderOpt = (opt: WeaponEvolutionVM) => !evoSummary.unlockedSet.has(opt.id) ? (
       <LockedEvolutionCard key={opt.id} option={opt} saveContext={saveContext} onJumpToBounty={onJumpToBounty} />
-    ) : (
-      <EvoOptionCard
-        key={opt.id} option={opt} equipped={evoSummary.equippedId === opt.id}
-        highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
-        triggerHighlighted={Boolean(visibleTriggerHighlightedEvoIds?.has(opt.id))}
-        activeFilterAttrs={activeFilterAttrs}
-        interactive={interactive && Boolean(onSelectEvolution)} reduced={reducedMotion} textScale={textScale}
-        evoCounter={interactive ? evoCounter : undefined} onSelect={interactive ? () => handleEquipEvolution(opt) : undefined}
-        onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined} onPressSynergyTag={onPressSynergyTag}
-      />
-    );
+    ) : (() => {
+      const optSwapDiff = evoDiffByEvoId.get(opt.id) ?? null;
+      return (
+        <EvoOptionCard
+          key={opt.id} option={opt} equipped={evoSummary.equippedId === opt.id}
+          highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+          triggerHighlighted={Boolean(visibleTriggerHighlightedEvoIds?.has(opt.id))}
+          activeFilterAttrs={activeFilterAttrs}
+          interactive={interactive && Boolean(onSelectEvolution)} reduced={reducedMotion} textScale={textScale}
+          evoCounter={interactive ? evoCounter : undefined}
+          swapDiff={optSwapDiff}
+          isPrimarySwapTarget={Boolean(optSwapDiff && opt.id === primaryEvoSwapId)}
+          swapSpotlightEnabled={swapSpotlightEnabled}
+          evolutionScrollRef={evolutionScrollRef}
+          onSelect={interactive ? () => handleEquipEvolution(opt) : undefined}
+          onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined} onPressSynergyTag={onPressSynergyTag}
+        />
+      );
+    })();
     const isSummitLocked = evolutionUnlockContext === 'summit';
     const displayOpts = isSummitLocked ? unlockedOptions : orderedOptions;
     const showSummitLocked = isSummitLocked && lockedOptions.length > 0;
@@ -313,7 +553,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       {synergyTags.map(tag => (
         <SynergyTagPill
           key={tag.id} id={tag.id} icon={tag.icon} label={tag.label} roleLabel={tag.roleLabel} edgeRole={tag.edgeRole}
-          color={tag.color} paleBg={tag.paleBg} beltMatch={tag.beltMatch} usePastel={!useTornBottom}
+          color={tag.color} paleBg={tag.paleBg} beltMatch={tag.beltMatch} swapAdded={tag.swapAdded} usePastel={!useTornBottom}
           isFilterMatch={Boolean(activeFilterAttrs?.has(tag.id))} testID={`weapon-synergy-chip-${weapon.id}-${tag.id}`}
           accessibilityHint={tag.id === 'evolutions' ? 'Learn about the EVO Counter' : 'Filter Armory by this Synergy'}
           onPress={tag.id === 'evolutions' ? () => { sfx('click'); openEvoExplainer(evoCounter !== undefined ? { evoCounter } : undefined); } : onPressSynergyTag ? () => { sfx('click'); onPressSynergyTag(tag.id); } : undefined}
@@ -378,7 +618,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         </View>
       )}
 
-      {!open && hasActiveFilter && synergyChipsStrip}
+      {!open && (hasActiveFilter || hasSwapAddedSynergies) && synergyChipsStrip}
 
       {showClosedEvoBar && evoSummary && (() => {
         const equippedEvo = evoSummary.equipped;
@@ -403,12 +643,296 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             </Text>
           </TouchableOpacity>
         );
-        return evolutionSpotlightId && equippedEvo ? <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>{closedBar}</SpotlightTarget> : closedBar;
+        const wrappedClosedBar = evolutionSpotlightId && equippedEvo ? <SpotlightTarget id={evolutionSpotlightId} scrollRef={evolutionScrollRef}>{closedBar}</SpotlightTarget> : closedBar;
+        if (!equippedEvoDiff) return wrappedClosedBar;
+        const inlineClosedDiff = (
+          <WeaponSwapDiff
+            diff={equippedEvoDiff}
+            variant="compact"
+            showEyebrow
+            showPowerBadge
+            testID={weaponDiff ? `weapon-swap-evo-diff-${weapon.id}` : 'weapon-swap-diff'}
+          />
+        );
+        return (
+          <View style={st.closedEvoSwapGroup}>
+            {wrappedClosedBar}
+            {!weaponDiff ? (
+              <SpotlightTarget
+                id="weapon-swap-diff"
+                enabled={swapSpotlightEnabled}
+                scrollRef={evolutionScrollRef}
+              >
+                {inlineClosedDiff}
+              </SpotlightTarget>
+            ) : (
+              inlineClosedDiff
+            )}
+          </View>
+        );
       })()}
 
       {showLivePanel && liveEvolution && (
-        <LiveEvolutionCard live={liveEvolution} evoCounter={evoCounter} textScale={textScale} onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(liveEvolution.evolutionId) : undefined} />
+        <LiveEvolutionCard
+          live={liveEvolution}
+          evoCounter={evoCounter}
+          swapDiff={evoDiffByEvoId.get(liveEvolution.evolutionId) ?? equippedEvoDiff}
+          textScale={textScale}
+          onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(liveEvolution.evolutionId) : undefined}
+        />
       )}
+
+      {/* Compact 1-line Adventure Swap Lens bar + inline compatible-Lens drawer */}
+      {swapLensConfig && (swapLensConfig.maxSlots > 0 || swapLensConfig.unlockedLensIds.length > 0) && (
+        <View style={st.swapLensSection} testID={`weapon-swap-lens-section-${weapon.id}`}>
+          <View style={st.swapLensBarRow}>
+            <TouchableOpacity
+              testID={`weapon-swap-lens-bar-${weapon.id}`}
+              disabled={compatibleLenses.length === 0 && !equippedLensDef}
+              onPress={() => {
+                sfx('click');
+                setLensDrawerOpen(v => !v);
+              }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: lensDrawerOpen }}
+              accessibilityLabel={
+                equippedLensDef
+                  ? `Swap Lens ${equippedLensDef.name} equipped. Tap to change.`
+                  : compatibleLenses.length > 0
+                    ? `${compatibleLenses.length} compatible Swap Lenses. Tap to choose.`
+                    : 'No compatible Swap Lenses owned yet.'
+              }
+              style={[
+                st.swapLensBar,
+                equippedLensDef && st.swapLensBarEquipped,
+                compatibleLenses.length === 0 && !equippedLensDef && st.swapLensBarMuted,
+              ]}
+            >
+              <Icon
+                name={equippedLensDef?.icon ?? 'lorc/spectacle-lenses'}
+                size={13}
+                color={equippedLensDef || compatibleLenses.length > 0 ? '#0F766E' : '#78716C'}
+                noShadow
+              />
+              <Text
+                style={[
+                  st.swapLensBarText,
+                  compatibleLenses.length === 0 && !equippedLensDef && st.swapLensBarTextMuted,
+                  { fontSize: scaleText(11.5, textScale) },
+                ]}
+              >
+                {equippedLensDef ? (
+                  <>
+                    <Text style={st.swapLensBarStrong}>Swap Lens: {equippedLensDef.name}</Text>
+                    {` · ${equippedLensDef.summary}`}
+                  </>
+                ) : compatibleLenses.length > 0 ? (
+                  <>
+                    <Text style={st.swapLensBarStrong}>Swap Lens:</Text>
+                    {` ${compatibleLenses.length} compatible`}
+                  </>
+                ) : (
+                  'Swap Lens: No compatible Lens owned yet'
+                )}
+              </Text>
+              <View style={st.swapLensSlotPill}>
+                <Text style={st.swapLensSlotPillText}>
+                  {`${swapLensConfig.usedSlots}/${swapLensConfig.maxSlots}`}
+                </Text>
+              </View>
+              {(compatibleLenses.length > 0 || equippedLensDef) && (
+                <Text style={st.swapLensCaret}>
+                  {lensDrawerOpen ? '▲' : equippedLensDef ? 'Change ▾' : 'Pick ▾'}
+                </Text>
+              )}
+            </TouchableOpacity>
+
+            {equippedLensDef && (
+              <TouchableOpacity
+                testID={`weapon-swap-lens-remove-${weapon.id}`}
+                onPress={() => {
+                  sfx('back');
+                  swapLensConfig.onUnequipLens(equippedLensDef.id);
+                }}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${equippedLensDef.name} from ${weapon.name}`}
+                style={st.swapLensQuickRemoveBtn}
+              >
+                <Text style={st.swapLensQuickRemoveText}>Remove</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {lensDrawerOpen && compatibleLenses.length > 0 && (
+            <View style={st.lensDrawer} testID={`weapon-swap-lens-drawer-${weapon.id}`}>
+              <View style={st.lensDrawerHead}>
+                <Text style={st.lensDrawerTitle} numberOfLines={1}>
+                  {`COMPATIBLE LENSES · ${swapLensConfig.usedSlots}/${swapLensConfig.maxSlots} SLOTS`}
+                </Text>
+                <Text style={st.lensDrawerFree}>100% Free to Move</Text>
+              </View>
+              {compatibleLenses.map(lens => {
+                const isEquippedHere = swapLensConfig.equippedLensId === lens.id;
+                const ownerWeaponId = swapLensConfig.lensOwners[lens.id];
+                const isMovingFromOther = Boolean(ownerWeaponId && ownerWeaponId !== weapon.id);
+                const ownerWeaponName = isMovingFromOther
+                  ? (armoryBaseWeapon(ownerWeaponId)?.name ?? ownerWeaponId)
+                  : null;
+                const isReplacingSameWeapon = Boolean(
+                  swapLensConfig.equippedLensId && swapLensConfig.equippedLensId !== lens.id
+                );
+                const slotsFull =
+                  !isEquippedHere &&
+                  !isMovingFromOther &&
+                  !isReplacingSameWeapon &&
+                  swapLensConfig.usedSlots >= swapLensConfig.maxSlots;
+
+                const previewSwap = appliedSwapFromLens(lens, weapon.id, effectiveEvoId);
+                const previewDiff = buildWeaponSwapDiff(weapon.id, previewSwap, {
+                  evoId: effectiveEvoId,
+                  builds: { [weapon.id]: build },
+                  colorblind,
+                });
+
+                const actionLabel = isEquippedHere
+                  ? 'Remove'
+                  : isMovingFromOther
+                    ? 'Move Here'
+                    : slotsFull
+                      ? 'Slots Full'
+                      : 'Equip';
+
+                return (
+                  <View
+                    key={lens.id}
+                    style={[st.lensOptionCard, isEquippedHere && st.lensOptionCardEquipped]}
+                    testID={`weapon-lens-option-${weapon.id}-${lens.id}`}
+                  >
+                    <View style={st.lensOptionTop}>
+                      <View style={[st.lensOptionIcon, { borderColor: lens.accent }]}>
+                        <Icon name={lens.icon} size={14} color={lens.accent} noShadow />
+                      </View>
+                      <View style={st.lensOptionTitleCol}>
+                        <Text
+                          style={[st.lensOptionName, { fontSize: scaleText(13, textScale) }]}
+                          numberOfLines={1}
+                        >
+                          {lens.name}
+                        </Text>
+                        <Text
+                          style={[st.lensOptionMeta, { fontSize: scaleText(11, textScale) }]}
+                          numberOfLines={1}
+                        >
+                          {isEquippedHere
+                            ? 'Socketed on this weapon'
+                            : ownerWeaponName
+                              ? `Currently on ${ownerWeaponName} · tap to move`
+                              : slotsFull
+                                ? `All ${swapLensConfig.maxSlots} Lens slots in use`
+                                : lens.summary}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        testID={`weapon-lens-action-${weapon.id}-${lens.id}`}
+                        disabled={slotsFull}
+                        onPress={() => {
+                          if (isEquippedHere) {
+                            sfx('back');
+                            swapLensConfig.onUnequipLens(lens.id);
+                          } else {
+                            sfx('confirm');
+                            if (typeof band?.cue === 'function') band.cue('charged');
+                            swapLensConfig.onEquipLens(lens.id, weapon.id);
+                            setLensDrawerOpen(false);
+                          }
+                        }}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: slotsFull }}
+                        accessibilityLabel={`${actionLabel} ${lens.name} on ${weapon.name}`}
+                        style={[
+                          st.lensActionBtn,
+                          isEquippedHere && st.lensActionBtnRemove,
+                          slotsFull && st.lensActionBtnDisabled,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            st.lensActionBtnText,
+                            isEquippedHere && st.lensActionBtnTextRemove,
+                            slotsFull && st.lensActionBtnTextDisabled,
+                          ]}
+                        >
+                          {actionLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <WeaponSwapDiff
+                      diff={previewDiff}
+                      variant="compact"
+                      showEyebrow={false}
+                      showPowerBadge
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      )}
+
+      {/* Gold 1-line Starfall Summit Trophy Blueprint ON/OFF toggle row */}
+      {summitBlueprintConfig?.blueprint && (() => {
+        const bp = summitBlueprintConfig.blueprint;
+        const active = summitBlueprintConfig.isActive;
+        const otherName = summitBlueprintConfig.otherActiveWeaponName;
+        return (
+          <TouchableOpacity
+            testID={`weapon-blueprint-toggle-${weapon.id}`}
+            onPress={() => {
+              if (active) {
+                sfx('back');
+              } else {
+                sfx('confirm');
+                if (typeof band?.cue === 'function') band.cue('charged');
+              }
+              summitBlueprintConfig.onToggleBlueprint(bp.id);
+            }}
+            activeOpacity={0.85}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: active }}
+            accessibilityLabel={`Summit Blueprint ${bp.name}: ${active ? 'ON' : 'OFF'}`}
+            style={[st.blueprintRow, active && st.blueprintRowActive]}
+          >
+            <Icon name="lorc/trophy" size={14} color={active ? '#B45309' : '#92400E'} noShadow />
+            <View style={st.blueprintTextCol}>
+              <Text
+                style={[st.blueprintTitle, { fontSize: scaleText(12, textScale) }]}
+                numberOfLines={1}
+              >
+                {`Summit Blueprint: ${bp.name}`}
+              </Text>
+              <Text
+                style={[st.blueprintSub, { fontSize: scaleText(11, textScale) }]}
+                numberOfLines={1}
+              >
+                {active
+                  ? 'Active Trophy Swap · Free bonus slot'
+                  : otherName
+                    ? `Switches off Blueprint on ${otherName} (1 active per fight)`
+                    : 'Trophy Swap · Does not use a Lens slot'}
+              </Text>
+            </View>
+            <View style={[st.blueprintTogglePill, active && st.blueprintTogglePillOn]}>
+              <Text style={[st.blueprintToggleText, active && st.blueprintToggleTextOn]}>
+                {active ? 'ON' : 'OFF'}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })()}
     </>
   );
 
@@ -488,9 +1012,16 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 const EvoOptionCard: React.FC<{
   option: WeaponEvolutionVM; equipped: boolean; highlighted?: boolean; triggerHighlighted?: boolean;
   activeFilterAttrs?: ReadonlySet<SynergyAttrId>; interactive: boolean; reduced: boolean;
-  textScale: number; evoCounter?: number; onSelect?: () => void; onLongPressFeedback?: () => void;
+  textScale: number; evoCounter?: number;
+  swapDiff?: WeaponSwapDiffVM | null; isPrimarySwapTarget?: boolean;
+  swapSpotlightEnabled?: boolean; evolutionScrollRef?: React.RefObject<ScrollView | null>;
+  onSelect?: () => void; onLongPressFeedback?: () => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
-}> = ({ option, equipped, highlighted = false, triggerHighlighted = false, activeFilterAttrs, interactive, reduced, textScale, evoCounter, onSelect, onLongPressFeedback, onPressSynergyTag }) => {
+}> = ({
+  option, equipped, highlighted = false, triggerHighlighted = false, activeFilterAttrs, interactive, reduced,
+  textScale, evoCounter, swapDiff, isPrimarySwapTarget = false, swapSpotlightEnabled = true, evolutionScrollRef,
+  onSelect, onLongPressFeedback, onPressSynergyTag,
+}) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const animStyle = useRisingScalePop(equipped ? 1 : 0, !reduced, { peak: SCALE.pop, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
   const isInteractiveRadio = interactive && Boolean(onSelect);
@@ -530,10 +1061,36 @@ const EvoOptionCard: React.FC<{
                   </View>
                 )}
               </View>
-              <View style={[st.evoMetaRow, triggerHighlighted && st.evoMetaRowHighlighted]} testID={triggerHighlighted ? `evo-trigger-match-${option.id}` : undefined}>
-                <CraftIcon name="target" size={13} />
-                <Text style={[st.evoCond, triggerHighlighted && st.evoCondHighlighted, scaledLine(12, textScale, 1.35)]} numberOfLines={2}>{option.conditionFull}</Text>
-              </View>
+              {swapDiff && swapDiff.targetScope === 'evo_condition' ? (
+                isPrimarySwapTarget ? (
+                  <SpotlightTarget
+                    id="weapon-swap-diff"
+                    enabled={swapSpotlightEnabled}
+                    scrollRef={evolutionScrollRef}
+                  >
+                    <WeaponSwapDiff
+                      diff={swapDiff}
+                      variant="compact"
+                      showEyebrow={false}
+                      showPowerBadge
+                      testID="weapon-swap-diff"
+                    />
+                  </SpotlightTarget>
+                ) : (
+                  <WeaponSwapDiff
+                    diff={swapDiff}
+                    variant="compact"
+                    showEyebrow={false}
+                    showPowerBadge
+                    testID={`evo-swap-diff-${option.id}`}
+                  />
+                )
+              ) : (
+                <View style={[st.evoMetaRow, triggerHighlighted && st.evoMetaRowHighlighted]} testID={triggerHighlighted ? `evo-trigger-match-${option.id}` : undefined}>
+                  <CraftIcon name="target" size={13} />
+                  <Text style={[st.evoCond, triggerHighlighted && st.evoCondHighlighted, scaledLine(12, textScale, 1.35)]} numberOfLines={2}>{option.conditionFull}</Text>
+                </View>
+              )}
             </View>
             <View style={st.evoRightCol}>
               {equipped ? <View style={st.evoActiveBadge} testID={`evo-active-${option.id}`}><Text style={st.evoActiveText}>ACTIVE</Text></View>
@@ -543,9 +1100,35 @@ const EvoOptionCard: React.FC<{
                 : option.durationSec !== null ? <View style={st.evoDurRow}><CraftIcon name="stopwatch" size={12} /><Text style={st.evoDurText}>{option.durationSec}s</Text></View> : null}
             </View>
           </View>
-          <Text testID={`evo-summary-${option.id}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>
-            {option.summary}
-          </Text>
+          {swapDiff && swapDiff.targetScope === 'evo_rule' ? (
+            isPrimarySwapTarget ? (
+              <SpotlightTarget
+                id="weapon-swap-diff"
+                enabled={swapSpotlightEnabled}
+                scrollRef={evolutionScrollRef}
+              >
+                <WeaponSwapDiff
+                  diff={swapDiff}
+                  variant="compact"
+                  showEyebrow={false}
+                  showPowerBadge
+                  testID="weapon-swap-diff"
+                />
+              </SpotlightTarget>
+            ) : (
+              <WeaponSwapDiff
+                diff={swapDiff}
+                variant="compact"
+                showEyebrow={false}
+                showPowerBadge
+                testID={`evo-swap-diff-${option.id}`}
+              />
+            )
+          ) : (
+            <Text testID={`evo-summary-${option.id}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>
+              {option.summary}
+            </Text>
+          )}
         </View>
       </PressOrView>
       <View style={st.evoFooterRow}>
@@ -575,8 +1158,8 @@ const EvoOptionCard: React.FC<{
 };
 
 const LiveEvolutionCard: React.FC<{
-  live: EvolutionLiveStateVM; evoCounter?: number; textScale: number; onLongPressFeedback?: () => void;
-}> = ({ live, evoCounter, textScale, onLongPressFeedback }) => {
+  live: EvolutionLiveStateVM; evoCounter?: number; swapDiff?: WeaponSwapDiffVM | null; textScale: number; onLongPressFeedback?: () => void;
+}> = ({ live, evoCounter, swapDiff, textScale, onLongPressFeedback }) => {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const vm = resolveLiveEvoDisplay(live, 'card');
   return (
@@ -591,7 +1174,14 @@ const LiveEvolutionCard: React.FC<{
         </View>
         <Text style={[st.evoCond, scaledLine(12, textScale, 1.35)]}>{vm.progressLine}</Text>
         <View style={st.liveTrack}><View style={[st.liveFill, { backgroundColor: vm.barColor, transform: [{ scaleX: Math.max(0.02, vm.ratio) }] }]} /></View>
-        <Text testID={`live-evo-summary-${live.weaponId}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>{live.summary ?? live.effectText}</Text>
+        {swapDiff && swapDiff.targetScope === 'evo_condition' && (
+          <WeaponSwapDiff diff={swapDiff} variant="compact" showEyebrow={false} showPowerBadge={false} />
+        )}
+        {swapDiff && swapDiff.targetScope === 'evo_rule' ? (
+          <WeaponSwapDiff diff={swapDiff} variant="compact" showEyebrow={false} showPowerBadge={false} />
+        ) : (
+          <Text testID={`live-evo-summary-${live.weaponId}`} style={[st.evoEffect, scaledLine(13, textScale, 1.4)]}>{live.summary ?? live.effectText}</Text>
+        )}
       </PressOrView>
       <View style={st.evoFooterRow}>
         <View style={FLEX_MIN}>
@@ -641,6 +1231,9 @@ const st = StyleSheet.create({
   caret: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
   what: { fontFamily: BODY_FONT, fontSize: 13, lineHeight: 17.5, fontWeight: '600', color: PAPER.ink, marginTop: 4 },
   whatInMatchBox: { marginTop: 0 },
+  swapDiffBody: { marginTop: 6 },
+  swapDiffInMatchBox: { marginTop: 0 },
+  closedEvoSwapGroup: { gap: 5 },
   baseMatchBox: paperBox('#EAF6F2', PAPER.teal, 10, { marginTop: 6, paddingHorizontal: 10, paddingVertical: 8, gap: 4 }),
   baseMatchHead: { ...ROW, gap: 6 },
   baseFilterMatchPill: { ...ROW, gap: 3, backgroundColor: PAPER.teal, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
@@ -651,6 +1244,7 @@ const st = StyleSheet.create({
   dashedBorder: { borderStyle: 'dashed' }, borderW175: { borderWidth: 1.75 }, borderW2: { borderWidth: 2 },
   borderB2: { borderBottomWidth: 2 }, borderB25: { borderBottomWidth: 2.5 },
   synergyChipLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900' },
+  synergySwapPlus: { fontSize: 11, fontWeight: '900' },
   synergyRoleMicro: { fontSize: 11, fontWeight: '900', color: '#B45309', letterSpacing: 0.2 },
   mirrorSourceChip: paperPill('#D2EFE6', PAPER.teal, { gap: 4, paddingHorizontal: 8, paddingVertical: 2.5, maxWidth: '100%' }),
   mirrorSourceText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: PAPER.teal },
@@ -746,6 +1340,180 @@ const st = StyleSheet.create({
   tierTag: { fontSize: 11, fontWeight: '900', color: '#7C4B08', backgroundColor: '#FDE8B0', borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1, overflow: 'hidden' },
   numberLabel: { fontSize: 11, color: PAPER.inkMuted },
   sound: paperShadowBox(PAPER.creamDeep, '#CEBC9E', 9, { ...ROW, position: 'relative', gap: 8, borderWidth: 1.25, padding: 10, minHeight: 44, overflow: 'hidden' }),
+
+  // Swap Lens bar + inline compatible-Lens drawer
+  swapLensSection: { gap: 6, minWidth: 0 },
+  swapLensBarRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  swapLensBar: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#F0FDFA',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#5EEAD4',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 34,
+  },
+  swapLensBarEquipped: {
+    backgroundColor: '#CCFBF1',
+    borderColor: '#0F766E',
+  },
+  swapLensBarMuted: {
+    backgroundColor: PAPER.creamDeep,
+    borderColor: '#D6C4A8',
+  },
+  swapLensBarText: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK },
+  swapLensBarTextMuted: { color: '#78716C' },
+  swapLensBarStrong: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#0F766E' },
+  swapLensSlotPill: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#0F766E',
+    paddingHorizontal: 5.5,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  swapLensSlotPillText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#0F766E',
+    fontVariant: ['tabular-nums'],
+  },
+  swapLensCaret: { fontSize: 11, fontWeight: '900', color: '#0F766E', flexShrink: 0 },
+  swapLensQuickRemoveBtn: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 34,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  swapLensQuickRemoveText: { fontSize: 11, fontWeight: '900', color: '#991B1B' },
+  lensDrawer: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    padding: 8,
+    gap: 7,
+    minWidth: 0,
+  },
+  lensDrawerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 4,
+  },
+  lensDrawerTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: '#0F766E',
+    flexShrink: 1,
+  },
+  lensDrawerFree: { fontSize: 11, fontWeight: '800', color: '#065F46' },
+  lensOptionCard: {
+    backgroundColor: COLORS.canvasWhite,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A8',
+    padding: 8,
+    gap: 6,
+    minWidth: 0,
+  },
+  lensOptionCardEquipped: {
+    borderColor: '#0F766E',
+    backgroundColor: '#F0FDFA',
+  },
+  lensOptionTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minWidth: 0,
+  },
+  lensOptionIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    backgroundColor: '#F0FDFA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  lensOptionTitleCol: { flex: 1, minWidth: 0, gap: 1 },
+  lensOptionName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK, flexShrink: 1 },
+  lensOptionMeta: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: '#57534E', flexShrink: 1 },
+  lensActionBtn: {
+    backgroundColor: '#0F766E',
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: INK,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    minHeight: 30,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  lensActionBtnRemove: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#DC2626',
+  },
+  lensActionBtnDisabled: {
+    backgroundColor: '#E7E5E4',
+    borderColor: '#A8A29E',
+  },
+  lensActionBtnText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
+  lensActionBtnTextRemove: { color: '#991B1B' },
+  lensActionBtnTextDisabled: { color: '#78716C' },
+
+  // Gold Summit Blueprint ON/OFF row
+  blueprintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minHeight: 38,
+    minWidth: 0,
+  },
+  blueprintRowActive: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+    borderWidth: 2,
+  },
+  blueprintTextCol: { flex: 1, minWidth: 0, gap: 1 },
+  blueprintTitle: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#92400E', flexShrink: 1 },
+  blueprintSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: '#78350F', flexShrink: 1 },
+  blueprintTogglePill: {
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: '#B45309',
+    backgroundColor: COLORS.canvasWhite,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    flexShrink: 0,
+  },
+  blueprintTogglePillOn: {
+    backgroundColor: '#D97706',
+    borderColor: INK,
+  },
+  blueprintToggleText: { fontSize: 11, fontWeight: '900', color: '#92400E', letterSpacing: 0.4 },
+  blueprintToggleTextOn: { color: COLORS.canvasWhite },
 });
 
 export default WeaponExplainer;

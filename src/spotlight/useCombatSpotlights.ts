@@ -7,6 +7,7 @@ import type { AnchorName } from '@/adventure/fx/types';
 import type { LevelDef, RunState } from '@/adventure/types';
 import { isCardMarked, type BountyState } from '@/adventure/engine/cardPredicates';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
+import { swapsForWeapon } from '@/adventure/swaps/resolve';
 import { measureViewWindowRect, useSpotlightOptional } from './SpotlightContext';
 import { useSpotlightTarget } from './SpotlightTarget';
 import { SpotlightStorage } from './storage';
@@ -81,6 +82,7 @@ export interface RelevantCombatTourContext {
   surgeActive?: boolean; hasEvolvedWeapon?: boolean; hasChargingEvolution?: boolean;
   hasSnare?: boolean; hasHazard?: boolean; hazardKind?: BoardHazardKind | null;
   hasInactivityBar?: boolean; hasPinata?: boolean; hasMarked?: boolean;
+  hasSwappedWeapon?: boolean;
   hasSpecial?: boolean; specialKind?: SpecialBonusCardKind | null;
   hasWeapons?: boolean; showDamageHud?: boolean; canInspectScoreBar?: boolean;
   hasHearts?: boolean; isFirstLevel?: boolean;
@@ -97,6 +99,7 @@ export const pickRelevantCombatTour = (ctx: RelevantCombatTourContext): string =
     ctx.hasInactivityBar && 'combat_inactivity_bar',
     ctx.hasPinata && 'combat_pinata_card',
     ctx.hasMarked && 'combat_marked_cards',
+    ctx.hasSwappedWeapon && 'combat_swap_triggered',
     ctx.hasChargingEvolution && 'combat_evolution_charging',
     ctx.hasSpecial && ctx.specialKind && specialBonusTourIdForKind(ctx.specialKind),
     ctx.hasWeapons && 'combat_weapon_belt',
@@ -113,6 +116,12 @@ export interface UseCombatSpotlightsParams {
   opening: boolean; fxBusy: boolean; blockedByModal: boolean;
   evolutionCutInActive?: boolean; evoCutInShown?: boolean; suppressEvoIgnitedSpotlight?: boolean; showPassivesHud: boolean;
   showDamageHud?: boolean; canInspectScoreBar?: boolean; sacrificeUnlocked?: boolean; showInactivityBar?: boolean;
+  /** Weapon ID of the swapped weapon that just fired a swapped trigger/rule in this fight. */
+  swappedTriggerWeaponId?: string | null;
+  /** Persisted save flag (`COACH_KEYS.swapFirstTrigger`) so first-swap spotlight fires once ever. */
+  swapFirstTriggerSeen?: boolean;
+  /** Callback invoked when `combat_swap_triggered` opens so the caller persists `COACH_KEYS.swapFirstTrigger`. */
+  onSwapFirstTriggerShown?: () => void;
 }
 
 export function useCombatSpotlights({
@@ -120,6 +129,7 @@ export function useCombatSpotlights({
   opening, fxBusy, blockedByModal, evolutionCutInActive = false, evoCutInShown = false, suppressEvoIgnitedSpotlight = false,
   showPassivesHud, showDamageHud = false, canInspectScoreBar = false,
   sacrificeUnlocked = false, showInactivityBar = false,
+  swappedTriggerWeaponId = null, swapFirstTriggerSeen = false, onSwapFirstTriggerShown,
 }: UseCombatSpotlightsParams) {
   const spotlight = useSpotlightOptional();
   const setSpeaker = spotlight?.setSpeaker;
@@ -204,6 +214,9 @@ export function useCombatSpotlights({
     run.weaponEvolutions.find(t => t.phase === 'charging' && (t.progress > 0 || t.almostReady))?.weaponId ??
     run.weaponEvolutions.find(t => t.phase === 'charging')?.weaponId ?? null;
   const evolvedWeaponId = run.weaponEvolutions.find(t => t.phase === 'active')?.weaponId ?? null;
+  const swappedWeaponId =
+    (swappedTriggerWeaponId && run.weapons.some(w => w.id === swappedTriggerWeaponId) ? swappedTriggerWeaponId : null) ??
+    run.weapons.find(w => swapsForWeapon(run.weaponSwaps, w.id).length > 0)?.id ?? null;
   useEffect(() => { if (evolutionCutInActive && evolvedWeaponId) paceRef.current.cutInPlayed.add(evolvedWeaponId); }, [evolutionCutInActive, evolvedWeaponId]);
 
   const passiveIds = showPassivesHud ? run.passives : [];
@@ -221,6 +234,7 @@ export function useCombatSpotlights({
   useSpotlightTarget('combat:weapon-first', { enabled: Boolean(firstWeaponId), measure: () => measureWeapon(firstWeaponId) });
   useSpotlightTarget('combat:weapon-evolving', { enabled: Boolean(evolvingWeaponId), measure: () => measureWeapon(evolvingWeaponId) });
   useSpotlightTarget('combat:weapon-evolved', { enabled: Boolean(evolvedWeaponId), measure: () => measureWeapon(evolvedWeaponId) });
+  useSpotlightTarget('combat:weapon-swapped', { enabled: Boolean(swappedWeaponId), measure: () => measureWeapon(swappedWeaponId) });
   useSpotlightTarget('combat:passives-strip', {
     enabled: passiveIds.length > 0,
     measure: async () => (passiveIds.length ? unionTargetRects(await Promise.all(passiveIds.map(id => measureAnchor(`passive:${id}`)))) : null),
@@ -259,6 +273,7 @@ export function useCombatSpotlights({
           if (!isHud) paceRef.current.lastUrgentMatch = run.matches;
           if (isCoop) coopTipShownAtMatchesRef.current = run.matches;
           if (isHud) paceRef.current.hudCount += 1;
+          if (id === 'combat_swap_triggered') onSwapFirstTriggerShown?.();
           return true;
         }
       }
@@ -278,6 +293,7 @@ export function useCombatSpotlights({
       slots.snare >= 0 && 'combat_snare_card',
       slots.marked >= 0 && (slots.pinata >= 0 && !run.weapons.some(w => w.id === 'magnet') ? 'combat_pinata_card' : 'combat_marked_cards'),
       run.surge?.active && 'combat_shading_surge',
+      swappedTriggerWeaponId && !swapFirstTriggerSeen && 'combat_swap_triggered',
       slots.hazard >= 0 && slots.hazardKind && hazardTourIdForKind(slots.hazardKind),
       showInactivityBar && 'combat_inactivity_bar',
       isFirstLevel && run.matches >= 1 && 'combat_first_battle',
@@ -303,7 +319,8 @@ export function useCombatSpotlights({
     canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, suppressEvoIgnitedSpotlight, isSpire, isFirstLevel, level.id,
     run.fighter, run.matches, run.parry, run.surge?.active, run.hearts, run.weapons, run.features,
     run.stats.hints, run.lastSetIgnition, run.openingTutorial, showDamageHud, canInspectScoreBar,
-    sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, slots, specialSlotIdx, specialPick, passiveIds.length,
+    sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, swappedTriggerWeaponId, swapFirstTriggerSeen, onSwapFirstTriggerShown,
+    slots, specialSlotIdx, specialPick, passiveIds.length,
   ]);
 
   const replayRef = useRef<{ ctx: RelevantCombatTourContext; fighter: RunState['fighter']; isCoop: boolean } | null>(null);
@@ -314,7 +331,8 @@ export function useCombatSpotlights({
       parryPhase: run.parry?.phase ?? null, parryCounterKind: run.parry?.spec.counter.kind ?? null,
       surgeActive: Boolean(run.surge?.active), hasEvolvedWeapon: Boolean(evolvedWeaponId), hasChargingEvolution: Boolean(evolvingWeaponId),
       hasSnare: slots.snare >= 0, hasHazard: slots.hazard >= 0, hazardKind: slots.hazardKind, hasInactivityBar: showInactivityBar,
-      hasPinata: slots.pinata >= 0, hasMarked: slots.marked >= 0, hasSpecial: specialSlotIdx >= 0, specialKind: specialPick,
+      hasPinata: slots.pinata >= 0, hasMarked: slots.marked >= 0, hasSwappedWeapon: Boolean(swappedWeaponId),
+      hasSpecial: specialSlotIdx >= 0, specialKind: specialPick,
       hasWeapons: run.weapons.length > 0, showDamageHud, canInspectScoreBar, hasHearts: run.hearts !== null, isFirstLevel,
     },
   };

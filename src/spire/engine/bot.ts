@@ -28,6 +28,7 @@ import {
   campfireRest,
   chooseEventOption,
   claimRewardEvolution,
+  claimRewardSwap,
   claimRewardWeapon,
   claimTreasure,
   completeSpireBattle,
@@ -347,6 +348,25 @@ export const simulateSpireClimb = (o: {
       }
       if (run.reward && !run.reward.evolutionClaimed && (run.reward.evolutionOptions?.length ?? 0) > 0) {
         run = claimRewardEvolution(run, run.reward.evolutionOptions![0]);
+      }
+      if (run.reward && !run.reward.swapClaimed && (run.reward.swapOffers?.length ?? 0) > 0) {
+        const bucketPriority: Record<string, number> = {
+          synergy_bridge: 4,
+          rhythm: 3,
+          cross_weapon: 2,
+          wild_pivot: 1,
+        };
+        let bestSwapIdx = 0;
+        let bestSwapScore = -1;
+        run.reward.swapOffers!.forEach((offer, idx) => {
+          const score =
+            (bucketPriority[offer.bucket] ?? 0) * 10 + (offer.synergyOverlap?.length ?? 0) * 3;
+          if (score > bestSwapScore) {
+            bestSwapScore = score;
+            bestSwapIdx = idx;
+          }
+        });
+        run = claimRewardSwap(run, bestSwapIdx);
       }
       run = finishSpireRewards(run);
       continue;

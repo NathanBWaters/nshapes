@@ -676,6 +676,7 @@ function DraftRecord(this: Draft, s: RunState, hooks: FightHooks, sc: DraftScrat
   this.coinBonusPercent = s.coinBonusPercent;
   this.armory = s.armory;
   this.weaponBuilds = s.weaponBuilds;
+  this.weaponSwaps = s.weaponSwaps;
   this.passives = s.passives;
   this.passive = { ...s.passive };
   this.ruleState = { ...s.ruleState };
@@ -892,6 +893,7 @@ function RunStateRecord(
   this.coinBonusPercent = d.coinBonusPercent;
   this.armory = d.armory;
   this.weaponBuilds = d.weaponBuilds;
+  this.weaponSwaps = d.weaponSwaps;
   this.passives = d.passives;
   this.passive = d.passive;
   this.ruleState = d.ruleState;
@@ -1510,6 +1512,7 @@ const sourceInputs = (d: RunState) => ({
   boardLength: d.board.length,
   weaponBuilds: d.weaponBuilds,
   blankEvolutionRules: d.blankEvolutionRules,
+  weaponSwaps: d.weaponSwaps,
 });
 
 export const mods = (d: Draft): Modifiers => (d._mods ??= modifiersOf(sourceInputs(d)));

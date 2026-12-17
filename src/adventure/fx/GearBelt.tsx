@@ -44,6 +44,11 @@ export interface BeltLiveBadge {
   a11y?: string;
 }
 
+export interface BeltSwapBadge {
+  source: 'lens' | 'blueprint' | 'summit_forge';
+  primed?: boolean;
+}
+
 const LIVE_BADGE_TONE: Record<NonNullable<BeltLiveBadge['tone']>, { bg: string; border: string; text: string }> = {
   cold: { bg: '#DBEAFE', border: '#1D4ED8', text: '#0F3A60' },
   hot: { bg: '#FEF3C7', border: '#B45309', text: '#78350F' },
@@ -51,14 +56,14 @@ const LIVE_BADGE_TONE: Record<NonNullable<BeltLiveBadge['tone']>, { bg: string; 
 };
 
 interface BeltItemProps {
-  weapon: Weapon; evo?: EvolutionLiveStateVM; boxSize: number; iconSize: number; stacks: number;
+  weapon: Weapon; evo?: EvolutionLiveStateVM; swapBadge?: BeltSwapBadge; boxSize: number; iconSize: number; stacks: number;
   liveBadge?: BeltLiveBadge; counter?: ActiveWeaponCounter; badge?: BeltBadge; ignitionId?: number;
   active: boolean; effects: boolean; reduced: boolean; guardPress: boolean; noBottomBleed: boolean;
   onInspect: (w: Weapon) => void; onFeedback?: (w: Weapon) => void;
 }
 
 const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
-  weapon, evo, boxSize, iconSize, stacks, liveBadge, counter, badge, ignitionId, active, effects, reduced, guardPress, noBottomBleed, onInspect, onFeedback,
+  weapon, evo, swapBadge, boxSize, iconSize, stacks, liveBadge, counter, badge, ignitionId, active, effects, reduced, guardPress, noBottomBleed, onInspect, onFeedback,
 }) {
   const appActive = useAppActive(), sysReduced = useReducedMotion(), textScale = useTextScale();
   const motionOn = effects && !reduced && !sysReduced, liveLoopsOn = active && appActive && motionOn;
@@ -137,6 +142,21 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     }
     return undefined;
   }, [phase, evo?.progress, isActive, isPermanent, ascensionTier, overchargeProgress, motionOn, slotScale]);
+
+  // 1-shot SCALE.pop when a Swapped trigger becomes primed (1 step away)
+  const swapPrimed = Boolean(swapBadge?.primed);
+  const prevSwapPrimedRef = useRef(swapPrimed);
+  useEffect(() => {
+    const wasPrimed = prevSwapPrimedRef.current;
+    prevSwapPrimedRef.current = swapPrimed;
+    if (!motionOn || !swapPrimed || wasPrimed) return undefined;
+    cancelAnimation(slotScale);
+    slotScale.value = withSequence(
+      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.pop }),
+      withTiming(1, { duration: Math.round(MS.feedback * 0.6), easing: EASE.ui })
+    );
+    return () => cancelAnimation(slotScale);
+  }, [swapPrimed, motionOn, slotScale]);
 
   const hasEvo = Boolean(evo);
   const evoProgress = evo?.progress ?? 0, evoTarget = evo?.target ?? 1, activeRem = evo?.activeRemainingMs ?? 0, activeDur = evo?.activeDurationMs ?? 1, cdRem = evo?.cooldownRemainingMs ?? 0;
@@ -220,6 +240,10 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
   const holdBarStyle = useAnimatedStyle(() => ({ opacity: holdBarOp.value, transform: [{ scaleX: holdBarScaleX.value }] }));
 
   const a11yParts = [weapon.name];
+  if (swapBadge) {
+    a11yParts.push(swapBadge.source === 'blueprint' ? 'Summit Blueprint active' : 'Swap Lens active');
+    if (swapBadge.primed) a11yParts.push('primed');
+  }
   if (liveBadge) a11yParts.push(liveBadge.a11y ?? liveBadge.text);
   if (stacks > 0) a11yParts.push(`grown ${Math.round(stacks)} times`);
   if (counter) a11yParts.push(`countered by foe −${counter.reduction}% (${counter.label})`);
@@ -274,6 +298,25 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
           <View style={[st.avatarWrap, isCooldown && { opacity: 0.62 }]}><WeaponAvatar weapon={weapon} size={iconSize} triggerKey={fired} /></View>
           {isIdleEvo && <View pointerEvents="none" style={st.idleEvoDot} testID={`belt-evo-idle-${weapon.id}`}><Icon name="lorc/crystal-shine" size={8} color="#7C3AED" noShadow /></View>}
           {isActive && evo && !counter && <View pointerEvents="none" style={st.evoMedallion} testID={`belt-evo-active-${weapon.id}`}><Icon name={evo.icon} size={10} color={COLORS.slateCharcoal} noShadow /></View>}
+          {/* Subtle teal Swap Lens / gold Summit Blueprint pip on swapped belt weapons */}
+          {swapBadge && (
+            <View
+              pointerEvents="none"
+              testID={`belt-swap-pip-${weapon.id}`}
+              style={[
+                st.swapPip,
+                swapBadge.source === 'blueprint' ? st.swapPipGold : st.swapPipTeal,
+                swapBadge.primed && st.swapPipPrimed,
+              ]}
+            >
+              <Icon
+                name={swapBadge.source === 'blueprint' ? 'lorc/trophy' : 'delapouite/card-exchange'}
+                size={8}
+                color="#FFFFFF"
+                noShadow
+              />
+            </View>
+          )}
           {evo && (
             <View pointerEvents="none" style={[st.evoRail, isIdleEvo && st.evoRailIdle]} testID={`belt-evo-rail-${weapon.id}`}>
               {pipArray ? (
@@ -324,7 +367,10 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
 });
 
 export interface GearBeltProps {
-  weapons: readonly Weapon[]; evolutions?: readonly EvolutionLiveStateVM[]; growth?: GrowthState;
+  weapons: readonly Weapon[]; evolutions?: readonly EvolutionLiveStateVM[];
+  /** Optional map of swapped weapons -> `{ source, primed }` for subtle teal/gold pips & primed pop */
+  swapBadges?: ReadonlyMap<string, BeltSwapBadge>;
+  growth?: GrowthState;
   liveBadges?: Readonly<Record<string, BeltLiveBadge | undefined>>;
   ignition?: SetIgnition | null; counters?: readonly ActiveWeaponCounter[]; active?: boolean; effects?: boolean;
   reduced?: boolean; width: number; reservedRightPx?: number; guardPress?: boolean; noBottomBleed?: boolean;
@@ -332,7 +378,7 @@ export interface GearBeltProps {
 }
 
 export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
-  weapons, evolutions, growth, liveBadges, ignition, counters, active = true, effects, reduced = false,
+  weapons, evolutions, swapBadges, growth, liveBadges, ignition, counters, active = true, effects, reduced = false,
   width, reservedRightPx = 0, guardPress = false, noBottomBleed = false, onInspect, onFeedback,
 }) {
   const evoByWeapon = useMemo(() => {
@@ -352,7 +398,7 @@ export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
     <View style={[st.belt, gap !== GAP && { gap }]} testID="gear-belt">
       {weapons.map(w => (
         <BeltItem
-          key={w.id} weapon={w} evo={evoByWeapon.get(w.id)} boxSize={boxSize} iconSize={iconSize}
+          key={w.id} weapon={w} evo={evoByWeapon.get(w.id)} swapBadge={swapBadges?.get(w.id)} boxSize={boxSize} iconSize={iconSize}
           stacks={growth ? growthStacks(growth, w.id) : 0} liveBadge={liveBadges?.[w.id]} counter={counterForWeapon(w, counters)}
           badge={ignition?.beltBadges?.[w.id]} ignitionId={ignition?.id} active={active} effects={fxEnabled}
           reduced={reduced} guardPress={guardPress} noBottomBleed={noBottomBleed} onInspect={onInspect} onFeedback={onFeedback}
@@ -378,6 +424,28 @@ const st = StyleSheet.create({
   avatarWrap: { alignItems: 'center', justifyContent: 'center' },
   idleEvoDot: { position: 'absolute', top: 2, right: 2, opacity: 0.72, zIndex: 3 },
   evoMedallion: { position: 'absolute', top: -6, left: -5, width: 16, height: 16, borderRadius: 8, backgroundColor: COLORS.canvasWhite, borderWidth: 1.5, borderColor: COLORS.slateCharcoal, alignItems: 'center', justifyContent: 'center', zIndex: 6 },
+  swapPip: {
+    position: 'absolute',
+    bottom: -4,
+    left: -4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 6,
+  },
+  swapPipTeal: {
+    backgroundColor: '#0F766E',
+  },
+  swapPipGold: {
+    backgroundColor: '#D97706',
+  },
+  swapPipPrimed: {
+    borderColor: '#FDE68A',
+  },
   evoRail: { position: 'absolute', left: 3, right: 3, bottom: 2.5, height: 4, borderRadius: 2, backgroundColor: 'rgba(18, 18, 18, 0.14)', overflow: 'hidden' },
   evoRailIdle: { height: 3, backgroundColor: 'rgba(18, 18, 18, 0.10)' },
   pipRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch', gap: 1.5 },

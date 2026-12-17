@@ -1,18 +1,19 @@
 /** Storage wrapper for the adventure save (MMKV). Keep I/O out of progress.ts. */
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
-import { isLegacyFighterName } from '@/utils/fighterMigration';
+import { isLegacyFighterName, migrateCharacterName } from '@/utils/fighterMigration';
 import { CANONICAL_FIGHTER_SET } from '@/utils/fighterRoster';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { isFinaleBossSlug } from '@/utils/alienRoster';
-import type { AdventureSave, BountyStats, FinaleBossSlug } from './types';
+import type { AdventureSave, AppliedWeaponSwap, BountyStats, FinaleBossSlug, SummitBlueprint, SwapSlotKind } from './types';
 import { FINALE_LEVEL_ID_BY_SLUG, LEVELS } from './data/levels';
 import { levelChallengesOf, levelMaxStars } from './data/levelChallenges';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
-import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
+import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks, upsertSummitBlueprint } from './progress';
+import { MAX_SUMMIT_BLUEPRINTS, isSwapLensId } from './swaps/catalog';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS, weaponStatLines } from './data/weaponStats';
 import { HISTORY_LIMIT, sanitizeBattleRecord, trimReplays, withBattle, withBattleFeedback, type BattleRecord } from './history';
@@ -301,6 +302,111 @@ const sanitizeCoreFields = (src: Record<string, unknown>, onlyPresent: boolean) 
   };
 };
 
+const VALID_SWAP_SLOTS = new Set<string>(['base_trigger', 'evo_condition', 'trait', 'evo_rule', 'cross_weapon']);
+const VALID_SWAP_SOURCES = new Set<string>(['lens', 'summit_forge', 'blueprint']);
+
+const sanitizeEquippedSwapLenses = (
+  raw: unknown
+): Record<string, { weaponId: string; evoId?: string }> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, { weaponId: string; evoId?: string }> = {};
+  for (const [lensId, binding] of Object.entries(raw)) {
+    if (!isSwapLensId(lensId) || !isRecord(binding)) continue;
+    if (typeof binding.weaponId !== 'string' || !binding.weaponId) continue;
+    const evoId = typeof binding.evoId === 'string' && binding.evoId.length > 0 ? normalizeEvoId(binding.evoId) : undefined;
+    out[lensId] = { weaponId: binding.weaponId, ...(evoId ? { evoId } : {}) };
+  }
+  return out;
+};
+
+const sanitizeAppliedWeaponSwap = (raw: unknown, expectedWeaponId?: string): AppliedWeaponSwap | null => {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.swapId !== 'string' || !raw.swapId) return null;
+  if (typeof raw.weaponId !== 'string' || !raw.weaponId) return null;
+  if (expectedWeaponId && raw.weaponId !== expectedWeaponId) return null;
+  if (!isRecord(raw.payload) || typeof raw.payload.slot !== 'string' || !VALID_SWAP_SLOTS.has(raw.payload.slot)) {
+    return null;
+  }
+  const slot: SwapSlotKind =
+    typeof raw.slot === 'string' && VALID_SWAP_SLOTS.has(raw.slot)
+      ? (raw.slot as SwapSlotKind)
+      : (raw.payload.slot as SwapSlotKind);
+  const source: AppliedWeaponSwap['source'] =
+    typeof raw.source === 'string' && VALID_SWAP_SOURCES.has(raw.source)
+      ? (raw.source as AppliedWeaponSwap['source'])
+      : 'blueprint';
+  const label = typeof raw.label === 'string' && raw.label.length > 0 ? raw.label : raw.swapId;
+  const evoId = typeof raw.evoId === 'string' && raw.evoId.length > 0 ? normalizeEvoId(raw.evoId) : undefined;
+  const partnerWeaponId =
+    typeof raw.partnerWeaponId === 'string' && raw.partnerWeaponId.length > 0 ? raw.partnerWeaponId : undefined;
+  const partnerEvoId =
+    typeof raw.partnerEvoId === 'string' && raw.partnerEvoId.length > 0 ? normalizeEvoId(raw.partnerEvoId) : undefined;
+  const lensId = typeof raw.lensId === 'string' && isSwapLensId(raw.lensId) ? raw.lensId : undefined;
+  const powerScalePct =
+    typeof raw.powerScalePct === 'number' && Number.isFinite(raw.powerScalePct) ? raw.powerScalePct : undefined;
+  return {
+    swapId: raw.swapId,
+    weaponId: raw.weaponId,
+    slot,
+    payload: raw.payload as unknown as AppliedWeaponSwap['payload'],
+    source,
+    label,
+    ...(evoId ? { evoId } : {}),
+    ...(partnerWeaponId ? { partnerWeaponId } : {}),
+    ...(partnerEvoId ? { partnerEvoId } : {}),
+    ...(lensId ? { lensId } : {}),
+    ...(powerScalePct !== undefined ? { powerScalePct } : {}),
+  };
+};
+
+const sanitizeSummitBlueprint = (raw: unknown): SummitBlueprint | null => {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id) return null;
+  if (typeof raw.weaponId !== 'string' || !getArmoryWeapon(raw.weaponId)) return null;
+  if (typeof raw.name !== 'string' || !raw.name) return null;
+  if (!Array.isArray(raw.swaps)) return null;
+  const swaps = raw.swaps
+    .map(s => sanitizeAppliedWeaponSwap(s, raw.weaponId as string))
+    .filter((s): s is AppliedWeaponSwap => s !== null);
+  if (swaps.length === 0) return null;
+  const prov = isRecord(raw.provenance) ? raw.provenance : {};
+  const fighter = migrateCharacterName(typeof prov.fighter === 'string' ? prov.fighter : 'Orange Tabby');
+  const evoId = typeof raw.evoId === 'string' && raw.evoId.length > 0 ? normalizeEvoId(raw.evoId) : undefined;
+  return {
+    id: raw.id,
+    weaponId: raw.weaponId,
+    name: raw.name,
+    swaps,
+    ...(evoId && isWeaponEvolutionId(evoId) ? { evoId } : {}),
+    provenance: {
+      fighter,
+      ascension: sanitizeNonNegInt(prov.ascension),
+      actCleared: Math.max(1, sanitizeNonNegInt(prov.actCleared) || 1),
+      wonClimb: Boolean(prov.wonClimb),
+      seed: typeof prov.seed === 'number' && Number.isFinite(prov.seed) ? Math.floor(prov.seed) : 0,
+      savedAt: sanitizeNonNegInt(prov.savedAt),
+    },
+  };
+};
+
+const sanitizeSummitBlueprints = (raw: unknown): SummitBlueprint[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: SummitBlueprint[] = [];
+  const seenWeapon = new Set<string>();
+  for (const item of raw) {
+    const bp = sanitizeSummitBlueprint(item);
+    if (!bp || seenWeapon.has(bp.weaponId)) continue;
+    seenWeapon.add(bp.weaponId);
+    out.push(bp);
+    if (out.length >= MAX_SUMMIT_BLUEPRINTS) break;
+  }
+  return out;
+};
+
+const sanitizeActiveBlueprintId = (raw: unknown, blueprints: readonly SummitBlueprint[]): string | null => {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  return blueprints.some(b => b.id === raw) ? raw : null;
+};
 export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   if (!isRecord(parsed)) return null;
   const ver = parsed.version;
@@ -319,7 +425,21 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   if ('equippedEvolutions' in normalized) normalized.equippedEvolutions = sanitizeStringRecord(normalized.equippedEvolutions, normalizeEvoId);
   for (const k of PLAIN_LIST_FIELDS) if (k in normalized) normalized[k] = k === 'clearedLevels' ? sanitizeClearedLevels(normalized[k]) : sanitizeStringList(normalized[k]);
   for (const k of EVO_LIST_FIELDS) if (k in normalized) normalized[k] = sanitizeStringList(normalized[k], normalizeEvoId);
-
+  if ('unlockedSwapLenses' in normalized) {
+    normalized.unlockedSwapLenses = sanitizeStringList(normalized.unlockedSwapLenses).filter(isSwapLensId);
+  }
+  if ('equippedSwapLenses' in normalized) {
+    normalized.equippedSwapLenses = sanitizeEquippedSwapLenses(normalized.equippedSwapLenses);
+  }
+  if ('summitBlueprints' in normalized) {
+    normalized.summitBlueprints = sanitizeSummitBlueprints(normalized.summitBlueprints);
+  }
+  if ('activeBlueprintId' in normalized) {
+    normalized.activeBlueprintId =
+      typeof normalized.activeBlueprintId === 'string' && normalized.activeBlueprintId.length > 0
+        ? normalized.activeBlueprintId
+        : null;
+  }
   let save = reconcileUnlocks(withDefaults(createNewSave(), normalized) as AdventureSave);
   if (!Array.isArray(parsed.revealedPaths)) save = { ...save, revealedPaths: pathsSeenBeforeSecrets(save) };
   // Prune any Workshop tuning keys removed in weapon reworks (and unowned weapons) and refund removed-key coins
@@ -333,6 +453,7 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
       return n > 0 ? n : undefined;
     }) as Partial<Record<CharacterName, number>>,
   } as BountyStats;
+  const cleanBlueprints = sanitizeSummitBlueprints(save.summitBlueprints);
 
   return {
     ...save,
@@ -355,6 +476,11 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     defeatedFinaleBosses: Array.isArray(save.defeatedFinaleBosses)
       ? [...new Set(save.defeatedFinaleBosses.filter((x): x is FinaleBossSlug => typeof x === 'string' && isFinaleBossSlug(x)))]
       : [],
+    swapsUnlocked: Boolean(save.swapsUnlocked),
+    unlockedSwapLenses: sanitizeStringList(save.unlockedSwapLenses).filter(isSwapLensId),
+    equippedSwapLenses: sanitizeEquippedSwapLenses(save.equippedSwapLenses),
+    summitBlueprints: cleanBlueprints,
+    activeBlueprintId: sanitizeActiveBlueprintId(save.activeBlueprintId, cleanBlueprints),
   };
 };
 
@@ -472,6 +598,48 @@ export const mergeDiscoveredEvolutions = (ids: readonly string[]): AdventureSave
   }
 };
 
+/**
+ * Transactional cross-mode helper for saving a Starfall Summit Trophy Blueprint
+ * into Adventure Armory without clobbering concurrent Adventure fields or
+ * downgrading a future `version > 1` save (mirrors `mergeDiscoveredEvolutions`).
+ */
+export const saveSummitBlueprintToAdventure = (
+  blueprint: SummitBlueprint
+): AdventureSave | null => {
+  const cleanBp = sanitizeSummitBlueprint(blueprint);
+  if (!cleanBp) return null;
+  try {
+    const raw = storage.getString(KEY);
+    if (raw) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        preserveRawBackup(raw, 'unparseable save during blueprint sync');
+        return null;
+      }
+      if (!isRecord(parsed)) return null;
+      const ver = parsed.version;
+      if (typeof ver === 'number' && Number.isFinite(ver) && ver > 1) {
+        preserveRawBackup(raw, `future save version ${ver} during blueprint sync`);
+        const existing = sanitizeSummitBlueprints(parsed.summitBlueprints);
+        const merged = [
+          cleanBp,
+          ...existing.filter(b => b.weaponId !== cleanBp.weaponId && b.id !== cleanBp.id),
+        ].slice(0, MAX_SUMMIT_BLUEPRINTS);
+        const updated = { ...parsed, summitBlueprints: merged };
+        storage.set(KEY, JSON.stringify(updated));
+        return hydrateAdventureSave(updated);
+      }
+    }
+    const adv = loadAdventureSave();
+    const next = upsertSummitBlueprint(adv, cleanBp);
+    writeAdventureSave(next);
+    return next;
+  } catch {
+    return null;
+  }
+};
 export const loadBattleHistory = (): BattleRecord[] => {
   try {
     const raw = storage.getString(HISTORY_KEY);

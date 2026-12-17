@@ -11,7 +11,10 @@ import type {
 } from './rules/types';
 import type { GrowthState } from './data/weaponGrowth';
 import type { SynergyCounters } from './data/synergyIds';
+import type { AppliedWeaponSwap, SummitBlueprint } from './swaps/types';
 import type { EvoScalingSpec } from './data/evoScaling';
+
+export * from './swaps/types';
 
 export type {
   EchoPriorityMode, FightCounterKey, FightScalingKey, FinaleBossSlug,
@@ -66,6 +69,10 @@ export interface WeaponEvolutionDef {
   synergyTags: readonly SynergyAttrId[]; source: RuleSource;
   openingEffects?: readonly Effect[]; onAscend?: readonly Effect[];
   ascensionTargetStep?: number; resetCounters?: readonly FightCounterKey[]; evoScaling?: EvoScalingSpec;
+  /** Runtime flag set by `resolveWeaponEvolution` when a Slot B swap modified the condition (allows sub-min targets 1–2) */
+  swappedCondition?: boolean;
+  /** Runtime Overcharge target override set by a Slot B swap (e.g. 2 for 1-Rainbow ignition) */
+  swappedOverchargeTarget?: number;
 }
 
 export interface WeaponEvolutionRuntime {
@@ -95,7 +102,7 @@ export interface FightMetrics {
 }
 
 export type MechanicKind = 'feature' | 'threat' | 'rule' | 'fighter';
-export type FeatureFlag = 'hearts' | 'gear' | 'power' | 'rainbow' | 'purity' | 'coins' | 'hints' | 'evolutions';
+export type FeatureFlag = 'hearts' | 'gear' | 'power' | 'rainbow' | 'purity' | 'coins' | 'hints' | 'evolutions' | 'swaps';
 export interface FightTip { title: string; text: string; anchor?: 'top' | 'bottom'; }
 export interface LessonPage { title: string; body: string[]; demo?: MechanicDemo; }
 export interface QuizQuestion { attributes: AttributeName[]; cards: DemoCard[]; explain: string; }
@@ -226,14 +233,14 @@ export interface LevelChallengeDef {
   synergyHint?: SynergyAttrId; condition?: ChallengeDef; modifier?: ChallengeModifierSpec; coins?: number;
 }
 export interface LevelHazards { timeBombs?: { every: number; seconds: number }; snares?: { every: number }; }
-export type UnlockableFeature = 'coins' | 'workshop' | 'bounties';
-export type FeatureDestination = { screen: 'camp'; tab: 'workshop' | 'bounties' };
+export type UnlockableFeature = 'coins' | 'workshop' | 'bounties' | 'swaps';
+export type FeatureDestination = { screen: 'camp'; tab: 'armory' | 'workshop' | 'bounties' };
 export interface CampaignFeatureDef {
-  id: UnlockableFeature; saveFlag: 'coinsUnlocked' | 'workshopUnlocked' | 'bountiesUnlocked';
+  id: UnlockableFeature; saveFlag: 'coinsUnlocked' | 'workshopUnlocked' | 'bountiesUnlocked' | 'swapsUnlocked';
   mechanic: string; name: string; secret: string; headline: string; tease: string; badge: string;
   accent?: string; clearLevel?: string; open?: { label: string; destination: FeatureDestination };
 }
-export interface RewardDef { coins: number; weapons?: string[]; character?: CharacterName; evolution?: string; cosmetics?: WardrobeAssetKey[]; unlockFeature?: UnlockableFeature; }
+export interface RewardDef { coins: number; weapons?: string[]; character?: CharacterName; evolution?: string; cosmetics?: WardrobeAssetKey[]; swapLens?: string; unlockFeature?: UnlockableFeature; }
 export type UnlockReveal =
   | { kind: 'fighter'; name: CharacterName; star: number }
   | { kind: 'weapon'; id: string; star: number; firstWeapon: boolean; level?: number; fromLevel?: number }
@@ -241,6 +248,10 @@ export type UnlockReveal =
   | { kind: 'cosmetic'; id: WardrobeAssetKey; star: number }
   | { kind: 'map_key'; keyId: string; star: number }
   | { kind: 'weapon_slot'; slotNumber: 4 | 5; levelId: string; star: number }
+  /** Adventure Swap Lens unlocked from a World 3–5 clear or challenge */
+  | { kind: 'swap_lens'; id: string; star: number; firstLens: boolean }
+  /** World 3 Boss (3-10) 2nd Swap Lens Belt Slot expansion */
+  | { kind: 'lens_slot'; slotNumber: 2; levelId: string; star: number }
   | { kind: 'feature'; feature: UnlockableFeature; star: number }
   | { kind: 'path'; levelId: string; star: number };
 export type Unlock = UnlockReveal;
@@ -336,6 +347,16 @@ export interface AdventureSave {
   claimedMapKeys: Record<string, CharacterName>; consecutiveLosses?: Record<string, number>;
   hiddenPurse?: number; tailwindActive?: boolean;
   bestFoeHpPct?: Record<string, number>; endingSeen?: boolean; defeatedFinaleBosses?: FinaleBossSlug[];
+  /** Swap Lenses campaign unlock flag (set on clearing 3-1) */
+  swapsUnlocked: boolean;
+  /** Owned singleton Swap Lens IDs (`lens:*`) */
+  unlockedSwapLenses?: string[];
+  /** Socketed Swap Lenses keyed by singleton `lensId` -> `{ weaponId, evoId? }` (unique weaponId values, capped at swapLensSlotsOf(save)) */
+  equippedSwapLenses?: Record<string, { weaponId: string; evoId?: string }>;
+  /** Saved Starfall Summit Trophy Blueprints (1 per weaponId, max 12) */
+  summitBlueprints?: SummitBlueprint[];
+  /** Active Trophy Blueprint ID in Adventure Mode (cap 1 active, does not consume a Lens Belt Slot) */
+  activeBlueprintId?: string | null;
 }
 
 export type RunStatus = 'playing' | 'intermission' | 'won' | 'lost';
@@ -466,6 +487,8 @@ export interface RunState {
   coins: number; status: RunStatus; endReason: 'defeated' | 'survived' | 'hearts' | null;
   challengeMet: boolean; roundStats: RoundStats; events: RunEvent[]; eventSeq: number; log: FightLogEntry[];
   bonusDamagePerMatch: number; coinBonusPercent: number; armory: string[]; weaponBuilds: WeaponBuilds;
+  /** Active Weapon Swaps applied to held weapons/evolutions in this fight (Adventure Lenses/Blueprint or Summit Forge) */
+  weaponSwaps?: readonly AppliedWeaponSwap[];
   passives: PassiveId[]; passive: PassiveState; ruleState: Record<string, RuleRuntime>;
   doubleNext: number; nextSetMultiplier: number; frozenMs: number;
   simplified: SimplifyState | null; surge: SurgeState | null; dimension?: DimensionState | null;

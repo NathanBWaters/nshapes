@@ -9,6 +9,8 @@ import type { CampaignFeatureDef, UnlockableFeature } from '../types';
 /** World boss clears that expand the player's Weapon Belt from 3 -> 4 -> 5 slots. */
 export const SLOT_4_UNLOCK_LEVEL_ID = '1-10';
 export const SLOT_5_UNLOCK_LEVEL_ID = '2-10';
+/** World 3 Boss clear that unlocks the 2nd Adventure Swap Lens Belt Slot. */
+export const LENS_SLOT_2_UNLOCK_LEVEL_ID = '3-10';
 
 export interface WeaponSlotMilestoneDef {
   slotNumber: 4 | 5;
@@ -77,6 +79,19 @@ export const CAMPAIGN_FEATURES: Record<UnlockableFeature, CampaignFeatureDef> = 
     accent: '#F59E0B',
     clearLevel: '1-10',
     open: { label: 'View Bounty Board', destination: { screen: 'camp', tab: 'bounties' } },
+  },
+  swaps: {
+    id: 'swaps',
+    saveFlag: 'swapsUnlocked',
+    mechanic: 'weapon_swaps',
+    name: 'Swap Lenses',
+    secret: 'New system',
+    headline: 'Swap Lenses unlocked!',
+    tease: 'Replace one rule on a weapon with a clean Swap Lens — zero clutter, 100% free to move!',
+    badge: 'NEW SYSTEM UNLOCKED',
+    accent: '#0F766E',
+    clearLevel: '3-1',
+    open: { label: 'Try Swaps Now!', destination: { screen: 'camp', tab: 'armory' } },
   },
 };
 

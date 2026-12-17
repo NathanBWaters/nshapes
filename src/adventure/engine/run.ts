@@ -64,7 +64,7 @@ import {
   tutorialHpFloor,
 } from './openingTutorial';
 import { applyWeaponToStats, fighterPassives, resolveWholeStats, startingLoadout, type LoadoutOptions } from '../loadout';
-import { getArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
+import { getArmoryWeapon, getSwappedArmoryWeapon, understudyOf, understudyRightCopies } from '../data/armory';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import {
@@ -958,6 +958,7 @@ const applyMatch = (
     boardLength: d.board.length,
     weaponBuilds: d.weaponBuilds,
     blankEvolutionRules: d.blankEvolutionRules,
+    weaponSwaps: d.weaponSwaps,
   });
 
   const LONG_TERM_SCALES = new Set<string>([
@@ -2878,6 +2879,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     coinBonusPercent,
     armory: save.armory,
     weaponBuilds: ov?.weaponBuilds ?? weaponBuilds(save),
+    ...(loadout.weaponSwaps && loadout.weaponSwaps.length > 0 ? { weaponSwaps: loadout.weaponSwaps } : {}),
     passives: gear && !chMod?.noPassives ? loadout.passives : [],
     passive: restingPassiveState(),
     ruleState: {},
@@ -2976,7 +2978,8 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     d.equippedEvolutions,
     d.unlockedWeaponEvolutions,
     d.synergy,
-    d.features.has('evolutions') && !chMod?.noEvolutions
+    d.features.has('evolutions') && !chMod?.noEvolutions,
+    d.weaponSwaps
   );
   syncStats(d);
   syncBiggestHit(d, d.totalDamage);
@@ -4261,7 +4264,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           hints: d.stats.hints,
         };
         for (const id of ids) {
-          const raw = getArmoryWeapon(id, d.weaponBuilds);
+          const raw = id === UNDERSTUDY_ID
+            ? getArmoryWeapon(id, d.weaponBuilds)
+            : getSwappedArmoryWeapon(id, d.weaponBuilds, undefined, d.weaponSwaps);
           if (!raw) continue;
           const built =
             raw.id === UNDERSTUDY_ID
@@ -4403,7 +4408,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         d.equippedEvolutions,
         d.unlockedWeaponEvolutions,
         d.synergy,
-        d.features.has('evolutions')
+        d.features.has('evolutions'),
+        d.weaponSwaps
       );
       d.evolutionsTriggered = 0;
       d.forgedEvolutions = [];

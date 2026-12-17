@@ -97,6 +97,9 @@ const normalizeLevel = (l: LevelInput): LevelDef => {
     ...(l.rewards.star1.evolution || l.rewards.star2.evolution
       ? { evolution: l.rewards.star1.evolution ?? l.rewards.star2.evolution }
       : {}),
+    ...(l.rewards.star1.swapLens || l.rewards.star2.swapLens
+      ? { swapLens: l.rewards.star1.swapLens ?? l.rewards.star2.swapLens }
+      : {}),
     ...(l.rewards.star1.unlockFeature || l.rewards.star2.unlockFeature
       ? { unlockFeature: l.rewards.star1.unlockFeature ?? l.rewards.star2.unlockFeature }
       : {}),
@@ -104,7 +107,7 @@ const normalizeLevel = (l: LevelInput): LevelDef => {
 
   const bonusWeapons = l.rewards.star3.weapons?.length ? [...l.rewards.star3.weapons] : undefined;
   const hasBonusUnlock = Boolean(
-    bonusWeapons || l.rewards.star3.character || l.rewards.star3.evolution || l.rewards.star3.unlockFeature
+    bonusWeapons || l.rewards.star3.character || l.rewards.star3.evolution || l.rewards.star3.swapLens || l.rewards.star3.unlockFeature
   );
   const challengeBonusReward: RewardDef | undefined = hasBonusUnlock
     ? {
@@ -112,6 +115,7 @@ const normalizeLevel = (l: LevelInput): LevelDef => {
         ...(bonusWeapons ? { weapons: bonusWeapons } : {}),
         ...(l.rewards.star3.character ? { character: l.rewards.star3.character } : {}),
         ...(l.rewards.star3.evolution ? { evolution: l.rewards.star3.evolution } : {}),
+        ...(l.rewards.star3.swapLens ? { swapLens: l.rewards.star3.swapLens } : {}),
         ...(l.rewards.star3.unlockFeature ? { unlockFeature: l.rewards.star3.unlockFeature } : {}),
       }
     : undefined;
@@ -366,7 +370,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2 },
     foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'lorc/radar-sweep', hp: 4800, taunt: 'Solid! Striped! Open! Ride my Trait Surge or get flattened!' }],
     coinMultiplier: 2.2, difficulty: 3,
-    rewards: { star1: { weapons: ['twin-seed'] }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['mirror-shard'] } },
+    rewards: { star1: { weapons: ['twin-seed'], swapLens: 'lens:cadence-3rd' }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['mirror-shard'] } },
   },
   {
     id: '3-2', biome: 'canyon', name: 'Sabotage!', introduces: 'charm_slots',
@@ -374,7 +378,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 11951, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed three whole weapon types!' }],
     coinMultiplier: 2.3, difficulty: 3,
-    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['neat-freak'] } },
+    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['neat-freak'], swapLens: 'lens:marked-trigger' } },
   },
   {
     id: '3-3', biome: 'canyon', name: 'Wave Squad', introduces: 'waves',
@@ -409,7 +413,7 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: {
       star1: { weapons: ['crystal-orb'] },
       star2: { weapons: ['web-weaver'] },
-      star3: { weapons: ['bingo-card'] },
+      star3: { weapons: ['bingo-card'], swapLens: 'lens:bolt-trigger' },
     },
     recommended: ['Axolotl'],
   },
@@ -460,7 +464,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
     foes: [{ enemy: 'DJ Ram-Toaster', alienSlug: 'dj-ram-toaster', hp: 17800, taunt: 'Stand still for 35 seconds and my Turbo-Toaster turns you into cosmic toast!' }],
     coinMultiplier: 3.5, difficulty: 5,
-    rewards: { star1: { weapons: ['pinata'] }, star2: { weapons: ['mending-charm'] }, star3: { weapons: ['life-vessel'] } },
+    rewards: { star1: { weapons: ['pinata'], swapLens: 'lens:parry-trigger' }, star2: { weapons: ['mending-charm'] }, star3: { weapons: ['life-vessel'] } },
     recommended: ['Sly Fox', 'Axolotl'],
   },
 
@@ -488,7 +492,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Orbit-Vulture', alienSlug: 'orbit-vulture', hp: 12337, taunt: 'I can orbit forever… patching up my hull every ten ticks!' }],
     coinMultiplier: 3.6, difficulty: 4,
-    rewards: { star1: { weapons: ['bounty-poster'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['bowling-ball'] } },
+    rewards: { star1: { weapons: ['bounty-poster'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['bowling-ball'], swapLens: 'lens:heal-trigger' } },
   },
   {
     id: '4-4', biome: 'peaks', name: 'Glass Cannon', introduces: 'double_damage',
@@ -560,7 +564,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
     foes: [{ enemy: 'Arch-Psychic Draconis', alienSlug: 'arch-psychic-draconis', hp: 48000, taunt: 'My hyper-brain calculated a billion hands across Noggin-9! Show me All-Unique!' }],
     coinMultiplier: 6, difficulty: 5,
-    rewards: { star1: { weapons: ['magnet', 'card-lasso'] }, star2: { weapons: ['bounty-poster', 'bowling-ball'] }, star3: { weapons: ['prismatic-ray'] } },
+    rewards: { star1: { weapons: ['magnet', 'card-lasso'], swapLens: 'lens:evo-one-rainbow' }, star2: { weapons: ['bounty-poster', 'bowling-ball'] }, star3: { weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
   },
 
@@ -573,7 +577,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
     foes: [{ enemy: 'Admiral Tentacortex', alienSlug: 'admiral-tentacortex', hp: 22900, taunt: 'My cosmic tentacles lock your favorite weapon! Snap the marked card for ×1.5!' }],
     coinMultiplier: 6, difficulty: 5,
-    rewards: { star1: { weapons: ['snowball', 'falling-tiles'] }, star2: { weapons: ['clarity-lens', 'paint-roller'] }, star3: { weapons: ['blast-powder', 'magnet'] } },
+    rewards: { star1: { weapons: ['snowball', 'falling-tiles'] }, star2: { weapons: ['clarity-lens', 'paint-roller'] }, star3: { weapons: ['blast-powder', 'magnet'], swapLens: 'lens:trait-123' } },
     recommended: ['Emperor Penguin', 'Corgi'],
   },
   {
@@ -760,7 +764,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2 },
     foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 21397, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
     coinMultiplier: 4, difficulty: 5,
-    rewards: { star1: { weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'] }, star3: { weapons: ['tar-pit'] } },
+    rewards: { star1: { weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'], swapLens: 'lens:evo-quicken' }, star3: { weapons: ['tar-pit'] } },
     recommended: ['Emperor Penguin'],
   },
   {
@@ -787,7 +791,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 2 },
     foes: [{ enemy: 'Ink-Nebula', alienSlug: 'ink-nebula', hp: 16850, taunt: 'Down in my space-ink cloud, cards flip dark and shuffle on beat!' }],
     coinMultiplier: 4.2, difficulty: 5,
-    rewards: { star1: { weapons: ['fog-lantern'] }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['amplifier-coil'] } },
+    rewards: { star1: { weapons: ['fog-lantern'] }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['amplifier-coil'], swapLens: 'lens:trait-orange' } },
     recommended: ['Corgi', 'Axolotl'],
   },
   // World 4
@@ -797,7 +801,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Slam-Cortex', alienSlug: 'slam-cortex', hp: 33983, taunt: 'NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!' }],
     coinMultiplier: 5, difficulty: 5,
-    rewards: { star1: { weapons: ['devils-bargain'] }, star2: { weapons: ['mirror-shard'] }, star3: { weapons: ['war-drum'] } },
+    rewards: { star1: { weapons: ['devils-bargain'] }, star2: { weapons: ['mirror-shard'] }, star3: { weapons: ['war-drum'], swapLens: 'lens:hurt-trigger' } },
     recommended: ['Sly Fox', 'Orange Tabby'],
   },
   {
@@ -814,7 +818,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Monolith-Brain', alienSlug: 'monolith-brain', hp: 12255, taunt: 'Two triple-armored shields! Zero weaknesses! Up-Up-Down-Down-SLAM!' }],
     coinMultiplier: 5, difficulty: 5,
-    rewards: { star1: { weapons: ['hot-potato', 'wild-card'] }, star2: { weapons: ['glass-sword'] }, star3: { weapons: ['tar-pit'] } },
+    rewards: { star1: { weapons: ['hot-potato', 'wild-card'] }, star2: { weapons: ['glass-sword'] }, star3: { weapons: ['tar-pit'], swapLens: 'lens:evo-parry-bridge' } },
     recommended: ['Panda', 'Sly Fox'],
   },
   {
@@ -823,7 +827,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Vault-Beav', alienSlug: 'vault-beav', hp: 28914, taunt: 'Mine! Mine! Also mine! Every 18 seconds another card enters MY vault!' }],
     coinMultiplier: 5.2, difficulty: 5,
-    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['rust'] }, star3: { weapons: ['understudy'] } },
+    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['rust'] }, star3: { weapons: ['understudy'], swapLens: 'lens:trait-bolt' } },
     recommended: ['Corgi'],
   },
   {

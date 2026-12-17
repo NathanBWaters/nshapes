@@ -548,6 +548,7 @@ const SpireMode: React.FC<Props> = ({
               }
             : undefined
         }
+        onBlueprintSaved={bp => updateRun(RunStateOps.markSpireBlueprintSaved(run, bp.id))}
         onNewRun={() => screenTx.go(() => { commitSpireFight('spire_end_new_run'); submittedRunIdRef.current = null; setSocialResult(null); setLastFightFeedback(null); if (isCoop) coop.leaveRoom(); else { writeSpireRun(null); setSavedRun(null); setInSetup(true); } }, 'descend')}
         onExitToMenu={() => { commitSpireFight('spire_end_exit'); setLastFightFeedback(null); if (isCoop) coop.leaveRoom(); else { writeSpireRun(null); setSavedRun(null); } releaseSummitMusic(); onExit(); }}
       />
@@ -602,6 +603,9 @@ const SpireMode: React.FC<Props> = ({
               onClaimEvolution={evoId => updateRun(RunStateOps.claimRewardEvolution(run, evoId))}
               onRerollEvolutions={() => updateRun(RunStateOps.rerollRewardEvolutions(run))}
               onSkipEvolution={() => updateRun(RunStateOps.skipRewardEvolution(run))}
+              onClaimSwap={idx => updateRun(RunStateOps.claimRewardSwap(run, idx))}
+              onRerollSwaps={() => updateRun(RunStateOps.rerollRewardSwaps(run))}
+              onSkipSwap={() => updateRun(RunStateOps.skipRewardSwap(run))}
               {...beltHandlers} coopReady={coop.rewardReadyBarrier} coopComparison={coop.lastFightComparison}
               coopBreakdowns={coop.lastFightBreakdowns} coopLocalPlayerId={coop.localPlayer?.playerId} onContinue={handleFinishRewards}
             />

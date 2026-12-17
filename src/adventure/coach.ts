@@ -20,8 +20,11 @@ import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { LOSS_STREAK_ASSIST_STEPS, STUCK_NUDGE_LOSS_THRESHOLD } from './data/relief';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
+import { isCardMarked } from './engine/cardPredicates';
 import { COACH_KEYS, isLevelCleared } from './progress';
 import { levelMaxStars } from './data/levelChallenges';
+import { getSwapLens } from './swaps/catalog';
+import type { AppliedWeaponSwap } from './swaps/types';
 
 export const FIRST_MISMATCH_PAUSE_COACH_KEY = COACH_KEYS.firstMismatchPause;
 export interface TraitCheckPill { attr: AttributeName; label: string; detail: string; brief: string; status: 'pass' | 'fail' | 'hint' | 'info'; }
@@ -288,17 +291,230 @@ const makeHint = (
   message, mood, kind, ...(extra?.pills ? { pills: extra.pills } : {}),
 });
 
+// ─── Swap Lens / Blueprint live guidance (World 3 Phase B tutorial) ─────────
+
+const primarySwappedEntry = (run: RunState): AppliedWeaponSwap | null => {
+  const swaps = run.weaponSwaps;
+  if (!swaps || swaps.length === 0) return null;
+  const heldIds = new Set(run.weapons.map(w => w.id));
+  const heldSwaps = swaps.filter(s => heldIds.has(s.weaponId));
+  if (heldSwaps.length === 0) return null;
+  return heldSwaps.find(s => s.source === 'lens') ?? heldSwaps[0];
+};
+
+const hasSelectableMarkedCard = (run: RunState): boolean =>
+  run.board.some(
+    c => isSelectable(c) && !run.replacing.includes(c.id) && isCardMarked(c, run.gear.bounty)
+  );
+
+/**
+ * Weapon IDs whose Swapped trigger or Swapped Evolution is currently 1 step away
+ * (primed to fire on the next qualifying play — drives Beat 2 anticipation & belt badge pop).
+ */
+export const primedSwappedWeaponIds = (run: RunState): Set<string> => {
+  const out = new Set<string>();
+  if (run.status !== 'playing' || !run.weaponSwaps?.length) return out;
+  const heldIds = new Set(run.weapons.map(w => w.id));
+  for (const swap of run.weaponSwaps) {
+    if (!heldIds.has(swap.weaponId)) continue;
+    if (swap.payload.slot === 'base_trigger') {
+      const trig = swap.payload.spec.trigger;
+      if (trig.on === 'everyNthSet' && trig.n >= 2 && run.manualMatches % trig.n === trig.n - 1) {
+        out.add(swap.weaponId);
+      } else if (trig.on === 'parry' && run.parry?.phase === 'windup') {
+        out.add(swap.weaponId);
+      } else if (trig.on === 'markedMatched' && hasSelectableMarkedCard(run)) {
+        out.add(swap.weaponId);
+      }
+    } else if (swap.payload.slot === 'evo_condition') {
+      const tracker = run.weaponEvolutions.find(
+        t => t.weaponId === swap.weaponId && t.phase === 'charging' && t.almostReady
+      );
+      if (tracker) out.add(swap.weaponId);
+    }
+  }
+  return out;
+};
+
+const fitBubble = (longLine: string, shortLine: string): string =>
+  longLine.length <= 64 ? longLine : shortLine;
+
+const formatSwapOpeningLine = (swap: AppliedWeaponSwap, weaponName: string, swapName: string): string => {
+  if (swap.payload.slot === 'base_trigger') {
+    const spec = swap.payload.spec;
+    const trig = spec.trigger;
+    if (trig.on === 'everyNthSet') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Make ${trig.n} matches to watch it fire!`,
+        `${swapName} on ${weaponName}! ${trig.n} matches to fire!`
+      );
+    }
+    if (trig.on === 'parry') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Land a Parry to fire at 2×!`,
+        `${swapName} on ${weaponName}! Parry to fire at 2×!`
+      );
+    }
+    if (trig.on === 'markedMatched') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Match a Marked card to fire!`,
+        `${swapName} on ${weaponName}! Match Marked cards!`
+      );
+    }
+    if (trig.on === 'healed') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Heal a heart to fire (+50%)!`,
+        `${swapName} on ${weaponName}! Healing triggers it!`
+      );
+    }
+    if (trig.on === 'hurt') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Losing a heart fires at 2×!`,
+        `${swapName} on ${weaponName}! Lose 1♥ to fire 2×!`
+      );
+    }
+    if (trig.on === 'rainbow') {
+      return fitBubble(
+        `${swapName} active on ${weaponName}! Make a Rainbow Match for 2×!`,
+        `${swapName} on ${weaponName}! Rainbow fires 2×!`
+      );
+    }
+    return fitBubble(
+      `${swapName} active on ${weaponName}! ${spec.phrase} fire it!`,
+      `${swapName} on ${weaponName}: ${spec.phrase}!`
+    );
+  }
+  if (swap.payload.slot === 'evo_condition') {
+    return fitBubble(
+      `${swapName} active on ${weaponName}! Its new evolution goal is live!`,
+      `${swapName} on ${weaponName}! Swapped goal live!`
+    );
+  }
+  return fitBubble(
+    `${swapName} active on ${weaponName}! Its swapped rule is live!`,
+    `${swapName} active on ${weaponName}!`
+  );
+};
+
+/**
+ * Live 1-1-grade Swap Lens guidance (Phase B):
+ *  - Beat 1 (Match 0, non-blocking `StageBubble`): dynamically names the active Lens & Weapon.
+ *  - Beat 2 (1 Step Away, mood `'anticipation'`): alerts when 1 match/step away from firing.
+ * Stays silent once `seenSwapFirstTrigger` is true.
+ */
+export const swapLiveTutorialGuidance = (
+  run: RunState,
+  opts: {
+    seenSwapFirstTrigger?: boolean;
+    seenIntro?: boolean;
+    phase?: 'all' | 'opening' | 'primed';
+  } = {}
+): GuidedBoardHint | null => {
+  if (run.status !== 'playing' || opts.seenSwapFirstTrigger) return null;
+  const swap = primarySwappedEntry(run);
+  if (!swap) return null;
+  const phase = opts.phase ?? 'all';
+  const weapon = run.weapons.find(w => w.id === swap.weaponId) ?? getArmoryWeapon(swap.weaponId);
+  const weaponName = weapon?.name ?? swap.weaponId;
+  const swapName = (swap.lensId ? getSwapLens(swap.lensId)?.name : undefined) ?? swap.label;
+
+  // Beat 2: 1 step away from firing the Swapped trigger/evolution (mood: 'anticipation')
+  if (phase === 'all' || phase === 'primed') {
+    if (swap.payload.slot === 'base_trigger') {
+      const trig = swap.payload.spec.trigger;
+      if (trig.on === 'everyNthSet' && trig.n >= 2 && run.manualMatches % trig.n === trig.n - 1) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: fitBubble(
+            `1 more match — ${weaponName}’s Swap is primed!`,
+            `1 more match — ${weaponName} primed!`
+          ),
+          mood: 'anticipation',
+          kind: 'lesson',
+        };
+      }
+      if (trig.on === 'parry' && run.parry?.phase === 'windup') {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: fitBubble(
+            `Parry now — ${weaponName}’s Swap is primed (2×)!`,
+            `Parry now — ${weaponName} primed!`
+          ),
+          mood: 'anticipation',
+          kind: 'lesson',
+        };
+      }
+      if (trig.on === 'markedMatched' && run.matches > 0 && hasSelectableMarkedCard(run)) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: fitBubble(
+            `Marked card ready — match it to fire ${weaponName}’s Swap!`,
+            `Match the Marked card to fire ${weaponName}!`
+          ),
+          mood: 'anticipation',
+          kind: 'lesson',
+        };
+      }
+    } else if (swap.payload.slot === 'evo_condition') {
+      const tracker = run.weaponEvolutions.find(
+        t => t.weaponId === swap.weaponId && t.phase === 'charging' && t.almostReady
+      );
+      if (tracker) {
+        return {
+          glowIds: [],
+          dimIds: [],
+          dimOpacity: 1,
+          message: fitBubble(
+            `1 more step — ${weaponName}’s Swapped Evolution is primed!`,
+            `1 more step — ${weaponName} evolves!`
+          ),
+          mood: 'anticipation',
+          kind: 'lesson',
+        };
+      }
+    }
+  }
+
+  // Beat 1: Match 0 opening line dynamically naming the active Lens & Weapon
+  if ((phase === 'all' || phase === 'opening') && run.matches === 0 && !opts.seenIntro) {
+    return {
+      glowIds: [],
+      dimIds: [],
+      dimOpacity: 1,
+      message: formatSwapOpeningLine(swap, weaponName, swapName),
+      mood: 'curious',
+      kind: 'opening',
+    };
+  }
+
+  return null;
+};
+
 export const computeLiveGuidance = (
   run: RunState,
   opts: {
     selectedCount?: number; selectedCards?: readonly Card[]; mistakeNote?: string | null; mistakeCards?: readonly Card[] | null;
     seenIntro?: boolean; noAssist?: boolean; colorblind?: boolean; consecutiveLosses?: number; surgeGuidedCount?: number; assistsUsed?: number;
+    seenSwapFirstTrigger?: boolean;
   } = {}
 ): GuidedBoardHint | null => {
-  if (run.status !== 'playing' || run.level.rules.sandbox) return null;
+  if (run.status !== 'playing') return null;
+  if (run.level.rules.sandbox) {
+    return swapLiveTutorialGuidance(run, {
+      seenSwapFirstTrigger: opts.seenSwapFirstTrigger,
+      seenIntro: opts.seenIntro,
+    });
+  }
   const {
     selectedCount = 0, selectedCards = [], mistakeNote = null, mistakeCards = null,
     seenIntro = false, noAssist = false, colorblind = false, consecutiveLosses = 0, surgeGuidedCount = 2, assistsUsed = 0,
+    seenSwapFirstTrigger = false,
   } = opts;
   const first = run.level.id === MAIN_LEVELS[0].id;
   const idx = mainIndexOf(run.level);
@@ -311,7 +527,8 @@ export const computeLiveGuidance = (
   const pairHelpDue = selectedCards.length === 2 && (showsTraitChecks(run.level) || assist > 0);
   const meadowEndgameDue = run.level.biome === 'meadow' && run.foeHp > 0 && run.matches > 0 && selectedCount === 0 && (run.foeHp <= BASE_SET_DAMAGE || run.movesLeft === 1);
   const openingDue = run.matches === 0 && Boolean(MECHANICS[run.level.introduces]);
-  if (!first && !world1MistakeDue && !pairHelpDue && !surgeNudgeDue && assist === 0 && !meadowEndgameDue && !openingDue) return null;
+  const swapGuidanceDue = !seenSwapFirstTrigger && Boolean(primarySwappedEntry(run));
+  if (!first && !world1MistakeDue && !pairHelpDue && !surgeNudgeDue && assist === 0 && !meadowEndgameDue && !openingDue && !swapGuidanceDue) return null;
 
   const voice = companionVoice(run.fighter);
   let cachedAvailable: Card[] | null = null;
@@ -461,6 +678,23 @@ export const computeLiveGuidance = (
   if (meadowEndgameDue) {
     if (run.foeHp <= BASE_SET_DAMAGE) return makeHint(`${voice.cheer} One more match does it!`, 'victory', 'cheer');
     if (run.movesLeft === 1) return makeHint('Last move. Make it count!', 'anticipation', 'cheer');
+  }
+  // ── World 3 Swap tutorial Beat 2: 1 step away from firing a Swapped trigger ──
+  const swapPrimed = swapLiveTutorialGuidance(run, {
+    seenSwapFirstTrigger,
+    seenIntro,
+    phase: 'primed',
+  });
+  if (swapPrimed) return swapPrimed;
+
+  if (run.matches === 0) {
+    // World 3 Swap tutorial Beat 1: celebrate the active Swap Lens & Weapon right at Match 0
+    const swapOpening = swapLiveTutorialGuidance(run, {
+      seenSwapFirstTrigger,
+      seenIntro,
+      phase: 'opening',
+    });
+    if (swapOpening) return swapOpening;
   }
   if (openingDue) {
     const mech = MECHANICS[run.level.introduces];
@@ -617,6 +851,7 @@ export const resolvePracticeFeatures = (level: LevelDef, save: AdventureSave): S
   if (isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints')) flags.add('hints');
   if ((save.unlockedWeaponEvolutions?.length ?? 0) > 0 || save.seenMechanics.includes('evolutions')) flags.add('evolutions');
   if (isLevelCleared(save, '2-5') || save.seenMechanics.includes('power_cards')) flags.add('power');
+  if (save.swapsUnlocked || (save.unlockedSwapLenses?.length ?? 0) > 0 || Boolean(save.activeBlueprintId)) flags.add('swaps');
   return flags;
 };
 

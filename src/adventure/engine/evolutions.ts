@@ -10,6 +10,8 @@
 import type { AttributeName, Card, Color, Shape, Weapon } from '@/types';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import type {
+  AdventureWeapon,
+  AppliedWeaponSwap,
   EvolutionCondition,
   RunState,
   SynergyCounters,
@@ -17,9 +19,9 @@ import type {
   WeaponEvolutionLifecycle,
   WeaponEvolutionRuntime,
 } from '../types';
-import type { TrickKind, WeaponTriggerKind } from '../rules/types';
+import type { Effect, TrickKind, WeaponTriggerKind } from '../rules/types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { getWeaponEvolution, resolvedEquippedEvolution } from '../data/evolutions';
+import { resolveWeaponEvolution, resolvedEquippedEvolution } from '../data/evolutions';
 import { activeWeaponEvolutions, EVOLUTION_CHASSIS } from './sources';
 import {
   addCoins,
@@ -47,21 +49,22 @@ import { patientWindowMs } from './passives';
 /** Minimum required charge steps across all authored weapon evolutions. */
 export const MIN_EVOLUTION_TARGET = 3;
 
-/** Numeric progress goal for any `EvolutionCondition`. */
-export const conditionTarget = (cond: EvolutionCondition): number => {
+/** Numeric progress goal for any `EvolutionCondition` (`allowSubMin` lets Slot B swaps target 1–2). */
+export const conditionTarget = (cond: EvolutionCondition, allowSubMin = false): number => {
+  const floor = allowSubMin ? 1 : MIN_EVOLUTION_TARGET;
   switch (cond.kind) {
     case 'trait_cycle': return Math.max(MIN_EVOLUTION_TARGET, 3);
     case 'combo_reach':
     case 'board_state':
-      return Math.max(MIN_EVOLUTION_TARGET, cond.setsRequired ?? MIN_EVOLUTION_TARGET);
+      return Math.max(floor, cond.setsRequired ?? MIN_EVOLUTION_TARGET);
     case 'snowball_reach':
-      return Math.max(MIN_EVOLUTION_TARGET, cond.target);
+      return Math.max(floor, cond.target);
     case 'sets_or_proc':
-      return Math.max(MIN_EVOLUTION_TARGET, cond.target);
+      return Math.max(floor, cond.target);
     case 'understudy_mirror':
-      return Math.max(MIN_EVOLUTION_TARGET, cond.target ?? MIN_EVOLUTION_TARGET);
+      return Math.max(floor, cond.target ?? MIN_EVOLUTION_TARGET);
     default:
-      return Math.max(MIN_EVOLUTION_TARGET, cond.target);
+      return Math.max(floor, cond.target);
   }
 };
 
@@ -99,9 +102,24 @@ const WEAPON_SPECIAL_TO_PROC: Partial<Record<NonNullable<Weapon['specialEffect']
   boardGrowth: 'growth',
 };
 
-/** True when `weapon` natively produces or triggers `kind` (via `specialEffect` or proc chance in `effects`). */
+const EFFECT_TO_PROC_KIND: Partial<Record<Effect['do'], WeaponTriggerKind>> = {
+  explode: 'explosion',
+  laser: 'laser',
+  ignite: 'fire',
+  ricochet: 'ricochet',
+  autoSet: 'echo',
+  heal: 'heal',
+  coins: 'coin',
+  time: 'time',
+  hint: 'hint',
+  growBoard: 'growth',
+};
+
+/** True when `weapon` natively produces or triggers `kind` (via `specialEffect`, proc chance in `effects`, or Slot A swapped rules). */
 const weaponMatchesProcKind = (weapon: Weapon, kind: WeaponTriggerKind): boolean => {
   if (weapon.specialEffect && WEAPON_SPECIAL_TO_PROC[weapon.specialEffect] === kind) return true;
+  const rules = (weapon as AdventureWeapon).rules;
+  if (rules?.some(r => r.effects.some(e => EFFECT_TO_PROC_KIND[e.do] === kind))) return true;
   const eff = weapon.effects;
   switch (kind) {
     case 'explosion': return (eff.explosionChance ?? 0) > 0;
@@ -181,7 +199,7 @@ export const effectiveCooldownMsFor = (def: WeaponEvolutionDef | undefined, labT
  * while Lab Tiers 1–3 cut subsequent re-triggers (`-1` / `-2` / `-2`, floor `2`).
  */
 export const retriggerOneShotTargetFor = (def: WeaponEvolutionDef, labTier = 0): number => {
-  const base = conditionTarget(def.condition);
+  const base = conditionTarget(def.condition, Boolean(def.swappedCondition));
   const tier = Math.max(0, Math.min(3, Math.floor(labTier) || 0));
   if (tier <= 0) return base;
   const reduction = tier === 1 ? 1 : 2;
@@ -196,7 +214,10 @@ export const retriggerOneShotTargetFor = (def: WeaponEvolutionDef, labTier = 0):
 };
 
 const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: number): number => {
-  const base = conditionTarget(def.condition);
+  const base =
+    def.swappedOverchargeTarget !== undefined
+      ? Math.max(1, def.swappedOverchargeTarget)
+      : conditionTarget(def.condition, Boolean(def.swappedCondition));
   // Escalate Ascension thresholds past Tier 1 by default so self-feeding evolutions
   // (coins/links/procs) cannot loop 12-20 Ascensions in a single fight while keeping
   // initial ignition and Tier 1 -> Tier 2 responsive.
@@ -208,7 +229,7 @@ const overchargeTargetFor = (d: Draft, def: WeaponEvolutionDef, currentTier: num
   if (!d.blankEvolutionRules) {
     for (const active of d.weaponEvolutions) {
       if (active.phase !== 'active' || active.weaponId === def.weaponId) continue;
-      const otherDef = getWeaponEvolution(active.evoId);
+      const otherDef = resolveWeaponEvolution(active.evoId, d.weaponSwaps);
       const s = otherDef?.source.modifiers?.otherEvoDurationScale;
       if (s !== undefined && s > 0 && s < 1) otherScale *= s;
     }
@@ -238,8 +259,10 @@ const makeTracker = (
   def: WeaponEvolutionDef,
   synergy: SynergyCounters
 ): WeaponEvolutionRuntime => {
-  const target = conditionTarget(def.condition);
+  const target = conditionTarget(def.condition, Boolean(def.swappedCondition));
   const permanent = isPermanentEvolution(def);
+  const initialOverchargeTarget =
+    def.swappedOverchargeTarget !== undefined ? Math.max(2, def.swappedOverchargeTarget) : target;
   return {
     weaponId,
     evoId,
@@ -254,7 +277,7 @@ const makeTracker = (
     permanent,
     ascensionTier: 0,
     overchargeProgress: 0,
-    overchargeTarget: target,
+    overchargeTarget: initialOverchargeTarget,
     ...(def.condition.kind === 'synergy_delta' ? { synergyBaseline: synergy[def.condition.attr] ?? 0 } : {}),
     ...(def.condition.kind === 'sets_or_proc' ? { altSetsProgress: 0 } : {}),
   };
@@ -266,7 +289,8 @@ export const initWeaponEvolutions = (
   equippedEvolutions: Readonly<Record<string, string>>,
   unlockedWeaponEvolutions: readonly string[],
   synergy: SynergyCounters,
-  enabled: boolean
+  enabled: boolean,
+  weaponSwaps?: readonly AppliedWeaponSwap[]
 ): WeaponEvolutionRuntime[] => {
   if (!enabled) return [];
   const trackers: WeaponEvolutionRuntime[] = [];
@@ -276,7 +300,7 @@ export const initWeaponEvolutions = (
     seen.add(w.id);
     const evoId = resolveEquippedEvoId(w.id, equippedEvolutions, unlockedWeaponEvolutions);
     if (!evoId) continue;
-    const def = getWeaponEvolution(evoId);
+    const def = resolveWeaponEvolution(evoId, weaponSwaps);
     if (!def) continue;
     trackers.push(makeTracker(w.id, evoId, def, synergy));
   }
@@ -298,7 +322,7 @@ export const syncWeaponEvolutions = (d: Draft) => {
     const existing = byWeapon.get(w.id);
     const evoId = resolveEquippedEvoId(w.id, d.equippedEvolutions, d.unlockedWeaponEvolutions);
     if (!evoId) continue;
-    const def = getWeaponEvolution(evoId);
+    const def = resolveWeaponEvolution(evoId, d.weaponSwaps);
     if (!def) continue;
     if (existing && existing.evoId === evoId) {
       next.push(existing);
@@ -315,7 +339,7 @@ const effectiveDurationMsFor = (d: Draft, def: WeaponEvolutionDef): number => {
   if (!d.blankEvolutionRules) {
     for (const active of d.weaponEvolutions) {
       if (active.phase !== 'active' || active.weaponId === def.weaponId) continue;
-      const otherDef = getWeaponEvolution(active.evoId);
+      const otherDef = resolveWeaponEvolution(active.evoId, d.weaponSwaps);
       const s = otherDef?.source.modifiers?.otherEvoDurationScale;
       if (s !== undefined && s > 0) otherScale *= s;
     }
@@ -342,7 +366,7 @@ const canAdvanceTracker = (d: Draft, t: WeaponEvolutionRuntime, def: WeaponEvolu
       e =>
         e.phase === 'active' &&
         e.weaponId === t.weaponId &&
-        Boolean(getWeaponEvolution(e.evoId)?.source.modifiers?.suppressOtherEvos)
+        Boolean(resolveWeaponEvolution(e.evoId, d.weaponSwaps)?.source.modifiers?.suppressOtherEvos)
     );
     if (!isSuppressOwner) return false;
   }
@@ -420,7 +444,7 @@ const resetEvoScopedRuleCounters = (d: Draft, evoId: string) => {
   }
   delete d.ruleState[`__wipeIntercepted:evo:${evoId}`];
   delete d.ruleState[`__evoHeal:${evoId}`];
-  if (getWeaponEvolution(evoId)?.source.modifiers?.matchLockedCursesWithHeart) {
+  if (resolveWeaponEvolution(evoId, d.weaponSwaps)?.source.modifiers?.matchLockedCursesWithHeart) {
     delete d.ruleState.__bloodCurseShield;
   }
 };
@@ -433,7 +457,7 @@ export const igniteWeaponEvolution = (
 ) => {
   const t = d.weaponEvolutions[index];
   if (!t || t.phase === 'active') return;
-  const def = getWeaponEvolution(t.evoId);
+  const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
   if (!def) return;
   // Don't ignite dead-on-arrival evolutions after the final foe already hit 0 HP
   const finalFoeAlreadyDefeated = !d.level.rules.sandbox && d.foeHp <= 0 && d.wave >= d.level.foes.length - 1;
@@ -539,7 +563,7 @@ const triggerEncoreFinale = (
 export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
   const t = d.weaponEvolutions[index];
   if (!t || t.phase !== 'active') return false;
-  const def = getWeaponEvolution(t.evoId);
+  const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
   if (!def || !(t.permanent ?? isPermanentEvolution(def))) return false;
   if (d._ascendedThisAction.has(def.id)) return false;
   const finalFoeAlreadyDefeated = !d.level.rules.sandbox && d.foeHp <= 0 && d.wave >= d.level.foes.length - 1;
@@ -606,7 +630,7 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
     : d.weaponEvolutions.findIndex(e => e.phase === 'active');
   if (index < 0) return false;
   const t = d.weaponEvolutions[index];
-  const def = getWeaponEvolution(t.evoId);
+  const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
   const cd = effectiveCooldownMsFor(def, d.evolutionLabTier);
 
   // Snapshot Encore Mask modifiers BEFORE refreshing the ended evolution out of live sources
@@ -681,7 +705,7 @@ export const suppressEvolution = (
   if (!suppressible) return false;
   const idx = d.weaponEvolutions.findIndex(e => e.evoId === suppressible.evoId);
   if (idx < 0) return false;
-  const def = getWeaponEvolution(suppressible.evoId);
+  const def = resolveWeaponEvolution(suppressible.evoId, d.weaponSwaps);
   const resetBaseline =
     def?.condition.kind === 'synergy_delta'
       ? d.synergy[def.condition.attr] ?? 0
@@ -731,7 +755,7 @@ export const extendEvolutions = (
     if (e.phase !== 'active') return e;
     if (target === 'self' && sourceWeaponId && e.weaponId !== sourceWeaponId) return e;
     if (target === 'other' && sourceWeaponId && e.weaponId === sourceWeaponId) return e;
-    const def = getWeaponEvolution(e.evoId);
+    const def = resolveWeaponEvolution(e.evoId, d.weaponSwaps);
     const initialDurationMs = def ? effectiveDurationMsFor(d, def) : e.durationMs;
     const cap = Math.min(MAX_EXTENDED_EVO_REMAINING_MS, initialDurationMs * 2);
     const nextRemaining = Math.max(e.activeRemainingMs, Math.min(cap, e.activeRemainingMs + ms));
@@ -791,7 +815,7 @@ export const ascendEvolutions = (
     if (activeOnly && t.phase !== 'active') continue;
     if (target === 'self' && sourceWeaponId && t.weaponId !== sourceWeaponId) continue;
     if (target === 'other' && sourceWeaponId && t.weaponId === sourceWeaponId) continue;
-    const def = getWeaponEvolution(t.evoId);
+    const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
     if (!def || !canAdvanceTracker(d, t, def)) continue;
     advancedAny = true;
     if (def.condition.kind === 'synergy_delta') {
@@ -821,7 +845,7 @@ export const chargeWeaponEvolutions = (
     if (t.phase !== 'charging') continue;
     if (target === 'self' && sourceWeaponId && t.weaponId !== sourceWeaponId) continue;
     if (target === 'other' && sourceWeaponId && t.weaponId === sourceWeaponId) continue;
-    const def = getWeaponEvolution(t.evoId);
+    const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
     if (!def) continue;
     chargedAny = true;
     if (def.condition.kind === 'synergy_delta') {
@@ -930,7 +954,8 @@ export interface PreppedSetEvo {
 
 /** Pre-resolve charging / permanent-active evolutions whose condition can be advanced by a Set. */
 export const prepSetAdvancingEvos = (
-  weaponEvolutions: readonly WeaponEvolutionRuntime[]
+  weaponEvolutions: readonly WeaponEvolutionRuntime[],
+  weaponSwaps?: readonly AppliedWeaponSwap[]
 ): PreppedSetEvo[] | null => {
   if (weaponEvolutions.length === 0) return null;
   let out: PreppedSetEvo[] | null = null;
@@ -944,7 +969,7 @@ export const prepSetAdvancingEvos = (
     } else {
       continue;
     }
-    const def = getWeaponEvolution(t.evoId);
+    const def = resolveWeaponEvolution(t.evoId, weaponSwaps);
     if (!def || !isSetAdvanceableCondition(def.condition)) continue;
     if (!out) out = [];
     out.push({ tracker: t, cond: def.condition, weight });
@@ -1128,13 +1153,14 @@ export const scorePreppedSetEvos = (
  * Shared by Echo Stone Buddy Gem (`echoPriority: 'evo_charge'`) and the headless balance bot (`bot.ts`).
  */
 export const setAdvancesChargingEvo = (
-  s: Pick<RunState, 'attributes' | 'board' | 'gear' | 'slotBonus' | 'weapons' | 'weaponEvolutions'>,
+  s: Pick<RunState, 'attributes' | 'board' | 'gear' | 'slotBonus' | 'weapons' | 'weaponEvolutions'> &
+    Partial<Pick<RunState, 'weaponSwaps'>>,
   set: readonly Card[],
   slots: readonly number[],
   linkedSlots: ReadonlySet<number>,
   tracker: WeaponEvolutionRuntime
 ): boolean => {
-  const def = getWeaponEvolution(tracker.evoId);
+  const def = resolveWeaponEvolution(tracker.evoId, s.weaponSwaps);
   if (!def) return false;
   if (tracker.phase !== 'charging' && !(tracker.phase === 'active' && (tracker.permanent ?? isPermanentEvolution(def)))) {
     return false;
@@ -1155,7 +1181,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
 
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
-    const def = getWeaponEvolution(t.evoId);
+    const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
     if (!def || !canAdvanceTracker(d, t, def)) continue;
     const cond = def.condition;
     const curProg = currentProgressOf(t);
@@ -1384,7 +1410,7 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
 
   for (let i = 0; i < d.weaponEvolutions.length; i++) {
     const t = d.weaponEvolutions[i];
-    const def = getWeaponEvolution(t.evoId);
+    const def = resolveWeaponEvolution(t.evoId, d.weaponSwaps);
     if (!def || !canAdvanceTracker(d, t, def)) continue;
     const cond = def.condition;
     const curProg = currentProgressOf(t);
@@ -1510,7 +1536,7 @@ export const tickEvolutions = (d: Draft, ms: number) => {
       break;
     }
     if (e.phase === 'active') {
-      const def = getWeaponEvolution(e.evoId);
+      const def = resolveWeaponEvolution(e.evoId, d.weaponSwaps);
       const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
       if (!isPerm) {
         needsTick = true;
@@ -1525,7 +1551,7 @@ export const tickEvolutions = (d: Draft, ms: number) => {
 
   const next = evos.map((e, index) => {
     if (e.phase === 'active') {
-      const def = getWeaponEvolution(e.evoId);
+      const def = resolveWeaponEvolution(e.evoId, d.weaponSwaps);
       const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
       if (isPerm) return e;
       const rem = e.activeRemainingMs - ms;
@@ -1546,7 +1572,7 @@ export const tickEvolutions = (d: Draft, ms: number) => {
     if (e.phase === 'cooldown') {
       const rem = e.cooldownRemainingMs - ms;
       if (rem > 0) return { ...e, cooldownRemainingMs: rem };
-      const def = getWeaponEvolution(e.evoId);
+      const def = resolveWeaponEvolution(e.evoId, d.weaponSwaps);
       const nextTarget = def ? retriggerOneShotTargetFor(def, d.evolutionLabTier) : e.target;
       return {
         ...e,

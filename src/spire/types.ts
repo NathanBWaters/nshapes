@@ -2,8 +2,8 @@
 import type { CharacterName, Weapon } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type {
-  AdventureSave, BiomeId, ChallengeDef, DimensionProfile, FinaleBossSlug, FoeDef,
-  LevelDef, LevelHazards, ParrySpec, RunState,
+  AdventureSave, AppliedWeaponSwap, BiomeId, ChallengeDef, DimensionProfile, FinaleBossSlug, FoeDef,
+  LevelDef, LevelHazards, ParrySpec, RunState, SynergyAttrId,
 } from '@/adventure/types';
 import type { FightRecording } from '@/adventure/engine/replay';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
@@ -27,7 +27,28 @@ export interface SpireClimbHighlights {
   totalMistakes: number; clutchWins: number; totalEvolutionsForged: number;
 }
 export type SpireNodeKind = 'skirmish' | 'elite' | 'shop' | 'campfire' | 'event' | 'treasure' | 'boss';
-export type SpireChallengeRewardKind = 'upgrade_weapon' | 'heal_heart' | 'free_reroll' | 'bonus_coins';
+export type SpireChallengeRewardKind =
+  | 'upgrade_weapon'
+  | 'heal_heart'
+  | 'free_reroll'
+  | 'bonus_coins'
+  | 'swap_forge';
+
+export type SpireSwapOfferBucket =
+  | 'synergy_bridge'
+  | 'wild_pivot'
+  | 'rhythm'
+  | 'cross_weapon';
+
+export interface SpireSwapOffer {
+  id: string;
+  bucket: SpireSwapOfferBucket;
+  weaponId: string;
+  swap: AppliedWeaponSwap;
+  partnerWeaponId?: string;
+  partnerSwap?: AppliedWeaponSwap;
+  synergyOverlap?: SynergyAttrId[];
+}
 
 export interface SpireBattleChallenge {
   id: string; challenge: ChallengeDef; text: string; inspiredBy?: string;
@@ -84,6 +105,14 @@ export interface SpireRewardBundle {
   weaponOptions: { weaponId: string; level: number }[]; weaponClaimed: boolean;
   weaponRerolled: boolean; weaponRerolls?: number; freeWeaponReroll?: boolean; weaponMinLevel?: number;
   evolutionOptions?: string[]; evolutionClaimed?: boolean; evolutionRerolls?: number;
+  /** Challenge-unlocked Swap Forge Pick-1-of-3 offers */
+  swapOffers?: SpireSwapOffer[];
+  swapClaimed?: boolean;
+  swapRerolls?: number;
+  /** Completing 2/2 challenges on an Elite or Endless Boss grants 1 free Swap Forge reroll */
+  freeSwapReroll?: boolean;
+  /** True while this battle earned a Swap Forge that has not yet been claimed or skipped */
+  swapForgeUnlocked?: boolean;
   challengeResults?: SpireChallengeResult[]; isActBoss: boolean;
 }
 export interface SpireCampfireState { healAmount: number; resolved: boolean; outcomeText?: string }
@@ -115,6 +144,10 @@ export interface SpireRun {
   upgrades: Record<string, number>; extraEvolutionDurationMs: number; extraEvolutionChargeBonus: number;
   weapons: string[]; weaponLevels: Record<string, number>; weaponStarforge?: Record<string, number>;
   equippedEvolutions?: Record<string, string>; unlockedEvolutions?: string[];
+  /** Active Weapon Swaps forged during this climb (`weaponId -> AppliedWeaponSwap`) */
+  weaponSwaps?: Record<string, AppliedWeaponSwap>;
+  /** Saved Adventure Trophy Blueprint ID once claimed on Summit Victory (persisted across reload) */
+  savedBlueprintId?: string | null;
   summitScalingRateMult?: number; summitResonanceMult?: number; summitSlotPower?: number;
   awakenedEvoIds?: string[]; map: SpireActMap; currentNodeId: string | null; prevNodeId?: string | null;
   activeEncounter: SpireEncounter | null; seenEvents: string[]; seenEnemies: string[];

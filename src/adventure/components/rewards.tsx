@@ -22,12 +22,14 @@ import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { getLevel } from '../data/levels';
 import { getMapKey } from '../data/mapKeys';
-import { getMechanic } from '../data/mechanics';
+import { MECHANICS, getMechanic } from '../data/mechanics';
 import { isFighterTrial, unlockablesOf, type Unlockable } from '../data/rewards';
+import { getSwapLens } from '../swaps/catalog';
+import type { SwapLensDef } from '../swaps/types';
 import { DARK } from './ui';
 
 export interface UnlockableDisplay {
-  kind: Unlockable['kind'] | 'path' | 'weapon_slot' | 'map_key';
+  kind: Unlockable['kind'] | 'path' | 'weapon_slot' | 'map_key' | 'swap_lens' | 'lens_slot';
   name: string;
   revealed: string;
   secret: string;
@@ -44,15 +46,45 @@ export interface UnlockableDisplay {
   cosmeticAssetKey?: WardrobeAssetKey;
   slotNumber?: 4 | 5;
   featureId?: UnlockableFeature;
+  /** For swap_lens unlocks: canonical Swap Lens definition */
+  swapLens?: SwapLensDef;
+  /** For lens_slot unlocks: the new lens belt slot count (2) */
+  lensSlotNumber?: 2;
 }
+
+const LENS_SLOT_BADGE: Record<SwapLensDef['slot'], string> = {
+  base_trigger: 'TRIGGER SWAP LENS',
+  evo_condition: 'EVOLUTION SWAP LENS',
+  trait: 'TRAIT SWAP LENS',
+};
+
+const describeSwapLens = (lensId: string): UnlockableDisplay => {
+  const lens = getSwapLens(lensId);
+  const name = lens?.name ?? 'Swap Lens';
+  const accent = lens?.accent ?? '#0F766E';
+  return {
+    kind: 'swap_lens',
+    name,
+    revealed: name,
+    secret: 'A Swap Lens',
+    bountySecret: name,
+    icon: lens?.icon ?? 'lorc/spectacle-lenses',
+    headline: 'New Swap Lens unlocked!',
+    tease: 'A new Swap Lens — replaces one rule on a weapon, 100% free to move!',
+    badge: lens ? LENS_SLOT_BADGE[lens.slot] : 'SWAP LENS',
+    accent,
+    swapLens: lens,
+  };
+};
 
 export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
   switch (u.kind) {
     case 'feature': {
       const f = CAMPAIGN_FEATURES[u.id];
+      const mech = MECHANICS[f.mechanic] ?? getMechanic(f.mechanic);
       return {
         kind: u.kind, name: f.name, revealed: f.name, secret: 'New Unlock', bountySecret: 'New Unlock',
-        icon: getMechanic(f.mechanic).icon, headline: f.headline, tease: f.tease,
+        icon: mech.icon, headline: f.headline, tease: f.tease,
         badge: f.badge, accent: f.accent ?? DARK.gold, featureId: u.id,
       };
     }
@@ -108,6 +140,8 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
         cosmeticItem: asset?.cosmetic, cosmeticAssetKey: u.id,
       };
     }
+    case 'swap_lens':
+      return describeSwapLens(u.id);
   }
 };
 
@@ -118,6 +152,20 @@ export const pathKind = (levelId: string): string => {
   const level = getLevel(levelId);
   return level.rules.sandbox ? 'Practice' : isFighterTrial(level) ? 'Fighter trial' : 'Elite path';
 };
+
+const describeLensSlot = (slotNumber: 2): UnlockableDisplay => ({
+  kind: 'lens_slot',
+  lensSlotNumber: slotNumber,
+  name: `${slotNumber}nd Swap Lens Slot`,
+  revealed: `${slotNumber}nd Swap Lens Slot`,
+  secret: `${slotNumber}nd Swap Lens Slot`,
+  bountySecret: `${slotNumber}nd Swap Lens Slot`,
+  icon: 'lorc/spectacle-lenses',
+  headline: `${slotNumber}nd Swap Lens Slot Unlocked!`,
+  tease: 'Equip 2 Swap Lenses across your weapon belt at the same time!',
+  badge: `LENS EXPANSION · ${slotNumber} SLOTS`,
+  accent: '#0F766E',
+});
 
 export const describeUnlock = (u: Unlock): UnlockableDisplay => {
   if (u.kind === 'path') {
@@ -148,6 +196,8 @@ export const describeUnlock = (u: Unlock): UnlockableDisplay => {
       badge: `GOLDEN KEY · ${loc.toUpperCase()}`, accent: DARK.gold,
     };
   }
+  if (u.kind === 'swap_lens') return describeSwapLens(u.id);
+  if (u.kind === 'lens_slot') return describeLensSlot(u.slotNumber);
   if (u.kind === 'weapon' && u.level !== undefined) {
     const d = describeUnlockable(u);
     return { ...d, revealed: `${d.name} Lv ${u.level}`, headline: `${d.name} is stronger!`, tease: 'A weapon you already own levels up.', badge: `LEVEL ${u.level}` };
@@ -174,12 +224,31 @@ export const UnlockableAvatar: React.FC<{
     );
   }
   if (display.cosmeticItem) return <CosmeticThumb item={display.cosmeticItem} size={size} />;
+  if (display.swapLens) {
+    const chipSize = Math.max(20, size);
+    return (
+      <View
+        style={[
+          sil.lensBadge,
+          {
+            width: chipSize,
+            height: chipSize,
+            borderRadius: chipSize / 2,
+            borderColor: display.accent,
+          },
+        ]}
+      >
+        <Icon name={display.icon} size={Math.max(12, Math.round(chipSize * 0.62))} color={display.accent} noShadow />
+      </View>
+    );
+  }
   if (display.kind === 'map_key') return <CraftIcon name="key" size={size} />;
-  const unlockSticker = display.featureId
-    ? NB3_UNLOCK_ICONS[display.featureId]
-    : display.kind === 'weapon_slot' ? NB3_UNLOCK_ICONS.weapon_slot
-      : display.kind === 'path' ? NB3_UNLOCK_ICONS.path
-        : undefined;
+  const unlockSticker =
+    display.featureId && display.featureId in NB3_UNLOCK_ICONS
+      ? NB3_UNLOCK_ICONS[display.featureId as keyof typeof NB3_UNLOCK_ICONS]
+      : display.kind === 'weapon_slot' ? NB3_UNLOCK_ICONS.weapon_slot
+        : display.kind === 'path' ? NB3_UNLOCK_ICONS.path
+          : undefined;
   if (unlockSticker) {
     const dim = Math.max(size, iconSize);
     return <Nb3Image source={unlockSticker} resizeMode="contain" style={{ width: dim, height: dim }} />;
@@ -201,4 +270,10 @@ const sil = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
   evoWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoDot: { position: 'absolute', right: -3, bottom: -3, backgroundColor: '#5B21B6', borderRadius: 999, padding: 2, borderWidth: 1, borderColor: '#FFFFFF' },
+  lensBadge: {
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

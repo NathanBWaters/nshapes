@@ -200,6 +200,8 @@ const rewardForSlot = (
       const coins = amount ?? 45;
       return { rewardKind: 'bonus_coins', rewardLabel: `+${coins} Coins Bonus`, rewardAmount: coins };
     }
+    case 'swap_forge':
+      return { rewardKind: 'swap_forge', rewardLabel: 'Swap Forge' };
   }
 };
 
@@ -263,14 +265,26 @@ export const generateSpireChallenges = (
   const secondPick =
     rng.pick(masteryPool) ?? ({ challenge: { kind: 'fullHearts' }, inspiredBy: 'Clean Defense' } as CandidateChallenge);
 
-  const slot1Reward = rewardForSlot('upgrade_weapon');
+  const swapInSlot1 =
+    encounter.kind === 'elite' ||
+    encounter.kind === 'boss' ||
+    (encounter.kind === 'skirmish' && ((run.stats.skirmishesWon + 1) % 2 === 1));
+
+  // Every non-Final-Boss battle guarantees 1 of the 2 challenges unlocks the Swap Forge:
+  //  - Odd Skirmishes, Elites, Endless Bosses: Slot 1 = 'swap_forge', Slot 2 = survival/economy
+  //  - Even Skirmishes: Slot 1 = 'upgrade_weapon', Slot 2 = 'swap_forge'
+  const slot1Reward = swapInSlot1
+    ? rewardForSlot('swap_forge')
+    : rewardForSlot('upgrade_weapon');
 
   const slot2Kind: SpireChallengeRewardKind =
-    run.hearts < run.maxHearts
-      ? 'heal_heart'
-      : rng.next() < 0.5
-        ? 'free_reroll'
-        : 'bonus_coins';
+    swapInSlot1
+      ? run.hearts < run.maxHearts
+        ? 'heal_heart'
+        : rng.next() < 0.5
+          ? 'free_reroll'
+          : 'bonus_coins'
+      : 'swap_forge';
   const slot2Reward = rewardForSlot(slot2Kind, slot2Kind === 'bonus_coins' ? 40 + run.act * 10 : undefined);
 
   return [

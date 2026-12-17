@@ -292,6 +292,9 @@ const SpireShop: React.FC<Props> = ({
                     if (offer.onSale && !offer.sold) badges.push({ text: 'SALE', bg: '#DC2626' });
                     if (isMaxed) badges.push({ text: 'MAXED (Lv 5)', bg: '#6B7280' });
                     else if (isUpgrade && heldLv !== undefined) badges.push({ icon: 'delapouite/upgrade', text: `Level ${heldLv} → ${targetLv}`, bg: '#D97706' });
+                    if (heldLv !== undefined && run.weaponSwaps?.[offer.weaponId]) {
+                      badges.push({ icon: 'delapouite/card-exchange', text: 'SWAPPED', bg: '#0F766E' });
+                    }
                     if (clashes.length > 0) {
                       badges.push({
                         icon: 'lorc/laser-warning',
@@ -501,7 +504,18 @@ const SpireShop: React.FC<Props> = ({
                         >
                           <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }} />
                           <View style={st.forgeOptionHead}>
-                            <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={36} testID={`spire-shop-forge-art-${w.id}`} />
+                            <View style={st.forgeAvatarWrap}>
+                              <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={36} testID={`spire-shop-forge-art-${w.id}`} />
+                              {run.weaponSwaps?.[w.id] && (
+                                <View
+                                  style={st.forgeSwapPip}
+                                  testID={`spire-shop-forge-swapped-${w.id}`}
+                                  accessibilityLabel={`${w.name} has a forged Weapon Swap`}
+                                >
+                                  <Icon name="delapouite/card-exchange" size={9} color={COLORS.canvasWhite} noShadow />
+                                </View>
+                              )}
+                            </View>
                             <View style={spireUiStyles.flexMinZero}>
                               <Text style={st.itemName} numberOfLines={1}>{w.name}</Text>
                               <Text style={st.forgeLevelLabel}>
@@ -605,6 +619,7 @@ const SpireShop: React.FC<Props> = ({
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                 evolutionUnlockContext="summit"
+                activeSwap={run.weaponSwaps?.[inspectedOffer.weaponId]}
                 beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
                 evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
               />
@@ -706,6 +721,20 @@ const st = StyleSheet.create({
   detailSheet: { width: '100%', maxWidth: 460, maxHeight: '85%', backgroundColor: 'transparent', borderRadius: 18, overflow: 'hidden' },
   detailFrame: { flexShrink: 1 },
   detailBody: { padding: 12 },
+  forgeAvatarWrap: { position: 'relative' },
+  forgeSwapPip: {
+    position: 'absolute',
+    left: -3,
+    bottom: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#0F766E',
+    borderWidth: 1.5,
+    borderColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   detailFooter: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4 },
 });
 

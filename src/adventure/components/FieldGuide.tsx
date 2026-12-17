@@ -24,10 +24,13 @@ import { getPassive } from '../data/passives';
 import { MECHANICS } from '../data/mechanics';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
-import { unlockSource } from '../data/rewards';
+import { unlockHint, unlockSource } from '../data/rewards';
 import { buildAdaptiveEvolutionMechanic, evolutionsMechanicId } from '../lessons';
-import { equippedEvolutionOf, isBiomeOpen, isMechanicKnown } from '../progress';
+import { equippedEvolutionOf, isBiomeOpen, isMechanicKnown, swapLensSlotsOf } from '../progress';
+import { SWAP_LENSES } from '../swaps/catalog';
+import type { SwapLensDef } from '../swaps/types';
 import { buildWeaponEvolutionVM, type WeaponEvolutionVM } from '../ui/evolutionViewModel';
+import { SYNERGY_ATTR_META } from '../ui/synergyMeta';
 import CritterGallery, { collectGalleryFoes } from './CritterGallery';
 import { EvoRichText } from './EvoRichText';
 import LockedEvolutionCard from './LockedEvolutionCard';
@@ -55,6 +58,37 @@ interface WeaponEvoGroup {
   unlockedCount: number; totalCount: number;
   items: { vm: WeaponEvolutionVM; unlocked: boolean; discovered: boolean; equipped: boolean }[];
 }
+
+export interface SwapLensGuideEntry {
+  lens: SwapLensDef;
+  owned: boolean;
+  equippedWeaponName: string | null;
+  slotLabel: string;
+  unlockHintText: string | null;
+}
+
+const LENS_SLOT_LABEL: Record<SwapLensDef['slot'], string> = {
+  base_trigger: 'TRIGGER SWAP',
+  evo_condition: 'EVOLUTION GOAL SWAP',
+  trait: 'TRAIT SWAP',
+};
+
+/** Pure selector for Field Guide's 12-Lens Collection (owned details vs. `isPathHidden`-safe locked hints). */
+export const buildSwapLensGuideEntries = (save: AdventureSave): SwapLensGuideEntry[] => {
+  const ownedSet = new Set(save.unlockedSwapLenses ?? []);
+  return SWAP_LENSES.map(lens => {
+    const owned = ownedSet.has(lens.id);
+    const binding = save.equippedSwapLenses?.[lens.id];
+    const equippedWeaponName = binding ? (armoryBaseWeapon(binding.weaponId)?.name ?? binding.weaponId) : null;
+    return {
+      lens,
+      owned,
+      equippedWeaponName,
+      slotLabel: LENS_SLOT_LABEL[lens.slot],
+      unlockHintText: owned ? null : unlockHint({ kind: 'swap_lens', id: lens.id }, save),
+    };
+  });
+};
 
 const featureEntry = (save: AdventureSave, id: UnlockableFeature): Entry => {
   const feature = CAMPAIGN_FEATURES[id];
@@ -106,6 +140,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
     evoId ? { m: MECHANICS[evoId], where: 'Evolutions', known: evoKnown } : null,
     MECHANICS.evo_counter ? { m: MECHANICS.evo_counter, where: 'Evolutions', known: evoKnown } : null,
     featureEntry(save, 'bounties'),
+    featureEntry(save, 'swaps'),
     MECHANICS.set_parry ? { m: MECHANICS.set_parry, where: '1-6', known: isMechanicKnown(save, 'set_parry') || levelReached(save, '1-6', true) } : null,
     MECHANICS.counter_parry ? { m: MECHANICS.counter_parry, where: '2-4', known: isMechanicKnown(save, 'counter_parry') || levelReached(save, '2-4', true) } : null,
   ];
@@ -119,6 +154,13 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
   const unlockedEvoCount = WEAPON_EVOLUTIONS.filter(d => unlockedEvoSet.has(d.id)).length;
   const lockedEvoCount = Math.max(0, totalEvoCount - unlockedEvoCount);
   const discoveredEvoCount = WEAPON_EVOLUTIONS.filter(d => unlockedEvoSet.has(d.id) && discoveredEvoSet.has(d.id)).length;
+  const swapLensEntries = useMemo(() => buildSwapLensGuideEntries(save), [save]);
+  const ownedSwapLensCount = useMemo(
+    () => swapLensEntries.filter(e => e.owned).length,
+    [swapLensEntries]
+  );
+  const showSwapLensCollection = Boolean(save.swapsUnlocked) || ownedSwapLensCount > 0;
+  const maxLensSlots = swapLensSlotsOf(save);
   const galleryFoes = collectGalleryFoes(save);
   const discoveredCritters = save.unlockedFighters.length + galleryFoes.filter(f => f.defeated).length;
   const hazardsSeen = {
@@ -181,6 +223,13 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       ...(save.armory.includes('understudy') ? ['• Understudy order: place Understudy directly to the right of the weapon you want it to copy (it does nothing in Slot 1).'] : []),
       ...(levelReached(save, '2-5') || levelReached(save, '2-6') ? ['• Swap (1 Heart, 2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).'] : []),
       ...(save.coinsUnlocked ? ['• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.'] : []),
+      ...(save.swapsUnlocked
+        ? [
+            maxLensSlots >= 2
+              ? '• Swap Lenses & Blueprints: socket up to 2 singleton Lenses across your belt (100% free to move anytime), plus 1 active Starfall Summit Trophy Blueprint without using a Lens slot.'
+              : '• Swap Lenses & Blueprints: socket 1 singleton Lens onto a weapon (100% free to move anytime; beat World 3 Boss 3-10 for a 2nd slot!), plus 1 active Starfall Summit Trophy Blueprint.',
+          ]
+        : []),
       woodsOpen
         ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +20% clock/matches, and 25% slower Parries (clears the stage; Optional Challenge Stars stay off).'
         : parryKnown
@@ -188,7 +237,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts and +20% extra matches (clears the stage; Optional Challenge Stars stay off).',
     ];
     return tips.join('\n');
-  }, [save]);
+  }, [save, maxLensSlots]);
 
   const handleBack = useCallback(() => {
     if (tab === 'evolutions' && evoQuery.length > 0) {
@@ -277,6 +326,90 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           <NoteCard testID="guide-combat-tips" tapeVariant="mint" tapeAngle={-8} tapeWidth={46} tapeOpacity={0.82} tapeLeft ribbonTone="teal" ribbonIcon="lorc/crossed-swords" ribbonLabel="Combat & Belt Rules">
             <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>{combatTipsText}</Text>
           </NoteCard>
+          {showSwapLensCollection && (
+            <View style={[st.lensSectionCard, { width: '100%' }]} testID="guide-swap-lenses">
+              <View style={st.lensSectionHead}>
+                <Icon name="lorc/spectacle-lenses" size={20} color="#0F766E" />
+                <Text style={st.lensSectionTitle}>Swap Lens Collection ({ownedSwapLensCount}/{SWAP_LENSES.length})</Text>
+                <View style={st.lensSlotBadge}>
+                  <Text style={st.lensSlotBadgeText}>{maxLensSlots} Belt {maxLensSlots === 1 ? 'Slot' : 'Slots'}</Text>
+                </View>
+              </View>
+              <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>
+                Each Lens is a unique collectible that replaces one rule on a compatible weapon — 100% free to move anytime!
+              </Text>
+              <View style={st.lensList}>
+                {swapLensEntries.map(({ lens, owned, equippedWeaponName, slotLabel, unlockHintText }) => (
+                  <View
+                    key={lens.id}
+                    testID={`guide-lens-${lens.id}`}
+                    style={[st.lensRow, !owned && st.lensRowLocked]}
+                  >
+                    <View
+                      style={[
+                        st.lensIconBox,
+                        owned
+                          ? { backgroundColor: '#CCFBF1', borderColor: lens.accent }
+                          : { backgroundColor: '#EAE4DA', borderColor: '#B8B0A4' },
+                      ]}
+                    >
+                      <Icon
+                        name={owned ? lens.icon : 'lorc/uncertainty'}
+                        size={18}
+                        color={owned ? lens.accent : '#8A8175'}
+                        noShadow
+                      />
+                    </View>
+                    <View style={st.lensBody}>
+                      <View style={st.lensTopRow}>
+                        <Text style={st.lensName} numberOfLines={1}>
+                          {owned ? lens.name : '??? Swap Lens'}
+                        </Text>
+                        <Text style={[st.lensSlotTag, owned && { color: '#0F766E' }]}>
+                          {owned ? (equippedWeaponName ? `ON ${equippedWeaponName.toUpperCase()}` : slotLabel) : 'LOCKED'}
+                        </Text>
+                      </View>
+                      {owned ? (
+                        <>
+                          <Text style={st.lensSummary}>{lens.summary}</Text>
+                          <View style={st.lensDiffLine}>
+                            <Text style={st.lensBeforeText}>{lens.exampleBefore}</Text>
+                            <Text style={st.lensArrow}>→</Text>
+                            <Text style={st.lensAfterText}>{lens.exampleAfter}</Text>
+                          </View>
+                          <Text style={st.lensCompat}>{lens.compatibleHint}</Text>
+                          {lens.synergyTags.length > 0 && (
+                            <View style={st.evoSynRow}>
+                              {lens.synergyTags.map(tagId => {
+                                const meta = SYNERGY_ATTR_META[tagId];
+                                if (!meta) return null;
+                                return (
+                                  <View
+                                    key={tagId}
+                                    style={[
+                                      st.evoSynPill,
+                                      { backgroundColor: meta.paleBg, borderColor: meta.color },
+                                    ]}
+                                  >
+                                    <Icon name={meta.icon} size={9} color={meta.color} noShadow />
+                                    <Text style={st.evoSynText}>{meta.label}</Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          )}
+                        </>
+                      ) : (
+                        <Text style={st.lensLockedHint} testID={`guide-lens-hint-${lens.id}`}>
+                          {unlockHintText ?? 'Explore Worlds 3–5 to discover this Swap Lens.'}
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
         </ScrollView>
       )}
 
@@ -536,6 +669,26 @@ const st = StyleSheet.create({
   evoSynText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   mysteryWeaponNote: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', paddingHorizontal: 10, paddingVertical: 8 },
   mysteryWeaponNoteText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
+  lensSectionCard: { backgroundColor: '#F0FDFA', borderRadius: 12, borderWidth: 1.75, borderBottomWidth: 3.5, borderColor: '#0F766E', padding: 12, gap: 8 },
+  lensSectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  lensSectionTitle: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', color: INK, flexShrink: 1 },
+  lensSlotBadge: { marginLeft: 'auto', backgroundColor: '#CCFBF1', borderRadius: 999, borderWidth: 1.5, borderColor: '#0F766E', paddingHorizontal: 8, paddingVertical: 2 },
+  lensSlotBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#065F46' },
+  lensList: { gap: 7 },
+  lensRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: PAPER.cream, borderRadius: 9, borderWidth: 1.5, borderColor: INK, padding: 8 },
+  lensRowLocked: { backgroundColor: '#EFEAE2', borderColor: '#B8B0A4', borderStyle: 'dashed' },
+  lensIconBox: { width: 32, height: 32, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  lensBody: { flex: 1, minWidth: 0, gap: 3 },
+  lensTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' },
+  lensName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK, flexShrink: 1 },
+  lensSlotTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: '#78716C' },
+  lensSummary: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: INK, lineHeight: 16 },
+  lensDiffLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 1 },
+  lensBeforeText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: '#991B1B', backgroundColor: '#FEE2E2', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, textDecorationLine: 'line-through', flexShrink: 1 },
+  lensArrow: { fontSize: 11, fontWeight: '900', color: INK },
+  lensAfterText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: '#065F46', backgroundColor: '#CCFBF1', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, flexShrink: 1 },
+  lensCompat: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: INK, opacity: 0.72 },
+  lensLockedHint: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: '#92400E', lineHeight: 16 },
 });
 
 export default FieldGuide;

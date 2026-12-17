@@ -28,10 +28,10 @@ import { resolveRunReliefOptions } from '../data/relief';
 import { createInitialFightMetrics } from '../data/synergy';
 import { createEmptySynergyCounters } from '../data/synergyIds';
 import { createNewSave } from '../progress';
-import type { AdventureSave, BiomeId, FightLogEntry, LevelDef, RunEvent, RunState, SetFollowUpItem, SetIgnition } from '../types';
+import type { AdventureSave, AppliedWeaponSwap, BiomeId, FightLogEntry, LevelDef, RunEvent, RunState, SetFollowUpItem, SetIgnition } from '../types';
 import { initGear } from './gear';
 import { restingPassiveState } from './passives';
-import { createRun, runReducer, type RunAction } from './run';
+import { createRun, runReducer, type RunAction, type RunOverrides } from './run';
 
 /** Bump when the recording format changes (not when the engine does: `appVersion` covers that). */
 export const RECORDING_FORMAT = 1;
@@ -224,9 +224,14 @@ export class FightRecorder {
 }
 
 /** Play a recording again from the start. Returns the final state. */
-export const replayFight = (level: LevelDef, save: AdventureSave, rec: FightRecording): RunState => {
+export const replayFight = (
+  level: LevelDef,
+  save: AdventureSave,
+  rec: FightRecording,
+  overrides?: RunOverrides
+): RunState => {
   const relief = resolveRunReliefOptions(level, save);
-  let s = createRun(level, save, { seed: rec.seed, relief });
+  let s = createRun(level, save, { seed: rec.seed, relief, ...(overrides ? { overrides } : {}) });
   for (const entry of rec.actions) {
     if (!entry || typeof entry !== 'object') continue;
     if ('type' in entry) {
@@ -272,6 +277,8 @@ export interface MoveSnapshot {
   equippedEvolutions?: Record<string, string>;
   /** Unlocked weapon evolutions list for accurate preview rendering. */
   unlockedWeaponEvolutions?: string[];
+  /** Active Weapon Swaps captured on this move for authentic replay HUD/inspect rendering. */
+  weaponSwaps?: readonly AppliedWeaponSwap[];
   /** Optional frozen cosmetic loadout captured when this run was recorded. */
   loadout?: WardrobeLoadout | null;
   /** Full authentic `RunState` right before this move fired (powers live-identical HUD). */
@@ -336,6 +343,7 @@ const snapshotOfStep = (
     surge: before.surge,
     equippedEvolutions: { ...after.equippedEvolutions },
     unlockedWeaponEvolutions: [...after.unlockedWeaponEvolutions],
+    ...(after.weaponSwaps && after.weaponSwaps.length > 0 ? { weaponSwaps: [...after.weaponSwaps] } : {}),
     stateBefore: before,
     stateAfter: after,
     replacingIds: after.replacing.length > 0 ? [...after.replacing] : undefined,
@@ -683,6 +691,7 @@ export const buildReplayTimeline = (
         surge: state.surge,
         equippedEvolutions: { ...state.equippedEvolutions },
         unlockedWeaponEvolutions: [...state.unlockedWeaponEvolutions],
+        ...(state.weaponSwaps && state.weaponSwaps.length > 0 ? { weaponSwaps: [...state.weaponSwaps] } : {}),
         stateBefore: state,
         stateAfter: state,
       }),
@@ -1315,6 +1324,7 @@ export function buildPreviewRunState(
       ...(overrides?.unlockedWeaponEvolutions ?? snapshot.unlockedWeaponEvolutions ?? []),
     ],
     weaponEvolutions: snapshot.weaponEvolutions ? [...snapshot.weaponEvolutions] : [],
+    ...(snapshot.weaponSwaps && snapshot.weaponSwaps.length > 0 ? { weaponSwaps: [...snapshot.weaponSwaps] } : {}),
     evolutionsTriggered: 0,
     evoCounter: 0,
     evolutionLabTier: 0,

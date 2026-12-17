@@ -108,6 +108,14 @@ export function compactSaveForAnalytics(save: AdventureSave, level: LevelDef): A
 
   const levelChallenges = save.activeChallengeToggles?.[level.id];
   const levelLosses = save.consecutiveLosses?.[level.id];
+  const relevantEquippedLenses: Record<string, { weaponId: string; evoId?: string }> = {};
+  for (const [lensId, binding] of Object.entries(save.equippedSwapLenses ?? {})) {
+    if (binding && charmSet.has(binding.weaponId)) relevantEquippedLenses[lensId] = binding;
+  }
+  const relevantLensIds = Object.keys(relevantEquippedLenses);
+  const activeBp = save.activeBlueprintId
+    ? (save.summitBlueprints ?? []).find(b => b.id === save.activeBlueprintId && charmSet.has(b.weaponId)) ?? null
+    : null;
 
   return {
     version: 1,
@@ -145,6 +153,9 @@ export function compactSaveForAnalytics(save: AdventureSave, level: LevelDef): A
     effectsOn: false,
     revealedPaths: [],
     claimedMapKeys: {},
+    swapsUnlocked: Boolean(save.swapsUnlocked),
+    ...(relevantLensIds.length > 0 ? { unlockedSwapLenses: relevantLensIds, equippedSwapLenses: relevantEquippedLenses } : {}),
+    ...(activeBp ? { summitBlueprints: [activeBp], activeBlueprintId: activeBp.id } : {}),
     ...(typeof levelLosses === 'number' && levelLosses > 0 ? { consecutiveLosses: { [level.id]: levelLosses } } : {}),
     ...(save.tailwindActive ? { tailwindActive: true } : {}),
   };

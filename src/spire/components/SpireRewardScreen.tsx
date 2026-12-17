@@ -1,6 +1,6 @@
 /**
  * Starfall Summit — Staged Post-Battle Victory & Brotato-Style Draft Screens.
- * Step flow per victory: `results` → `weapon` → `evolution` (Act 1 Final Boss non-Endless skips upgrades).
+ * Step flow per victory: `results` → `weapon` → `evolution` → `swap` (Act 1 Final Boss non-Endless skips upgrades).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type ScrollView } from 'react-native';
@@ -55,11 +55,12 @@ import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import type { CoopDamageComparison, SpireCoopReadyBarrier, SpireLastFightSnapshot, SpireRewardBundle, SpireRun } from '../types';
 import { CoopDamageComparisonCard, coopBreakdownToDamageStory } from './CoopDamageComparisonCard';
 import SpireBeltBar from './SpireBeltBar';
+import SpireSwapForgePanel from './SpireSwapForgePanel';
 import SpireSwapPicker from './SpireSwapPicker';
 import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireTactilePressable } from './SpireMotion';
 import { SpireCoopReadyBanner, SpireOfferSynergyNotes, computeWeaponOfferMeta, getCoopReadyCta, spireUiStyles } from './spireUi';
 
-export type SpireRewardStage = 'results' | 'weapon' | 'evolution';
+export type SpireRewardStage = 'results' | 'weapon' | 'evolution' | 'swap';
 
 interface Props {
   run: SpireRun;
@@ -75,8 +76,13 @@ interface Props {
   onClaimEvolution?: (evoId: string) => void;
   onRerollEvolutions?: () => void;
   onSkipEvolution?: () => void;
+  onClaimSwap?: (index: number) => void;
+  onRerollSwaps?: () => void;
+  onSkipSwap?: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
+  /** Optional initial stage override (used by `/dev/summit?room=swap_forge`). */
+  initialStage?: SpireRewardStage;
   coopReady?: SpireCoopReadyBarrier;
   coopComparison?: CoopDamageComparison | null;
   coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
@@ -85,11 +91,17 @@ interface Props {
   onContinue: () => void;
 }
 
-const STAGE_LABELS: Record<SpireRewardStage, string> = { results: 'Results', weapon: 'Weapon', evolution: 'Evolution' };
+const STAGE_LABELS: Record<SpireRewardStage, string> = {
+  results: 'Results',
+  weapon: 'Weapon',
+  evolution: 'Evolution',
+  swap: 'Swap Forge',
+};
 const NEXT_STAGE_LABELS: Record<SpireRewardStage, string> = {
   results: 'Back to Results',
   weapon: 'Next: Choose Weapon →',
   evolution: 'Next: Awaken Evolution →',
+  swap: 'Next: Swap Forge →',
 };
 
 const SpireRewardScreen: React.FC<Props> = ({
@@ -106,8 +118,12 @@ const SpireRewardScreen: React.FC<Props> = ({
   onClaimEvolution,
   onRerollEvolutions,
   onSkipEvolution,
+  onClaimSwap,
+  onRerollSwaps,
+  onSkipSwap,
   onReorderWeapon,
   onSelectEvolution,
+  initialStage,
   coopReady,
   coopComparison,
   coopBreakdowns,
@@ -124,11 +140,14 @@ const SpireRewardScreen: React.FC<Props> = ({
     if (isFinalSummitWin) return out;
     if (reward.weaponOptions.length > 0) out.push('weapon');
     if ((reward.evolutionOptions?.length ?? 0) > 0) out.push('evolution');
+    if ((reward.swapOffers?.length ?? 0) > 0) out.push('swap');
     return out;
-  }, [isFinalSummitWin, reward.weaponOptions.length, reward.evolutionOptions]);
+  }, [isFinalSummitWin, reward.weaponOptions.length, reward.evolutionOptions, reward.swapOffers]);
 
   const rewardKey = `${run.act}-${run.floor}-${reward.nodeKind}-${reward.foeName}`;
-  const [stage, setStage] = useState<SpireRewardStage>('results');
+  const [stage, setStage] = useState<SpireRewardStage>(() =>
+    initialStage && stages.includes(initialStage) ? initialStage : 'results'
+  );
   const [inspectWeaponId, setInspectWeaponId] = useState<string | null>(null);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [replayOpen, setReplayOpen] = useState(false);
@@ -141,7 +160,7 @@ const SpireRewardScreen: React.FC<Props> = ({
   const [claimedUpgrade, setClaimedUpgrade] = useState<{ weaponId: string; fromLevel: number; toLevel: number } | null>(null);
 
   useEffect(() => {
-    setStage('results');
+    setStage(initialStage && stages.includes(initialStage) ? initialStage : 'results');
     setInspectWeaponId(null);
     setSwapIdx(null);
     setConfirmSkip(false);
@@ -149,6 +168,7 @@ const SpireRewardScreen: React.FC<Props> = ({
     claimedWeaponNameRef.current = null;
     setClaimedUpgrade(null);
     setSelectedBreakdownPlayerId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rewardKey]);
 
   useEffect(() => { setInspectWeaponId(null); setSwapIdx(null); }, [reward.weaponRerolls]);
@@ -158,10 +178,24 @@ const SpireRewardScreen: React.FC<Props> = ({
   useEffect(() => {
     const justClaimed = reward.weaponClaimed && !prevWeaponClaimedRef.current;
     prevWeaponClaimedRef.current = reward.weaponClaimed;
-    if (justClaimed && stage === 'weapon' && !reward.evolutionClaimed && stages.includes('evolution')) {
-      setStage('evolution');
+    if (!justClaimed) return;
+    if (stage === 'weapon') {
+      if (!reward.evolutionClaimed && stages.includes('evolution')) {
+        setStage('evolution');
+      } else if (!reward.swapClaimed && stages.includes('swap')) {
+        setStage('swap');
+      }
     }
-  }, [reward.weaponClaimed, reward.evolutionClaimed, stage, stages]);
+  }, [reward.weaponClaimed, reward.evolutionClaimed, reward.swapClaimed, stage, stages]);
+
+  const prevEvolutionClaimedRef = useRef(reward.evolutionClaimed);
+  useEffect(() => {
+    const justClaimed = Boolean(reward.evolutionClaimed) && !prevEvolutionClaimedRef.current;
+    prevEvolutionClaimedRef.current = reward.evolutionClaimed;
+    if (justClaimed && stage === 'evolution' && !reward.swapClaimed && stages.includes('swap')) {
+      setStage('swap');
+    }
+  }, [reward.evolutionClaimed, reward.swapClaimed, stage, stages]);
 
   const scrollRef = useRef<ScrollView | null>(null);
   useAutoSpotlight({
@@ -179,10 +213,10 @@ const SpireRewardScreen: React.FC<Props> = ({
     const list: SpireRewardStage[] = [];
     if (stages.includes('weapon') && !reward.weaponClaimed) list.push('weapon');
     if (stages.includes('evolution') && !reward.evolutionClaimed) list.push('evolution');
+    if (stages.includes('swap') && !reward.swapClaimed) list.push('swap');
     return list;
-  }, [isFinalSummitWin, stages, reward.weaponClaimed, reward.evolutionClaimed]);
+  }, [isFinalSummitWin, stages, reward.weaponClaimed, reward.evolutionClaimed, reward.swapClaimed]);
   const nextUnclaimedStage = unclaimedStages.find(s => s !== stage) ?? unclaimedStages[0] ?? null;
-
   const offerWeapons = useMemo<Record<string, Weapon>>(() => {
     const out: Record<string, Weapon> = {};
     for (const o of reward.weaponOptions) {
@@ -420,7 +454,14 @@ const SpireRewardScreen: React.FC<Props> = ({
           <View style={st.stageTabsRow} testID="spire-reward-stage-tabs">
             {stages.map((s, idx) => {
               const active = stage === s;
-              const done = s === 'weapon' ? reward.weaponClaimed : s === 'evolution' ? Boolean(reward.evolutionClaimed) : false;
+              const done =
+                s === 'weapon'
+                  ? reward.weaponClaimed
+                  : s === 'evolution'
+                    ? Boolean(reward.evolutionClaimed)
+                    : s === 'swap'
+                      ? Boolean(reward.swapClaimed)
+                      : false;
               return (
                 <SpireTactilePressable
                   key={s}
@@ -656,6 +697,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                   unlockedEvolutionIds={run.unlockedEvolutions}
                   allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                   evolutionUnlockContext="summit"
+                  activeSwap={run.weaponSwaps?.[inspectedWeapon.id]}
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedWeapon.id)}
                 />
               )}
@@ -744,6 +786,34 @@ const SpireRewardScreen: React.FC<Props> = ({
               </View>
             )}
           </PaperSurface>
+        )}
+
+        {stage === 'swap' && (
+          <SpireSwapForgePanel
+            run={run}
+            reward={reward}
+            onClaimSwap={idx => {
+              setConfirmSkip(false);
+              onClaimSwap?.(idx);
+            }}
+            onRerollSwaps={
+              onRerollSwaps
+                ? () => {
+                    setConfirmSkip(false);
+                    onRerollSwaps();
+                  }
+                : undefined
+            }
+            onSkipSwap={
+              onSkipSwap
+                ? () => {
+                    setConfirmSkip(false);
+                    onSkipSwap();
+                  }
+                : undefined
+            }
+            testID="spire-swap-forge"
+          />
         )}
 
         {stage !== 'results' && !isFinalSummitWin && (onReorderWeapon || onSelectEvolution) && (

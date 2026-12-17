@@ -238,7 +238,16 @@ export const reconstructCoopRunFromSnapshot = (snapshot: CoopRoomSnapshot, local
   } else if (snapshot.phase === 'reward') {
     const savedReward = ps?.reward as SpireRewardBundle | undefined;
     if (savedReward) {
-      next = { ...next, phase: 'reward', reward: savedReward };
+      const hasValidOffers = Array.isArray(savedReward.swapOffers) && savedReward.swapOffers.length > 0;
+      next = {
+        ...next,
+        phase: 'reward',
+        reward: {
+          ...savedReward,
+          swapOffers: hasValidOffers ? savedReward.swapOffers : [],
+          swapClaimed: hasValidOffers ? Boolean(savedReward.swapClaimed) : true,
+        },
+      };
     } else if (next.activeEncounter) {
       const enc = next.activeEncounter;
       const isFinalCampaignWin = enc.kind === 'boss' && next.act === FINAL_SUMMIT_ACT && !next.endless;
@@ -254,7 +263,10 @@ export const reconstructCoopRunFromSnapshot = (snapshot: CoopRoomSnapshot, local
       if (isFinalCampaignWin) {
         next = {
           ...next, coins: next.coins + coinsEarned, phase: 'reward',
-          reward: { ...baseReward, weaponOptions: [], weaponClaimed: true, evolutionOptions: [], evolutionClaimed: true, challengeResults: [] },
+          reward: {
+            ...baseReward, weaponOptions: [], weaponClaimed: true, evolutionOptions: [], evolutionClaimed: true,
+            swapOffers: [], swapClaimed: true, swapRerolls: 0, freeSwapReroll: false, challengeResults: [],
+          },
         };
       } else {
         const rewardSeed = (snapshot.seed ^ (next.act * 0x9e3779b1) ^ hashRewardKey(`${snapshot.currentNodeId ?? enc.id}:${localPlayer.playerId}`)) >>> 0;
@@ -267,6 +279,7 @@ export const reconstructCoopRunFromSnapshot = (snapshot: CoopRoomSnapshot, local
           reward: {
             ...baseReward, weaponOptions, weaponClaimed: weaponOptions.length === 0,
             weaponMinLevel: minWeaponLv, evolutionOptions, evolutionClaimed: evolutionOptions.length === 0,
+            swapOffers: [], swapClaimed: true, swapRerolls: 0, freeSwapReroll: false,
           },
         };
       }

@@ -173,6 +173,11 @@ const num = (n: number) => String(tidy(Math.round(n * 10) / 10));
 const num2 = (n: number) => String(tidy(n));
 const fmtSec = (n: number) => (Number.isInteger(tidy(n) * 4) ? num2(n) : num(n));
 const pct = (n: number) => `${num(n)}%`;
+/** Indefinite article + percentage ("a 20%", "an 80%", "an 85%", "an 18%"). */
+const anPct = (n: number) => {
+  const s = pct(n);
+  return /^(?:8\d?|11|18)(?:\.|%)/.test(s) ? `an ${s}` : `a ${s}`;
+};
 /** Clean integer count (never fractional ranges like "2-3") */
 export const count = (n: number) => String(Math.round(tidy(n)));
 const plural = (n: number, word: string) => `${word}${Math.round(tidy(n)) === 1 ? '' : 's'}`;
@@ -191,7 +196,7 @@ type V = Record<string, number>;
  */
 const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
-    description: `All-Circle matches have a ${pct(v.explosionChance)} chance to explode every card touching them for ${num(2 + v.explosionDamage)} damage each. Stays on your belt forever — never used up!`,
+    description: `All-Circle matches have ${anPct(v.explosionChance)} chance to explode every card touching them for ${num(2 + v.explosionDamage)} damage each. Stays on your belt forever — never used up!`,
     shortDescription: `All-Circle matches: ${pct(v.explosionChance)} to blast every touching card (${num(2 + v.explosionDamage)} damage, never used up)`,
   }),
   'field-stone': v => ({
@@ -203,11 +208,11 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +4 Card Power to current cards`,
   }),
   'flint-spark': v => ({
-    description: `All-Orange matches have a ${pct(v.fireSpreadChance)} chance to ignite every card touching them for ${num(2 + v.burnDamage)} burn damage each (boosted by match multipliers) and add +${count(v.scorch)} permanent Board-Slot Power to matched spots.`,
+    description: `All-Orange matches have ${anPct(v.fireSpreadChance)} chance to ignite every card touching them for ${num(2 + v.burnDamage)} burn damage each (boosted by match multipliers) and add +${count(v.scorch)} permanent Board-Slot Power to matched spots.`,
     shortDescription: `All-Orange matches: ${pct(v.fireSpreadChance)} to ignite every touching card (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
   'life-vessel': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with a ${pct(v.healingChance)} chance per match to heal 1 heart.`,
+    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with ${anPct(v.healingChance)} chance per match to heal 1 heart.`,
     shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, ${pct(v.healingChance)} heal chance per match`,
   }),
   'mending-charm': v => ({

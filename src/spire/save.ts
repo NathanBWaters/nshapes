@@ -11,11 +11,24 @@ import {
   migrateCharacterName,
   migrateFighterNumberRecord,
 } from '@/utils/fighterMigration';
-import { mergeDiscoveredEvolutions } from '@/adventure/save';
+import type {
+  AdventureSave,
+  AppliedWeaponSwap,
+  SummitBlueprint,
+  SwapSlotKind,
+  SynergyAttrId,
+} from '@/adventure/types';
+import {
+  mergeDiscoveredEvolutions,
+  saveSummitBlueprintToAdventure,
+} from '@/adventure/save';
+import { getArmoryWeapon } from '@/adventure/data/armory';
+import { isSwapLensId } from '@/adventure/swaps';
+import { isSynergyAttrId } from '@/adventure/data/synergyIds';
 import { diffUtcDays, isValidDateKey } from '@/adventure/dailySeed';
 import { MAX_ASCENSION } from './data/ascensions';
 import { computeSpireRating } from './engine/share';
-import type { SpireMeta, SpireRun } from './types';
+import type { SpireMeta, SpireRun, SpireSwapOffer, SpireSwapOfferBucket } from './types';
 
 // Legacy MMKV key names preserved for backwards compatibility with existing Starfall Summit saves
 const RUN_KEY = 'spire_v1_run';
@@ -34,6 +47,115 @@ const clampInt = (v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_I
 const VALID_SPIRE_PHASES: ReadonlySet<SpireRun['phase']> = new Set([
   'map', 'preview', 'fight', 'reward', 'shop', 'campfire', 'event', 'treasure', 'act_clear', 'victory', 'defeat',
 ]);
+
+const VALID_SWAP_SLOTS = new Set<string>(['base_trigger', 'evo_condition', 'trait', 'evo_rule', 'cross_weapon']);
+const VALID_SWAP_SOURCES = new Set<string>(['lens', 'summit_forge', 'blueprint']);
+const VALID_SWAP_BUCKETS = new Set<string>(['synergy_bridge', 'wild_pivot', 'rhythm', 'cross_weapon']);
+
+const sanitizeSpireAppliedSwap = (
+  raw: unknown,
+  expectedWeaponId?: string
+): AppliedWeaponSwap | null => {
+  if (!isRecord(raw)) return null;
+  if (typeof raw.swapId !== 'string' || !raw.swapId) return null;
+  if (typeof raw.weaponId !== 'string' || !raw.weaponId || !getArmoryWeapon(raw.weaponId)) return null;
+  if (expectedWeaponId && raw.weaponId !== expectedWeaponId) return null;
+  if (!isRecord(raw.payload) || typeof raw.payload.slot !== 'string' || !VALID_SWAP_SLOTS.has(raw.payload.slot)) {
+    return null;
+  }
+  const slot: SwapSlotKind =
+    typeof raw.slot === 'string' && VALID_SWAP_SLOTS.has(raw.slot)
+      ? (raw.slot as SwapSlotKind)
+      : (raw.payload.slot as SwapSlotKind);
+  const source: AppliedWeaponSwap['source'] =
+    typeof raw.source === 'string' && VALID_SWAP_SOURCES.has(raw.source)
+      ? (raw.source as AppliedWeaponSwap['source'])
+      : 'summit_forge';
+  const label = typeof raw.label === 'string' && raw.label.length > 0 ? raw.label : raw.swapId;
+  const evoId = typeof raw.evoId === 'string' && raw.evoId.length > 0 ? raw.evoId : undefined;
+  const partnerWeaponId =
+    typeof raw.partnerWeaponId === 'string' && raw.partnerWeaponId.length > 0 ? raw.partnerWeaponId : undefined;
+  const partnerEvoId =
+    typeof raw.partnerEvoId === 'string' && raw.partnerEvoId.length > 0 ? raw.partnerEvoId : undefined;
+  const lensId = typeof raw.lensId === 'string' && isSwapLensId(raw.lensId) ? raw.lensId : undefined;
+  const powerScalePct =
+    typeof raw.powerScalePct === 'number' && Number.isFinite(raw.powerScalePct) ? raw.powerScalePct : undefined;
+  return {
+    swapId: raw.swapId,
+    weaponId: raw.weaponId,
+    slot,
+    payload: raw.payload as unknown as AppliedWeaponSwap['payload'],
+    source,
+    label,
+    ...(evoId ? { evoId } : {}),
+    ...(partnerWeaponId ? { partnerWeaponId } : {}),
+    ...(partnerEvoId ? { partnerEvoId } : {}),
+    ...(lensId ? { lensId } : {}),
+    ...(powerScalePct !== undefined ? { powerScalePct } : {}),
+  };
+};
+
+const sanitizeSpireWeaponSwaps = (
+  raw: unknown,
+  heldWeapons: ReadonlySet<string>
+): Record<string, AppliedWeaponSwap> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, AppliedWeaponSwap> = {};
+  for (const [wid, entry] of Object.entries(raw)) {
+    if (!heldWeapons.has(wid)) continue;
+    const clean = sanitizeSpireAppliedSwap(entry, wid);
+    if (clean) out[wid] = clean;
+  }
+  return out;
+};
+
+const sanitizeSpireSwapOffers = (
+  raw: unknown,
+  heldWeapons: ReadonlySet<string>
+): SpireSwapOffer[] => {
+  if (!Array.isArray(raw)) return [];
+  const out: SpireSwapOffer[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== 'string' || !item.id || seenIds.has(item.id)) continue;
+    if (typeof item.bucket !== 'string' || !VALID_SWAP_BUCKETS.has(item.bucket)) continue;
+    if (typeof item.weaponId !== 'string' || !heldWeapons.has(item.weaponId)) continue;
+    const swap = sanitizeSpireAppliedSwap(item.swap, item.weaponId);
+    if (!swap) continue;
+
+    let partnerWeaponId: string | undefined;
+    let partnerSwap: AppliedWeaponSwap | undefined;
+    if (item.bucket === 'cross_weapon' || item.partnerWeaponId !== undefined || item.partnerSwap !== undefined) {
+      if (
+        typeof item.partnerWeaponId !== 'string' ||
+        !heldWeapons.has(item.partnerWeaponId) ||
+        item.partnerWeaponId === item.weaponId
+      ) {
+        continue;
+      }
+      const cleanPartner = sanitizeSpireAppliedSwap(item.partnerSwap, item.partnerWeaponId);
+      if (!cleanPartner) continue;
+      partnerWeaponId = item.partnerWeaponId;
+      partnerSwap = cleanPartner;
+    }
+
+    const synergyOverlap = Array.isArray(item.synergyOverlap)
+      ? item.synergyOverlap.filter((t): t is SynergyAttrId => typeof t === 'string' && isSynergyAttrId(t))
+      : undefined;
+
+    seenIds.add(item.id);
+    out.push({
+      id: item.id,
+      bucket: item.bucket as SpireSwapOfferBucket,
+      weaponId: item.weaponId,
+      swap,
+      ...(partnerWeaponId && partnerSwap ? { partnerWeaponId, partnerSwap } : {}),
+      ...(synergyOverlap && synergyOverlap.length > 0 ? { synergyOverlap } : {}),
+    });
+  }
+  return out;
+};
 
 export const createInitialSpireMeta = (): SpireMeta => ({
   version: 1,
@@ -309,6 +431,43 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
           : [],
       }
     : undefined;
+  const weapons = Array.isArray(parsed.weapons)
+    ? parsed.weapons.filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+    : [];
+  const heldWeapons = new Set(weapons);
+  const weaponSwaps = sanitizeSpireWeaponSwaps(parsed.weaponSwaps, heldWeapons);
+  const savedBlueprintId =
+    typeof parsed.savedBlueprintId === 'string' && parsed.savedBlueprintId.length > 0
+      ? parsed.savedBlueprintId
+      : null;
+  const sanitizedReward = reward
+    ? (() => {
+        const hasSwapField = reward.swapOffers !== undefined || reward.swapForgeUnlocked !== undefined;
+        const cleanSwapOffers = hasSwapField
+          ? sanitizeSpireSwapOffers(reward.swapOffers, heldWeapons)
+          : undefined;
+        const cleanSwapRerolls =
+          typeof reward.swapRerolls === 'number' && Number.isFinite(reward.swapRerolls)
+            ? Math.max(0, Math.floor(reward.swapRerolls))
+            : undefined;
+        const cleanSwapClaimed =
+          cleanSwapOffers !== undefined
+            ? cleanSwapOffers.length === 0
+              ? true
+              : Boolean(reward.swapClaimed)
+            : undefined;
+        return {
+          ...reward,
+          ...(cleanSwapOffers !== undefined ? { swapOffers: cleanSwapOffers } : {}),
+          ...(cleanSwapClaimed !== undefined ? { swapClaimed: cleanSwapClaimed } : {}),
+          ...(cleanSwapRerolls !== undefined ? { swapRerolls: cleanSwapRerolls } : {}),
+          ...(reward.freeSwapReroll !== undefined ? { freeSwapReroll: Boolean(reward.freeSwapReroll) } : {}),
+          ...(reward.swapForgeUnlocked !== undefined
+            ? { swapForgeUnlocked: Boolean(reward.swapForgeUnlocked) && !cleanSwapClaimed }
+            : {}),
+        };
+      })()
+    : null;
   const pendingChoices = isRecord(parsed.pendingChoices)
     ? {
         offered: Array.isArray(parsed.pendingChoices.offered)
@@ -327,9 +486,6 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
       }
     : undefined;
 
-  const weapons = Array.isArray(parsed.weapons)
-    ? parsed.weapons.filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
-    : [];
   const weaponLevels: Record<string, number> = {};
   if (isRecord(parsed.weaponLevels)) {
     for (const [wId, lv] of Object.entries(parsed.weaponLevels)) {
@@ -369,10 +525,12 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     weapons,
     weaponLevels,
     upgrades,
+    weaponSwaps,
+    ...(parsed.savedBlueprintId !== undefined ? { savedBlueprintId } : {}),
     shop,
     lockedShop,
     pendingChoices,
-    reward,
+    reward: sanitizedReward,
     campfire,
     treasure,
     event,
@@ -536,6 +694,15 @@ export const syncSpireDiscoveriesToAdventure = (forgedRecipes: readonly string[]
     mergeDiscoveredEvolutions(forgedRecipes);
   } catch {
     // non-fatal
+  }
+};
+
+/** Persist a Starfall Summit Trophy Blueprint into Adventure Armory transactionally (version > 1 safe). */
+export const syncSpireBlueprintToAdventure = (blueprint: SummitBlueprint): AdventureSave | null => {
+  try {
+    return saveSummitBlueprintToAdventure(blueprint);
+  } catch {
+    return null;
   }
 };
 

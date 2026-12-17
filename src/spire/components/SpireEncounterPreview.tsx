@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { Polygon, Svg } from 'react-native-svg';
-import type { IconName } from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon, PaperRibbon, PaperSurface, PaperTextureLayer, StitchedButton, type CraftIconName } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
@@ -640,15 +640,38 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   {challenges.length > 0 ? (
                     <View style={st.challengesBox} testID="spire-preview-challenges">
                       <BattleGoalsHeader title="BONUS CHALLENGES" />
-                      {challenges.map(ch => (
-                        <BattleGoalCard
-                          key={ch.id}
-                          leading={<CraftIcon name="trophy" size={20} />}
-                          text={ch.text}
-                          subtext={ch.inspiredBy}
-                          trailing={<DenimChallengeRibbon label={ch.rewardLabel} />}
-                        />
-                      ))}
+                      {challenges.map(ch => {
+                        const isSwapForge = ch.rewardKind === 'swap_forge';
+                        return (
+                          <BattleGoalCard
+                            key={ch.id}
+                            leading={
+                              isSwapForge ? (
+                                <Icon name="lorc/anvil-impact" size={18} color="#B45309" noShadow />
+                              ) : (
+                                <CraftIcon name="trophy" size={20} />
+                              )
+                            }
+                            text={ch.text}
+                            subtext={ch.inspiredBy}
+                            trailing={
+                              isSwapForge ? (
+                                <View
+                                  testID="spire-preview-challenge-swap-forge"
+                                  style={st.challengeSwapPill}
+                                >
+                                  <Icon name="lorc/anvil-impact" size={11} color="#B45309" noShadow />
+                                  <Text style={st.challengeSwapText} numberOfLines={1}>
+                                    {ch.rewardLabel}
+                                  </Text>
+                                </View>
+                              ) : (
+                                <DenimChallengeRibbon label={ch.rewardLabel} />
+                              )
+                            }
+                          />
+                        );
+                      })}
                     </View>
                   ) : (
                     <View style={st.enemyCalmNote}>
@@ -897,6 +920,12 @@ const st = StyleSheet.create({
     position: 'relative', minHeight: 28, paddingLeft: 18, paddingRight: 13, paddingTop: 3.5, paddingBottom: 6.5,
     justifyContent: 'center', alignItems: 'center', flexShrink: 1, maxWidth: '58%', marginRight: -11,
   },
+  challengeSwapPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1,
+    backgroundColor: '#FEF3C7', borderRadius: 6, borderWidth: 1, borderColor: '#D97706',
+    paddingHorizontal: 7, paddingVertical: 3,
+  },
+  challengeSwapText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#92400E' },
   challengeRewardText: { position: 'relative', zIndex: 2, flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
   gearStack: { gap: 7 },
   passivesSectionInner: { padding: 9, gap: 5 },

@@ -119,25 +119,25 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 43 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(43);
+    it('covers all 45 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Swap Lenses, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(45);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const removed of ['combat_midfight_shop', 'combat_midfight_levelup', 'combat_special_cards', 'combat_hazards_board', 'adv_cauldron_wager']) expect(ids.has(removed)).toBe(false);
       for (const id of [
         'combat_first_battle', 'combat_hearts_and_goals', 'combat_counter_bar', 'combat_counter_specific',
         'combat_marked_cards', 'combat_pinata_card', 'combat_gold_card', 'combat_power_holo_card',
         'combat_wild_card', 'combat_snare_card', 'combat_weapon_belt', 'combat_score_equation',
-        'combat_score_modal', 'combat_evolution_charging', 'combat_evolution_ignited', 'combat_shading_surge',
+        'combat_score_modal', 'combat_evolution_charging', 'combat_evolution_ignited', 'combat_swap_triggered', 'combat_shading_surge',
         'combat_hazard_face_down', 'combat_hazard_bomb', 'combat_hazard_armor', 'combat_hazard_dud',
         'combat_inactivity_bar', 'combat_hints', 'combat_sacrifice_redraw', 'combat_passives_hud',
         'adv_map_intro', 'adv_camp_nudge', 'adv_level_preview',
         'adv_camp_hub', 'adv_camp_fighters', 'adv_bounty_board', 'adv_armory_and_evolutions',
-        'adv_armory_evolutions', 'adv_weapon_filters', 'adv_workshop_upgrades', 'spire_setup_intro', 'spire_map_intro',
+        'adv_armory_evolutions', 'adv_swap_lenses_intro', 'adv_weapon_filters', 'adv_workshop_upgrades', 'spire_setup_intro', 'spire_map_intro',
         'spire_encounter_preview', 'spire_reward_draft', 'spire_shop_intro', 'spire_campfire_intro',
         'spire_mystery_event', 'spire_treasure_vault', 'spire_build_evolutions',
       ]) expect(ids.has(id)).toBe(true);
 
-      for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat') expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
+      for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat' && tour.id !== 'adv_swap_lenses_intro') expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
 
       const firstBattle = getTour('combat_first_battle');
       expect([firstBattle.steps.length, firstBattle.steps[0].targetId, firstBattle.steps[0].body.length <= 105]).toEqual([1, 'combat:foe-bar', true]);

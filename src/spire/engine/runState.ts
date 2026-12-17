@@ -8,7 +8,7 @@
  * and can be simulated end-to-end by the headless balance bot!
  */
 import type { CharacterName } from '@/types';
-import type { RunState, SynergyAttrId } from '@/adventure/types';
+import type { AppliedWeaponSwap, RunState } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { weaponRole } from '@/adventure/data/weaponRoles';
@@ -34,6 +34,7 @@ import {
 import { beltSynergyOverlap, weaponSynergyAttrs } from '@/adventure/data/synergy';
 import { evaluateSpireChallenges, generateSpireChallenges } from './challenges';
 import { generateActMap, reachableNodeIds, SUMMIT_MAP_ROWS } from './mapGen';
+import { FIGHTER_WANTED_TAGS, isSpireSwapOfferValid, rollSpireSwapOffers } from './swapForge';
 import type {
   SpireCampfireState,
   SpireEncounter,
@@ -48,10 +49,15 @@ import type {
   SpireTreasureState,
 } from '../types';
 
+export { FIGHTER_WANTED_TAGS };
+
 export const MAX_SUMMIT_WEAPONS = 6;
 export const SKIP_WEAPON_COINS = 25;
 export const REWARD_REROLL_COST = 20;
 export const EVOLUTION_REROLL_COST = 150;
+export const SWAP_REROLL_COST = 35;
+export const SWAP_REROLL_STEP = 20;
+export const SKIP_SWAP_COINS = 25;
 export const MAX_SHOP_LOCKS = 2;
 
 /** Vault gold rewards (2× boosted so players can afford shops, upgrades & 150-coin Evolution Rerolls). */
@@ -113,25 +119,6 @@ export const BROTATO_EARLY_FLOOR_BONUS_MAX = 0.15;
 export const BROTATO_EARLY_FLOOR_DECAY = 0.03;
 export const BROTATO_FIGHTER_TAG_CHANCE = 0.05;
 export const DAILY_FAVORED_ROLE_CHANCE = 0.25;
-
-/** Invisible per-fighter synergy tag affinities (Brotato's 5% `wanted_tags` equivalent). */
-export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly SynergyAttrId[]>> = {
-  'Orange Tabby': ['destruction', 'vitality'],
-  'Sly Fox': ['streaks', 'marks'],
-  Corgi: ['field_size', 'destruction'],
-  Panda: ['destruction', 'vitality'],
-  'Emperor Penguin': ['prism', 'holo'],
-  Axolotl: ['echoes', 'burn'],
-  'Cairn Turtle': ['board_power', 'field_size'],
-  'Ember Tiger': ['burn', 'destruction'],
-  'Plump Pig': ['prism', 'holo'],
-  'Bandit Raccoon': ['coins', 'marks'],
-  'Crafty Platypus': ['holo', 'marks'],
-  'Chill Capybara': ['shape_bolt', 'shading'],
-  'Sleepy Sloth': ['streaks', 'time'],
-  'March Hare': ['time', 'echoes'],
-  Monkey: ['board_power', 'holo', 'marks', 'coins', 'sticky', 'hazards'],
-};
 
 /**
  * Brotato-style belt-related sub-pool chance for a given climb floor:
@@ -368,6 +355,8 @@ export const replaceSpireWeapon = (
   delete weaponStarforge[dropWeaponId];
   const equippedEvolutions = { ...(run.equippedEvolutions ?? {}) };
   delete equippedEvolutions[dropWeaponId];
+  const weaponSwaps = run.weaponSwaps ? { ...run.weaponSwaps } : undefined;
+  if (weaponSwaps) delete weaponSwaps[dropWeaponId];
   if (run.unlockedEvolutions === undefined) {
     const defEvo = defaultEvolutionForWeapon(newWeaponId);
     if (defEvo && !equippedEvolutions[newWeaponId]) equippedEvolutions[newWeaponId] = defEvo.id;
@@ -379,7 +368,14 @@ export const replaceSpireWeapon = (
       equippedEvolutions[newWeaponId] = firstUnlocked.id;
     }
   }
-  return { ...run, weapons, weaponLevels, weaponStarforge, equippedEvolutions };
+  return {
+    ...run,
+    weapons,
+    weaponLevels,
+    weaponStarforge,
+    equippedEvolutions,
+    ...(weaponSwaps ? { weaponSwaps } : {}),
+  };
 };
 
 /** Switch which unlocked evolution is equipped on a held Summit weapon. */
@@ -751,6 +747,8 @@ export const createSpireRun = (
     weaponStarforge: {},
     equippedEvolutions: {},
     unlockedEvolutions: [],
+    weaponSwaps: {},
+    savedBlueprintId: null,
     summitScalingRateMult: 1,
     summitResonanceMult: 1,
     summitSlotPower: 0,
@@ -1104,6 +1102,10 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       weaponRerolls: 0,
       evolutionOptions: [],
       evolutionClaimed: true,
+      swapOffers: [],
+      swapClaimed: true,
+      swapRerolls: 0,
+      freeSwapReroll: false,
       challengeResults: [],
       isActBoss: true,
     };
@@ -1126,8 +1128,11 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
   const challengeResults = evaluateSpireChallenges(enc.challenges ?? [], fight);
   let challengeWeaponLvBonus = 0;
   let challengeFreeReroll = false;
+  let challengeSwapForge = false;
+  let completedChallengesCount = 0;
   for (const cr of challengeResults) {
     if (!cr.completed) continue;
+    completedChallengesCount += 1;
     switch (cr.rewardKind) {
       case 'upgrade_weapon':
         challengeWeaponLvBonus += 1;
@@ -1144,8 +1149,17 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       case 'bonus_coins':
         coinsEarned += cr.rewardAmount ?? 45;
         break;
+      case 'swap_forge':
+        challengeSwapForge = true;
+        break;
     }
   }
+  const completedAllChallenges =
+    challengeResults.length >= 2 && completedChallengesCount >= challengeResults.length;
+  const freeSwapReroll =
+    challengeSwapForge &&
+    completedAllChallenges &&
+    (enc.kind === 'elite' || enc.kind === 'boss');
 
   return withRng(run, rng => {
     const baseMinWeaponLv =
@@ -1159,6 +1173,15 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
     // Evolutions are exclusively awarded from Elite victories (never regular Skirmish battles or Bosses!).
     const evolutionOptions =
       enc.kind === 'elite' ? rollEvolutionOptions(run, rng, 3) : [];
+    const swapOffers = challengeSwapForge ? rollSpireSwapOffers(run, rng) : [];
+    if (
+      challengeSwapForge &&
+      swapOffers.length === 0 &&
+      weaponOptions.length === 0 &&
+      evolutionOptions.length === 0
+    ) {
+      coinsEarned += SKIP_SWAP_COINS;
+    }
 
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,
@@ -1182,6 +1205,11 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       weaponMinLevel: minWeaponLv,
       evolutionOptions,
       evolutionClaimed: evolutionOptions.length === 0,
+      swapOffers,
+      swapClaimed: swapOffers.length === 0,
+      swapRerolls: 0,
+      freeSwapReroll,
+      ...(challengeSwapForge ? { swapForgeUnlocked: true } : {}),
       challengeResults,
       isActBoss: enc.kind === 'boss',
     };
@@ -1226,41 +1254,77 @@ export const claimRewardWeapon = (run: SpireRun, index: number, replaceWeaponId?
     ...next,
     pendingChoices: appendPendingChoices(next.pendingChoices, { picked: [pick.weaponId] }),
   };
-  // Refresh evolution options whenever:
-  // (a) swapping out a weapon (`replaceWeaponId`) orphaned an existing offered evolution, OR
-  // (b) on Elites, < 3 evolutions were available before drafting a new weapon.
-  if (!run.reward.evolutionClaimed) {
-    const existingEvos = run.reward.evolutionOptions ?? [];
-    const stillValidEvos = existingEvos.filter(id => {
-      const def = getWeaponEvolution(id);
-      return Boolean(def && nextWithChoice.weapons.includes(def.weaponId) && !(nextWithChoice.unlockedEvolutions ?? []).includes(id));
-    });
-    const hadOrphaned = stillValidEvos.length < existingEvos.length;
-    if (hadOrphaned || (run.reward.nodeKind === 'elite' && existingEvos.length < 3)) {
-      return withRng(
-        { ...nextWithChoice, reward: { ...run.reward, weaponClaimed: true } },
-        rng => {
+  // Refresh evolution options AND Swap Forge offers whenever belt composition changes:
+  // (a) swapping out a weapon (`replaceWeaponId`) orphaned an existing offered evolution or swap, OR
+  // (b) on Elites, < 3 evolutions were available before drafting a new weapon, OR
+  // (c) Swap Forge is unlocked/unclaimed and belt grew from 1 -> 2 weapons or had < 3 offers.
+  const existingEvos = run.reward.evolutionOptions ?? [];
+  const stillValidEvos = !run.reward.evolutionClaimed
+    ? existingEvos.filter(id => {
+        const def = getWeaponEvolution(id);
+        return Boolean(
+          def &&
+            nextWithChoice.weapons.includes(def.weaponId) &&
+            !(nextWithChoice.unlockedEvolutions ?? []).includes(id)
+        );
+      })
+    : existingEvos;
+  const hadOrphanedEvos = !run.reward.evolutionClaimed && stillValidEvos.length < existingEvos.length;
+  const needsEvoRefresh =
+    !run.reward.evolutionClaimed &&
+    (hadOrphanedEvos || (run.reward.nodeKind === 'elite' && existingEvos.length < 3));
+
+  const swapForgePending = Boolean(
+    run.reward.swapForgeUnlocked || (!run.reward.swapClaimed && (run.reward.swapOffers?.length ?? 0) > 0)
+  );
+  const existingSwaps = run.reward.swapOffers ?? [];
+  const stillValidSwaps = swapForgePending
+    ? existingSwaps.filter(o => isSpireSwapOfferValid(nextWithChoice, o))
+    : existingSwaps;
+  const hadOrphanedSwaps = swapForgePending && stillValidSwaps.length < existingSwaps.length;
+  const beltGrewToTwo = run.weapons.length < 2 && nextWithChoice.weapons.length >= 2;
+  const needsSwapRefresh =
+    swapForgePending && (hadOrphanedSwaps || beltGrewToTwo || stillValidSwaps.length < 3);
+
+  if (needsEvoRefresh || needsSwapRefresh) {
+    return withRng(
+      { ...nextWithChoice, reward: { ...run.reward, weaponClaimed: true } },
+      rng => {
+        let nextReward: SpireRewardBundle = { ...run.reward!, weaponClaimed: true };
+        if (needsEvoRefresh) {
           const freshPool = rollEvolutionOptions(nextWithChoice, rng, 3);
-          const merged = hadOrphaned
-            ? [
-                ...stillValidEvos,
-                ...freshPool.filter(id => !stillValidEvos.includes(id)),
-              ].slice(0, 3)
+          const merged = hadOrphanedEvos
+            ? [...stillValidEvos, ...freshPool.filter(id => !stillValidEvos.includes(id))].slice(0, 3)
             : freshPool;
-          return {
-            run: {
-              ...nextWithChoice,
-              reward: {
-                ...run.reward!,
-                weaponClaimed: true,
-                evolutionOptions: merged,
-                evolutionClaimed: merged.length === 0,
-              },
-            },
+          nextReward = {
+            ...nextReward,
+            evolutionOptions: merged,
+            evolutionClaimed: merged.length === 0,
           };
         }
-      );
-    }
+        if (needsSwapRefresh) {
+          let nextSwaps = stillValidSwaps;
+          if (beltGrewToTwo || existingSwaps.length === 0) {
+            nextSwaps = rollSpireSwapOffers(nextWithChoice, rng);
+          } else {
+            const keptIds = new Set(stillValidSwaps.map(o => o.id));
+            const topUp = rollSpireSwapOffers(nextWithChoice, rng, keptIds);
+            nextSwaps = [...stillValidSwaps, ...topUp.filter(o => !keptIds.has(o.id))].slice(0, 3);
+          }
+          nextReward = {
+            ...nextReward,
+            swapOffers: nextSwaps,
+            swapClaimed: nextSwaps.length === 0,
+          };
+        }
+        return {
+          run: {
+            ...nextWithChoice,
+            reward: nextReward,
+          },
+        };
+      }
+    );
   }
   return { ...nextWithChoice, reward: { ...run.reward, weaponClaimed: true } };
 };
@@ -1322,7 +1386,7 @@ export const claimRewardEvolution = (run: SpireRun, evoId: string): SpireRun => 
   if (!def || !run.weapons.includes(def.weaponId)) return run;
   const prevUnlocked = run.unlockedEvolutions ?? [];
   const unlockedEvolutions = prevUnlocked.includes(evoId) ? prevUnlocked : [...prevUnlocked, evoId];
-  return {
+  const updated: SpireRun = {
     ...run,
     unlockedEvolutions,
     equippedEvolutions: {
@@ -1331,6 +1395,29 @@ export const claimRewardEvolution = (run: SpireRun, evoId: string): SpireRun => 
     },
     reward: { ...run.reward, evolutionClaimed: true },
   };
+  // If Swap Forge is pending with < 3 offers (e.g. belt unlocked its first Evolution), refresh offers now!
+  if (updated.reward?.swapForgeUnlocked && (updated.reward.swapOffers?.length ?? 0) < 3) {
+    return withRng(updated, rng => {
+      const existing = updated.reward!.swapOffers ?? [];
+      const keptIds = new Set(existing.map(o => o.id));
+      const fresh = rollSpireSwapOffers(updated, rng, keptIds);
+      const nextSwaps =
+        existing.length === 0
+          ? fresh
+          : [...existing, ...fresh.filter(o => !keptIds.has(o.id))].slice(0, 3);
+      return {
+        run: {
+          ...updated,
+          reward: {
+            ...updated.reward!,
+            swapOffers: nextSwaps,
+            swapClaimed: nextSwaps.length === 0,
+          },
+        },
+      };
+    });
+  }
+  return updated;
 };
 
 export const skipRewardEvolution = (run: SpireRun): SpireRun => {
@@ -1381,6 +1468,85 @@ export const rerollRewardEvolutions = (run: SpireRun): SpireRun => {
     };
   });
 };
+
+export const swapRerollCost = (reward: SpireRewardBundle): number => {
+  const rerolls = reward.swapRerolls ?? 0;
+  if (reward.freeSwapReroll && rerolls === 0) return 0;
+  return SWAP_REROLL_COST + rerolls * SWAP_REROLL_STEP;
+};
+
+export const claimRewardSwap = (run: SpireRun, index: number): SpireRun => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.swapClaimed) return run;
+  const offer = run.reward.swapOffers?.[index];
+  if (!offer) return run;
+  if (!run.weapons.includes(offer.weaponId)) return run;
+  if (offer.partnerWeaponId && (!offer.partnerSwap || !run.weapons.includes(offer.partnerWeaponId))) {
+    return run;
+  }
+  const weaponSwaps: Record<string, AppliedWeaponSwap> = {
+    ...(run.weaponSwaps ?? {}),
+    [offer.weaponId]: offer.swap,
+    ...(offer.partnerWeaponId && offer.partnerSwap
+      ? { [offer.partnerWeaponId]: offer.partnerSwap }
+      : {}),
+  };
+  return {
+    ...run,
+    weaponSwaps,
+    reward: {
+      ...run.reward,
+      swapClaimed: true,
+      swapForgeUnlocked: false,
+    },
+  };
+};
+
+export const rerollRewardSwaps = (run: SpireRun): SpireRun => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.swapClaimed) return run;
+  const current = run.reward.swapOffers ?? [];
+  if (current.length === 0) return run;
+  const cost = swapRerollCost(run.reward);
+  if (run.coins < cost) return run;
+  const prevRerolls = run.reward.swapRerolls ?? 0;
+  return withRng(run, rng => {
+    const exclude = new Set(current.map(o => o.id));
+    const fresh = rollSpireSwapOffers(run, rng, exclude);
+    if (fresh.length === 0) return { run };
+    return {
+      run: {
+        ...run,
+        coins: run.coins - cost,
+        stats: { ...run.stats, coinsSpent: run.stats.coinsSpent + cost },
+        pendingChoices: appendPendingChoices(run.pendingChoices, { rerolls: 1 }),
+        reward: {
+          ...run.reward!,
+          swapOffers: fresh,
+          swapRerolls: prevRerolls + 1,
+          freeSwapReroll: false,
+        },
+      },
+    };
+  });
+};
+
+export const skipRewardSwap = (run: SpireRun): SpireRun => {
+  if (run.phase !== 'reward' || !run.reward || run.reward.swapClaimed) return run;
+  return {
+    ...run,
+    coins: run.coins + SKIP_SWAP_COINS,
+    reward: {
+      ...run.reward,
+      swapClaimed: true,
+      swapForgeUnlocked: false,
+    },
+  };
+};
+
+/** Record a saved Trophy Blueprint ID onto the Summit run so reloads show the sealed state. */
+export const markSpireBlueprintSaved = (run: SpireRun, blueprintId: string): SpireRun => ({
+  ...run,
+  savedBlueprintId: blueprintId,
+});
 
 export const finishSpireRewards = (run: SpireRun): SpireRun => {
   if (run.phase !== 'reward' || !run.reward) return run;
@@ -1589,6 +1755,8 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
   delete nextStarforge[weaponId];
   const nextEvos = { ...(run.equippedEvolutions ?? {}) };
   delete nextEvos[weaponId];
+  const nextSwaps = run.weaponSwaps ? { ...run.weaponSwaps } : undefined;
+  if (nextSwaps) delete nextSwaps[weaponId];
   return reconcileShopOffersWithRun({
     ...run,
     coins: run.coins + refund,
@@ -1596,6 +1764,7 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
     weaponLevels: nextLevels,
     weaponStarforge: nextStarforge,
     equippedEvolutions: nextEvos,
+    ...(nextSwaps ? { weaponSwaps: nextSwaps } : {}),
     shop: {
       ...run.shop,
       // Reset any unsold upgrade offer for this weapon to standalone Lv 1 so

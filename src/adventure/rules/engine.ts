@@ -54,7 +54,9 @@ import {
   extendActiveViperChain, freezeAllEmbers, isCardSpecialForMimic, isCardWhiteHotEmber,
   patientWindowMs, revealAllShells,
 } from '../engine/passives';
-import { effectiveWeaponIdAt, getWeaponEvolution, type KeyedRule } from '../engine/sources';
+import { effectiveWeaponIdAt, type KeyedRule } from '../engine/sources';
+import { resolveWeaponEvolution } from '../data/evolutions';
+import { isSwappedRule } from '../swaps/resolve';
 import { arePositionsConnected } from '@/utils/connectionUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 
@@ -128,7 +130,7 @@ const ordinal = (n: number): string => {
 
 const ownerWeaponIdOfKey = (d: Draft, key: string): string | undefined => {
   const base = key.split('#')[0];
-  if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.weaponId;
+  if (base.startsWith('evo:')) return resolveWeaponEvolution(base.slice(4), d.weaponSwaps)?.weaponId;
   const rightSlot = /^w(\d+):([^:]+):right$/.exec(base);
   if (rightSlot) return rightSlot[2];
   const slot = /^w(\d+):([^:]+)/.exec(base);
@@ -150,7 +152,7 @@ const describeRuleSource = (
   let sourceRef: string | undefined;
   if (base.startsWith('evo:')) {
     const id = base.slice(4);
-    label = getWeaponEvolution(id)?.name ?? label;
+    label = resolveWeaponEvolution(id, d.weaponSwaps)?.name ?? label;
     sourceRef = base;
   } else {
     const slot = /^w(\d+):([^:]+)/.exec(base);
@@ -629,7 +631,7 @@ const fireRule = (
   }
   d._chain = prev;
   // A weapon's own rule fired: feeds weapon growth, FightMetrics.ownTriggers, `weapon_proc('own')`, `weaponTriggeredThisSet`, and `rally`
-  const own = /^w(\d+):([^#:]+)(?::right)?#\d+$/.exec(kr.key);
+  const own = /^w(\d+):([^#:]+)(?::right)?#\d+(?:#swap)?$/.exec(kr.key);
   if (own) {
     const rawWid = own[2];
     const wid = kr.key.includes(':right#') ? rawWid : (effectiveWeaponIdAt(d.weapons, Number(own[1])) || rawWid);
@@ -713,7 +715,7 @@ export const drain = (d: Draft) => {
 /** Encore Mask: an evolution's opening effects (excluding `endEvolution`) & `evolutionStart` rules fire once more as it ends. */
 export const fireOpening = (d: Draft, evoId: string) => {
   if (d.blankEvolutionRules) return;
-  const def = getWeaponEvolution(evoId);
+  const def = resolveWeaponEvolution(evoId, d.weaponSwaps);
   if (!def) return;
   if (def.openingEffects?.length) {
     const prev = d._chain;
@@ -725,7 +727,9 @@ export const fireOpening = (d: Draft, evoId: string) => {
     d._chain = prev;
   }
   def.source.rules?.forEach((rule, i) => {
-    if (rule.trigger.on === 'evolutionStart') fireRule(d, { key: `evo:${evoId}#${i}`, rule }, []);
+    if (rule.trigger.on === 'evolutionStart') {
+      fireRule(d, { key: `evo:${evoId}#${i}${isSwappedRule(rule) ? '#swap' : ''}`, rule }, []);
+    }
   });
 };
 

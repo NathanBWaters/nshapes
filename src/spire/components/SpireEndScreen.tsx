@@ -14,12 +14,13 @@ import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, PaperTitle, Stitche
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { getEmoteById } from '@/rig/emotes';
 import type { WardrobeLoadout } from '@/rig/types';
+import type { SummitBlueprint } from '@/adventure/types';
 import { buildDamageStory, buildSpireRunDamageStory } from '@/adventure/engine/damageStory';
 import { BATTLE_RESULTS_BODY_STYLE, BattleResultsHeroBand, BattleResultsShell, BattleResultsSocialBar } from '@/adventure/components/BattleResultsChrome';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
@@ -38,6 +39,7 @@ import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMot
 import { CoopDamageComparisonCard, coopBreakdownToDamageStory } from './CoopDamageComparisonCard';
 import { SummitHighlightReelModal } from './SummitHighlightReelModal';
 import { SummitGroupPhotoModal } from './SummitGroupPhotoModal';
+import SummitBlueprintVaultCard from './SummitBlueprintVaultCard';
 import { splitCrewRows, spireUiStyles } from './spireUi';
 import { formatRemainingTime } from '@/utils/timeFormat';
 import { buildSummitShareUrl } from '@/adventure/dailySeed';
@@ -78,6 +80,8 @@ interface Props {
   localPlayerName?: string;
   localWardrobe?: WardrobeLoadout;
   initialModal?: 'reel' | 'photo' | null;
+  /** Called when the climber seals a Trophy Blueprint into Adventure Armory. */
+  onBlueprintSaved?: (blueprint: SummitBlueprint) => void;
 }
 
 const SpireEndScreen: React.FC<Props> = ({
@@ -86,6 +90,7 @@ const SpireEndScreen: React.FC<Props> = ({
   socialResult = null, socialServerBaseUrl, onOpenLeaderboard, onWatchRival, onRematchRival,
   coopClimbComparison = null, coopLastFightComparison = null, coopBreakdowns, coopLocalPlayerId,
   coopPlayers = null, climbHighlights, localPlayerName, localWardrobe, initialModal = null,
+  onBlueprintSaved,
 }) => {
   const reduced = useReducedMotion();
   const motionReduced = SPIRE_MOTION_INSTANT || reduced;
@@ -510,6 +515,14 @@ const SpireEndScreen: React.FC<Props> = ({
           />
         ) : null}
 
+        {/* Victory Trophy Blueprint Vault (Summit -> Adventure Armory) */}
+        {(victory || (run.endless && run.stats.bossesWon >= 1)) && (
+          <SummitBlueprintVaultCard
+            run={run}
+            victory={victory}
+            onBlueprintSaved={onBlueprintSaved}
+          />
+        )}
         <SpireStaggerItem index={2} count={5} baseDelayMs={MS.move} gapMs={STAGGER.item}>
           <PaperSurface tone="cream" stitched elevation="sm" radius={13} borderColor={PAPER.kraftRim} contentStyle={st.statsCardInner}>
             <View style={st.summaryHeadRow}>
@@ -533,7 +546,25 @@ const SpireEndScreen: React.FC<Props> = ({
               )}
             </View>
             <Text style={st.sec}>FINAL ARSENAL ({held.length}/{MAX_SUMMIT_WEAPONS} WEAPONS)</Text>
-            <View style={st.gearWrap}>{held.map((w, i) => <WeaponChip key={`${w.id}-${i}`} weapon={w} level={builds[w.id]?.level ?? 1} />)}</View>
+            <View style={st.gearWrap}>
+              {held.map((w, i) => {
+                const isSwapped = Boolean(run.weaponSwaps?.[w.id]);
+                return (
+                  <View key={`${w.id}-${i}`} style={st.arsenalChipWrap}>
+                    <WeaponChip weapon={w} level={builds[w.id]?.level ?? 1} />
+                    {isSwapped && (
+                      <View
+                        style={st.arsenalSwapPip}
+                        testID={`spire-end-swapped-${w.id}`}
+                        accessibilityLabel={`${w.name} has a forged Weapon Swap`}
+                      >
+                        <Icon name="delapouite/card-exchange" size={10} color={COLORS.canvasWhite} noShadow />
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
             {lastFight && (
               <StitchedButton variant="cream" size="sm" fullWidth label="See Final Fight Replay" icon="delapouite/scroll-quill" onPress={() => { sfx('click'); onReplayOpened?.(); setReplayOpen(true); }} />
             )}
@@ -683,6 +714,24 @@ const st = StyleSheet.create({
   claimUsernameBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold },
   claimUsernameBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink },
   claimUsernameDismiss: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  arsenalChipWrap: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  arsenalSwapPip: {
+    position: 'absolute',
+    left: -4,
+    bottom: -4,
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#0F766E',
+    borderWidth: 1.5,
+    borderColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actions: { gap: 8 },
 });
 

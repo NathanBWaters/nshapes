@@ -4,11 +4,12 @@
  * Pure: shared by the engine and by pre-fight loadout previews.
  */
 import type { Weapon } from '@/types';
-import type { WeaponBuilds, WeaponEvolutionRuntime } from '../types';
+import type { AppliedWeaponSwap, WeaponBuilds, WeaponEvolutionRuntime } from '../types';
 import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
-import { getWeaponEvolution } from '../data/evolutions';
+import { getWeaponEvolution, resolveWeaponEvolution } from '../data/evolutions';
 import { getArmoryWeapon, weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
+import { isSwappedRule } from '../swaps/resolve';
 import { mergeRefillBias } from './dealer';
 
 /**
@@ -60,6 +61,8 @@ export interface SourceInputs {
   weaponBuilds?: WeaponBuilds;
   /** Lab-only override: omit each active Evolution's bespoke rules/modifiers */
   blankEvolutionRules?: boolean;
+  /** Active Weapon Swaps applied to held weapons & evolutions */
+  weaponSwaps?: readonly AppliedWeaponSwap[];
 }
 
 export interface LiveRulesBundle {
@@ -74,6 +77,7 @@ interface SourceCacheEntry {
   compact: boolean;
   growth: Modifiers | undefined;
   weaponBuilds: WeaponBuilds | undefined;
+  weaponSwaps: readonly AppliedWeaponSwap[] | undefined;
   blank: boolean;
   sources: { key: string; source: RuleSource }[];
   modifiers: Modifiers | null;
@@ -108,6 +112,7 @@ const getOrBuildSourceEntry = (s: SourceInputs): SourceCacheEntry => {
   const weapons = s.weapons;
   const growth = s.growth;
   const weaponBuilds = compact ? s.weaponBuilds : undefined;
+  const weaponSwaps = s.weaponSwaps;
 
   const hit = sourceCache.get(weapons);
   if (
@@ -117,6 +122,7 @@ const getOrBuildSourceEntry = (s: SourceInputs): SourceCacheEntry => {
     hit.compact === compact &&
     hit.growth === growth &&
     hit.weaponBuilds === weaponBuilds &&
+    hit.weaponSwaps === weaponSwaps &&
     hit.blank === blank
   ) {
     return hit;
@@ -131,7 +137,7 @@ const getOrBuildSourceEntry = (s: SourceInputs): SourceCacheEntry => {
     for (let i = 0; i < evos.length; i++) {
       const e = evos[i];
       if (e.phase !== 'active') continue;
-      const def = getWeaponEvolution(e.evoId);
+      const def = resolveWeaponEvolution(e.evoId, weaponSwaps);
       if (!def) continue;
       activeEvoDefs.push({ evoId: e.evoId, def });
       if (compact && def.source.modifiers?.understudyCopyBothWhenCompact) {
@@ -199,6 +205,7 @@ const getOrBuildSourceEntry = (s: SourceInputs): SourceCacheEntry => {
     compact,
     growth,
     weaponBuilds,
+    weaponSwaps,
     blank,
     sources: out,
     modifiers: null,
@@ -228,7 +235,7 @@ const buildRulesBundle = (sources: readonly { key: string; source: RuleSource }[
     if (!rList || rList.length === 0) continue;
     for (let j = 0; j < rList.length; j++) {
       const rule = rList[j];
-      const kr: KeyedRule = { key: `${key}#${j}`, rule };
+      const kr: KeyedRule = { key: `${key}#${j}${isSwappedRule(rule) ? '#swap' : ''}`, rule };
       rules.push(kr);
       const tOn = rule.trigger.on;
       if (tOn === 'idle') {

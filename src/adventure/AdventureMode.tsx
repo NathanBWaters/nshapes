@@ -25,13 +25,14 @@ import { LEVELS, MAIN_LEVELS, getLevel, isFinaleLevel, mainIndexOf } from './dat
 import { getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
 import { CAMPAIGN_FEATURES } from './data/features';
 import { MECHANICS } from './data/mechanics';
+import { STARTER_SWAP_LENS_ID } from './swaps/catalog';
 import { resolveParrySpec } from './data/parry';
 import {
-  applyLevelResult, applyRetreatResult, claimMapKey, equipCharm, equippedCharms, equipWeaponEvolution,
+  applyLevelResult, applyRetreatResult, claimMapKey, equipCharm, equipSwapLens, equippedCharms, equipWeaponEvolution,
   getFrontierLevel, hasSeenFighterTutorial, isLevelCleared, isLevelUnlocked, isMapAndCampUnlocked,
   COACH_KEYS, LESSON_KEYS, markCoachMarkSeen, markEndingSeen, markMechanicSeen,
-  markPathsRevealed, orderUnlocks, setTailwindActive, swapCharm, toggleCharm,
-  toggleLevelChallenge, weaponLevel, type ResultApplication, type Unlock,
+  markPathsRevealed, orderUnlocks, setTailwindActive, swapCharm, toggleActiveBlueprint, toggleCharm,
+  toggleLevelChallenge, unequipSwapLens, weaponLevel, type ResultApplication, type Unlock,
 } from './progress';
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL } from './data/levelChallenges';
 import { resolveRunReliefOptions } from './data/relief';
@@ -67,7 +68,9 @@ import { adventureLeaderboardScope, type PaceTracePoint, type SocialAudience, ty
 
 const countUnlockSteps = (unlocks: readonly Unlock[]): number => {
   let count = 0; let hasLevelUp = false; let hasCosmetic = false;
+  const hasSwapsFeature = unlocks.some(u => u.kind === 'feature' && u.feature === 'swaps');
   for (const u of unlocks) {
+    if (hasSwapsFeature && u.kind === 'swap_lens' && u.id === STARTER_SWAP_LENS_ID && u.firstLens) continue;
     if (u.kind === 'weapon' && u.level !== undefined) { if (!hasLevelUp) { hasLevelUp = true; count++; } }
     else if (u.kind === 'cosmetic') { if (!hasCosmetic) { hasCosmetic = true; count++; } }
     else count++;
@@ -168,6 +171,8 @@ const AdventureMode: React.FC<Props> = ({
   const spotlight = useSpotlightOptional();
   const setSpotlightSpeaker = spotlight?.setSpeaker;
   const dismissSpotlight = spotlight?.dismissTransient;
+  const triggerSpotlightTour = spotlight?.triggerTour;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
 
   const defaultLeaderboardScope = useCallback(() => adventureLeaderboardScope(getFrontierLevel(saveRef.current).id), []);
   const socialFallback = useLocalSocialFallback({
@@ -186,6 +191,28 @@ const AdventureMode: React.FC<Props> = ({
     return prefetchOnIdle([LazyCamp.preload, LazyUnlockReveal.preload, LazyFieldGuide.preload], 500, 400);
   }, [screen.kind]);
 
+  // Trigger hands-on Swap Lenses tour cleanly when arriving directly in Armory after unlocking Swaps
+  const unlockedSwapLensCount = save.unlockedSwapLenses?.length ?? 0;
+  const activeCampTab = screen.kind === 'camp' ? screen.tab : undefined;
+  useEffect(() => {
+    if (!triggerSpotlightTour || overlay.kind !== 'none') return;
+    if (screen.kind !== 'camp' || activeCampTab !== 'armory') return;
+    if (!save.swapsUnlocked || unlockedSwapLensCount === 0) return;
+    if (seenSpotlightIds?.includes('adv_swap_lenses_intro')) return;
+    const t = setTimeout(() => {
+      triggerSpotlightTour('adv_swap_lenses_intro', { speaker: save.selectedFighter });
+    }, 340);
+    return () => clearTimeout(t);
+  }, [
+    triggerSpotlightTour,
+    overlay.kind,
+    screen.kind,
+    activeCampTab,
+    save.swapsUnlocked,
+    unlockedSwapLensCount,
+    seenSpotlightIds,
+    save.selectedFighter,
+  ]);
   const setScreen = useCallback((next: Screen, also?: () => void) => {
     navEpochRef.current += 1;
     clearPendingTimers();
@@ -864,6 +891,9 @@ const AdventureMode: React.FC<Props> = ({
             setSave(nextSave);
             if (nextSave.selectedFighter !== prevFighter) maybePromptFighterTutorial(nextSave.selectedFighter, { kind: 'camp', tab: 'fighters', returnLevelId: screen.returnLevelId });
           }}
+          onEquipSwapLens={(lensId, weaponId) => setSave(s => equipSwapLens(s, lensId, weaponId))}
+          onUnequipSwapLens={lensId => setSave(s => unequipSwapLens(s, lensId))}
+          onToggleBlueprint={blueprintId => setSave(s => toggleActiveBlueprint(s, blueprintId))}
           onPracticeFighterTutorial={fighter => launchFighterTutorial(fighter, { kind: 'camp', tab: 'fighters', returnLevelId: screen.returnLevelId })}
           onRateBattle={handleCampRateBattle}
           onTestLoadout={isLevelCleared(save, '1-4') ? activeTab => setScreen({ kind: 'run', levelId: '1-4D', seed: randomSeed(), sandboxReturn: { kind: 'camp', tab: activeTab ?? screen.tab, returnLevelId: screen.returnLevelId } }) : undefined}
@@ -930,6 +960,9 @@ const AdventureMode: React.FC<Props> = ({
           }}
           onSelectCharm={saveMutClick(toggleCharm)}
           onSelectEvolution={(weaponId, evoId) => setSave(s => equipWeaponEvolution(s, weaponId, evoId))}
+          onEquipSwapLens={(lensId, weaponId) => setSave(s => equipSwapLens(s, lensId, weaponId))}
+          onUnequipSwapLens={lensId => setSave(s => unequipSwapLens(s, lensId))}
+          onToggleBlueprint={blueprintId => setSave(s => toggleActiveBlueprint(s, blueprintId))}
           onJumpToBounty={bountyId => { setPreviewExit('cut'); setScreen({ kind: 'camp', tab: 'bounties', returnLevelId: previewLevel?.id, highlightBountyId: bountyId }); }}
           onToggleChallenge={saveMutClick(toggleLevelChallenge)}
           onToggleTailwind={saveMutClick(setTailwindActive)}

@@ -94,6 +94,7 @@ import {
   fightRemarks,
   foeMidFightBark,
   parryOnboardingCallout,
+  primedSwappedWeaponIds,
   resolvePracticeFeatures,
   resolvePracticeLevel,
   shouldAllowDamageBarInspect,
@@ -117,8 +118,9 @@ import type { EvolutionCutInEntry } from '../fx/EvolutionCutIn';
 import { combatShakeKindOf, hitKindOf } from '../fx/catalog';
 import { SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_BRISK_TOTAL_MS, resolveKillCamMode } from '../fx/KillCamOverlay';
 import { evolutionIdOfEvent, flightFor } from '../fx/script';
-import { counterForWeapon } from '../fx/GearBelt';
-import { buildAllLiveEvolutions, isLiveEvoPermanent, resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
+import { counterForWeapon, type BeltSwapBadge } from '../fx/GearBelt';
+import { buildEvolutionLiveState, isLiveEvoPermanent, resolveEvolutionLifecycle, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
+import { swapsForWeapon } from '../swaps/resolve';
 import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
 import { Btn, INK, PopIn, TONE } from './ui';
@@ -487,10 +489,39 @@ const AdventureRun: React.FC<Props> = ({
   const [devOverrides, setDevOverrides] = useState<DevOverrides>(() => getDevOverrides());
   useEffect(() => (isDevBuild ? subscribeDevOverrides(setDevOverrides) : undefined), [isDevBuild]);
   const [dummyMode, setDummyMode] = useState<DummyMode>('immortal');
-
   const activeEvoCount = useMemo(() => activeWeaponEvolutions(run.weaponEvolutions).length, [run.weaponEvolutions]);
-  const liveEvolutions = useMemo(() => buildAllLiveEvolutions(run.weaponEvolutions, { colorblind }), [run.weaponEvolutions, colorblind]);
+  const liveEvolutions = useMemo<EvolutionLiveStateVM[]>(
+    () =>
+      run.weaponEvolutions
+        .map(rt => buildEvolutionLiveState(rt, { colorblind, weaponSwaps: run.weaponSwaps }))
+        .filter((vm): vm is EvolutionLiveStateVM => vm !== null),
+    [run.weaponEvolutions, colorblind, run.weaponSwaps]
+  );
   const liveEvoByWeapon = useMemo(() => new Map(liveEvolutions.map(e => [e.weaponId, e])), [liveEvolutions]);
+  const primedSwaps = useMemo(() => primedSwappedWeaponIds(run), [run]);
+  const swapBadgeByWeapon = useMemo(() => {
+    const map = new Map<string, BeltSwapBadge>();
+    for (const s of run.weaponSwaps ?? []) {
+      const prev = map.get(s.weaponId);
+      const source: BeltSwapBadge['source'] =
+        prev?.source === 'blueprint' || s.source === 'blueprint'
+          ? 'blueprint'
+          : s.source === 'lens'
+            ? 'lens'
+            : 'summit_forge';
+      map.set(s.weaponId, { source, primed: primedSwaps.has(s.weaponId) });
+    }
+    return map;
+  }, [run.weaponSwaps, primedSwaps]);
+  const [swappedTriggerWeaponId, setSwappedTriggerWeaponId] = useState<string | null>(null);
+  useEffect(() => {
+    setSwappedTriggerWeaponId(null);
+  }, [attemptKey]);
+  const handleSwapFirstTriggerShown = useCallback(() => {
+    if (seenCoach.current.has(COACH_KEYS.swapFirstTrigger)) return;
+    seenCoach.current.add(COACH_KEYS.swapFirstTrigger);
+    onCoachMarkSeen(COACH_KEYS.swapFirstTrigger);
+  }, [onCoachMarkSeen]);
   const beltWeaponIds = useMemo(() => run.weapons.map(w => w.id), [run.weapons]);
   const buildTheme = useMemo(() => deriveBuildTheme(run.weapons.map(w => w.id), activeEvoCount), [run.weapons, activeEvoCount]);
   useEffect(() => () => timeouts.current.forEach(clearTimeout), []);
@@ -857,6 +888,30 @@ const AdventureRun: React.FC<Props> = ({
           const currentEvoCount = Math.max(1, run.evoCounter ?? 1);
           setPendingFirstEvoIntro({ evoLabel, evoCounter: currentEvoCount });
         }
+        if (
+          !fightEnded &&
+          !isCoop &&
+          !swappedTriggerWeaponId &&
+          !seenCoach.current.has(COACH_KEYS.swapFirstTrigger) &&
+          eid
+        ) {
+          const evoWid = getWeaponEvolution(eid)?.weaponId;
+          if (evoWid && swapsForWeapon(run.weaponSwaps, evoWid).length > 0) {
+            setSwappedTriggerWeaponId(evoWid);
+          }
+        }
+      }
+      if (
+        !fightEnded &&
+        !isCoop &&
+        !swappedTriggerWeaponId &&
+        !seenCoach.current.has(COACH_KEYS.swapFirstTrigger) &&
+        e.source?.includes('#swap')
+      ) {
+        const mWeapon = /^w\d+:([^#:]+)/.exec(e.source);
+        const mEvo = /^evo:([^#:]+):/.exec(e.source);
+        const wid = mWeapon?.[1] ?? mEvo?.[1] ?? run.weaponSwaps?.[0]?.weaponId ?? null;
+        if (wid) setSwappedTriggerWeaponId(wid);
       }
       if (e.type === 'blast' && run.openingTutorial?.phase === 'weapon' && !blastTutorialBannerShownRef.current) {
         blastTutorialBannerShownRef.current = true;
@@ -1431,6 +1486,9 @@ const AdventureRun: React.FC<Props> = ({
     showPassivesHud, showDamageHud, canInspectScoreBar,
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
     showInactivityBar: Boolean(ui.showInactivityBar),
+    swappedTriggerWeaponId,
+    swapFirstTriggerSeen: seenCoach.current.has(COACH_KEYS.swapFirstTrigger),
+    onSwapFirstTriggerShown: handleSwapFirstTriggerShown,
   });
 
   useEffect(() => {
@@ -1662,11 +1720,13 @@ const AdventureRun: React.FC<Props> = ({
     () => isReplayClean ? null : tutorialGuidance ? tutorialGuidance.hint : computeLiveGuidance(runRef.current, {
       selectedCount: boardSelectedCount, selectedCards: boardSelectedCards, mistakeNote: effectiveMistakeNote, mistakeCards,
       seenIntro: coachDismissed || Boolean(chrome), noAssist: ui.disableAutoHint === true, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed,
+      seenSwapFirstTrigger: seenCoach.current.has(COACH_KEYS.swapFirstTrigger),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on granular board/status/quantized assist milestones so calm ticks never recompute O(N^3) allSets()
     [
       isReplayClean, tutorialGuidance, run.status, run.level, run.fighter, run.foeName, run.board, run.replacing,
       run.attributes, run.matches, run.foeHp, run.movesLeft, run.challengeMet, run.openingTutorial, run.lastSetIgnition,
+      run.weaponSwaps, swappedTriggerWeaponId,
       surgeActive, surgeNudgeReady, assistTier, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards,
       coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed,
     ]
@@ -2029,7 +2089,7 @@ const AdventureRun: React.FC<Props> = ({
   const renderGearBelt = (noBottomBleed: boolean) => (
     <SpotlightTarget id="combat:weapon-belt" enabled={run.weapons.length > 0} style={{ flexShrink: 1 }}>
       <GearBelt
-        weapons={run.weapons} evolutions={liveEvolutions} growth={run.growth} liveBadges={beltLiveBadges} ignition={run.lastSetIgnition}
+        weapons={run.weapons} evolutions={liveEvolutions} swapBadges={swapBadgeByWeapon} growth={run.growth} liveBadges={beltLiveBadges} ignition={run.lastSetIgnition}
         counters={enemyCounters} active={ticking} effects={effects} reduced={!effects} width={hudPanelW}
         reservedRightPx={beltReservedRightPx} guardPress={thumbZoneGuarded} noBottomBleed={noBottomBleed}
         onInspect={openWeaponInspect} onFeedback={isDevBuild ? openWeaponFeedback : undefined}
@@ -2581,7 +2641,6 @@ const AdventureRun: React.FC<Props> = ({
                 {threatRail}
               </>
             )}
-
             {isWide && run.weapons.length > 0 && (
               <View style={[st.wideConsole, !isShortLandscape && st.wideConsoleGrow, isShortLandscape && st.wideConsoleCompact]}>
                 <View style={st.wideConsoleBlock}>
@@ -2616,6 +2675,28 @@ const AdventureRun: React.FC<Props> = ({
                           <View style={st.wideWeaponHead}>
                             <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={20} />
                             <Text style={st.wideWeaponName} numberOfLines={1}>{w.name}{weaponLevelSuffix(lv)}</Text>
+                            {swapBadgeByWeapon.has(w.id) && (
+                              <View
+                                testID={`wide-swap-pip-${w.id}`}
+                                style={[
+                                  st.wideSwapPip,
+                                  swapBadgeByWeapon.get(w.id)?.source === 'blueprint'
+                                    ? st.wideSwapPipGold
+                                    : st.wideSwapPipTeal,
+                                ]}
+                              >
+                                <Icon
+                                  name={
+                                    swapBadgeByWeapon.get(w.id)?.source === 'blueprint'
+                                      ? 'lorc/trophy'
+                                      : 'delapouite/card-exchange'
+                                  }
+                                  size={9}
+                                  color="#FFFFFF"
+                                  noShadow
+                                />
+                              </View>
+                            )}
                             {ctr && <Text style={st.wideWeaponCounter}>÷3</Text>}
                             {beltLiveBadges?.[w.id] ? (
                               <Text style={st.wideWeaponLiveCold} testID={`wide-live-${w.id}`}>{beltLiveBadges[w.id]!.text}</Text>
@@ -2985,7 +3066,9 @@ const AdventureRun: React.FC<Props> = ({
                     evoCounter={run.evoCounter ?? 0} equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
                     unlockedEvolutionIds={run.unlockedWeaponEvolutions} evolutionUnlockContext={run.level.id.startsWith('spire-') ? 'summit' : 'adventure'}
                     beltSynergyIds={beltSynergyAttrSetWithOrder(beltWeaponIds, liveWeapon.id)} mirroredWeapon={inspectMirrorTarget}
-                    evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0} defaultOpen
+                    evolutionLabTier={startSave.upgrades?.evolution_lab ?? 0}
+                    activeSwap={swapsForWeapon(run.weaponSwaps, liveWeapon.id)}
+                    defaultOpen
                   />
                 );
               })()}
@@ -3152,6 +3235,15 @@ const st = StyleSheet.create({
   wideWeaponRowCountered: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   wideWeaponHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   wideWeaponName: { flex: 1, minWidth: 0, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
+  wideSwapPip: {
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wideSwapPipTeal: { backgroundColor: '#0F766E' },
+  wideSwapPipGold: { backgroundColor: '#D97706' },
   wideWeaponCounter: { fontSize: 11, fontWeight: '900', color: '#B91C1C', fontVariant: ['tabular-nums'] },
   wideWeaponStack: { fontSize: 11, fontWeight: '900', color: INK, backgroundColor: COLORS.actionYellow, borderRadius: 4, paddingHorizontal: 3.5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   wideWeaponLiveCold: { fontSize: 11, fontWeight: '900', color: '#0F3A60', backgroundColor: '#DBEAFE', borderRadius: 4, borderWidth: 1, borderColor: '#1D4ED8', paddingHorizontal: 4, overflow: 'hidden', fontVariant: ['tabular-nums'] },

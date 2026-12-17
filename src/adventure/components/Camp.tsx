@@ -37,9 +37,9 @@ import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
+import type { AdventureSave, AppliedWeaponSwap, LevelDef, SummitBlueprint, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { getArmoryWeapon } from '../data/armory';
+import { armoryBaseWeapon, getArmoryWeapon } from '../data/armory';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
@@ -48,7 +48,7 @@ import { unlockHint } from '../data/rewards';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines, wholeStatTuningBonus } from '../data/weaponStats';
 import { summarize, type BattleRecord } from '../history';
-import { beltSynergyAttrSetWithOrder, summarizeBeltSynergiesWithOrder } from '../loadout';
+import { beltSynergyAttrSetWithOrder, resolveAdventureWeaponSwaps, summarizeBeltSynergiesWithOrder } from '../loadout';
 import {
   DEFAULT_PRESET_NAMES, applyLoadoutPreset, autoBuildLoadout, filterAndSortArmoryDetailed,
   isSynergyGroupActive, loadLoadoutPresets, reorderCharmSlots, saveLoadoutPreset,
@@ -58,12 +58,13 @@ import {
   type EvolutionTriggerMatchMode, type LoadoutPreset, type SynergyFilterToken, type SynergyMatchMode,
 } from '../loadoutPresets';
 import {
-  buyTuning, buyUpgrade, canBuyUpgrade, canTune, charmSlots, equipCharm, equipWeaponEvolution,
-  equippedCharms, equippedEvolutionOf, getUnlockedUpgrades, refundAllCamp, refundTuning,
-  refundUpgrade, refundableCoins, swapCharm, toggleCharm, totalStars, tuningCost, tuningSpent,
-  unlockedEvolutionsForWeapon, upgradeCost, upgradeSpentCoins, upgradeTier, weaponBuild,
+  buyTuning, buyUpgrade, canBuyUpgrade, canTune, charmSlots, equipCharm, equipSwapLens, equipWeaponEvolution,
+  equippedCharms, equippedEvolutionOf, equippedLensForWeapon, getUnlockedUpgrades, refundAllCamp, refundTuning,
+  refundUpgrade, refundableCoins, swapCharm, swapLensSlotsOf, toggleActiveBlueprint, toggleCharm, totalStars, tuningCost, tuningSpent,
+  unequipSwapLens, unlockedEvolutionsForWeapon, upgradeCost, upgradeSpentCoins, upgradeTier, weaponBuild,
   weaponBuilds, weaponLevel, weaponLevelsInWorld,
 } from '../progress';
+import { appliedSwapFromLens, getSwapLens, swapsForWeapon } from '../swaps';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
 import { SYNERGY_FILTER_GROUPS, expandFilterGroups } from '../ui/synergyMeta';
 import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag } from './armory/DeclarativeBeltReorder';
@@ -77,6 +78,7 @@ import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import { CageBarsSvg, CagePadlockSvg } from './RescueArt';
 import { FighterPassivesList, SynergySummaryChips } from './SharedCards';
 import { CoinPill, INK, PopIn, TONE } from './ui';
+import SwapLensTray, { countUsedSwapLensSlots, isWeaponEligibleForLens, swapLensOwnersMap } from './SwapLensTray';
 import WeaponExplainer from './WeaponExplainer';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -97,9 +99,11 @@ const SECTIONS: { id: CampTab; title: string; icon: IconName; craftIcon: CraftIc
   { id: 'bounties', title: 'Bounties', icon: 'lorc/trophy', craftIcon: 'trophy' },
   { id: 'history', title: 'History', icon: 'delapouite/scroll-quill', craftIcon: 'book' },
 ];
-const QUICK_FILTERS: { id: ArmoryQuickFilter; label: string; icon?: IconName }[] = [
+type CampQuickFilter = ArmoryQuickFilter | 'blueprints';
+const QUICK_FILTERS: { id: CampQuickFilter; label: string; icon?: IconName }[] = [
   { id: 'all', label: 'All' }, { id: 'synergy', label: 'Synergy', icon: 'lorc/linked-rings' },
   { id: 'hasEvo', label: 'Has Evolution', icon: 'lorc/crystal-shine' },
+  { id: 'blueprints', label: 'Blueprints', icon: 'lorc/trophy' },
   { id: 'equipped', label: 'Equipped' }, { id: 'lv2plus', label: 'Level 2+' },
 ];
 const SORT_MODES: { id: ArmorySortMode; label: string }[] = [
@@ -116,6 +120,10 @@ interface Props {
   onTestLoadout?: (activeTab?: CampTab | null) => void;
   onPracticeFighterTutorial?: (fighter: CharacterName) => void;
   onSaveRestored?: () => void; onReplayWalkthrough?: () => void;
+  /** Optional explicit Swap Lens & Trophy Blueprint handlers (fall back to `onChange` when omitted) */
+  onEquipSwapLens?: (lensId: string, weaponId: string) => void;
+  onUnequipSwapLens?: (lensId: string) => void;
+  onToggleBlueprint?: (blueprintId: string) => void;
   /** False when covered by parent overlays so background Camp animations pause */
   active?: boolean;
 }
@@ -145,6 +153,7 @@ function useProgressiveCount(active: boolean, initial: number, max: number, step
 const Camp: React.FC<Props> = ({
   save, history = NO_BATTLES, onChange, onRateBattle, onClose, initialTab, initialBountyId,
   returnLevel, onReturnToLevel, onTestLoadout, onPracticeFighterTutorial, onSaveRestored, onReplayWalkthrough,
+  onEquipSwapLens, onUnequipSwapLens, onToggleBlueprint,
   active = true,
 }) => {
   const insets = usePWASafeAreaInsets();
@@ -175,7 +184,8 @@ const Camp: React.FC<Props> = ({
   const [slotsFullNote, setSlotsFullNote] = useState<'charms' | null>(null);
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
   const [armoryFocus, setArmoryFocus] = useState<string | null>(null);
-  const [quickFilter, setQuickFilter] = useState<ArmoryQuickFilter>('all');
+  const [selectedLensId, setSelectedLensId] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<CampQuickFilter>('all');
   const [filterTab, setFilterTab] = useState<ArmoryFilterTab>('effects');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
@@ -196,10 +206,13 @@ const Camp: React.FC<Props> = ({
   const dockScrollRef = useRef<ScrollView | null>(null);
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
   const spotlightsDisabled = Boolean(spotlight?.persisted.disabledAll);
   const spotlightActiveRef = useRef(Boolean(spotlight?.isActive));
   spotlightActiveRef.current = Boolean(spotlight?.isActive);
   const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const hasSwapsFeature = Boolean(save.swapsUnlocked || (save.unlockedSwapLenses?.length ?? 0) > 0);
+  const unlockedLensCount = save.unlockedSwapLenses?.length ?? 0;
   const unlockedOwnedEvos = useMemo<WeaponEvolutionDef[]>(() => {
     const owned = new Set(save.armory);
     const list: WeaponEvolutionDef[] = [];
@@ -228,7 +241,13 @@ const Camp: React.FC<Props> = ({
       if (tab === null) {
         if (!(save.workshopUnlocked && triggerTour('adv_camp_hub', opts)) && save.unlockedFighters.length > 1) triggerTour('adv_camp_fighters', opts);
       } else if (tab === 'armory' && save.armory.length > 0) {
-        if (!triggerTour('adv_armory_and_evolutions', opts)) {
+        if (
+          save.swapsUnlocked &&
+          unlockedLensCount > 0 &&
+          !seenSpotlightIds?.includes('adv_swap_lenses_intro')
+        ) {
+          triggerTour('adv_swap_lenses_intro', opts);
+        } else if (!triggerTour('adv_armory_and_evolutions', opts)) {
           const showedFilterTour =
             armoryTray === 'filter' && save.armory.length >= 6 && showEvolutionTriggers
               ? triggerTour('adv_weapon_filters', opts)
@@ -238,7 +257,7 @@ const Camp: React.FC<Props> = ({
       } else if (tab === 'workshop' && save.workshopUnlocked) triggerTour('adv_workshop_upgrades', opts);
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, focusedWeaponHasUnlockedEvo]);
+  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, save.swapsUnlocked, unlockedLensCount, seenSpotlightIds, focusedWeaponHasUnlockedEvo]);
 
   const slotsShakeX = useSharedValue(0);
   useEffect(() => {
@@ -255,7 +274,7 @@ const Camp: React.FC<Props> = ({
     clearRefundConfirm();
     if (next !== 'armory') setArmoryFocus(null);
     if (next !== 'bounties') setHighlightBountyId(null);
-    setTab(next); setSlotsFullNote(null); setSelectedSlot(null); setLockedSlotTip(null); setArmoryTray(null);
+    setTab(next); setSlotsFullNote(null); setSelectedSlot(null); setLockedSlotTip(null); setArmoryTray(null); setSelectedLensId(null);
     if (next === 'armory') { setSortAnchorCharms(equippedCharms(saveRef.current)); lastArmoryTapRef.current = null; }
   }, [clearRefundConfirm]);
   const handleCampEscape = useCallback(() => {
@@ -324,13 +343,84 @@ const Camp: React.FC<Props> = ({
   }, [save]);
   const buildTheme = useMemo(() => deriveBuildTheme(charms, 0), [charms]);
 
-  const filteredArmoryMatches = useMemo(
-    () => filterAndSortArmoryDetailed(
-      { ...save, charms: sortAnchorCharms },
-      { quick: quickFilter, synergyFilters: selectedSynergies, synergyMatchMode, evolutionTriggerFilters: activeEvoTriggers, evolutionTriggerMatchMode: evoTriggerMatchMode, query: searchQuery, sort: sortMode }
-    ),
-    [save, sortAnchorCharms, quickFilter, selectedSynergies, synergyMatchMode, activeEvoTriggers, evoTriggerMatchMode, searchQuery, sortMode]
+  const handleEquipSwapLens = useCallback(
+    (lensId: string, weaponId: string) => {
+      if (onEquipSwapLens) onEquipSwapLens(lensId, weaponId);
+      else onChange(equipSwapLens(save, lensId, weaponId));
+    },
+    [onEquipSwapLens, onChange, save]
   );
+
+  const handleUnequipSwapLens = useCallback(
+    (lensId: string) => {
+      if (onUnequipSwapLens) onUnequipSwapLens(lensId);
+      else onChange(unequipSwapLens(save, lensId));
+    },
+    [onUnequipSwapLens, onChange, save]
+  );
+
+  const handleToggleBlueprint = useCallback(
+    (blueprintId: string) => {
+      if (onToggleBlueprint) onToggleBlueprint(blueprintId);
+      else onChange(toggleActiveBlueprint(save, blueprintId));
+    },
+    [onToggleBlueprint, onChange, save]
+  );
+
+  const blueprints = useMemo(() => save.summitBlueprints ?? [], [save.summitBlueprints]);
+  const hasBlueprints = blueprints.length > 0;
+  const blueprintByWeaponId = useMemo(() => {
+    const map = new Map<string, SummitBlueprint>();
+    for (const bp of blueprints) map.set(bp.weaponId, bp);
+    return map;
+  }, [blueprints]);
+  const activeBlueprint = useMemo(
+    () => (save.activeBlueprintId ? blueprints.find(b => b.id === save.activeBlueprintId) ?? null : null),
+    [blueprints, save.activeBlueprintId]
+  );
+  const adventureSwaps = useMemo(
+    () => resolveAdventureWeaponSwaps(save, charms, builds),
+    [save, charms, builds]
+  );
+  const lensOwners = useMemo(() => swapLensOwnersMap(save), [save]);
+  const usedLensSlots = useMemo(() => countUsedSwapLensSlots(save), [save]);
+  const maxLensSlots = swapLensSlotsOf(save);
+  const firstSwapEligibleSlotIdx = useMemo(() => {
+    const candidateLens = selectedLensId ?? save.unlockedSwapLenses?.[0] ?? null;
+    if (!candidateLens) return -1;
+    return charms.findIndex(wId => isWeaponEligibleForLens(save, wId, candidateLens));
+  }, [selectedLensId, save, charms]);
+
+  const activeSwapsForWeapon = useCallback(
+    (weaponId: string): readonly AppliedWeaponSwap[] | null => {
+      const resolved = swapsForWeapon(adventureSwaps, weaponId);
+      if (resolved.length > 0) return resolved;
+      if (activeBlueprint && activeBlueprint.weaponId === weaponId) {
+        return activeBlueprint.swaps;
+      }
+      const equippedLens = equippedLensForWeapon(save, weaponId);
+      if (equippedLens) {
+        const lens = getSwapLens(equippedLens.lensId);
+        if (lens) {
+          const evoId = equippedLens.evoId ?? equippedEvolutionOf(save, weaponId) ?? undefined;
+          return [appliedSwapFromLens(lens, weaponId, evoId)];
+        }
+      }
+      return null;
+    },
+    [adventureSwaps, activeBlueprint, save]
+  );
+
+  const filteredArmoryMatches = useMemo(() => {
+    const detailed = filterAndSortArmoryDetailed(
+      { ...save, charms: sortAnchorCharms },
+      { quick: quickFilter === 'blueprints' ? 'all' : quickFilter, synergyFilters: selectedSynergies, synergyMatchMode, evolutionTriggerFilters: activeEvoTriggers, evolutionTriggerMatchMode: evoTriggerMatchMode, query: searchQuery, sort: sortMode }
+    );
+    if (quickFilter === 'blueprints') {
+      return detailed.filter(m => blueprintByWeaponId.has(m.weapon.id));
+    }
+    return detailed;
+  }, [save, sortAnchorCharms, quickFilter, selectedSynergies, synergyMatchMode, activeEvoTriggers, evoTriggerMatchMode, searchQuery, sortMode, blueprintByWeaponId]);
   const filteredArmory = useMemo(() => filteredArmoryMatches.map(m => m.weapon), [filteredArmoryMatches]);
   const activeFilterAttrs = useMemo<ReadonlySet<SynergyAttrId> | undefined>(
     () => (selectedSynergies.length > 0 ? new Set(expandFilterGroups(selectedSynergies)) : undefined),
@@ -447,16 +537,23 @@ const Camp: React.FC<Props> = ({
     else { lastArmoryTapRef.current = { id: weaponId, at: now }; sfx('click'); }
   }, [toggleEquipRef]);
 
-  const renderArmoryTile = (w: Weapon, idx: number, count: number) => (
-    <CampArmoryTile
-      key={w.id} weapon={w} slot={charms.indexOf(w.id)} beltFull={charms.length >= slots} isViewing={armoryFocus === w.id}
-      wLevel={weaponLevel(save, w.id)} unlockedEvoCount={unlockedEvolutionsForWeapon(save, w.id).length}
-      matchedEvoCount={filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0}
-      matchedTriggerEvoCount={filterMatchByWeapon.get(w.id)?.matchingTriggerEvoIds.size ?? 0}
-      isSpotlightArmoryWeapon={w.id === firstArmoryWeaponId} animateEntry={idx < 12}
-      delayMs={staggerDelay(idx, Math.max(1, count), STAGGER.card)} scrollRef={campScrollRef} onPressTile={handleArmoryTilePress} onToggleEquip={toggleEquipRef}
-    />
-  );
+  const renderArmoryTile = (w: Weapon, idx: number, count: number) => {
+    const tileHasActiveBp = Boolean(activeBlueprint && activeBlueprint.weaponId === w.id);
+    const tileHasLens = Boolean(equippedLensForWeapon(save, w.id));
+    const tileHasSavedBp = !tileHasActiveBp && blueprintByWeaponId.has(w.id);
+    const swapBadgeKind = tileHasActiveBp ? 'active_bp' : tileHasLens ? 'lens' : tileHasSavedBp ? 'saved_bp' : null;
+    return (
+      <CampArmoryTile
+        key={w.id} weapon={w} slot={charms.indexOf(w.id)} beltFull={charms.length >= slots} isViewing={armoryFocus === w.id}
+        wLevel={weaponLevel(save, w.id)} unlockedEvoCount={unlockedEvolutionsForWeapon(save, w.id).length}
+        matchedEvoCount={filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0}
+        matchedTriggerEvoCount={filterMatchByWeapon.get(w.id)?.matchingTriggerEvoIds.size ?? 0}
+        swapBadgeKind={swapBadgeKind}
+        isSpotlightArmoryWeapon={w.id === firstArmoryWeaponId} animateEntry={idx < 12}
+        delayMs={staggerDelay(idx, Math.max(1, count), STAGGER.card)} scrollRef={campScrollRef} onPressTile={handleArmoryTilePress} onToggleEquip={toggleEquipRef}
+      />
+    );
+  };
 
   const battles = summarize(history);
   const statusOf = (id: CampTab): SectionStatus => {
@@ -843,16 +940,70 @@ const Camp: React.FC<Props> = ({
                       }
                       const id = charms[i];
                       const w = id ? getArmoryWeapon(id, builds) : undefined;
+                      const hasSwapLens = Boolean(id && equippedLensForWeapon(save, id));
+                      const hasActiveBp = Boolean(id && activeBlueprint && activeBlueprint.weaponId === id);
+                      const isSwapEligible = Boolean(
+                        id && selectedLensId && isWeaponEligibleForLens(save, id, selectedLensId)
+                      );
+                      const isFirstSwapSpotlightSlot = i === firstSwapEligibleSlotIdx;
                       const isSel = selectedSlot === i;
                       const ds = beltDrag.dragState;
+                      const slotBtn = (
+                        <TouchableOpacity
+                          testID={`camp-slot-${i}`}
+                          disabled={!w}
+                          onPress={() => {
+                            if (id && selectedLensId && isWeaponEligibleForLens(save, id, selectedLensId)) {
+                              sfx('confirm');
+                              if (typeof band?.cue === 'function') band.cue('charged');
+                              handleEquipSwapLens(selectedLensId, id);
+                              setArmoryFocus(id);
+                              setSelectedLensId(null);
+                              if (isFirstSwapSpotlightSlot) {
+                                spotlight?.notifyTargetActivated('belt-slot:first-swap-eligible');
+                              }
+                              return;
+                            }
+                            setLockedSlotTip(null);
+                            if (!id) { setSelectedSlot(null); return; }
+                            sfx('click');
+                            setSelectedSlot(i);
+                            setArmoryFocus(id);
+                          }}
+                          activeOpacity={0.85}
+                          accessibilityLabel={
+                            w
+                              ? isSwapEligible
+                                ? `Slot ${i + 1}: ${w.name}. Tap to socket selected Swap Lens`
+                                : `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder`
+                              : `Empty slot ${i + 1}`
+                          }
+                          style={[st.slot, w && st.slotFilled, isSel && st.slotSelected, isSwapEligible && st.slotSwapEligible]}
+                        >
+                          {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
+                          {Boolean(id && equippedEvolutionOf(save, id)) && <View style={st.slotEvoDot}><Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow /></View>}
+                          {hasActiveBp ? (
+                            <View style={[st.slotSwapPip, st.slotBlueprintPip]} testID={`camp-slot-bp-pip-${i}`}>
+                              <Icon name="lorc/trophy" size={9} color="#D97706" noShadow />
+                            </View>
+                          ) : hasSwapLens ? (
+                            <View style={st.slotSwapPip} testID={`camp-slot-swap-pip-${i}`}>
+                              <Icon name="delapouite/card-exchange" size={9} color="#0F766E" noShadow />
+                            </View>
+                          ) : null}
+                        </TouchableOpacity>
+                      );
                       return (
                         <View key={i} onLayout={e => beltDrag.registerSlotLayout(i, e.nativeEvent.layout)} style={[st.slotWrap, ds && ds.fromIndex !== ds.targetIndex && ds.targetIndex === i && st.slotWrapTarget, ds?.fromIndex === i && st.slotWrapDragging]}>
-                          <DraggableBeltSlot index={i} hasWeapon={Boolean(w)} enabled={canDragReorder} unlockedCount={charms.length} dragController={beltDrag} skipLayoutMeasurement dropRingTestID={`camp-slot-drop-ring-${i}`}>
+                          <DraggableBeltSlot index={i} hasWeapon={Boolean(w)} enabled={canDragReorder && !selectedLensId} unlockedCount={charms.length} dragController={beltDrag} skipLayoutMeasurement dropRingTestID={`camp-slot-drop-ring-${i}`}>
                             <AnimatedBeltSlot weaponId={id ?? null} reduced={reducedMotion}>
-                              <TouchableOpacity testID={`camp-slot-${i}`} disabled={!w} onPress={() => { setLockedSlotTip(null); if (!id) { setSelectedSlot(null); return; } sfx('click'); setSelectedSlot(i); setArmoryFocus(id); }} activeOpacity={0.85} accessibilityLabel={w ? `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder` : `Empty slot ${i + 1}`} style={[st.slot, w && st.slotFilled, isSel && st.slotSelected]}>
-                                {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
-                                {Boolean(id && equippedEvolutionOf(save, id)) && <View style={st.slotEvoDot}><Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow /></View>}
-                              </TouchableOpacity>
+                              {isFirstSwapSpotlightSlot ? (
+                                <SpotlightTarget id="belt-slot:first-swap-eligible" scrollRef={campScrollRef}>
+                                  {slotBtn}
+                                </SpotlightTarget>
+                              ) : (
+                                slotBtn
+                              )}
                             </AnimatedBeltSlot>
                           </DraggableBeltSlot>
                           <Text style={st.slotNo}>{i + 1}</Text>
@@ -888,7 +1039,21 @@ const Camp: React.FC<Props> = ({
                 </View>
               </SpotlightTarget>
 
-              {(save.armory.length > slots || save.armory.length >= 6) && (
+              {hasSwapsFeature && (
+                <SwapLensTray
+                  save={save}
+                  beltWeaponIds={charms}
+                  selectedLensId={selectedLensId}
+                  onSelectLens={setSelectedLensId}
+                  onEquipLens={handleEquipSwapLens}
+                  onUnequipLens={handleUnequipSwapLens}
+                  onFocusWeapon={weaponId => setArmoryFocus(weaponId)}
+                  context="armory"
+                  scrollRef={campScrollRef}
+                />
+              )}
+
+              {(save.armory.length > slots || save.armory.length >= 6 || hasBlueprints) && (
                 <View style={st.toolbarSection}>
                   <View style={st.armoryToolbar}>
                     {save.armory.length > slots && (
@@ -901,7 +1066,7 @@ const Camp: React.FC<Props> = ({
                         <Text style={[st.toolbarBtnText, armoryTray === 'presets' && st.toolbarBtnTextOn]} numberOfLines={1}>Presets{savedPresetsCount > 0 ? ` (${savedPresetsCount})` : ''} {armoryTray === 'presets' ? '▴' : '▾'}</Text>
                       </TouchableOpacity>
                     )}
-                    {save.armory.length >= 6 && (
+                    {(save.armory.length >= 6 || hasBlueprints) && (
                       <TouchableOpacity testID="camp-armory-filter-toggle" onPress={() => { sfx('click'); setArmoryTray(c => (c === 'filter' ? null : 'filter')); }} style={[st.toolbarBtn, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: armoryTray === 'filter' }}>
                         <Text style={[st.toolbarBtnText, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnTextOn]} numberOfLines={1}>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {armoryTray === 'filter' ? '▴' : '▾'}</Text>
                       </TouchableOpacity>
@@ -953,10 +1118,10 @@ const Camp: React.FC<Props> = ({
                     </View>
                   )}
 
-                  {armoryTray === 'filter' && save.armory.length >= 6 && (
+                  {armoryTray === 'filter' && (save.armory.length >= 6 || hasBlueprints) && (
                     <PaperSurface testID="camp-armory-filters" tone="cream" stitched stitchInset={3} elevation="sm" radius={11} borderWidth={1.5} borderColor={PAPER.kraftRim} contentStyle={st.filterPanel}>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
-                        {QUICK_FILTERS.filter(f => f.id !== 'hasEvo' || hasAnyUnlockedEvo).map(f => (
+                        {QUICK_FILTERS.filter(f => (f.id !== 'hasEvo' || hasAnyUnlockedEvo) && (f.id !== 'blueprints' || hasBlueprints)).map(f => (
                           <TactileSpringPressable key={f.id} testID={`camp-filter-${f.id}`} pressScale={BTN_PRESS.scale} accessibilityRole="button" accessibilityState={{ selected: quickFilter === f.id }} onPress={() => { sfx('click'); setQuickFilter(f.id); refreshSortOrder(); }} style={[st.filterChip, quickFilter === f.id && st.filterChipOn]}>
                             {f.icon && <Icon name={f.icon} size={11} color={INK} noShadow />}
                             <Text style={[st.filterChipText, quickFilter === f.id && st.filterChipTextOn]}>{f.label}</Text>
@@ -1046,6 +1211,14 @@ const Camp: React.FC<Props> = ({
           if (!w) return null;
           const focusSlotIdx = charms.indexOf(armoryFocus);
           const focusEquipped = focusSlotIdx >= 0;
+          const focusSwaps = activeSwapsForWeapon(armoryFocus);
+          const focusLens = equippedLensForWeapon(save, armoryFocus);
+          const focusBlueprint = blueprintByWeaponId.get(armoryFocus) ?? null;
+          const focusBlueprintActive = Boolean(focusBlueprint && save.activeBlueprintId === focusBlueprint.id);
+          const otherActiveBpName =
+            activeBlueprint && activeBlueprint.weaponId !== armoryFocus
+              ? (armoryBaseWeapon(activeBlueprint.weaponId)?.name ?? activeBlueprint.weaponId)
+              : null;
           return (
             <>
               <Pressable
@@ -1076,7 +1249,31 @@ const Camp: React.FC<Props> = ({
                       highlightedEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingEvoIds}
                       highlightedTriggerEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingTriggerEvoIds}
                       activeFilterAttrs={activeFilterAttrs} onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
-                      evolutionLabTier={save.upgrades.evolution_lab ?? 0} saveContext={save}
+                      evolutionLabTier={save.upgrades.evolution_lab ?? 0} evolutionScrollRef={dockScrollRef} saveContext={save}
+                      activeSwap={focusSwaps}
+                      swapLensConfig={
+                        hasSwapsFeature
+                          ? {
+                              unlockedLensIds: save.unlockedSwapLenses ?? [],
+                              equippedLensId: focusLens?.lensId ?? null,
+                              usedSlots: usedLensSlots,
+                              maxSlots: maxLensSlots,
+                              lensOwners,
+                              onEquipLens: handleEquipSwapLens,
+                              onUnequipLens: handleUnequipSwapLens,
+                            }
+                          : undefined
+                      }
+                      summitBlueprintConfig={
+                        focusBlueprint
+                          ? {
+                              blueprint: focusBlueprint,
+                              isActive: focusBlueprintActive,
+                              otherActiveWeaponName: otherActiveBpName,
+                              onToggleBlueprint: handleToggleBlueprint,
+                            }
+                          : undefined
+                      }
                       onSelectEvolution={(weaponId, evoId) => { setAutoUndo(null); onChange(equipWeaponEvolution(save, weaponId, evoId)); }}
                       onJumpToBounty={save.bountiesUnlocked ? bountyId => { setArmoryFocus(null); setHighlightBountyId(bountyId); open('bounties'); } : undefined}
                       defaultOpen={false} hideAutoNote={save.armory.length > 1} flat
@@ -1225,10 +1422,11 @@ const CampUpgradeCard: React.FC<{
 
 const CampArmoryTile: React.FC<{
   weapon: Weapon; slot: number; beltFull: boolean; isViewing: boolean; wLevel: number; unlockedEvoCount: number; matchedEvoCount: number; matchedTriggerEvoCount: number;
+  swapBadgeKind: 'active_bp' | 'lens' | 'saved_bp' | null;
   isSpotlightArmoryWeapon: boolean; animateEntry: boolean; delayMs: number; scrollRef: React.RefObject<ScrollView | null>;
   onPressTile: (weaponId: string, isFirst: boolean) => void;
   onToggleEquip: (weaponId: string) => void;
-}> = memo(function CampArmoryTile({ weapon: w, slot, beltFull, isViewing, wLevel, unlockedEvoCount, matchedEvoCount, matchedTriggerEvoCount, isSpotlightArmoryWeapon, animateEntry, delayMs, scrollRef, onPressTile, onToggleEquip }) {
+}> = memo(function CampArmoryTile({ weapon: w, slot, beltFull, isViewing, wLevel, unlockedEvoCount, matchedEvoCount, matchedTriggerEvoCount, swapBadgeKind, isSpotlightArmoryWeapon, animateEntry, delayMs, scrollRef, onPressTile, onToggleEquip }) {
   const textScale = useTextScale();
   const [tapCount, setTapCount] = useState(0);
   const equipped = slot >= 0;
@@ -1241,6 +1439,19 @@ const CampArmoryTile: React.FC<{
     <View style={[st.armoryItem, isViewing && (equipped ? st.armoryItemViewingEquipped : st.armoryItemViewing)]}>
       <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth} />
       {equipped && <View pointerEvents="none" style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}><Text style={[st.armoryEquippedBadgeText, { fontSize: scaleText(11, textScale) }]}>✓ {slot + 1}</Text></View>}
+      {swapBadgeKind === 'active_bp' ? (
+        <View pointerEvents="none" style={[st.tileSwapPip, st.tileBlueprintPip]} testID={`camp-armory-bp-pip-${w.id}`}>
+          <Icon name="lorc/trophy" size={9} color="#D97706" noShadow />
+        </View>
+      ) : swapBadgeKind === 'lens' ? (
+        <View pointerEvents="none" style={st.tileSwapPip} testID={`camp-armory-swap-pip-${w.id}`}>
+          <Icon name="delapouite/card-exchange" size={9} color="#0F766E" noShadow />
+        </View>
+      ) : swapBadgeKind === 'saved_bp' ? (
+        <View pointerEvents="none" style={[st.tileSwapPip, st.tileBlueprintSavedPip]} testID={`camp-armory-bp-saved-${w.id}`}>
+          <Icon name="lorc/trophy" size={8} color="#92400E" noShadow />
+        </View>
+      ) : null}
       <TouchableOpacity testID={`camp-armory-${w.id}`} onPress={handlePress} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect`} style={st.armoryInspectZone}>
         <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
         <Text style={[st.armoryName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{w.name}</Text>
@@ -1441,10 +1652,13 @@ const st = StyleSheet.create({
   slot: { ...CENTER, width: 44, height: 44, borderRadius: 10, borderWidth: 1.75, borderStyle: 'dashed', borderColor: PAPER.kraftDark, backgroundColor: 'rgba(54, 41, 32, 0.35)', position: 'relative' },
   slotFilled: { borderColor: PAPER.kraftRim, borderStyle: 'solid', borderBottomWidth: 3, backgroundColor: PAPER.cream, ...PAPER_SHADOW.sm },
   slotSelected: { borderColor: PAPER.gold, borderWidth: 3, backgroundColor: '#FFF9E4' },
+  slotSwapEligible: { borderColor: '#0F766E', borderWidth: 3, backgroundColor: '#CCFBF1' },
   slotLockedGhost: { backgroundColor: 'rgba(54, 41, 32, 0.45)', borderColor: PAPER.walnutBorder, gap: 1 },
   slotLockedGhostActive: { borderColor: PAPER.gold, backgroundColor: 'rgba(242, 199, 68, 0.2)' },
   slotLockedLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.kraftLight, letterSpacing: 0.2 },
   slotEvoDot: { ...CENTER, position: 'absolute', top: -4, right: -4, width: 15, height: 15, borderRadius: 7.5, backgroundColor: PAPER.lavenderBanner, borderWidth: 1.5, borderColor: INK },
+  slotSwapPip: { ...CENTER, position: 'absolute', bottom: -4, left: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: '#CCFBF1', borderWidth: 1.5, borderColor: '#0F766E' },
+  slotBlueprintPip: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   beltMetaRow: { ...ROW, justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
   slotEmpty: { color: PAPER.kraftLight, fontWeight: '900', fontSize: 18 },
   slotCount: { ...TABULAR, fontFamily: MONO_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 12 },
@@ -1508,6 +1722,9 @@ const st = StyleSheet.create({
   armoryItemViewingEquipped: { borderColor: PAPER.goldEdge, borderWidth: 2, borderRadius: 12 },
   armoryEquippedBadge: { position: 'absolute', top: -6, right: -4, backgroundColor: PAPER.teal, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 6, paddingVertical: 1, zIndex: 2 },
   armoryEquippedBadgeText: { ...TABULAR, fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  tileSwapPip: { ...CENTER, position: 'absolute', top: -5, left: -4, width: 16, height: 16, borderRadius: 8, backgroundColor: '#CCFBF1', borderWidth: 1.5, borderColor: '#0F766E', zIndex: 2 },
+  tileBlueprintPip: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
+  tileBlueprintSavedPip: { backgroundColor: '#FFFBEB', borderColor: '#F59E0B', borderStyle: 'dashed' },
   armoryViewingDot: { position: 'absolute', top: 6, left: 6, width: 7, height: 7, borderRadius: 3.5, backgroundColor: PAPER.teal },
   armoryName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 11.5, color: INK, textAlign: 'center', width: '100%', flexShrink: 1 },
   tileMetaRow: { ...ROW, justifyContent: 'center', gap: 4 },

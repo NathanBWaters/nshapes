@@ -60,6 +60,8 @@ export const WATCHED_ENGINE_FILES: readonly WatchedEngineFile[] = [
   { path: 'src/adventure/engine/surge.ts', scope: 'global' },
   { path: 'src/adventure/rules/engine.ts', scope: 'global' },
   { path: 'src/adventure/loadout.ts', scope: 'global' },
+  { path: 'src/adventure/swaps/catalog.ts', scope: 'global' },
+  { path: 'src/adventure/swaps/resolve.ts', scope: 'global' },
   { path: 'src/adventure/weaponLevels.ts', scope: 'global' },
   { path: 'src/adventure/data/rules.ts', scope: 'global' },
   { path: 'src/adventure/data/parry.ts', scope: 'global' },

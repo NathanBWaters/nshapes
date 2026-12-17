@@ -7,6 +7,7 @@ import type { PlayerStats, Weapon } from '@/types';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import type {
   AdventureSave,
+  AppliedWeaponSwap,
   FeatureFlag,
   LevelDef,
   PassiveId,
@@ -22,7 +23,13 @@ import { UPGRADES } from './data/upgrades';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { charmWeapons, getArmoryWeapon } from './data/armory';
 import { evolutionsForWeapon } from './data/evolutions';
-import { SLOT_4_UNLOCK_LEVEL_ID, SLOT_5_UNLOCK_LEVEL_ID } from './data/features';
+import {
+  LENS_SLOT_2_UNLOCK_LEVEL_ID,
+  SLOT_4_UNLOCK_LEVEL_ID,
+  SLOT_5_UNLOCK_LEVEL_ID,
+} from './data/features';
+import { getSwapLens } from './swaps/catalog';
+import { appliedSwapFromLens, isSwapSpecEligibleForWeapon, normalizeSwapList } from './swaps/resolve';
 import {
   SYNERGY_ATTR_IDS,
   SYNERGY_ATTR_META,
@@ -42,6 +49,84 @@ export const BASE_CHARM_SLOTS = 3;
 export const MAX_CHARM_SLOTS = 6;
 export const SLOT_4_UNLOCK_LEVEL = SLOT_4_UNLOCK_LEVEL_ID;
 export const SLOT_5_UNLOCK_LEVEL = SLOT_5_UNLOCK_LEVEL_ID;
+export const LENS_SLOT_2_UNLOCK_LEVEL = LENS_SLOT_2_UNLOCK_LEVEL_ID;
+
+/** Number of Adventure Swap Lens Belt Slots unlocked: 0 before 3-1, 1 after 3-1, 2 after 3-10 Boss clear. */
+export const swapLensSlotsOf = (
+  save: Pick<AdventureSave, 'swapsUnlocked' | 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
+): number => {
+  if (!save.swapsUnlocked) return 0;
+  return hasClearedLevel(save, LENS_SLOT_2_UNLOCK_LEVEL) ? 2 : 1;
+};
+
+/** Look up the Swap Lens currently socketed onto `weaponId`, if any. */
+export const equippedLensForWeapon = (
+  save: Pick<AdventureSave, 'equippedSwapLenses'>,
+  weaponId: string
+): { lensId: string; weaponId: string; evoId?: string } | null => {
+  for (const [lensId, binding] of Object.entries(save.equippedSwapLenses ?? {})) {
+    if (binding && binding.weaponId === weaponId) {
+      return { lensId, weaponId: binding.weaponId, ...(binding.evoId ? { evoId: binding.evoId } : {}) };
+    }
+  }
+  return null;
+};
+
+/**
+ * Derive the active `AppliedWeaponSwap[]` for an Adventure Mode fight from:
+ *  1) Active Summit Trophy Blueprint (cap 1, does NOT consume a Lens Belt Slot, requires weapon owned & equipped),
+ *  2) Socketed Swap Lenses (up to `swapLensSlotsOf(save)`, singleton per lensId, unique weaponId,
+ *     mutually exclusive with active Blueprint on the SAME weapon).
+ */
+export const resolveAdventureWeaponSwaps = (
+  save: AdventureSave,
+  equippedCharmIds?: readonly string[],
+  builds?: ReturnType<typeof weaponBuilds>
+): AppliedWeaponSwap[] => {
+  const activeBelt = equippedCharmIds ?? fightCharms(save);
+  const beltSet = new Set(activeBelt);
+  const ownedArmory = new Set(save.armory ?? []);
+  const out: AppliedWeaponSwap[] = [];
+  let blueprintWeaponId: string | null = null;
+
+  // 1) Active Summit Trophy Blueprint (max 1)
+  if (save.activeBlueprintId) {
+    const bp = (save.summitBlueprints ?? []).find(b => b.id === save.activeBlueprintId);
+    if (bp && ownedArmory.has(bp.weaponId) && beltSet.has(bp.weaponId)) {
+      blueprintWeaponId = bp.weaponId;
+      for (const s of bp.swaps ?? []) {
+        if (s.weaponId !== bp.weaponId) continue;
+        out.push({ ...s, source: 'blueprint' });
+      }
+    }
+  }
+
+  // 2) Socketed Adventure Swap Lenses (1 slot after 3-1, 2 slots after 3-10)
+  const maxSlots = swapLensSlotsOf(save);
+  if (maxSlots > 0) {
+    const ownedLenses = new Set(save.unlockedSwapLenses ?? []);
+    const usedWeapons = new Set<string>(blueprintWeaponId ? [blueprintWeaponId] : []);
+    let slotsUsed = 0;
+    const resolvedBuilds = builds ?? weaponBuilds(save);
+    for (const [lensId, binding] of Object.entries(save.equippedSwapLenses ?? {})) {
+      if (slotsUsed >= maxSlots) break;
+      if (!binding || !ownedLenses.has(lensId)) continue;
+      if (!beltSet.has(binding.weaponId) || !ownedArmory.has(binding.weaponId)) continue;
+      if (usedWeapons.has(binding.weaponId)) continue;
+      const lens = getSwapLens(lensId);
+      if (!lens) continue;
+      const evoId = binding.evoId ?? save.equippedEvolutions?.[binding.weaponId];
+      if (!isSwapSpecEligibleForWeapon(binding.weaponId, lens.payload, { evoId, builds: resolvedBuilds })) {
+        continue;
+      }
+      out.push(appliedSwapFromLens(lens, binding.weaponId, evoId));
+      usedWeapons.add(binding.weaponId);
+      slotsUsed += 1;
+    }
+  }
+
+  return out;
+};
 
 /** True when a save has cleared `levelId` (via `clearedLevels` or legacy `stars >= 1`). */
 const hasClearedLevel = (
@@ -119,6 +204,9 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
     (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
     hasClearedLevel(save, SLOT_4_UNLOCK_LEVEL);
   if (!bare && hasUnlockedEvos) set.add('evolutions');
+
+  // Weapon Swaps switch on after clearing 3-1 (`swapsUnlocked`) or when bringing an active Summit Trophy Blueprint
+  if (!bare && (save.swapsUnlocked || Boolean(save.activeBlueprintId))) set.add('swaps');
   return set;
 };
 
@@ -172,6 +260,8 @@ export interface Loadout {
   unlockedWeaponEvolutions: string[];
   /** Workshop Evolution Lab tier (lowers evolution charge & power-up step requirements) */
   evolutionLabTier: number;
+  /** Active Weapon Swaps resolved for this fight (Lenses, Summit Blueprint, or Summit Forge overrides) */
+  weaponSwaps?: readonly AppliedWeaponSwap[];
 }
 
 export interface LoadoutOptions {
@@ -181,6 +271,8 @@ export interface LoadoutOptions {
   weaponBuilds?: ReturnType<typeof weaponBuilds>;
   /** Lab-only override: strip fighter passives without disabling Parry/Surge/Rainbow/Purity */
   disablePassives?: boolean;
+  /** Explicit Weapon Swaps override (e.g. Starfall Summit Forge swaps or combat tests) */
+  weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
 }
 
 /** Resolve unlocked evolution IDs belonging to one weapon (canonical `<weaponId>:<slug>` format). */
@@ -208,12 +300,21 @@ export const startingLoadout = (
   const builds = opts?.weaponBuilds ?? weaponBuilds(save);
   const effectiveCharmSlots = Math.max(1, charmSlotsOf(save));
   const equippedCharmIds = fightCharms(save, opts?.uncappedCharms);
+  const activeCharmIds = opts?.uncappedCharms ? equippedCharmIds : equippedCharmIds.slice(0, effectiveCharmSlots);
+  const resolvedWeaponSwaps: readonly AppliedWeaponSwap[] = !gear
+    ? []
+    : opts?.weaponSwaps !== undefined
+      ? normalizeSwapList(opts.weaponSwaps)
+      : features.has('swaps')
+        ? resolveAdventureWeaponSwaps(save, activeCharmIds, builds)
+        : [];
   const weapons: Weapon[] = gear
-    ? charmWeapons(opts?.uncappedCharms ? equippedCharmIds : equippedCharmIds.slice(0, effectiveCharmSlots), builds)
+    ? charmWeapons(activeCharmIds, builds, resolvedWeaponSwaps)
     : [];
   const modifiers = modifiersOf({
     weapons,
     weaponEvolutions: [],
+    weaponSwaps: resolvedWeaponSwaps,
   });
 
   // Time gains are exactly the seconds the weapons say (Free Play adds them to a 10s base)
@@ -272,6 +373,7 @@ export const startingLoadout = (
     equippedEvolutions,
     unlockedWeaponEvolutions,
     evolutionLabTier,
+    ...(resolvedWeaponSwaps.length > 0 ? { weaponSwaps: resolvedWeaponSwaps } : {}),
   };
 };
 

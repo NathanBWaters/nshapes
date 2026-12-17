@@ -9,7 +9,7 @@
  * read through `mods(d)` like any other source.
  */
 import type { AttributeName, Card, PlayerStats, Weapon } from '@/types';
-import { getArmoryWeapon } from '../data/armory';
+import { getArmoryWeapon, getSwappedArmoryWeapon } from '../data/armory';
 import { HINTED_SET_MS, WEAPON_GROWTH, growthKey, growthStatBonus, type GrowthDef } from '../data/weaponGrowth';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import type { TrickKind, WeaponTriggerKind } from '../rules/types';
@@ -147,7 +147,7 @@ const rebuild = (d: Draft, weaponId: string) => {
   const chances = { ...d.baseChances };
   d.weapons = d.weapons.map(old => {
     if (old.id !== weaponId) return old;
-    const next = getArmoryWeapon(weaponId, d.weaponBuilds, grown);
+    const next = getSwappedArmoryWeapon(weaponId, d.weaponBuilds, grown, d.weaponSwaps);
     if (!next) return old;
     for (const [k, v] of Object.entries(next.effects)) {
       const before = (old.effects as Record<string, unknown>)[k];

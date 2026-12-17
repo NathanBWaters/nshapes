@@ -1,4 +1,4 @@
-/** Declarative Spotlight Coach Catalog — single source of truth for all 43 guided walkthroughs. */
+/** Declarative Spotlight Coach Catalog — single source of truth for all 45 guided walkthroughs. */
 import type { IconName } from '@/components/Icon';
 import type {
   Cutout, SpotlightCategory, SpotlightMode, SpotlightStepSpec, SpotlightTourId, SpotlightTourSpec,
@@ -101,6 +101,10 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   combat('combat_evolution_ignited', 97, 'Evolution Awakened!', 'Explains what happens when a Weapon Evolution ignites on the belt.',
     step('evo-live', 'combat:weapon-evolved', 'EVOLVED!', 'lorc/crystal-shine', 'Weapon Evolution Awakened!',
       'Your weapon evolved! Its supercharged power is live and every match hits way harder — keep matching!', { ctaLabel: 'Let’s go!', cutout: { shape: 'rounded', padding: 8, radius: 12 } })),
+  combat('combat_swap_triggered', 94, 'Swap Trigger Fired!', 'Celebrates the first time a Swapped weapon trigger fires deterministically in battle.',
+    step('swap-fired', 'combat:weapon-swapped', 'SWAP TRIGGER!', 'lorc/spectacle-lenses', 'Swap Trigger Fired!',
+      'Your Swapped weapon just fired right on cue — zero luck! Beat World 3–5 Bosses & ★★★ challenges to collect all 12 Swap Lenses!',
+      { ctaLabel: 'Awesome!', cutout: { shape: 'rounded', padding: 8, radius: 12 }, allowFloatingFallback: true })),
   combat('combat_hints', 80, 'Hint Lightbulb', 'Shows where to tap for a Hint that highlights a full 3-card match.',
     step('hint-btn', 'combat:hint-btn', 'NEED A HAND?', 'lorc/light-bulb', 'Stuck? Tap the Hint Lightbulb!',
       'Stuck on the board? Tap this lightbulb anytime to highlight a full 3-card match!', { mood: 'curious', ctaLabel: 'Good to know!', cutout: PILL })),
@@ -154,6 +158,23 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   adv('adv_armory_evolutions', 94, 'Arming Weapon Evolutions', 'Shows where unlocked Weapon Evolutions live in the Armory and how to arm them.',
     step('evolutions', 'armory:evolutions', 'EVOLUTIONS', 'lorc/crystal-shine', 'Arm Your Evolutions!',
       'Unlocked Evolutions live here! Tap one to arm it, then finish its mid-fight mini-goal to awaken it!')),
+  adv('adv_swap_lenses_intro', 97, 'How to Socket Swap Lenses', 'Hands-on World 3 walkthrough showing how Swap Lenses replace a rule cleanly and snap onto a belt weapon.', [
+    step('armory-tray', 'armory:lens-tray', 'SWAP LENSES', 'lorc/spectacle-lenses', 'Meet Swap Lenses!',
+      'Each Lens replaces one rule on a weapon — clean, zero bloat, and 100% free to move anytime!',
+      { ctaLabel: 'Try it!', cutout: R14, optional: true }),
+    step('preview-tray', 'preview:lens-tray', 'SWAP LENSES', 'lorc/spectacle-lenses', 'Meet Swap Lenses!',
+      'Each Lens replaces one rule on a weapon — clean, zero bloat, and 100% free to move anytime!',
+      { ctaLabel: 'Try it!', cutout: R14, optional: true }),
+    step('pick-cadence', 'lens-card:cadence-3rd', 'TRY IT!', 'delapouite/metronome', 'Tap Cadence Lens!',
+      'Tap Cadence Lens to highlight compatible weapons on your belt — it turns random chance into every 3rd match!',
+      { mood: 'streak', interaction: 'tap-target', cutout: R12 }),
+    step('socket-weapon', 'belt-slot:first-swap-eligible', 'SNAP IT ON!', 'delapouite/card-exchange', 'Snap It Onto Your Weapon!',
+      'Tap this highlighted weapon to socket Cadence Lens — zero randomness, fires right on cue!',
+      { mood: 'anticipation', interaction: 'tap-target', cutout: { shape: 'rounded', padding: 8, radius: 14 }, optional: true }),
+    step('diff-praise', 'weapon-swap-diff', 'CLEAN SWAP!', 'delapouite/sparkles', 'Look at That Clean Swap!',
+      'Test it on the Training Dummy or take it straight into 3-2 Sabotage! — guaranteed triggers beat Jammer-Zix’s weapon-jamming trick!',
+      { ctaLabel: 'Let’s go!', cutout: R12, optional: true, allowFloatingFallback: true }),
+  ]),
   adv('adv_weapon_filters', 93, 'Effects & Evolution Triggers Filters', 'Explains switching between Effects (what weapons do) and Evolution Triggers (what wakes evolutions up) to build matching trigger combos.',
     step('weapon-filters', 'loadout:weapon-filters', 'WEAPON FILTERS', 'lorc/archery-target', 'Two Ways to Filter Weapons',
       'Switch between Effects (what weapons do) and Evolution Triggers (what wakes evolutions up) to stack matching triggers!',

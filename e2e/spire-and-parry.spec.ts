@@ -281,11 +281,28 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await assertAllTextVisible(page, 'Summit Post-Battle Results (375x667)');
     await maybeShot(page, '09-spire-rewards-375');
 
-    // 6. Step onto Weapon Draft page, pick a weapon & return to Map on Row 1!
+    // 6. Step onto Weapon Draft page, pick a weapon, step cleanly through Swap Forge if unlocked, & return to Map on Row 1!
     await page.getByTestId('spire-reward-next-stage').click();
     await expect(page.getByTestId('spire-weapon-draft')).toBeVisible();
     await page.getByTestId('spire-draft-pick-0').click();
-    await page.getByTestId('spire-reward-continue').click();
+    const continueBtn = page.getByTestId('spire-reward-continue');
+    const nextStageBtn = page.getByTestId('spire-reward-next-stage');
+    if (await nextStageBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await nextStageBtn.click();
+    }
+    const swapForge = page.getByTestId('spire-swap-forge');
+    if (await swapForge.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await expect(swapForge).toBeVisible();
+      const firstPick = page.getByTestId('spire-swap-pick-0');
+      if (await firstPick.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await firstPick.click();
+      } else {
+        await page.getByTestId('spire-swap-skip').click();
+      }
+      await page.waitForTimeout(250);
+    }
+    await expect(continueBtn).toBeVisible({ timeout: 10000 });
+    await continueBtn.click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(350);
     await assertAllTextVisible(page, 'Summit Map Floor 2 (375x667)');

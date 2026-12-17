@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Icon from '@/components/Icon';
 import { PaperRibbon, PaperTextureLayer } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
@@ -141,6 +142,7 @@ const SpireBeltBar: React.FC<Props> = ({
           const sellPrice = spireWeaponSellValue(w.id, lv);
           const isInspected = inspected?.id === w.id;
           const isCopiedTarget = understudyIdx > 0 && i === understudyIdx - 1;
+          const isSwapped = Boolean(run.weaponSwaps?.[w.id]);
           return (
             <SpireStatPop key={`${w.id}-${i}`} value={`${w.id}-${i}`}>
               <View
@@ -165,6 +167,16 @@ const SpireBeltBar: React.FC<Props> = ({
                     }}
                   />
                 </View>
+
+                {isSwapped && (
+                  <View
+                    style={st.swapPip}
+                    testID={`${testIDPrefix}-swapped-${w.id}`}
+                    accessibilityLabel={`${w.name} has a forged Weapon Swap`}
+                  >
+                    <Icon name="delapouite/card-exchange" size={11} color={COLORS.canvasWhite} noShadow />
+                  </View>
+                )}
 
                 {isCopiedTarget && (
                   <View style={st.copiedPill} testID={`${testIDPrefix}-copied-target`}>
@@ -258,6 +270,7 @@ const SpireBeltBar: React.FC<Props> = ({
             evolutionUnlockContext="summit"
             showEvolutionsWhenClosed
             equippedEvolutionId={equippedEvos[inspected.id]}
+            activeSwap={run.weaponSwaps?.[inspected.id]}
             beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}
             evolutionLabTier={labTier}
             onSelectEvolution={onSelectEvolution}
@@ -316,6 +329,17 @@ const st = StyleSheet.create({
     position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F3E8D3',
     borderWidth: 1.2, borderBottomWidth: 2.2, borderColor: '#D4C1A0', borderBottomColor: '#BDA37C',
     borderRadius: 10, paddingHorizontal: 6, paddingVertical: 5, overflow: 'hidden',
+  },
+  swapPip: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#0F766E',
+    borderWidth: 1.5,
+    borderColor: COLORS.canvasWhite,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   rowFocused: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.goldEdge, backgroundColor: '#FFF3C2' },
   rowCopiedTarget: { borderWidth: 1.5, borderColor: PAPER.goldDark, backgroundColor: '#FAF1D6' },

@@ -1,6 +1,6 @@
 /**
  * Unlock reveal — full-screen milestone presentation for fighters, weapons,
- * per-weapon evolutions, boss belt slots, batched weapon level-ups, and cosmetics.
+ * per-weapon evolutions, boss belt slots, swap lenses, batched weapon level-ups, and cosmetics.
  */
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -49,6 +49,7 @@ import { LEVELS, getLevel, isPathHidden } from '../data/levels';
 import { levelFoe } from '../data/foes';
 import { isFighterTrial } from '../data/rewards';
 import { MECHANICS, getMechanic } from '../data/mechanics';
+import { STARTER_SWAP_LENS_ID, getSwapLens } from '../swaps/catalog';
 import { evolutionsMechanicId } from '../lessons';
 import { companionVoice } from '../coach';
 import CompanionBubble from './CompanionBubble';
@@ -69,7 +70,13 @@ export const groupUnlockSteps = (unlocks: readonly Unlock[]): RevealStep[] => {
   const steps: RevealStep[] = [];
   let levelUpStep: Extract<RevealStep, { kind: 'weapon_level_ups' }> | null = null;
   let cosmeticStep: Extract<RevealStep, { kind: 'cosmetics' }> | null = null;
-  for (const u of orderUnlocks(unlocks)) {
+  const ordered = orderUnlocks(unlocks);
+  // Beat 0 (3-1 clear) introduces both Swap Lenses (1 slot) and starter Cadence Lens in one dramatic flip.
+  const hasSwapsFeatureUnlock = ordered.some(u => u.kind === 'feature' && u.feature === 'swaps');
+  for (const u of ordered) {
+    if (hasSwapsFeatureUnlock && u.kind === 'swap_lens' && u.id === STARTER_SWAP_LENS_ID && u.firstLens) {
+      continue;
+    }
     if (u.kind === 'weapon' && u.level !== undefined) {
       if (!levelUpStep) steps.push((levelUpStep = { kind: 'weapon_level_ups', items: [], stars: [] }));
       if (!levelUpStep.stars.includes(u.star)) levelUpStep.stars.push(u.star);
@@ -171,6 +178,63 @@ const SlotExpansionStrip: React.FC<{ slotNumber: 4 | 5; save: AdventureSave; red
         return (
           <View key={idx} style={st.slotBox}>
             {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={30} /> : <Text style={st.slotIdxText}>{idx + 1}</Text>}
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+/** Animated 1 -> 2 Swap Lens belt expansion strip for World 3 Boss (3-10) milestone. */
+const LensSlotExpansionStrip: React.FC<{
+  slotNumber: 2;
+  save: AdventureSave;
+  reduced: boolean;
+}> = ({ slotNumber, save, reduced }) => {
+  const newSlotScale = useSharedValue(reduced ? 1 : 0.45);
+  useEffect(() => {
+    if (reduced) {
+      newSlotScale.value = 1;
+      return;
+    }
+    newSlotScale.value = withDelay(
+      MS.feedback,
+      withSequence(
+        withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.pop }),
+        withSpring(1, SPRING.lively)
+      )
+    );
+    return () => cancelAnimation(newSlotScale);
+  }, [slotNumber, reduced, newSlotScale]);
+
+  const newSlotStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: newSlotScale.value }],
+  }));
+
+  const equippedLensIds = Object.keys(save.equippedSwapLenses ?? {});
+
+  return (
+    <View style={st.slotStrip} testID={`unlock-lens-slot-strip-${slotNumber}`}>
+      {Array.from({ length: slotNumber }).map((_, idx) => {
+        const isNew = idx === slotNumber - 1;
+        const lensId = equippedLensIds[idx];
+        const lens = lensId ? getSwapLens(lensId) : undefined;
+        if (isNew) {
+          return (
+            <Animated.View key={idx} style={[st.slotBox, st.lensSlotBoxNew, newSlotStyle]}>
+              <Icon name="lorc/spectacle-lenses" size={17} color="#CCFBF1" noShadow />
+              <Text style={st.lensSlotNewTag}>SLOT 2!</Text>
+            </Animated.View>
+          );
+        }
+        return (
+          <View key={idx} style={[st.slotBox, st.lensSlotBox]}>
+            <Icon
+              name={lens?.icon ?? 'lorc/spectacle-lenses'}
+              size={22}
+              color={lens ? '#0F766E' : '#7A644E'}
+              noShadow
+            />
           </View>
         );
       })}
@@ -312,6 +376,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const evo = u?.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
   const evoWeapon = evo ? getArmoryWeapon(evo.weaponId, builds) ?? null : null;
   const slotUnlock = u?.kind === 'weapon_slot' ? u : null;
+  const lensSlotUnlock = u?.kind === 'lens_slot' ? u : null;
+  const swapLensUnlock = u?.kind === 'swap_lens' ? u : null;
+  const swapLens = swapLensUnlock ? (getSwapLens(swapLensUnlock.id) ?? null) : null;
+  const starterLens = getSwapLens(STARTER_SWAP_LENS_ID) ?? null;
   const feature = u?.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
   const path = u?.kind === 'path' ? getLevel(u.levelId) : null;
 
@@ -322,7 +390,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const resolvedFinalLabel = finalExitLabel ?? (mapAndCampOpen ? 'Go to Map' : 'Continue');
   const isFirstBattleReveal = unlocks.some(item => item.kind === 'weapon' && item.firstWeapon);
   const showClaimAll = steps.length > 1 && !exiting && !isFirstBattleReveal;
-  const openFeature = feature?.open && isFinalStep && onOpenFeature ? feature.open : null;
+  const openFeature = feature?.open && isFinalStep && (onOpenFeature || (feature.id === 'swaps' && onOpenArmory)) ? feature.open : null;
   const featureCtaLabel = feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
   const mysteryTease = u?.kind === 'weapon' && !mapAndCampOpen ? 'A new weapon for your belt!' : display?.tease;
   const evoLifecycle = evo ? resolveEvolutionLifecycle(evo) : null;
@@ -337,7 +405,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     soundPlayed.current = true;
     if (u?.kind === 'weapon') band.audition(u.id);
     else if (u?.kind === 'evolution') band.auditionEvolution(u.id);
-    else sfx('unlock');
+    else if (u?.kind === 'swap_lens' || u?.kind === 'lens_slot' || (u?.kind === 'feature' && u.feature === 'swaps')) {
+      sfx('unlock');
+      if (typeof band?.cue === 'function') band.cue('charged');
+    } else sfx('unlock');
   };
   const onSwapVisible = () => { setRevealed(true); revealing.current = false; };
   const reveal = () => {
@@ -439,7 +510,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     : cosmeticsStep ? formatBatchSourceLabel(cosmeticsStep.stars).toUpperCase()
       : path ? 'SECRET'
         : slotUnlock ? `BOSS MILESTONE · ${slotUnlock.levelId}`
-          : (u?.star ?? 0) <= 0 ? 'BOUNTY REWARD' : (u?.star ?? 0) >= 2 ? 'CHALLENGE REWARD' : 'CLEAR REWARD';
+          : lensSlotUnlock ? `BOSS MILESTONE · ${lensSlotUnlock.levelId}`
+            : (u?.star ?? 0) <= 0 ? 'BOUNTY REWARD' : (u?.star ?? 0) >= 2 ? 'CHALLENGE REWARD' : 'CLEAR REWARD';
 
   const stepHeadline = levelUpStep
     ? levelUpStep.items.length === 1
@@ -479,23 +551,34 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               : { label: evoAlreadyEquipped ? equippedContinue : continueLabel, onPress: confirmAdvance() }
           : slotUnlock && isFinalStep && onOpenArmory
             ? { label: `Equip a ${slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon`, onPress: confirmNav(onOpenArmory), secondary: { label: resolvedFinalLabel, testID: 'unlock-later' } }
-            : feature && openFeature
-              ? { label: featureCtaLabel ?? continueLabel, onPress: confirmNav(() => onOpenFeature?.(feature.id)), secondary: feature.id !== 'workshop' ? { label: resolvedFinalLabel, testID: 'unlock-later' } : undefined }
-              : path && isFinalStep && onShowPath
-                ? { label: 'Show me on the map', onPress: confirmNav(() => onShowPath(path.id)) }
-                : { label: continueLabel, onPress: confirmAdvance() };
+            : lensSlotUnlock && isFinalStep && onOpenArmory
+              ? { label: 'Equip a 2nd Lens', onPress: confirmNav(onOpenArmory), secondary: { label: resolvedFinalLabel, testID: 'unlock-later' } }
+              : swapLensUnlock && isFinalStep && onOpenArmory
+                ? { label: 'Try Lens in Armory', onPress: confirmNav(onOpenArmory), secondary: { label: resolvedFinalLabel, testID: 'unlock-later' } }
+                : feature && openFeature
+                  ? { label: featureCtaLabel ?? continueLabel, onPress: confirmNav(() => (onOpenFeature ? onOpenFeature(feature.id) : onOpenArmory?.())), secondary: feature.id !== 'workshop' ? { label: resolvedFinalLabel, testID: 'unlock-later' } : undefined }
+                  : path && isFinalStep && onShowPath
+                    ? { label: 'Show me on the map', onPress: confirmNav(() => onShowPath(path.id)) }
+                    : { label: continueLabel, onPress: confirmAdvance() };
 
   const quoteSpeaker = fighter ? fighter.name : save.selectedFighter;
   const cheer = companionVoice(save.selectedFighter).cheer;
   const quoteText = fighter ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
     : slotUnlock ? `${cheer} ${slotUnlock.slotNumber === 4 ? '4th weapon slot unlocked — pair up a new weapon combo!' : '5th weapon slot unlocked — build a huge 5-weapon combo!'}`
-      : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-        : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! It stays on your belt forever and fires on its own.`
-          : `${cheer} Look what we won!`;
+      : lensSlotUnlock ? `${cheer} 2nd Swap Lens slot unlocked — combine two Lenses on your belt!`
+        : swapLens ? `${cheer} We won ${swapLens.name}! Snap it onto a weapon for free!`
+          : feature?.id === 'swaps' ? `${cheer} Swap Lenses unlocked — plus our starter Cadence Lens!`
+            : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
+              : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! It stays on your belt forever and fires on its own.`
+                : `${cheer} Look what we won!`;
 
   const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
   const mysterySize = isShortLandscape ? 104 : isCompactPortrait ? 136 : 168;
-  const dedicatedSource = slotUnlock ? NB3_UNLOCK_ICONS.weapon_slot : feature ? NB3_UNLOCK_ICONS[feature.id] : undefined;
+  const dedicatedSource = slotUnlock
+    ? NB3_UNLOCK_ICONS.weapon_slot
+    : feature && feature.id in NB3_UNLOCK_ICONS
+      ? NB3_UNLOCK_ICONS[feature.id as keyof typeof NB3_UNLOCK_ICONS]
+      : undefined;
 
   return (
     <MotionModal visible interactive={!exiting} transparent onRequestClose={() => (revealed ? advance() : reveal())}>
@@ -606,10 +689,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           </View>
                         ) : path ? (
                           <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 98 : isCompactPortrait ? 140 : 180} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
+                        ) : swapLens ? (
+                          <View style={st.lensHeroWrap} testID="unlock-revealed-swap-lens">
+                            <Icon name={swapLens.icon} size={isShortLandscape ? 58 : isCompactPortrait ? 78 : 96} color={swapLens.accent} noShadow />
+                          </View>
                         ) : dedicatedSource ? (
                           <Nb3Image testID="unlock-revealed-feature" source={dedicatedSource} resizeMode="contain" style={{ width: stickerSize, height: stickerSize }} />
                         ) : (
-                          <Icon name={icon} size={stickerSize} color={INK} noShadow />
+                          <Icon name={icon} size={isShortLandscape ? 66 : isCompactPortrait ? 86 : 108} color={feature?.id === 'swaps' || lensSlotUnlock ? '#0F766E' : INK} noShadow />
                         )}
                       </Animated.View>
                     ) : (
@@ -652,7 +739,19 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         </View>
                       </View>
                       <View style={st.programDivider} />
-                      <Text style={[st.cardTitle, { fontSize: scaleText(11, textScale) }]}>{path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}</Text>
+                      <Text style={[st.cardTitle, { fontSize: scaleText(11, textScale) }]}>
+                        {path
+                          ? 'What is it?'
+                          : slotUnlock
+                            ? 'Belt expansion'
+                            : lensSlotUnlock
+                              ? 'Lens belt expansion'
+                              : swapLens
+                                ? 'Clean rule swap'
+                                : feature?.id === 'swaps'
+                                  ? '1 Belt Lens Slot + Starter Lens'
+                                  : 'How it works'}
+                      </Text>
 
                       {path && (
                         <>
@@ -674,6 +773,34 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                             {slotUnlock.slotNumber === 4 ? 'Defeat the World 2 Boss next to unlock your 5th weapon slot.' : 'An optional 6th weapon slot is also available in the Camp Workshop.'}
                           </Text>
                         </>
+                      )}
+
+                      {lensSlotUnlock && (
+                        <View style={{ gap: 10 }} testID="unlock-lens-slot-card">
+                          <LensSlotExpansionStrip slotNumber={lensSlotUnlock.slotNumber} save={save} reduced={reduced} />
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
+                            Equip 2 Swap Lenses across your Weapon Belt at the same time — pair custom triggers, faster evolutions, and trait bridges!
+                          </Text>
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>
+                            Tip: Winning a Starfall Summit climb also lets you activate 1 Trophy Blueprint without using a Lens slot!
+                          </Text>
+                        </View>
+                      )}
+
+                      {swapLens && (
+                        <View style={{ gap: 10 }} testID="unlock-swap-lens-card">
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{swapLens.summary}</Text>
+                          <View style={st.lensDiffBox} testID="unlock-swap-lens-diff">
+                            <View style={st.lensBeforePill}>
+                              <Text style={st.lensBeforePillText}>{swapLens.exampleBefore}</Text>
+                            </View>
+                            <Text style={st.lensArrowText}>→</Text>
+                            <View style={st.lensAfterPill}>
+                              <Text style={st.lensAfterPillText}>{swapLens.exampleAfter}</Text>
+                            </View>
+                          </View>
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{swapLens.compatibleHint} 100% free to move anytime!</Text>
+                        </View>
                       )}
 
                       {fighter && (trial ? (
@@ -806,7 +933,41 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         </>
                       )}
 
-                      {feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{p}</Text>)}
+                      {feature?.id === 'swaps' ? (
+                        <View style={{ gap: 10 }} testID="unlock-swaps-beat0">
+                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
+                            Swap Lenses replace one rule on a weapon — zero clutter, 100% free to move anytime in Armory or Level Preview!
+                          </Text>
+                          {starterLens && (
+                            <View style={st.starterLensCard} testID="unlock-starter-lens">
+                              <View style={st.starterLensHead}>
+                                <View style={st.starterLensIcon}>
+                                  <Icon name={starterLens.icon} size={18} color="#0F766E" noShadow />
+                                </View>
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                  <Text style={st.starterLensEyebrow}>STARTER LENS INCLUDED</Text>
+                                  <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>{starterLens.name}</Text>
+                                </View>
+                              </View>
+                              <View style={st.lensDiffBox}>
+                                <View style={st.lensBeforePill}>
+                                  <Text style={st.lensBeforePillText}>20% chance per match</Text>
+                                </View>
+                                <Text style={st.lensArrowText}>→</Text>
+                                <View style={st.lensAfterPill}>
+                                  <Text style={st.lensAfterPillText}>Every 3rd match</Text>
+                                </View>
+                              </View>
+                              <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>Zero randomness — fires right on cue! Great for beating 3-2 Jammer-Zix.</Text>
+                            </View>
+                          )}
+                          <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>
+                            Collect all 12 Lenses across Worlds 3–5 (beat World 3 Boss 3-10 for a 2nd Belt Lens Slot!).
+                          </Text>
+                        </View>
+                      ) : (
+                        feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{p}</Text>)
+                      )}
                       {feature?.id === 'coins' && (
                         <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800', fontSize: scaleText(13.5, textScale) }]}>You already have {formatCoins(save.coins)} coins from your Stars!</Text>
                       )}
@@ -889,6 +1050,7 @@ const st = StyleSheet.create({
   heroPawShadow: { position: 'absolute', bottom: 6, width: 108, height: 15, borderRadius: 54, backgroundColor: 'rgba(84, 52, 8, 0.42)' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoMedallion: { position: 'absolute', right: -12, bottom: -10, width: 40, height: 40, borderRadius: 20, backgroundColor: '#4C1D95', borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  lensHeroWrap: { alignItems: 'center', justifyContent: 'center' },
   tease: { fontFamily: BODY_FONT, color: '#EFE4CE', fontSize: 15.5, fontWeight: '700', textAlign: 'center' },
   detailHost: { alignSelf: 'stretch', alignItems: 'center' },
   nameRibbonWrap: { alignSelf: 'stretch', alignItems: 'center', marginTop: -8 },
@@ -928,6 +1090,56 @@ const st = StyleSheet.create({
   slotBoxNew: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge, borderWidth: 2.5, gap: 1 },
   slotIdxText: { color: '#7A644E', fontSize: 14, fontWeight: '900' },
   slotNewTag: { color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
+  lensSlotBox: { borderColor: '#5EEAD4', backgroundColor: '#E6FAF7' },
+  lensSlotBoxNew: { backgroundColor: '#0F766E', borderColor: '#065F46', borderWidth: 2.5, gap: 1 },
+  lensSlotNewTag: { color: '#CCFBF1', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
+  starterLensCard: {
+    borderTopWidth: 1,
+    borderTopColor: '#A7DFD7',
+    paddingTop: 10,
+    gap: 8,
+  },
+  starterLensHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  starterLensIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  starterLensEyebrow: { fontFamily: DISPLAY_FONT, color: '#0F766E', fontSize: 11, fontWeight: '900', letterSpacing: 1.2 },
+  lensDiffBox: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  lensBeforePill: {
+    backgroundColor: '#FEE2E2',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
+  lensBeforePillText: {
+    fontFamily: BODY_FONT,
+    color: '#991B1B',
+    fontSize: 13,
+    fontWeight: '700',
+    textDecorationLine: 'line-through',
+    flexShrink: 1,
+  },
+  lensArrowText: { color: PAPER.ink, fontSize: 14, fontWeight: '900' },
+  lensAfterPill: {
+    backgroundColor: '#CCFBF1',
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 1,
+  },
+  lensAfterPillText: { fontFamily: BODY_FONT, color: '#065F46', fontSize: 13.5, fontWeight: '900', flexShrink: 1 },
   charmBox: { borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 8, gap: 5 },
   swapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },

@@ -721,6 +721,65 @@ const MECH_ROWS: readonly MechRow[] = [
     {
       demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "+1 Each Evolution" }, { icon: "delapouite/sparkles", label: "Powers Evolutions" }, { icon: "lorc/bright-explosion", label: "Uncapped Scaling" }] },
     }],
+  ["weapon_swaps", "feature", "Swap Lenses", "lorc/spectacle-lenses",
+    "Replace one rule on a weapon cleanly — zero clutter, 100% free to move!",
+    [
+      "A Swap Lens replaces one existing rule on a weapon — never piling on extra text. For example, Cadence Lens turns \"20% chance per match\" into \"Every 3rd match\" so it fires right on cue with zero luck!",
+      "Riskier triggers earn bigger power: Tactical triggers (like Marked cards or Healing) grant +50% Power, and Rare triggers (like Parries or Losing a Heart) grant 2× Power!",
+      "Move or remove Lenses 100% free anytime in Camp Armory or Level Preview. Winning a Starfall Summit climb also lets you save a Trophy Blueprint and activate 1 Blueprint in Adventure without using a Lens slot!",
+    ],
+    {
+      enables: "swaps",
+      coach: "Swap Lenses replace one weapon rule — zero luck, right on cue!",
+      camp: { tab: "armory", label: "Try Swap Lenses in Armory" },
+      lessons: [
+        {
+          title: "Replace, Never Bloat",
+          body: [
+            "Each Swap Lens replaces one rule on a weapon instead of adding clutter: a random trigger, an evolution goal, or a card trait.",
+            "Before: \"20% chance per match to blast nearby cards.\" → After: \"On every 3rd match, blast nearby cards.\" Zero randomness — and 100% free to move between weapons anytime!",
+          ],
+          demo: {
+            type: "icons",
+            items: [
+              { icon: "lorc/spectacle-lenses", label: "1 Clean Swap" },
+              { icon: "delapouite/metronome", label: "20% → Every 3rd" },
+              { icon: "delapouite/card-exchange", label: "100% Free Move" },
+            ],
+          },
+        },
+        {
+          title: "Risk = Bigger Power & Trophy Blueprints",
+          body: [
+            "Harder triggers pay off bigger! Steady triggers fire at full power, Tactical triggers (Marked cards, Healing) hit at +50% Power, and Rare triggers (Parry, Lose a Heart) unleash 2× Power!",
+            "Defeat World 3–5 Bosses and hard challenges to collect all 12 Lenses (World 3 Boss unlocks a 2nd Belt Lens Slot!) — and bring home Trophy Blueprints from Starfall Summit victories!",
+          ],
+          demo: {
+            type: "icons",
+            items: [
+              { icon: "lorc/shield-reflect", label: "Parry = 2× Power" },
+              { icon: "lorc/anvil-impact", label: "Summit Forge" },
+              { icon: "lorc/trophy", label: "Trophy Blueprint" },
+            ],
+          },
+        },
+      ],
+      fightTips: [
+        {
+          title: "Swap Lenses in Battle",
+          text: "Swapped weapons fire on their new rule right on cue — tap any weapon on your belt to inspect its Before → After rule!",
+          anchor: "top",
+        },
+      ],
+      demo: {
+        type: "icons",
+        items: [
+          { icon: "delapouite/metronome", label: "20% → Every 3rd" },
+          { icon: "lorc/shield-reflect", label: "Risk = 2× Power" },
+          { icon: "lorc/trophy", label: "12 Lenses + Blueprints" },
+        ],
+      },
+    }],
 ];
 
 export const MECHANICS: Record<string, MechanicDef> = Object.fromEntries(
@@ -729,6 +788,7 @@ export const MECHANICS: Record<string, MechanicDef> = Object.fromEntries(
     { id: extra?.id ?? key, kind, title, tagline, body, icon, ...extra },
   ])
 );
+Object.defineProperty(MECHANICS, 'weapon_evolutions', { value: MECHANICS.evolutions, enumerable: false });
 
 // Fight tips stay terse — they appear in the small banner during the opening battle.
 export const getMechanic = (id: string): MechanicDef => {

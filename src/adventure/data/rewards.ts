@@ -10,7 +10,7 @@ import { LEVELS, getLevel, isPathHidden } from './levels';
 import { worldNumber } from './biomes';
 import { BOUNTIES } from './bounties';
 import { armoryBaseWeapon } from './armory';
-import { FEATURES } from './features';
+import { FEATURES, LENS_SLOT_2_UNLOCK_LEVEL_ID } from './features';
 import { MECHANICS } from './mechanics';
 import { MAP_KEYS, isMapKeyClaimed, isMapKeyReached, nextMapKeyFor } from './mapKeys';
 
@@ -22,7 +22,8 @@ export type Unlockable =
   | { kind: 'fighter'; id: CharacterName }
   | { kind: 'weapon'; id: string }
   | { kind: 'evolution'; id: string }
-  | { kind: 'cosmetic'; id: WardrobeAssetKey };
+  | { kind: 'cosmetic'; id: WardrobeAssetKey }
+  | { kind: 'swap_lens'; id: string };
 
 /** Everything a reward unlocks besides coins, in the order it is granted and revealed. */
 export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
@@ -30,6 +31,7 @@ export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
   ...(reward.character ? [{ kind: 'fighter', id: reward.character } as const] : []),
   ...(reward.weapons ?? []).map(id => ({ kind: 'weapon', id }) as const),
   ...(reward.evolution ? [{ kind: 'evolution', id: reward.evolution } as const] : []),
+  ...(reward.swapLens ? [{ kind: 'swap_lens', id: reward.swapLens } as const] : []),
   ...(reward.cosmetics ?? []).map(id => ({ kind: 'cosmetic', id }) as const),
 ];
 
@@ -47,6 +49,7 @@ export const clearRewardOf = (level: LevelDef): RewardDef => {
     weapons: [...new Set([...(level.rewards.star1.weapons ?? []), ...(level.rewards.star2.weapons ?? [])])],
     character: level.rewards.star1.character ?? level.rewards.star2.character,
     evolution: level.rewards.star1.evolution ?? level.rewards.star2.evolution,
+    swapLens: level.rewards.star1.swapLens ?? level.rewards.star2.swapLens,
     unlockFeature: level.rewards.star1.unlockFeature ?? level.rewards.star2.unlockFeature,
   };
   if (level.rules.sandbox) return base;
@@ -65,6 +68,7 @@ export const challengeBonusRewardOf = (level: LevelDef): RewardDef | null => {
     ...(level.rewards.star3.weapons?.length ? { weapons: level.rewards.star3.weapons } : {}),
     ...(level.rewards.star3.character ? { character: level.rewards.star3.character } : {}),
     ...(level.rewards.star3.evolution ? { evolution: level.rewards.star3.evolution } : {}),
+    ...(level.rewards.star3.swapLens ? { swapLens: level.rewards.star3.swapLens } : {}),
     ...(level.rewards.star3.unlockFeature ? { unlockFeature: level.rewards.star3.unlockFeature } : {}),
   };
   const merged = mergeCosmetics(base, cosmeticsForAdventureStar(level.id, 3));
@@ -149,6 +153,12 @@ export const describeSource = (s: UnlockSource, save?: HintSaveContext): string 
   }
   return `Clear ${level.id} ${level.name}${elite}`;
 };
+
+/** Plain-English milestone hint for the 1st and 2nd Adventure Swap Lens belt slots. */
+export const lensSlotMilestoneHint = (slotNumber: 1 | 2): string =>
+  slotNumber === 1
+    ? 'Clear 3-1 Fourth Trait to unlock Swap Lenses and your 1st Lens slot.'
+    : `Defeat the World 3 Boss (${LENS_SLOT_2_UNLOCK_LEVEL_ID}) to unlock your 2nd Swap Lens slot.`;
 
 /** Plain-English milestone hint for the 4th, 5th, and optional 6th weapon belt slots. */
 export const weaponSlotMilestoneHint = (slotNumber: 4 | 5 | 6): string => {

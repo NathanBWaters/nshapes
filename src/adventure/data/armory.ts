@@ -7,11 +7,12 @@
  */
 import type { Weapon } from '@/types';
 import { LEGACY_WEAPON_IDS, SHARED_WEAPONS } from '@/utils/gameDefinitions';
-import type { AdventureWeapon } from '../types';
+import type { AdventureWeapon, AppliedWeaponSwap } from '../types';
 import type { RuleSource } from '../rules/types';
 import { ADVENTURE_WEAPONS, LEGACY_ADVENTURE_WEAPON_IDS, UNDERSTUDY_ID } from './adventureWeapons';
 import { BASE_BUILD, buildWeapon, type WeaponBuilds } from './weaponStats';
 import { ADVENTURE_TUNING } from './weaponTuning';
+import { applySwapsToWeapon } from '../swaps/resolve';
 
 export const findAdventureWeapon = (id: string): AdventureWeapon | undefined => ADVENTURE_WEAPONS.find(w => w.id === id);
 
@@ -57,6 +58,17 @@ export const getArmoryWeapon = (id: string, builds?: WeaponBuilds, grown?: Reado
   return base ? buildWeapon(base, builds?.[id] ?? BASE_BUILD, grown) : undefined;
 };
 
+/** Weapon `id` at its build in `builds`, with active Weapon Swaps applied cleanly. */
+export const getSwappedArmoryWeapon = (
+  id: string,
+  builds?: WeaponBuilds,
+  grown?: Readonly<Record<string, number>>,
+  weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>
+): Weapon | undefined => {
+  const w = getArmoryWeapon(id, builds, grown);
+  return w ? applySwapsToWeapon(w, weaponSwaps, builds?.[id], grown) : undefined;
+};
+
 /**
  * The Understudy standing in for `leftId`: the Understudy item with that
  * weapon's numbers, rules and wording at the higher of the Understudy's level
@@ -82,11 +94,17 @@ export const understudyOf = (understudy: Weapon, leftId: string | undefined, bui
   } as Weapon;
 };
 
-/** The weapons these charm ids bring into a fight, in slot order (an Understudy copies the charm to its left). */
-export const charmWeapons = (ids: readonly string[], builds?: WeaponBuilds): Weapon[] => {
+/** The weapons these charm ids bring into a fight, in slot order (an Understudy copies the base unswapped charm to its left). */
+export const charmWeapons = (
+  ids: readonly string[],
+  builds?: WeaponBuilds,
+  weaponSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>
+): Weapon[] => {
   const out: Weapon[] = [];
   for (const id of ids) {
-    const w = getArmoryWeapon(id, builds);
+    const w = id === UNDERSTUDY_ID
+      ? getArmoryWeapon(id, builds)
+      : getSwappedArmoryWeapon(id, builds, undefined, weaponSwaps);
     if (!w) continue;
     const leftId = out.length > 0 ? out[out.length - 1].id : undefined;
     out.push(id === UNDERSTUDY_ID ? understudyOf(w, leftId, builds) : w);

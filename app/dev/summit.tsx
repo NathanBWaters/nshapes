@@ -9,13 +9,34 @@ import type { CoopAllyStatus, CoopCombatSession, CoopInboundEvent } from '@/adve
 import SpireMode from '@/spire/components/SpireMode';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
+import { createRng } from '@/adventure/engine/rng';
+import {
+  appliedSwapFromDef,
+  getWeaponSwapDef,
+  listCrossWeaponSwapPairs,
+} from '@/adventure/swaps';
 import { SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
 import {
   SPIRE_FIGHT_FEATURES, spireEncounterToLevel, spireRunOverrides, spireRunToVirtualSave,
 } from '@/spire/engine/bridge';
 import { generateActMap } from '@/spire/engine/mapGen';
-import { createSpireRun, MAX_SUMMIT_WEAPONS, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
-import type { SpireNodeKind, SpireRun } from '@/spire/types';
+import {
+  claimRewardSwap,
+  createSpireRun,
+  markSpireBlueprintSaved,
+  MAX_SUMMIT_WEAPONS,
+  rerollRewardSwaps,
+  selectSpireNode,
+  skipRewardSwap,
+  startSpireEncounter,
+} from '@/spire/engine/runState';
+import { rollSpireSwapOffers } from '@/spire/engine/swapForge';
+import type {
+  SpireNodeKind,
+  SpireRewardBundle,
+  SpireRun,
+  SpireSwapOffer,
+} from '@/spire/types';
 import {
   buildSummitEndPreview, buildSummitFloorRewardPreview,
   type SummitCrewSize, type SummitFloorKind,
@@ -148,7 +169,149 @@ function DevCoopFightPreview({
   );
 }
 
-/** Dev Starfall Summit Studio (/dev/summit; aliased at /dev/spire). */
+function buildDevSwapForgeRun(fighter: CharacterName, seed: number, ascension: number): SpireRun {
+  const base = createSpireRun(fighter, ascension, seed);
+  const weapons = ['blast-powder', 'rally-horn', 'mending-charm'];
+  const weaponLevels: Record<string, number> = {
+    'blast-powder': 3,
+    'rally-horn': 2,
+    'mending-charm': 2,
+  };
+  const equippedEvolutions: Record<string, string> = {
+    'blast-powder': 'blast-powder:cluster-charge',
+  };
+  const unlockedEvolutions = ['blast-powder:cluster-charge'];
+  const prepared: SpireRun = {
+    ...base,
+    floor: 3,
+    coins: 260,
+    weapons,
+    weaponLevels,
+    equippedEvolutions,
+    unlockedEvolutions,
+    weaponSwaps: {},
+    phase: 'reward',
+  };
+  const rng = createRng((seed ^ 0x5f4a9b11) >>> 0);
+  let swapOffers: SpireSwapOffer[] = rollSpireSwapOffers(prepared, rng);
+  // Guarantee a Cross-Weapon offer in slot 2 for deterministic E2E & visual review
+  if (!swapOffers.some(o => o.bucket === 'cross_weapon')) {
+    const crossPair = listCrossWeaponSwapPairs(weapons, equippedEvolutions)[0];
+    if (crossPair) {
+      const crossOffer: SpireSwapOffer = {
+        id: crossPair.id,
+        bucket: 'cross_weapon',
+        weaponId: crossPair.weaponAId,
+        swap: crossPair.swapA,
+        partnerWeaponId: crossPair.weaponBId,
+        partnerSwap: crossPair.swapB,
+      };
+      swapOffers =
+        swapOffers.length >= 3
+          ? [swapOffers[0], crossOffer, swapOffers[2]]
+          : [swapOffers[0], crossOffer].filter((x): x is SpireSwapOffer => Boolean(x));
+    }
+  }
+  const reward: SpireRewardBundle = {
+    nodeKind: 'elite',
+    foeName: 'Obsidian Sentinel',
+    coinsEarned: 95,
+    parryBonusCoins: 14,
+    dpm: 1420,
+    biggestHit: 168,
+    parries: 3,
+    perfectParries: 1,
+    timeLeftSec: 28,
+    timerTotalSec: 75,
+    weaponOptions: [],
+    weaponClaimed: true,
+    weaponRerolled: false,
+    weaponRerolls: 0,
+    evolutionOptions: [],
+    evolutionClaimed: true,
+    swapOffers,
+    swapClaimed: false,
+    swapRerolls: 0,
+    freeSwapReroll: true,
+    swapForgeUnlocked: true,
+    challengeResults: [
+      {
+        id: 'dev-ch-1',
+        challenge: { kind: 'noMistakes' },
+        text: 'Win with 0 wrong matches',
+        inspiredBy: 'Precision Play',
+        rewardKind: 'swap_forge',
+        rewardLabel: 'Swap Forge',
+        completed: true,
+        detail: 'Complete!',
+      },
+      {
+        id: 'dev-ch-2',
+        challenge: { kind: 'fullHearts' },
+        text: "Don't lose a Heart",
+        inspiredBy: 'Clean Defense',
+        rewardKind: 'bonus_coins',
+        rewardLabel: '+50 Coins Bonus',
+        rewardAmount: 50,
+        completed: true,
+        detail: 'Complete!',
+      },
+    ],
+    isActBoss: false,
+  };
+  return { ...prepared, reward };
+}
+
+function buildDevVictoryBlueprintRun(fighter: CharacterName, seed: number, ascension: number): SpireRun {
+  const base = createSpireRun(fighter, ascension, seed);
+  const parryDef = getWeaponSwapDef('swap:trigger:parry');
+  const circleDef = getWeaponSwapDef('swap:trait:to-circle');
+  const weaponSwaps: SpireRun['weaponSwaps'] = {};
+  if (parryDef) {
+    weaponSwaps['blast-powder'] = appliedSwapFromDef(parryDef, 'blast-powder', undefined, 'summit_forge');
+  }
+  if (circleDef) {
+    weaponSwaps['prismatic-ray'] = appliedSwapFromDef(circleDef, 'prismatic-ray', 'prismatic-ray:sweep-beam', 'summit_forge');
+  }
+  return {
+    ...base,
+    phase: 'victory',
+    act: 1,
+    floor: 9,
+    hearts: base.maxHearts,
+    coins: 290,
+    weapons: ['blast-powder', 'prismatic-ray', 'rally-horn', 'mending-charm'],
+    weaponLevels: {
+      'blast-powder': 4,
+      'prismatic-ray': 3,
+      'rally-horn': 3,
+      'mending-charm': 2,
+    },
+    equippedEvolutions: {
+      'blast-powder': 'blast-powder:cluster-charge',
+      'prismatic-ray': 'prismatic-ray:sweep-beam',
+    },
+    unlockedEvolutions: ['blast-powder:cluster-charge', 'prismatic-ray:sweep-beam'],
+    weaponSwaps,
+    savedBlueprintId: null,
+    stats: {
+      ...base.stats,
+      floorsCleared: 9,
+      skirmishesWon: 5,
+      elitesWon: 2,
+      bossesWon: 1,
+      totalDamage: 7420,
+      biggestHit: 540,
+      peakDpm: 2180,
+      totalSets: 48,
+      parries: 9,
+      perfectParries: 4,
+      evolutionsForged: 3,
+    },
+  };
+}
+
+/** Dev Starfall Summit Studio (/dev/summit; aliased at /dev/spire). Supports ?room=swap_forge & ?room=victory_blueprint. */
 export default function DevSummit() {
   const params = useLocalSearchParams<{
     view?: string; start?: string; act?: string; fight?: string; room?: string;
@@ -172,7 +335,32 @@ export default function DevSummit() {
     | null
     | { kind: 'end'; victory: boolean; crewSize: SummitCrewSize; initialModal?: 'reel' | 'photo' | null; key: number }
     | { kind: 'floor'; floorKind: SummitFloorKind; key: number }
-  >(null);
+    | { kind: 'swap_forge'; key: number }
+    | { kind: 'victory_blueprint'; key: number }
+  >(() =>
+    params.room === 'swap_forge'
+      ? { kind: 'swap_forge', key: 1 }
+      : params.room === 'victory_blueprint'
+        ? { kind: 'victory_blueprint', key: 1 }
+        : null
+  );
+
+  const [devSwapRun, setDevSwapRun] = useState<SpireRun>(() =>
+    buildDevSwapForgeRun(fighter, seed, ascension)
+  );
+  const [devBlueprintRun, setDevBlueprintRun] = useState<SpireRun>(() =>
+    buildDevVictoryBlueprintRun(fighter, seed, ascension)
+  );
+
+  useEffect(() => {
+    if (params.room === 'swap_forge') {
+      setDevSwapRun(buildDevSwapForgeRun(fighter, seed, ascension));
+      setQuickPreview(prev => ({ kind: 'swap_forge', key: (prev?.key ?? 0) + 1 }));
+    } else if (params.room === 'victory_blueprint') {
+      setDevBlueprintRun(buildDevVictoryBlueprintRun(fighter, seed, ascension));
+      setQuickPreview(prev => ({ kind: 'victory_blueprint', key: (prev?.key ?? 0) + 1 }));
+    }
+  }, [params.room, fighter, seed, ascension]);
 
   const coopVictoryPreview = useMemo(
     () =>
@@ -220,7 +408,11 @@ export default function DevSummit() {
         ? `SUMMIT DEV · ${quickPreview.crewSize}P ${quickPreview.victory ? 'WIN' : 'LOSS'}`
         : quickPreview?.kind === 'floor'
           ? `SUMMIT DEV · ${quickPreview.floorKind.toUpperCase()}`
-          : 'SUMMIT DEV';
+          : quickPreview?.kind === 'swap_forge'
+            ? 'SUMMIT DEV · SWAP FORGE'
+            : quickPreview?.kind === 'victory_blueprint'
+              ? 'SUMMIT DEV · TROPHY BLUEPRINT'
+              : 'SUMMIT DEV';
     return (
       <View style={[devSt.topStripWrap, { paddingTop: Math.max(5, insets.top + 3) }]} testID="summit-dev-switcher">
         <View style={devSt.topStripRow}>
@@ -290,6 +482,28 @@ export default function DevSummit() {
                     onPress={() => { setQuickPreview(p => ({ kind: 'floor', floorKind: fk, key: (p?.key ?? 0) + 1 })); setDevMenuOpen(false); }}
                   />
                 ))}
+                <StudioChip
+                  tone="dark"
+                  testID="summit-dev-swap-forge"
+                  label="Swap Forge"
+                  active={quickPreview?.kind === 'swap_forge'}
+                  onPress={() => {
+                    setDevSwapRun(buildDevSwapForgeRun(fighter, seed, ascension));
+                    setQuickPreview(prev => ({ kind: 'swap_forge', key: (prev?.key ?? 0) + 1 }));
+                    setDevMenuOpen(false);
+                  }}
+                />
+                <StudioChip
+                  tone="dark"
+                  testID="summit-dev-victory-blueprint"
+                  label="Victory Blueprint"
+                  active={quickPreview?.kind === 'victory_blueprint'}
+                  onPress={() => {
+                    setDevBlueprintRun(buildDevVictoryBlueprintRun(fighter, seed, ascension));
+                    setQuickPreview(prev => ({ kind: 'victory_blueprint', key: (prev?.key ?? 0) + 1 }));
+                    setDevMenuOpen(false);
+                  }}
+                />
               </View>
 
               <View style={studioStyles.chipRowTight}>
@@ -311,6 +525,38 @@ export default function DevSummit() {
       <View style={devSt.stage}>{child}</View>
     </View>
   );
+
+  if (quickPreview?.kind === 'swap_forge' && devSwapRun.reward) {
+    return wrapStage(
+      <SpireRewardScreen
+        key={`dev-swap-forge-${quickPreview.key}`}
+        run={devSwapRun}
+        reward={devSwapRun.reward}
+        lastFight={null}
+        initialStage="swap"
+        onClaimWeapon={() => {}}
+        onRerollWeapons={() => {}}
+        onSkipWeapon={() => {}}
+        onClaimSwap={idx => setDevSwapRun(prev => claimRewardSwap(prev, idx))}
+        onRerollSwaps={() => setDevSwapRun(prev => rerollRewardSwaps(prev))}
+        onSkipSwap={() => setDevSwapRun(prev => skipRewardSwap(prev))}
+        onContinue={() => setQuickPreview(null)}
+      />,
+    );
+  }
+  if (quickPreview?.kind === 'victory_blueprint') {
+    return wrapStage(
+      <SpireEndScreen
+        key={`dev-victory-blueprint-${quickPreview.key}`}
+        run={devBlueprintRun}
+        victory
+        lastFight={null}
+        onBlueprintSaved={bp => setDevBlueprintRun(prev => markSpireBlueprintSaved(prev, bp.id))}
+        onNewRun={() => setQuickPreview(null)}
+        onExitToMenu={() => router.replace('/')}
+      />,
+    );
+  }
 
   if (quickEndPreview && quickPreview?.kind === 'end') {
     return wrapStage(

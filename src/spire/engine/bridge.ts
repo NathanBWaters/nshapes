@@ -9,7 +9,14 @@
  * Kill-Cam, and Audio Band!
  */
 import type { AttributeName, Weapon } from '@/types';
-import type { AdventureSave, FeatureFlag, LevelDef, SummitRunScaling, SynergyAttrId } from '@/adventure/types';
+import type {
+  AdventureSave,
+  AppliedWeaponSwap,
+  FeatureFlag,
+  LevelDef,
+  SummitRunScaling,
+  SynergyAttrId,
+} from '@/adventure/types';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
 import { COACH_KEYS, createNewSave } from '@/adventure/progress';
 import { defaultEvolutionForWeapon, getWeaponEvolution, WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
@@ -69,6 +76,7 @@ export const SPIRE_FIGHT_FEATURES: ReadonlySet<FeatureFlag> = new Set<FeatureFla
   'coins',
   'hints',
   'evolutions',
+  'swaps',
 ]);
 
 /** All 192 Per-Weapon Timed Evolution IDs — unlocked freely inside Starfall Summit runs for build experimentation. */
@@ -83,9 +91,23 @@ export const buildSpireWeaponBuilds = (run: Pick<SpireRun, 'weaponLevels'>): Wea
   return out;
 };
 
-/** Instantiate the player's current held weapons at their Summit levels (respecting Understudy slot order). */
-export const spireHeldWeapons = (run: Pick<SpireRun, 'weapons' | 'weaponLevels'>): Weapon[] =>
-  charmWeapons(run.weapons, buildSpireWeaponBuilds(run));
+/** Active Weapon Swaps for currently held Summit belt weapons, normalized to a readonly array. */
+export const spireWeaponSwapList = (
+  run: Pick<SpireRun, 'weapons' | 'weaponSwaps'>
+): readonly AppliedWeaponSwap[] => {
+  if (!run.weaponSwaps) return [];
+  const out: AppliedWeaponSwap[] = [];
+  for (const wid of run.weapons) {
+    const swap = run.weaponSwaps[wid];
+    if (swap && swap.weaponId === wid) out.push(swap);
+  }
+  return out;
+};
+
+/** Instantiate the player's current held weapons at their Summit levels (respecting Understudy slot order & active swaps). */
+export const spireHeldWeapons = (
+  run: Pick<SpireRun, 'weapons' | 'weaponLevels' | 'weaponSwaps'>
+): Weapon[] => charmWeapons(run.weapons, buildSpireWeaponBuilds(run), spireWeaponSwapList(run));
 
 /** Resolve equipped evolution IDs for currently held Summit weapons (gated on unlockedEvolutions when defined). */
 export const spireEquippedEvolutions = (
@@ -312,6 +334,7 @@ export const spireRunToVirtualSave = (
     coinsUnlocked: true,
     workshopUnlocked: true,
     bountiesUnlocked: false,
+    swapsUnlocked: true,
     upgrades: {
       ...(run.upgrades ?? {}),
       tough_hide: 0,
@@ -325,6 +348,7 @@ export const spireRunToVirtualSave = (
       COACH_KEYS.evoAlmost,
       COACH_KEYS.weaponSlotUnlock,
       COACH_KEYS.weaponGrowth,
+      COACH_KEYS.swapFirstTrigger,
     ],
   };
 };
@@ -337,10 +361,12 @@ export const spireRunToVirtualSave = (
  */
 export const spireRunOverrides = (run: SpireRun): RunOverrides => {
   const summitScaling = computeSpireSummitScaling(run);
+  const weaponSwaps = spireWeaponSwapList(run);
   return {
     startingHearts: run.hearts,
     uncappedCharms: true,
     weaponBuilds: buildSpireWeaponBuilds(run),
+    weaponSwaps,
     ...(summitScaling ? { summitScaling } : {}),
   };
 };

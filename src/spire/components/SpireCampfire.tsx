@@ -375,6 +375,7 @@ const SpireCampfire: React.FC<Props> = ({
                   equippedEvolutionId={equippedEvos[focusedWeapon.id]}
                   beltSynergyIds={beltSynergyAttrSet(run.weapons, focusedWeapon.id)}
                   evolutionLabTier={labTier}
+                  activeSwap={run.weaponSwaps?.[focusedWeapon.id]}
                 />
               )}
               <StitchedButton variant="cream" size="sm" label="Back" onPress={() => setSubMode('main')} />

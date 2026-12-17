@@ -7,7 +7,7 @@ import {
 import { FINALE_BOSS_SLUGS, isFinaleBossSlug } from '@/utils/alienRoster';
 import type {
   AdventureSave, BountyDef, BountyStats, FinaleBossSlug, LevelDef, RewardDef,
-  RunState, Unlock, UnlockReveal, UnlockableFeature, UpgradeDef,
+  RunState, SummitBlueprint, Unlock, UnlockReveal, UnlockableFeature, UpgradeDef,
 } from './types';
 import {
   DEFAULT_FINALE_BOSS_SLUG, FINALE_LEVEL_IDS, FINALE_LEVEL_ID_BY_SLUG, FINALE_SLUG_BY_LEVEL_ID,
@@ -32,8 +32,16 @@ import { computeRunCompletedChallengeIds } from './engine/challenges';
 import {
   applyTailwindStarCap, computeHiddenPurseDeposit, computeRetreatCoins, isTailwindOffered,
 } from './data/relief';
-import { SLOT_4_UNLOCK_LEVEL, SLOT_5_UNLOCK_LEVEL, charmSlotsOf, fightCharms } from './loadout';
-import { tuningSpent, weaponLevel } from './weaponLevels';
+import {
+  LENS_SLOT_2_UNLOCK_LEVEL, SLOT_4_UNLOCK_LEVEL, SLOT_5_UNLOCK_LEVEL,
+  charmSlotsOf, equippedLensForWeapon, fightCharms, swapLensSlotsOf,
+} from './loadout';
+import {
+  MAX_SUMMIT_BLUEPRINTS, STARTER_SWAP_LENS_ID, SWAP_LENSES, getSwapLens, isSwapLensId,
+} from './swaps/catalog';
+import { isSwapSpecEligibleForWeapon } from './swaps/resolve';
+import { UNDERSTUDY_ID } from './data/adventureWeapons';
+import { tuningSpent, weaponBuilds, weaponLevel } from './weaponLevels';
 
 export type { Unlock, UnlockReveal };
 export { getBounty, getWeaponBounties, isBountyUnlocked, isBountyWeaponOwned };
@@ -70,6 +78,8 @@ export const createNewSave = (): AdventureSave => ({
   selectedFighter: 'Orange Tabby', musicOn: true, effectsOn: true, revealedPaths: [],
   claimedMapKeys: {}, consecutiveLosses: {}, hiddenPurse: 0,
   tailwindActive: false, bestFoeHpPct: {}, endingSeen: false, defeatedFinaleBosses: [],
+  swapsUnlocked: false, unlockedSwapLenses: [], equippedSwapLenses: {},
+  summitBlueprints: [], activeBlueprintId: null,
 }) as unknown as AdventureSave;
 
 export const isLevelCleared = (save: ClearSave, levelId: string): boolean =>
@@ -143,7 +153,10 @@ export const defeatedFinaleBossesOf = (save: ClearSave & Pick<AdventureSave, 'de
 
 const charmSlots = charmSlotsOf;
 const equippedCharms = fightCharms;
-export { BASE_CHARM_SLOTS, MAX_CHARM_SLOTS, SLOT_4_UNLOCK_LEVEL, SLOT_5_UNLOCK_LEVEL, bossUnlockedCharmSlots } from './loadout';
+export {
+  BASE_CHARM_SLOTS, LENS_SLOT_2_UNLOCK_LEVEL, MAX_CHARM_SLOTS, SLOT_4_UNLOCK_LEVEL, SLOT_5_UNLOCK_LEVEL,
+  bossUnlockedCharmSlots, equippedLensForWeapon, swapLensSlotsOf,
+} from './loadout';
 export { charmSlots, equippedCharms };
 
 const weaponIdOfEvolution = (evoId: string): string | undefined => {
@@ -185,6 +198,153 @@ const trimEquipped = (save: AdventureSave): AdventureSave => {
   return charms.length === save.charms.length && charms.every((x, i) => x === save.charms[i]) ? save : { ...save, charms };
 };
 
+// ─── Swap Lenses & Summit Trophy Blueprints ─────────────────────────────────
+
+/**
+ * Socket a singleton owned Swap Lens onto an owned Armory weapon.
+ * Enforces:
+ *  - `save.swapsUnlocked`, ownership of `lensId` & `weaponId`, eligibility (no no-ops / self-loops),
+ *  - singleton `lensId` (moving a lens unbinds it from its prior weapon),
+ *  - unique `weaponId` (replaces any prior lens on that same weapon),
+ *  - total socketed lenses <= `swapLensSlotsOf(save)` (1 in W3, 2 after 3-10 Boss clear),
+ *  - mutual exclusion on the SAME weapon with `activeBlueprintId` (auto-disables Blueprint on that weapon).
+ */
+export const equipSwapLens = (
+  save: AdventureSave,
+  lensId: string,
+  weaponId: string,
+  evoId?: string
+): AdventureSave => {
+  if (!save.swapsUnlocked) return save;
+  const maxSlots = swapLensSlotsOf(save);
+  if (maxSlots <= 0) return save;
+  const lens = getSwapLens(lensId);
+  if (!lens) return save;
+  if (!(save.unlockedSwapLenses ?? []).includes(lensId)) return save;
+  if (weaponId === UNDERSTUDY_ID || !save.armory.includes(weaponId)) return save;
+
+  const resolvedEvoId =
+    evoId && isWeaponEvolutionId(evoId) && weaponIdOfEvolution(evoId) === weaponId
+      ? evoId
+      : equippedEvolutionOf(save, weaponId) ?? undefined;
+  if (
+    !isSwapSpecEligibleForWeapon(weaponId, lens.payload, {
+      evoId: resolvedEvoId,
+      builds: weaponBuilds(save),
+    })
+  ) {
+    return save;
+  }
+
+  const nextEquipped: Record<string, { weaponId: string; evoId?: string }> = {
+    ...(save.equippedSwapLenses ?? {}),
+  };
+  const alreadyEquipped = Object.prototype.hasOwnProperty.call(nextEquipped, lensId);
+
+  // Remove any OTHER lens sitting on this same weapon
+  for (const [otherLensId, binding] of Object.entries(nextEquipped)) {
+    if (otherLensId !== lensId && binding?.weaponId === weaponId) {
+      delete nextEquipped[otherLensId];
+    }
+  }
+
+  // Enforce Lens Belt Slot cap when adding a brand-new lens to a fresh weapon
+  if (!alreadyEquipped && Object.keys(nextEquipped).length >= maxSlots) {
+    return save;
+  }
+
+  nextEquipped[lensId] = {
+    weaponId,
+    ...(resolvedEvoId && (lens.slot === 'evo_condition' || lens.slot === 'trait') ? { evoId: resolvedEvoId } : {}),
+  };
+
+  // Mutually exclusive with an active Summit Blueprint on the SAME weapon
+  let nextActiveBp = save.activeBlueprintId ?? null;
+  if (nextActiveBp) {
+    const activeBp = (save.summitBlueprints ?? []).find(b => b.id === nextActiveBp);
+    if (activeBp && activeBp.weaponId === weaponId) {
+      nextActiveBp = null;
+    }
+  }
+
+  return {
+    ...save,
+    equippedSwapLenses: nextEquipped,
+    activeBlueprintId: nextActiveBp,
+  };
+};
+
+/** Remove a socketed Swap Lens by `lensId` back to the free tray. */
+export const unequipSwapLens = (save: AdventureSave, lensId: string): AdventureSave => {
+  const cur = save.equippedSwapLenses;
+  if (!cur || !Object.prototype.hasOwnProperty.call(cur, lensId)) return save;
+  const nextEquipped = { ...cur };
+  delete nextEquipped[lensId];
+  return { ...save, equippedSwapLenses: nextEquipped };
+};
+
+/** Remove whichever Swap Lens is currently socketed onto `weaponId`. */
+export const unequipLensOnWeapon = (save: AdventureSave, weaponId: string): AdventureSave => {
+  const found = equippedLensForWeapon(save, weaponId);
+  return found ? unequipSwapLens(save, found.lensId) : save;
+};
+
+/**
+ * Save (or replace) a Starfall Summit Trophy Blueprint into Adventure Armory.
+ * Enforces strictly 1 Blueprint per `weaponId` (newer replaces older) and max 12 total.
+ */
+export const upsertSummitBlueprint = (
+  save: AdventureSave,
+  blueprint: SummitBlueprint
+): AdventureSave => {
+  if (!blueprint?.id || !blueprint.weaponId || !getArmoryWeapon(blueprint.weaponId)) return save;
+  if (!Array.isArray(blueprint.swaps) || blueprint.swaps.length === 0) return save;
+
+  const existing = save.summitBlueprints ?? [];
+  const replaced = existing.find(b => b.weaponId === blueprint.weaponId || b.id === blueprint.id);
+  const filtered = existing.filter(b => b.weaponId !== blueprint.weaponId && b.id !== blueprint.id);
+  // Newest first, capped at MAX_SUMMIT_BLUEPRINTS (12)
+  const nextList = [blueprint, ...filtered].slice(0, MAX_SUMMIT_BLUEPRINTS);
+  const keptIds = new Set(nextList.map(b => b.id));
+
+  let nextActiveId = save.activeBlueprintId ?? null;
+  if (replaced && nextActiveId === replaced.id) {
+    nextActiveId = blueprint.id;
+  } else if (nextActiveId && !keptIds.has(nextActiveId)) {
+    nextActiveId = null;
+  }
+
+  return {
+    ...save,
+    summitBlueprints: nextList,
+    activeBlueprintId: nextActiveId,
+  };
+};
+
+/**
+ * Toggle a saved Summit Trophy Blueprint ON or OFF in Adventure Mode.
+ * Enforces:
+ *  - Strictly 1 active Blueprint at a time (toggling another switches the previous OFF),
+ *  - Weapon must be owned in `save.armory` (never bypasses campaign unlock gates),
+ *  - Does NOT consume an Adventure Swap Lens Belt Slot,
+ *  - Mutually exclusive with a Swap Lens on the SAME weapon (auto-unslots that weapon's Lens).
+ */
+export const toggleActiveBlueprint = (
+  save: AdventureSave,
+  blueprintId: string | null
+): AdventureSave => {
+  if (!blueprintId || save.activeBlueprintId === blueprintId) {
+    return save.activeBlueprintId ? { ...save, activeBlueprintId: null } : save;
+  }
+  const bp = (save.summitBlueprints ?? []).find(b => b.id === blueprintId);
+  if (!bp || !save.armory.includes(bp.weaponId)) return save;
+
+  const clearedLens = unequipLensOnWeapon(save, bp.weaponId);
+  return {
+    ...clearedLens,
+    activeBlueprintId: bp.id,
+  };
+};
 export const LEGACY_FIGHTER_LEVEL_COSTS = [60, 120, 200, 320, 480, 700, 1000, 1400, 1900] as const;
 export const LEGACY_CHARM_BELT_EXTRA_COSTS = [900, 2000] as const;
 export const LEGACY_TAROT_DECK_COSTS = [800, 2400] as const;
@@ -463,6 +623,18 @@ const grant = (save: AdventureSave, reward: RewardDef, star = 0, autoEquip = tru
       }
     }
   }
+  if (reward.swapLens && isSwapLensId(reward.swapLens)) {
+    const ownedLenses = next.unlockedSwapLenses ?? [];
+    if (!ownedLenses.includes(reward.swapLens)) {
+      unlocks.push({
+        kind: 'swap_lens',
+        id: reward.swapLens,
+        star,
+        firstLens: ownedLenses.length === 0,
+      });
+      next.unlockedSwapLenses = [...ownedLenses, reward.swapLens];
+    }
+  }
   return { save: next, unlocks };
 };
 
@@ -508,7 +680,7 @@ const applyPracticeResult = (save: AdventureSave, level: LevelDef, run?: RunStat
 
 export const unlockRevealPriority = (u: Unlock): number =>
   u.kind === 'map_key' ? 1 : u.kind === 'feature' ? (CAMPAIGN_FEATURES[u.feature].open ? 3 : 2)
-    : u.kind === 'weapon_slot' ? 4 : u.kind === 'path' ? 5 : 0;
+    : u.kind === 'weapon_slot' || u.kind === 'lens_slot' ? 4 : u.kind === 'path' ? 5 : 0;
 export const orderUnlocks = (unlocks: readonly Unlock[]): Unlock[] =>
   unlocks.map((unlock, idx) => ({ unlock, idx, prio: unlockRevealPriority(unlock) }))
     .sort((a, b) => a.prio - b.prio || a.idx - b.idx).map(entry => entry.unlock);
@@ -648,6 +820,17 @@ export const applyLevelResult = (
     }
   }
 
+  // Unlocking Swap Lenses on 3-1 automatically grants the starter Cadence Lens
+  if (!before.swapsUnlocked && next.swapsUnlocked) {
+    if (!(next.unlockedSwapLenses ?? []).includes(STARTER_SWAP_LENS_ID)) {
+      unlocks.push(...applyGrant({ coins: 0, swapLens: STARTER_SWAP_LENS_ID }, 1));
+    }
+  }
+
+  // World 3 Boss (3-10) expands Adventure Swap Lens capacity from 1 -> 2 Belt Slots
+  if (!isLevelCleared(before, LENS_SLOT_2_UNLOCK_LEVEL) && isLevelCleared(next, LENS_SLOT_2_UNLOCK_LEVEL)) {
+    unlocks.push({ kind: 'lens_slot', slotNumber: 2, levelId: LENS_SLOT_2_UNLOCK_LEVEL, star: 1 });
+  }
   let hiddenPurseBurst = 0;
   if (!before.coinsUnlocked && next.coinsUnlocked) {
     const bursted = burstHiddenPurse(next);
@@ -721,6 +904,7 @@ const USED_BEFORE_FLAG: Record<UnlockableFeature, (save: AdventureSave) => boole
   coins: s => s.workshopUnlocked || Object.keys(s.upgrades).length > 0 || Object.keys(s.weaponTuning ?? {}).length > 0,
   workshop: s => Object.keys(s.upgrades).length > 0 || Object.keys(s.weaponTuning ?? {}).length > 0,
   bounties: () => false,
+  swaps: s => (s.unlockedSwapLenses?.length ?? 0) > 0 || Object.keys(s.equippedSwapLenses ?? {}).length > 0,
 };
 
 export const claimMapKey = (save: AdventureSave, keyId: string, fighter: CharacterName): AdventureSave => {
@@ -792,6 +976,7 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   for (const f of FEATURES) {
     if (!next[f.saveFlag] && ((!!f.clearLevel && isLevelCleared(next, f.clearLevel)) || USED_BEFORE_FLAG[f.id](next))) next = unlockFeature(next, f.id);
   }
+  if (next.swapsUnlocked) regrant({ coins: 0, swapLens: STARTER_SWAP_LENS_ID });
   next = burstHiddenPurse(next).save;
   for (const id of next.completedBounties) { const b = getBounty(id); if (b) regrant(b.reward); }
   const bountyCosmetics = cosmeticsForBountyMilestone(next.completedBounties.length);
@@ -861,6 +1046,45 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     if (!doneSet.has(bId) && getBounty(bId) && typeof val === 'number' && Number.isFinite(val) && val > 0) cleanBountyProgress[bId] = val;
   }
 
+  // Sanitize Swap Lenses & Summit Trophy Blueprints (enforcing singleton lenses, unique weapon bindings, slot cap, and Blueprint/Lens mutual exclusion)
+  const validArmorySet = new Set(next.armory);
+  const validUnlockedLenses = [...new Set((next.unlockedSwapLenses ?? []).filter(isSwapLensId))];
+  const ownedLensSet = new Set(validUnlockedLenses);
+
+  const seenBpWeapons = new Set<string>();
+  const cleanBlueprints: SummitBlueprint[] = [];
+  for (const bp of next.summitBlueprints ?? []) {
+    if (!bp || typeof bp.id !== 'string' || !bp.id || typeof bp.weaponId !== 'string') continue;
+    if (!getArmoryWeapon(bp.weaponId) || seenBpWeapons.has(bp.weaponId)) continue;
+    if (!Array.isArray(bp.swaps) || bp.swaps.length === 0) continue;
+    seenBpWeapons.add(bp.weaponId);
+    cleanBlueprints.push(bp);
+    if (cleanBlueprints.length >= MAX_SUMMIT_BLUEPRINTS) break;
+  }
+  const activeBpObj =
+    next.activeBlueprintId
+      ? cleanBlueprints.find(b => b.id === next.activeBlueprintId && validArmorySet.has(b.weaponId)) ?? null
+      : null;
+  const cleanActiveBpId = activeBpObj?.id ?? null;
+
+  const maxLensSlots = swapLensSlotsOf(next);
+  const cleanEquippedLenses: Record<string, { weaponId: string; evoId?: string }> = {};
+  const usedLensWeapons = new Set<string>(activeBpObj ? [activeBpObj.weaponId] : []);
+  let lensCount = 0;
+  for (const [lensId, binding] of Object.entries(next.equippedSwapLenses ?? {})) {
+    if (lensCount >= maxLensSlots) break;
+    if (!ownedLensSet.has(lensId) || !binding || typeof binding.weaponId !== 'string') continue;
+    if (binding.weaponId === UNDERSTUDY_ID || !validArmorySet.has(binding.weaponId)) continue;
+    if (usedLensWeapons.has(binding.weaponId)) continue;
+    const evoId =
+      binding.evoId && isWeaponEvolutionId(binding.evoId) && weaponIdOfEvolution(binding.evoId) === binding.weaponId
+        ? binding.evoId
+        : undefined;
+    cleanEquippedLenses[lensId] = { weaponId: binding.weaponId, ...(evoId ? { evoId } : {}) };
+    usedLensWeapons.add(binding.weaponId);
+    lensCount += 1;
+  }
+
   const { unlockedEvolutions: _ue, ...cleanNext } = next as AdventureSave & { unlockedEvolutions?: unknown };
   return trimEquipped({
     ...cleanNext,
@@ -871,6 +1095,10 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     equippedEvolutions: cleanEquippedEvos,
     discoveredEvolutions: [...new Set((next.discoveredEvolutions ?? []).filter(isWeaponEvolutionId))],
     bountyProgress: cleanBountyProgress,
+    unlockedSwapLenses: validUnlockedLenses,
+    equippedSwapLenses: cleanEquippedLenses,
+    summitBlueprints: cleanBlueprints,
+    activeBlueprintId: cleanActiveBpId,
   } as AdventureSave);
 };
 
@@ -943,6 +1171,8 @@ export const COACH_KEYS = {
   parryFirstWindup: 'parry_first_windup', parryFirstPerfect: 'parry_first_perfect',
   counterParryFirst: 'counter_parry_first',
   surgeGuided1: 'surge_guided_1', surgeGuided2: 'surge_guided_2',
+  /** First time a Swapped weapon trigger fires in combat (tutorial Beat 3) */
+  swapFirstTrigger: 'swap_first_trigger',
   firstMismatchPause: 'match:first_mismatch_pause', numberExamplesGuide: 'match:number_examples_guide',
   firstCosmeticFun: 'wardrobe:first_cosmetic_fun',
 } as const;
@@ -979,6 +1209,11 @@ export const createMaxedSave = (): AdventureSave => {
     equippedEvolutions: defaultEquippedEvos, discoveredEvolutions: allEvoIds,
     completedBounties: BOUNTIES.map(b => b.id), bountyProgress: {}, legacyEvoMigrated: true,
     revealedPaths: SIDE_PATHS.map(l => l.id),
+    swapsUnlocked: true,
+    unlockedSwapLenses: SWAP_LENSES.map(l => l.id),
+    equippedSwapLenses: {},
+    summitBlueprints: [],
+    activeBlueprintId: null,
   };
   for (const f of FEATURES) save = unlockFeature(save, f.id);
   for (const l of LEVELS) for (const r of starRewards(l)) save = grant(save, r).save;
