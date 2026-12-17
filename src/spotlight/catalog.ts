@@ -1,4 +1,4 @@
-/** Declarative Spotlight Coach Catalog — single source of truth for all 42 guided walkthroughs. */
+/** Declarative Spotlight Coach Catalog — single source of truth for all 43 guided walkthroughs. */
 import type { IconName } from '@/components/Icon';
 import type {
   Cutout, SpotlightCategory, SpotlightMode, SpotlightStepSpec, SpotlightTourId, SpotlightTourSpec,
@@ -154,6 +154,10 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   adv('adv_armory_evolutions', 94, 'Arming Weapon Evolutions', 'Shows where unlocked Weapon Evolutions live in the Armory and how to arm them.',
     step('evolutions', 'armory:evolutions', 'EVOLUTIONS', 'lorc/crystal-shine', 'Arm Your Evolutions!',
       'Unlocked Evolutions live here! Tap one to arm it, then finish its mid-fight mini-goal to awaken it!')),
+  adv('adv_weapon_filters', 93, 'Effects & Evolution Triggers Filters', 'Explains switching between Effects (what weapons do) and Evolution Triggers (what wakes evolutions up) to build matching trigger combos.',
+    step('weapon-filters', 'loadout:weapon-filters', 'WEAPON FILTERS', 'lorc/archery-target', 'Two Ways to Filter Weapons',
+      'Switch between Effects (what weapons do) and Evolution Triggers (what wakes evolutions up) to stack matching triggers!',
+      { mood: 'curious', cutout: R12, allowFloatingFallback: false })),
   adv('adv_workshop_upgrades', 95, 'Workshop & Weapon Tuning', 'Explains spending Coins on permanent Workshop upgrades, free refunds, and Weapon Tuning.', [
     step('coins', 'workshop:coins', 'WORKSHOP', 'lorc/crown-coin', 'Spend Your Coins Worry-Free!',
       'Spend Coins here on permanent power-ups and extra Hearts — refunds are 100% free anytime!', { ctaLabel: 'Next', cutout: PILL }),

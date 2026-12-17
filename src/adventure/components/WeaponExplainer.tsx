@@ -64,6 +64,7 @@ export interface WeaponExplainerProps {
   evoCounter?: number; onSelectEvolution?: (weaponId: string, evolutionId: string) => void;
   onJumpToBounty?: (bountyId: string) => void; onPressSynergyTag?: (attr: SynergyAttrId) => void;
   highlightBaseMatch?: boolean; highlightedEvolutionIds?: ReadonlySet<string>;
+  highlightedTriggerEvolutionIds?: ReadonlySet<string>;
   activeFilterAttrs?: ReadonlySet<SynergyAttrId>; beltSynergyIds?: ReadonlySet<SynergyAttrId>;
   mirroredWeapon?: Weapon | null; showEvolutionsWhenClosed?: boolean; evolutionLabTier?: number;
   saveContext?: HintSaveContext; evolutionSpotlightId?: string;
@@ -139,7 +140,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   defaultOpen = false, evolutionMode = 'preview', equippedEvolutionId, unlockedEvolutionIds,
   allEvolutionsUnlocked = false, evolutionUnlockContext = 'adventure', liveEvolution, evoCounter,
   onSelectEvolution, onJumpToBounty, onPressSynergyTag, highlightBaseMatch = false,
-  highlightedEvolutionIds, activeFilterAttrs, beltSynergyIds, mirroredWeapon,
+  highlightedEvolutionIds, highlightedTriggerEvolutionIds, activeFilterAttrs, beltSynergyIds, mirroredWeapon,
   showEvolutionsWhenClosed = false, evolutionLabTier = 0, saveContext,
   evolutionSpotlightId, evolutionScrollRef, upgradeToLevel, disableFeedbackLongPress = false,
   hideAutoNote = false, flat = false, tornBottom, style, testID,
@@ -185,6 +186,11 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     const next = new Set(unlockedOptions.filter(o => highlightedEvolutionIds.has(o.id)).map(o => o.id));
     return next.size > 0 ? next : undefined;
   }, [highlightedEvolutionIds, unlockedOptions]);
+  const visibleTriggerHighlightedEvoIds = useMemo(() => {
+    if (!highlightedTriggerEvolutionIds || unlockedOptions.length === 0) return undefined;
+    const next = new Set(unlockedOptions.filter(o => highlightedTriggerEvolutionIds.has(o.id)).map(o => o.id));
+    return next.size > 0 ? next : undefined;
+  }, [highlightedTriggerEvolutionIds, unlockedOptions]);
 
   const hasEvolutions = orderedOptions.length > 0;
   const hasUnlockedEvos = unlockedOptions.length > 0;
@@ -232,7 +238,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     ) : (
       <EvoOptionCard
         key={opt.id} option={opt} equipped={evoSummary.equippedId === opt.id}
-        highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))} activeFilterAttrs={activeFilterAttrs}
+        highlighted={Boolean(visibleHighlightedEvoIds?.has(opt.id))}
+        triggerHighlighted={Boolean(visibleTriggerHighlightedEvoIds?.has(opt.id))}
+        activeFilterAttrs={activeFilterAttrs}
         interactive={interactive && Boolean(onSelectEvolution)} reduced={reducedMotion} textScale={textScale}
         evoCounter={interactive ? evoCounter : undefined} onSelect={interactive ? () => handleEquipEvolution(opt) : undefined}
         onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined} onPressSynergyTag={onPressSynergyTag}
@@ -465,15 +473,15 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
 };
 
 const EvoOptionCard: React.FC<{
-  option: WeaponEvolutionVM; equipped: boolean; highlighted?: boolean;
+  option: WeaponEvolutionVM; equipped: boolean; highlighted?: boolean; triggerHighlighted?: boolean;
   activeFilterAttrs?: ReadonlySet<SynergyAttrId>; interactive: boolean; reduced: boolean;
   textScale: number; evoCounter?: number; onSelect?: () => void; onLongPressFeedback?: () => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
-}> = ({ option, equipped, highlighted = false, activeFilterAttrs, interactive, reduced, textScale, evoCounter, onSelect, onLongPressFeedback, onPressSynergyTag }) => {
+}> = ({ option, equipped, highlighted = false, triggerHighlighted = false, activeFilterAttrs, interactive, reduced, textScale, evoCounter, onSelect, onLongPressFeedback, onPressSynergyTag }) => {
   const animStyle = useRisingScalePop(equipped ? 1 : 0, !reduced, { peak: SCALE.pop, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
   const isInteractiveRadio = interactive && Boolean(onSelect);
   return (
-    <Animated.View style={[st.evoCard, equipped && st.evoCardActive, highlighted && st.evoCardHighlighted, animStyle]}>
+    <Animated.View style={[st.evoCard, equipped && st.evoCardActive, highlighted && !triggerHighlighted && st.evoCardHighlighted, triggerHighlighted && st.evoCardTriggerHighlighted, animStyle]}>
       <PressOrView
         testID={`evo-option-${option.id}`} onPress={isInteractiveRadio ? onSelect : undefined} onLongPress={onLongPressFeedback} delayLongPress={900}
         accessibilityRole={isInteractiveRadio ? 'radio' : undefined} accessibilityState={isInteractiveRadio ? { checked: equipped } : undefined}
@@ -487,11 +495,16 @@ const EvoOptionCard: React.FC<{
             <View style={[FLEX_MIN, { gap: 2 }]}>
               <View style={st.evoTitleRow}>
                 <Text style={[st.evoName, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{option.name}</Text>
-                {highlighted && <View style={st.evoFilterMatchPill} testID={`evo-filter-match-${option.id}`}><CraftIcon name="chain-link" size={11} /><Text style={st.evoFilterMatchText}>FILTER MATCH</Text></View>}
+                {(highlighted || triggerHighlighted) && (
+                  <View style={[st.evoFilterMatchPill, triggerHighlighted && st.evoTriggerMatchPill]} testID={`evo-filter-match-${option.id}`}>
+                    <CraftIcon name={triggerHighlighted ? 'target' : 'chain-link'} size={11} />
+                    <Text style={st.evoFilterMatchText}>{triggerHighlighted ? 'TRIGGER' : 'FILTER MATCH'}</Text>
+                  </View>
+                )}
               </View>
-              <View style={st.evoMetaRow}>
+              <View style={[st.evoMetaRow, triggerHighlighted && st.evoMetaRowHighlighted]} testID={triggerHighlighted ? `evo-trigger-match-${option.id}` : undefined}>
                 <CraftIcon name="target" size={13} />
-                <Text style={[st.evoCond, scaledLine(12, textScale, 1.35)]} numberOfLines={2}>{option.conditionFull}</Text>
+                <Text style={[st.evoCond, triggerHighlighted && st.evoCondHighlighted, scaledLine(12, textScale, 1.35)]} numberOfLines={2}>{option.conditionFull}</Text>
               </View>
             </View>
             <View style={st.evoRightCol}>
@@ -595,17 +608,21 @@ const st = StyleSheet.create({
   evoCard: paperShadowBox(PAPER.cream, '#D6C4A8', 11, { borderBottomColor: '#C2AE8E', padding: 10, gap: 6 }),
   evoCardActive: { backgroundColor: '#FFF6D6', borderColor: PAPER.goldEdge, borderWidth: 2, borderBottomWidth: 3.5 },
   evoCardHighlighted: { borderColor: PAPER.teal, borderWidth: 2, backgroundColor: '#EAF6F2' },
+  evoCardTriggerHighlighted: { borderColor: '#7C3AED', borderWidth: 2, backgroundColor: '#F5F0FF' },
   evoCardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   evoIconBox: { ...CENTER, width: 30, height: 30, borderRadius: 8, borderWidth: 1.25, borderColor: '#C7B6E0', backgroundColor: PAPER.lavenderBanner },
   evoTitleRow: { ...ROW, gap: 5, flexWrap: 'wrap' },
   evoName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },
   evoFilterMatchPill: { ...ROW, gap: 2.5, backgroundColor: PAPER.teal, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
+  evoTriggerMatchPill: { backgroundColor: '#6D28D9' },
   evoFilterMatchText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
   evoLifecyclePill: { ...ROW, gap: 3, paddingHorizontal: 2, paddingVertical: 1 },
   evoOneShotText: { fontSize: 11, fontWeight: '800', color: PAPER.crimsonDark, letterSpacing: 0.1 },
   evoPermText: { fontSize: 11, fontWeight: '700', color: '#5B21B6', letterSpacing: 0.1 },
   evoMetaRow: { ...ROW, gap: 4, marginTop: 1 },
+  evoMetaRowHighlighted: { alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#EDE9FE', borderRadius: 7, borderWidth: 1, borderColor: '#A78BFA', paddingHorizontal: 7, paddingVertical: 2.5, marginTop: 2 },
   evoCond: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '800', color: '#542B8C' },
+  evoCondHighlighted: { color: '#4C1D95', fontWeight: '900' },
   evoRightCol: { alignItems: 'flex-end', gap: 4 },
   evoActiveBadge: paperBox(PAPER.gold, PAPER.goldEdge, 6, { paddingHorizontal: 7, paddingVertical: 2 }),
   evoActiveText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },

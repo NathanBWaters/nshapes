@@ -941,4 +941,51 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       }
     }
   });
+
+  test('Pre-battle Weapon Belt Effects vs Evolution Triggers filters stay hidden before evolutions and render cleanly with tutorial tooltip on 375px mobile', async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    // Before 1-10: zero evolutions unlocked -> Evolution Triggers tab & help button stay completely hidden
+    await page.goto('/dev/adventure?save=before:1-10&intro=false');
+    await expect(page.getByTestId('map-node-1-10')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-node-1-10').click({ force: true });
+    await expect(page.getByTestId('preview-tab-loadout')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('preview-tab-loadout').click();
+    await expect(page.getByTestId('preview-synergy-filter-bar')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('preview-filter-mode-row')).toHaveCount(0);
+    await expect(page.getByTestId('preview-filter-tab-triggers')).toHaveCount(0);
+    await expect(page.getByTestId('preview-filter-help-btn')).toHaveCount(0);
+
+    // With evolutions unlocked: both Effects & Evolution Triggers tabs + ? tooltip render with zero clipping
+    await page.goto('/dev/adventure?save=maxed&intro=false');
+    await expect(page.getByTestId('map-node-2-2')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-node-2-2').click({ force: true });
+    await expect(page.getByTestId('preview-tab-loadout')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('preview-tab-loadout').click();
+    await expect(page.getByTestId('preview-filter-mode-row')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'LevelPreview Belt Effects Filter Bar (375x667)');
+
+    // Open inline ? tutorial tooltip and verify crisp layout
+    await page.getByTestId('preview-filter-help-btn').click();
+    await expect(page.getByTestId('preview-filter-help-tooltip')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(200);
+    await assertAllTextVisible(page, 'LevelPreview Belt Filter Help Tooltip (375x667)');
+    await page.getByTestId('preview-filter-help-close').click();
+    await expect(page.getByTestId('preview-filter-help-tooltip')).toHaveCount(0);
+
+    // Switch to Evolution Triggers -> Color -> Blue and verify TRIGGER MATCH highlight
+    await page.getByTestId('preview-filter-tab-triggers').click();
+    await expect(page.getByTestId('preview-trigger-filter-bar')).toBeVisible({ timeout: 5000 });
+    await page.getByTestId('preview-trigger-group-trigger_color').click();
+    await expect(page.getByTestId('preview-trigger-subrow-trigger_color')).toBeVisible({ timeout: 5000 });
+    await page.getByTestId('preview-trigger-sub-trigger_color_blue').click();
+    await expect(page.getByTestId('charm-flint-spark')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId('charm-blast-powder')).toHaveCount(0);
+    await page.getByTestId('charm-flint-spark').click();
+    await expect(page.getByTestId('evo-trigger-match-flint-spark:smelting-forge')).toBeVisible({ timeout: 5000 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'LevelPreview Belt Evolution Triggers Blue Filter (375x667)');
+  });
 });

@@ -33,7 +33,7 @@ export type SpotlightTourId =
   | 'adv_map_intro' | 'adv_camp_nudge' | 'adv_level_preview'
   | 'adv_camp_hub' | 'adv_camp_fighters'
   | 'adv_bounty_board' | 'adv_armory_and_evolutions' | 'adv_armory_evolutions'
-  | 'adv_workshop_upgrades' | 'spire_setup_intro' | 'spire_map_intro'
+  | 'adv_weapon_filters' | 'adv_workshop_upgrades' | 'spire_setup_intro' | 'spire_map_intro'
   | 'spire_reward_draft' | 'spire_shop_intro' | 'spire_campfire_intro'
   | 'spire_build_evolutions' | 'spire_encounter_preview' | 'spire_mystery_event'
   | 'spire_treasure_vault';

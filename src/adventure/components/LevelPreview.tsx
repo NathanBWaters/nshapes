@@ -21,7 +21,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import type { AdventureSave, LevelChallengeDef, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
+import type { AdventureSave, LevelChallengeDef, LevelDef, MechanicDef, PassiveId, SynergyAttrId, WeaponEvolutionDef } from '../types';
 import { FINALE_BOSS_PROFILES } from '@/utils/alienRoster';
 import { prefetchAlienEnemyAssets } from '@/components/enemies/alienEnemyRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
@@ -47,7 +47,13 @@ import { getCounterDebutBrief } from '../data/levelBriefs';
 import { BriefVisualCard, CounterDebutCard } from './BriefVisualCard';
 import { activeChallengeTogglesFor, charmSlots, completedChallengesFor, defeatedFinaleBossesOf, equipWeaponEvolution, equippedCharms, equippedEvolutionOf, getLockReason, isLevelCleared, isMapAndCampUnlocked, levelStarsEarned, weaponBuilds } from '../progress';
 import type { WeaponBuilds } from '../data/weaponStats';
-import { filterAndSortArmoryDetailed, isSynergyGroupActive, reorderCharmSlots, selectSynergyGroupAll, toggleSynergyFilterGroup, toggleSynergySubAttr, type SynergyFilterToken, type SynergyMatchMode } from '../loadoutPresets';
+import {
+  filterAndSortArmoryDetailed, isSynergyGroupActive, reorderCharmSlots,
+  selectEvolutionTriggerGroupAll, selectSynergyGroupAll, toggleEvolutionTriggerGroup,
+  toggleEvolutionTriggerSub, toggleSynergyFilterGroup, toggleSynergySubAttr,
+  type EvolutionTriggerFilterToken, type EvolutionTriggerGroupId, type EvolutionTriggerId,
+  type EvolutionTriggerMatchMode, type SynergyFilterToken, type SynergyMatchMode,
+} from '../loadoutPresets';
 import { beltSynergyAttrSetWithOrder, getFeaturesForLevel, isBareTutorialRun, summarizeBeltSynergiesWithOrder } from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import { SYNERGY_ATTR_META, SYNERGY_FILTER_GROUPS, expandFilterGroups, type SynergyFilterGroupId } from '../ui/synergyMeta';
@@ -60,7 +66,7 @@ import { UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
-import { SynergyFilterBar } from './armory/SynergyFilterBar';
+import { SynergyFilterBar, type ArmoryFilterTab } from './armory/SynergyFilterBar';
 import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag } from './armory/DeclarativeBeltReorder';
 import { adventureLeaderboardScope, type SocialAudience, type SocialLeaderboardEntry, type SocialMetric } from '@/social/protocol';
@@ -111,6 +117,7 @@ const DOUBLE_TAP_MS = 400;
 const KEEP = { reduceMotion: ReduceMotion.Never } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const EMPTY_STRINGS: string[] = [];
+const EMPTY_TRIGGERS: EvolutionTriggerFilterToken[] = [];
 const EMPTY_RECOMMENDED_SET: ReadonlySet<CharacterName> = new Set();
 const IS_JEST_ENV = typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -206,12 +213,13 @@ const LoadoutPassivesCard: React.FC<{ levelId: string; fighterName: CharacterNam
 });
 
 const ArmoryCarouselTile: React.FC<{
-  weapon: Weapon; isEquipped: boolean; isViewing: boolean; wLevel: number; evoUnlockedCount: number; matchedEvoCount: number; evolutionsOn: boolean; onPressWeapon: (id: string) => void;
-}> = React.memo(function ArmoryCarouselTile({ weapon, isEquipped, isViewing, wLevel, evoUnlockedCount, matchedEvoCount, evolutionsOn, onPressWeapon }) {
+  weapon: Weapon; isEquipped: boolean; isViewing: boolean; wLevel: number; evoUnlockedCount: number; matchedEvoCount: number; matchedTriggerEvoCount: number; evolutionsOn: boolean; onPressWeapon: (id: string) => void;
+}> = React.memo(function ArmoryCarouselTile({ weapon, isEquipped, isViewing, wLevel, evoUnlockedCount, matchedEvoCount, matchedTriggerEvoCount, evolutionsOn, onPressWeapon }) {
   const textScale = useTextScale();
   const id = weapon.id;
   const handlePress = useCallback(() => onPressWeapon(id), [id, onPressWeapon]);
   const plateCfg = isViewing ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected : NB3_BATTLE_UI_SLICES.briefingWeaponCard;
+  const isTriggerBadge = matchedTriggerEvoCount > 0;
   return (
     <TouchableOpacity testID={`charm-${id}`} onPress={handlePress} activeOpacity={0.8} style={[st.charm, isEquipped && st.charmEquipped, isViewing && st.charmViewing]}
       accessibilityRole="button" accessibilityState={{ selected: isEquipped }}
@@ -225,9 +233,13 @@ const ArmoryCarouselTile: React.FC<{
         <View style={st.evoPips}>{Array.from({ length: evoUnlockedCount }, (_, pip) => <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />)}</View>
       )}
       {evolutionsOn && matchedEvoCount > 0 ? (
-        <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
-          <CraftIcon name="sparkles" size={11} />
-          <Text style={[st.evoMatchCarouselText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evolution' : `${matchedEvoCount} Evolutions`}</Text>
+        <View style={[st.evoMatchCarouselTag, isTriggerBadge && st.evoTriggerMatchCarouselTag]} testID={`preview-evo-match-${id}`}>
+          <CraftIcon name={isTriggerBadge ? 'target' : 'sparkles'} size={11} />
+          <Text style={[st.evoMatchCarouselText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
+            {isTriggerBadge
+              ? matchedTriggerEvoCount === 1 ? 'Trigger' : `${matchedTriggerEvoCount} Triggers`
+              : matchedEvoCount === 1 ? 'Evolve' : `${matchedEvoCount} Evolve`}
+          </Text>
         </View>
       ) : null}
     </TouchableOpacity>
@@ -236,7 +248,7 @@ const ArmoryCarouselTile: React.FC<{
 
 const LoadoutArmoryCarousel: React.FC<{
   weapons: readonly Weapon[]; equippedSet: ReadonlySet<string>; singleFocusedId: string | null; builds: WeaponBuilds;
-  evoIdsByWeapon: ReadonlyMap<string, string[]>; filterMatchByWeapon: ReadonlyMap<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>;
+  evoIdsByWeapon: ReadonlyMap<string, string[]>; filterMatchByWeapon: ReadonlyMap<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string>; matchingTriggerEvoIds: ReadonlySet<string> }>;
   evolutionsOn: boolean; onPressWeapon: (id: string) => void;
 }> = React.memo(function LoadoutArmoryCarousel({ weapons, equippedSet, singleFocusedId, builds, evoIdsByWeapon, filterMatchByWeapon, evolutionsOn, onPressWeapon }) {
   const [visibleCount, flushAll] = useProgressiveCount(weapons.length, 8, 8, 8);
@@ -246,7 +258,9 @@ const LoadoutArmoryCarousel: React.FC<{
         <ArmoryCarouselTile
           key={w.id} weapon={w} isEquipped={equippedSet.has(w.id)} isViewing={singleFocusedId === w.id}
           wLevel={builds[w.id]?.level ?? 1} evoUnlockedCount={evoIdsByWeapon.get(w.id)?.length ?? 0}
-          matchedEvoCount={filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0} evolutionsOn={evolutionsOn} onPressWeapon={onPressWeapon}
+          matchedEvoCount={filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0}
+          matchedTriggerEvoCount={filterMatchByWeapon.get(w.id)?.matchingTriggerEvoIds.size ?? 0}
+          evolutionsOn={evolutionsOn} onPressWeapon={onPressWeapon}
         />
       ))}
     </ScrollView>
@@ -327,8 +341,8 @@ const LoadoutBeltSection: React.FC<{
 
 const LoadoutFocusedWeaponSection: React.FC<{
   weapon: Weapon; charms: readonly string[]; slots: number; builds: WeaponBuilds; focusedSlotIdx: number; focusedIsEquipped: boolean;
-  evolutionsOn: boolean; equippedEvolutionId: string | null; unlockedEvolutionIds: string[]; beltSynergyIds: ReadonlySet<SynergyAttrId>;
-  mirroredWeapon?: Weapon; highlightBaseMatch: boolean; highlightedEvolutionIds?: ReadonlySet<string>; activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
+  evolutionsOn: boolean; showEvolutionsWhenClosed?: boolean; equippedEvolutionId: string | null; unlockedEvolutionIds: string[]; beltSynergyIds: ReadonlySet<SynergyAttrId>;
+  mirroredWeapon?: Weapon; highlightBaseMatch: boolean; highlightedEvolutionIds?: ReadonlySet<string>; highlightedTriggerEvolutionIds?: ReadonlySet<string>; activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
   evolutionLabTier: number; saveContext: HintSaveContext; reduced: boolean; onToggleEquip: (id: string) => void;
   onSwapIntoSlot: (slotIdx: number, newWeaponId: string) => void; onReorderSlot?: (from: number, to: number) => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void; onSelectEvolution: (weaponId: string, evoId: string) => void; onJumpToBounty?: (bountyId: string) => void;
@@ -359,8 +373,9 @@ const LoadoutFocusedWeaponSection: React.FC<{
         focusedIsEquipped={p.focusedIsEquipped} onToggleEquip={p.onToggleEquip} onSwapIntoSlot={p.onSwapIntoSlot} onReorderSlot={p.onReorderSlot} beltFullNoteTestId="preview-belt-full-note" />
       <Animated.View style={explainerAnimStyle}>
         <WeaponExplainer key={p.weapon.id} weapon={p.weapon} build={p.builds[p.weapon.id]} evolutionMode={p.evolutionsOn ? 'select' : 'none'}
+          showEvolutionsWhenClosed={p.showEvolutionsWhenClosed}
           equippedEvolutionId={p.equippedEvolutionId} unlockedEvolutionIds={p.unlockedEvolutionIds} beltSynergyIds={p.beltSynergyIds} mirroredWeapon={p.mirroredWeapon}
-          highlightBaseMatch={p.highlightBaseMatch} highlightedEvolutionIds={p.highlightedEvolutionIds} activeFilterAttrs={p.activeFilterAttrs}
+          highlightBaseMatch={p.highlightBaseMatch} highlightedEvolutionIds={p.highlightedEvolutionIds} highlightedTriggerEvolutionIds={p.highlightedTriggerEvolutionIds} activeFilterAttrs={p.activeFilterAttrs}
           onPressSynergyTag={p.onPressSynergyTag} evolutionLabTier={p.evolutionLabTier} saveContext={p.saveContext} onSelectEvolution={p.onSelectEvolution}
           onJumpToBounty={p.onJumpToBounty} defaultOpen={false} />
       </Animated.View>
@@ -548,14 +563,18 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
   const [localToggles, setLocalToggles] = useState<string[]>(() => activeChallengeTogglesFor(save, level.id));
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
+  const [filterTab, setFilterTab] = useState<ArmoryFilterTab>('effects');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
+  const [selectedEvoTriggers, setSelectedEvoTriggers] = useState<EvolutionTriggerFilterToken[]>([]);
+  const [evoTriggerMatchMode, setEvoTriggerMatchMode] = useState<EvolutionTriggerMatchMode>('any');
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
   const previewScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
     setActiveTab(initialTab); setSelectedSlot(null); setLockedSlotTip(null);
-    setSelectedSynergies([]); setSynergyMatchMode('all'); lastCharmTapRef.current = null;
+    setFilterTab('effects'); setSelectedSynergies([]); setSynergyMatchMode('all');
+    setSelectedEvoTriggers([]); setEvoTriggerMatchMode('any'); lastCharmTapRef.current = null;
   }, [level.id, initialTab]);
   useEffect(() => { setLocalTailwind(Boolean(save.tailwindActive)); }, [save.tailwindActive, level.id]);
   const savedTogglesForLevel = save.activeChallengeToggles?.[level.id];
@@ -652,6 +671,25 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     return map;
   }, [save.unlockedWeaponEvolutions]);
 
+  const unlockedOwnedEvos = useMemo<WeaponEvolutionDef[]>(() => {
+    const owned = new Set(save.armory);
+    const list: WeaponEvolutionDef[] = [];
+    for (const evoId of save.unlockedWeaponEvolutions ?? EMPTY_STRINGS) {
+      const def = getWeaponEvolution(evoId);
+      if (def && owned.has(def.weaponId)) list.push(def);
+    }
+    return list;
+  }, [save.armory, save.unlockedWeaponEvolutions]);
+  const showEvolutionTriggers = evolutionsOn && unlockedOwnedEvos.length > 0;
+  const activeEvoTriggers = showEvolutionTriggers ? selectedEvoTriggers : EMPTY_TRIGGERS;
+
+  useEffect(() => {
+    if (!showEvolutionTriggers) {
+      setFilterTab('effects');
+      setSelectedEvoTriggers([]);
+    }
+  }, [showEvolutionTriggers]);
+
   const equippedEvoByWeapon = useMemo(() => {
     const map = new Map<string, string | null>();
     const evoSlice = { equippedEvolutions: save.equippedEvolutions, unlockedWeaponEvolutions: save.unlockedWeaponEvolutions };
@@ -724,29 +762,49 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     : activeTab;
   const hasTabs = hasEnemyTab || hasObjectivesTab || hasLoadoutTab;
 
+  useEffect(() => {
+    if (!triggerTour || !seenIds || spotlightActive || closing || lock) return;
+    if (effectiveTab !== 'loadout' || save.armory.length < 6 || !showEvolutionTriggers) return;
+    if (seenIds.includes('adv_weapon_filters')) return;
+    const t = setTimeout(() => triggerTour('adv_weapon_filters', { speaker: save.selectedFighter }), 320);
+    return () => clearTimeout(t);
+  }, [triggerTour, seenIds, spotlightActive, closing, lock, effectiveTab, save.armory.length, showEvolutionTriggers, save.selectedFighter]);
+
   const armoryWeapons = useMemo(() => save.armory.map(id => getArmoryWeapon(id, builds)).filter((w): w is NonNullable<typeof w> => Boolean(w)), [save.armory, builds]);
+  const hasAnyWeaponFilter = selectedSynergies.length > 0 || activeEvoTriggers.length > 0;
   const filteredArmoryMatches = useMemo(() => {
-    if (selectedSynergies.length === 0) return armoryWeapons.map(weapon => ({ weapon, baseMatches: true, matchingEvoIds: [] as string[] }));
+    if (!hasAnyWeaponFilter) return armoryWeapons.map(weapon => ({ weapon, baseMatches: true, matchingEvoIds: [] as string[], matchingTriggerEvoIds: [] as string[] }));
     return filterAndSortArmoryDetailed(
       { armory: save.armory, stars: save.stars, completedBounties: save.completedBounties, legacyWeaponTiers: save.legacyWeaponTiers, weaponTuning: save.weaponTuning, charms: save.charms, upgrades: save.upgrades, unlockedWeaponEvolutions: save.unlockedWeaponEvolutions } as AdventureSave,
-      { quick: 'all', synergyFilters: selectedSynergies, synergyMatchMode, query: '', sort: 'shelves' }
+      { quick: 'all', synergyFilters: selectedSynergies, synergyMatchMode, evolutionTriggerFilters: activeEvoTriggers, evolutionTriggerMatchMode: evoTriggerMatchMode, query: '', sort: 'shelves' }
     );
-  }, [armoryWeapons, save.armory, save.stars, save.completedBounties, save.legacyWeaponTiers, save.weaponTuning, save.charms, save.upgrades, save.unlockedWeaponEvolutions, selectedSynergies, synergyMatchMode]);
+  }, [hasAnyWeaponFilter, armoryWeapons, save.armory, save.stars, save.completedBounties, save.legacyWeaponTiers, save.weaponTuning, save.charms, save.upgrades, save.unlockedWeaponEvolutions, selectedSynergies, synergyMatchMode, activeEvoTriggers, evoTriggerMatchMode]);
   const filteredCarouselWeapons = useMemo(() => filteredArmoryMatches.map(m => m.weapon), [filteredArmoryMatches]);
   const activeFilterAttrs = useMemo<ReadonlySet<SynergyAttrId> | undefined>(() => (selectedSynergies.length > 0 ? new Set(expandFilterGroups(selectedSynergies)) : undefined), [selectedSynergies]);
   const filterMatchByWeapon = useMemo(() => {
-    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>();
-    if (selectedSynergies.length === 0) return map;
-    for (const m of filteredArmoryMatches) map.set(m.weapon.id, { baseMatches: m.baseMatches, matchingEvoIds: new Set(m.matchingEvoIds) });
+    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string>; matchingTriggerEvoIds: ReadonlySet<string> }>();
+    if (!hasAnyWeaponFilter) return map;
+    for (const m of filteredArmoryMatches) {
+      map.set(m.weapon.id, {
+        baseMatches: m.baseMatches,
+        matchingEvoIds: new Set(m.matchingEvoIds),
+        matchingTriggerEvoIds: new Set(m.matchingTriggerEvoIds),
+      });
+    }
     return map;
-  }, [filteredArmoryMatches, selectedSynergies.length]);
+  }, [filteredArmoryMatches, hasAnyWeaponFilter]);
   const expandedTraitGroups = useMemo(() => SYNERGY_FILTER_GROUPS.filter(g => g.expandable && isSynergyGroupActive(selectedSynergies, g.id)), [selectedSynergies]);
 
-  const handlePressSynergyTag = useCallback((attr: SynergyAttrId) => setSelectedSynergies([attr]), []);
+  const handlePressSynergyTag = useCallback((attr: SynergyAttrId) => { setFilterTab('effects'); setSelectedSynergies([attr]); }, []);
   const handleToggleSynergyGroup = useCallback((groupId: SynergyFilterGroupId) => setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId)), []);
   const handleSelectSynergyGroupAll = useCallback((groupId: SynergyFilterGroupId) => setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId)), []);
   const handleToggleSynergySubAttr = useCallback((attr: SynergyAttrId) => setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr)), []);
   const handleClearSynergies = useCallback(() => setSelectedSynergies([]), []);
+  const handleToggleTriggerGroup = useCallback((groupId: EvolutionTriggerGroupId) => setSelectedEvoTriggers(prev => toggleEvolutionTriggerGroup(prev, groupId)), []);
+  const handleSelectTriggerGroupAll = useCallback((groupId: EvolutionTriggerGroupId) => setSelectedEvoTriggers(prev => selectEvolutionTriggerGroupAll(prev, groupId)), []);
+  const handleToggleTriggerSub = useCallback((triggerId: EvolutionTriggerId) => setSelectedEvoTriggers(prev => toggleEvolutionTriggerSub(prev, triggerId)), []);
+  const handleClearTriggers = useCallback(() => setSelectedEvoTriggers([]), []);
+  const handleClearAllFilters = useCallback(() => { setSelectedSynergies([]); setSelectedEvoTriggers([]); }, []);
   const handleToggleLockedTip = useCallback((desc: BeltSlotDescriptor) => setLockedSlotTip(prev => (prev?.slotNumber === desc.slotNumber ? null : desc)), []);
   const handleSelectBeltSlot = useCallback((weaponId: string, slotIndex: number) => { sfx('click'); setLockedSlotTip(null); setFocusCharm(weaponId); setSelectedSlot(slotIndex); }, []);
 
@@ -801,7 +859,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     else { lastCharmTapRef.current = { id, at: now }; sfx('click'); }
   });
 
-  const singleFocusedId = focusCharm ?? charms[0] ?? armoryWeapons[0]?.id ?? null;
+  const rawFocusedId = focusCharm ?? charms[0] ?? armoryWeapons[0]?.id ?? null;
+  const singleFocusedId =
+    hasAnyWeaponFilter && filteredCarouselWeapons.length > 0 && (!rawFocusedId || !filteredCarouselWeapons.some(w => w.id === rawFocusedId))
+      ? filteredCarouselWeapons[0].id
+      : rawFocusedId;
   const singleFocusedWeapon = useMemo(() => (singleFocusedId ? getArmoryWeapon(singleFocusedId, builds) : undefined), [singleFocusedId, builds]);
   const focusedSlotIdx = singleFocusedWeapon ? charms.indexOf(singleFocusedWeapon.id) : -1;
   const focusedIsEquipped = focusedSlotIdx >= 0;
@@ -898,7 +960,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     ? effectiveLevel.foes.map(f => { const p = f.dimensions ?? effectiveLevel.rules.dimensions; return p ? { foeName: foeDisplay(f).name, profile: p } : null; }).filter((x): x is WaveDimensionSummary => Boolean(x))
     : undefined;
   const buildChallengeTip = useMemo(() => alwaysOnChallenges.find(c => Boolean(c.synergyHint) && !completedChallengeSet.has(c.id)) ?? null, [alwaysOnChallenges, completedChallengeSet]);
-  const handleJumpToSynergyBelt = useCallback((attr: SynergyAttrId) => { sfx('click'); setSelectedSynergies([attr]); if (hasLoadoutTab) setActiveTab('loadout'); }, [hasLoadoutTab]);
+  const handleJumpToSynergyBelt = useCallback((attr: SynergyAttrId) => { sfx('click'); setFilterTab('effects'); setSelectedSynergies([attr]); if (hasLoadoutTab) setActiveTab('loadout'); }, [hasLoadoutTab]);
 
   const hasSeenAnyParry =
     save.seenMechanics.includes('set_parry') ||
@@ -1405,21 +1467,49 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 />
                 <View style={st.carouselMetaRow}>
                   <Text style={st.carouselCount}>
-                    {selectedSynergies.length > 0 ? `${filteredCarouselWeapons.length} of ${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} match` : `${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} unlocked`}
+                    {hasAnyWeaponFilter ? `${filteredCarouselWeapons.length} of ${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} match` : `${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} unlocked`}
                   </Text>
                   <Text style={st.carouselHint} numberOfLines={1}>Tap to view · Double-tap to equip</Text>
                 </View>
                 {save.armory.length >= 6 && (
                   <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
-                    <MemoSynergyFilterBar testIdPrefix="preview" selectedSynergies={selectedSynergies} expandedTraitGroups={expandedTraitGroups}
-                      synergyMatchMode={synergyMatchMode} onToggleGroup={handleToggleSynergyGroup} onSelectGroupAll={handleSelectSynergyGroupAll}
-                      onToggleSubAttr={handleToggleSynergySubAttr} onChangeMatchMode={setSynergyMatchMode} onClear={handleClearSynergies} />
+                    <MemoSynergyFilterBar
+                      testIdPrefix="preview"
+                      selectedSynergies={selectedSynergies}
+                      expandedTraitGroups={expandedTraitGroups}
+                      synergyMatchMode={synergyMatchMode}
+                      onToggleGroup={handleToggleSynergyGroup}
+                      onSelectGroupAll={handleSelectSynergyGroupAll}
+                      onToggleSubAttr={handleToggleSynergySubAttr}
+                      onChangeMatchMode={setSynergyMatchMode}
+                      onClear={handleClearSynergies}
+                      showEvolutionTriggers={showEvolutionTriggers}
+                      availableTriggerEvos={unlockedOwnedEvos}
+                      selectedTriggers={activeEvoTriggers}
+                      triggerMatchMode={evoTriggerMatchMode}
+                      activeTab={filterTab}
+                      onChangeActiveTab={setFilterTab}
+                      onToggleTriggerGroup={handleToggleTriggerGroup}
+                      onSelectTriggerGroupAll={handleSelectTriggerGroupAll}
+                      onToggleTriggerSub={handleToggleTriggerSub}
+                      onChangeTriggerMatchMode={setEvoTriggerMatchMode}
+                      onClearTriggers={handleClearTriggers}
+                      onClearAll={handleClearAllFilters}
+                      spotlightTargetId={showEvolutionTriggers ? 'loadout:weapon-filters' : undefined}
+                      spotlightScrollRef={previewScrollRef}
+                    />
                   </View>
                 )}
                 {filteredCarouselWeapons.length === 0 ? (
                   <View style={st.emptyCarouselBox} testID="preview-synergy-empty">
-                    <Text style={st.emptyCarouselText}>No owned weapons match all selected Synergies yet.</Text>
-                    <TouchableOpacity onPress={() => { sfx('click'); setSelectedSynergies([]); }} style={st.synergyClearChip}><Text style={st.synergyClearText}>Clear Filters</Text></TouchableOpacity>
+                    <Text style={st.emptyCarouselText}>
+                      {selectedSynergies.length > 0 && activeEvoTriggers.length > 0
+                        ? 'No owned weapons match these Effects and Evolution Triggers yet.'
+                        : activeEvoTriggers.length > 0
+                          ? 'No owned weapons have an unlocked evolution matching those triggers yet.'
+                          : 'No owned weapons match all selected Effects yet.'}
+                    </Text>
+                    <TouchableOpacity onPress={() => { sfx('click'); handleClearAllFilters(); }} style={st.synergyClearChip}><Text style={st.synergyClearText}>Clear Filters</Text></TouchableOpacity>
                   </View>
                 ) : (
                   <LoadoutArmoryCarousel weapons={filteredCarouselWeapons} equippedSet={equippedCharmSet} singleFocusedId={singleFocusedId} builds={builds}
@@ -1428,10 +1518,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 {singleFocusedWeapon && (
                   <LoadoutFocusedWeaponSection
                     weapon={singleFocusedWeapon} charms={charms} slots={slots} builds={builds} focusedSlotIdx={focusedSlotIdx} focusedIsEquipped={focusedIsEquipped}
-                    evolutionsOn={evolutionsOn} equippedEvolutionId={focusedEquippedEvoId} unlockedEvolutionIds={focusedUnlockedEvoIds} beltSynergyIds={focusedBeltSynergyIds}
+                    evolutionsOn={evolutionsOn} showEvolutionsWhenClosed={activeEvoTriggers.length > 0} equippedEvolutionId={focusedEquippedEvoId} unlockedEvolutionIds={focusedUnlockedEvoIds} beltSynergyIds={focusedBeltSynergyIds}
                     mirroredWeapon={singleFocusedWeapon.id === UNDERSTUDY_ID && focusedIsEquipped ? understudyTarget ?? undefined : undefined}
                     highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
                     highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}
+                    highlightedTriggerEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingTriggerEvoIds}
                     activeFilterAttrs={activeFilterAttrs} evolutionLabTier={evolutionLabTier} saveContext={explainerSaveContext} reduced={reduced}
                     onToggleEquip={handleToggleEquipFocused} onSwapIntoSlot={handleSwapIntoSlot} onReorderSlot={hasReorderCallback ? handleReorder : undefined}
                     onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined} onSelectEvolution={handleSelectEvolution}
@@ -1593,7 +1684,8 @@ const st = StyleSheet.create({
   synergyClearText: { fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark },
   emptyCarouselBox: { alignItems: 'center', gap: 6, backgroundColor: PAPER.creamDeep, borderRadius: 11, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 12 },
   emptyCarouselText: { fontSize: 12, fontWeight: '700', color: PAPER.ink, textAlign: 'center' },
-  evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: PAPER.tealDark, backgroundColor: PAPER.teal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
+  evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: PAPER.tealDark, backgroundColor: PAPER.teal, paddingHorizontal: 5, paddingVertical: 1, marginHorizontal: -3, maxWidth: 92 },
+  evoTriggerMatchCarouselTag: { borderColor: '#4C1D95', backgroundColor: '#6D28D9' },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
   doneMark: { color: PAPER.teal, fontWeight: '900', fontSize: 16 },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5E7C4', borderRadius: 999, borderWidth: 1.25, borderColor: '#D6B668', paddingHorizontal: 8, paddingVertical: 2 },

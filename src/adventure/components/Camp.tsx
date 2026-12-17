@@ -37,10 +37,11 @@ import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
+import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon } from '../data/armory';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
+import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
 import { readyMapKeys } from '../data/mapKeys';
 import { unlockHint } from '../data/rewards';
@@ -51,8 +52,10 @@ import { beltSynergyAttrSetWithOrder, summarizeBeltSynergiesWithOrder } from '..
 import {
   DEFAULT_PRESET_NAMES, applyLoadoutPreset, autoBuildLoadout, filterAndSortArmoryDetailed,
   isSynergyGroupActive, loadLoadoutPresets, reorderCharmSlots, saveLoadoutPreset,
-  selectSynergyGroupAll, toggleSynergyFilterGroup, toggleSynergySubAttr,
-  type ArmoryQuickFilter, type ArmorySortMode, type LoadoutPreset, type SynergyFilterToken, type SynergyMatchMode,
+  selectEvolutionTriggerGroupAll, selectSynergyGroupAll, toggleEvolutionTriggerGroup,
+  toggleEvolutionTriggerSub, toggleSynergyFilterGroup, toggleSynergySubAttr,
+  type ArmoryQuickFilter, type ArmorySortMode, type EvolutionTriggerFilterToken,
+  type EvolutionTriggerMatchMode, type LoadoutPreset, type SynergyFilterToken, type SynergyMatchMode,
 } from '../loadoutPresets';
 import {
   buyTuning, buyUpgrade, canBuyUpgrade, canTune, charmSlots, equipCharm, equipWeaponEvolution,
@@ -65,7 +68,7 @@ import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evoluti
 import { SYNERGY_FILTER_GROUPS, expandFilterGroups } from '../ui/synergyMeta';
 import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag } from './armory/DeclarativeBeltReorder';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
-import { SynergyFilterBar } from './armory/SynergyFilterBar';
+import { SynergyFilterBar, type ArmoryFilterTab } from './armory/SynergyFilterBar';
 import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import { CENTER, FLEX_MIN, HIT_SLOP_6, ROW, ROW_BETWEEN, TABULAR, dashedInset, isSvgEl, paperBox, paperPill, useRisingScalePop } from './armoryHudShared';
 import BattleHistory from './BattleHistory';
@@ -77,6 +80,7 @@ import { CoinPill, INK, PopIn, TONE } from './ui';
 import WeaponExplainer from './WeaponExplainer';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const EMPTY_TRIGGERS: readonly EvolutionTriggerFilterToken[] = [];
 const HAS_CAMP_SVG = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Rect) && isSvgEl(Circle) && isSvgEl(Line);
 const HAS_CAMP_GRAD = isSvgEl(Defs) && isSvgEl(RadialGradient) && isSvgEl(Stop) && isSvgEl(Ellipse);
 const LOADOUT_TABS: ReadonlySet<CampTab> = new Set(['fighters', 'armory', 'workshop']);
@@ -172,8 +176,11 @@ const Camp: React.FC<Props> = ({
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
   const [armoryFocus, setArmoryFocus] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<ArmoryQuickFilter>('all');
+  const [filterTab, setFilterTab] = useState<ArmoryFilterTab>('effects');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
+  const [selectedEvoTriggers, setSelectedEvoTriggers] = useState<EvolutionTriggerFilterToken[]>([]);
+  const [evoTriggerMatchMode, setEvoTriggerMatchMode] = useState<EvolutionTriggerMatchMode>('any');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<ArmorySortMode>('shelves');
   const [sortAnchorCharms, setSortAnchorCharms] = useState<string[]>(() => equippedCharms(save));
@@ -193,7 +200,25 @@ const Camp: React.FC<Props> = ({
   const spotlightActiveRef = useRef(Boolean(spotlight?.isActive));
   spotlightActiveRef.current = Boolean(spotlight?.isActive);
   const hasAnyUnlockedEvo = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
+  const unlockedOwnedEvos = useMemo<WeaponEvolutionDef[]>(() => {
+    const owned = new Set(save.armory);
+    const list: WeaponEvolutionDef[] = [];
+    for (const evoId of save.unlockedWeaponEvolutions ?? []) {
+      const def = getWeaponEvolution(evoId);
+      if (def && owned.has(def.weaponId)) list.push(def);
+    }
+    return list;
+  }, [save.armory, save.unlockedWeaponEvolutions]);
+  const showEvolutionTriggers = unlockedOwnedEvos.length > 0;
+  const activeEvoTriggers = showEvolutionTriggers ? selectedEvoTriggers : EMPTY_TRIGGERS;
   const focusedWeaponHasUnlockedEvo = Boolean(armoryFocus && hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0);
+
+  useEffect(() => {
+    if (!showEvolutionTriggers) {
+      setFilterTab('effects');
+      setSelectedEvoTriggers([]);
+    }
+  }, [showEvolutionTriggers]);
 
   useEffect(() => {
     if (!triggerTour) return;
@@ -203,11 +228,17 @@ const Camp: React.FC<Props> = ({
       if (tab === null) {
         if (!(save.workshopUnlocked && triggerTour('adv_camp_hub', opts)) && save.unlockedFighters.length > 1) triggerTour('adv_camp_fighters', opts);
       } else if (tab === 'armory' && save.armory.length > 0) {
-        if (!triggerTour('adv_armory_and_evolutions', opts) && focusedWeaponHasUnlockedEvo) triggerTour('adv_armory_evolutions', opts);
+        if (!triggerTour('adv_armory_and_evolutions', opts)) {
+          const showedFilterTour =
+            armoryTray === 'filter' && save.armory.length >= 6 && showEvolutionTriggers
+              ? triggerTour('adv_weapon_filters', opts)
+              : false;
+          if (!showedFilterTour && focusedWeaponHasUnlockedEvo) triggerTour('adv_armory_evolutions', opts);
+        }
       } else if (tab === 'workshop' && save.workshopUnlocked) triggerTour('adv_workshop_upgrades', opts);
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, tab, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, focusedWeaponHasUnlockedEvo]);
+  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, focusedWeaponHasUnlockedEvo]);
 
   const slotsShakeX = useSharedValue(0);
   useEffect(() => {
@@ -294,25 +325,37 @@ const Camp: React.FC<Props> = ({
   const buildTheme = useMemo(() => deriveBuildTheme(charms, 0), [charms]);
 
   const filteredArmoryMatches = useMemo(
-    () => filterAndSortArmoryDetailed({ ...save, charms: sortAnchorCharms }, { quick: quickFilter, synergyFilters: selectedSynergies, synergyMatchMode, query: searchQuery, sort: sortMode }),
-    [save, sortAnchorCharms, quickFilter, selectedSynergies, synergyMatchMode, searchQuery, sortMode]
+    () => filterAndSortArmoryDetailed(
+      { ...save, charms: sortAnchorCharms },
+      { quick: quickFilter, synergyFilters: selectedSynergies, synergyMatchMode, evolutionTriggerFilters: activeEvoTriggers, evolutionTriggerMatchMode: evoTriggerMatchMode, query: searchQuery, sort: sortMode }
+    ),
+    [save, sortAnchorCharms, quickFilter, selectedSynergies, synergyMatchMode, activeEvoTriggers, evoTriggerMatchMode, searchQuery, sortMode]
   );
   const filteredArmory = useMemo(() => filteredArmoryMatches.map(m => m.weapon), [filteredArmoryMatches]);
   const activeFilterAttrs = useMemo<ReadonlySet<SynergyAttrId> | undefined>(
     () => (selectedSynergies.length > 0 ? new Set(expandFilterGroups(selectedSynergies)) : undefined),
     [selectedSynergies]
   );
+  const hasAnyStructuredFilter = selectedSynergies.length > 0 || activeEvoTriggers.length > 0;
   const filterMatchByWeapon = useMemo(() => {
-    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>();
-    if (selectedSynergies.length > 0) for (const m of filteredArmoryMatches) map.set(m.weapon.id, { baseMatches: m.baseMatches, matchingEvoIds: new Set(m.matchingEvoIds) });
+    const map = new Map<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string>; matchingTriggerEvoIds: ReadonlySet<string> }>();
+    if (hasAnyStructuredFilter) {
+      for (const m of filteredArmoryMatches) {
+        map.set(m.weapon.id, {
+          baseMatches: m.baseMatches,
+          matchingEvoIds: new Set(m.matchingEvoIds),
+          matchingTriggerEvoIds: new Set(m.matchingTriggerEvoIds),
+        });
+      }
+    }
     return map;
-  }, [filteredArmoryMatches, selectedSynergies.length]);
+  }, [filteredArmoryMatches, hasAnyStructuredFilter]);
   const expandedTraitGroups = useMemo(() => SYNERGY_FILTER_GROUPS.filter(g => g.expandable && isSynergyGroupActive(selectedSynergies, g.id)), [selectedSynergies]);
 
   const refreshSortOrder = (nextCharms: readonly string[] = charms) => setSortAnchorCharms([...nextCharms]);
   const sortOrderStale = (sortMode === 'synergy' || quickFilter === 'synergy' || quickFilter === 'equipped') && charms.join(',') !== sortAnchorCharms.join(',');
   const handlePressSynergyTag = (attr: SynergyAttrId) => {
-    setSelectedSynergies([attr]); setQuickFilter('all'); setSearchQuery(''); setArmoryTray('filter'); refreshSortOrder();
+    setFilterTab('effects'); setSelectedSynergies([attr]); setQuickFilter('all'); setSearchQuery(''); setArmoryTray('filter'); refreshSortOrder();
     campScrollRef.current?.scrollTo({ y: 0, animated: !reducedMotion });
   };
 
@@ -320,7 +363,7 @@ const Camp: React.FC<Props> = ({
   const beltSynergyLinks = useMemo(() => summarizeBeltSynergiesWithOrder(charms), [charms]);
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
   const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
-  const activeFilterCount = (quickFilter !== 'all' ? 1 : 0) + selectedSynergies.length + (sortMode !== 'shelves' ? 1 : 0);
+  const activeFilterCount = (quickFilter !== 'all' ? 1 : 0) + selectedSynergies.length + activeEvoTriggers.length + (sortMode !== 'shelves' ? 1 : 0);
   const savedPresetsCount = presets.filter(Boolean).length;
   const isJestEnv = typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
   const fightersMountCount = useProgressiveCount(tab === 'fighters', 4, FIGHTERS.length, 4, isJestEnv);
@@ -409,6 +452,7 @@ const Camp: React.FC<Props> = ({
       key={w.id} weapon={w} slot={charms.indexOf(w.id)} beltFull={charms.length >= slots} isViewing={armoryFocus === w.id}
       wLevel={weaponLevel(save, w.id)} unlockedEvoCount={unlockedEvolutionsForWeapon(save, w.id).length}
       matchedEvoCount={filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0}
+      matchedTriggerEvoCount={filterMatchByWeapon.get(w.id)?.matchingTriggerEvoIds.size ?? 0}
       isSpotlightArmoryWeapon={w.id === firstArmoryWeaponId} animateEntry={idx < 12}
       delayMs={staggerDelay(idx, Math.max(1, count), STAGGER.card)} scrollRef={campScrollRef} onPressTile={handleArmoryTilePress} onToggleEquip={toggleEquipRef}
     />
@@ -930,7 +974,32 @@ const Camp: React.FC<Props> = ({
                           </TactileSpringPressable>
                         )}
                       </ScrollView>
-                      <SynergyFilterBar testIdPrefix="camp" selectedSynergies={selectedSynergies} expandedTraitGroups={expandedTraitGroups} synergyMatchMode={synergyMatchMode} resultCount={filteredArmory.length} onToggleGroup={gId => { setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, gId)); refreshSortOrder(); }} onSelectGroupAll={gId => { setSelectedSynergies(prev => selectSynergyGroupAll(prev, gId)); refreshSortOrder(); }} onToggleSubAttr={attr => { setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr)); refreshSortOrder(); }} onChangeMatchMode={setSynergyMatchMode} onClear={() => { setSelectedSynergies([]); refreshSortOrder(); }} />
+                      <SynergyFilterBar
+                        testIdPrefix="camp"
+                        selectedSynergies={selectedSynergies}
+                        expandedTraitGroups={expandedTraitGroups}
+                        synergyMatchMode={synergyMatchMode}
+                        resultCount={filteredArmory.length}
+                        onToggleGroup={gId => { setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, gId)); refreshSortOrder(); }}
+                        onSelectGroupAll={gId => { setSelectedSynergies(prev => selectSynergyGroupAll(prev, gId)); refreshSortOrder(); }}
+                        onToggleSubAttr={attr => { setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr)); refreshSortOrder(); }}
+                        onChangeMatchMode={setSynergyMatchMode}
+                        onClear={() => { setSelectedSynergies([]); refreshSortOrder(); }}
+                        showEvolutionTriggers={showEvolutionTriggers}
+                        availableTriggerEvos={unlockedOwnedEvos}
+                        selectedTriggers={activeEvoTriggers}
+                        triggerMatchMode={evoTriggerMatchMode}
+                        activeTab={filterTab}
+                        onChangeActiveTab={setFilterTab}
+                        onToggleTriggerGroup={gId => { setSelectedEvoTriggers(prev => toggleEvolutionTriggerGroup(prev, gId)); refreshSortOrder(); }}
+                        onSelectTriggerGroupAll={gId => { setSelectedEvoTriggers(prev => selectEvolutionTriggerGroupAll(prev, gId)); refreshSortOrder(); }}
+                        onToggleTriggerSub={tId => { setSelectedEvoTriggers(prev => toggleEvolutionTriggerSub(prev, tId)); refreshSortOrder(); }}
+                        onChangeTriggerMatchMode={setEvoTriggerMatchMode}
+                        onClearTriggers={() => { setSelectedEvoTriggers([]); refreshSortOrder(); }}
+                        onClearAll={() => { setSelectedSynergies([]); setSelectedEvoTriggers([]); refreshSortOrder(); }}
+                        spotlightTargetId={showEvolutionTriggers ? 'loadout:weapon-filters' : undefined}
+                        spotlightScrollRef={campScrollRef}
+                      />
                     </PaperSurface>
                   )}
                 </View>
@@ -940,12 +1009,16 @@ const Camp: React.FC<Props> = ({
               {save.armory.length > 0 && filteredArmory.length === 0 && (
                 <View style={st.emptyFilterWrap} testID="camp-armory-empty-filter">
                   <Text style={st.blurb}>
-                    {selectedSynergies.length >= 2 && synergyMatchMode === 'all'
-                      ? 'No owned weapons bridge all selected Synergies yet. Try Match: Any or Clear.'
-                      : 'No weapons match this filter. Try clearing filters or switching back to All.'}
+                    {selectedSynergies.length > 0 && activeEvoTriggers.length > 0
+                      ? 'No owned weapons match these Effects and Evolution Triggers yet. Try clearing a filter.'
+                      : selectedSynergies.length >= 2 && synergyMatchMode === 'all'
+                        ? 'No owned weapons match all selected Effects yet. Try Match: Any or Clear.'
+                        : activeEvoTriggers.length > 0
+                          ? 'No owned weapons have an unlocked evolution matching those triggers yet.'
+                          : 'No weapons match this filter. Try clearing filters or switching back to All.'}
                   </Text>
-                  {(selectedSynergies.length > 0 || quickFilter !== 'all' || searchQuery.length > 0) && (
-                    <StitchedButton testID="camp-armory-reset-filters" variant="gold" size="sm" label="Reset Filters" onPress={() => { sfx('click'); setSelectedSynergies([]); setQuickFilter('all'); setSearchQuery(''); refreshSortOrder(); }} />
+                  {(selectedSynergies.length > 0 || activeEvoTriggers.length > 0 || quickFilter !== 'all' || searchQuery.length > 0) && (
+                    <StitchedButton testID="camp-armory-reset-filters" variant="gold" size="sm" label="Reset Filters" onPress={() => { sfx('click'); setSelectedSynergies([]); setSelectedEvoTriggers([]); setQuickFilter('all'); setSearchQuery(''); refreshSortOrder(); }} />
                   )}
                 </View>
               )}
@@ -1001,6 +1074,7 @@ const Camp: React.FC<Props> = ({
                       mirroredWeapon={armoryFocus === UNDERSTUDY_ID && focusEquipped ? understudyTarget : undefined}
                       highlightBaseMatch={Boolean(filterMatchByWeapon.get(armoryFocus)?.baseMatches)}
                       highlightedEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingEvoIds}
+                      highlightedTriggerEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingTriggerEvoIds}
                       activeFilterAttrs={activeFilterAttrs} onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
                       evolutionLabTier={save.upgrades.evolution_lab ?? 0} saveContext={save}
                       onSelectEvolution={(weaponId, evoId) => { setAutoUndo(null); onChange(equipWeaponEvolution(save, weaponId, evoId)); }}
@@ -1150,11 +1224,11 @@ const CampUpgradeCard: React.FC<{
 });
 
 const CampArmoryTile: React.FC<{
-  weapon: Weapon; slot: number; beltFull: boolean; isViewing: boolean; wLevel: number; unlockedEvoCount: number; matchedEvoCount: number;
+  weapon: Weapon; slot: number; beltFull: boolean; isViewing: boolean; wLevel: number; unlockedEvoCount: number; matchedEvoCount: number; matchedTriggerEvoCount: number;
   isSpotlightArmoryWeapon: boolean; animateEntry: boolean; delayMs: number; scrollRef: React.RefObject<ScrollView | null>;
   onPressTile: (weaponId: string, isFirst: boolean) => void;
   onToggleEquip: (weaponId: string) => void;
-}> = memo(function CampArmoryTile({ weapon: w, slot, beltFull, isViewing, wLevel, unlockedEvoCount, matchedEvoCount, isSpotlightArmoryWeapon, animateEntry, delayMs, scrollRef, onPressTile, onToggleEquip }) {
+}> = memo(function CampArmoryTile({ weapon: w, slot, beltFull, isViewing, wLevel, unlockedEvoCount, matchedEvoCount, matchedTriggerEvoCount, isSpotlightArmoryWeapon, animateEntry, delayMs, scrollRef, onPressTile, onToggleEquip }) {
   const textScale = useTextScale();
   const [tapCount, setTapCount] = useState(0);
   const equipped = slot >= 0;
@@ -1179,9 +1253,13 @@ const CampArmoryTile: React.FC<{
           )}
         </View>
         {matchedEvoCount > 0 && (
-          <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
-            <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
-            <Text style={[st.evoFilterTileText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{matchedEvoCount === 1 ? 'Evolution' : `${matchedEvoCount} Evolutions`}</Text>
+          <View style={[st.evoFilterTileBadge, matchedTriggerEvoCount > 0 && st.evoTriggerTileBadge]} testID={`camp-armory-evo-match-${w.id}`}>
+            <Icon name={matchedTriggerEvoCount > 0 ? 'lorc/archery-target' : 'lorc/crystal-shine'} size={9} color={COLORS.canvasWhite} noShadow />
+            <Text style={[st.evoFilterTileText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
+              {matchedTriggerEvoCount > 0
+                ? matchedTriggerEvoCount === 1 ? 'Trigger' : `${matchedTriggerEvoCount} Triggers`
+                : matchedEvoCount === 1 ? 'Evolve' : `${matchedEvoCount} Evolve`}
+            </Text>
           </View>
         )}
       </TouchableOpacity>
@@ -1437,6 +1515,7 @@ const st = StyleSheet.create({
   evoPips: { ...ROW, gap: 2 },
   evoPipDotOn: { width: 5.5, height: 5.5, borderRadius: 2.75, backgroundColor: '#7C3AED' },
   evoFilterTileBadge: { ...ROW, gap: 2.5, borderRadius: 999, backgroundColor: PAPER.teal, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
+  evoTriggerTileBadge: { backgroundColor: '#6D28D9' },
   evoFilterTileText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
   armoryEquipBtn: { marginTop: 2, minHeight: 28, width: '100%', borderRadius: 7, borderWidth: 1.25, borderBottomWidth: 2.25, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 3 },
   armoryEquipBtnOn: { backgroundColor: '#E1F3EE', borderColor: PAPER.teal },

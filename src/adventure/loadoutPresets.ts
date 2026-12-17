@@ -1,23 +1,110 @@
 /** Armory Loadout Presets (3 persistent MMKV slots) & belt slot reordering. */
-import type { CharacterName } from '@/types';
+import type { CharacterName, Weapon } from '@/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { normalizeLegacyEvolutionId } from './data/evolutions';
 import { getWeaponEvolution } from './data/weaponEvolutions';
 import {
-  autoBuildLoadout, charmSlotsOf, fightCharms, filterAndSortArmory, filterAndSortArmoryDetailed,
+  EVOLUTION_TRIGGER_GROUPS, EVOLUTION_TRIGGER_GROUP_MAP, EVOLUTION_TRIGGER_META,
+  countEvolutionTriggersInPool, expandEvolutionTriggerGroups, isEvolutionTriggerGroupActive,
+  matchArmoryWeaponEvolutionTriggers, selectEvolutionTriggerGroupAll, toggleEvolutionTriggerGroup,
+  toggleEvolutionTriggerSub, type EvolutionTriggerDef, type EvolutionTriggerFilterToken,
+  type EvolutionTriggerGroupDef, type EvolutionTriggerGroupId, type EvolutionTriggerId,
+  type EvolutionTriggerMatchMode,
+} from './data/evolutionTriggers';
+import {
+  autoBuildLoadout, charmSlotsOf, fightCharms,
+  filterAndSortArmoryDetailed as baseFilterAndSortArmoryDetailed,
   isSynergyGroupActive, matchArmoryWeaponSynergies, selectSynergyGroupAll, toggleSynergyFilterGroup,
-  toggleSynergySubAttr, type ArmoryFilterMatch, type ArmoryFilterOptions, type ArmoryQuickFilter,
+  toggleSynergySubAttr, type ArmoryFilterMatch as BaseArmoryFilterMatch,
+  type ArmoryFilterOptions as BaseArmoryFilterOptions, type ArmoryQuickFilter,
   type ArmorySortMode, type AutoBuildResult, type SynergyFilterToken, type SynergyMatchMode,
 } from './loadout';
 import type { AdventureSave } from './types';
 
+export interface ArmoryFilterOptions extends BaseArmoryFilterOptions {
+  /** Multi-select Evolution Trigger filter tokens (groups and/or sub-triggers) */
+  evolutionTriggerFilters?: readonly EvolutionTriggerFilterToken[];
+  /** `'any'` (default) matches union of selected evolution triggers; `'all'` requires every selected trigger */
+  evolutionTriggerMatchMode?: EvolutionTriggerMatchMode;
+}
+
+export interface ArmoryFilterMatch extends BaseArmoryFilterMatch {
+  /** Evolution IDs on this weapon that specifically match the active evolution trigger filter */
+  matchingTriggerEvoIds: string[];
+}
+
+/** Armory filter & sort pipeline combining Effects (`synergyFilters`) and Evolution Triggers (`evolutionTriggerFilters`). */
+export const filterAndSortArmoryDetailed = (
+  save: AdventureSave,
+  options: ArmoryFilterOptions
+): ArmoryFilterMatch[] => {
+  const baseMatches = baseFilterAndSortArmoryDetailed(save, options);
+  const triggerFilters = options.evolutionTriggerFilters ?? [];
+  if (triggerFilters.length === 0) {
+    return baseMatches.map(m => ({ ...m, matchingTriggerEvoIds: [] }));
+  }
+
+  const hasEffectFilters = (options.synergyFilters?.length ?? 0) > 0;
+  const triggerMatchMode: EvolutionTriggerMatchMode = options.evolutionTriggerMatchMode ?? 'any';
+  const unlockedEvoSet = new Set(save.unlockedWeaponEvolutions ?? []);
+  const out: ArmoryFilterMatch[] = [];
+
+  for (const m of baseMatches) {
+    const triggerMatch = matchArmoryWeaponEvolutionTriggers(
+      m.weapon.id,
+      triggerFilters,
+      triggerMatchMode,
+      unlockedEvoSet
+    );
+    if (!triggerMatch.matches) continue;
+
+    if (!hasEffectFilters) {
+      out.push({
+        weapon: m.weapon,
+        baseMatches: false,
+        matchingEvoIds: triggerMatch.matchingEvoIds,
+        matchingTriggerEvoIds: triggerMatch.matchingEvoIds,
+      });
+    } else if (m.baseMatches) {
+      out.push({
+        weapon: m.weapon,
+        baseMatches: true,
+        matchingEvoIds: Array.from(new Set([...m.matchingEvoIds, ...triggerMatch.matchingEvoIds])),
+        matchingTriggerEvoIds: triggerMatch.matchingEvoIds,
+      });
+    } else {
+      // Effect filter only matched specific evolutions; require the same evolution to also match the trigger filter.
+      const synEvoSet = new Set(m.matchingEvoIds);
+      const overlap = triggerMatch.matchingEvoIds.filter(eid => synEvoSet.has(eid));
+      if (overlap.length === 0) continue;
+      out.push({
+        weapon: m.weapon,
+        baseMatches: false,
+        matchingEvoIds: overlap,
+        matchingTriggerEvoIds: overlap,
+      });
+    }
+  }
+  return out;
+};
+
+export const filterAndSortArmory = (
+  save: AdventureSave,
+  options: ArmoryFilterOptions
+): Weapon[] => filterAndSortArmoryDetailed(save, options).map(m => m.weapon);
+
 export {
-  autoBuildLoadout, filterAndSortArmory, filterAndSortArmoryDetailed, isSynergyGroupActive,
-  matchArmoryWeaponSynergies, selectSynergyGroupAll, toggleSynergyFilterGroup, toggleSynergySubAttr,
-  type ArmoryFilterMatch, type ArmoryFilterOptions, type ArmoryQuickFilter, type ArmorySortMode,
-  type AutoBuildResult, type SynergyFilterToken, type SynergyMatchMode,
+  EVOLUTION_TRIGGER_GROUPS, EVOLUTION_TRIGGER_GROUP_MAP, EVOLUTION_TRIGGER_META,
+  autoBuildLoadout, countEvolutionTriggersInPool, expandEvolutionTriggerGroups,
+  isEvolutionTriggerGroupActive, isSynergyGroupActive, matchArmoryWeaponEvolutionTriggers,
+  matchArmoryWeaponSynergies, selectEvolutionTriggerGroupAll, selectSynergyGroupAll,
+  toggleEvolutionTriggerGroup, toggleEvolutionTriggerSub, toggleSynergyFilterGroup, toggleSynergySubAttr,
+  type ArmoryQuickFilter, type ArmorySortMode, type AutoBuildResult,
+  type EvolutionTriggerDef, type EvolutionTriggerFilterToken, type EvolutionTriggerGroupDef,
+  type EvolutionTriggerGroupId, type EvolutionTriggerId, type EvolutionTriggerMatchMode,
+  type SynergyFilterToken, type SynergyMatchMode,
 };
 
 export const PRESET_SLOT_COUNT = 3;
