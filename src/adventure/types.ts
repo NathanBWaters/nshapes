@@ -388,6 +388,7 @@ export interface PassiveState {
   nineLivesLeft: number; hotStreak: boolean; zoomiesIn: number; scoopIn: number;
   tidalCounters: number; cairnShatteredCount: number;
   turtleSlot: number | null; turtleSpotDamage: number; turtleSpotMisses: number;
+  emberStreak: number;
   prismPrevDiff: number; prismRung: number; prismFreeNote: boolean;
   stampReady: boolean; stampProgress: number; stormTier: 0 | 1 | 2; stormMsLeft: number; stormSatisfied: boolean;
   stormAddedAttrs: AttributeName[]; stormSetsLeft: number; viperCoilMult: number; viperFlurryStep: 0 | 1 | 2 | 3;

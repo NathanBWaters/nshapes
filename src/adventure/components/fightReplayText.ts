@@ -98,7 +98,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   cairn_shatter: l => (l.amount && l.amount > 0 ? `Turtle Spot shattered for +${Math.round(l.amount)} damage (gone!)` : 'Turtle Spot shattered (gone!)'),
   cairn_crumble: () => 'Turtle Spot shattered',
   ember_kindle: l => (l.text ? `Ember kindled (${l.text})` : 'Ember kindled'),
-  ember_devour: l => (l.text === 'WHITE-HOT!' ? `Devoured White-Hot Ember (${plural(l.amount ?? 1, 'card')})` : `Devoured ${plural(l.amount ?? 1, 'Ember')}`),
+  ember_devour: l => (l.amount && l.amount > 0 ? `Ember Burn (+${Math.round(l.amount)} damage)` : 'Ember Burn'),
   ember_ash: l => (l.text === 'Ash Overflow!' ? 'Ash Overflow (−1 heart)' : 'Ember burned out into Ash Dud'),
   ladder_climb: l => (l.text ? `Chromatic Ladder: ${l.text}` : `Chromatic Ladder Rung ${l.amount ?? 2}`),
   ladder_repeat: l => `Repeat Note (${l.text ?? '×0.75'})`,

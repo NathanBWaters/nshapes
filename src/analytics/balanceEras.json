@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E80",
-  "currentAppVersion": "0.1.411",
+  "currentEraId": "E81",
+  "currentAppVersion": "0.1.413",
   "eras": [
     {
       "id": "E0",
@@ -1640,19 +1640,40 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E81",
+      "minVersion": "0.1.413",
+      "date": "2026-12-17",
+      "commit": "eea4dd90",
+      "summary": "Rework Ember Tiger (Crucible Blaze): 1 guaranteed-matchable 8s Ember per match, full bonus anytime scaling +15/+30/+45 per burn streak, -20% Cold-Bite & Ash Dud reset",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "bf1135fee61b0ada",
-      "src/adventure/engine/run.ts": "534b4aa9166b89f1",
-      "src/adventure/engine/fight.ts": "037ea3331ca1a97c",
+      "src/adventure/engine/run.ts": "b2777080c6d9902c",
+      "src/adventure/engine/fight.ts": "24ca88d6dc5676fc",
       "src/adventure/engine/gear.ts": "6c9dfa446ea1a6ef",
       "src/adventure/engine/evolutions.ts": "4ef2b0e010292424",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "f9b0a9664ff86bc8",
       "src/adventure/engine/parry.ts": "75b5ee5ef4ecbc21",
-      "src/adventure/engine/passives.ts": "1f183fc8af6b4e76",
+      "src/adventure/engine/passives.ts": "3f95768fd897b88b",
       "src/adventure/engine/sets.ts": "e90b014ec90ed02e",
       "src/adventure/engine/sources.ts": "c3bdc79544b658a3",
       "src/adventure/engine/dealer.ts": "4a1664524d050b0a",
@@ -1672,7 +1693,7 @@
       "src/utils/enemyEffects.ts": "7649af012788d666",
       "src/utils/enemyFactory.ts": "86f3979a8cd439c0",
       "src/spire/data/ascensions.ts": "085fe771ce2de90c",
-      "src/spire/data/encounters.ts": "4832c3833b2a49a0",
+      "src/spire/data/encounters.ts": "7b38d3f6183d797e",
       "src/spire/data/events.ts": "96d85bbc6107a0f5",
       "src/spire/engine/bridge.ts": "4bdf830febe595c1",
       "src/spire/engine/runState.ts": "558e03a12ae1c0c3",
@@ -1966,7 +1987,7 @@
         "Chill Capybara": "a9d685769b31e50d",
         "Corgi": "bb687f586c814c2b",
         "Crafty Platypus": "0b14a618e237df13",
-        "Ember Tiger": "808c30066c4efc64",
+        "Ember Tiger": "8ec0bcd51201f624",
         "Emperor Penguin": "07cdf1db821a475b",
         "March Hare": "956ddc83b108b2f8",
         "Monkey": "6d2ed5bbd5ef8790",

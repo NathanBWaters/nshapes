@@ -3875,12 +3875,12 @@ export const destroyCards = (
 /** Cinder Drake: check whether a card currently carries a live Ember (timed or untimed). */
 export const isCardEmber = (c: Card): boolean => c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0;
 
-/** Cinder Drake: live Ember duration scaled slightly for 4/5-trait boards. */
+/** Ember Tiger: live Ember duration scaled slightly for 4/5-trait boards. */
 export const emberDurationFor = (d: Draft): number =>
-  Math.max(2500, tuning(d, 'ember.durationMs') || 7000) + 1500 * Math.max(0, d.attributes.length - 3);
+  Math.max(2500, tuning(d, 'ember.durationMs') || 8000) + 1500 * Math.max(0, d.attributes.length - 3);
 
 /**
- * Cinder Drake: kindle live Embers onto `rawSlots` (NEVER sets `card.onFire = true`,
+ * Ember Tiger: kindle live Embers onto `rawSlots` (NEVER sets `card.onFire = true`,
  * preserving the synchronous Fire guardrail 100%).
  */
 export const kindleEmberSlots = (
@@ -3888,7 +3888,7 @@ export const kindleEmberSlots = (
   rawSlots: readonly number[],
   opts?: { whiteHot?: boolean; ignoreCap?: boolean }
 ): number => {
-  const cap = Math.max(1, Math.round(tuning(d, 'ember.passiveCap') || 4));
+  const cap = Math.max(1, Math.round(tuning(d, 'ember.passiveCap') || 3));
   const currentEmbers = d.board.filter((c, i) => touchable(d, i) && isCardEmber(c)).length;
   const budget = opts?.ignoreCap ? rawSlots.length : Math.max(0, cap - currentEmbers);
   if (budget <= 0) return 0;
@@ -3896,17 +3896,17 @@ export const kindleEmberSlots = (
     .filter(i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i]))
     .slice(0, budget);
   if (chosen.length === 0) return 0;
-  const whiteHotMs = Math.max(1000, tuning(d, 'ember.whiteHotMs') || 2500);
+  const urgentMs = Math.max(1000, tuning(d, 'ember.whiteHotMs') || 2000);
   const fullMs = emberDurationFor(d);
   // Always run live real-time Ember timers (`elapsedMs` ticks on timed, tutorial & practice stages alike,
-  // matching Long Fuse, Thorn Bush, Cursed Idol, Snap Viper, Storm Jellyfish & March Hare).
+  // matching Long Fuse, Thorn Bush, Cursed Idol, Sleepy Sloth, Chill Capybara & March Hare).
   updateCards(d, chosen, c => ({
     ...c,
-    emberUntil: d.elapsedMs + (opts?.whiteHot ? whiteHotMs : fullMs),
+    emberUntil: d.elapsedMs + (opts?.whiteHot ? urgentMs : fullMs),
     emberSetsLeft: undefined,
   }));
   recordWeaponEffectTriggered(d, 'fire');
-  emit(d, 'ember_kindle', chosen.length, opts?.whiteHot ? 'White-Hot!' : undefined, { slots: chosen });
+  emit(d, 'ember_kindle', chosen.length, undefined, { slots: chosen });
   return chosen.length;
 };
 
@@ -3919,8 +3919,9 @@ export const reflashVeiledShells = (d: Draft, ms = 1500): void => {
 
 /**
  * Shared Fire ignition gateway used by BOTH `igniteCards` and base `Flint Spark` (`run.ts`).
- * Honors `suppressFire`, armed `quenchFires` (`__quenchNextFire` + `pendingQuenchEffects`),
- * and Cinder Drake's `crucible_blaze` live-Ember rewrite (keeping `onFire` strictly synchronous).
+ * Honors `suppressFire` and armed `quenchFires` (`__quenchNextFire` + `pendingQuenchEffects`),
+ * keeping `onFire` strictly synchronous across all fighters (including Ember Tiger, whose
+ * own `crucible_blaze` passive separately lights 1 guaranteed-matchable Ember card per match).
  */
 export const igniteCardSlots = (
   d: Draft,
@@ -3946,11 +3947,6 @@ export const igniteCardSlots = (
       }
     }
     return 0;
-  }
-
-  // Cinder Drake: all fire ignitions become live Embers instead of instant burn waves (zero lingering onFire!)
-  if (hasPassive(d, 'crucible_blaze')) {
-    return kindleEmberSlots(d, rawSlots, { ignoreCap: true });
   }
 
   const chosen = [...new Set(rawSlots)].filter(i => touchable(d, i) && !d.board[i]?.onFire);

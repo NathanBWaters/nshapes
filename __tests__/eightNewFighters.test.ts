@@ -52,7 +52,8 @@ const matchAndReplace = (s: RunState, cards: Card[], opts?: { hinted?: boolean; 
     type: 'MATCH', cards, rewards: plainRewards(cards),
     ...(opts?.hinted ? { hinted: true } : {}), ...(opts?.resolveWeapons ? { resolveWeapons: true } : {}),
   });
-  return runReducer(next, { type: 'REPLACE', ids: cards.map(c => c.id) });
+  const ids = next.replacing.length > 0 ? next.replacing : cards.map(c => c.id);
+  return runReducer(next, { type: 'REPLACE', ids });
 };
 const startF = (fighter: CharacterName, opts?: { features?: FeatureFlag[]; timed?: boolean; waves?: number }) => startFight({
   save: { selectedFighter: fighter },
@@ -183,36 +184,58 @@ describe('2. Ember Tiger (crucible_blaze)', () => {
   const T = PASSIVE_TUNING.crucible_blaze;
   const startDrake = (timed = true) => startF('Ember Tiger', { timed });
 
-  it('converts ignitions to slow-smolder Embers with card.onFire===false invariant, pays White-Hot (+14 <2.5s) vs Smolder, and applies Cold-Bite ×0.75', () => {
-    const [durMs, whMs, smolderFlat, perCardMult] = [T['ember.durationMs'], T['ember.whiteHotMs'], T['ember.smolderFlat'], 1 + T['ember.perCardMult']];
-    expect([whMs, T['ember.whiteHotFlat']]).toEqual([2500, 14]);
+  it('lights 1 guaranteed-matchable 8s Ember per match, scales +15/+30/+45 anytime within 8s, and resets on Cold-Bite ×0.80', () => {
+    expect([T['ember.durationMs'], T['ember.startDamage'], T['ember.stepDamage'], T['ember.coldBiteMult']]).toEqual([8000, 15, 15, 0.8]);
+
+    // Match 1 lights 1 random Ember guaranteed to belong to a valid Set (and preserves card.onFire === false even with fire relics)
     let s = withWeapons({ ...startDrake(true), board: makeStructuredBoard() }, relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 2 }] }], undefined, 'fire-relic'));
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    s = matchAndReplace(clearEvents(s), [s.board[0], s.board[1], s.board[2]]);
     expect(s.board.every(c => !c.onFire)).toBe(true);
-    expect(s.board.some(c => c.emberUntil !== undefined)).toBe(true);
+    const lit = s.board.filter(c => c.emberUntil !== undefined);
+    expect(lit).toHaveLength(1);
+    expect(lit[0].emberUntil).toBe(s.elapsedMs + T['ember.durationMs']);
+    expect(allSets(s.board, s.attributes).some(trio => trio.some(c => c.id === lit[0].id))).toBe(true);
 
-    s = clearEvents({ ...startDrake(true), board: makeStructuredBoard({ 11: { emberUntil: s.elapsedMs + durMs } }) });
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(s.board.every(c => !c.onFire)).toBe(true);
-    expect(hasMult(s, 'Cold-Bite', 0.75)).toBe(true);
+    // Early catch (only 1s elapsed — no waiting for final 2s!): full +15 bonus, streak 1
+    let run = tick(clearEvents({ ...startDrake(true), board: makeStructuredBoard({ 0: { emberUntil: 8000 } }) }), 1000);
+    run = matchAndReplace(run, [run.board[0], run.board[1], run.board[2]]);
+    expect(run.board.every(c => !c.onFire)).toBe(true);
+    expect(hasFlat(run, 'Ember Burn', 15)).toBe(true);
+    expect(run.passive.emberStreak).toBe(1);
+    expect(eventsOf(run, 'ember_devour').some(e => e.text === 'EMBER +15!')).toBe(true);
 
-    let sm = tick(clearEvents({ ...startDrake(true), board: makeStructuredBoard({ 0: { emberUntil: durMs } }) }), 1000);
-    expect(isCardWhiteHotEmber(sm.board[0], sm)).toBe(false);
-    sm = matchAndReplace(sm, [sm.board[0], sm.board[1], sm.board[2]]);
-    expect(sm.board.every(c => !c.onFire)).toBe(true);
-    expect(hasFlat(sm, 'Ember Devour', smolderFlat)).toBe(true);
-    expect(hasMult(sm, 'Crucible Blaze', perCardMult)).toBe(true);
+    // 2nd consecutive Ember catch (even late at 6.5s elapsed): scales up to +30, streak 2
+    const ember2 = run.board.find(c => c.emberUntil !== undefined)!;
+    expect(ember2).toBeDefined();
+    const set2 = allSets(run.board, run.attributes).find(trio => trio.some(c => c.id === ember2.id))!;
+    expect(set2).toBeDefined();
+    run = tick(clearEvents(run), 6500);
+    run = matchAndReplace(run, set2);
+    expect(hasFlat(run, 'Ember Burn', 30)).toBe(true);
+    expect(run.passive.emberStreak).toBe(2);
 
-    let wh = tick(clearEvents({ ...startDrake(true), board: makeStructuredBoard({ 0: { emberUntil: durMs } }) }), durMs - 2000);
-    expect(isCardWhiteHotEmber(wh.board[0], wh)).toBe(true);
-    wh = matchAndReplace(wh, [wh.board[0], wh.board[1], wh.board[2]]);
-    expect(wh.board.every(c => !c.onFire)).toBe(true);
-    expect(hasFlat(wh, 'White-Hot Ember', 14)).toBe(true);
-    expect(eventsOf(wh, 'ember_devour').some(e => e.text === 'WHITE-HOT!')).toBe(true);
+    // 3rd consecutive Ember catch immediately (0.5s elapsed): scales up to +45, streak 3
+    const ember3 = run.board.find(c => c.emberUntil !== undefined)!;
+    const set3 = allSets(run.board, run.attributes).find(trio => trio.some(c => c.id === ember3.id))!;
+    expect(set3).toBeDefined();
+    run = tick(clearEvents(run), 500);
+    run = matchAndReplace(run, set3);
+    expect(hasFlat(run, 'Ember Burn', 45)).toBe(true);
+    expect(run.passive.emberStreak).toBe(3);
+
+    // Skipping a live Ember triggers Cold-Bite ×0.80 (-20%) and resets streak back to 0
+    let cold = clearEvents({ ...run, board: makeStructuredBoard({ 11: { emberUntil: run.elapsedMs + 8000 } }) });
+    cold = matchAndReplace(cold, [cold.board[0], cold.board[1], cold.board[2]]);
+    expect(cold.board.every(c => !c.onFire)).toBe(true);
+    expect(hasMult(cold, 'Cold-Bite', 0.8)).toBe(true);
+    expect(cold.passive.emberStreak).toBe(0);
   });
 
-  it('caps expired Embers at 2 Ash Duds so a 3rd simultaneous expiry never deadlocks the board', () => {
-    const s = tick(clearEvents({ ...startDrake(true), board: makeStructuredBoard({ 0: { emberUntil: 500 }, 1: { emberUntil: 500 }, 2: { emberUntil: 500 } }) }), 750);
+  it('caps expired Embers at 2 Ash Duds without deadlocking and resets emberStreak when an Ember burns out', () => {
+    const base = { ...startDrake(true), board: makeStructuredBoard({ 0: { emberUntil: 500 }, 1: { emberUntil: 500 }, 2: { emberUntil: 500 } }) };
+    const withStreak = { ...base, passive: { ...base.passive, emberStreak: 4 } };
+    const s = tick(clearEvents(withStreak), 750);
+    expect(s.passive.emberStreak).toBe(0);
     expect(s.board.filter(c => c.isDud && c.ashSetsLeft !== undefined)).toHaveLength(2);
     expect(s.board.every(c => !c.onFire)).toBe(true);
     expect(s.board[2].emberUntil).toBeUndefined();
@@ -220,8 +243,8 @@ describe('2. Ember Tiger (crucible_blaze)', () => {
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
   });
 
-  it('runs real-time Ember timers and expires into Ash Duds on untimed tutorial & practice levels too', () => {
-    const [durMs, whMs] = [T['ember.durationMs'], T['ember.whiteHotMs']];
+  it('runs real-time 8s Ember timers and expires into Ash Duds on untimed tutorial & practice levels too', () => {
+    const durMs = T['ember.durationMs'];
     let s = clearEvents({ ...startDrake(false), board: makeStructuredBoard() });
     expect(s.timeLeft).toBeNull();
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
@@ -229,9 +252,10 @@ describe('2. Ember Tiger (crucible_blaze)', () => {
     expect(idx).toBeGreaterThanOrEqual(0);
     expect(s.board[idx].emberSetsLeft).toBeUndefined();
     expect(s.board[idx].emberUntil).toBe(s.elapsedMs + durMs);
-    s = tick(s, durMs - whMs + 200);
+    expect(allSets(s.board, s.attributes).some(trio => trio.some(c => c.id === s.board[idx].id))).toBe(true);
+    s = tick(s, durMs - 1500);
     expect(isCardWhiteHotEmber(s.board[idx], s)).toBe(true);
-    s = tick(s, whMs + 200);
+    s = tick(s, 1750);
     expect(s.board[idx].emberUntil).toBeUndefined();
     expect(s.board[idx].isDud).toBe(true);
     expect(s.board[idx].ashUntil).toBeDefined();
@@ -240,10 +264,17 @@ describe('2. Ember Tiger (crucible_blaze)', () => {
     expect(s.board[idx].isDud).toBeFalsy();
     expect(s.board[idx].ashUntil).toBeUndefined();
 
-    let u = clearEvents({ ...startDrake(false), board: makeStructuredBoard({ 11: { emberSetsLeft: 2 } }) });
-    u = matchAndReplace(u, [u.board[0], u.board[1], u.board[2]]);
-    expect(u.board[11].emberSetsLeft).toBe(1);
-    expect(isCardWhiteHotEmber(u.board[11], u)).toBe(true);
+    // All-Sticky 3-card match cracks cards in place without swapping them out and still lights 1 guaranteed-matchable Ember
+    let sticky = clearEvents({
+      ...startDrake(false),
+      board: makeStructuredBoard({ 0: { health: 2 }, 1: { health: 2 }, 2: { health: 2 } }),
+    });
+    sticky = matchAndReplace(sticky, [sticky.board[0], sticky.board[1], sticky.board[2]]);
+    expect(sticky.replacing).toHaveLength(0);
+    expect([sticky.board[0].id, sticky.board[1].id, sticky.board[2].id]).toEqual(['c0', 'c1', 'c2']);
+    const stickyLit = sticky.board.filter(c => c.emberUntil !== undefined);
+    expect(stickyLit).toHaveLength(1);
+    expect(allSets(sticky.board, sticky.attributes).some(trio => trio.some(c => c.id === stickyLit[0].id))).toBe(true);
   });
 });
 

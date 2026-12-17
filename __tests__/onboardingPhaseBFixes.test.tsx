@@ -351,7 +351,7 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
       ['fighter_fire', ['within 6.5 seconds', '+5 base damage each, up to +15', '+15 base damage and ×1.50']],
       ['fighter_growth', ['every 5th manual match', '1 Shield']],
       ['fighter_cairn', ['15% less damage', 'Double']],
-      ['fighter_drake', ['8.5s', '+14 White-Hot', '×1.08']],
+      ['fighter_drake', ['8s', '+15 damage', '20% less damage', '×0.80']],
       ['fighter_prism', ['more differing features in a row', '15% less damage']],
       ['fighter_raccoon', ['every 2 honest manual matches', '+12 & ×1.35']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],

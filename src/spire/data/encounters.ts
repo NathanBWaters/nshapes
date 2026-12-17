@@ -113,7 +113,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 160,
     startingHints: 2,
-    tagline: 'White-Hot Crucible engine — feeds live Embers with scorching Flint Spark chain fire.',
+    tagline: 'Escalating Ember chainer — lights 8s Embers for +15, +30, +45… streaks alongside scorching Flint Spark fire.',
   },
   'Plump Pig': {
     fighter: 'Plump Pig',

@@ -1357,7 +1357,7 @@ const AdventureRun: React.FC<Props> = ({
   );
   const gambleClockMs = hasTimedGambleCard ? Math.floor(run.elapsedMs / 500) * 500 : null;
   const hasBackgroundAttribute = run.attributes.includes('background');
-  const emberWhiteHotMs = run.passives.includes('crucible_blaze') ? Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2500) : undefined;
+  const emberWhiteHotMs = run.passives.includes('crucible_blaze') ? Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2000) : undefined;
   const canPeekShell =
     run.passives.includes('three_shell_finale') && run.status === 'playing' && !run.caged &&
     !(isCoop && run.movesLeft !== null && run.movesLeft <= 0) && !coopSession?.state.localMovesExhausted && !halted && !fx.cutIn;

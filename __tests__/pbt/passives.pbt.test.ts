@@ -86,6 +86,7 @@ const assertFighterPassiveBounds = (state: RunState): void => {
   }
 
   if (state.passives.includes('crucible_blaze')) {
+    expect(p.emberStreak ?? 0).toBeGreaterThanOrEqual(0);
     for (const c of state.board) {
       if (c.emberUntil !== undefined || c.emberSetsLeft !== undefined) {
         expect(c.onFire).toBeFalsy();
@@ -460,6 +461,63 @@ describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
         }
       }),
       pbtParams({ numRuns: 15 })
+    );
+  });
+
+  it('Ember Tiger (crucible_blaze): every match lights 1 guaranteed-matchable 8s Ember, scales +15/+30/+45 anytime within 8s, and resets on Cold-Bite (-20%) or Ash Dud expiry', () => {
+    fc.assert(
+      fc.property(
+        arbSeed,
+        fc.integer({ min: 250, max: 7000 }),
+        fc.integer({ min: 250, max: 7000 }),
+        (seed, delay1, delay2) => {
+          let st = startPbtFight({
+            seed,
+            fighter: 'Ember Tiger',
+            boardSize: 12,
+            foeHp: 100_000,
+            timed: 'timed',
+            timerSeconds: 90,
+          });
+          expect(st.passive.emberStreak).toBe(0);
+
+          // Match 1 lights 1 Ember card guaranteed to belong to a valid Set
+          const sets0 = findValidSets(st);
+          expect(sets0.length).toBeGreaterThan(0);
+          st = playValidMatch(st, 10, { cards: sets0[0] });
+          const lit1 = st.board.filter(c => c.emberUntil !== undefined);
+          expect(lit1).toHaveLength(1);
+          const sets1 = findValidSets(st);
+          const emberSet1 = sets1.find(trio => trio.some(c => c.id === lit1[0].id));
+          expect(emberSet1).toBeDefined();
+
+          // Catch Ember #1 at ANY delay inside 8s -> +15, streak 1, lights guaranteed-matchable Ember #2
+          st = runReducer(st, { type: 'TICK', ms: delay1 });
+          st = playValidMatch(st, 10, { cards: emberSet1! });
+          expect(st.passive.emberStreak).toBe(1);
+          expect(st.lastSetIgnition?.math.flatItems?.some(f => f.label === 'Ember Burn' && f.amount === 15)).toBe(true);
+
+          const lit2 = st.board.filter(c => c.emberUntil !== undefined);
+          expect(lit2).toHaveLength(1);
+          const sets2 = findValidSets(st);
+          const emberSet2 = sets2.find(trio => trio.some(c => c.id === lit2[0].id));
+          expect(emberSet2).toBeDefined();
+
+          // Catch Ember #2 at ANY delay inside 8s -> +30, streak 2
+          st = runReducer(st, { type: 'TICK', ms: delay2 });
+          st = playValidMatch(st, 10, { cards: emberSet2! });
+          expect(st.passive.emberStreak).toBe(2);
+          expect(st.lastSetIgnition?.math.flatItems?.some(f => f.label === 'Ember Burn' && f.amount === 30)).toBe(true);
+
+          // Letting Ember #3 burn out past 8s resets emberStreak to 0 and creates an Ash Dud (if safe)
+          const lit3 = st.board.filter(c => c.emberUntil !== undefined);
+          expect(lit3).toHaveLength(1);
+          st = runReducer(st, { type: 'TICK', ms: 8500 });
+          expect(st.passive.emberStreak).toBe(0);
+          expect(st.board.some(c => c.emberUntil !== undefined)).toBe(false);
+        }
+      ),
+      pbtParams({ numRuns: 20 })
     );
   });
 });

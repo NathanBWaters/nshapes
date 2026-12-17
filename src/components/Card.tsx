@@ -232,26 +232,26 @@ const EmberWickOverlay: React.FC<{
   const ctxClock = useContext(CardBoardClockContext);
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
-  const whiteHot = isEmberWhiteHot(emberUntil, emberSetsLeft, elapsedMsOverride ?? ctxClock, whiteHotMs);
+  const expiringSoon = isEmberWhiteHot(emberUntil, emberSetsLeft, elapsedMsOverride ?? ctxClock, whiteHotMs);
 
   const pulseOpacity = useSharedValue(1);
-  const shouldPulse = whiteHot && appActive && effects && !reducedMotion && !isPaused;
+  const shouldPulse = expiringSoon && appActive && effects && !reducedMotion && !isPaused;
   useEffect(() => {
     cancelAnimation(pulseOpacity);
     if (!shouldPulse) { pulseOpacity.value = 1; return () => cancelAnimation(pulseOpacity); }
-    pulseOpacity.value = 0.68;
-    pulseOpacity.value = withRepeat(withTiming(1, { duration: 420, easing: EASE.drift }), 5, true);
+    pulseOpacity.value = 0.62;
+    pulseOpacity.value = withRepeat(withTiming(1, { duration: 380, easing: EASE.drift }), 5, true);
     return () => cancelAnimation(pulseOpacity);
   }, [shouldPulse, pulseOpacity]);
 
   const pulseStyle = useAnimatedStyle(() => ({ opacity: pulseOpacity.value }));
   return (
-    <Animated.View testID={whiteHot ? 'card-ember-whitehot' : 'card-ember-overlay'} pointerEvents="none" style={[styles.patternLayer, pulseStyle]}>
+    <Animated.View testID={expiringSoon ? 'card-ember-whitehot' : 'card-ember-overlay'} pointerEvents="none" style={[styles.patternLayer, pulseStyle]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Rect x={3} y={3} width={94} height={124} rx={6} ry={6} fill="none" stroke={whiteHot ? '#F59E0B' : '#EA580C'}
-          strokeWidth={whiteHot ? 3.2 : 2.2} strokeDasharray={whiteHot ? undefined : '8,4'} />
-        <Rect x={6.2} y={6.2} width={87.6} height={117.6} rx={4} ry={4} fill="none" stroke={whiteHot ? '#FEF08A' : '#FDBA74'}
-          strokeWidth={whiteHot ? 1.8 : 1.1} />
+        <Rect x={3} y={3} width={94} height={124} rx={6} ry={6} fill="none" stroke={expiringSoon ? '#DC2626' : '#EA580C'}
+          strokeWidth={expiringSoon ? 3.4 : 2.8} />
+        <Rect x={6.2} y={6.2} width={87.6} height={117.6} rx={4} ry={4} fill="none" stroke={expiringSoon ? '#FEF08A' : '#FDE047'}
+          strokeWidth={expiringSoon ? 2.0 : 1.5} />
       </Svg>
     </Animated.View>
   );
@@ -289,13 +289,13 @@ const EmberTimerBadge: React.FC<{
   const ctxClock = useContext(CardBoardClockContext);
   const nowMs = elapsedMsOverride ?? ctxClock;
   const secs = computeCountdownSec(emberUntil, nowMs);
-  const whiteHot = isEmberWhiteHot(emberUntil, emberSetsLeft, nowMs, whiteHotMs);
-  const label = secs !== null ? (whiteHot ? `${secs}s!` : `${secs}s`)
-    : emberSetsLeft !== undefined ? (whiteHot ? 'HOT!' : `${emberSetsLeft} match`) : 'HOT';
+  const expiringSoon = isEmberWhiteHot(emberUntil, emberSetsLeft, nowMs, whiteHotMs);
+  const label = secs !== null ? (expiringSoon ? `${secs}s!` : `${secs}s`)
+    : emberSetsLeft !== undefined ? (expiringSoon ? '1 match!' : `${emberSetsLeft} match`) : 'EMBER';
   return (
-    <View testID="card-timer-ember" pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, whiteHot ? styles.emberChipWhiteHot : styles.emberChipSmolder]}>
-      <Icon name="lorc/fireball" size={CARD_HAZARD_ICON_SIZE} color={whiteHot ? '#EA580C' : '#9A3412'} noShadow />
-      <Text style={[styles.stateIndicatorLabel, styles.timerPillLabel, { color: whiteHot ? '#9A3412' : '#7C2D12', fontSize: scaleText(11, textScale) }]}>{label}</Text>
+    <View testID="card-timer-ember" pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, expiringSoon ? styles.emberChipWhiteHot : styles.emberChipSmolder]}>
+      <Icon name="lorc/fireball" size={CARD_HAZARD_ICON_SIZE} color={expiringSoon ? '#DC2626' : '#EA580C'} noShadow />
+      <Text style={[styles.stateIndicatorLabel, styles.timerPillLabel, { color: expiringSoon ? '#991B1B' : '#9A3412', fontSize: scaleText(11, textScale) }]}>{label}</Text>
     </View>
   );
 });
@@ -642,7 +642,7 @@ const Card: React.FC<CardProps> = ({
   const keystoneCount = !isDud && !isFaceDown ? (card.keystoneCount ?? 0) : 0;
   const resolvedPotatoAtMs = potatoAtMs !== undefined ? potatoAtMs : boardOverlay.potatoAtMs;
   const resolvedBounty = bounty !== undefined ? bounty : boardOverlay.bounty;
-  const resolvedWhiteHotMs = emberWhiteHotMs ?? boardOverlay.emberWhiteHotMs ?? 2500;
+  const resolvedWhiteHotMs = emberWhiteHotMs ?? boardOverlay.emberWhiteHotMs ?? 2000;
   const resolvedOnPeekShell = onPeekShell ?? boardOverlay.onPeekShell;
 
   const cairnTier = !isDud && !isFaceDown ? (card.cairnTier ?? 0) : 0;
@@ -1351,8 +1351,8 @@ const styles = StyleSheet.create({
   cairnErosionDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: '#A7F3D0' },
   cairnErosionDotWarn: { backgroundColor: '#FCA5A5' },
   cairnErosionDotCapstone: { backgroundColor: '#78350F' },
-  emberChipSmolder: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
-  emberChipWhiteHot: { backgroundColor: '#FFFBEB', borderColor: '#EA580C' },
+  emberChipSmolder: { backgroundColor: '#FFF7ED', borderColor: '#EA580C' },
+  emberChipWhiteHot: { backgroundColor: '#FEF2F2', borderColor: '#DC2626' },
   ashDudCard: { backgroundColor: '#44403C', ...SOLID_BORDER('#292524'), borderBottomColor: '#1C1917', opacity: 0.88 },
   ashDudContent: { flex: 1, width: '100%', ...CENTER, overflow: 'hidden', borderRadius: RADIUS.module - 3 },
   ashDudBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(28, 25, 23, 0.84)', borderWidth: 1, borderColor: '#78716C' },

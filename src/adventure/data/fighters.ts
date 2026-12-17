@@ -137,8 +137,8 @@ export const FIGHTERS: FighterDef[] = [
     shortName: 'Tiger',
     icon: 'delapouite/tiger-head',
     signature: 'fighter_drake',
-    summary: 'Ember Eater: lights glowing ember cards that hit huge right before burning out.',
-    blurb: 'Ember eater: every match lights an Ember that turns White-Hot right before burning out for big bonus damage, but skipping live Embers deals 25% less and expired Embers block spots.',
+    summary: 'Ember Chainer: lights a burning card after every match — keep catching them in time for bigger and bigger hits.',
+    blurb: 'Ember chainer: every match lights 1 random Ember card for 8s. Match it anytime before time runs out for +15 damage, growing by +15 for each burn in a row (+15, +30, +45…) — skipping a live Ember deals 20% less and expired Embers turn into Ash Duds.',
     passives: ['crucible_blaze'],
   },
   {

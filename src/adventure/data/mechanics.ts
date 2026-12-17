@@ -27,6 +27,11 @@ const PENGUIN_FREEZE_SHORT = fmtSec(PT.deep_freeze['deepFreeze.ms']);
 const CAIRN_START = PT.living_monument['cairn.startDamage'];
 const CAIRN_STEP = PT.living_monument['cairn.stepDamage'];
 const CAIRN_LESS = fmtLessPct(PT.living_monument['cairn.unanchoredMult']);
+const EMBER_S = fmtSec(PT.crucible_blaze['ember.durationMs']);
+const EMBER_START = PT.crucible_blaze['ember.startDamage'];
+const EMBER_STEP = PT.crucible_blaze['ember.stepDamage'];
+const EMBER_LESS = fmtLessPct(PT.crucible_blaze['ember.coldBiteMult']);
+const EMBER_COLD = fmtMult(PT.crucible_blaze['ember.coldBiteMult']);
 const PIG_LESS = fmtLessPct(PT.chromatic_ladder['ladder.repeatMult']);
 const RACCOON_EVERY = PT.counterfeit_stamp['contraband.stampEvery'];
 const RACCOON_FLAT = PT.counterfeit_stamp['contraband.flat'];
@@ -597,11 +602,14 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "cairn_chisel", text: "Turtle Spot grew! 3 skips shatter it for Double Damage!" },
     }],
   ["fighter_drake", "fighter", "Ember Tiger: Crucible Blaze", "delapouite/tiger-head",
-    "Devour live White-Hot Embers right before they burn to ash.",
-    ["+ All fires become 8.5s live Embers (last 2.5s White-Hot), and every match kindles 1 neighbor. Devouring Embers adds +3 (+14 White-Hot) & ×1.08 per card and jumps a fresh Ember.", "− Cold matches while Embers are lit deal 25% less damage (×0.75), and unharvested Embers expire into Ash Duds."],
+    `Chain ${EMBER_S} burning Embers for rising +${EMBER_START} → +${EMBER_START + EMBER_STEP} → +${EMBER_START + EMBER_STEP * 2}… damage!`,
+    [
+      `+ Every match lights 1 random Ember card for ${EMBER_S} (always guaranteed to be part of a valid match!). Match it anytime before time runs out for +${EMBER_START} damage, growing by +${EMBER_STEP} for each successful burn in a row (+${EMBER_START} → +${EMBER_START + EMBER_STEP} → +${EMBER_START + EMBER_STEP * 2}…).`,
+      `− Matching without a live Ember deals ${EMBER_LESS}% less damage (${EMBER_COLD}) and resets your streak; unharvested Embers burn out into temporary Ash Duds and reset your streak.`,
+    ],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/campfire", label: "8.5s Live Ember" }, { icon: "lorc/fireball", label: "White-Hot +14" }, { icon: "delapouite/tiger-head", label: "+3 & ×1.08 / Ember" }] },
-      coachMark: { on: "ember_kindle", text: "Live Ember kindled! Match it right as it turns White-Hot for +14 & ×1.08!" },
+      demo: { type: "icons", items: [{ icon: "lorc/campfire", label: `${EMBER_S} Live Ember` }, { icon: "lorc/fireball", label: `+${EMBER_START} (+${EMBER_STEP}/Burn)` }, { icon: "lorc/stone-block", label: `Skip −${EMBER_LESS}% / Ash` }] },
+      coachMark: { on: "ember_kindle", text: `Live Ember lit (${EMBER_S})! It's guaranteed to have a match — grab it anytime for +${EMBER_START}, growing +${EMBER_STEP} each burn in a row!` },
     }],
   ["fighter_prism", "fighter", "Plump Pig: Chromatic Ladder", "lorc/pig-face",
     "Make matches with more differing features in a row — never repeat twice!",

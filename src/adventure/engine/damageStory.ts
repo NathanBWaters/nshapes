@@ -426,7 +426,7 @@ export const resolveDamageSourceMeta = (
   ) {
     return { id: 'passive:living_monument', name: PASSIVES.living_monument.name, kind: 'passive', icon: PASSIVES.living_monument.icon };
   }
-  if (low.includes('white-hot ember') || low.includes('ember devour') || low.includes('crucible blaze') || low === 'cold-bite') {
+  if (low.includes('white-hot ember') || low.includes('ember devour') || low.includes('ember burn') || low.includes('crucible blaze') || low === 'cold-bite') {
     return { id: 'passive:crucible_blaze', name: PASSIVES.crucible_blaze.name, kind: 'passive', icon: PASSIVES.crucible_blaze.icon };
   }
   if (low.includes('chromatic') || low.includes('prism apex') || low.includes('quadra apex') || low === 'repeat note' || low === 'grand symphony') {

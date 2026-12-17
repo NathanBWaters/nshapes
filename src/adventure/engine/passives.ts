@@ -6,7 +6,6 @@
  * and `comboReach` challenges); Sly Fox turns it into damage.
  */
 import type { AttributeName, Card, Shape } from '@/types';
-import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { comboWindowFor } from '../data/passives';
 import type { FightLogMathItem, PassiveId, PassiveState, RunState } from '../types';
 import { BASE_RULES } from '../data/rules';
@@ -62,6 +61,7 @@ export const restingPassiveState = (): PassiveState => ({
   turtleSlot: null,
   turtleSpotDamage: 0,
   turtleSpotMisses: 0,
+  emberStreak: 0,
   prismPrevDiff: 0,
   prismRung: 0,
   prismFreeNote: false,
@@ -180,10 +180,12 @@ export const onWaveStartPassives = (d: Draft) => {
   delete d.ruleState.__viperMoveRefunds;
   delete d.ruleState.__shellChainSavedThisWave;
   delete d.ruleState.__monkeyThirdEchoThisWave;
+  delete d.ruleState.__pendingEmberKindle;
 };
 
 /** Safely disarm active lethal countdowns when a foe is KO'd or stage ends (zero unfair backlash!). */
 export const onFoeOrStageEndPassives = (d: Draft) => {
+  delete d.ruleState.__pendingEmberKindle;
   if (d.passive.viperFlurryStep > 0) {
     d.passive.viperFlurryStep = 0;
     d.passive.viperChainMsLeft = 0;
@@ -346,14 +348,56 @@ export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false):
   return delta > 0 || resetErosion;
 };
 
-/** Cinder Drake: true when an Ember is currently in its White-Hot window. */
+/** Ember Tiger: true when a live Ember is in its final 2s expiring-soon warning window. */
 export const isCardWhiteHotEmber = (c: Card, d: Pick<Draft, 'elapsedMs' | 'passives' | 'weapons' | 'weaponEvolutions' | 'growth' | 'board' | 'blankEvolutionRules'>): boolean => {
   if (c.emberUntil !== undefined) {
     const raw = '_mods' in d ? tuning(d as Draft, 'ember.whiteHotMs') : passiveTuningOf(d as RunState, 'ember.whiteHotMs');
-    const whMs = Math.max(1000, raw || 2500);
-    return c.emberUntil - d.elapsedMs <= whMs;
+    const urgentMs = Math.max(1000, raw || 2000);
+    return c.emberUntil - d.elapsedMs <= urgentMs;
   }
   return c.emberSetsLeft === 1;
+};
+
+/**
+ * Ember Tiger (`crucible_blaze`): pick 1 random non-Ember slot on the live board
+ * that is guaranteed to belong to at least one valid Set right now.
+ */
+export const pickMatchableEmberSlot = (d: Draft): number | null => {
+  const allowLocked = canMatchLockedCurse(d);
+  const liveCards = d.board.filter((c, i) => touchable(d, i) && isCardSelectable(c, allowLocked));
+  const sets = allSets(liveCards, d.attributes, allowLocked);
+  if (sets.length === 0) return null;
+
+  const preferredSlots = new Set<number>();
+  const allMatchableSlots = new Set<number>();
+  for (const trio of sets) {
+    for (const card of trio) {
+      if (isCardEmber(card)) continue;
+      const idx = d.board.findIndex(b => b.id === card.id);
+      if (idx >= 0 && touchable(d, idx) && isCardSelectable(d.board[idx], allowLocked)) {
+        allMatchableSlots.add(idx);
+        if (!d.board[idx].goldenEgg) preferredSlots.add(idx);
+      }
+    }
+  }
+  const pool = preferredSlots.size > 0 ? [...preferredSlots] : [...allMatchableSlots];
+  if (pool.length === 0) return null;
+  return d._rng.pick(pool);
+};
+
+/**
+ * Ember Tiger (`crucible_blaze`): once a manual match finishes refilling (`d.replacing.length === 0`),
+ * kindle 1 random non-Ember card guaranteed to belong to a valid Set on the settled board.
+ */
+export const kindlePendingEmber = (d: Draft): boolean => {
+  if (!hasPassive(d, 'crucible_blaze') || !d.ruleState.__pendingEmberKindle?.fired) return false;
+  if (d.status !== 'playing' || d.foeHp <= 0 || d.replacing.length > 0) return false;
+  const nextRuleState = { ...d.ruleState };
+  delete nextRuleState.__pendingEmberKindle;
+  d.ruleState = nextRuleState;
+  const slot = pickMatchableEmberSlot(d);
+  if (slot === null) return false;
+  return kindleEmberSlots(d, [slot], { ignoreCap: false }) > 0;
 };
 
 /** Cinder Drake: freeze/extend all live Ember timers by `ms` (`freezeEmbers` rule effect). */
@@ -376,6 +420,9 @@ export const freezeAllEmbers = (d: Draft, ms: number): boolean => {
 const scorchCardToTempDud = (d: Draft, slot: number, isEmberOverflowDamage: boolean) => {
   const c = d.board[slot];
   if (!c) return;
+  if (isEmberOverflowDamage && hasPassive(d, 'crucible_blaze')) {
+    d.passive.emberStreak = 0;
+  }
   const liveAshDudSlots = d.board
     .map((x, i) => (i !== slot && x.isDud && (x.ashSetsLeft !== undefined || x.ashUntil !== undefined) ? i : -1))
     .filter(i => i >= 0);
@@ -555,6 +602,9 @@ export const onRefillPassives = (d: Draft, refilledSlots: readonly number[], sco
   }
   if (hasPassive(d, 'chromatic_ladder')) {
     updatePrismFreeNote(d);
+  }
+  if (hasPassive(d, 'crucible_blaze') && (scope === 'matched_slots' || scope === 'general')) {
+    kindlePendingEmber(d);
   }
 };
 
@@ -887,11 +937,10 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
   }
 
-  // ── 2. Cinder Drake (`crucible_blaze`) ──
+  // ── 2. Ember Tiger (`crucible_blaze`) ──
   if (hasPassive(d, 'crucible_blaze')) {
     const embersInSet = inp.matched.filter(isCardEmber);
     const whiteHotCount = embersInSet.filter(c => isCardWhiteHotEmber(c, d)).length;
-    const smolderCount = embersInSet.length - whiteHotCount;
     const preExistingEmberIds = d.board
       .filter(c => isCardEmber(c) && !matchedIds.has(c.id) && !d.replacing.includes(c.id))
       .map(c => c.id);
@@ -902,53 +951,41 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
 
     if (embersInSet.length > 0) {
-      const smolderFlat = Math.max(0, tuning(d, 'ember.smolderFlat') || 6);
-      const whiteHotFlat = Math.max(0, Math.round(tuning(d, 'ember.whiteHotFlat') || 14));
-      const perCardMult = Math.max(0, tuning(d, 'ember.perCardMult') || 0.2);
-      const emberFlat = smolderCount * smolderFlat + whiteHotCount * whiteHotFlat;
-      const emberMult = 1 + embersInSet.length * perCardMult;
+      const startDmg = Math.max(0, Math.round(tuning(d, 'ember.startDamage') || 15));
+      const stepDmg = Math.max(0, Math.round(tuning(d, 'ember.stepDamage') || 15));
+      let streak = Math.max(0, d.passive.emberStreak ?? 0);
+      let emberFlat = 0;
+      for (let k = 0; k < embersInSet.length; k++) {
+        emberFlat += startDmg + streak * stepDmg;
+        streak += 1;
+      }
+      d.passive.emberStreak = streak;
       addFlat(
-        whiteHotCount > 0 ? 'White-Hot Ember' : 'Ember Devour',
+        'Ember Burn',
         emberFlat,
-        whiteHotCount > 0 ? `${whiteHotCount} White-Hot, ${smolderCount} Smoldering` : `${embersInSet.length} Ember${embersInSet.length === 1 ? '' : 's'}`
+        streak === 1 ? 'burn streak #1' : `burn streak #${streak}`,
+        'passive:crucible_blaze',
+        'scaling'
       );
-      addMult('Crucible Blaze', emberMult, `+${Math.round(perCardMult * 100)}% per devoured Ember`);
 
-      const lastDevouredSlot =
-        d.board.findIndex(b => b.id === embersInSet[embersInSet.length - 1].id);
       postTasks.push(() => {
         bumpSynergy(d, 'burn', embersInSet.length);
         d.fightMetrics.burns += 1;
         d.fightMetrics.cardsBurned += embersInSet.length;
-        // Jump 1 fresh Ember to an orthogonal neighbor of the last devoured slot (manual Sets only, preventing infinite Echo ember loops)
-        if (!inp.auto) {
-          const adj = lastDevouredSlot >= 0
-            ? getAdjacentIndices(lastDevouredSlot, d.board.length).filter(
-                i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i])
-              )
-            : [];
-          if (adj.length > 0) {
-            kindleEmberSlots(d, [d._rng.pick(adj)], { ignoreCap: false });
-          } else {
-            const fallback = d.board
-              .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
-              .filter(i => i >= 0);
-            if (fallback.length > 0) kindleEmberSlots(d, [d._rng.pick(fallback)], { ignoreCap: false });
-          }
-        }
-        emit(d, 'ember_devour', embersInSet.length, whiteHotCount > 0 ? 'WHITE-HOT!' : 'Devoured!');
+        emit(d, 'ember_devour', emberFlat, `EMBER +${emberFlat}!`);
         enqueue(d, 'emberDevoured', undefined, undefined, { whiteHot: whiteHotCount > 0 });
         for (let k = 0; k < embersInSet.length; k++) enqueue(d, 'cardBurned');
         enqueue(d, 'weapon', 'fire');
       });
     } else if (!inp.auto && inp.hadEmbersBeforeSet) {
-      const coldMult = Math.min(1, Math.max(0.5, tuning(d, 'ember.coldBiteMult') || 0.75));
-      addMult('Cold-Bite', coldMult, 'ignored live Embers');
+      const coldMult = Math.min(1, Math.max(0.5, tuning(d, 'ember.coldBiteMult') || 0.80));
+      addMult('Cold-Bite', coldMult, 'skipped live Ember', 'passive:crucible_blaze');
+      d.passive.emberStreak = 0;
     }
 
     if (!inp.auto) {
       postTasks.push(() => {
-        // Untimed parity: tick down older live Embers by 1 Set (2→1 White-Hot, 1→0 Ash Dud!)
+        // Legacy untimed emberSetsLeft parity if any card carries set-based countdowns
         if (d.timeLeft === null && preExistingEmberIds.length > 0) {
           for (const id of preExistingEmberIds) {
             const slot = d.board.findIndex(b => b.id === id);
@@ -962,18 +999,8 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             }
           }
         }
-        // Every manual Set kindles 1 orthogonal neighbor (up to passiveCap)
-        const neighbors = [
-          ...new Set(inp.slots.flatMap(s => getAdjacentIndices(s, d.board.length))),
-        ].filter(i => touchable(d, i) && isSelectable(d.board[i]) && !isCardEmber(d.board[i]));
-        if (neighbors.length > 0) {
-          kindleEmberSlots(d, [d._rng.pick(neighbors)]);
-        } else {
-          const pool = d.board
-            .map((c, i) => (touchable(d, i) && isSelectable(c) && !isCardEmber(c) ? i : -1))
-            .filter(i => i >= 0);
-          if (pool.length > 0) kindleEmberSlots(d, [d._rng.pick(pool)]);
-        }
+        // Guarantee 1 random Ember card (part of a valid match!) once the board settles after this match
+        d.ruleState = { ...d.ruleState, __pendingEmberKindle: { fired: true } };
       });
     }
   }

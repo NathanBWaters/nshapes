@@ -17,7 +17,7 @@ import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { activeSimplifiedTraits, dimensionLabel, dimensionMultiplier, dimensionStepMultiplier, effectiveDimensions, traitCountLabel } from '../engine/dimensions';
 import { CLOCK_SLOW_CAP_PCT, isCardEmber, type Draft } from '../engine/fight';
-import { beatPocketForValues, isCardWhiteHotEmber, patientWindowMsForMods } from '../engine/passives';
+import { beatPocketForValues, patientWindowMsForMods } from '../engine/passives';
 import { effectiveWeaponIdAt, liveRules, liveSources } from '../engine/sources';
 import { conditionsHold, scaleCount } from '../rules/engine';
 import type { Condition, Scale, Trigger } from '../rules/types';
@@ -575,17 +575,20 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   }
   const primedEmbersSelected = run.passives.includes('crucible_blaze') ? selectedCards.filter(isCardEmber) : [];
   if (primedEmbersSelected.length > 0) {
-    const whiteHotCount = primedEmbersSelected.filter(c => isCardWhiteHotEmber(c, run)).length;
-    const smolderCount = primedEmbersSelected.length - whiteHotCount;
-    const smolderFlat = Math.max(0, tunedPassive('crucible_blaze', 'ember.smolderFlat') || 6);
-    const whiteHotFlat = Math.max(0, Math.round(tunedPassive('crucible_blaze', 'ember.whiteHotFlat') || 14));
-    const emberFlat = smolderCount * smolderFlat + whiteHotCount * whiteHotFlat;
+    const startDmg = Math.max(0, Math.round(tunedPassive('crucible_blaze', 'ember.startDamage') || 15));
+    const stepDmg = Math.max(0, Math.round(tunedPassive('crucible_blaze', 'ember.stepDamage') || 15));
+    let streak = Math.max(0, run.passive.emberStreak ?? 0);
+    let emberFlat = 0;
+    for (let k = 0; k < primedEmbersSelected.length; k++) {
+      emberFlat += startDmg + streak * stepDmg;
+      streak += 1;
+    }
     if (emberFlat > 0) {
       addBase(
         emberFlat,
-        whiteHotCount > 0 ? 'White-Hot Ember' : 'Ember Devour',
-        whiteHotCount > 0 ? `${whiteHotCount} White-Hot, ${smolderCount} Smoldering` : `${primedEmbersSelected.length} Ember${primedEmbersSelected.length === 1 ? '' : 's'}`,
-        `Devouring ${primedEmbersSelected.length} selected Ember${primedEmbersSelected.length === 1 ? '' : 's'} adds +${fmtIgnition(emberFlat)} base damage.`,
+        'Ember Burn',
+        streak === 1 ? 'burn streak #1' : `burn streak #${streak}`,
+        `Matching ${primedEmbersSelected.length} Ember${primedEmbersSelected.length === 1 ? '' : 's'} reaches burn streak #${streak} for +${fmtIgnition(emberFlat)} base damage.`,
         'passive:crucible_blaze'
       );
     }
@@ -795,13 +798,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     }
   }
   if (run.passives.includes('crucible_blaze')) {
-    if (primedEmbersSelected.length > 0) {
-      const perCardMult = Math.max(0, tunedPassive('crucible_blaze', 'ember.perCardMult') || 0.2);
-      const emberMult = 1 + primedEmbersSelected.length * perCardMult;
-      if (emberMult > 1.005) addMult(emberMult, 'Crucible Blaze', `+${Math.round(perCardMult * 100)}% per devoured Ember`, `Crucible Blaze multiplies your match by ×${fmtIgnition(emberMult)} for devouring ${primedEmbersSelected.length} Ember${primedEmbersSelected.length === 1 ? '' : 's'}.`, 'passive:crucible_blaze');
-    } else if (selectedCards.length === 3 && run.board.some(isCardEmber)) {
-      const coldMult = Math.min(1, Math.max(0.5, tunedPassive('crucible_blaze', 'ember.coldBiteMult') || 0.75));
-      if (Math.abs(coldMult - 1) >= 0.005) addMult(coldMult, 'Cold-Bite', 'ignored live Embers', `Matching without a live Ember applies ×${fmtIgnition(coldMult)} damage.`, 'passive:crucible_blaze');
+    if (primedEmbersSelected.length === 0 && selectedCards.length === 3 && run.board.some(isCardEmber)) {
+      const coldMult = Math.min(1, Math.max(0.5, tunedPassive('crucible_blaze', 'ember.coldBiteMult') || 0.80));
+      if (Math.abs(coldMult - 1) >= 0.005) addMult(coldMult, 'Cold-Bite', 'skipped live Ember', `Matching without a live Ember applies ×${fmtIgnition(coldMult)} damage and resets your burn streak.`, 'passive:crucible_blaze');
     }
   }
   if (primedLadderMult && Math.abs(primedLadderMult.factor - 1) >= 0.005) {
@@ -902,7 +901,7 @@ export const primedRunSignature = (run: RunState | undefined): string => {
   return [
     run.matches, run.manualMatches, run.setsThisWave ?? 0, run.combo, run.bonusCombo ?? 0, run.hearts ?? 'n', run.maxHearts ?? 'n',
     run.shields ?? 0, run.waveShields ?? 0, run.nextSetMultiplier, run.nextSetBonusDamage ?? 0, run.board.length,
-    selectedKey, turtleSlot ?? 'n', run.passive.turtleSpotDamage, turtleSelected, hasEmbers,
+    selectedKey, turtleSlot ?? 'n', run.passive.turtleSpotDamage, turtleSelected, hasEmbers, run.passive.emberStreak ?? 0,
     run.parry?.phase ?? 'n', run.surge?.active ? 1 : 0, run.attributes.join(','),
     run.simplified ? `${run.simplified.attribute}:${run.simplified.also?.attribute ?? ''}` : '',
     run.passive.stormTier, run.passive.stormAddedAttrs?.length ?? 0, run.passive.hotStreak ? 1 : 0,

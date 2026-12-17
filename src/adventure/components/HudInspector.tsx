@@ -158,6 +158,18 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                     <Text style={[st.tag, { fontSize: scaled11 }]}>ALWAYS ON</Text>
                   </View>
                   <Text style={cardTextStyle}>{describePassive(pid, liveTuning)}</Text>
+                  {pid === 'crucible_blaze' && (
+                    <Text style={metaStyle}>
+                      {(() => {
+                        const streak = Math.max(0, run.passive.emberStreak ?? 0);
+                        const startDmg = Math.max(0, Math.round(liveTuning['ember.startDamage'] ?? 15));
+                        const stepDmg = Math.max(0, Math.round(liveTuning['ember.stepDamage'] ?? 15));
+                        const nextBonus = startDmg + streak * stepDmg;
+                        const streakLine = streak > 0 ? ` Burn streak: ${streak} (next Ember: +${nextBonus} damage).` : '';
+                        return `Tip: Every Ember card lit by Ember Tiger is guaranteed to be part of a valid match.${streakLine}`;
+                      })()}
+                    </Text>
+                  )}
                 </View>
               );
             })}

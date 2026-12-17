@@ -9,7 +9,7 @@ import { createRun } from './engine/run';
 import { dimensionStepMultiplier, effectiveDimensions } from './engine/dimensions';
 import { allSets, countDifferentAttributes, isSelectable } from './engine/sets';
 import { isInPerfectWindow } from './engine/parry';
-import { beatPocketForValues, isCardWhiteHotEmber, patientWindowMsForMods } from './engine/passives';
+import { beatPocketForValues, patientWindowMsForMods } from './engine/passives';
 
 export interface FighterTutorialMeta {
   fighter: CharacterName; shortPitch: string; takeaway: string; estimatedSeconds: number;
@@ -31,6 +31,10 @@ const PENG_DMG = PASSIVE_TUNING.patience['patience.damage'];
 const CAIRN_START = PASSIVE_TUNING.living_monument['cairn.startDamage'];
 const CAIRN_STEP = PASSIVE_TUNING.living_monument['cairn.stepDamage'];
 const CAIRN_OFF_PCT = Math.round((1 - PASSIVE_TUNING.living_monument['cairn.unanchoredMult']) * 100);
+const EMBER_DUR = fmtSec(PASSIVE_TUNING.crucible_blaze['ember.durationMs']);
+const EMBER_START = PASSIVE_TUNING.crucible_blaze['ember.startDamage'];
+const EMBER_STEP = PASSIVE_TUNING.crucible_blaze['ember.stepDamage'];
+const EMBER_LESS_PCT = Math.round((1 - PASSIVE_TUNING.crucible_blaze['ember.coldBiteMult']) * 100);
 const PIG_REPEAT_PCT = Math.round((1 - PASSIVE_TUNING.chromatic_ladder['ladder.repeatMult']) * 100);
 const RACCOON_FLAT = PASSIVE_TUNING.counterfeit_stamp['contraband.flat'];
 const RACCOON_MULT = fmtMult(PASSIVE_TUNING.counterfeit_stamp['contraband.mult']);
@@ -45,7 +49,7 @@ const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Corgi', "Practice Fetching fresh bonus cards and triggering Corgi's 5th-match Zoomies board refresh.", 'Match glowing bonus cards to Fetch more, and every 5th match unleashes Zoomies (fresh board, 2 Power cards & Shield)!', 20, ['Fetch Bonus', 'Zoomies!']],
   ['Axolotl', "Practice Axolotl's wider golden Perfect Parry window and Big Scoop free Echo Matches.", 'Parry enemy attacks (wider gold sweet spot!) for +8 splash damage and +2 speed toward Big Scoop Echo Matches!', 20, ['Tidal Counter', 'Big Scoop Echo'], { usesParry: true }],
   ['Cairn Turtle', `Grow your Turtle board spot (+${CAIRN_STEP} each match on it), then skip it 3 times in a row to shatter it for 2×!`, `Match on the Turtle board spot to grow it +${CAIRN_STEP} each time (+${CAIRN_START} → +${CAIRN_START + CAIRN_STEP} → +${CAIRN_START + CAIRN_STEP * 2}). Matches without it deal ${CAIRN_OFF_PCT}% less — skip it 3 times in a row and it shatters for 2× damage and vanishes!`, 20, ['Match Turtle Spot', 'Grow It Bigger', '3 Skips = Shatter!']],
-  ['Ember Tiger', 'Ignite burning Ember cards and catch them White-Hot right before they turn to Ash.', 'Match burning Embers before they turn to Ash — catch them White-Hot in the final 2.5s for massive damage!', 20, ['Light Ember', 'Devour Ember']],
+  ['Ember Tiger', `Chain burning ${EMBER_DUR} Ember cards for escalating +${EMBER_START}, +${EMBER_START + EMBER_STEP}, +${EMBER_START + EMBER_STEP * 2}… damage!`, `Every match lights 1 random Ember card for ${EMBER_DUR} (guaranteed to be in a match!). Catch it anytime for +${EMBER_START}, growing +${EMBER_STEP} each burn in a row — skipping it deals ${EMBER_LESS_PCT}% less and expired Embers become Ash Duds!`, 20, ['Light Ember', `Burn (+${EMBER_START})`, `Chain (+${EMBER_START + EMBER_STEP})`]],
   ['Plump Pig', "Climb Plump Pig's Chromatic Ladder from 1 differing feature up to 2 and 3 in a row.", 'Climb differing features in order (1 → 2 → 3) for rising damage — never repeat the same count twice!', 20, ['1 Difference', '2 Differences', 'All 3 Different'], { showsTraitChecks: true }],
   ['Bandit Raccoon', "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.", 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!', 15, ['Forge Contraband', 'Recharge Stamp'], { showsTraitChecks: true }],
   ['Crafty Platypus', 'Watch a fresh card flash before flipping face-down, then match it blind for a Shell Game bonus.', 'Memorize newly dealt cards before they flip face-down — matching them chains ×1.30, ×1.60, ×1.90… (Peek is free)!', 20, ['Watch Flip', 'Match Face-Down']],
@@ -103,7 +107,12 @@ export const advanceFighterTutorialTracker = (prev: FighterTutorialTracker, run:
       }
       case 'Ember Tiger': {
         const hasEmber = run.board.some(card => !card.isDud && (card.emberUntil !== undefined || (card.emberSetsLeft ?? 0) > 0));
-        at(c('ember_kindle') >= 1 || hasEmber || c('ember_devour') >= 1, 1); finish(c('ember_devour') >= 1, 1); break;
+        const streak = run.passive.emberStreak ?? 0;
+        const devours = c('ember_devour');
+        at(c('ember_kindle') >= 1 || hasEmber || devours >= 1 || streak >= 1, 1);
+        at(devours >= 1 || streak >= 1, 2);
+        finish(streak >= 2 || devours >= 2, 2);
+        break;
       }
       case 'Plump Pig': {
         const targetRungs = totalStepsForFighter('Plump Pig', run.attributes.length);
@@ -341,19 +350,22 @@ export const computeFighterTutorialGuidance = (
     }
 
     case 'Ember Tiger': {
-      if (clampedStep === 0) return build(`${voice.hello} Every match lights an Ember — tap these 3!`, 'Match these 3 cards to ignite a burning Ember', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make a match to ignite an Ember card!` });
+      if (clampedStep === 0) return build(`${voice.hello} Every match lights an ${EMBER_DUR} Ember — tap these 3!`, `Match these 3 cards to light your first ${EMBER_DUR} Ember`, { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make a match to light an Ember card!` });
       const isEmber = (c: Card) => !c.isDud && (c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0);
       const emberTarget = preferWithHeld(sets.filter(s => s.some(isEmber)), selectedCards);
+      const streak = run.passive.emberStreak ?? 0;
+      const nextBonus = EMBER_START + streak * EMBER_STEP;
       if (emberTarget) {
-        const whiteHot = emberTarget.some(c => isCardWhiteHotEmber(c, run));
         return build(
-          whiteHot ? 'WHITE-HOT (+14 dmg)! Tap these 3 RIGHT NOW before it turns to Ash!' : 'See the burning Ember? Wait for White-Hot (+14!) or tap these 3 before it expires!',
-          whiteHot ? 'Match the White-Hot Ember now for +14 bonus damage!' : 'Match the glowing Ember before it cools to Ash (final 2.5s = White-Hot!)',
-          { target: emberTarget, dimOpacity: 0.45, mood: whiteHot ? 'victory' : 'anticipation' }
+          clampedStep === 1
+            ? `Every Ember is guaranteed to have a match! Tap these 3 anytime within ${EMBER_DUR} for +${nextBonus} damage!`
+            : `Burn streak rolling! Grab this next Ember for +${nextBonus} damage (+${EMBER_STEP} bigger every burn in a row)!`,
+          `Match the glowing Ember within ${EMBER_DUR} for +${nextBonus} damage!`,
+          { target: emberTarget, dimOpacity: 0.45, mood: clampedStep >= 2 ? 'victory' : 'anticipation' }
         );
       }
       const hasLiveEmber = run.board.some(isEmber);
-      return build(hasLiveEmber ? 'Clear these 3 to deal the Ember a matching pair!' : 'That Ember burned to Ash! Tap these 3 to spark a fresh Ember!', hasLiveEmber ? 'Clear a match to deal partners for your Ember' : 'Make a match to light a fresh Ember', { glowIds: anyGlow, mood: 'curious', useCue: false });
+      return build(hasLiveEmber ? 'Clear these 3 to spark a fresh Ember!' : 'That Ember burned to Ash! Tap these 3 to light a fresh Ember!', hasLiveEmber ? 'Clear a match to light a fresh Ember' : 'Make a match to light a fresh Ember', { glowIds: anyGlow, mood: 'curious', useCue: false });
     }
 
     case 'Plump Pig': {

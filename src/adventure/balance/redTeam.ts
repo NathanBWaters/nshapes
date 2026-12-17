@@ -104,7 +104,7 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
     [['mending-charm', 'sanctuary-pulse'], ['blast-powder', 'cluster-charge'], ['understudy', 'dress-rehearsal'], ['encore-mask', 'standing-ovation']], ['vitality', 'destruction', 'echoes']),
   mkShell('turtle-cairn-monolith', 'Cairn Turtle Spot', 'Cairn Turtle', 'Turtle Board Spot / Slot Power / Echoes',
     [['field-stone', 'fertile-expanse'], ['mirror-shard', 'hall-of-mirrors'], ['echo-stone', 'resonance-wave'], ['blast-powder', 'cluster-charge']], ['board_power', 'field_size', 'echoes']),
-  mkShell('drake-crucible-ember', 'Ember Tiger Crucible', 'Ember Tiger', 'White-Hot Ember / Burn / Fuse Harvest',
+  mkShell('drake-crucible-ember', 'Ember Tiger Crucible', 'Ember Tiger', 'Ember Burn Chain (+15/+30/+45…) / Burn / Fuse Harvest',
     [['flint-spark', 'smelting-forge'], ['long-fuse', 'countdown-rush'], ['blast-powder', 'napalm-payload'], ['mending-charm', 'sanctuary-pulse']], ['burn', 'hazards', 'vitality']),
   mkShell('frog-chromatic-ladder', 'Plump Pig Chromatic', 'Plump Pig', 'Diff-Count Ladder / Prism / Album',
     [['rainbow-charm', 'spectrum-flare'], ['odd-one-out', 'spot-the-difference'], ['collectors-album', 'sticker-book'], ['field-stone', 'fertile-expanse']], ['prism', 'holo', 'field_size']),

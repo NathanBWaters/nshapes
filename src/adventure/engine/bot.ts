@@ -634,18 +634,20 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
     if (hasEmberPassive) {
+      const streak = Math.max(0, s.passive.emberStreak ?? 0);
       let emberHits = 0;
       for (let i = 0; i < 3; i++) {
         const c = set[i];
-        if (c.emberUntil !== undefined) {
+        if (c.emberUntil !== undefined || c.emberSetsLeft !== undefined) {
           emberHits += 1;
-          score += c.emberUntil - s.elapsedMs <= 2500 ? 30 : 18;
-        } else if (c.emberSetsLeft !== undefined) {
-          emberHits += 1;
-          score += c.emberSetsLeft <= 1 ? 30 : 18;
+          const expiringSoon =
+            c.emberUntil !== undefined ? c.emberUntil - s.elapsedMs <= 2500 : (c.emberSetsLeft ?? 2) <= 1;
+          score += 34 + Math.min(30, streak * 6) + (expiringSoon ? 10 : 0);
         }
       }
-      if (emberHits === 0 && hasEmberOnBoard) score -= 12;
+      if (emberHits === 0 && hasEmberOnBoard) {
+        score -= 22 + Math.min(24, streak * 6);
+      }
     }
     if (hasLadderPassive) {
       if (diffCache < 0) diffCache = countDifferentAttributes(set, s.attributes);

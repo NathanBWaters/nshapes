@@ -255,7 +255,7 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     const checks: [keyof typeof MECHANICS, string[]][] = [
       ['fighter_fire', ['every 3 Combo steps']],
       ['fighter_cairn', ['+10 damage', 'Double its damage', '15% less damage']],
-      ['fighter_drake', ['8.5s', '+3 (+14 White-Hot)', '×1.08']],
+      ['fighter_drake', ['8s', '+15 damage', '+15', '20% less damage', '×0.80']],
       ['fighter_raccoon', ['every 2 honest manual matches', '+12 & ×1.35', '×0.90']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],

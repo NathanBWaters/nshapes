@@ -328,14 +328,26 @@ export const PassiveChip = React.memo(function PassiveChip({
     }
     case 'crucible_blaze': {
       alwaysExpanded = true;
-      const whMs = Math.max(1000, passiveTuningOf(run, 'ember.whiteHotMs') || 2500);
+      const startDmg = Math.max(0, Math.round(passiveTuningOf(run, 'ember.startDamage') || 15));
+      const stepDmg = Math.max(0, Math.round(passiveTuningOf(run, 'ember.stepDamage') || 15));
+      const streak = Math.max(0, p.emberStreak ?? 0);
+      const nextBonus = startDmg + streak * stepDmg;
       const embers = run.board.filter(c => !c.isDud && (c.emberUntil !== undefined || (c.emberSetsLeft ?? 0) > 0));
-      const whiteHot = embers.filter(c => (c.emberUntil !== undefined ? c.emberUntil - run.elapsedMs <= whMs : c.emberSetsLeft === 1)).length;
       const ashDuds = run.board.filter(c => c.isDud && (c.ashSetsLeft !== undefined || c.ashUntil !== undefined)).length;
-      if (whiteHot > 0) { label = ashDuds > 0 ? `${embers.length} HOT! · ${ashDuds} Ash` : `${embers.length} HOT!`; lit = true; tone = 'hot'; }
-      else if (embers.length > 0) { label = ashDuds > 0 ? `${embers.length} Ember · ${ashDuds} Ash` : `${embers.length} Ember${embers.length === 1 ? '' : 's'}`; lit = true; tone = 'lit'; }
-      else if (ashDuds > 0) { label = `${ashDuds} Ash Dud`; lit = true; tone = 'warn'; }
-      else label = '0 Embers';
+      if (embers.length > 0) {
+        const base = embers.length === 1 ? `Ember +${nextBonus}` : `${embers.length} Embers · +${nextBonus}`;
+        label = ashDuds > 0 ? `${base} · ${ashDuds} Ash` : base;
+        lit = true;
+        tone = streak >= 2 ? 'hot' : 'lit';
+      } else if (ashDuds > 0) {
+        label = streak > 0 ? `Next +${nextBonus} · ${ashDuds} Ash` : `${ashDuds} Ash Dud`;
+        lit = true;
+        tone = 'warn';
+      } else {
+        label = `Next +${nextBonus}`;
+        lit = streak > 0;
+        tone = streak >= 2 ? 'hot' : lit ? 'lit' : 'default';
+      }
       break;
     }
     case 'chromatic_ladder': {

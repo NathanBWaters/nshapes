@@ -25,12 +25,10 @@ export const PASSIVE_TUNING = {
     'cairn.unanchoredMult': 0.85,
   },
   crucible_blaze: {
-    'ember.durationMs': 8500,
-    'ember.whiteHotMs': 2500,
-    'ember.smolderFlat': 3,
-    'ember.whiteHotFlat': 14,
-    'ember.perCardMult': 0.08,
-    'ember.coldBiteMult': 0.75,
+    'ember.durationMs': 8000,
+    'ember.startDamage': 15,
+    'ember.stepDamage': 15,
+    'ember.coldBiteMult': 0.80,
     'ember.passiveCap': 3,
   },
   chromatic_ladder: {
@@ -179,12 +177,10 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   },
   crucible_blaze: t => {
     const dur = secs(t['ember.durationMs']);
-    const wh = secs(t['ember.whiteHotMs']);
-    const sm = Math.round(t['ember.smolderFlat']);
-    const wf = Math.round(t['ember.whiteHotFlat']);
-    const mult = Math.round((1 + t['ember.perCardMult']) * 100) / 100;
+    const start = Math.round(t['ember.startDamage']);
+    const step = Math.round(t['ember.stepDamage']);
     const lessPct = Math.round((1 - Math.min(1, t['ember.coldBiteMult'])) * 100);
-    return `+ Every match lights a live Ember (${dur}, White-Hot in its final ${wh}); matching Embers adds +${sm} damage (+${wf} White-Hot) and ×${mult} per Ember. − Skipping live Embers deals ${lessPct}% less, and burned-out Embers block a spot.`;
+    return `+ Every match lights 1 Ember card for ${dur}. Matching it anytime before time runs out adds +${start} damage, growing by +${step} for each burn in a row (+${start}, +${start + step}, +${start + step * 2}…). − Skipping a live Ember deals ${lessPct}% less, burned-out Embers turn into Ash Duds, and either resets your bonus.`;
   },
   chromatic_ladder: t => {
     const f2 = Math.round(t['ladder.rung2Flat']);

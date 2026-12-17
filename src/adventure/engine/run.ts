@@ -153,8 +153,8 @@ import {
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import {
   advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, evaluateNewPassivesOnSet, initPassives,
-  onBoardReadyPassives, onFoeOrStageEndPassives, onMistakePassives, onRefillPassives, onWaveStartPassives,
-  passiveSetDamageBreakdown, patientWindowMs, peekVeiledShell, restingPassiveState, tickPassives,
+  kindlePendingEmber, onBoardReadyPassives, onFoeOrStageEndPassives, onMistakePassives, onRefillPassives,
+  onWaveStartPassives, passiveSetDamageBreakdown, patientWindowMs, peekVeiledShell, restingPassiveState, tickPassives,
 } from './passives';
 import { applyEffect, checkIdle, conditionsHold, drain, resetIdleRules, resetWaveRuleCaps, scaleCount, weaponFired } from '../rules/engine';
 
@@ -3465,6 +3465,9 @@ const runManualMatchPipeline = (
       d.ruleState[`__turnAscended:${evoId}`] = { matchCount: d.manualMatches };
     }
   }
+  if (d.replacing.length === 0) {
+    kindlePendingEmber(d);
+  }
   syncBiggestHit(d, d.totalDamage - before);
 };
 
@@ -3811,6 +3814,12 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       d.cleanStreak = 0;
       d.shapeSetStreak = { diamond: 0, oval: 0, squiggle: 0 };
       syncLiveSynergy(d);
+      if (
+        d.passives.includes('crucible_blaze') &&
+        action.cards.some(c => isCardEmber(d.board.find(b => b.id === c.id) ?? c))
+      ) {
+        d.passive.emberStreak = 0;
+      }
       d.replacing = [...new Set([...d.replacing, ...action.cards.map(c => c.id)])];
       const s = d.roundStats;
       s.invalidMatches += 1;
