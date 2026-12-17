@@ -42,7 +42,7 @@ export interface WeaponGuide {
 }
 
 const FIRE = { icon: 'lorc/campfire', color: '#EF4444', text: 'Flames erupt across ignited cards, burning them away in a rapid cascade.' } as const;
-const LINK = { icon: 'lorc/linked-rings', color: '#0D9488', text: 'Matching colored tether cords and corner rings joining two cards: clear one to pull its partner down and snap the link.' } as const;
+const LINK = { icon: 'lorc/linked-rings', color: '#0D9488', text: 'Matching colored cords and glows behind two cards: clear one to pull its partner down and snap the link.' } as const;
 
 export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Board gambles ─────────────────────────────────────────────────────────
   'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 8 seconds. When the timer finishes, it has a 50% chance to lift into a Marked reward card (triggering all Mark synergies) and a 50% chance to spread to a neighbor — build your biggest match around lifted Curses!', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×1.35 Mark chip.' }, calls: ['Curse'] },
-  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are joined by an iron chain and always belong to a real match. Find the third card — matching only one leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#334155', text: 'Iron chain tether with gold clasps linking two chained cards.' }, calls: ['Chain Gang'] },
+  'chain-gang': { kind: 'gamble', tip: 'The two chained cards are joined by an iron chain behind them and always belong to a real match. Find the third card — matching only one leaves it Sticky on the board.', look: { icon: 'lorc/crossed-chains', color: '#334155', text: 'Iron chain cord and gold glow behind two chained cards.' }, calls: ['Chain Gang'] },
   'thorn-bush': { kind: 'gamble', tip: 'A thorn card is on a timer. Drop what you are doing and clear it: the bonus is good and the penalty is a heart.', look: { icon: 'lorc/thorny-vine', color: '#15803D', text: 'A green vine in the corner of a card.' }, calls: ['Thorns'] },
   rust: { kind: 'gamble', tip: 'Old cards get weaker, then the oldest one turns golden. Leave one card alone on purpose and cash it in.', look: { icon: 'delapouite/rusty-sword', color: '#B45309', text: 'A rusty sword with how much damage the card has lost.' } },
   'tar-pit': { kind: 'gamble', tip: 'Cards in the Sticky row take two matches (or a Board Wipe) to clear — blasts and lasers chip them down by 1 hit too. Every match touching the Sticky row pays bonus damage.', look: { icon: 'delapouite/sticky-boot', color: '#1F2937', text: 'A Sticky dashed rim and boot badge showing how many hits the card still needs.' }, calls: ['Tar Pit'] },

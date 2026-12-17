@@ -571,8 +571,6 @@ interface CardProps {
   onBurnComplete?: (card: CardType) => void;
   isPaused?: boolean;
   isConnected?: boolean;
-  linkColor?: string;
-  linkPreviewed?: boolean;
   elapsedMs?: number;
   potatoAtMs?: number;
   mirrorSlot?: boolean;
@@ -595,7 +593,6 @@ interface PrioritizedChip { key: string; priority: number; summary: string; node
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, onBurnComplete, isPaused = false, isConnected = false,
-  linkColor, linkPreviewed = false,
   elapsedMs, potatoAtMs, mirrorSlot, tightropeSlot, showBackgroundCode, bounty, isWanted,
   effects = true, allowLockedCurseMatch = false, emberWhiteHotMs, onPeekShell,
   hideSelectionCheck = false, selectionOrder, spaciousSingle = false,
@@ -779,7 +776,7 @@ const Card: React.FC<CardProps> = ({
     (card.bonusPoints ?? 0) > 0 || markFlavor || isSticky || hasBomb || hasCountdown ||
     card.fuseAt !== undefined || card.thornAt !== undefined || card.cursedUntil !== undefined ||
     isLiveEmber || card.snare || (card.frozen ?? 0) > 0 || card.onFire || (card.rust ?? 0) > 0 ||
-    card.shackle || card.twinOf || isConnected || selected
+    card.shackle || card.twinOf || selected
   );
 
   const useStockSafeMarkers = bgAttrActive;
@@ -912,8 +909,6 @@ const Card: React.FC<CardProps> = ({
         ),
       });
     }
-    if (isConnected && !linkColor) pushIconChip('connected', 44, 'Linked', 'lorc/linked-rings', COLORS.slateCharcoal);
-
     if (chips.length === 0) return null;
     chips.sort((a, b) => a.priority - b.priority);
     const shown = chips.slice(0, MAX_VISIBLE_STATE_CHIPS);
@@ -981,7 +976,7 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={CARD_TEST_ID(card)}
-      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${isGiantCard ? ', giant 2 by 2 card, triple damage' : ''}${isGoldenEgg ? ', fragile golden egg, avoid matching' : ''}${keystoneCount > 0 ? `, keystone crown hub in ${keystoneCount} matches` : ''}${isBingoStamped ? ', bingo stamped spot' : ''}${isPendulumTarget ? ', active pendulum half' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}${hazardA11y}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${isGiantCard ? ', giant 2 by 2 card, triple damage' : ''}${isGoldenEgg ? ', fragile golden egg, avoid matching' : ''}${keystoneCount > 0 ? `, keystone crown hub in ${keystoneCount} matches` : ''}${isBingoStamped ? ', bingo stamped spot' : ''}${isPendulumTarget ? ', active pendulum half' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isConnected && visible ? ', linked card' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}${hazardA11y}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         cardStyle,
@@ -1058,33 +1053,6 @@ const Card: React.FC<CardProps> = ({
         <View testID="card-power-badge" style={[styles.badge, styles.powerBadge]} pointerEvents="none">
           <Text style={[styles.powerBadgeText, { fontSize: scaled11 }]}>+{card.bonusPoints}</Text>
         </View>
-      )}
-      {isConnected && Boolean(linkColor) && visible && (
-        <View
-          testID="card-link-badge"
-          pointerEvents="none"
-          style={[
-            styles.linkCornerBadge,
-            { backgroundColor: linkColor },
-            (card.bonusPoints ?? 0) > 0 && styles.linkCornerBadgeWithPower,
-            card.shackle && styles.linkCornerBadgeShackle,
-            linkPreviewed && styles.linkCornerBadgePreview,
-          ]}
-        >
-          <Icon
-            name={card.shackle ? 'lorc/crossed-chains' : 'lorc/linked-rings'}
-            size={10}
-            color={card.shackle ? '#FDE68A' : '#FFFFFF'}
-            noShadow
-          />
-        </View>
-      )}
-      {linkPreviewed && !selected && visible && (
-        <View
-          testID="card-link-preview-ring"
-          pointerEvents="none"
-          style={[styles.linkPreviewRing, { borderColor: card.shackle ? '#F59E0B' : (linkColor ?? '#0D9488') }]}
-        />
       )}
       {hasBuffStitch && <View testID="card-buff-stitch" pointerEvents="none" style={styles.buffStitchFrame} />}
       <Animated.View pointerEvents="none" style={[styles.flipSheenOverlay, flipSheenStyle]} />
@@ -1379,17 +1347,6 @@ const styles = StyleSheet.create({
   bingoStampRing: { position: 'absolute', top: 5, right: 5, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(220, 38, 38, 0.72)', backgroundColor: 'rgba(220, 38, 38, 0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
   bingoStampCore: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(220, 38, 38, 0.75)' },
   pendulumTargetFrame: { borderWidth: 2, borderColor: '#D97706' },
-  linkCornerBadge: {
-    position: 'absolute', bottom: 4, right: 4, width: 18, height: 18, borderRadius: 9,
-    borderWidth: 1.5, borderColor: '#FFFDF7', ...CENTER, zIndex: 12, ...PAPER_SHADOW.sm,
-  },
-  linkCornerBadgeWithPower: { right: 34 },
-  linkCornerBadgeShackle: { borderColor: '#F59E0B' },
-  linkCornerBadgePreview: { transform: [{ scale: 1.16 }] },
-  linkPreviewRing: {
-    ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2.5,
-    borderWidth: 2.5, zIndex: 13,
-  },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>
@@ -1407,7 +1364,6 @@ const areCardsShallowEqual = (a: CardType, b: CardType): boolean => {
 
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isPaused === n.isPaused && p.isConnected === n.isConnected &&
-  p.linkColor === n.linkColor && p.linkPreviewed === n.linkPreviewed &&
   p.elapsedMs === n.elapsedMs && p.potatoAtMs === n.potatoAtMs && p.mirrorSlot === n.mirrorSlot &&
   p.tightropeSlot === n.tightropeSlot && p.showBackgroundCode === n.showBackgroundCode &&
   p.isWanted === n.isWanted && areBountiesEqual(p.bounty, n.bounty) && p.effects === n.effects &&

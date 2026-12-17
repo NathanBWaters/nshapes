@@ -1,7 +1,8 @@
 import React from 'react';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { BoardLinkTethers, CHAIN_GANG_TETHER_COLOR, LINK_CIRCUIT_PALETTE } from '@/components/BoardLinkTethers';
 import Card from '@/components/Card';
+import GameBoard from '@/components/GameBoard';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { isCardMarked, isCardSticky } from '@/adventure/engine/cardPredicates';
 import { COLLATERAL_DAMAGE } from '@/adventure/engine/fight';
@@ -303,7 +304,7 @@ describe('Link Weapons Design & Implementation Overhaul', () => {
     expect(wwProfile).toBe(WEAPON_DOPAMINE_PROFILES['web-weaver']);
   });
 
-  it('renders color-coded BoardLinkTethers (including iron-chained Chain Gang) and non-overflowing Card link badge + preview glow', () => {
+  it('renders BoardLinkTethers strictly BEHIND cards (zIndex 0, before card rows) with under-card halos and zero overlays covering cards', () => {
     const cards = deterministicBoard();
     cards[6] = { ...cards[6], shackle: cards[7].id };
     cards[7] = { ...cards[7], shackle: cards[6].id };
@@ -322,11 +323,36 @@ describe('Link Weapons Design & Implementation Overhaul', () => {
         rowCount={4}
       />,
     );
+    const svgNode = tetherView.getByTestId('board-link-tethers');
+    expect(svgNode.props.style).toMatchObject({ zIndex: 0 });
     const tree = JSON.stringify(tetherView.toJSON());
     expect(tree).toContain(LINK_CIRCUIT_PALETTE[0]);
     expect(tree).toContain(CHAIN_GANG_TETHER_COLOR);
+    // Uses behind-card <Rect> halos + <Path> cords, never <Circle> clasp dots over cards
+    expect(tree).toContain('"type":"Rect"');
+    expect(tree).not.toContain('"type":"Circle"');
 
-    // Card with 3+ other badges (marked + sticky + bonusPoints) MUST still render its dedicated card-link-badge and preview ring
+    // Inside GameBoard, board-link-tethers renders BEFORE card-row-0 so cards paint on top
+    const boardView = render(
+      <GameBoard
+        cards={cards}
+        connections={connections}
+        onMatch={() => {}}
+        onInvalidSelection={() => {}}
+        isPlayerTurn
+        playerStats={{} as never}
+        weapons={[]}
+      />,
+    );
+    const grid = boardView.getByTestId('game-board').children[0] as unknown as { props: { onLayout: (e: unknown) => void } };
+    fireEvent(grid as never, 'layout', { nativeEvent: { layout: { width: 320, height: 420 } } });
+    const boardJson = JSON.stringify(boardView.toJSON());
+    const tethersIdx = boardJson.indexOf('"board-link-tethers"');
+    const firstRowIdx = boardJson.indexOf('"card-row-0"');
+    expect(tethersIdx).toBeGreaterThan(-1);
+    expect(firstRowIdx).toBeGreaterThan(tethersIdx);
+
+    // Linked Card renders zero UI overlays covering the card face while preserving linked accessibility label
     const crowdedCard = mkCard('crowded', 'diamond', 'green', 2, {
       marked: true,
       health: 2,
@@ -337,11 +363,10 @@ describe('Link Weapons Design & Implementation Overhaul', () => {
         card={crowdedCard}
         onClick={() => {}}
         isConnected
-        linkColor={LINK_CIRCUIT_PALETTE[0]}
-        linkPreviewed
       />,
     );
-    expect(cardView.getByTestId('card-link-badge')).toBeTruthy();
-    expect(cardView.getByTestId('card-link-preview-ring')).toBeTruthy();
+    expect(cardView.queryByTestId('card-link-badge')).toBeNull();
+    expect(cardView.queryByTestId('card-link-preview-ring')).toBeNull();
+    expect(cardView.getByLabelText(/linked card/i)).toBeTruthy();
   });
 });
