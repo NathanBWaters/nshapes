@@ -31,7 +31,23 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
     await page.getByTestId('spire-reward-next-stage').click();
     await page.getByTestId('spire-draft-pick-0').click();
+    if (await page.getByTestId('spire-reward-next-stage').isVisible({ timeout: 1500 }).catch(() => false)) {
+      await page.getByTestId('spire-reward-next-stage').click();
+    }
+    if (await page.getByTestId('spire-swap-forge').isVisible({ timeout: 2500 }).catch(() => false)) {
+      const firstSwap = page.getByTestId('spire-swap-pick-0');
+      if (await firstSwap.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await firstSwap.click();
+      } else {
+        await page.getByTestId('spire-swap-skip').click();
+      }
+      await page.waitForTimeout(200);
+    }
+    await expect(page.getByTestId('spire-reward-continue')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-reward-continue').click();
+    if (await page.getByTestId('spire-reward-confirm-skip').isVisible({ timeout: 1000 }).catch(() => false)) {
+      await page.getByTestId('spire-reward-continue').click();
+    }
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
 
     // Floor 2: Shop → Leave back to Map

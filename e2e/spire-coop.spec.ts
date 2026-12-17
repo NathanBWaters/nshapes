@@ -391,10 +391,21 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
           }
         } else if (await page.getByTestId('spire-evo-pick-0').isVisible().catch(() => false)) {
           await page.getByTestId('spire-evo-pick-0').click();
+        } else if (await page.getByTestId('spire-swap-pick-0').isVisible().catch(() => false)) {
+          await page.getByTestId('spire-swap-pick-0').click();
+        } else if (await page.getByTestId('spire-swap-skip').isVisible().catch(() => false)) {
+          await page.getByTestId('spire-swap-skip').click();
         }
         await page.waitForTimeout(150);
       }
+      if (await page.getByTestId('spire-swap-pick-0').isVisible().catch(() => false)) {
+        await page.getByTestId('spire-swap-pick-0').click();
+        await page.waitForTimeout(150);
+      }
       await page.getByTestId('spire-reward-continue').click();
+      if (await page.getByTestId('spire-reward-confirm-skip').isVisible({ timeout: 800 }).catch(() => false)) {
+        await page.getByTestId('spire-reward-continue').click();
+      }
     };
 
     const enterCombatViaPreview = async (p1: Page, p2: Page) => {
