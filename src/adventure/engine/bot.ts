@@ -470,6 +470,8 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const hasLinked = linkedSlots.size > 0;
   const blastChance = Math.min(100, Math.max(0, s.stats.explosionChance ?? 0));
   const blastDmgPerCard = 2 + (s.stats.explosionDamage ?? 0);
+  const fireChance = Math.min(100, Math.max(0, s.stats.fireSpreadChance ?? 0));
+  const burnDmgPerCard = 2 + (s.stats.burnDamage ?? 0);
   const slotBonus = s.slotBonus;
 
   let bestScore = -Infinity;
@@ -637,6 +639,22 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         }
       }
       score += (blastChance / 100) * Math.max(1, adj.size) * Math.min(4.5, blastDmgPerCard * 0.75) * surgeMult;
+    }
+    if (
+      fireChance > 0 &&
+      (set[0].isWild || set[0].color === 'red') &&
+      (set[1].isWild || set[1].color === 'red') &&
+      (set[2].isWild || set[2].color === 'red')
+    ) {
+      const adj = new Set<number>();
+      for (let i = 0; i < 3; i++) {
+        const sl = slotsBuf[i];
+        if (sl < 0) continue;
+        for (const a of getAdjacentIndices(sl, s.board.length)) {
+          if (a !== slotsBuf[0] && a !== slotsBuf[1] && a !== slotsBuf[2]) adj.add(a);
+        }
+      }
+      score += (fireChance / 100) * Math.max(1, adj.size) * Math.min(4.8, burnDmgPerCard * 0.85) * surgeMult;
     }
 
     // 8 Brotato fighters: passive-aware Set scoring

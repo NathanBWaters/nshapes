@@ -861,6 +861,10 @@ class Band {
         for (let i = 1; i < o.popDelaysMs.length; i++) {
           logCue('blastPop', c.t + dtS(c, o.popDelaysMs[i] / 1000), this.now);
         }
+      } else if (name === 'fire') {
+        for (let i = 1; i < o.popDelaysMs.length; i++) {
+          logCue('fireLick', c.t + dtS(c, o.popDelaysMs[i] / 1000), this.now);
+        }
       }
     }
     if (name === 'multSlam') c.suppressSlamSub = Math.abs(c.t - this.lastHeavyPayoutAt) < 0.12;
@@ -1253,7 +1257,48 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   twinkle: c => N(c, 'celesta', 7, 6, 0, 0.22, 0.5, undefined, 'dry'),
 
   // Weapons
-  fire: c => { D(c, 'crackle', 0, 0.8); N(c, 'banjo', 4, 5, 0, 0.12, 0.55); },
+  fire: c => {
+    const pops = c.popDelaysMs;
+    if (pops && pops.length >= 2) {
+      const n = pops.length;
+      const panFor = (idx: number): number => {
+        const s = c.popSlots?.[idx];
+        return s !== undefined ? ((s % 3) - 1) * 0.44 : (idx % 2 ? 0.36 : -0.36);
+      };
+      const FIRE_LICK_DEGREES = [0, 2, 4, 7, 9, 11, 14] as const;
+      // Card 0: crisp flint strike + warm rising flame ignition whoosh (all filters <= 2200 Hz)
+      D(c, 'crackle', 0, 0.85, panFor(0), 'dry');
+      D(c, 'impactCrack', 0, 0.38, panFor(0), 'dry');
+      noiseC(c, { dt: 0, dur: 0.13, vol: 0.42, filter: 420, sweepTo: 1750, space: 'dry' });
+      N(c, 'banjo', FIRE_LICK_DEGREES[0], 5, 0, 0.11, 0.46, panFor(0));
+      // Cards 1..n-1: ascending column-panned crackling flame licks climbing the board
+      for (let i = 1; i < n; i++) {
+        const dt = dtS(c, pops[i] / 1000);
+        const pan = panFor(i);
+        const isLast = i === n - 1;
+        const frac = i / (n - 1);
+        D(c, 'crackle', dt, isLast ? 0.92 : 0.56 + frac * 0.24, pan, 'dry');
+        noiseC(c, {
+          dt,
+          dur: isLast ? 0.24 : 0.085,
+          vol: isLast ? 0.5 : 0.3 + frac * 0.12,
+          filter: Math.round(520 + frac * 480),
+          sweepTo: isLast ? 280 : Math.round(1500 + frac * 620),
+          space: isLast ? 'sfxRoom' : 'dry',
+        });
+        N(c, 'banjo', FIRE_LICK_DEGREES[i % FIRE_LICK_DEGREES.length], 5, dt, isLast ? 0.16 : 0.1, isLast ? 0.56 : 0.34 + frac * 0.16, pan);
+      }
+      // Finale wildfire roar bloom: warm fifth horn glow + soft ducking
+      const lastDt = dtS(c, pops[n - 1] / 1000);
+      N(c, 'horn', 0, 3, lastDt, 0.22, 0.58, undefined, 'sfxRoom');
+      N(c, 'horn', 4, 3, lastDt + dtS(c, 0.012), 0.2, 0.48, undefined, 'sfxRoom');
+      duckBoth(c, 0.28, 0.34, 0.32, 0.28);
+      return;
+    }
+    D(c, 'crackle', 0, 0.85, undefined, 'dry');
+    noiseC(c, { dt: 0, dur: 0.14, vol: 0.38, filter: 450, sweepTo: 1680, space: 'sfxRoom' });
+    N(c, 'banjo', 4, 5, 0, 0.13, 0.56);
+  },
   hint: c => { N(c, 'celesta', 4, 5, 0, 0.25, 0.8); N(c, 'celesta', 7, 5, c.g * 2, 0.36, 0.82); },
   timeGain: c => { runUp(c, 'toy', [0, 2, 4, 7], 5, 1, 0.12, 0.8); D(c, 'woodblockLo', 0, 0.7); D(c, 'woodblock', c.g * 2, 0.7); },
   ding: c => rung(c, c.slot, 6, 0, 0.22, 0.55),

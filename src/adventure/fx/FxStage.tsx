@@ -134,7 +134,7 @@ const BeatView: React.FC<{
       )}
       {!dopamineActive && places.map((r, i) => {
         const hasGhosts = beat.ghosts.some(Boolean), burstLeadMs = boardFx === 'burst' && hasGhosts ? 56 : 0;
-        const slotOffset = boardFx === 'burst' && beat.slotDelays?.[i] !== undefined ? beat.slotDelays[i] : i * (burstLeadMs > 0 ? 24 : 45);
+        const slotOffset = (boardFx === 'burst' || boardFx === 'flame') && beat.slotDelays?.[i] !== undefined ? beat.slotDelays[i] : i * (burstLeadMs > 0 ? 24 : 45);
         const delay = boardDelay + burstLeadMs + slotOffset, key = `${beat.key}-${i}`;
         if (boardFx === 'burst') return <Explosion key={key} rect={r} color={color} delay={delay} {...explosionSlotBudgets(places.length, i)} />;
         if (boardFx === 'beam') return <Flash key={key} rect={r} color={color} delay={60 + i * 30} />;

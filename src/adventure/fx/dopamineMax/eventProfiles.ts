@@ -123,9 +123,9 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
   echo: vfx(['#8B5CF6', '#E879F9', '#FAF5FF', '#1B112E'], ['echo-ripple', 'garlic-nova', 'pulse'],
     ['star4', 'wave-arc', 24, 'orbital-release', 155, 320, 0, 0.93, 6, 14.5, 620, 5, ['#8B5CF6', '#E879F9', '#C4B5FD', '#FFFFFF']], 'lorc/echo-ripples', 1.2,
     { tertiary: 'bubble', path: 'corkscrew-helix', flipMode: 'breathe-pop', flutterAmp: 48, flutterFreq: 15, restitution: 0.82, waveStaggerMs: 52 }),
-  fire: vfx(['#F97316', '#DC2626', '#FEF08A', '#23120D'], ['inferno-char', 'inferno-wave', 'ribbon'],
-    ['ember', 'flame-tongue', 28, 'fountain', 115, 285, -185, 0.94, 5.5, 14, 700, 3.8, ['#F97316', '#DC2626', '#FDE047', '#FB923C']], 'lorc/campfire', 1.2,
-    { tertiary: 'smoke', path: 'buoyant-drift', flipMode: 'flutter-rock', flutterAmp: 58, flutterFreq: 10, restitution: 0.50, waveStaggerMs: 30 }),
+  fire: vfx(['#FF6B1A', '#D92B1C', '#FFF6B0', '#23120D'], ['inferno-char', 'inferno-wave', 'ribbon'],
+    ['ember', 'flame-tongue', 30, 'fountain', 145, 340, -255, 0.94, 6, 15, 560, 4.4, ['#FF5500', '#D92B1C', '#FF9E1B', '#FFE066', '#FFF8D6']], 'lorc/campfire', 1.32,
+    { tertiary: 'spark-fuse', path: 'buoyant-drift', flipMode: 'flutter-rock', flutterAmp: 62, flutterFreq: 12, restitution: 0.52, waveStaggerMs: 24 }),
   pinata_break: vfx(['#EC4899', '#FACC15', '#FFFDF5', '#261220'], ['pinata-confetti', 'pinata-burst', 'arc'],
     ['confetti', 'star4', 32, 'fountain', 245, 480, 165, 0.96, 6, 13.5, 700, 9, ['#EC4899', '#FACC15', '#06B6D4', '#22C55E', '#A855F7', '#FF6B35']], 'delapouite/pinata', 1.3,
     { tertiary: 'ribbon-curl', path: 'leaf-flutter', flipMode: 'tumble-y', flutterAmp: 74, flutterFreq: 13, restitution: 0.84, waveStaggerMs: 20 }),
@@ -500,6 +500,10 @@ export const resolveBeatDopamineProfile = (beat: DopamineBeatProfileInput): Weap
 
   if (passiveId && passiveId in PASSIVE_DOPAMINE_PROFILES) {
     return PASSIVE_DOPAMINE_PROFILES[passiveId];
+  }
+
+  if (event.type === 'hit' && event.text === 'Burn') {
+    return EVENT_DOPAMINE_PROFILES.fire;
   }
 
   return EVENT_DOPAMINE_PROFILES[event.type] ?? DEFAULT_WEAPON_DOPAMINE_PROFILE;

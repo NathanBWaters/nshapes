@@ -1,6 +1,6 @@
 import {
   getGridDimensions, getAdjacentIndices, getLineIndices, getExplosiveCards,
-  isAllCircleSet, orderExplosionWaveIndices,
+  isAllCircleSet, isAllOrangeSet, orderExplosionWaveIndices, orderFireWaveIndices,
   getLaserCards, getRicochetCards, getFireSpreadCards, processWeaponEffects, findValidSet,
 } from '@/utils/weaponEffects';
 import { resolveMatch } from '@/utils/matchResolution';
@@ -166,14 +166,27 @@ describe('getFireSpreadCards', () => {
     const b = mkBoard();
     expect(getFireSpreadCards(b, [b[4]], 0)).toEqual([]);
   });
-  it('should potentially ignite adjacent cards at 100% chance', () => {
+  it('isAllOrangeSet passes all-Orange (red) and Wild Sets, rejecting non-Orange Sets', () => {
+    expect(isAllOrangeSet([mkCard('a', 'oval', 'red', 1), mkCard('b', 'diamond', 'red', 2), mkCard('c', 'squiggle', 'red', 3)])).toBe(true);
+    expect(isAllOrangeSet([mkCard('a', 'oval', 'red', 1), { ...mkCard('w', 'diamond', 'green', 2), isWild: true }, mkCard('c', 'squiggle', 'red', 3)])).toBe(true);
+    expect(isAllOrangeSet([mkCard('a', 'oval', 'red', 1), mkCard('b', 'diamond', 'green', 2), mkCard('c', 'squiggle', 'purple', 3)])).toBe(false);
+    expect(isAllOrangeSet([mkCard('a', 'oval', 'purple', 1), mkCard('b', 'diamond', 'purple', 2), mkCard('c', 'squiggle', 'purple', 3)])).toBe(false);
+  });
+  it('orderFireWaveIndices climbs bottom-to-top in a smooth rising serpentine wildfire', () => {
+    expect(orderFireWaveIndices([0, 2, 3, 5, 6, 8, 10], 12)).toEqual([10, 6, 8, 5, 3, 0, 2]);
+    expect(orderFireWaveIndices([1, 3, 5, 7, 9, 11], 12)).toEqual([9, 11, 7, 3, 5, 1]);
+  });
+  it('never ignites on non-Orange matches even at 100% fireSpreadChance', () => {
+    const b = mkBoard().map(c => ({ ...c, color: 'green' as const }));
+    expect(getFireSpreadCards(b, [b[1], b[4], b[7]], 100)).toEqual([]);
+    const r = processWeaponEffects(b, [b[1], b[4], b[7]], mkStats({ fireSpreadChance: 100, effectCaps: UNCAPPED }));
+    expect(r.fireCards).toEqual([]);
+  });
+  it('rolls once on an all-Orange match and ignites ALL touching cards in rising bottom-to-top order', () => {
     const b = mkBoard();
-    let ignited = false;
-    for (let i = 0; i < 10; i++) {
-      const res = getFireSpreadCards(b, [b[4]], 100);
-      if (res.length > 0) { ignited = true; res.forEach(c => expect(['card-1', 'card-3', 'card-5', 'card-7']).toContain(c.id)); }
-    }
-    expect(ignited).toBe(true);
+    const res = getFireSpreadCards(b, [b[1], b[4], b[7]], 100);
+    expect(res.map(c => c.id)).toEqual(['card-10', 'card-6', 'card-8', 'card-5', 'card-3', 'card-0', 'card-2']);
+    withMockRandom(() => 0.99, () => expect(getFireSpreadCards(b, [b[1], b[4], b[7]], 70)).toEqual([]));
   });
   it('should not ignite already burning cards', () => {
     const b = mkBoard();
@@ -561,7 +574,7 @@ describe('Prismatic Ray scaling, geometric aiming, Soul Harvest per-card rolls &
   it('resolveMatch preserves fireCards, bonusExperience, bonusCoins and breaks linked partners on echoes', () => {
     const board: Card[] = [
       mkCard('m0', 'oval', 'red', 1), mkCard('m1', 'oval', 'red', 2), mkCard('m2', 'oval', 'red', 3),
-      mkCard('e0', 'diamond', 'green', 1), mkCard('e1', 'diamond', 'green', 2), mkCard('e2', 'diamond', 'green', 3),
+      mkCard('e0', 'diamond', 'red', 1), mkCard('e1', 'diamond', 'red', 2), mkCard('e2', 'diamond', 'red', 3),
       mkCard('link-target', 'squiggle', 'purple', 1), mkCard('extra-1', 'squiggle', 'purple', 1), mkCard('extra-2', 'squiggle', 'purple', 2),
     ];
     const res = resolveMatch({

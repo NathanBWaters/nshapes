@@ -58,9 +58,10 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     untunable: ['explosionChance'],
   },
   'flint-spark': {
-    effects: { fireSpreadChance: 10, burnDamage: 1 },
-    perLevel: { fireSpreadChance: 5, burnDamage: 0.5 },
-    byLevel: { fireSpreadChance: [10, 15, 20, 20, 25], burnDamage: [1, 1, 2, 3, 3] },
+    effects: { fireSpreadChance: 70, burnDamage: 2 },
+    perLevel: { fireSpreadChance: 5, burnDamage: 1 },
+    byLevel: { fireSpreadChance: [70, 75, 80, 85, 90] },
+    untunable: ['fireSpreadChance'],
     extra: {
       scorch: { label: 'Board-Slot Power per fire', unit: 'dmg', base: 1, perLevel: 0.5, byLevel: [1, 1, 2, 2, 3], tunable: false },
     },

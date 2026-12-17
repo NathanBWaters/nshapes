@@ -407,8 +407,12 @@ export interface DopamineBurstPayload {
   isFinishingBlow?: boolean;
   /** When true, explosion particles & torn card shards bounce off all four viewport edges. */
   edgeBounce?: boolean;
-  /** Optional upper cap (ms) on the board signature TTL (used by rapid staggered domino blasts). */
+  /** Optional upper cap (ms) on the board signature TTL (used by rapid staggered domino blasts & wildfire waves). */
   signatureTtlMs?: number;
+  /** Optional origin point of the preceding burning card so wildfire flame tendrils visibly leap card-to-card. */
+  bridgeFrom?: Point | null;
+  /** Marks the crowning finale card of a rising wildfire wave for an extra-tall blaze plume. */
+  isWildfireFinale?: boolean;
   seed: number;
 }
 

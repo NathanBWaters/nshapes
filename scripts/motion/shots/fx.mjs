@@ -4,7 +4,7 @@ import { studio, tapScreenAt } from '../shot-kit.mjs';
 const ROWS = [
   ['fx-cascade', 'fx-cascade', 'A Set and everything it sets off, as one cascade (effects studio)'],
   ['fx-blast-cascade', 'fx-blast-cascade', 'All-Circle Set triggering Blast Powder across all 7 touching cards in a staggered domino pop cascade (effects studio)', { maxFrames: 96 }],
-  ['fx-fire-cascade', 'fx-fire-cascade', 'A Set igniting a 2-wave synchronous Fire burn cascade inside the 450/650ms budget (effects studio)'],
+  ['fx-fire-cascade', 'fx-fire-cascade', 'All-Orange Set triggering Flint Spark wildfire across all 6 touching cards + Wave 2 fire-jump inside the 450/650ms budget (effects studio)', { maxFrames: 96 }],
   ['fx-hit-effects-off', 'fx-event-hit', "A Set's hit with the in-game Effects switch off: only its number shows (effects studio)", { prepare: (p, h) => h.tap('fx-reduced') }],
   ['fx-evolution', 'fx-evolution', 'Single-weapon Evolution Awakening cut-in, dismissed with a tap after 1.6 s (effects studio)', { actions: [tapScreenAt(100)], maxFrames: 220 }],
   ['fx-evolution-2', 'fx-evolution-2', 'Two simultaneous single-weapon Evolution Awakenings queued back-to-back (effects studio)', { actions: [tapScreenAt(100), tapScreenAt(200)], maxFrames: 320 }],

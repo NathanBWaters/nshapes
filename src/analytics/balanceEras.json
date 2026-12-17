@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E82",
-  "currentAppVersion": "0.1.414",
+  "currentEraId": "E83",
+  "currentAppVersion": "0.1.417",
   "eras": [
     {
       "id": "E0",
@@ -1682,13 +1682,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E83",
+      "minVersion": "0.1.417",
+      "date": "2026-12-17",
+      "commit": "98c3d90e",
+      "summary": "Redesign Flint Spark: all-Orange trigger (70-90%), full touching wildfire wave, bespoke fire VFX & crackling audio",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "2169742585168f07",
-      "src/adventure/engine/run.ts": "2aed333454cc4016",
-      "src/adventure/engine/fight.ts": "dcfd42a3673b95d0",
+      "virtual:globalConstants": "e5984537907d51c1",
+      "src/adventure/engine/run.ts": "bd039175f14ea4a6",
+      "src/adventure/engine/fight.ts": "a1d66bcaf3d5bf68",
       "src/adventure/engine/gear.ts": "6c9dfa446ea1a6ef",
       "src/adventure/engine/evolutions.ts": "4ef2b0e010292424",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
@@ -1704,11 +1725,11 @@
       "src/adventure/weaponLevels.ts": "498d3165e966624a",
       "src/adventure/data/rules.ts": "af43270d821cf0ed",
       "src/adventure/data/parry.ts": "3965fbdae641b79b",
-      "src/adventure/data/weaponStats.ts": "795f17fb81e16cb5",
+      "src/adventure/data/weaponStats.ts": "b34ee27e6cb3a12c",
       "src/adventure/data/upgrades.ts": "6d83bcac8cb2161f",
       "src/adventure/data/armory.ts": "74a95123c997f78a",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
-      "src/utils/weaponEffects.ts": "0e7112a42731ee37",
+      "src/utils/weaponEffects.ts": "c79cf60d760e4e87",
       "src/utils/matchResolution.ts": "a79ca6aab698c1ed",
       "src/utils/gameConfig.ts": "3411f907c575c45d",
       "src/utils/enemyEffects.ts": "7649af012788d666",
@@ -1747,7 +1768,7 @@
         "encore-mask": "150546c91d8df011",
         "falling-tiles": "dc7487d73624d90b",
         "field-stone": "ce4359e5a17c4ea8",
-        "flint-spark": "78bd193ce63f41e0",
+        "flint-spark": "c7a9e0b764dfc87b",
         "fog-lantern": "60ec4243da01419b",
         "fortunes-blessing": "df563fe7f4f4de7a",
         "fortunes-favor": "9a53547214f40a36",

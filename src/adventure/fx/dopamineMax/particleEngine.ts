@@ -275,10 +275,11 @@ interface LiveAllySparkParticle extends LiveParticle, StageBounds {}
 interface LiveSignature extends ColorSet, TimedSeeded {
   kind: BoardSignatureKind; slotRects: Rect[]; boardRect: Rect | null;
   slashAngleRad: number; intensity: number; isRainbow: boolean;
+  bridgeFrom?: Point | null; isWildfireFinale?: boolean; isIgnitionSpark?: boolean;
 }
 interface LiveTether extends ColorSet, TimedSeeded {
   style: TetherStyle; from: Point; to: Point;
-  bend: number; indexInBurst: number; isBombFuse?: boolean; suppressRender?: boolean;
+  bend: number; indexInBurst: number; isBombFuse?: boolean; isWildfireSpark?: boolean; suppressRender?: boolean;
 }
 interface LiveTriadWeb extends ColorSet, TimedSeeded {
   points: Point[]; centroid: Point; isRainbow: boolean;
@@ -1464,6 +1465,9 @@ export class DopamineParticleEngine {
         slashAngleRad: ((profile.slashAngleDeg ?? -35) * Math.PI) / 180,
         intensity: clamp(intensity * (1 + Math.min(0.28, Math.max(0, distMult - 1) * 0.14)), 0.6, 2.0),
         isRainbow,
+        ...(payload.bridgeFrom ? { bridgeFrom: payload.bridgeFrom } : {}),
+        ...(payload.isWildfireFinale ? { isWildfireFinale: true } : {}),
+        ...(isZeroDamageSpawn && profile.signature === 'inferno-wave' ? { isIgnitionSpark: true } : {}),
         seed: (payload.seed ^ 0x9e3779b9) >>> 0,
         ageMs: 0,
         ttlMs: isZeroDamageSpawn ? Math.min(cappedSigTtl, 180) : cappedSigTtl,
@@ -1494,6 +1498,7 @@ export class DopamineParticleEngine {
       const tetherTtl = clamp(245 + payload.bigTier * 5, 235, 260);
       const rawFrom = payload.sourcePoint;
       const isBombFuse = profile.signature === 'blast-crater' && !payload.isLeadSet && !payload.isFoeOrSour;
+      const isWildfireSpark = profile.signature === 'inferno-wave' && !payload.isLeadSet && !payload.isFoeOrSour;
       const suppressRender = Boolean(payload.isLeadSet) || isZeroDamageSpawn;
       const clampedFrom: Point = isBombFuse
         ? { x: rawFrom.x + 2, y: rawFrom.y - 4 }
@@ -1509,7 +1514,7 @@ export class DopamineParticleEngine {
           style: profile.tether, from: clampedFrom, to: dest,
           primaryColor: profile.primaryColor, secondaryColor: profile.secondaryColor, coreColor, inkColor,
           bend: bendSign * bendMag, seed: (payload.seed + Math.imul(i + 1, 0x45d9f3b)) >>> 0,
-          ageMs: 0, ttlMs: tetherTtl, indexInBurst: i, isBombFuse, suppressRender,
+          ageMs: 0, ttlMs: tetherTtl, indexInBurst: i, isBombFuse, isWildfireSpark, suppressRender,
         });
       }
       if (this.tethers.length > CAPS.tethers) this.tethers.splice(0, this.tethers.length - CAPS.tethers);
@@ -2603,11 +2608,23 @@ export class DopamineParticleEngine {
         ensurePolyCapacity(SCRATCH_POLY_PTS, 15);
         for (let i = 0; i <= 14; i++) {
           const u = (i / 14) * headT;
-          const wave = Math.sin(u * Math.PI * 4 - t * 14) * 9 * Math.sin(u * Math.PI);
+          const wave = Math.sin(u * Math.PI * 4 - t * 14) * (tether.isWildfireSpark ? 11 : 9) * Math.sin(u * Math.PI);
           SCRATCH_POLY_PTS[i].x = lerp(from.x, to.x, u) + nx * wave;
           SCRATCH_POLY_PTS[i].y = lerp(from.y, to.y, u) + ny * wave;
         }
-        strokeLayers(ctx, SCRATCH_POLY_PTS, 15, [[tether.primaryColor, lineW]]);
+        if (tether.isWildfireSpark) {
+          strokeLayers(ctx, SCRATCH_POLY_PTS, 15, [
+            [DEFAULT_CORE, lineW * 1.95],
+            ['#D92B1C', lineW * 1.48],
+            ['#FF6B1A', lineW * 0.96],
+            ['#FFF29C', lineW * 0.44],
+          ], lineW * 2.15, 1.5, 2.2);
+          const tip = SCRATCH_POLY_PTS[14];
+          const sparkR = (10 + (1 - t) * 7) * fade;
+          fillShadowedStar(ctx, tip.x, tip.y, 4, sparkR, sparkR * 0.32, t * 10, '#FFF8D6', 1.2, 1.8);
+        } else {
+          strokeLayers(ctx, SCRATCH_POLY_PTS, 15, [[tether.primaryColor, lineW]]);
+        }
         break;
       }
       case 'pulse': {
@@ -2765,31 +2782,175 @@ export class DopamineParticleEngine {
       }
 
       case 'inferno-wave': {
+        const finaleBoost = sig.isWildfireFinale ? 1.2 : 1.0;
+        const flarePop = easeOutBack(Math.min(1, t / 0.24));
+        const emberFade = t < 0.52 ? 1 : 1 - (t - 0.52) / 0.48;
+        const plumeScale = (0.72 + 0.28 * flarePop) * (t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+
         for (let i = 0; i < sig.slotRects.length; i++) {
           const r = sig.slotRects[i];
-          const cx = r.x + r.w * 0.5; const cy = r.y + r.h * 0.5;
-          const u = rectUnit(r) * sig.intensity;
-          for (let li = 0; li < 4; li++) {
-            const sc = li === 0 ? 1.08 : li === 1 ? 0.96 : li === 2 ? 0.72 : 0.46;
-            const col = li === 0 ? DEFAULT_CORE : li === 1 ? '#D94826' : li === 2 ? (sig.primaryColor || '#F29D2E') : '#FAD54A';
-            const sway = li === 0 || li === 1 ? 1 : li === 2 ? -1.1 : 0.7;
-            for (let f = -1; f <= 1; f++) {
-              const bx = cx + f * u * 0.25;
-              const by = cy + r.h * 0.24 - t * 12;
-              const h = u * (0.58 + (1 - Math.abs(f)) * 0.28) * sc * (0.65 + 0.35 * pop);
-              const w = u * 0.22 * sc;
-              const tipX = bx + Math.sin(t * 14 + f * 2 + i) * 8 * sway;
-              const tipY = by - h;
-              if (li === 0) {
-                ctx.beginPath(); ctx.moveTo(bx - w + 1.8, by + 2.4);
-                ctx.quadraticCurveTo(bx - w * 0.9 + 1.8, by - h * 0.55 + 2.4, tipX + 1.8, tipY + 2.4);
-                ctx.quadraticCurveTo(bx + w * 0.9 + 1.8, by - h * 0.55 + 2.4, bx + w + 1.8, by + 2.4);
-                ctx.closePath(); ctx.fillStyle = PAPER_SHADOW_FILL; ctx.fill();
+          const cx = r.x + r.w * 0.5;
+          const cy = r.y + r.h * 0.5;
+          const u = rectUnit(r) * Math.min(1.4, sig.intensity) * finaleBoost;
+
+          // 1. Leaping wildfire flame bridge from the preceding burning card (t = 0..0.72)
+          if (i === 0 && sig.bridgeFrom && t < 0.74) {
+            const bf = sig.bridgeFrom;
+            const bridgeU = clamp(t / 0.34, 0, 1);
+            const bridgeFade = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.34;
+            const headT = easeOutExpo(bridgeU);
+            const mx = (bf.x + cx) * 0.5;
+            const my = (bf.y + cy) * 0.5 - Math.min(34, Math.hypot(cx - bf.x, cy - bf.y) * 0.24);
+            ensurePolyCapacity(SCRATCH_POLY_PTS, 11);
+            for (let s = 0; s <= 10; s++) {
+              const frac = (s / 10) * headT;
+              sampleQuadInto(bf.x, bf.y, mx, my, cx, cy, frac, SCRATCH_PT_A);
+              const lick = Math.sin(frac * Math.PI * 3.5 - t * 22 + sig.seed) * 6.5 * Math.sin(frac * Math.PI);
+              SCRATCH_POLY_PTS[s].x = SCRATCH_PT_A.x + lick * 0.45;
+              SCRATCH_POLY_PTS[s].y = SCRATCH_PT_A.y - Math.abs(lick) * 0.75;
+            }
+            const bw = (sig.isIgnitionSpark ? 5.2 : 7.6 + (sig.isWildfireFinale ? 2 : 0)) * bridgeFade;
+            strokeLayers(ctx, SCRATCH_POLY_PTS, 11, [
+              [DEFAULT_CORE, bw * 1.48],
+              ['#D92B1C', bw * 1.15],
+              ['#FF6B1A', bw * 0.74],
+              ['#FFF29C', bw * 0.34],
+            ], bw * 1.68, 1.4, 2.0);
+            for (let eIdx = 0; eIdx < 3; eIdx++) {
+              const eu = clamp(headT - eIdx * 0.16, 0.05, 0.98);
+              sampleQuadInto(bf.x, bf.y, mx, my - 6, cx, cy, eu, SCRATCH_PT_B);
+              const er = (5.4 - eIdx * 1.1) * bridgeFade;
+              fillShadowedStar(ctx, SCRATCH_PT_B.x, SCRATCH_PT_B.y - eIdx * 3, 4, er, er * 0.36, t * 9 + eIdx, '#FFF8D6', 1, 1.4);
+            }
+          }
+
+          // Act 1 ignition precursor (`fire` event before `Burn` damage): crisp glowing ember ring + darting sparks!
+          if (sig.isIgnitionSpark) {
+            if (emberFade > 0.02) {
+              const ringR = u * (0.3 + flarePop * 0.24) * emberFade;
+              ctx.beginPath();
+              ctx.arc(cx + 1.4, cy + 2, ringR, 0, Math.PI * 2);
+              ctx.strokeStyle = PAPER_SHADOW_FILL;
+              ctx.lineWidth = 5 * emberFade;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+              ctx.strokeStyle = '#FF6B1A';
+              ctx.lineWidth = 3.4 * emberFade;
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(cx, cy, ringR * 0.74, 0, Math.PI * 2);
+              ctx.strokeStyle = '#FFE066';
+              ctx.lineWidth = 2 * emberFade;
+              ctx.stroke();
+            }
+            const spFade = t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88;
+            if (spFade > 0.02) {
+              for (let k = 0; k < 3; k++) {
+                const ang = (sig.seed & 15) * 0.4 + k * 2.1 + t * 4;
+                const rad = u * (0.2 + t * 0.28);
+                fillShadowedStar(ctx, cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad - t * 14, 4, 5.5 * spFade, 2 * spFade, ang, '#FFF8D6', 1, 1.4);
               }
-              ctx.beginPath(); ctx.moveTo(bx - w, by);
-              ctx.quadraticCurveTo(bx - w * 0.9, by - h * 0.55, tipX, tipY);
-              ctx.quadraticCurveTo(bx + w * 0.9, by - h * 0.55, bx + w, by);
-              ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+            }
+            continue;
+          }
+
+          // 2. Molten ember starburst halo glowing softly behind the flame base
+          if (emberFade > 0.02) {
+            const coalR = u * (0.26 + flarePop * 0.26) * emberFade;
+            drawLayeredPaperStarburst(
+              ctx,
+              cx,
+              cy + r.h * 0.1,
+              coalR,
+              9,
+              t * 1.4 + i * 0.7 + (sig.seed & 7) * 0.2,
+              '#D92B1C',
+              sig.primaryColor || '#FF6B1A',
+              '#FFE066',
+              sig.inkColor,
+            );
+          }
+
+          // 3. Organic 5-Tongue Roaring Paper-Cut Flame Plume with rounded teardrop belly (zero flat scissor edge!)
+          if (plumeScale > 0.02) {
+            const baseY = r.y + r.h * 0.72 - t * 22;
+            for (let li = 0; li < 4; li++) {
+              const isRim = li === 0;
+              const isCore = li === 3;
+              const sc = isRim ? 1.1 : li === 1 ? 0.98 : li === 2 ? 0.74 : 0.46;
+              const col = isRim
+                ? DEFAULT_CORE
+                : li === 1
+                  ? '#D92B1C'
+                  : li === 2
+                    ? (sig.primaryColor || '#FF6B1A')
+                    : '#FFE875';
+              const swaySign = li === 1 ? 1 : li === 2 ? -1.15 : 0.75;
+              const fMin = isCore ? -1 : -2;
+              const fMax = isCore ? 1 : 2;
+              for (let f = fMin; f <= fMax; f++) {
+                const absF = Math.abs(f);
+                const xSpread = f * u * 0.15;
+                const bx = cx + xSpread;
+                // Curved base arc: outer tongues sit slightly higher & tuck inward into the rounded hearth belly
+                const by = baseY - absF * absF * 3.8;
+                const hFactor = absF === 0 ? 1.12 : absF === 1 ? 0.84 : 0.58;
+                const h = u * hFactor * sc * plumeScale;
+                const w = u * (absF === 0 ? 0.27 : absF === 1 ? 0.2 : 0.15) * sc * (0.74 + 0.26 * plumeScale);
+                const belly = w * (absF === 0 ? 0.92 : 0.78);
+                const lean = f * u * 0.095;
+                const flicker = Math.sin(t * 20 + f * 2.1 + i * 1.3 + (sig.seed & 15)) * (7 + absF * 2.4) * swaySign;
+                const tipX = bx + lean + flicker;
+                const tipY = by - h;
+                const midL = bx - w * 1.08 + flicker * 0.35;
+                const midR = bx + w * 1.08 + flicker * 0.35;
+
+                if (isRim) {
+                  ctx.beginPath();
+                  ctx.moveTo(bx - w + 1.8, by + 2.4);
+                  ctx.bezierCurveTo(midL + 1.8, by - h * 0.38 + 2.4, tipX - w * 0.4 + 1.8, by - h * 0.78 + 2.4, tipX + 1.8, tipY + 2.4);
+                  ctx.bezierCurveTo(tipX + w * 0.4 + 1.8, by - h * 0.78 + 2.4, midR + 1.8, by - h * 0.38 + 2.4, bx + w + 1.8, by + 2.4);
+                  ctx.quadraticCurveTo(bx + 1.8, by + belly + 2.4, bx - w + 1.8, by + 2.4);
+                  ctx.closePath();
+                  ctx.fillStyle = PAPER_SHADOW_FILL;
+                  ctx.fill();
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(bx - w, by);
+                ctx.bezierCurveTo(midL, by - h * 0.38, tipX - w * 0.4, by - h * 0.78, tipX, tipY);
+                ctx.bezierCurveTo(tipX + w * 0.4, by - h * 0.78, midR, by - h * 0.38, bx + w, by);
+                ctx.quadraticCurveTo(bx, by + belly, bx - w, by);
+                ctx.closePath();
+                ctx.fillStyle = col;
+                ctx.fill();
+              }
+            }
+
+            // Rounded white-hot incandescent heart inside central flame
+            const coreH = u * 0.36 * plumeScale;
+            const coreW = u * 0.12 * plumeScale;
+            ctx.beginPath();
+            ctx.moveTo(cx - coreW, baseY - 1);
+            ctx.quadraticCurveTo(cx - coreW * 0.85, baseY - coreH * 0.55, cx + Math.sin(t * 24 + i) * 3, baseY - coreH);
+            ctx.quadraticCurveTo(cx + coreW * 0.85, baseY - coreH * 0.55, cx + coreW, baseY - 1);
+            ctx.quadraticCurveTo(cx, baseY + coreW * 0.85, cx - coreW, baseY - 1);
+            ctx.closePath();
+            ctx.fillStyle = '#FFFDF0';
+            ctx.fill();
+          }
+
+          // 4. Spiraling thermal sparks rising cleanly out of the blaze crown
+          const sparkFade = t < 0.1 ? t / 0.1 : t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
+          if (sparkFade > 0.02) {
+            const sparkCount = sig.isWildfireFinale ? 5 : 3;
+            for (let k = 0; k < sparkCount; k++) {
+              const phase = (sig.seed & 31) * 0.37 + k * 2.09;
+              const sx = cx + Math.sin(t * 9 + phase) * u * (0.28 + k * 0.07);
+              const sy = r.y + r.h * 0.42 - t * (u * 0.84 + k * 12) - k * 7;
+              const sr = (k === 0 ? 7.2 : 5.4) * sparkFade * (sig.isWildfireFinale ? 1.15 : 1);
+              fillShadowedStar(ctx, sx, sy, 4, sr, sr * 0.32, t * 7 + phase, k === 0 ? '#FFFDF0' : '#FFE066', 1, 1.5);
             }
           }
         }

@@ -14,7 +14,7 @@ import type { AttributeName, BoardConnection, Card, CardReward, Color, PlayerSta
 import type { EnemyEvent } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import { MATCH_REWARDS, getBoardSizeForAttributes } from '@/utils/gameConfig';
-import { getAdjacentIndices, isAllCircleSet, orderExplosionWaveIndices } from '@/utils/weaponEffects';
+import { getAdjacentIndices, isAllCircleSet, orderExplosionWaveIndices, orderFireWaveIndices } from '@/utils/weaponEffects';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
 import { resolveMatch } from '@/utils/matchResolution';
 import { getLinkedDestructionPositions, selectPositionsToConnect } from '@/utils/connectionUtils';
@@ -2444,6 +2444,7 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
     primarySlots = d.board
       .map((c, i) => (c.onFire && touchable(d, i) ? i : -1))
       .filter(i => i >= 0)
+      .sort((a, b) => (d.board[a].fireStartTime ?? 0) - (d.board[b].fireStartTime ?? 0) || a - b)
       .slice(0, remainingBudget);
     if (primarySlots.length === 0) return 0;
   }
@@ -2546,14 +2547,20 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
     }
   }
   if (jumpTargets.length > 0) {
+    const orderedJumps = orderFireWaveIndices(jumpTargets, d.board.length);
     if (Object.keys(jumpMults).length > 0) {
       d.burnMults = { ...(d.burnMults ?? {}), ...jumpMults };
     }
     if (Object.keys(jumpIgniters).length > 0) {
       d.burnIgnitedBy = { ...(d.burnIgnitedBy ?? {}), ...jumpIgniters };
     }
-    updateCards(d, jumpTargets, c => ({ ...c, onFire: true, fireStartTime: d.elapsedMs + 1 }));
-    emit(d, 'fire', jumpTargets.length, undefined, { slots: jumpTargets });
+    const jumpOrder = new Map<number, number>();
+    orderedJumps.forEach((slotIdx, orderIdx) => jumpOrder.set(slotIdx, orderIdx));
+    d.board = d.board.map((c, i) => {
+      const orderIdx = jumpOrder.get(i);
+      return orderIdx !== undefined ? { ...c, onFire: true, fireStartTime: d.elapsedMs + 1 + orderIdx * 0.001 } : c;
+    });
+    emit(d, 'fire', orderedJumps.length, undefined, { slots: orderedJumps });
   }
 
   const paidPinatas = new Set(d.paidPinataIds ?? []);

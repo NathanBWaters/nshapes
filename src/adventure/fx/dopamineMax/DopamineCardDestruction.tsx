@@ -164,11 +164,13 @@ const OVERLAY_SHAPES: Exclude<Record<DestructionOverlayKind, readonly SvgNode[]>
     ['poly', '60,42 67,64 98,70 67,76 60,98 53,76 22,70 53,64', 'w'],
   ],
   'flame-char': [
-    ['path', 'M62 14 C82 36 104 60 98 92 C94 116 78 130 62 130 C40 130 22 112 24 84 C26 62 42 50 42 32 C51 40 56 26 62 14 Z', 'sh'],
-    ['path', 'M60 12 C80 34 102 58 96 90 C92 114 76 128 60 128 C38 128 20 110 22 82 C24 60 40 48 40 30 C49 38 54 24 60 12 Z', 'p'],
-    ['path', 'M62 40 C75 56 84 74 79 96 C75 110 67 118 59 118 C46 118 36 106 38 88 C40 72 52 58 62 40 Z', 's'],
-    ['path', 'M60 72 C68 82 71 94 66 106 C63 111 56 111 52 106 C47 97 50 84 60 72 Z', 'c'],
-    ['circ', 26, 36, 4.5, 's'], ['circ', 96, 28, 3.8, 'c'], ['circ', 88, 18, 2.6, 'w'],
+    ['path', 'M62 10 C82 32 106 58 100 92 C96 116 79 130 62 130 C40 130 20 112 22 82 C24 58 38 46 38 26 C48 36 55 22 62 10 Z', 'sh'],
+    ['path', 'M60 8 C80 30 104 56 98 90 C94 114 77 128 60 128 C38 128 18 110 20 80 C22 56 36 44 36 24 C46 34 53 20 60 8 Z', 'w'],
+    ['path', 'M60 13 C77 34 98 58 93 88 C89 110 74 123 60 123 C41 123 24 107 26 80 C28 59 40 48 40 31 C49 40 54 27 60 13 Z', 's'],
+    ['path', 'M61 36 C75 54 85 73 80 96 C76 112 68 120 59 120 C45 120 34 107 37 88 C39 71 51 56 61 36 Z', 'p'],
+    ['path', 'M60 66 C69 78 73 92 67 108 C64 114 56 114 51 108 C45 97 49 80 60 66 Z', '#FFE066'],
+    ['path', 'M60 86 C65 93 66 101 63 108 C61 111 58 111 56 108 C53 102 55 93 60 86 Z', 'c'],
+    ['poly', diamondPts(22, 34, 7), '#FFE066'], ['poly', diamondPts(98, 28, 6), 'p'], ['poly', diamondPts(82, 16, 4.5), 'w'],
   ],
   'bumper-ring': [
     ['poly', '62,25 71,52 99,43 79,67 104,81 76,84 81,115 62,90 43,115 48,84 20,81 45,67 25,43 53,52', 'sh'],
@@ -721,9 +723,9 @@ const InfernoCharDestruction: React.FC<SubProps> = sub => {
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(249, 115, 22, 0.52)' }, amberStyle]} />
           <Animated.View pointerEvents="none" testID="inferno-char-mask" style={[st.absFill, sootStyle]}>
             <Svg width={w} height={h} viewBox="0 0 120 140" preserveAspectRatio="none" pointerEvents="none">
-              <Path d="M0 140 L0 30 Q30 14 60 2 Q90 14 120 30 L120 140 Z" fill="#1C1412" />
-              <Path d="M16 140 L24 72 L44 50 M104 140 L94 78 L74 56 M60 140 L58 34" fill="none" stroke="#EA580C" strokeWidth="2.4" strokeLinecap="round" opacity={0.72} />
-              <Path d="M36 112 L52 84 M82 118 L68 88" fill="none" stroke="#FACC15" strokeWidth="1.6" strokeLinecap="round" opacity={0.65} />
+              <Path d="M0 140 L0 38 Q30 18 60 6 Q90 18 120 38 L120 140 Z" fill="#5A1E0C" opacity={0.78} />
+              <Path d="M16 140 L24 72 L44 50 M104 140 L94 78 L74 56 M60 140 L58 34" fill="none" stroke="#FF6B1A" strokeWidth="3.2" strokeLinecap="round" opacity={0.92} />
+              <Path d="M36 112 L52 84 M82 118 L68 88" fill="none" stroke="#FFE066" strokeWidth="2.2" strokeLinecap="round" opacity={0.88} />
             </Svg>
           </Animated.View>
         </View>

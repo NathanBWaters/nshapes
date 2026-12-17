@@ -344,12 +344,15 @@ const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; ri
 };
 
 export const Flames: React.FC<{ rect: Rect; delay?: number; color: string }> = ({ rect, delay = 0, color }) => {
-  const s = unitOf(rect) * 0.34, y = rect.y + rect.h * 0.78;
+  const s = unitOf(rect) * 0.34, y = rect.y + rect.h * 0.82;
   return (
     <>
-      <Drop at={{ x: rect.x + rect.w * 0.28, y }} delay={delay} size={s} color={color} rise={rect.h * 0.55} sway={4} />
-      <Drop at={{ x: rect.x + rect.w * 0.72, y }} delay={delay + 40} size={s * 0.9} color="#FF9538" rise={rect.h * 0.5} sway={-4} />
-      <Drop at={{ x: rect.x + rect.w * 0.5, y }} delay={delay + 20} size={s * 1.15} color="#FFD23F" rise={rect.h * 0.7} sway={3} />
+      <Ring at={centerOf(rect)} size={unitOf(rect) * 1.08} color="#FF6B1A" delay={delay} width={3.5} ms={210} />
+      <Drop at={{ x: rect.x + rect.w * 0.18, y }} delay={delay + 12} size={s * 0.82} color="#D92B1C" rise={rect.h * 0.48} sway={5} />
+      <Drop at={{ x: rect.x + rect.w * 0.82, y }} delay={delay + 24} size={s * 0.82} color="#D92B1C" rise={rect.h * 0.46} sway={-5} />
+      <Drop at={{ x: rect.x + rect.w * 0.34, y }} delay={delay} size={s * 1.02} color={color} rise={rect.h * 0.62} sway={4} />
+      <Drop at={{ x: rect.x + rect.w * 0.66, y }} delay={delay + 16} size={s * 0.98} color="#FF9538" rise={rect.h * 0.58} sway={-4} />
+      <Drop at={{ x: rect.x + rect.w * 0.5, y }} delay={delay + 8} size={s * 1.24} color="#FFE066" rise={rect.h * 0.78} sway={3} />
     </>
   );
 };

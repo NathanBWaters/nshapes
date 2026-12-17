@@ -147,8 +147,8 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
   'prism-vaporise': dSpec('prism-vaporise', 'Chromatic RGB Scanline Vaporise', 'scanline-bands', 0, ['#22D3EE', '#F472B6'], ['none', 'laser-seam'], VAPORISE_MS, 0.1, [0.1, 0.1, 0.52, 0.7, 0.56], {
     pieceSpreadX: 110, pieceSpreadY: 22, anticipationScaleX: 1.08, anticipationScaleY: 0.88, peakScaleX: 1.28, peakScaleY: 0.44, endScaleX: 1.38, endScaleY: 0.12, chromaShiftPx: 28, overlayStartScale: 0.85, overlayEndScale: 1.48, bandDx: [-110, 82, 118],
   }),
-  'inferno-char': dSpec('inferno-char', 'Bottom-Up Center-Out Inferno Burn', 'single-body', -14, ['#F97316', '#FACC15'], ['radial', 'flame-char'], SHATTER_MS, 0.06, [0.14, 0.14, 0.56, 0.7, 0.78], {
-    anticipationScaleX: 1.06, anticipationScaleY: 0.94, peakScaleX: 0.92, peakScaleY: 1.08, endScaleX: 0.58, endScaleY: 0.68, endTranslateX: -28, endTranslateY: -84, endRotateDeg: -16, overlayStartScale: 0.72, overlayEndScale: 1.34, overlayRotateDeg: -8,
+  'inferno-char': dSpec('inferno-char', 'Bottom-Up Center-Out Inferno Burn', 'single-body', -8, ['#FF6B1A', '#FFE066'], ['radial', 'flame-char'], SHATTER_MS, 0.05, [0.12, 0.12, 0.56, 0.72, 0.8], {
+    anticipationScaleX: 1.07, anticipationScaleY: 0.93, peakScaleX: 0.82, peakScaleY: 1.14, endScaleX: 0.36, endScaleY: 0.56, endTranslateX: 0, endTranslateY: -52, endRotateDeg: -8, overlayStartScale: 0.72, overlayEndScale: 1.44, overlayRotateDeg: 5,
   }),
   'pinball-ricochet': dSpec('pinball-ricochet', 'Neon Pinball Bumper Ricochet', 'single-body', 28, ['#FFE033', '#22D3EE'], ['none', 'bumper-ring'], SHATTER_MS, 0.1, [0.22, 0.22, 0.6, 0.74, 0.6], {
     anticipationScaleX: 0.78, anticipationScaleY: 1.22, peakScaleX: 1.12, peakScaleY: 0.9, endScaleX: 0.68, endScaleY: 0.68, endTranslateX: 185, endTranslateY: -115, endRotateDeg: 285, overlayStartScale: 0.58, overlayEndScale: 1.5, overlayRotateDeg: 28,

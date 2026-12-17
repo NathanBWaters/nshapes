@@ -179,15 +179,40 @@ const getCachedOverlayUri = (kind: DestructionOverlayKind, p: string, s: string,
       break;
     }
     case 'flame-char': {
-      const drawFlame = (ox: number, oy: number, sc: number, fill: string) => {
-        ctx.save(); ctx.translate(60 + ox, 76 + oy); ctx.scale(sc, sc);
-        ctx.beginPath(); ctx.moveTo(0, -60); ctx.bezierCurveTo(32, -26, 46, 12, 34, 42); ctx.bezierCurveTo(22, 60, -22, 60, -34, 42); ctx.bezierCurveTo(-46, 12, -32, -26, 0, -60); ctx.closePath();
-        ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+      // Multi-tongued roaring Disney papercraft blaze crown + molten base + flying embers
+      const drawTongue = (cx: number, by: number, w: number, h: number, lean: number, fill: string) => {
+        ctx.beginPath();
+        ctx.moveTo(cx - w, by);
+        ctx.bezierCurveTo(cx - w * 1.12, by - h * 0.42, cx - w * 0.45 + lean * 0.5, by - h * 0.78, cx + lean, by - h);
+        ctx.bezierCurveTo(cx + w * 0.52 + lean * 0.5, by - h * 0.74, cx + w * 1.12, by - h * 0.4, cx + w, by);
+        ctx.quadraticCurveTo(cx, by + w * 0.42, cx - w, by);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
       };
-      drawFlame(2, 3, 1.02, PAPER_SHADOW);
-      drawFlame(0, 0, 1.0, p);
-      drawFlame(0, 10, 0.72, s);
-      drawFlame(0, 22, 0.44, c);
+      // Paper shadow & warm cream outline silhouette for 3 asymmetric tongues
+      drawTongue(34, 114, 24, 72, -12, PAPER_SHADOW);
+      drawTongue(88, 114, 23, 68, 13, PAPER_SHADOW);
+      drawTongue(62, 118, 34, 108, -4, PAPER_SHADOW);
+      drawTongue(32, 111, 24, 72, -12, WHITE_HOT);
+      drawTongue(86, 111, 23, 68, 13, WHITE_HOT);
+      drawTongue(60, 115, 34, 108, -4, WHITE_HOT);
+      // Outer deep crimson-scarlet roaring body
+      drawTongue(32, 111, 20.5, 65, -11, s || '#D92B1C');
+      drawTongue(86, 111, 19.5, 61, 12, s || '#D92B1C');
+      drawTongue(60, 115, 30, 99, -4, s || '#D92B1C');
+      // Blazing tangerine middle tongues
+      drawTongue(36, 112, 14, 46, -7, p || '#FF6B1A');
+      drawTongue(83, 112, 13.5, 44, 8, p || '#FF6B1A');
+      drawTongue(60, 115, 22, 76, -2, p || '#FF6B1A');
+      // Molten gold + white-hot incandescent heart
+      drawTongue(60, 116, 14, 52, 1, '#FFE066');
+      drawTongue(60, 116, 7.5, 28, 0, c || '#FFF8D6');
+      // Crisp darting ember sparks above the crown
+      drawStarOnCtx(ctx, 22, 34, 4, 8.5, 3, '#FFE066', 0.2);
+      drawStarOnCtx(ctx, 98, 30, 4, 7.5, 2.6, '#FF9E1B', -0.2);
+      drawStarOnCtx(ctx, 76, 16, 4, 6.5, 2.2, WHITE_HOT, 0.1);
+      drawStarOnCtx(ctx, 42, 20, 4, 5.5, 2, '#FF6B1A', 0.3);
       break;
     }
     case 'frost-hex': {
@@ -284,7 +309,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
 
   const ghostCard = useMemo<CardType>(() => ({ ...card, selected: false, isHint: false, onFire: false }), [card]);
   const pipColor = cardColorHex(card.color, card.background, getColorblindMode()) || primaryColor;
-  const cardBg = spec.id === 'inferno-char' ? '#2A1D17' : getCardStockBackground(card.background);
+  const cardBg = spec.id === 'inferno-char' ? '#FFF0C8' : getCardStockBackground(card.background);
 
   useEffect(() => {
     if (!broken) return;
@@ -465,8 +490,13 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
             position: 'absolute',
             ...piece.style,
             backgroundColor: cardBg,
-            border: `1.5px solid ${spec.id === 'inferno-char' ? '#FF7A1A' : '#C9B79B'}`,
-            boxShadow: '1.5px 2.5px 0 rgba(48, 28, 12, 0.28)',
+            backgroundImage: spec.id === 'inferno-char'
+              ? 'linear-gradient(180deg, rgba(255, 240, 200, 0.08) 0%, rgba(255, 130, 28, 0.34) 56%, rgba(217, 43, 28, 0.62) 100%)'
+              : undefined,
+            border: `1.8px solid ${spec.id === 'inferno-char' ? '#FF5500' : '#C9B79B'}`,
+            boxShadow: spec.id === 'inferno-char'
+              ? '0 0 0 1.5px rgba(255, 224, 102, 0.7), inset 0 0 14px rgba(255, 107, 26, 0.55), 1.5px 2.5px 0 rgba(48, 28, 12, 0.28)'
+              : '1.5px 2.5px 0 rgba(48, 28, 12, 0.28)',
             overflow: 'hidden',
             pointerEvents: 'none',
             boxSizing: 'border-box',

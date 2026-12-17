@@ -1294,8 +1294,8 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-55-Weapon Matrix', () => {
         rbBoard[2] = mkCard('rb-2', 'squiggle', 'purple', 3);
         s = { ...s, board: rbBoard };
         s = runReducer(s, { type: 'MATCH', cards: [rbBoard[0], rbBoard[1], rbBoard[2]] });
-      } else if (leftId === 'odd-one-out' || leftId === 'collectors-album') {
-        // Match a 1-diff Set (same color, same shape, different numbers)
+      } else if (leftId === 'odd-one-out' || leftId === 'collectors-album' || leftId === 'flint-spark') {
+        // Match a 1-diff All-Orange Set (same color, same shape, different numbers)
         const oddBoard = [...s.board];
         oddBoard[0] = mkCard('od-0', 'oval', 'red', 1);
         oddBoard[1] = mkCard('od-1', 'oval', 'red', 2);

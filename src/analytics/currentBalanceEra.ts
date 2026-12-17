@@ -3,4 +3,4 @@
  * never cold-boot the 58 KB `balanceEras.json` fingerprint manifest.
  * Must match `currentEraId` in `src/analytics/balanceEras.json`.
  */
-export const CURRENT_BALANCE_ERA_ID = 'E82';
+export const CURRENT_BALANCE_ERA_ID = 'E83';

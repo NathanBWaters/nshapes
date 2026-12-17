@@ -81,7 +81,7 @@ const SAMPLE: Partial<Record<RunEventType, Partial<RunEvent>>> = {
   laser: { amount: 12, text: '3', slots: [3, 4, 5], source: 'w1:prismatic-ray#0' },
   ricochet: { amount: 9, text: '3', slots: [1, 6, 11], source: 'w2:chaos-shard#0' },
   link_burst: { text: '2', slots: [2, 9] }, echo: { text: '3', slots: [2, 5, 10] },
-  fire: { amount: 2, slots: [5, 9] }, pinata: { amount: 12, slots: [7] }, pinata_break: { amount: 26, slots: [7] },
+  fire: { amount: 4, slots: [10, 6, 8, 5], source: 'w3:flint-spark#0' }, pinata: { amount: 12, slots: [7] }, pinata_break: { amount: 26, slots: [7] },
   grow: { amount: 1, slots: [11] }, link: { amount: 1, slots: [0, 10] }, holo_spawn: { slots: [4] },
   marked: { slots: [2, 6] }, fetch: { amount: 2, slots: [2, 6] }, tidal_counter: { amount: 8 },
   evo_progress: { amount: 0.66, text: '2/3', source: 'weapon:blast-powder' },
@@ -451,12 +451,18 @@ export default function FxStudio() {
     );
 
   const playFireCascade = () => playEvents([
-    sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
-    sampleEvent('fire', { amount: 2, slots: [5, 9], source: 'w3:flint-spark#0' }),
-    sampleEvent('hit', { amount: 8, text: 'Burn', slots: [5, 9], source: 'w3:flint-spark#0' }),
-    sampleEvent('fire', { amount: 2, slots: [6, 10], source: 'w3:flint-spark#0' }),
-    sampleEvent('hit', { amount: 8, text: 'Burn', slots: [6, 10], source: 'w3:flint-spark#0' }),
-    sampleEvent('coins', { amount: 4 }),
+    sampleEvent('hit', { amount: 14, slots: [0, 10, 2] }),
+    sampleEvent('fire', { amount: 6, slots: [9, 11, 7, 5, 3, 1], source: 'w3:flint-spark#0' }),
+    sampleEvent('hit', {
+      amount: 24,
+      text: 'Burn',
+      slots: [9, 11, 7, 5, 3, 1],
+      cards: [9, 11, 7, 5, 3, 1].map(i => BOARD[i]),
+      source: 'w3:flint-spark#0',
+    }),
+    sampleEvent('fire', { amount: 1, slots: [4], source: 'w3:flint-spark#0' }),
+    sampleEvent('hit', { amount: 4, text: 'Burn', slots: [4], cards: [BOARD[4]], source: 'w3:flint-spark#0' }),
+    sampleEvent('coins', { amount: 7 }),
   ]);
 
   const playBlastCascade = () => playEvents([

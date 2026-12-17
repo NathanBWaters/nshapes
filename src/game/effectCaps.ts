@@ -22,7 +22,7 @@ export const EFFECT_CAPS = {
   hint: { defaultCap: 70, stats: ['hintGainChance'] }, // Seeker Lens
   timeGain: { defaultCap: 40, stats: ['timeGainChance'] }, // Time Drop
   healing: { defaultCap: 50, stats: ['healingChance'] }, // Mending Charm
-  fire: { defaultCap: 55, stats: ['fireSpreadChance'] }, // Flint Spark
+  fire: { defaultCap: 100, stats: ['fireSpreadChance'] }, // Flint Spark (70%->90% on all-Orange matches)
   ricochet: { defaultCap: 75, stats: ['ricochetChance'] }, // Chaos Shard
   boardGrowth: { defaultCap: 75, stats: ['boardGrowthChance'] }, // Growth Seed
   coinGain: { defaultCap: 75, stats: ['coinGainChance'] }, // Fortune's Favor

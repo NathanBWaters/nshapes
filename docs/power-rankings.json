@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-17T04:12:09.805Z",
+  "generatedAt": "2026-12-17T05:26:20.425Z",
   "simAnalyticsVersion": "0.1.404",
   "simAnalyticsGeneratedAt": "2026-12-15T17:55:30.618Z",
-  "appVersion": "0.1.413",
+  "appVersion": "0.1.417",
   "mode": "adventure",
   "hasLiveData": false,
   "hasGauntletData": true,
   "soloTester": false,
-  "currentEraId": "E81",
-  "currentEraMinVersion": "0.1.413",
+  "currentEraId": "E83",
+  "currentEraMinVersion": "0.1.417",
   "medianChassisLift": 1,
   "priorK": 30,
   "auditLedger": null,
@@ -383,7 +383,7 @@
       "kind": "STALE_DATA",
       "category": "global",
       "severity": "warn",
-      "detail": "balance-analytics.json is stamped v0.1.404 (generated 2026-12-15T17:55:30.618Z) while current era E81 starts at v0.1.413. Re-run `npm run balance:atlas` to refresh simulation priors."
+      "detail": "balance-analytics.json is stamped v0.1.404 (generated 2026-12-15T17:55:30.618Z) while current era E83 starts at v0.1.417. Re-run `npm run balance:atlas` to refresh simulation priors."
     },
     {
       "kind": "ABSOLUTE_COLLAPSE",
@@ -795,7 +795,7 @@
             "gauntletSpire": 5.9518
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -861,7 +861,7 @@
             "gauntletSpire": 2.5954
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -918,7 +918,7 @@
             "gauntletSpire": 2.9094
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -975,7 +975,7 @@
             "gauntletSpire": 2.2902
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1041,7 +1041,7 @@
             "gauntletSpire": 2.7876
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1098,7 +1098,7 @@
             "gauntletSpire": 3.0406
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1155,7 +1155,7 @@
             "gauntletSpire": 1.8911
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1212,7 +1212,7 @@
             "gauntletSpire": 2.6017
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1269,7 +1269,7 @@
             "gauntletSpire": 2.7285
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1326,7 +1326,7 @@
             "gauntletSpire": 2.395
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1383,7 +1383,7 @@
             "gauntletSpire": 2.4387
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1440,7 +1440,7 @@
             "gauntletSpire": 2.129
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1497,7 +1497,7 @@
             "gauntletSpire": 2.8636
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1554,7 +1554,7 @@
             "gauntletSpire": 2.243
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1611,7 +1611,7 @@
             "gauntletSpire": 4.4296
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1677,7 +1677,7 @@
             "gauntletSpire": 1.9394
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1734,7 +1734,7 @@
             "gauntletSpire": 2.597
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1791,7 +1791,7 @@
             "gauntletSpire": 2.5779
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1848,7 +1848,7 @@
             "gauntletSpire": 2.7653
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1905,7 +1905,7 @@
             "gauntletSpire": 2.7011
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1971,7 +1971,7 @@
             "gauntletSpire": 2.5643
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2028,7 +2028,7 @@
             "gauntletSpire": 2.6606
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2085,7 +2085,7 @@
             "gauntletSpire": 2.5779
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2142,7 +2142,7 @@
             "gauntletSpire": 2.6818
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2199,7 +2199,7 @@
             "gauntletSpire": 2.8939
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2256,7 +2256,7 @@
             "gauntletSpire": 2.1469
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2313,7 +2313,7 @@
             "gauntletSpire": 2.4751
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2370,7 +2370,7 @@
             "gauntletSpire": 2.1573
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2427,7 +2427,7 @@
             "gauntletSpire": 2.673
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2484,7 +2484,7 @@
             "gauntletSpire": 2.357
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2541,7 +2541,7 @@
             "gauntletSpire": 2.0203
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2598,7 +2598,7 @@
             "gauntletSpire": 2.3987
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2655,7 +2655,7 @@
             "gauntletSpire": 3.4513
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2721,7 +2721,7 @@
             "gauntletSpire": 2.0697
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2778,7 +2778,7 @@
             "gauntletSpire": 2.4058
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2835,7 +2835,7 @@
             "gauntletSpire": 2.0979
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2892,7 +2892,7 @@
             "gauntletSpire": 2.8206
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2949,7 +2949,7 @@
             "gauntletSpire": 2.0291
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3006,7 +3006,7 @@
             "gauntletSpire": 2.2843
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3063,7 +3063,7 @@
             "gauntletSpire": 4.0969
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3129,7 +3129,7 @@
             "gauntletSpire": 2.0691
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3186,7 +3186,7 @@
             "gauntletSpire": 2.0465
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3243,7 +3243,7 @@
             "gauntletSpire": 2.5558
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3300,7 +3300,7 @@
             "gauntletSpire": 2.4471
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3357,7 +3357,7 @@
             "gauntletSpire": 2.2113
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3414,7 +3414,7 @@
             "gauntletSpire": 2.1244
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3471,7 +3471,7 @@
             "gauntletSpire": 1.6627
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3537,7 +3537,7 @@
             "gauntletSpire": 2.101
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3594,7 +3594,7 @@
             "gauntletSpire": 1.9774
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3651,7 +3651,7 @@
             "gauntletSpire": 1.7752
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3708,7 +3708,7 @@
             "gauntletSpire": 2.3755
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3765,7 +3765,7 @@
             "gauntletSpire": 2.4322
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3822,7 +3822,7 @@
             "gauntletSpire": 2.4393
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3879,7 +3879,7 @@
             "gauntletSpire": 2.7076
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3936,7 +3936,7 @@
             "gauntletSpire": 1.5684
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4002,7 +4002,7 @@
             "gauntletSpire": 2.201
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4059,7 +4059,7 @@
             "gauntletSpire": 2.2451
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4116,7 +4116,7 @@
             "gauntletSpire": 1.584
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4182,7 +4182,7 @@
             "gauntletSpire": 2.3005
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4239,7 +4239,7 @@
             "gauntletSpire": 2.265
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4296,7 +4296,7 @@
             "gauntletSpire": 2.1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4353,7 +4353,7 @@
             "gauntletSpire": 1.4489
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4419,7 +4419,7 @@
             "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4476,7 +4476,7 @@
             "gauntletSpire": 2.2122
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4533,7 +4533,7 @@
             "gauntletSpire": 2.2957
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4590,7 +4590,7 @@
             "gauntletSpire": 1.3087
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4656,7 +4656,7 @@
             "gauntletSpire": 2.6572
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4713,7 +4713,7 @@
             "gauntletSpire": 1.3444
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4779,7 +4779,7 @@
             "gauntletSpire": 9.2591
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4966,7 +4966,7 @@
             "gauntletSpire": 3.3091
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5016,7 +5016,7 @@
             "gauntletSpire": 2.1719
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5075,7 +5075,7 @@
             "gauntletSpire": 2.913
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5134,7 +5134,7 @@
             "gauntletSpire": 1.2904
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5184,7 +5184,7 @@
             "gauntletSpire": 3.7825
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5243,7 +5243,7 @@
             "gauntletSpire": 1.495
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5302,7 +5302,7 @@
             "gauntletSpire": 6.0945
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5361,7 +5361,7 @@
             "gauntletSpire": 1.6361
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5411,7 +5411,7 @@
             "gauntletSpire": 2.0685
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5461,7 +5461,7 @@
             "gauntletSpire": 1.3681
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5511,7 +5511,7 @@
             "gauntletSpire": 1.2549
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5561,7 +5561,7 @@
             "gauntletSpire": 1.3352
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5611,7 +5611,7 @@
             "gauntletSpire": 1.4817
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5661,7 +5661,7 @@
             "gauntletSpire": 1.1275
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5711,7 +5711,7 @@
             "gauntletSpire": 1.4901
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5761,7 +5761,7 @@
             "gauntletSpire": 1.8112
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5811,7 +5811,7 @@
             "gauntletSpire": 1.3156
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5861,7 +5861,7 @@
             "gauntletSpire": 1.2722
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5911,7 +5911,7 @@
             "gauntletSpire": 1.3755
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5961,7 +5961,7 @@
             "gauntletSpire": 1.2796
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6011,7 +6011,7 @@
             "gauntletSpire": 1.4807
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6061,7 +6061,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6111,7 +6111,7 @@
             "gauntletSpire": 1.3204
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6161,7 +6161,7 @@
             "gauntletSpire": 1.8412
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6211,7 +6211,7 @@
             "gauntletSpire": 1.2915
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6261,7 +6261,7 @@
             "gauntletSpire": 1.3885
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6320,7 +6320,7 @@
             "gauntletSpire": 1.3151
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6370,7 +6370,7 @@
             "gauntletSpire": 2.4523
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6429,7 +6429,7 @@
             "gauntletSpire": 1.3311
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6479,7 +6479,7 @@
             "gauntletSpire": 1.3059
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6529,7 +6529,7 @@
             "gauntletSpire": 1.398
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6579,7 +6579,7 @@
             "gauntletSpire": 1.5314
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6629,7 +6629,7 @@
             "gauntletSpire": 1.2533
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6679,7 +6679,7 @@
             "gauntletSpire": 1.419
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6738,7 +6738,7 @@
             "gauntletSpire": 1.1695
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6788,7 +6788,7 @@
             "gauntletSpire": 1.3292
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6838,7 +6838,7 @@
             "gauntletSpire": 1.3715
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6888,7 +6888,7 @@
             "gauntletSpire": 2.0663
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6947,7 +6947,7 @@
             "gauntletSpire": 1.3573
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6997,7 +6997,7 @@
             "gauntletSpire": 1.161
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7056,7 +7056,7 @@
             "gauntletSpire": 1.3628
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7106,7 +7106,7 @@
             "gauntletSpire": 1.411
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7156,7 +7156,7 @@
             "gauntletSpire": 1.2807
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7206,7 +7206,7 @@
             "gauntletSpire": 1.4988
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7256,7 +7256,7 @@
             "gauntletSpire": 1.2994
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7306,7 +7306,7 @@
             "gauntletSpire": 1.4462
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7356,7 +7356,7 @@
             "gauntletSpire": 1.4588
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7406,7 +7406,7 @@
             "gauntletSpire": 1.189
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7456,7 +7456,7 @@
             "gauntletSpire": 1.0202
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7506,7 +7506,7 @@
             "gauntletSpire": 1.4081
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7556,7 +7556,7 @@
             "gauntletSpire": 1.3892
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7606,7 +7606,7 @@
             "gauntletSpire": 2.4607
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7656,7 +7656,7 @@
             "gauntletSpire": 1.1881
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7706,7 +7706,7 @@
             "gauntletSpire": 2.2579
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7756,7 +7756,7 @@
             "gauntletSpire": 1.3419
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7806,7 +7806,7 @@
             "gauntletSpire": 1.3121
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7856,7 +7856,7 @@
             "gauntletSpire": 1.4354
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7906,7 +7906,7 @@
             "gauntletSpire": 1.3179
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7956,7 +7956,7 @@
             "gauntletSpire": 1.1823
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8006,7 +8006,7 @@
             "gauntletSpire": 1.2768
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8056,7 +8056,7 @@
             "gauntletSpire": 1.2243
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8106,7 +8106,7 @@
             "gauntletSpire": 1.2797
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8156,7 +8156,7 @@
             "gauntletSpire": 1.4151
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8206,7 +8206,7 @@
             "gauntletSpire": 1.4932
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8256,7 +8256,7 @@
             "gauntletSpire": 1.5139
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8306,7 +8306,7 @@
             "gauntletSpire": 1.2933
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8356,7 +8356,7 @@
             "gauntletSpire": 1.1795
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8406,7 +8406,7 @@
             "gauntletSpire": 1.5908
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8465,7 +8465,7 @@
             "gauntletSpire": 1.234
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8515,7 +8515,7 @@
             "gauntletSpire": 1.2178
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8565,7 +8565,7 @@
             "gauntletSpire": 1.3037
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8615,7 +8615,7 @@
             "gauntletSpire": 1.8065
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8665,7 +8665,7 @@
             "gauntletSpire": 1.5867
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8715,7 +8715,7 @@
             "gauntletSpire": 1.354
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8765,7 +8765,7 @@
             "gauntletSpire": 1.7776
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8815,7 +8815,7 @@
             "gauntletSpire": 1.2536
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8865,7 +8865,7 @@
             "gauntletSpire": 1.1832
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8915,7 +8915,7 @@
             "gauntletSpire": 1.341
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8965,7 +8965,7 @@
             "gauntletSpire": 1.6039
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9015,7 +9015,7 @@
             "gauntletSpire": 1.3845
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9065,7 +9065,7 @@
             "gauntletSpire": 1.3526
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9115,7 +9115,7 @@
             "gauntletSpire": 1.5445
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9165,7 +9165,7 @@
             "gauntletSpire": 1.2775
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9215,7 +9215,7 @@
             "gauntletSpire": 1.099
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9265,7 +9265,7 @@
             "gauntletSpire": 2.0307
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9315,7 +9315,7 @@
             "gauntletSpire": 1.4387
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9365,7 +9365,7 @@
             "gauntletSpire": 1.2307
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9415,7 +9415,7 @@
             "gauntletSpire": 1.2728
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9465,7 +9465,7 @@
             "gauntletSpire": 1.6501
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9515,7 +9515,7 @@
             "gauntletSpire": 1.4992
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9565,7 +9565,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9615,7 +9615,7 @@
             "gauntletSpire": 1.0846
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9665,7 +9665,7 @@
             "gauntletSpire": 1.2904
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9715,7 +9715,7 @@
             "gauntletSpire": 1.4797
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9765,7 +9765,7 @@
             "gauntletSpire": 1.5903
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9815,7 +9815,7 @@
             "gauntletSpire": 1.0391
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9865,7 +9865,7 @@
             "gauntletSpire": 1.2415
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9915,7 +9915,7 @@
             "gauntletSpire": 1.1538
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9965,7 +9965,7 @@
             "gauntletSpire": 1.3101
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10015,7 +10015,7 @@
             "gauntletSpire": 1.5421
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10065,7 +10065,7 @@
             "gauntletSpire": 1.1779
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10115,7 +10115,7 @@
             "gauntletSpire": 1.3493
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10165,7 +10165,7 @@
             "gauntletSpire": 1.2866
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10215,7 +10215,7 @@
             "gauntletSpire": 1.2782
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10265,7 +10265,7 @@
             "gauntletSpire": 1.2974
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10315,7 +10315,7 @@
             "gauntletSpire": 1.1879
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10365,7 +10365,7 @@
             "gauntletSpire": 1.4236
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10415,7 +10415,7 @@
             "gauntletSpire": 1.2719
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10465,7 +10465,7 @@
             "gauntletSpire": 1.4076
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10515,7 +10515,7 @@
             "gauntletSpire": 1.3728
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10565,7 +10565,7 @@
             "gauntletSpire": 1.3886
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10615,7 +10615,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10665,7 +10665,7 @@
             "gauntletSpire": 1.3148
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10715,7 +10715,7 @@
             "gauntletSpire": 1.6025
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10765,7 +10765,7 @@
             "gauntletSpire": 1.3671
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10815,7 +10815,7 @@
             "gauntletSpire": 1.1965
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10865,7 +10865,7 @@
             "gauntletSpire": 1.2766
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10915,7 +10915,7 @@
             "gauntletSpire": 1.3055
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10965,7 +10965,7 @@
             "gauntletSpire": 1.4162
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11015,7 +11015,7 @@
             "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11065,7 +11065,7 @@
             "gauntletSpire": 1.2448
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11115,7 +11115,7 @@
             "gauntletSpire": 1.2195
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11165,7 +11165,7 @@
             "gauntletSpire": 1.4096
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11215,7 +11215,7 @@
             "gauntletSpire": 1.1615
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11265,7 +11265,7 @@
             "gauntletSpire": 1.3423
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11315,7 +11315,7 @@
             "gauntletSpire": 1.2215
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11365,7 +11365,7 @@
             "gauntletSpire": 1.5806
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11415,7 +11415,7 @@
             "gauntletSpire": 1.2726
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11465,7 +11465,7 @@
             "gauntletSpire": 1.0977
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11515,7 +11515,7 @@
             "gauntletSpire": 1.2349
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11565,7 +11565,7 @@
             "gauntletSpire": 1.2701
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11615,7 +11615,7 @@
             "gauntletSpire": 1.4311
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11665,7 +11665,7 @@
             "gauntletSpire": 1.2582
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11715,7 +11715,7 @@
             "gauntletSpire": 1.6302
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11765,7 +11765,7 @@
             "gauntletSpire": 1.2021
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11815,7 +11815,7 @@
             "gauntletSpire": 1.5002
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11865,7 +11865,7 @@
             "gauntletSpire": 1.3437
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11924,7 +11924,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11974,7 +11974,7 @@
             "gauntletSpire": 1.2103
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12024,7 +12024,7 @@
             "gauntletSpire": 1.2808
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12074,7 +12074,7 @@
             "gauntletSpire": 1.2481
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12124,7 +12124,7 @@
             "gauntletSpire": 1.3116
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12174,7 +12174,7 @@
             "gauntletSpire": 1.2217
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12233,7 +12233,7 @@
             "gauntletSpire": 1.4083
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12283,7 +12283,7 @@
             "gauntletSpire": 1.2971
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12333,7 +12333,7 @@
             "gauntletSpire": 1.3883
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12383,7 +12383,7 @@
             "gauntletSpire": 1.2695
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12433,7 +12433,7 @@
             "gauntletSpire": 1.4115
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12483,7 +12483,7 @@
             "gauntletSpire": 1.2428
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12533,7 +12533,7 @@
             "gauntletSpire": 1.2734
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12583,7 +12583,7 @@
             "gauntletSpire": 1.5018
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12633,7 +12633,7 @@
             "gauntletSpire": 1.654
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12683,7 +12683,7 @@
             "gauntletSpire": 1.1345
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12733,7 +12733,7 @@
             "gauntletSpire": 1.2932
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12783,7 +12783,7 @@
             "gauntletSpire": 1.2761
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12833,7 +12833,7 @@
             "gauntletSpire": 1.3341
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12883,7 +12883,7 @@
             "gauntletSpire": 1.4913
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12933,7 +12933,7 @@
             "gauntletSpire": 1.1605
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12983,7 +12983,7 @@
             "gauntletSpire": 1.3273
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13033,7 +13033,7 @@
             "gauntletSpire": 1.4764
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13083,7 +13083,7 @@
             "gauntletSpire": 1.2853
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13133,7 +13133,7 @@
             "gauntletSpire": 1.2736
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13183,7 +13183,7 @@
             "gauntletSpire": 1.0793
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13233,7 +13233,7 @@
             "gauntletSpire": 1.1822
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13283,7 +13283,7 @@
             "gauntletSpire": 1.4167
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13333,7 +13333,7 @@
             "gauntletSpire": 1.2271
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13383,7 +13383,7 @@
             "gauntletSpire": 1.3639
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13433,7 +13433,7 @@
             "gauntletSpire": 1.4039
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13483,7 +13483,7 @@
             "gauntletSpire": 1.1132
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13533,7 +13533,7 @@
             "gauntletSpire": 1.4358
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13583,7 +13583,7 @@
             "gauntletSpire": 1.2748
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13633,7 +13633,7 @@
             "gauntletSpire": 1.2731
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13683,7 +13683,7 @@
             "gauntletSpire": 1.2402
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13733,7 +13733,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13783,7 +13783,7 @@
             "gauntletSpire": 1.222
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13833,7 +13833,7 @@
             "gauntletSpire": 1.2514
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13883,7 +13883,7 @@
             "gauntletSpire": 1.3032
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13933,7 +13933,7 @@
             "gauntletSpire": 1.1033
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13983,7 +13983,7 @@
             "gauntletSpire": 1.4012
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14033,7 +14033,7 @@
             "gauntletSpire": 1.4109
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14083,7 +14083,7 @@
             "gauntletSpire": 1.2886
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14133,7 +14133,7 @@
             "gauntletSpire": 1.2724
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14183,7 +14183,7 @@
             "gauntletSpire": 1.3078
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14233,7 +14233,7 @@
             "gauntletSpire": 1.427
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14283,7 +14283,7 @@
             "gauntletSpire": 1.2963
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14333,7 +14333,7 @@
             "gauntletSpire": 1.2359
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14383,7 +14383,7 @@
             "gauntletSpire": 1.2762
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14433,7 +14433,7 @@
             "gauntletSpire": 4.6123
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14492,7 +14492,7 @@
             "gauntletSpire": 1.5727
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14542,7 +14542,7 @@
             "gauntletSpire": 1.4153
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14592,7 +14592,7 @@
             "gauntletSpire": 1.2719
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14642,7 +14642,7 @@
             "gauntletSpire": 1.9812
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14692,7 +14692,7 @@
             "gauntletSpire": 1.1979
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14742,7 +14742,7 @@
             "gauntletSpire": 1.3382
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14792,7 +14792,7 @@
             "gauntletSpire": 3.4568
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14851,7 +14851,7 @@
             "gauntletSpire": 2.4013
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14901,7 +14901,7 @@
             "gauntletSpire": 1.6146
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -14960,7 +14960,7 @@
             "gauntletSpire": 1.311
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15010,7 +15010,7 @@
             "gauntletSpire": 1.3229
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15060,7 +15060,7 @@
             "gauntletSpire": 1.249
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15110,7 +15110,7 @@
             "gauntletSpire": 1.227
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15160,7 +15160,7 @@
             "gauntletSpire": 1.5343
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15210,7 +15210,7 @@
             "gauntletSpire": 1.2247
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15260,7 +15260,7 @@
             "gauntletSpire": 1.2913
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15310,7 +15310,7 @@
             "gauntletSpire": 1.282
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15360,7 +15360,7 @@
             "gauntletSpire": 1.3577
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15410,7 +15410,7 @@
             "gauntletSpire": 1.4518
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15494,7 +15494,7 @@
             "gauntletSpire": 1.7152
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15573,7 +15573,7 @@
             "gauntletSpire": 3.2898
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15653,7 +15653,7 @@
             "gauntletSpire": 4.1441
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15732,7 +15732,7 @@
             "gauntletSpire": 1.5159
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15812,7 +15812,7 @@
             "gauntletSpire": 2.206
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15891,7 +15891,7 @@
             "gauntletSpire": 3.7588
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -15971,7 +15971,7 @@
             "gauntletSpire": 2.7387
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16050,7 +16050,7 @@
             "gauntletSpire": 3.4037
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16130,7 +16130,7 @@
             "gauntletSpire": 1.6231
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16209,7 +16209,7 @@
             "gauntletSpire": 1.9363
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16279,7 +16279,7 @@
             "gauntletSpire": 1.4891
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16358,7 +16358,7 @@
             "gauntletSpire": 1.4506
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16428,7 +16428,7 @@
             "gauntletSpire": 2.0369
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16508,7 +16508,7 @@
             "gauntletSpire": 2.4539
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -16587,7 +16587,7 @@
             "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.413",
+          "validSince": "0.1.417",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,

@@ -1,7 +1,7 @@
 /** Fight events -> timed `Script` obeying `FX_BUDGET` and locked to `fightAudio.ts`. */
 import { CHAIN_LEAD, IMPACT_MS, isSetHit, isSour, takesChainSlot, type TimedEvent } from '@/audio/fightAudio';
 import { bigHitTier } from '@/utils/bigNumber';
-import { BLAST_POP, blastPopDelayMs } from '@/utils/motion';
+import { BLAST_POP, blastPopDelayMs, FIRE_WAVE, fireWaveDelayMs } from '@/utils/motion';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '../data/evolutions';
 import { ownerOfEvent } from '../data/weaponGuide';
 import type { RunEvent } from '../types';
@@ -79,18 +79,27 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
   const flipCascadeAtCap = Math.max(0, FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - CARD_FLIP_MIDPOINT_MS);
   const flipAtCap = Math.min(flipSettleAtCap, flipCascadeAtCap);
   const burstMaxSpread = hasFlipReveal ? BLAST_POP.flipMaxSpreadMs : BLAST_POP.maxSpreadMs;
-  const burstDelaysFor = (p: (typeof planned)[number]): number[] | undefined => {
-    if (ctx.reduced || p.quiet || p.row?.board !== 'burst') return undefined;
+  const fireMaxSpread = hasFlipReveal ? FIRE_WAVE.flipMaxSpreadMs : FIRE_WAVE.maxSpreadMs;
+  const isFireWaveBeat = (p: (typeof planned)[number]): boolean =>
+    p.row?.board === 'flame' || (p.e.type === 'hit' && p.e.text === 'Burn');
+  const slotDelaysFor = (p: (typeof planned)[number]): number[] | undefined => {
+    if (ctx.reduced || p.quiet) return undefined;
     const count = p.e.slots?.length ?? 0;
     if (count <= 1) return undefined;
-    return Array.from({ length: count }, (_, i) => blastPopDelayMs(i, count, burstMaxSpread));
+    if (p.row?.board === 'burst') {
+      return Array.from({ length: count }, (_, i) => blastPopDelayMs(i, count, burstMaxSpread));
+    }
+    if (isFireWaveBeat(p)) {
+      return Array.from({ length: count }, (_, i) => fireWaveDelayMs(i, count, fireMaxSpread));
+    }
+    return undefined;
   };
 
   let maxStepMs = ctx.reduced ? grid : strideFor(taken) * grid;
   if (!ctx.reduced) {
     for (const p of planned) {
       if (!p.row || p.slotIdx <= 0) continue;
-      const delays = burstDelaysFor(p);
+      const delays = slotDelaysFor(p);
       const spreadMs = delays ? delays[delays.length - 1] : 0;
       const dur = p.row.board === 'flip' ? CARD_FLIP_MIDPOINT_MS : p.flies ? flight : Math.max(FX_TIMING.strikeMs, spreadMs + FX_TIMING.strikeMs);
       if (!p.row.ambient && !p.e.clock) maxStepMs = Math.min(maxStepMs, Math.max(0, (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - dur) / p.slotIdx));
@@ -116,7 +125,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     const at = isFlipReveal && !ctx.reduced
       ? Math.min(flipAtCap, Math.max(slotAt, lastDestructEndMs > 0 ? lastDestructEndMs + 20 : leadEndMs > 0 ? leadEndMs + 30 : 0))
       : slotAt;
-    const slots = e.slots ?? [], slotDelays = burstDelaysFor(p), spreadMs = slotDelays ? slotDelays[slotDelays.length - 1] : 0;
+    const slots = e.slots ?? [], slotDelays = slotDelaysFor(p), spreadMs = slotDelays ? slotDelays[slotDelays.length - 1] : 0;
     const damage = row.damage ? Math.max(0, e.amount ?? 0) : 0, isLeadBeat = e === lead;
     const displayDamage = isLeadBeat && leadTotalDamage !== undefined && leadTotalDamage > 0 ? leadTotalDamage : damage;
     const tier = hitTier(displayDamage), bigTier = bigHitTier(displayDamage);
@@ -132,7 +141,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     const cue = ctx.reduced ? 0 : isFlipReveal || (flies && (isLeadBeat || !onBoard)) ? land : at;
     if (!ctx.reduced) {
       if (isLeadBeat) leadEndMs = Math.max(leadEndMs, land);
-      if (row.board === 'burst' || row.board === 'beam' || row.board === 'zap' || row.board === 'flame') {
+      if (row.board === 'burst' || row.board === 'beam' || row.board === 'zap' || row.board === 'flame' || (e.type === 'hit' && e.text === 'Burn')) {
         lastDestructEndMs = Math.max(lastDestructEndMs, at + spreadMs + (row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter));
       }
     }

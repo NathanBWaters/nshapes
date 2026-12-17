@@ -363,7 +363,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   // ── 1. Damage (9) ──
   'blast-powder': profile('blast-powder', ['destruction'], ['shape_circle', 'destruction']),
   'rainbow-charm': profile('rainbow-charm', ['prism'], ['prism']),
-  'flint-spark': profile('flint-spark', ['burn', 'board_power'], ['burn']),
+  'flint-spark': profile('flint-spark', ['burn', 'board_power'], ['color_orange', 'burn']),
   'prismatic-ray': profile('prismatic-ray', ['destruction'], ['destruction']),
   'chaos-shard': profile('chaos-shard', ['destruction'], ['destruction']),
   'war-drum': profile('war-drum', ['streaks', 'board_power'], ['streaks']),

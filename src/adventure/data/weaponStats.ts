@@ -203,8 +203,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +4 Card Power to current cards`,
   }),
   'flint-spark': v => ({
-    description: `Each card touching your match has a ${pct(v.fireSpreadChance)} chance to catch chain fire (${num(2 + v.burnDamage)} damage per card, boosted by match multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
-    shortDescription: `${pct(v.fireSpreadChance)} per touching card to ignite (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
+    description: `All-Orange matches have a ${pct(v.fireSpreadChance)} chance to ignite every card touching them for ${num(2 + v.burnDamage)} burn damage each (boosted by match multipliers) and add +${count(v.scorch)} permanent Board-Slot Power to matched spots.`,
+    shortDescription: `All-Orange matches: ${pct(v.fireSpreadChance)} to ignite every touching card (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
   'life-vessel': v => ({
     description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with a ${pct(v.healingChance)} chance per match to heal 1 heart.`,

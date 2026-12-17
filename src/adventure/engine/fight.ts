@@ -10,7 +10,7 @@
 import type { AttributeName, BoardConnection, BridgeTriggerType, Card, Color, PlayerStats, Shape, Weapon } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getLinkedDestructionPositions, arePositionsConnected, selectBranchingConnection } from '@/utils/connectionUtils';
-import { getAdjacentIndices } from '@/utils/weaponEffects';
+import { getAdjacentIndices, orderFireWaveIndices } from '@/utils/weaponEffects';
 import { applyWeaponCounter, WEAPON_COUNTERS } from '@/utils/enemyEffects';
 import type {
   EventPlace,
@@ -3973,7 +3973,12 @@ export const igniteCardSlots = (
   const nextIgnitedBy = { ...(d.burnIgnitedBy ?? {}) };
   for (const i of chosen) nextIgnitedBy[d.board[i].id] = igniter;
   d.burnIgnitedBy = nextIgnitedBy;
-  updateCards(d, chosen, c => ({ ...c, onFire: true, fireStartTime: stamp }));
+  const orderBySlot = new Map<number, number>();
+  chosen.forEach((slotIdx, orderIdx) => orderBySlot.set(slotIdx, orderIdx));
+  d.board = d.board.map((c, i) => {
+    const orderIdx = orderBySlot.get(i);
+    return orderIdx !== undefined ? { ...c, onFire: true, fireStartTime: stamp + orderIdx * 0.001 } : c;
+  });
   emit(d, 'fire', chosen.length, undefined, { slots: chosen });
   return chosen.length;
 };
@@ -4014,7 +4019,8 @@ export const igniteCards = (
       .filter(i => i >= 0);
   }
 
-  const chosen = target === 'row' ? pool.slice(0, Math.max(count, GRID_COLS)) : d._rng.shuffle(pool).slice(0, count);
+  const rawChosen = target === 'row' ? pool.slice(0, Math.max(count, GRID_COLS)) : d._rng.shuffle(pool).slice(0, count);
+  const chosen = rawChosen.length > 1 && target !== 'row' ? orderFireWaveIndices(rawChosen, d.board.length) : rawChosen;
   return igniteCardSlots(d, chosen, burnMult);
 };
 

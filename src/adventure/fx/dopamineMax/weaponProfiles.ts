@@ -46,10 +46,10 @@ export const WEAPON_DOPAMINE_PROFILES: Readonly<Record<string, WeaponVfxProfile>
     { slashAngleDeg: -32, tertiary: 'bolt-chevron', path: 'zigzag-jolt', flipMode: 'spin-flat', flutterAmp: 24, flutterFreq: 20, restitution: 0.96, waveStaggerMs: 36 },
   ),
   'flint-spark': vfx(
-    ['#F97316', '#DC2626', '#FEF08A', '#23120D'], ['inferno-char', 'inferno-wave', 'ribbon'],
-    ['ember', 'flame-tongue', 28, 'fountain', 115, 285, -185, 0.94, 5.5, 14, 700, 3.8, ['#F97316', '#DC2626', '#FDE047', '#FB923C']],
-    iconOf('flint-spark', 'lorc/campfire'), 1.2,
-    { tertiary: 'smoke', path: 'buoyant-drift', flipMode: 'flutter-rock', flutterAmp: 58, flutterFreq: 10, restitution: 0.50, waveStaggerMs: 30 },
+    ['#FF6B1A', '#D92B1C', '#FFF6B0', '#23120D'], ['inferno-char', 'inferno-wave', 'ribbon'],
+    ['ember', 'flame-tongue', 30, 'fountain', 145, 340, -255, 0.94, 6, 15, 560, 4.4, ['#FF5500', '#D92B1C', '#FF9E1B', '#FFE066', '#FFF8D6']],
+    iconOf('flint-spark', 'lorc/campfire'), 1.32,
+    { tertiary: 'spark-fuse', path: 'buoyant-drift', flipMode: 'flutter-rock', flutterAmp: 62, flutterFreq: 12, restitution: 0.52, waveStaggerMs: 24 },
   ),
   'rainbow-charm': vfx(
     ['#A855F7', '#EC4899', '#FFFFFF', '#1B1426'], ['prism-vaporise', 'prism-beam', 'ribbon'],

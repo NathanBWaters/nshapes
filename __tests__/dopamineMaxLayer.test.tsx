@@ -22,7 +22,7 @@ import type { AnchorName, Beat, Rect } from '@/adventure/fx/types';
 import type { RunEvent } from '@/adventure/types';
 import type { Card } from '@/types';
 import { DopamineMaxStorage } from '@/utils/fxSettingsStorage';
-import { BLAST_POP } from '@/utils/motion';
+import { BLAST_POP, FIRE_WAVE } from '@/utils/motion';
 
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
@@ -207,5 +207,66 @@ describe('DopamineMaxLayer & FxStage integration', () => {
     ).segments[0];
     const reducedBlast = reducedSeg.kind === 'beats' ? reducedSeg.beats.find(b => b.event.type === 'blast')! : undefined;
     expect(reducedBlast?.slotDelays).toBeUndefined();
+  });
+
+  it('staggers multi-card Flint Spark wildfire waves with leaping card-to-card bridges, Card-0 flint strike stamp, and clean reduced motion', () => {
+    const extraRects: Partial<Record<AnchorName, Rect>> = {
+      board: { x: 16, y: 200, w: 340, h: 400 },
+      foe: { x: 280, y: 40, w: 68, h: 68 },
+      fighter: { x: 24, y: 40, w: 68, h: 68 },
+      'weapon:flint-spark': { x: 140, y: 150, w: 36, h: 36 },
+    };
+    for (let i = 0; i < 12; i++) {
+      extraRects[`slot:${i}` as AnchorName] = {
+        x: 20 + (i % 3) * 110,
+        y: 220 + Math.floor(i / 3) * 95,
+        w: 94,
+        h: 84,
+      };
+    }
+    const anchors = makeMockAnchors(extraRects);
+    const waveSlots = [9, 11, 7, 5, 3, 1];
+    const seg = scriptFor(
+      [
+        { id: 30, type: 'hit', amount: 14, slots: [0, 10, 2] },
+        { id: 31, type: 'fire', amount: 6, slots: waveSlots, source: 'weapon:flint-spark' },
+        { id: 32, type: 'hit', amount: 24, text: 'Burn', slots: waveSlots, cards: waveSlots.map(s => sampleCard(`f${s}`)), source: 'weapon:flint-spark' },
+      ],
+      { weapons: [{ id: 'flint-spark', name: 'Flint Spark' }] },
+    ).segments[0];
+    expect(seg.kind).toBe('beats');
+    const beats = seg.kind === 'beats' ? seg.beats : [];
+    const burnBeat = beats.find(b => b.event.type === 'hit' && b.event.text === 'Burn')!;
+    expect(burnBeat.slotDelays).toHaveLength(6);
+    expect(burnBeat.slotDelays![0]).toBe(0);
+    expect(burnBeat.slotDelays![5]).toBeLessThanOrEqual(FIRE_WAVE.maxSpreadMs);
+    for (let i = 1; i < 6; i++) expect(burnBeat.slotDelays![i]).toBeGreaterThan(burnBeat.slotDelays![i - 1]);
+
+    const { bursts } = buildDopamineBursts(beats, anchors);
+    const burnPops = bursts.filter(b => b.id.startsWith(`${burnBeat.key}:pop:`));
+    expect(burnPops).toHaveLength(6);
+    expect(burnPops[0].sourcePoint).not.toBeNull();
+    expect(burnPops[0].bridgeFrom).toBeUndefined();
+    expect(burnPops.slice(1).every(b => Boolean(b.bridgeFrom))).toBe(true);
+    expect(burnPops[0].signatureTtlMs).toBe(FIRE_WAVE.signatureTtlMs);
+    expect(burnPops[5].signatureTtlMs).toBe(FIRE_WAVE.finaleSignatureTtlMs);
+    expect(burnPops[5].isWildfireFinale).toBe(true);
+
+    // Multi-card wildfire strikes Flint Spark medallion cleanly on Card 0 only so roaring flames stay unobstructed
+    const stamps = weaponStampBeatsOf(beats, anchors);
+    const burnStamp = stamps.find(s => s.key === burnBeat.key)!;
+    expect(burnStamp.slotRects).toHaveLength(1);
+    expect(burnStamp.stampMs).toBe(FIRE_WAVE.stampMs);
+
+    const reducedSeg = scriptFor(
+      [
+        { id: 33, type: 'hit', amount: 14, slots: [0, 10, 2] },
+        { id: 34, type: 'fire', amount: 6, slots: waveSlots, source: 'weapon:flint-spark' },
+        { id: 35, type: 'hit', amount: 24, text: 'Burn', slots: waveSlots, cards: waveSlots.map(s => sampleCard(`rf${s}`)), source: 'weapon:flint-spark' },
+      ],
+      { weapons: [{ id: 'flint-spark', name: 'Flint Spark' }], reduced: true },
+    ).segments[0];
+    const reducedBurn = reducedSeg.kind === 'beats' ? reducedSeg.beats.find(b => b.event.text === 'Burn') : undefined;
+    expect(reducedBurn?.slotDelays).toBeUndefined();
   });
 });

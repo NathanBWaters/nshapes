@@ -7,7 +7,7 @@ import React, { memo, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { hasWeaponArtwork } from '@/components/weapons/weaponMeta';
 import type { WeaponRarity } from '@/types';
-import { BLAST_POP } from '@/utils/motion';
+import { BLAST_POP, FIRE_WAVE } from '@/utils/motion';
 import { armoryBaseWeapon } from '../../data/armory';
 import { getWeaponEvolution } from '../../data/evolutions';
 import type { Anchors } from '../anchors';
@@ -67,6 +67,9 @@ export const FOE_OR_SOUR_EVENT_TYPES: ReadonlySet<string> = new Set([
   'viper_overextend', 'cairn_crumble', 'ember_ash', 'ladder_repeat', 'shell_snap',
   'beat_miss', 'time_up', 'moves_out',
 ]);
+
+const isFireWaveBeat = (beat: Pick<Beat, 'event' | 'row'>): boolean =>
+  beat.row.board === 'flame' || (beat.event.type === 'hit' && beat.event.text === 'Burn');
 
 const centerOf = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const isIgnoredBeat = (b: Beat): boolean => b.quiet || Boolean(b.row.ambient) || b.event.type === 'card_revealed';
@@ -240,6 +243,7 @@ export const weaponStampBeatsOf = (
       ? [...resolved.slotRects]
       : resolveSlotRects(beat.slots.filter(s => !ghostSet.has(s)), anchors);
 
+    const isFireWave = isFireWaveBeat(beat);
     const hasStagger = Boolean(beat.slotDelays && beat.slotDelays.length > 1 && beat.slotDelays.some(d => d > 0));
     let delayByRectKey: Map<string, number> | null = null;
     if (hasStagger && beat.slotDelays) {
@@ -260,7 +264,8 @@ export const weaponStampBeatsOf = (
         key: beat.key, beat, profile,
         weaponName: artwork?.weaponName ?? null, weaponRarity: artwork?.weaponRarity, icon: profile.icon,
         slotRects: resolved.slotRects, nonGhostSlotRects,
-        explosionDelayMs: hasStagger ? BLAST_POP.burstLeadMs : ACT1_EXPLOSION_DELAY_MS,
+        explosionDelayMs: isFireWave ? FIRE_WAVE.burstLeadMs : hasStagger ? BLAST_POP.burstLeadMs : ACT1_EXPLOSION_DELAY_MS,
+        ...(isFireWave ? { stampMs: FIRE_WAVE.stampMs } : {}),
       },
     });
   }
@@ -269,12 +274,16 @@ export const weaponStampBeatsOf = (
   for (const { stamp, delayByRectKey } of candidates) {
     const owned = filterOwnedRects(stamp.slotRects, winners, stamp.key);
     if (owned.length === 0) continue;
-    const ownedDelays = delayByRectKey ? owned.map(r => delayByRectKey.get(slotRectKey(r)) ?? 0) : undefined;
+    // On multi-card wildfire waves, Flint Spark strikes the ignition seed (Card 0) cleanly so
+    // unobstructed roaring flames take center stage across the remaining burning cards!
+    const isMultiFireWave = isFireWaveBeat(stamp.beat) && owned.length > 1;
+    const displaySlots = isMultiFireWave ? owned.slice(0, 1) : owned;
+    const ownedDelays = delayByRectKey ? displaySlots.map(r => delayByRectKey.get(slotRectKey(r)) ?? 0) : undefined;
     out.push({
       ...stamp,
-      slotRects: owned,
+      slotRects: displaySlots,
       nonGhostSlotRects: filterOwnedRects(stamp.nonGhostSlotRects, winners, stamp.key),
-      ...(ownedDelays ? { slotDelays: ownedDelays, stampMs: BLAST_POP.stampMs } : {}),
+      ...(ownedDelays ? { slotDelays: ownedDelays, stampMs: stamp.stampMs ?? BLAST_POP.stampMs } : {}),
     });
   }
   return out;
@@ -349,24 +358,29 @@ export const buildDopamineBursts = (
 
     if (staggeredPopPairs.length > 1) {
       const popCount = staggeredPopPairs.length;
-      const baseCountScale = popCount <= 3 ? 0.9 : Math.max(0.42, 3.2 / popCount);
-      const subBurstDelay = !beat.finishingBlow && Boolean(beatArtwork || effectiveProfile.icon) ? BLAST_POP.burstLeadMs : 0;
+      const isFireWave = isFireWaveBeat(beat);
+      const baseCountScale = popCount <= 3 ? 0.9 : Math.max(0.45, (isFireWave ? 3.5 : 3.2) / popCount);
+      const leadDelay = isFireWave ? FIRE_WAVE.burstLeadMs : BLAST_POP.burstLeadMs;
+      const subBurstDelay = !beat.finishingBlow && Boolean(beatArtwork || effectiveProfile.icon) ? leadDelay : 0;
       const isRainbowBeat = beat.event.type === 'rainbow' || beat.event.type === 'purity_max' || Boolean(profile.rainbow);
       const targetCenter = targetRect ? centerOf(targetRect) : null;
+      const baseSigTtl = isFireWave ? FIRE_WAVE.signatureTtlMs : BLAST_POP.signatureTtlMs;
+      const finaleSigTtl = isFireWave ? FIRE_WAVE.finaleSignatureTtlMs : BLAST_POP.finaleSignatureTtlMs;
       for (let i = 0; i < popCount; i++) {
         const { rect, delay } = staggeredPopPairs[i];
         const isFirst = i === 0;
         const isLast = i === popCount - 1;
-        const popScale = isLast ? Math.min(1, baseCountScale * 1.25) : baseCountScale;
+        const popScale = isLast ? Math.min(1.15, baseCountScale * 1.3) : baseCountScale;
         const popProfile: WeaponVfxProfile = {
           ...effectiveProfile,
           particles: {
             ...effectiveProfile.particles,
-            count: Math.max(4, Math.round(effectiveProfile.particles.count * popScale)),
+            count: Math.max(5, Math.round(effectiveProfile.particles.count * popScale)),
           },
         };
         const subDominant = dominance.dominantBeatKeyBySlotKey.get(slotRectKey(rect)) === beat.key;
         const subHoming = homingTargetPoint ? (isLast ? 3 : 1) : undefined;
+        const bridgeFrom = isFireWave && i > 0 ? centerOf(staggeredPopPairs[i - 1].rect) : null;
         out.push({
           id: `${beat.key}:pop:${i}`,
           profile: popProfile,
@@ -388,13 +402,16 @@ export const buildDopamineBursts = (
           isFoeOrSour: false,
           isFinishingBlow: Boolean(beat.finishingBlow),
           edgeBounce: Boolean(opts?.edgeBounce),
-          signatureTtlMs: isLast ? BLAST_POP.finaleSignatureTtlMs : BLAST_POP.signatureTtlMs,
+          signatureTtlMs: isLast ? finaleSigTtl : baseSigTtl,
+          ...(bridgeFrom ? { bridgeFrom } : {}),
+          ...(isFireWave && isLast ? { isWildfireFinale: true } : {}),
           seed: hashBeatSeed(`${beat.key}:pop:${i}`),
         });
       }
       continue;
     }
 
+    const singleFireSigTtl = isFireWaveBeat(beat) ? FIRE_WAVE.signatureTtlMs : undefined;
     out.push({
       id: beat.key, profile: effectiveProfile, sourcePoint, slotRects: burstSlotRects,
       targetPoint: targetRect ? centerOf(targetRect) : null, boardRect,
@@ -404,7 +421,9 @@ export const buildDopamineBursts = (
       damage: isCounterExplosion ? Math.max(beat.damage, isPerfectCounter ? 120 : 60) : beat.damage,
       isDominantOnSlot, cardDestruction: effectiveProfile.destruction,
       isFoeOrSour: foeOrSour, isFinishingBlow: Boolean(beat.finishingBlow),
-      edgeBounce: Boolean(opts?.edgeBounce), seed: hashBeatSeed(beat.key),
+      edgeBounce: Boolean(opts?.edgeBounce),
+      ...(singleFireSigTtl !== undefined ? { signatureTtlMs: singleFireSigTtl } : {}),
+      seed: hashBeatSeed(beat.key),
     });
   }
   return { bursts: out, lastLeadRects: leadRects };

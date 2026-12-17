@@ -15,7 +15,7 @@ export const WEAPON_SUMMARIES: Readonly<Record<string, string>> = {
   'blast-powder': 'Matching all Circles can explode every touching card — and it stays on your belt forever.',
   'field-stone': 'Starts every fight with extra cards on the board.',
   'growth-seed': 'Your matches can add a new card to the board and give every current card bonus power.',
-  'flint-spark': 'Your matches can spark spreading fire across touching cards and leave lasting power on those spots.',
+  'flint-spark': 'Matching all Orange cards can ignite a rising wildfire across every touching card and leave lasting power on your matched spots.',
   'life-vessel': 'Starts every fight with an extra max heart and gives matches a chance to heal you.',
   'mending-charm': 'Your matches can heal a heart, or grant a protective shield when your hearts are already full.',
   'crystal-orb': 'Starts every fight with extra hints, and using a hint briefly freezes the clock and enemy.',

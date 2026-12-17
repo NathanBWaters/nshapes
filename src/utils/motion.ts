@@ -94,6 +94,45 @@ export const blastPopTotalSpreadMs = (
   maxSpreadMs: number = BLAST_POP.maxSpreadMs,
 ): number => (count <= 1 ? 0 : blastPopDelayMs(count - 1, count, maxSpreadMs));
 
+/** Rising wildfire stagger for multi-card burns (accelerates upward like rising heat, bounded inside FX_BUDGET). */
+export const FIRE_WAVE = {
+  firstGapMs: 34,
+  shrink: 0.9,
+  minGapMs: 18,
+  maxSpreadMs: 155,
+  flipMaxSpreadMs: 28,
+  stampMs: 145,
+  burstLeadMs: 36,
+  signatureTtlMs: 225,
+  finaleSignatureTtlMs: 285,
+} as const;
+
+export const fireWaveDelayMs = (
+  index: number,
+  count: number,
+  maxSpreadMs: number = FIRE_WAVE.maxSpreadMs,
+): number => {
+  if (index <= 0 || count <= 1 || maxSpreadMs <= 0) return 0;
+  const clampedIdx = Math.min(index, count - 1);
+  let raw = 0;
+  let rawTotal = 0;
+  let gap: number = FIRE_WAVE.firstGapMs;
+  for (let i = 0; i < count - 1; i++) {
+    const step = Math.max(FIRE_WAVE.minGapMs, gap);
+    rawTotal += step;
+    if (i < clampedIdx) raw += step;
+    gap *= FIRE_WAVE.shrink;
+  }
+  if (rawTotal <= 0) return 0;
+  const scale = rawTotal > maxSpreadMs ? maxSpreadMs / rawTotal : 1;
+  return Math.round(raw * scale);
+};
+
+export const fireWaveTotalSpreadMs = (
+  count: number,
+  maxSpreadMs: number = FIRE_WAVE.maxSpreadMs,
+): number => (count <= 1 ? 0 : fireWaveDelayMs(count - 1, count, maxSpreadMs));
+
 export const SCALE = { press: 0.96, pop: 1.08, reward: 1.18, slam: 1.5, windup: 0.9 } as const;
 export const SQUASH = { squash: { x: 1.2, y: 0.8 }, stretch: { x: 0.85, y: 1.15 } } as const;
 

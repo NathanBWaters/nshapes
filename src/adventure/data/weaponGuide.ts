@@ -48,7 +48,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': { kind: 'hunt', tip: 'Look for 3 Circles! When it triggers, every card touching your match (up, down, left, or right) explodes in a rapid chain — never used up, so aim near the middle to hit the most cards.', events: ['blast'] },
   'rainbow-charm': { kind: 'hunt', tip: 'Fires automatically whenever you match all 3 different colors (orange, blue, and pink).', events: ['rainbow'] },
-  'flint-spark': { kind: 'luck', tip: 'Rolls on every card touching your match to spark chain fire and leaves permanent Board-Slot Power on the spots you matched.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
+  'flint-spark': { kind: 'hunt', tip: 'Look for 3 Orange cards! When it triggers, every card touching your match erupts in a rising wildfire that scales with match multipliers and leaves permanent Board-Slot Power on the spots you matched.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
   'prismatic-ray': { kind: 'luck', tip: 'Fires automatically when you match! A laser clears a full row or column — bigger boards mean bigger lasers.', events: ['laser'] },
   'chaos-shard': { kind: 'luck', tip: 'Fires automatically when you match, bouncing into extra cards for free bonus damage.', events: ['ricochet'] },
   'war-drum': { kind: 'rhythm', tip: 'Make 3 quick matches to slam the enemy and add temporary Card Power to every card on the board.', events: ['empowered'] },

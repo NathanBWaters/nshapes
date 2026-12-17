@@ -657,5 +657,46 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
         jest.useRealTimers();
       }
     });
+
+    it('staggers multi-slot wildfire Burn ghosts one by one inside FX_BUDGET and forwards popDelaysMs/popSlots to fire audio', () => {
+      jest.useFakeTimers();
+      try {
+        const waveSlots = [9, 11, 7, 5, 3, 1];
+        const cards = waveSlots.map(s => mkCard(`f-${s}`, 'diamond', 'red', 1));
+        const script = runScript([
+          ev('hit', { amount: 14, slots: [0, 10, 2], cards: [mkCard('h0', 'diamond', 'red', 1), mkCard('h10', 'oval', 'red', 2), mkCard('h2', 'squiggle', 'red', 3)] }),
+          ev('fire', { amount: 6, slots: waveSlots, source: 'w3:flint-spark#0' }),
+          ev('hit', { amount: 24, text: 'Burn', slots: waveSlots, cards, source: 'w3:flint-spark#0' }),
+        ]);
+        expect(scriptHoldMs(script)).toBeLessThanOrEqual(FX_BUDGET.maxCascadeMs);
+        const seg = script.segments[0] as Extract<Segment, { kind: 'beats' }>;
+        const fireBeat = seg.beats.find(b => b.event.type === 'fire')!;
+        const burnBeat = seg.beats.find(b => b.event.type === 'hit' && b.event.text === 'Burn')!;
+        expect(fireBeat.slotDelays).toHaveLength(6);
+        expect(burnBeat.slotDelays).toHaveLength(6);
+        const lastDelay = burnBeat.slotDelays![5];
+        expect(burnBeat.at + lastDelay + FX_BUDGET.ghostBreakMs.shatter + FX_BUDGET.ghostSlackMs).toBeLessThanOrEqual(FX_BUDGET.maxBoardSettleMs);
+
+        const fireSound = soundsFor(seg.events, { weapons: ['flint-spark'], combo: 2 }).find(s => s.kind === 'cue' && s.name === 'fire');
+        expect(fireSound?.kind).toBe('cue');
+        if (fireSound?.kind === 'cue') {
+          expect(fireSound.popDelaysMs).toEqual(fireBeat.slotDelays);
+          expect(fireSound.popSlots).toEqual(waveSlots);
+        }
+
+        const { result } = renderHook(() => useFightFx({ anchors: makeStubAnchors() }));
+        act(() => { result.current.play(script); });
+
+        act(() => { jest.advanceTimersByTime(Math.ceil(burnBeat.at) + 1); });
+        const snapStart = result.current.getStageSnapshot!();
+        expect(snapStart.ghosts.find(g => g.beat === burnBeat.key && g.slot === 9)?.broken).toBe(true);
+        expect(snapStart.ghosts.find(g => g.beat === burnBeat.key && g.slot === 1)?.broken).toBe(false);
+
+        act(() => { jest.advanceTimersByTime(FX_BUDGET.maxBoardSettleMs); });
+        expect(result.current.getStageSnapshot!().ghosts.filter(g => g.beat === burnBeat.key)).toHaveLength(0);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });
