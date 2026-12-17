@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E85",
-  "currentAppVersion": "0.1.420",
+  "currentEraId": "E86",
+  "currentAppVersion": "0.1.422",
   "eras": [
     {
       "id": "E0",
@@ -1745,6 +1745,27 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E86",
+      "minVersion": "0.1.422",
+      "date": "2026-12-17",
+      "commit": "5e027806",
+      "summary": "Rebalance World 3-4 Swap Lens unlock order, enable Trigger Lenses on cadence weapons, and add compatibility hints",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -1764,8 +1785,8 @@
       "src/adventure/engine/surge.ts": "bbc5f54654e31bd6",
       "src/adventure/rules/engine.ts": "6083e33dba3c41e6",
       "src/adventure/loadout.ts": "441978cb66dd0783",
-      "src/adventure/swaps/catalog.ts": "e0d1fa7d100446e7",
-      "src/adventure/swaps/resolve.ts": "cb5edf14d54e7601",
+      "src/adventure/swaps/catalog.ts": "9cab087531cbcdff",
+      "src/adventure/swaps/resolve.ts": "f7923edbac3652d9",
       "src/adventure/weaponLevels.ts": "498d3165e966624a",
       "src/adventure/data/rules.ts": "ff20b909878dacdb",
       "src/adventure/data/parry.ts": "3965fbdae641b79b",

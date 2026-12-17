@@ -32,6 +32,7 @@ import {
   SWAP_LENSES,
   appliedSwapFromLens,
   buildWeaponSwapDiff,
+  explainSwapIneligibility,
   getSwapLens,
   isSwapSpecEligibleForWeapon,
 } from '../swaps';
@@ -88,6 +89,9 @@ export interface SwapLensTrayProps {
   onUnequipLens: (lensId: string) => void;
   /** Focuses the weapon in WeaponExplainer right after socketing so its Before -> After diff appears */
   onFocusWeapon?: (weaponId: string) => void;
+  /** Optional ineligible belt weapon ID tapped while a Lens is selected (renders inline 1-sentence reason) */
+  ineligibleWeaponId?: string | null;
+  onDismissIneligibleNote?: () => void;
   /** Determines spotlight target anchor (`armory:lens-tray` vs `preview:lens-tray`) */
   context: 'armory' | 'preview';
   scrollRef?: React.RefObject<ScrollView | null>;
@@ -103,6 +107,8 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
   onEquipLens,
   onUnequipLens,
   onFocusWeapon,
+  ineligibleWeaponId,
+  onDismissIneligibleNote,
   context,
   scrollRef,
   style,
@@ -146,6 +152,24 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
   }, [selectedLens, beltWeaponIds, builds, save, colorblind]);
 
+  const equippedBeltCount = useMemo(
+    () => beltWeaponIds.filter(Boolean).length,
+    [beltWeaponIds]
+  );
+
+  const ineligibleReason = useMemo(() => {
+    if (!selectedLens || !ineligibleWeaponId) return null;
+    const evoId = equippedEvolutionOf(save, ineligibleWeaponId) ?? undefined;
+    if (isSwapSpecEligibleForWeapon(ineligibleWeaponId, selectedLens.payload, { evoId, builds })) {
+      return null;
+    }
+    return explainSwapIneligibility(ineligibleWeaponId, selectedLens.payload, {
+      evoId,
+      builds,
+      colorblind,
+    });
+  }, [selectedLens, ineligibleWeaponId, save, builds, colorblind]);
+
   if (!save.swapsUnlocked && ownedLenses.length === 0) return null;
 
   const traySpotlightId = context === 'armory' ? 'armory:lens-tray' : 'preview:lens-tray';
@@ -154,6 +178,12 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
   const selectedOwnerName = selectedOwnerWeaponId
     ? (armoryBaseWeapon(selectedOwnerWeaponId)?.name ?? selectedOwnerWeaponId)
     : null;
+  const selectedSummaryClean = selectedLens ? selectedLens.summary.replace(/\.$/, '') : '';
+  const selectedFitSummary = selectedLens
+    ? equippedBeltCount > 0
+      ? `${selectedSummaryClean} · Fits ${compatibleBeltWeapons.length} of ${equippedBeltCount} belt weapon${equippedBeltCount === 1 ? '' : 's'}`
+      : selectedSummaryClean
+    : '';
 
   return (
     <SpotlightTarget id={traySpotlightId} scrollRef={scrollRef}>
@@ -258,12 +288,19 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
                   {selectedLens.name}
                 </Text>
                 <Text
+                  testID="lens-fit-summary"
+                  style={[st.previewScopeHint, { fontSize: scaleText(11.5, textScale) }]}
+                >
+                  {selectedFitSummary}
+                </Text>
+                <Text
                   style={[st.previewSummary, { fontSize: scaleText(11, textScale) }]}
-                  numberOfLines={2}
                 >
                   {selectedOwnerName
-                    ? `Currently on ${selectedOwnerName} — move to another weapon or remove anytime.`
-                    : `${selectedLens.summary} Tap a glowing belt weapon or choose below:`}
+                    ? `Currently on ${selectedOwnerName} — tap a highlighted weapon to move, or remove anytime.`
+                    : compatibleBeltWeapons.length > 0
+                      ? 'Tap a glowing belt weapon or choose below:'
+                      : selectedLens.compatibleHint}
                 </Text>
               </View>
               {selectedOwnerWeaponId && (
@@ -283,9 +320,38 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
               )}
             </View>
 
+            {ineligibleReason && (
+              <View
+                style={st.ineligibleCallout}
+                testID="lens-ineligible-note"
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+              >
+                <Icon name="lorc/light-bulb" size={14} color="#B45309" noShadow />
+                <Text style={[st.ineligibleText, { fontSize: scaleText(11.5, textScale) }]}>
+                  {ineligibleReason}
+                </Text>
+                {onDismissIneligibleNote && (
+                  <TouchableOpacity
+                    testID="lens-ineligible-dismiss"
+                    onPress={() => {
+                      sfx('click');
+                      onDismissIneligibleNote();
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss compatibility note"
+                    style={st.ineligibleDismiss}
+                  >
+                    <Text style={st.ineligibleDismissText}>✕</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
             {compatibleBeltWeapons.length === 0 ? (
               <Text style={[st.noFitNote, { fontSize: scaleText(11.5, textScale) }]}>
-                No equipped belt weapon fits {selectedLens.name} right now ({selectedLens.compatibleHint}).
+                No equipped belt weapon fits {selectedLens.name} right now ({selectedLens.compatibleHint.replace(/\.$/, '')}).
               </Text>
             ) : (
               <View style={st.targetList}>
@@ -527,10 +593,52 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: INK,
   },
+  previewScopeHint: {
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    fontWeight: '800',
+    color: '#0F766E',
+    flexShrink: 1,
+    minWidth: 0,
+  },
   previewSummary: {
     fontSize: 11,
+    lineHeight: 15,
     fontWeight: '600',
     color: '#57534E',
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  ineligibleCallout: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    minWidth: 0,
+  },
+  ineligibleText: {
+    flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  ineligibleDismiss: {
+    paddingHorizontal: 3,
+    paddingVertical: 1,
+    flexShrink: 0,
+  },
+  ineligibleDismissText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#92400E',
   },
   removeBtn: {
     backgroundColor: '#FEE2E2',

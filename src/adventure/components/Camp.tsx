@@ -185,6 +185,7 @@ const Camp: React.FC<Props> = ({
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
   const [armoryFocus, setArmoryFocus] = useState<string | null>(null);
   const [selectedLensId, setSelectedLensId] = useState<string | null>(null);
+  const [ineligibleLensWeaponId, setIneligibleLensWeaponId] = useState<string | null>(null);
   const [quickFilter, setQuickFilter] = useState<CampQuickFilter>('all');
   const [filterTab, setFilterTab] = useState<ArmoryFilterTab>('effects');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
@@ -343,8 +344,14 @@ const Camp: React.FC<Props> = ({
   }, [save]);
   const buildTheme = useMemo(() => deriveBuildTheme(charms, 0), [charms]);
 
+  const handleSelectLens = useCallback((lensId: string | null) => {
+    setSelectedLensId(lensId);
+    setIneligibleLensWeaponId(null);
+  }, []);
+
   const handleEquipSwapLens = useCallback(
     (lensId: string, weaponId: string) => {
+      setIneligibleLensWeaponId(null);
       if (onEquipSwapLens) onEquipSwapLens(lensId, weaponId);
       else onChange(equipSwapLens(save, lensId, weaponId));
     },
@@ -353,6 +360,7 @@ const Camp: React.FC<Props> = ({
 
   const handleUnequipSwapLens = useCallback(
     (lensId: string) => {
+      setIneligibleLensWeaponId(null);
       if (onUnequipSwapLens) onUnequipSwapLens(lensId);
       else onChange(unequipSwapLens(save, lensId));
     },
@@ -945,6 +953,9 @@ const Camp: React.FC<Props> = ({
                       const isSwapEligible = Boolean(
                         id && selectedLensId && isWeaponEligibleForLens(save, id, selectedLensId)
                       );
+                      const isSwapIneligible = Boolean(
+                        id && selectedLensId && !isSwapEligible
+                      );
                       const isFirstSwapSpotlightSlot = i === firstSwapEligibleSlotIdx;
                       const isSel = selectedSlot === i;
                       const ds = beltDrag.dragState;
@@ -953,15 +964,22 @@ const Camp: React.FC<Props> = ({
                           testID={`camp-slot-${i}`}
                           disabled={!w}
                           onPress={() => {
-                            if (id && selectedLensId && isWeaponEligibleForLens(save, id, selectedLensId)) {
-                              sfx('confirm');
-                              if (typeof band?.cue === 'function') band.cue('charged');
-                              handleEquipSwapLens(selectedLensId, id);
-                              setArmoryFocus(id);
-                              setSelectedLensId(null);
-                              if (isFirstSwapSpotlightSlot) {
-                                spotlight?.notifyTargetActivated('belt-slot:first-swap-eligible');
+                            if (id && selectedLensId) {
+                              if (isSwapEligible) {
+                                sfx('confirm');
+                                if (typeof band?.cue === 'function') band.cue('charged');
+                                handleEquipSwapLens(selectedLensId, id);
+                                setArmoryFocus(id);
+                                setSelectedLensId(null);
+                                setIneligibleLensWeaponId(null);
+                                if (isFirstSwapSpotlightSlot) {
+                                  spotlight?.notifyTargetActivated('belt-slot:first-swap-eligible');
+                                }
+                                return;
                               }
+                              sfx('back');
+                              setLockedSlotTip(null);
+                              setIneligibleLensWeaponId(id);
                               return;
                             }
                             setLockedSlotTip(null);
@@ -975,10 +993,18 @@ const Camp: React.FC<Props> = ({
                             w
                               ? isSwapEligible
                                 ? `Slot ${i + 1}: ${w.name}. Tap to socket selected Swap Lens`
-                                : `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder`
+                                : isSwapIneligible
+                                  ? `Slot ${i + 1}: ${w.name}, doesn't fit selected Swap Lens. Tap to see why`
+                                  : `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder`
                               : `Empty slot ${i + 1}`
                           }
-                          style={[st.slot, w && st.slotFilled, isSel && st.slotSelected, isSwapEligible && st.slotSwapEligible]}
+                          style={[
+                            st.slot,
+                            w && st.slotFilled,
+                            isSel && st.slotSelected,
+                            isSwapEligible && st.slotSwapEligible,
+                            isSwapIneligible && st.slotSwapIneligible,
+                          ]}
                         >
                           {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
                           {Boolean(id && equippedEvolutionOf(save, id)) && <View style={st.slotEvoDot}><Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow /></View>}
@@ -1044,10 +1070,12 @@ const Camp: React.FC<Props> = ({
                   save={save}
                   beltWeaponIds={charms}
                   selectedLensId={selectedLensId}
-                  onSelectLens={setSelectedLensId}
+                  onSelectLens={handleSelectLens}
                   onEquipLens={handleEquipSwapLens}
                   onUnequipLens={handleUnequipSwapLens}
                   onFocusWeapon={weaponId => setArmoryFocus(weaponId)}
+                  ineligibleWeaponId={ineligibleLensWeaponId}
+                  onDismissIneligibleNote={() => setIneligibleLensWeaponId(null)}
                   context="armory"
                   scrollRef={campScrollRef}
                 />
@@ -1653,6 +1681,7 @@ const st = StyleSheet.create({
   slotFilled: { borderColor: PAPER.kraftRim, borderStyle: 'solid', borderBottomWidth: 3, backgroundColor: PAPER.cream, ...PAPER_SHADOW.sm },
   slotSelected: { borderColor: PAPER.gold, borderWidth: 3, backgroundColor: '#FFF9E4' },
   slotSwapEligible: { borderColor: '#0F766E', borderWidth: 3, backgroundColor: '#CCFBF1' },
+  slotSwapIneligible: { opacity: 0.48 },
   slotLockedGhost: { backgroundColor: 'rgba(54, 41, 32, 0.45)', borderColor: PAPER.walnutBorder, gap: 1 },
   slotLockedGhostActive: { borderColor: PAPER.gold, backgroundColor: 'rgba(242, 199, 68, 0.2)' },
   slotLockedLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.kraftLight, letterSpacing: 0.2 },

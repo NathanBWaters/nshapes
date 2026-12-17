@@ -583,4 +583,75 @@ describe('SwapLensTray, Camp & LevelPreview Integration', () => {
     fireEvent.press(nudge);
     expect(view.getByTestId('lens-preview:cadence-3rd')).toBeTruthy();
   });
+
+  it('shows count/scope summary, inline warm compatibility reason on dimmed belt weapon tap (Camp & LevelPreview), and capitalized Piñata diff', () => {
+    const save = makeSwapSave({
+      armory: ['blast-powder', 'pinata', 'field-stone', 'magnet', 'rally-horn'],
+      charms: ['blast-powder', 'pinata', 'field-stone', 'magnet', 'rally-horn'],
+      unlockedSwapLenses: ['lens:cadence-3rd', 'lens:parry-trigger'],
+      equippedSwapLenses: {},
+    });
+
+    // 1) Camp: select Riposte Lens -> fits 3 of 5 belt weapons (blast-powder, pinata, rally-horn; not field-stone or magnet!)
+    const CampHarness = () => {
+      const [s, setS] = React.useState(save);
+      return wrap(
+        <Camp
+          save={s}
+          initialTab="armory"
+          onChange={setS}
+          onEquipSwapLens={(lId, wId) => setS(prev => equipSwapLens(prev, lId, wId))}
+          onUnequipSwapLens={lId => setS(prev => unequipSwapLens(prev, lId))}
+          onClose={jest.fn()}
+        />
+      );
+    };
+    const campView = render(<CampHarness />);
+    fireEvent.press(campView.getByTestId('lens-card:parry-trigger'));
+    const fitText = collectAllText(campView.getByTestId('lens-fit-summary')).join(' ');
+    expect(fitText).toContain('Trigger on every Parry (2× power)');
+    expect(fitText).toContain('Fits 3 of 5 belt weapons');
+
+    // Piñata BEFORE diff starts with capital "Each match has a 25% chance..."
+    const pinataCardText = collectAllText(campView.getByTestId('lens-target-parry-trigger-pinata')).join(' ');
+    expect(pinataCardText).toContain('Each match has a 25% chance to hang a Sticky Piñata card on the board.');
+
+    // Tapping dimmed passive weapon (slot 2 = field-stone) displays warm 1-sentence reason inline!
+    fireEvent.press(campView.getByTestId('camp-slot-2'));
+    const fieldNote = collectAllText(campView.getByTestId('lens-ineligible-note')).join(' ');
+    expect(fieldNote).toContain('Field Stone is a passive bonus with no match trigger to swap');
+
+    // Tapping dimmed trick weapon (slot 3 = magnet) updates the reason inline!
+    fireEvent.press(campView.getByTestId('camp-slot-3'));
+    const magnetNote = collectAllText(campView.getByTestId('lens-ineligible-note')).join(' ');
+    expect(magnetNote).toContain('Marker uses its own board trick instead of a random trigger');
+
+    // Dismissing clears the note
+    fireEvent.press(campView.getByTestId('lens-ineligible-dismiss'));
+    expect(campView.queryByTestId('lens-ineligible-note')).toBeNull();
+
+    // 2) LevelPreview: tapping dimmed belt slot 2 (field-stone) shows the same inline compatibility note!
+    const previewView = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('3-2')}
+          save={save}
+          initialTab="loadout"
+          onClose={jest.fn()}
+          onPlay={jest.fn()}
+          onSelectFighter={jest.fn()}
+          onSelectCharm={jest.fn()}
+          onShowMechanic={jest.fn()}
+        />
+      )
+    );
+    fireEvent.press(previewView.getByTestId('lens-card:parry-trigger'));
+    expect(collectAllText(previewView.getByTestId('lens-fit-summary')).join(' ')).toContain(
+      'Fits 3 of 5 belt weapons'
+    );
+    fireEvent.press(previewView.getByTestId('preview-slot-2'));
+    expect(collectAllText(previewView.getByTestId('lens-ineligible-note')).join(' ')).toContain(
+      'Field Stone is a passive bonus with no match trigger to swap'
+    );
+  });
 });

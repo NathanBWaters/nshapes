@@ -118,7 +118,7 @@ function buildSeededWorld3AdventureSave() {
     plays: Object.fromEntries(clearedLevels.map(id => [id, 1])),
     fighterLevels: {},
     unlockedFighters: ['Orange Tabby', 'Sly Fox'],
-    armory: ['blast-powder', 'prismatic-ray', 'mending-charm', 'magnet', 'rally-horn'],
+    armory: ['blast-powder', 'pinata', 'prismatic-ray', 'field-stone', 'rally-horn', 'mending-charm', 'magnet'],
     upgrades: {},
     weaponUpgrades: {},
     weaponTuning: {},
@@ -133,7 +133,7 @@ function buildSeededWorld3AdventureSave() {
     seenCoachMarks: ['swap_first_trigger'],
     selectedFighter: 'Orange Tabby',
     charm: 'blast-powder',
-    charms: ['blast-powder', 'prismatic-ray', 'mending-charm', 'magnet'],
+    charms: ['blast-powder', 'pinata', 'prismatic-ray', 'field-stone', 'rally-horn'],
     equippedEvolutions: {
       'blast-powder': 'blast-powder:cluster-charge',
       'prismatic-ray': 'prismatic-ray:sweep-beam',
@@ -345,10 +345,39 @@ test.describe('Weapon Swaps — Summit Swap Forge, Trophy Blueprints & Adventure
     await expect(tray).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('armory-lens-slot-counter')).toContainText('0/1');
 
-    // 1. Equip Cadence Lens onto Blast Powder
+    // 1. Select Cadence Lens -> verify scope count, capitalized Piñata BEFORE pill, fixed-cadence Rally Horn, and dimmed Field Stone inline compatibility hint!
     await page.getByTestId('lens-card:cadence-3rd').click();
     await expect(page.getByTestId('lens-preview:cadence-3rd')).toBeVisible();
-    await page.getByTestId('lens-tray-apply-cadence-3rd-blast-powder').click();
+    await expect(page.getByTestId('lens-fit-summary')).toContainText('Fits 4 of 5 belt weapons');
+    await expect(page.getByTestId('lens-target-cadence-3rd-pinata')).toContainText('Each match has a 25% chance');
+    await expect(page.getByTestId('lens-target-cadence-3rd-rally-horn')).toContainText('On every 4th match, fire a Rally blast.');
+
+    // Tap dimmed passive weapon (slot 3 = Field Stone) -> warm inline compatibility callout appears!
+    await page.getByTestId('camp-slot-3').click();
+    const ineligNote = page.getByTestId('lens-ineligible-note');
+    await expect(ineligNote).toBeVisible();
+    await expect(ineligNote).toContainText('Field Stone is a passive bonus with no match trigger to swap');
+    await page.waitForTimeout(300);
+    await assertAllTextVisible(page, 'Adventure Armory Swap Lens Tray Compatibility Hint (375x667)');
+    await maybeShot(page, 'adventure-lenses-compat-hint');
+
+    // Narrow 320x568 check with compatibility hint + Piñata diff open
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'Adventure Armory Swap Lens Tray Compatibility Hint (320x568)');
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.waitForTimeout(200);
+
+    // Scroll Piñata card cleanly into view and capture dedicated Piñata BEFORE pill shot
+    const pinataTarget = page.getByTestId('lens-target-cadence-3rd-pinata');
+    await pinataTarget.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }));
+    await page.waitForTimeout(250);
+    await maybeShot(page, 'adventure-lenses-pinata-diff');
+
+    // Equip Cadence Lens onto Blast Powder
+    const applyBlast = page.getByTestId('lens-tray-apply-cadence-3rd-blast-powder');
+    await applyBlast.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior }));
+    await applyBlast.click();
     await expect(page.getByTestId('armory-lens-slot-counter')).toContainText('1/1');
 
     await page.waitForTimeout(300);

@@ -378,7 +378,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 11951, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed three whole weapon types!' }],
     coinMultiplier: 2.3, difficulty: 3,
-    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['neat-freak'], swapLens: 'lens:marked-trigger' } },
+    rewards: { star1: { weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['neat-freak'], swapLens: 'lens:evo-quicken' } },
   },
   {
     id: '3-3', biome: 'canyon', name: 'Wave Squad', introduces: 'waves',
@@ -413,7 +413,7 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: {
       star1: { weapons: ['crystal-orb'] },
       star2: { weapons: ['web-weaver'] },
-      star3: { weapons: ['bingo-card'], swapLens: 'lens:bolt-trigger' },
+      star3: { weapons: ['bingo-card'], swapLens: 'lens:trait-orange' },
     },
     recommended: ['Axolotl'],
   },
@@ -492,7 +492,7 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Orbit-Vulture', alienSlug: 'orbit-vulture', hp: 12337, taunt: 'I can orbit forever… patching up my hull every ten ticks!' }],
     coinMultiplier: 3.6, difficulty: 4,
-    rewards: { star1: { weapons: ['bounty-poster'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['bowling-ball'], swapLens: 'lens:heal-trigger' } },
+    rewards: { star1: { weapons: ['bounty-poster'] }, star2: { weapons: ['fortunes-favor'] }, star3: { weapons: ['bowling-ball'], swapLens: 'lens:evo-parry-bridge' } },
   },
   {
     id: '4-4', biome: 'peaks', name: 'Glass Cannon', introduces: 'double_damage',
@@ -764,7 +764,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2 },
     foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 21397, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
     coinMultiplier: 4, difficulty: 5,
-    rewards: { star1: { weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'], swapLens: 'lens:evo-quicken' }, star3: { weapons: ['tar-pit'] } },
+    rewards: { star1: { weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'], swapLens: 'lens:marked-trigger' }, star3: { weapons: ['tar-pit'] } },
     recommended: ['Emperor Penguin'],
   },
   {
@@ -791,7 +791,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 2 },
     foes: [{ enemy: 'Ink-Nebula', alienSlug: 'ink-nebula', hp: 16850, taunt: 'Down in my space-ink cloud, cards flip dark and shuffle on beat!' }],
     coinMultiplier: 4.2, difficulty: 5,
-    rewards: { star1: { weapons: ['fog-lantern'] }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['amplifier-coil'], swapLens: 'lens:trait-orange' } },
+    rewards: { star1: { weapons: ['fog-lantern'] }, star2: { weapons: ['catalyst-prism'] }, star3: { weapons: ['amplifier-coil'], swapLens: 'lens:bolt-trigger' } },
     recommended: ['Corgi', 'Axolotl'],
   },
   // World 4
@@ -818,7 +818,7 @@ const BRANCHES: LevelInput[] = [
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Monolith-Brain', alienSlug: 'monolith-brain', hp: 12255, taunt: 'Two triple-armored shields! Zero weaknesses! Up-Up-Down-Down-SLAM!' }],
     coinMultiplier: 5, difficulty: 5,
-    rewards: { star1: { weapons: ['hot-potato', 'wild-card'] }, star2: { weapons: ['glass-sword'] }, star3: { weapons: ['tar-pit'], swapLens: 'lens:evo-parry-bridge' } },
+    rewards: { star1: { weapons: ['hot-potato', 'wild-card'] }, star2: { weapons: ['glass-sword'] }, star3: { weapons: ['tar-pit'], swapLens: 'lens:heal-trigger' } },
     recommended: ['Panda', 'Sly Fox'],
   },
   {

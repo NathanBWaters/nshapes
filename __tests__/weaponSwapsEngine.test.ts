@@ -52,6 +52,7 @@ import {
   appliedSwapFromLens,
   applySwapsToWeapon,
   buildWeaponSwapDiff,
+  explainSwapIneligibility,
   getSwapLens,
   getWeaponSwapDef,
   isSwapSpecEligibleForWeapon,
@@ -1133,5 +1134,273 @@ describe('Weapon Swaps — Progression, Persistence, Mutual Exclusion & Migratio
       activeBlueprintId: bp.id,
     };
     expect(getFeaturesForLevel(getLevel('1-3'), preW3Save).has('swaps')).toBe(true);
+  });
+});
+
+describe('Weapon Swaps — Fixed-Cadence Trigger Swaps, Compatibility Hints & Diff Casing', () => {
+  it('enables base_trigger Lenses on all 5 fixed-cadence weapons with 1x/1.5x/2x scaling and rejects native no-ops', () => {
+    const cadenceLens = getSwapLens('lens:cadence-3rd')!;
+    const targetLens = getSwapLens('lens:marked-trigger')!;
+    const riposteLens = getSwapLens('lens:parry-trigger')!;
+    const bloodOathLens = getSwapLens('lens:hurt-trigger')!;
+    const rainbowSwap = getWeaponSwapDef('swap:trigger:rainbow')!;
+
+    for (const wId of FIXED_CADENCE_DONOR_IDS) {
+      expect(isSwapSpecEligibleForWeapon(wId, cadenceLens.payload)).toBe(true);
+      expect(isSwapSpecEligibleForWeapon(wId, targetLens.payload)).toBe(true);
+      expect(isSwapSpecEligibleForWeapon(wId, riposteLens.payload)).toBe(true);
+    }
+
+    // Native identical triggers are rejected cleanly
+    expect(isSwapSpecEligibleForWeapon('revenge-linker', bloodOathLens.payload)).toBe(false);
+    expect(isSwapSpecEligibleForWeapon('catalyst-prism', rainbowSwap.payload)).toBe(false);
+
+    // Effect scaling across 1x / 1.5x / 2x on Rally Horn, War Drum, Clarity Lens, Catalyst Prism & Revenge Linker
+    const rally15 = getSwappedArmoryWeapon('rally-horn', undefined, undefined, [
+      appliedSwapFromLens(targetLens, 'rally-horn'),
+    ]) as AdventureWeapon;
+    const rally20 = getSwappedArmoryWeapon('rally-horn', undefined, undefined, [
+      appliedSwapFromLens(riposteLens, 'rally-horn'),
+    ]) as AdventureWeapon;
+    expect(rally15.rules?.[1]?.effects[0]).toEqual({ do: 'damage', amount: 27 });
+    expect(rally20.rules?.[1]?.effects[0]).toEqual({ do: 'damage', amount: 36 });
+
+    const drum20 = getSwappedArmoryWeapon('war-drum', undefined, undefined, [
+      appliedSwapFromLens(riposteLens, 'war-drum'),
+    ]) as AdventureWeapon;
+    expect(drum20.rules?.[0]?.trigger).toEqual({ on: 'parry' });
+    expect(drum20.rules?.[0]?.effects).toEqual([
+      { do: 'empowerBoard', amount: 4 },
+      { do: 'damage', amount: 28 },
+    ]);
+
+    const clarity20 = getSwappedArmoryWeapon('clarity-lens', undefined, undefined, [
+      appliedSwapFromLens(riposteLens, 'clarity-lens'),
+    ]) as AdventureWeapon;
+    expect(clarity20.rules?.[0]?.effects).toEqual([
+      { do: 'simplify', ms: 20000 },
+      { do: 'empowerBoard', amount: 32 },
+    ]);
+
+    const prism20 = getSwappedArmoryWeapon('catalyst-prism', undefined, undefined, [
+      appliedSwapFromLens(riposteLens, 'catalyst-prism'),
+    ]) as AdventureWeapon;
+    expect(prism20.rules?.[0]?.effects).toEqual([
+      { do: 'damage', amount: 8 },
+      { do: 'convert', to: 'holo', count: 2 },
+      { do: 'ascendEvolution', target: 'all', amount: 2 },
+    ]);
+
+    const revenge20 = getSwappedArmoryWeapon('revenge-linker', undefined, undefined, [
+      appliedSwapFromLens(riposteLens, 'revenge-linker'),
+    ]) as AdventureWeapon;
+    expect(revenge20.rules?.[2]?.trigger).toEqual({ on: 'parry' });
+    expect(revenge20.rules?.[2]?.effects).toEqual([
+      { do: 'damage', amount: 40 },
+      { do: 'explode', area: { shape: 'random', count: 2 } },
+      { do: 'link', count: 2 },
+    ]);
+  });
+
+  it('runs fixed-cadence weapons with swapped Trigger Lenses live through createRun + runReducer', () => {
+    const cadenceLens = getSwapLens('lens:cadence-3rd')!;
+    const riposteLens = getSwapLens('lens:parry-trigger')!;
+    const parryFoeLevel = testLevel({
+      foes: [
+        {
+          name: 'Sparring Bot',
+          hp: 2000,
+          parry: {
+            attackName: 'Swipe',
+            icon: 'lorc/claw-slashes',
+            counter: { kind: 'any' },
+            cooldownMs: 1000,
+            windupMs: 4000,
+            perfectWindowMs: 1000,
+            penalty: 'heart',
+          },
+        },
+      ],
+    });
+
+    // 1) Rally Horn + Riposte Lens fires 2x Rally blast on Parry (and preserves Bolt Rally hook)
+    const rallySave = testSave({
+      armory: ['rally-horn'],
+      charms: ['rally-horn'],
+      swapsUnlocked: true,
+      unlockedSwapLenses: ['lens:parry-trigger'],
+      equippedSwapLenses: { 'lens:parry-trigger': { weaponId: 'rally-horn' } },
+    });
+    let rallyRun = createRun(parryFoeLevel, rallySave, { seed: 31, features: new Set(SWAP_FEATURES) });
+    rallyRun = playSet(rallyRun); // Match 1 (wave opener)
+    rallyRun = runReducer(rallyRun, { type: 'DEV_TRIGGER_PARRY', window: 'windup', counter: { kind: 'any' } });
+    rallyRun = playSet(rallyRun); // Match 2 triggers Parry -> swapped Rally rule fires!
+    expect(rallyRun.events.some(e => e.source?.includes('rally-horn#1#swap'))).toBe(true);
+
+    // 2) War Drum + Cadence Lens fires on every 3rd match (even without 3 sets within 14s)
+    const drumSave = testSave({
+      armory: ['war-drum'],
+      charms: ['war-drum'],
+      swapsUnlocked: true,
+      unlockedSwapLenses: ['lens:cadence-3rd'],
+      equippedSwapLenses: { 'lens:cadence-3rd': { weaponId: 'war-drum' } },
+    });
+    let drumRun = createRun(testLevel({ foes: [{ name: 'Tank', hp: 2000 }] }), drumSave, {
+      seed: 32,
+      features: new Set(SWAP_FEATURES),
+    });
+    drumRun = playSet(drumRun);
+    drumRun = runReducer(drumRun, { type: 'TICK', ms: 20000 });
+    drumRun = playSet(drumRun);
+    drumRun = runReducer(drumRun, { type: 'TICK', ms: 20000 });
+    drumRun = playSet(drumRun); // 3rd match, 40s elapsed -> still fires via Cadence Lens!
+    expect(drumRun.events.some(e => e.source?.includes('war-drum#0#swap'))).toBe(true);
+
+    // 3) Clarity Lens + Cadence Lens simplifies on match 3 instead of match 5
+    const claritySave = testSave({
+      armory: ['clarity-lens'],
+      charms: ['clarity-lens'],
+      swapsUnlocked: true,
+      unlockedSwapLenses: ['lens:cadence-3rd'],
+      equippedSwapLenses: { 'lens:cadence-3rd': { weaponId: 'clarity-lens' } },
+    });
+    let clarityRun = createRun(testLevel({ foes: [{ name: 'Tank', hp: 2000 }] }), claritySave, {
+      seed: 33,
+      features: new Set(SWAP_FEATURES),
+    });
+    clarityRun = playSet(clarityRun);
+    clarityRun = playSet(clarityRun);
+    expect(clarityRun.events.some(e => e.source?.includes('clarity-lens#0#swap'))).toBe(false);
+    clarityRun = playSet(clarityRun);
+    expect(clarityRun.events.some(e => e.source?.includes('clarity-lens#0#swap'))).toBe(true);
+
+    // 4) Catalyst Prism + Cadence Lens triggers on match 3 without needing a Rainbow Match
+    const prismSave = testSave({
+      armory: ['catalyst-prism'],
+      charms: ['catalyst-prism'],
+      swapsUnlocked: true,
+      unlockedSwapLenses: ['lens:cadence-3rd'],
+      equippedSwapLenses: { 'lens:cadence-3rd': { weaponId: 'catalyst-prism' } },
+    });
+    let prismRun = createRun(testLevel({ foes: [{ name: 'Tank', hp: 2000 }] }), prismSave, {
+      seed: 34,
+      features: new Set(SWAP_FEATURES),
+    });
+    prismRun = playSet(prismRun);
+    prismRun = playSet(prismRun);
+    prismRun = playSet(prismRun);
+    expect(prismRun.events.some(e => e.source?.includes('catalyst-prism#0#swap'))).toBe(true);
+
+    // 5) Revenge Linker + Riposte Lens triggers swapped Revenge rule on Parry without losing a heart
+    const revengeSave = testSave({
+      armory: ['revenge-linker'],
+      charms: ['revenge-linker'],
+      swapsUnlocked: true,
+      unlockedSwapLenses: ['lens:parry-trigger'],
+      equippedSwapLenses: { 'lens:parry-trigger': { weaponId: 'revenge-linker' } },
+    });
+    let revengeRun = createRun(parryFoeLevel, revengeSave, { seed: 35, features: new Set(SWAP_FEATURES) });
+    revengeRun = runReducer(revengeRun, { type: 'DEV_TRIGGER_PARRY', window: 'windup', counter: { kind: 'any' } });
+    revengeRun = playSet(revengeRun);
+    expect(revengeRun.events.some(e => e.source?.includes('revenge-linker#2#swap'))).toBe(true);
+    expect(buildWeaponSwapDiff('rally-horn', appliedSwapFromLens(cadenceLens, 'rally-horn')).beforeText).toBe(
+      'On every 4th match, fire a Rally blast.'
+    );
+    expect(buildWeaponSwapDiff('revenge-linker', appliedSwapFromLens(riposteLens, 'revenge-linker')).beforeText).toBe(
+      'Whenever you lose a heart, blast a card and link 2 cards.'
+    );
+  });
+
+  it('produces properly capitalized, grammatical, Mom-readable Before & After diffs across EVERY eligible weapon × EVERY Swap Lens (including Piñata)', () => {
+    const BANNED_JARGON =
+      /\b(compound|compounding|perm|mult|dmg|evo|diff-shape|diffCount|Same-#|Overheal|Overhealing|Trio|points)\b|\/Max♥|\/Overheal|\/card over 12|\(Ascend:|Charged Card|1\/turn/i;
+
+    // Specific Piñata regression check (previously started with lowercase "each match has a ...")
+    const pinataDiff = buildWeaponSwapDiff(
+      'pinata',
+      appliedSwapFromLens(getSwapLens('lens:cadence-3rd')!, 'pinata')
+    );
+    expect(pinataDiff.beforePhrase).toBe('Each match has a 25% chance');
+    expect(pinataDiff.beforeText).toBe('Each match has a 25% chance to hang a Sticky Piñata card on the board.');
+    expect(pinataDiff.afterText).toBe('On every 3rd match, hang a Sticky Piñata card on the board.');
+
+    let checked = 0;
+    for (const wId of ALL_ARMORY_WEAPON_IDS) {
+      const evos = [...WEAPON_EVOLUTION_MAP.values()].filter(e => e.weaponId === wId);
+      const evoIds: (string | undefined)[] = evos.length > 0 ? evos.map(e => e.id) : [undefined];
+      for (const evoId of evoIds) {
+        for (const lens of SWAP_LENSES) {
+          if (!isSwapSpecEligibleForWeapon(wId, lens.payload, { evoId })) continue;
+          const diff = buildWeaponSwapDiff(wId, appliedSwapFromLens(lens, wId, evoId), { evoId });
+          checked++;
+          expect(diff.beforeText.length).toBeGreaterThan(0);
+          expect(diff.afterText.length).toBeGreaterThan(0);
+          expect(/^[a-z]/.test(diff.beforeText)).toBe(false);
+          expect(/^[a-z]/.test(diff.afterText)).toBe(false);
+          if (!diff.prefixText) {
+            expect(/^[a-z]/.test(diff.beforePhrase)).toBe(false);
+            expect(/^[a-z]/.test(diff.afterPhrase)).toBe(false);
+          }
+          expect(diff.beforeText).not.toMatch(/\b(Every \d+(?:st|nd|rd|th) match|within \d+s|Rainbow Matches|Losing a heart) to /i);
+          expect(diff.beforeText.replace(/\{evo\}/g, '')).not.toMatch(BANNED_JARGON);
+          expect(diff.afterText.replace(/\{evo\}/g, '')).not.toMatch(BANNED_JARGON);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(300);
+  });
+
+  it('explainSwapIneligibility returns warm, 1-sentence Mom-readable explanations for every ineligible weapon × Lens pair', () => {
+    const cadence = getSwapLens('lens:cadence-3rd')!;
+    const vital = getSwapLens('lens:heal-trigger')!;
+    const bloodOath = getSwapLens('lens:hurt-trigger')!;
+    const quicken = getSwapLens('lens:evo-quicken')!;
+    const emberHue = getSwapLens('lens:trait-orange')!;
+
+    // Eligible returns empty string
+    expect(explainSwapIneligibility('blast-powder', cadence.payload)).toBe('');
+    expect(explainSwapIneligibility('rally-horn', cadence.payload)).toBe('');
+
+    // Specific categories
+    expect(explainSwapIneligibility('understudy', cadence.payload)).toBe(
+      "Understudy copies your left weapon, so it can't hold its own Lens."
+    );
+    expect(explainSwapIneligibility('field-stone', cadence.payload)).toContain(
+      'passive bonus with no match trigger to swap'
+    );
+    expect(explainSwapIneligibility('web-weaver', cadence.payload)).toContain(
+      'passive bonus with no match trigger to swap'
+    );
+    expect(explainSwapIneligibility('chrono-shard', cadence.payload)).toContain(
+      'passive bonus with no match trigger to swap'
+    );
+    expect(explainSwapIneligibility('magnet', cadence.payload)).toContain(
+      'uses its own board trick instead of a random trigger'
+    );
+    expect(explainSwapIneligibility('greedy-chest', cadence.payload)).toContain(
+      'uses its own board trick instead of a random trigger'
+    );
+    expect(explainSwapIneligibility('mending-charm', vital.payload)).toContain('already heals');
+    expect(explainSwapIneligibility('revenge-linker', bloodOath.payload)).toContain('already uses that exact trigger');
+    expect(explainSwapIneligibility('field-stone', quicken.payload)).toContain('needs an equipped evolution');
+    expect(
+      explainSwapIneligibility('field-stone', emberHue.payload, { evoId: 'field-stone:fertile-expanse' })
+    ).toContain("doesn't use that color, shape, or goal");
+
+    // Exhaustive check: EVERY ineligible (weapon, lens) pair yields a non-empty, capitalized, jargon-free 1-sentence reason
+    const BANNED_JARGON = /\b(compound|compounding|perm|mult|dmg|evo|diff-shape|diffCount|Same-#|Overheal|Trio|points)\b/i;
+    let explainedCount = 0;
+    for (const wId of ALL_ARMORY_WEAPON_IDS) {
+      const firstEvoId = [...WEAPON_EVOLUTION_MAP.values()].find(e => e.weaponId === wId)?.id;
+      for (const lens of SWAP_LENSES) {
+        if (isSwapSpecEligibleForWeapon(wId, lens.payload, { evoId: firstEvoId })) continue;
+        const msg = explainSwapIneligibility(wId, lens.payload, { evoId: firstEvoId });
+        explainedCount++;
+        expect(msg.length).toBeGreaterThan(20);
+        expect(/^[A-Z]/.test(msg)).toBe(true);
+        expect(msg).not.toMatch(BANNED_JARGON);
+      }
+    }
+    expect(explainedCount).toBeGreaterThan(250);
   });
 });

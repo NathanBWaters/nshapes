@@ -35,6 +35,7 @@ import {
 } from '../data/weaponEvolutions';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { armoryBaseWeapon } from '../data/armory';
+import { weaponGuide } from '../data/weaponGuide';
 import { BASE_BUILD, buildWeapon } from '../data/weaponStats';
 import {
   FIXED_CADENCE_DONORS,
@@ -377,6 +378,43 @@ const scaleRuleProcEffects = (
     const bounty = e.bounty ?? 14;
     if (powerScale >= 2) return { ...e, count: Math.max(2, (e.count ?? 1) * 2), bounty };
     if (powerScale >= 1.5) return { ...e, bounty: Math.round(bounty * 1.5) };
+    return { ...e };
+  });
+};
+
+const scaleCadenceEffects = (
+  originalEffects: readonly Effect[],
+  powerScale: 1 | 1.5 | 2
+): Effect[] => {
+  if (powerScale === 1) return originalEffects.map(e => ({ ...e }));
+  return originalEffects.map(e => {
+    if (e.do === 'damage') {
+      return { ...e, amount: Math.max(1, Math.round(e.amount * powerScale)) };
+    }
+    if (e.do === 'empowerBoard') {
+      return { ...e, amount: Math.max(1, Math.round(e.amount * powerScale)) };
+    }
+    if (e.do === 'simplify') {
+      return { ...e, ms: Math.max(1000, Math.round(e.ms * powerScale)) };
+    }
+    if (e.do === 'convert') {
+      return {
+        ...e,
+        count: powerScale >= 2 ? Math.max(2, Math.round(e.count * 2)) : e.count,
+      };
+    }
+    if (e.do === 'ascendEvolution') {
+      return { ...e, amount: Math.max(1, Math.round((e.amount ?? 1) * powerScale)) };
+    }
+    if (e.do === 'explode' && e.area.shape === 'random') {
+      return {
+        ...e,
+        area: { ...e.area, count: Math.max(1, Math.round(e.area.count * powerScale)) },
+      };
+    }
+    if (e.do === 'link') {
+      return { ...e, count: Math.max(1, Math.round(e.count * powerScale)) };
+    }
     return { ...e };
   });
 };
@@ -962,15 +1000,22 @@ export const applySwapsToWeapon = (
         }
       } else if (cadenceDonor && next.rules?.[cadenceDonor.donorRuleIndex]) {
         const orig = next.rules[cadenceDonor.donorRuleIndex];
+        if (!spec.when?.length && triggersEqual(orig.trigger, spec.trigger)) {
+          continue;
+        }
+        const scaledEffects = scaleCadenceEffects(orig.effects, spec.powerScale);
         const patched = markSwappedRule({
           ...orig,
           trigger: spec.trigger,
           when: spec.when && spec.when.length > 0 ? [...spec.when] : undefined,
+          effects: scaledEffects,
           maxPerTurn: spec.maxPerTurn ?? 2,
         });
         next.rules = next.rules.map((r, i) => (i === cadenceDonor.donorRuleIndex ? patched : r));
-        next.description = `${spec.leadIn} ${cadenceDonor.payoffSummary}.`;
-        next.shortDescription = `${spec.phrase}: ${cadenceDonor.payoffSummary}`;
+        const badge = powerBadgeForScalePct(spec.powerScalePct);
+        const powerSuffix = badge && badge !== 'Guaranteed' ? ` (${badge})` : '';
+        next.description = `${spec.leadIn} ${cadenceDonor.payoffSummary}${powerSuffix}.`;
+        next.shortDescription = `${spec.phrase}: ${cadenceDonor.payoffSummary}${powerSuffix}`;
         mutated = true;
       }
     } else if (payload.slot === 'trait' && payload.scope !== 'evo_only') {
@@ -1225,21 +1270,42 @@ const splitCommonAffixes = (
   return { prefixText, beforePhrase, afterPhrase, suffixText };
 };
 
+const ordinal = (n: number): string => {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+};
+
 const extractWeaponTriggerPhrase = (
   weapon: Weapon,
   procSpec: SlotAProcWeaponSpec | undefined,
   cadenceDonor: FixedCadenceDonorSpec | undefined
 ): string => {
+  if (cadenceDonor && !procSpec) {
+    const liveRule = (weapon as AdventureWeapon).rules?.[cadenceDonor.donorRuleIndex];
+    if (liveRule?.trigger.on === 'everyNthSet') {
+      return `On every ${ordinal(liveRule.trigger.n)} match,`;
+    }
+    if (liveRule?.trigger.on === 'setsWithin') {
+      const secs = Math.round((liveRule.trigger.withinMs / 1000) * 10) / 10;
+      return `After ${liveRule.trigger.count} matches within ${secs}s,`;
+    }
+    return cap(cadenceDonor.beforeTriggerPhrase);
+  }
   const desc = weapon.description;
   const traitPctMatch = /(All-(?:Circle|Triangle|Bolt|Orange|Blue|Pink) matches have an? \d+% chance)/i.exec(desc);
-  if (traitPctMatch) return traitPctMatch[1];
+  if (traitPctMatch) return cap(traitPctMatch[1]);
   if (procSpec?.chanceStat) {
     const pct = Math.round(Number((weapon.effects as Record<string, unknown>)[procSpec.chanceStat] ?? 0));
     if (pct > 0) return `${pct}% chance per match`;
   }
   const pctMatch = /(?:Each match has an? \d+% chance|\d+% (?:blast )?chance per match)/i.exec(desc);
-  if (pctMatch) return pctMatch[0];
-  if (cadenceDonor) return cadenceDonor.beforeTriggerPhrase;
+  if (pctMatch) return cap(pctMatch[0]);
   return 'Chance per match';
 };
 
@@ -1286,10 +1352,13 @@ const buildSingleDiff = (
     const spec = payload.spec;
     const procSpec = SLOT_A_PROC_SPECS[weaponId];
     const cadenceDonor = FIXED_CADENCE_DONORS[weaponId];
-    const beforeTrigger = baseWeapon
-      ? extractWeaponTriggerPhrase(baseWeapon, procSpec, cadenceDonor)
-      : 'Chance per match';
-    const afterLeadIn = applyColorblindTokens(spec.leadIn, colorblind);
+    const isCadenceLeadIn = Boolean(!procSpec && cadenceDonor);
+    const beforeTrigger = cap(
+      baseWeapon
+        ? extractWeaponTriggerPhrase(baseWeapon, procSpec, cadenceDonor)
+        : 'Chance per match'
+    );
+    const afterLeadIn = cap(applyColorblindTokens(spec.leadIn, colorblind));
     const payoff = procSpec?.payoffSummary ?? cadenceDonor?.payoffSummary ?? 'trigger this weapon';
     const powerBadge = powerBadgeForScalePct(spec.powerScalePct);
     const suffixPower = powerBadge && powerBadge !== 'Guaranteed' ? ` (${powerBadge})` : '';
@@ -1297,7 +1366,9 @@ const buildSingleDiff = (
     const beforePhrase = beforeTrigger;
     const afterPhrase = afterLeadIn;
     const suffixText = ` ${payoff}${suffixPower}.`;
-    const beforeText = `${beforeTrigger} to ${payoff}.`;
+    const beforeText = isCadenceLeadIn
+      ? `${beforeTrigger} ${payoff}.`
+      : `${beforeTrigger} to ${payoff}.`;
     const afterText = `${afterLeadIn} ${payoff}${suffixPower}.`;
     return {
       slot: swap.slot,
@@ -1476,6 +1547,29 @@ const buildSingleDiff = (
   };
 };
 
+const normalizeDiffCasing = (vm: WeaponSwapDiffVM): WeaponSwapDiffVM => {
+  const beforeText = cap(vm.beforeText);
+  const afterText = cap(vm.afterText);
+  const beforePhrase = !vm.prefixText ? cap(vm.beforePhrase) : vm.beforePhrase;
+  const afterPhrase = !vm.prefixText ? cap(vm.afterPhrase) : vm.afterPhrase;
+  if (
+    beforeText === vm.beforeText &&
+    afterText === vm.afterText &&
+    beforePhrase === vm.beforePhrase &&
+    afterPhrase === vm.afterPhrase
+  ) {
+    return vm;
+  }
+  return {
+    ...vm,
+    beforeText,
+    afterText,
+    beforePhrase,
+    afterPhrase,
+    segments: buildSegments(vm.prefixText, beforePhrase, afterPhrase, vm.suffixText),
+  };
+};
+
 export function buildWeaponSwapDiff(
   weaponId: string,
   swap: AppliedWeaponSwap,
@@ -1493,7 +1587,7 @@ export function buildWeaponSwapDiff(
 ): WeaponSwapDiffVM | null {
   if (!swaps) return null;
   if (!Array.isArray(swaps) && 'payload' in swaps && 'weaponId' in swaps) {
-    return buildSingleDiff(weaponId, swaps as AppliedWeaponSwap, opts);
+    return normalizeDiffCasing(buildSingleDiff(weaponId, swaps as AppliedWeaponSwap, opts));
   }
   const list = swapsForWeapon(
     swaps as readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>,
@@ -1501,7 +1595,7 @@ export function buildWeaponSwapDiff(
   );
   if (list.length === 0) return null;
   // Most recently applied swap for this weapon drives the primary diff view
-  return buildSingleDiff(weaponId, list[list.length - 1], opts);
+  return normalizeDiffCasing(buildSingleDiff(weaponId, list[list.length - 1], opts));
 }
 
 /** Alias aligned with Starfall Summit / UI architecture specs. */
@@ -1543,15 +1637,21 @@ export const isSwapSpecEligibleForWeapon = (
 
   if (payload.slot === 'base_trigger') {
     const procSpec = SLOT_A_PROC_SPECS[weaponId];
-    const cadenceDonor = opts?.allowCadenceDonors ? FIXED_CADENCE_DONORS[weaponId] : undefined;
+    const cadenceDonor = opts?.allowCadenceDonors === false ? undefined : FIXED_CADENCE_DONORS[weaponId];
     if (!procSpec && !cadenceDonor) return false;
     if (procSpec?.procKind && payload.spec.forbidsProcKinds?.includes(procSpec.procKind)) {
       return false;
     }
     if (weaponId === 'blast-powder' && payload.spec.id === 'trigger:all-circles') return false;
     if (weaponId === 'flint-spark' && payload.spec.id === 'trigger:all-orange') return false;
-    if (cadenceDonor && triggersEqual(cadenceDonor.donatedSpec.trigger, payload.spec.trigger) && !payload.spec.when?.length) {
-      return false;
+    if (cadenceDonor && !payload.spec.when?.length) {
+      const liveRule = baseWeapon.rules?.[cadenceDonor.donorRuleIndex];
+      if (
+        triggersEqual(cadenceDonor.donatedSpec.trigger, payload.spec.trigger) ||
+        (liveRule && triggersEqual(liveRule.trigger, payload.spec.trigger))
+      ) {
+        return false;
+      }
     }
     // Reject duplicate identical trigger already applied to this weapon
     const existingTrigger = existing.find(s => s.payload.slot === 'base_trigger');
@@ -1601,6 +1701,148 @@ export const isSwapSpecEligibleForWeapon = (
   }
 
   return false;
+};
+
+const PASSIVE_BONUS_WEAPON_IDS = new Set([
+  'field-stone',
+  'crystal-orb',
+  'chrono-shard',
+  'web-weaver',
+  'echo-chamber',
+  'life-link',
+  'fortunes-blessing',
+  'rainbow-charm',
+  'encore-mask',
+  'falling-tiles',
+  'neat-freak',
+  'keystone-crown',
+  'devils-bargain',
+]);
+
+export interface ExplainSwapIneligibilityOptions {
+  evoId?: string;
+  builds?: WeaponBuilds;
+  existingSwaps?: readonly AppliedWeaponSwap[] | Readonly<Record<string, AppliedWeaponSwap>>;
+  allowCadenceDonors?: boolean;
+  colorblind?: boolean;
+}
+
+/**
+ * Pure helper returning a warm, 1-sentence, 70-year-old-Mom-readable explanation of
+ * WHY `weaponId` cannot take `payload` (or `''` when the weapon IS eligible).
+ */
+export const explainSwapIneligibility = (
+  weaponId: string,
+  payload: WeaponSwapSpec,
+  opts?: ExplainSwapIneligibilityOptions
+): string => {
+  if (isSwapSpecEligibleForWeapon(weaponId, payload, opts)) return '';
+
+  if (weaponId === UNDERSTUDY_ID) {
+    return "Understudy copies your left weapon, so it can't hold its own Lens.";
+  }
+
+  const baseWeapon = unswappedWeapon(weaponId, opts?.builds) as AdventureWeapon | undefined;
+  const name = baseWeapon?.name ?? armoryBaseWeapon(weaponId)?.name ?? weaponId;
+  if (!baseWeapon) {
+    return `${name} can't hold this Lens right now.`;
+  }
+  const colorblind = Boolean(opts?.colorblind);
+  const existing = swapsForWeapon(opts?.existingSwaps, weaponId);
+
+  if (payload.slot === 'base_trigger') {
+    const procSpec = SLOT_A_PROC_SPECS[weaponId];
+    const cadenceDonor =
+      opts?.allowCadenceDonors === false ? undefined : FIXED_CADENCE_DONORS[weaponId];
+
+    if (procSpec || cadenceDonor) {
+      if (procSpec?.procKind && payload.spec.forbidsProcKinds?.includes(procSpec.procKind)) {
+        if (procSpec.procKind === 'heal') {
+          return `${name} already heals on its own, so a Heal trigger would loop — try a different Lens!`;
+        }
+        if (procSpec.procKind === 'echo') {
+          return `${name} already creates Echo Matches, so an Echo trigger would loop — try a different Lens!`;
+        }
+        return `${name} can't trigger off its own effect — try a different Lens!`;
+      }
+      if (weaponId === 'blast-powder' && payload.spec.id === 'trigger:all-circles') {
+        return `${name} already triggers on all-Circle matches — try a different Lens!`;
+      }
+      if (weaponId === 'flint-spark' && payload.spec.id === 'trigger:all-orange') {
+        return `${name} already triggers on all-Orange matches — try a different Lens!`;
+      }
+      if (cadenceDonor && !payload.spec.when?.length) {
+        const liveRule = baseWeapon.rules?.[cadenceDonor.donorRuleIndex];
+        if (
+          triggersEqual(cadenceDonor.donatedSpec.trigger, payload.spec.trigger) ||
+          (liveRule && triggersEqual(liveRule.trigger, payload.spec.trigger))
+        ) {
+          return `${name} already uses that exact trigger — try a different Lens!`;
+        }
+      }
+      const existingTrigger = existing.find(s => s.payload.slot === 'base_trigger');
+      if (
+        existingTrigger &&
+        existingTrigger.payload.slot === 'base_trigger' &&
+        existingTrigger.payload.spec.id === payload.spec.id
+      ) {
+        return `${name} already has that trigger swapped onto it — pick another weapon or Lens!`;
+      }
+    }
+
+    const guideKind = weaponGuide(weaponId).kind;
+    if (
+      PASSIVE_BONUS_WEAPON_IDS.has(weaponId) ||
+      guideKind === 'always' ||
+      guideKind === 'reaction'
+    ) {
+      return `${name} is a passive bonus with no match trigger to swap — try an Evolution or Trait Lens!`;
+    }
+    return `${name} uses its own board trick instead of a random trigger — try an Evolution or Trait Lens!`;
+  }
+
+  if (payload.slot === 'evo_condition') {
+    const targetEvoId = opts?.evoId ?? payload.evoId;
+    if (!targetEvoId) {
+      return `${name} needs an equipped evolution first — pick an evolution on its card to use this Lens!`;
+    }
+    const baseEvo = resolveWeaponEvolution(targetEvoId, existing) ?? getWeaponEvolution(targetEvoId);
+    if (!baseEvo || baseEvo.weaponId !== weaponId) {
+      return `${name} needs an equipped evolution first — pick an evolution on its card to use this Lens!`;
+    }
+    if (payload.mode === 'reduce_target') {
+      return `${name}'s equipped evolution goal is already as short as it can get — try switching evolutions or picking another weapon.`;
+    }
+    return `${name}'s equipped evolution already uses that unlock goal — try switching evolutions or picking another weapon.`;
+  }
+
+  if (payload.slot === 'trait') {
+    const targetEvoId = opts?.evoId;
+    const baseEvo = targetEvoId
+      ? resolveWeaponEvolution(targetEvoId, existing) ?? getWeaponEvolution(targetEvoId)
+      : undefined;
+    const wRefs = referencedTraitsOfRules(baseWeapon.rules, baseWeapon.modifiers);
+    const eRefs = baseEvo ? referencedTraitsOfEvo(baseEvo) : { colors: [], shapes: [], numbers: [] };
+    const allColors = [...wRefs.colors, ...eRefs.colors];
+    const allShapes = [...wRefs.shapes, ...eRefs.shapes];
+    const allNumbers = [...wRefs.numbers, ...eRefs.numbers];
+
+    if (payload.trait.axis === 'color' && allColors.includes(payload.trait.to)) {
+      return `${name} already uses ${colorLabel(payload.trait.to, colorblind)} — try switching evolutions or picking a weapon that asks for another color.`;
+    }
+    if (payload.trait.axis === 'shape' && allShapes.includes(payload.trait.to)) {
+      return `${name} already uses ${shapePlural(payload.trait.to)} — try switching evolutions or picking a weapon that asks for another shape.`;
+    }
+    if (payload.trait.axis === 'number' && allNumbers.includes(payload.trait.to)) {
+      return `${name} already uses ${payload.trait.to === 'diff' ? '1-2-3 Ascending' : 'same-number'} matches — try switching evolutions or picking another weapon.`;
+    }
+    if (!baseEvo) {
+      return `${name} doesn't use that color, shape, or goal right now — equip an evolution on it or pick another weapon.`;
+    }
+    return `${name}'s equipped evolution doesn't use that color, shape, or goal — try switching evolutions or picking another weapon.`;
+  }
+
+  return `${name}'s equipped evolution doesn't use that color, shape, or goal — try switching evolutions or picking another weapon.`;
 };
 
 /** List all eligible Summit Swap Forge definitions for `weaponId` (zero no-ops, zero self-loops). */

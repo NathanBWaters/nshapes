@@ -181,13 +181,13 @@ export const SLOT_A_PROC_SPECS: Readonly<Record<string, SlotAProcWeaponSpec>> = 
 
 export const SLOT_A_PROC_WEAPON_IDS: readonly string[] = Object.keys(SLOT_A_PROC_SPECS);
 
-// ─── Fixed-Cadence Cross-Weapon Donors (5 weapons) ──────────────────────────
+// ─── Fixed-Cadence Trigger Weapons (5 weapons: Lenses, Forge & Cross-Weapon) ──
 
 export const FIXED_CADENCE_DONORS: Readonly<Record<string, FixedCadenceDonorSpec>> = {
   'rally-horn': {
     weaponId: 'rally-horn',
     donorRuleIndex: 1,
-    beforeTriggerPhrase: 'Every 4th match',
+    beforeTriggerPhrase: 'On every 4th match,',
     payoffSummary: 'fire a Rally blast',
     donatedSpec: {
       id: 'donor:rally-4th',
@@ -204,8 +204,8 @@ export const FIXED_CADENCE_DONORS: Readonly<Record<string, FixedCadenceDonorSpec
   'clarity-lens': {
     weaponId: 'clarity-lens',
     donorRuleIndex: 0,
-    beforeTriggerPhrase: 'Every 5th match',
-    payoffSummary: 'simplify the board',
+    beforeTriggerPhrase: 'On every 5th match,',
+    payoffSummary: 'simplify the board and empower all cards',
     donatedSpec: {
       id: 'donor:clarity-5th',
       trigger: { on: 'everyNthSet', n: 5 },
@@ -221,7 +221,7 @@ export const FIXED_CADENCE_DONORS: Readonly<Record<string, FixedCadenceDonorSpec
   'war-drum': {
     weaponId: 'war-drum',
     donorRuleIndex: 0,
-    beforeTriggerPhrase: '3 matches within 14s',
+    beforeTriggerPhrase: 'After 3 matches within 14s,',
     payoffSummary: 'slam the enemy and give all cards temporary Card Power',
     donatedSpec: {
       id: 'donor:war-drum-burst',
@@ -238,7 +238,7 @@ export const FIXED_CADENCE_DONORS: Readonly<Record<string, FixedCadenceDonorSpec
   'catalyst-prism': {
     weaponId: 'catalyst-prism',
     donorRuleIndex: 0,
-    beforeTriggerPhrase: 'Rainbow Matches',
+    beforeTriggerPhrase: 'Whenever you make a Rainbow Match,',
     payoffSummary: 'hit the enemy, turn a card Holo, and charge active evolutions',
     donatedSpec: {
       id: 'donor:catalyst-rainbow',
@@ -255,7 +255,7 @@ export const FIXED_CADENCE_DONORS: Readonly<Record<string, FixedCadenceDonorSpec
   'revenge-linker': {
     weaponId: 'revenge-linker',
     donorRuleIndex: 2,
-    beforeTriggerPhrase: 'Losing a heart',
+    beforeTriggerPhrase: 'Whenever you lose a heart,',
     payoffSummary: 'blast a card and link 2 cards',
     donatedSpec: {
       id: 'donor:revenge-hurt',
@@ -498,25 +498,11 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     slot: 'base_trigger',
     payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS['every-3rd'] },
     summary: 'Replace chance with every 3rd match.',
-    compatibleHint: 'Works on weapons with a % chance per match.',
+    compatibleHint: 'Works on chance or timed-trigger weapons.',
     exampleBefore: '20% chance per match to blast nearby cards.',
     exampleAfter: 'On every 3rd match, blast nearby cards.',
     synergyTags: ['streaks'],
     unlockSourceLabel: 'Clear 3-1 (Fourth Trait)',
-  },
-  {
-    id: 'lens:marked-trigger',
-    name: 'Target Lens',
-    icon: 'lorc/archery-target',
-    accent: '#0F766E',
-    slot: 'base_trigger',
-    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.marked },
-    summary: 'Trigger on Marked cards (+50% power).',
-    compatibleHint: 'Works on weapons with a % chance per match.',
-    exampleBefore: '15% chance per match to fire a laser.',
-    exampleAfter: 'Whenever you match a Marked card, fire a stronger laser.',
-    synergyTags: ['marks'],
-    unlockSourceLabel: '3-2 Challenge (Sabotage!)',
   },
   {
     id: 'lens:evo-quicken',
@@ -535,21 +521,21 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     exampleBefore: 'Trigger 3 explosions',
     exampleAfter: 'Trigger 2 explosions',
     synergyTags: ['streaks'],
-    unlockSourceLabel: 'Clear 3-3E (Detonator Bay)',
+    unlockSourceLabel: '3-2 Challenge (Sabotage!)',
   },
   {
-    id: 'lens:bolt-trigger',
-    name: 'Volt Lens',
-    icon: 'lorc/lightning-arc',
-    accent: '#0284C7',
+    id: 'lens:marked-trigger',
+    name: 'Target Lens',
+    icon: 'lorc/archery-target',
+    accent: '#0F766E',
     slot: 'base_trigger',
-    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS['all-bolts'] },
-    summary: 'Replace chance with all-Bolt matches.',
-    compatibleHint: 'Works on weapons with a % chance per match.',
-    exampleBefore: '20% chance per match to blast nearby cards.',
-    exampleAfter: 'Whenever you make an all-Bolt match, blast nearby cards.',
-    synergyTags: ['shape_bolt'],
-    unlockSourceLabel: '3-5 Challenge (Dam Breaker)',
+    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.marked },
+    summary: 'Trigger on Marked cards (+50% power).',
+    compatibleHint: 'Works on chance or timed-trigger weapons.',
+    exampleBefore: '15% chance per match to fire a laser.',
+    exampleAfter: 'Whenever you match a Marked card, fire a stronger laser.',
+    synergyTags: ['marks'],
+    unlockSourceLabel: 'Clear 3-3E (Detonator Bay)',
   },
   {
     id: 'lens:trait-orange',
@@ -567,6 +553,20 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     exampleBefore: 'Make 3 Blue matches',
     exampleAfter: 'Make 3 Orange matches',
     synergyTags: ['color_orange'],
+    unlockSourceLabel: '3-5 Challenge (Dam Breaker)',
+  },
+  {
+    id: 'lens:bolt-trigger',
+    name: 'Volt Lens',
+    icon: 'lorc/lightning-arc',
+    accent: '#0284C7',
+    slot: 'base_trigger',
+    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS['all-bolts'] },
+    summary: 'Replace chance with all-Bolt matches.',
+    compatibleHint: 'Works on chance or timed-trigger weapons.',
+    exampleBefore: '20% chance per match to blast nearby cards.',
+    exampleAfter: 'Whenever you make an all-Bolt match, blast nearby cards.',
+    synergyTags: ['shape_bolt'],
     unlockSourceLabel: '3-8E Challenge (The Deep)',
   },
   {
@@ -577,7 +577,7 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     slot: 'base_trigger',
     payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.parry },
     summary: 'Trigger on every Parry (2× power).',
-    compatibleHint: 'Works on weapons with a % chance per match.',
+    compatibleHint: 'Works on chance or timed-trigger weapons.',
     exampleBefore: '20% chance per match to blast nearby cards.',
     exampleAfter: 'Whenever you Parry, blast a full cross at 2× power.',
     synergyTags: ['parries'],
@@ -591,25 +591,11 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     slot: 'base_trigger',
     payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.hurt },
     summary: 'Trigger when you lose a heart (2× power).',
-    compatibleHint: 'Works on weapons with a % chance per match.',
+    compatibleHint: 'Works on chance or timed-trigger weapons.',
     exampleBefore: '15% chance per match to fire a laser.',
     exampleAfter: 'Whenever you lose a heart, fire a cross laser at 2× power.',
     synergyTags: ['vitality'],
     unlockSourceLabel: '4-2E Challenge (Slam Arena)',
-  },
-  {
-    id: 'lens:heal-trigger',
-    name: 'Vital Lens',
-    icon: 'lorc/shining-heart',
-    accent: '#059669',
-    slot: 'base_trigger',
-    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.healed },
-    summary: 'Trigger when you heal (+50% power).',
-    compatibleHint: 'Works on non-healing weapons with a % chance per match.',
-    exampleBefore: '15% chance per match to fire a laser.',
-    exampleAfter: 'Whenever you heal a heart, fire a stronger laser.',
-    synergyTags: ['vitality'],
-    unlockSourceLabel: '4-3 Challenge (Circling)',
   },
   {
     id: 'lens:evo-parry-bridge',
@@ -628,6 +614,20 @@ export const SWAP_LENSES: readonly SwapLensDef[] = [
     exampleBefore: 'Make 3 Orange matches',
     exampleAfter: 'Land 2 Parries',
     synergyTags: ['parries'],
+    unlockSourceLabel: '4-3 Challenge (Circling)',
+  },
+  {
+    id: 'lens:heal-trigger',
+    name: 'Vital Lens',
+    icon: 'lorc/shining-heart',
+    accent: '#059669',
+    slot: 'base_trigger',
+    payload: { slot: 'base_trigger', spec: BASE_TRIGGER_SPECS.healed },
+    summary: 'Trigger when you heal (+50% power).',
+    compatibleHint: 'Works on non-healing chance or timed-trigger weapons.',
+    exampleBefore: '15% chance per match to fire a laser.',
+    exampleAfter: 'Whenever you heal a heart, fire a stronger laser.',
+    synergyTags: ['vitality'],
     unlockSourceLabel: '4-5E Challenge (Sentinel Ruins)',
   },
   {

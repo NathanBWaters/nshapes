@@ -325,17 +325,20 @@ const LoadoutBeltSection: React.FC<{
           const hasEvo = Boolean(id && evolutionsOn && equippedEvoByWeapon.get(id));
           const badgeKind = id ? swapBadgeByWeapon?.get(id) : undefined;
           const isSwapEligible = Boolean(id && selectedLensActive && swapEligibleWeaponIds?.has(id));
+          const isSwapIneligible = Boolean(id && selectedLensActive && !isSwapEligible);
           const isFirstSwapSpotlightSlot = i === firstSwapEligibleSlotIdx;
           const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
           const isBenched = activeSlotCap !== undefined && i >= activeSlotCap;
           const slotNode = w ? (
             <TouchableOpacity testID={`preview-slot-${i}`} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} onPress={() => onSelectBeltSlot(id, i)}
               activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: isInspected }}
-              style={[st.slot, st.slotEquippedBase, isInspected && st.slotSelected, isSwapEligible && st.slotSwapEligible, isBenched && st.slotBenched]}
+              style={[st.slot, st.slotEquippedBase, isInspected && st.slotSelected, isSwapEligible && st.slotSwapEligible, isSwapIneligible && st.slotSwapIneligible, isBenched && st.slotBenched]}
               accessibilityLabel={
                 isSwapEligible
                   ? `${w.name}, compatible. Tap to socket selected Swap Lens`
-                  : `${w.name}, equipped${isBenched ? ', paused by Compact Belt challenge' : ''}. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`
+                  : isSwapIneligible
+                    ? `${w.name}, doesn't fit selected Swap Lens. Tap to see why`
+                    : `${w.name}, equipped${isBenched ? ', paused by Compact Belt challenge' : ''}. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`
               }>
               <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard} slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice} edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }} style={st.slotNb3Plate} />
               <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={36} />
@@ -608,6 +611,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [localToggles, setLocalToggles] = useState<string[]>(() => activeChallengeTogglesFor(save, level.id));
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedLensId, setSelectedLensId] = useState<string | null>(null);
+  const [ineligibleLensWeaponId, setIneligibleLensWeaponId] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<ArmoryFilterTab>('effects');
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
@@ -617,7 +621,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const previewScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
-    setActiveTab(initialTab); setSelectedSlot(null); setSelectedLensId(null); setLockedSlotTip(null);
+    setActiveTab(initialTab); setSelectedSlot(null); setSelectedLensId(null); setIneligibleLensWeaponId(null); setLockedSlotTip(null);
     setFilterTab('effects'); setSelectedSynergies([]); setSynergyMatchMode('all');
     setSelectedEvoTriggers([]); setEvoTriggerMatchMode('any'); lastCharmTapRef.current = null;
   }, [level.id, initialTab]);
@@ -953,17 +957,29 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const handleClearTriggers = useCallback(() => setSelectedEvoTriggers([]), []);
   const handleClearAllFilters = useCallback(() => { setSelectedSynergies([]); setSelectedEvoTriggers([]); }, []);
   const handleToggleLockedTip = useCallback((desc: BeltSlotDescriptor) => setLockedSlotTip(prev => (prev?.slotNumber === desc.slotNumber ? null : desc)), []);
+  const handleSelectLens = useCallback((lensId: string | null) => {
+    setSelectedLensId(lensId);
+    setIneligibleLensWeaponId(null);
+  }, []);
+
   const handleSelectBeltSlot = useStableCallback((weaponId: string, slotIndex: number) => {
-    if (selectedLensId && isWeaponEligibleForLens(save, weaponId, selectedLensId)) {
-      sfx('confirm');
-      if (typeof band?.cue === 'function') band.cue('charged');
-      handleEquipSwapLens(selectedLensId, weaponId);
-      setFocusCharm(weaponId);
-      setSelectedSlot(slotIndex);
-      setSelectedLensId(null);
-      if (slotIndex === firstSwapEligibleSlotIdx) {
-        spotlight?.notifyTargetActivated('belt-slot:first-swap-eligible');
+    if (selectedLensId) {
+      if (isWeaponEligibleForLens(save, weaponId, selectedLensId)) {
+        sfx('confirm');
+        if (typeof band?.cue === 'function') band.cue('charged');
+        handleEquipSwapLens(selectedLensId, weaponId);
+        setFocusCharm(weaponId);
+        setSelectedSlot(slotIndex);
+        setSelectedLensId(null);
+        setIneligibleLensWeaponId(null);
+        if (slotIndex === firstSwapEligibleSlotIdx) {
+          spotlight?.notifyTargetActivated('belt-slot:first-swap-eligible');
+        }
+        return;
       }
+      sfx('back');
+      setLockedSlotTip(null);
+      setIneligibleLensWeaponId(weaponId);
       return;
     }
     sfx('click');
@@ -1663,7 +1679,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     testID="preview-swap-nudge"
                     onPress={() => {
                       sfx('click');
-                      setSelectedLensId(STARTER_SWAP_LENS_ID);
+                      handleSelectLens(STARTER_SWAP_LENS_ID);
                     }}
                     activeOpacity={0.85}
                     accessibilityRole="button"
@@ -1687,10 +1703,18 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     save={save}
                     beltWeaponIds={charms}
                     selectedLensId={selectedLensId}
-                    onSelectLens={setSelectedLensId}
-                    onEquipLens={handleEquipSwapLens}
-                    onUnequipLens={handleUnequipSwapLens}
+                    onSelectLens={handleSelectLens}
+                    onEquipLens={(lensId, weaponId) => {
+                      setIneligibleLensWeaponId(null);
+                      handleEquipSwapLens(lensId, weaponId);
+                    }}
+                    onUnequipLens={lensId => {
+                      setIneligibleLensWeaponId(null);
+                      handleUnequipSwapLens(lensId);
+                    }}
                     onFocusWeapon={weaponId => setFocusCharm(weaponId)}
+                    ineligibleWeaponId={ineligibleLensWeaponId}
+                    onDismissIneligibleNote={() => setIneligibleLensWeaponId(null)}
                     context="preview"
                     scrollRef={previewScrollRef}
                   />
@@ -1941,6 +1965,7 @@ const st = StyleSheet.create({
   slotNb3Plate: { top: -2, left: -2, right: -2, bottom: -3, zIndex: 0 },
   slotSelected: { borderColor: '#2D8652', borderBottomColor: '#226940', borderStyle: 'solid', borderWidth: 2.5, borderBottomWidth: 3, backgroundColor: '#E5F4E8' },
   slotSwapEligible: { borderColor: '#0F766E', borderStyle: 'solid', borderWidth: 3, backgroundColor: '#CCFBF1' },
+  slotSwapIneligible: { opacity: 0.48 },
   slotSwapPip: { position: 'absolute', bottom: -4, left: -4, width: 15, height: 15, borderRadius: 7.5, backgroundColor: '#CCFBF1', borderWidth: 1.5, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center', zIndex: 3 },
   slotBlueprintPip: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   charmSwapPip: { position: 'absolute', bottom: 4, left: 4, width: 16, height: 16, borderRadius: 8, backgroundColor: '#CCFBF1', borderWidth: 1.5, borderColor: '#0F766E', alignItems: 'center', justifyContent: 'center', zIndex: 3 },

@@ -99,14 +99,14 @@ jest.mock('@/components/weapons', () => {
 
 const EXPECTED_LENS_TABLE: readonly { levelId: string; star: 1 | 2 | 3; lensId: string }[] = [
   { levelId: '3-1', star: 1, lensId: 'lens:cadence-3rd' },
-  { levelId: '3-2', star: 3, lensId: 'lens:marked-trigger' },
-  { levelId: '3-3E', star: 2, lensId: 'lens:evo-quicken' },
-  { levelId: '3-5', star: 3, lensId: 'lens:bolt-trigger' },
-  { levelId: '3-8E', star: 3, lensId: 'lens:trait-orange' },
+  { levelId: '3-2', star: 3, lensId: 'lens:evo-quicken' },
+  { levelId: '3-3E', star: 2, lensId: 'lens:marked-trigger' },
+  { levelId: '3-5', star: 3, lensId: 'lens:trait-orange' },
+  { levelId: '3-8E', star: 3, lensId: 'lens:bolt-trigger' },
   { levelId: '3-10', star: 1, lensId: 'lens:parry-trigger' },
   { levelId: '4-2E', star: 3, lensId: 'lens:hurt-trigger' },
-  { levelId: '4-3', star: 3, lensId: 'lens:heal-trigger' },
-  { levelId: '4-5E', star: 3, lensId: 'lens:evo-parry-bridge' },
+  { levelId: '4-3', star: 3, lensId: 'lens:evo-parry-bridge' },
+  { levelId: '4-5E', star: 3, lensId: 'lens:heal-trigger' },
   { levelId: '4-7E', star: 3, lensId: 'lens:trait-bolt' },
   { levelId: '4-11', star: 1, lensId: 'lens:evo-one-rainbow' },
   { levelId: '5-1', star: 3, lensId: 'lens:trait-123' },
@@ -141,6 +141,9 @@ describe('12-Singleton Swap Lens Unlock Table (Worlds 3–5)', () => {
         via: entry.star <= 2 ? 'clear' : 'challenge',
         level,
       });
+      const lens = getSwapLens(entry.lensId)!;
+      expect(lens.unlockSourceLabel).toContain(entry.levelId);
+      expect(lens.unlockSourceLabel).toContain(level.name);
     }
   });
 
@@ -203,11 +206,46 @@ describe('12-Singleton Swap Lens Unlock Table (Worlds 3–5)', () => {
     expect(reconciled.unlockedSwapLenses).toEqual(
       expect.arrayContaining([
         'lens:cadence-3rd',
-        'lens:marked-trigger',
         'lens:evo-quicken',
+        'lens:marked-trigger',
         'lens:parry-trigger',
         'lens:evo-one-rainbow',
         'lens:trait-123',
+      ])
+    );
+
+    // Existing save that already earned 3-2 ★★★, 3-5 ★★★, 4-3 ★★★ under the previous table
+    // backfills the new main-path Lenses without dropping previously unlocked Lenses or double-paying coins!
+    const existingRebalancedSave: AdventureSave = {
+      ...createNewSave(),
+      coins: 420,
+      lifetimeCoins: 1500,
+      stars: {
+        '3-1': 1,
+        '3-2': 3,
+        '3-5': 3,
+        '4-3': 3,
+      },
+      swapsUnlocked: true,
+      unlockedSwapLenses: [
+        'lens:cadence-3rd',
+        'lens:marked-trigger',
+        'lens:bolt-trigger',
+        'lens:heal-trigger',
+      ],
+    };
+    const backfilled = reconcileUnlocks(existingRebalancedSave);
+    expect(backfilled.coins).toBe(420);
+    expect(backfilled.lifetimeCoins).toBe(1500);
+    expect(backfilled.unlockedSwapLenses).toEqual(
+      expect.arrayContaining([
+        'lens:cadence-3rd',
+        'lens:marked-trigger',
+        'lens:bolt-trigger',
+        'lens:heal-trigger',
+        'lens:evo-quicken',
+        'lens:trait-orange',
+        'lens:evo-parry-bridge',
       ])
     );
   });
@@ -286,17 +324,25 @@ describe('Field Guide Lesson & isPathHidden-Safe Swap Lens Collection', () => {
     expect(cadence.owned).toBe(true);
     expect(cadence.unlockHintText).toBeNull();
 
-    // Main-path locked lens names its level openly
-    const target = entries.find(e => e.lens.id === 'lens:marked-trigger')!;
-    expect(target.owned).toBe(false);
-    expect(target.unlockHintText).toContain('3-2 Sabotage!');
+    // Main-path locked lens names its level openly (3-2 now unlocks Quicken Lens!)
+    const quicken = entries.find(e => e.lens.id === 'lens:evo-quicken')!;
+    expect(quicken.owned).toBe(false);
+    expect(quicken.unlockHintText).toContain('3-2 Sabotage!');
+
+    const emberHue = entries.find(e => e.lens.id === 'lens:trait-orange')!;
+    expect(emberHue.owned).toBe(false);
+    expect(emberHue.unlockHintText).toContain('3-5 Dam Breaker');
+
+    const duelist = entries.find(e => e.lens.id === 'lens:evo-parry-bridge')!;
+    expect(duelist.owned).toBe(false);
+    expect(duelist.unlockHintText).toContain('4-3 Circling');
 
     // Secret Elite-path lenses MUST NOT leak hidden Elite names
     const secretElites = [
-      { lensId: 'lens:evo-quicken', levelId: '3-3E', secretName: 'Detonator Bay', world: 3 },
-      { lensId: 'lens:trait-orange', levelId: '3-8E', secretName: 'The Deep', world: 3 },
+      { lensId: 'lens:marked-trigger', levelId: '3-3E', secretName: 'Detonator Bay', world: 3 },
+      { lensId: 'lens:bolt-trigger', levelId: '3-8E', secretName: 'The Deep', world: 3 },
       { lensId: 'lens:hurt-trigger', levelId: '4-2E', secretName: 'Slam Arena', world: 4 },
-      { lensId: 'lens:evo-parry-bridge', levelId: '4-5E', secretName: 'Sentinel Ruins', world: 4 },
+      { lensId: 'lens:heal-trigger', levelId: '4-5E', secretName: 'Sentinel Ruins', world: 4 },
       { lensId: 'lens:trait-bolt', levelId: '4-7E', secretName: "Hoarder's Vault", world: 4 },
     ];
     for (const s of secretElites) {
@@ -314,7 +360,7 @@ describe('Field Guide Lesson & isPathHidden-Safe Swap Lens Collection', () => {
     expect(getByTestId('guide-lens-lens:cadence-3rd')).toBeTruthy();
     expect(queryByText(/Detonator Bay/i)).toBeNull();
     expect(queryByText(/Slam Arena/i)).toBeNull();
-    expect(getByTestId('guide-lens-hint-lens:evo-quicken').props.children).toBe(
+    expect(getByTestId('guide-lens-hint-lens:marked-trigger').props.children).toBe(
       'Hidden on a secret path in World 3'
     );
 
@@ -330,7 +376,7 @@ describe('Field Guide Lesson & isPathHidden-Safe Swap Lens Collection', () => {
       },
     };
     expect(isPathHidden(level33E, opened33ESave)).toBe(false);
-    expect(unlockHint({ kind: 'swap_lens', id: 'lens:evo-quicken' }, opened33ESave)).toContain(
+    expect(unlockHint({ kind: 'swap_lens', id: 'lens:marked-trigger' }, opened33ESave)).toContain(
       `3-3E ${level33E.name}`
     );
   });
