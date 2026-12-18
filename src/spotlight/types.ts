@@ -58,7 +58,10 @@ export interface SpotlightTargetEntry {
 export interface SpotlightPersistedState { version: 1; seenIds: string[]; disabledAll: boolean; }
 
 export interface TriggerTourOptions {
-  force?: boolean; speaker?: CharacterName;
+  force?: boolean;
+  /** Re-trigger even if already seen in this session/save, while still respecting `autoEnabled` (dev/E2E gates) and user `disabledAll`. */
+  allowReplay?: boolean;
+  speaker?: CharacterName;
   speakerPosition?: SpeakerPlacement; when?: () => boolean;
   /** Non-blocking floating tip mode (used in Co-Op so tips never freeze timers or block board taps). */
   nonBlocking?: boolean;

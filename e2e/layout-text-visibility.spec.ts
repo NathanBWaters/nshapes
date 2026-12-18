@@ -386,12 +386,12 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await assertAllTextVisible(page, 'Maxed Adventure Map (iPad 768x1024)');
   });
 
-  test('Locked evolution cards (spoiler-free BountyCards) stay hidden before 1-10 and render with zero clipping once Evolutions unlock on 375px mobile', async ({ page }) => {
+  test('Locked evolution cards (spoiler-free BountyCards) stay hidden before 1-8 and render with zero clipping once Evolutions unlock on 375px mobile', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 375, height: 667 });
 
-    // Before 1-10: Evolutions are NOT unlocked yet, so Camp Armory hides the Evolutions selector completely
-    await page.goto('/dev/adventure?save=before:1-10&intro=false');
+    // Before 1-8: Evolutions are NOT unlocked yet, so Camp Armory hides the Evolutions selector completely
+    await page.goto('/dev/adventure?save=before:1-8&intro=false');
     await expect(page.getByTestId('map-dock-camp')).toBeVisible({ timeout: 20000 });
     await page.getByTestId('map-dock-camp').click();
     await expect(page.getByTestId('camp-tab-armory')).toBeVisible({ timeout: 10000 });
@@ -946,10 +946,10 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 375, height: 667 });
 
-    // Before 1-10: zero evolutions unlocked -> Evolution Triggers tab & help button stay completely hidden
-    await page.goto('/dev/adventure?save=before:1-10&intro=false');
-    await expect(page.getByTestId('map-node-1-10')).toBeVisible({ timeout: 20000 });
-    await page.getByTestId('map-node-1-10').click({ force: true });
+    // Before 1-8: zero evolutions unlocked -> Evolution Triggers tab & help button stay completely hidden
+    await page.goto('/dev/adventure?save=before:1-8&intro=false');
+    await expect(page.getByTestId('map-node-1-8')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-node-1-8').click({ force: true });
     await expect(page.getByTestId('preview-tab-loadout')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('preview-tab-loadout').click();
     await expect(page.getByTestId('preview-synergy-filter-bar')).toBeVisible({ timeout: 5000 });

@@ -1112,18 +1112,18 @@ const Card: React.FC<CardProps> = ({
           )}
           {Boolean(card.snare) && faceVisible && (
             <View testID="card-snare-warning" style={styles.snareWarningBadge}>
-              <Text style={[styles.snareWarningText, { fontSize: scaled11 }]} numberOfLines={1}>✕ DON&apos;T TAP</Text>
+              <Text style={[styles.snareWarningText, { fontSize: scaled11 }]}>✕ DON&apos;T TAP</Text>
             </View>
           )}
           {isSafeTarget && faceVisible && (
             <View testID="card-snare-safe-badge" style={styles.snareSafeBadge}>
-              <Text style={[styles.snareSafeBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>DEFUSE ✓</Text>
+              <Text style={[styles.snareSafeBadgeText, { fontSize: scaled11 }]}>DEFUSE ✓</Text>
             </View>
           )}
           {showBombCueBadge && (
             <View testID="card-bomb-defuse-badge" style={styles.bombDefuseBadge}>
               <Icon name="lorc/checked-shield" size={10} color="#FFFFFF" noShadow />
-              <Text style={[styles.bombDefuseBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>
+              <Text style={[styles.bombDefuseBadgeText, { fontSize: scaled11 }]}>
                 {resolvedBombIntro ? 'MATCH TO DEFUSE' : 'DEFUSE'}
               </Text>
             </View>
@@ -1309,7 +1309,7 @@ const styles = StyleSheet.create({
   colorblindBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900' },
   bgCodeBadge: { minWidth: 17, minHeight: 18, borderRadius: 4, borderWidth: 1, ...CENTER, paddingHorizontal: 2.5 },
   bgCodeBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900' },
-  topCenterRow: { position: 'absolute', top: 2, left: 0, right: 0, flexDirection: 'row', ...CENTER, gap: 3, zIndex: 10 },
+  topCenterRow: { position: 'absolute', top: 2, left: 3, right: 3, flexDirection: 'row', ...CENTER, gap: 3, zIndex: 10 },
   holoLightBg: { backgroundColor: '#FAF5FF' },
   holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
   holoBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
@@ -1445,10 +1445,10 @@ const styles = StyleSheet.create({
   },
   snareCobwebLayer: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2, overflow: 'hidden', zIndex: 4 },
   snareWarningBadge: {
-    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    flexDirection: 'row', alignItems: 'center', maxWidth: '100%', minWidth: 0, minHeight: 18, borderRadius: 9, paddingHorizontal: 5, paddingVertical: 1,
     backgroundColor: '#B91C1C', borderWidth: 1.25, borderColor: '#7F1D1D', ...PAPER_SHADOW.sm,
   },
-  snareWarningText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
+  snareWarningText: { flexShrink: 1, fontSize: 11, lineHeight: 12.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.15, textAlign: 'center' },
   snareArrowChip: {
     minWidth: 24, minHeight: 22, borderRadius: 11, paddingHorizontal: 4,
     backgroundColor: '#059669', borderWidth: 1.5, borderBottomWidth: 2.2, borderColor: '#A7F3D0', borderBottomColor: '#065F46',
@@ -1465,15 +1465,15 @@ const styles = StyleSheet.create({
     borderWidth: 2.8, borderColor: '#059669', backgroundColor: 'rgba(16, 185, 129, 0.09)', zIndex: 3,
   },
   snareSafeBadge: {
-    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    flexDirection: 'row', alignItems: 'center', maxWidth: '100%', minWidth: 0, minHeight: 18, borderRadius: 9, paddingHorizontal: 5, paddingVertical: 1,
     backgroundColor: '#059669', borderWidth: 1.25, borderColor: '#065F46', ...PAPER_SHADOW.sm,
   },
-  snareSafeBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
+  snareSafeBadgeText: { flexShrink: 1, fontSize: 11, lineHeight: 12.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.15, textAlign: 'center' },
   bombDefuseBadge: {
-    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', gap: 2.5, minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    flexDirection: 'row', alignItems: 'center', maxWidth: '100%', minWidth: 0, gap: 2.5, minHeight: 18, borderRadius: 9, paddingHorizontal: 5, paddingVertical: 1,
     backgroundColor: '#991B1B', borderWidth: 1.25, borderColor: '#FEF2F2', ...PAPER_SHADOW.sm,
   },
-  bombDefuseBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
+  bombDefuseBadgeText: { flexShrink: 1, fontSize: 11, lineHeight: 12.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.15, textAlign: 'center' },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>

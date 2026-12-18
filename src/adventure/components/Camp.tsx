@@ -334,11 +334,11 @@ const Camp: React.FC<Props> = ({
       const opts = { speaker: save.selectedFighter };
       if (isForcedWorkshopPending) {
         if (tab === null) {
-          triggerTour('adv_camp_forced_hub', { ...opts, force: true });
+          triggerTour('adv_camp_forced_hub', { ...opts, allowReplay: true });
           return;
         }
         if (tab === 'workshop') {
-          triggerTour('adv_camp_forced_workshop', { ...opts, force: true });
+          triggerTour('adv_camp_forced_workshop', { ...opts, allowReplay: true });
           return;
         }
       }

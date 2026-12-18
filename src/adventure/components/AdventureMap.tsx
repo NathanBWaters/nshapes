@@ -591,7 +591,7 @@ const AdventureMap: React.FC<Props> = ({
       const coachKey = campTourCoachKeyFor(saveRef.current);
       const t = setTimeout(() => {
         const started = triggerTour(tourId, {
-          force: true,
+          allowReplay: true,
           speaker: fighter.name,
           ...(forcedCampTourStatus.reason === 'reforce'
             ? { bodyOverride: `You’re carrying ${formatCoins(saveRef.current.coins)} coins — let’s spend them at Camp so you hit harder!` }

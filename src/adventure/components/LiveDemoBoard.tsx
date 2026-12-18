@@ -629,7 +629,7 @@ const LiveDemoBoard: React.FC<LiveDemoBoardProps> = ({
 
       {!hideStepFooter && (step.stepLabel || steps.length > 1) ? (
         <View style={st.footerRow}>
-          <Text style={st.stepLabel} numberOfLines={1}>
+          <Text style={st.stepLabel}>
             {step.stepLabel ?? ''}
           </Text>
           {steps.length > 1 && (
@@ -746,6 +746,7 @@ const st = StyleSheet.create({
   },
   footerRow: {
     width: '100%',
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -754,9 +755,11 @@ const st = StyleSheet.create({
   },
   stepLabel: {
     flex: 1,
+    minWidth: 0,
     flexShrink: 1,
     fontFamily: BODY_FONT,
     fontSize: 11.5,
+    lineHeight: 15,
     fontWeight: '800',
     color: PAPER.ink,
   },

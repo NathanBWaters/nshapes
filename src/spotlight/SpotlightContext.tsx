@@ -375,6 +375,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         const spec = SPOTLIGHT_BY_ID[tourId];
         if (!spec || spec.enabled === false || !spec.steps.length) return false;
         const force = Boolean(options.force);
+        const allowReplay = Boolean(options.allowReplay);
         const { tourState: curSt, override: curOv, autoEnabled: curAuto } = latestRef.current;
         const failed = meta.failed.get(tourId);
         if (force) {
@@ -382,7 +383,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         } else {
           if (!curAuto) return false;
           const latest = (latestRef.current.persisted = SpotlightStorage.get());
-          if (latest.disabledAll || latest.seenIds.includes(tourId) || meta.autoShown.has(tourId)) return false;
+          if (latest.disabledAll) return false;
+          if (!allowReplay && (latest.seenIds.includes(tourId) || meta.autoShown.has(tourId))) return false;
+          if (allowReplay) meta.failed.delete(tourId);
           if (meta.pendingId === tourId || (failed && failed.attempts >= LIMITS.maxFails)) return false;
           if (curSt.status === 'active') {
             const curPrio = curSt.activeTourId ? (SPOTLIGHT_BY_ID[curSt.activeTourId]?.priority ?? 0) : 0;
