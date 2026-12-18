@@ -179,9 +179,9 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
-    // Joyful Power Upgrade Showcase right after the forced Camp -> Workshop tour!
-    // Keeps Flip-Blink's art as a clean sparring foe (Face-Down is saved for World 2 Lights Out)
-    // so players immediately feel their brand-new Heavy Hitter + Blast Powder + Snowball + Magnet power spike!
+    // Joyful Gold Coin Card & Power Upgrade Showcase right after the forced Camp -> Workshop tour!
+    // Guarantees an opening shimmering Gold Coin card (+15/+20/+25) and keeps Flip-Blink's art as a clean sparring foe
+    // so players immediately feel their brand-new Workshop upgrades + Hunt Gold Coin Cards loop!
     // Carries Golden Rescue Key #1 directly on its battle node! ★★ unlocks Prismatic Ray.
     rules: { attributes: A2, boardSize: 9, moves: 11, hearts: 3 },
     foes: [{ name: 'Flip-Blink', alienSlug: 'flip-blink', icon: 'lorc/spark-spirit', hp: 340, taunt: 'Whoa—brand-new Workshop gear?! Show me your biggest Blast Powder boom!' }],
@@ -194,20 +194,21 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-5', biome: 'meadow', name: 'Counting 1-2-3', introduces: 'attr_number',
-    // First 3-trait (12-card, 27-card deck) board! Teaches Number (1, 2, 3 shapes); ★★ unlocks Field Stone (+3 cards, zero 2-trait duplicates!).
+    // First 3-trait (12-card, 27-card deck) board! Teaches Number (1, 2, 3 shapes);
+    // ★★ awards Rainbow Charm RIGHT BEFORE 1-6 Rainbow Hunt so players can equip it against Prism-Wing Zyl!
     rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
     foes: [{ name: 'Tally-Pip', alienSlug: 'tally-pip', icon: 'lorc/cycle', hp: 565, taunt: 'One! Two! Three! My counting-hoodie holds ALL the shapes!' }],
     coinMultiplier: 1.1, difficulty: 1,
-    rewards: { star1: {}, star2: { weapons: ['field-stone'] }, star3: {} },
+    rewards: { star1: {}, star2: { weapons: ['rainbow-charm'] }, star3: {} },
   },
   {
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
-    // Pure Rainbow + Weapon Synergy Playground (Timing Counter pushed cleanly to 1-8 so 1-6 teaches ONE joyful concept!).
-    // Carries Golden Rescue Key #2 (beginner-friendly starters only!). ★★ unlocks Rainbow Charm.
+    // Pure Rainbow + Weapon Synergy Playground (players enter already owning Rainbow Charm from 1-5!).
+    // Carries Golden Rescue Key #2 (beginner-friendly starters only!). ★★ unlocks Field Stone (+3 cards!).
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
     foes: [{ name: 'Prism-Wing Zyl', alienSlug: 'prism-wing-zyl', icon: 'lorc/rainbow-star', hp: 760, taunt: 'Ooooh, shiny! Match all THREE colors to out-sparkle my prism!' }],
     coinMultiplier: 1.2, difficulty: 2,
-    rewards: { star1: {}, star2: { weapons: ['rainbow-charm'] }, star3: { weapons: ['blast-powder'] } },
+    rewards: { star1: {}, star2: { weapons: ['field-stone'] }, star3: { weapons: ['blast-powder'] } },
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'big_hits',
@@ -735,9 +736,9 @@ const BRANCHES: LevelInput[] = [
   // World 1
   {
     id: '1-5F', branchOf: '1-6', unlockChallengeId: '1-6:rainbow', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
-    // Fighter trial: chain Matches inside 6 s. Branches off 1-6 so Parry is already introduced before Stalking Wolf!
+    // Fighter trial: chain Matches inside 6.5 s. Branches off 1-6; balanced for World 1 builds (940 HP, below 1-10 Boss 1,360 HP).
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
-    foes: [{ enemy: 'Pounce-Bloop', alienSlug: 'pounce-bloop', hp: 1560, taunt: 'Don’t stall, fuzzy! My garden-gnome radar counts down fast!' }],
+    foes: [{ enemy: 'Pounce-Bloop', alienSlug: 'pounce-bloop', hp: 940, taunt: 'Don’t stall, fuzzy! My garden-gnome radar counts down fast!' }],
     coinMultiplier: 1.4, difficulty: 2,
     rewards: { star1: {}, star2: { weapons: ['snowball'] }, star3: { weapons: ['rainbow-charm'] } },
     recommended: ['Sly Fox'],

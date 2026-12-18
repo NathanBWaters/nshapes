@@ -231,11 +231,11 @@ describe('Adventure Weapon Progression & Zero-Premature-Leak Guardrails', () => 
     return earliest;
   };
 
-  it('enforces the canonical World 1 intro arc (Blast Powder -> Snowball -> Magnet -> Life Vessel -> Prismatic Ray -> Field Stone -> Rainbow Charm -> Bounty Poster -> Fortune’s Favor -> Clarity Lens -> Piñata)', () => {
+  it('enforces the canonical World 1 intro arc (Blast Powder -> Snowball -> Magnet -> Life Vessel -> Prismatic Ray -> Rainbow Charm -> Field Stone -> Bounty Poster -> Fortune’s Favor -> Clarity Lens -> Piñata)', () => {
     const arc: [string, 'star1' | 'star2', string[]][] = [
       ['1-1', 'star1', ['blast-powder', 'snowball']], ['1-2', 'star2', ['magnet']],
       ['1-3', 'star2', ['life-vessel']], ['1-4', 'star2', ['prismatic-ray']],
-      ['1-5', 'star2', ['field-stone']], ['1-6', 'star2', ['rainbow-charm']],
+      ['1-5', 'star2', ['rainbow-charm']], ['1-6', 'star2', ['field-stone']],
       ['1-7', 'star2', ['bounty-poster']], ['1-8', 'star2', ['fortunes-favor']],
       ['1-9', 'star2', ['clarity-lens']], ['1-10', 'star2', ['pinata']],
     ];

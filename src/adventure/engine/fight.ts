@@ -37,7 +37,7 @@ import type {
   TrickKind,
   WeaponTriggerKind,
 } from '../rules/types';
-import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
+import { BASE_RULES, DECK_RULES, rollCoinCardValue, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { understudyRightCopies } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
@@ -1871,7 +1871,13 @@ const dress = (d: Draft, base: Card, opts?: DrawOptions, batch?: DealTricksBatch
       card = { ...card, shape: 'squiggle' };
     }
   }
-  if (d.features.has('coins') && d.features.has('gear') && d._rng.next() < BASE_RULES.coinCardChance) card.bonusMoney = BASE_RULES.coinCardValue;
+  const coinCardChance = d.level.id === '1-4' ? Math.max(BASE_RULES.coinCardChance, 0.16) : BASE_RULES.coinCardChance;
+  if (d.features.has('coins') && d.features.has('gear')) {
+    const coinRoll = d._rng.next();
+    if (coinRoll < coinCardChance) {
+      card.bonusMoney = rollCoinCardValue(() => coinRoll / coinCardChance);
+    }
+  }
   if (d.features.has('power') && d._rng.next() < BASE_RULES.powerCardChance) {
     const pwr = powerCardBonusFor(d);
     card.bonusPoints = pwr;

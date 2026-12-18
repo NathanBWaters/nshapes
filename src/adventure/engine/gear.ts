@@ -36,7 +36,7 @@ import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import type { EventPlace, FightLogMathItem, GearState } from '../types';
 import type { Area, TrickKind } from '../rules/types';
-import { BASE_RULES, TRICK_RULES } from '../data/rules';
+import { BASE_RULES, rollCoinCardValue, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
   addCardPower, addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
@@ -1275,7 +1275,8 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
       const picked = d._rng.shuffle(pool).slice(0, hatchCount);
       if (picked.length > 0) {
         const holoPct = m.gooseHoloChance;
-        const goldCoins = Math.max(2, Math.round(m.gooseGoldCoins ?? 3));
+        const goldCoins =
+          m.gooseGoldCoins !== undefined ? Math.max(2, Math.round(m.gooseGoldCoins)) : rollCoinCardValue(d._rng.next);
         const holoSlots: number[] = [];
         updateCards(d, picked, c => {
           const rollHolo = holoPct >= 100 || d._rng.next() * 100 < holoPct;

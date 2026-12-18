@@ -73,7 +73,7 @@ import {
 } from '../data/synergy';
 import { weaponBuilds } from '../weaponLevels';
 import { createFoe } from '../data/foes';
-import { BASE_RULES, TRICK_RULES } from '../data/rules';
+import { BASE_RULES, rollCoinCardValue, TRICK_RULES } from '../data/rules';
 import { evalEvoFormula } from '../data/evoScaling';
 import { PASSIVES } from '../data/passives';
 import { PARRY_RULES } from '../data/parry';
@@ -2965,6 +2965,23 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   startFoe(d);
   placeOpeningTraps(d);
   applyChallengeBoardTwist(d, 'start');
+  // 1-4 ("Boom Practice") spotlights Gold Coin cards right after Coins & Workshop unlock:
+  // guarantee at least one shimmering +15/+20/+25 Gold Coin card on the opening board.
+  if (
+    d.level.id === '1-4' &&
+    d.features.has('coins') &&
+    d.features.has('gear') &&
+    !d.board.some(c => (c.bonusMoney ?? 0) > 0)
+  ) {
+    const candidates = d.board
+      .map((c, i) => (isSelectable(c) && !c.snare && !c.hasBomb && !c.hasCountdown ? i : -1))
+      .filter(i => i >= 0);
+    if (candidates.length > 0) {
+      const slot = d._rng.pick(candidates);
+      const coinValue = rollCoinCardValue(d._rng.next);
+      d.board = d.board.map((c, i) => (i === slot ? { ...c, bonusMoney: coinValue } : c));
+    }
+  }
   onBoardReadyPassives(d);
   placeStartingLinks(d);
   seedGrowth(d);
@@ -3659,9 +3676,10 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const combatLoadout = effectiveCombatLoadout(d);
       const runEngineWeapons = Boolean(action.resolveWeapons || !matchRewards);
       if (runEngineWeapons) {
+        const liveSelected = primaryThree.map(c => boardById.get(c.id) ?? c);
         const resolved = resolveMatch({
           board: d.board,
-          selected: action.cards.slice(0, 3),
+          selected: liveSelected,
           // Adventure runs full-trigger-parity Echoes directly via `autoSet` below
           playerStats: { ...combatLoadout.stats, echoChance: 0 },
           weapons: combatLoadout.weapons,

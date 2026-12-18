@@ -1,10 +1,24 @@
+/** Rolled coin denominations for Gold Coin cards (exciting variety instead of flat +3). */
+export const COIN_CARD_VALUES = [15, 20, 25] as const;
+export type CoinCardValue = (typeof COIN_CARD_VALUES)[number];
+
+/** Deterministically roll a Gold Coin card value (+15, +20, or +25) using any [0, 1) RNG. */
+export const rollCoinCardValue = (rng: () => number): CoinCardValue => {
+  const idx = Math.min(
+    COIN_CARD_VALUES.length - 1,
+    Math.max(0, Math.floor(rng() * COIN_CARD_VALUES.length))
+  );
+  return COIN_CARD_VALUES[idx];
+};
+
 /** Standard fight rules that card text and the engine refer to. */
 export const BASE_RULES = {
   /** Base damage per matched card in Adventure Mode (plain 3-card Set = 6 base dmg) */
   cardBasePoints: 2,
   rainbowMultiplier: 1,
   coinCardChance: 0.1,
-  coinCardValue: 3,
+  /** Default Gold Coin card value (median of COIN_CARD_VALUES = [15, 20, 25]). */
+  coinCardValue: 20,
   powerCardChance: 0.12,
   powerCardBonus: 5,
   /** Holographic card: +4 flat base damage & +0.20× additive multiplier per Holo card in Set */

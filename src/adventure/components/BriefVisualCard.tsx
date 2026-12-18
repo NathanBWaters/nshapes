@@ -459,20 +459,23 @@ export const buildBriefDemoSteps = (
     }
 
     case 'gold_card': {
-      const board = mkBoard('gld', BRIEF_STD, (s, c) => (s === 4 ? { ...c, bonusMoney: 2 } : c));
+      const board = mkBoard('gld', BRIEF_STD, (s, c) =>
+        s === 4 ? { ...c, bonusMoney: 20 } : s === 2 ? { ...c, bonusMoney: 15 } : s === 6 ? { ...c, bonusMoney: 25 } : c
+      );
+      const badge = badgeText ?? '+15–25';
       return {
         testID: 'brief-visual-gold-card',
         accent: '#D97706',
         staticStepIndex: 1,
         steps: [
           {
-            durationMs: 750, stepLabel: '1. Spot gleaming Gold coin cards', cards: board,
-            spotlightSlot: 4, spotlightTag: `GOLD ${badgeText ?? '+2'}`, spotlightColor: '#D97706',
+            durationMs: 750, stepLabel: '1. Spot shimmering Gold coin cards (+15/+20/+25)', cards: board,
+            spotlightSlot: 4, spotlightTag: `GOLD ${badge}`, spotlightColor: '#D97706',
           },
           {
             durationMs: 1100, stepLabel: '2. Match to scoop bonus coins!', cards: board,
             selectedIds: ids(board, [3, 4, 5]), blastSlots: [4], blastColor: '#D97706',
-            callouts: [{ text: `${badgeText ?? '+2'} BONUS COINS!`, tone: 'gold', icon: 'lorc/crown-coin' }],
+            callouts: [{ text: `${badge} BONUS COINS!`, tone: 'gold', icon: 'lorc/crown-coin' }],
           },
         ],
       };

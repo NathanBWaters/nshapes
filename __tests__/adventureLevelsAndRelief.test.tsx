@@ -146,17 +146,21 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
     expect(gecko.onValidMatch(withHidden.slice(0, 3), withHidden).cardsToFlip).toContain(hiddenId);
   });
 
-  it('Bling-Digger (1-8) keeps a gleaming +2c Gold card on the board and replaces it once cleared', () => {
+  it('Bling-Digger (1-8) keeps a gleaming +15/+20/+25 Gold card on the board and replaces it once cleared', () => {
     expect(getLevel('1-8').foes[0].enemy).toBe('Bling-Digger');
     const mole = createGoldenMole(), board = makeBoard(12);
-    const start = mole.onRoundStart(board);
+    const seq = [0.1, 0.0, 0.5, 0.9];
+    let idx = 0;
+    const rng = () => seq[idx++ % seq.length];
+    const start = mole.onRoundStart(board, rng);
     expect(start.cardModifications).toHaveLength(1);
-    expect(start.cardModifications[0].changes.bonusMoney).toBe(2);
+    expect([15, 20, 25]).toContain(start.cardModifications[0].changes.bonusMoney);
     const goldId = start.cardModifications[0].cardId;
-    expect(mole.onTick(1000, board.map(c => (c.id === goldId ? { ...c, bonusMoney: 2 } : c))).cardModifications).toHaveLength(0);
-    const respawn = mole.onTick(1000, board.filter(c => c.id !== goldId));
+    const goldVal = start.cardModifications[0].changes.bonusMoney!;
+    expect(mole.onTick(1000, board.map(c => (c.id === goldId ? { ...c, bonusMoney: goldVal } : c)), rng).cardModifications).toHaveLength(0);
+    const respawn = mole.onTick(1000, board.filter(c => c.id !== goldId), rng);
     expect(respawn.cardModifications).toHaveLength(1);
-    expect(respawn.cardModifications[0].changes.bonusMoney).toBe(2);
+    expect([15, 20, 25]).toContain(respawn.cardModifications[0].changes.bonusMoney);
   });
 
   it('5-5 builds 3 distinct Nebula Tri-Hydra Head phases while defaulting 5-5 headline to All the Brains', () => {

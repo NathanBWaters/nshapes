@@ -416,8 +416,8 @@ describe('Adventure first minutes: the screens', () => {
     expect(replayLoadout.passives.length).toBeGreaterThan(0);
 
     expect(getLevel('1-2').rewards.star2.weapons).toEqual(['magnet']);
-    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['field-stone']);
-    expect(getLevel('1-6').rewards.star2.weapons).toEqual(['rainbow-charm']);
+    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['rainbow-charm']);
+    expect(getLevel('1-6').rewards.star2.weapons).toEqual(['field-stone']);
     const seen = new Set<string>();
     for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10']) {
       const levelWeapons = starRewards(getLevel(id)).flatMap(r => r.weapons ?? []);
