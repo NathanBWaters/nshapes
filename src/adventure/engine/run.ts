@@ -1711,11 +1711,11 @@ const applyMatch = (
   if (hotStreak.mult > 1 || hotStreak.flat > 0) emit(d, 'hot_streak_hit', hotStreak.mult);
   resolveTwins(d, matched);
   holdCards(d, matched);
-  afterSetGear(d, gearSet);
-  springSnares(d, traps.sprungSlots);
   if (traps.blastSlots.length > 0) {
     executeTrapReverseBlast(d, traps.blastSlots);
   }
+  afterSetGear(d, gearSet);
+  springSnares(d, traps.sprungSlots);
 
   // Bookkeeping & stats for defeat conditions and Bounties (`fightMetrics`)
   d.matches += 1;

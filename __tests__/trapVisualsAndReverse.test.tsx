@@ -175,6 +175,26 @@ describe('3×3 Uno-Reverse Trap Defusal & Synchronous Hazard Sweep', () => {
     expect(EVENT_FX.trap_defused?.label?.(defuseEv)).toBe('UNO REVERSE! +90');
   });
 
+  it('runs the 3×3 Uno-Reverse blast BEFORE afterSetGear so freshly stamped post-match gear buffs (e.g. Magnet Mark) survive', () => {
+    let s = startFight({
+      save: { selectedFighter: 'Axolotl', charms: ['magnet'], armory: ['magnet'] },
+      level: testLevel({
+        foes: [{ name: 'Dummy', hp: 500_000 }],
+        rules: { attributes: ['shape', 'color', 'number'], boardSize: 9, timer: 120, hazards: { timeBombs: { every: 99, seconds: 20 } } },
+      }),
+      features: ['hearts', 'gear'],
+    });
+    const board = mk9Board().map((c, idx) =>
+      idx === 4 ? { ...c, hasCountdown: true, countdownTimer: 12, marked: true, marks: 1 } : { ...c, marked: false, marks: 0 }
+    );
+    s = { ...s, timeBombIds: [board[4].id], board };
+    // Defusing center bomb blasts ALL 6 non-matched cards in the 3×3 zone BEFORE afterSetGear stamps the next Magnet Mark!
+    const afterMatch = runReducer(s, { type: 'MATCH', cards: [board[3], board[4], board[5]], resolveWeapons: true });
+    expect(afterMatch.trapsDefused).toBe(1);
+    const liveMarked = afterMatch.board.filter(c => !afterMatch.replacing.includes(c.id) && (c.marked || (c.marks ?? 0) > 0));
+    expect(liveMarked.length).toBeGreaterThanOrEqual(1);
+  });
+
   it('does NOT trigger Uno-Reverse when only passive Face-Down or Dud cards are on the board', () => {
     let s = startFight({
       save: { selectedFighter: 'Axolotl', charms: [], armory: [] },
