@@ -428,7 +428,7 @@ const st = StyleSheet.create({
   },
   sideCol: {
     flexShrink: 1,
-    gap: 3,
+    gap: 6,
   },
   leftCol: {
     alignItems: 'flex-start',
@@ -441,6 +441,7 @@ const st = StyleSheet.create({
     fontWeight: '900',
     fontSize: 10,
     letterSpacing: 0.8,
+    zIndex: 2,
   },
   eyebrowPaper: {
     color: '#92400E',
@@ -523,13 +524,13 @@ const st = StyleSheet.create({
   },
   purseGlow: {
     position: 'absolute',
-    top: -6,
-    right: -8,
-    bottom: -6,
-    left: -8,
+    top: -3,
+    right: -5,
+    bottom: -3,
+    left: -5,
     borderRadius: 999,
-    backgroundColor: 'rgba(255, 224, 51, 0.55)',
-    borderWidth: 2,
+    backgroundColor: 'rgba(255, 224, 51, 0.5)',
+    borderWidth: 1.5,
     borderColor: '#FFF5B8',
   },
   purseVal: {

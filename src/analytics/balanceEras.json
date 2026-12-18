@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E87",
-  "currentAppVersion": "0.1.424",
+  "currentEraId": "E88",
+  "currentAppVersion": "0.1.427",
   "eras": [
     {
       "id": "E0",
@@ -1787,14 +1787,35 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E88",
+      "minVersion": "0.1.427",
+      "date": "2026-12-18",
+      "commit": "469a7d35",
+      "summary": "Live playtest polish: first-trigger weapon slow-mo, +15..25 gold cards, 1-5 Rainbow Charm pre-unlock, 1-5F Fox Den rebalance, defeat coins & CoinBankAnimation",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "48105c989925a0cd",
-      "src/adventure/engine/run.ts": "e2475d1006d46473",
-      "src/adventure/engine/fight.ts": "c59ffb4106cd91f0",
-      "src/adventure/engine/gear.ts": "1548e68add3811c7",
+      "virtual:globalConstants": "1528bd18a02e4609",
+      "src/adventure/engine/run.ts": "678dc5434270b699",
+      "src/adventure/engine/fight.ts": "b2b651ee060afd9e",
+      "src/adventure/engine/gear.ts": "331490e6c7cd66d8",
       "src/adventure/engine/evolutions.ts": "eccf97b4ebb76b5d",
       "src/adventure/engine/growth.ts": "b156b449dea3c639",
       "src/adventure/engine/hazards.ts": "c757371ac1b083e0",
@@ -1809,7 +1830,7 @@
       "src/adventure/swaps/catalog.ts": "0887822e780437c1",
       "src/adventure/swaps/resolve.ts": "f142a1dcb1b4ea27",
       "src/adventure/weaponLevels.ts": "498d3165e966624a",
-      "src/adventure/data/rules.ts": "c60c5e6ed702ddc5",
+      "src/adventure/data/rules.ts": "13a391be51855d55",
       "src/adventure/data/parry.ts": "7919577cf750a2a1",
       "src/adventure/data/weaponStats.ts": "89adf3ee62f3a7c8",
       "src/adventure/data/upgrades.ts": "6d83bcac8cb2161f",
@@ -2132,7 +2153,7 @@
         "1-3": "976d63891c828fe5",
         "1-4": "a8a6022a553f0c02",
         "1-5": "dbbd6aa7a05973b1",
-        "1-5F": "56370fc7cfc254a9",
+        "1-5F": "08b796c927102568",
         "1-6": "5e2d52abe5352527",
         "1-7": "d36ec108eb4f7d02",
         "1-8": "48e1489dcd0923f9",

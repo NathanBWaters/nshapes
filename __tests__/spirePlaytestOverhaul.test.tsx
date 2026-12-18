@@ -178,9 +178,10 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     const timeLevel = { ...level, starRule: undefined, challenge: { kind: 'timeLeft' as const, n: 20 } };
     expect(explainStarBreakdown(timeLevel, { ...winRun, level: timeLevel }, 3)[2].reason).toContain('35s left');
 
+    const timedDefeatLevel = { ...level, rules: { ...level.rules, timer: 60 } };
     const defeatView = render(wrap(
       <DefeatOverlay
-        run={{ ...winRun, status: 'lost', foeHp: 25, timeLeft: 12.2 }} level={level}
+        run={{ ...winRun, level: timedDefeatLevel, status: 'lost', foeHp: 25, timeLeft: 12.2 }} level={timedDefeatLevel}
         result={{ save: createNewSave(), newlyOpenedBiomes: [], completedBounties: [], unlocks: [], tailwindApplied: false, hiddenPurseDeposited: 0, isClosestYet: false } as never}
         onRetry={noop} onFullBreakdown={noop} onCamp={noop} onMap={noop}
       />,
