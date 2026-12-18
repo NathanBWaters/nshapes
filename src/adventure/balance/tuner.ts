@@ -7,8 +7,9 @@ import { createFoe } from '../data/foes';
 import { LEVELS, LONG_ROUNDS } from '../data/levels';
 import { BOTS, simulateRun, type BotProfile } from '../engine/bot';
 import {
-  BREATHER_LEVEL_IDS, campaignSave, cohortTargets, fighterSpread, gearUp, investedMaxBelt,
-  PUZZLE_CHARMS, slowerHuman, stageArchetype, stratifiedFighter, typicalMaxBelt, worldOf,
+  BREATHER_LEVEL_IDS, campaignSave, cohortTargets, fighterSpread, gearUp, guidedSlowLearner,
+  inexperiencedSlowNonRpg, investedMaxBelt, PUZZLE_CHARMS, slowerHuman, stageArchetype,
+  stratifiedFighter, typicalMaxBelt, worldOf,
   type BuildPlan, type CohortRunSpec, type StageArchetype,
 } from '../engine/botBuilds';
 import { mdTable, pct, signed } from './md';
@@ -38,6 +39,11 @@ export interface GhostProbeResult {
   heartLoss: number; stage1Hp: number; stage1Scale: number;
 }
 export interface TuneBounds { minScale?: number; maxScale?: number }
+export interface SlowLearnerAudit {
+  c5a: CohortEvalMetrics;
+  c5aTailwind: CohortEvalMetrics;
+  c5b: CohortEvalMetrics;
+}
 export interface Rates {
   scale: number; bareClear: number; bare: number; investedClear: number; invested: number;
   investedStar3: number; expertStar3: number; investedHeartLoss: number; investedTimeout: number;
@@ -45,11 +51,13 @@ export interface Rates {
   lethalityWall: boolean; loss: number;
   c1?: CohortEvalMetrics; c2?: CohortEvalMetrics;
   c3?: CohortEvalMetrics | null; c4?: FighterSpreadAudit | null;
+  c5?: SlowLearnerAudit | null;
   recommendedTimer?: number | null; stage1JumpScale?: number; stage2Iters?: number; lethalityNote?: string | null;
 }
 export interface SolveOptions {
   probeRuns?: number; solveRuns?: number; auditRuns?: number; fighterSpreadRuns?: number;
-  maxIters?: number; koTolerance?: number; bounds?: TuneBounds; applyStage0Timer?: boolean; fullAudit?: boolean;
+  maxIters?: number; koTolerance?: number; bounds?: TuneBounds; applyStage0Timer?: boolean;
+  fullAudit?: boolean; includeSlowCohorts?: boolean;
 }
 export interface SolveLevelResult {
   levelId: string; name: string; world: number; archetype: StageArchetype;
@@ -57,7 +65,8 @@ export interface SolveLevelResult {
   oldTimer: number | null; recommendedTimer: number | null; needsTimerFix: boolean; targetKo: number;
   probe: GhostProbeResult; stage2Iters: number; converged: boolean; lethalityWall: boolean; lethalityNote: string | null;
   c1: CohortEvalMetrics; c2: CohortEvalMetrics | null;
-  c3: CohortEvalMetrics | null; c4: FighterSpreadAudit | null; best: Rates; tried: Rates[];
+  c3: CohortEvalMetrics | null; c4: FighterSpreadAudit | null; c5: SlowLearnerAudit | null;
+  best: Rates; tried: Rates[];
 }
 export interface HpCurveValidation {
   ok: boolean; violations: string[]; breatherWarnings: string[];
@@ -147,6 +156,13 @@ const runCrnMetrics = (level: LevelDef, tuples: readonly CrnTuple[], bot: BotPro
 export const evaluateCohort = (level: LevelDef, spec: CohortRunSpec, runs = 48, salt = 0): CohortEvalMetrics =>
   runCrnMetrics(level, buildCrnTuples(level, spec.save, spec.plan, runs, salt), spec.bot, spec.relief).metrics;
 
+/** Evaluate C5a (unassisted slow non-RPG, standard & Tailwind) and C5b (guided slow learner) on `level`. */
+export const evaluateSlowLearnerAudit = (level: LevelDef, runs = 36): SlowLearnerAudit => ({
+  c5a: evaluateCohort(level, inexperiencedSlowNonRpg(level), runs, 51),
+  c5aTailwind: evaluateCohort(level, inexperiencedSlowNonRpg(level, { tailwind: true }), runs, 52),
+  c5b: evaluateCohort(level, guidedSlowLearner(level), runs, 53),
+});
+
 export const evaluateFighterSpread = (level: LevelDef, runsPerFighter = 12, opts: { unlockedOnly?: boolean } = {}): FighterSpreadAudit => {
   const perFighter: FighterSpreadRow[] = fighterSpread(level, opts).map(spec => {
     const { metrics: m, damages } = runCrnMetrics(level, buildCrnTuples(level, spec.save, spec.plan, runsPerFighter, 17), spec.bot);
@@ -192,7 +208,7 @@ export const ghostProbeLevel = (level: LevelDef, runs = 24, bounds?: TuneBounds,
 
 const buildRatesFromEvals = (
   level: LevelDef, scale: number, c1: CohortEvalMetrics, c2: CohortEvalMetrics, expertStar3: number,
-  extras?: Pick<Rates, 'c3' | 'c4' | 'recommendedTimer' | 'stage1JumpScale' | 'stage2Iters'>
+  extras?: Pick<Rates, 'c3' | 'c4' | 'c5' | 'recommendedTimer' | 'stage1JumpScale' | 'stage2Iters'>
 ): Rates => {
   const t = cohortTargets(level);
   const c1Lethal = c1.heartLoss > 0.6 * (1 - t.c1KoTarget) && c1.koRate < t.c1KoTarget;
@@ -208,7 +224,7 @@ const buildRatesFromEvals = (
     investedStar3: c1.star3Rate, expertStar3, investedHeartLoss: c1.heartLoss, investedTimeout: c1.timeoutRate,
     meanHpLeftShare: c1.meanHpLeftShare, challengeMetGivenKo: c1.challengeMetGivenKo, waveClearRates: c1.waveClearRates,
     lethalityWall: c1Lethal, loss, c1, c2, c3: extras?.c3 ?? null,
-    c4: extras?.c4 ?? null, recommendedTimer: extras?.recommendedTimer ?? null,
+    c4: extras?.c4 ?? null, c5: extras?.c5 ?? null, recommendedTimer: extras?.recommendedTimer ?? null,
     stage1JumpScale: extras?.stage1JumpScale, stage2Iters: extras?.stage2Iters, lethalityNote,
   };
 };
@@ -294,10 +310,11 @@ export const solveLevelHp = (level: LevelDef, opts: SolveOptions = {}): SolveLev
   const c2Audit = doAudit ? evaluateCohort(finalLevel, investedMaxBelt(finalLevel), auditRuns, 1) : null;
   const c3Audit = doAudit ? evaluateCohort(finalLevel, slowerHuman(finalLevel), Math.min(auditRuns, 36), 4) : null;
   const c4Audit = doAudit ? evaluateFighterSpread(finalLevel, opts.fighterSpreadRuns ?? 10, { unlockedOnly: true }) : null;
+  const c5Audit = opts.includeSlowCohorts ? evaluateSlowLearnerAudit(finalLevel, Math.min(auditRuns, 36)) : null;
   const expertStar3 = c2Audit ? evalExpertStar3(finalLevel, c1Audit, c2Audit, auditRuns) : c1Audit.star3Rate;
 
   const meta = { recommendedTimer: stage0.recommendedTimer, stage1JumpScale: probe.stage1Scale, stage2Iters: evals.length };
-  const bestRates = buildRatesFromEvals(workLevel, bestStep.scale, c1Audit, c2Audit ?? c1Audit, expertStar3, { ...meta, c3: c3Audit, c4: c4Audit });
+  const bestRates = buildRatesFromEvals(workLevel, bestStep.scale, c1Audit, c2Audit ?? c1Audit, expertStar3, { ...meta, c3: c3Audit, c4: c4Audit, c5: c5Audit });
 
   return {
     levelId: level.id, name: level.name, world: worldOf(level), archetype: targets.archetype,
@@ -305,7 +322,7 @@ export const solveLevelHp = (level: LevelDef, opts: SolveOptions = {}): SolveLev
     finalRuntimeHp: totalRuntimeHp(finalLevel), finalEffHp: effectiveLevelHp(finalLevel), scale: bestStep.scale,
     oldTimer: stage0.currentTimer, recommendedTimer: stage0.recommendedTimer, needsTimerFix: stage0.needsTimerFix,
     targetKo, probe, stage2Iters: evals.length, converged, lethalityWall: bestRates.lethalityWall, lethalityNote: bestRates.lethalityNote ?? null,
-    c1: c1Audit, c2: c2Audit, c3: c3Audit, c4: c4Audit, best: bestRates,
+    c1: c1Audit, c2: c2Audit, c3: c3Audit, c4: c4Audit, c5: c5Audit, best: bestRates,
     tried: evals.map(ev => buildRatesFromEvals(workLevel, ev.scale, ev.c1, c2Audit ?? ev.c1, expertStar3, meta)),
   };
 };
@@ -438,16 +455,32 @@ export const solveCampaign = (levels: readonly LevelDef[] = LEVELS, opts: SolveO
 };
 
 export const formatSolveReport = (report: CampaignSolveReport): string => {
+  const hasC5 = report.results.some(r => Boolean(r.c5));
+  const headers = [
+    'Level', 'Arch', 'Old HP', 'Jump HP', 'Final HP', 'ΔHP', 'Timer', 'Iters', 'C1 KO (Tgt)', 'C1 1★', 'C2 KO', 'C3 5s', 'C4 Spread',
+    ...(hasC5 ? ['C5a', 'C5a+TW', 'C5b'] : []),
+    'Flags',
+  ];
+  const aligns = [
+    'l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r',
+    ...(hasC5 ? ['r', 'r', 'r'] : []),
+    'l',
+  ] as ('l' | 'r')[];
   const lines = mdTable(
-    ['Level', 'Arch', 'Old HP', 'Jump HP', 'Final HP', 'ΔHP', 'Timer', 'Iters', 'C1 KO (Tgt)', 'C1 1★', 'C2 KO', 'C3 5s', 'C4 Spread', 'Flags'],
+    headers,
     report.results.map(r => {
       const s = report.scales[r.levelId] ?? r.scale;
       const timer = r.oldTimer === null ? 'moves' : r.needsTimerFix && r.recommendedTimer ? `${r.oldTimer}s→${r.recommendedTimer}s` : `${r.oldTimer}s`;
       const c4 = r.c4 ? `${pct(r.c4.minFighterKo)}–${pct(r.c4.maxFighterKo)} (${r.c4.p50DamageRatio.toFixed(2)}×)` : 'n/a';
       const flags = [r.lethalityWall ? 'LETHALITY_WALL' : '', !r.converged ? 'UNCONVERGED' : ''].filter(Boolean).join(', ') || '—';
-      return [r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'), timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.clearRate), pct(r.c2?.koRate), pct(r.c3?.koRate), c4, flags];
+      return [
+        r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'),
+        timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.clearRate), pct(r.c2?.koRate), pct(r.c3?.koRate), c4,
+        ...(hasC5 ? [r.c5 ? pct(r.c5.c5a.koRate) : 'n/a', r.c5 ? pct(r.c5.c5aTailwind.koRate) : 'n/a', r.c5 ? pct(r.c5.c5b.koRate) : 'n/a'] : []),
+        flags,
+      ];
     }),
-    ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'l']
+    aligns
   );
   if (report.projectionAdjustments.length) lines.push('', 'Curve projection adjustments:', ...report.projectionAdjustments.map(a => `- ${a}`));
   if (report.curveAfter.violations.length) lines.push('', 'Remaining HP curve violations:', ...report.curveAfter.violations.map(v => `- ${v}`));
@@ -472,17 +505,18 @@ export const setLevelTimer = (source: string, levelId: string, runtimeTimerSec: 
 
 const runTunerCli = (): void => {
   const fs = require('fs') as typeof import('fs'), path = require('path') as typeof import('path'), argv = process.argv.slice(2);
-  let onlyIds: string[] | undefined, runs = 48, fullAudit = true, write = false, outPath: string | undefined;
+  let onlyIds: string[] | undefined, runs = 48, fullAudit = true, includeSlowCohorts = false, write = false, outPath: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
     if (t === '--only' && argv[i + 1]) onlyIds = argv[++i].split(',').map(s => s.trim()).filter(Boolean);
     else if (t === '--runs' && argv[i + 1]) runs = Math.max(8, Number(argv[++i]) || 48);
     else if (t === '--no-audit') fullAudit = false;
     else if (t === '--audit') fullAudit = true;
+    else if (t === '--slow') includeSlowCohorts = true;
     else if (t === '--write') write = true;
     else if (t === '--out' && argv[i + 1]) outPath = path.resolve(argv[++i]);
   }
-  const report = solveCampaign(LEVELS, { onlyIds, solveRuns: runs, auditRuns: runs, fullAudit });
+  const report = solveCampaign(LEVELS, { onlyIds, solveRuns: runs, auditRuns: runs, fullAudit, includeSlowCohorts });
   console.log(formatSolveReport(report));
   if (outPath) { fs.writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8'); console.error(`Wrote solver report to ${outPath}`); }
   if (write) {

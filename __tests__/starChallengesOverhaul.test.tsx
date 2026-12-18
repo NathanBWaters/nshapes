@@ -242,29 +242,29 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
     });
 
     it('keeps LevelResults star row, mastery caption, and companion quote consistent on incremental 3->5★ stage mastery with equal-height stars', () => {
-      const lvl23 = getLevel('2-3');
-      expect(levelMaxStars(lvl23)).toBe(5);
-      const base = createSaveBefore('2-3');
+      const lvl25 = getLevel('2-5');
+      expect(levelMaxStars(lvl25)).toBe(5);
+      const base = createSaveBefore('2-5');
       const saveWith3: AdventureSave = {
         ...base, selectedFighter: 'Sly Fox', unlockedFighters: [...new Set([...base.unlockedFighters, 'Sly Fox' as const])],
-        clearedLevels: [...new Set([...(base.clearedLevels ?? []), '2-3'])], stars: { ...base.stars, '2-3': 3 },
-        completedChallenges: { ...(base.completedChallenges ?? {}), '2-3': ['2-3:snare-cutter', '2-3:parry-dance'] },
-        activeChallengeToggles: { ...(base.activeChallengeToggles ?? {}), '2-3': ['2-3:thick-canopy'] },
+        clearedLevels: [...new Set([...(base.clearedLevels ?? []), '2-5'])], stars: { ...base.stars, '2-5': 3 },
+        completedChallenges: { ...(base.completedChallenges ?? {}), '2-5': ['2-5:snare-cutter', '2-5:parry-dance'] },
+        activeChallengeToggles: { ...(base.activeChallengeToggles ?? {}), '2-5': ['2-5:thick-canopy'] },
       };
-      const baseRun = createRun(lvl23, saveWith3, { seed: 7 });
+      const baseRun = createRun(lvl25, saveWith3, { seed: 7 });
       const clutchRun = {
         ...baseRun, fighter: 'Sly Fox' as const, status: 'won' as const, endReason: 'defeated' as const, foeHp: 0,
         hearts: 1, maxHearts: 3, trapsDefused: 4, parriesLanded: 0,
-        activeChallengeIds: ['2-3:thick-canopy'], completedChallengeIds: ['2-3:snare-cutter', '2-3:thick-canopy'],
+        activeChallengeIds: ['2-5:thick-canopy'], completedChallengeIds: ['2-5:snare-cutter', '2-5:thick-canopy'],
         roundStats: { ...baseRun.roundStats, damageReceived: 2 },
         fightMetrics: baseRun.fightMetrics ? { ...baseRun.fightMetrics, parries: 0 } : baseRun.fightMetrics,
       };
       const runStars = computeStars(clutchRun);
       expect(runStars).toBe(3);
-      const result = applyLevelResult(saveWith3, lvl23, runStars, 50, clutchRun);
-      expect([levelStarsEarned(result.save, lvl23), result.newStarsEarned, isLevelMastered(result.save, lvl23)]).toEqual([5, 2, true]);
+      const result = applyLevelResult(saveWith3, lvl25, runStars, 50, clutchRun);
+      expect([levelStarsEarned(result.save, lvl25), result.newStarsEarned, isLevelMastered(result.save, lvl25)]).toEqual([5, 2, true]);
 
-      const view = render(wrap(<LevelResults level={lvl23} run={clutchRun} stars={runStars} result={result} unlocksRevealed nextLevel={getLevel('2-4')} nextUnlocked {...resCbs} />));
+      const view = render(wrap(<LevelResults level={lvl25} run={clutchRun} stars={runStars} result={result} unlocksRevealed nextLevel={getLevel('2-6')} nextUnlocked {...resCbs} />));
       expect(assertEqualHeightStars(view, 5)).toBe(5);
       expect(view.getByTestId('results-shards').props.children).toBe('+2 new ★ banked · All 5 ★ mastered!');
       expect(view.getByText(/Every challenge star bagged!/)).toBeTruthy();
@@ -384,24 +384,24 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const saveNoP = toggleLevelChallenge(createMaxedSave(), '4-2E', togNoP.id);
       expect(createRun(lvl42e, saveNoP, { seed: 5, relief: resolveRunReliefOptions(lvl42e, saveNoP) }).passives).toHaveLength(0);
 
-      // 2-8 Cursed Wounds (noHealing blocks starting shields)
-      const lvl28 = getLevel('2-8');
-      const togNoH = levelChallengesOf(lvl28).find(c => c.modifier?.noHealing)!;
-      const saveNoH = toggleLevelChallenge(createMaxedSave(), '2-8', togNoH.id);
-      expect(createRun(lvl28, saveNoH, { seed: 5, relief: resolveRunReliefOptions(lvl28, saveNoH) }).shields).toBe(0);
+      // 2-8B No Safety Net (noHealing blocks starting shields)
+      const lvl28b = getLevel('2-8B');
+      const togNoH = levelChallengesOf(lvl28b).find(c => c.modifier?.noHealing)!;
+      const saveNoH = toggleLevelChallenge(createMaxedSave(), '2-8B', togNoH.id);
+      expect(createRun(lvl28b, saveNoH, { seed: 5, relief: resolveRunReliefOptions(lvl28b, saveNoH) }).shields).toBe(0);
 
-      // 2-7 Blackout Deck (fogOfWar starts cards face-down)
-      const lvl27 = getLevel('2-7');
-      const togFog = levelChallengesOf(lvl27).find(c => c.modifier?.fogOfWar)!;
-      const saveFog = toggleLevelChallenge(createMaxedSave(), '2-7', togFog.id);
-      const runFog = createRun(lvl27, saveFog, { seed: 5, relief: resolveRunReliefOptions(lvl27, saveFog) });
+      // 2-8 Blackout Deck (fogOfWar starts cards face-down)
+      const lvl28 = getLevel('2-8');
+      const togFog = levelChallengesOf(lvl28).find(c => c.modifier?.fogOfWar)!;
+      const saveFog = toggleLevelChallenge(createMaxedSave(), '2-8', togFog.id);
+      const runFog = createRun(lvl28, saveFog, { seed: 5, relief: resolveRunReliefOptions(lvl28, saveFog) });
       expect(runFog.board.filter(c => c.isFaceDown).length).toBeGreaterThanOrEqual(3);
 
-      // 2-6 Junk Storm (dudsEvery drops opening Dud) & 1-10 Armored Deck (armorEvery drops 2-hit armored card)
-      const lvl26 = getLevel('2-6');
-      const togDud = levelChallengesOf(lvl26).find(c => c.modifier?.dudsEvery)!;
-      const saveDud = toggleLevelChallenge(createMaxedSave(), '2-6', togDud.id);
-      expect(createRun(lvl26, saveDud, { seed: 5, relief: resolveRunReliefOptions(lvl26, saveDud) }).board.some(c => c.isDud)).toBe(true);
+      // 2-7 Junk Storm (dudsEvery drops opening Dud) & 1-10 Armored Deck (armorEvery drops 2-hit armored card)
+      const lvl27 = getLevel('2-7');
+      const togDud = levelChallengesOf(lvl27).find(c => c.modifier?.dudsEvery)!;
+      const saveDud = toggleLevelChallenge(createMaxedSave(), '2-7', togDud.id);
+      expect(createRun(lvl27, saveDud, { seed: 5, relief: resolveRunReliefOptions(lvl27, saveDud) }).board.some(c => c.isDud)).toBe(true);
 
       // 2-1 Hyper Clock (clockSpeedMult ticks faster than baseline)
       const lvl21 = getLevel('2-1');

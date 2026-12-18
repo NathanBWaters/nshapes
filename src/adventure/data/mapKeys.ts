@@ -9,7 +9,7 @@
  */
 import type { CharacterName } from '@/types';
 import type { AdventureSave, FighterDef } from '../types';
-import { FIGHTERS, STARTING_FIGHTERS } from './fighters';
+import { FIGHTERS, STARTING_FIGHTERS, isAdvancedFighter, sortLockedFightersByComplexity } from './fighters';
 
 export interface MapKeyDef {
   id: string;
@@ -70,9 +70,31 @@ export const isMapKeyReached = (
 export const isMapKeyClaimed = (save: Partial<Pick<AdventureSave, 'claimedMapKeys'>>, key: MapKeyDef): boolean =>
   Boolean(save.claimedMapKeys?.[key.id]);
 
+/** True when a Golden Key belongs to World 1 (`1-4`, `1-6`, `1-9`), which gates out `+/-` advanced fighters. */
+export const isWorld1RescueKey = (key: Pick<MapKeyDef, 'afterLevel'>): boolean =>
+  key.afterLevel.startsWith('1-');
+
 /** All friends still waiting in cages (in roster order). */
 export const lockedFighters = (save: Pick<AdventureSave, 'unlockedFighters'>): FighterDef[] =>
   FIGHTERS.filter(f => !save.unlockedFighters.includes(f.name));
+
+/**
+ * Locked fighters eligible to be rescued by `key`, sorted in complexity order.
+ * World 1 Rescue Keys (`1-4`, `1-6`, `1-9`) surface ONLY intuitive beginner-friendly
+ * starters (zero `+/-` drawbacks) while any remain locked, protecting new players
+ * from accidentally rescuing complex penalty fighters like Plump Pig early.
+ */
+export const lockedFightersForKey = (
+  save: Pick<AdventureSave, 'unlockedFighters'>,
+  key?: Pick<MapKeyDef, 'afterLevel'> | null
+): FighterDef[] => {
+  const ordered = sortLockedFightersByComplexity(lockedFighters(save));
+  if (key && isWorld1RescueKey(key)) {
+    const beginnerOnly = ordered.filter(f => !isAdvancedFighter(f.name));
+    if (beginnerOnly.length > 0) return beginnerOnly;
+  }
+  return ordered;
+};
 
 /** Non-starting friends (all 14 rescuable friends). */
 export const RESCUABLE_FIGHTERS: readonly FighterDef[] = FIGHTERS.filter(

@@ -439,10 +439,12 @@ describe('First-evolution lesson', () => {
     second.unmount();
 
     // 2-2 (Evolution Rising) teaches evolutions on its preview sheet (and 2-3 pops the adaptive lesson if 2-2 was unseen)
+    const before22 = MAIN_LEVELS.slice(0, mainIndexOf(evoLevel));
     const after21: AdventureSave = {
       ...after,
-      stars: { ...after.stars, [next.id]: 3 },
-      seenMechanics: [...after.seenMechanics, next.introduces],
+      stars: Object.fromEntries(before22.map(l => [l.id, 3])),
+      clearedLevels: before22.map(l => l.id),
+      seenMechanics: before22.map(l => l.introduces),
     };
     const third = render(wrap(<AdventureMode initialSave={after21} onExit={() => {}} />));
     fireEvent.press(third.getByTestId(`map-node-${evoLevel.id}`));

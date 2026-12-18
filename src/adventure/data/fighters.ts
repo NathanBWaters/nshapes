@@ -37,21 +37,55 @@ export const FIGHTER_RESCUE_BADGES: Readonly<Partial<Record<CharacterName, strin
 };
 
 /**
- * Rescuable fighters ordered from simplest to most complex for the curated
- * 3-at-a-time Friend Rescue modal. The first Golden Key always offers Sly Fox,
- * Emperor Penguin, and Corgi, and each next key reveals the next simplest friends.
+ * Intuitive, joyful starter fighters with zero `+/-` drawback penalties.
+ * World 1 Golden Rescue Keys (`1-4`, `1-6`, `1-9`) surface ONLY these starters
+ * so beginners never accidentally lock themselves into a complex penalty kit.
  */
-export const FIGHTER_COMPLEXITY_ORDER: readonly CharacterName[] = [
+export const BEGINNER_FRIENDLY_FIGHTERS: readonly CharacterName[] = [
   'Sly Fox',
   'Emperor Penguin',
   'Corgi',
-  'Cairn Turtle',
   'Panda',
-  'Bandit Raccoon',
-  'Monkey',
   'Axolotl',
+] as const;
+
+/**
+ * High-complexity `+/-` drawback fighters introduced from World 2 onward
+ * and clearly labeled with an `ADVANCED` badge in Friend Rescue.
+ */
+export const ADVANCED_FIGHTERS: ReadonlySet<CharacterName> = new Set<CharacterName>([
+  'Cairn Turtle',
   'Ember Tiger',
+  'Monkey',
   'Plump Pig',
+  'Bandit Raccoon',
+  'Sleepy Sloth',
+  'Crafty Platypus',
+  'Chill Capybara',
+  'March Hare',
+]);
+
+/** True when a fighter carries a high-complexity `+/-` drawback passive. */
+export const isAdvancedFighter = (name: CharacterName): boolean => ADVANCED_FIGHTERS.has(name);
+
+/**
+ * Rescuable fighters ordered from simplest to most complex for the Friend Rescue
+ * modal: all 5 intuitive starters first (World 1 Rescue Keys), followed by the
+ * 9 high-complexity `+/-` fighters (World 2+ Rescue Keys, labeled `ADVANCED`).
+ */
+export const FIGHTER_COMPLEXITY_ORDER: readonly CharacterName[] = [
+  // Beginner-friendly starters (zero +/- drawbacks)
+  'Sly Fox',
+  'Emperor Penguin',
+  'Corgi',
+  'Panda',
+  'Axolotl',
+  // High-complexity +/- drawback fighters (World 2+ Rescue Keys)
+  'Cairn Turtle',
+  'Ember Tiger',
+  'Monkey',
+  'Plump Pig',
+  'Bandit Raccoon',
   'Sleepy Sloth',
   'Crafty Platypus',
   'Chill Capybara',

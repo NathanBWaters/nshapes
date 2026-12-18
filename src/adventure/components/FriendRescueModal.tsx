@@ -25,8 +25,8 @@ import {
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, FighterDef } from '../types';
-import { FIGHTER_RESCUE_BADGES, getFighter, sortLockedFightersByComplexity } from '../data/fighters';
-import { lockedFighters, type MapKeyDef } from '../data/mapKeys';
+import { FIGHTER_RESCUE_BADGES, getFighter, isAdvancedFighter } from '../data/fighters';
+import { lockedFightersForKey, type MapKeyDef } from '../data/mapKeys';
 import { companionVoice } from '../coach';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
 import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
@@ -67,7 +67,7 @@ const FriendRescueModal: React.FC<Props> = ({
   useEffect(() => {
     if (!openKeyId) return;
     rescuedRef.current = false; closeFiredRef.current = false;
-    const orderedLocked = sortLockedFightersByComplexity(lockedFighters(save));
+    const orderedLocked = lockedFightersForKey(save, keyDef);
     setCagedList(orderedLocked);
     setRescued(null); setSelected(orderedLocked[0]?.name ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,6 +177,11 @@ const RescuePickerCard: React.FC<{
                 <View style={st.cardNameRow}>
                   <Text style={[st.cardName, { fontSize: scaleText(16, textScale) }]}>{f.name}</Text>
                   {FIGHTER_RESCUE_BADGES[f.name] && <View style={st.rolePill}><Text style={[st.rolePillText, { fontSize: scaleText(11, textScale) }]}>{FIGHTER_RESCUE_BADGES[f.name]}</Text></View>}
+                  {isAdvancedFighter(f.name) && (
+                    <View testID={`rescue-advanced-badge-${f.name}`} style={st.advancedPill}>
+                      <Text style={[st.advancedPillText, { fontSize: scaleText(11, textScale) }]}>ADVANCED</Text>
+                    </View>
+                  )}
                   {isSelected && <View style={st.selectedPill}><Text style={[st.selectedPillText, { fontSize: scaleText(11, textScale) }]}>PICKED</Text></View>}
                 </View>
                 <Text style={[st.cardBlurb, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.35) }]} testID={`rescue-summary-${f.name}`}>{f.summary}</Text>
@@ -471,6 +476,8 @@ const st = StyleSheet.create({
   cardName: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 16, fontWeight: '900' },
   rolePill: { backgroundColor: PAPER.creamMuted, borderRadius: 5, borderWidth: 1, borderColor: PAPER.kraftDark, paddingHorizontal: 6, paddingVertical: 1.5 },
   rolePillText: { fontFamily: DISPLAY_FONT, color: PAPER.inkMuted, fontSize: 11, fontWeight: '800', letterSpacing: 0.3 },
+  advancedPill: { backgroundColor: '#FCE8D5', borderRadius: 5, borderWidth: 1.25, borderColor: '#C2592B', paddingHorizontal: 6, paddingVertical: 1.5 },
+  advancedPillText: { fontFamily: DISPLAY_FONT, color: '#8C2F0F', fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   selectedPill: { backgroundColor: PAPER.gold, borderRadius: 5, borderWidth: 1.5, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1 },
   selectedPillText: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   cardBlurb: { fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 12, fontWeight: '600', lineHeight: 16, flexShrink: 1 },

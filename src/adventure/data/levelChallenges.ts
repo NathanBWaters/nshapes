@@ -60,19 +60,21 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "1-6": [
     ["rainbow", "Rainbow Hunter", "Land 2 Rainbow Matches", { kind: "rainbows", n: 2 }, { synergyHint: "prism" }],
-    ["first-parry", "Guard Breaker", "Land a Parry against Prism-Wing Zyl", { kind: "parries", n: 1 }, { synergyHint: "parries" }],
+    ["prism-blast", "Prism Blast", "Trigger 2 Blasts or Explosions", { kind: "explosions", n: 2 }, { synergyHint: "destruction" }],
   ],
   "1-7": [
     ["big-hit", "Heavy Hitter", "Deal 300+ damage in a single match", { kind: "bigHit", n: 300 }],
     ["same-row", "Line ’Em Up", "Make 2 single-row or column matches", { kind: "sameRowSets", n: 2 }],
   ],
   "1-8": [
+    ["first-parry", "Guard Breaker", "Land a Parry against Bling-Digger", { kind: "parries", n: 1 }, { synergyHint: "parries" }],
     ["spare-moves", "Moves to Spare", "Win with 3+ moves left", { kind: "movesLeft", n: 3 }],
     ["fourth-trait", "Fourth Trait", "Add +1 Extra Trait (unlocks Shading mid-fight!)", undefined, { mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "1-9": [
-    ["bomb-squad", "Bomb Squad", "Defuse 3 Time Bombs before they pop", { kind: "defuseTraps", n: 3 }, { synergyHint: "hazards" }],
-    ["short-fuse", "Ascending Fuse", "Time Bombs burn faster (14s) and attacks demand an Ascending (1-2-3) Parry", undefined, { mode: "toggle", modifier: { timeBombs: { every: 5, seconds: 14 }, forcedCounterParry: { kind: "diff_number" } } }],
+    ["first-awakening", "First Awakening", "Trigger a Weapon Evolution (try Blast Powder!)", { kind: "evolutions", n: 1 }, { synergyHint: "evolutions" }],
+    ["blast-showcase", "Boom Cascade", "Trigger 3 Blasts or Explosions", { kind: "explosions", n: 3 }, { synergyHint: "destruction" }],
+    ["ascending-guard", "Ascending Guard", "Enemy attacks demand an Ascending (1-2-3) Parry and wind up 15% faster", undefined, { mode: "toggle", modifier: { forcedCounterParry: { kind: "diff_number" }, parrySpeedBonusPct: 0.15 } }],
   ],
   "1-10": [
     ["shell-cracker", "Armor Cracker", "Crack Commander Clank-Dome’s armored card", { kind: "enemy" }],
@@ -83,7 +85,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["barehanded-fox", "Barehanded Fox", "Fight with ZERO weapons equipped — pure Sly Fox skill!", undefined, { mode: "toggle", modifier: { maxWeapons: 0 } }],
   ],
   "2-1": [
-    ["speed-clear", "Beat the Nap", "Win in under 45 seconds", { kind: "speedClear", seconds: 45 }, { synergyHint: "time" }],
+    ["speed-clear", "Beat the Nap", "Win in under 50 seconds", { kind: "speedClear", seconds: 50 }, { synergyHint: "time" }],
     ["quick-hands", "Snap Reflexes", "Make 4 quick matches (under 4.5s each)", { kind: "quickSets", n: 4 }, { synergyHint: "streaks" }],
     ["hyper-clock", "Hyper Clock", "The battle clock ticks 35% faster all fight", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.35 } }],
   ],
@@ -93,34 +95,34 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["raw-arsenal", "Raw Arsenal", "Weapon Evolutions are OFF — win with base weapons only", undefined, { stars: 2, mode: "toggle", modifier: { noEvolutions: true } }],
   ],
   "2-3": [
+    ["color-sweep", "Full Palette", "Make an All-Orange, All-Blue, and All-Purple match", { kind: "colorSweep" }, { synergyHint: "color_orange" }],
+    ["echo-beat", "Echo Specialist", "Trigger 2 Echo Matches (try Echo Stone!)", { kind: "echoes", n: 2 }, { stars: 2, synergyHint: "echoes" }],
+    ["optical-overload", "Fourth Trait", "Add +1 Extra Trait all fight (unlocks Shading!)", undefined, { stars: 2, mode: "toggle", modifier: { extraTraits: 1 } }],
+  ],
+  "2-4": [
+    ["bomb-squad", "Bomb Squad", "Defuse 3 Time Bombs before they pop", { kind: "defuseTraps", n: 3 }, { synergyHint: "hazards" }],
+    ["shield-wall", "Unscathed", "Win without losing a single heart", { kind: "fullHearts" }, { stars: 2, synergyHint: "shields" }],
+    ["short-fuse", "Ascending Fuse", "Time Bombs burn faster (14s) and attacks demand an Ascending (1-2-3) Parry", undefined, { stars: 2, mode: "toggle", modifier: { timeBombs: { every: 5, seconds: 14 }, forcedCounterParry: { kind: "diff_number" } } }],
+  ],
+  "2-5": [
     ["snare-cutter", "Snare Cutter", "Defuse 4 Snares using their arrow target", { kind: "defuseTraps", n: 4 }, { synergyHint: "hazards" }],
     ["parry-dance", "Counter Step", "Land 2 Parries against Snare-Spinner", { kind: "parries", n: 2 }, { stars: 2, synergyHint: "parries" }],
     ["thick-canopy", "Turbulent Canopy", "The board scrambles every 14s and Snare-Spinner attacks 15% faster", undefined, { stars: 2, mode: "toggle", modifier: { periodicShuffleSec: 14, parrySpeedBonusPct: 0.15 } }],
   ],
-  "2-4": [
-    ["color-sweep", "Full Palette", "Make an All-Orange, All-Blue, and All-Pink match", { kind: "colorSweep" }, { synergyHint: "color_orange" }],
-    ["echo-beat", "Echo Specialist", "Trigger 2 Echo Matches (try Echo Stone!)", { kind: "echoes", n: 2 }, { stars: 2, synergyHint: "echoes" }],
-    ["optical-overload", "Fourth Trait", "Add +1 Extra Trait all fight (unlocks Shading!)", undefined, { stars: 2, mode: "toggle", modifier: { extraTraits: 1 } }],
-  ],
-  "2-5": [
+  "2-6": [
     ["powered-up", "Power Collector", "Match 5 Power, Gold, or Holo cards", { kind: "bonusCards", n: 5 }, { synergyHint: "board_power" }],
     ["web-snap", "Link Snapping", "Break 4 Linked cards (try Web Spinner or Link Stone!)", { kind: "linksDestroyed", n: 4 }, { stars: 2, synergyHint: "links" }],
     ["tight-table", "Tight Table", "Fight on a cramped 9-card board (capped at 9 — Field Stone can’t widen it)", undefined, { stars: 2, mode: "toggle", modifier: { boardSizeDelta: -3 } }],
   ],
-  "2-6": [
+  "2-7": [
     ["blast-clear", "Junk Buster", "Trigger 3 Blasts or Explosions", { kind: "explosions", n: 3 }, { synergyHint: "destruction" }],
     ["holo-shine", "Holo Sparkle", "Match 3 Holo cards (try Wild Card!)", { kind: "holoCards", n: 3 }, { stars: 2, synergyHint: "holo" }],
     ["space-debris", "Junk Storm", "Extra Junk cards drop every 3 matches and Junk-Worm attacks 15% faster", undefined, { stars: 2, mode: "toggle", modifier: { dudsEvery: 3, parrySpeedBonusPct: 0.15 } }],
   ],
-  "2-7": [
-    ["night-vision", "Night Vision", "Match a revealed face-down card and defeat Hoot-Beam", { kind: "enemy" }],
+  "2-8": [
+    ["steady-hands", "Steady Hands", "Make 6 matches in a row without a mistake", { kind: "streak", n: 6 }, { synergyHint: "streaks" }],
     ["spark-burn", "Lantern Flame", "Burn 4 cards in one fight (try Flint Spark!)", { kind: "cardsBurned", n: 4 }, { stars: 2, synergyHint: "burn" }],
     ["blackout-deck", "Blackout Deck", "3 cards start face-down, another flips dark every 2 matches, and Hints are OFF", undefined, { stars: 2, mode: "toggle", modifier: { fogOfWar: { start: 3, every: 2 }, noHints: true } }],
-  ],
-  "2-8": [
-    ["steady-hands", "Steady Hands", "Make 7 matches in a row without a mistake", { kind: "streak", n: 7 }, { synergyHint: "streaks" }],
-    ["shield-wall", "Unscathed", "Win without losing a single heart", { kind: "fullHearts" }, { stars: 2, synergyHint: "shields" }],
-    ["cursed-wounds", "Cursed Wounds", "Healing, Overshields, and Hints are OFF — every Heart lost stays gone", undefined, { stars: 2, mode: "toggle", modifier: { noHealing: true, noHints: true } }],
   ],
   "2-9": [
     ["almost-twins", "Almost Twins", "Make 3 matches where only 1 trait differs", { kind: "oneDiffSets", n: 3 }, { synergyHint: "prism" }],

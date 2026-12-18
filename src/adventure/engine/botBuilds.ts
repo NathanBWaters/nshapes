@@ -33,7 +33,13 @@ import { MAP_KEYS, isMapKeyReached } from '../data/mapKeys';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, weaponStatLines } from '../data/weaponStats';
-import { CALIBRATED_HUMAN_CLEAN, HUMAN_5S_MEDIAN, type BotProfile } from './botProfiles';
+import {
+  CALIBRATED_HUMAN_CLEAN,
+  GUIDED_SLOW_LEARNER,
+  HUMAN_5S_MEDIAN,
+  INEXPERIENCED_SLOW_NON_RPG,
+  type BotProfile,
+} from './botProfiles';
 import { PARTNER_WEAPON_IDS } from '../balance/targets';
 import { createRng, type Rng } from './rng';
 
@@ -206,9 +212,13 @@ export const REALISTIC_WS_PRIORITY = [
   'lucky_purse',
 ] as const;
 
+/** Basic Workshop purchases made by a guided slow non-RPG learner after the forced 1-3 Camp tour. */
+export const GUIDED_SLOW_WS_PRIORITY = ['heavy_hitter', 'hourglass'] as const;
+
 const spendWorkshopBudget = (
   save: AdventureSave,
-  budgetFrac: number
+  budgetFrac: number,
+  priority: readonly string[] = REALISTIC_WS_PRIORITY
 ): { save: AdventureSave; spent: number; maxSpend: number } => {
   if (!save.workshopUnlocked || budgetFrac <= 0 || save.coins <= 0) {
     return { save, spent: 0, maxSpend: 0 };
@@ -220,7 +230,7 @@ const spendWorkshopBudget = (
   let progressed = true;
   while (progressed) {
     progressed = false;
-    for (const uid of REALISTIC_WS_PRIORITY) {
+    for (const uid of priority) {
       if (!canBuyUpgrade(s, uid)) continue;
       const next = buyUpgrade(s, uid);
       const cost = s.coins - next.coins;
@@ -328,6 +338,8 @@ export interface BuildPlan {
   coinBudgetFrac?: number;
   /** Maximum coin-legal Weapon Tuning tier (`0` = untuned, `1` = Tier 1, `2` = Tier 2). */
   maxTuningTier?: number;
+  /** Optional custom Workshop upgrade priority list (e.g., `GUIDED_SLOW_WS_PRIORITY`). */
+  workshopPriority?: readonly string[];
   /** Legacy flag (strictly gated on `save.workshopUnlocked`; prefers `coinBudgetFrac` when set). */
   workshop?: boolean;
   /** Level-up picks prefer weapons overlapping the belt's Synergy Graph (default true) */
@@ -346,7 +358,7 @@ export const gearUp = (save: AdventureSave, plan: BuildPlan, seed: number): Adve
   let wsSpent = 0;
   let wsMaxSpend = 0;
   if (plan.coinBudgetFrac !== undefined) {
-    const ws = spendWorkshopBudget(save, plan.coinBudgetFrac);
+    const ws = spendWorkshopBudget(save, plan.coinBudgetFrac, plan.workshopPriority);
     afterWorkshop = ws.save;
     wsSpent = ws.spent;
     wsMaxSpend = ws.maxSpend;
@@ -660,14 +672,22 @@ export const realisticCampaignSave = (
 export const campaignSave = (level: LevelDef): AdventureSave =>
   realisticCampaignSave(level, 'typical');
 
-// ─── 4-Cohort Realistic Max-Weapon Ensemble (C1 / C2 / C3 / C4) ────────────
+// ─── Realistic Max-Weapon & Slow Non-RPG Accessibility Cohorts (C1..C4 + C5a/C5b) ──
 
-export type CohortId = 'C1' | 'C2' | 'C3' | 'C4';
+export type CohortId = 'C1' | 'C2' | 'C3' | 'C4' | 'C5a' | 'C5b';
 export const COHORT_IDS: readonly CohortId[] = ['C1', 'C2', 'C3', 'C4'];
+export const SLOW_LEARNER_COHORT_IDS: readonly CohortId[] = ['C5a', 'C5b'];
+export const ALL_COHORT_IDS: readonly CohortId[] = ['C1', 'C2', 'C3', 'C4', 'C5a', 'C5b'];
 
 export interface CohortRunSpec {
   cohort: CohortId;
-  name: 'typicalMaxBelt' | 'investedMaxBelt' | 'slowerHuman' | 'fighterSpread';
+  name:
+    | 'typicalMaxBelt'
+    | 'investedMaxBelt'
+    | 'slowerHuman'
+    | 'fighterSpread'
+    | 'inexperiencedSlowNonRpg'
+    | 'guidedSlowLearner';
   level: LevelDef;
   save: AdventureSave;
   plan: BuildPlan;
@@ -817,6 +837,107 @@ export const fighterSpread = (
       bot: CALIBRATED_HUMAN_CLEAN,
     };
   });
+};
+
+/** Strengthened Track A5 Friendly Tailwind relief bundle (+2 ♥, +35% time/moves, -25% foe HP, +25% parry windup). */
+export const SLOW_LEARNER_TAILWIND_RELIEF: RunReliefOptions = {
+  tailwindActive: true,
+  extraHearts: 2,
+  timerScale: 1.35,
+  parryWindupScale: 1.25,
+  foeHpScale: 0.75,
+  coinMultiplier: 1,
+  starCap: 0,
+  activeChallengeIds: [],
+};
+
+/** Earliest starter belt kept by an inexperienced player who never swaps Armory loadouts. */
+const starterBeltFor = (save: AdventureSave): string[] => {
+  const slots = Math.min(save.armory.length, charmSlotsOf(save));
+  const preferredOrder = ['blast-powder', 'snowball', 'magnet', 'life-vessel', 'prismatic-ray'];
+  const picked: string[] = [];
+  for (const id of preferredOrder) {
+    if (picked.length < slots && save.armory.includes(id)) picked.push(id);
+  }
+  for (const id of save.armory) {
+    if (picked.length < slots && !picked.includes(id)) picked.push(id);
+  }
+  return picked;
+};
+
+/**
+ * Cohort C5a (`inexperiencedSlowNonRpg`): calibrated from Dad/Mom non-RPG sessions
+ * (`9.5s` 3T median, `σ=0.80`, `15%` mistakes, `0` manual hints, `0` Workshop spend,
+ * starter belt, Orange Tabby). Pass `{ tailwind: true }` to evaluate with Friendly Tailwind.
+ */
+export const inexperiencedSlowNonRpg = (
+  level: LevelDef,
+  opts: { tailwind?: boolean; relief?: RunReliefOptions } = {}
+): CohortRunSpec => {
+  const base = realisticCampaignSave(level, 'typical');
+  const charms = starterBeltFor(base);
+  const save: AdventureSave = {
+    ...base,
+    selectedFighter: 'Orange Tabby',
+    upgrades: {},
+    weaponTuning: {},
+    charms,
+  };
+  const relief = opts.relief ?? (opts.tailwind ? SLOW_LEARNER_TAILWIND_RELIEF : undefined);
+  return {
+    cohort: 'C5a',
+    name: 'inexperiencedSlowNonRpg',
+    level,
+    save,
+    plan: {
+      stars: earnedStarsOf(save),
+      fighter: 'Orange Tabby',
+      keepCharms: true,
+      coinBudgetFrac: 0,
+      maxTuningTier: 0,
+      chaseRecipes: false,
+    },
+    bot: INEXPERIENCED_SLOW_NON_RPG,
+    ...(relief ? { relief } : {}),
+  };
+};
+
+/**
+ * Cohort C5b (`guidedSlowLearner`): slow non-RPG learner after our forced 1-3 Camp -> Workshop
+ * spotlight tour (`8.5s` 3T median, `σ=0.78`, `12%` mistakes, `20%` Hint eagerness, basic
+ * coin-legal `heavy_hitter` + `hourglass` Workshop upgrades, Orange Tabby + starter belt).
+ */
+export const guidedSlowLearner = (
+  level: LevelDef,
+  opts: { tailwind?: boolean; relief?: RunReliefOptions } = {}
+): CohortRunSpec => {
+  const base = realisticCampaignSave(level, 'typical');
+  const charms = starterBeltFor(base);
+  const save: AdventureSave = {
+    ...base,
+    selectedFighter: 'Orange Tabby',
+    upgrades: {},
+    weaponTuning: {},
+    charms,
+  };
+  const relief = opts.relief ?? (opts.tailwind ? SLOW_LEARNER_TAILWIND_RELIEF : undefined);
+  return {
+    cohort: 'C5b',
+    name: 'guidedSlowLearner',
+    level,
+    save,
+    plan: {
+      stars: earnedStarsOf(save),
+      fighter: 'Orange Tabby',
+      keepCharms: true,
+      coinBudgetFrac: 0.75,
+      workshopPriority: GUIDED_SLOW_WS_PRIORITY,
+      maxTuningTier: 0,
+      chaseRecipes: false,
+    },
+    bot: GUIDED_SLOW_LEARNER,
+    ...(relief ? { relief } : {}),
+  };
 };
 
 

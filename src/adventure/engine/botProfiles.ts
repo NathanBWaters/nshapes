@@ -162,3 +162,53 @@ export const HUMAN_5S_MEDIAN: BotProfile = {
   cognitiveLoadByWeapon: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByWeapon,
   cognitiveLoadByRole: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByRole,
 };
+
+/**
+ * Cohort C5a (`inexperiencedSlowNonRpg`): calibrated from live non-gamer / parent
+ * telemetry (`TRIO-A2383A2A` & `NSH-19D4FE55`) — `9.5s` 3T median (`1.4 + 2.7*3`),
+ * heavy tail (`σ=0.80`), `15%` mistakes, zero manual hint usage, low counter awareness,
+ * natural first-seen Sets (`searchCare=0.10`), starter belt + `0` Workshop upgrades + Tabby.
+ */
+export const INEXPERIENCED_SLOW_NON_RPG: BotProfile = {
+  name: 'inexperienced_slow_non_rpg',
+  baseReactionSec: 1.4,
+  secondsPerAttribute: 2.7,
+  highTraitSecondsPerAttribute: 14.0,
+  findTimeSigma: 0.8,
+  maxPaceMultiplier: 5.0,
+  mistakeRate: 0.15,
+  huntsRainbows: false,
+  hintEagerness: 0.0,
+  nearMissRate: 0.6,
+  boldness: 0.22,
+  perfectParryWaitChance: 0.0,
+  searchCare: 0.1,
+  parryFocus: 0.35,
+  cognitiveLoadByWeapon: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByWeapon,
+  cognitiveLoadByRole: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByRole,
+};
+
+/**
+ * Cohort C5b (`guidedSlowLearner`): same slower non-RPG player after our guided
+ * Camp -> Workshop tour and Hints debut (`2-3`) — `8.5s` 3T median (`1.3 + 2.4*3`),
+ * `σ=0.78`, `12%` mistakes, occasional manual Hints (`0.20`), basic `heavy_hitter`
+ * + `hourglass` Workshop investment.
+ */
+export const GUIDED_SLOW_LEARNER: BotProfile = {
+  name: 'guided_slow_learner',
+  baseReactionSec: 1.3,
+  secondsPerAttribute: 2.4,
+  highTraitSecondsPerAttribute: 12.5,
+  findTimeSigma: 0.78,
+  maxPaceMultiplier: 5.0,
+  mistakeRate: 0.12,
+  huntsRainbows: false,
+  hintEagerness: 0.2,
+  nearMissRate: 0.65,
+  boldness: 0.18,
+  perfectParryWaitChance: 0.01,
+  searchCare: 0.15,
+  parryFocus: 0.45,
+  cognitiveLoadByWeapon: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByWeapon,
+  cognitiveLoadByRole: CALIBRATED_HUMAN_CLEAN.cognitiveLoadByRole,
+};

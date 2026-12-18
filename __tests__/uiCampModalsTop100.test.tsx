@@ -167,16 +167,25 @@ describe('Top 100 Camp / Map / Modals Verification Suite', () => {
     });
   });
 
-  describe('#59 FriendRescueModal shows all locked friends without 3-fighter cap', () => {
-    it('renders every locked fighter in complexity order on the first Golden Key', () => {
+  describe('#59 FriendRescueModal gates World 1 keys to beginner starters and shows all locked friends on World 2+ keys', () => {
+    it('renders beginner-friendly starters on World 1 keys and every locked fighter in complexity order on World 2+ keys', () => {
       const save = createSaveBefore('1-5', { leaveKeysReady: true });
-      const view = render(
+      const w1View = render(
         wrap(<FriendRescueModal keyDef={MAP_KEYS[0]} save={save} onRescue={noop} onUseFighter={noop} onClose={noop} />)
       );
-      for (const fighterName of FIGHTER_COMPLEXITY_ORDER) {
-        expect(view.getByTestId(`rescue-option-${fighterName}`)).toBeTruthy();
+      for (const fighterName of ['Sly Fox', 'Emperor Penguin', 'Corgi', 'Panda', 'Axolotl']) {
+        expect(w1View.getByTestId(`rescue-option-${fighterName}`)).toBeTruthy();
       }
-      expect(view.getByText(/Pick any of your 14 caged friends/i)).toBeTruthy();
+      expect(w1View.queryByTestId('rescue-option-Plump Pig')).toBeNull();
+      w1View.unmount();
+
+      const w2View = render(
+        wrap(<FriendRescueModal keyDef={MAP_KEYS[3]} save={save} onRescue={noop} onUseFighter={noop} onClose={noop} />)
+      );
+      for (const fighterName of FIGHTER_COMPLEXITY_ORDER) {
+        expect(w2View.getByTestId(`rescue-option-${fighterName}`)).toBeTruthy();
+      }
+      expect(w2View.getByText(/Pick any of your 14 caged friends/i)).toBeTruthy();
     });
   });
 
