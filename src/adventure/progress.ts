@@ -563,7 +563,51 @@ export interface ResultApplication {
   hiddenPurseDeposited?: number; hiddenPurseBurst?: number; prevBestFoeHpPct?: number | null; isClosestYet?: boolean;
   cleared?: boolean; firstClear?: boolean; newStarsEarned?: number;
   newlyCompletedChallengeIds?: string[]; previousCompletedChallengeIds?: string[];
+  /** Guaranteed progress coins layered onto `coinsBanked` on post-`coinsUnlocked` non-sandbox defeats. */
+  defeatBonusCoins?: number;
+  /** Total coins earned on this run (direct purse delta, or Hidden Purse deposit pre-`1-3`). */
+  coinsEarned?: number;
+  /** Purse total immediately before this run's coins were applied. */
+  coinsBefore?: number;
+  /** Purse total immediately after this run's coins were applied (`coinsBefore + coinsEarned`). */
+  coinsAfter?: number;
 }
+
+/** Minimum guaranteed defeat progress bonus coins on post-1-3 losses with >=2 matches or damage dealt. */
+export const DEFEAT_PROGRESS_COIN_FLOOR = 25;
+
+/**
+ * Guaranteed progress coins awarded on every real non-sandbox post-`coinsUnlocked` defeat,
+ * layered ON TOP of all matched / Gold Card coins collected during the fight.
+ * Scales smoothly from a 25-coin floor (>=2 matches or any damage dealt) up to ~50–80+ coins
+ * with foe HP dealt, matches made, stage `coinMultiplier`, and Lucky Purse.
+ */
+export const computeDefeatProgressCoins = (
+  level: Pick<LevelDef, 'rules' | 'coinMultiplier'>,
+  save: Pick<AdventureSave, 'coinsUnlocked' | 'upgrades'>,
+  run?: Pick<RunState, 'matches' | 'foeHp' | 'foeMaxHp' | 'totalDamage'>,
+): number => {
+  if (level.rules.sandbox || !save.coinsUnlocked) return 0;
+  const luckyPursePct = getUpgrade('lucky_purse').coinBonusPercent?.(save.upgrades?.lucky_purse ?? 0) ?? 0;
+  const scaleLucky = (coins: number): number =>
+    coins > 0 && luckyPursePct > 0 ? Math.round(coins * (1 + luckyPursePct / 100)) : coins;
+  const mult = Number.isFinite(level.coinMultiplier) ? Math.max(1, level.coinMultiplier) : 1;
+  const multScale = Math.min(2.6, 1 + Math.max(0, mult - 1) * 0.45);
+
+  const matches = run && Number.isFinite(run.matches) ? Math.max(0, Math.floor(run.matches)) : 0;
+  const foeMaxHp = run && Number.isFinite(run.foeMaxHp) && run.foeMaxHp > 0 ? run.foeMaxHp : 0;
+  const foeHp = run && Number.isFinite(run.foeHp) ? Math.max(0, run.foeHp) : foeMaxHp;
+  const dealtRatio = foeMaxHp > 0 ? Math.max(0, Math.min(1, 1 - foeHp / foeMaxHp)) : 0;
+  const totalDamage = run && Number.isFinite(run.totalDamage) ? Math.max(0, run.totalDamage) : 0;
+
+  const hasMeaningfulEffort = matches >= 2 || dealtRatio > 0 || totalDamage > 0;
+  if (!hasMeaningfulEffort) {
+    return Math.max(10, scaleLucky(Math.round(12 * multScale)));
+  }
+  const effortRatio = Math.max(dealtRatio, Math.min(1, matches / 8) * 0.75);
+  const raw = Math.round((DEFEAT_PROGRESS_COIN_FLOOR + effortRatio * 35) * multScale);
+  return Math.max(DEFEAT_PROGRESS_COIN_FLOOR, scaleLucky(raw));
+};
 export interface ApplyLevelResultOptions {
   tailwindActive?: boolean; cleared?: boolean; completedChallengeIds?: readonly string[];
 }
@@ -670,12 +714,14 @@ const recordRunBountyStats = (save: AdventureSave, level: LevelDef, cleared: boo
 
 const applyPracticeResult = (save: AdventureSave, level: LevelDef, run?: RunState): ResultApplication => {
   const forged = run?.forgedEvolutions ?? [];
+  const safeCoins = Number.isFinite(save.coins) ? Math.max(0, Math.floor(save.coins)) : 0;
   return {
     save: {
       ...save, plays: { ...save.plays, [level.id]: (save.plays[level.id] ?? 0) + 1 },
       discoveredEvolutions: forged.length > 0 ? [...new Set([...save.discoveredEvolutions, ...forged])] : save.discoveredEvolutions,
     },
     granted: [], coinsBanked: 0, starCoins: 0, bountyCoins: 0, completedBounties: [], unlocks: [], newlyOpenedBiomes: [],
+    defeatBonusCoins: 0, coinsEarned: 0, coinsBefore: safeCoins, coinsAfter: safeCoins,
   };
 };
 
@@ -730,6 +776,9 @@ export const applyLevelResult = (
 
   const hiddenPurseDeposited = !cleared && !save.coinsUnlocked
     ? computeHiddenPurseDeposit(run?.matches ?? 0, run && run.foeMaxHp > 0 ? Math.max(0, run.foeHp) / run.foeMaxHp : 0.5) : 0;
+  const defeatBonusCoins = !cleared && save.coinsUnlocked
+    ? computeDefeatProgressCoins(level, save, run) : 0;
+  const bankedRunCoins = safeRunCoins + defeatBonusCoins;
   const prevBestFoeHpPct = save.bestFoeHpPct?.[level.id] ?? null;
   let nextBestFoeHpPct = save.bestFoeHpPct ?? {};
   let isClosestYet = false;
@@ -741,9 +790,9 @@ export const applyLevelResult = (
     }
   }
 
-  const nextCoinsBase = Math.max(0, save.coins + safeRunCoins);
+  const nextCoinsBase = Math.max(0, save.coins + bankedRunCoins);
   let next: AdventureSave = {
-    ...save, coins: nextCoinsBase, lifetimeCoins: save.lifetimeCoins + safeRunCoins,
+    ...save, coins: nextCoinsBase, lifetimeCoins: save.lifetimeCoins + bankedRunCoins,
     plays: { ...save.plays, [level.id]: (save.plays[level.id] ?? 0) + 1 },
     consecutiveLosses: nextConsecutiveLosses, hiddenPurse: (save.hiddenPurse ?? 0) + hiddenPurseDeposited,
     bestFoeHpPct: nextBestFoeHpPct, tailwindActive: cleared ? false : Boolean(save.tailwindActive),
@@ -892,12 +941,23 @@ export const applyLevelResult = (
     if (isPathHidden(path, before) && !isPathHidden(path, next)) unlocks.push({ kind: 'path', levelId: path.id, star: branchStars(path) });
   }
 
+  const safeBeforeCoins = Number.isFinite(before.coins) ? Math.max(0, Math.floor(before.coins)) : 0;
+  const safeBeforeHidden = Number.isFinite(before.hiddenPurse ?? 0) ? Math.max(0, Math.floor(before.hiddenPurse ?? 0)) : 0;
+  const safeAfterCoins = Number.isFinite(next.coins) ? Math.max(0, Math.floor(next.coins)) : 0;
+  const safeAfterHidden = Number.isFinite(next.hiddenPurse ?? 0) ? Math.max(0, Math.floor(next.hiddenPurse ?? 0)) : 0;
+  const directCoinsDelta = Math.max(0, safeAfterCoins - safeBeforeCoins);
+  const usingHiddenPurseOnly = !cleared && !next.coinsUnlocked && directCoinsDelta === 0 && hiddenPurseDeposited > 0;
+  const coinsBefore = usingHiddenPurseOnly ? safeBeforeHidden : safeBeforeCoins;
+  const coinsAfter = usingHiddenPurseOnly ? safeAfterHidden : safeAfterCoins;
+  const coinsEarned = usingHiddenPurseOnly ? hiddenPurseDeposited : directCoinsDelta;
+
   return {
-    save: next, granted, coinsBanked: safeRunCoins, starCoins, bountyCoins, completedBounties,
+    save: next, granted, coinsBanked: bankedRunCoins, starCoins, bountyCoins, completedBounties,
     unlocks: orderUnlocks(unlocks), newlyOpenedBiomes, tailwindActive,
     hiddenPurseDeposited, hiddenPurseBurst, prevBestFoeHpPct, isClosestYet,
     cleared, firstClear, newStarsEarned: Math.max(0, nextLevelStars - previousStars),
     newlyCompletedChallengeIds, previousCompletedChallengeIds: prevCompletedIds,
+    defeatBonusCoins, coinsEarned, coinsBefore, coinsAfter,
   };
 };
 

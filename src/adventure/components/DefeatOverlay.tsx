@@ -24,14 +24,15 @@ import { isMapAndCampUnlocked, type ResultApplication } from '../progress';
 import { FRIENDLY_TAILWIND, isTailwindOffered, TAILWIND_STAR_CAP } from '../data/relief';
 import { resolveParrySpec } from '../data/parry';
 import {
-  CAMP_TOUR_MIN_COINS,
+  canAffordAnyWorkshopPurchase,
   diagnoseResultTip,
   diedWithUnusedHints,
   getHeartLossBreakdown,
+  isOutOfMatchesWithHeartsLeft,
   isOutOfTimeWithHeartsLeft,
   shouldSuggestWorkshopRespec,
-  totalWorkshopSpend,
 } from '../coach';
+import CoinBankAnimation from './CoinBankAnimation';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
 import { DARK, INK, TONE } from './ui';
 import { bs, cancelAll } from './battleShared';
@@ -50,9 +51,9 @@ export interface DefeatOverlayProps {
   onToggleTailwind?: (active: boolean) => void;
 }
 
-const causeOfDefeat = (run: RunState): string => {
+const causeOfDefeat = (level: LevelDef, run: RunState): string => {
   if (run.endReason === 'hearts' || (run.hearts !== null && run.hearts <= 0)) return 'Out of Hearts';
-  if (run.timeLeft !== null && run.timeLeft <= 0) return 'Out of Time';
+  if (Boolean(level.rules.timer) && run.timeLeft !== null && run.timeLeft <= 0) return 'Out of Time';
   if (run.movesLeft !== null && run.movesLeft <= 0) return 'Out of Matches';
   return 'Defeated';
 };
@@ -107,17 +108,26 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
 
   const hpLeft = Math.max(1, Math.ceil(run.foeHp));
   const nearMiss = run.foeHp > 0 && hpPctRemaining <= 0.25;
+  const hasTimer = Boolean(level.rules.timer);
   const diagnostic = diagnoseResultTip(level, run, 0, result.save, colorblind);
   const heartLossBreakdown = run.endReason === 'hearts' ? getHeartLossBreakdown(run) : { entries: [], topKiller: null };
   const showHeartLossStrip = run.endReason === 'hearts' && heartLossBreakdown.entries.length > 0;
   const showHintDiagram = diedWithUnusedHints(run);
-  const showOutOfTimeStrip = isOutOfTimeWithHeartsLeft(run) && !showHeartLossStrip;
+  const showOutOfTimeStrip = hasTimer && isOutOfTimeWithHeartsLeft(run) && !showHeartLossStrip;
+  const showOutOfMatchesStrip = !hasTimer && isOutOfMatchesWithHeartsLeft(run) && !showHeartLossStrip;
   const suggestWorkshopRespec = shouldSuggestWorkshopRespec(run, result.save);
-  const showUnspentCampCta =
-    mapAndCampOpen &&
-    Boolean(result.save.workshopUnlocked) &&
-    totalWorkshopSpend(result.save) === 0 &&
-    result.save.coins >= CAMP_TOUR_MIN_COINS;
+  const showWorkshopLevelUpCta = mapAndCampOpen && canAffordAnyWorkshopPurchase(result.save);
+
+  const isHiddenPurseDeposit = !result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0;
+  const earnedCoins = result.coinsEarned ?? (
+    isHiddenPurseDeposit
+      ? (result.hiddenPurseDeposited ?? 0)
+      : result.save.coinsUnlocked
+        ? result.coinsBanked + result.starCoins + result.bountyCoins
+        : 0
+  );
+  const coinsAfter = result.coinsAfter ?? (isHiddenPurseDeposit ? (result.save.hiddenPurse ?? earnedCoins) : result.save.coins);
+  const coinsBefore = result.coinsBefore ?? Math.max(0, coinsAfter - earnedCoins);
 
   const offerTailwind = isTailwindOffered(level, result.save);
   const tailwindOn = Boolean(result.save.tailwindActive);
@@ -175,7 +185,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             <View style={st.header}>
               <PaperTextureLayer tone="walnut" opacity={0.62} />
               <PaperRibbon tone="crimson" size="xs" stitched style={st.causeRibbon}>
-                <Text testID="defeat-cause" style={[st.causeText, { fontSize: scaleText(11, textScale) }]}>{causeOfDefeat(run).toUpperCase()}</Text>
+                <Text testID="defeat-cause" style={[st.causeText, { fontSize: scaleText(11, textScale) }]}>{causeOfDefeat(level, run).toUpperCase()}</Text>
               </PaperRibbon>
               <View style={st.matchup}>
                 <LivingBreath seedKey={`defeat-fighter-${run.fighter}`} size={46}>
@@ -192,12 +202,25 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               ) : (
                 <Text style={[st.sub, { fontSize: scaleText(12.5, textScale) }]}>{run.foeName} survived with {hpLeft} / {run.foeMaxHp} HP ({dealtPct}% dealt)</Text>
               )}
-              {run.timeLeft !== null && (
+              {hasTimer && run.timeLeft !== null && (
                 <Text testID="defeat-time-left" style={[st.timeLeftPill, { fontSize: scaleText(11, textScale) }]}>
                   {run.timeLeft <= 0 ? '0:00 left (Time Up)' : formatRemainingTimeLeft(run.timeLeft)}
                 </Text>
               )}
             </View>
+
+            {earnedCoins > 0 && (
+              <CoinBankAnimation
+                testID="defeat-coin-bank"
+                coinsEarned={earnedCoins}
+                coinsBefore={coinsBefore}
+                coinsAfter={coinsAfter}
+                purseLabel={isHiddenPurseDeposit ? 'LOOT PURSE' : 'YOUR PURSE'}
+                startDelayMs={180}
+                reduced={reduced}
+                tone="paper"
+              />
+            )}
 
             {!result.save.coinsUnlocked && (
               <View testID="defeat-closest-bar" style={st.progressBox}>
@@ -274,6 +297,45 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               </View>
             )}
 
+            {showOutOfMatchesStrip && (
+              <View testID="defeat-moves-out-strip" style={st.timeoutBox}>
+                <View style={st.timeoutVisualRow}>
+                  <View style={st.timeoutClockChip}>
+                    <Icon name="lorc/fist" size={16} color="#9A3412" noShadow />
+                    <Text style={[st.timeoutClockText, { fontSize: scaleText(12, textScale) }]}>OUT OF MATCHES (0 left)</Text>
+                  </View>
+                  {run.hearts !== null && run.hearts > 0 && (
+                    <View testID="defeat-unused-hearts" style={st.unusedHeartsChip}>
+                      <View style={st.unusedHeartsIcons}>
+                        {Array.from({ length: Math.min(5, run.hearts) }).map((_, i) => (
+                          <Icon key={i} name="lorc/heart-inside" size={14} color="#DC2626" noShadow />
+                        ))}
+                      </View>
+                      <Text style={[st.unusedHeartsText, { fontSize: scaleText(11.5, textScale) }]}>
+                        {run.hearts} {run.hearts === 1 ? 'Heart' : 'Hearts'} unused
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                {suggestWorkshopRespec && mapAndCampOpen && (
+                  <View style={st.respecBlock}>
+                    <Text style={[st.respecText, { fontSize: scaleText(11.5, textScale) }]}>
+                      Swap Tough Hide for Heavy Hitter (+2 damage per match) in Workshop (100% free refund!).
+                    </Text>
+                    <StitchedButton
+                      testID="defeat-respec-workshop"
+                      variant="gold"
+                      size="sm"
+                      fullWidth
+                      icon="lorc/gear-hammer"
+                      label="Swap in Workshop"
+                      onPress={() => { sfx('confirm'); onCamp('workshop'); }}
+                    />
+                  </View>
+                )}
+              </View>
+            )}
+
             {showHintDiagram && (
               <View testID="defeat-hint-diagram" style={st.hintDiagramBox}>
                 <View style={st.hintDiagramHud}>
@@ -294,7 +356,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             {diagnostic && !showHeartLossStrip && (
               <View style={st.tipBlock}>
                 <CompanionBubble testID="defeat-tip" character={run.fighter} mood="anticipation" tone="warn" avatarSize={32} text={diagnostic.text} style={{ alignSelf: 'stretch' }} />
-                {mapAndCampOpen && diagnostic.quickAction && !(suggestWorkshopRespec && diagnostic.quickAction.kind === 'open_workshop') && (
+                {mapAndCampOpen && diagnostic.quickAction && !((suggestWorkshopRespec || showWorkshopLevelUpCta) && diagnostic.quickAction.kind === 'open_workshop') && (
                   <StitchedButton
                     testID="defeat-quick-action"
                     variant="cream"
@@ -332,16 +394,18 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
           </ScrollView>
 
           <View style={st.actions}>
-            {showUnspentCampCta && (
+            {showWorkshopLevelUpCta && (
               <StitchedButton
                 testID="defeat-power-up-camp"
-                variant="teal"
-                size="md"
+                variant="gold"
+                size="lg"
                 fullWidth
-                icon="lorc/campfire"
-                label={`Power Up at Camp (${formatCoins(result.save.coins)} coins!)`}
-                textStyle={{ fontSize: scaleText(13.5, textScale) }}
+                staples
+                icon="lorc/gear-hammer"
+                label={`Level Up at Workshop · ${formatCoins(result.save.coins)} coins`}
+                textStyle={{ fontSize: scaleText(15, textScale) }}
                 onPress={() => { sfx('confirm'); onCamp('workshop'); }}
+                accessibilityLabel={`Level Up at Workshop with ${formatCoins(result.save.coins)} coins`}
               />
             )}
             <View style={offerTailwind && onToggleTailwind && !retryDisabled ? st.primaryCtaRow : undefined}>
