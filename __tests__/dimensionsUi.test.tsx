@@ -314,7 +314,7 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
 });
 
 describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () => {
-  it('renders DimensionHud and Co-Op Out of Moves banner cleanly in AdventureRun', () => {
+  it('omits DimensionHud inside combat while rendering Co-Op Out of Moves banner cleanly in AdventureRun', () => {
     const level = makeProfileLevel(BLUE_BOLTS_PROFILE, { timer: undefined, moves: 8 });
     const save = createMaxedSave();
     const coopSession: CoopCombatSession = {
@@ -325,8 +325,7 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
       callbacks: { onDealDamage: noop, onParryLanded: noop, onSynergyDelta: noop, onHeartStateChange: noop, onBoardCounterStatus: noop, onSendGift: noop, onSendEmote: noop, onMovesExhausted: noop },
     };
     const view = render(wrap(<AdventureRun level={level} save={save} seed={17} effects={false} coopSession={coopSession} onFinish={noop} onQuit={noop} onRestart={noop} onCoachMarkSeen={noop} />));
-    expect(view.getByTestId('dimension-hud')).toBeTruthy();
-    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1 Trait · ×1');
+    expect(view.queryByTestId('dimension-hud')).toBeNull();
     expect(view.getByTestId('coop-moves-exhausted-banner')).toHaveTextContent('Out of Moves — Cheering teammates on!');
     expect(activeLocksOf(createRun(level, save, { seed: 17 }))).toEqual(BLUE_BOLTS_PROFILE.locks);
     view.unmount();

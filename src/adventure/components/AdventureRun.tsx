@@ -76,6 +76,14 @@ import { MAIN_LEVELS } from '../data/levels';
 import { STORY_RAIDER_TAUNTS } from '../data/story';
 import { formatBattleTitle, formatVsFoe } from '../battleLabels';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
+import {
+  detectTriggeredWeaponIds,
+  pickFirstUnseenTriggeredWeapon,
+  snapshotWeaponTriggerState,
+  weaponFirstTriggerCoachKey,
+  weaponFirstTriggerCopy,
+  type WeaponTriggerSnapshot,
+} from '../data/weaponFirstTriggerCopy';
 import { getWeaponEvolution } from '../data/evolutions';
 import { weaponLevelSuffix } from '../data/armory';
 import { consecutiveLossesFor } from '../data/relief';
@@ -133,7 +141,7 @@ import HudInspector, { type HudInspectTarget } from './HudInspector';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import ParryIntentBar, { COUNTER_BAR_TRAY_COMPACT_H, COUNTER_BAR_TRAY_H } from './ParryIntentBar';
-import { DimensionHud } from './DimensionHud';
+import WeaponFirstTriggerBanner from './WeaponFirstTriggerBanner';
 import CoopAllyHud from './CoopAllyHud';
 import CoopCageOverlay from './CoopCageOverlay';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
@@ -160,6 +168,11 @@ const AUTO_WAVE_MS = 650;
 const LAST_SET_MS = 4800;
 const SWAP_CONFIRM_MS = 3000;
 const GUARD_HINT_TOAST_MS = 2200;
+const WEAPON_FIRST_TRIGGER_HOLD_MS = 2400;
+const WEAPON_FIRST_TRIGGER_SLOW_MULT = 2.4;
+const MOVES_LIMIT_INTRO_COACH_KEY = 'moves_limit_intro_1_2';
+const MOVES_LIMIT_CALLOUT_MS = 5500;
+const MOVES_LOW_NUDGE_MS = 2600;
 
 export interface RecordedDefeat {
   result: ResultApplication;
@@ -424,6 +437,15 @@ const AdventureRun: React.FC<Props> = ({
   const [snareWarningToast, setSnareWarningToast] = useState<string | null>(null);
   const snareWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSnareWarnAtRef = useRef(0);
+  const [activeFirstTrigger, setActiveFirstTrigger] = useState<{ weapon: Weapon; story: string } | null>(null);
+  const weaponFirstTriggerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const weaponSlowPrevRef = useRef<number | null>(null);
+  const weaponTriggerSnapRef = useRef<WeaponTriggerSnapshot>(snapshotWeaponTriggerState(run));
+  const [movesIntroCallout, setMovesIntroCallout] = useState<string | null>(null);
+  const movesIntroTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [movesLowNudge, setMovesLowNudge] = useState<string | null>(null);
+  const movesLowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastLowNudgeMovesRef = useRef<number | null>(null);
   const [invalidDuringDrought, setInvalidDuringDrought] = useState(false);
   const { openEvoExplainer, registerFightContext } = useEvoCounterExplainer();
   const [showInspectGuardTip, setShowInspectGuardTip] = useState(false);
@@ -488,6 +510,9 @@ const AdventureRun: React.FC<Props> = ({
   const [tips, setTips] = useState<Tip[]>([]);
   const tip = isReplayClean ? null : (tips[0] ?? null);
   const seenCoach = useRef(new Set(save.seenCoachMarks));
+  useEffect(() => {
+    for (const k of save.seenCoachMarks) seenCoach.current.add(k);
+  }, [save.seenCoachMarks]);
   const seenCutInEvosRef = useRef<Set<string>>(new Set(save.discoveredEvolutions));
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
   const biome = getBiome(effectiveLevel.biome);
@@ -614,7 +639,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [registerFightContext, run.fighter, run.evoCounter]);
   useEffect(() => () => registerFightContext(null), [registerFightContext]);
 
-  const anyModalPause = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || spotlightFrozen || isFeedbackOpen;
+  const anyModalPause = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || Boolean(activeFirstTrigger) || spotlightFrozen || isFeedbackOpen;
   useEffect(() => {
     if (run.status === 'won' || run.status === 'lost') return;
     if (band.inFight) band.setMood(moodNow(run, anyModalPause));
@@ -623,7 +648,7 @@ const AdventureRun: React.FC<Props> = ({
   const halted =
     paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused ||
     (Boolean(firstMismatchCards) && !ended) || (Boolean(activeExamplesGuide) && !ended) ||
-    (Boolean(activePatternNudge) && !ended) || spotlightFrozen || isFeedbackOpen;
+    (Boolean(activePatternNudge) && !ended) || (Boolean(activeFirstTrigger) && !ended) || spotlightFrozen || isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
   // Hold WakeLock only during live timed or Co-Op fights (never while paused, inspecting, ended, or untimed idle)
   useKeepAwake(!halted && !ended && (run.timeLeft !== null || isCoop), 'trioevo-fight');
@@ -680,6 +705,24 @@ const AdventureRun: React.FC<Props> = ({
   const { triggerCombatShake, cancelCombatShake, shakeValues } = useCombatShake({ enabled: effects, reduced: reducedMotion, stageW: stage.w || 375 });
   const victoryZoom = useSharedValue(1);
 
+  const restoreWeaponSlowMo = useCallback(() => {
+    if (weaponSlowPrevRef.current !== null) {
+      fxClock.slow = weaponSlowPrevRef.current;
+      weaponSlowPrevRef.current = null;
+    }
+  }, []);
+
+  const dismissFirstTrigger = useCallback(() => {
+    clearTimerRef(weaponFirstTriggerTimerRef);
+    restoreWeaponSlowMo();
+    setActiveFirstTrigger(null);
+  }, [restoreWeaponSlowMo]);
+
+  const dismissMovesIntroCallout = useCallback(() => {
+    clearTimerRef(movesIntroTimerRef);
+    setMovesIntroCallout(null);
+  }, []);
+
   const clearEndTimers = useCallback(() => {
     clearTimerRef(finishTimerRef);
     clearTimerRef(finaleTimerRef);
@@ -687,15 +730,19 @@ const AdventureRun: React.FC<Props> = ({
     clearTimerRef(swapArmTimerRef);
     clearTimerRef(guardHintTimerRef);
     clearTimerRef(snareWarningTimerRef);
+    clearTimerRef(weaponFirstTriggerTimerRef);
+    clearTimerRef(movesIntroTimerRef);
+    clearTimerRef(movesLowTimerRef);
   }, []);
 
   useEffect(() => () => {
     unmountedRef.current = true;
     setBulletTime(false);
+    restoreWeaponSlowMo();
     cancelCombatShake();
     cancelAnimation(victoryZoom);
     clearEndTimers();
-  }, [cancelCombatShake, victoryZoom, clearEndTimers]);
+  }, [restoreWeaponSlowMo, cancelCombatShake, victoryZoom, clearEndTimers]);
 
   const onLand = (beat: Beat) => {
     const { row, tier } = beat;
@@ -880,6 +927,52 @@ const AdventureRun: React.FC<Props> = ({
     });
     const addedDamage = nextScript.segments.reduce((sum, seg) => sum + (seg.kind === 'beats' ? seg.beats.reduce((d, b) => d + b.damage, 0) : 0), 0);
     if (addedDamage > 0) pendingDamageRef.current += addedDamage;
+
+    const prevTriggerSnap = weaponTriggerSnapRef.current;
+    const nextTriggerSnap = snapshotWeaponTriggerState(run);
+    weaponTriggerSnapRef.current = nextTriggerSnap;
+
+    const canCelebrateWeaponTrigger =
+      !autoPlayer &&
+      !isReplay &&
+      !practice &&
+      !isCoop &&
+      !fighterTutorial &&
+      !fightEnded &&
+      !nextScript.segments.some(s => s.kind === 'cutIn');
+
+    if (canCelebrateWeaponTrigger) {
+      const triggeredIds = detectTriggeredWeaponIds(prevTriggerSnap, run, fresh);
+      const unseenWeaponId = pickFirstUnseenTriggeredWeapon(triggeredIds, seenCoach.current);
+      if (unseenWeaponId) {
+        const wIdx = run.weapons.findIndex(w => w.id === unseenWeaponId);
+        const weapon = wIdx >= 0 ? run.weapons[wIdx] : undefined;
+        const mirroredName =
+          unseenWeaponId === UNDERSTUDY_ID && wIdx > 0 && run.weapons[wIdx - 1]?.id !== UNDERSTUDY_ID
+            ? run.weapons[wIdx - 1]?.name
+            : null;
+        const story = weaponFirstTriggerCopy(unseenWeaponId, mirroredName);
+        if (weapon && story) {
+          const coachKey = weaponFirstTriggerCoachKey(unseenWeaponId);
+          seenCoach.current.add(coachKey);
+          onCoachMarkSeen(coachKey);
+          if (effects && !reducedMotion) {
+            if (weaponSlowPrevRef.current === null) {
+              weaponSlowPrevRef.current = fxClock.slow;
+            }
+            fxClock.slow = Math.max(weaponSlowPrevRef.current, WEAPON_FIRST_TRIGGER_SLOW_MULT);
+          }
+          setActiveFirstTrigger({ weapon, story });
+          clearTimerRef(weaponFirstTriggerTimerRef);
+          weaponFirstTriggerTimerRef.current = setTimeout(() => {
+            weaponFirstTriggerTimerRef.current = null;
+            restoreWeaponSlowMo();
+            setActiveFirstTrigger(null);
+          }, WEAPON_FIRST_TRIGGER_HOLD_MS);
+        }
+      }
+    }
+
     fx.play(nextScript);
 
     for (const e of fresh) {
@@ -932,7 +1025,7 @@ const AdventureRun: React.FC<Props> = ({
       }
       if (e.type === 'blast' && run.openingTutorial?.phase === 'weapon' && !blastTutorialBannerShownRef.current) {
         blastTutorialBannerShownRef.current = true;
-        showEventBanner('Your Bomb weapon triggered! All-Circle matches can blast every touching card — and you keep it forever!', 5500);
+        showEventBanner('BOOM! All-Circle matches trigger Blast Powder — every touching card explodes!', 5500);
       }
       if (e.type === 'power_up' && !seenCoach.current.has(COACH_KEYS.weaponGrowth)) {
         seenCoach.current.add(COACH_KEYS.weaponGrowth);
@@ -948,6 +1041,60 @@ const AdventureRun: React.FC<Props> = ({
     }
     dispatch({ type: 'CLEAR_EVENTS', upTo: lastEventId.current - 20 });
   }, [run.events]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const isMovesOnlyLevel = run.movesLeft !== null && run.timeLeft === null;
+  useEffect(() => {
+    if (
+      effectiveLevel.id !== '1-2' ||
+      !isMovesOnlyLevel ||
+      autoPlayer ||
+      isReplay ||
+      practice ||
+      isCoop ||
+      ended ||
+      run.movesLeft === null ||
+      seenCoach.current.has(MOVES_LIMIT_INTRO_COACH_KEY)
+    ) {
+      return;
+    }
+    seenCoach.current.add(MOVES_LIMIT_INTRO_COACH_KEY);
+    onCoachMarkSeen(MOVES_LIMIT_INTRO_COACH_KEY);
+    setMovesIntroCallout(`${run.movesLeft} matches to knock out ${run.foeName}!`);
+    clearTimerRef(movesIntroTimerRef);
+    movesIntroTimerRef.current = setTimeout(() => {
+      movesIntroTimerRef.current = null;
+      setMovesIntroCallout(null);
+    }, MOVES_LIMIT_CALLOUT_MS);
+    return () => clearTimerRef(movesIntroTimerRef);
+  }, [effectiveLevel.id, isMovesOnlyLevel, autoPlayer, isReplay, practice, isCoop, ended, attemptKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (movesIntroCallout && run.matches > 0) {
+      clearTimerRef(movesIntroTimerRef);
+      setMovesIntroCallout(null);
+    }
+  }, [movesIntroCallout, run.matches]);
+
+  useEffect(() => {
+    if (!isMovesOnlyLevel || ended || practice || isReplayClean || run.movesLeft === null || run.movesLeft <= 0 || run.movesLeft > 3) {
+      clearTimerRef(movesLowTimerRef);
+      lastLowNudgeMovesRef.current = null;
+      setMovesLowNudge(null);
+      return;
+    }
+    if (lastLowNudgeMovesRef.current === run.movesLeft) return;
+    lastLowNudgeMovesRef.current = run.movesLeft;
+    const text = run.movesLeft === 1 ? 'Final match!' : `${run.movesLeft} matches left!`;
+    setMovesLowNudge(text);
+    clearTimerRef(movesLowTimerRef);
+    if (run.movesLeft > 1) {
+      movesLowTimerRef.current = setTimeout(() => {
+        movesLowTimerRef.current = null;
+        setMovesLowNudge(null);
+      }, MOVES_LOW_NUDGE_MS);
+    }
+    return () => clearTimerRef(movesLowTimerRef);
+  }, [isMovesOnlyLevel, run.movesLeft, ended, practice, isReplayClean, attemptKey]);
 
   const coopAllyCount = coopSession?.state.allies?.length ?? (coopSession ? 1 : 0);
   useEffect(() => { anchors.measure(); }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight, topBarHeight, coopAllyCount]);
@@ -1068,10 +1215,13 @@ const AdventureRun: React.FC<Props> = ({
     clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
     clearTimerRef(snareWarningTimerRef); setSnareWarningToast(null);
+    clearTimerRef(weaponFirstTriggerTimerRef); restoreWeaponSlowMo(); setActiveFirstTrigger(null);
+    clearTimerRef(movesIntroTimerRef); setMovesIntroCallout(null);
+    clearTimerRef(movesLowTimerRef); setMovesLowNudge(null); lastLowNudgeMovesRef.current = null;
     setInvalidDuringDrought(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]);
-  }, [ended]);
+  }, [ended, restoreWeaponSlowMo]);
   useEffect(() => {
     if (!ended || fx.busy || finishedFiredRef.current || isReplayClean) return;
     if (!isVictoryRun(runRef.current) && !practice) {
@@ -1120,6 +1270,7 @@ const AdventureRun: React.FC<Props> = ({
     timeouts.current = [];
     clearEndTimers();
     setBulletTime(false);
+    restoreWeaponSlowMo();
     fx.reset?.();
     cancelCombatShake();
     cancelAnimation(victoryZoom);
@@ -1141,6 +1292,10 @@ const AdventureRun: React.FC<Props> = ({
     clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
     clearTimerRef(snareWarningTimerRef); setSnareWarningToast(null);
+    setActiveFirstTrigger(null);
+    weaponTriggerSnapRef.current = snapshotWeaponTriggerState(nextRun);
+    setMovesIntroCallout(null);
+    setMovesLowNudge(null); lastLowNudgeMovesRef.current = null;
     setInvalidDuringDrought(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]); setBoardCue(null);
@@ -1511,7 +1666,7 @@ const AdventureRun: React.FC<Props> = ({
   const { replayRelevantCombatGuide } = useCombatSpotlights({
     run, level: effectiveLevel, anchors, stageOriginRef, autoPlayer: Boolean(autoPlayer || isReplayClean),
     isCoop, isSpire: Boolean(chrome), practice, ended, opening, fxBusy: fx.busy,
-    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(pendingFirstEvoIntro) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(pendingPatternNudge) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
+    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(pendingFirstEvoIntro) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(pendingPatternNudge) || Boolean(activeFirstTrigger) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
     evolutionCutInActive: Boolean(fx.cutIn),
     suppressEvoIgnitedSpotlight: !isCoop && (Boolean(pendingFirstEvoIntro) || evoExplainerPaused || seenCoach.current.has(COACH_KEYS.evoCounterIntro)),
     showPassivesHud, showDamageHud, canInspectScoreBar,
@@ -1539,6 +1694,7 @@ const AdventureRun: React.FC<Props> = ({
       pendingExamplesGuide ||
       activePatternNudge ||
       pendingPatternNudge ||
+      activeFirstTrigger ||
       firstMismatchCards ||
       tip ||
       settingsOpen ||
@@ -1557,7 +1713,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [
     pendingFirstEvoIntro, fx.cutIn, fx.busy, ended, paused, spotlightFrozen, spotlight?.isActive,
     inspect, hudInspect, evoExplainerPaused, activeExamplesGuide, pendingExamplesGuide,
-    activePatternNudge, pendingPatternNudge, firstMismatchCards, tip, settingsOpen, isFeedbackOpen, openEvoExplainer,
+    activePatternNudge, pendingPatternNudge, activeFirstTrigger, firstMismatchCards, tip, settingsOpen, isFeedbackOpen, openEvoExplainer,
   ]);
 
   const parryPhase = run.parry?.phase;
@@ -1670,7 +1826,7 @@ const AdventureRun: React.FC<Props> = ({
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused;
   const keyboardBoardBlocked =
     ended || isReplay || isFeedbackOpen || spotlightFrozen || Boolean(run.caged) || Boolean(defeatOverlay) || defeatFreezeActive ||
-    Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || Boolean(tip) || Boolean(fx.cutIn) || run.status === 'intermission';
+    Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || Boolean(activeFirstTrigger) || Boolean(tip) || Boolean(fx.cutIn) || run.status === 'intermission';
 
   useKeyboardNav({
     enabled: !keyboardBoardBlocked && !paused && !inspectorOpen,
@@ -1684,6 +1840,7 @@ const AdventureRun: React.FC<Props> = ({
   const closeMismatchKey = () => { sfx('click'); dismissFirstMismatch(); };
   const closeTipKey = () => { sfx('click'); setTips(q => q.slice(1)); };
   useKeyboardNav({ enabled: Boolean(firstMismatchCards) && !isReplay, priority: KEY_PRIORITY.MODAL, onConfirm: closeMismatchKey, onCancel: closeMismatchKey });
+  useKeyboardNav({ enabled: Boolean(activeFirstTrigger) && !ended && !isReplay, priority: KEY_PRIORITY.MODAL, onConfirm: dismissFirstTrigger, onCancel: dismissFirstTrigger });
   useKeyboardNav({ enabled: Boolean(tip) && !ended && !isReplay && !paused && !firstMismatchCards && !activeExamplesGuide, priority: KEY_PRIORITY.MODAL, onConfirm: closeTipKey, onCancel: closeTipKey });
   useKeyboardNav({ enabled: (Boolean(inspect) || Boolean(hudInspect)) && !paused && !evoExplainerPaused && !isReplay, priority: KEY_PRIORITY.MODAL, onCancel: () => { setInspect(null); setHudInspect(null); } });
   useKeyboardNav({ enabled: paused && !settingsOpen && !isReplay, priority: KEY_PRIORITY.MODAL, onCancel: () => setPaused(false) });
@@ -1694,6 +1851,7 @@ const AdventureRun: React.FC<Props> = ({
     if (inspect) { setInspect(null); return true; }
     if (hudInspect) { closeHudInspect(); return true; }
     if (firstMismatchCards) { dismissFirstMismatch(); return true; }
+    if (activeFirstTrigger) { dismissFirstTrigger(); return true; }
     if (tip) { setTips(q => q.slice(1)); return true; }
     if (activeExamplesGuide) { dismissExamplesGuide(); return true; }
     if (activePatternNudge) { dismissPatternNudge(); return true; }
@@ -1779,12 +1937,12 @@ const AdventureRun: React.FC<Props> = ({
   }, [tutorialPhase, canAutoShowExamples]);
 
   useEffect(() => {
-    if (!pendingExamplesGuide || fx.busy || ended || paused || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen) return;
+    if (!pendingExamplesGuide || fx.busy || ended || paused || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(activeFirstTrigger) || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen) return;
     shownExamplesRef.current.add(pendingExamplesGuide);
     setExamplesReviewMode(false);
     setActiveExamplesGuide(pendingExamplesGuide);
     setPendingExamplesGuide(null);
-  }, [pendingExamplesGuide, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, tip, inspect, hudInspect, spotlightFrozen]);
+  }, [pendingExamplesGuide, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, activeFirstTrigger, tip, inspect, hudInspect, spotlightFrozen]);
 
   const tutorialPatternNudge = run.openingTutorial?.pendingPatternNudge ?? null;
   useEffect(() => {
@@ -1797,10 +1955,10 @@ const AdventureRun: React.FC<Props> = ({
   }, [canAutoShowExamples, tutorialPatternNudge, tutorialPhase]);
 
   useEffect(() => {
-    if (!pendingPatternNudge || fx.busy || ended || paused || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen) return;
+    if (!pendingPatternNudge || fx.busy || ended || paused || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(activeFirstTrigger) || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen) return;
     setActivePatternNudge(pendingPatternNudge);
     setPendingPatternNudge(null);
-  }, [pendingPatternNudge, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, pendingExamplesGuide, activePatternNudge, tip, inspect, hudInspect, spotlightFrozen]);
+  }, [pendingPatternNudge, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, pendingExamplesGuide, activePatternNudge, activeFirstTrigger, tip, inspect, hudInspect, spotlightFrozen]);
 
   const availableExamplesGuide: SetExampleGuideId | null =
     tutorialPhase === 'color' || tutorialPhase === 'shape' || tutorialPhase === 'combine' ? tutorialPhase : isNumberDebutLevel ? 'number' : null;
@@ -1866,12 +2024,8 @@ const AdventureRun: React.FC<Props> = ({
   const idealCardH = stage.w > 0
     ? stageLayoutRows <= 3 ? ((Math.min(stage.w, 560) - 36) / 3) * 1.06 : (Math.min(stage.w, 560) - 36) / 3 / 0.82
     : 126;
-  const showDimensionHud =
-    !run.openingTutorial && !isReplayClean &&
-    (!fighterTutorial || fighterTutorial === 'Chill Capybara' || (run.passive?.stormAddedAttrs?.length ?? 0) > 0) &&
-    (Boolean(run.dimension) || Boolean(run.simplified) || (run.passive?.stormAddedAttrs?.length ?? 0) > 0 || Boolean(run.surge) || run.attributes.length >= 1);
   const parryReservedPx = run.parry ? (isShortPhone ? COUNTER_BAR_TRAY_COMPACT_H : COUNTER_BAR_TRAY_H) : 0;
-  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDimensionHud ? 22 : 0) + (showDamageHud || run.surge ? 28 : 0) + parryReservedPx;
+  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDamageHud || run.surge ? 28 : 0) + parryReservedPx;
   const stageH = isWide
     ? isShortLandscape ? Math.min(STAGE.wideH, Math.max(68, Math.round(stage.h * 0.195))) : STAGE.wideH
     : stageLayoutRows >= 5 ? (isShortPhone ? STAGE.minShort : STAGE.min)
@@ -2005,7 +2159,7 @@ const AdventureRun: React.FC<Props> = ({
   const stageHeroPassives = usePortrait4Band && !coopSession && !fighterTutorial && showPassivesHud ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id)) : [];
   const overflowPassives = usePortrait4Band && showPassivesHud ? (coopSession || fighterTutorial ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id))) : [];
   const showPortraitOverflowRow = usePortrait4Band && (overflowPassives.length > 0 || (Boolean(coopSession) && totalOvershields > 0) || hasAnySynergyItems);
-  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows || showDimensionHud || showPortraitOverflowRow || Boolean(run.parry));
+  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows || showPortraitOverflowRow || Boolean(run.parry));
   const hasUnifiedDamageSurge = usePortrait4Band && !practice && showDamageHud && Boolean(run.surge);
   const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const portraitRightReserve = usePortrait4Band ? (run.features.has('hints') ? 60 : 0) + (sacrificeUnlocked ? (isUltraNarrowPortrait ? 52 : 100) : 0) + (showCoinsHud && run.coins > 0 ? 54 : 0) + 12 : 0;
@@ -2117,9 +2271,9 @@ const AdventureRun: React.FC<Props> = ({
     return (
       <>
         {run.movesLeft !== null && (secondsLeft === null ? (
-          <Anchor name="clock"><MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} /></Anchor>
+          <Anchor name="clock"><MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} movesOnly highlight={Boolean(movesIntroCallout)} /></Anchor>
         ) : (
-          <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} />
+          <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} movesOnly={false} />
         ))}
         {practice && (
           <Anchor name="clock">
@@ -2641,7 +2795,6 @@ const AdventureRun: React.FC<Props> = ({
                   </View>
                 )}
                 {traitChecksNode}
-                {showDimensionHud && <DimensionHud run={run} compact effects={effects} />}
                 {practice ? (
                   <>
                     {practiceBarNode}
@@ -2703,7 +2856,6 @@ const AdventureRun: React.FC<Props> = ({
                 {hasSynergyChips && <View style={st.synergyRow}>{renderSynergyItems()}</View>}
                 {practice ? practiceBarNode : showChallenge && !collapseChallengeToTopBar ? renderChallengeStrip(false) : null}
                 {traitChecksNode}
-                {showDimensionHud && <DimensionHud run={run} compact={isShortLandscape} effects={effects} />}
                 {showDamageHud && renderScoreBar(isWide, isWide && hudPanelW < 365)}
                 {threatRail}
               </>
@@ -2841,6 +2993,48 @@ const AdventureRun: React.FC<Props> = ({
                 turtleSpot={turtleSpotOverlay}
               />
             )}
+            {movesIntroCallout && !ended && (
+              <View pointerEvents="box-none" style={st.movesToastWrap}>
+                <TouchableOpacity
+                  testID="moves-limit-callout"
+                  onPress={dismissMovesIntroCallout}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${movesIntroCallout} Tap to dismiss.`}
+                  style={st.movesIntroCallout}
+                >
+                  <Icon name="lorc/crossed-swords" size={14} color="#92400E" noShadow />
+                  <Text style={[st.movesIntroCalloutText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>
+                    {movesIntroCallout}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {movesLowNudge && !movesIntroCallout && !ended && !snareWarningToast && !guardHintToast && (
+              <View
+                testID="moves-low-nudge"
+                pointerEvents="none"
+                accessibilityLiveRegion="polite"
+                style={[st.movesLowNudge, run.movesLeft === 1 && st.movesLowNudgeFinal]}
+              >
+                <Icon
+                  name={run.movesLeft === 1 ? 'lorc/laser-warning' : 'lorc/crossed-swords'}
+                  size={13}
+                  color={run.movesLeft === 1 ? '#FFFDF7' : '#78350F'}
+                  noShadow
+                />
+                <Text
+                  style={[
+                    st.movesLowNudgeText,
+                    run.movesLeft === 1 && st.movesLowNudgeTextFinal,
+                    { fontSize: scaleText(11.5, textScale) },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {movesLowNudge}
+                </Text>
+              </View>
+            )}
             {snareWarningToast && !ended && (
               <View testID="hud-snare-warning-toast" pointerEvents="none" accessibilityLiveRegion="assertive" style={st.snareWarningToast}>
                 <Icon name="lorc/wolf-trap" size={14} color="#FFFDF7" noShadow />
@@ -2920,6 +3114,15 @@ const AdventureRun: React.FC<Props> = ({
         return <View style={[st.bannerWrap, { top: insets.top + effectiveHudHeight / 2 }]} pointerEvents="none"><EvolutionBanner entries={entries} seq={fx.banner.key} /></View>;
       })()}
       <MegaFlash trigger={megaFlash} enabled={effects} stageW={stage.w || 375} />
+
+      {activeFirstTrigger && !ended && (
+        <WeaponFirstTriggerBanner
+          weapon={activeFirstTrigger.weapon}
+          story={activeFirstTrigger.story}
+          effects={effects}
+          onDismiss={dismissFirstTrigger}
+        />
+      )}
 
       {tip && !ended && (() => {
         const hudBottom = insets.top + effectiveHudHeight;
@@ -3403,6 +3606,13 @@ const st = StyleSheet.create({
   replayDmgText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
   guardHintToast: { position: 'absolute', top: 6, alignSelf: 'center', maxWidth: '94%', zIndex: 70, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FAF0CA', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldDark, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, ...PAPER_SHADOW.md },
   guardHintToastText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5C3A06' },
+  movesToastWrap: { position: 'absolute', top: 6, left: 0, right: 0, zIndex: 68, alignItems: 'center' },
+  movesIntroCallout: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '92%', backgroundColor: '#FEF3C7', borderWidth: 2, borderBottomWidth: 3, borderColor: '#D97706', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, ...PAPER_SHADOW.md },
+  movesIntroCalloutText: { flexShrink: 1, fontSize: 12, fontWeight: '900', color: '#78350F' },
+  movesLowNudge: { position: 'absolute', top: 6, alignSelf: 'center', maxWidth: '88%', zIndex: 66, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FDE68A', borderWidth: 1.75, borderBottomWidth: 2.75, borderColor: '#D97706', borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4, ...PAPER_SHADOW.md },
+  movesLowNudgeFinal: { backgroundColor: PAPER.crimson, borderColor: '#FBBF24' },
+  movesLowNudgeText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#78350F' },
+  movesLowNudgeTextFinal: { color: '#FFFDF7' },
   snareWarningToast: { position: 'absolute', top: 8, alignSelf: 'center', maxWidth: '94%', zIndex: 74, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#991B1B', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#FCA5A5', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 6, ...PAPER_SHADOW.md },
   snareWarningToastText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#FFFDF7' },
   coopMovesBanner: { position: 'absolute', top: 12, alignSelf: 'center', maxWidth: '92%', zIndex: 62, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PAPER.cream, borderWidth: 2, borderColor: PAPER.teal, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 7, ...PAPER_SHADOW.md },

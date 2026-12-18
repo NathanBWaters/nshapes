@@ -403,9 +403,16 @@ export const CompactChallengePill: React.FC<{
   );
 };
 
-/** 3-tier remaining-moves badge escalating visually at <= 4 (orange) and <= 2 (crimson), with rhythmic GPU icon wiggle at movesLeft === 1. */
-export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; compact?: boolean; active?: boolean }> = ({
-  movesLeft, effects, compact = false, active = true,
+/** 3-tier remaining-moves badge with steady warm-amber low-moves treatment at <= 3 (zero strobe) and finite GPU icon wiggle at movesLeft === 1. */
+export const MovesLeftBadge: React.FC<{
+  movesLeft: number;
+  effects: boolean;
+  compact?: boolean;
+  active?: boolean;
+  movesOnly?: boolean;
+  highlight?: boolean;
+}> = ({
+  movesLeft, effects, compact = false, active = true, movesOnly = true, highlight = false,
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -452,20 +459,40 @@ export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; com
   const isLastMove = movesLeft === 1;
   const isCritical = movesLeft <= 2;
   const isLow = !isCritical && movesLeft <= 4;
+  const isLowMovesWarning = movesOnly && movesLeft > 0 && movesLeft <= 3;
   const label = compact ? (isLastMove ? 'LAST!' : 'MOVES') : isLastMove ? 'LAST MATCH!' : isCritical ? 'MATCHES LEFT!' : 'MATCHES LEFT';
-  const useNb3CalmPill = !isLow && !isCritical;
+  const useNb3CalmPill = !isLow && !isCritical && !isLowMovesWarning && !highlight;
 
   return (
     <Animated.View
       testID="run-moves-left"
-      style={[battleHudStyles.movesBadge, compact && battleHudStyles.movesBadgeCompact, useNb3CalmPill && battleHudStyles.movesBadgeNb3, isLow && battleHudStyles.movesBadgeLow, isCritical && battleHudStyles.movesBadgeCritical, animStyle]}
-      accessibilityLabel={`${movesLeft} ${movesLeft === 1 ? 'Match' : 'Matches'} left`}
+      style={[
+        battleHudStyles.movesBadge,
+        compact && battleHudStyles.movesBadgeCompact,
+        useNb3CalmPill && battleHudStyles.movesBadgeNb3,
+        highlight && !isLow && !isCritical && battleHudStyles.movesBadgeHighlight,
+        isLow && battleHudStyles.movesBadgeLow,
+        isLowMovesWarning && !isCritical && battleHudStyles.movesBadgeAmberWarn,
+        isCritical && battleHudStyles.movesBadgeCritical,
+        animStyle,
+      ]}
+      accessibilityLabel={`${movesLeft} ${movesLeft === 1 ? 'Match' : 'Matches'} left${isLowMovesWarning ? ', running low on matches' : ''}`}
     >
       {useNb3CalmPill ? (
         <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.battleHudPill} slice={NB3_BATTLE_UI_SLICES.battleHudPill.slice} edgeWidth={PILL_EDGE_MD} style={battleHudStyles.hudPillPlate} />
       ) : !isCritical ? (
         <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={999} />
       ) : null}
+      {isLowMovesWarning && (
+        <View
+          testID="moves-low-warning"
+          pointerEvents="none"
+          style={[
+            battleHudStyles.movesLowWarningRing,
+            isCritical && battleHudStyles.movesLowWarningRingCritical,
+          ]}
+        />
+      )}
       {isLastMove && (
         <Animated.View testID="run-moves-left-icon" style={[battleHudStyles.movesUrgentIcon, iconWiggleStyle]}>
           <Icon name="lorc/laser-warning" size={compact ? 14 : 16} noShadow />
@@ -572,18 +599,22 @@ export const battleHudStyles = StyleSheet.create({
   movesBadge: paperPill('#FAF3E4', '#C5AA84', { position: 'relative', gap: 5, minHeight: 28, paddingLeft: 4, paddingRight: 9, paddingVertical: 2, borderTopWidth: 1.5, borderBottomWidth: 2.5, borderTopColor: '#D4BE9B', borderBottomColor: '#9E805A', flexShrink: 0, overflow: 'hidden', ...PAPER_SHADOW.sm }),
   movesBadgeNb3: { ...NB3_TRANSPARENT, borderTopWidth: 0 },
   movesBadgeCompact: { gap: 4.5, minHeight: 23, paddingLeft: 2.5, paddingRight: 8, paddingVertical: 1.5, borderWidth: 1.4, borderTopWidth: 1.4, borderBottomWidth: 2.2 },
+  movesBadgeHighlight: { backgroundColor: '#FEF3C7', borderColor: '#D97706', borderTopColor: '#F59E0B', borderBottomColor: '#B45309' },
   movesBadgeLow: { backgroundColor: '#FCE6CE', borderColor: PAPER.terracotta, borderTopColor: '#E38B55', borderBottomColor: '#9E4A19' },
+  movesBadgeAmberWarn: { backgroundColor: '#FDE68A', borderColor: '#D97706', borderTopColor: '#F59E0B', borderBottomColor: '#B45309' },
   movesBadgeCritical: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderTopColor: '#9E2D28', borderBottomColor: '#6E1A18' },
+  movesLowWarningRing: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 2, borderColor: '#D97706' },
+  movesLowWarningRingCritical: { borderColor: '#FBBF24' },
   movesUrgentIcon: { ...CENTER, marginLeft: 1, flexShrink: 0 },
   movesCountPill: { ...CENTER, minWidth: 23, height: 22, borderRadius: 11, paddingHorizontal: 5.5, backgroundColor: '#5C4429', borderWidth: 1, borderColor: '#3E2D1A' },
   movesCountPillCompact: { minWidth: 20, height: 18, borderRadius: 9, paddingHorizontal: 4.5 },
-  movesCountPillLow: { backgroundColor: COLORS.orangeSurface, borderColor: '#8A340E' },
+  movesCountPillLow: { backgroundColor: '#92400E', borderColor: '#78350F' },
   movesCountPillCritical: { backgroundColor: PAPER.cream, borderColor: PAPER.crimsonDark },
   movesCountText: { ...TABULAR, fontSize: 12, fontWeight: '900', color: '#FFFDF7' },
   movesCountTextLow: { color: '#FFFDF7' },
   movesCountTextCritical: { color: PAPER.crimsonDark },
   movesLabelText: { flexShrink: 1, fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: INK },
-  movesLabelTextLow: { color: '#8A340E' },
+  movesLabelTextLow: { color: '#78350F' },
   movesLabelTextCritical: { color: '#FFFDF7' },
   boardWrap: { ...FLEX_MIN, minHeight: 0, paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4 },
   boardWrapCompact: CENTER,

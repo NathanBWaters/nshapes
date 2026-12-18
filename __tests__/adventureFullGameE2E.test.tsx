@@ -305,31 +305,42 @@ const TRAIT_LABEL_TOKEN: Record<AttributeName, string> = {
   background: 'card colors',
 };
 
-/** Read live active attributes from HUD (`dimension-hud` pills, falling back to `run-trait-checks` on 1-1 tutorial), like a real player. */
-function readLiveAttributes(screen: Screen, fallback: AttributeName[]): AttributeName[] {
-  const dimTraits = ALL_TRAITS.filter(a => Boolean(screen.queryByTestId(`dimension-trait-${a}`)));
-  if (dimTraits.length > 0) {
-    return dimTraits;
-  }
-  let active: AttributeName[] = [...fallback];
+/** Read live active attributes directly from the rendered board & HUD (now that DimensionHud is removed from combat), like a real player. */
+function readLiveAttributes(screen: Screen, fallback: AttributeName[], board: Slot[] = []): AttributeName[] {
   const strip = screen.queryByTestId('run-trait-checks');
   if (strip) {
     const label = String(strip.props?.accessibilityLabel ?? '').toLowerCase();
     const cellTraits = ALL_TRAITS.filter(a => Boolean(screen.queryByTestId(`coach-trait-${a}`)));
     if (cellTraits.length > 0) {
-      active = cellTraits;
-    } else if (label.startsWith('match rule for ') || label.startsWith('set rule for ')) {
+      return cellTraits;
+    }
+    if (label.startsWith('match rule for ') || label.startsWith('set rule for ')) {
       const parsed = ALL_TRAITS.filter(a => label.includes(TRAIT_LABEL_TOKEN[a]));
-      if (parsed.length > 0) active = parsed;
+      if (parsed.length > 0) return parsed;
+    }
+  }
+  const activeSet = new Set<AttributeName>(fallback);
+  if (board.length > 0) {
+    const varying = ALL_TRAITS.filter(a => new Set(board.map(s => (a === 'background' ? (s.card.background ?? 'cream') : s.card[a]))).size > 1);
+    if (varying.length > 0) {
+      activeSet.clear();
+      for (const t of varying) activeSet.add(t);
     }
   }
   const shadingOn =
     Boolean(screen.queryByTestId('run-shading-override-chip')) ||
     Boolean(screen.queryByTestId('surge-glow'));
-  if (shadingOn && !active.includes('shading')) {
-    active = [...active, 'shading'];
+  if (shadingOn) activeSet.add('shading');
+  const surgeBar = screen.queryByTestId('run-surge-bar');
+  if (surgeBar) {
+    const lbl = String(surgeBar.props?.accessibilityLabel ?? '').toLowerCase();
+    if (lbl.startsWith('trait surge')) {
+      for (const a of ALL_TRAITS) {
+        if (lbl.includes(`+${a}`)) activeSet.add(a);
+      }
+    }
   }
-  return active;
+  return ALL_TRAITS.filter(a => activeSet.has(a));
 }
 
 /** Play a fight to the results screen by tapping rendered cards. */
@@ -358,6 +369,10 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
   const tips = () => {
     let tipGuard = 0;
     while (tipGuard++ < 30) {
+      if (screen.queryByTestId('weapon-first-trigger-banner')) {
+        fireEvent.press(screen.getByTestId('weapon-first-trigger-banner'));
+        continue;
+      }
       if (screen.queryByTestId('pattern-nudge-dismiss')) {
         fireEvent.press(screen.getByTestId('pattern-nudge-dismiss'));
         continue;
@@ -423,13 +438,15 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
     expect(screen.queryAllByTestId('card-evolution-catalyst').length).toBe(0);
     log.sawSnare ||= board.some(s => s.snare);
     log.sawBomb ||= board.some(s => s.bomb);
-    const liveAttrs = readLiveAttributes(screen, attrs);
+    const liveAttrs = readLiveAttributes(screen, attrs, board);
     const sets = findValidSets(board, liveAttrs);
     if (board.length === 0 || sets.length === 0) {
       advanceMs(1000);
       continue;
     }
     const targets = snareTargets(board);
+    const coachNode = screen.queryByTestId('run-coach-banner');
+    const wantsCircles = Boolean(coachNode && /match 3 circles/i.test(collectTreeText(coachNode)));
     const singleKey = (set: Slot[]): string | null => {
       if (liveAttrs.length !== 1) return null;
       const a = liveAttrs[0];
@@ -437,11 +454,13 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
       return new Set(vals).size === 1 ? `${a}:same:${vals[0]}` : `${a}:diff`;
     };
     const best = [...sets].sort((a, b) => {
+      const circleA = wantsCircles && a.every(s => s.card.shape === 'oval') ? 10000 : 0;
+      const circleB = wantsCircles && b.every(s => s.card.shape === 'oval') ? 10000 : 0;
       const ka = singleKey(a);
       const kb = singleKey(b);
       const needA = ka && !doneSingleKeys.has(ka) ? 5000 : 0;
       const needB = kb && !doneSingleKeys.has(kb) ? 5000 : 0;
-      return needB + scoreSet(b, liveAttrs, targets) - (needA + scoreSet(a, liveAttrs, targets));
+      return circleB + needB + scoreSet(b, liveAttrs, targets) - (circleA + needA + scoreSet(a, liveAttrs, targets));
     })[0];
     const pickedKey = singleKey(best);
     if (pickedKey) doneSingleKeys.add(pickedKey);
