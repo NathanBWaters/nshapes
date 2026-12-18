@@ -7,7 +7,10 @@ import { MAX_CHAIN_OCCURRENCES, MAX_FIRINGS_PER_ACTION } from '@/adventure/rules
 import { BASE_RULES } from '@/adventure/data/rules';
 import { challengeProgress, describeChallenge } from '@/adventure/engine/challenges';
 import { SNARE_DEFUSE_DAMAGE, snareTarget } from '@/adventure/engine/fight';
-import { BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE } from '@/adventure/engine/hazards';
+import {
+  BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE,
+  TRAP_REVERSE_DAMAGE_PER_CARD, trapReverseZoneSlots,
+} from '@/adventure/engine/hazards';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { getLevel } from '@/adventure/data/levels';
 import { createNewSave } from '@/adventure/progress';
@@ -387,21 +390,26 @@ describe('traps', () => {
     }
   });
 
-  it('matching the card a snare points at defuses it (+8 and trapDefused)', () => {
+  it('matching the card a snare points at defuses it with a 3×3 Uno-Reverse blast (+10/card and trapDefused)', () => {
     const { s, i, set } = snareFight('target');
+    const zoneCount = trapReverseZoneSlots(i, s.board.length).length;
+    const expectedBonus = zoneCount * TRAP_REVERSE_DAMAGE_PER_CARD;
     const { next, dmg } = damageOf(withWeapons(s, relic([{ trigger: { on: 'trapDefused' }, effects: [{ do: 'damage', amount: 1 }] }])), set);
-    expect(dmg).toBe((6 + SNARE_DEFUSE_DAMAGE + 1) * 5);
+    expect(dmg).toBe((6 + expectedBonus + 1) * 5);
     expect(next.trapsDefused).toBe(1);
     expect(next.hearts).toBe(s.hearts);
     expect(next.board[i].snare).toBeUndefined();
+    expect(eventsOf(next, 'trap_defused')[0].slots).toEqual(trapReverseZoneSlots(i, s.board.length));
   });
 
-  it('matching the snared card itself still scores but costs a heart (unless absorbed by Overshield)', () => {
-    const { s, set } = snareFight('snared');
+  it('matching the snared card itself still scores but costs a heart attributed to snare (unless absorbed by Overshield)', () => {
+    const { s, i, set } = snareFight('snared');
     const { next, dmg } = damageOf(s, set);
     expect(dmg).toBe(30);
     expect(next.hearts).toBe(s.hearts! - 1);
+    expect(next.fightMetrics.heartLossesBySource?.snare).toBe(1);
     expect(eventsOf(next, 'trap_sprung')).toHaveLength(1);
+    expect(eventsOf(next, 'trap_sprung')[0].slots).toEqual([i]);
     const afterShield = playSet({ ...s, shields: 1 }, set);
     expect(afterShield.hearts).toBe(s.hearts);
     expect(afterShield.shields).toBe(0);
@@ -468,7 +476,7 @@ describe('unified add-then-multiply damage math', () => {
     expect(after.log[after.log.length - 1].set?.flatItems).toContainEqual(expect.objectContaining({ label: 'Piñata', amount: 8, sourceRef: 'weapon:pinata' }));
   });
 
-  it('folds elevated Purity Chain (+7 at chain 3) and Snare Defused (+8) into flat BEFORE multiplying', () => {
+  it('folds elevated Purity Chain (+7 at chain 3) and Snare Reverse (3×3 × 10) into flat BEFORE multiplying', () => {
     let s = startFight({
       save: { selectedFighter: 'Axolotl' },
       level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Dummy', hp: 500_000 }] }),
@@ -480,13 +488,15 @@ describe('unified add-then-multiply damage math', () => {
     const dirs = ['right', 'left', 'up', 'down'] as const;
     const snareSlot = s.board.findIndex((_, i) => dirs.some(d => snareTarget(i, d, s.board.length) === targetSlot));
     const snareDir = dirs.find(d => snareTarget(snareSlot, d, s.board.length) === targetSlot)!;
+    const zoneCount = trapReverseZoneSlots(snareSlot, s.board.length).length;
+    const reverseBonus = zoneCount * TRAP_REVERSE_DAMAGE_PER_CARD;
     s = { ...s, nextSetMultiplier: 2, purityChain: 2, lastDiffCount: diff - 1, board: s.board.map((c, i) => (i === snareSlot ? { ...c, snare: snareDir } : c)) };
     const hpBefore = s.foeHp;
     const after = playSet(s, set);
-    expect(hpBefore - after.foeHp).toBe((6 + 7 + SNARE_DEFUSE_DAMAGE) * 2 * 5);
+    expect(hpBefore - after.foeHp).toBe((6 + 7 + reverseBonus) * 2 * 5);
     const flatItems = after.log[after.log.length - 1].set?.flatItems ?? [];
     expect(flatItems).toContainEqual(expect.objectContaining({ label: 'Purity chain', amount: 7 }));
-    expect(flatItems).toContainEqual(expect.objectContaining({ label: 'Snare Defused', amount: SNARE_DEFUSE_DAMAGE }));
+    expect(flatItems).toContainEqual(expect.objectContaining({ label: `Snare Reverse! (${zoneCount}×${TRAP_REVERSE_DAMAGE_PER_CARD})`, amount: reverseBonus }));
   });
 
   it('multiplies synchronous drain() rule hits by the Set multiplier, and resets to ×1 on non-Set actions', () => {
@@ -723,20 +733,32 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(s.foeHp - afterSet.foeHp).toBe(Math.round(6 * 1.3 * 2 * 5));
   });
 
-  it('[GP-08] Time Bomb defusal throws bomb at foe with fuse-proximity bonus (+8 / +14 / +24, zero Power)', () => {
-    expect([BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE]).toEqual([8, 14, 24]);
-    for (const [remSec, bonus, label] of [
-      [12, BOMB_DEFUSE_BASE_DAMAGE, 'Bomb Throw'],
-      [6, BOMB_DEFUSE_HOT_DAMAGE, 'Hot Defuse!'],
-      [3, BOMB_DEFUSE_CLUTCH_DAMAGE, 'Clutch Defuse!'],
+  it('[GP-08] Time Bomb defusal triggers a 3×3 Uno-Reverse counter-blast (+10/card: corner 40, edge 60, center 90) and preserves clutch synergy', () => {
+    expect([TRAP_REVERSE_DAMAGE_PER_CARD, BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE, SNARE_DEFUSE_DAMAGE]).toEqual([10, 8, 14, 24, 8]);
+    for (const [slotIdx, expectedCards, remSec, expectedHazardGain] of [
+      [0, 4, 12, 1], // corner: 4 cards = +40
+      [1, 6, 6, 1],  // top-edge: 6 cards = +60
+      [4, 9, 3, 2],  // center: 9 cards = +90 (+2 clutch Hazards synergy at <5s)
     ] as const) {
       let s = startFight({ save: { selectedFighter: 'Axolotl', charms: [], armory: [] }, level: dummyLevel({ rules: { hazards: { timeBombs: { every: 99, seconds: 20 } }, boardSize: 12, timer: 120 } }), features: ['hearts', 'gear'] });
-      const set = findSet(s)!;
-      const bombId = set[0].id;
-      s = { ...s, timeBombIds: [bombId], board: s.board.map(c => (c.id === bombId ? { ...c, hasCountdown: true, countdownTimer: remSec } : { ...c, hasCountdown: false, countdownTimer: undefined })) };
+      // Force a valid Set that includes `slotIdx` so we deterministically test corner/edge/center 3×3 zones
+      const board: Card[] = s.board.map(c => ({ ...c, hasCountdown: false, countdownTimer: undefined }));
+      const partnerA = slotIdx === 0 ? 1 : 0;
+      const partnerB = 2;
+      board[slotIdx] = { ...board[slotIdx], shape: 'oval', color: 'red', number: 1, shading: 'solid', hasCountdown: true, countdownTimer: remSec };
+      board[partnerA] = { ...board[partnerA], shape: 'oval', color: 'red', number: 2, shading: 'solid' };
+      board[partnerB] = { ...board[partnerB], shape: 'oval', color: 'red', number: 3, shading: 'solid' };
+      const set = [board[slotIdx], board[partnerA], board[partnerB]];
+      const hazardsBefore = s.synergy.hazards;
+      s = { ...s, timeBombIds: [board[slotIdx].id], board };
+      const bonus = expectedCards * TRAP_REVERSE_DAMAGE_PER_CARD;
       const { next, dmg } = damageOf(s, set);
       expect(dmg).toBe((6 + bonus) * 5);
-      expect(next.log[next.log.length - 1].set?.flatItems).toContainEqual(expect.objectContaining({ label, amount: bonus }));
+      expect(next.synergy.hazards - hazardsBefore).toBe(expectedHazardGain);
+      expect(next.log[next.log.length - 1].set?.flatItems).toContainEqual(
+        expect.objectContaining({ label: `Bomb Reverse! (${expectedCards}×10)`, amount: bonus })
+      );
+      expect(eventsOf(next, 'trap_defused')[0].slots).toHaveLength(expectedCards);
     }
   });
 

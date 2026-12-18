@@ -131,7 +131,7 @@ import {
 } from './evolutions';
 import { growthModifiers, WEAPON_GROWTH } from '../data/weaponGrowth';
 import { handleGrowthSignal, isHintedSet, noteGrowth, seedGrowth } from './growth';
-import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
+import { executeTrapReverseBlast, placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
 import {
   activeLocksOf,
   activeSimplifiedTraits,
@@ -726,6 +726,7 @@ const applyMatch = (
   // 10 Granular Card Trait Synergy Nodes
   if (sameColor && setColor === 'red') bumpSynergy(d, 'color_orange', 1);
   else if (sameColor && setColor === 'green') bumpSynergy(d, 'color_blue', 1);
+  // TODO(purple-merge): flip 'color_pink' -> 'color_purple' when merging wt/vc-purple
   else if (sameColor && setColor === 'purple') bumpSynergy(d, 'color_pink', 1);
   if (sameShape && setShape === 'oval') bumpSynergy(d, 'shape_circle', 1);
   else if (sameShape && setShape === 'diamond') bumpSynergy(d, 'shape_triangle', 1);
@@ -1711,7 +1712,10 @@ const applyMatch = (
   resolveTwins(d, matched);
   holdCards(d, matched);
   afterSetGear(d, gearSet);
-  springSnares(d, traps.sprung);
+  springSnares(d, traps.sprungSlots);
+  if (traps.blastSlots.length > 0) {
+    executeTrapReverseBlast(d, traps.blastSlots);
+  }
 
   // Bookkeeping & stats for defeat conditions and Bounties (`fightMetrics`)
   d.matches += 1;
@@ -3715,7 +3719,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       }
       if (chosenIndices.length === 0) return state;
 
-      hurt(d, 1, { bypassShield: true });
+      hurt(d, 1, { bypassShield: true, source: 'passive' });
 
       const sweptCards = chosenIndices.map(i => d.board[i]);
       // Scale Sacrifice cleanly past World 1: world difficulty + Heavy Hitter + swept Card/Slot Power + live fightMult
@@ -3839,7 +3843,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         const foeScaled = Math.min(3, Math.max(1, Math.floor(felonyHearts * (d.foe.getStatModifiers().damageMultiplier || 1))));
         const felonyDmg = foeScaled + doubleHeartExtra;
         const heartsBefore = d.hearts ?? 0;
-        hurt(d, felonyDmg);
+        hurt(d, felonyDmg, 'mistake');
         const actualHeartLoss = Math.max(0, heartsBefore - (d.hearts ?? 0));
         emit(
           d,
@@ -3852,7 +3856,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         const shieldedMistake = consumeShieldHit(d);
         if (!shieldedMistake) {
           const baseMistakeDmg = d.activeChallengeModifier?.mistakePenalty === 'double_heart' ? 2 : 1;
-          hurt(d, Math.floor(baseMistakeDmg * (d.foe.getStatModifiers().damageMultiplier || 1)), { bypassShield: true });
+          hurt(d, Math.floor(baseMistakeDmg * (d.foe.getStatModifiers().damageMultiplier || 1)), { bypassShield: true, source: 'mistake' });
           onMistakeGear(d);
         }
       }
@@ -4781,8 +4785,29 @@ const tickClock = (d: Draft, ms: number) => {
       emit(d, 'regen', healAmt);
     }
   }
-  if (tick.instantDeath && d.hearts !== null) hurt(d, d.hearts);
-  else if (tick.healthDelta < 0) hurt(d, -tick.healthDelta);
+  if (tick.instantDeath && d.hearts !== null) {
+    hurt(d, d.hearts, 'foe');
+  } else if (tick.healthDelta < 0) {
+    const explodedBombEv = tick.events.find(e => e.type === 'bomb_exploded');
+    const expiredCountdownMod = tick.cardModifications.find(mod => {
+      if (mod.changes.hasCountdown !== false) return false;
+      const live = d.board.find(c => c.id === mod.cardId);
+      return Boolean(live?.hasCountdown);
+    });
+    if (explodedBombEv && 'cardId' in explodedBombEv) {
+      const slot = d.board.findIndex(c => c.id === explodedBombEv.cardId);
+      const card = slot >= 0 ? d.board[slot] : undefined;
+      if (slot >= 0 && card) emit(d, 'trap_sprung', -tick.healthDelta, 'bomb', { slots: [slot], cards: [card] });
+      hurt(d, -tick.healthDelta, { source: 'time_bomb', ...(slot >= 0 ? { slots: [slot], ...(card ? { cards: [card] } : {}) } : {}) });
+    } else if (expiredCountdownMod) {
+      const slot = d.board.findIndex(c => c.id === expiredCountdownMod.cardId);
+      const card = slot >= 0 ? d.board[slot] : undefined;
+      if (slot >= 0 && card) emit(d, 'trap_sprung', -tick.healthDelta, 'countdown', { slots: [slot], cards: [card] });
+      hurt(d, -tick.healthDelta, { source: 'countdown', ...(slot >= 0 ? { slots: [slot], ...(card ? { cards: [card] } : {}) } : {}) });
+    } else {
+      hurt(d, -tick.healthDelta, 'foe');
+    }
+  }
   if (tick.cardsToRemove.length) {
     const rm = new Set(tick.cardsToRemove);
     const keepMask = d.board.map(c => !rm.has(c.id));

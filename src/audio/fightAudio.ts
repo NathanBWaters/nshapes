@@ -115,7 +115,12 @@ export const soundsFor = (events: readonly TimedEvent[], ctx: { weapons: readonl
     if (isSour(e)) { out.push({ kind: 'cue', name: 'sour', amount: 0, slot, ...after }); slot += 1; continue; }
 
     const weapon = EVO_SILENT_STING.has(e.type) ? null : weaponOfEvent(e, ctx.weapons);
-    const rawCue = e.type === 'hit' ? 'ding' : EVENT_CUE[e.type];
+    const rawCue =
+      e.type === 'hit'
+        ? 'ding'
+        : e.type === 'trap_placed' && e.text === 'bomb'
+          ? 'foeFuse'
+          : EVENT_CUE[e.type];
     const cue = rawCue === 'rainbow' && rainbow && setHit ? null : rawCue;
     const pushedCue = Boolean(cue && !(cue === 'ding' && weapon !== null));
     let pushedSting = false;
@@ -150,7 +155,7 @@ export const playSounds = (sounds: readonly FightSound[], stride = 1, paceScale?
 
 // ─── Mood ───────────────────────────────────────────────────────────────────
 
-export const ALERT_MS = { potato: 2500, thorn: 5000, glass: 2500, bombSeconds: 5 } as const;
+export const ALERT_MS = { potato: 2500, thorn: 5000, glass: 2500, bombSeconds: 9 } as const;
 const timerSecondsOf = (raw?: number): number => (raw === undefined ? Infinity : raw > 120 ? raw / 1000 : raw);
 
 export const alertsOf = (run: RunState, glassWindowMs = 0): FightAlerts => {

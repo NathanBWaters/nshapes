@@ -17,6 +17,7 @@ import type {
   FightLogLine,
   FightLogSetMath,
   FightMultBucket,
+  HeartLossSource,
   ParryRequirement,
   ParrySpec,
   PassiveId,
@@ -411,6 +412,7 @@ export interface Draft extends RunState {
   _fmWeaponEvosCloned: boolean;
   _fmTrickPayoutsCloned: boolean;
   _fmOwnTriggersCloned: boolean;
+  _fmHeartLossesBySourceCloned: boolean;
   _roundStatsMatchCloned: boolean;
   _roundStatsWeaponsCloned: boolean;
   _scratch: DraftScratch;
@@ -782,6 +784,7 @@ function DraftRecord(this: Draft, s: RunState, hooks: FightHooks, sc: DraftScrat
   this._fmWeaponEvosCloned = false;
   this._fmTrickPayoutsCloned = false;
   this._fmOwnTriggersCloned = false;
+  this._fmHeartLossesBySourceCloned = false;
   this._roundStatsMatchCloned = false;
   this._roundStatsWeaponsCloned = false;
   this._scratch = sc;
@@ -3194,8 +3197,19 @@ export const consumeShieldHit = (d: Draft): boolean => {
   return true;
 };
 
-export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }) => {
+export type HurtOptions =
+  | HeartLossSource
+  | {
+      bypassShield?: boolean;
+      source?: HeartLossSource;
+      slots?: number[];
+      cards?: (Card | null)[];
+    };
+
+export const hurt = (d: Draft, amount: number, sourceOrOpts?: HurtOptions) => {
   if (d.hearts === null || amount <= 0) return;
+  const opts = typeof sourceOrOpts === 'object' && sourceOrOpts !== null ? sourceOrOpts : undefined;
+  const source: HeartLossSource = typeof sourceOrOpts === 'string' ? sourceOrOpts : (opts?.source ?? 'foe');
   let remaining = amount;
   if (!opts?.bypassShield) {
     while (remaining > 0 && totalShields(d) > 0) {
@@ -3207,7 +3221,19 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }
   d.hearts = Math.max(0, d.hearts - remaining);
   d.roundStats.damageReceived += remaining;
   d.fightMetrics.heartsLost += remaining;
-  emit(d, 'hurt', remaining);
+  if (!d._fmHeartLossesBySourceCloned) {
+    d.fightMetrics.heartLossesBySource = { ...(d.fightMetrics.heartLossesBySource ?? {}) };
+    d._fmHeartLossesBySourceCloned = true;
+  }
+  d.fightMetrics.heartLossesBySource![source] = (d.fightMetrics.heartLossesBySource![source] ?? 0) + remaining;
+  const place: EventPlace | undefined =
+    opts?.slots || opts?.cards
+      ? {
+          ...(opts.slots ? { slots: opts.slots } : {}),
+          ...(opts.cards ? { cards: opts.cards } : {}),
+        }
+      : undefined;
+  emit(d, 'hurt', remaining, source, place);
   enqueue(d, 'hurt');
   if (d.hearts === 0 && d.passive.nineLivesLeft > 0) {
     d.passive.nineLivesLeft -= 1;

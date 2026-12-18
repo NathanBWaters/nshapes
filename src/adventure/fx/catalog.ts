@@ -32,7 +32,7 @@ export const hitKindOf = (typeOrRow: RunEventType | Pick<FxRow, 'board'>): HitKi
 
 export const combatShakeKindOf = (type: RunEventType, tier: HitTier): CombatShakeKind | null => {
   if (type === 'foe_defeated' || type === 'perfect_parry' || type === 'board_wipe' || tier >= 3) return 'large';
-  if (type === 'blast' || type === 'pinata_break' || type === 'parry' || type === 'links_snapped' || tier === 2) return 'medium';
+  if (type === 'blast' || type === 'pinata_break' || type === 'parry' || type === 'links_snapped' || type === 'trap_defused' || tier === 2) return 'medium';
   if (type === 'foe_strike' || type === 'hurt' || type === 'trap_sprung' || type === 'parry_skipped' || tier === 1) return 'small';
   return null;
 };
@@ -128,8 +128,36 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   inactivity: { color: C.foe, orb: 'dark', from: 'foe', to: 'fighter', fighter: 'pain', enemy: 'attack', labelColor: C.sour, label: txt('TOO SLOW!') },
   regen: { color: C.heal, from: 'foe', board: 'sparkle', ambient: true, enemy: 'regen', label: e => `+${fmt(n(e))} HP` },
   trap_placed: foeBoard(e => (e.text === 'bomb' ? 'TIME BOMB' : 'SNARE')),
-  trap_defused: { color: C.shield, board: 'sparkle', orb: 'damage', to: 'foe', enemy: 'hit', label: e => (n(e) > 0 ? `DEFUSED +${fmt(n(e))}` : 'DEFUSED!') },
-  trap_sprung: { color: C.sour, board: 'burst', from: 'hearts', fighter: 'pain', enemy: 'gloat', labelColor: C.sour, label: txt('SPRUNG!') },
+  trap_defused: {
+    color: C.shield,
+    board: 'burst',
+    sweep: 'teal',
+    orb: 'damage',
+    to: 'foe',
+    shake: true,
+    fighter: 'ecstatic',
+    enemy: 'criticalHit',
+    label: e => (n(e) > 0 ? `UNO REVERSE! +${fmt(n(e))}` : 'DEFUSED!'),
+  },
+  trap_sprung: {
+    color: C.sour,
+    board: 'burst',
+    orb: 'dark',
+    to: 'hearts',
+    bump: ['hearts'],
+    shake: true,
+    fighter: 'pain',
+    enemy: 'gloat',
+    labelColor: C.sour,
+    label: e =>
+      e.text === 'bomb'
+        ? 'BOMB EXPLODED! −1♥'
+        : e.text === 'snare'
+          ? 'SNARE BITE! −1♥'
+          : e.text === 'countdown'
+            ? 'COUNTDOWN! −1♥'
+            : 'TRAPPED! −1♥',
+  },
 
   // ── Fight lifecycle ──────────────────────────────────────────────────────
   foe_defeated: { color: C.blast, from: 'foe', board: 'burst', bump: ['foe'], fighter: 'ecstatic', banner: true, label: txt('K.O.!') },

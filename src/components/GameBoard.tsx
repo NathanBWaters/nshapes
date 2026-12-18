@@ -15,6 +15,7 @@ import { findSet, resolveMatch } from '@/utils/matchResolution';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
 import { STAGGER } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
+import { band } from '@/audio';
 import { playLinkBurst, playSelect, playSound } from '@/utils/sounds';
 
 const REWARD_REVEAL_MS = 1500;
@@ -105,6 +106,18 @@ interface GameBoardProps {
   suppressAutoCommit?: boolean;
   /** Optional explicit grid column count override (defaults to responsive 3 / 4–5 in short wide landscape). */
   columns?: number;
+  /** Fires when the player taps a snared card as pick #1 or #2 (before committing pick #3), alongside a muted warning bonk. */
+  onSnareTapWarning?: (card: CardType, safeTarget: CardType | null) => void;
+  /** When true, Time Bomb / Countdown cards display a crisp "MATCH TO DEFUSE" onboarding cue. */
+  showBombDefuseHint?: boolean;
+  /** Optional controlled selection IDs for LiveDemoBoard (overrides internal selectedCards). */
+  demoSelectedIds?: readonly string[];
+  /** Optional controlled missed-card IDs for LiveDemoBoard (overrides internal missedCardIds). */
+  demoMissedIds?: readonly string[];
+  /** Optional slot index spotlighted forward (`scale: 1.12`, `zIndex: 25`) for LiveDemoBoard. */
+  demoSpotlightSlot?: number | null;
+  /** Non-interactive demo presentation mode (`pointerEvents="none"`, no sleepy idle, no disabled dimming). */
+  demoQuiet?: boolean;
 }
 
 const GameBoard: React.FC<GameBoardProps> = ({
@@ -118,7 +131,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   dimmedOpacity = 0.4, slotRef, onSlotLayout, quietRewards = false, effects = true,
   rng, procAccum, triggerCardSlot, triggerClearSelection, disableSleepyIdle = false,
   skipEchoRoll = false, bounty = null, externalMatchedCardIds, replacingCardIds, suppressAutoCommit = false,
-  columns: columnsProp,
+  columns: columnsProp, onSnareTapWarning, showBombDefuseHint = false,
+  demoSelectedIds, demoMissedIds, demoSpotlightSlot, demoQuiet = false,
 }) => {
   recordComponentRender('GameBoard');
   const { width: winW, height: winH } = useWindowDimensions();
@@ -154,13 +168,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
     }
   }, [isPaused]);
 
+  const effectiveDisableSleepyIdle = disableSleepyIdle || demoQuiet;
   const scheduleIdleTimer = useCallback(() => {
     if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
-    if (disableSleepyIdle) { setIsSleepyIdle(prev => (prev ? false : prev)); return; }
+    if (effectiveDisableSleepyIdle) { setIsSleepyIdle(prev => (prev ? false : prev)); return; }
     if (isPaused || isSleepyIdle) return;
     const remaining = Math.max(0, BOARD_SLEEPY_IDLE_MS - (Date.now() - lastInteractionTimeRef.current));
     idleTimerRef.current = setTimeout(() => { idleTimerRef.current = null; setIsSleepyIdle(true); }, remaining);
-  }, [disableSleepyIdle, isPaused, isSleepyIdle]);
+  }, [effectiveDisableSleepyIdle, isPaused, isSleepyIdle]);
 
   useEffect(() => {
     scheduleIdleTimer();
@@ -410,7 +425,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
       const hinted = trio.some(c => {
         const rawCard = cards.find(rc => rc.id === c.id);
-        return effectiveManualHintIdsRef.current.includes(c.id) || Boolean(rawCard?.isHint) || (glowingCardIds?.includes(c.id) ?? false);
+        return (
+          effectiveManualHintIdsRef.current.includes(c.id) ||
+          Boolean(rawCard?.isHint) ||
+          (glowingCardIds?.includes(c.id) ?? false) ||
+          (tutorialGlowCardIds?.includes(c.id) ?? false)
+        );
       });
       onMatch(affectedCards, rewards, weaponEffects, { hinted, pickOffsetsMs });
       if (shownRewards.length > 0) scheduleRewardClear(matchId);
@@ -432,6 +452,29 @@ const GameBoard: React.FC<GameBoardProps> = ({
   };
   const commitThreeCardsRef = useRef(commitThreeCards);
   commitThreeCardsRef.current = commitThreeCards;
+
+  const warnIfSnaredEarlyTap = (card: CardType, nextCount: number): boolean => {
+    if (!card.snare || nextCount >= 3) return false;
+    const idx = cardsRef.current.findIndex(c => c.id === card.id);
+    let safeTarget: CardType | null = null;
+    if (idx >= 0) {
+      const col = idx % cols;
+      const t =
+        card.snare === 'up'
+          ? idx - cols
+          : card.snare === 'down'
+            ? idx + cols
+            : card.snare === 'left'
+              ? (col > 0 ? idx - 1 : -1)
+              : col < cols - 1
+                ? idx + 1
+                : -1;
+      if (t >= 0 && t < cardsRef.current.length) safeTarget = cardsRef.current[t] ?? null;
+    }
+    if (typeof band?.playSnareTapWarning === 'function') band.playSnareTapWarning();
+    onSnareTapWarning?.(card, safeTarget);
+    return true;
+  };
 
   const handleCardClick = (clickedCard: CardType) => {
     const card = cards.find(c => c.id === clickedCard.id) ?? clickedCard;
@@ -456,7 +499,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       const { valid, consumedIds } = commitThreeCards(pending.cards);
       if (!valid) return;
       if (consumedIds.has(card.id)) { setSelectedCardsSync([]); return; }
-      playSelect(1);
+      if (!warnIfSnaredEarlyTap(card, 1)) playSelect(1);
       selectedAtMsRef.current.set(card.id, nowTapMs());
       setSelectedCardsSync([card]);
       return;
@@ -468,7 +511,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       invalidDeselectTimersRef.current.clear();
       if (missTimerRef.current) { clearTimeout(missTimerRef.current); missTimerRef.current = null; }
       setMissedCardIds([]);
-      playSelect(1);
+      if (!warnIfSnaredEarlyTap(card, 1)) playSelect(1);
       selectedAtMsRef.current.clear();
       selectedAtMsRef.current.set(card.id, nowTapMs());
       setSelectedCardsSync([card]);
@@ -483,7 +526,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
       return;
     }
 
-    playSelect(Math.min(3, currentSelected.length + 1));
+    const nextCount = Math.min(3, currentSelected.length + 1);
+    if (!warnIfSnaredEarlyTap(card, nextCount)) playSelect(nextCount);
     selectedAtMsRef.current.set(card.id, nowTapMs());
     let newSelectedCards: CardType[];
     if (currentSelected.length === 3) {
@@ -540,11 +584,41 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const cellH = hasMeasuredGrid ? (gridDims.h - 16 - (rowCount - 1) * 9) / rowCount : 0;
   const giantOverlayItems: { card: CardType; boardIndex: number; rowIndex: number; colIndex: number }[] = [];
 
+  const snareSafeTargetIds = useMemo(() => {
+    const targets = new Set<string>();
+    for (let i = 0; i < cards.length; i++) {
+      const dir = cards[i].snare;
+      if (!dir) continue;
+      const col = i % cols;
+      const t =
+        dir === 'up'
+          ? i - cols
+          : dir === 'down'
+            ? i + cols
+            : dir === 'left'
+              ? (col > 0 ? i - 1 : -1)
+              : col < cols - 1
+                ? i + 1
+                : -1;
+      if (t >= 0 && t < cards.length && cards[t] && !cards[t].isDud && !cards[t].isFaceDown) {
+        targets.add(cards[t].id);
+      }
+    }
+    return targets;
+  }, [cards, cols]);
+
   const { selectedSlots, connectedSlots } = useMemo(() => {
     const sel = new Set<number>();
-    for (const sc of selectedCards) {
-      const idx = cards.findIndex(c => c.id === sc.id);
-      if (idx >= 0) sel.add(idx);
+    if (demoSelectedIds !== undefined) {
+      for (const id of demoSelectedIds) {
+        const idx = cards.findIndex(c => c.id === id);
+        if (idx >= 0) sel.add(idx);
+      }
+    } else {
+      for (const sc of selectedCards) {
+        const idx = cards.findIndex(c => c.id === sc.id);
+        if (idx >= 0) sel.add(idx);
+      }
     }
     const conn = new Set<number>();
     for (const c of connections) {
@@ -552,10 +626,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
       conn.add(c.positionB);
     }
     return { selectedSlots: sel, connectedSlots: conn };
-  }, [connections, cards, selectedCards]);
+  }, [connections, cards, selectedCards, demoSelectedIds]);
 
   return (
-    <View testID="game-board" nativeID="gameboard-container" style={styles.container}>
+    <View testID="game-board" nativeID="gameboard-container" pointerEvents={demoQuiet ? 'none' : undefined} style={styles.container}>
       <View nativeID="gameboard-grid" style={styles.board} onLayout={handleGridLayout}>
         {connections.length > 0 && hasMeasuredGrid && (
           <BoardLinkTethers
@@ -601,8 +675,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   />
                 );
               }
-              const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
+              const selectedIdx = demoSelectedIds !== undefined
+                ? demoSelectedIds.indexOf(card.id)
+                : selectedCards.findIndex(c => c.id === card.id);
               const isSelected = selectedIdx >= 0;
+              const isMissed = demoMissedIds !== undefined ? demoMissedIds.includes(card.id) : missedCardIds.includes(card.id);
+              const isSpotlight = demoSpotlightSlot != null && demoSpotlightSlot === boardIndex;
               const isMatched = replacingSet !== null
                 ? replacingSet.has(card.id) && !isCardSticky(card)
                 : matchedCardIds.includes(card.id) || Boolean(externalMatchedCardIds?.includes(card.id));
@@ -620,11 +698,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
               return (
                 <View key={`${rowIndex}-${colIndex}`} ref={slotRef?.(boardIndex)} collapsable={false} onLayout={onSlotLayout}
                   nativeID={`card-slot-${rowIndex}-${colIndex}`} testID={`card-slot-${rowIndex}-${colIndex}`}
-                  style={[styles.cardWrapper, isDimmed && { opacity: dimmedOpacity }]}>
+                  style={[styles.cardWrapper, isDimmed && { opacity: dimmedOpacity }, isSpotlight && styles.demoSpotlightSlot]}>
                   <BoardSlotContent
                     card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
-                    isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
-                    isConnected={isConnected}
+                    isMatched={isMatched} isHint={isHint} isMissed={isMissed}
+                    isConnected={isConnected} isSnareSafeTarget={snareSafeTargetIds.has(card.id)}
+                    showBombDefuseHint={showBombDefuseHint} demoQuiet={demoQuiet}
                     reward={activeReward} quietRewards={quietRewards}
                     dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
                     bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
@@ -639,8 +718,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
           </View>
         ))}
         {giantOverlayItems.map(({ card, boardIndex, rowIndex, colIndex }) => {
-          const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
+          const selectedIdx = demoSelectedIds !== undefined
+            ? demoSelectedIds.indexOf(card.id)
+            : selectedCards.findIndex(c => c.id === card.id);
           const isSelected = selectedIdx >= 0;
+          const isMissed = demoMissedIds !== undefined ? demoMissedIds.includes(card.id) : missedCardIds.includes(card.id);
+          const isSpotlight = demoSpotlightSlot != null && demoSpotlightSlot === boardIndex;
           const isMatched = replacingSet !== null
             ? replacingSet.has(card.id) && !isCardSticky(card)
             : matchedCardIds.includes(card.id) || Boolean(externalMatchedCardIds?.includes(card.id));
@@ -667,12 +750,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   height: cellH * 2 + 9,
                 },
                 isDimmed && { opacity: dimmedOpacity },
+                isSpotlight && styles.demoSpotlightSlot,
               ]}
             >
               <BoardSlotContent
                 card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
-                isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
-                isConnected={isConnected}
+                isMatched={isMatched} isHint={isHint} isMissed={isMissed}
+                isConnected={isConnected} isSnareSafeTarget={snareSafeTargetIds.has(card.id)}
+                showBombDefuseHint={showBombDefuseHint} demoQuiet={demoQuiet}
                 reward={activeReward} quietRewards={quietRewards}
                 dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
                 bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
@@ -688,14 +773,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
 interface BoardSlotContentProps {
   card: CardType; isSelected: boolean; selectionOrder?: number; isMatched: boolean; isHint: boolean;
-  isMissed: boolean; isConnected: boolean; reward?: CardReward; quietRewards: boolean; dealDelayMs: number;
+  isMissed: boolean; isConnected: boolean; isSnareSafeTarget: boolean; showBombDefuseHint: boolean; demoQuiet: boolean;
+  reward?: CardReward; quietRewards: boolean; dealDelayMs: number;
   isPlayerTurn: boolean; isPaused: boolean; bounty?: BountyState | null; effects: boolean;
   allowLockedCurseMatch: boolean; spaciousSingle: boolean;
   onClick: (card: CardType) => void; onBurnComplete: (card: CardType) => void;
 }
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
-  card, isSelected, selectionOrder, isMatched, isHint, isMissed, isConnected, reward, quietRewards,
+  card, isSelected, selectionOrder, isMatched, isHint, isMissed, isConnected, isSnareSafeTarget,
+  showBombDefuseHint, demoQuiet, reward, quietRewards,
   dealDelayMs, isPlayerTurn, isPaused, bounty, effects, allowLockedCurseMatch, spaciousSingle, onClick, onBurnComplete,
 }) {
   if (reward) {
@@ -713,8 +800,9 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
   }
   return (
     <CardMotion key={card.id} selected={isSelected} pointedOut={isHint} dealDelayMs={dealDelayMs} missed={isMissed} effects={effects}>
-      <Card card={card} selected={isSelected} isHint={isHint} onClick={onClick} disabled={isMatched || !isPlayerTurn}
+      <Card card={card} selected={isSelected} isHint={isHint} onClick={onClick} disabled={demoQuiet ? false : (isMatched || !isPlayerTurn)}
         onBurnComplete={onBurnComplete} isPaused={isPaused} isConnected={isConnected}
+        isSnareSafeTarget={isSnareSafeTarget} showBombDefuseHint={showBombDefuseHint}
         bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch} hideSelectionCheck={isMissed}
         selectionOrder={selectionOrder} spaciousSingle={spaciousSingle} />
     </CardMotion>
@@ -726,6 +814,7 @@ const styles = StyleSheet.create({
   board: { position: 'relative', flex: 1, flexDirection: 'column', paddingHorizontal: 9, paddingTop: 7, paddingBottom: 9, gap: 9, backgroundColor: 'transparent', minHeight: 0 },
   row: { position: 'relative', zIndex: 2, flex: 1, flexDirection: 'row', gap: 9, minHeight: 0 },
   cardWrapper: { flex: 1, minWidth: 0, minHeight: 0, height: '100%', maxHeight: '100%', position: 'relative' },
+  demoSpotlightSlot: { zIndex: 25, transform: [{ scale: 1.12 }] },
   giantShadowSpacer: { opacity: 0 },
   giantOverlayBox: { position: 'absolute', zIndex: 10 },
   emptiedSlot: { flex: 1, borderRadius: 12, backgroundColor: 'rgba(181, 148, 102, 0.14)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(140, 108, 68, 0.28)' },

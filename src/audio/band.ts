@@ -910,6 +910,16 @@ class Band {
   playWeaponPickReelStop(count = 3, staggerMs = 75) { for (let i = 0, n = Math.max(1, Math.min(6, Math.round(count))); i < n; i++) this.cue('reelStop', { slot: 0, amount: i, afterMs: i * staggerMs }); }
   playKillCamRiser(afterMs = 0) { this.cue('killCamRiser', { afterMs }); }
   playKillCamShatter(afterMs = 0) { this.cue('killCamShatter', { afterMs }); }
+  /** Muted hollow wood-bonk warning when the player taps a Snared card as pick #1 or #2 (before committing #3). */
+  playSnareTapWarning() {
+    const c = this.cueCtx(0, true, 0, 'B');
+    if (!c) return;
+    logCue('snareTapWarning', c.t, this.now);
+    D(c, 'woodblockLo', 0, 0.75, undefined, 'dry');
+    D(c, 'thud', 0, 0.45, undefined, 'dry');
+    X(c, 'pizz', 0, 3, 1, 0, 0.11, 0.65, 'dry');
+    N(c, 'marimba', 0, 3, c.g * 0.6, 0.12, 0.58, undefined, 'dry');
+  }
   devolve() { this.cue('evoEnd'); }
   auditionEvolution(evoId: string) { this.evolve(evoId, { immediate: true }); }
   previewWeaponJoin(weaponId: string, level = 1) { if (audioFlags.music && isSynthwaveSong(this.activeSong) && this.loadoutPreview) this.fire(weaponId, 0, 0, level); else this.audition(weaponId); }
@@ -1240,7 +1250,13 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   foeMove: c => foe(c),
   foeDud: c => { foe(c, 0.8); D(c, 'thud', c.g * 4, 0.75); },
   foeHide: c => { foe(c, 0.8); whoosh(c, false, 0.28, 0.38); },
-  foeFuse: c => { foe(c, 0.8); for (let i = 0; i < 4; i++) D(c, 'tick', i * c.g * (1 - i * 0.15), 0.82); },
+  foeFuse: c => {
+    foe(c, 0.78);
+    noiseC(c, { dt: 0, dur: 0.12, vol: 0.34, short: true, filter: 2200, sweepTo: 4200, space: 'dry' });
+    N(c, 'bell', 7, 5, 0, 0.16, 0.72, -0.2, 'sfxRoom');
+    N(c, 'bell', 4, 5, c.g * 1.5, 0.2, 0.76, 0.2, 'sfxRoom');
+    for (let i = 0; i < 4; i++) D(c, i % 2 === 0 ? 'woodblock' : 'tick', i * c.g * (0.95 - i * 0.1), 0.85, undefined, 'dry');
+  },
   foeShuffle: c => { foe(c, 0.8); whoosh(c, true, 0.28, 0.45); for (let i = 0; i < 4; i++) D(c, 'shaker', i * c.g, 0.72); },
   foeSteal: c => { foe(c, 0.8); runUp(c, 'toy', [7, 5, 4, 2], 5, 1, 0.12, 0.8); for (let i = 0; i < 4; i++) D(c, 'woodblock', i * c.g, 0.55); },
   foeGrowl: c => { X(c, 'brassStab', 0, 1, 6, 0, c.g * 10, 0.9); X(c, 'brassStab', 0, 2, 0, 0, c.g * 10, 0.55); },
@@ -1394,9 +1410,30 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   },
   evoCharge: c => { runUp(c, 'celesta', [2, 4, 7], 5, 0.8, 0.22, 0.68, 'sfxRoom'); N(c, 'harp', 7, 5, c.g * 1.5, 0.28, 0.52, undefined, 'sfxRoom'); },
   evoEnd: c => { noteC(c, 'vibes', fq(c, chordVoicingDegree(c, 4), 5), 0, 0.22, { vol: 0.48, space: 'dry' }); noteC(c, 'vibes', fq(c, chordVoicingDegree(c, 0), 5), c.g * 2.5 * c.speedScale, 0.36, { vol: 0.4, space: 'dry' }); },
-  trapSet: c => { X(c, 'pizz', 0, 3, 1, 0, 0.14, 0.8); D(c, 'tick', c.g, 0.72); },
-  trapDefused: c => { D(c, 'rim', 0, 0.82); N(c, 'celesta', 0, 5, c.g, 0.25, 0.8); N(c, 'celesta', 2, 5, c.g * 3, 0.4, 0.82); },
-  trapSprung: c => { D(c, 'impactCrack', 0, 0.88, undefined, 'dry'); D(c, 'snare', 0, 0.95); X(c, 'brassStab', 0, 2, 1, 0, 0.24, 0.9); N(c, 'brassStab', 0, 2, 0, 0.24, 0.9); },
+  trapSet: c => {
+    // Crisp spider-web twang: taut downward pitch-bend pluck + dissonant string snap
+    noteC(c, 'pizz', fq(c, c.root + 2, 4), 0, 0.16, { vol: 0.85, slideTo: fq(c, c.root, 3), space: 'dry' });
+    X(c, 'pizz', 4, 4, 1, c.g * 0.8, 0.14, 0.78, 'dry');
+    D(c, 'rim', 0, 0.58, undefined, 'dry');
+    D(c, 'tick', c.g * 1.2, 0.72, undefined, 'dry');
+  },
+  trapDefused: c => {
+    // Heroic Uno-Reverse counter fanfare: snap impact + anvil ring + rising triumph triad + bright bell flourish
+    impact(c, 0.78, 0.82, 42);
+    D(c, 'anvil', 0, 0.65, undefined, 'sfxRoom');
+    runUp(c, 'brassStab', [0, 4, 7], 4, 0.85, 0.26, 0.82, 'sfxRoom');
+    N(c, 'bell', 7, 5, c.g * 1.5, 0.38, 0.88, -0.25, 'sfxRoom');
+    N(c, 'celesta', 11, 5, c.g * 2.5, 0.44, 0.85, 0.25, 'sfxRoom');
+    duckBoth(c, 0.28, 0.32, 0.3, 0.24);
+  },
+  trapSprung: c => {
+    impact(c, 0.92, 0.92, 50);
+    D(c, 'snare', 0, 0.92);
+    D(c, 'thud', 0, 0.88, undefined, 'dry');
+    X(c, 'brassStab', 0, 2, 1, 0, 0.28, 0.94);
+    N(c, 'brassStab', 0, 2, 0, 0.28, 0.92);
+    duckBoth(c, 0.45, 0.55, 0.5, 0.45);
+  },
   burn: c => { whoosh(c, true, 0.42, 0.55); D(c, 'crackle', dtS(c, 0.1), 0.82); chord(c, 'choir', [0, 2, 4], 4, 0, c.g * 8, 0.72); },
   streakLost: c => { noteC(c, 'vibes', fq(c, c.pack ? chordVoicingDegree(c, 2) : isMinor(c.mode) ? 3 : 2, 4), 0, 0.28, { vol: 0.42, space: 'sfxRoom' }); noteC(c, 'vibes', fq(c, tonicOrChord(c, 0), 4), c.g * 3 * c.speedScale, 0.5, { vol: 0.36, space: 'sfxRoom' }); },
   sour: c => { X(c, 'pizz', 2, 4, -1, 0, 0.16, 0.8); N(c, 'pizz', 0, 4, c.g * 2, 0.2, 0.8); D(c, 'rim', 0, 0.48); },

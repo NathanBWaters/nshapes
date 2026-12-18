@@ -511,7 +511,7 @@ export const gearSetBonus = (
       sourceRef: 'weapon:cursed-idol',
       scalingTier: 'base',
     });
-    if (d.hearts !== null && d.hearts >= 2) hurt(d, 1, { bypassShield: true });
+    if (d.hearts !== null && d.hearts >= 2) hurt(d, 1, { bypassShield: true, source: 'passive' });
     if (m.matchLockedCursesWithHeart.shieldOnce && !d.ruleState.__bloodCurseShield?.fired) {
       d.ruleState.__bloodCurseShield = { fired: true };
       addShields(d, 1, 'wave');
@@ -620,7 +620,7 @@ export const gearSetBonus = (
       );
       if (m.chestCompactMode && pts < m.chestCompactMode.biteThreshold) {
         emit(d, 'rule', m.chestCompactMode.biteHearts, 'Mimic bite!');
-        hurt(d, m.chestCompactMode.biteHearts);
+        hurt(d, m.chestCompactMode.biteHearts, 'passive');
       }
     }
   }
@@ -1339,7 +1339,10 @@ export const onMistakeGear = (d: Draft) => {
   // Greedy Chest: a mistake loses what the chest grew, never its floor. Hot Potato: a mistake costs more while it is out.
   const floor = chestFloor(d);
   updateCards(d, d.board.map((c, i) => (touchable(d, i) && (c.chest ?? 0) > floor ? i : -1)).filter(i => i >= 0), c => ({ ...c, chest: floor }));
-  if (on(m.potatoDamage) && d.board.some((c, i) => touchable(d, i) && c.hot)) hurt(d, TRICK_RULES.potatoHearts);
+  if (on(m.potatoDamage)) {
+    const hotSlots = d.board.map((c, i) => (touchable(d, i) && c.hot ? i : -1)).filter(i => i >= 0);
+    if (hotSlots.length > 0) hurt(d, TRICK_RULES.potatoHearts, { source: 'potato', slots: hotSlots });
+  }
   if (on(m.glassDamage) && !d.gear.glassBroken) shatterGlass(d, 'mistake');
 };
 
@@ -1429,7 +1432,7 @@ export const tickGear = (d: Draft) => {
       return rest;
     });
     emit(d, 'rule', dueThorns.length, 'Thorns bite', { slots: dueThorns });
-    hurt(d, dueThorns.length);
+    hurt(d, dueThorns.length, { source: 'thorn', slots: dueThorns });
   }
 
   // Long Fuse: hot in the last seconds (extra hot window capped at +2s), then a dud
