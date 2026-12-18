@@ -948,8 +948,8 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
 
     // Before 1-8: zero evolutions unlocked -> Evolution Triggers tab & help button stay completely hidden
     await page.goto('/dev/adventure?save=before:1-8&intro=false');
-    await expect(page.getByTestId('map-node-1-8')).toBeVisible({ timeout: 20000 });
-    await page.getByTestId('map-node-1-8').click({ force: true });
+    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-play-next').click();
     await expect(page.getByTestId('preview-tab-loadout')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('preview-tab-loadout').click();
     await expect(page.getByTestId('preview-synergy-filter-bar')).toBeVisible({ timeout: 5000 });
@@ -959,8 +959,8 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
 
     // With evolutions unlocked: both Effects & Evolution Triggers tabs + ? tooltip render with zero clipping
     await page.goto('/dev/adventure?save=maxed&intro=false');
-    await expect(page.getByTestId('map-node-2-2')).toBeVisible({ timeout: 20000 });
-    await page.getByTestId('map-node-2-2').click({ force: true });
+    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('map-play-next').click();
     await expect(page.getByTestId('preview-tab-loadout')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('preview-tab-loadout').click();
     await expect(page.getByTestId('preview-filter-mode-row')).toBeVisible({ timeout: 5000 });
