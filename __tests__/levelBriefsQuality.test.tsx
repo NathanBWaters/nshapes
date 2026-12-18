@@ -95,12 +95,12 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       }
     });
 
-    it('restricts Counter mentions exclusively to Counter debuts (1-6, 2-4) and Axolotl Tidal Counter (3-5P)', () => {
-      expect(Object.keys(COUNTER_DEBUT_BRIEFS).sort()).toEqual(['1-6', '2-4']);
-      expect(COUNTER_DEBUT_BRIEFS['1-6'].mechanicId).toBe('set_parry');
-      expect(COUNTER_DEBUT_BRIEFS['2-4'].mechanicId).toBe('counter_parry');
+    it('restricts Counter mentions exclusively to Counter debuts (1-8, 2-6) and Axolotl Tidal Counter (3-5P)', () => {
+      expect(Object.keys(COUNTER_DEBUT_BRIEFS).sort()).toEqual(['1-8', '2-6']);
+      expect(COUNTER_DEBUT_BRIEFS['1-8'].mechanicId).toBe('set_parry');
+      expect(COUNTER_DEBUT_BRIEFS['2-6'].mechanicId).toBe('counter_parry');
 
-      const counterAllowed = new Set(['1-6', '2-4', '3-5P']);
+      const counterAllowed = new Set(['1-8', '2-6', '3-5P']);
       for (const level of allLevels) {
         if (counterAllowed.has(level.id)) continue;
         const brief = LEVEL_BRIEFS[level.id];
@@ -109,16 +109,28 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       }
     });
 
-    it('matches exact engine numbers from levels.ts and enemy definitions', () => {
-      expect(LEVEL_BRIEFS['1-9'].sentence).toContain(`${getLevel('1-9').rules.hazards!.timeBombs!.seconds}-second`);
-      expect(LEVEL_BRIEFS['1-10'].sentence).toContain(`${getLevel('1-10').rules.hazards!.timeBombs!.seconds}-second`);
-      expect(LEVEL_BRIEFS['2-4'].sentence).toContain(`${getLevel('2-4').rules.startingHints}`);
+    it('matches exact Track B stage numbers and zero Pink card-color strings', () => {
+      expect(LEVEL_BRIEFS['1-6'].sentence).toMatch(/purple/i);
+      expect(LEVEL_BRIEFS['1-9'].visual).toBe('evolution');
+      expect(LEVEL_BRIEFS['2-1'].badgeText).toBe('105s');
+      expect(LEVEL_BRIEFS['2-3'].visual).toBe('hints');
+      expect(LEVEL_BRIEFS['2-3'].sentence).toContain('3');
+      expect(LEVEL_BRIEFS['2-4'].visual).toBe('bomb');
+      expect(LEVEL_BRIEFS['2-4'].sentence).toContain('20-second');
+      expect(LEVEL_BRIEFS['2-5'].visual).toBe('snare');
+      expect(LEVEL_BRIEFS['2-6'].visual).toBe('power_cards');
+      expect(LEVEL_BRIEFS['2-7'].visual).toBe('dud');
+      expect(LEVEL_BRIEFS['2-8'].visual).toBe('flip');
       expect(LEVEL_BRIEFS['2-10'].sentence).toContain('10-second');
       expect(LEVEL_BRIEFS['3-9'].sentence).toContain('5 seconds');
       expect(LEVEL_BRIEFS['4-6'].sentence).toContain('15-second');
       expect(LEVEL_BRIEFS['4-7'].badgeText).toBe('60s');
       expect(LEVEL_BRIEFS['5-1'].sentence).toContain('18 seconds');
       expect(LEVEL_BRIEFS['5-1'].sentence).toContain('12-second');
+
+      for (const brief of Object.values(LEVEL_BRIEFS)) {
+        expect(`${brief.headline} ${brief.sentence}`).not.toMatch(/\bpink\b/i);
+      }
     });
   });
 
@@ -130,16 +142,17 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       ['1-5', 'brief-visual-trio-number'],
       ['1-6', 'brief-visual-trio-rainbow'],
       ['1-8', 'brief-visual-gold-card'],
-      ['1-9', 'brief-visual-bomb'],
+      ['1-9', 'brief-visual-evolution'],
       ['1-10', 'brief-visual-armor'],
       ['2-1', 'brief-visual-timer'],
       ['2-2', 'brief-visual-evolution'],
-      ['2-3', 'brief-visual-snare'],
-      ['2-4', 'brief-visual-hints'],
-      ['2-5', 'brief-visual-power'],
-      ['2-6', 'brief-visual-dud'],
-      ['2-7', 'brief-visual-flip'],
-      ['2-8', 'brief-visual-overshield'],
+      ['2-3', 'brief-visual-hints'],
+      ['2-4', 'brief-visual-bomb'],
+      ['2-5', 'brief-visual-snare'],
+      ['2-6', 'brief-visual-power'],
+      ['2-7', 'brief-visual-dud'],
+      ['2-8', 'brief-visual-flip'],
+      ['2-9', 'brief-visual-purity'],
       ['2-10', 'brief-visual-bomb'],
       ['3-1', 'brief-visual-trio-shading'],
       ['3-3', 'brief-visual-waves'],
@@ -181,56 +194,55 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       view.unmount();
     });
 
-    it('renders authentic miniature Counter Bar ONLY on 1-6 (Timing Counter) and 2-4 (Specific Counter)', () => {
-      // 1-6 shows Rainbow brief + Timing Counter debut card with mini Counter Bar
-      const onShow16 = jest.fn();
-      const view16 = render(
+    it('renders authentic live 3×3 Counter Bar ONLY on 1-8 (Timing Counter) and 2-6 (Specific Counter)', () => {
+      // 1-8 shows Gold Coin brief + Timing Counter debut card with live Counter Bar
+      const onShow18 = jest.fn();
+      const view18 = render(
         wrap(
           <LevelPreview
-            level={getLevel('1-6')}
-            save={createSaveBefore('1-6')}
+            level={getLevel('1-8')}
+            save={createSaveBefore('1-8')}
             onClose={noop}
             onPlay={noop}
             onSelectFighter={noop}
             onSelectCharm={noop}
-            onShowMechanic={onShow16}
+            onShowMechanic={onShow18}
           />
         )
       );
-      expect(view16.getByTestId('preview-counter-intro')).toBeTruthy();
-      expect(view16.getByTestId('brief-visual-counter')).toBeTruthy();
-      expect(view16.getByTestId('brief-counter-bar-preview')).toBeTruthy();
-      expect(collectText(view16.getByTestId('preview-counter-intro')).join(' ')).toContain('ANY MATCH');
-      fireEvent.press(view16.getByTestId('preview-counter-more'));
-      expect(onShow16).toHaveBeenCalledWith('set_parry');
-      view16.unmount();
+      expect(view18.getByTestId('preview-counter-intro')).toBeTruthy();
+      expect(view18.getByTestId('brief-visual-counter')).toBeTruthy();
+      expect(view18.getByTestId('brief-counter-bar-preview')).toBeTruthy();
+      expect(collectText(view18.getByTestId('preview-counter-intro')).join(' ')).toContain('ANY MATCH');
+      fireEvent.press(view18.getByTestId('preview-counter-more'));
+      expect(onShow18).toHaveBeenCalledWith('set_parry');
+      view18.unmount();
 
-      // 2-4 shows Hints brief (Hint bulb + glowing card) + Specific Counter debut card (ALL ORANGE)
-      const onShow24 = jest.fn();
-      const view24 = render(
+      // 2-6 shows Power & Holo brief + Specific Counter debut card (ALL CIRCLES)
+      const onShow26 = jest.fn();
+      const view26 = render(
         wrap(
           <LevelPreview
-            level={getLevel('2-4')}
-            save={createSaveBefore('2-4')}
+            level={getLevel('2-6')}
+            save={createSaveBefore('2-6')}
             onClose={noop}
             onPlay={noop}
             onSelectFighter={noop}
             onSelectCharm={noop}
-            onShowMechanic={onShow24}
+            onShowMechanic={onShow26}
           />
         )
       );
-      expect(view24.getByTestId('brief-visual-hints')).toBeTruthy();
-      expect(view24.getByTestId('brief-hint-btn-preview')).toBeTruthy();
-      expect(view24.getByTestId('preview-counter-intro')).toBeTruthy();
-      expect(view24.getByTestId('brief-visual-counter')).toBeTruthy();
-      expect(collectText(view24.getByTestId('preview-counter-intro')).join(' ')).toContain('ALL ORANGE');
-      fireEvent.press(view24.getByTestId('preview-counter-more'));
-      expect(onShow24).toHaveBeenCalledWith('counter_parry');
-      view24.unmount();
+      expect(view26.getByTestId('brief-visual-power')).toBeTruthy();
+      expect(view26.getByTestId('preview-counter-intro')).toBeTruthy();
+      expect(view26.getByTestId('brief-visual-counter')).toBeTruthy();
+      expect(collectText(view26.getByTestId('preview-counter-intro')).join(' ')).toContain('ALL CIRCLES');
+      fireEvent.press(view26.getByTestId('preview-counter-more'));
+      expect(onShow26).toHaveBeenCalledWith('counter_parry');
+      view26.unmount();
 
-      // Non-debut levels (e.g. 2-6, 4-6, 5-1) must NOT spam the Counter debut card!
-      for (const nonDebutId of ['1-7', '2-6', '4-6', '5-1']) {
+      // Non-debut levels (e.g. 1-6, 1-7, 2-4, 4-6, 5-1) must NOT spam the Counter debut card!
+      for (const nonDebutId of ['1-6', '1-7', '2-4', '4-6', '5-1']) {
         const viewOther = render(
           wrap(
             <LevelPreview

@@ -1,5 +1,4 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SNARE_ROTATION } from '@/components/Card';
 import LevelPreview from '@/adventure/components/LevelPreview';
@@ -118,7 +117,7 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
       view14.unmount();
     });
 
-    it('shows Hearts visual + plain sentence on 1-2, 3-card Number Trio on 1-5, Bomb on 1-9, and Snare on 2-3', () => {
+    it('shows Hearts live 3×3 board on 1-2, Number on 1-5, Hints on 2-3, Bomb on 2-4, and Snare on 2-5', () => {
       const view12 = render(wrap(<LevelPreview level={getLevel('1-2')} save={createSaveBefore('1-2')} {...prevCbs} />));
       expect(view12.getByTestId('brief-visual-hearts')).toBeTruthy();
       expect(view12.getByTestId('preview-lesson-new-tag')).toBeTruthy();
@@ -129,19 +128,21 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
       expect(view15.getByTestId('brief-visual-trio-number')).toBeTruthy();
       view15.unmount();
 
-      const view19 = render(wrap(<LevelPreview level={getLevel('1-9')} save={createSaveBefore('1-9')} {...prevCbs} />));
-      expect(view19.getByTestId('brief-visual-bomb')).toBeTruthy();
-      view19.unmount();
-
       const view23 = render(wrap(<LevelPreview level={getLevel('2-3')} save={createSaveBefore('2-3')} {...prevCbs} />));
-      expect(view23.getByTestId('brief-visual-snare')).toBeTruthy();
-      expect(StyleSheet.flatten(view23.getByTestId('brief-snare-corner-arrow').props.style)).toMatchObject({
-        transform: [{ rotate: SNARE_ROTATION.right }],
-      });
-      expect(StyleSheet.flatten(view23.getByTestId('brief-snare-bridge-arrow').props.style)).toMatchObject({
-        transform: [{ rotate: SNARE_ROTATION.right }],
-      });
+      expect(view23.getByTestId('brief-visual-hints')).toBeTruthy();
+      expect(view23.getByTestId('brief-hint-btn-preview')).toBeTruthy();
       view23.unmount();
+
+      const view24 = render(wrap(<LevelPreview level={getLevel('2-4')} save={createSaveBefore('2-4')} {...prevCbs} />));
+      expect(view24.getByTestId('brief-visual-bomb')).toBeTruthy();
+      expect(view24.getByTestId('game-board')).toBeTruthy();
+      view24.unmount();
+
+      const view25 = render(wrap(<LevelPreview level={getLevel('2-5')} save={createSaveBefore('2-5')} {...prevCbs} />));
+      expect(view25.getByTestId('brief-visual-snare')).toBeTruthy();
+      expect(view25.getByTestId('card-snare-badge')).toBeTruthy();
+      expect(SNARE_ROTATION.right).toBe('90deg');
+      view25.unmount();
     });
 
     it('renders single Start Fight / Ready footer button and Double/Triple Health copy in Co-Op', () => {

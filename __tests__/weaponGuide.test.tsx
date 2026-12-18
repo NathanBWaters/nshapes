@@ -132,7 +132,9 @@ describe('the explainer card', () => {
       expect(view.getByTestId(`weapon-explainer-more-${id}`)).toBeTruthy();
       expect(view.getByTestId(`weapon-explainer-exact-desc-${id}`).props.children).toBe(w.description);
       expect(view.getByTestId(`weapon-explainer-synergy-${id}`)).toBeTruthy();
-      expect(view.getByText(weaponGuide(id).tip, { exact: false })).toBeTruthy();
+      // Never stack 2-paragraph prose (`How to play it:` + `w.description`) — show live 3×3 demo + stats instead
+      expect(view.getByTestId(`weapon-demo-clip-${id}`)).toBeTruthy();
+      expect(view.queryByText(/How to play it:/i)).toBeNull();
       view.unmount();
     }
   });

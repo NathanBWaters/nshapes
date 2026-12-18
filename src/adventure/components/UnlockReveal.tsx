@@ -38,8 +38,9 @@ import {
 } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
-import { getArmoryWeapon } from '../data/armory';
-import { hasWeaponGuide, weaponGuide } from '../data/weaponGuide';
+import { armoryBaseWeapon, getArmoryWeapon } from '../data/armory';
+import { BASE_BUILD, formatStat, weaponStatLines } from '../data/weaponStats';
+import { bracketParam } from '../data/weapons/schema';
 import { weaponSummary } from '../data/weaponSummaries';
 import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
@@ -55,10 +56,13 @@ import { companionVoice } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { EvoRichText } from './EvoRichText';
 import { REVEAL_EXIT_MS } from './ResultsMotion';
+import WeaponDemoClip from './WeaponDemoClip';
 import { WeaponUpgradeCelebration } from './WeaponUpgradeDelta';
 import { describeUnlock } from './rewards';
 import { NO_INSETS, Rise, TheaterBackdrop, cancelAll, insetStitchStyle } from './storybookChrome';
 import { INK } from './ui';
+
+export const FIRST_WEAPON_BELT_COACH_KEY = 'unlock:first_weapon_belt_forever';
 
 export interface BatchedWeaponLevelUp { weaponId: string; fromLevel: number; toLevel: number; stars: number[] }
 export type RevealStep =
@@ -112,8 +116,6 @@ const formatBatchSourceLabel = (stars: readonly number[]): string => {
 const UnlockRevealKeyHandler: React.FC<{ enabled: boolean; onConfirm: () => void; onCancel: () => void }> = ({
   enabled, onConfirm, onCancel,
 }) => { useKeyboardNav({ enabled, priority: KEY_PRIORITY.OVERLAY, onConfirm, onCancel }); return null; };
-
-const adventureText = (t: string) => t.replace(/\+(\d+) points?/g, '+$1 damage');
 
 const WINDUP_MS = MS.feedback;
 const TURN_MS = MS.feedback;
@@ -284,6 +286,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     () => !save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun)
   );
   const firstCosmeticRecordedRef = useRef(false);
+  const [showFirstWeaponBeltNote, setShowFirstWeaponBeltNote] = useState(
+    () => !save.seenCoachMarks.includes(FIRST_WEAPON_BELT_COACH_KEY)
+  );
+  const firstWeaponNoteRecordedRef = useRef(false);
 
   const backdrop = useSharedValue(0);
   const opened = useSharedValue(0);
@@ -313,6 +319,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     setI(0); setRevealed(false); setActing(false); setExiting(false);
     setShowFirstCosmeticGuide(!save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun));
     firstCosmeticRecordedRef.current = false;
+    setShowFirstWeaponBeltNote(!save.seenCoachMarks.includes(FIRST_WEAPON_BELT_COACH_KEY));
+    firstWeaponNoteRecordedRef.current = false;
     sink.value = 0; closing.value = 0; press.value = 1; turn.value = 1; face.value = 1; leave.value = 1;
     revealing.current = false; soundPlayed.current = false; doneFired.current = false; advancedTo.current = null;
     backdrop.value = 0;
@@ -348,6 +356,22 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       onCoachMarkSeen?.(COACH_KEYS.firstCosmeticFun);
     }
   }, [i, isBatchedStep, currentStep?.kind, save.seenCoachMarks, onCoachMarkSeen]);
+
+  useEffect(() => {
+    if (!revealed || currentStep?.kind !== 'single') return;
+    const stepUnlock = currentStep.unlock;
+    if (
+      stepUnlock.kind === 'weapon' &&
+      stepUnlock.firstWeapon &&
+      stepUnlock.level === undefined &&
+      !firstWeaponNoteRecordedRef.current &&
+      !save.seenCoachMarks.includes(FIRST_WEAPON_BELT_COACH_KEY)
+    ) {
+      firstWeaponNoteRecordedRef.current = true;
+      setShowFirstWeaponBeltNote(true);
+      onCoachMarkSeen?.(FIRST_WEAPON_BELT_COACH_KEY);
+    }
+  }, [revealed, currentStep, save.seenCoachMarks, onCoachMarkSeen]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));
   const openStyle = useAnimatedStyle(() => ({
@@ -569,8 +593,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         : swapLens ? `${cheer} We won ${swapLens.name}! Snap it onto a weapon for free!`
           : feature?.id === 'swaps' ? `${cheer} Swap Lenses unlocked — plus our starter Cadence Lens!`
             : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-              : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! It stays on your belt forever and fires on its own.`
-                : `${cheer} Look what we won!`;
+              : null;
+  const weaponBase = w ? armoryBaseWeapon(w.id) : undefined;
+  const weaponStats = w && weaponBase ? weaponStatLines(weaponBase, builds[w.id] ?? BASE_BUILD) : [];
 
   const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
   const mysterySize = isShortLandscape ? 104 : isCompactPortrait ? 136 : 168;
@@ -729,29 +754,35 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     <View style={[st.card, PAPER_SHADOW.lg]}>
                       <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingSheetCream} slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice} edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }} />
 
-                      <View style={st.programQuoteRow}>
-                        <View style={st.programQuoteAvatar}>
-                          <FighterAvatar character={quoteSpeaker} size={38} mood="victory" animate={false} lightweight showStandeeBase={false} />
-                        </View>
-                        <View style={st.programQuoteBody}>
-                          <Text style={[st.programQuoteSpeaker, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{quoteSpeaker.toUpperCase()}</Text>
-                          <Text style={[st.programQuoteText, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.38) }]}>{quoteText}</Text>
-                        </View>
-                      </View>
-                      <View style={st.programDivider} />
-                      <Text style={[st.cardTitle, { fontSize: scaleText(11, textScale) }]}>
-                        {path
-                          ? 'What is it?'
-                          : slotUnlock
-                            ? 'Belt expansion'
-                            : lensSlotUnlock
-                              ? 'Lens belt expansion'
-                              : swapLens
-                                ? 'Clean rule swap'
-                                : feature?.id === 'swaps'
-                                  ? '1 Belt Lens Slot + Starter Lens'
-                                  : 'How it works'}
-                      </Text>
+                      {quoteText ? (
+                        <>
+                          <View style={st.programQuoteRow}>
+                            <View style={st.programQuoteAvatar}>
+                              <FighterAvatar character={quoteSpeaker} size={38} mood="victory" animate={false} lightweight showStandeeBase={false} />
+                            </View>
+                            <View style={st.programQuoteBody}>
+                              <Text style={[st.programQuoteSpeaker, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{quoteSpeaker.toUpperCase()}</Text>
+                              <Text style={[st.programQuoteText, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.38) }]}>{quoteText}</Text>
+                            </View>
+                          </View>
+                          <View style={st.programDivider} />
+                        </>
+                      ) : null}
+                      {!w && (
+                        <Text style={[st.cardTitle, { fontSize: scaleText(11, textScale) }]}>
+                          {path
+                            ? 'What is it?'
+                            : slotUnlock
+                              ? 'Belt expansion'
+                              : lensSlotUnlock
+                                ? 'Lens belt expansion'
+                                : swapLens
+                                  ? 'Clean rule swap'
+                                  : feature?.id === 'swaps'
+                                    ? '1 Belt Lens Slot + Starter Lens'
+                                    : 'How it works'}
+                        </Text>
+                      )}
 
                       {path && (
                         <>
@@ -833,35 +864,38 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                       {w && u && (
                         <>
                           {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Level {u.level}: {w.shortDescription}</Text>}
-                          <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{weaponSummary(w)}</Text>
-                          <View style={st.detailsToggleRow}>
-                            <TouchableOpacity
-                              testID="unlock-weapon-details-toggle"
-                              onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
-                              activeOpacity={0.78}
-                              accessibilityRole="button"
-                              accessibilityState={{ expanded: detailsOpen }}
-                              accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} exact details for ${w.name}`}
-                              style={st.detailsBtn}
-                            >
-                              <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-                            </TouchableOpacity>
-                          </View>
-                          {detailsOpen && (
-                            <View style={st.detailsBox} testID="unlock-weapon-details">
-                              <Text style={[st.rowBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.4) }]}>{adventureText(w.description)}</Text>
-                              {!(u.kind === 'weapon' && u.firstWeapon) && (hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText) ? (
-                                <Text style={[st.note, { fontSize: scaleText(12, textScale) }]}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
-                              ) : null}
+                          <Text testID="unlock-weapon-summary" style={[st.weaponSummaryLead, { fontSize: scaleText(14, textScale), lineHeight: Math.round(scaleText(14, textScale) * 1.38) }]}>{weaponSummary(w)}</Text>
+                          <WeaponDemoClip weaponId={w.id} compact hideCaption />
+                          {weaponStats.length > 0 && (
+                            <View style={st.detailsToggleRow}>
+                              <TouchableOpacity
+                                testID="unlock-weapon-details-toggle"
+                                onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
+                                activeOpacity={0.78}
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: detailsOpen }}
+                                accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} stats for ${w.name}`}
+                                style={st.detailsBtn}
+                              >
+                                <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide stats ▴' : 'Stats ▾'}</Text>
+                              </TouchableOpacity>
                             </View>
                           )}
-                          {u.kind === 'weapon' && u.level === undefined && (
+                          {detailsOpen && weaponStats.length > 0 && (
+                            <View style={st.statsPillGrid} testID="unlock-weapon-details">
+                              {weaponStats.map(line => (
+                                <View key={line.key} style={st.statPill} accessibilityLabel={`${bracketParam(line.label)} ${formatStat(line.unit, line.value)}`}>
+                                  <Text style={[st.statPillValue, { fontSize: scaleText(14, textScale) }]}>{formatStat(line.unit, line.value)}</Text>
+                                  <Text style={[st.statPillLabel, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{line.label}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          )}
+                          {u.kind === 'weapon' && u.firstWeapon && u.level === undefined && showFirstWeaponBeltNote && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
-                              <Text style={[st.rowTitle, { fontSize: scaleText(14.5, textScale) }]}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>
-                              <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>
-                                {w.id === 'blast-powder'
-                                  ? 'Never used up! Your Bomb weapon stays on your belt forever and blasts nearby cards automatically when you match.'
-                                  : 'Never used up! Every weapon you unlock stays forever and fires automatically when you match.'}
+                              <Text style={[st.rowTitle, { fontSize: scaleText(13.5, textScale) }]}>Stays on your belt forever!</Text>
+                              <Text style={[st.rowBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.38) }]}>
+                                Never used up — fires automatically when you match.
                               </Text>
                             </View>
                           )}
@@ -1073,6 +1107,11 @@ const st = StyleSheet.create({
   rowTitle: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 14.5, flexShrink: 1 },
   rowTag: { color: '#8C5D18', fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
   rowBody: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 13.5, lineHeight: 19, flexShrink: 1, fontWeight: '600' },
+  weaponSummaryLead: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 14, lineHeight: 19.5, flexShrink: 1, fontWeight: '800' },
+  statsPillGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  statPill: { backgroundColor: PAPER.creamDeep, borderRadius: 9, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', paddingHorizontal: 10, paddingVertical: 5, minWidth: 86, gap: 1 },
+  statPillValue: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontSize: 14, fontWeight: '900' },
+  statPillLabel: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 11, fontWeight: '700' },
   detailsToggleRow: { flexDirection: 'row', justifyContent: 'flex-end' },
   detailsBtn: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#CBB89A' },
   detailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },

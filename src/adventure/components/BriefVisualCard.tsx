@@ -1,16 +1,15 @@
 /**
- * Visual-first hero card for the pre-battle `Brief` tab.
- * Shows what is new or signature on THIS level in ONE bespoke, natural-voice sentence
- * paired with an authentic miniature in-game visual (Counter Bar, Time Bomb card,
- * Hint button + glowing card, Snare arrow, Face-Down card, Armored card, Hearts, Trios, etc.).
+ * Visual-first hero card for the pre-battle `Brief` tab & `MechanicIntro` ("See details").
+ *
+ * Show, Don't Tell: traps, card traits, Counter Bars, Manual Hints, Armor, Duds,
+ * Face-Down cards, and Evolutions animate LIVE on the REAL 3×3 `GameBoard` + `Card`
+ * via `LiveDemoBoard` (zero duplicated mini-card drawing code).
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Circle, Line, Path, Polygon, Svg } from 'react-native-svg';
-import { SNARE_ROTATION } from '@/components/Card';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperSurface } from '@/components/papercraft';
-import { CARD_PALETTES } from '@/utils/cardColors';
+import type { AttributeName, Card as CardType, Color, Number as CardNumber, Shape } from '@/types';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -21,7 +20,7 @@ import {
   type CounterDebutBriefDef,
 } from '../data/levelBriefs';
 import type { LevelDef, MechanicDef, ParrySpec } from '../types';
-import { isSvgEl } from './armoryHudShared';
+import LiveDemoBoard, { demoCard, type DemoBoardStep } from './LiveDemoBoard';
 import { Btn, INK } from './ui';
 
 export interface BriefVisualCardProps {
@@ -39,8 +38,604 @@ export interface BriefVisualCardProps {
   testID?: string;
 }
 
-const HAS_SVG = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Circle) && isSvgEl(Polygon) && isSvgEl(Line);
-const CARD_HEX = CARD_PALETTES.standard.light;
+type Triplet = readonly [Shape, Color, CardNumber];
+
+/** Magic 3×3 Set square: every row, column, and diagonal is a valid 3-trait match. */
+const BRIEF_STD: readonly Triplet[] = [
+  ['oval', 'red', 1],      ['diamond', 'green', 2],  ['squiggle', 'purple', 3],
+  ['diamond', 'red', 2],   ['squiggle', 'green', 3], ['oval', 'purple', 1],
+  ['squiggle', 'red', 3],  ['oval', 'green', 1],     ['diamond', 'purple', 2],
+];
+
+const BRIEF_2T: readonly Triplet[] = [
+  ['diamond', 'red', 1],   ['oval', 'green', 1],     ['squiggle', 'purple', 1],
+  ['oval', 'red', 1],      ['squiggle', 'green', 1], ['diamond', 'purple', 1],
+  ['squiggle', 'red', 1],  ['diamond', 'green', 1],  ['oval', 'purple', 1],
+];
+
+const BRIEF_CIRCLES_ROW: readonly Triplet[] = [
+  ['diamond', 'red', 1],   ['squiggle', 'green', 2], ['diamond', 'purple', 3],
+  ['oval', 'red', 1],      ['oval', 'green', 2],     ['oval', 'purple', 3],
+  ['squiggle', 'red', 2],  ['diamond', 'green', 1],  ['squiggle', 'purple', 2],
+];
+
+const BRIEF_SHADING: readonly (readonly [Shape, Color, CardNumber, 'solid' | 'striped' | 'open'])[] = [
+  ['diamond', 'red', 1, 'solid'],    ['oval', 'green', 2, 'striped'],   ['squiggle', 'purple', 3, 'open'],
+  ['oval', 'purple', 2, 'solid'],    ['oval', 'purple', 2, 'striped'],  ['oval', 'purple', 2, 'open'],
+  ['squiggle', 'red', 3, 'open'],    ['diamond', 'green', 1, 'solid'],  ['oval', 'red', 2, 'striped'],
+];
+
+const BRIEF_PURITY: readonly Triplet[] = [
+  ['diamond', 'red', 1],   ['oval', 'green', 2],     ['squiggle', 'purple', 3],
+  ['oval', 'red', 1],      ['oval', 'red', 2],       ['oval', 'red', 3],
+  ['squiggle', 'green', 2], ['diamond', 'purple', 1], ['squiggle', 'red', 2],
+];
+
+const mkBoard = (
+  prefix: string,
+  triplets: readonly Triplet[],
+  patch?: (slot: number, card: CardType) => CardType
+): CardType[] =>
+  triplets.map(([shape, color, num], idx) => {
+    const base = demoCard(`${prefix}-${idx}`, shape, color, num);
+    return patch ? patch(idx, base) : base;
+  });
+
+const ids = (cards: readonly CardType[], slots: readonly number[]): string[] =>
+  slots.map(s => cards[s]?.id).filter((id): id is string => Boolean(id));
+
+const ALL_NINE = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+const ATTRS_2T: AttributeName[] = ['shape', 'color'];
+const ATTRS_4T: AttributeName[] = ['shape', 'color', 'number', 'shading'];
+
+const LIVE_BOARD_KINDS = new Set<BriefVisualKind>([
+  'trio_unique',
+  'trio_number',
+  'trio_rainbow',
+  'trio_shading',
+  'hearts',
+  'weapon_belt',
+  'gold_card',
+  'bomb',
+  'armor',
+  'timer',
+  'evolution',
+  'snare',
+  'hints',
+  'counter',
+  'power_cards',
+  'dud',
+  'flip',
+  'overshield',
+  'purity',
+  'vanish',
+  'shift',
+  'shuffle',
+  'tentacle_lock',
+]);
+
+export const isLiveBoardBriefVisual = (kind: BriefVisualKind): boolean => LIVE_BOARD_KINDS.has(kind);
+
+const parseTimerSeconds = (badgeText?: string, fallback = 90): number => {
+  const m = badgeText?.match(/(\d+)\s*s/i);
+  return m ? Math.max(5, Number(m[1])) : fallback;
+};
+
+const parseHintCount = (badgeText?: string): number => {
+  const n = Number(badgeText);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 3;
+};
+
+/** Declarative 3×3 `LiveDemoBoard` step builder for brief & mechanic demos. */
+export const buildBriefDemoSteps = (
+  kind: BriefVisualKind,
+  opts: { displayHearts?: number; badgeText?: string; counterRuleLabel?: string } = {}
+): { steps: DemoBoardStep[]; accent: string; testID: string; staticStepIndex?: number } | null => {
+  const { displayHearts = 3, badgeText, counterRuleLabel } = opts;
+
+  switch (kind) {
+    case 'bomb': {
+      const secs = parseTimerSeconds(badgeText, 20);
+      const tickA = mkBoard('bmb', BRIEF_STD, (s, c) => (s === 4 ? { ...c, hasBomb: true, bombTimer: secs } : c));
+      const tickB = mkBoard('bmb', BRIEF_STD, (s, c) => (s === 4 ? { ...c, hasBomb: true, bombTimer: Math.max(1, secs - 1) } : c));
+      return {
+        testID: 'brief-visual-bomb',
+        accent: '#DC2626',
+        staticStepIndex: 2,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Spot the ticking Bomb card', cards: tickA,
+            spotlightSlot: 4, spotlightTag: `BOMB ${secs}s!`, spotlightColor: '#DC2626',
+          },
+          {
+            durationMs: 700, stepLabel: '2. Match the Bomb to defuse!', cards: tickB,
+            selectedIds: ids(tickB, [3, 4, 5]),
+          },
+          {
+            durationMs: 1200, stepLabel: '3. Defuse triggers 3×3 Uno-Reverse!', cards: tickB,
+            selectedIds: ids(tickB, [3, 4, 5]), blastSlots: ALL_NINE, blastColor: '#EA580C',
+            callouts: [{ text: 'UNO REVERSE! +90', tone: 'orange', icon: 'lorc/bright-explosion' }],
+          },
+        ],
+      };
+    }
+
+    case 'snare': {
+      const snared = mkBoard('snr', BRIEF_STD, (s, c) => (s === 4 ? { ...c, snare: 'right' } : c));
+      return {
+        testID: 'brief-visual-snare',
+        accent: '#DC2626',
+        staticStepIndex: 2,
+        steps: [
+          {
+            durationMs: 800, stepLabel: "1. Don't tap red Snare — follow arrow!", cards: snared,
+            spotlightSlot: 4, spotlightTag: "DON'T TAP!", spotlightColor: '#DC2626',
+            arrow: { fromSlot: 4, toSlot: 5, color: '#0F766E' },
+          },
+          {
+            durationMs: 750, stepLabel: '2. Match green safe neighbor!', cards: snared,
+            spotlightSlot: 5, spotlightTag: 'MATCH SAFE ✓', spotlightColor: '#0F766E',
+            selectedIds: ids(snared, [2, 5, 8]),
+          },
+          {
+            durationMs: 1200, stepLabel: '3. Defuse triggers 3×3 Uno-Reverse!', cards: snared,
+            selectedIds: ids(snared, [2, 5, 8]), blastSlots: ALL_NINE, blastColor: '#0F766E',
+            callouts: [{ text: 'UNO REVERSE! +90', tone: 'teal', icon: 'lorc/bright-explosion' }],
+          },
+        ],
+      };
+    }
+
+    case 'dud': {
+      const withDud = mkBoard('dud', BRIEF_CIRCLES_ROW, (s, c) => (s === 1 ? { ...c, isDud: true } : c));
+      return {
+        testID: 'brief-visual-dud',
+        accent: '#78716C',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: "1. Duds can't be matched", cards: withDud,
+            spotlightSlot: 1, spotlightTag: 'DUD BLOCKED', spotlightColor: '#57534E',
+            selectedIds: ids(withDud, [3, 4, 5]),
+          },
+          {
+            durationMs: 1150, stepLabel: '2. Blasts & fire clear Duds!', cards: withDud,
+            selectedIds: ids(withDud, [3, 4, 5]), blastSlots: [1], blastColor: '#EA580C',
+            callouts: [{ text: 'BLAST CLEARS DUD!', tone: 'orange', icon: 'lorc/bright-explosion' }],
+          },
+        ],
+      };
+    }
+
+    case 'flip': {
+      const hidden = mkBoard('flp', BRIEF_STD, (s, c) => (s === 4 ? { ...c, isFaceDown: true } : c));
+      const open = mkBoard('flp', BRIEF_STD);
+      return {
+        testID: 'brief-visual-flip',
+        accent: '#6D28D9',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Make any match beside hidden cards', cards: hidden,
+            spotlightSlot: 4, spotlightTag: 'HIDDEN ?', spotlightColor: '#5B4533',
+            selectedIds: ids(hidden, [0, 1, 2]),
+          },
+          {
+            durationMs: 1150, stepLabel: '2. Hidden cards flip face-up!', cards: open,
+            spotlightSlot: 4, spotlightTag: 'FLIPPED UP!', spotlightColor: '#0F766E',
+            callouts: [{ text: 'FLIPPED FACE-UP!', tone: 'teal' }],
+          },
+        ],
+      };
+    }
+
+    case 'armor': {
+      const hp3 = mkBoard('arm', BRIEF_STD, (s, c) => (s === 4 ? { ...c, health: 3 } : c));
+      const hp2 = mkBoard('arm', BRIEF_STD, (s, c) => (s === 4 ? { ...c, health: 2 } : c));
+      const hp1 = mkBoard('arm', BRIEF_STD, (s, c) => (s === 4 ? { ...c, health: 1, wasSticky: true } : c));
+      return {
+        testID: 'brief-visual-armor',
+        accent: '#1E40AF',
+        staticStepIndex: 2,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Armored card takes 3 hits', cards: hp3,
+            spotlightSlot: 4, spotlightTag: '3 HITS', spotlightColor: '#1E40AF',
+          },
+          {
+            durationMs: 750, stepLabel: '2. Each match cracks 1 plate', cards: hp2,
+            selectedIds: ids(hp2, [3, 4, 5]), spotlightSlot: 4, spotlightTag: '2 LEFT!', spotlightColor: '#0284C7',
+          },
+          {
+            durationMs: 1100, stepLabel: '3. Final hit shatters Armor!', cards: hp1,
+            selectedIds: ids(hp1, [1, 4, 7]), blastSlots: [4], blastColor: '#0284C7',
+            callouts: [{ text: 'ARMOR CRACKED!', tone: 'sky', icon: 'lorc/shield-reflect' }],
+          },
+        ],
+      };
+    }
+
+    case 'counter': {
+      const ruleText = counterRuleLabel ?? 'ANY MATCH';
+      const isCircles = /circle/i.test(ruleText);
+      const isOrange = /orange/i.test(ruleText);
+      const board = isCircles
+        ? mkBoard('cnt', BRIEF_CIRCLES_ROW)
+        : mkBoard('cnt', BRIEF_STD);
+      const pickSlots = isCircles ? [3, 4, 5] : isOrange ? [0, 3, 6] : [0, 4, 8];
+      return {
+        testID: 'brief-visual-counter',
+        accent: '#B45309',
+        staticStepIndex: 2,
+        steps: [
+          {
+            durationMs: 700, stepLabel: '1. Watch the red Counter Bar rise', cards: board,
+            hud: { kind: 'counter', fillPct: 48, ruleLabel: ruleText, hitState: 'charging' },
+          },
+          {
+            durationMs: 750, stepLabel: '2. Land match in the Gold ★ zone!', cards: board,
+            selectedIds: ids(board, pickSlots),
+            hud: { kind: 'counter', fillPct: 80, ruleLabel: ruleText, hitState: 'gold' },
+          },
+          {
+            durationMs: 1150, stepLabel: '3. Shatters attack for huge burst!', cards: board,
+            selectedIds: ids(board, pickSlots), blastSlots: pickSlots, blastColor: '#D97706',
+            hud: { kind: 'counter', fillPct: 84, ruleLabel: ruleText, hitState: 'perfect' },
+            callouts: [{ text: 'PERFECT COUNTER ★', tone: 'gold', icon: 'lorc/bright-explosion' }],
+          },
+        ],
+      };
+    }
+
+    case 'hints': {
+      const count = parseHintCount(badgeText);
+      const board = mkBoard('hnt', BRIEF_STD);
+      return {
+        testID: 'brief-visual-hints',
+        accent: '#D97706',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Tap the top-right golden bulb', cards: board,
+            hud: { kind: 'hints', count, pressed: false },
+          },
+          {
+            durationMs: 900, stepLabel: '2. Lights up a valid match!', cards: board,
+            hintIds: ids(board, [0, 4, 8]),
+            hud: { kind: 'hints', count: Math.max(0, count - 1), pressed: true },
+          },
+          {
+            durationMs: 950, stepLabel: '3. Tap the glowing cards!', cards: board,
+            selectedIds: ids(board, [0, 4, 8]),
+            hud: { kind: 'hints', count: Math.max(0, count - 1), pressed: false },
+            callouts: [{ text: 'MATCH FOUND!', tone: 'gold', icon: 'lorc/light-bulb' }],
+          },
+        ],
+      };
+    }
+
+    case 'hearts': {
+      const maxH = Math.min(5, Math.max(1, displayHearts || 3));
+      const board = mkBoard('hrt', BRIEF_2T);
+      // [0] Orange Triangle, [3] Orange Circle, [1] Blue Circle -> 2 Orange + 1 Blue = invalid!
+      return {
+        testID: 'brief-visual-hearts',
+        accent: '#DC2626',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Check Shape & Color carefully', cards: board,
+            activeAttributes: ATTRS_2T,
+            hud: { kind: 'hearts', current: maxH, max: maxH, deltaText: `${maxH}/${maxH} ♥` },
+          },
+          {
+            durationMs: 1150, stepLabel: '2. Wrong pick costs 1 Heart!', cards: board,
+            activeAttributes: ATTRS_2T,
+            missedIds: ids(board, [0, 3, 1]),
+            hud: { kind: 'hearts', current: Math.max(0, maxH - 1), max: maxH, deltaText: 'MISS = −1 ♥' },
+            callouts: [{ text: 'WRONG PICK −1 ♥', tone: 'crimson', icon: 'lorc/broken-heart' }],
+          },
+        ],
+      };
+    }
+
+    case 'timer': {
+      const secs = parseTimerSeconds(badgeText, 100);
+      const board = mkBoard('tmr', BRIEF_STD);
+      return {
+        testID: 'brief-visual-timer',
+        accent: '#1E4A7A',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 700, stepLabel: '1. Race the countdown clock', cards: board,
+            selectedIds: ids(board, [0, 1, 2]),
+            hud: { kind: 'timer', seconds: secs, delta: badgeText && !/^\d+s$/i.test(badgeText) ? badgeText : 'NO MOVE LIMIT' },
+          },
+          {
+            durationMs: 1050, stepLabel: '2. Chain matches as fast as you spot them!', cards: board,
+            selectedIds: ids(board, [3, 4, 5]), blastSlots: [3, 4, 5], blastColor: '#0284C7',
+            hud: { kind: 'timer', seconds: Math.max(1, secs - 3), delta: 'KEEP MATCHING!' },
+          },
+        ],
+      };
+    }
+
+    case 'trio_unique': {
+      const board = mkBoard('unq', BRIEF_2T);
+      return {
+        testID: 'brief-visual-trio-unique',
+        accent: '#0F766E',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 700, stepLabel: '1. 3 different shapes & 3 different colors', cards: board, activeAttributes: ATTRS_2T, selectedIds: ids(board, [0, 1]) },
+          {
+            durationMs: 1100, stepLabel: '2. All Unique Match!', cards: board, activeAttributes: ATTRS_2T,
+            selectedIds: ids(board, [0, 1, 2]), blastSlots: [0, 1, 2], blastColor: '#0F766E',
+            callouts: [{ text: 'ALL UNIQUE!', tone: 'teal' }],
+          },
+        ],
+      };
+    }
+
+    case 'trio_number': {
+      const board = mkBoard('num', BRIEF_STD);
+      return {
+        testID: 'brief-visual-trio-number',
+        accent: '#0284C7',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 700, stepLabel: '1. Check Number too: all same or 1-2-3', cards: board, selectedIds: ids(board, [0, 3]) },
+          {
+            durationMs: 1100, stepLabel: '2. 1 · 2 · 3 Ascending Match!', cards: board,
+            selectedIds: ids(board, [0, 3, 6]), blastSlots: [0, 3, 6], blastColor: '#0284C7',
+            callouts: [{ text: '1 · 2 · 3 MATCH!', tone: 'sky' }],
+          },
+        ],
+      };
+    }
+
+    case 'trio_rainbow': {
+      const board = mkBoard('rnb', BRIEF_CIRCLES_ROW);
+      return {
+        testID: 'brief-visual-trio-rainbow',
+        accent: '#D97706',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 700, stepLabel: '1. Orange + Blue + Purple', cards: board, selectedIds: ids(board, [3, 4]) },
+          {
+            durationMs: 1100, stepLabel: '2. Rainbow Match!', cards: board,
+            selectedIds: ids(board, [3, 4, 5]), blastSlots: [3, 4, 5], blastColor: '#D97706',
+            callouts: [{ text: 'RAINBOW MATCH!', tone: 'gold', icon: 'lorc/rainbow-star' }],
+          },
+        ],
+      };
+    }
+
+    case 'trio_shading': {
+      const board = BRIEF_SHADING.map(([sh, col, n, shading], idx) =>
+        demoCard(`shd-${idx}`, sh, col, n, { shading })
+      );
+      return {
+        testID: 'brief-visual-trio-shading',
+        accent: '#7C3AED',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Solid + Striped + Open fills', cards: board,
+            activeAttributes: ATTRS_4T, selectedIds: ids(board, [3, 4, 5]),
+            hud: { kind: 'meter', label: 'Trait Surge', value: `4 TRAITS · ${badgeText ?? '×5'}`, accent: '#7C3AED' },
+          },
+          {
+            durationMs: 1150, stepLabel: '2. 4-Trait Surge multiplies ×5!', cards: board,
+            activeAttributes: ATTRS_4T, selectedIds: ids(board, [3, 4, 5]),
+            blastSlots: [3, 4, 5], blastColor: '#7C3AED',
+            callouts: [{ text: `SURGE ${badgeText ?? '×5'}!`, tone: 'purple', icon: 'delapouite/sparkles' }],
+          },
+        ],
+      };
+    }
+
+    case 'power_cards': {
+      const board = mkBoard('pwr', BRIEF_STD, (s, c) =>
+        s === 3 ? { ...c, bonusPoints: 5 } : s === 4 ? { ...c, holo: true } : c
+      );
+      return {
+        testID: 'brief-visual-power',
+        accent: '#7C3AED',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Spot +5 Power & Holo cards', cards: board,
+            spotlightSlot: 4, spotlightTag: 'HOLO ×1.2!', spotlightColor: '#7C3AED',
+          },
+          {
+            durationMs: 1100, stepLabel: '2. Match them for huge damage!', cards: board,
+            selectedIds: ids(board, [3, 4, 5]), blastSlots: [3, 4], blastColor: '#7C3AED',
+            callouts: [{ text: '+5 & HOLO ×1.2!', tone: 'purple', icon: 'delapouite/sparkles' }],
+          },
+        ],
+      };
+    }
+
+    case 'gold_card': {
+      const board = mkBoard('gld', BRIEF_STD, (s, c) => (s === 4 ? { ...c, bonusMoney: 2 } : c));
+      return {
+        testID: 'brief-visual-gold-card',
+        accent: '#D97706',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Spot gleaming Gold coin cards', cards: board,
+            spotlightSlot: 4, spotlightTag: `GOLD ${badgeText ?? '+2'}`, spotlightColor: '#D97706',
+          },
+          {
+            durationMs: 1100, stepLabel: '2. Match to scoop bonus coins!', cards: board,
+            selectedIds: ids(board, [3, 4, 5]), blastSlots: [4], blastColor: '#D97706',
+            callouts: [{ text: `${badgeText ?? '+2'} BONUS COINS!`, tone: 'gold', icon: 'lorc/crown-coin' }],
+          },
+        ],
+      };
+    }
+
+    case 'weapon_belt': {
+      const board = mkBoard('blt', BRIEF_CIRCLES_ROW);
+      return {
+        testID: 'brief-visual-weapon-belt',
+        accent: '#0F766E',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 700, stepLabel: '1. Just make normal matches', cards: board, selectedIds: ids(board, [3, 4, 5]) },
+          {
+            durationMs: 1100, stepLabel: '2. Belt weapons fire automatically!', cards: board,
+            selectedIds: ids(board, [3, 4, 5]), blastSlots: [0, 1, 2, 6, 7, 8], blastColor: '#EA580C',
+            callouts: [{ text: 'AUTO-FIRE!', tone: 'orange', icon: 'lorc/bright-explosion' }],
+          },
+        ],
+      };
+    }
+
+    case 'evolution': {
+      const board = mkBoard('evo', BRIEF_STD, (s, c) => (s === 4 ? { ...c, marked: true } : c));
+      return {
+        testID: 'brief-visual-evolution',
+        accent: '#7C3AED',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Hit your belt weapon goal mid-fight', cards: board,
+            selectedIds: ids(board, [3, 4, 5]),
+            hud: { kind: 'meter', label: 'Evolution Goal', value: '3 / 3 READY!', accent: '#7C3AED', icon: 'lorc/crystal-shine' },
+          },
+          {
+            durationMs: 1150, stepLabel: '2. Awakens for the rest of the fight!', cards: board,
+            blastSlots: [1, 4, 7], blastColor: '#7C3AED',
+            hud: { kind: 'meter', label: 'AWAKENED', value: '∞ PERMANENT', accent: '#D97706', icon: 'lorc/crystal-shine' },
+            callouts: [{ text: 'EVOLUTION AWAKENED!', tone: 'purple', icon: 'lorc/crystal-shine' }],
+          },
+        ],
+      };
+    }
+
+    case 'overshield': {
+      const board = mkBoard('osh', BRIEF_STD);
+      return {
+        testID: 'brief-visual-overshield',
+        accent: '#1D4ED8',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Healing at full ♥ builds a Shield', cards: board,
+            selectedIds: ids(board, [3, 4, 5]),
+            hud: { kind: 'hearts', current: 3, max: 3, shield: 1, deltaText: '+1 SHIELD' },
+          },
+          {
+            durationMs: 1100, stepLabel: '2. Shield absorbs the next −1 ♥!', cards: board,
+            hud: { kind: 'hearts', current: 3, max: 3, shield: 0, deltaText: 'BLOCKED!' },
+            callouts: [{ text: 'SHIELD BLOCKED HIT!', tone: 'sky', icon: 'lorc/checked-shield' }],
+          },
+        ],
+      };
+    }
+
+    case 'purity': {
+      const board = mkBoard('pur', BRIEF_PURITY);
+      return {
+        testID: 'brief-visual-purity',
+        accent: '#0F766E',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Start with 1 trait different', cards: board,
+            selectedIds: ids(board, [3, 4, 5]),
+            hud: { kind: 'meter', label: 'Purity Chain', value: '1 Diff → Step 1', accent: '#0F766E' },
+          },
+          {
+            durationMs: 1100, stepLabel: '2. Step up to All Unique for big bonus!', cards: board,
+            selectedIds: ids(board, [0, 1, 2]), blastSlots: [0, 1, 2], blastColor: '#D97706',
+            hud: { kind: 'meter', label: 'PURITY MAX!', value: 'All Unique ★', accent: '#D97706' },
+            callouts: [{ text: 'PURITY BONUS ★', tone: 'gold' }],
+          },
+        ],
+      };
+    }
+
+    case 'vanish': {
+      const full = mkBoard('van', BRIEF_STD);
+      const smaller = full.slice(0, 6);
+      return {
+        testID: 'brief-visual-vanish',
+        accent: '#DC2626',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 750, stepLabel: '1. Board loses cards as the fight goes', cards: full, spotlightSlot: 8, spotlightTag: badgeText ?? '−1 CARD', spotlightColor: '#DC2626' },
+          {
+            durationMs: 1050, stepLabel: '2. Fewer cards left — stay sharp!', cards: smaller,
+            callouts: [{ text: `SHRINKING (${badgeText ?? '−1'})`, tone: 'crimson' }],
+          },
+        ],
+      };
+    }
+
+    case 'shift': {
+      const before = mkBoard('shf', BRIEF_STD);
+      const after = mkBoard('shf', BRIEF_STD, (s, c) => (s === 4 ? { ...c, color: 'purple', shape: 'oval' } : c));
+      return {
+        testID: 'brief-visual-shift',
+        accent: '#7C3AED',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 750, stepLabel: '1. Spot your match quickly', cards: before, spotlightSlot: 4, spotlightTag: 'ABOUT TO SHIFT', spotlightColor: '#7C3AED' },
+          {
+            durationMs: 1050, stepLabel: '2. Card traits morph every 20s!', cards: after,
+            spotlightSlot: 4, spotlightTag: 'SHIFTED!', spotlightColor: '#7C3AED',
+            callouts: [{ text: 'TRAITS SHIFTED!', tone: 'purple', icon: 'lorc/cycle' }],
+          },
+        ],
+      };
+    }
+
+    case 'shuffle': {
+      const before = mkBoard('shu', BRIEF_STD);
+      const rotated = [...before.slice(3), ...before.slice(0, 3)];
+      return {
+        testID: 'brief-visual-shuffle',
+        accent: '#1E4A7A',
+        staticStepIndex: 1,
+        steps: [
+          { durationMs: 750, stepLabel: '1. Same cards on the table...', cards: before },
+          {
+            durationMs: 1050, stepLabel: '2. ...scramble to new spots!', cards: rotated,
+            callouts: [{ text: `SHUFFLE (${badgeText ?? '60s'})`, tone: 'sky', icon: 'lorc/cycle' }],
+          },
+        ],
+      };
+    }
+
+    case 'tentacle_lock': {
+      const locked = mkBoard('tnt', BRIEF_STD, (s, c) => (s === 4 ? { ...c, hasCountdown: true, countdownTimer: 12, marked: true } : c));
+      return {
+        testID: 'brief-visual-tentacle-lock',
+        accent: '#6D28D9',
+        staticStepIndex: 1,
+        steps: [
+          {
+            durationMs: 750, stepLabel: '1. Match the locked countdown card', cards: locked,
+            spotlightSlot: 4, spotlightTag: 'SNAP TENTACLE!', spotlightColor: '#6D28D9',
+          },
+          {
+            durationMs: 1100, stepLabel: '2. Snaps free for ×1.5 damage!', cards: locked,
+            selectedIds: ids(locked, [3, 4, 5]), blastSlots: [4], blastColor: '#6D28D9',
+            callouts: [{ text: `SNAPPED ${badgeText ?? '×1.5'}!`, tone: 'purple', icon: 'delapouite/kraken-tentacle' }],
+          },
+        ],
+      };
+    }
+
+    default:
+      return null;
+  }
+};
 
 const resolveBriefVisual = (
   p: BriefVisualCardProps
@@ -60,12 +655,10 @@ const resolveBriefVisual = (
       headline: practiceBrief?.headline ?? 'Practice Arena',
       sentence:
         practiceBrief?.sentence ??
-        'No clock, no move limit, and endless hearts — test any fighter, weapon belt, or evolution at your own pace.',
+        'No clock, no move limit, and endless hearts — test any fighter or belt.',
     };
   }
 
-  // Always prefer the hand-crafted per-level brief (whether `isNew` is true or false).
-  // Never fall back to repetitive "Defeat X before the clock runs out" or Counter spam.
   const bespoke = getLevelBrief(level.id);
   if (bespoke) {
     const heartCount = Math.max(1, displayHearts || 3);
@@ -86,7 +679,6 @@ const resolveBriefVisual = (
     };
   }
 
-  // Fallback for synthetic/test levels not in the campaign table: match `mech` directly.
   const mechVisual = MECHANIC_VISUAL_DEFAULTS[mech.id];
   if (mechVisual) {
     return {
@@ -119,138 +711,6 @@ const resolveBriefVisual = (
   };
 };
 
-const MiniShapeGlyph: React.FC<{
-  shape: 'triangle' | 'circle' | 'bolt';
-  color: string;
-  shading?: 'solid' | 'striped' | 'open';
-  size?: number;
-}> = ({ shape, color, shading = 'solid', size = 15 }) => {
-  if (!HAS_SVG) {
-    return (
-      <View
-        style={{
-          width: size * 0.7,
-          height: size * 0.7,
-          borderRadius: shape === 'circle' ? size : 3,
-          backgroundColor: shading === 'open' ? 'transparent' : color,
-          borderWidth: 2,
-          borderColor: color,
-        }}
-      />
-    );
-  }
-  const fill = shading === 'solid' ? color : shading === 'striped' ? `${color}40` : 'none';
-  return (
-    <Svg width={size} height={size} viewBox="0 0 20 20">
-      {shape === 'circle' && (
-        <>
-          <Circle cx={10} cy={10} r={7.2} fill={fill} stroke={color} strokeWidth={2.2} />
-          {shading === 'striped' && (
-            <>
-              <Line x1={5} y1={8} x2={15} y2={8} stroke={color} strokeWidth={1.6} />
-              <Line x1={5} y1={12} x2={15} y2={12} stroke={color} strokeWidth={1.6} />
-            </>
-          )}
-        </>
-      )}
-      {shape === 'triangle' && (
-        <Polygon
-          points="10,2.5 17.5,16.8 2.5,16.8"
-          fill={fill}
-          stroke={color}
-          strokeWidth={2.2}
-          strokeLinejoin="round"
-        />
-      )}
-      {shape === 'bolt' && (
-        <Path
-          d="M 11.8 2 L 5 11.2 H 10.2 L 8.2 18 L 15 8.8 H 9.8 Z"
-          fill={fill}
-          stroke={color}
-          strokeWidth={1.8}
-          strokeLinejoin="round"
-        />
-      )}
-    </Svg>
-  );
-};
-
-const MiniTrioVisual: React.FC<{
-  variant: 'unique' | 'number' | 'rainbow' | 'shading';
-  badgeText?: string;
-  wide?: boolean;
-}> = ({ variant, badgeText, wide }) => {
-  const cardStyle = wide ? st.miniCardWide : st.miniCard;
-  const glyphSize = wide ? 22 : 17;
-
-  if (variant === 'number') {
-    return (
-      <View style={st.trioRow} testID="brief-visual-trio-number">
-        {[1, 2, 3].map(n => (
-          <View key={n} style={cardStyle}>
-            <View style={st.miniCardStack}>
-              {Array.from({ length: n }, (_, idx) => (
-                <MiniShapeGlyph
-                  key={idx}
-                  shape="circle"
-                  color={CARD_HEX.green}
-                  size={wide ? (n === 3 ? 10 : n === 2 ? 12 : 15) : n === 3 ? 8 : n === 2 ? 10 : 12}
-                />
-              ))}
-            </View>
-            <Text style={st.miniCardNum}>{n}</Text>
-          </View>
-        ))}
-      </View>
-    );
-  }
-  if (variant === 'shading') {
-    const shades: ('solid' | 'striped' | 'open')[] = ['solid', 'striped', 'open'];
-    return (
-      <View style={st.visualStack} testID="brief-visual-trio-shading">
-        <View style={st.trioRow}>
-          {shades.map(sh => (
-            <View key={sh} style={cardStyle}>
-              <MiniShapeGlyph shape="circle" color={CARD_HEX.purple} shading={sh} size={glyphSize} />
-            </View>
-          ))}
-        </View>
-        {badgeText ? (
-          <View style={st.stagePillPurple}>
-            <Text style={st.stagePillLightText}>SURGE {badgeText}</Text>
-          </View>
-        ) : null}
-      </View>
-    );
-  }
-  if (variant === 'rainbow') {
-    const colors = [CARD_HEX.red, CARD_HEX.green, CARD_HEX.purple];
-    return (
-      <View style={st.trioRow} testID="brief-visual-trio-rainbow">
-        {colors.map((c, idx) => (
-          <View key={idx} style={cardStyle}>
-            <MiniShapeGlyph shape="circle" color={c} size={glyphSize} />
-          </View>
-        ))}
-      </View>
-    );
-  }
-  const items: { shape: 'triangle' | 'circle' | 'bolt'; color: string }[] = [
-    { shape: 'triangle', color: CARD_HEX.red },
-    { shape: 'circle', color: CARD_HEX.green },
-    { shape: 'bolt', color: CARD_HEX.purple },
-  ];
-  return (
-    <View style={st.trioRow} testID="brief-visual-trio-unique">
-      {items.map((it, idx) => (
-        <View key={idx} style={cardStyle}>
-          <MiniShapeGlyph shape={it.shape} color={it.color} size={glyphSize} />
-        </View>
-      ))}
-    </View>
-  );
-};
-
 export interface BriefHeroGraphicProps {
   kind: BriefVisualKind;
   mech?: Pick<MechanicDef, 'icon' | 'title'>;
@@ -262,8 +722,9 @@ export interface BriefHeroGraphicProps {
 }
 
 /**
- * Reusable authentic miniature in-game graphic for both `BriefVisualCard` (compact)
- * and `MechanicIntro` ("See details", showcase) so the visual language is 100% unified.
+ * Unified visual graphic for both `BriefVisualCard` and `MechanicIntro` ("See details").
+ * Board/card/trap/counter/hint mechanics render LIVE on the real 3×3 `LiveDemoBoard`;
+ * HUD-only encounters render crisp papercraft emblems.
  */
 export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
   kind,
@@ -274,303 +735,34 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
   size = 'compact',
 }) => {
   const wide = size === 'showcase';
+  const liveDemo = useMemo(
+    () => buildBriefDemoSteps(kind, { displayHearts, badgeText, counterRuleLabel }),
+    [kind, displayHearts, badgeText, counterRuleLabel]
+  );
+
+  if (liveDemo) {
+    return (
+      <View testID={liveDemo.testID} style={st.liveDemoHost}>
+        <LiveDemoBoard
+          steps={liveDemo.steps}
+          staticStepIndex={liveDemo.staticStepIndex}
+          maxWidth={wide ? 300 : 284}
+          compact={!wide}
+          accent={liveDemo.accent}
+        />
+      </View>
+    );
+  }
+
   const stageBase = wide ? st.graphicStageShowcase : st.graphicStage;
 
   switch (kind) {
-    case 'hearts': {
-      const count = Math.min(5, Math.max(1, displayHearts || 3));
-      return (
-        <View style={[stageBase, st.stageRose]} testID="brief-visual-hearts">
-          <View style={st.heartsRow}>
-            {Array.from({ length: count }, (_, i) => (
-              <CraftIcon key={i} name="heart" size={wide ? 28 : count > 3 ? 19 : 24} />
-            ))}
-          </View>
-          <View style={st.stagePillRose}>
-            <Text style={st.stagePillRoseText}>MISS = −1♥</Text>
-          </View>
-        </View>
-      );
-    }
-
-    case 'trio_unique':
-      return (
-        <View style={[stageBase, st.stageWarm]}>
-          <MiniTrioVisual variant="unique" wide={wide} />
-        </View>
-      );
-
-    case 'trio_number':
-      return (
-        <View style={[stageBase, st.stageSky]}>
-          <MiniTrioVisual variant="number" wide={wide} />
-        </View>
-      );
-
-    case 'trio_rainbow':
-      return (
-        <View style={[stageBase, st.stageWarm]}>
-          <MiniTrioVisual variant="rainbow" wide={wide} />
-        </View>
-      );
-
-    case 'trio_shading':
-      return (
-        <View style={[stageBase, st.stageLavender]}>
-          <MiniTrioVisual variant="shading" badgeText={badgeText} wide={wide} />
-        </View>
-      );
-
-    case 'counter': {
-      const ruleText = counterRuleLabel ?? 'ANY MATCH';
-      return (
-        <View style={[stageBase, st.stageGold]} testID="brief-visual-counter">
-          {/* Authentic miniature bottom Counter Bar matching ParryIntentBar.tsx */}
-          <View style={[st.counterMiniBar, wide && st.counterMiniBarWide]} testID="brief-counter-bar-preview">
-            <View style={st.counterMiniFill} />
-            <View style={st.counterMiniPerfectZone}>
-              <Text style={st.counterMiniStar}>★</Text>
-            </View>
-            <View style={st.counterMiniStitch} />
-            <View style={st.counterMiniContent}>
-              <CraftIcon name="swords" size={wide ? 15 : 12} />
-              <Text style={[st.counterMiniBarLabel, wide && st.counterMiniBarLabelWide]} numberOfLines={1}>
-                {wide ? `PERFECT ★ · ${ruleText}` : '★ GOLD'}
-              </Text>
-            </View>
-          </View>
-          <View style={st.stagePillGold}>
-            <Text style={st.stagePillInkText} numberOfLines={1}>
-              {ruleText}
-            </Text>
-          </View>
-        </View>
-      );
-    }
-
-    case 'bomb': {
-      const fuseLabel = badgeText ?? '10s';
-      return (
-        <View style={[stageBase, st.stageCrimson]} testID="brief-visual-bomb">
-          {/* Authentic miniature Time Bomb playing card matching Card.tsx */}
-          <View style={[st.featureMiniCard, st.bombMiniCard, wide && st.featureMiniCardWide]}>
-            <MiniShapeGlyph shape="circle" color={CARD_HEX.red} size={wide ? 24 : 18} />
-            <View style={st.bombCornerBadge}>
-              <Icon name="lorc/time-bomb" size={wide ? 14 : 11} color="#FFFFFF" noShadow />
-              <Text style={[st.bombCornerText, wide && st.bombCornerTextWide]}>{fuseLabel}</Text>
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    case 'hints': {
-      const hintCount = badgeText ?? '3';
-      return (
-        <View style={[stageBase, st.stageGold]} testID="brief-visual-hints">
-          <View style={st.pairRow}>
-            {/* Authentic miniature golden Hint button matching HintButton.tsx */}
-            <View style={[st.miniHintBtn, wide && st.miniHintBtnWide]} testID="brief-hint-btn-preview">
-              <View style={st.miniHintStitch} />
-              <Icon name="lorc/light-bulb" size={wide ? 16 : 13} color={INK} noShadow />
-              <Text style={[st.miniHintCount, wide && st.miniHintCountWide]}>{hintCount}</Text>
-            </View>
-            {/* Glowing yellow hinted card matching Card.tsx styles.hint */}
-            <View style={[st.miniCard, st.hintedMiniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="triangle" color={CARD_HEX.green} size={wide ? 20 : 15} />
-              <View style={st.hintGlowSpark}>
-                <CraftIcon name="sparkles" size={10} />
-              </View>
-            </View>
-          </View>
-        </View>
-      );
-    }
-
-    case 'snare':
-      return (
-        <View style={[stageBase, st.stageGold]} testID="brief-visual-snare">
-          <View style={st.snareRow}>
-            {/* Snared trap card (avoid) */}
-            <View style={[st.miniCard, st.snaredMiniCard, wide && st.miniCardWide]}>
-              <Icon name="lorc/wolf-trap" size={wide ? 18 : 14} color="#92400E" noShadow />
-              <View style={st.snareCornerArrow}>
-                <View testID="brief-snare-corner-arrow" style={{ transform: [{ rotate: SNARE_ROTATION.right }] }}>
-                  <Icon name="delapouite/plain-arrow" size={9} color="#B45309" noShadow />
-                </View>
-              </View>
-            </View>
-            <View testID="brief-snare-bridge-arrow" style={{ transform: [{ rotate: SNARE_ROTATION.right }] }}>
-              <Icon name="delapouite/plain-arrow" size={wide ? 16 : 13} color={PAPER.tealDark} noShadow />
-            </View>
-            {/* Safe target card (+8) */}
-            <View style={[st.miniCard, st.safeDefuseMiniCard, wide && st.miniCardWide]}>
-              <CraftIcon name="check-badge" size={wide ? 18 : 14} />
-              <Text style={st.safeDefuseBonus}>+8</Text>
-            </View>
-          </View>
-          {badgeText ? (
-            <View style={st.stagePillDark}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'flip':
-      return (
-        <View style={[stageBase, st.stageWarm]} testID="brief-visual-flip">
-          <View style={st.pairRow}>
-            {/* Authentic dark-brown stitched Face-Down card matching Card.tsx */}
-            <View style={[st.miniCard, st.faceDownMiniCard, wide && st.miniCardWide]}>
-              <View style={st.faceDownMiniInner}>
-                <Text style={[st.faceDownMiniQ, wide && st.faceDownMiniQWide]}>?</Text>
-              </View>
-            </View>
-            <View style={[st.miniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="bolt" color={CARD_HEX.purple} size={wide ? 20 : 15} />
-            </View>
-          </View>
-          {badgeText ? (
-            <View style={st.stagePillDark}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'armor':
-      return (
-        <View style={[stageBase, st.stageSky]} testID="brief-visual-armor">
-          <View style={[st.featureMiniCard, st.armorMiniCard, wide && st.featureMiniCardWide]}>
-            <View style={st.armorPipsRow} testID="brief-armor-pips">
-              <Text style={st.armorPipHeart}>♥</Text>
-              <Text style={st.armorPipHeart}>♥</Text>
-              <Text style={st.armorPipHeart}>♥</Text>
-            </View>
-            <MiniShapeGlyph shape="circle" color={CARD_HEX.purple} size={wide ? 20 : 15} />
-            <View style={st.armorShieldTag}>
-              <Icon name="lorc/turtle-shell" size={10} color="#FFFFFF" noShadow />
-              <Text style={st.armorShieldTagText}>{badgeText ?? '3 HITS'}</Text>
-            </View>
-          </View>
-        </View>
-      );
-
-    case 'power_cards':
-      return (
-        <View style={[stageBase, st.stageGold]} testID="brief-visual-power">
-          <View style={st.pairRow}>
-            <View style={[st.miniCard, st.powerMiniCard, wide && st.miniCardWide]}>
-              <Text style={[st.powerMiniLabel, wide && { fontSize: 15 }]}>+5</Text>
-            </View>
-            <View style={[st.miniCard, st.holoMiniCard, wide && st.miniCardWide]}>
-              <CraftIcon name="sparkles" size={wide ? 18 : 14} />
-              <Text style={st.holoMiniText}>HOLO</Text>
-            </View>
-          </View>
-        </View>
-      );
-
-    case 'gold_card':
-      return (
-        <View style={[stageBase, st.stageGold]} testID="brief-visual-gold-card">
-          <View style={[st.featureMiniCard, st.goldMiniCard, wide && st.featureMiniCardWide]}>
-            <View style={st.goldCoinCorner}>
-              <CraftIcon name="coin" size={10} />
-              <Text style={st.goldCoinCornerText}>{badgeText ?? '+2¢'}</Text>
-            </View>
-            <MiniShapeGlyph shape="circle" color={CARD_HEX.red} size={wide ? 22 : 16} />
-          </View>
-        </View>
-      );
-
-    case 'weapon_belt':
-      return (
-        <View style={[stageBase, st.stageMint]} testID="brief-visual-weapon-belt">
-          <View style={st.beltSlotRow}>
-            {(['swords', 'flame', 'sparkles'] as const).map(ic => (
-              <View key={ic} style={[st.beltMiniSlot, wide && st.beltMiniSlotWide]}>
-                <CraftIcon name={ic} size={wide ? 18 : 13} />
-              </View>
-            ))}
-          </View>
-          <View style={st.stagePillMint}>
-            <Text style={st.stagePillLightText}>AUTO-FIRE</Text>
-          </View>
-        </View>
-      );
-
-    case 'evolution':
-      return (
-        <View style={[stageBase, st.stageLavender]} testID="brief-visual-evolution">
-          <View style={[st.evoGlowTile, wide && st.evoGlowTileWide]}>
-            <Icon name="lorc/crystal-shine" size={wide ? 28 : 22} color="#6D28D9" noShadow />
-          </View>
-          <View style={st.stagePillPurple}>
-            <Text style={st.stagePillLightText}>{badgeText ?? '∞ EVO'}</Text>
-          </View>
-        </View>
-      );
-
     case 'big_hits':
       return (
         <View style={[stageBase, st.stageGold]} testID="brief-visual-big-hits">
           <CraftIcon name="fist" size={wide ? 32 : 26} />
           <View style={st.stagePillCrimson}>
-            <Text style={st.stagePillLightText}>{badgeText ?? '12+'}</Text>
-          </View>
-        </View>
-      );
-
-    case 'dud':
-      return (
-        <View style={[stageBase, st.stageWarm]} testID="brief-visual-dud">
-          <View style={st.pairRow}>
-            <View style={[st.miniCard, st.dudMiniCard, wide && st.miniCardWide]}>
-              <Icon name="lorc/cross-mark" size={wide ? 18 : 14} color="#78716C" noShadow />
-            </View>
-            <View style={[st.miniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="triangle" color={CARD_HEX.red} size={wide ? 20 : 15} />
-            </View>
-          </View>
-          <View style={st.stagePillDark}>
-            <Text style={st.stagePillLightText}>DUD</Text>
-          </View>
-        </View>
-      );
-
-    case 'overshield':
-      return (
-        <View style={[stageBase, st.stageSky]} testID="brief-visual-overshield">
-          <View style={st.pairRow}>
-            <CraftIcon name="heart" size={wide ? 26 : 20} />
-            <View style={st.overshieldBadge}>
-              <Icon name="lorc/checked-shield" size={wide ? 22 : 18} color="#1D4ED8" noShadow />
-            </View>
-          </View>
-          <View style={st.stagePillSky}>
-            <Text style={st.stagePillLightText}>BLOCKS −1♥</Text>
-          </View>
-        </View>
-      );
-
-    case 'purity':
-      return (
-        <View style={[stageBase, st.stageMint]} testID="brief-visual-purity">
-          <View style={st.purityRow}>
-            <View style={[st.purityStep, st.purityStep1]}>
-              <Text style={st.purityStepText}>1</Text>
-            </View>
-            <View style={[st.purityStep, st.purityStep2]}>
-              <Text style={st.purityStepText}>2</Text>
-            </View>
-            <View style={[st.purityStep, st.purityStep3]}>
-              <Text style={st.purityStepTextGold}>3★</Text>
-            </View>
-          </View>
-          <View style={st.stagePillMint}>
-            <Text style={st.stagePillLightText}>STEP UP</Text>
+            <Text style={st.stagePillLightText}>{badgeText ?? '300+'}</Text>
           </View>
         </View>
       );
@@ -586,7 +778,7 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
             ))}
           </View>
           <View style={st.stagePillCrimson}>
-            <Text style={st.stagePillLightText}>{badgeText ?? '-50%'}</Text>
+            <Text style={st.stagePillLightText}>{badgeText ?? '⅓'}</Text>
           </View>
         </View>
       );
@@ -612,7 +804,7 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
         <View style={[stageBase, st.stageGold]} testID="brief-visual-coin-rush">
           <CraftIcon name="coin-stack" size={wide ? 32 : 26} />
           <View style={st.stagePillGold}>
-            <Text style={st.stagePillInkText}>{badgeText ?? '+¢'} WAVES</Text>
+            <Text style={st.stagePillInkText}>{badgeText ?? 'COINS'}</Text>
           </View>
         </View>
       );
@@ -632,45 +824,6 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
           </View>
           {badgeText && badgeText !== '2×' ? (
             <View style={st.stagePillDark}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'vanish':
-      return (
-        <View style={[stageBase, st.stageRose]} testID="brief-visual-vanish">
-          <View style={st.pairRow}>
-            <View style={[st.miniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="circle" color={CARD_HEX.green} size={wide ? 18 : 14} />
-            </View>
-            <View style={[st.miniCard, st.vanishMiniCard, wide && st.miniCardWide]}>
-              <Text style={st.vanishMark}>−</Text>
-            </View>
-          </View>
-          {badgeText ? (
-            <View style={st.stagePillCrimson}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'shift':
-      return (
-        <View style={[stageBase, st.stageLavender]} testID="brief-visual-shift">
-          <View style={st.snareRow}>
-            <View style={[st.miniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="circle" color={CARD_HEX.red} size={wide ? 18 : 14} />
-            </View>
-            <Icon name="lorc/cycle" size={wide ? 18 : 14} color="#6D28D9" noShadow />
-            <View style={[st.miniCard, wide && st.miniCardWide]}>
-              <MiniShapeGlyph shape="bolt" color={CARD_HEX.purple} size={wide ? 18 : 14} />
-            </View>
-          </View>
-          {badgeText ? (
-            <View style={st.stagePillPurple}>
               <Text style={st.stagePillLightText}>{badgeText}</Text>
             </View>
           ) : null}
@@ -700,37 +853,6 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
         </View>
       );
 
-    case 'shuffle':
-      return (
-        <View style={[stageBase, st.stageSky]} testID="brief-visual-shuffle">
-          <View style={st.shuffleWrap}>
-            <View style={st.miniCardTiny} />
-            <Icon name="lorc/cycle" size={wide ? 22 : 18} color="#1E4A7A" noShadow />
-            <View style={st.miniCardTiny} />
-          </View>
-          {badgeText ? (
-            <View style={st.stagePillSky}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'tentacle_lock':
-      return (
-        <View style={[stageBase, st.stageLavender]} testID="brief-visual-tentacle-lock">
-          <View style={st.pairRow}>
-            <View style={st.tentacleSlot}>
-              <CraftIcon name="lock" size={14} />
-            </View>
-            <Icon name="delapouite/kraken-tentacle" size={wide ? 24 : 20} color="#5B21B6" noShadow />
-          </View>
-          <View style={st.stagePillPurple}>
-            <Text style={st.stagePillLightText}>SNAP {badgeText ?? '×1.5'}</Text>
-          </View>
-        </View>
-      );
-
     case 'boss':
       return (
         <View style={[stageBase, st.stageCrimson]} testID="brief-visual-boss">
@@ -755,18 +877,6 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
           {badgeText ? (
             <View style={st.stagePillGold}>
               <Text style={st.stagePillInkText}>{badgeText}</Text>
-            </View>
-          ) : null}
-        </View>
-      );
-
-    case 'timer':
-      return (
-        <View style={[stageBase, st.stageSky]} testID="brief-visual-timer">
-          <CraftIcon name="stopwatch" size={wide ? 30 : 25} />
-          {badgeText ? (
-            <View style={st.stagePillSky}>
-              <Text style={st.stagePillLightText}>{badgeText}</Text>
             </View>
           ) : null}
         </View>
@@ -804,8 +914,8 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
 };
 
 /**
- * Slim companion card rendered ONLY on the two Counter-Bar debut levels (`1-6` Timing Counter,
- * `2-4` Specific Counter) so players see the exact bottom Counter Bar right on the Brief tab.
+ * Companion card rendered ONLY on the two Counter-Bar debut levels (`1-8` Timing Counter,
+ * `2-6` Specific Counter) so players see the live 3×3 board + Counter Bar right on the Brief tab.
  */
 export const CounterDebutCard: React.FC<{
   brief: CounterDebutBriefDef;
@@ -824,38 +934,34 @@ export const CounterDebutCard: React.FC<{
       borderColor={isNew ? PAPER.goldEdge : '#D8C7AE'}
       contentStyle={[st.card, isNew && st.cardNew]}
     >
-      <View style={st.row}>
-        <BriefHeroGraphic kind="counter" counterRuleLabel={brief.counterRuleLabel} />
-        <View style={st.textCol}>
-          <View style={st.headRow}>
-            {isNew && (
-              <View style={st.newPill}>
-                <Text style={st.newPillText}>NEW</Text>
-              </View>
-            )}
-            <Text style={[st.headline, { fontSize: scaleText(14.5, textScale) }]} numberOfLines={1}>
-              {brief.headline}
-            </Text>
-          </View>
-          <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
-            {brief.sentence}
+      <View style={st.stackCol}>
+        <View style={st.headRow}>
+          {isNew && (
+            <View style={st.newPill}>
+              <Text style={st.newPillText}>NEW</Text>
+            </View>
+          )}
+          <Text style={[st.headline, { fontSize: scaleText(14.5, textScale) }]} numberOfLines={1}>
+            {brief.headline}
           </Text>
           {onMore ? (
-            <View style={st.actionsRow}>
-              <TouchableOpacity
-                testID="preview-counter-more"
-                onPress={onMore}
-                activeOpacity={0.75}
-                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={`See details about ${brief.headline}`}
-                style={st.moreLink}
-              >
-                <Text style={st.moreLinkText}>See details ›</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              testID="preview-counter-more"
+              onPress={onMore}
+              activeOpacity={0.75}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              accessibilityRole="button"
+              accessibilityLabel={`See details about ${brief.headline}`}
+              style={st.moreLink}
+            >
+              <Text style={st.moreLinkText}>See details ›</Text>
+            </TouchableOpacity>
           ) : null}
         </View>
+        <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
+          {brief.sentence}
+        </Text>
+        <BriefHeroGraphic kind="counter" counterRuleLabel={brief.counterRuleLabel} />
       </View>
     </PaperSurface>
   );
@@ -865,6 +971,7 @@ export const BriefVisualCard: React.FC<BriefVisualCardProps> = (props) => {
   const { mech, isNew, displayHearts, onMore, onOpenCamp, practice, testID = 'preview-lesson' } = props;
   const textScale = useTextScale();
   const resolved = resolveBriefVisual(props);
+  const usesLiveBoard = isLiveBoardBriefVisual(resolved.kind);
 
   return (
     <PaperSurface
@@ -876,15 +983,8 @@ export const BriefVisualCard: React.FC<BriefVisualCardProps> = (props) => {
       borderColor={isNew ? PAPER.goldEdge : '#D8C7AE'}
       contentStyle={[st.card, isNew && st.cardNew]}
     >
-      <View style={st.row} testID="preview-brief-visual-card">
-        <BriefHeroGraphic
-          kind={resolved.kind}
-          mech={mech}
-          displayHearts={displayHearts}
-          badgeText={resolved.badgeText}
-          counterRuleLabel={resolved.counterRuleLabel}
-        />
-        <View style={st.textCol}>
+      {usesLiveBoard ? (
+        <View style={st.stackCol} testID="preview-brief-visual-card">
           <View style={st.headRow}>
             {isNew && !practice && (
               <View testID="preview-lesson-new-tag" style={st.newPill}>
@@ -894,39 +994,96 @@ export const BriefVisualCard: React.FC<BriefVisualCardProps> = (props) => {
             <Text style={[st.headline, { fontSize: scaleText(15, textScale) }]} numberOfLines={1}>
               {resolved.headline}
             </Text>
+            {!practice && onMore ? (
+              <TouchableOpacity
+                testID="preview-lesson-more"
+                onPress={onMore}
+                activeOpacity={0.75}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityRole="button"
+                accessibilityLabel={`See details about ${mech.title}`}
+                style={st.moreLink}
+              >
+                <Text style={st.moreLinkText}>See details ›</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
           <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
             {resolved.sentence}
           </Text>
-          {(!practice && onMore) || (mech.camp && onOpenCamp) ? (
+          <BriefHeroGraphic
+            kind={resolved.kind}
+            mech={mech}
+            displayHearts={displayHearts}
+            badgeText={resolved.badgeText}
+            counterRuleLabel={resolved.counterRuleLabel}
+          />
+          {mech.camp && onOpenCamp ? (
             <View style={st.actionsRow}>
-              {!practice && onMore && (
-                <TouchableOpacity
-                  testID="preview-lesson-more"
-                  onPress={onMore}
-                  activeOpacity={0.75}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`See details about ${mech.title}`}
-                  style={st.moreLink}
-                >
-                  <Text style={st.moreLinkText}>See details ›</Text>
-                </TouchableOpacity>
-              )}
-              {mech.camp && onOpenCamp && (
-                <Btn
-                  testID="preview-lesson-camp"
-                  small
-                  variant="secondary"
-                  icon="lorc/campfire"
-                  label={mech.camp.label}
-                  onPress={() => onOpenCamp(mech.camp!.tab)}
-                />
-              )}
+              <Btn
+                testID="preview-lesson-camp"
+                small
+                variant="secondary"
+                icon="lorc/campfire"
+                label={mech.camp.label}
+                onPress={() => onOpenCamp(mech.camp!.tab)}
+              />
             </View>
           ) : null}
         </View>
-      </View>
+      ) : (
+        <View style={st.row} testID="preview-brief-visual-card">
+          <BriefHeroGraphic
+            kind={resolved.kind}
+            mech={mech}
+            displayHearts={displayHearts}
+            badgeText={resolved.badgeText}
+            counterRuleLabel={resolved.counterRuleLabel}
+          />
+          <View style={st.textCol}>
+            <View style={st.headRow}>
+              {isNew && !practice && (
+                <View testID="preview-lesson-new-tag" style={st.newPill}>
+                  <Text style={st.newPillText}>NEW</Text>
+                </View>
+              )}
+              <Text style={[st.headline, { fontSize: scaleText(15, textScale) }]} numberOfLines={1}>
+                {resolved.headline}
+              </Text>
+            </View>
+            <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
+              {resolved.sentence}
+            </Text>
+            {(!practice && onMore) || (mech.camp && onOpenCamp) ? (
+              <View style={st.actionsRow}>
+                {!practice && onMore && (
+                  <TouchableOpacity
+                    testID="preview-lesson-more"
+                    onPress={onMore}
+                    activeOpacity={0.75}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`See details about ${mech.title}`}
+                    style={st.moreLink}
+                  >
+                    <Text style={st.moreLinkText}>See details ›</Text>
+                  </TouchableOpacity>
+                )}
+                {mech.camp && onOpenCamp && (
+                  <Btn
+                    testID="preview-lesson-camp"
+                    small
+                    variant="secondary"
+                    icon="lorc/campfire"
+                    label={mech.camp.label}
+                    onPress={() => onOpenCamp(mech.camp!.tab)}
+                  />
+                )}
+              </View>
+            ) : null}
+          </View>
+        </View>
+      )}
     </PaperSurface>
   );
 };
@@ -935,8 +1092,10 @@ const st = StyleSheet.create({
   card: { paddingHorizontal: 11, paddingVertical: 10 },
   cardNew: { backgroundColor: '#FFFBF0' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 11 },
+  stackCol: { gap: 7 },
+  liveDemoHost: { width: '100%', alignItems: 'center' },
   graphicStage: {
-    width: 98,
+    width: 96,
     minHeight: 72,
     borderRadius: 11,
     borderWidth: 1.5,
@@ -949,7 +1108,7 @@ const st = StyleSheet.create({
   },
   graphicStageShowcase: {
     width: '100%',
-    minHeight: 92,
+    minHeight: 88,
     borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
@@ -959,250 +1118,11 @@ const st = StyleSheet.create({
     gap: 6,
   },
   stageWarm: { backgroundColor: '#FBF1DA', borderColor: '#DCC49C' },
-  stageRose: { backgroundColor: '#FEECEE', borderColor: '#E8A5AE' },
-  stageSky: { backgroundColor: '#E7F3FC', borderColor: '#A9CBE8' },
   stageMint: { backgroundColor: '#E6F5EC', borderColor: '#9BCDB2' },
   stageLavender: { backgroundColor: '#F2ECFB', borderColor: '#C4B1E1' },
   stageGold: { backgroundColor: '#FEF3CC', borderColor: PAPER.goldEdge },
   stageCrimson: { backgroundColor: '#FDE8E8', borderColor: '#E09B9B' },
-  visualStack: { alignItems: 'center', justifyContent: 'center', gap: 4 },
-  heartsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 2 },
-  trioRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   pairRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  miniCard: {
-    position: 'relative',
-    width: 26,
-    height: 38,
-    borderRadius: 5.5,
-    backgroundColor: '#F9F4E8',
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#CBB594',
-    borderBottomColor: '#AD916D',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-  },
-  miniCardWide: {
-    position: 'relative',
-    width: 38,
-    height: 52,
-    borderRadius: 7,
-    backgroundColor: '#F9F4E8',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#CBB594',
-    borderBottomColor: '#AD916D',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 3,
-  },
-  featureMiniCard: {
-    position: 'relative',
-    width: 58,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: '#F9F4E8',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#CBB594',
-    borderBottomColor: '#AD916D',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 10,
-  },
-  featureMiniCardWide: {
-    width: 82,
-    height: 76,
-    borderRadius: 10,
-    paddingBottom: 14,
-  },
-  miniCardStack: { alignItems: 'center', justifyContent: 'center', gap: 1 },
-  miniCardNum: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.inkMuted, marginTop: 1 },
-
-  // Authentic Counter Bar preview (matches ParryIntentBar.tsx)
-  counterMiniBar: {
-    position: 'relative',
-    width: 86,
-    height: 28,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.crimson,
-    borderBottomColor: PAPER.crimsonDark,
-    backgroundColor: '#FAE2DF',
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  counterMiniBarWide: {
-    width: 240,
-    height: 36,
-    borderRadius: 10,
-  },
-  counterMiniFill: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: '62%',
-    backgroundColor: '#E89B96',
-  },
-  counterMiniPerfectZone: {
-    position: 'absolute',
-    right: '8%',
-    top: 0,
-    bottom: 0,
-    width: '28%',
-    backgroundColor: 'rgba(250, 204, 21, 0.85)',
-    borderLeftWidth: 1.5,
-    borderRightWidth: 1.5,
-    borderColor: '#B45309',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  counterMiniStar: { fontSize: 9, fontWeight: '900', color: '#78350F' },
-  counterMiniStitch: {
-    position: 'absolute',
-    top: 2,
-    bottom: 2,
-    left: 2.5,
-    right: 2.5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(153, 41, 37, 0.42)',
-  },
-  counterMiniContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    paddingHorizontal: 4,
-    zIndex: 3,
-  },
-  counterMiniBarLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#7F1D1D', letterSpacing: 0.2 },
-  counterMiniBarLabelWide: { fontSize: 11 },
-
-  // Authentic Time Bomb card preview
-  bombMiniCard: { borderColor: '#DC2626', borderBottomColor: '#991B1B' },
-  bombCornerBadge: {
-    position: 'absolute',
-    bottom: -4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2.5,
-    backgroundColor: '#DC2626',
-    borderRadius: 999,
-    borderWidth: 1.25,
-    borderColor: '#7F1D1D',
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-  },
-  bombCornerText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-  bombCornerTextWide: { fontSize: 11.5 },
-
-  // Authentic Hints button + glowing hinted card
-  miniHintBtn: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2.5,
-    minWidth: 38,
-    height: 30,
-    paddingHorizontal: 7,
-    borderRadius: 8,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#8B6210',
-  },
-  miniHintBtnWide: { minWidth: 54, height: 38, gap: 4, paddingHorizontal: 10 },
-  miniHintStitch: {
-    position: 'absolute',
-    top: 2,
-    bottom: 2,
-    left: 2,
-    right: 2,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.45)',
-  },
-  miniHintCount: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
-  miniHintCountWide: { fontSize: 14 },
-  hintedMiniCard: {
-    backgroundColor: '#FBE588',
-    borderColor: '#DFBF58',
-    borderBottomColor: '#C8A444',
-  },
-  hintGlowSpark: { position: 'absolute', top: -4, right: -4 },
-
-  // Authentic Snare card -> arrow -> safe defuse card
-  snareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
-  snaredMiniCard: { backgroundColor: '#FEF3C7', borderColor: '#B45309', borderBottomColor: '#92400E' },
-  snareCornerArrow: { position: 'absolute', bottom: 1, right: 1 },
-  safeDefuseMiniCard: { backgroundColor: '#ECFDF5', borderColor: '#0F766E', borderBottomColor: '#115E59', gap: 1 },
-  safeDefuseBonus: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#0F766E' },
-
-  // Authentic Face-Down card (matches Card.tsx styles.faceDownCard)
-  faceDownMiniCard: { backgroundColor: '#5B4533', borderColor: '#3A2B1F', borderBottomColor: '#2B1F15', padding: 3 },
-  faceDownMiniInner: {
-    flex: 1,
-    width: '100%',
-    borderRadius: 3,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(251, 246, 234, 0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  faceDownMiniQ: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', color: PAPER.cream },
-  faceDownMiniQWide: { fontSize: 22 },
-
-  // Authentic Armored triple-hit card
-  armorMiniCard: { borderColor: '#2563EB', borderBottomColor: '#1E3A8A', paddingTop: 2, gap: 1 },
-  armorPipsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
-  armorPipHeart: { fontSize: 9.5, lineHeight: 11, fontWeight: '900', color: '#DC2626' },
-  armorShieldTag: {
-    position: 'absolute',
-    bottom: -4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: '#1E3A8A',
-    borderRadius: 999,
-    paddingHorizontal: 5.5,
-    paddingVertical: 1.5,
-  },
-  armorShieldTagText: { fontFamily: DISPLAY_FONT, fontSize: 8, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
-
-  // Power / Holo / Gold cards
-  powerMiniCard: { width: 32, height: 40, backgroundColor: '#FEF3C7', borderColor: PAPER.goldDark, borderBottomColor: '#92400E', borderWidth: 1.5 },
-  powerMiniLabel: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: '#92400E' },
-  holoMiniCard: { width: 34, height: 40, backgroundColor: '#FAF5FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', borderWidth: 1.5, gap: 1 },
-  holoMiniText: { fontFamily: DISPLAY_FONT, fontSize: 7.5, fontWeight: '900', color: '#5B21B6', letterSpacing: 0.3 },
-  goldMiniCard: { borderColor: PAPER.goldDark, borderBottomColor: '#92400E', paddingBottom: 0, paddingTop: 10 },
-  goldCoinCorner: {
-    position: 'absolute',
-    top: -4,
-    left: -4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    backgroundColor: '#FFD54A',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#92400E',
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-  },
-  goldCoinCornerText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#451A03' },
-
-  // Belt / Evolution / Dud / Overshield / Purity / Waves / Double / Vanish / Heal / Shuffle / Tentacle
   beltSlotRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   beltMiniSlot: {
     width: 24,
@@ -1215,37 +1135,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  beltMiniSlotWide: { width: 34, height: 34, borderRadius: 8 },
   beltMiniSlotJammed: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  evoGlowTile: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#FFFBEB',
-    borderWidth: 2,
-    borderColor: '#D97706',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  evoGlowTileWide: { width: 48, height: 48, borderRadius: 12 },
-  dudMiniCard: { backgroundColor: '#E8E1D3', borderColor: '#A89B86', borderBottomColor: '#8C7F6C', opacity: 0.85 },
-  overshieldBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#DBEAFE',
-    borderWidth: 1.5,
-    borderColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  purityRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4 },
-  purityStep: { width: 20, borderRadius: 5, alignItems: 'center', justifyContent: 'center', borderWidth: 1.2 },
-  purityStep1: { height: 20, backgroundColor: '#F9F4E8', borderColor: '#A89B86' },
-  purityStep2: { height: 27, backgroundColor: '#CCFBF1', borderColor: '#0F766E' },
-  purityStep3: { height: 34, backgroundColor: PAPER.gold, borderColor: '#B45309' },
-  purityStepText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.ink },
-  purityStepTextGold: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#78350F' },
   wavesRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   wavePip: {
     width: 22,
@@ -1258,7 +1148,7 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   wavePipBoss: { backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
-  wavePipText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.ink },
+  wavePipText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
   wavePipTextBoss: { color: '#FFFFFF' },
   doubleChipGold: {
     flexDirection: 'row',
@@ -1284,8 +1174,6 @@ const st = StyleSheet.create({
     paddingVertical: 3,
   },
   doubleChipRedText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
-  vanishMiniCard: { backgroundColor: 'transparent', borderStyle: 'dashed', borderColor: '#DC2626', borderBottomWidth: 1.25 },
-  vanishMark: { fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', color: '#DC2626' },
   miniHpBar: {
     width: 78,
     height: 16,
@@ -1298,32 +1186,9 @@ const st = StyleSheet.create({
   },
   miniHpFill: { width: '58%', height: '100%', backgroundColor: '#EF4444' },
   miniHpHealGain: { width: '20%', height: '100%', backgroundColor: '#10B981' },
-  shuffleWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  miniCardTiny: {
-    width: 18,
-    height: 26,
-    borderRadius: 4,
-    backgroundColor: '#F9F4E8',
-    borderWidth: 1.25,
-    borderColor: '#93C5FD',
-  },
-  tentacleSlot: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-    backgroundColor: '#EDE9FE',
-    borderWidth: 1.5,
-    borderColor: '#7C3AED',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // Stage pills
   stagePillCrimson: { backgroundColor: '#B91C1C', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
   stagePillDark: { backgroundColor: '#3E2F23', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
-  stagePillPurple: { backgroundColor: '#6D28D9', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
   stagePillMint: { backgroundColor: '#0F766E', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
-  stagePillSky: { backgroundColor: '#1E4A7A', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
   stagePillGold: {
     backgroundColor: PAPER.gold,
     borderRadius: 999,
@@ -1332,21 +1197,10 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
-  stagePillRose: {
-    backgroundColor: '#FFF1F2',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#FDA4AF',
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-  },
-  stagePillRoseText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#9F1239', letterSpacing: 0.3 },
-  stagePillLightText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
-  stagePillInkText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
+  stagePillLightText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
+  stagePillInkText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   bigMetricNumber: { fontFamily: DISPLAY_FONT, fontSize: 26, fontWeight: '900', color: '#1B6640', lineHeight: 28, fontVariant: ['tabular-nums'] },
-  bigMetricSub: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: '#276A47' },
-
-  // Right text column
+  bigMetricSub: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#276A47' },
   textCol: { flex: 1, minWidth: 0, gap: 4 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   newPill: {
@@ -1358,11 +1212,11 @@ const st = StyleSheet.create({
     paddingVertical: 1.5,
     flexShrink: 0,
   },
-  newPillText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
-  headline: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink },
+  newPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
+  headline: { flex: 1, flexShrink: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink },
   sentence: { fontFamily: BODY_FONT, fontWeight: '700', color: PAPER.inkMuted },
   actionsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 2 },
-  moreLink: { paddingVertical: 2 },
+  moreLink: { paddingVertical: 2, flexShrink: 0 },
   moreLinkText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal },
 });
 
