@@ -647,28 +647,25 @@ describe('Top 100 Camp / Map / Modals Verification Suite', () => {
       expect(view.getByTestId('defeat-hidden-purse')).toBeTruthy();
     });
 
-    it('LevelPreview passes lossStreak to assistStepsFor(level, lossStreak)', () => {
-      const spy = jest.spyOn(coachMod, 'assistStepsFor');
-      try {
-        const lvl31 = getLevel('3-1');
-        const save: AdventureSave = { ...createSaveBefore('3-1'), consecutiveLosses: { '3-1': 4 } };
-        render(
-          wrap(
-            <LevelPreview
-              level={lvl31}
-              save={save}
-              onClose={noop}
-              onPlay={noop}
-              onSelectFighter={noop}
-              onSelectCharm={noop}
-              onShowMechanic={noop}
-            />
-          )
-        );
-        expect(spy).toHaveBeenCalledWith(lvl31, 4);
-      } finally {
-        spy.mockRestore();
-      }
+    it('LevelPreview keeps World 3+ stuck-nudge off after auto-assist removal', () => {
+      const lvl31 = getLevel('3-1');
+      const save: AdventureSave = { ...createSaveBefore('3-1'), consecutiveLosses: { '3-1': 4 } };
+      const view = render(
+        wrap(
+          <LevelPreview
+            level={lvl31}
+            save={save}
+            onClose={noop}
+            onPlay={noop}
+            onSelectFighter={noop}
+            onSelectCharm={noop}
+            onShowMechanic={noop}
+          />
+        )
+      );
+      expect(coachMod.assistStepsFor(lvl31, 4)).toEqual([]);
+      expect(view.queryByTestId('preview-stuck-nudge')).toBeNull();
+      view.unmount();
     });
 
     it('Camp Workshop displays additive whole-unit tuning (zero fake ×1.1/×1.2/×1.35 multipliers on fieldSize)', () => {

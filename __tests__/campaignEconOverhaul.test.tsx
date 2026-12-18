@@ -138,16 +138,17 @@ describe('Campaign Economy, Mercy, Weapons, Bounties, Challenges & Polish Overha
     expect(STORY_ENDING_BEATS[2].body).toMatch(/other World 5 Supreme Overlords/i);
   });
 
-  it('#24 wires LOSS_STREAK_ASSIST_STEPS into coach.ts assistStepsFor, assistCapFor, and computeLiveGuidance on World 3–5', () => {
+  it('#24 keeps auto-assist completely removed after 1-4 (including World 3–5 even after >=3 consecutive losses)', () => {
     const lvl42 = getLevel('4-2');
+    expect(LOSS_STREAK_ASSIST_STEPS).toEqual([]);
     expect(assistStepsFor(lvl42, 0)).toEqual([]);
     expect(assistCapFor(lvl42, 0)).toBe(0);
-    expect(assistStepsFor(lvl42, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual(LOSS_STREAK_ASSIST_STEPS);
-    expect(assistCapFor(lvl42, STUCK_NUDGE_LOSS_THRESHOLD)).toBeNull();
-    expect(assistCardsFor(lvl42, 25_000, STUCK_NUDGE_LOSS_THRESHOLD)).toBe(1);
+    expect(assistStepsFor(lvl42, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual([]);
+    expect(assistCapFor(lvl42, STUCK_NUDGE_LOSS_THRESHOLD)).toBe(0);
+    expect(assistCardsFor(lvl42, 25_000, STUCK_NUDGE_LOSS_THRESHOLD)).toBe(0);
 
     const run = { ...createRun(lvl42, createMaxedSave(), { seed: 11 }), elapsedMs: 30_000, lastMatchAtMs: 0 };
-    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: STUCK_NUDGE_LOSS_THRESHOLD })?.kind).toBe('rescue');
+    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: STUCK_NUDGE_LOSS_THRESHOLD })).toBeNull();
   });
 
   it('#25 lets Friendly Tailwind 0★ clears unlock Worlds 2–5 without hard-locking behind World Star Gates', () => {

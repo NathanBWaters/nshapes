@@ -122,6 +122,8 @@ export interface UseCombatSpotlightsParams {
   swapFirstTriggerSeen?: boolean;
   /** Callback invoked when `combat_swap_triggered` opens so the caller persists `COACH_KEYS.swapFirstTrigger`. */
   onSwapFirstTriggerShown?: () => void;
+  /** Quiet duration since last match (ms) — triggers interactive Hint spotlight at 10s on Hints debut (`2-3`). */
+  quietMs?: number;
 }
 
 export function useCombatSpotlights({
@@ -129,7 +131,7 @@ export function useCombatSpotlights({
   opening, fxBusy, blockedByModal, evolutionCutInActive = false, evoCutInShown = false, suppressEvoIgnitedSpotlight = false,
   showPassivesHud, showDamageHud = false, canInspectScoreBar = false,
   sacrificeUnlocked = false, showInactivityBar = false,
-  swappedTriggerWeaponId = null, swapFirstTriggerSeen = false, onSwapFirstTriggerShown,
+  swappedTriggerWeaponId = null, swapFirstTriggerSeen = false, onSwapFirstTriggerShown, quietMs = 0,
 }: UseCombatSpotlightsParams) {
   const spotlight = useSpotlightOptional();
   const setSpeaker = spotlight?.setSpeaker;
@@ -285,8 +287,15 @@ export function useCombatSpotlights({
       Boolean(suppressEvoIgnitedSpotlight) ||
       Boolean(evolvedWeaponId && paceRef.current.cutInPlayed.has(evolvedWeaponId));
     const tut = run.openingTutorial;
+    const isHintsDebutStage = !isSpire && (level.id === '2-3' || level.introduces === 'hints');
+    const hintDebutQuietDue =
+      isHintsDebutStage &&
+      run.features.has('hints') &&
+      run.stats.hints > 0 &&
+      quietMs >= 10_000 &&
+      !seen('combat_hints');
     // Never chain multiple blocking urgent tours back-to-back on the same match/windup beat.
-    const canFireUrgent = isCoop || run.matches > paceRef.current.lastUrgentMatch;
+    const canFireUrgent = isCoop || run.matches > paceRef.current.lastUrgentMatch || hintDebutQuietDue;
     if (canFireUrgent && tryFire([
       run.parry?.phase === 'windup' && (!seen('combat_counter_bar') ? 'combat_counter_bar' : run.parry.spec.counter.kind !== 'any' && 'combat_counter_specific'),
       evolvedWeaponId && !evolutionCutInActive && !skipEvo && 'combat_evolution_ignited',
@@ -296,6 +305,7 @@ export function useCombatSpotlights({
       swappedTriggerWeaponId && !swapFirstTriggerSeen && 'combat_swap_triggered',
       slots.hazard >= 0 && slots.hazardKind && hazardTourIdForKind(slots.hazardKind),
       showInactivityBar && 'combat_inactivity_bar',
+      hintDebutQuietDue && 'combat_hints',
       isFirstLevel && run.matches >= 1 && 'combat_first_battle',
       tut?.phase === 'weapon' && tut.weaponGiven && !tut.firstBlastLanded && run.weapons.length > 0 && 'combat_weapon_belt',
       tut?.phase === 'weapon' && tut.firstBlastLanded && showDamageHud && Boolean(run.lastSetIgnition) && 'combat_score_equation',
@@ -316,10 +326,10 @@ export function useCombatSpotlights({
       !isSpireFirstFloor && passiveIds.length > 0 && 'combat_passives_hud',
     ], true);
   }, [
-    canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, suppressEvoIgnitedSpotlight, isSpire, isFirstLevel, level.id,
+    canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, suppressEvoIgnitedSpotlight, isSpire, isFirstLevel, level.id, level.introduces,
     run.fighter, run.matches, run.parry, run.surge?.active, run.hearts, run.weapons, run.features,
     run.stats.hints, run.lastSetIgnition, run.openingTutorial, showDamageHud, canInspectScoreBar,
-    sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, swappedTriggerWeaponId, swapFirstTriggerSeen, onSwapFirstTriggerShown,
+    sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, swappedTriggerWeaponId, swapFirstTriggerSeen, onSwapFirstTriggerShown, quietMs,
     slots, specialSlotIdx, specialPick, passiveIds.length,
   ]);
 

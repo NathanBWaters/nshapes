@@ -1,13 +1,12 @@
 /**
- * Difficulty Relief ("Friendly Tailwind"), World 3–5 Loss-Streak Stuck Nudge,
- * Pre-1-3 Hidden Purse & Retreat Coin Retention.
+ * Difficulty Relief ("Friendly Tailwind"), Pre-1-3 Hidden Purse & Retreat Coin Retention.
+ * Note: Auto-assist is completely removed after 1-4 (including World 3+ — no loss-streak auto-assist).
  *
  * Pure data & helper functions consumed by progress.ts, save.ts, LevelPreview.tsx,
  * AdventureMode.tsx, AdventureRun.tsx, coach.ts, fightEvent.ts, and engine/run.ts.
  */
 import type { AdventureSave, LevelDef, RunReliefOptions } from '../types';
 import { EXTRA_TRAIT_HP_SCALE } from '../engine/dimensions';
-import { worldNumber } from './biomes';
 import { composeChallengeModifiers, levelChallengesOf } from './levelChallenges';
 
 export type { RunReliefOptions };
@@ -24,18 +23,20 @@ export const TAILWIND_STAR_CAP: 0 | 1 | 3 = 0;
 /** Consecutive defeats on a level before Friendly Tailwind becomes available. */
 export const TAILWIND_LOSS_THRESHOLD = 2;
 
-/** Consecutive defeats on a World 3–5 level before the gentle 25s stuck-nudge activates. */
+/** Retired: auto-assist is completely removed after 1-4 (never returns in World 3+). */
 export const STUCK_NUDGE_LOSS_THRESHOLD = 3;
 
-/** Seconds without a Set before World 3–5 3-loss stuck-nudge highlights a single card. */
-export const LOSS_STREAK_ASSIST_STEPS: readonly number[] = [25];
+/** Retired: empty so World 3+ never re-enables automatic card-highlighting assists. */
+export const LOSS_STREAK_ASSIST_STEPS: readonly number[] = [];
 
 /** Friendly Tailwind combat modifiers applied when toggled ON. */
 export const FRIENDLY_TAILWIND = {
   extraHearts: 2,
-  /** +20% clock / move budget */
-  timerScale: 1.2,
-  moveScale: 1.2,
+  /** +35% clock / move budget */
+  timerScale: 1.35,
+  moveScale: 1.35,
+  /** -25% enemy HP */
+  foeHpScale: 0.75,
   /** +25% slower Parry wind-ups */
   parryWindupScale: 1.25,
   starCap: TAILWIND_STAR_CAP,
@@ -82,16 +83,13 @@ export const isTailwindOffered = (
   consecutiveLossesFor(save, level.id) >= TAILWIND_LOSS_THRESHOLD;
 
 /**
- * True when World 3–5 3-loss stuck-nudge (`LOSS_STREAK_ASSIST_STEPS = [25]`) should help
- * highlight a single card after 25 quiet seconds without spoiling the whole Set.
+ * Retired: automatic stuck-nudge assists do not return after 1-4 (including World 3–5).
+ * Kept exported for backwards compatibility with callers; always returns `false`.
  */
 export const shouldEnableLossStreakNudge = (
-  level: LevelDef,
-  save: Pick<AdventureSave, 'consecutiveLosses'>
-): boolean =>
-  !level.rules.sandbox &&
-  worldNumber(level.biome) >= 3 &&
-  consecutiveLossesFor(save, level.id) >= STUCK_NUDGE_LOSS_THRESHOLD;
+  _level: LevelDef,
+  _save: Pick<AdventureSave, 'consecutiveLosses'>
+): boolean => false;
 
 /**
  * Resolve the effective `RunReliefOptions` bundle for a level attempt.
@@ -113,7 +111,7 @@ export const resolveRunReliefOptions = (
       extraHearts: FRIENDLY_TAILWIND.extraHearts,
       timerScale: FRIENDLY_TAILWIND.timerScale,
       parryWindupScale: FRIENDLY_TAILWIND.parryWindupScale,
-      foeHpScale: 1,
+      foeHpScale: FRIENDLY_TAILWIND.foeHpScale,
       coinMultiplier: 1,
       starCap: FRIENDLY_TAILWIND.starCap,
       activeChallengeIds: [],

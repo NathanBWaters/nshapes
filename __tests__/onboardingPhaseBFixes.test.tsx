@@ -90,7 +90,7 @@ describe('Phase-B Onboarding: DefeatOverlay pre-1-3 gates & conditional copy', (
     for (const id of ['defeat-camp', 'defeat-map', 'defeat-quick-action']) expect(view.queryByTestId(id)).toBeNull();
     expect(view.getByTestId('defeat-hidden-purse')).toBeTruthy();
     expect(text).toContain('+2 Hearts');
-    expect(text).toContain('+20% extra matches');
+    expect(text).toContain('+35% extra matches');
     expect(text).not.toMatch(/extra time|slower enemy attacks/i);
     view.unmount();
 

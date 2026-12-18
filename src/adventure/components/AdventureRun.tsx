@@ -245,7 +245,7 @@ interface Props {
   chrome?: FightChromeOptions;
   onDefeatRecorded?: (run: RunState, tape: FightTape) => RecordedDefeat;
   onShowDefeatBreakdown?: (run: RunState, recorded: RecordedDefeat) => void;
-  onDefeatRetryStart?: () => { save: AdventureSave; relief: RunReliefOptions };
+  onDefeatRetryStart?: (opts?: { tailwindActive?: boolean }) => { save: AdventureSave; relief: RunReliefOptions };
   onDefeatCamp?: (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => void;
   onDefeatMap?: () => void;
   onToggleTailwind?: (active: boolean) => void;
@@ -288,6 +288,16 @@ const BOARD_CUE_LABELS: Record<'board_wipe' | 'slot_empower' | 'shading_on' | 's
   shading_on: 'SHADING ON!',
   shading_quenched: 'SHADING QUENCHED!',
 };
+
+const SNARE_TAP_GUARD_TEXT = "Don't tap the web! Match the green card it points to!";
+const SNARE_TAP_GUARD_MS = 3200;
+const SNARE_TAP_GUARD_COACH_KEY = 'snare_tap_guard_first';
+
+type GameBoardWithSnareProps = React.ComponentProps<typeof GameBoard> & {
+  onSnareTapWarning?: (card: Card, safeTarget: Card | null) => void;
+  showBombDefuseHint?: boolean;
+};
+const GameBoardWithSnare = GameBoard as React.ComponentType<GameBoardWithSnareProps>;
 
 const clearTimerRef = (ref: React.MutableRefObject<ReturnType<typeof setTimeout> | null>) => {
   if (ref.current) {
@@ -417,6 +427,10 @@ const AdventureRun: React.FC<Props> = ({
   const swapArmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [guardHintToast, setGuardHintToast] = useState<string | null>(null);
   const guardHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [snareWarningToast, setSnareWarningToast] = useState<string | null>(null);
+  const snareWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSnareWarnAtRef = useRef(0);
+  const [invalidDuringDrought, setInvalidDuringDrought] = useState(false);
   const { openEvoExplainer, registerFightContext } = useEvoCounterExplainer();
   const [showInspectGuardTip, setShowInspectGuardTip] = useState(false);
   const [evolutionHint, setEvolutionHint] = useState(false);
@@ -678,6 +692,7 @@ const AdventureRun: React.FC<Props> = ({
     clearTimerRef(defeatStrikeTimerRef);
     clearTimerRef(swapArmTimerRef);
     clearTimerRef(guardHintTimerRef);
+    clearTimerRef(snareWarningTimerRef);
   }, []);
 
   useEffect(() => () => {
@@ -799,6 +814,13 @@ const AdventureRun: React.FC<Props> = ({
   const waveFoeDef = effectiveLevel.foes[run.wave];
   const hasTickingFoe = Boolean(waveFoeDef?.enemy || waveFoeDef?.hydraPhase !== undefined);
   const hasPendingIdleRule = liveRulesBundle(run).idleRules.some(kr => !run.ruleState[kr.key]?.fired);
+  const hasHintsDroughtWatch = Boolean(
+    run.features.has('hints') &&
+      run.stats.hints > 0 &&
+      !practice &&
+      !isReplayClean &&
+      quietMs < 16_000
+  );
   const needsSlowTick =
     run.timeLeft !== null ||
     run.parry !== null ||
@@ -806,6 +828,7 @@ const AdventureRun: React.FC<Props> = ({
     hasTickingFoe ||
     hasPendingAssist ||
     hasPendingIdleRule ||
+    hasHintsDroughtWatch ||
     Boolean(challengeRival && challengeRival.paceTrace.length >= 2 && !practice);
   const tickIntervalMs: number | null = needsFastTick ? TICK_MS : needsSlowTick ? 1000 : null;
 
@@ -1050,6 +1073,8 @@ const AdventureRun: React.FC<Props> = ({
     setPendingFirstEvoIntro(null);
     clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
+    clearTimerRef(snareWarningTimerRef); setSnareWarningToast(null);
+    setInvalidDuringDrought(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]);
   }, [ended]);
@@ -1084,8 +1109,8 @@ const AdventureRun: React.FC<Props> = ({
     );
   }, [save.tailwindActive]);
 
-  const handleInstantRetry = useCallback(() => {
-    const refreshed = onDefeatRetryStart?.();
+  const handleInstantRetry = useCallback((opts?: { tailwindActive?: boolean }) => {
+    const refreshed = onDefeatRetryStart?.(opts);
     const nextSave = refreshed?.save ?? save;
     const nextRelief = refreshed?.relief ?? activeRelief;
     const nextSeed = randomSeed();
@@ -1121,6 +1146,8 @@ const AdventureRun: React.FC<Props> = ({
     setPendingFirstEvoIntro(null);
     clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     clearTimerRef(guardHintTimerRef); setGuardHintToast(null);
+    clearTimerRef(snareWarningTimerRef); setSnareWarningToast(null);
+    setInvalidDuringDrought(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
     setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]); setBoardCue(null);
     shownPatternNudgesRef.current.clear();
@@ -1165,6 +1192,8 @@ const AdventureRun: React.FC<Props> = ({
 
   const clearTransientFeedbackForMatch = useCallback(() => {
     setMistakeNote(null); setMistakeCards(null); setEventBannerNote(null);
+    setInvalidDuringDrought(false);
+    clearTimerRef(snareWarningTimerRef); setSnareWarningToast(null);
     clearTimerRef(swapArmTimerRef); setSwapArmed(false);
     if (assistShownThisMatchRef.current) { assistShownThisMatchRef.current = false; setAssistsUsed(c => c + 1); }
     if (runRef.current.surge?.active) markSurgeGuidedProgress();
@@ -1253,6 +1282,13 @@ const AdventureRun: React.FC<Props> = ({
     }
     triggerMistake({ isInvalidSet: true });
     triggerEnemyReaction('taunt');
+    if (
+      nextRun.features.has('hints') &&
+      nextRun.stats.hints > 0 &&
+      nextRun.elapsedMs - nextRun.lastMatchAtMs >= 10_000
+    ) {
+      setInvalidDuringDrought(true);
+    }
     setMistakeNote(explainInvalidPick(cards, nextRun.attributes, nextRun.fighter, getColorblindMode()));
     setMistakeCards(cards);
     setLastSet(null);
@@ -1298,6 +1334,7 @@ const AdventureRun: React.FC<Props> = ({
       return;
     }
     triggerHint();
+    setInvalidDuringDrought(false);
     void triggerHaptic?.('light');
     dispatch({ type: 'USE_HINT' });
     band.cue('hint');
@@ -1489,6 +1526,7 @@ const AdventureRun: React.FC<Props> = ({
     swappedTriggerWeaponId,
     swapFirstTriggerSeen: seenCoach.current.has(COACH_KEYS.swapFirstTrigger),
     onSwapFirstTriggerShown: handleSwapFirstTriggerShown,
+    quietMs,
   });
 
   useEffect(() => {
@@ -2005,10 +2043,34 @@ const AdventureRun: React.FC<Props> = ({
     setBoardSelectedCount(prev => ((prev > 0 ? 1 : 0) === next ? prev : next));
     setSelectedCount(next);
   }, [setSelectedCount]);
+  const handleSnareTapWarning = useCallback((_card: Card, _safeTarget: Card | null) => {
+    const now = Date.now();
+    if (now - lastSnareWarnAtRef.current < 150) return;
+    lastSnareWarnAtRef.current = now;
+    const isSnareIntro = effectiveLevel.id === '2-5' || effectiveLevel.introduces === 'snares';
+    if (!isSnareIntro && seenCoach.current.has(SNARE_TAP_GUARD_COACH_KEY)) return;
+    if (!seenCoach.current.has(SNARE_TAP_GUARD_COACH_KEY)) {
+      seenCoach.current.add(SNARE_TAP_GUARD_COACH_KEY);
+      onCoachMarkSeen(SNARE_TAP_GUARD_COACH_KEY);
+    }
+    void selectionHaptic?.();
+    setSnareWarningToast(SNARE_TAP_GUARD_TEXT);
+    clearTimerRef(snareWarningTimerRef);
+    snareWarningTimerRef.current = setTimeout(() => {
+      snareWarningTimerRef.current = null;
+      setSnareWarningToast(null);
+    }, SNARE_TAP_GUARD_MS);
+  }, [effectiveLevel.id, effectiveLevel.introduces, onCoachMarkSeen]);
+
   const handleSelectedCards = useCallback((cards: Card[]) => {
+    const prevIds = new Set(boardSelectedCardsRef.current.map(c => c.id));
     boardSelectedCardsRef.current = cards;
     if (needsSelectionDetailsRef.current) setBoardSelectedCards(cards);
-  }, []);
+    if (cards.length >= 1 && cards.length <= 2) {
+      const newlyPickedSnare = cards.find(c => Boolean(c.snare) && !prevIds.has(c.id));
+      if (newlyPickedSnare) handleSnareTapWarning(newlyPickedSnare, null);
+    }
+  }, [handleSnareTapWarning]);
   const handleStageLayout = useCallback((e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     const { width, height } = e.nativeEvent.layout;
     setStage(prev => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
@@ -2164,6 +2226,14 @@ const AdventureRun: React.FC<Props> = ({
             <HintButton
               testID="run-hint" cooldownTestID="run-hint-cooldown" hints={run.stats.hints} disabled={!canUseHint}
               cooldownMs={hintCooldownMs} cooldownTotalMs={HINT_COOLDOWN_MS} variant="adventure" animated={effects}
+              droughtCallout={Boolean(
+                playing &&
+                !ended &&
+                !practice &&
+                canUseHint &&
+                run.stats.hints > 0 &&
+                (quietMs >= 15_000 || (invalidDuringDrought && quietMs >= 10_000))
+              )}
               hitSlop={hitSlopFor(44, 30, portraitDock)} onPress={() => canUseHint && setHintTrigger(t => t + 1)}
             />
           </Anchor>
@@ -2749,10 +2819,12 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             )}
             <CardBoardProvider overlay={cardBoardOverlay} clockMs={gambleClockMs}>
-              <GameBoard
+              <GameBoardWithSnare
                 key={attemptKey} cards={run.board} columns={boardColumns} connections={run.connections} onMatch={handleMatch} onContrabandMatch={handleContrabandMatch}
                 canForgeNearMiss={run.passives.includes('counterfeit_stamp') && run.passive.stampReady} allowSelectClogged={canSacrifice}
-                allowLockedCurseMatch={allowLockedCurseMatch} onInvalidSelection={handleInvalid} playerStats={boardPlayerStats} skipEchoRoll
+                allowLockedCurseMatch={allowLockedCurseMatch} onInvalidSelection={handleInvalid} onSnareTapWarning={handleSnareTapWarning}
+                showBombDefuseHint={(effectiveLevel.id === '2-4' || effectiveLevel.introduces === 'time_bombs') && run.trapsDefused === 0}
+                playerStats={boardPlayerStats} skipEchoRoll
                 bounty={run.gear.bounty} weapons={run.weapons} procAccum={run.procAccum}
                 isPlayerTurn={run.status === 'playing' && !run.caged && !coopSession?.state.localMovesExhausted && !halted && !fx.cutIn}
                 activeAttributes={run.attributes} onUseHint={handleUseHint} triggerHint={hintTrigger} manualHintCardIds={run.manualHintCardIds}
@@ -2774,6 +2846,12 @@ const AdventureRun: React.FC<Props> = ({
                 reduced={reducedMotion}
                 turtleSpot={turtleSpotOverlay}
               />
+            )}
+            {snareWarningToast && !ended && (
+              <View testID="hud-snare-warning-toast" pointerEvents="none" accessibilityLiveRegion="assertive" style={st.snareWarningToast}>
+                <Icon name="lorc/wolf-trap" size={14} color="#FFFDF7" noShadow />
+                <Text style={[st.snareWarningToastText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>{snareWarningToast}</Text>
+              </View>
             )}
             {guardHintToast && !ended && (
               <View testID="hud-guard-hint-toast" pointerEvents="none" accessibilityLiveRegion="polite" style={st.guardHintToast}>
@@ -2896,6 +2974,13 @@ const AdventureRun: React.FC<Props> = ({
               return;
             }
             handleInstantRetry();
+          }}
+          onRetryWithTailwind={() => {
+            if (isCoop) {
+              if (coopSession?.state.isHost !== false) { onToggleTailwind?.(true); const cur = defeatOverlay; setDefeatOverlay(null); onRestart(cur.run, recordingOf()); }
+              return;
+            }
+            handleInstantRetry({ tailwindActive: true });
           }}
           onFullBreakdown={() => { const cur = defeatOverlay; setDefeatOverlay(null); onShowDefeatBreakdown?.(cur.run, cur.recorded); }}
           onCamp={tab => { setDefeatOverlay(null); onDefeatCamp?.(tab); }}
@@ -3324,6 +3409,8 @@ const st = StyleSheet.create({
   replayDmgText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
   guardHintToast: { position: 'absolute', top: 6, alignSelf: 'center', maxWidth: '94%', zIndex: 70, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#FAF0CA', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldDark, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, ...PAPER_SHADOW.md },
   guardHintToastText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5C3A06' },
+  snareWarningToast: { position: 'absolute', top: 8, alignSelf: 'center', maxWidth: '94%', zIndex: 74, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#991B1B', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#FCA5A5', borderRadius: 12, paddingHorizontal: 11, paddingVertical: 6, ...PAPER_SHADOW.md },
+  snareWarningToastText: { flexShrink: 1, fontSize: 11.5, fontWeight: '900', color: '#FFFDF7' },
   coopMovesBanner: { position: 'absolute', top: 12, alignSelf: 'center', maxWidth: '92%', zIndex: 62, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PAPER.cream, borderWidth: 2, borderColor: PAPER.teal, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 7, ...PAPER_SHADOW.md },
   coopMovesBannerText: { fontWeight: '900', color: PAPER.tealDark, flexShrink: 1 },
 });

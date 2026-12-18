@@ -153,6 +153,6 @@ export const ASSIST_RULES = {
   twoTraits: [10, 16, 22],
   /** World 1 on three features (no automatic stuck-hints after 1-4) */
   threeTraits: [] as readonly number[],
-  /** World 2 (no automatic stuck-hints after 1-4; manual hints arrive at 2-4) */
+  /** World 2+ (no automatic stuck-hints after 1-4; manual hints arrive at 2-3) */
   secondWorld: [] as readonly number[],
 } as const;

@@ -90,18 +90,19 @@ describe('Seam B: Relief coin settlement & World 3–5 3-loss coach stuck nudge'
     expect(settled.coinsBanked).toBe(afterMatch.coins);
   });
 
-  it('coach.ts activates the gentle 25s stuck-nudge on World 3–5 at >=3 losses, stays quiet at <3 losses, and caps 1-4 assists at 2', () => {
+  it('coach.ts completely removes auto-assist after 1-4 (including World 3–5 at >=3 losses) and caps 1-4 assists at 2', () => {
     const lvl32 = getLevel('3-2');
+    expect(LOSS_STREAK_ASSIST_STEPS).toEqual([]);
     expect(assistStepsFor(lvl32, 0)).toEqual([]);
     expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD - 1)).toEqual([]);
-    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual(LOSS_STREAK_ASSIST_STEPS);
+    expect(assistStepsFor(lvl32, STUCK_NUDGE_LOSS_THRESHOLD)).toEqual([]);
     expect(assistCardsFor(lvl32, 24000, 3)).toBe(0);
-    expect(assistCardsFor(lvl32, 25000, 3)).toBe(1);
+    expect(assistCardsFor(lvl32, 25000, 3)).toBe(0);
 
     let run = createRun(lvl32, createMaxedSave(), { seed: 9 });
     run = { ...run, elapsedMs: 60000, lastMatchAtMs: 0 };
     expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 0 })).toBeNull();
-    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 })?.kind).toBe('rescue');
+    expect(computeLiveGuidance(run, { seenIntro: true, consecutiveLosses: 3 })).toBeNull();
 
     // On 1-4, stuck rescue still fires up to 2 times and stops once assistsUsed reaches 2
     const lvl14 = getLevel('1-4');

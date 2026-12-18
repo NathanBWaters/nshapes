@@ -175,8 +175,8 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse & Retreat
     expect(BIOMES.map(b => b.starGate)).toEqual([0, 8, 25, 58, 105]);
   });
 
-  it('tracks consecutive losses, offers Friendly Tailwind at >=2 losses, clears Main Objective with 0 Optional Challenge stars, and triggers W3-5 stuck nudge at >=3 losses', () => {
-    expect([TAILWIND_LOSS_THRESHOLD, TAILWIND_STAR_CAP, STUCK_NUDGE_LOSS_THRESHOLD, LOSS_STREAK_ASSIST_STEPS]).toEqual([2, 0, 3, [25]]);
+  it('tracks consecutive losses, offers strengthened Friendly Tailwind at >=2 losses, clears Main Objective with 0 Optional Challenge stars, and keeps World 3-5 auto-assist completely off', () => {
+    expect([TAILWIND_LOSS_THRESHOLD, TAILWIND_STAR_CAP, STUCK_NUDGE_LOSS_THRESHOLD, LOSS_STREAK_ASSIST_STEPS]).toEqual([2, 0, 3, []]);
     const level32 = getLevel('3-2'), level15 = getLevel('1-5');
     let save = createSaveBefore('3-2');
     expect(isTailwindOffered(level32, save)).toBe(false);
@@ -186,11 +186,11 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse & Retreat
     save = applyLevelResult(save, level32, 0, 10).save;
     expect([consecutiveLossesFor(save, '3-2'), isTailwindOffered(level32, save), shouldEnableLossStreakNudge(level32, save)]).toEqual([2, true, false]);
     save = applyLevelResult(save, level32, 0, 10).save;
-    expect([consecutiveLossesFor(save, '3-2'), shouldEnableLossStreakNudge(level32, save), shouldEnableLossStreakNudge(level15, { consecutiveLosses: { '1-5': 4 } })]).toEqual([3, true, false]);
+    expect([consecutiveLossesFor(save, '3-2'), shouldEnableLossStreakNudge(level32, save), shouldEnableLossStreakNudge(level15, { consecutiveLosses: { '1-5': 4 } })]).toEqual([3, false, false]);
 
     save = setTailwindActive(save, true);
     const relief = resolveRunReliefOptions(level32, save);
-    expect([relief.tailwindActive, relief.extraHearts, relief.timerScale, relief.parryWindupScale, relief.starCap]).toEqual([true, FRIENDLY_TAILWIND.extraHearts, FRIENDLY_TAILWIND.timerScale, FRIENDLY_TAILWIND.parryWindupScale, TAILWIND_STAR_CAP]);
+    expect([relief.tailwindActive, relief.extraHearts, relief.timerScale, relief.foeHpScale, relief.parryWindupScale, relief.starCap]).toEqual([true, FRIENDLY_TAILWIND.extraHearts, FRIENDLY_TAILWIND.timerScale, FRIENDLY_TAILWIND.foeHpScale, FRIENDLY_TAILWIND.parryWindupScale, TAILWIND_STAR_CAP]);
     expect([applyTailwindStarCap(3, true), applyTailwindStarCap(3, false)]).toEqual([0, 3]);
 
     const winRes = applyLevelResult(save, level32, 3, 20, undefined, { tailwindActive: true, cleared: true });
@@ -262,7 +262,7 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse & Retreat
     const onToggleTailwind = jest.fn();
     const view = render(wrap(<LevelPreview level={getLevel('3-2')} save={save} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} onToggleTailwind={onToggleTailwind} />));
     expect(view.getByTestId('preview-tailwind-card')).toBeTruthy();
-    expect(view.getByTestId('preview-stuck-nudge')).toBeTruthy();
+    expect(view.queryByTestId('preview-stuck-nudge')).toBeNull();
     expect(view.queryByTestId('preview-cauldron')).toBeNull();
     fireEvent.press(view.getByTestId('preview-tailwind-toggle'));
     expect(onToggleTailwind).toHaveBeenCalledWith(true);
