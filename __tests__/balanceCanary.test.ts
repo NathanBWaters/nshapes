@@ -24,7 +24,7 @@ import {
 } from '@/adventure/balance/tuner';
 
 const CANARY_CHECKPOINTS = ['1-5', '2-6', '3-2', '3-3', '4-6', '5-5'] as const;
-const CANARY_SEEDS = 8;
+const CANARY_SEEDS = 24;
 
 describe('fast campaign balance canary (test:fast CI gate)', () => {
   it('enforces Workshop unlock gating, earned-coin budgets, max weapon slots & progressive evos', () => {

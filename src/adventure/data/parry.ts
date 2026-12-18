@@ -289,28 +289,30 @@ export const FINALE_BOSS_PARRIES: Readonly<Record<FinaleBossSlug, ParrySpec>> = 
   ),
 };
 
-/** Early levels kept completely clean for zero-friction onboarding (`1-5` focuses cleanly on 3-trait Number + Passives). */
-const NO_PARRY_LEVELS = new Set(['1-1', '1-2', '1-3', '1-4', '1-5']);
+/**
+ * Early levels kept completely clean for zero-friction onboarding:
+ *  - `1-1..1-5`: Set basics, Workshop showcase, 3-trait Number
+ *  - `1-6..1-7` & `1-5F`: Pure Rainbow + Weapon Synergy + Big Hits (Timing Counter debuts cleanly at `1-8`!)
+ */
+const NO_PARRY_LEVELS = new Set(['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-5F']);
 
 /** Explicit Adventure Mode level parry profiles across the 5 creature archetypes. */
 const LEVEL_PARRIES: Record<string, { archetype: ParryArchetype; spec: ParrySpec }> = {
-  // World 1 — Timing Counter debuts cleanly on 1-6, culminating in Heavy Slam boss 1-10 (ANY timing)!
-  '1-6': { archetype: 'tactical', spec: tacticalSpec('Prism Dive', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13500, 15500) },
-  '1-7': { archetype: 'tactical', spec: tacticalSpec('Quill Jab', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13000, 15000) },
-  '1-8': { archetype: 'tactical', spec: tacticalSpec('Coin Swipe', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13000, 15000) },
-  '1-9': { archetype: 'swarm', spec: swarmSpec('Bumble Sting', 'lorc/sword-clash', { kind: 'any' }, 9000, 11500, 'glancing') },
+  // World 1 — Gentle non-lethal Timing Counter debuts cleanly on 1-8, culminating in Heavy Slam boss 1-10 (ANY timing)!
+  '1-8': { archetype: 'tactical', spec: tacticalSpec('Coin Swipe', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 17000, 18500) },
+  '1-9': { archetype: 'tactical', spec: tacticalSpec('Trickster Feint', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 16000, 17500) },
   '1-10': { archetype: 'heavy', spec: heavySpec('Colander Slam', 'lorc/shield-reflect', { kind: 'any' }, 20000, 14000, 'heart', 1) },
-  '1-5F': { archetype: 'swarm', spec: swarmSpec('Quick Pounce', 'lorc/sword-clash', { kind: 'any' }, 9000, 11500, 'glancing') },
 
-  // World 2 — Crash-Site Woods (Snooze-Jar Heavy Slam, Shush-Lens/Hoot-Beam Stalker, mid-speed Tactical)
-  '2-1': { archetype: 'heavy', spec: heavySpec('Slow Swipe', 'lorc/sword-clash', { kind: 'any' }, 22000, 12000, 'time', 8) },
-  '2-2': { archetype: 'tactical', spec: tacticalSpec('Ember Leap', 'lorc/fireball', { kind: 'any' }, 'heart') },
-  '2-3': { archetype: 'tactical', spec: tacticalSpec('Laser Lash', 'lorc/cobweb', { kind: 'any' }, 'heart') },
-  '2-4': { archetype: 'stalker', spec: stalkerSpec('Orange Ambush', 'lorc/claw-slashes', { kind: 'color', color: 'red' }, 'heart') },
-  '2-5': { archetype: 'tactical', spec: tacticalSpec('Deck Swipe', 'lorc/sword-clash', { kind: 'shape', shape: 'oval' }, 'heart') },
-  '2-6': { archetype: 'tactical', spec: tacticalSpec('Scrap Hurl', 'lorc/stone-block', { kind: 'exact_same', count: 2 }, 'heart') },
-  '2-7': { archetype: 'stalker', spec: stalkerSpec('Shadow Swoop', 'lorc/moon', { kind: 'color', color: 'purple' }, 'heart') },
-  '2-8': { archetype: 'tactical', spec: tacticalSpec('Trickster Feint', 'lorc/sword-clash', { kind: 'same_number' }, 'heart') },
+  // World 2 — Crash-Site Woods: eased ANY timing on 2-1..2-5 (while Timer, Evos, Hints, Bombs & Snares debut),
+  // then clean Specific Counter debut on trap-free 2-6 Power Up (`ALL CIRCLES`)!
+  '2-1': { archetype: 'heavy', spec: heavySpec('Slow Swipe', 'lorc/sword-clash', { kind: 'any' }, 24000, 13500, 'time', 6) },
+  '2-2': { archetype: 'tactical', spec: tacticalSpec('Ember Leap', 'lorc/fireball', { kind: 'any' }, 'heart', 15000, 16000) },
+  '2-3': { archetype: 'tactical', spec: tacticalSpec('Lens Flash', 'lorc/light-bulb', { kind: 'any' }, 'heart', 15000, 15500) },
+  '2-4': { archetype: 'swarm', spec: swarmSpec('Bumble Sting', 'lorc/time-bomb', { kind: 'any' }, 11500, 13000, 'heart') },
+  '2-5': { archetype: 'tactical', spec: tacticalSpec('Laser Lash', 'lorc/cobweb', { kind: 'any' }, 'heart', 14000, 15000) },
+  '2-6': { archetype: 'tactical', spec: tacticalSpec('Deck Swipe', 'lorc/sword-clash', { kind: 'shape', shape: 'oval' }, 'heart') },
+  '2-7': { archetype: 'tactical', spec: tacticalSpec('Scrap Hurl', 'lorc/stone-block', { kind: 'exact_same', count: 2 }, 'heart') },
+  '2-8': { archetype: 'stalker', spec: stalkerSpec('Shadow Swoop', 'lorc/moon', { kind: 'color', color: 'purple' }, 'heart') },
   '2-9': { archetype: 'tactical', spec: tacticalSpec('Prism Burst', 'lorc/rainbow-star', { kind: 'color', color: 'green' }, 'heart') },
   '2-10': { archetype: 'stalker', spec: stalkerSpec('Plunger Zap', 'lorc/crystal-wand', { kind: 'shape', shape: 'squiggle' }, 'heart') },
   '2-5C': { archetype: 'tactical', spec: tacticalSpec('Chain Tug', 'lorc/linked-rings', { kind: 'any' }, 'heart') },

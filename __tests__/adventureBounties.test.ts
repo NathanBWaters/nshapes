@@ -56,11 +56,11 @@ describe('215-Bounty Progression Web — Catalog & Bijection Integrity', () => {
     }
   });
 
-  it('forms an exact 168/168 bijection across the 1-10 ★1 starter evolution + 167 bounty evolution rewards', () => {
+  it('forms an exact 207/207 bijection across the 1-8 ★1 starter evolution + 206 bounty evolution rewards', () => {
     const unlockedEvos = new Map<string, string>();
-    const bossEvos = starRewards(getLevel('1-10')).map(r => r.evolution).filter((e): e is string => Boolean(e));
-    expect(bossEvos).toContain(STARTER_EVOLUTION_ID);
-    unlockedEvos.set(STARTER_EVOLUTION_ID, '1-10:star1');
+    const starterEvos = starRewards(getLevel('1-8')).map(r => r.evolution).filter((e): e is string => Boolean(e));
+    expect(starterEvos).toContain(STARTER_EVOLUTION_ID);
+    unlockedEvos.set(STARTER_EVOLUTION_ID, '1-8:star1');
 
     let bountyEvoCount = 0;
     for (const b of BOUNTIES) {
@@ -250,11 +250,11 @@ describe('Adventure Weapon Progression & Zero-Premature-Leak Guardrails', () => 
       [['pinata', 'tar-pit', 'chain-gang'], '1-10'],
       [['chrono-shard', 'time-drop', 'temporal-rift', 'echo-chamber', 'war-drum', 'glass-sword', 'crystal-orb', 'thorn-bush'], '2-1'],
       [['catalyst-prism', 'encore-mask'], '2-2'],
-      [['web-weaver', 'connector', 'chain-gang', 'revenge-linker', 'neural-network', 'echo-chamber'], '2-3'],
-      [['crystal-orb', 'seeker-lens', 'fortunes-blessing'], '2-4'],
-      [['wild-card', 'growth-seed', 'catalyst-prism', 'war-drum', 'flint-spark', 'mirror-shard', 'ice-block'], '2-5'],
-      [['flint-spark', 'mirror-shard', 'long-fuse'], '2-6'],
-      [['fog-lantern'], '2-7'],
+      [['crystal-orb', 'seeker-lens', 'fortunes-blessing'], '2-3'],
+      [['web-weaver', 'connector', 'chain-gang', 'revenge-linker', 'neural-network', 'echo-chamber'], '2-5'],
+      [['wild-card', 'growth-seed', 'catalyst-prism', 'war-drum', 'flint-spark', 'mirror-shard', 'ice-block'], '2-6'],
+      [['flint-spark', 'mirror-shard', 'long-fuse'], '2-7'],
+      [['fog-lantern'], '2-8'],
       [['odd-one-out', 'collectors-album'], '2-9'],
       [['rally-horn', 'tar-pit'], '3-3'],
     ];

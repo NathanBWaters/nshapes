@@ -263,8 +263,10 @@ describe('Campaign Economy, Mercy, Weapons, Bounties, Challenges & Polish Overha
     expect(LEVEL_CHALLENGES['2-5C'].some(c => c.modifier?.noPassives)).toBe(false);
     expect(LEVEL_CHALLENGES['3-5P'].some(c => c.modifier?.noPassives)).toBe(false);
     expect(LEVEL_CHALLENGES['2-8B'].some(c => c.modifier?.heartsCap === 1)).toBe(false);
-    const shortFuse = LEVEL_CHALLENGES['1-9'].find(c => c.id === '1-9:short-fuse');
+    const shortFuse = LEVEL_CHALLENGES['2-4'].find(c => c.id === '2-4:short-fuse');
     expect(shortFuse?.modifier?.forcedCounterParry).toEqual({ kind: 'diff_number' });
+    const ascendingGuard = LEVEL_CHALLENGES['1-9'].find(c => c.id === '1-9:ascending-guard');
+    expect(ascendingGuard?.modifier?.forcedCounterParry).toEqual({ kind: 'diff_number' });
   });
 
   it('#84 backs up & restores Wardrobe, Loadout Presets, Battle History, and Keybindings + pre-import undo + surfaces storage errors', () => {

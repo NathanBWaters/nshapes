@@ -53,18 +53,18 @@ const INSETS = {
 const wrap = (node: React.ReactElement) => <SafeAreaProvider initialMetrics={INSETS}>{node}</SafeAreaProvider>;
 
 describe('Complexity-Ordered Friend Rescue Picker', () => {
-  it('orders all 14 rescuable fighters from simplest to most complex, starting with Sly Fox, Emperor Penguin, Corgi', () => {
+  it('orders all 14 rescuable fighters with the 5 beginner-friendly starters first, followed by advanced +/- fighters', () => {
     expect(FIGHTER_COMPLEXITY_ORDER).toEqual([
       'Sly Fox',
       'Emperor Penguin',
       'Corgi',
-      'Cairn Turtle',
       'Panda',
-      'Bandit Raccoon',
-      'Monkey',
       'Axolotl',
+      'Cairn Turtle',
       'Ember Tiger',
+      'Monkey',
       'Plump Pig',
+      'Bandit Raccoon',
       'Sleepy Sloth',
       'Crafty Platypus',
       'Chill Capybara',
@@ -79,7 +79,7 @@ describe('Complexity-Ordered Friend Rescue Picker', () => {
     expect(sorted.map(f => f.name)).toEqual([...FIGHTER_COMPLEXITY_ORDER]);
   });
 
-  it('FriendRescueModal shows ALL locked friends in complexity order and removes rescued friends on subsequent keys', () => {
+  it('World 1 Rescue Keys gate out complex +/- fighters (like Plump Pig), while World 2+ keys show all locked friends with ADVANCED badges', () => {
     const key1 = MAP_KEYS[0];
     const save1 = createSaveBefore('1-5', { leaveKeysReady: true });
     const screen1 = render(
@@ -94,17 +94,19 @@ describe('Complexity-Ordered Friend Rescue Picker', () => {
       )
     );
 
-    // Every locked fighter is selectable in the scrollable picker (no artificial 3-fighter cap)
+    // World 1 Key #1 surfaces ONLY intuitive beginner-friendly starters (no Plump Pig or +/- drawbacks!)
     expect(screen1.getByTestId('rescue-option-Sly Fox')).toBeTruthy();
     expect(screen1.getByTestId('rescue-option-Emperor Penguin')).toBeTruthy();
     expect(screen1.getByTestId('rescue-option-Corgi')).toBeTruthy();
-    expect(screen1.getByTestId('rescue-option-Cairn Turtle')).toBeTruthy();
+    expect(screen1.getByTestId('rescue-option-Panda')).toBeTruthy();
     expect(screen1.getByTestId('rescue-option-Axolotl')).toBeTruthy();
-    expect(screen1.getByTestId('rescue-option-March Hare')).toBeTruthy();
-    expect(screen1.getByText(/Pick any of your \d+ caged friends/i)).toBeTruthy();
+    expect(screen1.queryByTestId('rescue-option-Plump Pig')).toBeNull();
+    expect(screen1.queryByTestId('rescue-option-Cairn Turtle')).toBeNull();
+    expect(screen1.queryByTestId('rescue-option-March Hare')).toBeNull();
+    expect(screen1.getByText(/Pick any of your 5 caged friends/i)).toBeTruthy();
     screen1.unmount();
 
-    // After freeing Sly Fox, Key 2 omits Sly Fox and still shows all remaining locked friends
+    // World 2 Key #4 surfaces ALL remaining locked friends in complexity order, with ADVANCED badges on +/- kits
     const save2: AdventureSave = {
       ...save1,
       unlockedFighters: [...save1.unlockedFighters, 'Sly Fox'],
@@ -112,7 +114,7 @@ describe('Complexity-Ordered Friend Rescue Picker', () => {
     const screen2 = render(
       wrap(
         <FriendRescueModal
-          keyDef={MAP_KEYS[1]}
+          keyDef={MAP_KEYS[3]}
           save={save2}
           onRescue={() => {}}
           onUseFighter={() => {}}
@@ -123,8 +125,13 @@ describe('Complexity-Ordered Friend Rescue Picker', () => {
     expect(screen2.queryByTestId('rescue-option-Sly Fox')).toBeNull();
     expect(screen2.getByTestId('rescue-option-Emperor Penguin')).toBeTruthy();
     expect(screen2.getByTestId('rescue-option-Corgi')).toBeTruthy();
-    expect(screen2.getByTestId('rescue-option-Cairn Turtle')).toBeTruthy();
     expect(screen2.getByTestId('rescue-option-Panda')).toBeTruthy();
+    expect(screen2.getByTestId('rescue-option-Axolotl')).toBeTruthy();
+    expect(screen2.getByTestId('rescue-option-Cairn Turtle')).toBeTruthy();
+    expect(screen2.getByTestId('rescue-option-Plump Pig')).toBeTruthy();
+    expect(screen2.getByTestId('rescue-advanced-badge-Plump Pig')).toBeTruthy();
+    expect(screen2.getByTestId('rescue-advanced-badge-Cairn Turtle')).toBeTruthy();
+    expect(screen2.queryByTestId('rescue-advanced-badge-Corgi')).toBeNull();
     screen2.unmount();
 
     // When only 2 friends remain (Chill Capybara & March Hare), shows those final 2

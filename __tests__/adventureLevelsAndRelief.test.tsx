@@ -128,8 +128,9 @@ describe('[GP-14] Beginner Fighter Buff & Golden Rescue Key #1 Placement', () =>
 });
 
 describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
-  it('Flip-Blink (1-4) flips 1 card face-down every 3 Sets and flips it back over on the next valid match (not on a timer)', () => {
-    expect(getLevel('1-4').foes[0].enemy).toBe('Flip-Blink');
+  it('1-4 Boom Practice uses joyful sparring Flip-Blink (saving Face-Down for W2 Lights Out), while Sunny Gecko unit flips 1 card every 3 Sets', () => {
+    expect(getLevel('1-4').foes[0]).toMatchObject({ name: 'Flip-Blink', alienSlug: 'flip-blink' });
+    expect(getLevel('1-4').foes[0].enemy).toBeUndefined();
     const gecko = createSunnyGecko(), board = makeBoard(12);
     gecko.onRoundStart(board);
     gecko.onValidMatch(board.slice(0, 3), board);

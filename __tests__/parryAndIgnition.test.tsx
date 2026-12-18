@@ -383,7 +383,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
   it('shows the enemy Counter requirement UP FRONT in Adventure LevelPreview', () => {
     const bossLevel = getLevel('1-10');
     expect(resolveParrySpec(bossLevel, bossLevel.foes[0])?.counter).toEqual({ kind: 'any' });
-    const counterLevel = getLevel('2-6');
+    const counterLevel = getLevel('2-7');
     expect(resolveParrySpec(counterLevel, counterLevel.foes[0])?.counter).toEqual({ kind: 'exact_same', count: 2 });
 
     const { getByTestId, getByText } = render(

@@ -258,32 +258,34 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
 });
 
 describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shading Surge safety net', () => {
-  it('moves Timing Parry debut to 1-6, keeps 1-10 ANY timing, and introduces Counter-Parry on 2-4', () => {
+  it('moves Timing Parry debut to 1-8, keeps 1-10 ANY timing, and introduces Specific Counter-Parry on 2-6', () => {
     expect(LEVELS).toHaveLength(61);
     expect(PRACTICE_LEVELS.map(l => l.id)).toEqual(['1-4D']);
     expect(resolveParrySpec(getLevel('1-5'))).toBeNull();
     expect(getParryArchetype('1-5')).toBeNull();
-    expect(resolveParrySpec(getLevel('1-6'))?.counter).toEqual({ kind: 'any' });
+    expect(resolveParrySpec(getLevel('1-6'))).toBeNull();
+    expect(resolveParrySpec(getLevel('1-7'))).toBeNull();
+    expect(resolveParrySpec(getLevel('1-8'))?.counter).toEqual({ kind: 'any' });
     expect(resolveParrySpec(getLevel('1-10'))?.counter).toEqual({ kind: 'any' });
-    expect(resolveParrySpec(getLevel('2-4'))?.counter).toEqual({ kind: 'color', color: 'red' });
+    expect(resolveParrySpec(getLevel('2-6'))?.counter).toEqual({ kind: 'shape', shape: 'oval' });
     expect(MECHANICS.set_parry).toBeDefined();
     expect(MECHANICS.counter_parry).toBeDefined();
 
-    const spec16 = resolveParrySpec(getLevel('1-6'))!;
+    const spec18 = resolveParrySpec(getLevel('1-8'))!;
     const pBase = { phase: 'windup' as const, stallsUsed: 0, parries: 0, perfectParries: 0 };
-    const windup = parryOnboardingCallout({ ...pBase, spec: spec16, msLeft: 9000, durationMs: 15500, warned: false }, { seenWindup: false, seenPerfect: false, seenCounter: false });
+    const windup = parryOnboardingCallout({ ...pBase, spec: spec18, msLeft: 9000, durationMs: 18500, warned: false }, { seenWindup: false, seenPerfect: false, seenCounter: false });
     expect(windup?.key).toBe(COACH_KEYS.parryFirstWindup);
-    expect(windup?.text).toContain('Prism Dive');
+    expect(windup?.text).toContain('Coin Swipe');
 
-    const perfect = parryOnboardingCallout({ ...pBase, spec: spec16, msLeft: 2500, durationMs: 15500, warned: true }, { seenWindup: true, seenPerfect: false, seenCounter: false });
+    const perfect = parryOnboardingCallout({ ...pBase, spec: spec18, msLeft: 2500, durationMs: 18500, warned: true }, { seenWindup: true, seenPerfect: false, seenCounter: false });
     expect(perfect?.key).toBe(COACH_KEYS.parryFirstPerfect);
     expect(perfect?.text).toContain('PERFECT COUNTER');
 
-    const counterCb = parryOnboardingCallout({ ...pBase, spec: resolveParrySpec(getLevel('2-4'))!, msLeft: 8000, durationMs: 12000, warned: false }, { colorblind: true, seenWindup: true, seenPerfect: true, seenCounter: false });
+    const counterCb = parryOnboardingCallout({ ...pBase, spec: resolveParrySpec(getLevel('2-8'))!, msLeft: 8000, durationMs: 12000, warned: false }, { colorblind: true, seenWindup: true, seenPerfect: true, seenCounter: false });
     expect(counterCb?.key).toBe(COACH_KEYS.counterParryFirst);
-    expect(counterCb?.text).toContain('ALL ORANGE (O)');
+    expect(counterCb?.text).toContain('(P)');
 
-    expect(render(<ParryPreviewCard spec={spec16} isNew />).getByTestId('parry-new-badge')).toBeTruthy();
+    expect(render(<ParryPreviewCard spec={spec18} isNew />).getByTestId('parry-new-badge')).toBeTruthy();
   });
 
   it('resolves 1-4D dynamically from unlocked traits/features and adds 3-1 Shading Surge 5s nudge', () => {

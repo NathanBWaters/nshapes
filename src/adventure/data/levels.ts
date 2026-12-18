@@ -163,7 +163,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Gentle 2-trait flow with Blast Powder + Snowball both active!
     // 3 goals: Defeat Poko-Spike, Make 2 All Orange matches, Make 4 clean matches in a row. ★★ unlocks Marker (simple 1-hit hunt!).
     rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
-    foes: [{ name: 'Poko-Spike', alienSlug: 'poko-spike', icon: 'lorc/spark-spirit', hp: 278, taunt: 'Careful! My laser-quills only respect All-Orange matches!' }],
+    foes: [{ name: 'Poko-Spike', alienSlug: 'poko-spike', icon: 'lorc/spark-spirit', hp: 255, taunt: 'Careful! My laser-quills only respect All-Orange matches!' }],
     coinMultiplier: 1, difficulty: 1,
     rewards: { star1: {}, star2: { weapons: ['magnet'] }, star3: {} },
     recommended: ['Orange Tabby'],
@@ -179,10 +179,12 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-4', biome: 'meadow', name: 'Boom Practice', introduces: 'charm',
-    // Sunny Gecko flips 1 card face-down every 3 matches; making any match flips it back over.
-    // Carries Golden Rescue Key #1 directly on its battle node! ★★ unlocks Prismatic Ray (row/col laser before 12-card boards arrive).
+    // Joyful Power Upgrade Showcase right after the forced Camp -> Workshop tour!
+    // Keeps Flip-Blink's art as a clean sparring foe (Face-Down is saved for World 2 Lights Out)
+    // so players immediately feel their brand-new Heavy Hitter + Blast Powder + Snowball + Magnet power spike!
+    // Carries Golden Rescue Key #1 directly on its battle node! ★★ unlocks Prismatic Ray.
     rules: { attributes: A2, boardSize: 9, moves: 11, hearts: 3 },
-    foes: [{ enemy: 'Flip-Blink', alienSlug: 'flip-blink', hp: 345, taunt: 'Peekaboo! Watch me flip your cards face-down—wait, where’d I put them?!' }],
+    foes: [{ name: 'Flip-Blink', alienSlug: 'flip-blink', icon: 'lorc/spark-spirit', hp: 340, taunt: 'Whoa—brand-new Workshop gear?! Show me your biggest Blast Powder boom!' }],
     coinMultiplier: 1.1, difficulty: 1,
     rewards: {
       star1: {},
@@ -200,17 +202,18 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
-    // Rainbow Match hunt & first Timing Parry! Carries Golden Rescue Key #2 (3rd fighter right after 1-6!). ★★ unlocks Rainbow Charm.
+    // Pure Rainbow + Weapon Synergy Playground (Timing Counter pushed cleanly to 1-8 so 1-6 teaches ONE joyful concept!).
+    // Carries Golden Rescue Key #2 (beginner-friendly starters only!). ★★ unlocks Rainbow Charm.
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
-    foes: [{ name: 'Prism-Wing Zyl', alienSlug: 'prism-wing-zyl', icon: 'lorc/rainbow-star', hp: 920, taunt: 'Ooooh, shiny! Match all THREE colors to out-sparkle my prism!' }],
+    foes: [{ name: 'Prism-Wing Zyl', alienSlug: 'prism-wing-zyl', icon: 'lorc/rainbow-star', hp: 760, taunt: 'Ooooh, shiny! Match all THREE colors to out-sparkle my prism!' }],
     coinMultiplier: 1.2, difficulty: 2,
     rewards: { star1: {}, star2: { weapons: ['rainbow-charm'] }, star3: { weapons: ['blast-powder'] } },
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'big_hits',
     // Combine your fighter's ability with your Weapon Belt to land a 300+ damage match! ★★ unlocks Bounty Poster (trains all 3 traits!).
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
-    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'lorc/fist', hp: 705, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 300+!' }],
+    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
+    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'lorc/fist', hp: 620, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 300+!' }],
     coinMultiplier: 1.2, difficulty: 2,
     rewards: {
       star1: {},
@@ -221,21 +224,25 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-8', biome: 'meadow', name: 'Shiny Loot', introduces: 'golden_mole',
-    // Bling-Digger playful 1-rule flair: gleams over 1 random card as a +2 bonus coin card! ★★ unlocks Fortune's Favor (Gold Cards + coins!).
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
-    foes: [{ enemy: 'Bling-Digger', alienSlug: 'bling-digger', hp: 980, taunt: 'Ooh! Shiny Earth coins AND a shiny orange sphere! Hands off!' }],
+    // Gold Coin Cards + Gentle non-lethal Timing Counter debut (`glancing` penalty — big bonus burst, non-lethal if missed!).
+    // ★1 awards Blast Powder's starter Evolution (`blast-powder:cluster-charge`) so players awaken it LIVE in 1-9 First Awakening!
+    // ★★ unlocks Fortune's Favor (Gold Cards + coins!).
+    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
+    foes: [{ enemy: 'Bling-Digger', alienSlug: 'bling-digger', hp: 860, taunt: 'Ooh! Shiny Earth coins AND a shiny orange sphere! Hands off!' }],
     coinMultiplier: 1.3, difficulty: 2,
     rewards: {
-      star1: {},
+      star1: { evolution: 'blast-powder:cluster-charge' },
       star2: { weapons: ['fortunes-favor'] },
       star3: {},
     },
   },
   {
-    id: '1-9', biome: 'meadow', name: 'Fuse Meadow', introduces: 'time_bombs',
-    // Gentle 20s fuses and 3 defuses for ★★★; ★★ unlocks Clarity Lens (simplifying 1 trait makes defusing bombs feel heroic!).
-    rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3, hazards: { timeBombs: { every: 7, seconds: 20 } } },
-    foes: [{ name: 'Buzz-Fuzz', alienSlug: 'buzz-fuzz', icon: 'lorc/time-bomb', hp: 1165, taunt: 'Bzz-tick-bzz! Catch my sparkle-bombs before they go POP!' }],
+    id: '1-9', biome: 'meadow', name: 'First Awakening', introduces: 'evo_counter',
+    // Early Evolution Power Fantasy stage (Time Bombs moved out of World 1 into World 2 2-4 Fuse Woods!):
+    // Players enter 1-9 with Blast Powder's Cluster Charge Evolution already unlocked from 1-8 and awaken it live before 1-10!
+    // Carries Golden Rescue Key #3; ★★ unlocks Clarity Lens.
+    rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3, extraEvolutionDurationMs: 4000 },
+    foes: [{ name: 'Feint-Pip', alienSlug: 'feint-pip', icon: 'lorc/crystal-shine', hp: 960, taunt: 'Whoa—your Blast Powder is glowing! Show me an Evolution burst before Clank-Dome!' }],
     coinMultiplier: 1.4, difficulty: 2,
     rewards: {
       star1: {},
@@ -245,36 +252,38 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-10', biome: 'meadow', name: 'Colander Clash', introduces: 'triple_card', isBoss: true,
-    // World 1 Boss: break the armored multi-hit card while generous fuses tick.
-    // ★1 awards Blast Powder's starter evolution (`blast-powder:cluster-charge`), unlocks the 4th Weapon Slot, & opens Bounties!
-    // ★★ unlocks Piñata (the playful 2-hit Sticky Mark upgrade to Magnet, right as multi-hit cards debut!).
-    rules: { attributes: A3, boardSize: 15, moves: 12, hearts: 5, hazards: { timeBombs: { every: 14, seconds: 22 } } },
-    foes: [{ enemy: 'Commander Clank-Dome', alienSlug: 'commander-clank-dome', hp: 1410, taunt: 'Still hunting our Golden Pod Keys? Nothing cracks my sacred Pasta-Armor!' }],
+    // Clean heroic World 1 Boss: break the armored multi-hit card + telegraphed Heavy Slam Counter — ZERO simultaneous Time Bombs!
+    // Clearing unlocks the 4th Weapon Slot & opens Bounties; ★★ unlocks Piñata (the playful 2-hit Sticky Mark upgrade to Magnet).
+    rules: { attributes: A3, boardSize: 15, moves: 12, hearts: 5 },
+    foes: [{ enemy: 'Commander Clank-Dome', alienSlug: 'commander-clank-dome', hp: 1360, taunt: 'Still hunting our Golden Pod Keys? Nothing cracks my sacred Pasta-Armor!' }],
     coinMultiplier: 1.6, difficulty: 3,
     rewards: {
-      star1: { evolution: 'blast-powder:cluster-charge' },
+      star1: {},
       star2: { weapons: ['pinata'] },
       star3: {},
     },
     recommended: ['Sly Fox'],
   },
 
-  // ════════════════════ 2 · CRASH-SITE WOODS — the clock, first evolution, snares, hints, overshields (4 slots!) ════════════════════
+  // ════════════════════ 2 · CRASH-SITE WOODS — eased timer on-ramp (2-1..2-3), hints BEFORE traps, 4 slots! ════════════════════
+  // NOTE (Track B): We intentionally ease players into timed battles on 2-1, 2-2, and 2-3 with generous ~103-108s runtime clocks
+  // and softer foe HP before Time Bombs (2-4) and Snares (2-5) arrive, so new/slower players build confidence on the clock.
   {
     id: '2-1', biome: 'woods', name: 'Ticking Clock', introduces: 'timer',
-    // Puzzle: the sloth smothers time weapons, so win FAST instead. Chrono Shard (★) & Time Drop (★★) pair cleanly with the new Clock!
-    rules: { attributes: A3, timer: 64, hearts: 3 },
-    foes: [{ enemy: 'Snooze-Jar', alienSlug: 'snooze-jar', hp: 1667, taunt: 'Take… your… tiiime… my brain-jar runs on nap-speed…' }],
+    // Eased timing on-ramp #1 (~105s runtime clock, softer Snooze-Jar HP) so players ease comfortably into the countdown!
+    // Chrono Shard (★) & Time Drop (★★) pair cleanly with the new Clock.
+    rules: { attributes: A3, timer: 84, hearts: 3 },
+    foes: [{ enemy: 'Snooze-Jar', alienSlug: 'snooze-jar', hp: 976, taunt: 'Take… your… tiiime… my brain-jar runs on nap-speed…' }],
     coinMultiplier: 1.5, difficulty: 2,
     rewards: { star1: { weapons: ['chrono-shard'] }, star2: { weapons: ['time-drop'] }, star3: {} },
     recommended: ['Sly Fox'],
   },
   {
     id: '2-2', biome: 'woods', name: 'Evolution Rising', introduces: 'evolutions',
-    // Timed round gives per-weapon evolutions room to shine! Mending Charm (★) brings Overshields as full Parries begin;
-    // Echo Stone (★★) unleashes 4-slot belt cascades & accelerates evolutions!
-    rules: { attributes: A3, timer: 82, hearts: 3, extraEvolutionDurationMs: 4000 },
-    foes: [{ name: 'Ember-Gloop', alienSlug: 'ember-gloop', icon: 'lorc/fireball', hp: 2920, taunt: 'Bloop-crackle! Try evolving a weapon while I toast marshmallows!' }],
+    // Eased timing on-ramp #2 (~108s runtime clock, softer Ember-Gloop HP) so players enjoy awakening Evolutions on a clock!
+    // Mending Charm (★) brings Overshields; Echo Stone (★★) unleashes 4-slot belt cascades & accelerates evolutions.
+    rules: { attributes: A3, timer: 86, hearts: 3, extraEvolutionDurationMs: 4000 },
+    foes: [{ name: 'Ember-Gloop', alienSlug: 'ember-gloop', icon: 'lorc/fireball', hp: 1280, taunt: 'Bloop-crackle! Try evolving a weapon while I toast marshmallows!' }],
     coinMultiplier: 1.5, difficulty: 2,
     rewards: {
       star1: { weapons: ['mending-charm'] },
@@ -283,19 +292,11 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '2-3', biome: 'woods', name: 'Tangled Thicket', introduces: 'snares',
-    // Puzzle: never match the snared card; match the card its arrow points at for +8.
-    // Spider level introduces Links cleanly: Web Spinner (★, always-on 2 links) -> Link Stone (★★, active link weaver)!
-    rules: { attributes: A3, timer: 76, hearts: 3, hazards: { snares: { every: 5 } } },
-    foes: [{ name: 'Snare-Spinner', alienSlug: 'snare-spinner', icon: 'lorc/cobweb', hp: 2332, taunt: 'Follow the glowing laser-arrow! Or get tangled in my craft web!' }],
-    coinMultiplier: 1.6, difficulty: 3,
-    rewards: { star1: { weapons: ['web-weaver'] }, star2: { weapons: ['connector'] }, star3: { weapons: ['card-lasso'] } },
-  },
-  {
-    id: '2-4', biome: 'woods', name: 'A Little Help', introduces: 'hints',
-    // Puzzle: the bandit kills auto-hints, so the bulb is yours to press. Crystal Orb (★★) gives filled hints + clock freeze!
-    rules: { attributes: A3, timer: 64, hearts: 3, startingHints: 3 },
-    foes: [{ enemy: 'Inspector Shush-Lens', alienSlug: 'inspector-shush-lens', hp: 1835, taunt: 'Hey, those Golden Pod Keys are ours—and NO free hint-peeks in my woods!' }],
+    id: '2-3', biome: 'woods', name: 'A Little Help', introduces: 'hints',
+    // Eased timing on-ramp #3 (~103s runtime clock, softer Inspector Shush-Lens HP) — MOVED EARLIER BEFORE TRAPS!
+    // Teaches Manual Hints (`startingHints: 3`) before Time Bombs (2-4) & Snares (2-5) arrive. Crystal Orb (★★) stocks hints + freezes clock!
+    rules: { attributes: A3, timer: 82, hearts: 3, startingHints: 3 },
+    foes: [{ enemy: 'Inspector Shush-Lens', alienSlug: 'inspector-shush-lens', hp: 1280, taunt: 'Hey, those Golden Pod Keys are ours—and NO free hint-peeks in my woods!' }],
     coinMultiplier: 1.6, difficulty: 2,
     rewards: {
       star1: { weapons: ['chaos-shard'] },
@@ -304,39 +305,13 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '2-5', biome: 'woods', name: 'Power Up', introduces: 'power_cards',
-    // Power & Holo Cards debut! Wild Card (★, Holo Joker + Card Power), Growth Seed (★★, +Card Power), Catalyst Prism (★★★, Holo + Evo).
-    rules: { attributes: A3, timer: 70, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Hoard-Bot', alienSlug: 'hoard-bot', hp: 3024, taunt: 'Every match you make, I swipe one extra card straight off the board!' }],
-    coinMultiplier: 1.7, difficulty: 3,
-    rewards: { star1: { weapons: ['wild-card'] }, star2: { weapons: ['growth-seed'] }, star3: { weapons: ['catalyst-prism'] } },
-    recommended: ['Corgi'],
-  },
-  {
-    id: '2-6', biome: 'woods', name: 'Junk Drawer', introduces: 'duds',
-    // Duds clog the board: Flint Spark (★) burns Duds & teaches permanent Board-Slot Power right after 2-5 Card Power!
-    // War Drum (★★) brings speed-beat Card Power; Blast Powder (★★★) levels up to clear Duds faster.
-    rules: { attributes: A3, timer: 64, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Junk-Worm', alienSlug: 'junk-worm', hp: 2849, taunt: 'One Earthling’s kitchen junk is MY unstoppable space deck!' }],
-    coinMultiplier: 1.7, difficulty: 3,
-    rewards: { star1: { weapons: ['flint-spark'] }, star2: { weapons: ['war-drum'] }, star3: { weapons: ['blast-powder'] } },
-    recommended: ['Corgi'],
-  },
-  {
-    id: '2-7', biome: 'woods', name: 'Lights Out', introduces: 'face_down',
-    // Night Owl teaches Face-Down cards! Mirror Shard (★) builds on Board-Slot Power; Fog Lantern (★★) debuts our first soft Face-Down gamble!
-    rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Hoot-Beam', alienSlug: 'hoot-beam', hp: 2773, taunt: 'Whooo turned off the lights? Spot my hidden Pink cards if you can!' }],
-    coinMultiplier: 1.7, difficulty: 3,
-    rewards: { star1: { weapons: ['mirror-shard'] }, star2: { weapons: ['fog-lantern'] }, star3: { weapons: ['chrono-shard'] } },
-    recommended: ['Corgi'],
-  },
-  {
-    id: '2-8', biome: 'woods', name: 'Shield Wall', introduces: 'overshields',
-    // Overshields spotlight! Mending Charm (★, heals + Overshields at full hearts) -> Life Vessel (★★, deeper Max Hearts)!
-    rules: { attributes: A3, timer: 84, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Feint-Pip', alienSlug: 'feint-pip', icon: 'lorc/checked-shield', hp: 4296, taunt: 'Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!' }],
-    coinMultiplier: 1.8, difficulty: 3,
+    id: '2-4', biome: 'woods', name: 'Fuse Woods', introduces: 'time_bombs',
+    // Time Bombs move here from 1-9! Players now have 4 slots, Workshop upgrades, Evolutions, Manual Hints (`startingHints: 2`),
+    // steady red glow, 9s tick-tock audio, AND the 3×3 Uno-Reverse `+10/card` defusal counter-blast!
+    // Awards Mending Charm (★, Overshields absorb blasts!), Life Vessel (★★), and Falling Tiles (★★★).
+    rules: { attributes: A3, timer: 76, hearts: 3, startingHints: 2, hazards: { timeBombs: { every: 7, seconds: 20 } } },
+    foes: [{ name: 'Buzz-Fuzz', alienSlug: 'buzz-fuzz', icon: 'lorc/time-bomb', hp: 1840, taunt: 'Bzz-tick-bzz! Catch my sparkle-bombs before they go POP—and blast me right back!' }],
+    coinMultiplier: 1.6, difficulty: 2,
     rewards: {
       star1: { weapons: ['mending-charm'] },
       star2: { weapons: ['life-vessel'] },
@@ -345,10 +320,48 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Panda'],
   },
   {
+    id: '2-5', biome: 'woods', name: 'Tangled Thicket', introduces: 'snares',
+    // Puzzle: never match the snared card; match the glowing green neighbor its arrow points at for a 3×3 Uno-Reverse blast!
+    // Spider level introduces Links cleanly: Web Weaver (★) -> Connector (★★) -> Card Lasso (★★★).
+    rules: { attributes: A3, timer: 76, hearts: 3, startingHints: 1, hazards: { snares: { every: 5 } } },
+    foes: [{ name: 'Snare-Spinner', alienSlug: 'snare-spinner', icon: 'lorc/cobweb', hp: 2240, taunt: 'Follow the glowing laser-arrow! Or get tangled in my craft web!' }],
+    coinMultiplier: 1.6, difficulty: 3,
+    rewards: { star1: { weapons: ['web-weaver'] }, star2: { weapons: ['connector'] }, star3: { weapons: ['card-lasso'] } },
+  },
+  {
+    id: '2-6', biome: 'woods', name: 'Power Up', introduces: 'power_cards',
+    // Power & Holo Cards debut + clean trap-free Specific Counter debut (`ALL CIRCLES`)!
+    // Wild Card (★, Holo Joker + Card Power), Growth Seed (★★, +Card Power), Catalyst Prism (★★★, Holo + Evo).
+    rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
+    foes: [{ enemy: 'Hoard-Bot', alienSlug: 'hoard-bot', hp: 2880, taunt: 'Every match you make, I swipe one extra card straight off the board!' }],
+    coinMultiplier: 1.7, difficulty: 3,
+    rewards: { star1: { weapons: ['wild-card'] }, star2: { weapons: ['growth-seed'] }, star3: { weapons: ['catalyst-prism'] } },
+    recommended: ['Corgi'],
+  },
+  {
+    id: '2-7', biome: 'woods', name: 'Junk Drawer', introduces: 'duds',
+    // Duds clog the board: Flint Spark (★) burns Duds & teaches permanent Board-Slot Power right after 2-6 Card Power!
+    // War Drum (★★) brings speed-beat Card Power; Blast Powder (★★★) levels up to clear Duds faster.
+    rules: { attributes: A3, timer: 66, hearts: 3, startingHints: 1 },
+    foes: [{ enemy: 'Junk-Worm', alienSlug: 'junk-worm', hp: 2849, taunt: 'One Earthling’s kitchen junk is MY unstoppable space deck!' }],
+    coinMultiplier: 1.7, difficulty: 3,
+    rewards: { star1: { weapons: ['flint-spark'] }, star2: { weapons: ['war-drum'] }, star3: { weapons: ['blast-powder'] } },
+    recommended: ['Corgi'],
+  },
+  {
+    id: '2-8', biome: 'woods', name: 'Lights Out', introduces: 'face_down',
+    // Hoot-Beam teaches Face-Down cards cleanly here in World 2! Mirror Shard (★) builds on Board-Slot Power; Fog Lantern (★★) debuts soft Face-Down gamble!
+    rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
+    foes: [{ enemy: 'Hoot-Beam', alienSlug: 'hoot-beam', hp: 2773, taunt: 'Whooo turned off the lights? Spot my hidden Purple cards if you can!' }],
+    coinMultiplier: 1.8, difficulty: 3,
+    rewards: { star1: { weapons: ['mirror-shard'] }, star2: { weapons: ['fog-lantern'] }, star3: { weapons: ['chrono-shard'] } },
+    recommended: ['Corgi'],
+  },
+  {
     id: '2-9', biome: 'woods', name: 'Prism Rush', introduces: 'purity_chain',
     // Escalating Purity (1-diff -> 2-diff) debuts! Odd One Out (★) & Collector's Album (★★) directly train 1-diff pattern mastery!
     rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Glint-Bot', alienSlug: 'glint-bot', icon: 'lorc/crystal-shine', hp: 3367, taunt: 'Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!' }],
+    foes: [{ name: 'Glint-Bot', alienSlug: 'glint-bot', icon: 'lorc/crystal-shine', hp: 3100, taunt: 'Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!' }],
     coinMultiplier: 1.8, difficulty: 3,
     rewards: { star1: { weapons: ['odd-one-out'] }, star2: { weapons: ['collectors-album'] }, star3: { weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin'],
@@ -442,7 +455,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-8', biome: 'canyon', name: 'Color Me Gone', introduces: 'attr_shift',
     // Drop Surge so Shifting Chameleon + Counter-Parry = 2 clean pressures. Encore Mask (★) powers up multi-evolution belts!
     rules: { attributes: A3, boardSize: 15, timer: 76, hearts: 3, startingHints: 2 },
-    foes: [{ enemy: 'Chroma-Disco', alienSlug: 'chroma-disco', hp: 10538, taunt: 'Now it’s Orange—now it’s PINK! Stay groovy while I scramble your deck!' }],
+    foes: [{ enemy: 'Chroma-Disco', alienSlug: 'chroma-disco', hp: 10538, taunt: 'Now it’s Orange—now it’s PURPLE! Stay groovy while I scramble your deck!' }],
     coinMultiplier: 2.7, difficulty: 4,
     rewards: { star1: { weapons: ['encore-mask'] }, star2: { weapons: ['chaos-shard'] }, star3: { weapons: ['card-lasso'] } },
     recommended: ['Axolotl', 'Sly Fox'],
@@ -670,7 +683,7 @@ const RAW_LEVELS: LevelInput[] = [
           perfectWindowMs: 2800,
           penalty: 'heart',
         },
-        taunt: 'Head II (Pink Cortex) strikes — Nebula Bombs and rapid 1-2-3 parries!',
+        taunt: 'Head II (Purple Cortex) strikes — Nebula Bombs and rapid 1-2-3 parries!',
       },
       {
         enemy: 'Nebula Tri-Hydra',
@@ -731,7 +744,7 @@ const BRANCHES: LevelInput[] = [
   },
   // World 2
   {
-    id: '2-5C', branchOf: '2-5', unlockChallengeId: '2-5:powered-up', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
+    id: '2-5C', branchOf: '2-6', unlockChallengeId: '2-6:powered-up', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
     // Fighter trial: every bonus card Corgi fetches is another bonus card. Field Stone (★★) widens the yard.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1 },
     foes: [{ name: 'Napper-Tug', alienSlug: 'napper-tug', icon: 'lorc/linked-rings', hp: 2705, taunt: 'Fetch bonus cards? In this cosmic humidity? Good luck!' }],
