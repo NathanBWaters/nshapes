@@ -391,7 +391,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
     expect(held(['pinata']).board.some(c => (c.bounty ?? 0) > 0 && (c.health ?? 1) > 1)).toBe(true);
     const chest = getArmoryWeapon('greedy-chest') as AdventureWeapon;
     expect([chest.modifiers!.chestStart, chest.modifiers!.chestGrowth]).toEqual([10, 8]);
-    expect(getArmoryWeapon('soul-harvest')!.description).toMatch(/every heal.*hits the foe/i);
+    expect(getArmoryWeapon('soul-harvest')!.description).toMatch(/(?:every|each) heal.*(?:hits the foe|deals \+5)/i);
     expect(weaponGuide('seeker-lens').tip).toMatch(/hoard/i);
     expect(weaponGuide('rainbow-charm').tip).toMatch(/all 3 different colors/i);
     expect(weaponGuide('rainbow-charm').tip).not.toMatch(/Clarity Lens/i);

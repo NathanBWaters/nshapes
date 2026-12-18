@@ -94,14 +94,14 @@ describe('Phase-B Onboarding: DefeatOverlay pre-1-3 gates & conditional copy', (
     expect(text).not.toMatch(/extra time|slower enemy attacks/i);
     view.unmount();
 
-    const post13Save: AdventureSave = { ...createSaveBefore('1-6'), coinsUnlocked: true, consecutiveLosses: { '1-6': 2 } };
-    const lvl16 = getLevel('1-6');
-    const run16: RunState = { ...createRun(lvl16, post13Save, { seed: 16 }), status: 'lost', endReason: 'hearts', hearts: 0, foeHp: 40, foeMaxHp: 160 };
-    const view16 = render(wrap(<DefeatOverlay level={lvl16} run={run16} result={applyLevelResult(post13Save, lvl16, 0, 0, run16)} onRetry={jest.fn()} onFullBreakdown={jest.fn()} onCamp={jest.fn()} onMap={onMap} onToggleTailwind={jest.fn()} />));
-    expect(view16.getByTestId('defeat-camp')).toBeTruthy();
-    expect(view16.getByTestId('defeat-map')).toBeTruthy();
-    expect(collectAllText(view16.toJSON())).toMatch(/slower enemy attacks/i);
-    view16.unmount();
+    const post13Save: AdventureSave = { ...createSaveBefore('1-8'), coinsUnlocked: true, consecutiveLosses: { '1-8': 2 } };
+    const lvl18 = getLevel('1-8');
+    const run18: RunState = { ...createRun(lvl18, post13Save, { seed: 18 }), status: 'lost', endReason: 'hearts', hearts: 0, foeHp: 40, foeMaxHp: 160 };
+    const view18 = render(wrap(<DefeatOverlay level={lvl18} run={run18} result={applyLevelResult(post13Save, lvl18, 0, 0, run18)} onRetry={jest.fn()} onFullBreakdown={jest.fn()} onCamp={jest.fn()} onMap={onMap} onToggleTailwind={jest.fn()} />));
+    expect(view18.getByTestId('defeat-camp')).toBeTruthy();
+    expect(view18.getByTestId('defeat-map')).toBeTruthy();
+    expect(collectAllText(view18.toJSON())).toMatch(/slower enemy attacks/i);
+    view18.unmount();
   });
 });
 
@@ -239,16 +239,16 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     view55.unmount();
 
     mockKvStore.clear();
-    const view24 = render(wrap(<AdventureMode initialSave={createSaveBefore('2-4')} coldOpen={false} onExit={jest.fn()} />));
-    fireEvent.press(view24.getByTestId('map-node-2-4'));
-    fireEvent.press(view24.getByTestId('preview-tab-enemy'));
-    expect(view24.getByTestId('parry-new-badge')).toBeTruthy();
-    expect(view24.getByText(/Make an All Orange Match during wind-up to Counter/i)).toBeTruthy();
-    expect(view24.queryByText(/Match All Orange Match/i)).toBeNull();
-    fireEvent.press(view24.getByTestId('preview-play'));
+    const view26 = render(wrap(<AdventureMode initialSave={createSaveBefore('2-6')} coldOpen={false} onExit={jest.fn()} />));
+    fireEvent.press(view26.getByTestId('map-node-2-6'));
+    fireEvent.press(view26.getByTestId('preview-tab-enemy'));
+    expect(view26.getByTestId('parry-new-badge')).toBeTruthy();
+    expect(view26.getByText(/Make an All Circles Match during wind-up to Counter/i)).toBeTruthy();
+    expect(view26.queryByText(/Match All Circles Match/i)).toBeNull();
+    fireEvent.press(view26.getByTestId('preview-play'));
     const savedAfterPlay = loadAdventureSave();
     expect(savedAfterPlay.seenMechanics).toEqual(expect.arrayContaining(['set_parry', 'counter_parry']));
-    view24.unmount();
+    view26.unmount();
   });
 });
 
@@ -330,10 +330,10 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     expect(computeLiveGuidance(createRun(getLevel('1-3'), createSaveBefore('1-3'), { seed: 13 }), { seenIntro: false })?.message)
       .toBe('All Unique Match: 3 different shapes AND 3 different colors!');
 
-    const spec16 = resolveParrySpec(getLevel('1-6'))!;
-    const parryBase = { spec: spec16, phase: 'windup' as const, durationMs: 15500, perfectStartPct: 0.40, perfectEndPct: 0.65, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0 };
+    const spec18 = resolveParrySpec(getLevel('1-8'))!;
+    const parryBase = { spec: spec18, phase: 'windup' as const, durationMs: 18500, perfectStartPct: 0.40, perfectEndPct: 0.65, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0 };
     const seen = { seenWindup: true, seenPerfect: false, seenCounter: false };
-    expect(parryOnboardingCallout({ ...parryBase, msLeft: 7000 }, seen)?.key).toBe(COACH_KEYS.parryFirstPerfect);
+    expect(parryOnboardingCallout({ ...parryBase, msLeft: 8500 }, seen)?.key).toBe(COACH_KEYS.parryFirstPerfect);
     expect(parryOnboardingCallout({ ...parryBase, msLeft: 300 }, seen)).toBeNull();
 
     const save16 = { ...createSaveBefore('1-7'), unlockedWeaponEvolutions: [] };

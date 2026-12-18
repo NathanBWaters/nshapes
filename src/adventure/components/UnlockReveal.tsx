@@ -332,7 +332,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const steps = useMemo(() => groupUnlockSteps(unlocks), [unlocks]);
   const currentStep = steps[i];
   const isBatchedStep = currentStep?.kind === 'weapon_level_ups' || currentStep?.kind === 'cosmetics';
-  const weaponHeroSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
+  const weaponHeroSize = isShortLandscape ? 88 : isCompactPortrait ? 108 : 124;
   const evoHeroSize = isShortLandscape ? 84 : isCompactPortrait ? 110 : 138;
   const upcomingUnlock = currentStep?.kind === 'single' ? currentStep.unlock : null;
   const upcomingHeroWeaponId = upcomingUnlock?.kind === 'weapon'
@@ -692,7 +692,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           ) : (
             <>
               <Animated.View style={[st.heroStageWrap, openStyle]}>
-                <View style={[st.pedestalStageSlot, { paddingTop: isShortLandscape ? 72 : isCompactPortrait ? 124 : 162 }]}>
+                <View style={[st.pedestalStageSlot, { paddingTop: revealed && w ? (isShortLandscape ? 60 : isCompactPortrait ? 90 : 104) : (isShortLandscape ? 72 : isCompactPortrait ? 124 : 162) }]}>
                   {!revealed && <Rays color={accent} still={reduced} />}
                   <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
                   <TheaterPedestal width={isShortLandscape ? 168 : isCompactPortrait ? 214 : 256}>

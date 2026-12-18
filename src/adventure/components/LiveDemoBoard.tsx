@@ -31,15 +31,6 @@ import { registerInterval } from '@/utils/perfWatchdog';
 import { isSvgEl } from './armoryHudShared';
 import { INK } from './ui';
 
-type GameBoardBaseProps = React.ComponentProps<typeof GameBoard>;
-type GameBoardWithDemoProps = GameBoardBaseProps & {
-  demoSelectedIds?: readonly string[];
-  demoMissedIds?: readonly string[];
-  demoSpotlightSlot?: number | null;
-  demoQuiet?: boolean;
-};
-
-const DemoEnabledGameBoard = GameBoard as React.ComponentType<GameBoardWithDemoProps>;
 const HAS_SVG = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Circle) && isSvgEl(Polygon) && isSvgEl(Line) && isSvgEl(Rect);
 
 const DEMO_NOOP = () => {};
@@ -422,7 +413,7 @@ const LiveDemoBoard: React.FC<LiveDemoBoardProps> = ({
           ]}
         >
           <CardBoardProvider overlay={step.boardOverlay ?? EMPTY_OVERLAY} clockMs={step.clockMs ?? null}>
-            <DemoEnabledGameBoard
+            <GameBoard
               cards={renderedCards}
               columns={GRID_COLS}
               onMatch={DEMO_NOOP}

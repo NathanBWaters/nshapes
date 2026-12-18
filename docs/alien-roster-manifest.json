@@ -1829,7 +1829,7 @@
       ]
     },
     "1-9": {
-      "levelName": "Fuse Meadow",
+      "levelName": "First Awakening",
       "biome": "meadow",
       "isBranch": false,
       "isBoss": false,
@@ -1942,7 +1942,7 @@
       ]
     },
     "2-3": {
-      "levelName": "Tangled Thicket",
+      "levelName": "A Little Help",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -1968,7 +1968,7 @@
       ]
     },
     "2-4": {
-      "levelName": "A Little Help",
+      "levelName": "Fuse Woods",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -1994,7 +1994,7 @@
       ]
     },
     "2-5": {
-      "levelName": "Power Up",
+      "levelName": "Tangled Thicket",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -2020,7 +2020,7 @@
       ]
     },
     "2-6": {
-      "levelName": "Junk Drawer",
+      "levelName": "Power Up",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -2046,7 +2046,7 @@
       ]
     },
     "2-7": {
-      "levelName": "Lights Out",
+      "levelName": "Junk Drawer",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -2072,7 +2072,7 @@
       ]
     },
     "2-8": {
-      "levelName": "Shield Wall",
+      "levelName": "Lights Out",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
@@ -4524,7 +4524,7 @@
       "secondaryColor": "#CBD5E1",
       "hover": true,
       "isBoss": false,
-      "taunt": "Whooo turned off the lights? Spot my hidden Pink cards if you can!",
+      "taunt": "Whooo turned off the lights? Spot my hidden Purple cards if you can!",
       "legacyMechanicSummary": "20% of cards are face-down; matching flips with 70% chance",
       "parrySummary": "Shadow Swoop ({\"kind\":\"color\",\"color\":\"purple\"})",
       "mechanicVisualCue": "casting a mysterious twilight shadow over face-down mystery cards while flashing Berry Pink (#940E65) hypnotic scanner rings (telegraphing 20% face-down cards + All-Pink counter)",
@@ -5829,7 +5829,7 @@
       "secondaryColor": "#F472B6",
       "hover": false,
       "isBoss": false,
-      "taunt": "Now it’s Orange—now it’s PINK! Stay groovy while I scramble your deck!",
+      "taunt": "Now it’s Orange—now it’s PURPLE! Stay groovy while I scramble your deck!",
       "legacyMechanicSummary": "Changes 1 attribute on random cards every 20s",
       "parrySummary": "Chroma Shift ({\"kind\":\"color\",\"color\":\"purple\"})",
       "mechanicVisualCue": "bouncing shifting Berry Pink (#940E65), Orange, and Blue spotlight dots off its mirror disco-ball helmet onto morphing cards (telegraphing 20s attribute shift + All-Pink counter)",

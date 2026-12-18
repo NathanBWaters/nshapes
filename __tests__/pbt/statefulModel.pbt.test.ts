@@ -1042,7 +1042,7 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
         name: 'traps-parry-counter-snares-growth-shrink',
         config: {
           fighter: 'Axolotl',
-          levelId: '2-3',
+          levelId: '2-5',
           foeHp: 950,
           hearts: 6,
           startingHints: 3,

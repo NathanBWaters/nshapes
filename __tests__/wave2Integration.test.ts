@@ -201,10 +201,10 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
   it('verifies all 5 Parry archetypes (heavy, swarm, stalker, tactical, boss_enrage) in engine/run.ts', () => {
     expect(getParryArchetype('3-1')).toBe('heavy');
     expect(getParryArchetype('3-3')).toBe('swarm');
-    expect(getParryArchetype('2-4')).toBe('stalker');
-    // [OB-10] 1-5 is decongested (no parry); Timing Parry debuts cleanly on 1-6 (tactical)!
+    expect(getParryArchetype('2-8')).toBe('stalker');
+    // Track B: 1-5..1-7 are decongested (no parry); Timing Parry debuts cleanly on 1-8 (tactical)!
     expect(getParryArchetype('1-5')).toBeNull();
-    expect(getParryArchetype('1-6')).toBe('tactical');
+    expect(getParryArchetype('1-8')).toBe('tactical');
     expect(getParryArchetype('4-11')).toBe('boss_enrage');
 
     // Heavy Slam unparried deals 2♥
@@ -218,8 +218,8 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
     heavy = tick(heavy, heavy.parry!.msLeft + heavy.parry!.spec.windupMs + 500, 500);
     expect(heavy.hearts).toBe(hBefore - 2);
 
-    // Default any-Set timing counter on 1-6 transitions straight windup -> calm with Counter Explosion damage
-    let w1 = createRun(getLevel('1-6'), createMaxedSave(), { seed: 16 });
+    // Default any-Set timing counter on 1-8 transitions straight windup -> calm with Counter Explosion damage
+    let w1 = createRun(getLevel('1-8'), createMaxedSave(), { seed: 18 });
     w1 = tick(w1, w1.parry!.msLeft + 500, 500);
     expect(w1.parry?.phase).toBe('windup');
     w1 = playSet(w1);

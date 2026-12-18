@@ -111,7 +111,7 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
     // All 6 canonical tiers present with real non-dummy alien enemies & Finale Overlords
     expect(report.tiers.map(t => t.id)).toEqual([...GAUNTLET_TIER_IDS]);
     expect(report.tiers[0].encounters[0].enemy).toBe('Commander Clank-Dome');
-    expect(report.tiers[1].encounters.map(e => e.enemy)).toEqual(['Hoard-Bot', 'Junk-Worm']);
+    expect(report.tiers[1].encounters.map(e => e.enemy)).toEqual(['Snare-Spinner', 'Hoard-Bot']);
     expect(['All the Brains', 'Nebula Tri-Hydra', 'Chrono-Architect Zero']).toContain(report.tiers[2].encounters[0].enemy);
     expect(report.tiers[3].encounters.map(e => e.enemy)).toEqual(['Viper-Clock', 'Fang-Dominion']);
     expect(report.tiers[4].mode).toBe('spire');

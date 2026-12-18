@@ -5,7 +5,7 @@ import { cardBgPatternMeta, cardColorLabel } from '@/utils/cardColors';
 import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { formatCoins } from '@/utils/currency';
 import { isValidCombination } from '@/utils/gameUtils';
-import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
+import type { AdventureSave, FeatureFlag, HeartLossSource, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
 import { matchesTutorialPattern, OPENING_TUTORIAL_TARGETS, tutorialMissingPattern, tutorialPhaseChecklistProgress, type TutorialPattern } from './engine/openingTutorial';
 import { dimensionStepMultiplier, effectiveDimensions } from './engine/dimensions';
@@ -770,16 +770,7 @@ export const weaponSlotUnlockCoachLine = (slotNumber: 4 | 5, fighter?: Character
   };
 };
 
-export type HeartLossSourceKey =
-  | 'mistake'
-  | 'time_bomb'
-  | 'snare'
-  | 'parry'
-  | 'thorn'
-  | 'potato'
-  | 'countdown'
-  | 'foe'
-  | 'passive';
+export type HeartLossSourceKey = HeartLossSource;
 
 export interface HeartLossEntry {
   source: HeartLossSourceKey;
@@ -841,14 +832,10 @@ const HEART_LOSS_ORDER: readonly HeartLossSourceKey[] = [
   'time_bomb', 'countdown', 'snare', 'mistake', 'parry', 'foe', 'thorn', 'potato', 'passive',
 ];
 
-type MetricsWithHeartSources = {
-  heartLossesBySource?: Partial<Record<HeartLossSourceKey, number>>;
-};
-
-export const readHeartLossesBySource = (run: RunState): Partial<Record<HeartLossSourceKey, number>> => {
-  const tracked = (run.fightMetrics as MetricsWithHeartSources | undefined)?.heartLossesBySource;
+export const readHeartLossesBySource = (run: RunState): Partial<Record<HeartLossSource, number>> => {
+  const tracked = run.fightMetrics?.heartLossesBySource;
   if (tracked && Object.values(tracked).some(v => typeof v === 'number' && v > 0)) {
-    const clean: Partial<Record<HeartLossSourceKey, number>> = {};
+    const clean: Partial<Record<HeartLossSource, number>> = {};
     for (const key of HEART_LOSS_ORDER) {
       const n = tracked[key];
       if (typeof n === 'number' && Number.isFinite(n) && n > 0) clean[key] = Math.round(n);
@@ -856,12 +843,12 @@ export const readHeartLossesBySource = (run: RunState): Partial<Record<HeartLoss
     return clean;
   }
   // Fallback derivation for synthetic / legacy runs without `heartLossesBySource`
-  const fallback: Partial<Record<HeartLossSourceKey, number>> = {};
+  const fallback: Partial<Record<HeartLossSource, number>> = {};
   if (run.mistakes > 0) fallback.mistake = run.mistakes;
   for (const entry of run.log) {
     for (const line of entry.lines) {
       if (line.type === 'trap_sprung') {
-        const src: HeartLossSourceKey = line.source === 'snare' ? 'snare' : 'time_bomb';
+        const src: HeartLossSource = line.source === 'snare' ? 'snare' : 'time_bomb';
         fallback[src] = (fallback[src] ?? 0) + 1;
       } else if (line.type === 'foe_strike') {
         fallback.parry = (fallback.parry ?? 0) + 1;

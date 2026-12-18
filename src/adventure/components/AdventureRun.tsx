@@ -293,12 +293,6 @@ const SNARE_TAP_GUARD_TEXT = "Don't tap the web! Match the green card it points 
 const SNARE_TAP_GUARD_MS = 3200;
 const SNARE_TAP_GUARD_COACH_KEY = 'snare_tap_guard_first';
 
-type GameBoardWithSnareProps = React.ComponentProps<typeof GameBoard> & {
-  onSnareTapWarning?: (card: Card, safeTarget: Card | null) => void;
-  showBombDefuseHint?: boolean;
-};
-const GameBoardWithSnare = GameBoard as React.ComponentType<GameBoardWithSnareProps>;
-
 const clearTimerRef = (ref: React.MutableRefObject<ReturnType<typeof setTimeout> | null>) => {
   if (ref.current) {
     clearTimeout(ref.current);
@@ -2819,7 +2813,7 @@ const AdventureRun: React.FC<Props> = ({
               </View>
             )}
             <CardBoardProvider overlay={cardBoardOverlay} clockMs={gambleClockMs}>
-              <GameBoardWithSnare
+              <GameBoard
                 key={attemptKey} cards={run.board} columns={boardColumns} connections={run.connections} onMatch={handleMatch} onContrabandMatch={handleContrabandMatch}
                 canForgeNearMiss={run.passives.includes('counterfeit_stamp') && run.passive.stampReady} allowSelectClogged={canSacrifice}
                 allowLockedCurseMatch={allowLockedCurseMatch} onInvalidSelection={handleInvalid} onSnareTapWarning={handleSnareTapWarning}

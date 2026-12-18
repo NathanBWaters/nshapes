@@ -390,14 +390,14 @@ describe('Clean pre-battle trophy chrome, LeaderboardModal overhaul & UsernameMo
     const lockedView = render(
       <LeaderboardModal
         visible
-        initialScope="adventure:2-4"
+        initialScope="adventure:2-3"
         initialView="global"
         scopeLocked
         onClose={noop}
       />,
     );
 
-    expect(lockedView.getByTestId('leaderboard-modal-title').props.children).toBe('Battle 2-4');
+    expect(lockedView.getByTestId('leaderboard-modal-title').props.children).toBe('Battle 2-3');
     expect(lockedView.getByTestId('leaderboard-locked-scope-banner')).toBeTruthy();
     expect(lockedView.getByText(/World 2 · vs Inspector Shush-Lens/i)).toBeTruthy();
     expect(lockedView.queryByTestId('scope-tab-adventure')).toBeNull();

@@ -141,8 +141,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
     MECHANICS.evo_counter ? { m: MECHANICS.evo_counter, where: 'Evolutions', known: evoKnown } : null,
     featureEntry(save, 'bounties'),
     featureEntry(save, 'swaps'),
-    MECHANICS.set_parry ? { m: MECHANICS.set_parry, where: '1-6', known: isMechanicKnown(save, 'set_parry') || levelReached(save, '1-6', true) } : null,
-    MECHANICS.counter_parry ? { m: MECHANICS.counter_parry, where: '2-4', known: isMechanicKnown(save, 'counter_parry') || levelReached(save, '2-4', true) } : null,
+    MECHANICS.set_parry ? { m: MECHANICS.set_parry, where: '1-8', known: isMechanicKnown(save, 'set_parry') || levelReached(save, '1-8', true) } : null,
+    MECHANICS.counter_parry ? { m: MECHANICS.counter_parry, where: '2-6', known: isMechanicKnown(save, 'counter_parry') || levelReached(save, '2-6', true) } : null,
   ];
   for (const e of candidates) {
     if (!e?.m || entries.some(x => x.m.id === e.m.id)) continue;
@@ -215,7 +215,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
 
   const combatTipsText = useMemo(() => {
     const woodsOpen = isBiomeOpen(save, 'woods') || levelReached(save, '1-10');
-    const parryKnown = isMechanicKnown(save, 'set_parry') || levelReached(save, '1-6');
+    const parryKnown = isMechanicKnown(save, 'set_parry') || levelReached(save, '1-8');
     const tips = [
       woodsOpen
         ? '• Belt Synergies & Clashes: weapons sharing Synergy tags (Burn, Blast, Holo, Echoes, Marks, etc.) boost each other’s match damage. Some foes resist a tag (marked on your belt as a Clash) — swap in unresisted weapons for full power.'
@@ -231,10 +231,10 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           ]
         : []),
       woodsOpen
-        ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +20% clock/matches, and 25% slower Parries (clears the stage; Optional Challenge Stars stay off).'
+        ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +35% clock/matches, softer foes, and 25% slower Parries (clears the stage; Optional Challenge Stars stay off).'
         : parryKnown
-          ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +20% extra matches, and slower enemy attacks (clears the stage; Optional Challenge Stars stay off).'
-          : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts and +20% extra matches (clears the stage; Optional Challenge Stars stay off).',
+          ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +35% extra matches, softer foes, and slower enemy attacks (clears the stage; Optional Challenge Stars stay off).'
+          : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 Hearts, +35% extra matches, and softer foes (clears the stage; Optional Challenge Stars stay off).',
     ];
     return tips.join('\n');
   }, [save, maxLensSlots]);

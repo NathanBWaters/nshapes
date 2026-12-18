@@ -212,8 +212,8 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     // Seed an active Adventure save with World 1 progress (past cold open, into Set-Parry levels)
     const advSave = {
       ...createNewSave(),
-      stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3, '1-5': 2 },
-      plays: { '1-1': 1, '1-2': 1, '1-3': 1, '1-4': 1, '1-5': 1 },
+      stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3, '1-5': 2, '1-6': 2, '1-7': 2 },
+      plays: { '1-1': 1, '1-2': 1, '1-3': 1, '1-4': 1, '1-5': 1, '1-6': 1, '1-7': 1 },
       coins: 120,
       coinsUnlocked: true,
       seenMechanics: ['set_rule', 'hearts', 'timer', 'rainbow', 'charm', 'attr_number'],

@@ -279,11 +279,11 @@ export const ACT1_ROW0_OPENER_POOL: readonly string[] = [
   '1-5',
   '1-6',
   '1-7',
+  '1-8',
   '1-5F',
   '2-1',
   '2-2',
   '2-3',
-  '2-4',
 ];
 
 const ALL_POOL_LEVEL_IDS: readonly string[] = [
@@ -335,7 +335,7 @@ const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 170, 180, 190, 195
  * and scaling tracks shine.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 580, end: 33500, eliteMult: 1.25, boss: 50000, timer: 190, skirmishTimer: 170 },
+  1: { start: 580, end: 36000, eliteMult: 1.25, boss: 53000, timer: 190, skirmishTimer: 170 },
   2: { start: 90000, end: 650000, eliteMult: 1.3, boss: 1750000, timer: 175, skirmishTimer: 160 },
   3: { start: 2250000, end: 12500000, eliteMult: 1.35, boss: 32000000, timer: 170, skirmishTimer: 155 },
 };

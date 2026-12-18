@@ -148,10 +148,10 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     const level = getLevel('2-8');
     const tailwindSave = { ...createMaxedSave(), tailwindActive: true, consecutiveLosses: { [level.id]: 2 } };
     const twRelief = resolveRunReliefOptions(level, tailwindSave);
-    expect(twRelief).toMatchObject({ tailwindActive: true, foeHpScale: 1, parryWindupScale: 1.25 });
+    expect(twRelief).toMatchObject({ tailwindActive: true, foeHpScale: 0.75, parryWindupScale: 1.25 });
 
     const { live, rec } = recordRunSteps(level, tailwindSave, 7771, 3, { preTicks: 4, relief: twRelief });
-    expect(live.foeMaxHp).toBe(level.foes[0].hp);
+    expect(live.foeMaxHp).toBe(Math.round(level.foes[0].hp * 0.75));
 
     const replayed = replayFight(level, tailwindSave, rec);
     expect(replayed).toMatchObject({ foeMaxHp: live.foeMaxHp, foeHp: live.foeHp, totalDamage: live.totalDamage, matches: live.matches, elapsedMs: live.elapsedMs, tailwindActive: true, maxHearts: live.maxHearts });

@@ -193,10 +193,10 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
     });
 
     it('auto-expands ParryPreviewCard on Enemy tab when Counters have not been seen yet, including in Co-Op', () => {
-      // Guest on fresh save joins a Co-Op room on 1-6 (first Parry stage) without having seen Counters yet.
+      // Guest on fresh save joins a Co-Op room on 1-8 (first Parry stage) without having seen Counters yet.
       const save: AdventureSave = createNewSave();
       const coop = makeCoopBar({ isHost: false });
-      const view = render(wrap(<LevelPreview level={getLevel('1-6')} save={save} coopBar={coop} {...prevCbs} />));
+      const view = render(wrap(<LevelPreview level={getLevel('1-8')} save={save} coopBar={coop} {...prevCbs} />));
       fireEvent.press(view.getByTestId('preview-tab-enemy'));
       const parryCard = view.getByTestId('preview-parry');
       expect(parryCard.props.accessibilityState?.expanded).toBe(true);

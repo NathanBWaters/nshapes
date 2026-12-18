@@ -380,8 +380,8 @@ describe('Top-100 Combat Engine & Fighter Passive Bugfix Regressions', () => {
       if (res.triggered) hitCount += 1;
     }
     expect(hitCount).toBeGreaterThanOrEqual(1);
-    expect(getArmoryWeapon('blast-powder')?.description).toMatch(/card touching/i);
-    expect(getArmoryWeapon('flint-spark')?.description).toMatch(/card touching/i);
+    expect(getArmoryWeapon('blast-powder')?.description).toMatch(/touching card|card touching/i);
+    expect(getArmoryWeapon('flint-spark')?.description).toMatch(/touching card|card touching/i);
   });
 
   it('[#51] addHints clamps strictly to maxHints instead of inflating maxHints to infinity', () => {

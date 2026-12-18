@@ -19,7 +19,6 @@ import type {
   BountyScope,
   FightMetrics,
   RewardDef,
-  SynergyAttrId,
 } from '../types';
 import type { TrickKind } from '../rules/types';
 import { LEVELS } from './levels';

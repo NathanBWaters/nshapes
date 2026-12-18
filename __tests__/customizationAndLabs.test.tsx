@@ -384,7 +384,7 @@ describe('[TP-13] replayMoveSnapshot, HighlightStageModal & FightReplay', () => 
 describe('[TP-14] CritterGallery, FieldGuide Critters tab & /dev/fighters', () => {
   it('tracks defeated vs undefeated foes and displays v0.1.173 Parry rule in FieldGuide Critters tab', () => {
     let save = applyLevelResult(createNewSave(), getLevel('1-1'), 2, 0).save;
-    save = applyLevelResult(save, getLevel('1-6'), 2, 0).save;
+    save = applyLevelResult(save, getLevel('1-8'), 2, 0).save;
     const foes = collectGalleryFoes(save);
     expect([foes.length > 20, foes.some(f => f.defeated), foes.some(f => !f.defeated), LEVELS.length]).toEqual([true, true, true, 61]);
 

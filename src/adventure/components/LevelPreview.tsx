@@ -1145,17 +1145,17 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const hasSeenAnyParry =
     save.seenMechanics.includes('set_parry') ||
     save.seenCoachMarks.includes('parry_first_windup') ||
-    (save.plays['1-6'] ?? 0) > 0 ||
-    isLevelCleared(save, '1-6');
+    (save.plays['1-8'] ?? 0) > 0 ||
+    isLevelCleared(save, '1-8');
   const hasSeenSpecificParry =
     save.seenMechanics.includes('counter_parry') ||
     save.seenCoachMarks.includes('counter_parry_first') ||
-    (save.plays['2-4'] ?? 0) > 0 ||
-    isLevelCleared(save, '2-4');
+    (save.plays['2-6'] ?? 0) > 0 ||
+    isLevelCleared(save, '2-6');
   const isParryNew = parrySpec
     ? parrySpec.counter.kind === 'any'
-      ? !hasSeenAnyParry && (Boolean(coopBar) || level.id === '1-6' || totalEarnedStars < 12)
-      : !hasSeenSpecificParry && (Boolean(coopBar) || level.id === '2-4' || totalEarnedStars < 30)
+      ? !hasSeenAnyParry && (Boolean(coopBar) || level.id === '1-8' || totalEarnedStars < 12)
+      : !hasSeenSpecificParry && (Boolean(coopBar) || level.id === '2-6' || totalEarnedStars < 30)
     : false;
 
   const floatCompactHeader = isCompactHeaderTab && !isShortLandscape;

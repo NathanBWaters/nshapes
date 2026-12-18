@@ -583,9 +583,9 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       }
     });
 
-    it('emits card_revealed after explosions on Sunny Gecko 1-4 when a valid match flips a surviving face-down card', () => {
-      const baseSave = createSaveBefore('1-5');
-      let run = createRun(getLevel('1-4')!, { ...baseSave, armory: [...new Set([...baseSave.armory, 'blast-powder'])], charms: ['blast-powder'] }, { seed: 4242 });
+    it('emits card_revealed after explosions on Lights Out 2-8 when a valid match flips a surviving face-down card', () => {
+      const baseSave = createSaveBefore('2-8');
+      let run = createRun(getLevel('2-8')!, { ...baseSave, armory: [...new Set([...baseSave.armory, 'blast-powder'])], charms: ['blast-powder'] }, { seed: 4242 });
       let revealedEvent: RunEvent | undefined;
       let [hitIdx, blastIdx, revealIdx] = [-1, -1, -1];
       for (let step = 0; step < 8 && run.status === 'playing'; step++) {

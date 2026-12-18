@@ -419,7 +419,7 @@ const BrainMeltScene: React.FC<SceneSize> = ({ width, height: h, settled, paused
           </Svg>
         </Animated.View>
         <View style={st.overloadTargetCol}>
-          <Animated.View style={alienShakeStyle}><EnemyAvatar enemy={levelFoe(getLevel('2-4'))} size={isCompact ? 56 : 82} mood="cornered" animate={false} lightweight /></Animated.View>
+          <Animated.View style={alienShakeStyle}><EnemyAvatar enemy={levelFoe(getLevel('2-3'))} size={isCompact ? 56 : 82} mood="cornered" animate={false} lightweight /></Animated.View>
           <Animated.View style={[st.poppedLootRow, friendStyle]}>
             <View style={st.miniKeyPop}><GoldenKeyArt size={22} /></View>
             <LivingBreath seedKey="story-keys-corgi" size={friendSize} active={!paused && !reduced}><FighterAvatar character="Corgi" size={friendSize} mood="victory" animate={false} /></LivingBreath>

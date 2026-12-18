@@ -726,8 +726,7 @@ const applyMatch = (
   // 10 Granular Card Trait Synergy Nodes
   if (sameColor && setColor === 'red') bumpSynergy(d, 'color_orange', 1);
   else if (sameColor && setColor === 'green') bumpSynergy(d, 'color_blue', 1);
-  // TODO(purple-merge): flip 'color_pink' -> 'color_purple' when merging wt/vc-purple
-  else if (sameColor && setColor === 'purple') bumpSynergy(d, 'color_pink', 1);
+  else if (sameColor && setColor === 'purple') bumpSynergy(d, 'color_purple', 1);
   if (sameShape && setShape === 'oval') bumpSynergy(d, 'shape_circle', 1);
   else if (sameShape && setShape === 'diamond') bumpSynergy(d, 'shape_triangle', 1);
   else if (sameShape && setShape === 'squiggle') bumpSynergy(d, 'shape_bolt', 1);

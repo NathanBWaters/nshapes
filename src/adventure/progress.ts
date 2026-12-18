@@ -7,7 +7,7 @@ import {
 import { FINALE_BOSS_SLUGS, isFinaleBossSlug } from '@/utils/alienRoster';
 import type {
   AdventureSave, BountyDef, BountyStats, FinaleBossSlug, LevelDef, RewardDef,
-  RunState, SummitBlueprint, Unlock, UnlockReveal, UnlockableFeature, UpgradeDef,
+  RunState, SummitBlueprint, SynergyAttrId, Unlock, UnlockReveal, UnlockableFeature, UpgradeDef,
 } from './types';
 import {
   DEFAULT_FINALE_BOSS_SLUG, FINALE_LEVEL_IDS, FINALE_LEVEL_ID_BY_SLUG, FINALE_SLUG_BY_LEVEL_ID,
@@ -42,7 +42,6 @@ import {
 import { isSwapSpecEligibleForWeapon } from './swaps/resolve';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { normalizeSynergyId } from './data/synergyIds';
-import type { SynergyAttrId } from './types';
 import { tuningSpent, weaponBuilds, weaponLevel } from './weaponLevels';
 
 export type { Unlock, UnlockReveal };

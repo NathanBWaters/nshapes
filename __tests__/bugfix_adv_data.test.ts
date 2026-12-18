@@ -31,19 +31,19 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
   beforeEach(() => { storage.clearAll(); });
 
   it('[BUG-DATA-01] parryOnboardingCallout fires inside the clutch final golden Perfect Parry zone, not before it opens', () => {
-    const spec16 = resolveParrySpec(getLevel('1-6'))!;
-    const { startPct, endPct } = pickPerfectWindowRange(spec16.windupMs, spec16.perfectWindowMs, 12345, 0);
+    const spec18 = resolveParrySpec(getLevel('1-8'))!;
+    const { startPct, endPct } = pickPerfectWindowRange(spec18.windupMs, spec18.perfectWindowMs, 12345, 0);
     expect(endPct).toBe(1);
-    const midMsLeft = Math.round(spec16.windupMs * (1 - (startPct + endPct) / 2));
+    const midMsLeft = Math.round(spec18.windupMs * (1 - (startPct + endPct) / 2));
     expect(midMsLeft).toBeGreaterThan(0);
-    expect(midMsLeft).toBeLessThanOrEqual(spec16.perfectWindowMs);
+    expect(midMsLeft).toBeLessThanOrEqual(spec18.perfectWindowMs);
 
-    const midState: ParryState = { spec: spec16, phase: 'windup', msLeft: midMsLeft, durationMs: spec16.windupMs, perfectStartPct: startPct, perfectEndPct: endPct, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0 };
+    const midState: ParryState = { spec: spec18, phase: 'windup', msLeft: midMsLeft, durationMs: spec18.windupMs, perfectStartPct: startPct, perfectEndPct: endPct, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0 };
     const flags = { seenWindup: true, seenPerfect: false, seenCounter: false };
     expect(isInPerfectWindow(midState)).toBe(true);
     expect(parryOnboardingCallout(midState, flags)?.key).toBe(COACH_KEYS.parryFirstPerfect);
 
-    const earlyState: ParryState = { ...midState, msLeft: Math.round(spec16.windupMs * (1 - Math.max(0.05, startPct - 0.15))) };
+    const earlyState: ParryState = { ...midState, msLeft: Math.round(spec18.windupMs * (1 - Math.max(0.05, startPct - 0.15))) };
     expect(isInPerfectWindow(earlyState)).toBe(false);
     expect(parryOnboardingCallout(earlyState, flags)).toBeNull();
   });
