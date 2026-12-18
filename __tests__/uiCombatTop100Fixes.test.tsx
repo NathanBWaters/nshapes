@@ -599,6 +599,16 @@ describe('UI/Combat Top 100 Fixes (#31–#100)', () => {
       expect(gbView.getByTestId('card-row-2')).toBeTruthy();
       expect(gbView.queryByTestId('card-row-3')).toBeNull();
       gbView.unmount();
+
+      // Snared cards require 3-column alignment so arrow directions match engine `snareTarget(..., GRID_COLS)`
+      const snared12 = cards12.map((c, i) => (i === 4 ? { ...c, snare: 'down' as const } : c));
+      const snareGbView = render(
+        <CardBoardProvider overlay={{}} clockMs={null}>
+          <GameBoard cards={snared12} playerStats={stubStats} onMatch={noop} onInvalidSelection={noop} isPlayerTurn effects={false} />
+        </CardBoardProvider>
+      );
+      expect(snareGbView.getByTestId('card-row-3')).toBeTruthy();
+      snareGbView.unmount();
     } finally {
       dimSpy.mockRestore();
     }

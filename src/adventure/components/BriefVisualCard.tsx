@@ -7,6 +7,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Circle, Line, Path, Polygon, Svg } from 'react-native-svg';
+import { SNARE_ROTATION } from '@/components/Card';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperSurface } from '@/components/papercraft';
 import { CARD_PALETTES } from '@/utils/cardColors';
@@ -394,12 +395,12 @@ export const BriefHeroGraphic: React.FC<BriefHeroGraphicProps> = ({
             <View style={[st.miniCard, st.snaredMiniCard, wide && st.miniCardWide]}>
               <Icon name="lorc/wolf-trap" size={wide ? 18 : 14} color="#92400E" noShadow />
               <View style={st.snareCornerArrow}>
-                <View style={{ transform: [{ rotate: '-90deg' }] }}>
+                <View testID="brief-snare-corner-arrow" style={{ transform: [{ rotate: SNARE_ROTATION.right }] }}>
                   <Icon name="delapouite/plain-arrow" size={9} color="#B45309" noShadow />
                 </View>
               </View>
             </View>
-            <View style={{ transform: [{ rotate: '-90deg' }] }}>
+            <View testID="brief-snare-bridge-arrow" style={{ transform: [{ rotate: SNARE_ROTATION.right }] }}>
               <Icon name="delapouite/plain-arrow" size={wide ? 16 : 13} color={PAPER.tealDark} noShadow />
             </View>
             {/* Safe target card (+8) */}

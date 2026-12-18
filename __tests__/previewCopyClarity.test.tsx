@@ -1,5 +1,7 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
+import { SNARE_ROTATION } from '@/components/Card';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import BountyBoard from '@/adventure/components/BountyBoard';
@@ -133,6 +135,12 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
 
       const view23 = render(wrap(<LevelPreview level={getLevel('2-3')} save={createSaveBefore('2-3')} {...prevCbs} />));
       expect(view23.getByTestId('brief-visual-snare')).toBeTruthy();
+      expect(StyleSheet.flatten(view23.getByTestId('brief-snare-corner-arrow').props.style)).toMatchObject({
+        transform: [{ rotate: SNARE_ROTATION.right }],
+      });
+      expect(StyleSheet.flatten(view23.getByTestId('brief-snare-bridge-arrow').props.style)).toMatchObject({
+        transform: [{ rotate: SNARE_ROTATION.right }],
+      });
       view23.unmount();
     });
 

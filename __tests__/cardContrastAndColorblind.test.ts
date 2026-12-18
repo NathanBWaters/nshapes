@@ -5,7 +5,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
-import Card, { CARD_HAZARD_ICON_SIZE, CardBoardProvider, MAX_VISIBLE_STATE_CHIPS } from '@/components/Card';
+import Card, { CARD_HAZARD_ICON_SIZE, CardBoardProvider, MAX_VISIBLE_STATE_CHIPS, SNARE_ROTATION } from '@/components/Card';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { GearChips, gearModifiers, wantedLabel } from '@/adventure/components/GearChips';
 import HudInspector from '@/adventure/components/HudInspector';
@@ -248,5 +248,18 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     fireEvent.press(view.getByTestId('options-reset-game'));
     expect(styleOf(view, 'options-reset-confirm').backgroundColor).toBe(COLORS.redSurface);
     view.unmount();
+  });
+
+  it('rotates snare arrows relative to the upward-pointing plain-arrow sticker for all four directions', () => {
+    expect(SNARE_ROTATION).toEqual({ up: '0deg', right: '90deg', down: '180deg', left: '-90deg' });
+    for (const [dir, expectedRotate] of Object.entries(SNARE_ROTATION) as [NonNullable<CardType['snare']>, string][]) {
+      const view = renderCard({ snare: dir });
+      const badge = view.getByTestId('card-snare-badge');
+      const rotatedWrap = badge.children[0] as { props?: { style?: unknown } };
+      expect(StyleSheet.flatten(rotatedWrap.props?.style as never)).toMatchObject({
+        transform: [{ rotate: expectedRotate }],
+      });
+      view.unmount();
+    }
   });
 });

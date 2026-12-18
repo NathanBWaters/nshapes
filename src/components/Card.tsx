@@ -63,7 +63,13 @@ const computeCountdownSec = (targetMs: number | undefined, elapsedMs: number | n
     ? null
     : Math.max(0, Math.ceil((targetMs - elapsedMs) / 1000));
 
-const SNARE_ROTATION: Record<NonNullable<CardType['snare']>, string> = { down: '0deg', left: '90deg', up: '180deg', right: '-90deg' };
+/** `delapouite/plain-arrow` renders `ui-upgrade-arrow.webp`, which natively points up (`↑`). */
+export const SNARE_ROTATION: Record<NonNullable<CardType['snare']>, string> = {
+  up: '0deg',
+  right: '90deg',
+  down: '180deg',
+  left: '-90deg',
+};
 const CARD_TEST_ID = (c: CardType) =>
   `card-${c.shape}-${c.color}-${c.number}-${c.shading}${c.isDud ? '-dud' : ''}${c.isFaceDown ? '-facedown' : ''}${c.hasBomb ? '-bomb' : ''}${c.hasCountdown ? '-countdown' : ''}`;
 
@@ -858,7 +864,7 @@ const Card: React.FC<CardProps> = ({
     if (card.cursedUntil !== undefined) {
       chips.push({ key: 'curse', priority: 15, summary: 'Cursed', node: <GambleTimerBadge key="curse" kind="curse" icon="lorc/cursed-star" targetMs={card.cursedUntil} elapsedMsOverride={elapsedMs} textScale={textScale} normalColor="#6B21A8" normalBg="#F3E8FF" normalBorder="#7E22CE" /> });
     }
-    if (card.snare) pushIconChip('snare', 20, `Snare ${card.snare}`, 'delapouite/plain-arrow', '#B45309', { rotate: SNARE_ROTATION[card.snare] });
+    if (card.snare) pushIconChip('snare', 20, `Snare ${card.snare}`, 'delapouite/plain-arrow', '#B45309', { rotate: SNARE_ROTATION[card.snare], testID: 'card-snare-badge' });
     const frozenTurns = typeof card.frozen === 'number' ? card.frozen : card.frozen ? 1 : 0;
     if (frozenTurns > 0) pushIconChip('frozen', 22, frozenTurns > 1 ? `Frozen ${frozenTurns}` : 'Frozen', 'lorc/ice-cube', '#0369A1', { label: `${frozenTurns}` });
     if (card.onFire) pushIconChip('fire', 23, 'On Fire', 'lorc/campfire', COLORS.redSurface);

@@ -23,16 +23,17 @@ const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shadin
 const DEFAULT_COLUMNS = 3;
 
 /**
- * Resolve responsive board column count: 3 columns on portrait/tall screens (and on boards with a
- * 2x2 Giant card whose engine shadows assume 3-column indexing), switching cleanly to 4–5 columns
- * on short wide landscape viewports (`winW > winH && winH < 540`) so 12–18 card boards stay legible.
+ * Resolve responsive board column count: 3 columns on portrait/tall screens (and on boards with
+ * 3-column-indexed geometry such as a 2x2 Giant card or directional Snares), switching cleanly to
+ * 4–5 columns on short wide landscape viewports (`winW > winH && winH < 540`) so 12–18 card boards
+ * stay legible.
  */
 export const resolveBoardColumns = (
   cardCount: number,
   isShortLandscape: boolean,
-  hasGiantCard = false
+  lockThreeColumns = false
 ): number => {
-  if (!isShortLandscape || hasGiantCard || cardCount <= 9) return DEFAULT_COLUMNS;
+  if (!isShortLandscape || lockThreeColumns || cardCount <= 9) return DEFAULT_COLUMNS;
   if (cardCount <= 12 || cardCount === 16) return 4;
   return 5;
 };
@@ -122,8 +123,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   recordComponentRender('GameBoard');
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winW > winH && winH > 0 && winH < 540;
-  const hasGiantCard = useMemo(() => cards.some(c => Boolean(c.isGiant || c.giantHostId)), [cards]);
-  const cols = columnsProp ?? resolveBoardColumns(cards.length, isShortLandscape, hasGiantCard);
+  const lockThreeColumns = useMemo(() => cards.some(c => Boolean(c.isGiant || c.giantHostId || c.snare)), [cards]);
+  const cols = columnsProp ?? resolveBoardColumns(cards.length, isShortLandscape, lockThreeColumns);
   const rngRef = useRef(rng);
   rngRef.current = rng;
   const nextRand = useCallback(() => (rngRef.current ? rngRef.current() : Math.random()), []);

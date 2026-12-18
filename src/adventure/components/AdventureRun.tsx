@@ -1820,9 +1820,12 @@ const AdventureRun: React.FC<Props> = ({
       : Math.min(390, Math.max(350, Math.round(stage.w * 0.305)))
     : stage.w > 0 ? stage.w : 375;
 
-  const hasGiantOnBoard = useMemo(() => run.board.some(c => Boolean(c.isGiant || c.giantHostId)), [run.board]);
+  const hasThreeColGeometry = useMemo(
+    () => Boolean(run.level.rules.hazards?.snares) || run.board.some(c => Boolean(c.isGiant || c.giantHostId || c.snare)),
+    [run.level.rules.hazards?.snares, run.board]
+  );
   const boardColumns = typeof resolveBoardColumns === 'function'
-    ? resolveBoardColumns(run.board.length, isShortLandscape, hasGiantOnBoard)
+    ? resolveBoardColumns(run.board.length, isShortLandscape, hasThreeColGeometry)
     : 3;
   const boardRows = Math.max(1, Math.ceil(run.board.length / boardColumns));
   const stageLayoutRows = Math.max(maxStageBoardRows, boardRows);
