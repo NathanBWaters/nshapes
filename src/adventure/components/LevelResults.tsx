@@ -40,6 +40,7 @@ import { BOUNTIES, getWeaponBounties, isBountyUnlocked } from '../data/bounties'
 import { MAIN_LEVELS, isFinaleLevel, mainIndexOf, getLevel } from '../data/levels';
 import { STORY_BOSS_CALLBACKS } from '../data/story';
 import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from '../coach';
+import CoinBankAnimation from './CoinBankAnimation';
 import CompanionBubble from './CompanionBubble';
 import { explainRunOutcome } from '../engine/challenges';
 import { INK, starLandMs, starPopDelayMs, TONE } from './ui';
@@ -424,8 +425,15 @@ const LevelResults: React.FC<Props> = ({
   }, [animStars, reduced, skipAnim]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isFirstTimeNoGear = Boolean(level.rules.noGear) && (!startSave || !isLevelCleared(startSave, level.id));
-  const totalCoins = result.starCoins + result.coinsBanked + result.bountyCoins;
+  const totalCoins = result.coinsEarned ?? (
+    result.starCoins + result.coinsBanked + result.bountyCoins + (result.hiddenPurseBurst ?? 0)
+  );
+  const isHiddenPurseDeposit = !won && !result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0;
   const showBank = Boolean(result.save.coinsUnlocked) && totalCoins > 0 && !isFirstTimeNoGear;
+  const coinBankEarned = showBank ? totalCoins : isHiddenPurseDeposit ? (result.hiddenPurseDeposited ?? 0) : 0;
+  const showCoinBankAnim = !practice && !isFirstTimeNoGear && coinBankEarned > 0;
+  const coinBankAfter = result.coinsAfter ?? (isHiddenPurseDeposit ? (result.save.hiddenPurse ?? coinBankEarned) : result.save.coins);
+  const coinBankBefore = result.coinsBefore ?? Math.max(0, coinBankAfter - coinBankEarned);
   const [showFirstSub3RetryNudge, setShowFirstSub3RetryNudge] = useState(
     () => won && !practice && level.id !== '1-1' && stageMaxStars > 0 && !stageMastered && !isRetryNudgeSeen(),
   );
@@ -491,10 +499,10 @@ const LevelResults: React.FC<Props> = ({
   }, [reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!showBank || practice || reduced) return;
+    if (!showBank || showCoinBankAnim || practice || reduced) return;
     const t = setTimeout(() => band.cue('coinRoll', { amount: rollAmount }), coinStartMs(animStars));
     return () => clearTimeout(t);
-  }, [reduced, showBank, practice]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reduced, showBank, showCoinBankAnim, practice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const diagnostic = useMemo(() => (practice ? null : diagnoseResultTip(level, run, stars, result.save, colorblind)), [practice, level, run, stars, result.save, colorblind]);
   const companionText = [companionResultsLine(level, run, stars, result.save.coinsUnlocked, displayedStageStars), diagnostic?.text].filter(Boolean).join(' ');
@@ -791,6 +799,19 @@ const LevelResults: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
+        {showCoinBankAnim && (
+          <CoinBankAnimation
+            testID="results-coin-bank"
+            coinsEarned={coinBankEarned}
+            coinsBefore={coinBankBefore}
+            coinsAfter={coinBankAfter}
+            purseLabel={isHiddenPurseDeposit ? 'LOOT PURSE' : 'YOUR PURSE'}
+            startDelayMs={coinStartMs(animStars)}
+            reduced={reduced || modalOverlayOpen}
+            tone="paper"
+          />
+        )}
+
         {growingStrongerBadge && (
           <View testID="results-growing-stronger-badge" style={st.strongerBadgeCard}>
             <View style={st.strongerBadgeIcon}>

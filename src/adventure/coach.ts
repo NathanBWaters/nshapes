@@ -19,9 +19,18 @@ import { MECHANICS } from './data/mechanics';
 import type { IconName } from '@/components/Icon';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { getArmoryWeapon } from './data/armory';
+import { weaponStatLines } from './data/weaponStats';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
 import { isCardMarked } from './engine/cardPredicates';
-import { COACH_KEYS, isLevelCleared, refundableCoins } from './progress';
+import {
+  COACH_KEYS,
+  canBuyUpgrade,
+  canTune,
+  getUnlockedUpgrades,
+  isLevelCleared,
+  refundableCoins,
+  weaponBuild,
+} from './progress';
 import { levelMaxStars } from './data/levelChallenges';
 import { getSwapLens } from './swaps/catalog';
 import type { AppliedWeaponSwap } from './swaps/types';
@@ -889,14 +898,60 @@ export const diedWithUnusedHints = (run: RunState): boolean =>
   run.features.has('hints') && run.stats.hints > 0 && maxDroughtMsOf(run) >= 15_000;
 
 export const isOutOfTimeWithHeartsLeft = (run: RunState): boolean =>
+  Boolean(run.level.rules.timer) &&
   (run.endReason === 'survived' || (run.timeLeft !== null && run.timeLeft <= 0)) &&
   (run.hearts === null || run.hearts > 0);
 
-export const shouldSuggestWorkshopRespec = (run: RunState, save: AdventureSave): boolean =>
-  isOutOfTimeWithHeartsLeft(run) &&
-  Boolean(save.workshopUnlocked) &&
-  (save.upgrades?.tough_hide ?? 0) >= 2 &&
-  ((save.upgrades?.heavy_hitter ?? 0) === 0 || (save.upgrades?.hourglass ?? 0) === 0);
+export const isOutOfMatchesWithHeartsLeft = (run: RunState): boolean =>
+  !run.level.rules.timer &&
+  run.movesLeft !== null &&
+  run.movesLeft <= 0 &&
+  (run.hearts === null || run.hearts > 0);
+
+export const shouldSuggestWorkshopRespec = (run: RunState, save: AdventureSave): boolean => {
+  if (!save.workshopUnlocked || (save.upgrades?.tough_hide ?? 0) < 2) return false;
+  if (isOutOfTimeWithHeartsLeft(run)) {
+    return (save.upgrades?.heavy_hitter ?? 0) === 0 || (save.upgrades?.hourglass ?? 0) === 0;
+  }
+  if (isOutOfMatchesWithHeartsLeft(run)) {
+    return (save.upgrades?.heavy_hitter ?? 0) === 0;
+  }
+  return false;
+};
+
+/**
+ * True when Workshop is unlocked and the player can currently afford at least one
+ * unlocked Workshop upgrade OR at least one tuning point on a weapon they own.
+ */
+export const canAffordAnyWorkshopPurchase = (save: AdventureSave): boolean => {
+  if (!save.workshopUnlocked || !Number.isFinite(save.coins) || save.coins <= 0) return false;
+  if (getUnlockedUpgrades(save).some(u => canBuyUpgrade(save, u.id))) return true;
+  for (const weaponId of save.armory ?? []) {
+    const weapon = getArmoryWeapon(weaponId);
+    if (!weapon) continue;
+    const lines = weaponStatLines(weapon, weaponBuild(save, weaponId));
+    if (lines.some(line => line.tunable && canTune(save, weaponId, line.key))) return true;
+  }
+  return false;
+};
+
+const TIME_THEMED_WEAPON_IDS = new Set(['chrono-shard', 'time-drop', 'temporal-rift', 'echo-chamber']);
+
+const primaryEquippedOwnedWeaponName = (
+  run: RunState,
+  save: AdventureSave,
+  hasTimer: boolean,
+): string | null => {
+  const ownedSet = new Set(save.armory ?? []);
+  if (ownedSet.size === 0) return null;
+  const eligible = (id: string) => ownedSet.has(id) && (hasTimer || !TIME_THEMED_WEAPON_IDS.has(id));
+  const held = run.weapons.find(w => eligible(w.id));
+  if (held) return held.name;
+  const equippedId = (save.charms ?? []).find(eligible);
+  if (equippedId) return getArmoryWeapon(equippedId)?.name ?? null;
+  const firstOwned = (save.armory ?? []).find(eligible);
+  return firstOwned ? (getArmoryWeapon(firstOwned)?.name ?? null) : null;
+};
 
 // ─── Forced Camp → Workshop Spotlight Tour + 3-Level Re-Force ───────────────
 
@@ -959,6 +1014,9 @@ export interface ResultDiagnostic { text: string; quickAction?: ResultTipAction;
 export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number, save: AdventureSave, colorblind = false): ResultDiagnostic | null => {
   if (level.rules.sandbox) return null;
   if (!(run.status === 'won' || stars > 0)) {
+    const hasTimer = Boolean(level.rules.timer);
+    const canAffordWorkshop = canAffordAnyWorkshopPurchase(save);
+    const ownedWeaponName = primaryEquippedOwnedWeaponName(run, save, hasTimer);
     const breakdown = run.endReason === 'hearts' ? getHeartLossBreakdown(run) : { entries: [], topKiller: null };
     const topTrap = breakdown.topKiller && (breakdown.topKiller.source === 'time_bomb' || breakdown.topKiller.source === 'snare')
       ? breakdown.topKiller
@@ -969,8 +1027,14 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
     }
     if (shouldSuggestWorkshopRespec(run, save)) {
       const heartsTxt = run.hearts !== null ? `${run.hearts} ♥` : 'unused Hearts';
+      if (hasTimer) {
+        return {
+          text: `Time ran out with ${heartsTxt} left! Swap Tough Hide → Heavy Hitter or Hourglass in Workshop (100% free refund!).`,
+          quickAction: { label: 'Swap in Workshop', kind: 'open_workshop' },
+        };
+      }
       return {
-        text: `Time ran out with ${heartsTxt} left! Swap Tough Hide → Heavy Hitter or Hourglass in Workshop (100% free refund!).`,
+        text: `Out of matches with ${heartsTxt} left! Swap Tough Hide for Heavy Hitter (+2 damage per match) in Workshop (100% free refund!).`,
         quickAction: { label: 'Swap in Workshop', kind: 'open_workshop' },
       };
     }
@@ -983,32 +1047,62 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
       const joined = names.length <= 1 ? (names[0] ?? 'Shape') : `${names.slice(0, -1).join(', ')}, then ${names[names.length - 1]}`;
       return { text: `Check one trait at a time: ${joined}${level.rules.shadingSurge ? ' (plus the Surge trait)' : ''} — all the same or all different!` };
     }
-    if (save.workshopUnlocked && totalWorkshopSpend(save) === 0 && save.coins >= CAMP_TOUR_MIN_COINS) {
+    if (save.workshopUnlocked && totalWorkshopSpend(save) === 0 && canAffordWorkshop) {
+      if (hasTimer) {
+        return {
+          text: `You have ${formatCoins(save.coins)} unspent coins! Visit Camp Workshop to boost your damage & timer (100% free refund anytime).`,
+          quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
+        };
+      }
       return {
-        text: `You have ${formatCoins(save.coins)} unspent coins! Visit Camp Workshop to boost your damage & timer (100% free refund anytime).`,
+        text: ownedWeaponName
+          ? `You have ${formatCoins(save.coins)} unspent coins! Boost ${ownedWeaponName} or buy Heavy Hitter (+2 damage per match) in Workshop!`
+          : `You have ${formatCoins(save.coins)} unspent coins! Buy Heavy Hitter (+2 damage per match) in Workshop (100% free refund anytime).`,
         quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
       };
     }
-    if (isOutOfTimeWithHeartsLeft(run) && run.hearts !== null && run.hearts > 0 && save.workshopUnlocked && save.coins >= CAMP_TOUR_MIN_COINS) {
+    if (hasTimer && isOutOfTimeWithHeartsLeft(run) && run.hearts !== null && run.hearts > 0 && save.workshopUnlocked && canAffordWorkshop) {
       return {
         text: `Time ran out with ${run.hearts} ♥ left! Spend ${formatCoins(save.coins)} coins on Heavy Hitter or Hourglass in the Workshop.`,
         quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
+      };
+    }
+    if (!hasTimer && isOutOfMatchesWithHeartsLeft(run)) {
+      const heartsPrefix = run.hearts !== null && run.hearts > 0 ? `Out of matches with ${run.hearts} ♥ left! ` : 'Out of matches! ';
+      if (save.workshopUnlocked && canAffordWorkshop) {
+        return {
+          text: ownedWeaponName
+            ? `${heartsPrefix}Boost ${ownedWeaponName} or buy Heavy Hitter (+2 damage per match) in Workshop!`
+            : `${heartsPrefix}Buy Heavy Hitter (+2 damage per match) in Workshop so every match hits harder!`,
+          quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
+        };
+      }
+      return {
+        text: ownedWeaponName
+          ? `${heartsPrefix}Aim to trigger ${ownedWeaponName} on every match so each move deals bigger damage!`
+          : `${heartsPrefix}Focus on clean combo matches so every move deals bigger damage!`,
       };
     }
     const unlockedEvos = save.unlockedWeaponEvolutions ?? [];
     const evoTaughtStage = worldNumber(level.biome) >= 2 && level.id !== '2-1';
     if (evoTaughtStage && unlockedEvos.length > 0) {
       if (run.weaponEvolutions.length === 0) {
-        const evoDef = unlockedEvos.map(getWeaponEvolution).find(Boolean);
-        return {
-          text: `No Evolution equipped on your belt! Slot ${evoDef ? (getArmoryWeapon(evoDef.weaponId)?.name ?? evoDef.weaponId) : 'a weapon'} in Camp to chase its Evolution.`,
-          quickAction: { label: 'Tune Evolutions', kind: 'open_armory', payload: evoDef?.weaponId },
-        };
+        const evoDef = unlockedEvos
+          .map(getWeaponEvolution)
+          .find(def => Boolean(def && save.armory.includes(def.weaponId) && (hasTimer || !TIME_THEMED_WEAPON_IDS.has(def.weaponId))));
+        if (evoDef) {
+          return {
+            text: `No Evolution equipped on your belt! Slot ${getArmoryWeapon(evoDef.weaponId)?.name ?? evoDef.weaponId} in Camp to chase its Evolution.`,
+            quickAction: { label: 'Tune Evolutions', kind: 'open_armory', payload: evoDef.weaponId },
+          };
+        }
       }
       if (run.evolutionsTriggered === 0) {
-        const t = run.weaponEvolutions[0];
-        const evoDef = getWeaponEvolution(t.evoId);
-        if (evoDef) {
+        const t = run.weaponEvolutions.find(
+          tr => save.armory.includes(tr.weaponId) && (hasTimer || !TIME_THEMED_WEAPON_IDS.has(tr.weaponId)),
+        );
+        const evoDef = t ? getWeaponEvolution(t.evoId) : undefined;
+        if (t && evoDef) {
           return {
             text: `Chase ${getArmoryWeapon(t.weaponId)?.name ?? t.weaponId}’s goal (${evolutionConditionShort(evoDef, colorblind)}) to ignite ${evoDef.name}, or swap Evolutions at Camp!`,
             quickAction: { label: 'Tune Evolutions', kind: 'open_armory', payload: t.weaponId },
@@ -1016,7 +1110,7 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
         }
       }
     }
-    if (save.workshopUnlocked && save.coins >= CAMP_TOUR_MIN_COINS) {
+    if (save.workshopUnlocked && canAffordWorkshop) {
       const what = (save.unlockedWeaponEvolutions?.length ?? 0) > 0 && evoTaughtStage ? 'Workshop tuning & Evolution Lab upgrades' : 'Workshop upgrades & weapon tuning';
       return { text: `You have ${formatCoins(save.coins)} coins ready for ${what} (100% free refund anytime).`, quickAction: { label: 'Open Workshop', kind: 'open_workshop' } };
     }
