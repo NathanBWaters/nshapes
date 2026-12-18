@@ -82,6 +82,17 @@ export interface WeaponEvolutionRuntime {
   overchargeExtendMs?: number; seenCycleValues?: (string | number)[]; synergyBaseline?: number; altSetsProgress?: number;
 }
 
+export type HeartLossSource =
+  | 'mistake'
+  | 'time_bomb'
+  | 'snare'
+  | 'parry'
+  | 'thorn'
+  | 'potato'
+  | 'countdown'
+  | 'foe'
+  | 'passive';
+
 export interface FightMetrics {
   synergy: SynergyCounters; synergyPeak: SynergyCounters; sets: number; rainbows: number;
   sameColorSets: number; colorSets: Record<Color, number>; sameShapeSets: number; oneDiffSets: number;
@@ -90,6 +101,7 @@ export interface FightMetrics {
   maxBaseDamage: number; maxSingleHit: number; maxOverkill: number; maxBoardSize: number; minBoardSize: number;
   maxCardsDestroyedInSet: number; maxCleanStreak: number; maxCombo: number; quickSets: number; patientSets: number;
   surgeSets: number; hintedSets: number; hintsUsed: number; heals: number; overheals: number; heartsLost: number;
+  heartLossesBySource?: Partial<Record<HeartLossSource, number>>;
   mistakes: number; blasts: number; lasers: number; burns: number; cardsBurned: number; ricochets: number;
   maxRicochetChain: number; echoes: number; doubleEchoes: number; linksCreated: number; linksDestroyed: number;
   powerCards: number; goldCards: number; holoCards: number; bonusCardsMatched: number; pinatasBroken: number;

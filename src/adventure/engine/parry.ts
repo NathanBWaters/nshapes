@@ -278,17 +278,17 @@ export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
       addTime(d, -(spec.penaltyAmount ?? getEffectiveParryRules().timePenaltySeconds));
     } else if (d.hearts !== null) {
       // Untimed / moves-only fallback: never treat seconds as lethal multi-heart damage
-      hurt(d, 1);
+      hurt(d, 1, 'parry');
     }
     return;
   }
   if (spec.penalty === 'glancing') {
     if (d.hearts !== null && d.hearts > 1) {
-      hurt(d, Math.min(spec.penaltyAmount ?? 1, d.hearts - 1));
+      hurt(d, Math.min(spec.penaltyAmount ?? 1, d.hearts - 1), 'parry');
     }
     return;
   }
-  if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1);
+  if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1, 'parry');
 };
 
 const nextAlternatedSpec = (d: Draft, spec: ParrySpec): ParrySpec => {

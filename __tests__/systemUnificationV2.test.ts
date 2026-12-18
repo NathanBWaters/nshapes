@@ -167,7 +167,7 @@ describe('D3 — Manual Hint Ownership & Cosmetic Tutorial Glow', () => {
     expect(s.growthMemo.lastHintAtMs).toBeNull();
   });
 
-  it('GameBoard tutorialGlowCardIds glows cosmetically without marking onMatch hinted=true', () => {
+  it('GameBoard tutorialGlowCardIds marks onMatch hinted=true for helped_sets telemetry without mutating card.isHint', () => {
     jest.useFakeTimers();
     try {
       const board = cleanBoard();
@@ -181,7 +181,7 @@ describe('D3 — Manual Hint Ownership & Cosmetic Tutorial Glow', () => {
       act(() => { jest.advanceTimersByTime(150); });
       expect(onMatch).toHaveBeenCalledTimes(1);
       expect((onMatch.mock.calls[0][0] as Card[]).every(c => !c.isHint)).toBe(true);
-      expect(onMatch.mock.calls[0][3]?.hinted).toBe(false);
+      expect(onMatch.mock.calls[0][3]?.hinted).toBe(true);
     } finally { jest.useRealTimers(); }
   });
 });
@@ -289,6 +289,8 @@ describe('D6 — cleanseBoard Full Board Wipe & Canonical Bomb Timer Seconds', (
     b[0] = { ...b[0], hasBomb: true, bombTimer: 4 };
     expect(alertsOf({ ...base, board: b }).bombSoon).toBe(true);
     b[0] = { ...b[0], hasBomb: true, bombTimer: 9 };
+    expect(alertsOf({ ...base, board: b }).bombSoon).toBe(true);
+    b[0] = { ...b[0], hasBomb: true, bombTimer: 10 };
     expect(alertsOf({ ...base, board: b }).bombSoon).toBe(false);
   });
 });

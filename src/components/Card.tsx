@@ -1,5 +1,5 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { Platform, View, Text, StyleSheet, Pressable, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
@@ -35,6 +35,8 @@ export interface CardBoardOverlay {
   tightropeCardIds?: ReadonlySet<string>;
   bingoStampedCardIds?: ReadonlySet<string>;
   pendulumTargetCardIds?: ReadonlySet<string>;
+  snareTargetCardIds?: ReadonlySet<string>;
+  showBombDefuseHint?: boolean;
   potatoAtMs?: number;
   backgroundAttributeActive?: boolean;
   bounty?: BountyState | null;
@@ -42,6 +44,22 @@ export interface CardBoardOverlay {
   onPeekShell?: (cardId: string) => void;
   trioTapLabels?: readonly [string, string, string];
 }
+
+/** True when a card carries a heart-damaging trap or hazard (steady crimson glow, NEVER pulsating). */
+export const isDeadlyCard = (card: CardType): boolean =>
+  !card.isDud &&
+  !card.isFaceDown &&
+  Boolean(card.hasBomb || card.hasCountdown || card.snare || card.thornAt !== undefined || card.hot);
+
+const WEB_DEADLY_GLOW: ViewStyle | undefined =
+  Platform.OS === 'web'
+    ? ({ boxShadow: '0 0 14px 3px rgba(220, 38, 38, 0.46), 0 0 5px 1px rgba(153, 27, 27, 0.62)' } as unknown as ViewStyle)
+    : undefined;
+
+const WEB_SNARE_SAFE_GLOW: ViewStyle | undefined =
+  Platform.OS === 'web'
+    ? ({ boxShadow: '0 0 13px 2px rgba(16, 185, 129, 0.50), 0 0 5px 1px rgba(5, 150, 105, 0.55)' } as unknown as ViewStyle)
+    : undefined;
 
 const DEFAULT_CARD_BOARD_OVERLAY: CardBoardOverlay = {};
 const CardBoardContext = createContext<CardBoardOverlay>(DEFAULT_CARD_BOARD_OVERLAY);
@@ -167,6 +185,35 @@ const LockedPatternOverlay: React.FC<{ frozen: boolean }> = memo(function Locked
       <View testID="card-locked-badge" style={[styles.lockedCornerBadge, frozen ? styles.lockedBadgeFrozen : styles.lockedBadgeCursed]}>
         <Icon name={frozen ? 'lorc/snowflake-1' : 'lorc/padlock'} size={12} color={frozen ? COLORS.deepOnyx : COLORS.canvasWhite} noShadow />
       </View>
+    </View>
+  );
+});
+
+const SnareCobwebOverlay: React.FC = memo(function SnareCobwebOverlay() {
+  return (
+    <View testID="card-snare-cobweb" pointerEvents="none" style={styles.snareCobwebLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        {/* Bold steady red corner cobwebs — center stays crystal clear for Set shape scanning */}
+        <Rect x={2} y={2} width={96} height={126} rx={7} ry={7} fill="none" stroke="#B91C1C" strokeWidth={2.4} opacity={0.85} />
+        {/* Top-left web */}
+        <Line x1={0} y1={0} x2={30} y2={20} stroke="#DC2626" strokeWidth={1.6} opacity={0.78} />
+        <Line x1={0} y1={0} x2={18} y2={34} stroke="#DC2626" strokeWidth={1.6} opacity={0.78} />
+        <Path d="M 0 14 Q 10 12 14 0" fill="none" stroke="#B91C1C" strokeWidth={1.3} opacity={0.75} />
+        <Path d="M 0 26 Q 17 20 26 0" fill="none" stroke="#B91C1C" strokeWidth={1.2} opacity={0.65} />
+        {/* Top-right web */}
+        <Line x1={100} y1={0} x2={70} y2={20} stroke="#DC2626" strokeWidth={1.6} opacity={0.78} />
+        <Line x1={100} y1={0} x2={82} y2={34} stroke="#DC2626" strokeWidth={1.6} opacity={0.78} />
+        <Path d="M 100 14 Q 90 12 86 0" fill="none" stroke="#B91C1C" strokeWidth={1.3} opacity={0.75} />
+        <Path d="M 100 26 Q 83 20 74 0" fill="none" stroke="#B91C1C" strokeWidth={1.2} opacity={0.65} />
+        {/* Bottom-left web */}
+        <Line x1={0} y1={130} x2={26} y2={108} stroke="#DC2626" strokeWidth={1.5} opacity={0.72} />
+        <Line x1={0} y1={130} x2={15} y2={98} stroke="#DC2626" strokeWidth={1.5} opacity={0.72} />
+        <Path d="M 0 116 Q 10 118 14 130" fill="none" stroke="#B91C1C" strokeWidth={1.2} opacity={0.68} />
+        {/* Bottom-right web */}
+        <Line x1={100} y1={130} x2={74} y2={108} stroke="#DC2626" strokeWidth={1.5} opacity={0.72} />
+        <Line x1={100} y1={130} x2={85} y2={98} stroke="#DC2626" strokeWidth={1.5} opacity={0.72} />
+        <Path d="M 100 116 Q 90 118 86 130" fill="none" stroke="#B91C1C" strokeWidth={1.2} opacity={0.68} />
+      </Svg>
     </View>
   );
 });
@@ -593,6 +640,8 @@ interface CardProps {
   spaciousSingle?: boolean;
   selected?: boolean;
   isHint?: boolean;
+  isSnareSafeTarget?: boolean;
+  showBombDefuseHint?: boolean;
 }
 
 interface PrioritizedChip { key: string; priority: number; summary: string; node: React.ReactNode; }
@@ -602,7 +651,7 @@ const Card: React.FC<CardProps> = ({
   elapsedMs, potatoAtMs, mirrorSlot, tightropeSlot, showBackgroundCode, bounty, isWanted,
   effects = true, allowLockedCurseMatch = false, emberWhiteHotMs, onPeekShell,
   hideSelectionCheck = false, selectionOrder, spaciousSingle = false,
-  selected: selectedProp, isHint: isHintProp,
+  selected: selectedProp, isHint: isHintProp, isSnareSafeTarget, showBombDefuseHint,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
@@ -766,7 +815,17 @@ const Card: React.FC<CardProps> = ({
   const visible = !isDud && !displayFaceDown;
   const isVeiledHidden = isVeiled && card.veiledFlashUntilMs === undefined;
   const faceVisible = visible && !isVeiledHidden;
-  const hasBuffStitch = faceVisible && !selected && Boolean((card.bonusPoints ?? 0) > 0 || markFlavor || (card.bonusMoney && card.bonusMoney > 0) || card.holo);
+  const isDeadly = visible && isDeadlyCard(card);
+  const isSafeTarget = (isSnareSafeTarget ?? boardOverlay.snareTargetCardIds?.has(card.id) ?? false) && visible && !card.snare;
+  const resolvedBombIntro = Boolean(showBombDefuseHint ?? boardOverlay.showBombDefuseHint);
+  const bombDisplaySec = hasBomb ? Math.max(0, (bombTimer ?? 10) > 120 || msBombCardId === card.id ? (bombTimer ?? 10) / 1000 : (bombTimer ?? 10)) : null;
+  const countdownDisplaySec = hasCountdown && countdownTimer !== undefined
+    ? Math.max(0, countdownTimer > 120 || msCountdownCardId === card.id ? countdownTimer / 1000 : countdownTimer)
+    : null;
+  const minBombSec = Math.min(bombDisplaySec ?? Infinity, countdownDisplaySec ?? Infinity);
+  const hasTimedBomb = bombDisplaySec !== null || countdownDisplaySec !== null;
+  const showBombCueBadge = faceVisible && hasTimedBomb && !card.snare && (resolvedBombIntro || minBombSec <= 10);
+  const hasBuffStitch = faceVisible && !selected && !isDeadly && !isSafeTarget && Boolean((card.bonusPoints ?? 0) > 0 || markFlavor || (card.bonusMoney && card.bonusMoney > 0) || card.holo);
   const cbColorCode = colorblind && faceVisible && !card.isWild ? cardColorCode(color, true) : '';
   const cbShapeColor = cardColorHex(color, card.background, true);
   const bgMeta = cardBgPatternMeta(card.background, colorblind);
@@ -775,6 +834,7 @@ const Card: React.FC<CardProps> = ({
   const hasTopLeftBadges = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
   const hasTopCenterBadges = Boolean(
     isMirrorSlot || isTightropeSlot || isGiantCard || keystoneCount > 0 || (cairnTier > 0 && faceVisible) || (isShellPreview && faceVisible)
+    || (Boolean(card.snare) && faceVisible) || (isSafeTarget && faceVisible) || showBombCueBadge
   );
 
   const isSpaciousSingle = spaciousSingle && number === 1;
@@ -786,10 +846,6 @@ const Card: React.FC<CardProps> = ({
   );
 
   const useStockSafeMarkers = bgAttrActive;
-  const bombDisplaySec = hasBomb ? Math.max(0, (bombTimer ?? 10) > 120 || msBombCardId === card.id ? (bombTimer ?? 10) / 1000 : (bombTimer ?? 10)) : null;
-  const countdownDisplaySec = hasCountdown && countdownTimer !== undefined
-    ? Math.max(0, countdownTimer > 120 || msCountdownCardId === card.id ? countdownTimer / 1000 : countdownTimer)
-    : null;
 
   const cardStyle = [
     ...buildCardstockBaseStyle(card.background),
@@ -817,7 +873,7 @@ const Card: React.FC<CardProps> = ({
     if (!visible) return null;
     const chips: PrioritizedChip[] = [];
     const pushTimer = (key: string, priority: number, summary: string, testID: string, icon: IconName, sec: number, isBomb = false) => {
-      const urgent = sec <= 5;
+      const urgent = sec <= 10;
       chips.push({
         key, priority, summary,
         node: (
@@ -828,13 +884,13 @@ const Card: React.FC<CardProps> = ({
         ),
       });
     };
-    const pushIconChip = (key: string, priority: number, summary: string, icon: IconName, iconColor: string, opts?: { rotate?: string; label?: string; testID?: string }) => {
+    const pushIconChip = (key: string, priority: number, summary: string, icon: IconName, iconColor: string, opts?: { rotate?: string; label?: string; testID?: string; size?: number; style?: ViewStyle }) => {
       chips.push({
         key, priority, summary,
         node: (
-          <View key={key} testID={opts?.testID} pointerEvents="none" style={styles.stateIndicator}>
+          <View key={key} testID={opts?.testID} pointerEvents="none" style={[styles.stateIndicator, opts?.style]}>
             <View style={opts?.rotate ? { transform: [{ rotate: opts.rotate }] } : undefined}>
-              <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={iconColor} noShadow />
+              <Icon name={icon} size={opts?.size ?? CARD_HAZARD_ICON_SIZE} color={iconColor} noShadow />
             </View>
             {opts?.label && <Text style={[styles.stateIndicatorLabel, { color: iconColor, fontSize: scaled11 }]}>{opts.label}</Text>}
           </View>
@@ -846,7 +902,7 @@ const Card: React.FC<CardProps> = ({
       pushTimer('bomb', 10, `Bomb ${Math.ceil(bombDisplaySec)}s`, 'card-timer-bomb', 'lorc/time-bomb', bombDisplaySec, true);
     }
     if (countdownDisplaySec !== null) {
-      pushTimer('countdown', 11, `Countdown ${Math.ceil(countdownDisplaySec)}s`, 'card-timer-countdown', 'lorc/stopwatch', countdownDisplaySec);
+      pushTimer('countdown', 11, `Countdown ${Math.ceil(countdownDisplaySec)}s`, 'card-timer-countdown', 'lorc/time-bomb', countdownDisplaySec, true);
     }
     if (card.fuseAt !== undefined) {
       chips.push({ key: 'fuse', priority: 12, summary: 'Fuse', node: <GambleTimerBadge key="fuse" kind="fuse" icon="delapouite/time-dynamite" targetMs={card.fuseAt} elapsedMsOverride={elapsedMs} hot={!!card.fuseHot} textScale={textScale} normalColor="#374151" normalBg="#F3F4F6" normalBorder="#4B5563" /> });
@@ -864,7 +920,7 @@ const Card: React.FC<CardProps> = ({
     if (card.cursedUntil !== undefined) {
       chips.push({ key: 'curse', priority: 15, summary: 'Cursed', node: <GambleTimerBadge key="curse" kind="curse" icon="lorc/cursed-star" targetMs={card.cursedUntil} elapsedMsOverride={elapsedMs} textScale={textScale} normalColor="#6B21A8" normalBg="#F3E8FF" normalBorder="#7E22CE" /> });
     }
-    if (card.snare) pushIconChip('snare', 20, `Snare ${card.snare}`, 'delapouite/plain-arrow', '#B45309', { rotate: SNARE_ROTATION[card.snare], testID: 'card-snare-badge' });
+    if (card.snare) pushIconChip('snare', 20, `Snare ${card.snare}`, 'delapouite/plain-arrow', '#FFFFFF', { rotate: SNARE_ROTATION[card.snare], testID: 'card-snare-badge', size: 17, style: styles.snareArrowChip });
     const frozenTurns = typeof card.frozen === 'number' ? card.frozen : card.frozen ? 1 : 0;
     if (frozenTurns > 0) pushIconChip('frozen', 22, frozenTurns > 1 ? `Frozen ${frozenTurns}` : 'Frozen', 'lorc/ice-cube', '#0369A1', { label: `${frozenTurns}` });
     if (card.onFire) pushIconChip('fire', 23, 'On Fire', 'lorc/campfire', COLORS.redSurface);
@@ -982,7 +1038,7 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={CARD_TEST_ID(card)}
-      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${isGiantCard ? ', giant 2 by 2 card, triple damage' : ''}${isGoldenEgg ? ', fragile golden egg, avoid matching' : ''}${keystoneCount > 0 ? `, keystone crown hub in ${keystoneCount} matches` : ''}${isBingoStamped ? ', bingo stamped spot' : ''}${isPendulumTarget ? ', active pendulum half' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isConnected && visible ? ', linked card' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}${hazardA11y}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${isGiantCard ? ', giant 2 by 2 card, triple damage' : ''}${isGoldenEgg ? ', fragile golden egg, avoid matching' : ''}${keystoneCount > 0 ? `, keystone crown hub in ${keystoneCount} matches` : ''}${isBingoStamped ? ', bingo stamped spot' : ''}${isPendulumTarget ? ', active pendulum half' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isConnected && visible ? ', linked card' : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}, do not tap` : ''}${isSafeTarget ? ', snare safe defuse target' : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}${hazardA11y}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         cardStyle,
@@ -999,6 +1055,9 @@ const Card: React.FC<CardProps> = ({
     >
       <CardSurfaceLayers card={card} faceVisible={faceVisible} showBgMicroTag={showBgMicroTag} bgMeta={bgMeta}
         cairnTier={cairnTier} hintWash={Boolean(isHint && !selected && !useStockSafeMarkers)} withRimTestId />
+      {isDeadly && faceVisible && <View testID="card-deadly-border" pointerEvents="none" style={styles.deadlyInnerBorder} />}
+      {Boolean(card.snare) && faceVisible && <SnareCobwebOverlay />}
+      {isSafeTarget && faceVisible && <View testID="card-snare-safe-border" pointerEvents="none" style={styles.snareSafeInnerBorder} />}
       {isHint && !selected && useStockSafeMarkers && faceVisible && (
         <HintStockSafeMarker darkStock={card.background === 'charcoal'} textScale={textScale} />
       )}
@@ -1050,6 +1109,24 @@ const Card: React.FC<CardProps> = ({
           )}
           {isShellPreview && faceVisible && card.veiledFlashUntilMs !== undefined && (
             <ShellFlashBadge targetMs={card.veiledFlashUntilMs} elapsedMsOverride={elapsedMs} textScale={textScale} />
+          )}
+          {Boolean(card.snare) && faceVisible && (
+            <View testID="card-snare-warning" style={styles.snareWarningBadge}>
+              <Text style={[styles.snareWarningText, { fontSize: scaled11 }]} numberOfLines={1}>✕ DON&apos;T TAP</Text>
+            </View>
+          )}
+          {isSafeTarget && faceVisible && (
+            <View testID="card-snare-safe-badge" style={styles.snareSafeBadge}>
+              <Text style={[styles.snareSafeBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>DEFUSE ✓</Text>
+            </View>
+          )}
+          {showBombCueBadge && (
+            <View testID="card-bomb-defuse-badge" style={styles.bombDefuseBadge}>
+              <Icon name="lorc/checked-shield" size={10} color="#FFFFFF" noShadow />
+              <Text style={[styles.bombDefuseBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>
+                {resolvedBombIntro ? 'MATCH TO DEFUSE' : 'DEFUSE'}
+              </Text>
+            </View>
           )}
         </View>
       )}
@@ -1117,6 +1194,8 @@ const Card: React.FC<CardProps> = ({
 
   return (
     <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
+      {isDeadly && <View testID="card-deadly-glow" pointerEvents="none" style={[styles.deadlyOuterGlow, WEB_DEADLY_GLOW]} />}
+      {isSafeTarget && <View testID="card-snare-safe-glow" pointerEvents="none" style={[styles.snareSafeOuterGlow, WEB_SNARE_SAFE_GLOW]} />}
       {finePointer ? <CardPointerTiltWrap disabled={isClickDisabled || Boolean(card.locked)}>{pressableCard}</CardPointerTiltWrap> : pressableCard}
     </Animated.View>
   );
@@ -1353,6 +1432,48 @@ const styles = StyleSheet.create({
   bingoStampRing: { position: 'absolute', top: 5, right: 5, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(220, 38, 38, 0.72)', backgroundColor: 'rgba(220, 38, 38, 0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
   bingoStampCore: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(220, 38, 38, 0.75)' },
   pendulumTargetFrame: { borderWidth: 2, borderColor: '#D97706' },
+  // Steady, NON-pulsating ominous crimson danger glow & border behind heart-damaging trap cards
+  deadlyOuterGlow: {
+    position: 'absolute', top: -3, right: -3, bottom: -3, left: -3,
+    borderRadius: RADIUS.module + 3, backgroundColor: 'rgba(185, 28, 28, 0.24)',
+    borderWidth: 1.5, borderColor: 'rgba(220, 38, 38, 0.58)',
+    shadowColor: '#DC2626', shadowOpacity: 0.44, shadowRadius: 9, shadowOffset: { width: 0, height: 0 }, elevation: 4,
+  },
+  deadlyInnerBorder: {
+    ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2,
+    borderWidth: 2.5, borderColor: 'rgba(185, 28, 28, 0.80)', backgroundColor: 'rgba(220, 38, 38, 0.06)', zIndex: 3,
+  },
+  snareCobwebLayer: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2, overflow: 'hidden', zIndex: 4 },
+  snareWarningBadge: {
+    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    backgroundColor: '#B91C1C', borderWidth: 1.25, borderColor: '#7F1D1D', ...PAPER_SHADOW.sm,
+  },
+  snareWarningText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
+  snareArrowChip: {
+    minWidth: 24, minHeight: 22, borderRadius: 11, paddingHorizontal: 4,
+    backgroundColor: '#059669', borderWidth: 1.5, borderBottomWidth: 2.2, borderColor: '#A7F3D0', borderBottomColor: '#065F46',
+  },
+  // Steady bright emerald safe-target highlight for the neighbor card a Snare points to
+  snareSafeOuterGlow: {
+    position: 'absolute', top: -3, right: -3, bottom: -3, left: -3,
+    borderRadius: RADIUS.module + 3, backgroundColor: 'rgba(16, 185, 129, 0.24)',
+    borderWidth: 1.75, borderColor: 'rgba(16, 185, 129, 0.72)',
+    shadowColor: '#10B981', shadowOpacity: 0.48, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4,
+  },
+  snareSafeInnerBorder: {
+    ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2,
+    borderWidth: 2.8, borderColor: '#059669', backgroundColor: 'rgba(16, 185, 129, 0.09)', zIndex: 3,
+  },
+  snareSafeBadge: {
+    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    backgroundColor: '#059669', borderWidth: 1.25, borderColor: '#065F46', ...PAPER_SHADOW.sm,
+  },
+  snareSafeBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
+  bombDefuseBadge: {
+    flexDirection: 'row', alignItems: 'center', maxWidth: '94%', gap: 2.5, minHeight: 18, borderRadius: 9, paddingHorizontal: 5.5,
+    backgroundColor: '#991B1B', borderWidth: 1.25, borderColor: '#FEF2F2', ...PAPER_SHADOW.sm,
+  },
+  bombDefuseBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>
@@ -1376,7 +1497,8 @@ const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.allowLockedCurseMatch === n.allowLockedCurseMatch && p.emberWhiteHotMs === n.emberWhiteHotMs &&
   p.onPeekShell === n.onPeekShell && p.hideSelectionCheck === n.hideSelectionCheck &&
   p.selectionOrder === n.selectionOrder && p.spaciousSingle === n.spaciousSingle &&
-  p.selected === n.selected && p.isHint === n.isHint && p.onClick === n.onClick &&
+  p.selected === n.selected && p.isHint === n.isHint && p.isSnareSafeTarget === n.isSnareSafeTarget &&
+  p.showBombDefuseHint === n.showBombDefuseHint && p.onClick === n.onClick &&
   p.onBurnComplete === n.onBurnComplete && areCardsShallowEqual(p.card, n.card);
 
 export default memo(Card, areCardPropsEqual);

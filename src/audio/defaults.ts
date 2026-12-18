@@ -311,10 +311,10 @@ export const DEFAULT_IMMEDIATE_CUE_SET: ReadonlySet<CueName> = new Set<CueName>(
 /** ITU-R BS.1770-4 stereo K-weighted LUFS calibrated per-cue gains (Tier S -13 > A -16.5 > B -22.5 > C -29.5 LUFS). */
 export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
   slowMoDefeat: 0.53, foeDefeated: 0.98, perfectParry: 0.96, hurt: 0.94, foeStrike: 0.51, parryWarn: 1.95, killCamRiser: 0.35, killCamShatter: 0.52,
-  parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45, rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9, cardReveal: 0.92,
-  heal: 1.37, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56, foeFuse: 1.38, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,
+  parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45, rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.05, storyClimax: 0.9, cardReveal: 0.92,
+  heal: 1.37, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56, foeFuse: 1.28, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,
   nineLives: 0.75, hotStreak: 1.87, grudge: 1.92, shield: 0.44, patience: 1.38, freeze: 1.42, redeal: 1.11, scoop: 0.71, fetch: 1.63, phew: 1.02, ding: 1.95, laser: 1.69, ricochet: 1.64, doubled: 1.1, charged: 1.76,
-  warDrum: 0.25, clarity: 1.58, clarityEnd: 1.95, pinata: 1.95, pinataBreak: 1.16, link: 1.43, linkBurst: 1.15, linksSnapped: 0.92, purity: 0.74, rainbow: 1.09, boonGain: 0.84, catalyst: 0.84, evoCharge: 1.88, trapSet: 1.4, trapDefused: 1.64, burn: 0.86,
+  warDrum: 0.25, clarity: 1.58, clarityEnd: 1.95, pinata: 1.95, pinataBreak: 1.16, link: 1.43, linkBurst: 1.15, linksSnapped: 0.92, purity: 0.74, rainbow: 1.09, boonGain: 0.84, catalyst: 0.84, evoCharge: 1.88, trapSet: 1.45, trapDefused: 1.15, burn: 0.86,
   overkill: 1.11, streakLost: 1.95, sour: 1.46, register: 0.99, starSwoosh: 1.23, coinRoll: 0.88, weaponGet: 1.72, multStep: 1.91, multSlam: 0.25, keyFound: 0.96,
   tap: 1.95, back: 1.83, armed: 1.95, twinkle: 1.59, evoProgress: 1.41, evoEnd: 1.71, reelSpin: 0.89, reelStop: 0.64,
 };
@@ -489,7 +489,7 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     heartbeat: on(), lastHeartMuffle: true, lastHeartDarkMode: true,
     clockTick: on(), clockRace: on(), finisherRoll: on(), frozen: on(),
     idleFade: true, lounge: true, pauseMuffle: true, evolutionLift: true, alertCap: 2,
-    alerts: { bombSoon: on(), fuseHot: on(), potatoSoon: on(), thornSoon: on(), glassLow: on(), cursed: on() },
+    alerts: { bombSoon: on(1.25), fuseHot: on(), potatoSoon: on(), thornSoon: on(), glassLow: on(), cursed: on() },
   },
   arrangements: {
     title: arr(96, 'ionian', 'kalimba', 0.5, 0, 0.005, 0.53, 'R-------5-------', '................', false, 0.25, 'calm', 'title'),

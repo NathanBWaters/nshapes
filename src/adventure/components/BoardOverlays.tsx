@@ -4,6 +4,7 @@ import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
+import { isDeadlyCard } from '@/components/Card';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName, Card } from '@/types';
@@ -77,6 +78,25 @@ export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
   board: readonly Card[]; slotBonus?: readonly number[]; rows: number; columns?: number; effects: boolean; reduced: boolean;
   turtleSpot?: TurtleSpotOverlayState | null;
 }) {
+  const snareSafeSlots = new Set<number>();
+  for (let i = 0; i < board.length; i++) {
+    const dir = board[i]?.snare;
+    if (!dir) continue;
+    const col = i % columns;
+    const t =
+      dir === 'up'
+        ? i - columns
+        : dir === 'down'
+          ? i + columns
+          : dir === 'left'
+            ? (col > 0 ? i - 1 : -1)
+            : col < columns - 1
+              ? i + 1
+              : -1;
+    if (t >= 0 && t < board.length && board[t] && !board[t].isDud && !board[t].isFaceDown) {
+      snareSafeSlots.add(t);
+    }
+  }
   return (
   <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
     {Array.from({ length: rows }).map((_, rowIdx) => (
@@ -86,10 +106,14 @@ export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
           const card = board[slotIdx];
           const bonus = slotBonus?.[slotIdx] ?? 0;
           const isSticky = Boolean(card && !card.isDud && !card.isFaceDown && isCardSticky(card));
+          const isDeadly = Boolean(card && isDeadlyCard(card));
+          const isSnareSafe = Boolean(card && !card.snare && snareSafeSlots.has(slotIdx));
           const isTurtle = Boolean(turtleSpot && turtleSpot.slot === slotIdx && slotIdx < board.length);
           const turtleRemaining = turtleSpot ? Math.max(0, turtleSpot.maxMisses - turtleSpot.misses) : 0;
           return (
             <View key={slotIdx} style={st.slotOverlayCell}>
+              {isDeadly && <View style={st.deadlySlotRim} testID={`slot-danger-glow-${slotIdx}`} />}
+              {isSnareSafe && <View style={st.snareSafeSlotRim} testID={`slot-snare-safe-${slotIdx}`} />}
               {isTurtle && turtleSpot && (
                 <>
                   <View
@@ -291,6 +315,9 @@ const st = StyleSheet.create({
   turtlePipDanger: { backgroundColor: '#FEF08A' },
   turtlePipSpent: { backgroundColor: 'rgba(15, 23, 42, 0.22)' },
   stickyCardRim: { position: 'absolute', left: 3, right: 3, top: 3, bottom: 3, borderRadius: 10, backgroundColor: 'rgba(217, 107, 43, 0.09)' },
+  // Steady, NON-pulsating slot rims for heart-damaging cards and Snare safe-defuse targets
+  deadlySlotRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 13, borderWidth: 2, borderColor: 'rgba(220, 38, 38, 0.55)', backgroundColor: 'rgba(185, 28, 28, 0.06)' },
+  snareSafeSlotRim: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: 13, borderWidth: 2, borderColor: 'rgba(16, 185, 129, 0.65)', backgroundColor: 'rgba(16, 185, 129, 0.06)' },
   boardCueOverlay: { ...CENTER, position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, zIndex: 35 },
   boardCuePill: { ...ROW, gap: 5, borderRadius: 10, borderWidth: 2.5, borderBottomWidth: 3.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 13, paddingVertical: 5, ...PAPER_SHADOW.md },
   boardCueText: { fontSize: 12.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.8 },

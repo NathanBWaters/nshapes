@@ -669,7 +669,7 @@ export const endStorm = (d: Draft, opts: { backlash: boolean; silent?: boolean }
 
   if (opts.backlash) {
     emit(d, 'storm_backlash', 1, 'Lightning Backlash!');
-    hurt(d, 1);
+    hurt(d, 1, 'passive');
   } else {
     d._lastEndedStormTier = prevTier;
     emit(d, 'storm_end', prevTier, prevTier === 2 ? 'Supercell Clear!' : 'Storm Clear!');
@@ -1600,7 +1600,7 @@ export const tickPassives = (d: Draft, activeMs = 0, realMs = activeMs) => {
           // Non-lethal at 1 heart: prevents Sloth from self-KO'ing under pressure
           if (d.hearts !== null && d.hearts > 1) {
             emit(d, 'viper_overextend', 1, 'Overextended! −1♥');
-            hurt(d, 1);
+            hurt(d, 1, 'passive');
           } else {
             emit(d, 'viper_overextend', 0, 'Overextended! (Winded)');
           }

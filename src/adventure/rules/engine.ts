@@ -1628,7 +1628,7 @@ const runEffect = (
     case 'sacrificeHeart': {
       const minRem = e.minRemaining ?? 1;
       if (d.hearts === null || d.hearts < minRem + e.amount) return { didWork: false, foldedBase: 0 };
-      hurt(d, e.amount, { bypassShield: true });
+      hurt(d, e.amount, { bypassShield: true, source: 'passive' });
       let folded = 0;
       for (const inner of e.thenEffects ?? []) {
         folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
