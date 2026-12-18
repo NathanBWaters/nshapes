@@ -3018,7 +3018,7 @@ const AdventureRun: React.FC<Props> = ({
                 style={[st.movesLowNudge, run.movesLeft === 1 && st.movesLowNudgeFinal]}
               >
                 <Icon
-                  name={run.movesLeft === 1 ? 'lorc/laser-warning' : 'lorc/stopwatch'}
+                  name={run.movesLeft === 1 ? 'lorc/laser-warning' : 'lorc/crossed-swords'}
                   size={13}
                   color={run.movesLeft === 1 ? '#FFFDF7' : '#78350F'}
                   noShadow
