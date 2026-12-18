@@ -37,7 +37,7 @@ import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { AdventureSave, AppliedWeaponSwap, LevelDef, SummitBlueprint, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
+import type { AdventureSave, AppliedWeaponSwap, LevelDef, StatUnit, SummitBlueprint, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { armoryBaseWeapon, getArmoryWeapon } from '../data/armory';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
@@ -45,8 +45,11 @@ import { getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
 import { readyMapKeys } from '../data/mapKeys';
 import { unlockHint } from '../data/rewards';
+import { BASE_RULES } from '../data/rules';
+import { getUpgrade } from '../data/upgrades';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines, wholeStatTuningBonus } from '../data/weaponStats';
+import { CAMP_TOUR_MIN_COINS } from '../coach';
 import { summarize, type BattleRecord } from '../history';
 import { beltSynergyAttrSetWithOrder, resolveAdventureWeaponSwaps, summarizeBeltSynergiesWithOrder } from '../loadout';
 import {
@@ -111,11 +114,75 @@ const SORT_MODES: { id: ArmorySortMode; label: string }[] = [
   { id: 'level', label: 'Highest Level' }, { id: 'az', label: 'A–Z' },
 ];
 
+export interface WorkshopPowerUpBanner {
+  title: string;
+  detail: string;
+  icon: IconName;
+}
+
+export const formatWorkshopPowerUpBanner = (
+  upgrade: UpgradeDef,
+  prevTier: number,
+  nextTier: number
+): WorkshopPowerUpBanner => {
+  const title = 'You Got Stronger!';
+  if (upgrade.id === 'heavy_hitter') {
+    const baseMatch = BASE_RULES.cardBasePoints * 3;
+    const before = baseMatch + prevTier * 2;
+    const after = baseMatch + nextTier * 2;
+    const pct = Math.round(((after - before) / Math.max(1, before)) * 100);
+    return { title, detail: `Match Damage: ${before} → ${after} (+${pct}%!)`, icon: upgrade.icon };
+  }
+  if (upgrade.id === 'tough_hide') {
+    return {
+      title,
+      detail: prevTier === 0 ? `Max Hearts: +${nextTier} ♥ in every fight!` : `Max Hearts: +${prevTier} → +${nextTier} ♥!`,
+      icon: upgrade.icon,
+    };
+  }
+  if (upgrade.id === 'hourglass') {
+    const before = prevTier * 8;
+    const after = nextTier * 8;
+    return {
+      title,
+      detail: prevTier === 0 ? `Clock: +${after}s on timed fights!` : `Clock: +${before}s → +${after}s (+8s!)`,
+      icon: upgrade.icon,
+    };
+  }
+  if (upgrade.id === 'lucky_purse') {
+    return { title, detail: `Coin Bonus: +${prevTier * 10}% → +${nextTier * 10}%!`, icon: upgrade.icon };
+  }
+  if (upgrade.id === 'sharp_eyes') {
+    return { title, detail: `Starting Hints: +${prevTier} → +${nextTier} 💡!`, icon: upgrade.icon };
+  }
+  if (upgrade.id === 'charm_belt') {
+    return { title, detail: 'Weapon Belt: +1 Weapon Slot unlocked!', icon: upgrade.icon };
+  }
+  if (upgrade.id === 'evolution_lab') {
+    return { title, detail: `Evolution Lab: Tier ${prevTier} → Tier ${nextTier} (faster Evolutions!)`, icon: upgrade.icon };
+  }
+  return { title, detail: `${upgrade.name}: Tier ${prevTier} → Tier ${nextTier}!`, icon: upgrade.icon };
+};
+
+export const formatTuningPowerUpBanner = (
+  weaponName: string,
+  statLabel: string,
+  unit: StatUnit,
+  beforeVal: number,
+  afterVal: number
+): WorkshopPowerUpBanner => ({
+  title: 'You Got Stronger!',
+  detail: `${weaponName} ${statLabel}: ${formatStat(unit, beforeVal)} → ${formatStat(unit, afterVal)}!`,
+  icon: 'lorc/gear-hammer',
+});
+
 interface SectionStatus { sub: string; locked?: boolean; badge?: boolean; }
 interface Props {
   save: AdventureSave; history?: readonly BattleRecord[]; onChange: (save: AdventureSave) => void;
   onRateBattle?: (battle: BattleRecord, rating: FunRating | null, tags: FunTag[]) => void;
   onClose: () => void; initialTab?: CampTab; initialBountyId?: string | null;
+  /** True when routed here from the forced Map -> Camp -> Workshop spotlight tour. */
+  forcedWorkshopTour?: boolean;
   returnLevel?: LevelDef | null; onReturnToLevel?: (level: LevelDef) => void;
   onTestLoadout?: (activeTab?: CampTab | null) => void;
   onPracticeFighterTutorial?: (fighter: CharacterName) => void;
@@ -151,7 +218,7 @@ function useProgressiveCount(active: boolean, initial: number, max: number, step
 }
 
 const Camp: React.FC<Props> = ({
-  save, history = NO_BATTLES, onChange, onRateBattle, onClose, initialTab, initialBountyId,
+  save, history = NO_BATTLES, onChange, onRateBattle, onClose, initialTab, initialBountyId, forcedWorkshopTour = false,
   returnLevel, onReturnToLevel, onTestLoadout, onPracticeFighterTutorial, onSaveRestored, onReplayWalkthrough,
   onEquipSwapLens, onUnequipSwapLens, onToggleBlueprint,
   active = true,
@@ -173,11 +240,30 @@ const Camp: React.FC<Props> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [refundAllConfirming, setRefundAllConfirming] = useState(false);
   const refundConfirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [powerUpBanner, setPowerUpBanner] = useState<(WorkshopPowerUpBanner & { seq: number }) | null>(null);
+  const powerUpSeqRef = useRef(0);
+  const powerUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPowerUpBanner = useCallback(() => {
+    setPowerUpBanner(null);
+    if (powerUpTimerRef.current) { clearTimeout(powerUpTimerRef.current); powerUpTimerRef.current = null; }
+  }, []);
+  const showPowerUpBanner = useCallback((banner: WorkshopPowerUpBanner) => {
+    const seq = ++powerUpSeqRef.current;
+    setPowerUpBanner({ ...banner, seq });
+    if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+    powerUpTimerRef.current = setTimeout(() => {
+      powerUpTimerRef.current = null;
+      setPowerUpBanner(cur => (cur?.seq === seq ? null : cur));
+    }, 4600);
+  }, []);
   const clearRefundConfirm = useCallback(() => {
     setRefundAllConfirming(false);
     if (refundConfirmTimerRef.current) { clearTimeout(refundConfirmTimerRef.current); refundConfirmTimerRef.current = null; }
   }, []);
-  useEffect(() => () => { if (refundConfirmTimerRef.current) clearTimeout(refundConfirmTimerRef.current); }, []);
+  useEffect(() => () => {
+    if (refundConfirmTimerRef.current) clearTimeout(refundConfirmTimerRef.current);
+    if (powerUpTimerRef.current) clearTimeout(powerUpTimerRef.current);
+  }, []);
   const campLive = active && appActive && !reducedMotion && !isStoreOpen && !isFeedbackOpen && !settingsOpen;
   const [expandedFighterDetails, setExpandedFighterDetails] = useState<Partial<Record<CharacterName, boolean>>>({});
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
@@ -234,11 +320,28 @@ const Camp: React.FC<Props> = ({
     }
   }, [showEvolutionTriggers]);
 
+  const totalRefundable = refundableCoins(save);
+  const isForcedWorkshopPending =
+    Boolean(forcedWorkshopTour) &&
+    Boolean(save.workshopUnlocked) &&
+    totalRefundable === 0 &&
+    save.coins >= CAMP_TOUR_MIN_COINS;
+
   useEffect(() => {
     if (!triggerTour) return;
     const t = setTimeout(() => {
       if (spotlightActiveRef.current) return;
       const opts = { speaker: save.selectedFighter };
+      if (isForcedWorkshopPending) {
+        if (tab === null) {
+          triggerTour('adv_camp_forced_hub', { ...opts, force: true });
+          return;
+        }
+        if (tab === 'workshop') {
+          triggerTour('adv_camp_forced_workshop', { ...opts, force: true });
+          return;
+        }
+      }
       if (tab === null) {
         if (!(save.workshopUnlocked && triggerTour('adv_camp_hub', opts)) && save.unlockedFighters.length > 1) triggerTour('adv_camp_fighters', opts);
       } else if (tab === 'armory' && save.armory.length > 0) {
@@ -258,7 +361,7 @@ const Camp: React.FC<Props> = ({
       } else if (tab === 'workshop' && save.workshopUnlocked) triggerTour('adv_workshop_upgrades', opts);
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, save.swapsUnlocked, unlockedLensCount, seenSpotlightIds, focusedWeaponHasUnlockedEvo]);
+  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, save.swapsUnlocked, unlockedLensCount, seenSpotlightIds, focusedWeaponHasUnlockedEvo, isForcedWorkshopPending]);
 
   const slotsShakeX = useSharedValue(0);
   useEffect(() => {
@@ -273,11 +376,12 @@ const Camp: React.FC<Props> = ({
   useEffect(() => { setHighlightBountyId(initialBountyId ?? null); }, [initialBountyId]);
   const open = useCallback((next: CampTab | null) => {
     clearRefundConfirm();
+    if (next !== 'workshop') clearPowerUpBanner();
     if (next !== 'armory') setArmoryFocus(null);
     if (next !== 'bounties') setHighlightBountyId(null);
     setTab(next); setSlotsFullNote(null); setSelectedSlot(null); setLockedSlotTip(null); setArmoryTray(null); setSelectedLensId(null);
     if (next === 'armory') { setSortAnchorCharms(equippedCharms(saveRef.current)); lastArmoryTapRef.current = null; }
-  }, [clearRefundConfirm]);
+  }, [clearRefundConfirm, clearPowerUpBanner]);
   const handleCampEscape = useCallback(() => {
     if (tab === 'armory' && armoryFocus) {
       sfx('back');
@@ -333,7 +437,6 @@ const Camp: React.FC<Props> = ({
     setReactions(prev => ({ ...prev, [name]: { type, id: reactionSeq.current } }));
   };
 
-  const totalRefundable = refundableCoins(save);
   useEffect(() => { if (totalRefundable <= 0) clearRefundConfirm(); }, [totalRefundable, clearRefundConfirm]);
   const charms = useMemo(() => equippedCharms(save), [save]);
   const slots = charmSlots(save);
@@ -521,15 +624,29 @@ const Camp: React.FC<Props> = ({
   };
 
   const totalWorkshopCards = orderedUpgrades.length + save.armory.length;
-  const firstBuyableUpgradeId = useMemo(() => orderedUpgrades.find(u => canBuyUpgrade(save, u.id))?.id ?? null, [orderedUpgrades, save]);
+  const firstBuyableUpgradeId = useMemo(
+    () =>
+      canBuyUpgrade(save, 'heavy_hitter')
+        ? 'heavy_hitter'
+        : orderedUpgrades.find(u => canBuyUpgrade(save, u.id))?.id ?? null,
+    [orderedUpgrades, save]
+  );
   const firstArmoryWeaponId = useMemo(() => (filteredArmory.find(w => unlockedEvolutionsForWeapon(save, w.id).length > 0) ?? filteredArmory[0])?.id ?? null, [filteredArmory, save]);
 
   const handleBuyUpgrade = useCallback((upgradeId: UpgradeDef['id'], isFirst: boolean) => {
+    const prevSave = saveRef.current;
+    const prevTier = upgradeTier(prevSave, upgradeId);
+    const nextSave = buyUpgrade(prevSave, upgradeId);
     sfx('unlock');
+    if (typeof band?.cue === 'function') band.cue('star', { amount: 2 });
     void triggerHaptic?.('medium');
     if (isFirst) spotlightRef.current?.notifyTargetActivated('workshop:first-buyable');
-    onChangeRef.current(buyUpgrade(saveRef.current, upgradeId));
-  }, []);
+    if (nextSave !== prevSave) {
+      const def = getUpgrade(upgradeId);
+      showPowerUpBanner(formatWorkshopPowerUpBanner(def, prevTier, prevTier + 1));
+    }
+    onChangeRef.current(nextSave);
+  }, [showPowerUpBanner]);
   const handleRefundUpgrade = useCallback((upgradeId: UpgradeDef['id']) => {
     sfx('coin');
     void selectionHaptic?.();
@@ -653,6 +770,23 @@ const Camp: React.FC<Props> = ({
             </View>
           )}
         </View>
+
+        {powerUpBanner && tab === 'workshop' && save.workshopUnlocked && (
+          <View style={st.powerUpBannerWrap}>
+            <PopIn key={powerUpBanner.seq} delay={0}>
+              <View testID="camp-powerup-banner" style={st.powerUpBanner}>
+                <View style={st.powerUpIconBadge}>
+                  <Icon name={powerUpBanner.icon} size={20} color="#065F46" noShadow />
+                </View>
+                <View style={FLEX_MIN}>
+                  <Text style={[st.powerUpTitle, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{powerUpBanner.title}</Text>
+                  <Text testID="camp-powerup-detail" style={[st.powerUpDetail, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{powerUpBanner.detail}</Text>
+                </View>
+                <CraftIcon name="sparkles" size={18} />
+              </View>
+            </PopIn>
+          </View>
+        )}
 
         {totalRefundable > 0 && tab === 'workshop' && save.workshopUnlocked && (
           <View style={st.refundBannerWrap}>
@@ -907,7 +1041,26 @@ const Camp: React.FC<Props> = ({
                                       {Array.from({ length: maxTier }).map((_, i) => <AnimatedPip key={i} filled={i < line.tier} style={st.tunePip} reduced={reducedMotion} />)}
                                     </View>
                                     {cost !== null && line.tier < maxTier ? (
-                                      <StitchedButton size="sm" variant="gold" testID={`camp-tune-${base.id}-${line.key}`} accessibilityLabel={nextBtnA11y} disabled={!canTune(save, base.id, line.key)} onPress={() => { sfx('unlock'); void triggerHaptic?.('medium'); onChange(buyTuning(save, base.id, line.key)); }}>
+                                      <StitchedButton
+                                        size="sm"
+                                        variant="gold"
+                                        testID={`camp-tune-${base.id}-${line.key}`}
+                                        accessibilityLabel={nextBtnA11y}
+                                        disabled={!canTune(save, base.id, line.key)}
+                                        onPress={() => {
+                                          const nextSave = buyTuning(save, base.id, line.key);
+                                          sfx('unlock');
+                                          if (typeof band?.cue === 'function') band.cue('star', { amount: 2 });
+                                          void triggerHaptic?.('medium');
+                                          if (nextSave !== save) {
+                                            const afterVal = line.whole && nextWholeVal !== null
+                                              ? nextWholeVal
+                                              : Math.round(line.levelled * TUNING_MULTIPLIERS[nextTier] * 100) / 100;
+                                            showPowerUpBanner(formatTuningPowerUpBanner(w.name, line.label, line.unit, line.value, afterVal));
+                                          }
+                                          onChange(nextSave);
+                                        }}
+                                      >
                                         <Text numberOfLines={1} style={[st.buyCoinBtnText, { fontSize: scaleText(12.5, textScale) }]}>{nextBtnPrefix}</Text>
                                         <CoinIcon size={14} />
                                         <Text numberOfLines={1} style={[st.buyCoinBtnText, { fontSize: scaleText(12.5, textScale) }]}>{formatCoins(cost)}</Text>
@@ -1775,6 +1928,11 @@ const st = StyleSheet.create({
   tunePip: { width: 8, height: 5, borderRadius: 2, backgroundColor: '#D8C8B0' },
   tierPipAbsent: { opacity: 0.25 },
   refundBannerWrap: { paddingHorizontal: 14, paddingTop: 9, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  powerUpBannerWrap: { paddingHorizontal: 14, paddingTop: 9, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  powerUpBanner: { ...ROW, gap: 10, backgroundColor: '#D1FAE5', borderRadius: 12, borderWidth: 2, borderBottomWidth: 3.5, borderColor: '#059669', paddingHorizontal: 12, paddingVertical: 9, ...PAPER_SHADOW.sm },
+  powerUpIconBadge: { ...CENTER, width: 34, height: 34, borderRadius: 17, backgroundColor: '#FEF3C7', borderWidth: 1.5, borderColor: '#D97706', flexShrink: 0 },
+  powerUpTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 13, color: '#065F46', letterSpacing: 0.3 },
+  powerUpDetail: { fontFamily: BODY_FONT, fontWeight: '800', fontSize: 12, color: '#064E3B' },
   refundBanner: { ...ROW_BETWEEN, gap: 8, paddingHorizontal: 12, paddingVertical: 8, flexWrap: 'wrap' },
   refundBannerTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 12.5, color: INK, flexShrink: 1 },
   refundActionRow: { ...ROW, gap: 6, flexShrink: 0 },

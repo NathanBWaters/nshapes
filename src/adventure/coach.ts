@@ -16,12 +16,12 @@ import { worldNumber } from './data/biomes';
 import { isMapKeyClaimed, mapKeyOnLevel, readyMapKeys } from './data/mapKeys';
 import { levelFoe } from './data/foes';
 import { MECHANICS } from './data/mechanics';
+import type { IconName } from '@/components/Icon';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
-import { LOSS_STREAK_ASSIST_STEPS, STUCK_NUDGE_LOSS_THRESHOLD } from './data/relief';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
 import { isCardMarked } from './engine/cardPredicates';
-import { COACH_KEYS, isLevelCleared } from './progress';
+import { COACH_KEYS, isLevelCleared, refundableCoins } from './progress';
 import { levelMaxStars } from './data/levelChallenges';
 import { getSwapLens } from './swaps/catalog';
 import type { AppliedWeaponSwap } from './swaps/types';
@@ -192,29 +192,24 @@ export const explainInvalidPick = (cards: readonly Card[], attributes: readonly 
   return `Almost! ${ATTR_TITLE[bad[0]]} was ${pair} + ${odd}.`;
 };
 
-export const THIRD_WORLD_INTRO_ASSIST_STEPS: readonly number[] = [28];
 export const MAX_LEVEL_1_4_ASSISTS = 2;
 
-export const assistCapFor = (level: LevelDef, consecutiveLosses = 0): number | null =>
+export const assistCapFor = (level: LevelDef, _consecutiveLosses = 0): number | null =>
   level.rules.sandbox
     ? 0
     : level.id === '1-4'
       ? MAX_LEVEL_1_4_ASSISTS
       : level.biome === 'meadow' && level.rules.attributes.length <= 2
         ? null
-        : worldNumber(level.biome) >= 3 && consecutiveLosses >= STUCK_NUDGE_LOSS_THRESHOLD
-          ? null
-          : 0;
-export const assistStepsFor = (level: LevelDef, consecutiveLosses = 0): readonly number[] | null =>
+        : 0;
+export const assistStepsFor = (level: LevelDef, _consecutiveLosses = 0): readonly number[] | null =>
   level.rules.sandbox
     ? null
     : level.id === MAIN_LEVELS[0].id
       ? ASSIST_RULES.firstLevel
       : level.biome === 'meadow' && level.rules.attributes.length <= 2
         ? ASSIST_RULES.twoTraits
-        : worldNumber(level.biome) >= 3 && consecutiveLosses >= STUCK_NUDGE_LOSS_THRESHOLD
-          ? LOSS_STREAK_ASSIST_STEPS
-          : [];
+        : [];
 export const assistCardsFor = (level: LevelDef, quietMs: number, consecutiveLosses = 0): number => {
   const steps = assistStepsFor(level, consecutiveLosses);
   return steps?.length ? steps.filter(s => quietMs >= s * 1000).length : 0;
@@ -775,19 +770,247 @@ export const weaponSlotUnlockCoachLine = (slotNumber: 4 | 5, fighter?: Character
   };
 };
 
+export type HeartLossSourceKey =
+  | 'mistake'
+  | 'time_bomb'
+  | 'snare'
+  | 'parry'
+  | 'thorn'
+  | 'potato'
+  | 'countdown'
+  | 'foe'
+  | 'passive';
+
+export interface HeartLossEntry {
+  source: HeartLossSourceKey;
+  count: number;
+  icon: IconName;
+  label: string;
+  tip: string;
+}
+
+const HEART_LOSS_META: Record<HeartLossSourceKey, { icon: IconName; label: string; tip: string }> = {
+  time_bomb: {
+    icon: 'lorc/time-bomb',
+    label: 'Bombs',
+    tip: 'Match ticking Bomb cards before 0s — defusing a Bomb or Snare triggers a 3×3 Uno-Reverse blast!',
+  },
+  countdown: {
+    icon: 'lorc/time-bomb',
+    label: 'Bombs',
+    tip: 'Match ticking Bomb cards before 0s — defusing a Bomb or Snare triggers a 3×3 Uno-Reverse blast!',
+  },
+  snare: {
+    icon: 'lorc/wolf-trap',
+    label: 'Snares',
+    tip: 'Don’t tap the webbed card — match the green card it points to! Defusing a Bomb or Snare triggers a 3×3 Uno-Reverse blast!',
+  },
+  mistake: {
+    icon: 'lorc/cross-mark',
+    label: 'Wrong Match',
+    tip: 'Pause and check one trait at a time — all the same or all different!',
+  },
+  parry: {
+    icon: 'lorc/sword-clash',
+    label: 'Enemy Attack',
+    tip: 'Make the requested Counter match before the attack bar fills up!',
+  },
+  foe: {
+    icon: 'lorc/crossed-swords',
+    label: 'Enemy Strike',
+    tip: 'Keep landing steady matches to stay ahead of the foe’s strikes!',
+  },
+  thorn: {
+    icon: 'lorc/thorny-vine',
+    label: 'Thorns',
+    tip: 'Clear Thorn cards early in a match before their timer runs out!',
+  },
+  potato: {
+    icon: 'delapouite/potato',
+    label: 'Hot Potato',
+    tip: 'Avoid wrong picks while Hot Potato is sizzling on the board!',
+  },
+  passive: {
+    icon: 'lorc/broken-heart',
+    label: 'Fighter Risk',
+    tip: 'Watch your fighter’s built-in risk rule before committing a match!',
+  },
+};
+
+const HEART_LOSS_ORDER: readonly HeartLossSourceKey[] = [
+  'time_bomb', 'countdown', 'snare', 'mistake', 'parry', 'foe', 'thorn', 'potato', 'passive',
+];
+
+type MetricsWithHeartSources = {
+  heartLossesBySource?: Partial<Record<HeartLossSourceKey, number>>;
+};
+
+export const readHeartLossesBySource = (run: RunState): Partial<Record<HeartLossSourceKey, number>> => {
+  const tracked = (run.fightMetrics as MetricsWithHeartSources | undefined)?.heartLossesBySource;
+  if (tracked && Object.values(tracked).some(v => typeof v === 'number' && v > 0)) {
+    const clean: Partial<Record<HeartLossSourceKey, number>> = {};
+    for (const key of HEART_LOSS_ORDER) {
+      const n = tracked[key];
+      if (typeof n === 'number' && Number.isFinite(n) && n > 0) clean[key] = Math.round(n);
+    }
+    return clean;
+  }
+  // Fallback derivation for synthetic / legacy runs without `heartLossesBySource`
+  const fallback: Partial<Record<HeartLossSourceKey, number>> = {};
+  if (run.mistakes > 0) fallback.mistake = run.mistakes;
+  for (const entry of run.log) {
+    for (const line of entry.lines) {
+      if (line.type === 'trap_sprung') {
+        const src: HeartLossSourceKey = line.source === 'snare' ? 'snare' : 'time_bomb';
+        fallback[src] = (fallback[src] ?? 0) + 1;
+      } else if (line.type === 'foe_strike') {
+        fallback.parry = (fallback.parry ?? 0) + 1;
+      }
+    }
+  }
+  return fallback;
+};
+
+export const getHeartLossBreakdown = (run: RunState): { entries: HeartLossEntry[]; topKiller: HeartLossEntry | null } => {
+  const raw = readHeartLossesBySource(run);
+  // Combine `time_bomb` and `countdown` into one crisp Bombs chip when both occur
+  const combinedBombs = (raw.time_bomb ?? 0) + (raw.countdown ?? 0);
+  const entries: HeartLossEntry[] = [];
+  if (combinedBombs > 0) {
+    entries.push({ source: 'time_bomb', count: combinedBombs, ...HEART_LOSS_META.time_bomb });
+  }
+  for (const source of HEART_LOSS_ORDER) {
+    if (source === 'time_bomb' || source === 'countdown') continue;
+    const count = raw[source] ?? 0;
+    if (count > 0) entries.push({ source, count, ...HEART_LOSS_META[source] });
+  }
+  entries.sort((a, b) => b.count - a.count);
+  return { entries, topKiller: entries[0] ?? null };
+};
+
+export const maxDroughtMsOf = (run: RunState): number => {
+  let maxGap = Math.max(0, run.elapsedMs - run.lastMatchAtMs);
+  for (const entry of run.log) {
+    if (entry.kind === 'set' && entry.set && Number.isFinite(entry.set.sinceLastMs)) {
+      if (entry.set.sinceLastMs > maxGap) maxGap = entry.set.sinceLastMs;
+    }
+  }
+  return maxGap;
+};
+
+export const diedWithUnusedHints = (run: RunState): boolean =>
+  run.features.has('hints') && run.stats.hints > 0 && maxDroughtMsOf(run) >= 15_000;
+
+export const isOutOfTimeWithHeartsLeft = (run: RunState): boolean =>
+  (run.endReason === 'survived' || (run.timeLeft !== null && run.timeLeft <= 0)) &&
+  (run.hearts === null || run.hearts > 0);
+
+export const shouldSuggestWorkshopRespec = (run: RunState, save: AdventureSave): boolean =>
+  isOutOfTimeWithHeartsLeft(run) &&
+  Boolean(save.workshopUnlocked) &&
+  (save.upgrades?.tough_hide ?? 0) >= 2 &&
+  ((save.upgrades?.heavy_hitter ?? 0) === 0 || (save.upgrades?.hourglass ?? 0) === 0);
+
+// ─── Forced Camp → Workshop Spotlight Tour + 3-Level Re-Force ───────────────
+
+export const CAMP_TOUR_COACH_PREFIX = 'camp_tour_forced_at:';
+export const CAMP_TOUR_REFORCE_LEVEL_DELTA = 3;
+export const CAMP_TOUR_MIN_COINS = 200;
+
+export const totalWorkshopSpend = (save: AdventureSave): number => refundableCoins(save);
+
+const campaignProgressCounters = (save: AdventureSave): { cleared: number; plays: number } => {
+  const clearedSet = new Set<string>(save.clearedLevels ?? []);
+  for (const [id, st] of Object.entries(save.stars ?? {})) {
+    if (st > 0) clearedSet.add(id);
+  }
+  const plays = Object.values(save.plays ?? {}).reduce((acc, n) => acc + (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0), 0);
+  return { cleared: clearedSet.size, plays };
+};
+
+export const campTourCoachKeyFor = (save: AdventureSave): string => {
+  const { cleared, plays } = campaignProgressCounters(save);
+  return `${CAMP_TOUR_COACH_PREFIX}${cleared}:${plays}`;
+};
+
+export interface ForcedCampTourStatus {
+  shouldForce: boolean;
+  reason: 'initial' | 'reforce' | null;
+  coins: number;
+}
+
+export const getForcedCampTourStatus = (save: AdventureSave): ForcedCampTourStatus => {
+  if (!save.workshopUnlocked || totalWorkshopSpend(save) > 0 || save.coins < CAMP_TOUR_MIN_COINS) {
+    return { shouldForce: false, reason: null, coins: save.coins };
+  }
+  let lastCleared = -1;
+  let lastPlays = -1;
+  for (const key of save.seenCoachMarks ?? []) {
+    if (!key.startsWith(CAMP_TOUR_COACH_PREFIX)) continue;
+    const raw = key.slice(CAMP_TOUR_COACH_PREFIX.length);
+    const [cStr, pStr] = raw.split(':');
+    const c = Number(cStr);
+    const p = Number(pStr ?? cStr);
+    if (Number.isFinite(c) && c > lastCleared) lastCleared = c;
+    if (Number.isFinite(p) && p > lastPlays) lastPlays = p;
+  }
+  if (lastCleared < 0 && lastPlays < 0) {
+    return { shouldForce: true, reason: 'initial', coins: save.coins };
+  }
+  const cur = campaignProgressCounters(save);
+  const deltaCleared = cur.cleared - Math.max(0, lastCleared);
+  const deltaPlays = cur.plays - Math.max(0, lastPlays);
+  if (deltaCleared >= CAMP_TOUR_REFORCE_LEVEL_DELTA || deltaPlays >= CAMP_TOUR_REFORCE_LEVEL_DELTA) {
+    return { shouldForce: true, reason: 'reforce', coins: save.coins };
+  }
+  return { shouldForce: false, reason: null, coins: save.coins };
+};
+
 export interface ResultTipAction { label: string; kind: 'open_armory' | 'open_workshop'; payload?: string; }
 export interface ResultDiagnostic { text: string; quickAction?: ResultTipAction; }
 
 export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number, save: AdventureSave, colorblind = false): ResultDiagnostic | null => {
   if (level.rules.sandbox) return null;
   if (!(run.status === 'won' || stars > 0)) {
+    const breakdown = run.endReason === 'hearts' ? getHeartLossBreakdown(run) : { entries: [], topKiller: null };
+    const topTrap = breakdown.topKiller && (breakdown.topKiller.source === 'time_bomb' || breakdown.topKiller.source === 'snare')
+      ? breakdown.topKiller
+      : null;
+
+    if (topTrap) {
+      return { text: topTrap.tip };
+    }
+    if (shouldSuggestWorkshopRespec(run, save)) {
+      const heartsTxt = run.hearts !== null ? `${run.hearts} ♥` : 'unused Hearts';
+      return {
+        text: `Time ran out with ${heartsTxt} left! Swap Tough Hide → Heavy Hitter or Hourglass in Workshop (100% free refund!).`,
+        quickAction: { label: 'Swap in Workshop', kind: 'open_workshop' },
+      };
+    }
+    if (diedWithUnusedHints(run)) {
+      const h = run.stats.hints;
+      return { text: `You had ${h} free ${h === 1 ? 'Hint' : 'Hints'} in the top right — tap 💡 when stuck!` };
+    }
     if (run.mistakes > 3) {
       const names = inReadingOrder(level.rules.attributes).map(a => ATTR_TITLE[a]);
       const joined = names.length <= 1 ? (names[0] ?? 'Shape') : `${names.slice(0, -1).join(', ')}, then ${names[names.length - 1]}`;
       return { text: `Check one trait at a time: ${joined}${level.rules.shadingSurge ? ' (plus the Surge trait)' : ''} — all the same or all different!` };
     }
+    if (save.workshopUnlocked && totalWorkshopSpend(save) === 0 && save.coins >= CAMP_TOUR_MIN_COINS) {
+      return {
+        text: `You have ${formatCoins(save.coins)} unspent coins! Visit Camp Workshop to boost your damage & timer (100% free refund anytime).`,
+        quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
+      };
+    }
+    if (isOutOfTimeWithHeartsLeft(run) && run.hearts !== null && run.hearts > 0 && save.workshopUnlocked && save.coins >= CAMP_TOUR_MIN_COINS) {
+      return {
+        text: `Time ran out with ${run.hearts} ♥ left! Spend ${formatCoins(save.coins)} coins on Heavy Hitter or Hourglass in the Workshop.`,
+        quickAction: { label: 'Open Workshop', kind: 'open_workshop' },
+      };
+    }
     const unlockedEvos = save.unlockedWeaponEvolutions ?? [];
-    if (worldNumber(level.biome) >= 2 && unlockedEvos.length > 0) {
+    const evoTaughtStage = worldNumber(level.biome) >= 2 && level.id !== '2-1';
+    if (evoTaughtStage && unlockedEvos.length > 0) {
       if (run.weaponEvolutions.length === 0) {
         const evoDef = unlockedEvos.map(getWeaponEvolution).find(Boolean);
         return {
@@ -806,8 +1029,8 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
         }
       }
     }
-    if (save.workshopUnlocked && save.coins >= 200) {
-      const what = (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'Workshop tuning & Evolution Lab upgrades' : 'Workshop upgrades & weapon tuning';
+    if (save.workshopUnlocked && save.coins >= CAMP_TOUR_MIN_COINS) {
+      const what = (save.unlockedWeaponEvolutions?.length ?? 0) > 0 && evoTaughtStage ? 'Workshop tuning & Evolution Lab upgrades' : 'Workshop upgrades & weapon tuning';
       return { text: `You have ${formatCoins(save.coins)} coins ready for ${what} (100% free refund anytime).`, quickAction: { label: 'Open Workshop', kind: 'open_workshop' } };
     }
     if (run.parry && run.parry.parries === 0) {
@@ -836,7 +1059,7 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
 export const resolvePracticeLevel = (level: LevelDef, save: AdventureSave): LevelDef => {
   if (!level.rules.sandbox || level.id !== '1-4D') return level;
   const hasNumber = isLevelCleared(save, '1-5') || save.seenMechanics.includes('attr_number');
-  const hasHints = isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints');
+  const hasHints = isLevelCleared(save, '2-3') || isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints');
   return {
     ...level,
     rules: { ...level.rules, attributes: hasNumber ? ['shape', 'color', 'number'] : ['shape', 'color'], boardSize: hasNumber ? 12 : 9, startingHints: hasHints ? (level.rules.startingHints ?? 3) : 0 },
@@ -848,9 +1071,9 @@ export const resolvePracticeFeatures = (level: LevelDef, save: AdventureSave): S
   const flags = new Set<FeatureFlag>(['hearts', 'gear']);
   if (isLevelCleared(save, '1-6') || save.seenMechanics.includes('rainbow')) flags.add('rainbow');
   if (save.coinsUnlocked) flags.add('coins');
-  if (isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints')) flags.add('hints');
+  if (isLevelCleared(save, '2-3') || isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints')) flags.add('hints');
   if ((save.unlockedWeaponEvolutions?.length ?? 0) > 0 || save.seenMechanics.includes('evolutions')) flags.add('evolutions');
-  if (isLevelCleared(save, '2-5') || save.seenMechanics.includes('power_cards')) flags.add('power');
+  if (isLevelCleared(save, '2-6') || save.seenMechanics.includes('power_cards')) flags.add('power');
   if (save.swapsUnlocked || (save.unlockedSwapLenses?.length ?? 0) > 0 || Boolean(save.activeBlueprintId)) flags.add('swaps');
   return flags;
 };
@@ -865,8 +1088,8 @@ export const companionMapGreeting = (save: AdventureSave, frontier: LevelDef, st
   const frontierKey = mapKeyOnLevel(frontier.id);
   if (frontier.id === '1-4' || (frontier.introduces === 'charm' && save.armory.length < 4)) {
     return frontierKey && !isMapKeyClaimed(save, frontierKey)
-      ? `${foe.name} is next — watch for Face-Down Cards, and win to claim a Golden Key!`
-      : `${foe.name} is next — watch out for Face-Down Cards!`;
+      ? `${foe.name} is next — test your new upgrades and win to claim a Golden Key!`
+      : `${foe.name} is next — time to try out your upgraded Weapon Belt!`;
   }
   if (!save.seenMechanics.includes(frontier.introduces)) return `${foe.name} is next, with something new: ${MECHANICS[frontier.introduces]?.title ?? 'a surprise'}.`;
   return `${foe.name} is next. Ready when you are, ${voice.petName}!`;

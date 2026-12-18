@@ -27,7 +27,14 @@ type NativeScroller = {
   scrollToOffset?: (opts: { offset: number; animated?: boolean }) => void;
   getNativeScrollRef?: () => unknown; getScrollableNode?: () => unknown;
 };
-type SessionOverride = { speaker?: CharacterName; speakerPosition?: SpeakerPlacement; forced?: boolean; nonBlocking?: boolean };
+type SessionOverride = {
+  speaker?: CharacterName;
+  speakerPosition?: SpeakerPlacement;
+  forced?: boolean;
+  nonBlocking?: boolean;
+  titleOverride?: string;
+  bodyOverride?: string;
+};
 
 const LIMITS = { minVis: 8, minThin: 2, maxFails: 2, settleMs: 80, settleMaxMs: 640 };
 const RETRY_DELAYS_MS = [0, 60, 140, 260];
@@ -402,6 +409,8 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
             speakerPosition: options.speakerPosition,
             forced: force,
             nonBlocking: Boolean(options.nonBlocking),
+            titleOverride: options.titleOverride,
+            bodyOverride: options.bodyOverride,
           },
           measuring: true,
         }));
@@ -578,8 +587,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     }
     const stepIndex = Math.max(0, available.indexOf(tourState.stepIndex));
     const totalSteps = Math.max(1, available.length);
+    const resolvedStep: SpotlightStepSpec =
+      tourState.stepIndex === 0 && (view.override.titleOverride || view.override.bodyOverride)
+        ? {
+            ...activeStep,
+            ...(view.override.titleOverride ? { title: view.override.titleOverride } : null),
+            ...(view.override.bodyOverride ? { body: view.override.bodyOverride } : null),
+          }
+        : activeStep;
     return {
-      tour: activeTour, step: activeStep, stepIndex, totalSteps,
+      tour: activeTour, step: resolvedStep, stepIndex, totalSteps,
       isFirst: stepIndex === 0, isLast: stepIndex >= totalSteps - 1,
       speaker: view.override.speaker ?? speaker,
       speakerPosition: view.override.speakerPosition ?? activeTour.speakerPosition,

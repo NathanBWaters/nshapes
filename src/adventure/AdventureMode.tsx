@@ -36,6 +36,7 @@ import {
 } from './progress';
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL } from './data/levelChallenges';
 import { resolveRunReliefOptions } from './data/relief';
+import { CAMP_TOUR_MIN_COINS, getForcedCampTourStatus, totalWorkshopSpend } from './coach';
 import { isFirstVisit, lessonsDueBefore, taughtOnPreview, type LessonPlan } from './lessons';
 import { loadAdventureSave, loadBattleHistory, recordBattle, saveBattleFeedback, writeAdventureSave } from './save';
 import type { FightTape } from './engine/replay';
@@ -81,7 +82,7 @@ const countUnlockSteps = (unlocks: readonly Unlock[]): number => {
 type SandboxReturn = { kind: 'map'; highlight?: string | null } | { kind: 'camp'; tab?: CampTab; returnLevelId?: string } | { kind: 'preview'; levelId: string };
 type Screen =
   | { kind: 'story' } | { kind: 'map'; highlight?: string | null } | { kind: 'guide' }
-  | { kind: 'camp'; tab?: CampTab; returnLevelId?: string; highlightBountyId?: string }
+  | { kind: 'camp'; tab?: CampTab; returnLevelId?: string; highlightBountyId?: string; forcedWorkshopTour?: boolean }
   | { kind: 'run'; levelId: string; seed: number; isRetry?: boolean; forceOpeningTutorial?: boolean; fighterTutorial?: CharacterName; sandboxReturn?: SandboxReturn; coopFightId?: string }
   | { kind: 'results'; levelId: string; run: RunState; stars: number; result: ResultApplication; bestDpm: number | null; fightId: string; recordAt: number; funRating: FunRating | null; funTags: FunTag[]; socialResult?: SubmitRunResponse | null; recording?: FightTape['recording'] | null; startSave?: AdventureSave | null };
 interface Teaching { plans: LessonPlan[]; level: LevelDef; }
@@ -598,10 +599,22 @@ const AdventureMode: React.FC<Props> = ({
     return { result, bestDpm, fightId, recordAt: at, recording: tape.recording, startSave: tape.save };
   }, [recordRunOutcome]);
 
-  const handleDefeatRetryStart = useCallback((level: LevelDef) => {
+  const handleDefeatRetryStart = useCallback((level: LevelDef, opts?: { tailwindActive?: boolean }) => {
     commitAdventureFight('defeat_retry');
-    return { save: saveRef.current, relief: resolveRunReliefOptions(level, saveRef.current) };
-  }, []);
+    if (opts?.tailwindActive !== undefined && saveRef.current.tailwindActive !== opts.tailwindActive) {
+      const nextSave = setTailwindActive(saveRef.current, opts.tailwindActive);
+      saveRef.current = nextSave;
+      setSave(nextSave);
+    }
+    return {
+      save: saveRef.current,
+      relief: resolveRunReliefOptions(
+        level,
+        saveRef.current,
+        opts?.tailwindActive !== undefined ? { tailwindActive: opts.tailwindActive } : undefined
+      ),
+    };
+  }, [setSave]);
 
   useEffect(() => {
     if (!devResult) return;
@@ -666,8 +679,9 @@ const AdventureMode: React.FC<Props> = ({
     }
     const key = readyKeyAfter(lvl.id);
     const justUnlockedMapAndWorkshop = lvl.id === '1-3' && resultUnlocks.some(u => u.kind === 'feature' && (u.feature === 'workshop' || u.feature === 'coins'));
+    const forceCampOnMap = !lvl.rules.sandbox && !coop.isCoop && getForcedCampTourStatus(saveRef.current).shouldForce;
     if (key) setScreen({ kind: 'map', highlight: lvl.id }, () => setWalkingKeyId(key.id));
-    else if (justUnlockedMapAndWorkshop) setScreen({ kind: 'map', highlight: nxt?.id ?? lvl.id });
+    else if (justUnlockedMapAndWorkshop || forceCampOnMap) setScreen({ kind: 'map', highlight: nxt?.id ?? lvl.id });
     else if (nxt) {
       if (lvl.id === '1-1' && nxt.id === '1-2') { setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces))); startRun(nxt); }
       else {
@@ -765,6 +779,8 @@ const AdventureMode: React.FC<Props> = ({
         onPathsRevealed={ids => setSave(s => markPathsRevealed(s, ids))}
         onSelectLevel={l => { setWalkingKeyId(null); sfx('click'); setOverlay({ kind: 'preview', level: l }); if (coop.isCoop && coop.isHost && !l.rules.sandbox) coop.selectLevel(l.id, true); }}
         onOpenCamp={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'camp' }); }}
+        onOpenCampFromForcedTour={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'camp', forcedWorkshopTour: true }); }}
+        onForcedCampTourShown={coachKey => setSave(s => markCoachMarkSeen(s, coachKey))}
         onOpenGuide={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'guide' }); }}
         onOpenCoop={() => { setWalkingKeyId(null); setCoopModalOpen(true); }}
         coopPartyCount={coop.isCoop ? coop.connectedCount : 0}
@@ -827,8 +843,18 @@ const AdventureMode: React.FC<Props> = ({
         onShowDefeatBreakdown={(run, recorded) =>
           showResults(baseLevel, run, computeAdventureCoopStars(run, baseLevel, isCoopFight), recorded.result, recorded.bestDpm, recorded.fightId, recorded.recordAt, { recording: recorded.recording, startSave: recorded.startSave })
         }
-        onDefeatRetryStart={() => handleDefeatRetryStart(baseLevel)}
-        onDefeatCamp={tab => { if (!isMapAndCampUnlocked(saveRef.current)) return; commitAdventureFight('results_camp'); if (isCoopFight) notifyCoopExitFight(); setScreen({ kind: 'camp', tab, returnLevelId: level.id }); }}
+        onDefeatRetryStart={opts => handleDefeatRetryStart(baseLevel, opts)}
+        onDefeatCamp={tab => {
+          if (!isMapAndCampUnlocked(saveRef.current)) return;
+          commitAdventureFight('results_camp');
+          if (isCoopFight) notifyCoopExitFight();
+          const forceShop =
+            tab === 'workshop' &&
+            Boolean(saveRef.current.workshopUnlocked) &&
+            totalWorkshopSpend(saveRef.current) === 0 &&
+            saveRef.current.coins >= CAMP_TOUR_MIN_COINS;
+          setScreen({ kind: 'camp', tab, returnLevelId: level.id, ...(forceShop ? { forcedWorkshopTour: true } : {}) });
+        }}
         onDefeatMap={() => { if (!isMapAndCampUnlocked(saveRef.current)) return; commitAdventureFight('results_map'); if (isCoopFight) notifyCoopExitFight(); setScreen({ kind: 'map', highlight: level.id }); }}
         onToggleTailwind={active => setSave(s => setTailwindActive(s, active))}
         effects={save.effectsOn && !reducedMotion} onToggleEffects={reducedMotion ? undefined : handleToggleEffects} challengeRival={challengeRival}
@@ -838,11 +864,13 @@ const AdventureMode: React.FC<Props> = ({
     const level = getLevel(screen.levelId);
     const next = nextLevelAfter(level);
     const mapAndCampOpen = isMapAndCampUnlocked(save);
+    const forcedCampStatus = !level.rules.sandbox && !coop.isCoop ? getForcedCampTourStatus(save) : { shouldForce: false, reason: null, coins: save.coins };
     body = (
       <LevelResults
         level={level} run={screen.run} fightId={screen.fightId} stars={screen.stars} result={screen.result}
         recording={screen.recording} startSave={screen.startSave} bestDpm={screen.bestDpm}
         unlocksRevealed={unlocksRevealed} mapUnlocked={mapAndCampOpen} campUnlocked={mapAndCampOpen}
+        forceCampTourReason={forcedCampStatus.shouldForce ? forcedCampStatus.reason : null}
         pendingUnlocksCount={pendingResultRewards?.totalSteps ?? 0} pendingHasMapKey={pendingResultRewards?.hasMapKey ?? false}
         pendingEnding={pendingResultRewards?.pendingEnding ?? false} onOpenUnlocks={pendingResultRewards ? handleOpenPendingRewards : undefined}
         nextLevel={next} nextUnlocked={!!next && isLevelUnlocked(save, next)}
@@ -873,6 +901,7 @@ const AdventureMode: React.FC<Props> = ({
       <LazyScreenBoundary>
         <LazyCamp
           save={save} history={history} initialTab={screen.tab} initialBountyId={screen.highlightBountyId}
+          forcedWorkshopTour={Boolean(screen.forcedWorkshopTour)}
           active={overlay.kind === 'none'}
           returnLevel={screen.returnLevelId ? getLevel(screen.returnLevelId) : null}
           onReturnToLevel={lvl => {

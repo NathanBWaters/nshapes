@@ -16,18 +16,23 @@ const INK = COLORS.slateCharcoal;
 export interface HintButtonProps {
   hints: number; disabled: boolean; cooldownMs: number; cooldownTotalMs?: number;
   activeHideLabel?: boolean; variant?: 'adventure' | 'freeplay'; animated?: boolean;
+  /** Steady golden ring + floating callout when player is stuck during a drought (never pulses/strobes). */
+  droughtCallout?: boolean;
+  droughtLabel?: string;
   hitSlop?: Insets; onPress: () => void; testID: string; cooldownTestID?: string; accessibilityLabel?: string;
 }
 
 const HintButton: React.FC<HintButtonProps> = ({
   hints, disabled, cooldownMs, cooldownTotalMs = DEFAULT_HINT_COOLDOWN_MS, activeHideLabel = false,
-  variant = 'adventure', animated = true, hitSlop, onPress, testID, cooldownTestID, accessibilityLabel,
+  variant = 'adventure', animated = true, droughtCallout = false, droughtLabel = 'Stuck?',
+  hitSlop, onPress, testID, cooldownTestID, accessibilityLabel,
 }) => {
   const reducedMotion = useReducedMotion();
   const motionOn = animated && !reducedMotion;
   const cooldownSec = cooldownMs > 0 ? Math.ceil(cooldownMs / 1000) : 0;
   const showCooldown = !activeHideLabel && cooldownSec > 0 && hints > 0;
   const isReady = !disabled && !activeHideLabel;
+  const showDroughtCallout = Boolean(droughtCallout && isReady && !showCooldown && hints > 0);
   const isFreePlay = variant === 'freeplay';
   const ratio = showCooldown && cooldownTotalMs > 0 ? Math.max(0, Math.min(1, cooldownMs / cooldownTotalMs)) : 0;
 
@@ -95,6 +100,7 @@ const HintButton: React.FC<HintButtonProps> = ({
           styles.btn, isFreePlay ? styles.btnFreePlay : styles.btnAdventure,
           activeHideLabel ? styles.btnActiveHide : showCooldown ? styles.btnCooldown : disabled ? styles.btnDisabled
             : isFreePlay ? styles.btnReadyFreePlay : styles.btnReadyAdventure,
+          showDroughtCallout && styles.btnDroughtRing,
         ]}
         accessibilityRole="button" accessibilityState={{ disabled }} accessibilityLabel={resolvedA11yLabel}>
         {showCooldown && (
@@ -116,6 +122,13 @@ const HintButton: React.FC<HintButtonProps> = ({
         <Animated.View pointerEvents="none" testID={cooldownTestID ?? `${testID}-cooldown`} style={[styles.timerBadge, badgeAnimStyle]}>
           <Text style={styles.timerText} numberOfLines={1}>{`${cooldownSec}s`}</Text>
         </Animated.View>
+      )}
+
+      {showDroughtCallout && (
+        <View pointerEvents="none" testID={`${testID}-drought-callout`} style={styles.droughtCallout}>
+          <Icon name="lorc/light-bulb" size={11} color="#FEF3C7" noShadow />
+          <Text style={styles.droughtCalloutText} numberOfLines={1}>{droughtLabel}</Text>
+        </View>
       )}
     </Animated.View>
   );
@@ -147,6 +160,34 @@ const styles = StyleSheet.create({
   countDisabled: { color: '#6B7280' },
   timerBadge: { position: 'absolute', top: -9, right: -1, minWidth: 22, paddingHorizontal: 4, paddingVertical: 0.5, borderRadius: 6, backgroundColor: PAPER.walnut, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
   timerText: { flexShrink: 1, fontSize: 10.5, lineHeight: 12, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  btnDroughtRing: {
+    borderWidth: 2.5,
+    borderColor: '#D97706',
+    borderBottomColor: '#92400E',
+    shadowColor: '#F59E0B',
+    shadowOpacity: 0.75,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 6,
+  },
+  droughtCallout: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#78350F',
+    borderWidth: 1.5,
+    borderColor: PAPER.gold,
+    zIndex: 24,
+    ...PAPER_SHADOW.sm,
+  },
+  droughtCalloutText: { flexShrink: 1, fontSize: 11, lineHeight: 13, fontWeight: '900', color: '#FFFBEB' },
 });
 
 export default HintButton;

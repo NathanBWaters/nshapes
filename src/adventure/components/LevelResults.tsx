@@ -11,7 +11,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { EASE } from '@/utils/motion';
 import { useColorblind } from '@/utils/cardColors';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, WashiTape, WeaponArtIcon } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
@@ -93,6 +93,81 @@ export const resetRetryNudgeForTest = (): void => {
   try { if (typeof localStorage !== 'undefined') localStorage.removeItem(RETRY_NUDGE_STORAGE_KEY); } catch {}
 };
 
+export interface GrowingStrongerBadge {
+  id: 'trap_reverse' | 'clean' | 'best_hit' | 'fastest' | 'closest' | 'stronger';
+  label: string;
+  detail: string;
+  icon: IconName;
+}
+
+export const resolveGrowingStrongerBadge = (opts: {
+  won: boolean;
+  practice: boolean;
+  run: RunState;
+  isClosestYet?: boolean;
+  newBest?: boolean;
+  prevBestHit?: number;
+}): GrowingStrongerBadge | null => {
+  const { won, practice, run, isClosestYet = false, newBest = false, prevBestHit = 0 } = opts;
+  if (practice) return null;
+  if (!won && !isClosestYet && !newBest) return null;
+
+  if ((run.trapsDefused ?? 0) > 0) {
+    const n = run.trapsDefused;
+    return {
+      id: 'trap_reverse',
+      label: 'TRAP REVERSE!',
+      detail: `${n} ${n === 1 ? 'trap' : 'traps'} blasted right back!`,
+      icon: 'lorc/time-bomb',
+    };
+  }
+  if (won && run.mistakes === 0 && run.matches >= 3) {
+    return {
+      id: 'clean',
+      label: '100% CLEAN!',
+      detail: 'Zero mistakes all fight!',
+      icon: 'lorc/checked-shield',
+    };
+  }
+  if (run.biggestHit > 0 && ((prevBestHit > 0 && run.biggestHit > prevBestHit) || (prevBestHit === 0 && run.biggestHit >= 30))) {
+    return {
+      id: 'best_hit',
+      label: 'NEW BEST HIT!',
+      detail: `${Math.round(run.biggestHit).toLocaleString('en-US')} dmg strike!`,
+      icon: 'lorc/crossed-swords',
+    };
+  }
+  if (won && newBest) {
+    return {
+      id: 'fastest',
+      label: 'FASTEST CLEAR!',
+      detail: 'New personal-best clear speed!',
+      icon: 'lorc/stopwatch',
+    };
+  }
+  if (!won && isClosestYet) {
+    const pct = run.foeMaxHp > 0 ? Math.round((1 - Math.max(0, Math.min(1, run.foeHp / run.foeMaxHp))) * 100) : 0;
+    return {
+      id: 'closest',
+      label: 'NEW PERSONAL BEST!',
+      detail: `Closest run yet — ${pct}% dealt!`,
+      icon: 'delapouite/sparkles',
+    };
+  }
+  if (won) {
+    if (run.mistakes === 0) {
+      return { id: 'clean', label: '100% CLEAN!', detail: 'Flawless matching!', icon: 'lorc/checked-shield' };
+    }
+    return {
+      id: 'stronger',
+      label: 'GROWING STRONGER!',
+      detail: `${run.matches} matches landed!`,
+      icon: 'delapouite/sparkles',
+    };
+  }
+  return null;
+};
+
 interface Props {
   level: LevelDef;
   run: RunState;
@@ -110,6 +185,8 @@ interface Props {
   onOpenUnlocks?: () => void;
   mapUnlocked?: boolean;
   campUnlocked?: boolean;
+  /** When non-null, guides player onto the Map for the forced Camp -> Workshop tour (hiding optional Camp shortcut). */
+  forceCampTourReason?: 'initial' | 'reforce' | null;
   nextLevel: LevelDef | null;
   nextUnlocked: boolean;
   funRating?: FunRating | null;
@@ -246,7 +323,7 @@ const RewardsClaimCta: React.FC<{
 const LevelResults: React.FC<Props> = ({
   level, run, stars, result, recording = null, fightId = null, startSave = null, bestDpm = null,
   unlocksRevealed, onUserInspecting, pendingUnlocksCount = 0, pendingHasMapKey = false, pendingEnding = false,
-  onOpenUnlocks, mapUnlocked = true, campUnlocked = true, nextLevel, nextUnlocked, funRating = null, funTags = [],
+  onOpenUnlocks, mapUnlocked = true, campUnlocked = true, forceCampTourReason = null, nextLevel, nextUnlocked, funRating = null, funTags = [],
   onRateFun, onReplayOpened, onRetry, onNext, onMap, onCamp, onWatchEnding, socialResult = null, socialServerBaseUrl,
   onOpenLeaderboard, onWatchRival, onCopyRivalBuild, onRematchRival, heroLoadoutOverride,
   coopComparison = null, coopBreakdowns, coopRoomCode = null, coopIsHost = false, coopPartySize = 1,
@@ -281,6 +358,19 @@ const LevelResults: React.FC<Props> = ({
 
   const dpm = damagePerMinute(run);
   const newBest = bestDpm !== null && dpm > bestDpm;
+  const growingStrongerBadge = useMemo(
+    () =>
+      resolveGrowingStrongerBadge({
+        won,
+        practice,
+        run,
+        isClosestYet: Boolean(result.isClosestYet),
+        newBest,
+        prevBestHit: startSave?.bountyStats?.biggestHit ?? 0,
+      }),
+    [won, practice, run, result.isClosestYet, newBest, startSave?.bountyStats?.biggestHit]
+  );
+  const forceCampOnMap = Boolean(forceCampTourReason && !practice);
   const { headline: title, rankSeal } = resolveVictoryCallout({
     won, stars: practice ? null : stars, allChallengesMastered: runMasteredAll, endReason: run.endReason,
     damageReceived: run.roundStats.damageReceived, mistakes: run.mistakes, hasHearts, heartsLeft: run.hearts,
@@ -577,19 +667,44 @@ const LevelResults: React.FC<Props> = ({
         <StapledFooterCta
           testID="results-next"
           onPress={handleNextPress}
-          a11y={`Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`}
-          leading={<View style={[st.ctaBadge, st.nextFoe]}><PaperSticker borderPx={1.5} showShadow={false}><EnemyAvatar enemy={nextFoe} size={32} mood="menacing" variant="closeup" animate={false} lightweight /></PaperSticker></View>}
-          body={
-            <>
-              <Text style={[st.nextLabel, { fontSize: scaleText(14, textScale) }]} numberOfLines={2}>NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}</Text>
-              {level.id === '1-1' && nextLevel.id === '1-2' ? (
-                <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Bring Blast Powder &amp; Snowball!</Text>
-              ) : nextIsNew ? (
-                <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>New: {getMechanic(nextLevel.introduces).title}</Text>
-              ) : null}
-            </>
+          a11y={
+            forceCampOnMap
+              ? forceCampTourReason === 'reforce'
+                ? 'Go to Map to spend coins at Camp'
+                : 'Go to Map to visit Camp'
+              : `Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`
           }
-          trailing={<CraftIcon name="swords" size={22} sticker />}
+          leading={
+            forceCampOnMap ? (
+              <View style={[st.ctaBadge, st.rewardsIconBadge]}><CraftIcon name="campfire" size={24} sticker /></View>
+            ) : (
+              <View style={[st.ctaBadge, st.nextFoe]}><PaperSticker borderPx={1.5} showShadow={false}><EnemyAvatar enemy={nextFoe} size={32} mood="menacing" variant="closeup" animate={false} lightweight /></PaperSticker></View>
+            )
+          }
+          body={
+            forceCampOnMap ? (
+              <>
+                <Text style={[st.nextLabel, { fontSize: scaleText(14, textScale) }]} numberOfLines={2}>
+                  {forceCampTourReason === 'reforce' ? 'MAP → SPEND COINS AT CAMP!' : 'GO TO MAP → VISIT CAMP!'}
+                </Text>
+                <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
+                  {forceCampTourReason === 'reforce'
+                    ? `${formatCoins(result.save.coins)} coins waiting at Camp Workshop!`
+                    : 'Find Camp on the Map to power up!'}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[st.nextLabel, { fontSize: scaleText(14, textScale) }]} numberOfLines={2}>NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}</Text>
+                {level.id === '1-1' && nextLevel.id === '1-2' ? (
+                  <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Bring Blast Powder &amp; Snowball!</Text>
+                ) : nextIsNew ? (
+                  <Text style={[st.nextSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>New: {getMechanic(nextLevel.introduces).title}</Text>
+                ) : null}
+              </>
+            )
+          }
+          trailing={<CraftIcon name={forceCampOnMap ? 'sparkles' : 'swords'} size={22} sticker />}
         />
       ) : !inCoopParty || coopIsHost ? (
         <StitchedButton testID="results-retry" variant="gold" size="md" fullWidth label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'} textStyle={{ fontSize: scaleText(15, textScale) }} onPress={handleRetryPress} />
@@ -599,7 +714,7 @@ const LevelResults: React.FC<Props> = ({
           <StitchedButton testID="results-retry" variant="cream" size="sm" fullWidth label={stageMastered ? 'Replay' : 'Try Again'} icon="lorc/cycle" textStyle={{ fontSize: scaleText(12.5, textScale) }} onPress={handleRetryPress} style={{ flex: 1 }} />
         )}
         {mapUnlocked && <StitchedButton testID="results-map" variant="cream" size="sm" fullWidth label="Map" icon="lorc/field" textStyle={{ fontSize: scaleText(12.5, textScale) }} onPress={handleMapPress} style={{ flex: 1 }} />}
-        {campUnlocked && (
+        {campUnlocked && !forceCampOnMap && (
           <StitchedButton testID="results-camp" variant="cream" size="sm" fullWidth accessibilityLabel="Camp" onPress={() => handleCampPress()} style={{ flex: 1 }}>
             <CraftIcon name="campfire" size={15} />
             <Text numberOfLines={1} style={[st.footerCampText, { fontSize: scaleText(12.5, textScale) }]}>Camp</Text>
@@ -676,6 +791,19 @@ const LevelResults: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
+        {growingStrongerBadge && (
+          <View testID="results-growing-stronger-badge" style={st.strongerBadgeCard}>
+            <View style={st.strongerBadgeIcon}>
+              <Icon name={growingStrongerBadge.icon} size={18} color="#065F46" noShadow />
+            </View>
+            <View style={bs.flex1}>
+              <Text style={[st.strongerBadgeLabel, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{growingStrongerBadge.label}</Text>
+              <Text style={[st.strongerBadgeDetail, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{growingStrongerBadge.detail}</Text>
+            </View>
+            <CraftIcon name="sparkles" size={16} />
+          </View>
+        )}
+
         {showClaimUsernamePill && (
           <View style={st.claimUsernameWrap} testID="results-claim-username-pill">
             <WashiTape variant="gold" angle={-3} width={38} height={11} style={st.claimTape} />
@@ -1081,6 +1209,10 @@ const st = StyleSheet.create({
   rewardsCtaSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '700', color: INK, opacity: 0.88 },
   coopSyncBar: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', maxWidth: 440, width: '100%', backgroundColor: PAPER.creamDeep, borderColor: PAPER.goldDark, borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   coopSyncText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK, lineHeight: 15 },
+  strongerBadgeCard: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#D1FAE5', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#059669', paddingHorizontal: 11, paddingVertical: 8, ...PAPER_SHADOW.sm },
+  strongerBadgeIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEF3C7', borderWidth: 1.5, borderColor: '#D97706', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  strongerBadgeLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.6, color: '#065F46' },
+  strongerBadgeDetail: { fontFamily: BODY_FONT, fontWeight: '800', fontSize: 11.5, color: '#064E3B' },
 });
 
 export default LevelResults;
