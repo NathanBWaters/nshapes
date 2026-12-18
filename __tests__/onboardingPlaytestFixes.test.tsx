@@ -116,11 +116,12 @@ describe('Playtest Overhaul — Onboarding, Quiz, Clarity & Rewards CTA', () => 
     screen.unmount();
   });
 
-  it('5. makes Blast Powder ("bomb") cause and permanence ("never used up / forever") crystal clear', () => {
+  it('5. keeps Blast Powder copy crisp without belt-permanence trailers while UnlockReveal teaches permanence once', () => {
     const bp = getArmoryWeapon('blast-powder')!;
-    expect(bp.description).toMatch(/forever.*never used up/i);
-    expect(bp.shortDescription).toMatch(/never used up/i);
-    expect(WEAPON_GUIDE['blast-powder'].tip).toMatch(/never used up/i);
+    expect(bp.description).toMatch(/All-Circle matches/i);
+    expect(bp.description).not.toMatch(/stays on your belt|never used up/i);
+    expect(bp.shortDescription).not.toMatch(/never used up/i);
+    expect(WEAPON_GUIDE['blast-powder'].tip).not.toMatch(/never used up/i);
     expect(getSpotlightTour('combat_weapon_belt')!.steps[0].body).toMatch(/forever.*never used up/i);
 
     jest.useFakeTimers();

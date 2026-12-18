@@ -57,29 +57,29 @@ describe('the weapon guide covers every weapon', () => {
       });
       const desc = w?.description ?? '';
       expect({ id, described: desc.length >= 20 }).toEqual({ id, described: true });
-      // Ensure zero stale Catalyst card or global Power-meter copy leaks
-      expect(desc).not.toMatch(/Catalyst card|\+\d+(\.\d+)? Power/i);
-      expect(weaponGuide(id).tip).not.toMatch(/Catalyst card|\+\d+(\.\d+)? Power/i);
+      // Ensure zero stale Catalyst card, global Power-meter, Pink color, 2-paragraph walls, or belt-permanence trailer leaks
+      expect(desc).not.toMatch(/Catalyst card|\+\d+(\.\d+)? Power|\bpink\b|stays on your belt|never used up|\n/i);
+      expect(weaponGuide(id).tip).not.toMatch(/Catalyst card|\+\d+(\.\d+)? Power|\bpink\b|never used up/i);
     }
   });
 
-  it('every Armory weapon and every Evolution has a Grandma-clear 1-sentence zero-number summary (Fighter Gold Standard)', () => {
-    const BANNED_RE = /\b(sets?|dmg|mult|perm|evo|hp|overheal|trio|compound|compounding|ascend|diffCount|diff-shape|1-shot)\b|Slot Power|Card Power|Overshield|\{evo\}/i;
-    const assertGoldStandard = (kind: string, id: string, summary: string | undefined) => {
+  it('every Armory weapon and every Evolution has a Grandma-clear 1-sentence zero-number summary (Show, Don’t Tell)', () => {
+    const BANNED_RE = /\b(sets?|dmg|mult|perm|evo|hp|overheal|trio|compound|compounding|ascend|diffCount|diff-shape|1-shot|pink)\b|Slot Power|Card Power|Overshield|\{evo\}|stays on your belt|never used up/i;
+    const assertGoldStandard = (kind: string, id: string, summary: string | undefined, maxLen: number) => {
       expect({ kind, id, defined: Boolean(summary && summary.trim().length >= 25) }).toEqual({ kind, id, defined: true });
       const t = summary!.trim();
       expect({ kind, id, summary: t, hasDigits: /\d/.test(t) }).toEqual({ kind, id, summary: t, hasDigits: false });
       expect({ kind, id, summary: t, hasMath: /[+×%<>=≤≥^]/.test(t) }).toEqual({ kind, id, summary: t, hasMath: false });
       const ends = t.match(/[.!?]/g) ?? [];
       expect({ kind, id, summary: t, sentenceEnds: ends.length }).toEqual({ kind, id, summary: t, sentenceEnds: 1 });
-      expect({ kind, id, summary: t, lenOk: t.length <= 135 }).toEqual({ kind, id, summary: t, lenOk: true });
+      expect({ kind, id, summary: t, lenOk: t.length <= maxLen }).toEqual({ kind, id, summary: t, lenOk: true });
       expect({ kind, id, summary: t, banned: t.match(BANNED_RE)?.[0] ?? null }).toEqual({ kind, id, summary: t, banned: null });
     };
 
-    for (const id of armory) assertGoldStandard('weapon', id, WEAPON_SUMMARIES[id]);
+    for (const id of armory) assertGoldStandard('weapon', id, WEAPON_SUMMARIES[id], 125);
     expect(Object.keys(WEAPON_SUMMARIES).sort()).toEqual([...armory].sort());
 
-    for (const evo of WEAPON_EVOLUTIONS) assertGoldStandard('evolution', evo.id, evo.summary);
+    for (const evo of WEAPON_EVOLUTIONS) assertGoldStandard('evolution', evo.id, evo.summary, 135);
     expect(Object.keys(EVOLUTION_SUMMARIES).sort()).toEqual(WEAPON_EVOLUTIONS.map(e => e.id).sort());
   });
 

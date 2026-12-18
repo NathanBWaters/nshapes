@@ -167,7 +167,7 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(m.damageRatioVsMedian).toBeGreaterThanOrEqual(0);
       expect(m.traitChecks.length).toBeGreaterThanOrEqual(1);
       for (const v of m.traitChecks.find(t => t.trait === 'shape')?.values ?? []) expect(['Circle', 'Triangle', 'Bolt', 'Wild']).toContain(v);
-      for (const v of m.traitChecks.find(t => t.trait === 'color')?.values ?? []) expect(['Orange', 'Blue', 'Pink', 'Wild']).toContain(v);
+      for (const v of m.traitChecks.find(t => t.trait === 'color')?.values ?? []) expect(['Orange', 'Blue', 'Purple', 'Wild']).toContain(v);
       expect(m.equationSteps.length).toBeGreaterThanOrEqual(2);
       expect(m.equationSteps[m.equationSteps.length - 1].kind).toBe('total');
       expect(m.cascadeBeats.length).toBeGreaterThanOrEqual(1);

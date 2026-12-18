@@ -56,7 +56,7 @@ const addMapped = (out: Set<SynergyAttrId>, map: Readonly<Record<string, Tags>>,
 };
 
 const colorNode = (c: Color): SynergyAttrId =>
-  c === 'red' ? 'color_orange' : c === 'green' ? 'color_blue' : 'color_pink';
+  c === 'red' ? 'color_orange' : c === 'green' ? 'color_blue' : 'color_purple';
 
 const shapeNode = (s: Shape): SynergyAttrId =>
   s === 'oval' ? 'shape_circle' : s === 'diamond' ? 'shape_triangle' : 'shape_bolt';
@@ -102,9 +102,9 @@ const TRICK_KIND_MAP: Record<TrickKind, Tags> = {
   gravity: ['board_power'],
   compactor: ['board_wipe', 'destruction', 'field_size'],
   giant_card: ['field_size'],
-  paint_roller: ['board_power', 'color_orange', 'color_blue', 'color_pink'],
-  neat_freak: ['color_orange', 'color_blue', 'color_pink'],
-  polar_opposites: ['color_orange', 'color_blue', 'color_pink', 'shape_circle', 'shape_triangle', 'shape_bolt'],
+  paint_roller: ['board_power', 'color_orange', 'color_blue', 'color_purple'],
+  neat_freak: ['color_orange', 'color_blue', 'color_purple'],
+  polar_opposites: ['color_orange', 'color_blue', 'color_purple', 'shape_circle', 'shape_triangle', 'shape_bolt'],
   keystone: ['hints'],
   golden_goose: ['holo', 'coins'],
 };
@@ -118,7 +118,7 @@ const SCALE_MAP: Record<Scale, Tags> = {
   coinsDiv5: ['coins'],
   coinsDiv10: ['coins'],
   orangeOnBoard: ['color_orange'],
-  banishedColors: ['prism', 'color_orange', 'color_blue', 'color_pink'],
+  banishedColors: ['prism', 'color_orange', 'color_blue', 'color_purple'],
   tightropeStreak: ['streaks'],
   cairnTier: ['board_power'],
   harmony: ['streaks'],
@@ -450,7 +450,7 @@ const MODIFIER_FLAG_MAP: readonly (readonly [keyof Modifiers, Tags])[] = [
   ['missingHeartDamage', ['vitality', 'max_hearts']],
   ['understudyCopyBothWhenCompact', ['echoes', 'field_size']],
   ['understudyDoubleLeftInShading', ['echoes', 'shading']],
-  ['curseFlipPink', ['hazards', 'marks', 'color_pink']],
+  ['curseFlipPink', ['hazards', 'marks', 'color_purple']],
   ['wildCountsAsRainbow', ['prism', 'holo']],
   ['chainSameNumberLock', ['sticky', 'links', 'number_same']],
   ['clarityLockSameNumber', ['prism', 'number_same', 'number_diff']],
@@ -460,7 +460,7 @@ const MODIFIER_FLAG_MAP: readonly (readonly [keyof Modifiers, Tags])[] = [
   ['twinAutoLink', ['destruction', 'links']],
   ['fogFlipBlue', ['hazards', 'color_blue']],
   ['linkedRefillStickyMarked', ['links', 'sticky', 'marks']],
-  ['banishStampedAlbumColors', ['prism', 'color_orange', 'color_blue', 'color_pink']],
+  ['banishStampedAlbumColors', ['prism', 'color_orange', 'color_blue', 'color_purple']],
   ['hintHeldDamage', ['hints']],
   ['magnetMarks', ['marks']],
   ['magnetDamage', ['marks']],
@@ -503,12 +503,12 @@ const MODIFIER_FLAG_MAP: readonly (readonly [keyof Modifiers, Tags])[] = [
   ['giantCardMult', ['field_size']],
   ['giantCardBonusMult', ['field_size']],
   ['giantCardAutoHolo', ['holo']],
-  ['paintPower', ['board_power', 'color_orange', 'color_blue', 'color_pink']],
+  ['paintPower', ['board_power', 'color_orange', 'color_blue', 'color_purple']],
   ['paintRollerAlsoMarks', ['marks']],
-  ['neatClusterPct', ['color_orange', 'color_blue', 'color_pink']],
+  ['neatClusterPct', ['color_orange', 'color_blue', 'color_purple']],
   ['neatClusterAutoHolo', ['holo']],
-  ['polarMultPct', ['color_orange', 'color_blue', 'color_pink', 'shape_circle', 'shape_triangle', 'shape_bolt']],
-  ['polarTrueOppositeBonus', ['color_orange', 'color_blue', 'color_pink', 'shape_circle', 'shape_triangle', 'shape_bolt']],
+  ['polarMultPct', ['color_orange', 'color_blue', 'color_purple', 'shape_circle', 'shape_triangle', 'shape_bolt']],
+  ['polarTrueOppositeBonus', ['color_orange', 'color_blue', 'color_purple', 'shape_circle', 'shape_triangle', 'shape_bolt']],
   ['keystoneCrowns', ['hints']],
   ['gooseHoloChance', ['holo', 'coins']],
   ['gooseGoldCoins', ['coins']],
@@ -579,7 +579,7 @@ const addRefillBias = (out: Set<SynergyAttrId>, bias?: RefillBiasSpec) => {
   if (bias.forceShape) out.add(shapeNode(bias.forceShape));
   if (bias.forceNumber !== undefined) out.add('number_same');
   if (bias.balanced123) out.add('number_diff');
-  if (bias.triColorHolo) add(out, 'prism', 'holo', 'color_orange', 'color_blue', 'color_pink');
+  if (bias.triColorHolo) add(out, 'prism', 'holo', 'color_orange', 'color_blue', 'color_purple');
   if (bias.makeHolo) out.add('holo');
   for (const c of bias.banishColors ?? []) out.add(colorNode(c));
   for (const s of bias.banishShapes ?? []) out.add(shapeNode(s));

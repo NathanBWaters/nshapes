@@ -12,10 +12,10 @@ import type { WeaponEvolutionDef } from '../types';
 /** Grandma-readable 1-sentence summaries for every Armory weapon (zero digits, zero math symbols). */
 export const WEAPON_SUMMARIES: Readonly<Record<string, string>> = {
   // ── Classic / Core Armory ────────────────────────────────────────────────
-  'blast-powder': 'Matching all Circles can explode every touching card — and it stays on your belt forever.',
+  'blast-powder': 'Matching all Circles can explode every card touching your match.',
   'field-stone': 'Starts every fight with extra cards on the board.',
   'growth-seed': 'Your matches can add a new card to the board and give every current card bonus power.',
-  'flint-spark': 'Matching all Orange cards can ignite a rising wildfire across every touching card and leave lasting power on your matched spots.',
+  'flint-spark': 'Matching all Orange cards can ignite touching cards in a rising wildfire and leave lasting power on matched spots.',
   'life-vessel': 'Starts every fight with an extra max heart and gives matches a chance to heal you.',
   'mending-charm': 'Your matches can heal a heart, or grant a protective shield when your hearts are already full.',
   'crystal-orb': 'Starts every fight with extra hints, and using a hint briefly freezes the clock and enemy.',
@@ -44,7 +44,7 @@ export const WEAPON_SUMMARIES: Readonly<Record<string, string>> = {
   'amplifier-coil': 'Your matches can shock the enemy and double your very next weapon trigger.',
   pinata: 'Hangs a sticky Piñata on a card — match it twice to crack it open for big bonus damage.',
   'catalyst-prism': 'Rainbow matches deal bonus damage, turn a card shimmering Holo, and charge your evolutions.',
-  'rally-horn': 'Powers up your opening match each wave and every few matches, growing permanently when triggered with all Bolts.',
+  'rally-horn': 'Powers up your first match each wave and every few matches, growing permanently on all-Bolt triggers.',
   'revenge-linker': 'Links cards every few matches or when you defuse a trap, and blasts back if you lose a heart.',
   magnet: 'Marks a card after each match so including Marked cards in future matches deals bonus damage.',
   'bounty-poster': 'Marks every card with a Wanted feature so matching Wanted cards deals bonus damage.',
@@ -135,7 +135,7 @@ export const EVOLUTION_SUMMARIES: Readonly<Record<string, string>> = {
   'amplifier-coil:harmonic-overload': 'One-time finisher: spends a little clock time to triple your next match and boost future hits.',
 
   // Marker (Magnet)
-  'magnet:lodestone-pull': 'Matching a Marked card links the old spot to the new Mark and turns it Pink.',
+  'magnet:lodestone-pull': 'Matching a Marked card links the old spot to the new Mark and turns it Purple.',
   'magnet:shrapnel-magnet': 'Every other match without Marks fires a laser across a Marked row and boosts unmarked matches.',
   'magnet:gold-detector': 'Matching a Mark with all Bolts refills fresh Bolts and boosts both Marks and Bolt matches.',
 
@@ -186,7 +186,7 @@ export const EVOLUTION_SUMMARIES: Readonly<Record<string, string>> = {
 
   // Cursed Idol
   'cursed-idol:evil-eye': 'Every few unlocked Curses heal you, raise your max hearts, and boost your match damage.',
-  'cursed-idol:ancient-relic': 'Unlocked Curses turn Pink, and Pink matches smash every locked Curse on the board at once.',
+  'cursed-idol:ancient-relic': 'Unlocked Curses turn Purple, and Purple matches smash every locked Curse on the board at once.',
   'cursed-idol:hex-monolith': 'Lets you spend a heart to match locked Curses right away for triple damage and a protective shield.',
 
   // Chain Gang
@@ -195,8 +195,8 @@ export const EVOLUTION_SUMMARIES: Readonly<Record<string, string>> = {
   'chain-gang:iron-brotherhood': 'Chained pairs always share the same number, making same-number matches easier and stronger.',
 
   // Thorn Bush
-  'thorn-bush:rose-garden': 'Clearing Thorns heals you and creates Pink Holo cards, with last-second clears hitting for triple.',
-  'thorn-bush:bramble-patch': 'Drops Pink refills so Triangle matches refill Triangles and sprout extra high-value Thorns.',
+  'thorn-bush:rose-garden': 'Clearing Thorns heals you and creates Purple Holo cards, with last-second clears hitting for triple.',
+  'thorn-bush:bramble-patch': 'Drops Purple refills so Triangle matches refill Triangles and sprout extra high-value Thorns.',
   'thorn-bush:crown-of-thorns': 'Losing a heart or blocking with a shield blasts a full row and boosts all future match damage.',
 
   // Rust
@@ -277,7 +277,7 @@ export const EVOLUTION_SUMMARIES: Readonly<Record<string, string>> = {
   // Life Link
   'life-link:heartblast-ward': 'Skipping a Parry or spending a shield blasts nearby cards and links pairs together.',
   'life-link:martyrs-retort': 'Breaking a link grants a protective shield and empowers linked spots, boosting shielded matches.',
-  'life-link:crimson-superpulse': 'Drops Orange refills so Pink matches can spend a heart to fire a giant cross laser.',
+  'life-link:crimson-superpulse': 'Drops Orange refills so Purple matches can spend a heart to fire a giant cross laser.',
 
   // Soul Harvest
   'soul-harvest:reapers-toll': 'Repeated full-heart heals burst for big damage, and getting hurt spends evolutions to heal and shield you.',
@@ -330,7 +330,7 @@ export const EVOLUTION_SUMMARIES: Readonly<Record<string, string>> = {
   'catalyst-prism:harmonic-convergence': 'One-time finisher: drains all Holo cards and evolutions to load the board with lasting spot power.',
 
   // Encore Mask
-  'encore-mask:second-act': 'Whenever another evolution powers up or ends, fires a Pink Echo Match and boosts evolutions.',
+  'encore-mask:second-act': 'Whenever another evolution powers up or ends, fires a Purple Echo Match and boosts evolutions.',
   'encore-mask:curtain-of-gold': 'Helps other evolutions recharge faster and earns bonus coins and stronger scaling.',
   'encore-mask:standing-ovation': 'Other weapon evolutions heal you, and building enough evolutions multiplies every match.',
 

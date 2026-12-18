@@ -24,6 +24,7 @@ import type {
 import type { TrickKind } from '../rules/types';
 import { LEVELS } from './levels';
 import { levelMaxStars } from './levelChallenges';
+import { normalizeSynergyId } from './synergyIds';
 
 /** 16 Layer-1 Bounty-Exclusive Armory weapons unlocked by Layer-0 Campaign weapons. */
 export const BOUNTY_EXCLUSIVE_L1: readonly string[] = [
@@ -129,7 +130,8 @@ export const readFightMetric = (metrics: FightMetrics, key: BountyMetricKey): nu
     return Math.max(metrics.maxCleanStreak ?? 0, metrics.synergyPeak?.streaks ?? 0, metrics.synergy?.streaks ?? 0);
   }
   if (key.startsWith('synergy_')) {
-    const attr = key.slice('synergy_'.length) as SynergyAttrId;
+    const attr = normalizeSynergyId(key.slice('synergy_'.length));
+    if (!attr) return 0;
     return Math.max(metrics.synergy?.[attr] ?? 0, metrics.synergyPeak?.[attr] ?? 0);
   }
   if (key.startsWith('colorSets:')) {

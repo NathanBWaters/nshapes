@@ -62,7 +62,7 @@ export const hasConditionalGate = (profile: DimensionProfile): boolean =>
 const COLOR_WORD: Record<Color, string> = {
   red: 'Orange',
   green: 'Blue',
-  purple: 'Pink',
+  purple: 'Purple',
 };
 
 const SHAPE_PLURAL: Record<Shape, string> = {

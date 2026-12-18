@@ -62,7 +62,7 @@ const procTriggerShort = (procKind: WeaponTriggerKind, target: number): string =
 
 /**
  * Format any `EvolutionCondition` into plain-English copy using the universal
- * CVD-safe palette (Orange (O) / Blue (B) / Pink (P), Circles / Triangles / Bolts).
+ * CVD-safe palette (Orange (O) / Blue (B) / Purple (P), Circles / Triangles / Bolts).
  */
 export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblind = false): string => {
   switch (cond.kind) {
@@ -227,7 +227,7 @@ export const formatEvolutionConditionShort = (cond: EvolutionCondition, colorbli
       return cond.consecutive ? `${cond.target} ${label} in a row` : `${cond.target} ${label}`;
     }
     case 'trait_cycle':
-      if (cond.attr === 'color') return 'Orange + Blue + Pink';
+      if (cond.attr === 'color') return 'Orange + Blue + Purple';
       if (cond.attr === 'shape') return 'Circle, Triangle, Bolt';
       return '1s, 2s, and 3s';
     case 'snowball_reach':
@@ -381,9 +381,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "triggerShading", ms: 15000 }, { do: "addFightMult", mode: "multiply", amount: 1.25 }],
       }],
     ["chroma-cascade", "Parry Refraction", "delapouite/sparkles",
-      { kind: "trait_cycle", attr: "color" }, ["holo", "color_orange", "color_blue", "color_pink"], ["prism", "parries", "evolutions"],
+      { kind: "trait_cycle", attr: "color" }, ["holo", "color_orange", "color_blue", "color_purple"], ["prism", "parries", "evolutions"],
       {
-        conditionText: "Make an Orange, Blue, and Pink match",
+        conditionText: "Make an Orange, Blue, and Purple match",
         difficultyTier: 3,
         ascensionTargetStep: 2,
         rules: [
@@ -669,7 +669,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["magnet", [
     ["lodestone-pull", "Polarity Tether", "lorc/magnet",
-      { kind: "trick_payout", trick: "magnet", target: 3 }, ["links", "color_pink", "marks"], ["marks"],
+      { kind: "trick_payout", trick: "magnet", target: 3 }, ["links", "color_purple", "marks"], ["marks"],
       {
         conditionText: "Match 3 Marked cards",
         conditionShort: "3 Marked cards",
@@ -846,7 +846,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionShort: "3 Album pages",
         durationMs: 22000,
         difficultyTier: 3,
-        anti: ["color_orange", "color_blue", "color_pink"],
+        anti: ["color_orange", "color_blue", "color_purple"],
         rules: [
           { trigger: { on: "albumComplete" }, effects: [{ do: "addFightMult", mode: "multiply", amount: 1.4 }], callout: "Mint ×1.4!" },
         ],
@@ -1054,13 +1054,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         modifiers: { evoDamage: [{ formula: { kind: "pow2" }, label: "Evil Eye" }] },
         onAscend: [{ do: "heal", amount: 1 }],
       }],
-    ["ancient-relic", "Pink Hex", "lorc/tribal-mask",
-      { kind: "color_set", color: "purple", target: 3 }, ["color_pink"], ["color_pink", "evolutions"],
+    ["ancient-relic", "Purple Hex", "lorc/tribal-mask",
+      { kind: "color_set", color: "purple", target: 3 }, ["color_purple"], ["color_purple", "evolutions"],
       {
-        conditionShort: "3 Pink matches",
+        conditionShort: "3 Purple matches",
         anti: ["hazards"],
         rules: [
-          { trigger: { on: "set" }, effects: [{ do: "unlockAllCurses", damageEach: 20 }], when: [{ kind: "traitMatch", match: { color: "purple" } }], callout: "Pink Hex!" },
+          { trigger: { on: "set" }, effects: [{ do: "unlockAllCurses", damageEach: 20 }], when: [{ kind: "traitMatch", match: { color: "purple" } }], callout: "Purple Hex!" },
         ],
         modifiers: { curseFlipPink: true, evoMultiplier: [{ when: [{ kind: "traitMatch", match: { color: "purple" } }], formula: { kind: "pow2" }, label: "Ancient Relic" }] },
       }],
@@ -1107,7 +1107,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["thorn-bush", [
     ["rose-garden", "Last-Second Prune", "lorc/rose",
-      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["vitality", "color_pink", "holo"], ["evolutions"],
+      { kind: "hazard_feat", hazardKind: "thorn", target: 3 }, ["vitality", "color_purple", "holo"], ["evolutions"],
       {
         conditionText: "Defuse 3 Thorn cards",
         conditionShort: "3 Thorn cards",
@@ -1122,7 +1122,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       { kind: "shape_set", shape: "diamond", target: 3 }, ["hazards", "shape_triangle"], ["shape_triangle"],
       {
         conditionShort: "3 Triangle matches",
-        anti: ["color_pink"],
+        anti: ["color_purple"],
         rules: [
           { trigger: { on: "set" }, effects: [{ do: "sproutThorns", count: 2, bonusDamage: 20 }, { do: "setRefillBias", bias: { forceShape: "diamond", count: 2 }, scope: "matched_slots" }], when: [{ kind: "traitMatch", match: { shape: "diamond" } }], callout: "Triangle Briars!" },
         ],
@@ -1754,9 +1754,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "shield", amount: 1 }],
       }],
     ["crimson-superpulse", "Heart Sacrifice Beam", "lorc/burning-passion",
-      { kind: "color_set", color: "purple", target: 3 }, ["destruction", "links", "color_pink"], ["color_pink"],
+      { kind: "color_set", color: "purple", target: 3 }, ["destruction", "links", "color_purple"], ["color_purple"],
       {
-        conditionShort: "3 Pink matches",
+        conditionShort: "3 Purple matches",
         difficultyTier: 3,
         ascensionTargetStep: 1,
         anti: ["color_orange", "vitality"],
@@ -2163,7 +2163,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
   ]],
   ["encore-mask", [
     ["second-act", "Encore Echo", "delapouite/ticket",
-      { kind: "resource_action", action: "any_evolution_started", target: 3 }, ["echoes", "color_pink", "evolutions"], ["echoes", "evolutions"],
+      { kind: "resource_action", action: "any_evolution_started", target: 3 }, ["echoes", "color_purple", "evolutions"], ["echoes", "evolutions"],
       {
         conditionText: "Trigger 3 evolutions",
         conditionShort: "3 Evolutions",
@@ -2188,9 +2188,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "coins", amount: 15 }, { do: "addFightMult", mode: "multiply", amount: 1.2 }],
       }],
     ["standing-ovation", "Standing Ovation", "delapouite/hand-ok",
-      { kind: "color_set", color: "purple", target: 3 }, ["vitality", "max_hearts"], ["color_pink", "evolutions"],
+      { kind: "color_set", color: "purple", target: 3 }, ["vitality", "max_hearts"], ["color_purple", "evolutions"],
       {
-        conditionShort: "3 Pink matches",
+        conditionShort: "3 Purple matches",
         rules: [
           { trigger: { on: "evolutionStart", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +1♥!", maxPerWave: 2 },
           { trigger: { on: "evolutionAscend", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +1♥!", maxPerWave: 2 },
@@ -2876,7 +2876,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
 
   ["paint-roller", [
     ["marked-primer", "Marked Primer", "lorc/archery-target",
-      { kind: "color_set", color: "any_same", target: 3 }, ["marks", "board_power"], ["marks", "color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "color_set", color: "any_same", target: 3 }, ["marks", "board_power"], ["marks", "color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionShort: "3 same-color matches",
         tagline: "Paint Roller also stamps 1 Mark onto every splashed card, and Marked matches add +6 × {evo} damage.",
@@ -2890,7 +2890,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "markCard", count: 2 }],
       }],
     ["monochrome-flood", "Monochrome Flood", "delapouite/palette",
-      { kind: "color_set", color: "any_same", target: 4 }, ["board_power", "echoes"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "color_set", color: "any_same", target: 4 }, ["board_power", "echoes"], ["color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionShort: "4 same-color matches",
         tagline: "Every 3rd Paint Splash fires a bonus Echo Match, and same-color matches add +6 × {evo} damage.",
@@ -2906,7 +2906,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "empowerBoard", amount: 3 }],
       }],
     ["wet-varnish", "Wet Varnish", "lorc/water-splash",
-      { kind: "color_set", color: "any_same", target: 3 }, ["board_power", "holo"], ["board_power", "color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "color_set", color: "any_same", target: 3 }, ["board_power", "holo"], ["board_power", "color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionShort: "3 same-color matches",
         tagline: "Every Paint Splash turns 1 card Holo and stamps +2 permanent Board-Slot Power on matched spots, plus +5 × {evo}.",
@@ -2925,7 +2925,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
 
   ["neat-freak", [
     ["prismatic-shelf", "Rainbow Shelf", "delapouite/sparkles",
-      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["holo"], ["holo", "color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["holo"], ["holo", "color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionText: "Land 3 Neat Freak clusters",
         conditionShort: "3 Neat clusters",
@@ -2940,7 +2940,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "convert", to: "holo", count: 1 }],
       }],
     ["tidy-ledger", "Tidy Ledger", "lorc/open-book",
-      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["coins", "board_power"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["coins", "board_power"], ["color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionText: "Land 3 Neat Freak clusters",
         conditionShort: "3 Neat clusters",
@@ -2976,7 +2976,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
 
   ["polar-opposites", [
     ["magnetic-poles", "Magnetic Poles", "delapouite/yin-yang",
-      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["links"], ["color_orange", "color_blue", "color_pink", "shape_circle", "shape_triangle", "shape_bolt", "evolutions"],
+      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["links"], ["color_orange", "color_blue", "color_purple", "shape_circle", "shape_triangle", "shape_bolt", "evolutions"],
       {
         conditionText: "Trigger Polar Opposites 3 times",
         conditionShort: "3 Polar Opposites",
@@ -2994,7 +2994,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "link", count: 1 }],
       }],
     ["spectrum-flip", "Spectrum Flip", "lorc/rainbow-star",
-      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["time", "board_power"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["time", "board_power"], ["color_orange", "color_blue", "color_purple", "evolutions"],
       {
         conditionText: "Trigger Polar Opposites 3 times",
         conditionShort: "3 Polar Opposites",
@@ -3011,7 +3011,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         onAscend: [{ do: "time", seconds: 3 }],
       }],
     ["antimatter-burst", "Antimatter Burst", "lorc/lightning-arc",
-      { kind: "trick_payout", trick: "polar_opposites", target: 4 }, ["destruction", "echoes"], ["color_orange", "color_blue", "color_pink", "shape_circle", "shape_triangle", "shape_bolt"],
+      { kind: "trick_payout", trick: "polar_opposites", target: 4 }, ["destruction", "echoes"], ["color_orange", "color_blue", "color_purple", "shape_circle", "shape_triangle", "shape_bolt"],
       {
         conditionText: "Trigger Polar Opposites 4 times",
         conditionShort: "4 Polar Opposites",

@@ -263,7 +263,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 18, perLevel: 6 } },
     build: v => ({
       rules: rallyHorn(d1(v.damage)),
-      description: `Your first match of each wave, and every ${RALLY_EVERY}th match, hits for +${num(v.damage)} base damage (multiplied by that match). Triggering Rally with all Bolts adds +10 Rally damage and makes all future matches hit 25% harder for the rest of the fight.`,
+      description: `Your first match each wave and every ${RALLY_EVERY}th match deals +${num(v.damage)} base damage. Triggering Rally with all Bolts adds +10 Rally damage and +25% future match damage for the fight.`,
       shortDescription: `Wave opener & every ${RALLY_EVERY}th match: +${num(v.damage)} base (all Bolts: +10 Rally & +25% matches)`,
     }),
   },
@@ -324,14 +324,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     price: 10,
     description: '',
     shortDescription: '',
-    flavorText: 'WANTED: anything pink. Reward: pain, for someone else.',
+    flavorText: 'WANTED: anything purple. Reward: pain, for someone else.',
     icon: 'delapouite/wanted-reward',
     effects: {},
     maxCount: 1,
     stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 4, perLevel: 1.5, byLevel: [4, 5, 7, 9, 10] } },
     build: v => ({
       modifiers: { bountyDamage: v.damage },
-      description: `Marks every card matching the Wanted feature (for example, pink). Each Wanted card you match deals +${num(v.damage)} base damage, then a new target appears after ${BOUNTY_CARDS} Wanted cards.`,
+      description: `Marks every card matching the Wanted trait (for example, purple). Matching a Wanted card deals +${num(v.damage)} base damage, and a new target appears after ${BOUNTY_CARDS}.`,
       shortDescription: `Marks all Wanted cards: +${num(v.damage)} base damage each`,
     }),
   },
@@ -441,7 +441,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Album damage', unit: 'dmg', base: 44, perLevel: 18 } },
     build: v => ({
       modifiers: { albumDamage: d1(v.damage) },
-      description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each earlier page deals +6 damage, and the final page deals +${num(v.damage)} damage and starts a fresh album.`,
+      description: `Stamp each card trait by making matches where only that trait differs. Earlier pages deal +6 damage; the final page deals +${num(v.damage)} and starts a fresh album.`,
       shortDescription: `Stamp each feature page (+6 each); finish the album for +${num(v.damage)}`,
     }),
   },
@@ -613,7 +613,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { curseChance: d1(v.chance), curseFlatDamage: d1(v.damage) },
-      description: `${num(v.chance)}% chance a new card arrives cursed and locked for ${T.curseMs / 1000}s. When the timer ends, there is a 50% chance it unlocks as a Marked reward card (+${num(v.damage)} damage and ×${T.curseMultiplier}) and a 50% chance it spreads to a neighbor.`,
+      description: `${num(v.chance)}% chance a new card arrives locked for ${T.curseMs / 1000}s. When it lifts, 50% it becomes a Marked reward (+${num(v.damage)} damage, ×${T.curseMultiplier}) and 50% it spreads to a neighbor.`,
       shortDescription: `${num(v.chance)}% cursed cards: after ${T.curseMs / 1000}s, 50% Marked +${num(v.damage)} & ×${T.curseMultiplier} (50% spreads)`,
     }),
   },
@@ -784,7 +784,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { chestStart: r(v.start), chestGrowth: d1(v.growth) },
-      description: `Puts a Chest Mark on 1 card starting at +${r(v.start)} base damage and +2 coins. Every match you skip it adds +${num(v.growth)} damage and +1 coin, while a mistake resets it back to +${r(v.start)}.`,
+      description: `Marks 1 card as a Chest (+${r(v.start)} damage, +2 coins). Each match you leave it adds +${num(v.growth)} damage and +1 coin; a mistake resets it to +${r(v.start)}.`,
       shortDescription: `Chest Mark starts at +${r(v.start)} & +2 coins (+${num(v.growth)} each skipped match); mistakes reset`,
     }),
   },
@@ -874,7 +874,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { bowlingDamage: d1(v.damage) },
-      description: `Matching 2 cards in the same row or column bowls through the rest of that line for +${num(v.damage)} damage per smashed card. Matching all 3 in one row or column scores a STRIKE for +${num(d1(v.damage * T.bowlingStrikeHits))} base damage (${T.bowlingStrikeHits}× pin damage)!`,
+      description: `Matching 2 cards in one row or column bowls through that line for +${num(v.damage)} damage per card. Aligning all 3 scores a STRIKE for +${num(d1(v.damage * T.bowlingStrikeHits))} base damage!`,
       shortDescription: `2 in a line bowls that row or column (+${num(v.damage)}/card); all 3 in a line STRIKES for +${num(d1(v.damage * T.bowlingStrikeHits))} damage`,
     }),
   },
@@ -897,7 +897,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       modifiers: { pendulumDamage: d1(v.damage) },
-      description: `Alternate matches entirely in the top half and bottom half of the board. Each clean swing adds +${num(v.damage)} stacked base damage and blasts ${T.pendulumCenterBlast} middle cards on swing 2+ (matching outside the lit half resets the streak).`,
+      description: `Alternate matches between the top and bottom halves of the board. Each clean swing adds +${num(v.damage)} stacked damage and blasts ${T.pendulumCenterBlast} middle cards on swing 2+.`,
       shortDescription: `Swing top half ↔ bottom half for +${num(v.damage)} stacked damage & middle blasts`,
     }),
   },

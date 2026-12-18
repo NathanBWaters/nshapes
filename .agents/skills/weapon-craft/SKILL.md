@@ -15,10 +15,17 @@ description: >-
 ## Core Law
 
 ```
-DO ONE OR TWO BOLD, MEMORABLE THINGS IN PLAIN ENGLISH THAT A 70-YEAR-OLD MOM
-GETS ON THE FIRST READ — AND REWARD REAL THOUGHT, PLANNING, OR RISK WITH ONE
-CLEAN, DRAMATIC EXPONENTIAL PAYOFF.
+SHOW, DON'T TELL (3RD-LANGUAGE / SUPER SMASH BROS. CLARITY):
+DO ONE OR TWO BOLD, MEMORABLE THINGS IN ONE CRISP PLAIN-ENGLISH SENTENCE
+THAT SOMEONE PLAYING IN THEIR 3RD LANGUAGE (OR A 70-YEAR-OLD MOM) GETS IN
+≤ 2 SECONDS — BACKED BY A LIVE REAL-BOARD DEMO, NEVER A 2-PARAGRAPH WALL OF TEXT.
 ```
+
+> **The 3rd-Language / Super Smash Bros. Tenet:** Imagine someone playing TrioEvo in their 3rd language. *Super Smash Bros.* teaches every fighter, item, and hazard through unmistakable silhouette, motion, and live demonstration — not paragraphs. In TrioEvo:
+> 1. **One sentence on the surface:** Every Armory weapon in `WEAPON_SUMMARIES` is strictly **one crisp plain-English sentence (`<= 125` chars, zero digits/math-soup, zero tutorial trailers like *"stays on your belt forever / never used up"*)**.
+> 2. **Live `3×3` real-board visual right beside it:** Show the weapon firing (or zoom onto its real Mark/Piñata/Wanted/Chest badge) on the real `GameBoard` + `Card` via `LiveDemoBoard` / `WeaponDemoClip`.
+> 3. **Zero 2-paragraph walls of text:** Never stack `description` + `weaponGuide.tip` as two prose blocks; keep exact numeric formulas concise inside `Details ▾` / `Stats ▾`.
+> 4. **Calm, unambiguous visual cues:** Steady (never scan-distracting pulsating) crimson danger frames on deadly traps, clear safe-target cues, and canonical **Orange (`O`) / Blue (`B`) / Purple (`P`)** color labels (never `"Pink"`).
 
 > **Why this skill exists (Dec 5, 2026):** After an exponential scaling pass bolted 3–5 micro-multipliers onto evolutions — turning **Sanctuary Pulse** into `"Gain +0.10×/card over 12 & +0.15×/Overheal; full-HP Parry spends 1♥ to grow +3 & compound ×1.40 Set damage (Ascend: grow +2 & ×1.25)."` and **Immortal Bloom** into `"Gain +0.10×/Max♥; diff-shape Sets 35% add +1 Max♥ (max +4) & +0.15× Set, while Orange shrinks -1 & adds +0.10× (Ascend: ×1.20)."` — Nathan wrote:
 >
@@ -84,7 +91,7 @@ If she pauses, squints, or asks *"wait, what does `compound ×1.40` / `diff-shap
 | NEVER Write (Instant Fail) | Write Instead (Mom-Readable Plain English) |
 |---|---|
 | `compound ×1.40 Set damage` / `×1.15 compounding damage` | `doubles Rally damage for the rest of the fight` · `all future Sets deal +40% more damage (stacks!)` · `each time, your Sets grow ×1.4 stronger for the fight` |
-| `diff-shape` / `diffCount` / `Same-#` / `1-varied` / `O/B/P` | `all 3 shapes different` · `different card features` · `same number on all 3 cards` · `1 feature differs` · `Orange, Blue, or Pink` |
+| `diff-shape` / `diffCount` / `Same-#` / `1-varied` / `O/B/P` | `all 3 shapes different` · `different card features` · `same number on all 3 cards` · `1 feature differs` · `Orange, Blue, or Purple` |
 | `+0.10×/card over 12` / `+0.10×/Max♥` / `+0.15×/Overheal` / `/10¢` | `+10% Set damage for each extra card past 12` · `extra damage for every Max Heart you have` *(only if it IS the card's 1 core thing!)* |
 | `perm` / `mult` / `dmg` / `evo` / `HP` / `1/turn` / `T3` | `for the rest of the fight` / `permanently` · `multiplier` (or `×2`) · `damage` · `evolution` · `hearts` / `health` · `once per Set` |
 | `(Ascend: grow +2 & ×1.25)` stuffed into taglines | **Do NOT tack `(Ascend: ...)` onto taglines.** Either let repeat triggers naturally stack the main effect (*"each time..."*) or render repeat-bonus info in one clean UI row outside the tagline. |
@@ -97,7 +104,8 @@ If she pauses, squints, or asks *"wait, what does `compound ×1.40` / `diff-shap
 | `Gain +0.10×/X & +0.15×/Y; do A to get B & C & D` | **Cut to 1–2 bold things.** Never chain 3+ unrelated bonuses with `&` and `;`. |
 
 ### 2.2 Copy Length & Punctuation Budget
-- **Base weapon `description`:** 1–2 short, natural plain-English sentences. State automatically-firing weapons clearly (*"Each Set has a 20% chance to..."*).
+- **Weapon surface summary (`WEAPON_SUMMARIES`):** **Strictly 1 crisp plain-English sentence (`<= 125` chars, zero digits, zero math symbols, zero `"stays on your belt forever / never used up"` trailer).** Enforced by Jest guardrail!
+- **Base weapon `description` (`weaponStats.ts` / `adventureWeapons.ts`):** 1–2 short, punchy plain-English sentences (zero 2-paragraph walls of text, zero `"stays on your belt forever / never used up"` trailer). State automatically-firing weapons clearly (*"Each match has a 20% chance to..."*).
 - **Evolution `tagline`:** **1 crisp sentence** (hard CI cap `≤ 155` chars; **target `55–115` chars**). Prefer **zero semicolons** (max 1 only for a tight `Pro; Con` or `Setup; Payoff` pair).
 - **Evolution `shortVerb`:** Plain, scannable `≤ 58` chars (no slash-soup like `+0.10×/extra card & +0.15×/Overheal; full-HP Parry ×1.40`).
 - **Late-term scaling passive `tagline`:** 1 crisp sentence: `[Clear tradeoff/condition]; [1 bold scaling payoff]` (target `≤ 120` chars).

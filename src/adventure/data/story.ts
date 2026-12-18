@@ -89,8 +89,8 @@ export const getStoryIntroBackdrop = (
   key?: StoryIntroNb3AssetKey
 ): ImageSourcePropType | null => (key ? STORY_INTRO_NB3_ASSETS[key] ?? null : null);
 
-/** The mischievous alien raiders swooping in during the UFO abduction cold-open (`2-4` Inspector Shush-Lens, `1-10` Commander Clank-Dome). */
-export const STORY_RAIDER_LEVELS = ['2-4', '1-10'] as const;
+/** The mischievous alien raiders swooping in during the UFO abduction cold-open (`2-3` Inspector Shush-Lens, `1-10` Commander Clank-Dome). */
+export const STORY_RAIDER_LEVELS = ['2-3', '1-10'] as const;
 
 /** Alias kept for any caller referencing the story's enemy levels */
 export const STORY_CRITTER_LEVELS = STORY_RAIDER_LEVELS;
@@ -120,7 +120,7 @@ export const STORY_LATE_CAPTIVE_FRIENDS: readonly CharacterName[] = [
 /** Raider story callbacks acknowledging the cold-open UFO abduction & stolen Golden Pod Keys. */
 export const STORY_RAIDER_TAUNTS: Readonly<Record<string, string>> = {
   '1-10': 'Still chasing our Golden Pod Keys? My triple-plated Colander Dome is match-proof!',
-  '2-4': 'Hands off those Pod Keys! No free hint-peeks in my salvage woods!',
+  '2-3': 'Hands off those Pod Keys! No free hint-peeks in my salvage woods!',
 };
 
 /** Boss-defeat narrative callbacks along the Earth → Spaceship → Motherworld → Citadel takeover. */

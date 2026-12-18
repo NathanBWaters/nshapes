@@ -41,6 +41,8 @@ import {
 } from './swaps/catalog';
 import { isSwapSpecEligibleForWeapon } from './swaps/resolve';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
+import { normalizeSynergyId } from './data/synergyIds';
+import type { SynergyAttrId } from './types';
 import { tuningSpent, weaponBuilds, weaponLevel } from './weaponLevels';
 
 export type { Unlock, UnlockReveal };
@@ -1051,6 +1053,29 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   const validUnlockedLenses = [...new Set((next.unlockedSwapLenses ?? []).filter(isSwapLensId))];
   const ownedLensSet = new Set(validUnlockedLenses);
 
+  const normalizeSynergyTags = (tags: readonly unknown[] | undefined): SynergyAttrId[] => {
+    if (!Array.isArray(tags)) return [];
+    const out: SynergyAttrId[] = [];
+    for (const raw of tags) {
+      const id = normalizeSynergyId(raw);
+      if (id && !out.includes(id)) out.push(id);
+    }
+    return out;
+  };
+  const migrateBlueprintSwap = (swap: SummitBlueprint['swaps'][number]): SummitBlueprint['swaps'][number] => {
+    const payload = swap.payload;
+    if (payload.slot === 'base_trigger' && Array.isArray(payload.spec?.addsSynergy)) {
+      const nextTags = normalizeSynergyTags(payload.spec.addsSynergy);
+      return { ...swap, payload: { ...payload, spec: { ...payload.spec, addsSynergy: nextTags } } };
+    }
+    if (payload.slot === 'evo_condition' && Array.isArray(payload.addsSynergy)) {
+      return { ...swap, payload: { ...payload, addsSynergy: normalizeSynergyTags(payload.addsSynergy) } };
+    }
+    if (payload.slot === 'evo_rule' && Array.isArray(payload.patch?.addsSynergy)) {
+      return { ...swap, payload: { ...payload, patch: { ...payload.patch, addsSynergy: normalizeSynergyTags(payload.patch.addsSynergy) } } };
+    }
+    return swap;
+  };
   const seenBpWeapons = new Set<string>();
   const cleanBlueprints: SummitBlueprint[] = [];
   for (const bp of next.summitBlueprints ?? []) {
@@ -1058,7 +1083,7 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     if (!getArmoryWeapon(bp.weaponId) || seenBpWeapons.has(bp.weaponId)) continue;
     if (!Array.isArray(bp.swaps) || bp.swaps.length === 0) continue;
     seenBpWeapons.add(bp.weaponId);
-    cleanBlueprints.push(bp);
+    cleanBlueprints.push({ ...bp, swaps: bp.swaps.map(migrateBlueprintSwap) });
     if (cleanBlueprints.length >= MAX_SUMMIT_BLUEPRINTS) break;
   }
   const activeBpObj =

@@ -169,7 +169,7 @@ const shapePlural = (shape: Shape): string => cap(formatShapeName(shape, true));
 const COLOR_SYNERGY: Record<Color, SynergyAttrId> = {
   red: 'color_orange',
   green: 'color_blue',
-  purple: 'color_pink',
+  purple: 'color_purple',
 };
 
 const SHAPE_SYNERGY: Record<Shape, SynergyAttrId> = {
@@ -301,7 +301,7 @@ const applyColorblindTokens = (text: string, colorblind: boolean): string => {
   return text
     .replace(/\bOrange\b(?!\s*\(O\))/g, 'Orange (O)')
     .replace(/\bBlue\b(?!\s*\(B\))/g, 'Blue (B)')
-    .replace(/\bPink\b(?!\s*\(P\))/g, 'Pink (P)');
+    .replace(/\bPurple\b(?!\s*\(P\))/g, 'Purple (P)');
 };
 
 // ─── Slot A: Deterministic Scaled Effect Builder ────────────────────────────
@@ -1298,7 +1298,7 @@ const extractWeaponTriggerPhrase = (
     return cap(cadenceDonor.beforeTriggerPhrase);
   }
   const desc = weapon.description;
-  const traitPctMatch = /(All-(?:Circle|Triangle|Bolt|Orange|Blue|Pink) matches have an? \d+% chance)/i.exec(desc);
+  const traitPctMatch = /(All-(?:Circle|Triangle|Bolt|Orange|Blue|Purple) matches have an? \d+% chance)/i.exec(desc);
   if (traitPctMatch) return cap(traitPctMatch[1]);
   if (procSpec?.chanceStat) {
     const pct = Math.round(Number((weapon.effects as Record<string, unknown>)[procSpec.chanceStat] ?? 0));

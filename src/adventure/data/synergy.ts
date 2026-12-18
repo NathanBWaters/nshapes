@@ -26,14 +26,20 @@ import type {
   WeaponSynergyProfile,
 } from '../types';
 import {
+  LEGACY_SYNERGY_ATTR_MAP,
   SYNERGY_ATTR_IDS,
   SYNERGY_ATTR_ID_SET,
   createEmptySynergyCounters,
   createInitialSynergyCounters,
+  isLegacySynergyAttrId,
   isSynergyAttrId,
+  normalizeSynergyCounters,
+  normalizeSynergyId,
+  type LegacySynergyAttrId,
 } from './synergyIds';
 
 export type {
+  LegacySynergyAttrId,
   SynergyAttrDef,
   SynergyAttrId,
   SynergyCounters,
@@ -44,11 +50,15 @@ export type {
 };
 
 export {
+  LEGACY_SYNERGY_ATTR_MAP,
   SYNERGY_ATTR_IDS,
   SYNERGY_ATTR_ID_SET,
   createEmptySynergyCounters,
   createInitialSynergyCounters,
+  isLegacySynergyAttrId,
   isSynergyAttrId,
+  normalizeSynergyCounters,
+  normalizeSynergyId,
 };
 
 /** Canonical visual & copy metadata for all 30 Synergy Graph nodes (30/30 verified ICON_REGISTRY keys). */
@@ -133,9 +143,9 @@ const ATTR_ROWS: readonly AttrRow[] = [
   ["color_blue", "Blue", "sbed/water-drop", "#007ED9", "#E0F2FE",
     "All-Blue Matches and Blue card board-sculpting.",
     "Banish Blue from refills or drain Blue cards to overheat the board.", { filterGroup: "color", filterLabel: "Color" }],
-  ["color_pink", "Pink", "lorc/crystal-shine", "#940E65", "#FCE7F3",
-    "All-Pink Matches and Pink card board-sculpting.",
-    "Banish Pink from refills or shatter Pink cards for raw damage/coins.", { filterGroup: "color", filterLabel: "Color" }],
+  ["color_purple", "Purple", "lorc/crystal-shine", "#940E65", "#FCE7F3",
+    "All-Purple Matches and Purple card board-sculpting.",
+    "Banish Purple from refills or shatter Purple cards for raw damage/coins.", { filterGroup: "color", filterLabel: "Color" }],
   ["shape_circle", "Circles", "delapouite/plain-circle", "#0D9488", "#CCFBF1",
     "All-Circle Matches and Circle card board-sculpting.",
     "Banish Circles from refills or shatter Circles for blasts and wipes.", { filterGroup: "shape", filterLabel: "Shape" }],
@@ -221,7 +231,7 @@ export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
     icon: 'delapouite/palette',
     color: '#DF5A00',
     paleBg: '#FFEDD5',
-    attrs: ['color_orange', 'color_blue', 'color_pink'],
+    attrs: ['color_orange', 'color_blue', 'color_purple'],
     expandable: true,
   },
   {
@@ -254,14 +264,17 @@ export const filterGroupForAttr = (attr: SynergyAttrId): SynergyFilterGroupId | 
 
 /** Expand a mix of parent filter groups (`color`, `shape`, `number`) and granular nodes into deduplicated `SynergyAttrId`s. */
 export const expandFilterGroups = (
-  selection: readonly (SynergyFilterGroupId | SynergyAttrId)[]
+  selection: readonly (SynergyFilterGroupId | SynergyAttrId | LegacySynergyAttrId)[]
 ): SynergyAttrId[] => {
   const out = new Set<SynergyAttrId>();
   for (const item of selection) {
     if (Object.prototype.hasOwnProperty.call(SYNERGY_FILTER_GROUP_MAP, item)) {
       for (const a of SYNERGY_FILTER_GROUP_MAP[item as SynergyFilterGroupId].attrs) out.add(a);
-    } else if (Object.prototype.hasOwnProperty.call(SYNERGY_ATTR_META, item)) {
-      out.add(item as SynergyAttrId);
+    } else {
+      const norm = normalizeSynergyId(item);
+      if (norm && Object.prototype.hasOwnProperty.call(SYNERGY_ATTR_META, norm)) {
+        out.add(norm);
+      }
     }
   }
   return [...out];
@@ -387,7 +400,7 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'board-pendulum': profile('board-pendulum', ['destruction', 'streaks'], ['streaks']),
   'long-shot': profile('long-shot', [], ['field_size']),
   'bingo-card': profile('bingo-card', ['destruction'], ['destruction']),
-  'polar-opposites': profile('polar-opposites', [], ['color_orange', 'color_blue', 'color_pink', 'shape_circle', 'shape_triangle', 'shape_bolt']),
+  'polar-opposites': profile('polar-opposites', [], ['color_orange', 'color_blue', 'color_purple', 'shape_circle', 'shape_triangle', 'shape_bolt']),
 
   // ── 3. Board Gambles (12) ──
   'cursed-idol': profile('cursed-idol', ['hazards', 'marks'], ['hazards', 'marks']),
@@ -412,8 +425,8 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'clarity-lens': profile('clarity-lens', ['prism'], ['prism']),
   'wild-card': profile('wild-card', ['holo', 'prism', 'board_power'], ['holo', 'prism']),
   'falling-tiles': profile('falling-tiles', ['board_power'], ['board_power']),
-  'paint-roller': profile('paint-roller', ['board_power', 'color_orange', 'color_blue', 'color_pink'], ['color_orange', 'color_blue', 'color_pink']),
-  'neat-freak': profile('neat-freak', [], ['color_orange', 'color_blue', 'color_pink']),
+  'paint-roller': profile('paint-roller', ['board_power', 'color_orange', 'color_blue', 'color_purple'], ['color_orange', 'color_blue', 'color_purple']),
+  'neat-freak': profile('neat-freak', [], ['color_orange', 'color_blue', 'color_purple']),
   'keystone-crown': profile('keystone-crown', ['hints'], ['hints']),
 
   // ── 5. Survival: Hearts & Overshields (5) ──

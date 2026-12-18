@@ -196,8 +196,8 @@ type V = Record<string, number>;
  */
 const STAT_TEXT: Record<string, (v: V) => Text> = {
   'blast-powder': v => ({
-    description: `All-Circle matches have ${anPct(v.explosionChance)} chance to explode every card touching them for ${num(2 + v.explosionDamage)} damage each. Stays on your belt forever — never used up!`,
-    shortDescription: `All-Circle matches: ${pct(v.explosionChance)} to blast every touching card (${num(2 + v.explosionDamage)} damage, never used up)`,
+    description: `All-Circle matches have ${anPct(v.explosionChance)} chance to explode every touching card for ${num(2 + v.explosionDamage)} damage each.`,
+    shortDescription: `All-Circle matches: ${pct(v.explosionChance)} to blast touching cards (${num(2 + v.explosionDamage)} damage)`,
   }),
   'field-stone': v => ({
     description: `Start every fight with +${count(v.fieldSize)} extra ${plural(v.fieldSize, 'card')} on the board.`,
@@ -208,8 +208,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +4 Card Power to current cards`,
   }),
   'flint-spark': v => ({
-    description: `All-Orange matches have ${anPct(v.fireSpreadChance)} chance to ignite every card touching them for ${num(2 + v.burnDamage)} burn damage each (boosted by match multipliers) and add +${count(v.scorch)} permanent Board-Slot Power to matched spots.`,
-    shortDescription: `All-Orange matches: ${pct(v.fireSpreadChance)} to ignite every touching card (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
+    description: `All-Orange matches have ${anPct(v.fireSpreadChance)} chance to ignite touching cards (${num(2 + v.burnDamage)} burn damage each) and add +${count(v.scorch)} Board-Slot Power to matched spots.`,
+    shortDescription: `All-Orange matches: ${pct(v.fireSpreadChance)} to ignite touching cards (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
   'life-vessel': v => ({
     description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with ${anPct(v.healingChance)} chance per match to heal 1 heart.`,
@@ -228,7 +228,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.hintGainChance)} hint; +${num(v.perHint)} damage per unspent hint`,
   }),
   'fortunes-favor': v => ({
-    description: `${pct(v.coinGainChance)} chance per match for +1 coin, and +${pct(v.coinBonus)} more coins from all sources. Every 3rd match turns 1 card Gold.`,
+    description: `${pct(v.coinGainChance)} chance per match for +1 coin, +${pct(v.coinBonus)} coins from all sources, and every 3rd match turns 1 card Gold.`,
     shortDescription: `${pct(v.coinGainChance)} coin, +${pct(v.coinBonus)} all coins & Gold card every 3rd match`,
   }),
   'chrono-shard': v => ({
@@ -276,7 +276,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.timeGainChance)} for +${fmtSec(v.timeGainAmount)}s; time gains ${pct(v.bridgeChance)} Echo Match`,
   }),
   'soul-harvest': v => ({
-    description: `${pct(v.ricochetChance)} chance per match to ricochet a random card for ${num(2 + v.ricochetDamage)} damage. Each extra card you destroy has a ${pct(v.bridgeChance)} chance to heal 1 heart, and every heal hits the foe for +${num(v.strike)} damage.`,
+    description: `${pct(v.ricochetChance)} chance per match to ricochet a card for ${num(2 + v.ricochetDamage)} damage. Extra cleared cards have ${anPct(v.bridgeChance)} chance to heal 1 heart, and each heal deals +${num(v.strike)} damage.`,
     shortDescription: `${pct(v.ricochetChance)} ricochet; extra clears ${pct(v.bridgeChance)} heal; heals deal +${num(v.strike)}`,
   }),
   'cascade-core': v => ({
@@ -284,11 +284,11 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.echoChance)} Echo Match; Echo Matches have ${pct(v.bridgeChance)} fire chance`,
   }),
   'fortunes-blessing': v => ({
-    description: `Turns 1 card Gold each wave and every 4th match, and matching any Gold, Power, or Holo card pays +${count(v.extraCoins)} extra coins. Whenever you earn coins, there is a ${pct(v.bridgeChance)} chance to gain a hint.`,
+    description: `Turns 1 card Gold each wave and every 4th match (+${count(v.extraCoins)} coins on Gold, Power, or Holo cards). Earning coins has ${anPct(v.bridgeChance)} chance to grant a hint.`,
     shortDescription: `Gold card each wave & 4th match (+${count(v.extraCoins)} bonus coins); coins ${pct(v.bridgeChance)} hint`,
   }),
   'life-link': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th manual match (when at full hearts) blasts 2 cards (+${num(v.strike)} damage) and Links 1 pair, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
+    description: `Start with +${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} and a wave Overshield. At full hearts, every ${LIFE_LINK_PULSE_EVERY}th match blasts 2 cards (+${num(v.strike)} damage) and Links 1 pair; losing a heart has ${anPct(v.bridgeChance)} chance to blast 4 cards back.`,
     shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)} & 1 Link, or ${pct(v.bridgeChance)} blast if hurt`,
   }),
 };

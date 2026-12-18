@@ -167,7 +167,7 @@ const PREVIEW_CARDS: readonly {
 }[] = [
   { id: 'white', card: { id: 'settings-preview-white', shape: 'oval', color: 'red', number: 1, shading: 'solid', background: 'white', selected: false }, stockLabel: 'White', colorLabel: 'Orange', cbTag: 'W · O' },
   { id: 'mist', card: { id: 'settings-preview-mist', shape: 'diamond', color: 'green', number: 2, shading: 'striped', background: 'beige', selected: false }, stockLabel: 'Mist', colorLabel: 'Blue', cbTag: 'M · B' },
-  { id: 'charcoal', card: { id: 'settings-preview-charcoal', shape: 'squiggle', color: 'purple', number: 3, shading: 'open', background: 'charcoal', selected: false }, stockLabel: 'Charcoal', colorLabel: 'Pink', cbTag: 'D · P' },
+  { id: 'charcoal', card: { id: 'settings-preview-charcoal', shape: 'squiggle', color: 'purple', number: 3, shading: 'open', background: 'charcoal', selected: false }, stockLabel: 'Charcoal', colorLabel: 'Purple', cbTag: 'D · P' },
 ];
 
 // ─── Shared Audio / Haptics Hook ────────────────────────────────────────────
@@ -737,7 +737,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         })}
                       </View>
                       <Text testID="settings-colorblind-legend" style={[styles.previewLegend, { fontSize: scaleText(11, textScale) }]}>
-                        Stock: W = White · M = Mist · D = Dark   |   Ink: O = Orange · B = Blue · P = Pink
+                        Stock: W = White · M = Mist · D = Dark   |   Ink: O = Orange · B = Blue · P = Purple
                       </Text>
                     </View>
                   </View>

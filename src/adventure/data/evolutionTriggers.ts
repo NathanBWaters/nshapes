@@ -13,7 +13,7 @@ import { evolutionsForWeapon } from './evolutions';
 export type EvolutionTriggerId =
   | 'trigger_color_orange'
   | 'trigger_color_blue'
-  | 'trigger_color_pink'
+  | 'trigger_color_purple'
   | 'trigger_color_same'
   | 'trigger_color_cycle'
   | 'trigger_color_exclude'
@@ -107,7 +107,7 @@ const TRIGGER_ROWS: readonly (readonly [
 ])[] = [
   ['trigger_color_orange', 'Orange', 'trigger_color', 'lorc/sun', '#DF5A00', '#FFEDD5'],
   ['trigger_color_blue', 'Blue', 'trigger_color', 'sbed/water-drop', '#007ED9', '#E0F2FE'],
-  ['trigger_color_pink', 'Pink', 'trigger_color', 'lorc/crystal-shine', '#940E65', '#FCE7F3'],
+  ['trigger_color_purple', 'Purple', 'trigger_color', 'lorc/crystal-shine', '#940E65', '#FCE7F3'],
   ['trigger_color_same', 'Single Color', 'trigger_color', 'delapouite/palette', '#B45309', '#FEF3C7'],
   ['trigger_color_cycle', 'All 3 Colors', 'trigger_color', 'lorc/cycle', '#9333EA', '#F3E8FF'],
   ['trigger_color_exclude', 'Skip Color', 'trigger_color', 'lorc/cross-mark', '#991B1B', '#FEE2E2'],
@@ -180,7 +180,7 @@ export const EVOLUTION_TRIGGER_GROUPS: readonly EvolutionTriggerGroupDef[] = [
     triggers: [
       'trigger_color_orange',
       'trigger_color_blue',
-      'trigger_color_pink',
+      'trigger_color_purple',
       'trigger_color_same',
       'trigger_color_cycle',
       'trigger_color_exclude',
@@ -346,8 +346,8 @@ const mapSynergyDeltaAttrToTriggers = (attr: SynergyAttrId): EvolutionTriggerId[
       return ['trigger_color_orange'];
     case 'color_blue':
       return ['trigger_color_blue'];
-    case 'color_pink':
-      return ['trigger_color_pink'];
+    case 'color_purple':
+      return ['trigger_color_purple'];
     case 'shape_circle':
       return ['trigger_shape_circle'];
     case 'shape_triangle':
@@ -373,9 +373,9 @@ export const conditionTriggerIds = (cond: EvolutionCondition): EvolutionTriggerI
       if (cond.exclude) return ['trigger_color_exclude'];
       if (cond.color === 'red') return ['trigger_color_orange'];
       if (cond.color === 'green') return ['trigger_color_blue'];
-      if (cond.color === 'purple') return ['trigger_color_pink'];
-      // `any_same` ("single-color matches") wakes up on Orange, Blue, OR Pink matches!
-      return ['trigger_color_same', 'trigger_color_orange', 'trigger_color_blue', 'trigger_color_pink'];
+      if (cond.color === 'purple') return ['trigger_color_purple'];
+      // `any_same` ("single-color matches") wakes up on Orange, Blue, OR Purple matches!
+      return ['trigger_color_same', 'trigger_color_orange', 'trigger_color_blue', 'trigger_color_purple'];
 
     case 'shape_set':
       if (cond.exclude) return ['trigger_shape_exclude'];

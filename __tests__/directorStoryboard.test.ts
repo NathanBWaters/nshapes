@@ -40,7 +40,7 @@ function makeMove(overrides: Partial<AnalyzedMove> & { moveIndex: number; setNum
     damageRatioVsMedian: 6.46, rankAmongLegalSets: 1, rating: 'brilliant', ratingTag: '!!',
     traitChecks: [
       { trait: 'shape', label: 'Shape', relation: 'all_different', values: ['Circle', 'Triangle', 'Bolt'] },
-      { trait: 'color', label: 'Color', relation: 'all_different', values: ['Orange', 'Blue', 'Pink'] },
+      { trait: 'color', label: 'Color', relation: 'all_different', values: ['Orange', 'Blue', 'Purple'] },
       { trait: 'number', label: 'Number', relation: 'all_different', values: ['1', '2', '3'] },
       { trait: 'shading', label: 'Shading', relation: 'all_different', values: ['Solid', 'Striped', 'Open'] },
     ],

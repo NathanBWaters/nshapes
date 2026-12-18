@@ -87,7 +87,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
     it('updates live 3-card Colorblind preview across White, Blueprint Mist & Charcoal instantly', () => {
       const view = render(wrap(<SettingsSheet visible onClose={noop} />));
       expect(view.getByTestId('settings-colorblind-preview')).toBeTruthy();
-      for (const label of ['White · Orange', 'Mist · Blue', 'Charcoal · Pink']) expect(view.getByText(label)).toBeTruthy();
+      for (const label of ['White · Orange', 'Mist · Blue', 'Charcoal · Purple']) expect(view.getByText(label)).toBeTruthy();
       expect(view.queryAllByTestId('card-colorblind-badge')).toHaveLength(0);
 
       fireEvent.press(view.getByTestId('options-colorblind-toggle'));

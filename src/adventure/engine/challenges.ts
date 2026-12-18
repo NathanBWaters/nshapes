@@ -72,7 +72,7 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'maxSimultaneousEvos': return `Have ${c.n} Weapon Evolutions active at once`;
     case 'maxCardsDestroyedInSet': return `Destroy ${c.n}+ cards in a single match`;
     case 'sameRowSets': return `Make ${plural(c.n, 'single-row or column match', 'single-row or column matches')}`;
-    case 'colorSweep': return 'Make an All-Orange, All-Blue, and All-Pink match';
+    case 'colorSweep': return 'Make an All-Orange, All-Blue, and All-Purple match';
     case 'shapeSweep': return 'Make an All-Circle, All-Triangle, and All-Bolt match';
     case 'patientSets': return `Make ${plural(c.n, 'patient match (5s+ pause)', 'patient matches (5s+ pause)')}`;
     case 'speedClear': return `Win in under ${c.seconds} seconds`;

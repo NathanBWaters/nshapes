@@ -60,9 +60,9 @@ describe('[GP-07] 5 Foe Parry Archetypes & v0.1.173 Colorblind Preservation', ()
     expect([parryPenaltyText('heart', 2), parryPenaltyText('time', 4)]).toEqual(['Unparried: −2 ♥', 'Unparried: −4s']);
   });
 
-  it('preserves v0.1.173 Circle/Triangle/Bolt × Orange/Blue/Pink colorblind parry meta', () => {
+  it('preserves v0.1.173 Circle/Triangle/Bolt × Orange/Blue/Purple colorblind parry meta', () => {
     expect([parryCounterMeta({ kind: 'shape', shape: 'oval' }).label, parryCounterMeta({ kind: 'shape', shape: 'diamond' }).label, parryCounterMeta({ kind: 'shape', shape: 'squiggle' }).label]).toEqual(['All Circles Match', 'All Triangles Match', 'All Bolts Match']);
-    expect([parryCounterMeta({ kind: 'color', color: 'red' }, false).label, parryCounterMeta({ kind: 'color', color: 'green' }, false).label, parryCounterMeta({ kind: 'color', color: 'purple' }, false).label]).toEqual(['All Orange Match', 'All Blue Match', 'All Pink Match']);
+    expect([parryCounterMeta({ kind: 'color', color: 'red' }, false).label, parryCounterMeta({ kind: 'color', color: 'green' }, false).label, parryCounterMeta({ kind: 'color', color: 'purple' }, false).label]).toEqual(['All Orange Match', 'All Blue Match', 'All Purple Match']);
     expect(parryCounterMeta({ kind: 'color', color: 'red' }, true).label).toContain('(O)');
     expect(parryCounterMeta({ kind: 'color', color: 'green' }, true).label).toContain('(B)');
     expect(parryCounterMeta({ kind: 'color', color: 'purple' }, true).label).toContain('(P)');

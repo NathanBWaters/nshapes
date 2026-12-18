@@ -127,7 +127,7 @@ describe('Adventure first minutes: show, then say', () => {
     const triple = allSets(run.board, run.attributes)[0];
     const held = computeLiveGuidance(run, { selectedCount: 2, selectedCards: [triple[0], triple[1]] })!;
     expect(held.kind).toBe('pair');
-    expect(held.message).toMatch(/^Find an? (orange|blue|pink) circle!$/);
+    expect(held.message).toMatch(/^Find an? (orange|blue|purple) circle!$/);
 
     const wrong = [...run.board.filter(c => c.color === run.board[0].color).slice(0, 2), run.board.find(c => c.color !== run.board[0].color)!];
     const note = explainInvalidPick(wrong, run.attributes, run.fighter);
@@ -498,7 +498,7 @@ describe('Adventure first minutes: the screens', () => {
 
   it('describes a single held card trait-by-trait and protects incompatible pairs from stuck rescue', () => {
     expect(describeSingleCardTraits(makeCard('s1', 'oval', 'purple', 2), ['shape', 'color', 'number'])).toEqual([
-      { attr: 'color', status: 'info', label: 'Color: pink', detail: 'pink', brief: 'pink' },
+      { attr: 'color', status: 'info', label: 'Color: purple', detail: 'purple', brief: 'purple' },
       { attr: 'shape', status: 'info', label: 'Shape: circle', detail: 'circle', brief: 'circle' },
       { attr: 'number', status: 'info', label: 'Number: 2', detail: '2', brief: '2' },
     ]);

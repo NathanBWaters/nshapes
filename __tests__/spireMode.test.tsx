@@ -996,7 +996,7 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     expect(anvil.story).toContain('supercharge a weapon');
     expect(anvil.story).not.toContain('charm');
     expect(anvil.options.find(o => o.id === 'salvage')?.detail).toBe('Gain +2 base damage on every match.');
-    expect(formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!).story).toContain('orange, blue, and pink');
+    expect(formatSpireEventDisplay(SPIRE_EVENTS.find(e => e.id === 'prism_obelisk')!).story).toContain('orange, blue, and purple');
     // #69: underlying event outcomes use canonical wording directly without regex monkeypatches
     const sparRes = chooseEventOption(enterSpireNode(createSpireRun('Orange Tabby', 0, 5150), 'event', {}, { eventId: 'bounty_camp' }), 'spar');
     expect(sparRes.event?.outcomeText).toBe('Sharpened form! +4 base damage on every match.');

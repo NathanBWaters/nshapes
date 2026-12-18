@@ -3,7 +3,7 @@
  *
  * 3 distinct, counterable Cosmic Cortex Heads (preserves `'The Hydra'` legacy alias 1:1):
  *   - Head I (Blue Cortex): Shifts a card trait every 10s & plants 14s cosmic countdowns.
- *   - Head II (Pink Cortex): Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 Snap Parries.
+ *   - Head II (Purple Cortex): Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 Snap Parries.
  *   - Head III (Orange Alpha & standalone Summit boss): Shifts traits every 12s, 12s countdowns,
  *     and telegraphed 30s Cosmic Gravity Slam (−2 ♥, zero instantDeath).
  */
@@ -50,7 +50,7 @@ export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
         legacyName: 'The Hydra',
         icon: 'lorc/hydra',
         tier: 4,
-        description: 'Head II (Pink Cortex) — Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 parries.',
+        description: 'Head II (Purple Cortex) — Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 parries.',
         defeatConditionText: 'Match 10 times with no invalid matches',
       },
       [

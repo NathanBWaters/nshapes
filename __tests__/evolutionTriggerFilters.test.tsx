@@ -60,11 +60,12 @@ describe('Evolution Trigger Taxonomy & Two-Filter Weapon Loadout', () => {
       const paintEvos = WEAPON_EVOLUTIONS.filter(e => e.weaponId === 'paint-roller');
       expect(paintEvos).toHaveLength(3);
       const counts = countEvolutionTriggersInPool(paintEvos);
-      // Paint Roller's single-color evolutions match Orange, Blue, Pink, and Single Color,
+      // Paint Roller's single-color evolutions match Orange, Blue, Purple, and Single Color,
       // but the parent Color group must count each evolution only once (3, not 12).
       expect(counts.byGroup.trigger_color).toBe(3);
       expect(counts.byTrigger.trigger_color_blue).toBe(3);
       expect(counts.byTrigger.trigger_color_orange).toBe(3);
+      expect(counts.byTrigger.trigger_color_purple).toBe(3);
       expect(counts.byTrigger.trigger_color_same).toBe(3);
     });
 

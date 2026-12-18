@@ -386,7 +386,7 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     const bossRun = createRun(getLevel('1-10'), createMaxedSave(), { seed: 10 });
     expect(foeMidFightBark({ ...bossRun, foeHp: bossRun.foeMaxHp / 2 })?.key).toBe('foe-half-0');
     expect(STORY_RAIDER_TAUNTS['1-10']).toMatch(/Golden Pod Keys/i);
-    expect(STORY_RAIDER_TAUNTS['2-4']).toMatch(/Pod Keys/i);
+    expect(STORY_RAIDER_TAUNTS['2-3']).toMatch(/Pod Keys/i);
     expect(STORY_BOSS_CALLBACKS['5-5']).toMatch(/All the Brains/i);
     expect(STORY_BOSS_CALLBACKS['5-5B']).toMatch(/Nebula Tri-Hydra/i);
     expect(STORY_BOSS_CALLBACKS['5-5C']).toMatch(/Chrono-Architect Zero/i);

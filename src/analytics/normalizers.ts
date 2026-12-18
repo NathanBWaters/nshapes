@@ -1,5 +1,6 @@
 /** Shared payload, numeric, stat, and event-folding normalizers (pure Node-safe). */
 import { resolveLegacyWeapon } from '@/adventure/data/armory';
+import { normalizeSynergyCounters, normalizeSynergyId } from '@/adventure/data/synergyIds';
 import type { BattleOutcome } from '@/adventure/history';
 import { semverToNumeric, type FightModeFilter } from './balanceEras';
 
@@ -72,6 +73,10 @@ export const asStringRecord = (val: unknown): Record<string, string> => {
 export const normalizeWeaponBag = (ids: readonly string[]): string[] =>
   ids.map(id => resolveLegacyWeapon(id)?.id).filter((id): id is string => Boolean(id));
 export const normalizeWeaponIds = (ids: readonly string[]): string[] => [...new Set(normalizeWeaponBag(ids))];
+export { normalizeSynergyCounters, normalizeSynergyId };
+export const normalizeSynergyTagIds = (ids: readonly unknown[]): string[] => [
+  ...new Set(ids.map(normalizeSynergyId).filter((id): id is NonNullable<ReturnType<typeof normalizeSynergyId>> => id !== null)),
+];
 
 export const normalizeMode = (rawMode: unknown, levelId: string): FightModeFilter =>
   rawMode === 'adventure' || rawMode === 'spire' || rawMode === 'free_play' || rawMode === 'classic'

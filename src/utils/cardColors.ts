@@ -33,7 +33,7 @@ export const CARD_PALETTES = {
 } as const;
 
 export const COLORBLIND_COLOR_CODES: Readonly<Record<Color, 'O' | 'B' | 'P'>> = { red: 'O', green: 'B', purple: 'P' };
-export const COLORBLIND_COLOR_LABELS: Readonly<Record<Color, 'orange' | 'blue' | 'pink'>> = { red: 'orange', green: 'blue', purple: 'pink' };
+export const COLORBLIND_COLOR_LABELS: Readonly<Record<Color, 'orange' | 'blue' | 'purple'>> = { red: 'orange', green: 'blue', purple: 'purple' };
 const SHAPE_SINGULAR_LOWER: Readonly<Record<Shape, string>> = { oval: 'circle', diamond: 'triangle', squiggle: 'bolt' };
 
 const isCardColor = (c: string): c is Color => c === 'red' || c === 'green' || c === 'purple';
@@ -114,4 +114,4 @@ export const formatChallengeText = (text: string, colorblind: boolean): string =
     : text
         .replace(/\ball-(?:orange|red)\b/gi, 'all-orange (O)')
         .replace(/\ball-(?:blue|green)\b/gi, 'all-blue (B)')
-        .replace(/\ball-(?:pink|purple)\b/gi, 'all-pink (P)');
+        .replace(/\ball-(?:pink|purple)\b/gi, 'all-purple (P)');

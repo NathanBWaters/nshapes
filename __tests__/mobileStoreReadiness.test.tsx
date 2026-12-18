@@ -178,7 +178,7 @@ describe('Mobile Store Readiness', () => {
   });
 
   describe('Zero-SET-overlap visual identity (cardVisuals)', () => {
-    it('maps internal slots to Circle/Triangle/Bolt and Orange/Blue/Pink with O/B/P badges', () => {
+    it('maps internal slots to Circle/Triangle/Bolt and Orange/Blue/Purple with O/B/P badges', () => {
       expect(SHAPE_DISPLAY_NAME).toEqual({
         oval: 'Circle',
         diamond: 'Triangle',
@@ -187,7 +187,7 @@ describe('Mobile Store Readiness', () => {
       expect(COLOR_DISPLAY_NAME).toEqual({
         red: 'Orange',
         green: 'Blue',
-        purple: 'Pink',
+        purple: 'Purple',
       });
       expect(COLOR_BADGE_LETTER).toEqual({
         red: 'O',
@@ -213,7 +213,7 @@ describe('Mobile Store Readiness', () => {
       expect(getCardShapeColor('purple', 'charcoal')).toBe('#E6459E');
     });
 
-    it('formats Parry counter labels with Match, Orange/Blue/Pink, and Circles/Triangles/Bolts', () => {
+    it('formats Parry counter labels with Match, Orange/Blue/Purple, and Circles/Triangles/Bolts', () => {
       expect(formatParryCounterMeta({ kind: 'any' }).shortLabel).toBe('ANY MATCH');
       expect(formatParryCounterMeta({ kind: 'color', color: 'red' })).toMatchObject({
         shortLabel: 'ALL ORANGE',
@@ -221,7 +221,7 @@ describe('Mobile Store Readiness', () => {
         color: '#DF5A00',
       });
       expect(formatParryCounterMeta({ kind: 'color', color: 'green' }).shortLabel).toBe('ALL BLUE');
-      expect(formatParryCounterMeta({ kind: 'color', color: 'purple' }).shortLabel).toBe('ALL PINK');
+      expect(formatParryCounterMeta({ kind: 'color', color: 'purple' }).shortLabel).toBe('ALL PURPLE');
       expect(formatParryCounterMeta({ kind: 'shape', shape: 'oval' }).shortLabel).toBe('ALL CIRCLES');
       expect(formatParryCounterMeta({ kind: 'shape', shape: 'diamond' }).shortLabel).toBe('ALL TRIANGLES');
       expect(formatParryCounterMeta({ kind: 'shape', shape: 'squiggle' }).shortLabel).toBe('ALL BOLTS');

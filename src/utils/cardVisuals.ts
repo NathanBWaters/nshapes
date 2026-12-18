@@ -18,7 +18,7 @@ export const CARD_SHAPE_GEOMETRY = {
 
 export const SHAPE_DISPLAY_NAME: Record<Shape, string> = { oval: 'Circle', diamond: 'Triangle', squiggle: 'Bolt' };
 export const SHAPE_PLURAL_NAME: Record<Shape, string> = { oval: 'Circles', diamond: 'Triangles', squiggle: 'Bolts' };
-export const COLOR_DISPLAY_NAME: Record<Color, string> = { red: 'Orange', green: 'Blue', purple: 'Pink' };
+export const COLOR_DISPLAY_NAME: Record<Color, string> = { red: 'Orange', green: 'Blue', purple: 'Purple' };
 export const COLOR_BADGE_LETTER: Record<Color, string> = { red: 'O', green: 'B', purple: 'P' };
 
 export const CARD_LIGHT_COLORS: Record<Color, string> = { red: '#DF5A00', green: '#007ED9', purple: '#940E65' };

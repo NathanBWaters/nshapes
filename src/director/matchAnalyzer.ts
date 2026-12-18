@@ -36,7 +36,7 @@ import type {
 
 const TRAIT_HEADERS: Record<AttributeName, string> = { shape: 'Shape', color: 'Color', number: 'Number', shading: 'Shading', background: 'Background' };
 const TRAIT_LABELS: Partial<Record<AttributeName, Record<string, string>>> = {
-  shape: { oval: 'Circle', diamond: 'Triangle', squiggle: 'Bolt' }, color: { red: 'Orange', green: 'Blue', purple: 'Pink' },
+  shape: { oval: 'Circle', diamond: 'Triangle', squiggle: 'Bolt' }, color: { red: 'Orange', green: 'Blue', purple: 'Purple' },
   shading: { solid: 'Solid', striped: 'Striped', open: 'Open' }, background: { white: 'White', beige: 'Mist', charcoal: 'Charcoal' },
 };
 type FxTimingConfig = {

@@ -102,16 +102,16 @@ describe('[UI-08] [UI-09] [UI-14] WCAG Contrast, Universal CVD Triad & Blueprint
   });
 });
 
-describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) / Pink (P) & 5th Attribute W/M/D)', () => {
+describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) / Purple (P) & 5th Attribute W/M/D)', () => {
   beforeEach(() => { storage.clearAll(); ColorblindStorage.set(false); });
   afterEach(() => { ColorblindStorage.set(false); });
 
   it('aligns labels, single-letter codes, parry metadata, GearChips, and challenge copy 1:1', () => {
-    expect([COLORBLIND_COLOR_CODES, COLORBLIND_COLOR_LABELS]).toEqual([{ red: 'O', green: 'B', purple: 'P' }, { red: 'orange', green: 'blue', purple: 'pink' }]);
+    expect([COLORBLIND_COLOR_CODES, COLORBLIND_COLOR_LABELS]).toEqual([{ red: 'O', green: 'B', purple: 'P' }, { red: 'orange', green: 'blue', purple: 'purple' }]);
     const expected: Record<Color, { label: string; code: string; cbHex: string; stdHex: string }> = {
       red: { label: 'orange', code: 'O', cbHex: CARD_PALETTES.colorblind.light.red, stdHex: CARD_LIGHT_COLORS.red },
       green: { label: 'blue', code: 'B', cbHex: CARD_PALETTES.colorblind.light.green, stdHex: CARD_LIGHT_COLORS.green },
-      purple: { label: 'pink', code: 'P', cbHex: CARD_PALETTES.colorblind.light.purple, stdHex: CARD_LIGHT_COLORS.purple },
+      purple: { label: 'purple', code: 'P', cbHex: CARD_PALETTES.colorblind.light.purple, stdHex: CARD_LIGHT_COLORS.purple },
     };
     for (const c of ['red', 'green', 'purple'] as Color[]) {
       const e = expected[c];
@@ -124,10 +124,10 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
     }
     expect(parryCounterMeta({ kind: 'color', color: 'green' }, false).shortLabel).toBe('ALL BLUE');
     for (const [attr, val, cb, out] of [['shape', 'oval', false, 'circles'], ['shape', 'diamond', false, 'triangles'], ['shape', 'squiggle', false, 'bolts'], ['background', 'beige', true, 'mist (M) backs'], ['background', 'charcoal', true, 'dark (D) backs']] as const) expect(wantedLabel(attr, val, cb)).toBe(out);
-    for (const [text, cb, out] of [['Make 2 all-orange Sets', true, 'Make 2 all-orange (O) Sets'], ['Make 2 all-blue Sets', true, 'Make 2 all-blue (B) Sets'], ['Make 2 all-pink Sets', true, 'Make 2 all-pink (P) Sets'], ['Make 2 all-orange Sets', false, 'Make 2 all-orange Sets']] as const) expect(formatChallengeText(text, cb)).toBe(out);
+    for (const [text, cb, out] of [['Make 2 all-orange Sets', true, 'Make 2 all-orange (O) Sets'], ['Make 2 all-blue Sets', true, 'Make 2 all-blue (B) Sets'], ['Make 2 all-purple Sets', true, 'Make 2 all-purple (P) Sets'], ['Make 2 all-pink Sets', true, 'Make 2 all-purple (P) Sets'], ['Make 2 all-orange Sets', false, 'Make 2 all-orange Sets']] as const) expect(formatChallengeText(text, cb)).toBe(out);
   });
 
-  it('propagates Orange/Blue/Pink & Circle/Triangle/Bolt through all coach.ts helpers and live guidance', () => {
+  it('propagates Orange/Blue/Purple & Circle/Triangle/Bolt through all coach.ts helpers and live guidance', () => {
     const [c1, c2, c3Bad, c3Good] = [
       mkCard({ id: 'a', shape: 'diamond', color: 'red', number: 1 }), mkCard({ id: 'b', shape: 'oval', color: 'red', number: 2 }),
       mkCard({ id: 'c', shape: 'squiggle', color: 'green', number: 3 }), mkCard({ id: 'd', shape: 'squiggle', color: 'red', number: 3 }),
@@ -142,10 +142,10 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
     expect([pred.neededSummary, pred.pills[0].label, pred.pills[1].label]).toEqual(['an orange bolt', 'Color: same → orange', 'Shape: different → bolt']);
 
     const run = createRun(getLevel('1-1'), createNewSave(), { seed: 42 });
-    expect(computeLiveGuidance(run, { colorblind: true })!.message).not.toMatch(/\b(red|green|purple)\b/i);
+    expect(computeLiveGuidance(run, { colorblind: true })!.message).not.toMatch(/\b(red|green|pink)\b/i);
     const twoPicked = computeLiveGuidance(run, { colorblind: true, selectedCount: 2, selectedCards: run.board.slice(0, 2) })!;
-    expect(twoPicked.message).not.toMatch(/\b(red|green|purple)\b/i);
-    expect(twoPicked.message).toMatch(/\b(orange|blue|pink)\b/i);
+    expect(twoPicked.message).not.toMatch(/\b(red|green|pink)\b/i);
+    expect(twoPicked.message).toMatch(/\b(orange|blue|purple)\b/i);
   });
 
   it('renders Card O/B/P badge, Colorblind accessibilityLabel, 5th-attribute W/M/D tags, and hue-neutral locked overlays', () => {

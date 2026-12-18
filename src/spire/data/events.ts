@@ -284,7 +284,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     icon: 'delapouite/prism',
     accent: '#DB2777',
     story:
-      'Beams of orange, blue, and pink light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
+      'Beams of orange, blue, and purple light split through a towering crystal obelisk, echoing with the rhythm of Shading Surge.',
     options: [
       {
         id: 'attune',

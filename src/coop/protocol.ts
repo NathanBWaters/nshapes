@@ -3,7 +3,7 @@
  * Pure TypeScript shared by Expo/RN/Web client (`src/coop/**`) and Cloudflare DO (`workers/coop-room/**`).
  */
 import {
-  SYNERGY_ATTR_IDS, createEmptySynergyCounters, isSynergyAttrId,
+  SYNERGY_ATTR_IDS, createEmptySynergyCounters, isSynergyAttrId, normalizeSynergyId,
   type SynergyAttrId, type SynergyCounters,
 } from '../adventure/data/synergyIds';
 import {
@@ -287,9 +287,10 @@ function parseSynergyDeltas(raw: unknown): Partial<CoopSynergyCounters> | null {
   const out: Partial<CoopSynergyCounters> = {};
   let count = 0;
   for (const [k, v] of Object.entries(raw)) {
-    if (!isCoopSynergyAttrId(k) || !isFiniteNum(v)) continue;
+    const attr = normalizeSynergyId(k);
+    if (!attr || !isFiniteNum(v)) continue;
     const clamped = clampInt(v, 0, 500);
-    if (clamped > 0) { out[k] = clamped; count += 1; }
+    if (clamped > 0) { out[attr] = Math.min(500, (out[attr] ?? 0) + clamped); count += 1; }
   }
   return count > 0 ? out : null;
 }

@@ -52,7 +52,7 @@ const applyCvdText = (text: string, colorblind: boolean): string => {
   return text
     .replace(/\bOrange\b(?!\s*\(O\))/g, 'Orange (O)')
     .replace(/\bBlue\b(?!\s*\(B\))/g, 'Blue (B)')
-    .replace(/\bPink\b(?!\s*\(P\))/g, 'Pink (P)');
+    .replace(/\bPurple\b(?!\s*\(P\))/g, 'Purple (P)');
 };
 
 const resolveSlotEyebrow = (diff: WeaponSwapDiffVM): string => {

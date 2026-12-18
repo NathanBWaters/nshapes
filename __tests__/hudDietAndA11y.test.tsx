@@ -243,7 +243,7 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     belt.unmount();
 
     const cardView = render(<Card card={{ id: 'holo-marked', shape: 'diamond', color: 'purple', number: 3, shading: 'striped', selected: false, holo: true, marked: true }} onClick={noop} />);
-    expect(cardView.getByLabelText(/3 pink striped triangle, holo card, plus 4 base damage and 1\.2x multiplier, marked/)).toBeTruthy();
+    expect(cardView.getByLabelText(/3 purple striped triangle, holo card, plus 4 base damage and 1\.2x multiplier, marked/)).toBeTruthy();
     cardView.unmount();
   });
 

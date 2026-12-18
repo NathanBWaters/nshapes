@@ -182,7 +182,7 @@ describe('SetExamplesModal UI & AdventureRun integration', () => {
     expect(screen.getByText(/ALL SAME · 3 orange/)).toBeTruthy();
     expect(screen.getByText(/Want to see invalid matches\?/)).toBeTruthy();
 
-    // After 1.5s, the all-same color rotates in place to blue, then pink after another 1.5s!
+    // After 1.5s, the all-same color rotates in place to blue, then purple after another 1.5s!
     act(() => {
       jest.advanceTimersByTime(EXAMPLE_ROTATE_MS);
     });
@@ -190,7 +190,7 @@ describe('SetExamplesModal UI & AdventureRun integration', () => {
     act(() => {
       jest.advanceTimersByTime(EXAMPLE_ROTATE_MS);
     });
-    expect(screen.getByText(/ALL SAME · 3 pink/)).toBeTruthy();
+    expect(screen.getByText(/ALL SAME · 3 purple/)).toBeTruthy();
 
     // Advance -> Modal 2: Invalid Color Matches (2 of one + 1 of another)
     fireEvent.press(screen.getByTestId('set-examples-cta'));

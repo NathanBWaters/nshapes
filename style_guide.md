@@ -52,7 +52,7 @@ Every element in TrioEvo follows five tactile craft pillars:
 
 Puzzle cards remain calibrated for universal color-vision deficiency (CVD) legibility and grayscale luminance separation (untouched by decorative background warming):
 - **Shapes (`24×30` SVG viewBox, `1.9` stroke, `-45°` hatch):** Circle (`oval`), Triangle (`diamond`), Bolt (`squiggle`).
-- **Universal CVD-Safe Shape Colors:** Orange `#DF5A00` / `#FFAC24` (`O`), Blue `#007ED9` / `#7CE4FF` (`B`), Pink `#940E65` / `#E6459E` (`P`).
+- **Universal CVD-Safe Shape Colors:** Orange `#DF5A00` / `#FFAC24` (`O`), Blue `#007ED9` / `#7CE4FF` (`B`), Purple `#940E65` / `#E6459E` (`P`).
 - **Card Stocks (5-Attribute Mode):** White `#FFFFFF`, Blueprint Mist `#E2ECF7` (border `#6489B8`), Charcoal `#383838`.
 
 ---
@@ -90,3 +90,15 @@ Import shared tactile building blocks from `@/components/papercraft`:
 - **Battery & Motion Safety:** Zero unguarded frame callbacks (`useGuardedFrameCallback` only with `'worklet';` and zero allocations), infinite Reanimated loops strictly gated on `useAppActive()` & `useReducedMotion()` animating GPU-composited `transform`/`opacity` only, and no `transition: all` in web CSS.
 - **Motion & Audio Alignment:** Durations/springs live in `src/utils/motion.ts`; all SFX/music route through `src/audio/chip.ts`.
 - **Plain-Language Clarity:** Follow **[docs/clarity-lessons.md](./docs/clarity-lessons.md)** and **`.agents/skills/weapon-craft/SKILL.md`**.
+
+---
+
+## 7. "Show, Don't Tell" — The 3rd-Language / Super Smash Bros. Standard
+
+TrioEvo is designed so someone playing in their **3rd language** — or a 70-year-old parent who ignores paragraphs — grasps every card, weapon, trap, and screen at a glance, just like *Super Smash Bros.*:
+
+1. **Demonstrate on the Real Board:** Tutorials, weapon reveals (`UnlockReveal` / `WeaponDemoClip`), and trap briefs (`BriefVisualCard` / `MechanicIntro`) run live `3×3` loops on the real `GameBoard` + `Card` components (`LiveDemoBoard`), zooming onto real Mark/Piñata/Bomb/Snare badges so players immediately recognize them in battle. Never duplicate card SVGs or rely on 2-paragraph explanations.
+2. **One Crisp Sentence Above the Fold:** Collapsed weapon cards and reward reveals show **Icon + Name + 1 plain-English sentence (`<= 125` chars, zero digits/math-soup) + live visual demo**. Exact numbers and build tags stay neatly tucked inside `Stats ▾` / `Details ▾`.
+3. **Calm, Steady Danger Signals (Zero Scan-Distracting Pulses):** Deadly board traps (`Time Bomb`, `Countdown`, `Snare`, `Thorn`, `Hot Potato`) broadcast danger via a **steady** crimson glow and clear spatial target markers (e.g. a steady green `DEFUSE ✓` frame on a Snare's safe neighbor) — never strobe or pulse in a way that breaks Set scanning.
+4. **Visual Attribution & Physical Guidance:** Defeat screens show visual icon + count breakdowns of what cost hearts (plus a mini top-right `[💡]` Hint diagram when hints went unused), and onboarding physically spotlights real UI targets (Map → Camp → Workshop → Upgrade) instead of writing multi-sentence instructions.
+5. **Canonical Card Color Labels:** Always label the three card colors **Orange (`O`)**, **Blue (`B`)**, and **Purple (`P`)** — never `"Pink"`.

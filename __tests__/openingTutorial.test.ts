@@ -54,7 +54,7 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     run = playSet(run, diffColor);
     expect(run.openingTutorial).toMatchObject({ phase: 'color', colorDiff: true });
     expect(tutorialMissingPattern(run.openingTutorial)).toBe('same_color:purple');
-    expect(computeLiveGuidance(run)!.message).toMatch(/3\/4.*pink/i);
+    expect(computeLiveGuidance(run)!.message).toMatch(/3\/4.*purple/i);
 
     const samePink = findPattern(run, 'same_color:purple')!;
     expect(samePink).toBeDefined();

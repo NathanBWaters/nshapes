@@ -107,7 +107,7 @@ Pick **5–6 DIFFERENT nodes** across a fighter's radial skill-web branches:
   `destruction`, `board_wipe`, `field_size`, `board_power`, `sticky`, `marks`, `burn`, `links`, `holo`, `echoes`, `parries`, `streaks`, `time`, `hazards`, `coins`, `shields`, `hints`, `vitality`, `max_hearts`, `evolutions`
 - **10 Card-Trait Nodes** *(note exact code ↔ UI mapping!)*:
   - `prism` (all-different Rainbow)
-  - `color_orange` (`card.color === 'red'`), `color_blue` (`'green'`), `color_pink` (`'purple'`)
+  - `color_orange` (`card.color === 'red'`), `color_blue` (`'green'`), `color_purple` (`'purple'`)
   - `shape_circle` (`card.shape === 'oval'`), `shape_triangle` (`'diamond'`), `shape_bolt` (`'squiggle'` — UI **"Bolt"** / Lightning!)
   - `number_diff` (`1-2-3`), `number_same`, `shading` (`'solid' | 'striped' | 'open'`; 5th trait is `background: 'white' | 'beige' | 'charcoal'`)
 

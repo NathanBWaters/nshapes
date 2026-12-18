@@ -163,7 +163,7 @@ const ENABLER_FOR_TAG: Partial<Record<SynergyAttrId, string>> = {
   holo: 'wild-card', board_power: 'mirror-shard', field_size: 'field-stone', prism: 'rainbow-charm', coins: 'fortunes-favor',
   hints: 'crystal-orb', vitality: 'mending-charm', max_hearts: 'life-vessel', shields: 'life-link', time: 'time-drop',
   streaks: 'war-drum', parries: 'glass-sword', hazards: 'thorn-bush', shading: 'field-stone', board_wipe: 'pinata',
-  evolutions: 'catalyst-prism', color_orange: 'flint-spark', color_blue: 'ice-block', color_pink: 'echo-stone',
+  evolutions: 'catalyst-prism', color_orange: 'flint-spark', color_blue: 'ice-block', color_purple: 'echo-stone',
   shape_circle: 'growth-seed', shape_triangle: 'thorn-bush', shape_bolt: 'rally-horn', number_diff: 'blast-powder',
 };
 
