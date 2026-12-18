@@ -110,10 +110,10 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
       expect(view.getByTestId('preview-main-objective')).toBeTruthy();
       view.unmount();
 
-      // Revisited 1-4 still renders its bespoke Weapon Belt brief (never generic Move fallback).
+      // Revisited 1-4 still renders its bespoke Gold Coin Cards brief (never generic Move fallback).
       const seen14Save: AdventureSave = { ...createSaveBefore('1-4'), seenMechanics: [...createSaveBefore('1-4').seenMechanics, 'charm'] };
       const view14 = render(wrap(<LevelPreview level={getLevel('1-4')} save={seen14Save} {...prevCbs} />));
-      expect(view14.getByTestId('brief-visual-weapon-belt')).toBeTruthy();
+      expect(view14.getByTestId('brief-visual-gold-card')).toBeTruthy();
       view14.unmount();
     });
 

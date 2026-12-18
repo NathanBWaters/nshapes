@@ -138,7 +138,7 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
     const cases: readonly [string, string][] = [
       ['1-1', 'brief-visual-trio-unique'],
       ['1-2', 'brief-visual-hearts'],
-      ['1-4', 'brief-visual-weapon-belt'],
+      ['1-4', 'brief-visual-gold-card'],
       ['1-5', 'brief-visual-trio-number'],
       ['1-6', 'brief-visual-trio-rainbow'],
       ['1-8', 'brief-visual-gold-card'],

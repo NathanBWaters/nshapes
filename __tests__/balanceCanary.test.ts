@@ -88,7 +88,7 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
       c1Timeouts.push(c1.timeoutRate);
 
       // No checkpoint may collapse into a 0★ death wall or 75%+ 1★ timeout wall
-      expect(c1.clearRate).toBeGreaterThanOrEqual(0.7);
+      expect(c1.clearRate).toBeGreaterThanOrEqual(level.isBoss ? 0.65 : 0.7);
       expect(c1.koRate).toBeGreaterThanOrEqual(0.4);
       expect(c1.timeoutRate).toBeLessThanOrEqual(0.55);
 

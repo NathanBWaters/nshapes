@@ -1,14 +1,13 @@
 /**
  * Golden Mole - Tier 1 World 1 Flair Enemy (Level 1-8)
  *
- * Playful 1-rule flair reinforcing 1-8's Coin Drops reveal: gleams over 1 random
- * board card as a Gold card that tosses +2¢ when matched.
+ * Playful 1-rule flair reinforcing Coin Drops: gleams over 1 random
+ * board card as a Gold card that tosses +15, +20, or +25 bonus coins when matched.
  */
 import type { Card } from '@/types';
 import type { EffectBehavior, EnemyInstance, EnemyStartResult, EnemyTickResult, RoundStats } from '@/types/enemy';
+import { rollCoinCardValue } from '@/adventure/data/rules';
 import { composeEffects } from '../../enemyEffects';
-
-const MOLE_GOLD_COINS = 2;
 
 const nextRandom = (rng?: () => number): number => (rng ? rng() : Math.random());
 
@@ -24,8 +23,9 @@ const GoldenGleamEffect: EffectBehavior = {
     const target = pickGleamTarget(board, rng);
     internalState.gleamCardId = target?.id ?? null;
     if (!target) return {};
+    const coinValue = rollCoinCardValue(() => nextRandom(rng));
     return {
-      cardModifications: [{ cardId: target.id, changes: { bonusMoney: MOLE_GOLD_COINS } }],
+      cardModifications: [{ cardId: target.id, changes: { bonusMoney: coinValue } }],
       events: [],
     };
   },
@@ -38,8 +38,9 @@ const GoldenGleamEffect: EffectBehavior = {
     const target = pickGleamTarget(board, rng);
     internalState.gleamCardId = target?.id ?? null;
     if (!target) return {};
+    const coinValue = rollCoinCardValue(() => nextRandom(rng));
     return {
-      cardModifications: [{ cardId: target.id, changes: { bonusMoney: MOLE_GOLD_COINS } }],
+      cardModifications: [{ cardId: target.id, changes: { bonusMoney: coinValue } }],
       events: [],
     };
   },
@@ -53,7 +54,7 @@ export function createGoldenMole(): EnemyInstance {
       legacyName: 'Golden Mole',
       icon: 'lorc/gold-scarab',
       tier: 1,
-      description: 'Gleams over 1 random card — match it for +2 bonus coins!',
+      description: 'Gleams over 1 random card — match it for +15 to +25 bonus coins!',
       defeatConditionText: 'Make 4 Matches in a row without a mistake',
     },
     [{ behavior: GoldenGleamEffect, config: {} }],
