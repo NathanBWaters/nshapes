@@ -27,7 +27,7 @@ import { FIGHTERS } from '../data/fighters';
 import { MECHANIC_VISUAL_DEFAULTS } from '../data/levelBriefs';
 import { companionVoice } from '../coach';
 import { primaryMatchLabel } from '../engine/sets';
-import { BriefHeroGraphic } from './BriefVisualCard';
+import { BriefHeroGraphic, isLiveBoardBriefVisual } from './BriefVisualCard';
 import { LivingBreath } from './CompanionBubble';
 import { HubPlate, NO_INSETS, cancelAll, insetStitchStyle } from './storybookChrome';
 import { DARK, INK } from './ui';
@@ -223,6 +223,21 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                       </View>
                       {(() => {
                         const visualPreset = step.mechanicId ? MECHANIC_VISUAL_DEFAULTS[step.mechanicId] : undefined;
+                        if (visualPreset && isLiveBoardBriefVisual(visualPreset.visual)) {
+                          return (
+                            <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}>
+                              <View style={st.showcaseStack}>
+                                <BriefHeroGraphic
+                                  kind={visualPreset.visual}
+                                  mech={step.icon ? { icon: step.icon, title: step.title } : undefined}
+                                  badgeText={visualPreset.badgeText}
+                                  counterRuleLabel={visualPreset.counterRuleLabel}
+                                  size="showcase"
+                                />
+                              </View>
+                            </TapedStage>
+                          );
+                        }
                         if (step.demo?.type === 'set') {
                           return <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}><DemoView demo={step.demo} light /></TapedStage>;
                         }

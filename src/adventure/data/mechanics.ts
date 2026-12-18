@@ -87,11 +87,11 @@ const MECH_ROWS: readonly MechRow[] = [
     ],
       demo: { type: "set", attributes: ["shape", "color"], valid: true, caption: "All orange, and three different shapes: a Geo Match!", cards: [c("dr1s"), c("or1s"), c("sr1s")] },
       lessons: [
-      { title: "Check Shape, then Color", body: ["Every card starts with two traits: a Shape (triangle, circle, bolt) and a Color (orange, blue, pink).", "Check Shape by itself, then Color by itself."], demo: { type: "set", attributes: ["shape", "color"], valid: true, caption: "Three different shapes, three different colors: an All Unique Match!", cards: [c("dr1s"), c("og1s"), c("sp1s")] } },
+      { title: "Check Shape, then Color", body: ["Every card starts with two traits: a Shape (triangle, circle, bolt) and a Color (orange, blue, purple).", "Check Shape by itself, then Color by itself."], demo: { type: "set", attributes: ["shape", "color"], valid: true, caption: "Three different shapes, three different colors: an All Unique Match!", cards: [c("dr1s"), c("og1s"), c("sp1s")] } },
       { title: "All the same, or all different", body: ["Here all 3 are orange (all the same) and the shapes are a triangle, a circle, and a bolt (all different).", "Both Shape and Color pass, making a Geo Match that deals damage!"], demo: { type: "set", attributes: ["shape", "color"], valid: true, caption: "All orange, and three different shapes: Geo Match", cards: [c("dr1s"), c("or1s"), c("sr1s")] } },
       { title: "Never two alike and one odd", body: ["If 2 cards match on a trait and the 3rd does not, it is not a match.", "Here 2 are orange and 1 is blue. The shapes are fine, but Color breaks it."], demo: { type: "set", attributes: ["shape", "color"], valid: false, caption: "2 orange + 1 blue: color breaks it", cards: [c("dr1s"), c("or1s"), c("sg1s")] } },
     ],
-      quiz: [{ attributes: ["shape", "color"], cards: [{ shape: "oval", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "red", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "Shape is all the same (circles) and Color is all different — a Rainbow Match! Both pass!" }, { attributes: ["shape", "color"], cards: [{ shape: "diamond", color: "purple", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "squiggle", color: "purple", number: 1, shading: "solid" }], explain: "Two triangles and one bolt: Shape fails. Two pink and one blue: Color fails too." }, { attributes: ["shape", "color"], cards: [{ shape: "squiggle", color: "red", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "All different shapes and all different colors — an All Unique Match! Both pass!" }],
+      quiz: [{ attributes: ["shape", "color"], cards: [{ shape: "oval", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "red", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "Shape is all the same (circles) and Color is all different — a Rainbow Match! Both pass!" }, { attributes: ["shape", "color"], cards: [{ shape: "diamond", color: "purple", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "squiggle", color: "purple", number: 1, shading: "solid" }], explain: "Two triangles and one bolt: Shape fails. Two purple and one blue: Color fails too." }, { attributes: ["shape", "color"], cards: [{ shape: "squiggle", color: "red", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "All different shapes and all different colors — an All Unique Match! Both pass!" }],
     }],
   ["hearts", "feature", "Hearts", "lorc/shining-heart",
     "You have 3 hearts — wrong matches cost 1!",
@@ -107,7 +107,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["all_different", "rule", "All Unique Match", "delapouite/sparkles",
     "Every active trait different — a bold high-skill match!",
-    ["When every active trait on your 3 cards is all different (triangle, circle, bolt in orange, blue, pink), you score an All Unique Match!", "Make 2 All Unique Matches in this fight to complete an Optional Challenge!"],
+    ["When every active trait on your 3 cards is all different (triangle, circle, bolt in orange, blue, purple), you score an All Unique Match!", "Make 2 All Unique Matches in this fight to complete an Optional Challenge!"],
     {
       fightTips: [
       { title: "All Unique Matches", text: "Pick 3 cards with 3 different shapes AND 3 different colors — make 2 All Unique Matches for an extra Star!", anchor: "bottom" },
@@ -154,7 +154,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["charm", "feature", "Weapon Belt", "lorc/gems",
     "You keep every weapon you unlock! Bring up to 3 into battle — they trigger automatically.",
-    ["You keep every weapon you unlock forever, and you can carry up to 3 on your Weapon Belt at once — they fire automatically whenever you match.", "Swap which weapons you carry anytime in the Weapon Belt tab before battle or at Camp. Boss wins later unlock extra belt slots too.", "On this stage, Flip-Blink also hops onto 1 card every 3 matches and flips it face-down — make any valid match to flip it right back!"],
+    ["You keep every weapon you unlock forever — carry up to 3 on your Weapon Belt and they fire automatically whenever you match.", "Swap weapons anytime in the Weapon Belt tab or at Camp, and enjoy showing off your upgrades!"],
     {
       fightTips: [
       { title: "Weapons trigger automatically", text: "No extra buttons to press — your equipped weapons fire on their own when you match.", anchor: "bottom" },
@@ -163,25 +163,25 @@ const MECH_ROWS: readonly MechRow[] = [
       coach: "Your weapons trigger automatically when you match!",
     }],
   ["rainbow", "rule", "Rainbow Matches", "lorc/rainbow-star",
-    "All three colors different (orange, blue, pink) — that is all it takes!",
-    ["Any valid match with one orange, one blue, and one pink card scores a Rainbow Match — shapes and numbers still follow normal match rules.", "Land 2 Rainbow Matches in this fight for an extra Star, and clearing the stage unlocks Rainbow Charm to supercharge every Rainbow Match you make!"],
+    "All three colors different (orange, blue, purple) — that is all it takes!",
+    ["Any valid match with one orange, one blue, and one purple card scores a Rainbow Match.", "Clear the stage to unlock Rainbow Charm and supercharge every Rainbow Match!"],
     {
       fightTips: [
-      { title: "Hunt for Rainbow Matches", text: "Match 3 different colors (orange, blue, pink). Equip Rainbow Charm to supercharge every Rainbow Match!", anchor: "bottom" },
+      { title: "Hunt for Rainbow Matches", text: "Match 3 different colors (orange, blue, purple). Equip Rainbow Charm to supercharge every Rainbow Match!", anchor: "bottom" },
     ],
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Three different colors: a Rainbow Match!", cards: [c("dr1s"), c("og2s"), c("sp3s")] },
       coach: "Three different colors = a Rainbow Match!",
       coachMark: { on: "rainbow", text: "Rainbow Match! Three different colors!" },
     }],
   ["time_bombs", "rule", "Time Bombs", "lorc/time-bomb",
-    "Match the fused card before its timer hits zero.",
-    ["Every few turns, a red Time Bomb badge lands on a board card with a 20-second fuse ticking down.", "Include that bombed card in any valid 3-card match before 0s to defuse it safely — if the fuse burns out, it explodes for 1 heart (Overshields can block the blast).", "Tip: spot the bomb card first and hunt for two partners that complete a match around it."],
+    "Match the bombed card before 0s for a huge 3×3 Uno-Reverse blast!",
+    ["Include the red Time Bomb card in any valid match before its fuse hits 0s — defusing it blasts the entire 3×3 zone (+10 damage per card removed!).", "If the fuse hits zero, it explodes for 1 heart (Overshields can block the blast)."],
     {
       fightTips: [
-      { title: "Build around the bomb", text: "Find a match that INCLUDES the bomb card. Defuse 3 bombs for an extra Challenge Star!", anchor: "bottom" },
+      { title: "Defuse for a 3×3 blast", text: "Match the bombed card before 0s to trigger a huge 3×3 Uno-Reverse blast!", anchor: "bottom" },
     ],
-      demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Use the bombed card in a match to defuse it before 0s", cards: [{ shape: "diamond", color: "green", number: 2, shading: "solid", modifiers: { hasBomb: true, bombTimer: 20 } }, c("og2s"), c("sg2s")] },
-      coach: "See the fuse? Use that card in a match, fast!",
+      demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Match the bombed card before 0s for a 3×3 Uno-Reverse blast", cards: [{ shape: "diamond", color: "green", number: 2, shading: "solid", modifiers: { hasBomb: true, bombTimer: 20 } }, c("og2s"), c("sg2s")] },
+      coach: "Match the bomb card before 0s for a 3×3 blast!",
     }],
   ["coins", "feature", "Coin Drops", "lorc/crown-coin",
     "Matches drop coins now. Gold +3 coin cards pay extra.",
@@ -215,26 +215,26 @@ const MECH_ROWS: readonly MechRow[] = [
       coach: "No move limit. Beat the enemy before time runs out!",
     }],
   ["snares", "rule", "Snares", "lorc/wolf-trap",
-    "Leave the snared card. Match the one it points at.",
-    ["A snared card shows an arrow in its corner, pointing at a neighbor.", "Matching the snared card itself still scores, but costs a heart. Match the card its arrow points at instead to defuse the snare for +8 base damage."],
+    "Skip the red Snare — match its green arrow neighbor for a 3×3 blast!",
+    ["Never tap the red Snare card (it bites for −1 heart!). Follow its arrow to the green safe neighbor instead.", "Matching that green neighbor defuses the Snare and blasts the entire 3×3 zone (+10 damage per card removed!)."],
     {
       fightTips: [
-      { title: "Follow the arrow", text: "An arrow in a card's corner? Leave that card alone and use the card it points at. Defuse 4 snares for extra Challenge Stars!", anchor: "bottom" },
+      { title: "Follow the arrow", text: "Skip the red Snare and match the green card it points to for a 3×3 Uno-Reverse blast!", anchor: "bottom" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/wolf-trap", label: "Snared: −1 ♥" }, { icon: "delapouite/plain-arrow", label: "Points at…" }, { icon: "lorc/flat-star", label: "Defuse: +8" }] },
-      coach: "Leave the snared card. Match where its arrow points.",
+      demo: { type: "icons", items: [{ icon: "lorc/wolf-trap", label: "Snared: −1 ♥" }, { icon: "delapouite/plain-arrow", label: "Points at…" }, { icon: "lorc/bright-explosion", label: "3×3 Blast!" }] },
+      coach: "Skip the red Snare — match the green card it points to!",
     }],
   ["triple_card", "threat", "Armored Card", "lorc/shield-reflect",
     "One card takes 3 matches to crack.",
-    ["Commander Clank-Dome protects one card with heavy 3-hit armor — it stays on the board after a match until you crack all 3 plates.", "Explosions and lasers chip off a plate too, while generous 22-second bombs tick on the side. Crack the armored card to win bonus Challenge Stars!"],
+    ["Commander Clank-Dome shields one card with 3-hit armor — it stays on the board until you crack all 3 plates.", "Explosions and lasers chip off a plate too. Crack the armored card to claim bonus Challenge Stars!"],
     {
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "The armored card loses one plate per match", cards: [{ shape: "oval", color: "purple", number: 3, shading: "solid", modifiers: { health: 3 } }, c("dp2s"), c("sp1s")] },
       coach: "The armored card takes 3 matches to crack.",
       coachMark: { on: "triple", text: "Armored card! Use it in 3 matches to break it." },
     }],
   ["hints", "feature", "Hints", "lorc/light-bulb",
-    "Stuck? Tap the golden bulb to light up a match.",
-    ["Tap the golden Hint bulb button during battle to highlight a full valid match on the board in bright yellow (it recharges after a brief cooldown).", "Inspector Shush-Lens keeps automatic stuck nudges off here, so your 3 starting manual hints are yours to spend whenever you hit a wall.", "Weapons like Crystal Orb keep your hint stash stocked in tougher fights."],
+    "Stuck? Tap the top-right golden bulb to light up a match!",
+    ["Tap the golden Hint bulb in the top right during battle to light up a valid match in bright yellow.", "You start with 3 manual hints — weapons like Crystal Orb keep your stash stocked in tougher fights."],
     {
       fightTips: [
       { title: "Hints", text: "Tap the yellow bulb to light up a match whenever you get stuck — Inspector Shush-Lens keeps free nudges off here!", anchor: "top" },
@@ -290,8 +290,8 @@ const MECH_ROWS: readonly MechRow[] = [
       demo: { type: "icons", items: [{ icon: "lorc/crossed-swords", label: "Double Damage" }, { icon: "lorc/broken-heart", label: "Double Hurt" }, { icon: "lorc/hourglass", label: "Time ⅓" }] },
     }],
   ["countdown", "threat", "15s Countdown Card", "lorc/stopwatch",
-    "Match Viper-Clock's countdown card before 15 seconds run out.",
-    ["Viper-Clock marks one card on the board with a 15-second countdown timer. Include that card in any valid match before it hits 0s to defuse it safely.", "Letting the timer reach zero costs 1 heart — spot the countdown card immediately and build your match around it."],
+    "Match the countdown card before 0s for a 3×3 Uno-Reverse blast!",
+    ["Viper-Clock pins a 15-second countdown onto one card — match it before 0s to defuse it and blast the 3×3 zone (+10 damage per card!).", "Letting the timer hit zero costs 1 heart, so build your match around it immediately."],
     {
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Match the 15s countdown card before it hits zero", cards: [{ shape: "squiggle", color: "green", number: 2, shading: "solid", modifiers: { hasCountdown: true, countdownTimer: 15 } }, c("sr2s"), c("sp2s")] },
       coachMark: { on: "countdown", text: "Countdown card! Match it before it reaches zero." },
@@ -304,8 +304,8 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "shuffle", text: "Shuffled! Same cards, new spots." },
     }],
   ["bombs", "threat", "Opening Bomb", "lorc/time-bomb",
-    "Dr. Web-Plunger opens with a live 10-second bomb card.",
-    ["As soon as the battle begins, Dr. Web-Plunger wires a 10-second bomb onto one board card — match that card before the fuse runs out, or it blows that card off the board.", "Tip: scan for the red bomb badge on move one and clear it immediately before settling into your main build."],
+    "Dr. Web-Plunger opens with a live 10-second Bomb — defuse it for a 3×3 blast!",
+    ["On move one, Dr. Web-Plunger wires a 10-second Bomb onto a card — match it before 0s to trigger a huge 3×3 Uno-Reverse blast!"],
     {
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Match the bomb to defuse it", cards: [{ shape: "diamond", color: "purple", number: 1, shading: "solid", modifiers: { hasBomb: true, bombTimer: 10 } }, c("dp2s"), c("dp3s")] },
       coachMark: { on: "bomb", text: "Bomb! Use it in a match to defuse it." },
@@ -315,7 +315,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ["Shading introduces solid, striped, and open fills — each extra board trait ramps up all hits (2 Traits = ×2, 3 Traits = ×5, 4 Traits = ×25, 5 Traits = ×150).", "When a Surge hits, an extra trait switches on for 20–22 seconds — jumping every unassisted 4-trait hit by ×5!", "Watch the surge bar above the board. Line up a big base-damage match, Evolution, or Holo card and unleash it during the Surge."],
     {
       fightTips: [
-      { title: "The surge bar", text: "The pink bar above the board fills up toward the next Surge. When it starts, an extra trait counts and every unassisted 4-trait hit leaps ×5!", anchor: "top" },
+      { title: "The surge bar", text: "The purple bar above the board fills up toward the next Surge. When it starts, an extra trait counts and every unassisted 4-trait hit leaps ×5!", anchor: "top" },
     ],
       demo: { type: "set", attributes: ["shape", "color", "number", "shading"], valid: true, caption: "During a surge, shading counts too: solid, striped, open → all different", cards: [c("og2s"), c("og2t"), c("og2o")] },
       quiz: [{ attributes: ["shape", "color", "number", "shading"], cards: [{ shape: "diamond", color: "red", number: 1, shading: "solid" }, { shape: "oval", color: "green", number: 2, shading: "solid" }, { shape: "squiggle", color: "purple", number: 3, shading: "striped" }], explain: "Shape, color and number are all different, but during a surge shading is solid, solid, striped. That breaks it." }, { attributes: ["shape", "color", "number", "shading"], cards: [{ shape: "diamond", color: "red", number: 2, shading: "striped" }, { shape: "diamond", color: "green", number: 2, shading: "striped" }, { shape: "diamond", color: "purple", number: 2, shading: "striped" }], explain: "Shape, number and shading are all the same, and color is all different. Every trait passes." }],
@@ -386,7 +386,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ["Adding board traits escalates every hit (×2 → ×2.5 → ×5 → ×6) — and a 4th-trait Surge leaps ×5 on top of every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.", "Build up base damage and Synergy stacks before the Surge, then unleash them when the extra feature turns on for a massive ×5 burst.", "Unleash a mega-surge burst to topple the foe and sweep its Optional Challenges!"],
     {
       fightTips: [
-      { title: "Save your burst", text: "Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match for ×5 damage!", anchor: "top" },
+      { title: "Save your burst", text: "Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns purple, then fire your match for ×5 damage!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/fist", label: "Stack Base" }, { icon: "lorc/stone-block", label: "+1 Trait · ×5" }, { icon: "lorc/big-wave", label: "Big Surge!" }] },
     }],
@@ -716,9 +716,10 @@ const MECH_ROWS: readonly MechRow[] = [
       coach: "Watch the counter rule! Match it to shatter the strike!",
     }],
   ["evo_counter", "feature", "The EVO Counter", "lorc/crystal-shine",
-    "Every evolution you pull off raises your EVO Counter by +1 and supercharges your other evolutions!",
-    ["At the start of every battle, your EVO Counter begins at 0. Every time any weapon evolves — or powers up again — your EVO Counter climbs by +1 with no upper cap.", "Many evolutions pull straight from your EVO Counter: easier ones add or multiply by it, while harder evolutions square it, cube it, or double and triple your match damage for every EVO!", "Anti-Evo builds can even cash in your EVO Counter or suppress other evolutions to flood the board with Coins, Hearts, Overshields, or permanent Board-Slot Power. Tap the EVO badge anywhere to check how it works!"],
+    "Every evolution raises your EVO Counter by +1 and supercharges your other evolutions!",
+    ["Every time any weapon evolves — or powers up again — your EVO Counter climbs by +1 with no cap.", "Many evolutions scale straight off your EVO Counter, turning mid-fight awakenings into massive snowballs!"],
     {
+      coach: "Hit your weapon's goal mid-fight to awaken its Evolution!",
       demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "+1 Each Evolution" }, { icon: "delapouite/sparkles", label: "Powers Evolutions" }, { icon: "lorc/bright-explosion", label: "Uncapped Scaling" }] },
     }],
   ["weapon_swaps", "feature", "Swap Lenses", "lorc/spectacle-lenses",

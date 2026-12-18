@@ -50,6 +50,8 @@ jest.mock('react-native-mmkv', () => {
 // Mock react-native-svg for testing
 jest.mock('react-native-svg', () => {
   return {
+    __esModule: true,
+    default: 'Svg',
     Svg: 'Svg',
     Circle: 'Circle',
     Ellipse: 'Ellipse',

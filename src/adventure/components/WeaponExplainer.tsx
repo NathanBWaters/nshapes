@@ -575,7 +575,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             <View style={st.tags}><Text style={[st.role, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{roleLabel(weapon.id)}</Text></View>
           </View>
           <View pointerEvents="none" style={st.caretBtn}>
-            <Text style={st.caret}>{open ? 'Hide ▴' : 'Details ▾'}</Text>
+            <Text style={st.caret}>{open ? 'Hide ▴' : 'Stats ▾'}</Text>
           </View>
         </View>
 
@@ -941,29 +941,9 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     <>
       {open && (
         <View style={[st.more, useTornBottom && !flat && st.moreTorn]} testID={`weapon-explainer-more-${weapon.id}`}>
-          <View style={st.exactDescBox} testID={`weapon-explainer-exact-desc-box-${weapon.id}`}>
-            <Text style={st.exactDescLabel}>EXACT DETAILS</Text>
-            <Text style={[st.exactDescText, scaledLine(12.5, textScale, 1.4)]} testID={`weapon-explainer-exact-desc-${weapon.id}`}>
-              {exactDescription}
-            </Text>
-          </View>
-          {!showGrowthClosed && growthBox}
-          {synergyChipsStrip}
-          <WeaponDemoClip weaponId={weapon.id} />
-          {guide.look && (
-            <View style={st.row}>
-              <View style={[st.mark, { borderColor: guide.look.color ?? INK }]}><Icon name={guide.look.icon ?? 'lorc/magnifying-glass'} size={16} color={guide.look.color ?? INK} /></View>
-              <Text style={rowTextStyle}><Text style={st.rowTitle}>Look for: </Text>{guide.look.text}</Text>
-            </View>
-          )}
-          {!!guide.tip && (
-            <View style={st.row}>
-              <View style={[st.mark, { borderColor: '#B45309' }]}><CraftIcon name="lightbulb" size={16} /></View>
-              <Text style={rowTextStyle}><Text style={st.rowTitle}>How to play it: </Text>{guide.tip}</Text>
-            </View>
-          )}
+          <WeaponDemoClip weaponId={weapon.id} hideCaption />
           {stats.length > 0 && (
-            <View style={st.numbers}>
+            <View style={st.numbers} testID={`weapon-explainer-stats-${weapon.id}`}>
               {stats.map(line => {
                 const upChange = upgradeChangeByKey?.get(line.key);
                 return (
@@ -979,6 +959,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               })}
             </View>
           )}
+          <View style={st.exactDescBox} testID={`weapon-explainer-exact-desc-box-${weapon.id}`}>
+            <Text style={st.exactDescLabel}>EXACT RULE</Text>
+            <Text style={[st.exactDescText, scaledLine(12.5, textScale, 1.4)]} testID={`weapon-explainer-exact-desc-${weapon.id}`}>
+              {exactDescription}
+            </Text>
+          </View>
+          {!showGrowthClosed && growthBox}
+          {synergyChipsStrip}
           <TouchableOpacity onPress={() => { setTaps(t => t + 1); band.audition(weapon.id); }} style={st.sound} hitSlop={HIT_SLOP_4} accessibilityRole="button" accessibilityLabel={`Hear ${weapon.name}`} testID={`weapon-explainer-sound-${weapon.id}`}>
             <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
             <CraftIcon name="speaker" size={18} />
