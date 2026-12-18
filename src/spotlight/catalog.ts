@@ -1,8 +1,11 @@
-/** Declarative Spotlight Coach Catalog — single source of truth for all 45 guided walkthroughs. */
+/** Declarative Spotlight Coach Catalog — single source of truth for all 50 guided walkthroughs. */
 import type { IconName } from '@/components/Icon';
 import type {
   Cutout, SpotlightCategory, SpotlightMode, SpotlightStepSpec, SpotlightTourId, SpotlightTourSpec,
 } from './types';
+
+/** Persisted in `save.seenCoachMarks` once the player manually equips or swaps a weapon onto their belt. */
+export const PLAYER_SWAPPED_BELT_COACH_KEY = 'belt:player_swapped_weapon' as const;
 
 const R10: Cutout = { shape: 'rounded', padding: 6, radius: 10 };
 const R12: Cutout = { shape: 'rounded', padding: 6, radius: 12 };
@@ -143,12 +146,20 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   adv('adv_camp_forced_hub', 99, 'Open Workshop in Camp', 'Guides players from the Camp hub directly into the Workshop tab.',
     step('workshop-tab', 'camp:tab-workshop', 'WORKSHOP', 'lorc/anvil', 'Tap Workshop to Upgrade!',
       'Spend Coins in the Workshop for permanent upgrades — refunds are 100% free anytime!', { mood: 'streak', interaction: 'tap-target', cutout: R14 })),
-  adv('adv_camp_forced_workshop', 99, 'Buy Your First Upgrade', 'Guides players to purchase Heavy Hitter or their first affordable Workshop upgrade.',
-    step('buy-first', 'workshop:first-buyable', 'POWER UP!', 'lorc/fist', 'Grab Your First Upgrade!',
-      'Tap to power up right now — every upgrade is permanent and 100% free to refund anytime!', { mood: 'streak', interaction: 'tap-target', cutout: R12 })),
+  adv('adv_camp_forced_workshop', 99, 'Buy Your First Upgrade', 'Guides players to grab Heavy Hitter (+2 damage) and highlights Tough Hide (+1 extra Max Heart) on their first Workshop visit.', [
+    step('buy-first', 'workshop:first-buyable', 'POWER UP!', 'lorc/fist', 'Grab Heavy Hitter First!',
+      'Adds +2 base damage on every match! Tap to power up — every upgrade is 100% free to refund anytime!', { mood: 'streak', interaction: 'tap-target', cutout: R12 }),
+    step('tough-hide', 'workshop:tough-hide', 'EXTRA HEART', 'lorc/shining-heart', 'Try Tough Hide for Safety!',
+      'Tough Hide gives +1 extra Max Heart in every fight — great if you want extra safety, and free to refund anytime!',
+      { mood: 'curious', interaction: 'pause', ctaLabel: 'Got it!', cutout: R12, optional: true }),
+  ]),
   adv('adv_level_preview', 84, 'Pre-Fight Briefing', 'Explains the pre-fight briefing card and how to view an interactive example.',
     step('preview-lesson', 'preview:lesson', 'WHAT’S NEW', 'lorc/open-book', 'Check What’s New First',
       'Tap the briefing card anytime to see an interactive example!', { mood: 'curious', cutout: R14, optional: true })),
+  adv('adv_preview_rainbow_swap', 96, 'Swap Your Weapon Belt for Prism-Wing Zyl', 'Encourages swapping Rainbow Charm onto your Weapon Belt before 1-6 Rainbow Hunt if you have not swapped weapons yet.',
+    step('rainbow-swap', 'preview:rainbow-swap', 'WEAPON BELT', 'lorc/rainbow-star', 'Try Swapping Your Weapon Belt!',
+      'Different foes reward different builds! Prism-Wing Zyl loves Rainbow matches — try swapping Rainbow Charm onto your belt!',
+      { mood: 'streak', interaction: 'tap-target', cutout: R12 })),
   adv('adv_camp_hub', 92, 'Welcome to Camp', 'Introduces the Workshop for spending Coins and the Armory for swapping Weapons.', [
     step('workshop-tab', 'camp:tab-workshop', 'WORKSHOP', 'lorc/anvil', 'Spend Your Coins Here!',
       'Spend your Coins in the Workshop for permanent upgrades — refunds are 100% free anytime!', { ctaLabel: 'Next', cutout: R14, optional: true }),
@@ -193,7 +204,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
       { mood: 'curious', cutout: R12, allowFloatingFallback: false })),
   adv('adv_workshop_upgrades', 95, 'Workshop & Weapon Tuning', 'Explains spending Coins on permanent Workshop upgrades, free refunds, and Weapon Tuning.', [
     step('coins', 'workshop:coins', 'WORKSHOP', 'lorc/crown-coin', 'Spend Your Coins Worry-Free!',
-      'Spend Coins here on permanent power-ups and extra Hearts — refunds are 100% free anytime!', { ctaLabel: 'Next', cutout: PILL }),
+      'Spend Coins on Heavy Hitter (+2 damage) or Tough Hide (+1 Max Heart) — refunds are 100% free anytime!', { ctaLabel: 'Next', cutout: PILL }),
     step('weapon-tuning', 'workshop:weapon-tuning', 'WEAPON TUNING', 'lorc/gear-hammer', 'Tune Your Favorite Weapons!',
       'Spend Coins here to upgrade stats on your favorite Weapons — bigger hits, better odds, or wider blasts!', { mood: 'curious', cutout: R14, optional: true }),
   ]),

@@ -34,7 +34,7 @@ import { getFighter } from '../data/fighters';
 import { challengeBonusRewardOf, clearRewardOf, unlockablesOf } from '../data/rewards';
 import { levelMaxStars } from '../data/levelChallenges';
 import { freshPaths, getFrontierLevel, getLockReason, isBiomeOpen, isLevelCleared, isLevelMastered, isMapAndCampUnlocked, levelStarsEarned, maxStars, openPaths, refundableCoins, totalStars } from '../progress';
-import { campTourCoachKeyFor, companionMapGreeting, getForcedCampTourStatus } from '../coach';
+import { campTourCoachKeyFor, companionMapGreeting, getForcedCampTourStatus, totalWorkshopSpend } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
 import { MapTiltShiftLens } from './MapTiltShiftLens';
 import { ActiveTransitRider, WorldTransitStation, getTransitSpecBetween, type TransitPos, type TransitSpec } from './WorldTransitDevice';
@@ -579,17 +579,23 @@ const AdventureMap: React.FC<Props> = ({
   const isShortLandscape = winH > 0 && winH < 500;
 
   const hasClearedAny = (save.clearedLevels?.length ?? 0) > 0 || stars > 0;
+  const hasWorkshopSpend = totalWorkshopSpend(save) > 0;
   const forcedCampTourStatus = useMemo(() => getForcedCampTourStatus(save), [save]);
   const forcedCampTourArmedRef = useRef(false);
   const onForcedCampTourShownRef = useRef(onForcedCampTourShown);
   onForcedCampTourShownRef.current = onForcedCampTourShown;
 
   useEffect(() => {
+    if (hasWorkshopSpend) forcedCampTourArmedRef.current = false;
+  }, [hasWorkshopSpend]);
+
+  useEffect(() => {
     if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || !hasClearedAny || walkingKey || !campUnlocked) return;
-    if (forcedCampTourStatus.shouldForce) {
+    if (!hasWorkshopSpend && forcedCampTourStatus.shouldForce) {
       const tourId = forcedCampTourStatus.reason === 'reforce' ? 'adv_camp_forced_reforce' : 'adv_camp_forced_map';
       const coachKey = campTourCoachKeyFor(saveRef.current);
       const t = setTimeout(() => {
+        if (totalWorkshopSpend(saveRef.current) > 0) return;
         const started = triggerTour(tourId, {
           allowReplay: true,
           speaker: fighter.name,
@@ -607,7 +613,7 @@ const AdventureMap: React.FC<Props> = ({
     if (seenSpotlightIds.includes('adv_map_intro')) return;
     const t = setTimeout(() => triggerTour('adv_map_intro', { speaker: fighter.name }), 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, hasClearedAny, walkingKey, campUnlocked, fighter.name, forcedCampTourStatus.shouldForce, forcedCampTourStatus.reason]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, hasClearedAny, walkingKey, campUnlocked, fighter.name, hasWorkshopSpend, forcedCampTourStatus.shouldForce, forcedCampTourStatus.reason]);
 
   const renderMapNode = (n: NodePos, isBranch: boolean) => {
     const lock = getLockReason(save, n.level);
@@ -879,10 +885,11 @@ const AdventureMap: React.FC<Props> = ({
               onPress={() => {
                 const activeId = spotlight?.session?.tour.id;
                 const viaForced =
-                  forcedCampTourArmedRef.current ||
-                  forcedCampTourStatus.shouldForce ||
-                  activeId === 'adv_camp_forced_map' ||
-                  activeId === 'adv_camp_forced_reforce';
+                  totalWorkshopSpend(saveRef.current) === 0 &&
+                  (forcedCampTourArmedRef.current ||
+                    forcedCampTourStatus.shouldForce ||
+                    activeId === 'adv_camp_forced_map' ||
+                    activeId === 'adv_camp_forced_reforce');
                 forcedCampTourArmedRef.current = false;
                 spotlight?.notifyTargetActivated('map:camp-btn');
                 if (viaForced && onOpenCampFromForcedTour) onOpenCampFromForcedTour();

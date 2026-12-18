@@ -44,7 +44,7 @@ import { commitAdventureFight, markReplayOpened, rateFight, stageAdventureFight,
 import { battleRecord, bestDpmOn, wasFought, type BattleRecord } from './history';
 import { randomSeed } from './engine/rng';
 import AdventureMap from './components/AdventureMap';
-import LevelPreview from './components/LevelPreview';
+import LevelPreview, { shouldShowRainbowSwapCoach } from './components/LevelPreview';
 import MechanicIntro from './components/MechanicIntro';
 import AdventureRun, { type RecordedDefeat } from './components/AdventureRun';
 import LevelResults from './components/LevelResults';
@@ -61,6 +61,7 @@ import type { CoopFightSnapshot } from '@/coop/protocol';
 import { useSocialProfile } from '@/social/profile';
 import { formatBattleShort } from './battleLabels';
 import { useSpotlightOptional } from '@/spotlight';
+import { PLAYER_SWAPPED_BELT_COACH_KEY } from '@/spotlight/catalog';
 import { submitSocialRun } from '@/social/client';
 import { LocalSocialOverlay, useLocalSocialFallback } from '@/social/components/LocalSocialOverlay';
 import { applyCopiedBuild } from '@/social/copyBuild';
@@ -685,7 +686,10 @@ const AdventureMode: React.FC<Props> = ({
     else if (nxt) {
       if (lvl.id === '1-1' && nxt.id === '1-2') { setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces))); startRun(nxt); }
       else {
-        const nextIsNew = !save.seenMechanics.includes(nxt.introduces) || (nxt.id === TOGGLE_CHALLENGES_DEBUT_LEVEL && !isLevelCleared(save, nxt.id));
+        const nextIsNew =
+          !save.seenMechanics.includes(nxt.introduces) ||
+          (nxt.id === TOGGLE_CHALLENGES_DEBUT_LEVEL && !isLevelCleared(save, nxt.id)) ||
+          shouldShowRainbowSwapCoach(nxt, saveRef.current);
         if (!nextIsNew && !nxt.isBoss) startRun(nxt); else setOverlay({ kind: 'preview', level: nxt });
       }
     }
@@ -779,7 +783,14 @@ const AdventureMode: React.FC<Props> = ({
         onPathsRevealed={ids => setSave(s => markPathsRevealed(s, ids))}
         onSelectLevel={l => { setWalkingKeyId(null); sfx('click'); setOverlay({ kind: 'preview', level: l }); if (coop.isCoop && coop.isHost && !l.rules.sandbox) coop.selectLevel(l.id, true); }}
         onOpenCamp={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'camp' }); }}
-        onOpenCampFromForcedTour={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'camp', forcedWorkshopTour: true }); }}
+        onOpenCampFromForcedTour={() => {
+          setWalkingKeyId(null);
+          sfx('confirm');
+          setScreen({
+            kind: 'camp',
+            ...(totalWorkshopSpend(saveRef.current) === 0 ? { forcedWorkshopTour: true } : {}),
+          });
+        }}
         onForcedCampTourShown={coachKey => setSave(s => markCoachMarkSeen(s, coachKey))}
         onOpenGuide={() => { setWalkingKeyId(null); sfx('confirm'); setScreen({ kind: 'guide' }); }}
         onOpenCoop={() => { setWalkingKeyId(null); setCoopModalOpen(true); }}
@@ -987,7 +998,15 @@ const AdventureMode: React.FC<Props> = ({
             setSave(s => ({ ...s, selectedFighter: f }));
             if (changed && previewLevel) maybePromptFighterTutorial(f, { kind: 'preview', levelId: previewLevel.id });
           }}
-          onSelectCharm={saveMutClick(toggleCharm)}
+          onSelectCharm={id => {
+            sfx('click');
+            setSave(s => {
+              const wasEquipped = equippedCharms(s).includes(id);
+              const next = toggleCharm(s, id);
+              if (next === s) return s;
+              return !wasEquipped ? markCoachMarkSeen(next, PLAYER_SWAPPED_BELT_COACH_KEY) : next;
+            });
+          }}
           onSelectEvolution={(weaponId, evoId) => setSave(s => equipWeaponEvolution(s, weaponId, evoId))}
           onEquipSwapLens={(lensId, weaponId) => setSave(s => equipSwapLens(s, lensId, weaponId))}
           onUnequipSwapLens={lensId => setSave(s => unequipSwapLens(s, lensId))}
@@ -995,7 +1014,14 @@ const AdventureMode: React.FC<Props> = ({
           onJumpToBounty={bountyId => { setPreviewExit('cut'); setScreen({ kind: 'camp', tab: 'bounties', returnLevelId: previewLevel?.id, highlightBountyId: bountyId }); }}
           onToggleChallenge={saveMutClick(toggleLevelChallenge)}
           onToggleTailwind={saveMutClick(setTailwindActive)}
-          onApplyLoadout={nextSave => setSave(nextSave)}
+          onApplyLoadout={nextSave => {
+            setSave(s => {
+              const prevCharms = equippedCharms(s);
+              const nextCharms = equippedCharms(nextSave);
+              const swappedIn = nextCharms.some(id => !prevCharms.includes(id));
+              return swappedIn ? markCoachMarkSeen(nextSave, PLAYER_SWAPPED_BELT_COACH_KEY) : nextSave;
+            });
+          }}
           onTestLoadout={previewLevel && !previewLevel.rules.sandbox && isLevelCleared(save, '1-4') ? () => {
             sfx('confirm'); setPreviewExit('cut');
             setScreen({ kind: 'run', levelId: '1-4D', seed: randomSeed(), sandboxReturn: { kind: 'preview', levelId: previewLevel.id } });
@@ -1030,8 +1056,17 @@ const AdventureMode: React.FC<Props> = ({
             finalExitLabel={unlockFinalExitLabel} navigatesOnDone={Boolean(rewardSession) && !rewardReturnsToResults}
             onClaimAll={rewardSession ? handleClaimAllUnlocks : undefined} onUseFighter={selectFighterAndQueueTutorial}
             onCoachMarkSeen={id => setSave(s => markCoachMarkSeen(s, id))}
-            onEquipCharm={id => setSave(s => equipCharm(s, id))}
-            onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
+            onEquipCharm={id => setSave(s => {
+              const next = equipCharm(s, id);
+              return next !== s ? markCoachMarkSeen(next, PLAYER_SWAPPED_BELT_COACH_KEY) : s;
+            })}
+            onSwapCharm={(replaceId, withId) => {
+              sfx('confirm');
+              setSave(s => {
+                const next = swapCharm(s, replaceId, withId);
+                return next !== s ? markCoachMarkSeen(next, PLAYER_SWAPPED_BELT_COACH_KEY) : s;
+              });
+            }}
             onEquipEvolution={(weaponId: string, evoId: string) => { sfx('confirm'); setSave(s => equipWeaponEvolution(s, weaponId, evoId)); }}
             onOpenArmory={() => { commitAdventureFight('unlock_armory'); setScreen({ kind: 'camp', tab: 'armory', returnLevelId: resolveUnlockReturnLevelId(rewardSession) }); }}
             onOpenFeature={feature => {

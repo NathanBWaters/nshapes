@@ -33,6 +33,7 @@ export type SpotlightTourId =
   | 'combat_score_modal' | 'combat_inactivity_bar' | 'combat_passives_hud'
   | 'adv_map_intro' | 'adv_camp_nudge' | 'adv_camp_forced_map' | 'adv_camp_forced_reforce'
   | 'adv_camp_forced_hub' | 'adv_camp_forced_workshop' | 'adv_level_preview'
+  | 'adv_preview_rainbow_swap'
   | 'adv_camp_hub' | 'adv_camp_fighters'
   | 'adv_bounty_board' | 'adv_armory_and_evolutions' | 'adv_armory_evolutions'
   | 'adv_swap_lenses_intro'

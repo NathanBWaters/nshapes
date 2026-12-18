@@ -47,7 +47,7 @@ import { DimensionLadderCard, type WaveDimensionSummary } from './DimensionLadde
 import { FighterPassivesList, HazardNotices, SynergySummaryChips, WeaponEvolutionChip } from './SharedCards';
 import { getCounterDebutBrief } from '../data/levelBriefs';
 import { BriefVisualCard, CounterDebutCard } from './BriefVisualCard';
-import { activeChallengeTogglesFor, charmSlots, completedChallengesFor, defeatedFinaleBossesOf, equipSwapLens, equipWeaponEvolution, equippedCharms, equippedEvolutionOf, equippedLensForWeapon, getLockReason, isLevelCleared, isMapAndCampUnlocked, levelStarsEarned, swapLensSlotsOf, toggleActiveBlueprint, unequipSwapLens, weaponBuilds } from '../progress';
+import { activeChallengeTogglesFor, charmSlots, completedChallengesFor, defeatedFinaleBossesOf, equipSwapLens, equipWeaponEvolution, equippedCharms, equippedEvolutionOf, equippedLensForWeapon, getLockReason, isLevelCleared, isMapAndCampUnlocked, levelStarsEarned, markCoachMarkSeen, swapLensSlotsOf, toggleActiveBlueprint, unequipSwapLens, weaponBuilds } from '../progress';
 import type { WeaponBuilds } from '../data/weaponStats';
 import {
   filterAndSortArmoryDetailed, isSynergyGroupActive, reorderCharmSlots,
@@ -67,12 +67,28 @@ import { BATTLE_BRIEFING_STYLES, BattleBriefingFooter, BattleBriefingHeader, Bat
 import { UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { PLAYER_SWAPPED_BELT_COACH_KEY } from '@/spotlight/catalog';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar, type ArmoryFilterTab } from './armory/SynergyFilterBar';
 import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag } from './armory/DeclarativeBeltReorder';
 import { adventureLeaderboardScope, type SocialAudience, type SocialLeaderboardEntry, type SocialMetric } from '@/social/protocol';
 import { AdventureCoopPreviewBar, type AdventureCoopPreviewBarProps } from './AdventureCoopPreviewBar';
+
+export { PLAYER_SWAPPED_BELT_COACH_KEY };
+
+/** True when opening 1-6 Rainbow Hunt should coach the player to swap Rainbow Charm onto their belt. */
+export const shouldShowRainbowSwapCoach = (
+  level: Pick<LevelDef, 'id' | 'rules'>,
+  save: AdventureSave
+): boolean => {
+  if (level.id !== '1-6' || level.rules.sandbox) return false;
+  if (isLevelCleared(save, level.id)) return false;
+  if (!save.armory.includes('rainbow-charm')) return false;
+  if (equippedCharms(save).includes('rainbow-charm')) return false;
+  if (save.seenCoachMarks.includes(PLAYER_SWAPPED_BELT_COACH_KEY)) return false;
+  return true;
+};
 
 type PreviewTab = 'briefing' | 'enemy' | 'objectives' | 'loadout';
 
@@ -883,25 +899,36 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const seenIds = spotlight?.persisted.seenIds;
   const spotlightActive = Boolean(spotlight?.isActive);
   useEffect(() => { if (closing) dismissTransient?.(); }, [closing, dismissTransient]);
-  useEffect(() => {
-    if (!triggerTour || !seenIds || spotlightActive || closing || lock || practice || totalEarnedStars < 1) return;
-    const tourId = !deferCharmLesson && !seenIds.includes('adv_level_preview') ? 'adv_level_preview' : null;
-    if (!tourId) return;
-    const t = setTimeout(() => triggerTour(tourId, { speaker: save.selectedFighter }), 360);
-    return () => clearTimeout(t);
-  }, [triggerTour, seenIds, spotlightActive, closing, lock, practice, totalEarnedStars, deferCharmLesson, save.selectedFighter]);
 
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
   const hasEnemyTab = !practice;
   const hasObjectivesTab = !practice;
   const hasLoadoutTab = gearOn && (save.armory.length > 0 || save.unlockedFighters.length > 1 || swapsOn);
+  const show16RainbowSwapCoach = !lock && gearOn && hasLoadoutTab && shouldShowRainbowSwapCoach(level, save);
   const effectiveTab: PreviewTab =
     activeTab === 'loadout' && !hasLoadoutTab ? 'briefing'
     : activeTab === 'enemy' && !hasEnemyTab ? 'briefing'
     : activeTab === 'objectives' && !hasObjectivesTab ? 'briefing'
     : activeTab;
   const hasTabs = hasEnemyTab || hasObjectivesTab || hasLoadoutTab;
+
+  useEffect(() => {
+    if (!triggerTour || !seenIds || spotlightActive || closing || lock || practice) return;
+    if (
+      show16RainbowSwapCoach &&
+      (effectiveTab === 'briefing' || effectiveTab === 'loadout') &&
+      !seenIds.includes('adv_preview_rainbow_swap')
+    ) {
+      const t = setTimeout(() => triggerTour('adv_preview_rainbow_swap', { speaker: save.selectedFighter }), 340);
+      return () => clearTimeout(t);
+    }
+    if (totalEarnedStars < 1) return;
+    const tourId = !deferCharmLesson && !seenIds.includes('adv_level_preview') ? 'adv_level_preview' : null;
+    if (!tourId) return;
+    const t = setTimeout(() => triggerTour(tourId, { speaker: save.selectedFighter }), 360);
+    return () => clearTimeout(t);
+  }, [triggerTour, seenIds, spotlightActive, closing, lock, practice, show16RainbowSwapCoach, effectiveTab, totalEarnedStars, deferCharmLesson, save.selectedFighter]);
 
   useEffect(() => {
     if (!triggerTour || !seenIds || spotlightActive || closing || lock) return;
@@ -1026,8 +1053,36 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     auditionWeapon(newWeaponId);
     const nextCharms = [...charms];
     nextCharms[slotIdx] = newWeaponId;
-    applySaveFallback({ ...save, charms: nextCharms });
+    applySaveFallback(markCoachMarkSeen({ ...save, charms: nextCharms }, PLAYER_SWAPPED_BELT_COACH_KEY));
     setFocusCharm(newWeaponId); setSelectedSlot(slotIdx);
+  });
+  const rainbowSwapSlotIdx = charms.length < slots ? charms.length : Math.max(0, slots - 1);
+  const rainbowReplacedWeapon = useMemo(
+    () => (charms.length >= slots && charms[rainbowSwapSlotIdx] ? getArmoryWeapon(charms[rainbowSwapSlotIdx], builds) ?? null : null),
+    [charms, slots, rainbowSwapSlotIdx, builds]
+  );
+  const handleEquipRainbowCharm = useStableCallback(() => {
+    if (!save.armory.includes('rainbow-charm') || charms.includes('rainbow-charm')) return;
+    auditionWeapon('rainbow-charm');
+    sfx('confirm');
+    const nextCharms =
+      charms.length < slots
+        ? [...charms, 'rainbow-charm']
+        : charms.map((id, idx) => (idx === rainbowSwapSlotIdx ? 'rainbow-charm' : id));
+    applySaveFallback(markCoachMarkSeen({ ...save, charms: nextCharms }, PLAYER_SWAPPED_BELT_COACH_KEY));
+    spotlight?.notifyTargetActivated('preview:rainbow-swap');
+    spotlight?.markSeen('adv_preview_rainbow_swap');
+    setFocusCharm('rainbow-charm');
+    setSelectedSlot(rainbowSwapSlotIdx);
+    setActiveTab('loadout');
+  });
+  const handleOpenBeltForRainbow = useStableCallback(() => {
+    sfx('click');
+    spotlight?.notifyTargetActivated('preview:rainbow-swap');
+    spotlight?.markSeen('adv_preview_rainbow_swap');
+    setFocusCharm('rainbow-charm');
+    setSelectedSlot(null);
+    setActiveTab('loadout');
   });
   const handleCarouselPress = useStableCallback((id: string) => {
     const now = Date.now();
@@ -1371,6 +1426,50 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               attributes={effectiveAttributes}
             />
 
+            {/* Pre-1-6 Rainbow Charm Weapon Belt swap coach (skipped once player swaps on their own) */}
+            {show16RainbowSwapCoach && (
+              <SpotlightTarget id="preview:rainbow-swap" scrollRef={previewScrollRef}>
+                <View testID="preview-rainbow-swap-coach" style={st.rainbowCoachCard}>
+                  <View style={st.rainbowCoachTop}>
+                    <View style={st.rainbowCoachIconWrap}>
+                      <WeaponArtIcon weaponId="rainbow-charm" fallbackIcon="lorc/rainbow-star" size={38} />
+                    </View>
+                    <View style={st.swapNudgeBody}>
+                      <Text style={[st.rainbowCoachEyebrow, { fontSize: scaleText(11, textScale) }]}>WEAPON BELT TIP</Text>
+                      <Text style={[st.swapNudgeText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>
+                        Prism-Wing Zyl loves Rainbow matches — try swapping Rainbow Charm onto your belt!
+                      </Text>
+                      <Text style={[st.rainbowCoachSub, { fontSize: scaleText(11, textScale) }]}>
+                        {rainbowReplacedWeapon
+                          ? `Swaps into Slot ${rainbowSwapSlotIdx + 1} (${rainbowReplacedWeapon.name}) — free to swap back anytime.`
+                          : 'Fits right into your open Weapon Belt slot!'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={st.rainbowCoachActions}>
+                    <StitchedButton
+                      testID="preview-equip-rainbow-charm"
+                      variant="gold"
+                      size="sm"
+                      label="Equip Rainbow Charm"
+                      accessibilityLabel={rainbowReplacedWeapon ? `Equip Rainbow Charm replacing ${rainbowReplacedWeapon.name}` : 'Equip Rainbow Charm'}
+                      onPress={handleEquipRainbowCharm}
+                    />
+                    <TouchableOpacity
+                      testID="preview-open-belt-rainbow"
+                      onPress={handleOpenBeltForRainbow}
+                      activeOpacity={0.82}
+                      accessibilityRole="button"
+                      accessibilityLabel="Open Weapon Belt to choose a slot"
+                      style={st.rainbowCoachSecondaryBtn}
+                    >
+                      <Text style={[st.rainbowCoachSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Open Belt ›</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </SpotlightTarget>
+            )}
+
             {/* Warm World 3-2 companion nudge when starter Cadence Lens is owned & not yet socketed */}
             {show32SwapNudge && (
               <TouchableOpacity
@@ -1665,6 +1764,38 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {save.armory.length > 0 && (
               <>
+                {show16RainbowSwapCoach && (
+                  <SpotlightTarget id="preview:rainbow-swap" scrollRef={previewScrollRef}>
+                    <View testID="preview-rainbow-swap-coach" style={st.rainbowCoachCard}>
+                      <View style={st.rainbowCoachTop}>
+                        <View style={st.rainbowCoachIconWrap}>
+                          <WeaponArtIcon weaponId="rainbow-charm" fallbackIcon="lorc/rainbow-star" size={38} />
+                        </View>
+                        <View style={st.swapNudgeBody}>
+                          <Text style={[st.rainbowCoachEyebrow, { fontSize: scaleText(11, textScale) }]}>WEAPON BELT TIP</Text>
+                          <Text style={[st.swapNudgeText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>
+                            Prism-Wing Zyl loves Rainbow matches — try swapping Rainbow Charm onto your belt!
+                          </Text>
+                          <Text style={[st.rainbowCoachSub, { fontSize: scaleText(11, textScale) }]}>
+                            {rainbowReplacedWeapon
+                              ? `Swaps into Slot ${rainbowSwapSlotIdx + 1} (${rainbowReplacedWeapon.name}) — free to swap back anytime.`
+                              : 'Fits right into your open Weapon Belt slot!'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={st.rainbowCoachActions}>
+                        <StitchedButton
+                          testID="preview-equip-rainbow-charm"
+                          variant="gold"
+                          size="sm"
+                          label="Equip Rainbow Charm"
+                          accessibilityLabel={rainbowReplacedWeapon ? `Equip Rainbow Charm replacing ${rainbowReplacedWeapon.name}` : 'Equip Rainbow Charm'}
+                          onPress={handleEquipRainbowCharm}
+                        />
+                      </View>
+                    </View>
+                  </SpotlightTarget>
+                )}
                 <LoadoutBeltSection
                   charms={charms} slots={slots} activeSlotCap={compactBeltCap} beltSlots={beltSlots} builds={builds} evolutionsOn={evolutionsOn}
                   equippedEvoByWeapon={equippedEvoByWeapon} singleFocusedId={singleFocusedId} selectedSlot={selectedSlot}
@@ -1995,6 +2126,45 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   swapNudgeCtaText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
+  rainbowCoachCard: {
+    gap: 8,
+    backgroundColor: '#FFF9E6',
+    borderRadius: 12,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    minWidth: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  rainbowCoachTop: { flexDirection: 'row', alignItems: 'center', gap: 9, minWidth: 0 },
+  rainbowCoachIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.5,
+    borderColor: '#D6B668',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rainbowCoachEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: '#8A5B0A' },
+  rainbowCoachSub: { fontFamily: BODY_FONT, fontSize: 11, lineHeight: 15, fontWeight: '700', color: PAPER.inkMuted, flexShrink: 1 },
+  rainbowCoachActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  rainbowCoachSecondaryBtn: {
+    backgroundColor: PAPER.cream,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  rainbowCoachSecondaryText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
   carouselMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   carouselCount: { fontSize: 11, fontWeight: '800', color: PAPER.ink, backgroundColor: PAPER.creamDeep, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   carouselHint: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, flexShrink: 1 },

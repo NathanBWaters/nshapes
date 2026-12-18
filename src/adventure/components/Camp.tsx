@@ -27,6 +27,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+import { PLAYER_SWAPPED_BELT_COACH_KEY } from '@/spotlight/catalog';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import type { CharacterName, Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -49,7 +50,7 @@ import { BASE_RULES } from '../data/rules';
 import { getUpgrade } from '../data/upgrades';
 import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines, wholeStatTuningBonus } from '../data/weaponStats';
-import { CAMP_TOUR_MIN_COINS } from '../coach';
+import { CAMP_TOUR_MIN_COINS, totalWorkshopSpend } from '../coach';
 import { summarize, type BattleRecord } from '../history';
 import { beltSynergyAttrSetWithOrder, resolveAdventureWeaponSwaps, summarizeBeltSynergiesWithOrder } from '../loadout';
 import {
@@ -62,7 +63,7 @@ import {
 } from '../loadoutPresets';
 import {
   buyTuning, buyUpgrade, canBuyUpgrade, canTune, charmSlots, equipCharm, equipSwapLens, equipWeaponEvolution,
-  equippedCharms, equippedEvolutionOf, equippedLensForWeapon, getUnlockedUpgrades, refundAllCamp, refundTuning,
+  equippedCharms, equippedEvolutionOf, equippedLensForWeapon, getUnlockedUpgrades, markCoachMarkSeen, refundAllCamp, refundTuning,
   refundUpgrade, refundableCoins, swapCharm, swapLensSlotsOf, toggleActiveBlueprint, toggleCharm, totalStars, tuningCost, tuningSpent,
   unequipSwapLens, unlockedEvolutionsForWeapon, upgradeCost, upgradeSpentCoins, upgradeTier, weaponBuild,
   weaponBuilds, weaponLevel, weaponLevelsInWorld,
@@ -93,6 +94,7 @@ const NO_BATTLES: readonly BattleRecord[] = [];
 const LOADOUT_UPGRADES = ['charm_belt', 'evolution_lab'];
 const DOUBLE_TAP_MS = 400;
 
+export { PLAYER_SWAPPED_BELT_COACH_KEY };
 export type CampTab = 'fighters' | 'armory' | 'workshop' | 'bounties' | 'history';
 
 const SECTIONS: { id: CampTab; title: string; icon: IconName; craftIcon: CraftIconName }[] = [
@@ -321,10 +323,14 @@ const Camp: React.FC<Props> = ({
   }, [showEvolutionTriggers]);
 
   const totalRefundable = refundableCoins(save);
+  const workshopSpend = totalWorkshopSpend(save);
+  const hasWorkshopSpend = workshopSpend > 0;
+  const forcedHubTriggeredRef = useRef(false);
+  const forcedWorkshopTriggeredRef = useRef(false);
   const isForcedWorkshopPending =
     Boolean(forcedWorkshopTour) &&
     Boolean(save.workshopUnlocked) &&
-    totalRefundable === 0 &&
+    !hasWorkshopSpend &&
     save.coins >= CAMP_TOUR_MIN_COINS;
 
   useEffect(() => {
@@ -334,16 +340,45 @@ const Camp: React.FC<Props> = ({
       const opts = { speaker: save.selectedFighter };
       if (isForcedWorkshopPending) {
         if (tab === null) {
-          triggerTour('adv_camp_forced_hub', { ...opts, allowReplay: true });
+          if (!forcedHubTriggeredRef.current && triggerTour('adv_camp_forced_hub', { ...opts, allowReplay: true })) {
+            forcedHubTriggeredRef.current = true;
+            spotlightRef.current?.markSeen('adv_camp_hub');
+          }
           return;
         }
         if (tab === 'workshop') {
-          triggerTour('adv_camp_forced_workshop', { ...opts, allowReplay: true });
+          const firstIsHeavy = canBuyUpgrade(saveRef.current, 'heavy_hitter');
+          if (
+            !forcedWorkshopTriggeredRef.current &&
+            triggerTour('adv_camp_forced_workshop', {
+              ...opts,
+              allowReplay: true,
+              ...(!firstIsHeavy
+                ? {
+                    titleOverride: 'Grab Your First Upgrade!',
+                    bodyOverride: 'Tap to power up right now — every upgrade is permanent and 100% free to refund anytime!',
+                  }
+                : null),
+            })
+          ) {
+            forcedWorkshopTriggeredRef.current = true;
+            spotlightRef.current?.markSeen('adv_workshop_upgrades');
+            spotlightRef.current?.markSeen('adv_camp_hub');
+          }
           return;
         }
       }
+      const hasSeenForcedWorkshop = Boolean(
+        seenSpotlightIds?.includes('adv_camp_forced_workshop') || forcedWorkshopTriggeredRef.current
+      );
+      const hasSeenForcedHub = Boolean(
+        seenSpotlightIds?.includes('adv_camp_forced_hub') || forcedHubTriggeredRef.current || hasSeenForcedWorkshop
+      );
       if (tab === null) {
-        if (!(save.workshopUnlocked && triggerTour('adv_camp_hub', opts)) && save.unlockedFighters.length > 1) triggerTour('adv_camp_fighters', opts);
+        const shouldShowCampHub = save.workshopUnlocked && !hasWorkshopSpend && !hasSeenForcedHub;
+        if (!(shouldShowCampHub && triggerTour('adv_camp_hub', opts)) && save.unlockedFighters.length > 1) {
+          triggerTour('adv_camp_fighters', opts);
+        }
       } else if (tab === 'armory' && save.armory.length > 0) {
         if (
           save.swapsUnlocked &&
@@ -358,10 +393,12 @@ const Camp: React.FC<Props> = ({
               : false;
           if (!showedFilterTour && focusedWeaponHasUnlockedEvo) triggerTour('adv_armory_evolutions', opts);
         }
-      } else if (tab === 'workshop' && save.workshopUnlocked) triggerTour('adv_workshop_upgrades', opts);
+      } else if (tab === 'workshop' && save.workshopUnlocked && !hasWorkshopSpend && !hasSeenForcedWorkshop) {
+        triggerTour('adv_workshop_upgrades', opts);
+      }
     }, 320);
     return () => clearTimeout(t);
-  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, save.swapsUnlocked, unlockedLensCount, seenSpotlightIds, focusedWeaponHasUnlockedEvo, isForcedWorkshopPending]);
+  }, [triggerTour, tab, armoryTray, showEvolutionTriggers, save.selectedFighter, save.armory.length, save.workshopUnlocked, save.unlockedFighters.length, save.swapsUnlocked, unlockedLensCount, seenSpotlightIds, focusedWeaponHasUnlockedEvo, isForcedWorkshopPending, hasWorkshopSpend]);
 
   const slotsShakeX = useSharedValue(0);
   useEffect(() => {
@@ -583,7 +620,8 @@ const Camp: React.FC<Props> = ({
     if (!equipped && curCharms.length >= slotsRef.current) { sfx('back'); setSlotsFullNote('charms'); setSlotsFullSeq(n => n + 1); return; }
     if (!equipped) previewWeaponAudio(weaponId, curSave); else sfx('back');
     setSlotsFullNote(null); setSelectedSlot(null); setAutoUndo(null);
-    onChangeRef.current(toggleCharm(curSave, weaponId));
+    const nextSave = toggleCharm(curSave, weaponId);
+    onChangeRef.current(!equipped && nextSave !== curSave ? markCoachMarkSeen(nextSave, PLAYER_SWAPPED_BELT_COACH_KEY) : nextSave);
   }, []);
 
   const handleSwapIntoSlot = (slotIdx: number, newWeaponId: string) => {
@@ -593,7 +631,7 @@ const Camp: React.FC<Props> = ({
     const nextCharms = [...charms];
     nextCharms[slotIdx] = newWeaponId;
     setSlotsFullNote(null); setSelectedSlot(slotIdx); setArmoryFocus(newWeaponId); setAutoUndo(null);
-    onChange({ ...save, charms: nextCharms });
+    onChange(markCoachMarkSeen({ ...save, charms: nextCharms }, PLAYER_SWAPPED_BELT_COACH_KEY));
   };
   const handleNudgeSlot = useCallback((from: number, to: number) => {
     if (to < 0 || to >= charms.length || from === to) return;
@@ -608,7 +646,9 @@ const Camp: React.FC<Props> = ({
     const result = autoBuildLoadout(save, returnLevel);
     sfx('confirm');
     setAutoUndo({ prevCharms: [...charms], prevEquippedEvolutions: { ...(save.equippedEvolutions ?? {}) }, summary: result.summary });
-    setSelectedSlot(null); refreshSortOrder(result.save.charms); onChange(result.save);
+    setSelectedSlot(null); refreshSortOrder(result.save.charms);
+    const swappedIn = result.save.charms.some(id => !charms.includes(id));
+    onChange(swappedIn ? markCoachMarkSeen(result.save, PLAYER_SWAPPED_BELT_COACH_KEY) : result.save);
   };
   const handleSavePreset = (slot: 0 | 1 | 2) => {
     sfx('confirm');
@@ -620,7 +660,10 @@ const Camp: React.FC<Props> = ({
     if (!p) { handleSavePreset(slot); return; }
     sfx('confirm'); setAutoUndo(null);
     const nextSave = applyLoadoutPreset(save, p);
-    refreshSortOrder(nextSave.charms); onChange(nextSave); setPresetNotice(`Loaded "${p.name}"`); setSelectedSlot(null);
+    const swappedIn = nextSave.charms.some(id => !charms.includes(id));
+    refreshSortOrder(nextSave.charms);
+    onChange(swappedIn ? markCoachMarkSeen(nextSave, PLAYER_SWAPPED_BELT_COACH_KEY) : nextSave);
+    setPresetNotice(`Loaded "${p.name}"`); setSelectedSlot(null);
   };
 
   const totalWorkshopCards = orderedUpgrades.length + save.armory.length;
@@ -633,6 +676,13 @@ const Camp: React.FC<Props> = ({
   );
   const firstArmoryWeaponId = useMemo(() => (filteredArmory.find(w => unlockedEvolutionsForWeapon(save, w.id).length > 0) ?? filteredArmory[0])?.id ?? null, [filteredArmory, save]);
 
+  const markWorkshopTutorialsSeen = useCallback(() => {
+    spotlightRef.current?.markSeen('adv_workshop_upgrades');
+    spotlightRef.current?.markSeen('adv_camp_hub');
+    spotlightRef.current?.markSeen('adv_camp_forced_hub');
+    spotlightRef.current?.markSeen('adv_camp_forced_workshop');
+  }, []);
+
   const handleBuyUpgrade = useCallback((upgradeId: UpgradeDef['id'], isFirst: boolean) => {
     const prevSave = saveRef.current;
     const prevTier = upgradeTier(prevSave, upgradeId);
@@ -640,13 +690,20 @@ const Camp: React.FC<Props> = ({
     sfx('unlock');
     if (typeof band?.cue === 'function') band.cue('star', { amount: 2 });
     void triggerHaptic?.('medium');
-    if (isFirst) spotlightRef.current?.notifyTargetActivated('workshop:first-buyable');
+    if (nextSave !== prevSave) markWorkshopTutorialsSeen();
+    if (isFirst) {
+      if (upgradeId === 'tough_hide' && spotlightRef.current?.session?.tour.id === 'adv_camp_forced_workshop') {
+        spotlightRef.current?.dismissTransient('adv_camp_forced_workshop');
+      } else {
+        spotlightRef.current?.notifyTargetActivated('workshop:first-buyable');
+      }
+    }
     if (nextSave !== prevSave) {
       const def = getUpgrade(upgradeId);
       showPowerUpBanner(formatWorkshopPowerUpBanner(def, prevTier, prevTier + 1));
     }
     onChangeRef.current(nextSave);
-  }, [showPowerUpBanner]);
+  }, [markWorkshopTutorialsSeen, showPowerUpBanner]);
   const handleRefundUpgrade = useCallback((upgradeId: UpgradeDef['id']) => {
     sfx('coin');
     void selectionHaptic?.();
@@ -830,8 +887,14 @@ const Camp: React.FC<Props> = ({
               onClose={() => { setHighlightBountyId(null); open(null); }}
               backLabel="Back to camp"
               highlightBountyId={highlightBountyId ?? undefined}
-              onEquipWeapon={(wId: string) => onChange(equipCharm(save, wId))}
-              onSwapWeapon={(replaceId: string, withId: string) => onChange(swapCharm(save, replaceId, withId))}
+              onEquipWeapon={(wId: string) => {
+                const next = equipCharm(save, wId);
+                onChange(next !== save ? markCoachMarkSeen(next, PLAYER_SWAPPED_BELT_COACH_KEY) : next);
+              }}
+              onSwapWeapon={(replaceId: string, withId: string) => {
+                const next = swapCharm(save, replaceId, withId);
+                onChange(next !== save ? markCoachMarkSeen(next, PLAYER_SWAPPED_BELT_COACH_KEY) : next);
+              }}
               onJumpToArmory={(wId?: string) => { setHighlightBountyId(null); if (wId) setArmoryFocus(wId); open('armory'); }}
             />
           </View>
@@ -976,7 +1039,13 @@ const Camp: React.FC<Props> = ({
                 {totalRefundable === 0 && <Text style={st.workshopRefundCaption}>100% coin refunds anytime</Text>}
                 <View style={st.sectionHeadRow}><PaperRibbon tone="gold" size="xs" notches="right" stitched label="UPGRADES" /><Text style={st.sectionMeta}>{slots}/6 slots</Text></View>
                 {orderedUpgrades.length === 0 ? <Text style={st.blurb}>Play further in the campaign to unlock upgrades.</Text> : orderedUpgrades.map((u, idx) => (
-                  <CampUpgradeCard key={u.id} upgrade={u} tier={upgradeTier(save, u.id)} cost={upgradeCost(save, u.id)} spent={upgradeSpentCoins(save, u.id)} canBuy={canBuyUpgrade(save, u.id)} isSpotlightFirstBuy={u.id === firstBuyableUpgradeId} delayMs={staggerDelay(idx, Math.max(1, totalWorkshopCards), STAGGER.card)} reducedMotion={reducedMotion} scrollRef={campScrollRef} onBuy={handleBuyUpgrade} onRefund={handleRefundUpgrade} />
+                  <CampUpgradeCard
+                    key={u.id} upgrade={u} tier={upgradeTier(save, u.id)} cost={upgradeCost(save, u.id)} spent={upgradeSpentCoins(save, u.id)}
+                    canBuy={canBuyUpgrade(save, u.id)} isSpotlightFirstBuy={u.id === firstBuyableUpgradeId}
+                    isSpotlightToughHide={u.id === 'tough_hide' && upgradeTier(save, u.id) === 0 && !(u.id === firstBuyableUpgradeId && !hasWorkshopSpend)}
+                    delayMs={staggerDelay(idx, Math.max(1, totalWorkshopCards), STAGGER.card)} reducedMotion={reducedMotion}
+                    scrollRef={campScrollRef} onBuy={handleBuyUpgrade} onRefund={handleRefundUpgrade}
+                  />
                 ))}
                 <View style={st.sectionHeadRow}><PaperRibbon tone="cream" size="xs" notches="right" stitched label="WEAPON TUNING" />{save.armory.length > 0 && <Text style={st.sectionMeta}>{save.armory.length} weapons</Text>}</View>
                 {save.armory.length === 0 ? <Text style={st.blurb}>Unlock weapons in your Armory to tune them here.</Text> : armoryWeapons(save).map((base, idx) => {
@@ -1053,6 +1122,7 @@ const Camp: React.FC<Props> = ({
                                           if (typeof band?.cue === 'function') band.cue('star', { amount: 2 });
                                           void triggerHaptic?.('medium');
                                           if (nextSave !== save) {
+                                            markWorkshopTutorialsSeen();
                                             const afterVal = line.whole && nextWholeVal !== null
                                               ? nextWholeVal
                                               : Math.round(line.levelled * TUNING_MULTIPLIERS[nextTier] * 100) / 100;
@@ -1564,39 +1634,46 @@ const CampAwningLanterns: React.FC<{ active: boolean }> = ({ active }) => {
 
 const CampUpgradeCard: React.FC<{
   upgrade: UpgradeDef; tier: number; cost: number | null; spent: number; canBuy: boolean;
-  isSpotlightFirstBuy: boolean; delayMs: number; reducedMotion: boolean; scrollRef: React.RefObject<ScrollView | null>;
+  isSpotlightFirstBuy: boolean; isSpotlightToughHide: boolean; delayMs: number; reducedMotion: boolean; scrollRef: React.RefObject<ScrollView | null>;
   onBuy: (upgradeId: UpgradeDef['id'], isFirst: boolean) => void; onRefund: (upgradeId: UpgradeDef['id']) => void;
-}> = memo(function CampUpgradeCard({ upgrade: u, tier, cost, spent, canBuy, isSpotlightFirstBuy, delayMs, reducedMotion, scrollRef, onBuy, onRefund }) {
+}> = memo(function CampUpgradeCard({ upgrade: u, tier, cost, spent, canBuy, isSpotlightFirstBuy, isSpotlightToughHide, delayMs, reducedMotion, scrollRef, onBuy, onRefund }) {
   const textScale = useTextScale();
-  return (
-    <PopIn delay={delayMs}>
-      <PaperSurface tone="cream" stitched stitchInset={4} elevation="sm" radius={13} borderWidth={1.75} borderColor={PAPER.kraftRim} style={st.cardLedge} contentStyle={st.upgrade}>
-        <View testID={`camp-upgrade-${u.id}`} style={[ROW, { gap: 10, flex: 1 }]}>
-          <View style={st.upgradeIconBox}><Icon name={u.icon} size={32} color={INK} noShadow /></View>
-          <View style={[FLEX_MIN, { gap: 2 }]}>
-            <Text style={[st.fighterName, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
-            <Text style={[st.fighterBlurb, { fontSize: scaleText(12, textScale) }]}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
-            {tier > 0 && cost !== null && <Text style={[st.nextTier, { fontSize: scaleText(11, textScale) }]}>Next: {u.description(tier + 1)}</Text>}
-            <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
-              {u.costs.map((_, i) => <AnimatedPip key={i} filled={i < tier} style={st.tierPip} reduced={reducedMotion} />)}
-            </View>
-          </View>
-          <View style={{ alignItems: 'flex-end', gap: 5 }}>
-            {cost !== null ? (
-              <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={scrollRef}>
-                <StitchedButton size="sm" variant="gold" testID={`camp-buy-upgrade-${u.id}`} accessibilityLabel={`${formatCoins(cost)} coins`} disabled={!canBuy} onPress={() => onBuy(u.id, isSpotlightFirstBuy)}>
-                  <CoinIcon size={15} /><Text numberOfLines={1} style={[st.buyCoinBtnText, { fontSize: scaleText(12.5, textScale) }]}>{formatCoins(cost)}</Text>
-                </StitchedButton>
-              </SpotlightTarget>
-            ) : <View style={st.maxedBadge}><Text style={st.maxed}>MAX</Text></View>}
-            {spent > 0 && (
-              <TouchableOpacity testID={`camp-refund-upgrade-${u.id}`} onPress={() => onRefund(u.id)} style={st.refundChip} activeOpacity={0.85}>
-                <Icon name="lorc/recycle" size={12} color={INK} /><CoinIcon size={12} /><Text style={[st.refundChipText, { fontSize: scaleText(11, textScale) }]}>+{formatCoins(spent)}</Text>
-              </TouchableOpacity>
-            )}
+  const cardBody = (
+    <PaperSurface tone="cream" stitched stitchInset={4} elevation="sm" radius={13} borderWidth={1.75} borderColor={PAPER.kraftRim} style={st.cardLedge} contentStyle={st.upgrade}>
+      <View testID={`camp-upgrade-${u.id}`} style={[ROW, { gap: 10, flex: 1 }]}>
+        <View style={st.upgradeIconBox}><Icon name={u.icon} size={32} color={INK} noShadow /></View>
+        <View style={[FLEX_MIN, { gap: 2 }]}>
+          <Text style={[st.fighterName, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
+          <Text style={[st.fighterBlurb, { fontSize: scaleText(12, textScale) }]}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
+          {tier > 0 && cost !== null && <Text style={[st.nextTier, { fontSize: scaleText(11, textScale) }]}>Next: {u.description(tier + 1)}</Text>}
+          <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
+            {u.costs.map((_, i) => <AnimatedPip key={i} filled={i < tier} style={st.tierPip} reduced={reducedMotion} />)}
           </View>
         </View>
-      </PaperSurface>
+        <View style={{ alignItems: 'flex-end', gap: 5 }}>
+          {cost !== null ? (
+            <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={scrollRef}>
+              <StitchedButton size="sm" variant="gold" testID={`camp-buy-upgrade-${u.id}`} accessibilityLabel={`${formatCoins(cost)} coins`} disabled={!canBuy} onPress={() => onBuy(u.id, isSpotlightFirstBuy)}>
+                <CoinIcon size={15} /><Text numberOfLines={1} style={[st.buyCoinBtnText, { fontSize: scaleText(12.5, textScale) }]}>{formatCoins(cost)}</Text>
+              </StitchedButton>
+            </SpotlightTarget>
+          ) : <View style={st.maxedBadge}><Text style={st.maxed}>MAX</Text></View>}
+          {spent > 0 && (
+            <TouchableOpacity testID={`camp-refund-upgrade-${u.id}`} onPress={() => onRefund(u.id)} style={st.refundChip} activeOpacity={0.85}>
+              <Icon name="lorc/recycle" size={12} color={INK} /><CoinIcon size={12} /><Text style={[st.refundChipText, { fontSize: scaleText(11, textScale) }]}>+{formatCoins(spent)}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    </PaperSurface>
+  );
+  return (
+    <PopIn delay={delayMs}>
+      {u.id === 'tough_hide' ? (
+        <SpotlightTarget id="workshop:tough-hide" enabled={isSpotlightToughHide} scrollRef={scrollRef}>
+          {cardBody}
+        </SpotlightTarget>
+      ) : cardBody}
     </PopIn>
   );
 });

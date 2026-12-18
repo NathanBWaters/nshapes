@@ -111,7 +111,8 @@ describe('Spotlight Coach System', () => {
           if (step.badge) expect(step.badge.length).toBeLessThanOrEqual(tour.steps.length > 1 ? 13 : 15);
           if (step.icon) expect(VALID_ICONS.has(step.icon)).toBe(true);
           const copy = `${step.badge ?? ''} ${step.title} ${step.body}`;
-          expect(copy).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning)\b/i);
+          const copyWithoutWeaponNames = copy.replace(/\bRainbow Charm\b/g, '');
+          expect(copyWithoutWeaponNames).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning|Pink)\b/i);
           expect(copy).not.toMatch(/\bSets?\b/);
           expect(copy).not.toContain('×2.5');
           expect(copy).not.toContain('green Synergy');
@@ -119,8 +120,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 49 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Swap Lenses, Forced Camp/Workshop, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(49);
+    it('covers all 50 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Swap Lenses, Forced Camp/Workshop, Pre-1-6 Belt Swap, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(50);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const removed of ['combat_midfight_shop', 'combat_midfight_levelup', 'combat_special_cards', 'combat_hazards_board', 'adv_cauldron_wager']) expect(ids.has(removed)).toBe(false);
       for (const id of [
@@ -131,7 +132,7 @@ describe('Spotlight Coach System', () => {
         'combat_hazard_face_down', 'combat_hazard_bomb', 'combat_hazard_armor', 'combat_hazard_dud',
         'combat_inactivity_bar', 'combat_hints', 'combat_sacrifice_redraw', 'combat_passives_hud',
         'adv_map_intro', 'adv_camp_nudge', 'adv_camp_forced_map', 'adv_camp_forced_reforce',
-        'adv_camp_forced_hub', 'adv_camp_forced_workshop', 'adv_level_preview',
+        'adv_camp_forced_hub', 'adv_camp_forced_workshop', 'adv_level_preview', 'adv_preview_rainbow_swap',
         'adv_camp_hub', 'adv_camp_fighters', 'adv_bounty_board', 'adv_armory_and_evolutions',
         'adv_armory_evolutions', 'adv_swap_lenses_intro', 'adv_weapon_filters', 'adv_workshop_upgrades', 'spire_setup_intro', 'spire_map_intro',
         'spire_encounter_preview', 'spire_reward_draft', 'spire_shop_intro', 'spire_campfire_intro',
@@ -144,8 +145,18 @@ describe('Spotlight Coach System', () => {
         'adv_camp_forced_reforce',
         'adv_camp_forced_hub',
         'adv_camp_forced_workshop',
+        'adv_preview_rainbow_swap',
       ]);
       for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat' && !interactiveMenuTours.has(tour.id)) expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
+
+      const forcedWorkshop = getTour('adv_camp_forced_workshop');
+      expect(forcedWorkshop.steps.map(s => s.targetId)).toEqual(['workshop:first-buyable', 'workshop:tough-hide']);
+      expect(forcedWorkshop.steps[0].body).toMatch(/\+2 base damage/i);
+      expect(forcedWorkshop.steps[1].body).toMatch(/\+1 extra Max Heart/i);
+
+      const rainbowSwap = getTour('adv_preview_rainbow_swap');
+      expect(rainbowSwap.steps.map(s => s.targetId)).toEqual(['preview:rainbow-swap']);
+      expect(rainbowSwap.steps[0].body).toMatch(/Prism-Wing Zyl.*Rainbow Charm/i);
 
       const firstBattle = getTour('combat_first_battle');
       expect([firstBattle.steps.length, firstBattle.steps[0].targetId, firstBattle.steps[0].body.length <= 105]).toEqual([1, 'combat:foe-bar', true]);
