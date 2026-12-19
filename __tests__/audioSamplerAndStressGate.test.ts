@@ -85,11 +85,11 @@ function makeMockOfflineAudioContextCtor(opts: { injectNaNAtSec?: number; maxCha
           }
           oscIdx += 1;
         }
-        // Guarantee every gain connected to a merger input channel has non-zero finite PCM at its slot window
+        // Guarantee every channel has deterministic non-zero finite PCM pulses without O(N) full-buffer JS loops
         if (channels > 1) {
           for (let c = 0; c < channels; c++) {
             const ch = buf.getChannelData(c);
-            for (let i = 0; i < ch.length; i += 64) {
+            for (let i = 0; i < ch.length; i += 256) {
               ch[i] = ch[i] || 0.2;
               if (i + 1 < ch.length) ch[i + 1] = ch[i + 1] || -0.2;
             }
@@ -185,7 +185,9 @@ describe('Baked OfflineAudioContext Sampler Bank', () => {
         audioSampler.warmForLiveContext(liveSpy.ctx);
         audioSampler.warmForLiveContext(liveSpy.ctx);
         audioSampler.warmForLiveContext(liveSpy.ctx);
-        await new Promise((r) => setTimeout(r, 20));
+        for (let i = 0; i < 100 && !audioSampler.getStats().ready; i++) {
+          await new Promise((r) => setTimeout(r, 20));
+        }
         expect(instances).toHaveLength(5);
         expect(audioSampler.getStats().ready).toBe(true);
 
