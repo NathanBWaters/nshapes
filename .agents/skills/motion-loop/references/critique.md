@@ -107,6 +107,12 @@ Three notes a round, ordered by how much the player gains. Fix them, capture, sc
 - Content hidden but keeping its space while it waits its turn (holes in a card).
 - A caption that announces the reward before the reward lands.
 - A number that shows 0 while it waits to count.
+- Fractional harmonics on `% TAU` wrapped phases (e.g., `sin(phase * 1.618)` or `sin(phase * 2.5)` when `phase` wraps `0 → 2π` — causes periodic wrap teleports).
+- Completion callbacks passed to custom Reanimated wrappers (`stayTiming`, `fadeTo`, etc.) without an explicit `'worklet';` directive at the top (`react-native-worklets/plugin` only auto-workletizes literal `withTiming` / `withSpring` calls; omitting `'worklet';` crashes native UI runtimes).
+- Modal unmount exit-killers (`if (!visible) return null`, unmounting `<Modal>` or clearing payload props/refs before `useModalMotion` finishes exiting, or omitting `pointerEvents={closing ? 'none' : 'auto'}` during close).
+- Marking `#root` `inert` (`acquireRootInert()`) before capturing `document.activeElement` on web modals (WHATWG HTML `inert` focus-fixup synchronously blurs focused descendants back to `document.body`, breaking focus restoration on close).
+- `EASE.exitSoft` (ease-in) on camera return-to-rest (slams into a wall instead of settling smoothly on `EASE.enterSoft`), or `EASE.anticipate` on a downward crouch (creates a double-reversal jitter).
+- `willChange: 'transform'` left permanently on idle, static, or ambient layers (wastes mobile VRAM/battery and trips the strict `willChangeCount === 0` battery guardrail).
 - **Project rules:** a card border or outline for anything but selection; fight feedback animated inside `AdventureRun.tsx`; a raw frequency instead of a cue; layout properties (width, height, top, left, margin) animated.
 
 After each review, add the defaults you caught that are not here yet. The list grows and the defaults shrink.

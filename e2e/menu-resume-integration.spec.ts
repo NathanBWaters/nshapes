@@ -30,13 +30,15 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('spire-enter-fight').click();
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
     await page.getByTestId('spire-reward-next-stage').click();
+    const waitVisible = (loc: ReturnType<typeof page.getByTestId>, timeout: number) =>
+      loc.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
     await page.getByTestId('spire-draft-pick-0').click();
-    if (await page.getByTestId('spire-reward-next-stage').isVisible({ timeout: 1500 }).catch(() => false)) {
+    if (await waitVisible(page.getByTestId('spire-reward-next-stage'), 400)) {
       await page.getByTestId('spire-reward-next-stage').click();
     }
-    if (await page.getByTestId('spire-swap-forge').isVisible({ timeout: 2500 }).catch(() => false)) {
+    if (await waitVisible(page.getByTestId('spire-swap-forge'), 2500)) {
       const firstSwap = page.getByTestId('spire-swap-pick-0');
-      if (await firstSwap.isVisible({ timeout: 1500 }).catch(() => false)) {
+      if (await waitVisible(firstSwap, 1500)) {
         await firstSwap.click();
       } else {
         await page.getByTestId('spire-swap-skip').click();
@@ -45,7 +47,7 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     }
     await expect(page.getByTestId('spire-reward-continue')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-reward-continue').click();
-    if (await page.getByTestId('spire-reward-confirm-skip').isVisible({ timeout: 1000 }).catch(() => false)) {
+    if (await waitVisible(page.getByTestId('spire-reward-confirm-skip'), 600)) {
       await page.getByTestId('spire-reward-continue').click();
     }
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });

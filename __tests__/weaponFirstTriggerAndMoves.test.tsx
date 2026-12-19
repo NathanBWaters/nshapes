@@ -227,6 +227,11 @@ describe('WeaponFirstTriggerBanner component', () => {
     expect(view.getByTestId('weapon-first-trigger-story')).toHaveTextContent(story);
     expect(view.getByTestId('weapon-first-trigger-continue')).toHaveTextContent('Tap to continue');
 
+    // Outer overlay Pressable must NOT declare accessibilityRole="button" while containing
+    // the inner TactilePressable CTA button, or RN Web emits nested `<button>` hydration errors.
+    expect(view.getByTestId('weapon-first-trigger-banner').props.accessibilityRole).not.toBe('button');
+    expect(view.getByTestId('weapon-first-trigger-continue').props.accessibilityRole).toBe('button');
+
     fireEvent.press(view.getByTestId('weapon-first-trigger-banner'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     view.unmount();

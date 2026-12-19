@@ -403,7 +403,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         await page.waitForTimeout(150);
       }
       await page.getByTestId('spire-reward-continue').click();
-      if (await page.getByTestId('spire-reward-confirm-skip').isVisible({ timeout: 800 }).catch(() => false)) {
+      if (await page.getByTestId('spire-reward-confirm-skip').waitFor({ state: 'visible', timeout: 800 }).then(() => true).catch(() => false)) {
         await page.getByTestId('spire-reward-continue').click();
       }
     };

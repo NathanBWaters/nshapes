@@ -284,17 +284,19 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     // 6. Step onto Weapon Draft page, pick a weapon, step cleanly through Swap Forge if unlocked, & return to Map on Row 1!
     await page.getByTestId('spire-reward-next-stage').click();
     await expect(page.getByTestId('spire-weapon-draft')).toBeVisible();
+    const waitVisible = (loc: ReturnType<typeof page.getByTestId>, timeout: number) =>
+      loc.waitFor({ state: 'visible', timeout }).then(() => true).catch(() => false);
     await page.getByTestId('spire-draft-pick-0').click();
     const continueBtn = page.getByTestId('spire-reward-continue');
     const nextStageBtn = page.getByTestId('spire-reward-next-stage');
-    if (await nextStageBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+    if (await waitVisible(nextStageBtn, 400)) {
       await nextStageBtn.click();
     }
     const swapForge = page.getByTestId('spire-swap-forge');
-    if (await swapForge.isVisible({ timeout: 2500 }).catch(() => false)) {
+    if (await waitVisible(swapForge, 2500)) {
       await expect(swapForge).toBeVisible();
       const firstPick = page.getByTestId('spire-swap-pick-0');
-      if (await firstPick.isVisible({ timeout: 1500 }).catch(() => false)) {
+      if (await waitVisible(firstPick, 1500)) {
         await firstPick.click();
       } else {
         await page.getByTestId('spire-swap-skip').click();

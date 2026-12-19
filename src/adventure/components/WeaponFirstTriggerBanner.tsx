@@ -132,8 +132,7 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
     <Pressable
       testID="weapon-first-trigger-banner"
       onPress={handleDismiss}
-      accessibilityRole="button"
-      accessibilityLabel={`${weapon.name} triggered: ${story}. Tap to continue.`}
+      accessible={false}
       style={st.overlay}
     >
       <Animated.View pointerEvents="none" style={[st.dim, backdropStyle]} />
@@ -175,6 +174,7 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
               pressScale={0.95}
               translateY={1}
               hitSlop={0}
+              accessibilityLabel={`${weapon.name} triggered: ${story}. Tap to continue.`}
               onPress={handleDismiss}
               style={st.continuePill}
             >
