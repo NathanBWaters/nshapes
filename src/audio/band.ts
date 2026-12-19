@@ -767,7 +767,7 @@ class Band {
   stretch(fn: () => void): number | null {
     if (!audioFlags.sfx || !chip.ensure()) { fn(); return null; }
     const running = this.timer !== null || this.clockOverride !== null;
-    const g = (running && this.bpm ? this.stepDur() : 60 / 120 / 4) / 2, now = this.now, earliest = now + 0.012;
+    const g = (running && this.bpm ? this.stepDur() : 60 / 120 / 4) / 2, now = this.now, earliest = now + 0.016;
     this.stretchT0 = Math.min(running ? nextGridTime(earliest, this.nextTime, g > 0.032 ? g / 2 : g) : earliest, now + 0.032);
     try { fn(); return (this.stretchT0 - now) * 1000; } finally { this.stretchT0 = null; }
   }
@@ -850,7 +850,8 @@ class Band {
     if (!c) return;
     const dedupeKey = name === 'multStep' ? `${name}:${Math.round(o.amount ?? 0)}` : name;
     const last = this.lastCueAt[dedupeKey];
-    if (last !== undefined && Math.abs(c.t - last) < (name === 'multStep' ? 0.01 : name === 'evoProgress' ? 0.08 : 0.02) && name !== 'reelStop' && name !== 'starSwoosh') return;
+    const dedupeSec = name === 'multStep' ? 0.01 : name === 'evoProgress' ? 0.08 : name === 'coins' ? 0.12 : 0.02;
+    if (last !== undefined && Math.abs(c.t - last) < dedupeSec && name !== 'reelStop' && name !== 'starSwoosh') return;
     this.lastCueAt[dedupeKey] = c.t;
     logCue(name, c.t, this.now);
     c.amount = o.amount ?? 0;
@@ -859,11 +860,13 @@ class Band {
       c.popSlots = o.popSlots;
       if (name === 'blast') {
         for (let i = 1; i < o.popDelaysMs.length; i++) {
-          logCue('blastPop', c.t + dtS(c, o.popDelaysMs[i] / 1000), this.now);
+          const ms = o.popDelaysMs[i];
+          if (Number.isFinite(ms) && ms >= 0) logCue('blastPop', c.t + dtS(c, ms / 1000), this.now);
         }
       } else if (name === 'fire') {
         for (let i = 1; i < o.popDelaysMs.length; i++) {
-          logCue('fireLick', c.t + dtS(c, o.popDelaysMs[i] / 1000), this.now);
+          const ms = o.popDelaysMs[i];
+          if (Number.isFinite(ms) && ms >= 0) logCue('fireLick', c.t + dtS(c, ms / 1000), this.now);
         }
       }
     }
@@ -1101,13 +1104,31 @@ const noteC = (
   space: c.spaceOverride ?? opts.space, slideTo: opts.slideTo, ...packTune(c.pack, opts.lpHz),
 });
 
-const noiseC = (c: CueCtx, opts: { dt?: number; dur: number; vol: number; short?: boolean; filter: number; sweepTo?: number; attack?: number; space?: Space }) => {
+const noiseAt = (c: CueCtx, dtScaled: number, opts: { dur: number; vol: number; short?: boolean; filter: number; sweepTo?: number; attack?: number; space?: Space; pan?: number }) => {
   const maxHz = c.pack ? Math.round(c.pack.sfxPalette.matchLpHz * 1.4) : 16000;
   chip.noise({
-    at: c.t + dtS(c, opts.dt ?? 0), dur: durS(c, opts.dur), vol: opts.vol * c.gainScale, short: opts.short,
+    at: c.t + dtScaled, dur: durS(c, opts.dur), vol: opts.vol * c.gainScale, short: opts.short,
     filter: Math.min(opts.filter, maxHz), sweepTo: opts.sweepTo !== undefined ? Math.min(opts.sweepTo, maxHz) : undefined,
-    attack: opts.attack !== undefined ? durS(c, opts.attack) : undefined, bus: SFX, tier: c.tier, space: c.spaceOverride ?? opts.space,
+    attack: opts.attack !== undefined ? durS(c, opts.attack) : undefined, pan: opts.pan, bus: SFX, tier: c.tier, space: c.spaceOverride ?? opts.space,
   });
+};
+
+const noiseC = (c: CueCtx, opts: { dt?: number; dur: number; vol: number; short?: boolean; filter: number; sweepTo?: number; attack?: number; space?: Space; pan?: number }) =>
+  noiseAt(c, dtS(c, opts.dt ?? 0), opts);
+
+const selectDominoIndices = (n: number, maxSteps = 5): number[] => {
+  if (n <= maxSteps) return Array.from({ length: n }, (_, i) => i);
+  const out: number[] = [];
+  for (let k = 0; k < maxSteps; k++) {
+    const idx = Math.round((k * (n - 1)) / (maxSteps - 1));
+    if (out[out.length - 1] !== idx) out.push(idx);
+  }
+  return out;
+};
+
+const safeDelaySec = (pops: readonly number[], idx: number): number => {
+  const ms = pops[idx];
+  return Number.isFinite(ms) && ms > 0 ? ms / 1000 : 0;
 };
 
 const synthRiser = (c: CueCtx, dur: number, vol: number) => {
@@ -1136,12 +1157,12 @@ const X = (c: CueCtx, inst: InstrumentId, degree: number, octave: number, semis:
 const D = (c: CueCtx, id: DrumId, dt = 0, vol = 1, pan?: number, space?: Space) => {
   if (c.pack && c.pack.sfxPalette.matchLpHz <= 3000) {
     if (id === 'shaker' || id === 'tamb') {
-      noiseC(c, { dt, dur: id === 'tamb' ? 0.085 : 0.055, vol: vol * (id === 'tamb' ? 0.42 : 0.34), short: false, filter: Math.round(c.pack.sfxPalette.matchLpHz * 1.12), attack: 0.008, space: space ?? 'sfxRoom' });
+      noiseAt(c, dt, { dur: id === 'tamb' ? 0.085 : 0.055, vol: vol * (id === 'tamb' ? 0.42 : 0.34), short: false, filter: Math.round(c.pack.sfxPalette.matchLpHz * 1.12), attack: 0.008, pan, space: space ?? 'sfxRoom' });
       return;
     }
     if (id === 'crackle') {
       const cap = Math.round(c.pack.sfxPalette.matchLpHz * 1.2);
-      for (let i = 0; i < 3; i++) noiseC(c, { dt: dt + i * 0.028, dur: 0.022, vol: vol * 0.38, short: true, filter: Math.min(cap, 1800 + i * 700), space: space ?? 'sfxRoom' });
+      for (let i = 0; i < 3; i++) noiseAt(c, dt + dtS(c, i * 0.028), { dur: 0.022, vol: vol * 0.38, short: true, filter: Math.min(cap, 1800 + i * 700), pan, space: space ?? 'sfxRoom' });
       return;
     }
   }
@@ -1277,35 +1298,37 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     const pops = c.popDelaysMs;
     if (pops && pops.length >= 2) {
       const n = pops.length;
+      const steps = selectDominoIndices(n, 5);
       const panFor = (idx: number): number => {
         const s = c.popSlots?.[idx];
         return s !== undefined ? ((s % 3) - 1) * 0.44 : (idx % 2 ? 0.36 : -0.36);
       };
       const FIRE_LICK_DEGREES = [0, 2, 4, 7, 9, 11, 14] as const;
       // Card 0: crisp flint strike + warm rising flame ignition whoosh (all filters <= 2200 Hz)
-      D(c, 'crackle', 0, 0.85, panFor(0), 'dry');
-      D(c, 'impactCrack', 0, 0.38, panFor(0), 'dry');
-      noiseC(c, { dt: 0, dur: 0.13, vol: 0.42, filter: 420, sweepTo: 1750, space: 'dry' });
+      D(c, 'crackle', 0, 0.82, panFor(0), 'dry');
+      noiseC(c, { dt: 0, dur: 0.13, vol: 0.42, filter: 420, sweepTo: 1750, pan: panFor(0), space: 'dry' });
       N(c, 'banjo', FIRE_LICK_DEGREES[0], 5, 0, 0.11, 0.46, panFor(0));
-      // Cards 1..n-1: ascending column-panned crackling flame licks climbing the board
-      for (let i = 1; i < n; i++) {
-        const dt = dtS(c, pops[i] / 1000);
-        const pan = panFor(i);
-        const isLast = i === n - 1;
-        const frac = i / (n - 1);
-        D(c, 'crackle', dt, isLast ? 0.92 : 0.56 + frac * 0.24, pan, 'dry');
+      // Sampled domino licks (<= 5 total steps so large wildfires stay voice-budgeted <= 16 voices)
+      for (let k = 1; k < steps.length; k++) {
+        const idx = steps[k];
+        const sec = safeDelaySec(pops, idx);
+        const dt = dtS(c, sec);
+        const pan = panFor(idx);
+        const isLast = k === steps.length - 1;
+        const frac = k / (steps.length - 1);
         noiseC(c, {
-          dt,
+          dt: sec,
           dur: isLast ? 0.24 : 0.085,
-          vol: isLast ? 0.5 : 0.3 + frac * 0.12,
+          vol: isLast ? 0.5 : 0.32 + frac * 0.12,
           filter: Math.round(520 + frac * 480),
           sweepTo: isLast ? 280 : Math.round(1500 + frac * 620),
+          pan,
           space: isLast ? 'sfxRoom' : 'dry',
         });
-        N(c, 'banjo', FIRE_LICK_DEGREES[i % FIRE_LICK_DEGREES.length], 5, dt, isLast ? 0.16 : 0.1, isLast ? 0.56 : 0.34 + frac * 0.16, pan);
+        N(c, 'banjo', FIRE_LICK_DEGREES[k % FIRE_LICK_DEGREES.length], 5, dt, isLast ? 0.16 : 0.1, isLast ? 0.56 : 0.36 + frac * 0.16, pan);
       }
       // Finale wildfire roar bloom: warm fifth horn glow + soft ducking
-      const lastDt = dtS(c, pops[n - 1] / 1000);
+      const lastDt = dtS(c, safeDelaySec(pops, n - 1));
       N(c, 'horn', 0, 3, lastDt, 0.22, 0.58, undefined, 'sfxRoom');
       N(c, 'horn', 4, 3, lastDt + dtS(c, 0.012), 0.2, 0.48, undefined, 'sfxRoom');
       duckBoth(c, 0.28, 0.34, 0.32, 0.28);
@@ -1322,32 +1345,39 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     const pops = c.popDelaysMs;
     if (pops && pops.length >= 2) {
       const n = pops.length;
+      const steps = selectDominoIndices(n, 5);
       const panFor = (idx: number): number => {
         const s = c.popSlots?.[idx];
         return s !== undefined ? ((s % 3) - 1) * 0.42 : (idx % 2 ? 0.35 : -0.35);
       };
-      D(c, 'impactCrack', 0, 0.72, panFor(0), 'dry');
+      // Card 0 ignition punch + crisp middle domino pops + finale boom (strictly <= 14 voices even on 8-12 card blasts)
       D(c, 'timpani', 0, 0.78, panFor(0), 'sfxRoom');
-      noiseC(c, { dt: 0, dur: 0.08, vol: 0.46, filter: 1650, sweepTo: 320, space: 'dry' });
-      for (let i = 1; i < n; i++) {
-        const dt = dtS(c, pops[i] / 1000);
-        const pan = panFor(i);
-        const isLast = i === n - 1;
-        const frac = i / (n - 1);
-        D(c, 'impactCrack', dt, isLast ? 0.82 : 0.46 + frac * 0.2, pan, 'dry');
-        D(c, isLast ? 'timpani' : 'woodblock', dt, isLast ? 0.85 : 0.44 + frac * 0.16, pan, 'dry');
+      noiseC(c, { dt: 0, dur: 0.08, vol: 0.44, filter: 1650, sweepTo: 320, pan: panFor(0), space: 'dry' });
+      for (let k = 1; k < steps.length - 1; k++) {
+        const idx = steps[k];
+        const sec = safeDelaySec(pops, idx);
+        const dt = dtS(c, sec);
+        const pan = panFor(idx);
+        const frac = k / (steps.length - 1);
+        D(c, 'woodblock', dt, 0.46 + frac * 0.16, pan, 'dry');
         noiseC(c, {
-          dt,
-          dur: isLast ? 0.22 : 0.065,
-          vol: isLast ? 0.56 : 0.32 + frac * 0.1,
+          dt: sec,
+          dur: 0.055,
+          vol: 0.3 + frac * 0.1,
           filter: 1300 + Math.round(frac * 900),
-          sweepTo: isLast ? 150 : 380,
-          space: isLast ? 'sfxRoom' : 'dry',
+          sweepTo: 380,
+          pan,
+          space: 'dry',
         });
-        rung(c, i - 1, 5, dt, isLast ? 0.2 : 0.09, isLast ? 0.52 : 0.28 + frac * 0.14, pan);
       }
-      const lastDt = dtS(c, pops[n - 1] / 1000);
-      N(c, 'brassStab', 0, 2, lastDt + dtS(c, 0.01), 0.22, 0.88, undefined, 'sfxRoom');
+      const lastIdx = n - 1;
+      const lastSec = safeDelaySec(pops, lastIdx);
+      const lastDt = dtS(c, lastSec);
+      const lastPan = panFor(lastIdx);
+      D(c, 'impactCrack', lastDt, 0.8, lastPan, 'dry');
+      noiseC(c, { dt: lastSec, dur: 0.22, vol: 0.54, filter: 2100, sweepTo: 150, pan: lastPan, space: 'sfxRoom' });
+      rung(c, Math.min(5, lastIdx), 5, lastDt, 0.18, 0.48, lastPan);
+      N(c, 'brassStab', 0, 2, lastDt + dtS(c, 0.01), 0.22, 0.86, undefined, 'sfxRoom');
       duckBoth(c, 0.35, 0.42, 0.37, 0.32);
       return;
     }
@@ -1362,7 +1392,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   clarity: c => { runUp(c, 'bell', [9, 7, 4], 5, 2, 0.45, 0.72); whoosh(c, true, 0.28, 0.28); },
   clarityEnd: c => runUp(c, 'bell', [4, 2], 5, 2, 0.32, 0.48),
   pinata: c => { for (let i = 0; i < 3; i++) D(c, 'shaker', i * c.g, 0.78); N(c, 'toy', 4, 5, c.g * 3, 0.18, 0.8); },
-  pinataBreak: c => { D(c, 'impactCrack', 0, 0.85, undefined, 'dry'); noiseC(c, { dur: 0.08, vol: 0.72, filter: 2500, space: 'sfxRoom' }); for (let i = 0; i < 6; i++) rung(c, i, 6, (i + 1) * c.g * 0.5, 0.18, 0.6, i % 2 ? 0.6 : -0.6); },
+  pinataBreak: c => { D(c, 'impactCrack', 0, 0.85, undefined, 'dry'); noiseC(c, { dur: 0.08, vol: 0.72, filter: 2500, space: 'sfxRoom' }); for (let i = 0; i < 4; i++) rung(c, i, 6, (i + 1) * c.g * 0.65, 0.18, 0.62, i % 2 ? 0.6 : -0.6); },
   link: c => { N(c, 'pizz', 0, 5, 0, 0.14, 0.78); N(c, 'pizz', 4, 5, c.g, 0.14, 0.78); },
   linkBurst: c => {
     D(c, 'chain', 0, 0.72);

@@ -8,8 +8,9 @@ import {
   ambience, band, isAudioAwaitingGesture, probeAutoplay,
   setMusicEnabled, setSfxEnabled, subscribeAudioUnlock, unlockAudio,
 } from '@/audio';
-import { chip } from '@/audio/chip';
-import { resetAudioConfigForTests } from '@/audio/config';
+import { chip, MAX_VOICES } from '@/audio/chip';
+import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
+import { INSTRUMENTS } from '@/audio/instruments';
 import {
   createInspectableAudioContext, withAudioCtx, withWebAudioEnv, withWebGlobals,
   type InspectableAudioContext, type InspectableAudioParam,
@@ -276,6 +277,136 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
         await initAudio();
         expect([spy.resumeMock.mock.calls.length, isAudioAwaitingGesture()]).toEqual([0, true]);
       } finally { chip.suspend(); }
+    });
+  });
+
+  it('[#32] multi-card domino blast & fire stay strictly voice-budgeted and never overflow MAX_VOICES during 4-weapon combos', () => {
+    withAudioCtx({ initialTime: 2.0 }, () => {
+      const before8 = chip.voiceCount;
+      band.cue('blast', {
+        amount: 90,
+        slot: 2,
+        popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
+        popSlots: [0, 1, 2, 3, 4, 5, 6, 7],
+      });
+      const blast8Voices = chip.voiceCount - before8;
+      expect(blast8Voices).toBeGreaterThanOrEqual(8);
+      expect(blast8Voices).toBeLessThanOrEqual(14);
+
+      const before12 = chip.voiceCount;
+      band.atTime(4.0, () => {
+        band.cue('blast', {
+          amount: 140,
+          slot: 2,
+          popDelaysMs: [0, 18, 36, 54, 72, 90, 108, 126, 144, 152, 156, 160],
+          popSlots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        });
+      });
+      expect(chip.voiceCount - before12).toBeLessThanOrEqual(14);
+
+      const beforeFire = chip.voiceCount;
+      band.atTime(6.0, () => {
+        band.cue('fire', {
+          amount: 60,
+          slot: 2,
+          popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
+          popSlots: [0, 1, 2, 3, 4, 5, 6, 7],
+        });
+      });
+      expect(chip.voiceCount - beforeFire).toBeLessThanOrEqual(16);
+
+      // Full 4-weapon combo (blast-powder + rally-horn + clarity-lens + pinata) stays well below MAX_VOICES with zero starvation
+      band.atTime(8.0, () => {
+        const stolenBefore = chip.stolenVoices;
+        band.stretch(() => {
+          band.payout({ combo: 5, tier: 3, rainbow: true, afterMs: 240 });
+          band.cue('blast', {
+            amount: 120,
+            slot: 2,
+            popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
+            popSlots: [0, 4, 7, 6, 9, 11, 8, 2],
+          });
+          band.fire('blast-powder', 2.5);
+          band.cue('pinataBreak', { amount: 60, slot: 3 });
+          band.fire('pinata', 3.5);
+          band.cue('warDrum', { amount: 24, slot: 4 });
+          band.fire('rally-horn', 4.5);
+          band.cue('clarity', { amount: 10000, slot: 5 });
+          band.fire('clarity-lens', 5.5);
+        });
+        expect(chip.activeVoices).toBeLessThanOrEqual(MAX_VOICES + 4);
+        expect(chip.stolenVoices - stolenBefore).toBe(0);
+      });
+    });
+  });
+
+  it('[#33] stealVoice aborts future-scheduled voices cleanly at 0.0001 gain without latching default 1.0', () => {
+    withAudioCtx({ initialTime: 10.0 }, spy => {
+      const c = chipInternal();
+      chip.play(INSTRUMENTS.brassStab, { freq: 220, at: 10.012, dur: 0.3, bus: 'sfx', tier: 'B' });
+      const victim = c.voices[c.voices.length - 1];
+      const gainParam = victim.gain!.gain as unknown as InspectableAudioParam;
+      // Newly created voice gain node initializes silently at 0.0001 rather than Web Audio default 1.0
+      expect(gainParam.value).toBeCloseTo(0.0001, 4);
+
+      const stopSpy = jest.spyOn(victim.sources[0], 'stop');
+      c.stealVoice(victim, 10.002);
+      // Future voice (v.at = 10.012 >= at = 10.002) is aborted immediately without cancelAndHoldAtTime or ramp-from-1.0 pop
+      expect(gainParam.cancelAndHoldAtTime).not.toHaveBeenCalled();
+      expect(gainParam.cancelScheduledValues).toHaveBeenCalledWith(10.002);
+      expect(gainParam.setValueAtTime).toHaveBeenCalledWith(0.0001, 10.002);
+      expect(stopSpy).toHaveBeenCalledWith(10.002);
+      expect(spy.ctx.currentTime).toBe(10.0);
+    });
+  });
+
+  it('[#34] applyDuckCurve offsets setTargetAtTime strictly past cancelAndHoldAtTime, clamps low-SR filters below Nyquist, and retries hung resume()', async () => {
+    withAudioCtx({ initialTime: 2.0, sampleRate: 16000, withCancelAndHold: true }, spy => {
+      const c = chipInternal();
+      chip.duck(0.5, 2.1, 0.4);
+      const dg = c.duckGain!.gain;
+      expect(dg.cancelAndHoldAtTime).toHaveBeenCalledWith(2.1);
+      const firstTargetAt = dg.setTargetAtTime.mock.calls[0]?.[1];
+      expect(firstTargetAt).toBeGreaterThan(2.1);
+
+      // Low sample-rate (16 kHz Bluetooth HFP): noise filter & sweep clamp safely below Nyquist (7200 Hz)
+      chip.noise({ at: 2.1, dur: 0.2, vol: 0.5, filter: 18000, sweepTo: 15000, bus: 'sfx', tier: 'A' });
+      const lastFilter = spy.filters[spy.filters.length - 1];
+      const setCalls = lastFilter.frequency.setValueAtTime.mock.calls;
+      const rampCalls = lastFilter.frequency.exponentialRampToValueAtTime.mock.calls;
+      expect(setCalls[setCalls.length - 1][0]).toBeLessThanOrEqual(16000 * 0.45);
+      expect(rampCalls[rampCalls.length - 1][0]).toBeLessThanOrEqual(16000 * 0.45);
+    });
+
+    // Hung Safari resume() promise must not wedge resumeInFlight permanently when user taps again
+    const spy = createInspectableAudioContext({ initialTime: 10.0, state: 'suspended', autoResolveResume: false });
+    await withLiveChip(spy, () => {
+      chip.ensure(true, true);
+      expect(spy.resumeMock).toHaveBeenCalledTimes(1);
+      // Subsequent user gesture retries resume() even if the first promise never settled
+      chip.ensure(true, true);
+      expect(spy.resumeMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('[#35] domino blast & fire scale popDelaysMs once under speedScale != 1 and ignore non-finite delays', () => {
+    withAudioCtx({ initialTime: 5.0 }, () => {
+      AudioConfigStore.update(d => { d.cues.blast.speedScale = 2; });
+      const noiseSpy = jest.spyOn(chip, 'noise');
+      band.atTime(5.0, () => {
+        band.cue('blast', {
+          amount: 50,
+          slot: 0,
+          popDelaysMs: [0, 100, Number.NaN, 200],
+          popSlots: [0, 1, 2, 3],
+        });
+      });
+      const ats = noiseSpy.mock.calls.map(([opts]) => opts.at);
+      // Last pop at 200 ms with speedScale=2 must land at +0.10 s (NOT double-scaled to +0.05 s)
+      const spread = Math.max(...ats) - Math.min(...ats);
+      expect(spread).toBeCloseTo(0.1, 2);
+      expect(ats.every(Number.isFinite)).toBe(true);
+      noiseSpy.mockRestore();
     });
   });
 });

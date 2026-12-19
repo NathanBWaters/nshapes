@@ -270,6 +270,7 @@ export class Chip {
   private idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
   private idleSuspended = false;
   private resumeInFlight = false;
+  private resumeStartedAt = 0;
   private lastVoiceEndTime = 0;
   private canIdleSuspendFn: (() => boolean) | null = null;
   private onIdleSuspendFn: (() => void) | null = null;
@@ -503,6 +504,7 @@ export class Chip {
     this.lastLiveState = 'running';
     this.idleSuspended = false;
     this.resumeInFlight = false;
+    this.resumeStartedAt = 0;
     const changed = forceNotify || !wasRunning || !this.gestureUnlocked || this.autoplayBlocked || this.lastAwaitingGesture;
     this.gestureUnlocked = true;
     this.autoplayBlocked = false;
@@ -550,15 +552,17 @@ export class Chip {
           if (Platform.OS !== 'web') configureNativeSession(true);
           if (resumeIfSuspended && (fromUserGesture || wasIdleSuspended || Platform.OS !== 'web' || this.gestureUnlocked)) {
             if (wasIdleSuspended) this.onIdleResumeFn?.();
-            if (!this.resumeInFlight) {
+            if (!this.resumeInFlight || fromUserGesture || Date.now() - this.resumeStartedAt > 1500) {
               this.resumeInFlight = true;
+              this.resumeStartedAt = Date.now();
               const resuming = this.live;
               void Promise.resolve(resuming.resume())
                 .then(() => {
                   this.resumeInFlight = false;
+                  this.resumeStartedAt = 0;
                   if (this.live === resuming && resuming.state === 'running') this.markLiveRunning(resuming, true);
                 })
-                .catch(() => { this.resumeInFlight = false; });
+                .catch(() => { this.resumeInFlight = false; this.resumeStartedAt = 0; });
             }
           }
           // On Web, allow seamless zero-drop SFX scheduling while waking from intentional idle auto-suspend
@@ -607,6 +611,7 @@ export class Chip {
     this.cancelWarmup();
     this.cancelIdleSuspend();
     this.resumeInFlight = false;
+    this.resumeStartedAt = 0;
     this.idleSuspended = Boolean(opts?.idle);
     if (this.dyingTimer) { clearTimeout(this.dyingTimer); this.dyingTimer = null; }
     this.flushDyingVoices(Infinity);
@@ -645,6 +650,7 @@ export class Chip {
       this.cancelIdleSuspend();
       this.idleSuspended = false;
       this.resumeInFlight = false;
+      this.resumeStartedAt = 0;
       this.lastVoiceEndTime = 0;
       if (this.dyingTimer) { clearTimeout(this.dyingTimer); this.dyingTimer = null; }
     }
@@ -654,9 +660,9 @@ export class Chip {
     this.ctx = ctx; this.voices = []; this.dyingVoices = []; this.voiceCount = 0; this.stolenVoices = 0;
 
     this.master = makeGain(ctx, cfg.master.gain * cfg.volumes.master);
-    g.masterHpf = makeBiquad(ctx, 'highpass', cfg.master.hpfHz, cfg.master.hpfQ);
-    g.masterPresence = makeBiquad(ctx, 'peaking', cfg.master.presenceHz, cfg.master.presenceQ, cfg.master.presenceGainDb);
-    g.masterLpf = makeBiquad(ctx, 'lowpass', cfg.master.lpfHz);
+    g.masterHpf = makeBiquad(ctx, 'highpass', this.nyquistCap(cfg.master.hpfHz, 2000), cfg.master.hpfQ);
+    g.masterPresence = makeBiquad(ctx, 'peaking', this.nyquistCap(cfg.master.presenceHz, 12000), cfg.master.presenceQ, cfg.master.presenceGainDb);
+    g.masterLpf = makeBiquad(ctx, 'lowpass', this.nyquistCap(cfg.master.lpfHz, 18000));
     const postEq = this.master.connect(g.masterHpf).connect(g.masterPresence).connect(g.masterLpf);
 
     let postMaster: AudioNode = postEq;
@@ -698,8 +704,8 @@ export class Chip {
     this.applyMonitorMode();
 
     this.musicBus = makeGain(ctx, cfg.buses.musicBusGain * cfg.volumes.music);
-    g.musicFilter = makeBiquad(ctx, 'lowpass', 18000, 0.5);
-    g.musicPocket = makeBiquad(ctx, 'peaking', cfg.musicBalance.pocketHz, cfg.musicBalance.pocketQ, cfg.musicBalance.pocketGainDb);
+    g.musicFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
+    g.musicPocket = makeBiquad(ctx, 'peaking', this.nyquistCap(cfg.musicBalance.pocketHz, 12000), cfg.musicBalance.pocketQ, cfg.musicBalance.pocketGainDb);
     this.duckGain = ctx.createGain();
     this.musicBus.connect(g.musicFilter).connect(g.musicPocket).connect(this.duckGain).connect(this.master);
 
@@ -722,7 +728,7 @@ export class Chip {
     const sfxRoomInBus = (g.sfxRoomInBus = ctx.createGain());
     const sfxHallInBus = (g.sfxHallInBus = ctx.createGain());
     const musicHallIn = (g.musicHallIn = ctx.createGain());
-    g.musicHallFilter = makeBiquad(ctx, 'lowpass', 18000, 0.5);
+    g.musicHallFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
     g.musicHallLevel = makeGain(ctx, cfg.buses.musicBusGain * cfg.volumes.music);
     g.musicHallDuck = makeGain(ctx, 1);
     musicHallIn.connect(g.musicHallFilter).connect(g.musicHallLevel).connect(g.musicHallDuck);
@@ -832,9 +838,9 @@ export class Chip {
     const g = this.g;
     const masterScale = g.masterFallbackMode === 'plain' ? 0.78 / MASTER_BUS.gain : 1;
     if (this.master) this.master.gain.value = cfg.master.gain * cfg.volumes.master * masterScale;
-    setBiquad(g.masterHpf, cfg.master.hpfHz, cfg.master.hpfQ);
-    setBiquad(g.masterPresence, cfg.master.presenceHz, cfg.master.presenceQ, cfg.master.presenceGainDb);
-    setBiquad(g.masterLpf, cfg.master.lpfHz);
+    setBiquad(g.masterHpf, this.nyquistCap(cfg.master.hpfHz, 2000), cfg.master.hpfQ);
+    setBiquad(g.masterPresence, this.nyquistCap(cfg.master.presenceHz, 12000), cfg.master.presenceQ, cfg.master.presenceGainDb);
+    setBiquad(g.masterLpf, this.nyquistCap(cfg.master.lpfHz, 18000));
     if (g.masterLimiter) {
       g.masterLimiter.threshold.value = cfg.master.limiterThreshold; g.masterLimiter.knee.value = cfg.master.limiterKnee;
       g.masterLimiter.ratio.value = cfg.master.limiterRatio; g.masterLimiter.attack.value = cfg.master.limiterAttack; g.masterLimiter.release.value = cfg.master.limiterRelease;
@@ -921,6 +927,13 @@ export class Chip {
     return sidechain ? this.g.musicSidechainInputs[s] ?? this.sidechainBus ?? this.musicBus : this.g.musicInputs[s] ?? this.musicBus;
   }
 
+  private nyquistCap(hz: number, maxHz = 20000): number {
+    const sr = this.ctx?.sampleRate;
+    const nyq = sr && Number.isFinite(sr) && sr > 0 ? sr * 0.45 : maxHz;
+    const safeHz = Number.isFinite(hz) ? hz : maxHz;
+    return Math.max(20, Math.min(maxHz, nyq, safeHz));
+  }
+
   private safeAt(at: number): number {
     const finiteAt = Number.isFinite(at) ? Math.max(0, at) : this.now;
     return this.ctx && this.ctx === this.live ? Math.max(this.now + 0.002, finiteAt) : finiteAt;
@@ -946,14 +959,23 @@ export class Chip {
   }
 
   private fadeAndStopVoice(v: TrackedVoice, at: number, fadeSec: number, stopPad: number, immediateIfFuture: boolean): void {
+    if (immediateIfFuture && v.at >= at) {
+      if (v.gain) {
+        try {
+          const g = v.gain.gain;
+          g.cancelScheduledValues(at);
+          g.setValueAtTime(0.0001, at);
+        } catch { /* ignore */ }
+      }
+      const abortAt = Math.max(this.now, at);
+      for (const src of v.sources) { try { src.stop(abortAt); } catch { /* ignore */ } }
+      return;
+    }
     if (v.gain) {
       try {
         const g = v.gain.gain;
-        if (immediateIfFuture && v.at >= at) { g.cancelScheduledValues(at); g.setValueAtTime(0.0001, at); }
-        else {
-          if (!this.cancelSmooth(g, at)) g.setValueAtTime(Math.max(0.0001, g.value || 0.0001), at);
-          g.linearRampToValueAtTime(0.0001, at + fadeSec);
-        }
+        if (!this.cancelSmooth(g, at)) g.setValueAtTime(Math.max(0.0001, Number.isFinite(g.value) && g.value > 0 ? g.value : 0.0001), at);
+        g.linearRampToValueAtTime(0.0001, at + fadeSec);
       } catch { /* ignore */ }
     }
     for (const src of v.sources) { try { src.stop(at + fadeSec + stopPad); } catch { /* ignore */ } }
@@ -1001,20 +1023,23 @@ export class Chip {
   }
 
   sidechainPump(rawAt: number, depth: number, release = 0.17) {
-    if (!this.ctx || !this.sidechainBus) return;
+    if (!this.ctx || !this.sidechainBus || !Number.isFinite(depth)) return;
     const at = this.safeAt(rawAt);
     const clamped = Math.max(0, Math.min(0.86, depth * (getActiveAudioConfig().soundtrack?.sidechainDepth ?? 1)));
     if (clamped <= 0.01) return;
     const floor = Math.max(0.14, 1 - clamped);
     const preAt = this.ctx === this.live ? Math.max(this.now, at - 0.002) : Math.max(0, at - 0.002);
-    const tau = Math.max(0.025, release / 3);
+    const rampAt = Math.max(preAt + 0.002, at + 0.008);
+    const relAt = rampAt + 0.006;
+    const safeRel = Number.isFinite(release) ? release : 0.17;
+    const tau = Math.max(0.025, safeRel / 3);
     for (const bus of [this.sidechainBus, this.g.sidechainRevBus, this.g.sidechainEchoBus]) {
       if (!bus) continue;
       const g = bus.gain;
       try {
         if (!this.cancelSmooth(g, preAt) || !this.g.sidechainPrimed) g.setValueAtTime(1, preAt);
-        g.linearRampToValueAtTime(floor, at + 0.008);
-        g.setTargetAtTime(1, at + 0.014, tau);
+        g.linearRampToValueAtTime(floor, rampAt);
+        g.setTargetAtTime(1, relAt, tau);
       } catch { /* ignore */ }
     }
     this.g.sidechainPrimed = true;
@@ -1042,15 +1067,17 @@ export class Chip {
       overlapping = peak;
     }
 
-    const hardCap = maxVoices * 4;
+    const hardCap = maxVoices * 2;
     if (overlapping >= maxVoices || this.voices.length >= hardCap) {
       if (soft && priority === 0 && overlapping >= maxVoices) return null;
-      const pickVictim = (requireActive: boolean): number => {
+      const pickVictim = (requireActive: boolean, requireOverlap: boolean): number => {
         let bestIdx = -1, bestPadRank = 2;
         for (let i = 0; i < this.voices.length; i++) {
           const v = this.voices[i], isPad = v.bus !== 'sfx' && v.end - v.at > 0.85;
           const canSteal = v.priority < priority || (priority >= 1 && v.priority === priority && (priority >= 2 || v.bus === 'sfx' || !isPad));
-          if (!canSteal || (requireActive && !(v.at <= at + 0.015 && v.end > at))) continue;
+          if (!canSteal) continue;
+          if (requireActive && !(v.at <= at + 0.015 && v.end > at)) continue;
+          if (requireOverlap && !(v.at < end && v.end > at)) continue;
           const padRank = isPad ? 1 : 0;
           if (bestIdx === -1 || padRank < bestPadRank || (padRank === bestPadRank && (v.priority < this.voices[bestIdx].priority || (v.priority === this.voices[bestIdx].priority && v.at < this.voices[bestIdx].at)))) {
             bestIdx = i; bestPadRank = padRank;
@@ -1058,10 +1085,14 @@ export class Chip {
         }
         return bestIdx;
       };
-      let victimIdx = pickVictim(true);
-      if (victimIdx === -1 && this.voices.length >= hardCap) victimIdx = pickVictim(false);
+      let victimIdx = pickVictim(true, false);
+      if (victimIdx === -1 && (priority >= 2 || this.voices.length >= hardCap)) victimIdx = pickVictim(false, true);
+      if (victimIdx === -1 && this.voices.length >= hardCap) victimIdx = pickVictim(false, false);
       if (victimIdx !== -1) this.stealVoice(this.voices.splice(victimIdx, 1)[0], at);
-      else if (overlapping >= maxVoices * 2 || this.voices.length >= hardCap || priority < 2) return null;
+      else {
+        const emergencyCap = priority >= 3 ? maxVoices + 8 : priority === 2 ? maxVoices + 4 : maxVoices;
+        if (priority < 2 || overlapping >= emergencyCap || this.voices.length >= hardCap) return null;
+      }
     }
 
     const entry: TrackedVoice = { at, end, priority, bus, gain: null, outNode: null, sources: [] };
@@ -1093,7 +1124,7 @@ export class Chip {
 
   private stealVoice(victim: TrackedVoice, at: number) {
     this.stolenVoices += 1;
-    this.fadeAndStopVoice(victim, at, 0.008, 0.002, false);
+    this.fadeAndStopVoice(victim, at, 0.008, 0.002, true);
     if (this.ctx === this.live && victim.outNode) {
       const disconnectAt = Math.max(this.now, at) + 0.028;
       this.dyingVoices.push({ disconnectAt, outNode: victim.outNode });
@@ -1105,9 +1136,11 @@ export class Chip {
   setMusicFilter(hz: number, glide = 0.4) {
     if (!Number.isFinite(hz) || !this.ctx || !this.g.musicFilter) return;
     const safeGlide = Number.isFinite(glide) ? glide : 0.4;
-    const targetHz = Math.max(200, Math.min(18000, hz)), tau = Math.max(0.01, safeGlide / 3);
-    this.g.musicFilter.frequency.setTargetAtTime(targetHz, this.now, tau);
-    this.g.musicHallFilter?.frequency.setTargetAtTime(targetHz, this.now, tau);
+    const targetHz = Math.max(200, this.nyquistCap(hz, 18000)), tau = Math.max(0.01, safeGlide / 3);
+    try {
+      this.g.musicFilter.frequency.setTargetAtTime(targetHz, this.now, tau);
+      this.g.musicHallFilter?.frequency.setTargetAtTime(targetHz, this.now, tau);
+    } catch { /* ignore */ }
   }
 
   setMusicLevel(level: number, glide = 0.4) {
@@ -1117,18 +1150,29 @@ export class Chip {
     if (!this.ctx || !this.musicBus) return;
     const cfg = getActiveAudioConfig();
     const target = cfg.buses.musicBusGain * cfg.volumes.music * this.g.currentMusicLevel, tau = Math.max(0.01, safeGlide / 3);
-    this.musicBus.gain.setTargetAtTime(target, this.now, tau);
-    this.g.musicHallLevel?.gain.setTargetAtTime(target, this.now, tau);
+    try {
+      this.musicBus.gain.setTargetAtTime(target, this.now, tau);
+      this.g.musicHallLevel?.gain.setTargetAtTime(target, this.now, tau);
+    } catch { /* ignore */ }
   }
 
   private applyDuckCurve(node: GainNode | null, at: number, floor: number, attackTau: number, holdSec: number, releaseTau: number) {
-    if (!node) return;
+    if (!node || !Number.isFinite(at) || !Number.isFinite(floor)) return;
+    const safeFloor = Math.max(0.05, Math.min(1, floor));
+    const safeAttack = Math.max(0.005, Number.isFinite(attackTau) ? attackTau : 0.014);
+    const safeHold = Math.max(0.01, Number.isFinite(holdSec) ? holdSec : 0.05);
+    const safeRelease = Math.max(0.02, Number.isFinite(releaseTau) ? releaseTau : 0.1);
     const g = node.gain;
-    if (!this.cancelSmooth(g, at) && typeof g.setValueAtTime === 'function') {
-      g.setValueAtTime(Math.max(0.05, typeof g.value === 'number' && Number.isFinite(g.value) ? g.value : 1), at);
-    }
-    g.setTargetAtTime(floor, at, attackTau);
-    g.setTargetAtTime(1, at + holdSec, releaseTau);
+    try {
+      if (!this.cancelSmooth(g, at) && typeof g.setValueAtTime === 'function') {
+        g.setValueAtTime(Math.max(0.05, typeof g.value === 'number' && Number.isFinite(g.value) ? g.value : 1), at);
+      }
+      // Offset setTargetAtTime by +1 ms after cancelSmooth(at) so WebKit/Safari never hits same-timestamp
+      // cancelAndHoldAtTime/setTargetAtTime timeline collisions that can evaluate to NaN or silence.
+      const startAt = at + 0.001;
+      g.setTargetAtTime(safeFloor, startAt, safeAttack);
+      g.setTargetAtTime(1, startAt + safeHold, safeRelease);
+    } catch { /* ignore */ }
   }
 
   duck(depth: number, rawAt: number, release = 0.5) {
@@ -1161,7 +1205,7 @@ export class Chip {
     const clamped = Math.max(0.05, Math.min(1.4, seconds));
     this.lastEchoSeconds = clamped;
     if (!this.ctx) return;
-    for (const echo of this.g.echoes) echo.delayTime.setTargetAtTime(clamped, this.now, 0.05);
+    for (const echo of this.g.echoes) { try { echo.delayTime.setTargetAtTime(clamped, this.now, 0.05); } catch { /* ignore */ } }
   }
 
   private getPulseWave(ctx: Ctx, duty: Duty): PeriodicWave {
@@ -1277,6 +1321,7 @@ export class Chip {
       sources.push(lfo);
     }
     const g = ctx.createGain();
+    g.gain.value = 0.0001;
     let v = (opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
     const isMusicPulse = opts.bus !== 'sfx' && (opts.voice === 'pulse1' || opts.voice === 'pulse2');
     const mb = getActiveAudioConfig().musicBalance;
@@ -1317,6 +1362,7 @@ export class Chip {
     const peak = Math.max(0.0001, (o.vol !== undefined && Number.isFinite(o.vol) ? Math.max(0, o.vol) : 1) * p.vol);
 
     const g = ctx.createGain();
+    g.gain.value = 0.0001;
     g.gain.setValueAtTime(0.0001, at);
     g.gain.linearRampToValueAtTime(peak, at + p.a);
     g.gain.setTargetAtTime(plucked ? 0.0001 : peak * p.s, at + p.a, Math.max(0.005, decay / 3.5));
@@ -1326,13 +1372,15 @@ export class Chip {
     const maxPartialHz = Math.min(9000, ctx.sampleRate * 0.42);
     const hasPartials = Boolean(p.partials && p.partials.some(([ratio]) => freq * ratio < maxPartialHz));
     let stageTarget: AudioNode = g;
-    if (p.lp || (o.lpHz !== undefined && o.lpHz < 16000)) {
+    const safeLpHz = o.lpHz !== undefined && Number.isFinite(o.lpHz) && o.lpHz > 0 ? o.lpHz : undefined;
+    if (p.lp || (safeLpHz !== undefined && safeLpHz < 16000)) {
       const f = ctx.createBiquadFilter(); f.type = 'lowpass';
-      const patchBase = p.lp ? Math.max(120, Math.min(16000, p.lp.track ? p.lp.hz * freq : p.lp.hz)) : 16000;
-      const base = o.lpHz !== undefined ? Math.max(120, Math.min(patchBase, o.lpHz)) : patchBase;
+      const nyqMax = this.nyquistCap(16000, 16000);
+      const patchBase = p.lp ? Math.max(120, Math.min(nyqMax, p.lp.track ? p.lp.hz * freq : p.lp.hz)) : nyqMax;
+      const base = safeLpHz !== undefined ? Math.max(120, Math.min(patchBase, safeLpHz)) : patchBase;
       f.Q.value = p.lp?.q ?? 0.7;
       if (p.lp?.env) {
-        const envCeil = o.lpHz !== undefined ? Math.min(16000, o.lpHz * 1.45) : 16000;
+        const envCeil = safeLpHz !== undefined ? Math.min(nyqMax, safeLpHz * 1.45) : nyqMax;
         f.frequency.setValueAtTime(Math.min(envCeil, base * (1 + p.lp.env)), at);
         f.frequency.setTargetAtTime(base, at, Math.max(0.01, (p.lp.decay ?? decay) / 3));
       } else f.frequency.value = base;
@@ -1405,11 +1453,12 @@ export class Chip {
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = opts.type ?? 'bandpass'; f.Q.value = 0.7;
     const filterHz = opts.filter !== undefined && Number.isFinite(opts.filter) && opts.filter > 0 ? opts.filter : 3000;
-    f.frequency.setValueAtTime(Math.max(20, Math.min(20000, filterHz)), at);
+    f.frequency.setValueAtTime(this.nyquistCap(filterHz, 20000), at);
     if (opts.sweepTo !== undefined && Number.isFinite(opts.sweepTo) && opts.sweepTo > 0) {
-      f.frequency.exponentialRampToValueAtTime(Math.max(20, Math.min(20000, opts.sweepTo)), at + dur);
+      f.frequency.exponentialRampToValueAtTime(this.nyquistCap(opts.sweepTo, 20000), at + dur);
     }
     const g = ctx.createGain();
+    g.gain.value = 0.0001;
     const v = Math.max(0.0001, (opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.4) * 0.5);
     const attack = opts.attack !== undefined && Number.isFinite(opts.attack) && opts.attack > 0 ? Math.min(opts.attack, dur * 0.95) : 0;
     if (attack > 0) {
