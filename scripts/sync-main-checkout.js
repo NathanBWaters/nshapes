@@ -21,10 +21,11 @@ const DEFAULT_REPO_ROOT = process.env.TRIOEVO_REPO_ROOT || process.env.NSHAPES_R
 const LOCK_DIR_NAME = 'trioevo-main-sync.lock';
 const STALE_LOCK_MS = 60_000;
 const DEFAULT_FETCH_TIMEOUT_MS = 8_000;
+// Authoritative Git in-progress operation markers (matches `git status` / `__git_ps1`;
+// intentionally omits standalone `REBASE_HEAD` which Git can leave behind as an orphan).
 const GIT_IN_PROGRESS_MARKERS = [
   'index.lock',
   'MERGE_HEAD',
-  'REBASE_HEAD',
   'CHERRY_PICK_HEAD',
   'REVERT_HEAD',
   'BISECT_LOG',

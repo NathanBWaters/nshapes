@@ -360,6 +360,27 @@ describe('Shared main checkout auto-sync (scripts/sync-main-checkout.js)', () =>
     expect(JSON.parse(fs.readFileSync(path.join(mainDir, 'package.json'), 'utf8')).version).toBe('0.1.2');
   });
 
+  it('ignores orphaned REBASE_HEAD files while respecting active rebase-merge directories', () => {
+    const { mainDir, wtDir } = createFixture();
+
+    fs.writeFileSync(path.join(wtDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    git(wtDir, ['add', 'package.json']);
+    git(wtDir, ['commit', '-m', 'remote bump']);
+    git(wtDir, ['push', 'origin', 'HEAD:main']);
+
+    // Active rebase-merge directory must block sync
+    const rebaseMergeDir = path.join(mainDir, '.git', 'rebase-merge');
+    fs.mkdirSync(rebaseMergeDir);
+    expect(syncMainCheckout({ cwd: mainDir }).status).toBe('busy');
+    fs.rmSync(rebaseMergeDir, { recursive: true, force: true });
+
+    // Orphaned REBASE_HEAD alone (no rebase-merge/rebase-apply) must NOT block sync
+    fs.writeFileSync(path.join(mainDir, '.git', 'REBASE_HEAD'), 'deadbeef\n');
+    const synced = syncMainCheckout({ cwd: mainDir });
+    expect(synced.status).toBe('fast_forwarded');
+    expect(JSON.parse(fs.readFileSync(path.join(mainDir, 'package.json'), 'utf8')).version).toBe('0.1.2');
+  });
+
   it('runs cleanly as a --hook subprocess invoked from .agents/ matching hooks.json cwd', () => {
     const { mainDir } = createFixture();
     const agentsCwd = path.join(REPO_ROOT, '.agents');
