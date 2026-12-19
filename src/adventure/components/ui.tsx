@@ -12,7 +12,7 @@ import { CoinIcon, formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import {
-  BTN_PRESS, EASE, HOLD, IDLE_LOOP, MODAL_MOTION, MS, OVERLAP, SCALE, SPRING,
+  BTN_PRESS, EASE, HOLD, MODAL_MOTION, MS, OVERLAP, SCALE, SPRING,
   exitMs, reducedFadeMs, stayDelay, stayTiming,
 } from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
@@ -306,7 +306,7 @@ export const Eyebrow: React.FC<{ text: string; color?: string }> = ({ text, colo
 /** Gentle bob for "play me next" nodes (reduced-motion & app-active gated, with immediate phase desync). */
 export const Bob: React.FC<{
   children: React.ReactNode; active?: boolean; amount?: number; phase?: number; delayMs?: number; periodMs?: number;
-}> = ({ children, active = true, amount = 4, phase = 0, delayMs, periodMs = IDLE_LOOP.primePeriodsMs[0] }) => {
+}> = ({ children, active = true, amount = 4, phase = 0, delayMs, periodMs = 1200 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const y = useSharedValue(0);
@@ -316,19 +316,18 @@ export const Bob: React.FC<{
     if (running) {
       const safePeriod = Math.max(320, periodMs);
       const halfMs = Math.max(160, Math.min(360, Math.round(safePeriod / 2)));
-      const fullCycle = withRepeat(
-        withSequence(
-          withTiming(-amount, { duration: halfMs, easing: EASE.drift }),
-          withTiming(0, { duration: halfMs, easing: EASE.drift }),
-        ),
-        2,
+      const singleCycle = withSequence(
+        withTiming(-amount, { duration: halfMs, easing: EASE.drift }),
+        withTiming(0, { duration: halfMs, easing: EASE.drift }),
       );
+      const twoCycles = withRepeat(singleCycle, 2);
       if (delayMs !== undefined && delayMs > 0) {
         y.value = 0;
-        y.value = withDelay(Math.round(delayMs), fullCycle);
+        y.value = withDelay(Math.round(delayMs), twoCycles);
       } else if (phase !== 0) {
-        // Start immediately at the phased wave height (zero dead freeze at y=0) while preserving
-        // the 2-cycle bounded settle (zero infinite 120Hz ProMotion battery pinning).
+        // Start immediately at the phased wave height (zero dead freeze at y=0) and finish
+        // the partial lead-in + 1 full cycle (total <= 1.44s, resting cleanly at 0 before
+        // calm-idle battery budgets engage at 1.6s).
         const tau = Math.PI * 2;
         const normPhase = ((phase % tau) + tau) % tau;
         const startY = -amount * 0.5 * (1 - Math.cos(normPhase));
@@ -343,10 +342,10 @@ export const Bob: React.FC<{
               withTiming(0, { duration: halfMs, easing: EASE.drift }),
             )
           : withTiming(0, { duration: firstDur, easing: EASE.drift });
-        y.value = withSequence(leadIn, fullCycle);
+        y.value = withSequence(leadIn, singleCycle);
       } else {
         y.value = 0;
-        y.value = fullCycle;
+        y.value = twoCycles;
       }
       return () => cancelAnimation(y);
     }
