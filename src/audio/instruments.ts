@@ -40,12 +40,17 @@ export const getActiveInstrumentPatch = (inst: InstrumentId): Patch =>
 
 export const note = (inst: InstrumentId, freq: number, at: number, dur: number, o: NoteOpts = {}) => {
   const patch = getActiveInstrumentPatch(inst);
-  if (!chip.isOffline && patch.s === 0 && Number.isFinite(freq) && freq > 0 && Number.isFinite(dur) && dur > 0) {
+  if (!chip.isOffline && Number.isFinite(freq) && freq > 0 && Number.isFinite(dur) && dur > 0) {
+    const safeDur = Math.max(0.004, dur);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const clampedFreq = Math.min(maxOscHz, Math.max(20, freq));
-    const baked = audioSampler.getInstrument(inst, patch, clampedFreq);
+    const detuneMult = o.detuneCents && Number.isFinite(o.detuneCents) ? Math.pow(2, o.detuneCents / 1200) : 1;
+    const upwardSlideFactor =
+      o.slideTo !== undefined && Number.isFinite(o.slideTo) && o.slideTo > clampedFreq
+        ? Math.min(4, o.slideTo / clampedFreq)
+        : 1;
+    const baked = audioSampler.getInstrument(inst, patch, clampedFreq, safeDur, detuneMult * upwardSlideFactor);
     if (baked) {
-      const detuneMult = o.detuneCents && Number.isFinite(o.detuneCents) ? Math.pow(2, o.detuneCents / 1200) : 1;
       const rate = baked.rate * detuneMult;
       const slideFromRate =
         o.slideFrom !== undefined && Number.isFinite(o.slideFrom) && o.slideFrom > 20 && Math.abs(o.slideFrom - clampedFreq) > 0.5
@@ -60,12 +65,12 @@ export const note = (inst: InstrumentId, freq: number, at: number, dur: number, 
         const patchLp = patch.lp ? (patch.lp.track ? patch.lp.hz * clampedFreq : patch.lp.hz) : Infinity;
         if (o.lpHz < patchLp * 0.95) extraLpHz = o.lpHz;
       }
-      const safeDur = Math.max(0.004, dur);
+      const holdDur = patch.s === 0 ? Math.min(patch.d, safeDur) : Math.max(patch.a, safeDur);
       const vol = (o.vol !== undefined && Number.isFinite(o.vol) ? Math.max(0, o.vol) : 1) * patch.vol;
       chip.playSample({
         buffer: baked.sample.buffer,
         at,
-        dur: Math.min(patch.d, safeDur),
+        dur: holdDur,
         release: patch.r,
         vol,
         rate,
@@ -174,5 +179,14 @@ export const downlifter = (at: number, dur: number, vol = 1, bus: Bus = 'sfx', t
 export const subDrop = (at: number, vol = 1, bus: Bus = 'sfx', tier?: SfxTier) => {
   const os = getActiveAudioConfig().drums.oneShots.subDrop;
   if (!os.enabled || os.gain <= 0) return;
+  if (!chip.isOffline) {
+    const baked = audioSampler.getSubDrop();
+    if (baked) {
+      chip.playSample({ buffer: baked, at, vol: vol * os.gain, bus, space: 'dry', tier });
+      audioSampler.recordBakedHit();
+      return;
+    }
+  }
+  audioSampler.recordLiveFallback();
   chip.play({ ...DRUM_WARM_BASS, d: 0.7 }, { freq: 110, slideTo: 30, at, dur: 0.7, vol: 0.85 * vol * os.gain, bus, space: 'dry', tier });
 };

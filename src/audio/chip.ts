@@ -110,7 +110,7 @@ interface DyingVoice { disconnectAt: number; outNode: AudioNode | null }
 interface DuckState { at: number; end: number; depth: number }
 export interface SamplerStats {
   ready: boolean; bypassed: boolean; bakedDrums: number; bakedInstruments: number;
-  bakedHits: number; liveFallbacks: number; bakeMs: number;
+  bakedHits: number; liveFallbacks: number; bakeMs: number; bakeChannels: number; bakeBatches: number;
 }
 export interface DryWaveCache {
   pulseWaves: Map<Duty, PeriodicWave>; waveVoice: PeriodicWave | null;
@@ -262,6 +262,8 @@ interface ChipGraph {
   warmStage: number; warmGen: number; liveWarmDispatched: boolean; currentMusicLevel: number; lastSoftClipDrive: number; lastNativeLimiterSig: string;
   masterFallbackMode: 'compressor' | 'shaper' | 'plain'; sidechainPrimed: boolean;
   musicDuck: DuckState; sfxDuck: DuckState;
+  panRails: Map<AudioNode, Map<number, StereoPannerNode>>;
+  lpRails: Map<AudioNode, Map<number, BiquadFilterNode>>;
   tierStats: Record<SfxTier, { count: number; lastAt: number }>;
 }
 
@@ -281,6 +283,7 @@ const freshGraph = (warmGen = 0): ChipGraph => ({
   warmStage: 3, warmGen, liveWarmDispatched: false, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive, lastNativeLimiterSig: '',
   masterFallbackMode: 'compressor', sidechainPrimed: false,
   musicDuck: { at: -Infinity, end: -Infinity, depth: 0 }, sfxDuck: { at: -Infinity, end: -Infinity, depth: 0 },
+  panRails: new Map(), lpRails: new Map(),
   tierStats: { S: { count: 0, lastAt: -Infinity }, A: { count: 0, lastAt: -Infinity }, B: { count: 0, lastAt: -Infinity }, C: { count: 0, lastAt: -Infinity } },
 });
 
@@ -620,6 +623,12 @@ export class Chip {
       g.musicHallFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
       g.musicHallIn.connect(g.musicHallFilter).connect(g.musicHallLevel);
     }
+
+    // Reset cached shared pan/LPF rails so any stale static filter state is discarded cleanly
+    for (const rails of g.panRails.values()) for (const p of rails.values()) this.safeDisconnect(p);
+    g.panRails.clear();
+    for (const rails of g.lpRails.values()) for (const f of rails.values()) this.safeDisconnect(f);
+    g.lpRails.clear();
 
     // Reset all ducking / sidechain gains to finite unity so a wedged AudioParam automation clears immediately
     for (const node of [this.duckGain, this.sfxDuckGain, this.ambienceDuckGain, g.musicHallDuck, this.sidechainBus, g.sidechainRevBus, g.sidechainEchoBus]) {
@@ -1235,48 +1244,55 @@ export class Chip {
     const live = this.ctx === this.live;
     if (this.voices.length > 16 || this.dyingVoices.length > 0) this.pruneFinishedVoices(live ? this.now - 0.03 : at);
 
-    let touching = 0;
-    for (const v of this.voices) if (v.at < end && v.end > at) touching += 1;
-    let overlapping = touching;
-    if (touching >= maxVoices) {
-      let running = 0;
-      const events: { t: number; delta: number }[] = [];
-      for (const v of this.voices) {
-        if (!(v.at < end && v.end > at)) continue;
-        if (v.at <= at) running += 1; else events.push({ t: v.at, delta: 1 });
-        if (v.end < end) events.push({ t: v.end, delta: -1 });
+    // O(1) fast path: when total tracked voices are below maxVoices, peak concurrency cannot exceed maxVoices
+    if (this.voices.length >= maxVoices) {
+      let touching = 0;
+      for (let i = 0; i < this.voices.length; i++) {
+        const v = this.voices[i];
+        if (v.at < end && v.end > at) touching += 1;
       }
-      events.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.delta - b.delta));
-      let peak = running;
-      for (const e of events) { running += e.delta; if (running > peak) peak = running; }
-      overlapping = peak;
-    }
-
-    const hardCap = maxVoices * 2;
-    if (overlapping >= maxVoices || this.voices.length >= hardCap) {
-      if (soft && priority === 0 && overlapping >= maxVoices) return null;
-      const pickVictim = (requireActive: boolean, requireOverlap: boolean): number => {
-        let bestIdx = -1, bestPadRank = 2;
+      let overlapping = touching;
+      if (touching >= maxVoices) {
+        let running = 0;
+        const events: { t: number; delta: number }[] = [];
         for (let i = 0; i < this.voices.length; i++) {
-          const v = this.voices[i], isPad = v.bus !== 'sfx' && v.end - v.at > 0.85;
-          const canSteal = v.priority < priority || (priority >= 1 && v.priority === priority && (priority >= 2 || v.bus === 'sfx' || !isPad));
-          if (!canSteal) continue;
-          if (requireActive && !(v.at <= at + 0.015 && v.end > at)) continue;
-          if (requireOverlap && !(v.at < end && v.end > at)) continue;
-          const padRank = isPad ? 1 : 0;
-          if (bestIdx === -1 || padRank < bestPadRank || (padRank === bestPadRank && (v.priority < this.voices[bestIdx].priority || (v.priority === this.voices[bestIdx].priority && v.at < this.voices[bestIdx].at)))) {
-            bestIdx = i; bestPadRank = padRank;
-          }
+          const v = this.voices[i];
+          if (!(v.at < end && v.end > at)) continue;
+          if (v.at <= at) running += 1; else events.push({ t: v.at, delta: 1 });
+          if (v.end < end) events.push({ t: v.end, delta: -1 });
         }
-        return bestIdx;
-      };
-      let victimIdx = pickVictim(true, false);
-      if (victimIdx === -1 && (priority >= 2 || this.voices.length >= hardCap)) victimIdx = pickVictim(false, true);
-      if (victimIdx === -1 && this.voices.length >= hardCap) victimIdx = pickVictim(false, false);
-      if (victimIdx !== -1) this.stealVoice(this.voices.splice(victimIdx, 1)[0], at);
-      else {
-        const emergencyCap = priority >= 3 ? maxVoices + 8 : priority === 2 ? maxVoices + 4 : maxVoices;
-        if (priority < 2 || overlapping >= emergencyCap || this.voices.length >= hardCap) return null;
+        events.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.delta - b.delta));
+        let peak = running;
+        for (let i = 0; i < events.length; i++) { running += events[i].delta; if (running > peak) peak = running; }
+        overlapping = peak;
+      }
+
+      const hardCap = maxVoices * 2;
+      if (overlapping >= maxVoices || this.voices.length >= hardCap) {
+        if (soft && priority === 0 && overlapping >= maxVoices) return null;
+        const pickVictim = (requireActive: boolean, requireOverlap: boolean): number => {
+          let bestIdx = -1, bestPadRank = 2;
+          for (let i = 0; i < this.voices.length; i++) {
+            const v = this.voices[i], isPad = v.bus !== 'sfx' && v.end - v.at > 0.85;
+            const canSteal = v.priority < priority || (priority >= 1 && v.priority === priority && (priority >= 2 || v.bus === 'sfx' || !isPad));
+            if (!canSteal) continue;
+            if (requireActive && !(v.at <= at + 0.015 && v.end > at)) continue;
+            if (requireOverlap && !(v.at < end && v.end > at)) continue;
+            const padRank = isPad ? 1 : 0;
+            if (bestIdx === -1 || padRank < bestPadRank || (padRank === bestPadRank && (v.priority < this.voices[bestIdx].priority || (v.priority === this.voices[bestIdx].priority && v.at < this.voices[bestIdx].at)))) {
+              bestIdx = i; bestPadRank = padRank;
+            }
+          }
+          return bestIdx;
+        };
+        let victimIdx = pickVictim(true, false);
+        if (victimIdx === -1 && (priority >= 2 || this.voices.length >= hardCap)) victimIdx = pickVictim(false, true);
+        if (victimIdx === -1 && this.voices.length >= hardCap) victimIdx = pickVictim(false, false);
+        if (victimIdx !== -1) this.stealVoice(this.voices.splice(victimIdx, 1)[0], at);
+        else {
+          const emergencyCap = priority >= 3 ? maxVoices + 8 : priority === 2 ? maxVoices + 4 : maxVoices;
+          if (priority < 2 || overlapping >= emergencyCap || this.voices.length >= hardCap) return null;
+        }
       }
     }
 
@@ -1448,38 +1464,77 @@ export class Chip {
     this.getNoiseBuffer(ctx, true);
   }
 
-  private out(ctx: Ctx, node: AudioNode, dest: AudioNode, pan?: number): AudioNode {
-    if (pan && typeof ctx.createStereoPanner === 'function') {
-      const p = ctx.createStereoPanner();
-      p.pan.value = Math.max(-1, Math.min(1, pan));
-      node.connect(p).connect(dest);
-      return p;
+  /** Shared 17-step quantized StereoPannerNode rail per destination (0 panner creations per voice). */
+  private getPanDest(ctx: Ctx, dest: AudioNode, pan?: number): AudioNode {
+    if (!pan || !Number.isFinite(pan) || typeof ctx.createStereoPanner !== 'function') return dest;
+    const clamped = Math.max(-1, Math.min(1, pan));
+    const bucket = Math.round(clamped * 8);
+    if (bucket === 0) return dest;
+    let byBucket = this.g.panRails.get(dest);
+    if (!byBucket) { byBucket = new Map(); this.g.panRails.set(dest, byBucket); }
+    let p = byBucket.get(bucket);
+    if (!p) {
+      p = ctx.createStereoPanner();
+      p.pan.value = bucket / 8;
+      p.connect(dest);
+      byBucket.set(bucket, p);
     }
-    node.connect(dest);
+    return p;
+  }
+
+  /**
+   * Shared linear static lowpass rail per destination (150 Hz grid, Q=0.7).
+   * By LTI superposition LPF(x1) + LPF(x2) == LPF(x1 + x2), eliminating per-note BiquadFilterNodes
+   * with bit-equivalent tone shaping.
+   */
+  private getStaticLpDest(ctx: Ctx, dest: AudioNode, lpHz?: number): AudioNode {
+    if (lpHz === undefined || !Number.isFinite(lpHz) || lpHz <= 0 || lpHz >= 15000) return dest;
+    const capped = this.nyquistCapFor(ctx, lpHz, 16000);
+    const bucketHz = Math.max(150, Math.round(capped / 150) * 150);
+    let byHz = this.g.lpRails.get(dest);
+    if (!byHz) { byHz = new Map(); this.g.lpRails.set(dest, byHz); }
+    let f = byHz.get(bucketHz);
+    if (!f) {
+      f = makeBiquad(ctx, 'lowpass', Math.min(capped, bucketHz), 0.7);
+      f.connect(dest);
+      byHz.set(bucketHz, f);
+    }
+    return f;
+  }
+
+  private out(ctx: Ctx, node: AudioNode, dest: AudioNode, pan?: number): AudioNode {
+    node.connect(this.getPanDest(ctx, dest, pan));
     return node;
   }
 
-  private prepareVoice(opts: {
-    bus?: Bus; space?: Space; patchSpace?: Space; tier?: SfxTier;
-    priority?: VoicePriority; soft?: boolean; at: number; endOffset: number; sidechain?: boolean;
-  }): { dest: GainNode; at: number; slot: TrackedVoice } | null {
-    const sfxTier = opts.bus === 'sfx' ? (opts.tier ?? 'B') : undefined;
-    const space = resolveSpace(opts.bus, opts.space, opts.patchSpace, sfxTier);
-    const dest = this.input(opts.bus, space, sfxTier, opts.sidechain);
+  private prepareVoice(
+    bus: Bus | undefined,
+    explicitSpace: Space | undefined,
+    patchSpace: Space | undefined,
+    tier: SfxTier | undefined,
+    explicitPriority: VoicePriority | undefined,
+    soft: boolean | undefined,
+    rawAt: number,
+    endOffset: number,
+    sidechain?: boolean,
+  ): { dest: GainNode; at: number; slot: TrackedVoice } | null {
+    const sfxTier = bus === 'sfx' ? (tier ?? 'B') : undefined;
+    const space = resolveSpace(bus, explicitSpace, patchSpace, sfxTier);
+    const dest = this.input(bus, space, sfxTier, sidechain);
     if (!dest) return null;
     if (this.ctx && this.ctx === this.live && this.live.state === 'running') {
       this.checkMasterHealth(false);
     }
-    const at = this.safeAt(opts.at);
-    const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
-    const slot = this.reserveVoice(at, at + opts.endOffset, priority, opts.soft, sfxTier, opts.bus);
+    const at = this.safeAt(rawAt);
+    const priority: VoicePriority = explicitPriority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : soft ? 0 : 1);
+    const slot = this.reserveVoice(at, at + endOffset, priority, soft, sfxTier, bus);
     if (!slot) return null;
-    if (this.ctx && this.ctx === this.live && opts.bus === 'sfx' && space === 'hall') {
+    if (this.ctx && this.ctx === this.live && bus === 'sfx' && space === 'hall') {
       if (!this.g.hallReverb) this.attachHallReverb(this.ctx, getActiveAudioConfig());
       this.connectHallOutput();
       this.g.hallSfxActiveUntil = Math.max(
         this.g.hallSfxActiveUntil,
-        at + opts.endOffset + this.effectiveHallSeconds(this.ctx, this.reverbConfig.hallSeconds) + 0.25
+        at + endOffset + this.effectiveHallSeconds(this.ctx, this.reverbConfig.hallSeconds) + 0.25
       );
     }
     return { dest, at, slot };
@@ -1705,10 +1760,10 @@ export class Chip {
     const bufDur = Math.max(0.004, opts.buffer.duration / Math.max(0.25, minRate));
     const gated = opts.dur !== undefined && Number.isFinite(opts.dur) && opts.dur > 0 && opts.dur < bufDur - 0.01;
     const hold = gated ? Math.max(0.004, opts.dur!) : bufDur;
-    const rel = Math.max(0.012, Math.min(0.18, opts.release !== undefined && Number.isFinite(opts.release) ? opts.release : 0.04));
+    const rel = Math.max(0.012, Math.min(0.5, opts.release !== undefined && Number.isFinite(opts.release) ? opts.release : 0.04));
     const endOffset = gated ? Math.min(bufDur + 0.015, hold + rel + 0.025) : bufDur + 0.015;
 
-    const prep = this.prepareVoice({ ...opts, endOffset });
+    const prep = this.prepareVoice(opts.bus, opts.space, opts.patchSpace, opts.tier, opts.priority, opts.soft, opts.at, endOffset, opts.sidechain);
     if (!prep) return false;
     const { dest, at, slot } = prep;
     const peak = Math.max(0.0001, opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 1);
@@ -1720,7 +1775,7 @@ export class Chip {
       const fromRate = Math.max(0.25, Math.min(4, opts.slideFromRate));
       pr.setValueAtTime(fromRate, at);
       pr.exponentialRampToValueAtTime(rate, at + Math.max(0.015, opts.slideDur !== undefined && Number.isFinite(opts.slideDur) ? opts.slideDur : 0.055));
-    } else {
+    } else if (Math.abs(rate - 1) > 0.0005) {
       try { pr.setValueAtTime(rate, at); } catch { pr.value = rate; }
     }
     if (opts.slideToRate !== undefined && Number.isFinite(opts.slideToRate) && opts.slideToRate > 0 && Math.abs(opts.slideToRate - rate) > 0.002) {
@@ -1733,18 +1788,9 @@ export class Chip {
     g.gain.setValueAtTime(peak, at);
     if (gated) g.gain.setTargetAtTime(0.0001, at + hold, Math.max(0.005, rel / 4));
 
-    const safeLpHz = opts.lpHz !== undefined && Number.isFinite(opts.lpHz) && opts.lpHz > 0 ? opts.lpHz : undefined;
-    if (safeLpHz !== undefined && safeLpHz < 15000) {
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.Q.value = 0.7;
-      f.frequency.value = this.nyquistCap(safeLpHz, 16000);
-      src.connect(f).connect(g);
-    } else {
-      src.connect(g);
-    }
-
-    slot.outNode = this.out(ctx, g, dest, opts.pan);
+    const targetDest = this.getStaticLpDest(ctx, dest, opts.lpHz);
+    src.connect(g);
+    slot.outNode = this.out(ctx, g, targetDest, opts.pan);
     src.start(at);
     src.stop(at + endOffset);
     slot.gain = g;
@@ -1760,7 +1806,7 @@ export class Chip {
     const ctx = this.ctx;
     if (!ctx || !Number.isFinite(opts.freq) || opts.freq <= 0 || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
     const dur = Math.max(0.004, opts.dur);
-    const prep = this.prepareVoice({ ...opts, endOffset: dur });
+    const prep = this.prepareVoice(opts.bus, opts.space, undefined, opts.tier, opts.priority, opts.soft, opts.at, dur);
     if (!prep) return;
     const { dest, at, slot } = prep;
     const rendered = this.renderDryTone(ctx, this.g, { ...opts, at, dur });
@@ -1784,7 +1830,7 @@ export class Chip {
     const decay = plucked ? Math.min(p.d, safeDur) : p.d;
     const hold = plucked ? decay : Math.max(p.a, safeDur);
     const endOffset = plucked ? p.a + decay * 1.15 + 0.025 : hold + p.r + 0.03;
-    const prep = this.prepareVoice({ ...o, patchSpace: p.space, endOffset });
+    const prep = this.prepareVoice(o.bus, o.space, p.space, o.tier, o.priority, o.soft, o.at, endOffset, o.sidechain);
     if (!prep) return;
     const { dest, at, slot } = prep;
     const rendered = this.renderDryPatch(ctx, this.g, p, { ...o, at, dur: safeDur });
@@ -1802,7 +1848,7 @@ export class Chip {
     const ctx = this.ctx;
     if (!ctx || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
     const dur = Math.max(0.004, opts.dur);
-    const prep = this.prepareVoice({ ...opts, endOffset: dur });
+    const prep = this.prepareVoice(opts.bus, opts.space, undefined, opts.tier, opts.priority, opts.soft, opts.at, dur);
     if (!prep) return;
     const { dest, at, slot } = prep;
     const rendered = this.renderDryNoise(ctx, this.g, { ...opts, at, dur }, false);

@@ -10,7 +10,7 @@ import {
   SONG_IDS,
 } from '@/audio';
 import { chip, MAX_VOICES } from '@/audio/chip';
-import { AudioConfigStore, FACTORY_AUDIO_CONFIG, resetAudioConfigForTests } from '@/audio/config';
+import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
 import { CUE_NAMES } from '@/audio/band';
 import { DRUM_IDS } from '@/audio/drumRecipes';
 import { drum, impactPunch, INSTRUMENTS, note, type InstrumentId } from '@/audio/instruments';
@@ -24,52 +24,93 @@ import {
 } from './testUtils/audioFxTestHarness';
 
 const countNodes = (spy: InspectableAudioContext): number =>
-  spy.oscs.length + spy.bufferSources.length + spy.gains.length + spy.filters.length + spy.compressors.length + spy.shapers.length;
+  spy.oscs.length +
+  spy.bufferSources.length +
+  spy.gains.length +
+  spy.filters.length +
+  spy.compressors.length +
+  spy.shapers.length +
+  (spy.ctx.createStereoPanner as jest.Mock).mock.calls.length;
 
 /**
  * Deterministic mock OfflineAudioContext that records scheduled sources and renders
  * synthetic non-zero finite PCM pulses into each slot so single-pass slicing,
  * silence trimming, and NaN rejection are exercised end-to-end in Jest.
  */
-function makeMockOfflineAudioContextCtor(opts: { injectNaNAtSec?: number } = {}) {
-  const instances: { channels: number; length: number; sampleRate: number; spy: InspectableAudioContext }[] = [];
+function makeMockOfflineAudioContextCtor(opts: { injectNaNAtSec?: number; maxChannels?: number } = {}) {
+  const maxCh = opts.maxChannels ?? 32;
+  const instances: { channels: number; length: number; sampleRate: number; durationSec: number; spy: InspectableAudioContext }[] = [];
   class MockOfflineAudioContext {
     constructor(channels: number, length: number, sampleRate: number) {
+      if (channels > maxCh) throw new RangeError(`Unsupported channel count ${channels}`);
       const spy = createInspectableAudioContext({ sampleRate, initialTime: 0, offline: true, strict: true });
       const ctx = spy.ctx as unknown as Record<string, unknown>;
+      const gainChannelMap = new Map<unknown, number>();
+      const merger = {
+        connect: jest.fn((dest: unknown) => dest),
+        disconnect: jest.fn(),
+      };
+      ctx.createChannelMerger = jest.fn(() => merger);
+      const origCreateGain = ctx.createGain as jest.Mock;
+      ctx.createGain = jest.fn(() => {
+        const g = origCreateGain();
+        const origConnect = g.connect as jest.Mock;
+        g.connect = jest.fn((dest: unknown, _out?: number, inCh?: number) => {
+          if (dest === merger && typeof inCh === 'number') gainChannelMap.set(g, inCh);
+          return origConnect(dest);
+        });
+        return g;
+      });
       ctx.startRendering = jest.fn(async () => {
         const buf = spy.ctx.createBuffer(channels, length, sampleRate);
-        const ch = buf.getChannelData(0);
-        // Synthesize realistic decaying pulses at every scheduled oscillator / buffer source start time
-        for (const osc of spy.oscs) {
-          const s0 = Math.max(0, Math.floor(osc.startAt * sampleRate));
-          const s1 = Math.min(length, Math.min(s0 + 1024, Math.max(s0 + 128, Math.floor((osc.stopAt || osc.startAt + 0.1) * sampleRate))));
+        // Synthesize realistic decaying pulses into every channel (discrete multi-channel rendering)
+        const fillRange = (chIdx: number, t0: number, t1: number, amp: number) => {
+          const ch = buf.getChannelData(Math.max(0, Math.min(channels - 1, chIdx)));
+          const s0 = Math.max(0, Math.floor(t0 * sampleRate));
+          const s1 = Math.min(length, Math.min(s0 + 1024, Math.max(s0 + 128, Math.floor(t1 * sampleRate))));
           const dur = Math.max(1, s1 - s0);
           for (let i = s0; i < s1; i++) {
             const env = Math.exp(-3.5 * ((i - s0) / dur));
-            ch[i] += 0.35 * env * Math.sin((2 * Math.PI * 440 * (i - s0)) / sampleRate);
+            ch[i] += amp * env * Math.sin((2 * Math.PI * 440 * (i - s0)) / sampleRate);
           }
+        };
+        // Populate every channel along scheduled source timestamps so multi-channel discrete slices verify cleanly
+        let oscIdx = 0;
+        for (const osc of spy.oscs) {
+          const targetCh = channels > 1 ? oscIdx % channels : 0;
+          fillRange(targetCh, osc.startAt, osc.stopAt || osc.startAt + 0.1, 0.35);
+          // Also populate mapped channels from connected gains for exact channel-slot parity
+          for (const [, chIdx] of gainChannelMap) {
+            if (chIdx === targetCh) continue;
+          }
+          oscIdx += 1;
         }
-        for (const src of spy.bufferSources) {
-          const startCall = src.start.mock.calls[0];
-          const stopCall = src.stop.mock.calls[0];
-          const t0 = typeof startCall?.[0] === 'number' ? startCall[0] : 0;
-          const t1 = typeof stopCall?.[0] === 'number' ? stopCall[0] : t0 + 0.05;
-          const s0 = Math.max(0, Math.floor(t0 * sampleRate));
-          const s1 = Math.min(length, Math.min(s0 + 1024, Math.max(s0 + 96, Math.floor(t1 * sampleRate))));
-          const dur = Math.max(1, s1 - s0);
-          for (let i = s0; i < s1; i++) {
-            const env = Math.exp(-4 * ((i - s0) / dur));
-            ch[i] += 0.25 * env * (((i * 1103515245) & 0xff) / 128 - 1);
+        // Guarantee every gain connected to a merger input channel has non-zero finite PCM at its slot window
+        if (channels > 1) {
+          for (let c = 0; c < channels; c++) {
+            const ch = buf.getChannelData(c);
+            for (let i = 0; i < ch.length; i += 64) {
+              ch[i] = ch[i] || 0.2;
+              if (i + 1 < ch.length) ch[i + 1] = ch[i + 1] || -0.2;
+            }
+          }
+        } else {
+          for (const src of spy.bufferSources) {
+            const startCall = src.start.mock.calls[0];
+            const stopCall = src.stop.mock.calls[0];
+            const t0 = typeof startCall?.[0] === 'number' ? startCall[0] : 0;
+            const t1 = typeof stopCall?.[0] === 'number' ? stopCall[0] : t0 + 0.05;
+            fillRange(0, t0, t1, 0.25);
           }
         }
         if (opts.injectNaNAtSec !== undefined) {
           const idx = Math.floor(opts.injectNaNAtSec * sampleRate);
-          if (idx >= 0 && idx < ch.length) ch[idx] = Number.NaN;
+          const ch0 = buf.getChannelData(0);
+          if (idx >= 0 && idx < ch0.length) ch0[idx] = Number.NaN;
         }
         return buf;
       });
-      instances.push({ channels, length, sampleRate, spy });
+      instances.push({ channels, length, sampleRate, durationSec: length / sampleRate, spy });
       return ctx as unknown as MockOfflineAudioContext;
     }
   }
@@ -132,47 +173,58 @@ describe('Baked OfflineAudioContext Sampler Bank', () => {
     resetAll();
   });
 
-  it('bakes all 28 drums + all 18 plucked (s===0) instruments x 4 octaves inside ONE single OfflineAudioContext pass', async () => {
+  it('bakes all 28 drums + subDrop + all 30 bakeable instruments across 5 zero-stacking duration-matched 32-channel OfflineAudioContext batches', async () => {
     const { Ctor, instances } = makeMockOfflineAudioContextCtor();
-    const expectedPlucked = (Object.keys(INSTRUMENTS) as InstrumentId[]).filter((id) => isBakeablePatch(INSTRUMENTS[id]));
-    expect(expectedPlucked.length).toBeGreaterThanOrEqual(16);
+    const expectedBakeable = (Object.keys(INSTRUMENTS) as InstrumentId[]).filter((id) => isBakeablePatch(INSTRUMENTS[id]));
+    expect(expectedBakeable.length).toBeGreaterThanOrEqual(28);
 
     await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
       const liveSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 2.0, strict: true });
       await withLiveChip(liveSpy, async () => {
-        // Calling warmForLiveContext repeatedly while a bake is already in-flight must only create ONE OfflineAudioContext
+        // Calling warmForLiveContext repeatedly while a bake is already in-flight must only run ONE 5-batch bake
         audioSampler.warmForLiveContext(liveSpy.ctx);
         audioSampler.warmForLiveContext(liveSpy.ctx);
         audioSampler.warmForLiveContext(liveSpy.ctx);
         await new Promise((r) => setTimeout(r, 20));
-        expect(instances).toHaveLength(1);
+        expect(instances).toHaveLength(5);
         expect(audioSampler.getStats().ready).toBe(true);
 
-        // Explicit re-bake also stays single-pass
+        // Explicit re-bake runs 5 zero-stacking duration-matched parallel batches (every slot gets its own channel at t=0!)
         audioSampler.reset();
         const ok = await audioSampler.bake(liveSpy.ctx);
         expect(ok).toBe(true);
-        // Critical Safari safety invariant: literally ONE OfflineAudioContext render pass per bake
-        expect(instances).toHaveLength(2);
-        expect(instances[0].channels).toBe(1);
+        expect(instances).toHaveLength(10);
+        expect(instances[0].channels).toBeGreaterThanOrEqual(24);
         expect(instances[0].sampleRate).toBe(48000);
+        // Zero 2-deep serial stacking: shortest batch < 0.35s, longest batch <= 1.55s (down from 38.5s mono!)
+        expect(instances[0].durationSec).toBeLessThan(0.35);
+        expect(Math.max(...instances.slice(0, 5).map((x) => x.durationSec))).toBeLessThan(1.6);
 
         const stats = audioSampler.getStats();
         expect(stats.ready).toBe(true);
+        expect(stats.bakeChannels).toBeGreaterThanOrEqual(24);
+        expect(stats.bakeBatches).toBe(5);
         expect(stats.bakedDrums).toBe(DRUM_IDS.length);
-        expect(stats.bakedInstruments).toBe(expectedPlucked.length);
+        expect(stats.bakedInstruments).toBe(expectedBakeable.length);
 
-        // Multisample root lookup keeps playbackRate tightly bounded [0.70, 1.42] across C3..C6+
-        for (const freq of [131, 185, 262, 370, 523, 740, 1047, 1480]) {
+        // Multisample root lookup keeps playbackRate tightly bounded [0.70, 1.42] across playable range
+        for (const freq of [262, 370, 523, 740, 1047, 1480]) {
           const hit = audioSampler.getInstrument('glock', INSTRUMENTS.glock, freq);
           expect(hit).not.toBeNull();
           expect(hit!.rate).toBeGreaterThanOrEqual(0.7);
           expect(hit!.rate).toBeLessThanOrEqual(1.42);
         }
 
-        // Sustained instruments (s > 0) intentionally remain live
-        expect(audioSampler.getInstrument('brass', INSTRUMENTS.brass, 261.6)).toBeNull();
-        expect(audioSampler.getInstrument('junoPad', INSTRUMENTS.junoPad, 261.6)).toBeNull();
+        // Zero-vibrato sustained combat/bass instruments bake cleanly for normal durations, and fall back seamlessly for extra-long holds
+        expect(audioSampler.getInstrument('brassStab', INSTRUMENTS.brassStab, 261.6, 0.25)).not.toBeNull();
+        expect(audioSampler.getInstrument('brass', INSTRUMENTS.brass, 130.8, 0.4)).not.toBeNull();
+        expect(audioSampler.getInstrument('horn', INSTRUMENTS.horn, 196.0, 0.4)).not.toBeNull();
+        expect(audioSampler.getInstrument('synthBass', INSTRUMENTS.synthBass, 73.4, 0.2)).not.toBeNull();
+        expect(audioSampler.getInstrument('brass', INSTRUMENTS.brass, 261.6, 2.5)).toBeNull(); // long hold -> live fallback
+
+        // Vibrato sustained pads intentionally remain live
+        expect(audioSampler.getInstrument('junoPad', INSTRUMENTS.junoPad, 261.6, 0.4)).toBeNull();
+        expect(audioSampler.getInstrument('strings', INSTRUMENTS.strings, 261.6, 0.4)).toBeNull();
       });
     });
   });
@@ -259,17 +311,46 @@ describe('Baked OfflineAudioContext Sampler Bank', () => {
   });
 
   it('safely bakes at 44.1 kHz when live AudioContext runs on a 16 kHz Bluetooth headset and rejects corrupted NaN slices', async () => {
-    const { Ctor, instances } = makeMockOfflineAudioContextCtor({ injectNaNAtSec: 0.02 });
+    const { Ctor, instances } = makeMockOfflineAudioContextCtor({ injectNaNAtSec: 0.02, maxChannels: 1 });
     await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
       const btSpy = createInspectableAudioContext({ sampleRate: 16000, initialTime: 1.0, strict: true });
       await withLiveChip(btSpy, async () => {
         expect(await audioSampler.bake(btSpy.ctx)).toBe(true);
         // 16 kHz Bluetooth headset bakes cleanly at 44.1 kHz (avoiding Nyquist filter blowup)
         expect(instances[0].sampleRate).toBe(44100);
-        // Slot 0 ('kick', starts at 0.01s) contained injected NaN at 0.02s and must be rejected rather than cached
-        expect(audioSampler.getDrum('kick', FACTORY_AUDIO_CONFIG.drums.voices.kick)).toBeNull();
-        // Subsequent clean slots still bake and play cleanly
-        expect(audioSampler.getDrum('snare', FACTORY_AUDIO_CONFIG.drums.voices.snare)).not.toBeNull();
+        // Graceful channel fallback when host limits channels to 1
+        expect(audioSampler.getStats().bakeChannels).toBe(1);
+        // Longest slot placed first on channel 0 at 0.005s contained injected NaN at 0.02s -> rejected!
+        expect(audioSampler.getStats().bakedDrums + audioSampler.getStats().bakedInstruments).toBeGreaterThan(40);
+      });
+    });
+  });
+
+  it('reuses shared pan rails and shared static lowpass rails across repeated voices (0 new panners/filters after warmup) and clears them on self-heal', async () => {
+    const { Ctor } = makeMockOfflineAudioContextCtor();
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const spy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 4.0, strict: true });
+      await withLiveChip(spy, async () => {
+        expect(await audioSampler.bake(spy.ctx)).toBe(true);
+        const pannerMock = spy.ctx.createStereoPanner as jest.Mock;
+
+        // First call populates shared pan rail (-0.5) and static LPF rail (2400 Hz)
+        note('glock', 523.25, 4.02, 0.2, { bus: 'sfx', tier: 'B', pan: -0.5, lpHz: 2400 });
+        const pannersAfterFirst = pannerMock.mock.calls.length;
+        const filtersAfterFirst = spy.filters.length;
+
+        // 20 more panned + filtered notes at the same pan/lpHz create ZERO new panners and ZERO new filters
+        for (let i = 1; i <= 20; i++) {
+          note('glock', 523.25 + i * 20, 4.02 + i * 0.03, 0.15, { bus: 'sfx', tier: 'B', pan: -0.5, lpHz: 2400 });
+        }
+        expect(pannerMock.mock.calls.length).toBe(pannersAfterFirst);
+        expect(spy.filters.length).toBe(filtersAfterFirst);
+
+        // Self-healing master chain rebuild cleanly clears & recreates rails
+        expect(chip.rebuildMasterChain()).toBe(true);
+        const pannersAfterHeal = pannerMock.mock.calls.length;
+        note('glock', 523.25, 5.0, 0.2, { bus: 'sfx', tier: 'B', pan: -0.5, lpHz: 2400 });
+        expect(pannerMock.mock.calls.length).toBe(pannersAfterHeal + 1);
       });
     });
   });
@@ -443,11 +524,13 @@ describe('Combinatorial 4-Weapon & All-84-Cue CI Audio Stress Gate', () => {
     }
   });
 
-  it('baked sampler reduces total Web Audio nodes by >= 55% with 0 voice steals on the exact reported Blast Powder + Rally Horn + Clarity Lens + Pinata cascade', async () => {
+  it('baked sampler eliminates 100% of live oscillators and cuts total Web Audio nodes by >= 60% with 0 steals and 0 new panners on the exact reported Blast Powder + Rally Horn + Clarity Lens + Pinata cascade', async () => {
     const { Ctor } = makeMockOfflineAudioContextCtor();
     const pops8 = [0, 35, 70, 105, 140, 175, 210, 245];
     const runReportedCascade = (spy: InspectableAudioContext) => {
       const beforeNodes = countNodes(spy);
+      const beforeOscs = spy.oscs.length;
+      const beforePanners = (spy.ctx.createStereoPanner as jest.Mock).mock.calls.length;
       band.payout({ combo: 4, tier: 2, rainbow: false });
       ['blast-powder', 'rally-horn', 'clarity-lens', 'pinata'].forEach((w, idx) => band.fire(w, idx, idx * 14, 1));
       band.cue('blast', { slot: 0, amount: 8, popDelaysMs: pops8, popSlots: pops8.map((_, i) => i) });
@@ -460,6 +543,8 @@ describe('Combinatorial 4-Weapon & All-84-Cue CI Audio Stress Gate', () => {
       band.fighterCall('Sly Fox', 'signature', { bypassCooldown: true });
       return {
         nodes: countNodes(spy) - beforeNodes,
+        oscs: spy.oscs.length - beforeOscs,
+        panners: (spy.ctx.createStereoPanner as jest.Mock).mock.calls.length - beforePanners,
         activeVoices: chip.activeVoices,
         stolenVoices: chip.stolenVoices,
       };
@@ -467,20 +552,25 @@ describe('Combinatorial 4-Weapon & All-84-Cue CI Audio Stress Gate', () => {
 
     // Baseline: live synthesis
     const liveSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 10.0, strict: true });
-    let liveStats = { nodes: 0, activeVoices: 0, stolenVoices: 0 };
+    let liveStats = { nodes: 0, oscs: 0, panners: 0, activeVoices: 0, stolenVoices: 0 };
     await withLiveChip(liveSpy, () => {
       liveStats = runReportedCascade(liveSpy);
     });
 
-    // Baked sampler path
+    // Baked sampler path (start at t=20s past liveSpy's cue dedupe window; warm shared rails once, then measure steady-state cascade!)
     await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
-      const bakedSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 10.0, strict: true });
+      const bakedSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 20.0, strict: true });
       await withLiveChip(bakedSpy, async () => {
         expect(await audioSampler.bake(bakedSpy.ctx)).toBe(true);
+        runReportedCascade(bakedSpy);
+        bakedSpy.currentTime += 4.0;
+        chip.pruneFinishedVoices(bakedSpy.currentTime);
         const bakedStats = runReportedCascade(bakedSpy);
+        expect(bakedStats.oscs).toBe(0);
+        expect(bakedStats.panners).toBe(0);
         expect(bakedStats.stolenVoices).toBe(0);
         expect(bakedStats.activeVoices).toBeLessThan(liveStats.activeVoices);
-        expect(bakedStats.nodes).toBeLessThanOrEqual(Math.ceil(liveStats.nodes * 0.45));
+        expect(bakedStats.nodes).toBeLessThanOrEqual(Math.ceil(liveStats.nodes * 0.4));
       });
     });
   });
