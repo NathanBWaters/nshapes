@@ -1,193 +1,246 @@
 import React, { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
-  useSharedValue,
+  runOnJS,
   useAnimatedStyle,
+  useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import {
+  EASE,
+  IMPACT_FX,
+  MS,
+  OVERLAP,
+  nextDeterministicUnit,
+  seedFromKey,
+} from '@/utils/motion';
+import { sampleBurstArcX, sampleBurstArcY } from '@/utils/proceduralMotion';
+import { useAppActive } from './useAppActive';
 import { useReducedMotion } from './useReducedMotion';
 
-type ParticleType = 'sparkle' | 'explosion';
+export type ParticleType = 'sparkle' | 'explosion';
 
-interface Particle {
-  id: string;
+export interface ParticleOrigin {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  rotation: number;
-  rotationSpeed: number;
-  opacity: number;
-  scale: number;
+}
+
+export interface Particle {
+  id: string;
+  originX: number;
+  originY: number;
+  spreadX: number;
+  bowX: number;
+  liftY: number;
+  gravityY: number;
+  startRotation: number;
+  spinDeg: number;
+  startScale: number;
+  endScale: number;
   color: string;
   type: ParticleType;
-  lifetime: number;
-  maxLifetime: number;
+  durationMs: number;
 }
 
-interface ParticleOrigin {
-  x: number;
-  y: number;
-}
+const PARTICLE_INK = '#2A2420';
+const MAX_ACTIVE_PARTICLES = IMPACT_FX.maxParticlesPerBeat * 2;
+const IS_JEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
-const PARTICLE_COLORS = {
-  sparkle: ['#FFDE00', '#FFFFFF', '#FFE54C'],
+const PARTICLE_COLORS: Record<ParticleType, readonly string[]> = {
+  sparkle: ['#FFDE00', '#FFFDF7', '#FFE54C'],
   explosion: ['#FF9538', '#FF7169', '#FFDE00', '#383838'],
 };
 
-const generateParticle = (
+/**
+ * Pure deterministic burst particle generator (`seedFromKey` + `nextDeterministicUnit`).
+ * Zero `Math.random()` / `Date.now()` so motion captures (`--twice`) and replays match frame-for-frame.
+ * Clamps every beat to `IMPACT_FX.maxParticlesPerBeat` (12).
+ */
+export function buildDeterministicParticles(
+  count: number,
   origin: ParticleOrigin,
   type: ParticleType,
-  index: number
-): Particle => {
+  burstSeq: number,
+): Particle[] {
+  const safeCount = Math.max(0, Math.min(IMPACT_FX.maxParticlesPerBeat, Math.floor(count)));
+  if (safeCount === 0) return [];
+
   const colors = PARTICLE_COLORS[type];
-  const color = colors[Math.floor(Math.random() * colors.length)];
-  const angle = Math.random() * Math.PI * 2;
-
-  let speed: number;
-  let lifetime: number;
-
-  switch (type) {
-    case 'sparkle':
-      speed = 1 + Math.random() * 2;
-      lifetime = 1000 + Math.random() * 500;
-      break;
-    case 'explosion':
-      speed = 5 + Math.random() * 8;
-      lifetime = 400 + Math.random() * 200;
-      break;
-    default:
-      speed = 2;
-      lifetime = 1000;
-  }
-
-  return {
-    id: `${Date.now()}-${index}-${Math.random()}`,
-    x: origin.x,
-    y: origin.y,
-    vx: Math.cos(angle) * speed,
-    vy: Math.sin(angle) * speed - (type === 'sparkle' ? 2 : 0), // sparkles float up
-    rotation: Math.random() * 360,
-    rotationSpeed: (Math.random() - 0.5) * 10,
-    opacity: 1,
-    scale: type === 'sparkle' ? 0.5 + Math.random() * 0.5 : 0.8 + Math.random() * 0.4,
-    color,
-    type,
-    lifetime: 0,
-    maxLifetime: lifetime,
+  let seed = seedFromKey(`particles:${type}:${Math.round(origin.x)}:${Math.round(origin.y)}:${burstSeq}`);
+  const nextUnit = (): number => {
+    const step = nextDeterministicUnit(seed);
+    seed = step.nextSeed;
+    return step.value;
   };
-};
+
+  const out: Particle[] = [];
+  for (let i = 0; i < safeCount; i++) {
+    const color = colors[Math.floor(nextUnit() * colors.length) % colors.length];
+    const baseAngle = ((i + 0.5) / safeCount) * Math.PI * 2;
+    const angleJitter = (nextUnit() - 0.5) * 0.55;
+    const angle = baseAngle + angleJitter;
+    const speedUnit = nextUnit();
+    const lifeUnit = nextUnit();
+    const rotUnit = nextUnit();
+    const spinUnit = nextUnit();
+    const scaleUnit = nextUnit();
+    const bowUnit = nextUnit();
+
+    if (type === 'sparkle') {
+      const horiz = 28 + speedUnit * 44;
+      const spreadX = Math.cos(angle) * horiz;
+      const bowX = (bowUnit - 0.5) * 18;
+      const liftY = 36 + Math.abs(Math.sin(angle)) * 34 + speedUnit * 18;
+      const gravityY = -12 - speedUnit * 16; // gentle upward float
+      const startScale = 0.65 + scaleUnit * 0.45;
+      out.push({
+        id: `p-${burstSeq}-${i}`,
+        originX: origin.x,
+        originY: origin.y,
+        spreadX,
+        bowX,
+        liftY,
+        gravityY,
+        startRotation: rotUnit * 360,
+        spinDeg: (spinUnit - 0.5) * 240,
+        startScale,
+        endScale: startScale * 0.35,
+        color,
+        type,
+        durationMs: Math.round(MS.panel + lifeUnit * MS.move),
+      });
+    } else {
+      const horiz = 54 + speedUnit * 82;
+      const spreadX = Math.cos(angle) * horiz;
+      const bowX = (bowUnit - 0.5) * 22;
+      const liftY = 38 + Math.max(0, -Math.sin(angle)) * 46 + speedUnit * 28;
+      const gravityY = 72 + speedUnit * 64; // crisp parabolic drop
+      const startScale = 0.85 + scaleUnit * 0.4;
+      out.push({
+        id: `p-${burstSeq}-${i}`,
+        originX: origin.x,
+        originY: origin.y,
+        spreadX,
+        bowX,
+        liftY,
+        gravityY,
+        startRotation: rotUnit * 360,
+        spinDeg: (spinUnit - 0.5) * 420,
+        startScale,
+        endScale: 0.15,
+        color,
+        type,
+        durationMs: Math.round(IMPACT_FX.fireballMs + IMPACT_FX.dissipateMs + lifeUnit * MS.quick),
+      });
+    }
+  }
+  return out;
+}
 
 interface ParticleComponentProps {
   particle: Particle;
+  onFinish: (id: string) => void;
 }
 
-function ParticleComponent({ particle }: ParticleComponentProps) {
+function ParticleComponent({ particle, onFinish }: ParticleComponentProps) {
+  const progress = useSharedValue(0);
   const opacity = useSharedValue(1);
-  const translateX = useSharedValue(particle.x);
-  const translateY = useSharedValue(particle.y);
-  const rotate = useSharedValue(particle.rotation);
-  const scale = useSharedValue(particle.scale);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
 
   useEffect(() => {
-    const gravity = particle.type === 'explosion' ? 0.1 : -0.02;
-
-    // Animate to final position
-    translateX.value = withTiming(particle.x + particle.vx * 60, {
-      duration: particle.maxLifetime,
-    });
-    translateY.value = withTiming(particle.y + particle.vy * 60 + gravity * 3600, {
-      duration: particle.maxLifetime,
-    });
-    rotate.value = withTiming(particle.rotation + particle.rotationSpeed * 60, {
-      duration: particle.maxLifetime,
-    });
-    opacity.value = withTiming(0, { duration: particle.maxLifetime });
-    scale.value = withTiming(particle.type === 'explosion' ? 0 : particle.scale * 0.5, {
-      duration: particle.maxLifetime,
-    });
-    return () => {
-      cancelAnimation(translateX);
-      cancelAnimation(translateY);
-      cancelAnimation(rotate);
-      cancelAnimation(opacity);
-      cancelAnimation(scale);
+    const handleDone = () => {
+      onFinishRef.current(particle.id);
     };
-  }, [
-    opacity,
-    particle.maxLifetime,
-    particle.rotation,
-    particle.rotationSpeed,
-    particle.scale,
-    particle.type,
-    particle.vx,
-    particle.vy,
-    particle.x,
-    particle.y,
-    rotate,
-    scale,
-    translateX,
-    translateY,
-  ]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    position: 'absolute',
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { rotate: `${rotate.value}deg` },
-      { scale: scale.value },
-    ],
-    opacity: opacity.value,
-  }));
+    // Single normalized physics clock drives parabolic `sampleBurstArcX/Y` trajectories
+    progress.value = withTiming(
+      1,
+      { duration: particle.durationMs, easing: EASE.linear },
+      !IS_JEST
+        ? (finished) => {
+            'worklet';
+            if (finished) runOnJS(handleDone)();
+          }
+        : undefined,
+    );
+    opacity.value = withTiming(0, { duration: particle.durationMs, easing: EASE.exitSoft });
 
-  const getParticleStyle = () => {
-    switch (particle.type) {
-      case 'sparkle':
-        return {
-          width: 6,
-          height: 6,
-          borderRadius: 3,
+    return () => {
+      cancelAnimation(progress);
+      cancelAnimation(opacity);
+    };
+  }, [opacity, particle.durationMs, particle.id, progress]);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const t = progress.value;
+    const x = particle.originX + sampleBurstArcX(t, particle.spreadX, particle.bowX);
+    const y = particle.originY + sampleBurstArcY(t, particle.liftY, particle.gravityY);
+    const rot = particle.startRotation + particle.spinDeg * t;
+    const sc = particle.startScale + (particle.endScale - particle.startScale) * t;
+    return {
+      position: 'absolute',
+      transform: [
+        { translateX: x },
+        { translateY: y },
+        { rotate: `${rot}deg` },
+        { scale: sc },
+      ],
+      opacity: opacity.value,
+    };
+  });
+
+  const shapeStyle =
+    particle.type === 'sparkle'
+      ? {
+          width: 7,
+          height: 7,
+          borderRadius: 3.5,
           backgroundColor: particle.color,
-        };
-      case 'explosion':
-        return {
-          width: 10,
-          height: 10,
-          borderRadius: 5,
+          borderWidth: 1,
+          borderColor: PARTICLE_INK,
+        }
+      : {
+          width: 11,
+          height: 11,
+          borderRadius: 5.5,
           backgroundColor: particle.color,
+          borderWidth: 1.25,
+          borderColor: PARTICLE_INK,
         };
-    }
-  };
 
-  return <Animated.View style={[animatedStyle, getParticleStyle()]} />;
+  return <Animated.View style={[animatedStyle, shapeStyle]} />;
 }
 
 function ParticlesLayer({
   subscribe,
   getSnapshot,
+  onFinish,
 }: {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => Particle[];
+  onFinish: (id: string) => void;
 }) {
   const particles = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {particles.map((particle) => (
-        <ParticleComponent key={particle.id} particle={particle} />
+        <ParticleComponent key={particle.id} particle={particle} onFinish={onFinish} />
       ))}
     </View>
   );
 }
 
 export function useParticles() {
+  const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const storeRef = useRef<{ particles: Particle[]; listeners: Set<() => void> }>({
     particles: [],
     listeners: new Set(),
   });
-  const cleanupTimeouts = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const burstSeqRef = useRef(0);
+  const cleanupTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const emit = useCallback(() => {
     storeRef.current.listeners.forEach((listener) => listener());
@@ -202,44 +255,89 @@ export function useParticles() {
 
   const getSnapshot = useCallback(() => storeRef.current.particles, []);
 
-  const spawnParticles = useCallback(
-    (count: number, origin: ParticleOrigin, type: ParticleType) => {
-      if (reducedMotion) return;
-      const newParticles: Particle[] = [];
-      for (let i = 0; i < count; i++) {
-        newParticles.push(generateParticle(origin, type, i));
+  const removeParticle = useCallback(
+    (id: string) => {
+      const timer = cleanupTimersRef.current.get(id);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        cleanupTimersRef.current.delete(id);
       }
-
-      storeRef.current.particles = [...storeRef.current.particles, ...newParticles];
-      emit();
-
-      // Schedule cleanup for each particle and prune fired handles from the Set
-      newParticles.forEach((particle) => {
-        const timeout = setTimeout(() => {
-          cleanupTimeouts.current.delete(timeout);
-          storeRef.current.particles = storeRef.current.particles.filter(
-            (p) => p.id !== particle.id
-          );
-          emit();
-        }, particle.maxLifetime + 100);
-        cleanupTimeouts.current.add(timeout);
-      });
+      const prev = storeRef.current.particles;
+      const next = prev.filter((p) => p.id !== id);
+      if (next.length !== prev.length) {
+        storeRef.current.particles = next;
+        emit();
+      }
     },
-    [reducedMotion, emit]
+    [emit],
   );
 
+  const clearAll = useCallback(() => {
+    cleanupTimersRef.current.forEach(clearTimeout);
+    cleanupTimersRef.current.clear();
+    if (storeRef.current.particles.length > 0) {
+      storeRef.current.particles = [];
+      emit();
+    }
+  }, [emit]);
+
   useEffect(() => {
-    const timeouts = cleanupTimeouts.current;
-    return () => {
-      timeouts.forEach(clearTimeout);
-      timeouts.clear();
-    };
+    if (!appActive || reducedMotion) {
+      clearAll();
+    }
+  }, [appActive, reducedMotion, clearAll]);
+
+  useEffect(() => () => {
+    cleanupTimersRef.current.forEach(clearTimeout);
+    cleanupTimersRef.current.clear();
   }, []);
+
+  const spawnParticles = useCallback(
+    (count: number, origin: ParticleOrigin, type: ParticleType) => {
+      if (reducedMotion || !appActive) return;
+      burstSeqRef.current += 1;
+      const newParticles = buildDeterministicParticles(count, origin, type, burstSeqRef.current);
+      if (newParticles.length === 0) return;
+
+      const combined = [...storeRef.current.particles, ...newParticles];
+      const overflow = combined.length - MAX_ACTIVE_PARTICLES;
+      if (overflow > 0) {
+        for (let i = 0; i < overflow; i++) {
+          const evicted = combined[i];
+          const timer = cleanupTimersRef.current.get(evicted.id);
+          if (timer !== undefined) {
+            clearTimeout(timer);
+            cleanupTimersRef.current.delete(evicted.id);
+          }
+        }
+        storeRef.current.particles = combined.slice(overflow);
+      } else {
+        storeRef.current.particles = combined;
+      }
+      emit();
+
+      // Safety fallback cleanup in case an animation callback is dropped (e.g. backgrounding/Jest)
+      newParticles.forEach((particle) => {
+        const timer = setTimeout(() => {
+          cleanupTimersRef.current.delete(particle.id);
+          removeParticle(particle.id);
+        }, particle.durationMs + OVERLAP.secondaryMs);
+        cleanupTimersRef.current.set(particle.id, timer);
+      });
+    },
+    [reducedMotion, appActive, emit, removeParticle],
+  );
 
   // Stable component identity: never remounts active ParticleComponents when particles spawn or expire
   const ParticlesComponent = useCallback(
-    () => <ParticlesLayer subscribe={subscribe} getSnapshot={getSnapshot} />,
-    [subscribe, getSnapshot]
+    () => (
+      <ParticlesLayer
+        subscribe={subscribe}
+        getSnapshot={getSnapshot}
+        onFinish={removeParticle}
+      />
+    ),
+    [subscribe, getSnapshot, removeParticle],
   );
 
   return {

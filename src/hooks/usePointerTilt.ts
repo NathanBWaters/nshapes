@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { ViewStyle } from 'react-native';
 import {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { SPRING } from '@/utils/motion';
+import { EASE, SPRING, TILT } from '@/utils/motion';
 import { isFinePointerWeb } from '@/utils/webStyle';
 
 export interface UsePointerTiltOptions {
-  /** Maximum tilt angle in degrees around X/Y axes (default `3.5`). */
+  /** Maximum tilt angle in degrees around X/Y axes (default `TILT.maxDeg`). */
   maxDeg?: number;
-  /** Upward hover lift in pixels on pointer enter/move (default `2`). */
+  /** Upward hover lift in pixels on pointer enter/move (default `TILT.liftPx`). */
   liftPx?: number;
   /** Disable tilt and pointer handlers regardless of platform. */
   disabled?: boolean;
+  /** Snap tilt updates synchronously (defaults true under Jest so unit tests inspect targets immediately). */
+  instant?: boolean;
 }
 
 export interface WebPointerEventLike {
@@ -56,6 +59,7 @@ export interface UsePointerTiltResult {
 }
 
 const clampUnit = (v: number): number => Math.max(-1, Math.min(1, v));
+const TILT_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 /**
  * Subtle web fine-pointer (mouse/trackpad) 2.5D card micro-tilt + lift.
@@ -63,7 +67,7 @@ const clampUnit = (v: number): number => Math.max(-1, Math.min(1, v));
  * Zero frame callbacks, zero idle loops, and full `cancelAnimation` cleanup.
  */
 export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerTiltResult {
-  const { maxDeg = 3.5, liftPx = 2, disabled = false } = options;
+  const { maxDeg = TILT.maxDeg, liftPx = TILT.liftPx, disabled = false, instant = TILT_INSTANT } = options;
   const reducedMotion = useReducedMotion();
   const finePointerWeb = isFinePointerWeb();
   const enabled = finePointerWeb && !reducedMotion && !disabled;
@@ -72,9 +76,11 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
   const ry = useSharedValue(0);
   const lift = useSharedValue(0);
   const sheenX = useSharedValue(0);
+  const isHoveredRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
+      isHoveredRef.current = false;
       cancelAnimation(rx);
       cancelAnimation(ry);
       cancelAnimation(lift);
@@ -85,6 +91,7 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
       sheenX.value = 0;
     }
     return () => {
+      isHoveredRef.current = false;
       cancelAnimation(rx);
       cancelAnimation(ry);
       cancelAnimation(lift);
@@ -93,11 +100,8 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
   }, [enabled, rx, ry, lift, sheenX]);
 
   const updateFromEvent = useCallback(
-    (e: WebPointerEventLike, snapLift: boolean = true) => {
+    (e: WebPointerEventLike) => {
       if (!enabled) return;
-      if (snapLift) {
-        lift.value = -liftPx;
-      }
       const rect = e?.currentTarget?.getBoundingClientRect?.();
       if (!rect || rect.width <= 0 || rect.height <= 0) return;
       const clientX = e.clientX ?? e.nativeEvent?.clientX ?? e.nativeEvent?.pageX;
@@ -106,31 +110,47 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
 
       const nx = clampUnit(((clientX - rect.left) / rect.width) * 2 - 1);
       const ny = clampUnit(((clientY - rect.top) / rect.height) * 2 - 1);
-      rx.value = -ny * maxDeg;
-      ry.value = nx * maxDeg;
-      sheenX.value = nx;
+      if (instant) {
+        rx.value = -ny * maxDeg;
+        ry.value = nx * maxDeg;
+        sheenX.value = nx;
+      } else {
+        const smoothCfg = { duration: TILT.moveSmoothMs, easing: EASE.ui };
+        rx.value = withTiming(-ny * maxDeg, smoothCfg);
+        ry.value = withTiming(nx * maxDeg, smoothCfg);
+        sheenX.value = withTiming(nx, smoothCfg);
+      }
     },
-    [enabled, lift, liftPx, maxDeg, rx, ry, sheenX]
+    [enabled, instant, maxDeg, rx, ry, sheenX]
   );
 
   const handlePointerEnter = useCallback(
     (e: WebPointerEventLike) => {
       if (!enabled) return;
+      isHoveredRef.current = true;
       lift.value = withSpring(-liftPx, SPRING.snappy);
-      updateFromEvent(e, false);
+      updateFromEvent(e);
     },
     [enabled, lift, liftPx, updateFromEvent]
   );
 
   const handlePointerMove = useCallback(
     (e: WebPointerEventLike) => {
+      if (!enabled) return;
+      // Lift is strictly spring-owned: fire enter spring once if move arrives without prior enter,
+      // and never snap/overwrite `lift.value` mid-flight on subsequent pointer moves.
+      if (!isHoveredRef.current) {
+        isHoveredRef.current = true;
+        lift.value = instant ? -liftPx : withSpring(-liftPx, SPRING.snappy);
+      }
       updateFromEvent(e);
     },
-    [updateFromEvent]
+    [enabled, instant, lift, liftPx, updateFromEvent]
   );
 
   const handlePointerLeave = useCallback(() => {
     if (!enabled) return;
+    isHoveredRef.current = false;
     rx.value = withSpring(0, SPRING.snappy);
     ry.value = withSpring(0, SPRING.snappy);
     lift.value = withSpring(0, SPRING.snappy);
@@ -152,7 +172,7 @@ export function usePointerTilt(options: UsePointerTiltOptions = {}): UsePointerT
     }
     return {
       transform: [
-        { perspective: 700 },
+        { perspective: TILT.perspective },
         { translateY: lift.value },
         { rotateX: `${rx.value}deg` },
         { rotateY: `${ry.value}deg` },

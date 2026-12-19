@@ -1,6 +1,6 @@
 import { COLORS } from './colors';
 import { CreatureHealthState, MoodMotionTable, getCreatureHealthState } from './creatureAnimations';
-import { ENEMY_ATTACK, MASS_CLASS, MassClass, PHASE } from './motion';
+import { ENEMY_ATTACK, MASS_CLASS, MassClass, PHASE, seedFromKey } from './motion';
 
 export type EnemyHealthState = CreatureHealthState;
 export type EnemySpeciesClass = 'standard' | 'winged' | 'hydra' | 'pincer' | 'boss';
@@ -49,15 +49,6 @@ export const TIER_AURA_COLORS: Record<EnemyTier, string> = {
 
 export type EnemyMotionClass = 'fast' | 'heavy';
 
-function hashName(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h);
-}
-
 export function getEnemyAttackTimings(massClass: MassClass = 'standard') {
   if (massClass === 'boss') {
     const { bossWindMs: windMs, bossCoilHoldMs: coilHoldMs, bossApexHoldMs: apexHoldMs } = PHASE;
@@ -84,7 +75,7 @@ export function buildEnemyPersonality(params: {
   naturallySleepy?: boolean;
 }): EnemyPersonalityProfile {
   const { name, tier, motionClass, speciesClass = 'standard', isBoss = false, naturallySleepy = false } = params;
-  const h = hashName(name);
+  const h = seedFromKey(name);
   const isFast = motionClass === 'fast';
   const isHeavy = motionClass === 'heavy';
   const isWinged = speciesClass === 'winged';

@@ -11,7 +11,8 @@ One frame is 16 ms. Say durations in frames when you review (`f12`), in tokens w
 | Answer to a touch (press, pick, toggle) | `MS.feedback` | 120 (range 80–150) | 5–9 |
 | A small part changing state (chip, icon, badge) | `MS.quick` | 180 (120–250) | 8–15 |
 | A card, a row, a panel part arriving or moving | `MS.move` | 280 (200–350) | 12–22 |
-| A sheet, a modal, a screen | `MS.panel` | 360 (300–450) | 19–28 |
+| A sheet, a modal | `MS.panel` | 360 (300–450) | 19–28 |
+| One screen giving way to another | `MS.screen` | 220 | 14 |
 | A hero moment (star, reward, knockout) | `MS.hero` | 700 (600–900) | 37–56 |
 | An exit | `exitMs(enter)` | two thirds of its entrance | |
 | A single entrance, at most | | 800: a longer build-up is a stagger, not one slow element | |
@@ -28,13 +29,19 @@ One frame is 16 ms. Say durations in frames when you review (`f12`), in tokens w
 | `EASE.enter` | 0.16, 1, 0.3, 1 (ease-out-expo) | arrivals: cards, text, banners |
 | `EASE.enterSoft` | 0.22, 1, 0.36, 1 (ease-out-quint) | hero and panel arrivals |
 | `EASE.ui` | 0.33, 1, 0.68, 1 (ease-out-cubic) | small interface parts |
+| `EASE.state` | 0.4, 0, 0.2, 1 | bidirectional in-place UI state swaps (toggles, tabs, chips) |
 | `EASE.move` | 0.76, 0, 0.24, 1 (ease-in-out-quart) | from one place on screen to another |
 | `EASE.exit` | 0.7, 0, 0.84, 0 (ease-in-expo) | leaving on its own (an effect that is done, a banner timing out) |
 | `EASE.exitSoft` | 0.32, 0, 0.67, 0 (ease-in-cubic) | leaving because the player asked (a sheet put away, a screen left), and any exit under about 250 ms: expo sits still for the first four frames, which reads as a late answer |
 | `EASE.impact` | 0.3, 0, 0.75, 0.3 | falling or thrown INTO a hit: lands at full speed, the hit is the stop |
 | `EASE.pop` | 0.34, 1.56, 0.64, 1 (ease-out-back) | a pop with visible overshoot: position and scale only |
+| `EASE.popSoft` | 0.175, 0.885, 0.32, 1.275 | gentle ~7% friendly overshoot (badges, tooltips, companion bubbles): position and scale only |
+| `EASE.anticipate` | 0.36, 0, 0.66, -0.56 | pullback anticipation wind-up before launch or exit: position and scale only |
+| `EASE.snapBack` | 0.68, -0.55, 0.265, 1.55 | pullback anticipation + playful overshoot snap in one timing: position and scale only |
 | `EASE.drift` | 0.37, 0, 0.63, 1 (ease-in-out-sine) | breathing, floating |
 | `EASE.linear` | | rotation, progress bars, loop phase. **Never a move.** |
+
+For web CSS micro-interactions, format any `CURVE.*` tuple with `cssBezier(CURVE.ui)`, or use the Baseline Widely Available `linear()` spring presets in `CSS_SPRING` (`snappy`, `pop`) preceded by an `ease-out` fallback declaration (position/scale only, never opacity).
 
 Four rules cover nine cases in ten: **enter with ease-out. Leave with ease-in, in about two thirds of the time. Cross the screen with ease-in-out. Linear only for rotation, progress and loop phase.**
 
@@ -58,6 +65,7 @@ Read every spring by one number, the **damping ratio**: `damping / (2 × √(sti
 | `SPRING.snappy` | 320 / 30 | 0.84 | under 1% | ~0.23 s | buttons, chips, toggles |
 | `SPRING.settle` | 170 / 26 | 1.0 | none | ~0.45 s | cards and panels coming to rest |
 | `SPRING.heavy` | 90 / 20 | 1.05 | none | ~0.68 s | banners, sheets, bosses |
+| `SPRING.boss` | 110 / 23 (m=1.4) | 0.93 | <1% | ~0.82 s | massive Tier-4 bosses, stone slams |
 | `SPRING.lively` | 260 / 19.5 | 0.6 | ~10% | ~0.4 s | a dealt card, a counted coin |
 | `SPRING.playful` | 220 / 14 | 0.47 | ~19% | ~0.56 s | rewards, stars, mascots |
 | `SPRING.loose` | 190 / 8.3 | 0.3 | ~37% | ~1 s | ears, tails, tags that follow through |
@@ -86,7 +94,8 @@ Read every spring by one number, the **damping ratio**: `damping / (2 × √(sti
 | Rows, chips, list items | 40–80 ms | `STAGGER.item` (60) |
 | Words | 60–120 ms | `STAGGER.word` (90) |
 | Letters | 1–2 frames | |
-| The whole run, at most | 500 ms | `STAGGER.cap`, applied by `staggerDelay(i, n, gap)` |
+| The whole run, at most | 500 ms | `STAGGER.cap`, applied by `staggerDelay(i, n, gap)` / `reducedStaggerDelay(i, n, gap, reduced)` |
+| Multi-card blast / fire waves | 18–36 ms | `BLAST_POP` (`blastPopDelayMs`) · `FIRE_WAVE` (`fireWaveDelayMs`), bounded inside `FX_BUDGET` |
 
 - Start the next element when the previous one is **30–50% done**. Fully one-after-another looks robotic. All at once looks cheap.
 - A cascade that **gathers pace** (each gap 0.84 of the last: `cascadeDelay(i)`) reads as one gesture. Equal gaps read as a list.
@@ -122,6 +131,26 @@ Disney's animators wrote these down as feelings. A model follows them only as fr
 | Solid drawing / appeal | It reads at a glance | Silhouette first: a pose should read in one frame of the strip |
 | Straight ahead / pose to pose | Plan the keys | Write the key poses on a frame table before any code ([brief.md](brief.md)) |
 
+## Token namespaces in `src/utils/motion.ts`
+
+Use the named token namespace instead of inline literals:
+
+| Namespace / Helper | Purpose |
+|---|---|
+| `MS`, `exitMs`, `travelMs`, `HOLD` | Core durations (`feedback`, `quick`, `move`, `panel`, `screen`, `hero`), 0.66× exits, log-scaled travel, payoff breaths (`payoffBreathMs: 300`, `postPayoffMs: 140`, `flashWordMs: 400`, `starFadeMs: 80`) |
+| `CURVE`, `EASE`, `cssBezier`, `CSS_SPRING` | Reanimated cubic-beziers + CSS `cubic-bezier()` / `linear()` web spring curves |
+| `SPRING`, `dampingRatio` | Named physics springs (`snappy`, `settle`, `heavy`, `boss`, `lively`, `playful`, `loose`) |
+| `STAGGER`, `staggerDelay`, `reducedStaggerDelay`, `cascadeDelay`, `BLAST_POP`, `FIRE_WAVE` | Capped list staggers (collapsing to `0` under reduced motion), accelerating cascades, board blast/fire waves |
+| `SCALE`, `SQUASH`, `SQUASH_TIER`, `volumeScale` | Gesture scales (`press`, `pop`, `reward`, `slam`, `windup`, `starStart`) & constant-area volume-preserving squash/stretch (`ui`, `heavy`, `lively`, `playful`, `cartoon`) |
+| `ARC`, `sampleArcPoint`, `sampleJumpArcY` | Organic curved flight paths and asymmetric fast-fall jump parabolas (`jumpApexT: 0.46`) |
+| `PHASE`, `OVERLAP`, `SECONDARY`, `MASS_CLASS` | Anticipation/follow-through shares, 4-tier lag offsets & non-twinning appendage radians (`leftAppendageRad ≠ rightAppendageRad`), subordination caps (`maxSimultaneousShare: 1/3`), mass-class multipliers |
+| `HIT`, `hitstopHoldMs`, `SHAKE`, `geometricShakeKeyframes`, `viewportShakeScale` | Tier-scaled hitstop, ×0.7 monotonic deterministic geometric-decay shakes, viewport shake scaling |
+| `CHEER`, `cheerIntensity`, `THROW`, `ENEMY_ATTACK`/`FOE_ATTACK`, `ENEMY_REGEN`/`FOE_REGEN`, `BLINK`, `CREATURE_ACTING`, `CREATURE_FX` | Creature reactions, compact-screen acting boosts, 3-step blinks, combat choreography |
+| `IDLE_LOOP`, `nextDeterministicUnit`, `seedFromKey` | Seam-free prime-period idle guardrails (`goldenSwayRatio: 0.618`) & deterministic PRNG/hashing |
+| `SMEAR`, `IMPACT_FX`, `WEAPON_FX`, `SPRITE_TX` | 1–2f velocity smears, 4-stage explosion budgets (`maxParticlesPerBeat: 12`), weapon flourish timings, sprite-atlas crossfade & `movingHoldStepMs` |
+| `BTN_PRESS`, `MODAL_MOTION`, `SCREEN_SHIFT`, `TILT` | Tactile button push-down (`downMs: 32`, `pressInMs: 60`, `upMs: 64`), modal/sheet enter & content-leads-exit choreography, screen-shift px, web 2.5D pointer-tilt constants |
+| `ACCESSIBLE`, `STAYS`, `stayTiming`, `stayDelay`, `staySequence`, `reducedFadeMs` (`reducedMs`), `textHoldMs` | Reduced-motion preservation helpers, fade-only duration clamping (`[64, 120] ms`), and full readable text hold durations |
+
 ## Recipes
 
 - **Press:** down to `SCALE.press` (0.96) in 60 ms on ease-out, back on `SPRING.snappy`. A big chunky button also sinks 2 px.
@@ -149,16 +178,18 @@ Disney's animators wrote these down as feelings. A model follows them only as fr
 ## Reduced motion and safety
 
 - Reduced motion **removes movement and springs, keeps opacity and colour**, halves durations, plays no loop by itself. The meaning must still arrive: nothing important is said by motion alone.
-- **Reanimated does the removing for you, and it removes too much.** With the OS setting on, every `withTiming`, `withSpring`, `withDelay` and `withSequence` jumps straight to its end unless it is marked to stay:
+- **Reanimated does the removing for you, and it removes too much.** With the OS setting on, every `withTiming`, `withSpring`, `withDelay` and `withSequence` jumps straight to its end unless it is marked to stay. **CRITICAL argument-order trap in Reanimated 4:** `withSequence` takes `reduceMotion` as its **FIRST** argument (`withSequence(STAYS.reduceMotion, a, b)`), whereas `withDelay` takes it **LAST** (`withDelay(ms, anim, STAYS.reduceMotion)`) and `withRepeat` takes it **LAST** (5th arg). Passing `STAYS.reduceMotion` last to `withSequence` breaks at runtime. Prefer the typed wrappers from `src/utils/motion.ts`:
 
   ```ts
-  import { withDelay, withTiming } from 'react-native-reanimated';
-  import { MS, STAYS } from '@/utils/motion';
-  // The fade that carries the meaning still plays; the travel around it does not
-  opacity.value = withDelay(120, withTiming(1, { duration: MS.feedback, ...STAYS }), STAYS.reduceMotion);
+  import { EASE, MS, stayDelay, staySequence, stayTiming, reducedFadeMs } from '@/utils/motion';
+  // The fade/hold that carries meaning still plays; spatial travel around it stays unmarked
+  opacity.value = staySequence(
+    stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui }),
+    stayDelay(MS.hero, stayTiming(0, { duration: reducedFadeMs(MS.feedback), easing: EASE.exitSoft })),
+  );
   ```
 
-  So "keep opacity and colour" does nothing by itself: a number that fades in, holds and fades out is simply never shown, and a wash that should stay for a second lasts one frame. Mark the fades and the holds that carry meaning with `ReduceMotion.Never` (the delay too), leave the moves unmarked, and look at the `--reduced` capture: it should show the meaning arriving without the travel.
+  So "keep opacity and colour" does nothing by itself: a number that fades in, holds and fades out is simply never shown, and a wash that should stay for a second lasts one frame. Mark the fades and holds that carry meaning with `stayTiming`/`stayDelay`/`staySequence` (or `STAYS`), collapse decorative staggers via `reducedStaggerDelay(..., reduced)`, never pass `textHoldMs` into `reducedFadeMs` (which clamps fades to `120 ms`), leave spatial moves/springs unmarked, and verify the `--reduced` capture shows the meaning arriving without travel.
 - No flash more than 3 times a second. No white full-screen flash.
 - Shakes, spins and big zooms are what make people ill: they are the first to go.
 

@@ -1,13 +1,19 @@
 import fs from 'fs';
 import path from 'path';
+import { IMPACT_MS } from '@/audio/fightAudio';
+import { buildDeterministicParticles } from '@/hooks/useParticles';
 import {
-  ACCESSIBLE, ARC, BLINK, BTN_PRESS, CHEER, CREATURE_ACTING, CURVE, EASE, ENEMY_ATTACK, ENEMY_REGEN, FOE_ATTACK, FOE_REGEN,
-  HIT, IDLE_LOOP, IMPACT_FX, MASS_CLASS, MODAL_MOTION, MS, OVERLAP, PHASE, SCALE, SECONDARY, SHAKE, SMEAR, SPRING, SQUASH,
-  SQUASH_TIER, STAGGER, THROW, WEAPON_FX, cascadeDelay, dampingRatio, exitMs, geometricShake, geometricShakeKeyframes,
-  hitstopHoldMs, nextDeterministicUnit, reducedMs, sampleArcPoint, sampleJumpArcY, seedFromKey, staggerDelay, textHoldMs,
-  travelMs, viewportShakeScale, volumeScale,
+  ACCESSIBLE, ARC, BLINK, BTN_PRESS, CHEER, CREATURE_ACTING, CSS_SPRING, CURVE, EASE, ENEMY_ATTACK, ENEMY_REGEN,
+  FOE_ATTACK, FOE_REGEN, HIT, HOLD, IDLE_LOOP, IMPACT_FX, MASS_CLASS, MODAL_MOTION, MS, OVERLAP, PHASE, SCALE,
+  SCREEN_SHIFT, SECONDARY, SHAKE, SMEAR, SPRING, SPRITE_TX, SQUASH, SQUASH_TIER, STAGGER, THROW, TILT,
+  WEAPON_FX, cascadeDelay, cssBezier, dampingRatio, exitMs, geometricShake, geometricShakeKeyframes, hitstopHoldMs,
+  nextDeterministicUnit, reducedFadeMs, reducedMs, reducedStaggerDelay, sampleArcPoint, sampleJumpArcY, seedFromKey,
+  staggerDelay, textHoldMs, travelMs, viewportShakeScale, volumeScale,
 } from '@/utils/motion';
-import { TAU, sampleBurstArcX, sampleBurstArcY, sampleFollowThroughWave, sampleOrganicBreath, sampleStaggeredProgress } from '@/utils/proceduralMotion';
+import {
+  TAU, computeVolumePreservedScale, sampleBurstArcX, sampleBurstArcY, sampleFollowThroughWave, sampleOrganicBreath,
+  sampleStaggeredProgress,
+} from '@/utils/proceduralMotion';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -197,6 +203,90 @@ describe('motion tokens', () => {
     expect(sampleBurstArcY(1, 24, 8)).toBeCloseTo(8, 6);
     expect(sampleStaggeredProgress(0.2, 0, 5, 0.28)).toBeGreaterThan(sampleStaggeredProgress(0.2, 4, 5, 0.28));
     expect(sampleFollowThroughWave(1)).toBeCloseTo(0, 6);
+  });
+
+  it('enforces Reanimated 4 STAYS argument order in stayTiming, stayDelay, and staySequence', () => {
+    const mockTiming = jest.fn((v: unknown) => ({ kind: 'timing', v }));
+    const mockDelay = jest.fn((ms: number, anim: unknown) => ({ kind: 'delay', ms, anim }));
+    const mockSequence = jest.fn((...args: unknown[]) => ({ kind: 'seq', args }));
+
+    jest.isolateModules(() => {
+      jest.doMock('react-native-reanimated', () => {
+        const actual = jest.requireActual('react-native-reanimated');
+        return {
+          ...actual,
+          withTiming: mockTiming,
+          withDelay: mockDelay,
+          withSequence: mockSequence,
+        };
+      });
+      const mod = require('@/utils/motion') as typeof import('@/utils/motion');
+      const a = mod.stayTiming(1, { duration: mod.MS.feedback, easing: mod.EASE.ui });
+      expect(mockTiming).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ duration: mod.MS.feedback, easing: mod.EASE.ui, reduceMotion: mod.STAYS.reduceMotion }),
+      );
+
+      mod.stayDelay(mod.OVERLAP.uiContentMs, a);
+      expect(mockDelay).toHaveBeenCalledWith(mod.OVERLAP.uiContentMs, a, mod.STAYS.reduceMotion);
+
+      const b = mod.stayTiming(0, { duration: mod.exitMs(mod.MS.feedback), easing: mod.EASE.exitSoft });
+      mod.staySequence(a, b);
+      // Critical Reanimated 4 invariant: ReduceMotion is the FIRST arg of withSequence, never last
+      expect(mockSequence).toHaveBeenCalledWith(mod.STAYS.reduceMotion, a, b);
+    });
+  });
+
+  it('collapses staggers under reducedStaggerDelay and exposes HOLD, TILT, SCREEN_SHIFT, BTN_PRESS, MODAL_MOTION, SPRITE_TX, and CSS easing helpers', () => {
+    expect(reducedStaggerDelay(3, 8, STAGGER.card, false)).toBe(staggerDelay(3, 8, STAGGER.card));
+    expect(reducedStaggerDelay(3, 8, STAGGER.card, true)).toBe(0);
+    expect(reducedFadeMs).toBe(reducedMs);
+    expect(reducedFadeMs(MS.hero)).toBe(ACCESSIBLE.fadeMs);
+    expect(textHoldMs(4)).toBeGreaterThan(ACCESSIBLE.fadeMs);
+
+    expect(HOLD).toEqual({ payoffBreathMs: 300, postPayoffMs: 140, flashWordMs: 400, starFadeMs: 80 });
+    expect(TILT).toEqual({ perspective: 700, maxDeg: 3.5, liftPx: 2, moveSmoothMs: 48 });
+    expect(SCREEN_SHIFT).toMatchObject({ majorPx: 40, minorPx: 26, subtlePx: 14, compactPx: 10 });
+    expect([BTN_PRESS.downMs, BTN_PRESS.pressInMs, BTN_PRESS.upMs]).toEqual([32, 60, 64]);
+    expect([MODAL_MOTION.contentTravelY, MODAL_MOTION.contentExitY, MODAL_MOTION.contentExitRatio]).toEqual([8, 6, 0.72]);
+    expect(SPRITE_TX.movingHoldStepMs).toBe(125);
+    expect(SCALE.starStart).toBe(0.88);
+    expect(cssBezier(CURVE.ui)).toBe('cubic-bezier(0.33, 1, 0.68, 1)');
+    expect(CSS_SPRING.snappy).toMatch(/^linear\(/);
+    expect(CSS_SPRING.pop).toMatch(/^linear\(/);
+  });
+
+  it('keeps computeVolumePreservedScale in exact parity with volumeScale and CHEER.releaseMs synced with IMPACT_MS', () => {
+    for (const rawY of [0.5, 0.72, 0.85, 1.0, 1.15, 1.36, 1.9]) {
+      expect(computeVolumePreservedScale(rawY)).toEqual(volumeScale(rawY, 1.0, 0.72, 1.36));
+      expect(computeVolumePreservedScale(rawY, 0.68, 1.35)).toEqual(volumeScale(rawY));
+    }
+    // Audio-picture lock invariant: fighter cheer release matches Set flight IMPACT_MS
+    expect(CHEER.releaseMs).toBe(IMPACT_MS);
+  });
+
+  it('generates 100% deterministic, capped, parabolic burst particles in buildDeterministicParticles', () => {
+    const burstA = buildDeterministicParticles(50, { x: 120, y: 240 }, 'explosion', 7);
+    const burstB = buildDeterministicParticles(50, { x: 120, y: 240 }, 'explosion', 7);
+    const burstC = buildDeterministicParticles(50, { x: 120, y: 240 }, 'explosion', 8);
+
+    expect(burstA).toHaveLength(IMPACT_FX.maxParticlesPerBeat);
+    expect(burstA).toEqual(burstB);
+    expect(burstA).not.toEqual(burstC);
+    expect(buildDeterministicParticles(0, { x: 0, y: 0 }, 'sparkle', 1)).toEqual([]);
+
+    const sparkles = buildDeterministicParticles(6, { x: 40, y: 80 }, 'sparkle', 2);
+    expect(sparkles).toHaveLength(6);
+    for (const p of [...burstA, ...sparkles]) {
+      // Midpoint arc lifts cleanly off the straight chord between t=0 and t=1
+      const y0 = sampleBurstArcY(0, p.liftY, p.gravityY);
+      const yMid = sampleBurstArcY(0.5, p.liftY, p.gravityY);
+      const yEnd = sampleBurstArcY(1, p.liftY, p.gravityY);
+      expect(y0).toBe(0);
+      expect(yMid).toBeLessThan((y0 + yEnd) / 2);
+      expect(sampleBurstArcX(0, p.spreadX, p.bowX)).toBe(0);
+      expect(sampleBurstArcX(1, p.spreadX, p.bowX)).toBeCloseTo(p.spreadX, 6);
+    }
   });
 });
 

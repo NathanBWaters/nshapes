@@ -1,8 +1,51 @@
 /** Motion tokens: durations, curves, springs, staggers, and pure worklet helpers. */
-import { Easing, ReduceMotion } from 'react-native-reanimated';
+import {
+  Easing,
+  ReduceMotion,
+  withDelay,
+  withSequence,
+  withTiming,
+  type AnimatableValue,
+  type AnimationCallback,
+  type WithTimingConfig,
+} from 'react-native-reanimated';
 
-/** Preserves meaning-carrying fades/holds under reduced-motion settings. */
+/**
+ * Preserves meaning-carrying fades/holds under OS reduced-motion settings.
+ *
+ * Reanimated 4 argument-order contract (CRITICAL — easy to invert!):
+ * - `withTiming(toValue, { ...cfg, ...STAYS })` — spread into the config object
+ * - `withSequence(STAYS.reduceMotion, a, b)` — `reduceMotion` is the **FIRST** argument
+ * - `withDelay(delayMs, anim, STAYS.reduceMotion)` — `reduceMotion` is the **LAST** (3rd) argument
+ * - `withRepeat(anim, reps, reverse, cb, STAYS.reduceMotion)` — `reduceMotion` is the **LAST** (5th) argument
+ *
+ * Prefer the typed wrappers `stayTiming`, `stayDelay`, and `staySequence` below so argument
+ * order cannot be misplaced. Leave spatial travel and springs unmarked so OS reduced motion skips them.
+ */
 export const STAYS = { reduceMotion: ReduceMotion.Never } as const;
+
+/** Meaning-preserving `withTiming` that still runs under OS reduced motion (`ReduceMotion.Never`). */
+export const stayTiming = <T extends AnimatableValue>(
+  toValue: T,
+  config?: Omit<WithTimingConfig, 'reduceMotion'>,
+  callback?: AnimationCallback,
+): T => {
+  'worklet';
+  const cfg = { ...config, ...STAYS };
+  return callback !== undefined ? withTiming(toValue, cfg, callback) : withTiming(toValue, cfg);
+};
+
+/** Meaning-preserving `withDelay` with `ReduceMotion.Never` pinned to the required 3rd argument. */
+export const stayDelay = <T extends AnimatableValue>(delayMs: number, delayedAnimation: T): T => {
+  'worklet';
+  return withDelay(delayMs, delayedAnimation, STAYS.reduceMotion);
+};
+
+/** Meaning-preserving `withSequence` with `ReduceMotion.Never` pinned to the required 1st argument. */
+export const staySequence = <T extends AnimatableValue>(...animations: T[]): T => {
+  'worklet';
+  return withSequence(STAYS.reduceMotion, ...animations);
+};
 
 export const MS = { feedback: 120, quick: 180, move: 280, panel: 360, screen: 220, hero: 700 } as const;
 
@@ -20,6 +63,22 @@ export const CURVE = {
   exitSoft: [0.32, 0, 0.67, 0], pop: [0.34, 1.56, 0.64, 1], popSoft: [0.175, 0.885, 0.32, 1.275],
   anticipate: [0.36, 0, 0.66, -0.56], snapBack: [0.68, -0.55, 0.265, 1.55],
   drift: [0.37, 0, 0.63, 1], impact: [0.3, 0, 0.75, 0.3],
+} as const;
+
+/** Formats a `CURVE` 4-tuple as a valid CSS `cubic-bezier(x1, y1, x2, y2)` timing function. */
+export const cssBezier = (curve: readonly [number, number, number, number]): string =>
+  `cubic-bezier(${curve[0]}, ${curve[1]}, ${curve[2]}, ${curve[3]})`;
+
+/**
+ * Baseline Widely Available CSS `linear()` physics-based spring curves for web micro-interactions
+ * (MWG `physics-based-easing` / `natural-interactions`). Use on position/scale only — never opacity.
+ * Precede with a standard `ease-out` declaration as fallback for older browsers.
+ */
+export const CSS_SPRING = {
+  /** Crisp ~1% overshoot spring (~220 ms) for hover lifts, buttons, and chips */
+  snappy: 'linear(0, 0.34 14%, 0.78 32%, 0.99 54%, 1.01 72%, 1)',
+  /** Friendly ~8% overshoot spring (~300 ms) for popovers, tooltips, and badges */
+  pop: 'linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1)',
 } as const;
 
 const bz = (c: readonly [number, number, number, number]) => Easing.bezier(c[0], c[1], c[2], c[3]);
@@ -48,6 +107,17 @@ export const staggerDelay = (index: number, count: number, gap: number = STAGGER
   const span = Math.max(0, count - 1) * gap;
   return Math.round(index * gap * (span > STAGGER.cap ? STAGGER.cap / span : 1));
 };
+
+/**
+ * Accessible stagger delay: collapses cascades to `0 ms` when OS reduced motion is active
+ * (eliminates sequential waiting/cascading per WCAG / Disney `accessible-motion`).
+ */
+export const reducedStaggerDelay = (
+  index: number,
+  count: number,
+  gap: number = STAGGER.item,
+  reduced = false,
+): number => (reduced ? 0 : staggerDelay(index, count, gap));
 
 export const cascadeDelay = (index: number, firstGap: number = STAGGER.item, shrink = 0.84): number => {
   let t = 0, gap = firstGap;
@@ -133,7 +203,7 @@ export const fireWaveTotalSpreadMs = (
   maxSpreadMs: number = FIRE_WAVE.maxSpreadMs,
 ): number => (count <= 1 ? 0 : fireWaveDelayMs(count - 1, count, maxSpreadMs));
 
-export const SCALE = { press: 0.96, pop: 1.08, reward: 1.18, slam: 1.5, windup: 0.9 } as const;
+export const SCALE = { press: 0.96, pop: 1.08, reward: 1.18, slam: 1.5, windup: 0.9, starStart: 0.88 } as const;
 export const SQUASH = { squash: { x: 1.2, y: 0.8 }, stretch: { x: 0.85, y: 1.15 } } as const;
 
 export type HitTier = 0 | 1 | 2 | 3;
@@ -235,6 +305,36 @@ export const cheerIntensity = (streak: number): number =>
 
 export const textHoldMs = (words: number): number => 500 + 300 * Math.max(1, words);
 
+/** Payoff breath, post-payoff stillness, and short display holds (ms, Disney #9 Timing). */
+export const HOLD = {
+  /** Breath of stillness between a decisive act and its payoff (300–750 ms range) */
+  payoffBreathMs: 300,
+  /** Brief stillness after a hero payoff before secondary UI enters (100–200 ms range) */
+  postPayoffMs: 140,
+  /** Minimum readable flash for 1–2 word stamps */
+  flashWordMs: 400,
+  /** Crisp opacity reveal window for popping stars/medals */
+  starFadeMs: 80,
+} as const;
+
+/** Subtle web fine-pointer 2.5D card micro-tilt tokens (`usePointerTilt`). */
+export const TILT = {
+  perspective: 700,
+  maxDeg: 3.5,
+  liftPx: 2,
+  moveSmoothMs: 48,
+} as const;
+
+/** Screen & in-screen section transition displacement tokens (px, `useScreenTransition`). */
+export const SCREEN_SHIFT = {
+  majorPx: 40,
+  minorPx: 26,
+  subtlePx: 14,
+  compactPx: 10,
+  enterStartOpacity: 0.35,
+  reducedStartOpacity: 0.45,
+} as const;
+
 export const ARC = { subtleRatio: 0.14, dramaticRatio: 0.34, uiBowPx: 12, jumpApexT: 0.46, fallToRiseRatio: 0.85 } as const;
 
 export const sampleArcPoint = (
@@ -317,14 +417,33 @@ export const SECONDARY = {
 } as const;
 
 export const ACCESSIBLE = { fadeMs: 120, maxSafeScaleDelta: 0.05, maxFlashesPerSec: 3 } as const;
-export const reducedMs = (ms: number): number => Math.max(64, Math.min(ACCESSIBLE.fadeMs, Math.round(ms * 0.5)));
 
-export const BTN_PRESS = { pressInMs: 60, scale: SCALE.press, translateY: 2, smallTranslateY: 1.5, reducedOpacity: 0.86 } as const;
+/**
+ * Halves a fade duration for reduced-motion crossfades, clamped to `[64, ACCESSIBLE.fadeMs]` (`120 ms`).
+ * Intended strictly for meaning-carrying fades — NEVER pass text read holds (`textHoldMs`) through
+ * this helper or readable copy will be crushed to `120 ms`.
+ */
+export const reducedFadeMs = (ms: number): number =>
+  Math.max(64, Math.min(ACCESSIBLE.fadeMs, Math.round(ms * 0.5)));
+
+/** Back-compat alias for `reducedFadeMs` (clamped at `ACCESSIBLE.fadeMs = 120 ms` for fades only, never read holds). */
+export const reducedMs = reducedFadeMs;
+
+export const BTN_PRESS = {
+  downMs: 32,
+  pressInMs: 60,
+  upMs: 64,
+  scale: SCALE.press,
+  translateY: 2,
+  smallTranslateY: 1.5,
+  reducedOpacity: 0.86,
+} as const;
 
 export const MODAL_MOTION = {
   backdropEnterMs: MS.feedback, backdropExitMs: exitMs(MS.feedback), enterMs: MS.quick, exitMs: exitMs(MS.quick),
   sheetEnterMs: MS.panel, sheetExitMs: exitMs(MS.panel), popInFromScale: 0.94, popOutToScale: 0.96,
   contentLagMs: OVERLAP.uiContentMs, exitContentLeadMs: OVERLAP.exitContentLeadMs,
+  contentTravelY: 8, contentExitY: 6, contentExitRatio: 0.72,
 } as const;
 
 export const WEAPON_FX = {
@@ -334,5 +453,5 @@ export const WEAPON_FX = {
 
 export const SPRITE_TX = {
   snapMs: 0, recoverBlendMs: 64, moodBlendMs: 64, sleepBlendMs: 96,
-  swapBlendMs: 112, settleSquashY: 0.965, tempoApproachRate: 8,
+  swapBlendMs: 112, settleSquashY: 0.965, tempoApproachRate: 8, movingHoldStepMs: 125,
 } as const;

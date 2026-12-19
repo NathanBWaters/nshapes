@@ -15,6 +15,50 @@ const { createPortal } = require('react-dom') as {
 const STYLE_TAG_ID = 'trioevo-motion-modal-css';
 const activeModalStack: string[] = [];
 
+type InertHTMLElement = HTMLElement & {
+  inert?: boolean;
+  setAttribute?: (name: string, value: string) => void;
+  removeAttribute?: (name: string) => void;
+  hasAttribute?: (name: string) => boolean;
+};
+
+let inertRootCount = 0;
+let inertRootWasAlreadyInert = false;
+
+function acquireRootInert(): void {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  if (inertRootCount === 0) {
+    const rootEl = document.getElementById('root') as InertHTMLElement | null;
+    if (rootEl) {
+      inertRootWasAlreadyInert = Boolean(
+        rootEl.inert || (typeof rootEl.hasAttribute === 'function' && rootEl.hasAttribute('inert'))
+      );
+      if (!inertRootWasAlreadyInert) {
+        rootEl.inert = true;
+        if (typeof rootEl.setAttribute === 'function') rootEl.setAttribute('inert', '');
+      }
+    } else {
+      inertRootWasAlreadyInert = false;
+    }
+  }
+  inertRootCount += 1;
+}
+
+function releaseRootInert(): void {
+  if (inertRootCount <= 0) return;
+  inertRootCount -= 1;
+  if (inertRootCount > 0) return;
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  if (!inertRootWasAlreadyInert) {
+    const rootEl = document.getElementById('root') as InertHTMLElement | null;
+    if (rootEl) {
+      rootEl.inert = false;
+      if (typeof rootEl.removeAttribute === 'function') rootEl.removeAttribute('inert');
+    }
+  }
+  inertRootWasAlreadyInert = false;
+}
+
 const FOCUSABLE_SELECTOR = [
   'a[href]',
   'area[href]',
@@ -57,7 +101,9 @@ function ensureExitStyles(): void {
   document.head.appendChild(styleEl);
 }
 
-const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestClose, transparent = true, testID, children }) => {
+const MotionModalPortal: React.FC<MotionModalProps> = ({
+  interactive, onRequestClose, transparent = true, accessibilityLabel, testID, children,
+}) => {
   const modalId = useId();
   const onRequestCloseRef = useRef(onRequestClose);
   onRequestCloseRef.current = onRequestClose;
@@ -78,6 +124,9 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestC
     if (prevIdx !== -1) activeModalStack.splice(prevIdx, 1);
     activeModalStack.push(modalId);
 
+    // Capture `document.activeElement` BEFORE marking `#root` inert: under the WHATWG HTML
+    // `inert` spec, setting `rootEl.inert = true` synchronously triggers focus fixup and blurs
+    // any focused element inside `#root` back to `document.body`.
     const dialog = dialogRef.current;
     const rawActive = document.activeElement as HTMLElement | null | undefined;
     const prevEl =
@@ -87,6 +136,8 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestC
     if (prevEl && (!dialog || typeof dialog.contains !== 'function' || !dialog.contains(prevEl))) {
       previousFocusRef.current = prevEl;
     }
+
+    acquireRootInert();
 
     const focusInitial = () => {
       const el = dialogRef.current;
@@ -182,7 +233,9 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestC
       const wasTop = activeModalStack[activeModalStack.length - 1] === modalId;
       const idx = activeModalStack.indexOf(modalId);
       if (idx !== -1) activeModalStack.splice(idx, 1);
-      if (wasTop && activeModalStack.length === 0) {
+      // Release `#root` inert BEFORE restoring focus so the browser accepts `.focus()` on the invoker.
+      releaseRootInert();
+      if (wasTop) {
         const restoreTarget = previousFocusRef.current;
         previousFocusRef.current = null;
         if (restoreTarget && restoreTarget.isConnected !== false && typeof restoreTarget.focus === 'function') {
@@ -198,6 +251,7 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestC
     display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
     backgroundColor: transparent ? 'transparent' : '#FFFFFF',
     pointerEvents: interactive ? 'auto' : 'none', overflow: 'hidden',
+    overscrollBehavior: 'contain',
     outline: 'none',
   };
 
@@ -207,6 +261,7 @@ const MotionModalPortal: React.FC<MotionModalProps> = ({ interactive, onRequestC
       tabIndex: interactive ? -1 : undefined,
       'data-testid': testID, 'data-motion-modal-exiting': interactive ? 'false' : 'true',
       role: interactive ? 'dialog' : undefined, 'aria-modal': interactive ? true : undefined,
+      'aria-label': interactive ? accessibilityLabel : undefined,
       'aria-hidden': interactive ? undefined : true, style: containerStyle,
     }, children),
     hostEl

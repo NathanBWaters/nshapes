@@ -19,16 +19,17 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import { fxMs } from '@/adventure/fx/clock';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { ScreenShakeStorage, useScreenShakeEnabled } from '@/utils/fxSettingsStorage';
-import { EASE, geometricShakeKeyframes, viewportShakeScale } from '@/utils/motion';
+import { EASE, SHAKE, geometricShakeKeyframes, viewportShakeScale } from '@/utils/motion';
 
 export { viewportShakeScale };
 
 export type CombatShakeKind = 'small' | 'medium' | 'large';
 
-/** Monotonic geometric amplitude decay per oscillation leg. */
-export const COMBAT_SHAKE_DECAY = 0.7;
+/** Monotonic geometric amplitude decay per oscillation leg (from `SHAKE.decay`). */
+export const COMBAT_SHAKE_DECAY = SHAKE.decay;
 
 export interface CombatShakeSpec {
   ampX: number;
@@ -76,8 +77,8 @@ export function buildCombatShakePlan(
   const spec = COMBAT_SHAKE_SPECS[kind];
   const scale = viewportShakeScale(stageW);
   const steps = spec.legs + 1; // displaced legs + final return to 0
-  const firstLegMs = Math.min(24, Math.max(16, Math.round(spec.totalMs * 0.18)));
-  const settleMs = Math.min(48, Math.max(24, Math.round(spec.totalMs * 0.25)));
+  const firstLegMs = Math.min(SHAKE.firstLegMs, Math.max(16, Math.round(spec.totalMs * 0.18)));
+  const settleMs = Math.min(SHAKE.settleMs, Math.max(SHAKE.firstLegMs, Math.round(spec.totalMs * 0.25)));
   const interiorCount = Math.max(1, steps - 2);
   const interiorTotal = Math.max(interiorCount * 16, spec.totalMs - firstLegMs - settleMs);
   const baseInterior = Math.floor(interiorTotal / interiorCount);
@@ -113,12 +114,13 @@ const buildAxisSequence = (values: readonly number[], durations: readonly number
   const timings = values.map((toValue, idx) => {
     const easing =
       idx === 0 ? EASE.enter : idx === values.length - 1 ? EASE.enterSoft : EASE.ui;
-    return withTiming(toValue, { duration: fxMs(durations[idx] ?? 24), easing });
+    return withTiming(toValue, { duration: fxMs(durations[idx] ?? SHAKE.firstLegMs), easing });
   });
   return timings.length === 1 ? timings[0] : withSequence(...timings);
 };
 
 export function useCombatShake(options: UseCombatShakeOptions = {}) {
+  const appActive = useAppActive();
   const osReduced = useReducedMotion();
   const prefEnabled = useScreenShakeEnabled();
   const translateX = useSharedValue(0);
@@ -127,12 +129,14 @@ export function useCombatShake(options: UseCombatShakeOptions = {}) {
 
   const parityRef = useRef<1 | -1>(-1);
   const optsRef = useRef({
+    appActive: Boolean(appActive),
     enabled: options.enabled ?? true,
     reduced: Boolean(options.reduced),
     osReduced: Boolean(osReduced),
     stageW: options.stageW ?? 375,
   });
   optsRef.current = {
+    appActive: Boolean(appActive),
     enabled: options.enabled ?? true,
     reduced: Boolean(options.reduced),
     osReduced: Boolean(osReduced),
@@ -148,8 +152,8 @@ export function useCombatShake(options: UseCombatShakeOptions = {}) {
     rotateDeg.value = 0;
   }, [translateX, translateY, rotateDeg]);
 
-  // Cancel any in-flight shake immediately when user disables shake/effects/motion or unmounts
-  const blocked = !prefEnabled || options.enabled === false || Boolean(options.reduced) || Boolean(osReduced);
+  // Cancel any in-flight shake immediately when backgrounded or when user disables shake/effects/motion
+  const blocked = !appActive || !prefEnabled || options.enabled === false || Boolean(options.reduced) || Boolean(osReduced);
   useEffect(() => {
     if (blocked) resetNow();
   }, [blocked, resetNow]);
@@ -160,8 +164,8 @@ export function useCombatShake(options: UseCombatShakeOptions = {}) {
 
   const triggerCombatShake = useCallback(
     (kind: CombatShakeKind, stageW?: number): boolean => {
-      const { enabled, reduced, osReduced: osRed, stageW: defaultW } = optsRef.current;
-      if (!ScreenShakeStorage.get() || !enabled || reduced || osRed) {
+      const { appActive: active, enabled, reduced, osReduced: osRed, stageW: defaultW } = optsRef.current;
+      if (!active || !ScreenShakeStorage.get() || !enabled || reduced || osRed) {
         resetNow();
         return false;
       }

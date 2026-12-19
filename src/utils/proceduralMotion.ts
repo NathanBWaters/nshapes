@@ -1,3 +1,5 @@
+import { volumeScale } from './motion';
+
 export const TAU = Math.PI * 2;
 
 export interface SecondOrderState { y: number; yd: number; xp: number; }
@@ -88,20 +90,21 @@ export function computeVolumePreservedScale(
   rawScaleY: number, minScaleY = 0.72, maxScaleY = 1.36,
 ): { scaleX: number; scaleY: number } {
   'worklet';
-  const scaleY = Math.max(minScaleY, Math.min(maxScaleY, rawScaleY));
-  return { scaleX: 1 / scaleY, scaleY };
+  return volumeScale(rawScaleY, 1.0, minScaleY, maxScaleY);
 }
 
 export function sampleBurstArcX(progress: number, spreadX: number, bowX = 0): number {
   'worklet';
   const t = Math.max(0, Math.min(1, progress));
-  return spreadX * t + bowX * Math.sin(Math.PI * t);
+  const x = spreadX * t + bowX * Math.sin(Math.PI * t);
+  return x === 0 ? 0 : x;
 }
 
 export function sampleBurstArcY(progress: number, liftY: number, gravityY = 0): number {
   'worklet';
   const t = Math.max(0, Math.min(1, progress));
-  return -liftY * (4 * t * (1 - t)) + gravityY * t * t;
+  const y = -liftY * (4 * t * (1 - t)) + gravityY * t * t;
+  return y === 0 ? 0 : y;
 }
 
 export function sampleStaggeredProgress(progress: number, index: number, count: number, staggerShare = 0.28): number {

@@ -1,3 +1,4 @@
+import { IDLE_LOOP } from './motion';
 import { MoodLoopRates, MoodPoseTargets } from './proceduralMotion';
 
 export type CreatureHealthState = 'pristine' | 'scuffed' | 'battered' | 'critical' | 'knocked_out';
@@ -59,7 +60,7 @@ export function computeMoodLoopRates<Mood extends string>(
   return {
     breathHz: baseBreathHz * (m.breath ?? 1) * (wound?.rate ?? 1),
     wagHz: baseWagHz * (m.wag ?? 1),
-    swayHz: baseBreathHz * 0.618 * (m.sway ?? 1),
+    swayHz: baseBreathHz * IDLE_LOOP.goldenSwayRatio * (m.sway ?? 1),
     breathAmpScale: (m.breathAmp ?? 1) * (wound?.amp ?? 1),
     wagAmpScale: m.wagAmp ?? 1,
     swayAmpScale: m.swayAmp ?? 1,

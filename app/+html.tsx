@@ -2,6 +2,9 @@ import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
 const TRIOEVO_CRAFT_CSS = `
+:root {
+  color-scheme: light;
+}
 html, body {
   background-color: #F3EAD8;
   color: #362920;
@@ -11,6 +14,10 @@ html, body {
 button, [role="button"] {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+:where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+  outline: 2px solid #2A2420;
+  outline-offset: 3px;
 }
 .paper-sticker-outline {
   filter:
@@ -29,26 +36,27 @@ button, [role="button"] {
     0 4px 10px rgba(54, 41, 32, 0.14),
     0 1px 2px rgba(54, 41, 32, 0.1);
 }
+.paper-hover-lift {
+  translate: 0 0;
+}
 @media (hover: hover) and (pointer: fine) {
-  .trioevo-hover-lift,
-  .paper-hover-lift {
-    transition: transform 140ms cubic-bezier(0.33, 1, 0.68, 1);
-  }
-  .trioevo-hover-lift:hover {
-    transform: translateY(-1.5px);
-  }
-  .paper-hover-lift:hover {
-    transform: translateY(-2px);
+  @media (prefers-reduced-motion: no-preference) {
+    .paper-hover-lift {
+      transition: translate 120ms cubic-bezier(0.33, 1, 0.68, 1);
+    }
+    .paper-hover-lift:hover {
+      translate: 0 -2px;
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .trioevo-hover-lift,
-  .paper-hover-lift {
-    transition: none;
+  html {
+    scroll-behavior: auto;
   }
-  .trioevo-hover-lift:hover,
-  .paper-hover-lift:hover {
-    transform: none;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 `.trim();

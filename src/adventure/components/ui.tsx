@@ -1,8 +1,8 @@
 /** Small shared UI primitives for Adventure screens (Tactile Tabletop Storybook). */
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -11,7 +11,10 @@ import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
-import { BTN_PRESS, EASE, MODAL_MOTION, MS, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import {
+  BTN_PRESS, EASE, HOLD, IDLE_LOOP, MODAL_MOTION, MS, OVERLAP, SCALE, SPRING,
+  exitMs, reducedFadeMs, stayDelay, stayTiming,
+} from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { DARK, INK, TONE } from '../ui/theme';
 import { HIT_SLOP_4, ROW, TABULAR, usePressFeedback } from './armoryHudShared';
@@ -51,6 +54,147 @@ export const TactilePressable: React.FC<TactilePressableProps> = ({
   );
 };
 
+export interface AnimatedDisclosureProps {
+  visible: boolean;
+  children: React.ReactNode;
+  travelY?: number;
+  style?: StyleProp<ViewStyle>;
+  instant?: boolean;
+  testID?: string;
+  onExited?: () => void;
+}
+
+const DISCLOSURE_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+/**
+ * Canonical inline disclosure container: GPU opacity + subtle `translateY` enter (`MS.feedback`,
+ * `EASE.enterSoft`) and faster exit (`exitMs(MS.feedback)`, `EASE.exitSoft`), keeping children
+ * mounted through exit (zero 0ms pop-out) with `STAYS` reduced-motion crossfades.
+ */
+export const AnimatedDisclosure: React.FC<AnimatedDisclosureProps> = ({
+  visible,
+  children,
+  travelY = MODAL_MOTION.contentTravelY,
+  style,
+  instant = DISCLOSURE_INSTANT,
+  testID,
+  onExited,
+}) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const [rendered, setRendered] = useState(visible);
+
+  const startOpen = (instant || !appActive) && visible;
+  const o = useSharedValue(startOpen ? 1 : 0);
+  const ty = useSharedValue(startOpen || reducedMotion ? 0 : travelY);
+
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wasVisibleRef = useRef(visible);
+  const exitingRef = useRef(false);
+  const exitSeqRef = useRef(0);
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
+
+  useEffect(() => () => {
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    exitSeqRef.current += 1;
+    cancelAnimation(o);
+    cancelAnimation(ty);
+  }, [o, ty]);
+
+  useEffect(() => {
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+
+    if (visible) {
+      const wasExiting = exitingRef.current;
+      wasVisibleRef.current = true;
+      exitingRef.current = false;
+      exitSeqRef.current += 1;
+      setRendered(true);
+      cancelAnimation(o);
+      cancelAnimation(ty);
+
+      if (instant || !appActive) {
+        o.value = 1;
+        ty.value = 0;
+        return;
+      }
+
+      if (reducedMotion) {
+        if (!wasExiting) o.value = 0;
+        ty.value = 0;
+        o.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+      } else {
+        if (!wasExiting) {
+          o.value = 0;
+          ty.value = travelY;
+        }
+        o.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+        ty.value = withTiming(0, { duration: MS.feedback, easing: EASE.enterSoft });
+      }
+      return;
+    }
+
+    if (!wasVisibleRef.current && !exitingRef.current) return;
+    wasVisibleRef.current = false;
+    exitingRef.current = true;
+    const seq = ++exitSeqRef.current;
+
+    if (instant || !appActive) {
+      exitingRef.current = false;
+      o.value = 0;
+      ty.value = 0;
+      setRendered(false);
+      onExitedRef.current?.();
+      return;
+    }
+
+    const finish = (targetSeq: number) => {
+      if (targetSeq !== exitSeqRef.current || wasVisibleRef.current) return;
+      if (exitTimerRef.current !== null) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      exitingRef.current = false;
+      setRendered(false);
+      onExitedRef.current?.();
+    };
+
+    const driveFromCallback = !DISCLOSURE_INSTANT;
+    const rawOutDur = exitMs(MS.feedback);
+    const outDur = reducedMotion ? reducedFadeMs(rawOutDur) : rawOutDur;
+    if (reducedMotion) {
+      ty.value = 0;
+    } else {
+      ty.value = withTiming(Math.round(travelY * 0.5), { duration: outDur, easing: EASE.exitSoft });
+    }
+    o.value = stayTiming(
+      0,
+      { duration: outDur, easing: EASE.exitSoft },
+      driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(finish)(seq); } : undefined
+    );
+    exitTimerRef.current = setTimeout(() => finish(seq), outDur + OVERLAP.primaryMs);
+  }, [visible, travelY, instant, appActive, reducedMotion, o, ty]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: o.value,
+    transform: [{ translateY: ty.value }],
+  }));
+
+  if (!rendered) return null;
+  return (
+    <Animated.View testID={testID} style={[animStyle, style]} pointerEvents={visible ? 'auto' : 'none'}>
+      {children}
+    </Animated.View>
+  );
+};
+
 export const STAR_FIRST_MS = 180;
 export const STAR_GAP_MS = 340;
 export const STAR_FALL_MS = MS.screen;
@@ -75,7 +219,6 @@ export const Btn: React.FC<{
     disabled,
     translateY: small ? BTN_PRESS.smallTranslateY : BTN_PRESS.translateY,
     baseOpacity: disabled ? 0.45 : 1,
-    cancelOnPress: false,
     onPressIn: () => { if (!disabled) void selectionHaptic?.(); },
   });
   return (
@@ -113,17 +256,17 @@ export const StarRow: React.FC<{ stars: number; size?: number; max?: number; ani
 
 export const AnimatedStar: React.FC<{ filled: boolean; size: number; delay: number; color: string }> = ({ filled, size, delay, color }) => {
   const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(delay >= 0 && !reducedMotion ? 0.88 : 1);
+  const scale = useSharedValue(delay >= 0 && !reducedMotion ? SCALE.starStart : 1);
   const opacity = useSharedValue(delay >= 0 ? 0 : 1);
   useEffect(() => {
     if (delay < 0) { scale.value = 1; opacity.value = 1; return; }
     if (reducedMotion) {
       scale.value = 1;
-      opacity.value = withDelay(delay, withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      opacity.value = stayDelay(delay, stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui }));
       return;
     }
-    scale.value = withDelay(delay, withSequence(withTiming(1.18, { duration: MS.feedback, easing: EASE.ui }), withSpring(1.0, SPRING.snappy)));
-    opacity.value = withDelay(delay, withTiming(1, { duration: 80, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    scale.value = withDelay(delay, withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.ui }), withSpring(1.0, SPRING.snappy)));
+    opacity.value = stayDelay(delay, stayTiming(1, { duration: HOLD.starFadeMs, easing: EASE.ui }));
   }, [delay, reducedMotion, scale, opacity]);
   useEffect(() => () => { cancelAnimation(scale); cancelAnimation(opacity); }, [scale, opacity]);
   const st = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }));
@@ -160,10 +303,10 @@ export const Eyebrow: React.FC<{ text: string; color?: string }> = ({ text, colo
   </View>
 );
 
-/** Gentle bob for "play me next" nodes (reduced-motion & app-active gated, with phase desync). */
+/** Gentle bob for "play me next" nodes (reduced-motion & app-active gated, with immediate phase desync). */
 export const Bob: React.FC<{
   children: React.ReactNode; active?: boolean; amount?: number; phase?: number; delayMs?: number; periodMs?: number;
-}> = ({ children, active = true, amount = 4, phase = 0, delayMs, periodMs = 1200 }) => {
+}> = ({ children, active = true, amount = 4, phase = 0, delayMs, periodMs = IDLE_LOOP.primePeriodsMs[0] }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const y = useSharedValue(0);
@@ -172,13 +315,39 @@ export const Bob: React.FC<{
   useEffect(() => {
     if (running) {
       const safePeriod = Math.max(320, periodMs);
-      const halfMs = Math.min(360, Math.round(safePeriod / 2));
-      const offsetMs = delayMs !== undefined
-        ? Math.max(0, Math.round(delayMs))
-        : phase !== 0 ? Math.min(300, Math.round(((((phase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * safePeriod)) : 0;
-      // 2 lively inviting bobs on entry (~1.2s), then rests cleanly at 0 (zero 120Hz ProMotion pinning)
-      const loop = withRepeat(withSequence(withTiming(-amount, { duration: halfMs, easing: EASE.drift }), withTiming(0, { duration: halfMs, easing: EASE.drift })), 2);
-      y.value = offsetMs > 0 ? withDelay(offsetMs, loop) : loop;
+      const halfMs = Math.max(160, Math.round(safePeriod / 2));
+      const fullCycle = withRepeat(
+        withSequence(
+          withTiming(-amount, { duration: halfMs, easing: EASE.drift }),
+          withTiming(0, { duration: halfMs, easing: EASE.drift }),
+        ),
+        2,
+      );
+      if (delayMs !== undefined && delayMs > 0) {
+        y.value = 0;
+        y.value = withDelay(Math.round(delayMs), fullCycle);
+      } else if (phase !== 0) {
+        // Start immediately at the phased wave height (zero dead freeze at y=0) while preserving
+        // the 2-cycle bounded settle (zero infinite 120Hz ProMotion battery pinning).
+        const tau = Math.PI * 2;
+        const normPhase = ((phase % tau) + tau) % tau;
+        const startY = -amount * 0.5 * (1 - Math.cos(normPhase));
+        const ascending = normPhase < Math.PI;
+        const firstTarget = ascending ? -amount : 0;
+        const remainFrac = ascending ? (Math.PI - normPhase) / Math.PI : (tau - normPhase) / Math.PI;
+        const firstDur = Math.max(16, Math.round(remainFrac * halfMs));
+        y.value = startY;
+        const leadIn = ascending
+          ? withSequence(
+              withTiming(firstTarget, { duration: firstDur, easing: EASE.drift }),
+              withTiming(0, { duration: halfMs, easing: EASE.drift }),
+            )
+          : withTiming(0, { duration: firstDur, easing: EASE.drift });
+        y.value = withSequence(leadIn, fullCycle);
+      } else {
+        y.value = 0;
+        y.value = fullCycle;
+      }
       return () => cancelAnimation(y);
     }
     cancelAnimation(y);
@@ -186,7 +355,9 @@ export const Bob: React.FC<{
   }, [running, amount, phase, delayMs, periodMs, y]);
 
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
+  const webContain = Platform.OS === 'web'
+    ? ({ contain: 'layout style', ...(running ? { willChange: 'transform' } : {}) } as ViewStyle)
+    : undefined;
   return <Animated.View style={[webContain, st]}>{children}</Animated.View>;
 };
 
@@ -213,19 +384,33 @@ export const PopIn: React.FC<{
   const o = useSharedValue(!appActive && visible ? 1 : 0);
   const tx = useSharedValue(visible && appActive && !reducedMotion ? originMeta.x : 0);
   const ty = useSharedValue(visible && appActive && !reducedMotion ? originMeta.y : 0);
+  const exitSeqRef = useRef(0);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onExitedRef = useRef(onExited);
+  onExitedRef.current = onExited;
 
   useEffect(() => {
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
     if (!appActive) {
+      exitSeqRef.current += 1;
       cancelAnimation(s); cancelAnimation(o); cancelAnimation(tx); cancelAnimation(ty);
       s.value = 1; tx.value = 0; ty.value = 0; o.value = visible ? 1 : 0;
-      if (!visible && onExited) onExited();
+      if (!visible) onExitedRef.current?.();
       return;
     }
-    const maybeDelay = (anim: number, rm?: typeof STAYS.reduceMotion): number => (delay > 0 ? withDelay(delay, anim, rm) : anim);
+    // Collapse stagger delays to 0 under reduced motion (WCAG / Disney accessible-motion).
+    const effectiveDelay = reducedMotion ? 0 : delay;
+    const maybeDelay = (anim: number, stays = false): number =>
+      effectiveDelay > 0 ? (stays ? stayDelay(effectiveDelay, anim) : withDelay(effectiveDelay, anim)) : anim;
+
     if (visible) {
+      exitSeqRef.current += 1;
       if (reducedMotion) {
         s.value = 1; tx.value = 0; ty.value = 0;
-        o.value = maybeDelay(withTiming(1, { duration: reducedMs(MODAL_MOTION.enterMs), easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+        o.value = stayTiming(1, { duration: reducedFadeMs(MODAL_MOTION.enterMs), easing: EASE.ui });
       } else {
         const enterCfg = { duration: MODAL_MOTION.enterMs, easing: EASE.enter };
         s.value = maybeDelay(withTiming(1, enterCfg));
@@ -235,21 +420,54 @@ export const PopIn: React.FC<{
       }
       return;
     }
-    const outDur = reducedMotion ? reducedMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
+
+    const seq = ++exitSeqRef.current;
+    const outDur = reducedMotion ? reducedFadeMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
+    const finishExit = (targetSeq: number) => {
+      if (targetSeq !== exitSeqRef.current) return;
+      if (exitTimerRef.current !== null) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+      onExitedRef.current?.();
+    };
+
+    const driveFromCallback = !DISCLOSURE_INSTANT;
+    const onExitDone = driveFromCallback
+      ? (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishExit)(seq); }
+      : undefined;
+
     if (reducedMotion) {
       s.value = 1; tx.value = 0; ty.value = 0;
-      o.value = withTiming(0, { duration: outDur, easing: EASE.exitSoft, ...STAYS });
+      o.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft }, onExitDone);
     } else {
       const exitCfg = { duration: outDur, easing: EASE.exitSoft };
       s.value = withTiming(MODAL_MOTION.popOutToScale, exitCfg);
       tx.value = withTiming(originMeta.x, exitCfg);
       ty.value = withTiming(originMeta.y, exitCfg);
-      o.value = withTiming(0, exitCfg);
+      o.value = stayTiming(0, exitCfg, onExitDone);
     }
-    if (onExited) { const timer = setTimeout(onExited, outDur); return () => clearTimeout(timer); }
-  }, [visible, delay, appActive, reducedMotion, originMeta.x, originMeta.y, onExited, s, o, tx, ty]);
 
-  useEffect(() => () => { cancelAnimation(s); cancelAnimation(o); cancelAnimation(tx); cancelAnimation(ty); }, [s, o, tx, ty]);
+    if (onExitedRef.current) {
+      const fallbackMs = driveFromCallback ? outDur + OVERLAP.primaryMs : outDur;
+      exitTimerRef.current = setTimeout(() => finishExit(seq), fallbackMs);
+      return () => {
+        if (exitTimerRef.current !== null) {
+          clearTimeout(exitTimerRef.current);
+          exitTimerRef.current = null;
+        }
+      };
+    }
+  }, [visible, delay, appActive, reducedMotion, originMeta.x, originMeta.y, s, o, tx, ty]);
+
+  useEffect(() => () => {
+    if (exitTimerRef.current !== null) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    exitSeqRef.current += 1;
+    cancelAnimation(s); cancelAnimation(o); cancelAnimation(tx); cancelAnimation(ty);
+  }, [s, o, tx, ty]);
   const st = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: s.value }] }));
   const originStyle = ({ transformOrigin: originMeta.transformOrigin } as unknown) as ViewStyle;
   return <Animated.View style={[originStyle, st, style]} pointerEvents={visible ? 'auto' : 'none'}>{children}</Animated.View>;

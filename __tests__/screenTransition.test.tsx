@@ -7,6 +7,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { act, render } from '@testing-library/react-native';
 import Animated from 'react-native-reanimated';
+import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { MotionModal } from '@/components/MotionModal';
 import {
   SCREEN_INSTANT,
@@ -14,7 +15,7 @@ import {
   useScreenTransition,
   type ScreenTransitionControl,
 } from '@/components/ScreenTransition';
-import { MODAL_MOTION, MS } from '@/utils/motion';
+import { MODAL_MOTION, MS, exitMs } from '@/utils/motion';
 
 let control: ScreenTransitionControl;
 const Host: React.FC<{
@@ -151,5 +152,52 @@ describe('useModalMotion', () => {
     expect(view.getByTestId('modal-backdrop').props.pointerEvents).toBe('auto');
     act(() => { jest.advanceTimersByTime(MODAL_MOTION.sheetExitMs + 100); });
     expect(view.getByTestId('modal-panel')).toBeTruthy();
+  });
+});
+
+describe('AnimatedDisclosure', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('keeps children mounted through exit choreography before unmounting and cancels exit on reopen', () => {
+    jest.useFakeTimers();
+    const onExited = jest.fn();
+    const view = render(
+      <AnimatedDisclosure visible instant={false} testID="disc" onExited={onExited}>
+        <Text>Details</Text>
+      </AnimatedDisclosure>
+    );
+    expect(view.getByText('Details')).toBeTruthy();
+    expect(view.getByTestId('disc').props.pointerEvents).toBe('auto');
+
+    // Begin exit: stays mounted with pointerEvents="none" until exit duration finishes
+    view.rerender(
+      <AnimatedDisclosure visible={false} instant={false} testID="disc" onExited={onExited}>
+        <Text>Details</Text>
+      </AnimatedDisclosure>
+    );
+    expect(view.getByText('Details')).toBeTruthy();
+    expect(view.getByTestId('disc').props.pointerEvents).toBe('none');
+    expect(onExited).not.toHaveBeenCalled();
+
+    // Reopen mid-exit cancels unmount cleanly
+    act(() => { jest.advanceTimersByTime(Math.floor(exitMs(MS.feedback) / 2)); });
+    view.rerender(
+      <AnimatedDisclosure visible instant={false} testID="disc" onExited={onExited}>
+        <Text>Details</Text>
+      </AnimatedDisclosure>
+    );
+    act(() => { jest.advanceTimersByTime(MS.quick); });
+    expect(view.getByText('Details')).toBeTruthy();
+    expect(onExited).not.toHaveBeenCalled();
+
+    // Full exit unmounts cleanly and fires onExited once
+    view.rerender(
+      <AnimatedDisclosure visible={false} instant={false} testID="disc" onExited={onExited}>
+        <Text>Details</Text>
+      </AnimatedDisclosure>
+    );
+    act(() => { jest.advanceTimersByTime(exitMs(MS.feedback) + 64); });
+    expect(view.queryByText('Details')).toBeNull();
+    expect(onExited).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 
 /**
  * Single module-level reduced-motion gateway backed by `useSyncExternalStore`
@@ -7,6 +8,9 @@ import { AccessibilityInfo, Platform } from 'react-native';
  *
  * Mounting 40–100+ animated cards/avatars/FX nodes attaches at most ONE OS
  * listener (`matchMedia` on Web, `AccessibilityInfo` on Native) for the entire app.
+ * On Native, initial state is seeded synchronously from Reanimated 4's JSI reduced-motion
+ * getter (`useReducedMotion`, which returns a cached JSI boolean without calling React hooks)
+ * so frame 0 already knows the OS setting before `AccessibilityInfo.isReduceMotionEnabled()` resolves.
  */
 type Listener = () => void;
 
@@ -20,6 +24,22 @@ const readWebNow = (): boolean => {
   }
   try {
     return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Synchronous native JSI read via Reanimated 4 (falls back cleanly to `false` under Jest
+ * mocks where `react-native-reanimated`'s mock leaves `useReducedMotion` undefined).
+ */
+const readNativeNow = (): boolean => {
+  const reanimatedMod = Reanimated as unknown as { useReducedMotion?: () => boolean };
+  if (typeof reanimatedMod?.useReducedMotion !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(reanimatedMod.useReducedMotion());
   } catch {
     return false;
   }
@@ -59,6 +79,7 @@ const ensureInitialized = () => {
   }
 
   initialized = true;
+  reducedMotion = readNativeNow();
   if (typeof AccessibilityInfo?.isReduceMotionEnabled === 'function') {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(enabled => emit(Boolean(enabled)))
@@ -85,9 +106,7 @@ const subscribe = (listener: Listener): (() => void) => {
 
 const getSnapshot = (): boolean => {
   if (!initialized) {
-    if (Platform.OS === 'web') {
-      reducedMotion = readWebNow();
-    }
+    reducedMotion = Platform.OS === 'web' ? readWebNow() : readNativeNow();
     ensureInitialized();
   }
   return reducedMotion;
