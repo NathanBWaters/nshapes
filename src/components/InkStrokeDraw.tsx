@@ -5,7 +5,7 @@ import React, { useEffect } from 'react';
 import Animated, { cancelAnimation, useAnimatedProps, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Line, Path, Svg } from 'react-native-svg';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, MS, STAYS, reducedMs } from '@/utils/motion';
+import { EASE, HIT, MS, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 
 const AnimatedLine = Animated.createAnimatedComponent(Line);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -22,14 +22,14 @@ function useInkDrawProps(length: number, durationMs: number, delayMs: number, ac
     if (!active) { offset.value = length; strokeOpacity.value = 0; return; }
     if (reduced) {
       offset.value = 0; strokeOpacity.value = 0;
-      const fade = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
-      strokeOpacity.value = delayMs > 0 ? withDelay(delayMs, fade, STAYS.reduceMotion) : fade;
+      const fade = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+      strokeOpacity.value = delayMs > 0 ? stayDelay(delayMs, fade) : fade;
     } else {
       offset.value = length;
       const draw = withTiming(0, { duration: durationMs, easing: EASE.enter });
       if (delayMs > 0) {
         strokeOpacity.value = 0;
-        strokeOpacity.value = withDelay(delayMs, withTiming(1, { duration: 16, easing: EASE.linear }));
+        strokeOpacity.value = withDelay(delayMs, withTiming(1, { duration: HIT.snapMs, easing: EASE.linear }));
         offset.value = withDelay(delayMs, draw);
       } else {
         strokeOpacity.value = 1; offset.value = draw;

@@ -8,12 +8,20 @@ import { Svg, Circle, Path, Rect } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, OVERLAP, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, OVERLAP, SQUASH_TIER, stayDelay, stayTiming, volumeScale } from '@/utils/motion';
 import type { HandDirection } from './types';
 
 interface Props { x: number; y: number; direction: HandDirection; active?: boolean; testID?: string; }
 
 const ROT: Record<HandDirection, string> = { up: '0deg', right: '90deg', down: '180deg', left: '-90deg' };
+const HAND_PRESS_DELTA_Y = 1 - SQUASH_TIER.lively.squashY;
+
+/** Seamless 0 -> 0.78 -> 0 ripple opacity envelope: invisible at rest/approach (p=0) and wrap (p=1). */
+export const pointingHandRippleOpacity = (p: number): number => {
+  'worklet';
+  if (p <= 0.001 || p >= 0.999) return 0;
+  return Math.sin(Math.PI * Math.pow(p, 0.55)) * 0.78;
+};
 
 const PointingHand: React.FC<Props> = ({ x, y, direction, active = true, testID = 'spotlight-pointing-hand' }) => {
   const appActive = useAppActive();
@@ -30,9 +38,9 @@ const PointingHand: React.FC<Props> = ({ x, y, direction, active = true, testID 
     cancelAnimation(enterS);
     if (reducedMotion) {
       enterS.value = 1;
-      enterO.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+      enterO.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
     } else {
-      enterO.value = withDelay(OVERLAP.tertiaryMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      enterO.value = stayDelay(OVERLAP.tertiaryMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
       enterS.value = withDelay(OVERLAP.tertiaryMs, withTiming(1, { duration: MS.quick, easing: EASE.popSoft }));
     }
     return () => {
@@ -46,7 +54,7 @@ const PointingHand: React.FC<Props> = ({ x, y, direction, active = true, testID 
       cancelAnimation(bob);
       cancelAnimation(ripple);
       bob.value = reducedMotion || !appActive ? 0 : withTiming(0, { duration: MS.feedback, easing: EASE.exitSoft });
-      ripple.value = reducedMotion || !appActive ? 0 : withTiming(1, { duration: MS.feedback, easing: EASE.exitSoft });
+      ripple.value = reducedMotion || !appActive ? 0 : withTiming(0, { duration: MS.feedback, easing: EASE.exitSoft });
       return;
     }
     bob.value = 0;
@@ -65,12 +73,19 @@ const PointingHand: React.FC<Props> = ({ x, y, direction, active = true, testID 
     };
   }, [running, appActive, reducedMotion, bob, ripple]);
 
-  const handStyle = useAnimatedStyle(() => ({
-    opacity: enterO.value,
-    transform: [{ translateY: -8 * bob.value }, { scale: enterS.value * (1 - bob.value * 0.05) }],
-  }));
+  const handStyle = useAnimatedStyle(() => {
+    const pressSq = volumeScale(1 - bob.value * HAND_PRESS_DELTA_Y * 0.45, SQUASH_TIER.lively.conserve);
+    return {
+      opacity: enterO.value,
+      transform: [
+        { translateY: -8 * bob.value },
+        { scaleX: enterS.value * pressSq.scaleX },
+        { scaleY: enterS.value * pressSq.scaleY },
+      ],
+    };
+  });
   const rippleStyle = useAnimatedStyle(() => ({
-    opacity: (1 - ripple.value) * 0.78 * enterO.value,
+    opacity: pointingHandRippleOpacity(ripple.value) * enterO.value,
     transform: [{ scale: 0.6 + ripple.value * 1.2 }],
   }));
 

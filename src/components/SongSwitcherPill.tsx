@@ -1,16 +1,19 @@
 /**
  * Tactile reusable Soundtrack Switcher Pill & Modal.
  */
-import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Animated from 'react-native-reanimated';
-import { unlockAudio } from '@/audio';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { PopIn, TactilePressable } from '@/adventure/components/ui';
+import { sfx, unlockAudio } from '@/audio';
 import { AudioConfigStore, SONG_CATALOG, SONG_IDS, useAudioConfig } from '@/audio/config';
 import type { SongId } from '@/audio/types';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, reducedStaggerDelay } from '@/utils/motion';
 import Icon, { type IconName } from './Icon';
 import { MotionModal } from './MotionModal';
 import { useModalMotion } from './ScreenTransition';
@@ -27,24 +30,29 @@ const unlock = () => { if (typeof unlockAudio === 'function') unlockAudio(); };
 
 const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = ({ visible, onClose }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const reducedMotion = useReducedMotion();
   const { activeSong, dynamicPitchShift: pitchShiftOn, overworldLightSnare: overworldSnareOn } = useAudioConfig().draft.soundtrack;
 
   useKeyboardNav({ enabled: visible, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 28, sheet: true });
 
-  const handleSelectSong = useCallback((id: SongId) => { unlock(); AudioConfigStore.setActiveSong(id, { persist: true }); }, []);
+  const handleSelectSong = useCallback((id: SongId) => {
+    unlock();
+    sfx('click');
+    AudioConfigStore.setActiveSong(id, { persist: true });
+  }, []);
   if (!rendered) return null;
 
   const toggles: readonly { id: string; icon: IconName; title: string; sub: string; on: boolean; toggle: () => void; last?: boolean }[] = [
     {
       id: 'song-toggle-pitch-shift', icon: 'skoll/sound-waves', title: 'Dynamic Pitch Shifts',
       sub: 'Lift song key during intense streaks & evolutions', on: pitchShiftOn,
-      toggle: () => { unlock(); AudioConfigStore.setDynamicPitchShift(!pitchShiftOn, { persist: true }); },
+      toggle: () => { unlock(); sfx('click'); AudioConfigStore.setDynamicPitchShift(!pitchShiftOn, { persist: true }); },
     },
     {
       id: 'song-toggle-overworld-snare', icon: 'delapouite/drum', title: 'Overworld Light Snare',
       sub: 'Soft brush snare on beats 2 & 4 in calm screens', on: overworldSnareOn, last: true,
-      toggle: () => { unlock(); AudioConfigStore.setOverworldLightSnare(!overworldSnareOn, { persist: true }); },
+      toggle: () => { unlock(); sfx('click'); AudioConfigStore.setOverworldLightSnare(!overworldSnareOn, { persist: true }); },
     },
   ];
 
@@ -55,7 +63,7 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
         paddingLeft: Math.max(10, insets.left + 8), paddingRight: Math.max(10, insets.right + 8),
       }]} testID="song-switcher-modal" pointerEvents={closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.overlayBackdrop, backdropStyle]} />
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityLabel="Close soundtrack picker" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close soundtrack picker" />
 
         <Animated.View style={[st.modalCard, panelStyle]}>
           <View style={st.header}>
@@ -63,47 +71,53 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
               <Icon name="delapouite/harp" size={19} color={COLORS.canvasWhite} noShadow />
               <Text style={st.headerText} numberOfLines={1}>SOUNDTRACK</Text>
             </View>
-            <TouchableOpacity testID="song-switcher-close" onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Soundtrack" style={st.closeButton}>
+            <TactilePressable testID="song-switcher-close" onPress={onClose} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+              accessibilityRole="button" accessibilityLabel="Close Soundtrack" style={st.closeButton}>
               <Icon name="lorc/cross-mark" size={16} color={COLORS.canvasWhite} noShadow />
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
 
           <Animated.View style={[{ flexShrink: 1 }, contentStyle]}>
             <ScrollView style={st.scrollArea} contentContainerStyle={st.scrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-              {SONG_IDS.map((id) => {
+              {SONG_IDS.map((id, idx) => {
                 const song = SONG_CATALOG[id];
                 const selected = activeSong === id;
                 return (
-                  <TouchableOpacity key={id} testID={`song-option-${id}`} accessibilityRole="button"
-                    accessibilityState={{ selected }} accessibilityLabel={`${song.title}, ${song.bpm} BPM, ${song.genre}`}
-                    activeOpacity={0.8} onPress={() => handleSelectSong(id)} style={[st.songCard, selected && st.songCardSelected]}>
-                    <View style={st.songCardBody}>
-                      <View style={st.songTopRow}>
-                        <View style={st.songTitleGroup}>
-                          <View style={[st.cardAccentDot, { backgroundColor: song.accentHex }]} />
-                          <Text style={st.songTitle} numberOfLines={1}>{song.title}</Text>
+                  <PopIn key={id} delay={reducedStaggerDelay(idx, SONG_IDS.length, STAGGER.item, reducedMotion)}>
+                    <TactilePressable testID={`song-option-${id}`} accessibilityRole="button"
+                      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                      accessibilityState={{ selected }} accessibilityLabel={`${song.title}, ${song.bpm} BPM, ${song.genre}`}
+                      onPress={() => handleSelectSong(id)} style={[st.songCard, selected && st.songCardSelected]}>
+                      <View style={st.songCardBody}>
+                        <View style={st.songTopRow}>
+                          <View style={st.songTitleGroup}>
+                            <View style={[st.cardAccentDot, { backgroundColor: song.accentHex }]} />
+                            <Text style={st.songTitle} numberOfLines={1}>{song.title}</Text>
+                          </View>
+                          {selected ? (
+                            <PopIn key={`active-${id}`}>
+                              <View style={st.activeBadge}>
+                                <Icon name="lorc/checked-shield" size={12} color={COLORS.canvasWhite} noShadow />
+                                <Text style={st.activeBadgeText} numberOfLines={1}>ACTIVE</Text>
+                              </View>
+                            </PopIn>
+                          ) : null}
                         </View>
-                        {selected ? (
-                          <View style={st.activeBadge}>
-                            <Icon name="lorc/checked-shield" size={12} color={COLORS.canvasWhite} noShadow />
-                            <Text style={st.activeBadgeText} numberOfLines={1}>ACTIVE</Text>
-                          </View>
-                        ) : null}
+                        <View style={st.metaBadgesRow}>
+                          <View style={st.metaPill}><Text style={st.metaPillMono} numberOfLines={1}>{`${song.bpm} BPM · ${song.keyLabel}`}</Text></View>
+                          <View style={st.metaPillSoft}><Text style={st.metaPillText} numberOfLines={1}>{song.genre}</Text></View>
+                          {song.isClassic ? (
+                            <View style={st.classicBadge}>
+                              <Icon name="lorc/rainbow-star" size={11} color={COLORS.deepOnyx} noShadow />
+                              <Text style={st.classicBadgeText} numberOfLines={1}>10 Adaptive World Scores</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={st.songTagline}>{song.tagline}</Text>
+                        <Text style={st.songCredit}>{song.inspiredBy}</Text>
                       </View>
-                      <View style={st.metaBadgesRow}>
-                        <View style={st.metaPill}><Text style={st.metaPillMono} numberOfLines={1}>{`${song.bpm} BPM · ${song.keyLabel}`}</Text></View>
-                        <View style={st.metaPillSoft}><Text style={st.metaPillText} numberOfLines={1}>{song.genre}</Text></View>
-                        {song.isClassic ? (
-                          <View style={st.classicBadge}>
-                            <Icon name="lorc/rainbow-star" size={11} color={COLORS.deepOnyx} noShadow />
-                            <Text style={st.classicBadgeText} numberOfLines={1}>10 Adaptive World Scores</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={st.songTagline}>{song.tagline}</Text>
-                      <Text style={st.songCredit}>{song.inspiredBy}</Text>
-                    </View>
-                  </TouchableOpacity>
+                    </TactilePressable>
+                  </PopIn>
                 );
               })}
 
@@ -117,10 +131,11 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
                         <Text style={st.toggleSub}>{t.sub}</Text>
                       </View>
                     </View>
-                    <TouchableOpacity testID={t.id} accessibilityRole="switch" accessibilityState={{ checked: t.on }}
+                    <TactilePressable testID={t.id} accessibilityRole="switch" accessibilityState={{ checked: t.on }}
+                      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                       onPress={t.toggle} style={[st.togglePill, t.on ? st.togglePillOn : st.togglePillOff]}>
                       <Text style={[st.togglePillText, t.on ? st.toggleTextOn : st.toggleTextOff]}>{t.on ? 'ON' : 'OFF'}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   </View>
                 ))}
               </View>
@@ -135,33 +150,52 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
 export const SongSwitcherPill: React.FC<SongSwitcherPillProps> = ({
   compact = false, iconOnly = false, testID = 'song-switcher-pill', style,
 }) => {
+  const reducedMotion = useReducedMotion();
   const activeSong = useAudioConfig().draft.soundtrack.activeSong;
   const meta = SONG_CATALOG[activeSong] ?? SONG_CATALOG.classic;
   const [open, setOpen] = useState(false);
   const [modalMounted, setModalMounted] = useState(false);
+  const prevSongRef = useRef(activeSong);
+  const pillPop = useSharedValue(1);
 
   useEffect(() => { if (open && !modalMounted) setModalMounted(true); }, [open, modalMounted]);
-  const handleOpen = useCallback(() => { unlock(); setModalMounted(true); setOpen(true); }, []);
-  const handleClose = useCallback(() => { setOpen(false); }, []);
+  useEffect(() => {
+    const changed = prevSongRef.current !== activeSong;
+    prevSongRef.current = activeSong;
+    if (!changed || reducedMotion) return;
+    cancelAnimation(pillPop);
+    pillPop.value = withSequence(
+      withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.pop }),
+      withSpring(1, SPRING.snappy),
+    );
+  }, [activeSong, reducedMotion, pillPop]);
+  useEffect(() => () => cancelAnimation(pillPop), [pillPop]);
+
+  const pillPopStyle = useAnimatedStyle(() => ({ transform: [{ scale: pillPop.value }] }));
+  const handleOpen = useCallback(() => { unlock(); sfx('click'); setModalMounted(true); setOpen(true); }, []);
+  const handleClose = useCallback(() => { sfx('click'); setOpen(false); }, []);
   const a11y = `Soundtrack: ${meta.title}, ${meta.bpm} BPM. Tap to switch song.`;
 
   return (
     <>
-      {iconOnly ? (
-        <TouchableOpacity testID={testID} onPress={handleOpen} activeOpacity={0.82} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-          accessibilityRole="button" accessibilityLabel={a11y} style={[st.iconCircleBtn, style]}>
-          <Icon name="delapouite/sound-on" size={17} color={COLORS.slateCharcoal} noShadow />
-          <View style={[st.iconOnlyDot, { backgroundColor: meta.accentHex }]} />
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity testID={testID} onPress={handleOpen} activeOpacity={0.82}
-          accessibilityRole="button" accessibilityLabel={a11y} style={[st.pill, compact && st.pillCompact, style]}>
-          <View style={[st.pillDot, { backgroundColor: meta.accentHex }]} />
-          <Icon name="delapouite/sound-on" size={compact ? 14 : 15} color={COLORS.slateCharcoal} noShadow />
-          <Text style={[st.pillTitle, compact && st.pillTitleCompact]} numberOfLines={1}>{meta.title}</Text>
-          {!compact ? <View style={st.bpmBadge}><Text style={st.bpmText} numberOfLines={1}>{meta.bpm} BPM</Text></View> : null}
-        </TouchableOpacity>
-      )}
+      <Animated.View style={pillPopStyle}>
+        {iconOnly ? (
+          <TactilePressable testID={testID} onPress={handleOpen} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+            accessibilityRole="button" accessibilityLabel={a11y} style={[st.iconCircleBtn, style]}>
+            <Icon name="delapouite/sound-on" size={17} color={COLORS.slateCharcoal} noShadow />
+            <View style={[st.iconOnlyDot, { backgroundColor: meta.accentHex }]} />
+          </TactilePressable>
+        ) : (
+          <TactilePressable testID={testID} onPress={handleOpen} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            accessibilityRole="button" accessibilityLabel={a11y} style={[st.pill, compact && st.pillCompact, style]}>
+            <View style={[st.pillDot, { backgroundColor: meta.accentHex }]} />
+            <Icon name="delapouite/sound-on" size={compact ? 14 : 15} color={COLORS.slateCharcoal} noShadow />
+            <Text style={[st.pillTitle, compact && st.pillTitleCompact]} numberOfLines={1}>{meta.title}</Text>
+            {!compact ? <View style={st.bpmBadge}><Text style={st.bpmText} numberOfLines={1}>{meta.bpm} BPM</Text></View> : null}
+          </TactilePressable>
+        )}
+      </Animated.View>
       {modalMounted ? <SongSwitcherModal visible={open} onClose={handleClose} /> : null}
     </>
   );

@@ -1,18 +1,24 @@
 /** Pinned top Transport, Live Meter, Monitor Mode, A/B Factory Compare, and Quick Reference Dock. */
-import React from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { TactilePressable } from '@/adventure/components/ui';
 import { band, unlockAudio } from '@/audio';
 import type { ChipDiagnostics, MonitorMode } from '@/audio/chip';
 import { AudioConfigStore, SONG_CATALOG, SONG_IDS, type AudioConfigSnapshot } from '@/audio/config';
 import type { SongId } from '@/audio/types';
 import Icon from '@/components/Icon';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { STUDIO_COLORS, STUDIO_WORLDS, StudioChip, studioSt, toDb } from './AudioControls';
 
 export { STUDIO_WORLDS };
 
+const METER_TRACK_W = 84;
+const METER_PEAK_W = 3;
 const MONITOR_MODES: readonly [MonitorMode, string][] = [
   ['flat', 'Flat Stereo'], ['phone', 'Phone 300–5kHz Mono'], ['lowVol', 'Low Vol -12 dB'],
 ];
@@ -24,8 +30,8 @@ const REF_TRIGGERS: readonly { label: string; accent?: 'yellow' | 'teal' | 'red'
   { label: 'Hurt', accent: 'red', run: () => band.cue('hurt') },
 ];
 
-const meterPct = (lin: number): number =>
-  lin <= 1e-5 ? 0 : Math.max(0, Math.min(100, Math.round(((20 * Math.log10(lin) + 48) / 48) * 100)));
+const meterRatio = (lin: number): number =>
+  lin <= 1e-5 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(lin) + 48) / 48));
 
 export interface TransportDockProps {
   running: boolean; arrangement: string; monitorMode: MonitorMode;
@@ -38,11 +44,39 @@ export const TransportDock: React.FC<TransportDockProps> = ({
   running, arrangement, monitorMode, diag, snap,
   onToggleRun, onSelectSong, onSelectWorld, onSelectMonitor, onClose,
 }) => {
-  const rmsPct = meterPct(diag.rms);
-  const peakPct = meterPct(diag.peak);
-  const voicePct = Math.min(100, Math.round((diag.activeVoices / Math.max(1, diag.maxVoices)) * 100));
+  const reducedMotion = useReducedMotion();
+  const rmsRatio = meterRatio(diag.rms);
+  const peakRatio = meterRatio(diag.peak);
+  const voiceRatio = Math.max(0, Math.min(1, diag.activeVoices / Math.max(1, diag.maxVoices)));
   const activeSong = snap.draft.soundtrack.activeSong;
   const { openFxFeedbackDeck } = useItemFeedback();
+
+  const rmsSV = useSharedValue(rmsRatio);
+  const peakSV = useSharedValue(peakRatio);
+  const voiceSV = useSharedValue(voiceRatio);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      cancelAnimation(rmsSV); cancelAnimation(peakSV); cancelAnimation(voiceSV);
+      rmsSV.value = rmsRatio;
+      peakSV.value = peakRatio;
+      voiceSV.value = voiceRatio;
+    } else {
+      rmsSV.value = withTiming(rmsRatio, { duration: MS.feedback, easing: EASE.ui });
+      peakSV.value = withTiming(peakRatio, { duration: MS.feedback, easing: EASE.ui });
+      voiceSV.value = withTiming(voiceRatio, { duration: MS.feedback, easing: EASE.ui });
+    }
+  }, [rmsRatio, peakRatio, voiceRatio, reducedMotion, rmsSV, peakSV, voiceSV]);
+
+  useEffect(() => () => {
+    cancelAnimation(rmsSV); cancelAnimation(peakSV); cancelAnimation(voiceSV);
+  }, [rmsSV, peakSV, voiceSV]);
+
+  const rmsStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.0001, rmsSV.value) }] }));
+  const peakStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: Math.max(0, Math.min(METER_TRACK_W - METER_PEAK_W - 3, peakSV.value * (METER_TRACK_W - METER_PEAK_W - 3))) }],
+  }));
+  const voiceStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.0001, voiceSV.value) }] }));
 
   const handleSelectSong = (id: SongId) => {
     if (typeof unlockAudio === 'function') unlockAudio();
@@ -67,19 +101,25 @@ export const TransportDock: React.FC<TransportDockProps> = ({
           </View>
         </View>
         <View style={studioSt.wrap}>
-          <TouchableOpacity testID="studio-start" onPress={onToggleRun} accessibilityRole="button" accessibilityLabel={running ? 'Stop Music' : 'Start Music'} style={[st.playBtn, running ? st.playBtnStop : st.playBtnGo]}>
+          <TactilePressable testID="studio-start" onPress={onToggleRun} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            accessibilityRole="button" accessibilityLabel={running ? 'Stop Music' : 'Start Music'} style={[st.playBtn, running ? st.playBtnStop : st.playBtnGo]}>
             <Text style={[st.playBtnText, running && st.whiteText]}>{running ? 'STOP' : 'PLAY'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID="studio-ab-compare" onPress={() => AudioConfigStore.setComparingFactory(!snap.comparingFactory)} accessibilityRole="button" accessibilityState={{ selected: snap.comparingFactory }} style={[st.ctrlBtn, snap.comparingFactory && st.abBtnActive]}>
+          </TactilePressable>
+          <TactilePressable testID="studio-ab-compare" onPress={() => AudioConfigStore.setComparingFactory(!snap.comparingFactory)}
+            pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            accessibilityRole="button" accessibilityState={{ selected: snap.comparingFactory }} style={[st.ctrlBtn, snap.comparingFactory && st.abBtnActive]}>
             <Text style={[st.ctrlBtnText, snap.comparingFactory && st.whiteText]}>{snap.comparingFactory ? 'A/B: FACTORY' : 'A/B: CUSTOM'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID="studio-quick-save" onPress={() => AudioConfigStore.save()} accessibilityRole="button" accessibilityLabel="Save Audio Configuration" style={[st.ctrlBtn, st.saveBtn, snap.isDirty && st.saveBtnDirty]}>
+          </TactilePressable>
+          <TactilePressable testID="studio-quick-save" onPress={() => AudioConfigStore.save()}
+            pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            accessibilityRole="button" accessibilityLabel="Save Audio Configuration" style={[st.ctrlBtn, st.saveBtn, snap.isDirty && st.saveBtnDirty]}>
             <Text style={[st.ctrlBtnText, st.saveBtnText, snap.isDirty && st.whiteText]}>{snap.isDirty ? 'SAVE*' : 'SAVED'}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
           {onClose ? (
-            <TouchableOpacity testID="studio-close" onPress={onClose} style={st.closeBtn} accessibilityRole="button" accessibilityLabel="Close Audio Studio">
+            <TactilePressable testID="studio-close" onPress={onClose} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+              style={st.closeBtn} accessibilityRole="button" accessibilityLabel="Close Audio Studio">
               <Icon name="lorc/cross-mark" size={14} color={STUDIO_COLORS.white} noShadow />
-            </TouchableOpacity>
+            </TactilePressable>
           ) : null}
         </View>
       </View>
@@ -89,8 +129,8 @@ export const TransportDock: React.FC<TransportDockProps> = ({
           <View style={st.meterBarWrap}>
             <Text style={st.stripLabel}>LVL</Text>
             <View style={st.meterTrack}>
-              <View style={[st.meterRms, { width: `${rmsPct}%` }]} />
-              <View style={[st.meterPeak, { left: `${peakPct}%` }, diag.peak >= 0.92 && st.meterPeakHot]} />
+              <Animated.View style={[st.meterRms, rmsStyle]} />
+              <Animated.View style={[st.meterPeak, diag.peak >= 0.92 && st.meterPeakHot, peakStyle]} />
             </View>
             <Text style={st.meterReadout} testID="studio-diagnostics">
               {`${toDb(diag.rms)} / ${toDb(diag.peak)} dB · V ${diag.activeVoices}/${diag.maxVoices}${diag.stolenVoices > 0 ? ` (st ${diag.stolenVoices})` : ''}`}
@@ -106,7 +146,7 @@ export const TransportDock: React.FC<TransportDockProps> = ({
                 </View>
               );
             })}
-            <View style={st.voiceMiniTrack}><View style={[st.voiceMiniFill, { width: `${voicePct}%` }]} /></View>
+            <View style={st.voiceMiniTrack}><Animated.View style={[st.voiceMiniFill, voiceStyle]} /></View>
           </View>
         </View>
         <View style={studioSt.btnCluster}>
@@ -123,11 +163,13 @@ export const TransportDock: React.FC<TransportDockProps> = ({
           const meta = SONG_CATALOG[id];
           const active = activeSong === id;
           return (
-            <TouchableOpacity key={id} testID={`studio-song-${id}`} onPress={() => handleSelectSong(id)} activeOpacity={0.75} accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={`${meta.title}, ${meta.bpm} BPM`} style={[st.songChip, active && st.songChipActive]}>
+            <TactilePressable key={id} testID={`studio-song-${id}`} onPress={() => handleSelectSong(id)}
+              pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+              accessibilityRole="button" accessibilityState={{ selected: active }} accessibilityLabel={`${meta.title}, ${meta.bpm} BPM`} style={[st.songChip, active && st.songChipActive]}>
               <View style={[st.songDot, { backgroundColor: meta.accentHex }]} />
               <Text style={[st.songChipTitle, active && st.whiteText]} numberOfLines={1}>{meta.title}</Text>
               <Text style={[st.songChipBpm, active && st.songChipBpmActive]} numberOfLines={1}>{meta.bpm} BPM</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           );
         })}
       </ScrollView>
@@ -164,9 +206,9 @@ const st = StyleSheet.create({
   telemetryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, backgroundColor: STUDIO_COLORS.paper, borderRadius: 8, borderWidth: 1.5, borderColor: STUDIO_COLORS.borderSoft, paddingHorizontal: 8, paddingVertical: 6 },
   meterBlock: { flex: 1, minWidth: 220, gap: 4 },
   meterBarWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  meterTrack: { width: 84, height: 10, borderRadius: 5, backgroundColor: STUDIO_COLORS.white, borderWidth: 1.5, borderColor: STUDIO_COLORS.ink, overflow: 'hidden', position: 'relative' },
-  meterRms: { height: '100%', backgroundColor: STUDIO_COLORS.tealLight },
-  meterPeak: { position: 'absolute', top: 0, bottom: 0, width: 3, backgroundColor: STUDIO_COLORS.ink },
+  meterTrack: { width: METER_TRACK_W, height: 10, borderRadius: 5, backgroundColor: STUDIO_COLORS.white, borderWidth: 1.5, borderColor: STUDIO_COLORS.ink, overflow: 'hidden', position: 'relative' },
+  meterRms: { width: '100%', height: '100%', backgroundColor: STUDIO_COLORS.tealLight, transformOrigin: 'left center' },
+  meterPeak: { position: 'absolute', left: 0, top: 0, bottom: 0, width: METER_PEAK_W, backgroundColor: STUDIO_COLORS.ink },
   meterPeakHot: { backgroundColor: STUDIO_COLORS.red },
   meterReadout: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 10.5, fontWeight: '700', color: STUDIO_COLORS.ink, flexShrink: 1 },
   tierRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
@@ -176,7 +218,7 @@ const st = StyleSheet.create({
   tierDotHot: { backgroundColor: STUDIO_COLORS.yellow },
   tierText: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 9.5, fontWeight: '800', color: STUDIO_COLORS.ink },
   voiceMiniTrack: { width: 44, height: 6, borderRadius: 3, backgroundColor: STUDIO_COLORS.white, borderWidth: 1, borderColor: STUDIO_COLORS.borderSoft, overflow: 'hidden' },
-  voiceMiniFill: { height: '100%', backgroundColor: STUDIO_COLORS.orange },
+  voiceMiniFill: { width: '100%', height: '100%', backgroundColor: STUDIO_COLORS.orange, transformOrigin: 'left center' },
   quickStrip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 1 },
   stripLabel: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: STUDIO_COLORS.muted, marginRight: 2 },
   stripDivider: { width: 1.5, height: 18, backgroundColor: STUDIO_COLORS.borderSoft, marginHorizontal: 4 },

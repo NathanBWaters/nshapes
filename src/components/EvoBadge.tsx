@@ -5,11 +5,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Path, Svg } from 'react-native-svg';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { TactilePressable } from '@/adventure/components/ui';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
+import { BTN_PRESS, EASE, HOLD, MS, OVERLAP, SPRING, SQUASH_TIER, exitMs, reducedFadeMs, stayDelay, staySequence, stayTiming, volumeScale } from '@/utils/motion';
 import { formatBigNumber } from '@/utils/bigNumber';
 
 export const EVO_ACCENT = '#AE3D00';
@@ -72,13 +73,36 @@ export const EvoHudPill: React.FC<{
     const diff = count - prev;
     setDeltaLabel(diff > 0 ? `+${diff}` : `${diff}`);
     if (deltaTimerRef.current) { clearTimeout(deltaTimerRef.current); deltaTimerRef.current = null; }
-    if (appActive && !reducedMotion) {
-      popScale.value = withSequence(withTiming(SCALE.pop * 1.12, { duration: MS.feedback, easing: EASE.pop }), withSpring(1, SPRING.snappy));
-      deltaOpacity.value = 1; deltaY.value = 2;
-      deltaY.value = withTiming(-14, { duration: MS.hero, easing: EASE.exit });
-      deltaOpacity.value = withSequence(withTiming(1, { duration: MS.feedback }), withTiming(0, { duration: MS.move, easing: EASE.exit }));
+    cancelAnimation(popScale); cancelAnimation(deltaY); cancelAnimation(deltaOpacity);
+    if (!appActive) {
+      popScale.value = 1; deltaY.value = 0; deltaOpacity.value = 0;
+      setDeltaLabel(null);
+      return;
     }
-    deltaTimerRef.current = setTimeout(() => { deltaTimerRef.current = null; setDeltaLabel(null); }, MS.hero + 80);
+    if (reducedMotion) {
+      popScale.value = 1;
+      deltaY.value = 0;
+      const inDur = reducedFadeMs(MS.feedback);
+      const outDur = reducedFadeMs(exitMs(MS.move));
+      deltaOpacity.value = 0;
+      deltaOpacity.value = staySequence(
+        stayTiming(1, { duration: inDur, easing: EASE.ui }),
+        stayDelay(HOLD.flashWordMs, stayTiming(0, { duration: outDur, easing: EASE.exitSoft })),
+      );
+      deltaTimerRef.current = setTimeout(() => { deltaTimerRef.current = null; setDeltaLabel(null); }, inDur + HOLD.flashWordMs + outDur + OVERLAP.uiContentMs);
+      return;
+    }
+    popScale.value = withSequence(
+      withTiming(SQUASH_TIER.lively.stretchY, { duration: MS.feedback, easing: EASE.pop }),
+      withSpring(1, SPRING.snappy),
+    );
+    deltaOpacity.value = 1; deltaY.value = 2;
+    deltaY.value = withTiming(-14, { duration: MS.hero, easing: EASE.enterSoft });
+    deltaOpacity.value = staySequence(
+      stayTiming(1, { duration: MS.feedback, easing: EASE.ui }),
+      stayDelay(HOLD.postPayoffMs, stayTiming(0, { duration: MS.move, easing: EASE.exitSoft })),
+    );
+    deltaTimerRef.current = setTimeout(() => { deltaTimerRef.current = null; setDeltaLabel(null); }, MS.hero + OVERLAP.secondaryMs);
   }, [count, appActive, reducedMotion, popScale, deltaY, deltaOpacity]);
 
   useEffect(() => () => {
@@ -86,7 +110,10 @@ export const EvoHudPill: React.FC<{
     cancelAnimation(popScale); cancelAnimation(deltaY); cancelAnimation(deltaOpacity);
   }, [popScale, deltaY, deltaOpacity]);
 
-  const pillAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: popScale.value }] }));
+  const pillAnimStyle = useAnimatedStyle(() => {
+    const sq = volumeScale(popScale.value, SQUASH_TIER.lively.conserve);
+    return { transform: [{ scaleX: sq.scaleX }, { scaleY: sq.scaleY }] };
+  });
   const deltaAnimStyle = useAnimatedStyle(() => ({ opacity: deltaOpacity.value, transform: [{ translateY: deltaY.value }] }));
   const countText = formatBigNumber(count, { compactFrom: 1000, decimals: 0 });
   const isHot = count > 0;
@@ -94,7 +121,8 @@ export const EvoHudPill: React.FC<{
   return (
     <View style={[st.hudWrap, style]}>
       <Animated.View style={pillAnimStyle}>
-        <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.82} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+        <TactilePressable testID={testID} onPress={onPress} disabled={!onPress} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+          hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
           accessibilityRole="button" accessibilityLabel={`EVO Counter ${count}. Tap for explanation.`}
           style={[st.hudPill, compact && st.hudPillCompact, !isHot && st.hudPillIdle, highlightPulse && st.hudPillHighlight]}>
           <EvoGlyph size={compact ? 11 : 13} color={isHot ? EVO_GOLD : '#E8C988'} />
@@ -102,7 +130,7 @@ export const EvoHudPill: React.FC<{
           <View style={[st.hudNumChip, !isHot && st.hudNumChipIdle]}>
             <Text style={[st.hudNumText, compact && st.hudNumTextCompact, !isHot && st.hudNumTextIdle]}>{countText}</Text>
           </View>
-        </TouchableOpacity>
+        </TactilePressable>
       </Animated.View>
       {deltaLabel !== null && (
         <Animated.View pointerEvents="none" style={[st.deltaFloat, deltaAnimStyle]}>

@@ -10,7 +10,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
-import { BTN_PRESS, EASE, SPRING, STAYS } from '@/utils/motion';
+import { BTN_PRESS, EASE, SPRING, stayTiming } from '@/utils/motion';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import type { CraftIconName } from './CraftIcons';
@@ -104,21 +104,22 @@ export const StitchedButton: React.FC<StitchedButtonProps> = memo(function Stitc
     if (disabled) return;
     void selectionHaptic?.();
     cancelAnimation(pressed);
-    pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
+    pressed.value = reducedMotion
+      ? stayTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui })
+      : withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
   }, [disabled, pressed, reducedMotion]);
 
   const handlePressOut = useCallback(() => {
     cancelAnimation(pressed);
     pressed.value = reducedMotion
-      ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
+      ? stayTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui })
       : withSpring(0, SPRING.snappy);
   }, [pressed, reducedMotion]);
 
   const animStyle = useAnimatedStyle(() => {
     if (reducedMotion) {
-      const base = disabled ? 0.48 : 1;
-      const target = disabled ? 0.48 : BTN_PRESS.reducedOpacity;
-      return { opacity: base + (target - base) * pressed.value, transform: [{ translateY: 0 }, { scale: 1 }] };
+      const target = disabled ? 1 : BTN_PRESS.reducedOpacity;
+      return { opacity: 1 + (target - 1) * pressed.value, transform: [{ translateY: 0 }, { scale: 1 }] };
     }
     return { transform: [{ translateY: pressed.value * pushY }, { scale: 1 - pressed.value * (1 - BTN_PRESS.scale) }] };
   });

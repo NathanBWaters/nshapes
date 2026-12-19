@@ -1,6 +1,7 @@
 /** Full-bleed 1.0x unscaled headless clip render route (/clip-render). */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useLocalSearchParams } from 'expo-router';
 import { band } from '@/audio';
 import { BattleResultsHeroBand, BattleResultsScoreStrip, type ResultsScoreTile } from '@/adventure/components/BattleResultsChrome';
@@ -20,6 +21,7 @@ import {
 import { startClipOfflineAudio, type ClipOfflineAudioSession } from '@/social/clipOfflineAudio';
 import type { ClipRenderRequest } from '@/social/clipRenderProtocol';
 import { COLORS } from '@/utils/colors';
+import { EASE, MS, STAGGER, stayTiming } from '@/utils/motion';
 
 const EMPTY_WARDROBE: WardrobeLoadout = createEmptyLoadout();
 const STORY_SWEEP_MS = 2700;
@@ -136,6 +138,23 @@ export default function ClipRenderScreen() {
   const [playbackStarted, setPlaybackStarted] = useState<boolean>(() => !(isWebWin() && window.__TRIOEVO_CLIP_CONTROLLED__));
   const [act, setAct] = useState<'highlights' | 'summary'>('highlights');
   const [clipIdx, setClipIdx] = useState(0);
+  const act2O = useSharedValue(1);
+  const act2Y = useSharedValue(0);
+
+  useEffect(() => {
+    cancelAnimation(act2O); cancelAnimation(act2Y);
+    if (act !== 'summary') { act2O.value = 1; act2Y.value = 0; return; }
+    act2O.value = 0;
+    act2Y.value = 12;
+    act2O.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
+    act2Y.value = withTiming(0, { duration: MS.move, easing: EASE.enterSoft });
+    return () => { cancelAnimation(act2O); cancelAnimation(act2Y); };
+  }, [act, act2O, act2Y]);
+
+  const act2AnimStyle = useAnimatedStyle(() => ({
+    opacity: act2O.value,
+    transform: [{ translateY: act2Y.value }],
+  }));
   const audioSessionRef = useRef<ClipOfflineAudioSession | null>(null);
   const act2FanfareFiredRef = useRef(false);
   const stateRef = useRef({ playbackStarted, act, clipIdx });
@@ -252,7 +271,7 @@ export default function ClipRenderScreen() {
           </View>
         </View>
       ) : (
-        <View style={[st.act2Wrap, isWide && st.act2WrapWide]} testID="clip-render-act2">
+        <Animated.View style={[st.act2Wrap, isWide && st.act2WrapWide, act2AnimStyle]} testID="clip-render-act2">
           <View style={[st.act2HeroCol, isWide && st.act2HeroColWide]}>
             <BattleResultsHeroBand
               won={plan.won} sunburstStars={plan.mode === 'adventure' ? plan.stars : plan.won ? 3 : 0} reduced={false}
@@ -265,7 +284,7 @@ export default function ClipRenderScreen() {
               {plan.mode === 'adventure' && plan.stars > 0 && (
                 <StarRow stars={Math.min(5, plan.stars)} max={Math.min(5, Math.max(1, plan.stars))} size={18} />
               )}
-              <BattleResultsScoreStrip tiles={scoreTiles} delayStartMs={80} reduced={false} testID="clip-render-score-strip" />
+              <BattleResultsScoreStrip tiles={scoreTiles} delayStartMs={STAGGER.item} reduced={false} testID="clip-render-score-strip" />
             </BattleResultsHeroBand>
           </View>
           <View style={[st.act2GraphCol, isWide && st.act2GraphColWide]}>
@@ -274,7 +293,7 @@ export default function ClipRenderScreen() {
                 <LazyBattleDamageStory
                   story={plan.damageStory} title={plan.damageStory.xAxisMode === 'floors' ? 'CLIMB BREAKDOWN' : 'DAMAGE & BUILD'}
                   weaponBuilds={plan.weaponBuilds} equippedEvolutions={plan.equippedEvolutions} unlockedEvolutionIds={plan.unlockedEvolutionIds}
-                  allEvolutionsUnlocked={plan.allEvolutionsUnlocked} startDelayMs={140} active reduced={false} defaultExpanded reelMode
+                  allEvolutionsUnlocked={plan.allEvolutionsUnlocked} startDelayMs={MS.feedback} active reduced={false} defaultExpanded reelMode
                   testID="clip-render-damage-story"
                 />
               </LazyScreenBoundary>
@@ -285,7 +304,7 @@ export default function ClipRenderScreen() {
               </View>
             ) : null}
           </View>
-        </View>
+        </Animated.View>
       )}
       <View style={st.footer}>
         <Text style={st.footerBrand} numberOfLines={1}>TRIOEVO</Text>

@@ -17,7 +17,8 @@ import type { WardrobeLoadout } from '@/rig/types';
 import { COLORS, PAPER } from '@/utils/colors';
 import { CorrugatedFrame, PaperTextureLayer } from '@/components/papercraft';
 import { copyToClipboard } from '@/utils/clipboard';
-import { EASE, MS } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, STAGGER, stayTiming } from '@/utils/motion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { band, sfx } from '@/audio';
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -27,7 +28,7 @@ import { useReplayPlaybackInterval, useReplayStageController } from '@/adventure
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import BattleReplayStage from '@/adventure/components/BattleReplayStage';
 import { BattleResultsHeroBand, BattleResultsScoreStrip, type ResultsScoreTile } from '@/adventure/components/BattleResultsChrome';
-import { INK, StarRow } from '@/adventure/components/ui';
+import { INK, StarRow, TactilePressable } from '@/adventure/components/ui';
 import { playSelect } from '@/utils/sounds';
 import { DIRECTOR_DURATIONS, type DirectorDurationSec } from '@/director/protocol';
 import { renderAndDeliverServerClip } from '../clipRenderClient';
@@ -108,33 +109,52 @@ const TheaterBtn: React.FC<{
   const textStyle = [variant === 'pill' ? st.pillBtnText : st.footerBtnText, (tone === 'active' || tone === 'director') && { color: PAPER.cream }];
 
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID={testID} onPress={onPress} disabled={disabled} hitSlop={SOCIAL_HIT_SLOP}
-      activeOpacity={0.85} accessibilityLabel={accessibilityLabel}
+      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+      accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       style={[variant === 'pill' ? st.pillBtn : st.footerBtn, toneStyle, disabled && st.disabledOpacity]}
     >
       {icon && <Icon name={icon} size={iconSize} color={isDarkText ? INK : COLORS.canvasWhite} noShadow={tone === 'director' || tone === 'gold'} />}
       {label ? <Text style={textStyle}>{label}</Text> : null}
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
 const ExportProgressBar: React.FC<{ progress: number; director: boolean; indeterminate?: boolean; stageLabel?: string; fullMode?: boolean }> = ({
   progress, director, indeterminate, stageLabel, fullMode,
-}) => (
-  <View style={fullMode ? st.fullModeProgressWrap : st.recordProgressWrap} testID="replay-theater-recording-progress">
-    {indeterminate ? (
-      <View style={st.indeterminateRow} testID="replay-theater-indeterminate-progress">
-        <ActivityIndicator size="small" color={director ? PAPER.teal : PAPER.crimson} />
-        <Text style={st.indeterminateLabel} numberOfLines={1}>{stageLabel || 'Rendering 60 FPS video on server…'}</Text>
-      </View>
-    ) : (
-      <View style={st.recordProgressTrack}>
-        <View style={[st.recordProgressFill, director && { backgroundColor: PAPER.teal }, { width: `${Math.max(6, Math.round(progress * 100))}%` }]} />
-      </View>
-    )}
-  </View>
-);
+}) => {
+  const reducedMotion = useReducedMotion();
+  const clamped = Math.max(0.06, Math.min(1, progress));
+  const fillScale = useSharedValue(clamped);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      cancelAnimation(fillScale);
+      fillScale.value = clamped;
+    } else {
+      fillScale.value = withTiming(clamped, { duration: MS.feedback, easing: EASE.ui });
+    }
+  }, [clamped, reducedMotion, fillScale]);
+
+  useEffect(() => () => cancelAnimation(fillScale), [fillScale]);
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fillScale.value }] }));
+
+  return (
+    <View style={fullMode ? st.fullModeProgressWrap : st.recordProgressWrap} testID="replay-theater-recording-progress">
+      {indeterminate ? (
+        <View style={st.indeterminateRow} testID="replay-theater-indeterminate-progress">
+          <ActivityIndicator size="small" color={director ? PAPER.teal : PAPER.crimson} />
+          <Text style={st.indeterminateLabel} numberOfLines={1}>{stageLabel || 'Rendering 60 FPS video on server…'}</Text>
+        </View>
+      ) : (
+        <View style={st.recordProgressTrack}>
+          <Animated.View style={[st.recordProgressFill, director && { backgroundColor: PAPER.teal }, fillStyle]} />
+        </View>
+      )}
+    </View>
+  );
+};
 
 const DirectorDurationPicker: React.FC<{
   value: DirectorDurationSec; disabled: boolean; prefix: string; onChange: (sec: DirectorDurationSec) => void;
@@ -152,13 +172,35 @@ const DirectorDurationPicker: React.FC<{
   </View>
 );
 
+export interface ReplayTheaterRetainedPayload {
+  replay: SocialReplayResponse | null;
+  plan: HighlightReelPlan | null;
+}
+
+/** Atomically retains the last active `(replay, plan)` pair for closing exit frames so switching modes never revives a stale counterpart. */
+export const resolveReplayTheaterPayload = (
+  replayProp: SocialReplayResponse | null,
+  providedPlanProp: HighlightReelPlan | null,
+  retained: ReplayTheaterRetainedPayload,
+): ReplayTheaterRetainedPayload => {
+  if (replayProp || providedPlanProp) {
+    return { replay: replayProp, plan: providedPlanProp };
+  }
+  return retained;
+};
+
 const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
-  visible, replay = null, plan: providedPlan = null, initialMode, autoRecord = false, serverBaseUrl,
+  visible, replay: replayProp = null, plan: providedPlanProp = null, initialMode, autoRecord = false, serverBaseUrl,
   onClose, onCopyBuild, onChallenge, onShareStatus, onVideoExported, onSaveVideo,
   savingVideo = false, videoProgress = 0, closeTestID, testID = 'replay-theater-modal',
 }) => {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
+  const lastPayloadRef = useRef<ReplayTheaterRetainedPayload>({ replay: replayProp, plan: providedPlanProp });
+  if (replayProp || providedPlanProp) {
+    lastPayloadRef.current = { replay: replayProp, plan: providedPlanProp };
+  }
+  const { replay, plan: providedPlan } = resolveReplayTheaterPayload(replayProp, providedPlanProp, lastPayloadRef.current);
 
   const parsedBundle = useMemo(() => (replay ? parseSocialReplayBundle(replay) : null), [replay]);
   const socialFrozenWardrobe = useMemo<WardrobeLoadout | null>(
@@ -357,14 +399,29 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
   }, [timeline, effectivePlan?.markers]);
 
   const actOpacity = useSharedValue(1);
+  const actY = useSharedValue(0);
+  const prevActRef = useRef(clip.act);
   useEffect(() => {
-    cancelAnimation(actOpacity);
-    if (controller.reducedMotion || mode !== 'highlights') { actOpacity.value = 1; return; }
-    actOpacity.value = 0.01;
-    actOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.enter });
-    return () => cancelAnimation(actOpacity);
-  }, [clip.act, mode, controller.reducedMotion, actOpacity]);
-  const actFadeStyle = useAnimatedStyle(() => ({ opacity: actOpacity.value }));
+    cancelAnimation(actOpacity); cancelAnimation(actY);
+    const changed = prevActRef.current !== clip.act;
+    prevActRef.current = clip.act;
+    if (mode !== 'highlights' || !changed) { actOpacity.value = 1; actY.value = 0; return; }
+    if (controller.reducedMotion) {
+      actY.value = 0;
+      actOpacity.value = 0;
+      actOpacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
+      return;
+    }
+    actOpacity.value = 0;
+    actY.value = 12;
+    actOpacity.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
+    actY.value = withTiming(0, { duration: MS.move, easing: EASE.enterSoft });
+    return () => { cancelAnimation(actOpacity); cancelAnimation(actY); };
+  }, [clip.act, mode, controller.reducedMotion, actOpacity, actY]);
+  const actFadeStyle = useAnimatedStyle(() => ({
+    opacity: actOpacity.value,
+    transform: [{ translateY: actY.value }],
+  }));
 
   const effectiveReplayBundle = effectivePlan?.replayBundle ?? replay?.replayBundle ?? null;
   const isPlatformVideoSupported = canDeliverVideoOnPlatform();
@@ -656,13 +713,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
     }
   }, [activeReplayId]);
 
-  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible && Boolean(replay || effectivePlan), { travelY: 28 });
+  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible && Boolean(replayProp || providedPlanProp), { travelY: 28 });
   if (!rendered || (!replay && !effectivePlan)) return null;
 
   const safeViewerName = safeDisplayNameForViewer(replay?.displayName ?? effectivePlan?.displayName);
   const foeMaxHp = Math.max(1, runState?.foeMaxHp ?? 1);
   const foeHp = Math.max(0, runState?.foeHp ?? 0);
-  const progressPct = timeline && currentFrame ? Math.min(100, Math.round((currentFrame.atMs / timeline.totalMs) * 100)) : 0;
+  const progressRatio = timeline && currentFrame ? Math.max(0, Math.min(1, currentFrame.atMs / Math.max(1, timeline.totalMs))) : 0;
   const effectiveLoadout: WardrobeLoadout | null | undefined = replay
     ? socialFrozenWardrobe
     : activeClip?.snapshot.loadout !== undefined ? activeClip.snapshot.loadout : effectivePlan?.loadout;
@@ -708,14 +765,16 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                   ) : null}
                 </View>
                 {activeReplayId && (
-                  <TouchableOpacity testID="replay-theater-copy-id" onPress={handleCopyReplayId} style={[st.copyIdPill, copiedReplayId && st.copyIdPillCopied]} hitSlop={SOCIAL_HIT_SLOP} accessibilityRole="button" accessibilityLabel={copiedReplayId ? 'Copied Game ID' : `Copy Game ID ${activeReplayId}`}>
+                  <TactilePressable testID="replay-theater-copy-id" onPress={handleCopyReplayId} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                    style={[st.copyIdPill, copiedReplayId && st.copyIdPillCopied]} hitSlop={SOCIAL_HIT_SLOP} accessibilityRole="button" accessibilityLabel={copiedReplayId ? 'Copied Game ID' : `Copy Game ID ${activeReplayId}`}>
                     <Icon name={copiedReplayId ? 'lorc/checked-shield' : 'delapouite/ticket'} size={13} color={copiedReplayId ? PAPER.teal : PAPER.ink} noShadow />
                     <Text style={[st.copyIdPillText, copiedReplayId && { color: PAPER.teal }]} numberOfLines={1}>{copiedReplayId ? 'Copied!' : 'Copy ID'}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
-                <TouchableOpacity testID={resolvedCloseTestID} onPress={handleClose} style={st.closeBtn} hitSlop={SOCIAL_HIT_SLOP} accessibilityRole="button" accessibilityLabel="Close replay theater">
+                <TactilePressable testID={resolvedCloseTestID} onPress={handleClose} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                  style={st.closeBtn} hitSlop={SOCIAL_HIT_SLOP} accessibilityRole="button" accessibilityLabel="Close replay theater">
                   <Icon name="lorc/cross-mark" size={16} color={PAPER.ink} noShadow />
-                </TouchableOpacity>
+                </TactilePressable>
               </View>
 
               {showModeTabs && (
@@ -724,10 +783,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                     { key: 'full', testID: 'replay-theater-tab-full', icon: 'delapouite/eye-target', label: 'Full Fight' },
                     { key: 'highlights', testID: 'replay-theater-tab-highlights', icon: 'delapouite/sparkles', label: 'Highlight Video (9:16)' },
                   ] as const).map(tab => (
-                    <TouchableOpacity key={tab.key} testID={tab.testID} disabled={busyExporting} onPress={() => switchMode(tab.key)} style={[st.modeTab, mode === tab.key && st.modeTabActive, busyExporting && st.disabledOpacity]} hitSlop={SOCIAL_HIT_SLOP} activeOpacity={0.85}>
+                    <TactilePressable key={tab.key} testID={tab.testID} disabled={busyExporting} onPress={() => switchMode(tab.key)}
+                      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                      style={[st.modeTab, mode === tab.key && st.modeTabActive, busyExporting && st.disabledOpacity]} hitSlop={SOCIAL_HIT_SLOP}
+                      accessibilityRole="tab" accessibilityState={{ selected: mode === tab.key }}>
                       <Icon name={tab.icon} size={14} color={mode === tab.key ? COLORS.canvasWhite : INK} />
                       <Text style={[st.modeTabText, mode === tab.key && { color: PAPER.cream }]}>{tab.label}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   ))}
                 </View>
               )}
@@ -765,9 +827,10 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                             onLayout={e => { if (e.nativeEvent.layout.width > 0) setScrubberW(e.nativeEvent.layout.width); }}
                             accessibilityRole="adjustable" accessibilityLabel="Replay timeline scrubber"
                           >
-                            <View style={st.progressTrack}><View style={[st.progressFill, { width: `${progressPct}%` }]} /></View>
+                            <View style={st.progressTrack}><View style={[st.progressFill, { transform: [{ scaleX: Math.max(0.0001, progressRatio) }] }]} /></View>
                             {resolvedMarkers.map((m, idx) => (
-                              <View key={`pin-${m.moveIndex}-${idx}`} pointerEvents="none" style={[st.markerPin, { left: `${m.pct}%`, backgroundColor: MARKER_META[m.kind].bg }]} />
+                              <View key={`pin-${m.moveIndex}-${idx}`} pointerEvents="none"
+                                style={[st.markerPin, { backgroundColor: MARKER_META[m.kind].bg, transform: [{ translateX: Math.max(0, (m.pct / 100) * scrubberW - 5) }] }]} />
                             ))}
                           </Pressable>
 
@@ -864,7 +927,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                   {effectivePlan.mode === 'adventure' && effectivePlan.stars > 0 && (
                                     <StarRow stars={Math.min(5, effectivePlan.stars)} max={Math.min(5, Math.max(1, effectivePlan.stars))} size={18} />
                                   )}
-                                  <BattleResultsScoreStrip tiles={scoreTiles} delayStartMs={80} reduced={controller.reducedMotion} testID="reel-score-strip" />
+                                  <BattleResultsScoreStrip tiles={scoreTiles} delayStartMs={STAGGER.item} reduced={controller.reducedMotion} testID="reel-score-strip" />
                                 </BattleResultsHeroBand>
 
                                 <View style={st.act2GraphWrap}>
@@ -874,7 +937,7 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                       title={effectivePlan.damageStory.xAxisMode === 'floors' ? 'CLIMB BREAKDOWN' : 'DAMAGE & BUILD'}
                                       weaponBuilds={effectivePlan.weaponBuilds} equippedEvolutions={effectivePlan.equippedEvolutions}
                                       unlockedEvolutionIds={effectivePlan.unlockedEvolutionIds} allEvolutionsUnlocked={effectivePlan.allEvolutionsUnlocked}
-                                      startDelayMs={140} active reduced={controller.reducedMotion} defaultExpanded reelMode testID="highlight-reel-damage-story"
+                                      startDelayMs={MS.feedback} active reduced={controller.reducedMotion} defaultExpanded reelMode testID="highlight-reel-damage-story"
                                     />
                                   ) : fallbackWeapons.length > 0 ? (
                                     <View style={st.fallbackBuildBox}>
@@ -987,16 +1050,15 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
         </AnchorsProvider>
       </View>
 
-      {inspectedWeapon && (
-        <WeaponExplainerModal
-          weapon={getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon}
-          build={runState?.weaponBuilds?.[inspectedWeapon.id] ?? effectivePlan?.weaponBuilds?.[inspectedWeapon.id]}
-          equippedEvolutionId={runState?.equippedEvolutions?.[inspectedWeapon.id] ?? effectivePlan?.equippedEvolutions?.[inspectedWeapon.id] ?? null}
-          unlockedEvolutionIds={runState?.unlockedWeaponEvolutions ?? effectivePlan?.unlockedEvolutionIds}
-          evolutionUnlockContext={(replay?.mode ?? effectivePlan?.mode) === 'summit' ? 'summit' : 'adventure'}
-          insets={insets} closeTestID="replay-theater-explainer-close" onClose={() => setInspectedWeapon(null)}
-        />
-      )}
+      <WeaponExplainerModal
+        visible={Boolean(inspectedWeapon)}
+        weapon={inspectedWeapon ? (getArmoryWeapon(inspectedWeapon.id) ?? inspectedWeapon) : null}
+        build={inspectedWeapon ? (runState?.weaponBuilds?.[inspectedWeapon.id] ?? effectivePlan?.weaponBuilds?.[inspectedWeapon.id]) : undefined}
+        equippedEvolutionId={inspectedWeapon ? (runState?.equippedEvolutions?.[inspectedWeapon.id] ?? effectivePlan?.equippedEvolutions?.[inspectedWeapon.id] ?? null) : null}
+        unlockedEvolutionIds={runState?.unlockedWeaponEvolutions ?? effectivePlan?.unlockedEvolutionIds}
+        evolutionUnlockContext={(replay?.mode ?? effectivePlan?.mode) === 'summit' ? 'summit' : 'adventure'}
+        insets={insets} closeTestID="replay-theater-explainer-close" onClose={() => setInspectedWeapon(null)}
+      />
     </MotionModal>
   );
 };
@@ -1024,8 +1086,8 @@ const st = StyleSheet.create({
   scrubberWrap: { backgroundColor: PAPER.creamDeep, borderTopWidth: 1.5, borderColor: PAPER.kraftDark, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 4, gap: 4 },
   scrubberHitArea: { position: 'relative', justifyContent: 'center', height: 22 },
   progressTrack: { height: 7, borderRadius: 4, backgroundColor: PAPER.kraftLight, overflow: 'hidden', borderWidth: 1.5, borderColor: PAPER.kraftDark },
-  progressFill: { height: '100%', backgroundColor: PAPER.teal },
-  markerPin: { position: 'absolute', top: 4, marginLeft: -5, width: 10, height: 14, borderRadius: 3, borderWidth: 1.5, borderColor: PAPER.ink },
+  progressFill: { width: '100%', height: '100%', backgroundColor: PAPER.teal, transformOrigin: 'left center' },
+  markerPin: { position: 'absolute', left: 0, top: 4, width: 10, height: 14, borderRadius: 3, borderWidth: 1.5, borderColor: PAPER.ink },
   markerChipsRow: { flexDirection: 'row', gap: 6, paddingVertical: 2 },
   markerChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.ink },
   markerChipActive: { borderWidth: 2.5 },
@@ -1062,7 +1124,7 @@ const st = StyleSheet.create({
   reelFooterCode: { fontSize: 9.5, fontWeight: '800', color: '#E7E0D5', flexShrink: 1 },
   recordProgressWrap: { alignSelf: 'stretch', paddingHorizontal: 12, paddingBottom: 6 },
   recordProgressTrack: { height: 6, borderRadius: 3, backgroundColor: PAPER.kraftLight, borderWidth: 1, borderColor: PAPER.kraftDark, overflow: 'hidden' },
-  recordProgressFill: { height: '100%', backgroundColor: PAPER.crimson },
+  recordProgressFill: { width: '100%', height: '100%', backgroundColor: PAPER.crimson, transformOrigin: 'left center' },
   indeterminateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 2 },
   indeterminateLabel: { fontSize: 11, fontWeight: '800', color: PAPER.ink, flexShrink: 1 },
   fullModeProgressWrap: { alignSelf: 'stretch', paddingHorizontal: 12, paddingVertical: 5, backgroundColor: PAPER.creamDeep, borderTopWidth: 1, borderColor: PAPER.kraftLight },

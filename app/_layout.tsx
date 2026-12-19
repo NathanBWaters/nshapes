@@ -14,6 +14,7 @@ import { LazyStyleStoreModal } from "@/utils/lazyRegistry";
 import { initAudio } from "@/utils/sounds";
 import { installPerfWatchdog } from "@/utils/perfWatchdog";
 import { useAppFonts } from "@/utils/fonts";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { startAnalytics } from "@/analytics/posthog";
 
 const IS_DEV = typeof __DEV__ !== "undefined" && __DEV__;
@@ -48,6 +49,7 @@ function LazyStyleStoreHost() {
 
 export default function RootLayout() {
   useAppFonts();
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const stopWatchdog = installPerfWatchdog();
@@ -146,6 +148,7 @@ export default function RootLayout() {
                     screenOptions={{
                       headerShown: false,
                       title: "TrioEvo — Pattern-Matching Roguelike",
+                      animation: reducedMotion ? "fade" : "fade_from_bottom",
                     }}
                   />
                   <StatusBar style="dark" />

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
@@ -20,9 +20,10 @@ import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, SPRITE_TX, STAYS, reducedMs } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, SPRITE_TX, STAYS, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import { useEvoCounterExplainer } from '@/adventure/components/EvoCounterExplainer';
+import { TactilePressable } from '@/adventure/components/ui';
 import { CraftIcon, NB3_ASSETS, NB3_METRICS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import Icon, { type IconName } from './Icon';
 import { FighterAvatar } from './fighters';
@@ -99,9 +100,9 @@ const HomePaperScenery: React.FC<{
 
   useEffect(() => {
     if (!running) { cancelAnimation(cloudDrift); cloudDrift.value = 0; return; }
-    // Gentle 1.2s cloud glide on Home arrival then rests cleanly at 0 (zero idle ProMotion pinning)
+    // Gentle arrival cloud glide then rests cleanly at 0 (zero idle ProMotion pinning)
     cloudDrift.value = -0.4;
-    cloudDrift.value = withTiming(0, { duration: 1200, easing: EASE.enterSoft });
+    cloudDrift.value = withTiming(0, { duration: MS.hero + MS.panel, easing: EASE.enterSoft });
     return () => cancelAnimation(cloudDrift);
   }, [running, cloudDrift]);
 
@@ -135,15 +136,17 @@ const UtilityTile: React.FC<{
   testID: string; source: ImageSourcePropType; size: number; label: string;
   role?: 'button' | 'link'; onPress: () => void; countDot?: number;
 }> = ({ testID, source, size, label, role = 'button', onPress, countDot }) => (
-  <Pressable testID={testID} onPress={onPress} hitSlop={HIT_SLOP_6} accessibilityRole={role} accessibilityLabel={label}
-    style={({ pressed }) => [styles.utilityTileBtn, { width: size, height: size }, pressed && styles.menuButtonPressed, WEB_POINTER]}>
+  <TactilePressable testID={testID} onPress={onPress} hitSlop={HIT_SLOP_6}
+    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+    accessibilityRole={role} accessibilityLabel={label}
+    style={[styles.utilityTileBtn, { width: size, height: size }]}>
     <Image source={source} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.fullImg} />
     {!!countDot && countDot > 0 && (
       <View style={[styles.styleCountDot, PAPER_SHADOW.sm]}>
         <Text style={styles.styleCountDotText}>{countDot}</Text>
       </View>
     )}
-  </Pressable>
+  </TactilePressable>
 );
 
 function ModeCard({
@@ -248,28 +251,29 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const mascotLeanX = useSharedValue(0);
   const mascotRingS = useSharedValue(0.8);
   const mascotRingO = useSharedValue(0);
+  const quipO = useSharedValue(1);
 
   useEffect(() => {
     if (reducedMotion) {
-      const dur = reducedMs(MS.quick);
+      const dur = reducedFadeMs(MS.quick);
       titleY.value = 0; heroY.value = 0; heroEnterS.value = 1; shelfY.value = 0;
-      titleO.value = withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS });
-      heroO.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
-      shelfO.value = withDelay(OVERLAP.secondaryMs, withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      titleO.value = stayTiming(1, { duration: dur, easing: EASE.ui });
+      heroO.value = stayTiming(1, { duration: dur, easing: EASE.ui });
+      shelfO.value = stayTiming(1, { duration: dur, easing: EASE.ui });
     } else {
-      titleO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+      titleO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
       titleY.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
-      heroO.value = withDelay(OVERLAP.uiContentMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      heroO.value = stayDelay(OVERLAP.uiContentMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
       heroY.value = withDelay(OVERLAP.uiContentMs, withTiming(0, { duration: MS.move, easing: EASE.enterSoft }));
       heroEnterS.value = withDelay(OVERLAP.uiContentMs, withTiming(1, { duration: MS.move, easing: EASE.enter }));
-      shelfO.value = withDelay(MS.feedback, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      shelfO.value = stayDelay(MS.feedback, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
       shelfY.value = withDelay(MS.feedback, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
     }
     return () => {
-      [titleO, titleY, heroO, heroY, heroEnterS, shelfO, shelfY, heroPressSV, mascotSwapProgress, mascotLeanX, mascotRingS, mascotRingO].forEach(cancelAnimation);
+      [titleO, titleY, heroO, heroY, heroEnterS, shelfO, shelfY, heroPressSV, mascotSwapProgress, mascotLeanX, mascotRingS, mascotRingO, quipO].forEach(cancelAnimation);
       if (outgoingSwapTimerRef.current) { clearTimeout(outgoingSwapTimerRef.current); outgoingSwapTimerRef.current = null; }
     };
-  }, [reducedMotion, titleO, titleY, heroO, heroY, heroEnterS, shelfO, shelfY, heroPressSV, mascotSwapProgress, mascotLeanX, mascotRingS, mascotRingO]);
+  }, [reducedMotion, titleO, titleY, heroO, heroY, heroEnterS, shelfO, shelfY, heroPressSV, mascotSwapProgress, mascotLeanX, mascotRingS, mascotRingO, quipO]);
 
   useEffect(() => {
     if (typeof band?.playScreenMusic === 'function') band.playScreenMusic('title');
@@ -300,6 +304,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
     else { heroPressSV.value = withSpring(0, SPRING.snappy); mascotLeanX.value = withSpring(0, SPRING.snappy); }
   }, [heroPressSV, mascotLeanX, reducedMotion]);
 
+  const clearOutgoingMascot = useCallback(() => {
+    if (outgoingSwapTimerRef.current) { clearTimeout(outgoingSwapTimerRef.current); outgoingSwapTimerRef.current = null; }
+    setOutgoingMascotIndex(null);
+  }, []);
+
   const handleMascotTap = useCallback(() => {
     tapFeedback();
     setOutgoingMascotIndex(mascotIndex);
@@ -310,17 +319,23 @@ const MainMenu: React.FC<MainMenuProps> = ({
     const swapDur = reducedMotion ? ACCESSIBLE.fadeMs : SPRITE_TX.swapBlendMs;
     cancelAnimation(mascotSwapProgress);
     mascotSwapProgress.value = 0;
-    mascotSwapProgress.value = withTiming(1, { duration: swapDur, easing: reducedMotion ? EASE.ui : EASE.state, ...STAYS });
-    outgoingSwapTimerRef.current = setTimeout(() => { outgoingSwapTimerRef.current = null; setOutgoingMascotIndex(null); }, swapDur + 16);
+    mascotSwapProgress.value = stayTiming(1, { duration: swapDur, easing: reducedMotion ? EASE.ui : EASE.state }, finished => {
+      'worklet';
+      if (finished) runOnJS(clearOutgoingMascot)();
+    });
+    outgoingSwapTimerRef.current = setTimeout(clearOutgoingMascot, swapDur + OVERLAP.uiContentMs);
+    cancelAnimation(quipO);
+    quipO.value = 0;
+    quipO.value = stayTiming(1, { duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.feedback, easing: EASE.ui });
     if (!reducedMotion) {
       mascotRingS.value = 0.8;
-      mascotRingS.value = withTiming(1.52, { duration: MS.move, easing: EASE.enterSoft });
+      mascotRingS.value = withTiming(1.52, { duration: OVERLAP.uiContentMs + MS.move, easing: EASE.enterSoft });
       mascotRingO.value = withSequence(
         withTiming(0.92, { duration: OVERLAP.uiContentMs, easing: EASE.ui }),
         withTiming(0, { duration: MS.move, easing: EASE.enterSoft })
       );
     }
-  }, [mascotIndex, mascotSwapProgress, mascotRingS, mascotRingO, reducedMotion]);
+  }, [mascotIndex, mascotSwapProgress, mascotRingS, mascotRingO, quipO, reducedMotion, clearOutgoingMascot]);
 
   useKeyboardNav({ enabled: !isMenuPaused, priority: KEY_PRIORITY.SCREEN, onConfirm: handleAdventurePress });
 
@@ -384,7 +399,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const titleStyle = useAnimatedStyle(() => ({ opacity: titleO.value, transform: [{ translateY: titleY.value }] }));
   const heroCardStyle = useAnimatedStyle(() => reducedMotion
     ? { opacity: heroO.value * (1 - heroPressSV.value * (1 - BTN_PRESS.reducedOpacity)), transform: [{ translateY: 0 }, { scale: 1 }] }
-    : { opacity: heroO.value, transform: [{ translateY: heroY.value + heroPressSV.value * 3 }, { scale: heroEnterS.value * (1 - heroPressSV.value * (1 - SCALE.press)) }] }
+    : { opacity: heroO.value, transform: [{ translateY: heroY.value + heroPressSV.value * BTN_PRESS.translateY }, { scale: heroEnterS.value * (1 - heroPressSV.value * (1 - SCALE.press)) }] }
   );
   const mascotOutWrapStyle = useAnimatedStyle(() => {
     const p = mascotSwapProgress.value;
@@ -395,6 +410,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     return { opacity: p, transform: [{ translateX: mascotLeanX.value }, { scale: reducedMotion ? 1 : 0.95 + 0.05 * p }] };
   });
   const mascotRingStyle = useAnimatedStyle(() => ({ opacity: mascotRingO.value, transform: [{ scale: mascotRingS.value }] }));
+  const quipAnimStyle = useAnimatedStyle(() => ({ opacity: quipO.value }));
   const shelfStyle = useAnimatedStyle(() => ({ opacity: shelfO.value, transform: [{ translateY: shelfY.value }] }));
 
   const handleOpenDojo = () => tapFeedback(() => openUrlSafe(resolveDojoUrl()));
@@ -423,16 +439,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
           </View>
 
           {Platform.OS === 'web' && awaitingAudioGesture && (
-            <Pressable testID="menu-tap-for-music" hitSlop={HIT_SLOP_6} accessibilityRole="button" accessibilityLabel="Play music"
+            <TactilePressable testID="menu-tap-for-music" hitSlop={HIT_SLOP_6} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+              accessibilityRole="button" accessibilityLabel="Play music"
               onPress={() => {
                 triggerHaptic('light');
                 if (typeof unlockAudio === 'function') unlockAudio();
                 if (typeof isAudioAwaitingGesture === 'function') setAwaitingAudioGesture(isAudioAwaitingGesture());
               }}
-              style={({ pressed }) => [styles.musicUnlockPill, PAPER_SHADOW.sm, pressed && styles.menuButtonPressed, WEB_POINTER]}>
+              style={[styles.musicUnlockPill, PAPER_SHADOW.sm]}>
               <CraftIcon name="music-note" size={14} />
               <Text style={styles.musicUnlockPillText} numberOfLines={1}>Play music</Text>
-            </Pressable>
+            </TactilePressable>
           )}
 
           <View style={styles.utilityGroup}>
@@ -476,7 +493,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     <CraftIcon name="sparkles" size={13} />
                     <Text style={[styles.startHerePillText, { fontSize: scaleText(11, textScale) }]}>START HERE!</Text>
                   </View>
-                  <Text style={[styles.startHereQuip, { fontSize: scaleText(12, textScale) }]}>{startHereQuip}</Text>
+                  <Animated.Text style={[styles.startHereQuip, { fontSize: scaleText(12, textScale) }, quipAnimStyle]}>{startHereQuip}</Animated.Text>
                 </View>
                 <View pointerEvents="none" style={styles.startHereTail} />
               </Pressable>

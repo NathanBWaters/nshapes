@@ -1,7 +1,7 @@
 /**
  * Reusable Social Replay Theater Host (`SocialReplayHost` + `useSocialReplayHost`).
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LazyModalBoundary } from '@/utils/lazySplit';
 import { LazyReplayTheaterModal } from '@/utils/lazyRegistry';
 import { fetchSocialReplay } from '../client';
@@ -47,15 +47,24 @@ export interface SocialReplayHostProps {
 }
 
 export const SocialReplayHost: React.FC<SocialReplayHostProps> = ({ state, serverBaseUrl, onCopyBuild, onChallenge, onToast, onClose, testID }) => {
-  if (!state) return null;
+  const [hasOpened, setHasOpened] = useState(Boolean(state));
+  const lastStateRef = useRef<SocialReplayHostState | null>(state);
+  if (state) lastStateRef.current = state;
+
+  useEffect(() => {
+    if (state && !hasOpened) setHasOpened(true);
+  }, [state, hasOpened]);
+
+  const active = state ?? lastStateRef.current;
+  if ((!hasOpened && !state) || !active) return null;
   return (
     <LazyModalBoundary>
       <LazyReplayTheaterModal
-        visible
-        replay={state.replay}
-        plan={state.plan}
-        initialMode={state.initialMode}
-        autoRecord={state.autoRecord}
+        visible={Boolean(state)}
+        replay={active.replay}
+        plan={active.plan}
+        initialMode={active.initialMode}
+        autoRecord={active.autoRecord}
         serverBaseUrl={serverBaseUrl}
         onCopyBuild={onCopyBuild}
         onChallenge={onChallenge}

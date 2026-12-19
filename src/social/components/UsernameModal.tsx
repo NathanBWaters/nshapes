@@ -3,16 +3,19 @@
  */
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { CorrugatedFrame, PaperTextureLayer, ScallopedHeader, StitchedButton } from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { EASE, SHAKE, geometricShakeKeyframes } from '@/utils/motion';
 import { sfx } from '@/audio';
+import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import { INK } from '@/adventure/components/ui';
 import { updateSocialUsername } from '../client';
 import { useSocialProfile } from '../profile';
@@ -32,6 +35,7 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
   visible, fighter, title, serverBaseUrl, onSaved, onClose, testID = 'username-modal',
 }) => {
   const insets = useContext(SafeAreaInsetsContext ?? FALLBACK_INSETS_CTX) ?? NO_INSETS;
+  const reducedMotion = useReducedMotion();
   const profile = useSocialProfile();
   const hasCustomName = Boolean(profile?.hasCustomName);
 
@@ -39,6 +43,24 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const shakeX = useSharedValue(0);
+
+  useEffect(() => () => cancelAnimation(shakeX), [shakeX]);
+
+  const triggerRefusalShake = useCallback(() => {
+    sfx('back');
+    if (reducedMotion) return;
+    cancelAnimation(shakeX);
+    const legs = geometricShakeKeyframes(7, 4, SHAKE.decay, 1);
+    shakeX.value = withSequence(
+      ...legs.map((x, idx) =>
+        withTiming(x, {
+          duration: idx === 0 ? SHAKE.firstLegMs : idx === legs.length - 1 ? SHAKE.settleMs : SHAKE.legMs,
+          easing: idx === legs.length - 1 ? EASE.enter : EASE.ui,
+        }),
+      ),
+    );
+  }, [reducedMotion, shakeX]);
 
   useEffect(() => {
     if (!visible) return;
@@ -46,7 +68,9 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
     setTouched(false);
     setSaving(false);
     setServerError(null);
-  }, [visible, profile?.displayName, profile?.hasCustomName]);
+    cancelAnimation(shakeX);
+    shakeX.value = 0;
+  }, [visible, profile?.displayName, profile?.hasCustomName, shakeX]);
 
   const previewFighter = (fighter || profile?.fighter || 'Orange Tabby') as CharacterName;
   const normalizedPreview = useMemo(() => draft.trim().replace(/\s+/g, ' '), [draft]);
@@ -58,16 +82,17 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
     setTouched(true);
     setServerError(null);
     const check = validateUsername(draft);
-    if (!check.ok) return;
+    if (!check.ok) { triggerRefusalShake(); return; }
     setSaving(true);
     const res = await updateSocialUsername(check.normalized, { fighter: previewFighter, serverBaseUrl });
     setSaving(false);
-    if (!res.ok) { setServerError(res.error); return; }
+    if (!res.ok) { setServerError(res.error); triggerRefusalShake(); return; }
     sfx('confirm');
     onSaved?.(res.profile, res.synced);
     onClose();
-  }, [draft, previewFighter, serverBaseUrl, onSaved, onClose]);
+  }, [draft, previewFighter, serverBaseUrl, onSaved, onClose, triggerRefusalShake]);
 
+  const inputShakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 24 });
   if (!rendered) return null;
 
@@ -95,7 +120,9 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
             <Animated.View style={[st.body, contentStyle]}>
               <View style={[st.previewCard, PAPER_SHADOW.sm]} testID="username-modal-preview">
                 <View pointerEvents="none" style={st.previewStitch} />
-                <FaceAvatar character={previewFighter} size={44} />
+                <LivingBreath seedKey={`username-preview-${previewFighter}`} size={44} amplitude={0.022} active={visible && !closing}>
+                  <FaceAvatar character={previewFighter} size={44} />
+                </LivingBreath>
                 <View style={[socialStyles.flex1Min0, { gap: 3 }]}>
                   <View style={st.rowGap6}>
                     <Text style={[st.previewName, !normalizedPreview && !hasCustomName && { opacity: 0.6 }]} numberOfLines={1}>
@@ -117,15 +144,17 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
                     {normalizedPreview.length} / {USERNAME_MAX_LEN}
                   </Text>
                 </View>
-                <TextInput
-                  testID="username-modal-input" value={draft} maxLength={USERNAME_MAX_LEN} editable={!saving} autoFocus
-                  onChangeText={next => { setDraft(next); if (serverError) setServerError(null); }}
-                  onBlur={() => setTouched(true)} onSubmitEditing={() => { if (canSubmit) void handleSave(); }}
-                  placeholder={profile?.displayName ? `e.g. ${profile.displayName}` : 'Enter your name'}
-                  placeholderTextColor="#9A9186" autoCapitalize="words" autoCorrect={false} returnKeyType="done"
-                  style={[st.input, errorMessage ? st.inputError : validation.ok ? st.inputValid : null]}
-                  accessibilityLabel="Leaderboard username"
-                />
+                <Animated.View style={inputShakeStyle}>
+                  <TextInput
+                    testID="username-modal-input" value={draft} maxLength={USERNAME_MAX_LEN} editable={!saving} autoFocus
+                    onChangeText={next => { setDraft(next); if (serverError) setServerError(null); }}
+                    onBlur={() => setTouched(true)} onSubmitEditing={() => { if (!saving) void handleSave(); }}
+                    placeholder={profile?.displayName ? `e.g. ${profile.displayName}` : 'Enter your name'}
+                    placeholderTextColor="#9A9186" autoCapitalize="words" autoCorrect={false} returnKeyType="done"
+                    style={[st.input, errorMessage ? st.inputError : validation.ok ? st.inputValid : null]}
+                    accessibilityLabel="Leaderboard username"
+                  />
+                </Animated.View>
 
                 <View style={st.feedbackRow} testID={errorMessage ? 'username-modal-error' : undefined}>
                   <Icon name={errorMessage ? 'lorc/laser-warning' : 'lorc/checked-shield'} size={14} color={errorMessage ? COLORS.redSurface : validation.ok ? COLORS.tealSurface : '#78716C'} noShadow />

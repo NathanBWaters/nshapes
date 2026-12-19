@@ -109,16 +109,38 @@ export default {
     trigger: (p, h) => h.tap('ending-next'), frames: 68,
   },
   'btn-tactile-press': {
-    id: 'btn-tactile-press', about: 'Holding and releasing a tactile tabletop Btn (6f push-down + snappy spring rebound)',
-    path: mapPath('maxed'), ready: (p, h) => h.until('map-dock-camp'),
-    prepare: async (p, h) => { await openCampTab(h, null, 'camp-toggle-analytics', 0); await h.reveal('camp-toggle-analytics'); await h.advance(400); },
-    clip: 'camp-toggle-analytics', ambient: 0, frames: 26,
-    trigger: p => holdCenterDown(p, 'camp-toggle-analytics'),
-    actions: [{ at: 6, do: p => p.mouse.up() }],
+    id: 'btn-tactile-press', about: 'Holding and releasing a tactile tabletop button on MainMenu (60 ms push-down + snappy spring rebound)',
+    path: '/', ready: (p, h) => h.until('menu-options'),
+    prepare: async (p, h) => { await h.advance(600); },
+    clip: 'menu-options', ambient: 0, frames: 28,
+    trigger: p => holdCenterDown(p, 'menu-options'),
+    actions: [{ at: 6, do: async p => { await p.mouse.move(2, 2); await p.mouse.up(); } }],
   },
   'settings-sheet-toggle': {
-    id: 'settings-sheet-toggle', about: 'Opening SettingsSheet from MainMenu and closing it (verifies smooth enter AND exit choreography)',
+    id: 'settings-sheet-toggle', about: 'Opening SettingsSheet from MainMenu, letting it settle, and closing it cleanly (verifies full enter AND exit choreography)',
     path: '/', ready: (p, h) => h.until('menu-options'), prepare: (p, h) => h.advance(600),
-    trigger: (p, h) => h.tap('menu-options'), actions: [{ at: 20, do: (p, h) => h.tap('options-close') }], frames: 46,
+    trigger: (p, h) => h.tap('menu-options'), actions: [{ at: 32, do: (p, h) => h.tap('options-close') }], frames: 64,
+  },
+  'leaderboard-toggle': {
+    id: 'leaderboard-toggle', about: 'Opening LeaderboardModal from MainMenu top utility button and closing it cleanly (enter stagger + exit choreography)',
+    path: '/', ready: (p, h) => h.until('menu-leaderboard-top'), prepare: (p, h) => h.advance(600),
+    trigger: (p, h) => h.tap('menu-leaderboard-top'), actions: [{ at: 32, do: (p, h) => h.tap('leaderboard-close') }], frames: 64,
+  },
+  'keybinding-sheet-toggle': {
+    id: 'keybinding-sheet-toggle', about: 'Opening KeybindingSheet from Settings, activating listening banner on a card slot, and closing cleanly',
+    path: '/', ready: (p, h) => h.until('menu-options'),
+    prepare: async (p, h) => {
+      await h.advance(600);
+      await h.go('menu-options');
+      await h.until('options-keyboard-controls');
+      await h.reveal('options-keyboard-controls');
+      await h.advance(400);
+    },
+    trigger: (p, h) => h.tap('options-keyboard-controls'),
+    actions: [
+      { at: 20, do: (p, h) => h.tap('keybinding-diagram-card_0') },
+      { at: 38, do: (p, h) => h.tap('keybinding-done') },
+    ],
+    frames: 68,
   },
 };

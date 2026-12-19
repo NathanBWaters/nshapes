@@ -3,15 +3,17 @@
  */
 import React, { useEffect } from 'react';
 import {
-  ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  ScrollView, StyleSheet, Text, View,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
+import { TactilePressable } from '@/adventure/components/ui';
 import Icon, { type IconName } from '@/components/Icon';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import type { CharacterName } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { normalizeFighterName } from '@/utils/fighterMigration';
+import { BTN_PRESS } from '@/utils/motion';
 
 export const STUDIO_THEME = {
   ink: COLORS.slateCharcoal, paper: COLORS.paperBeige, ivory: COLORS.ivoryCard,
@@ -81,8 +83,8 @@ export const StudioChip: React.FC<{
   const iconColor = darkText ? T.ink : isDark ? '#E2E8F0' : T.white;
 
   return (
-    <TouchableOpacity
-      testID={testID} onPress={onPress} activeOpacity={0.8}
+    <TactilePressable
+      testID={testID} onPress={onPress} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
       style={[base, activeStyle, toneStyle, style]}
       accessibilityRole="button" accessibilityState={{ selected: Boolean(active) }}
     >
@@ -90,7 +92,7 @@ export const StudioChip: React.FC<{
       <Text style={[isDark ? studioStyles.darkChipText : studioStyles.lightChipText, darkText ? studioStyles.textInk : studioStyles.textLight]} numberOfLines={1}>
         {label}
       </Text>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -100,9 +102,10 @@ export const StudioHeader: React.FC<{
   roundBack?: boolean; right?: React.ReactNode;
 }> = ({ eyebrow, title, onBack, backTestID, backLabel = 'Back', bg = T.yellow, eyebrowColor, roundBack = true, right }) => (
   <View style={[studioStyles.header, { backgroundColor: bg }]}>
-    <TouchableOpacity testID={backTestID} onPress={onBack} style={[studioStyles.backBtn, !roundBack && studioStyles.backBtnSquare]} accessibilityLabel={backLabel}>
+    <TactilePressable testID={backTestID} onPress={onBack} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+      style={[studioStyles.backBtn, !roundBack && studioStyles.backBtnSquare]} accessibilityRole="button" accessibilityLabel={backLabel}>
       <Icon name="ui/back-arrow" size={18} color={T.ink} noShadow />
-    </TouchableOpacity>
+    </TactilePressable>
     <View style={studioStyles.headerTitleCol}>
       <Text style={[studioStyles.eyebrow, eyebrowColor ? { color: eyebrowColor, opacity: 1 } : null]}>{eyebrow}</Text>
       <Text style={studioStyles.title} numberOfLines={1}>{title}</Text>
@@ -133,15 +136,17 @@ export const StudioStepper: React.FC<{
   decLabel?: string; incLabel?: string; decTestID?: string; incTestID?: string; valueTestID?: string;
 }> = ({ valueText, onDec, onInc, decLabel = '−', incLabel = '+', decTestID, incTestID, valueTestID }) => (
   <View style={studioStyles.stepperGroup}>
-    <TouchableOpacity testID={decTestID} accessibilityRole="button" onPress={onDec} style={studioStyles.stepperBtn}>
+    <TactilePressable testID={decTestID} accessibilityRole="button" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+      onPress={onDec} style={studioStyles.stepperBtn}>
       <Text style={studioStyles.stepperText}>{decLabel}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
     <View style={studioStyles.stepperValBox}>
       <Text style={studioStyles.stepperText} testID={valueTestID}>{valueText}</Text>
     </View>
-    <TouchableOpacity testID={incTestID} accessibilityRole="button" onPress={onInc} style={studioStyles.stepperBtn}>
+    <TactilePressable testID={incTestID} accessibilityRole="button" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+      onPress={onInc} style={studioStyles.stepperBtn}>
       <Text style={studioStyles.stepperText}>{incLabel}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
   </View>
 );
 

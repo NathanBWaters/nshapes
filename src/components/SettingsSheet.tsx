@@ -6,16 +6,18 @@
  */
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Image, Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  Image, Linking, PanResponder, Platform, ScrollView, StyleSheet, Text, TextInput,
   TouchableOpacity, View, type Insets, type LayoutChangeEvent, type StyleProp, type ViewStyle, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Animated from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Line, LinearGradient, Path, Pattern, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import type { Card as CardType } from '@/types';
+import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { getStoreConfig } from '@/utils/storeUrls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -48,7 +50,7 @@ import {
 } from '@/spire/save';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
-import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
+import { WEB_POINTER } from '@/utils/webStyle';
 import { openRewardsStudio } from '@/dev/RewardsStudioHost';
 import { useSocialProfile } from '@/social/profile';
 import UsernameModal from '@/social/components/UsernameModal';
@@ -223,13 +225,38 @@ function useAudioHapticsPrefs(active: boolean, onMusicChange?: (enabled: boolean
 const SettingsVolumeRow: React.FC<{
   label: string; value: number; disabled?: boolean; onChange: (val: number) => void; testID: string; textScale?: number;
 }> = ({ label, value, disabled = false, onChange, testID, textScale = 1 }) => {
+  const reducedMotion = useReducedMotion();
   const [trackW, setTrackW] = useState(140);
   const trackWRef = useRef(140);
+  const draggingRef = useRef(false);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
   const ratio = clamp01(value);
   const pctText = `${Math.round(ratio * 100)}%`;
+  const knobLeft = Math.min(Math.max(-1, ratio * trackW - 9), Math.max(0, trackW - 17));
+
+  const fillScale = useSharedValue(ratio);
+  const knobX = useSharedValue(knobLeft);
+  const knobScale = useSharedValue(1);
+  const prevRatioRef = useRef(ratio);
+
+  useEffect(() => {
+    const ratioChanged = prevRatioRef.current !== ratio;
+    prevRatioRef.current = ratio;
+    if (draggingRef.current || reducedMotion || !ratioChanged) {
+      cancelAnimation(fillScale); cancelAnimation(knobX);
+      fillScale.value = ratio;
+      knobX.value = knobLeft;
+    } else {
+      fillScale.value = withTiming(ratio, { duration: MS.feedback, easing: EASE.ui });
+      knobX.value = withTiming(knobLeft, { duration: MS.feedback, easing: EASE.ui });
+    }
+  }, [ratio, knobLeft, reducedMotion, fillScale, knobX]);
+
+  useEffect(() => () => {
+    cancelAnimation(fillScale); cancelAnimation(knobX); cancelAnimation(knobScale);
+  }, [fillScale, knobX, knobScale]);
 
   const handleTrackLayout = useCallback((e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width;
@@ -244,46 +271,59 @@ const SettingsVolumeRow: React.FC<{
   const panResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => !disabled,
     onMoveShouldSetPanResponder: () => !disabled,
-    onPanResponderGrant: (e) => updateFromX(e.nativeEvent.locationX),
+    onPanResponderGrant: (e) => {
+      draggingRef.current = true;
+      if (!reducedMotion) knobScale.value = withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
+      updateFromX(e.nativeEvent.locationX);
+    },
     onPanResponderMove: (e) => updateFromX(e.nativeEvent.locationX),
-  }), [disabled, updateFromX]);
+    onPanResponderRelease: () => {
+      draggingRef.current = false;
+      knobScale.value = reducedMotion ? 1 : withSpring(1, SPRING.snappy);
+    },
+    onPanResponderTerminate: () => {
+      draggingRef.current = false;
+      knobScale.value = reducedMotion ? 1 : withSpring(1, SPRING.snappy);
+    },
+  }), [disabled, reducedMotion, knobScale, updateFromX]);
 
-  const knobLeft = Math.min(Math.max(-1, ratio * trackW - 9), Math.max(0, trackW - 17));
-  const stepBtnStyle = ({ pressed }: { pressed: boolean }) => [
-    !disabled && WEB_POINTER, WEB_TAP_CLEAN, styles.slimStepBtn,
-    disabled && styles.slimStepBtnDisabled, pressed && styles.slimStepBtnPressed,
-  ];
+  const fillAnimStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.0001, fillScale.value) }] }));
+  const knobAnimStyle = useAnimatedStyle(() => ({ transform: [{ translateX: knobX.value }, { scale: knobScale.value }] }));
 
   return (
     <View testID={testID} accessibilityRole="adjustable" accessibilityLabel={`${label} Volume`}
       accessibilityValue={{ min: 0, max: 1, now: ratio, text: pctText }}
       style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}>
       <Text numberOfLines={1} style={[styles.slimVolLabel, { fontSize: scaleText(12.5, textScale) }]}>{label}</Text>
-      <Pressable testID={`${testID}-dec`} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}
+      <TactilePressable testID={`${testID}-dec`} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}
         disabled={disabled || ratio <= 0} hitSlop={HIT_SLOP_STEP}
-        onPress={() => onChange(snapVol(ratio - 0.05))} style={stepBtnStyle}>
+        pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+        onPress={() => onChange(snapVol(ratio - 0.05))}
+        style={[styles.slimStepBtn, (disabled || ratio <= 0) && styles.slimStepBtnDisabled]}>
         <View pointerEvents="none" style={styles.slimStepStitch} />
         <View style={styles.slimMinusBar} />
-      </Pressable>
+      </TactilePressable>
       <View testID={`${testID}-track`} onLayout={handleTrackLayout} {...panResponder.panHandlers}
         style={[!disabled && WEB_POINTER, styles.slimTrackTouch]}>
         <View style={styles.slimTrackOuter}>
-          <View style={[styles.slimTrackFill, { width: `${Math.round(ratio * 100)}%` }]} />
+          <Animated.View style={[styles.slimTrackFill, fillAnimStyle]} />
           <View pointerEvents="none" style={styles.slimTrackStitch} />
         </View>
-        <View pointerEvents="none" style={[styles.slimKnobOuter, PAPER_SHADOW.sm, { left: knobLeft }]}>
+        <Animated.View pointerEvents="none" style={[styles.slimKnobOuter, PAPER_SHADOW.sm, knobAnimStyle]}>
           <View style={styles.slimKnobBrass} />
-        </View>
+        </Animated.View>
       </View>
-      <Pressable testID={`${testID}-inc`} accessibilityRole="button" accessibilityLabel={`Increase ${label}`}
+      <TactilePressable testID={`${testID}-inc`} accessibilityRole="button" accessibilityLabel={`Increase ${label}`}
         disabled={disabled || ratio >= 1} hitSlop={HIT_SLOP_STEP}
-        onPress={() => onChange(snapVol(ratio + 0.05))} style={stepBtnStyle}>
+        pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+        onPress={() => onChange(snapVol(ratio + 0.05))}
+        style={[styles.slimStepBtn, (disabled || ratio >= 1) && styles.slimStepBtnDisabled]}>
         <View pointerEvents="none" style={styles.slimStepStitch} />
         <View style={styles.slimPlusWrap}>
           <View style={styles.slimMinusBar} />
           <View style={styles.slimPlusVertBar} />
         </View>
-      </Pressable>
+      </TactilePressable>
       <View style={styles.slimVolBadge}>
         <View pointerEvents="none" style={styles.slimVolBadgeStitch} />
         <Text testID={`${testID}-value`} style={[styles.slimVolValue, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{pctText}</Text>
@@ -352,8 +392,9 @@ const ToggleChip: React.FC<{
   testID: string; icon: IconName; label: string; a11yLabel: string; active: boolean;
   onPress: () => void; style?: StyleProp<ViewStyle>; hitSlop?: Insets; textScale?: number;
 }> = ({ testID, icon, label, a11yLabel, active, onPress, style, hitSlop = HIT_SLOP_CHIP, textScale = 1 }) => (
-  <TouchableOpacity testID={testID} hitSlop={hitSlop} accessibilityRole="button"
+  <TactilePressable testID={testID} hitSlop={hitSlop} accessibilityRole="button"
     accessibilityState={{ checked: active }} accessibilityLabel={a11yLabel}
+    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
     style={[styles.quickToggleChip, style, active ? styles.toggleButtonOn : styles.toggleButtonOff]}
     onPress={onPress}>
     <View pointerEvents="none" style={[styles.chipStitch, active ? styles.chipStitchLight : styles.chipStitchDark]} />
@@ -361,7 +402,7 @@ const ToggleChip: React.FC<{
     <Text style={[styles.quickToggleLabel, { fontSize: scaleText(12, textScale) }, active ? styles.toggleTextOn : styles.toggleTextOff]} numberOfLines={1}>
       {label}
     </Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const SettingRow: React.FC<{
@@ -400,16 +441,17 @@ const ToggleBtn: React.FC<{
   testID: string; on: boolean; onPress: () => void; label?: string; role?: 'button' | 'switch';
   a11yLabel?: string; stitched?: boolean; hitSlop?: Insets; letterSpacing?: number; textScale?: number;
 }> = ({ testID, on, onPress, label, role = 'button', a11yLabel, stitched, hitSlop = HIT_SLOP_CHIP, letterSpacing, textScale = 1 }) => (
-  <TouchableOpacity testID={testID} hitSlop={hitSlop} accessibilityRole={role}
+  <TactilePressable testID={testID} hitSlop={hitSlop} accessibilityRole={role}
     accessibilityState={label === undefined ? { checked: on } : undefined}
     accessibilityLabel={a11yLabel}
+    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
     style={[styles.toggleButton, on ? styles.toggleButtonOn : styles.toggleButtonOff]}
     onPress={onPress}>
     {stitched && <View pointerEvents="none" style={[styles.chipStitch, on ? styles.chipStitchLight : styles.chipStitchDark]} />}
     <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, on ? styles.toggleTextOn : styles.toggleTextOff, letterSpacing ? { letterSpacing } : undefined]}>
       {label ?? (on ? 'ON' : 'OFF')}
     </Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 // ─── Shared SettingsSheet Component ─────────────────────────────────────────
@@ -619,10 +661,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     extrudeColor="#0A2B26" outlineWidth={2.8} extrudeDepth={2} style={styles.headerTitlePaper} />
                 </View>
                 <View style={styles.closeSlotWrap}>
-                  <TouchableOpacity testID="options-close" onPress={onClose} accessibilityRole="button"
+                  <TactilePressable testID="options-close" onPress={onClose} accessibilityRole="button"
+                    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                     accessibilityLabel="Close Settings" style={styles.closeButton}>
                     <Image source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: 36, height: 36 }} />
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
               </View>
 
@@ -663,15 +706,15 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           const selected = soundtrack.activeSong === id;
                           const tone = SOUNDTRACK_PAPER_TONES[idx % SOUNDTRACK_PAPER_TONES.length];
                           return (
-                            <TouchableOpacity key={id} testID={`settings-song-${id}`} accessibilityRole="button"
-                              hitSlop={HIT_SLOP_CHIP}
+                            <TactilePressable key={id} testID={`settings-song-${id}`} accessibilityRole="button"
+                              hitSlop={HIT_SLOP_CHIP} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                               accessibilityState={{ selected }} accessibilityLabel={`${meta.title}, ${meta.bpm} BPM, ${meta.genre}`}
                               onPress={withAudioUnlock(() => AudioConfigStore.setActiveSong(id as SongId, { persist: true }))}
                               style={[styles.songChip, !selected && { backgroundColor: tone.bg, borderColor: tone.border }, selected && styles.songChipSelected]}>
                               <View pointerEvents="none" style={[styles.songChipStitch, selected && styles.songChipStitchSelected]} />
                               <View style={[styles.songDot, { backgroundColor: meta.accentHex }, selected && styles.songDotSelected]} />
                               <Text style={[styles.songChipTitle, { fontSize: scaleText(11.5, textScale) }, selected && styles.songChipTitleSelected]} numberOfLines={1}>{meta.title}</Text>
-                            </TouchableOpacity>
+                            </TactilePressable>
                           );
                         })}
                       </ScrollView>
@@ -828,22 +871,23 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         <Text style={[styles.toggleButtonText, { fontSize: scaleText(12, textScale) }, styles.toggleTextOff]}>RESTORE PREVIOUS SAVE BACKUP</Text>
                       </TouchableOpacity>
                     )}
-                    {backupCode && (
+                    <AnimatedDisclosure visible={Boolean(backupCode)}>
                       <View style={styles.backupCodeDisplay}>
                         <Text testID="options-backup-code" selectable numberOfLines={3} style={[styles.backupCodeText, { fontSize: scaleText(11, textScale) }]}>{backupCode}</Text>
                       </View>
-                    )}
-                    {showRestoreBox && (
+                    </AnimatedDisclosure>
+                    <AnimatedDisclosure visible={showRestoreBox}>
                       <View style={styles.restorePanel}>
                         <TextInput testID="options-backup-input" value={restoreInput} onChangeText={setRestoreInput}
                           placeholder="Paste TRIOEVO1:... code here" placeholderTextColor="#6B655D"
                           autoCapitalize="none" autoCorrect={false} multiline style={styles.restoreInput} />
-                        <TouchableOpacity testID="options-backup-import" accessibilityRole="button"
+                        <TactilePressable testID="options-backup-import" accessibilityRole="button"
+                          pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                           style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleImportBackup}>
                           <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>APPLY BACKUP</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       </View>
-                    )}
+                    </AnimatedDisclosure>
                     {restoreError && <Text testID="options-backup-error" style={[styles.backupErrorText, { fontSize: scaleText(12, textScale) }]}>{restoreError}</Text>}
                     {restoreSuccess && <Text testID="options-backup-success" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Save restored cleanly! Previous save was backed up first.</Text>}
                     {preImportRestored && <Text testID="options-backup-restored-previous" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Previous save backup restored cleanly!</Text>}
@@ -928,23 +972,25 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           </TouchableOpacity>
                         )}
                       </View>
-                      {confirmingReset && (
+                      <AnimatedDisclosure visible={confirmingReset}>
                         <View style={styles.confirmBox} testID="options-reset-confirm-box">
                           <Text style={[styles.confirmWarningText, { fontSize: scaleText(13, textScale) }]}>
                             Start over from scratch? This permanently erases all Adventure stars, coins, weapons, fighters, wardrobe outfits, presets, battle history, and saved runs.
                           </Text>
                           <View style={styles.confirmButtonsRow}>
-                            <TouchableOpacity testID="options-reset-cancel" accessibilityRole="button"
+                            <TactilePressable testID="options-reset-cancel" accessibilityRole="button"
+                              pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                               style={[styles.confirmActionBtn, styles.toggleButtonOff]} onPress={() => setConfirmingReset(false)}>
                               <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOff]}>CANCEL</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity testID="options-reset-confirm" accessibilityRole="button"
+                            </TactilePressable>
+                            <TactilePressable testID="options-reset-confirm" accessibilityRole="button"
+                              pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                               style={[styles.confirmActionBtn, styles.dangerSolidButton]} onPress={handleConfirmReset}>
                               <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>START OVER</Text>
-                            </TouchableOpacity>
+                            </TactilePressable>
                           </View>
                         </View>
-                      )}
+                      </AnimatedDisclosure>
                       {resetDone && !confirmingReset && (
                         <Text style={[styles.resetDoneText, { fontSize: scaleText(13, textScale) }]} testID="options-reset-done">
                           All progress cleared — ready for a fresh start!
@@ -959,12 +1005,13 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                 </ScrollView>
 
                 <View style={styles.doneBar}>
-                  <TouchableOpacity testID="options-done" onPress={onClose} activeOpacity={0.86}
+                  <TactilePressable testID="options-done" onPress={onClose}
+                    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.translateY}
                     accessibilityRole="button" accessibilityLabel="Done" style={[styles.doneSunnyBtn, PAPER_SHADOW.md]}>
                     <NineSlicePlate source={NB3_HUB_ASSETS.pillGold} slice={NB3_HUB_SLICES.pillGold.slice}
                       edgeWidth={{ top: 10, right: 14, bottom: 12, left: 14 }} />
                     <Text style={[styles.doneSunnyText, { fontSize: scaleText(15, textScale) }]}>DONE</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
               </Animated.View>
             </CorrugatedFrame>
@@ -1006,20 +1053,22 @@ export const PauseAudioPills: React.FC<PauseAudioPillsProps> = ({
     <View style={pillStyles.wrap} testID="pause-audio-pills">
       <View style={pillStyles.row}>
         {pills.map((p) => (
-          <TouchableOpacity key={p.id} testID={p.id} accessibilityRole="button"
+          <TactilePressable key={p.id} testID={p.id} accessibilityRole="button"
+            pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
             accessibilityState={{ checked: p.on }} accessibilityLabel={p.a11y} onPress={p.toggle}
             style={[pillStyles.pill, p.on ? pillStyles.pillOn : pillStyles.pillOff]}>
             <Icon name={p.icon} size={15} color={p.on ? COLORS.canvasWhite : COLORS.slateCharcoal} noShadow />
             <Text style={[pillStyles.pillText, p.on ? pillStyles.textOn : pillStyles.textOff]}>{p.label}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ))}
       </View>
       <SongSwitcherPill compact testID="pause-song-switcher" style={pillStyles.songSwitcher} />
-      <TouchableOpacity testID="pause-all-settings" accessibilityRole="button" accessibilityLabel="All Settings"
+      <TactilePressable testID="pause-all-settings" accessibilityRole="button" accessibilityLabel="All Settings"
+        pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
         onPress={onOpenAllSettings ?? (() => setSheetOpen(true))} style={pillStyles.allSettingsBtn}>
         <Icon name="lorc/gear-hammer" size={16} color={COLORS.deepOnyx} noShadow />
         <Text style={pillStyles.allSettingsText}>All Settings</Text>
-      </TouchableOpacity>
+      </TactilePressable>
       {!onOpenAllSettings && (
         <SettingsSheet visible={sheetOpen} onClose={() => setSheetOpen(false)} onMusicChange={onMusicChange}
           onReplayWalkthrough={onReplayWalkthrough} effectsOn={effectsOn} onToggleEffects={onToggleEffects}
@@ -1097,7 +1146,7 @@ const styles = StyleSheet.create({
     position: 'relative', width: 28, height: 28, borderRadius: 14, backgroundColor: PAPER.cream,
     borderWidth: 1.25, borderColor: '#BCA37F', alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm,
   },
-  slimStepBtnDisabled: { opacity: 0.42 },
+  slimStepBtnDisabled: { opacity: 0.52 },
   slimStepBtnPressed: { transform: [{ scale: 0.93 }] },
   slimStepStitch: { ...DASHED_INSET(2, 12, 0.9), borderColor: 'rgba(122, 92, 54, 0.35)' },
   slimMinusBar: { width: 8, height: 1.8, borderRadius: 1, backgroundColor: PAPER.ink },
@@ -1105,9 +1154,9 @@ const styles = StyleSheet.create({
   slimPlusVertBar: { position: 'absolute', width: 1.8, height: 8, borderRadius: 1, backgroundColor: PAPER.ink },
   slimTrackTouch: { flex: 1, height: 36, justifyContent: 'center', position: 'relative' },
   slimTrackOuter: { height: 6, borderRadius: 999, backgroundColor: '#E6DAC4', borderWidth: 1, borderColor: '#C5B08F', overflow: 'hidden', position: 'relative' },
-  slimTrackFill: { height: '100%', borderRadius: 999, backgroundColor: '#C9A777' },
+  slimTrackFill: { width: '100%', height: '100%', borderRadius: 999, backgroundColor: '#C9A777', transformOrigin: 'left center' },
   slimTrackStitch: { position: 'absolute', top: 1, right: 2, bottom: 1, left: 2, borderRadius: 999, borderWidth: 0.75, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.36)' },
-  slimKnobOuter: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: '#9E7F56', alignItems: 'center', justifyContent: 'center' },
+  slimKnobOuter: { position: 'absolute', left: 0, width: 18, height: 18, borderRadius: 9, backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: '#9E7F56', alignItems: 'center', justifyContent: 'center' },
   slimKnobBrass: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#D6A445', borderWidth: 1, borderColor: '#9A6F1C' },
   slimVolBadge: { position: 'relative', minWidth: 42, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 6, backgroundColor: '#EFE4CE', borderWidth: 1, borderColor: '#CCB696', alignItems: 'center', justifyContent: 'center' },
   slimVolBadgeStitch: { ...DASHED_INSET(1.5, 4.5, 0.7), borderColor: 'rgba(122, 92, 54, 0.3)' },

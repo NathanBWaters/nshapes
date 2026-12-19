@@ -1,5 +1,6 @@
 import React, { memo, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, BoardConnection } from '@/types';
 import Card from './Card';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
@@ -13,12 +14,14 @@ import { isCardSelectable } from '@/adventure/engine/sets';
 import { isValidCombination } from '@/utils/gameUtils';
 import { findSet, resolveMatch } from '@/utils/matchResolution';
 import { useAutoPlayer } from '@/hooks/useAutoPlayer';
-import { STAGGER } from '@/utils/motion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EASE, MS, STAGGER, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import { band } from '@/audio';
 import { playLinkBurst, playSelect, playSound } from '@/utils/sounds';
 
-const REWARD_REVEAL_MS = 1500;
+/** Standalone RewardReveal display hold (Adventure/Summit runs with `quietRewards` and `FX_BUDGET.maxBoardSettleMs`). */
+export const REWARD_REVEAL_MS = 1500;
 export const BOARD_SLEEPY_IDLE_MS = 25000;
 const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shading'];
 const DEFAULT_COLUMNS = 3;
@@ -446,7 +449,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
       invalidDeselectTimersRef.current.delete(deselectTimer);
       if (invalidTrioIdsRef.current === trioIds) invalidTrioIdsRef.current = null;
       setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
-    }, 380);
+    }, CARD_MOTION.missHoldMs);
     invalidDeselectTimersRef.current.add(deselectTimer);
     return { valid: false, consumedIds: new Set() };
   };
@@ -696,9 +699,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
               const isConnected = connectedSlots.has(boardIndex);
 
               return (
-                <View key={`${rowIndex}-${colIndex}`} ref={slotRef?.(boardIndex)} collapsable={false} onLayout={onSlotLayout}
+                <DimmedSlotView key={`${rowIndex}-${colIndex}`} slotRef={slotRef?.(boardIndex)} onLayout={onSlotLayout}
                   nativeID={`card-slot-${rowIndex}-${colIndex}`} testID={`card-slot-${rowIndex}-${colIndex}`}
-                  style={[styles.cardWrapper, isDimmed && { opacity: dimmedOpacity }, isSpotlight && styles.demoSpotlightSlot]}>
+                  dimmed={isDimmed} dimmedOpacity={dimmedOpacity}
+                  style={[styles.cardWrapper, isSpotlight && styles.demoSpotlightSlot]}>
                   <BoardSlotContent
                     card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
                     isMatched={isMatched} isHint={isHint} isMissed={isMissed}
@@ -709,7 +713,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                     bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
                     spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}
                   />
-                </View>
+                </DimmedSlotView>
               );
             })}
             {Array.from({ length: Math.max(0, cols - row.length) }).map((_, i) => (
@@ -738,9 +742,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
           const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
           const isConnected = connectedSlots.has(boardIndex);
           return (
-            <View
+            <DimmedSlotView
               key={`giant-${card.id}`}
               testID={`giant-card-overlay-${boardIndex}`}
+              dimmed={isDimmed}
+              dimmedOpacity={dimmedOpacity}
               style={[
                 styles.giantOverlayBox,
                 {
@@ -749,7 +755,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   width: cellW * 2 + 9,
                   height: cellH * 2 + 9,
                 },
-                isDimmed && { opacity: dimmedOpacity },
                 isSpotlight && styles.demoSpotlightSlot,
               ]}
             >
@@ -763,13 +768,44 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
                 spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}
               />
-            </View>
+            </DimmedSlotView>
           );
         })}
       </View>
     </View>
   );
 };
+
+interface DimmedSlotViewProps {
+  dimmed: boolean; dimmedOpacity: number; style: unknown;
+  slotRef?: (node: View | null) => void; onLayout?: () => void;
+  nativeID?: string; testID?: string; children: React.ReactNode;
+}
+
+const DimmedSlotView: React.FC<DimmedSlotViewProps> = memo(function DimmedSlotView({
+  dimmed, dimmedOpacity, style, slotRef, onLayout, nativeID, testID, children,
+}) {
+  const reduced = useReducedMotion();
+  const target = dimmed ? dimmedOpacity : 1;
+  const opacity = useSharedValue(target);
+  const firstRef = useRef(true);
+
+  useEffect(() => {
+    if (firstRef.current) { firstRef.current = false; opacity.value = target; return; }
+    cancelAnimation(opacity);
+    opacity.value = stayTiming(target, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+  }, [target, reduced, opacity]);
+
+  useEffect(() => () => cancelAnimation(opacity), [opacity]);
+  const animStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  return (
+    <Animated.View ref={slotRef as React.Ref<View>} collapsable={false} onLayout={onLayout}
+      nativeID={nativeID} testID={testID} style={[style as object, animStyle]}>
+      {children}
+    </Animated.View>
+  );
+});
 
 interface BoardSlotContentProps {
   card: CardType; isSelected: boolean; selectionOrder?: number; isMatched: boolean; isHint: boolean;
@@ -796,7 +832,7 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
         </View>
       );
     }
-    return <RewardReveal key={card.id} reward={reward} />;
+    return <RewardReveal key={card.id} reward={reward} holdMs={REWARD_REVEAL_MS} />;
   }
   return (
     <CardMotion key={card.id} selected={isSelected} pointedOut={isHint} dealDelayMs={dealDelayMs} missed={isMissed} effects={effects}>

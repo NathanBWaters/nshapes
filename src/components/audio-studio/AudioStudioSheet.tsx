@@ -27,7 +27,7 @@ export const AudioStudioSheet: React.FC<AudioStudioSheetProps> = ({ visible, onC
   }, [visible, mounted]);
 
   useKeyboardNav({ enabled: visible, priority: KEY_PRIORITY.OVERLAY, onCancel: onClose });
-  const { rendered, closing, backdropStyle, panelStyle } = useModalMotion(visible, { travelY: 28, sheet: true });
+  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 28, sheet: true });
   if ((!mounted && !visible) || !rendered) return null;
 
   return (
@@ -47,9 +47,11 @@ export const AudioStudioSheet: React.FC<AudioStudioSheetProps> = ({ visible, onC
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]} />
         <Animated.View style={[st.panel, panelStyle]}>
-          <LazyModalBoundary>
-            <LazyAudioStudio standalone={false} initialTab={initialTab} onClose={onClose} />
-          </LazyModalBoundary>
+          <Animated.View style={[{ flex: 1 }, contentStyle]}>
+            <LazyModalBoundary>
+              <LazyAudioStudio standalone={false} initialTab={initialTab} onClose={onClose} />
+            </LazyModalBoundary>
+          </Animated.View>
         </Animated.View>
       </View>
     </MotionModal>

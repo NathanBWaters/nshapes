@@ -20,7 +20,7 @@ import { useFighterConductor } from '@/hooks/useFighterConductor';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType } from '@/types';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS } from '@/utils/motion';
+import { EASE, MS, OVERLAP, STAGGER } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import {
   DopamineMaxStorage, EdgeBounceStorage, FINISHER_BANNER_DELAY_OFF, FINISHER_SLOWMO_BASE_HOLD_MS,
@@ -353,6 +353,7 @@ export default function FxStudio() {
   }, [tarantinoZoom, tarantinoPanY, tarantinoTilt]);
 
   const pulseCamera = (zoom: number, panY: number, tilt: number, inDur: number, delayMs: number) => {
+    if (effectiveReduced) return;
     const seq = (target: number, rest: number) =>
       withSequence(withTiming(target, { duration: inDur, easing: EASE.enterSoft }), withDelay(delayMs, withTiming(rest, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft })));
     tarantinoZoom.value = seq(zoom, 1);
@@ -478,7 +479,7 @@ export default function FxStudio() {
   ]);
 
   const evolve = (list: WeaponEvolutionDef[], forceBanner = false) =>
-    fx.play(scriptFor(list.map(evo => ({ ...sampleEvent('evolution_start'), text: evo.id, source: `weapon:${evo.weaponId}` })), { weapons, reduced, forceBanner }));
+    fx.play(scriptFor(list.map(evo => ({ ...sampleEvent('evolution_start'), text: evo.id, source: `weapon:${evo.weaponId}` })), { weapons, reduced: effectiveReduced, forceBanner }));
 
   const resetFinisherOverlays = () => {
     clearTarantinoTimers();
@@ -502,10 +503,10 @@ export default function FxStudio() {
       setTimeout(() => {
         setTarantinoWinLanded(true);
         triggerCombatShake(boss ? 'large' : 'medium', stage.w || 375);
-        pulseCamera(1.06, 10, -0.9, MS.hero * 0.72, Math.max(40, holdMs - MS.hero * 0.72));
+        pulseCamera(1.06, 10, -0.9, MS.panel, Math.max(STAGGER.card, holdMs - MS.panel));
       }, leadMs),
       setTimeout(() => band.finale(true), leadMs + holdMs),
-      setTimeout(() => { setTarantinoWin(null); setTarantinoWinLanded(false); setFinisherLive(null); }, leadMs + holdMs + SLOWMO_RELEASE_MS + 40),
+      setTimeout(() => { setTarantinoWin(null); setTarantinoWinLanded(false); setFinisherLive(null); }, leadMs + holdMs + SLOWMO_RELEASE_MS + STAGGER.card),
     );
   };
 
@@ -523,7 +524,7 @@ export default function FxStudio() {
       setTimeout(() => {
         band.slowMoDefeat({ defeat: true });
         triggerCombatShake('medium', stage.w || 375);
-        pulseCamera(1.045, 6, 1.2, MS.hero * 0.65, Math.max(80, lossHoldMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS));
+        pulseCamera(1.045, 6, 1.2, MS.move, Math.max(OVERLAP.secondaryMs, lossHoldMs - MS.move - SLOWMO_RELEASE_MS));
         setTarantinoLoss({ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' });
       }, leadMs),
     );
@@ -610,7 +611,7 @@ export default function FxStudio() {
   };
 
   return (
-    <AnchorsProvider value={anchors} quiet={reduced}>
+    <AnchorsProvider value={anchors} quiet={effectiveReduced}>
       <View style={st.page}>
         <Animated.View
           testID="fx-stage-root"

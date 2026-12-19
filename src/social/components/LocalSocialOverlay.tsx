@@ -1,7 +1,7 @@
 /**
  * Fallback Social overlay (`LeaderboardModal` + `SocialReplayHost`) for standalone dev mounts.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AdventureSave } from '@/adventure/types';
 import { LazyModalBoundary } from '@/utils/lazySplit';
 import { LazyLeaderboardModal } from '@/utils/lazyRegistry';
@@ -53,21 +53,30 @@ export const LocalSocialOverlay: React.FC<{
   onCloseLeaderboard: () => void;
   onCloseReplay: () => void;
 }> = ({ modalRequest, spectatorReplay, adventureSave, serverBaseUrl, onWatchReplay, onChallengeEntry, onCloseLeaderboard, onCloseReplay }) => {
+  const [hasOpenedLeaderboard, setHasOpenedLeaderboard] = useState(Boolean(modalRequest));
+  const lastRequestRef = useRef<LocalSocialOverlayRequest | null>(modalRequest);
+  if (modalRequest) lastRequestRef.current = modalRequest;
+
+  useEffect(() => {
+    if (modalRequest && !hasOpenedLeaderboard) setHasOpenedLeaderboard(true);
+  }, [modalRequest, hasOpenedLeaderboard]);
+
   const replayHostState = useMemo<SocialReplayHostState | null>(
     () => (spectatorReplay ? { replay: spectatorReplay, plan: null, initialMode: 'full', autoRecord: false } : null),
     [spectatorReplay],
   );
-  if (!modalRequest && !replayHostState) return null;
+  const activeRequest = modalRequest ?? lastRequestRef.current;
+
   return (
     <>
-      {modalRequest && (
+      {(hasOpenedLeaderboard || Boolean(modalRequest)) && activeRequest && (
         <LazyModalBoundary>
           <LazyLeaderboardModal
-            visible
-            initialScope={modalRequest.scope}
-            initialView={modalRequest.view}
-            initialMetric={modalRequest.metric}
-            scopeLocked={modalRequest.lockScope}
+            visible={Boolean(modalRequest)}
+            initialScope={activeRequest.scope}
+            initialView={activeRequest.view}
+            initialMetric={activeRequest.metric}
+            scopeLocked={activeRequest.lockScope}
             adventureSave={adventureSave}
             serverBaseUrl={serverBaseUrl}
             onWatchReplay={onWatchReplay}

@@ -1,17 +1,17 @@
 /**
  * Thumbs up / thumbs down round enjoyment widget + 1-tap contextual reason tags.
  */
-import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperSurface, WashiTape } from '@/components/papercraft';
-import { PopIn } from '@/adventure/components/ui';
+import { AnimatedDisclosure, PopIn, TactilePressable } from '@/adventure/components/ui';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { BTN_PRESS, EASE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
+import { BTN_PRESS, EASE, SPRING, STAGGER, STAYS, reducedStaggerDelay } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { NEGATIVE_FUN_TAGS, POSITIVE_FUN_TAGS, type FunRating, type FunTag } from '@/analytics/fightEvent';
@@ -57,7 +57,11 @@ const FunThumbButton: React.FC<{
 const RoundFunPrompt: React.FC<Props> = ({
   rating, tags = [], onChange, compact = false, title = 'Was that round fun?', testIDPrefix = 'fun',
 }) => {
+  const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
+  const lastRatingRef = useRef<FunRating | null>(rating);
+  if (rating) lastRatingRef.current = rating;
+
   const handleVote = (next: FunRating) => {
     sfx('click'); void triggerHaptic('light');
     if (rating === next) { onChange(null, []); return; }
@@ -71,7 +75,8 @@ const RoundFunPrompt: React.FC<Props> = ({
     onChange(activeRating, tags.includes(tagId) ? tags.filter(t => t !== tagId) : [...tags, tagId]);
   };
 
-  const availableTags = rating === 'up' ? POSITIVE_FUN_TAGS : rating === 'down' ? NEGATIVE_FUN_TAGS : [];
+  const displayRating = rating ?? lastRatingRef.current;
+  const availableTags = displayRating === 'up' ? POSITIVE_FUN_TAGS : displayRating === 'down' ? NEGATIVE_FUN_TAGS : [];
 
   return (
     <View style={st.host} testID={`${testIDPrefix}-prompt`}>
@@ -80,11 +85,11 @@ const RoundFunPrompt: React.FC<Props> = ({
         borderColor={PAPER.kraftDark} contentStyle={[st.box, compact && st.boxCompact]}>
         <View style={st.headerRow}>
           <Text style={[st.question, compact && st.questionCompact, { fontSize: scaleText(compact ? 12.5 : 13.5, textScale) }]}>{title}</Text>
-          {rating !== null && (
-            <PopIn key={rating} style={st.savedBadge}>
+          <AnimatedDisclosure visible={rating !== null} travelY={4}>
+            <View style={st.savedBadge}>
               <Text style={[st.savedText, { fontSize: scaleText(11, textScale) }]} testID={`${testIDPrefix}-saved`}>Saved</Text>
-            </PopIn>
-          )}
+            </View>
+          </AnimatedDisclosure>
         </View>
         <View style={st.thumbsRow}>
           <FunThumbButton testID={`${testIDPrefix}-up`} accessibilityLabel="Thumbs up: this round was fun"
@@ -92,22 +97,24 @@ const RoundFunPrompt: React.FC<Props> = ({
           <FunThumbButton testID={`${testIDPrefix}-down`} accessibilityLabel="Thumbs down: this round was not fun"
             selected={rating === 'down'} compact={compact} activeStyle={st.thumbDownActive} icon="delapouite/thumb-down" label="Not fun" onPress={() => handleVote('down')} />
         </View>
-        {availableTags.length > 0 && (
+        <AnimatedDisclosure visible={rating !== null && availableTags.length > 0}>
           <View style={st.tagsWrap} testID={`${testIDPrefix}-tags`}>
             {availableTags.map((tag, idx) => {
               const selected = tags.includes(tag.id);
               return (
-                <PopIn key={`${rating}-${tag.id}`} delay={staggerDelay(idx, availableTags.length, STAGGER.card)}>
-                  <TouchableOpacity testID={`${testIDPrefix}-tag-${tag.id}`} accessibilityRole="button"
-                    accessibilityState={{ selected }} activeOpacity={0.8} hitSlop={TAG_HIT_SLOP} onPress={() => handleTag(tag.id)}
-                    style={[st.tagChip, compact && st.tagChipCompact, selected && (rating === 'up' ? st.tagChipUp : st.tagChipDown)]}>
+                <PopIn key={`${displayRating}-${tag.id}`} delay={reducedStaggerDelay(idx, availableTags.length, STAGGER.card, reducedMotion)}>
+                  <TactilePressable testID={`${testIDPrefix}-tag-${tag.id}`} accessibilityRole="button"
+                    accessibilityState={{ selected }} hitSlop={TAG_HIT_SLOP}
+                    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                    onPress={() => handleTag(tag.id)}
+                    style={[st.tagChip, compact && st.tagChipCompact, selected && (displayRating === 'up' ? st.tagChipUp : st.tagChipDown)]}>
                     <Text style={[st.tagText, { fontSize: scaleText(12, textScale) }, selected && st.tagTextActive]}>{tag.label}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </PopIn>
               );
             })}
           </View>
-        )}
+        </AnimatedDisclosure>
       </PaperSurface>
     </View>
   );

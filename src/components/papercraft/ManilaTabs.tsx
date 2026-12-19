@@ -1,10 +1,13 @@
-import React, { memo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import React, { memo, useEffect, useRef } from 'react';
+import { Platform, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { TactilePressable } from '@/adventure/components/ui';
 import { type IconName } from '@/components/Icon';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS, SPRING } from '@/utils/motion';
 import { PaperTextureLayer } from '@/utils/paperTextures';
-import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { type CraftIconName } from './CraftIcons';
 import { CraftSlotIcon, craftBaseStyles } from './craftHelpers';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './nb3BattleUiAssets';
@@ -29,6 +32,142 @@ const TAB_STATES = {
   inactive: { bg: '#DFCCA9', border: '#B39870', text: '#5C4A3A', stitch: 'rgba(92, 68, 44, 0.28)', texTone: 'kraft' as const, webOp: 0.42, catchlight: 'rgba(255, 253, 245, 0.85)', badgeBg: PAPER.cream, badgeBorder: PAPER.kraftDark },
 };
 
+const ManilaTabButton: React.FC<{
+  tab: ManilaTabItem; isActive: boolean; variant: 'cream' | 'dark'; compact: boolean;
+  isStacked: boolean; isNarrow: boolean; defaultCraftSize: number; defaultIconSize: number;
+  parentTestID?: string; onSelect: (key: string) => void;
+}> = memo(function ManilaTabButton({
+  tab, isActive, variant, compact, isStacked, isNarrow, defaultCraftSize, defaultIconSize, parentTestID, onSelect,
+}) {
+  const reducedMotion = useReducedMotion();
+  const prevActiveRef = useRef(isActive);
+  const settleY = useSharedValue(0);
+
+  useEffect(() => {
+    const wasActive = prevActiveRef.current;
+    prevActiveRef.current = isActive;
+    if (isActive && !wasActive && !reducedMotion) {
+      cancelAnimation(settleY);
+      settleY.value = 3;
+      settleY.value = withSpring(0, SPRING.snappy);
+    } else if (reducedMotion) {
+      cancelAnimation(settleY);
+      settleY.value = 0;
+    }
+  }, [isActive, reducedMotion, settleY]);
+
+  useEffect(() => () => cancelAnimation(settleY), [settleY]);
+  const liftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: settleY.value }] }));
+
+  const isDarkActive = isActive && variant === 'dark';
+  const useNb3CreamTab = isActive && variant === 'cream';
+  const pal = isActive ? (isDarkActive ? TAB_STATES.darkActive : TAB_STATES.creamActive) : TAB_STATES.inactive;
+  const hasBadge = tab.badge !== undefined && tab.badge !== '';
+
+  return (
+    <Animated.View style={[styles.tabSlot, isActive ? (isStacked ? styles.tabActiveStacked : styles.tabActive) : styles.tabInactive, liftStyle]}>
+      <TactilePressable
+        testID={tab.testID ?? (parentTestID ? `${parentTestID}-${tab.key}` : undefined)}
+        accessibilityRole="tab"
+        accessibilityLabel={tab.accessibilityLabel ?? tab.label}
+        accessibilityState={{ selected: isActive, disabled: !!tab.disabled }}
+        disabled={tab.disabled}
+        hitSlop={TAB_HIT_SLOP}
+        pressScale={BTN_PRESS.scale}
+        translateY={BTN_PRESS.smallTranslateY}
+        onPress={() => onSelect(tab.key)}
+        style={[
+          styles.tabBase,
+          isStacked
+            ? (compact ? styles.tabStackedCompact : styles.tabStacked)
+            : (compact ? styles.tabCompact : styles.tabRegular),
+          isNarrow && (isStacked ? styles.tabStackedNarrow : styles.tabNarrow),
+          isActive && PAPER_SHADOW.sm,
+          { backgroundColor: pal.bg, borderColor: pal.border, opacity: tab.disabled ? 0.5 : 1 },
+        ]}
+      >
+        <View pointerEvents="none" style={styles.texClip}>
+          {useNb3CreamTab ? (
+            <NineSlicePlate
+              source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+              slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+              edgeWidth={{ top: 14, right: 14, bottom: 14, left: 14 }}
+              style={styles.nb3TabPlate}
+            />
+          ) : (
+            <PaperTextureLayer tone={pal.texTone} opacity={Platform.OS === 'web' ? pal.webOp : 0.24} blendMode={isDarkActive ? 'normal' : 'multiply'} />
+          )}
+          <View style={[craftBaseStyles.topEdge, styles.catchlight, { backgroundColor: pal.catchlight }]} />
+          {!isActive && <View style={styles.tuckShadow} />}
+        </View>
+
+        {!useNb3CreamTab && <View pointerEvents="none" style={[styles.stitchSeam, isActive && styles.stitchSeamActive, { borderColor: pal.stitch }]} />}
+        {useNb3CreamTab && <View pointerEvents="none" style={styles.seamBridge} />}
+
+        {isStacked ? (
+          <View style={styles.labelCol}>
+            <View style={!isActive && styles.iconWrapInactive}>
+              <CraftSlotIcon
+                craftIcon={tab.craftIcon}
+                craftSize={tab.craftIconSize ?? defaultCraftSize}
+                icon={tab.icon}
+                iconSize={defaultIconSize}
+                iconColor={pal.text}
+              />
+            </View>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              style={[
+                styles.label,
+                styles.labelStacked,
+                !compact && !isNarrow && styles.labelStackedRegular,
+                isNarrow && styles.labelStackedNarrow,
+                isActive && styles.labelActive,
+                { color: pal.text },
+              ]}
+            >
+              {tab.label}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.labelRow}>
+            <View style={!isActive && styles.iconWrapInactive}>
+              <CraftSlotIcon
+                craftIcon={tab.craftIcon}
+                craftSize={tab.craftIconSize ?? defaultCraftSize}
+                icon={tab.icon}
+                iconSize={defaultIconSize}
+                iconColor={pal.text}
+              />
+            </View>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
+              style={[styles.label, (compact || isNarrow) && styles.labelCompact, isActive && styles.labelActive, { color: pal.text }]}
+            >
+              {tab.label}
+            </Text>
+            {hasBadge ? (
+              <View style={[styles.badge, { backgroundColor: pal.badgeBg, borderColor: pal.badgeBorder }]}>
+                <Text numberOfLines={1} style={styles.badgeText}>{String(tab.badge)}</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
+
+        {hasBadge && isStacked ? (
+          <View pointerEvents="none" style={[styles.cornerBadge, { backgroundColor: pal.badgeBg, borderColor: pal.badgeBorder }]}>
+            <Text numberOfLines={1} style={styles.cornerBadgeText}>{String(tab.badge)}</Text>
+          </View>
+        ) : null}
+      </TactilePressable>
+    </Animated.View>
+  );
+});
+
 export const ManilaTabs: React.FC<ManilaTabsProps> = memo(function ManilaTabs({
   tabs, activeKey, onSelect, variant = 'cream', compact = false, layout = 'stacked', style, testID,
 }) {
@@ -44,122 +183,28 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = memo(function ManilaTabs({
 
   return (
     <View testID={testID} accessibilityRole="tablist" style={[styles.row, style]}>
-      {tabs.map((tab) => {
-        const isActive = tab.key === activeKey;
-        const isDarkActive = isActive && variant === 'dark';
-        const useNb3CreamTab = isActive && variant === 'cream';
-        const pal = isActive ? (isDarkActive ? TAB_STATES.darkActive : TAB_STATES.creamActive) : TAB_STATES.inactive;
-        const hasBadge = tab.badge !== undefined && tab.badge !== '';
-
-        return (
-          <Pressable
-            key={tab.key}
-            testID={tab.testID ?? (testID ? `${testID}-${tab.key}` : undefined)}
-            accessibilityRole="tab"
-            accessibilityLabel={tab.accessibilityLabel ?? tab.label}
-            accessibilityState={{ selected: isActive, disabled: !!tab.disabled }}
-            disabled={tab.disabled}
-            hitSlop={TAB_HIT_SLOP}
-            onPress={() => onSelect(tab.key)}
-            style={({ pressed }) => [
-              !tab.disabled && WEB_POINTER, WEB_TAP_CLEAN, styles.tabBase,
-              isStacked
-                ? (compact ? styles.tabStackedCompact : styles.tabStacked)
-                : (compact ? styles.tabCompact : styles.tabRegular),
-              isNarrow && (isStacked ? styles.tabStackedNarrow : styles.tabNarrow),
-              isActive
-                ? (isStacked ? styles.tabActiveStacked : styles.tabActive)
-                : styles.tabInactive,
-              isActive && PAPER_SHADOW.sm,
-              { backgroundColor: pal.bg, borderColor: pal.border, opacity: tab.disabled ? 0.5 : pressed ? 0.9 : 1 },
-            ]}
-          >
-            <View pointerEvents="none" style={styles.texClip}>
-              {useNb3CreamTab ? (
-                <NineSlicePlate
-                  source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
-                  slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
-                  edgeWidth={{ top: 14, right: 14, bottom: 14, left: 14 }}
-                  style={styles.nb3TabPlate}
-                />
-              ) : (
-                <PaperTextureLayer tone={pal.texTone} opacity={Platform.OS === 'web' ? pal.webOp : 0.24} blendMode={isDarkActive ? 'normal' : 'multiply'} />
-              )}
-              <View style={[craftBaseStyles.topEdge, styles.catchlight, { backgroundColor: pal.catchlight }]} />
-              {!isActive && <View style={styles.tuckShadow} />}
-            </View>
-
-            {!useNb3CreamTab && <View pointerEvents="none" style={[styles.stitchSeam, isActive && styles.stitchSeamActive, { borderColor: pal.stitch }]} />}
-            {useNb3CreamTab && <View pointerEvents="none" style={styles.seamBridge} />}
-
-            {isStacked ? (
-              <View style={styles.labelCol}>
-                <View style={!isActive && styles.iconWrapInactive}>
-                  <CraftSlotIcon
-                    craftIcon={tab.craftIcon}
-                    craftSize={tab.craftIconSize ?? defaultCraftSize}
-                    icon={tab.icon}
-                    iconSize={defaultIconSize}
-                    iconColor={pal.text}
-                  />
-                </View>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  style={[
-                    styles.label,
-                    styles.labelStacked,
-                    !compact && !isNarrow && styles.labelStackedRegular,
-                    isNarrow && styles.labelStackedNarrow,
-                    isActive && styles.labelActive,
-                    { color: pal.text },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.labelRow}>
-                <View style={!isActive && styles.iconWrapInactive}>
-                  <CraftSlotIcon
-                    craftIcon={tab.craftIcon}
-                    craftSize={tab.craftIconSize ?? defaultCraftSize}
-                    icon={tab.icon}
-                    iconSize={defaultIconSize}
-                    iconColor={pal.text}
-                  />
-                </View>
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.82}
-                  style={[styles.label, (compact || isNarrow) && styles.labelCompact, isActive && styles.labelActive, { color: pal.text }]}
-                >
-                  {tab.label}
-                </Text>
-                {hasBadge ? (
-                  <View style={[styles.badge, { backgroundColor: pal.badgeBg, borderColor: pal.badgeBorder }]}>
-                    <Text numberOfLines={1} style={styles.badgeText}>{String(tab.badge)}</Text>
-                  </View>
-                ) : null}
-              </View>
-            )}
-
-            {hasBadge && isStacked ? (
-              <View pointerEvents="none" style={[styles.cornerBadge, { backgroundColor: pal.badgeBg, borderColor: pal.badgeBorder }]}>
-                <Text numberOfLines={1} style={styles.cornerBadgeText}>{String(tab.badge)}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
+      {tabs.map((tab) => (
+        <ManilaTabButton
+          key={tab.key}
+          tab={tab}
+          isActive={tab.key === activeKey}
+          variant={variant}
+          compact={compact}
+          isStacked={isStacked}
+          isNarrow={isNarrow}
+          defaultCraftSize={defaultCraftSize}
+          defaultIconSize={defaultIconSize}
+          parentTestID={testID}
+          onSelect={onSelect}
+        />
+      ))}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingHorizontal: 6 },
+  tabSlot: { flex: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row' },
   tabBase: {
     flex: 1, flexBasis: 0, minWidth: 0, position: 'relative', borderTopLeftRadius: 11, borderTopRightRadius: 11,
     borderWidth: 1.25, borderBottomWidth: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible',

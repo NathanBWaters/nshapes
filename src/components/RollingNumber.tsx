@@ -5,11 +5,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type StyleProp, type TextStyle } from 'react-native';
 import Animated, {
   cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle,
-  useSharedValue, withSequence, withSpring, withTiming,
+  useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import { EASE, HIT, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const ROLL_THROTTLE_MS = 50;
@@ -47,12 +47,18 @@ export const RollingNumber = React.memo(function RollingNumber({
     if (prev === safeValue) return;
     cancelAnimation(animatedValue); cancelAnimation(scale);
     lastReportMs.value = 0;
-    const rollMs = Math.max(16, durationMs);
+    const rollMs = Math.max(HIT.snapMs, durationMs);
     animatedValue.value = withTiming(safeValue, { duration: rollMs, easing: EASE.ui }, finished => {
       if (finished) runOnJS(setDisplayValue)(safeValue);
     });
     scale.value = popOnChange
-      ? withSequence(withTiming(1, { duration: Math.max(0, rollMs - 40), easing: EASE.linear }), withTiming(1.09, { duration: 48, easing: EASE.ui }), withSpring(1, SPRING.snappy))
+      ? withDelay(
+          Math.max(0, rollMs - STAGGER.card),
+          withSequence(
+            withTiming(SCALE.pop, { duration: OVERLAP.uiContentMs, easing: EASE.ui }),
+            withSpring(1, SPRING.snappy),
+          ),
+        )
       : 1;
   }, [safeValue, skipMotion, popOnChange, durationMs, animatedValue, scale, lastReportMs]);
 

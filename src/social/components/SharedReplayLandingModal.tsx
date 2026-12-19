@@ -2,7 +2,7 @@
  * Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`).
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { Weapon } from '@/types';
@@ -13,10 +13,11 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import type { WardrobeLoadout } from '@/rig/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { StarRow } from '@/adventure/components/ui';
+import { StarRow, TactilePressable } from '@/adventure/components/ui';
 import { safeDisplayNameForViewer } from '../moderation';
 import { formatClearTime, formatFriendCodeDisplay, resolveFrozenWardrobe, type SocialReplayResponse, type SocialWeaponBuildEntry } from '../protocol';
 import { shareRunResult } from '../share';
@@ -43,51 +44,55 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
   const { height: winH } = useWindowDimensions();
   const maxInnerSheetH = Math.max(260, Math.floor((winH - insets.top - insets.bottom - 32) * 0.92) - 22);
   const cardRef = useRef<View | null>(null);
+  const lastReplayRef = useRef<SocialReplayResponse | null>(replay);
+  if (replay) lastReplayRef.current = replay;
+  const activeReplay = replay ?? lastReplayRef.current;
   const [inspected, setInspected] = useState<{ weapon: Weapon; entry: SocialWeaponBuildEntry } | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   useEffect(() => {
     setShareNote(null);
+    if (!visible) setInspected(null);
   }, [visible, replay?.replayId]);
 
-  const frozenWardrobe = useMemo<WardrobeLoadout>(() => resolveFrozenWardrobe(replay?.appearance) as WardrobeLoadout, [replay?.appearance]);
+  const frozenWardrobe = useMemo<WardrobeLoadout>(() => resolveFrozenWardrobe(activeReplay?.appearance) as WardrobeLoadout, [activeReplay?.appearance]);
   const weaponSnapshotById = useMemo(
-    () => new Map((replay?.appearance?.weaponSnapshots ?? []).filter(s => s?.id).map(s => [s.id, s.name] as const)),
-    [replay?.appearance?.weaponSnapshots],
+    () => new Map((activeReplay?.appearance?.weaponSnapshots ?? []).filter(s => s?.id).map(s => [s.id, s.name] as const)),
+    [activeReplay?.appearance?.weaponSnapshots],
   );
 
   const handleShareLink = useCallback(async () => {
-    if (!replay || sharing) return;
+    if (!activeReplay || sharing) return;
     sfx('click');
     setSharing(true);
     try {
       const domEl = Platform.OS === 'web' ? (cardRef.current as unknown as HTMLElement | null) : null;
       const out = await shareRunResult({
-        displayName: safeDisplayNameForViewer(replay.displayName),
-        mode: replay.mode === 'summit' ? 'summit' : 'adventure',
-        replayId: replay.replayId, fallbackUrl: DEFAULT_SHARE_BASE_URL,
-        stats: replay.stats && typeof replay.stats === 'object' ? replay.stats : DEFAULT_STATS,
-        build: replay.build && typeof replay.build === 'object' ? replay.build : { fighter: replay.fighter || 'Orange Tabby', weapons: [] },
+        displayName: safeDisplayNameForViewer(activeReplay.displayName),
+        mode: activeReplay.mode === 'summit' ? 'summit' : 'adventure',
+        replayId: activeReplay.replayId, fallbackUrl: DEFAULT_SHARE_BASE_URL,
+        stats: activeReplay.stats && typeof activeReplay.stats === 'object' ? activeReplay.stats : DEFAULT_STATS,
+        build: activeReplay.build && typeof activeReplay.build === 'object' ? activeReplay.build : { fighter: activeReplay.fighter || 'Orange Tabby', weapons: [] },
         serverBaseUrl, cardElement: domEl,
       });
       setShareNote(out.message);
       onShareStatus?.(out.message);
     } catch { setShareNote('Could not share replay link right now.'); }
     finally { setSharing(false); }
-  }, [replay, sharing, serverBaseUrl, onShareStatus]);
+  }, [activeReplay, sharing, serverBaseUrl, onShareStatus]);
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible && Boolean(replay), { travelY: 26 });
-  if (!rendered || !replay) return null;
+  if (!rendered || !activeReplay) return null;
 
-  const build: Partial<SocialReplayResponse['build']> = replay.build && typeof replay.build === 'object' ? replay.build : {};
-  const stats: Partial<SocialReplayResponse['stats']> = replay.stats && typeof replay.stats === 'object' ? replay.stats : {};
+  const build: Partial<SocialReplayResponse['build']> = activeReplay.build && typeof activeReplay.build === 'object' ? activeReplay.build : {};
+  const stats: Partial<SocialReplayResponse['stats']> = activeReplay.stats && typeof activeReplay.stats === 'object' ? activeReplay.stats : {};
   const weapons = Array.isArray(build.weapons) ? build.weapons : [];
   const safeNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
   const clampedStars = Math.max(0, Math.min(20, Math.round(Number(stats.stars) || 0)));
-  const safeName = safeDisplayNameForViewer(replay.displayName);
-  const friendCodeLabel = typeof replay.friendCode === 'string' && replay.friendCode.trim() ? formatFriendCodeDisplay(replay.friendCode) : null;
-  const titleLine = replay.mode === 'summit'
+  const safeName = safeDisplayNameForViewer(activeReplay.displayName);
+  const friendCodeLabel = typeof activeReplay.friendCode === 'string' && activeReplay.friendCode.trim() ? formatFriendCodeDisplay(activeReplay.friendCode) : null;
+  const titleLine = activeReplay.mode === 'summit'
     ? (build.dailyDate ? `Daily Summit · ${build.dailyDate}` : 'Starfall Summit Run')
     : `Adventure ${build.levelId ?? ''} ${build.levelName ?? ''}`.trim();
 
@@ -103,21 +108,22 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
               <View pointerEvents="none" style={st.heroStitch} />
               <View style={st.heroRow}>
                 <Text style={st.eyebrow} numberOfLines={1}>{titleLine.toUpperCase()}</Text>
-                <TouchableOpacity testID="shared-replay-close-btn" onPress={onClose} style={st.closeBtn} hitSlop={SOCIAL_HIT_SLOP} accessibilityRole="button" accessibilityLabel="Close shared replay">
+                <TactilePressable testID="shared-replay-close-btn" onPress={onClose} style={st.closeBtn} hitSlop={SOCIAL_HIT_SLOP}
+                  pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Close shared replay">
                   <View pointerEvents="none" style={socialStyles.stitchPill} />
                   <Icon name="lorc/cross-mark" size={14} color={PAPER.ink} noShadow />
-                </TouchableOpacity>
+                </TactilePressable>
               </View>
               <View style={st.playerRow}>
-                <FaceAvatar character={replay.fighter || 'Orange Tabby'} size={56} loadoutOverride={frozenWardrobe} />
+                <FaceAvatar character={activeReplay.fighter || 'Orange Tabby'} size={56} loadoutOverride={frozenWardrobe} />
                 <View style={[socialStyles.flex1Min0, { gap: 2 }]}>
                   <View style={st.nameRow}>
                     <Text style={st.playerName} numberOfLines={1}>{safeName}</Text>
                     {friendCodeLabel && <View style={st.codePill}><Text style={st.codePillText}>#{friendCodeLabel}</Text></View>}
                   </View>
-                  <Text style={st.playerSub} numberOfLines={1}>{replay.fighter || 'Orange Tabby'}{build.foeName ? ` · vs ${build.foeName}` : ''}</Text>
+                  <Text style={st.playerSub} numberOfLines={1}>{activeReplay.fighter || 'Orange Tabby'}{build.foeName ? ` · vs ${build.foeName}` : ''}</Text>
                 </View>
-                {replay.mode === 'adventure' && clampedStars > 0 && <StarRow stars={Math.min(5, clampedStars)} max={Math.min(5, Math.max(1, clampedStars))} size={18} />}
+                {activeReplay.mode === 'adventure' && clampedStars > 0 && <StarRow stars={Math.min(5, clampedStars)} max={Math.min(5, Math.max(1, clampedStars))} size={18} />}
               </View>
             </View>
 
@@ -144,11 +150,14 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
                         const w = bw?.id ? getArmoryWeapon(bw.id) : null;
                         if (!w) return null;
                         return (
-                          <TouchableOpacity key={`${bw.id}-${idx}`} testID={`shared-replay-weapon-${bw.id}`} style={st.weaponChip} hitSlop={SOCIAL_HIT_SLOP} activeOpacity={0.85} onPress={() => { sfx('click'); setInspected({ weapon: w, entry: bw }); }}>
+                          <TactilePressable key={`${bw.id}-${idx}`} testID={`shared-replay-weapon-${bw.id}`} style={st.weaponChip}
+                            hitSlop={SOCIAL_HIT_SLOP} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                            accessibilityRole="button" accessibilityLabel={`Inspect ${weaponSnapshotById.get(bw.id) ?? w.name}`}
+                            onPress={() => { sfx('click'); setInspected({ weapon: w, entry: bw }); }}>
                             <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={18} />
                             <Text style={st.weaponName}>{weaponSnapshotById.get(bw.id) ?? w.name}</Text>
                             {bw.level > 1 && <Text style={st.weaponLv}>Lv{bw.level}</Text>}
-                          </TouchableOpacity>
+                          </TactilePressable>
                         );
                       })}
                     </ScrollView>
@@ -158,15 +167,15 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
                 {shareNote ? <Text style={st.shareNote} testID="shared-replay-share-note">{shareNote}</Text> : null}
 
                 <View style={{ gap: 8 }}>
-                  <StitchedButton testID="shared-replay-challenge-btn" variant="gold" size="md" fullWidth icon="lorc/crossed-swords" label={`Challenge ${safeName} (Same Seed)`} onPress={() => onChallenge(replay)} />
-                  {Boolean(replay.replayBundle?.recordingJson) && (
+                  <StitchedButton testID="shared-replay-challenge-btn" variant="gold" size="md" fullWidth icon="lorc/crossed-swords" label={`Challenge ${safeName} (Same Seed)`} onPress={() => onChallenge(activeReplay)} />
+                  {Boolean(activeReplay.replayBundle?.recordingJson) && (
                     <View style={st.rowGap8}>
-                      <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-watch-btn" variant="teal" size="md" fullWidth icon="delapouite/eye-target" label="Watch Replay" onPress={() => onWatch(replay)} /></View>
-                      {onWatchHighlights && <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-highlights-btn" variant="dark" size="md" fullWidth icon="delapouite/sparkles" label="Highlight Reel" onPress={() => onWatchHighlights(replay)} /></View>}
+                      <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-watch-btn" variant="teal" size="md" fullWidth icon="delapouite/eye-target" label="Watch Replay" onPress={() => onWatch(activeReplay)} /></View>
+                      {onWatchHighlights && <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-highlights-btn" variant="dark" size="md" fullWidth icon="delapouite/sparkles" label="Highlight Reel" onPress={() => onWatchHighlights(activeReplay)} /></View>}
                     </View>
                   )}
                   <View style={st.rowGap8}>
-                    {onCopyBuild && replay.mode === 'adventure' && <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-copy-btn" variant="cream" size="md" fullWidth icon="lorc/belt-buckles" label="Copy Build" onPress={() => onCopyBuild(replay)} /></View>}
+                    {onCopyBuild && activeReplay.mode === 'adventure' && <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-copy-btn" variant="cream" size="md" fullWidth icon="lorc/belt-buckles" label="Copy Build" onPress={() => onCopyBuild(activeReplay)} /></View>}
                     <View style={socialStyles.flex1}><StitchedButton testID="shared-replay-share-btn" variant="cream" size="md" fullWidth disabled={sharing} icon="lorc/return-arrow" label={sharing ? 'Sharing…' : 'Share Link'} onPress={() => void handleShareLink()} /></View>
                   </View>
                 </View>
@@ -176,14 +185,14 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
         </Animated.View>
       </View>
 
-      {inspected && (
-        <WeaponExplainerModal
-          weapon={inspected.weapon} build={{ level: Math.max(1, inspected.entry.level || 1), tuning: {} }}
-          equippedEvolutionId={inspected.entry.evolutionId ?? null}
-          evolutionUnlockContext={replay.mode === 'summit' ? 'summit' : 'adventure'}
-          insets={insets} closeTestID="shared-replay-explainer-close" onClose={() => setInspected(null)}
-        />
-      )}
+      <WeaponExplainerModal
+        visible={Boolean(inspected)}
+        weapon={inspected?.weapon ?? null}
+        build={inspected ? { level: Math.max(1, inspected.entry.level || 1), tuning: {} } : undefined}
+        equippedEvolutionId={inspected?.entry.evolutionId ?? null}
+        evolutionUnlockContext={activeReplay.mode === 'summit' ? 'summit' : 'adventure'}
+        insets={insets} closeTestID="shared-replay-explainer-close" onClose={() => setInspected(null)}
+      />
     </MotionModal>
   );
 };

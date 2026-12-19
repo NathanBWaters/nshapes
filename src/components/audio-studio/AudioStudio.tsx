@@ -1,6 +1,8 @@
 /** Unified 7-tab TrioEvo Audio Studio & Mixer (mounted inside Settings and at `/dev/sound`). */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { TactilePressable } from '@/adventure/components/ui';
 import {
   ambience, audioSampler, band, setMusicEnabled, setSfxOverride, unlockAudio,
   type AmbienceBiome, type DuelStatus,
@@ -12,8 +14,10 @@ import type { BattlePhase, SongId } from '@/audio/types';
 import { audioFlags } from '@/audio/settings';
 import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { STUDIO_COLORS } from './AudioControls';
 import { CuesTab } from './CuesTab';
@@ -64,8 +68,35 @@ export interface AudioStudioProps {
 
 export const AudioStudio: React.FC<AudioStudioProps> = ({ standalone = false, initialTab = 'mixer', onClose }) => {
   const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const snap = useAudioConfig();
   const [tab, setTab] = useState<StudioTabId>(initialTab);
+  const prevTabRef = useRef<StudioTabId>(initialTab);
+  const tabO = useSharedValue(1);
+  const tabY = useSharedValue(0);
+
+  useEffect(() => {
+    const changed = prevTabRef.current !== tab;
+    prevTabRef.current = tab;
+    if (!changed) return;
+    cancelAnimation(tabO); cancelAnimation(tabY);
+    if (reducedMotion) {
+      tabY.value = 0;
+      tabO.value = 0;
+      tabO.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+    } else {
+      tabO.value = 0;
+      tabY.value = 6;
+      tabO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+      tabY.value = withTiming(0, { duration: MS.feedback, easing: EASE.enterSoft });
+    }
+    return () => { cancelAnimation(tabO); cancelAnimation(tabY); };
+  }, [tab, reducedMotion, tabO, tabY]);
+
+  const tabBodyStyle = useAnimatedStyle(() => ({
+    opacity: tabO.value,
+    transform: [{ translateY: tabY.value }],
+  }));
   const [mood, setMood] = useState<FightMood>(() => baseMood(band.current ?? 'meadow'));
   const [running, setRunning] = useState(false);
   const [monitorMode, setMonitorModeState] = useState<MonitorMode>('flat');
@@ -180,29 +211,33 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({ standalone = false, in
             const active = tab === t.id;
             const hasDirtyDot = t.id === 'json' ? snap.isDirty : snap.modifiedSections.some((s) => t.sections.includes(s));
             return (
-              <TouchableOpacity key={t.id} testID={`studio-tab-${t.id}`} onPress={() => setTab(t.id)} style={[st.tabBtn, active && st.tabBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+              <TactilePressable key={t.id} testID={`studio-tab-${t.id}`} onPress={() => setTab(t.id)}
+                pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                style={[st.tabBtn, active && st.tabBtnActive]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
                 <Icon name={t.icon} size={14} color={active ? STUDIO_COLORS.ink : STUDIO_COLORS.muted} noShadow />
                 <Text style={[st.tabText, active && st.tabTextActive]}>{t.label}</Text>
                 {hasDirtyDot ? <View style={st.tabDot} /> : null}
-              </TouchableOpacity>
+              </TactilePressable>
             );
           })}
         </ScrollView>
       </View>
       <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} keyboardShouldPersistTaps="handled">
-        {tab === 'mixer' && <MixerTab cfg={snap.draft} />}
-        {tab === 'stage' && (
-          <StageTab
-            cfg={snap.draft} mood={mood} running={running} liveMix={telemetry.mix}
-            duelStatus={telemetry.duelStatus} spotlight={telemetry.spotlight}
-            onPatchMood={patchMood} onStartWithMood={startWithMood} onStop={stopBand}
-          />
-        )}
-        {tab === 'worlds' && <WorldsTab cfg={snap.draft} selectedWorld={mood.arrangement} onSelectWorld={selectWorld} />}
-        {tab === 'weapons' && <WeaponsTab cfg={snap.draft} mood={mood} running={running} onPatchMood={patchMood} />}
-        {tab === 'cues' && <CuesTab cfg={snap.draft} />}
-        {tab === 'synth' && <SynthTab cfg={snap.draft} activeAmbience={activeAmbience} onToggleAmbience={toggleAmbience} />}
-        {tab === 'json' && <JsonSaveTab snap={snap} />}
+        <Animated.View style={tabBodyStyle}>
+          {tab === 'mixer' && <MixerTab cfg={snap.draft} />}
+          {tab === 'stage' && (
+            <StageTab
+              cfg={snap.draft} mood={mood} running={running} liveMix={telemetry.mix}
+              duelStatus={telemetry.duelStatus} spotlight={telemetry.spotlight}
+              onPatchMood={patchMood} onStartWithMood={startWithMood} onStop={stopBand}
+            />
+          )}
+          {tab === 'worlds' && <WorldsTab cfg={snap.draft} selectedWorld={mood.arrangement} onSelectWorld={selectWorld} />}
+          {tab === 'weapons' && <WeaponsTab cfg={snap.draft} mood={mood} running={running} onPatchMood={patchMood} />}
+          {tab === 'cues' && <CuesTab cfg={snap.draft} />}
+          {tab === 'synth' && <SynthTab cfg={snap.draft} activeAmbience={activeAmbience} onToggleAmbience={toggleAmbience} />}
+          {tab === 'json' && <JsonSaveTab snap={snap} />}
+        </Animated.View>
       </ScrollView>
     </View>
   );

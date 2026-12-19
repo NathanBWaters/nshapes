@@ -1,11 +1,11 @@
 /** Clair-Obscur × Tabletop Storybook Spotlight Coach Overlay, PortalHost & HelpButton. */
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Platform, Pressable, ScrollView, StyleSheet, Text, View,
   useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat,
   withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
+import { PopIn, TactilePressable } from '@/adventure/components/ui';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { sfx } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
@@ -22,7 +23,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { CraftIcon, PaperSticker, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
-import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, exitMs, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import PointingHand from './PointingHand';
 import { type ActiveSpotlightSession, useSpotlightOptional } from './SpotlightContext';
@@ -187,19 +188,41 @@ const PaperBtn: React.FC<{
   tone?: 'cream' | 'navy'; textureOpacity?: number; blendMode?: 'multiply';
   textureRadius?: number; stitchStyle?: StyleProp<ViewStyle>; icon?: React.ReactNode;
 }> = ({
-  testID, onPress, label, accessibilityLabel, style, textStyle, activeOpacity = 0.8,
+  testID, onPress, label, accessibilityLabel, style, textStyle,
   hitSlop, tone, textureOpacity = 0.44, blendMode, textureRadius = 999, stitchStyle, icon,
 }) => (
-  <TouchableOpacity
-    testID={testID} onPress={onPress} activeOpacity={activeOpacity} hitSlop={hitSlop}
+  <TactilePressable
+    testID={testID} onPress={onPress} hitSlop={hitSlop}
+    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
     accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={style}
   >
     {tone && <PaperTextureLayer tone={tone} opacity={textureOpacity} blendMode={blendMode} borderRadius={textureRadius} />}
     {stitchStyle && <View pointerEvents="none" style={stitchStyle} />}
     {icon}
     {label ? <Text style={textStyle} numberOfLines={1}>{label}</Text> : null}
-  </TouchableOpacity>
+  </TactilePressable>
 );
+
+const SpotlightStepDot: React.FC<{ active: boolean; past: boolean; reduced: boolean }> = ({ active, past, reduced }) => {
+  const scaleX = useSharedValue(active ? 2.4 : 1);
+  useEffect(() => {
+    cancelAnimation(scaleX);
+    const target = active ? 2.4 : 1;
+    scaleX.value = reduced ? target : withTiming(target, { duration: MS.feedback, easing: EASE.ui });
+    return () => cancelAnimation(scaleX);
+  }, [active, reduced, scaleX]);
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: scaleX.value }] }));
+  return (
+    <Animated.View
+      style={[
+        st.dot,
+        active && st.dotActive,
+        !active && past && st.dotPast,
+        animStyle,
+      ]}
+    />
+  );
+};
 
 const renderStepIcon = (icon?: IconName) => {
   const craft = icon ? STEP_CRAFT_ICON_MAP[icon] : 'swords';
@@ -210,9 +233,9 @@ const renderStepIcon = (icon?: IconName) => {
 
 const slop = (x: number) => ({ top: 8, bottom: 8, left: x, right: x });
 const cancelValues = (...vals: SharedValue<number>[]) => vals.forEach(cancelAnimation);
-const fadeTo = (to: number, duration: number, easing = EASE.ui, delay = 0) => {
-  const anim = withTiming(to, { duration, easing, ...STAYS });
-  return delay > 0 ? withDelay(delay, anim, STAYS.reduceMotion) : anim;
+const fadeTo = (to: number, duration: number, easing = EASE.ui, delay = 0, cb?: (finished?: boolean) => void) => {
+  const anim = stayTiming(to, { duration, easing }, cb);
+  return delay > 0 ? stayDelay(delay, anim) : anim;
 };
 
 export const SpotlightOverlay: React.FC = () => {
@@ -239,22 +262,35 @@ export const SpotlightOverlay: React.FC = () => {
   const cardY = useSharedValue(0);
   const cardS = useSharedValue(1);
   const textO = useSharedValue(1);
+  const textY = useSharedValue(0);
   const nodY = useSharedValue(0);
+  const nudgeS = useSharedValue(1);
 
-  const clearTimer = (key: 'nudge' | 'exit') => {
+  const clearTimer = useCallback((key: 'nudge' | 'exit') => {
     const id = timersRef.current[key];
     if (!id) return;
     clearTimeout(id);
     timersRef.current[key] = null;
-  };
+  }, []);
+
+  const finishExit = useCallback(() => {
+    clearTimer('exit');
+    setRendered({ session: null, exiting: false });
+  }, [clearTimer]);
 
   useEffect(() => () => {
     clearTimer('nudge');
     clearTimer('exit');
-    cancelValues(scrimO, ringO, cardO, cardY, cardS, textO, nodY);
-  }, [scrimO, ringO, cardO, cardY, cardS, textO, nodY]);
+    cancelValues(scrimO, ringO, cardO, cardY, cardS, textO, textY, nodY, nudgeS);
+  }, [clearTimer, scrimO, ringO, cardO, cardY, cardS, textO, textY, nodY, nudgeS]);
 
   useEffect(() => setNudgeTap(false), [session?.tour.id, session?.stepIndex]);
+
+  useEffect(() => {
+    cancelAnimation(nudgeS);
+    if (reducedMotion) { nudgeS.value = 1; return; }
+    nudgeS.value = nudgeTap ? withSpring(SCALE.pop, SPRING.snappy) : withSpring(1, SPRING.snappy);
+  }, [nudgeTap, reducedMotion, nudgeS]);
 
   useEffect(() => {
     if (liveVisible && session) {
@@ -266,7 +302,7 @@ export const SpotlightOverlay: React.FC = () => {
       prevStepKey.current = stepKey;
 
       if (isFresh) {
-        cancelValues(scrimO, ringO, cardO, cardY, cardS);
+        cancelValues(scrimO, ringO, cardO, cardY, cardS, textY);
         const delays = reducedMotion ? [0, 0, 0] : [0, OVERLAP.primaryMs, OVERLAP.uiContentMs];
         const dur = reducedMotion ? ACCESSIBLE.fadeMs : MS.feedback;
         [scrimO, ringO, cardO].forEach((sv, i) => {
@@ -275,6 +311,7 @@ export const SpotlightOverlay: React.FC = () => {
         });
         cardY.value = reducedMotion ? 0 : (session.speakerPosition === 'combat-top-left' ? -12 : 12);
         cardS.value = reducedMotion ? 1 : 0.94;
+        textY.value = 0;
         if (!reducedMotion) {
           cardY.value = withDelay(OVERLAP.uiContentMs, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
           cardS.value = withDelay(OVERLAP.uiContentMs, withTiming(1, { duration: MS.quick, easing: EASE.popSoft }));
@@ -282,10 +319,14 @@ export const SpotlightOverlay: React.FC = () => {
         return;
       }
 
-      cancelValues(textO, nodY);
+      cancelValues(textO, textY, nodY);
       textO.value = 0;
-      textO.value = fadeTo(1, reducedMotion ? reducedMs(MS.feedback) : MS.feedback);
-      if (!reducedMotion) {
+      textO.value = fadeTo(1, reducedMotion ? reducedFadeMs(MS.feedback) : MS.feedback);
+      if (reducedMotion) {
+        textY.value = 0;
+      } else {
+        textY.value = 6;
+        textY.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
         nodY.value = withDelay(OVERLAP.primaryMs, withSequence(withTiming(-4, { duration: OVERLAP.secondaryMs, easing: EASE.enter }), withSpring(0, SPRING.snappy)));
       }
       return;
@@ -305,13 +346,16 @@ export const SpotlightOverlay: React.FC = () => {
     const ease = reducedMotion ? EASE.ui : EASE.exitSoft;
     cardO.value = fadeTo(0, contentOut, ease);
     ringO.value = fadeTo(0, contentOut, ease);
-    scrimO.value = fadeTo(0, scrimOut, ease, lead);
+    scrimO.value = fadeTo(0, scrimOut, ease, lead, finished => {
+      'worklet';
+      if (finished) runOnJS(finishExit)();
+    });
     if (!reducedMotion) {
       cardY.value = withTiming(slideOut, { duration: contentOut, easing: ease });
       cardS.value = withTiming(0.95, { duration: contentOut, easing: ease });
     }
-    timersRef.current.exit = setTimeout(() => setRendered({ session: null, exiting: false }), lead + scrimOut + (reducedMotion ? 48 : 64));
-  }, [liveVisible, session, renderedSession?.speakerPosition, reducedMotion, scrimO, ringO, cardO, cardY, cardS, textO, nodY]);
+    timersRef.current.exit = setTimeout(finishExit, lead + scrimOut + OVERLAP.uiContentMs);
+  }, [liveVisible, session, renderedSession?.speakerPosition, reducedMotion, clearTimer, finishExit, scrimO, ringO, cardO, cardY, cardS, textO, textY, nodY]);
 
   const navEnabled = liveVisible && Boolean(session && spotlight && !exiting && !session.nonBlocking);
   const canKeyAdvance = navEnabled && session?.step.interaction === 'pause';
@@ -349,8 +393,9 @@ export const SpotlightOverlay: React.FC = () => {
   const scrimAnim = useAnimatedStyle(() => ({ opacity: scrimO.value }));
   const ringAnim = useAnimatedStyle(() => ({ opacity: ringO.value }));
   const cardAnim = useAnimatedStyle(() => ({ opacity: cardO.value, transform: [{ translateY: cardY.value }, { scale: cardS.value }] }));
-  const textAnim = useAnimatedStyle(() => ({ opacity: textO.value }));
+  const textAnim = useAnimatedStyle(() => ({ opacity: textO.value, transform: [{ translateY: textY.value }] }));
   const nodAnim = useAnimatedStyle(() => ({ transform: [{ translateY: nodY.value }] }));
+  const nudgeAnim = useAnimatedStyle(() => ({ transform: [{ scale: nudgeS.value }] }));
 
   const activeSession = liveVisible && session ? session : renderedSession;
   const screen = useMemo(() => ({ width: Math.max(1, width), height: Math.max(1, height) }), [width, height]);
@@ -569,15 +614,16 @@ export const SpotlightOverlay: React.FC = () => {
                     <Text style={[st.eyebrow, compactPhone && { fontSize: 11, letterSpacing: 0.6 }]} numberOfLines={1}>{step.badge ?? (isTapTarget ? 'YOUR TURN' : 'GUIDE')}</Text>
                     {totalSteps > 1 && <Text style={st.stepCounter}>{stepIndex + 1}/{totalSteps}</Text>}
                   </View>
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="spotlight-skip" onPress={spotlight.skip} hitSlop={slop(10)}
-                    style={[st.skipPillTouch, compactPhone && { minWidth: 44 }]} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip this guide"
+                    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                    style={[st.skipPillTouch, compactPhone && { minWidth: 44 }]} accessibilityRole="button" accessibilityLabel="Skip this guide"
                   >
                     <View style={[st.creamPill, { minHeight: 28, paddingHorizontal: compactPhone ? 9 : 11, paddingVertical: 3 }]}>
                       <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={999} />
                       <Text style={st.skipPillText}>Skip</Text>
                     </View>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
 
                 <ScrollView style={st.copyScroll} bounces={false}>
@@ -590,7 +636,7 @@ export const SpotlightOverlay: React.FC = () => {
                 {totalSteps > 1 && (
                   <View style={st.dotsRow}>
                     {Array.from({ length: totalSteps }).map((_, i) => (
-                      <View key={i} style={[st.dot, i === stepIndex && { width: 16, backgroundColor: GOLD }, i < stepIndex && { backgroundColor: 'rgba(242, 199, 68, 0.55)' }]} />
+                      <SpotlightStepDot key={i} active={i === stepIndex} past={i < stepIndex} reduced={reducedMotion} />
                     ))}
                   </View>
                 )}
@@ -605,19 +651,21 @@ export const SpotlightOverlay: React.FC = () => {
                   />
                   <View style={[st.ctaGroup, compactFooter && { gap: 4 }]}>
                     {!isFirst && (
-                      <PaperBtn
-                        testID="spotlight-back" onPress={() => { if (!busy) spotlight.back(); }}
-                        label="Back" accessibilityLabel="Previous step"
-                        hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }}
-                        style={[st.backBtn, compactFooter && { minHeight: 32, paddingHorizontal: 8, paddingVertical: 4 }]}
-                        textStyle={[st.backBtnText, compactFooter && { fontSize: 11 }]}
-                      />
+                      <PopIn delay={0}>
+                        <PaperBtn
+                          testID="spotlight-back" onPress={() => { if (!busy) spotlight.back(); }}
+                          label="Back" accessibilityLabel="Previous step"
+                          hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }}
+                          style={[st.backBtn, compactFooter && { minHeight: 32, paddingHorizontal: 8, paddingVertical: 4 }]}
+                          textStyle={[st.backBtnText, compactFooter && { fontSize: 11 }]}
+                        />
+                      </PopIn>
                     )}
                     {isTapTarget ? (
-                      <View testID="spotlight-tap-prompt" style={[st.tapPromptPill, compactFooter && { paddingHorizontal: 7, paddingVertical: 4 }, nudgeTap && st.tapPromptNudge]}>
+                      <Animated.View testID="spotlight-tap-prompt" style={[st.tapPromptPill, compactFooter && { paddingHorizontal: 7, paddingVertical: 4 }, nudgeTap && st.tapPromptNudge, nudgeAnim]}>
                         <CraftIcon name="target" size={14} />
                         <Text style={st.tapPromptText} numberOfLines={1}>{nudgeTap ? 'Tap lit spot!' : 'Tap it!'}</Text>
-                      </View>
+                      </Animated.View>
                     ) : (
                       <PaperBtn
                         testID="spotlight-next" onPress={() => { if (!busy) spotlight.next(); }}
@@ -724,8 +772,10 @@ const st = StyleSheet.create({
   copyWrap: { gap: 3 },
   title: { fontWeight: '900', color: TEXT_MAIN, lineHeight: 20 },
   body: { fontWeight: '600', color: '#EDE6D6' },
-  dotsRow: { ...ROW, gap: 5, marginTop: 1 },
+  dotsRow: { ...ROW, gap: 9, marginTop: 1, paddingHorizontal: 3 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(247, 240, 225, 0.24)' },
+  dotActive: { backgroundColor: GOLD },
+  dotPast: { backgroundColor: 'rgba(242, 199, 68, 0.55)' },
   footerRow: { ...ROW, justifyContent: 'space-between', gap: 6, marginTop: 2 },
   exitAllBtn: { flexShrink: 1, minWidth: 44, minHeight: 30, paddingVertical: 4, paddingHorizontal: 10 },
   exitAllText: { fontSize: 11, fontWeight: '900', color: PAPER.ink },
@@ -736,7 +786,7 @@ const st = StyleSheet.create({
   nextBtnStitch: stitch(2.5, 8, 1, 'rgba(92, 61, 20, 0.45)'),
   nextBtnText: { fontSize: 12.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.25 },
   tapPromptPill: { ...ROW, gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(242, 199, 68, 0.16)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(242, 199, 68, 0.8)' },
-  tapPromptNudge: { backgroundColor: 'rgba(242, 199, 68, 0.28)', borderColor: GOLD, transform: [{ scale: SCALE.pop }] },
+  tapPromptNudge: { backgroundColor: 'rgba(242, 199, 68, 0.28)', borderColor: GOLD },
   tapPromptText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: GOLD },
   helpBtn: { ...ROW, ...CENTER, ...REL_HIDDEN, gap: 4, minWidth: 34, minHeight: 34, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.8, borderColor: '#C5AF8E', borderBottomColor: '#987E5C', backgroundColor: PAPER.creamDeep, ...PAPER_SHADOW.sm },
   helpBtnDark: { backgroundColor: PAPER.navy, borderColor: GOLD, borderBottomColor: PAPER.goldEdge },

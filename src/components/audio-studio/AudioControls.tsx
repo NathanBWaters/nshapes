@@ -2,15 +2,19 @@
  * Tactile Storybook UI controls, declarative field sliders, and shared styles
  * for all 7 Audio Studio tabs and SettingsSheet. Zero 3P slider dependencies.
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder, StyleSheet, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent,
 } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
 import { DRUM_IDS, INSTRUMENT_IDS, INSTRUMENT_NAMES } from '@/audio/instruments';
 import type { EvolutionGroove } from '@/audio/voices';
 import Icon, { type IconName } from '@/components/Icon';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 
 export const STUDIO_COLORS = {
   ink: COLORS.slateCharcoal, paper: COLORS.paperBeige, ivory: COLORS.ivoryCard,
@@ -64,16 +68,42 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
   label, value, min, max, step = 0.01, defaultValue, unit = '', format,
   onChange, disabled = false, compact = false, testID,
 }) => {
+  const reducedMotion = useReducedMotion();
   const trackViewRef = useRef<View>(null);
   const geomRef = useRef({ w: 200, x: 0 });
+  const draggingRef = useRef(false);
+  const [trackW, setTrackW] = useState(200);
   const liveRef = useRef({ value, onChange, disabled, min, max, step });
   liveRef.current = { value, onChange, disabled, min, max, step };
   const [editing, setEditing] = useState(false);
   const [textVal, setTextVal] = useState('');
 
   const ratio = max > min ? Math.max(0, Math.min(1, (value - min) / (max - min))) : 0;
+  const thumbXTarget = Math.max(0, Math.min(trackW, ratio * trackW)) - 9;
   const isModified = defaultValue !== undefined && Math.abs(value - defaultValue) > Math.max(step * 0.4, 1e-4);
   const displayText = format ? format(value) : `${step >= 1 ? Math.round(value) : Number(value.toFixed(step < 0.01 ? 3 : 2))}${unit}`;
+
+  const fillScale = useSharedValue(ratio);
+  const thumbX = useSharedValue(thumbXTarget);
+  const prevRatioRef = useRef(ratio);
+
+  useEffect(() => {
+    const ratioChanged = prevRatioRef.current !== ratio;
+    prevRatioRef.current = ratio;
+    if (draggingRef.current || reducedMotion || !ratioChanged) {
+      cancelAnimation(fillScale); cancelAnimation(thumbX);
+      fillScale.value = ratio;
+      thumbX.value = thumbXTarget;
+    } else {
+      fillScale.value = withTiming(ratio, { duration: MS.feedback, easing: EASE.ui });
+      thumbX.value = withTiming(thumbXTarget, { duration: MS.feedback, easing: EASE.ui });
+    }
+  }, [ratio, thumbXTarget, reducedMotion, fillScale, thumbX]);
+
+  useEffect(() => () => { cancelAnimation(fillScale); cancelAnimation(thumbX); }, [fillScale, thumbX]);
+
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.0001, fillScale.value) }] }));
+  const thumbStyle = useAnimatedStyle(() => ({ transform: [{ translateX: thumbX.value }] }));
 
   const commitFromRatio = useCallback((r: number) => {
     const s = liveRef.current;
@@ -91,12 +121,14 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
         onStartShouldSetPanResponder: () => !liveRef.current.disabled,
         onMoveShouldSetPanResponder: () => !liveRef.current.disabled,
         onPanResponderGrant: (evt) => {
+          draggingRef.current = true;
           const { locationX, pageX } = evt.nativeEvent;
           geomRef.current.x = pageX - locationX;
           if (typeof trackViewRef.current?.measureInWindow === 'function') {
             trackViewRef.current.measureInWindow((x, _y, w) => {
               if (w > 0) {
                 geomRef.current = { x, w };
+                setTrackW(w);
                 commitFromRatio((pageX - x) / w);
               } else {
                 commitFromRatio(locationX / Math.max(1, geomRef.current.w));
@@ -108,14 +140,18 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
         },
         onPanResponderMove: (evt) =>
           commitFromRatio((evt.nativeEvent.pageX - geomRef.current.x) / Math.max(1, geomRef.current.w)),
+        onPanResponderRelease: () => { draggingRef.current = false; },
+        onPanResponderTerminate: () => { draggingRef.current = false; },
       }),
     [commitFromRatio]
   );
 
   const handleTrackLayout = (e: LayoutChangeEvent) => {
-    geomRef.current.w = Math.max(1, e.nativeEvent.layout.width);
-    trackViewRef.current?.measureInWindow?.((x, _y, w) => {
-      if (w > 0) geomRef.current = { x, w };
+    const w = Math.max(1, e.nativeEvent.layout.width);
+    geomRef.current.w = w;
+    setTrackW(w);
+    trackViewRef.current?.measureInWindow?.((x, _y, mw) => {
+      if (mw > 0) { geomRef.current = { x, w: mw }; setTrackW(mw); }
     });
   };
 
@@ -126,7 +162,6 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
     if (Number.isFinite(parsed)) onChange(snapStep(parsed, min, max, step));
   };
 
-  const pctStr = `${Math.round(ratio * 1000) / 10}%` as const;
   return (
     <View style={[st.sliderWrap, compact && st.sliderWrapCompact, disabled && st.disabled]} testID={testID}>
       <View style={st.sliderHeader}>
@@ -150,16 +185,20 @@ export const AudioSlider: React.FC<AudioSliderProps> = ({
         </View>
       </View>
       <View style={st.sliderTrackRow}>
-        <TouchableOpacity testID={testID ? `${testID}-dec` : undefined} onPress={() => nudge(-1)} disabled={disabled} style={st.nudgeBtn} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}>
+        <TactilePressable testID={testID ? `${testID}-dec` : undefined} onPress={() => nudge(-1)} disabled={disabled}
+          pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+          style={st.nudgeBtn} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}>
           <Text style={st.nudgeText}>−</Text>
-        </TouchableOpacity>
+        </TactilePressable>
         <View ref={trackViewRef} onLayout={handleTrackLayout} style={st.trackTouchArea} accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ min, max, now: value, text: displayText }} {...panResponder.panHandlers}>
-          <View style={st.trackRail}><View style={[st.trackFill, { width: pctStr }, isModified && st.trackFillMod]} /></View>
-          <View pointerEvents="none" style={[st.thumb, { left: pctStr }, isModified && st.thumbMod]} />
+          <View style={st.trackRail}><Animated.View style={[st.trackFill, isModified && st.trackFillMod, fillStyle]} /></View>
+          <Animated.View pointerEvents="none" style={[st.thumb, isModified && st.thumbMod, thumbStyle]} />
         </View>
-        <TouchableOpacity testID={testID ? `${testID}-inc` : undefined} onPress={() => nudge(1)} disabled={disabled} style={st.nudgeBtn} accessibilityRole="button" accessibilityLabel={`Increase ${label}`}>
+        <TactilePressable testID={testID ? `${testID}-inc` : undefined} onPress={() => nudge(1)} disabled={disabled}
+          pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+          style={st.nudgeBtn} accessibilityRole="button" accessibilityLabel={`Increase ${label}`}>
           <Text style={st.nudgeText}>+</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       </View>
     </View>
   );
@@ -200,15 +239,16 @@ export const StudioChip: React.FC<{
 }> = ({ label, active, accent = 'ink', onPress, onLongPress, small, testID }) => {
   const bg = accent === 'teal' ? STUDIO_COLORS.teal : accent === 'yellow' ? STUDIO_COLORS.yellow : accent === 'red' ? STUDIO_COLORS.red : STUDIO_COLORS.ink;
   return (
-    <TouchableOpacity
-      testID={testID} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.75}
+    <TactilePressable
+      testID={testID} onPress={onPress} onLongPress={onLongPress}
+      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
       accessibilityRole="button" accessibilityState={{ selected: Boolean(active) }}
       style={[st.chip, small && st.chipSmall, active && { backgroundColor: bg, borderColor: STUDIO_COLORS.ink }]}
     >
       <Text style={[st.chipText, small && st.chipTextSmall, active && { color: accent === 'yellow' ? STUDIO_COLORS.ink : STUDIO_COLORS.white }]} numberOfLines={1}>
         {label}
       </Text>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -230,9 +270,10 @@ export const ToggleRow: React.FC<{
       </View>
       {subtitle ? <Text style={st.toggleSub}>{subtitle}</Text> : null}
     </View>
-    <TouchableOpacity testID={testID} onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} style={[st.togglePill, value ? st.togglePillOn : st.togglePillOff]}>
+    <TactilePressable testID={testID} onPress={() => onChange(!value)} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+      accessibilityRole="switch" accessibilityState={{ checked: value }} style={[st.togglePill, value ? st.togglePillOn : st.togglePillOff]}>
       <Text style={[st.togglePillText, value ? st.toggleTextOn : st.toggleTextOff]}>{value ? 'ON' : 'OFF'}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
   </View>
 );
 
@@ -291,7 +332,9 @@ export const SectionCard: React.FC<{
           ) : null}
         </View>
       </View>
-      {expanded ? <View style={{ gap: 6 }}>{children}</View> : null}
+      <AnimatedDisclosure visible={expanded}>
+        <View style={{ gap: 6 }}>{children}</View>
+      </AnimatedDisclosure>
     </View>
   );
 };
@@ -303,12 +346,13 @@ export const StudioActionBtn: React.FC<{
   const bg = variant === 'primary' ? STUDIO_COLORS.yellow : variant === 'teal' ? STUDIO_COLORS.teal : variant === 'danger' ? STUDIO_COLORS.red : STUDIO_COLORS.white;
   const fg = variant === 'teal' || variant === 'danger' ? STUDIO_COLORS.white : variant === 'dangerOutline' ? STUDIO_COLORS.red : STUDIO_COLORS.ink;
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button"
+      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
       style={[st.actionBtn, flex && st.actionBtnFlex, { backgroundColor: bg }, variant === 'dangerOutline' && { borderColor: STUDIO_COLORS.red }, disabled && st.disabled]}
     >
       <Text style={[st.actionBtnText, { color: fg }]}>{label}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -410,9 +454,9 @@ const st = StyleSheet.create({
   nudgeText: { fontFamily: MONO_FONT, fontSize: 14, fontWeight: '900', color: STUDIO_COLORS.ink, lineHeight: 16 },
   trackTouchArea: { flex: 1, height: 28, justifyContent: 'center', position: 'relative' },
   trackRail: { height: 9, borderRadius: 5, backgroundColor: STUDIO_COLORS.trackBg, borderWidth: 1.5, borderColor: STUDIO_COLORS.ink, overflow: 'hidden' },
-  trackFill: { height: '100%', backgroundColor: STUDIO_COLORS.yellow },
+  trackFill: { width: '100%', height: '100%', backgroundColor: STUDIO_COLORS.yellow, transformOrigin: 'left center' },
   trackFillMod: { backgroundColor: STUDIO_COLORS.tealLight },
-  thumb: { position: 'absolute', width: 18, height: 18, marginLeft: -9, borderRadius: 9, backgroundColor: STUDIO_COLORS.white, borderWidth: 2, borderColor: STUDIO_COLORS.ink },
+  thumb: { position: 'absolute', left: 0, width: 18, height: 18, borderRadius: 9, backgroundColor: STUDIO_COLORS.white, borderWidth: 2, borderColor: STUDIO_COLORS.ink },
   thumbMod: { backgroundColor: STUDIO_COLORS.yellow },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.button, borderWidth: 1.5, borderBottomWidth: 3, borderColor: STUDIO_COLORS.ink, backgroundColor: STUDIO_COLORS.white },
   chipSmall: { paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 2 },

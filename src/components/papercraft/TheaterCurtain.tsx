@@ -1,4 +1,4 @@
-import React, { memo, useEffect } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
@@ -6,7 +6,7 @@ import Animated, {
 import { Defs, Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, IDLE_LOOP, MS, OVERLAP, STAYS } from '@/utils/motion';
+import { EASE, IDLE_LOOP, MS, OVERLAP, stayDelay, stayTiming } from '@/utils/motion';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { LinearGrad, SVG_CAPS, craftBaseStyles, useSafeSvgId } from './craftHelpers';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_METRICS } from './nb3BattleUiAssets';
@@ -54,6 +54,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
   const shiftTallPortrait = !isCompact && winH >= 680 && winH > winW;
   const shouldPlayReveal = animateReveal && !reducedMotion && appActive;
   const running = isLive && appActive && !reducedMotion;
+  const hasRevealedRef = useRef(!shouldPlayReveal);
 
   const curtainOpen = useSharedValue(shouldPlayReveal ? 1 : 0);
   const spotReveal = useSharedValue(shouldPlayReveal ? 0.35 : 1);
@@ -63,14 +64,15 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
 
   useEffect(() => {
     cancelAnimation(curtainOpen); cancelAnimation(spotReveal); cancelAnimation(starsReveal);
-    if (!shouldPlayReveal) {
+    if (!shouldPlayReveal || hasRevealedRef.current) {
       curtainOpen.value = 0; spotReveal.value = 1; starsReveal.value = 1;
       return;
     }
+    hasRevealedRef.current = true;
     curtainOpen.value = 1; spotReveal.value = 0.35; starsReveal.value = 0;
     curtainOpen.value = withTiming(0, { duration: MS.panel, easing: EASE.enterSoft });
-    spotReveal.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MS.move, easing: EASE.enterSoft, ...STAYS }), STAYS.reduceMotion);
-    starsReveal.value = withDelay(OVERLAP.secondaryMs, withTiming(1, { duration: MS.move, easing: EASE.enterSoft, ...STAYS }), STAYS.reduceMotion);
+    spotReveal.value = stayDelay(OVERLAP.primaryMs, stayTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
+    starsReveal.value = stayDelay(OVERLAP.secondaryMs, stayTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
     return () => { cancelAnimation(curtainOpen); cancelAnimation(spotReveal); cancelAnimation(starsReveal); };
   }, [shouldPlayReveal, curtainOpen, spotReveal, starsReveal]);
 
@@ -83,18 +85,30 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
     const spotHalfMs = Math.round(IDLE_LOOP.primePeriodsMs[2] / 2);
     const starHalfMs = Math.round(IDLE_LOOP.primePeriodsMs[1] / 2);
     if (showSpotlight) {
-      spotBreath.value = -1;
-      spotBreath.value = withDelay(MS.panel, withRepeat(withSequence(
-        withTiming(1, { duration: spotHalfMs, easing: EASE.drift }),
-        withTiming(-1, { duration: spotHalfMs, easing: EASE.drift })
-      ), -1));
+      spotBreath.value = 0;
+      spotBreath.value = withDelay(
+        MS.panel,
+        withSequence(
+          withTiming(1, { duration: Math.round(spotHalfMs / 2), easing: EASE.drift }),
+          withRepeat(withSequence(
+            withTiming(-1, { duration: spotHalfMs, easing: EASE.drift }),
+            withTiming(1, { duration: spotHalfMs, easing: EASE.drift }),
+          ), -1),
+        ),
+      );
     }
     if (showStars) {
-      starFloat.value = -1;
-      starFloat.value = withDelay(MS.panel + OVERLAP.secondaryMs, withRepeat(withSequence(
-        withTiming(1, { duration: starHalfMs, easing: EASE.drift }),
-        withTiming(-1, { duration: starHalfMs, easing: EASE.drift })
-      ), -1));
+      starFloat.value = 0;
+      starFloat.value = withDelay(
+        MS.panel + OVERLAP.secondaryMs,
+        withSequence(
+          withTiming(1, { duration: Math.round(starHalfMs / 2), easing: EASE.drift }),
+          withRepeat(withSequence(
+            withTiming(-1, { duration: starHalfMs, easing: EASE.drift }),
+            withTiming(1, { duration: starHalfMs, easing: EASE.drift }),
+          ), -1),
+        ),
+      );
     }
     return () => { cancelAnimation(spotBreath); cancelAnimation(starFloat); };
   }, [running, showSpotlight, showStars, spotBreath, starFloat]);

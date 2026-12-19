@@ -19,13 +19,15 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, STAGGER, reducedStaggerDelay } from '@/utils/motion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { formatBattleTitle } from '@/adventure/battleLabels';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { levelFoe } from '@/adventure/data/foes';
 import { LEVELS, MAIN_LEVELS } from '@/adventure/data/levels';
 import { getTodayUtcDate } from '@/adventure/dailySeed';
-import { INK } from '@/adventure/components/ui';
+import { AnimatedDisclosure, INK, PopIn, TactilePressable } from '@/adventure/components/ui';
 import type { AdventureSave } from '@/adventure/types';
 import {
   blockSocialPlayer, ensureSocialProfile, fetchSocialFriendRequests, fetchSocialFriends,
@@ -90,15 +92,16 @@ const RowActionBtn: React.FC<{
   testID: string; plate: HubPlateKind; icon: CraftIconName; label: string; isNarrow: boolean;
   lightText?: boolean; disabled?: boolean; flexStyle?: StyleProp<ViewStyle>; accessibilityLabel: string; onPress: () => void;
 }> = ({ testID, plate, icon, label, isNarrow, lightText, disabled, flexStyle, accessibilityLabel, onPress }) => (
-  <TouchableOpacity
-    testID={testID} disabled={disabled} onPress={onPress} hitSlop={SLOP_V8} activeOpacity={0.85}
+  <TactilePressable
+    testID={testID} disabled={disabled} onPress={onPress} hitSlop={SLOP_V8}
+    pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
     accessibilityRole="button" accessibilityLabel={accessibilityLabel}
     style={[st.rowBtn, isNarrow && st.rowBtnNarrow, flexStyle, disabled && st.disabled]}
   >
     <HubPlate kind={plate} />
     {!isNarrow && <CraftIcon name={icon} size={13} />}
     <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow, lightText && socialStyles.lightText]} numberOfLines={1}>{label}</Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const AdventureLevelStrip: React.FC<{ activeLevelId: string; onSelectLevel: (id: string) => void }> = React.memo(
@@ -295,9 +298,13 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
   testID = 'leaderboard-modal', rendered, closing, backdropStyle, panelStyle, contentStyle,
 }) => {
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
   const sheetInnerHeight = Math.max(320, Math.min(688, Math.floor((winH - insets.top - insets.bottom - 20) * 0.88) - 18));
   const isNarrow = winW < 360;
+  const lastCopyResultRef = useRef<CopyBuildResult | null>(null);
+  const lastModerationRef = useRef<SocialLeaderboardEntry | null>(null);
+  const lastStatusRef = useRef<string | null>(null);
   const compactWeapons = winW < 500;
   const headerTitleMaxW = isNarrow ? Math.max(122, winW - 172) : Math.max(116, Math.min(220, winW - 210));
   const todayUtc = useMemo(() => getTodayUtcDate(), []);
@@ -610,20 +617,20 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                 </View>
 
                 <View style={[st.nb3HeaderRight, isNarrow && { gap: 4 }]}>
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="leaderboard-friends-btn" onPress={() => { sfx('click'); setFriendsDrawerOpen(o => !o); }}
-                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} activeOpacity={0.85}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                     accessibilityRole="button" accessibilityLabel={`Friends list (${friendCount})`}
                     style={[st.headerPill, isNarrow && { minHeight: 30, paddingHorizontal: 8, paddingVertical: 4 }, PAPER_SHADOW.sm, friendsDrawerOpen && { backgroundColor: 'transparent', borderWidth: 0 }]}
                   >
                     {friendsDrawerOpen ? <HubPlate kind="pillTeal" /> : <PaperPillBg opacity={0.32} />}
                     {!isNarrow && <CraftIcon name="people" size={14} />}
                     <Text style={[st.headerPillText, isNarrow && { fontSize: 10.5 }, friendsDrawerOpen && socialStyles.lightText]}>Friends ({friendCount})</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
 
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="leaderboard-close" onPress={() => { sfx('click'); onClose(); }}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} activeOpacity={0.85}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                     accessibilityRole="button" accessibilityLabel="Close leaderboards"
                     style={[st.headerCloseBtn, PAPER_SHADOW.sm]}
                   >
@@ -631,7 +638,7 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                     <Svg width={13} height={13} viewBox="0 0 16 16">
                       <Path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke={PAPER.ink} strokeWidth={2.5} strokeLinecap="round" />
                     </Svg>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
               </View>
             </View>
@@ -676,16 +683,17 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                 )}
               </PaperSurface>
 
-              {statusBanner && (
+              {(() => { if (statusBanner) lastStatusRef.current = statusBanner; return null; })()}
+              <AnimatedDisclosure visible={Boolean(statusBanner)}>
                 <View style={st.banner} testID="leaderboard-status-banner">
-                  <Text style={st.bannerText}>{statusBanner}</Text>
+                  <Text style={st.bannerText}>{statusBanner ?? lastStatusRef.current}</Text>
                   <TouchableOpacity onPress={() => setStatusBanner(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Dismiss notice">
                     <Icon name="lorc/cross-mark" size={14} color={INK} noShadow />
                   </TouchableOpacity>
                 </View>
-              )}
+              </AnimatedDisclosure>
 
-              {friendsDrawerOpen && (
+              <AnimatedDisclosure visible={friendsDrawerOpen}>
                 <View style={st.friendsDrawer} testID="friends-manager-drawer">
                   {profile && !hasCustomName && (
                     <View style={st.drawerCodeRow}>
@@ -760,7 +768,7 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                     </View>
                   )}
                 </View>
-              )}
+              </AnimatedDisclosure>
 
               {scopeLocked ? (
                 <View style={st.lockedScopeBanner} testID="leaderboard-locked-scope-banner">
@@ -774,10 +782,12 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                     {scopeTabs.map(tab => {
                       const on = scopeMode === tab.key;
                       return (
-                        <TouchableOpacity key={tab.key} testID={tab.testID} onPress={() => { sfx('click'); setScope(tab.nextScope); }} style={[st.scopeBtn, on && st.scopeBtnOn]} hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}>
+                        <TactilePressable key={tab.key} testID={tab.testID} onPress={() => { sfx('click'); setScope(tab.nextScope); }}
+                          pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                          style={[st.scopeBtn, on && st.scopeBtnOn]} hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}>
                           <HubPlate kind={on ? 'tabDark' : 'cardCream'} />
                           <Text style={[st.scopeText, on && st.scopeTextOn]} numberOfLines={1}>{tab.label}</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       );
                     })}
                   </View>
@@ -791,22 +801,26 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                   {(['friends', 'global'] as const).map(tab => {
                     const isActive = view === tab;
                     return (
-                      <TouchableOpacity key={tab} testID={`audience-tab-${tab}`} onPress={() => { sfx('click'); setView(tab); }} style={st.segBtn} hitSlop={SLOP_V6} accessibilityRole="tab" accessibilityState={{ selected: isActive }}>
+                      <TactilePressable key={tab} testID={`audience-tab-${tab}`} onPress={() => { sfx('click'); setView(tab); }}
+                        pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                        style={st.segBtn} hitSlop={SLOP_V6} accessibilityRole="tab" accessibilityState={{ selected: isActive }}>
                         {isActive ? <HubPlate kind="pillTeal" /> : <PaperPillBg opacity={0.28} clipPill={false} stitchStyle={st.segStitch} />}
                         <Text style={[st.segText, isActive && socialStyles.lightText]}>
                           {tab === 'friends' ? `Friends${friendCount > 0 ? ` (${friendCount})` : ''}` : 'Global'}
                         </Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     );
                   })}
                 </View>
 
                 <View style={st.metricRow}>
                   {SOCIAL_METRICS.map(m => (
-                    <TouchableOpacity key={m} testID={`metric-tab-${m}`} onPress={() => { sfx('click'); setMetric(m); }} style={st.metricPill} hitSlop={SLOP_V6} accessibilityRole="button" accessibilityState={{ selected: metric === m }}>
+                    <TactilePressable key={m} testID={`metric-tab-${m}`} onPress={() => { sfx('click'); setMetric(m); }}
+                      pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                      style={st.metricPill} hitSlop={SLOP_V6} accessibilityRole="button" accessibilityState={{ selected: metric === m }}>
                       <HubPlate kind={metric === m ? 'pillGold' : 'cardCream'} />
                       <Text style={st.metricText}>{SOCIAL_METRIC_LABELS[m].short}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   ))}
                 </View>
               </View>
@@ -846,23 +860,29 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                   </View>
                 ) : (
                   <>
-                    {displayedEntries.map(entry => (
-                      <LeaderboardEntryRow
-                        key={`${entry.replayId}-${entry.rank}`} entry={entry} metric={metric}
-                        disambiguateName={collidingNames.has(safeDisplayNameForViewer(entry.displayName).toLowerCase())}
-                        isNarrow={isNarrow} compactWeapons={compactWeapons}
-                        hasWatchHandler={Boolean(onWatchReplay)} canCopyBuild={Boolean(adventureSave)}
-                        hasChallengeHandler={Boolean(onChallengeEntry)} isLoadingReplay={loadingReplayId === entry.replayId}
-                        onOpenUsername={handleOpenUsername} onInspectWeapon={handleInspectWeapon}
-                        onWatchEntry={handleWatchEntry} onCopyBuild={handleCopyBuild}
-                        onChallengeEntry={handleChallengeRow} onModerateEntry={handleModerateRow}
-                      />
+                    {displayedEntries.map((entry, idx) => (
+                      <PopIn
+                        key={`${entry.replayId}-${entry.rank}`}
+                        delay={idx < 8 ? reducedStaggerDelay(idx, Math.min(8, displayedEntries.length), STAGGER.item, reducedMotion) : 0}
+                      >
+                        <LeaderboardEntryRow
+                          entry={entry} metric={metric}
+                          disambiguateName={collidingNames.has(safeDisplayNameForViewer(entry.displayName).toLowerCase())}
+                          isNarrow={isNarrow} compactWeapons={compactWeapons}
+                          hasWatchHandler={Boolean(onWatchReplay)} canCopyBuild={Boolean(adventureSave)}
+                          hasChallengeHandler={Boolean(onChallengeEntry)} isLoadingReplay={loadingReplayId === entry.replayId}
+                          onOpenUsername={handleOpenUsername} onInspectWeapon={handleInspectWeapon}
+                          onWatchEntry={handleWatchEntry} onCopyBuild={handleCopyBuild}
+                          onChallengeEntry={handleChallengeRow} onModerateEntry={handleModerateRow}
+                        />
+                      </PopIn>
                     ))}
                     {remainingRowCount > 0 && (
-                      <TouchableOpacity testID="leaderboard-load-more" onPress={loadMore} activeOpacity={0.85} style={st.loadMoreBtn} accessibilityRole="button" accessibilityLabel={`Show ${Math.min(ROW_BATCH_SIZE, remainingRowCount)} more scores`}>
+                      <TactilePressable testID="leaderboard-load-more" onPress={loadMore} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                        style={st.loadMoreBtn} accessibilityRole="button" accessibilityLabel={`Show ${Math.min(ROW_BATCH_SIZE, remainingRowCount)} more scores`}>
                         <HubPlate kind="cardCream" />
                         <Text style={st.loadMoreText}>{`Show more (${Math.min(ROW_BATCH_SIZE, remainingRowCount)} of ${remainingRowCount} more)`}</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     )}
                   </>
                 )}
@@ -894,48 +914,78 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
 
       <UsernameModal visible={usernameModalOpen} fighter={selfFighter} serverBaseUrl={serverBaseUrl} onSaved={handleUsernameSaved} onClose={() => setUsernameModalOpen(false)} testID="leaderboard-username-modal" />
 
-      {copyResultModal && (
-        <SocialSubModal insets={insets} onClose={() => setCopyResultModal(null)} testID="copy-build-result-modal">
-          <Text style={st.subTitle}>{copyResultModal.summary}</Text>
-          <ScrollView style={socialStyles.shrinkScroll} contentContainerStyle={{ gap: 6 }} bounces={false}>
-            {copyResultModal.missing.length > 0 ? (
-              <>
-                <Text style={st.subEyebrow}>{copyResultModal.missing.length} NOT AVAILABLE YET:</Text>
-                {copyResultModal.missing.map((m, idx) => (
-                  <View key={`${m.kind}-${m.id}-${idx}`} style={st.missingRow}>
-                    <CraftIcon name="lock" size={15} />
-                    <View style={socialStyles.flex1}><Text style={st.missingLabel}>{m.label}</Text><Text style={st.missingReason}>{m.reason}</Text></View>
-                  </View>
-                ))}
-              </>
-            ) : (
-              <Text style={st.stateText}>Fighter, weapons, and evolutions are equipped and ready to fight!</Text>
-            )}
-          </ScrollView>
-          <TouchableOpacity testID="copy-build-result-ok" style={st.inviteHeroBtn} onPress={() => setCopyResultModal(null)}><Text style={st.inviteHeroText}>Got it!</Text></TouchableOpacity>
-        </SocialSubModal>
-      )}
+      {(() => {
+        if (copyResultModal) lastCopyResultRef.current = copyResultModal;
+        if (moderationTarget) lastModerationRef.current = moderationTarget;
+        return null;
+      })()}
 
-      {moderationTarget && (
-        <SocialSubModal insets={insets} onClose={() => setModerationTarget(null)} testID="leaderboard-moderation-modal">
-          <Text style={st.subTitle}>Hide or Report {safeDisplayNameForViewer(moderationTarget.displayName)}?</Text>
-          <Text style={st.stateText}>Hiding removes this player&apos;s entries from your leaderboards immediately. You can restore hidden players anytime in Friends.</Text>
-          <View style={st.moderationActions}>
-            <TouchableOpacity testID="moderation-hide-btn" style={st.inviteHeroBtn} onPress={() => handleHidePlayer(moderationTarget)} accessibilityRole="button"><Text style={st.inviteHeroText}>Hide Player</Text></TouchableOpacity>
-            <TouchableOpacity testID="moderation-report-btn" style={[st.inviteHeroBtn, st.reportDangerBtn]} onPress={() => void handleReportAndHidePlayer(moderationTarget)} accessibilityRole="button"><Text style={[st.inviteHeroText, socialStyles.lightText]}>Report &amp; Hide</Text></TouchableOpacity>
-            <TouchableOpacity testID="moderation-cancel-btn" style={st.cancelModerationBtn} onPress={() => setModerationTarget(null)} accessibilityRole="button"><Text style={st.rowBtnText}>Cancel</Text></TouchableOpacity>
-          </View>
-        </SocialSubModal>
-      )}
+      <SocialSubModal visible={Boolean(copyResultModal)} insets={insets} onClose={() => setCopyResultModal(null)} testID="copy-build-result-modal">
+        {(() => {
+          const activeCopy = copyResultModal ?? lastCopyResultRef.current;
+          if (!activeCopy) return null;
+          return (
+            <>
+              <Text style={st.subTitle}>{activeCopy.summary}</Text>
+              <ScrollView style={socialStyles.shrinkScroll} contentContainerStyle={{ gap: 6 }} bounces={false}>
+                {activeCopy.missing.length > 0 ? (
+                  <>
+                    <Text style={st.subEyebrow}>{activeCopy.missing.length} NOT AVAILABLE YET:</Text>
+                    {activeCopy.missing.map((m, idx) => (
+                      <View key={`${m.kind}-${m.id}-${idx}`} style={st.missingRow}>
+                        <CraftIcon name="lock" size={15} />
+                        <View style={socialStyles.flex1}><Text style={st.missingLabel}>{m.label}</Text><Text style={st.missingReason}>{m.reason}</Text></View>
+                      </View>
+                    ))}
+                  </>
+                ) : (
+                  <Text style={st.stateText}>Fighter, weapons, and evolutions are equipped and ready to fight!</Text>
+                )}
+              </ScrollView>
+              <TactilePressable testID="copy-build-result-ok" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                style={st.inviteHeroBtn} onPress={() => setCopyResultModal(null)} accessibilityRole="button">
+                <Text style={st.inviteHeroText}>Got it!</Text>
+              </TactilePressable>
+            </>
+          );
+        })()}
+      </SocialSubModal>
 
-      {inspectedWeapon && (
-        <WeaponExplainerModal
-          weapon={inspectedWeapon.weapon} build={{ level: inspectedWeapon.level, tuning: {} }}
-          equippedEvolutionId={inspectedWeapon.evoId ?? null}
-          evolutionUnlockContext={scope.startsWith('summit:') || scope.startsWith('spire') ? 'summit' : 'adventure'}
-          insets={insets} onClose={() => setInspectedWeapon(null)}
-        />
-      )}
+      <SocialSubModal visible={Boolean(moderationTarget)} insets={insets} onClose={() => setModerationTarget(null)} testID="leaderboard-moderation-modal">
+        {(() => {
+          const activeMod = moderationTarget ?? lastModerationRef.current;
+          if (!activeMod) return null;
+          return (
+            <>
+              <Text style={st.subTitle}>Hide or Report {safeDisplayNameForViewer(activeMod.displayName)}?</Text>
+              <Text style={st.stateText}>Hiding removes this player&apos;s entries from your leaderboards immediately. You can restore hidden players anytime in Friends.</Text>
+              <View style={st.moderationActions}>
+                <TactilePressable testID="moderation-hide-btn" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                  style={st.inviteHeroBtn} onPress={() => handleHidePlayer(activeMod)} accessibilityRole="button">
+                  <Text style={st.inviteHeroText}>Hide Player</Text>
+                </TactilePressable>
+                <TactilePressable testID="moderation-report-btn" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                  style={[st.inviteHeroBtn, st.reportDangerBtn]} onPress={() => void handleReportAndHidePlayer(activeMod)} accessibilityRole="button">
+                  <Text style={[st.inviteHeroText, socialStyles.lightText]}>Report &amp; Hide</Text>
+                </TactilePressable>
+                <TactilePressable testID="moderation-cancel-btn" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+                  style={st.cancelModerationBtn} onPress={() => setModerationTarget(null)} accessibilityRole="button">
+                  <Text style={st.rowBtnText}>Cancel</Text>
+                </TactilePressable>
+              </View>
+            </>
+          );
+        })()}
+      </SocialSubModal>
+
+      <WeaponExplainerModal
+        visible={Boolean(inspectedWeapon)}
+        weapon={inspectedWeapon?.weapon ?? null}
+        build={inspectedWeapon ? { level: inspectedWeapon.level, tuning: {} } : undefined}
+        equippedEvolutionId={inspectedWeapon?.evoId ?? null}
+        evolutionUnlockContext={scope.startsWith('summit:') || scope.startsWith('spire') ? 'summit' : 'adventure'}
+        insets={insets} onClose={() => setInspectedWeapon(null)}
+      />
     </MotionModal>
   );
 };

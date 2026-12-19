@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
@@ -10,6 +10,7 @@ import { WardrobeStorage } from '@/rig/wardrobeStore';
 import type { CharacterName } from '@/types';
 import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
@@ -17,9 +18,9 @@ import {
   LazyAdventureMode, LazyLeaderboardModal, LazySettingsSheet, LazySharedReplayLandingModal,
   LazySpireMode, LazyStyleStoreModal, deferredBundleLoader, preloadDeferredBundle,
 } from '@/utils/lazyRegistry';
-import { MS } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, OVERLAP, exitMs, reducedFadeMs, stayTiming, textHoldMs } from '@/utils/motion';
 import Icon from '@/components/Icon';
-import { INK } from '@/adventure/components/ui';
+import { INK, TactilePressable } from '@/adventure/components/ui';
 import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
 import { SocialReplayHost, useSocialReplayHost } from '@/social/components/SocialReplayHost';
 import {
@@ -31,6 +32,64 @@ import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
 
 const SUMMIT_ACT_ROWS = 9;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+const TOAST_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+const SocialToastBanner: React.FC<{
+  message: string | null; top: number; textScale: number; onDismiss: () => void;
+}> = ({ message, top, textScale, onDismiss }) => {
+  const reduced = useReducedMotion();
+  const [rendered, setRendered] = useState(Boolean(message));
+  const lastMessageRef = useRef<string | null>(message);
+  if (message) lastMessageRef.current = message;
+  const opacity = useSharedValue(0);
+  const translateY = useSharedValue(reduced ? 0 : -12);
+
+  useEffect(() => {
+    cancelAnimation(opacity); cancelAnimation(translateY);
+    if (message) {
+      setRendered(true);
+      const enterDur = reduced ? reducedFadeMs(MS.quick) : MS.quick;
+      opacity.value = 0;
+      translateY.value = reduced ? 0 : -12;
+      opacity.value = stayTiming(1, { duration: enterDur, easing: EASE.ui });
+      if (!reduced) translateY.value = withTiming(0, { duration: enterDur, easing: EASE.enter });
+      return;
+    }
+    if (!rendered) return;
+    if (TOAST_INSTANT) { setRendered(false); return; }
+    const outDur = reduced ? reducedFadeMs(exitMs(MS.quick)) : exitMs(MS.quick);
+    let done = false;
+    const finish = () => { if (done) return; done = true; setRendered(false); };
+    if (!reduced) translateY.value = withTiming(-8, { duration: outDur, easing: EASE.exitSoft });
+    opacity.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft }, finished => {
+      'worklet';
+      if (finished) runOnJS(finish)();
+    });
+    const fallback = setTimeout(finish, outDur + OVERLAP.uiContentMs);
+    return () => { done = true; clearTimeout(fallback); };
+  }, [message, rendered, reduced, opacity, translateY]);
+
+  useEffect(() => () => { cancelAnimation(opacity); cancelAnimation(translateY); }, [opacity, translateY]);
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  const displayMsg = message ?? lastMessageRef.current;
+  if (!rendered || !displayMsg) return null;
+
+  return (
+    <Animated.View style={[styles.toastWrap, { top }, animStyle]} pointerEvents={message ? 'box-none' : 'none'}
+      accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <TactilePressable testID="social-toast" style={styles.toast} onPress={onDismiss}
+        pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+        accessibilityRole="button" accessibilityLabel="Dismiss notification">
+        <Icon name="lorc/trophy" size={16} color={INK} />
+        <Text style={[styles.toastText, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>{displayMsg}</Text>
+      </TactilePressable>
+    </Animated.View>
+  );
+};
 
 export interface ActiveChallengeRival {
   replayId: string;
@@ -105,7 +164,9 @@ const Game: React.FC<GameProps> = ({
 
   useEffect(() => {
     if (!socialToast) return;
-    const t = setTimeout(() => setSocialToast(null), 4500);
+    const words = socialToast.trim().split(/\s+/).filter(Boolean).length;
+    const holdMs = Math.max(4500, MS.quick + textHoldMs(Math.max(1, words)));
+    const t = setTimeout(() => setSocialToast(null), holdMs);
     return () => clearTimeout(t);
   }, [socialToast]);
 
@@ -126,18 +187,25 @@ const Game: React.FC<GameProps> = ({
     } catch { /* ignore startup storage failure */ }
   }, [resetRevision]);
 
+  const goPhase = useCallback((next: AppPhase, direction: ScreenDirection, beforeSwap?: () => void) => {
+    if (typeof band?.cushion === 'function') band.cushion(3.2);
+    transition.go(() => { beforeSwap?.(); setPhase(next); }, direction);
+  }, [transition]);
+
   useEffect(() => {
     const deepKey = initialCoopCode ? `${initialMode ?? 'summit'}:${initialCoopCode}` : undefined;
     if (!initialCoopCode || handledCoopDeepLinkRef.current === deepKey) return;
     handledCoopDeepLinkRef.current = deepKey;
     if (initialMode === 'adventure') {
-      setAdventureLaunchParams({ levelId: initialLevelId, seed: initialNumericSeed, coopCode: initialCoopCode, coopServer: initialCoopServer });
-      setPhase('adventure');
+      goPhase('adventure', 1, () =>
+        setAdventureLaunchParams({ levelId: initialLevelId, seed: initialNumericSeed, coopCode: initialCoopCode, coopServer: initialCoopServer })
+      );
       return;
     }
-    setSummitLaunchParams({ seed: initialNumericSeed, daily: initialDaily, dailyDate: initialDailyDate, fighter: initialFighter, ascension: initialAscension, coopCode: initialCoopCode, coopServer: initialCoopServer });
-    setPhase('spire');
-  }, [initialMode, initialLevelId, initialCoopCode, initialCoopServer, initialNumericSeed, initialDaily, initialDailyDate, initialFighter, initialAscension]);
+    goPhase('spire', 1, () =>
+      setSummitLaunchParams({ seed: initialNumericSeed, daily: initialDaily, dailyDate: initialDailyDate, fighter: initialFighter, ascension: initialAscension, coopCode: initialCoopCode, coopServer: initialCoopServer })
+    );
+  }, [goPhase, initialMode, initialLevelId, initialCoopCode, initialCoopServer, initialNumericSeed, initialDaily, initialDailyDate, initialFighter, initialAscension]);
 
   useEffect(() => {
     if (!initialFriendCode) return;
@@ -166,13 +234,8 @@ const Game: React.FC<GameProps> = ({
 
   useEffect(() => {
     if (phase !== 'main_menu') return;
-    return prefetchOnIdle([LazySettingsSheet.preload, LazyStyleStoreModal.preload, preloadDeferredBundle], 1800, 450);
+    return prefetchOnIdle([LazySettingsSheet.preload, LazyLeaderboardModal.preload, LazyStyleStoreModal.preload, preloadDeferredBundle], 1800, 450);
   }, [phase]);
-
-  const goPhase = useCallback((next: AppPhase, direction: ScreenDirection, beforeSwap?: () => void) => {
-    if (typeof band?.cushion === 'function') band.cushion(3.2);
-    transition.go(() => { beforeSwap?.(); setPhase(next); }, direction);
-  }, [transition]);
 
   const openLeaderboard = useCallback((scope?: string, view?: SocialAudience, metric: SocialMetric = 'dpm', options?: { lockScope?: boolean }) => {
     try { setAdventureSaveSnapshot(loadAdventureSave()); } catch { /* ignore */ }
@@ -293,14 +356,7 @@ const Game: React.FC<GameProps> = ({
         {renderPhase()}
       </Animated.View>
 
-      {socialToast && (
-        <View style={[styles.toastWrap, { top: Math.max(12, insets.top + 8) }]} pointerEvents="box-none" accessibilityLiveRegion="polite">
-          <TouchableOpacity testID="social-toast" style={styles.toast} onPress={() => setSocialToast(null)} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel="Dismiss notification">
-            <Icon name="lorc/trophy" size={16} color={INK} />
-            <Text style={[styles.toastText, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>{socialToast}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      <SocialToastBanner message={socialToast} top={Math.max(12, insets.top + 8)} textScale={textScale} onDismiss={() => setSocialToast(null)} />
 
       {(hasOpenedLeaderboard || leaderboardState.visible) && (
         <LazyModalBoundary>

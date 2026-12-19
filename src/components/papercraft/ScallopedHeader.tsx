@@ -1,11 +1,12 @@
 import React, { memo } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Line, Path, Svg } from 'react-native-svg';
+import { TactilePressable } from '@/adventure/components/ui';
 import Icon, { type IconName } from '@/components/Icon';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { PaperTextureLayer, type PaperTextureTone } from '@/utils/paperTextures';
-import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { CraftIcon, type CraftIconName } from './CraftIcons';
 import { SVG_CAPS, craftBaseStyles } from './craftHelpers';
 import { PaperTitle } from './PaperTitle';
@@ -85,10 +86,11 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = memo(function Sca
           {rightSlot ? <View style={styles.slot}>{rightSlot}</View> : null}
 
           {onClose ? (
-            <Pressable
+            <TactilePressable
               testID={closeTestID ?? (testID ? `${testID}-close` : undefined)}
-              accessibilityRole="button" accessibilityLabel="Close" hitSlop={CLOSE_HIT_SLOP} onPress={onClose}
-              style={({ pressed }) => [WEB_POINTER, WEB_TAP_CLEAN, styles.closeBtn, PAPER_SHADOW.sm, { backgroundColor: spec.closeBg, borderColor: spec.closeBorder, opacity: pressed ? 0.85 : 1 }]}
+              accessibilityRole="button" accessibilityLabel="Close" hitSlop={CLOSE_HIT_SLOP}
+              pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY} onPress={onClose}
+              style={[styles.closeBtn, PAPER_SHADOW.sm, { backgroundColor: spec.closeBg, borderColor: spec.closeBorder }]}
             >
               <View pointerEvents="none" style={[styles.closeStitch, { borderColor: spec.isDark ? PAPER.stitchLight : PAPER.stitchDark }]} />
               {hasSvg && SVG_CAPS.line ? (
@@ -102,7 +104,7 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = memo(function Sca
                   <View style={[styles.crossBar, styles.crossB, { backgroundColor: spec.closeIcon }]} />
                 </View>
               )}
-            </Pressable>
+            </TactilePressable>
           ) : null}
         </View>
       </View>
