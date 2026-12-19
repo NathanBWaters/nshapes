@@ -313,7 +313,10 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
       contentOut.value = stayTiming(1, { duration: fxMs(OVERLAP.exitContentLeadMs + 16), easing: EASE.exitSoft });
       out.value = stayDelay(bandDelayMs, stayTiming(1, { duration: Math.max(16, closeDuration - bandDelayMs), easing: EASE.exitSoft }, onDoneAnim));
     }
-    fallbackTimer.current = setTimeout(finishClose, closeDuration + 4);
+    if (!finishedRef.current) {
+      if (fallbackTimer.current) clearTimeout(fallbackTimer.current);
+      fallbackTimer.current = setTimeout(finishClose, closeDuration + 4);
+    }
   }, [clampedIdx, evolutions.length, current, currentWeapon, currentDurationSec, open, contentOut, out, reducedMotion, finishClose]);
 
   useEffect(() => () => { if (fallbackTimer.current) clearTimeout(fallbackTimer.current); if (swapTimer.current) clearTimeout(swapTimer.current); }, []);

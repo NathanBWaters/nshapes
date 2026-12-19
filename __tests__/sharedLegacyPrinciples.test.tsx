@@ -1,8 +1,9 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Notification, { defaultNotificationDurationMs } from '@/components/Notification';
+import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { REWARD_REVEAL_MS } from '@/components/GameBoard';
 import { DEFAULT_REWARD_HOLD_MS, computeRewardRevealHoldMs } from '@/components/RewardReveal';
 import { EvoHudPill } from '@/components/EvoBadge';
@@ -51,8 +52,10 @@ describe('Shared UI, Social, Spotlight & Papercraft Animation Principles', () =>
       act(() => { jest.advanceTimersByTime(1000); });
       expect(onClose).not.toHaveBeenCalled();
 
-      act(() => { jest.advanceTimersByTime(defaultNotificationDurationMs('Saved cleanly!') + 300); });
+      act(() => { jest.advanceTimersByTime(defaultNotificationDurationMs('Saved cleanly!')); });
       expect(onClose).toHaveBeenCalledTimes(1);
+      // Synchronous Reanimated completion callback must not leave a rogue fallback timer armed.
+      expect(jest.getTimerCount()).toBe(0);
     } finally {
       jest.useRealTimers();
     }
@@ -253,5 +256,25 @@ describe('Shared UI, Social, Spotlight & Papercraft Animation Principles', () =>
     expect(rivalView.getByTestId('rival-comparison-card')).toBeTruthy();
     expect(rivalView.getByTestId('rival-watch-btn')).toBeTruthy();
     expect(rivalView.getByTestId('rival-rematch-btn')).toBeTruthy();
+  });
+
+  it('useGuardedFrameCallback does not race FrameCallbackRegistryJS or spawn 0ms fake-timer loops in Jest', () => {
+    jest.useFakeTimers();
+    try {
+      const cb = jest.fn(() => {
+        'worklet';
+      });
+      const active = true;
+      const { unmount } = renderHook(() => useGuardedFrameCallback(cb, active, 'test-fake-timer-safety'));
+      expect(() => {
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+      }).not.toThrow();
+      expect(jest.getTimerCount()).toBe(0);
+      unmount();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

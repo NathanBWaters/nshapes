@@ -555,7 +555,13 @@ const LevelPreview: React.FC<Props> = props => {
     }
     if (!wasOpen.current) return;
     wasOpen.current = false;
-    const onGone = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishExit)(); };
+    let exitSettled = false;
+    const finishExitOnce = () => {
+      if (exitSettled) return;
+      exitSettled = true;
+      finishExit();
+    };
+    const onGone = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishExitOnce)(); };
     if (exit === 'screen' && !SCREEN_INSTANT) {
       const out = exitMs(reduced ? reducedFadeMs(MS.screen) : MS.screen);
       const lead = reduced ? 0 : OVERLAP.exitContentLeadMs;
@@ -563,7 +569,7 @@ const LevelPreview: React.FC<Props> = props => {
       contentO.value = stayTiming(0, { duration: Math.max(60, out - lead), easing: EASE.exitSoft });
       dim.value = stayDelay(lead, stayTiming(0, { duration: Math.max(60, out - lead), easing: EASE.exitSoft }));
       fade.value = stayTiming(0, { duration: out, easing: EASE.exitSoft }, onGone);
-      exitSafetyTimer.current = setTimeout(finishExit, out + 80);
+      if (!exitSettled) exitSafetyTimer.current = setTimeout(finishExitOnce, out + 80);
       return;
     }
     if (exit !== 'slide') {
@@ -581,7 +587,7 @@ const LevelPreview: React.FC<Props> = props => {
     fade.value = reduced
       ? stayTiming(0, { duration: out, easing: EASE.exitSoft }, onGone)
       : stayDelay(lead, stayTiming(0, { duration: shellOut, easing: EASE.exitSoft }, onGone));
-    exitSafetyTimer.current = setTimeout(finishExit, out + 80);
+    if (!exitSettled) exitSafetyTimer.current = setTimeout(finishExitOnce, out + 80);
   }, [level, exit, reduced, dim, rise, fade, contentO, contentY, finishExit, clearExitSafetyTimer]);
 
   useEffect(() => () => {

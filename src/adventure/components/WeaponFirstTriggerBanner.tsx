@@ -108,12 +108,20 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
       cardScale.value = withTiming(0.95, { duration: outMs, easing: EASE.exitSoft });
       cardTranslateY.value = withTiming(8, { duration: outMs, easing: EASE.exitSoft });
     }
+    let settled = false;
+    const finishOnce = () => {
+      if (settled) return;
+      settled = true;
+      finishDismiss();
+    };
     backdropOpacity.value = stayTiming(
       0,
       { duration: outMs, easing: EASE.exitSoft },
-      (finished) => { 'worklet'; if (finished) runOnJS(finishDismiss)(); },
+      (finished) => { 'worklet'; if (finished) runOnJS(finishOnce)(); },
     );
-    exitTimerRef.current = setTimeout(finishDismiss, outMs + 60);
+    if (!settled) {
+      exitTimerRef.current = setTimeout(finishOnce, outMs + 60);
+    }
   }, [calm, backdropOpacity, cardScale, cardTranslateY, finishDismiss]);
 
   const backdropStyle = useAnimatedStyle(() => ({

@@ -510,7 +510,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     const outDur = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
     if (fastNav) {
       leave.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(once)(); });
-      timers.current.push(setTimeout(once, outDur + OVERLAP.uiContentMs));
+      if (!fired) timers.current.push(setTimeout(once, outDur + OVERLAP.uiContentMs));
       return;
     }
     leave.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
@@ -521,7 +521,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     }
     const backdropOut = Math.max(OVERLAP.secondaryMs, totalOut - outDur);
     backdrop.value = stayDelay(outDur, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(once)(); }));
-    timers.current.push(setTimeout(once, totalOut + HOLD.starFadeMs));
+    if (!fired) timers.current.push(setTimeout(once, totalOut + HOLD.starFadeMs));
   };
   const finishAndNavigate = (action: () => void) => {
     if (doneFired.current || exiting) return;
@@ -558,7 +558,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       if (navigatesOnDone) {
         const navOut = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
         leave.value = stayTiming(0, { duration: navOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(finishDone)(); });
-        timers.current.push(setTimeout(() => finishDone(), navOut + OVERLAP.uiContentMs));
+        if (!doneFired.current) timers.current.push(setTimeout(() => finishDone(), navOut + OVERLAP.uiContentMs));
         return;
       }
       const outLead = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
@@ -570,7 +570,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       }
       const backdropOut = Math.max(OVERLAP.secondaryMs, totalOut - outLead);
       backdrop.value = stayDelay(outLead, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(finishDone)(); }));
-      timers.current.push(setTimeout(() => finishDone(), totalOut + HOLD.starFadeMs));
+      if (!doneFired.current) timers.current.push(setTimeout(() => finishDone(), totalOut + HOLD.starFadeMs));
       return;
     }
     const next = i + 1;
@@ -578,11 +578,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     leave.value = stayTiming(0, { duration: stepOut, easing: EASE.exitSoft });
     if (reduced) {
       face.value = stayTiming(0, { duration: stepOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(goNext)(next); });
-      timers.current.push(setTimeout(() => goNext(next), stepOut + HOLD.starFadeMs));
+      if (advancedTo.current !== next) timers.current.push(setTimeout(() => goNext(next), stepOut + HOLD.starFadeMs));
       return;
     }
     turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(goNext)(next); });
-    timers.current.push(setTimeout(() => goNext(next), TURN_MS + HOLD.starFadeMs));
+    if (advancedTo.current !== next) timers.current.push(setTimeout(() => goNext(next), TURN_MS + HOLD.starFadeMs));
   };
 
   const belt = equippedCharms(save);

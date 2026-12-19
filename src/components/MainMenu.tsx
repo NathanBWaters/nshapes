@@ -319,11 +319,19 @@ const MainMenu: React.FC<MainMenuProps> = ({
     const swapDur = reducedMotion ? ACCESSIBLE.fadeMs : SPRITE_TX.swapBlendMs;
     cancelAnimation(mascotSwapProgress);
     mascotSwapProgress.value = 0;
+    let swapSettled = false;
+    const finishSwap = () => {
+      if (swapSettled) return;
+      swapSettled = true;
+      clearOutgoingMascot();
+    };
     mascotSwapProgress.value = stayTiming(1, { duration: swapDur, easing: reducedMotion ? EASE.ui : EASE.state }, finished => {
       'worklet';
-      if (finished) runOnJS(clearOutgoingMascot)();
+      if (finished) runOnJS(finishSwap)();
     });
-    outgoingSwapTimerRef.current = setTimeout(clearOutgoingMascot, swapDur + OVERLAP.uiContentMs);
+    if (!swapSettled) {
+      outgoingSwapTimerRef.current = setTimeout(finishSwap, swapDur + OVERLAP.uiContentMs);
+    }
     cancelAnimation(quipO);
     quipO.value = 0;
     quipO.value = stayTiming(1, { duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.feedback, easing: EASE.ui });

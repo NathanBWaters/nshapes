@@ -104,6 +104,33 @@ jest.mock('@/utils/sounds', () => ({
   playSelect: jest.fn(),
 }));
 
+// Reanimated 4's built-in Jest mock omits `useFrameCallback` ("ADD ME IF NEEDED"), so
+// `FrameCallbackRegistryJS` schedules `prepareUIRegistry()` via real `setTimeout(..., 0)`
+// and pumps active callbacks at 0ms intervals via `mockedRequestAnimationFrame`. Under
+// `jest.useFakeTimers()`, that causes both an init race (`_frameCallbackRegistry` undefined)
+// and a 1000Hz skeletal-rig frame storm on every `jest.advanceTimersByTime(...)`.
+// Mocking only the internal registry preserves the real `useFrameCallback` hook contract
+// and avoids interfering with test files that mock `react-native-reanimated` directly.
+jest.mock('react-native-reanimated/lib/module/frameCallback/FrameCallbackRegistryJS', () => {
+  class MockFrameCallbackRegistryJS {
+    constructor() {
+      this.nextCallbackId = 0;
+    }
+    registerFrameCallback(callback) {
+      if (!callback) return -1;
+      const id = this.nextCallbackId;
+      this.nextCallbackId += 1;
+      return id;
+    }
+    unregisterFrameCallback() {}
+    manageStateFrameCallback() {}
+  }
+  return {
+    __esModule: true,
+    default: MockFrameCallbackRegistryJS,
+  };
+});
+
 // Silence console warnings during tests
 global.console = {
   ...console,

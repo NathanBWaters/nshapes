@@ -186,8 +186,10 @@ export function useModalMotion(
     const exitDur = sheet ? MODAL_MOTION.sheetExitMs : MODAL_MOTION.exitMs;
     const leadMs = reduced ? 0 : MODAL_MOTION.exitContentLeadMs;
 
+    let settled = false;
     const finish = (targetSeq: number) => {
-      if (targetSeq !== exitSeqRef.current || wasVisible.current) return;
+      if (settled || targetSeq !== exitSeqRef.current || wasVisible.current) return;
+      settled = true;
       clearExitTimer();
       exitingRef.current = false;
       setRendered(false);
@@ -211,7 +213,7 @@ export function useModalMotion(
         { duration: fadeDur, easing: EASE.linear },
         driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(onAnimFinish)(seq); } : undefined
       );
-      exitTimer.current = setTimeout(() => finish(seq), fadeDur + OVERLAP.primaryMs);
+      if (!settled) exitTimer.current = setTimeout(() => finish(seq), fadeDur + OVERLAP.primaryMs);
     } else {
       const contentOutDur = Math.max(OVERLAP.secondaryMs, exitDur - leadMs);
       const backdropOutDur = Math.min(exitDur, MODAL_MOTION.backdropExitMs);
@@ -233,7 +235,7 @@ export function useModalMotion(
           driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(onAnimFinish)(seq); } : undefined
         )
       );
-      exitTimer.current = setTimeout(() => finish(seq), exitDur + leadMs + OVERLAP.primaryMs);
+      if (!settled) exitTimer.current = setTimeout(() => finish(seq), exitDur + leadMs + OVERLAP.primaryMs);
     }
   }, [visible, instant, reduced, sheet, travelY, clearExitTimer, backdropO, panelO, panelY, panelS, contentO, contentY]);
 

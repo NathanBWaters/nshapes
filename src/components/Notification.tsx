@@ -42,7 +42,7 @@ const Notification: React.FC<NotificationProps> = ({ message, type, onClose, dur
         'worklet';
         if (finished) runOnJS(finish)();
       });
-      fallbackTimer = setTimeout(finish, outDur + OVERLAP.uiContentMs);
+      if (!done) fallbackTimer = setTimeout(finish, outDur + OVERLAP.uiContentMs);
     }, effectiveDuration);
 
     return () => {

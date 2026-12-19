@@ -140,7 +140,9 @@ export function useSpireScreenTransition({
       driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(swap)(id); } : undefined,
     );
     clearTimerRef(safetyTimerRef);
-    safetyTimerRef.current = setTimeout(() => swap(id), outDur + OVERLAP.primaryMs);
+    if (exitingRef.current && exitIdRef.current === id) {
+      safetyTimerRef.current = setTimeout(() => swap(id), outDur + OVERLAP.primaryMs);
+    }
   }, [instant, reduced, y, s, o, swap]);
 
   const style = useAnimatedStyle(() => ({
@@ -517,8 +519,10 @@ export const SpireCrossfadeSwap: React.FC<{
     const baseOut = fast ? exitMs(MS.feedback) : exitMs(MS.quick);
     const outDur = reduced ? reducedFadeMs(baseOut) : baseOut;
     const inDur = reduced ? reducedFadeMs(MS.quick) : MS.quick;
+    let swapSettled = false;
     const commitSwap = (targetSeq: number) => {
-      if (!aliveRef.current || targetSeq !== swapSeqRef.current) return;
+      if (swapSettled || !aliveRef.current || targetSeq !== swapSeqRef.current) return;
+      swapSettled = true;
       clearTimerRef(timerRef);
       setShownKey(swapKey);
       setShownChildren(latestChildrenRef.current);
@@ -547,7 +551,9 @@ export const SpireCrossfadeSwap: React.FC<{
       driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(commitSwap)(seq); } : undefined,
     );
 
-    timerRef.current = setTimeout(() => commitSwap(seq), outDur + OVERLAP.primaryMs);
+    if (!swapSettled) {
+      timerRef.current = setTimeout(() => commitSwap(seq), outDur + OVERLAP.primaryMs);
+    }
   }, [swapKey, shownKey, reduced, fast, instant, minOpacity, o, y, s]);
 
   useEffect(() => () => {
@@ -646,8 +652,10 @@ function usePresenceMotion(visible: boolean, cfg: PresenceCfg) {
 
     exitingRef.current = true;
     const seq = ++exitSeqRef.current;
+    let exitSettled = false;
     const finishExit = (targetSeq: number) => {
-      if (!aliveRef.current || targetSeq !== exitSeqRef.current) return;
+      if (exitSettled || !aliveRef.current || targetSeq !== exitSeqRef.current) return;
+      exitSettled = true;
       clearTimerRef(timerRef);
       exitingRef.current = false;
       setMounted(false);
@@ -677,10 +685,12 @@ function usePresenceMotion(visible: boolean, cfg: PresenceCfg) {
     if (cfg.includeBackdrop) {
       backdropOp.value = stayDelay(lead, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, backdropLongest ? onExitDone : undefined));
     }
-    timerRef.current = setTimeout(
-      () => finishExit(seq),
-      lead + (cfg.includeBackdrop ? Math.max(sheetOut, backdropOut) : sheetOut) + OVERLAP.primaryMs,
-    );
+    if (!exitSettled) {
+      timerRef.current = setTimeout(
+        () => finishExit(seq),
+        lead + (cfg.includeBackdrop ? Math.max(sheetOut, backdropOut) : sheetOut) + OVERLAP.primaryMs,
+      );
+    }
   }, [
     visible, mounted, reduced, cfg.enterY, cfg.exitY, cfg.contentEnterY, cfg.contentExitY,
     cfg.enterOpDur, cfg.contentExitReducedFull, cfg.includeBackdrop,

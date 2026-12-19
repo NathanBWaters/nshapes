@@ -65,8 +65,8 @@ const SocialToastBanner: React.FC<{
       'worklet';
       if (finished) runOnJS(finish)();
     });
-    const fallback = setTimeout(finish, outDur + OVERLAP.uiContentMs);
-    return () => { done = true; clearTimeout(fallback); };
+    const fallback = done ? null : setTimeout(finish, outDur + OVERLAP.uiContentMs);
+    return () => { done = true; if (fallback !== null) clearTimeout(fallback); };
   }, [message, rendered, reduced, opacity, translateY]);
 
   useEffect(() => () => { cancelAnimation(opacity); cancelAnimation(translateY); }, [opacity, translateY]);

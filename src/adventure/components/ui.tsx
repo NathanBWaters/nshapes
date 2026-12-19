@@ -155,8 +155,10 @@ export const AnimatedDisclosure: React.FC<AnimatedDisclosureProps> = ({
       return;
     }
 
+    let settled = false;
     const finish = (targetSeq: number) => {
-      if (targetSeq !== exitSeqRef.current || wasVisibleRef.current) return;
+      if (settled || targetSeq !== exitSeqRef.current || wasVisibleRef.current) return;
+      settled = true;
       if (exitTimerRef.current !== null) {
         clearTimeout(exitTimerRef.current);
         exitTimerRef.current = null;
@@ -179,7 +181,9 @@ export const AnimatedDisclosure: React.FC<AnimatedDisclosureProps> = ({
       { duration: outDur, easing: EASE.exitSoft },
       driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(finish)(seq); } : undefined
     );
-    exitTimerRef.current = setTimeout(() => finish(seq), outDur + OVERLAP.primaryMs);
+    if (!settled) {
+      exitTimerRef.current = setTimeout(() => finish(seq), outDur + OVERLAP.primaryMs);
+    }
   }, [visible, travelY, instant, appActive, reducedMotion, o, ty]);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -420,8 +424,10 @@ export const PopIn: React.FC<{
 
     const seq = ++exitSeqRef.current;
     const outDur = reducedMotion ? reducedFadeMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
+    let settled = false;
     const finishExit = (targetSeq: number) => {
-      if (targetSeq !== exitSeqRef.current) return;
+      if (settled || targetSeq !== exitSeqRef.current) return;
+      settled = true;
       if (exitTimerRef.current !== null) {
         clearTimeout(exitTimerRef.current);
         exitTimerRef.current = null;
@@ -445,7 +451,7 @@ export const PopIn: React.FC<{
       o.value = stayTiming(0, exitCfg, onExitDone);
     }
 
-    if (onExitedRef.current) {
+    if (onExitedRef.current && !settled) {
       const fallbackMs = driveFromCallback ? outDur + OVERLAP.primaryMs : outDur;
       exitTimerRef.current = setTimeout(() => finishExit(seq), fallbackMs);
       return () => {

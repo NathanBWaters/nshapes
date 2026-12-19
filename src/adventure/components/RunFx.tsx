@@ -215,8 +215,10 @@ export const EvolutionRing = React.memo(function EvolutionRing({
     }
     const seq = ++exitSeqRef.current;
     const outMs = fxMs(exitMs(MS.feedback));
+    let settled = false;
     const finish = (targetSeq: number) => {
-      if (targetSeq !== exitSeqRef.current) return;
+      if (settled || targetSeq !== exitSeqRef.current) return;
+      settled = true;
       if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
       renderedRef.current = false;
       setRendered(false);
@@ -229,7 +231,9 @@ export const EvolutionRing = React.memo(function EvolutionRing({
       { duration: outMs, easing: EASE.exitSoft },
       (finished) => { 'worklet'; if (finished) runOnJS(finish)(seq); },
     );
-    exitTimerRef.current = setTimeout(() => finish(seq), outMs + 60);
+    if (!settled) {
+      exitTimerRef.current = setTimeout(() => finish(seq), outMs + 60);
+    }
     return () => {
       if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
       cancelAnimation(enterOp); cancelAnimation(enterScale);

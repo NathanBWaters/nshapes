@@ -249,6 +249,7 @@ export const SpotlightOverlay: React.FC = () => {
   const [dialogueHeight, setDialogueHeight] = useState(0);
   const [rendered, setRendered] = useState<{ session: ActiveSpotlightSession | null; exiting: boolean }>({ session: null, exiting: false });
   const timersRef = useRef<{ nudge: ReturnType<typeof setTimeout> | null; exit: ReturnType<typeof setTimeout> | null }>({ nudge: null, exit: null });
+  const exitSeqRef = useRef(0);
   const prevStepKey = useRef('');
   const openedAtRef = useRef(0);
 
@@ -273,12 +274,14 @@ export const SpotlightOverlay: React.FC = () => {
     timersRef.current[key] = null;
   }, []);
 
-  const finishExit = useCallback(() => {
+  const finishExit = useCallback((seq: number) => {
+    if (seq !== exitSeqRef.current) return;
     clearTimer('exit');
     setRendered({ session: null, exiting: false });
   }, [clearTimer]);
 
   useEffect(() => () => {
+    exitSeqRef.current += 1;
     clearTimer('nudge');
     clearTimer('exit');
     cancelValues(scrimO, ringO, cardO, cardY, cardS, textO, textY, nodY, nudgeS);
@@ -294,6 +297,7 @@ export const SpotlightOverlay: React.FC = () => {
 
   useEffect(() => {
     if (liveVisible && session) {
+      exitSeqRef.current += 1;
       clearTimer('exit');
       setRendered({ session, exiting: false });
       const stepKey = `${session.tour.id}::${session.step.stepId}`;
@@ -339,6 +343,13 @@ export const SpotlightOverlay: React.FC = () => {
     setRendered(r => ({ ...r, exiting: true }));
     clearTimer('exit');
     cancelValues(scrimO, ringO, cardO, cardY, cardS);
+    const seq = ++exitSeqRef.current;
+    let exitSettled = false;
+    const finishExitOnce = () => {
+      if (exitSettled) return;
+      exitSettled = true;
+      finishExit(seq);
+    };
 
     const contentOut = reducedMotion ? ACCESSIBLE.fadeMs : exitMs(MS.quick);
     const scrimOut = reducedMotion ? ACCESSIBLE.fadeMs : exitMs(MS.feedback);
@@ -348,13 +359,15 @@ export const SpotlightOverlay: React.FC = () => {
     ringO.value = fadeTo(0, contentOut, ease);
     scrimO.value = fadeTo(0, scrimOut, ease, lead, finished => {
       'worklet';
-      if (finished) runOnJS(finishExit)();
+      if (finished) runOnJS(finishExitOnce)();
     });
     if (!reducedMotion) {
       cardY.value = withTiming(slideOut, { duration: contentOut, easing: ease });
       cardS.value = withTiming(0.95, { duration: contentOut, easing: ease });
     }
-    timersRef.current.exit = setTimeout(finishExit, lead + scrimOut + OVERLAP.uiContentMs);
+    if (!exitSettled) {
+      timersRef.current.exit = setTimeout(finishExitOnce, lead + scrimOut + OVERLAP.uiContentMs);
+    }
   }, [liveVisible, session, renderedSession?.speakerPosition, reducedMotion, clearTimer, finishExit, scrimO, ringO, cardO, cardY, cardS, textO, textY, nodY]);
 
   const navEnabled = liveVisible && Boolean(session && spotlight && !exiting && !session.nonBlocking);
