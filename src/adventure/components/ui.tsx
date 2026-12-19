@@ -315,7 +315,7 @@ export const Bob: React.FC<{
   useEffect(() => {
     if (running) {
       const safePeriod = Math.max(320, periodMs);
-      const halfMs = Math.max(160, Math.round(safePeriod / 2));
+      const halfMs = Math.max(160, Math.min(360, Math.round(safePeriod / 2)));
       const fullCycle = withRepeat(
         withSequence(
           withTiming(-amount, { duration: halfMs, easing: EASE.drift }),
@@ -355,9 +355,7 @@ export const Bob: React.FC<{
   }, [running, amount, phase, delayMs, periodMs, y]);
 
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  const webContain = Platform.OS === 'web'
-    ? ({ contain: 'layout style', ...(running ? { willChange: 'transform' } : {}) } as ViewStyle)
-    : undefined;
+  const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
   return <Animated.View style={[webContain, st]}>{children}</Animated.View>;
 };
 
