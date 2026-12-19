@@ -420,6 +420,7 @@ export interface SkeletalRigRendererProps {
   closeup?: 'full' | 'face';
   silhouette?: boolean;
   showShadow?: boolean;
+  shadowTestID?: string;
   gazeOffset?: Point2D;
   blinkStageOverride?: 0 | 1 | 2;
   timeScale?: number;

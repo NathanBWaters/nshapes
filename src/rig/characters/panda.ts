@@ -126,7 +126,7 @@ export const PANDA: CharacterAppearanceDef = {
   tagline: 'Chubby mochi dumpling gambler with diamond gleam eyes and lucky paw pads',
   massClass: 'heavy', defaultEyeStyle: 'diamond_gleam', cheekStyle: 'hashes',
   motion: {
-    breathCycleMs: 1920, breathIntensity: 0.048, tailCycleMs: 1700,
+    breathCycleMs: 2850, breathIntensity: 0.036, tailCycleMs: 1700,
     tailWagDeg: 8, earSwayDeg: 5, idleTiltDeg: 2.6,
   },
   personality: {

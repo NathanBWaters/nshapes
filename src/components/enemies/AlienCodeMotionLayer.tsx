@@ -106,11 +106,13 @@ const OrbitNode = memo(function OrbitNode(
     let scale = 0.85;
     if (isFront) {
       if (sinA < -0.08) return { opacity: 0 };
-      opacity = sinA >= 0.08 ? maxOp : ((sinA + 0.08) / 0.16) * maxOp;
+      if (sinA >= 0.08) opacity = maxOp;
+      else { const q = (sinA + 0.08) / 0.16; opacity = q * q * (3 - 2 * q) * maxOp; }
       scale = (isCard ? 0.94 : 0.92) + Math.max(0, sinA) * (isCard ? 0.14 : 0.16);
     } else {
       if (sinA > 0.08) return { opacity: 0 };
-      opacity = sinA <= -0.08 ? maxOp : ((0.08 - sinA) / 0.16) * maxOp;
+      if (sinA <= -0.08) opacity = maxOp;
+      else { const q = (0.08 - sinA) / 0.16; opacity = q * q * (3 - 2 * q) * maxOp; }
       scale = (isCard ? 0.74 : 0.72) + (sinA + 1) * 0.08;
     }
     const cosA = Math.cos(angle);
@@ -135,7 +137,8 @@ const BrainPulseGroup = memo(function BrainPulseGroup({ size, phaseOffset, accen
     const u = raw - Math.floor(raw);
     const wave = Math.sin(u * Math.PI);
     if (wave < 0.02) return { opacity: 0 };
-    return { opacity: wave * 0.68, transform: [{ translateY: -size * 0.24 - u * size * 0.11 }, { scale: 0.76 + u * 0.48 }] };
+    const e = 1 - (1 - u) * (1 - u);
+    return { opacity: wave * 0.68, transform: [{ translateY: -size * 0.24 - e * size * 0.11 }, { scale: 0.76 + e * 0.48 }] };
   });
   return (
     <Animated.View pointerEvents="none" testID="alien-motion-brain-pulse" style={[styles.centerSlot, style]}>
@@ -153,9 +156,14 @@ const UfoBeamNode = memo(function UfoBeamNode({ size, phaseOffset, accent, clock
   const coneStyle = useAnimatedStyle(() => {
     'worklet';
     const t = clockSec.value + phaseOffset;
+    const breath = Math.sin(t * 2.2);
     return {
       opacity: 0.66 + Math.sin(t * 2.6) * 0.14,
-      transform: [{ translateY: Math.sin(t * 2.2) * beamH * 0.035 }, { scaleX: 0.95 + Math.sin(t * 2.2) * 0.055 }],
+      transform: [
+        { translateY: breath * beamH * 0.055 },
+        { scaleX: 0.92 + breath * 0.09 },
+        { scaleY: 0.96 + Math.sin(t * 2.2 + 0.6) * 0.06 },
+      ],
     };
   });
   return (
@@ -224,10 +232,10 @@ const LightningBoltsFront = memo(function LightningBoltsFront({ size, phaseOffse
   const style = useAnimatedStyle(() => {
     'worklet';
     const t = clockSec.value + phaseOffset * 0.3;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
     return {
-      opacity: 0.45 + pulse * 0.55,
-      transform: [{ rotate: `${(t * 32) % 360}deg` }, { scale: 0.94 + pulse * 0.12 }],
+      opacity: 0.56 + pulse * 0.34,
+      transform: [{ rotate: `${(t * 28) % 360}deg` }, { scale: 0.96 + pulse * 0.06 }],
     };
   });
   const thirdColor = accent || secondary;
@@ -250,11 +258,12 @@ const MusicalNotesGroup = memo(function MusicalNotesGroup({ size, phaseOffset, c
     const raw = clockSec.value * 0.52 + shift;
     const u = raw - Math.floor(raw), wave = Math.sin(u * Math.PI);
     if (wave < 0.02) return { opacity: 0 };
+    const e = 1 - (1 - u) * (1 - u);
     return {
       opacity: wave,
       transform: [
         { translateX: Math.sin(u * TWO_PI) * size * 0.05 },
-        { translateY: -size * 0.14 - u * size * 0.3 },
+        { translateY: -size * 0.14 - e * size * 0.3 },
         { rotate: `${Math.sin(u * TWO_PI) * 8}deg` },
         { scale: 0.82 + wave * 0.2 },
       ],
@@ -288,9 +297,10 @@ const SparkBurstGroup = memo(function SparkBurstGroup({ size, phaseOffset, accen
     const raw = clockSec.value * 0.85 + phaseOffset * 0.12;
     const u = raw - Math.floor(raw), wave = Math.sin(u * Math.PI);
     if (wave < 0.02) return { opacity: 0 };
+    const e = 1 - (1 - u) * (1 - u);
     return {
       opacity: wave * 0.92,
-      transform: [{ rotate: `${u * 26}deg` }, { scale: 0.84 + u * 0.24 }],
+      transform: [{ rotate: `${e * 26}deg` }, { scale: 0.84 + e * 0.24 }],
     };
   });
   return (

@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { type SharedValue, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { IconName } from '@/components/Icon';
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
 import { CreatureStage, StaticCreatureStage } from '@/components/creatures/CreatureStage';
@@ -12,9 +12,9 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import {
-  ACCESSIBLE, BLINK, CREATURE_ACTING, CREATURE_FX, EASE, ENEMY_ATTACK, ENEMY_REGEN, HIT,
+  BLINK, CREATURE_ACTING, CREATURE_FX, EASE, ENEMY_ATTACK, ENEMY_REGEN, HIT,
   HitKind, HitTier, MASS_CLASS, MS, MassClass, OVERLAP, PHASE, SMEAR, SPRING, SQUASH_TIER,
-  STAYS, SpringSpec, hitstopHoldMs,
+  SpringSpec, exitMs, hitstopHoldMs, reducedFadeMs, stayTiming, volumeScale,
 } from '@/utils/motion';
 import {
   ENEMY_MOOD_MOTION, ENEMY_REACTION_HOLD_MS, EnemyAmbientMood, EnemyReactionEvent, EnemyReactionType,
@@ -323,7 +323,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
           ch.bodyRotate.value = strike(blastRot, 0, recover);
           ch.headRotate.value = strike(Math.min(36, blastRot * 1.08), 0, recover, HIT.snapMs);
           ch.leftEarExtra.value = strike(HIT.blastEarSplayDeg, 0, SPRING.loose);
-          ch.rightEarExtra.value = strike(-HIT.blastEarSplayDeg, 0, SPRING.loose);
+          ch.rightEarExtra.value = strike(-Math.round(HIT.blastEarSplayDeg * 0.82), 0, SPRING.loose, OVERLAP.primaryMs);
           ch.pawBounce.value = strike(-size * 0.1, 0, recover);
         } else if (hitKind === 'zap') {
           cancelAnimation(ch.bodyTy);
@@ -334,7 +334,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
           ch.bodyRotate.value = strike(HIT.zapTiltDeg * rotBoost, 0, SPRING.snappy);
           ch.headRotate.value = buildHitstopVibration(0, HIT.zapTiltDeg * 1.4 * rotBoost, zapHold, 0, SPRING.snappy, -1);
           ch.leftEarExtra.value = strike(-HIT.zapEarSpikeDeg, 0, SPRING.loose);
-          ch.rightEarExtra.value = strike(HIT.zapEarSpikeDeg, 0, SPRING.loose);
+          ch.rightEarExtra.value = strike(Math.round(HIT.zapEarSpikeDeg * 0.84), 0, SPRING.loose, OVERLAP.primaryMs);
         } else {
           cancelAnimation(ch.bodyTy);
           ch.bodyTy.value = 0;
@@ -416,12 +416,12 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
         const sp: SpringSpec = isBoss ? SPRING.boss : SPRING.playful;
         const moveUi = { duration: MS.move, easing: EASE.ui };
         ch.bodyRotate.value = 0;
-        ch.bodyRotate.value = twoStepSpring(18, { duration: CREATURE_FX.pokeStepMs, easing: EASE.anticipate }, -376, { duration: CREATURE_FX.spinMs, easing: EASE.enter }, -360, sp);
+        ch.bodyRotate.value = twoStepSpring(18, { duration: CREATURE_FX.pokeStepMs, easing: EASE.state }, -376, { duration: CREATURE_FX.spinMs, easing: EASE.enter }, -360, sp);
         ch.bodyTy.value = withSequence(withTiming(size * 0.045, { duration: CREATURE_FX.pokeStepMs, easing: EASE.enter }), withTiming(-jumpPx * (isBoss ? 0.78 : 1.15), { duration: MS.move, easing: EASE.enter }), withTiming(size * 0.035, { duration: MS.quick, easing: EASE.impact }), withSpring(0, sp));
         ch.reactionScaleY.value = withSequence(withTiming(0.84, { duration: CREATURE_FX.pokeStepMs, easing: EASE.enter }), withTiming(1.14, { duration: MS.move, easing: EASE.enter }), withTiming(0.82, { duration: MS.quick, easing: EASE.impact }), withSpring(1, sp));
         ch.headRotate.value = pulseSpring(-14 * rotBoost, moveUi, 0, SPRING.loose, OVERLAP.primaryMs);
         ch.leftEarExtra.value = pulseSpring(-24, moveUi, 0, SPRING.loose, OVERLAP.primaryMs);
-        ch.rightEarExtra.value = pulseSpring(24, moveUi, 0, SPRING.loose, OVERLAP.secondaryMs);
+        ch.rightEarExtra.value = pulseSpring(20, moveUi, 0, SPRING.loose, OVERLAP.secondaryMs);
         break;
       }
 
@@ -429,7 +429,7 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
         const dropMs = Math.round(CREATURE_FX.entranceDropMs * mass.timeMult);
         const holdMs = isBoss ? PHASE.bossApexHoldMs : CREATURE_FX.pokeStepMs;
         const settle: SpringSpec = isBoss ? SPRING.boss : SPRING.lively;
-        ch.bodyTy.value = twoStepSpring(-jumpPx * (isBoss ? 1.05 : 0.85), { duration: 0 }, size * (isBoss ? 0.065 : 0.04), { duration: dropMs, easing: EASE.impact }, 0, settle, 0, holdMs);
+        ch.bodyTy.value = twoStepSpring(-jumpPx * (isBoss ? 1.05 : 0.85), { duration: HIT.snapMs, easing: EASE.enter }, size * (isBoss ? 0.065 : 0.04), { duration: dropMs, easing: EASE.impact }, 0, settle, 0, holdMs);
         ch.reactionScaleY.value = withSequence(
           withTiming(1.12, { duration: Math.round(dropMs * 0.7), easing: EASE.ui }),
           withTiming(isBoss ? SQUASH_TIER.heavy.squashY - 0.04 : 0.84, { duration: Math.max(32, Math.round(dropMs * 0.3)), easing: EASE.impact }),
@@ -483,10 +483,12 @@ function renderEnemyRig(
     animate: boolean; damageAnimate?: boolean; lightweight: boolean; overheadLighting: boolean;
     motion?: ReturnType<typeof useCreatureMotion<EnemyAmbientMood, EnemyReactionType>>;
     alienReaction?: { activeReaction: EnemyReactionType | null; reactionKey: number };
+    alienShadowCoupling?: { bodyTx: SharedValue<number>; bodyTy: SharedValue<number>; squashY: SharedValue<number> };
+    alienDamageHeadStyle?: StyleProp<ViewStyle>;
     resolvedHitKind?: HitKind;
   }
 ) {
-  const { motion, alienReaction } = opts;
+  const { motion, alienReaction, alienShadowCoupling } = opts;
   const rx = props.reaction ?? null;
   const activeReaction = alienReaction?.activeReaction ?? motion?.activeReaction ?? null;
   const reactionKey = alienReaction?.reactionKey ?? motion?.reactionKey ?? 0;
@@ -510,6 +512,9 @@ function renderEnemyRig(
           hitKind={opts.resolvedHitKind} massClass={meta.massClass} tier={meta.resolvedTier}
           isBoss={meta.resolvedScaleTier === 'boss'} animate={opts.animate} lightweight={opts.lightweight}
           quiet={props.quiet ?? false} silhouette={props.silhouette ?? false}
+          externalBodyTx={alienShadowCoupling?.bodyTx}
+          externalBodyTy={alienShadowCoupling?.bodyTy}
+          externalSquashY={alienShadowCoupling?.squashY}
         />
       ) : (
         <EnemyBlinkProvider blinkStage={motion?.blinkStage ?? 0}>
@@ -523,7 +528,13 @@ function renderEnemyRig(
         </EnemyBlinkProvider>
       )}
       {hasLiveDriver && !opts.lightweight && !props.silhouette && meta.variant !== 'closeup' && (
-        <CreatureDamageOverlay healthState={meta.healthState} headStyle={meta.usesAlienStandee ? undefined : motion?.headStyle} animate={opts.damageAnimate ?? opts.animate} suppressBandages testID="enemy-damage-overlay" />
+        <CreatureDamageOverlay
+          healthState={meta.healthState}
+          headStyle={meta.usesAlienStandee ? opts.alienDamageHeadStyle : motion?.headStyle}
+          animate={opts.damageAnimate ?? opts.animate}
+          suppressBandages
+          testID="enemy-damage-overlay"
+        />
       )}
     </RigVisualProvider>
   );
@@ -582,8 +593,6 @@ export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar
 
 const ALIEN_TAP_STREAK_WINDOW_MS = 2400;
 const ALIEN_TAP_STREAK_THRESHOLD = 5;
-const ALIEN_GROUND_SHADOW_STYLE = { opacity: 0.2 } as const;
-const ALIEN_GROUND_PENUMBRA_STYLE = { opacity: 0.16 } as const;
 const ALIEN_EMPTY_ROOT_STYLE = {} as const;
 
 /**
@@ -653,11 +662,47 @@ const AlienFullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function AlienFull
     onPoke?.(type);
   }, [interactive, triggerReaction, onPoke]);
 
+  const alienBodyTx = useSharedValue(0);
+  const alienBodyTy = useSharedValue(0);
+  const alienSquashY = useSharedValue(1);
+  const alienShadowCoupling = useMemo(
+    () => ({ bodyTx: alienBodyTx, bodyTy: alienBodyTy, squashY: alienSquashY }),
+    [alienBodyTx, alienBodyTy, alienSquashY]
+  );
+
+  const alienGroundShadowStyle = useAnimatedStyle(() => {
+    const ty = alienBodyTy.value;
+    const lift = Math.min(1, Math.max(0, -ty) / Math.max(8, meta.size * 0.28));
+    const stomp = Math.min(1, Math.max(0, ty) / Math.max(6, meta.size * 0.14));
+    const sy = Math.max(0.68, Math.min(1.32, alienSquashY.value));
+    const sx = (1 / sy) * (1 - lift * 0.26 + stomp * 0.12);
+    return {
+      opacity: Math.max(0.06, Math.min(0.32, 0.2 * (1 - lift * 0.5 + stomp * 0.16))),
+      transform: [{ translateX: alienBodyTx.value * 0.55 }, { scaleX: sx }, { scaleY: Math.max(0.64, 1 - lift * 0.22 + stomp * 0.1) }],
+    };
+  });
+
+  const alienGroundPenumbraStyle = useAnimatedStyle(() => {
+    const ty = alienBodyTy.value;
+    const lift = Math.min(1, Math.max(0, -ty) / Math.max(8, meta.size * 0.28));
+    const sy = Math.max(0.68, Math.min(1.32, alienSquashY.value));
+    return {
+      opacity: Math.max(0.04, Math.min(0.24, 0.16 * (1 - lift * 0.45))),
+      transform: [{ translateX: alienBodyTx.value * 0.55 + lift * meta.size * 0.04 }, { scaleX: (1 / sy) * (1 + lift * 0.06) }, { scaleY: Math.max(0.68, 1 - lift * 0.16) }],
+    };
+  });
+
+  const alienDamageHeadStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: alienBodyTx.value }, { translateY: alienBodyTy.value }],
+  }));
+
   const corneredFrameOpacity = useSharedValue(meta.isCorneredFrame ? 1 : 0);
   useEffect(() => {
     if (!framed || lightweight || silhouette) { cancelAnimation(corneredFrameOpacity); corneredFrameOpacity.value = 0; return; }
-    corneredFrameOpacity.value = withTiming(meta.isCorneredFrame ? 1 : 0, {
-      duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.quick, easing: EASE.state, ...STAYS,
+    const entering = meta.isCorneredFrame;
+    corneredFrameOpacity.value = stayTiming(entering ? 1 : 0, {
+      duration: reducedMotion ? reducedFadeMs(MS.quick) : entering ? MS.quick : exitMs(MS.quick),
+      easing: entering ? EASE.state : EASE.exitSoft,
     });
     return () => cancelAnimation(corneredFrameOpacity);
   }, [framed, lightweight, silhouette, meta.isCorneredFrame, reducedMotion, corneredFrameOpacity]);
@@ -673,11 +718,11 @@ const AlienFullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function AlienFull
       paperCutout={meta.resolvedPaperCutout} showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={silhouette}
       animatedCutout={animate} disableWebCutoutFilter rigRootStyle={ALIEN_EMPTY_ROOT_STYLE}
       shadow={lightweight || silhouette || meta.variant === 'closeup' ? undefined : {
-        testID: 'enemy-ground-shadow', minWidth: 12, minHeight: 3, style: ALIEN_GROUND_SHADOW_STYLE, penumbraStyle: ALIEN_GROUND_PENUMBRA_STYLE,
+        testID: 'enemy-ground-shadow', minWidth: 12, minHeight: 3, style: alienGroundShadowStyle, penumbraStyle: alienGroundPenumbraStyle,
       }}
       rig={renderEnemyRig(meta, props, {
         animate, damageAnimate: shouldAnimate, lightweight, overheadLighting: !lightweight,
-        alienReaction: { activeReaction, reactionKey }, resolvedHitKind,
+        alienReaction: { activeReaction, reactionKey }, alienShadowCoupling, alienDamageHeadStyle, resolvedHitKind,
       })}
     >
       {framed && !lightweight && !silhouette && (
@@ -750,18 +795,31 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
   const corneredFrameOpacity = useSharedValue(meta.isCorneredFrame ? 1 : 0);
   useEffect(() => {
     if (!framed || lightweight || silhouette) { cancelAnimation(corneredFrameOpacity); corneredFrameOpacity.value = 0; return; }
-    corneredFrameOpacity.value = withTiming(meta.isCorneredFrame ? 1 : 0, {
-      duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.quick, easing: EASE.state, ...STAYS,
+    const entering = meta.isCorneredFrame;
+    corneredFrameOpacity.value = stayTiming(entering ? 1 : 0, {
+      duration: reducedMotion ? reducedFadeMs(MS.quick) : entering ? MS.quick : exitMs(MS.quick),
+      easing: entering ? EASE.state : EASE.exitSoft,
     });
     return () => cancelAnimation(corneredFrameOpacity);
   }, [framed, lightweight, silhouette, meta.isCorneredFrame, reducedMotion, corneredFrameOpacity]);
 
   useEffect(() => () => cancelAnimation(bossKoDrop), [bossKoDrop]);
 
+  const bossFootAnchorY = meta.size * 0.35;
   const bossKoStyle = useAnimatedStyle(() => {
     const k = bossKoDrop.value;
     if (k <= 0.001) return {};
-    return { transform: [{ translateY: k * meta.size * 0.075 }, { rotate: `${k * 6.5}deg` }, { scaleY: 1 - k * 0.09 }, { scaleX: 1 + k * 0.06 }] };
+    const vol = volumeScale(1 - k * 0.09);
+    return {
+      transform: [
+        { translateY: k * meta.size * 0.075 },
+        { rotate: `${k * 6.5}deg` },
+        { translateY: bossFootAnchorY },
+        { scaleX: vol.scaleX },
+        { scaleY: vol.scaleY },
+        { translateY: -bossFootAnchorY },
+      ],
+    };
   });
   const corneredFrameStyle = useAnimatedStyle(() => ({ opacity: corneredFrameOpacity.value * 0.22 }));
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EasingFunction, SharedValue, cancelAnimation, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
-import { ACCESSIBLE, EASE, MS, OVERLAP, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, OVERLAP, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { advancePhase, expApproach, sampleBurstArcX, sampleBurstArcY } from '@/utils/proceduralMotion';
 
 export interface BurstArcSpec { spreadX: number; bowX: number; liftY: number; gravityY: number; spinDeg: number }
@@ -55,12 +55,12 @@ export function useReducedBurstLatch<T extends string>(
       setRenderedReaction(activeReaction);
       if (isStillMode) {
         reducedOpacity.value = 0;
-        reducedOpacity.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+        reducedOpacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
       } else { cancelAnimation(reducedOpacity); reducedOpacity.value = 1; }
       return;
     }
     if (isStillMode && renderedRef.current) {
-      reducedOpacity.value = withTiming(0, { duration: ACCESSIBLE.fadeMs, easing: EASE.exitSoft, ...STAYS });
+      reducedOpacity.value = stayTiming(0, { duration: ACCESSIBLE.fadeMs, easing: EASE.exitSoft });
       exitTimerRef.current = setTimeout(() => { exitTimerRef.current = null; renderedRef.current = null; setRenderedReaction(null); }, ACCESSIBLE.fadeMs + exitPaddingMs);
     } else {
       renderedRef.current = null;
@@ -112,7 +112,7 @@ export function useEffectsDriver({
     if (!animate || hasTarget) { setFadingOut(false); return; }
     if (prev) {
       setFadingOut(true);
-      const timer = setTimeout(() => setFadingOut(false), fadeMs + 40);
+      const timer = setTimeout(() => setFadingOut(false), fadeMs + OVERLAP.primaryMs);
       return () => clearTimeout(timer);
     }
   }, [animate, hasTarget, fadeMs]);
@@ -127,10 +127,10 @@ export function useEffectsDriver({
   }, animate && (hasTarget || fadingOut), 'useEffectsDriver', 12);
 
   useEffect(() => {
-    const cfg = { duration: fadeMs, easing: EASE.drift };
-    presenceA.value = animate ? withTiming(targetA, cfg) : targetA;
-    presenceB.value = animate ? withTiming(targetB, cfg) : targetB;
-    presenceC.value = animate ? withTiming(targetC, cfg) : targetC;
+    const cfg = { duration: animate ? fadeMs : reducedFadeMs(fadeMs), easing: EASE.drift };
+    presenceA.value = stayTiming(targetA, cfg);
+    presenceB.value = stayTiming(targetB, cfg);
+    presenceC.value = stayTiming(targetC, cfg);
   }, [animate, targetA, targetB, targetC, fadeMs, presenceA, presenceB, presenceC]);
 
   useEffect(() => {

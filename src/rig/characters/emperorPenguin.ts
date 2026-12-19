@@ -160,7 +160,7 @@ export const EMPEROR_PENGUIN: CharacterAppearanceDef = {
   tagline: 'Friendly blue-slate pear-snowman with wide googly peepers and happy webbed waddle',
   massClass: 'standard', defaultEyeStyle: 'googly_wide', cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 2250, breathIntensity: 0.048, tailCycleMs: 2200,
+    breathCycleMs: 2400, breathIntensity: 0.038, tailCycleMs: 2200,
     tailWagDeg: 8, earSwayDeg: 5, idleTiltDeg: 3.3,
   },
   personality: {

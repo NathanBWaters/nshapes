@@ -6,6 +6,7 @@ import { SvgOverlayLayer } from '@/components/creatures/motionHelpers';
 import { BurstArcSpec, sampleBurstParticle, useEffectsDriver, useReducedBurstLatch } from '@/components/creatures/useEffectsDriver';
 import { STROKE, Sparkle4 } from '@/components/illustration/primitives';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { CHEER, CREATURE_FX, EASE, HIT, OVERLAP, THROW } from '@/utils/motion';
 import { TAU } from '@/utils/proceduralMotion';
@@ -31,7 +32,7 @@ const THROW_ARCS: readonly [BurstArcSpec, BurstArcSpec, BurstArcSpec] = [
   { spreadX: 11, bowX: 1.8, liftY: 5.0, gravityY: -7.5, spinDeg: 18 },
   { spreadX: 7, bowX: 1.2, liftY: 2.8, gravityY: -3.8, spinDeg: -10 },
 ];
-const SLEEPY_LOOP_HZ = 1 / 1.92;
+const AMBIENT_HZ = { idle: 0.6, active: 0.78, urgent: 1.55, sleepy: 1 / 1.92 } as const;
 const SLEEPY_LETTERS = [
   { x: 77, y: 28, size: 12, fill: STROKE, text: 'z' },
   { x: 81, y: 24, size: 15, fill: COLORS.logicTeal, text: 'Z' },
@@ -57,8 +58,9 @@ function useSleepyStyle(ambientPhase: SharedValue<number>, presence: SharedValue
       return { opacity: p * 0.9, transform: [{ translateX: phaseOffset * 6 }, { translateY: -phaseOffset * 12 }, { scale: 0.85 + phaseOffset * 0.2 }] };
     }
     const raw = ambientPhase.value / TAU + phaseOffset, t = raw - Math.floor(raw);
+    const e = 1 - (1 - t) * (1 - t);
     const env = t < 0.18 ? t / 0.18 : t > 0.68 ? (1 - t) / 0.32 : 1;
-    return { opacity: p * env, transform: [{ translateX: Math.sin(t * TAU) * 3.8 + t * 4.8 }, { translateY: 3 - t * 18 }, { scale: 0.72 + t * 0.4 }] };
+    return { opacity: p * env, transform: [{ translateX: Math.sin(t * TAU) * 3.8 + e * 4.8 }, { translateY: 3 - e * 18 }, { scale: 0.72 + e * 0.4 }] };
   });
 }
 
@@ -115,7 +117,9 @@ export const FighterEffectsOverlay: React.FC<FighterEffectsOverlayProps> = ({
   animate = true, stillBurst = false, intensity = 0, cheerReleaseMs,
 }) => {
   const appActive = useAppActive();
-  const isStatic = !animate || stillBurst;
+  const reducedMotion = useReducedMotion();
+  const effectiveAnimate = animate && !reducedMotion;
+  const isStatic = !effectiveAnimate || stillBurst;
   const [displayedIntensity, setDisplayedIntensity] = useState(intensity);
   if (appActive && activeReaction && displayedIntensity !== intensity) setDisplayedIntensity(intensity);
 
@@ -124,23 +128,24 @@ export const FighterEffectsOverlay: React.FC<FighterEffectsOverlayProps> = ({
   const effInt = activeReaction ? intensity : displayedIntensity;
   const showAmbient = !activeReaction;
   const isThrow = effRx === 'throw';
-  const holdMs = activeReaction === 'throw' ? Math.round(THROW.expressionHoldMs * 0.72) : activeReaction ? (FIGHTER_REACTION_HOLD_MS[activeReaction] ?? 850) : 850;
+  const defaultHoldMs = FIGHTER_REACTION_HOLD_MS.joy;
+  const holdMs = activeReaction === 'throw' ? Math.round(THROW.expressionHoldMs * 0.72) : activeReaction ? (FIGHTER_REACTION_HOLD_MS[activeReaction] ?? defaultHoldMs) : defaultHoldMs;
   const releaseMs = Math.max(0, Math.min(holdMs - HIT.snapMs * 4, cheerReleaseMs ?? CHEER.releaseMs));
 
   const { particleProgresses, ambientPhase, presences: [sleepyP, urgentP, streakP] } = useEffectsDriver({
-    animate, initialAmbientHz: mood === 'sleepy' ? SLEEPY_LOOP_HZ : 0.6,
-    ambientHz: mood === 'urgent' ? 1.55 : mood === 'sleepy' ? SLEEPY_LOOP_HZ : 0.78,
+    animate: effectiveAnimate, initialAmbientHz: mood === 'sleepy' ? AMBIENT_HZ.sleepy : AMBIENT_HZ.idle,
+    ambientHz: mood === 'urgent' ? AMBIENT_HZ.urgent : mood === 'sleepy' ? AMBIENT_HZ.sleepy : AMBIENT_HZ.active,
     presenceTargets: [showAmbient && mood === 'sleepy' ? 1 : 0, showAmbient && mood === 'urgent' ? 1 : 0, showAmbient && (mood === 'streak' || mood === 'victory') ? 1 : 0],
     fadeMs: CREATURE_FX.fighterAmbientFadeMs, activeReaction, reactionId, burstMs: holdMs,
-    burstEasing: EASE.linear, staticBurstProgress: 0.42, stillBurst, restartKey: personality,
+    burstEasing: EASE.linear, staticBurstProgress: 0.42, stillBurst: isStatic, restartKey: personality,
     particleStaggerMs: isThrow ? HIT.snapMs * 2 : OVERLAP.primaryMs,
     particleStartOffsetMs: activeReaction === 'throw' ? THROW.windMs : activeReaction === 'joy' ? releaseMs : 0,
   });
 
   const sleepyStyles = [
-    useSleepyStyle(ambientPhase, sleepyP, 0, animate),
-    useSleepyStyle(ambientPhase, sleepyP, 1 / 3, animate),
-    useSleepyStyle(ambientPhase, sleepyP, 2 / 3, animate),
+    useSleepyStyle(ambientPhase, sleepyP, 0, effectiveAnimate),
+    useSleepyStyle(ambientPhase, sleepyP, 1 / 3, effectiveAnimate),
+    useSleepyStyle(ambientPhase, sleepyP, 2 / 3, effectiveAnimate),
   ] as const;
 
   const tStatic = isThrow ? Math.round(size * 0.15) : 0;

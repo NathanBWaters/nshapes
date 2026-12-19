@@ -103,6 +103,43 @@ function stepSpring(st: SecondOrderState, target: number, dt: number, sp: Spring
   stepSecondOrderInPlace(st, target, dt, sp[0] * freqScale, sp[1], sp[2]);
 }
 
+function stepSimInPlace(
+  cur: SimState,
+  tgt: SimTargets,
+  easing: { breathHz: number; wagHz: number; swayHz: number; breathAmp: number; wagAmp: number; swayAmp: number; bounce: number; tremor: number },
+  drift: { base: number; perBreathHz: number },
+  k: { leanX: Spring; leanY: Spring; bodyTilt: Spring; headTilt: Spring; headY: Spring; leftEar: Spring; rightEar: Spring; postureStretchY: Spring },
+  springFreqScale: number,
+  stepDt: number,
+  halfDt: number
+) {
+  'worklet';
+  cur.breathHz = expApproach(cur.breathHz, tgt.rates.breathHz, easing.breathHz, stepDt);
+  cur.wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
+  cur.swayHz = expApproach(cur.swayHz, tgt.rates.swayHz, easing.swayHz, stepDt);
+  cur.breathAmpScale = expApproach(cur.breathAmpScale, tgt.rates.breathAmpScale, easing.breathAmp, stepDt);
+  cur.wagAmpScale = expApproach(cur.wagAmpScale, tgt.rates.wagAmpScale, easing.wagAmp, stepDt);
+  cur.swayAmpScale = expApproach(cur.swayAmpScale, tgt.rates.swayAmpScale, easing.swayAmp, stepDt);
+  cur.bounceBlend = expApproach(cur.bounceBlend, tgt.bounce, easing.bounce, stepDt);
+  cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
+  cur.breathPhase = advancePhase(cur.breathPhase, cur.breathHz, stepDt);
+  cur.wagPhase = advancePhase(cur.wagPhase, cur.wagHz, stepDt);
+  cur.swayPhase = advancePhase(cur.swayPhase, cur.swayHz, stepDt);
+  cur.driftPhase = advancePhase(cur.driftPhase, drift.base + drift.perBreathHz * cur.breathHz, stepDt);
+
+  const p = tgt.pose;
+  for (let sub = 0; sub < 2; sub++) {
+    stepSpring(cur.leanX, p.leanX, halfDt, k.leanX, springFreqScale);
+    stepSpring(cur.leanY, p.leanY, halfDt, k.leanY, springFreqScale);
+    stepSpring(cur.bodyTilt, p.bodyTiltDeg, halfDt, k.bodyTilt, springFreqScale);
+    stepSpring(cur.headTilt, p.headTiltDeg, halfDt, k.headTilt, springFreqScale);
+    stepSpring(cur.headY, p.headY, halfDt, k.headY, springFreqScale);
+    stepSpring(cur.leftEar, p.leftEarDeg, halfDt, k.leftEar, springFreqScale);
+    stepSpring(cur.rightEar, p.rightEarDeg, halfDt, k.rightEar, springFreqScale);
+    stepSpring(cur.postureStretchY, p.postureStretchY, halfDt, k.postureStretchY, springFreqScale);
+  }
+}
+
 function computeGroundShadowStyle(
   s: SimState, bodyTxVal: number, bodyTyVal: number, reactionScaleYVal: number, scaleXVal: number,
   size: number, hop: number, baseBreathAmp: number,
@@ -200,7 +237,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const pawBounce = useSharedValue(0), pawTx = useSharedValue(0), pawRotate = useSharedValue(0);
   const headTx = useSharedValue(0), scaleX = useSharedValue(1), bodySkewX = useSharedValue(0);
   const lidClose = useSharedValue(0), compactHeadScale = useSharedValue(1);
-  const stepAccumSec = useSharedValue(CREATURE_STEP_SEC), stepElapsedSec = useSharedValue(0);
+  const stepAccumSec = useSharedValue(CREATURE_STEP_SEC), stepElapsedSec = useSharedValue(0), simTick = useSharedValue(0);
   const reactionHitstopMs = useSharedValue<number>(hitstopHoldMs(reaction?.tier ?? reaction?.hitTier ?? hitTier ?? 0, reaction?.moveKind, 0));
 
   const channels = useMemo<ReactionChannels>(
@@ -233,8 +270,9 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
         breathAmpScale: 0, wagAmpScale: 0, swayAmpScale: 0, bounceBlend: 0, tremorBlend: 0,
         ...makePoseStates(pose),
       };
+      simTick.value = (simTick.value + 1) % 1000000;
     }
-  }, [config, mood, healthState, size, personality.breathCycleMs, personality.tailCycleMs, gaze.x, gaze.y, animate, targets, sim, resetImpulseChannels, stepAccumSec, stepElapsedSec]);
+  }, [config, mood, healthState, size, personality.breathCycleMs, personality.tailCycleMs, gaze.x, gaze.y, animate, targets, sim, simTick, resetImpulseChannels, stepAccumSec, stepElapsedSec]);
 
   const { easing, drift, poseSprings } = config;
 
@@ -259,38 +297,11 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     stepAccumSec.value = 0;
     const halfDt = stepDt * 0.5;
 
-    const stepSim = <T extends SimState>(cur: T): T => {
-      'worklet';
-      const tgt = targets.value;
-      cur.breathHz = expApproach(cur.breathHz, tgt.rates.breathHz, easing.breathHz, stepDt);
-      cur.wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
-      cur.swayHz = expApproach(cur.swayHz, tgt.rates.swayHz, easing.swayHz, stepDt);
-      cur.breathAmpScale = expApproach(cur.breathAmpScale, tgt.rates.breathAmpScale, easing.breathAmp, stepDt);
-      cur.wagAmpScale = expApproach(cur.wagAmpScale, tgt.rates.wagAmpScale, easing.wagAmp, stepDt);
-      cur.swayAmpScale = expApproach(cur.swayAmpScale, tgt.rates.swayAmpScale, easing.swayAmp, stepDt);
-      cur.bounceBlend = expApproach(cur.bounceBlend, tgt.bounce, easing.bounce, stepDt);
-      cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
-      cur.breathPhase = advancePhase(cur.breathPhase, cur.breathHz, stepDt);
-      cur.wagPhase = advancePhase(cur.wagPhase, cur.wagHz, stepDt);
-      cur.swayPhase = advancePhase(cur.swayPhase, cur.swayHz, stepDt);
-      cur.driftPhase = advancePhase(cur.driftPhase, drift.base + drift.perBreathHz * cur.breathHz, stepDt);
-
-      const p = tgt.pose, k = poseSprings;
-      for (let sub = 0; sub < 2; sub++) {
-        stepSpring(cur.leanX, p.leanX, halfDt, k.leanX, springFreqScale);
-        stepSpring(cur.leanY, p.leanY, halfDt, k.leanY, springFreqScale);
-        stepSpring(cur.bodyTilt, p.bodyTiltDeg, halfDt, k.bodyTilt, springFreqScale);
-        stepSpring(cur.headTilt, p.headTiltDeg, halfDt, k.headTilt, springFreqScale);
-        stepSpring(cur.headY, p.headY, halfDt, k.headY, springFreqScale);
-        stepSpring(cur.leftEar, p.leftEarDeg, halfDt, k.leftEar, springFreqScale);
-        stepSpring(cur.rightEar, p.rightEarDeg, halfDt, k.rightEar, springFreqScale);
-        stepSpring(cur.postureStretchY, p.postureStretchY, halfDt, k.postureStretchY, springFreqScale);
-      }
-      return cur;
-    };
-
-    if (typeof sim.modify === 'function') sim.modify(stepSim);
-    else if (sim.value) stepSim(sim.value);
+    const cur = sim.value;
+    if (cur) {
+      stepSimInPlace(cur, targets.value, easing, drift, poseSprings, springFreqScale, stepDt, halfDt);
+      simTick.value = (simTick.value + 1) % 1000000;
+    }
   }, animate, 'useCreatureMotion', motionTargetFps);
 
   const playReaction = useCallback(
@@ -441,10 +452,17 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   const { breathIntensity: baseBreathAmp, idleTiltDeg: idleTiltAmp, earSwayDeg: earAmp, tailWagDeg: tailAmp } = personality;
   const { hop, danceTiltDeg, tremorFreq, tremorAmpPx, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, pawTap, pawTapThreshold, pawTapGain } = config.look;
 
-  const groundShadowStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, false));
-  const groundPenumbraStyle = useAnimatedStyle(() => computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, true));
+  const groundShadowStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
+    return computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, false);
+  });
+  const groundPenumbraStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
+    return computeGroundShadowStyle(sim.value, bodyTx.value, bodyTy.value, reactionScaleY.value, scaleX.value, size, hop, baseBreathAmp, shadowOpacity, shadowLiftShrinkX, shadowLiftShrinkY, true);
+  });
 
   const rigRootStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
     const s = sim.value;
     const tremorX = Math.sin(s.wagPhase * tremorFreq) * tremorAmpPx * s.tremorBlend;
     const breathWave = sampleOrganicBreath(s.breathPhase, s.driftPhase) * s.breathAmpScale;
@@ -466,25 +484,38 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
   });
 
   const headStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
     const s = sim.value;
     const laggedBreath = sampleOverlappingWave(s.breathPhase, OVERLAP.headRad, 0.14) * s.breathAmpScale;
     const laggedSway = sampleOverlappingWave(s.swayPhase, OVERLAP.swayRad, 0.1) * s.swayAmpScale;
     const rot = headRotate.value + s.headTilt.y + laggedSway * 1.9;
     const hs = compactHeadScale.value;
+    const blinkSy = 1 - lidClose.value * CREATURE_ACTING.blinkHeadSquash;
+    const blinkSx = 1 / Math.max(0.85, blinkSy);
     return {
       transform: [
         { translateX: headDx + headTx.value + (rot / 14) * size * 0.018 },
         { translateY: headDy + headTy.value + s.headY.y - laggedBreath * size * 0.014 },
-        { rotate: `${rot}deg` }, { scaleX: hs }, { scaleY: hs * (1 - lidClose.value * CREATURE_ACTING.blinkHeadSquash) },
+        { rotate: `${rot}deg` }, { scaleX: hs * blinkSx }, { scaleY: hs * blinkSy },
         { translateX: -headDx }, { translateY: -headDy },
       ],
     };
   });
 
-  const leftEarStyle = useAnimatedStyle(() => pivotRotate(leftDx, leftDy, sampleOverlappingWave(sim.value.breathPhase, OVERLAP.leftAppendageRad, 0.22) * sim.value.breathAmpScale * earAmp + sim.value.leftEar.y + leftEarExtra.value));
-  const rightEarStyle = useAnimatedStyle(() => pivotRotate(rightDx, rightDy, -sampleOverlappingWave(sim.value.breathPhase, OVERLAP.rightAppendageRad, 0.22) * sim.value.breathAmpScale * earAmp + sim.value.rightEar.y + rightEarExtra.value));
-  const tailStyle = useAnimatedStyle(() => pivotRotate(tailDx, tailDy, sampleOverlappingWave(sim.value.wagPhase, OVERLAP.tailWhipRad, 0.26) * sim.value.wagAmpScale * tailAmp + tailExtra.value));
+  const leftEarStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
+    return pivotRotate(leftDx, leftDy, sampleOverlappingWave(sim.value.breathPhase, OVERLAP.leftAppendageRad, 0.22) * sim.value.breathAmpScale * earAmp + sim.value.leftEar.y + leftEarExtra.value);
+  });
+  const rightEarStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
+    return pivotRotate(rightDx, rightDy, -sampleOverlappingWave(sim.value.breathPhase, OVERLAP.rightAppendageRad, 0.22) * sim.value.breathAmpScale * earAmp + sim.value.rightEar.y + rightEarExtra.value);
+  });
+  const tailStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
+    return pivotRotate(tailDx, tailDy, sampleOverlappingWave(sim.value.wagPhase, OVERLAP.tailWhipRad, 0.26) * sim.value.wagAmpScale * tailAmp + tailExtra.value);
+  });
   const pawStyle = useAnimatedStyle(() => {
+    if (simTick.value < 0) return {};
     const s = sim.value;
     const excitement = Math.max(s.bounceBlend, Math.min(1, Math.max(0, (s.wagAmpScale - pawTapThreshold) * pawTapGain)));
     const tap = -Math.abs(Math.sin(s.wagPhase)) * size * pawTap * excitement;

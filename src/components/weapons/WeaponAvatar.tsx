@@ -11,7 +11,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Weapon, WeaponRarity } from '@/types';
 import { COLORS } from '@/utils/colors';
 import {
-  ACCESSIBLE, EASE, SPRING, SQUASH_TIER, STAYS, WEAPON_FX, exitMs, volumeScale,
+  ACCESSIBLE, EASE, SPRING, SQUASH_TIER, WEAPON_FX, exitMs, stayDelay, staySequence, stayTiming, volumeScale,
 } from '@/utils/motion';
 import { getRarityTrimPalette, RarityTrimPalette, WeaponTapStyle } from './types';
 import { getWeaponTapStyle, resolveWeaponArtId } from './weaponMeta';
@@ -160,10 +160,9 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAva
 
     if (reducedMotion) {
       reducedGlint.value = 0;
-      reducedGlint.value = withSequence(
-        STAYS.reduceMotion,
-        withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS }),
-        withDelay(WEAPON_FX.holdMs, withTiming(0, { duration: exitMs(ACCESSIBLE.fadeMs), easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion)
+      reducedGlint.value = staySequence(
+        stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui }),
+        stayDelay(WEAPON_FX.holdMs, stayTiming(0, { duration: exitMs(ACCESSIBLE.fadeMs), easing: EASE.exitSoft }))
       );
       return;
     }
@@ -180,9 +179,12 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAva
     };
 
     burstPrimary.value = 0;
-    burstPrimary.value = t(1, WEAPON_FX.burstMs, EASE.enter);
+    burstPrimary.value = withDelay(wind, t(1, WEAPON_FX.burstMs - wind, EASE.enter));
     burstSecondary.value = 0;
-    burstSecondary.value = withDelay(WEAPON_FX.particleStaggerMs, t(1, WEAPON_FX.burstMs - WEAPON_FX.particleStaggerMs, EASE.enterSoft));
+    burstSecondary.value = withDelay(
+      wind + WEAPON_FX.particleStaggerMs,
+      t(1, Math.max(strike, WEAPON_FX.burstMs - wind - WEAPON_FX.particleStaggerMs), EASE.enterSoft)
+    );
 
     switch (tapStyle) {
       case 'explosive':
@@ -192,14 +194,17 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAva
         break;
       case 'chrono':
         runSquash(SQUASH_TIER.lively.squashY, WEAPON_FX.flourishScale, SPRING.snappy);
-        rot.value = withSequence(t(-rec * 1.15, wind, EASE.anticipate), t(rec * 1.25, hold, EASE.pop), t(-rec * 0.7, hold), t(rec * 0.35, wind), withSpring(0, SPRING.snappy));
-        ty.value = withSequence(t(-hop * 0.76, strike, EASE.enter), withSpring(0, SPRING.snappy));
+        rot.value = withSequence(t(-rec * 1.15, wind, EASE.state), t(rec * 1.25, hold, EASE.pop), t(-rec * 0.7, hold), t(rec * 0.35, wind), withSpring(0, SPRING.snappy));
+        ty.value = withSequence(t(size * 0.05, wind, EASE.state), t(-hop * 0.76, strike, EASE.enter), withSpring(0, SPRING.snappy));
         break;
       case 'vitality': {
-        const beat = () => withSequence(t(WEAPON_FX.flourishScale * 1.03, hold, EASE.popSoft), t(SQUASH_TIER.ui.squashY, wind, EASE.drift), t(WEAPON_FX.flourishScale * 0.99, hold, EASE.popSoft), withSpring(1, SPRING.lively));
-        scaleX.value = beat();
-        scaleY.value = beat();
-        ty.value = withSequence(t(-hop * 0.85, strike + wind, EASE.enterSoft), withSpring(0, SPRING.lively));
+        const gath = volumeScale(SQUASH_TIER.lively.squashY);
+        const beat1 = volumeScale(WEAPON_FX.flourishScale * 1.03);
+        const dip = volumeScale(SQUASH_TIER.ui.squashY);
+        const beat2 = volumeScale(WEAPON_FX.flourishScale * 0.99);
+        scaleX.value = withSequence(t(gath.scaleX, wind, EASE.state), t(beat1.scaleX, hold, EASE.popSoft), t(dip.scaleX, wind, EASE.drift), t(beat2.scaleX, hold, EASE.popSoft), withSpring(1, SPRING.lively));
+        scaleY.value = withSequence(t(gath.scaleY, wind, EASE.state), t(beat1.scaleY, hold, EASE.popSoft), t(dip.scaleY, wind, EASE.drift), t(beat2.scaleY, hold, EASE.popSoft), withSpring(1, SPRING.lively));
+        ty.value = withSequence(t(size * 0.04, wind, EASE.state), t(-hop * 0.85, strike, EASE.enterSoft), withSpring(0, SPRING.lively));
         break;
       }
       case 'laser':
@@ -208,23 +213,30 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAva
         ty.value = withSequence(t(size * 0.04, wind), t(-hop * 0.75, strike, EASE.enter), withSpring(0, SPRING.snappy));
         rot.value = withSequence(t(-rec * 0.8, wind), t(rec, strike, EASE.enter), withSpring(0, SPRING.snappy));
         break;
-      case 'tome':
-        scaleX.value = withSequence(t(SQUASH_TIER.lively.squashY, wind, EASE.state), t(SQUASH_TIER.lively.stretchY * 1.03, strike, EASE.pop), withSpring(1, SPRING.lively));
-        scaleY.value = withSequence(t(1.07, wind, EASE.state), t(1.06, strike), withSpring(1, SPRING.lively));
-        ty.value = withSequence(t(-hop * 0.95, strike + wind * 0.5, EASE.enterSoft), withSpring(0, SPRING.settle));
+      case 'tome': {
+        const gath = volumeScale(SQUASH_TIER.lively.squashY);
+        const open = volumeScale(SQUASH_TIER.lively.stretchY);
+        scaleX.value = withSequence(t(gath.scaleX, wind, EASE.state), t(open.scaleX, strike, EASE.pop), withSpring(1, SPRING.lively));
+        scaleY.value = withSequence(t(gath.scaleY, wind, EASE.state), t(open.scaleY, strike, EASE.pop), withSpring(1, SPRING.lively));
+        ty.value = withSequence(t(size * 0.04, wind, EASE.state), t(-hop * 0.95, strike, EASE.enterSoft), withSpring(0, SPRING.settle));
         rot.value = withSequence(t(-rec * 0.45, hold, EASE.drift), t(rec * 0.45, hold, EASE.drift), withSpring(0, SPRING.settle));
         break;
+      }
       case 'coin':
         runSquash(SQUASH_TIER.lively.squashY, WEAPON_FX.flourishScale, SPRING.playful);
         ty.value = withSequence(t(size * 0.06, wind), t(-hop * 1.22, strike + hold * 0.5, EASE.enter), withSpring(0, SPRING.playful));
         rotY.value = 0;
         rotY.value = withDelay(wind, t(360, strike + hold * 1.5, EASE.enterSoft));
         break;
-      case 'connector':
-        scaleX.value = withSequence(t(SQUASH_TIER.lively.squashY, wind, EASE.state), t(SQUASH_TIER.playful.stretchY * 0.98, strike, EASE.pop), t(SQUASH_TIER.ui.squashY, hold), withSpring(1, SPRING.lively));
-        scaleY.value = withSequence(t(SQUASH_TIER.lively.squashY, wind, EASE.state), t(SQUASH_TIER.lively.squashY, strike), t(WEAPON_FX.flourishScale, hold, EASE.popSoft), withSpring(1, SPRING.lively));
+      case 'connector': {
+        const gath = volumeScale(SQUASH_TIER.lively.squashY);
+        const snap = volumeScale(SQUASH_TIER.playful.stretchY * 0.96);
+        const settlePop = volumeScale(WEAPON_FX.flourishScale * 0.96);
+        scaleX.value = withSequence(t(gath.scaleX, wind, EASE.state), t(snap.scaleX, strike, EASE.pop), t(settlePop.scaleX, hold, EASE.popSoft), withSpring(1, SPRING.lively));
+        scaleY.value = withSequence(t(gath.scaleY, wind, EASE.state), t(snap.scaleY, strike, EASE.pop), t(settlePop.scaleY, hold, EASE.popSoft), withSpring(1, SPRING.lively));
         rot.value = withSequence(t(rec * 0.85, hold, EASE.enter), t(-rec * 0.55, hold), withSpring(0, SPRING.lively));
         break;
+      }
       case 'arcane':
       default:
         runSquash(SQUASH_TIER.lively.squashY, WEAPON_FX.flourishScale, SPRING.settle, EASE.state, EASE.enterSoft);

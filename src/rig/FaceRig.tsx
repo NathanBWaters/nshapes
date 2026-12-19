@@ -794,8 +794,8 @@ function useEyeBoxStyle(
     let ty = isClosedArcEmotion ? blink * 0.25 - cheek * 0.25 : blink * 0.45 - cheek * 0.2;
     let op = hasOpaqueEyewear && v[5] < 0.15 ? 0 : 1;
     if (useCleanBlinkArc) op = blink >= 0.48 ? 0 : op;
-    else if (eyeAnimMode === 2) { const tw = 1 + Math.sin(fx * 2.0 + phase2) * 0.08; sx *= tw; sy *= tw; }
-    else if (eyeAnimMode === 3) { const p = 1 + Math.sin(fx * 2.2 + phase3) * 0.07; sx *= p; sy *= p; }
+    if (eyeAnimMode === 2) { const tw = 1 + Math.sin(fx * 2 + phase2) * 0.08; sx *= tw; sy *= tw; }
+    else if (eyeAnimMode === 3) { const p = 1 + Math.sin(fx * 2 + phase3) * 0.07; sx *= p; sy *= p; }
     else if (eyeAnimMode === 5) { sy = (0.48 + 0.52 * open) * (1 + cheek * 0.09); ty = blink * 0.42 - cheek * 0.35; }
     else if (eyeAnimMode === 6) { sx *= 1 + blink * 0.08 + cheek * 0.05; sy = 0.45 + 0.55 * open; ty = blink * 0.55 - cheek * 0.25; }
     return {
@@ -813,8 +813,8 @@ function useEyeSpinStyle(
     if (frameTick.value < 0) return { opacity: 0 };
     const f = faceBuf.value, fx = f[19];
     let rot = 0, tx = 0, ty = 0;
-    if (eyeAnimMode === 1) { rot = side * Math.sin(fx * 0.85) * 18; tx = f[6] * 0.72; ty = f[7] * 0.55; }
-    else if (eyeAnimMode === 2) rot = side < 0 ? Math.sin(fx * 1.5) * 6.5 : -Math.sin(fx * 1.5 + 0.7) * 6.5;
+    if (eyeAnimMode === 1) { rot = side * Math.sin(fx) * 18; tx = f[6] * 0.72; ty = f[7] * 0.55; }
+    else if (eyeAnimMode === 2) rot = side < 0 ? Math.sin(fx * 2) * 6.5 : -Math.sin(fx * 2 + 0.7) * 6.5;
     return { transform: [{ translateX: tx * unit + ox }, { translateY: ty * unit + oy }, { rotate: `${rot}deg` }, { translateX: -ox }, { translateY: -oy }] };
   });
 }
@@ -889,7 +889,7 @@ function useDizzyStarStyle(
 ) {
   return useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
-    const a = faceBuf.value[19] * 1.4 + phaseOffset;
+    const a = faceBuf.value[19] * 2 + phaseOffset;
     const depth = 0.5 + 0.5 * Math.sin(a);
     return {
       opacity: 0.52 + 0.48 * depth,
@@ -910,10 +910,10 @@ function useEyeSparkleStyle(
     const yc = volBuf.value[1], fx = faceBuf.value[19];
     const yawVis = yc < 0.86 ? 0 : (yc - 0.86) / 0.14;
     return {
-      opacity: (0.9 + Math.sin(fx * 2.4 + phasePulse) * 0.1) * yawVis,
+      opacity: (0.9 + Math.sin(fx * 2 + phasePulse) * 0.1) * yawVis,
       transform: [
-        { translateX: ox }, { translateY: oy }, { rotate: `${rotSign * Math.sin(fx * 1.3 + phaseRot) * 16}deg` },
-        { scale: 0.88 + Math.sin(fx * 2.4 + phasePulse) * 0.16 }, { translateX: -ox }, { translateY: -oy },
+        { translateX: ox }, { translateY: oy }, { rotate: `${rotSign * Math.sin(fx + phaseRot) * 16}deg` },
+        { scale: 0.88 + Math.sin(fx * 2 + phasePulse) * 0.16 }, { translateX: -ox }, { translateY: -oy },
       ],
     };
   });
@@ -1023,9 +1023,19 @@ const AnimatedFaceRig: React.FC<{
     if (frameTick.value < 0) return { opacity: 0 };
     const fx = faceBuf.value[19];
     let scale = 0.34, op = 0;
-    if (fx < 0.25) { const u = fx / 0.25; scale = 0.45 + 0.78 * (1 - (1 - u) * (1 - u)); op = Math.min(1, u * 3); }
-    else if (fx < 1.05) { scale = 1.02 + Math.sin((fx - 0.25) * 9.0) * 0.16; op = 1; }
-    else if (fx < 1.65) { const u = (fx - 1.05) / 0.6; scale = 1.02 - u * 0.68; op = 1 - u; }
+    if (fx < 0.25) {
+      const u = fx / 0.25;
+      scale = 0.45 + 0.69 * (1 - (1 - u) * (1 - u));
+      op = Math.min(1, u * 3);
+    } else if (fx < 1.05) {
+      scale = 1.04 + Math.cos(((fx - 0.25) / 0.8) * TWO_PI * 2) * 0.1;
+      op = 1;
+    } else if (fx < 1.65) {
+      const u = (fx - 1.05) / 0.6;
+      const e = u * u * (3 - 2 * u);
+      scale = 1.14 - e * 0.8;
+      op = 1 - e;
+    }
     const ox = (17.5 - 50) * unit, oy = (11.5 - 50) * unit;
     return { opacity: op, transform: [{ translateX: ox }, { translateY: oy }, { scale }, { translateX: -ox }, { translateY: -oy }] };
   });
@@ -1036,7 +1046,7 @@ const AnimatedFaceRig: React.FC<{
     return {
       transform: [
         { translateX: markRightOx }, { translateY: markTopOy }, { rotate: `${Math.sin(fx) * 26}deg` },
-        { scale: 0.82 + Math.sin(fx * 2.0) * 0.24 }, { translateX: -markRightOx }, { translateY: -markTopOy },
+        { scale: 0.82 + Math.sin(fx * 2) * 0.24 }, { translateX: -markRightOx }, { translateY: -markTopOy },
       ],
     };
   });
@@ -1044,9 +1054,10 @@ const AnimatedFaceRig: React.FC<{
   const healVfxStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const u = (faceBuf.value[19] / TWO_PI) % 1;
+    const e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.18 ? u / 0.18 : u > 0.72 ? (1 - u) / 0.28 : 1,
-      transform: [{ translateX: markRightOx }, { translateY: -u * 6.5 * unit + markTopOy }, { scale: 0.85 + u * 0.28 }, { translateX: -markRightOx }, { translateY: -markTopOy }],
+      transform: [{ translateX: markRightOx }, { translateY: -e * 6.5 * unit + markTopOy }, { scale: 0.85 + e * 0.28 }, { translateX: -markRightOx }, { translateY: -markTopOy }],
     };
   });
 
@@ -1059,11 +1070,12 @@ const AnimatedFaceRig: React.FC<{
   const sleepyZzzStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const u = (faceBuf.value[19] / TWO_PI) % 1;
+    const e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.2 ? u / 0.2 : u > 0.75 ? (1 - u) / 0.25 : 0.92,
       transform: [
-        { translateX: Math.sin(u * TWO_PI) * 2.2 * unit + markRightOx }, { translateY: -u * 9.5 * unit + markTopOy },
-        { scale: 0.65 + u * 0.48 }, { translateX: -markRightOx }, { translateY: -markTopOy },
+        { translateX: Math.sin(u * TWO_PI) * 2.2 * unit + markRightOx }, { translateY: -e * 9.5 * unit + markTopOy },
+        { scale: 0.65 + e * 0.48 }, { translateX: -markRightOx }, { translateY: -markTopOy },
       ],
     };
   });

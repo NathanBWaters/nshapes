@@ -3,9 +3,9 @@
  * `UnlockReveal.tsx` and standalone `WardrobeUnlockModal.tsx` (Starfall Summit & Free Play).
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperRibbon, PaperSticker, PaperTextureLayer, TheaterPedestal } from '@/components/papercraft';
@@ -16,7 +16,10 @@ import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import {
+  BTN_PRESS, EASE, MODAL_MOTION, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER,
+  reducedFadeMs, reducedStaggerDelay, stayDelay, stayTiming, volumeScale,
+} from '@/utils/motion';
 import type { CharacterName } from '@/types';
 import {
   CHARACTERS, CHARACTERS_BY_ID, SkeletalRigRenderer, describeWardrobeAsset,
@@ -25,7 +28,7 @@ import {
   type WardrobeAssetDisplay, type WardrobeAssetKey, type WardrobeLoadout,
 } from '@/rig';
 import { resolveLoadoutForRenderer } from '@/rig/wardrobeStore';
-import { DARK, INK } from '@/adventure/components/ui';
+import { DARK, INK, TactilePressable } from '@/adventure/components/ui';
 import { CosmeticThumb } from './CosmeticThumb';
 import { EyeFaceThumb, isSwatchSelected, useRigStageFeedback } from './wardrobeShared';
 
@@ -33,6 +36,62 @@ const GOLD = DARK.gold;
 const IS_TEST_ENV = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const cloneLoadout = (lo: WardrobeLoadout): WardrobeLoadout => ({ ...lo, swatches: { ...(lo.swatches ?? {}) } });
 const itemBucketKey = (item: WardrobeAssetDisplay): string => (item.kind === 'cosmetic' ? `slot:${item.slot}` : item.kind);
+
+/** Staggered GPU card reveal for unlocked wardrobe drops (follows hero pedestal & unlock chime). */
+const UnlockCardReveal: React.FC<{
+  index: number;
+  count: number;
+  reduced: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}> = React.memo(function UnlockCardReveal({ index, count, reduced, style, children }) {
+  const startFinal = IS_TEST_ENV;
+  const opacity = useSharedValue(startFinal ? 1 : 0);
+  const translateY = useSharedValue(startFinal || reduced ? 0 : 14);
+  const scaleY = useSharedValue(startFinal || reduced ? 1 : 0.94);
+
+  useEffect(() => {
+    if (IS_TEST_ENV) {
+      opacity.value = 1;
+      translateY.value = 0;
+      scaleY.value = 1;
+      return;
+    }
+    cancelAnimation(opacity);
+    cancelAnimation(translateY);
+    cancelAnimation(scaleY);
+    const delay = (reduced ? 0 : MODAL_MOTION.contentLagMs) + reducedStaggerDelay(index, count, OVERLAP.primaryMs, reduced);
+    if (reduced) {
+      opacity.value = 0;
+      translateY.value = 0;
+      scaleY.value = 1;
+      opacity.value = stayDelay(delay, stayTiming(1, { duration: reducedFadeMs(MS.move), easing: EASE.ui }));
+    } else {
+      opacity.value = 0;
+      translateY.value = 14;
+      scaleY.value = 0.94;
+      opacity.value = stayDelay(delay, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
+      translateY.value = withDelay(delay, withSpring(0, SPRING.settle));
+      scaleY.value = withDelay(delay, withSpring(1, SPRING.playful));
+    }
+    return () => {
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+      cancelAnimation(scaleY);
+    };
+  }, [index, count, reduced, opacity, translateY, scaleY]);
+
+  const animStyle = useAnimatedStyle(() => {
+    if (reduced) return { opacity: opacity.value };
+    const vol = volumeScale(scaleY.value, SQUASH_TIER.ui.conserve);
+    return {
+      opacity: opacity.value,
+      transform: [{ translateY: translateY.value }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
+    };
+  });
+
+  return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
+});
 
 export interface WardrobeUnlockViewProps {
   assetKeys: readonly WardrobeAssetKey[];
@@ -111,18 +170,23 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
         : items.length > 1 ? `Tap any item to try it on ${charDef.name}!`
           : `Tap below to equip on ${charDef.name}!`
   );
-  const stagePop = useSharedValue(1);
-  useEffect(() => () => cancelAnimation(stagePop), [stagePop]);
+  const stagePopScaleY = useSharedValue(1);
+  useEffect(() => () => cancelAnimation(stagePopScaleY), [stagePopScaleY]);
 
   const pulseStage = useCallback(() => {
     if (reduced) return;
-    cancelAnimation(stagePop);
-    stagePop.value = withSequence(
-      withTiming(1.07, { duration: MS.feedback, easing: EASE.popSoft }),
+    cancelAnimation(stagePopScaleY);
+    stagePopScaleY.value = withSequence(
+      withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
       withSpring(1, SPRING.playful)
     );
-  }, [reduced, stagePop]);
-  const stagePopStyle = useAnimatedStyle(() => ({ transform: [{ scale: stagePop.value }] }));
+  }, [reduced, stagePopScaleY]);
+  const stagePopStyle = useAnimatedStyle(() => {
+    if (reduced) return { transform: [{ scaleX: 1 }, { scaleY: 1 }] };
+    const vol = volumeScale(stagePopScaleY.value, SQUASH_TIER.ui.conserve);
+    return { transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
 
   const isItemEquipped = useCallback((item: WardrobeAssetDisplay): boolean => {
     if (item.kind === 'cosmetic' && item.slot) return loadout[item.slot] === item.id;
@@ -272,14 +336,14 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           </View>
           {items.length > 1 && !isPureSameSlotChoice && (
             <View style={st.equipAllRow}>
-              <TouchableOpacity testID="wardrobe-unlock-equip-all" onPress={handleEquipAll} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`} style={{ alignSelf: 'flex-start' }}>
+              <TactilePressable testID="wardrobe-unlock-equip-all" onPress={handleEquipAll} accessibilityRole="button" accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`} style={{ alignSelf: 'flex-start' }}>
                 <PaperRibbon tone={allEquipped ? 'teal' : 'gold'} notches="right" size="sm">
                   <View style={st.equipAllInner}>
                     <CraftIcon name={allEquipped ? 'check-badge' : 'jester'} size={15} />
                     <Text style={[st.equipAllLabel, allEquipped && { color: '#FFFFFF' }]}>{allEquipped ? 'All Equipped ✓' : 'Equip All'}</Text>
                   </View>
                 </PaperRibbon>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
           )}
         </View>
@@ -319,7 +383,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
       )}
 
       <View style={[st.grid, useThreeCol && st.gridThreeCol]} testID="wardrobe-unlock-grid">
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const worn = isItemEquipped(item);
           const isPairItem = duplicateBuckets.has(itemBucketKey(item));
           const activeSwatchId = item.kind === 'cosmetic' && item.slot ? loadout.swatches?.[item.slot] ?? null : null;
@@ -330,10 +394,11 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           const cardCatLabel = isPairItem && !isPureSameSlotChoice ? `${compactCat} · PICK 1` : rawCat;
 
           return (
-            <View key={item.key} style={[st.itemCard, PAPER_SHADOW.lg, useThreeCol && st.itemCardThreeCol, items.length === 1 && st.itemCardSingle, worn && st.itemCardWorn]}>
+            <UnlockCardReveal key={item.key} index={idx} count={items.length} reduced={reduced} style={[st.itemCard, PAPER_SHADOW.lg, useThreeCol && st.itemCardThreeCol, items.length === 1 && st.itemCardSingle, worn && st.itemCardWorn]}>
               <PaperTextureLayer tone="navy" opacity={0.46} borderRadius={13} />
-              <TouchableOpacity
-                testID={`wardrobe-unlock-card-${item.id}`} onPress={() => handleToggleItem(item)} activeOpacity={0.85}
+              <TactilePressable
+                testID={`wardrobe-unlock-card-${item.id}`} onPress={() => handleToggleItem(item)}
+                translateY={BTN_PRESS.smallTranslateY}
                 accessibilityRole="button" accessibilityState={{ selected: worn }}
                 accessibilityLabel={`${item.name}, ${item.categoryLabel}${worn ? ', equipped' : ', tap to equip'}`} style={st.itemCardBody}
               >
@@ -362,21 +427,24 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
                 <Text style={[st.itemName, useThreeCol && { fontSize: 12.2 }]} numberOfLines={2}>{item.name}</Text>
                 <Text style={[st.itemTagline, useThreeCol && st.itemTaglineThreeCol]} numberOfLines={useThreeCol ? 3 : 2}>{item.tagline}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
 
               {worn && item.cosmetic && item.slot && swatchOptions.length > 1 && (
                 <View style={st.swatchRow} testID={`wardrobe-unlock-swatches-${item.id}`}>
                   {swatchOptions.map((opt) => (
-                    <TouchableOpacity
+                    <TactilePressable
                       key={opt.key} testID={`wardrobe-unlock-swatch-${item.id}-${opt.key}`}
+                      translateY={BTN_PRESS.smallTranslateY}
                       onPress={() => handlePickSwatch(item.slot!, opt.value, opt.name)} accessibilityRole="button"
                       accessibilityLabel={`${item.name} ${opt.name} colorway`}
                       style={[st.swatchDot, { backgroundColor: opt.colors.primary }, isSwatchSelected(opt, activeSwatchId) && st.swatchDotActive]}
-                    />
+                    >
+                      <View />
+                    </TactilePressable>
                   ))}
                 </View>
               )}
-            </View>
+            </UnlockCardReveal>
           );
         })}
       </View>

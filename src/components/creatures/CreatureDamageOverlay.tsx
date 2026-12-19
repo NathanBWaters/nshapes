@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Circle, Ellipse, G, Line, Path, Rect } from 'react-native-svg';
 import { STROKE, StarBurst } from '@/components/illustration/primitives';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import { CreatureHealthState } from '@/utils/creatureAnimations';
-import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
+import { ACCESSIBLE, EASE, HIT, MS, SPRING, SQUASH_TIER, exitMs, reducedFadeMs, stayTiming, volumeScale } from '@/utils/motion';
 import { advancePhase } from '@/utils/proceduralMotion';
 import { SvgOverlayLayer } from './motionHelpers';
 
@@ -62,26 +62,30 @@ export const CreatureDamageOverlay: React.FC<{
     if (healthState !== 'pristine') {
       setDisplayState(healthState);
       setMountDamage(true);
-      damagePresence.value = shouldFade ? withTiming(1, { duration: motionEnabled ? MS.feedback : reducedMs(MS.feedback), easing: EASE.ui, ...STAYS }) : 1;
+      damagePresence.value = shouldFade
+        ? stayTiming(1, { duration: motionEnabled ? MS.feedback : reducedFadeMs(MS.feedback), easing: EASE.ui })
+        : 1;
       if (motionEnabled && nextSev > prevSev) { badgePop.value = 0.88; badgePop.value = withSpring(1, SPRING.playful); }
       else badgePop.value = 1;
     } else {
       badgePop.value = 1;
       if (shouldFade && prevSev > 0) {
-        const outDur = motionEnabled ? exitMs(MS.quick) : reducedMs(MS.quick);
-        damagePresence.value = withTiming(0, { duration: outDur, easing: EASE.exitSoft, ...STAYS });
-        dmgTimerRef.current = setTimeout(() => { dmgTimerRef.current = null; setMountDamage(false); setDisplayState('pristine'); }, outDur);
+        const outDur = motionEnabled ? exitMs(MS.quick) : reducedFadeMs(MS.quick);
+        damagePresence.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+        dmgTimerRef.current = setTimeout(() => { dmgTimerRef.current = null; setMountDamage(false); setDisplayState('pristine'); }, outDur + HIT.snapMs);
       } else { damagePresence.value = 0; setMountDamage(false); setDisplayState('pristine'); }
     }
 
     if (healthState === 'knocked_out') {
       setMountKO(true);
-      koPresence.value = shouldFade ? withTiming(1, { duration: motionEnabled ? MS.quick : ACCESSIBLE.fadeMs, easing: EASE.enter, ...STAYS }) : 1;
+      koPresence.value = shouldFade
+        ? stayTiming(1, { duration: motionEnabled ? MS.quick : ACCESSIBLE.fadeMs, easing: EASE.enter })
+        : 1;
     } else if (prevSev === 4 || mountKO) {
       if (shouldFade) {
         const koOutDur = motionEnabled ? exitMs(MS.panel) : ACCESSIBLE.fadeMs;
-        koPresence.value = withTiming(0, { duration: koOutDur, easing: EASE.exitSoft, ...STAYS });
-        koTimerRef.current = setTimeout(() => { koTimerRef.current = null; setMountKO(false); }, koOutDur);
+        koPresence.value = stayTiming(0, { duration: koOutDur, easing: EASE.exitSoft });
+        koTimerRef.current = setTimeout(() => { koTimerRef.current = null; setMountKO(false); }, koOutDur + HIT.snapMs);
       } else { koPresence.value = 0; setMountKO(false); }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,7 +100,10 @@ export const CreatureDamageOverlay: React.FC<{
   }, [badgePop, damagePresence, koPresence]);
 
   const damageFadeStyle = useAnimatedStyle(() => ({ opacity: damagePresence.value }));
-  const badgePopStyle = useAnimatedStyle(() => ({ opacity: damagePresence.value, transform: [{ scale: badgePop.value }] }));
+  const badgePopStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(badgePop.value, SQUASH_TIER.ui.conserve);
+    return { opacity: damagePresence.value, transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   const dizzyStarsStyle = useAnimatedStyle(() => ({
     opacity: koPresence.value,
     transform: [

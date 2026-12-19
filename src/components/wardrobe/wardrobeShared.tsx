@@ -8,7 +8,7 @@ import {
   type DimensionValue, type StyleProp, type ViewStyle,
 } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withSequence,
   withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { Circle, Path, Polygon, Rect, Svg } from 'react-native-svg';
@@ -20,7 +20,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { PAPER } from '@/utils/colors';
 import {
-  BTN_PRESS, EASE, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER, STAYS, reducedMs, volumeScale,
+  BTN_PRESS, EASE, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER,
+  reducedFadeMs, stayDelay, staySequence, stayTiming, volumeScale,
 } from '@/utils/motion';
 import {
   SkeletalRigRenderer,
@@ -154,10 +155,10 @@ const StyleStorePeelStickerCard: React.FC<StyleStoreStickerCardProps> = React.me
     useEffect(() => {
       cancelShared(peelY, peelScaleY, peelRot, equipFade);
       if (reducedMotion) {
-        const dur = reducedMs(MS.feedback);
-        equipFade.value = withSequence(
-          withTiming(0.76, { duration: dur, easing: EASE.ui, ...STAYS }),
-          withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS })
+        const dur = reducedFadeMs(MS.feedback);
+        equipFade.value = staySequence(
+          stayTiming(0.76, { duration: dur, easing: EASE.ui }),
+          stayTiming(1, { duration: dur, easing: EASE.ui })
         );
         return;
       }
@@ -174,13 +175,15 @@ const StyleStorePeelStickerCard: React.FC<StyleStoreStickerCardProps> = React.me
 
     const handlePressIn = useCallback(() => {
       cancelAnimation(pressed);
-      pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
+      pressed.value = reducedMotion
+        ? stayTiming(1, { duration: reducedFadeMs(BTN_PRESS.pressInMs), easing: EASE.ui })
+        : withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
     }, [pressed, reducedMotion]);
 
     const handlePressOut = useCallback(() => {
       cancelAnimation(pressed);
       pressed.value = reducedMotion
-        ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
+        ? stayTiming(0, { duration: reducedFadeMs(BTN_PRESS.pressInMs), easing: EASE.ui })
         : withSpring(0, SPRING.snappy);
     }, [pressed, reducedMotion]);
 
@@ -216,12 +219,16 @@ const StyleStorePeelStickerCard: React.FC<StyleStoreStickerCardProps> = React.me
 
 export const StyleStoreStickerCard: React.FC<StyleStoreStickerCardProps> = React.memo(
   function StyleStoreStickerCard({ animatePeel = false, ...rest }) {
+    const reducedMotion = useReducedMotion();
     if (rest.selected && animatePeel) return <StyleStorePeelStickerCard {...rest} />;
     return (
       <Pressable
         testID={rest.testID} onPress={rest.onPress} accessibilityRole="button"
         accessibilityState={{ selected: rest.selected }} accessibilityLabel={rest.accessibilityLabel}
-        style={({ pressed }) => [rest.style, pressed && wardrobeSt.itemCardPressed]}
+        style={({ pressed }) => [
+          rest.style,
+          pressed && (reducedMotion ? wardrobeSt.itemCardPressedReduced : wardrobeSt.itemCardPressed),
+        ]}
       >
         {rest.children}
       </Pressable>
@@ -233,13 +240,17 @@ export const EquippedBadgePop: React.FC<{ style?: StyleProp<ViewStyle>; children
   function EquippedBadgePop({ style, children }) {
     const reducedMotion = useReducedMotion();
     const scale = useSharedValue(reducedMotion ? 1 : 0.45);
-    const opacity = useSharedValue(reducedMotion ? 1 : 0);
+    const opacity = useSharedValue(0);
 
     useEffect(() => {
       cancelShared(scale, opacity);
-      if (reducedMotion) { scale.value = 1; opacity.value = 1; return; }
-      scale.value = withDelay(OVERLAP.primaryMs, withSpring(1, SPRING.playful));
-      opacity.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      if (reducedMotion) {
+        scale.value = 1;
+        opacity.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+        return () => cancelShared(scale, opacity);
+      }
+      scale.value = stayDelay(OVERLAP.primaryMs, withSpring(1, SPRING.playful));
+      opacity.value = stayDelay(OVERLAP.primaryMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
       return () => cancelShared(scale, opacity);
     }, [reducedMotion, scale, opacity]);
 
@@ -293,7 +304,8 @@ export const StoreGridTile: React.FC<StoreGridTileProps> = React.memo(function S
 export const wardrobeSt = StyleSheet.create({
   itemCard: { position: 'relative', paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center', gap: 5, overflow: 'visible' },
   itemCardCompact: { height: 108, paddingTop: 8, paddingBottom: 11, paddingHorizontal: 5, justifyContent: 'space-between', gap: 2 },
-  itemCardPressed: { transform: [{ translateY: 1.5 }, { scale: 0.96 }] },
+  itemCardPressed: { transform: [{ translateY: BTN_PRESS.smallTranslateY }, { scale: BTN_PRESS.scale }] },
+  itemCardPressedReduced: { opacity: BTN_PRESS.reducedOpacity },
   itemLabelBlock: { width: '100%', alignItems: 'center', gap: 1.5 },
   itemName: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: INK, textAlign: 'center', width: '100%' },
   itemNameCompact: { fontSize: 9.4, lineHeight: 11.5, letterSpacing: -0.25 },

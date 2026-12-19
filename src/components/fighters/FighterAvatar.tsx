@@ -12,7 +12,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
 import {
   ACCESSIBLE, BLINK, CHEER, CREATURE_ACTING, CREATURE_FX, EASE, HIT, HitTier, MASS_CLASS,
-  MODAL_MOTION, MS, OVERLAP, SCALE, SPRING, STAYS, SpringSpec, THROW, cheerIntensity, hitstopHoldMs,
+  MODAL_MOTION, MS, OVERLAP, SCALE, SPRING, SpringSpec, THROW, cheerIntensity, hitstopHoldMs,
+  stayDelay, stayTiming,
 } from '@/utils/motion';
 import { FIGHTER_MOOD_MOTION, FIGHTER_REACTION_HOLD_MS, FighterAmbientMood, FighterReactionEvent, getFighterHealthState } from '@/utils/fighterAnimations';
 import { RIG_REACTION_HOLD_MS } from '@/rig/emotions';
@@ -152,18 +153,19 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         ch.bodyTy.value = withSequence(withTiming(size * 0.045, wind), withDelay(hold, withTiming(-lift, rise)), withTiming(0, { duration: CHEER.fallMs, easing: EASE.impact }));
         ch.bodyRotate.value = withSequence(withTiming(2, wind), withDelay(hold, withTiming(-(4 + 4 * i), rise)), withSpring(0, SPRING.lively));
         ch.headTy.value = pulseSpring(-size * 0.03, { duration: CHEER.followMs, easing: EASE.enter }, 0, SPRING.lively, followDelay);
-        ch.leftEarExtra.value = withSequence(withTiming(6, wind), withDelay(hold, withTiming(-(14 + 6 * i), rise)), withSpring(0, SPRING.playful));
-        ch.rightEarExtra.value = withSequence(withTiming(-6, wind), withDelay(hold, withTiming(14 + 6 * i, rise)), withSpring(0, SPRING.playful));
+        ch.leftEarExtra.value = withSequence(withTiming(6, wind), withDelay(hold, withTiming(-(15 + 6 * i), rise)), withSpring(0, SPRING.playful));
+        ch.rightEarExtra.value = withDelay(OVERLAP.primaryMs, withSequence(withTiming(-4, wind), withDelay(hold, withTiming(12 + 5 * i, rise)), withSpring(0, SPRING.playful)));
         ch.pawBounce.value = withSequence(withTiming(size * 0.02, wind), withDelay(hold, withTiming(-size * 0.07, rise)), withSpring(0, SPRING.lively));
         ch.tailExtra.value = pulseSpring(16, { duration: CHEER.followMs, easing: EASE.enter }, 0, SPRING.playful, followDelay);
         break;
       }
       case 'dizzy_joy':
+        ch.bodyRotate.value = 0;
         ch.reactionScaleY.value = withSequence(withTiming(0.79, { duration: CREATURE_FX.pokeStepMs, easing: EASE.enter }), withTiming(1.21, { duration: MS.quick, easing: EASE.enter }), withTiming(0.9, { duration: CHEER.riseMs, easing: EASE.impact }), withSpring(1, SPRING.playful));
         ch.bodyTy.value = twoStepSpring(size * 0.055, { duration: CREATURE_FX.pokeStepMs, easing: EASE.enter }, -jumpPx * 1.32, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.enter }, 0, SPRING.playful);
-        ch.bodyRotate.value = withSequence(withTiming(-15, { duration: CREATURE_FX.pokeStepMs, easing: EASE.ui }), withTiming(368, { duration: CREATURE_FX.spinMs, easing: EASE.enter }), withTiming(8, { duration: 1 }), withSpring(0, SPRING.lively));
-        ch.leftEarExtra.value = pulseSpring(-22, { duration: MS.quick, easing: EASE.ui }, 0, SPRING.loose);
-        ch.rightEarExtra.value = pulseSpring(22, { duration: MS.quick, easing: EASE.ui }, 0, SPRING.loose);
+        ch.bodyRotate.value = twoStepSpring(-15, { duration: CREATURE_FX.pokeStepMs, easing: EASE.state }, 368, { duration: CREATURE_FX.spinMs, easing: EASE.enter }, 360, SPRING.lively);
+        ch.leftEarExtra.value = pulseSpring(-24, { duration: MS.quick, easing: EASE.ui }, 0, SPRING.loose);
+        ch.rightEarExtra.value = pulseSpring(18, { duration: MS.quick, easing: EASE.ui }, 0, SPRING.loose, OVERLAP.primaryMs);
         break;
       case 'pain': {
         const tier: HitTier = ctx.hitTier ?? 0, hold = hitstopHoldMs(tier, ctx.moveKind, ctx.chain);
@@ -176,33 +178,38 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         ch.bodyRotate.value = strike(HIT.fighterPainRotateDeg * rot, 0, SPRING.lively);
         ch.headRotate.value = strike(HIT.fighterPainHeadRotateDeg * rot, 0, SPRING.lively, HIT.snapMs);
         ch.leftEarExtra.value = strike(HIT.fighterPainEarDeg, 0, SPRING.loose);
-        ch.rightEarExtra.value = strike(-HIT.fighterPainEarDeg, 0, SPRING.loose);
+        ch.rightEarExtra.value = strike(-Math.round(HIT.fighterPainEarDeg * 0.82), 0, SPRING.loose, OVERLAP.primaryMs);
         break;
       }
       case 'relief':
-        ch.reactionScaleY.value = withSequence(withTiming(0.87, { duration: CREATURE_FX.reliefDipMs, easing: EASE.enter }), withTiming(1.09, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.drift }), withTiming(0.96, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.drift }), withSpring(1, SPRING.settle));
-        ch.bodyTy.value = twoStepSpring(size * 0.025, { duration: CREATURE_FX.reliefDipMs, easing: EASE.enter }, -size * 0.04, { duration: CREATURE_FX.fidgetBreathMs, easing: EASE.drift }, 0, SPRING.settle);
-        ch.headRotate.value = twoStepSpring(-4, { duration: CREATURE_FX.reliefDipMs, easing: EASE.ui }, 11.5, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.ui }, 0, SPRING.settle, 0, CREATURE_FX.reliefHoldMs);
+        ch.reactionScaleY.value = withSequence(withTiming(0.87, { duration: CREATURE_FX.reliefDipMs, easing: EASE.enter }), withTiming(1.09, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.drift }), withTiming(0.94, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.drift }), withDelay(CREATURE_FX.reliefHoldMs, withSpring(1, SPRING.settle)));
+        ch.bodyTy.value = twoStepSpring(size * 0.025, { duration: CREATURE_FX.reliefDipMs, easing: EASE.enter }, -size * 0.04, { duration: CREATURE_FX.fidgetBreathMs, easing: EASE.drift }, 0, SPRING.settle, 0, CREATURE_FX.reliefHoldMs);
+        ch.headRotate.value = twoStepSpring(-4, { duration: CREATURE_FX.reliefDipMs, easing: EASE.ui }, 11.5, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.ui }, 0, SPRING.settle, OVERLAP.primaryMs, CREATURE_FX.reliefHoldMs);
+        ch.leftEarExtra.value = pulseSpring(12, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.ui }, 0, SPRING.loose, OVERLAP.primaryMs, CREATURE_FX.reliefHoldMs);
+        ch.rightEarExtra.value = pulseSpring(-9, { duration: CREATURE_FX.reliefInhaleMs, easing: EASE.ui }, 0, SPRING.loose, OVERLAP.secondaryMs, CREATURE_FX.reliefHoldMs);
         break;
       case 'heal': {
         const dip = { duration: CREATURE_FX.reliefDipMs, easing: EASE.enter }, rise = { duration: CREATURE_FX.healRiseMs, easing: EASE.enterSoft };
-        ch.bodyTy.value = twoStepSpring(size * 0.02, dip, -jumpPx * 0.78, rise, 0, SPRING.settle);
-        ch.reactionScaleY.value = twoStepSpring(0.95, dip, 1.09, rise, 1, SPRING.settle);
-        ch.tailExtra.value = twoStepSpring(14, { duration: MS.quick, easing: EASE.ui }, -14, { duration: CREATURE_FX.powerupRiseMs, easing: EASE.ui }, 0, SPRING.loose);
+        ch.bodyTy.value = twoStepSpring(size * 0.02, dip, -jumpPx * 0.78, rise, 0, SPRING.settle, 0, MS.quick);
+        ch.reactionScaleY.value = twoStepSpring(0.95, dip, 1.09, rise, 1, SPRING.settle, 0, MS.quick);
+        ch.headRotate.value = pulseSpring(6 * rot, rise, 0, SPRING.lively, OVERLAP.primaryMs, MS.quick);
+        ch.tailExtra.value = twoStepSpring(14, { duration: MS.quick, easing: EASE.ui }, -14, { duration: CREATURE_FX.powerupRiseMs, easing: EASE.ui }, 0, SPRING.loose, OVERLAP.primaryMs);
         break;
       }
       case 'powerup': {
-        const wind = { duration: CREATURE_FX.powerupWindMs, easing: EASE.ui }, rise = { duration: CREATURE_FX.powerupRiseMs, easing: EASE.enter };
-        ch.reactionScaleY.value = withSequence(withTiming(0.84, wind), withTiming(1.2, rise), withTiming(0.94, { duration: MS.feedback, easing: EASE.ui }), withSpring(1, SPRING.lively));
-        ch.bodyTy.value = twoStepSpring(size * 0.04, wind, -jumpPx * 0.92, rise, 0, SPRING.lively);
-        ch.leftEarExtra.value = twoStepSpring(8, wind, -16, { duration: MS.quick, easing: EASE.enter }, 0, SPRING.loose);
-        ch.rightEarExtra.value = twoStepSpring(-8, wind, 16, { duration: MS.quick, easing: EASE.enter }, 0, SPRING.loose);
+        const wind = { duration: CREATURE_FX.powerupWindMs, easing: EASE.state }, rise = { duration: CREATURE_FX.powerupRiseMs, easing: EASE.enter };
+        const hold = Math.max(MS.feedback, ctx.cheerReleaseMs ?? CHEER.releaseMs);
+        ch.reactionScaleY.value = withSequence(withTiming(0.84, wind), withTiming(1.2, rise), withDelay(hold, withSequence(withTiming(0.92, { duration: CHEER.fallMs, easing: EASE.impact }), withSpring(1, SPRING.lively))));
+        ch.bodyTy.value = withSequence(withTiming(size * 0.04, wind), withTiming(-jumpPx * 0.92, rise), withDelay(hold, withSequence(withTiming(size * 0.02, { duration: CHEER.fallMs, easing: EASE.impact }), withSpring(0, SPRING.lively))));
+        ch.leftEarExtra.value = twoStepSpring(9, wind, -18, { duration: MS.quick, easing: EASE.enter }, 0, SPRING.loose, 0, hold);
+        ch.rightEarExtra.value = twoStepSpring(-7, wind, 14, { duration: MS.quick, easing: EASE.enter }, 0, SPRING.loose, OVERLAP.primaryMs, hold);
         break;
       }
       case 'hint':
-        ch.reactionScaleY.value = twoStepSpring(0.95, { duration: CREATURE_FX.tauntDipMs, easing: EASE.ui }, 1.06, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.ui }, 1, SPRING.lively);
+        ch.reactionScaleY.value = twoStepSpring(0.95, { duration: CREATURE_FX.tauntDipMs, easing: EASE.state }, 1.06, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.pop }, 1, SPRING.lively, 0, CREATURE_FX.hintHoldMs);
         ch.headRotate.value = twoStepSpring(-4, { duration: CREATURE_FX.tauntDipMs, easing: EASE.ui }, 14.5, { duration: CHEER.riseMs, easing: EASE.pop }, 0, SPRING.settle, 0, CREATURE_FX.hintHoldMs);
         ch.leftEarExtra.value = pulseSpring(-20, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.pop }, 0, SPRING.loose, 0, CREATURE_FX.hintHoldMs);
+        ch.rightEarExtra.value = pulseSpring(14, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.pop }, 0, SPRING.loose, OVERLAP.primaryMs, CREATURE_FX.hintHoldMs);
         break;
       case 'pet':
         ch.reactionScaleY.value = twoStepSpring(0.84, { duration: CREATURE_FX.tauntStepMs, easing: EASE.enter }, 1.09, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.enter }, 1, SPRING.playful);
@@ -211,13 +218,13 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         break;
       case 'parry':
       case 'perfect_parry': {
-        const isPerf = type === 'perfect_parry', wind = { duration: 18, easing: EASE.enter }, surge = { duration: 96, easing: EASE.enter };
-        ch.bodyTx.value = twoStepSpring(-size * 0.04, wind, size * (isPerf ? 0.18 : 0.14), surge, 0, SPRING.snappy, 0, 32);
+        const isPerf = type === 'perfect_parry', wind = { duration: HIT.snapMs, easing: EASE.enter }, surge = { duration: CREATURE_FX.fidgetStepMs, easing: EASE.enter };
+        ch.bodyTx.value = twoStepSpring(-size * 0.04, wind, size * (isPerf ? 0.18 : 0.14), surge, 0, SPRING.snappy, 0, OVERLAP.primaryMs);
         ch.bodyTy.value = twoStepSpring(size * 0.03, wind, -jumpPx * (isPerf ? 0.72 : 0.45), surge, 0, SPRING.snappy);
         ch.reactionScaleY.value = twoStepSpring(0.88, wind, isPerf ? 1.18 : 1.12, surge, 1, SPRING.snappy);
         ch.bodyRotate.value = twoStepSpring(-5 * rot, wind, 11 * rot, surge, 0, SPRING.snappy);
-        ch.leftEarExtra.value = pulseSpring(-16, surge, 0, SPRING.snappy);
-        ch.rightEarExtra.value = pulseSpring(16, surge, 0, SPRING.snappy);
+        ch.leftEarExtra.value = pulseSpring(-18, surge, 0, SPRING.snappy);
+        ch.rightEarExtra.value = pulseSpring(13, surge, 0, SPRING.snappy, OVERLAP.primaryMs);
         break;
       }
       case 'block': {
@@ -232,8 +239,8 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
         const step = { duration: CREATURE_FX.tauntStepMs, easing: EASE.ui };
         ch.reactionScaleY.value = twoStepSpring(0.9, step, 1.04, step, 1, SPRING.lively);
         ch.headRotate.value = twoStepSpring(-10, step, 8, step, 0, SPRING.lively);
-        ch.leftEarExtra.value = pulseSpring(14, step, 0, SPRING.loose);
-        ch.rightEarExtra.value = pulseSpring(-14, step, 0, SPRING.loose);
+        ch.leftEarExtra.value = pulseSpring(16, step, 0, SPRING.loose);
+        ch.rightEarExtra.value = pulseSpring(-11, step, 0, SPRING.loose, OVERLAP.primaryMs);
         break;
       }
       case 'confident':
@@ -242,8 +249,8 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
       case 'entrance':
         ch.reactionScaleY.value = twoStepSpring(0.89, { duration: CREATURE_FX.tauntDipMs, easing: EASE.enter }, 1.13, { duration: MS.feedback, easing: EASE.enter }, 1, SPRING.lively);
         ch.bodyTy.value = twoStepSpring(size * 0.025, { duration: CREATURE_FX.tauntDipMs, easing: EASE.enter }, -jumpPx * 0.68, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.enter }, 0, SPRING.lively);
-        ch.leftEarExtra.value = pulseSpring(-15, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.ui }, 0, SPRING.loose);
-        ch.rightEarExtra.value = pulseSpring(15, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.ui }, 0, SPRING.loose);
+        ch.leftEarExtra.value = pulseSpring(-17, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.ui }, 0, SPRING.loose);
+        ch.rightEarExtra.value = pulseSpring(12, { duration: CREATURE_FX.tauntRiseMs, easing: EASE.ui }, 0, SPRING.loose, OVERLAP.primaryMs);
         break;
     }
   },
@@ -292,7 +299,9 @@ function renderFighterRig(
           eyeStyle={o.eyeStyle ?? meta.resolvedWardrobe?.eyeStyle} gazeOffset={o.gazeOffset} size={meta.size}
           emotion={o.emotion} mood={meta.mood} healthState={meta.healthState} reaction={o.reaction} streak={meta.streak}
           emote={o.emote} emotePlayId={o.emotePlayId} animate={o.animate} paused={o.paused} lightweight={o.lightweight}
-          quiet={o.quiet} closeup={meta.closeup} silhouette={meta.silhouette} showShadow={false} testID="fighter-skeletal-rig"
+          quiet={o.quiet} closeup={meta.closeup} silhouette={meta.silhouette}
+          showShadow={!o.lightweight && !meta.silhouette && meta.closeup === 'full'}
+          shadowTestID="fighter-ground-shadow" testID="fighter-skeletal-rig"
         />
       ) : (
         <FallbackFighterRig size={meta.size} headStyle={o.headStyle} icon={meta.characterIcon} />
@@ -331,8 +340,6 @@ const StaticFighterAvatar: React.FC<FighterAvatarProps> = memo(function StaticFi
 
 const SKELETAL_TAP_STREAK_WINDOW_MS = 2400;
 const SKELETAL_TAP_STREAK_THRESHOLD = 5;
-const SKELETAL_GROUND_SHADOW_STYLE = { opacity: 0.19 } as const;
-const SKELETAL_GROUND_PENUMBRA_STYLE = { opacity: 0.15 } as const;
 const CENTRE_GAZE: Point2D = { x: 0, y: 0 };
 
 /**
@@ -419,14 +426,14 @@ function useFramedFighterChrome(meta: ReturnType<typeof useResolvedFighter>, red
     const still = reducedMotion || quiet;
     if (hasHighlight) {
       setHighlightKind(meta.isCriticalFrame ? 'critical' : 'streak');
-      frameOpacity.value = withTiming(1, { duration: still ? ACCESSIBLE.fadeMs : MS.quick, easing: still ? EASE.ui : EASE.state, ...STAYS });
+      frameOpacity.value = stayTiming(1, { duration: still ? ACCESSIBLE.fadeMs : MS.quick, easing: still ? EASE.ui : EASE.state });
       frameScale.value = still ? 1 : pulseSpring(1.03, { duration: MS.feedback, easing: EASE.popSoft }, 1, SPRING.snappy);
     } else {
       const exitDur = still ? ACCESSIBLE.fadeMs : MODAL_MOTION.exitMs, delay = still ? 0 : OVERLAP.primaryMs;
-      const fadeOut = withTiming(0, { duration: exitDur, easing: EASE.exitSoft, ...STAYS });
-      frameOpacity.value = delay > 0 ? withDelay(delay, fadeOut) : fadeOut;
+      const fadeOut = stayTiming(0, { duration: exitDur, easing: EASE.exitSoft });
+      frameOpacity.value = delay > 0 ? stayDelay(delay, fadeOut) : fadeOut;
       frameScale.value = 1;
-      frameTimerRef.current = setTimeout(() => { frameTimerRef.current = null; setHighlightKind(null); }, delay + exitDur + 16);
+      frameTimerRef.current = setTimeout(() => { frameTimerRef.current = null; setHighlightKind(null); }, delay + exitDur + HIT.snapMs);
     }
     return () => { if (frameTimerRef.current) { clearTimeout(frameTimerRef.current); frameTimerRef.current = null; } };
   }, [hasHighlight, meta.isCriticalFrame, reducedMotion, quiet, frameOpacity, frameScale]);
@@ -452,10 +459,10 @@ function useFramedFighterChrome(meta: ReturnType<typeof useResolvedFighter>, red
       if (!wasShown) {
         if (still) {
           badgeScale.value = 1; badgeTy.value = 0; badgeOpacity.value = 0;
-          badgeOpacity.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+          badgeOpacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
         } else {
           badgeOpacity.value = 0; badgeScale.value = 0.62; badgeTy.value = 5;
-          badgeOpacity.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }));
+          badgeOpacity.value = stayDelay(OVERLAP.primaryMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
           badgeScale.value = withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MODAL_MOTION.enterMs, easing: EASE.popSoft }));
           badgeTy.value = withDelay(OVERLAP.primaryMs, withTiming(0, { duration: MODAL_MOTION.enterMs, easing: EASE.enter }));
         }
@@ -464,12 +471,12 @@ function useFramedFighterChrome(meta: ReturnType<typeof useResolvedFighter>, red
       }
     } else if (wasShown) {
       const exitDur = still ? ACCESSIBLE.fadeMs : MODAL_MOTION.exitMs;
-      badgeOpacity.value = withTiming(0, { duration: exitDur, easing: EASE.exitSoft, ...STAYS });
+      badgeOpacity.value = stayTiming(0, { duration: exitDur, easing: EASE.exitSoft });
       if (!still) {
         badgeScale.value = withTiming(0.72, { duration: exitDur, easing: EASE.exitSoft });
         badgeTy.value = withTiming(3, { duration: exitDur, easing: EASE.exitSoft });
       }
-      badgeTimerRef.current = setTimeout(() => { badgeTimerRef.current = null; setBadgeMounted(false); }, exitDur + 16);
+      badgeTimerRef.current = setTimeout(() => { badgeTimerRef.current = null; setBadgeMounted(false); }, exitDur + HIT.snapMs);
     }
     return () => { if (badgeTimerRef.current) { clearTimeout(badgeTimerRef.current); badgeTimerRef.current = null; } };
   }, [showBadge, meta.streak, reducedMotion, quiet, badgeOpacity, badgeScale, badgeTy]);
@@ -530,9 +537,6 @@ const SkeletalFighterAvatar: React.FC<FighterAvatarProps> = memo(function Skelet
       interactive={interactive} onPress={skel.handlePress} paperCutout={meta.resolvedPaperCutout}
       showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={meta.silhouette} animatedCutout={animate}
       rigRootStyle={SKELETAL_EMPTY_ROOT_STYLE}
-      shadow={lightweight || meta.silhouette || meta.closeup === 'face' ? undefined : {
-        testID: 'fighter-ground-shadow', minWidth: 14, minHeight: 4, style: SKELETAL_GROUND_SHADOW_STYLE, penumbraStyle: SKELETAL_GROUND_PENUMBRA_STYLE,
-      }}
       rig={renderFighterRig(meta, {
         eyeStyle, gazeOffset: gazeOffset ?? skel.gaze, emotion: explicitRigEmotion, reaction: rigReaction,
         emote, emotePlayId, animate, paused, lightweight, quiet, damageAnimate: shouldAnimate,

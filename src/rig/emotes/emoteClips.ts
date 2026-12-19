@@ -36,7 +36,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0.06, 0.06, 0.05),
         face: { blink: 0, gazeX: 0.12, gazeY: 0, pupilScale: 1.14, browLTy: -1.2, browLRot: -4, browRTy: -1.2, browRRot: 4, mouthOpen: 0.68, mouthWidth: 1.18, cheekLift: 1.25, eyewearPeek: 0 },
       }),
-      kf(0.09, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'clap', pinFootL: false, pinFootR: false }, {
+      kf(0.09, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'clap', pinFootL: false, pinFootR: false }, {
         hips: pose(0.5, -1.1, 3.8, 0.99, 1.01), torso: rot(5), head: rot(-4.8),
         armBack: pose(-0.7, -0.6, 74, 1, 1.06), forearmBack: { rot: 92, scaleX: 1, scaleY: 1.05 }, armFront: pose(0.2, 0.2, -12, 1, 1), forearmFront: { rot: 10, scaleX: 1, scaleY: 1 },
         legBack: pose(-0.6, 0.2, 5), legFront: pose(0.8, 0.1, -7), tail: pose(0.1, 0.5, 18), prop: rot(4),
@@ -49,22 +49,22 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0.2, 0.22, -0.09),
         face: { blink: 0, gazeX: 0.22, gazeY: -0.08, pupilScale: 1.18, browLTy: -1.5, browLRot: -5, browRTy: -1.8, browRRot: 6, mouthOpen: 0.86, mouthWidth: 1.24, cheekLift: 1.44 },
       }),
-      kf(0.34, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'clap', pinFootL: false, pinFootR: false }, {
+      kf(0.34, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'clap', pinFootL: false, pinFootR: false }, {
         hips: pose(0.4, -1.2, 2, 0.99, 1.01), torso: rot(2.8), head: rot(-3.4),
         armBack: pose(-0.5, -0.3, 56, 1, 1.04), forearmBack: { rot: 46, scaleX: 1, scaleY: 1.03 }, armFront: pose(0.2, 0.2, -12, 1, 1), forearmFront: { rot: 10, scaleX: 1, scaleY: 1 },
         legBack: pose(-0.6, 0.1, 4), legFront: pose(0.6, 0.1, -4), tail: pose(0, 0.3, 6), prop: rot(3),
       }, { volumetric: vol(0.08, 0.1, 0.02), face: { mouthOpen: 0.78, mouthWidth: 1.2, cheekLift: 1.38 } }),
-      kf(0.47, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true, vfx: { kind: 'dust_puff', side: 0 } }, {
+      kf(0.47, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true, vfx: { kind: 'dust_puff', side: 0 } }, {
         hips: pose(0, 0.95, -2.2, 1.06, 0.94), torso: rot(-2.8), head: rot(2.6),
         armBack: pose(-0.2, 0.2, 12, 1, 1), forearmBack: { rot: -10, scaleX: 1, scaleY: 1 }, armFront: pose(0.2, 0.2, -18, 1, 1), forearmFront: { rot: 4, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: pose(0, 0.2, 8), prop: rot(0),
       }, { volumetric: vol(-0.08, -0.08, 0.05), face: { mouthOpen: 0.68, mouthWidth: 1.18, cheekLift: 1.3 } }),
-      kf(0.52, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.52, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.3, -0.5, -3, 1, 1), torso: rot(-3.8), head: rot(3.6),
         armBack: pose(-0.2, 0.2, 10, 1, 1), forearmBack: { rot: -10, scaleX: 1, scaleY: 1 }, armFront: pose(0.8, -1.1, -96, 1, 1.06), forearmFront: { rot: -112, scaleX: 1, scaleY: 1.04 },
         legBack: pose(-0.4, 0.1, 4), legFront: pose(0.4, 0.1, -3), tail: pose(0, 0.4, 16), prop: rot(-2),
       }, { volumetric: vol(-0.11, -0.12, 0), face: { mouthOpen: 0.74, mouthWidth: 1.2, cheekLift: 1.34 } }),
-      kf(0.57, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.57, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.5, -1.2, -3.8, 0.99, 1.01), torso: rot(-5), head: rot(4.8),
         armBack: pose(-0.2, 0.2, 10, 1, 1), forearmBack: { rot: -10, scaleX: 1, scaleY: 1 }, armFront: pose(0.85, -1.3, -108, 1, 1.07), forearmFront: { rot: -126, scaleX: 1, scaleY: 1.05 },
         legBack: pose(-0.8, 0.1, 7), legFront: pose(0.6, 0.2, -5), tail: pose(0, 0.3, 12), prop: rot(-3),
@@ -77,12 +77,12 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.2, -0.22, -0.09),
         face: { blink: 0, gazeX: -0.22, gazeY: -0.08, pupilScale: 1.18, browLTy: -1.8, browLRot: -6, browRTy: -1.5, browRRot: 5, mouthOpen: 0.86, mouthWidth: 1.24, cheekLift: 1.44 },
       }),
-      kf(0.73, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.73, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.8, -2.1, -4, 0.97, 1.03), torso: rot(-5.4), head: rot(5.6),
         armBack: pose(-0.2, 0.2, 10, 1, 1), forearmBack: { rot: -10, scaleX: 1, scaleY: 1 }, armFront: pose(0.85, -1.3, -104, 1, 1.07), forearmFront: { rot: -118, scaleX: 1, scaleY: 1.05 },
         legBack: pose(-1.1, 0.2, 9), legFront: pose(0.9, 0.3, -7), tail: pose(0, 0.5, 20), prop: rot(-4),
       }, { volumetric: vol(-0.15, -0.17, -0.04), face: { mouthOpen: 0.82, mouthWidth: 1.22, cheekLift: 1.4 } }),
-      kf(0.79, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: false, pinFootR: false }, {
+      kf(0.79, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.4, -1, -2, 0.99, 1.01), torso: rot(-2.6), head: rot(3.4),
         armBack: pose(-0.2, 0.2, 12, 1, 1), forearmBack: { rot: -8, scaleX: 1, scaleY: 1 }, armFront: pose(0.2, 0.1, -18, 1, 1.01), forearmFront: { rot: 4, scaleX: 1, scaleY: 1.01 },
         legBack: pose(-0.6, 0.1, 4), legFront: pose(0.6, 0.1, -4), tail: pose(0, 0.5, 18), prop: rot(-3),
@@ -92,7 +92,7 @@ export const EMOTES: readonly EmoteDef[] = [
         armBack: pose(-0.2, 0.15, 20, 1, 1), forearmBack: { rot: -14, scaleX: 1, scaleY: 1 }, armFront: pose(0.2, 0.15, -14, 1, 1), forearmFront: { rot: 12, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: pose(0, 0.3, -10), prop: rot(0),
       }, { volumetric: vol(0.04, 0.05, -0.02), face: { mouthOpen: 0.74, mouthWidth: 1.19, cheekLift: 1.32 } }),
-      kf(1, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true, vfx: { kind: 'dust_puff', side: 0 } }, {
+      kf(1, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true, vfx: { kind: 'dust_puff', side: 0 } }, {
         hips: pose(0, 0.9, 2, 1.06, 0.94), torso: rot(2.4), head: rot(-2.4),
         armBack: pose(-0.2, 0.2, 14, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0.2, 0.2, -10, 1, 1), forearmFront: { rot: 8, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: { ty: 0.4, rot: 14 }, prop: rot(0),
@@ -163,37 +163,37 @@ export const EMOTES: readonly EmoteDef[] = [
         armBack: pose(-0.4, 0.1, 24, 1, 1.02), forearmBack: { rot: -24, scaleX: 1, scaleY: 1 }, armFront: pose(0.4, 0.1, -20, 1, 1.02), forearmFront: { rot: 22, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(14),
       }, { volumetric: vol(-0.22, -0.26, 0.12), face: { blink: 0, mouthOpen: 0.56, mouthWidth: 1.16, cheekLift: 1.25 } }),
-      kf(0.19, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.19, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(0.4, -0.9, 2.8, 0.94, 1.07), torso: rot(3.2), head: rot(-2.4),
         armBack: pose(-0.8, -0.5, 80, 1, 1.1), forearmBack: { rot: 102, scaleX: 1, scaleY: 1.06 }, armFront: pose(0.7, -0.2, -64, 1, 1.06), forearmFront: { rot: -92, scaleX: 1, scaleY: 1.04 },
         legBack: pose(-0.6, -0.6, 8), legFront: pose(0.8, -0.8, -10), tail: rot(-6),
       }, { volumetric: vol(0.26, 0.26, -0.04), face: { mouthOpen: 0.72, mouthWidth: 1.2, cheekLift: 1.38 } }),
-      kf(0.25, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.25, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(1, -5.1, 5, 0.94, 1.06), torso: rot(5), head: rot(-3.6),
         armBack: pose(-0.9, -1, 86, 1, 1.1), forearmBack: { rot: 104, scaleX: 1, scaleY: 1.06 }, armFront: pose(0.85, -0.8, -88, 1, 1.08), forearmFront: { rot: -108, scaleX: 1, scaleY: 1.06 },
         legBack: pose(-2, 0.4, 18), legFront: pose(2.2, 1, -16), tail: rot(-16),
       }, { volumetric: vol(0.78, 0.78, -0.06), face: { mouthOpen: 0.82, mouthWidth: 1.22, cheekLift: 1.45 } }),
-      kf(0.32, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.32, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(0.5, -9, 4.8, 0.94, 1.06), torso: rot(4.6), head: rot(-3.2),
         armBack: pose(-0.75, -0.7, 82, 1, 1.06), forearmBack: { rot: 98, scaleX: 1, scaleY: 1.05 }, armFront: pose(0.9, -1.3, -104, 1, 1.08), forearmFront: { rot: -124, scaleX: 1, scaleY: 1.06 },
         legBack: pose(-2.6, 0.4, 20), legFront: pose(2.6, 1.2, -16), tail: rot(-18),
       }, { volumetric: vol(1.38, 1.38, -0.05), face: { mouthOpen: 0.85, mouthWidth: 1.22, cheekLift: 1.48 } }),
-      kf(0.4, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false, vfx: { kind: 'sparkle_burst', side: 0 } }, {
+      kf(0.4, { easing: 'gravityUp', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false, vfx: { kind: 'sparkle_burst', side: 0 } }, {
         hips: pose(0, -10.6, -6.2, 0.94, 1.06), torso: rot(-5.8), head: rot(4.8),
         armBack: pose(-0.75, -0.7, 80, 1, 1.06), forearmBack: { rot: 94, scaleX: 1, scaleY: 1.05 }, armFront: pose(0.95, -1.4, -108, 1, 1.09), forearmFront: { rot: -128, scaleX: 1, scaleY: 1.07 },
         legBack: pose(-2.2, -0.2, 18), legFront: pose(2.4, -0.2, -20), tail: rot(0),
       }, { volumetric: vol(2.04, 2.04, -0.04), face: { mouthOpen: 0.88, mouthWidth: 1.24, cheekLift: 1.5 } }),
-      kf(0.48, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.48, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.6, -8.6, -4.2, 0.95, 1.05), torso: rot(-4.2), head: rot(3.4),
         armBack: pose(-0.95, -1.3, 102, 1, 1.08), forearmBack: { rot: 122, scaleX: 1, scaleY: 1.06 }, armFront: pose(0.75, -0.7, -82, 1, 1.06), forearmFront: { rot: -98, scaleX: 1, scaleY: 1.05 },
         legBack: pose(-2.4, 0.4, 18), legFront: pose(2.2, 0.6, -16), tail: rot(14),
       }, { volumetric: vol(2.88, 2.88, 0), face: { mouthOpen: 0.84, mouthWidth: 1.22, cheekLift: 1.44 } }),
-      kf(0.55, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.55, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.8, -4.2, -3.4, 0.96, 1.04), torso: rot(-3.4), head: rot(2.6),
         armBack: pose(-0.8, -0.6, 78, 1, 1.06), forearmBack: { rot: 94, scaleX: 1, scaleY: 1.04 }, armFront: pose(0.7, -0.4, -66, 1, 1.05), forearmFront: { rot: -84, scaleX: 1, scaleY: 1.04 },
         legBack: pose(-1.4, 0.2, 12), legFront: pose(1, 0.2, -10), tail: rot(16),
       }, { volumetric: vol(3.44, 3.44, 0.04), face: { mouthOpen: 0.8, mouthWidth: 1.2, cheekLift: 1.4 } }),
-      kf(0.6, { easing: 'linear', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
+      kf(0.6, { easing: 'gravityDown', emotion: 'ecstatic_joy', pawL: 'wave', pawR: 'wave', pinFootL: false, pinFootR: false }, {
         hips: pose(-0.4, -1.4, -2.4, 0.99, 1.01), torso: rot(-2.6), head: rot(2.4),
         armBack: pose(-0.5, -0.2, 48, 1, 1.03), forearmBack: { rot: 46, scaleX: 1, scaleY: 1.02 }, armFront: pose(0.6, -0.3, -60, 1, 1.04), forearmFront: { rot: -74, scaleX: 1, scaleY: 1.03 },
         legBack: pose(-0.6, 0.1, 5), legFront: pose(0.4, 0.1, -4), tail: rot(18),
@@ -282,10 +282,10 @@ export const EMOTES: readonly EmoteDef[] = [
         legBack: ZERO_LEG, legFront: ZERO_LEG,
       }, { volumetric: vol(0, 0, 0), face: { blink: 0, gazeX: 0, gazeY: 0 } }),
       kf(0.18, { easing: 'easeInOut', emotion: 'confident', pawL: 'fist', pawR: 'fist', pinFootL: true, pinFootR: true }, {
-        hips: pose(0, 0.5, 0, 1.09, 0.91), torso: rot(0), head: rot(0),
-        armBack: pose(-0.4, 0.2, 36, 1, 1), forearmBack: { rot: -14, scaleX: 1, scaleY: 1 }, armFront: pose(0.4, 0.2, -36, 1, 1), forearmFront: { rot: 14, scaleX: 1, scaleY: 1 },
+        hips: pose(-0.4, 0.5, -1.8, 1.09, 0.91), torso: rot(-1.8), head: rot(2.2),
+        armBack: pose(-0.4, 0.2, 42, 1, 1), forearmBack: { rot: -16, scaleX: 1, scaleY: 1 }, armFront: pose(0.4, 0.2, -30, 1, 1), forearmFront: { rot: 12, scaleX: 1, scaleY: 1 },
         legBack: pose(-0.6, 0, 0), legFront: pose(0.6, 0, 0),
-      }, { volumetric: vol(0, 0, 0.1), face: { browLTy: -0.6, browRTy: -0.6 } }),
+      }, { volumetric: vol(-0.04, -0.05, 0.1), face: { browLTy: -0.6, browRTy: -0.8 } }),
       kf(0.36, { easing: 'easeOut', emotion: 'victory_proud', pawL: 'fist', pawR: 'fist', pinFootL: true, pinFootR: true, vfx: { kind: 'sparkle_burst', side: 0 } }, {
         hips: pose(-1.4, -1.2, -4.5, 0.95, 1.06), torso: rot(-4.5), head: rot(5.5),
         armBack: pose(-0.8, -1, 74, 1, 1.1), forearmBack: { rot: 148, scaleX: 1, scaleY: 1.08 }, armFront: pose(0.8, -1, -68, 1, 1.1), forearmFront: { rot: -144, scaleX: 1, scaleY: 1.08 },
@@ -332,7 +332,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.24, -0.26, -0.1),
         face: { blink: 0, gazeX: -0.32, gazeY: -0.14, pupilScale: 0.72, browLTy: -1.8, browRTy: -1.4, mouthOpen: 0.72 },
       }),
-      kf(0.23, { easing: 'linear', emotion: 'mistake_oops', pawL: 'wave', pawR: 'wave', pinFootL: true, pinFootR: true }, {
+      kf(0.23, { easing: 'gravityDown', emotion: 'mistake_oops', pawL: 'wave', pawR: 'wave', pinFootL: true, pinFootR: true }, {
         hips: pose(1.2, 1.4, 6.4, 1.09, 0.9), torso: rot(6.8), head: rot(-8.2),
         armBack: pose(-0.8, -0.5, 86, 1, 1.06), forearmBack: { rot: 102, scaleX: 1, scaleY: 1.04 }, armFront: pose(0.9, -1.1, -94, 1, 1.06), forearmFront: { rot: -112, scaleX: 1, scaleY: 1.05 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(16),
@@ -348,7 +348,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0.18, 0.2, -0.06),
         face: { blink: 0, gazeX: 0.28, gazeY: -0.1, pupilScale: 0.75, mouthOpen: 0.64 },
       }),
-      kf(0.38, { easing: 'linear', emotion: 'mistake_oops', pawL: 'wave', pawR: 'wave', pinFootL: true, pinFootR: true }, {
+      kf(0.38, { easing: 'gravityDown', emotion: 'mistake_oops', pawL: 'wave', pawR: 'wave', pinFootL: true, pinFootR: true }, {
         hips: pose(0.4, -0.8, 0.4, 1.01, 0.99), torso: rot(0.4), head: rot(-0.4),
         armBack: pose(-0.6, -0.35, 68, 1, 1.05), forearmBack: { rot: 78, scaleX: 1, scaleY: 1.04 }, armFront: pose(0.75, -0.65, -80, 1, 1.06), forearmFront: { rot: -92, scaleX: 1, scaleY: 1.04 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(8),
@@ -364,7 +364,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.16, -0.18, -0.02),
         face: { blink: 0.25, gazeX: -0.22, gazeY: -0.06, pupilScale: 0.82, mouthOpen: 0.36 },
       }),
-      kf(0.485, { easing: 'linear', emotion: 'mistake_oops', pawL: 'wave', pawR: 'clap', pinFootL: true, pinFootR: true }, {
+      kf(0.485, { easing: 'easeInOut', emotion: 'mistake_oops', pawL: 'wave', pawR: 'clap', pinFootL: true, pinFootR: true }, {
         hips: pose(-0.55, 0.15, -3.5, 1.02, 0.98), torso: rot(-3.7), head: rot(4.4),
         armBack: pose(-0.45, -0.2, 42, 1, 1.03), forearmBack: { rot: 28, scaleX: 1, scaleY: 1.02 }, armFront: pose(0.2, 0.2, -20, 1, 1.01), forearmFront: { rot: 18, scaleX: 1, scaleY: 1.01 },
         legBack: ZERO_LEG, legFront: pose(0.6, 0.1, -3), tail: rot(9),
@@ -372,7 +372,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.09, -0.11, 0.05),
         face: { blink: 0.72, gazeX: -0.08, gazeY: -0.02, pupilScale: 0.92, mouthOpen: 0.08 },
       }),
-      kf(0.51, { easing: 'linear', emotion: 'phew_relief', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true }, {
+      kf(0.51, { easing: 'easeOut', emotion: 'phew_relief', pawL: 'clap', pawR: 'clap', pinFootL: true, pinFootR: true }, {
         hips: pose(-0.35, 0.5, -2.2, 1.04, 0.96), torso: rot(-2.4), head: rot(3.5),
         armBack: pose(-0.25, 0.1, 26, 1, 1.01), forearmBack: { rot: 8, scaleX: 1, scaleY: 1.01 }, armFront: pose(0.2, 0.2, -22, 1, 1.01), forearmFront: { rot: 18, scaleX: 1, scaleY: 1.01 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(8),
@@ -477,7 +477,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.14, -0.16, 0.12),
         face: { blink: 0, gazeX: -0.14, browLTy: -1.2, mouthOpen: 0.16, mouthWidth: 1.13, cheekLift: 1.1 },
       }),
-      kf(0.472, { easing: 'linear', emotion: 'confident', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
+      kf(0.472, { easing: 'easeOut', emotion: 'confident', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
         hips: pose(-0.2, 0.4, -0.4, 1.03, 0.97), torso: rot(-0.4), head: rot(0.6),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0.1, 0, -16, 1, 1), forearmFront: { rot: -6, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(16),
@@ -485,7 +485,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0, 0, 0.03),
         face: { blink: 1, gazeX: 0, browLTy: -0.8, browRTy: -0.8, mouthOpen: 0.04, mouthWidth: 1.12, cheekLift: 1.12 },
       }),
-      kf(0.495, { easing: 'linear', emotion: 'confident', pawL: 'rest', pawR: 'wave', pinFootL: true, pinFootR: true }, {
+      kf(0.495, { easing: 'easeInOut', emotion: 'confident', pawL: 'rest', pawR: 'wave', pinFootL: true, pinFootR: true }, {
         hips: pose(0.2, 0.1, 1.2, 1.01, 0.99), torso: rot(1.4), head: rot(-2),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0.5, -0.4, -56, 1, 1.04), forearmFront: { rot: -58, scaleX: 1, scaleY: 1.02 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(18),
@@ -493,7 +493,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0.05, 0.05, 0),
         face: { blink: 1, gazeX: 0.05, browLTy: -0.8, browRTy: -0.8, mouthOpen: 0.04, mouthWidth: 1.14, cheekLift: 1.2 },
       }),
-      kf(0.52, { easing: 'linear', emotion: 'silly_blep', pawL: 'rest', pawR: 'wave', pinFootL: true, pinFootR: true }, {
+      kf(0.52, { easing: 'easeOut', emotion: 'silly_blep', pawL: 'rest', pawR: 'wave', pinFootL: true, pinFootR: true }, {
         hips: pose(0.5, -0.2, 2.6, 0.99, 1.01), torso: rot(3), head: rot(-4.2),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0.7, -0.9, -86, 1, 1.06), forearmFront: { rot: -96, scaleX: 1, scaleY: 1.04 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(20),
@@ -517,7 +517,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(0.06, 0.08, 0.08),
         face: { blink: 0, gazeX: 0.06, mouthOpen: 0.2, mouthWidth: 1.14, cheekLift: 1.25 },
       }),
-      kf(0.815, { easing: 'linear', emotion: 'silly_blep', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
+      kf(0.815, { easing: 'easeOut', emotion: 'silly_blep', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
         hips: pose(0, -0.5, -0.6, 0.98, 1.02), torso: rot(-0.8), head: rot(1.6),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0, 0, -10, 1, 1), forearmFront: { rot: 6, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(-14),
@@ -525,7 +525,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.02, -0.04, 0),
         face: { blink: 0, gazeX: -0.02, mouthOpen: 0.14, mouthWidth: 1.14, cheekLift: 1.15 },
       }),
-      kf(0.84, { easing: 'linear', emotion: 'silly_blep', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
+      kf(0.84, { easing: 'easeInOut', emotion: 'silly_blep', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
         hips: pose(-0.2, -0.55, -1.4, 0.98, 1.02), torso: rot(-1.6), head: rot(2.8),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0, 0, -10, 1, 1), forearmFront: { rot: 6, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(-15),
@@ -533,7 +533,7 @@ export const EMOTES: readonly EmoteDef[] = [
         volumetric: vol(-0.06, -0.08, 0),
         face: { blink: 1, gazeX: -0.06, browLTy: -0.8, browRTy: -0.8, mouthOpen: 0.04, mouthWidth: 1.12, cheekLift: 1.06 },
       }),
-      kf(0.865, { easing: 'linear', emotion: 'confident', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
+      kf(0.865, { easing: 'easeInOut', emotion: 'confident', pawL: 'rest', pawR: 'rest', pinFootL: true, pinFootR: true }, {
         hips: pose(-0.35, -0.5, -2, 0.99, 1.01), torso: rot(-2.2), head: rot(3.6),
         armBack: pose(0, 0, 10, 1, 1), forearmBack: { rot: -6, scaleX: 1, scaleY: 1 }, armFront: pose(0, 0, -10, 1, 1), forearmFront: { rot: 6, scaleX: 1, scaleY: 1 },
         legBack: ZERO_LEG, legFront: ZERO_LEG, tail: rot(-16),

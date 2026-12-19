@@ -138,7 +138,7 @@ export const CORGI: CharacterAppearanceDef = {
   defaultEyeStyle: 'star_eyes',
   cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 1720, breathIntensity: 0.044, tailCycleMs: 560,
+    breathCycleMs: 1720, breathIntensity: 0.038, tailCycleMs: 560,
     tailWagDeg: 20, earSwayDeg: 10, idleTiltDeg: 2.6,
   },
   personality: {

@@ -14,8 +14,8 @@ import {
   type EnemyAmbientMood, type EnemyHealthState, type EnemyReactionType, getEnemyAttackTimings,
 } from '@/utils/enemyAnimations';
 import {
-  CREATURE_FX, EASE, ENEMY_ATTACK, ENEMY_REGEN, HIT, type HitKind, type HitTier, IDLE_LOOP,
-  MASS_CLASS, MS, type MassClass, SPRING, SQUASH_TIER, type SpringSpec, seedFromKey,
+  ACCESSIBLE, CREATURE_FX, EASE, ENEMY_ATTACK, ENEMY_REGEN, HIT, type HitKind, type HitTier, IDLE_LOOP,
+  MASS_CLASS, MS, type MassClass, SPRING, SQUASH_TIER, type SpringSpec, reducedFadeMs, seedFromKey, stayTiming,
 } from '@/utils/motion';
 import { AlienCodeMotionLayer } from './AlienCodeMotionLayer';
 import { getAlienPoseAssets, getAlienVisualProfile, prefetchAlienEnemyAssets, toAlienSlug } from './alienEnemyRegistry';
@@ -46,7 +46,11 @@ export interface AlienStandeeRigProps {
   lastHitDamage?: number | null; hitReactionNonce?: number; isFollowUpHit?: boolean;
   hitTier?: HitTier; hitKind?: HitKind; massClass?: MassClass; tier?: number; isBoss?: boolean;
   animate?: boolean; lightweight?: boolean; quiet?: boolean; silhouette?: boolean;
-  externalClockSec?: SharedValue<number>; onPoseChange?: (pose: AlienPoseKey) => void; testID?: string;
+  externalClockSec?: SharedValue<number>;
+  externalBodyTx?: SharedValue<number>;
+  externalBodyTy?: SharedValue<number>;
+  externalSquashY?: SharedValue<number>;
+  onPoseChange?: (pose: AlienPoseKey) => void; testID?: string;
 }
 
 export type AlienPoseFallbackKind = 'distinct' | 'idle_fallback' | 'tier_duplicate' | 'heavy_for_defeated';
@@ -318,6 +322,7 @@ interface LiveStandeeProps {
   reactionKey: number; lastHitDamage: number | null; hitReactionNonce: number; isFollowUpHit: boolean;
   hitTier?: HitTier; hitKind: HitKind; massClass: MassClass; animate: boolean;
   lightweight: boolean; quiet: boolean; silhouette: boolean; externalClockSec?: SharedValue<number>;
+  externalBodyTx?: SharedValue<number>; externalBodyTy?: SharedValue<number>; externalSquashY?: SharedValue<number>;
   onPoseChange?: (pose: AlienPoseKey) => void; testID?: string;
 }
 
@@ -325,7 +330,8 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
   const {
     slug, enemyName, size, variant, assets, profile, layers, isDefeated, mood, activeReaction,
     reactionKey, lastHitDamage, hitReactionNonce, isFollowUpHit, hitTier, hitKind, massClass,
-    animate, lightweight, quiet, silhouette, externalClockSec, onPoseChange, testID,
+    animate, lightweight, quiet, silhouette, externalClockSec, externalBodyTx, externalBodyTy, externalSquashY,
+    onPoseChange, testID,
   } = p;
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -342,8 +348,11 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
 
   const seedPhase = useMemo(() => (seedFromKey(slug) % 628) / 100, [slug]);
   const localClockSec = useSharedValue(seedPhase);
-  const bodyTx = useSharedValue(0), bodyTy = useSharedValue(0), bodyRotate = useSharedValue(0);
-  const squashY = useSharedValue(1), defeatSlump = useSharedValue(isDefeated && variant === 'full' ? 1 : 0);
+  const localBodyTx = useSharedValue(0), localBodyTy = useSharedValue(0), bodyRotate = useSharedValue(0);
+  const localSquashY = useSharedValue(1), defeatSlump = useSharedValue(isDefeated && variant === 'full' ? 1 : 0);
+  const bodyTx = externalBodyTx ?? localBodyTx;
+  const bodyTy = externalBodyTy ?? localBodyTy;
+  const squashY = externalSquashY ?? localSquashY;
   const ownsClock = externalClockSec === undefined;
   const clockSec = externalClockSec ?? localClockSec;
 
@@ -361,14 +370,15 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
       activeHitTierRef.current = null;
       setActiveHitPose(null);
       if (variant === 'full') {
-        if (!shouldMoveBody || was) defeatSlump.value = 1;
+        if (was) defeatSlump.value = 1;
+        else if (!shouldMoveBody) defeatSlump.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
         else { defeatSlump.value = 0; defeatSlump.value = withDelay(HIT.holdMs, withSpring(1, massClass === 'boss' ? SPRING.boss : SPRING.playful)); }
       }
     } else if (was) {
       cancelAnimation(defeatSlump);
-      defeatSlump.value = withTiming(0, { duration: MS.quick, easing: EASE.ui });
+      defeatSlump.value = stayTiming(0, { duration: reducedMotion ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
     }
-  }, [isDefeated, variant, shouldMoveBody, massClass, defeatSlump]);
+  }, [isDefeated, variant, shouldMoveBody, reducedMotion, massClass, defeatSlump]);
 
   const hitTriggerSig =
     hitReactionNonce > 0
@@ -454,7 +464,7 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
         break;
       case 'rage_spin':
         bodyRotate.value = 0;
-        bodyRotate.value = twoStepSpring(16, { duration: CREATURE_FX.pokeStepMs, easing: EASE.anticipate }, -374, { duration: CREATURE_FX.spinMs, easing: EASE.enter }, -360, isBoss ? SPRING.boss : SPRING.playful);
+        bodyRotate.value = twoStepSpring(16, { duration: CREATURE_FX.pokeStepMs, easing: EASE.state }, -374, { duration: CREATURE_FX.spinMs, easing: EASE.enter }, -360, isBoss ? SPRING.boss : SPRING.playful);
         bodyTy.value = withSequence(withTiming(-jumpPx * 0.9, { duration: MS.move, easing: EASE.enter }), withSpring(0, isBoss ? SPRING.boss : SPRING.playful));
         break;
       case 'regen': {
@@ -467,7 +477,7 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
       }
       case 'entrance': {
         const dropMs = Math.round(CREATURE_FX.entranceDropMs * tm);
-        bodyTy.value = twoStepSpring(-jumpPx * 0.85, { duration: 0 }, size * 0.04, { duration: dropMs, easing: EASE.impact }, 0, settle);
+        bodyTy.value = twoStepSpring(-jumpPx * 0.85, { duration: HIT.snapMs, easing: EASE.enter }, size * 0.04, { duration: dropMs, easing: EASE.impact }, 0, settle);
         squashY.value = twoStepSpring(1.12, { duration: Math.round(dropMs * 0.65), easing: EASE.ui }, 0.84, { duration: Math.max(32, Math.round(dropMs * 0.35)), easing: EASE.impact }, 1, settle);
         break;
       }
@@ -511,9 +521,10 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
     const ty = displayOffsetY + (closeupZoom > 1 ? size * 0.08 : 0) + bodyTy.value + hoverY + slump * size * 0.068;
     return {
       transform: [
-        { translateX: bodyTx.value + slump * size * 0.03 }, { translateY: ty + footAnchorY },
+        { translateX: bodyTx.value + slump * size * 0.03 }, { translateY: ty },
         { rotate: `${bodyRotate.value + sway + slump * (11.5 + koTiltExtra)}deg` },
-        { scaleX: (1 / sy) * (1 + slump * 0.04) * baseScale }, { scaleY: sy * baseScale }, { translateY: -footAnchorY },
+        { translateY: footAnchorY },
+        { scaleX: (1 / sy) * baseScale }, { scaleY: sy * baseScale }, { translateY: -footAnchorY },
       ],
     };
   });
@@ -535,7 +546,7 @@ export const AlienStandeeRig: React.FC<AlienStandeeRigProps> = memo(function Ali
   activeReaction = null, reactionKey = 0, lastHitDamage = null, hitReactionNonce = 0,
   isFollowUpHit = false, hitTier, hitKind = 'throw', massClass = 'standard', tier = 1,
   isBoss = false, animate = true, lightweight = false, quiet = false, silhouette = false,
-  externalClockSec, onPoseChange, testID,
+  externalClockSec, externalBodyTx, externalBodyTy, externalSquashY, onPoseChange, testID,
 }) {
   const slug = toAlienSlug(slugProp ?? enemyName);
   const assets = assetsOverride !== undefined ? assetsOverride : getAlienPoseAssets(slug);
@@ -564,7 +575,9 @@ export const AlienStandeeRig: React.FC<AlienStandeeRigProps> = memo(function Ali
       layers={layers} isDefeated={isDefeated} mood={mood} activeReaction={activeReaction} reactionKey={reactionKey}
       lastHitDamage={lastHitDamage} hitReactionNonce={hitReactionNonce} isFollowUpHit={isFollowUpHit}
       hitTier={hitTier} hitKind={hitKind} massClass={massClass} animate={animate} lightweight={lightweight}
-      quiet={quiet} silhouette={silhouette} externalClockSec={externalClockSec} onPoseChange={onPoseChange} testID={testID}
+      quiet={quiet} silhouette={silhouette} externalClockSec={externalClockSec}
+      externalBodyTx={externalBodyTx} externalBodyTy={externalBodyTy} externalSquashY={externalSquashY}
+      onPoseChange={onPoseChange} testID={testID}
     />
   );
 });

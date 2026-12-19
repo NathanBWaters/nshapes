@@ -100,11 +100,11 @@ export const PLUMP_PIG_RIG: CharacterAppearanceDef = {
   defaultEyeStyle: 'googly_wide',
   cheekStyle: 'oval',
   motion: {
-    breathCycleMs: 1950, breathIntensity: 0.042, tailCycleMs: 1100,
+    breathCycleMs: 2750, breathIntensity: 0.036, tailCycleMs: 1100,
     tailWagDeg: 14, earSwayDeg: 7, idleTiltDeg: 2.0,
   },
   personality: {
-    tempoScale: 1.06, squashElasticity: 1.24, secondaryStiffness: 0.96,
+    tempoScale: 0.88, squashElasticity: 1.24, secondaryStiffness: 0.96,
     secondaryDamping: 0.85, idleQuirk: 'pig_snout_wiggle', defaultAdditiveTilt: 0.6,
   },
   palette: PALETTE, bodyScale: { x: 1, y: 1 }, sockets: SOCKETS,

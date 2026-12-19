@@ -26,20 +26,27 @@ export interface RigVfxLayerProps {
 }
 
 function useDustStyle(side: -1 | 1, vfxBuf: SharedValue<number[]>, frameTick: SharedValue<number>, unit: number) {
-  const anchorX = ((side < 0 ? 36 : 64) - 50) * unit;
+  const anchorX = ((side < 0 ? 35.5 : 64.5) - 50) * unit;
   const anchorY = (91.0 - 50) * unit;
+  const lag = side > 0 ? 0.08 : 0;
+  const spread = side < 0 ? 13.6 : 11.4;
+  const lift = side < 0 ? 5.6 : 4.4;
+  const grow = side < 0 ? 0.88 : 0.74;
   return useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[0] !== 1 || v[1] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[1], ease = 1 - (1 - u) * (1 - u);
+    const u = lag > 0 ? (v[1] - lag) / (1 - lag) : v[1];
+    if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
+    const ease = 1 - (1 - u) * (1 - u);
     const op = u < 0.16 ? (u / 0.16) * 0.96 : (1 - (u - 0.16) / 0.84) * 0.96;
     return {
       opacity: op,
       transform: [
-        { translateX: side * ease * 13 * unit + anchorX },
-        { translateY: -ease * 5.2 * unit + anchorY },
-        { scale: 0.52 + ease * 0.85 },
+        { translateX: side * ease * spread * unit + anchorX },
+        { translateY: -ease * lift * unit + anchorY },
+        { rotate: `${side * ease * 9}deg` },
+        { scale: 0.52 + ease * grow },
         { translateX: -anchorX },
         { translateY: -anchorY },
       ],
@@ -59,15 +66,17 @@ function useBubbleStyle(
     const u = delay > 0 ? (v[7] - delay) / (1 - delay) : v[7];
     if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
     const side = v[8] === 0 ? 1 : v[8];
-    const op = u < fadeIn ? u / fadeIn : u > 0.74 ? Math.max(0, (1 - u) / 0.26) : peakOp;
-    const scale = popTail
-      ? (u > 0.82 ? 1 + (u - 0.82) * 1.5 : 0.42 + Math.min(1, u * 2.4) * 0.54)
-      : 0.34 + Math.min(1, u * 2.2) * 0.46;
+    const e = 1 - (1 - u) * (1 - u);
+    const op = u < fadeIn ? (u / fadeIn) * peakOp : u > 0.74 ? Math.max(0, (1 - u) / 0.26) * peakOp : peakOp;
+    const grow = Math.min(1, u * 2.2);
+    const growE = 1 - (1 - grow) * (1 - grow);
+    const popU = popTail && u > 0.78 ? (u - 0.78) / 0.22 : 0;
+    const scale = (popTail ? 0.42 + growE * 0.56 : 0.34 + growE * 0.46) + popU * popU * 0.22;
     return {
       opacity: op,
       transform: [
-        { translateX: (side * (driftBase + u * driftGain) + Math.sin(u * Math.PI * wobbleFreq) * wobbleAmp) * unit },
-        { translateY: (baseY - u * 8) * unit },
+        { translateX: (side * (driftBase + e * driftGain) + Math.sin(u * Math.PI * wobbleFreq) * wobbleAmp) * unit },
+        { translateY: (baseY - e * 8) * unit },
         { scale },
       ],
     };
@@ -119,10 +128,11 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     const u = (v[7] - 0.39) / 0.17;
     if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
     const side = v[8] === 0 ? 1 : v[8];
+    const e = 1 - (1 - u) * (1 - u);
     const op = u < 0.25 ? (u / 0.25) * 0.92 : Math.max(0, (1 - (u - 0.25) / 0.75) * 0.92);
     return {
       opacity: op,
-      transform: [{ translateX: side * (1.5 + u * 4.5) * unit }, { translateY: (5.5 - u * 4.0) * unit }, { scaleX: side }, { scale: 0.86 + u * 0.08 }],
+      transform: [{ translateX: side * (1.5 + e * 4.5) * unit }, { translateY: (5.5 - e * 4.0) * unit }, { scaleX: side }, { scale: 0.86 + e * 0.08 }],
     };
   });
 
@@ -130,10 +140,10 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[6] !== 3 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[7];
+    const u = v[7], e = 1 - (1 - u) * (1 - u);
     return {
       opacity: (u < 0.2 ? u / 0.2 : Math.max(0, 1 - (u - 0.2) / 0.8)) * 0.58,
-      transform: [{ translateY: -u * 2.8 * unit }, { scale: 1.02 + u * 0.1 }],
+      transform: [{ translateY: -e * 2.8 * unit }, { scale: 1.02 + e * 0.1 }],
     };
   });
 
@@ -141,14 +151,14 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[6] !== 4 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[7];
+    const u = v[7], e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.16 ? u / 0.16 : u > 0.68 ? Math.max(0, (1 - u) / 0.32) : 0.94,
       transform: [
         { translateX: (-48 + Math.sin(u * Math.PI * 2) * 1.4) * unit },
-        { translateY: (-26 - u * 2.2) * unit },
+        { translateY: (-26 - e * 2.4) * unit },
         { rotate: `${-6 + Math.sin(u * Math.PI * 2) * 8}deg` },
-        { scale: 0.54 + u * 0.08 },
+        { scale: 0.54 + e * 0.08 },
       ],
     };
   });
@@ -159,13 +169,14 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     if (v[6] !== 4 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
     const u = (v[7] - 0.16) / 0.84;
     if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
+    const e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.2 ? u / 0.2 : u > 0.7 ? Math.max(0, (1 - u) / 0.3) : 0.9,
       transform: [
         { translateX: (44 - Math.sin(u * Math.PI * 2 + 0.9) * 1.3) * unit },
-        { translateY: (-32 - u * 2.6) * unit },
+        { translateY: (-32 - e * 2.8) * unit },
         { rotate: `${8 - Math.sin(u * Math.PI * 2) * 7}deg` },
-        { scale: 0.44 + u * 0.07 },
+        { scale: 0.44 + e * 0.07 },
       ],
     };
   });
@@ -181,14 +192,37 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     };
   });
 
-  const sweatLaunchStyle = useAnimatedStyle(() => {
+  const sweatLaunchLStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[6] !== 6 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[7];
+    const u = v[7], e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.16 ? u / 0.16 : Math.max(0, 1 - (u - 0.16) / 0.84),
-      transform: [{ translateY: (-u * 3.0 + u * u * 4.2) * unit }, { scale: 0.8 + u * 0.16 }],
+      transform: [
+        { translateX: -e * 3.8 * unit },
+        { translateY: (-u * 3.4 + u * u * 4.8) * unit },
+        { rotate: `${-e * 12}deg` },
+        { scale: 0.8 + e * 0.18 },
+      ],
+    };
+  });
+
+  const sweatLaunchRStyle = useAnimatedStyle(() => {
+    if (frameTick.value < 0) return { opacity: 0 };
+    const v = vfxBuf.value;
+    if (v[6] !== 6 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
+    const u = (v[7] - 0.09) / 0.91;
+    if (u <= 0 || u >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
+    const e = 1 - (1 - u) * (1 - u);
+    return {
+      opacity: u < 0.16 ? u / 0.16 : Math.max(0, 1 - (u - 0.16) / 0.84),
+      transform: [
+        { translateX: e * 3.1 * unit },
+        { translateY: (-u * 2.8 + u * u * 4.3) * unit },
+        { rotate: `${e * 10}deg` },
+        { scale: 0.72 + e * 0.14 },
+      ],
     };
   });
 
@@ -196,10 +230,10 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[6] !== 7 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[7];
+    const u = v[7], e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.2 ? 1 : Math.max(0, 1 - (u - 0.2) / 0.8),
-      transform: [{ translateX: 24 * unit }, { translateY: -6 * unit }, { rotate: `${u * 40}deg` }, { scale: 0.5 + (1 - (1 - u) * (1 - u)) * 0.95 }],
+      transform: [{ translateX: 24 * unit }, { translateY: -6 * unit }, { rotate: `${e * 40}deg` }, { scale: 0.5 + e * 0.95 }],
     };
   });
 
@@ -207,10 +241,10 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
     if (frameTick.value < 0) return { opacity: 0 };
     const v = vfxBuf.value;
     if (v[6] !== 8 || v[7] >= 1) return { opacity: 0, transform: [{ scale: 0.01 }] };
-    const u = v[7];
+    const u = v[7], e = 1 - (1 - u) * (1 - u);
     return {
       opacity: u < 0.16 ? u / 0.16 : u > 0.66 ? Math.max(0, (1 - u) / 0.34) : 1,
-      transform: [{ translateX: Math.sin(u * Math.PI * 2) * 1.4 * unit }, { translateY: (-0.5 - u * 2.6) * unit }, { scale: 0.74 + u * 0.14 }],
+      transform: [{ translateX: Math.sin(u * Math.PI * 2) * 1.4 * unit }, { translateY: (-0.5 - e * 2.8) * unit }, { scale: 0.74 + e * 0.16 }],
     };
   });
 
@@ -253,11 +287,11 @@ const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfx
           <Circle cx={22.0} cy={-2.2} r={0.9} /><Circle cx={76.5} cy={-2.2} r={0.85} /><Circle cx={96.2} cy={-0.5} r={0.65} />
         </G>
       </VfxSvg>
-      <VfxSvg animStyle={sweatLaunchStyle}>
-        <G fill="#58B1D6" stroke={MOCHI_INK} strokeWidth={1.55}>
-          <Path d="M 7.5 -9.5 C 6.2 -6.7, 5.5 -4.7, 7.3 -3.3 A 1.85 1.85 0 0 0 10.0 -5.2 Z" />
-          <Path d="M 92.5 -9.5 C 93.8 -6.7, 94.5 -4.7, 92.7 -3.3 A 1.85 1.85 0 0 1 90.0 -5.2 Z" />
-        </G>
+      <VfxSvg animStyle={sweatLaunchLStyle}>
+        <Path d="M 7.5 -9.5 C 6.2 -6.7, 5.5 -4.7, 7.3 -3.3 A 1.85 1.85 0 0 0 10.0 -5.2 Z" fill="#58B1D6" stroke={MOCHI_INK} strokeWidth={1.55} />
+      </VfxSvg>
+      <VfxSvg animStyle={sweatLaunchRStyle}>
+        <Path d="M 92.5 -9.5 C 93.8 -6.7, 94.5 -4.7, 92.7 -3.3 A 1.85 1.85 0 0 1 90.0 -5.2 Z" fill="#58B1D6" stroke={MOCHI_INK} strokeWidth={1.55} />
       </VfxSvg>
       <VfxSvg animStyle={parryFlashStyle}>
         <Path d="M 50 30 L 54 45 L 69 49 L 54 53 L 50 68 L 46 53 L 31 49 L 46 45 Z" fill="#F5B700" stroke={MOCHI_INK} strokeWidth={1.75} strokeLinejoin="round" />

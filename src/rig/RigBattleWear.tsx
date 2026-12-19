@@ -1,11 +1,11 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import Animated, { cancelAnimation, SharedValue, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, SharedValue, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Circle, Ellipse, G, Line, Path, Rect, Svg } from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
 import { STROKE, StarBurst } from '@/components/illustration/primitives';
 import { CreatureHealthState } from '@/utils/creatureAnimations';
-import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs, reducedMs } from '@/utils/motion';
+import { ACCESSIBLE, EASE, HIT, MS, SPRING, exitMs, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { FACE_BUF } from './FaceRig';
 import type { CharacterSockets } from './types';
 
@@ -199,7 +199,7 @@ export function useRigBattleWearState(
       setDisplayState(healthState);
       setMountDamage(true);
       damagePresence.value = shouldFadeTransition
-        ? withTiming(1, { duration: motionEnabled ? MS.feedback : reducedMs(MS.feedback), easing: EASE.ui, ...STAYS })
+        ? stayTiming(1, { duration: motionEnabled ? MS.feedback : reducedFadeMs(MS.feedback), easing: EASE.ui })
         : 1;
       if (motionEnabled && nextSev > prevSev && nextSev > 0) {
         badgePop.value = 0.88;
@@ -210,9 +210,9 @@ export function useRigBattleWearState(
     } else {
       badgePop.value = 1;
       if (shouldFadeTransition && prevSev > 0) {
-        const outDur = motionEnabled ? exitMs(MS.quick) : reducedMs(MS.quick);
-        damagePresence.value = withTiming(0, { duration: outDur, easing: EASE.exitSoft, ...STAYS });
-        damageTimerRef.current = setTimeout(() => { damageTimerRef.current = null; setMountDamage(false); setDisplayState('pristine'); }, outDur);
+        const outDur = motionEnabled ? exitMs(MS.quick) : reducedFadeMs(MS.quick);
+        damagePresence.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+        damageTimerRef.current = setTimeout(() => { damageTimerRef.current = null; setMountDamage(false); setDisplayState('pristine'); }, outDur + HIT.snapMs);
       } else {
         damagePresence.value = 0; setMountDamage(false); setDisplayState('pristine');
       }
@@ -221,13 +221,13 @@ export function useRigBattleWearState(
     if (healthState === 'knocked_out') {
       setMountKO(true);
       koPresence.value = shouldFadeTransition
-        ? withTiming(1, { duration: motionEnabled ? MS.quick : ACCESSIBLE.fadeMs, easing: EASE.enter, ...STAYS })
+        ? stayTiming(1, { duration: motionEnabled ? MS.quick : ACCESSIBLE.fadeMs, easing: EASE.enter })
         : 1;
     } else if (prevSev === HEALTH_SEVERITY.knocked_out || mountKO) {
       if (shouldFadeTransition) {
         const koOutDur = motionEnabled ? exitMs(MS.panel) : ACCESSIBLE.fadeMs;
-        koPresence.value = withTiming(0, { duration: koOutDur, easing: EASE.exitSoft, ...STAYS });
-        koTimerRef.current = setTimeout(() => { koTimerRef.current = null; setMountKO(false); }, koOutDur);
+        koPresence.value = stayTiming(0, { duration: koOutDur, easing: EASE.exitSoft });
+        koTimerRef.current = setTimeout(() => { koTimerRef.current = null; setMountKO(false); }, koOutDur + HIT.snapMs);
       } else {
         koPresence.value = 0; setMountKO(false);
       }

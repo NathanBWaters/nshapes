@@ -105,12 +105,13 @@ export const EnemyEffectsOverlay: React.FC<EnemyEffectsOverlayProps> = ({
     ? HIT.starsMs
     : effectiveRx === 'attack' ? Math.max(CREATURE_FX.enemyBurstMs, attackStrikeDelayMs + MS.move + MS.feedback) : CREATURE_FX.enemyBurstMs;
 
+  const ENEMY_AMBIENT_HZ = { initial: 0.7, default: 0.95, enraged: 1.65, sleepy: 0.42 } as const;
   const {
     burstProgress, particleProgresses: [p0, p1, p2, p3], ambientPhase,
     presences: [sleepyPresence, enragedPresence, corneredPresence],
   } = useEffectsDriver({
-    animate, initialAmbientHz: 0.7,
-    ambientHz: mood === 'enraged' ? 1.65 : mood === 'sleepy' ? 0.42 : 0.95,
+    animate: !isStillMode, initialAmbientHz: ENEMY_AMBIENT_HZ.initial,
+    ambientHz: mood === 'enraged' ? ENEMY_AMBIENT_HZ.enraged : mood === 'sleepy' ? ENEMY_AMBIENT_HZ.sleepy : ENEMY_AMBIENT_HZ.default,
     presenceTargets: [showAmbient && mood === 'sleepy' ? 1 : 0, showAmbient && (mood === 'enraged' || mood === 'victory') ? 1 : 0, showAmbient && mood === 'cornered' ? 1 : 0],
     fadeMs: CREATURE_FX.ambientFadeMs, activeReaction: effectiveRx, reactionId, burstMs,
     burstEasing: EASE.enter as unknown as EasingFunction, staticBurstProgress: impact ? 0.3 : 0.5,
@@ -146,9 +147,33 @@ export const EnemyEffectsOverlay: React.FC<EnemyEffectsOverlayProps> = ({
       transform: [{ translateY: 2 - (1 - inv * inv * inv) * 11 }, { scale: 0.65 + Math.sin(Math.min(1, p * 1.4) * Math.PI * 0.65) * 0.48 }],
     };
   });
-  const sleepyStyle = useAnimatedStyle(() => {
-    const t = ambientPhase.value / (Math.PI * 2);
-    return { opacity: sleepyPresence.value * (0.28 + 0.68 * Math.sin(Math.PI * t)), transform: [{ translateX: Math.sin(ambientPhase.value) * 2.2 }, { translateY: -9 * t }] };
+  const sleepySmallStyle = useAnimatedStyle(() => {
+    const raw = ambientPhase.value / (Math.PI * 2);
+    const t = raw - Math.floor(raw);
+    const e = 1 - (1 - t) * (1 - t);
+    const env = t < 0.18 ? t / 0.18 : t > 0.7 ? (1 - t) / 0.3 : 1;
+    return {
+      opacity: sleepyPresence.value * (isStillMode ? 0.85 : env),
+      transform: [
+        { translateX: isStillMode ? 0 : Math.sin(t * Math.PI * 2) * 2.2 },
+        { translateY: isStillMode ? -2 : 2 - e * 10 },
+        { scale: isStillMode ? 0.92 : 0.76 + e * 0.3 },
+      ],
+    };
+  });
+  const sleepyBigStyle = useAnimatedStyle(() => {
+    const raw = ambientPhase.value / (Math.PI * 2) + 0.46;
+    const t = raw - Math.floor(raw);
+    const e = 1 - (1 - t) * (1 - t);
+    const env = t < 0.18 ? t / 0.18 : t > 0.7 ? (1 - t) / 0.3 : 1;
+    return {
+      opacity: sleepyPresence.value * (isStillMode ? 0.92 : env),
+      transform: [
+        { translateX: isStillMode ? 2 : Math.sin(t * Math.PI * 2 + 0.8) * 2.6 + e * 2.2 },
+        { translateY: isStillMode ? -5 : 1 - e * 12 },
+        { scale: isStillMode ? 1.0 : 0.78 + e * 0.34 },
+      ],
+    };
   });
   const enragedStyle = useAnimatedStyle(() => {
     const s = (Math.sin(ambientPhase.value * 2) + 1) * 0.5;
@@ -220,17 +245,21 @@ export const EnemyEffectsOverlay: React.FC<EnemyEffectsOverlayProps> = ({
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <SvgOverlayLayer style={sleepyStyle}>
+      <SvgOverlayLayer style={sleepySmallStyle}>
         <G testID={mood === 'sleepy' ? 'enemy-ambient-sleepy' : undefined}>
           <SvgText x={73} y={28} fontSize={10} fontWeight="900" fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={0.5}>z</SvgText>
+        </G>
+      </SvgOverlayLayer>
+      <SvgOverlayLayer style={sleepyBigStyle}>
+        <G>
           <SvgText x={80} y={19} fontSize={13} fontWeight="900" fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={0.6}>Z</SvgText>
         </G>
       </SvgOverlayLayer>
       <SvgOverlayLayer style={enragedStyle}>
         <G testID={mood === 'enraged' ? 'enemy-ambient-enraged' : undefined}>
           <AngerVein cx={80} cy={18} scale={0.95} />
-          <Path d="M 14 68 Q 10 56 17 48" stroke={personality.auraColor} strokeWidth={2.4} strokeLinecap="round" fill="none" />
-          <Path d="M 86 68 Q 90 56 83 48" stroke={personality.auraColor} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+          <Path d="M 14 68 Q 9 56 17 47" stroke={personality.auraColor} strokeWidth={2.4} strokeLinecap="round" fill="none" />
+          <Path d="M 86 64 Q 91 52 82 43" stroke={personality.auraColor} strokeWidth={2.4} strokeLinecap="round" fill="none" />
         </G>
       </SvgOverlayLayer>
       <SvgOverlayLayer style={corneredStyle}>

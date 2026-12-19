@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Image, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Image, Platform, Pressable, ScrollView, StyleSheet, Text, View,
   useWindowDimensions, type DimensionValue,
 } from 'react-native';
 import Animated, {
@@ -15,9 +15,11 @@ import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { CraftIcon, PaperStandee, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { NB3_HUB_ASSETS } from '@/components/papercraft/nb3HubAssets';
 import type { BiomeId } from '@/adventure/types';
+import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -29,7 +31,8 @@ import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
-  BTN_PRESS, EASE, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER, STAYS, reducedMs, volumeScale,
+  BTN_PRESS, EASE, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER,
+  reducedFadeMs, stayTiming, volumeScale,
 } from '@/utils/motion';
 import {
   EMOTION_LIST, EMOTION_META, SkeletalRigRenderer, resolveRigCharacterId,
@@ -202,8 +205,8 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
     const wornSuffix = wornCount > 0 ? `, ${wornCount} cosmetics equipped` : '';
 
     return (
-      <TouchableOpacity
-        testID={`style-store-char-${char.id}`} onPress={handlePress} activeOpacity={0.85}
+      <TactilePressable
+        testID={`style-store-char-${char.id}`} onPress={handlePress} translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="button" accessibilityState={{ selected: isSelected }}
         accessibilityLabel={
           hideUnrescuedIdentity
@@ -253,7 +256,7 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
           {hideUnrescuedIdentity ? 'Locked' : char.name.replace('Orange ', '').replace('Emperor ', '')}
         </Text>
         {wornCount > 0 && <View style={st.charWornDot}><Text style={st.charWornDotText}>{wornCount}</Text></View>}
-      </TouchableOpacity>
+      </TactilePressable>
     );
   },
   (prev, next) =>
@@ -271,13 +274,45 @@ export interface StyleStoreModalProps {
   initialCharacter?: RigCharacterId | string;
   /** Optional active-save unlocked fighters override (e.g. Camp / Dev maxed save) */
   unlockedFighters?: readonly string[] | null;
+  /** Internal test hook: override `useModalMotion` instant-close in Jest. */
+  instantMotion?: boolean;
 }
 
-/** Lightweight closed shell: zero hooks, subscriptions, or storage reads when closed. */
-export const StyleStoreModal: React.FC<StyleStoreModalProps> = (props) =>
-  props.visible ? <StyleStoreModalInner {...props} /> : null;
+type ModalMotionStyles = ReturnType<typeof useModalMotion>;
 
-const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose, initialCharacter, unlockedFighters }) => {
+interface StyleStoreModalInnerProps extends Omit<StyleStoreModalProps, 'instantMotion'> {
+  closing: boolean;
+  motionBackdropStyle: ModalMotionStyles['backdropStyle'];
+  motionPanelStyle: ModalMotionStyles['panelStyle'];
+}
+
+/**
+ * Lightweight closed shell with `useModalMotion`: keeps Wardrobe hooks and rig unmounted
+ * when closed while letting the sheet play out its full animated exit on close.
+ */
+export const StyleStoreModal: React.FC<StyleStoreModalProps> = (props) => {
+  const motion = useModalMotion(props.visible, {
+    travelY: 24,
+    ...(props.instantMotion !== undefined ? { instant: props.instantMotion } : {}),
+  });
+  if (!motion.rendered) return null;
+  return (
+    <StyleStoreModalInner
+      visible={props.visible}
+      onClose={props.onClose}
+      initialCharacter={props.initialCharacter}
+      unlockedFighters={props.unlockedFighters}
+      closing={motion.closing}
+      motionBackdropStyle={motion.backdropStyle}
+      motionPanelStyle={motion.panelStyle}
+    />
+  );
+};
+
+const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
+  visible, onClose, initialCharacter, unlockedFighters,
+  closing, motionBackdropStyle, motionPanelStyle,
+}) => {
   const insets = usePWASafeAreaInsets();
   const { width: viewportW, height: viewportH } = useWindowDimensions();
   const isWide = viewportW >= 820 && viewportH >= 540;
@@ -407,11 +442,15 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     scrollActiveCharIntoView(activeCharId);
   }, [visible, activeCharId, scrollActiveCharIntoView]);
 
+  const isInteractive = visible && !closing;
   const stagePopScaleY = useSharedValue(1);
   const shadowboxScale = useSharedValue(1);
   const shadowboxOpacity = useSharedValue(1);
   const standeeRevealY = useSharedValue(0);
   const standeeRevealScale = useSharedValue(1);
+  const catalogFade = useSharedValue(1);
+  const didMountTabRef = useRef(false);
+  const lastCaptionRef = useRef('');
 
   useEffect(() => {
     if (!visible) return;
@@ -421,7 +460,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
       standeeRevealY.value = 0;
       standeeRevealScale.value = 1;
       shadowboxOpacity.value = 0.7;
-      shadowboxOpacity.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
+      shadowboxOpacity.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
       return;
     }
     shadowboxScale.value = 0.95;
@@ -429,12 +468,29 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     standeeRevealY.value = 8;
     standeeRevealScale.value = 0.93;
     shadowboxScale.value = withTiming(1, { duration: MS.move, easing: EASE.enterSoft });
-    shadowboxOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS });
+    shadowboxOpacity.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
     standeeRevealY.value = withDelay(OVERLAP.primaryMs, withSpring(0, SPRING.settle));
     standeeRevealScale.value = withDelay(OVERLAP.primaryMs, withSpring(1, SPRING.settle));
   }, [visible, activeCharId, reducedMotion, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale]);
 
-  useEffect(() => () => cancelShared(stagePopScaleY, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale), [stagePopScaleY, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale]);
+  useEffect(() => {
+    if (!didMountTabRef.current) {
+      didMountTabRef.current = true;
+      return;
+    }
+    if (IS_JEST_ENV) return;
+    cancelAnimation(catalogFade);
+    catalogFade.value = 0.78;
+    catalogFade.value = stayTiming(1, {
+      duration: reducedMotion ? reducedFadeMs(MS.feedback) : MS.feedback,
+      easing: EASE.ui,
+    });
+  }, [activeTab, reducedMotion, catalogFade]);
+
+  useEffect(
+    () => () => cancelShared(stagePopScaleY, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale, catalogFade),
+    [stagePopScaleY, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale, catalogFade]
+  );
 
   const pulseStagePop = useCallback(() => {
     if (reducedMotion) return;
@@ -447,6 +503,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   }, [reducedMotion, stagePopScaleY]);
 
   const shadowboxRevealStyle = useAnimatedStyle(() => ({ opacity: shadowboxOpacity.value, transform: [{ scale: shadowboxScale.value }] }));
+  const catalogFadeStyle = useAnimatedStyle(() => ({ opacity: catalogFade.value }));
   const stagePopStyle = useAnimatedStyle(() => {
     if (reducedMotion) return { transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }] };
     const vol = volumeScale(stagePopScaleY.value, SQUASH_TIER.ui.conserve);
@@ -459,7 +516,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     };
   });
 
-  useKeyboardNav({ enabled: visible, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
+  useKeyboardNav({ enabled: isInteractive, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
 
   const flashCaption = useCallback((msg: string) => {
     setStageCaption(msg);
@@ -680,33 +737,50 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
   const showQuickEmotionBar = activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const stageHeight = stageMetrics.stageHeight;
 
-  const stopEmoteBtn = activeEmote ? (
-    <TouchableOpacity testID="style-store-stop-emote" onPress={() => { sfx('deselect'); setActiveEmote(null); flashCaption('Emote stopped'); }} style={st.stopEmoteChip}>
-      <Text style={st.stopEmoteText}>Stop Emote</Text>
-    </TouchableOpacity>
-  ) : null;
+  const captionText =
+    stageCaption.length > 0
+      ? stageCaption
+      : selectedEmotion
+        ? `Face: ${EMOTION_META[selectedEmotion].label}`
+        : '';
+  if (captionText.length > 0) lastCaptionRef.current = captionText;
+  const displayedCaption = captionText.length > 0 ? captionText : lastCaptionRef.current;
+
+  const stopEmoteBtn = (
+    <AnimatedDisclosure visible={Boolean(activeEmote)} travelY={6}>
+      <TactilePressable
+        testID="style-store-stop-emote"
+        translateY={BTN_PRESS.smallTranslateY}
+        onPress={() => { sfx('deselect'); setActiveEmote(null); flashCaption('Emote stopped'); }}
+        style={st.stopEmoteChip}
+      >
+        <Text style={st.stopEmoteText}>Stop Emote</Text>
+      </TactilePressable>
+    </AnimatedDisclosure>
+  );
 
   const quickEmotionChips = showQuickEmotionBar ? (
     <>
-      <TouchableOpacity testID="style-store-emotion-auto" onPress={() => { sfx('click'); setSelectedEmotion(null); }} style={[st.quickEmoChip, selectedEmotion === null && { backgroundColor: INK }]}>
+      <TactilePressable testID="style-store-emotion-auto" translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setSelectedEmotion(null); }} style={[st.quickEmoChip, selectedEmotion === null && { backgroundColor: INK }]}>
         <Text style={[st.autoEmotionText, selectedEmotion === null && { color: COLORS.actionYellow }]}>Auto</Text>
-      </TouchableOpacity>
+      </TactilePressable>
       {equippedCount > 0 && (
-        <TouchableOpacity
+        <TactilePressable
           testID="style-store-bare-toggle"
+          translateY={BTN_PRESS.smallTranslateY}
           onPress={() => { sfx('click'); const next = !previewBare; setPreviewBare(next); flashCaption(next ? 'Bare-face preview (outfit saved)' : 'Showing full outfit'); }}
           accessibilityRole="button" accessibilityLabel={previewBare ? 'Show equipped outfit' : 'Preview bare face'}
           style={[st.quickEmoChip, previewBare && st.quickEmoChipActive]}
         >
           <Text style={[st.quickEmoText, previewBare && st.quickEmoTextActive]}>{previewBare ? 'Show Outfit' : 'Bare Face'}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       )}
       {QUICK_EMOTION_IDS.map((emoId) => {
         const isOn = selectedEmotion === emoId;
         return (
-          <TouchableOpacity key={emoId} testID={`style-store-quick-emotion-${emoId}`} onPress={() => { sfx('click'); setPreferNeutralEyes(false); setActiveEmote(null); setStageCaption(''); setSelectedEmotion(isOn ? null : emoId); }} style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}>
+          <TactilePressable key={emoId} testID={`style-store-quick-emotion-${emoId}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setPreferNeutralEyes(false); setActiveEmote(null); setStageCaption(''); setSelectedEmotion(isOn ? null : emoId); }} style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}>
             <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>{EMOTION_META[emoId].shortLabel}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         );
       })}
     </>
@@ -730,8 +804,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     const hasEquipped = t.id === 'eyes' ? activeEyeStyle !== 'default' : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
     const tabNewCount = newCountByTab[t.id] ?? 0;
     return (
-      <TouchableOpacity
-        key={t.id} testID={`style-store-tab-${t.id}`} onPress={() => handleSelectTab(t.id)} activeOpacity={0.85}
+      <TactilePressable
+        key={t.id} testID={`style-store-tab-${t.id}`} onPress={() => handleSelectTab(t.id)}
+        translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="tab" accessibilityState={{ selected: isOn }}
         style={[st.tabBtn, !isWide && st.tabBtnCompact, isMobilePortrait && { width: mobileTabW, justifyContent: 'center' }, isUltraNarrow && st.tabBtnUltraNarrow, isOn && st.tabActiveRaise]}
       >
@@ -740,7 +815,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         <Text style={[st.tabBtnText, !isWide && { fontSize: 10.5 }, isUltraNarrow && { fontSize: 9.5 }, isOn && st.tabTextActive]} numberOfLines={1}>{t.label}</Text>
         {tabNewCount > 0 && <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}><Text style={st.tabNewPillText}>{tabNewCount}</Text></View>}
         {hasEquipped && <View style={st.tabEquippedDot} />}
-      </TouchableOpacity>
+      </TactilePressable>
     );
   };
 
@@ -784,12 +859,12 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               }}
             >
               <Animated.View style={stagePopStyle}>
-                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase animated={visible && appActive} baseOffsetY={isWide ? -6 : -4}>
+                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase animated={isInteractive && appActive} baseOffsetY={isWide ? -6 : -4}>
                   <SkeletalRigRenderer
                     character={activeCharacter} equipped={previewBare ? undefined : equipped}
                     colorOverrides={previewBare ? undefined : colorOverrides} eyeStyle={stageEyeStyle}
                     size={heroSize} emotion={heroEmotion} mood="idle" reaction={reaction}
-                    emote={activeEmote} emotePlayId={emotePlayId} animate={visible && appActive}
+                    emote={activeEmote} emotePlayId={emotePlayId} animate={isInteractive && appActive}
                     showShadow={false} testID="style-store-hero-rig"
                   />
                 </PaperStandee>
@@ -810,37 +885,31 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
             </View>
 
             <View pointerEvents="box-none" style={[st.stageOverlayBottom, isWide && st.stageOverlayBottomWide]}>
-              {(selectedEmotion || stageCaption.length > 0 || stopEmoteBtn) && (
-                <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
-                  {(selectedEmotion || stageCaption.length > 0) && (
-                    <View
-                      pointerEvents="none"
-                      testID={tryOnCosmetic || tryOnEyeStyle ? 'style-store-preview-banner' : undefined}
-                      style={st.stageCaptionPill}
-                    >
-                      <Text style={st.stageCaptionPillText} numberOfLines={2}>
-                        {stageCaption.length > 0
-                          ? stageCaption
-                          : selectedEmotion
-                            ? `Face: ${EMOTION_META[selectedEmotion].label}`
-                            : ''}
-                      </Text>
-                    </View>
-                  )}
-                  {stopEmoteBtn}
-                </View>
-              )}
+              <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
+                <AnimatedDisclosure visible={captionText.length > 0} travelY={6}>
+                  <View
+                    pointerEvents="none"
+                    testID={tryOnCosmetic || tryOnEyeStyle ? 'style-store-preview-banner' : undefined}
+                    style={st.stageCaptionPill}
+                  >
+                    <Text style={st.stageCaptionPillText} numberOfLines={2}>
+                      {displayedCaption}
+                    </Text>
+                  </View>
+                </AnimatedDisclosure>
+                {stopEmoteBtn}
+              </View>
               <View style={[st.stageFloatingControls, isWide && st.stageFloatingControlsWide]}>
-                <TouchableOpacity testID="style-store-surprise" onPress={handleSurpriseMe} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`} style={[st.floatingSurpriseBtn, isWide && st.floatingSurpriseBtnWide]}>
+                <TactilePressable testID="style-store-surprise" onPress={handleSurpriseMe} accessibilityRole="button" accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`} style={[st.floatingSurpriseBtn, isWide && st.floatingSurpriseBtnWide]}>
                   <HubPlate kind="pillGold" />
                   <CraftIcon name="dice" size={isWide ? 16 : 15} />
                   <Text style={[st.floatingSurpriseText, isUltraNarrow && { fontSize: 11 }]} numberOfLines={1}>{isWide ? 'Surprise Me!' : 'Surprise'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity testID="style-store-reset" onPress={handleReset} disabled={resetDisabled} activeOpacity={0.85} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }} accessibilityRole="button" accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`} style={[st.floatingResetBtn, isWide && st.floatingResetBtnWide, resetDisabled && { opacity: 0.65 }]}>
+                </TactilePressable>
+                <TactilePressable testID="style-store-reset" onPress={handleReset} disabled={resetDisabled} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }} accessibilityRole="button" accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`} style={[st.floatingResetBtn, isWide && st.floatingResetBtnWide, resetDisabled && { opacity: 0.65 }]}>
                   <HubPlate kind="cardCream" />
                   <CraftIcon name="recycle" size={16} />
                   {isWide && <Text style={st.resetBtnText}>Reset</Text>}
-                </TouchableOpacity>
+                </TactilePressable>
               </View>
             </View>
           </Animated.View>
@@ -885,21 +954,23 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
             {activeSlotSwatchOptions.map((opt) => {
               const isSwOn = isSwatchSelected(opt, activeSlotSwatchId);
               return (
-                <TouchableOpacity
+                <TactilePressable
                   key={opt.key} testID={`style-store-swatch-${opt.key}`}
+                  translateY={BTN_PRESS.smallTranslateY}
                   onPress={() => { sfx('click'); triggerHaptic('light'); setSwatch(activeCharId, activeSlot, opt.value); pulseStagePop(); flashCaption(`Colorway: ${opt.name}`); }}
                   hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }} accessibilityRole="button"
                   accessibilityState={{ selected: isSwOn }} accessibilityLabel={`${opt.name} color`}
                   style={[st.swatchDotBtn, isSwOn && st.swatchDotBtnActive]}
                 >
                   <View style={[st.swatchCircle, { backgroundColor: opt.colors.primary }]} />
-                </TouchableOpacity>
+                </TactilePressable>
               );
             })}
           </ScrollView>
         </View>
       )}
 
+      <Animated.View style={[st.gridScroll, catalogFadeStyle]}>
       <ScrollView style={st.gridScroll} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
         {activeSlot && (
           <View style={st.itemGrid} testID={`style-store-grid-${activeSlot}`}>
@@ -1002,8 +1073,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               const fullHint = unlocked ? emote.tagline : unlockFullHintFor(assetKey);
               return (
                 <View key={emote.id} style={[st.emoteCard, isPlaying && st.emoteCardPlaying]}>
-                  <TouchableOpacity
-                    testID={`style-store-emote-${emote.id}`} activeOpacity={0.85} accessibilityRole="button" style={st.emoteCardMain}
+                  <TactilePressable
+                    testID={`style-store-emote-${emote.id}`} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" style={st.emoteCardMain}
                     accessibilityLabel={unlocked ? `Play ${emote.name} emote` : `${emote.name} emote, locked, ${fullHint}`}
                     onPress={() => {
                       if (!unlocked) return flashLocked(assetKey, `Locked: ${emote.name}`);
@@ -1023,9 +1094,10 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                       </View>
                       <Text style={st.emoteTagline} numberOfLines={2}>{fullHint}</Text>
                     </View>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </TactilePressable>
+                  <TactilePressable
                     testID={`style-store-emote-fav-${emote.id}`} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                    translateY={BTN_PRESS.smallTranslateY}
                     accessibilityRole="button" accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
                     style={[st.favBtn, isFav && { backgroundColor: INK }, !unlocked && st.lockedThumbWrap]}
                     onPress={() => {
@@ -1035,7 +1107,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                     }}
                   >
                     <CraftIcon name={unlocked ? (isFav ? 'star' : 'star-empty') : 'lock'} size={unlocked ? 17 : 15} />
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
               );
             })}
@@ -1048,9 +1120,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               {EMOTION_CATS.map((cat) => {
                 const isOn = emotionFilter === cat;
                 return (
-                  <TouchableOpacity key={cat} onPress={() => { sfx('click'); setEmotionFilter(cat); }} style={[st.filterPill, isOn && { backgroundColor: COLORS.actionYellow }]}>
+                  <TactilePressable key={cat} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setEmotionFilter(cat); }} style={[st.filterPill, isOn && { backgroundColor: COLORS.actionYellow }]}>
                     <Text style={[st.filterPillText, isOn && { color: INK, fontWeight: '900' }]}>{EMOTION_CATEGORY_LABELS[cat]}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 );
               })}
             </ScrollView>
@@ -1058,8 +1130,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               {filteredEmotions.map((meta) => {
                 const isOn = selectedEmotion === meta.id;
                 return (
-                  <TouchableOpacity
-                    key={meta.id} testID={`style-store-emotion-${meta.id}`} activeOpacity={0.85}
+                  <TactilePressable
+                    key={meta.id} testID={`style-store-emotion-${meta.id}`} translateY={BTN_PRESS.smallTranslateY}
                     onPress={() => { sfx('click'); setPreferNeutralEyes(false); setActiveEmote(null); setSelectedEmotion(isOn ? null : meta.id); }}
                     style={[st.emotionCard, { width: isWide ? '48.5%' : '48%' }, isOn && st.emoteCardPlaying]}
                   >
@@ -1069,26 +1141,28 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                       <Text style={st.emotionCardName} numberOfLines={1}>{meta.label}</Text>
                     </View>
                     <Text style={st.emotionCardTrigger} numberOfLines={2}>{meta.gameplayTrigger}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 );
               })}
             </View>
           </View>
         )}
       </ScrollView>
+      </Animated.View>
     </View>
   );
 
   return (
-    <MotionModal visible={visible} interactive={visible} transparent statusBarTranslucent onRequestClose={onClose}>
-      <View style={[st.backdrop, { paddingTop: padTop, paddingBottom: padBottom, paddingLeft: padLeft, paddingRight: padRight }]}>
-        <View
+    <MotionModal visible interactive={!closing} transparent statusBarTranslucent onRequestClose={onClose}>
+      <Animated.View style={[st.backdrop, { paddingTop: padTop, paddingBottom: padBottom, paddingLeft: padLeft, paddingRight: padRight }, motionBackdropStyle]}>
+        <Animated.View
           testID="style-store-modal"
           style={[
             st.sheet, PAPER_SHADOW.lg,
             isWide ? { maxWidth: 1020, height: stageMetrics.sheetHeight }
               : isCompactLandscape ? { maxWidth: 960, height: stageMetrics.sheetHeight }
                 : { maxWidth: 560, height: stageMetrics.sheetHeight },
+            motionPanelStyle,
           ]}
         >
           <PaperTextureLayer tone="walnut" opacity={0.92} borderRadius={RADIUS.sheet} />
@@ -1101,8 +1175,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               {!isUltraNarrow && <Text style={st.freeHeaderMeta} testID="style-store-free-banner" numberOfLines={1}>EARN BY PLAYING</Text>}
               <Text style={st.unlockCountText} testID="style-store-unlock-count" numberOfLines={1}>{`${unlockedAssets.size}/${ALL_WARDROBE_ASSET_KEYS.length}`}</Text>
               {unseenCount > 0 && (
-                <TouchableOpacity
-                  testID="style-store-new-banner" activeOpacity={0.85} accessibilityRole="button"
+                <TactilePressable
+                  testID="style-store-new-banner" translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button"
                   accessibilityLabel={`Jump to ${unseenCount} newly unlocked items`} style={{ flexShrink: 0 }}
                   onPress={() => { const t = STORE_TABS.find((x) => (newCountByTab[x.id] ?? 0) > 0); if (t) handleSelectTab(t.id); else sfx('click'); }}
                 >
@@ -1110,12 +1184,12 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                     <HubPlate kind="ribbonNewRed" />
                     <Text style={st.headerNewPillText} numberOfLines={1}>{`${unseenCount} NEW`}</Text>
                   </View>
-                </TouchableOpacity>
+                </TactilePressable>
               )}
             </View>
-            <TouchableOpacity
+            <TactilePressable
               testID="style-store-close" onPress={() => { sfx('back'); onClose(); }}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} activeOpacity={0.85}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button" accessibilityLabel="Close Style Store"
               style={[st.closeBtn, PAPER_SHADOW.sm, !isWide && { width: 30, height: 30, borderRadius: 15 }]}
             >
@@ -1125,15 +1199,15 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                   <Path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke={INK} strokeWidth={2.4} strokeLinecap="round" />
                 </Svg>
               ) : <Text style={st.closeFallbackGlyph}>X</Text>}
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
 
           {isWide && (
             <View style={st.wideCharBarWrap} testID="style-store-char-switcher">
               {CHARACTERS.length > 6 && (
-                <TouchableOpacity testID="style-store-char-scroll-left" onPress={() => scrollWideChars(-280)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Scroll fighters left" style={st.wideCharNavBtn}>
+                <TactilePressable testID="style-store-char-scroll-left" translateY={BTN_PRESS.smallTranslateY} onPress={() => scrollWideChars(-280)} accessibilityRole="button" accessibilityLabel="Scroll fighters left" style={st.wideCharNavBtn}>
                   <Text style={st.wideCharNavText}>‹</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               )}
               <ScrollView
                 ref={wideCharScrollRef} horizontal showsHorizontalScrollIndicator={Platform.OS === 'web'}
@@ -1144,9 +1218,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                 {characterPills}
               </ScrollView>
               {CHARACTERS.length > 6 && (
-                <TouchableOpacity testID="style-store-char-scroll-right" onPress={() => scrollWideChars(280)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Scroll fighters right" style={st.wideCharNavBtn}>
+                <TactilePressable testID="style-store-char-scroll-right" translateY={BTN_PRESS.smallTranslateY} onPress={() => scrollWideChars(280)} accessibilityRole="button" accessibilityLabel="Scroll fighters right" style={st.wideCharNavBtn}>
                   <Text style={st.wideCharNavText}>›</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               )}
             </View>
           )}
@@ -1155,8 +1229,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
             {heroPanel}
             {catalogPanel}
           </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </MotionModal>
   );
 };
@@ -1164,7 +1238,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
 /** Global root host mounted inside `app/_layout.tsx` alongside `<WardrobeProvider hasGlobalHost>`. */
 export const StyleStoreHost: React.FC = () => {
   const { isStoreOpen, storeCharacter, storeUnlockedFighters, closeStyleStore } = useWardrobe();
-  if (!isStoreOpen) return null;
   return <StyleStoreModal visible={isStoreOpen} onClose={closeStyleStore} initialCharacter={storeCharacter} unlockedFighters={storeUnlockedFighters} />;
 };
 
