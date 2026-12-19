@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.434",
+  "version": "0.1.435",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -35,6 +35,7 @@
     "director:bundle": "npm --prefix remotion run bundle",
     "director:studio": "npm --prefix remotion run studio",
     "director:typecheck": "npm --prefix remotion run typecheck",
+    "sync:main": "node scripts/sync-main-checkout.js",
     "verify:ci": "node scripts/agy-ci-hook.js check",
     "typecheck": "tsc --noEmit",
     "validate:icons": "npx tsx scripts/validate-icons.ts",

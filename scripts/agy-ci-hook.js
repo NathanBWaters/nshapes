@@ -10,6 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
+const { syncMainCheckout: defaultSyncMainCheckout } = require('./sync-main-checkout.js');
 
 const DEFAULT_REPO_ROOT = process.env.TRIOEVO_REPO_ROOT || process.env.NSHAPES_REPO_ROOT || path.resolve(__dirname, '..');
 const DEFAULT_GITHUB_RUNS_URL =
@@ -213,6 +214,9 @@ function createDefaultDeps() {
         return 0;
       }
     },
+    syncMainCheckout: process.env.JEST_WORKER_ID
+      ? () => ({ status: 'skipped_in_test' })
+      : (opts) => defaultSyncMainCheckout(opts),
   };
 }
 
@@ -394,6 +398,23 @@ function handlePostToolUse(input, overrides) {
       }
     } catch {
       // Ignore if SHA cannot be resolved yet
+    }
+
+    // Automatically fast-forward the shared main checkout when clean so it stays in lockstep with origin/main
+    try {
+      let originMatchesPushed = false;
+      try {
+        originMatchesPushed = Boolean(state.pushedSha && deps.getOriginMainSha(deps.repoRoot) === state.pushedSha);
+      } catch {
+        originMatchesPushed = false;
+      }
+      deps.syncMainCheckout({
+        cwd: deps.repoRoot,
+        fetch: !originMatchesPushed,
+        fetchTimeoutMs: 4_000,
+      });
+    } catch {
+      // Best-effort sync must never disrupt CI hook state tracking
     }
   }
 

@@ -1,4 +1,13 @@
 {
+  "main-checkout-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ../scripts/sync-main-checkout.js --hook",
+        "timeout": 15
+      }
+    ]
+  },
   "github-ci-gate": {
     "PostToolUse": [
       {

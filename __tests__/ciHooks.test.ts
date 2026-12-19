@@ -1,9 +1,15 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 
 const { handlePostToolUse, handleStop, summarizeRunJobs, extractCommandPathCandidates } = require('../scripts/agy-ci-hook.js');
+const {
+  syncMainCheckout,
+  handleSessionStart,
+  LOCK_DIR_NAME,
+  STALE_LOCK_MS,
+} = require('../scripts/sync-main-checkout.js');
 const REPO_ROOT = path.resolve(__dirname, '..');
 const SHA_A = '1111111111111111111111111111111111111111';
 const SHA_B = '2222222222222222222222222222222222222222';
@@ -144,5 +150,226 @@ describe('CI & Antigravity verification hooks', () => {
     const getGitStatusPorcelain = jest.fn(() => ' M other-agent-dirty.ts\n');
     expect(await handleStop({ terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir }, { repoRoot: REPO_ROOT, dirExists: () => false, getGitStatusPorcelain })).toEqual({ decision: 'allow' });
     expect(getGitStatusPorcelain).not.toHaveBeenCalled();
+  });
+
+  it('configures .agents/hooks.json with valid SessionStart main-checkout-sync hook', () => {
+    const hooksPath = path.join(REPO_ROOT, '.agents', 'hooks.json');
+    const parsed = JSON.parse(fs.readFileSync(hooksPath, 'utf8'));
+    const syncHook = parsed['main-checkout-sync'];
+    expect(syncHook).toBeDefined();
+    expect(Array.isArray(syncHook.SessionStart)).toBe(true);
+    expect(syncHook.SessionStart[0].command).toBe('node ../scripts/sync-main-checkout.js --hook');
+    expect(syncHook.SessionStart[0].matcher).toBeUndefined();
+    expect(fs.existsSync(path.resolve(REPO_ROOT, '.agents', '../scripts/sync-main-checkout.js'))).toBe(true);
+  });
+
+  it('auto-syncs shared main checkout after successful git push and skips on errors or non-push commands', () => {
+    const artifactDir = nextArtifactDir();
+    const syncSpy = jest.fn(() => ({ status: 'fast_forwarded' }));
+
+    handlePostToolUse(
+      { toolCall: { name: 'run_command', args: { CommandLine: 'git commit -m "wip"' } }, artifactDirectoryPath: artifactDir },
+      { repoRoot: REPO_ROOT, getHeadSha: () => SHA_A, syncMainCheckout: syncSpy }
+    );
+    expect(syncSpy).not.toHaveBeenCalled();
+
+    handlePostToolUse(
+      { toolCall: { name: 'run_command', args: { CommandLine: 'git push origin HEAD:main' } }, error: 'exit status 1', artifactDirectoryPath: artifactDir },
+      { repoRoot: REPO_ROOT, getHeadSha: () => SHA_B, syncMainCheckout: syncSpy }
+    );
+    expect(syncSpy).not.toHaveBeenCalled();
+
+    handlePostToolUse(
+      { toolCall: { name: 'run_command', args: { CommandLine: 'git push origin HEAD:main' } }, artifactDirectoryPath: artifactDir },
+      { repoRoot: REPO_ROOT, getHeadSha: () => SHA_B, getOriginMainSha: () => SHA_B, syncMainCheckout: syncSpy }
+    );
+    expect(syncSpy).toHaveBeenCalledTimes(1);
+    expect(syncSpy).toHaveBeenLastCalledWith({ cwd: REPO_ROOT, fetch: false, fetchTimeoutMs: 4_000 });
+
+    handlePostToolUse(
+      { toolCall: { name: 'run_command', args: { CommandLine: 'git push origin HEAD:main' } }, artifactDirectoryPath: artifactDir },
+      { repoRoot: REPO_ROOT, getHeadSha: () => SHA_B, getOriginMainSha: () => SHA_A, syncMainCheckout: syncSpy }
+    );
+    expect(syncSpy).toHaveBeenCalledTimes(2);
+    expect(syncSpy).toHaveBeenLastCalledWith({ cwd: REPO_ROOT, fetch: true, fetchTimeoutMs: 4_000 });
+  });
+});
+
+describe('Shared main checkout auto-sync (scripts/sync-main-checkout.js)', () => {
+  const tempRoots: string[] = [];
+
+  const cleanGitEnv = () => {
+    const env: NodeJS.ProcessEnv = { ...process.env };
+    for (const key of [
+      'GIT_DIR',
+      'GIT_WORK_TREE',
+      'GIT_INDEX_FILE',
+      'GIT_COMMON_DIR',
+      'GIT_OBJECT_DIRECTORY',
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_PREFIX',
+      'GIT_SUPER_PREFIX',
+    ]) {
+      delete env[key];
+    }
+    return {
+      ...env,
+      GIT_AUTHOR_NAME: 'Test Bot',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test Bot',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+  };
+
+  const git = (cwd: string, args: string[]) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: cleanGitEnv(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+
+  const createFixture = () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-main-sync-test-')));
+    tempRoots.push(root);
+    const bareDir = path.join(root, 'origin.git');
+    const mainDir = path.join(root, 'main');
+    const wtDir = path.join(root, 'wt-feature');
+
+    fs.mkdirSync(bareDir, { recursive: true });
+    git(bareDir, ['init', '--bare', '--initial-branch=main']);
+
+    git(root, ['clone', bareDir, mainDir]);
+    fs.writeFileSync(path.join(mainDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.1' }, null, 2) + '\n');
+    fs.writeFileSync(path.join(mainDir, 'AGENTS.md'), '# Rules v1\n');
+    git(mainDir, ['add', 'package.json', 'AGENTS.md']);
+    git(mainDir, ['commit', '-m', 'init (v0.1.1)']);
+    git(mainDir, ['push', '-u', 'origin', 'main']);
+
+    git(mainDir, ['worktree', 'add', '-b', 'wt/feature', wtDir, 'origin/main']);
+    return { root, bareDir, mainDir, wtDir };
+  };
+
+  afterEach(() => {
+    while (tempRoots.length > 0) {
+      fs.rmSync(tempRoots.pop()!, { recursive: true, force: true });
+    }
+  });
+
+  it('fast-forwards a clean shared main checkout after a linked worktree pushes to origin/main', () => {
+    const { mainDir, wtDir } = createFixture();
+
+    fs.writeFileSync(path.join(wtDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    fs.writeFileSync(path.join(wtDir, 'AGENTS.md'), '# Rules v2\n');
+    git(wtDir, ['add', 'package.json', 'AGENTS.md']);
+    git(wtDir, ['commit', '-m', 'update rules (v0.1.2)']);
+    git(wtDir, ['push', 'origin', 'HEAD:main']);
+
+    const hookOut = handleSessionStart({ cwd: mainDir });
+    expect(Array.isArray(hookOut.injectSteps)).toBe(true);
+    const message = hookOut.injectSteps[0].systemMessage.systemMessage;
+    expect(message).toContain('Fast-forwarded shared main checkout');
+    expect(message).toContain('(v0.1.1) ->');
+    expect(message).toContain('(v0.1.2)');
+    expect(message).toContain('AGENTS.md changed');
+    expect(JSON.parse(fs.readFileSync(path.join(mainDir, 'package.json'), 'utf8')).version).toBe('0.1.2');
+
+    // Second run when already synced is a quiet no-op
+    expect(handleSessionStart({ cwd: mainDir })).toEqual({});
+  });
+
+  it('never touches a dirty shared main checkout and injects a staleness warning', () => {
+    const { mainDir, wtDir } = createFixture();
+
+    fs.writeFileSync(path.join(wtDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    git(wtDir, ['add', 'package.json']);
+    git(wtDir, ['commit', '-m', 'bump (v0.1.2)']);
+    git(wtDir, ['push', 'origin', 'HEAD:main']);
+
+    const dirtyContent = '# Uncommitted local edit\n';
+    fs.writeFileSync(path.join(mainDir, 'AGENTS.md'), dirtyContent);
+
+    const res = syncMainCheckout({ cwd: mainDir });
+    expect(res.status).toBe('dirty');
+    expect(res.behind).toBe(1);
+    expect(fs.readFileSync(path.join(mainDir, 'AGENTS.md'), 'utf8')).toBe(dirtyContent);
+
+    const hookOut = handleSessionStart({ cwd: mainDir });
+    expect(hookOut.injectSteps[0].systemMessage.systemMessage).toContain('WARNING: Shared main checkout');
+    expect(hookOut.injectSteps[0].systemMessage.systemMessage).toContain('1 commit(s) behind origin/main');
+  });
+
+  it('refuses to overwrite diverged main or non-main branch checkouts', () => {
+    const { mainDir, wtDir } = createFixture();
+
+    fs.writeFileSync(path.join(wtDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    git(wtDir, ['add', 'package.json']);
+    git(wtDir, ['commit', '-m', 'remote bump']);
+    git(wtDir, ['push', 'origin', 'HEAD:main']);
+
+    // Local unpushed commit on main -> diverged
+    fs.writeFileSync(path.join(mainDir, 'AGENTS.md'), '# local commit\n');
+    git(mainDir, ['add', 'AGENTS.md']);
+    git(mainDir, ['commit', '-m', 'local diverge']);
+
+    const diverged = syncMainCheckout({ cwd: mainDir });
+    expect(diverged.status).toBe('diverged');
+    expect(diverged.ahead).toBe(1);
+    expect(diverged.behind).toBe(1);
+
+    // Non-main branch -> wrong_branch
+    git(mainDir, ['checkout', '-b', 'side-branch']);
+    const wrongBranch = syncMainCheckout({ cwd: mainDir });
+    expect(wrongBranch.status).toBe('wrong_branch');
+  });
+
+  it('respects an active sync lock and reclaims stale locks automatically', () => {
+    const { mainDir, wtDir } = createFixture();
+    const lockDir = path.join(mainDir, '.git', LOCK_DIR_NAME);
+
+    fs.writeFileSync(path.join(wtDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    git(wtDir, ['add', 'package.json']);
+    git(wtDir, ['commit', '-m', 'remote bump']);
+    git(wtDir, ['push', 'origin', 'HEAD:main']);
+
+    fs.mkdirSync(lockDir);
+    fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({ pid: 99999, startedAtMs: 1_000_000 }));
+    expect(syncMainCheckout({ cwd: mainDir }, { now: () => 1_005_000 }).status).toBe('locked');
+
+    const reclaimed = syncMainCheckout({ cwd: mainDir }, { now: () => 1_000_000 + STALE_LOCK_MS + 1_000 });
+    expect(reclaimed.status).toBe('fast_forwarded');
+    expect(fs.existsSync(lockDir)).toBe(false);
+  });
+
+  it('syncs main AND warns when SessionStart runs inside a behind linked worktree', () => {
+    const { mainDir, wtDir } = createFixture();
+
+    // Push a commit directly via a second temporary worktree so wtDir falls behind origin/main
+    const wt2Dir = path.join(path.dirname(mainDir), 'wt-other');
+    git(mainDir, ['worktree', 'add', '-b', 'wt/other', wt2Dir, 'origin/main']);
+    fs.writeFileSync(path.join(wt2Dir, 'package.json'), JSON.stringify({ name: 'fixture', version: '0.1.2' }, null, 2) + '\n');
+    git(wt2Dir, ['add', 'package.json']);
+    git(wt2Dir, ['commit', '-m', 'other agent push']);
+    git(wt2Dir, ['push', 'origin', 'HEAD:main']);
+
+    const hookOut = handleSessionStart({ cwd: wtDir });
+    const message = hookOut.injectSteps[0].systemMessage.systemMessage;
+    expect(message).toContain('Fast-forwarded shared main checkout');
+    expect(message).toContain('Active linked worktree');
+    expect(message).toContain('1 commit(s) behind origin/main');
+    expect(JSON.parse(fs.readFileSync(path.join(mainDir, 'package.json'), 'utf8')).version).toBe('0.1.2');
+  });
+
+  it('runs cleanly as a --hook subprocess invoked from .agents/ matching hooks.json cwd', () => {
+    const { mainDir } = createFixture();
+    const agentsCwd = path.join(REPO_ROOT, '.agents');
+    const proc = spawnSync('node', ['../scripts/sync-main-checkout.js', '--hook', '--no-fetch'], {
+      cwd: agentsCwd,
+      env: cleanGitEnv(),
+      input: JSON.stringify({ cwd: mainDir }),
+      encoding: 'utf8',
+    });
+    expect(proc.status).toBe(0);
+    expect(JSON.parse(proc.stdout.trim())).toEqual({});
   });
 });
