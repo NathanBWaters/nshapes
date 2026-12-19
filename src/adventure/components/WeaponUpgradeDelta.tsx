@@ -2,20 +2,21 @@
  * Pure stat-diff preview & celebratory upgrade visualization shared across
  * Shop Armory Wares, Shop Forge, Reward Drafts, Campfire Forge, and WeaponExplainer.
  */
-import React, { useEffect, useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { WeaponArtIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, exitMs, reducedFadeMs, reducedStaggerDelay, stayTiming } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '../data/armory';
 import { MAX_WEAPON_LEVEL } from '../data/weaponStats';
 import { weaponLevelDiff, type WeaponStatDelta } from '../ui/weaponUpgradeDiff';
 import { CENTER, FILL_LEFT, FLEX_MIN, HIT_SLOP_6, ROW, TABULAR, paperBox, paperPill } from './armoryHudShared';
+import { TactilePressable } from './ui';
 
 const MOTION_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const formatBreakpointSummary = (bp: ReturnType<typeof weaponLevelDiff>['nextBreakpoint']): string | null =>
@@ -78,18 +79,43 @@ export const WeaponUpgradeCelebration: React.FC<WeaponUpgradeCelebrationProps> =
 
   const cardScale = useSharedValue(MOTION_INSTANT || reduced ? 1 : 0.94);
   const cardOp = useSharedValue(MOTION_INSTANT ? 1 : 0);
-  const avatarScale = useSharedValue(MOTION_INSTANT || reduced ? 1 : SCALE.pop);
+  const avatarScale = useSharedValue(MOTION_INSTANT || reduced ? 1 : 0.86);
+  const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dismissingRef = useRef(false);
+
+  useEffect(() => () => {
+    if (dismissTimerRef.current) { clearTimeout(dismissTimerRef.current); dismissTimerRef.current = null; }
+  }, []);
 
   useEffect(() => {
+    dismissingRef.current = false;
+    if (dismissTimerRef.current) { clearTimeout(dismissTimerRef.current); dismissTimerRef.current = null; }
     if (MOTION_INSTANT) { cardScale.value = 1; cardOp.value = 1; avatarScale.value = 1; return; }
-    cardOp.value = withTiming(1, { duration: reduced ? reducedMs(MS.quick) : MS.quick, easing: EASE.enter, ...STAYS });
+    cardOp.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
     if (reduced) { cardScale.value = 1; avatarScale.value = 1; }
     else {
       cardScale.value = withSpring(1, SPRING.playful);
-      avatarScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.pop }), withSpring(1, SPRING.playful));
+      avatarScale.value = 0.86;
+      avatarScale.value = withSequence(
+        withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }),
+        withSpring(1, SPRING.snappy),
+      );
     }
     return () => { cancelAnimation(cardScale); cancelAnimation(cardOp); cancelAnimation(avatarScale); };
   }, [reduced, fromLevel, toLevel, weapon.id, cardScale, cardOp, avatarScale]);
+
+  const handleDismiss = () => {
+    if (!onDismiss || dismissingRef.current) return;
+    if (MOTION_INSTANT) { onDismiss(); return; }
+    dismissingRef.current = true;
+    const outDur = exitMs(reduced ? reducedFadeMs(MS.quick) : MS.quick);
+    cardOp.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    if (!reduced) cardScale.value = withTiming(0.95, { duration: outDur, easing: EASE.exitSoft });
+    dismissTimerRef.current = setTimeout(() => {
+      dismissTimerRef.current = null;
+      onDismiss();
+    }, outDur);
+  };
 
   const cardAnim = useAnimatedStyle(() => ({ opacity: cardOp.value, transform: [{ scale: cardScale.value }] }));
   const avatarAnim = useAnimatedStyle(() => ({ transform: [{ scale: avatarScale.value }] }));
@@ -108,14 +134,21 @@ export const WeaponUpgradeCelebration: React.FC<WeaponUpgradeCelebrationProps> =
           </View>
         </View>
         {onDismiss && (
-          <TouchableOpacity testID={testID ? `${testID}-dismiss` : undefined} accessibilityRole="button" accessibilityLabel="Dismiss upgrade summary" onPress={onDismiss} hitSlop={HIT_SLOP_6} style={st.dismissBtn}>
+          <TactilePressable testID={testID ? `${testID}-dismiss` : undefined} accessibilityRole="button" accessibilityLabel="Dismiss upgrade summary" onPress={handleDismiss} hitSlop={HIT_SLOP_6} translateY={BTN_PRESS.smallTranslateY} style={st.dismissBtn}>
             <Text style={st.dismissText}>✕</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
       </View>
       {diff.changes.length > 0 ? (
         <View style={st.celebRows}>
-          {diff.changes.map(c => <AnimatedDeltaStatRow key={`${weapon.id}-${c.key}-${diff.fromLevel}-${diff.toLevel}`} stat={c} reduced={reduced} />)}
+          {diff.changes.map((c, idx) => (
+            <AnimatedDeltaStatRow
+              key={`${weapon.id}-${c.key}-${diff.fromLevel}-${diff.toLevel}`}
+              stat={c}
+              reduced={reduced}
+              delayMs={OVERLAP.uiContentMs + reducedStaggerDelay(idx, diff.changes.length, STAGGER.item, reduced)}
+            />
+          ))}
         </View>
       ) : (
         <View style={st.celebStepBox}>
@@ -128,7 +161,7 @@ export const WeaponUpgradeCelebration: React.FC<WeaponUpgradeCelebrationProps> =
   );
 };
 
-const AnimatedDeltaStatRow: React.FC<{ stat: WeaponStatDelta; reduced: boolean }> = ({ stat, reduced }) => {
+const AnimatedDeltaStatRow: React.FC<{ stat: WeaponStatDelta; reduced: boolean; delayMs?: number }> = ({ stat, reduced, delayMs = 0 }) => {
   const maxVal = stat.maxValue > 0 ? stat.maxValue : Math.max(stat.to, 1);
   const fromFrac = Math.max(0.04, Math.min(1, stat.from / maxVal));
   const toFrac = Math.max(fromFrac, Math.min(1, stat.to / maxVal));
@@ -136,9 +169,10 @@ const AnimatedDeltaStatRow: React.FC<{ stat: WeaponStatDelta; reduced: boolean }
   useEffect(() => {
     if (MOTION_INSTANT || reduced) { fillScale.value = toFrac; return; }
     fillScale.value = fromFrac;
-    fillScale.value = withTiming(toFrac, { duration: MS.move, easing: EASE.enter });
+    const timing = withTiming(toFrac, { duration: MS.move, easing: EASE.enter });
+    fillScale.value = delayMs > 0 ? withDelay(delayMs, timing) : timing;
     return () => cancelAnimation(fillScale);
-  }, [reduced, fromFrac, toFrac, fillScale]);
+  }, [reduced, fromFrac, toFrac, delayMs, fillScale]);
   const fillAnim = useAnimatedStyle(() => ({ transform: [{ scaleX: fillScale.value }] }));
   return (
     <View style={st.deltaRow}>

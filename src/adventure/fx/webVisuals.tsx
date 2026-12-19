@@ -11,7 +11,7 @@ import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
 export interface WebStampProps {
   at: Point; text: string; unit?: string; topWord?: string; topWordColor?: string;
   color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number;
-  sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string;
+  sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; quiet?: boolean; maxX: number; testID?: string;
 }
 
 export interface WebTagProps { at: Point; text: string; maxX: number }

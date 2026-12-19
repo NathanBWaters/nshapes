@@ -1,7 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { isDeadlyCard } from '@/components/Card';
@@ -9,7 +9,8 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName, Card } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, SPRING, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, SCALE, SPRING, exitMs, stayDelay, staySequence, stayTiming } from '@/utils/motion';
+import { fxMs } from '../fx/clock';
 import { SURGE_RULES } from '../data/rules';
 import { isCardSticky } from '../engine/cardPredicates';
 import { TRAIT_DISPLAY_NAME } from '../engine/dimensions';
@@ -20,7 +21,7 @@ import { INK, TONE } from './ui';
 const SlotPowerBadge: React.FC<{ slotIndex: number; bonus: number; effects: boolean; reduced: boolean }> = ({
   slotIndex, bonus, effects, reduced,
 }) => {
-  const animStyle = useRisingScalePop(bonus, effects && !reduced, { peak: 1.24, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
+  const animStyle = useRisingScalePop(bonus, effects && !reduced, { peak: SCALE.reward, duration: MS.feedback, easing: EASE.enter, spring: SPRING.snappy });
   return (
     <Animated.View testID={`slot-power-badge-${slotIndex}`} pointerEvents="none" accessibilityLabel={`Permanent slot power plus ${Math.round(bonus)}`} style={[st.slotPowerBadge, animStyle]}>
       <Icon name="lorc/anvil-impact" size={9.5} color="#78350F" noShadow />
@@ -39,7 +40,7 @@ export interface TurtleSpotOverlayState {
 const TurtleSpotBadge: React.FC<{
   damage: number; misses: number; maxMisses: number; effects: boolean; reduced: boolean;
 }> = ({ damage, misses, maxMisses, effects, reduced }) => {
-  const animStyle = useRisingScalePop(damage, effects && !reduced, { peak: 1.26, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
+  const animStyle = useRisingScalePop(damage, effects && !reduced, { peak: SCALE.reward, duration: MS.feedback, easing: EASE.enter, spring: SPRING.snappy });
   const remaining = Math.max(0, maxMisses - misses);
   const danger = remaining <= 1;
   const warned = !danger && misses > 0;
@@ -160,23 +161,39 @@ const BOARD_CUE_PALETTE = {
   shading_quenched: { bg: 'rgba(14, 165, 233, 0.20)', border: '#0284C7', pillBg: '#0369A1', icon: 'delapouite/sparkles' as IconName },
 } as const;
 
+export const BOARD_CUE_TOTAL_MS = MS.feedback + 140 + exitMs(MS.feedback);
+
 export const BoardCueFlash: React.FC<{
   kind: keyof typeof BOARD_CUE_PALETTE; label: string; effects: boolean; reduced: boolean;
 }> = ({ kind, label, effects, reduced }) => {
+  const sysReduced = useReducedMotion();
+  const isQuiet = !effects || reduced || sysReduced;
   const palette = BOARD_CUE_PALETTE[kind];
-  const opacity = useSharedValue(effects && !reduced ? 0 : 0.9);
-  const scale = useSharedValue(effects && !reduced ? 0.92 : 1);
+  const opacity = useSharedValue(0);
+  const scale = useSharedValue(isQuiet ? 1 : 0.94);
 
   useEffect(() => {
-    if (!effects || reduced) {
-      opacity.value = withSequence(withTiming(0.85, { duration: 40, easing: EASE.ui }), withDelay(180, withTiming(0, { duration: 80, easing: EASE.exitSoft })));
+    const enterDur = fxMs(isQuiet ? ACCESSIBLE.fadeMs : MS.feedback);
+    const holdDur = fxMs(140);
+    const outDur = fxMs(exitMs(isQuiet ? ACCESSIBLE.fadeMs : MS.feedback));
+    if (isQuiet) {
+      opacity.value = staySequence(
+        stayTiming(0.9, { duration: enterDur, easing: EASE.ui }),
+        stayDelay(holdDur, stayTiming(0, { duration: outDur, easing: EASE.exitSoft })),
+      );
       scale.value = 1;
     } else {
-      opacity.value = withSequence(withTiming(1, { duration: 70, easing: EASE.enter }), withDelay(110, withTiming(0, { duration: 120, easing: EASE.exitSoft })));
-      scale.value = withSequence(withTiming(1.03, { duration: 90, easing: EASE.pop }), withTiming(1, { duration: 190, easing: EASE.exitSoft }));
+      opacity.value = staySequence(
+        stayTiming(1, { duration: enterDur, easing: EASE.ui }),
+        stayDelay(holdDur, stayTiming(0, { duration: outDur, easing: EASE.exitSoft })),
+      );
+      scale.value = withSequence(
+        withTiming(1.03, { duration: enterDur, easing: EASE.enter }),
+        withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft }),
+      );
     }
     return () => { cancelAnimation(opacity); cancelAnimation(scale); };
-  }, [effects, reduced, opacity, scale]);
+  }, [isQuiet, opacity, scale]);
 
   const animStyle = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ scale: scale.value }] }));
   return (
@@ -189,38 +206,67 @@ export const BoardCueFlash: React.FC<{
   );
 };
 
+const GLOW_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
 const BoardPulseGlow = React.memo(function BoardPulseGlow({
-  active, effects = true, testID, restOp, minOp, maxOp, periodMs, bg,
+  visible = true, active, effects = true, testID, restOp, minOp, maxOp, periodMs, bg,
 }: {
-  active: boolean; effects?: boolean; testID: string; restOp: number; minOp: number; maxOp: number; periodMs: number; bg?: string;
+  visible?: boolean; active: boolean; effects?: boolean; testID: string; restOp: number; minOp: number; maxOp: number; periodMs: number; bg?: string;
 }) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
-  const shouldPulse = active && appActive && effects && !reducedMotion;
+  const [rendered, setRendered] = useState(visible);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldPulse = visible && active && appActive && effects && !reducedMotion;
   const o = useSharedValue(0);
-  useEffect(() => {
+
+  useEffect(() => () => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
     cancelAnimation(o);
+  }, [o]);
+
+  useEffect(() => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAnimation(o);
+    if (!visible) {
+      if (!rendered) return;
+      if (GLOW_INSTANT || !appActive) {
+        o.value = 0;
+        setRendered(false);
+        return;
+      }
+      const outDur = fxMs(reducedMotion || !effects ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.quick));
+      o.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+      exitTimerRef.current = setTimeout(() => {
+        exitTimerRef.current = null;
+        setRendered(false);
+      }, outDur + 20);
+      return;
+    }
+    setRendered(true);
     if (!shouldPulse) {
-      o.value = appActive ? withTiming(restOp, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS }) : restOp;
+      o.value = appActive ? stayTiming(restOp, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui }) : restOp;
       return () => cancelAnimation(o);
     }
     o.value = withSequence(
-      withTiming(minOp, { duration: MS.quick, easing: EASE.ui }),
-      withRepeat(withTiming(maxOp, { duration: periodMs, easing: EASE.drift }), 3, true),
-      withTiming(restOp, { duration: MS.move, easing: EASE.drift }),
+      withTiming(minOp, { duration: fxMs(MS.quick), easing: EASE.ui }),
+      withRepeat(withTiming(maxOp, { duration: fxMs(periodMs), easing: EASE.drift }), 3, true),
+      withTiming(restOp, { duration: fxMs(MS.move), easing: EASE.drift }),
     );
     return () => cancelAnimation(o);
-  }, [shouldPulse, appActive, restOp, minOp, maxOp, periodMs, o]);
+  }, [visible, rendered, shouldPulse, appActive, effects, reducedMotion, restOp, minOp, maxOp, periodMs, o]);
+
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
+  if (!rendered) return null;
   return <Animated.View testID={testID} pointerEvents="none" style={[st.glow, bg ? { backgroundColor: bg } : null, style]} />;
 });
 
-export const EvolutionGlow = React.memo(function EvolutionGlow({ active, effects = true }: { active: boolean; effects?: boolean }) {
-  return <BoardPulseGlow active={active} effects={effects} testID="evolution-glow" restOp={0.34} minOp={0.24} maxOp={0.54} periodMs={680} />;
+export const EvolutionGlow = React.memo(function EvolutionGlow({ visible = true, active, effects = true }: { visible?: boolean; active: boolean; effects?: boolean }) {
+  return <BoardPulseGlow visible={visible} active={active} effects={effects} testID="evolution-glow" restOp={0.34} minOp={0.24} maxOp={0.54} periodMs={680} />;
 });
 
-export const SurgeGlow = React.memo(function SurgeGlow({ active, effects = true }: { active: boolean; effects?: boolean }) {
-  return <BoardPulseGlow active={active} effects={effects} testID="surge-glow" restOp={0.3} minOp={0.2} maxOp={0.48} periodMs={540} bg={TONE.surge} />;
+export const SurgeGlow = React.memo(function SurgeGlow({ visible = true, active, effects = true }: { visible?: boolean; active: boolean; effects?: boolean }) {
+  return <BoardPulseGlow visible={visible} active={active} effects={effects} testID="surge-glow" restOp={0.3} minOp={0.2} maxOp={0.48} periodMs={540} bg={TONE.surge} />;
 });
 
 export const SurgeBar = React.memo(function SurgeBar({

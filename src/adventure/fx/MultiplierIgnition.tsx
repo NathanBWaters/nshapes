@@ -1,10 +1,11 @@
 /** Live Balatro-Style Score Equation Bar (`MultiplierIgnition`). */
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withSequence,
   withSpring,
@@ -16,8 +17,9 @@ import { PaperTextureLayer } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
-import { cascadeDelay, EASE, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { BTN_PRESS, cascadeDelay, EASE, MS, SCALE, SPRING, SQUASH_TIER, STAGGER, volumeScale } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { TactilePressable } from '../components/ui';
 import type { RunState, SetIgnition } from '../types';
 import { INK } from '../ui/theme';
 import { fxMs } from './clock';
@@ -66,16 +68,27 @@ const FlameTongue = memo(function FlameTongue({
   const bob = useSharedValue(0);
   useEffect(() => {
     if (!running) { cancelAnimation(bob); bob.value = 0; return; }
-    const t = setTimeout(() => {
-      // Crisp 4-flicker blazing burst per big hit, then rests warm at 0 idle RAFs
-      bob.value = withRepeat(withSequence(withTiming(1, { duration: MS.quick, easing: EASE.drift }), withTiming(0, { duration: MS.quick + 20, easing: EASE.drift })), 4);
-    }, delay);
-    return () => { clearTimeout(t); cancelAnimation(bob); };
+    // Crisp 4-flicker blazing burst per big hit via UI-thread delay, then rests warm at 0 idle RAFs
+    bob.value = 0;
+    bob.value = withDelay(
+      fxMs(delay),
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: fxMs(MS.quick), easing: EASE.drift }),
+          withTiming(0, { duration: fxMs(MS.quick + 20), easing: EASE.drift }),
+        ),
+        4,
+      ),
+    );
+    return () => cancelAnimation(bob);
   }, [running, delay, triggerId, bob]);
-  const anim = useAnimatedStyle(() => ({
-    opacity: 0.72 + bob.value * 0.28,
-    transform: [{ translateY: -bob.value * 2.5 }, { scaleY: 0.85 + bob.value * 0.3 }, { rotate: `${offset > 0 ? 8 : -8}deg` }],
-  }));
+  const anim = useAnimatedStyle(() => {
+    const vs = volumeScale(0.85 + bob.value * 0.3, SQUASH_TIER.lively.conserve);
+    return {
+      opacity: 0.72 + bob.value * 0.28,
+      transform: [{ translateY: -bob.value * 2.5 }, { scaleX: vs.scaleX }, { scaleY: vs.scaleY }, { rotate: `${offset > 0 ? 8 : -8}deg` }],
+    };
+  });
   return <Animated.View pointerEvents="none" style={[st.flame, { backgroundColor: color, left: `${50 + offset}%` as unknown as number }, anim]} />;
 });
 
@@ -117,7 +130,7 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
     const lastIdx = breakdown.steps.length - 1;
     const popValue = (sv: { value: number }) => {
       sv.value = withSequence(
-        withTiming(SCALE.pop, { duration: fxMs(Math.round(MS.feedback * 0.55)), easing: EASE.pop }),
+        withTiming(SCALE.pop, { duration: fxMs(Math.round(MS.feedback * 0.55)), easing: EASE.enter }),
         withTiming(1, { duration: fxMs(Math.round(MS.feedback * 0.8)), easing: EASE.ui })
       );
     };
@@ -142,7 +155,7 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
       slammed = true; slamFnRef.current = null; timers.current.forEach(clearTimeout); timers.current = [];
       setStepIdx(lastIdx); setPhase('settled');
       totalScale.value = 0.86;
-      totalScale.value = withSequence(withTiming(SCALE.reward, { duration: fxMs(Math.round(MS.feedback * 0.7)), easing: EASE.pop }), withSpring(1, SPRING.lively));
+      totalScale.value = withSequence(withTiming(SCALE.reward, { duration: fxMs(Math.round(MS.feedback * 0.7)), easing: EASE.enter }), withSpring(1, SPRING.lively));
       band.cue('multSlam', { slot: 0, amount: breakdown.heatTier });
     };
     slamFnRef.current = fireSlam;
@@ -244,31 +257,32 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
     <View style={st.outerWrap}>
       {onPress ? (
         <>
-          <TouchableOpacity
+          <TactilePressable
             testID="multiplier-ignition"
             onPress={guardPress ? NOOP_PRESS : onPress}
             onLongPress={guardPress ? onPress : undefined}
             delayLongPress={250}
             hitSlop={wide ? { top: 8, bottom: 8, left: 4, right: 4 } : { top: 16, bottom: 0, left: 4, right: 4 }}
-            activeOpacity={guardPress ? 1 : 0.85}
+            pressScale={guardPress ? 1 : 0.985}
+            translateY={guardPress ? 0 : BTN_PRESS.smallTranslateY}
             accessibilityRole="button"
             accessibilityLabel={`${baseA11y} ${guardPress ? 'Hold or tap question mark for full damage breakdown.' : 'Tap for full damage breakdown.'}`}
             style={st.wrap}
           >
             {inner}
-          </TouchableOpacity>
-          <TouchableOpacity
+          </TactilePressable>
+          <TactilePressable
             testID="score-info-dot"
             onPress={onPress}
             hitSlop={wide ? { top: 12, bottom: 12, left: 12, right: 12 } : { top: 20, bottom: 0, left: 12, right: 12 }}
-            activeOpacity={0.75}
+            translateY={BTN_PRESS.smallTranslateY}
             accessibilityRole="button"
             accessibilityLabel="Inspect damage breakdown"
             style={[st.infoDot, isCompactBonus && st.infoDotCompactBonus, { top: (eqRowBox?.y ?? 3.5) + ((eqRowBox?.h ?? 23) - (isCompactBonus ? 21 : 23)) / 2, right: eqRowBox?.x ?? 7.5 }]}
           >
             <View pointerEvents="none" style={st.infoDotStitch} />
             <Text style={st.infoText}>?</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         </>
       ) : (
         <View testID="multiplier-ignition" accessibilityLabel={baseA11y} style={st.wrap}>{inner}</View>

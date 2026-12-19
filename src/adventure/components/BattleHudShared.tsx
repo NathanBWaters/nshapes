@@ -3,7 +3,7 @@
  * Single source of truth imported by `AdventureRun.tsx` and `BattleReplayStage.tsx`.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -16,13 +16,13 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING, STAYS } from '@/utils/motion';
+import { EASE, MS, SCALE, SPRING, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { ChallengeProgress } from '../engine/challenges';
 import { fxMs } from '../fx/clock';
 import { CENTER, FILL_LEFT, FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, paperPill, plateOffsets } from './armoryHudShared';
 import { hitSlopFor, NOOP } from './PassiveChips';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 const PILL_EDGE_SM = { top: 6, right: 12, bottom: 7, left: 12 };
 const PILL_EDGE_MD = { top: 7, right: 14, bottom: 8, left: 14 };
@@ -44,11 +44,12 @@ export const hpSegmentCount = (max: number, isBoss = false): number => {
 /** Foe HP bar: vivid segmented red GPU-composited `scaleX` fill + delayed pale damage trail. */
 export const HpBar: React.FC<{
   hp: number; max: number; endless?: boolean; isBoss?: boolean; rivalPacePct?: number | null; rivalName?: string;
-  fromHp?: number; playNonce?: number; reduced?: boolean; hpSuffix?: string;
-}> = ({ hp, max, endless, isBoss = false, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, hpSuffix = '' }) => {
+  fromHp?: number; playNonce?: number; reduced?: boolean; effects?: boolean; hpSuffix?: string;
+}> = ({ hp, max, endless, isBoss = false, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, effects = true, hpSuffix = '' }) => {
   const appActive = useAppActive();
   const osReducedMotion = useReducedMotion();
   const reducedMotion = reduced || osReducedMotion;
+  const motionOn = effects && appActive && !reducedMotion;
   const safeMax = Math.max(1, max);
   const pct = max > 0 ? Math.max(0, Math.min(1, hp / safeMax)) : 0;
   const fromPct = fromHp !== undefined ? Math.max(0, Math.min(1, fromHp / safeMax)) : pct;
@@ -66,32 +67,32 @@ export const HpBar: React.FC<{
     if (isHighlightDrain) {
       clearTrailTimer();
       cancelAnimation(fill); cancelAnimation(trail);
-      if (!appActive || reducedMotion || Math.abs(fromPct - pct) < 0.001) {
+      if (!motionOn || Math.abs(fromPct - pct) < 0.001) {
         fill.value = pct; trail.value = pct; return;
       }
       fill.value = fromPct; trail.value = fromPct;
-      fill.value = withDelay(180, withTiming(pct, { duration: fxMs(MS.move), easing: EASE.impact }));
-      trail.value = withDelay(420, withTiming(pct, { duration: fxMs(MS.hero), easing: EASE.ui }));
+      fill.value = withDelay(MS.quick, withTiming(pct, { duration: fxMs(MS.move), easing: EASE.ui }));
+      trail.value = withDelay(MS.quick + MS.feedback * 2, withTiming(pct, { duration: fxMs(MS.hero), easing: EASE.ui }));
       return;
     }
 
     const prevTarget = trailTargetRef.current;
     trailTargetRef.current = pct;
-    if (!appActive || reducedMotion) {
+    if (!motionOn) {
       clearTrailTimer(); cancelAnimation(fill); cancelAnimation(trail);
       fill.value = pct; trail.value = pct; return;
     }
 
-    fill.value = withTiming(pct, { duration: fxMs(60), easing: EASE.enter });
+    fill.value = withTiming(pct, { duration: fxMs(MS.feedback), easing: EASE.ui });
     if (pct > prevTarget) {
       clearTrailTimer(); cancelAnimation(trail); trail.value = pct;
     } else if (!trailTimerRef.current) {
       trailTimerRef.current = setTimeout(() => {
         trailTimerRef.current = null;
         trail.value = withTiming(trailTargetRef.current, { duration: fxMs(MS.move), easing: EASE.ui });
-      }, fxMs(220));
+      }, fxMs(MS.screen));
     }
-  }, [isHighlightDrain, fromPct, pct, playNonce, appActive, reducedMotion, fill, trail]);
+  }, [isHighlightDrain, fromPct, pct, playNonce, motionOn, fill, trail]);
 
   useEffect(() => () => { clearTrailTimer(); cancelAnimation(fill); cancelAnimation(trail); }, [fill, trail]);
 
@@ -188,7 +189,7 @@ function useDismissOnComplete(met: boolean, isPreservation: boolean, reducedMoti
     const fadeMs = reducedMotion ? fxMs(MS.feedback) : fxMs(OBJECTIVE_FADE_MS);
     holdTimerRef.current = setTimeout(() => {
       holdTimerRef.current = null;
-      opacity.value = withTiming(0, { duration: fadeMs, easing: EASE.exitSoft, ...(reducedMotion ? STAYS : {}) });
+      opacity.value = stayTiming(0, { duration: fadeMs, easing: EASE.exitSoft });
       if (!reducedMotion) {
         translateY.value = withTiming(-3, { duration: fadeMs, easing: EASE.exitSoft });
       }
@@ -277,14 +278,15 @@ export const ChallengeStrip: React.FC<{
   );
 
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID="run-challenge"
+      pressScale={0.985}
+      translateY={1}
       onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
       hitSlop={hitSlopFor(180, showSecondaryRow && showPrimaryRow ? 44 : 24, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 0.88 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={a11yLabel}
     >
@@ -302,7 +304,7 @@ export const ChallengeStrip: React.FC<{
           {met && <CraftIcon name="check-badge" size={14} />}
         </Animated.View>
       )}
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -366,14 +368,15 @@ export const CompactChallengePill: React.FC<{
   if (dismiss.dismissed) return null;
 
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID="run-challenge"
+      pressScale={0.97}
+      translateY={1}
       onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
       hitSlop={hitSlopFor(56, tall ? 29 : 22, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 0.88 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`Optional challenge: ${text}${met ? ', done' : ''}`}
     >
@@ -399,7 +402,7 @@ export const CompactChallengePill: React.FC<{
           );
         })()}
       </Animated.View>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -425,7 +428,10 @@ export const MovesLeftBadge: React.FC<{
     prevMovesRef.current = movesLeft;
     if (movesLeft >= prev || !effects || reducedMotion) return;
     cancelAnimation(pop);
-    pop.value = withSequence(withTiming(movesLeft <= 2 ? 1.14 : 1.08, { duration: 75, easing: EASE.enter }), withSpring(1, SPRING.snappy));
+    pop.value = withSequence(
+      withTiming(movesLeft <= 2 ? SCALE.reward : SCALE.pop, { duration: fxMs(MS.feedback), easing: EASE.enter }),
+      withSpring(1, SPRING.snappy),
+    );
     return () => cancelAnimation(pop);
   }, [movesLeft, effects, reducedMotion, pop]);
 
@@ -439,12 +445,12 @@ export const MovesLeftBadge: React.FC<{
     cancelAnimation(wiggle);
     wiggle.value = withRepeat(
       withSequence(
-        withTiming(-10, { duration: 75, easing: EASE.pop }),
-        withTiming(10, { duration: 90, easing: EASE.state }),
-        withTiming(-7, { duration: 85, easing: EASE.state }),
-        withTiming(7, { duration: 85, easing: EASE.state }),
-        withTiming(0, { duration: 85, easing: EASE.enterSoft }),
-        withDelay(360, withTiming(0, { duration: 1, easing: EASE.linear })),
+        withTiming(-10, { duration: fxMs(MS.feedback), easing: EASE.enter }),
+        withTiming(10, { duration: fxMs(MS.feedback), easing: EASE.state }),
+        withTiming(-7, { duration: fxMs(MS.feedback), easing: EASE.state }),
+        withTiming(7, { duration: fxMs(MS.feedback), easing: EASE.state }),
+        withTiming(0, { duration: fxMs(MS.feedback), easing: EASE.enterSoft }),
+        withDelay(fxMs(MS.move), withTiming(0, { duration: 1, easing: EASE.ui })),
       ),
       3,
       false,

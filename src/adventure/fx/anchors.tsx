@@ -4,7 +4,7 @@ import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import { CURVE, EASE, MS, SCALE, SPRING, cssBezier } from '@/utils/motion';
 import { fxClock, fxMs } from './clock';
 import { useScaleStyle } from './fxShared';
 import type { AnchorName, Rect } from './types';
@@ -178,11 +178,11 @@ const AnchorWeb: React.FC<AnchorProps> = ({ name, style, children, testID, skipF
       activeAnimRef.current = el.animate(
         [
           { transform: 'scale(1)' },
-          { transform: 'scale(1.28)', offset: 0.24 },
-          { transform: 'scale(0.96)', offset: 0.68 },
+          { transform: `scale(${SCALE.reward})`, offset: 0.24 },
+          { transform: 'scale(0.97)', offset: 0.68 },
           { transform: 'scale(1)' },
         ],
-        { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+        { duration: dur, easing: cssBezier(CURVE.enterSoft), fill: 'none' },
       );
     } catch { /* ignore headless fallback */ }
   }, [skip]);
@@ -205,7 +205,7 @@ const AnchorNative: React.FC<AnchorProps> = ({ name, style, children, testID, sk
     if (skip) return;
     cancelAnimation(scale);
     const settle = fxClock.slow > 1 ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft }) : withSpring(1, SPRING.lively);
-    scale.value = withSequence(withTiming(1.28, { duration: fxMs(70), easing: EASE.ui }), settle);
+    scale.value = withSequence(withTiming(SCALE.reward, { duration: fxMs(Math.round(MS.feedback * 0.6)), easing: EASE.enter }), settle);
   }, [skip, scale]);
 
   useBump(name, jump);

@@ -1,9 +1,9 @@
 /** Stage-only Co-Op Ally Particle Volley overlay (classic Reanimated GPU arcs & reduced-motion pulse). */
 import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { PAPER } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, STAYS, sampleArcPoint } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, exitMs, sampleArcPoint, stayDelay, staySequence, stayTiming } from '@/utils/motion';
 import { fxMs } from './clock';
 import { ALLY_VOLLEY_IMPACT_TTL_MS } from './coopAllyVolley';
 import { createSeededRng, type StageAllyVolleyPayload } from './dopamineMax';
@@ -76,9 +76,12 @@ const ReducedAllyPulse: React.FC<{ payload: StageAllyVolleyPayload }> = React.me
   const opacity = useSharedValue(0);
   const size = 24, half = size / 2, cy = clamp(payload.target.y, payload.stageTopY + 8, payload.stageBottomY - 8);
   useEffect(() => {
-    opacity.value = withSequence(
-      withTiming(0.86, { duration: fxMs(Math.max(48, Math.round(ACCESSIBLE.fadeMs * 0.5))), easing: EASE.ui, ...STAYS }),
-      withDelay(fxMs(Math.max(64, Math.round(MS.feedback * 0.7))), withTiming(0, { duration: fxMs(Math.max(64, Math.round(ACCESSIBLE.fadeMs * 0.8))), easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion)
+    opacity.value = staySequence(
+      stayTiming(0.86, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui }),
+      stayDelay(
+        fxMs(Math.max(64, Math.round(MS.feedback * 0.7))),
+        stayTiming(0, { duration: fxMs(exitMs(ACCESSIBLE.fadeMs)), easing: EASE.exitSoft }),
+      ),
     );
     return () => cancelAnimation(opacity);
     // one-shot on mount

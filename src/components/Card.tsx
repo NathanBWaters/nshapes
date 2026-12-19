@@ -7,7 +7,7 @@ import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
-import { ACCESSIBLE, EASE, MS, SCALE, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, SCALE, STAYS } from '@/utils/motion';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { WEB_POINTER, isFinePointerWeb, webHoverProps } from '@/utils/webStyle';
@@ -427,7 +427,7 @@ const CardHoloBadge: React.FC<{ allowPressMotion: boolean; textScale?: number }>
     if (!allowPressMotion) { cancelAnimation(holoPop); holoPop.value = 1; return; }
     holoPop.value = 0.82;
     holoPop.value = withSequence(
-      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.pop }),
+      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.enter }),
       withTiming(1, { duration: Math.round(MS.feedback * 0.6), easing: EASE.ui }),
     );
     return () => cancelAnimation(holoPop);
@@ -736,14 +736,14 @@ const Card: React.FC<CardProps> = ({
     const cycle = ++pressCycleRef.current;
     pressOutAtRef.current = null;
     void selectionHaptic();
-    if (allowPressMotion) pressScale.value = withTiming(SCALE.press, { duration: 32, easing: EASE.enter });
+    if (allowPressMotion) pressScale.value = withTiming(SCALE.press, { duration: BTN_PRESS.downMs, easing: EASE.enter });
     handledCycleRef.current = cycle;
     onClick(card);
   }, [isClickDisabled, allowPressMotion, pressScale, onClick, card]);
 
   const handlePressOut = useCallback(() => {
     if (handledCycleRef.current > 0 && handledCycleRef.current === pressCycleRef.current) pressOutAtRef.current = Date.now();
-    if (allowPressMotion) pressScale.value = withTiming(1, { duration: 64, easing: EASE.ui });
+    if (allowPressMotion) pressScale.value = withTiming(1, { duration: BTN_PRESS.upMs, easing: EASE.ui });
   }, [allowPressMotion, pressScale]);
 
   const handlePress = useCallback(() => {

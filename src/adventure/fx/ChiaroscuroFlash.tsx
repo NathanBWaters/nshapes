@@ -6,11 +6,31 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { ScreenFlashStorage, useScreenFlashEnabled } from '@/utils/fxSettingsStorage';
-import { EASE } from '@/utils/motion';
+import { ACCESSIBLE, EASE } from '@/utils/motion';
 import { fxMs } from './clock';
 import { cancelAll } from './fxShared';
 
 export const CHIAROSCURO_FLASH_MS = { darkMs: 16, brightMs: 16, decayMs: 80, totalMs: 112 } as const;
+
+const FLASH_WINDOW_MS = 1000;
+let recentFlashStarts: number[] = [];
+
+/** Test helper to clear the WCAG 2.3.1 rolling 1-second flash rate-limiter window. */
+export const resetChiaroscuroFlashLimiterForTest = (): void => {
+  recentFlashStarts = [];
+};
+
+/**
+ * WCAG 2.3.1 photosensitivity guardrail: admits at most `ACCESSIBLE.maxFlashesPerSec` (3)
+ * flashes in any rolling 1000 ms window across all mounted `ChiaroscuroFlash` instances.
+ */
+export const claimChiaroscuroFlashSlot = (scheduledAtMs: number): boolean => {
+  const cutoff = scheduledAtMs - FLASH_WINDOW_MS;
+  recentFlashStarts = recentFlashStarts.filter(ts => ts > cutoff);
+  if (recentFlashStarts.length >= ACCESSIBLE.maxFlashesPerSec) return false;
+  recentFlashStarts.push(scheduledAtMs);
+  return true;
+};
 
 export const chiaroscuroDistanceScale = (stageW?: number): number =>
   stageW != null && Number.isFinite(stageW) && stageW > 0 && stageW < 420 ? 0.78 : 1.0;
@@ -41,6 +61,7 @@ export const ChiaroscuroFlash: React.FC<ChiaroscuroFlashProps> = ({
 
     const scale = chiaroscuroDistanceScale(stageW);
     const startDelay = fxMs(delayMs);
+    if (!claimChiaroscuroFlashSlot(Date.now() + startDelay)) return;
     const darkMs = fxMs(CHIAROSCURO_FLASH_MS.darkMs);
     const brightMs = fxMs(CHIAROSCURO_FLASH_MS.brightMs);
     darkOp.value = withDelay(startDelay, withSequence(withTiming(0.52 * scale, { duration: darkMs, easing: EASE.enter }), withTiming(0, { duration: brightMs, easing: EASE.exitSoft })));

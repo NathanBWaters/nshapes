@@ -2,7 +2,7 @@
  * Compact live party status strip for Adventure Map & Preview.
  */
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperSurface } from '@/components/papercraft';
 import { sfx } from '@/audio';
@@ -12,6 +12,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { AdventureCoopConnectionState } from '../hooks/useCoopAdventure';
 import { FLEX_MIN, ROW, ROW_BETWEEN, paperBox, paperPill, useClipboardFlash } from './armoryHudShared';
+import { AnimatedDisclosure, TactilePressable } from './ui';
 
 export interface AdventureCoopBannerProps {
   roomCode: string;
@@ -46,49 +47,51 @@ export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
               {isHost ? <Icon name="lorc/crown" size={11} color="#6D460A" noShadow /> : <CraftIcon name="people" size={11} />}
               <Text style={[st.roleText, { color: isHost ? '#6D460A' : PAPER.tealDark }]}>{isHost ? 'HOST' : 'PARTY'}</Text>
             </View>
-            <TouchableOpacity testID="adv-coop-banner-copy-code" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Copy Co-Op room code ${roomCode}`} onPress={handleCopyCode} style={st.codeChip}>
+            <TactilePressable testID="adv-coop-banner-copy-code" pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityLabel={`Copy Co-Op room code ${roomCode}`} onPress={handleCopyCode} style={st.codeChip}>
               <Icon name="lorc/linked-rings" size={11} color={PAPER.ink} noShadow />
               <Text style={st.codeText}>{copyStatus === 'copied' ? 'COPIED!' : roomCode}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             <Text style={st.countText} testID="adv-coop-banner-count" numberOfLines={1}>
               {connectedCount}/{COOP_MAX_PLAYERS}P
               {isReconnecting ? ' · Syncing…' : spectatingFight ? ' · Watching fight' : notice ? ` · ${notice}` : ''}
             </Text>
           </View>
           <View style={st.actionsCluster}>
-            <TouchableOpacity testID="adv-coop-banner-open" activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Open Party Sheet" onPress={() => { sfx('click'); setConfirmLeave(false); onOpenModal(); }} style={st.partyBtn}>
+            <TactilePressable testID="adv-coop-banner-open" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityLabel="Open Party Sheet" onPress={() => { sfx('click'); setConfirmLeave(false); onOpenModal(); }} style={st.partyBtn}>
               <CraftIcon name="people" size={13} />
               <Text style={st.partyBtnText}>Party</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             {onLeaveRoom && (
-              <TouchableOpacity
+              <TactilePressable
                 testID="adv-coop-banner-leave"
-                activeOpacity={0.82}
+                pressScale={0.95}
+                translateY={1}
+                hitSlop={0}
                 accessibilityRole="button"
                 accessibilityLabel="Leave Party"
                 onPress={() => { sfx('click'); setConfirmLeave(v => !v); }}
                 style={st.leaveBtn}
               >
                 <Text style={st.leaveBtnText}>Leave</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
           </View>
         </View>
-        {confirmLeave && onLeaveRoom && (
-          <View style={st.confirmRow} testID="adv-coop-banner-leave-confirm-row">
+        <AnimatedDisclosure visible={Boolean(confirmLeave && onLeaveRoom)} travelY={-4} testID="adv-coop-banner-leave-confirm-row">
+          <View style={st.confirmRow}>
             <Text style={st.confirmText} numberOfLines={1}>
               {isHost && connectedCount >= 2 ? `Leave ${roomCode}? Host passes to a teammate.` : `Leave party ${roomCode}?`}
             </Text>
             <View style={st.confirmBtns}>
-              <TouchableOpacity testID="adv-coop-banner-leave-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.stayBtn}>
+              <TactilePressable testID="adv-coop-banner-leave-cancel" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.stayBtn}>
                 <Text style={st.stayBtnText}>Stay</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="adv-coop-banner-leave-confirm" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={st.confirmLeaveBtn}>
+              </TactilePressable>
+              <TactilePressable testID="adv-coop-banner-leave-confirm" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom?.(); }} style={st.confirmLeaveBtn}>
                 <Text style={st.confirmLeaveText}>Leave Party</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             </View>
           </View>
-        )}
+        </AnimatedDisclosure>
       </PaperSurface>
     </View>
   );

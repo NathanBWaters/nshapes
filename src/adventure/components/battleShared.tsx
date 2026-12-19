@@ -7,7 +7,7 @@ import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
-import { EASE, MS, STAYS } from '@/utils/motion';
+import { EASE, MS, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { INK } from './ui';
 
 /** Cancel a batch of Reanimated shared values cleanly (host-thread effect cleanup). */
@@ -31,7 +31,7 @@ export const BattleReveal: React.FC<{
     if (SCREEN_INSTANT) { o.value = 1; y.value = 0; return; }
     cancelAll(o, y);
     o.value = 0;
-    o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    o.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
     if (reduced) {
       y.value = 0;
     } else {
@@ -105,12 +105,34 @@ export const CreamPanel: React.FC<{
   </PaperSurface>
 );
 
-/** Reusable ▲/▼ expand caret pill for collapsible breakdown rows. */
-export const ExpandCaret: React.FC<{ open: boolean; size?: 'sm' | 'md' }> = ({ open, size = 'md' }) => (
-  <View style={[bs.caret, size === 'sm' && bs.caretSm, open && bs.caretOpen]}>
-    <Text style={[bs.caretText, size === 'sm' && bs.caretTextSm, open && bs.caretTextOpen]}>{open ? '▲' : '▼'}</Text>
-  </View>
-);
+/** Reusable GPU-rotated expand caret pill (`0deg` → `180deg`) for collapsible breakdown rows. */
+export const ExpandCaret: React.FC<{ open: boolean; size?: 'sm' | 'md' }> = ({ open, size = 'md' }) => {
+  const reduced = useReducedMotion();
+  const rot = useSharedValue(open ? 180 : 0);
+
+  useEffect(() => {
+    cancelAnimation(rot);
+    const target = open ? 180 : 0;
+    if (SCREEN_INSTANT || reduced) {
+      rot.value = target;
+      return;
+    }
+    rot.value = withTiming(target, { duration: MS.feedback, easing: EASE.ui });
+    return () => cancelAnimation(rot);
+  }, [open, reduced, rot]);
+
+  const glyphStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${rot.value}deg` }],
+  }));
+
+  return (
+    <View style={[bs.caret, size === 'sm' && bs.caretSm, open && bs.caretOpen]}>
+      <Animated.View style={glyphStyle}>
+        <Text style={[bs.caretText, size === 'sm' && bs.caretTextSm, open && bs.caretTextOpen]}>▼</Text>
+      </Animated.View>
+    </View>
+  );
+};
 
 export const bs = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },

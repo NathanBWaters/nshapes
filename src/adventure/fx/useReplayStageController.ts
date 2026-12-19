@@ -73,8 +73,8 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
     stageW: stageWidth,
   });
 
-  const liveRef = useRef({ fighter, weaponIds: weaponIds ?? [], combo, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure });
-  liveRef.current = { fighter, weaponIds: weaponIds ?? [], combo, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure };
+  const liveRef = useRef({ fighter, weaponIds: weaponIds ?? [], combo, speed, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure });
+  liveRef.current = { fighter, weaponIds: weaponIds ?? [], combo, speed: liveRef.current.speed, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure };
 
   const pushFighterReaction = useCallback(
     (type: FighterAvatarReactionEvent['type'], extra?: Omit<FighterAvatarReactionEvent, 'type' | 'id'>) => {
@@ -125,7 +125,8 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
     onSegment: segment => {
       const live = liveRef.current;
       if (!live.audioEnabled) return 0;
-      const slip = playSounds(soundsFor(segment.events, { weapons: live.weaponIds, combo: live.combo }), segment.stride);
+      const pace = live.reducedMotion ? 1 : live.speed;
+      const slip = playSounds(soundsFor(segment.events, { weapons: live.weaponIds, combo: live.combo }), segment.stride, pace);
       return typeof slip === 'number' && Number.isFinite(slip) ? Math.max(0, Math.min(32, slip)) : 0;
     },
     onLand: handleLand,
@@ -135,7 +136,10 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
 
   const applyClockSpeed = useCallback((nextSpeed: number) => {
     const safeSpeed = Math.max(0.25, Math.min(4, nextSpeed || 1));
-    fxClock.slow = liveRef.current.reducedMotion ? 1 : 1 / safeSpeed;
+    liveRef.current.speed = safeSpeed;
+    const effectivePace = liveRef.current.reducedMotion ? 1 : safeSpeed;
+    fxClock.slow = 1 / effectivePace;
+    band?.setSfxPace?.(effectivePace);
   }, []);
 
   const reset = useCallback(() => {
@@ -144,7 +148,11 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
 
   useEffect(() => {
     const restoreSlow = () => {
-      if (savedSlowRef.current !== null) { fxClock.slow = savedSlowRef.current; savedSlowRef.current = null; }
+      if (savedSlowRef.current !== null) {
+        fxClock.slow = savedSlowRef.current;
+        savedSlowRef.current = null;
+        band?.setSfxPace?.(1);
+      }
     };
     if (!active) { reset(); restoreSlow(); return; }
     if (savedSlowRef.current === null) savedSlowRef.current = fxClock.slow;

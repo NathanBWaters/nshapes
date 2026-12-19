@@ -3,7 +3,7 @@
  * AND Starfall Summit (`SpireEncounterPreview`).
  */
 import React, { useCallback, useId } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Defs, Ellipse, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -16,6 +16,8 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { sfx } from '@/audio';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -26,7 +28,7 @@ import { getPassive } from '../data/passives';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { CENTER, FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, dashedInset, isSvgEl, plateOffsets } from './armoryHudShared';
 import { SynergySummaryChips } from './SharedCards';
-import { INK, TONE } from './ui';
+import { INK, TONE, TactilePressable } from './ui';
 
 const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
 const HAS_SVG_ELLIPSE = isSvgEl(Ellipse);
@@ -410,11 +412,13 @@ export const BattleLoadoutSummaryCard: React.FC<{
   testID = 'preview-loadout-summary', headTestID = 'preview-open-loadout',
   passivesTestID = 'preview-passives', slotsTestID = 'preview-charm-slots', synergiesTestID,
 }) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const fighterDef = getFighter(fighter);
   return (
     <PaperSurface testID={testID} tone="creamDeep" stitched stitchInset={3.5} radius={12} elevation="sm" borderColor="#CEBC9E" contentStyle={st.summaryCard}>
-      <TouchableOpacity testID={headTestID} onPress={() => { sfx('click'); onOpenLoadout(); }} activeOpacity={0.85} style={st.summaryHead} accessibilityRole="button" accessibilityLabel={`Open ${fighter}'s weapon belt`}>
-        <FighterAvatar character={fighter} size={48} mood="idle" animate={false} />
+      <TactilePressable testID={headTestID} pressScale={0.985} translateY={1} hitSlop={0} onPress={() => { sfx('click'); onOpenLoadout(); }} style={st.summaryHead} accessibilityRole="button" accessibilityLabel={`Open ${fighter}'s weapon belt`}>
+        <FighterAvatar character={fighter} size={48} mood="idle" animate={appActive && !reducedMotion} />
         <View style={FLEX_MIN}>
           <Text style={st.summaryTitle} numberOfLines={1}>{fighter}</Text>
           <Text style={st.summaryHint} numberOfLines={1}>{subtitle}</Text>
@@ -423,7 +427,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
           <View pointerEvents="none" style={st.summaryCtaStitch} />
           <Text style={st.summaryCtaText}>{ctaLabel}</Text>
         </View>
-      </TouchableOpacity>
+      </TactilePressable>
 
       {showPassives && (
         <View style={st.summaryPassives} testID={passivesTestID}>
@@ -442,16 +446,18 @@ export const BattleLoadoutSummaryCard: React.FC<{
       {slots.length > 0 && (
         <View style={st.slotRow} testID={slotsTestID}>
           {slots.map(slot => (
-            <TouchableOpacity
+            <TactilePressable
               key={slot.key}
               testID={slot.testID}
+              pressScale={0.95}
+              translateY={1}
               onPress={slot.onPress ?? onOpenLoadout}
               hitSlop={SLOT_HIT_SLOP}
               style={[st.slot, st.slotSmall, slot.weapon && st.slotEquippedBase]}
               accessibilityLabel={slot.weapon ? `${slot.weapon.name} equipped` : (slot.accessibleEmptyLabel ?? 'Empty weapon slot')}
             >
               {slot.weapon ? <WeaponArtIcon weaponId={slot.weapon.id} fallbackIcon={slot.weapon.icon} size={28} /> : <Text style={st.slotEmpty}>+</Text>}
-            </TouchableOpacity>
+            </TactilePressable>
           ))}
         </View>
       )}

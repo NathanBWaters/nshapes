@@ -1,8 +1,8 @@
 /**
  * Compact live progress strip shown during an Adventure Mode Fighter Mechanics Tutorial.
  */
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming,
 } from 'react-native-reanimated';
@@ -10,11 +10,11 @@ import Icon from '@/components/Icon';
 import { CraftIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER } from '@/utils/colors';
-import { EASE, MS, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, staySequence, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
 import { getFighter } from '../data/fighters';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 export interface FighterTutorialBarProps {
   fighter: CharacterName;
@@ -35,18 +35,38 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
   const textScale = useTextScale();
   const def = getFighter(fighter);
   const pulse = useSharedValue(1);
+  const cueOpacity = useSharedValue(1);
+  const mountedRef = useRef(false);
 
   useEffect(() => {
+    const isInitial = !mountedRef.current;
+    mountedRef.current = true;
     cancelAnimation(pulse);
-    if (reduced) { pulse.value = 1; return; }
+    cancelAnimation(cueOpacity);
+    if (reduced) {
+      pulse.value = 1;
+      if (!isInitial) {
+        cueOpacity.value = staySequence(
+          stayTiming(0.76, { duration: Math.round(ACCESSIBLE.fadeMs * 0.5), easing: EASE.ui }),
+          stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui }),
+        );
+      } else {
+        cueOpacity.value = 1;
+      }
+      return () => { cancelAnimation(pulse); cancelAnimation(cueOpacity); };
+    }
+    cueOpacity.value = 1;
     pulse.value = withSequence(
-      withTiming(1.03, { duration: MS.feedback, easing: EASE.popSoft }),
-      withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS })
+      withTiming(1.03, { duration: MS.feedback, easing: EASE.enter }),
+      withTiming(1, { duration: MS.quick, easing: EASE.ui })
     );
-    return () => cancelAnimation(pulse);
-  }, [stepIndex, completed, reduced, pulse]);
+    return () => { cancelAnimation(pulse); cancelAnimation(cueOpacity); };
+  }, [stepIndex, completed, reduced, pulse, cueOpacity]);
 
-  const badgeAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+  const badgeAnimStyle = useAnimatedStyle(() => ({
+    opacity: cueOpacity.value,
+    transform: [{ scale: pulse.value }],
+  }));
   const stepLabel = completed ? 'COMPLETE' : `STEP ${Math.min(stepIndex + 1, totalSteps)}/${totalSteps}`;
 
   return (
@@ -70,10 +90,12 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
           </View>
         </Animated.View>
 
-        <TouchableOpacity
+        <TactilePressable
           testID="fighter-tutorial-done"
+          pressScale={0.95}
+          translateY={1}
+          hitSlop={0}
           onPress={onDone}
-          activeOpacity={0.84}
           accessibilityRole="button"
           accessibilityLabel={completed ? `Finish tutorial and ${returnLabel}` : `Skip tutorial and ${returnLabel}`}
           style={[st.exitBtn, completed ? st.exitBtnDone : st.exitBtnSkip]}
@@ -81,7 +103,7 @@ const FighterTutorialBar: React.FC<FighterTutorialBarProps> = ({
           <Text style={[st.exitBtnText, { fontSize: scaleText(11, textScale) }, completed ? st.exitBtnTextDone : st.exitBtnTextSkip]} numberOfLines={1}>
             {completed ? returnLabel : 'Skip'}
           </Text>
-        </TouchableOpacity>
+        </TactilePressable>
       </View>
 
       <Text testID="fighter-tutorial-goal" style={[st.goal, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.32) }, completed && st.goalComplete]} numberOfLines={2}>

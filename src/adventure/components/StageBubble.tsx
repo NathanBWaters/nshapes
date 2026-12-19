@@ -1,19 +1,22 @@
 /**
  * Battle stage speech bubble for fighter coaching & foe taunts.
  */
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Path, Polygon, Svg } from 'react-native-svg';
 import { PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, exitMs, stayDelay, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { GuidanceKind } from '../coach';
+import { fxMs } from '../fx/clock';
 import { cancelAll } from './storybookChrome';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
+
+const BUBBLE_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 type TailDir = 'left' | 'down' | 'right' | 'down-right';
 
@@ -75,6 +78,7 @@ const tailGeometry = (tail: TailDir, w: number, h: number) => {
 };
 
 interface Props {
+  visible?: boolean;
   text: string;
   kind?: GuidanceKind | 'event' | 'foe';
   speaker?: string;
@@ -85,51 +89,136 @@ interface Props {
   constrained?: boolean;
   enterDelayMs?: number;
   testID?: string;
+  /** Skip async enter/exit timers (defaults to true in Jest so existing snapshot/perf tests settle synchronously). */
+  instant?: boolean;
 }
 
 const StageBubble: React.FC<Props> = ({
-  text, kind = 'lesson', speaker, onPress, tail = 'left', compact = false, maxTextLines, constrained = false, enterDelayMs = 0, testID,
+  visible = true, text, kind = 'lesson', speaker, onPress, tail = 'left', compact = false, maxTextLines, constrained = false, enterDelayMs = 0, testID, instant = BUBBLE_INSTANT,
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
-  const [bg, edge, tabBg, tabText] = TONE[kind];
-  const foeSide = tail === 'right' || tail === 'down-right';
 
-  const opacity = useSharedValue(appActive ? 0 : 1);
-  const scale = useSharedValue(!appActive || reducedMotion ? 1 : 0.92);
+  const [rendered, setRendered] = useState(visible);
+  const renderedRef = useRef(visible);
+  const hasPress = Boolean(onPress);
+  const [shownState, setShown] = useState(() => ({ text, kind, speaker, tail, testID, hasPress }));
+  const shown = instant && visible ? { text, kind, speaker, tail, testID, hasPress } : shownState;
+  const isRendered = instant ? visible : rendered;
+  const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(false);
+
+  const [bg, edge, tabBg, tabText] = TONE[shown.kind];
+  const foeSide = shown.tail === 'right' || shown.tail === 'down-right';
+
+  const opacity = useSharedValue(instant || !appActive ? (visible ? 1 : 0) : 0);
+  const scale = useSharedValue(instant || !appActive || reducedMotion ? 1 : 0.92);
   const shiftX = useSharedValue(0);
   const shiftY = useSharedValue(0);
 
-  useEffect(() => {
+  useEffect(() => () => {
+    if (swapTimerRef.current) { clearTimeout(swapTimerRef.current); swapTimerRef.current = null; }
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
     cancelAll(opacity, scale, shiftX, shiftY);
-    if (!appActive) { opacity.value = 1; scale.value = 1; shiftX.value = 0; shiftY.value = 0; return; }
-    const delay = enterDelayMs > 0 ? enterDelayMs : 0;
-    if (reducedMotion) {
-      scale.value = 1; shiftX.value = 0; shiftY.value = 0; opacity.value = 0.25;
-      opacity.value = withDelay(delay, withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
-      return () => cancelAll(opacity);
+  }, [opacity, scale, shiftX, shiftY]);
+
+  useEffect(() => {
+    if (swapTimerRef.current) { clearTimeout(swapTimerRef.current); swapTimerRef.current = null; }
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAll(opacity, scale, shiftX, shiftY);
+
+    if (!visible) {
+      if (instant) {
+        renderedRef.current = false;
+        opacity.value = 0; scale.value = 1; shiftX.value = 0; shiftY.value = 0;
+        return;
+      }
+      if (!renderedRef.current) return;
+      if (!appActive) {
+        renderedRef.current = false;
+        opacity.value = 0; scale.value = 1; shiftX.value = 0; shiftY.value = 0;
+        setRendered(false);
+        return;
+      }
+      const outDur = fxMs(reducedMotion ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.feedback));
+      opacity.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+      if (!reducedMotion) {
+        scale.value = withTiming(0.95, { duration: outDur, easing: EASE.exitSoft });
+        shiftY.value = withTiming(2, { duration: outDur, easing: EASE.exitSoft });
+      }
+      exitTimerRef.current = setTimeout(() => {
+        exitTimerRef.current = null;
+        renderedRef.current = false;
+        setRendered(false);
+      }, outDur + 20);
+      return;
     }
-    opacity.value = 0;
-    scale.value = 0.92;
-    shiftX.value = tail === 'right' ? 6 : tail === 'left' ? -6 : 0;
-    shiftY.value = tail === 'down' || tail === 'down-right' ? 5 : 2;
-    opacity.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
-    scale.value = withDelay(delay, withTiming(1, { duration: MS.quick, easing: EASE.popSoft }));
-    shiftX.value = withDelay(delay, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
-    shiftY.value = withDelay(delay, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
-    return () => cancelAll(opacity, scale, shiftX, shiftY);
-  }, [text, kind, tail, enterDelayMs, appActive, reducedMotion, opacity, scale, shiftX, shiftY]);
+
+    const animateIn = (delayMs: number, nextTail: TailDir) => {
+      const delay = delayMs > 0 ? fxMs(delayMs) : 0;
+      if (instant || !appActive) {
+        opacity.value = 1; scale.value = 1; shiftX.value = 0; shiftY.value = 0;
+        return;
+      }
+      if (reducedMotion) {
+        scale.value = 1; shiftX.value = 0; shiftY.value = 0; opacity.value = 0;
+        opacity.value = stayDelay(delay, stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui }));
+        return;
+      }
+      opacity.value = 0;
+      scale.value = 0.92;
+      shiftX.value = nextTail === 'right' ? 6 : nextTail === 'left' ? -6 : 0;
+      shiftY.value = nextTail === 'down' || nextTail === 'down-right' ? 5 : 2;
+      opacity.value = stayDelay(delay, stayTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }));
+      scale.value = withDelay(delay, withTiming(1, { duration: fxMs(MS.quick), easing: EASE.popSoft }));
+      shiftX.value = withDelay(delay, withTiming(0, { duration: fxMs(MS.quick), easing: EASE.enter }));
+      shiftY.value = withDelay(delay, withTiming(0, { duration: fxMs(MS.quick), easing: EASE.enter }));
+    };
+
+    const copyChanged = mountedRef.current && renderedRef.current && (
+      shownState.text !== text || shownState.kind !== kind || shownState.speaker !== speaker
+      || shownState.tail !== tail || shownState.testID !== testID
+    );
+    mountedRef.current = true;
+    renderedRef.current = true;
+    if (!instant && !rendered) setRendered(true);
+
+    if (copyChanged && !instant && appActive) {
+      const swapOutDur = fxMs(reducedMotion ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.feedback));
+      opacity.value = stayTiming(0, { duration: swapOutDur, easing: EASE.exitSoft });
+      swapTimerRef.current = setTimeout(() => {
+        swapTimerRef.current = null;
+        setShown({ text, kind, speaker, tail, testID, hasPress });
+        animateIn(0, tail);
+      }, swapOutDur);
+      return;
+    }
+
+    if (!instant) {
+      setShown(prev => (
+        prev.text === text && prev.kind === kind && prev.speaker === speaker
+        && prev.tail === tail && prev.testID === testID && prev.hasPress === hasPress
+          ? prev
+          : { text, kind, speaker, tail, testID, hasPress }
+      ));
+    }
+    animateIn(enterDelayMs, tail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, text, kind, speaker, tail, testID, hasPress, enterDelayMs, appActive, reducedMotion, instant]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: [{ translateX: shiftX.value }, { translateY: shiftY.value }, { scale: scale.value }],
   }));
 
-  const isVertical = tail === 'down' || tail === 'down-right';
+  if (!isRendered) return null;
+
+  const isVertical = shown.tail === 'down' || shown.tail === 'down-right';
   const tw = compact ? (isVertical ? 12 : 8) : (isVertical ? 16 : 10);
   const th = compact ? (isVertical ? 9 : 11) : (isVertical ? 12 : 14);
-  const tg = HAS_SVG ? tailGeometry(tail, tw, th) : null;
+  const tg = HAS_SVG ? tailGeometry(shown.tail, tw, th) : null;
 
   const body = (
     <>
@@ -145,7 +234,7 @@ const StageBubble: React.FC<Props> = ({
         </View>
       )}
       {tg ? (
-        <View testID="stage-bubble-tail" pointerEvents="none" style={[st.tailSvgWrap, compact ? TAIL_POS[tail].svgC : TAIL_POS[tail].svg, { width: tw, height: th }]}>
+        <View testID="stage-bubble-tail" pointerEvents="none" style={[st.tailSvgWrap, compact ? TAIL_POS[shown.tail].svgC : TAIL_POS[shown.tail].svg, { width: tw, height: th }]}>
           <Svg width={tw} height={th} viewBox={`0 0 ${tw} ${th}`}>
             <Polygon points={tg.shadow} fill="rgba(54, 41, 32, 0.20)" />
             <Polygon points={tg.pts} fill={bg} />
@@ -153,19 +242,19 @@ const StageBubble: React.FC<Props> = ({
           </Svg>
         </View>
       ) : (
-        <View testID="stage-bubble-tail" style={[st.tailFallback, compact && st.tailCompact, compact ? TAIL_POS[tail].fbC : TAIL_POS[tail].fb, { backgroundColor: bg, borderColor: edge }]} />
+        <View testID="stage-bubble-tail" style={[st.tailFallback, compact && st.tailCompact, compact ? TAIL_POS[shown.tail].fbC : TAIL_POS[shown.tail].fb, { backgroundColor: bg, borderColor: edge }]} />
       )}
       {!compact && <WashiTape variant={foeSide ? 'cream' : 'kraft'} width={26} height={8} angle={foeSide ? -24 : 22} opacity={0.68} style={foeSide ? st.tapeTopLeft : st.tapeTopRight} />}
-      {speaker ? (
+      {shown.speaker ? (
         <View style={[st.speakerTab, compact && st.speakerTabCompact, foeSide && st.speakerTabRight, { backgroundColor: tabBg }]}>
-          <Text testID="stage-bubble-speaker" style={[st.speaker, compact && st.speakerCompact, { color: tabText, fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{speaker}</Text>
+          <Text testID="stage-bubble-speaker" style={[st.speaker, compact && st.speakerCompact, { color: tabText, fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{shown.speaker}</Text>
         </View>
       ) : null}
-      <Text style={[st.text, compact && st.textCompact, speaker && !compact && st.textWithTab, { fontSize: scaleText(compact ? 11 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11 : 12.5, textScale) * 1.24) }]} numberOfLines={maxTextLines}>{text}</Text>
+      <Text style={[st.text, compact && st.textCompact, shown.speaker && !compact && st.textWithTab, { fontSize: scaleText(compact ? 11 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11 : 12.5, textScale) * 1.24) }]} numberOfLines={maxTextLines}>{shown.text}</Text>
     </>
   );
 
-  const spokenA11y = speaker ? `${speaker} says: ${text}` : text;
+  const spokenA11y = shown.speaker ? `${shown.speaker} says: ${shown.text}` : shown.text;
   const bubbleStyleList = [
     st.bubble,
     compact && st.bubbleCompact,
@@ -175,13 +264,13 @@ const StageBubble: React.FC<Props> = ({
   ];
 
   return (
-    <Animated.View style={[st.wrap, animStyle]}>
-      {onPress ? (
-        <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.85} style={bubbleStyleList} accessibilityRole="button" accessibilityLabel={`${spokenA11y} Tap to dismiss`}>
+    <Animated.View pointerEvents={visible ? 'box-none' : 'none'} style={[st.wrap, animStyle]}>
+      {shown.hasPress && onPress ? (
+        <TactilePressable testID={shown.testID} disabled={!visible} onPress={() => { if (visible) onPress(); }} translateY={BTN_PRESS.smallTranslateY} style={bubbleStyleList} accessibilityRole="button" accessibilityLabel={`${spokenA11y} Tap to dismiss`}>
           {body}
-        </TouchableOpacity>
+        </TactilePressable>
       ) : (
-        <View testID={testID} style={bubbleStyleList} accessibilityLabel={spokenA11y}>{body}</View>
+        <View testID={shown.testID} style={bubbleStyleList} accessibilityLabel={spokenA11y}>{body}</View>
       )}
     </Animated.View>
   );

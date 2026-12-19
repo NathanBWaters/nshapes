@@ -4,7 +4,6 @@
 import React, { memo, useEffect, useMemo } from 'react';
 import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Animated, {
-  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -21,7 +20,11 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { ACCESSIBLE, EASE, MS, STAGGER, STAYS, exitMs, sampleArcPoint } from '@/utils/motion';
+import {
+  ACCESSIBLE, EASE, MS, SHAKE, SQUASH_TIER, STAGGER, STAYS,
+  exitMs, geometricShakeKeyframes, hitstopHoldMs, sampleArcPoint,
+  stayDelay, staySequence, stayTiming, volumeScale,
+} from '@/utils/motion';
 import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
@@ -63,9 +66,16 @@ const leadBurstTiers = (r: number, bigTier: BigHitTier, withCore: boolean): Star
 const Dot: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: number; color: string; bend: number; head: boolean }> = ({
   from, to, delay, ms, size, color, bend, head,
 }) => {
-  const p = useProgress(ms, delay, EASE.impact);
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : ms, delay, reduced ? EASE.ui : EASE.impact, reduced);
   const style = useAnimatedStyle(() => {
     const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.85, 0.85, 0]),
+        transform: [{ translateX: to.x - size / 2 }, { translateY: to.y - size / 2 }, { scale: 0.9 }],
+      };
+    }
     const pt = sampleArcPoint(from.x, from.y, to.x, to.y, t, bend);
     return { opacity: t <= 0 || t >= 1 ? 0 : 1, transform: [{ translateX: pt.x - size / 2 }, { translateY: pt.y - size / 2 }, { scale: seg(t, [0, 0.18, 1], [0.3, 1.15, 0.7]) }] };
   });
@@ -78,13 +88,19 @@ const Dot: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: n
 
 const CometNative: React.FC<{ from: Point; to: Point; delay?: number; ms: number; size: number; color: string; bend?: number }> = ({
   from, to, delay = 0, ms, size, color, bend = 0,
-}) => (
-  <>
-    <Dot from={from} to={to} delay={delay + 52} ms={ms} size={size * 0.5} color={color} bend={bend} head={false} />
-    <Dot from={from} to={to} delay={delay + 26} ms={ms} size={size * 0.72} color={color} bend={bend} head={false} />
-    <Dot from={from} to={to} delay={delay} ms={ms} size={size} color={color} bend={bend} head />
-  </>
-);
+}) => {
+  const reduced = useReducedMotion();
+  if (reduced) {
+    return <Dot from={from} to={to} delay={delay} ms={ms} size={size} color={color} bend={0} head />;
+  }
+  return (
+    <>
+      <Dot from={from} to={to} delay={delay + 52} ms={ms} size={size * 0.5} color={color} bend={bend} head={false} />
+      <Dot from={from} to={to} delay={delay + 26} ms={ms} size={size * 0.72} color={color} bend={bend} head={false} />
+      <Dot from={from} to={to} delay={delay} ms={ms} size={size} color={color} bend={bend} head />
+    </>
+  );
+};
 export const Comet = WEB_VISUALS?.Comet ?? CometNative;
 
 export const RING_TIMING = { durationMs: MS.move, reducedDurationMs: ACCESSIBLE.fadeMs * 2 } as const;
@@ -123,8 +139,15 @@ export const TICK_RAYS: Record<HitTier, readonly TickRaySpec[]> = {
 const TicksNative: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; tier?: HitTier; testID?: string }> = ({
   at, delay = 0, size, color, ms = 220, tier = 0, testID,
 }) => {
-  const p = useProgress(ms, delay, EASE.ui);
-  const style = useAnimatedStyle(() => ({ opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.55, 1], [1, 1, 0]), transform: [{ scale: 0.45 + 0.75 * p.value }] }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : ms, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return { opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.82, 0.82, 0]), transform: [{ scale: 0.9 }] };
+    }
+    return { opacity: t <= 0 ? 0 : seg(t, [0, 0.55, 1], [1, 1, 0]), transform: [{ scale: 0.45 + 0.75 * t }] };
+  });
   const c = size / 2, innerR = c * 0.32;
   const poly = (tx: number, ty: number, ox: number, oy: number, nx: number, ny: number, ht: number, hb: number, dx = 0, dy = 0) =>
     `${(tx + nx * ht + dx).toFixed(1)},${(ty + ny * ht + dy).toFixed(1)} ${(ox + nx * hb + dx).toFixed(1)},${(oy + ny * hb + dy).toFixed(1)} ${(ox - nx * hb + dx).toFixed(1)},${(oy - ny * hb + dy).toFixed(1)} ${(tx - nx * ht + dx).toFixed(1)},${(ty - ny * ht + dy).toFixed(1)}`;
@@ -154,11 +177,18 @@ export const STARBURST_DEFAULT_MS = 220;
 const StarburstNative: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
   at, delay = 0, size, ms = STARBURST_DEFAULT_MS, bigTier = 0, testID,
 }) => {
-  const p = useProgress(ms, delay, EASE.ui);
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.76, 1], [1, 1, 0]),
-    transform: [{ scale: seg(p.value, [0, 0.14, 0.76, 1], [0.82, bigTier >= 5 ? 1.24 : 1.16, 1.06, 0.74]) }, { rotate: `${seg(p.value, [0, 1], [-10, 6])}deg` }],
-  }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : ms, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return { opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.9, 0.9, 0]), transform: [{ scale: 1 }, { rotate: '0deg' }] };
+    }
+    return {
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.76, 1], [1, 1, 0]),
+      transform: [{ scale: seg(t, [0, 0.14, 0.76, 1], [0.82, bigTier >= 5 ? 1.24 : 1.16, 1.06, 0.74]) }, { rotate: `${seg(t, [0, 1], [-10, 6])}deg` }],
+    };
+  });
   return (
     <Animated.View pointerEvents="none" testID={testID ?? 'fx-starburst'} style={[st.abs, boxAt(at, size), style]}>
       <LayeredStarSvg width={size} tiers={leadBurstTiers(size / 2 - 2.5, bigTier, true)} />
@@ -201,9 +231,9 @@ const ExplosionStarStage: React.FC<{
   kind: 'flash' | 'fireball' | 'reduced'; at: Point; size: number; color: string; delay: number;
 }> = ({ kind, at, size, color, delay }) => {
   const p = useProgress(
-    kind === 'flash' ? EXPLOSION_TIMING.flashMs : kind === 'fireball' ? EXPLOSION_TIMING.fireballMs : 180,
+    kind === 'flash' ? EXPLOSION_TIMING.flashMs : kind === 'fireball' ? EXPLOSION_TIMING.fireballMs : MS.quick,
     kind === 'fireball' ? delay + EXPLOSION_TIMING.fireballDelayMs : delay,
-    kind === 'flash' ? EASE.linear : kind === 'fireball' ? EASE.enter : EASE.ui,
+    kind === 'flash' ? EASE.enter : kind === 'fireball' ? EASE.enter : EASE.ui,
     kind === 'reduced'
   );
   const style = useAnimatedStyle(() => {
@@ -308,14 +338,27 @@ export const Beam: React.FC<{ from: Point; to: Point; delay?: number; thickness:
   const still = useReducedMotion();
   const grow = core ? BEAM_TIMING.growMs : BEAM_TIMING.zapGrowMs;
   const total = grow + hold + BEAM_TIMING.fadeMs;
-  const p = useProgress(total, delay);
+  const p = useProgress(still ? ACCESSIBLE.fadeMs * 2 : total, delay, still ? EASE.ui : EASE.linear, still);
   const len = Math.hypot(to.x - from.x, to.y - from.y), angle = Math.atan2(to.y - from.y, to.x - from.x);
   const a = grow / total, b = (grow + hold) / total;
   const style = useAnimatedStyle(() => {
-    const t = p.value, inv = 1 - (a > 0 ? Math.min(1, t / a) : 1);
-    const snapX = still ? 1 : t < a ? 0.04 + 0.96 * (1 - inv * inv * inv) : 1;
-    const crackleY = still ? 1 : 1 + 0.34 * Math.sin((((t - a) * total) / 1000) * Math.PI * BEAM_TIMING.flickerHz);
-    return { opacity: t <= 0 || t >= 1 ? 0 : 1, transform: [{ rotate: `${angle}rad` }, { scaleX: snapX }, { scaleY: t < a ? 1 : t < b ? crackleY : seg(t, [b, 1], [1, 0.05]) }] };
+    const t = p.value;
+    if (still) {
+      return {
+        opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.9, 0.9, 0]),
+        transform: [{ rotate: `${angle}rad` }, { scaleX: 1 }, { scaleY: 1 }],
+      };
+    }
+    const inv = 1 - (a > 0 ? Math.min(1, t / a) : 1);
+    const snapX = t < a ? 0.04 + 0.96 * (1 - inv * inv * inv) : 1;
+    const crackleY = 1 + 0.34 * Math.sin((((t - a) * total) / 1000) * Math.PI * BEAM_TIMING.flickerHz);
+    const fadeU = t <= b ? 0 : Math.min(1, (t - b) / Math.max(0.01, 1 - b));
+    const fadeEaseOut = 1 - (1 - fadeU) ** 3;
+    const op = t <= 0 || t >= 1 ? 0 : t < b ? 1 : 1 - fadeU * fadeU;
+    return {
+      opacity: op,
+      transform: [{ rotate: `${angle}rad` }, { scaleX: snapX }, { scaleY: t < a ? 1 : t < b ? crackleY : 1 - 0.95 * fadeEaseOut }],
+    };
   });
   const coreStyle = useAnimatedStyle(() => ({
     opacity: still || p.value < a || p.value >= b ? 0.95 : 0.72 + 0.28 * Math.cos((((p.value - a) * total) / 1000) * Math.PI * BEAM_TIMING.flickerHz),
@@ -328,23 +371,40 @@ export const Beam: React.FC<{ from: Point; to: Point; delay?: number; thickness:
 };
 
 const FlashNative: React.FC<{ rect: Rect; delay?: number; color?: string; ms?: number }> = ({ rect, delay = 0, color = WHITE, ms = 220 }) => {
-  const p = useProgress(ms, delay);
-  const style = useAnimatedStyle(() => ({ opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.2, 1], [0.95, 0.8, 0]) }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : ms, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => ({
+    opacity: p.value <= 0 ? 0 : reduced ? seg(p.value, [0, 0.25, 0.7, 1], [0, 0.5, 0.5, 0]) : seg(p.value, [0, 0.2, 1], [0.95, 0.8, 0]),
+  }));
   return <Animated.View pointerEvents="none" style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderRadius: 12, backgroundColor: color }, style]} />;
 };
 export const Flash = WEB_VISUALS?.Flash ?? FlashNative;
 
 const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; rise: number; sway: number }> = ({ at, delay, size, color, rise, sway }) => {
-  const p = useProgress(260, delay, EASE.ui);
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.7, 1], [1, 0.9, 0]),
-    transform: [{ translateX: sway * Math.sin(p.value * Math.PI * 2) }, { translateY: -rise * p.value }, { scale: seg(p.value, [0, 0.25, 1], [0.3, 1.1, 0.5]) }, { rotate: '-45deg' }],
-  }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : 260, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return {
+        opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.8, 0.8, 0]),
+        transform: [{ scale: 0.9 }, { rotate: '-45deg' }],
+      };
+    }
+    return {
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.7, 1], [1, 0.9, 0]),
+      transform: [{ translateX: sway * Math.sin(t * Math.PI * 2) }, { translateY: -rise * t }, { scale: seg(t, [0, 0.25, 1], [0.3, 1.1, 0.5]) }, { rotate: '-45deg' }],
+    };
+  });
   return <Animated.View pointerEvents="none" style={[st.abs, st.inked, boxAt(at, size), { borderRadius: size / 2, borderTopRightRadius: 2, backgroundColor: color }, style]} />;
 };
 
 export const Flames: React.FC<{ rect: Rect; delay?: number; color: string }> = ({ rect, delay = 0, color }) => {
+  const reduced = useReducedMotion();
   const s = unitOf(rect) * 0.34, y = rect.y + rect.h * 0.82;
+  if (reduced) {
+    return <Ring at={centerOf(rect)} size={unitOf(rect) * 1.08} color="#FF6B1A" delay={delay} width={3.5} ms={210} />;
+  }
   return (
     <>
       <Ring at={centerOf(rect)} size={unitOf(rect) * 1.08} color="#FF6B1A" delay={delay} width={3.5} ms={210} />
@@ -389,11 +449,18 @@ export const FlipSparkles: React.FC<{ rect: Rect; delay?: number; color: string;
   <SparkleGroup rect={rect} delay={delay} color={color} testID={testID} baseSize={Math.max(16, unitOf(rect) * 0.34)} pts={FLIP_SPARKLE_PTS} />;
 
 const Cloud: React.FC<{ at: Point; delay: number; size: number; color: string; dx: number; dy: number }> = ({ at, delay, size, color, dx, dy }) => {
-  const p = useProgress(380, delay, EASE.ui);
-  const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.4, 1], [0.88, 0.74, 0]),
-    transform: [{ translateX: dx * p.value }, { translateY: dy * p.value }, { scale: 0.4 + 0.8 * p.value }],
-  }));
+  const reduced = useReducedMotion();
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : 380, delay, EASE.ui, reduced);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    if (reduced) {
+      return { opacity: t <= 0 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.72, 0.72, 0]), transform: [{ scale: 0.9 }] };
+    }
+    return {
+      opacity: t <= 0 ? 0 : seg(t, [0, 0.4, 1], [0.88, 0.74, 0]),
+      transform: [{ translateX: dx * t }, { translateY: dy * t }, { scale: 0.4 + 0.8 * t }],
+    };
+  });
   return <Animated.View pointerEvents="none" style={[st.abs, boxAt(at, size), style]}><CloudSvg size={size} outerFill={color} /></Animated.View>;
 };
 
@@ -452,31 +519,50 @@ const LEAD_STAMP_SIZE: Record<HitTier, number> = { 0: 34, 1: 38, 2: 44, 3: 52 };
 const StampNative: React.FC<{
   at: Point; text: string; unit?: string; topWord?: string; topWordColor?: string;
   color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number;
-  sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string;
-}> = ({ at, text, unit, topWord, topWordColor, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
+  sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; quiet?: boolean; maxX: number; testID?: string;
+}> = ({ at, text, unit, topWord, topWordColor, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, quiet, maxX, testID }) => {
   const effBigTier: BigHitTier = bigTier ?? tier;
   const hold = lead ? Math.max(1020, 860 + tier * 200) : 520 + tier * 200;
-  const out = exitMs(MS.quick);
-  const still = useReducedMotion();
+  const sysReduced = useReducedMotion();
+  const still = sysReduced || Boolean(quiet);
+  const out = still ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.quick);
   const p = useSharedValue(delay > 0 ? 0 : ON_MOUNT);
-  const land = useSharedValue(delay > 0 ? 0 : 1 / 3);
+  const land = useSharedValue(still || delay > 0 ? 0 : 1 / 3);
+  const shakeX = useSharedValue(0);
   const leaveOp = useSharedValue(0);
   const leaveLift = useSharedValue(0);
 
+  const shake = !!sour && !still;
+
   useEffect(() => {
-    const timed = { reduceMotion: ReduceMotion.Never };
-    p.value = withDelay(fxMs(delay), withTiming(1, { duration: fxMs(hold + out), easing: EASE.linear, ...timed }), ReduceMotion.Never);
-    land.value = withDelay(fxMs(delay), withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter, ...timed }), ReduceMotion.Never);
-    leaveOp.value = withDelay(fxMs(delay + hold), withTiming(1, { duration: fxMs(out), easing: EASE.exitSoft, ...timed }), ReduceMotion.Never);
-    leaveLift.value = withDelay(fxMs(delay + hold), withTiming(1, { duration: fxMs(out), easing: EASE.ui, ...timed }), ReduceMotion.Never);
-    return () => cancelAll(p, land, leaveOp, leaveLift);
+    const enterMs = still ? ACCESSIBLE.fadeMs : MS.feedback;
+    p.value = stayDelay(fxMs(delay), stayTiming(1, { duration: fxMs(hold + out), easing: EASE.linear }));
+    land.value = stayDelay(fxMs(delay), stayTiming(1, { duration: fxMs(enterMs), easing: still ? EASE.ui : EASE.enter }));
+    if (shake) {
+      const legs = geometricShakeKeyframes(6, 4, SHAKE.decay, -1);
+      shakeX.value = stayDelay(
+        fxMs(delay),
+        staySequence(
+          ...legs.map((x, idx) =>
+            withTiming(x, {
+              duration: fxMs(idx === 0 ? SHAKE.firstLegMs : idx === legs.length - 1 ? SHAKE.settleMs : SHAKE.legMs),
+              easing: idx === legs.length - 1 ? EASE.enterSoft : EASE.move,
+            }),
+          ),
+        ),
+      );
+    }
+    leaveOp.value = stayDelay(fxMs(delay + hold), stayTiming(1, { duration: fxMs(out), easing: EASE.exitSoft }));
+    if (!still) {
+      leaveLift.value = stayDelay(fxMs(delay + hold), stayTiming(1, { duration: fxMs(out), easing: EASE.ui }));
+    }
+    return () => cancelAll(p, land, shakeX, leaveOp, leaveLift);
     // once, on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const big = still ? 1 : lead ? (effBigTier >= 5 ? 1.78 : effBigTier === 4 ? 1.7 : 1.6) : 1.3;
   const rise = still ? 0 : 12 + tier * 6;
-  const shake = !!sour && !still;
   const wanted = sticker ? 13 + tier * 3 : lead ? LEAD_STAMP_SIZE[tier] + (effBigTier >= 5 ? 6 : effBigTier === 4 ? 3 : 0) : STAMP_SIZE[tier];
   const em = sticker ? 0.76 : 0.78, letterSpacing = tier >= 2 ? 1 : 0, chrome = sticker ? 22 : 0;
   const maxUnscaledW = Math.max(40, Math.floor((maxX - 12) / (sour ? 1 : big)));
@@ -495,11 +581,11 @@ const StampNative: React.FC<{
   const topOffset = topWord ? 18 : 0;
 
   const style = useAnimatedStyle(() => ({
-    opacity: p.value <= 0 ? 0 : Math.min(1, land.value * 3) * (1 - leaveOp.value),
+    opacity: p.value <= 0 ? 0 : (still ? land.value : Math.min(1, land.value * 3)) * (1 - leaveOp.value),
     transform: [
-      { translateX: shake ? seg(p.value, [0, 0.06, 0.12, 0.18, 0.24], [0, -6, 6, -4, 0]) : 0 },
+      { translateX: shake ? shakeX.value : 0 },
       { translateY: -rise * leaveLift.value },
-      { scale: sour ? 1 : big + (1 - big) * land.value },
+      { scale: still || sour ? 1 : big + (1 - big) * land.value },
     ],
   }));
 
@@ -528,10 +614,10 @@ const BannerNative: React.FC<{ rect: Rect; text: string; color: string; delay?: 
   const still = useReducedMotion();
   const enterOp = useSharedValue(0), enterScale = useSharedValue(still ? 1 : 1.75), leaveOp = useSharedValue(0), leaveLift = useSharedValue(0);
   useEffect(() => {
-    const enterMs = still ? ACCESSIBLE.fadeMs : MS.quick, holdEndMs = 540, leaveMs = still ? ACCESSIBLE.fadeMs : exitMs(MS.move);
-    enterOp.value = withDelay(fxMs(delay), withTiming(1, { duration: fxMs(still ? ACCESSIBLE.fadeMs : 80), easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    const enterMs = still ? ACCESSIBLE.fadeMs : MS.quick, holdEndMs = 540, leaveMs = exitMs(enterMs);
+    enterOp.value = stayDelay(fxMs(delay), stayTiming(1, { duration: fxMs(still ? ACCESSIBLE.fadeMs : 80), easing: EASE.ui }));
     enterScale.value = still ? 1 : withDelay(fxMs(delay), withSequence(withTiming(1, { duration: fxMs(enterMs), easing: EASE.pop }), withTiming(1.025, { duration: fxMs(Math.max(80, holdEndMs - enterMs)), easing: EASE.drift })));
-    leaveOp.value = withDelay(fxMs(delay + holdEndMs), withTiming(1, { duration: fxMs(leaveMs), easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion);
+    leaveOp.value = stayDelay(fxMs(delay + holdEndMs), stayTiming(1, { duration: fxMs(leaveMs), easing: EASE.exitSoft }));
     if (!still) leaveLift.value = withDelay(fxMs(delay + holdEndMs), withTiming(1, { duration: fxMs(leaveMs), easing: EASE.ui }));
     return () => cancelAll(enterOp, enterScale, leaveOp, leaveLift);
     // once, on mount
@@ -555,9 +641,9 @@ const TagNative: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, te
   const still = useReducedMotion();
   const enterOp = useSharedValue(0), enterPop = useSharedValue(still ? 1 : 0), leaveOp = useSharedValue(0);
   useEffect(() => {
-    enterOp.value = withTiming(1, { duration: fxMs(still ? ACCESSIBLE.fadeMs : 72), easing: EASE.ui, ...STAYS });
+    enterOp.value = stayTiming(1, { duration: fxMs(still ? ACCESSIBLE.fadeMs : 72), easing: EASE.ui });
     if (!still) enterPop.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.popSoft });
-    leaveOp.value = withDelay(fxMs(520), withTiming(1, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion);
+    leaveOp.value = stayDelay(fxMs(520), stayTiming(1, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }));
     return () => cancelAll(enterOp, enterPop, leaveOp);
     // once, on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -581,12 +667,8 @@ export const THROW_PHYSICS = {
 export const ghostBendOf = (len: number, order = 0): number =>
   Math.max(4, Math.min(THROW_PHYSICS.bowMax, len * THROW_PHYSICS.bowShare) + (order - 1) * THROW_PHYSICS.fan);
 
-const TIER_HOLD_MS = [48, 64, 96, 136] as const;
-const MOVE_HOLD_MULT: Record<string, number> = {
-  hit: 1, rainbow: 1.15, surge_hit: 1.2, blast: 1.25, pinata_break: 1.25, laser: 0.9, ricochet: 0.85, link_burst: 0.85, parry: 1.15, perfect_parry: 1.35,
-};
 export const ghostHitstopHoldMs = (tier: HitTier, moveKind?: string): number =>
-  Math.min(145, Math.round(TIER_HOLD_MS[tier] * ((moveKind && MOVE_HOLD_MULT[moveKind]) || 1)));
+  hitstopHoldMs(tier, moveKind);
 export const GHOST_BREAK_MS: Record<GhostBreak, number> = FX_BUDGET.ghostBreakMs;
 
 const quadPt = (p0: Point, ctrl: Point, p2: Point, t: number): Point => {
@@ -644,17 +726,20 @@ const SwishRibbonNative: React.FC<{ from: Point; to: Point; bend: number; color:
 };
 export const SwishRibbon = WEB_VISUALS?.SwishRibbon ?? SwishRibbonNative;
 
-export const CardMorphPop: React.FC<{ rect: Rect; synergy: SynergyAttrId; delay?: number; ms?: number }> = ({ rect, synergy, delay = 0, ms = 180 }) => {
+export const CardMorphPop: React.FC<{ rect: Rect; synergy: SynergyAttrId; delay?: number; ms?: number }> = ({ rect, synergy, delay = 0, ms = MS.quick }) => {
   const reduced = useReducedMotion();
-  const p = useProgress(ms, delay, EASE.ui);
+  const p = useProgress(reduced ? ACCESSIBLE.fadeMs * 2 : ms, delay, EASE.ui, reduced);
   const spec = SYNERGY_CARD_MORPHS[synergy];
   const style = useAnimatedStyle(() => {
     const t = p.value;
     if (reduced) return { opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.25, 0.7, 1], [0, 0.9, 0.9, 0]) };
     const easeOut = 1 - (1 - t) ** 3;
+    const pop = seg(t, [0, 0.2, 0.55, 1], [0.46, 1.04, 1.0, 0.92 + 0.08 * easeOut]);
+    const squashY = seg(t, [0, 0.22, 0.55, 1], [0.92, SQUASH_TIER.lively.squashY, SQUASH_TIER.lively.stretchY, 1.0]);
+    const vs = volumeScale(squashY, SQUASH_TIER.lively.conserve);
     return {
       opacity: t <= 0 || t >= 1 ? 0 : seg(t, [0, 0.16, 0.65, 1], [0, 1, 0.95, 0]),
-      transform: [{ scaleX: seg(t, [0, 0.22, 0.55, 1], [0.42, 1.18, 1.04, 0.86 + 0.14 * easeOut]) }, { scaleY: seg(t, [0, 0.22, 0.55, 1], [0.42, 0.92, 1.12, 0.86 + 0.14 * easeOut]) }, { translateY: -8 * easeOut }],
+      transform: [{ scaleX: pop * vs.scaleX }, { scaleY: pop * vs.scaleY }, { translateY: -8 * easeOut }],
     };
   });
   return (
@@ -722,9 +807,13 @@ const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function 
   const glyphSize = Math.max(34, Math.min(96, Math.round(unitOf(rect) * 0.78)));
 
   useEffect(() => {
-    if (broken) p.value = withTiming(1, { duration: fxMs(totalDuration), easing: thrown || morphSynergy ? EASE.linear : EASE.impact });
+    if (broken) {
+      p.value = reduced
+        ? stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs * 2), easing: EASE.ui })
+        : withTiming(1, { duration: fxMs(totalDuration), easing: thrown || morphSynergy ? EASE.linear : EASE.impact });
+    }
     return () => cancelAll(p);
-  }, [broken, totalDuration, thrown, morphSynergy, p]);
+  }, [broken, totalDuration, thrown, morphSynergy, reduced, p]);
 
   const dx = to ? to.x - (rect.x + rect.w / 2) : 0, dy = to ? to.y - (rect.y + rect.h / 2) : -rect.h * 0.4;
   const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;

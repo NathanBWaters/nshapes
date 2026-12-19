@@ -2,8 +2,9 @@
  * Shared one-thumb Feedback Composer used by the Quick Feedback Modal and both Decks.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
+import { TactilePressable } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import {
@@ -52,13 +53,13 @@ const TagChipGroup: React.FC<{
     {tags.map(tag => {
       const active = selected.includes(tag.id);
       return (
-        <TouchableOpacity
-          key={tag.id} testID={`feedback-tag-${tag.id}`} accessibilityRole="button" accessibilityState={{ selected: active }}
-          onPress={() => onToggle(tag.id)} activeOpacity={0.8}
+        <TactilePressable
+          key={tag.id} testID={`feedback-tag-${tag.id}`} pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityState={{ selected: active }}
+          onPress={() => onToggle(tag.id)}
           style={[st.chip, love && st.chipLove, active && (love ? st.chipLoveOn : st.chipIssueOn)]}
         >
           <Text style={[st.chipText, active && (love ? st.chipLoveOnText : st.chipIssueOnText)]}>{tag.shortLabel}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       );
     })}
   </View>
@@ -204,14 +205,14 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
         {VERDICT_OPTIONS.map(opt => {
           const active = draft.verdict === opt.id;
           return (
-            <TouchableOpacity
-              key={opt.id} testID={`feedback-verdict-${opt.id}`} accessibilityRole="button" accessibilityState={{ selected: active }}
-              onPress={() => editDraft(cur => ({ ...cur, verdict: opt.id }), true)} activeOpacity={0.8}
+            <TactilePressable
+              key={opt.id} testID={`feedback-verdict-${opt.id}`} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityState={{ selected: active }}
+              onPress={() => editDraft(cur => ({ ...cur, verdict: opt.id }), true)}
               style={[st.verdictBtn, active && { backgroundColor: opt.bg, borderColor: opt.border }]}
             >
               <Icon name={opt.icon} size={16} color={active ? opt.iconColor : COLORS.slateCharcoal} noShadow />
               <Text style={[st.verdictText, active && { color: opt.text, fontWeight: '800' }]} numberOfLines={1}>{opt.label}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           );
         })}
       </View>
@@ -232,22 +233,22 @@ export const FeedbackComposer: React.FC<FeedbackComposerProps> = ({
 
       <View style={st.actionsRow}>
         {existing && !isAddressed ? (
-          <TouchableOpacity testID="feedback-clear-btn" accessibilityRole="button" onPress={handleClear} activeOpacity={0.8} style={st.clearBtn}>
+          <TactilePressable testID="feedback-clear-btn" pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button" onPress={handleClear} style={st.clearBtn}>
             <Text style={st.clearBtnText}>Clear</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ) : null}
-        <TouchableOpacity
-          testID="feedback-save-btn" accessibilityRole="button" disabled={!canSave} onPress={() => commit(false)} activeOpacity={0.85}
+        <TactilePressable
+          testID="feedback-save-btn" pressScale={0.97} translateY={1} hitSlop={0} accessibilityRole="button" disabled={!canSave} onPress={() => commit(false)}
           style={[st.saveBtn, onSaveAndNext && st.saveBtnSec, !canSave && fbSt.disabled]}
         >
           <Text style={[st.saveBtnText, onSaveAndNext && st.saveBtnSecText]}>
             {justSaved ? 'Saved ✓' : isAddressed ? 'Save Follow-Up' : 'Save'}
           </Text>
-        </TouchableOpacity>
+        </TactilePressable>
         {onSaveAndNext ? (
-          <TouchableOpacity testID="feedback-save-next-btn" accessibilityRole="button" disabled={!canSave} onPress={() => commit(true)} activeOpacity={0.85} style={[st.saveBtn, st.saveNextBtn, !canSave && fbSt.disabled]}>
+          <TactilePressable testID="feedback-save-next-btn" pressScale={0.97} translateY={1} hitSlop={0} accessibilityRole="button" disabled={!canSave} onPress={() => commit(true)} style={[st.saveBtn, st.saveNextBtn, !canSave && fbSt.disabled]}>
             <Text style={st.saveBtnText}>Save &amp; Next →</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ) : null}
       </View>
     </View>

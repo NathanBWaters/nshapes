@@ -5,13 +5,16 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
-  cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue,
+  cancelAnimation, useAnimatedStyle, useSharedValue,
   withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, MS, SHAKE, SPRING, SQUASH_TIER, STAYS, exitMs, geometricShakeKeyframes, volumeScale } from '@/utils/motion';
+import {
+  EASE, MS, SHAKE, SPRING, SQUASH_TIER, exitMs, geometricShakeKeyframes,
+  stayDelay, staySequence, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { PAPER, RADIUS } from '@/utils/colors';
 
 const MISS_SHAKE_PX = geometricShakeKeyframes(12, 3, SHAKE.decay, -1);
@@ -22,7 +25,7 @@ export const CARD_MOTION = {
   leaveAfterMs: 110, hopRestMs: 1500, hopCrouchMs: 32,
   missShakePx: MISS_SHAKE_PX, missShakeMs: [40, 56, 56, 68],
   missWashOpacity: 0.34, missWashColor: '#EF4444',
-  missXPopScale: 1.38, missXPopMs: 96, missXHoldMs: 320, missXFadeMs: 140,
+  missXPopScale: 1.38, missXPopMs: MS.feedback, missXHoldMs: 320, missXFadeMs: exitMs(MS.feedback),
   missLeaveAtMs: 240, missLeaveScale: 0.88, missReturnAtMs: 700, missHoldMs: 900,
 } as const;
 
@@ -45,9 +48,9 @@ export const MistakeXOverlay: React.FC<{ effects?: boolean; holdMs?: number }> =
 
   useEffect(() => {
     const safeHold = Math.max(160, holdMs);
-    xOp.value = withSequence(
-      withTiming(1, { duration: 42, easing: EASE.ui, ...STAYS }),
-      withDelay(safeHold, withTiming(0, { duration: CARD_MOTION.missXFadeMs, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion)
+    xOp.value = staySequence(
+      stayTiming(1, { duration: CARD_MOTION.missXPopMs, easing: EASE.ui }),
+      stayDelay(safeHold, stayTiming(0, { duration: CARD_MOTION.missXFadeMs, easing: EASE.exitSoft })),
     );
     if (allowMotion) {
       xScale.value = CARD_MOTION.missXPopScale;
@@ -106,7 +109,7 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
   useEffect(() => {
     if (!moves) {
       dealScale.value = 1;
-      dealShown.value = withTiming(1, { duration: CARD_MOTION.dealFadeMs / 2, easing: EASE.ui, ...STAYS });
+      dealShown.value = stayTiming(1, { duration: CARD_MOTION.dealFadeMs / 2, easing: EASE.ui });
     } else {
       dealShown.value = withDelay(dealDelayMs, withTiming(1, { duration: CARD_MOTION.dealFadeMs, easing: EASE.ui }));
       dealScale.value = withDelay(dealDelayMs, withTiming(1, { duration: CARD_MOTION.dealMs, easing: EASE.pop }));
@@ -128,8 +131,13 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
   useEffect(() => {
     if (!hopping) {
       cancelAnimation(hop); cancelAnimation(hopSquashY);
-      if (hop.value !== 0) hop.value = withTiming(0, { duration: 90, easing: EASE.ui });
-      if (hopSquashY.value !== 1) hopSquashY.value = withTiming(1, { duration: 90, easing: EASE.ui });
+      if (!appActive || !moves) {
+        hop.value = 0;
+        hopSquashY.value = 1;
+        return;
+      }
+      if (hop.value !== 0) hop.value = withTiming(0, { duration: exitMs(MS.feedback), easing: EASE.ui });
+      if (hopSquashY.value !== 1) hopSquashY.value = withTiming(1, { duration: exitMs(MS.feedback), easing: EASE.ui });
       return;
     }
     const c = CARD_MOTION.hopCrouchMs;
@@ -150,25 +158,24 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
     hop.value = withDelay(hopPhaseOffsetMs, withRepeat(hopCycle, 2));
     hopSquashY.value = withDelay(hopPhaseOffsetMs, withRepeat(squashCycle, 2));
     return () => { cancelAnimation(hop); cancelAnimation(hopSquashY); };
-  }, [hopping, hopPhaseOffsetMs, hop, hopSquashY]);
+  }, [hopping, appActive, moves, hopPhaseOffsetMs, hop, hopSquashY]);
 
   useEffect(() => {
     if (!missed) return;
-    const keep = { reduceMotion: ReduceMotion.Never } as const;
-    missWash.value = withSequence(
-      withTiming(CARD_MOTION.missWashOpacity, { duration: MS.feedback, easing: EASE.ui, ...keep }),
-      withDelay(CARD_MOTION.missReturnAtMs - MS.feedback, withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }), ReduceMotion.Never)
+    missWash.value = staySequence(
+      stayTiming(CARD_MOTION.missWashOpacity, { duration: MS.feedback, easing: EASE.ui }),
+      stayDelay(CARD_MOTION.missReturnAtMs - MS.feedback, stayTiming(0, { duration: exitMs(MS.feedback), easing: EASE.exitSoft })),
     );
     if (!keepVisibleOnMiss) {
       const leaveMs = exitMs(MS.quick);
       const returnDelay = CARD_MOTION.missReturnAtMs - CARD_MOTION.missLeaveAtMs - leaveMs;
-      missLeaveOp.value = withSequence(
-        withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.exitSoft, ...keep }), ReduceMotion.Never),
-        withDelay(returnDelay, withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }), ReduceMotion.Never)
+      missLeaveOp.value = staySequence(
+        stayDelay(CARD_MOTION.missLeaveAtMs, stayTiming(1, { duration: leaveMs, easing: EASE.exitSoft })),
+        stayDelay(returnDelay, stayTiming(0, { duration: MS.feedback, easing: EASE.ui })),
       );
-      missLeaveScale.value = withSequence(
-        withDelay(CARD_MOTION.missLeaveAtMs, withTiming(1, { duration: leaveMs, easing: EASE.ui, ...keep }), ReduceMotion.Never),
-        withDelay(returnDelay, withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...keep }), ReduceMotion.Never)
+      missLeaveScale.value = staySequence(
+        stayDelay(CARD_MOTION.missLeaveAtMs, stayTiming(1, { duration: leaveMs, easing: EASE.ui })),
+        stayDelay(returnDelay, stayTiming(0, { duration: MS.feedback, easing: EASE.ui })),
       );
     } else {
       missLeaveOp.value = 0; missLeaveScale.value = 0;
@@ -208,7 +215,7 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
 export const CardLeaving: React.FC<{ effects?: boolean; children: React.ReactNode }> = memo(function CardLeaving({ children }) {
   const shown = useSharedValue(1);
   useEffect(() => {
-    shown.value = withDelay(CARD_MOTION.leaveAfterMs, withTiming(0, { duration: 1, ...STAYS }), STAYS.reduceMotion);
+    shown.value = stayDelay(CARD_MOTION.leaveAfterMs, stayTiming(0, { duration: 1 }));
     return () => cancelAnimation(shown);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const style = useAnimatedStyle(() => ({ opacity: shown.value }));

@@ -7,11 +7,10 @@
  * inline Before -> After diff previews against compatible belt weapons, and
  * 1-tap free socket / move / unequip actions.
  */
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   type ScrollView,
   type StyleProp,
@@ -37,7 +36,7 @@ import {
   isSwapSpecEligibleForWeapon,
 } from '../swaps';
 import { WeaponSwapDiff } from './WeaponSwapDiff';
-import { INK } from './ui';
+import { AnimatedDisclosure, INK, TactilePressable } from './ui';
 
 /** Convert a canonical Lens ID (`lens:cadence-3rd`) into its clean test/spotlight slug (`cadence-3rd`). */
 export const swapLensSlug = (lensId: string): string =>
@@ -170,6 +169,16 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
     });
   }, [selectedLens, ineligibleWeaponId, save, builds, colorblind]);
 
+  const lastPreviewRef = useRef<{
+    lens: SwapLensDef;
+    slug: string;
+    ownerWeaponId?: string;
+    ownerName: string | null;
+    fitSummary: string;
+    compatible: typeof compatibleBeltWeapons;
+  } | null>(null);
+  const lastIneligibleRef = useRef<string | null>(ineligibleReason);
+
   if (!save.swapsUnlocked && ownedLenses.length === 0) return null;
 
   const traySpotlightId = context === 'armory' ? 'armory:lens-tray' : 'preview:lens-tray';
@@ -184,6 +193,30 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
       ? `${selectedSummaryClean} · Fits ${compatibleBeltWeapons.length} of ${equippedBeltCount} belt weapon${equippedBeltCount === 1 ? '' : 's'}`
       : selectedSummaryClean
     : '';
+
+  if (selectedLens && selectedSlug) {
+    lastPreviewRef.current = {
+      lens: selectedLens,
+      slug: selectedSlug,
+      ownerWeaponId: selectedOwnerWeaponId,
+      ownerName: selectedOwnerName,
+      fitSummary: selectedFitSummary,
+      compatible: compatibleBeltWeapons,
+    };
+  }
+  const activePreview = selectedLens && selectedSlug
+    ? {
+        lens: selectedLens,
+        slug: selectedSlug,
+        ownerWeaponId: selectedOwnerWeaponId,
+        ownerName: selectedOwnerName,
+        fitSummary: selectedFitSummary,
+        compatible: compatibleBeltWeapons,
+      }
+    : lastPreviewRef.current;
+
+  if (ineligibleReason) lastIneligibleRef.current = ineligibleReason;
+  const shownIneligible = ineligibleReason ?? lastIneligibleRef.current;
 
   return (
     <SpotlightTarget id={traySpotlightId} scrollRef={scrollRef}>
@@ -222,14 +255,16 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
                   id={`lens-card:${slug}`}
                   scrollRef={scrollRef}
                 >
-                  <TouchableOpacity
+                  <TactilePressable
                     testID={`lens-card:${slug}`}
+                    pressScale={0.96}
+                    translateY={1}
+                    hitSlop={0}
                     onPress={() => {
                       sfx('click');
                       spotlight?.notifyTargetActivated(`lens-card:${slug}`);
                       onSelectLens(isSelected ? null : lens.id);
                     }}
-                    activeOpacity={0.85}
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
                     accessibilityLabel={`${lens.name}${ownerName ? `, socketed on ${ownerName}` : ', ready to socket'}. ${lens.summary}`}
@@ -270,177 +305,191 @@ const SwapLensTray: React.FC<SwapLensTrayProps> = ({
                         </Text>
                       )}
                     </View>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </SpotlightTarget>
               );
             })}
           </View>
         )}
 
-        {selectedLens && selectedSlug && (
-          <View style={st.previewPanel} testID={`lens-preview:${selectedSlug}`}>
-            <View style={st.previewTop}>
-              <View style={st.previewTitleCol}>
-                <Text
-                  style={[st.previewTitle, { fontSize: scaleText(12.5, textScale) }]}
-                  numberOfLines={1}
-                >
-                  {selectedLens.name}
-                </Text>
-                <Text
-                  testID="lens-fit-summary"
-                  style={[st.previewScopeHint, { fontSize: scaleText(11.5, textScale) }]}
-                >
-                  {selectedFitSummary}
-                </Text>
-                <Text
-                  style={[st.previewSummary, { fontSize: scaleText(11, textScale) }]}
-                >
-                  {selectedOwnerName
-                    ? `Currently on ${selectedOwnerName} — tap a highlighted weapon to move, or remove anytime.`
-                    : compatibleBeltWeapons.length > 0
-                      ? 'Tap a glowing belt weapon or choose below:'
-                      : selectedLens.compatibleHint}
-                </Text>
-              </View>
-              {selectedOwnerWeaponId && (
-                <TouchableOpacity
-                  testID={`lens-tray-unequip-${selectedSlug}`}
-                  onPress={() => {
-                    sfx('back');
-                    onUnequipLens(selectedLens.id);
-                  }}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${selectedLens.name}`}
-                  style={st.removeBtn}
-                >
-                  <Text style={st.removeBtnText}>Remove</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {ineligibleReason && (
-              <View
-                style={st.ineligibleCallout}
-                testID="lens-ineligible-note"
-                accessibilityRole="alert"
-                accessibilityLiveRegion="polite"
-              >
-                <Icon name="lorc/light-bulb" size={14} color="#B45309" noShadow />
-                <Text style={[st.ineligibleText, { fontSize: scaleText(11.5, textScale) }]}>
-                  {ineligibleReason}
-                </Text>
-                {onDismissIneligibleNote && (
-                  <TouchableOpacity
-                    testID="lens-ineligible-dismiss"
-                    onPress={() => {
-                      sfx('click');
-                      onDismissIneligibleNote();
-                    }}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Dismiss compatibility note"
-                    style={st.ineligibleDismiss}
+        <AnimatedDisclosure
+          visible={Boolean(selectedLens && selectedSlug)}
+          travelY={6}
+          testID={activePreview ? `lens-preview:${activePreview.slug}` : undefined}
+        >
+          {activePreview && (
+            <View style={st.previewPanel}>
+              <View style={st.previewTop}>
+                <View style={st.previewTitleCol}>
+                  <Text
+                    style={[st.previewTitle, { fontSize: scaleText(12.5, textScale) }]}
+                    numberOfLines={1}
                   >
-                    <Text style={st.ineligibleDismissText}>✕</Text>
-                  </TouchableOpacity>
+                    {activePreview.lens.name}
+                  </Text>
+                  <Text
+                    testID="lens-fit-summary"
+                    style={[st.previewScopeHint, { fontSize: scaleText(11.5, textScale) }]}
+                  >
+                    {activePreview.fitSummary}
+                  </Text>
+                  <Text
+                    style={[st.previewSummary, { fontSize: scaleText(11, textScale) }]}
+                  >
+                    {activePreview.ownerName
+                      ? `Currently on ${activePreview.ownerName} — tap a highlighted weapon to move, or remove anytime.`
+                      : activePreview.compatible.length > 0
+                        ? 'Tap a glowing belt weapon or choose below:'
+                        : activePreview.lens.compatibleHint}
+                  </Text>
+                </View>
+                {activePreview.ownerWeaponId && (
+                  <TactilePressable
+                    testID={`lens-tray-unequip-${activePreview.slug}`}
+                    pressScale={0.95}
+                    translateY={1}
+                    hitSlop={0}
+                    onPress={() => {
+                      sfx('back');
+                      onUnequipLens(activePreview.lens.id);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${activePreview.lens.name}`}
+                    style={st.removeBtn}
+                  >
+                    <Text style={st.removeBtnText}>Remove</Text>
+                  </TactilePressable>
                 )}
               </View>
-            )}
 
-            {compatibleBeltWeapons.length === 0 ? (
-              <Text style={[st.noFitNote, { fontSize: scaleText(11.5, textScale) }]}>
-                No equipped belt weapon fits {selectedLens.name} right now ({selectedLens.compatibleHint.replace(/\.$/, '')}).
-              </Text>
-            ) : (
-              <View style={st.targetList}>
-                {compatibleBeltWeapons.map(({ weapon: w, previewDiff }) => {
-                  const isSocketedHere = selectedOwnerWeaponId === w.id;
-                  const isMovingFromOther = Boolean(selectedOwnerWeaponId && selectedOwnerWeaponId !== w.id);
-                  const existingLensOnWeapon = Object.entries(lensOwners).find(
-                    ([lId, wId]) => lId !== selectedLens.id && wId === w.id
-                  )?.[0];
-                  const isReplacingOnWeapon = Boolean(existingLensOnWeapon);
-                  const slotsFull =
-                    !isSocketedHere &&
-                    !isMovingFromOther &&
-                    !isReplacingOnWeapon &&
-                    (maxSlots <= 0 || usedSlots >= maxSlots);
+              <AnimatedDisclosure visible={Boolean(ineligibleReason)} travelY={4}>
+                {shownIneligible ? (
+                  <View
+                    style={st.ineligibleCallout}
+                    testID="lens-ineligible-note"
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
+                  >
+                    <Icon name="lorc/light-bulb" size={14} color="#B45309" noShadow />
+                    <Text style={[st.ineligibleText, { fontSize: scaleText(11.5, textScale) }]}>
+                      {shownIneligible}
+                    </Text>
+                    {onDismissIneligibleNote && (
+                      <TactilePressable
+                        testID="lens-ineligible-dismiss"
+                        pressScale={0.92}
+                        translateY={0}
+                        onPress={() => {
+                          sfx('click');
+                          onDismissIneligibleNote();
+                        }}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Dismiss compatibility note"
+                        style={st.ineligibleDismiss}
+                      >
+                        <Text style={st.ineligibleDismissText}>✕</Text>
+                      </TactilePressable>
+                    )}
+                  </View>
+                ) : null}
+              </AnimatedDisclosure>
 
-                  const ctaLabel = isSocketedHere
-                    ? 'Remove'
-                    : isMovingFromOther
-                      ? 'Move Here'
-                      : isReplacingOnWeapon
-                        ? 'Replace'
-                        : slotsFull
-                          ? 'Slots Full'
-                          : 'Socket';
+              {activePreview.compatible.length === 0 ? (
+                <Text style={[st.noFitNote, { fontSize: scaleText(11.5, textScale) }]}>
+                  No equipped belt weapon fits {activePreview.lens.name} right now ({activePreview.lens.compatibleHint.replace(/\.$/, '')}).
+                </Text>
+              ) : (
+                <View style={st.targetList}>
+                  {activePreview.compatible.map(({ weapon: w, previewDiff }) => {
+                    const isSocketedHere = activePreview.ownerWeaponId === w.id;
+                    const isMovingFromOther = Boolean(activePreview.ownerWeaponId && activePreview.ownerWeaponId !== w.id);
+                    const existingLensOnWeapon = Object.entries(lensOwners).find(
+                      ([lId, wId]) => lId !== activePreview.lens.id && wId === w.id
+                    )?.[0];
+                    const isReplacingOnWeapon = Boolean(existingLensOnWeapon);
+                    const slotsFull =
+                      !isSocketedHere &&
+                      !isMovingFromOther &&
+                      !isReplacingOnWeapon &&
+                      (maxSlots <= 0 || usedSlots >= maxSlots);
 
-                  return (
-                    <View
-                      key={w.id}
-                      style={[st.targetCard, isSocketedHere && st.targetCardActive]}
-                      testID={`lens-target-${selectedSlug}-${w.id}`}
-                    >
-                      <View style={st.targetHead}>
-                        <WeaponAvatar weapon={w} size={24} />
-                        <Text
-                          style={[st.targetName, { fontSize: scaleText(12.5, textScale) }]}
-                          numberOfLines={1}
-                        >
-                          {w.name}
-                        </Text>
-                        <TouchableOpacity
-                          testID={`lens-tray-apply-${selectedSlug}-${w.id}`}
-                          disabled={slotsFull}
-                          onPress={() => {
-                            if (isSocketedHere) {
-                              sfx('back');
-                              onUnequipLens(selectedLens.id);
-                            } else {
-                              sfx('confirm');
-                              if (typeof band?.cue === 'function') band.cue('charged');
-                              onEquipLens(selectedLens.id, w.id);
-                              onFocusWeapon?.(w.id);
-                              onSelectLens(null);
-                            }
-                          }}
-                          activeOpacity={0.85}
-                          accessibilityRole="button"
-                          accessibilityState={{ disabled: slotsFull }}
-                          accessibilityLabel={`${ctaLabel} ${selectedLens.name} on ${w.name}`}
-                          style={[
-                            st.socketBtn,
-                            isSocketedHere && st.socketBtnRemove,
-                            slotsFull && st.socketBtnDisabled,
-                          ]}
-                        >
+                    const ctaLabel = isSocketedHere
+                      ? 'Remove'
+                      : isMovingFromOther
+                        ? 'Move Here'
+                        : isReplacingOnWeapon
+                          ? 'Replace'
+                          : slotsFull
+                            ? 'Slots Full'
+                            : 'Socket';
+
+                    return (
+                      <View
+                        key={w.id}
+                        style={[st.targetCard, isSocketedHere && st.targetCardActive]}
+                        testID={`lens-target-${activePreview.slug}-${w.id}`}
+                      >
+                        <View style={st.targetHead}>
+                          <WeaponAvatar weapon={w} size={24} />
                           <Text
+                            style={[st.targetName, { fontSize: scaleText(12.5, textScale) }]}
+                            numberOfLines={1}
+                          >
+                            {w.name}
+                          </Text>
+                          <TactilePressable
+                            testID={`lens-tray-apply-${activePreview.slug}-${w.id}`}
+                            pressScale={0.95}
+                            translateY={1}
+                            hitSlop={0}
+                            disabled={slotsFull}
+                            onPress={() => {
+                              if (isSocketedHere) {
+                                sfx('back');
+                                onUnequipLens(activePreview.lens.id);
+                              } else {
+                                sfx('confirm');
+                                if (typeof band?.cue === 'function') band.cue('charged');
+                                onEquipLens(activePreview.lens.id, w.id);
+                                onFocusWeapon?.(w.id);
+                                onSelectLens(null);
+                              }
+                            }}
+                            accessibilityRole="button"
+                            accessibilityState={{ disabled: slotsFull }}
+                            accessibilityLabel={`${ctaLabel} ${activePreview.lens.name} on ${w.name}`}
                             style={[
-                              st.socketBtnText,
-                              isSocketedHere && st.socketBtnTextRemove,
-                              slotsFull && st.socketBtnTextDisabled,
+                              st.socketBtn,
+                              isSocketedHere && st.socketBtnRemove,
+                              slotsFull && st.socketBtnDisabled,
                             ]}
                           >
-                            {ctaLabel}
-                          </Text>
-                        </TouchableOpacity>
+                            <Text
+                              style={[
+                                st.socketBtnText,
+                                isSocketedHere && st.socketBtnTextRemove,
+                                slotsFull && st.socketBtnTextDisabled,
+                              ]}
+                            >
+                              {ctaLabel}
+                            </Text>
+                          </TactilePressable>
+                        </View>
+                        <WeaponSwapDiff
+                          diff={previewDiff}
+                          variant="compact"
+                          showEyebrow={false}
+                          showPowerBadge
+                        />
                       </View>
-                      <WeaponSwapDiff
-                        diff={previewDiff}
-                        variant="compact"
-                        showEyebrow={false}
-                        showPowerBadge
-                      />
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-          </View>
-        )}
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
+        </AnimatedDisclosure>
       </View>
     </SpotlightTarget>
   );

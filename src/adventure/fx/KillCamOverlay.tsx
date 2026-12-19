@@ -1,16 +1,17 @@
 /** Expedition 33–inspired Clair-Obscur Slow-Mo Defeat Finisher (`KillCamOverlay`). */
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Polygon } from 'react-native-svg';
 import { band } from '@/audio';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import {
   FINISHER_BANNER_DELAY_OFF, FINISHER_DEFAULT_BANNER_DELAY_MS, FINISHER_DEFAULT_EASE_MS, FINISHER_SLOWMO_DEFAULT_HOLD_MS,
   useFinisherBannerDelayMs, useFinisherSlowMoEaseMs, useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
-import { EASE, MS, exitMs, viewportShakeScale } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, exitMs, stayDelay, staySequence, stayTiming, viewportShakeScale } from '@/utils/motion';
 import type { RunState, SetIgnition } from '../types';
 import { resolveVictoryCallout } from '../victoryCallout';
 import type { Anchors } from './anchors';
@@ -45,7 +46,6 @@ interface Props {
 }
 
 const LETTERBOX_H = 52;
-const KEEP = { reduceMotion: ReduceMotion.Never } as const;
 const EASE_SLOWMO_DRIFT = Easing.bezier(0.06, 0.94, 0.14, 1);
 
 type ShardTuple = readonly [deg: number, dist: number, lift: number, size: number, color: string, delay: number, spin: number];
@@ -72,10 +72,15 @@ const ChromaShard: React.FC<{ originX: number; originY: number; shard: ShardTupl
     fade.value = withDelay(start, withSequence(withTiming(1, { duration: fxMs(64), easing: EASE.ui }), withDelay(fxMs(Math.max(120, holdMs - 180 - delay)), withTiming(0, { duration: fxMs(SLOWMO_RELEASE_MS), easing: EASE.exitSoft }))));
     return () => cancelAll(p, fade);
   }, [delay, holdMs, p, fade]);
-  const rad = (deg * Math.PI) / 180, dist = Math.round(rawDist * distScale), dx = Math.cos(rad) * dist, dy = Math.sin(rad) * dist + Math.round(rawLift * distScale), half = size / 2;
+  const rad = (deg * Math.PI) / 180, dist = Math.round(rawDist * distScale), dx = Math.cos(rad) * dist, dy = Math.sin(rad) * dist + Math.round(rawLift * distScale), gravity = Math.round(44 * distScale), half = size / 2;
   const anim = useAnimatedStyle(() => ({
     opacity: fade.value,
-    transform: [{ translateX: originX + dx * p.value - half }, { translateY: originY + dy * p.value - half }, { scale: 0.45 + Math.sin(Math.min(1, p.value * 1.4) * Math.PI * 0.5) * 0.65 }, { rotate: `${deg + spin * p.value}deg` }],
+    transform: [
+      { translateX: originX + dx * p.value - half },
+      { translateY: originY + dy * p.value + gravity * p.value * p.value - half },
+      { scale: 0.45 + Math.sin(Math.min(1, p.value * 1.4) * Math.PI * 0.5) * 0.65 },
+      { rotate: `${deg + spin * p.value}deg` },
+    ],
   }));
   return (
     <Animated.View pointerEvents="none" style={[st.shardWrap, { width: size, height: size }, anim]}>
@@ -129,15 +134,17 @@ const KillCamOverlayActive: React.FC<Props> = ({
   const onSkipRef = useRef(onSkip); onSkipRef.current = onSkip;
   const onImpactRef = useRef(onImpact); onImpactRef.current = onImpact;
 
+  const sysReduced = useReducedMotion();
   const noirOp = useSharedValue(0), barIn = useSharedValue(0), slashScale = useSharedValue(0), slashOp = useSharedValue(0);
   const slash2Scale = useSharedValue(0), slash2Op = useSharedValue(0), bannerOp = useSharedValue(0), bannerScale = useSharedValue(1), ruleScale = useSharedValue(0);
+  const skipHintOp = useSharedValue(0);
 
   const configuredHoldMs = useFinisherSlowMoHoldMs();
   const configuredBannerDelayMs = useFinisherBannerDelayMs();
   const configuredEaseInMs = useFinisherSlowMoEaseMs();
   const resolvedBannerDelayMs = bannerDelayMsProp ?? configuredBannerDelayMs;
   const resolvedEaseInMs = Math.max(0, easeInMsProp ?? configuredEaseInMs);
-  const isQuiet = !enabled || reduced;
+  const isQuiet = !enabled || reduced || sysReduced;
   const effectiveBoss = isBoss || Boolean(ignition?.isBossOrElite && !isElite);
   const isFullCinema = !isQuiet && cinemaMode === 'full', isBriskCinema = !isQuiet && cinemaMode === 'brisk';
   const holdDurationMs = Math.max(400, holdMsProp ?? configuredHoldMs) + (effectiveBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
@@ -152,7 +159,7 @@ const KillCamOverlayActive: React.FC<Props> = ({
 
   const clearWaitTimer = useCallback(() => { if (waitTimerRef.current !== null) { clearTimeout(waitTimerRef.current); waitTimerRef.current = null; } }, []);
   const clearAllTimers = useCallback(() => { clearWaitTimer(); timers.current.forEach(clearTimeout); timers.current = []; }, [clearWaitTimer]);
-  const cancelAllAnims = useCallback(() => cancelAll(noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale), [noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale]);
+  const cancelAllAnims = useCallback(() => cancelAll(noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale, skipHintOp), [noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale, skipHintOp]);
   const teardownUi = useCallback(() => { setBulletTime(false); setCanSkip(false); setShowSkipHint(false); setShowBanner(false); setActiveKey(null); }, []);
 
   const handleSkip = useCallback(() => {
@@ -202,14 +209,20 @@ const KillCamOverlayActive: React.FC<Props> = ({
       onImpactRef.current?.();
 
       if (isQuiet) {
-        noirOp.value = 0; barIn.value = 0; slashOp.value = 0; slash2Op.value = 0; ruleScale.value = 1; bannerScale.value = 1;
-        bannerOp.value = withSequence(withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui, ...KEEP }), withDelay(fxMs(SLOWMO_REDUCED_TOTAL_MS - MS.feedback * 2), withTiming(0, { duration: fxMs(MS.feedback), easing: EASE.exitSoft, ...KEEP }), KEEP.reduceMotion));
+        noirOp.value = 0; barIn.value = 0; slashOp.value = 0; slash2Op.value = 0; skipHintOp.value = 0; ruleScale.value = 1; bannerScale.value = 1;
+        const fadeIn = fxMs(ACCESSIBLE.fadeMs);
+        const fadeOut = fxMs(exitMs(ACCESSIBLE.fadeMs));
+        const holdQuiet = Math.max(40, fxMs(SLOWMO_REDUCED_TOTAL_MS) - fadeIn - fadeOut);
+        bannerOp.value = staySequence(
+          stayTiming(1, { duration: fadeIn, easing: EASE.ui }),
+          stayDelay(holdQuiet, stayTiming(0, { duration: fadeOut, easing: EASE.exitSoft })),
+        );
         timers.current.push(setTimeout(() => setActiveKey(cur => (cur === triggerKey ? null : cur)), fxMs(SLOWMO_REDUCED_TOTAL_MS)));
         return;
       }
       if (cinemaMode === 'brisk') {
-        noirOp.value = 0; barIn.value = 0; slash2Op.value = 0;
-        fireSlashAnim(slashScale, slashOp, 0, 96, 36, 140, 140);
+        noirOp.value = 0; barIn.value = 0; slash2Op.value = 0; skipHintOp.value = 0;
+        fireSlashAnim(slashScale, slashOp, 0, 96, 36, 140, exitMs(MS.feedback));
         ruleScale.value = 0.2; ruleScale.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enterSoft });
         bannerScale.value = 1.08; bannerScale.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enterSoft });
         bannerOp.value = withSequence(withTiming(1, { duration: fxMs(64), easing: EASE.ui }), withDelay(fxMs(SLOWMO_BRISK_TOTAL_MS - 160), withTiming(0, { duration: fxMs(96), easing: EASE.exitSoft })));
@@ -223,21 +236,33 @@ const KillCamOverlayActive: React.FC<Props> = ({
         if (effectiveBoss || isElite || ignition?.parryKind === 'perfect') band?.playKillCamShatter?.(48);
       }
       const holdMs = fxMs(holdDurationMs), relMs = fxMs(SLOWMO_RELEASE_MS);
+      skipHintOp.value = 0;
       timers.current.push(setTimeout(() => setCanSkip(true), fxMs(SLOWMO_SKIP_GUARD_MS)));
-      timers.current.push(setTimeout(() => setShowSkipHint(true), fxMs(SLOWMO_SKIP_HINT_MS)));
+      timers.current.push(setTimeout(() => {
+        setShowSkipHint(true);
+        skipHintOp.value = stayTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui });
+      }, fxMs(SLOWMO_SKIP_HINT_MS)));
       noirOp.value = withSequence(withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter }), withDelay(Math.max(40, holdMs - fxMs(MS.feedback)), withTiming(0, { duration: relMs, easing: EASE.exitSoft })));
       barIn.value = withSequence(withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }), withDelay(Math.max(40, holdMs - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.move)), easing: EASE.exitSoft })));
-      fireSlashAnim(slashScale, slashOp, 0, MS.feedback, 48, 220, 260);
-      if (effectiveBoss && knockedOut) fireSlashAnim(slash2Scale, slash2Op, 72, MS.feedback, 48, 240, 260);
+      fireSlashAnim(slashScale, slashOp, 0, MS.feedback, 48, 220, exitMs(MS.feedback));
+      if (effectiveBoss && knockedOut) fireSlashAnim(slash2Scale, slash2Op, 72, MS.feedback, 48, 240, exitMs(MS.feedback));
       else slash2Op.value = 0;
 
       ruleScale.value = 0; bannerOp.value = 0; bannerScale.value = 1.14;
       if (shouldShowFullBanner) {
         const bannerAtMs = fxMs(Math.max(48, effectiveBannerDelayMs)), left = Math.max(120, holdMs - bannerAtMs);
-        timers.current.push(setTimeout(() => setShowBanner(true), bannerAtMs));
-        ruleScale.value = withDelay(bannerAtMs, withSequence(withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }), withDelay(Math.max(40, left - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))));
-        bannerScale.value = withDelay(bannerAtMs, withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }));
-        bannerOp.value = withDelay(bannerAtMs, withSequence(withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }), withDelay(Math.max(40, left - fxMs(MS.feedback)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft }))));
+        timers.current.push(setTimeout(() => {
+          setShowBanner(true);
+          ruleScale.value = withSequence(
+            withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
+            withDelay(Math.max(40, left - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })),
+          );
+          bannerScale.value = withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft });
+          bannerOp.value = withSequence(
+            withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }),
+            withDelay(Math.max(40, left - fxMs(MS.feedback)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })),
+          );
+        }, bannerAtMs));
       }
       timers.current.push(setTimeout(() => { setBulletTime(false); setCanSkip(false); setShowSkipHint(false); setShowBanner(false); setActiveKey(cur => (cur === triggerKey ? null : cur)); }, holdMs + relMs));
     };
@@ -251,12 +276,13 @@ const KillCamOverlayActive: React.FC<Props> = ({
   useEffect(() => () => { setBulletTime(false); clearAllTimers(); cancelAllAnims(); }, [clearAllTimers, cancelAllAnims]);
 
   const noirStyle = useAnimatedStyle(() => ({ opacity: noirOp.value }));
-  const topBarStyle = useAnimatedStyle(() => ({ opacity: barIn.value > 0.01 ? 1 : 0, transform: [{ translateY: -(1 - barIn.value) * (letterboxH + 4) }] }));
-  const botBarStyle = useAnimatedStyle(() => ({ opacity: barIn.value > 0.01 ? 1 : 0, transform: [{ translateY: (1 - barIn.value) * (letterboxH + 4) }] }));
+  const topBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: -(1 - barIn.value) * (letterboxH + 4) }] }));
+  const botBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: (1 - barIn.value) * (letterboxH + 4) }] }));
   const slashStyle = useAnimatedStyle(() => ({ opacity: slashOp.value, transform: [{ rotate: '-18deg' }, { scaleX: slashScale.value }] }));
   const slash2Style = useAnimatedStyle(() => ({ opacity: slash2Op.value, transform: [{ rotate: '16deg' }, { scaleX: slash2Scale.value }] }));
   const bannerStyle = useAnimatedStyle(() => ({ opacity: bannerOp.value, transform: [{ scale: bannerScale.value }] }));
   const ruleStyle = useAnimatedStyle(() => ({ opacity: bannerOp.value, transform: [{ scaleX: ruleScale.value }] }));
+  const skipHintStyle = useAnimatedStyle(() => ({ opacity: skipHintOp.value }));
 
   if (!activeKey || activeKey !== triggerKey) return null;
   const shards = effectiveBoss ? [...CHROMA_SHARDS, ...BOSS_EXTRA_SHARDS] : CHROMA_SHARDS;
@@ -286,9 +312,9 @@ const KillCamOverlayActive: React.FC<Props> = ({
         </View>
       )}
       {isFullCinema && canSkip && showSkipHint && (
-        <View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: letterboxH + 8 }]}>
+        <Animated.View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: letterboxH + 8 }, skipHintStyle]}>
           <Text style={st.skipHintText}>Tap to continue</Text>
-        </View>
+        </Animated.View>
       )}
     </Pressable>
   );

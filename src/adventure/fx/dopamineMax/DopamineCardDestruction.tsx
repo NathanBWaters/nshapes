@@ -6,7 +6,6 @@ import React, { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
-  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -21,7 +20,7 @@ import { cardColorHex, getColorblindMode } from '@/utils/cardColors';
 import { getCardStockBackground } from '@/utils/cardVisuals';
 import { RADIUS } from '@/utils/colors';
 import { useFinisherDamageMult } from '@/utils/fxSettingsStorage';
-import { ACCESSIBLE, EASE } from '@/utils/motion';
+import { ACCESSIBLE, EASE, stayTiming } from '@/utils/motion';
 import { fxMs } from '../clock';
 import { FX_BUDGET } from '../script';
 import type { Rect } from '../types';
@@ -333,10 +332,10 @@ const ReducedDestruction: React.FC<{ p: SharedValue<number>; ghostCard: CardType
   p, ghostCard, w, h, flashColor,
 }) => {
   const cardStyle = useAnimatedStyle(() => ({
-    opacity: p.value <= 0.55 ? lerp(1, 0.84, ramp(p.value, 0, 0.55)) : lerp(0.84, 0, ramp(p.value, 0.55, 1)),
+    opacity: p.value <= 0.55 ? lerp(1, 0.84, easeOutCubic(ramp(p.value, 0, 0.55))) : lerp(0.84, 0, easeInCubic(ramp(p.value, 0.55, 1))),
   }));
   const tintStyle = useAnimatedStyle(() => ({
-    opacity: p.value <= 0.35 ? lerp(0, 0.45, ramp(p.value, 0, 0.35)) : lerp(0.45, 0, ramp(p.value, 0.35, 1)),
+    opacity: p.value <= 0.35 ? lerp(0, 0.45, easeOutCubic(ramp(p.value, 0, 0.35))) : lerp(0.45, 0, easeInCubic(ramp(p.value, 0.35, 1))),
   }));
   return (
     <>
@@ -394,7 +393,7 @@ const SplitHalfPiece: React.FC<{
       return cardXf(opacity, 0, 0, lerp(1, antSx, u), lerp(1, antSy, u), 0);
     }
     const u = easeOutCubic(ramp(t, splitStart, 1));
-    const rx = signX * spreadX * u; const ry = signY * spreadY * u;
+    const rx = signX * spreadX * u; const ry = signY * spreadY * u + 22 * u * u;
     const tx = canBounce ? bounceDelta1D(originX, rx, bx, stageW) : rx;
     const ty = canBounce ? bounceDelta1D(originY, ry, by, stageH) : ry;
     const flip = canBounce ? bounceSpinSign(originX, rx, bx, stageW) * bounceSpinSign(originY, ry, by, stageH) : 1;
@@ -494,7 +493,7 @@ const QuadPiece: React.FC<{
     const t = mapBreakProgress(p.value, shiftStartT);
     const u = easeOutCubic(ramp(t, splitStart, 1));
     const scale = t < splitStart ? 1 : lerp(1, endS, u);
-    const rx = dx * u; const ry = dy * u;
+    const rx = dx * u; const ry = dy * u + 24 * u * u;
     const tx = canBounce ? bounceDelta1D(ox, rx, bx, stageW) : rx;
     const ty = canBounce ? bounceDelta1D(oy, ry, by, stageH) : ry;
     const flip = canBounce ? bounceSpinSign(ox, rx, bx, stageW) * bounceSpinSign(oy, ry, by, stageH) : 1;
@@ -542,8 +541,8 @@ const QuadShatterDestruction: React.FC<SubProps> = sub => {
     if (shiftStartT > 0 && t <= 0) return { opacity: 0, transform: [{ scale: ovStart }, { rotate: '0deg' }] };
     if (isPinata) {
       const popU = easeOutBack(ramp(t, splitStart - 0.04, 0.74));
-      const opacity = t < splitStart - 0.04 ? 0 : t <= overlayFade ? lerp(0.95, 1, ramp(t, splitStart - 0.04, overlayFade)) : lerp(1, 0, ramp(t, overlayFade, 1));
-      return { opacity, transform: [{ scale: lerp(ovStart, ovEnd, popU) }, { rotate: `${ovRot * ramp(t, splitStart, 1)}deg` }] };
+      const opacity = t < splitStart - 0.04 ? 0 : t <= overlayFade ? lerp(0.95, 1, easeOutCubic(ramp(t, splitStart - 0.04, overlayFade))) : lerp(1, 0, easeInCubic(ramp(t, overlayFade, 1)));
+      return { opacity, transform: [{ scale: lerp(ovStart, ovEnd, popU) }, { rotate: `${ovRot * easeOutCubic(ramp(t, splitStart, 1))}deg` }] };
     }
     const u = easeOutCubic(ramp(t, 0, 0.72));
     return { opacity: fadeOutTail(t, overlayFade, 0.96), transform: [{ scale: lerp(ovStart, ovEnd, u) }, { rotate: `${ovRot * u}deg` }] };
@@ -660,8 +659,10 @@ const InfernoCharDestruction: React.FC<SubProps> = sub => {
   const bodyStyle = useAnimatedStyle(() => {
     const t = mapBreakProgress(p.value, shiftStartT);
     const u = easeInCubic(ramp(t, 0.44, 1));
-    const sx = t <= 0.56 ? lerp(1, peakSx, ramp(t, 0.12, 0.56)) : lerp(peakSx, endSx, ramp(t, 0.56, 1));
-    const sy = t <= 0.56 ? lerp(1, peakSy, ramp(t, 0.12, 0.56)) : lerp(peakSy, endSy, ramp(t, 0.56, 1));
+    const riseU = easeOutCubic(ramp(t, 0.12, 0.56));
+    const tailU = easeInCubic(ramp(t, 0.56, 1));
+    const sx = t <= 0.56 ? lerp(1, peakSx, riseU) : lerp(peakSx, endSx, tailU);
+    const sy = t <= 0.56 ? lerp(1, peakSy, riseU) : lerp(peakSy, endSy, tailU);
     return cardXf(fadeOutTail(t, fadeStart), endTx * u, endTy * u, sx, sy, endRot * u);
   });
 
@@ -670,7 +671,7 @@ const InfernoCharDestruction: React.FC<SubProps> = sub => {
     if (shiftStartT > 0 && t <= 0) return { opacity: 0, transform: [{ translateY: h * 0.49 }, { scaleX: 0.38 }, { scaleY: 0.02 }] };
     const leadS = Math.min(1.16, 0.12 + evalInfernoBurnFraction(t) * 1.08);
     return {
-      opacity: t <= 0.72 ? lerp(0.32, 0.76, ramp(t, 0, 0.3)) : lerp(0.76, 0, ramp(t, 0.72, 1)),
+      opacity: t <= 0.72 ? lerp(0.32, 0.76, easeOutCubic(ramp(t, 0, 0.3))) : lerp(0.76, 0, easeInCubic(ramp(t, 0.72, 1))),
       transform: [{ translateY: (h * (1 - leadS)) / 2 }, { scaleX: lerp(0.42, 1.14, easeOutCubic(ramp(t, 0, 0.34))) }, { scaleY: leadS }],
     };
   });
@@ -784,9 +785,10 @@ const PinballShootDestruction: React.FC<SubProps> = sub => {
       return cardXf(opacity, lerp(0, startX, u), lerp(0, startY, u), lerp(1, antSx, u), lerp(1, antSy, u), lerp(0, startRot, u));
     }
     const shootU = easeOutCubic(ramp(t, impactEnd, 1));
-    const sx = t <= peakT ? lerp(antSx, peakSx, easeOutCubic(ramp(t, impactEnd, peakT))) : lerp(peakSx, endSx, ramp(t, peakT, 1));
-    const sy = t <= peakT ? lerp(antSy, peakSy, easeOutCubic(ramp(t, impactEnd, peakT))) : lerp(peakSy, endSy, ramp(t, peakT, 1));
-    const rx = lerp(startX, endTx, shootU); const ry = lerp(startY, endTy, shootU);
+    const tailU = easeInCubic(ramp(t, peakT, 1));
+    const sx = t <= peakT ? lerp(antSx, peakSx, easeOutCubic(ramp(t, impactEnd, peakT))) : lerp(peakSx, endSx, tailU);
+    const sy = t <= peakT ? lerp(antSy, peakSy, easeOutCubic(ramp(t, impactEnd, peakT))) : lerp(peakSy, endSy, tailU);
+    const rx = lerp(startX, endTx, shootU); const ry = lerp(startY, endTy, shootU) + 28 * shootU * shootU;
     const tx = canBounce ? bounceDelta1D(originX, rx, halfX, stageW) : rx;
     const ty = canBounce ? bounceDelta1D(originY, ry, halfY, stageH) : ry;
     const flip = canBounce ? bounceSpinSign(originX, rx, halfX, stageW) * bounceSpinSign(originY, ry, halfY, stageH) : 1;
@@ -843,7 +845,7 @@ const CoinMintDestruction: React.FC<SubProps> = sub => {
 
   const cardFlipStyle = useAnimatedStyle(() => {
     const t = mapBreakProgress(p.value, shiftStartT);
-    const u = ramp(t, 0, flipCross);
+    const u = easeInCubic(ramp(t, 0, flipCross));
     return cardXf(t < flipCross ? 1 : 0, lerp(0, lx * 0.24, u), lerp(0, ly * 0.3, u), lerp(1, 0.08, u), lerp(1, 1.08, u), 0);
   });
 
@@ -903,7 +905,7 @@ const EchoRippleDestruction: React.FC<SubProps> = sub => {
   const ringStyle = useAnimatedStyle(() => {
     const t = mapBreakProgress(p.value, shiftStartT);
     if (shiftStartT > 0 && t <= 0) return { opacity: 0, transform: [{ scale: 0.76 }] };
-    return { opacity: t <= 0.52 ? lerp(0.85, 1, ramp(t, 0, 0.28)) : lerp(1, 0, ramp(t, 0.52, 1)), transform: [{ scale: lerp(0.76, 1.62, easeOutCubic(t)) }] };
+    return { opacity: t <= 0.52 ? lerp(0.85, 1, easeOutCubic(ramp(t, 0, 0.28))) : lerp(1, 0, easeInCubic(ramp(t, 0.52, 1))), transform: [{ scale: lerp(0.76, 1.62, easeOutCubic(t)) }] };
   });
 
   const ghosts = [
@@ -946,9 +948,9 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
   const p = useSharedValue(0);
   useEffect(() => {
     if (broken) {
-      p.value = withTiming(1, isReduced
-        ? { duration: fxMs(durationMs), easing: EASE.linear, reduceMotion: ReduceMotion.Never }
-        : { duration: fxMs(durationMs), easing: EASE.linear });
+      p.value = isReduced
+        ? stayTiming(1, { duration: fxMs(durationMs), easing: EASE.ui })
+        : withTiming(1, { duration: fxMs(durationMs), easing: EASE.linear });
     } else {
       cancelAnimation(p);
       p.value = 0;

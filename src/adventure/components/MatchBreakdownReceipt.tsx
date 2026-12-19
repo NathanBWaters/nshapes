@@ -3,8 +3,8 @@
  * Combines the Balatro equation + value chips + clickable 3-card strip + inline
  * `WeaponExplainer` / `DamageSourceExplainer` dropdowns.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Card from '@/components/Card';
 import { PaperRibbon, WashiTape } from '@/components/papercraft';
 import type { Card as CardType, Weapon } from '@/types';
@@ -21,9 +21,9 @@ import type { EvolutionLiveStateVM, HintSaveContext } from '../ui/evolutionViewM
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 import DamageSourceExplainer from './DamageSourceExplainer';
 import { explainLogCard, loggedCardPoints } from './fightReplayText';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
-import { BattleReveal, bs, CreamPanel, ExpandCaret } from './battleShared';
+import { bs, CreamPanel, ExpandCaret } from './battleShared';
 
 const CARD_RADIUS = concentricRadius(RADIUS.sheet, 8);
 const CHIP_RADIUS = concentricRadius(CARD_RADIUS, 4);
@@ -146,9 +146,11 @@ export const MatchBreakdownRowList: React.FC<MatchBreakdownRowListProps> = ({ it
         const chipStyle = item.kind === 'base' ? st.scoreChipBase : item.kind === 'mult' ? st.scoreChipMult : st.scoreChipBonus;
         return (
           <View key={item.key} style={st.rowsList}>
-            <TouchableOpacity
+            <TactilePressable
               testID={`${rowTestIdPrefix}-${idx}`}
-              activeOpacity={0.78}
+              pressScale={0.985}
+              translateY={1}
+              hitSlop={0}
               onPress={() => { sfx('click'); setOpenKey(cur => (cur === item.key ? null : item.key)); }}
               style={[st.scoreRow, isOpen && st.scoreRowOpen]}
               accessibilityRole="button"
@@ -161,12 +163,10 @@ export const MatchBreakdownRowList: React.FC<MatchBreakdownRowListProps> = ({ it
                 {!!item.note && <Text style={[st.scoreNote, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>{item.note}</Text>}
               </View>
               <ExpandCaret open={isOpen} />
-            </TouchableOpacity>
-            {isOpen && (
-              <BattleReveal revealKey={`${context.scopeKey ?? 'cur'}-${item.key}`} translateY={5} style={st.dropdownWrap} testID={`${rowTestIdPrefix}-detail-${idx}`}>
-                <MatchSourceDropdown sourceRef={item.sourceRef} label={item.label} rawLabel={item.rawLabel} badge={item.value} resultText={item.explain} scopeLabel={scopeLabel} context={context} />
-              </BattleReveal>
-            )}
+            </TactilePressable>
+            <AnimatedDisclosure visible={isOpen} travelY={5} style={st.dropdownWrap} testID={`${rowTestIdPrefix}-detail-${idx}`}>
+              <MatchSourceDropdown sourceRef={item.sourceRef} label={item.label} rawLabel={item.rawLabel} badge={item.value} resultText={item.explain} scopeLabel={scopeLabel} context={context} />
+            </AnimatedDisclosure>
           </View>
         );
       })}
@@ -235,6 +235,23 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
   const openCardShownPoints = cardInfo
     ? (openCardCrownWeight !== null ? Math.round(cardInfo.points * openCardCrownWeight * 10) / 10 : cardInfo.points)
     : 0;
+  const lastCardDetailRef = useRef<{
+    index: number;
+    info: NonNullable<typeof cardInfo>;
+    crownWeight: number | null;
+    shownPoints: number;
+  } | null>(null);
+  if (cardInfo && openCard !== null) {
+    lastCardDetailRef.current = {
+      index: openCard,
+      info: cardInfo,
+      crownWeight: openCardCrownWeight,
+      shownPoints: openCardShownPoints,
+    };
+  }
+  const activeCardDetail = cardInfo && openCard !== null
+    ? { index: openCard, info: cardInfo, crownWeight: openCardCrownWeight, shownPoints: openCardShownPoints }
+    : lastCardDetailRef.current;
 
   return (
     <View style={st.receiptHost} testID={testID}>
@@ -249,10 +266,12 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                 const shownPts = crownW !== null ? Math.round(cardPts * crownW * 10) / 10 : cardPts;
                 const isCardOpen = openCard === i;
                 return (
-                  <TouchableOpacity
+                  <TactilePressable
                     key={i}
                     testID={`${cardTestIdPrefix}-${i}`}
-                    activeOpacity={0.8}
+                    pressScale={0.97}
+                    translateY={1}
+                    hitSlop={0}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: isCardOpen }}
                     onPress={() => { sfx('click'); setOpenCard(isCardOpen ? null : i); }}
@@ -276,25 +295,30 @@ const MatchBreakdownReceipt: React.FC<MatchBreakdownReceiptProps> = ({
                         ))}
                       </View>
                     )}
-                  </TouchableOpacity>
+                  </TactilePressable>
                 );
               })}
             </View>
             <Text style={[st.cardTapHint, { fontSize: scaleText(11, textScale) }]}>{openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see why it scored that damage'}</Text>
-            {cardInfo && (
-              <BattleReveal revealKey={`${context.scopeKey ?? ignition.id}-card-${openCard}`} translateY={5} style={st.dropdownWrap} testID={`${cardTestIdPrefix}-detail-${openCard}`}>
+            <AnimatedDisclosure
+              visible={Boolean(cardInfo)}
+              travelY={5}
+              style={st.dropdownWrap}
+              testID={activeCardDetail ? `${cardTestIdPrefix}-detail-${activeCardDetail.index}` : undefined}
+            >
+              {activeCardDetail && (
                 <View style={bs.dashedBox}>
-                  <Text style={[st.cardExplainTitle, { fontSize: scaleText(12, textScale) }]}>{cardInfo.title} · {fmtN(openCardShownPoints)} damage</Text>
-                  <Text style={[st.cardExplainText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}>{cardInfo.summary}</Text>
-                  {openCardCrownWeight !== null && openCard !== null && (
+                  <Text style={[st.cardExplainTitle, { fontSize: scaleText(12, textScale) }]}>{activeCardDetail.info.title} · {fmtN(activeCardDetail.shownPoints)} damage</Text>
+                  <Text style={[st.cardExplainText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}>{activeCardDetail.info.summary}</Text>
+                  {activeCardDetail.crownWeight !== null && (
                     <Text style={[st.cardExplainBullet, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>
-                      {`• Third-Card Crown (${openCard === 0 ? '1st' : openCard === 1 ? '2nd' : '3rd'} card tapped): ×${fmtN(openCardCrownWeight)} (${fmtN(cardInfo.points)} → ${fmtN(openCardShownPoints)} damage)`}
+                      {`• Third-Card Crown (${activeCardDetail.index === 0 ? '1st' : activeCardDetail.index === 1 ? '2nd' : '3rd'} card tapped): ×${fmtN(activeCardDetail.crownWeight)} (${fmtN(activeCardDetail.info.points)} → ${fmtN(activeCardDetail.shownPoints)} damage)`}
                     </Text>
                   )}
-                  {cardInfo.notes.map((n, ni) => <Text key={ni} style={[st.cardExplainBullet, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>• {n}</Text>)}
+                  {activeCardDetail.info.notes.map((n, ni) => <Text key={ni} style={[st.cardExplainBullet, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.4) }]}>• {n}</Text>)}
                 </View>
-              </BattleReveal>
-            )}
+              )}
+            </AnimatedDisclosure>
             <View style={st.ledgerDivider} />
           </View>
         )}

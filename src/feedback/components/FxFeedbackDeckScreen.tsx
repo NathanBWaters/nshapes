@@ -3,13 +3,14 @@
  * Music transport, 6-song selector, and synced VFX/SFX independent grading.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { band, setMusicEnabled, setSfxOverride, sfx, unlockAudio } from '@/audio';
 import { AudioConfigStore } from '@/audio/config';
 import { NO_ALERTS, type FightMood } from '@/audio/director';
 import { audioFlags } from '@/audio/settings';
 import type { SongId } from '@/audio/types';
 import Icon, { type IconName } from '@/components/Icon';
+import { TactilePressable } from '@/adventure/components/ui';
 import { COLORS } from '@/utils/colors';
 import { getFxFeedbackCatalog, SONG_CATALOG, SONG_IDS, type FxFeedbackCatalogItem } from '../fxCatalog';
 import {
@@ -252,15 +253,15 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
             const active = baseTab === tab.id;
             const bucket = tab.id === 'weapon' ? stats.weapon : stats.board;
             return (
-              <TouchableOpacity
-                key={tab.id} testID={`fx-feedback-tab-${tab.fxType}`} accessibilityRole="tab" accessibilityState={{ selected: active }}
+              <TactilePressable
+                key={tab.id} testID={`fx-feedback-tab-${tab.fxType}`} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="tab" accessibilityState={{ selected: active }}
                 onPress={() => { sfx('click'); setBaseTab(tab.id); setCategoryFilter('All'); clearSelection(); }}
-                activeOpacity={0.85} style={[fbSt.tabBtn, st.fxTabBtn, active && fbSt.tabBtnActive]}
+                style={[fbSt.tabBtn, st.fxTabBtn, active && fbSt.tabBtnActive]}
               >
                 <Icon name={tab.icon} size={14} color={active ? COLORS.deepOnyx : '#6E6257'} noShadow />
                 <Text style={[fbSt.tabLabel, st.shrinkText, active && fbSt.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
                 <Text style={[fbSt.tabCount, active && fbSt.tabCountActive]}>{lens === 'sound' ? bucket.sfxRated : bucket.vfxRated}/{bucket.total}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             );
           })}
           <SegGroup
@@ -276,10 +277,10 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
       afterTabsSlot={
         <>
           <View style={st.musicDock} testID="fx-feedback-music-bar">
-            <TouchableOpacity testID="fx-feedback-music-toggle" accessibilityRole="button" accessibilityState={{ selected: musicOn }} onPress={toggleMusic} activeOpacity={0.82} style={[st.musicBtn, musicOn && st.musicBtnOn]}>
+            <TactilePressable testID="fx-feedback-music-toggle" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityState={{ selected: musicOn }} onPress={toggleMusic} style={[st.musicBtn, musicOn && st.musicBtnOn]}>
               <Icon name="delapouite/sound-on" size={13} color={musicOn ? COLORS.canvasWhite : COLORS.deepOnyx} noShadow />
               <Text style={[st.musicBtnText, musicOn && fbSt.whiteText]} numberOfLines={1}>{musicOn ? 'Music ON' : 'Battle Music'}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             <PillStrip
               scrollStyle={st.songScroll} rowStyle={st.songRow}
               items={SONG_IDS.map(id => ({ key: id, label: SONG_CATALOG[id].title, testID: `fx-feedback-song-${id}`, active: activeSong === id, dotColor: SONG_CATALOG[id].accentHex, suffix: String(SONG_CATALOG[id].bpm), a11ySelected: true }))}
@@ -372,10 +373,10 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
                     const pill = verdictPillStyle(entry, pillOpts);
                     const on = lens === l;
                     return (
-                      <TouchableOpacity key={l} testID={`fx-feedback-grade-${l}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => switchLens(l)} style={[st.dualBtn, on && onSt]}>
+                      <TactilePressable key={l} testID={`fx-feedback-grade-${l}`} pressScale={0.97} translateY={1} hitSlop={0} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => switchLens(l)} style={[st.dualBtn, on && onSt]}>
                         <Text style={[st.dualTitle, on && onTxt]} numberOfLines={1}>{label}</Text>
                         <StatusPill compact label={pill.label} bg={pill.bg} border={pill.border} text={pill.text} />
-                      </TouchableOpacity>
+                      </TactilePressable>
                     );
                   })}
                 </View>

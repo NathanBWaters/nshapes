@@ -26,7 +26,7 @@ import type { AttributeName, BoardConnection, Card as CardType, Color, Number as
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
-import { EASE, MS, SPRING, STAYS } from '@/utils/motion';
+import { EASE, MS, SPRING, stayTiming } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { isSvgEl } from './armoryHudShared';
 import { INK } from './ui';
@@ -176,7 +176,25 @@ const slotRect = (slot: number, rowCount: number) => {
   return { x, y, w: cellW, h: cellH, cx: x + cellW * 0.5, cy: y + cellH * 0.5 };
 };
 
-const DemoHudStrip: React.FC<{ hud: DemoHudState; compact?: boolean }> = memo(function DemoHudStrip({ hud, compact }) {
+const DemoCounterFill: React.FC<{ fillPct: number; isPerfect: boolean; reducedMotion: boolean }> = ({
+  fillPct, isPerfect, reducedMotion,
+}) => {
+  const frac = Math.max(0.08, Math.min(1, fillPct / 100));
+  const scaleX = useSharedValue(frac);
+  useEffect(() => {
+    cancelAnimation(scaleX);
+    if (reducedMotion) {
+      scaleX.value = frac;
+      return;
+    }
+    scaleX.value = withTiming(frac, { duration: MS.quick, easing: EASE.ui });
+    return () => cancelAnimation(scaleX);
+  }, [frac, reducedMotion, scaleX]);
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: scaleX.value }] }));
+  return <Animated.View style={[st.hudCounterFill, isPerfect && st.hudCounterFillPerfect, animStyle]} />;
+};
+
+const DemoHudStrip: React.FC<{ hud: DemoHudState; compact?: boolean; reducedMotion?: boolean }> = memo(function DemoHudStrip({ hud, compact, reducedMotion = false }) {
   switch (hud.kind) {
     case 'counter': {
       const clampedFill = Math.max(8, Math.min(100, hud.fillPct));
@@ -184,7 +202,7 @@ const DemoHudStrip: React.FC<{ hud: DemoHudState; compact?: boolean }> = memo(fu
       const isGold = hud.hitState === 'gold' || isPerfect;
       return (
         <View style={[st.hudCounterWrap, compact && st.hudCounterWrapCompact]} testID="brief-counter-bar-preview">
-          <View style={[st.hudCounterFill, { width: `${clampedFill}%` }, isPerfect && st.hudCounterFillPerfect]} />
+          <DemoCounterFill fillPct={clampedFill} isPerfect={isPerfect} reducedMotion={reducedMotion} />
           <View style={[st.hudCounterGoldZone, isGold && st.hudCounterGoldZoneHot]}>
             <Text style={st.hudCounterStar}>★</Text>
           </View>
@@ -342,7 +360,7 @@ const LiveDemoBoard: React.FC<LiveDemoBoardProps> = ({
       return () => cancelAnimation(fxFade);
     }
     fxFade.value = 0.55;
-    fxFade.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    fxFade.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     return () => cancelAnimation(fxFade);
   }, [activeIdx, reducedMotion, fxFade]);
 
@@ -395,7 +413,7 @@ const LiveDemoBoard: React.FC<LiveDemoBoardProps> = ({
       style={[st.outer, compact && st.outerCompact, { borderColor: accent }, style]}
       onLayout={handleContainerLayout}
     >
-      {showHudTop && step.hud ? <DemoHudStrip hud={step.hud} compact={compact} /> : null}
+      {showHudTop && step.hud ? <DemoHudStrip hud={step.hud} compact={compact} reducedMotion={reducedMotion} /> : null}
 
       <View
         testID={stageTestID}
@@ -625,7 +643,7 @@ const LiveDemoBoard: React.FC<LiveDemoBoardProps> = ({
         </View>
       </View>
 
-      {showHudBottom && step.hud ? <DemoHudStrip hud={step.hud} compact={compact} /> : null}
+      {showHudBottom && step.hud ? <DemoHudStrip hud={step.hud} compact={compact} reducedMotion={reducedMotion} /> : null}
 
       {!hideStepFooter && (step.stepLabel || steps.length > 1) ? (
         <View style={st.footerRow}>
@@ -866,9 +884,11 @@ const st = StyleSheet.create({
   hudCounterFill: {
     position: 'absolute',
     left: 0,
+    right: 0,
     top: 0,
     bottom: 0,
     backgroundColor: '#E89B96',
+    transformOrigin: 'left center',
   },
   hudCounterFillPerfect: {
     backgroundColor: '#FACC15',

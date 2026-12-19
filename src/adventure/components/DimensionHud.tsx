@@ -13,7 +13,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName } from '@/types';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { ACCESSIBLE, EASE, MS, SCALE, SPRING, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, SCALE, SPRING, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import {
   activeSimplifiedTraits, currentDimensionStep, dimensionMultiplier, dimensionStepMultiplier,
@@ -48,6 +48,32 @@ const DIM_BADGE_PALETTE: Readonly<Record<number, { bg: string; border: string; f
 const formatMultiplier = (mult: number): string => `×${mult.toLocaleString()}`;
 const formatMoves = (n: number): string => (n === 1 ? '1 move' : `${n} moves`);
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+
+const SmoothDimFill: React.FC<{
+  pct: number;
+  animate: boolean;
+  style: object;
+  testID?: string;
+}> = ({ pct, animate, style, testID }) => {
+  const clamped = Math.max(0.001, pct);
+  const scaleX = useSharedValue(clamped);
+
+  useEffect(() => {
+    cancelAnimation(scaleX);
+    if (!animate) {
+      scaleX.value = clamped;
+      return;
+    }
+    scaleX.value = withTiming(clamped, { duration: MS.quick, easing: EASE.ui });
+    return () => cancelAnimation(scaleX);
+  }, [clamped, animate, scaleX]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: scaleX.value }],
+  }));
+
+  return <Animated.View pointerEvents="none" testID={testID} style={[style, animStyle]} />;
+};
 
 const DimensionHudInner: React.FC<DimensionHudProps> = ({
   run, compact = false, effects = true, testID = 'dimension-hud',
@@ -85,11 +111,11 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
     if (!effects || reducedMotion) {
       badgeScale.value = 1;
       badgeOpacity.value = 0.72;
-      badgeOpacity.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+      badgeOpacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
       return;
     }
     badgeScale.value = withSequence(
-      withTiming(effDim > prev ? SCALE.reward : 0.92, { duration: MS.feedback, easing: EASE.pop }),
+      withTiming(effDim > prev ? SCALE.reward : 0.92, { duration: MS.feedback, easing: EASE.enter }),
       withSpring(1, SPRING.snappy)
     );
     badgeOpacity.value = 1;
@@ -234,10 +260,11 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             style={[st.nextWrap, escalationKind === 'surge' && st.nextWrapSurge, escalationKind === 'max' && st.nextWrapMax]}
           >
             {(escalationKind === 'ladder' || escalationKind === 'surge') && (
-              <View
-                pointerEvents="none"
+              <SmoothDimFill
+                pct={escalationPct}
+                animate={effects && !reducedMotion}
                 testID="dimension-hud-progress-fill"
-                style={[st.progressFill, escalationKind === 'surge' && st.progressFillSurge, { transform: [{ scaleX: Math.max(0.001, escalationPct) }] }]}
+                style={[st.progressFill, escalationKind === 'surge' && st.progressFillSurge]}
               />
             )}
             <Icon
@@ -283,10 +310,11 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
           )}
           {concurrentSurgeTimerText && (
             <View testID="dimension-hud-surge-timer" style={[st.nextWrap, st.nextWrapSurge, st.concurrentSurgePill]}>
-              <View
-                pointerEvents="none"
+              <SmoothDimFill
+                pct={concurrentSurgePct}
+                animate={effects && !reducedMotion}
                 testID="dimension-hud-surge-fill"
-                style={[st.progressFill, st.progressFillSurge, { transform: [{ scaleX: Math.max(0.001, concurrentSurgePct) }] }]}
+                style={[st.progressFill, st.progressFillSurge]}
               />
               <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
               <Text style={[st.nextText, st.nextTextSurge, { fontSize: scaled11 }]} numberOfLines={1}>
@@ -299,7 +327,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
 
       {escalationKind === 'gate' && (
         <View testID="dimension-hud-gate" style={st.gateRow}>
-          <View pointerEvents="none" testID="dimension-hud-gate-fill" style={[st.gateFill, { transform: [{ scaleX: Math.max(0.001, escalationPct) }] }]} />
+          <SmoothDimFill pct={escalationPct} animate={effects && !reducedMotion} testID="dimension-hud-gate-fill" style={st.gateFill} />
           <Icon name="lorc/power-lightning" size={12} color="#B45309" noShadow />
           <Text style={[st.gateText, { fontSize: scaled11 }]} numberOfLines={1}>
             {gateFallbackText ? `${escalationText} · ${gateFallbackText}` : escalationText}

@@ -4,13 +4,17 @@
  */
 import React, { useEffect, useState } from 'react';
 import {
-  ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sfx } from '@/audio';
 import Icon, { type IconName } from '@/components/Icon';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { TactilePressable } from '@/adventure/components/ui';
 import { COLORS, RADIUS } from '@/utils/colors';
+import { EASE, MS } from '@/utils/motion';
 import type { FeedbackTargetType, FeedbackVerdict, ItemFeedbackEntry } from '../protocol';
 import { setFeedbackAuthorName, type FeedbackStoreSnapshot } from '../store';
 
@@ -96,14 +100,14 @@ export const SegGroup: React.FC<{
     {options.map(opt => {
       const on = opt.key === activeKey;
       return (
-        <TouchableOpacity
-          key={opt.key} testID={opt.testID} accessibilityRole="button"
+        <TactilePressable
+          key={opt.key} testID={opt.testID} pressScale={0.96} translateY={0} hitSlop={0} accessibilityRole="button"
           {...(opt.a11ySelected ? { accessibilityState: { selected: on } } : {})}
-          onPress={() => onSelect(opt.key)} activeOpacity={0.8}
+          onPress={() => onSelect(opt.key)}
           style={[compact ? fbSt.segBtnCompact : fbSt.segBtn, on && { backgroundColor: opt.activeBg ?? COLORS.slateCharcoal }]}
         >
           <Text style={[compact ? fbSt.segTextCompact : fbSt.segText, on && fbSt.whiteText]}>{opt.label}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       );
     })}
   </View>
@@ -122,17 +126,17 @@ export const PillStrip: React.FC<{
   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[fbSt.stripScroll, scrollStyle]} contentContainerStyle={[fbSt.stripRow, rowStyle]} testID={testID}>
     {prefixLabel ? <Text style={fbSt.stripPrefix}>{prefixLabel}</Text> : null}
     {items.map(it => (
-      <TouchableOpacity
-        key={it.key} testID={it.testID} accessibilityRole="button"
+      <TactilePressable
+        key={it.key} testID={it.testID} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button"
         {...(it.a11ySelected ? { accessibilityState: { selected: it.active } } : {})}
-        onPress={() => onSelect(it.key)} activeOpacity={0.8}
+        onPress={() => onSelect(it.key)}
         style={[fbSt.filterPill, pillStyle, it.active && (activePillStyle ?? fbSt.filterPillOn)]}
       >
         {it.dotColor ? <View style={[fbSt.pillDot, { backgroundColor: it.dotColor }]} /> : null}
         <Text style={[fbSt.filterText, textStyle, it.active && (activeTextStyle ?? fbSt.filterTextOn)]} numberOfLines={1}>{it.label}</Text>
         {it.suffix ? <Text style={[fbSt.pillSuffix, it.active && fbSt.pillSuffixOn]}>{it.suffix}</Text> : null}
         {it.badgeDot ? <View style={fbSt.reviewedDot} /> : null}
-      </TouchableOpacity>
+      </TactilePressable>
     ))}
   </ScrollView>
 );
@@ -141,7 +145,7 @@ export const DeckListRow: React.FC<{
   testID: string; icon: IconName; iconBorderColor?: string;
   title: string; subtitle: string; badges: React.ReactNode; onPress: () => void;
 }> = ({ testID, icon, iconBorderColor, title, subtitle, badges, onPress }) => (
-  <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.82} style={fbSt.listRow}>
+  <TactilePressable testID={testID} pressScale={0.985} translateY={1} hitSlop={0} onPress={onPress} style={fbSt.listRow}>
     <View style={[fbSt.listRowIcon, iconBorderColor ? { borderWidth: 2, borderColor: iconBorderColor } : null]}>
       <Icon name={icon} size={20} color={COLORS.slateCharcoal} noShadow />
     </View>
@@ -150,8 +154,22 @@ export const DeckListRow: React.FC<{
       <Text style={fbSt.listRowSub} numberOfLines={1}>{subtitle}</Text>
     </View>
     <View style={fbSt.listBadgesCol}>{badges}</View>
-  </TouchableOpacity>
+  </TactilePressable>
 );
+
+const SmoothDeckProgressFill: React.FC<{ progressPct: number; progressColor: string }> = ({ progressPct, progressColor }) => {
+  const reducedMotion = useReducedMotion();
+  const clamped = Math.max(0.01, Math.min(1, progressPct));
+  const scaleX = useSharedValue(clamped);
+  useEffect(() => {
+    cancelAnimation(scaleX);
+    if (reducedMotion) { scaleX.value = clamped; return; }
+    scaleX.value = withTiming(clamped, { duration: MS.quick, easing: EASE.ui });
+    return () => cancelAnimation(scaleX);
+  }, [clamped, reducedMotion, scaleX]);
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: scaleX.value }] }));
+  return <Animated.View style={[fbSt.progressFill, { backgroundColor: progressColor }, animStyle]} />;
+};
 
 export interface FeedbackDeckShellProps {
   testIdPrefix: 'feedback' | 'fx-feedback'; progressTestId: string;
@@ -189,9 +207,9 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
     <View style={[fbSt.root, { paddingTop: Math.max(10, insets.top), paddingBottom: Math.max(10, insets.bottom) }]} testID={`${p}-deck-screen`}>
       <View style={fbSt.topBar}>
         {onClose ? (
-          <TouchableOpacity testID={`${p}-deck-close`} accessibilityRole="button" accessibilityLabel="Back" onPress={() => { sfx('click'); onClose(); }} style={fbSt.backBtn}>
+          <TactilePressable testID={`${p}-deck-close`} pressScale={0.93} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityLabel="Back" onPress={() => { sfx('click'); onClose(); }} style={fbSt.backBtn}>
             <Icon name="ui/back-arrow" size={18} color={COLORS.deepOnyx} noShadow />
-          </TouchableOpacity>
+          </TactilePressable>
         ) : null}
         <View style={fbSt.flex1Min0}>
           <View style={fbSt.rowGap5}>
@@ -201,25 +219,25 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
           <Text style={fbSt.topSub} testID={progressTestId} numberOfLines={1}>{subtitle}</Text>
         </View>
         {switchAction ? (
-          <TouchableOpacity testID={switchAction.testID} accessibilityRole="button" onPress={() => { sfx('click'); switchAction.onPress(); }} style={fbSt.switchPill}>
+          <TactilePressable testID={switchAction.testID} pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" onPress={() => { sfx('click'); switchAction.onPress(); }} style={fbSt.switchPill}>
             <Icon name={switchAction.icon} size={13} color={COLORS.deepOnyx} noShadow />
             <Text style={fbSt.switchText} numberOfLines={1}>{switchAction.label}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ) : null}
         {editingName ? (
           <View style={fbSt.rowGap4}>
             <TextInput testID={`${p}-author-input`} value={nameDraft} onChangeText={setNameDraft} onSubmitEditing={commitName} placeholder="Your name" placeholderTextColor="#8B8177" maxLength={32} autoFocus style={fbSt.nameInput} />
-            <TouchableOpacity testID={`${p}-author-save`} onPress={commitName} style={fbSt.nameSaveBtn}><Text style={fbSt.nameSaveText}>OK</Text></TouchableOpacity>
+            <TactilePressable testID={`${p}-author-save`} pressScale={0.95} translateY={1} hitSlop={0} onPress={commitName} style={fbSt.nameSaveBtn}><Text style={fbSt.nameSaveText}>OK</Text></TactilePressable>
           </View>
         ) : (
-          <TouchableOpacity testID={`${p}-author-pill`} accessibilityRole="button" onPress={() => { sfx('click'); setEditingName(true); }} style={fbSt.authorPill}>
+          <TactilePressable testID={`${p}-author-pill`} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button" onPress={() => { sfx('click'); setEditingName(true); }} style={fbSt.authorPill}>
             <Text style={fbSt.authorText} numberOfLines={1}>As: {authorName}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
       </View>
 
       <View style={fbSt.progressTrack}>
-        <View style={[fbSt.progressFill, { backgroundColor: progressColor, transform: [{ scaleX: Math.max(0.01, Math.min(1, progressPct)) }] }]} />
+        <SmoothDeckProgressFill progressPct={progressPct} progressColor={progressColor} />
       </View>
       {tabsSlot}
       {afterTabsSlot}
@@ -234,9 +252,9 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
           <Icon name="lorc/magnifying-glass" size={14} color="#6E6257" noShadow />
           <TextInput testID={`${p}-search-input`} value={search} onChangeText={onChangeSearch} placeholder={searchPlaceholder} placeholderTextColor="#8B8177" style={fbSt.searchInput} />
           {search ? (
-            <TouchableOpacity testID={`${p}-search-clear`} onPress={() => onChangeSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <TactilePressable testID={`${p}-search-clear`} pressScale={0.92} translateY={0} onPress={() => onChangeSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
               <Icon name="lorc/cross-mark" size={12} color="#6E6257" noShadow />
-            </TouchableOpacity>
+            </TactilePressable>
           ) : null}
         </View>
         <SegGroup
@@ -251,20 +269,20 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
           <Icon name="lorc/checked-shield" size={32} color={COLORS.tealSurface} noShadow />
           <Text style={fbSt.emptyTitle}>{emptyTitle}</Text>
           <Text style={fbSt.emptySub}>{emptySub}</Text>
-          {showEmptyReset ? <TouchableOpacity testID={`${p}-empty-show-all`} onPress={onEmptyReset} style={fbSt.emptyBtn}><Text style={fbSt.emptyBtnText}>Show All</Text></TouchableOpacity> : null}
+          {showEmptyReset ? <TactilePressable testID={`${p}-empty-show-all`} pressScale={0.96} translateY={1} hitSlop={0} onPress={onEmptyReset} style={fbSt.emptyBtn}><Text style={fbSt.emptyBtnText}>Show All</Text></TactilePressable> : null}
         </View>
       ) : viewMode === 'list' ? (
         listSlot
       ) : (
         <ScrollView ref={deckScrollRef} style={fbSt.flex1} contentContainerStyle={[fbSt.deckContent, deckContentStyle]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={fbSt.rowBetween}>
-            <TouchableOpacity testID={`${p}-deck-prev`} onPress={() => onStep(-1)} disabled={itemCount <= 1} style={[fbSt.navBtn, itemCount <= 1 && fbSt.disabled]}>
+            <TactilePressable testID={`${p}-deck-prev`} pressScale={0.96} translateY={1} hitSlop={0} onPress={() => onStep(-1)} disabled={itemCount <= 1} style={[fbSt.navBtn, itemCount <= 1 && fbSt.disabled]}>
               <Text style={fbSt.navBtnText}>← Prev</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             <Text style={fbSt.navCounter} testID={`${p}-deck-counter`}>{activeIndex + 1} of {itemCount}</Text>
-            <TouchableOpacity testID={`${p}-deck-next`} onPress={() => onStep(1)} disabled={itemCount <= 1} style={[fbSt.navBtn, itemCount <= 1 && fbSt.disabled]}>
+            <TactilePressable testID={`${p}-deck-next`} pressScale={0.96} translateY={1} hitSlop={0} onPress={() => onStep(1)} disabled={itemCount <= 1} style={[fbSt.navBtn, itemCount <= 1 && fbSt.disabled]}>
               <Text style={fbSt.navBtnText}>Next →</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
           {deckBody}
           <Text style={fbSt.tipFooter}>{tipFooter}</Text>

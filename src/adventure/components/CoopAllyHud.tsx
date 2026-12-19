@@ -2,7 +2,7 @@
  * Starfall Summit & Adventure 2–8P Co-Op — Ally Stage Companion & Status HUD.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -13,11 +13,11 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { parseCoopLoadout, type CoopWardrobeWirePayload } from '@/rig/wardrobeStore';
 import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { EASE, MS } from '@/utils/motion';
+import { EASE, IDLE_LOOP, MS } from '@/utils/motion';
 import { Anchor, useAnchorsContext } from '../fx/anchors';
 import type { CoopAllyStatus, CoopCombatGiftKind } from '../types';
 import { ROW, TABULAR, coopAvatarMood, paperPill } from './armoryHudShared';
-import { Heart, INK } from './ui';
+import { Heart, INK, TactilePressable } from './ui';
 
 export interface CoopAllyHudProps {
   allyFighter: CharacterName;
@@ -96,8 +96,8 @@ const AllyGiftControls: React.FC<{
     const fireGift = (g: CoopCombatGiftKind) => (targetPlayerId !== undefined ? onSendGift?.(g, targetPlayerId) : onSendGift?.(g));
     return (
       <View style={st.giftRow}>
-        <TouchableOpacity
-          testID="coop-send-gift-btn" style={st.giftBtn} activeOpacity={0.78} hitSlop={hitSlop}
+        <TactilePressable
+          testID="coop-send-gift-btn" style={st.giftBtn} pressScale={0.96} translateY={1} hitSlop={hitSlop}
           onPress={() => fireGift(primaryGift)}
           accessibilityRole="button"
           accessibilityLabel={primaryGift === 'heal' ? `Send Heal gift to ${targetLabel}` : `Send Wild Card gift to ${targetLabel}`}
@@ -106,10 +106,10 @@ const AllyGiftControls: React.FC<{
           <Text style={st.giftBtnText} numberOfLines={1}>
             {isSquad ? (primaryGift === 'heal' ? `♥→${targetLabel}` : `Wild→${targetLabel}`) : (primaryGift === 'heal' ? 'Send ♥' : 'Send Wild')}
           </Text>
-        </TouchableOpacity>
+        </TactilePressable>
         {showSecondaryHeal && (
-          <TouchableOpacity
-            testID="coop-send-heal-btn" style={[st.giftBtn, st.giftHealBtn]} activeOpacity={0.78}
+          <TactilePressable
+            testID="coop-send-heal-btn" style={[st.giftBtn, st.giftHealBtn]} pressScale={0.96} translateY={1}
             hitSlop={isSquad ? hitSlop : { top: 8, bottom: 4, left: 4, right: 4 }}
             onPress={() => fireGift('heal')}
             accessibilityRole="button"
@@ -117,7 +117,7 @@ const AllyGiftControls: React.FC<{
           >
             {!isSquad && <Icon name="lorc/shining-heart" size={11} color="#BE123C" noShadow />}
             <Text style={st.giftBtnText}>+1♥</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
       </View>
     );
@@ -179,18 +179,22 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const allyNeedsHeal = !targetCaged && targetHearts < targetMaxHearts;
   const primaryGift: CoopCombatGiftKind = allyNeedsHeal && targetHearts <= 1 ? 'heal' : 'wild_card';
 
-  const rescuePulse = useSharedValue(1);
+  const rescueRim = useSharedValue(0);
   const shouldPulseRescue = anyCaged && !ended && appActive && effects && !reducedMotion;
   useEffect(() => {
-    cancelAnimation(rescuePulse);
-    if (!shouldPulseRescue) { rescuePulse.value = 1; return; }
-    rescuePulse.value = withSequence(
-      withRepeat(withSequence(withTiming(1.06, { duration: MS.move, easing: EASE.drift }), withTiming(0.98, { duration: MS.move, easing: EASE.drift })), 4, true),
-      withTiming(1, { duration: MS.quick, easing: EASE.drift }),
+    cancelAnimation(rescueRim);
+    if (!shouldPulseRescue) { rescueRim.value = 0; return; }
+    rescueRim.value = 0.25;
+    rescueRim.value = withSequence(
+      withRepeat(withTiming(1, { duration: MS.move, easing: EASE.drift }), 6, true),
+      withTiming(0.45, { duration: MS.quick, easing: EASE.drift }),
     );
-    return () => cancelAnimation(rescuePulse);
-  }, [shouldPulseRescue, rescuePulse]);
-  const rescueAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: rescuePulse.value }] }));
+    return () => cancelAnimation(rescueRim);
+  }, [shouldPulseRescue, rescueRim]);
+  const rescueRimStyle = useAnimatedStyle(() => ({
+    opacity: rescueRim.value,
+    transform: [{ scale: 1 + rescueRim.value * IDLE_LOOP.uiAmbientScaleMax }],
+  }));
 
   if (isSquad && allies) {
     const shortTarget = (selectedAlly?.name ?? allyName).split(' ')[0];
@@ -213,8 +217,8 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                 const isEligibleTarget = a.connected && !a.caged;
                 const suffix = idx === 0 ? '' : `-${idx}`;
                 return (
-                  <TouchableOpacity
-                    key={a.playerId} testID={`coop-ally-card-${a.playerId}`} activeOpacity={isEligibleTarget ? 0.8 : 1}
+                  <TactilePressable
+                    key={a.playerId} testID={`coop-ally-card-${a.playerId}`} pressScale={0.96} translateY={1}
                     disabled={!isEligibleTarget} onPress={() => isEligibleTarget && setSelectedTargetId(a.playerId)}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                     style={[st.squadMember, isSelected && giftReady && st.squadMemberSelected, !a.connected && st.wrapOffline]}
@@ -226,15 +230,16 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                         containerRef={idx === 0 ? anchors?.ref('ally') : undefined}
                         fighter={a.fighter} size={squadAvatarSize} hearts={aHearts} maxHearts={aMax} caged={a.caged}
                         combo={a.combo} wardrobe={a.wardrobe ?? null} reaction={memberReaction}
-                        animate={appActive && !ended} lightweight quiet={!effects} ended={ended}
+                        animate={appActive && !ended && !reducedMotion} lightweight quiet={!effects} ended={ended}
                         avatarTestID={`coop-ally-avatar${suffix}`} cageTestID={`coop-ally-cage-icon${suffix}`} comboTestID={`coop-ally-combo${suffix}`}
                         cageIconSize={Math.max(10, Math.round(squadAvatarSize * 0.42))}
                       />
                     </Anchor>
                     {a.caged ? (
-                      <Animated.View testID={`coop-ally-rescue-badge${suffix}`} style={[st.rescuePill, st.squadRescuePill, rescueAnimStyle]}>
+                      <View testID={`coop-ally-rescue-badge${suffix}`} style={[st.rescuePill, st.squadRescuePill]}>
+                        <Animated.View pointerEvents="none" style={[st.rescueRimOverlay, rescueRimStyle]} />
                         <Text style={[st.rescueText, isLargeSquad && st.squadRescueTextTight]} numberOfLines={1}>{isLargeSquad ? 'KO' : 'KO · 0♥'}</Text>
-                      </Animated.View>
+                      </View>
                     ) : a.movesExhausted ? (
                       <View testID={`coop-ally-moves-done-badge${suffix}`} style={[st.movesDonePill, st.squadRescuePill]}>
                         <Text style={[st.movesDoneText, isLargeSquad && st.squadRescueTextTight]} numberOfLines={1}>{isLargeSquad ? '0M' : '0 moves'}</Text>
@@ -246,7 +251,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                         <Text style={[st.squadHeartText, isFourPlayer && st.squadHeartTextTight, isLargeSquad && st.squadHeartTextLargeSquad]}>{aHearts}/{aMax}</Text>
                       </View>
                     )}
-                  </TouchableOpacity>
+                  </TactilePressable>
                 );
               })}
             </View>
@@ -266,7 +271,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
     <AllyAvatarFrame
       fighter={allyFighter} size={allySize} hearts={safeHearts} maxHearts={safeMaxHearts} caged={allyCaged}
       combo={allyCombo} wardrobe={allyWardrobe} reaction={allyReaction}
-      animate={appActive && !ended} lightweight={compact} quiet={!effects} ended={ended}
+      animate={appActive && !ended && !reducedMotion} lightweight={compact} quiet={!effects} ended={ended}
       avatarTestID="coop-ally-avatar" cageTestID="coop-ally-cage-icon" comboTestID="coop-ally-combo"
       cageIconSize={Math.max(14, Math.round(allySize * 0.44))}
     />
@@ -289,10 +294,11 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
           </View>
         )}
         {allyCaged ? (
-          <Animated.View testID="coop-ally-rescue-badge" style={[st.rescuePill, rescueAnimStyle]}>
+          <View testID="coop-ally-rescue-badge" style={st.rescuePill}>
+            <Animated.View pointerEvents="none" style={[st.rescueRimOverlay, rescueRimStyle]} />
             <Icon name="delapouite/bird-cage" size={11} color="#78350F" noShadow />
             <Text style={st.rescueText} numberOfLines={1}>{compact ? 'KO · 0♥' : 'KO · Win to revive!'}</Text>
-          </Animated.View>
+          </View>
         ) : allyMovesExhausted ? (
           <View testID="coop-ally-moves-done-badge" style={st.movesDonePill}>
             <Icon name="delapouite/party-popper" size={10} color={PAPER.tealDark} noShadow />
@@ -343,7 +349,8 @@ const st = StyleSheet.create({
   heartText: { ...TABULAR, fontSize: 9.5, fontWeight: '900', color: INK },
   movesDonePill: paperPill('#CCFBF1', PAPER.teal, { gap: 3, borderWidth: 1.4, paddingHorizontal: 6, paddingVertical: 1.5 }),
   movesDoneText: { fontSize: 9.5, fontWeight: '900', color: PAPER.tealDark, flexShrink: 1 },
-  rescuePill: paperPill(PAPER.goldLight, PAPER.goldEdge, { gap: 3, borderBottomWidth: 2, paddingHorizontal: 6, paddingVertical: 1.5, ...PAPER_SHADOW.sm }),
+  rescuePill: paperPill(PAPER.goldLight, PAPER.goldEdge, { position: 'relative', gap: 3, borderBottomWidth: 2, paddingHorizontal: 6, paddingVertical: 1.5, ...PAPER_SHADOW.sm }),
+  rescueRimOverlay: { ...StyleSheet.absoluteFillObject, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite },
   rescueText: { ...TABULAR, flexShrink: 1, fontSize: 9.5, fontWeight: '900', color: '#6C450B', letterSpacing: 0.2 },
   giftRow: { ...ROW, gap: 3 },
   giftBtn: paperPill(PAPER.gold, PAPER.goldEdge, { gap: 3, borderBottomWidth: 2.5, paddingHorizontal: 6.5, paddingVertical: 2, ...PAPER_SHADOW.sm }),

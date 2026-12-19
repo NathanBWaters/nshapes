@@ -3,8 +3,9 @@
  * Weapons & Fighters render grouped multi-section pages with independent composers.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
+import { TactilePressable } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { getFeedbackCatalog, relatedItemsForFeedbackTarget, type FeedbackCatalogItem } from '../catalog';
@@ -128,15 +129,15 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
             const active = activeTab === tab.id;
             const c = tabCounts[tab.id];
             return (
-              <TouchableOpacity
-                key={tab.id} testID={`feedback-tab-${tab.id}`} accessibilityRole="tab" accessibilityState={{ selected: active }}
+              <TactilePressable
+                key={tab.id} testID={`feedback-tab-${tab.id}`} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="tab" accessibilityState={{ selected: active }}
                 onPress={() => { sfx('click'); setActiveTab(tab.id); setFocusedKey(null); sectionYRef.current = {}; }}
-                activeOpacity={0.85} style={[fbSt.tabBtn, active && fbSt.tabBtnActive]}
+                style={[fbSt.tabBtn, active && fbSt.tabBtnActive]}
               >
                 <Icon name={tab.icon} size={14} color={active ? COLORS.deepOnyx : '#6E6257'} noShadow />
                 <Text style={[fbSt.tabLabel, active && fbSt.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
                 <Text style={[fbSt.tabCount, active && fbSt.tabCountActive]}>{c.reviewed}/{c.total}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             );
           })}
         </View>
@@ -197,13 +198,13 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                   const pill = verdictPillStyle(pe);
                   const shortTitle = idx === 0 ? 'Base' : `${idx}. ${part.name}`;
                   return (
-                    <TouchableOpacity
-                      key={part.key} testID={`feedback-jump-${part.targetType}-${part.targetId}`} activeOpacity={0.8}
+                    <TactilePressable
+                      key={part.key} testID={`feedback-jump-${part.targetType}-${part.targetId}`} pressScale={0.96} translateY={1} hitSlop={0}
                       onPress={() => { sfx('click'); const y = sectionYRef.current[part.key]; if (typeof y === 'number') deckScrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }); }}
                       style={[st.jumpPill, pe ? { backgroundColor: pill.bg, borderColor: pill.border } : null]}
                     >
                       <Text style={[st.jumpText, pe ? { color: pill.text, fontWeight: '800' } : null]} numberOfLines={1}>{pe ? `✓ ${shortTitle}` : shortTitle}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   );
                 })}
               </View>
@@ -227,8 +228,8 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
             })}
             {filteredItems.length > 1 ? (
               <View style={st.bottomNav}>
-                <TouchableOpacity testID="feedback-deck-bottom-prev" onPress={() => goStep(-1)} style={st.bottomPrev}><Text style={st.bottomPrevText}>← Prev {pageNoun}</Text></TouchableOpacity>
-                <TouchableOpacity testID="feedback-deck-bottom-next" onPress={() => goStep(1)} style={st.bottomNext}><Text style={st.bottomNextText}>Next {pageNoun} ({currentGroupRated}/{currentGroupParts.length} rated) →</Text></TouchableOpacity>
+                <TactilePressable testID="feedback-deck-bottom-prev" pressScale={0.96} translateY={1} hitSlop={0} onPress={() => goStep(-1)} style={st.bottomPrev}><Text style={st.bottomPrevText}>← Prev {pageNoun}</Text></TactilePressable>
+                <TactilePressable testID="feedback-deck-bottom-next" pressScale={0.97} translateY={1} hitSlop={0} onPress={() => goStep(1)} style={st.bottomNext}><Text style={st.bottomNextText}>Next {pageNoun} ({currentGroupRated}/{currentGroupParts.length} rated) →</Text></TactilePressable>
               </View>
             ) : null}
           </>

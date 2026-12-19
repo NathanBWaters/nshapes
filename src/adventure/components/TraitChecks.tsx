@@ -1,15 +1,19 @@
 /**
  * Constant-height trait rule & live Set check strip above the board.
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Polygon, Svg } from 'react-native-svg';
 import { PaperTextureLayer, WashiTape } from '@/components/papercraft';
+import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { AttributeName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { ACCESSIBLE, EASE, MS, SHAKE, STAGGER, STAYS, geometricShakeKeyframes } from '@/utils/motion';
+import {
+  ACCESSIBLE, EASE, MS, OVERLAP, SHAKE, STAGGER,
+  geometricShakeKeyframes, reducedStaggerDelay, stayDelay, stayTiming,
+} from '@/utils/motion';
 import type { TraitCheckPill } from '../coach';
 import { CENTER, FLEX_MIN, PressOrView, ROW } from './armoryHudShared';
 import { INK } from './ui';
@@ -45,9 +49,9 @@ const RibbonWing: React.FC<{ side: 'left' | 'right' }> = ({ side }) => (
 );
 
 const TraitCell: React.FC<{
-  check: TraitCheckPill; index: number; added?: AttributeName | null;
+  check: TraitCheckPill; index: number; total: number; added?: AttributeName | null;
   narrow: boolean; revealKey: string; allPassed?: boolean; singleTrait?: boolean;
-}> = ({ check, index, added, narrow, revealKey, allPassed, singleTrait }) => {
+}> = ({ check, index, total, added, narrow, revealKey, allPassed, singleTrait }) => {
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(reducedMotion ? 1 : 0.35);
   const scale = useSharedValue(reducedMotion ? 1 : 0.9);
@@ -56,18 +60,18 @@ const TraitCell: React.FC<{
 
   useEffect(() => {
     cancelAnimation(opacity); cancelAnimation(scale); cancelAnimation(ty); cancelAnimation(tx);
-    const delay = index * STAGGER.item;
+    const delay = reducedStaggerDelay(index, total, STAGGER.card, reducedMotion);
     if (reducedMotion) {
       scale.value = 1; ty.value = 0; tx.value = 0; opacity.value = 0.45;
-      opacity.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
+      opacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
       return () => cancelAnimation(opacity);
     }
     opacity.value = 0.22; scale.value = 0.86; ty.value = 6; tx.value = 0;
-    opacity.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
+    opacity.value = stayDelay(delay, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
     scale.value = withDelay(delay, withTiming(1, { duration: MS.quick, easing: EASE.popSoft }));
     ty.value = withDelay(delay, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
     if (check.status === 'fail') {
-      tx.value = withDelay(delay + 48, withSequence(
+      tx.value = withDelay(delay + OVERLAP.uiContentMs, withSequence(
         ...FAIL_SHAKE_PX.map((px, i) => withTiming(px, {
           duration: i === 0 ? SHAKE.firstLegMs : i === FAIL_SHAKE_PX.length - 1 ? SHAKE.settleMs : SHAKE.legMs,
           easing: i === FAIL_SHAKE_PX.length - 1 ? EASE.ui : EASE.enter,
@@ -75,7 +79,7 @@ const TraitCell: React.FC<{
       ));
     }
     return () => { cancelAnimation(opacity); cancelAnimation(scale); cancelAnimation(ty); cancelAnimation(tx); };
-  }, [revealKey, check.status, index, reducedMotion, opacity, scale, ty, tx]);
+  }, [revealKey, check.status, index, total, reducedMotion, opacity, scale, ty, tx]);
 
   const animStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -97,6 +101,41 @@ const TraitCell: React.FC<{
   );
 };
 
+const AllUniqueCell: React.FC<{ revealKey: string }> = ({ revealKey }) => {
+  const reducedMotion = useReducedMotion();
+  const opacity = useSharedValue(reducedMotion ? 1 : 0.35);
+  const scale = useSharedValue(reducedMotion ? 1 : 0.9);
+  const ty = useSharedValue(reducedMotion ? 0 : 4);
+
+  useEffect(() => {
+    cancelAnimation(opacity); cancelAnimation(scale); cancelAnimation(ty);
+    if (reducedMotion) {
+      scale.value = 1; ty.value = 0; opacity.value = 0.45;
+      opacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
+      return () => cancelAnimation(opacity);
+    }
+    opacity.value = 0.22; scale.value = 0.86; ty.value = 6;
+    opacity.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    scale.value = withTiming(1, { duration: MS.quick, easing: EASE.popSoft });
+    ty.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
+    return () => { cancelAnimation(opacity); cancelAnimation(scale); cancelAnimation(ty); };
+  }, [revealKey, reducedMotion, opacity, scale, ty]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: ty.value }, { scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View testID="coach-trait-all-different" style={[st.cell, st.cellPass, animStyle]}>
+      <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
+      <View pointerEvents="none" style={st.cellCatchlight} />
+      <Text style={st.title} numberOfLines={1}>ALL UNIQUE MATCH · BOTH PASS</Text>
+      <Text style={[st.value, st.valuePass]} numberOfLines={1}>✓ ALL DIFFERENT COLORS &amp; SHAPES</Text>
+    </Animated.View>
+  );
+};
+
 interface Props {
   attributes: readonly AttributeName[];
   checks?: readonly TraitCheckPill[] | null;
@@ -105,10 +144,25 @@ interface Props {
 }
 
 const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) => {
+  const reducedMotion = useReducedMotion();
   const traits = inReadingOrder(attributes);
   const live = checks && checks.length > 0 ? checks : null;
+  const isLive = Boolean(live);
   const narrow = traits.length >= 3;
   const said = live ? live.map(c => `${c.attr}:${c.status}:${c.detail}`).join('|') : '';
+
+  const modeOpacity = useSharedValue(1);
+  const prevLiveRef = useRef(isLive);
+  useEffect(() => {
+    if (prevLiveRef.current === isLive) return;
+    prevLiveRef.current = isLive;
+    cancelAnimation(modeOpacity);
+    if (SCREEN_INSTANT) { modeOpacity.value = 1; return; }
+    modeOpacity.value = 0.35;
+    modeOpacity.value = stayTiming(1, { duration: reducedMotion ? ACCESSIBLE.fadeMs : MS.feedback, easing: EASE.ui });
+    return () => cancelAnimation(modeOpacity);
+  }, [isLive, reducedMotion, modeOpacity]);
+  const modeStyle = useAnimatedStyle(() => ({ opacity: modeOpacity.value }));
 
   if (!live) {
     const names = traits.map(a => TITLE[a].toLowerCase()).join(', ');
@@ -121,26 +175,28 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) =>
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={`Match rule for ${names}: each one all the same or all different${onPress ? '. Tap to view examples' : ''}`}
       >
-        <RibbonWing side="left" />
-        <View style={st.ribbonCenter}>
-          <PaperTextureLayer tone="cream" opacity={0.44} />
-          <View pointerEvents="none" style={st.ribbonCatchlight} />
-          <View style={st.names}>
-            {traits.map((attr, i) => (
-              <React.Fragment key={attr}>
-                {i > 0 && added !== attr && <Text style={st.title}>·</Text>}
-                <Text style={[st.title, added === attr && st.titleNew]} numberOfLines={1}>
-                  {added === attr ? `+ ${TITLE[attr]} · NEW` : TITLE[attr]}
-                </Text>
-              </React.Fragment>
-            ))}
+        <Animated.View style={[st.ribbonRow, modeStyle]}>
+          <RibbonWing side="left" />
+          <View style={st.ribbonCenter}>
+            <PaperTextureLayer tone="cream" opacity={0.44} />
+            <View pointerEvents="none" style={st.ribbonCatchlight} />
+            <View style={st.names}>
+              {traits.map((attr, i) => (
+                <React.Fragment key={attr}>
+                  {i > 0 && added !== attr && <Text style={st.title}>·</Text>}
+                  <Text style={[st.title, added === attr && st.titleNew]} numberOfLines={1}>
+                    {added === attr ? `+ ${TITLE[attr]} · NEW` : TITLE[attr]}
+                  </Text>
+                </React.Fragment>
+              ))}
+            </View>
+            <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>
+              {traits.length === 1 ? 'ALL THE SAME or ALL DIFFERENT' : 'Each one: ALL THE SAME or ALL DIFFERENT'}
+            </Text>
+            {onPress ? <View pointerEvents="none" style={st.helpBadge}><Text style={st.helpBadgeText}>?</Text></View> : null}
           </View>
-          <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>
-            {traits.length === 1 ? 'ALL THE SAME or ALL DIFFERENT' : 'Each one: ALL THE SAME or ALL DIFFERENT'}
-          </Text>
-          {onPress ? <View pointerEvents="none" style={st.helpBadge}><Text style={st.helpBadgeText}>?</Text></View> : null}
-        </View>
-        <RibbonWing side="right" />
+          <RibbonWing side="right" />
+        </Animated.View>
       </PressOrView>
     );
   }
@@ -152,14 +208,9 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) =>
   if (isTwoFeatureAllDifferent) {
     return (
       <View testID="run-trait-checks" style={st.strip} accessibilityLabel="Live rule check: All Unique Match — all different colors and shapes">
-        <View style={st.cellRow} testID="coach-trait-pills">
-          <View testID="coach-trait-all-different" style={[st.cell, st.cellPass]}>
-            <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
-            <View pointerEvents="none" style={st.cellCatchlight} />
-            <Text style={st.title} numberOfLines={1}>ALL UNIQUE MATCH · BOTH PASS</Text>
-            <Text style={[st.value, st.valuePass]} numberOfLines={1}>✓ ALL DIFFERENT COLORS &amp; SHAPES</Text>
-          </View>
-        </View>
+        <Animated.View style={[st.cellRow, modeStyle]} testID="coach-trait-pills">
+          <AllUniqueCell revealKey={said} />
+        </Animated.View>
         <WashiTape variant="cream" width={34} height={10} angle={-1.5} opacity={0.72} style={st.centerTapeTop} />
       </View>
     );
@@ -177,11 +228,11 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) =>
       style={st.strip}
       accessibilityLabel={`Live rule check${canonicalLabel ? ` (${canonicalLabel})` : ''}. ${live.map(c => `${c.label}${c.status === 'pass' ? ', passes' : c.status === 'fail' ? ', breaks the match' : ''}`).join('. ')}`}
     >
-      <View style={st.cellRow} testID="coach-trait-pills">
+      <Animated.View style={[st.cellRow, modeStyle]} testID="coach-trait-pills">
         {live.map((check, index) => (
-          <TraitCell key={check.attr} check={check} index={index} added={added} narrow={narrow} revealKey={said} allPassed={allPassed} singleTrait={live.length === 1} />
+          <TraitCell key={check.attr} check={check} index={index} total={live.length} added={added} narrow={narrow} revealKey={said} allPassed={allPassed} singleTrait={live.length === 1} />
         ))}
-      </View>
+      </Animated.View>
       <WashiTape variant="cream" width={live.length === 2 ? 26 : 34} height={10} angle={0} opacity={0.72} style={live.length === 2 ? st.centerTapeSeam : st.centerTapeTop} />
     </View>
   );
@@ -190,6 +241,7 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) =>
 const st = StyleSheet.create({
   strip: { height: TRAIT_CHECKS_HEIGHT, position: 'relative', overflow: 'visible' },
   ribbonHost: { flexDirection: 'row', alignItems: 'stretch', ...PAPER_SHADOW.md },
+  ribbonRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
   ribbonWingLeft: { width: 16, height: TRAIT_CHECKS_HEIGHT, marginRight: -1.5 },
   ribbonWingRight: { width: 16, height: TRAIT_CHECKS_HEIGHT, marginLeft: -1.5 },
   ribbonCenter: { ...CENTER, ...FLEX_MIN, position: 'relative', backgroundColor: PAPER.cream, borderTopWidth: 1.35, borderBottomWidth: 2.2, borderTopColor: '#C2AA88', borderBottomColor: '#A98E6B', marginTop: 0.4, marginBottom: 1.4, paddingHorizontal: 6, overflow: 'hidden' },

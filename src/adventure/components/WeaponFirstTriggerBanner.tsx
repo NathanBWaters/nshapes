@@ -8,10 +8,11 @@
  *  - Cleans up with `cancelAnimation(...)` on unmount or dismissal.
  *  - All typography >= 11px for mobile legibility.
  */
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -23,9 +24,11 @@ import { PaperTextureLayer, WeaponArtIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, SPRING, exitMs, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
+
+const BANNER_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 export interface WeaponFirstTriggerBannerProps {
   weapon: Pick<Weapon, 'id' | 'name' | 'icon'>;
@@ -42,36 +45,76 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
 }) => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
-  const instant = !effects || reducedMotion;
+  const calm = !effects || reducedMotion;
+  const dismissingRef = useRef(false);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
 
-  const backdropOpacity = useSharedValue(instant ? 1 : 0);
-  const cardScale = useSharedValue(instant ? 1 : 0.88);
-  const cardTranslateY = useSharedValue(instant ? 0 : 18);
+  const backdropOpacity = useSharedValue(BANNER_INSTANT ? 1 : 0);
+  const cardScale = useSharedValue(BANNER_INSTANT || calm ? 1 : 0.88);
+  const cardTranslateY = useSharedValue(BANNER_INSTANT || calm ? 0 : 18);
 
   useEffect(() => {
+    dismissingRef.current = false;
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
     cancelAnimation(backdropOpacity);
     cancelAnimation(cardScale);
     cancelAnimation(cardTranslateY);
 
-    if (instant) {
+    if (BANNER_INSTANT) {
       backdropOpacity.value = 1;
       cardScale.value = 1;
       cardTranslateY.value = 0;
+    } else if (calm) {
+      backdropOpacity.value = 0;
+      cardScale.value = 1;
+      cardTranslateY.value = 0;
+      backdropOpacity.value = stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
     } else {
       backdropOpacity.value = 0;
       cardScale.value = 0.88;
       cardTranslateY.value = 18;
-      backdropOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.enter });
+      backdropOpacity.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
       cardScale.value = withSpring(1, SPRING.lively);
       cardTranslateY.value = withSpring(0, SPRING.snappy);
     }
 
     return () => {
+      if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
       cancelAnimation(backdropOpacity);
       cancelAnimation(cardScale);
       cancelAnimation(cardTranslateY);
     };
-  }, [weapon.id, instant, backdropOpacity, cardScale, cardTranslateY]);
+  }, [weapon.id, calm, backdropOpacity, cardScale, cardTranslateY]);
+
+  const finishDismiss = useCallback(() => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    onDismissRef.current();
+  }, []);
+
+  const handleDismiss = useCallback(() => {
+    if (dismissingRef.current) return;
+    dismissingRef.current = true;
+    if (BANNER_INSTANT) {
+      onDismissRef.current();
+      return;
+    }
+    const outMs = calm ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.quick);
+    cancelAnimation(backdropOpacity);
+    cancelAnimation(cardScale);
+    cancelAnimation(cardTranslateY);
+    if (!calm) {
+      cardScale.value = withTiming(0.95, { duration: outMs, easing: EASE.exitSoft });
+      cardTranslateY.value = withTiming(8, { duration: outMs, easing: EASE.exitSoft });
+    }
+    backdropOpacity.value = stayTiming(
+      0,
+      { duration: outMs, easing: EASE.exitSoft },
+      (finished) => { 'worklet'; if (finished) runOnJS(finishDismiss)(); },
+    );
+    exitTimerRef.current = setTimeout(finishDismiss, outMs + 60);
+  }, [calm, backdropOpacity, cardScale, cardTranslateY, finishDismiss]);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: backdropOpacity.value,
@@ -86,10 +129,9 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
   }));
 
   return (
-    <TouchableOpacity
+    <Pressable
       testID="weapon-first-trigger-banner"
-      activeOpacity={1}
-      onPress={onDismiss}
+      onPress={handleDismiss}
       accessibilityRole="button"
       accessibilityLabel={`${weapon.name} triggered: ${story}. Tap to continue.`}
       style={st.overlay}
@@ -128,15 +170,22 @@ const WeaponFirstTriggerBanner: React.FC<WeaponFirstTriggerBannerProps> = ({
           </Text>
 
           <View style={st.footer}>
-            <View style={st.continuePill} testID="weapon-first-trigger-continue">
+            <TactilePressable
+              testID="weapon-first-trigger-continue"
+              pressScale={0.95}
+              translateY={1}
+              hitSlop={0}
+              onPress={handleDismiss}
+              style={st.continuePill}
+            >
               <Text style={[st.continueText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
                 Tap to continue
               </Text>
-            </View>
+            </TactilePressable>
           </View>
         </View>
       </Animated.View>
-    </TouchableOpacity>
+    </Pressable>
   );
 };
 

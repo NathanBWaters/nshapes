@@ -1,17 +1,20 @@
 /**
  * Shared Hint trigger button for Adventure Mode, Starfall Summit, and Free Play.
  */
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type Insets } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type Insets } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, STAGGER } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, SCALE, STAGGER, exitMs, stayDelay, stayTiming } from '@/utils/motion';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import Icon from './Icon';
 
 export const DEFAULT_HINT_COOLDOWN_MS = 8000;
 const INK = COLORS.slateCharcoal;
+const HINT_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 export interface HintButtonProps {
   hints: number; disabled: boolean; cooldownMs: number; cooldownTotalMs?: number;
@@ -27,6 +30,7 @@ const HintButton: React.FC<HintButtonProps> = ({
   variant = 'adventure', animated = true, droughtCallout = false, droughtLabel = 'Stuck?',
   hitSlop, onPress, testID, cooldownTestID, accessibilityLabel,
 }) => {
+  const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const motionOn = animated && !reducedMotion;
   const cooldownSec = cooldownMs > 0 ? Math.ceil(cooldownMs / 1000) : 0;
@@ -36,12 +40,35 @@ const HintButton: React.FC<HintButtonProps> = ({
   const isFreePlay = variant === 'freeplay';
   const ratio = showCooldown && cooldownTotalMs > 0 ? Math.max(0, Math.min(1, cooldownMs / cooldownTotalMs)) : 0;
 
+  const [cooldownRendered, setCooldownRendered] = useState(showCooldown);
+  const lastCooldownSecRef = useRef(cooldownSec);
+  if (cooldownSec > 0) lastCooldownSecRef.current = cooldownSec;
+  const badgeExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [droughtRendered, setDroughtRendered] = useState(showDroughtCallout);
+  const droughtExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const btnScale = useSharedValue(1);
+  const pressScale = useSharedValue(1);
+  const pressY = useSharedValue(0);
+  const pressOp = useSharedValue(1);
   const badgeScale = useSharedValue(showCooldown ? 1 : 0.72);
   const badgeOp = useSharedValue(showCooldown ? 1 : 0);
+  const droughtOp = useSharedValue(showDroughtCallout ? 1 : 0);
+  const droughtY = useSharedValue(showDroughtCallout || !motionOn ? 0 : -4);
   const veilScaleX = useSharedValue(ratio);
   const prevCooldownRef = useRef(showCooldown);
   const prevReadyRef = useRef(isReady);
+
+  useEffect(() => () => {
+    if (badgeExitTimerRef.current) { clearTimeout(badgeExitTimerRef.current); badgeExitTimerRef.current = null; }
+    if (droughtExitTimerRef.current) { clearTimeout(droughtExitTimerRef.current); droughtExitTimerRef.current = null; }
+    cancelAnimation(pressScale);
+    cancelAnimation(pressY);
+    cancelAnimation(pressOp);
+    cancelAnimation(droughtOp);
+    cancelAnimation(droughtY);
+  }, [pressScale, pressY, pressOp, droughtOp, droughtY]);
 
   useEffect(() => {
     const wasCooling = prevCooldownRef.current;
@@ -59,7 +86,7 @@ const HintButton: React.FC<HintButtonProps> = ({
       cancelAnimation(btnScale);
       const half = Math.round(MS.quick * 0.5);
       btnScale.value = withSequence(
-        withTiming(SCALE.pop, { duration: half, easing: EASE.popSoft }),
+        withTiming(SCALE.pop, { duration: half, easing: EASE.enter }),
         withTiming(1, { duration: half, easing: EASE.ui })
       );
       return () => cancelAnimation(btnScale);
@@ -68,35 +95,101 @@ const HintButton: React.FC<HintButtonProps> = ({
   }, [showCooldown, isReady, motionOn, btnScale]);
 
   useEffect(() => {
+    if (badgeExitTimerRef.current) { clearTimeout(badgeExitTimerRef.current); badgeExitTimerRef.current = null; }
     cancelAnimation(badgeScale); cancelAnimation(badgeOp);
-    if (!showCooldown) { badgeScale.value = 0.72; badgeOp.value = 0; return; }
-    if (!motionOn) { badgeScale.value = 1; badgeOp.value = 1; return; }
-    badgeScale.value = 0.65; badgeOp.value = 0;
-    badgeScale.value = withDelay(STAGGER.item, withTiming(1, { duration: MS.feedback, easing: EASE.popSoft }));
-    badgeOp.value = withDelay(STAGGER.item, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
+    if (showCooldown) {
+      setCooldownRendered(true);
+      if (!motionOn) {
+        badgeScale.value = 1;
+        badgeOp.value = HINT_INSTANT || !appActive ? 1 : stayTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui });
+        return () => { cancelAnimation(badgeScale); cancelAnimation(badgeOp); };
+      }
+      badgeScale.value = 0.65; badgeOp.value = 0;
+      badgeScale.value = withDelay(STAGGER.item, withTiming(1, { duration: MS.feedback, easing: EASE.popSoft }));
+      badgeOp.value = stayDelay(STAGGER.item, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
+      return () => { cancelAnimation(badgeScale); cancelAnimation(badgeOp); };
+    }
+    if (!cooldownRendered) return;
+    if (HINT_INSTANT || !appActive) {
+      badgeScale.value = 0.72; badgeOp.value = 0;
+      setCooldownRendered(false);
+      return;
+    }
+    const outDur = motionOn ? exitMs(MS.feedback) : exitMs(ACCESSIBLE.fadeMs);
+    badgeOp.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    if (motionOn) badgeScale.value = withTiming(0.76, { duration: outDur, easing: EASE.exitSoft });
+    badgeExitTimerRef.current = setTimeout(() => {
+      badgeExitTimerRef.current = null;
+      setCooldownRendered(false);
+    }, outDur + 20);
     return () => { cancelAnimation(badgeScale); cancelAnimation(badgeOp); };
-  }, [showCooldown, motionOn, badgeScale, badgeOp]);
+  }, [showCooldown, cooldownRendered, motionOn, appActive, badgeScale, badgeOp]);
+
+  useEffect(() => {
+    if (droughtExitTimerRef.current) { clearTimeout(droughtExitTimerRef.current); droughtExitTimerRef.current = null; }
+    cancelAnimation(droughtOp); cancelAnimation(droughtY);
+    if (showDroughtCallout) {
+      setDroughtRendered(true);
+      if (HINT_INSTANT || !appActive) { droughtOp.value = 1; droughtY.value = 0; return; }
+      droughtOp.value = stayTiming(1, { duration: motionOn ? MS.feedback : ACCESSIBLE.fadeMs, easing: EASE.ui });
+      droughtY.value = motionOn ? withTiming(0, { duration: MS.feedback, easing: EASE.enterSoft }) : 0;
+      return;
+    }
+    if (!droughtRendered) return;
+    if (HINT_INSTANT || !appActive) { droughtOp.value = 0; droughtY.value = 0; setDroughtRendered(false); return; }
+    const outDur = motionOn ? exitMs(MS.feedback) : exitMs(ACCESSIBLE.fadeMs);
+    droughtOp.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    if (motionOn) droughtY.value = withTiming(-3, { duration: outDur, easing: EASE.exitSoft });
+    droughtExitTimerRef.current = setTimeout(() => {
+      droughtExitTimerRef.current = null;
+      setDroughtRendered(false);
+    }, outDur + 20);
+  }, [showDroughtCallout, droughtRendered, motionOn, appActive, droughtOp, droughtY]);
 
   useEffect(() => {
     if (!showCooldown) { cancelAnimation(veilScaleX); veilScaleX.value = 0; return; }
     if (!motionOn || ratio >= 0.96) { cancelAnimation(veilScaleX); veilScaleX.value = ratio; return; }
-    veilScaleX.value = withTiming(ratio, { duration: 220, easing: EASE.linear });
+    veilScaleX.value = withTiming(ratio, { duration: MS.screen, easing: EASE.linear });
     return () => cancelAnimation(veilScaleX);
   }, [showCooldown, ratio, motionOn, veilScaleX]);
 
-  const btnAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: btnScale.value }] }));
+  const handlePressIn = () => {
+    if (disabled) return;
+    if (motionOn) {
+      pressScale.value = withTiming(BTN_PRESS.scale, { duration: BTN_PRESS.downMs, easing: EASE.enter });
+      pressY.value = withTiming(BTN_PRESS.smallTranslateY, { duration: BTN_PRESS.downMs, easing: EASE.enter });
+    } else {
+      pressOp.value = stayTiming(BTN_PRESS.reducedOpacity, { duration: BTN_PRESS.downMs, easing: EASE.ui });
+    }
+  };
+  const handlePressOut = () => {
+    if (motionOn) {
+      pressScale.value = withTiming(1, { duration: BTN_PRESS.upMs, easing: EASE.ui });
+      pressY.value = withTiming(0, { duration: BTN_PRESS.upMs, easing: EASE.ui });
+    } else {
+      pressOp.value = stayTiming(1, { duration: BTN_PRESS.upMs, easing: EASE.ui });
+    }
+  };
+
+  const btnAnimStyle = useAnimatedStyle(() => ({
+    opacity: pressOp.value,
+    transform: [{ translateY: pressY.value }, { scale: btnScale.value * pressScale.value }],
+  }));
   const badgeAnimStyle = useAnimatedStyle(() => ({ opacity: badgeOp.value, transform: [{ scale: badgeScale.value }] }));
+  const droughtAnimStyle = useAnimatedStyle(() => ({ opacity: droughtOp.value, transform: [{ translateY: droughtY.value }] }));
   const veilAnimStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: veilScaleX.value }] }));
 
   const iconColor = activeHideLabel ? '#FFFFFF' : isReady ? INK : showCooldown ? '#3F3F46' : '#6B7280';
   const resolvedA11yLabel = accessibilityLabel ?? (activeHideLabel ? 'Hide hint'
     : showCooldown ? `Hint cooling down, ${cooldownSec} seconds left, ${hints} hints remaining`
     : hints <= 0 ? 'No hints left' : `Use hint, ${hints} left`);
+  const displayedCooldownSec = cooldownSec > 0 ? cooldownSec : lastCooldownSecRef.current;
 
   return (
     <Animated.View style={[styles.wrap, btnAnimStyle]}>
-      <TouchableOpacity testID={testID} disabled={disabled} onPress={onPress} hitSlop={hitSlop} activeOpacity={0.78}
+      <Pressable testID={testID} disabled={disabled} onPress={onPress} onPressIn={handlePressIn} onPressOut={handlePressOut} hitSlop={hitSlop}
         style={[
+          !disabled && WEB_POINTER, WEB_TAP_CLEAN,
           styles.btn, isFreePlay ? styles.btnFreePlay : styles.btnAdventure,
           activeHideLabel ? styles.btnActiveHide : showCooldown ? styles.btnCooldown : disabled ? styles.btnDisabled
             : isFreePlay ? styles.btnReadyFreePlay : styles.btnReadyAdventure,
@@ -116,19 +209,19 @@ const HintButton: React.FC<HintButtonProps> = ({
             {activeHideLabel ? 'Hide' : `${hints}`}
           </Text>
         </View>
-      </TouchableOpacity>
+      </Pressable>
 
-      {showCooldown && (
+      {cooldownRendered && (
         <Animated.View pointerEvents="none" testID={cooldownTestID ?? `${testID}-cooldown`} style={[styles.timerBadge, badgeAnimStyle]}>
-          <Text style={styles.timerText} numberOfLines={1}>{`${cooldownSec}s`}</Text>
+          <Text style={styles.timerText} numberOfLines={1}>{`${displayedCooldownSec}s`}</Text>
         </Animated.View>
       )}
 
-      {showDroughtCallout && (
-        <View pointerEvents="none" testID={`${testID}-drought-callout`} style={styles.droughtCallout}>
+      {droughtRendered && (
+        <Animated.View pointerEvents="none" testID={`${testID}-drought-callout`} style={[styles.droughtCallout, droughtAnimStyle]}>
           <Icon name="lorc/light-bulb" size={11} color="#FEF3C7" noShadow />
           <Text style={styles.droughtCalloutText} numberOfLines={1}>{droughtLabel}</Text>
-        </View>
+        </Animated.View>
       )}
     </Animated.View>
   );

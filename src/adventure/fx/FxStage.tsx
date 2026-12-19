@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useDopamineMaxEnabled, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
-import { ACCESSIBLE, MS } from '@/utils/motion';
+import { ACCESSIBLE, MS, STAGGER } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
 import { buildCoopAllyStagePayload, type CoopAllyVolley } from './coopAllyVolley';
@@ -46,6 +46,17 @@ export const leadParts = (label: string): { word: string | null; number: string;
   return numTail ? { word: numTail[1], number: numTail[2], unit: null } : { word: null, number: trimmed, unit: null };
 };
 
+const quietLabelPoint = (foe: Rect | null, middle: Rect, rank: number, lead: boolean, maxX: number): Point => {
+  if (!foe) return { x: middle.x + 20, y: middle.y + rank * 26 };
+  if (lead) return labelPoint('foe', foe, 0, true, maxX);
+  const col = Math.floor(rank / 4);
+  const row = rank % 4;
+  return {
+    x: Math.max(76, foe.x - 104 - col * 92),
+    y: Math.max(16, foe.y + 14 + row * 28),
+  };
+};
+
 const BeatView: React.FC<{
   beat: Beat; anchors: Anchors; size: Size; hideWeaponNameTags?: boolean; suppressKoBanner?: boolean; dopamineActive?: boolean;
 }> = memo(({ beat, anchors, size, hideWeaponNameTags, suppressKoBanner, dopamineActive }) => {
@@ -56,26 +67,29 @@ const BeatView: React.FC<{
   const color = beat.sour ? FX_COLOR.sour : row.color;
   const labelColor = beat.sour ? FX_COLOR.sour : row.labelColor ?? row.color;
 
-  const renderLeadStamp = (at: Point, labelText: string, delay?: number) => {
+  const renderLeadStamp = (at: Point, labelText: string, delay?: number, isQuiet?: boolean) => {
     const parts = leadParts(labelText);
-    return <Stamp at={at} text={parts.number} unit={parts.unit ?? undefined} topWord={parts.word ?? undefined} topWordColor={bigAccent.wordColor ?? labelColor} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={delay} lead sour={beat.sour} maxX={size.w} />;
+    return <Stamp at={at} text={parts.number} unit={parts.unit ?? undefined} topWord={parts.word ?? undefined} topWordColor={bigAccent.wordColor ?? labelColor} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={delay} lead quiet={isQuiet} sour={beat.sour} maxX={size.w} />;
   };
 
   if (beat.quiet) {
+    const quietDelay = beat.lead ? 0 : Math.min(240, beat.lane * STAGGER.card);
     if (row.board === 'flip') {
       const flippedRects = rectsOf(beat.slots);
-      const at = flippedRects[0] ? { x: flippedRects[0].x + flippedRects[0].w / 2, y: Math.max(18, flippedRects[0].y + 8) } : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
+      const at = flippedRects[0] ? { x: flippedRects[0].x + flippedRects[0].w / 2, y: Math.max(18, flippedRects[0].y + 8) } : { x: middle.x + 20, y: middle.y + beat.lane * 26 };
       return (
         <>
           {flippedRects.map((r, i) => <Flash key={`${beat.key}-rf-${i}`} rect={r} color="#FFE875" ms={ACCESSIBLE.fadeMs * 2} />)}
-          {beat.label && <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker lead={false} sour={false} maxX={size.w} />}
+          {beat.label && <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={quietDelay} sticker lead={false} quiet sour={false} maxX={size.w} />}
         </>
       );
     }
     if (!beat.label) return null;
     const foe = anchors.rect('foe');
-    const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead, size.w) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
-    return beat.lead && foe ? renderLeadStamp(at, beat.label) : <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker={!beat.lead} lead={false} sour={beat.sour} maxX={size.w} />;
+    const at = quietLabelPoint(foe, middle, beat.lane, beat.lead, size.w);
+    return beat.lead && foe
+      ? renderLeadStamp(at, beat.label, 0, true)
+      : <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={quietDelay} sticker={!beat.lead} lead={false} quiet sour={beat.sour} maxX={size.w} />;
   }
 
   const cards = rectsOf(beat.slots), board = anchors.rect('board'), fighter = anchors.rect('fighter');

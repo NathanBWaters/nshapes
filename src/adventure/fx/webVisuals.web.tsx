@@ -16,7 +16,9 @@ import { resolveWeaponArtId } from '@/components/weapons/weaponMeta';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { ACCESSIBLE, MS, exitMs, sampleArcPoint } from '@/utils/motion';
+import {
+  ACCESSIBLE, CURVE, MS, SHAKE, cssBezier, exitMs, geometricShakeKeyframes, sampleArcPoint,
+} from '@/utils/motion';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
 import { boxAt, type StarTierSpec } from './fxShared';
@@ -264,12 +266,13 @@ const cancelWaapi = (anim: Animation | null): void => {
 
 const StampWeb: React.FC<WebStampProps> = memo(function StampWeb({
   at, text, unit, topWord, topWordColor, color, tier = 0, bigTier, delay = 0,
-  sticker, sour, fromLeft, lead, maxX, testID,
+  sticker, sour, fromLeft, lead, quiet, maxX, testID,
 }) {
   const effBigTier: BigHitTier = bigTier ?? tier;
   const hold = lead ? Math.max(1020, 860 + tier * 200) : 520 + tier * 200;
-  const out = exitMs(MS.quick);
-  const still = useReducedMotion();
+  const sysReduced = useReducedMotion();
+  const still = sysReduced || Boolean(quiet);
+  const out = still ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.quick);
   const elRef = useRef<WebAnimEl | null>(null);
 
   const big = still ? 1 : lead ? (effBigTier >= 5 ? 1.78 : effBigTier === 4 ? 1.7 : 1.6) : 1.3;
@@ -300,26 +303,46 @@ const StampWeb: React.FC<WebStampProps> = memo(function StampWeb({
 
   useEffect(() => {
     const totalMs = Math.max(80, fxMs(hold + out));
-    const landFrac = Math.min(0.32, Math.max(0.06, fxMs(MS.feedback) / totalMs));
+    const enterMs = still ? ACCESSIBLE.fadeMs : MS.feedback;
+    const landFrac = Math.min(0.32, Math.max(0.06, fxMs(enterMs) / totalMs));
     const holdEndFrac = Math.max(landFrac + 0.05, Math.min(0.95, fxMs(hold) / totalMs));
-    const startScale = sour ? 1 : big;
+    const startScale = sour || still ? 1 : big;
 
-    const frames: Keyframe[] = shake
-      ? [
-          { opacity: 0.01, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0 },
-          { opacity: 1, transform: 'translate3d(-6px, 0px, 0) scale(1)', offset: 0.06 },
-          { opacity: 1, transform: 'translate3d(6px, 0px, 0) scale(1)', offset: 0.12 },
-          { opacity: 1, transform: 'translate3d(-4px, 0px, 0) scale(1)', offset: 0.18 },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0.24 },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdEndFrac },
-          { opacity: 0, transform: `translate3d(0px, ${-rise}px, 0) scale(1)`, offset: 1 },
-        ]
-      : [
-          { opacity: 0.01, transform: `translate3d(0px, 0px, 0) scale(${startScale.toFixed(3)})`, offset: 0, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: landFrac },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdEndFrac, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
-          { opacity: 0, transform: `translate3d(0px, ${-rise}px, 0) scale(1)`, offset: 1 },
-        ];
+    let frames: Keyframe[];
+    if (still) {
+      frames = [
+        { opacity: 0, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0, easing: cssBezier(CURVE.ui) },
+        { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: landFrac },
+        { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdEndFrac, easing: cssBezier(CURVE.exitSoft) },
+        { opacity: 0, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 1 },
+      ];
+    } else if (shake) {
+      const legs = geometricShakeKeyframes(6, 4, SHAKE.decay, -1);
+      const legOffsets: number[] = [];
+      let elapsed = 0;
+      for (let i = 0; i < legs.length; i++) {
+        elapsed += fxMs(i === 0 ? SHAKE.firstLegMs : i === legs.length - 1 ? SHAKE.settleMs : SHAKE.legMs);
+        legOffsets.push(Math.min(holdEndFrac - 0.02, elapsed / totalMs));
+      }
+      frames = [
+        { opacity: 0.01, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0, easing: cssBezier(CURVE.move) },
+        ...legs.map((x, i) => ({
+          opacity: 1,
+          transform: `translate3d(${x.toFixed(2)}px, 0px, 0) scale(1)`,
+          offset: legOffsets[i],
+          easing: i === legs.length - 1 ? cssBezier(CURVE.enterSoft) : cssBezier(CURVE.move),
+        })),
+        { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdEndFrac, easing: cssBezier(CURVE.exitSoft) },
+        { opacity: 0, transform: `translate3d(0px, ${-rise}px, 0) scale(1)`, offset: 1 },
+      ];
+    } else {
+      frames = [
+        { opacity: 0.01, transform: `translate3d(0px, 0px, 0) scale(${startScale.toFixed(3)})`, offset: 0, easing: cssBezier(CURVE.enterSoft) },
+        { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: landFrac },
+        { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdEndFrac, easing: cssBezier(CURVE.exitSoft) },
+        { opacity: 0, transform: `translate3d(0px, ${-rise}px, 0) scale(1)`, offset: 1 },
+      ];
+    }
 
     const anim = startWaapi(elRef.current, frames, totalMs, fxMs(delay));
     return () => cancelWaapi(anim);
@@ -332,7 +355,7 @@ const StampWeb: React.FC<WebStampProps> = memo(function StampWeb({
       ref={elRef}
       pointerEvents="none"
       accessibilityLabel={[topWord, text, unit].filter(Boolean).join(' ')}
-      style={[st.abs, { left, top: Math.max(2, at.y - size * 0.72 - topOffset * 0.5), width, alignItems: 'center', justifyContent: 'center', zIndex: lead ? 50 : 30, opacity: delay > 0 ? 0 : 1, transform: [{ scale: 1 }] }]}
+      style={[st.abs, { left, top: Math.max(2, at.y - size * 0.72 - topOffset * 0.5), width, alignItems: 'center', justifyContent: 'center', zIndex: lead ? 50 : 30, opacity: delay > 0 || still ? 0 : 1, transform: [{ scale: 1 }] }]}
       testID={testID ?? `floater-tier-${tier}`}
     >
       {burstPng && (
@@ -363,22 +386,35 @@ const TagWeb: React.FC<WebTagProps> = memo(function TagWeb({ at, text, maxX }) {
     const outMs = exitMs(MS.quick);
     const totalMs = Math.max(120, fxMs(520 + outMs));
     const popFrac = Math.min(0.28, Math.max(0.08, fxMs(MS.feedback) / totalMs));
+    const opFrac = Math.min(0.2, Math.max(0.06, fxMs(still ? ACCESSIBLE.fadeMs : 72) / totalMs));
     const holdFrac = Math.max(popFrac + 0.05, Math.min(0.92, fxMs(520) / totalMs));
-    const frames: Keyframe[] = still
-      ? [
-          { opacity: 0, offset: 0 },
-          { opacity: 1, offset: Math.min(0.2, fxMs(ACCESSIBLE.fadeMs) / totalMs) },
-          { opacity: 1, offset: holdFrac },
-          { opacity: 0, offset: 1 },
-        ]
-      : [
-          { opacity: 0, transform: 'translate3d(0px, -5px, 0) scale(0.78)', offset: 0, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: popFrac },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: holdFrac, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
-          { opacity: 0, transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 1 },
-        ];
-    const anim = startWaapi(elRef.current, frames, totalMs, 0);
-    return () => cancelWaapi(anim);
+    const opAnim = startWaapi(
+      elRef.current,
+      [
+        { opacity: 0, offset: 0, easing: cssBezier(CURVE.ui) },
+        { opacity: 1, offset: opFrac },
+        { opacity: 1, offset: holdFrac, easing: cssBezier(CURVE.exitSoft) },
+        { opacity: 0, offset: 1 },
+      ],
+      totalMs,
+      0,
+    );
+    const xformAnim = still
+      ? null
+      : startWaapi(
+          elRef.current,
+          [
+            { transform: 'translate3d(0px, -5px, 0) scale(0.78)', offset: 0, easing: cssBezier(CURVE.popSoft) },
+            { transform: 'translate3d(0px, 0px, 0) scale(1)', offset: popFrac },
+            { transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 1 },
+          ],
+          totalMs,
+          0,
+        );
+    return () => {
+      cancelWaapi(opAnim);
+      cancelWaapi(xformAnim);
+    };
     // once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -393,18 +429,32 @@ const TagWeb: React.FC<WebTagProps> = memo(function TagWeb({ at, text, maxX }) {
 const StarburstWeb: React.FC<WebStarburstProps> = memo(function StarburstWeb({
   at, delay = 0, size, ms = 220, bigTier = 0, testID,
 }) {
+  const reduced = useReducedMotion();
   const elRef = useRef<WebAnimEl | null>(null);
   const png = getLeadStarburstPng(size, size, bigTier, true);
 
   useEffect(() => {
     const peak = bigTier >= 5 ? 1.24 : 1.16;
-    const frames: Keyframe[] = [
-      { opacity: 1, transform: 'scale(0.82) rotate(-10deg)', offset: 0 },
-      { opacity: 1, transform: `scale(${peak}) rotate(-7.8deg)`, offset: 0.14 },
-      { opacity: 1, transform: 'scale(1.06) rotate(2.2deg)', offset: 0.76 },
-      { opacity: 0, transform: 'scale(0.74) rotate(6deg)', offset: 1 },
-    ];
-    const anim = startWaapi(elRef.current, frames, fxMs(ms), fxMs(delay), 'cubic-bezier(0.22, 1, 0.36, 1)');
+    const frames: Keyframe[] = reduced
+      ? [
+          { opacity: 0, transform: 'scale(1) rotate(0deg)', offset: 0 },
+          { opacity: 0.9, transform: 'scale(1) rotate(0deg)', offset: 0.25 },
+          { opacity: 0.9, transform: 'scale(1) rotate(0deg)', offset: 0.7 },
+          { opacity: 0, transform: 'scale(1) rotate(0deg)', offset: 1 },
+        ]
+      : [
+          { opacity: 1, transform: 'scale(0.82) rotate(-10deg)', offset: 0 },
+          { opacity: 1, transform: `scale(${peak}) rotate(-7.8deg)`, offset: 0.14 },
+          { opacity: 1, transform: 'scale(1.06) rotate(2.2deg)', offset: 0.76 },
+          { opacity: 0, transform: 'scale(0.74) rotate(6deg)', offset: 1 },
+        ];
+    const anim = startWaapi(
+      elRef.current,
+      frames,
+      fxMs(reduced ? ACCESSIBLE.fadeMs * 2 : ms),
+      fxMs(delay),
+      cssBezier(reduced ? CURVE.ui : CURVE.enterSoft),
+    );
     return () => cancelWaapi(anim);
     // once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -454,16 +504,30 @@ const RingWeb: React.FC<WebRingProps> = memo(function RingWeb({
 const TicksWeb: React.FC<WebTicksProps> = memo(function TicksWeb({
   at, delay = 0, size, color, ms = 220, tier = 0, testID,
 }) {
+  const reduced = useReducedMotion();
   const elRef = useRef<WebAnimEl | null>(null);
   const png = getTicksPng(size, color, tier);
 
   useEffect(() => {
-    const frames: Keyframe[] = [
-      { opacity: 1, transform: 'scale(0.45)', offset: 0 },
-      { opacity: 1, transform: 'scale(0.86)', offset: 0.55 },
-      { opacity: 0, transform: 'scale(1.2)', offset: 1 },
-    ];
-    const anim = startWaapi(elRef.current, frames, fxMs(ms), fxMs(delay), 'cubic-bezier(0.22, 1, 0.36, 1)');
+    const frames: Keyframe[] = reduced
+      ? [
+          { opacity: 0, transform: 'scale(0.9)', offset: 0 },
+          { opacity: 0.82, transform: 'scale(0.9)', offset: 0.25 },
+          { opacity: 0.82, transform: 'scale(0.9)', offset: 0.7 },
+          { opacity: 0, transform: 'scale(0.9)', offset: 1 },
+        ]
+      : [
+          { opacity: 1, transform: 'scale(0.45)', offset: 0 },
+          { opacity: 1, transform: 'scale(0.86)', offset: 0.55 },
+          { opacity: 0, transform: 'scale(1.2)', offset: 1 },
+        ];
+    const anim = startWaapi(
+      elRef.current,
+      frames,
+      fxMs(reduced ? ACCESSIBLE.fadeMs * 2 : ms),
+      fxMs(delay),
+      cssBezier(reduced ? CURVE.ui : CURVE.enterSoft),
+    );
     return () => cancelWaapi(anim);
     // once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -485,25 +549,39 @@ const BannerWeb: React.FC<WebBannerProps> = memo(function BannerWeb({ rect, text
   useEffect(() => {
     const enterMs = still ? ACCESSIBLE.fadeMs : MS.quick;
     const holdEndMs = 540;
-    const leaveMs = still ? ACCESSIBLE.fadeMs : exitMs(MS.move);
+    const leaveMs = exitMs(enterMs);
     const totalMs = Math.max(120, fxMs(holdEndMs + leaveMs));
     const enterF = Math.min(0.45, fxMs(enterMs) / totalMs);
+    const opEnterF = Math.min(enterF, fxMs(still ? ACCESSIBLE.fadeMs : 80) / totalMs);
     const holdF = Math.max(enterF + 0.05, Math.min(0.92, fxMs(holdEndMs) / totalMs));
-    const frames: Keyframe[] = still
-      ? [
-          { opacity: 0, transform: 'rotate(-5deg)', offset: 0 },
-          { opacity: 1, transform: 'rotate(-5deg)', offset: enterF },
-          { opacity: 1, transform: 'rotate(-5deg)', offset: holdF },
-          { opacity: 0, transform: 'rotate(-5deg)', offset: 1 },
-        ]
-      : [
-          { opacity: 0, transform: 'translate3d(0px, 0px, 0) scale(1.75) rotate(-5deg)', offset: 0, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1) rotate(-5deg)', offset: enterF },
-          { opacity: 1, transform: 'translate3d(0px, 0px, 0) scale(1.025) rotate(-5deg)', offset: holdF, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
-          { opacity: 0, transform: 'translate3d(0px, -24px, 0) scale(1.025) rotate(-5deg)', offset: 1 },
-        ];
-    const anim = startWaapi(elRef.current, frames, totalMs, fxMs(delay));
-    return () => cancelWaapi(anim);
+    const opAnim = startWaapi(
+      elRef.current,
+      [
+        { opacity: 0, offset: 0, easing: cssBezier(CURVE.ui) },
+        { opacity: 1, offset: opEnterF },
+        { opacity: 1, offset: holdF, easing: cssBezier(CURVE.exitSoft) },
+        { opacity: 0, offset: 1 },
+      ],
+      totalMs,
+      fxMs(delay),
+    );
+    const xformAnim = still
+      ? null
+      : startWaapi(
+          elRef.current,
+          [
+            { transform: 'translate3d(0px, 0px, 0) scale(1.75) rotate(-5deg)', offset: 0, easing: cssBezier(CURVE.pop) },
+            { transform: 'translate3d(0px, 0px, 0) scale(1) rotate(-5deg)', offset: enterF, easing: cssBezier(CURVE.drift) },
+            { transform: 'translate3d(0px, 0px, 0) scale(1.025) rotate(-5deg)', offset: holdF, easing: cssBezier(CURVE.ui) },
+            { transform: 'translate3d(0px, -24px, 0) scale(1.025) rotate(-5deg)', offset: 1 },
+          ],
+          totalMs,
+          fxMs(delay),
+        );
+    return () => {
+      cancelWaapi(opAnim);
+      cancelWaapi(xformAnim);
+    };
     // once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -519,13 +597,17 @@ const BannerWeb: React.FC<WebBannerProps> = memo(function BannerWeb({ rect, text
 });
 
 const FlashWeb: React.FC<WebFlashProps> = memo(function FlashWeb({ rect, delay = 0, color = WHITE, ms = 220 }) {
+  const reduced = useReducedMotion();
   const elRef = useRef<WebAnimEl | null>(null);
   useEffect(() => {
     const anim = startWaapi(
       elRef.current,
-      [{ opacity: 0.95, offset: 0 }, { opacity: 0.8, offset: 0.2 }, { opacity: 0, offset: 1 }],
-      fxMs(ms),
+      reduced
+        ? [{ opacity: 0, offset: 0 }, { opacity: 0.5, offset: 0.25 }, { opacity: 0.5, offset: 0.7 }, { opacity: 0, offset: 1 }]
+        : [{ opacity: 0.95, offset: 0 }, { opacity: 0.8, offset: 0.2 }, { opacity: 0, offset: 1 }],
+      fxMs(reduced ? ACCESSIBLE.fadeMs * 2 : ms),
       fxMs(delay),
+      cssBezier(CURVE.ui),
     );
     return () => cancelWaapi(anim);
     // once on mount
@@ -659,8 +741,24 @@ const SwishRibbonWeb: React.FC<WebSwishRibbonProps> = memo(function SwishRibbonW
 const DotWeb: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: number; color: string; bend: number; head: boolean }> = memo(function DotWeb({
   from, to, delay, ms, size, color, bend, head,
 }) {
+  const reduced = useReducedMotion();
   const elRef = useRef<WebAnimEl | null>(null);
   useEffect(() => {
+    if (reduced) {
+      const anim = startWaapi(
+        elRef.current,
+        [
+          { opacity: 0, transform: `translate3d(${(to.x - size / 2).toFixed(1)}px, ${(to.y - size / 2).toFixed(1)}px, 0) scale(0.9)`, offset: 0 },
+          { opacity: 0.85, transform: `translate3d(${(to.x - size / 2).toFixed(1)}px, ${(to.y - size / 2).toFixed(1)}px, 0) scale(0.9)`, offset: 0.25 },
+          { opacity: 0.85, transform: `translate3d(${(to.x - size / 2).toFixed(1)}px, ${(to.y - size / 2).toFixed(1)}px, 0) scale(0.9)`, offset: 0.7 },
+          { opacity: 0, transform: `translate3d(${(to.x - size / 2).toFixed(1)}px, ${(to.y - size / 2).toFixed(1)}px, 0) scale(0.9)`, offset: 1 },
+        ],
+        fxMs(ACCESSIBLE.fadeMs * 2),
+        fxMs(delay),
+        cssBezier(CURVE.ui),
+      );
+      return () => cancelWaapi(anim);
+    }
     const steps = 8;
     const frames: Keyframe[] = [];
     for (let i = 0; i <= steps; i++) {
@@ -695,6 +793,10 @@ const DotWeb: React.FC<{ from: Point; to: Point; delay: number; ms: number; size
 const CometWeb: React.FC<WebCometProps> = memo(function CometWeb({
   from, to, delay = 0, ms, size, color, bend = 0,
 }) {
+  const reduced = useReducedMotion();
+  if (reduced) {
+    return <DotWeb from={from} to={to} delay={delay} ms={ms} size={size} color={color} bend={0} head />;
+  }
   return (
     <>
       <DotWeb from={from} to={to} delay={delay + 52} ms={ms} size={size * 0.5} color={color} bend={bend} head={false} />
@@ -734,7 +836,7 @@ const ClassicGhostWeb: React.FC<WebClassicGhostProps> = memo(function ClassicGho
           { opacity: 1, transform: `scale(${CARD_MOTION.pickedScale})`, offset: 0 },
           { opacity: 0.85, transform: `scale(${CARD_MOTION.pickedScale})`, offset: 0.65 },
           { opacity: 0, transform: `scale(${CARD_MOTION.pickedScale})`, offset: 1 },
-        ], dur));
+        ], fxMs(ACCESSIBLE.fadeMs * 2), 0, cssBezier(CURVE.ui)));
       } else {
         const dx = to ? to.x - (rect.x + rect.w / 2) : 0;
         const dy = to ? to.y - (rect.y + rect.h / 2) : -rect.h * 0.4;
@@ -773,7 +875,7 @@ const ClassicGhostWeb: React.FC<WebClassicGhostProps> = memo(function ClassicGho
         anims.push(startWaapi(elRef.current, frames, dur));
       }
     } else if (reduced) {
-      anims.push(startWaapi(elRef.current, [{ opacity: 1, offset: 0 }, { opacity: 0.82, offset: 0.55 }, { opacity: 0, offset: 1 }], dur));
+      anims.push(startWaapi(elRef.current, [{ opacity: 1, offset: 0 }, { opacity: 0.82, offset: 0.55 }, { opacity: 0, offset: 1 }], fxMs(ACCESSIBLE.fadeMs * 2), 0, cssBezier(CURVE.ui)));
     } else if (how === 'vaporise') {
       anims.push(startWaapi(elRef.current, [
         { opacity: 1, transform: 'scale(1, 1)', offset: 0 },

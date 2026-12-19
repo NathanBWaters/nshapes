@@ -11,6 +11,7 @@ import GameBoard, { resolveBoardColumns } from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { CorrugatedFrame, CraftIcon, PaperTextureLayer, PaperTitle, WeaponArtIcon } from '@/components/papercraft';
 import { NB3_BATTLE_UI_ASSETS } from '@/components/papercraft/nb3BattleUiAssets';
 import { RollingNumber } from '@/components/RollingNumber';
@@ -51,7 +52,7 @@ import type { AdventureSave, CoopCombatSession, FeatureFlag, LevelDef, ParryRequ
 import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacrificeUnlocked, passiveTuningOf, runReducer, type RunAction, type RunOverrides } from '../engine/run';
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
-import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
+import { BOARD_CUE_TOTAL_MS, BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { dimensionStepMultiplier, effectiveDimensions, pickSurgeTrait } from '../engine/dimensions';
 import { pendulumHalfSlots } from '../engine/gear';
 import { boardHasCounterSet } from '../engine/parry';
@@ -131,7 +132,7 @@ import { buildEvolutionLiveState, isLiveEvoPermanent, resolveEvolutionLifecycle,
 import { swapsForWeapon } from '../swaps/resolve';
 import { beltSynergyAttrSetWithOrder } from '../loadout';
 import { Banner } from '../fx/visuals';
-import { Btn, INK, PopIn, TONE } from './ui';
+import { AnimatedDisclosure, Btn, INK, PopIn, TONE, TactilePressable } from './ui';
 import { ChallengeStrip, CompactChallengePill, Hearts, HpBar, MovesLeftBadge } from './BattleHudShared';
 import { EvolutionBanner, MegaFlash, type EvolutionBannerEntry } from './RunFx';
 import DefeatFreezeOverlay, { DEFEAT_FREEZE_MS, resolveFatalSource } from './DefeatFreezeOverlay';
@@ -164,7 +165,7 @@ const REPLACE_COLLATERAL_DELAY_MS = 280;
 const REPLACE_INVALID_DELAY_MS = 340;
 const FOE_TAUNT_MS = 2400;
 const INTRO_TAUNT_MS = 900;
-const AUTO_WAVE_MS = 650;
+const AUTO_WAVE_MS = 740;
 const LAST_SET_MS = 4800;
 const SWAP_CONFIRM_MS = 3000;
 const GUARD_HINT_TOAST_MS = 2200;
@@ -311,6 +312,108 @@ const clearTimerRef = (ref: React.MutableRefObject<ReturnType<typeof setTimeout>
     clearTimeout(ref.current);
     ref.current = null;
   }
+};
+
+const SmoothScaleBar: React.FC<{
+  pct: number;
+  style: StyleProp<ViewStyle>;
+  color?: string;
+  animate: boolean;
+}> = ({ pct, style, color, animate }) => {
+  const clamped = Math.max(0.0001, Math.min(1, pct));
+  const scaleX = useSharedValue(clamped);
+
+  useEffect(() => {
+    cancelAnimation(scaleX);
+    if (!animate) {
+      scaleX.value = clamped;
+      return;
+    }
+    scaleX.value = withTiming(clamped, { duration: fxMs(MS.quick), easing: EASE.ui });
+    return () => cancelAnimation(scaleX);
+  }, [clamped, animate, scaleX]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: scaleX.value }],
+  }));
+
+  return <Animated.View style={[style, color ? { backgroundColor: color } : null, animStyle]} />;
+};
+
+const TipOverlayModal: React.FC<{
+  tip: Tip | null;
+  visible: boolean;
+  onClose: () => void;
+  insets: { top: number; bottom: number; left: number; right: number };
+  effectiveHudHeight: number;
+  stageH: number;
+  isWide: boolean;
+  hudPanelW: number;
+}> = ({ tip, visible, onClose, insets, effectiveHudHeight, stageH, isWide, hudPanelW }) => {
+  const lastTipRef = useRef<Tip | null>(tip);
+  if (tip) lastTipRef.current = tip;
+  const shown = tip ?? lastTipRef.current;
+  const modal = useModalMotion(visible && Boolean(shown), { travelY: 14 });
+  if (!modal.rendered || !shown) return null;
+
+  const hudBottom = insets.top + effectiveHudHeight;
+  const aboutHud = shown.anchor !== 'bottom';
+  const availBelowHud = stageH > 0 ? stageH - hudBottom - insets.bottom : 400;
+  const centerTip = isWide || (aboutHud && availBelowHud < 240);
+  const maxTipH = stageH > 0 ? Math.max(180, stageH - insets.top - insets.bottom - 24) : undefined;
+
+  return (
+    <MotionModal visible={modal.rendered} interactive={visible} transparent onRequestClose={onClose}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        <Animated.View
+          style={[
+            st.tipDim,
+            isWide
+              ? (aboutHud ? { top: 0, bottom: 0, left: hudPanelW, right: 0 } : { top: 0, bottom: 0, left: 0, width: hudPanelW })
+              : centerTip
+                ? { top: 0, bottom: 0 }
+                : aboutHud
+                  ? { top: hudBottom, bottom: 0 }
+                  : { top: 0, height: hudBottom },
+            modal.backdropStyle,
+          ]}
+        />
+        <View
+          style={[
+            st.tipWrap,
+            centerTip
+              ? { top: insets.top + 8, bottom: Math.max(insets.bottom, 8), left: isWide && aboutHud ? hudPanelW : insets.left, right: insets.right, justifyContent: 'center' }
+              : aboutHud
+                ? { top: hudBottom + 2 }
+                : { bottom: Math.max(insets.bottom, 12) + 8 },
+          ]}
+          pointerEvents="box-none"
+        >
+          {aboutHud && !centerTip && <Animated.View style={[st.tipArrow, modal.panelStyle]} />}
+          <Animated.View style={[st.tipCard, maxTipH ? { maxHeight: maxTipH } : null, modal.panelStyle]}>
+            <PaperTextureLayer tone="navy" opacity={0.68} />
+            <View pointerEvents="none" style={st.tipStitch} />
+            <View style={st.tipRule} />
+            <View style={st.tipBody}>
+              <ScrollView style={st.tipScroll} contentContainerStyle={st.tipScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+                <View style={st.tipHead}>
+                  <View style={st.tipIcon}><Icon name={shown.icon} size={22} color={INK} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={st.tipEyebrow}>{shown.label ?? 'Tip'}</Text>
+                    <Text style={st.tipTitle}>{shown.title}</Text>
+                  </View>
+                </View>
+                <Text style={st.tipText}>{shown.text}</Text>
+              </ScrollView>
+              <TactilePressable testID="tip-ok" onPress={onClose} pressScale={0.97} translateY={1} hitSlop={0} style={st.tipBtn}>
+                <Text style={st.tipBtnText}>Got it</Text>
+              </TactilePressable>
+            </View>
+          </Animated.View>
+        </View>
+      </View>
+    </MotionModal>
+  );
 };
 
 const AdventureRun: React.FC<Props> = ({
@@ -588,7 +691,7 @@ const AdventureRun: React.FC<Props> = ({
 
   useEffect(() => {
     if (!opening || isRetry || !appActive || paused || Boolean(activeExamplesGuide)) return;
-    const t = setTimeout(() => setOpening(false), 1100);
+    const t = setTimeout(() => setOpening(false), fxMs(1100));
     return () => clearTimeout(t);
   }, [opening, isRetry, appActive, paused, activeExamplesGuide]);
 
@@ -596,7 +699,7 @@ const AdventureRun: React.FC<Props> = ({
   useEffect(() => {
     if (!opening || isRetry || practice || openingBellFiredRef.current || (effects && !hasOpeningBoardRect)) return;
     openingBellFiredRef.current = true;
-    const bell = setTimeout(() => band.cue('wave'), effects ? 168 : 0);
+    const bell = setTimeout(() => band.cue('wave'), effects ? fxMs(168) : 0);
     return () => clearTimeout(bell);
   }, [opening, isRetry, practice, effects, hasOpeningBoardRect, attemptKey]);
 
@@ -791,7 +894,12 @@ const AdventureRun: React.FC<Props> = ({
     anchors,
     reduced: !effects,
     onSegment: segment => {
-      const slip = playSounds(soundsFor(segment.events, { weapons: runRef.current.weapons.map(w => w.id), combo: runRef.current.combo }), segment.stride);
+      const paceScale = replayDriver?.speed && replayDriver.speed > 0 ? replayDriver.speed : 1;
+      const slip = playSounds(
+        soundsFor(segment.events, { weapons: runRef.current.weapons.map(w => w.id), combo: runRef.current.combo }),
+        segment.stride,
+        paceScale,
+      );
       const clampedSlip = typeof slip === 'number' && Number.isFinite(slip) ? Math.max(0, Math.min(32, slip)) : 0;
       const leadBeat = segment.beats.find(b => b.lead);
       if (leadBeat) setLeadImpactMs((leadBeat.land > 0 ? leadBeat.land : flightFor(band.gridMs)) + clampedSlip);
@@ -980,7 +1088,7 @@ const AdventureRun: React.FC<Props> = ({
         const seq = ++boardCueSeqRef.current;
         const label = e.type === 'slot_empower' ? (e.text ?? BOARD_CUE_LABELS.slot_empower) : BOARD_CUE_LABELS[e.type];
         setBoardCue({ seq, kind: e.type, label });
-        later(() => setBoardCue(cur => (cur?.seq === seq ? null : cur)), 340);
+        later(() => setBoardCue(cur => (cur?.seq === seq ? null : cur)), fxMs(BOARD_CUE_TOTAL_MS + 20));
       }
       if (e.type === 'evolution_start') {
         const eid = evolutionIdOfEvent(e);
@@ -1135,7 +1243,7 @@ const AdventureRun: React.FC<Props> = ({
     triggerCombatShake(level.isBoss ? 'large' : 'medium', stageWidthRef.current);
     victoryZoom.value = withSequence(
       withTiming(1.018, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
-      withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+      withDelay(killCamHoldMs - MS.hero * 0.72, withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.enterSoft }))
     );
     clearTimerRef(finaleTimerRef);
     finaleTimerRef.current = setTimeout(() => { finaleTimerRef.current = null; fireFinaleOnce(true); }, killCamHoldMs);
@@ -1156,7 +1264,7 @@ const AdventureRun: React.FC<Props> = ({
     setBulletTime(false);
     clearTimerRef(defeatStrikeTimerRef);
     cancelAnimation(victoryZoom);
-    victoryZoom.value = withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft });
+    victoryZoom.value = withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.enterSoft });
     setDefeatFreezeActive(false);
     fireFinaleOnce(false);
     if (defeatHandledRef.current || finishedFiredRef.current) return;
@@ -1190,7 +1298,7 @@ const AdventureRun: React.FC<Props> = ({
         triggerCombatShake('medium', stageWidthRef.current);
         victoryZoom.value = withSequence(
           withTiming(1.015, { duration: MS.hero * 0.65, easing: EASE.enterSoft }),
-          withDelay(Math.max(120, defeatBulletTimeMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS), withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.exitSoft }))
+          withDelay(Math.max(120, defeatBulletTimeMs - MS.hero * 0.65 - SLOWMO_RELEASE_MS), withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.enterSoft }))
         );
         setDefeatFreezeActive(true);
       };
@@ -1313,7 +1421,7 @@ const AdventureRun: React.FC<Props> = ({
   useEffect(() => {
     if (!autoWaveIntermission || halted || !appActive) return;
     band.cue('wave');
-    const t = setTimeout(() => dispatch({ type: 'NEXT_WAVE' }), AUTO_WAVE_MS);
+    const t = setTimeout(() => dispatch({ type: 'NEXT_WAVE' }), fxMs(AUTO_WAVE_MS));
     return () => clearTimeout(t);
   }, [autoWaveIntermission, halted, appActive, dispatch]);
 
@@ -1333,8 +1441,8 @@ const AdventureRun: React.FC<Props> = ({
   const scheduleMatchRefill = useCallback((cards: Card[], collateralIds: string[]) => {
     const picked = cards.slice(0, 3);
     const pickedIds = picked.map(c => c.id);
-    later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), REPLACE_DELAY_MS);
-    if (collateralIds.length > 0) later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
+    later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), fxMs(REPLACE_DELAY_MS));
+    if (collateralIds.length > 0) later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), fxMs(REPLACE_COLLATERAL_DELAY_MS));
     setLastSet(picked);
     later(() => setLastSet(cur => (cur === picked ? null : cur)), fxMs(LAST_SET_MS));
   }, [dispatch, later]);
@@ -1386,7 +1494,9 @@ const AdventureRun: React.FC<Props> = ({
     if (!replayDriver || replayFiredRef.current) return;
     replayFiredRef.current = true;
     const prevSlow = fxClock.slow;
-    fxClock.slow = 1 / (replayDriver.speed && replayDriver.speed > 0 ? replayDriver.speed : 1);
+    const replaySpeed = replayDriver.speed && replayDriver.speed > 0 ? replayDriver.speed : 1;
+    fxClock.slow = 1 / replaySpeed;
+    band?.setSfxPace?.(replaySpeed);
     const slots = replayDriver.selectedSlots ?? [];
     const schedule = replayDriver.pickSchedule;
     const tapTimes = schedule?.tapTimesMs ?? (slots.length >= 3 ? [500, 680, 860] : [500, 680]);
@@ -1415,7 +1525,7 @@ const AdventureRun: React.FC<Props> = ({
       } else if (action) dispatch(action);
     }, Math.max(0, Math.round(commitAtMs))));
 
-    return () => { localTimers.forEach(clearTimeout); fxClock.slow = prevSlow; };
+    return () => { localTimers.forEach(clearTimeout); fxClock.slow = prevSlow; band?.setSfxPace?.(1); };
   }, [replayDriver, anchors, handleMatch, handleContrabandMatch, dispatch]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
@@ -1452,7 +1562,7 @@ const AdventureRun: React.FC<Props> = ({
     }
     if (!isRunEnded) {
       const ids = cards.map(c => c.id);
-      later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_INVALID_DELAY_MS);
+      later(() => dispatch({ type: 'REPLACE', ids }), fxMs(REPLACE_INVALID_DELAY_MS));
     }
   }, [dispatch, triggerMatch, triggerMistake, triggerEnemyReaction, scheduleMatchRefill, later, autoPlayer, isCoop, practice, onCoachMarkSeen]);
 
@@ -2067,24 +2177,42 @@ const AdventureRun: React.FC<Props> = ({
     return () => clearTimeout(t);
   }, [foeBarkVisible, foeBark]);
 
-  const fighterBubbleNode = coachText && !ended && !holdTransientBubble ? (
+  const bubbleSuppressed = Boolean(spotlight?.isActive || isReplayClean || activeExamplesGuide || activePatternNudge);
+  const fighterBubbleSpec = coachText && !ended && !holdTransientBubble ? {
+    testID: 'run-coach-banner',
+    speaker: run.fighter,
+    text: coachText,
+    kind: coachKind as React.ComponentProps<typeof StageBubble>['kind'],
+    tail: (roomyStage ? 'down' : 'left') as 'down' | 'left',
+    enterDelayMs: 0,
+    isFoe: false,
+    onPress: coachKind !== 'lesson' && coachKind !== 'rescue'
+      ? () => { setCoachDismissed(true); setEventBannerNote(null); setMistakeNote(null); setMistakeCards(null); setLastSet(null); setRemark(null); }
+      : undefined,
+  } : null;
+  const foeBubbleSpec = foeTalking ? {
+    testID: taunting && taunt ? 'run-foe-taunt' : 'run-foe-bark',
+    speaker: run.foeName,
+    text: `“${foeSpeechText}”`,
+    kind: 'foe' as React.ComponentProps<typeof StageBubble>['kind'],
+    tail: (roomyStage ? 'down-right' : 'right') as 'down-right' | 'right',
+    enterDelayMs: opening && !isRetry && taunting && effects ? 200 : 0,
+    isFoe: true,
+    onPress: undefined,
+  } : null;
+  const activeBubbleSpec = bubbleSuppressed ? null : (foeBubbleSpec ?? fighterBubbleSpec);
+  const lastBubbleSpecRef = useRef(activeBubbleSpec);
+  if (activeBubbleSpec) lastBubbleSpecRef.current = activeBubbleSpec;
+  const shownBubbleSpec = activeBubbleSpec ?? lastBubbleSpecRef.current;
+  const coachBubble = shownBubbleSpec ? (
     <StageBubble
-      testID="run-coach-banner" speaker={run.fighter} text={coachText} kind={coachKind}
-      tail={roomyStage ? 'down' : 'left'} compact={compactStage} constrained={roomyStage && !isWide}
-      maxTextLines={isShortLandscape ? 3 : undefined}
-      onPress={coachKind !== 'lesson' && coachKind !== 'rescue' ? () => { setCoachDismissed(true); setEventBannerNote(null); setMistakeNote(null); setMistakeCards(null); setLastSet(null); setRemark(null); } : undefined}
+      visible={Boolean(activeBubbleSpec)}
+      testID={shownBubbleSpec.testID} speaker={shownBubbleSpec.speaker} text={shownBubbleSpec.text} kind={shownBubbleSpec.kind}
+      tail={shownBubbleSpec.tail} compact={compactStage} constrained={roomyStage && !isWide}
+      maxTextLines={isShortLandscape ? 3 : undefined} enterDelayMs={shownBubbleSpec.enterDelayMs}
+      onPress={shownBubbleSpec.onPress}
     />
   ) : null;
-  const foeBubbleNode = foeTalking ? (
-    <StageBubble
-      testID={taunting && taunt ? 'run-foe-taunt' : 'run-foe-bark'} speaker={run.foeName} text={`“${foeSpeechText}”`}
-      kind="foe" tail={roomyStage ? 'down-right' : 'right'} compact={compactStage} constrained={roomyStage && !isWide}
-      maxTextLines={isShortLandscape ? 3 : undefined} enterDelayMs={opening && !isRetry && taunting && effects ? 200 : 0}
-    />
-  ) : null;
-  const coachBubble = spotlight?.isActive || isReplayClean || Boolean(activeExamplesGuide) || Boolean(activePatternNudge)
-    ? null
-    : (foeBubbleNode ?? fighterBubbleNode);
 
   const hasRichResources = (showPassivesHud && run.passives.length > 0) || totalOvershields > 0 || run.features.has('coins') || run.features.has('hints') || sacrificeUnlocked;
   const hasResourceRow = run.movesLeft !== null || practice || secondsLeft !== null || hasRichResources;
@@ -2313,7 +2441,7 @@ const AdventureRun: React.FC<Props> = ({
   const renderScoreBar = (wideBar: boolean, compactBar: boolean, targetStyle?: StyleProp<ViewStyle>) => (
     <SpotlightTarget id="combat:score-bar" style={targetStyle}>
       <MultiplierIgnition
-        ignition={run.lastSetIgnition} run={run} enabled={effects} wide={wideBar} compact={compactBar}
+        ignition={run.lastSetIgnition} run={run} enabled={effects && !reducedMotion} wide={wideBar} compact={compactBar}
         landSeq={leadLandSeq} impactMs={leadImpactMs} guardPress={thumbZoneGuarded} onPress={scoreBarPress}
       />
     </SpotlightTarget>
@@ -2513,15 +2641,15 @@ const AdventureRun: React.FC<Props> = ({
   const hudTopBar = (
     <View style={[st.hudTop, usePortrait4Band && st.hudTopPortrait]}>
       {!isReplayClean && (
-        <TouchableOpacity testID="run-pause" onPress={() => setPaused(true)} hitSlop={hitSlopFor(36, 36)} style={st.pauseBtn} accessibilityRole="button" accessibilityLabel="Pause">
+        <TactilePressable testID="run-pause" onPress={() => setPaused(true)} pressScale={0.94} translateY={1} hitSlop={hitSlopFor(36, 36)} style={st.pauseBtn} accessibilityRole="button" accessibilityLabel="Pause">
           <Image source={NB3_BATTLE_UI_ASSETS.battlePauseBtn} resizeMode="contain" accessibilityIgnoresInvertColors style={st.nb3FullImg} />
-        </TouchableOpacity>
+        </TactilePressable>
       )}
       <SpotlightTarget id="combat:foe-bar" style={{ flex: 1, minWidth: 0 }}>
         <View style={showTopChallengeSlot ? { flex: 1, minWidth: 0, gap: 2 } : st.foeInspectFull}>
           <View style={st.foeNameRow}>
-            <TouchableOpacity testID="run-foe-inspect" onPress={() => openHudInspect({ kind: 'foe' })} hitSlop={{ top: 6, bottom: 2, left: 2, right: 2 }}
-              style={st.foeNameTap} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect foe: ${run.foeName}`}>
+            <TactilePressable testID="run-foe-inspect" onPress={() => openHudInspect({ kind: 'foe' })} pressScale={0.985} translateY={1} hitSlop={{ top: 6, bottom: 2, left: 2, right: 2 }}
+              style={st.foeNameTap} accessibilityRole="button" accessibilityLabel={`Inspect foe: ${run.foeName}`}>
               <Text style={[st.foeName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{run.foeName}</Text>
               {level.isBoss && (
                 <View style={[st.bossTag, usePortrait4Band && st.bossTagCompact]}>
@@ -2533,7 +2661,7 @@ const AdventureRun: React.FC<Props> = ({
                   <Text style={st.wave}>{usePortrait4Band ? `W${run.wave + 1}/${level.foes.length}` : `Wave ${run.wave + 1}/${level.foes.length}`}</Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </TactilePressable>
             <View style={st.hudTopRight}>
               {!replayDriver?.highlightBadge && (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (!isUltraNarrowPortrait || (run.evoCounter ?? 0) > 0) && (
                 <EvoHudPill count={run.evoCounter ?? 0} compact highlightPulse={(run.evoCounter ?? 0) > 0}
@@ -2557,12 +2685,12 @@ const AdventureRun: React.FC<Props> = ({
                   </SpotlightTarget>
                 ) : (
                   <SpotlightTarget id="combat:goal-chip">
-                    <TouchableOpacity testID="run-challenge-collapsed" onPress={() => openHudInspect({ kind: 'challenge' })} hitSlop={hitSlopFor(44, 22)}
+                    <TactilePressable testID="run-challenge-collapsed" onPress={() => openHudInspect({ kind: 'challenge' })} pressScale={0.96} translateY={1} hitSlop={hitSlopFor(44, 22)}
                       style={[st.collapsedChallengePill, allGoalsMet && st.challengeMet, !allGoalsMet && challenge.failed && { opacity: 0.6 }]}
                       accessibilityRole="button" accessibilityLabel={`Challenge goal: ${formatChallengeText(challenge.text, colorblind)}${allGoalsMet ? ', met' : ''}`}>
                       <Text style={st.challengeStar}>{activeChallengeEvals.length > 0 ? `★ ${liveMetChallengeCount}/${activeChallengeEvals.length}` : '★'}</Text>
                       {allGoalsMet && <CraftIcon name="check-badge" size={13} />}
-                    </TouchableOpacity>
+                    </TactilePressable>
                   </SpotlightTarget>
                 )
               ) : chrome?.statusBanner ? (
@@ -2574,14 +2702,18 @@ const AdventureRun: React.FC<Props> = ({
               {usePortrait4Band && renderTimeAndMoves(true)}
             </View>
           </View>
-          <TouchableOpacity onPress={() => openHudInspect({ kind: 'foe' })} activeOpacity={showTopChallengeSlot ? 0.85 : 0.82} accessibilityRole="button"
+          <TactilePressable onPress={() => openHudInspect({ kind: 'foe' })} pressScale={0.99} translateY={1} hitSlop={0} accessibilityRole="button"
             accessibilityLabel={showTopChallengeSlot ? `Inspect foe health: ${shownHp} of ${run.foeMaxHp}` : `Inspect foe: ${run.foeName} HP`}>
-            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} isBoss={level.isBoss} rivalPacePct={rivalPacePct} rivalName={challengeRival?.displayName} />
-          </TouchableOpacity>
+            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} isBoss={level.isBoss} rivalPacePct={rivalPacePct} rivalName={challengeRival?.displayName} effects={effects} />
+          </TactilePressable>
           {ui.showInactivityBar && (
             <SpotlightTarget id="combat:inactivity-bar">
               <View style={st.idleTrack}>
-                <View style={[st.idleFill, { transform: [{ scaleX: Math.max(0.0001, Math.min(1, ui.showInactivityBar.current / Math.max(1, ui.showInactivityBar.max))) }] }]} />
+                <SmoothScaleBar
+                  pct={ui.showInactivityBar.current / Math.max(1, ui.showInactivityBar.max)}
+                  style={st.idleFill}
+                  animate={effects && !reducedMotion && appActive}
+                />
               </View>
             </SpotlightTarget>
           )}
@@ -2633,6 +2765,16 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   const stageLive = appActive && !halted && !ended && !defeatOverlay && !fx.cutIn;
+  const lastCoopToastRef = useRef<string | null>(coopToast);
+  if (coopToast) lastCoopToastRef.current = coopToast;
+  const shownCoopToast = coopToast ?? lastCoopToastRef.current;
+  const frozenSecsNow = run.frozenMs > 0 ? Math.ceil(run.frozenMs / 1000) : 0;
+  const lastFrozenSecsRef = useRef(0);
+  if (frozenSecsNow > 0) lastFrozenSecsRef.current = frozenSecsNow;
+  const shownFrozenSecs = frozenSecsNow > 0 ? frozenSecsNow : lastFrozenSecsRef.current;
+  const lastDefeatOverlayRef = useRef(defeatOverlay);
+  if (defeatOverlay) lastDefeatOverlayRef.current = defeatOverlay;
+  const activeDefeatOverlay = defeatOverlay ?? lastDefeatOverlayRef.current;
 
   return (
     <AnchorsProvider value={anchors} quiet={!effects} skipFoeJump>
@@ -2654,25 +2796,27 @@ const AdventureRun: React.FC<Props> = ({
             <View pointerEvents="none" style={[st.stageClip, usePortrait4Band && st.stageClipFullBleed]}>
               <StageBackdrop biomeId={effectiveLevel.biome} skyColor={biome.colors.sky} groundColor={biome.colors.ground} inkColor={biome.colors.ink} compact={compactStage} hideBottomLip={usePortrait4Band && showPortraitActionDock} isLive={stageLive} />
             </View>
-            {coopToast && !ended && (
-              <View pointerEvents="none" style={st.coopToastWrap} testID="coop-callout-toast">
-                <View style={st.coopToastPill}>
-                  <CraftIcon name="people" size={11} />
-                  <Text style={st.coopToastText} numberOfLines={1}>{coopToast}</Text>
-                </View>
-              </View>
-            )}
+            <View pointerEvents="none" style={st.coopToastWrap}>
+              <AnimatedDisclosure visible={Boolean(coopToast) && !ended} travelY={-4} testID="coop-callout-toast">
+                {shownCoopToast ? (
+                  <View style={st.coopToastPill}>
+                    <CraftIcon name="people" size={11} />
+                    <Text style={st.coopToastText} numberOfLines={1}>{shownCoopToast}</Text>
+                  </View>
+                ) : null}
+              </AnimatedDisclosure>
+            </View>
             {roomyStage && coachBubble && (
-              <View style={[st.stageSpeechOverlay, !isWide && !foeTalking && st.stageSpeechOverlayClearSun]} pointerEvents="box-none">{coachBubble}</View>
+              <View style={[st.stageSpeechOverlay, !isWide && !shownBubbleSpec?.isFoe && st.stageSpeechOverlayClearSun]} pointerEvents="box-none">{coachBubble}</View>
             )}
             {compactStage && usePortrait4Band && coachBubble && (
               <View
                 style={[
                   st.compactBubbleOverlay,
                   {
-                    left: fighterSize + (foeTalking && !coopSession && (run.hearts !== null || stageHeroPassives.length > 0 || totalOvershields > 0) ? (isUltraNarrowPortrait ? 38 : 64) : 10),
+                    left: fighterSize + (shownBubbleSpec?.isFoe && !coopSession && (run.hearts !== null || stageHeroPassives.length > 0 || totalOvershields > 0) ? (isUltraNarrowPortrait ? 38 : 64) : 10),
                     right: foeSize + 10,
-                    alignItems: foeTalking ? 'flex-end' : 'center',
+                    alignItems: shownBubbleSpec?.isFoe ? 'flex-end' : 'center',
                   },
                 ]}
                 pointerEvents="box-none"
@@ -2731,8 +2875,8 @@ const AdventureRun: React.FC<Props> = ({
                 )}
               </View>
 
-              <View style={[st.stageMiddle, compactStage && st.stageMiddleCompact, compactStage && !usePortrait4Band && coachBubble ? st.stageMiddleCompactBubble : null]}>
-                {compactStage && !usePortrait4Band && coachBubble ? (
+              <View style={[st.stageMiddle, compactStage && st.stageMiddleCompact, compactStage && !usePortrait4Band && activeBubbleSpec ? st.stageMiddleCompactBubble : null]}>
+                {compactStage && !usePortrait4Band && activeBubbleSpec && coachBubble ? (
                   <View style={st.compactBubbleSlot} pointerEvents="box-none">{coachBubble}</View>
                 ) : ((run.combo > 1 && comboLive) || (practice && run.matches > 0)) ? (
                   <View style={st.counters}>
@@ -2886,10 +3030,11 @@ const AdventureRun: React.FC<Props> = ({
                         : 0;
                       const evoUrgent = Boolean(evoActive && !evoPerm && !evoOneShot && evoSecs <= 5);
                       return (
-                        <TouchableOpacity
+                        <TactilePressable
                           key={w.id} testID={`wide-weapon-${w.id}`}
+                          pressScale={0.98} translateY={1} hitSlop={0}
                           style={[st.wideWeaponRow, isShortLandscape && st.wideWeaponRowCompact, evoAlmost && st.wideWeaponRowAlmost, evoActive && st.wideWeaponRowEvolved, evoCooldown && st.wideWeaponRowCooldown, ctr && !evoActive && st.wideWeaponRowCountered]}
-                          onPress={() => openWeaponInspect(w)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}
+                          onPress={() => openWeaponInspect(w)} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}
                         >
                           <View style={st.wideWeaponHead}>
                             <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={20} />
@@ -2936,11 +3081,16 @@ const AdventureRun: React.FC<Props> = ({
                                 </Text>
                               </View>
                               <View style={st.wideEvoTrack}>
-                                <View style={[st.wideEvoFill, { transform: [{ scaleX: evoPct }], backgroundColor: evoUrgent ? COLORS.impactRed : evoAlmost || evoOverchargeAlmost ? '#D97706' : evoCooldown ? '#6B7280' : '#7C3AED' }]} />
+                                <SmoothScaleBar
+                                  pct={evoPct}
+                                  style={st.wideEvoFill}
+                                  color={evoUrgent ? COLORS.impactRed : evoAlmost || evoOverchargeAlmost ? '#D97706' : evoCooldown ? '#6B7280' : '#7C3AED'}
+                                  animate={effects && !reducedMotion && appActive}
+                                />
                               </View>
                             </View>
                           )}
-                        </TouchableOpacity>
+                        </TactilePressable>
                       );
                     })}
                   </View>
@@ -2956,14 +3106,16 @@ const AdventureRun: React.FC<Props> = ({
         <View testID="run-board-wrap" style={[st.boardWrap, isWide && st.boardWrapWide, isShortLandscape && st.boardWrapShortLandscape, isCompactGrid && st.boardWrapCompact, isCompactGrid && !isWide && st.boardWrapCompactPortrait]}>
           <View ref={anchors.ref('board')} collapsable={false} onLayout={anchors.measure}
             style={[st.boardInner, !isWide && st.boardInnerPortraitClip, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, compactBoardMaxHeight ? { maxHeight: compactBoardMaxHeight } : null, isDevBuild && devOverrides.layers.dimBoard && { opacity: 0.35 }]}>
-            {activeEvoCount > 0 && <EvolutionGlow active={playing && appActive} effects={effects} />}
-            {(run.surge?.active || selfShadingActive) && <SurgeGlow active={playing && appActive} effects={effects} />}
-            {run.frozenMs > 0 && (
-              <View style={st.frozen} pointerEvents="none">
-                <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" noShadow />
-                <Text style={st.frozenText}>FROZEN {Math.ceil(run.frozenMs / 1000)}s</Text>
-              </View>
-            )}
+            <EvolutionGlow visible={activeEvoCount > 0} active={playing && appActive} effects={effects} />
+            <SurgeGlow visible={Boolean(run.surge?.active || selfShadingActive)} active={playing && appActive} effects={effects} />
+            <View pointerEvents="none" style={st.frozenWrap}>
+              <AnimatedDisclosure visible={frozenSecsNow > 0} travelY={-4}>
+                <View style={st.frozen}>
+                  <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" noShadow />
+                  <Text style={st.frozenText}>FROZEN {shownFrozenSecs}s</Text>
+                </View>
+              </AnimatedDisclosure>
+            </View>
             <CardBoardProvider overlay={cardBoardOverlay} clockMs={gambleClockMs}>
               <GameBoard
                 key={attemptKey} cards={run.board} columns={boardColumns} connections={run.connections} onMatch={handleMatch} onContrabandMatch={handleContrabandMatch}
@@ -2995,10 +3147,12 @@ const AdventureRun: React.FC<Props> = ({
             )}
             {movesIntroCallout && !ended && (
               <View pointerEvents="box-none" style={st.movesToastWrap}>
-                <TouchableOpacity
+                <TactilePressable
                   testID="moves-limit-callout"
                   onPress={dismissMovesIntroCallout}
-                  activeOpacity={0.85}
+                  pressScale={0.98}
+                  translateY={1}
+                  hitSlop={0}
                   accessibilityRole="button"
                   accessibilityLabel={`${movesIntroCallout} Tap to dismiss.`}
                   style={st.movesIntroCallout}
@@ -3007,7 +3161,7 @@ const AdventureRun: React.FC<Props> = ({
                   <Text style={[st.movesIntroCalloutText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>
                     {movesIntroCallout}
                   </Text>
-                </TouchableOpacity>
+                </TactilePressable>
               </View>
             )}
             {movesLowNudge && !movesIntroCallout && !ended && !snareWarningToast && !guardHintToast && (
@@ -3054,8 +3208,8 @@ const AdventureRun: React.FC<Props> = ({
                 <Text style={[st.coopMovesBannerText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>Out of Moves — Cheering teammates on!</Text>
               </View>
             )}
-            {coopSession && Boolean(run.caged) && !ended && (
-              <CoopCageOverlay visible={Boolean(run.caged)} allyName={coopSession.state.allyName} rescueProgress={coopSession.state.rescueProgress} rescueNeeded={coopSession.state.rescueNeeded} effects={effects} onCheer={handleCageCheer} />
+            {coopSession && (
+              <CoopCageOverlay visible={Boolean(run.caged) && !ended} allyName={coopSession.state.allyName} rescueProgress={coopSession.state.rescueProgress} rescueNeeded={coopSession.state.rescueNeeded} effects={effects} onCheer={handleCageCheer} />
             )}
           </View>
           {bottomCounterBarNode}
@@ -3124,48 +3278,25 @@ const AdventureRun: React.FC<Props> = ({
         />
       )}
 
-      {tip && !ended && (() => {
-        const hudBottom = insets.top + effectiveHudHeight;
-        const aboutHud = tip.anchor !== 'bottom';
-        const availBelowHud = stage.h > 0 ? stage.h - hudBottom - insets.bottom : 400;
-        const centerTip = isWide || (aboutHud && availBelowHud < 240);
-        const maxTipH = stage.h > 0 ? Math.max(180, stage.h - insets.top - insets.bottom - 24) : undefined;
-        return (
-          <>
-            <View style={[st.tipDim, isWide ? (aboutHud ? { top: 0, bottom: 0, left: hudPanelW, right: 0 } : { top: 0, bottom: 0, left: 0, width: hudPanelW }) : centerTip ? { top: 0, bottom: 0 } : aboutHud ? { top: hudBottom, bottom: 0 } : { top: 0, height: hudBottom }]} />
-            <View style={[st.tipWrap, centerTip ? { top: insets.top + 8, bottom: Math.max(insets.bottom, 8), left: isWide && aboutHud ? hudPanelW : insets.left, right: insets.right, justifyContent: 'center' } : aboutHud ? { top: hudBottom + 2 } : { bottom: Math.max(insets.bottom, 12) + 8 }]} pointerEvents="box-none">
-              {aboutHud && !centerTip && <View style={st.tipArrow} />}
-              <View style={[st.tipCard, maxTipH ? { maxHeight: maxTipH } : null]}>
-                <PaperTextureLayer tone="navy" opacity={0.68} />
-                <View pointerEvents="none" style={st.tipStitch} />
-                <View style={st.tipRule} />
-                <View style={st.tipBody}>
-                  <ScrollView style={st.tipScroll} contentContainerStyle={st.tipScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-                    <View style={st.tipHead}>
-                      <View style={st.tipIcon}><Icon name={tip.icon} size={22} color={INK} /></View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={st.tipEyebrow}>{tip.label ?? 'Tip'}</Text>
-                        <Text style={st.tipTitle}>{tip.title}</Text>
-                      </View>
-                    </View>
-                    <Text style={st.tipText}>{tip.text}</Text>
-                  </ScrollView>
-                  <TouchableOpacity testID="tip-ok" onPress={closeTipKey} style={st.tipBtn} activeOpacity={0.85}>
-                    <Text style={st.tipBtnText}>Got it</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </View>
-          </>
-        );
-      })()}
+      <TipOverlayModal
+        tip={tip}
+        visible={Boolean(tip) && !ended}
+        onClose={closeTipKey}
+        insets={insets}
+        effectiveHudHeight={effectiveHudHeight}
+        stageH={stage.h}
+        isWide={isWide}
+        hudPanelW={hudPanelW}
+      />
 
-      {defeatOverlay && (
+      {activeDefeatOverlay && (
         <DefeatOverlay
-          level={effectiveLevel} run={defeatOverlay.run} result={defeatOverlay.recorded.result}
+          visible={Boolean(defeatOverlay)}
+          level={effectiveLevel} run={activeDefeatOverlay.run} result={activeDefeatOverlay.recorded.result}
           retryLabel={isCoop ? (coopSession?.state.isHost === false ? 'WAITING FOR HOST…' : 'RETRY WITH PARTY') : undefined}
           retryDisabled={Boolean(isCoop && coopSession?.state.isHost === false)}
           onRetry={() => {
+            if (!defeatOverlay) return;
             if (isCoop) {
               if (coopSession?.state.isHost !== false) { const cur = defeatOverlay; setDefeatOverlay(null); onRestart(cur.run, recordingOf()); }
               return;
@@ -3173,15 +3304,16 @@ const AdventureRun: React.FC<Props> = ({
             handleInstantRetry();
           }}
           onRetryWithTailwind={() => {
+            if (!defeatOverlay) return;
             if (isCoop) {
               if (coopSession?.state.isHost !== false) { onToggleTailwind?.(true); const cur = defeatOverlay; setDefeatOverlay(null); onRestart(cur.run, recordingOf()); }
               return;
             }
             handleInstantRetry({ tailwindActive: true });
           }}
-          onFullBreakdown={() => { const cur = defeatOverlay; setDefeatOverlay(null); onShowDefeatBreakdown?.(cur.run, cur.recorded); }}
-          onCamp={tab => { setDefeatOverlay(null); onDefeatCamp?.(tab); }}
-          onMap={() => { setDefeatOverlay(null); onDefeatMap?.(); }}
+          onFullBreakdown={() => { if (!defeatOverlay) return; const cur = defeatOverlay; setDefeatOverlay(null); onShowDefeatBreakdown?.(cur.run, cur.recorded); }}
+          onCamp={tab => { if (!defeatOverlay) return; setDefeatOverlay(null); onDefeatCamp?.(tab); }}
+          onMap={() => { if (!defeatOverlay) return; setDefeatOverlay(null); onDefeatMap?.(); }}
           onToggleTailwind={onToggleTailwind}
         />
       )}
@@ -3214,10 +3346,10 @@ const AdventureRun: React.FC<Props> = ({
               {run.weapons.length > 0 && (
                 <View style={st.gearRow}>
                   {run.weapons.map((w, i) => (
-                    <TouchableOpacity key={i} style={st.gearChip} onPress={() => { setPaused(false); openWeaponInspect(w); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}>
+                    <TactilePressable key={i} style={st.gearChip} pressScale={0.96} translateY={1} hitSlop={0} onPress={() => { setPaused(false); openWeaponInspect(w); }} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}>
                       <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={20} />
                       <Text style={st.gearText} numberOfLines={1}>{w.name}{weaponLevelSuffix(run.weaponBuilds[w.id]?.level ?? 1)}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   ))}
                 </View>
               )}
@@ -3325,7 +3457,7 @@ const AdventureRun: React.FC<Props> = ({
         ),
       })}
 
-      {settingsOpen && <SettingsSheet visible onClose={() => setSettingsOpen(false)} showReset={false} effectsOn={onToggleEffects ? effects : undefined} onToggleEffects={onToggleEffects} />}
+      <SettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} showReset={false} effectsOn={onToggleEffects ? effects : undefined} onToggleEffects={onToggleEffects} />
 
       {renderModalShell({
         visible: !!inspect,
@@ -3498,7 +3630,8 @@ const st = StyleSheet.create({
   shadingOverrideText: { ...TABULAR_SM, flexShrink: 1, fontWeight: '900', color: '#4C1D95' },
   slotPowerHudChip: { ...CHIP_BASE, backgroundColor: '#FEF3C7', borderColor: '#B45309' },
   slotPowerHudText: { ...TABULAR_SM, flexShrink: 1, fontWeight: '900', color: '#78350F' },
-  frozen: { position: 'absolute', top: 10, alignSelf: 'center', zIndex: 60, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
+  frozenWrap: { position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', zIndex: 60 },
+  frozen: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DBEAFE', borderWidth: 2, borderColor: '#1D4ED8', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
   frozenText: { fontWeight: '900', fontSize: 12, color: '#1D4ED8', letterSpacing: 1, fontVariant: ['tabular-nums'] },
   challengeMet: { backgroundColor: '#D4F4EE' },
   challengeStar: { color: '#7D4D00', fontSize: 11, fontWeight: '900' },

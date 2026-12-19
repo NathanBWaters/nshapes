@@ -165,6 +165,10 @@ export const createSeededRng = (seed: number): (() => number) => createMulberry3
 
 const clamp = (v: number, min: number, max: number): number => (v < min ? min : v > max ? max : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const easeInQuad = (t: number): number => {
+  const c = clamp(t, 0, 1);
+  return c * c;
+};
 const easeOutCubic = (t: number): number => {
   const c = 1 - clamp(t, 0, 1);
   return 1 - c * c * c;
@@ -2439,7 +2443,7 @@ export class DopamineParticleEngine {
 
   private drawSpeedLines(ctx: CanvasRenderingContext2D, fx: LiveSpeedLines, width: number, height: number): void {
     const t = clamp(fx.ageMs / fx.ttlMs, 0, 1);
-    const alpha = t < 0.18 ? t / 0.18 : 1 - (t - 0.18) / 0.82;
+    const alpha = t < 0.18 ? easeOutCubic(t / 0.18) : 1 - easeInQuad((t - 0.18) / 0.82);
     if (alpha <= 0.01) return;
     const bx = fx.bounds ? fx.bounds.x : 0;
     const by = fx.bounds ? fx.bounds.y : 0;
@@ -2481,7 +2485,7 @@ export class DopamineParticleEngine {
   private drawPrismPulse(ctx: CanvasRenderingContext2D, fx: LivePrismPulse, width: number, height: number): void {
     const t = clamp(fx.ageMs / fx.ttlMs, 0, 1);
     const pop = easeOutExpo(Math.min(1, t / 0.25));
-    const alpha = t < 0.2 ? 1 : 1 - (t - 0.2) / 0.8;
+    const alpha = t < 0.2 ? 1 : 1 - easeInQuad((t - 0.2) / 0.8);
     if (alpha <= 0.01) return;
     const bx = fx.bounds ? fx.bounds.x : 8;
     const by = fx.bounds ? fx.bounds.y : 8;
@@ -2512,7 +2516,7 @@ export class DopamineParticleEngine {
   private drawTriadWeb(ctx: CanvasRenderingContext2D, web: LiveTriadWeb): void {
     const t = clamp(web.ageMs / web.ttlMs, 0, 1);
     const snap = easeOutExpo(Math.min(1, t / 0.22));
-    const fade = t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+    const fade = t < 0.55 ? 1 : 1 - easeInQuad((t - 0.55) / 0.45);
     if (fade <= 0.01 || web.points.length < 2) return;
 
     ctx.save();
@@ -2544,7 +2548,7 @@ export class DopamineParticleEngine {
     const t = clamp(tether.ageMs / tether.ttlMs, 0, 1);
     const headT = easeOutExpo(Math.min(1, t / 0.42));
     const fadeStart = tether.isBombFuse ? 0.78 : 0.55;
-    const fade = t < fadeStart ? 1 : 1 - (t - fadeStart) / (1 - fadeStart);
+    const fade = t < fadeStart ? 1 : 1 - easeInQuad((t - fadeStart) / (1 - fadeStart));
     if (fade <= 0.01) return;
 
     const { from, to } = tether;
@@ -2628,15 +2632,18 @@ export class DopamineParticleEngine {
         break;
       }
       case 'pulse': {
-        strokeShadowedSeg(ctx, from.x, from.y, lerp(from.x, to.x, headT), lerp(from.y, to.y, headT), tether.secondaryColor, 2.4, 3.4, 1.2, 1.8);
+        const loft = Math.abs(tether.bend) > 2 ? tether.bend * 0.45 : Math.min(18, dist * 0.1) * (tether.seed % 2 === 0 ? 1 : -1);
+        SCRATCH_PT_CTRL.x = (from.x + to.x) * 0.5 + nx * loft;
+        SCRATCH_PT_CTRL.y = (from.y + to.y) * 0.5 + ny * loft;
+        const cnt = sampleCurveInto(from, SCRATCH_PT_CTRL, to, headT, 10, SCRATCH_POLY_PTS);
+        strokeLayers(ctx, SCRATCH_POLY_PTS, cnt, [[tether.secondaryColor, 2.4]], 3.4, 1.2, 1.8);
         for (let k = 0; k < 3; k++) {
           const u = clamp(t * 1.45 - k * 0.22, 0, 1);
           if (u <= 0 || u >= 1) continue;
-          const px = lerp(from.x, to.x, u);
-          const py = lerp(from.y, to.y, u);
+          sampleQuadInto(from.x, from.y, SCRATCH_PT_CTRL.x, SCRATCH_PT_CTRL.y, to.x, to.y, u, SCRATCH_PT_A);
           const r = 4.5 + (1 - u) * 3.5;
-          fillDisc(ctx, px + 1.2, py + 1.8, r, PAPER_SHADOW_FILL);
-          fillDisc(ctx, px, py, r, k === 0 ? tether.coreColor : tether.primaryColor);
+          fillDisc(ctx, SCRATCH_PT_A.x + 1.2, SCRATCH_PT_A.y + 1.8, r, PAPER_SHADOW_FILL);
+          fillDisc(ctx, SCRATCH_PT_A.x, SCRATCH_PT_A.y, r, k === 0 ? tether.coreColor : tether.primaryColor);
         }
         break;
       }
@@ -2648,7 +2655,7 @@ export class DopamineParticleEngine {
   private drawSignature(ctx: CanvasRenderingContext2D, sig: LiveSignature, width: number, height: number): void {
     const t = clamp(sig.ageMs / sig.ttlMs, 0, 1);
     if (t >= 1 || sig.slotRects.length === 0) return;
-    const fade = t < 0.74 ? 1 : 1 - (t - 0.74) / 0.26;
+    const fade = t < 0.74 ? 1 : 1 - easeInQuad((t - 0.74) / 0.26);
     const pop = easeOutExpo(Math.min(1, t / 0.26));
     const tailShrink = t > 0.65 ? 1 - (t - 0.65) * 0.35 : 1;
     const clipTopY = this.boardTopY !== null ? Math.max(0, this.boardTopY - 6) : 0;

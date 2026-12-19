@@ -26,7 +26,7 @@ import { useColorblind } from '@/utils/cardColors';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { triggerEvolutionHaptic } from '@/utils/haptics';
-import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
+import { ACCESSIBLE, EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, STAGGER, exitMs, stayDelay, stayTiming } from '@/utils/motion';
 import { registerInfiniteAnimation } from '@/utils/perfWatchdog';
 import { evolutionConditionShort } from '../data/evolutions';
 import type { WeaponEvolutionDef } from '../types';
@@ -59,7 +59,7 @@ const SpeedLine: React.FC<{ span: number; top: `${number}%`; width: number; heig
     if (!appActive || reducedMotion) { cancelAnimation(x); return; }
     const unreg = registerInfiniteAnimation('EvolutionCutIn.speedLine');
     x.value = 0;
-    x.value = withDelay(fxMs(delay), withRepeat(withTiming(1, { duration: fxMs(ms), easing: EASE.linear }), -1));
+    x.value = withDelay(fxMs(delay), withRepeat(withTiming(1, { duration: fxMs(ms), easing: EASE.enter }), -1));
     return () => { unreg(); cancelAnimation(x); };
   }, [appActive, reducedMotion, x, ms, delay]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: span - (span + width) * x.value }] }));
@@ -68,14 +68,14 @@ const SpeedLine: React.FC<{ span: number; top: `${number}%`; width: number; heig
   );
 };
 
-const CutInBurstBackdrop: React.FC = () => (
-  <View pointerEvents="none" style={st.emblemBurst}>
+const CutInBurstBackdrop: React.FC<{ animStyle?: object }> = ({ animStyle }) => (
+  <Animated.View pointerEvents="none" style={[st.emblemBurst, animStyle]}>
     <Svg width={104} height={104} viewBox="0 0 104 104">
       <Polygon points="52,3 61,27 85,14 75,38 101,44 79,57 96,79 70,74 73,99 52,82 31,99 34,74 8,79 25,57 3,44 29,38 19,14 43,27" fill={PAPER.stickerWhite} opacity={0.92} />
       <Polygon points="52,9 60,30 81,20 71,41 94,46 74,57 88,75 66,70 68,91 52,77 36,91 38,70 16,75 30,57 10,46 33,41 23,20 44,30" fill="#E86B24" />
       <Polygon points="52,20 58,36 74,31 66,46 82,52 66,59 73,74 58,68 52,84 46,68 31,74 38,59 22,52 38,46 30,31 46,36" fill="#F6C844" />
     </Svg>
-  </View>
+  </Animated.View>
 );
 
 export interface EvolutionCutInEntry { evolution: WeaponEvolutionDef; weapon?: Weapon; durationSec?: number; ascensionTier?: number }
@@ -103,7 +103,7 @@ const AwakeningCardView: React.FC<{
     <Animated.View pointerEvents={exiting ? 'none' : undefined} testID={exiting ? 'evolution-cutin-exiting' : 'evolution-banner'} style={[st.row, exiting && st.exitingRow, cardStyle]}>
       <View style={st.head}>
         <View style={st.emblemCluster}>
-          {!exiting && <CutInBurstBackdrop />}
+          {!exiting && <CutInBurstBackdrop animStyle={medalStyle} />}
           {weapon && (
             <Animated.View style={[st.emblemBadge, st.weaponSlamBadge, weaponStyle]} testID={exiting ? undefined : 'evolution-cutin-weapon'}>
               <WeaponAvatar weapon={weapon} size={46} interactive={false} />
@@ -156,7 +156,13 @@ const AwakeningCard: React.FC<{
 
   useEffect(() => {
     if (reducedMotion) {
-      cardP.value = 1; weaponScale.value = 1; weaponOp.value = 1; medalScale.value = 1; medalOp.value = 1; headP.value = 1; bodyP.value = 1;
+      weaponScale.value = 1; weaponOp.value = 1; medalScale.value = 1; medalOp.value = 1; headP.value = 1; bodyP.value = 1;
+      if (queuePos > 0) {
+        cardP.value = 0;
+        cardP.value = stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui });
+        return () => cancelAnimation(cardP);
+      }
+      cardP.value = 1;
       return;
     }
     cardP.value = queuePos > 0 ? (cardP.value = 0, withDelay(fxMs(24), withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enter }))) : 1;
@@ -179,11 +185,17 @@ const AwakeningCard: React.FC<{
     const unreg = registerInfiniteAnimation('EvolutionCutIn.medalGlow');
     const settleDelay = (queuePos === 0 ? BAND_OPEN_DELAY_MS + OVERLAP.uiContentMs : 24) + MS.quick + 120;
     medalGlow.value = 1;
-    medalGlow.value = withDelay(fxMs(settleDelay), withRepeat(withTiming(1.05, { duration: MS.hero, easing: EASE.drift }), -1, true));
+    medalGlow.value = withDelay(
+      fxMs(settleDelay),
+      withRepeat(withTiming(1 + IDLE_LOOP.uiAmbientScaleMax, { duration: fxMs(MS.hero), easing: EASE.drift }), -1, true),
+    );
     return () => { unreg(); cancelAnimation(medalGlow); };
   }, [appActive, reducedMotion, entry.evolution.id, queuePos, medalGlow]);
 
-  const cardStyle = useAnimatedStyle(() => ({ opacity: cardP.value, transform: [{ translateY: (1 - cardP.value) * 14 }, { scale: 0.96 + 0.04 * cardP.value }] }));
+  const cardStyle = useAnimatedStyle(() => ({
+    opacity: cardP.value,
+    transform: reducedMotion ? [] : [{ translateY: (1 - cardP.value) * 14 }, { scale: 0.96 + 0.04 * cardP.value }],
+  }));
   const weaponStyle = useAnimatedStyle(() => ({ opacity: weaponOp.value * (1 - contentOut.value), transform: [{ scale: weaponScale.value }] }));
   const medalStyle = useAnimatedStyle(() => ({ opacity: medalOp.value * (1 - contentOut.value), transform: [{ scale: medalScale.value * medalGlow.value }] }));
   const headStyle = useAnimatedStyle(() => ({ opacity: headP.value * (1 - contentOut.value), transform: [{ translateX: reducedMotion ? 0 : (1 - headP.value) * -26 }] }));
@@ -197,11 +209,14 @@ const AwakeningCard: React.FC<{
   );
 };
 
-const ExitingAwakeningCard: React.FC<{ entry: EvolutionCutInEntry; weapon?: Weapon; durationSec: number; colorblind: boolean }> = ({
-  entry, weapon, durationSec, colorblind,
+const ExitingAwakeningCard: React.FC<{ entry: EvolutionCutInEntry; weapon?: Weapon; durationSec: number; colorblind: boolean; reducedMotion?: boolean }> = ({
+  entry, weapon, durationSec, colorblind, reducedMotion = false,
 }) => {
-  const p = useProgress(SWAP_OUT_MS, 0, EASE.exitSoft);
-  const animStyle = useAnimatedStyle(() => ({ opacity: 1 - p.value, transform: [{ translateY: -16 * p.value }, { scale: 1 - 0.06 * p.value }] }));
+  const p = useProgress(reducedMotion ? exitMs(ACCESSIBLE.fadeMs) : SWAP_OUT_MS, 0, EASE.exitSoft, reducedMotion);
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: 1 - p.value,
+    transform: reducedMotion ? [] : [{ translateY: -16 * p.value }, { scale: 1 - 0.06 * p.value }],
+  }));
   return <AwakeningCardView entry={entry} weapon={weapon} durationSec={durationSec} colorblind={colorblind} exiting cardStyle={animStyle} />;
 };
 
@@ -239,7 +254,7 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
     if (evolutions.length === 0) { finishClose(); return; }
     if (reducedMotion) {
       slash.value = 1; open.value = 1;
-      reducedIn.value = withTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui, ...STAYS });
+      reducedIn.value = stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui });
       return () => cancelAnimation(reducedIn);
     }
     reducedIn.value = 1;
@@ -263,11 +278,11 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
   }, [currentEvoId, reducedMotion]);
 
   useEffect(() => {
-    if (reducedMotion) { cancelAnimation(prompt); prompt.value = withTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui, ...STAYS }); return () => cancelAnimation(prompt); }
+    if (reducedMotion) { cancelAnimation(prompt); prompt.value = stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui }); return () => cancelAnimation(prompt); }
     if (!appActive) { cancelAnimation(prompt); prompt.value = 0.75; return; }
     const unreg = registerInfiniteAnimation('EvolutionCutIn.prompt');
     prompt.value = 0;
-    prompt.value = withDelay(fxMs(PROMPT_REVEAL_MS), withSequence(withTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui }), withRepeat(withTiming(0.42, { duration: 640, easing: EASE.drift }), -1, true)));
+    prompt.value = withDelay(fxMs(PROMPT_REVEAL_MS), withSequence(withTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui }), withRepeat(withTiming(0.42, { duration: fxMs(MS.hero), easing: EASE.drift }), -1, true)));
     return () => { unreg(); cancelAnimation(prompt); };
   }, [appActive, reducedMotion, prompt]);
 
@@ -275,10 +290,13 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
     if (closing.current || Date.now() - born.current < fxMs(EVOLUTION_CUTIN_GUARD_MS)) return;
     if (clampedIdx < evolutions.length - 1) {
       born.current = Date.now();
-      if (!reducedMotion && current) {
+      if (current) {
         if (swapTimer.current) clearTimeout(swapTimer.current);
         setExitingSwap({ key: clampedIdx, entry: current, weapon: currentWeapon, durationSec: currentDurationSec });
-        swapTimer.current = setTimeout(() => { swapTimer.current = null; setExitingSwap(null); }, fxMs(SWAP_OUT_MS) + 20);
+        swapTimer.current = setTimeout(
+          () => { swapTimer.current = null; setExitingSwap(null); },
+          fxMs(reducedMotion ? exitMs(ACCESSIBLE.fadeMs) : SWAP_OUT_MS) + 20,
+        );
       }
       setActiveIdx(i => Math.min(evolutions.length - 1, i + 1));
       return;
@@ -288,12 +306,12 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
     const closeDuration = fxMs(CLOSE_MS);
     const onDoneAnim = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishClose)(); };
     if (reducedMotion) {
-      contentOut.value = withTiming(1, { duration: closeDuration, easing: EASE.exitSoft, ...STAYS });
-      out.value = withTiming(1, { duration: closeDuration, easing: EASE.exitSoft, ...STAYS }, onDoneAnim);
+      contentOut.value = stayTiming(1, { duration: closeDuration, easing: EASE.exitSoft });
+      out.value = stayTiming(1, { duration: closeDuration, easing: EASE.exitSoft }, onDoneAnim);
     } else {
       const bandDelayMs = fxMs(BAND_CLOSE_LAG_MS);
-      contentOut.value = withTiming(1, { duration: fxMs(OVERLAP.exitContentLeadMs + 16), easing: EASE.exitSoft, ...STAYS });
-      out.value = withDelay(bandDelayMs, withTiming(1, { duration: Math.max(16, closeDuration - bandDelayMs), easing: EASE.exitSoft, ...STAYS }, onDoneAnim), STAYS.reduceMotion);
+      contentOut.value = stayTiming(1, { duration: fxMs(OVERLAP.exitContentLeadMs + 16), easing: EASE.exitSoft });
+      out.value = stayDelay(bandDelayMs, stayTiming(1, { duration: Math.max(16, closeDuration - bandDelayMs), easing: EASE.exitSoft }, onDoneAnim));
     }
     fallbackTimer.current = setTimeout(finishClose, closeDuration + 4);
   }, [clampedIdx, evolutions.length, current, currentWeapon, currentDurationSec, open, contentOut, out, reducedMotion, finishClose]);
@@ -305,9 +323,12 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
   const span = Math.ceil(Math.hypot(size.w, size.h) * 1.1), contentWidth = Math.max(0, Math.min(size.w - 28, 480));
   const dimStyle = useAnimatedStyle(() => ({ opacity: 0.66 * Math.min(1, slash.value * 2) * reducedIn.value * (1 - out.value) }));
   const slashStyle = useAnimatedStyle(() => ({ opacity: reducedMotion ? 0 : 1 - open.value, transform: [{ scaleX: slash.value }] }));
-  const bandStyle = useAnimatedStyle(() => ({
-    opacity: (open.value > 0 ? 1 : 0) * reducedIn.value * (reducedMotion ? 1 - out.value : 1),
+  const bandBgStyle = useAnimatedStyle(() => ({
+    opacity: (open.value > 0 ? 1 : 0) * reducedIn.value * (1 - out.value),
     transform: [{ scaleY: reducedMotion ? 1 : Math.max(0.001, open.value * (1 - out.value)) }],
+  }));
+  const bandContentStyle = useAnimatedStyle(() => ({
+    opacity: (reducedMotion ? 1 : Math.max(0, Math.min(1, (open.value - 0.2) * 2.5))) * reducedIn.value * (1 - out.value),
   }));
   const promptStyle = useAnimatedStyle(() => ({ opacity: prompt.value * (1 - contentOut.value) }));
 
@@ -317,16 +338,18 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
     <Pressable style={st.root} onPress={handleTap} accessibilityRole="button" accessibilityLabel={`Evolution awakened: ${current.evolution.name}. ${hasMore ? 'Tap for next evolution.' : 'Tap to continue.'}`} testID="evolution-cutin">
       <Animated.View style={[StyleSheet.absoluteFill, st.dim, dimStyle]} />
       <View style={[st.slanted, { width: span, height: span, left: (size.w - span) / 2, top: (size.h - span) / 2 }]} pointerEvents="none">
-        <Animated.View style={[st.band, bandStyle]}>
-          <PaperTextureLayer tone="navy" />
-          <View pointerEvents="none" style={[st.bandInnerTrim, { top: 3 }]} />
-          <View pointerEvents="none" style={[st.bandInnerTrim, { bottom: 3 }]} />
-          {SPEED_LINES.map(([top, width, height, tone, ms, delay], i) => <SpeedLine key={i} span={span} top={top} width={width} height={height} tone={tone} ms={ms} delay={delay} />)}
-          <View style={{ width: contentWidth, position: 'relative' }}>
-            {exitingSwap && <ExitingAwakeningCard key={`exit-${exitingSwap.key}`} entry={exitingSwap.entry} weapon={exitingSwap.weapon} durationSec={exitingSwap.durationSec} colorblind={colorblind} />}
+        <View style={st.bandShell}>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.bandBg, bandBgStyle]}>
+            <PaperTextureLayer tone="navy" />
+            <View pointerEvents="none" style={[st.bandInnerTrim, { top: 3 }]} />
+            <View pointerEvents="none" style={[st.bandInnerTrim, { bottom: 3 }]} />
+            {SPEED_LINES.map(([top, width, height, tone, ms, delay], i) => <SpeedLine key={i} span={span} top={top} width={width} height={height} tone={tone} ms={ms} delay={delay} />)}
+          </Animated.View>
+          <Animated.View style={[{ width: contentWidth, position: 'relative' }, bandContentStyle]}>
+            {exitingSwap && <ExitingAwakeningCard key={`exit-${exitingSwap.key}`} entry={exitingSwap.entry} weapon={exitingSwap.weapon} durationSec={exitingSwap.durationSec} colorblind={colorblind} reducedMotion={reducedMotion} />}
             <AwakeningCard key={current.evolution.id} entry={current} weapon={currentWeapon} durationSec={currentDurationSec} queuePos={clampedIdx} queueTotal={evolutions.length} appActive={appActive} reducedMotion={reducedMotion} colorblind={colorblind} contentOut={contentOut} hint={clampedIdx === 0 ? hint : undefined} />
-          </View>
-        </Animated.View>
+          </Animated.View>
+        </View>
         <Animated.View style={[st.slash, slashStyle]} />
       </View>
       <ChiaroscuroFlash trigger={clampedIdx + 1} delayMs={90} stageW={size.w} testID="evolution-cutin-flash" />
@@ -342,7 +365,8 @@ const st = StyleSheet.create({
   dim: { backgroundColor: '#1E1510' },
   slanted: { position: 'absolute', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${SLANT_DEG}deg` }] },
   slash: { position: 'absolute', left: 0, right: 0, height: 7, backgroundColor: PAPER.stickerWhite, borderTopWidth: 2, borderBottomWidth: 2, borderColor: PAPER.gold, transformOrigin: 'left center' },
-  band: { alignSelf: 'stretch', alignItems: 'center', backgroundColor: PAPER.navy, borderTopWidth: 5, borderBottomWidth: 5, borderColor: PAPER.gold, paddingVertical: 18, overflow: 'hidden', ...PAPER_SHADOW.lg },
+  bandShell: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 18, position: 'relative' },
+  bandBg: { backgroundColor: PAPER.navy, borderTopWidth: 5, borderBottomWidth: 5, borderColor: PAPER.gold, overflow: 'hidden', ...PAPER_SHADOW.lg },
   bandInnerTrim: { position: 'absolute', left: 0, right: 0, height: 1.5, backgroundColor: 'rgba(251, 248, 241, 0.35)' },
   speed: { position: 'absolute', left: 0, borderRadius: 2 },
   row: { gap: 12 },

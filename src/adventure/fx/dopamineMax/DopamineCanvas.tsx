@@ -21,7 +21,8 @@ import Animated, {
 import { Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
-import { EASE } from '@/utils/motion';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { ACCESSIBLE, EASE, MS, stayDelay, stayTiming } from '@/utils/motion';
 import { effectiveCanvasSlow, fxClock, fxMs, subscribeFxClock } from '../clock';
 import {
   createSeededRng,
@@ -173,8 +174,12 @@ const NativePaperChip: React.FC<{
       };
     }
     const t = age / ttl;
-    const enter = t < 0.1 ? 0.55 + (t / 0.1) * 0.55 : 1;
-    const exit = t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
+    const enterRaw = t < 0.12 ? t / 0.12 : 1;
+    const enterInv = 1 - enterRaw;
+    const enter = 0.52 + 0.48 * (1 - enterInv * enterInv * enterInv);
+    const exitRaw = t < 0.65 ? 1 : 1 - (t - 0.65) / 0.35;
+    const exitClamped = exitRaw > 0 ? exitRaw : 0;
+    const exit = exitClamped * exitClamped;
     const r = arr[base + 8] * enter * (0.45 + 0.55 * exit);
     const scale = r * 0.1;
     const aspectX = arr[base + 14] || 1;
@@ -182,7 +187,7 @@ const NativePaperChip: React.FC<{
     const rotOffset = arr[base + 16] || 0;
     const flipY = 0.26 + 0.74 * Math.abs(Math.cos(arr[base + 11]));
     return {
-      opacity: exit > 0 ? exit : 0,
+      opacity: exit,
       transform: [
         { translateX: arr[base + 2] - 10 },
         { translateY: arr[base + 3] - 10 },
@@ -204,18 +209,28 @@ NativePaperChip.displayName = 'NativePaperChip';
 
 const NativeEnemyImpactLayer: React.FC<{ target: Point; delayMs: number }> = React.memo(
   ({ target, delayMs }) => {
+    const reduced = useReducedMotion();
     const impactProgress = useSharedValue(0);
     useEffect(() => {
-      const dur = fxMs(Math.min(ENEMY_IMPACT_MAX_TTL_MS, 220));
-      const timing = withTiming(1, { duration: dur, easing: EASE.enter });
-      impactProgress.value = delayMs > 0 ? withDelay(fxMs(delayMs), timing) : timing;
+      const dur = fxMs(reduced ? ACCESSIBLE.fadeMs * 2 : Math.min(ENEMY_IMPACT_MAX_TTL_MS, MS.screen));
+      const timing = reduced
+        ? stayTiming(1, { duration: dur, easing: EASE.ui })
+        : withTiming(1, { duration: dur, easing: EASE.enter });
+      impactProgress.value = delayMs > 0
+        ? (reduced ? stayDelay(fxMs(delayMs), timing) : withDelay(fxMs(delayMs), timing))
+        : timing;
       return () => cancelAnimation(impactProgress);
-    }, [delayMs, impactProgress]);
+    }, [delayMs, reduced, impactProgress]);
 
     const impactStyle = useAnimatedStyle(() => {
       const t = impactProgress.value;
+      if (reduced) {
+        const fade = t <= 0 || t >= 1 ? 0 : t < 0.25 ? t / 0.25 : t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
+        return { opacity: fade * 0.85, transform: [{ scale: 0.95 }] };
+      }
+      const tail = t < 0.55 ? 0 : (t - 0.55) / 0.45;
       return {
-        opacity: t <= 0 || t >= 1 ? 0 : t < 0.62 ? 1 : (1 - t) / 0.38,
+        opacity: t <= 0 || t >= 1 ? 0 : 1 - tail * tail,
         transform: [{ scale: 0.65 + t * 0.45 }],
       };
     });
@@ -538,14 +553,14 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
       out.push({
         id: b.id,
         target: {
-          x: Math.min(width - 24, b.homingTargetPoint.x + 74),
-          y: Math.max(24, b.homingTargetPoint.y - 14),
+          x: Math.max(IMPACT_BOX_HALF, Math.min(width - IMPACT_BOX_HALF, b.homingTargetPoint.x)),
+          y: Math.max(IMPACT_BOX_HALF, Math.min(height - IMPACT_BOX_HALF, b.homingTargetPoint.y)),
         },
         delayMs: totalDelayMs + HOMING_FLIGHT_MIN_MS,
       });
     }
     return out;
-  }, [bursts, width]);
+  }, [bursts, width, height]);
 
   if (!canRun) return null;
 

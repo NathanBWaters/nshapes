@@ -7,10 +7,11 @@ import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'rea
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { FINISHER_SLOWMO_DEFAULT_HOLD_MS, FinisherSlowMoEaseMsStorage, resolveDefeatBulletTimeMs, useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
-import { EASE, MS, STAYS, exitMs, viewportShakeScale } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, OVERLAP, exitMs, stayDelay, staySequence, stayTiming, viewportShakeScale } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors, AnchorName } from '../fx';
 import { fxMs, setBulletTime } from '../fx/clock';
@@ -71,8 +72,9 @@ interface Props {
 const DefeatFreezeOverlay: React.FC<Props> = ({
   active, fatal, anchors, stageSize, enabled, reduced = false, timeLeft, durationMs: durationOverrideMs, bulletTime = false, onComplete,
 }) => {
+  const sysReduced = useReducedMotion();
   const configuredWinHoldMs = useFinisherSlowMoHoldMs();
-  const isQuiet = !enabled || reduced;
+  const isQuiet = !enabled || reduced || sysReduced;
   const isTarantinoLoss = bulletTime && !isQuiet;
   const durationMs = isQuiet
     ? DEFEAT_FREEZE_REDUCED_MS
@@ -91,6 +93,9 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   const slashOp = useSharedValue(0);
   const ringScale = useSharedValue(isQuiet ? 1 : 1.35);
   const ringOp = useSharedValue(0);
+  const tagOp = useSharedValue(0);
+  const tagY = useSharedValue(isQuiet ? 0 : 8);
+  const skipHintOp = useSharedValue(0);
 
   const fatalAnchor = fatal?.anchor;
   const fatalTag = fatal?.tag;
@@ -118,58 +123,79 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
       completedRef.current = false;
       setCanSkip(false);
       setShowSkipHint(false);
-      cancelAll(backdropOp, barIn, slashScale, slashOp, ringScale, ringOp);
-      backdropOp.value = 0; barIn.value = 0; slashOp.value = 0; slashScale.value = 0; ringOp.value = 0;
+      cancelAll(backdropOp, barIn, slashScale, slashOp, ringScale, ringOp, tagOp, tagY, skipHintOp);
+      backdropOp.value = 0; barIn.value = 0; slashOp.value = 0; slashScale.value = 0; ringOp.value = 0; tagOp.value = 0; skipHintOp.value = 0;
       ringScale.value = isQuiet ? 1 : 1.35;
+      tagY.value = isQuiet ? 0 : 8;
       return;
     }
 
     completedRef.current = false;
     setCanSkip(false);
     setShowSkipHint(false);
+    skipHintOp.value = 0;
     if (isTarantinoLoss) setBulletTime(true, FinisherSlowMoEaseMsStorage.get());
 
+    const totalMs = fxMs(durationMs);
+    const stayHoldFade = (inMs: number, outMs: number, delayStartMs = 0) => {
+      const enterDur = fxMs(inMs);
+      const exitDur = fxMs(outMs);
+      const holdDur = Math.max(24, totalMs - fxMs(delayStartMs) - enterDur - exitDur);
+      const seq = staySequence(
+        stayTiming(1, { duration: enterDur, easing: EASE.ui }),
+        stayDelay(holdDur, stayTiming(0, { duration: exitDur, easing: EASE.exitSoft })),
+      );
+      return delayStartMs > 0 ? stayDelay(fxMs(delayStartMs), seq) : seq;
+    };
+
     if (isQuiet) {
-      backdropOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS });
-      ringOp.value = withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS });
-      ringScale.value = 1; barIn.value = 0; slashOp.value = 0;
+      const qOut = Math.min(exitMs(ACCESSIBLE.fadeMs), Math.round(DEFEAT_FREEZE_REDUCED_MS * 0.35));
+      backdropOp.value = stayHoldFade(64, qOut);
+      ringOp.value = stayHoldFade(48, qOut);
+      tagOp.value = stayHoldFade(48, qOut);
+      ringScale.value = 1; tagY.value = 0; barIn.value = 0; slashOp.value = 0;
     } else {
       ringScale.value = 1.35;
-      ringScale.value = withTiming(1, { duration: fxMs(120), easing: EASE.enterSoft });
+      ringScale.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enterSoft });
+      tagY.value = 8;
+      tagY.value = withDelay(fxMs(OVERLAP.primaryMs), withTiming(0, { duration: fxMs(MS.feedback), easing: EASE.enterSoft }));
       if (isTarantinoLoss) {
-        const holdMs = fxMs(durationMs);
-        const fadeOutMs = fxMs(exitMs(MS.quick));
-        const holdFade = (inMs: number, easing: typeof EASE.ui, stays?: typeof STAYS) =>
-          withSequence(
-            withTiming(1, { duration: fxMs(inMs), easing, ...(stays ?? {}) }),
-            withDelay(Math.max(80, holdMs - fxMs(inMs) - fadeOutMs), withTiming(0, { duration: fadeOutMs, easing: EASE.exitSoft })),
-          );
-        backdropOp.value = holdFade(64, EASE.ui, STAYS);
-        ringOp.value = holdFade(48, EASE.ui, STAYS);
-        barIn.value = holdFade(MS.move, EASE.enterSoft);
+        const outMs = exitMs(MS.quick);
+        backdropOp.value = stayHoldFade(64, outMs);
+        ringOp.value = stayHoldFade(48, outMs);
+        tagOp.value = stayHoldFade(64, outMs, OVERLAP.primaryMs);
+        barIn.value = withSequence(
+          withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
+          withDelay(Math.max(80, totalMs - fxMs(MS.move) - fxMs(outMs)), withTiming(0, { duration: fxMs(outMs), easing: EASE.exitSoft })),
+        );
         slashScale.value = 0.08;
         slashScale.value = withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter });
         slashOp.value = withSequence(
           withTiming(1, { duration: fxMs(44), easing: EASE.ui }),
-          withDelay(fxMs(240), withTiming(0, { duration: fxMs(280), easing: EASE.exitSoft })),
+          withDelay(fxMs(200), withTiming(0, { duration: fxMs(exitMs(MS.feedback)), easing: EASE.exitSoft })),
         );
         timersRef.current.push(
           setTimeout(() => setCanSkip(true), fxMs(SLOWMO_SKIP_GUARD_MS)),
-          setTimeout(() => setShowSkipHint(true), fxMs(SLOWMO_SKIP_HINT_MS)),
+          setTimeout(() => {
+            setShowSkipHint(true);
+            skipHintOp.value = stayTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui });
+          }, fxMs(SLOWMO_SKIP_HINT_MS)),
         );
       } else {
-        backdropOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui, ...STAYS });
-        ringOp.value = withTiming(1, { duration: fxMs(48), easing: EASE.ui, ...STAYS });
+        const stdOut = exitMs(MS.feedback);
+        backdropOp.value = stayHoldFade(64, stdOut);
+        ringOp.value = stayHoldFade(48, stdOut);
+        tagOp.value = stayHoldFade(64, stdOut, OVERLAP.primaryMs);
       }
     }
 
-    timersRef.current.push(setTimeout(finishNow, fxMs(durationMs)));
+    timersRef.current.push(setTimeout(finishNow, totalMs));
     return () => {
       clearTimers();
       if (isTarantinoLoss) setBulletTime(false);
-      cancelAll(backdropOp, barIn, slashScale, slashOp, ringScale, ringOp);
+      cancelAll(backdropOp, barIn, slashScale, slashOp, ringScale, ringOp, tagOp, tagY, skipHintOp);
     };
-  }, [active, fatalAnchor, fatalTag, fatalIcon, isQuiet, isTarantinoLoss, durationMs, backdropOp, barIn, slashScale, slashOp, ringScale, ringOp, clearTimers, finishNow]);
+  }, [active, fatalAnchor, fatalTag, fatalIcon, isQuiet, isTarantinoLoss, durationMs, backdropOp, barIn, slashScale, slashOp, ringScale, ringOp, tagOp, tagY, skipHintOp, clearTimers, finishNow]);
 
   useKeyboardNav({
     enabled: Boolean(active && isTarantinoLoss && canSkip),
@@ -179,10 +205,12 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   });
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOp.value }));
-  const topBarStyle = useAnimatedStyle(() => ({ opacity: barIn.value > 0.01 ? 1 : 0, transform: [{ translateY: -(1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }] }));
-  const botBarStyle = useAnimatedStyle(() => ({ opacity: barIn.value > 0.01 ? 1 : 0, transform: [{ translateY: (1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }] }));
+  const topBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: -(1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }] }));
+  const botBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: (1 - barIn.value) * (DEFEAT_LETTERBOX_H + 4) }] }));
   const slashStyle = useAnimatedStyle(() => ({ opacity: slashOp.value, transform: [{ rotate: '16deg' }, { scaleX: slashScale.value }] }));
   const ringStyle = useAnimatedStyle(() => ({ opacity: ringOp.value, transform: [{ scale: ringScale.value }] }));
+  const tagStyle = useAnimatedStyle(() => ({ opacity: tagOp.value, transform: [{ translateY: tagY.value }] }));
+  const skipHintStyle = useAnimatedStyle(() => ({ opacity: skipHintOp.value }));
 
   if (!active || !fatal) return null;
 
@@ -232,7 +260,7 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
         <View style={[st.ringInner, { borderRadius: ringSize / 2 }]} />
       </Animated.View>
 
-      <Animated.View testID="defeat-freeze-tag" style={[st.tagWrap, { top: tagTop }, ringStyle]}>
+      <Animated.View testID="defeat-freeze-tag" style={[st.tagWrap, { top: tagTop }, tagStyle]}>
         <View style={st.tagPill}>
           <Icon name={fatal.icon} size={14} color={COLORS.canvasWhite} noShadow />
           <Text style={st.tagText} numberOfLines={1}>{fatal.tag}</Text>
@@ -245,9 +273,9 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
       </Animated.View>
 
       {skippable && showSkipHint && (
-        <View testID="defeat-freeze-skip-hint" pointerEvents="none" style={st.skipHint}>
+        <Animated.View testID="defeat-freeze-skip-hint" pointerEvents="none" style={[st.skipHint, skipHintStyle]}>
           <Text style={st.skipHintText}>Tap to continue</Text>
-        </View>
+        </Animated.View>
       )}
     </Pressable>
   );

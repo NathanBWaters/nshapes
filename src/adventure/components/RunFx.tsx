@@ -2,10 +2,10 @@
  * Fight HUD FX pieces: chiaroscuro MEGA flash, GPU evolution countdown rings,
  * and non-blocking evolution banner.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 import { Circle, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
@@ -16,7 +16,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { ACCESSIBLE, EASE, MS, STAYS, exitMs } from '@/utils/motion';
+import { ACCESSIBLE, EASE, MS, exitMs, stayDelay, staySequence, stayTiming } from '@/utils/motion';
 import { getWeaponEvolution } from '../data/evolutions';
 import {
   ChiaroscuroFlash, CHIAROSCURO_FLASH_MS, chiaroscuroDistanceScale, type ChiaroscuroFlashProps,
@@ -81,10 +81,9 @@ export const EvolutionBanner = React.memo(function EvolutionBanner({
     const exitDuration = fxMs(EVOLUTION_BANNER_TIMING.exitMs);
 
     o.value = 0;
-    o.value = withSequence(
-      STAYS.reduceMotion,
-      withTiming<number>(1, { duration: enterDuration, easing: EASE.enter, ...STAYS }),
-      withDelay(holdDuration, withTiming<number>(0, { duration: exitDuration, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion)
+    o.value = staySequence(
+      stayTiming(1, { duration: enterDuration, easing: EASE.ui }),
+      stayDelay(holdDuration, stayTiming(0, { duration: exitDuration, easing: EASE.exitSoft })),
     );
     if (reducedMotion) { y.value = 0; s.value = 1; }
     else {
@@ -135,16 +134,22 @@ export const EvolutionBanner = React.memo(function EvolutionBanner({
   );
 });
 
+const RING_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
 export const EvolutionRing = React.memo(function EvolutionRing({
   icon, name, remainingMs, durationMs, permanent = false, ascensionTier = 1,
-  overchargeProgress = 0, overchargeTarget = 1, compact = false, active = true, effects = true,
+  overchargeProgress = 0, overchargeTarget = 1, compact = false, active = true, effects = true, visible = true,
 }: {
   icon: IconName; name: string; remainingMs: number; durationMs: number;
   permanent?: boolean; ascensionTier?: number; overchargeProgress?: number; overchargeTarget?: number;
-  compact?: boolean; active?: boolean; effects?: boolean;
+  compact?: boolean; active?: boolean; effects?: boolean; visible?: boolean;
 }) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const [rendered, setRendered] = useState(visible);
+  const renderedRef = useRef(visible);
+  const exitSeqRef = useRef(0);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const size = compact ? 26 : 34;
   const half = size / 2;
   const strokeW = compact ? 3 : 4;
@@ -162,13 +167,13 @@ export const EvolutionRing = React.memo(function EvolutionRing({
   remainingMsRef.current = remainingMs;
   const fracRef = useRef(frac);
   fracRef.current = frac;
-  const glideActive = !permanent && active && appActive && effects && !reducedMotion && durationMs > 0 && remainingMs > 0;
-  // Single-flight GPU drain over remainingMs (zero 250ms restart churn)
+  const glideActive = visible && !permanent && active && appActive && effects && !reducedMotion && durationMs > 0 && remainingMs > 0;
+  // Single-flight GPU drain over fxMs(remainingMs) (zero 250ms restart churn)
   useEffect(() => {
     cancelAnimation(fracSv);
     fracSv.value = fracRef.current;
     if (!glideActive || remainingMsRef.current <= 0) return;
-    fracSv.value = withTiming(0, { duration: remainingMsRef.current, easing: EASE.linear });
+    fracSv.value = withTiming(0, { duration: fxMs(remainingMsRef.current), easing: EASE.linear });
     return () => cancelAnimation(fracSv);
   }, [permanent, durationMs, glideActive, fracSv]);
   // Drift-only sync (handles pause snaps or time extensions)
@@ -177,23 +182,64 @@ export const EvolutionRing = React.memo(function EvolutionRing({
     if (Math.abs(fracSv.value - frac) > 0.14) {
       cancelAnimation(fracSv);
       fracSv.value = frac;
-      if (remainingMs > 0) fracSv.value = withTiming(0, { duration: remainingMs, easing: EASE.linear });
+      if (remainingMs > 0) fracSv.value = withTiming(0, { duration: fxMs(remainingMs), easing: EASE.linear });
     }
   }, [frac, remainingMs, glideActive, fracSv]);
 
-  const enterOp = useSharedValue(0);
-  const enterScale = useSharedValue(reducedMotion || !effects ? 1 : 0.84);
+  const enterOp = useSharedValue(RING_INSTANT && visible ? 1 : 0);
+  const enterScale = useSharedValue(RING_INSTANT || reducedMotion || !effects ? 1 : 0.84);
   useEffect(() => {
-    if (reducedMotion || !effects) {
-      enterScale.value = 1;
-      enterOp.value = withTiming(1, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS });
-    } else {
-      enterOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
-      enterScale.value = withTiming(1, { duration: MS.quick, easing: EASE.popSoft });
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAnimation(enterOp); cancelAnimation(enterScale);
+    if (visible) {
+      exitSeqRef.current += 1;
+      renderedRef.current = true;
+      setRendered(true);
+      if (RING_INSTANT) {
+        enterOp.value = 1; enterScale.value = 1; return;
+      }
+      if (reducedMotion || !effects) {
+        enterScale.value = 1;
+        enterOp.value = stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui });
+      } else {
+        enterOp.value = stayTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui });
+        enterScale.value = withTiming(1, { duration: fxMs(MS.quick), easing: EASE.popSoft });
+      }
+      return;
     }
-    return () => { cancelAnimation(enterOp); cancelAnimation(enterScale); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+
+    if (!renderedRef.current) return;
+    if (RING_INSTANT) {
+      renderedRef.current = false;
+      enterOp.value = 0; enterScale.value = 1; setRendered(false); return;
+    }
+    const seq = ++exitSeqRef.current;
+    const outMs = fxMs(exitMs(MS.feedback));
+    const finish = (targetSeq: number) => {
+      if (targetSeq !== exitSeqRef.current) return;
+      if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+      renderedRef.current = false;
+      setRendered(false);
+    };
+    if (!reducedMotion && effects) {
+      enterScale.value = withTiming(0.88, { duration: outMs, easing: EASE.exitSoft });
+    }
+    enterOp.value = stayTiming(
+      0,
+      { duration: outMs, easing: EASE.exitSoft },
+      (finished) => { 'worklet'; if (finished) runOnJS(finish)(seq); },
+    );
+    exitTimerRef.current = setTimeout(() => finish(seq), outMs + 60);
+    return () => {
+      if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+      cancelAnimation(enterOp); cancelAnimation(enterScale);
+    };
+  }, [visible, reducedMotion, effects, enterOp, enterScale]);
+
+  useEffect(() => () => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAnimation(enterOp); cancelAnimation(enterScale);
+  }, [enterOp, enterScale]);
 
   const urgentPulse = useSharedValue(0);
   const shouldUrgentPulse = urgent && active && appActive && effects && !reducedMotion;
@@ -246,6 +292,8 @@ export const EvolutionRing = React.memo(function EvolutionRing({
   const a11yLabel = permanent
     ? `${name} permanent evolution, Tier ${tier}, next boost ${overchargeProgress} of ${ocTarget}`
     : `${name} evolution, ${secs} seconds left`;
+
+  if (!rendered) return null;
 
   return (
     <Animated.View style={[compact ? [st.ringPill, urgent && st.ringPillUrgent] : st.ring, enterStyle]} accessibilityLabel={a11yLabel} testID="evolution-ring">

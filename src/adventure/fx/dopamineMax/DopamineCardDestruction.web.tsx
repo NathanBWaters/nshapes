@@ -19,7 +19,7 @@ import { cardColorHex, getColorblindMode } from '@/utils/cardColors';
 import { getCardStockBackground } from '@/utils/cardVisuals';
 import { RADIUS } from '@/utils/colors';
 import { useFinisherDamageMult } from '@/utils/fxSettingsStorage';
-import { ACCESSIBLE } from '@/utils/motion';
+import { ACCESSIBLE, CURVE, cssBezier } from '@/utils/motion';
 import { fxMs } from '../clock';
 import { FX_BUDGET } from '../script';
 import type { Rect } from '../types';
@@ -268,10 +268,10 @@ const getCachedOverlayUri = (kind: DestructionOverlayKind, p: string, s: string,
   return uri;
 };
 
-const runWaapi = (el: HTMLDivElement | null, kf: Keyframe[], duration: number): Animation | null => {
+const runWaapi = (el: HTMLDivElement | null, kf: Keyframe[], duration: number, easing = 'linear'): Animation | null => {
   if (!el || typeof el.animate !== 'function') return null;
   try {
-    return el.animate(kf, { duration: Math.max(16, duration), fill: 'both', easing: 'linear' });
+    return el.animate(kf, { duration: Math.max(16, duration), fill: 'both', easing });
   } catch {
     return null;
   }
@@ -317,7 +317,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
     const anims: (Animation | null)[] = [];
 
     if (isReduced) {
-      anims.push(runWaapi(reducedRef.current, [{ offset: 0, opacity: 1 }, { offset: 0.72, opacity: 0.82 }, { offset: 1, opacity: 0 }], dur));
+      anims.push(runWaapi(reducedRef.current, [{ offset: 0, opacity: 1 }, { offset: 0.72, opacity: 0.82 }, { offset: 1, opacity: 0 }], dur, cssBezier(CURVE.ui)));
       return () => { anims.forEach(a => a?.cancel()); };
     }
 
@@ -360,16 +360,17 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
         targetRot = spec.motion.endRotateDeg * (1 + 0.2 * (launchScale - 1));
       }
 
+      const gravArcPx = spec.mode === 'quad-shatter' ? 24 : spec.mode === 'split-halves' ? 22 : spec.mode === 'single-body' ? 26 : 0;
       const kf: Keyframe[] = PIECE_STOPS.map(raw => {
         const t = mapBreakProgress(raw, shiftStartT);
         const u = easeOutCubic(ramp(t, splitStart, 1));
         const rawX = targetDx * u;
-        const rawY = targetDy * u;
+        const rawY = targetDy * u + gravArcPx * u * u;
         const tx = canBounce ? bounceDelta1D(pOx, rawX, halfW, stageW) : rawX;
         const ty = canBounce ? bounceDelta1D(pOy, rawY, halfH, stageH) : rawY;
         const spinFlip = canBounce ? bounceSpinSign(pOx, rawX, halfW, stageW) * bounceSpinSign(pOy, rawY, halfH, stageH) : 1;
         const sx = spec.id === 'coin-mint'
-          ? (t < 0.3 ? lerp(1, 0.14, t / 0.3) : lerp(0.14, 0.85, (t - 0.3) / 0.7))
+          ? (t < 0.3 ? lerp(1, 0.14, easeInCubic(t / 0.3)) : lerp(0.14, 0.85, easeOutCubic((t - 0.3) / 0.7)))
           : lerp(1, spec.motion.endScaleX, u);
         const sy = lerp(1, spec.motion.endScaleY, u);
         const rot = targetRot * u * spinFlip;

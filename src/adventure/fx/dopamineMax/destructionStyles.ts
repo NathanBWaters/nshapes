@@ -162,7 +162,7 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
     quadDx: [-86, 90, -70, 76], quadDy: [-96, -90, 66, 72], quadRot: [-64, 60, 48, -56],
   }),
   'chain-yank': dSpec('chain-yank', 'X-Chain Clamp & Rip Shoot-Off', 'single-body', 45, ['#2DD4BF', '#94A3B8'], ['diagonal', 'x-chains'], SHATTER_MS, 0.08, [0.22, 0.22, 0.62, 0.74, 0.72], {
-    anticipationScaleX: 0.45, anticipationScaleY: 1.18, peakScaleX: 0.56, peakScaleY: 1.08, endScaleX: 0.48, endScaleY: 0.78, endTranslateX: -165, endTranslateY: 120, endRotateDeg: -225, overlayStartScale: 1.16, overlayEndScale: 0.92, overlayRotateDeg: -12,
+    anticipationScaleX: 0.68, anticipationScaleY: 1.24, peakScaleX: 0.76, peakScaleY: 1.12, endScaleX: 0.56, endScaleY: 0.84, endTranslateX: -165, endTranslateY: 120, endRotateDeg: -225, overlayStartScale: 1.16, overlayEndScale: 0.92, overlayRotateDeg: -12,
   }),
   'magnet-collapse': dSpec('magnet-collapse', 'Dipole Torque-Snap Catapult', 'split-halves', 90, ['#FFFFFF', '#EF4444'], ['none', 'dipole-brackets'], SHATTER_MS, 0.06, [0.36, 0.36, 0.7, 0.76, 0.74], {
     pieceSpreadX: 122, pieceSpreadY: 34, pieceRotateDeg: 110, anticipationScaleX: 0.78, anticipationScaleY: 0.84, peakScaleX: 0.94, peakScaleY: 0.94, endScaleX: 0.62, endScaleY: 0.62, endRotateDeg: 180, overlayStartScale: 1.24, overlayEndScale: 1.38, overlayRotateDeg: 54,
@@ -183,7 +183,7 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
     pieceSpreadX: 88, pieceSpreadY: 66, pieceRotateDeg: 18, anticipationScaleX: 1.12, anticipationScaleY: 1.12, peakScaleX: 1.24, peakScaleY: 1.38, endScaleX: 0.7, endScaleY: 0.7, endTranslateX: -48, endTranslateY: -62, endRotateDeg: -14, overlayStartScale: 0.76, overlayEndScale: 1.62,
   }),
   'sonic-bass': dSpec('sonic-bass', 'Heavy Bass-Drop Squash & Blast Launch', 'single-body', 0, ['#FFE033', '#F59E0B'], ['none', 'bass-ring'], SHATTER_MS, 0.0, [0.22, 0.22, 0.62, 0.74, 0.74], {
-    anticipationScaleX: 1.38, anticipationScaleY: 0.32, peakScaleX: 0.72, peakScaleY: 1.28, endScaleX: 0.62, endScaleY: 1.12, endTranslateX: 125, endTranslateY: -155, endRotateDeg: 210, overlayStartScale: 0.48, overlayEndScale: 1.68,
+    anticipationScaleX: 1.38, anticipationScaleY: 0.32, peakScaleX: 0.82, peakScaleY: 1.24, endScaleX: 0.72, endScaleY: 1.08, endTranslateX: 125, endTranslateY: -155, endRotateDeg: 210, overlayStartScale: 0.48, overlayEndScale: 1.68,
   }),
   'botanical-bloom': dSpec('botanical-bloom', 'Radiant 4-Petal Botanical Quad Bloom', 'quad-shatter', 0, ['#4ADE80', '#FACC15'], ['none', 'petal-halo'], SHATTER_MS, 0.0, [0.2, 0.2, 0.6, 0.72, 0.8], {
     pieceSpreadX: 78, pieceSpreadY: 84, pieceRotateDeg: 48, anticipationScaleX: 1.12, anticipationScaleY: 1.12, peakScaleX: 1.06, peakScaleY: 1.06, endScaleX: 0.76, endScaleY: 0.76, endRotateDeg: 10, overlayStartScale: 0.38, overlayEndScale: 1.44, overlayRotateDeg: 48,

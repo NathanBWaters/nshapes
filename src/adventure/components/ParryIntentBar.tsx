@@ -8,7 +8,7 @@
  *   beat (crack fissures + shockwave ring + 8 cut-paper shards) before fading back out.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -26,11 +26,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
-import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, MS, SPRING, exitMs, stayTiming } from '@/utils/motion';
+import { fxMs } from '../fx/clock';
 import type { ParryRequirement, ParryState } from '../types';
 import { isInPerfectWindow, perfectWindowBounds } from '../engine/parry';
 import { CENTER, FILL_LEFT, ROW, TABULAR } from './armoryHudShared';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 export const COUNTER_BAR_TRAY_H = 50;
 export const COUNTER_BAR_TRAY_COMPACT_H = 44;
@@ -58,29 +59,56 @@ const CRACK_LINES: readonly (readonly [number, number, number])[] = [
   [84, 30, 20],
 ] as const;
 
-/** Isolated GPU-only opacity pulse for the golden Perfect Counter rim (battery-safe). */
-const PerfectRimPulse: React.FC<{ active: boolean; effects: boolean; reducedMotion: boolean; compact: boolean }> = ({
-  active, effects, reducedMotion, compact,
+const PARRY_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+
+/** Isolated GPU-only opacity pulse for the golden Perfect Counter rim (battery-safe, fades out cleanly). */
+const PerfectRimPulse: React.FC<{ visible: boolean; active: boolean; effects: boolean; reducedMotion: boolean; compact: boolean }> = ({
+  visible, active, effects, reducedMotion, compact,
 }) => {
   const appActive = useAppActive();
-  const rimPulse = useSharedValue(0.45);
-  const shouldPulse = active && appActive && effects && !reducedMotion;
+  const [rendered, setRendered] = useState(visible);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rimPulse = useSharedValue(0);
+  const shouldPulse = visible && active && appActive && effects && !reducedMotion;
+
+  useEffect(() => () => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAnimation(rimPulse);
+  }, [rimPulse]);
 
   useEffect(() => {
+    if (exitTimerRef.current) { clearTimeout(exitTimerRef.current); exitTimerRef.current = null; }
+    cancelAnimation(rimPulse);
+    if (!visible) {
+      if (!rendered) return;
+      if (PARRY_INSTANT || !appActive) {
+        rimPulse.value = 0;
+        setRendered(false);
+        return;
+      }
+      const outDur = fxMs(exitMs(MS.feedback));
+      rimPulse.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+      exitTimerRef.current = setTimeout(() => {
+        exitTimerRef.current = null;
+        setRendered(false);
+      }, outDur + 20);
+      return;
+    }
+    setRendered(true);
     if (!shouldPulse) {
-      cancelAnimation(rimPulse);
-      rimPulse.value = 0.5;
+      rimPulse.value = appActive ? stayTiming(0.55, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui }) : 0.55;
       return;
     }
     rimPulse.value = 0.22;
     rimPulse.value = withSequence(
-      withRepeat(withTiming(1, { duration: MS.move, easing: EASE.drift }), 5, true),
-      withTiming(0.78, { duration: MS.quick, easing: EASE.drift }),
+      withRepeat(withTiming(1, { duration: fxMs(MS.move), easing: EASE.drift }), 5, true),
+      withTiming(0.78, { duration: fxMs(MS.quick), easing: EASE.drift }),
     );
     return () => cancelAnimation(rimPulse);
-  }, [shouldPulse, rimPulse]);
+  }, [visible, rendered, shouldPulse, appActive, rimPulse]);
 
   const rimStyle = useAnimatedStyle(() => ({ opacity: rimPulse.value }));
+  if (!rendered) return null;
   return (
     <Animated.View
       pointerEvents="none"
@@ -171,7 +199,7 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
       setPrevCounts({ parries: parry.parries, perfect: parry.perfectParries });
       if (explodeTimerRef.current) clearTimeout(explodeTimerRef.current);
       setExploding({ kind: wasPerfect ? 'perfect' : 'parry', nonce: ++explodeNonceRef.current });
-      const holdMs = !effects || reducedMotion ? 260 : COUNTER_EXPLODE_HOLD_MS;
+      const holdMs = fxMs(!effects || reducedMotion ? 260 : COUNTER_EXPLODE_HOLD_MS);
       explodeTimerRef.current = setTimeout(() => {
         explodeTimerRef.current = null;
         setExploding(null);
@@ -210,20 +238,24 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
 
   // Fixed-height tray with GPU-only slide/fade (never animates layout height so cards never jump under fingers)
   const targetTrayH = compact ? COUNTER_BAR_TRAY_COMPACT_H : COUNTER_BAR_TRAY_H;
+  const trayOp = useSharedValue(isTrayOpen ? 1 : 0);
   const traySlide = useSharedValue(isTrayOpen ? 1 : 0);
   const prevOpenRef = useRef(isTrayOpen);
 
   useEffect(() => {
     const openChanged = prevOpenRef.current !== isTrayOpen;
     prevOpenRef.current = isTrayOpen;
+    cancelAnimation(trayOp);
     cancelAnimation(traySlide);
 
-    const nextSlide = isTrayOpen ? 1 : 0;
-    const dur = !effects || reducedMotion
-      ? ACCESSIBLE.fadeMs
-      : isTrayOpen ? MS.quick : exitMs(MS.quick);
+    const nextVal = isTrayOpen ? 1 : 0;
+    const quiet = !effects || reducedMotion;
+    const dur = fxMs(quiet ? (isTrayOpen ? ACCESSIBLE.fadeMs : exitMs(ACCESSIBLE.fadeMs)) : isTrayOpen ? MS.quick : exitMs(MS.quick));
 
-    traySlide.value = withTiming(nextSlide, { duration: dur, easing: isTrayOpen ? EASE.popSoft : EASE.exitSoft, ...STAYS });
+    trayOp.value = stayTiming(nextVal, { duration: dur, easing: isTrayOpen ? EASE.ui : EASE.exitSoft });
+    traySlide.value = quiet
+      ? nextVal
+      : withTiming(nextVal, { duration: dur, easing: isTrayOpen ? EASE.enterSoft : EASE.exitSoft });
 
     if (openChanged && onTraySettledRef.current) {
       if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
@@ -232,11 +264,11 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
         onTraySettledRef.current?.();
       }, dur + 24);
     }
-    return () => { cancelAnimation(traySlide); };
-  }, [isTrayOpen, bottomTray, targetTrayH, effects, reducedMotion, traySlide]);
+    return () => { cancelAnimation(trayOp); cancelAnimation(traySlide); };
+  }, [isTrayOpen, bottomTray, targetTrayH, effects, reducedMotion, trayOp, traySlide]);
 
   const slideAnimStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, traySlide.value)),
+    opacity: trayOp.value,
     transform: [{ translateY: reducedMotion ? 0 : (1 - traySlide.value) * 14 }],
   }));
 
@@ -261,12 +293,12 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     const remMs = msLeftRef.current;
     if (phaseChanged) {
       fillSv.value = withSequence(
-        withTiming(progressRef.current, { duration: 72, easing: EASE.enter }),
-        withTiming(1, { duration: Math.max(40, remMs - 72), easing: EASE.linear })
+        withTiming(progressRef.current, { duration: fxMs(72), easing: EASE.enter }),
+        withTiming(1, { duration: fxMs(Math.max(40, remMs - 72)), easing: EASE.linear })
       );
     } else {
       fillSv.value = progressRef.current;
-      fillSv.value = withTiming(1, { duration: remMs, easing: EASE.linear });
+      fillSv.value = withTiming(1, { duration: fxMs(remMs), easing: EASE.linear });
     }
     return () => cancelAnimation(fillSv);
   }, [parry.phase, parry.durationMs, glideActive, fillSv]);
@@ -281,7 +313,7 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
       cancelAnimation(fillSv);
       fillSv.value = progress;
       if (parry.msLeft > 0) {
-        fillSv.value = withTiming(1, { duration: parry.msLeft, easing: EASE.linear });
+        fillSv.value = withTiming(1, { duration: fxMs(parry.msLeft), easing: EASE.linear });
       }
     }
   }, [progress, parry.msLeft, glideActive, fillSv]);
@@ -301,7 +333,7 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
       return () => cancelAnimation(explodeProg);
     }
     explodeProg.value = 0.01;
-    explodeProg.value = withTiming(1, { duration: COUNTER_EXPLODE_HOLD_MS, easing: EASE.enterSoft });
+    explodeProg.value = withTiming(1, { duration: fxMs(COUNTER_EXPLODE_HOLD_MS), easing: EASE.enterSoft });
     return () => cancelAnimation(explodeProg);
   }, [isExploding, parry.parries, effects, reducedMotion, explodeProg]);
 
@@ -350,19 +382,19 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     cancelAnimation(iconScale); cancelAnimation(iconOp); cancelAnimation(phaseFlash);
     if (!effects || reducedMotion) {
       iconScale.value = 1; iconOp.value = 1; phaseFlash.value = visualPhase === 'exploding' ? 0.5 : 0.24;
-      phaseFlash.value = withTiming(0, { duration: ACCESSIBLE.fadeMs, easing: EASE.exitSoft, ...STAYS });
+      phaseFlash.value = stayTiming(0, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.exitSoft });
       return;
     }
     const big = visualPhase === 'perfect' || visualPhase === 'exploding';
     iconOp.value = 0.4;
-    iconOp.value = withTiming(1, { duration: 64, easing: EASE.ui });
+    iconOp.value = withTiming(1, { duration: fxMs(64), easing: EASE.ui });
     iconScale.value = 0.84;
     iconScale.value = withSequence(
-      withTiming(visualPhase === 'exploding' ? 1.42 : big ? 1.28 : 1.18, { duration: 68, easing: EASE.enter }),
+      withTiming(visualPhase === 'exploding' ? 1.42 : big ? 1.28 : 1.18, { duration: fxMs(68), easing: EASE.enter }),
       withSpring(1, SPRING.snappy)
     );
     phaseFlash.value = visualPhase === 'exploding' ? 0.92 : big ? 0.44 : 0.28;
-    phaseFlash.value = withTiming(0, { duration: visualPhase === 'exploding' ? 210 : MS.quick, easing: EASE.exitSoft });
+    phaseFlash.value = withTiming(0, { duration: fxMs(visualPhase === 'exploding' ? MS.screen : MS.quick), easing: EASE.exitSoft });
     return () => { cancelAnimation(iconScale); cancelAnimation(iconOp); cancelAnimation(phaseFlash); };
   }, [visualPhase, effects, reducedMotion, iconScale, iconOp, phaseFlash]);
 
@@ -370,20 +402,50 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
   const flashAnimStyle = useAnimatedStyle(() => ({ opacity: phaseFlash.value }));
 
   const showStall = windup && !isExploding && effectiveCounter.kind !== 'any' && !counterAvailable;
-  const stallProg = useSharedValue(showStall ? 1 : 0);
+  const [stallRendered, setStallRendered] = useState(showStall);
+  const stallExitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stallOp = useSharedValue(showStall ? 1 : 0);
+  const stallPop = useSharedValue(showStall ? 1 : 0);
+
+  useEffect(() => () => {
+    if (stallExitTimerRef.current) { clearTimeout(stallExitTimerRef.current); stallExitTimerRef.current = null; }
+    cancelAnimation(stallOp);
+    cancelAnimation(stallPop);
+  }, [stallOp, stallPop]);
+
   useEffect(() => {
-    cancelAnimation(stallProg);
-    stallProg.value = !effects || reducedMotion
-      ? withTiming(showStall ? 1 : 0, { duration: ACCESSIBLE.fadeMs, easing: showStall ? EASE.ui : EASE.exitSoft, ...STAYS })
-      : withTiming(showStall ? 1 : 0, { duration: showStall ? MS.quick : exitMs(MS.quick), easing: showStall ? EASE.popSoft : EASE.exitSoft });
-    return () => cancelAnimation(stallProg);
-  }, [showStall, effects, reducedMotion, stallProg]);
+    if (stallExitTimerRef.current) { clearTimeout(stallExitTimerRef.current); stallExitTimerRef.current = null; }
+    cancelAnimation(stallOp);
+    cancelAnimation(stallPop);
+    if (showStall) {
+      setStallRendered(true);
+      const quiet = !effects || reducedMotion;
+      const inDur = fxMs(quiet ? ACCESSIBLE.fadeMs : MS.quick);
+      stallOp.value = stayTiming(1, { duration: inDur, easing: EASE.ui });
+      stallPop.value = quiet ? 1 : withTiming(1, { duration: inDur, easing: EASE.enterSoft });
+      return;
+    }
+    // Unmount immediately when the bar shatters or collapses to calm; fade smoothly during windup
+    if (!stallRendered || !windup || isExploding || PARRY_INSTANT || !appActive) {
+      stallOp.value = 0;
+      stallPop.value = 0;
+      setStallRendered(false);
+      return;
+    }
+    const outDur = fxMs(!effects || reducedMotion ? exitMs(ACCESSIBLE.fadeMs) : exitMs(MS.feedback));
+    stallOp.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    stallPop.value = !effects || reducedMotion ? 0 : withTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    stallExitTimerRef.current = setTimeout(() => {
+      stallExitTimerRef.current = null;
+      setStallRendered(false);
+    }, outDur + 20);
+  }, [showStall, stallRendered, windup, isExploding, effects, reducedMotion, appActive, stallOp, stallPop]);
 
   const stallStyle = useAnimatedStyle(() => ({
-    opacity: Math.max(0, Math.min(1, stallProg.value)),
+    opacity: stallOp.value,
     transform: [
-      { translateX: reducedMotion ? 0 : (1 - Math.min(1, stallProg.value)) * 6 },
-      { scale: reducedMotion ? 1 : 0.88 + 0.12 * stallProg.value },
+      { translateX: reducedMotion ? 0 : (1 - stallPop.value) * 6 },
+      { scale: reducedMotion ? 1 : 0.88 + 0.12 * stallPop.value },
     ],
   }));
 
@@ -441,13 +503,14 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
             </View>
           </>
         )}
-        <TouchableOpacity
+        <TactilePressable
           testID="run-parry-bar"
           onPress={guardPress ? (onGuardedTap ?? NOOP) : onPress}
           onLongPress={guardPress ? onPress : undefined}
           delayLongPress={250}
           disabled={!onPress || !isTrayOpen}
-          activeOpacity={guardPress ? 0.88 : 0.82}
+          pressScale={guardPress ? 0.99 : 0.985}
+          translateY={guardPress ? 0 : BTN_PRESS.smallTranslateY}
           accessibilityRole={onPress ? 'button' : undefined}
           accessibilityState={{ expanded: isTrayOpen }}
           accessibilityLabel={fullLabel || 'Counter bar hidden'}
@@ -513,9 +576,7 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
                 isExploding && (isPerfectExplode ? st.stitchExplodePerfect : st.stitchExplodeCounter),
               ]}
             />
-            {perfect && !isExploding && (
-              <PerfectRimPulse active={active} effects={effects} reducedMotion={reducedMotion} compact={compact} />
-            )}
+            <PerfectRimPulse visible={perfect && !isExploding} active={active} effects={effects} reducedMotion={reducedMotion} compact={compact} />
             <Animated.View style={iconAnimStyle}>
               {craftIconName ? (
                 <CraftIcon name={craftIconName} size={compact ? 14 : 16} />
@@ -534,13 +595,13 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
             >
               {label}
             </Text>
-            {showStall && (
+            {stallRendered && windup && !isExploding && (
               <Animated.View pointerEvents="none" testID="parry-stall-badge" style={[st.stallBadge, stallStyle]}>
                 <Text style={st.stallText}>{compact ? '+3s' : 'EXTRA TIME +3s'}</Text>
               </Animated.View>
             )}
           </Animated.View>
-        </TouchableOpacity>
+        </TactilePressable>
       </Animated.View>
     </View>
   );

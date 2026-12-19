@@ -1,7 +1,7 @@
 /** Fight events -> timed `Script` obeying `FX_BUDGET` and locked to `fightAudio.ts`. */
 import { CHAIN_LEAD, IMPACT_MS, isSetHit, isSour, takesChainSlot, type TimedEvent } from '@/audio/fightAudio';
 import { bigHitTier } from '@/utils/bigNumber';
-import { BLAST_POP, blastPopDelayMs, FIRE_WAVE, fireWaveDelayMs } from '@/utils/motion';
+import { BLAST_POP, blastPopDelayMs, FIRE_WAVE, fireWaveDelayMs, STAGGER } from '@/utils/motion';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '../data/evolutions';
 import { ownerOfEvent } from '../data/weaponGuide';
 import type { RunEvent } from '../types';
@@ -132,7 +132,9 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     const rawText = echoes ? null : (row.label?.(isLeadBeat && displayDamage !== damage ? { ...e, amount: displayDamage } : e) ?? null);
     const text = rawText && !isLeadBeat && batchHasLead && row.damage && damage > 0 ? followUpContributionLabel(rawText) : rawText;
     const prefix = text ? bigHitCalloutPrefix(displayDamage) : null, label = text && prefix ? `${prefix} ${text}` : text;
-    const laneKey = flies && row.to ? row.to : slots.length ? `slot:${slots[0]}` : row.from ?? 'board';
+    const laneKey = quiet
+      ? (isLeadBeat ? 'quiet-lead' : 'quiet')
+      : flies && row.to ? row.to : slots.length ? `slot:${slots[0]}` : row.from ?? 'board';
     const lane = lanes.get(laneKey) ?? 0;
     if (label) lanes.set(laneKey, lane + 1);
 
@@ -152,8 +154,9 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
       ? { ...e, ...(heardAfterMs > 0 ? { heardAfterMs } : {}), ...(slotDelays ? { popDelaysMs: slotDelays, popSlots: slots } : {}) }
       : e;
     timedEvents.push(timed);
+    const quietExtraLife = quiet && !isLeadBeat && label ? Math.min(240, lane * STAGGER.card) : 0;
     beats.push({
-      key: `e${e.id}`, event: timed, row, at, land, cue, life: land - at + spreadMs + FX_TIMING.lingerMs + tier * 250,
+      key: `e${e.id}`, event: timed, row, at, land, cue, life: land - at + spreadMs + FX_TIMING.lingerMs + tier * 250 + quietExtraLife,
       slots, ...(slotDelays ? { slotDelays } : {}), ghosts: e.cards ?? [], launch: slots.length ? slots : row.from === 'set' ? setSlots : [],
       source, named, label, lane, step: isLeadBeat ? 0 : index + 1, lead: isLeadBeat,
       tier, bigTier, damage, displayDamage, flies, sour, quiet,

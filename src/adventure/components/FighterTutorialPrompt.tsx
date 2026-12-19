@@ -3,7 +3,7 @@
  * a new fighter in Adventure Mode.
  */
 import React, { useContext, useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { sfx } from '@/audio';
@@ -11,6 +11,7 @@ import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import { PaperSurface, StitchedButton, WashiTape } from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { PAPER } from '@/utils/colors';
@@ -21,6 +22,7 @@ import { FIGHTER_RESCUE_BADGES, getFighter } from '../data/fighters';
 import { FIGHTER_TUTORIALS } from '../fighterTutorials';
 import { FighterPassivesList } from './SharedCards';
 import { NO_INSETS } from './storybookChrome';
+import { TactilePressable } from './ui';
 
 export interface FighterTutorialPromptProps {
   fighter: CharacterName | null;
@@ -32,6 +34,7 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winW > winH && winH <= 440;
+  const appActive = useAppActive();
   const reduced = useReducedMotion();
   const textScale = useTextScale();
   const actionFiredRef = useRef(false);
@@ -93,7 +96,7 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
                       character={activeFighter}
                       size={isShortLandscape ? 50 : 72}
                       mood="victory"
-                      animate={!reduced}
+                      animate={appActive && !reduced}
                     />
                   </View>
                   <View style={st.headerCopy}>
@@ -120,16 +123,18 @@ const FighterTutorialPrompt: React.FC<FighterTutorialPromptProps> = ({ fighter, 
                     onPress={handleStart}
                     accessibilityLabel={`Start ${def.name} quick practice tutorial`}
                   />
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="fighter-tutorial-prompt-skip"
+                    pressScale={0.96}
+                    translateY={1}
+                    hitSlop={0}
                     onPress={handleSkip}
-                    activeOpacity={0.78}
                     accessibilityRole="button"
                     accessibilityLabel="Skip tutorial for now"
                     style={[st.skipBtn, isShortLandscape && st.skipBtnShortLand]}
                   >
                     <Text style={[st.skipText, { fontSize: scaleText(13.5, textScale) }]}>Skip for now</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
                 {!isShortLandscape && (
                   <Text style={[st.replayNote, { fontSize: scaled11 }]}>You can replay any fighter&apos;s tutorial anytime in Camp.</Text>

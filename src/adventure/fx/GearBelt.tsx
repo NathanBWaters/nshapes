@@ -1,6 +1,6 @@
 /** Held weapons HUD row (`GearBelt`) with trigger badges and 5-state per-weapon Evolution indicators. */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
@@ -9,14 +9,16 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
-import { EASE, exitMs, MS, SCALE, SPRING } from '@/utils/motion';
+import { ACCESSIBLE, BTN_PRESS, EASE, exitMs, MS, SCALE, SPRING, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { TactilePressable } from '../components/ui';
 import { growthStacks, type GrowthState } from '../data/weaponGrowth';
 import type { ActiveWeaponCounter } from '../engine/fight';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { BeltBadge, SetIgnition } from '../types';
 import { isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
 import { Anchor, useBump } from './anchors';
+import { fxMs } from './clock';
 import { cancelAll, clamp, useScaleStyle } from './fxShared';
 
 export type { EvolutionLiveStateVM };
@@ -86,7 +88,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     if (holdDelayRef.current) clearTimeout(holdDelayRef.current);
     holdDelayRef.current = setTimeout(() => {
       holdDelayRef.current = null; holdBarOp.value = 1; holdBarScaleX.value = 0;
-      holdBarScaleX.value = withTiming(1, { duration: Math.max(200, FEEDBACK_HOLD_MS - FEEDBACK_RING_DELAY_MS), easing: EASE.linear });
+      holdBarScaleX.value = stayTiming(1, { duration: Math.max(200, FEEDBACK_HOLD_MS - FEEDBACK_RING_DELAY_MS), easing: EASE.linear });
     }, FEEDBACK_RING_DELAY_MS);
   };
   const resetHoldVisual = () => {
@@ -116,13 +118,23 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     setShownBadge(badge);
     if (motionOn) {
       setFired(n => n + 1);
-      badgeOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.enter });
-      badgeY.value = 5; badgeY.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
+      badgeOp.value = stayTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui });
+      badgeY.value = 5; badgeY.value = withTiming(0, { duration: fxMs(MS.quick), easing: EASE.enter });
       badgeScale.value = 0.72;
-      badgeScale.value = withSequence(withTiming(SCALE.pop, { duration: Math.round(MS.quick * 0.55), easing: EASE.pop }), withTiming(1, { duration: Math.round(MS.quick * 0.55), easing: EASE.ui }));
-    } else { badgeOp.value = 1; badgeY.value = 0; badgeScale.value = 1; }
-    const fadeOut = exitMs(MS.quick);
-    timerRef.current = setTimeout(() => { badgeOp.value = withTiming(0, { duration: fadeOut, easing: EASE.exitSoft }); timerRef.current = setTimeout(() => setShownBadge(null), fadeOut + 20); }, BADGE_HOLD_MS);
+      badgeScale.value = withSequence(
+        withTiming(SCALE.pop, { duration: fxMs(Math.round(MS.quick * 0.55)), easing: EASE.enter }),
+        withTiming(1, { duration: fxMs(Math.round(MS.quick * 0.55)), easing: EASE.ui }),
+      );
+    } else {
+      badgeY.value = 0; badgeScale.value = 1;
+      badgeOp.value = 0;
+      badgeOp.value = stayTiming(1, { duration: fxMs(ACCESSIBLE.fadeMs), easing: EASE.ui });
+    }
+    const fadeOut = fxMs(motionOn ? exitMs(MS.quick) : exitMs(ACCESSIBLE.fadeMs));
+    timerRef.current = setTimeout(() => {
+      badgeOp.value = stayTiming(0, { duration: fadeOut, easing: EASE.exitSoft });
+      timerRef.current = setTimeout(() => setShownBadge(null), fadeOut + 20);
+    }, fxMs(BADGE_HOLD_MS));
     return () => { if (timerRef.current) clearTimeout(timerRef.current); cancelAll(badgeOp, badgeScale, badgeY); };
   }, [badge, ignitionId, motionOn, badgeOp, badgeScale, badgeY]);
 
@@ -137,7 +149,10 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     }
     if ((phase === 'charging' && curProgress > prev.progress) || (isActive && isPermanent && overchargeProgress > prev.overcharge)) {
       cancelAnimation(slotScale);
-      slotScale.value = withSequence(withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.55), easing: EASE.pop }), withTiming(1, { duration: Math.round(MS.feedback * 0.55), easing: EASE.ui }));
+      slotScale.value = withSequence(
+        withTiming(SCALE.pop, { duration: fxMs(Math.round(MS.feedback * 0.55)), easing: EASE.enter }),
+        withTiming(1, { duration: fxMs(Math.round(MS.feedback * 0.55)), easing: EASE.ui }),
+      );
       return () => cancelAnimation(slotScale);
     }
     return undefined;
@@ -152,8 +167,8 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     if (!motionOn || !swapPrimed || wasPrimed) return undefined;
     cancelAnimation(slotScale);
     slotScale.value = withSequence(
-      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.pop }),
-      withTiming(1, { duration: Math.round(MS.feedback * 0.6), easing: EASE.ui })
+      withTiming(SCALE.pop, { duration: fxMs(Math.round(MS.feedback * 0.6)), easing: EASE.enter }),
+      withTiming(1, { duration: fxMs(Math.round(MS.feedback * 0.6)), easing: EASE.ui })
     );
     return () => cancelAnimation(slotScale);
   }, [swapPrimed, motionOn, slotScale]);
@@ -175,8 +190,8 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     }
     anticipationOp.value = 0.24;
     anticipationOp.value = withSequence(
-      withRepeat(withTiming(0.95, { duration: MS.hero, easing: EASE.drift }), 5, true),
-      withTiming(0.78, { duration: MS.quick, easing: EASE.drift }),
+      withRepeat(withTiming(0.95, { duration: fxMs(MS.hero), easing: EASE.drift }), 5, true),
+      withTiming(0.78, { duration: fxMs(MS.quick), easing: EASE.drift }),
     );
     return () => cancelAnimation(anticipationOp);
   }, [isAlmostReady, evoProgress, liveLoopsOn, anticipationOp]);
@@ -191,8 +206,8 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     }
     urgentOp.value = 0.22;
     urgentOp.value = withSequence(
-      withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), 5, true),
-      withTiming(0.82, { duration: MS.quick, easing: EASE.drift }),
+      withRepeat(withTiming(0.95, { duration: fxMs(MS.move), easing: EASE.drift }), 5, true),
+      withTiming(0.82, { duration: fxMs(MS.quick), easing: EASE.drift }),
     );
     return () => cancelAnimation(urgentOp);
   }, [isUrgent, liveLoopsOn, urgentOp]);
@@ -208,11 +223,11 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
       const tot = isCooldown ? EVOLUTION_CHASSIS.defaultCooldownMs : activeDur;
       cancelAnimation(railScaleX);
       railScaleX.value = clamp(rem / Math.max(1, tot), 0, 1);
-      if (liveLoopsOn && rem > 0) railScaleX.value = withTiming(0, { duration: rem, easing: EASE.linear });
+      if (liveLoopsOn && rem > 0) railScaleX.value = withTiming(0, { duration: fxMs(rem), easing: EASE.linear });
       return () => cancelAnimation(railScaleX);
     }
     const frac = clamp(isActive && isPermanent ? overchargeProgress / Math.max(1, overchargeTarget) : evoProgress / Math.max(1, evoTarget), 0, 1);
-    if (motionOn) railScaleX.value = withTiming(frac, { duration: MS.quick, easing: EASE.state });
+    if (motionOn) railScaleX.value = withTiming(frac, { duration: fxMs(MS.quick), easing: EASE.state });
     else { cancelAnimation(railScaleX); railScaleX.value = frac; }
     return () => cancelAnimation(railScaleX);
   }, [hasEvo, isActive, isPermanent, isOneShot, isCooldown, overchargeProgress, overchargeTarget, evoProgress, evoTarget, activeDur, liveLoopsOn, motionOn, railScaleX]);
@@ -229,7 +244,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
       } else if (Math.abs(railScaleX.value - frac) > 0.12) {
         cancelAnimation(railScaleX);
         railScaleX.value = frac;
-        if (rem > 0) railScaleX.value = withTiming(0, { duration: rem, easing: EASE.linear });
+        if (rem > 0) railScaleX.value = withTiming(0, { duration: fxMs(rem), easing: EASE.linear });
       }
     }
   }, [hasEvo, isActive, isPermanent, isOneShot, isCooldown, activeRem, activeDur, cdRem, liveLoopsOn, railScaleX]);
@@ -280,11 +295,11 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
   return (
     <Anchor name={`weapon:${weapon.id}`}>
       <Animated.View style={slotAnimStyle}>
-        <TouchableOpacity
+        <TactilePressable
           onPress={guardPress ? NOOP_BELT_PRESS : handleInspectPress}
           onLongPress={guardPress ? handleInspectPress : devFeedback ? () => { resetHoldVisual(); devFeedback(weapon); } : undefined}
           onPressIn={startHoldVisual} onPressOut={resetHoldVisual} delayLongPress={guardPress ? 250 : FEEDBACK_HOLD_MS}
-          hitSlop={slotHitSlop} activeOpacity={guardPress ? 1 : 0.7}
+          hitSlop={slotHitSlop} pressScale={guardPress ? 1 : BTN_PRESS.scale} translateY={guardPress ? 0 : BTN_PRESS.smallTranslateY}
           style={[st.item, { width: boxSize, height: boxSize }, isAlmostReady && st.itemAlmostReady, isActive && st.itemEvolved, isCooldown && st.itemCooldown, counter && !isActive && st.itemCountered]}
           accessibilityRole="button" accessibilityLabel={`${a11yParts.join(', ')}: ${guardPress ? 'hold to inspect' : 'what it does'}`} testID={`belt-${weapon.id}`}
         >
@@ -360,7 +375,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
               <Text style={[st.triggerBadgeText, badgeFont]} numberOfLines={1}>{shownBadge.text}</Text>
             </Animated.View>
           )}
-        </TouchableOpacity>
+        </TactilePressable>
       </Animated.View>
     </Anchor>
   );

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
@@ -6,7 +6,7 @@ import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { EASE, MS, SCALE } from '@/utils/motion';
+import { EASE, IDLE_LOOP, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive } from '../data/passives';
 import { beatPocketForValues, hareMaxHarmonyOf, patientWindowMsForMods } from '../engine/passives';
@@ -172,9 +172,26 @@ export const HareBeatChip = React.memo(function HareBeatChip({
   const pocketStartPct = Math.round((minMs / spanMs) * 100);
   const pocketWidthPct = Math.max(12, Math.round(((maxMs - minMs) / spanMs) * 100));
 
+  const [trackW, setTrackW] = useState(112);
+  const progressSv = useSharedValue(progress);
+  const trackWSv = useSharedValue(112);
   const pulseScale = useSharedValue(1);
   const pulseOpacity = useSharedValue(1);
   const shouldPulse = active && appActive && effects && !reducedMotion && zone === 'ON BEAT';
+
+  useEffect(() => {
+    trackWSv.value = trackW;
+  }, [trackW, trackWSv]);
+
+  useEffect(() => {
+    if (!effects || reducedMotion || !appActive) {
+      cancelAnimation(progressSv);
+      progressSv.value = progress;
+      return;
+    }
+    progressSv.value = withTiming(progress, { duration: MS.quick, easing: EASE.ui });
+    return () => cancelAnimation(progressSv);
+  }, [progress, effects, reducedMotion, appActive, progressSv]);
 
   useEffect(() => {
     cancelAnimation(pulseScale);
@@ -185,17 +202,29 @@ export const HareBeatChip = React.memo(function HareBeatChip({
       return () => { cancelAnimation(pulseScale); cancelAnimation(pulseOpacity); };
     }
     pulseScale.value = withSequence(
-      withRepeat(withSequence(withTiming(SCALE.reward, { duration: MS.screen, easing: EASE.pop }), withTiming(0.94, { duration: MS.screen, easing: EASE.drift })), 3, false),
-      withTiming(1, { duration: 160, easing: EASE.drift }),
+      withRepeat(
+        withSequence(
+          withTiming(1 + IDLE_LOOP.uiAmbientScaleMax, { duration: MS.screen, easing: EASE.drift }),
+          withTiming(1 - IDLE_LOOP.uiAmbientScaleMax * 0.5, { duration: MS.screen, easing: EASE.drift }),
+        ),
+        3,
+        false,
+      ),
+      withTiming(1, { duration: MS.quick, easing: EASE.drift }),
     );
     pulseOpacity.value = withSequence(
-      withRepeat(withTiming(0.62, { duration: MS.screen, easing: EASE.drift }), 5, true),
-      withTiming(1, { duration: 160, easing: EASE.drift }),
+      withRepeat(withTiming(0.72, { duration: MS.screen, easing: EASE.drift }), 5, true),
+      withTiming(1, { duration: MS.quick, easing: EASE.drift }),
     );
     return () => { cancelAnimation(pulseScale); cancelAnimation(pulseOpacity); };
   }, [shouldPulse, pulseScale, pulseOpacity]);
 
   const beatPipStyle = useAnimatedStyle(() => ({ opacity: pulseOpacity.value, transform: [{ scale: pulseScale.value }] }));
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: Math.max(0.01, progressSv.value) }] }));
+  const needleStyle = useAnimatedStyle(() => {
+    const clamped = progressSv.value < 0.02 ? 0.02 : progressSv.value > 0.98 ? 0.98 : progressSv.value;
+    return { transform: [{ translateX: clamped * trackWSv.value }] };
+  });
   const zm = HARE_ZONE_META[zone];
   const chipStyle = zone === 'ON BEAT' ? st.passiveToneSafe : zone === 'DRAG' ? st.passiveToneWarn : st.passiveToneLit;
 
@@ -226,12 +255,20 @@ export const HareBeatChip = React.memo(function HareBeatChip({
           </Text>
           {p.hareFermataShield && <CraftIcon name="check-badge" size={13} />}
         </View>
-        <View testID="run-hare-beat-track" style={st.harePocketTrack} pointerEvents="none">
+        <View
+          testID="run-hare-beat-track"
+          style={st.harePocketTrack}
+          pointerEvents="none"
+          onLayout={e => {
+            const w = e.nativeEvent.layout.width;
+            if (w > 8) setTrackW(prev => (Math.abs(prev - w) < 0.5 ? prev : w));
+          }}
+        >
           <View style={[st.hareRushZone, { width: `${pocketStartPct}%` }]} />
           <View testID="run-hare-beat-pocket" style={[st.harePocketZone, { left: `${pocketStartPct}%`, width: `${pocketWidthPct}%` }]} />
           <View style={[st.hareDragZone, { left: `${Math.min(100, pocketStartPct + pocketWidthPct)}%` }]} />
-          <View style={[st.harePocketFill, { backgroundColor: zm.pip, transform: [{ scaleX: progress }] }]} />
-          <View style={[st.hareNeedle, { left: `${Math.max(2, Math.min(98, Math.round(progress * 100)))}%` }]} />
+          <Animated.View style={[st.harePocketFill, { backgroundColor: zm.pip }, fillStyle]} />
+          <Animated.View style={[st.hareNeedle, needleStyle]} />
         </View>
       </View>
     </TactileStickerChip>
@@ -466,6 +503,6 @@ const st = StyleSheet.create({
   harePocketZone: { position: 'absolute', top: 0, bottom: 0, backgroundColor: 'rgba(16, 185, 129, 0.48)', borderLeftWidth: 2, borderRightWidth: 2, borderColor: '#065F46' },
   hareDragZone: { position: 'absolute', right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(220, 38, 38, 0.24)' },
   harePocketFill: { ...FILL_LEFT, opacity: 0.42 },
-  hareNeedle: { position: 'absolute', top: -1, bottom: -1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: INK, borderWidth: 1, borderColor: COLORS.canvasWhite },
+  hareNeedle: { position: 'absolute', left: 0, top: -1, bottom: -1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: INK, borderWidth: 1, borderColor: COLORS.canvasWhite },
   statText: { ...TABULAR, flexShrink: 1, fontWeight: '900', color: INK, fontSize: 11 },
 });

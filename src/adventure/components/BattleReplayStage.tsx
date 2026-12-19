@@ -3,7 +3,7 @@
  * Shared by `HighlightStageModal`, `SpectatorReplayModal`, and `HighlightReelModal`.
  * Mirrors the exact 4-band live gameplay HUD (`AdventureRun` + `BattleHudShared`) + `FxStage`.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { BoardLinkTethers } from '@/components/BoardLinkTethers';
@@ -43,7 +43,7 @@ import { buildBeltLiveBadges, GearChips, gearModifiers, hasTrickGearChips } from
 import ParryIntentBar from './ParryIntentBar';
 import { PassiveChip, comboWindowMs } from './PassiveChips';
 import StageBackdrop from './StageBackdrop';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, TONE } from './ui';
 import { bs } from './battleShared';
 
 const EMPTY_WARDROBE_LOADOUT: WardrobeLoadout = createEmptyLoadout();
@@ -246,6 +246,10 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   const hasSurge = Boolean(previewRun?.surge);
   const showScoreBar = Boolean(ignition || previewRun);
   const hpDrainFrom = Math.round(foeHpBefore) !== Math.round(foeHpAfter) ? Math.max(0, foeHpBefore) : undefined;
+  const frozenSecsNow = (previewRun?.frozenMs ?? 0) > 0 ? Math.ceil((previewRun?.frozenMs ?? 0) / 1000) : 0;
+  const lastFrozenSecsRef = useRef(0);
+  if (frozenSecsNow > 0) lastFrozenSecsRef.current = frozenSecsNow;
+  const shownFrozenSecs = frozenSecsNow > 0 ? frozenSecsNow : lastFrozenSecsRef.current;
 
   const ignitionEl = showScoreBar ? (
     <MultiplierIgnition ignition={ignition ?? previewRun?.lastSetIgnition ?? null} run={previewRun} enabled={effects && !reducedMotion} wide={false} compact landSeq={leadLandSeq} />
@@ -316,7 +320,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                   ) : null}
                 </View>
               </View>
-              <HpBar hp={Math.max(0, foeHpAfter)} max={safeMaxHp} isBoss={isBoss} fromHp={hpDrainFrom} playNonce={playNonce} reduced={reducedMotion} />
+              <HpBar hp={Math.max(0, foeHpAfter)} max={safeMaxHp} isBoss={isBoss} fromHp={hpDrainFrom} playNonce={playNonce} reduced={reducedMotion} effects={effects} />
             </View>
           </View>
         </View>
@@ -481,14 +485,16 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
           onLayout={e => { const { width: w, height: h } = e.nativeEvent.layout; if (w > 0 && h > 0) setBoardSize({ w, h }); anchors.measure(); }}
           style={[battleHudStyles.boardInner, battleHudStyles.boardInnerPortraitClip, !compact && { minHeight: rowCount * (rowCount >= 5 ? 64 : 82) }]}
         >
-          {activeEvoCount > 0 && <EvolutionGlow active={isAnimating} effects={effects} />}
-          {(effectiveSurgeActive || selfShadingActive) && <SurgeGlow active={isAnimating} effects={effects} />}
-          {(previewRun?.frozenMs ?? 0) > 0 && (
-            <View style={battleHudStyles.frozen} pointerEvents="none">
-              <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" />
-              <Text style={battleHudStyles.frozenText}>FROZEN {Math.ceil((previewRun?.frozenMs ?? 0) / 1000)}s</Text>
-            </View>
-          )}
+          <EvolutionGlow visible={activeEvoCount > 0} active={isAnimating} effects={effects} />
+          <SurgeGlow visible={effectiveSurgeActive || selfShadingActive} active={isAnimating} effects={effects} />
+          <View pointerEvents="none" style={st.frozenWrap}>
+            <AnimatedDisclosure visible={frozenSecsNow > 0} travelY={-4}>
+              <View style={[battleHudStyles.frozen, st.frozenInline]}>
+                <Icon name="lorc/snowflake-1" size={18} color="#1D4ED8" />
+                <Text style={battleHudStyles.frozenText}>FROZEN {shownFrozenSecs}s</Text>
+              </View>
+            </AnimatedDisclosure>
+          </View>
           <CardBoardProvider overlay={cardBoardOverlay} clockMs={gambleClockMs}>
             <View pointerEvents="none" style={battleHudStyles.boardGrid}>
               {effectiveConnections.length > 0 && boardSize.w > 0 && boardSize.h > 0 && (
@@ -575,6 +581,8 @@ const st = StyleSheet.create({
   badgePillTextClincher: { color: PAPER.goldLight },
   dmgBadge: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#0F5132' },
   dmgBadgeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: COLORS.canvasWhite, fontVariant: ['tabular-nums'] },
+  frozenWrap: { position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', zIndex: 60 },
+  frozenInline: { position: 'relative', top: 0, alignSelf: 'auto' },
 });
 
 export default BattleReplayStage;

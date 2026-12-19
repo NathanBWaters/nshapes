@@ -3,8 +3,8 @@
  * Mounts the live fight VFX & audio pipeline inside a compact card and auto-loops
  * both visual choreography and procedural weapon/event sound effects.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming, type SharedValue,
 } from 'react-native-reanimated';
@@ -20,6 +20,8 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
 import {
   EdgeBounceStorage, FINISHER_BANNER_DELAY_OFF, FINISHER_DEFAULT_NORMAL_LEAD_MS,
   FINISHER_SLOWMO_BASE_HOLD_MS, FINISHER_SLOWMO_HOLD_MAX_MS, FINISHER_SLOWMO_HOLD_MIN_MS,
@@ -330,14 +332,89 @@ const CTRL_TONES: Record<CtrlTone, { bg: string; border: string; text: string }>
   bounce: { bg: '#E0F2FE', border: '#0369A1', text: '#075985' },
 };
 
+const SmoothPreviewFill: React.FC<{ pct: number; animate: boolean; style: object; color?: string }> = memo(
+  function SmoothPreviewFill({ pct, animate, style, color }) {
+    const clamped = Math.max(0.001, Math.min(1, pct));
+    const scaleX = useSharedValue(clamped);
+    useEffect(() => {
+      cancelAnimation(scaleX);
+      if (!animate) { scaleX.value = clamped; return; }
+      scaleX.value = withTiming(clamped, { duration: MS.quick, easing: EASE.ui });
+      return () => cancelAnimation(scaleX);
+    }, [clamped, animate, scaleX]);
+    const animStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: scaleX.value }] }));
+    return <Animated.View style={[style, color ? { backgroundColor: color } : null, animStyle]} />;
+  },
+);
+
+const FinisherPhaseBar: React.FC<{
+  liveCycle: FinisherCycle | null;
+  appActive: boolean;
+  reducedMotion: boolean;
+  speed: FxPreviewSpeed;
+  tappedCount: number;
+  normalLeadMs: number;
+  bulletSpeed: number;
+  easeMs: number;
+  holdMs: number;
+  musicPlaying: boolean;
+  syncRef: React.MutableRefObject<(() => void) | null>;
+}> = memo(function FinisherPhaseBar({
+  liveCycle, appActive, reducedMotion, speed, tappedCount, normalLeadMs, bulletSpeed, easeMs, holdMs, musicPlaying, syncRef,
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    syncRef.current = () => setNowMs(Date.now());
+    return () => { syncRef.current = null; };
+  }, [syncRef]);
+  useEffect(() => {
+    if (!appActive || !liveCycle) return;
+    setNowMs(Date.now());
+    const stopTrack = registerInterval('FxPreviewStage.finisherCountdown');
+    const iv = setInterval(() => setNowMs(Date.now()), 100);
+    return () => { clearInterval(iv); stopTrack(); };
+  }, [appActive, liveCycle]);
+
+  const phase = describePhase({
+    c: liveCycle, nowMs, speed, tappedCount,
+    normalLeadMs, bulletSpeed, easeMs, holdMs, musicPlaying,
+  });
+
+  const fillScale = useSharedValue(Math.max(0.001, phase.pct));
+  useEffect(() => {
+    cancelAnimation(fillScale);
+    const target = Math.max(0.001, phase.pct);
+    if (reducedMotion || target < fillScale.value) {
+      fillScale.value = target;
+      return;
+    }
+    fillScale.value = withTiming(target, { duration: 95, easing: EASE.linear });
+    return () => cancelAnimation(fillScale);
+  }, [phase.pct, reducedMotion, fillScale]);
+
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fillScale.value }] }));
+
+  return (
+    <View style={st.phaseBox} testID="fx-preview-finisher-phase">
+      <View style={fbSt.rowBetween}>
+        <Text style={st.phaseText} numberOfLines={1}>{phase.label}</Text>
+        <Text style={st.phaseClock}>{phase.clock}</Text>
+      </View>
+      <View style={st.phaseTrack}>
+        <Animated.View style={[st.phaseFill, { backgroundColor: phase.tone }, fillStyle]} />
+      </View>
+    </View>
+  );
+});
+
 const CtrlBtn: React.FC<{ testID: string; label: string; tone?: CtrlTone; selected?: boolean; onPress: () => void }> = ({
   testID, label, tone = 'default', selected, onPress,
 }) => {
   const t = CTRL_TONES[tone];
   return (
-    <TouchableOpacity testID={testID} accessibilityRole="button" {...(selected !== undefined ? { accessibilityState: { selected } } : {})} onPress={onPress} activeOpacity={0.8} style={[st.ctrlBtn, { backgroundColor: t.bg, borderColor: t.border }]}>
+    <TactilePressable testID={testID} pressScale={0.96} translateY={1} hitSlop={0} accessibilityRole="button" {...(selected !== undefined ? { accessibilityState: { selected } } : {})} onPress={onPress} style={[st.ctrlBtn, { backgroundColor: t.bg, borderColor: t.border }]}>
       <Text style={[st.ctrlBtnText, { color: t.text }]}>{label}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -349,9 +426,9 @@ const TuneChips: React.FC<{
     {presets.map(([val, label]) => {
       const on = isOn(val);
       return (
-        <TouchableOpacity key={val} testID={testIdFor(val)} onPress={() => onSelect(val)} style={[st.tuneChip, on && st.tuneChipOn]}>
+        <TactilePressable key={val} testID={testIdFor(val)} pressScale={0.95} translateY={1} hitSlop={0} onPress={() => onSelect(val)} style={[st.tuneChip, on && st.tuneChipOn]}>
           <Text style={[st.tuneChipText, on && fbSt.whiteText]}>{label}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       );
     })}
   </>
@@ -372,6 +449,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   loopSfx, onToggleLoopSfx, sfxMode, onSelectSfxMode, onOpenFinisherLab,
 }) => {
   const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const anchors = useAnchors();
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const [hp, setHp] = useState(PREVIEW_MAX_HP);
@@ -384,7 +462,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const [cinema, setCinema] = useState<{ id: number; dmg: number; landed: boolean } | null>(null);
   const [boardSlots, setBoardSlots] = useState<{ tapped: number[]; missed: number[] }>({ tapped: [], missed: [] });
   const [liveCycle, setLiveCycle] = useState<FinisherCycle | null>(null);
-  const [nowMs, setNowMs] = useState(0);
+  const finisherPhaseSyncRef = useRef<(() => void) | null>(null);
   const [dopaminePreview, setDopaminePreview] = useState(true);
   const [chainWithSet, setChainWithSet] = useState(false);
   const [loopTick, setLoopTick] = useState(0);
@@ -433,7 +511,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     if (unmuffle) band.unmuffleMusic?.(0.12, 0.96);
   }, [clearBuckets, finisherZoom, finisherPanY, finisherTilt]);
 
-  const { shakeValues, triggerCombatShake } = useCombatShake({ enabled: true, reduced: false, stageW: stage.w || 360 });
+  const { shakeValues, triggerCombatShake } = useCombatShake({ enabled: !reducedMotion, reduced: reducedMotion, stageW: stage.w || 360 });
   const stageCameraStyle = useAnimatedStyle(() => ({
     transform: [
       { translateX: shakeValues.translateX.value },
@@ -454,20 +532,12 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     band.setSfxPace?.(1);
   }, [clearBuckets, stopFinisherCinema]);
 
-  useEffect(() => {
-    if (!appActive || !liveCycle) return;
-    setNowMs(Date.now());
-    const stopTrack = registerInterval('FxPreviewStage.finisherCountdown');
-    const iv = setInterval(() => setNowMs(Date.now()), 100);
-    return () => { clearInterval(iv); stopTrack(); };
-  }, [appActive, liveCycle]);
-
   const handleLand = useCallback((beat: Beat) => {
     if (beat.damage > 0) setHp(cur => (cur - beat.damage <= 0 ? PREVIEW_MAX_HP : cur - beat.damage));
-    if (!beat.quiet) applyBeatReactions(beat, stage.w || 360, triggerCombatShake, () => setFlashTrigger(t => t + 1), enemyConductor, fighterConductor);
-  }, [triggerCombatShake, stage.w, enemyConductor, fighterConductor]);
+    if (!beat.quiet && !reducedMotion) applyBeatReactions(beat, stage.w || 360, triggerCombatShake, () => setFlashTrigger(t => t + 1), enemyConductor, fighterConductor);
+  }, [triggerCombatShake, stage.w, enemyConductor, fighterConductor, reducedMotion]);
 
-  const fx = useFightFx({ anchors, reduced: false, onLand: handleLand });
+  const fx = useFightFx({ anchors, reduced: reducedMotion, onLand: handleLand });
   const resetFx = fx.reset;
 
   const stageWeapons = useMemo<Weapon[]>(() => {
@@ -500,7 +570,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       const { finisherNormalLeadMs: rawLead, finisherEaseMs: rawEase, finisherBannerDelayMs: rawBanner, finisherHoldMs: rawHold } = live;
 
       const executeResolution = () => {
-        setNowMs(Date.now());
+        finisherPhaseSyncRef.current?.();
         setLoopTick(c => c + 1);
         if (isMistake) {
           setBoardSlots(cur => ({ ...cur, missed: [...tapSlots] }));
@@ -514,7 +584,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         setBoardSlots({ tapped: [], missed: [] });
         const events = buildShowcaseEvents(item, chainWithSet, liveRef.current.previewDamage);
         const gridMs = typeof band.gridMs === 'number' && band.gridMs >= 30 ? band.gridMs : undefined;
-        const script = scriptFor(events, { weapons: stageWeapons, gridMs, reduced: false, forceBanner: true, isFinishingBlow: isFinisherHit });
+        const script = scriptFor(events, { weapons: stageWeapons, gridMs, reduced: reducedMotion, forceBanner: true, isFinishingBlow: isFinisherHit });
         fx.play(script);
         if (loopSfx || opts?.fromUserGesture) {
           clearBuckets('sfx');
@@ -531,19 +601,21 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         const pushCam = (sv: SharedValue<number>, peak: number, rest: number, pushMs: number) => {
           sv.value = withSequence(
             withTiming(peak, { duration: pushMs, easing: EASE.enterSoft }),
-            withDelay(Math.max(40, holdMs - pushMs), withTiming(rest, { duration: relMs, easing: EASE.exitSoft })),
+            withDelay(Math.max(40, holdMs - pushMs), withTiming(rest, { duration: relMs, easing: EASE.enterSoft })),
           );
         };
         schedule('finisher', () => {
-          setNowMs(Date.now());
+          finisherPhaseSyncRef.current?.();
           setCinema(cur => (cur ? { ...cur, landed: true } : null));
-          triggerCombatShake('medium', stage.w || 360);
-          const pushMs = Math.round(MS.hero * 0.72 * slowFactor);
-          pushCam(finisherZoom, 1.06, 1, pushMs);
-          pushCam(finisherPanY, 8, 0, pushMs);
-          pushCam(finisherTilt, -0.9, 0, pushMs);
+          if (!reducedMotion) {
+            triggerCombatShake('medium', stage.w || 360);
+            const pushMs = Math.round(MS.hero * 0.72 * slowFactor);
+            pushCam(finisherZoom, 1.06, 1, pushMs);
+            pushCam(finisherPanY, 8, 0, pushMs);
+            pushCam(finisherTilt, -0.9, 0, pushMs);
+          }
         }, leadMs);
-        schedule('finisher', () => { setNowMs(Date.now()); band.unmuffleMusic?.(0.18, 0.96); }, leadMs + holdMs);
+        schedule('finisher', () => { finisherPhaseSyncRef.current?.(); band.unmuffleMusic?.(0.18, 0.96); }, leadMs + holdMs);
         schedule('finisher', () => { setBulletTime(false); setCinema(null); setLiveCycle(null); }, leadMs + holdMs + relMs + 40);
       };
 
@@ -566,7 +638,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
       if (runTaps) {
         const tapTone = (n: number) => { if (loopSfx || opts?.fromUserGesture) try { playSelect(n); } catch { /* noop */ } };
         setBoardSlots({ tapped: [tapSlots[0]], missed: [] }); tapTone(1);
-        schedule('tap', () => { setNowMs(Date.now()); setBoardSlots(cur => ({ ...cur, tapped: [tapSlots[0], tapSlots[1]] })); tapTone(2); }, Math.round((FX_PREVIEW_TAP_SEQUENCE_MS / 2) * slowFactor));
+        schedule('tap', () => { finisherPhaseSyncRef.current?.(); setBoardSlots(cur => ({ ...cur, tapped: [tapSlots[0], tapSlots[1]] })); tapTone(2); }, Math.round((FX_PREVIEW_TAP_SEQUENCE_MS / 2) * slowFactor));
         schedule('tap', () => { setBoardSlots(cur => ({ ...cur, tapped: [tapSlots[0], tapSlots[1], tapSlots[2]] })); tapTone(3); executeResolution(); }, tapRealMs);
       } else executeResolution();
 
@@ -575,7 +647,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
     [
       anchors, item, chainWithSet, stageWeapons, fx, loopSfx, sfxMode, clearBuckets,
       stopFinisherCinema, triggerCombatShake, fighterConductor, enemyConductor, stage.w,
-      finisherZoom, finisherPanY, finisherTilt, finisherMult, schedule,
+      finisherZoom, finisherPanY, finisherTilt, finisherMult, schedule, reducedMotion,
     ],
   );
 
@@ -635,10 +707,6 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
   const p = profile.particles;
   const audio = item.fxSpec.audio;
   const songAdaptation = item.fxSpec.weaponId ? describeWeaponForSong(item.fxSpec.weaponId, activeSong) : null;
-  const phase = finisherPreview ? describePhase({
-    c: liveCycle, nowMs, speed, tappedCount: boardSlots.tapped.length,
-    normalLeadMs: finisherNormalLeadMs, bulletSpeed: finisherBulletSpeed, easeMs: finisherEaseMs, holdMs: finisherHoldMs, musicPlaying,
-  }) : null;
 
   const auditionChips: { mode: SfxAuditionMode; label: string; isEvo?: boolean }[] = item.fxSpec.kind === 'weapon'
     ? [
@@ -659,7 +727,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
 
   return (
     <View style={st.outerCard} testID={`fx-preview-card-${item.targetType}-${item.targetId}`}>
-      <AnchorsProvider value={anchors} quiet={false}>
+      <AnchorsProvider value={anchors} quiet={reducedMotion}>
         <Animated.View
           testID="fx-preview-stage" style={[st.stageBox, stageCameraStyle]}
           onLayout={e => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setStage(prev => (prev.w === width && prev.h === height ? prev : { w: width, h: height })); }}
@@ -668,7 +736,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
           <View style={st.hud}>
             <View style={fbSt.rowGap8}>
               <Anchor name="fighter">
-                <FighterAvatar character="Orange Tabby" size={34} mood={fighterConductor.mood} reaction={fighterConductor.reaction} streak={fighterConductor.streak} animate={appActive} quiet={false} framed />
+                <FighterAvatar character="Orange Tabby" size={34} mood={fighterConductor.mood} reaction={fighterConductor.reaction} streak={fighterConductor.streak} animate={appActive && !reducedMotion} quiet={reducedMotion} framed />
               </Anchor>
               <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                 <View style={fbSt.rowBetween}>
@@ -677,7 +745,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                     <Text style={[st.loopPillText, { color: isRunning ? '#0F766E' : '#92400E' }]}>{loopStatusText}</Text>
                   </View>
                 </View>
-                <View style={st.hpTrack}><View style={[st.hpFill, { transform: [{ scaleX: Math.max(0.001, shownHp / PREVIEW_MAX_HP) }] }]} /></View>
+                <View style={st.hpTrack}><SmoothPreviewFill pct={shownHp / PREVIEW_MAX_HP} animate={!reducedMotion} style={st.hpFill} /></View>
                 <View style={st.miniRow}>
                   <Anchor name="hearts"><View style={st.miniChip}><Text style={st.miniText}>♥ 3/4</Text></View></Anchor>
                   <Anchor name="clock"><View style={[st.miniChip, fx.busy && st.miniChipHeld]}><Text style={st.miniText}>{fx.busy ? 'FX' : '60s'}</Text></View></Anchor>
@@ -700,12 +768,12 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                     mood={enemyConductor.mood} variant="full" reaction={enemyConductor.reaction}
                     lastHitDamage={enemyConductor.lastHitDamage} hitReactionNonce={enemyConductor.hitReactionNonce}
                     hitTier={enemyConductor.reaction?.hitTier} hitKind={enemyConductor.reaction?.hitKind}
-                    hideImpactStars animate={appActive} quiet={false}
+                    hideImpactStars animate={appActive && !reducedMotion} quiet={reducedMotion}
                   />
                 </View>
               </Anchor>
             </View>
-            {stageWeapons.length > 0 ? <GearBelt weapons={stageWeapons} active={!fx.busy} effects reduced={false} width={stage.w || 340} onInspect={() => {}} /> : null}
+            {stageWeapons.length > 0 ? <GearBelt weapons={stageWeapons} active={!fx.busy} effects={!reducedMotion} reduced={reducedMotion} width={stage.w || 340} onInspect={() => {}} /> : null}
           </View>
 
           <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
@@ -718,7 +786,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                   const isMissed = boardSlots.missed.includes(idx);
                   return (
                     <View key={idx} ref={anchors.ref(`slot:${idx}`)} collapsable={false} onLayout={anchors.measure} style={st.slot}>
-                      <CardMotion selected={isTapped} pointedOut={false} dealDelayMs={0} missed={isMissed} keepVisibleOnMiss effects>
+                      <CardMotion selected={isTapped} pointedOut={false} dealDelayMs={0} missed={isMissed} keepVisibleOnMiss effects={!reducedMotion}>
                         <Card card={isTapped && !isMissed ? { ...PREVIEW_BOARD[idx], selected: true } : PREVIEW_BOARD[idx]} onClick={() => {}} disabled />
                       </CardMotion>
                       {isTapped && !isMissed ? <View testID={`fx-preview-tap-badge-${tapOrder}`} pointerEvents="none" style={st.tapBadge}><Text style={st.tapBadgeText}>{tapOrder}</Text></View> : null}
@@ -729,24 +797,33 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             ))}
           </View>
 
-          <FxStage key={stageResetKey} fx={fx} anchors={anchors} size={stage} effects dopamineMax={dopaminePreview} edgeBounce={edgeBouncePref} suppressKoBanner={Boolean(cinema)} />
+          <FxStage key={stageResetKey} fx={fx} anchors={anchors} size={stage} effects={!reducedMotion} dopamineMax={dopaminePreview} edgeBounce={edgeBouncePref} suppressKoBanner={Boolean(cinema)} />
           <KillCamOverlay
             ignition={finisherIgnition} victory={Boolean(cinema)} stars={3} endReason="defeated"
             damageReceived={0} mistakes={0} hasHearts heartsLeft={4} isBoss={false}
             holdMs={finisherHoldMs} bannerDelayMs={finisherBannerDelayMs} easeInMs={finisherEaseMs}
             cinemaMode="full" triggerNow={Boolean(cinema?.landed)} preserveMusicLoop muteAudio={!loopSfx && !musicPlaying}
             onSkip={() => { stopFinisherCinema(true); if (liveRef.current.isRunning) scheduleLoopRef.current(520); }}
-            anchors={anchors} stageSize={stage} enabled reduced={false}
+            anchors={anchors} stageSize={stage} enabled={!reducedMotion} reduced={reducedMotion}
           />
-          <ChiaroscuroFlash trigger={flashTrigger} enabled stageW={stage.w || 360} testID="fx-preview-chiaroscuro" />
+          <ChiaroscuroFlash trigger={flashTrigger} enabled={!reducedMotion} stageW={stage.w || 360} testID="fx-preview-chiaroscuro" />
         </Animated.View>
       </AnchorsProvider>
 
-      {phase ? (
-        <View style={st.phaseBox} testID="fx-preview-finisher-phase">
-          <View style={fbSt.rowBetween}><Text style={st.phaseText} numberOfLines={1}>{phase.label}</Text><Text style={st.phaseClock}>{phase.clock}</Text></View>
-          <View style={st.phaseTrack}><View style={[st.phaseFill, { backgroundColor: phase.tone, transform: [{ scaleX: Math.max(0.001, phase.pct) }] }]} /></View>
-        </View>
+      {finisherPreview ? (
+        <FinisherPhaseBar
+          liveCycle={liveCycle}
+          appActive={appActive}
+          reducedMotion={reducedMotion}
+          speed={speed}
+          tappedCount={boardSlots.tapped.length}
+          normalLeadMs={finisherNormalLeadMs}
+          bulletSpeed={finisherBulletSpeed}
+          easeMs={finisherEaseMs}
+          holdMs={finisherHoldMs}
+          musicPlaying={musicPlaying}
+          syncRef={finisherPhaseSyncRef}
+        />
       ) : null}
 
       <View style={st.controlsBar}>
@@ -780,17 +857,17 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
         {item.fxSpec.kind === 'weapon' ? <CtrlBtn testID="fx-preview-chain-toggle" label={chainWithSet ? 'Set + Weapon' : 'Solo'} tone={chainWithSet ? 'active' : 'default'} onPress={() => setChainWithSet(v => !v)} /> : null}
       </View>
 
-      {finisherPreview ? (
-        <View style={st.finisherDrawer} testID="fx-preview-finisher-drawer">
+      <AnimatedDisclosure visible={finisherPreview} travelY={-4} testID="fx-preview-finisher-drawer">
+        <View style={st.finisherDrawer}>
           <View style={st.miniRow}>
             <Text style={st.tuneLabel}>Hold</Text>
             <View style={st.stepper}>
               {([['minus', -500, '−0.5s'], ['plus', 500, '+0.5s']] as const).map(([dir, delta, lbl], i) => (
                 <React.Fragment key={dir}>
                   {i === 1 ? <Text style={st.stepVal} testID="fx-preview-finisher-hold-value">{formatSec(finisherHoldMs)} ({formatDelta(finisherHoldMs)})</Text> : null}
-                  <TouchableOpacity testID={`fx-preview-finisher-hold-${dir}`} accessibilityRole="button" style={st.stepBtn} onPress={() => updateFinisherPref(FinisherSlowMoHoldMsStorage.set, clampHold(finisherHoldMs + delta), 'finisherHoldMs')}>
+                  <TactilePressable testID={`fx-preview-finisher-hold-${dir}`} pressScale={0.94} translateY={1} hitSlop={0} accessibilityRole="button" style={st.stepBtn} onPress={() => updateFinisherPref(FinisherSlowMoHoldMsStorage.set, clampHold(finisherHoldMs + delta), 'finisherHoldMs')}>
                     <Text style={st.stepBtnText}>{lbl}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </React.Fragment>
               ))}
             </View>
@@ -811,20 +888,20 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
               <Text style={st.tuneLabel}>{label}</Text>
               <TuneChips presets={presets} isOn={isOn} testIdFor={idFor} onSelect={onSel} />
               {withLoopBtn ? (
-                <TouchableOpacity
-                  testID="fx-preview-finisher-loop-mode" accessibilityRole="button"
+                <TactilePressable
+                  testID="fx-preview-finisher-loop-mode" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button"
                   onPress={() => { const next: FinisherLoopMode = liveRef.current.finisherLoopMode === 'every' ? 'ab' : 'every'; liveRef.current.finisherLoopMode = next; abStepRef.current = 0; setFinisherLoopMode(next); restartReplay(true); }}
                   style={[st.tuneChip, finisherLoopMode === 'ab' && st.tuneChipOn]}
                 >
                   <Text style={[st.tuneChipText, finisherLoopMode === 'ab' && fbSt.whiteText]}>
                     {finisherLoopMode === 'ab' ? 'Loop: Normal ↔ Finisher' : 'Loop: Every Hit (1×→Slow)'}
                   </Text>
-                </TouchableOpacity>
+                </TactilePressable>
               ) : null}
             </View>
           ))}
         </View>
-      ) : null}
+      </AnimatedDisclosure>
 
       <View style={st.sfxBox} testID="fx-preview-sfx-panel">
         <View style={fbSt.rowBetween}>
@@ -833,22 +910,22 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
             <Text style={st.sfxTitle} numberOfLines={1}>{item.fxSpec.kind === 'weapon' ? 'SOUNDS THIS WEAPON ADDS' : 'SOUND FX LAYER'}</Text>
           </View>
           {item.fxSpec.kind === 'weapon' && onToggleWeaponInBand ? (
-            <TouchableOpacity testID="fx-preview-in-band-toggle" accessibilityRole="button" onPress={() => { unlockAudio?.(); onToggleWeaponInBand(); }} style={[st.inBandBtn, weaponInBand && st.inBandBtnOn]}>
+            <TactilePressable testID="fx-preview-in-band-toggle" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" onPress={() => { unlockAudio?.(); onToggleWeaponInBand(); }} style={[st.inBandBtn, weaponInBand && st.inBandBtnOn]}>
               <Text style={[st.inBandText, weaponInBand && fbSt.whiteText]}>{weaponInBand ? (musicPlaying ? '♪ In Live Band' : '♪ Queued in Band') : '+ Riff in Band'}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           ) : null}
         </View>
         <View style={st.miniRow}>
           {auditionChips.map(chip => {
             const on = item.fxSpec.kind !== 'weapon' || sfxMode === chip.mode;
             return (
-              <TouchableOpacity
-                key={chip.mode} testID={`fx-sfx-mode-${chip.mode}`}
+              <TactilePressable
+                key={chip.mode} testID={`fx-sfx-mode-${chip.mode}`} pressScale={0.95} translateY={1} hitSlop={0}
                 onPress={() => { onSelectSfxMode(chip.mode); triggerManualFire({ overrideMode: chip.mode, skipTapSequence: true }); }}
                 style={[st.sfxChip, chip.isEvo && st.sfxChipEvo, on && (chip.isEvo ? st.sfxChipEvoOn : st.sfxChipOn)]}
               >
                 <Text style={[st.sfxChipText, chip.isEvo && st.sfxChipEvoText, on && (chip.isEvo ? st.sfxChipEvoTextOn : st.sfxChipTextOn)]} numberOfLines={1}>{chip.label}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             );
           })}
         </View>

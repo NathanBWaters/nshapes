@@ -3,19 +3,20 @@
  * Pure GPU transform/opacity one-shot entrance (`MS.quick = 180ms`), zero infinite loops.
  */
 import React, { useCallback, useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { CorrugatedFrame, PaperRibbon, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
+import { BTN_PRESS, EASE, MODAL_MOTION, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { sfx } from '@/audio';
@@ -34,10 +35,11 @@ import {
 } from '../coach';
 import CoinBankAnimation from './CoinBankAnimation';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
-import { DARK, INK, TONE } from './ui';
+import { DARK, INK, TONE, TactilePressable } from './ui';
 import { bs, cancelAll } from './battleShared';
 
 export interface DefeatOverlayProps {
+  visible?: boolean;
   level: LevelDef;
   run: RunState;
   result: ResultApplication;
@@ -59,43 +61,33 @@ const causeOfDefeat = (level: LevelDef, run: RunState): string => {
 };
 
 const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
-  level, run, result, onRetry, onRetryWithTailwind, retryLabel = 'RETRY', retryDisabled = false, onFullBreakdown, onCamp, onMap, onToggleTailwind,
+  visible = true, level, run, result, onRetry, onRetryWithTailwind, retryLabel = 'RETRY', retryDisabled = false, onFullBreakdown, onCamp, onMap, onToggleTailwind,
 }) => {
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
   const textScale = useTextScale();
-  const backdropO = useSharedValue(0);
-  const op = useSharedValue(0);
-  const y = useSharedValue(reduced ? 0 : 18);
-  const s = useSharedValue(reduced ? 1 : MODAL_MOTION.popInFromScale);
-  const barFill = useSharedValue(reduced ? 1 : 0);
+  const { rendered, closing, backdropStyle, panelStyle } = useModalMotion(visible, { travelY: 18 });
+  const barFill = useSharedValue(reduced || !visible ? 1 : 0);
 
   useEffect(() => {
+    if (!visible) { cancelAll(barFill); return; }
     if (reduced) {
-      y.value = 0; s.value = 1; barFill.value = 1;
-      backdropO.value = withTiming(1, { duration: reducedMs(MS.feedback), easing: EASE.ui, ...STAYS });
-      op.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
+      barFill.value = 1;
     } else {
-      backdropO.value = withTiming(1, { duration: MODAL_MOTION.backdropEnterMs, easing: EASE.ui, ...STAYS });
-      op.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
-      y.value = withTiming(0, { duration: MS.quick, easing: EASE.enterSoft });
-      s.value = withTiming(1, { duration: MS.quick, easing: EASE.enter });
+      barFill.value = 0;
       barFill.value = withDelay(MODAL_MOTION.contentLagMs, withTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
     }
-    return () => cancelAll(backdropO, op, y, s, barFill);
-  }, [reduced, backdropO, op, y, s, barFill]);
+    return () => cancelAll(barFill);
+  }, [visible, reduced, barFill]);
 
   const handleKeyboardRetry = useCallback(() => {
-    if (retryDisabled) return;
+    if (retryDisabled || closing) return;
     sfx('confirm');
     onRetry();
-  }, [onRetry, retryDisabled]);
+  }, [onRetry, retryDisabled, closing]);
 
   const mapAndCampOpen = isMapAndCampUnlocked(result.save);
-  useKeyboardNav({ enabled: true, priority: KEY_PRIORITY.OVERLAY, onConfirm: handleKeyboardRetry, onRetry: handleKeyboardRetry, onCancel: mapAndCampOpen ? onMap : undefined });
-
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropO.value }));
-  const panelStyle = useAnimatedStyle(() => ({ opacity: op.value, transform: [{ translateY: y.value }, { scale: s.value }] }));
+  useKeyboardNav({ enabled: visible && !closing, priority: KEY_PRIORITY.OVERLAY, onConfirm: handleKeyboardRetry, onRetry: handleKeyboardRetry, onCancel: mapAndCampOpen ? onMap : undefined });
 
   const hpPctRemaining = run.foeMaxHp > 0 ? Math.max(0, Math.min(1, run.foeHp / run.foeMaxHp)) : 1;
   const dealtPct = Math.round((1 - hpPctRemaining) * 100);
@@ -176,8 +168,10 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
     ] : []),
   ];
 
+  if (!rendered) return null;
+
   return (
-    <Animated.View testID="defeat-overlay" style={[st.backdrop, backdropStyle]}>
+    <Animated.View testID="defeat-overlay" pointerEvents={closing ? 'none' : 'auto'} style={[st.backdrop, backdropStyle]}>
       <Animated.View style={[st.panelWrap, panelStyle]}>
         <CorrugatedFrame innerTone="cream" showStackedPages={false} framePadding={7} corrugatedDepth={6} style={st.frameOuter} innerStyle={st.panel}>
           <PaperTextureLayer tone="cream" opacity={0.42} />
@@ -371,11 +365,11 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
             )}
 
             {offerTailwind && onToggleTailwind && (
-              <TouchableOpacity
+              <TactilePressable
                 testID="defeat-tailwind-toggle"
                 onPress={() => { sfx('click'); onToggleTailwind(!tailwindOn); }}
                 style={[st.tailwindRow, tailwindOn && st.tailwindRowOn]}
-                activeOpacity={0.82}
+                translateY={BTN_PRESS.smallTranslateY}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: tailwindOn }}
               >
@@ -389,7 +383,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
                   <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn, { fontSize: scaleText(11, textScale) }]}>{tailwindOn ? 'ON' : 'BOOST'}</Text>
                 </View>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
           </ScrollView>
 
@@ -424,10 +418,9 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 accessibilityLabel={retryDisabled ? retryLabel : 'Retry level immediately'}
               />
               {offerTailwind && onToggleTailwind && !retryDisabled && (
-                <TouchableOpacity
+                <TactilePressable
                   testID="defeat-retry-tailwind"
                   onPress={handleRetryWithTailwindPress}
-                  activeOpacity={0.85}
                   style={st.tailwindRetryBtn}
                   accessibilityRole="button"
                   accessibilityLabel={`Retry with Friendly Tailwind: ${tailwindShortTag}`}
@@ -437,14 +430,14 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                     <Text style={[st.tailwindRetryLabel, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>Retry with Tailwind</Text>
                   </View>
                   <Text style={[st.tailwindRetrySub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tailwindShortTag}</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               )}
             </View>
             <View style={st.secondaryRow}>
               {secActions.map(a => (
-                <TouchableOpacity key={a.testID} testID={a.testID} onPress={() => { sfx('click'); a.onPress(); }} style={st.secBtn} activeOpacity={0.8} accessibilityRole="button">
+                <TactilePressable key={a.testID} testID={a.testID} onPress={() => { sfx('click'); a.onPress(); }} style={st.secBtn} accessibilityRole="button">
                   <Text style={[st.secText, { fontSize: scaleText(12, textScale) }]}>{a.label}</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               ))}
             </View>
           </View>
