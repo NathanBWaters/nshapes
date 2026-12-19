@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-18T22:56:30.530Z",
+  "generatedAt": "2026-12-19T00:36:16.796Z",
   "simAnalyticsVersion": "0.1.404",
   "simAnalyticsGeneratedAt": "2026-12-15T17:55:30.618Z",
-  "appVersion": "0.1.427",
+  "appVersion": "0.1.429",
   "mode": "adventure",
   "hasLiveData": false,
   "hasGauntletData": true,
   "soloTester": false,
-  "currentEraId": "E88",
-  "currentEraMinVersion": "0.1.427",
+  "currentEraId": "E89",
+  "currentEraMinVersion": "0.1.429",
   "medianChassisLift": 1,
   "priorK": 30,
   "auditLedger": null,
@@ -383,7 +383,7 @@
       "kind": "STALE_DATA",
       "category": "global",
       "severity": "warn",
-      "detail": "balance-analytics.json is stamped v0.1.404 (generated 2026-12-15T17:55:30.618Z) while current era E88 starts at v0.1.427. Re-run `npm run balance:atlas` to refresh simulation priors."
+      "detail": "balance-analytics.json is stamped v0.1.404 (generated 2026-12-15T17:55:30.618Z) while current era E89 starts at v0.1.429. Re-run `npm run balance:atlas` to refresh simulation priors."
     },
     {
       "kind": "ABSOLUTE_COLLAPSE",

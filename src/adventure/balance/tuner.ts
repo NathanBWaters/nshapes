@@ -86,15 +86,15 @@ export const scaleLevelDefHp = (level: LevelDef, scale: number): LevelDef => ({
   foes: level.foes.map(f => ({ ...f, hp: Math.max(1, Math.round(f.hp * scale)) })),
 });
 
-const SPECIAL_MIN_TIMERS: Readonly<Record<string, number>> = { '4-11': 160, '5-5': 180, '5-5B': 180, '5-5C': 180, '4-10': 105, '5-2': 100 };
+const SPECIAL_MIN_TIMERS: Readonly<Record<string, number>> = { '4-11': 320, '5-5': 360, '5-5B': 360, '5-5C': 360, '4-10': 210, '5-2': 200 };
 
 export const recommendedMinTimer = (level: LevelDef): number | null => {
   const cur = level.rules.timer;
   if (typeof cur !== 'number' || cur <= 0) return null;
   if (level.id in SPECIAL_MIN_TIMERS) return Math.max(cur, SPECIAL_MIN_TIMERS[level.id]);
   const w = worldOf(level), arch = stageArchetype(level), board = level.rules.boardSize ?? 12;
-  if (w === 2) return Math.max(cur, arch === 'boss' ? 95 : 80);
-  return w >= 3 ? Math.max(cur, arch === 'boss' ? 110 : board >= 18 ? 105 : arch === 'breather' ? 100 : 95) : cur;
+  if (w === 2) return Math.max(cur, arch === 'boss' ? 190 : 160);
+  return w >= 3 ? Math.max(cur, arch === 'boss' ? 220 : board >= 18 ? 210 : arch === 'breather' ? 200 : 190) : cur;
 };
 
 export const stage0TimerHygiene = (level: LevelDef): Stage0TimerResult => {

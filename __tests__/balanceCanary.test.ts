@@ -55,13 +55,13 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
   it('Stage 0 timer hygiene detects short 18-card timers (4-10, 5-2) and Two-Stage Ghost-Quantile solver converges cleanly in <= 4 iters', () => {
     const h410 = stage0TimerHygiene(getLevel('4-10'));
     const h52 = stage0TimerHygiene(getLevel('5-2'));
-    expect(h410.recommendedTimer).toBeGreaterThanOrEqual(105);
-    expect(h52.recommendedTimer).toBeGreaterThanOrEqual(100);
+    expect(h410.recommendedTimer).toBeGreaterThanOrEqual(210);
+    expect(h52.recommendedTimer).toBeGreaterThanOrEqual(200);
 
-    // Source timer patcher accounts for LONG_ROUNDS (1.25×) on W2–5 cleanly
+    // Source timer patcher accounts for LONG_ROUNDS (2.5×) on W2–5 cleanly
     const mockSrc = "  { id: '4-10', rules: { timer: 74 } },\n  { id: '5-2', rules: { timer: 56 } },\n";
-    expect(setLevelTimer(mockSrc, '4-10', 105)).toContain('timer: 84');
-    expect(setLevelTimer(mockSrc, '5-2', 100)).toContain('timer: 80');
+    expect(setLevelTimer(mockSrc, '4-10', 210)).toContain('timer: 84');
+    expect(setLevelTimer(mockSrc, '5-2', 200)).toContain('timer: 80');
 
     // Fast Ghost-Quantile + CRN Log-Secant convergence sanity on 1-5
     const solved = solveLevelHp(getLevel('1-5'), {

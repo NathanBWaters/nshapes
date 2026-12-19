@@ -285,7 +285,7 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
   });
 
   describe('4. Realistic Damage Thresholds, Creative Goals & Rule-Bending Turn-On Modifiers', () => {
-    it('enforces realistic bigHit thresholds (>= 20% of stage HP, >= 250) across Campaign and Starfall Summit', () => {
+    it('enforces realistic bigHit thresholds (>= 12% of doubled-length stage HP, >= 250) across Campaign and Starfall Summit', () => {
       let checkedCampaignBigHits = 0;
       for (const lvl of LEVELS) {
         const totalHp = lvl.foes.reduce((sum, f) => sum + f.hp, 0);
@@ -293,7 +293,7 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
           if (ch.condition?.kind === 'bigHit') {
             checkedCampaignBigHits += 1;
             expect(ch.condition.n).toBeGreaterThanOrEqual(250);
-            expect(ch.condition.n).toBeGreaterThanOrEqual(Math.floor(totalHp * 0.2));
+            expect(ch.condition.n).toBeGreaterThanOrEqual(Math.floor(totalHp * 0.12));
             expect(ch.condition.n).toBeLessThanOrEqual(totalHp);
           }
           if (ch.condition?.kind === 'maxOverkill') {

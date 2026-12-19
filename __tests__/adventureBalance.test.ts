@@ -225,7 +225,10 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
         'doubledTriggers',
       ]);
       const alwaysOn = (level.challenges ?? []).filter(ch => ch.mode === 'always_on' && ch.condition);
+      // `1-9` (First Awakening) asks players to equip Blast Powder (their sole unlocked evo at 1-9)
+      // for Evolution / 3 Blasts; `3-2` asks for Perfect Parries / Echoes.
       const isBuildPuzzleChallenge =
+        level.id === '1-9' ||
         level.id === '3-2' ||
         (alwaysOn.length > 0
           ? alwaysOn.every(ch => ch.condition && BUILD_PUZZLE_KINDS.has(ch.condition.kind))

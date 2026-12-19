@@ -68,7 +68,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "1-8": [
     ["first-parry", "Guard Breaker", "Land a Parry against Bling-Digger", { kind: "parries", n: 1 }, { synergyHint: "parries" }],
-    ["spare-moves", "Moves to Spare", "Win with 3+ moves left", { kind: "movesLeft", n: 3 }],
+    ["spare-moves", "Moves to Spare", "Win with 5+ moves left", { kind: "movesLeft", n: 5 }],
     ["fourth-trait", "Fourth Trait", "Add +1 Extra Trait (unlocks Shading mid-fight!)", undefined, { mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "1-9": [
@@ -85,7 +85,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["barehanded-fox", "Barehanded Fox", "Fight with ZERO weapons equipped — pure Sly Fox skill!", undefined, { mode: "toggle", modifier: { maxWeapons: 0 } }],
   ],
   "2-1": [
-    ["speed-clear", "Beat the Nap", "Win in under 50 seconds", { kind: "speedClear", seconds: 50 }, { synergyHint: "time" }],
+    ["speed-clear", "Beat the Nap", "Win in under 100 seconds", { kind: "speedClear", seconds: 100 }, { synergyHint: "time" }],
     ["quick-hands", "Snap Reflexes", "Make 4 quick matches (under 4.5s each)", { kind: "quickSets", n: 4 }, { synergyHint: "streaks" }],
     ["hyper-clock", "Hyper Clock", "The battle clock ticks 35% faster all fight", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.35 } }],
   ],
@@ -139,7 +139,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["zoomies-sprint", "Debris Yard", "Clock ticks 25% faster and Junk cards drop every 3 matches — clear them with Corgi’s Zoomies!", undefined, { stars: 2, mode: "toggle", modifier: { clockSpeedMult: 1.25, dudsEvery: 3 } }],
   ],
   "2-8B": [
-    ["heavy-slam", "Last Stand Haymaker", "Deal 700+ damage in one match", { kind: "bigHit", n: 700 }, { stars: 2 }],
+    ["heavy-slam", "Last Stand Haymaker", "Deal 1,000+ damage in one match", { kind: "bigHit", n: 1000 }, { stars: 2 }],
     ["no-safety-net", "No Safety Net", "Healing & Overshields are OFF and Ram-Grudge attacks 20% faster — earn Last Stand the hard way!", undefined, { stars: 2, mode: "toggle", modifier: { noHealing: true, parrySpeedBonusPct: 0.2 } }],
   ],
   "2-9P": [
@@ -157,12 +157,12 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["duo-belt", "Duo Belt", "Fight with only your first 2 Weapon Belt slots active", undefined, { stars: 3, mode: "toggle", modifier: { maxWeapons: 2 } }],
   ],
   "3-3": [
-    ["haymaker", "Deck Haymaker", "Deal 3,000+ damage in a single match", { kind: "bigHit", n: 3000 }, { stars: 2 }],
+    ["haymaker", "Deck Haymaker", "Deal 5,000+ damage in a single match", { kind: "bigHit", n: 5000 }, { stars: 2 }],
     ["sticky-mess", "Piñata Smasher", "Break 4 Sticky or Piñata cards (try Piñata!)", { kind: "stickyBroken", n: 4 }, { stars: 2, synergyHint: "sticky" }],
     ["fifth-trait", "Fifth Trait", "Add +1 Extra Trait all fight — unlocks 5th Trait (Card Background Color)!", undefined, { stars: 3, mode: "toggle", modifier: { extraTraits: 1 } }],
   ],
   "3-4": [
-    ["speed-shopper", "Express Checkout", "Win with 30+ seconds left", { kind: "timeLeft", n: 30 }, { stars: 2, synergyHint: "time" }],
+    ["speed-shopper", "Express Checkout", "Win with 60+ seconds left", { kind: "timeLeft", n: 60 }, { stars: 2, synergyHint: "time" }],
     ["gold-rush", "Gold Rush", "Match 5 Gold cards (try Fortune’s Favor!)", { kind: "goldCards", n: 5 }, { stars: 2, synergyHint: "coins" }],
     ["flash-sale", "Flash Sale", "The bazaar clock ticks 35% faster across all 3 waves", undefined, { stars: 3, mode: "toggle", modifier: { clockSpeedMult: 1.35 } }],
   ],
@@ -172,7 +172,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["cramped-bulkhead", "Cramped Bulkhead", "Fight on a capped 12-card table (Field Stone can’t widen it) and Dam-Bot Chomp attacks 15% faster", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, parrySpeedBonusPct: 0.15 } }],
   ],
   "3-6": [
-    ["high-roller", "High Roller", "Deal 8,000+ damage in one match", { kind: "bigHit", n: 8000 }, { stars: 2 }],
+    ["high-roller", "High Roller", "Deal 13,000+ damage in one match", { kind: "bigHit", n: 13000 }, { stars: 2 }],
     ["pyro-wheel", "Pyro Wheel", "Burn 8 cards in one fight (try Flint Spark!)", { kind: "cardsBurned", n: 8 }, { stars: 3, synergyHint: "burn" }],
     ["all-in-one-heart", "No Safety Net", "Max 2 Hearts and all Healing & Overshields are OFF!", undefined, { stars: 3, mode: "toggle", modifier: { heartsCap: 2, noHealing: true } }],
   ],
@@ -205,7 +205,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["armored-circuit", "Armored Circuit", "2-hit Armored cards drop every 3 matches and Parries demand an Ascending (1-2-3) match", undefined, { stars: 3, mode: "toggle", modifier: { armorEvery: 3, forcedCounterParry: { kind: "diff_number" } } }],
   ],
   "3-5P": [
-    ["lagoon-sprint", "Lagoon Sprint", "Win with 25+ seconds left", { kind: "timeLeft", n: 25 }, { stars: 2, synergyHint: "time" }],
+    ["lagoon-sprint", "Lagoon Sprint", "Win with 50+ seconds left", { kind: "timeLeft", n: 50 }, { stars: 2, synergyHint: "time" }],
     ["tidal-surge", "Riptide Counter", "Hydro-Pinch attacks 25% faster and mistakes cost 2 Hearts — ride Tidal Counter to survive!", undefined, { stars: 3, mode: "toggle", modifier: { parrySpeedBonusPct: 0.25, mistakePenalty: "double_heart" } }],
   ],
   "3-8E": [
@@ -228,7 +228,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["tight-orbit", "Tight Orbit", "Capped 12-card table (Field Stone can’t widen it) with live 16s Time Bombs dropping every 6 matches", undefined, { stars: 3, mode: "toggle", modifier: { boardSizeDelta: -3, timeBombs: { every: 6, seconds: 16 } } }],
   ],
   "4-4": [
-    ["mega-hit", "Glass Haymaker", "Deal 12,000+ damage in a single match", { kind: "bigHit", n: 12000 }, { stars: 3 }],
+    ["mega-hit", "Glass Haymaker", "Deal 16,000+ damage in a single match", { kind: "bigHit", n: 16000 }, { stars: 3 }],
     ["purity-peak", "Pure Precision", "Climb a 3-step Purity chain (1, then 2, then 3 different traits)", { kind: "purityChain", n: 3 }, { stars: 3, synergyHint: "prism" }],
     ["true-glass-cannon", "True Glass Cannon", "Start at 1 Heart max — stack Overshields or play flawlessly!", undefined, { stars: 4, mode: "toggle", modifier: { heartsCap: 1 } }],
   ],
@@ -263,12 +263,12 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["feral-ambush", "Laser Ambush", "Live Snares drop every 5 matches, and wrong matches scramble the board & steal 6s", undefined, { stars: 4, mode: "toggle", modifier: { snares: { every: 5 }, mistakePenalty: "shuffle_clock" } }],
   ],
   "4-11": [
-    ["dragon-slayer", "Dragon Slayer", "Deal 28,000+ damage in a single match", { kind: "bigHit", n: 28000 }, { stars: 3 }],
+    ["dragon-slayer", "Dragon Slayer", "Deal 40,000+ damage in a single match", { kind: "bigHit", n: 40000 }, { stars: 3 }],
     ["arcane-triad", "Arcane Triad", "Awaken 3 different Weapon Evolutions in one fight", { kind: "distinctEvolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],
     ["ancient-tyrant", "5-Trait Overdrive", "Starts at 4 Traits, unlocks 5th Trait (Background Color), and blocks Healing & Shields", undefined, { stars: 5, mode: "toggle", modifier: { extraTraits: 1, noHealing: true } }],
   ],
   "4-2E": [
-    ["steady-bear", "Clean Knockout", "Win with 3+ moves to spare", { kind: "movesLeft", n: 3 }, { synergyHint: "streaks", stars: 3 }],
+    ["steady-bear", "Clean Knockout", "Win with 6+ moves to spare", { kind: "movesLeft", n: 6 }, { synergyHint: "streaks", stars: 3 }],
     ["no-crutch-slam", "Pure Instinct", "Fighter passive abilities are OFF and wrong matches cost 2 Hearts", undefined, { stars: 4, mode: "toggle", modifier: { noPassives: true, mistakePenalty: "double_heart" } }],
   ],
   "4-2E2": [
@@ -298,7 +298,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["void-instinct", "Void Instinct", "Fighter passives OFF, Junk cards drop every 2 matches, and attacks speed up 20%", undefined, { stars: 4, mode: "toggle", modifier: { noPassives: true, dudsEvery: 2, parrySpeedBonusPct: 0.2 } }],
   ],
   "5-3": [
-    ["beat-reaper", "Outrun the Reaper", "Win with 25+ seconds left", { kind: "timeLeft", n: 25 }, { stars: 3, synergyHint: "time" }],
+    ["beat-reaper", "Outrun the Reaper", "Win with 50+ seconds left", { kind: "timeLeft", n: 50 }, { stars: 3, synergyHint: "time" }],
     ["prismatic-radiance", "Prismatic Radiance", "Land 5 Rainbow Matches", { kind: "rainbows", n: 5 }, { stars: 4, synergyHint: "prism" }],
     ["eclipse-protocol", "Eclipse Hyper-Clock", "The Reaper’s clock ticks 35% faster and all Healing & Overshields are OFF", undefined, { stars: 5, mode: "toggle", modifier: { clockSpeedMult: 1.35, noHealing: true } }],
   ],
@@ -309,7 +309,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "5-5": [
     ["mind-over-matter", "Mind Over Matter", "Awaken 3 different Weapon Evolutions in one fight", { kind: "distinctEvolutions", n: 3 }, { stars: 3, synergyHint: "evolutions" }],
-    ["galaxy-brain-hit", "Galaxy Brain Hit", "Deal 50,000+ damage in a single match", { kind: "bigHit", n: 50000 }, { stars: 4 }],
+    ["galaxy-brain-hit", "Galaxy Brain Hit", "Deal 100,000+ damage in a single match", { kind: "bigHit", n: 100000 }, { stars: 4 }],
     ["singularity-mind", "5-Trait Singularity", "Starts at 4 Traits, unlocks 5th Trait (Background Color), and Boss attacks 15% faster!", undefined, { stars: 5, mode: "toggle", modifier: { extraTraits: 1, parrySpeedBonusPct: 0.15 } }],
   ],
   "5-5B": [

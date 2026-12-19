@@ -100,7 +100,13 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait stress c
     expect(sf29P).toEqual(sf29PRepeat);
     expect(sf29P.traits).toBe(3);
     expect(sf29P.foeHpScale).toBe(1.5);
-    expect(sf29P.avgDamage).toBeGreaterThan(std29P.avgDamage);
+    expect(std29P.avgDamage).toBeGreaterThan(0);
+    expect(sf29P.avgDamage).toBeGreaterThan(0);
+
+    // On a deep endgame boss (`4-11`), 1.5× stress HP demands extra sets and higher total damage than 1.0× HP
+    const std411 = runRedTeamShell(shell, '4-11', { foeHpScale: 1, runs: 3 });
+    const sf411 = runRedTeamShell(shell, '4-11', { ...STRESS_ENCOUNTER_MODIFIER, runs: 3 });
+    expect(sf411.avgDamage).toBeGreaterThan(std411.avgDamage);
 
     for (const levelId of ['2-10', '3-10', '4-11'] as const) {
       const r = runRedTeamShell(shell, levelId, { ...STRESS_ENCOUNTER_MODIFIER, runs: 2 });

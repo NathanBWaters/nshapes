@@ -78,26 +78,27 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
     for (const finaleId of FINALE_LEVEL_IDS) expect(externalPressuresOf(getLevel(finaleId)).length).toBe(3);
   });
 
-  it('tightens LONG_ROUNDS to 1.25x, keeps timers crisp, and maintains a monotonic campaign HP curve', () => {
-    expect(LONG_ROUNDS).toEqual({ fromWorldAfter: 'meadow', foeHp: 1.25, timer: 1.25 });
+  it('scales LONG_ROUNDS to 2.5x (2x prior 1.25x runtime) with 2x moves on W2+ move levels and maintains a monotonic campaign HP curve', () => {
+    expect(LONG_ROUNDS).toEqual({ fromWorldAfter: 'meadow', foeHp: 2.5, timer: 2.5, moves: 2.0 });
     const hpOf = (id: string) => getLevel(id).foes.reduce((s, f) => s + f.hp, 0);
-    for (const [id, lo, hi] of [['1-10', 1_000, 4_000], ['2-10', 4_000, 20_000], ['3-10', 15_000, 100_000]] as const) {
+    for (const [id, lo, hi] of [['1-10', 1_500, 6_000], ['2-10', 12_000, 50_000], ['3-10', 30_000, 120_000]] as const) {
       expect(hpOf(id)).toBeGreaterThanOrEqual(lo);
       expect(hpOf(id)).toBeLessThanOrEqual(hi);
     }
-    expect(getLevel('4-11').rules.timer).toBeGreaterThanOrEqual(150);
-    expect(getLevel('4-11').rules.timer).toBeLessThanOrEqual(200);
+    expect(getLevel('4-11').rules.timer).toBeGreaterThanOrEqual(300);
+    expect(getLevel('4-11').rules.timer).toBeLessThanOrEqual(400);
     for (const finaleId of FINALE_LEVEL_IDS) {
-      expect(getLevel(finaleId).rules.timer).toBeGreaterThanOrEqual(160);
-      expect(getLevel(finaleId).rules.timer).toBeLessThanOrEqual(220);
-      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(80_000);
+      expect(getLevel(finaleId).rules.timer).toBeGreaterThanOrEqual(320);
+      expect(getLevel(finaleId).rules.timer).toBeLessThanOrEqual(440);
+      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(200_000);
     }
     for (const l of LEVELS) {
       if (Number(l.id.split('-')[0]) >= 2 && !l.isBoss && typeof l.rules.timer === 'number') {
-        expect(l.rules.timer).toBeGreaterThanOrEqual(80);
-        expect(l.rules.timer).toBeLessThanOrEqual(l.branchOf ? 180 : 115);
+        expect(l.rules.timer).toBeGreaterThanOrEqual(160);
+        expect(l.rules.timer).toBeLessThanOrEqual(l.branchOf ? 360 : 230);
       }
     }
+    expect(getLevel('4-2E').rules.moves).toBe(28);
     expect(validateCampaignHpCurve(LEVELS).violations).toEqual([]);
   });
 

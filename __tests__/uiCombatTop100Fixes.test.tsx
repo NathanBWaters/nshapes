@@ -699,23 +699,23 @@ describe('UI/Combat Top 100 Fixes (#31–#100)', () => {
     const save26 = { ...createNewSave(), stars: { '1-3': 3, '2-5': 3 }, workshopUnlocked: true };
     const swapView = render(wrap(<AdventureRun level={getLevel('2-6')} save={save26} seed={26} effects={false} {...runCbs} />));
     expect(swapView.getByText('SWAP 1♥')).toBeTruthy();
-    expect(swapView.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
+    expect(swapView.getByLabelText('Your hearts: 4 of 4')).toBeTruthy();
 
     // First tap arms confirmation without spending a heart
     fireEvent.press(swapView.getByTestId('run-sacrifice'));
     expect(swapView.getByText('CONFIRM -1♥?')).toBeTruthy();
-    expect(swapView.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
+    expect(swapView.getByLabelText('Your hearts: 4 of 4')).toBeTruthy();
 
     // Timeout disarms back to SWAP 1♥
     act(() => { jest.advanceTimersByTime(3100); });
     expect(swapView.getByText('SWAP 1♥')).toBeTruthy();
-    expect(swapView.getByLabelText('Your hearts: 3 of 3')).toBeTruthy();
+    expect(swapView.getByLabelText('Your hearts: 4 of 4')).toBeTruthy();
 
     // Two consecutive taps execute Swap and spend 1 heart
     fireEvent.press(swapView.getByTestId('run-sacrifice'));
     expect(swapView.getByText('CONFIRM -1♥?')).toBeTruthy();
     fireEvent.press(swapView.getByTestId('run-sacrifice'));
-    expect(swapView.getByLabelText('Your hearts: 2 of 3')).toBeTruthy();
+    expect(swapView.getByLabelText('Your hearts: 3 of 4')).toBeTruthy();
     swapView.unmount();
   });
 

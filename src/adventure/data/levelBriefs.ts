@@ -149,9 +149,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 2 · CRASH-SITE WOODS ════════════════════
   '2-1': {
     headline: 'The Clock',
-    sentence: 'Timed battles replace move limits with a generous 105s clock — keep matching!',
+    sentence: 'Timed battles replace move limits with a generous 210s clock — keep matching!',
     visual: 'timer',
-    badgeText: '105s',
+    badgeText: '210s',
   },
   '2-2': {
     headline: 'Weapon Evolutions',
@@ -483,7 +483,7 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   coins: { visual: 'gold_card', badgeText: '+15–25' },
   time_bombs: { visual: 'bomb', badgeText: '20s' },
   triple_card: { visual: 'armor', badgeText: '3 HITS' },
-  timer: { visual: 'timer', badgeText: '105s' },
+  timer: { visual: 'timer', badgeText: '210s' },
   evolutions: { visual: 'evolution', badgeText: 'EVO' },
   snares: { visual: 'snare' },
   hints: { visual: 'hints', badgeText: '3' },

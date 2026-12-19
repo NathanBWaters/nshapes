@@ -150,10 +150,10 @@ describe('Round 2 Workstream 2 — Gold Coin Cards (+15/+20/+25), 1-4 Brief, 1-5
     }
   });
 
-  it('rebalances 1-5F Fox Den (Pounce-Bloop) to 940 HP — below World 1 Boss 1-10 (1,360 HP) — with zero HP curve violations', () => {
+  it('rebalances 1-5F Fox Den (Pounce-Bloop) to 1,600 HP — below World 1 Boss 1-10 (2,700 HP) — with zero HP curve violations', () => {
     const foxDen = getLevel('1-5F');
     const w1Boss = getLevel('1-10');
-    expect(foxDen.foes[0].hp).toBe(940);
+    expect(foxDen.foes[0].hp).toBe(1600);
     expect(foxDen.foes[0].hp).toBeLessThan(w1Boss.foes[0].hp);
     expect(validateCampaignHpCurve(LEVELS).violations).toEqual([]);
   });

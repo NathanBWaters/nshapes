@@ -112,7 +112,7 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
     it('matches exact Track B stage numbers and zero Pink card-color strings', () => {
       expect(LEVEL_BRIEFS['1-6'].sentence).toMatch(/purple/i);
       expect(LEVEL_BRIEFS['1-9'].visual).toBe('evolution');
-      expect(LEVEL_BRIEFS['2-1'].badgeText).toBe('105s');
+      expect(LEVEL_BRIEFS['2-1'].badgeText).toBe('210s');
       expect(LEVEL_BRIEFS['2-3'].visual).toBe('hints');
       expect(LEVEL_BRIEFS['2-3'].sentence).toContain('3');
       expect(LEVEL_BRIEFS['2-4'].visual).toBe('bomb');
