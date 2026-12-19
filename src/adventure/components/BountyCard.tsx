@@ -2,8 +2,8 @@
  * Reusable canonical Bounty Card — shared between `BountyBoard.tsx` and `LockedEvolutionCard.tsx`.
  */
 import React, { useEffect, useMemo } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { PaperSticker, PaperSurface, StitchedButton, WashiTape, type PaperSurfaceTone } from '@/components/papercraft';
 import { NB3_HUB_ASSETS } from '@/components/papercraft/nb3HubAssets';
@@ -11,7 +11,7 @@ import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { AdventureSave, BountyDef } from '../types';
 import { getArmoryWeapon } from '../data/armory';
@@ -20,7 +20,7 @@ import type { WeaponBuild } from '../data/weaponStats';
 import { equippedCharms, weaponBuilds } from '../progress';
 import type { HintSaveContext } from '../ui/evolutionViewModel';
 import { HubPlate } from './storybookChrome';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 
 export interface BountyCardProps {
   bounty: BountyDef;
@@ -34,6 +34,8 @@ export interface BountyCardProps {
   onCloseSwap?: () => void;
   embedded?: boolean;
   hideEvolutionReward?: boolean;
+  barDelayMs?: number;
+  animateBar?: boolean;
   onJumpToBounty?: () => void;
   testID?: string;
   jumpTestID?: string;
@@ -46,7 +48,7 @@ const isFullAdventureSave = (save?: AdventureSave | HintSaveContext | null): sav
 const BountyCard: React.FC<BountyCardProps> = ({
   bounty: b, save, builds: buildsProp, isHero = false, isFocused = false, isSwapping = false,
   onEquipPress, onSwapWeapon, onCloseSwap, embedded = false, hideEvolutionReward = false,
-  onJumpToBounty, testID, jumpTestID, style,
+  barDelayMs = 0, animateBar = true, onJumpToBounty, testID, jumpTestID, style,
 }) => {
   const reduced = useReducedMotion();
   const fullSave = isFullAdventureSave(save) ? save : null;
@@ -122,28 +124,30 @@ const BountyCard: React.FC<BountyCardProps> = ({
         </View>
       )}
 
-      {isSwapping && b.requiresWeapon && onSwapWeapon && (
-        <View style={st.swapStrip} testID={`bounty-swap-${b.id}`}>
-          <Text style={st.swapPrompt}>Belt full — swap out:</Text>
-          <View style={st.swapBtns}>
-            {belt.map(eqId => {
-              const eqW = getArmoryWeapon(eqId, builds);
-              if (!eqW) return null;
-              return (
-                <TouchableOpacity key={eqId} onPress={() => { sfx('confirm'); onSwapWeapon(eqId, b.requiresWeapon!); onCloseSwap?.(); }} style={st.swapChip} activeOpacity={0.82} accessibilityRole="button">
-                  <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={20} />
-                  <Text style={st.swapChipText} numberOfLines={1}>{eqW.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
+      <AnimatedDisclosure visible={Boolean(isSwapping && b.requiresWeapon && onSwapWeapon)} travelY={6}>
+        {b.requiresWeapon && onSwapWeapon ? (
+          <View style={st.swapStrip} testID={`bounty-swap-${b.id}`}>
+            <Text style={st.swapPrompt}>Belt full — swap out:</Text>
+            <View style={st.swapBtns}>
+              {belt.map(eqId => {
+                const eqW = getArmoryWeapon(eqId, builds);
+                if (!eqW) return null;
+                return (
+                  <TactilePressable key={eqId} onPress={() => { sfx('confirm'); onSwapWeapon(eqId, b.requiresWeapon!); onCloseSwap?.(); }} translateY={BTN_PRESS.smallTranslateY} style={st.swapChip} accessibilityRole="button">
+                    <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={20} />
+                    <Text style={st.swapChipText} numberOfLines={1}>{eqW.name}</Text>
+                  </TactilePressable>
+                );
+              })}
+            </View>
           </View>
-        </View>
-      )}
+        ) : null}
+      </AnimatedDisclosure>
 
       <View style={st.ticketPerforation} pointerEvents="none" />
 
       <View style={st.rowTwo}>
-        <BountyProgressBar ratio={pct} color={done ? PAPER.teal : PAPER.gold} label={barLabel} done={done} reduced={reduced} />
+        <BountyProgressBar ratio={pct} color={done ? PAPER.teal : PAPER.gold} label={barLabel} done={done} reduced={reduced} delayMs={barDelayMs} animate={animateBar} />
         <View style={st.rewardsRow}>
           {rewardW && !embedded && (
             <View style={[st.rewardBadge, st.rewardBadgeWeapon, done && st.rewardBadgeDone]}>
@@ -168,14 +172,15 @@ const BountyCard: React.FC<BountyCardProps> = ({
           </View>
           {embedded && save?.bountiesUnlocked === false && !done && <Text style={st.boardLockedNote} numberOfLines={1}>· Unlocks as you play</Text>}
           {onJumpToBounty && (
-            <TouchableOpacity
+            <TactilePressable
               testID={jumpTestID ?? `bounty-jump-${b.id}`}
               onPress={() => { sfx('click'); onJumpToBounty(); }}
-              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} activeOpacity={0.85}
+              translateY={BTN_PRESS.smallTranslateY}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               accessibilityRole="button" accessibilityLabel={`View ${b.name} on Bounty Board`} style={st.jumpLink}
             >
               <Text style={st.jumpLinkText} numberOfLines={1}>Bounty Board ›</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
         </View>
       </View>
@@ -205,15 +210,16 @@ const BountyCard: React.FC<BountyCardProps> = ({
 };
 
 export const BountyProgressBar: React.FC<{
-  ratio: number; color: string; label: string; done?: boolean; reduced: boolean;
-}> = ({ ratio, color, label, done = false, reduced }) => {
+  ratio: number; color: string; label: string; done?: boolean; reduced: boolean; delayMs?: number; animate?: boolean;
+}> = ({ ratio, color, label, done = false, reduced, delayMs = 0, animate = true }) => {
   const clamped = Math.max(0, Math.min(1, ratio));
-  const fill = useSharedValue(reduced ? clamped : 0);
+  const fill = useSharedValue(reduced || !animate ? clamped : 0);
   useEffect(() => {
-    if (reduced) { fill.value = clamped; return; }
-    fill.value = withTiming(clamped, { duration: MS.move, easing: EASE.enterSoft });
+    if (reduced || !animate) { fill.value = clamped; return; }
+    const anim = withTiming(clamped, { duration: MS.move, easing: EASE.enterSoft });
+    fill.value = delayMs > 0 ? withDelay(delayMs, anim) : anim;
     return () => cancelAnimation(fill);
-  }, [clamped, reduced, fill]);
+  }, [clamped, reduced, animate, delayMs, fill]);
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   return (

@@ -2,7 +2,7 @@
  * World 1-1 Guided Onboarding & Visual Match Examples Modal (`tooltip` -> `valid` -> `invalid` -> `quiz` / `combined`).
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import SvgDefault from 'react-native-svg';
@@ -18,7 +18,7 @@ import { sfx } from '@/audio';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { ACCESSIBLE, EASE, MS, OVERLAP, STAGGER, STAYS } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, OVERLAP, STAGGER, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, Card, CharacterName } from '@/types';
@@ -29,7 +29,7 @@ import {
 } from '../data/setExamples';
 import { LivingBreath } from './CompanionBubble';
 import { NO_INSETS, cancelAll, insetStitchStyle } from './storybookChrome';
-import { INK } from './ui';
+import { INK, PopIn, TactilePressable } from './ui';
 
 const NOOP = () => {};
 const CAN_RENDER_SVG_CARDS =
@@ -72,8 +72,8 @@ const usePopEntrance = (active: boolean, triggerKey: string, fromY: number, from
     cancelAll(o, y, s);
     if (SCREEN_INSTANT) { o.value = 1; y.value = 0; s.value = 1; return; }
     o.value = 0; y.value = reduced ? 0 : fromY; s.value = reduced ? 1 : fromS;
-    const oAnim = withTiming(1, { duration: reduced ? ACCESSIBLE.fadeMs : MS.feedback, easing: EASE.ui, ...STAYS });
-    o.value = delay > 0 ? withDelay(delay, oAnim, STAYS.reduceMotion) : oAnim;
+    const oAnim = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+    o.value = !reduced && delay > 0 ? stayDelay(delay, oAnim) : oAnim;
     if (!reduced) {
       const yAnim = withTiming(0, { duration: MS.quick, easing: EASE.enter });
       const sAnim = withTiming(1, { duration: MS.quick, easing: EASE.popSoft });
@@ -158,7 +158,7 @@ const ExampleStripRow: React.FC<{
     if (SCREEN_INSTANT || reduced) { swapO.value = 1; return; }
     cancelAnimation(swapO);
     swapO.value = 0.45;
-    swapO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    swapO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     return () => cancelAnimation(swapO);
   }, [activeVariantIdx, reduced, swapO]);
 
@@ -233,8 +233,11 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   const activeGuide = effectiveGuideId ? getSetExampleGuide(effectiveGuideId) : null;
   const stage = activeSession.stage;
   const isTooltipStage = isOpen && stage === 'tooltip' && Boolean(activeGuide?.introTooltip);
-  const { rendered: modalRendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(isOpen && !isTooltipStage, { travelY: 20 });
-  const rendered = isTooltipStage || modalRendered;
+  const tooltipModal = useModalMotion(isTooltipStage, { travelY: -12 });
+  const { rendered: modalRendered, closing: sheetClosing, backdropStyle, panelStyle, contentStyle } = useModalMotion(isOpen && !isTooltipStage, { travelY: 20 });
+  const showTooltip = Boolean(activeGuide?.introTooltip) && (isTooltipStage || (tooltipModal.rendered && !isOpen));
+  const closing = showTooltip ? tooltipModal.closing : sheetClosing;
+  const rendered = showTooltip || modalRendered;
 
   const dismissedRef = useRef(false);
   useEffect(() => { if (guideId) dismissedRef.current = false; }, [guideId]);
@@ -303,7 +306,6 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
     return () => { clearInterval(id); unregister(); };
   }, [shouldRotate]);
 
-  const tooltipAnim = usePopEntrance(isOpen && isTooltipStage, `${effectiveGuideId}`, -10, 0.94, 0, reduced);
   const fighterAnim = usePopEntrance(isOpen && !isTooltipStage, `${effectiveGuideId}-${stage}`, 8, 0.92, OVERLAP.uiContentMs + Math.min(3, activeStepRows.length) * STAGGER.card, reduced);
 
   if (!rendered || !activeGuide) return null;
@@ -323,25 +325,26 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   const pad = { top: Math.max(8, insets.top + 6), bottom: Math.max(8, insets.bottom + 6), left: Math.max(8, insets.left + 6), right: Math.max(8, insets.right + 6) };
   const modalMaxH = Math.max(260, winH - pad.top - pad.bottom);
 
-  if (isTooltipStage && activeGuide.introTooltip) {
+  if (showTooltip && activeGuide.introTooltip) {
     const tip = activeGuide.introTooltip;
     return (
-      <MotionModal visible interactive transparent onRequestClose={handleDismiss}>
-        <View style={[st.tooltipOverlay, { paddingTop: pad.top + (isShortLandscape ? 4 : 6), paddingBottom: pad.bottom, paddingLeft: pad.left + 2, paddingRight: pad.right + 2 }, isWide && !isShortLandscape && st.tooltipOverlayWide]} pointerEvents={closing ? 'none' : 'auto'}>
-          <Animated.View testID="tutorial-tooltip" role={closing ? undefined : 'dialog'} aria-modal={!closing} style={[st.tooltipCardOuter, isWide && !isShortLandscape && st.tooltipCardWide, tooltipAnim]}>
+      <MotionModal visible={tooltipModal.rendered} interactive={!tooltipModal.closing} transparent onRequestClose={handleDismiss}>
+        <View style={[st.tooltipOverlay, { paddingTop: pad.top + (isShortLandscape ? 4 : 6), paddingBottom: pad.bottom, paddingLeft: pad.left + 2, paddingRight: pad.right + 2 }, isWide && !isShortLandscape && st.tooltipOverlayWide]} pointerEvents={tooltipModal.closing ? 'none' : 'auto'}>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.tooltipDimBackdrop, tooltipModal.backdropStyle]} />
+          <Animated.View testID="tutorial-tooltip" role={tooltipModal.closing ? undefined : 'dialog'} aria-modal={!tooltipModal.closing} style={[st.tooltipCardOuter, isWide && !isShortLandscape && st.tooltipCardWide, tooltipModal.panelStyle]}>
             <View style={st.tooltipCard}>
               <PaperTextureLayer tone="navy" opacity={0.9} borderRadius={14} />
               <View pointerEvents="none" style={st.tooltipTopRim} />
               <View pointerEvents="none" style={st.tooltipStitch} />
-              <View style={[st.tooltipInner, compact && st.tooltipInnerCompact]}>
+              <Animated.View style={[st.tooltipInner, compact && st.tooltipInnerCompact, tooltipModal.contentStyle]}>
                 <View style={st.tooltipRow}>
-                  <View style={st.avatarCol}><SpeakerStickerBadge fighter={fighter} speakerShort={speakerShort} size={tooltipAvatarSize} seedKey={`tutorial-tooltip-${fighter}`} active={isOpen && !closing} /></View>
+                  <View style={st.avatarCol}><SpeakerStickerBadge fighter={fighter} speakerShort={speakerShort} size={tooltipAvatarSize} seedKey={`tutorial-tooltip-${fighter}`} active={isOpen && !tooltipModal.closing} /></View>
                   <View style={st.tooltipCopyCol}>
                     <View style={st.tooltipHeaderRow}>
                       <Text style={[st.tooltipBadge, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tip.badge}</Text>
-                      <TouchableOpacity testID="set-examples-skip" onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={st.tooltipSkipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip examples">
+                      <TactilePressable testID="set-examples-skip" onPress={handleDismiss} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={st.tooltipSkipBtn} accessibilityRole="button" accessibilityLabel="Skip examples">
                         <Text style={[st.tooltipSkipText, { fontSize: scaleText(12, textScale) }]}>Skip</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     </View>
                     <Text testID="tutorial-tooltip-title" style={[st.tooltipTitle, { fontSize: scaleText(compact ? 14 : 16, textScale), lineHeight: Math.round(scaleText(compact ? 14 : 16, textScale) * 1.28) }]}>{tip.title}</Text>
                     <Text testID="tutorial-tooltip-body" style={[st.tooltipBody, { fontSize: scaleText(compact ? 12 : 13, textScale), lineHeight: Math.round(scaleText(compact ? 12 : 13, textScale) * 1.38) }]}>“{tip.body}”</Text>
@@ -350,7 +353,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                 <View style={st.tooltipFooter}>
                   <View style={st.tooltipBtnWrap}><StitchedButton testID="tutorial-tooltip-next" onPress={handleTooltipNext} variant="gold" size={compact ? 'sm' : 'md'} fullWidth label={tip.ctaLabel} textStyle={[st.ctaText, { fontSize: scaleText(15, textScale) }]} /></View>
                 </View>
-              </View>
+              </Animated.View>
             </View>
           </Animated.View>
         </View>
@@ -414,9 +417,9 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                     <PaperRibbon tone={activeGuide.id === 'number' ? 'teal' : stage === 'invalid' ? 'crimson' : 'gold'} size="xs" notches="right" label={ribbonLabel} style={st.ribbon} textStyle={[st.ribbonText, { fontSize: scaleText(11, textScale) }]} />
                     <Text testID="set-examples-title" style={[st.title, { fontSize: scaleText(compact ? 16 : 18, textScale), lineHeight: Math.round(scaleText(compact ? 16 : 18, textScale) * 1.2) }]}>{modalTitle}</Text>
                   </View>
-                  <TouchableOpacity testID="set-examples-skip" onPress={handleDismiss} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.headerSkipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Skip examples">
+                  <TactilePressable testID="set-examples-skip" onPress={handleDismiss} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.headerSkipBtn} accessibilityRole="button" accessibilityLabel="Skip examples">
                     <Text style={[st.headerSkipText, { fontSize: scaleText(12, textScale) }]}>Skip</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
 
                 {stepTabs.length > 0 && (
@@ -475,23 +478,25 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                     {!quizAnswered ? (
                       <View style={st.quizChoiceBlock}>
                         <View style={st.quizChoiceRow}>
-                          <TouchableOpacity testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✓ Valid</Text></TouchableOpacity>
-                          <TouchableOpacity testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✗ Not Valid</Text></TouchableOpacity>
+                          <TactilePressable testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✓ Valid</Text></TactilePressable>
+                          <TactilePressable testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={[st.quizChoiceText, { fontSize: scaleText(14, textScale) }]}>✗ Not Valid</Text></TactilePressable>
                         </View>
-                        <TouchableOpacity testID="set-quiz-skip" onPress={handleDismiss} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Skip quiz" style={st.quizSkipBtn}>
+                        <TactilePressable testID="set-quiz-skip" onPress={handleDismiss} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Skip quiz" style={st.quizSkipBtn}>
                           <Text style={[st.quizSkipText, { fontSize: scaleText(12, textScale) }]}>Skip Quiz ›</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       </View>
                     ) : (
-                      <View testID="set-quiz-feedback" style={[st.quizFeedbackBox, quizGuessedRight ? st.quizFeedbackValid : st.quizFeedbackInvalid]}>
-                        <Text testID="set-quiz-feedback-heading" style={[st.quizFeedbackHeading, { color: quizGuessedRight ? VALID_GREEN_DARK : INVALID_RED_DARK, fontSize: scaleText(13, textScale) }]}>
-                          {quizGuessedRight
-                            ? (activeQuestion.valid ? '✓ Correct! That’s a valid match!' : '✓ Correct! Good catch — that’s NOT a match!')
-                            : (activeQuestion.valid ? '✗ Not quite — that one IS a match!' : '✗ Not quite — that one is NOT a match!')}
-                        </Text>
-                        <View style={st.chipsRow}>{activeQuizChips.map(chip => <TraitVerdictChip key={chip.attr} chip={chip} rowValid={activeQuestion.valid} compact={compact} />)}</View>
-                        <Text testID="set-quiz-explanation" style={[st.quizExplanation, { fontSize: scaleText(compact ? 11.5 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11.5 : 12.5, textScale) * 1.38) }]}>{quizExplanation}</Text>
-                      </View>
+                      <PopIn key={`fb-${activeQuestion.id}`}>
+                        <View testID="set-quiz-feedback" style={[st.quizFeedbackBox, quizGuessedRight ? st.quizFeedbackValid : st.quizFeedbackInvalid]}>
+                          <Text testID="set-quiz-feedback-heading" style={[st.quizFeedbackHeading, { color: quizGuessedRight ? VALID_GREEN_DARK : INVALID_RED_DARK, fontSize: scaleText(13, textScale) }]}>
+                            {quizGuessedRight
+                              ? (activeQuestion.valid ? '✓ Correct! That’s a valid match!' : '✓ Correct! Good catch — that’s NOT a match!')
+                              : (activeQuestion.valid ? '✗ Not quite — that one IS a match!' : '✗ Not quite — that one is NOT a match!')}
+                          </Text>
+                          <View style={st.chipsRow}>{activeQuizChips.map(chip => <TraitVerdictChip key={chip.attr} chip={chip} rowValid={activeQuestion.valid} compact={compact} />)}</View>
+                          <Text testID="set-quiz-explanation" style={[st.quizExplanation, { fontSize: scaleText(compact ? 11.5 : 12.5, textScale), lineHeight: Math.round(scaleText(compact ? 11.5 : 12.5, textScale) * 1.38) }]}>{quizExplanation}</Text>
+                        </View>
+                      </PopIn>
                     )}
                   </View>
                 ) : stage === 'valid' || stage === 'invalid' ? (
@@ -538,9 +543,9 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                     <View style={[st.ctaStack, isShortLandscape && st.landscapeBtnWrap]}>
                       <StitchedButton testID="set-examples-cta" onPress={handleStepAdvance} variant="gold" size={isShortLandscape ? 'sm' : 'md'} fullWidth label={primaryCtaLabel} textStyle={[st.ctaText, { fontSize: scaleText(15, textScale) }]} />
                       {effectiveReviewMode && stage === 'valid' ? (
-                        <TouchableOpacity testID="set-examples-close-review" onPress={handleDismiss} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Back to board"><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Back to Board</Text></TouchableOpacity>
+                        <TactilePressable testID="set-examples-close-review" onPress={handleDismiss} translateY={BTN_PRESS.smallTranslateY} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Back to board"><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Back to Board</Text></TactilePressable>
                       ) : effectiveReviewMode && stage === 'invalid' && quizDef ? (
-                        <TouchableOpacity testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel={`Try the ${quizDef.questions.length}-question quiz`}><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Try {quizDef.questions.length}-Question Quiz</Text></TouchableOpacity>
+                        <TactilePressable testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} translateY={BTN_PRESS.smallTranslateY} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel={`Try the ${quizDef.questions.length}-question quiz`}><Text style={[st.reviewSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Try {quizDef.questions.length}-Question Quiz</Text></TactilePressable>
                       ) : null}
                     </View>
                   )}
@@ -555,7 +560,8 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
 };
 
 const st = StyleSheet.create({
-  tooltipOverlay: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', backgroundColor: 'rgba(14, 21, 29, 0.08)' },
+  tooltipOverlay: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
+  tooltipDimBackdrop: { backgroundColor: 'rgba(14, 21, 29, 0.08)' },
   tooltipOverlayWide: { alignItems: 'flex-start' },
   tooltipCardOuter: { width: '100%', maxWidth: 420, ...PAPER_SHADOW.lg },
   tooltipCardWide: { maxWidth: 380 },

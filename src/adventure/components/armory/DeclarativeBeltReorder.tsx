@@ -2,11 +2,11 @@
  * Declarative drag-to-reorder for Weapon Belt slots in Camp Armory & LevelPreview.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { PanResponder, StyleSheet, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER } from '@/utils/colors';
-import { SPRING } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING, exitMs, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { UNDERSTUDY_ID } from '../../data/adventureWeapons';
 
 export interface BeltSlotRect { x: number; width: number; }
@@ -14,7 +14,7 @@ export interface BeltDragState { fromIndex: number; targetIndex: number; }
 
 export const BELT_DRAG_ACTIVATE_DX = 6;
 export const BELT_DRAG_RATIO = 1.3;
-export const BELT_DRAG_LIFT_SCALE = 1.07;
+export const BELT_DRAG_LIFT_SCALE = SCALE.pop;
 
 export function shouldActivateBeltDrag(dx: number, dy: number, enabled: boolean, unlockedCount: number): boolean {
   if (!enabled || unlockedCount <= 1) return false;
@@ -161,6 +161,9 @@ export const DraggableBeltSlot: React.FC<DraggableBeltSlotProps> = ({
   const reducedMotion = useReducedMotion();
   const dragX = useSharedValue(0);
   const dragging = useSharedValue(0);
+  const shiftX = useSharedValue(0);
+  const ringP = useSharedValue(0);
+  const slotWidthRef = useRef(50);
   const cfgRef = useRef({ index, hasWeapon, enabled, unlockedCount, reducedMotion, dragController });
 
   useEffect(() => {
@@ -174,17 +177,65 @@ export const DraggableBeltSlot: React.FC<DraggableBeltSlotProps> = ({
     }
   }, [enabled, hasWeapon, dragX, dragging]);
 
-  useEffect(() => () => { cancelAnimation(dragX); cancelAnimation(dragging); }, [dragX, dragging]);
+  useEffect(() => () => {
+    cancelAnimation(dragX); cancelAnimation(dragging); cancelAnimation(shiftX); cancelAnimation(ringP);
+  }, [dragX, dragging, shiftX, ringP]);
+
+  const ds = dragController.dragState;
+  const isDraggingSelf = ds?.fromIndex === index;
+  const isDropTarget = Boolean(ds && ds.fromIndex !== ds.targetIndex && ds.targetIndex === index);
+
+  // Smooth magnetic shift for sibling slots caught between drag origin and hovered target.
+  useEffect(() => {
+    let targetShift = 0;
+    if (!reducedMotion && ds && !isDraggingSelf && ds.fromIndex !== ds.targetIndex) {
+      const nudgePx = Math.min(10, Math.round(slotWidthRef.current * 0.16));
+      if (ds.fromIndex < ds.targetIndex && index > ds.fromIndex && index <= ds.targetIndex) {
+        targetShift = -nudgePx;
+      } else if (ds.fromIndex > ds.targetIndex && index >= ds.targetIndex && index < ds.fromIndex) {
+        targetShift = nudgePx;
+      }
+    }
+    if (reducedMotion) {
+      cancelAnimation(shiftX);
+      shiftX.value = 0;
+    } else {
+      shiftX.value = withSpring(targetShift, SPRING.snappy);
+    }
+  }, [ds, index, isDraggingSelf, reducedMotion, shiftX]);
+
+  // Smooth fade + subtle magnetic scale on the drop target highlight ring.
+  useEffect(() => {
+    cancelAnimation(ringP);
+    if (isDropTarget) {
+      ringP.value = stayTiming(1, {
+        duration: reducedMotion ? reducedFadeMs(MS.feedback) : MS.feedback,
+        easing: EASE.enterSoft,
+      });
+    } else {
+      ringP.value = stayTiming(0, {
+        duration: reducedMotion ? reducedFadeMs(exitMs(MS.feedback)) : exitMs(MS.feedback),
+        easing: EASE.exitSoft,
+      });
+    }
+  }, [isDropTarget, reducedMotion, ringP]);
 
   const panResponder = useMemo(() => {
     const shouldClaim = (_evt: unknown, g: { dx: number; dy: number }) => {
       const cfg = cfgRef.current;
       return shouldActivateBeltDrag(g.dx, g.dy, cfg.enabled && cfg.hasWeapon, cfg.unlockedCount);
     };
-    const settle = (snapInstant: boolean) => {
-      if (snapInstant) {
+    const settle = (reordered: boolean, reduced: boolean) => {
+      if (reduced) {
         cancelAnimation(dragX); cancelAnimation(dragging);
         dragX.value = 0; dragging.value = 0;
+        return;
+      }
+      if (reordered) {
+        // Slot index just committed; reset horizontal offset immediately while letting lift settle cleanly.
+        cancelAnimation(dragX);
+        dragX.value = 0;
+        dragging.value = withSpring(0, SPRING.snappy);
       } else {
         dragX.value = withSpring(0, SPRING.snappy);
         dragging.value = withSpring(0, SPRING.snappy);
@@ -197,7 +248,9 @@ export const DraggableBeltSlot: React.FC<DraggableBeltSlotProps> = ({
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         const cfg = cfgRef.current;
-        dragging.value = 1;
+        dragging.value = cfg.reducedMotion
+          ? 1
+          : withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
         cfg.dragController.beginDrag(cfg.index);
       },
       onPanResponderMove: (_evt, g) => {
@@ -208,29 +261,34 @@ export const DraggableBeltSlot: React.FC<DraggableBeltSlotProps> = ({
       onPanResponderRelease: (_evt, g) => {
         const cfg = cfgRef.current;
         const res = cfg.dragController.endDrag(cfg.index, g.dx);
-        settle(res.reordered || cfg.reducedMotion);
+        settle(res.reordered, cfg.reducedMotion);
       },
       onPanResponderTerminate: () => {
         const cfg = cfgRef.current;
         cfg.dragController.cancelDrag();
-        settle(cfg.reducedMotion);
+        settle(false, cfg.reducedMotion);
       },
     });
   }, [dragX, dragging]);
 
   const animStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.value }, { scale: reducedMotion ? 1 : 1 + dragging.value * (BELT_DRAG_LIFT_SCALE - 1) }],
+    transform: [
+      { translateX: dragX.value + shiftX.value },
+      { scale: reducedMotion ? 1 : 1 + dragging.value * (BELT_DRAG_LIFT_SCALE - 1) },
+    ],
+  }));
+
+  const dropRingAnimStyle = useAnimatedStyle(() => ({
+    opacity: ringP.value,
+    transform: [{ scale: reducedMotion ? 1 : 0.92 + ringP.value * 0.08 }],
   }));
 
   const handleLayout = useCallback((e: LayoutChangeEvent) => {
     if (skipLayoutMeasurement) return;
     const { x, width } = e.nativeEvent.layout;
+    if (width > 0) slotWidthRef.current = width;
     dragController.registerSlotLayout(index, { x, width });
   }, [dragController, index, skipLayoutMeasurement]);
-
-  const ds = dragController.dragState;
-  const isDraggingSelf = ds?.fromIndex === index;
-  const isDropTarget = Boolean(ds && ds.fromIndex !== ds.targetIndex && ds.targetIndex === index);
 
   return (
     <Animated.View
@@ -240,7 +298,7 @@ export const DraggableBeltSlot: React.FC<DraggableBeltSlotProps> = ({
     >
       {children}
       {isDropTarget && (
-        <View pointerEvents="none" testID={dropRingTestID ?? `belt-slot-drop-ring-${index}`} style={st.dropRing} />
+        <Animated.View pointerEvents="none" testID={dropRingTestID ?? `belt-slot-drop-ring-${index}`} style={[st.dropRing, dropRingAnimStyle]} />
       )}
     </Animated.View>
   );

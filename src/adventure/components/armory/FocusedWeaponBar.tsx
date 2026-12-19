@@ -1,12 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { PaperTextureLayer, StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import type { Weapon } from '@/types';
 import { getArmoryWeapon } from '../../data/armory';
 import type { WeaponBuilds } from '../../data/weaponStats';
 import { CENTER, ROW, ROW_BETWEEN, dashedInset, paperShadowBox } from '../armoryHudShared';
+import { TactilePressable } from '../ui';
 
 export interface FocusedWeaponBarProps {
   testIdPrefix: 'camp' | 'preview'; weapon: Weapon; charms: readonly string[]; slots: number; builds: WeaponBuilds;
@@ -40,9 +42,9 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
             {onReorderSlot && (
               <View style={st.nudgeRow}>
                 {nudges.map(n => (
-                  <TouchableOpacity key={n.dir} testID={`${testIdPrefix}-slot-${n.dir}-${focusedSlotIdx}`} disabled={n.disabled} hitSlop={NUDGE_HIT} onPress={() => onReorderSlot(focusedSlotIdx, n.target)} style={[st.nudgeBtn, n.tilt, n.disabled && st.nudgeBtnDisabled]} accessibilityLabel={`Move ${weapon.name} ${n.dir}`}>
+                  <TactilePressable key={n.dir} testID={`${testIdPrefix}-slot-${n.dir}-${focusedSlotIdx}`} disabled={n.disabled} hitSlop={NUDGE_HIT} onPress={() => onReorderSlot(focusedSlotIdx, n.target)} translateY={BTN_PRESS.smallTranslateY} style={[st.nudgeBtn, n.tilt, n.disabled && st.nudgeBtnDisabled]} accessibilityLabel={`Move ${weapon.name} ${n.dir}`}>
                     <View pointerEvents="none" style={st.nudgeBtnStitch} /><Text style={st.nudgeText}>{n.glyph}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 ))}
               </View>
             )}
@@ -59,19 +61,19 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
           <View style={st.actionRow}>
             <Text style={st.swapTitle} testID={beltFullNoteTestId}>Belt full ({charms.length}/{slots}) — tap a weapon to swap in {weapon.name}:</Text>
             {showFullBadgeBtn && (
-              <TouchableOpacity testID={`${testIdPrefix}-equip-btn`} onPress={() => onToggleEquip(weapon.id)} style={st.fullBadgeBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Belt full, choose a slot to swap in ${weapon.name}`}>
+              <TactilePressable testID={`${testIdPrefix}-equip-btn`} onPress={() => onToggleEquip(weapon.id)} translateY={BTN_PRESS.smallTranslateY} style={st.fullBadgeBtn} accessibilityRole="button" accessibilityLabel={`Belt full, choose a slot to swap in ${weapon.name}`}>
                 <Text style={st.fullBadgeText}>Belt Full</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
           </View>
           <View style={st.swapChipRow}>
             {charms.map((eqId, idx) => {
               const eqW = getArmoryWeapon(eqId, builds);
               return eqW ? (
-                <TouchableOpacity key={eqId} testID={`${testIdPrefix}-swap-slot-${idx}`} onPress={() => onSwapIntoSlot(idx, weapon.id)} style={st.swapChip} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={testIdPrefix === 'camp' ? `Swap ${weapon.name} into slot ${idx + 1}, replacing ${eqW.name}` : `Swap ${weapon.name} in, replacing ${eqW.name}`}>
+                <TactilePressable key={eqId} testID={`${testIdPrefix}-swap-slot-${idx}`} onPress={() => onSwapIntoSlot(idx, weapon.id)} translateY={BTN_PRESS.smallTranslateY} style={st.swapChip} accessibilityRole="button" accessibilityLabel={testIdPrefix === 'camp' ? `Swap ${weapon.name} into slot ${idx + 1}, replacing ${eqW.name}` : `Swap ${weapon.name} in, replacing ${eqW.name}`}>
                   <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={22} />
                   <Text style={st.swapChipText} numberOfLines={1}>{testIdPrefix === 'camp' ? `#${idx + 1} ${eqW.name}` : eqW.name}</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               ) : null;
             })}
           </View>

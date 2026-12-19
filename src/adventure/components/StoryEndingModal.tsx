@@ -16,7 +16,10 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, SPRING, STAGGER, STAYS, reducedMs, staggerDelay } from '@/utils/motion';
+import {
+  EASE, MS, OVERLAP, SPRING, STAGGER, reducedFadeMs, reducedStaggerDelay,
+  stayDelay, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { band, sfx } from '@/audio';
 import { prefetchImageSource } from '@/utils/imagePreload';
 import type { CharacterName } from '@/types';
@@ -56,7 +59,7 @@ const StoryEndingModal: React.FC<{ visible: boolean; save: AdventureSave; onDone
   const beat = STORY_ENDING_BEATS[i] ?? STORY_ENDING_BEATS[0];
   const last = i === STORY_ENDING_BEATS.length - 1;
 
-  const beatO = useSharedValue(1), beatY = useSharedValue(0);
+  const beatO = useSharedValue(1), beatY = useSharedValue(0), stageO = useSharedValue(1);
   useEffect(() => {
     if (!visible) return;
     void prefetchImageSource(STORY_ENDING_PLATE);
@@ -65,17 +68,20 @@ const StoryEndingModal: React.FC<{ visible: boolean; save: AdventureSave; onDone
 
   useEffect(() => {
     if (!visible) return;
+    stageO.value = 0;
+    stageO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
     beatO.value = 0; beatY.value = reduced ? 0 : 12;
     if (reduced) {
-      beatO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
+      beatO.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
     } else {
-      beatO.value = withDelay(OVERLAP.uiContentMs, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      beatO.value = stayDelay(OVERLAP.uiContentMs, stayTiming(1, { duration: MS.quick, easing: EASE.ui }));
       beatY.value = withDelay(OVERLAP.uiContentMs, withTiming(0, { duration: MS.move, easing: EASE.enterSoft }));
     }
-    return () => cancelAll(beatO, beatY);
-  }, [i, visible, reduced, beatO, beatY]);
+    return () => cancelAll(beatO, beatY, stageO);
+  }, [i, visible, reduced, beatO, beatY, stageO]);
 
   const beatCopyStyle = useAnimatedStyle(() => ({ opacity: beatO.value, transform: [{ translateY: beatY.value }] }));
+  const stageCrossfadeStyle = useAnimatedStyle(() => ({ opacity: stageO.value }));
   const earnedStars = useMemo(() => totalStarsEarned(save), [save]);
   const totalPossibleStars = useMemo(() => maxStars(), []);
   const defeatedOverlords = useMemo(() => defeatedFinaleBossesOf(save).length, [save]);
@@ -111,67 +117,74 @@ const StoryEndingModal: React.FC<{ visible: boolean; save: AdventureSave; onDone
     <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={handleSkip}>
       <Animated.View testID="story-ending-modal" pointerEvents={modal.closing ? 'none' : 'auto'} style={[st.root, modal.backdropStyle, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 16) }]}>
         <TheaterBackdrop showStars />
-        <StoryTopBar prefix="ending" count={STORY_ENDING_BEATS.length} index={i} paused={paused} pauseLabel={paused ? 'Resume ending' : 'Pause ending'} skipLabel="Skip ending ceremony" onTogglePause={togglePause} onSkip={handleSkip} />
+        <Animated.View style={[st.panelWrap, modal.panelStyle]}>
+          <StoryTopBar prefix="ending" count={STORY_ENDING_BEATS.length} index={i} paused={paused} pauseLabel={paused ? 'Resume ending' : 'Pause ending'} skipLabel="Skip ending ceremony" onTogglePause={togglePause} onSkip={handleSkip} />
 
-        <ScrollView style={st.scrollView} contentContainerStyle={st.scroll} bounces={false}>
-          <CorrugatedFrame innerTone="navy" framePadding={7} corrugatedDepth={6} radius={18} showStackedPages={false} style={{ width: stageFrameW, alignSelf: 'center' }} innerStyle={[st.stageInner, { height: activeStageH }]}>
-            {beat.scene === 'star_restored' && <StarRestoredScene width={stageInnerW} height={activeStageH} reduced={reduced} paused={paused} />}
-            {beat.scene === 'reunion' && <ReunionScene crew={rescuedCrew} width={stageInnerW} height={activeStageH} reduced={reduced} paused={paused} />}
-            {beat.scene === 'credits' && <CreditsScene fighter={favoriteFighter} reduced={reduced} paused={paused} />}
-          </CorrugatedFrame>
+          <Animated.View style={[st.contentHost, modal.contentStyle]}>
+            <ScrollView style={st.scrollView} contentContainerStyle={st.scroll} bounces={false}>
+              <CorrugatedFrame innerTone="navy" framePadding={7} corrugatedDepth={6} radius={18} showStackedPages={false} style={{ width: stageFrameW, alignSelf: 'center' }} innerStyle={[st.stageInner, { height: activeStageH }]}>
+                <Animated.View style={[st.sceneFill, stageCrossfadeStyle]}>
+                  {beat.scene === 'star_restored' && <StarRestoredScene width={stageInnerW} height={activeStageH} reduced={reduced} paused={paused} />}
+                  {beat.scene === 'reunion' && <ReunionScene crew={rescuedCrew} width={stageInnerW} height={activeStageH} reduced={reduced} paused={paused} />}
+                  {beat.scene === 'credits' && <CreditsScene fighter={favoriteFighter} reduced={reduced} paused={paused} />}
+                </Animated.View>
+              </CorrugatedFrame>
 
-          <Animated.View style={[st.words, beatCopyStyle]}>
-            <PaperRibbon tone="gold" size="xs" stitched label={beat.eyebrow.toUpperCase()} style={st.eyebrowRibbon} textStyle={st.eyebrowRibbonText} />
-            <PaperTitle testID="ending-title" text={beat.title} size={24} color={PAPER.goldLight} outlineColor={PAPER.ink} extrudeColor={PAPER.corrugatedDark} outlineWidth={2.4} extrudeDepth={2.4} wrap />
-            <Text style={st.body}>{beat.body}</Text>
+              <Animated.View style={[st.words, beatCopyStyle]}>
+                <PaperRibbon tone="gold" size="xs" stitched label={beat.eyebrow.toUpperCase()} style={st.eyebrowRibbon} textStyle={st.eyebrowRibbonText} />
+                <PaperTitle testID="ending-title" text={beat.title} size={24} color={PAPER.goldLight} outlineColor={PAPER.ink} extrudeColor={PAPER.corrugatedDark} outlineWidth={2.4} extrudeDepth={2.4} wrap />
+                <Text style={st.body}>{beat.body}</Text>
+              </Animated.View>
+
+              {beat.scene === 'reunion' && (
+                <Animated.View testID="ending-stats" style={[st.statsGrid, beatCopyStyle]}>
+                  {statItems.map(item => (
+                    <PaperSurface key={item.testID} testID={item.testID} tone="cream" stitched elevation="sm" radius={12} style={st.statCard} contentStyle={st.statCardContent}>
+                      <View style={st.statIconChip}><Icon name={item.icon} size={16} color={item.color} /></View>
+                      <Text style={st.statValue} numberOfLines={item.clamp ? 1 : undefined}>{item.value}</Text>
+                      <Text style={st.statLabel}>{item.label}</Text>
+                    </PaperSurface>
+                  ))}
+                </Animated.View>
+              )}
+
+              {beat.scene === 'credits' && (
+                <Animated.View testID="ending-credits-card" style={[st.creditsWrap, beatCopyStyle]}>
+                  <WashiTape variant="gold" angle={-3} width={64} height={15} style={st.creditsTape} />
+                  <PaperSurface tone="cream" stitched foldedCorner="br" elevation="md" radius={14} style={st.creditsPaper} contentStyle={st.creditsContent}>
+                    <Text style={st.creditsTitle}>TRIOEVO · THE ALIEN INVASION</Text>
+                    <Text style={st.creditsLine}>{LEVELS.length} Campaign Battles · {defeatedOverlords}/3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}</Text>
+                    <Text style={st.creditsNote}>S.S. Galaxy Noggin unplugged! Built with joy for fast eyes, bold builds, and clever Matches.</Text>
+                  </PaperSurface>
+                </Animated.View>
+              )}
+            </ScrollView>
+
+            <StoryFooterBar>
+              {last && onOpenSummit && (
+                <StitchedButton testID="ending-summit" onPress={() => { if (!doneFiredRef.current && !modal.closing) { sfx('confirm'); finishOnce(onOpenSummit); } }} variant="gold" size="lg" fullWidth icon="delapouite/falling-star" label="Climb Starfall Summit" textStyle={sb.ctaText} />
+              )}
+              <StitchedButton testID={last ? 'ending-done' : 'ending-next'} onPress={advance} variant={last && onOpenSummit ? 'cream' : 'gold'} size={last && onOpenSummit ? 'md' : 'lg'} fullWidth label={last ? 'Back to Map' : 'Continue'} textStyle={[sb.ctaText, last && onOpenSummit && st.ctaSecondaryText]} />
+            </StoryFooterBar>
           </Animated.View>
-
-          {beat.scene === 'reunion' && (
-            <Animated.View testID="ending-stats" style={[st.statsGrid, beatCopyStyle]}>
-              {statItems.map(item => (
-                <PaperSurface key={item.testID} testID={item.testID} tone="cream" stitched elevation="sm" radius={12} style={st.statCard} contentStyle={st.statCardContent}>
-                  <View style={st.statIconChip}><Icon name={item.icon} size={16} color={item.color} /></View>
-                  <Text style={st.statValue} numberOfLines={item.clamp ? 1 : undefined}>{item.value}</Text>
-                  <Text style={st.statLabel}>{item.label}</Text>
-                </PaperSurface>
-              ))}
-            </Animated.View>
-          )}
-
-          {beat.scene === 'credits' && (
-            <Animated.View testID="ending-credits-card" style={[st.creditsWrap, beatCopyStyle]}>
-              <WashiTape variant="gold" angle={-3} width={64} height={15} style={st.creditsTape} />
-              <PaperSurface tone="cream" stitched foldedCorner="br" elevation="md" radius={14} style={st.creditsPaper} contentStyle={st.creditsContent}>
-                <Text style={st.creditsTitle}>TRIOEVO · THE ALIEN INVASION</Text>
-                <Text style={st.creditsLine}>{LEVELS.length} Campaign Battles · {defeatedOverlords}/3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}</Text>
-                <Text style={st.creditsNote}>S.S. Galaxy Noggin unplugged! Built with joy for fast eyes, bold builds, and clever Matches.</Text>
-              </PaperSurface>
-            </Animated.View>
-          )}
-        </ScrollView>
-
-        <StoryFooterBar>
-          {last && onOpenSummit && (
-            <StitchedButton testID="ending-summit" onPress={() => { if (!doneFiredRef.current && !modal.closing) { sfx('confirm'); finishOnce(onOpenSummit); } }} variant="gold" size="lg" fullWidth icon="delapouite/falling-star" label="Climb Starfall Summit" textStyle={sb.ctaText} />
-          )}
-          <StitchedButton testID={last ? 'ending-done' : 'ending-next'} onPress={advance} variant={last && onOpenSummit ? 'cream' : 'gold'} size={last && onOpenSummit ? 'md' : 'lg'} fullWidth label={last ? 'Back to Map' : 'Continue'} textStyle={[sb.ctaText, last && onOpenSummit && st.ctaSecondaryText]} />
-        </StoryFooterBar>
+        </Animated.View>
       </Animated.View>
     </MotionModal>
   );
 };
 
 const StarRestoredScene: React.FC<{ width: number; height: number; reduced: boolean; paused: boolean }> = ({ width, height, reduced, paused }) => {
-  const hydraO = useSharedValue(reduced ? 0.28 : 0.92), starS = useSharedValue(reduced ? 1 : 0.45), starO = useSharedValue(reduced ? 1 : 0);
+  const hydraO = useSharedValue(reduced ? 0.28 : 0.92), starS = useSharedValue(reduced ? 1 : 0.45), starO = useSharedValue(0);
   useEffect(() => {
-    if (reduced) { hydraO.value = 0.28; starS.value = 1; starO.value = withTiming(1, { duration: reducedMs(MS.move), easing: EASE.ui, ...STAYS }); }
+    if (paused) { cancelAll(hydraO, starO, starS); return; }
+    if (reduced) { hydraO.value = 0.28; starS.value = 1; starO.value = stayTiming(1, { duration: reducedFadeMs(MS.move), easing: EASE.ui }); }
     else {
       hydraO.value = withTiming(0.28, { duration: MS.hero, easing: EASE.exitSoft });
-      starO.value = withDelay(MS.quick, withTiming(1, { duration: MS.move, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      starO.value = stayDelay(MS.quick, stayTiming(1, { duration: MS.move, easing: EASE.ui }));
       starS.value = withDelay(MS.quick, withSpring(1, SPRING.playful));
     }
     return () => cancelAll(hydraO, starO, starS);
-  }, [reduced, hydraO, starO, starS]);
+  }, [reduced, paused, hydraO, starO, starS]);
 
   const hydraStyle = useAnimatedStyle(() => ({ opacity: hydraO.value }));
   const starStyle = useAnimatedStyle(() => ({ opacity: starO.value, transform: [{ scale: starS.value }] }));
@@ -198,20 +211,23 @@ const StarRestoredScene: React.FC<{ width: number; height: number; reduced: bool
 const ReunionFriendChip: React.FC<{
   name: CharacterName; index: number; total: number; avatarSize: number; chipWidth: number; nameFontSize: number; reduced: boolean; paused: boolean;
 }> = ({ name, index, total, avatarSize, chipWidth, nameFontSize, reduced, paused }) => {
-  const delay = staggerDelay(index, total, STAGGER.item);
-  const o = useSharedValue(0), y = useSharedValue(reduced ? 0 : 18), sx = useSharedValue(1), sy = useSharedValue(reduced ? 1 : 0.84);
+  const delay = reducedStaggerDelay(index, total, STAGGER.item, reduced);
+  const o = useSharedValue(0), y = useSharedValue(reduced ? 0 : 18), sy = useSharedValue(reduced ? 1 : 0.84);
   useEffect(() => {
-    if (reduced) { y.value = 0; sx.value = 1; sy.value = 1; o.value = withTiming(1, { duration: reducedMs(MS.move), easing: EASE.ui, ...STAYS }); }
+    if (paused) { cancelAll(o, y, sy); return; }
+    if (reduced) { y.value = 0; sy.value = 1; o.value = stayTiming(1, { duration: reducedFadeMs(MS.move), easing: EASE.ui }); }
     else {
-      o.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+      o.value = stayDelay(delay, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
       y.value = withDelay(delay, withSequence(withTiming(-6, { duration: MS.quick, easing: EASE.enter }), withSpring(0, SPRING.playful)));
       sy.value = withDelay(delay, withSequence(withTiming(1.12, { duration: MS.feedback, easing: EASE.enter }), withTiming(0.88, { duration: OVERLAP.secondaryMs, easing: EASE.ui }), withSpring(1, SPRING.lively)));
-      sx.value = withDelay(delay, withSequence(withTiming(1 / 1.12, { duration: MS.feedback, easing: EASE.enter }), withTiming(1 / 0.88, { duration: OVERLAP.secondaryMs, easing: EASE.ui }), withSpring(1, SPRING.lively)));
     }
-    return () => cancelAll(o, y, sx, sy);
-  }, [delay, reduced, o, y, sx, sy]);
+    return () => cancelAll(o, y, sy);
+  }, [delay, reduced, paused, o, y, sy]);
 
-  const chipStyle = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }, { scaleX: sx.value }, { scaleY: sy.value }] }));
+  const chipStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(sy.value, 1.0);
+    return { opacity: o.value, transform: [{ translateY: y.value }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   return (
     <Animated.View testID={`ending-crew-${name}`} style={[st.crewChip, { width: chipWidth }, chipStyle]}>
       <LivingBreath seedKey={`ending-reunion-${name}`} size={avatarSize} active={!paused} amplitude={0.036}><FighterAvatar character={name} size={avatarSize} mood="victory" animate={false} /></LivingBreath>
@@ -221,12 +237,13 @@ const ReunionFriendChip: React.FC<{
 };
 
 const ReunionScene: React.FC<{ crew: readonly CharacterName[]; width: number; height: number; reduced: boolean; paused: boolean }> = ({ crew, width, height, reduced, paused }) => {
-  const plateO = useSharedValue(reduced ? 1 : 0), plateS = useSharedValue(reduced ? 1 : 1.09);
+  const plateO = useSharedValue(0), plateS = useSharedValue(reduced ? 1 : 1.09);
   useEffect(() => {
-    plateO.value = withTiming(1, { duration: reduced ? reducedMs(MS.move) : MS.move, easing: EASE.ui, ...STAYS });
+    if (paused) { cancelAll(plateO, plateS); return; }
+    plateO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.move) : MS.move, easing: EASE.ui });
     plateS.value = reduced ? 1 : withTiming(1, { duration: MS.panel, easing: EASE.enterSoft });
     return () => cancelAll(plateO, plateS);
-  }, [reduced, plateO, plateS]);
+  }, [reduced, paused, plateO, plateS]);
 
   const plateStyle = useAnimatedStyle(() => ({ opacity: plateO.value, transform: [{ scale: plateS.value }] }));
   const count = crew.length;
@@ -259,10 +276,11 @@ const ReunionScene: React.FC<{ crew: readonly CharacterName[]; width: number; he
 const CreditsScene: React.FC<{ fighter: CharacterName; reduced: boolean; paused: boolean }> = ({ fighter, reduced, paused }) => {
   const ringO = useSharedValue(0), ringS = useSharedValue(reduced ? 1 : 0.86);
   useEffect(() => {
+    if (paused) { cancelAll(ringO, ringS); return; }
     ringS.value = reduced ? 1 : withSpring(1, SPRING.lively);
-    ringO.value = withTiming(1, { duration: reduced ? reducedMs(MS.move) : MS.quick, easing: EASE.ui, ...STAYS });
+    ringO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.move) : MS.quick, easing: EASE.ui });
     return () => cancelAll(ringO, ringS);
-  }, [reduced, ringO, ringS]);
+  }, [reduced, paused, ringO, ringS]);
   const ringStyle = useAnimatedStyle(() => ({ opacity: ringO.value, transform: [{ scale: ringS.value }] }));
   return (
     <View style={[st.sceneFill, st.creditsStage]}>
@@ -280,6 +298,8 @@ const CreditsScene: React.FC<{ fighter: CharacterName; reduced: boolean; paused:
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: PAPER.navy, alignItems: 'center', position: 'relative' },
+  panelWrap: { flex: 1, width: '100%', alignItems: 'center', zIndex: 2 },
+  contentHost: { flex: 1, width: '100%', alignItems: 'center' },
   scrollView: { flex: 1, width: '100%', zIndex: 2 },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 8 },
   stageInner: { overflow: 'hidden', borderColor: DARK.goldEdge(0.45) },

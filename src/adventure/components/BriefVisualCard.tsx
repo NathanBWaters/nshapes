@@ -6,12 +6,13 @@
  * via `LiveDemoBoard` (zero duplicated mini-card drawing code).
  */
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperSurface } from '@/components/papercraft';
 import type { AttributeName, Card as CardType, Color, Number as CardNumber, Shape } from '@/types';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import {
   MECHANIC_VISUAL_DEFAULTS,
@@ -21,7 +22,7 @@ import {
 } from '../data/levelBriefs';
 import type { LevelDef, MechanicDef, ParrySpec } from '../types';
 import LiveDemoBoard, { demoCard, type DemoBoardStep } from './LiveDemoBoard';
-import { Btn, INK } from './ui';
+import { Btn, INK, TactilePressable } from './ui';
 
 export interface BriefVisualCardProps {
   level: LevelDef;
@@ -948,17 +949,17 @@ export const CounterDebutCard: React.FC<{
             {brief.headline}
           </Text>
           {onMore ? (
-            <TouchableOpacity
+            <TactilePressable
               testID="preview-counter-more"
               onPress={onMore}
-              activeOpacity={0.75}
+              translateY={BTN_PRESS.smallTranslateY}
               hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
               accessibilityRole="button"
               accessibilityLabel={`See details about ${brief.headline}`}
               style={st.moreLink}
             >
               <Text style={st.moreLinkText}>See details ›</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           ) : null}
         </View>
         <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
@@ -998,17 +999,17 @@ export const BriefVisualCard: React.FC<BriefVisualCardProps> = (props) => {
               {resolved.headline}
             </Text>
             {!practice && onMore ? (
-              <TouchableOpacity
+              <TactilePressable
                 testID="preview-lesson-more"
                 onPress={onMore}
-                activeOpacity={0.75}
+                translateY={BTN_PRESS.smallTranslateY}
                 hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                 accessibilityRole="button"
                 accessibilityLabel={`See details about ${mech.title}`}
                 style={st.moreLink}
               >
                 <Text style={st.moreLinkText}>See details ›</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             ) : null}
           </View>
           <Text style={[st.sentence, { fontSize: scaleText(12.5, textScale), lineHeight: scaleText(17, textScale) }]}>
@@ -1060,17 +1061,17 @@ export const BriefVisualCard: React.FC<BriefVisualCardProps> = (props) => {
             {(!practice && onMore) || (mech.camp && onOpenCamp) ? (
               <View style={st.actionsRow}>
                 {!practice && onMore && (
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="preview-lesson-more"
                     onPress={onMore}
-                    activeOpacity={0.75}
+                    translateY={BTN_PRESS.smallTranslateY}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
                     accessibilityRole="button"
                     accessibilityLabel={`See details about ${mech.title}`}
                     style={st.moreLink}
                   >
                     <Text style={st.moreLinkText}>See details ›</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
                 {mech.camp && onOpenCamp && (
                   <Btn

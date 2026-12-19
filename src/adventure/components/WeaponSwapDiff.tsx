@@ -11,7 +11,6 @@ import React, { useEffect } from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
@@ -30,11 +29,11 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { SwapSlotKind, WeaponSwapDiffVM } from '../swaps/types';
 import { SYNERGY_ATTR_META } from '../ui/synergyMeta';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 const MOTION_INSTANT =
   typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -294,7 +293,7 @@ export const WeaponSwapCelebration: React.FC<WeaponSwapCelebrationProps> = ({
   const instant = MOTION_INSTANT;
   const cardScale = useSharedValue(instant || reduced ? 1 : 0.94);
   const cardOp = useSharedValue(instant ? 1 : 0);
-  const avatarScale = useSharedValue(instant || reduced ? 1 : SCALE.pop);
+  const avatarScale = useSharedValue(instant || reduced ? 1 : 0.86);
 
   useEffect(() => {
     if (instant) {
@@ -303,18 +302,18 @@ export const WeaponSwapCelebration: React.FC<WeaponSwapCelebrationProps> = ({
       avatarScale.value = 1;
       return;
     }
-    cardOp.value = withTiming(1, {
-      duration: reduced ? reducedMs(MS.quick) : MS.quick,
-      easing: EASE.enter,
-      ...STAYS,
+    cardOp.value = stayTiming(1, {
+      duration: reduced ? reducedFadeMs(MS.quick) : MS.quick,
+      easing: EASE.ui,
     });
     if (reduced) {
       cardScale.value = 1;
       avatarScale.value = 1;
     } else {
       cardScale.value = withSpring(1, SPRING.snappy);
+      avatarScale.value = 0.86;
       avatarScale.value = withSequence(
-        withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.pop }),
+        withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }),
         withSpring(1, SPRING.snappy)
       );
     }
@@ -361,16 +360,17 @@ export const WeaponSwapCelebration: React.FC<WeaponSwapCelebrationProps> = ({
         </View>
 
         {onDismiss && (
-          <TouchableOpacity
+          <TactilePressable
             testID={testID ? `${testID}-dismiss` : undefined}
             accessibilityRole="button"
             accessibilityLabel="Dismiss swap summary"
             onPress={onDismiss}
+            translateY={BTN_PRESS.smallTranslateY}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             style={st.dismissBtn}
           >
             <Text style={st.dismissText}>✕</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
       </View>
 

@@ -2,7 +2,7 @@
  * Cross-Run Weapon-Linked 200-Bounty Board (Camp -> Bounties).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { PaperRibbon, PaperSurface, StitchedButton, WashiTape, WeaponArtIcon } from '@/components/papercraft';
@@ -12,7 +12,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { STAGGER, staggerDelay } from '@/utils/motion';
+import { BTN_PRESS, STAGGER, reducedStaggerDelay } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
@@ -21,9 +21,10 @@ import { getArmoryWeapon } from '../data/armory';
 import { BOUNTIES, getBounty, getWeaponBounties, isBountyWeaponOwned } from '../data/bounties';
 import { getWeaponEvolution } from '../data/evolutions';
 import { charmSlots, equippedCharms, weaponBuilds } from '../progress';
+import { RotatingCaret } from './armoryHudShared';
 import BountyCard from './BountyCard';
 import { HubPlate, insetStitchStyle } from './storybookChrome';
-import { CoinPill, INK, PopIn, TONE } from './ui';
+import { AnimatedDisclosure, CoinPill, INK, PopIn, TONE, TactilePressable } from './ui';
 
 export type BountyTab = 'open' | 'equipped' | 'weapons' | 'evos' | 'by_weapon' | 'done';
 
@@ -149,7 +150,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
     if (!focusedId || tab === 'by_weapon') return;
     const idx = listItems.findIndex(b => b.id === focusedId);
     if (idx < 0) return;
-    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: idx, animated: !reduced, viewPosition: 0.2 }), 60);
+    const timer = setTimeout(() => listRef.current?.scrollToIndex({ index: idx, animated: !reduced, viewPosition: 0.2 }), STAGGER.item);
     return () => clearTimeout(timer);
   }, [focusedId, listItems, tab, reduced]);
 
@@ -181,15 +182,18 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 
   const renderBountyCard = useCallback((b: BountyDef, index: number, cardKey: string, isHero = false) => {
     const canEquipCta = Boolean(b.requiresWeapon && (onEquipWeapon || onSwapWeapon || onJumpToArmory));
+    const shouldEnter = !isHero && index < 8;
+    const enterDelay = shouldEnter ? reducedStaggerDelay(index, 8, STAGGER.card, reduced) : 0;
     const card = (
       <BountyCard
         bounty={b} save={save} builds={builds} isHero={isHero} isFocused={focusedId === b.id}
         isSwapping={swappingKey === cardKey} onSwapWeapon={onSwapWeapon} onCloseSwap={() => setSwappingKey(null)}
+        barDelayMs={enterDelay} animateBar={isHero || shouldEnter}
         onEquipPress={canEquipCta && b.requiresWeapon ? () => handleEquipTap(cardKey, b.requiresWeapon!) : undefined}
       />
     );
-    return !isHero && index < 8 ? <PopIn delay={staggerDelay(index, 8, STAGGER.card)}>{card}</PopIn> : card;
-  }, [save, builds, focusedId, swappingKey, onEquipWeapon, onSwapWeapon, onJumpToArmory, handleEquipTap]);
+    return shouldEnter ? <PopIn delay={enterDelay}>{card}</PopIn> : card;
+  }, [save, builds, focusedId, swappingKey, reduced, onEquipWeapon, onSwapWeapon, onJumpToArmory, handleEquipTap]);
 
   const listHeader = useMemo(() => {
     if (focusedBounty) {
@@ -197,9 +201,9 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
         <View style={st.heroRail} testID="bounty-focused-rail">
           <View style={st.focusedRailHead}>
             <PaperRibbon tone="gold" size="sm" notches="right" stitched icon="lorc/trophy" label="LINKED BOUNTY" />
-            <TouchableOpacity testID="bounty-focused-clear" onPress={() => { sfx('click'); setFocusedId(null); }} hitSlop={{ top: 9, bottom: 9, left: 9, right: 9 }} style={st.focusedClearBtn} accessibilityRole="button" accessibilityLabel="Clear linked bounty">
+            <TactilePressable testID="bounty-focused-clear" onPress={() => { sfx('click'); setFocusedId(null); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 9, bottom: 9, left: 9, right: 9 }} style={st.focusedClearBtn} accessibilityRole="button" accessibilityLabel="Clear linked bounty">
               <Icon name="lorc/cross-mark" size={10} color={TONE.onDusk} noShadow />
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
           <SpotlightTarget id="bounty:first-card" scrollRef={listRef as React.RefObject<FlatList<unknown> | null>}>
             {renderBountyCard(focusedBounty, 0, `focused-${focusedBounty.id}`, true)}
@@ -228,15 +232,15 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       <View style={st.hiddenOuter} testID="bounty-hidden-footer">
         <WashiTape variant="kraft" angle={12} width={48} height={13} opacity={0.78} style={st.hiddenTape} />
         <View style={st.hiddenWrap}>
-          <TouchableOpacity testID="bounty-hidden-toggle" onPress={() => { sfx('click'); setHiddenOpen(v => !v); }} style={st.hiddenHead} activeOpacity={0.82} accessibilityRole="button" accessibilityState={{ expanded: hiddenOpen }}>
+          <TactilePressable testID="bounty-hidden-toggle" onPress={() => { sfx('click'); setHiddenOpen(v => !v); }} translateY={BTN_PRESS.smallTranslateY} style={st.hiddenHead} accessibilityRole="button" accessibilityState={{ expanded: hiddenOpen }}>
             <View style={st.hiddenLockPlate}><Icon name="lorc/padlock" size={15} color={PAPER.goldLight} /></View>
             <View style={st.flexCol}>
               <Text style={[st.hiddenTitle, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>+{hiddenCount} More Bounties Hidden</Text>
               <Text style={[st.hiddenSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>Unlock more Armory weapons to open their Bounty chains!</Text>
             </View>
-            <Text style={st.hiddenCaret}>{hiddenOpen ? '▲' : '▼'}</Text>
-          </TouchableOpacity>
-          {hiddenOpen && (
+            <RotatingCaret open={hiddenOpen} size={11} color={PAPER.goldLight} />
+          </TactilePressable>
+          <AnimatedDisclosure visible={hiddenOpen} travelY={6}>
             <View style={st.hiddenList}>
               {hiddenByLockedWeapon.map(({ weaponId, list }) => (
                 <View key={weaponId} style={[st.hiddenRow, Boolean(focusedId && list.some(b => b.id === focusedId)) && st.hiddenRowFocused]}>
@@ -248,7 +252,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                 </View>
               ))}
             </View>
-          )}
+          </AnimatedDisclosure>
         </View>
       </View>
     );
@@ -310,10 +314,10 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
       ) : (
         <View style={st.top}>
           <HubPlate kind="workbenchHeader" />
-          <TouchableOpacity testID="bounty-back" onPress={() => { sfx('back'); onClose(); }} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.back} accessibilityRole="button" accessibilityLabel={backLabel}>
+          <TactilePressable testID="bounty-back" onPress={() => { sfx('back'); onClose(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={st.back} accessibilityRole="button" accessibilityLabel={backLabel}>
             <View pointerEvents="none" style={st.backStitch} />
             <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-          </TouchableOpacity>
+          </TactilePressable>
           <View style={st.titleTrophyPlate}><Image source={NB3_HUB_ASSETS.lbTrophy} resizeMode="contain" accessibilityIgnoresInvertColors style={st.fullImg} /></View>
           <Text style={[st.title, { fontSize: scaleText(15.5, textScale) }]} numberOfLines={1}>BOUNTIES</Text>
           <View style={st.countPill}>
@@ -333,36 +337,37 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                 {TABS.map(t => {
                   const active = tab === t.id;
                   return (
-                    <TouchableOpacity key={t.id} testID={`bounty-filter-${t.id}`} onPress={() => { sfx('click'); setTab(t.id); }} style={st.filterBtn} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+                    <TactilePressable key={t.id} testID={`bounty-filter-${t.id}`} onPress={() => { sfx('click'); setTab(t.id); }} translateY={BTN_PRESS.smallTranslateY} style={st.filterBtn} accessibilityRole="tab" accessibilityState={{ selected: active }}>
                       <HubPlate kind={active ? 'pillGold' : 'cardCream'} />
                       <Text style={[st.filterText, active && st.filterTextOn, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{t.label.toUpperCase()} ({tabCounts[t.id]})</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   );
                 })}
               </ScrollView>
             </SpotlightTarget>
           </View>
-          <TouchableOpacity
+          <TactilePressable
             testID="bounty-search-toggle"
             onPress={() => { sfx('click'); if (searchOpen) { if (query.length > 0) setQuery(''); setSearchOpen(false); } else setSearchOpen(true); }}
+            translateY={BTN_PRESS.smallTranslateY}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[st.searchToggleBtn, searchActive && st.searchToggleBtnOn]}
-            activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={searchOpen ? 'Close bounty search' : 'Search bounties'} accessibilityState={{ expanded: searchActive }}
+            accessibilityRole="button" accessibilityLabel={searchOpen ? 'Close bounty search' : 'Search bounties'} accessibilityState={{ expanded: searchActive }}
           >
             <Icon name="lorc/magnifying-glass" size={15} color={searchActive ? INK : TONE.onDusk} noShadow />
-          </TouchableOpacity>
+          </TactilePressable>
         </View>
 
-        {searchActive && (
+        <AnimatedDisclosure visible={searchActive} travelY={6}>
           <View style={st.searchRow}>
             <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} noShadow />
             <TextInput testID="bounty-search" value={query} onChangeText={setQuery} placeholder="Search weapon, evolution, or goal..." placeholderTextColor={PAPER.inkSoft} style={[st.searchInput, { fontSize: scaleText(13, textScale) }]} returnKeyType="search" autoCorrect={false} autoFocus={searchOpen && query.length === 0} />
             {query.length > 0 && (
-              <TouchableOpacity testID="bounty-search-clear" onPress={() => { sfx('click'); setQuery(''); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={st.searchClear} accessibilityRole="button" accessibilityLabel="Clear search">
+              <TactilePressable testID="bounty-search-clear" onPress={() => { sfx('click'); setQuery(''); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={st.searchClear} accessibilityRole="button" accessibilityLabel="Clear search">
                 <Icon name="lorc/cross-mark" size={12} color={INK} noShadow />
-              </TouchableOpacity>
+              </TactilePressable>
             )}
           </View>
-        )}
+        </AnimatedDisclosure>
       </View>
 
       {tab === 'by_weapon' ? (
@@ -379,10 +384,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
             const doneCount = item.bounties.filter(b => doneSet.has(b.id)).length;
             return (
               <PaperSurface tone="cream" stitched stitchInset={4} elevation="sm" radius={12} borderWidth={1.75} borderColor={PAPER.kraftRim} style={st.groupCard}>
-                <TouchableOpacity
+                <TactilePressable
                   testID={`bounty-weapon-group-${item.weaponId}`}
                   onPress={() => { sfx('click'); setExpandedWeapons(prev => ({ ...prev, [item.weaponId]: !prev[item.weaponId] })); }}
-                  style={st.groupHead} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
+                  translateY={BTN_PRESS.smallTranslateY}
+                  style={st.groupHead} accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
                 >
                   <View style={st.groupAvatarPlate}><WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={28} /></View>
                   <View style={[st.flexCol, { gap: 3 }]}>
@@ -397,30 +403,32 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                   ) : (onEquipWeapon || onSwapWeapon) ? (
                     <StitchedButton onPress={() => handleEquipTap(`grp-${item.weaponId}`, item.weaponId)} variant="gold" size="sm" label="Equip" />
                   ) : null}
-                  <Text style={st.groupCaret}>{isExpanded ? '▲' : '▼'}</Text>
-                </TouchableOpacity>
-                {swappingKey === `grp-${item.weaponId}` && onSwapWeapon && (
-                  <View style={st.swapStrip}>
-                    <Text style={[st.swapPrompt, { fontSize: scaleText(11, textScale) }]}>Belt full — swap out:</Text>
-                    <View style={st.swapBtns}>
-                      {belt.map(eqId => {
-                        const eqW = getArmoryWeapon(eqId, builds);
-                        if (!eqW) return null;
-                        return (
-                          <TouchableOpacity key={eqId} onPress={() => { sfx('confirm'); onSwapWeapon(eqId, item.weaponId); setSwappingKey(null); }} style={st.swapChip} activeOpacity={0.82}>
-                            <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={18} />
-                            <Text style={[st.swapChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{eqW.name}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
+                  <RotatingCaret open={isExpanded} size={11} color={TONE.spent} />
+                </TactilePressable>
+                <AnimatedDisclosure visible={Boolean(swappingKey === `grp-${item.weaponId}` && onSwapWeapon)} travelY={6}>
+                  {onSwapWeapon ? (
+                    <View style={st.swapStrip}>
+                      <Text style={[st.swapPrompt, { fontSize: scaleText(11, textScale) }]}>Belt full — swap out:</Text>
+                      <View style={st.swapBtns}>
+                        {belt.map(eqId => {
+                          const eqW = getArmoryWeapon(eqId, builds);
+                          if (!eqW) return null;
+                          return (
+                            <TactilePressable key={eqId} onPress={() => { sfx('confirm'); onSwapWeapon(eqId, item.weaponId); setSwappingKey(null); }} translateY={BTN_PRESS.smallTranslateY} style={st.swapChip}>
+                              <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={18} />
+                              <Text style={[st.swapChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{eqW.name}</Text>
+                            </TactilePressable>
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
-                )}
-                {isExpanded && (
+                  ) : null}
+                </AnimatedDisclosure>
+                <AnimatedDisclosure visible={isExpanded} travelY={6}>
                   <View style={st.groupBody}>
                     {item.bounties.map((b, idx) => <View key={b.id}>{renderBountyCard(b, idx + 8, `grp-${b.id}`, false)}</View>)}
                   </View>
-                )}
+                </AnimatedDisclosure>
               </PaperSurface>
             );
           }}

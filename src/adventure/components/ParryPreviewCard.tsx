@@ -2,7 +2,7 @@
  * Shared pre-battle Set-Parry briefing row reused across LevelPreview, HudInspector, and Starfall Summit.
  */
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
@@ -10,11 +10,12 @@ import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
+import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { ParrySpec } from '../types';
 import { PARRY_RULES, parryPenaltyText } from '../data/parry';
-import { ROW, ROW_BETWEEN, TABULAR, dashedInset, parryCraftIconFor } from './armoryHudShared';
-import { INK } from './ui';
+import { ROW, ROW_BETWEEN, RotatingCaret, TABULAR, dashedInset, parryCraftIconFor } from './armoryHudShared';
+import { AnimatedDisclosure, INK, TactilePressable } from './ui';
 
 interface Props {
   spec: ParrySpec;
@@ -54,10 +55,10 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
   const craftIcon = parryCraftIconFor(spec.icon);
 
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID={testID}
       onPress={() => { sfx('click'); setExpanded(v => !v); }}
-      activeOpacity={0.82}
+      translateY={BTN_PRESS.smallTranslateY}
       hitSlop={HIT_SLOP}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
@@ -84,10 +85,13 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
               COUNTER: {meta.shortLabel}
             </Text>
           </View>
+          <RotatingCaret open={expanded} size={11} color={PAPER.inkMuted} />
         </View>
       </View>
-      {expanded && <View style={st.detailWrap}><Text style={[st.helperText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>{helperCopy}</Text></View>}
-    </TouchableOpacity>
+      <AnimatedDisclosure visible={expanded} travelY={6}>
+        <View style={st.detailWrap}><Text style={[st.helperText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.38) }]}>{helperCopy}</Text></View>
+      </AnimatedDisclosure>
+    </TactilePressable>
   );
 };
 

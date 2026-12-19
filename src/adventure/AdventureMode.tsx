@@ -1,6 +1,6 @@
 /** Adventure Mode root: map ⇄ preview ⇄ lesson ⇄ run ⇄ results ⇄ unlock reveals, Camp, Field Guide & 5-5 ending. */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTransition';
@@ -13,7 +13,7 @@ import { useWardrobe } from '@/context/WardrobeContext';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import { LazyCamp, LazyFieldGuide, LazyStoryEndingModal, LazyUnlockReveal } from '@/utils/lazyRegistry';
-import { MS } from '@/utils/motion';
+import { MS, BTN_PRESS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -56,6 +56,7 @@ import StoryIntro from './components/StoryIntro';
 import { AdventureCoopBanner } from './components/AdventureCoopBanner';
 import { AdventureCoopModal } from './components/AdventureCoopModal';
 import type { AdventureCoopPreviewBarProps } from './components/AdventureCoopPreviewBar';
+import { AnimatedDisclosure, TactilePressable } from './components/ui';
 import { computeAdventureCoopStars, scaleAdventureLevelForCoop, useCoopAdventure, type UseCoopAdventureOptions } from './hooks/useCoopAdventure';
 import type { CoopFightSnapshot } from '@/coop/protocol';
 import { useSocialProfile } from '@/social/profile';
@@ -203,7 +204,7 @@ const AdventureMode: React.FC<Props> = ({
     if (seenSpotlightIds?.includes('adv_swap_lenses_intro')) return;
     const t = setTimeout(() => {
       triggerSpotlightTour('adv_swap_lenses_intro', { speaker: save.selectedFighter });
-    }, 340);
+    }, MS.panel);
     return () => clearTimeout(t);
   }, [
     triggerSpotlightTour,
@@ -963,18 +964,18 @@ const AdventureMode: React.FC<Props> = ({
   })();
 
   const leaderboardBtn = (hitSlop: typeof HIT_SLOP_5) => (
-    <TouchableOpacity
+    <TactilePressable
       testID="adventure-leaderboard-trigger" accessibilityRole="button" accessibilityLabel="Leaderboards and Friends"
-      hitSlop={hitSlop} activeOpacity={0.85} style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
+      hitSlop={hitSlop} translateY={BTN_PRESS.smallTranslateY} style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
       onPress={() => { sfx('click'); socialFallback.openLeaderboard(adventureLeaderboardScope(getFrontierLevel(save).id), undefined, undefined, { lockScope: false }); }}
-    ><CraftIcon name="trophy" size={22} /></TouchableOpacity>
+    ><CraftIcon name="trophy" size={22} /></TactilePressable>
   );
   const settingsBtn = (
-    <TouchableOpacity
+    <TactilePressable
       testID="adventure-settings-trigger" accessibilityRole="button" accessibilityLabel="Settings"
-      hitSlop={HIT_SLOP_5} activeOpacity={0.85} style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
+      hitSlop={HIT_SLOP_5} translateY={BTN_PRESS.smallTranslateY} style={[st.mapUtilityBtn, PAPER_SHADOW.md]}
       onPress={() => { sfx('click'); setOverlay({ kind: 'settings' }); }}
-    ><CraftIcon name="gear" size={22} /></TouchableOpacity>
+    ><CraftIcon name="gear" size={22} /></TactilePressable>
   );
 
   const isPreviewPhase = coop.snapshot?.phase === 'preview';
@@ -1121,25 +1122,37 @@ const AdventureMode: React.FC<Props> = ({
           />
         </LazyModalBoundary>
       )}
-      {screen.kind === 'map' && overlay.kind === 'none' && (isCompactMapControls ? (
-        <View pointerEvents="box-none" style={[st.mapUtilityRow, { right: Math.max(12, insets.right + 10), bottom: isShortLandscape ? Math.max(insets.bottom, 6) + 58 : 84 + insets.bottom }]}>
+      {isCompactMapControls ? (
+        <AnimatedDisclosure
+          visible={screen.kind === 'map' && overlay.kind === 'none'}
+          travelY={8}
+          style={[st.mapUtilityRow, { right: Math.max(12, insets.right + 10), bottom: isShortLandscape ? Math.max(insets.bottom, 6) + 58 : 84 + insets.bottom }]}
+        >
           {leaderboardBtn(HIT_SLOP_5)}
           <View style={[st.mapUtilityMusicWrap, PAPER_SHADOW.md]}>
             <SongSwitcherPill iconOnly testID="map-song-switcher" style={st.mapUtilityMusicTrigger} />
             <View pointerEvents="none" style={st.mapUtilityMusicOverlay}><CraftIcon name="music-note" size={21} /></View>
           </View>
           {settingsBtn}
-        </View>
+        </AnimatedDisclosure>
       ) : (
         <>
-          <View pointerEvents="box-none" style={[st.songSwitcherFabWrap, { left: Math.max(12, insets.left + 8), bottom: 92 + insets.bottom, maxWidth: 196 }]}>
+          <AnimatedDisclosure
+            visible={screen.kind === 'map' && overlay.kind === 'none'}
+            travelY={8}
+            style={[st.songSwitcherFabWrap, { left: Math.max(12, insets.left + 8), bottom: 92 + insets.bottom, maxWidth: 196 }]}
+          >
             <SongSwitcherPill compact testID="map-song-switcher" style={[st.songSwitcherCraftPill, PAPER_SHADOW.sm]} />
-          </View>
-          <View pointerEvents="box-none" style={[st.mapUtilityRow, { right: Math.max(12, insets.right + 10), bottom: 92 + insets.bottom }]}>
+          </AnimatedDisclosure>
+          <AnimatedDisclosure
+            visible={screen.kind === 'map' && overlay.kind === 'none'}
+            travelY={8}
+            style={[st.mapUtilityRow, { right: Math.max(12, insets.right + 10), bottom: 92 + insets.bottom }]}
+          >
             {leaderboardBtn(HIT_SLOP_4)}{settingsBtn}
-          </View>
+          </AnimatedDisclosure>
         </>
-      ))}
+      )}
       <SettingsSheet
         visible={overlay.kind === 'settings'} onClose={() => setOverlay({ kind: 'none' })}
         effectsOn={save.effectsOn} onToggleEffects={handleToggleEffects}

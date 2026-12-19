@@ -3,7 +3,7 @@
  * Zero raw OS emojis (artAndSilhouettes.test.tsx); static numeric `<WeaponArtIcon size={22}>` (validate:assets).
  */
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { CraftIcon, PaperRibbon, PaperSurface, StitchedButton, WashiTape, type PaperRibbonTone } from '@/components/papercraft';
@@ -16,7 +16,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { STAGGER, staggerDelay } from '@/utils/motion';
+import { BTN_PRESS, OVERLAP, STAGGER, reducedStaggerDelay } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { AdventureSave } from '../types';
 import { FIGHTERS } from '../data/fighters';
@@ -26,7 +26,7 @@ import BattleDamageStory from './BattleDamageStory';
 import FightReplay, { DamageSplitBar, REPLAY_SERIES, barPath, niceMax, splitLogDamage } from './FightReplay';
 import WeaponExplainer from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
-import { INK, PopIn } from './ui';
+import { AnimatedDisclosure, INK, PopIn, TactilePressable } from './ui';
 import { bs, useCopyFlash } from './battleShared';
 
 const PAGE = 30;
@@ -184,11 +184,11 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
         ) : null;
 
         return (
-          <PopIn key={key} delay={i < 8 ? staggerDelay(i, Math.min(battles.length, 8), STAGGER.card) : 0}>
+          <PopIn key={key} delay={i < 8 ? reducedStaggerDelay(i, Math.min(8, battles.length), STAGGER.card, reducedMotion) : 0}>
             <View style={[st.nb3RowCard, expanded && st.cardSurfaceOpen]}>
               <NineSlicePlate source={expanded ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream} slice={expanded ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
               <View style={st.cardContent}>
-                <TouchableOpacity testID="history-battle" onPress={() => { sfx('click'); setOpen(expanded ? null : key); }} activeOpacity={0.9} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}>
+                <TactilePressable testID="history-battle" onPress={() => { sfx('click'); setOpen(expanded ? null : key); }} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}>
                   <View style={st.row}>
                     <View style={st.portrait}>
                       {fighterMatch ? <FighterAvatar character={fighterMatch.name} size={36} animate={false} lightweight /> : <Icon name="lorc/crossed-swords" size={24} color={INK} />}
@@ -225,62 +225,60 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                       <Text style={st.dpmLabel}>damage / min</Text>
                     </View>
                   </View>
-                </TouchableOpacity>
+                </TactilePressable>
 
-                {expanded && (
-                  <PopIn style={st.details}>
-                    <View testID="history-details" style={{ gap: 8 }}>
-                      <View style={st.facts}>
-                        {[
-                          { label: 'Damage', value: b.damage.toLocaleString() },
-                          { label: 'Biggest hit', value: `${b.biggestHit}` },
-                          ...((b.peakBaseDamage ?? 0) > 0 ? [{ testID: 'history-peak-base', label: 'Best Base Hit', value: `${Math.round(b.peakBaseDamage!)}` }] : []),
-                          { label: 'Matches', value: `${b.sets}` },
-                          { label: 'Mistakes', value: `${b.mistakes}` },
-                          { label: 'Fight clock', value: formatDuration(b.durationMs) },
-                          ...(b.coins > 0 ? [{ label: 'Coins', value: `+${b.coins}` }] : []),
-                          ...((b.evosTriggered ?? b.evolutions) > 0 ? [{ testID: 'history-evos', label: 'Evolutions', value: `${b.evosTriggered ?? b.evolutions}` }] : []),
-                        ].map(f => (
-                          <View key={f.label} style={st.fact} testID={f.testID}>
-                            <Text style={st.factValue}>{f.value}</Text>
-                            <Text style={st.factLabel}>{f.label}</Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      {b.replay && b.replay.totalDamage > 0 && (
-                        <BattleDamageStory
-                          story={buildDamageStoryFromReplay(b.replay)} weaponBuilds={b.replay.weaponBuilds} equippedEvolutions={b.replay.equippedEvolutions}
-                          unlockedEvolutionIds={save?.unlockedWeaponEvolutions} evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
-                          defaultExpanded startDelayMs={80} active={expanded} reduced={reducedMotion} muted testID="history-damage-story"
-                        />
-                      )}
-                      {damageSplit && b.replay && b.replay.totalDamage > 0 && <DamageSplitBar totals={damageSplit} totalDamage={b.replay.totalDamage} showLegend testID="history-damage-split" />}
-                      <Text style={st.sub}>{b.fighter}{weapons.length > 0 ? ` with ${weapons.join(', ')}` : ', no weapons'}</Text>
-                      {onRateBattle && <RoundFunPrompt compact title="Was this round fun?" rating={b.funRating ?? null} tags={b.funTags ?? []} onChange={(rating, tags) => onRateBattle(b, rating, tags)} testIDPrefix="history-fun" />}
-
-                      {hasReplay ? (
-                        <View style={st.historyActionRow}>
-                          <View style={bs.flex1}>
-                            <StitchedButton testID="history-replay" label="Detailed Game View" icon="lorc/magnifying-glass" variant="gold" size="sm" fullWidth onPress={() => { sfx('click'); setReplay({ data: b.replay!, fightId: b.fightId ?? b.replay?.fightId }); }} />
-                          </View>
-                          {copyIdBtn}
+                <AnimatedDisclosure visible={expanded} travelY={6} style={st.details}>
+                  <View testID="history-details" style={{ gap: 8 }}>
+                    <View style={st.facts}>
+                      {[
+                        { label: 'Damage', value: b.damage.toLocaleString() },
+                        { label: 'Biggest hit', value: `${b.biggestHit}` },
+                        ...((b.peakBaseDamage ?? 0) > 0 ? [{ testID: 'history-peak-base', label: 'Best Base Hit', value: `${Math.round(b.peakBaseDamage!)}` }] : []),
+                        { label: 'Matches', value: `${b.sets}` },
+                        { label: 'Mistakes', value: `${b.mistakes}` },
+                        { label: 'Fight clock', value: formatDuration(b.durationMs) },
+                        ...(b.coins > 0 ? [{ label: 'Coins', value: `+${b.coins}` }] : []),
+                        ...((b.evosTriggered ?? b.evolutions) > 0 ? [{ testID: 'history-evos', label: 'Evolutions', value: `${b.evosTriggered ?? b.evolutions}` }] : []),
+                      ].map(f => (
+                        <View key={f.label} style={st.fact} testID={f.testID}>
+                          <Text style={st.factValue}>{f.value}</Text>
+                          <Text style={st.factLabel}>{f.label}</Text>
                         </View>
-                      ) : (
-                        <>
-                          {copyIdBtn}
-                          {heldWeapons.length > 0 && (
-                            <View style={st.legacyGear} testID="history-legacy-gear">
-                              {heldWeapons.map(w => (
-                                <WeaponExplainer key={w.id} weapon={w} evolutionMode={(save?.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'preview' : 'none'} equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null} unlockedEvolutionIds={save?.unlockedWeaponEvolutions} evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'} saveContext={save ?? undefined} beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)} />
-                              ))}
-                            </View>
-                          )}
-                        </>
-                      )}
+                      ))}
                     </View>
-                  </PopIn>
-                )}
+
+                    {b.replay && b.replay.totalDamage > 0 && (
+                      <BattleDamageStory
+                        story={buildDamageStoryFromReplay(b.replay)} weaponBuilds={b.replay.weaponBuilds} equippedEvolutions={b.replay.equippedEvolutions}
+                        unlockedEvolutionIds={save?.unlockedWeaponEvolutions} evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'}
+                        defaultExpanded startDelayMs={OVERLAP.uiContentMs} active={expanded} reduced={reducedMotion} muted testID="history-damage-story"
+                      />
+                    )}
+                    {damageSplit && b.replay && b.replay.totalDamage > 0 && <DamageSplitBar totals={damageSplit} totalDamage={b.replay.totalDamage} showLegend testID="history-damage-split" />}
+                    <Text style={st.sub}>{b.fighter}{weapons.length > 0 ? ` with ${weapons.join(', ')}` : ', no weapons'}</Text>
+                    {onRateBattle && <RoundFunPrompt compact title="Was this round fun?" rating={b.funRating ?? null} tags={b.funTags ?? []} onChange={(rating, tags) => onRateBattle(b, rating, tags)} testIDPrefix="history-fun" />}
+
+                    {hasReplay ? (
+                      <View style={st.historyActionRow}>
+                        <View style={bs.flex1}>
+                          <StitchedButton testID="history-replay" label="Detailed Game View" icon="lorc/magnifying-glass" variant="gold" size="sm" fullWidth onPress={() => { sfx('click'); setReplay({ data: b.replay!, fightId: b.fightId ?? b.replay?.fightId }); }} />
+                        </View>
+                        {copyIdBtn}
+                      </View>
+                    ) : (
+                      <>
+                        {copyIdBtn}
+                        {heldWeapons.length > 0 && (
+                          <View style={st.legacyGear} testID="history-legacy-gear">
+                            {heldWeapons.map(w => (
+                              <WeaponExplainer key={w.id} weapon={w} evolutionMode={(save?.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'preview' : 'none'} equippedEvolutionId={b.equippedEvolutions?.[w.id] ?? null} unlockedEvolutionIds={save?.unlockedWeaponEvolutions} evolutionUnlockContext={b.levelId.startsWith('spire-') ? 'summit' : 'adventure'} saveContext={save ?? undefined} beltSynergyIds={beltSynergyAttrSet(b.weapons, w.id)} />
+                            ))}
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </View>
+                </AnimatedDisclosure>
               </View>
             </View>
           </PopIn>

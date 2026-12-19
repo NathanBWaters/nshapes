@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
@@ -9,6 +9,7 @@ import { selectionHaptic } from '@/utils/haptics';
 import { BTN_PRESS } from '@/utils/motion';
 import type { BeltSlotDescriptor } from '../../ui/evolutionViewModel';
 import { ROW, paperBox, usePressFeedback } from '../armoryHudShared';
+import { AnimatedDisclosure } from '../ui';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -30,7 +31,7 @@ export const TactileSpringPressable: React.FC<TactileSpringPressableProps> = ({
       onPressIn?.(e);
     },
     onPressOut,
-    cancelOnPress: false,
+    cancelOnPress: true,
   });
   return (
     <AnimatedPressable disabled={disabled} onPressIn={handlePressIn} onPressOut={handlePressOut} style={[style, pressStyle]} {...rest}>
@@ -64,35 +65,47 @@ export const WeaponBeltBanners: React.FC<WeaponBeltBannersProps> = ({
         ? { testID: `${testIdPrefix}-understudy-link`, box: st.understudyLink, text: st.understudyLinkText, msg: understudyLinkText ?? `Slot ${understudyIdx + 1} Understudy ← COPIES ${understudyTargetName}`, op: 0.32 }
         : null;
 
+  const lastLockedTipRef = useRef<BeltSlotDescriptor | null>(lockedSlotTip);
+  if (lockedSlotTip) lastLockedTipRef.current = lockedSlotTip;
+  const shownTip = lockedSlotTip ?? lastLockedTipRef.current;
+
+  const lastUnderstudyRef = useRef(understudyBanner);
+  if (understudyBanner) lastUnderstudyRef.current = understudyBanner;
+  const shownUnderstudy = understudyBanner ?? lastUnderstudyRef.current;
+
   return (
     <>
-      {lockedSlotTip && (
-        <View style={st.slotMilestoneTip} testID={`${testIdPrefix}-slot-milestone-tip`}>
-          <PaperTextureLayer tone="cream" opacity={0.38} blendMode="multiply" borderRadius={9} />
-          <CraftIcon name={lockedSlotTip.lockKind === 'shop' ? 'gear' : 'swords'} size={18} />
-          <Text style={st.slotMilestoneText}>{lockedSlotTip.tooltip}</Text>
-          {lockedSlotTip.lockKind === 'shop' && workshopUnlocked && onOpenWorkshop && (
-            <TactileSpringPressable
-              testID={`${testIdPrefix}-slot-open-workshop`}
-              accessibilityRole="button"
-              accessibilityLabel="Open Workshop"
-              onPress={() => { sfx('click'); onOpenWorkshop(); }}
-              pressTranslateY={BTN_PRESS.smallTranslateY}
-              style={st.slotMilestoneBtn}
-            >
-              <Text style={st.slotMilestoneBtnText}>Workshop ›</Text>
-            </TactileSpringPressable>
-          )}
-        </View>
-      )}
+      <AnimatedDisclosure visible={Boolean(lockedSlotTip)} travelY={6}>
+        {shownTip ? (
+          <View style={st.slotMilestoneTip} testID={`${testIdPrefix}-slot-milestone-tip`}>
+            <PaperTextureLayer tone="cream" opacity={0.38} blendMode="multiply" borderRadius={9} />
+            <CraftIcon name={shownTip.lockKind === 'shop' ? 'gear' : 'swords'} size={18} />
+            <Text style={st.slotMilestoneText}>{shownTip.tooltip}</Text>
+            {shownTip.lockKind === 'shop' && workshopUnlocked && onOpenWorkshop && (
+              <TactileSpringPressable
+                testID={`${testIdPrefix}-slot-open-workshop`}
+                accessibilityRole="button"
+                accessibilityLabel="Open Workshop"
+                onPress={() => { sfx('click'); onOpenWorkshop(); }}
+                pressTranslateY={BTN_PRESS.smallTranslateY}
+                style={st.slotMilestoneBtn}
+              >
+                <Text style={st.slotMilestoneBtnText}>Workshop ›</Text>
+              </TactileSpringPressable>
+            )}
+          </View>
+        ) : null}
+      </AnimatedDisclosure>
       {beltSynergySlot}
-      {understudyBanner && (
-        <View style={understudyBanner.box} testID={understudyBanner.testID}>
-          <PaperTextureLayer tone="cream" opacity={understudyBanner.op} blendMode="multiply" borderRadius={8} />
-          <CraftIcon name="people" size={16} />
-          <Text style={understudyBanner.text}>{understudyBanner.msg}</Text>
-        </View>
-      )}
+      <AnimatedDisclosure visible={Boolean(understudyBanner)} travelY={6}>
+        {shownUnderstudy ? (
+          <View style={shownUnderstudy.box} testID={shownUnderstudy.testID}>
+            <PaperTextureLayer tone="cream" opacity={shownUnderstudy.op} blendMode="multiply" borderRadius={8} />
+            <CraftIcon name="people" size={16} />
+            <Text style={shownUnderstudy.text}>{shownUnderstudy.msg}</Text>
+          </View>
+        ) : null}
+      </AnimatedDisclosure>
     </>
   );
 };

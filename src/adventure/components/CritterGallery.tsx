@@ -2,7 +2,7 @@
  * Interactive Critter Gallery (`FieldGuide.tsx`) & Animation Studio (`app/dev/fighters.tsx`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EnemyAvatar } from '@/components/enemies';
 import { ALL_CUSTOM_ENEMY_RIG_NAMES } from '@/components/enemies/enemyRegistry';
 import { FighterAvatar } from '@/components/fighters';
@@ -12,9 +12,11 @@ import { WeaponAvatar } from '@/components/weapons';
 import { sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName, WeaponRarity } from '@/types';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { COLORS, RADIUS, getRarityColor } from '@/utils/colors';
+import { BTN_PRESS } from '@/utils/motion';
 import {
   ENEMY_AMBIENT_MOODS, ENEMY_REACTION_TYPES,
   type EnemyAmbientMood, type EnemyReactionEvent, type EnemyReactionType, getEnemyHealthState,
@@ -35,7 +37,7 @@ import { unlockHint } from '../data/rewards';
 import type { AdventureSave, ParrySpec } from '../types';
 import { Silhouette } from './rewards';
 import { HubPlate } from './storybookChrome';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 type StudioTab = 'fighters' | 'enemies' | 'weapons';
 type GallerySubTab = 'fighters' | 'foes';
@@ -113,9 +115,9 @@ export interface CritterGalleryProps { mode?: 'studio' | 'gallery'; save?: Adven
 const ChipBtn: React.FC<{ active: boolean; label: string; testID?: string; onPress: () => void }> = ({
   active, label, testID, onPress,
 }) => (
-  <TouchableOpacity testID={testID} style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
+  <TactilePressable testID={testID} translateY={BTN_PRESS.smallTranslateY} style={[styles.chip, active && styles.chipActive]} onPress={onPress}>
     <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const HpChips: React.FC<{ activeIdx: number; onSelect: (idx: number) => void; prefix: string }> = ({ activeIdx, onSelect, prefix }) => (
@@ -128,9 +130,9 @@ function ReactionRow<T extends string>({ items, onTrigger, prefix }: { items: re
   return (
     <View style={styles.chipRow}>
       {items.map(r => (
-        <TouchableOpacity key={r.type} testID={`${prefix}-${r.type}`} style={styles.reactionBtn} onPress={() => onTrigger(r.type)}>
+        <TactilePressable key={r.type} testID={`${prefix}-${r.type}`} translateY={BTN_PRESS.smallTranslateY} style={styles.reactionBtn} onPress={() => onTrigger(r.type)}>
           <Text style={styles.reactionBtnText}>{r.label}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       ))}
     </View>
   );
@@ -155,14 +157,14 @@ const GalleryCard: React.FC<{
   testID: string; unlocked: boolean; selected: boolean; name: string; hint: string; hintLines?: number;
   silhouetteTestID?: string; silhouetteIcon: IconName; silhouetteSize: number; onPress: () => void; avatar: React.ReactNode;
 }> = ({ testID, unlocked, selected, name, hint, hintLines = 1, silhouetteTestID, silhouetteIcon, silhouetteSize, onPress, avatar }) => (
-  <TouchableOpacity testID={testID} disabled={!unlocked} onPress={onPress} style={[styles.fighterCard, !unlocked && styles.cardLocked]}>
+  <TactilePressable testID={testID} disabled={!unlocked} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} style={[styles.fighterCard, !unlocked && styles.cardLocked]}>
     <HubPlate kind={!unlocked ? 'cardLocked' : selected ? 'cardEquipped' : 'cardCream'} />
     {unlocked ? avatar : (
       <View style={styles.silhouetteWrap} testID={silhouetteTestID}><Silhouette icon={silhouetteIcon} size={silhouetteSize} light /></View>
     )}
     <Text style={styles.fighterName} numberOfLines={2}>{unlocked ? name : '???'}</Text>
     <Text style={styles.petHint} numberOfLines={hintLines}>{hint}</Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const CritterGallery: React.FC<CritterGalleryProps> = ({ mode = 'gallery', save, bottomInset = 24 }) =>
@@ -170,6 +172,7 @@ const CritterGallery: React.FC<CritterGalleryProps> = ({ mode = 'gallery', save,
 
 const StudioView: React.FC = () => {
   const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
   const { openStyleStore } = useWardrobe();
   const [tab, setTab] = useState<StudioTab>('fighters');
   const [hpPresetIndex, setHpPresetIndex] = useState(0);
@@ -205,7 +208,7 @@ const StudioView: React.FC = () => {
   const triggerEnemy = (type: EnemyReactionType) => setEnemyReaction({ type, id: ++reactionIdRef.current });
 
   useEffect(() => {
-    if (!autoCycle || !appActive) return;
+    if (!autoCycle || !appActive || reducedMotion) return;
     const unregister = registerInterval('CritterGallery:autoCycle');
     const iv = setInterval(() => {
       const idx = stepRef.current++;
@@ -220,7 +223,7 @@ const StudioView: React.FC = () => {
       }
     }, 1150);
     return () => { clearInterval(iv); unregister(); };
-  }, [autoCycle, appActive, tab]);
+  }, [autoCycle, appActive, reducedMotion, tab]);
 
   return (
     <View style={styles.container}>
@@ -228,26 +231,27 @@ const StudioView: React.FC = () => {
         <Text style={styles.eyebrowText} numberOfLines={1}>ANIMATION &amp; RELIC STUDIO</Text>
         <View testID="studio-eyebrow-right" style={styles.eyebrowRight}>
           {tab === 'fighters' && (
-            <TouchableOpacity testID="studio-open-style-store" style={[styles.autoBtn, styles.styleStoreStudioBtn]} onPress={() => { sfx('click'); openStyleStore('orange_tabby'); }}>
+            <TactilePressable testID="studio-open-style-store" translateY={BTN_PRESS.smallTranslateY} style={[styles.autoBtn, styles.styleStoreStudioBtn]} onPress={() => { sfx('click'); openStyleStore('orange_tabby'); }}>
               <Text style={styles.autoBtnText}>Style Store</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
           {tab !== 'weapons' && (
             <>
-              <TouchableOpacity style={[styles.autoBtn, autoCycle && styles.autoBtnActive]} onPress={() => setAutoCycle(v => !v)}>
+              <TactilePressable translateY={BTN_PRESS.smallTranslateY} style={[styles.autoBtn, autoCycle && styles.autoBtnActive]} onPress={() => setAutoCycle(v => !v)}>
                 <Text style={[styles.autoBtnText, autoCycle && styles.chipTextActive]}>{autoCycle ? '■ Stop Flow' : '▶ Auto-Flow'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </TactilePressable>
+              <TactilePressable
                 testID="studio-silhouette-toggle"
+                translateY={BTN_PRESS.smallTranslateY}
                 style={[styles.autoBtn, silhouetteAudit && styles.silhouetteBtnActive]}
                 onPress={() => setSilhouetteAudit(v => !v)}
                 accessibilityRole="switch" accessibilityState={{ checked: silhouetteAudit }} accessibilityLabel="Toggle solid-black Silhouette Audit"
               >
                 <Text style={[styles.autoBtnText, silhouetteAudit && styles.chipTextActive]}>{silhouetteAudit ? 'Silhouette ON' : 'Silhouette Audit'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="studio-effects-off" style={[styles.autoBtn, effectsOff && styles.autoBtnActive]} onPress={() => setEffectsOff(v => !v)}>
+              </TactilePressable>
+              <TactilePressable testID="studio-effects-off" translateY={BTN_PRESS.smallTranslateY} style={[styles.autoBtn, effectsOff && styles.autoBtnActive]} onPress={() => setEffectsOff(v => !v)}>
                 <Text style={[styles.autoBtnText, effectsOff && styles.chipTextActive]}>{effectsOff ? 'Effects off' : 'Effects on'}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
               <Text style={styles.statePill}>{healthState.toUpperCase()}</Text>
             </>
           )}
@@ -260,9 +264,9 @@ const StudioView: React.FC = () => {
           { id: 'enemies', label: `Enemies (${ALL_CUSTOM_ENEMY_RIG_NAMES.length})` },
           { id: 'weapons', label: `Weapons (${uniqueWeapons.length})` },
         ] as const).map(t => (
-          <TouchableOpacity key={t.id} testID={`studio-tab-${t.id}`} style={[styles.tabBtn, tab === t.id && styles.tabBtnActive]} onPress={() => { setAutoCycle(false); setTab(t.id); }}>
+          <TactilePressable key={t.id} testID={`studio-tab-${t.id}`} translateY={BTN_PRESS.smallTranslateY} style={[styles.tabBtn, tab === t.id && styles.tabBtnActive]} onPress={() => { setAutoCycle(false); setTab(t.id); }}>
             <Text style={[styles.tabBtnText, tab === t.id && styles.chipTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ))}
       </View>
 
@@ -415,11 +419,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({ 
           { id: 'fighters', icon: 'lorc/cat' as IconName, label: `FIGHTERS (${unlockedFighters.size}/${FIGHTERS.length})` },
           { id: 'foes', icon: 'lorc/daemon-skull' as IconName, label: `FOES (${defeatedFoes.length}/${foes.length})` },
         ] as const).map(t => (
-          <TouchableOpacity key={t.id} testID={`critter-gallery-tab-${t.id}`} onPress={() => setSubTab(t.id)} style={styles.subTabBtn}>
+          <TactilePressable key={t.id} testID={`critter-gallery-tab-${t.id}`} onPress={() => setSubTab(t.id)} translateY={BTN_PRESS.smallTranslateY} style={styles.subTabBtn}>
             <HubPlate kind={subTab === t.id ? 'pillGold' : 'cardCream'} />
             <Icon name={t.icon} size={15} color={INK} />
             <Text style={styles.subTabText}>{t.label}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ))}
       </View>
 
@@ -435,12 +439,12 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({ 
                 <Text style={styles.stageHint}>Tap critter 1× to pet, or 5× for zoomies!</Text>
               </View>
             </View>
-            <TouchableOpacity testID="critter-open-style-store" onPress={() => { sfx('confirm'); openStyleStore(focusedFighter.name); }} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Style and dress up ${focusedFighter.name} for free`} style={styles.styleCtaBtn}>
+            <TactilePressable testID="critter-open-style-store" onPress={() => { sfx('confirm'); openStyleStore(focusedFighter.name); }} accessibilityRole="button" accessibilityLabel={`Style and dress up ${focusedFighter.name} for free`} style={styles.styleCtaBtn}>
               <HubPlate kind="pillGold" />
               <Icon name="delapouite/jester-hat" size={16} color={INK} noShadow />
               <Text style={styles.styleCtaText}>Style &amp; Dress Up</Text>
               <View style={styles.styleCtaFreeBadge}><Text style={styles.styleCtaFreeText}>FREE</Text></View>
-            </TouchableOpacity>
+            </TactilePressable>
             <HpChips activeIdx={hpPresetIndex} onSelect={setHpPresetIndex} prefix="critter-hp" />
             <ReactionRow items={GALLERY_FIGHTER_REACTIONS} onTrigger={fireFighter} prefix="critter-fighter-react" />
             <MoodRow moods={GALLERY_FIGHTER_MOODS} active={fighterMood} onSelect={setFighterMood} />

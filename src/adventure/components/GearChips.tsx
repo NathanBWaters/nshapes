@@ -7,15 +7,16 @@ import {
   Pressable, StyleSheet, Text, View,
   type AccessibilityRole, type AccessibilityState, type Insets, type StyleProp, type ViewStyle,
 } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
-import { BTN_PRESS, EASE, MS, PHASE, SCALE, SPRING, SQUASH_TIER, STAYS, reducedMs, volumeScale } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, PHASE, SCALE, SPRING, SQUASH_TIER, reducedFadeMs, staySequence, stayTiming, volumeScale } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, Shape } from '@/types';
 import type { RunState } from '../types';
@@ -32,7 +33,7 @@ const NOOP_CHIP_PRESS = () => {};
 
 export interface TactileStickerChipProps {
   testID?: string; style?: StyleProp<ViewStyle>; procKey?: string | number;
-  elevated?: boolean; goldSheen?: boolean; peelSign?: 1 | -1; baseOpacity?: number;
+  elevated?: boolean; goldSheen?: boolean; dangerPulse?: boolean; peelSign?: 1 | -1; baseOpacity?: number;
   onPress?: () => void; onLongPress?: () => void; delayLongPress?: number;
   hitSlop?: Insets; disabled?: boolean; guardPress?: boolean;
   accessibilityRole?: AccessibilityRole; accessibilityLabel?: string;
@@ -40,10 +41,11 @@ export interface TactileStickerChipProps {
 }
 
 export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
-  testID, style, procKey, elevated = false, goldSheen = false, peelSign = 1, baseOpacity = 1,
+  testID, style, procKey, elevated = false, goldSheen = false, dangerPulse = false, peelSign = 1, baseOpacity = 1,
   onPress, onLongPress, delayLongPress = 250, hitSlop, disabled = false, guardPress = false,
   accessibilityRole, accessibilityLabel, accessibilityState, children,
 }) => {
+  const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const prevProcKeyRef = useRef(procKey);
   const pressed = useSharedValue(0);
@@ -51,8 +53,27 @@ export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
   const procScaleY = useSharedValue(1);
   const procRot = useSharedValue(0);
   const procFade = useSharedValue(1);
+  const dangerBeat = useSharedValue(0);
   const shimmerX = useSharedValue(-64);
   const shimmerO = useSharedValue(0);
+
+  useEffect(() => {
+    if (!dangerPulse || !appActive || reducedMotion) {
+      cancelAnimation(dangerBeat);
+      dangerBeat.value = 0;
+      return;
+    }
+    dangerBeat.value = 0;
+    dangerBeat.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: MS.panel, easing: EASE.drift }),
+        withTiming(0, { duration: MS.panel, easing: EASE.drift })
+      ),
+      3,
+      false
+    );
+    return () => cancelAnimation(dangerBeat);
+  }, [dangerPulse, appActive, reducedMotion, dangerBeat]);
 
   useEffect(() => {
     if (procKey === undefined || procKey === prevProcKeyRef.current) { prevProcKeyRef.current = procKey; return; }
@@ -62,12 +83,15 @@ export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
 
     if (reducedMotion) {
       procY.value = 0; procScaleY.value = 1; procRot.value = 0; shimmerO.value = 0;
-      const dur = reducedMs(MS.feedback);
-      procFade.value = withSequence(withTiming(0.72, { duration: dur, easing: EASE.ui, ...STAYS }), withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS }));
+      const dur = reducedFadeMs(MS.feedback);
+      procFade.value = staySequence(
+        stayTiming(0.72, { duration: dur, easing: EASE.ui }),
+        stayTiming(1, { duration: dur, easing: EASE.ui })
+      );
       return;
     }
 
-    const inCfg = { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft };
+    const inCfg = { duration: BTN_PRESS.pressInMs, easing: EASE.enter };
     procY.value = withSequence(withTiming(elevated ? -3.5 : -2.5, inCfg), withSpring(0, SPRING.lively));
     procScaleY.value = withSequence(withTiming(elevated ? SCALE.pop : 1.06, inCfg), withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }), withSpring(1, SPRING.lively));
     procRot.value = withSequence(withTiming(peelSign * (elevated ? 2.4 : 1.7), inCfg), withSpring(0, SPRING.lively));
@@ -77,27 +101,28 @@ export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
       shimmerX.value = withTiming(148, { duration: MS.move, easing: EASE.enterSoft });
       shimmerO.value = withSequence(
         withTiming(goldSheen ? 0.62 : 0.42, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }),
-        withTiming(0, { duration: MS.move - BTN_PRESS.pressInMs, easing: EASE.enterSoft })
+        withTiming(0, { duration: MS.move - BTN_PRESS.pressInMs, easing: EASE.exitSoft })
       );
     }
   }, [procKey, elevated, goldSheen, peelSign, reducedMotion, procY, procScaleY, procRot, procFade, shimmerX, shimmerO]);
 
   useEffect(() => () => {
     cancelAnimation(pressed); cancelAnimation(procY); cancelAnimation(procScaleY);
-    cancelAnimation(procRot); cancelAnimation(procFade); cancelAnimation(shimmerX); cancelAnimation(shimmerO);
-  }, [pressed, procY, procScaleY, procRot, procFade, shimmerX, shimmerO]);
+    cancelAnimation(procRot); cancelAnimation(procFade); cancelAnimation(dangerBeat);
+    cancelAnimation(shimmerX); cancelAnimation(shimmerO);
+  }, [pressed, procY, procScaleY, procRot, procFade, dangerBeat, shimmerX, shimmerO]);
 
   const interactive = Boolean(onPress || onLongPress) && !disabled;
   const handlePressIn = useCallback(() => {
     if (!interactive || guardPress) return;
     cancelAnimation(pressed);
-    pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
-  }, [interactive, guardPress, pressed, reducedMotion]);
+    pressed.value = stayTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
+  }, [interactive, guardPress, pressed]);
 
   const handlePressOut = useCallback(() => {
     if (!interactive || guardPress) return;
     cancelAnimation(pressed);
-    pressed.value = reducedMotion ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy);
+    pressed.value = reducedMotion ? stayTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }) : withSpring(0, SPRING.snappy);
   }, [interactive, guardPress, pressed, reducedMotion]);
 
   const chipAnimStyle = useAnimatedStyle(() => {
@@ -108,12 +133,13 @@ export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
       };
     }
     const vol = volumeScale(procScaleY.value, SQUASH_TIER.ui.conserve);
+    const beatScale = 1 + dangerBeat.value * 0.04;
     return {
       opacity: baseOpacity,
       transform: [
         { translateY: (elevated ? -1 : 0) + procY.value + pressed.value * BTN_PRESS.smallTranslateY },
-        { scaleX: vol.scaleX * (1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1)) },
-        { scaleY: vol.scaleY * (1 - pressed.value * (1 - SQUASH_TIER.ui.squashY)) },
+        { scaleX: vol.scaleX * beatScale * (1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1)) },
+        { scaleY: vol.scaleY * beatScale * (1 - pressed.value * (1 - SQUASH_TIER.ui.squashY)) },
         { rotate: `${procRot.value}deg` },
       ],
     };
@@ -153,7 +179,7 @@ export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
 
 const AlbumPageStamp: React.FC<{ trait: AttributeName; done: boolean; icon: IconName; label: string }> = ({ trait, done, icon, label }) => {
   const reducedMotion = useReducedMotion();
-  const animStyle = useRisingScalePop(done ? 1 : 0, !reducedMotion, { peak: SCALE.reward, duration: BTN_PRESS.pressInMs, easing: EASE.pop, spring: SPRING.playful });
+  const animStyle = useRisingScalePop(done ? 1 : 0, !reducedMotion, { peak: SCALE.reward, duration: BTN_PRESS.pressInMs, easing: EASE.enter, spring: SPRING.playful });
   return (
     <Animated.View testID={`album-page-${trait}`} accessibilityLabel={`${label}${done ? ' collected' : ''}`} style={[st.page, done && st.pageDone, animStyle]}>
       <Icon name={icon} size={11} color={done ? INK : '#6B7280'} noShadow />
@@ -261,7 +287,7 @@ export const GearChips: React.FC<{
 
   const wrap = (
     weaponId: string, testID: string, style: StyleProp<ViewStyle>, children: React.ReactNode,
-    opts: { accessibilityLabel?: string; procKey: string; elevated: boolean; peelSign: 1 | -1 }
+    opts: { accessibilityLabel?: string; procKey: string; elevated: boolean; dangerPulse?: boolean; peelSign: 1 | -1 }
   ) => {
     const evolved = isWeaponEvoActive(run, weaponId);
     const activeLift = opts.elevated || evolved;
@@ -271,6 +297,7 @@ export const GearChips: React.FC<{
         procKey={`${opts.procKey}:${evolved ? 1 : 0}`}
         elevated={activeLift}
         goldSheen={activeLift}
+        dangerPulse={opts.dangerPulse}
         peelSign={opts.peelSign}
         onPress={onInspectWeapon ? () => onInspectWeapon(weaponId) : undefined}
         onLongPress={onInspectWeapon ? () => onInspectWeapon(weaponId) : undefined}
@@ -327,6 +354,7 @@ export const GearChips: React.FC<{
             : `Glass Sword +${Math.round(m.glassDamage ?? 0)} damage, ${glassLeft} seconds left`,
           procKey: `gl:${g.glassBroken ? 1 : 0}:${g.glassReforgeStreak ?? 0}:${g.glassSinceMs}`,
           elevated: !g.glassBroken,
+          dangerPulse: !g.glassBroken && glassLeft <= 2,
           peelSign: 1,
         }
       )}

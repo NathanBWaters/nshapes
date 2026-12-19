@@ -1,8 +1,9 @@
 /**
  * Field Guide & Per-Weapon Evolution Codex (Rules / Fighters / Evolutions / Critters).
  */
-import React, { useCallback, useMemo, useState } from 'react';
-import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, WashiTape, type ManilaTabItem, type PaperSurfaceTone } from '@/components/papercraft';
@@ -11,9 +12,11 @@ import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAs
 import { FighterAvatar } from '@/components/fighters';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, EASE, MS, SCREEN_SHIFT, STAGGER, reducedFadeMs, reducedStaggerDelay, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { sfx } from '@/audio';
 import type { AdventureSave, MechanicDef, UnlockableFeature } from '../types';
@@ -36,8 +39,9 @@ import { EvoRichText } from './EvoRichText';
 import LockedEvolutionCard from './LockedEvolutionCard';
 import MechanicIntro from './MechanicIntro';
 import { Silhouette } from './rewards';
+import { RotatingCaret } from './armoryHudShared';
 import { HubPlate } from './storybookChrome';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, PopIn, TONE, TactilePressable } from './ui';
 
 interface Entry { m: MechanicDef; where: string; known: boolean }
 interface Props {
@@ -51,6 +55,9 @@ type EvoFilter = 'all' | 'unlocked' | 'discovered' | 'locked';
 
 const TAB_TITLE: Record<GuideTab, string> = {
   mechanics: 'FIELD GUIDE', fighters: 'FIGHTERS', evolutions: 'EVOLUTIONS', critters: 'CRITTER GALLERY',
+};
+const TAB_ORDER: Record<GuideTab, number> = {
+  mechanics: 0, fighters: 1, evolutions: 2, critters: 3,
 };
 
 interface WeaponEvoGroup {
@@ -118,11 +125,36 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
   const insets = useSafeAreaInsets();
   const colorblind = useColorblind();
   const textScale = useTextScale();
+  const reduced = useReducedMotion();
   const [tab, setTab] = useState<GuideTab>('mechanics');
   const [open, setOpen] = useState<MechanicDef | null>(null);
   const [evoQuery, setEvoQuery] = useState('');
   const [evoFilter, setEvoFilter] = useState<EvoFilter>('all');
   const [expandedEvos, setExpandedEvos] = useState<Partial<Record<string, boolean>>>({});
+
+  const prevTabRef = useRef<GuideTab>(tab);
+  const tabO = useSharedValue(1);
+  const tabX = useSharedValue(0);
+  useEffect(() => {
+    if (prevTabRef.current === tab) return;
+    const dir = TAB_ORDER[tab] >= TAB_ORDER[prevTabRef.current] ? 1 : -1;
+    prevTabRef.current = tab;
+    cancelAnimation(tabO);
+    cancelAnimation(tabX);
+    tabO.value = reduced ? 0.35 : 0.2;
+    tabO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+    if (reduced) {
+      tabX.value = 0;
+    } else {
+      tabX.value = dir * SCREEN_SHIFT.compactPx;
+      tabX.value = withTiming(0, { duration: MS.feedback, easing: EASE.enterSoft });
+    }
+    return () => { cancelAnimation(tabO); cancelAnimation(tabX); };
+  }, [tab, reduced, tabO, tabX]);
+  const tabAnimStyle = useAnimatedStyle(() => ({
+    opacity: tabO.value,
+    transform: [{ translateX: tabX.value }],
+  }));
 
   const evoId = evolutionsMechanicId();
   const unlockedEvoSet = useMemo(() => new Set(save.unlockedWeaponEvolutions ?? []), [save.unlockedWeaponEvolutions]);
@@ -271,11 +303,11 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       <View style={st.headerChrome}>
         <HubPlate kind="workbenchHeader" edgeWidth={{ top: 16, right: 18, bottom: 16, left: 18 }} />
         <View style={st.top}>
-          <TouchableOpacity testID="field-guide-back" onPress={() => { sfx('back'); onClose(); }} style={st.back} accessibilityRole="button" accessibilityLabel="Back to map">
+          <TactilePressable testID="field-guide-back" onPress={() => { sfx('back'); onClose(); }} translateY={BTN_PRESS.smallTranslateY} style={st.back} accessibilityRole="button" accessibilityLabel="Back to map">
             <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={st.backImgBox}>
               <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={st.fullImg} />
             </View>
-          </TouchableOpacity>
+          </TactilePressable>
           <View style={st.titleIconPlate}><Image source={NB3_ASSETS.mapIconGuide} resizeMode="contain" accessibilityIgnoresInvertColors style={st.titleIconImg} /></View>
           <Text style={[st.title, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{TAB_TITLE[tab]}</Text>
           <View style={{ flex: 1 }} />
@@ -292,10 +324,11 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
         </View>
       </View>
 
+      <Animated.View style={[st.tabBody, tabAnimStyle]}>
       {tab === 'mechanics' && (
         <ScrollView contentContainerStyle={[st.grid, { paddingBottom: insets.bottom + 24 }]}>
           {onReplayWalkthrough && (
-            <TouchableOpacity testID="guide-replay-walkthrough" accessibilityRole="button" accessibilityLabel="Replay How to Play" onPress={() => { sfx('confirm'); onReplayWalkthrough(); }} style={st.walkthroughWrap} activeOpacity={0.85}>
+            <TactilePressable testID="guide-replay-walkthrough" accessibilityRole="button" accessibilityLabel="Replay How to Play" onPress={() => { sfx('confirm'); onReplayWalkthrough(); }} style={st.walkthroughWrap}>
               <WashiTape variant="cream" angle={-10} width={44} height={12} opacity={0.85} style={st.walkthroughTape} />
               <PaperSurface tone="gold" stitched stitchInset={4} elevation="sm" radius={12} borderWidth={1.75} borderColor={PAPER.goldEdge} style={st.walkthroughSurface} contentStyle={st.walkthroughCard}>
                 <View style={st.walkthroughIcon}><PaperSticker borderPx={1.4} showShadow={false}><Icon name="lorc/crossed-swords" size={21} color={INK} /></PaperSticker></View>
@@ -304,18 +337,20 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   <Text style={[st.walkthroughSub, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.36) }]}>Practice matching shapes and colors with step-by-step hints.</Text>
                 </View>
               </PaperSurface>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
-          {entries.map(({ m, where, known: k }) => (
-            <TouchableOpacity key={m.id} disabled={!k} onPress={() => { sfx('click'); setOpen(m); }} style={st.entryTap} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: !k }}>
-              <PaperSurface tone={k ? 'cream' : 'creamMuted'} stitched={k} stitchInset={3} elevation={k ? 'sm' : 'none'} radius={11} borderWidth={1.5} borderColor={k ? PAPER.kraftRim : TONE.spentEdge} style={k ? st.entrySurface : st.entrySurfaceLocked} contentStyle={st.entry}>
-                <View style={[st.icon, !k && st.iconLocked]}>
-                  {k ? <PaperSticker borderPx={1.3} showShadow={false}><Icon name={m.icon} size={26} color={INK} /></PaperSticker> : <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />}
-                </View>
-                <Text style={[st.name, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{k ? m.title : '???'}</Text>
-                <Text style={[st.where, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{k ? where : 'Locked'}</Text>
-              </PaperSurface>
-            </TouchableOpacity>
+          {entries.map(({ m, where, known: k }, idx) => (
+            <PopIn key={m.id} delay={reducedStaggerDelay(idx, entries.length, STAGGER.item, reduced)}>
+              <TactilePressable disabled={!k} onPress={() => { sfx('click'); setOpen(m); }} translateY={BTN_PRESS.smallTranslateY} style={st.entryTap} accessibilityRole="button" accessibilityState={{ disabled: !k }}>
+                <PaperSurface tone={k ? 'cream' : 'creamMuted'} stitched={k} stitchInset={3} elevation={k ? 'sm' : 'none'} radius={11} borderWidth={1.5} borderColor={k ? PAPER.kraftRim : TONE.spentEdge} style={k ? st.entrySurface : st.entrySurfaceLocked} contentStyle={st.entry}>
+                  <View style={[st.icon, !k && st.iconLocked]}>
+                    {k ? <PaperSticker borderPx={1.3} showShadow={false}><Icon name={m.icon} size={26} color={INK} /></PaperSticker> : <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />}
+                  </View>
+                  <Text style={[st.name, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{k ? m.title : '???'}</Text>
+                  <Text style={[st.where, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{k ? where : 'Locked'}</Text>
+                </PaperSurface>
+              </TactilePressable>
+            </PopIn>
           ))}
           {(hazardsSeen.timeBombs || hazardsSeen.snares) && (
             <NoteCard testID="guide-hazards" tapeVariant="kraft" tapeAngle={10} tapeWidth={44} tapeOpacity={0.8} ribbonTone="terracotta" ribbonIcon="lorc/wolf-trap" ribbonLabel="Hazards">
@@ -418,36 +453,38 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           <NoteCard testID="guide-skill-trees" tapeVariant="cream" tapeAngle={-6} tapeWidth={50} tapeHeight={13} tapeOpacity={0.84} tone="lavender" borderColor="#C3B0DF" ribbonTone="purple" ribbonIcon="lorc/spark-spirit" ribbonLabel="Fighter Abilities">
             <Text style={[st.howBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.44) }]}>Every fighter brings their own always-on signature abilities into battle. Swap fighters anytime before a fight to match your Weapon Belt and the foe ahead.</Text>
           </NoteCard>
-          {FIGHTERS.map(f => {
+          {FIGHTERS.map((f, idx) => {
             const met = save.unlockedFighters.includes(f.name);
             return (
-              <View key={f.name} style={st.noteHost} testID={`guide-fighter-${f.name}`}>
-                {met && <WashiTape variant="gold" angle={12} width={40} height={11} opacity={0.82} style={st.noteTape} />}
-                <PaperSurface tone={met ? 'cream' : 'creamMuted'} stitched={met} stitchInset={4} elevation={met ? 'sm' : 'none'} radius={12} borderWidth={1.75} borderColor={met ? PAPER.kraftRim : '#C6B79E'} style={st.cardLedge} contentStyle={st.recipeCard}>
-                  <View style={st.recipeHead}>
-                    <View style={[st.recipeAvatar, !met && st.recipeAvatarLocked]}>
-                      {met ? <FighterAvatar character={f.name} size={46} animate={false} lightweight /> : <Silhouette icon={f.icon} size={22} light />}
+              <PopIn key={f.name} delay={reducedStaggerDelay(idx, FIGHTERS.length, STAGGER.card, reduced)}>
+                <View style={st.noteHost} testID={`guide-fighter-${f.name}`}>
+                  {met && <WashiTape variant="gold" angle={12} width={40} height={11} opacity={0.82} style={st.noteTape} />}
+                  <PaperSurface tone={met ? 'cream' : 'creamMuted'} stitched={met} stitchInset={4} elevation={met ? 'sm' : 'none'} radius={12} borderWidth={1.75} borderColor={met ? PAPER.kraftRim : '#C6B79E'} style={st.cardLedge} contentStyle={st.recipeCard}>
+                    <View style={st.recipeHead}>
+                      <View style={[st.recipeAvatar, !met && st.recipeAvatarLocked]}>
+                        {met ? <FighterAvatar character={f.name} size={46} animate={false} lightweight /> : <Silhouette icon={f.icon} size={22} light />}
+                      </View>
+                      <View style={[st.flexCol, { gap: 2 }]}>
+                        <Text style={[st.recipeName, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{met ? f.name : 'Mystery Friend'}</Text>
+                        <Text style={[st.recipeBadge, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.38) }]}>{met ? f.blurb : 'Rescue by playing Adventure Mode'}</Text>
+                      </View>
                     </View>
-                    <View style={[st.flexCol, { gap: 2 }]}>
-                      <Text style={[st.recipeName, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{met ? f.name : 'Mystery Friend'}</Text>
-                      <Text style={[st.recipeBadge, { fontSize: scaleText(11.5, textScale), lineHeight: Math.round(scaleText(11.5, textScale) * 1.38) }]}>{met ? f.blurb : 'Rescue by playing Adventure Mode'}</Text>
-                    </View>
-                  </View>
-                  {met && (
-                    <View style={st.passiveDivider}>
-                      {f.passives.map(id => {
-                        const p = getPassive(id);
-                        return (
-                          <View key={id} style={st.reqRow}>
-                            <View style={st.reqIconDot}><PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={20} color={INK} /></View>
-                            <Text style={[st.reqText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </PaperSurface>
-              </View>
+                    {met && (
+                      <View style={st.passiveDivider}>
+                        {f.passives.map(id => {
+                          const p = getPassive(id);
+                          return (
+                            <View key={id} style={st.reqRow}>
+                              <View style={st.reqIconDot}><PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={20} color={INK} /></View>
+                              <Text style={[st.reqText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </PaperSurface>
+                </View>
+              </PopIn>
             );
           })}
         </ScrollView>
@@ -470,16 +507,16 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 <View style={st.searchRow}>
                   <Icon name="lorc/magnifying-glass" size={14} color={PAPER.inkMuted} noShadow />
                   <TextInput testID="guide-evo-search" value={evoQuery} onChangeText={setEvoQuery} placeholder="Search weapon, evolution, or bounty..." placeholderTextColor={PAPER.inkSoft} style={[st.searchInput, { fontSize: scaleText(13, textScale) }]} accessibilityLabel="Search Evolutions" />
-                  {evoQuery.length > 0 && <TouchableOpacity onPress={() => setEvoQuery('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="lorc/cross-mark" size={13} color={INK} /></TouchableOpacity>}
+                  {evoQuery.length > 0 && <TactilePressable onPress={() => setEvoQuery('')} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="lorc/cross-mark" size={13} color={INK} /></TactilePressable>}
                 </View>
                 <View style={st.filterRow}>
                   {([
                     { id: 'all', label: `All (${totalEvoCount})` }, { id: 'unlocked', label: `Unlocked (${unlockedEvoCount})` },
                     { id: 'discovered', label: `Triggered (${discoveredEvoCount})` }, { id: 'locked', label: `Locked (${lockedEvoCount})` },
                   ] as const).map(f => (
-                    <TouchableOpacity key={f.id} testID={`guide-evo-filter-${f.id}`} onPress={() => { sfx('click'); setEvoFilter(f.id); }} style={[st.filterPill, evoFilter === f.id && st.filterPillOn]} accessibilityRole="button" accessibilityState={{ selected: evoFilter === f.id }}>
+                    <TactilePressable key={f.id} testID={`guide-evo-filter-${f.id}`} onPress={() => { sfx('click'); setEvoFilter(f.id); }} translateY={BTN_PRESS.smallTranslateY} style={[st.filterPill, evoFilter === f.id && st.filterPillOn]} accessibilityRole="button" accessibilityState={{ selected: evoFilter === f.id }}>
                       <Text style={[st.filterPillText, evoFilter === f.id && st.filterPillTextOn, { fontSize: scaleText(11, textScale) }]}>{f.label}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   ))}
                 </View>
               </PaperSurface>
@@ -528,19 +565,20 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                         <Text style={[st.evoItemCond, { fontSize: scaleText(11.5, textScale) }]}>Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}</Text>
                         <Text style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]}>{vm.summary}</Text>
                         <View style={st.evoDetailsFooter}>
-                          <TouchableOpacity
+                          <TactilePressable
                             testID={`guide-evo-details-toggle-${vm.id}`}
                             onPress={() => { sfx('click'); setExpandedEvos(prev => ({ ...prev, [vm.id]: !prev[vm.id] })); }}
-                            activeOpacity={0.78}
+                            translateY={BTN_PRESS.smallTranslateY}
                             accessibilityRole="button"
                             accessibilityState={{ expanded: detailsOpen }}
                             accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${vm.name}`}
-                            style={st.evoDetailsBtn}
+                            style={[st.evoDetailsBtn, st.evoDetailsBtnRow]}
                           >
-                            <Text style={[st.evoDetailsBtnText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-                          </TouchableOpacity>
+                            <Text style={[st.evoDetailsBtnText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details' : 'Details'}</Text>
+                            <RotatingCaret open={detailsOpen} size={11} color={PAPER.inkMuted} />
+                          </TactilePressable>
                         </View>
-                        {detailsOpen && (
+                        <AnimatedDisclosure visible={detailsOpen} travelY={6}>
                           <View style={st.evoDetailsBox} testID={`guide-evo-details-${vm.id}`}>
                             <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={[st.evoItemDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.4) }]} />
                             {vm.synergyEdges.length > 0 && (
@@ -554,7 +592,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                               </View>
                             )}
                           </View>
-                        )}
+                        </AnimatedDisclosure>
                       </View>
                     </View>
                     );
@@ -574,6 +612,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       )}
 
       {tab === 'critters' && <CritterGallery mode="gallery" save={save} bottomInset={insets.bottom} />}
+      </Animated.View>
       <MechanicIntro mechanic={open} onClose={() => setOpen(null)} cta="Close" quiz={false} dismissible />
     </View>
   );
@@ -581,6 +620,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: PAPER.creamDeep, position: 'relative' },
+  tabBody: { flex: 1, minHeight: 0 },
+  evoDetailsBtnRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   flexCol: { flex: 1, minWidth: 0 },
   fullImg: { width: '100%', height: '100%' },
   backImgBox: { width: 34, height: 34 },

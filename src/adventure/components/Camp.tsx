@@ -15,6 +15,7 @@ import {
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { SettingsSheet } from '@/components/SettingsSheet';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
@@ -36,7 +37,11 @@ import type { FighterReactionEvent, FighterReactionType } from '@/utils/fighterA
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
-import { BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
+import {
+  BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS,
+  geometricShakeKeyframes, reducedFadeMs, reducedStaggerDelay, staggerDelay,
+  staySequence, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AdventureSave, AppliedWeaponSwap, LevelDef, StatUnit, SummitBlueprint, SynergyAttrId, UpgradeDef, WeaponEvolutionDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
@@ -75,13 +80,14 @@ import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar, type ArmoryFilterTab } from './armory/SynergyFilterBar';
 import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
-import { CENTER, FLEX_MIN, HIT_SLOP_6, ROW, ROW_BETWEEN, TABULAR, dashedInset, isSvgEl, paperBox, paperPill, useRisingScalePop } from './armoryHudShared';
+import { CENTER, FLEX_MIN, HIT_SLOP_6, ROW, ROW_BETWEEN, TABULAR, RotatingCaret, dashedInset, isSvgEl, paperBox, paperPill, useRisingScalePop } from './armoryHudShared';
 import BattleHistory from './BattleHistory';
 import BountyBoard from './BountyBoard';
+import { LivingBreath } from './CompanionBubble';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import { CageBarsSvg, CagePadlockSvg } from './RescueArt';
 import { FighterPassivesList, SynergySummaryChips } from './SharedCards';
-import { CoinPill, INK, PopIn, TONE } from './ui';
+import { AnimatedDisclosure, CoinPill, INK, PopIn, TONE, TactilePressable } from './ui';
 import SwapLensTray, { countUsedSwapLensSlots, isWeaponEligibleForLens, swapLensOwnersMap } from './SwapLensTray';
 import WeaponExplainer from './WeaponExplainer';
 
@@ -732,7 +738,7 @@ const Camp: React.FC<Props> = ({
         matchedTriggerEvoCount={filterMatchByWeapon.get(w.id)?.matchingTriggerEvoIds.size ?? 0}
         swapBadgeKind={swapBadgeKind}
         isSpotlightArmoryWeapon={w.id === firstArmoryWeaponId} animateEntry={idx < 12}
-        delayMs={staggerDelay(idx, Math.max(1, count), STAGGER.card)} scrollRef={campScrollRef} onPressTile={handleArmoryTilePress} onToggleEquip={toggleEquipRef}
+        delayMs={reducedStaggerDelay(idx, Math.max(1, Math.min(12, count)), STAGGER.card, reducedMotion)} scrollRef={campScrollRef} onPressTile={handleArmoryTilePress} onToggleEquip={toggleEquipRef}
       />
     );
   };
@@ -766,6 +772,29 @@ const Camp: React.FC<Props> = ({
     fighters: save.unlockedFighters.length > 1, armory: save.armory.length > slots,
     workshop: save.workshopUnlocked, bounties: save.bountiesUnlocked,
   };
+  const lastArmoryFocusRef = useRef<string | null>(armoryFocus);
+  if (tab === 'armory' && armoryFocus) lastArmoryFocusRef.current = armoryFocus;
+  const dockOpen = tab === 'armory' && Boolean(armoryFocus);
+  const dockModal = useModalMotion(dockOpen, { travelY: 48, sheet: true });
+  const effectiveDockFocus = dockOpen ? armoryFocus : lastArmoryFocusRef.current;
+  const dockSwapO = useSharedValue(1);
+  const prevDockFocusRef = useRef<string | null>(effectiveDockFocus);
+  useEffect(() => {
+    if (!dockOpen) {
+      prevDockFocusRef.current = null;
+      dockSwapO.value = 1;
+      return;
+    }
+    if (prevDockFocusRef.current && prevDockFocusRef.current !== armoryFocus) {
+      cancelAnimation(dockSwapO);
+      dockSwapO.value = 0;
+      dockSwapO.value = stayTiming(1, { duration: reducedMotion ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+    }
+    prevDockFocusRef.current = armoryFocus;
+  }, [dockOpen, armoryFocus, reducedMotion, dockSwapO]);
+  useEffect(() => () => cancelAnimation(dockSwapO), [dockSwapO]);
+  const dockSwapStyle = useAnimatedStyle(() => ({ opacity: dockSwapO.value }));
+
   const handleRefundAllPress = () => {
     if (!refundAllConfirming) {
       sfx('click');
@@ -791,25 +820,25 @@ const Camp: React.FC<Props> = ({
         <View style={st.topWalnutChrome}>
           <NineSlicePlate source={NB3_HUB_ASSETS.workbenchHeader} slice={NB3_HUB_SLICES.workbenchHeader.slice} edgeWidth={NB3_HUB_SLICES.workbenchHeader.edgeWidth} />
           <View style={st.top}>
-            <TouchableOpacity onPress={() => { sfx('back'); if (tab) open(null); else onClose(); }} hitSlop={HIT_SLOP_6} style={st.back} accessibilityLabel={tab ? 'Back to camp' : 'Back to map'}>
+            <TactilePressable onPress={() => { sfx('back'); if (tab) open(null); else onClose(); }} hitSlop={HIT_SLOP_6} translateY={BTN_PRESS.smallTranslateY} style={st.back} accessibilityLabel={tab ? 'Back to camp' : 'Back to map'}>
               <View pointerEvents="none" style={st.backStitch} />
               <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-            </TouchableOpacity>
+            </TactilePressable>
             <View style={st.titleRow}>
               {tab === null && !isNarrow && <CraftIcon name="campfire" size={22} sticker />}
               <Text style={[st.title, isNarrow && st.titleNarrow, { fontSize: scaleText(isNarrow ? 13.5 : 15, textScale) }]} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
             </View>
             {showTestLoadoutBtn && (
-              <TouchableOpacity testID="camp-test-loadout" onPress={() => { sfx('confirm'); onTestLoadout?.(tab); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.testLoadoutBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Practice in Training Arena">
+              <TactilePressable testID="camp-test-loadout" onPress={() => { sfx('confirm'); onTestLoadout?.(tab); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} translateY={BTN_PRESS.smallTranslateY} style={st.testLoadoutBtn} accessibilityRole="button" accessibilityLabel="Practice in Training Arena">
                 <Icon name="lorc/archery-target" size={18} noShadow />
                 <Text style={[st.testLoadoutText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Practice</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
             {activeTourId && !spotlightsDisabled && <SpotlightHelpButton tourId={activeTourId} compact testID="camp-help-btn" />}
             {tab === null && (
-              <TouchableOpacity testID="camp-open-settings" onPress={() => { sfx('click'); setSettingsOpen(true); }} style={[st.headerSettingsBtn, isNarrow && st.headerSettingsBtnNarrow]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Settings">
+              <TactilePressable testID="camp-open-settings" onPress={() => { sfx('click'); setSettingsOpen(true); }} translateY={BTN_PRESS.smallTranslateY} style={[st.headerSettingsBtn, isNarrow && st.headerSettingsBtnNarrow]} accessibilityRole="button" accessibilityLabel="Settings">
                 <View style={st.headerSettingsCircle}><View pointerEvents="none" style={st.backStitch} /><CraftIcon name="gear" size={20} /></View>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
             {tab === 'fighters' || !save.coinsUnlocked ? (
               <View testID="camp-stars" style={st.starPill}><CraftIcon name="star" size={14} /><Text style={[st.starPillText, { fontSize: scaleText(12.5, textScale) }]}>{totalStars(save)}</Text></View>
@@ -851,9 +880,9 @@ const Camp: React.FC<Props> = ({
               <Text style={[st.refundBannerTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>100% Refunds Anytime</Text>
               <View style={st.refundActionRow}>
                 {refundAllConfirming && (
-                  <TouchableOpacity testID="camp-refund-all-cancel" onPress={() => { sfx('back'); clearRefundConfirm(); }} style={st.refundCancelBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Cancel refund all">
+                  <TactilePressable testID="camp-refund-all-cancel" onPress={() => { sfx('back'); clearRefundConfirm(); }} translateY={BTN_PRESS.smallTranslateY} style={st.refundCancelBtn} accessibilityRole="button" accessibilityLabel="Cancel refund all">
                     <Text style={[st.refundCancelText, { fontSize: scaleText(11.5, textScale) }]}>Cancel</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
                 <StitchedButton
                   testID="camp-refund-all"
@@ -977,7 +1006,9 @@ const Camp: React.FC<Props> = ({
                                 <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" reaction={reactions[f.name] ?? null} animate={campLive} lightweight={false} framed interactive />
                               ) : (
                                 <Pressable onPress={() => fireFighterReaction(f.name, 'pet')}>
-                                  <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" animate={false} lightweight framed />
+                                  <LivingBreath seedKey={`camp-fighter-${f.name}`} size={50} active={campLive}>
+                                    <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" animate={false} lightweight framed />
+                                  </LivingBreath>
                                 </Pressable>
                               )}
                             </View>
@@ -1002,11 +1033,14 @@ const Camp: React.FC<Props> = ({
                           <>
                             <View style={st.dossierDivider} />
                             <Text testID={`camp-fighter-summary-${f.name}`} style={[st.fighterSummary, { fontSize: scaleText(13, textScale), lineHeight: Math.round(scaleText(13, textScale) * 1.4) }]}>{f.summary}</Text>
-                            {Boolean(expandedFighterDetails[f.name]) && <FighterPassivesList fighter={f.name} itemTestIdPrefix="camp-passive" frameless />}
+                            <AnimatedDisclosure visible={Boolean(expandedFighterDetails[f.name])} travelY={6}>
+                              <FighterPassivesList fighter={f.name} itemTestIdPrefix="camp-passive" frameless />
+                            </AnimatedDisclosure>
                             <View style={st.fighterActionRow}>
-                              <TouchableOpacity testID={`camp-fighter-details-${f.name}`} onPress={() => { sfx('click'); setExpandedFighterDetails(prev => ({ ...prev, [f.name]: !prev[f.name] })); }} activeOpacity={0.78} accessibilityRole="button" accessibilityState={{ expanded: Boolean(expandedFighterDetails[f.name]) }} accessibilityLabel={`${expandedFighterDetails[f.name] ? 'Hide' : 'Show'} details for ${f.name}`} style={st.fighterDetailsBtn}>
-                                <Text style={[st.fighterDetailsBtnText, { fontSize: scaleText(12, textScale) }]}>{expandedFighterDetails[f.name] ? 'Hide details ▴' : 'Details ▾'}</Text>
-                              </TouchableOpacity>
+                              <TactilePressable testID={`camp-fighter-details-${f.name}`} onPress={() => { sfx('click'); setExpandedFighterDetails(prev => ({ ...prev, [f.name]: !prev[f.name] })); }} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityState={{ expanded: Boolean(expandedFighterDetails[f.name]) }} accessibilityLabel={`${expandedFighterDetails[f.name] ? 'Hide' : 'Show'} details for ${f.name}`} style={st.fighterDetailsBtn}>
+                                <Text style={[st.fighterDetailsBtnText, { fontSize: scaleText(12, textScale) }]}>{expandedFighterDetails[f.name] ? 'Hide details' : 'Details'}</Text>
+                                <RotatingCaret open={Boolean(expandedFighterDetails[f.name])} color={PAPER.teal} size={scaleText(12, textScale)} />
+                              </TactilePressable>
                               {onPracticeFighterTutorial && (
                                 <StitchedButton testID={`camp-fighter-tutorial-${f.name}`} variant="cream" size="md" onPress={() => { sfx('confirm'); onPracticeFighterTutorial(f.name); }} accessibilityLabel={`Play ${f.name} mechanics tutorial`} style={{ flex: 1 }}>
                                   <CraftIcon name="target" size={17} /><Text numberOfLines={1} style={[st.styleBtnText, { fontSize: scaleText(14.5, textScale) }]}>Tutorial</Text>
@@ -1259,9 +1293,9 @@ const Camp: React.FC<Props> = ({
                           {w && isSel && (
                             <View style={st.nudgeRow}>
                               {([{ d: 'left', g: '◀', to: i - 1, dis: i === 0 }, { d: 'right', g: '▶', to: i + 1, dis: i >= charms.length - 1 }] as const).map(n => (
-                                <TouchableOpacity key={n.d} testID={`camp-slot-${n.d}-${i}`} disabled={n.dis} onPress={() => handleNudgeSlot(i, n.to)} style={[st.nudgeBtn, n.dis && st.nudgeBtnDisabled]} accessibilityLabel={`Move ${w.name} ${n.d}`}>
+                                <TactilePressable key={n.d} testID={`camp-slot-${n.d}-${i}`} disabled={n.dis} onPress={() => handleNudgeSlot(i, n.to)} translateY={BTN_PRESS.smallTranslateY} style={[st.nudgeBtn, n.dis && st.nudgeBtnDisabled]} accessibilityLabel={`Move ${w.name} ${n.d}`}>
                                   <Text style={st.nudgeText}>{n.g}</Text>
-                                </TouchableOpacity>
+                                </TactilePressable>
                               ))}
                             </View>
                           )}
@@ -1275,7 +1309,7 @@ const Camp: React.FC<Props> = ({
                     {beltSynergyLinks.length > 0 && <SpotlightTarget id="armory:synergy" scrollRef={campScrollRef}><View testID="camp-belt-synergy"><SynergySummaryChips links={beltSynergyLinks} inline /></View></SpotlightTarget>}
                   </View>
                   <WeaponBeltBanners testIdPrefix="camp" lockedSlotTip={lockedSlotTip} workshopUnlocked={Boolean(save.workshopUnlocked)} onOpenWorkshop={() => open('workshop')} understudyIdx={understudyIdx} understudyTargetName={understudyTarget?.name} previewUnderstudyText={previewUnderstudyText} />
-                  {slotsFullNote === 'charms' && (
+                  <AnimatedDisclosure visible={slotsFullNote === 'charms'} travelY={5}>
                     <Animated.View style={slotsShakeStyle}>
                       <Text testID="camp-charms-full" style={[st.fullNote, { fontSize: scaleText(12, textScale) }]}>
                         {slots === 3 ? 'Belt full (3/3). Tap an equipped weapon to swap, or defeat the World 1 Boss for a 4th slot.'
@@ -1284,7 +1318,7 @@ const Camp: React.FC<Props> = ({
                           : `All ${slots} weapon slots are full. Tap an equipped weapon to take it off.`}
                       </Text>
                     </Animated.View>
-                  )}
+                  </AnimatedDisclosure>
                 </View>
               </SpotlightTarget>
 
@@ -1313,32 +1347,36 @@ const Camp: React.FC<Props> = ({
                       </View>
                     )}
                     {save.armory.length > slots && (
-                      <TouchableOpacity testID="camp-armory-presets-toggle" onPress={() => { sfx('click'); setArmoryTray(c => (c === 'presets' ? null : 'presets')); }} style={[st.toolbarBtn, armoryTray === 'presets' && st.toolbarBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: armoryTray === 'presets' }}>
-                        <Text style={[st.toolbarBtnText, armoryTray === 'presets' && st.toolbarBtnTextOn]} numberOfLines={1}>Presets{savedPresetsCount > 0 ? ` (${savedPresetsCount})` : ''} {armoryTray === 'presets' ? '▴' : '▾'}</Text>
-                      </TouchableOpacity>
+                      <TactilePressable testID="camp-armory-presets-toggle" onPress={() => { sfx('click'); setArmoryTray(c => (c === 'presets' ? null : 'presets')); }} translateY={BTN_PRESS.smallTranslateY} style={[st.toolbarBtn, armoryTray === 'presets' && st.toolbarBtnOn]} accessibilityRole="button" accessibilityState={{ expanded: armoryTray === 'presets' }}>
+                        <Text style={[st.toolbarBtnText, armoryTray === 'presets' && st.toolbarBtnTextOn]} numberOfLines={1}>Presets{savedPresetsCount > 0 ? ` (${savedPresetsCount})` : ''}</Text>
+                        <RotatingCaret open={armoryTray === 'presets'} color={armoryTray === 'presets' ? INK : PAPER.cream} size={11} />
+                      </TactilePressable>
                     )}
                     {(save.armory.length >= 6 || hasBlueprints) && (
-                      <TouchableOpacity testID="camp-armory-filter-toggle" onPress={() => { sfx('click'); setArmoryTray(c => (c === 'filter' ? null : 'filter')); }} style={[st.toolbarBtn, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: armoryTray === 'filter' }}>
-                        <Text style={[st.toolbarBtnText, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnTextOn]} numberOfLines={1}>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {armoryTray === 'filter' ? '▴' : '▾'}</Text>
-                      </TouchableOpacity>
+                      <TactilePressable testID="camp-armory-filter-toggle" onPress={() => { sfx('click'); setArmoryTray(c => (c === 'filter' ? null : 'filter')); }} translateY={BTN_PRESS.smallTranslateY} style={[st.toolbarBtn, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnOn]} accessibilityRole="button" accessibilityState={{ expanded: armoryTray === 'filter' }}>
+                        <Text style={[st.toolbarBtnText, (armoryTray === 'filter' || activeFilterCount > 0) && st.toolbarBtnTextOn]} numberOfLines={1}>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</Text>
+                        <RotatingCaret open={armoryTray === 'filter'} color={armoryTray === 'filter' || activeFilterCount > 0 ? INK : PAPER.cream} size={11} />
+                      </TactilePressable>
                     )}
                     {save.armory.length >= 6 && (
-                      <TouchableOpacity testID="camp-armory-search-toggle" onPress={() => { sfx('click'); if (armoryTray === 'search') { if (searchQuery.length > 0) { setSearchQuery(''); refreshSortOrder(); } setArmoryTray(null); } else setArmoryTray('search'); }} hitSlop={HIT_SLOP_6} style={[st.toolbarSearchBtn, (armoryTray === 'search' || searchQuery.length > 0) && st.toolbarBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Search Armory weapons" accessibilityState={{ expanded: armoryTray === 'search' }}>
+                      <TactilePressable testID="camp-armory-search-toggle" onPress={() => { sfx('click'); if (armoryTray === 'search') { if (searchQuery.length > 0) { setSearchQuery(''); refreshSortOrder(); } setArmoryTray(null); } else setArmoryTray('search'); }} hitSlop={HIT_SLOP_6} translateY={BTN_PRESS.smallTranslateY} style={[st.toolbarSearchBtn, (armoryTray === 'search' || searchQuery.length > 0) && st.toolbarBtnOn]} accessibilityRole="button" accessibilityLabel="Search Armory weapons" accessibilityState={{ expanded: armoryTray === 'search' }}>
                         <Icon name="lorc/magnifying-glass" size={14} color={armoryTray === 'search' || searchQuery.length > 0 ? INK : TONE.onDusk} noShadow />
-                      </TouchableOpacity>
+                      </TactilePressable>
                     )}
                   </View>
 
-                  {autoUndo && (
-                    <View style={st.undoStrip}>
-                      <Text style={st.toolNote} numberOfLines={1}>{autoUndo.summary}</Text>
-                      <TouchableOpacity testID="camp-auto-equip-undo" onPress={() => { sfx('back'); const restored = autoUndo.prevCharms.filter(id => save.armory.includes(id)).slice(0, slots); refreshSortOrder(restored); onChange({ ...save, charms: restored, equippedEvolutions: { ...autoUndo.prevEquippedEvolutions } }); setAutoUndo(null); }} style={st.undoBtn} activeOpacity={0.85}>
-                        <Text style={st.undoText}>Undo</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                  <AnimatedDisclosure visible={Boolean(autoUndo)} travelY={5}>
+                    {autoUndo && (
+                      <View style={st.undoStrip}>
+                        <Text style={st.toolNote} numberOfLines={1}>{autoUndo.summary}</Text>
+                        <TactilePressable testID="camp-auto-equip-undo" onPress={() => { sfx('back'); const restored = autoUndo.prevCharms.filter(id => save.armory.includes(id)).slice(0, slots); refreshSortOrder(restored); onChange({ ...save, charms: restored, equippedEvolutions: { ...autoUndo.prevEquippedEvolutions } }); setAutoUndo(null); }} translateY={BTN_PRESS.smallTranslateY} style={st.undoBtn}>
+                          <Text style={st.undoText}>Undo</Text>
+                        </TactilePressable>
+                      </View>
+                    )}
+                  </AnimatedDisclosure>
 
-                  {armoryTray === 'presets' && save.armory.length > slots && (
+                  <AnimatedDisclosure visible={armoryTray === 'presets' && save.armory.length > slots} travelY={6}>
                     <View style={st.trayCard}>
                       <View style={st.presetRow} testID="camp-presets">
                         {([0, 1, 2] as const).map(idx => {
@@ -1346,30 +1384,30 @@ const Camp: React.FC<Props> = ({
                           const defaultName = DEFAULT_PRESET_NAMES[idx];
                           return (
                             <View key={idx} style={st.presetSlot}>
-                              <TouchableOpacity testID={`camp-preset-load-${idx}`} onPress={() => handleLoadPreset(idx)} style={[st.presetLoadBtn, p && st.presetLoadBtnSaved]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={p ? `Load ${p.name} preset (${p.charms.length} weapons)` : `Save current build to ${defaultName}`}>
+                              <TactilePressable testID={`camp-preset-load-${idx}`} onPress={() => handleLoadPreset(idx)} translateY={BTN_PRESS.smallTranslateY} style={[st.presetLoadBtn, p && st.presetLoadBtnSaved]} accessibilityRole="button" accessibilityLabel={p ? `Load ${p.name} preset (${p.charms.length} weapons)` : `Save current build to ${defaultName}`}>
                                 <Text style={[st.presetName, p && { color: INK }, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{p?.name ?? defaultName}</Text>
                                 <Text style={[st.presetMeta, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{p ? `${p.charms.length} weapons` : 'Empty'}</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity testID={`camp-preset-save-${idx}`} onPress={() => handleSavePreset(idx)} style={st.presetSaveBtn} activeOpacity={0.85} accessibilityLabel={`Save current build to ${defaultName}`}>
+                              </TactilePressable>
+                              <TactilePressable testID={`camp-preset-save-${idx}`} onPress={() => handleSavePreset(idx)} translateY={BTN_PRESS.smallTranslateY} style={st.presetSaveBtn} accessibilityLabel={`Save current build to ${defaultName}`}>
                                 <Text style={st.presetSaveText}>Save</Text>
-                              </TouchableOpacity>
+                              </TactilePressable>
                             </View>
                           );
                         })}
                       </View>
                       {presetNotice && <Text style={st.toolNote}>{presetNotice}</Text>}
                     </View>
-                  )}
+                  </AnimatedDisclosure>
 
-                  {armoryTray === 'search' && save.armory.length >= 6 && (
+                  <AnimatedDisclosure visible={armoryTray === 'search' && save.armory.length >= 6} travelY={6}>
                     <View style={st.searchTray}>
                       <Icon name="lorc/magnifying-glass" size={14} color={TONE.spent} noShadow />
                       <TextInput testID="camp-armory-search" value={searchQuery} onChangeText={text => { setSearchQuery(text); refreshSortOrder(); }} placeholder="Search weapons by name or effect..." placeholderTextColor={PAPER.inkSoft} style={st.searchInput} accessibilityLabel="Search Armory weapons" autoFocus />
-                      {searchQuery.length > 0 && <TouchableOpacity onPress={() => { setSearchQuery(''); refreshSortOrder(); }} accessibilityLabel="Clear search"><Text style={st.clearText}>✕</Text></TouchableOpacity>}
+                      {searchQuery.length > 0 && <TactilePressable onPress={() => { setSearchQuery(''); refreshSortOrder(); }} translateY={BTN_PRESS.smallTranslateY} accessibilityLabel="Clear search"><Text style={st.clearText}>✕</Text></TactilePressable>}
                     </View>
-                  )}
+                  </AnimatedDisclosure>
 
-                  {armoryTray === 'filter' && (save.armory.length >= 6 || hasBlueprints) && (
+                  <AnimatedDisclosure visible={armoryTray === 'filter' && (save.armory.length >= 6 || hasBlueprints)} travelY={6}>
                     <PaperSurface testID="camp-armory-filters" tone="cream" stitched stitchInset={3} elevation="sm" radius={11} borderWidth={1.5} borderColor={PAPER.kraftRim} contentStyle={st.filterPanel}>
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chipStrip}>
                         {QUICK_FILTERS.filter(f => (f.id !== 'hasEvo' || hasAnyUnlockedEvo) && (f.id !== 'blueprints' || hasBlueprints)).map(f => (
@@ -1417,7 +1455,7 @@ const Camp: React.FC<Props> = ({
                         spotlightScrollRef={campScrollRef}
                       />
                     </PaperSurface>
-                  )}
+                  </AnimatedDisclosure>
                 </View>
               )}
 
@@ -1439,15 +1477,22 @@ const Camp: React.FC<Props> = ({
                 </View>
               )}
 
-              {sortMode === 'shelves' ? WEAPON_ROLES.slice(0, Math.max(2, armoryMountStep)).map(role => {
-                const shelf = filteredArmory.filter(w => weaponRole(w.id) === role.id);
-                return shelf.length > 0 ? (
-                  <View key={role.id} testID={`camp-armory-shelf-${role.id}`} style={st.shelf}>
-                    <PaperRibbon tone="cream" size="xs" notches="right" stitched label={role.label} />
-                    <View style={st.armory}>{shelf.map((w, idx) => renderArmoryTile(w, idx, shelf.length))}</View>
-                  </View>
-                ) : null;
-              }) : (
+              {sortMode === 'shelves' ? (() => {
+                let globalIdx = 0;
+                const totalTiles = Math.max(1, filteredArmory.length);
+                return WEAPON_ROLES.slice(0, Math.max(2, armoryMountStep)).map(role => {
+                  const shelf = filteredArmory.filter(w => weaponRole(w.id) === role.id);
+                  if (shelf.length === 0) return null;
+                  const shelfStart = globalIdx;
+                  globalIdx += shelf.length;
+                  return (
+                    <View key={role.id} testID={`camp-armory-shelf-${role.id}`} style={st.shelf}>
+                      <PaperRibbon tone="cream" size="xs" notches="right" stitched label={role.label} />
+                      <View style={st.armory}>{shelf.map((w, idx) => renderArmoryTile(w, shelfStart + idx, totalTiles))}</View>
+                    </View>
+                  );
+                });
+              })() : (
                 <View style={st.armory} testID="camp-armory-sorted-grid">
                   {filteredArmory.slice(0, isJestEnv ? filteredArmory.length : Math.max(18, armoryMountStep * 18)).map((w, idx) => renderArmoryTile(w, idx, filteredArmory.length))}
                 </View>
@@ -1457,81 +1502,85 @@ const Camp: React.FC<Props> = ({
         </ScrollView>
         )}
 
-        {tab === 'armory' && armoryFocus && (() => {
-          const w = getArmoryWeapon(armoryFocus, builds);
+        {dockModal.rendered && effectiveDockFocus && (() => {
+          const w = getArmoryWeapon(effectiveDockFocus, builds);
           if (!w) return null;
-          const focusSlotIdx = charms.indexOf(armoryFocus);
+          const focusSlotIdx = charms.indexOf(effectiveDockFocus);
           const focusEquipped = focusSlotIdx >= 0;
-          const focusSwaps = activeSwapsForWeapon(armoryFocus);
-          const focusLens = equippedLensForWeapon(save, armoryFocus);
-          const focusBlueprint = blueprintByWeaponId.get(armoryFocus) ?? null;
+          const focusSwaps = activeSwapsForWeapon(effectiveDockFocus);
+          const focusLens = equippedLensForWeapon(save, effectiveDockFocus);
+          const focusBlueprint = blueprintByWeaponId.get(effectiveDockFocus) ?? null;
           const focusBlueprintActive = Boolean(focusBlueprint && save.activeBlueprintId === focusBlueprint.id);
           const otherActiveBpName =
-            activeBlueprint && activeBlueprint.weaponId !== armoryFocus
+            activeBlueprint && activeBlueprint.weaponId !== effectiveDockFocus
               ? (armoryBaseWeapon(activeBlueprint.weaponId)?.name ?? activeBlueprint.weaponId)
               : null;
           return (
             <>
+              <Animated.View pointerEvents="none" style={[st.dockBackdrop, dockModal.backdropStyle]} />
               <Pressable
                 testID="camp-armory-backdrop"
                 onPress={() => { sfx('back'); setArmoryFocus(null); }}
+                pointerEvents={dockModal.closing ? 'none' : 'auto'}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss weapon details"
-                style={st.dockBackdrop}
+                style={st.dockBackdropHit}
               />
-              <View style={[st.dock, { paddingBottom: Math.max(insets.bottom, 8) }]} testID="camp-armory-guide">
+              <Animated.View style={[st.dock, { paddingBottom: Math.max(insets.bottom, 8) }, dockModal.panelStyle]} pointerEvents={dockModal.closing ? 'none' : 'auto'} testID="camp-armory-guide">
                 <PaperTextureLayer tone="cream" opacity={0.5} borderRadius={18} />
                 <View style={st.dockTopChrome}>
                   <View style={st.dockHandle} />
-                  <TouchableOpacity testID="camp-armory-close" onPress={() => setArmoryFocus(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={st.dockClose} accessibilityRole="button" accessibilityLabel="Hide weapon details">
+                  <TactilePressable testID="camp-armory-close" onPress={() => setArmoryFocus(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} translateY={BTN_PRESS.smallTranslateY} style={st.dockClose} accessibilityRole="button" accessibilityLabel="Hide weapon details">
                     <Text style={st.dockCloseText}>✕</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
-                <ScrollView ref={dockScrollRef} style={st.dockScroll} contentContainerStyle={st.dockBody}>
-                  <FocusedWeaponBar testIdPrefix="camp" weapon={w} charms={charms} slots={slots} builds={builds} focusedSlotIdx={focusSlotIdx} focusedIsEquipped={focusEquipped} onToggleEquip={toggleEquipRef} onSwapIntoSlot={handleSwapIntoSlot} showFullBadgeBtn flat />
-                  <SpotlightTarget id="armory:evolutions" enabled={hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0} scrollRef={dockScrollRef}>
-                    <WeaponExplainer
-                      key={armoryFocus} weapon={w} build={builds[armoryFocus]}
-                      evolutionMode={hasAnyUnlockedEvo ? 'select' : 'none'} showEvolutionsWhenClosed={hasAnyUnlockedEvo}
-                      equippedEvolutionId={equippedEvolutionOf(save, armoryFocus)} unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, armoryFocus)}
-                      beltSynergyIds={beltSynergyAttrSetWithOrder(charms, armoryFocus)}
-                      mirroredWeapon={armoryFocus === UNDERSTUDY_ID && focusEquipped ? understudyTarget : undefined}
-                      highlightBaseMatch={Boolean(filterMatchByWeapon.get(armoryFocus)?.baseMatches)}
-                      highlightedEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingEvoIds}
-                      highlightedTriggerEvolutionIds={filterMatchByWeapon.get(armoryFocus)?.matchingTriggerEvoIds}
-                      activeFilterAttrs={activeFilterAttrs} onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
-                      evolutionLabTier={save.upgrades.evolution_lab ?? 0} evolutionScrollRef={dockScrollRef} saveContext={save}
-                      activeSwap={focusSwaps}
-                      swapLensConfig={
-                        hasSwapsFeature
-                          ? {
-                              unlockedLensIds: save.unlockedSwapLenses ?? [],
-                              equippedLensId: focusLens?.lensId ?? null,
-                              usedSlots: usedLensSlots,
-                              maxSlots: maxLensSlots,
-                              lensOwners,
-                              onEquipLens: handleEquipSwapLens,
-                              onUnequipLens: handleUnequipSwapLens,
-                            }
-                          : undefined
-                      }
-                      summitBlueprintConfig={
-                        focusBlueprint
-                          ? {
-                              blueprint: focusBlueprint,
-                              isActive: focusBlueprintActive,
-                              otherActiveWeaponName: otherActiveBpName,
-                              onToggleBlueprint: handleToggleBlueprint,
-                            }
-                          : undefined
-                      }
-                      onSelectEvolution={(weaponId, evoId) => { setAutoUndo(null); onChange(equipWeaponEvolution(save, weaponId, evoId)); }}
-                      onJumpToBounty={save.bountiesUnlocked ? bountyId => { setArmoryFocus(null); setHighlightBountyId(bountyId); open('bounties'); } : undefined}
-                      defaultOpen={false} hideAutoNote={save.armory.length > 1} flat
-                    />
-                  </SpotlightTarget>
-                </ScrollView>
-              </View>
+                <Animated.View style={[dockModal.contentStyle, dockSwapStyle]}>
+                  <ScrollView ref={dockScrollRef} style={st.dockScroll} contentContainerStyle={st.dockBody}>
+                    <FocusedWeaponBar testIdPrefix="camp" weapon={w} charms={charms} slots={slots} builds={builds} focusedSlotIdx={focusSlotIdx} focusedIsEquipped={focusEquipped} onToggleEquip={toggleEquipRef} onSwapIntoSlot={handleSwapIntoSlot} showFullBadgeBtn flat />
+                    <SpotlightTarget id="armory:evolutions" enabled={hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, effectiveDockFocus).length > 0} scrollRef={dockScrollRef}>
+                      <WeaponExplainer
+                        key={effectiveDockFocus} weapon={w} build={builds[effectiveDockFocus]}
+                        evolutionMode={hasAnyUnlockedEvo ? 'select' : 'none'} showEvolutionsWhenClosed={hasAnyUnlockedEvo}
+                        equippedEvolutionId={equippedEvolutionOf(save, effectiveDockFocus)} unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, effectiveDockFocus)}
+                        beltSynergyIds={beltSynergyAttrSetWithOrder(charms, effectiveDockFocus)}
+                        mirroredWeapon={effectiveDockFocus === UNDERSTUDY_ID && focusEquipped ? understudyTarget : undefined}
+                        highlightBaseMatch={Boolean(filterMatchByWeapon.get(effectiveDockFocus)?.baseMatches)}
+                        highlightedEvolutionIds={filterMatchByWeapon.get(effectiveDockFocus)?.matchingEvoIds}
+                        highlightedTriggerEvolutionIds={filterMatchByWeapon.get(effectiveDockFocus)?.matchingTriggerEvoIds}
+                        activeFilterAttrs={activeFilterAttrs} onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
+                        evolutionLabTier={save.upgrades.evolution_lab ?? 0} evolutionScrollRef={dockScrollRef} saveContext={save}
+                        activeSwap={focusSwaps}
+                        swapLensConfig={
+                          hasSwapsFeature
+                            ? {
+                                unlockedLensIds: save.unlockedSwapLenses ?? [],
+                                equippedLensId: focusLens?.lensId ?? null,
+                                usedSlots: usedLensSlots,
+                                maxSlots: maxLensSlots,
+                                lensOwners,
+                                onEquipLens: handleEquipSwapLens,
+                                onUnequipLens: handleUnequipSwapLens,
+                              }
+                            : undefined
+                        }
+                        summitBlueprintConfig={
+                          focusBlueprint
+                            ? {
+                                blueprint: focusBlueprint,
+                                isActive: focusBlueprintActive,
+                                otherActiveWeaponName: otherActiveBpName,
+                                onToggleBlueprint: handleToggleBlueprint,
+                              }
+                            : undefined
+                        }
+                        onSelectEvolution={(weaponId, evoId) => { setAutoUndo(null); onChange(equipWeaponEvolution(save, weaponId, evoId)); }}
+                        onJumpToBounty={save.bountiesUnlocked ? bountyId => { setArmoryFocus(null); setHighlightBountyId(bountyId); open('bounties'); } : undefined}
+                        defaultOpen={false} hideAutoNote={save.armory.length > 1} flat
+                      />
+                    </SpotlightTarget>
+                  </ScrollView>
+                </Animated.View>
+              </Animated.View>
             </>
           );
         })()}
@@ -1659,9 +1708,9 @@ const CampUpgradeCard: React.FC<{
             </SpotlightTarget>
           ) : <View style={st.maxedBadge}><Text style={st.maxed}>MAX</Text></View>}
           {spent > 0 && (
-            <TouchableOpacity testID={`camp-refund-upgrade-${u.id}`} onPress={() => onRefund(u.id)} style={st.refundChip} activeOpacity={0.85}>
+            <TactilePressable testID={`camp-refund-upgrade-${u.id}`} onPress={() => onRefund(u.id)} translateY={BTN_PRESS.smallTranslateY} style={st.refundChip}>
               <Icon name="lorc/recycle" size={12} color={INK} /><CoinIcon size={12} /><Text style={[st.refundChipText, { fontSize: scaleText(11, textScale) }]}>+{formatCoins(spent)}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
         </View>
       </View>
@@ -1710,7 +1759,7 @@ const CampArmoryTile: React.FC<{
           <Icon name="lorc/trophy" size={8} color="#92400E" noShadow />
         </View>
       ) : null}
-      <TouchableOpacity testID={`camp-armory-${w.id}`} onPress={handlePress} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect`} style={st.armoryInspectZone}>
+      <TactilePressable testID={`camp-armory-${w.id}`} onPress={handlePress} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect`} style={st.armoryInspectZone}>
         <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
         <Text style={[st.armoryName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{w.name}</Text>
         <View style={st.tileMetaRow}>
@@ -1731,12 +1780,12 @@ const CampArmoryTile: React.FC<{
             </Text>
           </View>
         )}
-      </TouchableOpacity>
-      <TouchableOpacity
+      </TactilePressable>
+      <TactilePressable
         testID={`camp-armory-equip-${w.id}`}
         onPress={handleToggleEquip}
         hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-        activeOpacity={0.82}
+        translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="button"
         accessibilityLabel={`${equipped ? 'Unequip' : 'Equip'} ${w.name}`}
         style={[st.armoryEquipBtn, equipped ? st.armoryEquipBtnOn : beltFull && st.armoryEquipBtnFull]}
@@ -1744,7 +1793,7 @@ const CampArmoryTile: React.FC<{
         <Text style={[st.armoryEquipText, equipped && st.armoryEquipTextOn, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
           {equipped ? 'Unequip' : beltFull ? 'Swap' : 'Equip'}
         </Text>
-      </TouchableOpacity>
+      </TactilePressable>
       {isViewing && <View pointerEvents="none" style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />}
     </View>
   );
@@ -1784,25 +1833,45 @@ const CampMenuTile: React.FC<{ id: CampTab; title: string; craftIcon: CraftIconN
 };
 
 const AnimatedPip: React.FC<{ filled: boolean; style: any; reduced: boolean }> = ({ filled, style, reduced }) => {
-  const animStyle = useRisingScalePop(filled ? 1 : 0, !reduced, { peak: 1.42, duration: MS.feedback, easing: EASE.enter, spring: SPRING.playful });
-  return <Animated.View style={[style, filled && st.tierPipOn, animStyle]} />;
+  const animStyle = useRisingScalePop(filled ? 1 : 0, !reduced, { peak: SCALE.reward, duration: MS.feedback, easing: EASE.enter, spring: SPRING.playful });
+  const prevFilled = useRef(filled);
+  const fade = useSharedValue(1);
+  useEffect(() => {
+    if (filled && !prevFilled.current && reduced) {
+      fade.value = 0.35;
+      fade.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+    }
+    prevFilled.current = filled;
+    return () => cancelAnimation(fade);
+  }, [filled, reduced, fade]);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  return <Animated.View style={[style, filled && st.tierPipOn, animStyle, fadeStyle]} />;
 };
 
 const AnimatedBeltSlot: React.FC<{ weaponId: string | null; reduced: boolean; children: React.ReactNode }> = ({ weaponId, reduced, children }) => {
   const prevId = useRef(weaponId);
   const scale = useSharedValue(1);
+  const slotFade = useSharedValue(1);
   const ringS = useSharedValue(0.8);
   const ringO = useSharedValue(0);
   useEffect(() => {
-    if (weaponId && weaponId !== prevId.current && !reduced) {
-      scale.value = withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.playful));
-      ringS.value = 0.82; ringS.value = withTiming(1.48, { duration: MS.move, easing: EASE.enterSoft });
-      ringO.value = withSequence(withTiming(0.92, { duration: MS.feedback / 2, easing: EASE.ui }), withTiming(0, { duration: MS.move, easing: EASE.enterSoft }));
+    if (weaponId && weaponId !== prevId.current) {
+      if (reduced) {
+        const dur = reducedFadeMs(MS.feedback);
+        slotFade.value = staySequence(
+          stayTiming(0.62, { duration: dur, easing: EASE.ui }),
+          stayTiming(1, { duration: dur, easing: EASE.ui }),
+        );
+      } else {
+        scale.value = withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.playful));
+        ringS.value = 0.82; ringS.value = withTiming(1.48, { duration: MS.move, easing: EASE.enterSoft });
+        ringO.value = withSequence(withTiming(0.92, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }), withTiming(0, { duration: MS.move, easing: EASE.exitSoft }));
+      }
     }
     prevId.current = weaponId;
-  }, [weaponId, reduced, scale, ringS, ringO]);
-  useEffect(() => () => { cancelAnimation(scale); cancelAnimation(ringS); cancelAnimation(ringO); }, [scale, ringS, ringO]);
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  }, [weaponId, reduced, scale, slotFade, ringS, ringO]);
+  useEffect(() => () => { cancelAnimation(scale); cancelAnimation(slotFade); cancelAnimation(ringS); cancelAnimation(ringO); }, [scale, slotFade, ringS, ringO]);
+  const animStyle = useAnimatedStyle(() => ({ opacity: slotFade.value, transform: [{ scale: scale.value }] }));
   const ringStyle = useAnimatedStyle(() => ({ opacity: ringO.value, transform: [{ scale: ringS.value }] }));
   return (
     <View style={[CENTER, { position: 'relative' }]}>
@@ -1865,6 +1934,7 @@ const st = StyleSheet.create({
   hubSubLocked: { color: '#5A4A3A' },
   contentStage: { flex: 1, position: 'relative', minHeight: 0 },
   dockBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(20, 14, 10, 0.36)', zIndex: 20 },
+  dockBackdropHit: { ...StyleSheet.absoluteFillObject, zIndex: 21 },
   dock: { position: 'relative', zIndex: 25, borderTopLeftRadius: 18, borderTopRightRadius: 18, borderTopWidth: 2, borderColor: PAPER.kraftRim, backgroundColor: PAPER.cream, paddingTop: 6, maxHeight: '50%', overflow: 'hidden', ...PAPER_SHADOW.lg },
   dockTopChrome: { ...ROW, justifyContent: 'center', paddingHorizontal: 14, paddingTop: 4, paddingBottom: 6, minHeight: 38 },
   dockHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: PAPER.kraftDark },
@@ -1896,7 +1966,7 @@ const st = StyleSheet.create({
   fighterTag: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal, flexShrink: 1 },
   fighterBlurb: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
   fighterSummary: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '700', color: PAPER.ink, lineHeight: 18 },
-  fighterDetailsBtn: { ...CENTER, backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6C4A8', paddingHorizontal: 12, minHeight: 40 },
+  fighterDetailsBtn: { ...ROW, justifyContent: 'center', gap: 4, backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.5, borderColor: '#D6C4A8', paddingHorizontal: 12, minHeight: 40 },
   fighterDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal },
   usingTag: { backgroundColor: PAPER.teal, borderRadius: 7, borderWidth: 1.25, borderColor: PAPER.tealDark, paddingHorizontal: 8, paddingVertical: 3 },
   usingText: { fontFamily: DISPLAY_FONT, color: '#FFFFFF', fontWeight: '900', fontSize: 11, letterSpacing: 0.6 },
@@ -1927,7 +1997,7 @@ const st = StyleSheet.create({
   nudgeText: { fontSize: 11, fontWeight: '900', color: INK },
   toolbarSection: { gap: 7 },
   armoryToolbar: { ...ROW, gap: 6 },
-  toolbarBtn: { ...ROW, justifyContent: 'center', backgroundColor: PAPER.walnutSurface, borderRadius: 9, borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: PAPER.walnutBorder, paddingHorizontal: 10, paddingVertical: 7, minHeight: 36 },
+  toolbarBtn: { ...ROW, justifyContent: 'center', gap: 4, backgroundColor: PAPER.walnutSurface, borderRadius: 9, borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: PAPER.walnutBorder, paddingHorizontal: 10, paddingVertical: 7, minHeight: 36 },
   toolbarBtnOn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1.5, borderBottomWidth: 2.5 },
   toolbarBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.cream, flexShrink: 1 },
   toolbarBtnTextOn: { color: INK, fontWeight: '900' },

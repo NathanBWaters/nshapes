@@ -5,7 +5,10 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming, cancelAnimation } from 'react-native-reanimated';
-import { ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs, sampleJumpArcY, travelMs } from '@/utils/motion';
+import {
+  ARC, BTN_PRESS, EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, SQUASH_TIER, STAGGER, STAYS,
+  exitMs, reducedFadeMs, sampleArcPoint, sampleJumpArcY, stayDelay, staySequence, stayTiming, travelMs, volumeScale,
+} from '@/utils/motion';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
@@ -41,7 +44,7 @@ import { ActiveTransitRider, WorldTransitStation, getTransitSpecBetween, type Tr
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
 import { MAP_BANNER_HEIGHT, MAP_BIOME_TOP_CLEARANCE, MAP_BOTTOM_PAD, MAP_BRANCH_AFTER_DY, MAP_BRANCH_FIRST_DY, MAP_BRANCH_STEP_DY, MAP_NODE_KEY_OFFSET_X, MAP_NODE_KEY_OFFSET_Y, MAP_PEAK_PAD, MAP_ROW_SPACING, MAP_TRANSIT_BELOW_CLEARANCE, MAP_TRANSIT_TO_BANNER_SEAM, buildPlacedNodeEnvelope, getMapKeyPlacement, getMapNodeDisplayX, getMapNodeMetrics, resolveMinClearClimb, type PlacedNodeEnvelope } from './mapLayoutGeometry';
-import { Bob, INK } from './ui';
+import { Bob, INK, TactilePressable } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
@@ -53,6 +56,11 @@ const PRACTICE = '#9A6E24';
 const DASH_STEP = 12;
 const ARRIVE = { startMs: 700, dashMs: 55, popMs: 380, tagMs: 2000, betweenMs: 500 } as const;
 const KEY_WALK_MS = 420;
+const MAP_BOB_PERIODS = {
+  key: Math.round(IDLE_LOOP.primePeriodsMs[0] / 2.8),
+  hero: Math.round(IDLE_LOOP.primePeriodsMs[1] / 3.4),
+  pedestal: Math.round(IDLE_LOOP.primePeriodsMs[0] / 2.6),
+} as const;
 const MEADOW_OPENING_X_FRAC = [0.48, 0.72, 0.75, 0.5, 0.27] as const;
 
 const isSvgEl = (comp: unknown): boolean => typeof comp === 'function' || typeof comp === 'string' || (typeof comp === 'object' && comp !== null);
@@ -647,11 +655,11 @@ const AdventureMap: React.FC<Props> = ({
       <View style={[s.topBar, PAPER_SHADOW.md, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
         <View pointerEvents="none" style={s.barTextureClip}><PaperTextureLayer tone="cream" opacity={0.82} /></View>
         <View pointerEvents="none" style={s.topBarStitch} />
-        <TouchableOpacity onPress={onExit} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} style={s.menuBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
+        <TactilePressable onPress={onExit} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} style={s.menuBtn} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
           <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={s.backArrowSlot}>
             <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topOctagonImg} />
           </View>
-        </TouchableOpacity>
+        </TactilePressable>
         <Text style={[s.title, isNarrow && s.titleNarrow, { fontSize: scaleText(isNarrow ? 12 : 16.5, textScale) }]} numberOfLines={1}>ADVENTURE</Text>
         {spotlight && !spotlight.persisted.disabledAll && (
           <View style={s.helpBadgeWrap}>
@@ -660,7 +668,7 @@ const AdventureMap: React.FC<Props> = ({
         )}
         <View style={[s.resourceCluster, isNarrow && s.resourceClusterNarrow]}>
           {onOpenCoop && (
-            <TouchableOpacity testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} activeOpacity={0.85}
+            <TactilePressable testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               accessibilityRole="button" accessibilityLabel={coopPartyCount > 0 ? `Adventure Co-Op Party (${coopPartyCount} of 8 players)` : 'Adventure Co-Op Party'}
               style={[s.coopPill, isNarrow && save.coinsUnlocked && s.coopPillCompact, coopPartyCount > 0 && s.coopPillActive, PAPER_SHADOW.sm]}>
               <CraftIcon name="people" size={14} />
@@ -669,7 +677,7 @@ const AdventureMap: React.FC<Props> = ({
                   {coopPartyCount > 0 ? `${isNarrow ? '' : 'Party '}${coopPartyCount}/8` : 'Co-Op'}
                 </Text>
               )}
-            </TouchableOpacity>
+            </TactilePressable>
           )}
           <SpotlightTarget id="map:stars">
             <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
@@ -906,11 +914,21 @@ const AdventureMap: React.FC<Props> = ({
 };
 
 function useScalePress(still?: boolean) {
-  const press = useSharedValue(1);
-  useEffect(() => () => cancelAnimation(press), [press]);
-  const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
-  const onPressIn = () => { if (!still) press.value = withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui }); };
-  const onPressOut = () => { if (!still) press.value = withSequence(withTiming(SCALE.press, { duration: MS.feedback / 2, easing: EASE.ui }), withSpring(1, SPRING.snappy)); };
+  const pressed = useSharedValue(0);
+  useEffect(() => () => cancelAnimation(pressed), [pressed]);
+  const pressStyle = useAnimatedStyle(() =>
+    still
+      ? { opacity: 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
+      : { transform: [{ scale: 1 - pressed.value * (1 - SCALE.press) }] }
+  );
+  const onPressIn = () => {
+    pressed.value = stayTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
+  };
+  const onPressOut = () => {
+    pressed.value = still
+      ? stayTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui })
+      : withSpring(0, SPRING.snappy);
+  };
   return { pressStyle, onPressIn, onPressOut };
 }
 
@@ -957,7 +975,7 @@ const DockButton: React.FC<{ testID?: string; craftIcon: CraftIconName; label: s
 const TrailDash: React.FC<{ at: Point; angle: number; color: string; delay: number; still?: boolean }> = ({ at, angle, color, delay, still }) => {
   const t = useSharedValue(still ? 1 : 0);
   useEffect(() => {
-    if (!still) t.value = withDelay(delay, withTiming(1, { duration: MS.feedback + 30, easing: EASE.enter }));
+    if (!still) t.value = withDelay(delay, withTiming(1, { duration: MS.quick, easing: EASE.enter }));
     return () => cancelAnimation(t);
   }, [delay, still, t]);
   const style = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ rotate: `${angle}rad` }, { scale: 0.4 + 0.6 * t.value }] }));
@@ -969,14 +987,24 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
   const ring = useSharedValue(0);
   const tag = useSharedValue(0);
   useEffect(() => {
+    const tagHoldMs = Math.max(MS.hero, ARRIVE.tagMs - MS.hero);
     if (still) {
       pop.value = 1; ring.value = 0;
-      const fadeDur = reducedMs(MS.quick);
-      tag.value = withSequence(STAYS.reduceMotion, withTiming<number>(1, { duration: fadeDur, easing: EASE.ui, ...STAYS }), withDelay(Math.max(400, ARRIVE.tagMs - 500), withTiming<number>(0, { duration: fadeDur, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion));
+      const fadeDur = reducedFadeMs(MS.quick);
+      tag.value = staySequence(
+        stayTiming(1, { duration: fadeDur, easing: EASE.ui }),
+        stayDelay(tagHoldMs, stayTiming(0, { duration: exitMs(fadeDur), easing: EASE.exitSoft }))
+      );
     } else {
-      pop.value = withDelay(delay, withSequence(withTiming(1.2, { duration: MS.screen, easing: EASE.enter }), withTiming(1, { duration: MS.quick - 20, easing: EASE.enterSoft })));
-      ring.value = withDelay(delay, withTiming(1, { duration: MS.hero - 80, easing: EASE.enterSoft }));
-      tag.value = withDelay(delay + MS.feedback, withSequence(withTiming(1, { duration: MS.quick, easing: EASE.ui }), withDelay(ARRIVE.tagMs - 500, withTiming(0, { duration: MS.move, easing: EASE.exitSoft }))));
+      pop.value = withDelay(delay, withSequence(
+        withTiming(SCALE.reward, { duration: MS.screen, easing: EASE.enter }),
+        withSpring(1, SPRING.lively)
+      ));
+      ring.value = withDelay(delay, withTiming(1, { duration: MS.hero, easing: EASE.enterSoft }));
+      tag.value = withDelay(delay + MS.feedback, withSequence(
+        withTiming(1, { duration: MS.quick, easing: EASE.ui }),
+        withDelay(tagHoldMs, withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft }))
+      ));
     }
     return () => { cancelAnimation(pop); cancelAnimation(ring); cancelAnimation(tag); };
   }, [delay, still, pop, ring, tag]);
@@ -1020,7 +1048,7 @@ const ReadyMapKeyNode: React.FC<{ item: KeyPos; focusShiftX?: number; isLive: bo
   return (
     <Animated.View style={[s.keyWrap, { left: x - 54, top: y - 26 }, shiftStyle]} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />
-      <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>
+      <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={MAP_BOB_PERIODS.key}>
         <Animated.View style={pressStyle}>
           <TouchableOpacity testID={`map-key-${keyDef.id}`} onPress={() => onPress(keyDef.id)} onPressIn={onPressIn} onPressOut={onPressOut}
             activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ disabled: false }} accessibilityLabel="Golden Key ready — tap to free a caged friend"
@@ -1081,9 +1109,10 @@ const FighterTraveler: React.FC<{ from: Point; to: Point; durationMs: number; fi
   const style = useAnimatedStyle(() => {
     const t = progress.value;
     const stretch = 1 + Math.sin(Math.PI * t) * 0.08;
+    const vol = volumeScale(stretch, SQUASH_TIER.lively.conserve);
     return {
       opacity: t <= 0.9 ? 1 : Math.max(0, 1 - (t - 0.9) / 0.1),
-      transform: [{ translateX: dx * (1 - t) }, { translateY: dy * (1 - t) + sampleJumpArcY(t, hopLift, ARC.jumpApexT) }, { scaleX: 1 / Math.sqrt(stretch) }, { scaleY: stretch }],
+      transform: [{ translateX: dx * (1 - t) }, { translateY: dy * (1 - t) + sampleJumpArcY(t, hopLift, ARC.jumpApexT) }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
     };
   });
   return (
@@ -1109,18 +1138,30 @@ const ScalePop: React.FC<{ from: number; to: number; delayMs?: number; springCfg
 
 const KeyWalker: React.FC<{ from: Point; to: Point; fighterName: CharacterName; still?: boolean; onArrived: () => void }> = ({ from, to, fighterName, still, onArrived }) => {
   const onArrivedRef = useRef(onArrived); onArrivedRef.current = onArrived;
-  const dx = useSharedValue(still ? 0 : from.x - to.x);
-  const dy = useSharedValue(still ? 0 : from.y - to.y);
-  const hop = useSharedValue(1);
+  const progress = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     if (still) { const t = setTimeout(() => onArrivedRef.current(), STAGGER.item); return () => clearTimeout(t); }
-    dx.value = withTiming(0, { duration: KEY_WALK_MS, easing: EASE.enterSoft });
-    dy.value = withTiming(0, { duration: KEY_WALK_MS, easing: EASE.enterSoft });
-    hop.value = withSequence(withTiming(1.12, { duration: KEY_WALK_MS / 2, easing: EASE.enter }), withTiming(1, { duration: KEY_WALK_MS / 2, easing: EASE.ui }));
+    progress.value = 0;
+    progress.value = withTiming(1, { duration: KEY_WALK_MS, easing: EASE.move });
     const t = setTimeout(() => onArrivedRef.current(), KEY_WALK_MS + STAGGER.item);
-    return () => { clearTimeout(t); cancelAnimation(dx); cancelAnimation(dy); cancelAnimation(hop); };
-  }, [still, dx, dy, hop]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: dx.value }, { translateY: dy.value }, { scale: hop.value }] }));
+    return () => { clearTimeout(t); cancelAnimation(progress); };
+  }, [still, progress]);
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
+  const style = useAnimatedStyle(() => {
+    const t = progress.value;
+    const pt = sampleArcPoint(dx, dy, 0, 0, t, 0.14);
+    const stretch = 1 + Math.sin(Math.PI * t) * 0.14;
+    const vol = volumeScale(stretch, SQUASH_TIER.playful.conserve);
+    return {
+      transform: [
+        { translateX: pt.x },
+        { translateY: pt.y + sampleJumpArcY(t, 26, ARC.jumpApexT) },
+        { scaleX: vol.scaleX },
+        { scaleY: vol.scaleY },
+      ],
+    };
+  });
   return (
     <Animated.View testID="map-key-walker" pointerEvents="none" style={[s.keyWalker, { left: to.x - 22, top: to.y - 26 }, style]}>
       <FighterAvatar character={fighterName} size={44} mood="victory" animate={false} lightweight paperCutout showStandeeBase />
@@ -1175,7 +1216,7 @@ const MapNode: React.FC<{
           {isHeroStage ? (
             <View style={s.heroDeckRow} pointerEvents="none">
               <View testID="map-fighter-standee" style={[s.heroFighterSlot, { opacity: hideAvatar ? 0 : 1 }]}>
-                <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={1540}>
+                <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={MAP_BOB_PERIODS.hero}>
                   <FighterAvatar character={fighterName} size={fighterSize} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase />
                 </Bob>
               </View>
@@ -1223,7 +1264,7 @@ const MapNode: React.FC<{
       )}
       {isHeroStage ? (
         <ScalePop from={0.72} to={1} delayMs={OVERLAP.primaryMs} springCfg={SPRING.lively} epoch={selectionEpoch} still={still}>
-          <Bob active={isLive} amount={2.5} phase={0} periodMs={1400}>{nodeButton}</Bob>
+          <Bob active={isLive} amount={2.5} phase={0} periodMs={MAP_BOB_PERIODS.pedestal}>{nodeButton}</Bob>
         </ScalePop>
       ) : nodeButton}
       <View style={[s.nodeMeta, isHeroStage && s.nodeMetaHero]} pointerEvents="none">

@@ -2,7 +2,7 @@
  * Lesson card — teaches mechanics before levels, during onboarding, and from the Field Guide.
  */
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Card from '@/components/Card';
@@ -17,7 +17,7 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SHAKE, SPRING, STAYS, geometricShakeKeyframes, reducedMs } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SCREEN_SHIFT, SHAKE, SPRING, geometricShakeKeyframes, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { isValidCombination } from '@/utils/gameUtils';
 import { sfx } from '@/audio';
@@ -29,8 +29,8 @@ import { companionVoice } from '../coach';
 import { primaryMatchLabel } from '../engine/sets';
 import { BriefHeroGraphic, isLiveBoardBriefVisual } from './BriefVisualCard';
 import { LivingBreath } from './CompanionBubble';
-import { HubPlate, NO_INSETS, cancelAll, insetStitchStyle } from './storybookChrome';
-import { DARK, INK } from './ui';
+import { AnimatedStepDot, HubPlate, NO_INSETS, cancelAll, insetStitchStyle } from './storybookChrome';
+import { DARK, INK, TactilePressable } from './ui';
 
 const KIND_LABEL: Record<MechanicDef['kind'], string> = { rule: 'New Rule', feature: 'New Ability', threat: 'New Threat', fighter: 'New Fighter' };
 const FEATURE_LABEL: Record<string, string> = { shape: 'Shape', color: 'Color', number: 'Number', shading: 'Shading', background: 'Background' };
@@ -122,7 +122,7 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
   if (steps) lastStepsRef.current = steps;
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(Boolean(steps?.length), { travelY: 28 });
-  const stepO = useSharedValue(1), stepX = useSharedValue(0), verdictScale = useSharedValue(1), verdictShakeX = useSharedValue(0);
+  const stepO = useSharedValue(1), stepX = useSharedValue(0), verdictO = useSharedValue(1), verdictScale = useSharedValue(1), verdictShakeX = useSharedValue(0);
   const activeSteps = steps ?? lastStepsRef.current;
   const key = activeSteps ? activeSteps.length : 0;
 
@@ -133,19 +133,20 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
 
   useEffect(() => {
     stepO.value = 0;
-    if (reduced) { stepX.value = 0; stepO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS }); }
+    verdictO.value = 1;
+    if (reduced) { stepX.value = 0; stepO.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui }); }
     else {
-      stepX.value = stepDirRef.current * 24;
-      stepO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+      stepX.value = stepDirRef.current * SCREEN_SHIFT.minorPx;
+      stepO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
       stepX.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
     }
     return () => cancelAll(stepO, stepX);
-  }, [i, key, reduced, stepO, stepX]);
+  }, [i, key, reduced, stepO, stepX, verdictO]);
 
-  useEffect(() => () => cancelAll(verdictScale, verdictShakeX), [verdictScale, verdictShakeX]);
+  useEffect(() => () => cancelAll(verdictO, verdictScale, verdictShakeX), [verdictO, verdictScale, verdictShakeX]);
 
   const anim = useAnimatedStyle(() => ({ opacity: stepO.value, transform: [{ translateX: stepX.value }] }));
-  const verdictAnim = useAnimatedStyle(() => ({ transform: [{ translateX: verdictShakeX.value }, { scale: verdictScale.value }] }));
+  const verdictAnim = useAnimatedStyle(() => ({ opacity: verdictO.value, transform: [{ translateX: verdictShakeX.value }, { scale: verdictScale.value }] }));
 
   const step = activeSteps?.[Math.min(i, Math.max(0, (activeSteps?.length ?? 1) - 1))];
   const correctAnswer = useMemo(() => (step?.type === 'quiz' ? isValidCombination(step.question.cards.map(toCard), step.question.attributes).isValid : null), [step]);
@@ -176,7 +177,9 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
   const choose = (a: boolean) => {
     const right = a === correctAnswer;
     setAnswer(a); sfx(right ? 'match' : 'invalid');
-    if (reduced) return;
+    verdictO.value = 0;
+    verdictO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+    if (reduced) { verdictScale.value = 1; verdictShakeX.value = 0; return; }
     if (right) {
       verdictShakeX.value = 0; verdictScale.value = 0.92;
       verdictScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.lively));
@@ -198,10 +201,10 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
             <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubBg} slice={NB3_SUMMIT_SLICES.hubBg.slice} edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth} />
             <PaperTextureLayer tone="navy" opacity={0.45} />
             <View style={st.goldRule} />
-            <TouchableOpacity testID="mechanic-intro-skip" onPress={skipAll} style={st.skipPill} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={dismissible ? 'Close' : 'Skip lesson'}>
+            <TactilePressable testID="mechanic-intro-skip" onPress={skipAll} translateY={BTN_PRESS.smallTranslateY} style={st.skipPill} accessibilityRole="button" accessibilityLabel={dismissible ? 'Close' : 'Skip lesson'}>
               <View pointerEvents="none" style={insetStitchStyle(3, 18, PAPER.stitchLight)} />
               <Text style={[st.skipPillText, { fontSize: scaleText(13, textScale) }]}>{dismissible ? 'Close' : 'Skip'}</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             <Animated.View style={[st.shrinkCol, contentStyle]}>
               <ScrollView style={[st.shrinkCol, { maxHeight: scrollMaxH }]} contentContainerStyle={st.scroll} bounces={false}>
                 <Animated.View style={[{ gap: 12 }, anim]}>
@@ -280,15 +283,15 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                               { val: true, testID: 'quiz-yes', style: st.answerYes, stitch: 'rgba(36, 105, 96, 0.42)', color: PAPER.teal, label: '✓  YES' },
                               { val: false, testID: 'quiz-no', style: st.answerNo, stitch: 'rgba(201, 59, 54, 0.42)', color: PAPER.crimson, label: '✗  NO' },
                             ] as const).map(opt => (
-                              <TouchableOpacity key={opt.testID} testID={opt.testID} onPress={() => choose(opt.val)} style={[st.answer, opt.style]} activeOpacity={0.85} accessibilityRole="button">
+                              <TactilePressable key={opt.testID} testID={opt.testID} onPress={() => choose(opt.val)} style={[st.answer, opt.style]} accessibilityRole="button">
                                 <View pointerEvents="none" style={[st.answerStitch, { borderColor: opt.stitch }]} />
                                 <Text style={[st.answerText, { color: opt.color, fontSize: scaleText(17.5, textScale) }]}>{opt.label}</Text>
-                              </TouchableOpacity>
+                              </TactilePressable>
                             ))}
                           </View>
-                          <TouchableOpacity testID="quiz-skip" onPress={next} style={st.quizSkipBtn} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Skip check">
+                          <TactilePressable testID="quiz-skip" onPress={next} translateY={BTN_PRESS.smallTranslateY} style={st.quizSkipBtn} accessibilityRole="button" accessibilityLabel="Skip check">
                             <Text style={[st.quizSkipText, { fontSize: scaleText(13, textScale) }]}>Skip check ›</Text>
-                          </TouchableOpacity>
+                          </TactilePressable>
                         </View>
                       ) : (
                         <Animated.View
@@ -320,13 +323,13 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
               </ScrollView>
 
               <View style={st.footer}>
-                <View style={st.dots}>{activeSteps.length > 1 && activeSteps.map((_, k) => <View key={k} style={[st.dot, k === i && st.dotOn, k < i && st.dotDone]} />)}</View>
+                <View style={st.dots}>{activeSteps.length > 1 && activeSteps.map((_, k) => <AnimatedStepDot key={k} active={k === i} done={k < i} small />)}</View>
                 <View style={st.footerButtons}>
                   {i > 0 && (
-                    <TouchableOpacity onPress={back} style={st.back} accessibilityRole="button" accessibilityLabel="Back">
+                    <TactilePressable onPress={back} translateY={BTN_PRESS.smallTranslateY} style={st.back} accessibilityRole="button" accessibilityLabel="Back">
                       <View pointerEvents="none" style={insetStitchStyle(3, 5, PAPER.stitchLight)} />
                       <Text style={[st.backText, { fontSize: scaleText(13.5, textScale) }]}>Back</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   )}
                   {(step.type === 'page' || answer !== null) && (
                     <View style={st.ctaWrap}><StitchedButton testID="mechanic-intro-ok" onPress={next} variant="gold" size="md" fullWidth label={last ? cta : 'Continue'} textStyle={[st.ctaText, { fontSize: scaleText(15.5, textScale) }]} /></View>

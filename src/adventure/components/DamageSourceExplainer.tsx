@@ -3,11 +3,12 @@
  * GUARDRAIL: Weapons NEVER use this component — weapons go exclusively through `WeaponExplainer.tsx`.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
@@ -21,7 +22,8 @@ import type { DamageSourceKind } from '../engine/damageStory';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { PassiveId, SynergyAttrId } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
-import { INK, TONE } from './ui';
+import { RotatingCaret } from './armoryHudShared';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 import { EvoRichText } from './EvoRichText';
 import { CreamPanel } from './battleShared';
 
@@ -313,10 +315,10 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
 
   return (
     <CreamPanel borderColor={PAPER.kraftRim} style={st.cardOuter} contentStyle={st.card} testID={testID ?? `damage-source-explainer-${sourceId}`}>
-      <TouchableOpacity
+      <TactilePressable
         disabled={!hasMore}
         onPress={() => setOpen(o => !o)}
-        activeOpacity={0.85}
+        translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole={hasMore ? 'button' : undefined}
         accessibilityState={hasMore ? { expanded: open } : undefined}
         accessibilityLabel={hasMore ? `${info.title}: ${open ? 'hide' : 'show'} more` : info.title}
@@ -336,7 +338,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
               {!!info.subtitle && <Text style={[st.subtitle, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{info.subtitle}</Text>}
             </View>
           </View>
-          {hasMore && <View style={st.caretPill}><Text style={st.caret}>{open ? '▲' : '▼'}</Text></View>}
+          {hasMore && <View style={st.caretPill}><RotatingCaret open={open} size={11} color={INK} /></View>}
         </View>
 
         <EvoRichText text={info.what} style={[st.what, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.42) }]} testID={`damage-source-what-${sourceId}`} />
@@ -352,9 +354,9 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
             )}
           </View>
         )}
-      </TouchableOpacity>
+      </TactilePressable>
 
-      {open && hasMore && (
+      <AnimatedDisclosure visible={open && hasMore} travelY={6}>
         <View style={st.more} testID={`damage-source-more-${sourceId}`}>
           {info.details.map((row, idx) => (
             <View key={`${row.title}-${idx}`} style={st.row}>
@@ -365,7 +367,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
             </View>
           ))}
         </View>
-      )}
+      </AnimatedDisclosure>
     </CreamPanel>
   );
 };

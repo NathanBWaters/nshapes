@@ -2,12 +2,14 @@
  * In-fight HUD inspector modal — tap any foe bar, passive chip, ★★★ goal,
  * Evolution chip/ring, or live buff to read what it does while paused.
  */
-import React, { memo, useContext } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import React, { memo, useContext, useRef } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { CorrugatedFrame, PaperTextureLayer, PassiveArtIcon, StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -15,6 +17,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, RADIUS, concentricRadius } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
@@ -30,7 +33,7 @@ import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { computePrimedEquation } from '../fx/MultiplierIgnition';
 import { isLevelCleared } from '../progress';
 import { buildAllLiveEvolutions, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
-import { CENTER, FLEX_MIN, ROW, TABULAR, resolveLiveEvoDisplay, scaledLine } from './armoryHudShared';
+import { CENTER, FILL_LEFT, FLEX_MIN, ROW, TABULAR, RotatingCaret, resolveLiveEvoDisplay, scaledLine } from './armoryHudShared';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import { EvoRichText } from './EvoRichText';
 import MatchBreakdownReceipt, {
@@ -38,7 +41,7 @@ import MatchBreakdownReceipt, {
 } from './MatchBreakdownReceipt';
 import ParryPreviewCard from './ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices } from './SharedCards';
-import { Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
+import { AnimatedDisclosure, Eyebrow, INK, TONE, TactilePressable } from './ui';
 
 export type HudInspectTarget =
   | { kind: 'foe' }
@@ -60,17 +63,14 @@ interface Props {
   onClose: () => void;
 }
 
-const inspectorOriginForTarget = (target: HudInspectTarget): PopInOrigin =>
-  target.kind === 'foe' ? 'top-right' : target.kind === 'passive' || target.kind === 'buff' ? 'top-left' : 'top';
-
 const PANEL_RADIUS = RADIUS.sheet;
 const PANEL_PADDING = 14;
 const INNER_CARD_RADIUS = concentricRadius(PANEL_RADIUS, 8);
 const INNER_CHIP_RADIUS = concentricRadius(INNER_CARD_RADIUS, 4);
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
-  target, run, shownHp, challenge, secondaryChallenge, save, showGuardTip = false, onClose,
+const HudInspectorBody: React.FC<Props & { target: HudInspectTarget; modal: ReturnType<typeof useModalMotion> }> = ({
+  target, modal, run, shownHp, challenge, secondaryChallenge, save, showGuardTip = false, onClose,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const appActive = useAppActive();
@@ -81,7 +81,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const [expandedEvos, setExpandedEvos] = React.useState<Partial<Record<string, boolean>>>({});
   const { height: windowH } = useWindowDimensions();
   const modalMaxH = Math.max(220, Math.round((windowH - insets.top - insets.bottom) * 0.92) - 16);
-  const allowPortraitMotion = appActive && !reducedMotion;
+  const allowPortraitMotion = appActive && !reducedMotion && !modal.closing;
 
   const titleStyle = [st.title, { fontSize: scaleText(19, textScale) }];
   const bodyStyle = [st.body, WEB_TEXT_PRETTY, scaledLine(14, textScale, 1.42)];
@@ -273,7 +273,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                         <Text style={[st.evoStatusTag, { fontSize: scaled11 }, d.isActive && st.evoStatusActive, d.isAlmost && st.evoStatusAlmost, d.isCooldown && st.evoStatusCooldown]}>{d.badgeText}</Text>
                       </View>
                       <Text style={metaStyle}>{weapon ? `${weapon.name} · ` : ''}{d.progressLine}</Text>
-                      <View style={st.evoTrack}><View style={[st.evoTrackFill, { width: `${Math.round(d.ratio * 100)}%`, backgroundColor: d.barColor }]} /></View>
+                      <View style={st.evoTrack}><View style={[st.evoTrackFill, { backgroundColor: d.barColor, transform: [{ scaleX: Math.max(0.02, d.ratio) }] }]} /></View>
                       <Text style={cardTextStyle}>{evo.summary ?? evo.effectText}</Text>
                       <View style={st.evoFooterRow}>
                         <View style={FLEX_MIN}>
@@ -283,23 +283,24 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                             <Text style={metaStyle}>Awakened {evo.triggersThisFight}× this fight</Text>
                           ) : null}
                         </View>
-                        <TouchableOpacity
+                        <TactilePressable
                           testID={`inspector-evo-details-toggle-${evo.weaponId}`}
                           onPress={() => setExpandedEvos(prev => ({ ...prev, [evo.evolutionId]: !prev[evo.evolutionId] }))}
-                          activeOpacity={0.78}
+                          translateY={BTN_PRESS.smallTranslateY}
                           accessibilityRole="button"
                           accessibilityState={{ expanded: evoDetailsOpen }}
                           accessibilityLabel={`${evoDetailsOpen ? 'Hide' : 'Show'} details for ${evo.evolutionName}`}
                           style={st.evoDetailsBtn}
                         >
-                          <Text style={[st.evoDetailsBtnText, { fontSize: scaled11 }]}>{evoDetailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-                        </TouchableOpacity>
+                          <Text style={[st.evoDetailsBtnText, { fontSize: scaled11 }]}>{evoDetailsOpen ? 'Hide details' : 'Details'}</Text>
+                          <RotatingCaret open={evoDetailsOpen} color={PAPER.teal} size={scaled11} />
+                        </TactilePressable>
                       </View>
-                      {evoDetailsOpen && (
+                      <AnimatedDisclosure visible={evoDetailsOpen} travelY={5}>
                         <View style={st.evoDetailsBox} testID={`inspector-evo-details-${evo.weaponId}`}>
                           <EvoRichText text={evo.effectText} evoCounter={run.evoCounter ?? 0} evoScaling={evo.evoScaling} fighter={run.fighter} style={cardTextStyle} />
                         </View>
-                      )}
+                      </AnimatedDisclosure>
                     </View>
                   );
                 })}
@@ -399,27 +400,31 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   };
 
   return (
-    <MotionModal visible={Boolean(target)} interactive={Boolean(target)} transparent onRequestClose={onClose}>
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose}>
       <View
         style={[st.overlay, { paddingTop: Math.max(12, insets.top + 8), paddingBottom: Math.max(12, insets.bottom + 8), paddingLeft: Math.max(12, insets.left + 8), paddingRight: Math.max(12, insets.right + 8) }]}
         testID="hud-inspector-modal"
+        pointerEvents={modal.closing ? 'none' : 'auto'}
       >
-        <TouchableOpacity testID="hud-inspector-backdrop" style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityLabel="Close details" />
-        <PopIn origin={inspectorOriginForTarget(target)} style={[st.panelWrap, { maxHeight: modalMaxH }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.overlayBackdrop, modal.backdropStyle]} />
+        <Pressable testID="hud-inspector-backdrop" style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close details" />
+        <Animated.View style={[st.panelWrap, { maxHeight: modalMaxH }, modal.panelStyle]}>
           <CorrugatedFrame innerTone="cream" stitched showStackedPages={false} framePadding={7} corrugatedDepth={6} style={st.frameOuter} innerStyle={[st.panel, { maxHeight: modalMaxH - 16 }]}>
             <PaperTextureLayer tone="cream" opacity={0.4} />
-            <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} bounces={false} showsVerticalScrollIndicator={false}>
-              {renderBody()}
-            </ScrollView>
-            {showGuardTip && (
-              <View style={st.guardTip} testID="hud-inspect-guard-tip">
-                <Icon name="lorc/light-bulb" size={14} color="#92400E" />
-                <Text style={[st.guardTipText, { fontSize: scaleText(11.5, textScale) }]}>Tip: Hold any chip or tap ? on the Damage bar to inspect mid-Match.</Text>
-              </View>
-            )}
-            <StitchedButton testID="hud-inspector-close" variant="gold" size="md" fullWidth label="Back to the fight" onPress={onClose} />
+            <Animated.View style={[st.contentWrap, modal.contentStyle]}>
+              <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} bounces={false} showsVerticalScrollIndicator={false}>
+                {renderBody()}
+              </ScrollView>
+              {showGuardTip && (
+                <View style={st.guardTip} testID="hud-inspect-guard-tip">
+                  <Icon name="lorc/light-bulb" size={14} color="#92400E" />
+                  <Text style={[st.guardTipText, { fontSize: scaleText(11.5, textScale) }]}>Tip: Hold any chip or tap ? on the Damage bar to inspect mid-Match.</Text>
+                </View>
+              )}
+              <StitchedButton testID="hud-inspector-close" variant="gold" size="md" fullWidth label="Back to the fight" onPress={onClose} />
+            </Animated.View>
           </CorrugatedFrame>
-        </PopIn>
+        </Animated.View>
       </View>
     </MotionModal>
   );
@@ -427,7 +432,11 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
 
 const HudInspector: React.FC<Props> = memo(
   function HudInspector(props) {
-    return props.target ? <HudInspectorBody {...props} target={props.target} /> : null;
+    const lastTargetRef = useRef<HudInspectTarget | null>(props.target);
+    if (props.target) lastTargetRef.current = props.target;
+    const modal = useModalMotion(Boolean(props.target), { travelY: 18 });
+    const activeTarget = props.target ?? lastTargetRef.current;
+    return modal.rendered && activeTarget ? <HudInspectorBody {...props} target={activeTarget} modal={modal} /> : null;
   },
   (prev, next) => (!prev.target && !next.target) || (
     prev.target === next.target && prev.run === next.run && prev.shownHp === next.shownHp &&
@@ -438,10 +447,12 @@ const HudInspector: React.FC<Props> = memo(
 );
 
 const st = StyleSheet.create({
-  overlay: { ...CENTER, flex: 1, backgroundColor: 'rgba(34, 24, 16, 0.62)', padding: 12 },
+  overlay: { ...CENTER, flex: 1, padding: 12 },
+  overlayBackdrop: { backgroundColor: 'rgba(34, 24, 16, 0.62)' },
   panelWrap: { width: '100%', maxWidth: 424, flexShrink: 1 },
   frameOuter: { width: '100%' },
-  panel: { width: '100%', padding: PANEL_PADDING, gap: 12 },
+  panel: { width: '100%', padding: PANEL_PADDING },
+  contentWrap: { gap: 12, flexShrink: 1, minHeight: 0, zIndex: 2 },
   scroll: { flexShrink: 1, minHeight: 0, zIndex: 2 },
   scrollContent: { gap: 10 },
   headerRow: { ...ROW, gap: 10 },
@@ -463,10 +474,10 @@ const st = StyleSheet.create({
   evoStatusActive: { backgroundColor: COLORS.actionYellow, color: INK },
   evoStatusAlmost: { backgroundColor: '#D97706', color: '#FFFFFF' },
   evoStatusCooldown: { backgroundColor: '#E5E7EB', color: '#4B5563' },
-  evoTrack: { height: 5, borderRadius: 3, backgroundColor: 'rgba(18, 18, 18, 0.12)', overflow: 'hidden' },
-  evoTrackFill: { height: '100%', borderRadius: 3 },
+  evoTrack: { position: 'relative', height: 5, borderRadius: 3, backgroundColor: 'rgba(18, 18, 18, 0.12)', overflow: 'hidden' },
+  evoTrackFill: { ...FILL_LEFT, borderRadius: 3 },
   evoFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
-  evoDetailsBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1, borderColor: '#CBB89A', flexShrink: 0 },
+  evoDetailsBtn: { ...ROW, gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: PAPER.cream, borderWidth: 1, borderColor: '#CBB89A', flexShrink: 0 },
   evoDetailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
   evoDetailsBox: { backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 8, marginTop: 2 },
   goalRow: { ...ROW, gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 8 },

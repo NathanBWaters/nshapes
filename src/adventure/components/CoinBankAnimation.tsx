@@ -28,7 +28,10 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, SPRING, STAYS } from '@/utils/motion';
+import {
+  ARC, EASE, HOLD, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER, STAGGER,
+  sampleJumpArcY, stayDelay, staySequence, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { GoldCoinSvg } from './ResultsMotion';
 import { INK } from './ui';
@@ -75,14 +78,14 @@ export const coinBurstCount = (coinsEarned: number): number => {
   return 5;
 };
 
-const COIN_STAGGER_MS = 68;
-const COIN_BASE_FLIGHT_MS = 340;
+const COIN_STAGGER_MS = STAGGER.item;
+const COIN_BASE_FLIGHT_MS = MS.panel;
 
 const buildCoinSpecs = (count: number, startDelayMs: number): FlyingCoinSpec[] =>
   Array.from({ length: count }, (_, i) => {
     const delayMs = startDelayMs + i * COIN_STAGGER_MS;
-    const flightMs = COIN_BASE_FLIGHT_MS + (i % 3) * 28;
-    const arcPeakY = -(24 + (i % 3) * 9 + (i % 2) * 5);
+    const flightMs = COIN_BASE_FLIGHT_MS + (i % 3) * OVERLAP.primaryMs;
+    const arcLiftPx = 24 + (i % 3) * 9 + (i % 2) * 5;
     const startY = ((i % 3) - 1) * 4;
     const endY = ((i % 2) * 2 - 1) * 2;
     const spinDeg = (i % 2 === 0 ? 1 : -1) * (150 + (i % 3) * 35);
@@ -91,7 +94,7 @@ const buildCoinSpecs = (count: number, startDelayMs: number): FlyingCoinSpec[] =
       delayMs,
       flightMs,
       landMs: delayMs + flightMs,
-      arcPeakY,
+      arcPeakY: arcLiftPx,
       startY,
       endY,
       spinDeg,
@@ -117,12 +120,13 @@ const FlyingCoin: React.FC<{
     }
     progress.value = 0;
     visible.value = 0;
-    const holdMs = Math.max(40, spec.flightMs - 96);
+    const edgeMs = OVERLAP.uiContentMs;
+    const holdMs = Math.max(STAGGER.card, spec.flightMs - edgeMs * 2);
     visible.value = withDelay(
       spec.delayMs,
       withSequence(
-        withTiming(1, { duration: 48, easing: EASE.ui }),
-        withDelay(holdMs, withTiming(0, { duration: 48, easing: EASE.exitSoft })),
+        withTiming(1, { duration: edgeMs, easing: EASE.ui }),
+        withDelay(holdMs, withTiming(0, { duration: edgeMs, easing: EASE.exitSoft })),
       ),
     );
     progress.value = withDelay(
@@ -139,7 +143,7 @@ const FlyingCoin: React.FC<{
     const t = progress.value;
     const x = travelX * t;
     const baseY = spec.startY + (spec.endY - spec.startY) * t;
-    const arcY = 4 * t * (1 - t) * spec.arcPeakY;
+    const arcY = sampleJumpArcY(t, spec.arcPeakY, ARC.jumpApexT);
     const sc = t < 0.25 ? 0.72 + (t / 0.25) * 0.42 : 1.14 - ((t - 0.25) / 0.75) * 0.28;
     return {
       opacity: visible.value,
@@ -217,14 +221,14 @@ const CoinBankAnimation: React.FC<CoinBankAnimationProps> = ({
 
     setDisplayedPurse(safeBefore);
 
-    // Subtle pop on the Earned pill right as the coin shower launches
+    // Subtle volume-conserved pop on the Earned pill right as the coin shower launches
     const firstLaunch = specs[0]?.delayMs ?? 0;
     earnedScale.value = 1;
     earnedScale.value = withDelay(
       firstLaunch,
       withSequence(
-        withTiming(0.95, { duration: 48, easing: EASE.ui }),
-        withTiming(1.07, { duration: 90, easing: EASE.popSoft }),
+        withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+        withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }),
         withSpring(1, SPRING.snappy),
       ),
     );
@@ -239,11 +243,11 @@ const CoinBankAnimation: React.FC<CoinBankAnimationProps> = ({
     sortedLands.forEach((s, idx) => {
       const wait = Math.max(0, s.landMs - cursor);
       const isLast = idx === sortedLands.length - 1;
-      const peak = isLast ? 1.18 : 1.11;
-      const upMs = 42;
-      const downMs = isLast ? 0 : 48;
+      const peak = isLast ? SCALE.reward : SCALE.pop;
+      const upMs = PHASE.uiGatherMs;
+      const downMs = isLast ? 0 : OVERLAP.uiContentMs;
       scaleSteps.push(
-        withDelay(wait, withTiming(peak, { duration: upMs, easing: EASE.ui })),
+        withDelay(wait, withTiming(peak, { duration: upMs, easing: EASE.enter })),
         isLast
           ? withSpring(1, SPRING.playful)
           : withTiming(1, { duration: downMs, easing: EASE.enterSoft }),
@@ -255,14 +259,14 @@ const CoinBankAnimation: React.FC<CoinBankAnimationProps> = ({
       purseScale.value = withSequence(scaleSteps[0], scaleSteps[1], ...scaleSteps.slice(2));
     }
 
-    const glowSpanMs = Math.max(180, lastLand - firstLand + 120);
+    const glowSpanMs = Math.max(MS.quick, lastLand - firstLand + MS.feedback);
     purseGlow.value = 0;
-    purseGlow.value = withDelay(
+    purseGlow.value = stayDelay(
       firstLand,
-      withSequence(
-        withTiming(0.88, { duration: 80, easing: EASE.ui, ...STAYS }),
-        withTiming(0.96, { duration: glowSpanMs, easing: EASE.drift, ...STAYS }),
-        withTiming(0, { duration: 340, easing: EASE.exitSoft, ...STAYS }),
+      staySequence(
+        stayTiming(0.88, { duration: HOLD.starFadeMs, easing: EASE.ui }),
+        stayTiming(0.96, { duration: glowSpanMs, easing: EASE.drift }),
+        stayTiming(0, { duration: MS.panel, easing: EASE.exitSoft }),
       ),
     );
 
@@ -296,12 +300,14 @@ const CoinBankAnimation: React.FC<CoinBankAnimationProps> = ({
     };
   }, [skipMotion, safeBefore, safeAfter, specs, playAudio, earnedScale, purseScale, purseGlow]);
 
-  const earnedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: earnedScale.value }],
-  }));
-  const purseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: purseScale.value }],
-  }));
+  const earnedStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(earnedScale.value, SQUASH_TIER.ui.conserve);
+    return { transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
+  const purseStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(purseScale.value, SQUASH_TIER.ui.conserve);
+    return { transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   const glowStyle = useAnimatedStyle(() => ({
     opacity: purseGlow.value,
     transform: [{ scale: 0.9 + purseGlow.value * 0.26 }],

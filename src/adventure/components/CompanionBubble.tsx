@@ -3,7 +3,7 @@
  * breathing wrapper (`LivingBreath`) for living Fighter portraits.
  */
 import React, { useEffect, useRef } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -14,12 +14,13 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
-  EASE, IDLE_LOOP, MS, OVERLAP, SPRING, STAGGER, STAYS, reducedMs, seedFromKey, staggerDelay,
+  BTN_PRESS, EASE, IDLE_LOOP, MS, OVERLAP, SPRING, STAGGER,
+  reducedFadeMs, reducedStaggerDelay, seedFromKey, stayDelay, stayTiming, volumeScale,
 } from '@/utils/motion';
 import type { CharacterName } from '@/types';
 import type { TraitCheckPill } from '../coach';
 import { cancelAll } from './storybookChrome';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 type CompanionMood = React.ComponentProps<typeof FighterAvatar>['mood'];
 type BubbleTone = 'warm' | 'warn' | 'cheer' | 'dark';
@@ -69,11 +70,12 @@ export const LivingBreath: React.FC<{
   const animStyle = useAnimatedStyle(() => {
     const b = breath.value;
     const scaleY = 1 + b * clampedAmp;
+    const vol = volumeScale(scaleY, 0.85);
     return {
       transform: [
         { translateY: footAnchorY - b * chestLiftPx },
-        { scaleX: Math.pow(1 / scaleY, 0.85) },
-        { scaleY },
+        { scaleX: vol.scaleX },
+        { scaleY: vol.scaleY },
         { translateY: -footAnchorY },
       ],
     };
@@ -92,13 +94,13 @@ const StaggeredTraitPill: React.FC<{ pill: TraitCheckPill; index: number; total:
 }) => {
   const pass = pill.status === 'pass';
   const fail = pill.status === 'fail';
-  const delay = staggerDelay(index, total, STAGGER.card);
+  const delay = reducedStaggerDelay(index, total, STAGGER.card, reduced);
   const o = useSharedValue(reduced ? 1 : 0);
   const s = useSharedValue(reduced ? 1 : 0.9);
 
   useEffect(() => {
     if (reduced) { o.value = 1; s.value = 1; return; }
-    o.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    o.value = stayDelay(delay, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
     s.value = withDelay(delay, withTiming(1, { duration: MS.quick, easing: EASE.popSoft }));
     return () => cancelAll(o, s);
   }, [delay, reduced, o, s]);
@@ -149,9 +151,9 @@ const CompanionBubble: React.FC<Props> = ({
     if (reducedMotion) {
       bubbleS.value = 1;
       bubbleX.value = 0;
-      bubbleO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
+      bubbleO.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
     } else {
-      bubbleO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+      bubbleO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
       bubbleS.value = withTiming(1, { duration: MS.quick, easing: EASE.popSoft });
       bubbleX.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
     }
@@ -165,12 +167,12 @@ const CompanionBubble: React.FC<Props> = ({
     if (reducedMotion) {
       textY.value = 0;
       textO.value = 0;
-      textO.value = withTiming(1, { duration: reducedMs(MS.feedback), easing: EASE.ui, ...STAYS });
+      textO.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
       return () => cancelAnimation(textO);
     }
     textO.value = 0;
     textY.value = 4;
-    textO.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    textO.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     textY.value = withTiming(0, { duration: MS.quick, easing: EASE.enter });
     nodY.value = withDelay(
       OVERLAP.primaryMs,
@@ -250,7 +252,7 @@ const CompanionBubble: React.FC<Props> = ({
   );
 
   return onPress ? (
-    <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.85} style={[st.row, style]}>{content}</TouchableOpacity>
+    <TactilePressable testID={testID} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} style={[st.row, style]}>{content}</TactilePressable>
   ) : (
     <View testID={testID} style={[st.row, style]}>{content}</View>
   );

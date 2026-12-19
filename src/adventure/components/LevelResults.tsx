@@ -3,13 +3,13 @@
  * damage story, unlocks, bounties, and sticky footer CTAs (choreography in ResultsMotion.tsx).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { ScrollView, View, Text, StyleSheet } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE } from '@/utils/motion';
+import { BTN_PRESS, EASE } from '@/utils/motion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -43,7 +43,7 @@ import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from
 import CoinBankAnimation from './CoinBankAnimation';
 import CompanionBubble from './CompanionBubble';
 import { explainRunOutcome } from '../engine/challenges';
-import { INK, starLandMs, starPopDelayMs, TONE } from './ui';
+import { INK, starLandMs, starPopDelayMs, TONE, TactilePressable } from './ui';
 import {
   BATTLE_RESULTS_BODY_STYLE, BattleOutcomeChecklist, BattleResultsHeroBand, BattleResultsScoreStrip,
   BattleResultsShell, BattleResultsSocialBar, BattleStatTile, BattleStatsRow,
@@ -216,12 +216,12 @@ interface Props {
 const StapledFooterCta: React.FC<{
   testID: string; onPress: () => void; a11y: string; leading: React.ReactNode; body: React.ReactNode; trailing: React.ReactNode;
 }> = ({ testID, onPress, a11y, leading, body, trailing }) => (
-  <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.85} style={st.nextBtn} accessibilityRole="button" accessibilityLabel={a11y}>
+  <TactilePressable testID={testID} onPress={onPress} style={st.nextBtn} accessibilityRole="button" accessibilityLabel={a11y}>
     <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingFightStapled} slice={NB3_BATTLE_UI_SLICES.briefingFightStapled.slice} edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightStapled.edgeWidth} style={st.nextBtnPlate} />
     {leading}
     <View style={[bs.flex1, { zIndex: 2 }]}>{body}</View>
     <View style={{ zIndex: 2 }}>{trailing}</View>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const RewardsClaimCta: React.FC<{
@@ -288,10 +288,9 @@ const RewardsClaimCta: React.FC<{
       </View>
       <View style={st.rewardsCtaPulseWrap}>
         <Animated.View pointerEvents="none" style={[st.rewardsHalo, haloStyle]} />
-        <TouchableOpacity
+        <TactilePressable
           testID="results-claim-rewards"
           onPress={onPress}
-          activeOpacity={0.85}
           style={[st.nextBtn, st.rewardsBtnElevated]}
           accessibilityRole="button"
           accessibilityLabel={`${title}. ${subtitle}`}
@@ -315,7 +314,7 @@ const RewardsClaimCta: React.FC<{
           <Animated.View testID="results-claim-rewards-arrow" style={[st.rewardsArrowPill, arrowStyle]}>
             <Text style={st.rewardsArrowGlyph}>→</Text>
           </Animated.View>
-        </TouchableOpacity>
+        </TactilePressable>
       </View>
     </View>
   );
@@ -338,6 +337,9 @@ const LevelResults: React.FC<Props> = ({
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [selectedCoopPlayerId, setSelectedCoopPlayerId] = useState<string | null>(null);
   const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
+  const lastHighlightPlanRef = useRef<HighlightReelPlan | null>(null);
+  if (highlightReelPlan) lastHighlightPlanRef.current = highlightReelPlan;
+  const effectiveHighlightPlan = highlightReelPlan ?? lastHighlightPlanRef.current;
   const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
   const biome = getBiome(level.biome);
@@ -641,22 +643,22 @@ const LevelResults: React.FC<Props> = ({
       {showPendingReviewBar && (
         <View style={st.pendingReviewRow} testID="results-pending-review-bar">
           {showDamageStory && (
-            <TouchableOpacity testID="results-pending-damage" onPress={handleJumpToDamageStory} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Inspect Damage Story">
+            <TactilePressable testID="results-pending-damage" onPress={handleJumpToDamageStory} translateY={BTN_PRESS.smallTranslateY} style={st.pendingReviewBtn} accessibilityRole="button" accessibilityLabel="Inspect Damage Story">
               <CraftIcon name="swords" size={14} />
               <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Damage</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
           {canOpenReplay && (
-            <TouchableOpacity testID="results-pending-replay" onPress={handleOpenReplay} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Inspect Detailed Game Replay">
+            <TactilePressable testID="results-pending-replay" onPress={handleOpenReplay} translateY={BTN_PRESS.smallTranslateY} style={st.pendingReviewBtn} accessibilityRole="button" accessibilityLabel="Inspect Detailed Game Replay">
               <Icon name="lorc/magnifying-glass" size={13} color={INK} noShadow />
               <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Replay</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
           {canQuickShare && (
-            <TouchableOpacity testID="results-pending-share" onPress={() => { onUserInspecting?.(); void handleShareRun(); }} style={st.pendingReviewBtn} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Share fight results">
+            <TactilePressable testID="results-pending-share" onPress={() => { onUserInspecting?.(); void handleShareRun(); }} translateY={BTN_PRESS.smallTranslateY} style={st.pendingReviewBtn} accessibilityRole="button" accessibilityLabel="Share fight results">
               <Icon name="lorc/trophy" size={13} color={INK} noShadow />
               <Text style={[st.pendingReviewText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>Share</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           )}
         </View>
       )}
@@ -746,8 +748,16 @@ const LevelResults: React.FC<Props> = ({
       footerTestID="results-actions"
       afterCard={
         <>
-          {replayOpen && <FightReplay run={run} fightId={fightId} replayId={socialResult?.replayId ?? null} recording={recording ?? undefined} save={startSave ?? result.save} visible onClose={() => setReplayOpen(false)} />}
-          {highlightReelPlan && <HighlightReelModal visible plan={highlightReelPlan} autoRecord={highlightReelAutoRecord} onVideoExported={res => setShareNote(res.message)} onClose={() => setHighlightReelPlan(null)} />}
+          <FightReplay run={run} fightId={fightId} replayId={socialResult?.replayId ?? null} recording={recording ?? undefined} save={startSave ?? result.save} visible={replayOpen} onClose={() => setReplayOpen(false)} />
+          {effectiveHighlightPlan && (
+            <HighlightReelModal
+              visible={Boolean(highlightReelPlan)}
+              plan={effectiveHighlightPlan}
+              autoRecord={highlightReelAutoRecord}
+              onVideoExported={res => setShareNote(res.message)}
+              onClose={() => setHighlightReelPlan(null)}
+            />
+          )}
           <UsernameModal visible={usernameModalOpen} fighter={run.fighter} title="Claim Your Username" serverBaseUrl={socialServerBaseUrl} onClose={() => setUsernameModalOpen(false)} testID="results-username-modal" />
         </>
       }
@@ -834,12 +844,12 @@ const LevelResults: React.FC<Props> = ({
                 <Text style={[st.claimUsernameTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>Put your name on the leaderboard</Text>
                 <Text style={[st.claimUsernameSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
               </View>
-              <TouchableOpacity testID="results-set-username-btn" onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.claimUsernameBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
+              <TactilePressable testID="results-set-username-btn" onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} translateY={BTN_PRESS.smallTranslateY} style={st.claimUsernameBtn} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
                 <Text style={[st.claimUsernameBtnText, { fontSize: scaleText(11.5, textScale) }]}>Set Name</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="results-dismiss-username-btn" onPress={() => { sfx('click'); setUsernameNudgeDismissed(true); }} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={st.claimUsernameDismiss} accessibilityRole="button" accessibilityLabel="Dismiss username suggestion">
+              </TactilePressable>
+              <TactilePressable testID="results-dismiss-username-btn" onPress={() => { sfx('click'); setUsernameNudgeDismissed(true); }} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} translateY={BTN_PRESS.smallTranslateY} style={st.claimUsernameDismiss} accessibilityRole="button" accessibilityLabel="Dismiss username suggestion">
                 <Icon name="lorc/cross-mark" size={13} color={PAPER.inkMuted} noShadow />
-              </TouchableOpacity>
+              </TactilePressable>
             </PaperSurface>
           </View>
         )}
@@ -914,7 +924,7 @@ const LevelResults: React.FC<Props> = ({
               unlockedEvolutionIds={inspectedCoopStory ? undefined : result.save.unlockedWeaponEvolutions}
               defaultExpanded
               startDelayMs={storyStartDelayMs}
-              active
+              active={!modalOverlayOpen}
               reduced={reduced}
               onInteract={onUserInspecting}
             />
@@ -936,9 +946,9 @@ const LevelResults: React.FC<Props> = ({
               <Text style={[st.slotBannerTitle, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{su.slotNumber === 4 ? '4TH' : '5TH'} WEAPON SLOT UNLOCKED!</Text>
               <Text style={[st.slotBannerSub, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>Carry {su.slotNumber} weapons into every fight for deeper Synergies.</Text>
             </View>
-            <TouchableOpacity onPress={() => { sfx('click'); onCamp('armory'); }} style={st.slotBannerBtn} activeOpacity={0.85} accessibilityRole="button">
+            <TactilePressable onPress={() => { sfx('click'); onCamp('armory'); }} translateY={BTN_PRESS.smallTranslateY} style={st.slotBannerBtn} accessibilityRole="button">
               <Text style={st.slotBannerBtnText}>Armory</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
         ))}
 
@@ -1050,14 +1060,14 @@ const LevelResults: React.FC<Props> = ({
         )}
 
         {unlocksRevealed && result.save.bountiesUnlocked && newlyOpenedBountyTotal > 0 && !practice && (
-          <TouchableOpacity testID="results-new-bounties-banner" onPress={() => { sfx('click'); onCamp('bounties'); }} style={[st.bannerCard, st.newBountiesBanner]} activeOpacity={0.85} accessibilityRole="button">
+          <TactilePressable testID="results-new-bounties-banner" onPress={() => { sfx('click'); onCamp('bounties'); }} translateY={BTN_PRESS.smallTranslateY} style={[st.bannerCard, st.newBountiesBanner]} accessibilityRole="button">
             <View pointerEvents="none" style={st.darkCardStitch} />
             <CraftIcon name="trophy" size={22} sticker />
             <View style={bs.flex1}>
               <Text style={st.newBountiesTitle} numberOfLines={1}>+{newlyOpenedBountyTotal} new Bounties opened for {newlyUnlockedWeapons.map(w => w.name).join(', ')}!</Text>
               <Text style={st.newBountiesSub} numberOfLines={1}>Tap to view in Camp Bounties</Text>
             </View>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
 
         {activeBountyHooks.length > 0 && (
@@ -1088,9 +1098,9 @@ const LevelResults: React.FC<Props> = ({
                 {STORY_BOSS_CALLBACKS[level.id] ?? (nextLevel && nextUnlocked ? `The road to ${getBiome(nextLevel.biome).name} is open!` : 'Region complete!')}
               </Text>
               {isFinaleLevel(level) && onWatchEnding && !hasPendingRewards && (
-                <TouchableOpacity testID="results-watch-ending" onPress={() => { sfx('confirm'); onWatchEnding(); }} style={st.endingBtn} activeOpacity={0.85} accessibilityRole="button">
+                <TactilePressable testID="results-watch-ending" onPress={() => { sfx('confirm'); onWatchEnding(); }} translateY={BTN_PRESS.smallTranslateY} style={st.endingBtn} accessibilityRole="button">
                   <Text style={st.endingBtnText}>Watch Ending Ceremony</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               )}
             </View>
           </View>

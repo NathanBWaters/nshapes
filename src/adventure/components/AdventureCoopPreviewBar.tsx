@@ -2,7 +2,7 @@
  * Compact Co-Op ready & linear N× HP bar embedded inside `LevelPreview.tsx`.
  */
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { PaperRibbon, PaperSticker, PaperSurface, TornBanner } from '@/components/papercraft';
@@ -11,8 +11,10 @@ import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { parseCoopLoadout } from '@/rig/wardrobeStore';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import type { AdventureCoopPlayerView } from '../hooks/useCoopAdventure';
 import { FLEX_MIN, ROW, ROW_BETWEEN, paperPill } from './armoryHudShared';
+import { TactilePressable } from './ui';
 
 export interface AdventureCoopPreviewBarDisplayProps {
   roomCode: string;
@@ -68,9 +70,9 @@ export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = (
             <Text style={st.hpBadgeText}>{effectiveMult >= 2 ? `${effectiveMult}× Party HP` : '1× Solo HP (Invite friends!)'}</Text>
           </View>
         </View>
-        <TouchableOpacity testID="adv-coop-preview-manage" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Manage Party" onPress={() => { sfx('click'); onOpenPartyModal(); }} style={st.manageBtn}>
+        <TactilePressable testID="adv-coop-preview-manage" translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Manage Party" onPress={() => { sfx('click'); onOpenPartyModal(); }} style={st.manageBtn}>
           <Text style={st.manageBtnText}>Manage · {connectedCount}/{COOP_MAX_PLAYERS}</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       </View>
 
       <View style={st.rosterRow} testID="adv-coop-preview-roster">

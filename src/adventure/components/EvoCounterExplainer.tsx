@@ -2,14 +2,16 @@
  * Global Tap-Anywhere Fighter Buddy EVO Counter Explainer (`EvoCounterExplainer.tsx`).
  */
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { EvoGlyph, EvoInlinePill, EVO_ACCENT, EVO_ACCENT_DARK, EVO_CREAM, EVO_GOLD } from '@/components/EvoBadge';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
-import { Btn, INK, PopIn } from '@/adventure/components/ui';
+import { Btn, INK } from '@/adventure/components/ui';
 import { buildEvoGrowthPreview } from '@/adventure/data/evoScaling';
 import { PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -46,11 +48,12 @@ export const EvoBuddyExplainerModal: React.FC<{
   visible: boolean; fighter: CharacterName; evoCounter?: number; firstTime?: boolean; triggeredEvoName?: string; onClose: () => void;
 }> = ({ visible, fighter, evoCounter, firstTime = false, triggeredEvoName, onClose }) => {
   const textScale = useTextScale();
+  const modal = useModalMotion(visible, { travelY: 18 });
   const inFight = evoCounter !== undefined;
   const rows = useMemo(() => buildEvoGrowthPreview(evoCounter), [evoCounter]);
   useKeyboardNav({ enabled: visible, priority: KEY_PRIORITY.OVERLAY, onConfirm: onClose, onCancel: onClose });
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
-  if (!visible) return null;
+  if (!modal.rendered) return null;
 
   const heading = firstTime ? (triggeredEvoName ? `${triggeredEvoName} Awakened!` : 'Your First Evolution!') : "That's the Evolution Counter!";
   const buddyLine = firstTime
@@ -58,67 +61,71 @@ export const EvoBuddyExplainerModal: React.FC<{
     : 'Oh, that’s the Evolution Counter! Every time you trigger an evolution during a battle, it goes up by +1 — supercharging all your other evolutions.';
   const scaled11 = scaleText(11, textScale);
   const scaled12 = scaleText(12, textScale);
+  const live = visible && !modal.closing;
 
   return (
-    <MotionModal visible={visible} interactive={visible} transparent onRequestClose={onClose}>
-      <View style={st.backdrop}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityLabel="Close Evolution Counter explanation" />
-        <PopIn origin="top" style={st.cardWrap}>
+    <MotionModal visible={modal.rendered} interactive={live} transparent onRequestClose={onClose}>
+      <View style={st.backdrop} pointerEvents={modal.closing ? 'none' : 'auto'}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, modal.backdropStyle]} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close Evolution Counter explanation" />
+        <Animated.View style={[st.cardWrap, modal.panelStyle]}>
           <View style={st.card} testID="evo-explainer-modal">
-            <View style={st.buddyRow}>
-              <LivingBreath seedKey={`evo-buddy:${fighter}`} size={68} amplitude={0.03}>
-                <View style={st.avatarFrame}><FighterAvatar character={fighter} size={62} mood="victory" framed={false} /></View>
-              </LivingBreath>
-              <View style={st.speechBubble}>
-                <View style={st.eyebrowRow}>
-                  <View style={st.miniBadge}><EvoGlyph size={11} /><Text style={[st.miniBadgeText, { fontSize: scaled11 }]}>EVO COUNTER</Text></View>
-                  {inFight && <View style={st.liveCountPill} testID="evo-explainer-live-count"><Text style={[st.liveCountText, { fontSize: scaled11 }]}>Now: {evoCounter}</Text></View>}
-                </View>
-                <Text style={[st.title, { fontSize: scaleText(17, textScale) }]}>{heading}</Text>
-                <Text style={[st.body, WEB_TEXT_PRETTY, { fontSize: scaleText(13.5, textScale) }]}>{buddyLine}</Text>
-              </View>
-            </View>
-            <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
-              <Text style={[st.subNote, WEB_TEXT_PRETTY, { fontSize: scaleText(12.5, textScale) }]}>
-                It starts at 0 at the beginning of every battle, belongs just to you, and has no cap on how high it can climb.
-              </Text>
-              <View style={st.tableCard}>
-                <View style={st.tableHead}>
-                  <Text style={[st.tableHeadTitle, { flex: 1.5, fontSize: scaled11 }]}>How evolutions scale</Text>
-                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 1</Text>
-                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 3</Text>
-                  <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 5</Text>
-                  {inFight && <Text style={[st.tableHeadNum, st.tableHeadLive, { fontSize: scaled11 }]}>Now</Text>}
-                </View>
-                {rows.map(r => (
-                  <View key={r.label} style={[st.tableRow, r.tier === 4 && st.tableRowApex]}>
-                    <View style={st.formulaCol}>
-                      <Text style={[st.tierLabel, { fontSize: scaled11 }]}>{PLAIN_GROWTH_LABELS[r.label] ?? r.label}</Text>
-                      <View style={st.formulaInline}>
-                        {r.formulaText.split('{evo}').map((chunk, i, arr) => (
-                          <React.Fragment key={i}>
-                            {chunk.length > 0 && <Text style={[st.formulaText, { fontSize: scaled12 }]}>{chunk}</Text>}
-                            {i < arr.length - 1 && <EvoInlinePill compact />}
-                          </React.Fragment>
-                        ))}
-                      </View>
-                    </View>
-                    <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at1}</Text>
-                    <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at3}</Text>
-                    <Text style={[st.cellNum, r.tier >= 3 && st.cellHot, { fontSize: scaled12 }]}>{r.at5}</Text>
-                    {inFight && <Text style={[st.cellNum, st.cellLive, { fontSize: scaled12 }]}>{r.atLive}</Text>}
+            <Animated.View style={[st.cardBody, modal.contentStyle]}>
+              <View style={st.buddyRow}>
+                <LivingBreath seedKey={`evo-buddy:${fighter}`} size={68} amplitude={0.03} active={live}>
+                  <View style={st.avatarFrame}><FighterAvatar character={fighter} size={62} mood="victory" framed={false} animate={live} /></View>
+                </LivingBreath>
+                <View style={st.speechBubble}>
+                  <View style={st.eyebrowRow}>
+                    <View style={st.miniBadge}><EvoGlyph size={11} /><Text style={[st.miniBadgeText, { fontSize: scaled11 }]}>EVO COUNTER</Text></View>
+                    {inFight && <View style={st.liveCountPill} testID="evo-explainer-live-count"><Text style={[st.liveCountText, { fontSize: scaled11 }]}>Now: {evoCounter}</Text></View>}
                   </View>
-                ))}
+                  <Text style={[st.title, { fontSize: scaleText(17, textScale) }]}>{heading}</Text>
+                  <Text style={[st.body, WEB_TEXT_PRETTY, { fontSize: scaleText(13.5, textScale) }]}>{buddyLine}</Text>
+                </View>
               </View>
-              <Text style={[st.tipLine, WEB_TEXT_PRETTY, { fontSize: scaled12 }]}>
-                Tip: Harder evolutions grow much faster as your counter climbs — and some special evolutions can even cash in your counter for bonus Coins, Hearts, or stronger board spots!
-              </Text>
-            </ScrollView>
-            <View style={st.footer}>
-              <Btn testID="evo-explainer-close" label={firstTime ? 'Got it — keep matching!' : 'Got it!'} onPress={onClose} variant="primary" />
-            </View>
+              <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
+                <Text style={[st.subNote, WEB_TEXT_PRETTY, { fontSize: scaleText(12.5, textScale) }]}>
+                  It starts at 0 at the beginning of every battle, belongs just to you, and has no cap on how high it can climb.
+                </Text>
+                <View style={st.tableCard}>
+                  <View style={st.tableHead}>
+                    <Text style={[st.tableHeadTitle, { flex: 1.5, fontSize: scaled11 }]}>How evolutions scale</Text>
+                    <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 1</Text>
+                    <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 3</Text>
+                    <Text style={[st.tableHeadNum, { fontSize: scaled11 }]}>At 5</Text>
+                    {inFight && <Text style={[st.tableHeadNum, st.tableHeadLive, { fontSize: scaled11 }]}>Now</Text>}
+                  </View>
+                  {rows.map(r => (
+                    <View key={r.label} style={[st.tableRow, r.tier === 4 && st.tableRowApex]}>
+                      <View style={st.formulaCol}>
+                        <Text style={[st.tierLabel, { fontSize: scaled11 }]}>{PLAIN_GROWTH_LABELS[r.label] ?? r.label}</Text>
+                        <View style={st.formulaInline}>
+                          {r.formulaText.split('{evo}').map((chunk, i, arr) => (
+                            <React.Fragment key={i}>
+                              {chunk.length > 0 && <Text style={[st.formulaText, { fontSize: scaled12 }]}>{chunk}</Text>}
+                              {i < arr.length - 1 && <EvoInlinePill compact />}
+                            </React.Fragment>
+                          ))}
+                        </View>
+                      </View>
+                      <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at1}</Text>
+                      <Text style={[st.cellNum, { fontSize: scaled12 }]}>{r.at3}</Text>
+                      <Text style={[st.cellNum, r.tier >= 3 && st.cellHot, { fontSize: scaled12 }]}>{r.at5}</Text>
+                      {inFight && <Text style={[st.cellNum, st.cellLive, { fontSize: scaled12 }]}>{r.atLive}</Text>}
+                    </View>
+                  ))}
+                </View>
+                <Text style={[st.tipLine, WEB_TEXT_PRETTY, { fontSize: scaled12 }]}>
+                  Tip: Harder evolutions grow much faster as your counter climbs — and some special evolutions can even cash in your counter for bonus Coins, Hearts, or stronger board spots!
+                </Text>
+              </ScrollView>
+              <View style={st.footer}>
+                <Btn testID="evo-explainer-close" label={firstTime ? 'Got it — keep matching!' : 'Got it!'} onPress={onClose} variant="primary" />
+              </View>
+            </Animated.View>
           </View>
-        </PopIn>
+        </Animated.View>
       </View>
     </MotionModal>
   );
@@ -164,9 +171,11 @@ export const EvoCounterExplainerProvider: React.FC<{ children: React.ReactNode }
 };
 
 const st = StyleSheet.create({
-  backdrop: { ...CENTER, flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.62)', padding: 16 },
+  backdrop: { ...CENTER, flex: 1, padding: 16 },
+  backdropScrim: { backgroundColor: 'rgba(15, 23, 42, 0.62)' },
   cardWrap: { width: '100%', maxWidth: 420, maxHeight: '88%' },
-  card: { backgroundColor: PAPER.cream, borderRadius: RADIUS.sheet, borderWidth: 2, borderColor: INK, padding: 14, gap: 10, ...PAPER_SHADOW.lg },
+  card: { backgroundColor: PAPER.cream, borderRadius: RADIUS.sheet, borderWidth: 2, borderColor: INK, padding: 14, ...PAPER_SHADOW.lg },
+  cardBody: { gap: 10 },
   buddyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   avatarFrame: { ...CENTER, width: 68, height: 68, borderRadius: 16, backgroundColor: '#FFEDD5', borderWidth: 2, borderColor: EVO_ACCENT, overflow: 'hidden' },
   speechBubble: paperBox('#FFFDF7', '#E7D7BE', 14, { flex: 1, padding: 10, gap: 4 }),

@@ -3,13 +3,14 @@
  */
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
-import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type AnimatedStyle } from 'react-native-reanimated';
+import type { ViewStyle } from 'react-native';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { band, sfx } from '@/audio';
-import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, OVERLAP, SCREEN_SHIFT, exitMs, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -62,7 +63,8 @@ import { SYNERGY_ATTR_META, SYNERGY_FILTER_GROUPS, expandFilterGroups, type Syne
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor, type HintSaveContext } from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
-import { Btn, INK, TONE } from './ui';
+import { RotatingCaret } from './armoryHudShared';
+import { AnimatedDisclosure, Btn, INK, TONE, TactilePressable } from './ui';
 import { BATTLE_BRIEFING_STYLES, BattleBriefingFooter, BattleBriefingHeader, BattleBriefingTabs, BattleGoalCard, BattleGoalsHeader, BattleRulesStrip, type BriefingTabItem } from './BattleBriefingChrome';
 import { UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
@@ -70,7 +72,7 @@ import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { PLAYER_SWAPPED_BELT_COACH_KEY } from '@/spotlight/catalog';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar, type ArmoryFilterTab } from './armory/SynergyFilterBar';
-import { TactileSpringPressable, WeaponBeltBanners } from './armory/WeaponBeltStrip';
+import { WeaponBeltBanners } from './armory/WeaponBeltStrip';
 import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag } from './armory/DeclarativeBeltReorder';
 import { adventureLeaderboardScope, type SocialAudience, type SocialLeaderboardEntry, type SocialMetric } from '@/social/protocol';
 import { AdventureCoopPreviewBar, type AdventureCoopPreviewBarProps } from './AdventureCoopPreviewBar';
@@ -136,7 +138,7 @@ interface Props {
 
 const SHEET_RISE = 96;
 const DOUBLE_TAP_MS = 400;
-const KEEP = { reduceMotion: ReduceMotion.Never } as const;
+const TAB_ORDER: Record<PreviewTab, number> = { briefing: 0, enemy: 1, objectives: 2, loadout: 3 };
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_TRIGGERS: EvolutionTriggerFilterToken[] = [];
@@ -185,14 +187,14 @@ const FighterPickerTile: React.FC<{
   const textScale = useTextScale();
   const handlePress = useCallback(() => onSelect(name), [name, onSelect]);
   return (
-    <TouchableOpacity testID={`preview-fighter-${name}`} onPress={handlePress} activeOpacity={0.82} style={[st.fighter, selected && st.fighterSel]} accessibilityRole="button" accessibilityState={{ selected }}>
+    <TactilePressable testID={`preview-fighter-${name}`} onPress={handlePress} translateY={BTN_PRESS.smallTranslateY} style={[st.fighter, selected && st.fighterSel]} accessibilityRole="button" accessibilityState={{ selected }}>
       <FighterAvatar character={name} size={42} mood="idle" reaction={null} animate={false} lightweight />
       <Text style={[st.fighterName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{name}</Text>
       <View style={st.passiveIcons}>
         {passives.map(id => <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={16} color={INK} />)}
       </View>
       {recommended && <View style={st.rec}><Text style={[st.recText, { fontSize: scaleText(11, textScale) }]}>STRONG</Text></View>}
-    </TouchableOpacity>
+    </TactilePressable>
   );
 });
 
@@ -221,15 +223,20 @@ const LoadoutPassivesCard: React.FC<{ levelId: string; fighterName: CharacterNam
   const fighter = getFighter(fighterName);
   return (
     <View style={st.abilitiesWrap} testID="preview-passives">
-      <TouchableOpacity testID="preview-passives-toggle" onPress={() => { sfx('click'); setExpanded(v => !v); }} activeOpacity={0.75}
+      <TactilePressable testID="preview-passives-toggle" onPress={() => { sfx('click'); setExpanded(v => !v); }} translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${fighter.name}: ${fighter.summary}`} style={st.abilitiesSummaryRow}>
         <View style={st.abilitiesSummaryLeft}>
           {fighter.passives.map(id => <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={17} color={INK} />)}
           <Text style={[st.abilitiesSummaryText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{fighter.summary}</Text>
         </View>
-        <Text style={[st.abilitiesSummaryCaret, { fontSize: scaleText(11.5, textScale) }]}>{expanded ? 'Hide ▴' : 'Details ▾'}</Text>
-      </TouchableOpacity>
-      {expanded && <FighterPassivesList fighter={fighter.name} compact />}
+        <View style={st.abilitiesCaretRow}>
+          <Text style={[st.abilitiesSummaryCaret, { fontSize: scaleText(11.5, textScale) }]}>{expanded ? 'Hide' : 'Details'}</Text>
+          <RotatingCaret open={expanded} size={11.5} color={PAPER.teal} />
+        </View>
+      </TactilePressable>
+      <AnimatedDisclosure visible={expanded} travelY={6}>
+        <FighterPassivesList fighter={fighter.name} compact />
+      </AnimatedDisclosure>
     </View>
   );
 });
@@ -243,7 +250,7 @@ const ArmoryCarouselTile: React.FC<{
   const plateCfg = isViewing ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected : NB3_BATTLE_UI_SLICES.briefingWeaponCard;
   const isTriggerBadge = matchedTriggerEvoCount > 0;
   return (
-    <TouchableOpacity testID={`charm-${id}`} onPress={handlePress} activeOpacity={0.8} style={[st.charm, isEquipped && st.charmEquipped, isViewing && st.charmViewing]}
+    <TactilePressable testID={`charm-${id}`} onPress={handlePress} translateY={BTN_PRESS.smallTranslateY} style={[st.charm, isEquipped && st.charmEquipped, isViewing && st.charmViewing]}
       accessibilityRole="button" accessibilityState={{ selected: isEquipped }}
       accessibilityLabel={`${weapon.name}${isEquipped ? ', equipped' : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}>
       <NineSlicePlate source={isViewing ? NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected : NB3_BATTLE_UI_ASSETS.briefingWeaponCard} slice={plateCfg.slice} edgeWidth={plateCfg.edgeWidth} style={st.charmNb3Plate} />
@@ -273,7 +280,7 @@ const ArmoryCarouselTile: React.FC<{
           </Text>
         </View>
       ) : null}
-    </TouchableOpacity>
+    </TactilePressable>
   );
 });
 
@@ -327,12 +334,12 @@ const LoadoutBeltSection: React.FC<{
         {beltSlots.map(desc => {
           if (!desc.unlocked) {
             return (
-              <TouchableOpacity key={`locked-${desc.slotNumber}`} testID={`preview-slot-locked-${desc.slotNumber}`} onPress={() => onToggleLockedTip(desc)}
-                activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Locked weapon slot: ${desc.tooltip}`}
+              <TactilePressable key={`locked-${desc.slotNumber}`} testID={`preview-slot-locked-${desc.slotNumber}`} onPress={() => onToggleLockedTip(desc)}
+                translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel={`Locked weapon slot: ${desc.tooltip}`}
                 style={[st.slot, st.slotLockedGhost, lockedSlotTip?.slotNumber === desc.slotNumber && st.slotLockedGhostActive]}>
                 <CraftIcon name="lock" size={16} />
                 <Text style={st.slotLockedLabel} numberOfLines={1}>{desc.badgeLabel}</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             );
           }
           const i = desc.index;
@@ -346,8 +353,8 @@ const LoadoutBeltSection: React.FC<{
           const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
           const isBenched = activeSlotCap !== undefined && i >= activeSlotCap;
           const slotNode = w ? (
-            <TouchableOpacity testID={`preview-slot-${i}`} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} onPress={() => onSelectBeltSlot(id, i)}
-              activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: isInspected }}
+            <TactilePressable testID={`preview-slot-${i}`} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} onPress={() => onSelectBeltSlot(id, i)}
+              translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityState={{ selected: isInspected }}
               style={[st.slot, st.slotEquippedBase, isInspected && st.slotSelected, isSwapEligible && st.slotSwapEligible, isSwapIneligible && st.slotSwapIneligible, isBenched && st.slotBenched]}
               accessibilityLabel={
                 isSwapEligible
@@ -369,7 +376,7 @@ const LoadoutBeltSection: React.FC<{
                 </View>
               ) : null}
               {isBenched && <View style={st.slotBenchedBadge} pointerEvents="none"><Text style={st.slotBenchedBadgeText}>OFF</Text></View>}
-            </TouchableOpacity>
+            </TactilePressable>
           ) : (
             <View testID={`preview-slot-${i}`} style={[st.slot, isBenched && st.slotBenched]}>
               <Text style={st.slotEmpty}>{isBenched ? '—' : '+'}</Text>
@@ -416,7 +423,7 @@ const LoadoutFocusedWeaponSection: React.FC<{
     if (prevIdRef.current !== null && prevIdRef.current !== p.weapon.id) {
       if (p.reduced) {
         explainerOpacity.value = 0.72;
-        explainerOpacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+        explainerOpacity.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
         explainerLift.value = 0;
       } else {
         explainerOpacity.value = 0.25;
@@ -500,6 +507,8 @@ const LevelPreview: React.FC<Props> = props => {
   const dim = useSharedValue(level ? 1 : 0);
   const rise = useSharedValue(level ? 0 : SHEET_RISE);
   const fade = useSharedValue(level ? 1 : 0);
+  const contentO = useSharedValue(level ? 1 : 0);
+  const contentY = useSharedValue(level ? 0 : 8);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitSafetyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasOpen = useRef(!!level);
@@ -529,10 +538,16 @@ const LevelPreview: React.FC<Props> = props => {
       const midExit = !wasOpen.current && shownRef.current !== null;
       setShown(level); setClosing(false);
       if (!wasOpen.current) {
-        const enter = reduced ? MS.feedback : MS.panel;
-        dim.value = withTiming(1, { duration: reduced ? MS.feedback : MS.quick, easing: EASE.ui, ...KEEP });
+        const enter = reduced ? reducedFadeMs(MS.feedback) : MS.panel;
+        dim.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
         rise.value = reduced ? 0 : withTiming(0, { duration: enter, easing: EASE.enterSoft });
-        fade.value = withTiming(1, { duration: reduced ? MS.feedback : MS.feedback / 2, easing: EASE.ui, ...KEEP });
+        fade.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+        contentO.value = reduced
+          ? stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui })
+          : withDelay(OVERLAP.primaryMs, withTiming(1, { duration: MS.quick, easing: EASE.ui }));
+        contentY.value = reduced
+          ? 0
+          : withDelay(OVERLAP.primaryMs, withTiming(0, { duration: MS.quick, easing: EASE.enterSoft }));
         if (!midExit) timer.current = setTimeout(() => setFoeCue(c => c + 1), reduced ? 0 : MS.feedback);
       }
       wasOpen.current = true;
@@ -542,36 +557,44 @@ const LevelPreview: React.FC<Props> = props => {
     wasOpen.current = false;
     const onGone = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishExit)(); };
     if (exit === 'screen' && !SCREEN_INSTANT) {
-      const out = exitMs(reduced ? MS.feedback : MS.screen);
+      const out = exitMs(reduced ? reducedFadeMs(MS.screen) : MS.screen);
+      const lead = reduced ? 0 : OVERLAP.exitContentLeadMs;
       setClosing(true);
-      dim.value = withTiming(0, { duration: out, easing: EASE.exitSoft, ...KEEP });
-      fade.value = withTiming(0, { duration: out, easing: EASE.exitSoft, ...KEEP }, onGone);
+      contentO.value = stayTiming(0, { duration: Math.max(60, out - lead), easing: EASE.exitSoft });
+      dim.value = stayDelay(lead, stayTiming(0, { duration: Math.max(60, out - lead), easing: EASE.exitSoft }));
+      fade.value = stayTiming(0, { duration: out, easing: EASE.exitSoft }, onGone);
       exitSafetyTimer.current = setTimeout(finishExit, out + 80);
       return;
     }
     if (exit !== 'slide') {
-      dim.value = 0; rise.value = SHEET_RISE; fade.value = 0; setShown(null);
+      dim.value = 0; rise.value = SHEET_RISE; fade.value = 0; contentO.value = 0; contentY.value = 0; setShown(null);
       return;
     }
-    const out = exitMs(reduced ? MS.feedback : MS.panel);
+    const out = exitMs(reduced ? reducedFadeMs(MS.panel) : MS.panel);
+    const lead = reduced ? 0 : OVERLAP.exitContentLeadMs;
+    const shellOut = Math.max(60, out - lead);
     setClosing(true);
-    const vanish = MS.feedback / 2;
-    dim.value = withTiming(0, { duration: out, easing: EASE.ui, ...KEEP });
-    rise.value = reduced ? rise.value : withTiming(SHEET_RISE, { duration: out, easing: EASE.exitSoft });
-    fade.value = reduced ? withTiming(0, { duration: out, easing: EASE.ui, ...KEEP }, onGone) : withDelay(out - vanish, withTiming(0, { duration: vanish, easing: EASE.exitSoft }, onGone));
+    contentO.value = stayTiming(0, { duration: shellOut, easing: EASE.exitSoft });
+    contentY.value = reduced ? 0 : withTiming(8, { duration: shellOut, easing: EASE.exitSoft });
+    dim.value = stayDelay(lead, stayTiming(0, { duration: shellOut, easing: EASE.exitSoft }));
+    rise.value = reduced ? rise.value : withDelay(lead, withTiming(SHEET_RISE, { duration: shellOut, easing: EASE.exitSoft }));
+    fade.value = reduced
+      ? stayTiming(0, { duration: out, easing: EASE.exitSoft }, onGone)
+      : stayDelay(lead, stayTiming(0, { duration: shellOut, easing: EASE.exitSoft }, onGone));
     exitSafetyTimer.current = setTimeout(finishExit, out + 80);
-  }, [level, exit, reduced, dim, rise, fade, finishExit, clearExitSafetyTimer]);
+  }, [level, exit, reduced, dim, rise, fade, contentO, contentY, finishExit, clearExitSafetyTimer]);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
     clearExitSafetyTimer();
-    cancelAnimation(dim); cancelAnimation(rise); cancelAnimation(fade);
-  }, [clearExitSafetyTimer, dim, rise, fade]);
+    cancelAnimation(dim); cancelAnimation(rise); cancelAnimation(fade); cancelAnimation(contentO); cancelAnimation(contentY);
+  }, [clearExitSafetyTimer, dim, rise, fade, contentO, contentY]);
 
   useAndroidBackHandler(() => { onClose(); return true; }, Boolean(level));
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const backdropStyle = useAnimatedStyle(() => ({ opacity: dim.value }));
   const sheetStyle = useAnimatedStyle(() => ({ opacity: fade.value, transform: [{ translateY: rise.value }] }));
+  const contentAnimStyle = useAnimatedStyle(() => ({ opacity: contentO.value, transform: [{ translateY: contentY.value }] }));
   if (!shown) return null;
 
   return (
@@ -589,7 +612,7 @@ const LevelPreview: React.FC<Props> = props => {
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
         <Animated.View style={[st.sheetWrap, isShortLandscape && st.sheetCompactLandscape, sheetStyle]}>
-          <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} isShortLandscape={isShortLandscape} winH={winH} />
+          <SheetContent {...props} level={shown} foeCue={foeCue} closing={closing} isShortLandscape={isShortLandscape} winH={winH} contentStyle={contentAnimStyle} />
         </Animated.View>
       </View>
     </View>
@@ -609,10 +632,10 @@ const renderUnlockChip = (unlock: ReturnType<typeof describeRewardUnlocks>[numbe
     </View>
   );
 
-const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean; winH: number }> = ({
+const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean; winH: number; contentStyle: AnimatedStyle<ViewStyle> }> = ({
   level, save, onClose, onPlay, onSelectFighter, onSelectCharm, onSelectEvolution, onJumpToBounty, onShowMechanic,
   onOpenCamp, onToggleChallenge, onToggleTailwind, onApplyLoadout, onReorderCharm, onEquipSwapLens, onUnequipSwapLens, onToggleBlueprint, onTestLoadout,
-  localBestDpm = null, onOpenLeaderboard, initialTab = 'briefing', coopBar = null, foeCue, closing, isShortLandscape, winH,
+  localBestDpm = null, onOpenLeaderboard, initialTab = 'briefing', coopBar = null, foeCue, closing, isShortLandscape, winH, contentStyle,
 }) => {
   const textScale = useTextScale();
   const colorblind = useColorblind();
@@ -912,6 +935,30 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     : activeTab === 'objectives' && !hasObjectivesTab ? 'briefing'
     : activeTab;
   const hasTabs = hasEnemyTab || hasObjectivesTab || hasLoadoutTab;
+  const prevTabRef = useRef<PreviewTab>(effectiveTab);
+  const tabO = useSharedValue(1);
+  const tabX = useSharedValue(0);
+  useEffect(() => {
+    if (prevTabRef.current === effectiveTab) return;
+    const dir = TAB_ORDER[effectiveTab] >= TAB_ORDER[prevTabRef.current] ? 1 : -1;
+    prevTabRef.current = effectiveTab;
+    if (SCREEN_INSTANT) { tabO.value = 1; tabX.value = 0; return; }
+    cancelAnimation(tabO);
+    cancelAnimation(tabX);
+    tabO.value = reduced ? 0.35 : 0.25;
+    tabO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+    if (reduced) {
+      tabX.value = 0;
+    } else {
+      tabX.value = dir * SCREEN_SHIFT.compactPx;
+      tabX.value = withTiming(0, { duration: MS.feedback, easing: EASE.enterSoft });
+    }
+    return () => { cancelAnimation(tabO); cancelAnimation(tabX); };
+  }, [effectiveTab, reduced, tabO, tabX]);
+  const tabPaneStyle = useAnimatedStyle(() => ({
+    opacity: tabO.value,
+    transform: [{ translateX: tabX.value }],
+  }));
 
   useEffect(() => {
     if (!triggerTour || !seenIds || spotlightActive || closing || lock || practice) return;
@@ -1117,22 +1164,23 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const headerRight = useMemo(() => (
     <>
       {hasLeaderboardBtn ? (
-        <TouchableOpacity
+        <TactilePressable
           testID="preview-leaderboard-btn"
           onPress={() => { sfx('click'); stableOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true }); }}
+          translateY={BTN_PRESS.smallTranslateY}
           style={[useCompactScoresMedal ? st.scoresMedal : st.scoresPennant, isShortLandscape && st.scoresBtnCompact]}
-          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} activeOpacity={0.85} accessibilityRole="button"
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} accessibilityRole="button"
           accessibilityLabel={typeof localBestDpm === 'number' && localBestDpm > 0 ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} Damage / Min` : `View high scores for ${level.id}`}
         >
           <View pointerEvents="none" style={useCompactScoresMedal ? st.nb3MedalWrap : st.nb3PennantWrap}>
             <Image source={useCompactScoresMedal ? NB3_BATTLE_UI_ASSETS.briefingTrophyMedal : NB3_BATTLE_UI_ASSETS.briefingTrophyPennant} resizeMode="contain" accessibilityIgnoresInvertColors style={st.nb3FullImg} />
           </View>
-        </TouchableOpacity>
+        </TactilePressable>
       ) : null}
-      <TouchableOpacity testID="preview-close" onPress={stableClose} style={[st.close, isShortLandscape && st.closeCompact]}
+      <TactilePressable testID="preview-close" onPress={stableClose} translateY={BTN_PRESS.smallTranslateY} style={[st.close, isShortLandscape && st.closeCompact]}
         hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} accessibilityRole="button" accessibilityLabel="Close battle preview">
         <Image source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn} resizeMode="contain" accessibilityIgnoresInvertColors style={st.nb3FullImg} />
-      </TouchableOpacity>
+      </TactilePressable>
     </>
   ), [hasLeaderboardBtn, isShortLandscape, level.id, localBestDpm, stableClose, stableOpenLeaderboard, useCompactScoresMedal]);
 
@@ -1284,24 +1332,24 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
           )
         ) : !done && synergyMeta && hasLoadoutTab && save.armory.length >= 6 && ch.synergyHint ? (
           <View style={st.challengeMetaRow}>
-            <TouchableOpacity testID={`preview-challenge-synergy-${ch.id}`} onPress={() => handleJumpToSynergyBelt(ch.synergyHint!)} activeOpacity={0.8}
+            <TactilePressable testID={`preview-challenge-synergy-${ch.id}`} onPress={() => handleJumpToSynergyBelt(ch.synergyHint!)} translateY={BTN_PRESS.smallTranslateY}
               style={[st.synergyTipChip, { backgroundColor: synergyMeta.paleBg, borderColor: synergyMeta.color }]} accessibilityRole="button"
               accessibilityLabel={`Filter Weapon Belt for ${synergyMeta.label} synergy`}>
               <Icon name={synergyMeta.icon} size={12} color={synergyMeta.color} noShadow />
               <Text style={[st.synergyTipText, { color: synergyMeta.color }]}>{synergyMeta.label} Build · Open Belt ›</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
         ) : null}
       </>
     );
     if (isToggle) {
       return (
-        <TouchableOpacity key={ch.id} testID={`preview-challenge-toggle-${ch.id}`} onPress={() => handleToggleChallenge(ch.id)} activeOpacity={0.85}
+        <TactilePressable key={ch.id} testID={`preview-challenge-toggle-${ch.id}`} onPress={() => handleToggleChallenge(ch.id)} translateY={BTN_PRESS.smallTranslateY}
           accessibilityRole="switch" accessibilityState={{ checked: isOn }}
           accessibilityLabel={`${ch.title}, ${ch.stars} ${ch.stars === 1 ? 'star' : 'stars'} difficulty challenge, ${isOn ? 'on' : 'off'}. ${ch.description}`}
           style={[st.challengeCard, st.toggleCard, isOn && st.toggleCardOn, dimmed && st.challengeCardDone]}>
           {inner}
-        </TouchableOpacity>
+        </TactilePressable>
       );
     }
     return <View key={ch.id} testID={`preview-challenge-${ch.id}`} style={[st.challengeCard, done && st.challengeCardDone]}>{inner}</View>;
@@ -1330,6 +1378,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     <View style={[st.sheetBodyCard, !hasTabs && st.sheetBodyCardSolo]}>
       <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingSheetCream} slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice} edgeWidth={NB3_BATTLE_UI_SLICES.briefingSheetCream.edgeWidth} style={st.sheetBodyNb3Plate} />
       <ScrollView ref={previewScrollRef} style={BATTLE_BRIEFING_STYLES.bodyScroll} contentContainerStyle={[BATTLE_BRIEFING_STYLES.body, isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape]} bounces={false}>
+        <Animated.View style={tabPaneStyle}>
         {effectiveTab === 'briefing' && (
           <View style={{ gap: 6 }} testID="preview-brief-pane">
             {coopBar && <AdventureCoopPreviewBar {...coopBar} />}
@@ -1455,16 +1504,16 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       accessibilityLabel={rainbowReplacedWeapon ? `Equip Rainbow Charm replacing ${rainbowReplacedWeapon.name}` : 'Equip Rainbow Charm'}
                       onPress={handleEquipRainbowCharm}
                     />
-                    <TouchableOpacity
+                    <TactilePressable
                       testID="preview-open-belt-rainbow"
                       onPress={handleOpenBeltForRainbow}
-                      activeOpacity={0.82}
+                      translateY={BTN_PRESS.smallTranslateY}
                       accessibilityRole="button"
                       accessibilityLabel="Open Weapon Belt to choose a slot"
                       style={st.rainbowCoachSecondaryBtn}
                     >
                       <Text style={[st.rainbowCoachSecondaryText, { fontSize: scaleText(11.5, textScale) }]}>Open Belt ›</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   </View>
                 </View>
               </SpotlightTarget>
@@ -1472,14 +1521,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             {/* Warm World 3-2 companion nudge when starter Cadence Lens is owned & not yet socketed */}
             {show32SwapNudge && (
-              <TouchableOpacity
+              <TactilePressable
                 testID="preview-swap-nudge-briefing"
                 onPress={() => {
                   sfx('click');
                   setSelectedLensId(STARTER_SWAP_LENS_ID);
                   setActiveTab('loadout');
                 }}
-                activeOpacity={0.85}
+                translateY={BTN_PRESS.smallTranslateY}
                 accessibilityRole="button"
                 accessibilityLabel="Try your Cadence Lens on your Weapon Belt"
                 style={st.swapNudgeBanner}
@@ -1494,7 +1543,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <View style={st.swapNudgeCta}>
                   <Text style={st.swapNudgeCtaText}>Try It</Text>
                 </View>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
 
             {battleKeyUnclaimed && (
@@ -1512,10 +1561,10 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     <Text style={[st.reliefEyebrow, { fontSize: scaleText(11, textScale) }]}>FRIENDLY TAILWIND · {lossStreak} TRIES</Text>
                     <Text style={[st.reliefTitle, { fontSize: scaleText(13.5, textScale) }]}>Take a gentle breeze to push past</Text>
                   </View>
-                  <TouchableOpacity testID="preview-tailwind-toggle" onPress={handleToggleTailwind} style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}
-                    activeOpacity={0.85} accessibilityRole="switch" accessibilityState={{ checked: tailwindOn }} accessibilityLabel={`Friendly Tailwind ${tailwindOn ? 'on' : 'off'}`}>
+                  <TactilePressable testID="preview-tailwind-toggle" onPress={handleToggleTailwind} translateY={BTN_PRESS.smallTranslateY} style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}
+                    accessibilityRole="switch" accessibilityState={{ checked: tailwindOn }} accessibilityLabel={`Friendly Tailwind ${tailwindOn ? 'on' : 'off'}`}>
                     <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn, { fontSize: scaleText(12, textScale) }]}>{tailwindOn ? 'ON' : 'OFF'}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
                 <Text style={[st.reliefDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(12, textScale) * 1.42) }]}>
                   +{FRIENDLY_TAILWIND.extraHearts} extra Hearts, extra {timed ? 'time' : 'moves'}{baseParrySpec ? ', and slower enemy attacks' : ''}.{' '}
@@ -1697,9 +1746,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     <CraftIcon name="flame" size={15} />
                     <Text style={st.enemyActiveModsTitle}>ACTIVE CHALLENGE EFFECTS</Text>
                   </View>
-                  <TouchableOpacity onPress={() => { sfx('click'); setActiveTab('objectives'); }} activeOpacity={0.75}>
+                  <TactilePressable onPress={() => { sfx('click'); setActiveTab('objectives'); }} translateY={BTN_PRESS.smallTranslateY}>
                     <Text style={st.enemyActiveModsEdit}>Edit in Goals ›</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 </View>
                 <View style={st.challengeMetaRow}>
                   {activeModifierDetailTags.map(tag => <View key={tag} style={[st.modifierTag, st.modifierTagOn]}><Text style={[st.modifierTagText, st.modifierTagTextOn]}>{tag}</Text></View>)}
@@ -1714,11 +1763,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   {level.recommended.filter(name => save.unlockedFighters.includes(name)).map(name => {
                     const isPicked = save.selectedFighter === name;
                     return (
-                      <TouchableOpacity key={name} onPress={() => { sfx('click'); stableSelectFighter(name); setActiveTab('loadout'); }} activeOpacity={0.82} style={[st.recommendedChip, isPicked && st.recommendedChipActive]}>
+                      <TactilePressable key={name} onPress={() => { sfx('click'); stableSelectFighter(name); setActiveTab('loadout'); }} translateY={BTN_PRESS.smallTranslateY} style={[st.recommendedChip, isPicked && st.recommendedChipActive]}>
                         <FighterAvatar character={name} size={28} mood="idle" animate={false} lightweight />
                         <Text style={st.recommendedChipText}>{name}</Text>
                         {isPicked && <Text style={st.recommendedPickedTag}>ACTIVE</Text>}
-                      </TouchableOpacity>
+                      </TactilePressable>
                     );
                   })}
                 </View>
@@ -1745,8 +1794,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               if (!meta) return null;
               const isFiltering = selectedSynergies.includes(buildChallengeTip.synergyHint!);
               return (
-                <TouchableOpacity testID="preview-belt-challenge-tip" onPress={() => { sfx('click'); setSelectedSynergies(isFiltering ? [] : [buildChallengeTip.synergyHint!]); }}
-                  activeOpacity={0.82} style={[st.beltChallengeTip, isFiltering && st.beltChallengeTipActive]}>
+                <TactilePressable testID="preview-belt-challenge-tip" onPress={() => { sfx('click'); setSelectedSynergies(isFiltering ? [] : [buildChallengeTip.synergyHint!]); }}
+                  translateY={BTN_PRESS.smallTranslateY} style={[st.beltChallengeTip, isFiltering && st.beltChallengeTipActive]}>
                   <CraftIcon name="star" size={15} />
                   <Text style={st.beltChallengeTipText} numberOfLines={2}>
                     <Text style={st.beltChallengeTipTitle}>{buildChallengeTip.title} (+{buildChallengeTip.stars}★): </Text>
@@ -1755,7 +1804,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   <View style={[st.beltChallengeTipPill, { backgroundColor: isFiltering ? PAPER.teal : meta.color }]}>
                     <Text style={st.beltChallengeTipPillText}>{isFiltering ? 'Showing ✓' : `Filter ${meta.label}`}</Text>
                   </View>
-                </TouchableOpacity>
+                </TactilePressable>
               );
             })()}
 
@@ -1806,13 +1855,13 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   onSelectBeltSlot={handleSelectBeltSlot} onOpenWorkshop={hasOpenCamp ? stableOpenWorkshop : undefined}
                 />
                 {show32SwapNudge && (
-                  <TouchableOpacity
+                  <TactilePressable
                     testID="preview-swap-nudge"
                     onPress={() => {
                       sfx('click');
                       handleSelectLens(STARTER_SWAP_LENS_ID);
                     }}
-                    activeOpacity={0.85}
+                    translateY={BTN_PRESS.smallTranslateY}
                     accessibilityRole="button"
                     accessibilityLabel="Select Cadence Lens to highlight compatible weapons"
                     style={st.swapNudgeBanner}
@@ -1827,7 +1876,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     <View style={st.swapNudgeCta}>
                       <Text style={st.swapNudgeCtaText}>Select</Text>
                     </View>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
                 {hasSwapLensesPanel && (
                   <SwapLensTray
@@ -1894,7 +1943,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                           ? 'No owned weapons have an unlocked evolution matching those triggers yet.'
                           : 'No owned weapons match all selected Effects yet.'}
                     </Text>
-                    <TouchableOpacity onPress={() => { sfx('click'); handleClearAllFilters(); }} style={st.synergyClearChip}><Text style={st.synergyClearText}>Clear Filters</Text></TouchableOpacity>
+                    <TactilePressable onPress={() => { sfx('click'); handleClearAllFilters(); }} translateY={BTN_PRESS.smallTranslateY} style={st.synergyClearChip}><Text style={st.synergyClearText}>Clear Filters</Text></TactilePressable>
                   </View>
                 ) : (
                   <LoadoutArmoryCarousel weapons={filteredCarouselWeapons} equippedSet={equippedCharmSet} singleFocusedId={singleFocusedId} builds={builds}
@@ -1955,6 +2004,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               armedWeaponEvos={armedWeaponEvos} evolutionLabTier={evolutionLabTier} colorblind={colorblind} textScale={textScale} onFocusWeapon={setFocusCharm} />
           </View>
         )}
+        </Animated.View>
       </ScrollView>
 
       <BattleBriefingFooter statusBanner={footerStatusBanner} compactLandscape={isShortLandscape}>
@@ -2005,14 +2055,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const clipboardShell = (
     <View style={st.clipboardNb3Shell}>
       <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingClipboardShell} slice={NB3_BATTLE_UI_SLICES.briefingClipboardShell.slice} edgeWidth={NB3_BATTLE_UI_SLICES.briefingClipboardShell.edgeWidth} style={st.clipboardNb3Plate} />
-      <View style={[st.clipboardInner, shellMaxH ? { maxHeight: shellMaxH } : null]}>
+      <Animated.View style={[st.clipboardInner, shellMaxH ? { maxHeight: shellMaxH } : null, contentStyle]}>
         {!floatCompactHeader && headerEl}
         {tabsEl}
         {bodyAndFooterEl}
-      </View>
+      </Animated.View>
     </View>
   );
-  return floatCompactHeader ? <View style={st.floatingLoadoutWrap}>{headerEl}{clipboardShell}</View> : clipboardShell;
+  return floatCompactHeader ? <View style={st.floatingLoadoutWrap}><Animated.View style={contentStyle}>{headerEl}</Animated.View>{clipboardShell}</View> : clipboardShell;
 };
 
 const MysteryQuestionBadge: React.FC = () =>
@@ -2035,7 +2085,7 @@ const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string;
   const isPlaque = variant === 'plaque';
   const cfg = isPlaque ? NB3_BATTLE_UI_SLICES.briefingFightPlaque : NB3_BATTLE_UI_SLICES.briefingFightStapled;
   return (
-    <TactileSpringPressable testID={testID} onPress={onPress} disabled={disabled} pressScale={BTN_PRESS.scale} pressTranslateY={BTN_PRESS.translateY}
+    <TactilePressable testID={testID} onPress={onPress} disabled={disabled} translateY={BTN_PRESS.translateY}
       hitSlop={{ top: 4, bottom: 4, left: isPlaque ? 6 : 4, right: isPlaque ? 6 : 4 }} accessibilityRole="button" accessibilityLabel={label}
       style={[isPlaque ? st.briefingPlaqueBtn : [st.stapledFightBtn, compact && st.stapledFightBtnCompact], disabled && st.fightCtaDisabled]}>
       <NineSlicePlate source={isPlaque ? NB3_BATTLE_UI_ASSETS.briefingFightPlaque : NB3_BATTLE_UI_ASSETS.briefingFightStapled} slice={cfg.slice} edgeWidth={cfg.edgeWidth} style={isPlaque ? st.briefingPlaquePlate : st.stapledFightPlate} />
@@ -2049,7 +2099,7 @@ const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string;
         )}
         <Text numberOfLines={1} style={[st.fightCtaLabel, !isPlaque && compact && st.fightCtaLabelCompact, { fontSize: scaleText(!isPlaque && compact ? 14 : 18, textScale) }]}>{label}</Text>
       </View>
-    </TactileSpringPressable>
+    </TactilePressable>
   );
 };
 
@@ -2080,6 +2130,7 @@ const st = StyleSheet.create({
   abilitiesSummaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: PAPER.creamDeep, borderRadius: 9, borderWidth: 1.25, borderColor: '#D6C4A8', paddingHorizontal: 10, paddingVertical: 7, minHeight: 36 },
   abilitiesSummaryLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
   abilitiesSummaryText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', lineHeight: 16, color: PAPER.ink },
+  abilitiesCaretRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: PAPER.teal, flexShrink: 0 },
   keyStakesContent: { paddingVertical: 2, paddingHorizontal: 10, gap: 9 },
   keyStakesText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },

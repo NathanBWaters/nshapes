@@ -9,7 +9,11 @@ import { View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import Animated, { runOnJS, useSharedValue, useAnimatedStyle, withSequence, withTiming, withDelay, withSpring } from 'react-native-reanimated';
 import { Svg, Path, Polygon, Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
-import { EASE, exitMs, MS, SPRING, SQUASH, STAGGER, staggerDelay, STAYS } from '@/utils/motion';
+import {
+  EASE, exitMs, HIT, HOLD, MS, OVERLAP, PHASE, reducedFadeMs, SCALE, SHAKE,
+  SPRING, SQUASH, SQUASH_TIER, STAGGER, staggerDelay, stayDelay, staySequence,
+  stayTiming, TILT, volumeScale,
+} from '@/utils/motion';
 import { INK, STAR_FALL_MS, starLandMs, starPopDelayMs, TONE } from './ui';
 import { bs, cancelAll } from './battleShared';
 
@@ -34,16 +38,26 @@ export const ResultsCard: React.FC<{
   children: React.ReactNode;
 }> = ({ reduced, stampStars = 0, style, children }) => {
   const y = useSharedValue(reduced ? 0 : 24);
-  const thumpY = useSharedValue(0);
-  const thumpScale = useSharedValue(1);
   const o = useSharedValue(reduced ? 1 : 0);
+  // Independent per-star thump channels eliminate cumulative spring-settle drift (exact frame-lock to `starLandMs(i)`).
+  const ty0 = useSharedValue(0), ty1 = useSharedValue(0), ty2 = useSharedValue(0), ty3 = useSharedValue(0), ty4 = useSharedValue(0);
+  const ts0 = useSharedValue(1), ts1 = useSharedValue(1), ts2 = useSharedValue(1), ts3 = useSharedValue(1), ts4 = useSharedValue(1);
 
   useEffect(() => {
+    const tyVals = [ty0, ty1, ty2, ty3, ty4];
+    const tsVals = [ts0, ts1, ts2, ts3, ts4];
+    const resetThumps = () => {
+      cancelAll(...tyVals, ...tsVals);
+      tyVals.forEach(v => { v.value = 0; });
+      tsVals.forEach(v => { v.value = 1; });
+    };
     if (reduced) {
-      cancelAll(y, thumpY, thumpScale, o);
-      y.value = 0; thumpY.value = 0; thumpScale.value = 1; o.value = 1;
-      return () => cancelAll(y, thumpY, thumpScale, o);
+      cancelAll(y, o);
+      resetThumps();
+      y.value = 0; o.value = 1;
+      return () => { cancelAll(y, o); resetThumps(); };
     }
+    resetThumps();
     y.value = withTiming(0, { duration: MS.panel, easing: EASE.enterSoft });
     o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
 
@@ -51,23 +65,34 @@ export const ResultsCard: React.FC<{
     if (count > 0) {
       const amps = [3.5, 5, 6.5, 8, 9.5];
       const scales = [0.997, 0.995, 0.993, 0.99, 0.987];
-      const ySteps: number[] = [];
-      const sSteps: number[] = [];
-      let cursor = 0;
       for (let i = 0; i < count; i++) {
         const hitAt = starLandMs(i);
-        const wait = Math.max(0, hitAt - cursor);
-        ySteps.push(withDelay(wait, withTiming(amps[i], { duration: 24, easing: EASE.ui })), withDelay(24, withSpring(0, SPRING.snappy)));
-        sSteps.push(withDelay(wait, withTiming(scales[i], { duration: 24, easing: EASE.ui })), withDelay(24, withSpring(1, SPRING.snappy)));
-        cursor = hitAt + 190;
+        tyVals[i].value = withDelay(
+          hitAt,
+          withSequence(
+            withTiming(amps[i], { duration: SHAKE.firstLegMs, easing: EASE.ui }),
+            withDelay(SHAKE.firstLegMs, withSpring(0, SPRING.snappy)),
+          ),
+        );
+        tsVals[i].value = withDelay(
+          hitAt,
+          withSequence(
+            withTiming(scales[i], { duration: SHAKE.firstLegMs, easing: EASE.ui }),
+            withDelay(SHAKE.firstLegMs, withSpring(1, SPRING.snappy)),
+          ),
+        );
       }
-      thumpY.value = ySteps.length === 2 ? withSequence(ySteps[0], ySteps[1]) : withSequence(...ySteps);
-      thumpScale.value = sSteps.length === 2 ? withSequence(sSteps[0], sSteps[1]) : withSequence(...sSteps);
     }
-    return () => cancelAll(y, thumpY, thumpScale, o);
-  }, [reduced, stampStars, y, thumpY, thumpScale, o]);
+    return () => { cancelAll(y, o, ...tyVals, ...tsVals); };
+  }, [reduced, stampStars, y, o, ty0, ty1, ty2, ty3, ty4, ts0, ts1, ts2, ts3, ts4]);
 
-  const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value + thumpY.value }, { scale: thumpScale.value }] }));
+  const a = useAnimatedStyle(() => ({
+    opacity: o.value,
+    transform: [
+      { translateY: y.value + ty0.value + ty1.value + ty2.value + ty3.value + ty4.value },
+      { scale: ts0.value * ts1.value * ts2.value * ts3.value * ts4.value },
+    ],
+  }));
   return <Animated.View style={[a, style]}>{children}</Animated.View>;
 };
 
@@ -75,7 +100,7 @@ export const FadeAt: React.FC<{ at: number; reduced: boolean; children: React.Re
   const o = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
     if (reduced) { cancelAll(o); o.value = 1; return () => cancelAll(o); }
-    o.value = withDelay(at, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    o.value = stayDelay(at, stayTiming(1, { duration: MS.quick, easing: EASE.ui }));
     return () => cancelAll(o);
   }, [at, reduced, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value }));
@@ -126,8 +151,14 @@ const ClimaxFleck: React.FC<{ spec: FleckTuple; landAt: number }> = ({ spec, lan
   const op = useSharedValue(0);
 
   useEffect(() => {
-    p.value = withDelay(landAt, withTiming(1, { duration: 600, easing: EASE.enter }));
-    op.value = withDelay(landAt, withSequence(withTiming(1, { duration: 32, easing: EASE.ui }), withDelay(310, withTiming(0, { duration: 260, easing: EASE.exitSoft }))));
+    p.value = withDelay(landAt, withTiming(1, { duration: MS.hero, easing: EASE.enter }));
+    op.value = withDelay(
+      landAt,
+      withSequence(
+        withTiming(1, { duration: OVERLAP.primaryMs, easing: EASE.ui }),
+        withDelay(HOLD.payoffBreathMs, withTiming(0, { duration: exitMs(MS.panel), easing: EASE.exitSoft })),
+      ),
+    );
     return () => cancelAll(p, op);
   }, [landAt, p, op]);
 
@@ -172,37 +203,42 @@ const BigStar: React.FC<{
   const progress = useSharedValue(animate ? 0 : 1);
   const o = useSharedValue(animate ? 0 : 1);
   const socketOp = useSharedValue(filled && !animate ? 0 : 1);
-  const sx = useSharedValue(1);
   const sy = useSharedValue(1);
   const ring = useSharedValue(animate ? 0 : 1);
 
   useEffect(() => {
     if (!animate) {
-      cancelAll(o, progress, socketOp, sx, sy, ring);
-      o.value = 1; progress.value = 1; socketOp.value = filled ? 0 : 1; sx.value = 1; sy.value = 1; ring.value = 1;
-      return () => cancelAll(o, progress, socketOp, sx, sy, ring);
+      cancelAll(o, progress, socketOp, sy, ring);
+      o.value = 1; progress.value = 1; socketOp.value = filled ? 0 : 1; sy.value = 1; ring.value = 1;
+      return () => cancelAll(o, progress, socketOp, sy, ring);
     }
     const land = delay + STAR_FALL_MS;
-    o.value = withDelay(delay, withTiming(1, { duration: 64, easing: EASE.ui }));
+    o.value = withDelay(delay, withTiming(1, { duration: OVERLAP.secondaryMs, easing: EASE.ui }));
     progress.value = withDelay(delay, withTiming(1, { duration: STAR_FALL_MS, easing: EASE.impact }));
-    socketOp.value = withDelay(land, withTiming(0, { duration: 16, easing: EASE.linear }));
-    sx.value = withDelay(land, withSequence(withTiming(big ? 1.25 : SQUASH.squash.x, { duration: 16, easing: EASE.ui }), withDelay(SQUASH_HOLD_MS, withSpring(1, SPRING.playful))));
-    sy.value = withDelay(land, withSequence(withTiming(big ? 0.76 : SQUASH.squash.y, { duration: 16, easing: EASE.ui }), withDelay(SQUASH_HOLD_MS, withSpring(1, SPRING.playful))));
-    ring.value = withDelay(land, withTiming(1, { duration: MS.move + (big ? 60 : 0), easing: EASE.enter }));
-    return () => cancelAll(o, progress, socketOp, sx, sy, ring);
-  }, [animate, big, delay, filled, o, progress, socketOp, sx, sy, ring]);
+    socketOp.value = withDelay(land, withTiming(0, { duration: HIT.snapMs, easing: EASE.exitSoft }));
+    sy.value = withDelay(
+      land,
+      withSequence(
+        withTiming(big ? SQUASH_TIER.playful.squashY : SQUASH.squash.y, { duration: HIT.snapMs, easing: EASE.ui }),
+        withDelay(SQUASH_HOLD_MS, withSpring(1, SPRING.playful)),
+      ),
+    );
+    ring.value = withDelay(land, withTiming(1, { duration: big ? MS.panel : MS.move, easing: EASE.enter }));
+    return () => cancelAll(o, progress, socketOp, sy, ring);
+  }, [animate, big, delay, filled, o, progress, socketOp, sy, ring]);
 
   const starStyle = useAnimatedStyle(() => {
     const t = progress.value;
     const sc = flight.startScale + (1 - flight.startScale) * t;
+    const vol = volumeScale(sy.value, SQUASH_TIER.playful.conserve);
     return {
       opacity: o.value,
       transform: [
         { translateX: flight.fromX * (1 - t) },
         { translateY: flight.fromY * (1 - t) + Math.sin(Math.PI * t) * -22 },
         { rotate: `${flight.fromRot + (flight.restRot - flight.fromRot) * t}deg` },
-        { scaleX: sc * sx.value },
-        { scaleY: sc * sy.value },
+        { scaleX: sc * vol.scaleX },
+        { scaleY: sc * vol.scaleY },
       ],
     };
   });
@@ -330,8 +366,14 @@ export const VictorySunburst: React.FC<{ stars: number; reduced: boolean }> = ({
     haloScale.value = withDelay(last, withSequence(withTiming(stars >= 3 ? 1.22 : 1.12, { duration: MS.quick, easing: EASE.enter }), withSpring(1, SPRING.settle)));
     haloOp.value = withDelay(last, withSequence(withTiming(stars >= 3 ? 0.56 : 0.38, { duration: MS.quick, easing: EASE.enter }), withTiming(restHaloOp, { duration: MS.panel, easing: EASE.ui })));
     sheenX.value = -260; sheenOp.value = 0;
-    sheenX.value = withDelay(last + 32, withTiming(300, { duration: MS.hero, easing: EASE.enterSoft }));
-    sheenOp.value = withDelay(last + 32, withSequence(withTiming(stars >= 3 ? 0.32 : 0.22, { duration: 110, easing: EASE.ui }), withDelay(240, withTiming(0, { duration: 320, easing: EASE.exitSoft }))));
+    sheenX.value = withDelay(last + OVERLAP.primaryMs, withTiming(300, { duration: MS.hero, easing: EASE.enterSoft }));
+    sheenOp.value = withDelay(
+      last + OVERLAP.primaryMs,
+      withSequence(
+        withTiming(stars >= 3 ? 0.32 : 0.22, { duration: MS.quick, easing: EASE.ui }),
+        withDelay(MS.move, withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft })),
+      ),
+    );
     return () => cancelAll(pulse, op, haloScale, haloOp, sheenX, sheenOp);
   }, [stars, reduced, targetOp, restHaloOp, pulse, op, haloScale, haloOp, sheenX, sheenOp]);
 
@@ -367,7 +409,6 @@ export const HeroSpotlightHop: React.FC<{
   active: boolean; reduced: boolean; tapTrigger?: number; stars?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode;
 }> = ({ active, reduced, tapTrigger = 0, stars = 3, style, children }) => {
   const ty = useSharedValue(0);
-  const sx = useSharedValue(1);
   const sy = useSharedValue(1);
   const ring = useSharedValue(0);
   const didInitialHopRef = useRef(false);
@@ -375,35 +416,41 @@ export const HeroSpotlightHop: React.FC<{
 
   useEffect(() => {
     if (reduced) {
-      cancelAll(ty, sx, sy, ring);
-      ty.value = 0; sx.value = 1; sy.value = 1; ring.value = 0;
+      cancelAll(ty, sy, ring);
+      ty.value = 0; sy.value = 1; ring.value = 0;
       didInitialHopRef.current = active; prevTapRef.current = tapTrigger;
-      return () => cancelAll(ty, sx, sy, ring);
+      return () => cancelAll(ty, sy, ring);
     }
     const isTapBounce = tapTrigger > prevTapRef.current;
     prevTapRef.current = tapTrigger;
     const isClimaxLaunch = active && !didInitialHopRef.current;
     if (active) didInitialHopRef.current = true;
-    if (!isClimaxLaunch && !isTapBounce) return () => cancelAll(ty, sx, sy, ring);
+    if (!isClimaxLaunch && !isTapBounce) return () => cancelAll(ty, sy, ring);
 
-    const leapY = stars >= 3 || isTapBounce ? -7 : -5;
-    const hopSeq = (a: number, b: number, c: number, d: number, rest: number) =>
+    const leapY = stars >= 3 || isTapBounce ? -9 : -6;
+    const gatherDur = PHASE.uiGatherMs;
+    const riseDur = MS.feedback;
+    const hangDur = OVERLAP.uiContentMs;
+    const fallDur = MS.feedback;
+    const hopSeq = (crouch: number, launch: number, apex: number, land: number, rest: number) =>
       withSequence(
-        withTiming(a, { duration: 64, easing: EASE.anticipate }),
-        withTiming(b, { duration: 144, easing: EASE.enter }),
-        withTiming(c, { duration: 48, easing: EASE.drift }),
-        withTiming(d, { duration: 112, easing: EASE.impact }),
+        withTiming(crouch, { duration: gatherDur, easing: EASE.ui }),
+        withTiming(launch, { duration: riseDur, easing: EASE.enter }),
+        withTiming(apex, { duration: hangDur, easing: EASE.drift }),
+        withTiming(land, { duration: fallDur, easing: EASE.impact }),
         withSpring(rest, SPRING.playful),
       );
-    ty.value = hopSeq(5, leapY, leapY - 0.5, 3, 0);
-    sx.value = hopSeq(1.12, 0.92, 0.97, 1.08, 1);
-    sy.value = hopSeq(0.88, 1.08, 1.03, 0.92, 1);
+    ty.value = hopSeq(5, leapY, leapY - 1, 3.5, 0);
+    sy.value = hopSeq(SQUASH_TIER.playful.squashY + 0.08, SQUASH_TIER.playful.stretchY - 0.1, 1.03, 0.9, 1);
     ring.value = 0;
-    ring.value = withDelay(64, withTiming(1, { duration: MS.move + 110, easing: EASE.enter }));
-    return () => cancelAll(ty, sx, sy, ring);
-  }, [active, reduced, tapTrigger, stars, ty, sx, sy, ring]);
+    ring.value = withDelay(gatherDur, withTiming(1, { duration: MS.panel, easing: EASE.enter }));
+    return () => cancelAll(ty, sy, ring);
+  }, [active, reduced, tapTrigger, stars, ty, sy, ring]);
 
-  const bodyStyle = useAnimatedStyle(() => ({ transform: [{ translateY: ty.value }, { scaleX: sx.value }, { scaleY: sy.value }] }));
+  const bodyStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(sy.value, SQUASH_TIER.playful.conserve);
+    return { transform: [{ translateY: ty.value }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   const ringStyle = useAnimatedStyle(() => ({ opacity: ring.value <= 0 || ring.value >= 1 ? 0 : 0.92 * (1 - ring.value), transform: [{ scale: 0.94 + ring.value * 0.62 }] }));
   const sparkBurstStyle = useAnimatedStyle(() => ({ opacity: ring.value <= 0 || ring.value >= 0.9 ? 0 : 1 - ring.value / 0.9, transform: [{ scale: 0.72 + ring.value * 0.58 }] }));
 
@@ -429,17 +476,31 @@ export const HeroSpotlightHop: React.FC<{
 };
 
 export const VictorySeal: React.FC<{ label: string; accent?: 'gold' | 'teal' | 'coral'; at: number; reduced: boolean }> = ({ label, accent = 'gold', at, reduced }) => {
-  const s = useSharedValue(reduced ? 1 : 1.55);
+  const s = useSharedValue(reduced ? 1 : SCALE.slam);
+  const sy = useSharedValue(1);
   const o = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
-    if (reduced) { cancelAll(s, o); s.value = 1; o.value = 1; return () => cancelAll(s, o); }
-    o.value = withDelay(at, withTiming(1, { duration: 48, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
-    s.value = withDelay(at, withSequence(withTiming(0.92, { duration: MS.feedback, easing: EASE.impact }), withSpring(1, SPRING.playful)));
-    return () => cancelAll(s, o);
-  }, [at, reduced, s, o]);
+    if (reduced) { cancelAll(s, sy, o); s.value = 1; sy.value = 1; o.value = 1; return () => cancelAll(s, sy, o); }
+    o.value = stayDelay(at, stayTiming(1, { duration: OVERLAP.uiContentMs, easing: EASE.ui }));
+    s.value = withDelay(at, withTiming(1, { duration: MS.feedback, easing: EASE.impact }));
+    sy.value = withDelay(
+      at + MS.feedback,
+      withSequence(
+        withTiming(SQUASH_TIER.heavy.squashY + 0.06, { duration: HIT.snapMs, easing: EASE.ui }),
+        withSpring(1, SPRING.playful),
+      ),
+    );
+    return () => cancelAll(s, sy, o);
+  }, [at, reduced, s, sy, o]);
 
-  const anim = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ rotate: '-4deg' }, { scale: s.value }] }));
+  const anim = useAnimatedStyle(() => {
+    const vol = volumeScale(sy.value, SQUASH_TIER.heavy.conserve);
+    return {
+      opacity: o.value,
+      transform: [{ rotate: '-4deg' }, { scaleX: s.value * vol.scaleX }, { scaleY: s.value * vol.scaleY }],
+    };
+  });
   const bg = accent === 'teal' ? COLORS.logicTeal : accent === 'coral' ? COLORS.impactRed : COLORS.actionYellow;
   const fg = accent === 'gold' ? INK : COLORS.canvasWhite;
 
@@ -456,7 +517,7 @@ export const TickAt: React.FC<{ at: number; reduced: boolean; style?: StyleProp<
   useEffect(() => {
     if (reduced) { cancelAll(s, o); s.value = 1; o.value = 1; return () => cancelAll(s, o); }
     s.value = withDelay(at, withSpring(1, SPRING.lively));
-    o.value = withDelay(at, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    o.value = stayDelay(at, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
     return () => cancelAll(s, o);
   }, [at, reduced, s, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }] }));
@@ -477,7 +538,7 @@ export const ScoreTilePop: React.FC<{ delayMs: number; reduced: boolean; style?:
   const op = useSharedValue(reduced ? 1 : 0.35);
   useEffect(() => {
     if (reduced) { sc.value = 1; op.value = 1; return; }
-    op.value = withDelay(delayMs, withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    op.value = stayDelay(delayMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
     sc.value = withDelay(delayMs, withSpring(1, SPRING.lively));
     return () => cancelAll(sc, op);
   }, [delayMs, reduced, sc, op]);
@@ -500,16 +561,27 @@ export const TurnOver: React.FC<{ shown: boolean; delay: number; reduced: boolea
     }
     wasReducedRef.current = reduced;
     if (shown === side) return;
-    const keep = STAYS.reduceMotion;
     if (reduced) {
-      o.value = withDelay(delay, withSequence(keep, withTiming(0, { duration: MS.feedback, easing: EASE.ui, ...STAYS }, f => { if (f) runOnJS(setSide)(shown); }), withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS })), keep);
+      o.value = staySequence(
+        stayTiming(0, { duration: reducedFadeMs(MS.feedback), easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(setSide)(shown); }),
+        stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui }),
+      );
       return () => cancelAll(turn, o);
     }
-    turn.value = withDelay(delay, withSequence(withTiming(0, { duration: ROW_TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(setSide)(shown); }), withDelay(16, withSpring(1, SPRING.lively))));
+    turn.value = withDelay(
+      delay,
+      withSequence(
+        withTiming(0, { duration: ROW_TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(setSide)(shown); }),
+        withDelay(HIT.snapMs, withSpring(1, SPRING.lively)),
+      ),
+    );
     return () => cancelAll(turn, o);
   }, [shown, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => cancelAll(turn, o), [turn, o]);
-  const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scaleX: turn.value }] }));
+  const a = useAnimatedStyle(() => ({
+    opacity: o.value,
+    transform: [{ perspective: TILT.perspective }, { rotateY: `${(1 - turn.value) * 90}deg` }],
+  }));
   return <Animated.View testID={testID} style={[style, a]}>{face(side)}</Animated.View>;
 };
 

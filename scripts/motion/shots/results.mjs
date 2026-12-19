@@ -4,30 +4,6 @@ import { mapPath, openPreview } from '../shot-kit.mjs';
 const resultsPath = (c, extra = '') => `/dev/results?case=${c}${extra}`;
 const openRewards = async h => { await h.until('results-claim-rewards'); await h.advance(350); await h.tap('results-claim-rewards'); };
 
-const revealCount = page => page.evaluate(() => {
-  const m = /(\d+)\s+of\s+(\d+)/i.exec(document.querySelector('[data-testid="unlock-modal"]')?.innerText ?? '');
-  return m ? [Number(m[1]), Number(m[2])] : [1, 1];
-});
-
-const toLastReveal = async (page, h) => {
-  if (await h.present('results-claim-rewards')) await openRewards(h);
-  for (let g = 0; g < 24; g++) {
-    await h.until(async () => (await h.present('unlock-reveal')) || (await h.present('unlock-primary')) || (await h.present('rescue-confirm-btn')));
-    await h.advance(900);
-    if (await h.present('rescue-confirm-btn')) {
-      await h.tap('rescue-confirm-btn');
-      await h.until('rescue-keep-fighter');
-      await h.advance(900);
-      await h.tap('rescue-keep-fighter');
-      continue;
-    }
-    const [at, of] = await revealCount(page);
-    if (await h.present('unlock-reveal')) await h.tap('unlock-reveal');
-    else if (at >= of) return;
-    else await h.tap('unlock-primary');
-  }
-};
-
 const autoplayFinish = async (page, h, waitResults = false) => {
   await openPreview(h, '1-1');
   await h.tap('preview-play');
@@ -83,10 +59,15 @@ export default {
     trigger: (p, h) => h.tap('unlock-primary'), frames: 90,
   },
   'unlock-return': {
-    id: 'unlock-return', about: 'The last reveal closes and transitions straight onto the Adventure Map (first ★★★ on 2-5)',
+    id: 'unlock-return', about: 'Closing UnlockReveal via Claim All exits cleanly and transitions straight onto the Adventure Map (first ★★★ on 2-5)',
     path: resultsPath('first'), ready: (p, h) => h.until('results-claim-rewards'),
-    prepare: async (p, h) => { await toLastReveal(p, h); await h.advance(1200); },
-    trigger: async (p, h) => h.tap((await h.present('unlock-later')) ? 'unlock-later' : 'unlock-primary'), frames: 150,
+    prepare: async (p, h) => {
+      await openRewards(h);
+      await h.until(async () => (await h.present('unlock-claim-all')) || (await h.present('unlock-reveal')) || (await h.present('unlock-primary')));
+      await h.advance(900);
+    },
+    trigger: async (p, h) => h.tap((await h.present('unlock-claim-all')) ? 'unlock-claim-all' : (await h.present('unlock-later')) ? 'unlock-later' : 'unlock-primary'),
+    frames: 90,
   },
   'unlock-slot-expand': {
     id: 'unlock-slot-expand', about: 'World 1 Boss (1-10) 3->4 Weapon Slot UnlockReveal expansion strip beat (/dev/results?level=1-10&stars=1&save=before)',
@@ -106,8 +87,9 @@ export default {
   'results-story': {
     id: 'results-story', about: 'The 3-second Brotato cumulative weapon & passive damage story crescendo on a geared 2-4 win (/dev/results?case=geared)',
     path: resultsPath('geared'), ready: (p, h) => h.until('battle-damage-story'),
-    prepare: async (p, h) => { await h.advance(6400); await h.reveal('battle-damage-story'); await h.advance(300); },
-    trigger: async (p, h) => { if (await h.present('battle-damage-story-replay-btn')) await h.tap('battle-damage-story-replay-btn'); },
-    frames: 195,
+    prepare: async (p, h) => { await h.reveal('battle-damage-story'); await h.advance(2100); },
+    trigger: async () => {},
+    ambient: 0,
+    frames: 210,
   },
 };

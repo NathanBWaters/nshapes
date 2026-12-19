@@ -3,7 +3,7 @@
  * Boost Launchpad, Boarding UFO Saucer, Hyper-Teleporter, and Citadel Warp-Cannon.
  */
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View, type ImageSourcePropType } from 'react-native';
+import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -16,15 +16,20 @@ import Animated, {
 import { FighterAvatar } from '@/components/fighters';
 import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
 import { NB3_ENV_ASSETS } from '@/components/papercraft/nb3EnvAssets';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { ARC, EASE, SPRING, sampleJumpArcY } from '@/utils/motion';
+import {
+  ARC, BTN_PRESS, EASE, MS, OVERLAP, SHAKE, SPRING, SQUASH_TIER,
+  exitMs, geometricShakeKeyframes, sampleJumpArcY, volumeScale,
+} from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { BiomeId } from '../types';
 import { formatBattleShort } from '../battleLabels';
 import { MAP_TRANSIT_HEIGHT, MAP_TRANSIT_WIDTH } from './mapLayoutGeometry';
 import { cancelAll } from './storybookChrome';
+import { AnimatedDisclosure, TactilePressable } from './ui';
 
 export type TransitFlavor = 'spring_launch' | 'saucer_beam' | 'stargate_warp' | 'citadel_cannon';
 
@@ -74,10 +79,11 @@ export const WorldTransitStation: React.FC<{
   onPress: (transit: TransitPos) => void;
 }> = memo(function WorldTransitStation({ transit, unlocked, riding, rideKey, inWindow, still, onPress }) {
   const { spec, x, y } = transit;
+  const reducedMotion = useReducedMotion();
+  const isStill = Boolean(still || reducedMotion);
   const textScale = useTextScale();
   const [lockedToastVisible, setLockedToastVisible] = useState(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scaleX = useSharedValue(1);
   const scaleY = useSharedValue(1);
   const tilt = useSharedValue(0);
   const pulse = useSharedValue(0);
@@ -94,37 +100,68 @@ export const WorldTransitStation: React.FC<{
   }, []);
 
   useEffect(() => {
-    if (!riding || still) {
-      cancelAll(scaleX, scaleY, tilt, pulse);
-      scaleX.value = 1; scaleY.value = 1; tilt.value = 0; pulse.value = 0;
+    if (!riding || isStill) {
+      cancelAll(scaleY, tilt, pulse);
+      scaleY.value = 1; tilt.value = 0; pulse.value = 0;
       return;
     }
     if (spec.flavor === 'spring_launch' || spec.flavor === 'citadel_cannon') {
-      scaleY.value = withSequence(withTiming(0.72, { duration: 240, easing: EASE.ui }), withTiming(1.22, { duration: 140, easing: EASE.enter }), withSpring(1, SPRING.playful));
-      scaleX.value = withSequence(withTiming(1.22, { duration: 240, easing: EASE.ui }), withTiming(0.84, { duration: 140, easing: EASE.enter }), withSpring(1, SPRING.playful));
-      pulse.value = withSequence(withDelay(210, withTiming(1, { duration: 340, easing: EASE.enterSoft })), withTiming(0, { duration: 220, easing: EASE.exitSoft }));
+      scaleY.value = withSequence(
+        withTiming(SQUASH_TIER.playful.squashY, { duration: MS.screen, easing: EASE.ui }),
+        withTiming(SQUASH_TIER.playful.stretchY, { duration: MS.feedback, easing: EASE.enter }),
+        withSpring(1, SPRING.playful),
+      );
+      pulse.value = withSequence(
+        withDelay(MS.screen, withTiming(1, { duration: MS.panel, easing: EASE.enterSoft })),
+        withTiming(0, { duration: exitMs(MS.panel), easing: EASE.exitSoft }),
+      );
     } else if (spec.flavor === 'saucer_beam') {
-      scaleX.value = withSequence(withTiming(1.1, { duration: 220, easing: EASE.ui }), withTiming(0.92, { duration: 220, easing: EASE.enter }), withSpring(1, SPRING.lively));
-      scaleY.value = withSequence(withTiming(0.92, { duration: 220, easing: EASE.ui }), withTiming(1.08, { duration: 220, easing: EASE.enter }), withSpring(1, SPRING.lively));
-      pulse.value = withSequence(withTiming(1, { duration: 360, easing: EASE.enterSoft }), withDelay(320, withTiming(0, { duration: 260, easing: EASE.exitSoft })));
+      scaleY.value = withSequence(
+        withTiming(SQUASH_TIER.lively.squashY + 0.07, { duration: MS.screen, easing: EASE.ui }),
+        withTiming(SQUASH_TIER.heavy.stretchY, { duration: MS.screen, easing: EASE.enter }),
+        withSpring(1, SPRING.lively),
+      );
+      pulse.value = withSequence(
+        withTiming(1, { duration: MS.panel, easing: EASE.enterSoft }),
+        withDelay(MS.move, withTiming(0, { duration: exitMs(MS.panel), easing: EASE.exitSoft })),
+      );
     } else {
-      scaleX.value = withSequence(withTiming(1.14, { duration: 260, easing: EASE.enter }), withDelay(260, withSpring(1, SPRING.playful)));
-      scaleY.value = withSequence(withTiming(1.14, { duration: 260, easing: EASE.enter }), withDelay(260, withSpring(1, SPRING.playful)));
-      tilt.value = withSequence(withTiming(-4, { duration: 90 }), withTiming(4, { duration: 90 }), withTiming(-3, { duration: 90 }), withSpring(0, SPRING.snappy));
-      pulse.value = withSequence(withTiming(1, { duration: 280, easing: EASE.enter }), withDelay(300, withTiming(0, { duration: 260, easing: EASE.exitSoft })));
+      scaleY.value = withSequence(
+        withTiming(SQUASH_TIER.lively.stretchY, { duration: MS.move, easing: EASE.enter }),
+        withDelay(MS.move, withSpring(1, SPRING.playful)),
+      );
+      const warpLegs = geometricShakeKeyframes(4, 3, SHAKE.decay, -1);
+      tilt.value = withSequence(
+        ...warpLegs.map((v, idx) => withTiming(v, { duration: idx === 0 ? SHAKE.firstLegMs : SHAKE.legMs * 2, easing: EASE.ui })),
+      );
+      pulse.value = withSequence(
+        withTiming(1, { duration: MS.move, easing: EASE.enter }),
+        withDelay(MS.move, withTiming(0, { duration: exitMs(MS.move), easing: EASE.exitSoft })),
+      );
     }
-    return () => cancelAll(scaleX, scaleY, tilt, pulse);
-  }, [riding, rideKey, still, spec.flavor, scaleX, scaleY, tilt, pulse]);
+    return () => cancelAll(scaleY, tilt, pulse);
+  }, [riding, rideKey, isStill, spec.flavor, scaleY, tilt, pulse]);
 
-  const machineStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${tilt.value}deg` }, { scaleX: scaleX.value }, { scaleY: scaleY.value }],
-  }));
+  const machineStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(scaleY.value, SQUASH_TIER.playful.conserve);
+    return {
+      transform: [{ rotate: `${tilt.value}deg` }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
+    };
+  });
   const auraStyle = useAnimatedStyle(() => ({ opacity: pulse.value * 0.85, transform: [{ scale: 0.72 + pulse.value * 0.78 }] }));
 
   const handlePress = () => {
     if (!unlocked) {
-      if (!still) {
-        tilt.value = withSequence(withTiming(-7, { duration: 60 }), withTiming(7, { duration: 70 }), withTiming(-4, { duration: 60 }), withSpring(0, SPRING.snappy));
+      if (!isStill) {
+        const legs = geometricShakeKeyframes(7, 4, SHAKE.decay, -1);
+        tilt.value = withSequence(
+          ...legs.map((v, idx) =>
+            withTiming(v, {
+              duration: idx === 0 ? SHAKE.firstLegMs : idx === legs.length - 1 ? SHAKE.settleMs : SHAKE.legMs,
+              easing: EASE.ui,
+            })
+          )
+        );
       }
       setLockedToastVisible(true);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -143,17 +180,17 @@ export const WorldTransitStation: React.FC<{
 
   return (
     <View style={[styles.stationWrap, posStyle]} pointerEvents="box-none">
-      {!unlocked && lockedToastVisible && (
+      <AnimatedDisclosure visible={!unlocked && lockedToastVisible} travelY={6} style={styles.lockedToastHost}>
         <View testID={`map-transit-locked-toast-${spec.id}`} accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.lockedToast, PAPER_SHADOW.sm]}>
           <Text style={[styles.lockedToastText, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>
             Beat {formatBattleShort(spec.afterLevel)} to unlock
           </Text>
         </View>
-      )}
-      <TouchableOpacity
+      </AnimatedDisclosure>
+      <TactilePressable
         testID={`map-transit-${spec.id}`}
         onPress={handlePress}
-        activeOpacity={0.86}
+        translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="button"
         accessibilityLabel={`${spec.title} — ${unlocked ? spec.subtitle : `Locked. Beat ${formatBattleShort(spec.afterLevel)} to unlock`}`}
         accessibilityHint={unlocked ? `Travel to ${spec.subtitle}` : `Tap to see how to unlock ${spec.title}`}
@@ -161,7 +198,7 @@ export const WorldTransitStation: React.FC<{
         style={styles.stationBtn}
       >
         <Animated.View pointerEvents="none" style={[styles.stationAura, { backgroundColor: spec.beamColor }, auraStyle]} />
-        <Animated.View pointerEvents="none" style={[styles.stationArtWrap, riding && spec.flavor === 'saucer_beam' && !still && { opacity: 0.25 }, !unlocked && { opacity: 0.72 }, machineStyle]}>
+        <Animated.View pointerEvents="none" style={[styles.stationArtWrap, riding && spec.flavor === 'saucer_beam' && !isStill && { opacity: 0.25 }, !unlocked && { opacity: 0.72 }, machineStyle]}>
           <Image source={spec.image} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.stationImg} />
           {!unlocked && (
             <View style={styles.lockOverlay}>
@@ -174,7 +211,7 @@ export const WorldTransitStation: React.FC<{
             {unlocked ? spec.title : `LOCKED · ${spec.afterLevel}`}
           </Text>
         </View>
-      </TouchableOpacity>
+      </TactilePressable>
     </View>
   );
 });
@@ -185,18 +222,20 @@ export const ActiveTransitRider: React.FC<{
   still?: boolean;
   onArrived: () => void;
 }> = memo(function ActiveTransitRider({ transit, fighterName, still, onArrived }) {
+  const reducedMotion = useReducedMotion();
+  const isStill = Boolean(still || reducedMotion);
   const { spec, from, to, x: dockX, y: dockY } = transit;
   const onArrivedRef = useRef(onArrived);
   onArrivedRef.current = onArrived;
-  const progress = useSharedValue(still ? 1 : 0);
+  const progress = useSharedValue(isStill ? 1 : 0);
 
   useEffect(() => {
-    if (still) { onArrivedRef.current(); return; }
+    if (isStill) { onArrivedRef.current(); return; }
     progress.value = 0;
     progress.value = withTiming(1, { duration: spec.durationMs, easing: EASE.linear });
-    const t = setTimeout(() => onArrivedRef.current(), spec.durationMs + 32);
+    const t = setTimeout(() => onArrivedRef.current(), spec.durationMs + OVERLAP.primaryMs);
     return () => { clearTimeout(t); cancelAnimation(progress); };
-  }, [spec.durationMs, still, progress]);
+  }, [spec.durationMs, isStill, progress]);
 
   const fromDx = from.x - to.x;
   const fromDy = from.y - to.y;
@@ -210,18 +249,19 @@ export const ActiveTransitRider: React.FC<{
       if (t < 0.28) {
         const u = t / 0.28;
         const ease = u * u * (3 - 2 * u);
-        const stretch = 1 + u * 0.32;
+        const vol = volumeScale(1 + u * 0.32, SQUASH_TIER.playful.conserve);
         return {
           opacity: u < 0.72 ? 1 : Math.max(0, 1 - (u - 0.72) / 0.28),
-          transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease - Math.sin(u * Math.PI) * 32 }, { scaleX: Math.max(0.45, 1 / stretch) }, { scaleY: stretch }],
+          transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease - Math.sin(u * Math.PI) * 32 }, { scaleX: Math.max(0.45, vol.scaleX) }, { scaleY: vol.scaleY }],
         };
       }
       if (t < 0.8) return { opacity: 0, transform: [{ translateX: 0 }, { translateY: 0 }, { scaleX: 0.5 }, { scaleY: 0.5 }] };
       const u = (t - 0.8) / 0.2;
-      const sx = u > 0.75 ? 1 + Math.sin(((u - 0.75) / 0.25) * Math.PI) * 0.22 : 1;
+      const landSy = u > 0.75 ? 1 - Math.sin(((u - 0.75) / 0.25) * Math.PI) * 0.18 : 1;
+      const vol = volumeScale(landSy, SQUASH_TIER.playful.conserve);
       return {
         opacity: Math.min(1, u * 3),
-        transform: [{ translateX: 0 }, { translateY: sampleJumpArcY(u, 36, ARC.jumpApexT) - (1 - u) * 24 }, { scaleX: sx }, { scaleY: 1 / sx }],
+        transform: [{ translateX: 0 }, { translateY: sampleJumpArcY(u, 36, ARC.jumpApexT) - (1 - u) * 24 }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
       };
     }
 
@@ -229,9 +269,10 @@ export const ActiveTransitRider: React.FC<{
       if (t < 0.28) {
         const u = t / 0.28;
         const ease = u * u * (3 - 2 * u);
+        const vol = volumeScale(1 + u * 0.28, SQUASH_TIER.playful.conserve);
         return {
           opacity: 1,
-          transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease + sampleJumpArcY(u, 30, 0.45) }, { scaleX: 1 - u * 0.22 }, { scaleY: 1 + u * 0.28 }],
+          transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease + sampleJumpArcY(u, 30, 0.45) }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
         };
       }
       if (t < 0.76) {
@@ -244,25 +285,28 @@ export const ActiveTransitRider: React.FC<{
       }
       const u = (t - 0.76) / 0.24;
       const landSquash = Math.sin(u * Math.PI);
-      return { opacity: 1, transform: [{ translateX: 0 }, { translateY: -(1 - u) * 14 }, { scaleX: 1 + landSquash * 0.22 }, { scaleY: 1 - landSquash * 0.18 }] };
+      const vol = volumeScale(1 - landSquash * 0.18, SQUASH_TIER.playful.conserve);
+      return { opacity: 1, transform: [{ translateX: 0 }, { translateY: -(1 - u) * 14 }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
     }
 
     if (t < 0.28) {
       const u = t / 0.28;
       const ease = u * u * (3 - 2 * u);
       const shrink = spec.flavor === 'citadel_cannon' && u > 0.65 ? 1 - (u - 0.65) * 1.4 : 1;
+      const vol = volumeScale(1 - u * 0.14, SQUASH_TIER.playful.conserve);
       return {
         opacity: 1,
-        transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease + sampleJumpArcY(u, 28, 0.45) }, { scaleX: shrink * (1 + u * 0.14) }, { scaleY: shrink * (1 - u * 0.14) }],
+        transform: [{ translateX: fromDx + (dockDx - fromDx) * ease }, { translateY: fromDy + (dockDy - fromDy) * ease + sampleJumpArcY(u, 28, 0.45) }, { scaleX: shrink * vol.scaleX }, { scaleY: shrink * vol.scaleY }],
       };
     }
     const u = (t - 0.28) / 0.72;
     const ease = 1 - Math.pow(1 - u, 3);
     const sideBow = Math.sin(u * Math.PI) * (spec.flavor === 'citadel_cannon' ? 54 : -48);
     const stretch = u < 0.8 ? 1 + Math.sin(u * Math.PI) * 0.22 : 1 - Math.sin(((u - 0.8) / 0.2) * Math.PI) * 0.18;
+    const vol = volumeScale(stretch, SQUASH_TIER.playful.conserve);
     return {
       opacity: 1,
-      transform: [{ translateX: dockDx * (1 - ease) + sideBow }, { translateY: dockDy * (1 - ease) + sampleJumpArcY(u, 52, 0.42) }, { scaleX: 1 / Math.sqrt(Math.max(0.6, stretch)) }, { scaleY: stretch }],
+      transform: [{ translateX: dockDx * (1 - ease) + sideBow }, { translateY: dockDy * (1 - ease) + sampleJumpArcY(u, 52, 0.42) }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
     };
   });
 
@@ -305,7 +349,7 @@ export const ActiveTransitRider: React.FC<{
     return { opacity: Math.max(0, (1 - eased) * 0.92), transform: [{ scale: 0.3 + eased * 2.1 }] };
   });
 
-  if (still) return null;
+  if (isStill) return null;
   const isSaucer = spec.flavor === 'saucer_beam';
 
   return (
@@ -342,7 +386,8 @@ const styles = StyleSheet.create({
   stationBadgeLocked: { backgroundColor: PAPER.creamMuted },
   stationBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: PAPER.ink },
   stationBadgeTextLocked: { color: PAPER.inkSoft },
-  lockedToast: { position: 'absolute', top: -30, zIndex: 14, backgroundColor: PAPER.walnut, borderRadius: 9, borderWidth: 1.5, borderColor: PAPER.gold, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 210 },
+  lockedToastHost: { position: 'absolute', top: -30, zIndex: 14 },
+  lockedToast: { backgroundColor: PAPER.walnut, borderRadius: 9, borderWidth: 1.5, borderColor: PAPER.gold, paddingHorizontal: 10, paddingVertical: 4, maxWidth: 210 },
   lockedToastText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.cream, textAlign: 'center' },
   warpBeam: { position: 'absolute', width: 56, borderRadius: 28, borderWidth: 2, zIndex: 9 },
   arrivalRing: { position: 'absolute', width: 84, height: 84, borderRadius: 42, borderWidth: 5, backgroundColor: 'rgba(255, 250, 224, 0.24)', zIndex: 10 },

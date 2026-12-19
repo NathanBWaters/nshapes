@@ -3,7 +3,7 @@
  * Starfall Summit (`SpireRewardScreen`, `SpireEndScreen`).
  */
 import React, { useContext, useMemo, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Svg, Circle, Path, G } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
@@ -23,9 +23,9 @@ import type { WardrobeLoadout } from '@/rig/types';
 import type { CharacterName } from '@/types';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { MS } from '@/utils/motion';
+import { BTN_PRESS, MS, STAGGER, reducedStaggerDelay } from '@/utils/motion';
 import { HeroSpotlightHop, ResultsCard, ScoreTilePop, TickAt, VictorySeal, VictorySunburst } from './ResultsMotion';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 import { bs } from './battleShared';
 
 export const CELEBRATORY_EMOTE_IDS: ReadonlySet<string> = new Set([
@@ -345,7 +345,7 @@ export interface ResultsScoreTile {
 export const BattleResultsScoreStrip: React.FC<{ tiles: readonly ResultsScoreTile[]; delayStartMs?: number; reduced: boolean; testID?: string }> = ({ tiles, delayStartMs = 0, reduced, testID }) => (
   <View style={st.heroScoreRow} testID={testID}>
     {tiles.map((tile, i) => (
-      <ScoreTilePop key={tile.key} delayMs={delayStartMs + i * 56} reduced={reduced} style={[st.heroScoreTile, tile.hot && st.heroScoreTileHot]}>
+      <ScoreTilePop key={tile.key} delayMs={delayStartMs + reducedStaggerDelay(i, tiles.length, STAGGER.item, reduced)} reduced={reduced} style={[st.heroScoreTile, tile.hot && st.heroScoreTileHot]}>
         <View testID={tile.testID} style={{ alignItems: 'center' }}>
           <View style={st.heroScoreLblRow}>
             {tile.craftIcon ? <CraftIcon name={tile.craftIcon} size={12} /> : null}
@@ -373,10 +373,10 @@ export const BattleResultsSocialBar: React.FC<{
     <>
       <View style={st.heroSocialRow}>
         {pills.map(p => (
-          <TouchableOpacity key={p.key} testID={p.testID} onPress={p.onPress} disabled={p.disabled} style={st.heroActionPill} activeOpacity={0.85} accessibilityRole="button">
+          <TactilePressable key={p.key} testID={p.testID} onPress={p.onPress} disabled={p.disabled} translateY={BTN_PRESS.smallTranslateY} style={st.heroActionPill} accessibilityRole="button">
             {p.icon}
             <Text style={st.heroActionTextLight}>{p.label}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         ))}
       </View>
       {shareNote ? <Text style={st.shareNote} testID={testIDs?.shareNote}>{shareNote}</Text> : null}
@@ -469,7 +469,7 @@ export const BattleStatTile: React.FC<{
     </>
   );
   return onPress ? (
-    <TouchableOpacity style={[st.stat, hot && st.statHot]} testID={testID} onPress={onPress} activeOpacity={0.75} accessibilityRole="button">{inner}</TouchableOpacity>
+    <TactilePressable style={[st.stat, hot && st.statHot]} testID={testID} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button">{inner}</TactilePressable>
   ) : (
     <View style={[st.stat, hot && st.statHot]} testID={testID}>{inner}</View>
   );

@@ -2,10 +2,11 @@
  * Dev-only collapsible in-fight live tuning drawer (`FightDebugDrawer`).
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import {
   applyDevOverridesJson, buildDevOverridesDiff, countActiveDevOverrides, getDevOverrides,
@@ -14,7 +15,7 @@ import {
 } from '../engine/devOverrides';
 import type { RunState } from '../types';
 import { ROW, ROW_BETWEEN, useClipboardFlash } from './armoryHudShared';
-import { INK } from './ui';
+import { AnimatedDisclosure, INK, TactilePressable } from './ui';
 
 export interface FightDebugActions {
   onSetFoeHp?: (hp: number) => void;
@@ -102,18 +103,18 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
 
   return (
     <View style={st.anchor} pointerEvents="box-none" testID={testID}>
-      <TouchableOpacity testID="debug-drawer-toggle" onPress={() => setOpen(v => !v)} style={[st.pill, open && st.pillOpen]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={open ? 'Close dev tuning drawer' : 'Open dev tuning drawer'}>
+      <TactilePressable testID="debug-drawer-toggle" onPress={() => setOpen(v => !v)} translateY={BTN_PRESS.smallTranslateY} style={[st.pill, open && st.pillOpen]} accessibilityRole="button" accessibilityLabel={open ? 'Close dev tuning drawer' : 'Open dev tuning drawer'}>
         <Icon name="lorc/gear-hammer" size={14} color={open ? INK : COLORS.actionYellow} noShadow />
         <Text style={[st.pillText, open && st.pillTextOpen]}>DEV{activeCount > 0 ? ` · ${activeCount}` : ''}</Text>
-      </TouchableOpacity>
+      </TactilePressable>
 
-      {open && (
+      <AnimatedDisclosure visible={open} travelY={8}>
         <View style={st.drawer} testID="debug-drawer-panel">
           <View style={st.drawerHead}>
             <Text style={st.drawerTitle} numberOfLines={1}>LIVE FIGHT DEBUGGER</Text>
-            <TouchableOpacity onPress={() => setOpen(false)} style={st.closeBtn} accessibilityLabel="Close debugger">
+            <TactilePressable onPress={() => setOpen(false)} translateY={BTN_PRESS.smallTranslateY} style={st.closeBtn} accessibilityLabel="Close debugger">
               <Text style={st.closeText}>✕</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
 
           <ScrollView style={st.scroll} contentContainerStyle={st.body}>
@@ -185,7 +186,7 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
             </View>
           </ScrollView>
         </View>
-      )}
+      </AnimatedDisclosure>
     </View>
   );
 };
@@ -193,9 +194,9 @@ const FightDebugDrawer: React.FC<FightDebugDrawerProps> = ({
 const Chip: React.FC<{ label: string; active?: boolean; primary?: boolean; onPress: () => void; testID?: string }> = ({
   label, active, primary, onPress, testID,
 }) => (
-  <TouchableOpacity testID={testID} onPress={onPress} activeOpacity={0.8} style={[st.chip, active && st.chipActive, primary && st.chipPrimary]}>
+  <TactilePressable testID={testID} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} style={[st.chip, active && st.chipActive, primary && st.chipPrimary]}>
     <Text style={[st.chipText, (active || primary) && st.chipTextDark]}>{label}</Text>
-  </TouchableOpacity>
+  </TactilePressable>
 );
 
 const st = StyleSheet.create({

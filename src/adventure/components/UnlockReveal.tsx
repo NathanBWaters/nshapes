@@ -3,14 +3,18 @@
  * per-weapon evolutions, boss belt slots, swap lenses, batched weapon level-ups, and cosmetics.
  */
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
-  Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue,
   withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
-import { EASE, MS, SCALE, SPRING, STAGGER, exitMs } from '@/utils/motion';
+import { SCREEN_INSTANT } from '@/components/ScreenTransition';
+import {
+  BTN_PRESS, EASE, HIT, HOLD, MS, OVERLAP, SCALE, SPRING, STAGGER, TILT,
+  exitMs, reducedFadeMs, stayDelay, staySequence, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
@@ -60,7 +64,8 @@ import WeaponDemoClip from './WeaponDemoClip';
 import { WeaponUpgradeCelebration } from './WeaponUpgradeDelta';
 import { describeUnlock } from './rewards';
 import { NO_INSETS, Rise, TheaterBackdrop, cancelAll, insetStitchStyle } from './storybookChrome';
-import { INK } from './ui';
+import { RotatingCaret } from './armoryHudShared';
+import { AnimatedDisclosure, INK, TactilePressable } from './ui';
 
 export const FIRST_WEAPON_BELT_COACH_KEY = 'unlock:first_weapon_belt_forever';
 
@@ -119,15 +124,14 @@ const UnlockRevealKeyHandler: React.FC<{ enabled: boolean; onConfirm: () => void
 
 const WINDUP_MS = MS.feedback;
 const TURN_MS = MS.feedback;
-const EDGE_HOLD_MS = 32;
-const SWAP_MS = WINDUP_MS + TURN_MS + 16;
-const LAND_MS = WINDUP_MS + TURN_MS + EDGE_HOLD_MS + 144;
-const detailAt = (k: number, quick = false) => LAND_MS + (quick ? 60 : 100) + k * (quick ? STAGGER.card : STAGGER.item);
+const EDGE_HOLD_MS = OVERLAP.primaryMs;
+const SWAP_MS = WINDUP_MS + TURN_MS + HIT.snapMs;
+const LAND_MS = WINDUP_MS + TURN_MS + EDGE_HOLD_MS + HOLD.postPayoffMs;
+const detailAt = (k: number, quick = false) => LAND_MS + (quick ? STAGGER.item : OVERLAP.tertiaryMs) + k * (quick ? STAGGER.card : STAGGER.item);
 const ACT_MS = detailAt(3) + MS.move;
 const LEAVE_MS = exitMs(MS.quick);
-const OPEN_TEXT_MS = MS.quick - 40;
-const OPEN_HERO_MS = OPEN_TEXT_MS + 80;
-const KEEP = ReduceMotion.Never;
+const OPEN_TEXT_MS = HOLD.postPayoffMs;
+const OPEN_HERO_MS = OPEN_TEXT_MS + HOLD.starFadeMs;
 
 const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => {
   const appActive = useAppActive();
@@ -135,7 +139,7 @@ const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => 
   useEffect(() => {
     if (!appActive || still) { cancelAnimation(rot); return; }
     rot.value = 0;
-    rot.value = withRepeat(withTiming(360, { duration: 26000, easing: Easing.linear }), 1);
+    rot.value = withRepeat(withTiming(360, { duration: 26000, easing: EASE.linear }), 1);
     return () => cancelAnimation(rot);
   }, [appActive, still, rot]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }));
@@ -152,17 +156,26 @@ const SlotExpansionStrip: React.FC<{ slotNumber: 4 | 5; save: AdventureSave; red
   slotNumber, save, reduced,
 }) => {
   const textScale = useTextScale();
-  const newSlotScale = useSharedValue(reduced ? 1 : 0.45);
+  const newSlotScaleY = useSharedValue(reduced ? 1 : 0.45);
+  const newSlotOp = useSharedValue(reduced ? 0 : 1);
   useEffect(() => {
-    if (reduced) { newSlotScale.value = 1; return; }
-    newSlotScale.value = withDelay(
+    if (reduced) {
+      newSlotScaleY.value = 1;
+      newSlotOp.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+      return () => cancelAll(newSlotScaleY, newSlotOp);
+    }
+    newSlotOp.value = 1;
+    newSlotScaleY.value = withDelay(
       MS.feedback,
-      withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.pop }), withSpring(1, SPRING.lively))
+      withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.lively))
     );
-    return () => cancelAnimation(newSlotScale);
-  }, [slotNumber, reduced, newSlotScale]);
+    return () => cancelAll(newSlotScaleY, newSlotOp);
+  }, [slotNumber, reduced, newSlotScaleY, newSlotOp]);
 
-  const newSlotStyle = useAnimatedStyle(() => ({ transform: [{ scale: newSlotScale.value }] }));
+  const newSlotStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(newSlotScaleY.value, 0.75, 0.45, 1.3);
+    return { opacity: newSlotOp.value, transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   const charms = equippedCharms(save);
   const builds = weaponBuilds(save);
   return (
@@ -193,25 +206,32 @@ const LensSlotExpansionStrip: React.FC<{
   save: AdventureSave;
   reduced: boolean;
 }> = ({ slotNumber, save, reduced }) => {
-  const newSlotScale = useSharedValue(reduced ? 1 : 0.45);
+  const newSlotScaleY = useSharedValue(reduced ? 1 : 0.45);
+  const newSlotOp = useSharedValue(reduced ? 0 : 1);
   useEffect(() => {
     if (reduced) {
-      newSlotScale.value = 1;
-      return;
+      newSlotScaleY.value = 1;
+      newSlotOp.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+      return () => cancelAll(newSlotScaleY, newSlotOp);
     }
-    newSlotScale.value = withDelay(
+    newSlotOp.value = 1;
+    newSlotScaleY.value = withDelay(
       MS.feedback,
       withSequence(
-        withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.pop }),
+        withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.enter }),
         withSpring(1, SPRING.lively)
       )
     );
-    return () => cancelAnimation(newSlotScale);
-  }, [slotNumber, reduced, newSlotScale]);
+    return () => cancelAll(newSlotScaleY, newSlotOp);
+  }, [slotNumber, reduced, newSlotScaleY, newSlotOp]);
 
-  const newSlotStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: newSlotScale.value }],
-  }));
+  const newSlotStyle = useAnimatedStyle(() => {
+    const vol = volumeScale(newSlotScaleY.value, 0.75, 0.45, 1.3);
+    return {
+      opacity: newSlotOp.value,
+      transform: [{ scaleX: vol.scaleX }, { scaleY: vol.scaleY }],
+    };
+  });
 
   const equippedLensIds = Object.keys(save.equippedSwapLenses ?? {});
 
@@ -324,7 +344,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     sink.value = 0; closing.value = 0; press.value = 1; turn.value = 1; face.value = 1; leave.value = 1;
     revealing.current = false; soundPlayed.current = false; doneFired.current = false; advancedTo.current = null;
     backdrop.value = 0;
-    backdrop.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP });
+    backdrop.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.panel) : MS.panel, easing: EASE.ui });
     opened.value = reduced ? 1 : 0;
     if (!reduced) opened.value = withDelay(OPEN_HERO_MS, withSpring(1, SPRING.lively));
   }, [unlocks]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -379,7 +399,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     transform: [{ translateY: sink.value * 48 }, { scale: 0.7 + 0.3 * opened.value }],
   }));
   const leaveStyle = useAnimatedStyle(() => ({ opacity: leave.value }));
-  const heroStyle = useAnimatedStyle(() => ({ opacity: face.value, transform: [{ scale: press.value }, { scaleX: turn.value }] }));
+  const topActionsStyle = useAnimatedStyle(() => ({ opacity: backdrop.value * leave.value }));
+  const heroStyle = useAnimatedStyle(() => ({
+    opacity: face.value,
+    transform: [{ perspective: TILT.perspective }, { scale: press.value }, { rotateY: `${(1 - turn.value) * 90}deg` }],
+  }));
   const ringStyle = useAnimatedStyle(() => ({
     opacity: ring.value <= 0 || ring.value >= 1 ? 0 : 0.85 * (1 - ring.value),
     transform: [{ scale: 0.95 + ring.value * 0.75 }],
@@ -413,7 +437,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const mapAndCampOpen = isMapAndCampUnlocked(save);
   const resolvedFinalLabel = finalExitLabel ?? (mapAndCampOpen ? 'Go to Map' : 'Continue');
   const isFirstBattleReveal = unlocks.some(item => item.kind === 'weapon' && item.firstWeapon);
-  const showClaimAll = steps.length > 1 && !exiting && !isFirstBattleReveal;
+  const showClaimAll = steps.length > 1 && !isFirstBattleReveal;
   const openFeature = feature?.open && isFinalStep && (onOpenFeature || (feature.id === 'swaps' && onOpenArmory)) ? feature.open : null;
   const featureCtaLabel = feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
   const mysteryTease = u?.kind === 'weapon' && !mapAndCampOpen ? 'A new weapon for your belt!' : display?.tease;
@@ -445,13 +469,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     }
     revealing.current = true; soundPlayed.current = false;
     if (reduced) {
-      face.value = withSequence(
-        KEEP,
-        withTiming(0, { duration: MS.feedback, easing: EASE.ui, reduceMotion: KEEP }, f => { if (f) runOnJS(onSwapVisible)(); }),
-        withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP })
+      const fadeOutDur = reducedFadeMs(MS.feedback);
+      const fadeInDur = reducedFadeMs(MS.quick);
+      face.value = staySequence(
+        stayTiming(0, { duration: fadeOutDur, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(onSwapVisible)(); }),
+        stayTiming(1, { duration: fadeInDur, easing: EASE.ui })
       );
-      later(MS.feedback + 16, () => { onSwapVisible(); playUnlockSound(); });
-      later(MS.feedback + MS.quick, () => setActing(true));
+      later(fadeOutDur + HIT.snapMs, () => { onSwapVisible(); playUnlockSound(); });
+      later(fadeOutDur + fadeInDur, () => setActing(true));
       return;
     }
     press.value = withSequence(withTiming(SCALE.windup, { duration: WINDUP_MS, easing: EASE.ui }), withDelay(TURN_MS + EDGE_HOLD_MS, withSpring(1, SPRING.lively)));
@@ -470,25 +495,57 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (doneFired.current) return;
     doneFired.current = true; clearTimers(); onDone(info);
   };
+  const exitThen = (cb: () => void, fastNav = false) => {
+    clearTimers();
+    cancelAll(press, turn, face, leave, sink, backdrop);
+    revealing.current = true;
+    setExiting(true);
+    closing.value = 1;
+    if (SCREEN_INSTANT) {
+      cb();
+      return;
+    }
+    let fired = false;
+    const once = () => { if (fired) return; fired = true; cb(); };
+    const outDur = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
+    if (fastNav) {
+      leave.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(once)(); });
+      timers.current.push(setTimeout(once, outDur + OVERLAP.uiContentMs));
+      return;
+    }
+    leave.value = stayTiming(0, { duration: outDur, easing: EASE.exitSoft });
+    const totalOut = reduced ? reducedFadeMs(REVEAL_EXIT_MS) : REVEAL_EXIT_MS;
+    if (!reduced) {
+      press.value = withTiming(0.6, { duration: totalOut, easing: EASE.exitSoft });
+      sink.value = withTiming(1, { duration: totalOut, easing: EASE.exitSoft });
+    }
+    const backdropOut = Math.max(OVERLAP.secondaryMs, totalOut - outDur);
+    backdrop.value = stayDelay(outDur, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(once)(); }));
+    timers.current.push(setTimeout(once, totalOut + HOLD.starFadeMs));
+  };
   const finishAndNavigate = (action: () => void) => {
     if (doneFired.current || exiting) return;
-    setExiting(true); finishDone({ navigated: true }); action();
+    exitThen(() => { finishDone({ navigated: true }); action(); }, true);
   };
   const goNext = (next: number) => {
     if (advancedTo.current === next) return;
     advancedTo.current = next; clearTimers();
     setRevealed(false); setActing(false); setI(next);
     leave.value = 1;
-    if (!reduced) turn.value = withDelay(EDGE_HOLD_MS / 2, withSpring(1, SPRING.lively));
-    face.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP });
+    if (!reduced) turn.value = withDelay(HIT.snapMs, withSpring(1, SPRING.lively));
+    face.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
     revealing.current = false; soundPlayed.current = false;
   };
   const claimAll = () => {
-    if (exiting) return;
-    clearTimers(); cancelAll(press, turn, face, leave, backdrop);
-    revealing.current = true; setExiting(true); sfx('unlock');
-    if (onClaimAll) { if (!doneFired.current) { doneFired.current = true; onClaimAll(); } return; }
-    finishDone();
+    if (exiting || doneFired.current) return;
+    sfx('unlock');
+    exitThen(() => {
+      if (onClaimAll) {
+        if (!doneFired.current) { doneFired.current = true; clearTimers(); onClaimAll(); }
+        return;
+      }
+      finishDone();
+    }, navigatesOnDone);
   };
 
   // Preserves orientationGuardrails.test.ts contract: advance() with runOnJS + setTimeout fallback
@@ -499,28 +556,33 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (i + 1 >= steps.length) {
       setExiting(true); closing.value = 1;
       if (navigatesOnDone) {
-        leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => { if (f) runOnJS(finishDone)(); });
-        timers.current.push(setTimeout(() => finishDone(), LEAVE_MS + 40));
+        const navOut = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
+        leave.value = stayTiming(0, { duration: navOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(finishDone)(); });
+        timers.current.push(setTimeout(() => finishDone(), navOut + OVERLAP.uiContentMs));
         return;
       }
-      leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP });
+      const outLead = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
+      const totalOut = reduced ? reducedFadeMs(REVEAL_EXIT_MS) : REVEAL_EXIT_MS;
+      leave.value = stayTiming(0, { duration: outLead, easing: EASE.exitSoft });
       if (!reduced) {
-        press.value = withTiming(0.6, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
-        sink.value = withTiming(1, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
+        press.value = withTiming(0.6, { duration: totalOut, easing: EASE.exitSoft });
+        sink.value = withTiming(1, { duration: totalOut, easing: EASE.exitSoft });
       }
-      backdrop.value = withDelay(LEAVE_MS, withTiming(0, { duration: REVEAL_EXIT_MS - LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => { if (f) runOnJS(finishDone)(); }), KEEP);
-      timers.current.push(setTimeout(() => finishDone(), REVEAL_EXIT_MS + 80));
+      const backdropOut = Math.max(OVERLAP.secondaryMs, totalOut - outLead);
+      backdrop.value = stayDelay(outLead, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(finishDone)(); }));
+      timers.current.push(setTimeout(() => finishDone(), totalOut + HOLD.starFadeMs));
       return;
     }
     const next = i + 1;
-    leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP });
+    const stepOut = reduced ? reducedFadeMs(LEAVE_MS) : LEAVE_MS;
+    leave.value = stayTiming(0, { duration: stepOut, easing: EASE.exitSoft });
     if (reduced) {
-      face.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.ui, reduceMotion: KEEP }, f => { if (f) runOnJS(goNext)(next); });
-      timers.current.push(setTimeout(() => goNext(next), LEAVE_MS + 80));
+      face.value = stayTiming(0, { duration: stepOut, easing: EASE.exitSoft }, f => { 'worklet'; if (f) runOnJS(goNext)(next); });
+      timers.current.push(setTimeout(() => goNext(next), stepOut + HOLD.starFadeMs));
       return;
     }
     turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(goNext)(next); });
-    timers.current.push(setTimeout(() => goNext(next), TURN_MS + 80));
+    timers.current.push(setTimeout(() => goNext(next), TURN_MS + HOLD.starFadeMs));
   };
 
   const belt = equippedCharms(save);
@@ -613,13 +675,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           <TheaterBackdrop curtainIntensity={isShortLandscape ? 'compact' : 'full'} showStars />
         </Animated.View>
         {showClaimAll && (
-          <View style={[st.topActions, { top: Math.max(insets.top, 8) + 18, right: Math.max(insets.right, 14) }]}>
-            <TouchableOpacity testID="unlock-claim-all" onPress={claimAll} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[st.claimAllBtn, PAPER_SHADOW.sm]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}>
+          <Animated.View pointerEvents={exiting ? 'none' : 'box-none'} style={[st.topActions, topActionsStyle, { top: Math.max(insets.top, 8) + 18, right: Math.max(insets.right, 14) }]}>
+            <TactilePressable testID="unlock-claim-all" onPress={claimAll} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} translateY={BTN_PRESS.smallTranslateY} style={[st.claimAllBtn, PAPER_SHADOW.sm]} accessibilityRole="button" accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}>
               <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={10} />
               <View pointerEvents="none" style={st.claimAllStitch} />
               <Text style={[st.claimAllText, { fontSize: scaleText(12.5, textScale) }]}>Claim All ({steps.length - i})</Text>
-            </TouchableOpacity>
-          </View>
+            </TactilePressable>
+          </Animated.View>
         )}
 
         <ScrollView
@@ -671,14 +733,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         testID={`unlock-levelup-card-${item.weaponId}`}
                       />
                       {!onBelt && !charmsFull && (
-                        <TouchableOpacity
+                        <TactilePressable
                           testID={`unlock-levelup-equip-${item.weaponId}`}
                           onPress={() => { sfx('confirm'); band.audition(item.weaponId); onEquipCharm(item.weaponId); }}
-                          style={st.batchEquipBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Equip ${upgraded.name} on belt`}
+                          translateY={BTN_PRESS.smallTranslateY}
+                          style={st.batchEquipBtn} accessibilityRole="button" accessibilityLabel={`Equip ${upgraded.name} on belt`}
                         >
                           <CraftIcon name="briefcase" size={15} />
                           <Text style={[st.batchEquipBtnText, { fontSize: scaleText(12.5, textScale) }]}>{`Equip ${upgraded.name} on Belt`}</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       )}
                     </Rise>
                   );
@@ -692,7 +755,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           ) : (
             <>
               <Animated.View style={[st.heroStageWrap, openStyle]}>
-                <View style={[st.pedestalStageSlot, { paddingTop: revealed && w ? (isShortLandscape ? 60 : isCompactPortrait ? 90 : 104) : (isShortLandscape ? 72 : isCompactPortrait ? 124 : 162) }]}>
+                <View style={[st.pedestalStageSlot, { paddingTop: w ? (isShortLandscape ? 60 : isCompactPortrait ? 90 : 104) : (isShortLandscape ? 72 : isCompactPortrait ? 112 : 132) }]}>
                   {!revealed && <Rays color={accent} still={reduced} />}
                   <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
                   <TheaterPedestal width={isShortLandscape ? 168 : isCompactPortrait ? 214 : 256}>
@@ -736,9 +799,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               </Animated.View>
 
               {!revealed ? (
-                <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
-                  <Text style={[st.tease, { fontSize: scaleText(15.5, textScale) }]}>{mysteryTease}</Text>
-                </Rise>
+                <Animated.View style={leaveStyle}>
+                  <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
+                    <Text style={[st.tease, { fontSize: scaleText(15.5, textScale) }]}>{mysteryTease}</Text>
+                  </Rise>
+                </Animated.View>
               ) : (
                 <Animated.View key={`detail-${i}`} style={[st.detailHost, { gap: isCompactPortrait ? 8 : 10 }, leaveStyle]}>
                   <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={st.nameRibbonWrap}>
@@ -868,20 +933,21 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           <WeaponDemoClip weaponId={w.id} compact hideCaption />
                           {weaponStats.length > 0 && (
                             <View style={st.detailsToggleRow}>
-                              <TouchableOpacity
+                              <TactilePressable
                                 testID="unlock-weapon-details-toggle"
                                 onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
-                                activeOpacity={0.78}
+                                translateY={BTN_PRESS.smallTranslateY}
                                 accessibilityRole="button"
                                 accessibilityState={{ expanded: detailsOpen }}
                                 accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} stats for ${w.name}`}
                                 style={st.detailsBtn}
                               >
-                                <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide stats ▴' : 'Stats ▾'}</Text>
-                              </TouchableOpacity>
+                                <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide stats' : 'Stats'}</Text>
+                                <RotatingCaret open={detailsOpen} color={PAPER.teal} size={scaleText(11.5, textScale)} />
+                              </TactilePressable>
                             </View>
                           )}
-                          {detailsOpen && weaponStats.length > 0 && (
+                          <AnimatedDisclosure visible={detailsOpen && weaponStats.length > 0} travelY={6}>
                             <View style={st.statsPillGrid} testID="unlock-weapon-details">
                               {weaponStats.map(line => (
                                 <View key={line.key} style={st.statPill} accessibilityLabel={`${bracketParam(line.label)} ${formatStat(line.unit, line.value)}`}>
@@ -890,7 +956,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                                 </View>
                               ))}
                             </View>
-                          )}
+                          </AnimatedDisclosure>
                           {u.kind === 'weapon' && u.firstWeapon && u.level === undefined && showFirstWeaponBeltNote && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
                               <Text style={[st.rowTitle, { fontSize: scaleText(13.5, textScale) }]}>Stays on your belt forever!</Text>
@@ -913,10 +979,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                                   const ew = getArmoryWeapon(equippedId, builds);
                                   if (!ew) return null;
                                   return (
-                                    <TouchableOpacity key={equippedId} testID={`unlock-swap-${equippedId}`} onPress={() => { band.audition(w.id); onSwapCharm(equippedId, w.id); }} style={st.swapBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Swap ${ew.name} out for ${w.name}`}>
+                                    <TactilePressable key={equippedId} testID={`unlock-swap-${equippedId}`} onPress={() => { band.audition(w.id); onSwapCharm(equippedId, w.id); }} style={st.swapBtn} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel={`Swap ${ew.name} out for ${w.name}`}>
                                       <WeaponArtIcon weaponId={ew.id} fallbackIcon={ew.icon} size={26} />
                                       <Text style={[st.swapBtnText, { fontSize: scaleText(13, textScale) }]}>Swap {ew.name}</Text>
-                                    </TouchableOpacity>
+                                    </TactilePressable>
                                   );
                                 })}
                               </View>
@@ -940,23 +1006,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           <Text style={[st.rowBody, st.tealStrong, { fontSize: scaleText(13.5, textScale) }]}>Trigger: {evolutionConditionText(evo, colorblind)}</Text>
                           <Text style={[st.rowBody, { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.4) }]}>{evo.summary}</Text>
                           <View style={st.detailsToggleRow}>
-                            <TouchableOpacity
+                            <TactilePressable
                               testID="unlock-evo-details-toggle"
                               onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
-                              activeOpacity={0.78}
+                              translateY={BTN_PRESS.smallTranslateY}
                               accessibilityRole="button"
                               accessibilityState={{ expanded: detailsOpen }}
                               accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} exact details for ${evo.name}`}
                               style={st.detailsBtn}
                             >
-                              <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-                            </TouchableOpacity>
+                              <Text style={[st.detailsBtnText, { fontSize: scaleText(11.5, textScale) }]}>{detailsOpen ? 'Hide details' : 'Details'}</Text>
+                              <RotatingCaret open={detailsOpen} color={PAPER.teal} size={scaleText(11.5, textScale)} />
+                            </TactilePressable>
                           </View>
-                          {detailsOpen && (
+                          <AnimatedDisclosure visible={detailsOpen} travelY={6}>
                             <View style={st.detailsBox} testID="unlock-evo-details">
                               <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={[st.rowBody, { fontSize: scaleText(12.5, textScale), lineHeight: Math.round(scaleText(12.5, textScale) * 1.4) }]} />
                             </View>
-                          )}
+                          </AnimatedDisclosure>
                           {!evoWeaponOwned && evoWeapon && <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>Ready as soon as you unlock {evoWeapon.name} in your Armory!</Text>}
                           {u?.kind === 'evolution' && u.firstEvolution && evoMechanic && (
                             <View style={st.charmBox}>
@@ -1013,7 +1080,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
           )}
         </ScrollView>
 
-        <View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }]}>
+        <Animated.View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }, leaveStyle]}>
           {!revealed && !isBatchedStep ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
               <StitchedButton testID="unlock-reveal" onPress={reveal} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth accessibilityLabel="Reveal">
@@ -1021,7 +1088,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               </StitchedButton>
             </Rise>
           ) : (
-            <Animated.View style={[st.footerInner, leaveStyle]}>
+            <View style={st.footerInner}>
               <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
                 {footerAction.note && <Text style={[st.note, { fontSize: scaleText(12.5, textScale) }]}>{footerAction.note}</Text>}
                 <View style={st.footerCtaWrap}>
@@ -1032,14 +1099,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   {footerAction.sparkles && <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}><CraftIcon name="sparkles" size={16} /></View>}
                 </View>
                 {footerAction.secondary && (
-                  <TouchableOpacity testID={footerAction.secondary.testID} onPress={advance} style={st.secondary}>
+                  <TactilePressable testID={footerAction.secondary.testID} onPress={advance} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" style={st.secondary}>
                     <Text style={[st.secondaryText, { fontSize: scaleText(13, textScale) }]}>{footerAction.secondary.label}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
               </Rise>
-            </Animated.View>
+            </View>
           )}
-        </View>
+        </Animated.View>
       </View>
     </MotionModal>
   );
@@ -1055,7 +1122,7 @@ const st = StyleSheet.create({
   claimAllBtn: { position: 'relative', minHeight: 40, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold, alignItems: 'center', justifyContent: 'center' },
   claimAllStitch: insetStitchStyle(3, 7, 'rgba(116, 79, 14, 0.5)'),
   claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3 },
-  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 58, paddingBottom: 10, gap: 8, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 12, paddingTop: 58, paddingBottom: 10, gap: 8, maxWidth: 460, width: '100%', alignSelf: 'center' },
   scrollBatched: { justifyContent: 'flex-start', gap: 6 },
   scrollCompactPortrait: { paddingHorizontal: 12, paddingTop: 52, paddingBottom: 10, gap: 6 },
   scrollCompactPortraitNoTopBtn: { paddingTop: 48 },
@@ -1075,7 +1142,7 @@ const st = StyleSheet.create({
   revealRing: { position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 3.5, top: 24 },
   revealRingCompactPortrait: { width: 136, height: 136, borderRadius: 68 },
   eyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase', textAlign: 'center' },
-  heroStageWrap: { flexGrow: 1, alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, marginBottom: 2 },
+  heroStageWrap: { alignItems: 'center', justifyContent: 'flex-end', marginTop: 4, marginBottom: 2 },
   pedestalStageSlot: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center', top: 0 },
   ray: { position: 'absolute', width: 5, height: 240, opacity: 0.14, borderRadius: 3 },
@@ -1113,7 +1180,7 @@ const st = StyleSheet.create({
   statPillValue: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontSize: 14, fontWeight: '900' },
   statPillLabel: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 11, fontWeight: '700' },
   detailsToggleRow: { flexDirection: 'row', justifyContent: 'flex-end' },
-  detailsBtn: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#CBB89A' },
+  detailsBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#CBB89A' },
   detailsBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
   detailsBox: { backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', padding: 9, gap: 5 },
   note: { fontFamily: BODY_FONT, color: '#665240', fontSize: 12.5, lineHeight: 17, fontStyle: 'italic', flexShrink: 1 },

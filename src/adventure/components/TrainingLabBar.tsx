@@ -2,17 +2,18 @@
  * Player-facing Training Lab sandbox bar for `1-4D` (The Back Field).
  */
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponArtIcon } from '@/components/papercraft';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
+import { BTN_PRESS } from '@/utils/motion';
 import { getArmoryWeapon } from '../data/armory';
 import { FIGHTERS } from '../data/fighters';
 import { weaponBuilds } from '../progress';
 import type { AdventureSave, FightLogEntry, RunState } from '../types';
-import { FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, paperBox } from './armoryHudShared';
-import { INK, TONE } from './ui';
+import { FLEX_MIN, ROW, ROW_BETWEEN, RotatingCaret, TABULAR, paperBox } from './armoryHudShared';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 
 export type DummyMode = 'immortal' | 'timing_parry' | 'counter_color' | 'counter_shape' | 'counter_rainbow' | 'surge_drill';
 
@@ -92,8 +93,8 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
     { id: 'peak', label: 'BEST HIT', val: metrics.peakHit },
     { id: 'triggers', label: 'TRIGGERS', val: metrics.triggerCount },
   ];
-  const actionButtons: { id: string; icon: IconName; label: string; onPress: () => void; disabled?: boolean; style?: object; light?: boolean }[] = [
-    { id: 'swap-toggle', icon: 'lorc/gems', label: swapOpen ? 'Hide Gear ▲' : 'Swap Gear ▼', onPress: () => setSwapOpen(v => !v), style: swapOpen ? st.actionPillOn : undefined },
+  const actionButtons: { id: string; icon: IconName; label: string; caret?: boolean; onPress: () => void; disabled?: boolean; style?: object; light?: boolean }[] = [
+    { id: 'swap-toggle', icon: 'lorc/gems', label: swapOpen ? 'Hide Gear' : 'Swap Gear', caret: true, onPress: () => setSwapOpen(v => !v), style: swapOpen ? st.actionPillOn : undefined },
     { id: 'trigger-evo', icon: 'lorc/crystal-shine', label: hasTrackedEvo ? 'Trigger Evolution' : 'No Evolution', onPress: () => actions?.onTriggerEvo?.(), disabled: !hasTrackedEvo, style: hasTrackedEvo ? st.actionEvo : st.actionDisabled },
     { id: 'step-evo', icon: 'lorc/power-lightning', label: 'Step Evolution +1', onPress: () => actions?.onAdvanceEvo?.(), disabled: !hasTrackedEvo, style: hasTrackedEvo ? st.actionEvo : st.actionDisabled },
     { id: 'parry', icon: 'lorc/sword-clash', label: 'Practice Parry', onPress: () => actions?.onTriggerParry?.(activeMode) },
@@ -108,16 +109,17 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
           <Text style={st.practiceSub}>Make matches freely to try out your weapons. Tap {returnLabel} whenever you&apos;re ready.</Text>
         </View>
         <View style={st.practiceActions}>
-          <TouchableOpacity testID="training-lab-tools-toggle" onPress={() => setToolsOpen(v => !v)} style={[st.toolsToggleBtn, toolsOpen && st.toolsToggleBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: toolsOpen }} accessibilityLabel={toolsOpen ? 'Hide practice tools' : 'Show practice tools'}>
-            <Text style={st.toolsToggleText}>{toolsOpen ? 'Tools ▲' : 'Tools ▼'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID={returnTestID} onPress={() => actions?.onReturn?.()} style={st.returnBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={returnLabel}>
+          <TactilePressable testID="training-lab-tools-toggle" onPress={() => setToolsOpen(v => !v)} translateY={BTN_PRESS.smallTranslateY} style={[st.toolsToggleBtn, st.toolsToggleRow, toolsOpen && st.toolsToggleBtnOn]} accessibilityRole="button" accessibilityState={{ expanded: toolsOpen }} accessibilityLabel={toolsOpen ? 'Hide practice tools' : 'Show practice tools'}>
+            <Text style={st.toolsToggleText}>Tools</Text>
+            <RotatingCaret open={toolsOpen} size={10} color={INK} />
+          </TactilePressable>
+          <TactilePressable testID={returnTestID} onPress={() => actions?.onReturn?.()} translateY={BTN_PRESS.smallTranslateY} style={st.returnBtn} accessibilityRole="button" accessibilityLabel={returnLabel}>
             <Text style={st.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         </View>
       </View>
 
-      {toolsOpen && (
+      <AnimatedDisclosure visible={toolsOpen} travelY={6}>
         <View style={st.toolsDrawer} testID="training-lab-tools-drawer">
           <View style={st.topRow}>
             {metricItems.map(m => (
@@ -126,18 +128,19 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
                 <Text style={st.metricVal}>{m.val}</Text>
               </View>
             ))}
-            <TouchableOpacity testID="training-lab-reset" onPress={() => actions?.onResetDummy?.()} style={st.iconBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Reset Training Dummy">
+            <TactilePressable testID="training-lab-reset" onPress={() => actions?.onResetDummy?.()} translateY={BTN_PRESS.smallTranslateY} style={st.iconBtn} accessibilityRole="button" accessibilityLabel="Reset Training Dummy">
               <Icon name="lorc/recycle" size={14} color={INK} />
               <Text style={st.iconBtnText}>Reset</Text>
-            </TouchableOpacity>
+            </TactilePressable>
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.actionRow}>
             {actionButtons.map(b => (
-              <TouchableOpacity key={b.id} testID={`training-lab-${b.id}`} disabled={b.disabled} onPress={b.onPress} style={[st.actionPill, b.style]} activeOpacity={0.85} accessibilityState={b.disabled !== undefined ? { disabled: b.disabled } : undefined}>
+              <TactilePressable key={b.id} testID={`training-lab-${b.id}`} disabled={b.disabled} onPress={b.onPress} translateY={BTN_PRESS.smallTranslateY} style={[st.actionPill, b.style]} accessibilityState={b.disabled !== undefined ? { disabled: b.disabled } : undefined}>
                 <Icon name={b.icon} size={13} color={b.light ? COLORS.canvasWhite : INK} />
                 <Text style={[st.actionText, b.light && { color: COLORS.canvasWhite }]}>{b.label}</Text>
-              </TouchableOpacity>
+                {b.caret && <RotatingCaret open={swapOpen} size={10} color={INK} />}
+              </TactilePressable>
             ))}
           </ScrollView>
 
@@ -145,45 +148,45 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
             {DUMMY_MODES.map(m => {
               const on = activeMode === m.id;
               return (
-                <TouchableOpacity key={m.id} testID={`training-dummy-${m.id}`} onPress={() => { setActiveMode(m.id); actions?.onChangeDummyMode?.(m.id); }} style={[st.modeChip, on && st.modeChipOn]} activeOpacity={0.85} accessibilityState={{ selected: on }}>
+                <TactilePressable key={m.id} testID={`training-dummy-${m.id}`} onPress={() => { setActiveMode(m.id); actions?.onChangeDummyMode?.(m.id); }} translateY={BTN_PRESS.smallTranslateY} style={[st.modeChip, on && st.modeChipOn]} accessibilityState={{ selected: on }}>
                   <Text style={[st.modeChipText, on && st.modeChipTextOn]}>{m.shortLabel}</Text>
-                </TouchableOpacity>
+                </TactilePressable>
               );
             })}
           </ScrollView>
           <Text style={st.modeHint} testID="training-dummy-desc">{modeMeta.description}</Text>
 
-          {swapOpen && (
+          <AnimatedDisclosure visible={swapOpen} travelY={6}>
             <View style={st.swapTray} testID="training-lab-swap-tray">
               <View style={st.swapTabs}>
                 {([{ id: 'fighter', label: `Fighter (${run.fighter})` }, { id: 'weapons', label: `Weapons (${run.weapons.length})` }] as const).map(t => (
-                  <TouchableOpacity key={t.id} testID={`training-swap-tab-${t.id}`} onPress={() => setSwapTab(t.id)} style={[st.swapTab, swapTab === t.id && st.swapTabOn]}>
+                  <TactilePressable key={t.id} testID={`training-swap-tab-${t.id}`} onPress={() => setSwapTab(t.id)} translateY={BTN_PRESS.smallTranslateY} style={[st.swapTab, swapTab === t.id && st.swapTabOn]}>
                     <Text style={st.swapTabText} numberOfLines={1}>{t.label}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 ))}
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.swapItems}>
                 {swapTab === 'fighter' ? FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)).map(f => (
-                  <TouchableOpacity key={f.name} testID={`training-swap-fighter-${f.name}`} onPress={() => actions?.onSwapFighter?.(f.name)} style={[st.swapItem, f.name === run.fighter && st.swapItemOn]}>
+                  <TactilePressable key={f.name} testID={`training-swap-fighter-${f.name}`} onPress={() => actions?.onSwapFighter?.(f.name)} translateY={BTN_PRESS.smallTranslateY} style={[st.swapItem, f.name === run.fighter && st.swapItemOn]}>
                     <Icon name={f.icon} size={16} color={INK} />
                     <Text style={st.swapItemText}>{f.name}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )) : save.armory.length === 0 ? (
                   <Text style={st.emptySwap}>Unlock Armory weapons to try them here.</Text>
                 ) : save.armory.map(id => {
                   const w = getArmoryWeapon(id, builds);
                   return w ? (
-                    <TouchableOpacity key={id} testID={`training-swap-weapon-${id}`} onPress={() => actions?.onToggleWeapon?.(id)} style={[st.swapItem, heldWeaponIds.has(id) && st.swapItemOn]}>
+                    <TactilePressable key={id} testID={`training-swap-weapon-${id}`} onPress={() => actions?.onToggleWeapon?.(id)} translateY={BTN_PRESS.smallTranslateY} style={[st.swapItem, heldWeaponIds.has(id) && st.swapItemOn]}>
                       <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={18} />
                       <Text style={st.swapItemText}>{w.name}</Text>
-                    </TouchableOpacity>
+                    </TactilePressable>
                   ) : null;
                 })}
               </ScrollView>
             </View>
-          )}
+          </AnimatedDisclosure>
         </View>
-      )}
+      </AnimatedDisclosure>
     </View>
   );
 };
@@ -196,6 +199,7 @@ const st = StyleSheet.create({
   practiceSub: { fontSize: 11, fontWeight: '600', color: INK, opacity: 0.78 },
   practiceActions: { ...ROW, gap: 6 },
   toolsToggleBtn: paperBox(COLORS.canvasWhite, INK, 7, { paddingHorizontal: 8, paddingVertical: 5 }),
+  toolsToggleRow: { ...ROW, gap: 4 },
   toolsToggleBtnOn: { backgroundColor: COLORS.paperBeige },
   toolsToggleText: { fontSize: 11, fontWeight: '800', color: INK },
   toolsDrawer: { gap: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#E5DEC9' },

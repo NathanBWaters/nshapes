@@ -3,7 +3,7 @@
  * Zero raw OS emojis (artAndSilhouettes.test.tsx).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Pressable, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Rect, Path, Line, Circle, Text as SvgText } from 'react-native-svg';
 import { commitStagedEvent, getAnalyticsInspectorState } from '@/analytics/posthog';
@@ -18,11 +18,11 @@ import { stripEvoTokensForA11y } from '../data/evoScaling';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { BTN_PRESS, EASE, MS, SPRING, STAYS } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SPRING, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { Card as CardType } from '@/types';
 import type { AdventureSave, FightLogCard, FightLogEntry, PassiveId, RunState } from '../types';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import { LEVELS, PRACTICE_LEVELS } from '../data/levels';
@@ -202,16 +202,16 @@ const CopyActionButton: React.FC<{
     const wasCopied = prevCopiedRef.current;
     prevCopiedRef.current = copied;
     cancelAll(morph, pillPop);
-    if (reduced) { morph.value = withTiming(copied ? 1 : 0, { duration: MS.feedback, easing: EASE.ui, ...STAYS }); pillPop.value = 1; return; }
+    if (reduced) { morph.value = stayTiming(copied ? 1 : 0, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui }); pillPop.value = 1; return; }
     morph.value = withSpring(copied ? 1 : 0, SPRING.snappy);
-    pillPop.value = !wasCopied && copied ? withSequence(withTiming(1.04, { duration: 60, easing: EASE.ui }), withSpring(1, SPRING.snappy)) : 1;
+    pillPop.value = !wasCopied && copied ? withSequence(withTiming(1.04, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }), withSpring(1, SPRING.snappy)) : 1;
   }, [copied, reduced, morph, pillPop]);
 
   const handlePressIn = useCallback(() => {
-    pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) });
-  }, [pressed, reduced]);
+    pressed.value = stayTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui });
+  }, [pressed]);
   const handlePressOut = useCallback(() => {
-    pressed.value = reduced ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy);
+    pressed.value = reduced ? stayTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }) : withSpring(0, SPRING.snappy);
   }, [pressed, reduced]);
 
   const buttonStyle = useAnimatedStyle(() => reduced
@@ -239,6 +239,7 @@ const CopyActionButton: React.FC<{
 const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recording, save, unlockedEvolutionIds, allEvolutionsUnlocked = false, evolutionUnlockContext, visible, onClose }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const freshData = useMemo(() => replay ?? (run ? fightReplayOf(run) : null), [replay, run]);
   const [cachedData, setCachedData] = useState<FightReplayData | null>(freshData);
   useEffect(() => { if (freshData) setCachedData(freshData); }, [freshData]);
@@ -261,6 +262,11 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
   const [openChip, setOpenChip] = useState<ChipKind | null>(null);
   const [openSeries, setOpenSeries] = useState<Series | null>(null);
   const [highlightIndex, setHighlightIndex] = useState<number | null>(null);
+  const lastSeriesRef = useRef<Series | null>(null);
+  const lastChipRef = useRef<ChipKind | null>(null);
+  const lastCardDetailRef = useRef<{ idx: number; detail: ReturnType<typeof explainLogCard> } | null>(null);
+  if (openSeries) lastSeriesRef.current = openSeries;
+  if (openChip) lastChipRef.current = openChip;
 
   const replaySnapshotsByMove = useMemo(() => {
     if (highlightIndex === null || !data || !recording || !save) return null;
@@ -353,7 +359,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
 
   const select = (i: number, scroll = false) => {
     sfx('click'); setOpenLine(null); setOpenCard(null); setOpenChip(null); setSelected(i);
-    if (scroll) scrollRef.current?.scrollTo({ y: Math.max(0, inspectorY.current - 8), animated: true });
+    if (scroll) scrollRef.current?.scrollTo({ y: Math.max(0, inspectorY.current - 8), animated: !reducedMotion });
   };
 
   const stats = useMemo(() => gearStats(log, heldIds), [log, heldIds]);
@@ -445,6 +451,10 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
   const copied = Boolean(copiedJsonVal);
   const copiedId = Boolean(copiedIdVal);
   const cardDetail = openCard !== null && entry.cards?.[openCard] ? explainLogCard(entry.cards[openCard]) : null;
+  if (cardDetail && openCard !== null) lastCardDetailRef.current = { idx: openCard, detail: cardDetail };
+  const shownSeries = openSeries ?? lastSeriesRef.current;
+  const shownChip = openChip ?? lastChipRef.current;
+  const shownCardDetail = cardDetail ? { idx: openCard!, detail: cardDetail } : lastCardDetailRef.current;
 
   return (
     <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} testID="fight-replay">
@@ -467,19 +477,21 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                     {(Object.keys(SERIES) as Series[]).map(k => {
                       const active = openSeries === k;
                       return (
-                        <TouchableOpacity key={k} testID={`replay-total-${k}`} activeOpacity={0.78} accessibilityRole="button" onPress={() => { sfx('click'); setOpenSeries(active ? null : k); }} style={[st.tile, active && st.tileActive]}>
+                        <TactilePressable key={k} testID={`replay-total-${k}`} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" onPress={() => { sfx('click'); setOpenSeries(active ? null : k); }} style={[st.tile, active && st.tileActive]}>
                           <View style={st.tileHead}><View style={[st.swatch, { backgroundColor: SERIES[k].color }]} /><Text style={st.tileLabel} numberOfLines={2}>{SERIES[k].label}</Text></View>
                           <Text style={st.tileValue}>{totals[k]}</Text>
                           <Text style={st.tileSub}>{data.totalDamage > 0 ? Math.round((totals[k] / data.totalDamage) * 100) : 0}% · tap for info</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       );
                     })}
                   </View>
-                  {openSeries && (
-                    <BattleReveal revealKey={openSeries} style={bs.dashedBox}>
-                      <Text style={st.explainText}><Text style={st.bold}>{SERIES[openSeries].label}: </Text>{SERIES_HELP[openSeries]}</Text>
-                    </BattleReveal>
-                  )}
+                  <AnimatedDisclosure visible={Boolean(openSeries)} travelY={6}>
+                    {shownSeries ? (
+                      <View style={bs.dashedBox}>
+                        <Text style={st.explainText}><Text style={st.bold}>{SERIES[shownSeries].label}: </Text>{SERIES_HELP[shownSeries]}</Text>
+                      </View>
+                    ) : null}
+                  </AnimatedDisclosure>
                   {log[biggest] && log[biggest].damage > 0 && (
                     <StitchedButton testID="replay-watch-biggest" variant="gold" size="sm" fullWidth icon="lorc/bright-explosion" label={`Watch Biggest Hit (${log[biggest].damage.toLocaleString()} damage)`} accessibilityLabel={`Watch biggest hit highlight (${log[biggest].damage.toLocaleString()} damage) in 0.5x slow motion`} onPress={() => { sfx('confirm'); setHighlightIndex(biggest); }} />
                   )}
@@ -488,10 +500,10 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                       <PaperRibbon label="EVOLUTIONS TRIGGERED" tone="lavender" size="xs" notches="right" stitched textStyle={st.evoTimelineHead} />
                       <View style={st.evoChipRow}>
                         {evolutionTimeline.map((item, idx) => (
-                          <TouchableOpacity key={`${item.moveIndex}-${idx}`} testID={`replay-evo-chip-${idx}`} onPress={() => select(item.moveIndex, true)} activeOpacity={0.8} style={st.evoChip} accessibilityRole="button">
+                          <TactilePressable key={`${item.moveIndex}-${idx}`} testID={`replay-evo-chip-${idx}`} onPress={() => select(item.moveIndex, true)} translateY={BTN_PRESS.smallTranslateY} style={st.evoChip} accessibilityRole="button">
                             <Icon name="lorc/crystal-shine" size={12} color="#7C3AED" />
                             <Text style={st.evoChipText}>{item.label}{item.badge ? ` (${item.badge})` : ''}</Text>
-                          </TouchableOpacity>
+                          </TactilePressable>
                         ))}
                       </View>
                     </View>
@@ -602,12 +614,12 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                 <View onLayout={ev => { inspectorY.current = ev.nativeEvent.layout.y; }}>
                   <CreamPanel contentStyle={st.panel} testID="replay-inspector">
                     <View style={st.inspectHead}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Previous move" disabled={sel <= 0} onPress={() => select(sel - 1)} style={[st.step, sel <= 0 && { opacity: 0.3 }]}><Text style={st.stepText}>◀</Text></TouchableOpacity>
+                      <TactilePressable accessibilityRole="button" accessibilityLabel="Previous move" disabled={sel <= 0} onPress={() => select(sel - 1)} translateY={BTN_PRESS.smallTranslateY} style={[st.step, sel <= 0 && { opacity: 0.3 }]}><Text style={st.stepText}>◀</Text></TactilePressable>
                       <View style={{ flex: 1, alignItems: 'center' }}>
                         <Text style={st.inspectTitle} testID="replay-entry-title">{entryTitle(entry, setNos[sel])}</Text>
                         <Text style={st.panelSub}>{fmtClock(entry.t)} · wave {entry.wave + 1}{entry.set ? ` · ${(entry.set.sinceLastMs / 1000).toFixed(1)}s after the last match` : ''}</Text>
                       </View>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Next move" disabled={sel >= log.length - 1} onPress={() => select(sel + 1)} style={[st.step, sel >= log.length - 1 && { opacity: 0.3 }]}><Text style={st.stepText}>▶</Text></TouchableOpacity>
+                      <TactilePressable accessibilityRole="button" accessibilityLabel="Next move" disabled={sel >= log.length - 1} onPress={() => select(sel + 1)} translateY={BTN_PRESS.smallTranslateY} style={[st.step, sel >= log.length - 1 && { opacity: 0.3 }]}><Text style={st.stepText}>▶</Text></TactilePressable>
                     </View>
 
                     <BattleReveal revealKey={sel} style={{ gap: 8 }} testID="replay-inspector-body">
@@ -630,39 +642,43 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                             {entry.cards.map((c, i) => {
                               const isCardOpen = openCard === i;
                               return (
-                                <TouchableOpacity key={i} testID={`replay-card-${i}`} activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setOpenCard(isCardOpen ? null : i); }} style={[st.cardPick, isCardOpen && st.cardPickActive]}>
+                                <TactilePressable key={i} testID={`replay-card-${i}`} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" onPress={() => { sfx('click'); setOpenCard(isCardOpen ? null : i); }} style={[st.cardPick, isCardOpen && st.cardPickActive]}>
                                   <View style={st.cardSlot}><Card card={toCard(c, i)} onClick={() => {}} disabled isPaused /></View>
                                   {c.tags.map(tag => <View key={tag} style={st.cardTagPill}><Text style={st.cardTag}>{tag}</Text></View>)}
-                                </TouchableOpacity>
+                                </TactilePressable>
                               );
                             })}
                           </View>
                           <Text style={st.tapHint}>{openCard !== null ? 'Tap card again to hide details' : 'Tap any card to see its details'}</Text>
-                          {cardDetail && (
-                            <BattleReveal revealKey={`${sel}-card-${openCard}`} style={bs.dashedBox} testID={`replay-card-detail-${openCard}`}>
-                              <Text style={st.explainTitle}>{cardDetail.title} · {cardDetail.points} damage</Text>
-                              <Text style={st.explainText}>{cardDetail.summary}</Text>
-                              {cardDetail.notes.map((n, ni) => <Text key={ni} style={st.explainBullet}>• {n}</Text>)}
-                            </BattleReveal>
-                          )}
+                          <AnimatedDisclosure visible={Boolean(cardDetail)} travelY={6}>
+                            {shownCardDetail ? (
+                              <View style={bs.dashedBox} testID={`replay-card-detail-${shownCardDetail.idx}`}>
+                                <Text style={st.explainTitle}>{shownCardDetail.detail.title} · {shownCardDetail.detail.points} damage</Text>
+                                <Text style={st.explainText}>{shownCardDetail.detail.summary}</Text>
+                                {shownCardDetail.detail.notes.map((n, ni) => <Text key={ni} style={st.explainBullet}>• {n}</Text>)}
+                              </View>
+                            ) : null}
+                          </AnimatedDisclosure>
                         </View>
                       ) : null}
 
                       <View style={st.chips}>
                         {outcomeChips.map(c => (
-                          <TouchableOpacity
+                          <TactilePressable
                             key={c.kind}
                             onPress={() => { sfx('click'); setOpenChip(openChip === c.kind ? null : c.kind); }}
-                            activeOpacity={0.75}
+                            translateY={BTN_PRESS.smallTranslateY}
                             accessibilityRole="button"
                             style={[st.chip, openChip === c.kind && st.chipActive]}
                           >
                             <Text style={st.chipLabel}>{c.label}</Text>
                             <Text style={[st.chipValue, c.bad && { color: CRITICAL }]}>{c.value}</Text>
-                          </TouchableOpacity>
+                          </TactilePressable>
                         ))}
                       </View>
-                      {openChip && <BattleReveal revealKey={`${sel}-chip-${openChip}`} style={st.chipDetail}><Text style={st.explainText}>{chipHelp[openChip]}</Text></BattleReveal>}
+                      <AnimatedDisclosure visible={Boolean(openChip)} travelY={6}>
+                        {shownChip ? <View style={st.chipDetail}><Text style={st.explainText}>{chipHelp[shownChip]}</Text></View> : null}
+                      </AnimatedDisclosure>
 
                       <View style={st.section}>
                         <Text style={st.sectionTitle}>{entry.kind === 'set' ? 'OTHER EFFECTS ON THIS MOVE' : 'MOVE DETAILS'}</Text>
@@ -675,7 +691,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                             const canExpand = Boolean(l.sourceRef || l.source);
                             const isOpen = openLine === i && canExpand;
                             return (
-                              <TouchableOpacity key={i} testID={`replay-line-${i}`} disabled={!canExpand} onPress={() => { sfx('click'); setOpenLine(isOpen ? null : i); }} activeOpacity={0.8} accessibilityRole={canExpand ? 'button' : undefined} accessibilityState={canExpand ? { expanded: isOpen } : undefined} style={st.lineBlock}>
+                              <TactilePressable key={i} testID={`replay-line-${i}`} disabled={!canExpand} onPress={() => { sfx('click'); setOpenLine(isOpen ? null : i); }} translateY={BTN_PRESS.smallTranslateY} accessibilityRole={canExpand ? 'button' : undefined} accessibilityState={canExpand ? { expanded: isOpen } : undefined} style={st.lineBlock}>
                                 <View style={st.row}>
                                   <View style={bs.flex1}>
                                     <Text style={st.rowLabel}>{l.label}{l.count > 1 ? ` ×${l.count}` : ''}</Text>
@@ -683,12 +699,12 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                                   </View>
                                   {l.damage !== undefined && <Text style={st.rowValue}>{l.damage} damage</Text>}
                                 </View>
-                                {isOpen && (
-                                  <BattleReveal revealKey={`${sel}-line-${i}`} style={st.lineDropdown} testID={`replay-line-about-${i}`}>
+                                <AnimatedDisclosure visible={isOpen} travelY={6}>
+                                  <View style={st.lineDropdown} testID={`replay-line-about-${i}`}>
                                     <MatchSourceDropdown sourceRef={l.sourceRef} label={from ?? l.label} badge={l.damage !== undefined ? `${l.damage.toLocaleString()} damage` : l.count > 1 ? `×${l.count}` : undefined} resultText={`${l.label}${l.count > 1 ? ` ×${l.count}` : ''}${l.damage !== undefined ? ` · ${l.damage.toLocaleString()} damage` : ''}.`} scopeLabel="THIS MOVE" context={matchContext} />
-                                  </BattleReveal>
-                                )}
-                              </TouchableOpacity>
+                                  </View>
+                                </AnimatedDisclosure>
+                              </TactilePressable>
                             );
                           })
                         )}
@@ -741,25 +757,25 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
                   {log.map((e, i) => {
                     const moveSummary = entrySummary(e, heldIds);
                     return (
-                      <TouchableOpacity key={i} testID={`replay-row-${i}`} onPress={() => select(i, true)} style={[st.listRow, i > 0 && st.listRowDivider, i === sel && st.listRowSelected]}>
+                      <TactilePressable key={i} testID={`replay-row-${i}`} onPress={() => select(i, true)} translateY={BTN_PRESS.smallTranslateY} style={[st.listRow, i > 0 && st.listRowDivider, i === sel && st.listRowSelected]}>
                         <Text style={st.listTime}>{fmtClock(e.t)}</Text>
                         <View style={bs.flex1}>
                           <Text style={[st.listTitle, e.kind === 'mistake' && { color: CRITICAL }]} numberOfLines={1}>{entryTitle(e, setNos[i])}</Text>
                           {!!moveSummary && <Text style={st.source}>{moveSummary}</Text>}
                         </View>
                         <Text style={st.listDmg}>{e.damage > 0 ? e.damage : '–'}</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     );
                   })}
                 </CreamPanel>
 
                 {resolvedGameId && (
-                  <TouchableOpacity testID="replay-game-id-pill" onPress={copyGameId} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Game ID ${resolvedGameId}, tap to copy`} style={st.gameIdBar}>
+                  <TactilePressable testID="replay-game-id-pill" onPress={copyGameId} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel={`Game ID ${resolvedGameId}, tap to copy`} style={st.gameIdBar}>
                     <Icon name="delapouite/ticket" size={14} color={INK} />
                     <Text style={st.gameIdLabel}>GAME ID</Text>
                     <Text style={st.gameIdValue} numberOfLines={1} ellipsizeMode="middle">{resolvedGameId}</Text>
                     <Text style={[st.gameIdHint, copiedId && st.copyBtnTextCopied]}>{copiedId ? 'Copied!' : 'Tap to copy'}</Text>
-                  </TouchableOpacity>
+                  </TactilePressable>
                 )}
 
                 <View style={{ flexDirection: 'row', gap: 8 }}>

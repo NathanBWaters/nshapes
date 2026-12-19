@@ -4,10 +4,10 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  TouchableOpacity, View,
-  type GestureResponderEvent, type StyleProp, type TextStyle, type TouchableOpacityProps, type ViewStyle,
+  Pressable, Text, View,
+  type GestureResponderEvent, type PressableProps, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
-import {
+import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import type { CraftIconName } from '@/components/papercraft';
@@ -20,6 +20,8 @@ import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
 import { TONE } from '../ui/theme';
 import type { SynergyAttrId } from '../types';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export const isSvgEl = (comp: unknown): boolean =>
   typeof comp === 'function' || typeof comp === 'string' || (typeof comp === 'object' && comp !== null);
@@ -162,9 +164,9 @@ export function usePressFeedback(opts: {
 export function useRisingScalePop(
   value: number,
   enabled: boolean,
-  opts: { peak?: number; duration?: number; easing?: typeof EASE.pop; spring?: (typeof SPRING)[keyof typeof SPRING] } = {}
+  opts: { peak?: number; duration?: number; easing?: (typeof EASE)[keyof typeof EASE]; spring?: (typeof SPRING)[keyof typeof SPRING] } = {}
 ) {
-  const { peak = 1.24, duration = MS.feedback, easing = EASE.pop, spring = SPRING.snappy } = opts;
+  const { peak = 1.24, duration = MS.feedback, easing = EASE.enter, spring = SPRING.snappy } = opts;
   const prevRef = useRef(value);
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -177,6 +179,32 @@ export function useRisingScalePop(
   useEffect(() => () => cancelAnimation(scale), [scale]);
   return useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 }
+
+/** GPU-composited rotating disclosure caret (`0deg` closed -> `180deg` open, `MS.feedback`, `EASE.enterSoft`). */
+export const RotatingCaret: React.FC<{
+  open: boolean;
+  color?: string;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+}> = ({ open, color = COLORS.slateCharcoal, size = 11, style }) => {
+  const reducedMotion = useReducedMotion();
+  const deg = useSharedValue(open ? 180 : 0);
+  useEffect(() => {
+    if (reducedMotion) {
+      cancelAnimation(deg);
+      deg.value = open ? 180 : 0;
+      return;
+    }
+    deg.value = withTiming(open ? 180 : 0, { duration: MS.feedback, easing: EASE.enterSoft });
+    return () => cancelAnimation(deg);
+  }, [open, reducedMotion, deg]);
+  const animStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${deg.value}deg` }] }));
+  return (
+    <Animated.View style={[CENTER, animStyle, style]} pointerEvents="none">
+      <Text style={{ fontSize: size, lineHeight: Math.round(size * 1.15), fontWeight: '900', color }}>▾</Text>
+    </Animated.View>
+  );
+};
 
 /** Shared clipboard copy helper with auto-clearing flash state and unmount cleanup. */
 export function useClipboardFlash<T extends string>(idle: T, resetMs = 2400) {
@@ -196,16 +224,34 @@ export function useClipboardFlash<T extends string>(idle: T, resetMs = 2400) {
   return { status, setStatus, flash, copyAndFlash };
 }
 
-/** Renders `TouchableOpacity` when interactive (tap or long-press), otherwise a plain `View`. */
+/** Renders tactile `AnimatedPressable` when interactive (tap or long-press), otherwise a plain `View`. */
 export const PressOrView: React.FC<
-  Omit<TouchableOpacityProps, 'style'> & { style?: StyleProp<ViewStyle>; children: React.ReactNode }
-> = ({ onPress, onLongPress, style, children, activeOpacity, delayLongPress, ...rest }) =>
-  onPress || onLongPress ? (
-    <TouchableOpacity onPress={onPress} onLongPress={onLongPress} delayLongPress={delayLongPress} activeOpacity={activeOpacity ?? (onPress ? 0.85 : 0.92)} style={style} {...rest}>
+  Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; activeOpacity?: number; children: React.ReactNode }
+> = ({ onPress, onLongPress, style, children, activeOpacity: _activeOpacity, delayLongPress, disabled, onPressIn, onPressOut, ...rest }) => {
+  const interactive = Boolean(onPress || onLongPress) && !disabled;
+  const { handlePressIn, handlePressOut, pressStyle } = usePressFeedback({
+    disabled: !interactive,
+    pressScale: BTN_PRESS.scale,
+    translateY: BTN_PRESS.smallTranslateY,
+    onPressIn,
+    onPressOut,
+  });
+  return onPress || onLongPress ? (
+    <AnimatedPressable
+      disabled={disabled}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      delayLongPress={delayLongPress}
+      style={[style, pressStyle]}
+      {...rest}
+    >
       {children}
-    </TouchableOpacity>
+    </AnimatedPressable>
   ) : (
     <View testID={rest.testID} accessibilityLabel={rest.accessibilityLabel} accessibilityState={rest.accessibilityState} style={style}>
       {children}
     </View>
   );
+};

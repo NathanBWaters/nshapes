@@ -4,22 +4,24 @@
  * GPU-only curtain/playhead/bars, zero infinite loops, full Reduced Motion support.
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { WeaponArtIcon } from '@/components/papercraft';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { band, sfx } from '@/audio';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING, exitMs, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
 import type { WeaponBuild, WeaponBuilds } from '../data/weaponStats';
 import type { CrescendoBeat, DamageSourceKind, DamageSourceSummary, DamageStory } from '../engine/damageStory';
+import { FILL_LEFT, RotatingCaret } from './armoryHudShared';
 import DamageSourceExplainer from './DamageSourceExplainer';
-import { INK, TONE } from './ui';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 import WeaponExplainer, { type EvolutionUnlockContext } from './WeaponExplainer';
 import { bs, cancelAll, CreamPanel, ExpandCaret } from './battleShared';
 
@@ -77,7 +79,7 @@ const PeakBurst: React.FC<{ x: number; y: number; color: string; delayMs: number
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = 0;
-    p.value = withDelay(delayMs, withTiming(1, { duration: MS.move + 120, easing: EASE.enter }));
+    p.value = withDelay(delayMs, withTiming(1, { duration: MS.panel, easing: EASE.enter }));
     return () => cancelAll(p);
   }, [delayMs, p]);
   const ringStyle = useAnimatedStyle(() => ({ opacity: p.value <= 0 || p.value >= 1 ? 0 : (1 - p.value) * 0.95, transform: [{ scale: 0.3 + p.value * 1.65 }] }));
@@ -90,14 +92,13 @@ const PeakBurst: React.FC<{ x: number; y: number; color: string; delayMs: number
 };
 
 const BrotatoBar: React.FC<{ ratio: number; color: string; barProgress: SharedValue<number>; reduced: boolean }> = ({ ratio, color, barProgress, reduced }) => {
-  const [fillW, setFillW] = useState(140);
-  const pct = Math.max(6, Math.min(100, Math.round(ratio * 100)));
-  const fillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: -(1 - (reduced ? 1 : barProgress.value)) * fillW }] }));
+  const targetRatio = Math.max(0.06, Math.min(1, ratio));
+  const fillStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: Math.max(0.001, (reduced ? 1 : barProgress.value) * targetRatio) }],
+  }));
   return (
     <View style={st.barTrack}>
-      <View style={[st.barClip, { width: `${pct}%` }]} onLayout={e => { const w = e.nativeEvent.layout.width; if (w > 0) setFillW(w); }}>
-        <Animated.View style={[st.barFill, { backgroundColor: color }, fillStyle]} />
-      </View>
+      <Animated.View style={[st.barFillGpu, { backgroundColor: color }, fillStyle]} />
     </View>
   );
 };
@@ -125,10 +126,12 @@ interface Props {
 
 const BattleDamageStory: React.FC<Props> = ({
   story, title, weaponBuilds, equippedEvolutions, unlockedEvolutionIds, allEvolutionsUnlocked = false,
-  evolutionUnlockContext, startDelayMs = 260, active = true, reduced = false, muted = false,
+  evolutionUnlockContext, startDelayMs = 260, active = true, reduced: reducedProp, muted = false,
   defaultExpanded = false, reelMode = false, onCrescendoComplete, onInteract, headerRight, slotBonus,
   testID = 'battle-damage-story',
 }) => {
+  const osReduced = useReducedMotion();
+  const reduced = reducedProp ?? osReduced;
   const [expanded, setExpanded] = useState(defaultExpanded || reelMode);
   const chartUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const gradIdFor = (id: string) => `grad-${chartUid}-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
@@ -144,6 +147,7 @@ const BattleDamageStory: React.FC<Props> = ({
   const sweep = useSharedValue(reduced ? 1 : 0);
   const playheadOp = useSharedValue(0);
   const mvpScale = useSharedValue(1);
+  const calloutOp = useSharedValue(1);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const autoPlayed = useRef(false);
   const plotW = Math.max(120, chartWidth - PAD_L - PAD_R);
@@ -153,7 +157,12 @@ const BattleDamageStory: React.FC<Props> = ({
     timers.current = [];
   }, []);
 
-  useEffect(() => () => { clearTimers(); cancelAll(sweep, playheadOp, mvpScale); }, [clearTimers, sweep, playheadOp, mvpScale]);
+  useEffect(() => () => { clearTimers(); cancelAll(sweep, playheadOp, mvpScale, calloutOp); }, [clearTimers, sweep, playheadOp, mvpScale, calloutOp]);
+
+  useEffect(() => {
+    calloutOp.value = 0;
+    calloutOp.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.feedback) : MS.feedback, easing: EASE.ui });
+  }, [liveCallout, selectedId, reduced, calloutOp]);
 
   const chartData = useMemo(() => {
     const pts = story.points;
@@ -216,9 +225,9 @@ const BattleDamageStory: React.FC<Props> = ({
     }
     const startFn = () => {
       setPlayRun(r => r + 1); setLiveTotal(0); setLiveCallout(null);
-      sweep.value = 0; playheadOp.value = 1; mvpScale.value = 0.85;
+      sweep.value = 0; playheadOp.value = 1; mvpScale.value = 1;
       sweep.value = withTiming(1, { duration: STORY_SWEEP_MS, easing: SWEEP_EASING });
-      playheadOp.value = withDelay(STORY_SWEEP_MS - 120, withTiming(0, { duration: 160, easing: EASE.exitSoft }));
+      playheadOp.value = withDelay(STORY_SWEEP_MS - MS.feedback, withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft }));
 
       const pts = story.points;
       const maxIdx = Math.max(1, pts.length - 1);
@@ -241,7 +250,7 @@ const BattleDamageStory: React.FC<Props> = ({
       });
       timers.current.push(setTimeout(() => {
         setLiveTotal(story.totalDamage); setLiveCallout(null);
-        mvpScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.pop }), withSpring(1, SPRING.lively));
+        mvpScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.lively));
         if (allowAudio && !muted) band.cue('storyClimax');
         onCrescendoComplete?.();
       }, STORY_SWEEP_MS));
@@ -276,6 +285,7 @@ const BattleDamageStory: React.FC<Props> = ({
   const curtainStyle = useAnimatedStyle(() => ({ opacity: sweep.value >= 0.999 ? 0 : 1, transform: [{ translateX: sweep.value * plotW }] }));
   const playheadStyle = useAnimatedStyle(() => ({ opacity: playheadOp.value, transform: [{ translateX: sweep.value * plotW }] }));
   const mvpStyle = useAnimatedStyle(() => ({ transform: [{ scale: mvpScale.value }] }));
+  const calloutAnimStyle = useAnimatedStyle(() => ({ opacity: calloutOp.value }));
 
   if (story.totalDamage <= 0 || story.sources.length === 0) return null;
 
@@ -292,34 +302,34 @@ const BattleDamageStory: React.FC<Props> = ({
 
   return (
     <CreamPanel stitched={!reelMode} elevation={reelMode ? 'none' : 'sm'} style={st.panelOuter} contentStyle={[st.panel, reelMode && st.panelReel]} testID={testID}>
-      <TouchableOpacity
+      <TactilePressable
         testID={`${testID}-toggle`}
         disabled={reelMode}
         onPress={() => { sfx('click'); onInteract?.(); setExpanded(v => !v); }}
-        activeOpacity={0.8}
+        translateY={BTN_PRESS.smallTranslateY}
         accessibilityRole="button"
         accessibilityState={{ expanded: isExpanded }}
         accessibilityLabel={`${isExpanded ? 'Collapse' : 'Expand'} Damage Breakdown`}
         style={st.headerRow}
       >
         <View style={st.titleGroup}>
-          {!reelMode && <Text style={st.chevron}>{isExpanded ? '▼' : '▶'}</Text>}
+          {!reelMode && <RotatingCaret open={isExpanded} color={INK} size={11} style={st.chevronWrap} />}
           <Icon name="delapouite/chart" size={16} color={PAPER.goldDark} />
           <Text style={st.titleText} numberOfLines={1}>{title ?? (story.xAxisMode === 'floors' ? 'Climb Damage Report' : 'Damage Breakdown')}</Text>
         </View>
         <View style={st.totalPillWrap}>
           <Text style={st.totalPill} testID={`${testID}-summary-total`}>{Math.round(story.totalDamage).toLocaleString()} Damage</Text>
         </View>
-      </TouchableOpacity>
+      </TactilePressable>
 
-      {isExpanded && (
+      <AnimatedDisclosure visible={isExpanded} travelY={8} style={st.expandedBody}>
         <>
           {headerRight && <View style={st.expandedControls}>{headerRight}</View>}
           <Text style={st.headline} numberOfLines={reelMode ? 1 : 2} testID={`${testID}-headline`}>{formatStoryCopy(story.headline)}</Text>
 
           <View style={st.chartBox} testID={`${testID}-chart`} onLayout={e => { const innerW = Math.floor(e.nativeEvent.layout.width) - 4; if (innerW > 120) setChartWidth(innerW); }}>
             <View style={st.chartTopBar} pointerEvents="none">
-              <View style={bs.flex1}>
+              <Animated.View style={[bs.flex1, calloutAnimStyle]}>
                 {liveCallout ? (
                   <View style={st.calloutPill}><Text style={st.calloutText} numberOfLines={1}>{formatStoryCopy(liveCallout)}</Text></View>
                 ) : selectedSource ? (
@@ -329,7 +339,7 @@ const BattleDamageStory: React.FC<Props> = ({
                 ) : (
                   <Text style={st.chartAxisHint} numberOfLines={1}>{story.xAxisMode === 'floors' ? 'Total damage by floor' : 'Total damage over time'}</Text>
                 )}
-              </View>
+              </Animated.View>
               <Text style={st.liveTotal} testID={`${testID}-total`}>{Math.round(liveTotal).toLocaleString()} Damage</Text>
             </View>
 
@@ -420,9 +430,9 @@ const BattleDamageStory: React.FC<Props> = ({
 
               return (
                 <View key={src.id} style={st.list} testID={`${testID}-item-${idx}`}>
-                  <TouchableOpacity
+                  <TactilePressable
                     testID={`${testID}-row-${idx}`}
-                    activeOpacity={0.8}
+                    translateY={BTN_PRESS.smallTranslateY}
                     onPress={() => { sfx('click'); onInteract?.(); setSelectedId(cur => (cur === src.id ? null : src.id)); }}
                     style={[st.row, isSelected && st.rowSelected, isSlotPower && st.rowSlotPower]}
                     accessibilityRole="button"
@@ -456,51 +466,53 @@ const BattleDamageStory: React.FC<Props> = ({
                       <Text style={st.rowSub}>{pct}% · {src.hits}×</Text>
                     </View>
                     {!reelMode && <ExpandCaret open={isSelected} size="sm" />}
-                  </TouchableOpacity>
+                  </TactilePressable>
 
-                  {isSelected && selectedSource && (
-                    <View style={st.inspector} testID={`${testID}-inspector`}>
-                      {selectedWeapon ? (
-                        <WeaponExplainer
-                          key={selectedWeapon.id}
-                          weapon={selectedWeapon}
-                          build={selectedBuild}
-                          evolutionMode="preview"
-                          equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
-                          unlockedEvolutionIds={unlockedEvolutionIds}
-                          allEvolutionsUnlocked={allEvolutionsUnlocked}
-                          evolutionUnlockContext={evolutionUnlockContext}
-                          beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
-                          badge={selectedSource === story.sources[0] ? 'Top Hit' : `${selectedSharePct}% Damage`}
-                          result={{ text: hitText, share: selectedSource.share }}
-                        />
-                      ) : (
-                        <DamageSourceExplainer
-                          key={selectedSource.id}
-                          sourceId={selectedSource.id}
-                          name={formatSourceName(selectedSource.name)}
-                          kind={selectedSource.kind}
-                          icon={selectedSource.icon}
-                          accentColor={selectedSource.color}
-                          scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
-                          badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`}
-                          result={{ text: hitText, share: selectedSource.share }}
-                        />
-                      )}
-                    </View>
-                  )}
+                  <AnimatedDisclosure visible={Boolean(isSelected && selectedSource)} travelY={6}>
+                    {selectedSource && (
+                      <View style={st.inspector} testID={`${testID}-inspector`}>
+                        {selectedWeapon ? (
+                          <WeaponExplainer
+                            key={selectedWeapon.id}
+                            weapon={selectedWeapon}
+                            build={selectedBuild}
+                            evolutionMode="preview"
+                            equippedEvolutionId={equippedEvolutions?.[selectedWeapon.id] ?? null}
+                            unlockedEvolutionIds={unlockedEvolutionIds}
+                            allEvolutionsUnlocked={allEvolutionsUnlocked}
+                            evolutionUnlockContext={evolutionUnlockContext}
+                            beltSynergyIds={weaponBuilds ? beltSynergyAttrSet(Object.keys(weaponBuilds), selectedWeapon.id) : undefined}
+                            badge={selectedSource === story.sources[0] ? 'Top Hit' : `${selectedSharePct}% Damage`}
+                            result={{ text: hitText, share: selectedSource.share }}
+                          />
+                        ) : (
+                          <DamageSourceExplainer
+                            key={selectedSource.id}
+                            sourceId={selectedSource.id}
+                            name={formatSourceName(selectedSource.name)}
+                            kind={selectedSource.kind}
+                            icon={selectedSource.icon}
+                            accentColor={selectedSource.color}
+                            scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
+                            badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`}
+                            result={{ text: hitText, share: selectedSource.share }}
+                          />
+                        )}
+                      </View>
+                    )}
+                  </AnimatedDisclosure>
                 </View>
               );
             })}
 
             {hiddenCount > 0 && (
-              <TouchableOpacity testID={`${testID}-show-all`} onPress={() => { sfx('click'); onInteract?.(); setShowAll(true); }} style={st.moreBtn} activeOpacity={0.75} accessibilityRole="button">
+              <TactilePressable testID={`${testID}-show-all`} onPress={() => { sfx('click'); onInteract?.(); setShowAll(true); }} style={st.moreBtn} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button">
                 <Text style={st.moreBtnText}>Show all {story.sources.length} damage sources (+{hiddenCount})</Text>
-              </TouchableOpacity>
+              </TactilePressable>
             )}
           </View>
         </>
-      )}
+      </AnimatedDisclosure>
     </CreamPanel>
   );
 };
@@ -509,8 +521,9 @@ const st = StyleSheet.create({
   panelOuter: { alignSelf: 'stretch' },
   panel: { padding: 10, gap: 7 },
   panelReel: { padding: 8, gap: 6 },
+  expandedBody: { gap: 7 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0, paddingVertical: 2 },
-  chevron: { fontSize: 11, fontWeight: '900', color: INK, width: 14, textAlign: 'center' },
+  chevronWrap: { width: 14 },
   totalPillWrap: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: '#D4C3A8', paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   totalPill: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   expandedControls: { flexDirection: 'row', justifyContent: 'flex-end' },
@@ -552,9 +565,8 @@ const st = StyleSheet.create({
   kindText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.5 },
   evoKindText: { color: '#6D28D9' },
   slotPowerKindText: { color: '#92400E' },
-  barTrack: { height: 7.5, backgroundColor: PAPER.creamMuted, borderRadius: 999, borderWidth: 0.75, borderColor: '#D6C5AA', overflow: 'hidden' },
-  barClip: { height: '100%', borderRadius: 999, overflow: 'hidden' },
-  barFill: { ...StyleSheet.absoluteFillObject, borderRadius: 999 },
+  barTrack: { position: 'relative', height: 7.5, backgroundColor: PAPER.creamMuted, borderRadius: 999, borderWidth: 0.75, borderColor: '#D6C5AA', overflow: 'hidden' },
+  barFillGpu: { ...FILL_LEFT, borderRadius: 999 },
   rowMetrics: { alignItems: 'flex-end', minWidth: 46, flexShrink: 0 },
   rowDmg: { fontFamily: MONO_FONT, fontSize: 13.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   rowSub: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkSoft, fontVariant: ['tabular-nums'] },

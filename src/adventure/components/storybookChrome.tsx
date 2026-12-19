@@ -3,17 +3,19 @@
  * beat top-bar, starfield, fade-rise wrapper, and Reanimated cleanup helpers.
  */
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
-  ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { CraftIcon, TheaterCurtain } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SPRING, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { AnimatedDisclosure, TactilePressable } from './ui';
 
 export const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 } as const;
 
@@ -49,13 +51,50 @@ export const Rise: React.FC<{
   const o = useSharedValue(0);
   const y = useSharedValue(reduced ? 0 : dy);
   useEffect(() => {
-    const keep = ReduceMotion.Never;
-    o.value = withDelay(reduced ? Math.round(delay / 3) : delay, withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: keep }), keep);
-    if (!reduced) y.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enter }));
+    const fadeAnim = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.quick) : MS.quick, easing: EASE.ui });
+    if (reduced) {
+      y.value = 0;
+      o.value = fadeAnim;
+    } else {
+      o.value = delay > 0 ? stayDelay(delay, fadeAnim) : fadeAnim;
+      const slideAnim = withTiming(0, { duration: MS.move, easing: EASE.enter });
+      y.value = delay > 0 ? withDelay(delay, slideAnim) : slideAnim;
+    }
     return () => cancelAll(o, y);
   }, [delay, reduced, o, y]);
   const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }));
   return <Animated.View style={[a, style]}>{children}</Animated.View>;
+};
+
+export const AnimatedStepDot: React.FC<{ active: boolean; done: boolean; small?: boolean }> = ({ active, done, small = false }) => {
+  const reduced = useReducedMotion();
+  const s = useSharedValue(active ? 1.35 : 1);
+  const o = useSharedValue(active ? 1 : done ? 0.78 : 0.38);
+  useEffect(() => {
+    const targetO = active ? 1 : done ? 0.78 : 0.38;
+    if (reduced) {
+      s.value = 1;
+      o.value = stayTiming(targetO, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+    } else {
+      s.value = withSpring(active ? 1.35 : 1, SPRING.snappy);
+      o.value = stayTiming(targetO, { duration: MS.feedback, easing: EASE.ui });
+    }
+    return () => cancelAll(s, o);
+  }, [active, done, reduced, s, o]);
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: o.value,
+    transform: [{ scaleX: active && !reduced ? s.value * 1.45 : s.value }, { scaleY: s.value }],
+  }));
+  return (
+    <Animated.View
+      style={[
+        small ? sb.dotSm : sb.dot,
+        active && sb.dotOn,
+        done && sb.dotDone,
+        animStyle,
+      ]}
+    />
+  );
 };
 
 export const TheaterBackdrop: React.FC<{ curtainIntensity?: 'compact' | 'full'; showStars?: boolean }> = ({
@@ -90,27 +129,27 @@ export const StoryTopBar: React.FC<{
   return (
     <>
       <View style={[sb.topRow, compact && sb.topRowCompact]}>
-        <TouchableOpacity testID={`${prefix}-pause`} onPress={onTogglePause} style={sb.pauseBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={pauseLabel}>
+        <TactilePressable testID={`${prefix}-pause`} onPress={onTogglePause} translateY={BTN_PRESS.smallTranslateY} style={sb.pauseBtn} accessibilityRole="button" accessibilityLabel={pauseLabel}>
           <View pointerEvents="none" style={sb.pauseStitch} />
           {paused ? (
             <Text style={[sb.pauseText, { fontSize: scaleText(13, textScale) }]}>▶</Text>
           ) : (
             <CraftIcon name="pause" size={18} sticker stickerBorderPx={1.5} testID={`${prefix}-pause-icon`} />
           )}
-        </TouchableOpacity>
+        </TactilePressable>
         <View style={sb.dots}>
-          {Array.from({ length: count }).map((_, k) => <View key={k} style={[sb.dot, k === index && sb.dotOn, k < index && sb.dotDone]} />)}
+          {Array.from({ length: count }).map((_, k) => <AnimatedStepDot key={k} active={k === index} done={k < index} />)}
         </View>
-        <TouchableOpacity testID={`${prefix}-skip`} onPress={onSkip} style={sb.skipBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={skipLabel}>
+        <TactilePressable testID={`${prefix}-skip`} onPress={onSkip} translateY={BTN_PRESS.smallTranslateY} style={sb.skipBtn} accessibilityRole="button" accessibilityLabel={skipLabel}>
           <View pointerEvents="none" style={sb.skipStitch} />
           <Text style={[sb.skipText, { fontSize: scaleText(13.5, textScale) }]}>Skip</Text>
-        </TouchableOpacity>
+        </TactilePressable>
       </View>
-      {paused && (
-        <TouchableOpacity testID={`${prefix}-paused-pill`} onPress={onTogglePause} style={sb.pausedPill} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Paused. Tap to resume">
+      <AnimatedDisclosure visible={paused} travelY={-6}>
+        <TactilePressable testID={`${prefix}-paused-pill`} onPress={onTogglePause} translateY={BTN_PRESS.smallTranslateY} style={sb.pausedPill} accessibilityRole="button" accessibilityLabel="Paused. Tap to resume">
           <Text style={[sb.pausedPillText, { fontSize: scaleText(12, textScale) }]}>PAUSED — Tap to resume</Text>
-        </TouchableOpacity>
-      )}
+        </TactilePressable>
+      </AnimatedDisclosure>
     </>
   );
 };
@@ -129,9 +168,10 @@ export const sb = StyleSheet.create({
   pauseBtn: { position: 'absolute', left: 10, minWidth: 44, minHeight: 44, borderRadius: 22, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraft, borderBottomColor: PAPER.corrugated, backgroundColor: PAPER.navySurface, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   pauseStitch: insetStitchStyle(3, 19),
   pauseText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 13, letterSpacing: -0.5 },
-  dots: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  dots: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(251, 246, 234, 0.26)', borderWidth: 1, borderColor: 'rgba(251, 246, 234, 0.14)' },
-  dotOn: { width: 22, backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
+  dotSm: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: 'rgba(251, 246, 234, 0.22)' },
+  dotOn: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge },
   dotDone: { backgroundColor: PAPER.goldDark, borderColor: PAPER.goldEdge },
   skipBtn: { position: 'absolute', right: 10, minWidth: 52, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.navyBorder, borderBottomColor: '#121B24', backgroundColor: PAPER.navySurface, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   skipStitch: insetStitchStyle(3, 18),

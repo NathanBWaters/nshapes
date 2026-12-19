@@ -2,7 +2,7 @@
  * Shared domain UI cards reused across Adventure Mode AND Starfall Spire.
  */
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon, PaperTextureLayer, TornBanner, type CraftIconName } from '@/components/papercraft';
@@ -11,6 +11,7 @@ import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName, Weapon } from '@/types';
 import type { LevelHazards, WeaponEvolutionDef } from '../types';
@@ -22,8 +23,8 @@ import { getPassive } from '../data/passives';
 import { weaponSummary } from '../data/weaponSummaries';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
-import { CENTER, FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, paperPill, paperShadowBox, solidSynergyBorder, solidSynergyFill } from './armoryHudShared';
-import { INK, TONE } from './ui';
+import { CENTER, FLEX_MIN, ROW, ROW_BETWEEN, RotatingCaret, TABULAR, paperPill, paperShadowBox, solidSynergyBorder, solidSynergyFill } from './armoryHudShared';
+import { AnimatedDisclosure, INK, TONE, TactilePressable } from './ui';
 
 /** Maps common monochrome IconNames onto cohesive cel-shaded CraftIcons. */
 export const ICON_TO_CRAFT_ICON: Readonly<Partial<Record<IconName, CraftIconName>>> = {
@@ -88,12 +89,12 @@ export const WeaponEvolutionChip: React.FC<{
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   const cond = evolutionConditionShort(evolution, colorblind);
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID={testID}
       onPress={onPress}
       onLongPress={handleFeedback}
       delayLongPress={900}
-      activeOpacity={onPress ? 0.85 : 0.92}
+      translateY={BTN_PRESS.smallTranslateY}
       style={st.evoChip}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={onPress ? `${owner?.name ?? evolution.weaponId} evolution: ${evolution.name}, ${cond}` : undefined}
@@ -103,7 +104,7 @@ export const WeaponEvolutionChip: React.FC<{
         <Text style={[st.evoChipName, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{evolution.name}</Text>
         <Text style={[st.evoChipSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{cond} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
       </View>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -115,7 +116,7 @@ export const WeaponEvolutionRow: React.FC<{
   const textScale = useTextScale();
   const owner = weapon ?? armoryBaseWeapon(evolution.weaponId);
   return (
-    <TouchableOpacity testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.85 : 0.92} style={st.evoRow}>
+    <TactilePressable testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} translateY={BTN_PRESS.smallTranslateY} style={st.evoRow}>
       <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={9} />
       <PassiveCraftIcon icon={evolution.icon} size={18} color={TONE.evoReady} />
       <View style={[FLEX_MIN, { gap: 1 }]}>
@@ -123,7 +124,7 @@ export const WeaponEvolutionRow: React.FC<{
         <Text style={[st.evoCondSub, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Trigger: {evolutionConditionShort(evolution, colorblind)} · {evoLifecycleSubLabel(evolution, labTier)}</Text>
         <Text style={[st.cardDesc, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{evolution.summary}</Text>
       </View>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -175,10 +176,10 @@ const ExpandableModifierRow: React.FC<{
   const [open, setOpen] = useState(defaultExpanded);
   const textScale = useTextScale();
   return (
-    <TouchableOpacity
+    <TactilePressable
       testID={testID}
       onPress={() => { sfx('click'); setOpen(v => !v); }}
-      activeOpacity={0.82}
+      translateY={BTN_PRESS.smallTranslateY}
       hitSlop={MODIFIER_HIT_SLOP}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
@@ -195,11 +196,13 @@ const ExpandableModifierRow: React.FC<{
           <View style={tone === 'surge' ? st.surgeStatChip : st.hazardStatChip}>
             <Text style={[tone === 'surge' ? st.surgeStatChipText : st.hazardStatChipText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{stat}</Text>
           </View>
-          <Text style={st.modifierChevron} importantForAccessibility="no">{open ? '▴' : '▾'}</Text>
+          <RotatingCaret open={open} size={11} color={PAPER.inkMuted} />
         </View>
       </View>
-      {open && <View style={st.modifierDetailWrap}><Text style={[st.modifierDetailText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{detail}</Text></View>}
-    </TouchableOpacity>
+      <AnimatedDisclosure visible={open} travelY={6}>
+        <View style={st.modifierDetailWrap}><Text style={[st.modifierDetailText, { fontSize: scaleText(12, textScale), lineHeight: Math.round(scaleText(16.5, textScale)) }]}>{detail}</Text></View>
+      </AnimatedDisclosure>
+    </TactilePressable>
   );
 };
 
@@ -271,17 +274,17 @@ export const WeaponOfferRow: React.FC<{
   if (right) {
     return (
       <View style={rowStyle}>
-        <TouchableOpacity testID={onPress ? testID : undefined} disabled={onPress ? disabled : undefined} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.85 : 0.92} style={st.weaponLeft}>
+        <TactilePressable testID={onPress ? testID : undefined} disabled={onPress ? disabled : undefined} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} translateY={BTN_PRESS.smallTranslateY} style={st.weaponLeft}>
           {inner}
-        </TouchableOpacity>
+        </TactilePressable>
         {right}
       </View>
     );
   }
   return (
-    <TouchableOpacity testID={testID} disabled={onPress ? disabled : undefined} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.85 : 0.92} style={rowStyle}>
+    <TactilePressable testID={testID} disabled={onPress ? disabled : undefined} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} translateY={BTN_PRESS.smallTranslateY} style={rowStyle}>
       {inner}
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 
@@ -292,11 +295,11 @@ export const WeaponChip: React.FC<{
   const handleFeedback = useItemLongPress('weapon', weapon.id);
   const textScale = useTextScale();
   return (
-    <TouchableOpacity testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} activeOpacity={onPress ? 0.8 : 0.92} style={[st.weaponChip, active && st.weaponChipActive, style]}>
+    <TactilePressable testID={testID} onPress={onPress} onLongPress={handleFeedback} delayLongPress={900} translateY={BTN_PRESS.smallTranslateY} style={[st.weaponChip, active && st.weaponChipActive, style]}>
       <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
       <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={24} />
       <Text style={[st.weaponChipText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{label ?? `${weapon.name}${weaponLevelSuffix(level)}`}</Text>
-    </TouchableOpacity>
+    </TactilePressable>
   );
 };
 

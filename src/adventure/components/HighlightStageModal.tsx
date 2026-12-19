@@ -3,20 +3,21 @@
  * Reconstructs any logged Set move on `BattleReplayStage` at 0.5×/1× via `useReplayStageController`.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MotionModal } from '@/components/MotionModal';
 import { CorrugatedFrame, PaperTextureLayer, ScallopedHeader, StitchedButton } from '@/components/papercraft';
-import { useModalMotion } from '@/components/ScreenTransition';
+import { SCREEN_INSTANT, useModalMotion } from '@/components/ScreenTransition';
 import { COLORS, PAPER, RADIUS } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS, MODAL_MOTION, MS, OVERLAP, reducedFadeMs } from '@/utils/motion';
 import { AnchorsProvider } from '../fx';
 import { useReplayStageController } from '../fx/useReplayStageController';
 import { buildPreviewRunState, type MoveSnapshot } from '../engine/replay';
 import BattleReplayStage from './BattleReplayStage';
 import { bs } from './battleShared';
-import { INK } from './ui';
+import { INK, TactilePressable } from './ui';
 
 export type HighlightSpeed = 0.5 | 1;
 
@@ -69,9 +70,14 @@ const HighlightStageModal: React.FC<Props> = ({
 
   useEffect(() => {
     if (!visible || !snapshot) return;
-    const t = setTimeout(() => playOnce(), 80);
+    const settleDelayMs = SCREEN_INSTANT
+      ? OVERLAP.primaryMs
+      : reducedMotion
+        ? reducedFadeMs(MS.feedback)
+        : MODAL_MOTION.enterMs + OVERLAP.uiContentMs;
+    const t = setTimeout(() => playOnce(), settleDelayMs);
     return () => clearTimeout(t);
-  }, [visible, snapshot, playOnce]);
+  }, [visible, snapshot, reducedMotion, playOnce]);
 
   const activeIgnition = useMemo(
     () => (snapshot?.ignition ? { ...snapshot.ignition, id: snapshot.ignition.id * 1000 + playNonce } : null),
@@ -104,16 +110,15 @@ const HighlightStageModal: React.FC<Props> = ({
               style={st.cardFrame}
               innerStyle={st.cardInner}
             >
-              <ScallopedHeader
-                tone="gold"
-                icon="lorc/bright-explosion"
-                eyebrow={`HIGHLIGHT REPLAY${stepLabel ? ` · ${stepLabel}` : ''} · ${reducedMotion ? 'STATIC' : `${speed}×`}`}
-                title={`${activeSnapshot.entry.damage.toLocaleString()} damage vs ${activeSnapshot.foeName}`}
-                onClose={onClose}
-                closeTestID="highlight-close"
-              />
-
               <Animated.View style={[st.bodyWrap, contentStyle]}>
+                <ScallopedHeader
+                  tone="gold"
+                  icon="lorc/bright-explosion"
+                  eyebrow={`HIGHLIGHT REPLAY${stepLabel ? ` · ${stepLabel}` : ''} · ${reducedMotion ? 'STATIC' : `${speed}×`}`}
+                  title={`${activeSnapshot.entry.damage.toLocaleString()} damage vs ${activeSnapshot.foeName}`}
+                  onClose={onClose}
+                  closeTestID="highlight-close"
+                />
                 <ScrollView style={st.bodyWrap} bounces={false}>
                   <BattleReplayStage
                     anchors={anchors}
@@ -155,33 +160,33 @@ const HighlightStageModal: React.FC<Props> = ({
                         { testID: 'highlight-prev', label: '◀ Prev', a11y: 'Previous highlight', disabled: !canPrev, onPress: onPrev },
                         { testID: 'highlight-next', label: 'Next ▶', a11y: 'Next highlight', disabled: !canNext, onPress: onNext },
                       ].map(b => (
-                        <TouchableOpacity
+                        <TactilePressable
                           key={b.testID}
                           testID={b.testID}
                           onPress={b.onPress}
                           disabled={b.disabled}
+                          translateY={BTN_PRESS.smallTranslateY}
                           style={[bs.creamBtn, st.stepBtn, b.disabled && st.stepBtnDisabled]}
-                          activeOpacity={0.85}
                           accessibilityRole="button"
                           accessibilityLabel={b.a11y}
                         >
                           <Text style={st.stepBtnText}>{b.label}</Text>
-                        </TouchableOpacity>
+                        </TactilePressable>
                       ))}
                     </View>
                   )}
                   <View style={st.speedRow}>
                     {([0.5, 1] as const).map(s => (
-                      <TouchableOpacity
+                      <TactilePressable
                         key={s}
                         testID={`highlight-speed-${s}`}
                         onPress={() => { setSpeed(s); playOnce(s); }}
+                        translateY={BTN_PRESS.smallTranslateY}
                         style={[bs.creamBtn, st.speedPill, speed === s && st.speedPillOn]}
-                        activeOpacity={0.85}
                         accessibilityState={{ selected: speed === s }}
                       >
                         <Text style={[st.speedText, speed === s && st.speedTextOn]}>{s === 0.5 ? '0.5×' : '1×'}</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     ))}
                   </View>
                   <StitchedButton testID="highlight-replay" variant="gold" size="sm" icon="lorc/cycle" label="Replay" accessibilityLabel="Replay highlight" onPress={() => playOnce()} />

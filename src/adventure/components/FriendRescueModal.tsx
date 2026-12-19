@@ -2,7 +2,7 @@
  * Friend Rescue Modal: full scrollable friend picker + Golden Key cage-shatter celebration.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type SharedValue,
@@ -19,8 +19,8 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import {
-  ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS,
-  exitMs, reducedMs, sampleArcPoint, sampleJumpArcY, staggerDelay, volumeScale,
+  ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER,
+  exitMs, reducedFadeMs, reducedStaggerDelay, sampleArcPoint, sampleJumpArcY, stayTiming, volumeScale,
 } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CharacterName } from '@/types';
@@ -30,9 +30,10 @@ import { lockedFightersForKey, type MapKeyDef } from '../data/mapKeys';
 import { companionVoice } from '../coach';
 import CompanionBubble, { LivingBreath } from './CompanionBubble';
 import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
+import { RotatingCaret } from './armoryHudShared';
 import { FighterPassivesList } from './SharedCards';
 import { HubPlate, NO_INSETS, Rise, cancelAll, insetStitchStyle } from './storybookChrome';
-import { DARK, INK, PopIn } from './ui';
+import { AnimatedDisclosure, DARK, INK, PopIn, TactilePressable } from './ui';
 
 const KEY_SLIDE_MS = MS.move;
 const KEY_TURN_AT = KEY_SLIDE_MS + OVERLAP.primaryMs;
@@ -145,11 +146,15 @@ const RescuePickerCard: React.FC<{
   useEffect(() => { lean.value = reduced ? (isSelected ? 1 : 0) : withSpring(isSelected ? 1 : 0, SPRING.snappy); }, [isSelected, reduced, lean]);
   useEffect(() => () => { cancelAnimation(pressed); cancelAnimation(lean); }, [pressed, lean]);
 
-  const cardAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : 1 - pressed.value * (1 - BTN_PRESS.scale) }] }));
+  const cardAnimStyle = useAnimatedStyle(() =>
+    reduced
+      ? { opacity: 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity), transform: [{ scale: 1 }] }
+      : { opacity: 1, transform: [{ scale: 1 - pressed.value * (1 - BTN_PRESS.scale) }] }
+  );
   const portraitLeanStyle = useAnimatedStyle(() => ({ transform: reduced ? [] : [{ translateY: -lean.value * 2.5 }, { scale: 1 + lean.value * 0.06 }] }));
 
   return (
-    <PopIn delay={staggerDelay(index, count, STAGGER.card)}>
+    <PopIn delay={reducedStaggerDelay(index, 4, STAGGER.card, reduced)}>
       <Animated.View style={cardAnimStyle}>
         <View style={[st.nb3PickerCard, isSelected && st.cardSelectedSurface]}>
           <HubPlate kind={isSelected ? 'cardEquipped' : 'cardCream'} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
@@ -157,8 +162,8 @@ const RescuePickerCard: React.FC<{
             <Pressable
               testID={`rescue-option-${f.name}`}
               onPress={() => onSelect(f.name)}
-              onPressIn={() => { pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }); }}
-              onPressOut={() => { pressed.value = withSpring(0, SPRING.snappy); }}
+              onPressIn={() => { pressed.value = stayTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }); }}
+              onPressOut={() => { pressed.value = reduced ? stayTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }) : withSpring(0, SPRING.snappy); }}
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={`Select ${f.name} to rescue: ${f.summary}`}
@@ -188,18 +193,22 @@ const RescuePickerCard: React.FC<{
               </View>
             </Pressable>
             <View style={st.detailsBar}>
-              <TouchableOpacity
+              <TactilePressable
                 testID={`rescue-details-toggle-${f.name}`}
                 onPress={e => { e?.stopPropagation?.(); sfx('click'); setDetailsOpen(v => !v); }}
-                activeOpacity={0.78} hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
+                translateY={BTN_PRESS.smallTranslateY}
+                hitSlop={{ top: 8, bottom: 8, left: 10, right: 10 }}
                 accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }}
                 accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${f.name}`}
-                style={st.detailsToggleBtn}
+                style={[st.detailsToggleBtn, st.detailsToggleRow]}
               >
-                <Text style={[st.detailsToggleText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-              </TouchableOpacity>
+                <Text style={[st.detailsToggleText, { fontSize: scaleText(11, textScale) }]}>{detailsOpen ? 'Hide details' : 'Details'}</Text>
+                <RotatingCaret open={detailsOpen} size={11} color={PAPER.teal} />
+              </TactilePressable>
             </View>
-            {detailsOpen && <FighterPassivesList fighter={f.name} compact itemTestIdPrefix="rescue-passive" />}
+            <AnimatedDisclosure visible={detailsOpen} travelY={6}>
+              <FighterPassivesList fighter={f.name} compact itemTestIdPrefix="rescue-passive" />
+            </AnimatedDisclosure>
           </View>
         </View>
       </Animated.View>
@@ -260,9 +269,9 @@ const RescuePicker: React.FC<{
           <Text numberOfLines={1} style={[st.confirmBtnText, { fontSize: scaleText(15, textScale) }]}>{chosen ? `FREE ${chosen.name.toUpperCase()}!` : 'FREE FRIEND!'}</Text>
         </StitchedButton>
         {allowDefer && (
-          <TouchableOpacity testID="rescue-later-btn" onPress={onLater} activeOpacity={0.75} accessibilityRole="button" style={st.laterBtn}>
+          <TactilePressable testID="rescue-later-btn" onPress={onLater} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" style={st.laterBtn}>
             <Text style={[st.laterBtnText, { fontSize: scaleText(12.5, textScale) }]}>Save key for later</Text>
-          </TouchableOpacity>
+          </TactilePressable>
         )}
       </View>
     </View>
@@ -325,7 +334,7 @@ const RescueCelebration: React.FC<{
       keyO.value = 0; barsO.value = 0; lockO.value = 0; ringO.value = 0; unlockingO.value = 0;
       heroY.value = 0; heroScaleY.value = 1;
       setFreed(true);
-      heroO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
+      heroO.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
       band.cue('friendRescued');
       void triggerHaptic?.('success');
       return () => cancelAnimation(heroO);
@@ -351,7 +360,7 @@ const RescueCelebration: React.FC<{
     barsO.value = withDelay(BREAK_AT + MS.feedback, withTiming(0, { duration: exitMs(MS.move), easing: EASE.exitSoft }));
     lockT.value = withDelay(BREAK_AT, withTiming(1, { duration: MS.move, easing: EASE.enter }));
     lockO.value = withDelay(BREAK_AT + OVERLAP.secondaryMs, withTiming(0, { duration: exitMs(MS.move), easing: EASE.exitSoft }));
-    ringO.value = withDelay(BREAK_AT, withSequence(withTiming(0.88, { duration: OVERLAP.uiContentMs, easing: EASE.ui }), withTiming(0, { duration: MS.panel, easing: EASE.enterSoft })));
+    ringO.value = withDelay(BREAK_AT, withSequence(withTiming(0.88, { duration: OVERLAP.uiContentMs, easing: EASE.ui }), withTiming(0, { duration: MS.panel, easing: EASE.exitSoft })));
     ringScale.value = withDelay(BREAK_AT, withTiming(1.9, { duration: MS.panel, easing: EASE.enterSoft }));
 
     heroY.value = withSequence(
@@ -426,21 +435,25 @@ const RescueCelebration: React.FC<{
         </Rise>
       </View>
 
-      <Rise delay={reduced ? OVERLAP.uiContentMs : DETAIL_AT(1)} reduced={reduced} dy={12} style={st.celDetails}>
+      <Rise delay={reduced ? 0 : DETAIL_AT(1)} reduced={reduced} dy={12} style={st.celDetails}>
         <CompanionBubble character={fighter} text={`${voice.hello} ${voice.cheer} Thanks for springing me!`} mood="victory" animate={!reduced} avatarSize={34} />
-        <TouchableOpacity
+        <TactilePressable
           testID="rescue-cel-details-toggle"
           onPress={() => { sfx('click'); setCelDetailsOpen(v => !v); }}
-          activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: celDetailsOpen }}
+          translateY={BTN_PRESS.smallTranslateY}
+          accessibilityRole="button" accessibilityState={{ expanded: celDetailsOpen }}
           accessibilityLabel={`${celDetailsOpen ? 'Hide' : 'Show'} ability details for ${def.name}`}
-          style={st.celDetailsToggleBtn}
+          style={[st.celDetailsToggleBtn, st.detailsToggleRow]}
         >
-          <Text style={[st.celDetailsToggleText, { fontSize: scaleText(11.5, textScale) }]}>{celDetailsOpen ? 'Hide ability details ▴' : 'Ability details ▾'}</Text>
-        </TouchableOpacity>
-        {celDetailsOpen && <FighterPassivesList fighter={fighter} style={st.celPassives} />}
+          <Text style={[st.celDetailsToggleText, { fontSize: scaleText(11.5, textScale) }]}>{celDetailsOpen ? 'Hide ability details' : 'Ability details'}</Text>
+          <RotatingCaret open={celDetailsOpen} size={11.5} color={PAPER.goldLight} />
+        </TactilePressable>
+        <AnimatedDisclosure visible={celDetailsOpen} travelY={6}>
+          <FighterPassivesList fighter={fighter} style={st.celPassives} />
+        </AnimatedDisclosure>
       </Rise>
 
-      <Rise delay={reduced ? OVERLAP.tertiaryMs : DETAIL_AT(2)} reduced={reduced} dy={12} style={st.celActions}>
+      <Rise delay={reduced ? 0 : DETAIL_AT(2)} reduced={reduced} dy={12} style={st.celActions}>
         <StitchedButton testID="rescue-use-fighter" onPress={onUse} variant="gold" size="md" fullWidth label={`PLAY AS ${def.name.toUpperCase()}!`} accessibilityLabel={`Play as ${def.name}`} textStyle={[st.confirmBtnText, { fontSize: scaleText(15, textScale) }]} />
         <StitchedButton testID="rescue-keep-fighter" onPress={onKeep} variant="dark" size="md" fullWidth label={`Keep ${currentFighter}`} textStyle={[st.keepBtnText, { fontSize: scaleText(13.5, textScale) }]} />
       </Rise>
@@ -482,6 +495,7 @@ const st = StyleSheet.create({
   selectedPillText: { fontFamily: DISPLAY_FONT, color: INK, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
   cardBlurb: { fontFamily: BODY_FONT, color: PAPER.inkMuted, fontSize: 12, fontWeight: '600', lineHeight: 16, flexShrink: 1 },
   detailsBar: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: -2 },
+  detailsToggleRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   detailsToggleBtn: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1.25, borderColor: '#D6C4A8', paddingHorizontal: 10, paddingVertical: 4, minHeight: 32, justifyContent: 'center' },
   detailsToggleText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.teal },
   celDetailsToggleBtn: { alignSelf: 'center', backgroundColor: 'rgba(255, 250, 238, 0.12)', borderRadius: 999, borderWidth: 1.25, borderColor: DARK.goldEdge(0.45), paddingHorizontal: 14, paddingVertical: 8, minHeight: 44, justifyContent: 'center' },

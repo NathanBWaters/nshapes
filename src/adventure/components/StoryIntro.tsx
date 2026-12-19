@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated, {
-  Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,7 +19,10 @@ import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { CREATURE_FX, EASE, HIT, MS, OVERLAP, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import {
+  ARC, CREATURE_FX, EASE, HIT, IDLE_LOOP, MS, OVERLAP, PHASE, SCREEN_SHIFT, SPRING, SQUASH_TIER, STAGGER,
+  reducedFadeMs, sampleArcPoint, sampleJumpArcY, stayTiming, volumeScale,
+} from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
@@ -85,7 +88,7 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
   useEffect(() => {
     if (!appActive || reduced || paused) { cancelAnimation(clockSec); return; }
     clockSec.value = 0;
-    clockSec.value = withRepeat(withTiming(Math.PI * 2, { duration: 4000, easing: Easing.linear }), -1, false);
+    clockSec.value = withRepeat(withTiming(Math.PI * 2, { duration: IDLE_LOOP.primePeriodsMs[4], easing: EASE.linear }), -1, false);
     return () => cancelAnimation(clockSec);
   }, [appActive, reduced, paused, clockSec]);
 
@@ -131,8 +134,8 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
   const beatX = useSharedValue(0);
   useEffect(() => {
     if (i === 0) return;
-    beatO.value = 0; beatX.value = reduced ? 0 : 26;
-    beatO.value = withTiming(1, { duration: reduced ? reducedMs(MS.screen) : MS.feedback, easing: EASE.ui, ...STAYS });
+    beatO.value = 0; beatX.value = reduced ? 0 : SCREEN_SHIFT.minorPx;
+    beatO.value = stayTiming(1, { duration: reduced ? reducedFadeMs(MS.screen) : MS.feedback, easing: EASE.ui });
     if (!reduced) beatX.value = withTiming(0, { duration: MS.screen, easing: EASE.enterSoft });
     return () => cancelAll(beatO, beatX);
   }, [i, reduced, beatO, beatX]);
@@ -149,7 +152,7 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
             <View style={[st.scene, { width, height: sceneH }]}>
               <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} clockSec={clockSec} />
             </View>
-            <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact={isShortLandscape} />
+            <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} paused={paused} compact={isShortLandscape} />
           </TouchableOpacity>
         </ScrollView>
       </Animated.View>
@@ -161,15 +164,16 @@ const StoryIntro: React.FC<{ fighter: CharacterName; onDone: () => void }> = ({ 
   );
 };
 
-const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean }> = ({ beat, fighter, settled, compact = false }) => {
+const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; paused: boolean; compact?: boolean }> = ({ beat, fighter, settled, paused, compact = false }) => {
   const reduced = useReducedMotion();
   const textScale = useTextScale();
   const p = useSharedValue(reduced || settled ? 1 : 0);
   useEffect(() => {
     if (reduced || settled) { cancelAnimation(p); p.value = 1; return; }
+    if (paused) { cancelAnimation(p); return; }
     p.value = withDelay(beat.scene === 'abduction' ? ABDUCTION_WORDS_MS : MS.quick, withTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
     return () => cancelAnimation(p);
-  }, [beat.scene, reduced, settled, p]);
+  }, [beat.scene, reduced, settled, paused, p]);
   const style = useAnimatedStyle(() => ({ opacity: p.value, transform: [{ translateY: (1 - p.value) * 10 }] }));
   const titleSize = scaleText(compact ? 18 : 24, textScale);
   const bodySize = scaleText(compact ? 13 : 15, textScale);
@@ -203,7 +207,7 @@ const IntroPlateStage: React.FC<{
   }, [scene, settled, paused]);
   const driftStyle = useAnimatedStyle(() => still === 1
     ? { transform: [{ scale: 1.02 }] }
-    : { transform: [{ translateX: Math.sin(clockSec.value * 0.35) * 6 }, { translateY: Math.sin(clockSec.value * 0.27 + 1.1) * 3 }, { scale: 1.045 + Math.sin(clockSec.value * 0.22) * 0.012 }] });
+    : { transform: [{ translateX: Math.sin(clockSec.value) * 6 }, { translateY: Math.sin(clockSec.value * 2 + 1.1) * 3 }, { scale: 1.045 + Math.sin(clockSec.value + 0.5) * 0.012 }] });
   return (
     <View testID={`story-plate-${scene}`} pointerEvents="none" style={st.plateStage}>
       <Animated.View style={[StyleSheet.absoluteFillObject, driftStyle]}>
@@ -275,7 +279,7 @@ const AlienAbductionScene: React.FC<SceneSize & { fighter: CharacterName }> = ({
     return () => timers.forEach(clearTimeout);
   }, [snap, paused]);
 
-  const heroShockStyle = useAnimatedStyle(() => ({ transform: [{ translateY: Math.abs(Math.sin(clockSec.value * 3)) * -4.5 }] }));
+  const heroShockStyle = useAnimatedStyle(() => ({ transform: [{ translateY: Math.abs(Math.sin(clockSec.value * 6)) * -4.5 }] }));
   const captiveRows = [
     { list: BACK_CAPTIVES, size: backFriendSize, pod: backPodSize, bottom: Math.round((isCompact ? 34 : 56) + podSize * 0.5), gap: Math.max(10, Math.min(44, Math.round((width - backSlots * backPodSize) / (backSlots + 1)))), offset: FRONT_CAPTIVES.length, delayShift: 1, opacity: 0.92 },
     { list: FRONT_CAPTIVES, size: friendSize, pod: podSize, bottom: isCompact ? 32 : 48, gap: Math.max(6, Math.min(12, Math.round((width - frontSlots * podSize) / (frontSlots + 1)))), offset: 0, delayShift: 0, opacity: 1 },
@@ -292,7 +296,7 @@ const AlienAbductionScene: React.FC<SceneSize & { fighter: CharacterName }> = ({
       </View>
       <View style={st.raiderRow} pointerEvents="none">
         {STORY_RAIDER_LEVELS.map((levelId, idx) => (
-          <UfoSwoop key={levelId} testID={`story-ufo-${idx}`} fromX={idx === 0 ? -104 : 104} fromY={-80} delay={UFO_START_MS + idx * 56} settled={snap} clockSec={clockSec} phaseOffset={idx * 1.9}>
+          <UfoSwoop key={levelId} testID={`story-ufo-${idx}`} fromX={idx === 0 ? -104 : 104} fromY={-80} delay={UFO_START_MS + idx * 56} settled={snap} paused={paused} clockSec={clockSec} phaseOffset={idx * 1.9}>
             <View style={st.center}>
               <View style={st.ufoPilotHead}><EnemyAvatar enemy={levelFoe(getLevel(levelId))} size={raiderSize} mood="menacing" variant="closeup" animate={false} lightweight /></View>
               <UfoSaucerSvg size={ufoWidth} accent={idx === 0 ? '#A855F7' : '#38BDF8'} showBeam={!isCompact} />
@@ -311,14 +315,14 @@ const AlienAbductionScene: React.FC<SceneSize & { fighter: CharacterName }> = ({
           {row.list.map((name, idx) => (
             <View key={name} testID={`story-captive-${name}`} style={[st.centerBoth, { width: row.pod, height: row.pod, opacity: row.opacity }]}>
               <FighterAvatar character={name} size={row.size} mood={cagedCount > idx + row.offset ? 'urgent' : 'victory'} animate={false} />
-              <DroppingClawPod size={row.pod} delay={POD_FIRST_MS + (idx + row.delayShift) * POD_GAP_MS} settled={snap} />
+              <DroppingClawPod size={row.pod} delay={POD_FIRST_MS + (idx + row.delayShift) * POD_GAP_MS} settled={snap} paused={paused} />
             </View>
           ))}
         </View>
       ) : null)}
       <View style={[st.droppedKeysRow, isCompact && { bottom: 2 }]} pointerEvents="none">
         {([-1, 0, 1] as const).map((slot, idx) => (
-          <ScatteredKey key={slot} fromX={-slot * 34} fromY={-56} tilt={slot * 16} delay={KEY_SCATTER_FIRST_MS + idx * 64} settled={snap} />
+          <ScatteredKey key={slot} fromX={-slot * 34} fromY={-56} tilt={slot * 16} delay={KEY_SCATTER_FIRST_MS + idx * 64} settled={snap} paused={paused} />
         ))}
       </View>
     </>
@@ -326,54 +330,92 @@ const AlienAbductionScene: React.FC<SceneSize & { fighter: CharacterName }> = ({
 };
 
 const UfoSwoop: React.FC<{
-  testID?: string; fromX: number; fromY: number; delay: number; settled: boolean; clockSec: SharedValue<number>; phaseOffset: number; children: React.ReactNode;
-}> = ({ testID, fromX, fromY, delay, settled, clockSec, phaseOffset, children }) => {
-  const x = useSharedValue(settled ? 0 : fromX), y = useSharedValue(settled ? 0 : fromY), o = useSharedValue(settled ? 1 : 0);
+  testID?: string; fromX: number; fromY: number; delay: number; settled: boolean; paused: boolean; clockSec: SharedValue<number>; phaseOffset: number; children: React.ReactNode;
+}> = ({ testID, fromX, fromY, delay, settled, paused, clockSec, phaseOffset, children }) => {
+  const p = useSharedValue(settled ? 1 : 0);
+  const o = useSharedValue(settled ? 1 : 0);
   useEffect(() => {
-    if (settled) { cancelAll(x, y, o); x.value = 0; y.value = 0; o.value = 1; return; }
+    if (settled) { cancelAll(p, o); p.value = 1; o.value = 1; return; }
+    if (paused) { cancelAll(p, o); return; }
     o.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
-    x.value = withDelay(delay, withSpring(0, SPRING.playful));
-    y.value = withDelay(delay, withSpring(0, SPRING.playful));
-    return () => cancelAll(x, y, o);
-  }, [settled, delay, x, y, o]);
-  const style = useAnimatedStyle(() => ({
-    opacity: o.value,
-    transform: [{ translateX: x.value }, { translateY: y.value + Math.sin(clockSec.value * 2 + phaseOffset) * 4.5 }, { rotate: `${Math.sin(clockSec.value + phaseOffset) * 4}deg` }],
-  }));
+    p.value = withDelay(delay, withSpring(1, SPRING.playful));
+    return () => cancelAll(p, o);
+  }, [settled, paused, delay, p, o]);
+  const bow = fromX < 0 ? 0.22 : -0.22;
+  const style = useAnimatedStyle(() => {
+    const pt = sampleArcPoint(fromX, fromY, 0, 0, p.value, bow);
+    return {
+      opacity: o.value,
+      transform: [
+        { translateX: pt.x },
+        { translateY: pt.y + Math.sin(clockSec.value * 4 + phaseOffset) * 4.5 * Math.min(1, Math.max(0, p.value)) },
+        { rotate: `${Math.sin(clockSec.value * 2 + phaseOffset) * 4}deg` },
+      ],
+    };
+  });
   return <Animated.View testID={testID} style={style}>{children}</Animated.View>;
 };
 
-const DroppingClawPod: React.FC<{ size: number; delay: number; settled: boolean }> = ({ size, delay, settled }) => {
-  const y = useSharedValue(settled ? 0 : -112), o = useSharedValue(settled ? 1 : 0), sx = useSharedValue(1), sy = useSharedValue(1);
+const DroppingClawPod: React.FC<{ size: number; delay: number; settled: boolean; paused: boolean }> = ({ size, delay, settled, paused }) => {
+  const y = useSharedValue(settled ? 0 : -112), o = useSharedValue(settled ? 1 : 0), sy = useSharedValue(1);
   useEffect(() => {
-    if (settled) { cancelAll(y, o, sx, sy); y.value = 0; o.value = 1; sx.value = 1; sy.value = 1; return; }
+    if (settled) { cancelAll(y, o, sy); y.value = 0; o.value = 1; sy.value = 1; return; }
+    if (paused) { cancelAll(y, o, sy); return; }
     o.value = withDelay(delay, withTiming(1, { duration: OVERLAP.uiContentMs, easing: EASE.ui }));
     y.value = withDelay(delay, withTiming(0, { duration: POD_DROP_MS, easing: EASE.impact }));
-    sx.value = withDelay(delay + POD_DROP_MS, withSequence(withTiming(1.08, { duration: STAGGER.card, easing: EASE.ui }), withSpring(1, SPRING.snappy)));
-    sy.value = withDelay(delay + POD_DROP_MS, withSequence(withTiming(0.92, { duration: STAGGER.card, easing: EASE.ui }), withSpring(1, SPRING.snappy)));
-    return () => cancelAll(y, o, sx, sy);
-  }, [settled, delay, y, o, sx, sy]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }, { scaleX: sx.value }, { scaleY: sy.value }] }));
+    sy.value = withDelay(delay + POD_DROP_MS, withSequence(
+      withTiming(SQUASH_TIER.heavy.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+      withSpring(1, SPRING.snappy)
+    ));
+    return () => cancelAll(y, o, sy);
+  }, [settled, paused, delay, y, o, sy]);
+  const style = useAnimatedStyle(() => {
+    const vol = volumeScale(sy.value, SQUASH_TIER.heavy.conserve);
+    return { opacity: o.value, transform: [{ translateY: y.value }, { scaleX: vol.scaleX }, { scaleY: vol.scaleY }] };
+  });
   return <Animated.View style={[StyleSheet.absoluteFill, st.centerBoth, style]}><ClawPodSvg size={size} /></Animated.View>;
 };
 
-const ScatteredKey: React.FC<{ fromX: number; fromY: number; tilt: number; delay: number; settled: boolean }> = ({ fromX, fromY, tilt, delay, settled }) => {
-  const x = useSharedValue(settled ? 0 : fromX), y = useSharedValue(settled ? 0 : fromY), s = useSharedValue(settled ? 1 : 0.45);
-  const rot = useSharedValue(settled ? tilt : tilt - 48), o = useSharedValue(settled ? 1 : 0);
+const ScatteredKey: React.FC<{ fromX: number; fromY: number; tilt: number; delay: number; settled: boolean; paused: boolean }> = ({ fromX, fromY, tilt, delay, settled, paused }) => {
+  const p = useSharedValue(settled ? 1 : 0);
+  const s = useSharedValue(settled ? 1 : 0.45);
+  const o = useSharedValue(settled ? 1 : 0);
   useEffect(() => {
-    if (settled) { cancelAll(x, y, s, rot, o); x.value = 0; y.value = 0; s.value = 1; rot.value = tilt; o.value = 1; return; }
+    if (settled) { cancelAll(p, s, o); p.value = 1; s.value = 1; o.value = 1; return; }
+    if (paused) { cancelAll(p, s, o); return; }
     o.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
-    x.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enterSoft }));
-    y.value = withDelay(delay, withSequence(withTiming(fromY - 14, { duration: CREATURE_FX.fidgetFastMs, easing: EASE.enter }), withSpring(0, SPRING.snappy)));
+    p.value = withDelay(delay, withTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
     s.value = withDelay(delay, withSpring(1, SPRING.snappy));
-    rot.value = withDelay(delay, withTiming(tilt, { duration: MS.move, easing: EASE.enterSoft }));
-    return () => cancelAll(x, y, s, rot, o);
-  }, [settled, delay, fromY, tilt, x, y, s, rot, o]);
-  const style = useAnimatedStyle(() => ({
-    opacity: o.value,
-    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${rot.value}deg` }, { scale: s.value }],
-  }));
+    return () => cancelAll(p, s, o);
+  }, [settled, paused, delay, p, s, o]);
+  const style = useAnimatedStyle(() => {
+    const t = p.value;
+    return {
+      opacity: o.value,
+      transform: [
+        { translateX: fromX * (1 - t) },
+        { translateY: fromY * (1 - t) + sampleJumpArcY(t, 20, ARC.jumpApexT) },
+        { rotate: `${tilt - 48 * (1 - t)}deg` },
+        { scale: s.value },
+      ],
+    };
+  });
   return <Animated.View style={[st.keyBadge, style]}><GoldenKeyArt size={30} /></Animated.View>;
+};
+
+const MatchCardLift: React.FC<{ index: number; snap: boolean; paused: boolean; borderColor: string; children: React.ReactNode }> = ({ index, snap, paused, borderColor, children }) => {
+  const y = useSharedValue(snap ? 0 : 12);
+  const s = useSharedValue(snap ? 1 : 0.88);
+  useEffect(() => {
+    if (snap) { cancelAll(y, s); y.value = 0; s.value = 1; return; }
+    if (paused) { cancelAll(y, s); return; }
+    const d = index * STAGGER.item;
+    y.value = withDelay(d, withSpring(0, SPRING.playful));
+    s.value = withDelay(d, withSpring(1, SPRING.snappy));
+    return () => cancelAll(y, s);
+  }, [index, snap, paused, y, s]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }, { scale: s.value }] }));
+  return <Animated.View style={[st.miniCard, { borderColor }, style]}>{children}</Animated.View>;
 };
 
 const BrainMeltScene: React.FC<SceneSize> = ({ width, height: h, settled, paused, clockSec }) => {
@@ -382,14 +424,14 @@ const BrainMeltScene: React.FC<SceneSize> = ({ width, height: h, settled, paused
   const zapProgress = useSharedValue(snap ? 1 : 0), friendPop = useSharedValue(snap ? 1 : 0.78);
   useEffect(() => {
     if (snap) { cancelAll(zapProgress, friendPop); zapProgress.value = 1; friendPop.value = 1; return; }
-    if (paused) return;
+    if (paused) { cancelAll(zapProgress, friendPop); return; }
     zapProgress.value = withDelay(CREATURE_FX.fidgetFastMs, withTiming(1, { duration: MS.move, easing: EASE.enter }));
     friendPop.value = withDelay(MS.move + HIT.snapMs, withSpring(1, SPRING.playful));
     const t = setTimeout(() => band.cue('keyFound'), MS.move);
     return () => { clearTimeout(t); cancelAll(zapProgress, friendPop); };
   }, [snap, paused, zapProgress, friendPop]);
 
-  const alienShakeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${Math.sin(clockSec.value * 6) * (zapProgress.value * 5)}deg` }] }));
+  const alienShakeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${Math.sin(clockSec.value * 14) * (zapProgress.value * 5)}deg` }] }));
   const beamStyle = useAnimatedStyle(() => ({ opacity: 0.35 + zapProgress.value * 0.65, transform: [{ scaleX: 0.4 + zapProgress.value * 0.6 }] }));
   const friendStyle = useAnimatedStyle(() => ({ transform: [{ scale: friendPop.value }] }));
   const isCompact = h < 185, friendSize = isCompact ? 44 : 62;
@@ -400,14 +442,14 @@ const BrainMeltScene: React.FC<SceneSize> = ({ width, height: h, settled, paused
       <View style={st.brainMeltStage} pointerEvents="none">
         <View testID="story-brain-melt-cards" style={st.cardsColumn}>
           <View style={st.cardsTrioRow}>
-            {(['circle', 'triangle', 'bolt'] as const).map(k => (
-              <View key={k} style={[st.miniCard, { borderColor: CARD_COLORS[k] }]}>
+            {(['circle', 'triangle', 'bolt'] as const).map((k, idx) => (
+              <MatchCardLift key={k} index={idx} snap={snap} paused={paused} borderColor={CARD_COLORS[k]}>
                 <Svg width={28} height={28} viewBox="0 0 28 28">
                   {k === 'circle' && <Circle cx={14} cy={14} r={9} fill={CARD_COLORS[k]} stroke={INK} strokeWidth={2} />}
                   {k === 'triangle' && <Polygon points="14,4 24,23 4,23" fill={CARD_COLORS[k]} stroke={INK} strokeWidth={2} strokeLinejoin="round" />}
                   {k === 'bolt' && <Path d="M 16 3 L 7 15 L 14 15 L 12 25 L 21 13 L 14 13 Z" fill={CARD_COLORS[k]} stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />}
                 </Svg>
-              </View>
+              </MatchCardLift>
             ))}
           </View>
           <PaperRibbon tone="gold" size="xs" stitched label="3-CARD MATCH!" style={st.centerRibbon} textStyle={st.choiceRibbonText} />
@@ -430,18 +472,19 @@ const BrainMeltScene: React.FC<SceneSize> = ({ width, height: h, settled, paused
   );
 };
 
-const HeroRallyScene: React.FC<SceneSize & { fighter: CharacterName }> = ({ width, height, fighter, settled, clockSec }) => {
+const HeroRallyScene: React.FC<SceneSize & { fighter: CharacterName }> = ({ width, height, fighter, settled, paused, clockSec }) => {
   const snap = useReducedMotion() || settled;
   const o = useSharedValue(snap ? 1 : 0), y = useSharedValue(snap ? 0 : 18), s = useSharedValue(snap ? 1 : 0.9);
   useEffect(() => {
     if (snap) { cancelAll(o, y, s); o.value = 1; y.value = 0; s.value = 1; return; }
-    o.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS });
+    if (paused) { cancelAll(o, y, s); return; }
+    o.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
     y.value = withTiming(0, { duration: MS.move, easing: EASE.enterSoft });
     s.value = withSpring(1, SPRING.lively);
     return () => cancelAll(o, y, s);
-  }, [snap, o, y, s]);
+  }, [snap, paused, o, y, s]);
   const riseStyle = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }, { scale: s.value }] }));
-  const scoutBobStyle = useAnimatedStyle(() => ({ transform: [{ translateY: Math.sin(clockSec.value * 2) * 4 }] }));
+  const scoutBobStyle = useAnimatedStyle(() => ({ transform: [{ translateY: Math.sin(clockSec.value * 4) * 4 }] }));
   const isCompact = height < 185, keyPx = isCompact ? 24 : 30;
 
   return (

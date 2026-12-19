@@ -2,8 +2,10 @@
  * Adventure Mode — 2–8P Co-Op Party Sheet Modal (`AdventureCoopModal`).
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
@@ -13,9 +15,11 @@ import { parseCoopLoadout } from '@/rig/wardrobeStore';
 import { copyToClipboard } from '@/utils/clipboard';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BTN_PRESS } from '@/utils/motion';
 import { buildAdventureCoopShareUrl, DEFAULT_SHARE_BASE_URL, normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import type { AdventureCoopConnectionState, AdventureCoopPlayerView } from '../hooks/useCoopAdventure';
 import { CENTER, FLEX_MIN, ROW, ROW_BETWEEN, paperBox, paperPill, paperShadowBox, useClipboardFlash } from './armoryHudShared';
+import { AnimatedDisclosure, TactilePressable } from './ui';
 
 export interface AdventureCoopModalProps {
   visible: boolean;
@@ -85,6 +89,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
     flash(mode);
   };
 
+  const modal = useModalMotion(visible, { travelY: 22 });
   const normalizedInput = normalizeCoopRoomCode(joinInput);
   const hasAmbiguousCodeChar = /[01IO]/i.test(joinInput);
   const busyConnecting = connectionState === 'creating' || connectionState === 'connecting';
@@ -94,15 +99,18 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
   const openSlotCount = Math.max(0, Math.min(COOP_MAX_PLAYERS - players.length, 4));
   const partyMult = Math.max(1, Math.min(COOP_MAX_PLAYERS, connectedCount || players.length || 1));
 
-  if (!visible) return null;
+  if (!modal.rendered) return null;
+  const live = visible && !modal.closing;
 
   return (
-    <MotionModal visible={visible} interactive={visible} transparent onRequestClose={onClose}>
-      <View style={st.backdrop} testID="adv-coop-modal">
-        <View style={st.sheetWrap}>
+    <MotionModal visible={modal.rendered} interactive={live} transparent onRequestClose={onClose}>
+      <View style={st.backdrop} testID="adv-coop-modal" pointerEvents={modal.closing ? 'none' : 'auto'}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrim, modal.backdropStyle]} />
+        <Animated.View style={[st.sheetWrap, modal.panelStyle]}>
           <WashiTape variant="cream" angle={-18} width={44} height={13} style={st.tapeTL} />
           <WashiTape variant="gold" angle={16} width={44} height={13} style={st.tapeTR} />
           <PaperSurface tone="cream" stitched elevation="lg" radius={16} borderWidth={2.5} borderColor={PAPER.kraftRim} contentStyle={st.sheetInner}>
+            <Animated.View style={[st.sheetContentWrap, modal.contentStyle]}>
             <View style={st.headerRow}>
               <View style={[FLEX_MIN, { gap: 4 }]}>
                 <PaperRibbon tone="gold" size="xs" notches="right" craftIcon="people" label={`ADVENTURE 2–${COOP_MAX_PLAYERS}P CO-OP`} />
@@ -113,9 +121,9 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                   <Icon name={connectionState === 'connected' ? 'lorc/linked-rings' : 'lorc/hourglass'} size={11} color={conn.fg} noShadow />
                   <Text style={[st.connText, { color: conn.fg }]}>{conn.label}</Text>
                 </View>
-                <TouchableOpacity testID="adv-coop-close-btn" accessibilityRole="button" accessibilityLabel="Close Adventure Co-Op Party sheet" hitSlop={CLOSE_HIT_SLOP} onPress={() => { sfx('click'); onClose(); }} style={st.closeBtn}>
+                <TactilePressable testID="adv-coop-close-btn" accessibilityRole="button" accessibilityLabel="Close Adventure Co-Op Party sheet" hitSlop={CLOSE_HIT_SLOP} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); onClose(); }} style={st.closeBtn}>
                   <Icon name="lorc/cross-mark" size={14} color={PAPER.ink} noShadow />
-                </TouchableOpacity>
+                </TactilePressable>
               </View>
             </View>
 
@@ -136,8 +144,12 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                 </View>
               </View>
 
-              {errorMessage ? <TornBanner tone="rose" icon="lorc/laser-warning" testID="adv-coop-error"><Text style={st.errorText}>{errorMessage}</Text></TornBanner> : null}
-              {notice ? <TornBanner tone="gold" icon="lorc/scroll-unfurled" testID="adv-coop-notice"><Text style={st.noticeText}>{notice}</Text></TornBanner> : null}
+              <AnimatedDisclosure visible={Boolean(errorMessage)}>
+                {errorMessage ? <TornBanner tone="rose" icon="lorc/laser-warning" testID="adv-coop-error"><Text style={st.errorText}>{errorMessage}</Text></TornBanner> : null}
+              </AnimatedDisclosure>
+              <AnimatedDisclosure visible={Boolean(notice)}>
+                {notice ? <TornBanner tone="gold" icon="lorc/scroll-unfurled" testID="adv-coop-notice"><Text style={st.noticeText}>{notice}</Text></TornBanner> : null}
+              </AnimatedDisclosure>
 
               {!roomCode ? (
                 <View style={st.stack}>
@@ -165,9 +177,9 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                       style={{ flex: 1 }}
                     />
                   </View>
-                  {hasAmbiguousCodeChar ? (
+                  <AnimatedDisclosure visible={hasAmbiguousCodeChar} travelY={4}>
                     <Text testID="adv-coop-code-hint" style={st.codeHint}>Room codes never use 0, 1, I, or O.</Text>
-                  ) : null}
+                  </AnimatedDisclosure>
                 </View>
               ) : (
                 <View style={st.stack}>
@@ -177,13 +189,13 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                       <Text style={st.codeBig} testID="adv-coop-room-code">{roomCode}</Text>
                     </View>
                     <View style={st.copyActions}>
-                      <TouchableOpacity testID="adv-coop-copy-code-btn" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Copy room code" onPress={() => copyText(roomCode, 'code')} style={st.copyChip}>
+                      <TactilePressable testID="adv-coop-copy-code-btn" translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Copy room code" onPress={() => copyText(roomCode, 'code')} style={st.copyChip}>
                         <Text style={st.copyChipText}>{copiedMode === 'code' ? 'Copied Code ✓' : 'Copy Code'}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity testID="adv-coop-copy-link-btn" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Copy invite link" onPress={() => copyText(inviteUrl, 'link')} style={[st.copyChip, st.copyChipPrimary]}>
+                      </TactilePressable>
+                      <TactilePressable testID="adv-coop-copy-link-btn" translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button" accessibilityLabel="Copy invite link" onPress={() => copyText(inviteUrl, 'link')} style={[st.copyChip, st.copyChipPrimary]}>
                         <Icon name="lorc/linked-rings" size={12} color={PAPER.ink} noShadow />
                         <Text style={st.copyChipText}>{copiedMode === 'link' ? 'Link Copied ✓' : 'Copy Invite Link'}</Text>
-                      </TouchableOpacity>
+                      </TactilePressable>
                     </View>
                   </PaperSurface>
 
@@ -208,7 +220,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                         <View key={p.playerId} testID={`adv-coop-slot-${p.playerId}`} style={[st.slotCard, p.role === 'host' && st.slotHost, !p.connected && st.slotOffline]}>
                           <View style={st.slotMainRow}>
                             <PaperSticker borderPx={1.5} showShadow={false}>
-                              <FighterAvatar character={p.fighter} loadoutOverride={p.wardrobe ? parseCoopLoadout(p.wardrobe) : undefined} size={36} animate={visible} />
+                              <FighterAvatar character={p.fighter} loadoutOverride={p.wardrobe ? parseCoopLoadout(p.wardrobe) : undefined} size={36} animate={live} />
                             </PaperSticker>
                             <View style={FLEX_MIN}>
                               <View style={st.slotNameRow}>
@@ -222,9 +234,9 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                               </Text>
                             </View>
                             {canKick && !confirmingKick && (
-                              <TouchableOpacity
+                              <TactilePressable
                                 testID={`adv-coop-kick-${p.playerId}`}
-                                activeOpacity={0.8}
+                                translateY={BTN_PRESS.smallTranslateY}
                                 accessibilityRole="button"
                                 accessibilityLabel={`Remove ${p.name} from party`}
                                 onPress={() => { sfx('click'); setConfirmKickId(p.playerId); }}
@@ -232,36 +244,36 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                               >
                                 <Icon name="lorc/cross-mark" size={10} color={PAPER.crimsonDark} noShadow />
                                 <Text style={st.kickIconText}>Remove</Text>
-                              </TouchableOpacity>
+                              </TactilePressable>
                             )}
                           </View>
-                          {confirmingKick && (
+                          <AnimatedDisclosure visible={confirmingKick} travelY={4}>
                             <View style={st.kickConfirmRow} testID={`adv-coop-kick-confirm-row-${p.playerId}`}>
                               <Text style={st.kickConfirmLabel} numberOfLines={1}>Remove {p.name}?</Text>
                               <View style={st.kickConfirmBtns}>
-                                <TouchableOpacity
+                                <TactilePressable
                                   testID={`adv-coop-kick-cancel-${p.playerId}`}
-                                  activeOpacity={0.8}
+                                  translateY={BTN_PRESS.smallTranslateY}
                                   accessibilityRole="button"
                                   accessibilityLabel={`Cancel removing ${p.name}`}
                                   onPress={() => { sfx('click'); setConfirmKickId(null); }}
                                   style={st.kickCancelBtn}
                                 >
                                   <Text style={st.kickCancelText}>Cancel</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
+                                </TactilePressable>
+                                <TactilePressable
                                   testID={`adv-coop-kick-confirm-${p.playerId}`}
-                                  activeOpacity={0.8}
+                                  translateY={BTN_PRESS.smallTranslateY}
                                   accessibilityRole="button"
                                   accessibilityLabel={`Confirm remove ${p.name}`}
                                   onPress={() => { sfx('back'); setConfirmKickId(null); onKickPlayer?.(p.playerId); }}
                                   style={st.kickConfirmBtn}
                                 >
                                   <Text style={st.kickConfirmText}>Remove</Text>
-                                </TouchableOpacity>
+                                </TactilePressable>
                               </View>
                             </View>
-                          )}
+                          </AnimatedDisclosure>
                         </View>
                       );
                     })}
@@ -273,7 +285,7 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     ))}
                   </View>
 
-                  {confirmLeave ? (
+                  <AnimatedDisclosure visible={confirmLeave} travelY={6}>
                     <View style={st.leaveConfirmCard} testID="adv-coop-leave-confirm-row">
                       <Text style={st.leaveConfirmText}>
                         {inActiveFight ? 'Leave the party mid-fight? Your teammates can keep fighting.' : 'Leave this party room?'}
@@ -283,7 +295,8 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                         <StitchedButton testID="adv-coop-leave-confirm" variant="crimson" size="sm" label="Yes, Leave Party" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={{ flex: 1 }} />
                       </View>
                     </View>
-                  ) : (
+                  </AnimatedDisclosure>
+                  {!confirmLeave && (
                     <View style={st.footerActions}>
                       {connectionState === 'error' && onReconnect ? (
                         <StitchedButton testID="adv-coop-reconnect-btn" variant="gold" size="sm" icon="lorc/return-arrow" label="Reconnect" onPress={() => { sfx('click'); onReconnect(); }} style={{ flex: 1 }} />
@@ -311,19 +324,22 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                 </View>
               )}
             </ScrollView>
+            </Animated.View>
           </PaperSurface>
-        </View>
+        </Animated.View>
       </View>
     </MotionModal>
   );
 };
 
 const st = StyleSheet.create({
-  backdrop: { ...CENTER, flex: 1, backgroundColor: 'rgba(34, 24, 16, 0.56)', padding: 14 },
+  backdrop: { ...CENTER, flex: 1, padding: 14 },
+  backdropScrim: { backgroundColor: 'rgba(34, 24, 16, 0.56)' },
   sheetWrap: { width: '100%', maxWidth: 460, maxHeight: '88%', position: 'relative' },
   tapeTL: { position: 'absolute', top: -6, left: 14, zIndex: 4 },
   tapeTR: { position: 'absolute', top: -6, right: 14, zIndex: 4 },
-  sheetInner: { padding: 14, gap: 10, maxHeight: '100%' },
+  sheetInner: { padding: 14, maxHeight: '100%' },
+  sheetContentWrap: { gap: 10, maxHeight: '100%' },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   headerRight: { ...ROW, gap: 6 },
   title: { fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', color: PAPER.ink },
