@@ -12,6 +12,10 @@ export interface PerfAudioStatus {
   idleSuspended?: boolean;
   schedulerIntervalMs?: number;
   musicDspActive?: boolean;
+  masterHealCount?: number;
+  samplerReady?: boolean;
+  samplerBakedHits?: number;
+  samplerLiveFallbacks?: number;
 }
 export interface PerfSnapshot {
   appActive: boolean;

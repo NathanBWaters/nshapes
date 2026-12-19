@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
-  ambience, band, setMusicEnabled, setSfxOverride, unlockAudio,
+  ambience, audioSampler, band, setMusicEnabled, setSfxOverride, unlockAudio,
   type AmbienceBiome, type DuelStatus,
 } from '@/audio';
 import { chip, type MonitorMode } from '@/audio/chip';
@@ -72,6 +72,11 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({ standalone = false, in
   const [activeAmbience, setActiveAmbience] = useState<AmbienceBiome | null>(null);
   const [telemetry, setTelemetry] = useState(readLiveTelemetry);
   const prevAudioRef = useRef({ music: audioFlags.music, arrangement: band.current, auditioned: false, ambienceAuditioned: false });
+
+  useEffect(() => {
+    audioSampler.setBypass(tab === 'synth');
+    return () => { audioSampler.setBypass(false); };
+  }, [tab]);
 
   useEffect(() => {
     prevAudioRef.current = { music: audioFlags.music, arrangement: band.current, auditioned: false, ambienceAuditioned: false };

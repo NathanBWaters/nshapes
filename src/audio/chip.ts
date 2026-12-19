@@ -108,14 +108,41 @@ interface TrackedVoice {
 }
 interface DyingVoice { disconnectAt: number; outNode: AudioNode | null }
 interface DuckState { at: number; end: number; depth: number }
+export interface SamplerStats {
+  ready: boolean; bypassed: boolean; bakedDrums: number; bakedInstruments: number;
+  bakedHits: number; liveFallbacks: number; bakeMs: number;
+}
+export interface DryWaveCache {
+  pulseWaves: Map<Duty, PeriodicWave>; waveVoice: PeriodicWave | null;
+  noiseLong: AudioBuffer | null; noiseShort: AudioBuffer | null;
+}
+export const createDryWaveCache = (): DryWaveCache => ({
+  pulseWaves: new Map(), waveVoice: null, noiseLong: null, noiseShort: null,
+});
+export interface MasterHealthResult { healthy: boolean; healed: boolean; reason?: string }
 export interface ChipDiagnostics {
   activeVoices: number; maxVoices: number; stolenVoices: number; voiceCount: number;
+  masterHealCount: number;
   monitorMode: MonitorMode; rms: number; peak: number;
   tiers: Record<SfxTier, { count: number; recent: boolean }>;
+  sampler?: SamplerStats;
 }
+
+type LiveWarmHook = (ctx: AudioContext) => void;
+type SamplerStatsHook = () => SamplerStats;
+const liveWarmHooks = new Set<LiveWarmHook>();
+let samplerStatsHook: SamplerStatsHook | null = null;
+export const registerLiveWarmHook = (fn: LiveWarmHook): (() => void) => {
+  liveWarmHooks.add(fn);
+  return () => { liveWarmHooks.delete(fn); };
+};
+export const registerSamplerStatsHook = (fn: SamplerStatsHook | null): void => {
+  samplerStatsHook = fn;
+};
 
 interface NativeAudioModuleLike {
   AudioContext?: new (options?: { latencyHint?: 'balanced' | 'interactive' | 'playback' }) => AudioContext;
+  OfflineAudioContext?: new (numberOfChannels: number, length: number, sampleRate: number) => OfflineAudioContext;
   AudioManager?: {
     setSystemOptions?: (opts: { ios?: { category?: string; options?: string[]; allowHaptics?: boolean; notifyOthersOnDeactivation?: boolean } }) => void;
     setAudioSessionActivity?: (enabled: boolean) => Promise<void>;
@@ -144,6 +171,7 @@ const configureNativeSession = (active: boolean) => {
 };
 
 type AudioCtxCtor = new (options?: { latencyHint?: 'balanced' | 'interactive' | 'playback' }) => AudioContext;
+type OfflineAudioCtxCtor = new (numberOfChannels: number, length: number, sampleRate: number) => OfflineAudioContext;
 const getAudioContextCtor = (): AudioCtxCtor | null => {
   if (Platform.OS !== 'web') {
     const NativeCtor = loadNativeAudioModule()?.AudioContext;
@@ -152,6 +180,15 @@ const getAudioContextCtor = (): AudioCtxCtor | null => {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as { AudioContext?: AudioCtxCtor; webkitAudioContext?: AudioCtxCtor };
   return w.AudioContext ?? w.webkitAudioContext ?? null;
+};
+const getOfflineAudioContextCtor = (): OfflineAudioCtxCtor | null => {
+  if (Platform.OS !== 'web') {
+    const NativeOffline = loadNativeAudioModule()?.OfflineAudioContext;
+    if (typeof NativeOffline === 'function') return NativeOffline;
+  }
+  const g = typeof globalThis !== 'undefined' ? (globalThis as unknown as { OfflineAudioContext?: OfflineAudioCtxCtor; webkitOfflineAudioContext?: OfflineAudioCtxCtor }) : null;
+  const w = typeof window !== 'undefined' ? (window as unknown as { OfflineAudioContext?: OfflineAudioCtxCtor; webkitOfflineAudioContext?: OfflineAudioCtxCtor }) : null;
+  return w?.OfflineAudioContext ?? w?.webkitOfflineAudioContext ?? g?.OfflineAudioContext ?? g?.webkitOfflineAudioContext ?? null;
 };
 
 export const NOTE_INDEX: Record<string, number> = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
@@ -222,7 +259,7 @@ interface ChipGraph {
   monitorFiltersWired: boolean; monitorBypassConnected: boolean;
   musicDspActive: boolean; hallOutputConnected: boolean; hallSfxActiveUntil: number;
   analyser: AnalyserNode | null; analyserBuf: Float32Array<ArrayBuffer> | null;
-  warmStage: number; warmGen: number; currentMusicLevel: number; lastSoftClipDrive: number; lastNativeLimiterSig: string;
+  warmStage: number; warmGen: number; liveWarmDispatched: boolean; currentMusicLevel: number; lastSoftClipDrive: number; lastNativeLimiterSig: string;
   masterFallbackMode: 'compressor' | 'shaper' | 'plain'; sidechainPrimed: boolean;
   musicDuck: DuckState; sfxDuck: DuckState;
   tierStats: Record<SfxTier, { count: number; lastAt: number }>;
@@ -241,7 +278,7 @@ const freshGraph = (warmGen = 0): ChipGraph => ({
   monitorFiltersWired: false, monitorBypassConnected: false,
   musicDspActive: true, hallOutputConnected: true, hallSfxActiveUntil: -Infinity,
   analyser: null, analyserBuf: null,
-  warmStage: 3, warmGen, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive, lastNativeLimiterSig: '',
+  warmStage: 3, warmGen, liveWarmDispatched: false, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive, lastNativeLimiterSig: '',
   masterFallbackMode: 'compressor', sidechainPrimed: false,
   musicDuck: { at: -Infinity, end: -Infinity, depth: 0 }, sfxDuck: { at: -Infinity, end: -Infinity, depth: 0 },
   tierStats: { S: { count: 0, lastAt: -Infinity }, A: { count: 0, lastAt: -Infinity }, B: { count: 0, lastAt: -Infinity }, C: { count: 0, lastAt: -Infinity } },
@@ -286,6 +323,8 @@ export class Chip {
   private g: ChipGraph = freshGraph();
   voiceCount = 0;
   stolenVoices = 0;
+  masterHealCount = 0;
+  private lastHealthCheckMs = 0;
   reverbConfig = { hallSeconds: REVERB_SECONDS.hall, sfxRoomSeconds: REVERB_SECONDS.sfxRoom, sfxEchoEnabled: false };
 
   get liveContext(): AudioContext | null { return this.live; }
@@ -296,6 +335,11 @@ export class Chip {
   get isIdleSuspended(): boolean { return this.idleSuspended; }
   get isMusicDspActive(): boolean { return this.g.musicDspActive; }
   get now(): number { return this.ctx?.currentTime ?? 0; }
+  createOfflineContext(channels: number, length: number, sampleRate: number): OfflineAudioContext | null {
+    const Ctor = getOfflineAudioContextCtor();
+    if (!Ctor) return null;
+    try { return new Ctor(channels, Math.max(1, Math.ceil(length)), sampleRate); } catch { return null; }
+  }
   get activeVoices(): number {
     const now = this.now;
     let count = 0;
@@ -474,9 +518,175 @@ export class Chip {
     const ti = (t: SfxTier) => ({ count: tierStats[t].count, recent: now - tierStats[t].lastAt < 0.75 });
     return {
       activeVoices: this.activeVoices, maxVoices: getActiveAudioConfig().buses.maxVoices,
-      stolenVoices: this.stolenVoices, voiceCount: this.voiceCount, monitorMode: this._monitorMode, rms, peak,
+      stolenVoices: this.stolenVoices, voiceCount: this.voiceCount, masterHealCount: this.masterHealCount,
+      monitorMode: this._monitorMode, rms, peak,
       tiers: { S: ti('S'), A: ti('A'), B: ti('B'), C: ti('C') },
+      ...(samplerStatsHook ? { sampler: samplerStatsHook() } : {}),
     };
+  }
+
+  private wireMasterStage(ctx: Ctx, cfg: AudioConfig, master: GainNode, monitorGain: GainNode): void {
+    const g = this.g;
+    g.masterHpf = makeBiquad(ctx, 'highpass', this.nyquistCap(cfg.master.hpfHz, 2000), cfg.master.hpfQ);
+    g.masterPresence = makeBiquad(ctx, 'peaking', this.nyquistCap(cfg.master.presenceHz, 12000), cfg.master.presenceQ, cfg.master.presenceGainDb);
+    g.masterLpf = makeBiquad(ctx, 'lowpass', this.nyquistCap(cfg.master.lpfHz, 18000));
+    const postEq = master.connect(g.masterHpf).connect(g.masterPresence).connect(g.masterLpf);
+
+    let postMaster: AudioNode = postEq;
+    if (typeof ctx.createDynamicsCompressor === 'function') {
+      g.masterFallbackMode = 'compressor';
+      const lim = (g.masterLimiter = ctx.createDynamicsCompressor());
+      lim.threshold.value = cfg.master.limiterThreshold; lim.knee.value = cfg.master.limiterKnee;
+      lim.ratio.value = cfg.master.limiterRatio; lim.attack.value = cfg.master.limiterAttack; lim.release.value = cfg.master.limiterRelease;
+      const postLim = postEq.connect(lim);
+      if (typeof ctx.createWaveShaper === 'function') {
+        const shaper = (g.masterShaper = ctx.createWaveShaper());
+        g.lastSoftClipDrive = cfg.master.softClipDrive;
+        shaper.curve = cfg.master.softClipDrive === MASTER_BUS.softClipDrive ? getDefaultSoftClipCurve() : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
+        shaper.oversample = isMobileDevice() ? 'none' : '2x';
+        postMaster = postLim.connect(shaper);
+      } else {
+        g.masterShaper = null;
+        postMaster = postLim;
+      }
+    } else if (typeof ctx.createWaveShaper === 'function') {
+      g.masterFallbackMode = 'shaper';
+      g.masterLimiter = null;
+      const shaper = (g.masterShaper = ctx.createWaveShaper());
+      g.lastSoftClipDrive = cfg.master.softClipDrive;
+      g.lastNativeLimiterSig = nativeLimiterSig(cfg.master);
+      shaper.curve = makeNativeLimiterCurve(
+        cfg.master.limiterThreshold,
+        cfg.master.limiterKnee,
+        cfg.master.limiterRatio,
+        cfg.master.softClipDrive,
+        MASTER_BUS.softClipSamples,
+      );
+      try { shaper.oversample = '2x'; } catch { shaper.oversample = 'none'; }
+      postMaster = postEq.connect(shaper);
+    } else {
+      g.masterFallbackMode = 'plain';
+      g.masterLimiter = null;
+      g.masterShaper = null;
+      master.gain.value = (0.78 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
+    }
+
+    g.postMaster = postMaster;
+    g.monitorGain = monitorGain;
+    g.monitorFiltersWired = false;
+    g.monitorBypassConnected = false;
+    this.applyMonitorMode();
+  }
+
+  /**
+   * Hot-rebuild master EQ, limiter/shaper, music IIR filters, and ducking gains in place
+   * on the existing AudioContext if a WebKit AudioParam or IIR filter ever latches NaN/Infinity.
+   */
+  rebuildMasterChain(): boolean {
+    const ctx = this.ctx;
+    const g = this.g;
+    if (!ctx || !this.master || !g.monitorGain) return false;
+    const cfg = getActiveAudioConfig();
+    const now = this.now;
+
+    // Tear down old master EQ / limiter / shaper & music IIR filter chains cleanly
+    this.safeDisconnect(this.master);
+    this.safeDisconnect(g.masterHpf);
+    this.safeDisconnect(g.masterPresence);
+    this.safeDisconnect(g.masterLpf);
+    this.safeDisconnect(g.masterLimiter);
+    this.safeDisconnect(g.masterShaper);
+    this.safeDisconnect(g.postMaster);
+    this.safeDisconnect(g.monitorHp);
+    this.safeDisconnect(g.monitorLp);
+    g.monitorHp = null;
+    g.monitorLp = null;
+
+    // Re-wire master stage into existing monitorGain (preserves destination + tapAudioStream + analyser)
+    this.wireMasterStage(ctx, cfg, this.master, g.monitorGain);
+
+    // Rebuild persistent music IIR filters so poisoned filter state cannot leak back into master
+    if (this.musicBus && this.duckGain) {
+      this.safeDisconnect(this.musicBus);
+      this.safeDisconnect(g.musicFilter);
+      this.safeDisconnect(g.musicPocket);
+      g.musicFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
+      g.musicPocket = makeBiquad(ctx, 'peaking', this.nyquistCap(cfg.musicBalance.pocketHz, 12000), cfg.musicBalance.pocketQ, cfg.musicBalance.pocketGainDb);
+      this.musicBus.connect(g.musicFilter).connect(g.musicPocket).connect(this.duckGain);
+    }
+    if (g.musicHallIn && g.musicHallLevel) {
+      this.safeDisconnect(g.musicHallIn);
+      this.safeDisconnect(g.musicHallFilter);
+      g.musicHallFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
+      g.musicHallIn.connect(g.musicHallFilter).connect(g.musicHallLevel);
+    }
+
+    // Reset all ducking / sidechain gains to finite unity so a wedged AudioParam automation clears immediately
+    for (const node of [this.duckGain, this.sfxDuckGain, this.ambienceDuckGain, g.musicHallDuck, this.sidechainBus, g.sidechainRevBus, g.sidechainEchoBus]) {
+      if (!node) continue;
+      try {
+        node.gain.cancelScheduledValues(0);
+        node.gain.setValueAtTime(1, now);
+        node.gain.value = 1;
+      } catch {
+        try { node.gain.value = 1; } catch { /* ignore */ }
+      }
+    }
+    g.musicDuck = { at: -Infinity, end: -Infinity, depth: 0 };
+    g.sfxDuck = { at: -Infinity, end: -Infinity, depth: 0 };
+    g.sidechainPrimed = false;
+
+    this.applyAudioConfig(cfg);
+    this.masterHealCount += 1;
+    return true;
+  }
+
+  /**
+   * Event-driven self-healing master bus watchdog (zero background timers).
+   * Throttled to once per 1.5s while live audio is actively playing, or forced on demand.
+   */
+  checkMasterHealth(force = false): MasterHealthResult {
+    const live = this.live;
+    if (!this.ctx || !live || this.ctx !== live) return { healthy: true, healed: false };
+    const nowMs = Date.now();
+    if (!force && nowMs - this.lastHealthCheckMs < 1500) return { healthy: true, healed: false };
+    this.lastHealthCheckMs = nowMs;
+
+    const state = live.state as string;
+    if ((state === 'interrupted' || (state === 'suspended' && !this.idleSuspended && this.gestureUnlocked)) && getIsAppActive()) {
+      if (nowMs - this.resumeStartedAt > 1500) this.ensure(false, true);
+      return { healthy: true, healed: false, reason: 'resumed-stalled-context' };
+    }
+    if (state !== 'running') return { healthy: true, healed: false };
+
+    // 1. Check persistent bus & ducking AudioParams for NaN/Infinity
+    const busNodes: (GainNode | null | undefined)[] = [
+      this.master, this.musicBus, this.sfxBus, this.duckGain, this.sfxDuckGain,
+      this.ambienceDuckGain, this.g.musicHallDuck, this.sidechainBus,
+    ];
+    for (const node of busNodes) {
+      if (node && typeof node.gain?.value === 'number' && !Number.isFinite(node.gain.value)) {
+        const healed = this.rebuildMasterChain();
+        return { healthy: false, healed, reason: 'non-finite-bus-param' };
+      }
+    }
+
+    // 2. Sample post-master output buffer via AnalyserNode to catch latched IIR NaN / blowup
+    this.ensureAnalyser();
+    const { analyser, analyserBuf } = this.g;
+    if (analyser && analyserBuf && typeof analyser.getFloatTimeDomainData === 'function') {
+      try {
+        analyser.getFloatTimeDomainData(analyserBuf);
+        for (let i = 0; i < analyserBuf.length; i++) {
+          const s = analyserBuf[i];
+          if (!Number.isFinite(s) || Math.abs(s) > 100) {
+            const healed = this.rebuildMasterChain();
+            return { healthy: false, healed, reason: 'non-finite-output' };
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    return { healthy: true, healed: false };
   }
 
   get isAwaitingUserGesture(): boolean {
@@ -510,6 +720,9 @@ export class Chip {
     this.autoplayBlocked = false;
     if (this.ctx === live && this.g.warmStage < 3 && this.warmTimer === null && this.warmIdleHandle === null && getIsAppActive()) {
       this.scheduleWarmStep(live, this.g.warmGen);
+    } else if (this.ctx === live && this.g.warmStage >= 3 && !this.g.liveWarmDispatched && getIsAppActive()) {
+      this.g.liveWarmDispatched = true;
+      liveWarmHooks.forEach((fn) => { try { fn(live); } catch { /* ignore */ } });
     }
     this.notifyAutoplayState(changed);
     this.scheduleIdleSuspend();
@@ -660,48 +873,9 @@ export class Chip {
     this.ctx = ctx; this.voices = []; this.dyingVoices = []; this.voiceCount = 0; this.stolenVoices = 0;
 
     this.master = makeGain(ctx, cfg.master.gain * cfg.volumes.master);
-    g.masterHpf = makeBiquad(ctx, 'highpass', this.nyquistCap(cfg.master.hpfHz, 2000), cfg.master.hpfQ);
-    g.masterPresence = makeBiquad(ctx, 'peaking', this.nyquistCap(cfg.master.presenceHz, 12000), cfg.master.presenceQ, cfg.master.presenceGainDb);
-    g.masterLpf = makeBiquad(ctx, 'lowpass', this.nyquistCap(cfg.master.lpfHz, 18000));
-    const postEq = this.master.connect(g.masterHpf).connect(g.masterPresence).connect(g.masterLpf);
-
-    let postMaster: AudioNode = postEq;
-    if (typeof ctx.createDynamicsCompressor === 'function') {
-      g.masterFallbackMode = 'compressor';
-      const lim = (g.masterLimiter = ctx.createDynamicsCompressor());
-      lim.threshold.value = cfg.master.limiterThreshold; lim.knee.value = cfg.master.limiterKnee;
-      lim.ratio.value = cfg.master.limiterRatio; lim.attack.value = cfg.master.limiterAttack; lim.release.value = cfg.master.limiterRelease;
-      const postLim = postEq.connect(lim);
-      if (typeof ctx.createWaveShaper === 'function') {
-        const shaper = (g.masterShaper = ctx.createWaveShaper());
-        g.lastSoftClipDrive = cfg.master.softClipDrive;
-        shaper.curve = cfg.master.softClipDrive === MASTER_BUS.softClipDrive ? getDefaultSoftClipCurve() : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
-        shaper.oversample = isMobileDevice() ? 'none' : '2x';
-        postMaster = postLim.connect(shaper);
-      } else postMaster = postLim;
-    } else if (typeof ctx.createWaveShaper === 'function') {
-      g.masterFallbackMode = 'shaper';
-      const shaper = (g.masterShaper = ctx.createWaveShaper());
-      g.lastSoftClipDrive = cfg.master.softClipDrive;
-      g.lastNativeLimiterSig = nativeLimiterSig(cfg.master);
-      shaper.curve = makeNativeLimiterCurve(
-        cfg.master.limiterThreshold,
-        cfg.master.limiterKnee,
-        cfg.master.limiterRatio,
-        cfg.master.softClipDrive,
-        MASTER_BUS.softClipSamples,
-      );
-      try { shaper.oversample = '2x'; } catch { shaper.oversample = 'none'; }
-      postMaster = postEq.connect(shaper);
-    } else {
-      g.masterFallbackMode = 'plain';
-      this.master.gain.value = (0.78 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
-    }
-
-    g.postMaster = postMaster;
-    g.monitorGain = ctx.createGain();
-    g.monitorGain.connect(ctx.destination);
-    this.applyMonitorMode();
+    const monitorGain = ctx.createGain();
+    monitorGain.connect(ctx.destination);
+    this.wireMasterStage(ctx, cfg, this.master, monitorGain);
 
     this.musicBus = makeGain(ctx, cfg.buses.musicBusGain * cfg.volumes.music);
     g.musicFilter = makeBiquad(ctx, 'lowpass', this.nyquistCap(18000, 18000), 0.5);
@@ -819,7 +993,14 @@ export class Chip {
       try {
         if (this.g.warmStage === 0) { this.buildWaves(ctx); this.g.warmStage = 1; }
         else if (this.g.warmStage === 1) { this.attachEcho(ctx, cfg); this.attachSfxRoomReverb(ctx, cfg); this.g.warmStage = 2; }
-        else if (this.g.warmStage === 2) { this.attachHallReverb(ctx, cfg); this.g.warmStage = 3; }
+        else if (this.g.warmStage === 2) {
+          this.attachHallReverb(ctx, cfg);
+          this.g.warmStage = 3;
+          if (!this.g.liveWarmDispatched) {
+            this.g.liveWarmDispatched = true;
+            liveWarmHooks.forEach((fn) => { try { fn(ctx as AudioContext); } catch { /* ignore */ } });
+          }
+        }
       } catch { this.g.warmStage = 3; return; }
       if (this.g.warmStage < 3) this.scheduleWarmStep(ctx, gen);
     };
@@ -927,11 +1108,15 @@ export class Chip {
     return sidechain ? this.g.musicSidechainInputs[s] ?? this.sidechainBus ?? this.musicBus : this.g.musicInputs[s] ?? this.musicBus;
   }
 
-  private nyquistCap(hz: number, maxHz = 20000): number {
-    const sr = this.ctx?.sampleRate;
+  private nyquistCapFor(ctx: Ctx | null, hz: number, maxHz = 20000): number {
+    const sr = ctx?.sampleRate;
     const nyq = sr && Number.isFinite(sr) && sr > 0 ? sr * 0.45 : maxHz;
     const safeHz = Number.isFinite(hz) ? hz : maxHz;
     return Math.max(20, Math.min(maxHz, nyq, safeHz));
+  }
+
+  private nyquistCap(hz: number, maxHz = 20000): number {
+    return this.nyquistCapFor(this.ctx, hz, maxHz);
   }
 
   private safeAt(at: number): number {
@@ -1208,8 +1393,8 @@ export class Chip {
     for (const echo of this.g.echoes) { try { echo.delayTime.setTargetAtTime(clamped, this.now, 0.05); } catch { /* ignore */ } }
   }
 
-  private getPulseWave(ctx: Ctx, duty: Duty): PeriodicWave {
-    const existing = this.g.pulseWaves.get(duty);
+  private getPulseWaveFrom(ctx: Ctx, cache: DryWaveCache, duty: Duty): PeriodicWave {
+    const existing = cache.pulseWaves.get(duty);
     if (existing) return existing;
     const N = 48, real = new Float32Array(N), imag = new Float32Array(N);
     for (let n = 1; n < N; n++) {
@@ -1218,12 +1403,12 @@ export class Chip {
       imag[n] = s * Math.sin(n * Math.PI * duty);
     }
     const wave = ctx.createPeriodicWave(real, imag);
-    this.g.pulseWaves.set(duty, wave);
+    cache.pulseWaves.set(duty, wave);
     return wave;
   }
 
-  private getWaveVoice(ctx: Ctx): PeriodicWave {
-    if (this.g.waveVoice) return this.g.waveVoice;
+  private getWaveVoiceFrom(ctx: Ctx, cache: DryWaveCache): PeriodicWave {
+    if (cache.waveVoice) return cache.waveVoice;
     const samples = [0, 2, 4, 6, 8, 10, 12, 14, 15, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0].map((v) => v / 7.5 - 1);
     const H = 16, re = new Float32Array(H), im = new Float32Array(H);
     for (let k = 1; k < H; k++) {
@@ -1231,12 +1416,12 @@ export class Chip {
       samples.forEach((x, i) => { const ph = (2 * Math.PI * k * i) / samples.length; a += x * Math.cos(ph); b += x * Math.sin(ph); });
       re[k] = a / samples.length; im[k] = b / samples.length;
     }
-    return (this.g.waveVoice = ctx.createPeriodicWave(re, im));
+    return (cache.waveVoice = ctx.createPeriodicWave(re, im));
   }
 
-  private getNoiseBuffer(ctx: Ctx, short: boolean): AudioBuffer {
-    if (short && this.g.noiseShort) return this.g.noiseShort;
-    if (!short && this.g.noiseLong) return this.g.noiseLong;
+  private getNoiseBufferFrom(ctx: Ctx, cache: DryWaveCache, short: boolean): AudioBuffer {
+    if (short && cache.noiseShort) return cache.noiseShort;
+    if (!short && cache.noiseLong) return cache.noiseLong;
     const len = ctx.sampleRate, buf = ctx.createBuffer(1, len, len), data = buf.getChannelData(0);
     let lfsr = 0x7fff, out = 1;
     for (let i = 0; i < len; i++) {
@@ -1248,9 +1433,13 @@ export class Chip {
       }
       data[i] = out;
     }
-    if (short) this.g.noiseShort = buf; else this.g.noiseLong = buf;
+    if (short) cache.noiseShort = buf; else cache.noiseLong = buf;
     return buf;
   }
+
+  private getPulseWave(ctx: Ctx, duty: Duty): PeriodicWave { return this.getPulseWaveFrom(ctx, this.g, duty); }
+  private getWaveVoice(ctx: Ctx): PeriodicWave { return this.getWaveVoiceFrom(ctx, this.g); }
+  private getNoiseBuffer(ctx: Ctx, short: boolean): AudioBuffer { return this.getNoiseBufferFrom(ctx, this.g, short); }
 
   private buildWaves(ctx: Ctx) {
     for (const duty of [0.125, 0.25, 0.5, 0.75] as Duty[]) this.getPulseWave(ctx, duty);
@@ -1278,6 +1467,9 @@ export class Chip {
     const space = resolveSpace(opts.bus, opts.space, opts.patchSpace, sfxTier);
     const dest = this.input(opts.bus, space, sfxTier, opts.sidechain);
     if (!dest) return null;
+    if (this.ctx && this.ctx === this.live && this.live.state === 'running') {
+      this.checkMasterHealth(false);
+    }
     const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
     const slot = this.reserveVoice(at, at + opts.endOffset, priority, opts.soft, sfxTier, opts.bus);
@@ -1293,21 +1485,22 @@ export class Chip {
     return { dest, at, slot };
   }
 
-  tone(opts: {
-    voice: 'pulse1' | 'pulse2' | 'wave'; freq: number; at: number; dur: number; vol?: number;
-    duty?: Duty; slideTo?: number; vibrato?: number; bus?: Bus; space?: Space; tier?: SfxTier;
-    priority?: VoicePriority; pan?: number; soft?: boolean; decay?: number;
-  }) {
-    const ctx = this.ctx;
-    if (!ctx || !Number.isFinite(opts.freq) || opts.freq <= 0 || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
-    const dur = Math.max(0.004, opts.dur);
-    const prep = this.prepareVoice({ ...opts, endOffset: dur });
-    if (!prep) return;
-    const { dest, at, slot } = prep;
+  /** Pure dry oscillator/envelope builder shared by live `tone()` and offline sampler baking. */
+  renderDryTone(
+    ctx: Ctx,
+    cache: DryWaveCache,
+    opts: {
+      voice: 'pulse1' | 'pulse2' | 'wave'; freq: number; at: number; dur: number; vol?: number;
+      duty?: Duty; slideTo?: number; vibrato?: number; bus?: Bus; decay?: number;
+    },
+    cfg: AudioConfig = getActiveAudioConfig(),
+  ): { gain: GainNode; sources: AudioScheduledSourceNode[] } | null {
+    if (!Number.isFinite(opts.freq) || opts.freq <= 0 || !Number.isFinite(opts.dur) || opts.dur <= 0) return null;
+    const dur = Math.max(0.004, opts.dur), at = opts.at;
     const osc = ctx.createOscillator();
-    const wave = opts.voice === 'wave' ? this.getWaveVoice(ctx) : this.getPulseWave(ctx, opts.duty ?? 0.5);
+    const wave = opts.voice === 'wave' ? this.getWaveVoiceFrom(ctx, cache) : this.getPulseWaveFrom(ctx, cache, opts.duty ?? 0.5);
     if (wave) osc.setPeriodicWave(wave);
-    const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
+    const maxOscHz = cfg.buses.maxOscFreqHz;
     const freq = Math.min(maxOscHz, Math.max(20, opts.freq));
     osc.frequency.setValueAtTime(freq, at);
     if (opts.slideTo !== undefined && Number.isFinite(opts.slideTo) && opts.slideTo > 0) {
@@ -1324,7 +1517,7 @@ export class Chip {
     g.gain.value = 0.0001;
     let v = (opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
     const isMusicPulse = opts.bus !== 'sfx' && (opts.voice === 'pulse1' || opts.voice === 'pulse2');
-    const mb = getActiveAudioConfig().musicBalance;
+    const mb = cfg.musicBalance;
     if (isMusicPulse && mb.chipLeadTame > 0) v /= 1 + mb.chipLeadTame * 0.45 * Math.max(0, Math.log2(Math.max(20, freq) / 440));
     const decay = opts.decay !== undefined && Number.isFinite(opts.decay) ? Math.max(0, Math.min(1, opts.decay)) : 0.35;
     const attackEnd = Math.min(0.005, dur * 0.35);
@@ -1333,31 +1526,31 @@ export class Chip {
     g.gain.linearRampToValueAtTime(Math.max(0.0001, v), at + attackEnd);
     g.gain.linearRampToValueAtTime(Math.max(0.0001, v * (1 - decay)), at + sustainEnd);
     g.gain.linearRampToValueAtTime(0.0001, at + dur);
-    if (isMusicPulse && mb.chipLeadLpfHz < 16000) osc.connect(makeBiquad(ctx, 'lowpass', Math.max(800, mb.chipLeadLpfHz), 0.6)).connect(g);
+    if (isMusicPulse && mb.chipLeadLpfHz < 16000) osc.connect(makeBiquad(ctx, 'lowpass', this.nyquistCapFor(ctx, Math.max(800, mb.chipLeadLpfHz), 16000), 0.6)).connect(g);
     else osc.connect(g);
-    slot.outNode = this.out(ctx, g, dest, opts.pan);
     osc.start(at); osc.stop(at + dur + 0.02);
-    slot.gain = g; slot.sources = sources;
+    return { gain: g, sources };
   }
 
-  play(
+  /** Pure dry patch synthesizer shared by live `play()` and offline single-pass sampler baking. */
+  renderDryPatch(
+    ctx: Ctx,
+    cache: DryWaveCache,
     p: Patch,
     o: {
-      freq: number; at: number; dur: number; vol?: number; pan?: number; bus?: Bus; space?: Space;
-      tier?: SfxTier; priority?: VoicePriority; slideTo?: number; slideFrom?: number; slideDur?: number;
-      lpHz?: number; detuneCents?: number; sidechain?: boolean; soft?: boolean;
-    }
-  ) {
-    const ctx = this.ctx;
-    if (!ctx || !Number.isFinite(o.freq) || o.freq <= 0 || !Number.isFinite(o.dur) || o.dur <= 0) return;
+      freq: number; at: number; dur: number; vol?: number;
+      slideTo?: number; slideFrom?: number; slideDur?: number;
+      lpHz?: number; detuneCents?: number;
+    },
+    cfg: AudioConfig = getActiveAudioConfig(),
+  ): { gain: GainNode; sources: OscillatorNode[]; end: number } | null {
+    if (!Number.isFinite(o.freq) || o.freq <= 0 || !Number.isFinite(o.dur) || o.dur <= 0) return null;
     const safeDur = Math.max(0.004, o.dur), plucked = p.s === 0;
     const decay = plucked ? Math.min(p.d, safeDur) : p.d;
     const hold = plucked ? decay : Math.max(p.a, safeDur);
     const endOffset = plucked ? p.a + decay * 1.15 + 0.025 : hold + p.r + 0.03;
-    const prep = this.prepareVoice({ ...o, patchSpace: p.space, endOffset });
-    if (!prep) return;
-    const { dest, at, slot } = prep, end = at + endOffset;
-    const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
+    const at = o.at, end = at + endOffset;
+    const maxOscHz = cfg.buses.maxOscFreqHz;
     const freq = Math.min(maxOscHz, Math.max(20, o.freq));
     const peak = Math.max(0.0001, (o.vol !== undefined && Number.isFinite(o.vol) ? Math.max(0, o.vol) : 1) * p.vol);
 
@@ -1375,7 +1568,7 @@ export class Chip {
     const safeLpHz = o.lpHz !== undefined && Number.isFinite(o.lpHz) && o.lpHz > 0 ? o.lpHz : undefined;
     if (p.lp || (safeLpHz !== undefined && safeLpHz < 16000)) {
       const f = ctx.createBiquadFilter(); f.type = 'lowpass';
-      const nyqMax = this.nyquistCap(16000, 16000);
+      const nyqMax = this.nyquistCapFor(ctx, 16000, 16000);
       const patchBase = p.lp ? Math.max(120, Math.min(nyqMax, p.lp.track ? p.lp.hz * freq : p.lp.hz)) : nyqMax;
       const base = safeLpHz !== undefined ? Math.max(120, Math.min(patchBase, safeLpHz)) : patchBase;
       f.Q.value = p.lp?.q ?? 0.7;
@@ -1392,7 +1585,7 @@ export class Chip {
       const osc = ctx.createOscillator();
       if (sine || p.osc === 'sine') osc.type = 'sine';
       else if (p.osc === 'pulse' || p.osc === 'wave') {
-        const wave = p.osc === 'wave' ? this.getWaveVoice(ctx) : this.getPulseWave(ctx, p.duty ?? 0.5);
+        const wave = p.osc === 'wave' ? this.getWaveVoiceFrom(ctx, cache) : this.getPulseWaveFrom(ctx, cache, p.duty ?? 0.5);
         if (wave) osc.setPeriodicWave(wave);
       } else osc.type = p.osc;
       const fineDetune = detune + (o.detuneCents ?? 0);
@@ -1433,29 +1626,30 @@ export class Chip {
       lfo.connect(makeGain(ctx, freq * p.vibrato)).connect(carrier.frequency);
       sources.push(lfo);
     }
-    slot.outNode = this.out(ctx, g, dest, o.pan);
     for (const src of sources) { src.start(at); src.stop(end); }
-    slot.gain = g; slot.sources = sources;
+    return { gain: g, sources, end };
   }
 
-  noise(opts: {
-    at: number; dur: number; vol?: number; short?: boolean; bus?: Bus; space?: Space;
-    tier?: SfxTier; priority?: VoicePriority; pan?: number; filter?: number; sweepTo?: number;
-    type?: 'bandpass' | 'highpass' | 'lowpass'; attack?: number; soft?: boolean;
-  }) {
-    const ctx = this.ctx;
-    if (!ctx || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
-    const dur = Math.max(0.004, opts.dur), buf = this.getNoiseBuffer(ctx, Boolean(opts.short));
-    if (!buf) return;
-    const prep = this.prepareVoice({ ...opts, endOffset: dur });
-    if (!prep) return;
-    const { dest, at, slot } = prep;
+  /** Pure dry filtered-noise burst builder shared by live `noise()` and offline sampler baking. */
+  renderDryNoise(
+    ctx: Ctx,
+    cache: DryWaveCache,
+    opts: {
+      at: number; dur: number; vol?: number; short?: boolean;
+      filter?: number; sweepTo?: number; type?: 'bandpass' | 'highpass' | 'lowpass'; attack?: number;
+    },
+    deterministicOffset = false,
+  ): { gain: GainNode; sources: AudioScheduledSourceNode[] } | null {
+    if (!Number.isFinite(opts.dur) || opts.dur <= 0) return null;
+    const dur = Math.max(0.004, opts.dur), at = opts.at;
+    const buf = this.getNoiseBufferFrom(ctx, cache, Boolean(opts.short));
+    if (!buf) return null;
     const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
     const f = ctx.createBiquadFilter(); f.type = opts.type ?? 'bandpass'; f.Q.value = 0.7;
     const filterHz = opts.filter !== undefined && Number.isFinite(opts.filter) && opts.filter > 0 ? opts.filter : 3000;
-    f.frequency.setValueAtTime(this.nyquistCap(filterHz, 20000), at);
+    f.frequency.setValueAtTime(this.nyquistCapFor(ctx, filterHz, 20000), at);
     if (opts.sweepTo !== undefined && Number.isFinite(opts.sweepTo) && opts.sweepTo > 0) {
-      f.frequency.exponentialRampToValueAtTime(this.nyquistCap(opts.sweepTo, 20000), at + dur);
+      f.frequency.exponentialRampToValueAtTime(this.nyquistCapFor(ctx, opts.sweepTo, 20000), at + dur);
     }
     const g = ctx.createGain();
     g.gain.value = 0.0001;
@@ -1470,9 +1664,152 @@ export class Chip {
       g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
     }
     src.connect(f).connect(g);
+    src.start(at, deterministicOffset ? 0 : Math.random() * 0.5);
+    src.stop(at + dur + 0.02);
+    return { gain: g, sources: [src] };
+  }
+
+  /**
+   * Play a pre-baked PCM AudioBuffer using just 2 Web Audio nodes (AudioBufferSourceNode -> GainNode),
+   * with optional pitch-shifting (`rate`), pitch glides, duration gating, lowpass, panning, and full
+   * priority/bus/space routing.
+   */
+  playSample(opts: {
+    buffer: AudioBuffer;
+    at: number;
+    dur?: number;
+    release?: number;
+    vol?: number;
+    rate?: number;
+    slideFromRate?: number;
+    slideDur?: number;
+    slideToRate?: number;
+    lpHz?: number;
+    bus?: Bus;
+    space?: Space;
+    patchSpace?: Space;
+    tier?: SfxTier;
+    priority?: VoicePriority;
+    pan?: number;
+    sidechain?: boolean;
+    soft?: boolean;
+  }): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !opts.buffer || !Number.isFinite(opts.at)) return false;
+    const rate = opts.rate !== undefined && Number.isFinite(opts.rate) && opts.rate > 0
+      ? Math.max(0.25, Math.min(4, opts.rate))
+      : 1;
+    const minRate = opts.slideToRate !== undefined && Number.isFinite(opts.slideToRate) && opts.slideToRate > 0
+      ? Math.min(rate, Math.max(0.25, Math.min(4, opts.slideToRate)))
+      : rate;
+    const bufDur = Math.max(0.004, opts.buffer.duration / Math.max(0.25, minRate));
+    const gated = opts.dur !== undefined && Number.isFinite(opts.dur) && opts.dur > 0 && opts.dur < bufDur - 0.01;
+    const hold = gated ? Math.max(0.004, opts.dur!) : bufDur;
+    const rel = Math.max(0.012, Math.min(0.18, opts.release !== undefined && Number.isFinite(opts.release) ? opts.release : 0.04));
+    const endOffset = gated ? Math.min(bufDur + 0.015, hold + rel + 0.025) : bufDur + 0.015;
+
+    const prep = this.prepareVoice({ ...opts, endOffset });
+    if (!prep) return false;
+    const { dest, at, slot } = prep;
+    const peak = Math.max(0.0001, opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 1);
+
+    const src = ctx.createBufferSource();
+    src.buffer = opts.buffer;
+    const pr = src.playbackRate;
+    if (opts.slideFromRate !== undefined && Number.isFinite(opts.slideFromRate) && opts.slideFromRate > 0 && Math.abs(opts.slideFromRate - rate) > 0.002) {
+      const fromRate = Math.max(0.25, Math.min(4, opts.slideFromRate));
+      pr.setValueAtTime(fromRate, at);
+      pr.exponentialRampToValueAtTime(rate, at + Math.max(0.015, opts.slideDur !== undefined && Number.isFinite(opts.slideDur) ? opts.slideDur : 0.055));
+    } else {
+      try { pr.setValueAtTime(rate, at); } catch { pr.value = rate; }
+    }
+    if (opts.slideToRate !== undefined && Number.isFinite(opts.slideToRate) && opts.slideToRate > 0 && Math.abs(opts.slideToRate - rate) > 0.002) {
+      const toRate = Math.max(0.25, Math.min(4, opts.slideToRate));
+      try { pr.exponentialRampToValueAtTime(toRate, at + Math.max(0.015, hold)); } catch { /* ignore */ }
+    }
+
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    g.gain.setValueAtTime(peak, at);
+    if (gated) g.gain.setTargetAtTime(0.0001, at + hold, Math.max(0.005, rel / 4));
+
+    const safeLpHz = opts.lpHz !== undefined && Number.isFinite(opts.lpHz) && opts.lpHz > 0 ? opts.lpHz : undefined;
+    if (safeLpHz !== undefined && safeLpHz < 15000) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.Q.value = 0.7;
+      f.frequency.value = this.nyquistCap(safeLpHz, 16000);
+      src.connect(f).connect(g);
+    } else {
+      src.connect(g);
+    }
+
     slot.outNode = this.out(ctx, g, dest, opts.pan);
-    src.start(at, Math.random() * 0.5); src.stop(at + dur + 0.02);
-    slot.gain = g; slot.sources = [src];
+    src.start(at);
+    src.stop(at + endOffset);
+    slot.gain = g;
+    slot.sources = [src];
+    return true;
+  }
+
+  tone(opts: {
+    voice: 'pulse1' | 'pulse2' | 'wave'; freq: number; at: number; dur: number; vol?: number;
+    duty?: Duty; slideTo?: number; vibrato?: number; bus?: Bus; space?: Space; tier?: SfxTier;
+    priority?: VoicePriority; pan?: number; soft?: boolean; decay?: number;
+  }) {
+    const ctx = this.ctx;
+    if (!ctx || !Number.isFinite(opts.freq) || opts.freq <= 0 || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
+    const dur = Math.max(0.004, opts.dur);
+    const prep = this.prepareVoice({ ...opts, endOffset: dur });
+    if (!prep) return;
+    const { dest, at, slot } = prep;
+    const rendered = this.renderDryTone(ctx, this.g, { ...opts, at, dur });
+    if (!rendered) return;
+    slot.outNode = this.out(ctx, rendered.gain, dest, opts.pan);
+    slot.gain = rendered.gain;
+    slot.sources = rendered.sources;
+  }
+
+  play(
+    p: Patch,
+    o: {
+      freq: number; at: number; dur: number; vol?: number; pan?: number; bus?: Bus; space?: Space;
+      tier?: SfxTier; priority?: VoicePriority; slideTo?: number; slideFrom?: number; slideDur?: number;
+      lpHz?: number; detuneCents?: number; sidechain?: boolean; soft?: boolean;
+    }
+  ) {
+    const ctx = this.ctx;
+    if (!ctx || !Number.isFinite(o.freq) || o.freq <= 0 || !Number.isFinite(o.dur) || o.dur <= 0) return;
+    const safeDur = Math.max(0.004, o.dur), plucked = p.s === 0;
+    const decay = plucked ? Math.min(p.d, safeDur) : p.d;
+    const hold = plucked ? decay : Math.max(p.a, safeDur);
+    const endOffset = plucked ? p.a + decay * 1.15 + 0.025 : hold + p.r + 0.03;
+    const prep = this.prepareVoice({ ...o, patchSpace: p.space, endOffset });
+    if (!prep) return;
+    const { dest, at, slot } = prep;
+    const rendered = this.renderDryPatch(ctx, this.g, p, { ...o, at, dur: safeDur });
+    if (!rendered) return;
+    slot.outNode = this.out(ctx, rendered.gain, dest, o.pan);
+    slot.gain = rendered.gain;
+    slot.sources = rendered.sources;
+  }
+
+  noise(opts: {
+    at: number; dur: number; vol?: number; short?: boolean; bus?: Bus; space?: Space;
+    tier?: SfxTier; priority?: VoicePriority; pan?: number; filter?: number; sweepTo?: number;
+    type?: 'bandpass' | 'highpass' | 'lowpass'; attack?: number; soft?: boolean;
+  }) {
+    const ctx = this.ctx;
+    if (!ctx || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
+    const dur = Math.max(0.004, opts.dur);
+    const prep = this.prepareVoice({ ...opts, endOffset: dur });
+    if (!prep) return;
+    const { dest, at, slot } = prep;
+    const rendered = this.renderDryNoise(ctx, this.g, { ...opts, at, dur }, false);
+    if (!rendered) return;
+    slot.outNode = this.out(ctx, rendered.gain, dest, opts.pan);
+    slot.gain = rendered.gain;
+    slot.sources = rendered.sources;
   }
 
   tapAudioStream(): { stream: MediaStream; disconnect: () => void } | null {

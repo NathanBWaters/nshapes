@@ -15,6 +15,7 @@ import {
 import type { FightMood } from './director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, type FighterCallKind, type FighterVoiceId } from './fighterVoices';
 import { drum, note, type InstrumentId } from './instruments';
+import { audioSampler } from './sampler';
 import { audioFlags } from './settings';
 import {
   adaptCueInstrument, classifyWeaponRole, getSongPack, isSynthwaveSong,
@@ -184,19 +185,26 @@ const installGestureUnlock = () => {
       if (ctx.state === 'running') startPendingPlayback(ctx, 1.6); else { attachGestureListeners(); resumeAndStart(ctx, 1.6); }
     } else { attachGestureListeners(); if (chip.ctx) ambience.sync(); }
   });
-  registerAudioInspector(() => ({
-    state: chip.liveContext?.state ?? 'uninitialized',
-    voiceCount: chip.voiceCount,
-    idleSuspended: chip.isIdleSuspended,
-    schedulerIntervalMs: band.schedulerIntervalMs,
-    musicDspActive: chip.isMusicDspActive,
-  }));
+  registerAudioInspector(() => {
+    const s = audioSampler.getStats();
+    return {
+      state: chip.liveContext?.state ?? 'uninitialized',
+      voiceCount: chip.voiceCount,
+      idleSuspended: chip.isIdleSuspended,
+      schedulerIntervalMs: band.schedulerIntervalMs,
+      musicDspActive: chip.isMusicDspActive,
+      masterHealCount: chip.masterHealCount,
+      samplerReady: s.ready,
+      samplerBakedHits: s.bakedHits,
+      samplerLiveFallbacks: s.liveFallbacks,
+    };
+  });
   attachGestureListeners();
 };
 
 export const music = band;
 export {
-  adaptCueInstrument, ambience, AudioConfigStore, band, classifyWeaponRole,
+  adaptCueInstrument, ambience, AudioConfigStore, audioSampler, band, classifyWeaponRole,
   FACTORY_AUDIO_CONFIG, FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, getSongPack,
   isSynthwaveSong, songChordVoicing, songSafeLadderDegree, SONG_CATALOG, SONG_IDS,
   SONG_PACKS, SYNTHWAVE_SONG_IDS, useAudioConfig,
@@ -347,7 +355,7 @@ installGestureUnlock();
 
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).__trioevoAudio = {
-    chip, music, band, ambience, sfx, renderOffline,
+    chip, audioSampler, music, band, ambience, sfx, renderOffline, unlockAudio,
     AudioConfigStore, FACTORY_AUDIO_CONFIG, setSfxEnabled, setSfxOverride,
     setMusicEnabled, audioFlags, CUE_NAMES, WEAPON_VOICES, FIGHTER_VOICE_IDS, SONG_IDS, SONG_CATALOG, SONG_PACKS,
   };

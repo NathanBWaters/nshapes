@@ -1,0 +1,487 @@
+/**
+ * Guardrail suite for:
+ *  1. Single-pass `OfflineAudioContext` baked PCM sampler (`src/audio/sampler.ts`)
+ *  2. Self-healing master bus watchdog (`Chip.checkMasterHealth` / `Chip.rebuildMasterChain`)
+ *  3. Combinatorial 4-weapon + all-84-cue + all-69-weapon CI audio voice/node stress gate
+ */
+import { createMaxedSave } from '@/adventure/progress';
+import {
+  ambience, audioSampler, band, setMusicEnabled, setSfxEnabled,
+  SONG_IDS,
+} from '@/audio';
+import { chip, MAX_VOICES } from '@/audio/chip';
+import { AudioConfigStore, FACTORY_AUDIO_CONFIG, resetAudioConfigForTests } from '@/audio/config';
+import { CUE_NAMES } from '@/audio/band';
+import { DRUM_IDS } from '@/audio/drumRecipes';
+import { drum, impactPunch, INSTRUMENTS, note, type InstrumentId } from '@/audio/instruments';
+import { BAKED_ROOT_FREQS, isBakeablePatch, pickClosestBakedRoot } from '@/audio/sampler';
+import { __setAppActiveForTests } from '@/utils/appLifecycle';
+import {
+  createInspectableAudioContext,
+  withAudioCtx,
+  withWebAudioEnv,
+  type InspectableAudioContext,
+} from './testUtils/audioFxTestHarness';
+
+const countNodes = (spy: InspectableAudioContext): number =>
+  spy.oscs.length + spy.bufferSources.length + spy.gains.length + spy.filters.length + spy.compressors.length + spy.shapers.length;
+
+/**
+ * Deterministic mock OfflineAudioContext that records scheduled sources and renders
+ * synthetic non-zero finite PCM pulses into each slot so single-pass slicing,
+ * silence trimming, and NaN rejection are exercised end-to-end in Jest.
+ */
+function makeMockOfflineAudioContextCtor(opts: { injectNaNAtSec?: number } = {}) {
+  const instances: { channels: number; length: number; sampleRate: number; spy: InspectableAudioContext }[] = [];
+  class MockOfflineAudioContext {
+    constructor(channels: number, length: number, sampleRate: number) {
+      const spy = createInspectableAudioContext({ sampleRate, initialTime: 0, offline: true, strict: true });
+      const ctx = spy.ctx as unknown as Record<string, unknown>;
+      ctx.startRendering = jest.fn(async () => {
+        const buf = spy.ctx.createBuffer(channels, length, sampleRate);
+        const ch = buf.getChannelData(0);
+        // Synthesize realistic decaying pulses at every scheduled oscillator / buffer source start time
+        for (const osc of spy.oscs) {
+          const s0 = Math.max(0, Math.floor(osc.startAt * sampleRate));
+          const s1 = Math.min(length, Math.min(s0 + 1024, Math.max(s0 + 128, Math.floor((osc.stopAt || osc.startAt + 0.1) * sampleRate))));
+          const dur = Math.max(1, s1 - s0);
+          for (let i = s0; i < s1; i++) {
+            const env = Math.exp(-3.5 * ((i - s0) / dur));
+            ch[i] += 0.35 * env * Math.sin((2 * Math.PI * 440 * (i - s0)) / sampleRate);
+          }
+        }
+        for (const src of spy.bufferSources) {
+          const startCall = src.start.mock.calls[0];
+          const stopCall = src.stop.mock.calls[0];
+          const t0 = typeof startCall?.[0] === 'number' ? startCall[0] : 0;
+          const t1 = typeof stopCall?.[0] === 'number' ? stopCall[0] : t0 + 0.05;
+          const s0 = Math.max(0, Math.floor(t0 * sampleRate));
+          const s1 = Math.min(length, Math.min(s0 + 1024, Math.max(s0 + 96, Math.floor(t1 * sampleRate))));
+          const dur = Math.max(1, s1 - s0);
+          for (let i = s0; i < s1; i++) {
+            const env = Math.exp(-4 * ((i - s0) / dur));
+            ch[i] += 0.25 * env * (((i * 1103515245) & 0xff) / 128 - 1);
+          }
+        }
+        if (opts.injectNaNAtSec !== undefined) {
+          const idx = Math.floor(opts.injectNaNAtSec * sampleRate);
+          if (idx >= 0 && idx < ch.length) ch[idx] = Number.NaN;
+        }
+        return buf;
+      });
+      instances.push({ channels, length, sampleRate, spy });
+      return ctx as unknown as MockOfflineAudioContext;
+    }
+  }
+  return { Ctor: MockOfflineAudioContext, instances };
+}
+
+const resetAll = () => {
+  __setAppActiveForTests(true);
+  setMusicEnabled(true);
+  setSfxEnabled(true);
+  ambience.stop();
+  band.stop();
+  audioSampler.reset();
+  resetAudioConfigForTests();
+};
+
+const withLiveChip = async (
+  spy: InspectableAudioContext,
+  fn: () => void | Promise<void>,
+) => {
+  const c = chip as unknown as {
+    live: AudioContext | null;
+    ctx: BaseAudioContext | null;
+    wire: (ctx: BaseAudioContext, deferHeavy?: boolean) => void;
+    gestureUnlocked: boolean;
+    idleSuspended: boolean;
+    resumeInFlight: boolean;
+    resumeStartedAt: number;
+    masterHealCount: number;
+  };
+  const prev = {
+    live: c.live,
+    ctx: c.ctx,
+    gestureUnlocked: c.gestureUnlocked,
+    idleSuspended: c.idleSuspended,
+    resumeInFlight: c.resumeInFlight,
+    resumeStartedAt: c.resumeStartedAt,
+    masterHealCount: c.masterHealCount,
+  };
+  try {
+    c.live = spy.ctx;
+    c.gestureUnlocked = true;
+    c.wire(spy.ctx, false);
+    await fn();
+  } finally {
+    c.live = prev.live;
+    c.ctx = prev.ctx;
+    c.gestureUnlocked = prev.gestureUnlocked;
+    c.idleSuspended = prev.idleSuspended;
+    c.resumeInFlight = prev.resumeInFlight;
+    c.resumeStartedAt = prev.resumeStartedAt;
+    c.masterHealCount = prev.masterHealCount;
+  }
+};
+
+describe('Baked OfflineAudioContext Sampler Bank', () => {
+  beforeEach(resetAll);
+  afterEach(() => {
+    jest.restoreAllMocks();
+    resetAll();
+  });
+
+  it('bakes all 28 drums + all 18 plucked (s===0) instruments x 4 octaves inside ONE single OfflineAudioContext pass', async () => {
+    const { Ctor, instances } = makeMockOfflineAudioContextCtor();
+    const expectedPlucked = (Object.keys(INSTRUMENTS) as InstrumentId[]).filter((id) => isBakeablePatch(INSTRUMENTS[id]));
+    expect(expectedPlucked.length).toBeGreaterThanOrEqual(16);
+
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const liveSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 2.0, strict: true });
+      await withLiveChip(liveSpy, async () => {
+        // Calling warmForLiveContext repeatedly while a bake is already in-flight must only create ONE OfflineAudioContext
+        audioSampler.warmForLiveContext(liveSpy.ctx);
+        audioSampler.warmForLiveContext(liveSpy.ctx);
+        audioSampler.warmForLiveContext(liveSpy.ctx);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(instances).toHaveLength(1);
+        expect(audioSampler.getStats().ready).toBe(true);
+
+        // Explicit re-bake also stays single-pass
+        audioSampler.reset();
+        const ok = await audioSampler.bake(liveSpy.ctx);
+        expect(ok).toBe(true);
+        // Critical Safari safety invariant: literally ONE OfflineAudioContext render pass per bake
+        expect(instances).toHaveLength(2);
+        expect(instances[0].channels).toBe(1);
+        expect(instances[0].sampleRate).toBe(48000);
+
+        const stats = audioSampler.getStats();
+        expect(stats.ready).toBe(true);
+        expect(stats.bakedDrums).toBe(DRUM_IDS.length);
+        expect(stats.bakedInstruments).toBe(expectedPlucked.length);
+
+        // Multisample root lookup keeps playbackRate tightly bounded [0.70, 1.42] across C3..C6+
+        for (const freq of [131, 185, 262, 370, 523, 740, 1047, 1480]) {
+          const hit = audioSampler.getInstrument('glock', INSTRUMENTS.glock, freq);
+          expect(hit).not.toBeNull();
+          expect(hit!.rate).toBeGreaterThanOrEqual(0.7);
+          expect(hit!.rate).toBeLessThanOrEqual(1.42);
+        }
+
+        // Sustained instruments (s > 0) intentionally remain live
+        expect(audioSampler.getInstrument('brass', INSTRUMENTS.brass, 261.6)).toBeNull();
+        expect(audioSampler.getInstrument('junoPad', INSTRUMENTS.junoPad, 261.6)).toBeNull();
+      });
+    });
+  });
+
+  it('slashes combat node creation by >= 65% with 0 live oscillators for baked drums & plucked notes', async () => {
+    const { Ctor } = makeMockOfflineAudioContextCtor();
+    const runBatch = (spy: InspectableAudioContext) => {
+      const t = spy.currentTime + 0.02;
+      const beforeOscs = spy.oscs.length;
+      const beforeNodes = countNodes(spy);
+      // Heavy multi-layer drums + FM/partial plucked instruments
+      drum('gatedSnare', t, 0.9, 'sfx', 0, false, 'A', 'sfxRoom');
+      drum('crackle', t + 0.02, 0.8, 'sfx', -0.3, false, 'B', 'sfxRoom');
+      drum('clap', t + 0.04, 0.85, 'sfx', 0.2, false, 'B', 'sfxRoom');
+      drum('impactCrack', t + 0.05, 0.9, 'sfx', 0, false, 'A', 'dry');
+      impactPunch(t + 0.05, 0.9, { durMs: 58, bus: 'sfx', tier: 'A' });
+      drum('chain', t + 0.07, 0.7, 'sfx', 0, false, 'B', 'sfxRoom');
+      note('glock', 880, t + 0.08, 0.22, { vol: 0.7, bus: 'sfx', tier: 'B', pan: -0.4 });
+      note('bell', 659.25, t + 0.1, 0.4, { vol: 0.75, bus: 'sfx', tier: 'B', detuneCents: -8 });
+      note('kalimba', 523.25, t + 0.12, 0.14, { vol: 0.6, bus: 'sfx', tier: 'C', slideTo: 587.33 });
+      note('arpPluck', 440, t + 0.14, 0.16, { vol: 0.5, bus: 'music', sidechain: true, lpHz: 1800 });
+      return { oscs: spy.oscs.length - beforeOscs, nodes: countNodes(spy) - beforeNodes };
+    };
+
+    // Measure live synth baseline (sampler cold)
+    const liveBaselineSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 2.0, strict: true });
+    let liveCost = { oscs: 0, nodes: 0 };
+    await withLiveChip(liveBaselineSpy, () => {
+      liveCost = runBatch(liveBaselineSpy);
+    });
+
+    // Measure baked sampler path
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const bakedSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 2.0, strict: true });
+      await withLiveChip(bakedSpy, async () => {
+        expect(await audioSampler.bake(bakedSpy.ctx)).toBe(true);
+        const bakedCost = runBatch(bakedSpy);
+        expect(bakedCost.oscs).toBe(0);
+        expect(bakedCost.nodes).toBeLessThanOrEqual(Math.ceil(liveCost.nodes * 0.35));
+        expect(audioSampler.getStats().bakedHits).toBe(10);
+      });
+    });
+  });
+
+  it('evicts only edited drum/instrument entries on Audio Studio config edits, keeps untouched entries baked, and bypasses cleanly on offline contexts', async () => {
+    const { Ctor } = makeMockOfflineAudioContextCtor();
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const liveSpy = createInspectableAudioContext({ sampleRate: 44100, initialTime: 3.0, strict: true });
+      await withLiveChip(liveSpy, async () => {
+        expect(await audioSampler.bake(liveSpy.ctx)).toBe(true);
+
+        // Volume-only tweak does NOT invalidate cached buffer
+        AudioConfigStore.update((d) => { d.instruments.glock.vol = 0.25; d.drums.voices.kick.gain = 0.7; });
+        expect(audioSampler.getInstrument('glock', AudioConfigStore.getActive().instruments.glock, 523.25)).not.toBeNull();
+        expect(audioSampler.getDrum('kick', AudioConfigStore.getActive().drums.voices.kick)).not.toBeNull();
+
+        // Synth parameter edit immediately evicts ONLY the edited patch
+        AudioConfigStore.update((d) => { d.instruments.glock.d = 0.9; d.drums.voices.woodblock.pitchStart = 1400; });
+        expect(audioSampler.getInstrument('glock', AudioConfigStore.getActive().instruments.glock, 523.25)).toBeNull();
+        expect(audioSampler.getDrum('woodblock', AudioConfigStore.getActive().drums.voices.woodblock)).toBeNull();
+        // Unchanged patches remain cached and instant
+        expect(audioSampler.getInstrument('kalimba', AudioConfigStore.getActive().instruments.kalimba, 523.25)).not.toBeNull();
+        expect(audioSampler.getDrum('snare', AudioConfigStore.getActive().drums.voices.snare)).not.toBeNull();
+
+        // Bypass mode (Audio Studio SynthTab) routes directly to live synth
+        audioSampler.setBypass(true);
+        const beforeOscs = liveSpy.oscs.length;
+        note('kalimba', 523.25, 3.05, 0.15, { bus: 'sfx', tier: 'B' });
+        expect(liveSpy.oscs.length).toBeGreaterThan(beforeOscs);
+        audioSampler.setBypass(false);
+
+        // Offline context (clip export / autoBalance) always bypasses live sampler for bit-exact determinism
+        const offlineSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 0, offline: true, strict: true });
+        const restore = chip.useContext(offlineSpy.ctx);
+        try {
+          expect(chip.isOffline).toBe(true);
+          note('kalimba', 523.25, 0.1, 0.15, { bus: 'sfx', tier: 'B' });
+          expect(offlineSpy.oscs.length).toBeGreaterThan(0);
+        } finally {
+          restore();
+        }
+      });
+    });
+  });
+
+  it('safely bakes at 44.1 kHz when live AudioContext runs on a 16 kHz Bluetooth headset and rejects corrupted NaN slices', async () => {
+    const { Ctor, instances } = makeMockOfflineAudioContextCtor({ injectNaNAtSec: 0.02 });
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const btSpy = createInspectableAudioContext({ sampleRate: 16000, initialTime: 1.0, strict: true });
+      await withLiveChip(btSpy, async () => {
+        expect(await audioSampler.bake(btSpy.ctx)).toBe(true);
+        // 16 kHz Bluetooth headset bakes cleanly at 44.1 kHz (avoiding Nyquist filter blowup)
+        expect(instances[0].sampleRate).toBe(44100);
+        // Slot 0 ('kick', starts at 0.01s) contained injected NaN at 0.02s and must be rejected rather than cached
+        expect(audioSampler.getDrum('kick', FACTORY_AUDIO_CONFIG.drums.voices.kick)).toBeNull();
+        // Subsequent clean slots still bake and play cleanly
+        expect(audioSampler.getDrum('snare', FACTORY_AUDIO_CONFIG.drums.voices.snare)).not.toBeNull();
+      });
+    });
+  });
+
+  it('pickClosestBakedRoot maps all octaves accurately and rejects invalid frequencies', () => {
+    const dummyRoots = BAKED_ROOT_FREQS.map((rootFreq) => ({ rootFreq, buffer: {} as AudioBuffer }));
+    expect(pickClosestBakedRoot(dummyRoots, 130.81)?.sample.rootFreq).toBeCloseTo(130.8128, 2);
+    expect(pickClosestBakedRoot(dummyRoots, 523.25)?.rate).toBeCloseTo(1, 3);
+    expect(pickClosestBakedRoot(dummyRoots, Number.NaN)).toBeNull();
+    expect(pickClosestBakedRoot(dummyRoots, 0)).toBeNull();
+  });
+});
+
+describe('Self-Healing Master Bus Watchdog', () => {
+  beforeEach(resetAll);
+  afterEach(() => {
+    jest.restoreAllMocks();
+    resetAll();
+  });
+
+  it('detects NaN latched in post-master AnalyserNode output, rebuilds clean EQ/limiter/music filters, resets duck gains to 1, and increments masterHealCount', async () => {
+    const spy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 5.0, strict: true });
+    let poisonOutput = true;
+    (spy.ctx.createAnalyser as jest.Mock).mockImplementation(() => ({
+      fftSize: 1024,
+      smoothingTimeConstant: 0.8,
+      connect: jest.fn(),
+      disconnect: jest.fn(),
+      getFloatTimeDomainData: jest.fn((arr: Float32Array) => {
+        arr.fill(poisonOutput ? Number.NaN : 0.05);
+      }),
+    }));
+
+    await withLiveChip(spy, () => {
+      const filtersBefore = spy.filters.length;
+      const compsBefore = spy.compressors.length;
+      const c = chip as unknown as { duckGain: { gain: { value: number } }; sfxDuckGain: { gain: { value: number } } };
+      c.duckGain.gain.value = 0.25;
+      c.sfxDuckGain.gain.value = 0.3;
+
+      const res1 = chip.checkMasterHealth(true);
+      expect(res1).toEqual({ healthy: false, healed: true, reason: 'non-finite-output' });
+      expect(chip.masterHealCount).toBe(1);
+      // Fresh master EQ (3) + musicFilter/musicPocket/musicHallFilter (3) = +6 fresh filters, +1 fresh compressor
+      expect(spy.filters.length).toBeGreaterThanOrEqual(filtersBefore + 5);
+      expect(spy.compressors.length).toBe(compsBefore + 1);
+      // Duck gains cleanly restored to unity
+      expect(c.duckGain.gain.value).toBe(1);
+      expect(c.sfxDuckGain.gain.value).toBe(1);
+
+      // Subsequent check after output clears reports healthy with zero extra rebuilds
+      poisonOutput = false;
+      const res2 = chip.checkMasterHealth(true);
+      expect(res2).toEqual({ healthy: true, healed: false });
+      expect(chip.masterHealCount).toBe(1);
+    });
+  });
+
+  it('heals non-finite persistent bus AudioParam values and auto-resumes stalled non-idle contexts', async () => {
+    const spy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 8.0, strict: true });
+    await withLiveChip(spy, () => {
+      const c = chip as unknown as {
+        duckGain: { gain: { value: number } };
+        idleSuspended: boolean;
+        resumeStartedAt: number;
+      };
+      c.duckGain.gain.value = Number.NaN;
+      const paramHeal = chip.checkMasterHealth(true);
+      expect(paramHeal).toEqual({ healthy: false, healed: true, reason: 'non-finite-bus-param' });
+      expect(c.duckGain.gain.value).toBe(1);
+      expect(chip.masterHealCount).toBe(1);
+
+      // Simulate Safari interruption leaving context suspended while app is active
+      spy.state = 'interrupted' as AudioContextState;
+      c.idleSuspended = false;
+      c.resumeStartedAt = 0;
+      const resumeRes = chip.checkMasterHealth(true);
+      expect(resumeRes).toEqual({ healthy: true, healed: false, reason: 'resumed-stalled-context' });
+      expect(spy.resumeMock).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('Combinatorial 4-Weapon & All-84-Cue CI Audio Stress Gate', () => {
+  beforeEach(resetAll);
+  afterEach(() => {
+    jest.restoreAllMocks();
+    resetAll();
+  });
+
+  it('every single one of the 84 cues stays within strict voice ceilings with zero non-finite AudioParams even at worst-case count=12', () => {
+    const RESULTS_ONLY_CUES = new Set(['star', 'coinRoll', 'foeDefeated', 'levelUp', 'friendRescued']);
+    const pops12 = Array.from({ length: 12 }, (_, i) => i * 28);
+
+    withAudioCtx({ sampleRate: 48000, initialTime: 10.0, strict: true }, (spy) => {
+      const violators: { cue: string; voices: number; limit: number }[] = [];
+      for (const cue of CUE_NAMES) {
+        spy.currentTime += 5.0; // isolate each cue cleanly past previous tails
+        chip.pruneFinishedVoices(spy.currentTime);
+        const before = chip.voiceCount;
+        band.cue(cue, {
+          slot: 3,
+          amount: 12,
+          popDelaysMs: cue === 'blast' || cue === 'fire' ? pops12 : undefined,
+          popSlots: cue === 'blast' || cue === 'fire' ? pops12.map((_, i) => i) : undefined,
+        });
+        const spawned = chip.voiceCount - before;
+        const limit = RESULTS_ONLY_CUES.has(cue) ? 35 : 22;
+        if (spawned > limit) violators.push({ cue, voices: spawned, limit });
+      }
+      expect(violators).toEqual([]);
+    });
+  });
+
+  it('worst-case 4-weapon + 12-card cascades (including Blast Powder + Rally Horn + Clarity Lens + Pinata and top-4 heaviest Armory weapons) stay strictly bounded across all 6 songs', () => {
+    const allArmory = createMaxedSave().armory;
+    const weaponCosts: { id: string; voices: number }[] = [];
+
+    withAudioCtx({ sampleRate: 48000, initialTime: 10.0, strict: true }, (spy) => {
+      for (const id of allArmory) {
+        spy.currentTime += 3.0;
+        chip.pruneFinishedVoices(spy.currentTime);
+        const before = chip.voiceCount;
+        band.fire(id, 0, 0, 1);
+        weaponCosts.push({ id, voices: chip.voiceCount - before });
+      }
+    });
+    weaponCosts.sort((a, b) => b.voices - a.voices);
+    const heaviestFour = weaponCosts.slice(0, 4).map((w) => w.id);
+    const reportedFour = ['blast-powder', 'rally-horn', 'clarity-lens', 'pinata'];
+    const loadouts = [reportedFour, heaviestFour];
+    const pops12 = Array.from({ length: 12 }, (_, i) => i * 24);
+
+    for (const songId of SONG_IDS) {
+      band.setSong(songId, { persist: false });
+      for (const loadout of loadouts) {
+        withAudioCtx({ sampleRate: 48000, initialTime: 20.0, strict: true }, (spy) => {
+          // Simulate active battle music bed (12 concurrent music voices) before the big cascade lands
+          for (let i = 0; i < 8; i++) {
+            note('junoPad', 220 * (1 + i * 0.12), 20.0, 2.0, { bus: 'music', vol: 0.25, soft: true });
+          }
+          drum('synthKick', 20.0, 0.8, 'music');
+          drum('gatedSnare', 20.1, 0.7, 'music');
+
+          // Simultaneous worst-case 12-card cascade: payout + all 4 weapon stings + blast + pinataBreak + warDrum + clarity + 3x coins + multSlam + fighterCall
+          band.payout({ combo: 5, tier: 3, rainbow: true });
+          loadout.forEach((w, idx) => band.fire(w, idx, idx * 12, 2));
+          band.cue('blast', { slot: 0, amount: 12, popDelaysMs: pops12, popSlots: pops12.map((_, i) => i) });
+          band.cue('pinataBreak', { slot: 3, amount: 6 });
+          band.cue('warDrum', { slot: 1, amount: 3 });
+          band.cue('clarity', { slot: 2, amount: 2 });
+          band.cue('coins', { slot: 0, amount: 10 });
+          band.cue('coins', { slot: 1, amount: 10 });
+          band.cue('coins', { slot: 2, amount: 10 });
+          band.cue('multStep', { slot: 1, amount: 4 });
+          band.cue('multSlam', { slot: 2, amount: 8 });
+          band.fighterCall('Sly Fox', 'signature', { bypassCooldown: true });
+
+          expect({ songId, loadout, activeVoices: chip.activeVoices }).toEqual({
+            songId,
+            loadout,
+            activeVoices: expect.any(Number),
+          });
+          // Hard ceiling: active voices never run away past MAX_VOICES + emergency headroom
+          expect(chip.activeVoices).toBeLessThanOrEqual(MAX_VOICES + 8);
+          // Even in synthetic worst-case nuclear bursts, voice stealing stays minimal
+          expect(chip.stolenVoices).toBeLessThanOrEqual(6);
+          expect(spy.oscs.every((o) => Number.isFinite(o.freq) && o.freq > 0)).toBe(true);
+        });
+      }
+    }
+  });
+
+  it('baked sampler reduces total Web Audio nodes by >= 55% with 0 voice steals on the exact reported Blast Powder + Rally Horn + Clarity Lens + Pinata cascade', async () => {
+    const { Ctor } = makeMockOfflineAudioContextCtor();
+    const pops8 = [0, 35, 70, 105, 140, 175, 210, 245];
+    const runReportedCascade = (spy: InspectableAudioContext) => {
+      const beforeNodes = countNodes(spy);
+      band.payout({ combo: 4, tier: 2, rainbow: false });
+      ['blast-powder', 'rally-horn', 'clarity-lens', 'pinata'].forEach((w, idx) => band.fire(w, idx, idx * 14, 1));
+      band.cue('blast', { slot: 0, amount: 8, popDelaysMs: pops8, popSlots: pops8.map((_, i) => i) });
+      band.cue('pinataBreak', { slot: 3, amount: 4 });
+      band.cue('warDrum', { slot: 1, amount: 2 });
+      band.cue('clarity', { slot: 2, amount: 1 });
+      band.cue('coins', { slot: 0, amount: 8 });
+      band.cue('coins', { slot: 1, amount: 8 });
+      band.cue('multSlam', { slot: 2, amount: 4 });
+      band.fighterCall('Sly Fox', 'signature', { bypassCooldown: true });
+      return {
+        nodes: countNodes(spy) - beforeNodes,
+        activeVoices: chip.activeVoices,
+        stolenVoices: chip.stolenVoices,
+      };
+    };
+
+    // Baseline: live synthesis
+    const liveSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 10.0, strict: true });
+    let liveStats = { nodes: 0, activeVoices: 0, stolenVoices: 0 };
+    await withLiveChip(liveSpy, () => {
+      liveStats = runReportedCascade(liveSpy);
+    });
+
+    // Baked sampler path
+    await withWebAudioEnv({ OfflineAudioContextCtor: Ctor, resetChip: false }, async () => {
+      const bakedSpy = createInspectableAudioContext({ sampleRate: 48000, initialTime: 10.0, strict: true });
+      await withLiveChip(bakedSpy, async () => {
+        expect(await audioSampler.bake(bakedSpy.ctx)).toBe(true);
+        const bakedStats = runReportedCascade(bakedSpy);
+        expect(bakedStats.stolenVoices).toBe(0);
+        expect(bakedStats.activeVoices).toBeLessThan(liveStats.activeVoices);
+        expect(bakedStats.nodes).toBeLessThanOrEqual(Math.ceil(liveStats.nodes * 0.45));
+      });
+    });
+  });
+});

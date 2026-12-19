@@ -1208,7 +1208,7 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   overkill: c => { for (let i = 0; i < 6; i++) rung(c, i, 6, i * c.g * 0.5, 0.18, 0.58, i % 2 ? 0.6 : -0.6); CUES.register({ ...c, t: c.t + c.g * 3 }); },
   register: c => { D(c, 'tick', 0, 0.85); D(c, 'anvil', c.g, 0.45); N(c, 'bell', 4, 6, c.g, 0.36, 0.75); N(c, 'bell', 7, 6, c.g * 2, 0.55, 0.78); },
   coinRoll: c => {
-    const n = Math.max(4, Math.min(20, c.amount));
+    const n = Math.max(4, Math.min(14, c.amount));
     for (let i = 0; i < n; i++) {
       const step = Math.floor((i / n) * 14), tOff = dtS(c, i * 0.045);
       rung(c, step, 6, tOff, 0.11, 0.54, i % 2 ? 0.45 : -0.45);
