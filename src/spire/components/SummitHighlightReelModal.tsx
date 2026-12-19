@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform, Pressable, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
+  Platform, Pressable, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue,
@@ -32,7 +32,10 @@ import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING, STAGGER, STAYS, staggerDelay } from '@/utils/motion';
+import {
+  EASE, IDLE_LOOP, MS, OVERLAP, PHASE, SCALE, SPRING, SQUASH_TIER, STAGGER,
+  reducedFadeMs, staggerDelay, stayDelay, stayTiming, volumeScale,
+} from '@/utils/motion';
 import {
   createReelSoundtrackSession, type ReelSoundtrackBeatInput,
   type ReelSoundtrackSession, type ReelSoundtrackWeapon,
@@ -40,6 +43,7 @@ import {
 import type {
   SummitCrewMemberRecap, SummitGreatestHitMoment, SummitRecapBundle, SummitWeaponBadge,
 } from '../engine/summitRecap';
+import { SpireTactilePressable } from './SpireMotion';
 import { splitCrewRows } from './spireUi';
 
 export interface SummitHighlightReelModalProps {
@@ -160,23 +164,23 @@ const StorySegment: React.FC<{
     if (index > activeIndex) { fillProgress.value = 0; return; }
     if (!playing || !appActive) return;
     fillProgress.value = 0;
-    fillProgress.value = withTiming(1, { duration: durationMs, easing: EASE.linear, ...STAYS });
+    fillProgress.value = stayTiming(1, { duration: durationMs, easing: EASE.linear });
     return () => cancelAnimation(fillProgress);
   }, [index, activeIndex, epoch, durationMs, playing, appActive, reduced, fillProgress]);
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (fillProgress.value - 1) * segWidth }] }));
   return (
-    <TouchableOpacity
+    <SpireTactilePressable
       testID={`summit-reel-seg-${index}`}
+      small
       onPress={() => onSelect(index)}
-      activeOpacity={0.85}
       hitSlop={{ top: 10, bottom: 10, left: 2, right: 2 }}
       style={[st.segTrack, { width: segWidth }]}
       accessibilityRole="button"
       accessibilityLabel={`Jump to beat ${index + 1}`}
     >
       <Animated.View style={[st.segFill, { width: segWidth }, fillStyle]} />
-    </TouchableOpacity>
+    </SpireTactilePressable>
   );
 };
 
@@ -185,16 +189,20 @@ const BentoStatChip: React.FC<{
 }> = ({ label, value, accent = COLORS.actionYellow, index, total, beatKey, reduced }) => {
   const ty = useSharedValue(reduced ? 0 : 16);
   const sc = useSharedValue(reduced ? 1 : 0.92);
-  const op = useSharedValue(reduced ? 1 : 0);
+  const op = useSharedValue(0);
 
   useEffect(() => {
     cancelAll(ty, sc, op);
-    if (reduced) { ty.value = 0; sc.value = 1; op.value = 1; return; }
-    const d = 130 + staggerDelay(index, total, STAGGER.item);
+    if (reduced) {
+      ty.value = 0; sc.value = 1; op.value = 0;
+      op.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+      return () => cancelAll(ty, sc, op);
+    }
+    const d = MS.feedback + staggerDelay(index, total, STAGGER.item);
     ty.value = 16; sc.value = 0.92; op.value = 0;
     ty.value = withDelay(d, withSpring(0, SPRING.lively));
     sc.value = withDelay(d, withSpring(1, SPRING.lively));
-    op.value = withDelay(d, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }));
+    op.value = stayDelay(d, stayTiming(1, { duration: MS.quick, easing: EASE.ui }));
     return () => cancelAll(ty, sc, op);
   }, [beatKey, index, total, reduced, ty, sc, op]);
 
@@ -219,14 +227,18 @@ const WeaponArsenalShowcase: React.FC<{
   const list = weapons.slice(0, 6);
   const count = list.length;
   const ty = useSharedValue(reduced ? 0 : 12);
-  const op = useSharedValue(reduced ? 1 : 0);
+  const op = useSharedValue(0);
 
   useEffect(() => {
     cancelAll(ty, op);
-    if (reduced) { ty.value = 0; op.value = 1; return; }
+    if (reduced) {
+      ty.value = 0; op.value = 0;
+      op.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
+      return () => cancelAll(ty, op);
+    }
     ty.value = 12; op.value = 0;
-    ty.value = withDelay(180, withSpring(0, SPRING.lively));
-    op.value = withDelay(180, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }));
+    ty.value = withDelay(MS.quick, withSpring(0, SPRING.lively));
+    op.value = stayDelay(MS.quick, stayTiming(1, { duration: MS.quick, easing: EASE.ui }));
     return () => cancelAll(ty, op);
   }, [beatKey, reduced, ty, op]);
 
@@ -291,16 +303,20 @@ const KineticTitleSlam: React.FC<{
   title: string; badgeIcon: SummitCrewMemberRecap['titleBadgeIcon']; accentColor: string; beatKey: string; reduced: boolean;
 }> = ({ title, badgeIcon, accentColor, beatKey, reduced }) => {
   const scale = useSharedValue(reduced ? 1 : SCALE.slam);
-  const opacity = useSharedValue(reduced ? 1 : 0);
+  const opacity = useSharedValue(0);
   const rot = useSharedValue(reduced ? -1.2 : -5.0);
 
   useEffect(() => {
     cancelAll(scale, opacity, rot);
-    if (reduced) { scale.value = 1; opacity.value = 1; rot.value = -1.2; return; }
+    if (reduced) {
+      scale.value = 1; rot.value = -1.2; opacity.value = 0;
+      opacity.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+      return () => cancelAll(scale, opacity, rot);
+    }
     scale.value = SCALE.slam; opacity.value = 0; rot.value = -5.0;
-    scale.value = withDelay(70, withSpring(1, SPRING.lively));
-    rot.value = withDelay(70, withSpring(-1.2, SPRING.lively));
-    opacity.value = withDelay(70, withTiming(1, { duration: MS.feedback, easing: EASE.enter, ...STAYS }));
+    scale.value = withDelay(OVERLAP.secondaryMs, withSpring(1, SPRING.lively));
+    rot.value = withDelay(OVERLAP.secondaryMs, withSpring(-1.2, SPRING.lively));
+    opacity.value = stayDelay(OVERLAP.secondaryMs, stayTiming(1, { duration: MS.feedback, easing: EASE.enter }));
     return () => cancelAll(scale, opacity, rot);
   }, [beatKey, reduced, scale, opacity, rot]);
 
@@ -321,10 +337,17 @@ const AnticipationRigBounce: React.FC<{ beatKey: string; reduced: boolean; child
   useEffect(() => {
     cancelAll(sx, sy, ty);
     if (reduced) { sx.value = 1; sy.value = 1; ty.value = 0; return; }
+    const sq = SQUASH_TIER.lively;
+    const gather = volumeScale(sq.squashY, sq.conserve);
+    const launch = volumeScale(sq.stretchY, sq.conserve);
     const bounce = (a: number, b: number, rest: number) =>
-      withSequence(withTiming(a, { duration: 70, easing: EASE.exitSoft }), withTiming(b, { duration: 120, easing: EASE.enter }), withSpring(rest, SPRING.playful));
-    sx.value = bounce(1.1, 0.92, 1);
-    sy.value = bounce(0.9, 1.09, 1);
+      withSequence(
+        withTiming(a, { duration: PHASE.uiGatherMs, easing: EASE.anticipate }),
+        withTiming(b, { duration: MS.feedback, easing: EASE.enter }),
+        withSpring(rest, SPRING.playful),
+      );
+    sx.value = bounce(gather.scaleX, launch.scaleX, 1);
+    sy.value = bounce(gather.scaleY, launch.scaleY, 1);
     ty.value = bounce(6, -12, 0);
     return () => cancelAll(sx, sy, ty);
   }, [beatKey, reduced, sx, sy, ty]);
@@ -333,24 +356,34 @@ const AnticipationRigBounce: React.FC<{ beatKey: string; reduced: boolean; child
   return <Animated.View style={style}>{children}</Animated.View>;
 };
 
+const STARBURST_SPIN_MS = IDLE_LOOP.primePeriodsMs[4] + IDLE_LOOP.primePeriodsMs[3];
+
 const GoldenStarburst: React.FC<{ active: boolean; appActive: boolean; reduced: boolean }> = ({ active, appActive, reduced }) => {
   const spin = useSharedValue(0);
-  const bloom = useSharedValue(reduced ? 1 : 0.35);
+  const bloomScale = useSharedValue(reduced ? 1 : 0.35);
+  const bloomOp = useSharedValue(0);
 
   useEffect(() => {
-    cancelAll(spin, bloom);
-    if (!active) { bloom.value = 0; return; }
-    if (reduced) { bloom.value = 1; spin.value = 0; return; }
-    bloom.value = 0.35;
-    bloom.value = withSpring(1, SPRING.playful);
+    cancelAll(spin, bloomScale, bloomOp);
+    if (!active) { bloomScale.value = 0; bloomOp.value = 0; return; }
+    if (reduced) {
+      bloomScale.value = 1; spin.value = 0; bloomOp.value = 0;
+      bloomOp.value = stayTiming(0.65, { duration: reducedFadeMs(MS.move), easing: EASE.ui });
+      return () => cancelAll(spin, bloomScale, bloomOp);
+    }
+    // Decouple opacity from spring scale so opacity settles smoothly without bouncing (Disney #6).
+    bloomScale.value = 0.35;
+    bloomOp.value = 0;
+    bloomScale.value = withSpring(1, SPRING.playful);
+    bloomOp.value = stayTiming(0.65, { duration: MS.move, easing: EASE.ui });
     if (appActive) {
       spin.value = 0;
-      spin.value = withRepeat(withTiming(360, { duration: 18000, easing: EASE.linear }), -1, false);
+      spin.value = withRepeat(withTiming(360, { duration: STARBURST_SPIN_MS, easing: EASE.linear }), -1, false);
     }
-    return () => { cancelAnimation(spin); cancelAnimation(bloom); };
-  }, [active, appActive, reduced, spin, bloom]);
+    return () => { cancelAnimation(spin); cancelAnimation(bloomScale); cancelAnimation(bloomOp); };
+  }, [active, appActive, reduced, spin, bloomScale, bloomOp]);
 
-  const burstStyle = useAnimatedStyle(() => ({ opacity: bloom.value * 0.65, transform: [{ scale: bloom.value }, { rotate: `${spin.value}deg` }] }));
+  const burstStyle = useAnimatedStyle(() => ({ opacity: bloomOp.value, transform: [{ scale: bloomScale.value }, { rotate: `${spin.value}deg` }] }));
   return (
     <Animated.View pointerEvents="none" style={[st.starburstWrap, burstStyle]}>
       <Svg width={290} height={290} viewBox="-145 -145 290 290">
@@ -371,10 +404,11 @@ const LiveSoundtrackPill: React.FC<{
   useEffect(() => {
     cancelAll(pulse, glow);
     if (!playing || !appActive || reduced) { pulse.value = 1; glow.value = playing ? 0.92 : 0.68; return; }
+    // Smooth C1 autoreversed drift within safe ambient bounds (zero ease-out turnaround kink).
     pulse.value = 1;
     glow.value = 0.82;
-    pulse.value = withRepeat(withSequence(withTiming(1.16, { duration: 420, easing: EASE.ui }), withTiming(0.94, { duration: 420, easing: EASE.ui })), -1, false);
-    glow.value = withRepeat(withSequence(withTiming(1, { duration: 420, easing: EASE.ui }), withTiming(0.76, { duration: 420, easing: EASE.ui })), -1, false);
+    pulse.value = withRepeat(withTiming(1 + IDLE_LOOP.uiAmbientScaleMax * 2, { duration: MS.hero, easing: EASE.drift }), -1, true);
+    glow.value = withRepeat(withTiming(1, { duration: MS.hero, easing: EASE.drift }), -1, true);
     return () => { cancelAnimation(pulse); cancelAnimation(glow); };
   }, [playing, appActive, reduced, pulse, glow]);
 
@@ -396,8 +430,9 @@ const CrewRigLineup: React.FC<{
   rigSize: number;
   emoteNonce: number;
   beatKey: string;
+  animate: boolean;
   reduced: boolean;
-}> = ({ rows, mode, isLargeCrew, rigSize, emoteNonce, beatKey, reduced }) => (
+}> = ({ rows, mode, isLargeCrew, rigSize, emoteNonce, beatKey, animate, reduced }) => (
   <>
     {rows.map((row, rowIdx) => (
       <View key={`${mode}-row-${rowIdx}`} style={[mode === 'cold' ? st.coldCrewRow : st.finalePodiumRow, isLargeCrew && st.gap4]}>
@@ -411,7 +446,7 @@ const CrewRigLineup: React.FC<{
               emote={getEmoteById(member.suggestedEmoteId)}
               emotePlayId={emoteNonce}
               emotion={member.suggestedEmotion}
-              animate={!reduced}
+              animate={animate}
             />
           );
           return (
@@ -565,14 +600,15 @@ export function SummitHighlightReelModal({
     }
     cancelAll(accentMorph, wipeProgress, slideX, slideOp, parallaxX, coldHeadlineScale);
     if (reduced) {
-      accentMorph.value = 1; wipeProgress.value = 1; slideX.value = 0; slideOp.value = 1; parallaxX.value = 0; coldHeadlineScale.value = 1;
+      accentMorph.value = 1; wipeProgress.value = 1; slideX.value = 0; parallaxX.value = 0; coldHeadlineScale.value = 1;
+      slideOp.value = 0.25; slideOp.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
     } else {
-      accentMorph.value = 0; accentMorph.value = withTiming(1, { duration: MS.panel, easing: EASE.enter, ...STAYS });
+      accentMorph.value = 0; accentMorph.value = stayTiming(1, { duration: MS.panel, easing: EASE.enter });
       wipeProgress.value = 0; wipeProgress.value = withTiming(1, { duration: MS.move, easing: EASE.enter });
       slideX.value = direction * 46; slideX.value = withSpring(0, SPRING.settle);
       parallaxX.value = direction * 22; parallaxX.value = withSpring(0, SPRING.heavy);
-      slideOp.value = 0.08; slideOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
-      coldHeadlineScale.value = activeBeat.kind === 'cold_open' ? 1.24 : 1;
+      slideOp.value = 0.08; slideOp.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+      coldHeadlineScale.value = activeBeat.kind === 'cold_open' ? SCALE.reward : 1;
       if (activeBeat.kind === 'cold_open') coldHeadlineScale.value = withSpring(1, SPRING.lively);
     }
     if (recordingRef.current) {
@@ -738,10 +774,13 @@ export function SummitHighlightReelModal({
 
   const prevGlowStyle = useAnimatedStyle(() => ({ opacity: (1 - accentMorph.value) * 0.42 }));
   const nextGlowStyle = useAnimatedStyle(() => ({ opacity: accentMorph.value * 0.42 }));
-  const wipeSlashStyle = useAnimatedStyle(() => ({
-    opacity: wipeProgress.value > 0.01 && wipeProgress.value < 0.99 ? 0.92 : 0,
-    transform: [{ translateX: direction === 1 ? -460 + wipeProgress.value * 920 : 460 - wipeProgress.value * 920 }, { rotate: '-14deg' }],
-  }));
+  const wipeSlashStyle = useAnimatedStyle(() => {
+    const p = Math.max(0, Math.min(1, wipeProgress.value));
+    return {
+      opacity: Math.sin(Math.PI * p) * 0.92,
+      transform: [{ translateX: direction === 1 ? -460 + p * 920 : 460 - p * 920 }, { rotate: '-14deg' }],
+    };
+  });
   const sceneSlideStyle = useAnimatedStyle(() => ({ opacity: slideOp.value, transform: [{ translateX: slideX.value }] }));
   const parallaxStyle = useAnimatedStyle(() => ({ transform: [{ translateX: parallaxX.value }] }));
   const coldHeadlineStyle = useAnimatedStyle(() => ({ transform: [{ scale: coldHeadlineScale.value }, { rotate: '-1.2deg' }] }));
@@ -749,6 +788,7 @@ export function SummitHighlightReelModal({
   if (!rendered) return null;
 
   const activeBeatKey = `${activeBeat?.id ?? 'beat'}-${beatIndex}`;
+  const rigsAnimate = appActive && !reduced && !closing;
   const displayCrew = recap.crew.slice(0, COOP_MAX_PLAYERS);
   const isLargeCrew = displayCrew.length >= 5;
   const crewRows = splitCrewRows(displayCrew);
@@ -781,13 +821,13 @@ export function SummitHighlightReelModal({
               </Text>
             </View>
             <View style={st.topHeaderActions}>
-              <TouchableOpacity testID="summit-reel-sound-toggle" onPress={handleToggleSoundMute} style={[st.soundBtn, soundMuted && st.soundBtnMuted]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={soundMuted ? 'Unmute highlight reel music' : 'Mute highlight reel music'} accessibilityState={{ selected: !soundMuted }}>
+              <SpireTactilePressable testID="summit-reel-sound-toggle" small onPress={handleToggleSoundMute} style={[st.soundBtn, soundMuted && st.soundBtnMuted]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={soundMuted ? 'Unmute highlight reel music' : 'Mute highlight reel music'} accessibilityState={{ selected: !soundMuted }}>
                 <Icon name="delapouite/sound-on" size={14} color={soundMuted ? '#94A3B8' : INK} noShadow />
                 {soundMuted && <View pointerEvents="none" style={st.soundMuteSlash} />}
-              </TouchableOpacity>
-              <TouchableOpacity testID="summit-reel-close" onPress={handleClose} style={st.closeBtn} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Close highlight reel">
+              </SpireTactilePressable>
+              <SpireTactilePressable testID="summit-reel-close" small onPress={handleClose} style={st.closeBtn} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Close highlight reel">
                 <Icon name="lorc/cross-mark" size={14} color={INK} />
-              </TouchableOpacity>
+              </SpireTactilePressable>
             </View>
           </View>
 
@@ -843,12 +883,12 @@ export function SummitHighlightReelModal({
                           {displayCrew.length <= 1 && displayCrew[0] ? (
                             <View style={[st.coldCrestRing, { borderColor: activeBeat.accentColor }]}>
                               <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
-                                <FighterAvatar character={displayCrew[0].fighter} size={coldRigSize} closeup="full" loadoutOverride={displayCrew[0].wardrobe} emote={getEmoteById('hero_bow')} emotePlayId={emoteNonce} emotion="confident" animate={!reduced} />
+                                <FighterAvatar character={displayCrew[0].fighter} size={coldRigSize} closeup="full" loadoutOverride={displayCrew[0].wardrobe} emote={getEmoteById('hero_bow')} emotePlayId={emoteNonce} emotion="confident" animate={rigsAnimate} />
                               </AnticipationRigBounce>
                             </View>
                           ) : (
                             <View style={isLargeCrew ? st.coldCrewGrid : st.fullWidth}>
-                              <CrewRigLineup rows={crewRows} mode="cold" isLargeCrew={isLargeCrew} rigSize={coldRigSize} emoteNonce={emoteNonce} beatKey={activeBeatKey} reduced={reduced} />
+                              <CrewRigLineup rows={crewRows} mode="cold" isLargeCrew={isLargeCrew} rigSize={coldRigSize} emoteNonce={emoteNonce} beatKey={activeBeatKey} animate={rigsAnimate} reduced={reduced} />
                             </View>
                           )}
                         </View>
@@ -876,7 +916,7 @@ export function SummitHighlightReelModal({
                         <View style={[st.heroRigStage, activeBeat.member.weapons.length >= 4 && st.heroRigStageCompact]}>
                           <View style={[st.heroRigHalo, activeBeat.member.weapons.length >= 4 && st.heroRigHaloCompact, { borderColor: activeBeat.member.color }]} />
                           <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
-                            <FighterAvatar character={activeBeat.member.fighter} size={activeBeat.member.weapons.length >= 4 ? 110 : 126} closeup="full" loadoutOverride={activeBeat.member.wardrobe} emote={getEmoteById(activeBeat.member.suggestedEmoteId)} emotePlayId={emoteNonce} emotion={activeBeat.member.suggestedEmotion} animate={!reduced} />
+                            <FighterAvatar character={activeBeat.member.fighter} size={activeBeat.member.weapons.length >= 4 ? 110 : 126} closeup="full" loadoutOverride={activeBeat.member.wardrobe} emote={getEmoteById(activeBeat.member.suggestedEmoteId)} emotePlayId={emoteNonce} emotion={activeBeat.member.suggestedEmotion} animate={rigsAnimate} />
                           </AnticipationRigBounce>
                         </View>
                         <KineticTitleSlam title={activeBeat.member.title} badgeIcon={activeBeat.member.titleBadgeIcon} accentColor={activeBeat.member.color} beatKey={activeBeatKey} reduced={reduced} />
@@ -909,7 +949,7 @@ export function SummitHighlightReelModal({
                         <View style={st.heroRigStage}>
                           <View style={[st.heroRigHalo, { borderColor: activeBeat.moment.color }]} />
                           <AnticipationRigBounce beatKey={activeBeatKey} reduced={reduced}>
-                            <FighterAvatar character={activeBeat.moment.fighter} size={126} closeup="full" loadoutOverride={activeBeat.member?.wardrobe} emote={getEmoteById('muscle_flex')} emotePlayId={emoteNonce} emotion="fired_up" animate={!reduced} />
+                            <FighterAvatar character={activeBeat.moment.fighter} size={126} closeup="full" loadoutOverride={activeBeat.member?.wardrobe} emote={getEmoteById('muscle_flex')} emotePlayId={emoteNonce} emotion="fired_up" animate={rigsAnimate} />
                           </AnticipationRigBounce>
                         </View>
                         <KineticTitleSlam title={activeBeat.moment.headline} badgeIcon={activeBeat.moment.badgeIcon} accentColor={activeBeat.moment.color} beatKey={activeBeatKey} reduced={reduced} />
@@ -936,7 +976,7 @@ export function SummitHighlightReelModal({
                           <Text style={st.finaleTagline} numberOfLines={1}>{recap.crewTagline}</Text>
                         </View>
                         <View style={isLargeCrew ? st.finalePodiumGrid : st.finalePodium} testID="summit-reel-finale-lineup">
-                          <CrewRigLineup rows={crewRows} mode="finale" isLargeCrew={isLargeCrew} rigSize={finaleRigSize} emoteNonce={emoteNonce} beatKey={activeBeatKey} reduced={reduced} />
+                          <CrewRigLineup rows={crewRows} mode="finale" isLargeCrew={isLargeCrew} rigSize={finaleRigSize} emoteNonce={emoteNonce} beatKey={activeBeatKey} animate={rigsAnimate} reduced={reduced} />
                         </View>
                         <View style={[st.damageBarCard, isLargeCrew && st.damageBarCardCompact]} testID="summit-reel-damage-share">
                           <View style={st.damageBarHeader}>
@@ -985,24 +1025,24 @@ export function SummitHighlightReelModal({
             </View>
 
             <View style={st.playbackRow}>
-              <TouchableOpacity testID="summit-reel-prev" disabled={recording} onPress={handlePrev} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Previous beat">
+              <SpireTactilePressable testID="summit-reel-prev" small disabled={recording} onPress={handlePrev} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Previous beat">
                 <Text style={st.ctrlBtnText}>◀</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="summit-reel-play-pause" disabled={recording} onPress={handleTogglePlay} style={[st.ctrlBtn, st.ctrlBtnWide, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={playing ? 'Pause highlight reel' : 'Play highlight reel'}>
+              </SpireTactilePressable>
+              <SpireTactilePressable testID="summit-reel-play-pause" small disabled={recording} onPress={handleTogglePlay} style={[st.ctrlBtn, st.ctrlBtnWide, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel={playing ? 'Pause highlight reel' : 'Play highlight reel'}>
                 <Text style={st.ctrlBtnText} numberOfLines={1}>{beatIndex >= beats.length - 1 ? '↺ Replay' : playing ? '❚❚ Pause' : '▶ Play'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="summit-reel-next" disabled={recording} onPress={handleNext} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Next beat">
+              </SpireTactilePressable>
+              <SpireTactilePressable testID="summit-reel-next" small disabled={recording} onPress={handleNext} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Next beat">
                 <Text style={st.ctrlBtnText}>▶</Text>
-              </TouchableOpacity>
+              </SpireTactilePressable>
               {finaleBeatIndex >= 0 && (
-                <TouchableOpacity testID="summit-reel-jump-finale" disabled={recording} onPress={() => goToBeat(finaleBeatIndex)} style={[st.jumpPill, beatIndex === finaleBeatIndex && st.jumpPillActive, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Jump to All-Star Crew Finale">
+                <SpireTactilePressable testID="summit-reel-jump-finale" small disabled={recording} onPress={() => goToBeat(finaleBeatIndex)} style={[st.jumpPill, beatIndex === finaleBeatIndex && st.jumpPillActive, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Jump to All-Star Crew Finale">
                   <Icon name="delapouite/falling-star" size={12} color={beatIndex === finaleBeatIndex ? INK : COLORS.actionYellow} />
                   <Text style={[st.jumpPillText, beatIndex === finaleBeatIndex && st.inkText]} numberOfLines={1}>Finale</Text>
-                </TouchableOpacity>
+                </SpireTactilePressable>
               )}
-              <TouchableOpacity testID="summit-reel-replay" disabled={recording} onPress={handleReplay} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Replay from beginning">
+              <SpireTactilePressable testID="summit-reel-replay" small disabled={recording} onPress={handleReplay} style={[st.ctrlBtn, recording && st.disabledBtn]} hitSlop={HIT_SLOP} accessibilityRole="button" accessibilityLabel="Replay from beginning">
                 <Icon name="lorc/return-arrow" size={13} color={COLORS.canvasWhite} />
-              </TouchableOpacity>
+              </SpireTactilePressable>
             </View>
 
             {statusNote ? <Text style={st.statusNote} testID="summit-reel-status-note" numberOfLines={2}>{statusNote}</Text> : null}

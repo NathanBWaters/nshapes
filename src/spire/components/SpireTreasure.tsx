@@ -14,7 +14,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, reducedFadeMs, stayDelay, staySequence, stayTiming } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
@@ -51,10 +51,9 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
   const playChestPop = useCallback(() => {
     if (SPIRE_MOTION_INSTANT) return;
     if (reduced) {
-      ringOp.value = withSequence(
-        STAYS.reduceMotion,
-        withTiming(0.6, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS }),
-        withTiming(0, { duration: reducedMs(MS.quick), easing: EASE.exitSoft, ...STAYS }),
+      ringOp.value = staySequence(
+        stayTiming(0.6, { duration: reducedFadeMs(MS.quick), easing: EASE.ui }),
+        stayTiming(0, { duration: reducedFadeMs(MS.quick), easing: EASE.exitSoft }),
       );
       return;
     }
@@ -76,9 +75,12 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
     );
     ringScale.value = 0.45;
     ringScale.value = withDelay(PHASE.uiGatherMs, withTiming(1.85, { duration: MS.panel, easing: EASE.enter }));
-    ringOp.value = withDelay(
+    ringOp.value = stayDelay(
       PHASE.uiGatherMs,
-      withSequence(withTiming(0.9, { duration: MS.feedback, easing: EASE.ui }), withTiming(0, { duration: MS.move, easing: EASE.exitSoft })),
+      staySequence(
+        stayTiming(0.9, { duration: MS.feedback, easing: EASE.ui }),
+        stayTiming(0, { duration: MS.move, easing: EASE.exitSoft }),
+      ),
     );
   }, [reduced, chestScaleX, chestScaleY, chestY, ringScale, ringOp]);
 
@@ -188,7 +190,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                   <SpotlightTarget id="spire:treasure-choices" scrollRef={treasureScrollRef}>
                     <View style={st.gap10}>
                       {w && (
-                        <SpireStaggerItem index={0} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                        <SpireStaggerItem index={0} count={2} baseDelayMs={MS.feedback} gapMs={STAGGER.card} distance={10}>
                           <WeaponOfferRow
                             testID="spire-treasure-weapon"
                             weapon={w}
@@ -209,7 +211,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                         </SpireStaggerItem>
                       )}
 
-                      <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback + OVERLAP.uiContentMs} gapMs={STAGGER.card} distance={10}>
+                      <SpireStaggerItem index={1} count={2} baseDelayMs={MS.feedback} gapMs={STAGGER.card} distance={10}>
                         <SpireTactilePressable
                           testID="spire-treasure-coins"
                           onPress={() => { band.cue('coinRoll', { amount: 14 }); setDoubledCoins(true); playChestPop(); onClaim('coins'); }}

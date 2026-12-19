@@ -17,7 +17,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -102,6 +102,24 @@ const SpireShop: React.FC<Props> = ({
       ? Math.min(MAX_WEAPON_LEVEL, Math.max(inspectedOffer.level, inspectedHeldLv + 1))
       : undefined;
   const inspectedWeapon = inspectedOffer ? getArmoryWeapon(inspectedOffer.weaponId, { [inspectedOffer.weaponId]: inspectedBuild }) : undefined;
+  const inspectModalOpen = Boolean(inspectedWeapon && inspectedOffer && !inspectedOffer.sold);
+  const lastInspectRef = useRef<{
+    weapon: NonNullable<typeof inspectedWeapon>;
+    offer: NonNullable<typeof inspectedOffer>;
+    build: typeof inspectedBuild;
+    upgradeToLevel: typeof inspectedUpgradeToLevel;
+  } | null>(null);
+  if (inspectModalOpen && inspectedWeapon && inspectedOffer) {
+    lastInspectRef.current = {
+      weapon: inspectedWeapon,
+      offer: inspectedOffer,
+      build: inspectedBuild,
+      upgradeToLevel: inspectedUpgradeToLevel,
+    };
+  }
+  const activeInspect = inspectModalOpen && inspectedWeapon && inspectedOffer
+    ? { weapon: inspectedWeapon, offer: inspectedOffer, build: inspectedBuild, upgradeToLevel: inspectedUpgradeToLevel }
+    : lastInspectRef.current;
 
   const held = spireHeldWeapons(run);
   const builds = buildSpireWeaponBuilds(run);
@@ -307,7 +325,8 @@ const SpireShop: React.FC<Props> = ({
                     return (
                       <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
                         <SpotlightTarget id="spire:shop-weapons" enabled={i === 0} scrollRef={shopScrollRef}>
-                          <SpireStatPop value={offer.sold ? 'sold' : offer.locked ? 'locked' : 'open'}>
+                          {/* Only pop on lock toggles — never compete with SoldStampPill's purchase slam (Disney #3 Staging). */}
+                          <SpireStatPop value={offer.sold ? 'settled' : offer.locked ? 'locked' : 'settled'}>
                             <View style={st.gap4}>
                               <WeaponOfferRow
                                 testID={`spire-shop-offer-${i}`}
@@ -402,7 +421,7 @@ const SpireShop: React.FC<Props> = ({
                   ? cur >= max ? `MAXED · ${def.description(max)}` : `Owned · ${def.description(cur)}`
                   : maxed ? `MAXED · ${def.description(max)}` : cur > 0 ? `${def.description(cur)} → ${def.description(nextTier)}` : def.description(1);
                 return (
-                  <SpireStatPop key={u.upgradeId} value={u.sold ? 'sold' : cur} style={st.upgradeSlot}>
+                  <SpireStatPop key={u.upgradeId} value={u.sold ? 'settled' : u.locked ? 'locked' : 'settled'} style={st.upgradeSlot}>
                     <UpgradeOfferRow
                       icon={def.icon}
                       name={tierLabel}
@@ -420,60 +439,56 @@ const SpireShop: React.FC<Props> = ({
               })}
 
               {coopShop && (
-                <SpireStatPop value={coopShop.giftedHeal ? 'gifted' : target.hearts}>
-                  <View style={[st.serviceRow, st.giftServiceRow, (coopShop.giftedHeal || target.maxHearts <= 1 || target.hearts >= target.maxHearts) && { opacity: 0.55 }]}>
-                    <View style={st.serviceLeft}>
-                      <View style={[st.iconBox, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
-                        <Icon name="delapouite/present" size={20} color={PAPER.teal} noShadow />
-                      </View>
-                      <View style={spireUiStyles.flexMinZero}>
-                        <Text style={st.itemName}>Gift Heal to {target.name} (+{coopShop.giftHealAmount} ♥)</Text>
-                        <Text style={st.itemDesc}>
-                          {target.maxHearts <= 1
-                            ? `${target.name} is capped at 1/1 ♥.`
-                            : target.hearts >= target.maxHearts
-                              ? `${target.name} is at full Hearts.`
-                              : `${target.name}: ${target.hearts}/${target.maxHearts} ♥`}
-                        </Text>
-                      </View>
+                <View style={[st.serviceRow, st.giftServiceRow, (coopShop.giftedHeal || target.maxHearts <= 1 || target.hearts >= target.maxHearts) && { opacity: 0.55 }]}>
+                  <View style={st.serviceLeft}>
+                    <View style={[st.iconBox, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
+                      <Icon name="delapouite/present" size={20} color={PAPER.teal} noShadow />
                     </View>
-                    {priceBtn({
-                      testID: 'spire-shop-gift-heal',
-                      disabled: coopShop.giftedHeal || !target.connected || target.maxHearts <= 1 || target.hearts >= target.maxHearts || run.coins < coopShop.giftHealCost,
-                      coinPrice: !coopShop.giftedHeal,
-                      label: coopShop.giftedHeal ? 'USED' : `Gift ${formatCoins(coopShop.giftHealCost)}`,
-                      onPress: () => {
-                        const sent = target.id !== undefined
-                          ? coopShop.onGiftHealToAlly(target.id)
-                          : coopShop.onGiftHealToAlly();
-                        if (sent === false) return;
-                        band.cue('heal');
-                      },
-                    })}
+                    <View style={spireUiStyles.flexMinZero}>
+                      <Text style={st.itemName}>Gift Heal to {target.name} (+{coopShop.giftHealAmount} ♥)</Text>
+                      <Text style={st.itemDesc}>
+                        {target.maxHearts <= 1
+                          ? `${target.name} is capped at 1/1 ♥.`
+                          : target.hearts >= target.maxHearts
+                            ? `${target.name} is at full Hearts.`
+                            : `${target.name}: ${target.hearts}/${target.maxHearts} ♥`}
+                      </Text>
+                    </View>
                   </View>
-                </SpireStatPop>
+                  {priceBtn({
+                    testID: 'spire-shop-gift-heal',
+                    disabled: coopShop.giftedHeal || !target.connected || target.maxHearts <= 1 || target.hearts >= target.maxHearts || run.coins < coopShop.giftHealCost,
+                    coinPrice: !coopShop.giftedHeal,
+                    label: coopShop.giftedHeal ? 'USED' : `Gift ${formatCoins(coopShop.giftHealCost)}`,
+                    onPress: () => {
+                      const sent = target.id !== undefined
+                        ? coopShop.onGiftHealToAlly(target.id)
+                        : coopShop.onGiftHealToAlly();
+                      if (sent === false) return;
+                      band.cue('heal');
+                    },
+                  })}
+                </View>
               )}
 
               <SpotlightTarget id="spire:shop-forge" scrollRef={shopScrollRef}>
-                <SpireStatPop value={shop.forged ? 'done' : 'ready'}>
-                  <UpgradeOfferRow
-                    icon="lorc/anvil"
-                    name={allMaxedForStarforge ? 'Starforge Weapon (+1 ★ Mastery)' : 'Forge Weapon (+1 Level)'}
-                    description={
-                      allMaxedForStarforge
-                        ? 'Starforge any maxed Lv 5 weapon (+1 Mastery ★: ×1.25 scaling rate).'
-                        : 'Empower any held weapon (+1 Level, or Starforge ★ past Lv 5).'
-                    }
-                    dimmed={shop.forged || held.length === 0}
-                    right={priceBtn({
-                      testID: 'spire-shop-forge-toggle',
-                      disabled: shop.forged || held.length === 0 || run.coins < shop.forgeCost,
-                      coinPrice: !shop.forged,
-                      label: shop.forged ? 'DONE' : formatCoins(shop.forgeCost),
-                      onPress: () => { sfx('click'); setPickingForge(p => !p); },
-                    })}
-                  />
-                </SpireStatPop>
+                <UpgradeOfferRow
+                  icon="lorc/anvil"
+                  name={allMaxedForStarforge ? 'Starforge Weapon (+1 ★ Mastery)' : 'Forge Weapon (+1 Level)'}
+                  description={
+                    allMaxedForStarforge
+                      ? 'Starforge any maxed Lv 5 weapon (+1 Mastery ★: ×1.25 scaling rate).'
+                      : 'Empower any held weapon (+1 Level, or Starforge ★ past Lv 5).'
+                  }
+                  dimmed={shop.forged || held.length === 0}
+                  right={priceBtn({
+                    testID: 'spire-shop-forge-toggle',
+                    disabled: shop.forged || held.length === 0 || run.coins < shop.forgeCost,
+                    coinPrice: !shop.forged,
+                    label: shop.forged ? 'DONE' : formatCoins(shop.forgeCost),
+                    onPress: () => { sfx('click'); setPickingForge(p => !p); },
+                  })}
+                />
               </SpotlightTarget>
 
               <SpireInlineDrawer visible={pickingForge && !shop.forged} style={st.forgePicker}>
@@ -595,7 +610,7 @@ const SpireShop: React.FC<Props> = ({
       </View>
 
       <SpireModalShell
-        visible={Boolean(inspectedWeapon && inspectedOffer && !inspectedOffer.sold)}
+        visible={inspectModalOpen}
         onClose={() => setInspectWeaponId(null)}
         backdropLabel="Close weapon details"
         overlayStyle={st.modalOverlay}
@@ -607,20 +622,20 @@ const SpireShop: React.FC<Props> = ({
           </View>
         }
       >
-        {inspectedWeapon && inspectedOffer && !inspectedOffer.sold && (
+        {activeInspect && (
           <CorrugatedFrame innerTone="cream" stitched showStackedPages={false} framePadding={6} corrugatedDepth={5} style={st.detailFrame}>
             <ScrollView contentContainerStyle={st.detailBody}>
               <WeaponExplainer
-                weapon={inspectedWeapon}
-                build={inspectedBuild}
-                upgradeToLevel={inspectedUpgradeToLevel}
+                weapon={activeInspect.weapon}
+                build={activeInspect.build}
+                upgradeToLevel={activeInspect.upgradeToLevel}
                 defaultOpen
                 evolutionMode="preview"
                 unlockedEvolutionIds={run.unlockedEvolutions}
                 allEvolutionsUnlocked={run.unlockedEvolutions === undefined}
                 evolutionUnlockContext="summit"
-                activeSwap={run.weaponSwaps?.[inspectedOffer.weaponId]}
-                beltSynergyIds={beltSynergyAttrSet(run.weapons, inspectedOffer.weaponId)}
+                activeSwap={run.weaponSwaps?.[activeInspect.offer.weaponId]}
+                beltSynergyIds={beltSynergyAttrSet(run.weapons, activeInspect.offer.weaponId)}
                 evolutionLabTier={run.upgrades?.evolution_lab ?? 0}
               />
             </ScrollView>
@@ -642,10 +657,10 @@ const SoldStampPill: React.FC<{ testID: string; label: string }> = ({ testID, la
     if (reduced) {
       s.value = 1;
       rot.value = -4;
-      op.value = withTiming(1, { duration: reducedMs(MS.feedback), easing: EASE.ui, ...STAYS });
+      op.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
       return;
     }
-    op.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+    op.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     s.value = withSequence(withTiming(0.92, { duration: MS.feedback, easing: EASE.impact }), withSpring(1, SPRING.playful));
     rot.value = withSpring(-4, SPRING.playful);
     return () => { cancelAnimation(s); cancelAnimation(rot); cancelAnimation(op); };

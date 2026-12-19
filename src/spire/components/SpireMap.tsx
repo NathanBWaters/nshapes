@@ -19,12 +19,12 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, STAGGER, staggerDelay } from '@/utils/motion';
+import { EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, STAGGER, seedFromKey, staggerDelay } from '@/utils/motion';
 import { foeDisplay } from '@/adventure/data/foes';
 import type { BiomeId } from '@/adventure/types';
 import ParryPreviewCard from '@/adventure/components/ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices, ShadingSurgeNotice } from '@/adventure/components/SharedCards';
-import { Bob, Eyebrow, Skulls } from '@/adventure/components/ui';
+import { Bob, Eyebrow, PopIn, Skulls } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { summitRegionNameFor } from '../data/encounters';
 import { scaleFoeHpForParty, spireEncounterLoadout } from '../engine/bridge';
@@ -392,7 +392,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             </Svg>
           )}
 
-          {map.nodes.map((node, nodeIdx) => {
+          {map.nodes.map(node => {
             const isReachable = reachable.has(node.id);
             const isSpotlightFirst = node.id === firstReachableNodeId;
             const canInspectBoss = node.kind === 'boss' && !isReachable && Boolean(bossEncounter);
@@ -402,14 +402,17 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               : coopVotes && coopVotes.allyVoteNodeId === node.id && coopVotes.allyFighter
                 ? [coopVotes.allyFighter]
                 : [];
+            const nodeSeed = seedFromKey(node.id);
+            const bobPeriodMs = Math.round(IDLE_LOOP.primePeriodsMs[nodeSeed % 2] * IDLE_LOOP.goldenSwayRatio);
+            const bobPhase = node.col * IDLE_LOOP.triadPhaseRad + ((nodeSeed % 5) / 5) * IDLE_LOOP.triadPhaseRad;
             return (
               <MapNodeButton
                 key={node.id}
                 node={node}
                 compact={canvasW < 330}
                 bobActive={isReachable && !bossModalOpen && !spotlightActive}
-                bobPhase={node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45}
-                bobPeriodMs={Math.round(IDLE_LOOP.primePeriodsMs[node.col % 2] * 0.46)}
+                bobPhase={bobPhase}
+                bobPeriodMs={bobPeriodMs}
                 x={centerX(node.col, node.kind === 'boss')}
                 y={centerY(node.row)}
                 isCurrent={node.id === run.currentNodeId}
@@ -531,7 +534,7 @@ const GoPennantBadge: React.FC<{ active: boolean; colIndex: number }> = ({ activ
       bobPhase.value = 0;
       return;
     }
-    const halfMs = Math.round(IDLE_LOOP.primePeriodsMs[0] * 0.28);
+    const halfMs = Math.round(IDLE_LOOP.primePeriodsMs[colIndex % 2] * IDLE_LOOP.goldenSwayRatio * 0.5);
     bobPhase.value = -1;
     bobPhase.value = withDelay(
       OVERLAP.tertiaryMs + staggerDelay(colIndex, 3, STAGGER.item),
@@ -700,26 +703,30 @@ const MapNodeButton: React.FC<{
 
       {isReachable && <GoPennantBadge active={bobActive} colIndex={node.col} />}
       {localVoted && localFighter && (
-        <View style={st.votePinLocal} testID={`spire-node-vote-local-${node.id}`}>
-          <FighterAvatar character={localFighter} size={18} animate={false} />
-        </View>
+        <PopIn origin="bottom-left" style={st.votePinLocalWrap}>
+          <View style={st.votePinLocal} testID={`spire-node-vote-local-${node.id}`}>
+            <FighterAvatar character={localFighter} size={18} animate={false} />
+          </View>
+        </PopIn>
       )}
       {allyList.length > 0 && (
-        <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
-          {allyList.slice(0, 3).map((af, idx) => (
-            <View
-              key={`${node.id}-vote-${af}-${idx}`}
-              style={[st.votePinAlly, allyList.length >= 2 && st.votePinAllyCompact, allyList.length >= 2 && idx > 0 && { marginLeft: -4 }, { zIndex: 4 - idx }]}
-            >
-              <FighterAvatar character={af} size={allyList.length >= 2 ? 13 : 18} animate={false} />
-            </View>
-          ))}
-          {allyList.length > 3 && (
-            <View testID={`spire-node-vote-ally-more-${node.id}`} style={[st.votePinAlly, st.votePinAllyCompact, st.votePinOverflow, { marginLeft: -4, zIndex: 1 }]}>
-              <Text style={st.votePinOverflowText}>+{allyList.length - 3}</Text>
-            </View>
-          )}
-        </View>
+        <PopIn origin="bottom-right" style={st.votePinAllyRowWrap}>
+          <View style={st.votePinAllyRow} testID={`spire-node-vote-ally-${node.id}`}>
+            {allyList.slice(0, 3).map((af, idx) => (
+              <View
+                key={`${node.id}-vote-${af}-${idx}`}
+                style={[st.votePinAlly, allyList.length >= 2 && st.votePinAllyCompact, allyList.length >= 2 && idx > 0 && { marginLeft: -4 }, { zIndex: 4 - idx }]}
+              >
+                <FighterAvatar character={af} size={allyList.length >= 2 ? 13 : 18} animate={false} />
+              </View>
+            ))}
+            {allyList.length > 3 && (
+              <View testID={`spire-node-vote-ally-more-${node.id}`} style={[st.votePinAlly, st.votePinAllyCompact, st.votePinOverflow, { marginLeft: -4, zIndex: 1 }]}>
+                <Text style={st.votePinOverflowText}>+{allyList.length - 3}</Text>
+              </View>
+            )}
+          </View>
+        </PopIn>
       )}
     </SpireTactilePressable>
   );
@@ -767,8 +774,10 @@ const st = StyleSheet.create({
   coopPromptMismatch: { backgroundColor: '#FEF3C7', borderColor: PAPER.goldEdge },
   coopPromptText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink },
   coopPromptMismatchText: { color: '#92400E' },
-  votePinLocal: { position: 'absolute', bottom: 2, left: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: PAPER.gold, borderWidth: 2, borderColor: PAPER.ink, alignItems: 'center', justifyContent: 'center', zIndex: 8 },
-  votePinAllyRow: { position: 'absolute', bottom: 2, right: -8, flexDirection: 'row', alignItems: 'center', zIndex: 8 },
+  votePinLocalWrap: { position: 'absolute', bottom: 2, left: -8, zIndex: 8 },
+  votePinLocal: { width: 24, height: 24, borderRadius: 12, backgroundColor: PAPER.gold, borderWidth: 2, borderColor: PAPER.ink, alignItems: 'center', justifyContent: 'center' },
+  votePinAllyRowWrap: { position: 'absolute', bottom: 2, right: -8, zIndex: 8 },
+  votePinAllyRow: { flexDirection: 'row', alignItems: 'center' },
   votePinAlly: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#CCFBF1', borderWidth: 2, borderColor: PAPER.teal, alignItems: 'center', justifyContent: 'center' },
   votePinAllyCompact: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5 },
   votePinOverflow: { backgroundColor: PAPER.teal, borderColor: PAPER.ink },

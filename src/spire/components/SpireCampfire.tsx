@@ -15,7 +15,7 @@ import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { EASE, MS, OVERLAP, PHASE, SCALE, SPRING, STAGGER, reducedFadeMs, staySequence, stayTiming } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
@@ -27,7 +27,7 @@ import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
-import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireInlineDrawer, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 import { SpireAllyTargetPicker, SpireCoopReadyBanner, getCoopReadyCta, resolveTargetCoopAlly, spireUiStyles } from './spireUi';
 
 interface Props {
@@ -91,11 +91,27 @@ const SpireCampfire: React.FC<Props> = ({
   useEffect(() => () => { cancelAnimation(fireScale); cancelAnimation(ringScale); cancelAnimation(ringOp); }, [fireScale, ringScale, ringOp]);
 
   const pulseFire = () => {
-    if (reduced || SPIRE_MOTION_INSTANT) return;
-    fireScale.value = withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.popSoft }), withSpring(1, SPRING.playful));
+    if (SPIRE_MOTION_INSTANT) return;
+    if (reduced) {
+      // Calm meaning-preserving ring opacity pulse under OS reduced motion.
+      ringScale.value = 1.15;
+      ringOp.value = staySequence(
+        stayTiming(0.65, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui }),
+        stayTiming(0, { duration: reducedFadeMs(MS.quick), easing: EASE.exitSoft }),
+      );
+      return;
+    }
+    fireScale.value = withSequence(
+      withTiming(PHASE.uiGatherScale, { duration: PHASE.uiGatherMs, easing: EASE.anticipate }),
+      withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.popSoft }),
+      withSpring(1, SPRING.playful),
+    );
     ringScale.value = 0.5;
     ringScale.value = withTiming(1.75, { duration: MS.panel, easing: EASE.enter });
-    ringOp.value = withSequence(withTiming(0.85, { duration: MS.feedback, easing: EASE.ui }), withTiming(0, { duration: MS.move, easing: EASE.exitSoft }));
+    ringOp.value = staySequence(
+      stayTiming(0.85, { duration: MS.feedback, easing: EASE.ui }),
+      stayTiming(0, { duration: MS.move, easing: EASE.exitSoft }),
+    );
   };
 
   const fireAnim = useAnimatedStyle(() => ({ transform: [{ scale: fireScale.value }] }));
@@ -383,7 +399,7 @@ const SpireCampfire: React.FC<Props> = ({
           )}
         </SpireCrossfadeSwap>
 
-        {subMode === 'main' && (
+        <SpireInlineDrawer visible={subMode === 'main'}>
           <SpireBeltBar
             run={run}
             unlockedEvolutionIds={run.unlockedEvolutions}
@@ -393,7 +409,7 @@ const SpireCampfire: React.FC<Props> = ({
             compact
             testIDPrefix="spire-campfire-belt"
           />
-        )}
+        </SpireInlineDrawer>
       </ScrollView>
     </View>
   );

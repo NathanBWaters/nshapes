@@ -4,7 +4,7 @@
  * Reuses `BattleBriefingChrome`, `SpireFolderTabs`, and `SpireBeltBar` (`variant="seam"`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Polygon, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -35,7 +35,7 @@ import {
 } from '@/adventure/components/BattleBriefingChrome';
 import { FighterPassivesList, HazardNotices } from '@/adventure/components/SharedCards';
 import { DimensionLadderCard, type WaveDimensionSummary } from '@/adventure/components/DimensionLadderCard';
-import { Skulls } from '@/adventure/components/ui';
+import { AnimatedDisclosure, Skulls } from '@/adventure/components/ui';
 import type { BiomeId, DimensionProfile, ParrySpec } from '@/adventure/types';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
@@ -43,7 +43,7 @@ import { scaleFoeHpForParty, spireEncounterLoadout, spireEquippedEvolutions, spi
 import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEncounter, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
-import { SpireTactilePressable } from './SpireMotion';
+import { SpireCrossfadeSwap, SpireTactilePressable } from './SpireMotion';
 import { SpireFolderTabs, formatCoopWaitText, isSvgEl, spireUiStyles, type SpireFolderTabItem } from './spireUi';
 
 const SUMMIT_ATTRIBUTES = ['shape', 'color', 'number'] as const;
@@ -188,10 +188,10 @@ const SummitParryCard: React.FC<{ spec: ParrySpec; isNew: boolean; testID?: stri
 
   return (
     <View style={st.parryCardHost}>
-      <TouchableOpacity
+      <SpireTactilePressable
         testID={testID}
+        small
         onPress={() => { sfx('click'); setExpanded(v => !v); }}
-        activeOpacity={0.86}
         hitSlop={{ top: 4, bottom: 4, left: 0, right: 0 }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -234,13 +234,13 @@ const SummitParryCard: React.FC<{ spec: ParrySpec; isNew: boolean; testID?: stri
             </View>
           </View>
 
-          {expanded && (
+          <AnimatedDisclosure visible={expanded}>
             <View style={st.parryDetailWrap}>
               <Text style={st.parryHelperText}>{helperCopy}</Text>
             </View>
-          )}
+          </AnimatedDisclosure>
         </View>
-      </TouchableOpacity>
+      </SpireTactilePressable>
     </View>
   );
 };
@@ -493,6 +493,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape,
               ]}
             >
+              <SpireCrossfadeSwap swapKey={tab} fast>
               {tab === 'briefing' && (
                 <View style={st.paneStack} testID="spire-preview-brief-pane">
                   {isShortLandscape && foeTaunt ? (
@@ -715,6 +716,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   </StitchedButton>
                 </View>
               )}
+              </SpireCrossfadeSwap>
             </ScrollView>
           </View>
         </View>

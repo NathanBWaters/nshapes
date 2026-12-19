@@ -5,7 +5,7 @@
  * default NB3 card shell (`variant="card"`) and the calm seam-header dossier
  * layout (`variant="seam"`) used inside `SpireEncounterPreview`.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { PaperRibbon, PaperTextureLayer } from '@/components/papercraft';
@@ -16,12 +16,11 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponChip } from '@/adventure/components/SharedCards';
-import { PopIn } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
 import { MAX_SUMMIT_WEAPONS, spireWeaponSellValue } from '../engine/runState';
 import type { SpireRun } from '../types';
-import { SpireStatPop, SpireTactilePressable } from './SpireMotion';
+import { SpireCrossfadeSwap, SpireInlineDrawer, SpireStatPop, SpireTactilePressable } from './SpireMotion';
 
 interface Props {
   run: SpireRun;
@@ -73,6 +72,11 @@ const SpireBeltBar: React.FC<Props> = ({
   }, [isSeam, inspectId, run.weapons]);
 
   const held = spireHeldWeapons(run);
+  const inspected = held.find(w => w.id === inspectId) ?? null;
+  const lastInspectedRef = useRef(inspected);
+  if (inspected) lastInspectedRef.current = inspected;
+  const displayInspected = inspected ?? lastInspectedRef.current;
+
   const builds = buildSpireWeaponBuilds(run);
   const equippedEvos = spireEquippedEvolutions(run);
   const labTier = run.upgrades?.evolution_lab ?? 0;
@@ -83,7 +87,6 @@ const SpireBeltBar: React.FC<Props> = ({
   const hasUnderstudy = understudyIdx >= 0;
   const showReorder = Boolean(onReorder) && hasUnderstudy && held.length > 1;
   const understudyTarget = understudyIdx > 0 ? held[understudyIdx - 1] : null;
-  const inspected = held.find(w => w.id === inspectId) ?? null;
   const canSellAny = Boolean(onSell) && held.length > 1;
   const isFull = held.length >= MAX_SUMMIT_WEAPONS;
   const displayTitle = hasUnderstudy
@@ -143,8 +146,9 @@ const SpireBeltBar: React.FC<Props> = ({
           const isInspected = inspected?.id === w.id;
           const isCopiedTarget = understudyIdx > 0 && i === understudyIdx - 1;
           const isSwapped = Boolean(run.weaponSwaps?.[w.id]);
+          // Key by weapon id (`w.id`) and track slot index (`i`) so reordering keeps SpireStatPop mounted and fires the reorder pop.
           return (
-            <SpireStatPop key={`${w.id}-${i}`} value={`${w.id}-${i}`}>
+            <SpireStatPop key={w.id} value={i}>
               <View
                 style={[
                   isSeam ? st.seamRow : st.row,
@@ -258,25 +262,27 @@ const SpireBeltBar: React.FC<Props> = ({
         })}
       </View>
 
-      {inspected && (
-        <PopIn key={inspected.id}>
-          <WeaponExplainer
-            weapon={inspected}
-            build={builds[inspected.id]}
-            defaultOpen
-            evolutionMode={onSelectEvolution ? 'select' : 'preview'}
-            unlockedEvolutionIds={effectiveUnlockedIds}
-            allEvolutionsUnlocked={allEvolutionsUnlockedOverride ?? effectiveUnlockedIds === undefined}
-            evolutionUnlockContext="summit"
-            showEvolutionsWhenClosed
-            equippedEvolutionId={equippedEvos[inspected.id]}
-            activeSwap={run.weaponSwaps?.[inspected.id]}
-            beltSynergyIds={beltSynergyAttrSet(run.weapons, inspected.id)}
-            evolutionLabTier={labTier}
-            onSelectEvolution={onSelectEvolution}
-          />
-        </PopIn>
-      )}
+      <SpireInlineDrawer visible={Boolean(inspected)}>
+        {displayInspected && (
+          <SpireCrossfadeSwap swapKey={displayInspected.id} fast>
+            <WeaponExplainer
+              weapon={displayInspected}
+              build={builds[displayInspected.id]}
+              defaultOpen
+              evolutionMode={onSelectEvolution ? 'select' : 'preview'}
+              unlockedEvolutionIds={effectiveUnlockedIds}
+              allEvolutionsUnlocked={allEvolutionsUnlockedOverride ?? effectiveUnlockedIds === undefined}
+              evolutionUnlockContext="summit"
+              showEvolutionsWhenClosed
+              equippedEvolutionId={equippedEvos[displayInspected.id]}
+              activeSwap={run.weaponSwaps?.[displayInspected.id]}
+              beltSynergyIds={beltSynergyAttrSet(run.weapons, displayInspected.id)}
+              evolutionLabTier={labTier}
+              onSelectEvolution={onSelectEvolution}
+            />
+          </SpireCrossfadeSwap>
+        )}
+      </SpireInlineDrawer>
     </>
   );
 

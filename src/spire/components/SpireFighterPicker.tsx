@@ -3,7 +3,8 @@
  * Single source of truth reused by Solo (`SpireSetup.tsx`) and Co-Op (`SpireCoopLobby.tsx`).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { sfx } from '@/audio';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, TornBanner, WashiTape } from '@/components/papercraft';
@@ -11,15 +12,18 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getPassive } from '@/adventure/data/passives';
 import { weaponSummary } from '@/adventure/data/weaponSummaries';
+import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { STARTER_KITS } from '../data/encounters';
-import { SpireCrossfadeSwap } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireLightweightBreath, SpireTactilePressable } from './SpireMotion';
 
 const FIGHTER_COLUMNS: readonly (readonly (typeof FIGHTERS[number] | null)[])[] = (() => {
   const cols: (typeof FIGHTERS[number] | null)[][] = [];
@@ -55,15 +59,44 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = React.memo(func
   renderAvatar = true,
   onSelect,
 }) {
+  const reduced = useReducedMotion();
+  const prevSelRef = useRef(selected);
+  const liftY = useSharedValue(0);
+  const popScale = useSharedValue(1);
+
+  useEffect(() => {
+    const justSelected = selected && !prevSelRef.current;
+    prevSelRef.current = selected;
+    if (!justSelected || reduced || SPIRE_MOTION_INSTANT) return;
+    liftY.value = withSequence(
+      withTiming(-5, { duration: MS.feedback, easing: EASE.enter }),
+      withSpring(0, SPRING.lively),
+    );
+    popScale.value = withSequence(
+      withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.popSoft }),
+      withSpring(1, SPRING.snappy),
+    );
+  }, [selected, reduced, liftY, popScale]);
+
+  useEffect(() => () => {
+    cancelAnimation(liftY);
+    cancelAnimation(popScale);
+  }, [liftY, popScale]);
+
+  const hopStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: liftY.value }, { scale: popScale.value }],
+  }));
+
   const avatarSize = compact ? 37 : 48;
   const handlePress = useCallback(() => { onSelect(name); }, [name, onSelect]);
 
   return (
-    <View style={compact ? st.tileSlotCompact : st.tileSlot}>
-      <Pressable
+    <Animated.View style={[compact ? st.tileSlotCompact : st.tileSlot, hopStyle]}>
+      <SpireTactilePressable
         testID={testID}
+        small
         onPress={handlePress}
-        style={({ pressed }) => [st.tileBtn, compact && st.tileBtnCompact, selected ? st.tileBtnSel : st.tileBtnIdle, pressed && st.tileBtnPressed]}
+        style={[st.tileBtn, compact && st.tileBtnCompact, selected ? st.tileBtnSel : st.tileBtnIdle]}
         accessibilityRole="button"
         accessibilityState={{ selected }}
       >
@@ -78,17 +111,19 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = React.memo(func
           </View>
         )}
         {renderAvatar ? (
-          <PaperSticker borderPx={1.8} showShadow>
-            <FighterAvatar character={name} size={avatarSize} mood={selected ? 'anticipation' : 'idle'} animate={false} lightweight />
-          </PaperSticker>
+          <SpireLightweightBreath keySeed={`roster-${name}`} size={avatarSize} active={selected} subtle>
+            <PaperSticker borderPx={1.8} showShadow>
+              <FighterAvatar character={name} size={avatarSize} mood={selected ? 'anticipation' : 'idle'} animate={false} lightweight />
+            </PaperSticker>
+          </SpireLightweightBreath>
         ) : (
           <View style={{ width: avatarSize, height: avatarSize }} />
         )}
         <Text style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]} numberOfLines={1} ellipsizeMode="tail">
           {name}
         </Text>
-      </Pressable>
-    </View>
+      </SpireTactilePressable>
+    </Animated.View>
   );
 });
 
@@ -141,20 +176,21 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
 
             <View style={st.summaryRow}>
               <Text style={st.summaryText} testID="spire-fighter-summary">{fighterDef.summary}</Text>
-              <Pressable
+              <SpireTactilePressable
                 testID="spire-fighter-details-toggle"
+                small
                 onPress={() => { sfx('click'); setDetailsOpen(v => !v); }}
-                hitSlop={6}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: detailsOpen }}
                 accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} ability details for ${fighter}`}
-                style={({ pressed }) => [st.detailsBtn, pressed && { opacity: 0.78 }]}
+                style={st.detailsBtn}
               >
                 <Text style={st.detailsBtnText}>{detailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-              </Pressable>
+              </SpireTactilePressable>
             </View>
 
-            {detailsOpen && (
+            <AnimatedDisclosure visible={detailsOpen}>
               <View style={st.passivesStack}>
                 {fighterDef.passives.map(pid => {
                   const passive = getPassive(pid);
@@ -170,7 +206,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                   );
                 })}
               </View>
-            )}
+            </AnimatedDisclosure>
 
             <View style={st.starterSection}>
               <PaperRibbon label="STARTER WEAPON (LEVEL 2)" tone="cream" notches="right" stitched size="xs" style={st.starterRibbon} textStyle={st.starterRibbonText} />

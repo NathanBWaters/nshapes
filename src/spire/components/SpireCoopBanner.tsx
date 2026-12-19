@@ -1,17 +1,17 @@
 /**
  * Starfall Summit — Persistent 2–8P Co-Op Top Banner.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
-import { Heart } from '@/adventure/components/ui';
+import { AnimatedDisclosure, Heart } from '@/adventure/components/ui';
 import type { SpireCoopConnectionState, SpireCoopPlayerView } from '../types';
-import { SpireStatPop } from './SpireMotion';
+import { SpireStatPop, SpireTactilePressable } from './SpireMotion';
 import { spireUiStyles } from './spireUi';
 
 export interface SpireCoopBannerProps {
@@ -56,6 +56,10 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   }, [alliesList, confirmKickId]);
   const canKick = Boolean(isHost && onKickPlayer);
   const kickTarget = confirmKickId ? alliesList.find(a => a.playerId === confirmKickId) ?? null : null;
+  const lastKickTargetRef = useRef<SpireCoopPlayerView | null>(kickTarget);
+  if (kickTarget) lastKickTargetRef.current = kickTarget;
+  const displayKickTarget = kickTarget ?? lastKickTargetRef.current;
+
   const partyCount = Math.max(1, 1 + alliesList.length);
   const primaryAlly = alliesList[0] ?? null;
 
@@ -64,6 +68,20 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   const allyDisconnected = disconnectedAllies.length > 0;
   const showReconnectBar = localDisconnected || allyDisconnected;
   const showOfflineContinue = !localDisconnected && allyDisconnected && canContinueWithoutOffline && Boolean(onContinueWithoutOffline);
+
+  const reconnectCopy = localDisconnected
+    ? errorMessage || 'Reconnecting to Co-Op Room…'
+    : disconnectedAllies.length > 1
+      ? `${disconnectedAllies.length} allies disconnected — waiting…`
+      : `${disconnectedAllies[0]?.name ?? 'Ally'} disconnected — waiting…`;
+  const lastReconnectCopyRef = useRef(reconnectCopy);
+  if (showReconnectBar) lastReconnectCopyRef.current = reconnectCopy;
+
+  const lastErrorRef = useRef<string | null>(errorMessage ?? null);
+  if (errorMessage) lastErrorRef.current = errorMessage;
+
+  const lastNoticeRef = useRef<string | null>(notice ?? null);
+  if (notice) lastNoticeRef.current = notice;
 
   const getStatusPill = (member: SpireCoopPlayerView | null) => {
     if (!member) return { label: 'WAITING', short: 'WAIT', bg: PAPER.creamMuted, fg: PAPER.inkMuted, border: PAPER.kraftDark };
@@ -86,10 +104,10 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
       <View key={member.playerId} style={compact ? st.largeSquadChip : st.squadChip}>
         <FighterAvatar character={member.fighter} size={compact ? 15 : 18} health={member.hearts} maxHealth={member.maxHearts} animate={false} />
         <Text style={compact ? st.largeAllyName : st.allyName} numberOfLines={1}>{member.name.split(' ')[0]}</Text>
-        <View style={compact ? st.largeHeartsWrap : st.heartsWrap}>
+        <SpireStatPop value={member.hearts} style={compact ? st.largeHeartsWrap : st.heartsWrap}>
           <Heart size={compact ? 8.5 : 9.5} />
           <Text style={compact ? st.largeHeartsText : st.heartsText}>{member.hearts}/{member.maxHearts}</Text>
-        </View>
+        </SpireStatPop>
         <View
           testID={idx === 0 ? 'coop-banner-ally-status' : `coop-banner-ally-status-${idx}`}
           style={[st.statusPillCompact, { backgroundColor: pill.bg, borderColor: pill.border }]}
@@ -99,9 +117,9 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
           </Text>
         </View>
         {canKick && (
-          <TouchableOpacity
+          <SpireTactilePressable
             testID={`coop-banner-kick-${member.playerId}`}
-            activeOpacity={0.8}
+            small
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             accessibilityRole="button"
             accessibilityLabel={`Remove ${member.name} from party`}
@@ -113,7 +131,7 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
             style={st.kickChipBtn}
           >
             <Icon name="lorc/cross-mark" size={compact ? 8 : 9} color={PAPER.crimsonDark} noShadow />
-          </TouchableOpacity>
+          </SpireTactilePressable>
         )}
       </View>
     );
@@ -156,9 +174,9 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
               <Text style={[st.statusText, { color: singleStatusPill.fg }]}>{singleStatusPill.label}</Text>
             </View>
             {canKick && primaryAlly && (
-              <TouchableOpacity
+              <SpireTactilePressable
                 testID={`coop-banner-kick-${primaryAlly.playerId}`}
-                activeOpacity={0.8}
+                small
                 hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${primaryAlly.name} from party`}
@@ -170,67 +188,71 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
                 style={st.kickChipBtn}
               >
                 <Icon name="lorc/cross-mark" size={9} color={PAPER.crimsonDark} noShadow />
-              </TouchableOpacity>
+              </SpireTactilePressable>
             )}
           </>
         )}
 
         {onLeaveRoom && (
-          <TouchableOpacity
+          <SpireTactilePressable
             testID="coop-banner-leave-btn"
-            activeOpacity={0.8}
+            small
             accessibilityRole="button"
             accessibilityLabel="Leave Co-Op Party"
             onPress={() => { sfx('click'); setConfirmKickId(null); setConfirmLeave(v => !v); }}
             style={st.leavePill}
           >
             <Text style={st.leavePillText}>Leave</Text>
-          </TouchableOpacity>
+          </SpireTactilePressable>
         )}
       </View>
 
-      {kickTarget && onKickPlayer && (
-        <View style={st.leaveConfirmBar} testID="coop-banner-kick-confirm-bar">
-          <Text style={st.leaveConfirmText} numberOfLines={1}>
-            Remove {kickTarget.name} from the party?
-          </Text>
-          <View style={st.leaveConfirmActions}>
-            <TouchableOpacity testID="coop-banner-kick-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmKickId(null); }} style={st.leaveStayBtn}>
-              <Text style={st.leaveStayText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="coop-banner-kick-confirm"
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              onPress={() => {
-                sfx('back');
-                const targetId = kickTarget.playerId;
-                setConfirmKickId(null);
-                onKickPlayer(targetId);
-              }}
-              style={st.leaveConfirmBtn}
-            >
-              <Text style={st.leaveConfirmBtnText}>Remove</Text>
-            </TouchableOpacity>
+      <AnimatedDisclosure visible={Boolean(kickTarget && onKickPlayer)} travelY={-4}>
+        {displayKickTarget && onKickPlayer && (
+          <View style={st.leaveConfirmBar} testID="coop-banner-kick-confirm-bar">
+            <Text style={st.leaveConfirmText} numberOfLines={1}>
+              Remove {displayKickTarget.name} from the party?
+            </Text>
+            <View style={st.leaveConfirmActions}>
+              <SpireTactilePressable testID="coop-banner-kick-cancel" small accessibilityRole="button" onPress={() => { sfx('click'); setConfirmKickId(null); }} style={st.leaveStayBtn}>
+                <Text style={st.leaveStayText}>Cancel</Text>
+              </SpireTactilePressable>
+              <SpireTactilePressable
+                testID="coop-banner-kick-confirm"
+                small
+                accessibilityRole="button"
+                onPress={() => {
+                  sfx('back');
+                  const targetId = displayKickTarget.playerId;
+                  setConfirmKickId(null);
+                  onKickPlayer(targetId);
+                }}
+                style={st.leaveConfirmBtn}
+              >
+                <Text style={st.leaveConfirmBtnText}>Remove</Text>
+              </SpireTactilePressable>
+            </View>
           </View>
-        </View>
-      )}
+        )}
+      </AnimatedDisclosure>
 
-      {confirmLeave && onLeaveRoom && (
-        <View style={st.leaveConfirmBar} testID="coop-banner-leave-confirm-bar">
-          <Text style={st.leaveConfirmText} numberOfLines={1}>
-            {isHost && alliesList.length > 0 ? 'Leave party? Host passes to a teammate.' : 'Leave this Co-Op climb?'}
-          </Text>
-          <View style={st.leaveConfirmActions}>
-            <TouchableOpacity testID="coop-banner-leave-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.leaveStayBtn}>
-              <Text style={st.leaveStayText}>Stay</Text>
-            </TouchableOpacity>
-            <TouchableOpacity testID="coop-banner-leave-confirm" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={st.leaveConfirmBtn}>
-              <Text style={st.leaveConfirmBtnText}>Leave Party</Text>
-            </TouchableOpacity>
+      <AnimatedDisclosure visible={Boolean(confirmLeave && onLeaveRoom)} travelY={-4}>
+        {onLeaveRoom && (
+          <View style={st.leaveConfirmBar} testID="coop-banner-leave-confirm-bar">
+            <Text style={st.leaveConfirmText} numberOfLines={1}>
+              {isHost && alliesList.length > 0 ? 'Leave party? Host passes to a teammate.' : 'Leave this Co-Op climb?'}
+            </Text>
+            <View style={st.leaveConfirmActions}>
+              <SpireTactilePressable testID="coop-banner-leave-cancel" small accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.leaveStayBtn}>
+                <Text style={st.leaveStayText}>Stay</Text>
+              </SpireTactilePressable>
+              <SpireTactilePressable testID="coop-banner-leave-confirm" small accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={st.leaveConfirmBtn}>
+                <Text style={st.leaveConfirmBtnText}>Leave Party</Text>
+              </SpireTactilePressable>
+            </View>
           </View>
-        </View>
-      )}
+        )}
+      </AnimatedDisclosure>
 
       {isLargeSquad && (
         <View style={st.largeSquadWrap} testID="coop-banner-large-squad">
@@ -238,42 +260,42 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
         </View>
       )}
 
-      {showReconnectBar && (
+      <AnimatedDisclosure visible={showReconnectBar} travelY={-4}>
         <View style={[st.reconnectBar, hasReconnectAction && st.reconnectBarSpread]} testID="coop-reconnecting-banner">
           <Icon name="lorc/laser-warning" size={12} color={PAPER.crimsonDark} noShadow />
           <Text style={[st.reconnectText, hasReconnectAction && spireUiStyles.flexMinZero]} numberOfLines={1}>
-            {localDisconnected
-              ? errorMessage || 'Reconnecting to Co-Op Room…'
-              : disconnectedAllies.length > 1
-                ? `${disconnectedAllies.length} allies disconnected — waiting…`
-                : `${disconnectedAllies[0]?.name ?? 'Ally'} disconnected — waiting…`}
+            {showReconnectBar ? reconnectCopy : lastReconnectCopyRef.current}
           </Text>
           {localDisconnected && onReconnect && (
-            <TouchableOpacity testID="coop-reconnect-btn" onPress={onReconnect} activeOpacity={0.8} style={st.continueOfflineBtn} accessibilityRole="button" accessibilityLabel="Reconnect to Co-Op room">
+            <SpireTactilePressable testID="coop-reconnect-btn" small onPress={onReconnect} style={st.continueOfflineBtn} accessibilityRole="button" accessibilityLabel="Reconnect to Co-Op room">
               <Text style={st.continueOfflineText}>Reconnect</Text>
-            </TouchableOpacity>
+            </SpireTactilePressable>
           )}
           {showOfflineContinue && (
-            <TouchableOpacity testID="coop-continue-offline-btn" onPress={onContinueWithoutOffline} activeOpacity={0.8} style={st.continueOfflineBtn} accessibilityRole="button" accessibilityLabel="Continue climb without disconnected climber">
+            <SpireTactilePressable testID="coop-continue-offline-btn" small onPress={onContinueWithoutOffline} style={st.continueOfflineBtn} accessibilityRole="button" accessibilityLabel="Continue climb without disconnected climber">
               <Text style={st.continueOfflineText}>Continue →</Text>
-            </TouchableOpacity>
+            </SpireTactilePressable>
           )}
         </View>
-      )}
+      </AnimatedDisclosure>
 
-      {!showReconnectBar && errorMessage ? (
-        <View style={st.reconnectBar} testID="coop-banner-error">
-          <Icon name="lorc/laser-warning" size={12} color={PAPER.crimsonDark} noShadow />
-          <Text style={st.reconnectText} numberOfLines={2}>{errorMessage}</Text>
-        </View>
-      ) : null}
+      <AnimatedDisclosure visible={Boolean(!showReconnectBar && errorMessage)} travelY={-4}>
+        {lastErrorRef.current ? (
+          <View style={st.reconnectBar} testID="coop-banner-error">
+            <Icon name="lorc/laser-warning" size={12} color={PAPER.crimsonDark} noShadow />
+            <Text style={st.reconnectText} numberOfLines={2}>{errorMessage || lastErrorRef.current}</Text>
+          </View>
+        ) : null}
+      </AnimatedDisclosure>
 
-      {notice ? (
-        <View style={st.noticeBar} testID="coop-banner-notice">
-          <Icon name="delapouite/present" size={12} color={PAPER.tealDark} noShadow />
-          <Text style={st.noticeText} numberOfLines={1}>{notice}</Text>
-        </View>
-      ) : null}
+      <AnimatedDisclosure visible={Boolean(notice)} travelY={-4}>
+        {lastNoticeRef.current ? (
+          <View style={st.noticeBar} testID="coop-banner-notice">
+            <Icon name="delapouite/present" size={12} color={PAPER.tealDark} noShadow />
+            <Text style={st.noticeText} numberOfLines={1}>{notice || lastNoticeRef.current}</Text>
+          </View>
+        ) : null}
+      </AnimatedDisclosure>
 
       <View pointerEvents="none" style={st.bottomStitch} />
     </View>

@@ -13,6 +13,7 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -22,7 +23,7 @@ import { band } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS } from '@/utils/colors';
-import { EASE, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import { EASE, MS, SCALE, SPRING, STAGGER, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AdventureSave, SummitBlueprint } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -34,7 +35,7 @@ import { buildSpireWeaponBuilds, spireEquippedEvolutions } from '../engine/bridg
 import { buildSummitBlueprintFromRun } from '../engine/swapForge';
 import { syncSpireBlueprintToAdventure } from '../save';
 import type { SpireRun } from '../types';
-import { SPIRE_MOTION_INSTANT, SpireTactilePressable } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 
 export interface SummitBlueprintVaultCardProps {
   run: SpireRun;
@@ -109,10 +110,9 @@ const SummitBlueprintVaultCard: React.FC<SummitBlueprintVaultCardProps> = ({
     return advSave?.summitBlueprints?.find(b => b.id === activeSavedId) ?? null;
   }, [savedLocally, activeSavedId, advSave]);
 
-  // Gold seal slam animation (`SCALE.slam -> 1` via `SPRING.playful` + `STAYS` fade)
-  const motionInstant = SPIRE_MOTION_INSTANT || reduced;
-  const sealScale = useSharedValue(motionInstant ? 1 : SCALE.slam);
-  const sealOp = useSharedValue(motionInstant ? 1 : 0);
+  // Gold seal slam animation (`SCALE.slam -> 0.94 -> 1` via `EASE.impact` + `SPRING.playful` + `STAYS` fade)
+  const sealScale = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : SCALE.slam);
+  const sealOp = useSharedValue(SPIRE_MOTION_INSTANT ? 1 : 0);
 
   useEffect(() => {
     if (!activeSavedId) return;
@@ -123,17 +123,20 @@ const SummitBlueprintVaultCard: React.FC<SummitBlueprintVaultCardProps> = ({
     }
     if (reduced) {
       sealScale.value = 1;
-      sealOp.value = withTiming(1, {
-        duration: reducedMs(MS.quick),
+      sealOp.value = 0;
+      sealOp.value = stayTiming(1, {
+        duration: reducedFadeMs(MS.quick),
         easing: EASE.ui,
-        ...STAYS,
       });
       return () => cancelAnimation(sealOp);
     }
     sealScale.value = SCALE.slam;
     sealOp.value = 0;
-    sealOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
-    sealScale.value = withSpring(1, SPRING.playful);
+    sealOp.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    sealScale.value = withSequence(
+      withTiming(0.94, { duration: MS.feedback, easing: EASE.impact }),
+      withSpring(1, SPRING.playful),
+    );
     return () => {
       cancelAnimation(sealScale);
       cancelAnimation(sealOp);
@@ -190,146 +193,155 @@ const SummitBlueprintVaultCard: React.FC<SummitBlueprintVaultCardProps> = ({
         </View>
       </View>
 
-      {activeSavedId ? (
-        <Animated.View
-          style={[st.sealedBox, sealAnim]}
-          testID="spire-blueprint-saved-seal"
-        >
-          <View style={st.sealedHead}>
-            <View style={st.sealStamp}>
-              <Icon name="delapouite/stamper" size={15} color="#92400E" noShadow />
-            </View>
-            <View style={st.sealedTitleCol}>
-              <Text style={[st.sealedHeadline, { fontSize: scaleText(13.5, textScale) }]}>
-                Saved to Adventure Armory ✓
-              </Text>
-              {savedBlueprint && (
-                <Text
-                  style={[st.sealedName, { fontSize: scaleText(11.5, textScale) }]}
-                  numberOfLines={2}
-                >
-                  {savedBlueprint.name}
+      <SpireCrossfadeSwap swapKey={activeSavedId ? 'saved' : 'pick'} fast>
+        {activeSavedId ? (
+          <Animated.View
+            style={[st.sealedBox, sealAnim]}
+            testID="spire-blueprint-saved-seal"
+          >
+            <View style={st.sealedHead}>
+              <View style={st.sealStamp}>
+                <Icon name="delapouite/stamper" size={15} color="#92400E" noShadow />
+              </View>
+              <View style={st.sealedTitleCol}>
+                <Text style={[st.sealedHeadline, { fontSize: scaleText(13.5, textScale) }]}>
+                  Saved to Adventure Armory ✓
                 </Text>
-              )}
-            </View>
-          </View>
-
-          {savedBlueprint && (() => {
-            const swapEntry = savedBlueprint.swaps[0];
-            const diff = swapEntry
-              ? describeWeaponSwapDiff(savedBlueprint.weaponId, swapEntry, {
-                  evoId: savedBlueprint.evoId,
-                  builds,
-                  colorblind,
-                })
-              : null;
-            const unlockedInAdventure = advSave
-              ? advSave.armory.includes(savedBlueprint.weaponId)
-              : true;
-            const wName = getArmoryWeapon(savedBlueprint.weaponId)?.name ?? savedBlueprint.weaponId;
-            return (
-              <>
-                {diff && (
-                  <WeaponSwapDiff
-                    diff={diff}
-                    variant="compact"
-                    showEyebrow
-                    showPowerBadge
-                    testID="spire-blueprint-saved-diff"
-                  />
-                )}
-                {!unlockedInAdventure && (
+                {savedBlueprint && (
                   <Text
-                    style={[st.unlockNote, { fontSize: scaleText(11, textScale) }]}
-                    testID="spire-blueprint-saved-unlock-note"
+                    style={[st.sealedName, { fontSize: scaleText(11.5, textScale) }]}
+                    numberOfLines={2}
                   >
-                    {`Activates as soon as you unlock ${wName} in Adventure!`}
-                  </Text>
-                )}
-              </>
-            );
-          })()}
-        </Animated.View>
-      ) : (
-        <View style={st.optionList}>
-          {swappedWeapons.map(
-            ({ weaponId, weapon, swap, diff, existingBp, unlockedInAdventure }) => (
-              <View
-                key={weaponId}
-                style={st.optionCard}
-                testID={`spire-blueprint-option-${weaponId}`}
-              >
-                <View style={st.optionHead}>
-                  <View style={st.optionLeft}>
-                    <WeaponAvatar weapon={weapon} size={34} />
-                    <View style={st.optionTextCol}>
-                      <Text
-                        style={[st.optionName, { fontSize: scaleText(13.5, textScale) }]}
-                        numberOfLines={1}
-                      >
-                        {weapon.name}
-                      </Text>
-                      <Text
-                        style={[st.optionSwapLabel, { fontSize: scaleText(11, textScale) }]}
-                        numberOfLines={1}
-                      >
-                        {swap.label}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <SpireTactilePressable
-                    testID={`spire-blueprint-save-${weaponId}`}
-                    small
-                    onPress={() => handleSave(weaponId)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Save ${weapon.name} Blueprint to Adventure Armory`}
-                    style={st.saveBtn}
-                  >
-                    <Icon name="lorc/scroll-unfurled" size={12} color={INK} noShadow />
-                    <Text
-                      style={[st.saveBtnText, { fontSize: scaleText(11.5, textScale) }]}
-                      numberOfLines={1}
-                    >
-                      Save Blueprint
-                    </Text>
-                  </SpireTactilePressable>
-                </View>
-
-                <WeaponSwapDiff
-                  diff={diff}
-                  variant="compact"
-                  showEyebrow
-                  showPowerBadge
-                  showSynergyChips
-                  testID={`spire-blueprint-diff-${weaponId}`}
-                />
-
-                {existingBp && (
-                  <View
-                    style={st.replaceNote}
-                    testID={`spire-blueprint-replace-note-${weaponId}`}
-                  >
-                    <Icon name="lorc/cycle" size={11} color="#92400E" noShadow />
-                    <Text style={[st.replaceNoteText, { fontSize: scaleText(11, textScale) }]}>
-                      {`Replaces previous ${weapon.name} Blueprint (${existingBp.name})`}
-                    </Text>
-                  </View>
-                )}
-
-                {!unlockedInAdventure && (
-                  <Text
-                    style={[st.unlockNote, { fontSize: scaleText(11, textScale) }]}
-                    testID={`spire-blueprint-locked-note-${weaponId}`}
-                  >
-                    {`Activates as soon as you unlock ${weapon.name} in Adventure!`}
+                    {savedBlueprint.name}
                   </Text>
                 )}
               </View>
-            )
-          )}
-        </View>
-      )}
+            </View>
+
+            {savedBlueprint && (() => {
+              const swapEntry = savedBlueprint.swaps[0];
+              const diff = swapEntry
+                ? describeWeaponSwapDiff(savedBlueprint.weaponId, swapEntry, {
+                    evoId: savedBlueprint.evoId,
+                    builds,
+                    colorblind,
+                  })
+                : null;
+              const unlockedInAdventure = advSave
+                ? advSave.armory.includes(savedBlueprint.weaponId)
+                : true;
+              const wName = getArmoryWeapon(savedBlueprint.weaponId)?.name ?? savedBlueprint.weaponId;
+              return (
+                <>
+                  {diff && (
+                    <WeaponSwapDiff
+                      diff={diff}
+                      variant="compact"
+                      showEyebrow
+                      showPowerBadge
+                      testID="spire-blueprint-saved-diff"
+                    />
+                  )}
+                  {!unlockedInAdventure && (
+                    <Text
+                      style={[st.unlockNote, { fontSize: scaleText(11, textScale) }]}
+                      testID="spire-blueprint-saved-unlock-note"
+                    >
+                      {`Activates as soon as you unlock ${wName} in Adventure!`}
+                    </Text>
+                  )}
+                </>
+              );
+            })()}
+          </Animated.View>
+        ) : (
+          <View style={st.optionList}>
+            {swappedWeapons.map(
+              ({ weaponId, weapon, swap, diff, existingBp, unlockedInAdventure }, i) => (
+                <SpireStaggerItem
+                  key={weaponId}
+                  index={i}
+                  count={swappedWeapons.length}
+                  gapMs={STAGGER.card}
+                  distance={10}
+                >
+                  <View
+                    style={st.optionCard}
+                    testID={`spire-blueprint-option-${weaponId}`}
+                  >
+                    <View style={st.optionHead}>
+                      <View style={st.optionLeft}>
+                        <WeaponAvatar weapon={weapon} size={34} />
+                        <View style={st.optionTextCol}>
+                          <Text
+                            style={[st.optionName, { fontSize: scaleText(13.5, textScale) }]}
+                            numberOfLines={1}
+                          >
+                            {weapon.name}
+                          </Text>
+                          <Text
+                            style={[st.optionSwapLabel, { fontSize: scaleText(11, textScale) }]}
+                            numberOfLines={1}
+                          >
+                            {swap.label}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <SpireTactilePressable
+                        testID={`spire-blueprint-save-${weaponId}`}
+                        small
+                        onPress={() => handleSave(weaponId)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Save ${weapon.name} Blueprint to Adventure Armory`}
+                        style={st.saveBtn}
+                      >
+                        <Icon name="lorc/scroll-unfurled" size={12} color={INK} noShadow />
+                        <Text
+                          style={[st.saveBtnText, { fontSize: scaleText(11.5, textScale) }]}
+                          numberOfLines={1}
+                        >
+                          Save Blueprint
+                        </Text>
+                      </SpireTactilePressable>
+                    </View>
+
+                    <WeaponSwapDiff
+                      diff={diff}
+                      variant="compact"
+                      showEyebrow
+                      showPowerBadge
+                      showSynergyChips
+                      testID={`spire-blueprint-diff-${weaponId}`}
+                    />
+
+                    {existingBp && (
+                      <View
+                        style={st.replaceNote}
+                        testID={`spire-blueprint-replace-note-${weaponId}`}
+                      >
+                        <Icon name="lorc/cycle" size={11} color="#92400E" noShadow />
+                        <Text style={[st.replaceNoteText, { fontSize: scaleText(11, textScale) }]}>
+                          {`Replaces previous ${weapon.name} Blueprint (${existingBp.name})`}
+                        </Text>
+                      </View>
+                    )}
+
+                    {!unlockedInAdventure && (
+                      <Text
+                        style={[st.unlockNote, { fontSize: scaleText(11, textScale) }]}
+                        testID={`spire-blueprint-locked-note-${weaponId}`}
+                      >
+                        {`Activates as soon as you unlock ${weapon.name} in Adventure!`}
+                      </Text>
+                    )}
+                  </View>
+                </SpireStaggerItem>
+              )
+            )}
+          </View>
+        )}
+      </SpireCrossfadeSwap>
     </View>
   );
 };

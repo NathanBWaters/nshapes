@@ -185,27 +185,27 @@ const SpireSwapForgePanel: React.FC<SpireSwapForgePanelProps> = ({
         </View>
       )}
 
-      {reward.swapClaimed ? (
-        forgedSnapshot ? (
-          <WeaponSwapCelebration
-            weapon={forgedSnapshot.weaponA}
-            diff={forgedSnapshot.diffA}
-            partnerWeapon={forgedSnapshot.weaponB}
-            partnerDiff={forgedSnapshot.diffB}
-            testID="spire-swap-celebration"
-          />
+      <SpireCrossfadeSwap swapKey={reward.swapClaimed ? 'claimed' : rerollKey} fast>
+        {reward.swapClaimed ? (
+          forgedSnapshot ? (
+            <WeaponSwapCelebration
+              weapon={forgedSnapshot.weaponA}
+              diff={forgedSnapshot.diffA}
+              partnerWeapon={forgedSnapshot.weaponB}
+              partnerDiff={forgedSnapshot.diffB}
+              testID="spire-swap-celebration"
+            />
+          ) : (
+            <View style={st.claimedBanner} testID="spire-swap-claimed-banner">
+              <Icon name="lorc/anvil-impact" size={16} color="#0F766E" noShadow />
+              <Text style={[st.claimedText, { fontSize: scaleText(12.5, textScale) }]}>
+                {skippedLocally
+                  ? `Swap Forge skipped (+${SKIP_SWAP_COINS}¢).`
+                  : 'Weapon Swap forged onto your belt!'}
+              </Text>
+            </View>
+          )
         ) : (
-          <View style={st.claimedBanner} testID="spire-swap-claimed-banner">
-            <Icon name="lorc/anvil-impact" size={16} color="#0F766E" noShadow />
-            <Text style={[st.claimedText, { fontSize: scaleText(12.5, textScale) }]}>
-              {skippedLocally
-                ? `Swap Forge skipped (+${SKIP_SWAP_COINS}¢).`
-                : 'Weapon Swap forged onto your belt!'}
-            </Text>
-          </View>
-        )
-      ) : (
-        <SpireCrossfadeSwap swapKey={rerollKey}>
           <View style={st.offerList}>
             {offerViews.map(
               ({ index, offer, weaponA, diffA, weaponB, diffB, isCross }, renderIdx) => {
@@ -420,8 +420,8 @@ const SpireSwapForgePanel: React.FC<SpireSwapForgePanelProps> = ({
               />
             )}
           </View>
-        </SpireCrossfadeSwap>
-      )}
+        )}
+      </SpireCrossfadeSwap>
     </View>
   );
 };

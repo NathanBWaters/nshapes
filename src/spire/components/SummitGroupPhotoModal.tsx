@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
+  Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
   type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -21,6 +21,7 @@ import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import { PaperSurface, PaperTextureLayer, StitchedButton, WashiTape } from '@/components/papercraft';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
@@ -31,13 +32,17 @@ import { getIsAppActive } from '@/utils/appLifecycle';
 import { formatBigNumber } from '@/utils/bigNumber';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MODAL_MOTION, MS, SCALE, SPRING, STAYS, reducedMs } from '@/utils/motion';
+import {
+  EASE, IMPACT_FX, MS, PHASE, SCALE, SPRING,
+  nextDeterministicUnit, reducedFadeMs, seedFromKey, staySequence, stayTiming,
+} from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import {
   GROUP_PHOTO_BACKDROPS, GROUP_PHOTO_POSES, GROUP_PHOTO_SQUAD_PRESETS,
   type GroupPhotoBackdropDef, type GroupPhotoPoseDef, type GroupPhotoSquadPresetDef,
   type SummitCrewMemberRecap, type SummitRecapBundle,
 } from '../engine/summitRecap';
+import { SpireCrossfadeSwap, SpireTactilePressable } from './SpireMotion';
 
 export interface SummitGroupPhotoModalProps {
   visible: boolean;
@@ -139,17 +144,17 @@ const PhotoChip: React.FC<{
   label: string;
   leading: React.ReactNode;
 }> = ({ testID, active, onPress, style, activeStyle, textStyle, activeTextStyle, label, leading }) => (
-  <TouchableOpacity
+  <SpireTactilePressable
     testID={testID}
+    small
     onPress={onPress}
-    activeOpacity={0.82}
     style={[style, active && activeStyle, WEB_POINTER, WEB_TAP_CLEAN]}
     accessibilityRole="button"
     accessibilityState={{ selected: active }}
   >
     {leading}
     <Text style={[textStyle, active && activeTextStyle]} numberOfLines={1}>{label}</Text>
-  </TouchableOpacity>
+  </SpireTactilePressable>
 );
 
 const BackdropArtwork: React.FC<{ backdrop: GroupPhotoBackdropDef; seed: string }> = React.memo(
@@ -274,9 +279,9 @@ const CrewStageSlot = React.memo(function CrewStageSlot({
   const plateBorder = member.color || (isLight ? '#44403C' : 'rgba(255, 255, 255, 0.24)');
 
   return (
-    <TouchableOpacity
+    <SpireTactilePressable
       testID={`summit-photo-member-${member.id}`}
-      activeOpacity={0.88}
+      small
       onPress={() => onSelect(member.id)}
       accessibilityRole="button"
       accessibilityLabel={`Select ${member.playerName} (${member.fighter}) to change pose`}
@@ -323,7 +328,7 @@ const CrewStageSlot = React.memo(function CrewStageSlot({
           </View>
         )}
       </View>
-    </TouchableOpacity>
+    </SpireTactilePressable>
   );
 });
 
@@ -333,6 +338,7 @@ export function SummitGroupPhotoModal({
   const { width: winW, height: winH } = useWindowDimensions();
   const appActive = useAppActive();
   const reduced = useReducedMotion();
+  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible);
 
   const crew = useMemo(() => recap.crew.slice(0, COOP_MAX_PLAYERS), [recap.crew]);
   const crewKey = useMemo(() => `${recap.seed}:${crew.map(m => m.id).join(',')}`, [recap.seed, crew]);
@@ -352,6 +358,7 @@ export function SummitGroupPhotoModal({
   const rafIdsRef = useRef<number[]>([]);
   const crewRef = useRef(crew);
   crewRef.current = crew;
+  const randSeedRef = useRef(seedFromKey(`photo-rand:${recap.seed || 'summit'}`));
   const dateStamp = useMemo(() => { try { return new Date().toISOString().slice(0, 10); } catch { return 'SUMMIT'; } }, []);
 
   useEffect(() => {
@@ -368,6 +375,7 @@ export function SummitGroupPhotoModal({
   useEffect(() => {
     if (!visible) return;
     const activeCrew = crewRef.current;
+    randSeedRef.current = seedFromKey(`photo-rand:${recap.seed || 'summit'}`);
     setSelectedMemberId(activeCrew[0]?.id || '');
     setPoseMap(buildInitialPoseMap(activeCrew));
     setActivePresetId(null);
@@ -376,30 +384,13 @@ export function SummitGroupPhotoModal({
     setCapturedBlob(null);
     setShareNote(null);
     setBusyAction(null);
-  }, [visible, crewKey]);
+  }, [visible, crewKey, recap.seed]);
 
-  const sheetOp = useSharedValue(reduced ? 1 : 0);
-  const sheetScale = useSharedValue(reduced ? 1 : MODAL_MOTION.popInFromScale);
   const flashOp = useSharedValue(0);
   const stageRecoil = useSharedValue(1);
 
-  useEffect(() => {
-    if (!visible) return;
-    sheetOp.value = 0;
-    if (reduced) {
-      sheetScale.value = 1;
-      sheetOp.value = withTiming(1, { duration: reducedMs(MODAL_MOTION.enterMs), easing: EASE.ui, ...STAYS });
-    } else {
-      sheetScale.value = MODAL_MOTION.popInFromScale;
-      sheetOp.value = withTiming(1, { duration: MODAL_MOTION.enterMs, easing: EASE.ui });
-      sheetScale.value = withSpring(1, SPRING.snappy);
-    }
-    return () => { cancelAnimation(sheetOp); cancelAnimation(sheetScale); };
-  }, [visible, reduced, sheetOp, sheetScale]);
-
   useEffect(() => () => { cancelAnimation(flashOp); cancelAnimation(stageRecoil); }, [flashOp, stageRecoil]);
 
-  const sheetAnimStyle = useAnimatedStyle(() => ({ opacity: sheetOp.value, transform: [{ scale: sheetScale.value }] }));
   const flashAnimStyle = useAnimatedStyle(() => ({ opacity: flashOp.value }));
   const stageRecoilStyle = useAnimatedStyle(() => ({ transform: [{ scale: stageRecoil.value }] }));
 
@@ -440,10 +431,15 @@ export function SummitGroupPhotoModal({
     ));
   }, [crew]);
 
-  const handleRandomize = useCallback(() => applyCrewPoses(null, idx => ({
-    poseId: (GROUP_PHOTO_POSES[Math.floor(Math.random() * GROUP_PHOTO_POSES.length)] ?? GROUP_PHOTO_POSES[idx % GROUP_PHOTO_POSES.length]).id,
-    flipped: Math.random() < 0.4,
-  })), [applyCrewPoses]);
+  const handleRandomize = useCallback(() => applyCrewPoses(null, idx => {
+    const rPose = nextDeterministicUnit(randSeedRef.current);
+    const rFlip = nextDeterministicUnit(rPose.nextSeed);
+    randSeedRef.current = rFlip.nextSeed;
+    return {
+      poseId: (GROUP_PHOTO_POSES[Math.floor(rPose.value * GROUP_PHOTO_POSES.length)] ?? GROUP_PHOTO_POSES[idx % GROUP_PHOTO_POSES.length]).id,
+      flipped: rFlip.value < 0.4,
+    };
+  }), [applyCrewPoses]);
 
   const handleApplyPreset = useCallback((preset: GroupPhotoSquadPresetDef) => applyCrewPoses(preset.id, idx => ({
     poseId: preset.memberPoses[idx % preset.memberPoses.length] ?? GROUP_PHOTO_POSES[0].id,
@@ -455,15 +451,22 @@ export function SummitGroupPhotoModal({
     setIsCapturing(true);
     setShareNote(null);
     playCameraShutterSfx();
-    if (!reduced) {
-      cancelAnimation(flashOp);
-      flashOp.value = withSequence(
-        withTiming(0.55, { duration: Math.round(MS.feedback * 0.25), easing: EASE.enter }),
-        withTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
+    cancelAnimation(flashOp);
+    cancelAnimation(stageRecoil);
+    if (reduced) {
+      // Calm, meaning-preserving shutter confirmation under OS reduced motion (zero scale recoil).
+      stageRecoil.value = 1;
+      flashOp.value = staySequence(
+        stayTiming(0.28, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui }),
+        stayTiming(0, { duration: reducedFadeMs(MS.quick), easing: EASE.exitSoft }),
       );
-      cancelAnimation(stageRecoil);
+    } else {
+      flashOp.value = staySequence(
+        stayTiming(0.55, { duration: IMPACT_FX.flashMs, easing: EASE.enter }),
+        stayTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
+      );
       stageRecoil.value = withSequence(
-        withTiming(SCALE.press, { duration: Math.round(MS.feedback * 0.4), easing: EASE.ui }),
+        withTiming(SCALE.press, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
         withSpring(1, SPRING.snappy),
       );
     }
@@ -516,11 +519,11 @@ export function SummitGroupPhotoModal({
     }
   }, [busyAction, capturedBlob, recap]);
 
-  if (!visible) return null;
+  if (!rendered) return null;
 
   const isLight = activeBackdrop.frameStyle === 'polaroid';
   const showSelectionRing = !isCapturing && !photoReady;
-  const rigAnimate = appActive && !reduced;
+  const rigAnimate = appActive && !reduced && !closing;
 
   const renderSlot = (member: SummitCrewMemberRecap, idx: number, avatarSize: number, compact: boolean, ultraCompact = false) => {
     const state = poseMap[member.id];
@@ -596,7 +599,9 @@ export function SummitGroupPhotoModal({
     <View style={st.stageColumn}>
       <Animated.View style={[st.stageOuterFrame, stageRecoilStyle]}>
         <View ref={stageRef} collapsable={false} testID="summit-photo-stage" style={[st.stageCanvas, { width: stageWidth, height: stageHeight, backgroundColor: activeBackdrop.bgColors[0] }]}>
-          <BackdropArtwork backdrop={activeBackdrop} seed={recap.seed} />
+          <SpireCrossfadeSwap swapKey={activeBackdrop.id} fast minOpacity={0.35} style={StyleSheet.absoluteFill}>
+            <BackdropArtwork backdrop={activeBackdrop} seed={recap.seed} />
+          </SpireCrossfadeSwap>
           <View style={[st.stageContent, isLight && st.stageContentPolaroid]}>
             <View style={st.stageHeader}>
               <View style={st.stageBadgeRow}>
@@ -635,14 +640,14 @@ export function SummitGroupPhotoModal({
             <View style={st.controlHeaderRow}>
               <Text style={st.controlLabel} numberOfLines={1}>{selectedMember ? `POSING: ${selectedMember.playerName.toUpperCase()}` : 'SELECT FIGHTER'}</Text>
               <View style={st.quickToolsRow}>
-                <TouchableOpacity testID="summit-photo-flip" onPress={handleToggleFlip} activeOpacity={0.82} style={[st.toolMiniBtn, selectedPoseState.flipped && st.toolMiniBtnActive, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Flip selected fighter horizontally">
+                <SpireTactilePressable testID="summit-photo-flip" small onPress={handleToggleFlip} style={[st.toolMiniBtn, selectedPoseState.flipped && st.toolMiniBtnActive, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Flip selected fighter horizontally">
                   <Icon name="lorc/mirror-mirror" size={12} color={selectedPoseState.flipped ? '#1A1715' : '#FEF9E7'} noShadow />
                   <Text style={[st.toolMiniBtnText, selectedPoseState.flipped && st.toolMiniBtnTextActive]} numberOfLines={1}>Flip</Text>
-                </TouchableOpacity>
-                <TouchableOpacity testID="summit-photo-randomize" onPress={handleRandomize} activeOpacity={0.82} style={[st.toolMiniBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Randomize all crew poses">
+                </SpireTactilePressable>
+                <SpireTactilePressable testID="summit-photo-randomize" small onPress={handleRandomize} style={[st.toolMiniBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Randomize all crew poses">
                   <Icon name="delapouite/rolling-dices" size={12} color="#FFE033" noShadow />
                   <Text style={st.toolMiniBtnText} numberOfLines={1}>Randomize</Text>
-                </TouchableOpacity>
+                </SpireTactilePressable>
               </View>
             </View>
             {crew.length > 1 && (
@@ -764,10 +769,11 @@ export function SummitGroupPhotoModal({
   );
 
   return (
-    <MotionModal visible={visible} interactive={visible} transparent onRequestClose={onClose} statusBarTranslucent>
-      <View style={st.backdropScrim} testID="summit-group-photo-modal">
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close Group Photo Studio" />
-        <Animated.View style={[st.modalSheet, isWideDesktop ? st.modalSheetWide : st.modalSheetCompact, { maxHeight: Math.max(520, winH - 24) }, sheetAnimStyle]}>
+    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={onClose} statusBarTranslucent>
+      <View style={st.backdropHost} testID="summit-group-photo-modal" pointerEvents={closing ? 'none' : 'auto'}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.backdropScrimLayer, backdropStyle]} />
+        <Pressable style={StyleSheet.absoluteFill} disabled={closing} onPress={closing ? undefined : onClose} accessibilityRole="button" accessibilityLabel="Close Group Photo Studio" />
+        <Animated.View style={[st.modalSheet, isWideDesktop ? st.modalSheetWide : st.modalSheetCompact, { maxHeight: Math.max(520, winH - 24) }, panelStyle]}>
           <PaperTextureLayer tone="walnut" opacity={0.76} />
           <View pointerEvents="none" style={st.sheetInnerStitch} />
           <WashiTape variant="gold" angle={-18} width={38} height={11} style={st.sheetTapeTL} />
@@ -783,53 +789,57 @@ export function SummitGroupPhotoModal({
             </View>
             <View style={st.quickToolsRow}>
               {onBackToReel && (
-                <TouchableOpacity testID="summit-photo-back-to-reel" onPress={() => { sfx('back'); onBackToReel(); }} activeOpacity={0.82} style={[st.reelPillBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Back to Highlight Reel">
+                <SpireTactilePressable testID="summit-photo-back-to-reel" small onPress={() => { sfx('back'); onBackToReel(); }} style={[st.reelPillBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Back to Highlight Reel">
                   <Icon name="delapouite/theater" size={13} color={PAPER.cream} noShadow />
                   <Text style={st.reelPillText} numberOfLines={1}>{winW < 420 ? 'Reel' : 'Highlight Reel'}</Text>
-                </TouchableOpacity>
+                </SpireTactilePressable>
               )}
-              <TouchableOpacity testID="summit-photo-close" onPress={() => { sfx('back'); onClose(); }} activeOpacity={0.82} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={[st.closeBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Close Photo Studio">
+              <SpireTactilePressable testID="summit-photo-close" small onPress={() => { sfx('back'); onClose(); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={[st.closeBtn, WEB_POINTER, WEB_TAP_CLEAN]} accessibilityRole="button" accessibilityLabel="Close Photo Studio">
                 <Icon name="lorc/cross-mark" size={14} color={PAPER.ink} noShadow />
-              </TouchableOpacity>
+              </SpireTactilePressable>
             </View>
           </View>
 
-          {isWideDesktop ? (
-            <View style={st.bodyWideRow}>
-              {stageSection}
-              <ScrollView style={st.controlsScrollWide} contentContainerStyle={st.controlsScrollContent} showsVerticalScrollIndicator={false}>{controlsSection}</ScrollView>
-            </View>
-          ) : (
-            <View style={st.bodyPortraitCol}>
-              <View style={st.pinnedStageWrap}>{stageSection}</View>
-              {!photoReady && (
-                <ScrollView style={st.controlsScrollPortrait} contentContainerStyle={st.controlsScrollContent} showsVerticalScrollIndicator={false}>{controlsSection}</ScrollView>
-              )}
-            </View>
-          )}
-
-          <View style={st.footerActionBar} testID="summit-photo-action-bar">
-            {!photoReady ? (
-              <StitchedButton testID="summit-photo-snap" variant="gold" size="md" fullWidth staples disabled={isCapturing} icon="delapouite/eye-target" label={isCapturing ? 'Snapping 1080×1350…' : 'Snap Photo'} onPress={() => void handleSnapPhoto()} accessibilityLabel="Snap Summit Group Photo" />
+          <Animated.View style={[st.modalBodyContent, contentStyle]}>
+            {isWideDesktop ? (
+              <View style={st.bodyWideRow}>
+                {stageSection}
+                <ScrollView style={st.controlsScrollWide} contentContainerStyle={st.controlsScrollContent} showsVerticalScrollIndicator={false}>{controlsSection}</ScrollView>
+              </View>
             ) : (
-              <View style={st.photoReadyFooter} testID="summit-photo-ready-bar">
-                {!isWideDesktop && (
-                  <View style={st.photoReadyBannerRow}>
-                    <Icon name="delapouite/party-popper" size={15} color={PAPER.goldLight} noShadow />
-                    <Text style={st.photoReadyBannerText} numberOfLines={1}>Photo Ready!</Text>
-                    {shareNote && <Text style={st.photoReadyInlineNote} numberOfLines={1} testID="summit-photo-status-note">· {shareNote}</Text>}
-                  </View>
-                )}
-                {narrowReady ? (
-                  <View style={st.photoReadyFooter}>
-                    {shareBtn}
-                    <View style={st.photoReadyBtnRow}>{downloadBtn}{retakeBtn}</View>
-                  </View>
-                ) : (
-                  <View style={st.photoReadyBtnRow}>{shareBtn}{downloadBtn}{retakeBtn}</View>
+              <View style={st.bodyPortraitCol}>
+                <View style={st.pinnedStageWrap}>{stageSection}</View>
+                {!photoReady && (
+                  <ScrollView style={st.controlsScrollPortrait} contentContainerStyle={st.controlsScrollContent} showsVerticalScrollIndicator={false}>{controlsSection}</ScrollView>
                 )}
               </View>
             )}
+          </Animated.View>
+
+          <View style={st.footerActionBar} testID="summit-photo-action-bar">
+            <SpireCrossfadeSwap swapKey={photoReady ? 'ready' : 'capture'} fast>
+              {!photoReady ? (
+                <StitchedButton testID="summit-photo-snap" variant="gold" size="md" fullWidth staples disabled={isCapturing} icon="delapouite/eye-target" label={isCapturing ? 'Snapping 1080×1350…' : 'Snap Photo'} onPress={() => void handleSnapPhoto()} accessibilityLabel="Snap Summit Group Photo" />
+              ) : (
+                <View style={st.photoReadyFooter} testID="summit-photo-ready-bar">
+                  {!isWideDesktop && (
+                    <View style={st.photoReadyBannerRow}>
+                      <Icon name="delapouite/party-popper" size={15} color={PAPER.goldLight} noShadow />
+                      <Text style={st.photoReadyBannerText} numberOfLines={1}>Photo Ready!</Text>
+                      {shareNote && <Text style={st.photoReadyInlineNote} numberOfLines={1} testID="summit-photo-status-note">· {shareNote}</Text>}
+                    </View>
+                  )}
+                  {narrowReady ? (
+                    <View style={st.photoReadyFooter}>
+                      {shareBtn}
+                      <View style={st.photoReadyBtnRow}>{downloadBtn}{retakeBtn}</View>
+                    </View>
+                  ) : (
+                    <View style={st.photoReadyBtnRow}>{shareBtn}{downloadBtn}{retakeBtn}</View>
+                  )}
+                </View>
+              )}
+            </SpireCrossfadeSwap>
           </View>
         </Animated.View>
       </View>
@@ -843,7 +853,9 @@ const st = StyleSheet.create({
   flexMinZero: { flex: 1, minWidth: 0 },
   darkText: { color: '#1A1715' },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  backdropScrim: { flex: 1, backgroundColor: 'rgba(26, 20, 15, 0.92)', justifyContent: 'center', alignItems: 'center', padding: 10 },
+  backdropHost: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 10 },
+  backdropScrimLayer: { backgroundColor: 'rgba(26, 20, 15, 0.92)' },
+  modalBodyContent: { flexShrink: 1, minHeight: 0, width: '100%' },
   modalSheet: { position: 'relative', width: '100%', backgroundColor: PAPER.walnut, borderRadius: RADIUS.sheet, borderWidth: 2.5, borderBottomWidth: 4, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, overflow: 'hidden', ...PAPER_SHADOW.lg },
   sheetInnerStitch: { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderRadius: RADIUS.sheet - 4, borderWidth: 1.2, borderStyle: 'dashed', borderColor: 'rgba(255, 250, 238, 0.16)', zIndex: 1 },
   sheetTapeTL: { position: 'absolute', top: 2, left: 10, zIndex: 12 },

@@ -2,7 +2,7 @@
  * Side-by-side Co-Op Player Damage Output Over Time Card (2P–8P).
  */
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Polyline, Text as SvgText } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -12,8 +12,10 @@ import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown } from '@/coop/protoco
 import { formatBigNumber } from '@/utils/bigNumber';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { STAGGER } from '@/utils/motion';
 import { sfx } from '@/audio';
 import type { CoopDamageComparison } from '../types';
+import { SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 import { spireUiStyles } from './spireUi';
 
 export const coopBreakdownToDamageStory = (bd: CoopPlayerDamageBreakdown): DamageStory => {
@@ -195,9 +197,13 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
             players.every(other => p.totalDamage >= other.totalDamage) &&
             players.some(other => other.playerId !== p.playerId && p.totalDamage > other.totalDamage);
           const cardTestId = p.isLocal ? 'coop-damage-player-local' : allySlot === 0 ? 'coop-damage-player-ally' : `coop-damage-player-ally-${allySlot}`;
+          const slotStyle = [
+            st.playerSlot,
+            players.length > 2 && st.playerSlotGrid,
+            isLargeParty && st.playerSlotCompact,
+          ];
           const cardStyle = [
             st.playerBox,
-            players.length > 2 && st.playerBoxGrid,
             isLargeParty && st.playerBoxCompact,
             { borderColor: isSelected ? PAPER.goldEdge : p.color },
             isLeader && st.playerBoxLeader,
@@ -232,21 +238,24 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
               </View>
             </>
           );
-          return onSelectPlayer ? (
-            <TouchableOpacity
-              key={p.playerId}
-              testID={cardTestId}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
-              accessibilityLabel={`Inspect ${p.name}'s Damage Breakdown`}
-              onPress={() => { sfx('click'); onSelectPlayer(p.playerId); }}
-              style={cardStyle}
-            >
-              {inner}
-            </TouchableOpacity>
-          ) : (
-            <View key={p.playerId} testID={cardTestId} style={cardStyle}>{inner}</View>
+          return (
+            <SpireStaggerItem key={p.playerId} index={idx} gapMs={STAGGER.card} distance={8} style={slotStyle}>
+              {onSelectPlayer ? (
+                <SpireTactilePressable
+                  testID={cardTestId}
+                  small
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isSelected }}
+                  accessibilityLabel={`Inspect ${p.name}'s Damage Breakdown`}
+                  onPress={() => { sfx('click'); onSelectPlayer(p.playerId); }}
+                  style={cardStyle}
+                >
+                  {inner}
+                </SpireTactilePressable>
+              ) : (
+                <View testID={cardTestId} style={cardStyle}>{inner}</View>
+              )}
+            </SpireStaggerItem>
           );
         })}
       </View>
@@ -292,9 +301,11 @@ const st = StyleSheet.create({
   title: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', letterSpacing: 1, color: PAPER.ink },
   playersRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   playersRowCompact: { gap: 6 },
+  playerSlot: { flex: 1, minWidth: 0 },
+  playerSlotGrid: { flexBasis: '47%', minWidth: 132 },
+  playerSlotCompact: { flexBasis: '47%', minWidth: 120 },
   playerBox: { flex: 1, minWidth: 0, backgroundColor: PAPER.creamDeep, borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, padding: 8, gap: 6, ...PAPER_SHADOW.sm },
-  playerBoxGrid: { flexBasis: '47%', minWidth: 132 },
-  playerBoxCompact: { flexBasis: '47%', minWidth: 120, padding: 6, gap: 4 },
+  playerBoxCompact: { padding: 6, gap: 4 },
   playerBoxLeader: { backgroundColor: '#FBF3DA' },
   playerBoxSelected: { borderWidth: 2.5, borderBottomWidth: 4, backgroundColor: '#FBF0C9' },
   inspectHint: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: PAPER.inkMuted, marginTop: -4 },

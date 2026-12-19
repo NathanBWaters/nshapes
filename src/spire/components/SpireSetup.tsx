@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -18,13 +18,14 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { EASE, IDLE_LOOP, MS } from '@/utils/motion';
 import type { CharacterName } from '@/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { buildSummitShareUrl, getDailySummitConfig, normalizeDateKey, type SummitDailyMutatorId } from '@/adventure/dailySeed';
 import { randomSeed } from '@/adventure/engine/rng';
 import { sfx } from '@/audio';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
-import { Eyebrow, PopIn } from '@/adventure/components/ui';
+import { Eyebrow } from '@/adventure/components/ui';
 import { MAX_ASCENSION } from '../data/ascensions';
 import { dailyMutatorModifiers } from '../data/dailyModifiers';
 import { formatAscensionDescription } from '../data/displayCopy';
@@ -33,7 +34,7 @@ import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import { MAX_SUMMIT_WEAPONS, type CreateSpireRunOptions } from '../engine/runState';
 import type { SpireMeta, SpireRun } from '../types';
-import { SpireCrossfadeSwap, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireInlineDrawer, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
 import { SpireFighterPicker } from './SpireFighterPicker';
 import SpireCoopLobby, { type SpireCoopLobbyProps } from './SpireCoopLobby';
 import { SpireFolderTabs, isSvgEl, spireUiStyles, type SpireFolderTabItem } from './spireUi';
@@ -104,21 +105,21 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const starOpacity = useSharedValue(0.92);
   const starScale = useSharedValue(1);
   useEffect(() => {
-    if (!appActive || reducedMotion) {
+    if (!appActive || reducedMotion || SPIRE_MOTION_INSTANT) {
       cancelAnimation(starOpacity);
       cancelAnimation(starScale);
       starOpacity.value = 0.92;
       starScale.value = 1;
       return;
     }
-    // Crisp 1.2s starlight shimmer on Setup arrival, then rests luminous at 0 idle RAFs
+    // Crisp starlight shimmer on Setup arrival within `IDLE_LOOP.uiAmbientScaleMax`, then rests at 0 idle RAFs.
     starOpacity.value = withSequence(
-      withTiming(0.62, { duration: 550, easing: Easing.inOut(Easing.sin) }),
-      withTiming(1, { duration: 650, easing: Easing.inOut(Easing.sin) }),
+      withTiming(0.62, { duration: MS.panel + MS.quick, easing: EASE.drift }),
+      withTiming(1, { duration: MS.hero, easing: EASE.drift }),
     );
     starScale.value = withSequence(
-      withTiming(1.03, { duration: 600, easing: Easing.inOut(Easing.sin) }),
-      withTiming(1, { duration: 600, easing: Easing.inOut(Easing.sin) }),
+      withTiming(1 + IDLE_LOOP.uiAmbientScaleMax, { duration: MS.hero, easing: EASE.drift }),
+      withTiming(1, { duration: MS.hero, easing: EASE.drift }),
     );
     return () => {
       cancelAnimation(starOpacity);
@@ -217,6 +218,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
   const activeModeKey: ModeTabKey = climbMode === 'coop' ? 'coop' : tab;
   const hasLiveActiveRun = Boolean(activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory');
+  const lastLiveRunRef = useRef<SpireRun | null>(hasLiveActiveRun ? activeRun : null);
+  if (hasLiveActiveRun && activeRun) lastLiveRunRef.current = activeRun;
+  const displayActiveRun = hasLiveActiveRun && activeRun ? activeRun : lastLiveRunRef.current;
 
   const handleSelectMode = (nextKey: ModeTabKey) => {
     if (nextKey === activeModeKey) return;
@@ -369,93 +373,95 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
       <View style={st.scrollHost}>
         <ScrollView ref={setupScrollRef} style={spireUiStyles.flexOne} contentContainerStyle={[st.body, isShortLandscape && st.bodyLandscape]}>
-          {climbMode === 'coop' ? (
-            <SpireCoopLobby
-              roomCode={coopLobbyProps?.roomCode ?? null}
-              connectionState={coopLobbyProps?.connectionState ?? 'idle'}
-              errorMessage={coopLobbyProps?.errorMessage}
-              isHost={coopLobbyProps?.isHost ?? false}
-              localPlayer={coopLobbyProps?.localPlayer ?? null}
-              allyPlayer={coopLobbyProps?.allyPlayer ?? null}
-              allyPlayers={coopLobbyProps?.allyPlayers}
-              selectedFighter={coopLobbyProps?.selectedFighter ?? fighter}
-              fighterWins={coopLobbyProps?.fighterWins ?? meta.fighterWins}
-              ascension={coopLobbyProps?.ascension ?? ascension}
-              maxSelectableAsc={coopLobbyProps?.maxSelectableAsc ?? maxSelectableAsc}
-              initialCoopCode={coopLobbyProps?.initialCoopCode ?? initialCoopCode}
-              coopServer={coopLobbyProps?.coopServer}
-              canStartClimb={coopLobbyProps?.canStartClimb ?? false}
-              onSelectFighter={next => { setFighter(next); coopLobbyProps?.onSelectFighter(next); }}
-              onChangeAscension={next => { setAscension(next); coopLobbyProps?.onChangeAscension?.(next); }}
-              onCreateRoom={coopLobbyProps?.onCreateRoom ?? (() => {})}
-              onJoinRoom={coopLobbyProps?.onJoinRoom ?? (() => {})}
-              onLeaveRoom={coopLobbyProps?.onLeaveRoom ?? (() => {})}
-              onKickPlayer={coopLobbyProps?.onKickPlayer}
-              onToggleReady={coopLobbyProps?.onToggleReady ?? (() => {})}
-              onStartClimb={coopLobbyProps?.onStartClimb ?? (() => {})}
-            />
-          ) : (
-            <>
-              {hasSharedLaunch && (
-                <TornBanner
-                  testID="spire-shared-banner"
-                  tone="gold"
-                  tape="cream"
-                  tapePosition="sides"
-                  craftIcon="sparkles"
-                  craftIconSize={18}
-                  text={
-                    tab === 'daily'
-                      ? `Loaded Daily Summit · ${dailyConfig.dateKey}`
-                      : `Shared Seed #${seed}${initialFighter ? ` · ${initialFighter}` : ''}${initialAscension ? ` · Ascension ${initialAscension}` : ''}`
-                  }
-                  textStyle={st.sharedBannerText}
-                />
-              )}
+          <SpireCrossfadeSwap swapKey={activeModeKey} fast>
+            {climbMode === 'coop' ? (
+              <SpireCoopLobby
+                roomCode={coopLobbyProps?.roomCode ?? null}
+                connectionState={coopLobbyProps?.connectionState ?? 'idle'}
+                errorMessage={coopLobbyProps?.errorMessage}
+                isHost={coopLobbyProps?.isHost ?? false}
+                localPlayer={coopLobbyProps?.localPlayer ?? null}
+                allyPlayer={coopLobbyProps?.allyPlayer ?? null}
+                allyPlayers={coopLobbyProps?.allyPlayers}
+                selectedFighter={coopLobbyProps?.selectedFighter ?? fighter}
+                fighterWins={coopLobbyProps?.fighterWins ?? meta.fighterWins}
+                ascension={coopLobbyProps?.ascension ?? ascension}
+                maxSelectableAsc={coopLobbyProps?.maxSelectableAsc ?? maxSelectableAsc}
+                initialCoopCode={coopLobbyProps?.initialCoopCode ?? initialCoopCode}
+                coopServer={coopLobbyProps?.coopServer}
+                canStartClimb={coopLobbyProps?.canStartClimb ?? false}
+                onSelectFighter={next => { setFighter(next); coopLobbyProps?.onSelectFighter(next); }}
+                onChangeAscension={next => { setAscension(next); coopLobbyProps?.onChangeAscension?.(next); }}
+                onCreateRoom={coopLobbyProps?.onCreateRoom ?? (() => {})}
+                onJoinRoom={coopLobbyProps?.onJoinRoom ?? (() => {})}
+                onLeaveRoom={coopLobbyProps?.onLeaveRoom ?? (() => {})}
+                onKickPlayer={coopLobbyProps?.onKickPlayer}
+                onToggleReady={coopLobbyProps?.onToggleReady ?? (() => {})}
+                onStartClimb={coopLobbyProps?.onStartClimb ?? (() => {})}
+              />
+            ) : (
+              <>
+                {hasSharedLaunch && (
+                  <TornBanner
+                    testID="spire-shared-banner"
+                    tone="gold"
+                    tape="cream"
+                    tapePosition="sides"
+                    craftIcon="sparkles"
+                    craftIconSize={18}
+                    text={
+                      tab === 'daily'
+                        ? `Loaded Daily Summit · ${dailyConfig.dateKey}`
+                        : `Shared Seed #${seed}${initialFighter ? ` · ${initialFighter}` : ''}${initialAscension ? ` · Ascension ${initialAscension}` : ''}`
+                    }
+                    textStyle={st.sharedBannerText}
+                  />
+                )}
 
-              {hasLiveActiveRun && activeRun && (
-                <PopIn>
-                  <PaperSurface tone="cream" stitched elevation="md" radius={14} borderColor={PAPER.goldDark} contentStyle={st.resumeCardContent}>
-                    <View style={st.resumeHead}>
-                      <SpireLightweightBreath keySeed={`resume-${activeRun.fighter}`} size={44}>
-                        <PaperSticker borderPx={2}>
-                          <FighterAvatar character={activeRun.fighter} size={44} health={activeRun.hearts} maxHealth={activeRun.maxHearts} animate={false} lightweight framed />
-                        </PaperSticker>
-                      </SpireLightweightBreath>
-                      <View style={spireUiStyles.flexMinZero}>
-                        <Eyebrow text={activeRun.isDaily ? `DAILY CLIMB · ${activeRun.dailyDate}` : 'CLIMB IN PROGRESS'} color={PAPER.goldEdge} />
-                        <Text style={st.resumeTitle} numberOfLines={1}>
-                          {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · {activeRun.floor <= 0 ? 'Start' : `Floor ${activeRun.floor}`}
-                        </Text>
-                        <Text style={st.resumeSub}>
-                          ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins.toLocaleString('en-US')} coins · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {activeRun.ascension}
-                        </Text>
+                <SpireInlineDrawer visible={hasLiveActiveRun && Boolean(displayActiveRun)}>
+                  {displayActiveRun && (
+                    <PaperSurface tone="cream" stitched elevation="md" radius={14} borderColor={PAPER.goldDark} contentStyle={st.resumeCardContent}>
+                      <View style={st.resumeHead}>
+                        <SpireLightweightBreath keySeed={`resume-${displayActiveRun.fighter}`} size={44}>
+                          <PaperSticker borderPx={2}>
+                            <FighterAvatar character={displayActiveRun.fighter} size={44} health={displayActiveRun.hearts} maxHealth={displayActiveRun.maxHearts} animate={false} lightweight framed />
+                          </PaperSticker>
+                        </SpireLightweightBreath>
+                        <View style={spireUiStyles.flexMinZero}>
+                          <Eyebrow text={displayActiveRun.isDaily ? `DAILY CLIMB · ${displayActiveRun.dailyDate}` : 'CLIMB IN PROGRESS'} color={PAPER.goldEdge} />
+                          <Text style={st.resumeTitle} numberOfLines={1}>
+                            {displayActiveRun.fighter} · {displayActiveRun.endless ? `Endless Act ${displayActiveRun.act}` : `Act ${displayActiveRun.act}`} · {displayActiveRun.floor <= 0 ? 'Start' : `Floor ${displayActiveRun.floor}`}
+                          </Text>
+                          <Text style={st.resumeSub}>
+                            ♥ {displayActiveRun.hearts}/{displayActiveRun.maxHearts} · {displayActiveRun.coins.toLocaleString('en-US')} coins · {displayActiveRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {displayActiveRun.ascension}
+                          </Text>
+                        </View>
                       </View>
-                    </View>
-                    {confirmAbandon ? (
-                      <View style={st.resumeBtns} testID="spire-abandon-confirm-row">
-                        <StitchedButton testID="spire-abandon-cancel" size="sm" variant="cream" label="Cancel" onPress={() => { sfx('click'); setConfirmAbandon(false); }} />
-                        <StitchedButton
-                          testID="spire-abandon-run"
-                          size="sm"
-                          variant="crimson"
-                          label="Confirm Abandon?"
-                          onPress={() => { sfx('back'); setConfirmAbandon(false); onAbandonActive(); }}
-                          style={spireUiStyles.flexOne}
-                          fullWidth
-                        />
-                      </View>
-                    ) : (
-                      <View style={st.resumeBtns}>
-                        <StitchedButton testID="spire-resume-run" size="md" variant="gold" label="Resume Climb" craftIcon="mountain-comet" onPress={onResume} style={spireUiStyles.flexOne} fullWidth />
-                        <StitchedButton testID="spire-abandon-run" size="sm" variant="cream" label="Abandon" onPress={() => { sfx('click'); setConfirmAbandon(true); }} />
-                      </View>
-                    )}
-                  </PaperSurface>
-                </PopIn>
-              )}
+                      <SpireCrossfadeSwap swapKey={confirmAbandon ? 'confirm' : 'idle'} fast>
+                        {confirmAbandon ? (
+                          <View style={st.resumeBtns} testID="spire-abandon-confirm-row">
+                            <StitchedButton testID="spire-abandon-cancel" size="sm" variant="cream" label="Cancel" onPress={() => { sfx('click'); setConfirmAbandon(false); }} />
+                            <StitchedButton
+                              testID="spire-abandon-run"
+                              size="sm"
+                              variant="crimson"
+                              label="Confirm Abandon?"
+                              onPress={() => { sfx('back'); setConfirmAbandon(false); onAbandonActive(); }}
+                              style={spireUiStyles.flexOne}
+                              fullWidth
+                            />
+                          </View>
+                        ) : (
+                          <View style={st.resumeBtns}>
+                            <StitchedButton testID="spire-resume-run" size="md" variant="gold" label="Resume Climb" craftIcon="mountain-comet" onPress={onResume} style={spireUiStyles.flexOne} fullWidth />
+                            <StitchedButton testID="spire-abandon-run" size="sm" variant="cream" label="Abandon" onPress={() => { sfx('click'); setConfirmAbandon(true); }} />
+                          </View>
+                        )}
+                      </SpireCrossfadeSwap>
+                    </PaperSurface>
+                  )}
+                </SpireInlineDrawer>
 
-              <SpireCrossfadeSwap swapKey={tab}>
                 {tab === 'standard' ? (
                   <View style={st.standardStack}>
                     <SpireFighterPicker
@@ -503,7 +509,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       >
                         <Text style={st.seedToggleText}>Seed &amp; Share {showSeedTools ? '▴' : '▾'}</Text>
                       </SpireTactilePressable>
-                      {showSeedTools && (
+                      <SpireInlineDrawer visible={showSeedTools}>
                         <View style={st.seedRow}>
                           <SpireStatPop value={seed}><Text style={st.seedText}>Run Seed: #{seed}</Text></SpireStatPop>
                           <View style={st.seedActions}>
@@ -511,7 +517,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                             <StitchedButton testID="spire-reroll-seed" size="sm" variant="kraft" craftIcon="recycle" label="New Seed" onPress={() => { sfx('click'); setSeed(randomSeed()); }} />
                           </View>
                         </View>
-                      )}
+                      </SpireInlineDrawer>
                     </View>
                   </View>
                 ) : (
@@ -580,9 +586,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                     </View>
                   </View>
                 )}
-              </SpireCrossfadeSwap>
-            </>
-          )}
+              </>
+            )}
+          </SpireCrossfadeSwap>
         </ScrollView>
         {climbMode === 'solo' && HAS_SVG_FADE && (
           <View pointerEvents="none" style={st.scrollBottomFade}>
@@ -602,7 +608,11 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       {climbMode === 'solo' && (
         <View style={[st.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <PaperTextureLayer tone="walnut" opacity={0.72} />
-          <View style={st.footerConstrain}>
+          <SpireCrossfadeSwap
+            swapKey={confirmStartKind && hasLiveActiveRun && activeRun ? `confirm-${confirmStartKind}` : tab}
+            fast
+            style={st.footerConstrain}
+          >
             {confirmStartKind && hasLiveActiveRun && activeRun ? (
               <View style={st.overwriteConfirmBox} testID="spire-overwrite-confirm-row">
                 <Text style={st.overwriteConfirmText} numberOfLines={2}>
@@ -671,7 +681,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                 </SpireTactilePressable>
               </View>
             )}
-          </View>
+          </SpireCrossfadeSwap>
         </View>
       )}
     </View>

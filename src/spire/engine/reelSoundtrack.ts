@@ -19,6 +19,7 @@ import {
   type FightMood,
 } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
+import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 
 export interface ReelSoundtrackWeapon {
@@ -253,7 +254,8 @@ export function buildReelCelebrationMood(input: ReelSoundtrackBeatInput): FightM
  *   immediately heats up and shines across the stereo field.
  */
 export function pickReelEntranceStings(
-  weapons: readonly ReelSoundtrackWeapon[]
+  weapons: readonly ReelSoundtrackWeapon[],
+  initialDelayMs = 0,
 ): { weaponId: string; slot: number; afterMs: number; level: number }[] {
   const ordered = normalizeReelWeapons(weapons, MAX_REEL_WEAPONS);
   if (ordered.length === 0) return [];
@@ -292,7 +294,7 @@ export function pickReelEntranceStings(
   return chosen.map((w, idx) => ({
     weaponId: w.id,
     slot: idx,
-    afterMs: idx * staggerMs,
+    afterMs: initialDelayMs + idx * staggerMs,
     level: w.level,
   }));
 }
@@ -386,8 +388,9 @@ export function createReelSoundtrackSession(): ReelSoundtrackSession {
       return;
     }
 
-    // Hero Spotlight (`member_spotlight`) / Solo Greatest Hit (`greatest_hit`)
-    const stings = pickReelEntranceStings(orderedWeapons);
+    // Hero Spotlight (`member_spotlight`) / Solo Greatest Hit (`greatest_hit`):
+    // Offset sting #0 by `MS.quick` (180 ms) so audio lands frame-locked with `WeaponArsenalShowcase`'s visual entrance (never early).
+    const stings = pickReelEntranceStings(orderedWeapons, MS.quick);
     for (let i = 0; i < stings.length; i++) {
       const s = stings[i];
       safeRun(() => band.fire(s.weaponId, s.slot, s.afterMs, s.level));

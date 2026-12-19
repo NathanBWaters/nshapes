@@ -2,7 +2,7 @@
  * Starfall Summit — 2–8P Co-Op Party Lobby Card.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
@@ -11,13 +11,14 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
 import { buildSummitCoopShareUrl, DEFAULT_SHARE_BASE_URL, normalizeCoopRoomCode } from '@/adventure/dailySeed';
+import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { formatAscensionDescription } from '../data/displayCopy';
 import { scaleFoeHpForParty } from '../engine/bridge';
 import type { SpireCoopConnectionState, SpireCoopPartySize, SpireCoopPlayerView } from '../types';
 import { SpireFighterPicker } from './SpireFighterPicker';
-import { SpireStatPop, SpireTactilePressable } from './SpireMotion';
+import { SpireCrossfadeSwap, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
 import { spireUiStyles } from './spireUi';
 
 export interface SpireCoopLobbyProps {
@@ -67,6 +68,7 @@ const PartySlotCard: React.FC<{
   roleLabel: string;
   fighter?: CharacterName;
   ready: boolean;
+  isLocal?: boolean;
   statusText: string;
   statusTestID?: string;
   compact: boolean;
@@ -78,7 +80,7 @@ const PartySlotCard: React.FC<{
   onCancelKick?: () => void;
   onConfirmKick?: () => void;
 }> = ({
-  testID, roleLabel, fighter, ready, statusText, statusTestID, compact,
+  testID, roleLabel, fighter, ready, isLocal = false, statusText, statusTestID, compact,
   playerId, playerName, canKick, confirmingKick, onRequestKick, onCancelKick, onConfirmKick,
 }) => (
   <View testID={testID} style={[st.playerSlot, compact && st.playerSlotCompact, ready && st.playerSlotReady, !fighter && st.playerSlotEmpty]}>
@@ -87,9 +89,9 @@ const PartySlotCard: React.FC<{
       <View style={st.roleRight}>
         {ready && <View style={st.readyMiniBadge}><Text style={st.readyMiniText}>READY</Text></View>}
         {canKick && !confirmingKick && playerId && onRequestKick && (
-          <TouchableOpacity
+          <SpireTactilePressable
             testID={`coop-kick-${playerId}`}
-            activeOpacity={0.8}
+            small
             accessibilityRole="button"
             accessibilityLabel={`Remove ${playerName ?? 'teammate'} from party`}
             onPress={() => { sfx('click'); onRequestKick(); }}
@@ -97,15 +99,17 @@ const PartySlotCard: React.FC<{
           >
             <Icon name="lorc/cross-mark" size={9} color={PAPER.crimsonDark} noShadow />
             <Text style={st.kickChipText}>Remove</Text>
-          </TouchableOpacity>
+          </SpireTactilePressable>
         )}
       </View>
     </View>
     {fighter ? (
       <>
-        <PaperSticker borderPx={2}>
-          <FighterAvatar character={fighter} size={compact ? 40 : 48} mood={ready ? 'victory' : 'anticipation'} lightweight animate={false} framed />
-        </PaperSticker>
+        <SpireLightweightBreath keySeed={`lobby-${roleLabel}-${fighter}`} size={compact ? 40 : 48} active={isLocal} subtle>
+          <PaperSticker borderPx={2}>
+            <FighterAvatar character={fighter} size={compact ? 40 : 48} mood={ready ? 'victory' : 'anticipation'} lightweight animate={false} framed />
+          </PaperSticker>
+        </SpireLightweightBreath>
         <Text style={st.slotName} numberOfLines={1}>{fighter}</Text>
       </>
     ) : (
@@ -114,31 +118,33 @@ const PartySlotCard: React.FC<{
       </View>
     )}
     <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>{statusText}</Text>
-    {confirmingKick && playerId && onCancelKick && onConfirmKick && (
-      <View style={st.kickConfirmBox} testID={`coop-kick-confirm-row-${playerId}`}>
-        <Text style={st.kickConfirmTitle} numberOfLines={1}>Remove {playerName ?? 'teammate'}?</Text>
-        <View style={st.kickConfirmActions}>
-          <TouchableOpacity
-            testID={`coop-kick-cancel-${playerId}`}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            onPress={() => { sfx('click'); onCancelKick(); }}
-            style={st.kickCancelBtn}
-          >
-            <Text style={st.kickCancelText}>Cancel</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID={`coop-kick-confirm-${playerId}`}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            onPress={() => { sfx('back'); onConfirmKick(); }}
-            style={st.kickConfirmBtn}
-          >
-            <Text style={st.kickConfirmText}>Remove</Text>
-          </TouchableOpacity>
+    <AnimatedDisclosure visible={Boolean(confirmingKick && playerId && onCancelKick && onConfirmKick)}>
+      {playerId && onCancelKick && onConfirmKick && (
+        <View style={st.kickConfirmBox} testID={`coop-kick-confirm-row-${playerId}`}>
+          <Text style={st.kickConfirmTitle} numberOfLines={1}>Remove {playerName ?? 'teammate'}?</Text>
+          <View style={st.kickConfirmActions}>
+            <SpireTactilePressable
+              testID={`coop-kick-cancel-${playerId}`}
+              small
+              accessibilityRole="button"
+              onPress={() => { sfx('click'); onCancelKick(); }}
+              style={st.kickCancelBtn}
+            >
+              <Text style={st.kickCancelText}>Cancel</Text>
+            </SpireTactilePressable>
+            <SpireTactilePressable
+              testID={`coop-kick-confirm-${playerId}`}
+              small
+              accessibilityRole="button"
+              onPress={() => { sfx('back'); onConfirmKick(); }}
+              style={st.kickConfirmBtn}
+            >
+              <Text style={st.kickConfirmText}>Remove</Text>
+            </SpireTactilePressable>
+          </View>
         </View>
-      </View>
-    )}
+      )}
+    </AnimatedDisclosure>
   </View>
 );
 
@@ -252,12 +258,15 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             </View>
           </View>
 
-          {errorMessage ? (
-            <TornBanner tone="rose" icon="lorc/laser-warning" testID="coop-error-banner">
-              <Text style={st.errorText}>{errorMessage}</Text>
-            </TornBanner>
-          ) : null}
+          <AnimatedDisclosure visible={Boolean(errorMessage)}>
+            {errorMessage ? (
+              <TornBanner tone="rose" icon="lorc/laser-warning" testID="coop-error-banner">
+                <Text style={st.errorText}>{errorMessage}</Text>
+              </TornBanner>
+            ) : null}
+          </AnimatedDisclosure>
 
+          <SpireCrossfadeSwap swapKey={roomCode ? 'room' : 'entry'} fast>
           {!roomCode ? (
             <View style={st.entryWrap}>
               <StitchedButton
@@ -326,6 +335,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   roleLabel={isHost ? 'HOST · YOU' : 'GUEST · YOU'}
                   fighter={displayLocalFighter}
                   ready={localReady}
+                  isLocal
                   statusText={localReady ? 'Ready to climb ✓' : 'Tap Ready Up when set'}
                   compact={isLargeParty}
                 />
@@ -377,7 +387,9 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                       >
                         <Text style={st.ascStepText}>−</Text>
                       </SpireTactilePressable>
-                      <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                      <SpireStatPop value={ascension}>
+                        <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                      </SpireStatPop>
                       <SpireTactilePressable
                         testID="coop-asc-up"
                         small
@@ -389,7 +401,9 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                       </SpireTactilePressable>
                     </View>
                   ) : (
-                    <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                    <SpireStatPop value={ascension}>
+                      <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                    </SpireStatPop>
                   )}
                 </View>
                 <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
@@ -436,6 +450,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
               )}
             </View>
           )}
+          </SpireCrossfadeSwap>
         </PaperSurface>
       </View>
 

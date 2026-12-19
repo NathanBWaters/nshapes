@@ -123,7 +123,7 @@ const SpireHeader: React.FC<Props> = ({
             <View style={[st.coinPill, compact && st.coinPillCompact]}>
               <PaperTextureLayer tone="cream" opacity={0.42} borderRadius={999} />
               <CraftIcon name="coin" size={ultraNarrow ? 15 : 17} />
-              <SpireCountUp target={run.coins} animateChanges ticks={6} style={[st.coinText, compact && st.coinTextCompact]} />
+              <SpireCountUp target={run.coins} animateChanges bumpOnFinish={false} ticks={6} style={[st.coinText, compact && st.coinTextCompact]} />
             </View>
           </SpireStatPop>
         </SpotlightTarget>

@@ -2,8 +2,8 @@
  * Starfall Summit — Victory (with Enter Endless Starfall!) & Defeat Summary Screen.
  * Reuses `FighterAvatar`, `WeaponChip`, `FightReplay`, `BattleResultsChrome`, and `spireUi`.
  */
-import React, { useEffect, useMemo, useState } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon from '@/components/Icon';
@@ -16,7 +16,7 @@ import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAs
 import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { getEmoteById } from '@/rig/emotes';
 import type { WardrobeLoadout } from '@/rig/types';
@@ -35,7 +35,7 @@ import { computeSpireRating, formatSpireShareCard } from '../engine/share';
 import { buildSummitRecap } from '../engine/summitRecap';
 import { COOP_MAX_PLAYERS, type CoopPlayerDamageBreakdown, type CoopPlayerInfo } from '@/coop/protocol';
 import type { CoopDamageComparison, SpireClimbHighlights, SpireLastFightSnapshot, SpireRun } from '../types';
-import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireStaggerItem } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCountUp, SpireInlineDrawer, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 import { CoopDamageComparisonCard, coopBreakdownToDamageStory } from './CoopDamageComparisonCard';
 import { SummitHighlightReelModal } from './SummitHighlightReelModal';
 import { SummitGroupPhotoModal } from './SummitGroupPhotoModal';
@@ -133,16 +133,17 @@ const SpireEndScreen: React.FC<Props> = ({
 
   const crestScale = useSharedValue(motionReduced ? 1 : victory ? SCALE.slam : 0.78);
   const crestY = useSharedValue(motionReduced ? 0 : victory ? -12 : -6);
-  const crestOp = useSharedValue(motionReduced ? 1 : 0.35);
+  const crestOp = useSharedValue(SPIRE_MOTION_INSTANT ? 1 : reduced ? 0 : 0.35);
   const barFill = useSharedValue(motionReduced ? rating.tierProgress / 100 : 0);
 
   useEffect(() => {
     if (SPIRE_MOTION_INSTANT) return;
     if (reduced) {
-      crestScale.value = 1; crestY.value = 0; crestOp.value = 1; barFill.value = rating.tierProgress / 100;
-      return;
+      crestScale.value = 1; crestY.value = 0; barFill.value = rating.tierProgress / 100;
+      crestOp.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+      return () => cancelAnimation(crestOp);
     }
-    crestOp.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
+    crestOp.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     crestY.value = withTiming(0, { duration: MS.quick, easing: victory ? EASE.impact : EASE.enterSoft });
     crestScale.value = withSequence(
       withTiming(victory ? 0.92 : 1.04, { duration: MS.quick, easing: victory ? EASE.impact : EASE.enter }),
@@ -209,6 +210,10 @@ const SpireEndScreen: React.FC<Props> = ({
   const leadMember = recap.crew[0];
   const crestCrew = useMemo(() => recap.crew.slice(0, COOP_MAX_PLAYERS), [recap.crew]);
   const crestRows = useMemo(() => splitCrewRows(crestCrew), [crestCrew]);
+  const lastHighlightPlanRef = useRef<HighlightReelPlan | null>(null);
+  if (highlightReelPlan) lastHighlightPlanRef.current = highlightReelPlan;
+  const activeHighlightPlan = highlightReelPlan ?? lastHighlightPlanRef.current;
+
   const modalOverlayOpen = showSummitReel || showGroupPhoto || Boolean(highlightReelPlan) || replayOpen;
   const animateEndAvatars = !motionReduced && !modalOverlayOpen;
   const victorSubject = recap.isCoop ? `Your ${recap.crew.length}-hero crew` : run.fighter;
@@ -281,8 +286,8 @@ const SpireEndScreen: React.FC<Props> = ({
           {lastFight && (
             <FightReplay visible={replayOpen} run={lastFight.run} fightId={lastFight.fightId} replayId={socialResult?.replayId ?? null} recording={lastFight.recording ?? undefined} save={lastFight.saveSnapshot} unlockedEvolutionIds={run.unlockedEvolutions} allEvolutionsUnlocked={run.unlockedEvolutions === undefined} evolutionUnlockContext="summit" onClose={() => setReplayOpen(false)} />
           )}
-          {highlightReelPlan && (
-            <HighlightReelModal visible plan={highlightReelPlan} autoRecord={highlightReelAutoRecord} onVideoExported={res => setShareNote(res.message)} onClose={() => setHighlightReelPlan(null)} />
+          {activeHighlightPlan && (
+            <HighlightReelModal visible={Boolean(highlightReelPlan)} plan={activeHighlightPlan} autoRecord={highlightReelAutoRecord} onVideoExported={res => setShareNote(res.message)} onClose={() => setHighlightReelPlan(null)} />
           )}
           <UsernameModal visible={usernameModalOpen} fighter={run.fighter} title="Claim Your Username" serverBaseUrl={socialServerBaseUrl} onClose={() => setUsernameModalOpen(false)} testID="spire-username-modal" />
           <SummitHighlightReelModal visible={showSummitReel} recap={recap} onClose={() => setShowSummitReel(false)} onOpenGroupPhoto={() => { setShowSummitReel(false); setShowGroupPhoto(true); }} />
@@ -366,7 +371,7 @@ const SpireEndScreen: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
-        {showClaimUsernamePill && (
+        <SpireInlineDrawer visible={showClaimUsernamePill}>
           <View style={st.claimUsernameCard} testID="spire-claim-username-pill">
             <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }} />
             <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
@@ -374,14 +379,14 @@ const SpireEndScreen: React.FC<Props> = ({
               <Text style={st.claimUsernameTitle} numberOfLines={1}>Put your name on the leaderboard</Text>
               <Text style={st.claimUsernameSub} numberOfLines={1}>Currently posted as {selfProfile?.displayName ?? 'Trail Critter'}</Text>
             </View>
-            <TouchableOpacity testID="spire-set-username-btn" onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.claimUsernameBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
+            <SpireTactilePressable testID="spire-set-username-btn" small onPress={() => { sfx('click'); setUsernameModalOpen(true); }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} style={st.claimUsernameBtn} accessibilityRole="button" accessibilityLabel="Set your leaderboard username">
               <Text style={st.claimUsernameBtnText}>Set Name</Text>
-            </TouchableOpacity>
-            <TouchableOpacity testID="spire-dismiss-username-btn" onPress={() => { sfx('click'); setUsernameNudgeDismissed(true); }} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={st.claimUsernameDismiss} accessibilityRole="button" accessibilityLabel="Dismiss username suggestion">
+            </SpireTactilePressable>
+            <SpireTactilePressable testID="spire-dismiss-username-btn" small onPress={() => { sfx('click'); setUsernameNudgeDismissed(true); }} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }} style={st.claimUsernameDismiss} accessibilityRole="button" accessibilityLabel="Dismiss username suggestion">
               <Icon name="lorc/cross-mark" size={13} color="#78716C" noShadow />
-            </TouchableOpacity>
+            </SpireTactilePressable>
           </View>
-        )}
+        </SpireInlineDrawer>
 
         {socialResult?.rival && (
           <RivalComparisonCard
@@ -477,9 +482,9 @@ const SpireEndScreen: React.FC<Props> = ({
                 <View style={st.allyScopeRow}>
                   <View style={st.allyScopePill} testID="spire-end-ally-scope-pill"><Text style={st.allyScopePillText}>Final Fight Only</Text></View>
                   {localCompPlayer && (
-                    <TouchableOpacity testID="spire-end-back-to-local-breakdown" onPress={() => { sfx('click'); setSelectedCoopPlayerId(localCompPlayer.playerId); }} style={st.allyBackBtn} activeOpacity={0.8}>
+                    <SpireTactilePressable testID="spire-end-back-to-local-breakdown" small onPress={() => { sfx('click'); setSelectedCoopPlayerId(localCompPlayer.playerId); }} style={st.allyBackBtn} accessibilityRole="button">
                       <Text style={st.allyBackBtnText}>Mine</Text>
-                    </TouchableOpacity>
+                    </SpireTactilePressable>
                   )}
                 </View>
               }
@@ -502,13 +507,13 @@ const SpireEndScreen: React.FC<Props> = ({
             weaponBuilds={activeStory === finalFightStory && lastFight ? lastFight.builds : builds}
             equippedEvolutions={run.equippedEvolutions} unlockedEvolutionIds={run.unlockedEvolutions}
             allEvolutionsUnlocked={run.unlockedEvolutions === undefined} evolutionUnlockContext="summit"
-            startDelayMs={380} reduced={reduced} testID="spire-end-damage-story"
+            startDelayMs={MS.panel} reduced={reduced} testID="spire-end-damage-story"
             headerRight={canToggleScope ? (
               <View style={st.scopeToggle}>
                 {(['climb', 'final'] as const).map(mode => (
-                  <TouchableOpacity key={mode} testID={`spire-story-scope-${mode}`} onPress={() => { sfx('click'); setStoryScope(mode); }} style={[st.scopeBtn, storyScope === mode && st.scopeBtnActive]} activeOpacity={0.8}>
+                  <SpireTactilePressable key={mode} testID={`spire-story-scope-${mode}`} small onPress={() => { sfx('click'); setStoryScope(mode); }} style={[st.scopeBtn, storyScope === mode && st.scopeBtnActive]} accessibilityRole="button">
                     <Text style={[st.scopeBtnText, storyScope === mode && st.scopeBtnTextActive]}>{mode === 'climb' ? 'Climb' : 'Last'}</Text>
-                  </TouchableOpacity>
+                  </SpireTactilePressable>
                 ))}
               </View>
             ) : undefined}

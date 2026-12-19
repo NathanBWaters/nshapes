@@ -3,8 +3,8 @@
  * Co-Op ready barriers, ally target pickers, weapon-offer metadata, NB3 folder
  * tabs, crew row formations, and shared cardstock styles across `src/spire/components/`.
  */
-import React from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useRef } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperSurface, TornBanner, type CraftIconName } from '@/components/papercraft';
@@ -13,6 +13,7 @@ import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import type { OfferBadge } from '@/adventure/components/SharedCards';
+import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -104,19 +105,25 @@ export const SpireCoopReadyBanner: React.FC<{
   duoWaitSuffix?: string;
   readySuffix?: string;
 }> = ({ coopReady, testID, compact = false, showIcon = true, duoWaitSuffix, readySuffix }) => {
-  if (!coopReady || (!coopReady.localReady && !coopReady.allyReady)) return null;
-  const waiting = coopReady.localReady && !coopReady.allyReady;
+  const active = Boolean(coopReady && (coopReady.localReady || coopReady.allyReady));
+  const lastReadyRef = useRef<SpireCoopReadyBarrier | null>(active && coopReady ? coopReady : null);
+  if (active && coopReady) lastReadyRef.current = coopReady;
+  const shown = active && coopReady ? coopReady : lastReadyRef.current;
+  if (!shown) return null;
+  const waiting = shown.localReady && !shown.allyReady;
   return (
-    <TornBanner
-      tone="sage"
-      icon={showIcon ? (waiting ? 'lorc/hourglass' : 'lorc/checked-shield') : undefined}
-      testID={testID}
-      contentStyle={compact ? spireUiStyles.coopBannerCompact : spireUiStyles.coopBannerInner}
-    >
-      <Text style={spireUiStyles.coopReadyText}>
-        {formatCoopWaitText(coopReady, { duoWaitSuffix, readySuffix })}
-      </Text>
-    </TornBanner>
+    <AnimatedDisclosure visible={active}>
+      <TornBanner
+        tone="sage"
+        icon={showIcon ? (waiting ? 'lorc/hourglass' : 'lorc/checked-shield') : undefined}
+        testID={testID}
+        contentStyle={compact ? spireUiStyles.coopBannerCompact : spireUiStyles.coopBannerInner}
+      >
+        <Text style={spireUiStyles.coopReadyText}>
+          {formatCoopWaitText(shown, { duoWaitSuffix, readySuffix })}
+        </Text>
+      </TornBanner>
+    </AnimatedDisclosure>
   );
 };
 
@@ -346,15 +353,16 @@ export function SpireFolderTabs<T extends string>({
             const slice = active ? NB3_SUMMIT_SLICES.tabActive : NB3_SUMMIT_SLICES.tabInactive;
             const hasBadge = Boolean(item.badge);
             return (
-              <Pressable
+              <SpireTactilePressable
                 key={item.id}
                 testID={item.testID}
+                small
                 accessibilityRole="tab"
                 accessibilityLabel={item.accessibilityLabel ?? item.label}
                 accessibilityState={{ selected: active }}
                 hitSlop={{ top: 6, bottom: 4, left: 2, right: 2 }}
                 onPress={() => onSelect(item.id)}
-                style={({ pressed }) => [
+                style={[
                   WEB_POINTER,
                   WEB_TAP_CLEAN,
                   spireUiStyles.nb3TabBtn,
@@ -365,7 +373,6 @@ export function SpireFolderTabs<T extends string>({
                   active
                     ? (isStacked ? spireUiStyles.nb3TabActiveStacked : spireUiStyles.nb3TabActive)
                     : (isStacked ? spireUiStyles.nb3TabInactiveStacked : spireUiStyles.nb3TabInactive),
-                  pressed && { opacity: 0.9 },
                 ]}
               >
                 <NineSlicePlate
@@ -424,7 +431,7 @@ export function SpireFolderTabs<T extends string>({
                     <Text numberOfLines={1} style={spireUiStyles.nb3TabCornerBadgeText}>{item.badge}</Text>
                   </View>
                 ) : null}
-              </Pressable>
+              </SpireTactilePressable>
             );
           })}
         </View>

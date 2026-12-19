@@ -7,12 +7,12 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Pressable, StyleSheet, Text, TouchableOpacity,
+  Pressable, StyleSheet, Text,
   type AccessibilityState, type Insets, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue,
+  cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue,
   withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
@@ -20,8 +20,8 @@ import { SpotlightPortalHost } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
-  BTN_PRESS, EASE, IDLE_LOOP, MODAL_MOTION, MS, SCALE, SECONDARY, SPRING, STAGGER, STAYS,
-  exitMs, reducedMs, seedFromKey, staggerDelay,
+  BTN_PRESS, EASE, IDLE_LOOP, MODAL_MOTION, MS, OVERLAP, SCALE, SECONDARY, SHAKE, SPRING, STAGGER, STAYS,
+  exitMs, reducedFadeMs, reducedStaggerDelay, seedFromKey, stayDelay, staySequence, stayTiming,
 } from '@/utils/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -84,7 +84,7 @@ export function useSpireScreenTransition({
       y.value = 0;
       s.value = 1;
       o.value = 0.2;
-      o.value = withTiming(1, tUi(reducedMs(MS.quick)));
+      o.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
       return;
     }
     const sign = dir === 'ascend' ? 1 : -1;
@@ -93,7 +93,7 @@ export function useSpireScreenTransition({
     o.value = 0.18;
     y.value = withTiming(0, { duration: MS.screen, easing: EASE.enter });
     s.value = withTiming(1, { duration: MS.screen, easing: EASE.enter });
-    o.value = withTiming(1, tUi(MS.quick));
+    o.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
   }, [reduced, y, s, o]);
 
   const mountedRef = useRef(false);
@@ -126,15 +126,21 @@ export function useSpireScreenTransition({
     exitingRef.current = true;
     const id = ++exitIdRef.current;
     setLeaving(true);
-    const outDur = reduced ? reducedMs(exitMs(MS.quick)) : exitMs(MS.quick);
+    const outDur = reduced ? reducedFadeMs(exitMs(MS.quick)) : exitMs(MS.quick);
     if (!reduced) {
       const sign = dir === 'ascend' ? 1 : -1;
-      y.value = withTiming(sign * ASCENT_EXIT_Y, { duration: outDur, easing: EASE.ui });
-      s.value = withTiming(0.985, { duration: outDur, easing: EASE.ui });
+      // Exit with ease-in (`EASE.exitSoft`) per Disney #6 Slow In/Slow Out.
+      y.value = withTiming(sign * ASCENT_EXIT_Y, { duration: outDur, easing: EASE.exitSoft });
+      s.value = withTiming(0.985, { duration: outDur, easing: EASE.exitSoft });
     }
-    o.value = withTiming(0.15, tUi(outDur));
+    const driveFromCallback = !SPIRE_MOTION_INSTANT;
+    o.value = stayTiming(
+      0.15,
+      { duration: outDur, easing: EASE.exitSoft },
+      driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(swap)(id); } : undefined,
+    );
     clearTimerRef(safetyTimerRef);
-    safetyTimerRef.current = setTimeout(() => swap(id), outDur + 16);
+    safetyTimerRef.current = setTimeout(() => swap(id), outDur + OVERLAP.primaryMs);
   }, [instant, reduced, y, s, o, swap]);
 
   const style = useAnimatedStyle(() => ({
@@ -163,7 +169,7 @@ export const SpireStaggerItem: React.FC<{
 }) => {
   const reduced = useReducedMotion();
   const skip = SPIRE_MOTION_INSTANT;
-  const delay = baseDelayMs + staggerDelay(index, Math.max(count, index + 1), gapMs);
+  const delay = reduced ? 0 : baseDelayMs + reducedStaggerDelay(index, Math.max(count, index + 1), gapMs, false);
   const y = useSharedValue(skip || reduced ? 0 : hero ? distance : Math.round(distance * SECONDARY.travelRatio));
   const s = useSharedValue(skip || reduced ? 1 : hero ? MODAL_MOTION.popInFromScale : 0.985);
   const o = useSharedValue(skip ? 1 : 0);
@@ -173,17 +179,17 @@ export const SpireStaggerItem: React.FC<{
     if (reduced) {
       y.value = 0;
       s.value = 1;
-      o.value = withTiming(1, tUi(reducedMs(MS.quick)));
+      o.value = stayTiming(1, { duration: reducedFadeMs(MS.quick), easing: EASE.ui });
       return;
     }
     const dur = hero ? MS.move : MS.quick;
     const ease = hero ? EASE.enterSoft : EASE.enter;
     const moveAnim = withTiming(0, { duration: dur, easing: ease });
     const scaleAnim = withTiming(1, { duration: dur, easing: ease });
-    const fadeAnim = withTiming(1, tUi(Math.round(dur * 0.72)));
+    const fadeAnim = stayTiming(1, { duration: Math.round(dur * 0.72), easing: EASE.ui });
     y.value = delay > 0 ? withDelay(delay, moveAnim) : moveAnim;
     s.value = delay > 0 ? withDelay(delay, scaleAnim) : scaleAnim;
-    o.value = delay > 0 ? withDelay(delay, fadeAnim, STAYS.reduceMotion) : fadeAnim;
+    o.value = delay > 0 ? stayDelay(delay, fadeAnim) : fadeAnim;
   }, [skip, reduced, delay, hero, y, s, o]);
 
   useEffect(() => () => cancelAll(y, s, o), [y, s, o]);
@@ -206,7 +212,7 @@ export const SpireTactilePressable: React.FC<{
   hitSlop?: Insets;
   testID?: string;
   accessibilityLabel?: string;
-  accessibilityRole?: 'button';
+  accessibilityRole?: 'button' | 'tab';
   accessibilityState?: AccessibilityState;
   children: React.ReactNode;
 }> = ({
@@ -269,10 +275,11 @@ export const SpireLightweightBreath: React.FC<{
   keySeed: string;
   size: number;
   active?: boolean;
+  subtle?: boolean;
   pulseKey?: number;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
-}> = ({ keySeed, size, active = true, pulseKey = 0, style, children }) => {
+}> = ({ keySeed, size, active = true, subtle = false, pulseKey = 0, style, children }) => {
   const appActive = useAppActive();
   const reduced = useReducedMotion();
   const breath = useSharedValue(0);
@@ -287,10 +294,13 @@ export const SpireLightweightBreath: React.FC<{
     }
     const hash = seedFromKey(keySeed);
     const periodMs = IDLE_LOOP.primePeriodsMs[hash % IDLE_LOOP.primePeriodsMs.length];
+    const halfMs = Math.round(periodMs / 2);
+    // Cap initial phase stagger so portraits begin breathing within 1.4s instead of freezing up to 10+s.
+    const initialPhaseMs = hash % Math.min(halfMs, MS.hero * 2);
     breath.value = 0;
     breath.value = withDelay(
-      hash % periodMs,
-      withRepeat(withTiming(1, { duration: Math.round(periodMs / 2), easing: EASE.drift }), -1, true),
+      initialPhaseMs,
+      withRepeat(withTiming(1, { duration: halfMs, easing: EASE.drift }), -1, true),
     );
     return () => cancelAnimation(breath);
   }, [running, keySeed, breath]);
@@ -309,7 +319,7 @@ export const SpireLightweightBreath: React.FC<{
   useEffect(() => () => cancelAll(breath, pulse), [breath, pulse]);
 
   const footAnchorY = size * 0.35;
-  const amp = IDLE_LOOP.creatureBreathMax * 0.8;
+  const amp = subtle ? IDLE_LOOP.uiAmbientScaleMax : IDLE_LOOP.creatureBreathMax * 0.8;
   const anim = useAnimatedStyle(() => {
     const scaleY = (1 + breath.value * amp) * pulse.value;
     const scaleX = (1 / (1 + breath.value * amp)) * pulse.value;
@@ -341,8 +351,11 @@ export const SpireStatPop: React.FC<{
     prevRef.current = value;
     if (SPIRE_MOTION_INSTANT) return;
     if (reduced) {
-      const dur = reducedMs(MS.feedback);
-      op.value = withSequence(STAYS.reduceMotion, withTiming(0.68, tUi(dur)), withTiming(1, tUi(dur)));
+      const dur = reducedFadeMs(MS.feedback);
+      op.value = staySequence(
+        stayTiming(0.68, { duration: dur, easing: EASE.ui }),
+        stayTiming(1, { duration: dur, easing: EASE.ui }),
+      );
       return;
     }
     scale.value = withSequence(
@@ -367,20 +380,22 @@ export const SpireStatPop: React.FC<{
 
 /* 6. Smooth Ease-Out Count-Up (`tabular-nums`) */
 
-const COUNT_STEP_MS = 36;
+/** Derived from `SHAKE.legMs` (36 ms) — crisp ~28 Hz cadence for readable numeric rolling. */
+const COUNT_STEP_MS = SHAKE.legMs;
 
 export const SpireCountUp: React.FC<{
   target: number;
   delayMs?: number;
   ticks?: number;
   animateChanges?: boolean;
+  bumpOnFinish?: boolean;
   prefix?: string;
   suffix?: string;
   format?: (n: number) => string;
   style?: StyleProp<TextStyle>;
   testID?: string;
 }> = ({
-  target, delayMs = 0, ticks = 10, animateChanges = false, prefix = '', suffix = '',
+  target, delayMs = 0, ticks = 10, animateChanges = false, bumpOnFinish = true, prefix = '', suffix = '',
   format = n => Math.round(n).toLocaleString('en-US'), style, testID,
 }) => {
   const reduced = useReducedMotion();
@@ -415,18 +430,20 @@ export const SpireCountUp: React.FC<{
       const atMs = animateChanges ? i * COUNT_STEP_MS : startDelay + (i - 1) * COUNT_STEP_MS;
       const nextStep = animateChanges ? Math.round((i / totalSteps) * safeTicks) : i;
       timers.push(setTimeout(() => {
-        if (!animateChanges && i === 1) op.value = withTiming(1, tUi(MS.feedback));
+        if (!animateChanges && i === 1) op.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
         setStep(nextStep);
       }, atMs));
     }
-    timers.push(setTimeout(() => {
-      bump.value = withSequence(
-        withTiming(bumpScale, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }),
-        withSpring(1, SPRING.lively),
-      );
-    }, startDelay + totalSteps * COUNT_STEP_MS));
+    if (bumpOnFinish) {
+      timers.push(setTimeout(() => {
+        bump.value = withSequence(
+          withTiming(bumpScale, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }),
+          withSpring(1, SPRING.lively),
+        );
+      }, startDelay + totalSteps * COUNT_STEP_MS));
+    }
     return () => timers.forEach(clearTimeout);
-  }, [target, delayMs, safeTicks, animateChanges, instant, bump, op]);
+  }, [target, delayMs, safeTicks, animateChanges, bumpOnFinish, instant, bump, op]);
 
   useEffect(() => () => cancelAll(bump, op), [bump, op]);
 
@@ -467,6 +484,8 @@ export const SpireCrossfadeSwap: React.FC<{
   const y = useSharedValue(0);
   const s = useSharedValue(1);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swapSeqRef = useRef(0);
+  const aliveRef = useRef(true);
 
   useEffect(() => {
     if (swapKey === shownKey) setShownChildren(children);
@@ -476,14 +495,16 @@ export const SpireCrossfadeSwap: React.FC<{
     if (swapKey === shownKey) {
       if (timerRef.current !== null) {
         clearTimerRef(timerRef);
-        const dur = reduced ? reducedMs(MS.quick) : MS.quick;
+        swapSeqRef.current += 1;
+        const dur = reduced ? reducedFadeMs(MS.quick) : MS.quick;
         y.value = withTiming(0, { duration: dur, easing: EASE.enter });
         s.value = withTiming(1, { duration: dur, easing: EASE.enter });
-        o.value = withTiming(1, tUi(Math.round(dur * 0.8)));
+        o.value = stayTiming(1, { duration: Math.round(dur * 0.8), easing: EASE.ui });
       }
       return;
     }
     clearTimerRef(timerRef);
+    const seq = ++swapSeqRef.current;
     if (instant) {
       setShownKey(swapKey);
       setShownChildren(latestChildrenRef.current);
@@ -494,40 +515,54 @@ export const SpireCrossfadeSwap: React.FC<{
     }
 
     const baseOut = fast ? exitMs(MS.feedback) : exitMs(MS.quick);
-    const outDur = reduced ? reducedMs(baseOut) : baseOut;
-    const inDur = reduced ? reducedMs(MS.quick) : MS.quick;
-    if (!reduced) {
-      y.value = withTiming(fast ? -7 : -10, { duration: outDur, easing: EASE.ui });
-      s.value = withTiming(fast ? 0.985 : 0.97, { duration: outDur, easing: EASE.ui });
-    }
-    o.value = withTiming(Math.max(0, Math.min(0.45, minOpacity)), tUi(outDur));
-
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
+    const outDur = reduced ? reducedFadeMs(baseOut) : baseOut;
+    const inDur = reduced ? reducedFadeMs(MS.quick) : MS.quick;
+    const commitSwap = (targetSeq: number) => {
+      if (!aliveRef.current || targetSeq !== swapSeqRef.current) return;
+      clearTimerRef(timerRef);
       setShownKey(swapKey);
       setShownChildren(latestChildrenRef.current);
       if (reduced) {
         y.value = 0;
         s.value = 1;
-        o.value = withTiming(1, tUi(inDur));
+        o.value = stayTiming(1, { duration: inDur, easing: EASE.ui });
       } else {
         y.value = fast ? 8 : 12;
         s.value = fast ? 0.985 : 0.97;
         y.value = withTiming(0, { duration: inDur, easing: EASE.enter });
         s.value = withTiming(1, { duration: inDur, easing: EASE.enter });
-        o.value = withTiming(1, tUi(Math.round(inDur * 0.8)));
+        o.value = stayTiming(1, { duration: Math.round(inDur * 0.8), easing: EASE.ui });
       }
-    }, outDur + 16);
+    };
+
+    if (!reduced) {
+      // Exit with ease-in (`EASE.exitSoft`) per Disney #6 Slow In/Slow Out.
+      y.value = withTiming(fast ? -7 : -10, { duration: outDur, easing: EASE.exitSoft });
+      s.value = withTiming(fast ? 0.985 : 0.97, { duration: outDur, easing: EASE.exitSoft });
+    }
+    const driveFromCallback = !SPIRE_MOTION_INSTANT;
+    o.value = stayTiming(
+      Math.max(0, Math.min(0.45, minOpacity)),
+      { duration: outDur, easing: EASE.exitSoft },
+      driveFromCallback ? (finished) => { 'worklet'; if (finished) runOnJS(commitSwap)(seq); } : undefined,
+    );
+
+    timerRef.current = setTimeout(() => commitSwap(seq), outDur + OVERLAP.primaryMs);
   }, [swapKey, shownKey, reduced, fast, instant, minOpacity, o, y, s]);
 
-  useEffect(() => () => { clearTimerRef(timerRef); cancelAll(o, y, s); }, [o, y, s]);
+  useEffect(() => () => {
+    aliveRef.current = false;
+    swapSeqRef.current += 1;
+    clearTimerRef(timerRef);
+    cancelAll(o, y, s);
+  }, [o, y, s]);
 
   const anim = useAnimatedStyle(() => ({
     opacity: o.value,
     transform: [{ translateY: y.value }, { scale: s.value }],
   }));
 
-  return <Animated.View testID={testID} style={[anim, style]}>{shownChildren}</Animated.View>;
+  return <Animated.View testID={testID} style={[anim, style]}>{swapKey === shownKey || instant ? children : shownChildren}</Animated.View>;
 };
 
 /* 8 & 9. Shared Enter/Exit Presence Hook (`SpireModalShell` & `SpireInlineDrawer`) */
@@ -554,11 +589,18 @@ function usePresenceMotion(visible: boolean, cfg: PresenceCfg) {
   const contentOp = useSharedValue(startOpen ? 1 : 0);
   const contentY = useSharedValue(startOpen || reduced ? 0 : cfg.contentEnterY);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitSeqRef = useRef(0);
+  const exitingRef = useRef(false);
+  const aliveRef = useRef(true);
 
   useEffect(() => {
     clearTimerRef(timerRef);
     if (visible) {
+      const wasExiting = exitingRef.current;
+      exitingRef.current = false;
+      exitSeqRef.current += 1;
       setMounted(true);
+      cancelAll(backdropOp, shellOp, shellY, shellScale, contentOp, contentY);
       if (SPIRE_MOTION_INSTANT) {
         backdropOp.value = 1;
         shellOp.value = 1;
@@ -572,51 +614,73 @@ function usePresenceMotion(visible: boolean, cfg: PresenceCfg) {
         shellY.value = 0;
         shellScale.value = 1;
         contentY.value = 0;
-        const dur = reducedMs(MODAL_MOTION.enterMs);
-        if (cfg.includeBackdrop) backdropOp.value = withTiming(1, tUi(reducedMs(MODAL_MOTION.backdropEnterMs)));
-        shellOp.value = withTiming(1, tUi(dur));
-        contentOp.value = withTiming(1, tUi(dur));
+        const dur = reducedFadeMs(MODAL_MOTION.enterMs);
+        if (cfg.includeBackdrop) backdropOp.value = stayTiming(1, { duration: reducedFadeMs(MODAL_MOTION.backdropEnterMs), easing: EASE.ui });
+        shellOp.value = stayTiming(1, { duration: dur, easing: EASE.ui });
+        contentOp.value = stayTiming(1, { duration: dur, easing: EASE.ui });
         return;
       }
-      if (cfg.includeBackdrop) backdropOp.value = withTiming(1, tUi(MODAL_MOTION.backdropEnterMs));
-      shellY.value = cfg.enterY;
-      shellScale.value = MODAL_MOTION.popInFromScale;
-      shellOp.value = 0;
-      contentOp.value = 0;
+      if (cfg.includeBackdrop) backdropOp.value = stayTiming(1, { duration: MODAL_MOTION.backdropEnterMs, easing: EASE.ui });
+      if (!wasExiting) {
+        shellY.value = cfg.enterY;
+        shellScale.value = MODAL_MOTION.popInFromScale;
+        shellOp.value = 0;
+        contentOp.value = 0;
+      }
       shellY.value = withTiming(0, { duration: MODAL_MOTION.enterMs, easing: EASE.enter });
       shellScale.value = withTiming(1, { duration: MODAL_MOTION.enterMs, easing: EASE.enter });
-      shellOp.value = withTiming(1, tUi(cfg.enterOpDur));
+      shellOp.value = stayTiming(1, { duration: cfg.enterOpDur, easing: EASE.ui });
+      const contentLag = wasExiting ? 0 : MODAL_MOTION.contentLagMs;
       if (cfg.contentEnterY !== 0) {
-        contentY.value = cfg.contentEnterY;
-        contentY.value = withDelay(MODAL_MOTION.contentLagMs, withTiming(0, { duration: MS.quick, easing: EASE.enter }));
+        if (!wasExiting) contentY.value = cfg.contentEnterY;
+        const slide = withTiming(0, { duration: MS.quick, easing: EASE.enter });
+        contentY.value = contentLag > 0 ? withDelay(contentLag, slide) : slide;
       }
-      contentOp.value = withDelay(MODAL_MOTION.contentLagMs, withTiming(1, tUi(MS.feedback)), STAYS.reduceMotion);
+      const fade = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
+      contentOp.value = contentLag > 0 ? stayDelay(contentLag, fade) : fade;
       return;
     }
 
     if (!mounted) return;
-    if (SPIRE_MOTION_INSTANT) { setMounted(false); return; }
+    if (SPIRE_MOTION_INSTANT) { exitingRef.current = false; setMounted(false); return; }
+
+    exitingRef.current = true;
+    const seq = ++exitSeqRef.current;
+    const finishExit = (targetSeq: number) => {
+      if (!aliveRef.current || targetSeq !== exitSeqRef.current) return;
+      clearTimerRef(timerRef);
+      exitingRef.current = false;
+      setMounted(false);
+    };
 
     const lead = reduced ? 0 : MODAL_MOTION.exitContentLeadMs;
-    const sheetOut = reduced ? reducedMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
+    const sheetOut = reduced ? reducedFadeMs(MODAL_MOTION.exitMs) : MODAL_MOTION.exitMs;
     const contentOut = reduced
-      ? (cfg.contentExitReducedFull ? sheetOut : reducedMs(exitMs(MS.feedback)))
+      ? (cfg.contentExitReducedFull ? sheetOut : reducedFadeMs(exitMs(MS.feedback)))
       : exitMs(MS.feedback);
-    const backdropOut = reduced ? reducedMs(MODAL_MOTION.backdropExitMs) : MODAL_MOTION.backdropExitMs;
+    const backdropOut = reduced ? reducedFadeMs(MODAL_MOTION.backdropExitMs) : MODAL_MOTION.backdropExitMs;
+    const driveFromCallback = !SPIRE_MOTION_INSTANT;
+    const onExitDone = driveFromCallback
+      ? (finished?: boolean) => { 'worklet'; if (finished) runOnJS(finishExit)(seq); }
+      : undefined;
 
-    contentOp.value = withTiming(0, { duration: contentOut, easing: EASE.exitSoft, ...STAYS });
+    contentOp.value = stayTiming(0, { duration: contentOut, easing: EASE.exitSoft });
     if (!reduced && cfg.contentExitY !== 0) {
       contentY.value = withTiming(cfg.contentExitY, { duration: contentOut, easing: EASE.exitSoft });
     }
-    shellOp.value = withDelay(lead, withTiming(0, { duration: sheetOut, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion);
+    const backdropLongest = Boolean(cfg.includeBackdrop && backdropOut > sheetOut);
+    shellOp.value = stayDelay(lead, stayTiming(0, { duration: sheetOut, easing: EASE.exitSoft }, !backdropLongest ? onExitDone : undefined));
     if (!reduced) {
       shellScale.value = withDelay(lead, withTiming(MODAL_MOTION.popOutToScale, { duration: sheetOut, easing: EASE.exitSoft }));
       shellY.value = withDelay(lead, withTiming(cfg.exitY, { duration: sheetOut, easing: EASE.exitSoft }));
     }
     if (cfg.includeBackdrop) {
-      backdropOp.value = withDelay(lead, withTiming(0, { duration: backdropOut, easing: EASE.exitSoft, ...STAYS }), STAYS.reduceMotion);
+      backdropOp.value = stayDelay(lead, stayTiming(0, { duration: backdropOut, easing: EASE.exitSoft }, backdropLongest ? onExitDone : undefined));
     }
-    timerRef.current = setTimeout(() => setMounted(false), lead + (cfg.includeBackdrop ? Math.max(sheetOut, backdropOut) : sheetOut) + 16);
+    timerRef.current = setTimeout(
+      () => finishExit(seq),
+      lead + (cfg.includeBackdrop ? Math.max(sheetOut, backdropOut) : sheetOut) + OVERLAP.primaryMs,
+    );
   }, [
     visible, mounted, reduced, cfg.enterY, cfg.exitY, cfg.contentEnterY, cfg.contentExitY,
     cfg.enterOpDur, cfg.contentExitReducedFull, cfg.includeBackdrop,
@@ -624,6 +688,8 @@ function usePresenceMotion(visible: boolean, cfg: PresenceCfg) {
   ]);
 
   useEffect(() => () => {
+    aliveRef.current = false;
+    exitSeqRef.current += 1;
     clearTimerRef(timerRef);
     cancelAll(backdropOp, shellOp, shellY, shellScale, contentOp, contentY);
   }, [backdropOp, shellOp, shellY, shellScale, contentOp, contentY]);
@@ -683,10 +749,11 @@ export const SpireModalShell: React.FC<{
               testID={overlayTestID}
               pointerEvents={visible ? 'auto' : 'none'}
             >
-              <TouchableOpacity
+              <Pressable
                 style={StyleSheet.absoluteFill}
                 disabled={!visible}
                 onPress={visible ? onClose : undefined}
+                accessibilityRole="button"
                 accessibilityLabel={backdropLabel}
               />
               <Animated.View style={[sheetStyle, shellAnim]} testID={sheetTestID}>

@@ -17,7 +17,7 @@ import { formatBigNumber } from '@/utils/bigNumber';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
-import { SCALE, SPRING } from '@/utils/motion';
+import { EASE, MS, SCALE, SPRING, STAGGER, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
 import { getBiome } from '@/adventure/data/biomes';
@@ -43,6 +43,7 @@ import {
   type ResultsScoreTile,
 } from '@/adventure/components/BattleResultsChrome';
 import { WeaponOfferRow } from '@/adventure/components/SharedCards';
+import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { Weapon } from '@/types';
@@ -57,7 +58,7 @@ import { CoopDamageComparisonCard, coopBreakdownToDamageStory } from './CoopDama
 import SpireBeltBar from './SpireBeltBar';
 import SpireSwapForgePanel from './SpireSwapForgePanel';
 import SpireSwapPicker from './SpireSwapPicker';
-import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireTactilePressable } from './SpireMotion';
+import { SPIRE_MOTION_INSTANT, SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
 import { SpireCoopReadyBanner, SpireOfferSynergyNotes, computeWeaponOfferMeta, getCoopReadyCta, spireUiStyles } from './spireUi';
 
 export type SpireRewardStage = 'results' | 'weapon' | 'evolution' | 'swap';
@@ -341,55 +342,57 @@ const SpireRewardScreen: React.FC<Props> = ({
     <>
       <SpireCoopReadyBanner coopReady={coopReady} testID="spire-reward-coop-status" compact />
 
-      {confirmSkip && unclaimedStages.length > 0 ? (
-        <PaperSurface testID="spire-reward-confirm-skip" tone="creamDeep" stitched borderColor={PAPER.goldDark} radius={11} elevation="sm" contentStyle={st.confirmSkipInner}>
-          <Text style={st.confirmSkipText}>
-            You still have unclaimed rewards ({unclaimedStages.map(s => STAGE_LABELS[s]).join(', ')}). Leave without claiming?
-          </Text>
-          <View style={st.footerRow}>
-            <StitchedButton
-              testID="spire-reward-cancel-skip"
-              variant="cream"
-              size="sm"
-              fullWidth
-              label="Review Rewards"
-              onPress={() => { sfx('click'); setConfirmSkip(false); if (nextUnclaimedStage) setStage(nextUnclaimedStage); }}
-              style={spireUiStyles.flexOne}
-            />
-            <StitchedButton
-              testID="spire-reward-continue"
-              variant="gold"
-              size="sm"
-              fullWidth
-              label={baseCta.label}
-              icon={baseCta.icon}
-              disabled={baseCta.disabled}
-              onPress={() => { sfx('confirm'); onContinue(); }}
-              style={spireUiStyles.flexOne}
-            />
-          </View>
-        </PaperSurface>
-      ) : (
-        <View style={st.footerRow}>
-          {stage !== 'results' && (
-            <StitchedButton testID="spire-reward-back-results" variant="cream" size="sm" label="← Results" onPress={() => { sfx('click'); setStage('results'); }} />
-          )}
-          <SpireTactilePressable
-            testID={primaryCta.testID}
-            accessibilityRole="button"
-            accessibilityLabel={primaryCta.label}
-            disabled={primaryCta.disabled}
-            onPress={primaryCta.onPress}
-            style={[st.nb3RewardCta, primaryCta.disabled && { opacity: 0.48 }]}
-          >
-            <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubCtaGold} slice={NB3_SUMMIT_SLICES.hubCtaGold.slice} edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth} />
-            <View style={st.nb3RewardCtaRow}>
-              <Icon name={primaryCta.icon} size={17} color={PAPER.ink} noShadow />
-              <Text style={st.nb3RewardCtaText} numberOfLines={1}>{primaryCta.label}</Text>
+      <SpireCrossfadeSwap swapKey={confirmSkip && unclaimedStages.length > 0 ? 'confirm-skip' : 'actions'} fast>
+        {confirmSkip && unclaimedStages.length > 0 ? (
+          <PaperSurface testID="spire-reward-confirm-skip" tone="creamDeep" stitched borderColor={PAPER.goldDark} radius={11} elevation="sm" contentStyle={st.confirmSkipInner}>
+            <Text style={st.confirmSkipText}>
+              You still have unclaimed rewards ({unclaimedStages.map(s => STAGE_LABELS[s]).join(', ')}). Leave without claiming?
+            </Text>
+            <View style={st.footerRow}>
+              <StitchedButton
+                testID="spire-reward-cancel-skip"
+                variant="cream"
+                size="sm"
+                fullWidth
+                label="Review Rewards"
+                onPress={() => { sfx('click'); setConfirmSkip(false); if (nextUnclaimedStage) setStage(nextUnclaimedStage); }}
+                style={spireUiStyles.flexOne}
+              />
+              <StitchedButton
+                testID="spire-reward-continue"
+                variant="gold"
+                size="sm"
+                fullWidth
+                label={baseCta.label}
+                icon={baseCta.icon}
+                disabled={baseCta.disabled}
+                onPress={() => { sfx('confirm'); onContinue(); }}
+                style={spireUiStyles.flexOne}
+              />
             </View>
-          </SpireTactilePressable>
-        </View>
-      )}
+          </PaperSurface>
+        ) : (
+          <View style={st.footerRow}>
+            {stage !== 'results' && (
+              <StitchedButton testID="spire-reward-back-results" variant="cream" size="sm" label="← Results" onPress={() => { sfx('click'); setStage('results'); }} />
+            )}
+            <SpireTactilePressable
+              testID={primaryCta.testID}
+              accessibilityRole="button"
+              accessibilityLabel={primaryCta.label}
+              disabled={primaryCta.disabled}
+              onPress={primaryCta.onPress}
+              style={[st.nb3RewardCta, primaryCta.disabled && { opacity: 0.48 }]}
+            >
+              <NineSlicePlate source={NB3_SUMMIT_ASSETS.hubCtaGold} slice={NB3_SUMMIT_SLICES.hubCtaGold.slice} edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth} />
+              <View style={st.nb3RewardCtaRow}>
+                <Icon name={primaryCta.icon} size={17} color={PAPER.ink} noShadow />
+                <Text style={st.nb3RewardCtaText} numberOfLines={1}>{primaryCta.label}</Text>
+              </View>
+            </SpireTactilePressable>
+          </View>
+        )}
+      </SpireCrossfadeSwap>
     </>
   );
 
@@ -481,7 +484,8 @@ const SpireRewardScreen: React.FC<Props> = ({
       </BattleResultsHeroBand>
 
       <View style={BATTLE_RESULTS_BODY_STYLE}>
-        {stage === 'results' && (
+        <SpireCrossfadeSwap swapKey={stage} fast>
+          {stage === 'results' && (
           <View style={st.gap10}>
             {challengeRows.length > 0 && (
               <BattleOutcomeChecklist title="BATTLE CHALLENGES" showTally tallyTestID="spire-reward-challenges-tally" rows={challengeRows} reduced={motionReduced} testID="spire-reward-challenges" />
@@ -551,7 +555,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                     </View>
                   )}
                 </View>
-                {!reward.weaponClaimed && (
+                <AnimatedDisclosure visible={!reward.weaponClaimed} travelY={-4}>
                   <View style={st.secHeadActions}>
                     {!coopReady && <SpotlightHelpButton tourId="spire_reward_draft" compact testID="spire-reward-help-btn" />}
                     <SpireTactilePressable
@@ -566,26 +570,26 @@ const SpireRewardScreen: React.FC<Props> = ({
                       <Text style={st.rerollText}>{rerollCost === 0 ? 'Free Reroll!' : `Reroll (${formatCoins(rerollCost)})`}</Text>
                     </SpireTactilePressable>
                   </View>
-                )}
+                </AnimatedDisclosure>
               </View>
 
-              {reward.weaponClaimed ? (
-                claimedUpgrade ? (
-                  <View testID="spire-weapon-claimed-banner">
-                    <WeaponUpgradeCelebration
-                      weapon={armoryBaseWeapon(claimedUpgrade.weaponId) ?? getArmoryWeapon(claimedUpgrade.weaponId)!}
-                      fromLevel={claimedUpgrade.fromLevel}
-                      toLevel={claimedUpgrade.toLevel}
-                      sourceLabel="WEAPON UPGRADED!"
-                      testID="spire-reward-upgrade-celebration"
-                    />
-                  </View>
+              <SpireCrossfadeSwap swapKey={reward.weaponClaimed ? 'claimed' : `draft-${reward.weaponRerolls ?? 0}`} fast>
+                {reward.weaponClaimed ? (
+                  claimedUpgrade ? (
+                    <View testID="spire-weapon-claimed-banner">
+                      <WeaponUpgradeCelebration
+                        weapon={armoryBaseWeapon(claimedUpgrade.weaponId) ?? getArmoryWeapon(claimedUpgrade.weaponId)!}
+                        fromLevel={claimedUpgrade.fromLevel}
+                        toLevel={claimedUpgrade.toLevel}
+                        sourceLabel="WEAPON UPGRADED!"
+                        testID="spire-reward-upgrade-celebration"
+                      />
+                    </View>
+                  ) : (
+                    <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
+                  )
                 ) : (
-                  <ClaimedWeaponBanner name={claimedWeaponNameRef.current} />
-                )
-              ) : (
-                <SpotlightTarget id="spire:reward-weapons" scrollRef={scrollRef}>
-                  <SpireCrossfadeSwap swapKey={`draft-${reward.weaponRerolls ?? 0}`}>
+                  <SpotlightTarget id="spire:reward-weapons" scrollRef={scrollRef}>
                     <View style={st.gap8}>
                       {reward.weaponOptions.map((opt, i) => {
                         const w = offerWeapons[opt.weaponId];
@@ -596,7 +600,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                           maxUpgradeOnly: true,
                         });
                         return (
-                          <View key={`${opt.weaponId}-${i}`} style={st.gap5}>
+                          <SpireStaggerItem key={`${reward.weaponRerolls ?? 0}-${opt.weaponId}-${i}`} index={i} count={reward.weaponOptions.length} gapMs={STAGGER.card} distance={10} style={st.gap5}>
                             <WeaponOfferRow
                               weapon={w}
                               level={opt.level}
@@ -670,7 +674,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                                 onCancel={() => { sfx('click'); setSwapIdx(null); }}
                               />
                             )}
-                          </View>
+                          </SpireStaggerItem>
                         );
                       })}
 
@@ -683,9 +687,9 @@ const SpireRewardScreen: React.FC<Props> = ({
                         onPress={() => { sfx('click'); setSwapIdx(null); setConfirmSkip(false); onSkipWeapon(); }}
                       />
                     </View>
-                  </SpireCrossfadeSwap>
-                </SpotlightTarget>
-              )}
+                  </SpotlightTarget>
+                )}
+              </SpireCrossfadeSwap>
 
               {inspectedWeapon && (
                 <WeaponExplainer
@@ -709,82 +713,86 @@ const SpireRewardScreen: React.FC<Props> = ({
           <PaperSurface testID="spire-evo-draft" tone="creamDeep" stitched elevation="sm" radius={13} borderColor="#8E62B8" contentStyle={st.sectionCardInner}>
             <View style={st.secHead}>
               <PaperRibbon tone="purple" size="xs" notches="right" label="AWAKEN A WEAPON EVOLUTION" />
-              {!reward.evolutionClaimed && onRerollEvolutions && (
-                <SpireTactilePressable
-                  testID="spire-evo-reroll"
-                  small
-                  disabled={!canRerollEvos}
-                  onPress={() => { band.cue('reelSpin'); setConfirmSkip(false); onRerollEvolutions(); }}
-                  style={[st.rerollBtn, !canRerollEvos && { opacity: 0.4 }]}
-                >
-                  <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
-                  <CoinIcon size={13} />
-                  <Text style={st.rerollText}>{`Reroll (${formatCoins(EVOLUTION_REROLL_COST)})`}</Text>
-                </SpireTactilePressable>
-              )}
+              <AnimatedDisclosure visible={Boolean(!reward.evolutionClaimed && onRerollEvolutions)} travelY={-4}>
+                {onRerollEvolutions && (
+                  <SpireTactilePressable
+                    testID="spire-evo-reroll"
+                    small
+                    disabled={!canRerollEvos}
+                    onPress={() => { band.cue('reelSpin'); setConfirmSkip(false); onRerollEvolutions(); }}
+                    style={[st.rerollBtn, !canRerollEvos && { opacity: 0.4 }]}
+                  >
+                    <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
+                    <CoinIcon size={13} />
+                    <Text style={st.rerollText}>{`Reroll (${formatCoins(EVOLUTION_REROLL_COST)})`}</Text>
+                  </SpireTactilePressable>
+                )}
+              </AnimatedDisclosure>
             </View>
             <Text style={st.evoSub}>Awaken 1 Evolution on your belt — or reroll for {formatCoins(EVOLUTION_REROLL_COST)} coins.</Text>
-            {reward.evolutionClaimed ? (
-              <TornBanner tone="sage" icon="lorc/crystal-shine" testID="spire-evo-claimed-banner">
-                <Text style={st.claimedStripText}>Evolution awakened on your belt!</Text>
-              </TornBanner>
-            ) : (
-              <View style={st.gap8}>
-                {evolutionChoices.map(({ def, parentWeapon }, i) => {
-                  const lifecycle = evolutionLifecycle(def);
-                  const lifecycleLabel = lifecycle === 'one_shot' ? 'Burst' : 'Permanent';
-                  const isDetailsOpen = Boolean(expandedEvoIds[def.id]);
-                  return (
-                    <View key={def.id} style={st.evoCard}>
-                      <View pointerEvents="none" style={st.evoCardStitch} />
-                      <SpireTactilePressable
-                        testID={`spire-evo-pick-${i}`}
-                        small
-                        onPress={() => { band.cue('levelUp'); setConfirmSkip(false); onClaimEvolution?.(def.id); }}
-                        style={st.evoCardBodyPress}
-                      >
-                        <View style={st.evoCardHead}>
-                          {parentWeapon ? (
-                            <WeaponArtIcon weaponId={parentWeapon.id} fallbackIcon={parentWeapon.icon} size={28} />
-                          ) : (
-                            <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
-                          )}
-                          <View style={spireUiStyles.flexMinZero}>
-                            <Text style={st.evoCardTitle} numberOfLines={1}>{def.name}</Text>
-                            <Text style={st.evoCardParent} numberOfLines={1}>{parentWeapon?.name ?? def.weaponId} · {lifecycleLabel}</Text>
+            <SpireCrossfadeSwap swapKey={reward.evolutionClaimed ? 'evo-claimed' : `evo-${reward.evolutionRerolls ?? 0}`} fast>
+              {reward.evolutionClaimed ? (
+                <ClaimedWeaponBanner testID="spire-evo-claimed-banner" icon="lorc/crystal-shine" text="Evolution awakened on your belt!" />
+              ) : (
+                <View style={st.gap8}>
+                  {evolutionChoices.map(({ def, parentWeapon }, i) => {
+                    const lifecycle = evolutionLifecycle(def);
+                    const lifecycleLabel = lifecycle === 'one_shot' ? 'Burst' : 'Permanent';
+                    const isDetailsOpen = Boolean(expandedEvoIds[def.id]);
+                    return (
+                      <SpireStaggerItem key={`${reward.evolutionRerolls ?? 0}-${def.id}`} index={i} count={evolutionChoices.length} gapMs={STAGGER.card} distance={10}>
+                        <View style={st.evoCard}>
+                          <View pointerEvents="none" style={st.evoCardStitch} />
+                          <SpireTactilePressable
+                            testID={`spire-evo-pick-${i}`}
+                            small
+                            onPress={() => { band.cue('levelUp'); setConfirmSkip(false); onClaimEvolution?.(def.id); }}
+                            style={st.evoCardBodyPress}
+                          >
+                            <View style={st.evoCardHead}>
+                              {parentWeapon ? (
+                                <WeaponArtIcon weaponId={parentWeapon.id} fallbackIcon={parentWeapon.icon} size={28} />
+                              ) : (
+                                <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
+                              )}
+                              <View style={spireUiStyles.flexMinZero}>
+                                <Text style={st.evoCardTitle} numberOfLines={1}>{def.name}</Text>
+                                <Text style={st.evoCardParent} numberOfLines={1}>{parentWeapon?.name ?? def.weaponId} · {lifecycleLabel}</Text>
+                              </View>
+                              <View style={st.awakenPill}><Text style={st.awakenPillText}>Awaken</Text></View>
+                            </View>
+                            <Text style={st.evoCardCond}>Trigger: {evolutionConditionText(def, colorblind)}</Text>
+                            <Text style={st.evoCardTagline}>{def.summary}</Text>
+                          </SpireTactilePressable>
+                          <View style={st.evoDetailsFooter}>
+                            <SpireTactilePressable
+                              testID={`spire-evo-details-toggle-${i}`}
+                              small
+                              onPress={() => { sfx('click'); setExpandedEvoIds(prev => ({ ...prev, [def.id]: !prev[def.id] })); }}
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: isDetailsOpen }}
+                              accessibilityLabel={`${isDetailsOpen ? 'Hide' : 'Show'} details for ${def.name}`}
+                              style={st.evoDetailsBtn}
+                            >
+                              <Text style={st.evoDetailsBtnText}>{isDetailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
+                            </SpireTactilePressable>
                           </View>
-                          <View style={st.awakenPill}><Text style={st.awakenPillText}>Awaken</Text></View>
+                          <AnimatedDisclosure visible={isDetailsOpen}>
+                            <View style={st.evoDetailsBox} testID={`spire-evo-details-${i}`}>
+                              <Text style={st.evoDetailsLabel}>EXACT DETAILS</Text>
+                              <EvoRichText text={def.tagline} evoScaling={def.evoScaling} style={st.evoDetailsText} />
+                            </View>
+                          </AnimatedDisclosure>
                         </View>
-                        <Text style={st.evoCardCond}>Trigger: {evolutionConditionText(def, colorblind)}</Text>
-                        <Text style={st.evoCardTagline}>{def.summary}</Text>
-                      </SpireTactilePressable>
-                      <View style={st.evoDetailsFooter}>
-                        <SpireTactilePressable
-                          testID={`spire-evo-details-toggle-${i}`}
-                          small
-                          onPress={() => { sfx('click'); setExpandedEvoIds(prev => ({ ...prev, [def.id]: !prev[def.id] })); }}
-                          accessibilityRole="button"
-                          accessibilityState={{ expanded: isDetailsOpen }}
-                          accessibilityLabel={`${isDetailsOpen ? 'Hide' : 'Show'} details for ${def.name}`}
-                          style={st.evoDetailsBtn}
-                        >
-                          <Text style={st.evoDetailsBtnText}>{isDetailsOpen ? 'Hide details ▴' : 'Details ▾'}</Text>
-                        </SpireTactilePressable>
-                      </View>
-                      {isDetailsOpen && (
-                        <View style={st.evoDetailsBox} testID={`spire-evo-details-${i}`}>
-                          <Text style={st.evoDetailsLabel}>EXACT DETAILS</Text>
-                          <EvoRichText text={def.tagline} evoScaling={def.evoScaling} style={st.evoDetailsText} />
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-                {onSkipEvolution && (
-                  <StitchedButton testID="spire-evo-skip" variant="cream" size="sm" fullWidth label="Skip Evolution" onPress={() => { sfx('click'); setConfirmSkip(false); onSkipEvolution(); }} />
-                )}
-              </View>
-            )}
+                      </SpireStaggerItem>
+                    );
+                  })}
+                  {onSkipEvolution && (
+                    <StitchedButton testID="spire-evo-skip" variant="cream" size="sm" fullWidth label="Skip Evolution" onPress={() => { sfx('click'); setConfirmSkip(false); onSkipEvolution(); }} />
+                  )}
+                </View>
+              )}
+            </SpireCrossfadeSwap>
           </PaperSurface>
         )}
 
@@ -815,6 +823,7 @@ const SpireRewardScreen: React.FC<Props> = ({
             testID="spire-swap-forge"
           />
         )}
+        </SpireCrossfadeSwap>
 
         {stage !== 'results' && !isFinalSummitWin && (onReorderWeapon || onSelectEvolution) && (
           <SpireBeltBar
@@ -832,19 +841,32 @@ const SpireRewardScreen: React.FC<Props> = ({
   );
 };
 
-const ClaimedWeaponBanner: React.FC<{ name: string | null }> = ({ name }) => {
+const ClaimedWeaponBanner: React.FC<{
+  name?: string | null;
+  text?: string;
+  icon?: IconName;
+  testID?: string;
+}> = ({ name = null, text, icon = 'lorc/checked-shield', testID = 'spire-weapon-claimed-banner' }) => {
   const reduced = useReducedMotion();
   const s = useSharedValue(SPIRE_MOTION_INSTANT || reduced ? 1 : SCALE.pop);
+  const op = useSharedValue(SPIRE_MOTION_INSTANT ? 1 : 0);
   useEffect(() => {
-    if (SPIRE_MOTION_INSTANT || reduced) { s.value = 1; return; }
+    if (SPIRE_MOTION_INSTANT) { s.value = 1; op.value = 1; return; }
+    if (reduced) {
+      s.value = 1;
+      op.value = 0;
+      op.value = stayTiming(1, { duration: reducedFadeMs(MS.feedback), easing: EASE.ui });
+      return () => cancelAnimation(op);
+    }
+    op.value = stayTiming(1, { duration: MS.feedback, easing: EASE.ui });
     s.value = withSpring(1, SPRING.playful);
-    return () => cancelAnimation(s);
-  }, [reduced, s]);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
+    return () => { cancelAnimation(s); cancelAnimation(op); };
+  }, [reduced, s, op]);
+  const anim = useAnimatedStyle(() => ({ opacity: op.value, transform: [{ scale: s.value }] }));
   return (
-    <Animated.View style={anim} testID="spire-weapon-claimed-banner">
-      <TornBanner tone="sage" icon="lorc/checked-shield">
-        <Text style={st.claimedStripText}>{name ? `${name} added to your belt!` : 'Weapon choice resolved.'}</Text>
+    <Animated.View style={anim} testID={testID}>
+      <TornBanner tone="sage" icon={icon}>
+        <Text style={st.claimedStripText}>{text ?? (name ? `${name} added to your belt!` : 'Weapon choice resolved.')}</Text>
       </TornBanner>
     </Animated.View>
   );

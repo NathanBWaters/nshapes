@@ -192,6 +192,9 @@ const SpireMode: React.FC<Props> = ({
     return { updated, unlockedAsc };
   }, []);
 
+  const coopRunRef = useRef<SpireRun | null>(coopRun);
+  coopRunRef.current = coopRun;
+
   const handleSetCoopRun = useCallback((next: SpireRun | null, opts?: { enterRun?: boolean; exitToSetup?: boolean; fromReward?: boolean }) => {
     if (opts?.fromReward) { commitSpireFight('spire_reward_continue'); setLastFightFeedback(null); }
     if (next?.phase === 'victory') recordRunEndOnce(next, true);
@@ -215,8 +218,17 @@ const SpireMode: React.FC<Props> = ({
       screenTx.go(() => { setNewlyUnlockedAscension(null); setCoopRun(null); setInSetup(true); }, 'descend');
       return;
     }
+    const prev = coopRunRef.current;
+    if (next && prev && next.phase !== prev.phase) {
+      const dir = next.phase === 'map' && next.act <= prev.act ? 'descend' : 'ascend';
+      const isFullScreenPhase =
+        next.phase === 'fight' || next.phase === 'victory' || next.phase === 'defeat' ||
+        prev.phase === 'fight' || prev.phase === 'victory' || prev.phase === 'defeat';
+      (isFullScreenPhase ? screenTx : roomTx).go(() => setCoopRun(next), dir);
+      return;
+    }
     setCoopRun(next);
-  }, [recordRunEndOnce, screenTx]);
+  }, [recordRunEndOnce, screenTx, roomTx]);
 
   const coop = useCoopSummit({
     initialCoopCode, initialCoopServer, selectedFighter: coopFighter,
