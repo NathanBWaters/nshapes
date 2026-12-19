@@ -26,7 +26,7 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 const HEAD: readonly RigShapeSpec[] = [
   path('M 50 21.2 C 62.6 21.2, 70.6 26.2, 73.2 35.8 C 76.4 40.6, 78.6 45.4, 77.4 49.8 C 75.2 55.2, 64.6 58.2, 50 58.2 C 35.4 58.2, 24.8 55.2, 22.6 49.8 C 21.4 45.4, 23.6 40.6, 26.8 35.8 C 29.4 26.2, 37.4 21.2, 50 21.2 Z', { fill: 'primary', stroke: 'none' }),
   strokePath('M 32.0 55.6 C 26.4 53.8, 23.6 52.0, 22.6 49.8 C 21.4 45.4, 23.6 40.6, 26.8 35.8 C 29.4 26.2, 37.4 21.2, 50 21.2 C 62.6 21.2, 70.6 26.2, 73.2 35.8 C 76.4 40.6, 78.6 45.4, 77.4 49.8 C 76.4 52.0, 73.6 53.8, 68.0 55.6', 'stroke', SW_OUTER, { lineCap: 'round', lineJoin: 'round' }),
-  ellipse(41.4, 25.4, 4.0, 1.55, { fill: HIGHLIGHT, opacity: 0.36, transform: 'rotate(-16 41.4 25.4)', skipInSilhouette: true }),
+  ellipse(41.4, 25.4, 4.0, 1.55, { fill: '#F9F2E2', opacity: 0.18, transform: 'rotate(-16 41.4 25.4)', skipInSilhouette: true }),
 ];
 
 const HEAD_BACK: readonly RigShapeSpec[] = [
@@ -42,7 +42,7 @@ const MARKINGS: readonly RigShapeSpec[] = [
 
 const EAR_BACK: readonly RigShapeSpec[] = [
   path('M 33.0 26.8 C 29.6 25.0, 29.0 19.8, 32.0 18.2 C 34.8 16.8, 38.2 19.6, 38.6 23.4 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: 2.65, lineJoin: 'round' }),
-  path('M 33.4 25.2 C 31.8 23.8, 31.6 21.0, 33.2 20.2 C 34.8 19.6, 36.4 21.2, 36.6 23.4 Z', { fill: CAPY_SHADOW, skipInSilhouette: true }),
+  path('M 33.4 25.2 C 31.8 23.8, 31.6 21.0, 33.2 20.2 C 34.8 19.6, 36.4 21.2, 36.6 23.4 Z', { fill: CAPY_SHADOW, skipInSilhouette: true, frontOnly: true }),
 ];
 
 const EAR_FRONT = mirrorShapesX(EAR_BACK);
@@ -57,12 +57,17 @@ const TAIL: readonly RigShapeSpec[] = [
   path('M 73.6 80.2 C 78.0 79.4, 80.4 82.6, 78.8 85.4 C 77.2 87.6, 73.6 87.2, 71.8 85.6 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: 2.5, lineJoin: 'round' }),
 ];
 
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  ellipse(50, 84.2, 3.8, 2.7, { fill: 'primary', stroke: 'stroke', strokeWidth: 2.5 }),
+];
+
 const TORSO_BASE: readonly RigShapeSpec[] = [
   path('M 29.4 54.8 C 20.6 62.0, 18.6 76.2, 24.4 84.8 C 29.4 89.2, 38.8 90.0, 50 90.0 C 61.2 90.0, 70.6 89.2, 75.6 84.8 C 81.4 76.2, 79.4 62.0, 70.6 54.8 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: SW_OUTER, lineJoin: 'round' }),
   path('M 72.2 60.2 C 79.0 68.4, 78.4 81.0, 71.4 86.2 C 64.6 89.4, 48.0 89.6, 38.6 88.2 C 54.4 88.2, 67.6 84.0, 71.8 74.8 C 73.6 70.2, 73.4 64.4, 72.2 60.2 Z', { fill: CAPY_SHADOW, opacity: 0.42, skipInSilhouette: true }),
   path('M 33.0 56.6 C 41.6 61.8, 58.4 61.8, 67.0 56.6 C 58.8 60.0, 41.2 60.0, 33.0 56.6 Z', { fill: CAPY_SHADOW, opacity: 0.56, skipInSilhouette: true, frontOnly: true }),
   path('M 50 69.8 C 59.6 69.8, 66.0 75.8, 65.4 83.2 C 64.8 87.2, 58.6 89.0, 50 89.0 C 41.4 89.0, 35.2 87.2, 34.6 83.2 C 34.0 75.8, 40.4 69.8, 50 69.8 Z', { fill: 'secondary', opacity: 0.94, skipInSilhouette: true, frontOnly: true }),
   path('M 37.8 85.6 C 43.2 88.6, 56.8 88.6, 62.2 85.6 C 56.6 87.4, 43.4 87.4, 37.8 85.6 Z', { fill: TAN_SHADOW, opacity: 0.55, skipInSilhouette: true, frontOnly: true }),
+  path('M 30.8 84.8 C 40.4 89.0, 59.6 89.0, 69.2 84.8 C 59.6 87.4, 40.4 87.4, 30.8 84.8 Z', { fill: CAPY_SHADOW, opacity: 0.4, skipInSilhouette: true, backOnly: true }),
 ];
 
 function buildCapyUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
@@ -92,10 +97,8 @@ function buildCapyForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShap
 }
 
 const LEG_BACK: readonly RigShapeSpec[] = [
-  circle(36.8, 85.4, 4.9, { fill: 'primary', stroke: 'none' }),
-  path('M 31.0 84.8 C 30.2 89.4, 32.6 91.6, 37.2 91.6 C 41.4 91.6, 43.2 89.6, 42.6 85.0 Z', { gradient: CAPY_PAW_GRADIENT, stroke: 'none' }),
-  strokePath('M 31.0 84.8 C 30.2 89.4, 32.6 91.6, 37.2 91.6 C 41.4 91.6, 43.2 89.6, 42.6 85.6', 'stroke', SW, { lineCap: 'round', lineJoin: 'round' }),
-  strokePath('M 35.0 91.0 L 35.4 89.0 M 38.4 91.2 L 38.4 89.2', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true }),
+  path('M 31.6 84.0 C 34.2 82.8, 39.6 82.8, 42.2 84.0 C 43.2 86.6, 43.0 89.6, 41.4 91.0 C 39.4 92.0, 34.4 92.0, 32.4 91.0 C 30.6 89.4, 30.6 86.6, 31.6 84.0 Z', { gradient: CAPY_PAW_GRADIENT, stroke: 'stroke', strokeWidth: SW, lineJoin: 'round' }),
+  strokePath('M 35.0 91.0 L 35.4 89.0 M 38.4 91.2 L 38.4 89.2', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true, frontOnly: true }),
 ];
 
 const LEG_FRONT = mirrorShapesX(LEG_BACK);
@@ -124,9 +127,16 @@ export const CHILL_CAPYBARA_RIG: CharacterAppearanceDef = {
     tail: { x: 74, y: 82 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
+  liveArm: {
+    shoulderDx: 21.6, shoulderY: 64.2, upperLen: 9.8, foreLen: 9.4,
+    restUpperDeg: 14, restForeDeg: -10, shoulderRadius: 3.55, elbowRadius: 3.2,
+    wristRadius: 2.75, tipStyle: 'plush_paw', fill: 'primary', tipAccentFill: 'accent',
+    tipAccentFrac: 0.32, strokeWidth: SW, restPawOpen: 0.34, restBaseDeg: 38,
+    baseOpenDeg: 106, maxLiftDeg: 124,
+  },
   parts: {
     head: HEAD, headBack: HEAD_BACK, markings: MARKINGS, earBack: EAR_BACK,
-    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, torsoBase: TORSO_BASE,
+    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, tailBack: TAIL_BACK, torsoBase: TORSO_BASE,
     ...buildArmParts(buildCapyUpperArm, buildCapyForearm), legBack: LEG_BACK, legFront: LEG_FRONT,
   },
 };

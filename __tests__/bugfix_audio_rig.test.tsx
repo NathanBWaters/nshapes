@@ -383,7 +383,7 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
     ] } }} size={120} />);
     const polyW = tree.UNSAFE_getAllByType(SvgPolygon).map(n => n.props.strokeWidth).filter((w): w is number => typeof w === 'number');
     const sparkW = tree.UNSAFE_getAllByType(SvgPath).filter(n => typeof n.props.d === 'string' && n.props.d.startsWith('M 50 57 Q 50 64 57 64')).map(n => n.props.strokeWidth).filter((w): w is number => typeof w === 'number');
-    expect([polyW.some(w => w >= 4), polyW.some(w => w === 0), sparkW.some(w => w >= 4), sparkW.some(w => w === 0)]).toEqual([true, true, true, true]);
+    expect([polyW.some(w => w >= 2.2), polyW.some(w => w === 0), sparkW.some(w => w >= 2.2), sparkW.some(w => w === 0)]).toEqual([true, true, true, true]);
   });
 
   it('BUG-AR-27: randomizeLoadoutForCharacter never leaks locked eyeStyles when catalog.eyeStyles is empty []', () => {

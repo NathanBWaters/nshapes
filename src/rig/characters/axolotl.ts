@@ -48,8 +48,8 @@ const HEAD_CHIN_RIBBON = cubicRibbonPath([[38.4, 56.8, 43.8, 58.0, 56.2, 58.0, 6
 
 const HEAD: readonly RigShapeSpec[] = [
   path(HEAD_FILL_PATH, { fill: 'primary', stroke: 'none' }),
-  ellipse(38.5, 25.4, 4.8, 2.1, { fill: '#FFF8FA', opacity: 0.62, transform: 'rotate(-16 38.5 25.4)', skipInSilhouette: true }),
-  ellipse(45.2, 23.5, 1.5, 0.95, { fill: '#FFF8FA', opacity: 0.54, transform: 'rotate(-8 45.2 23.5)', skipInSilhouette: true }),
+  ellipse(38.5, 25.4, 4.8, 2.1, { fill: '#F9F2E2', opacity: 0.22, transform: 'rotate(-16 38.5 25.4)', skipInSilhouette: true }),
+  ellipse(45.2, 23.5, 1.5, 0.95, { fill: '#F9F2E2', opacity: 0.18, transform: 'rotate(-8 45.2 23.5)', skipInSilhouette: true }),
   path('M 32.6 53.8 C 41.6 58.0, 62.6 57.8, 71.8 50.4 C 75.4 47.2, 76.6 43.0, 76.4 39.4 C 74.8 47.4, 64.6 54.8, 50.2 55.6 C 42.4 56.0, 36.8 55.2, 32.6 53.8 Z', { fill: ROSE_SHADOW, opacity: 0.32, skipInSilhouette: true }),
   path(HEAD_INK_RIBBON, { fill: 'stroke', stroke: 'none' }),
   path(HEAD_CHIN_RIBBON, { fill: 'stroke', stroke: 'none' }),
@@ -69,7 +69,7 @@ const HEAD_BACK_INK_RIBBON = cubicRibbonPath([
 
 const HEAD_BACK: readonly RigShapeSpec[] = [
   path(HEAD_FILL_PATH, { fill: 'primary', stroke: 'none' }),
-  ellipse(38.5, 25.4, 4.8, 2.1, { fill: '#FFF6F8', opacity: 0.52, transform: 'rotate(-16 38.5 25.4)', skipInSilhouette: true }),
+  ellipse(38.5, 25.4, 4.8, 2.1, { fill: '#F9F2E2', opacity: 0.2, transform: 'rotate(-16 38.5 25.4)', skipInSilhouette: true }),
   path('M 32.6 53.8 C 41.6 58.0, 62.6 57.8, 71.8 50.4 C 75.4 47.2, 76.6 43.0, 76.4 39.4 C 74.8 47.4, 64.6 54.8, 50.2 55.6 C 42.4 56.0, 36.8 55.2, 32.6 53.8 Z', { fill: ROSE_SHADOW, opacity: 0.28, skipInSilhouette: true }),
   path(HEAD_BACK_INK_RIBBON, { fill: 'stroke', stroke: 'none' }),
   path(HEAD_CHIN_RIBBON, { fill: 'stroke', stroke: 'none' }),
@@ -149,6 +149,7 @@ const TORSO_BASE: readonly RigShapeSpec[] = [
   path('M 35.0 61.6 C 30.8 67.2, 30.2 73.6, 32.2 78.0 C 33.2 73.4, 33.2 67.6, 35.0 61.6 Z', { fill: '#DC92A6', opacity: 0.28, skipInSilhouette: true }),
   path('M 64.8 61.4 C 69.2 66.8, 69.8 73.4, 67.8 77.6 C 66.8 73.2, 66.8 67.6, 64.8 61.4 Z', { fill: '#DC92A6', opacity: 0.32, skipInSilhouette: true }),
   path('M 43.6 84.8 C 46.8 86.2, 53.2 86.2, 56.4 84.8 C 53.6 87.0, 46.4 87.0, 43.6 84.8 Z', { fill: '#DC92A6', opacity: 0.28, skipInSilhouette: true, frontOnly: true }),
+  path('M 39.2 58.2 C 44.4 61.6, 55.6 61.6, 60.8 58.2 C 56.6 63.0, 43.4 63.0, 39.2 58.2 Z', { fill: '#D88B9E', opacity: 0.34, skipInSilhouette: true, backOnly: true }),
   path(TORSO_LEFT_RIBBON, { fill: 'stroke', stroke: 'none' }),
   path(TORSO_RIGHT_RIBBON, { fill: 'stroke', stroke: 'none' }),
   path(TORSO_BOTTOM_RIBBON, { fill: 'stroke', stroke: 'none' }),

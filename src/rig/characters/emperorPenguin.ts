@@ -49,7 +49,7 @@ const EAR_FRONT: readonly RigShapeSpec[] = [];
 
 const BEAK_UPPER: readonly RigShapeSpec[] = [
   path('M 42.8 47.6 C 45.6 43.2, 54.4 43.2, 57.2 47.6 Q 50 49.4 42.8 47.6 Z', { fill: '#F7AC4F', stroke: 'none', skipInSilhouette: true }),
-  ellipse(50, 45.8, 3.3, 0.95, { fill: '#FFE2A8', opacity: 0.85, skipInSilhouette: true }),
+  ellipse(50, 45.8, 3.3, 0.95, { fill: '#FFE2A8', opacity: 0.4, skipInSilhouette: true }),
   strokePath('M 42.8 47.6 C 45.6 43.2, 54.4 43.2, 57.2 47.6', 'stroke', 2.0, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true }),
   strokePath('M 43.4 47.7 Q 50 49.4 56.6 47.7', 'stroke', 1.35, { lineCap: 'round', skipInSilhouette: true }),
 ];

@@ -43,6 +43,7 @@ import { buildBeltLiveBadges, GearChips, gearModifiers, hasTrickGearChips } from
 import ParryIntentBar from './ParryIntentBar';
 import { PassiveChip, comboWindowMs } from './PassiveChips';
 import StageBackdrop from './StageBackdrop';
+import { StageAtmosphereOverlay } from './StageAtmosphereOverlay';
 import { AnimatedDisclosure, INK, TONE } from './ui';
 import { bs } from './battleShared';
 
@@ -340,6 +341,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                       character={fighter} size={fighterSize} health={fighterHealth} maxHealth={fighterMaxHealth}
                       mood={isKo ? 'victory' : 'anticipation'} reaction={fighterReaction}
                       isParryWindow={previewRun?.parry?.phase === 'windup'} hasShield={totalOvershields > 0}
+                      biomeId={resolvedBiomeId} restingFacing="right" cadence="storybook"
                       loadoutOverride={resolvedLoadoutOverride} animate={isAnimating} quiet={!effects || reducedMotion}
                     />
                   </View>
@@ -386,6 +388,9 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                   />
                 </View>
               </Anchor>
+            </View>
+            <View pointerEvents="none" style={[battleHudStyles.stageClip, st.stageAtmosLayer]}>
+              <StageAtmosphereOverlay biomeId={resolvedBiomeId} compact={compactStage} isLive={isAnimating} />
             </View>
           </View>
           <View style={st.hudStageGutter} />
@@ -569,6 +574,7 @@ const st = StyleSheet.create({
   hudBandTopCompact: { paddingTop: 2.5, paddingBottom: 2 },
   hudStageRow: { flexDirection: 'row', alignItems: 'stretch' },
   hudStageGutter: { width: 8, backgroundColor: PAPER.cream },
+  stageAtmosLayer: { zIndex: 10 },
   hudBandBottom: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: PAPER.kraftRim, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 3, gap: 3, overflow: 'hidden' },
   hudBandBottomCompact: { paddingTop: 2, paddingBottom: 2, gap: 2 },
   boardWrapReplay: { paddingTop: 5 },

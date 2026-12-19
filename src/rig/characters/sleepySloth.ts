@@ -25,7 +25,7 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 const HEAD: readonly RigShapeSpec[] = [
   path('M 50 21.2 C 64.0 21.2, 74.8 29.0, 76.8 41.2 C 77.8 48.2, 74.8 54.4, 68.4 57.2 C 63.0 58.2, 56.8 58.4, 50 58.4 C 43.2 58.4, 37.0 58.2, 31.6 57.2 C 25.2 54.4, 22.2 48.2, 23.2 41.2 C 25.2 29.0, 36.0 21.2, 50 21.2 Z', { fill: 'primary', stroke: 'none' }),
   strokePath('M 31.6 57.2 C 25.2 54.4, 22.2 48.2, 23.2 41.2 C 25.2 29.0, 36.0 21.2, 50 21.2 C 64.0 21.2, 74.8 29.0, 76.8 41.2 C 77.8 48.2, 74.8 54.4, 68.4 57.2', 'stroke', SW_OUTER, { lineCap: 'round', lineJoin: 'round' }),
-  ellipse(41.4, 25.2, 4.0, 1.5, { fill: HIGHLIGHT, opacity: 0.42, transform: 'rotate(-18 41.4 25.2)', skipInSilhouette: true }),
+  ellipse(41.4, 25.2, 4.0, 1.5, { fill: '#F9F2E2', opacity: 0.18, transform: 'rotate(-18 41.4 25.2)', skipInSilhouette: true }),
 ];
 
 const HEAD_BACK: readonly RigShapeSpec[] = [
@@ -47,17 +47,22 @@ const EAR_FRONT: readonly RigShapeSpec[] = [];
 
 const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
   ellipse(50, 45.0, 3.3, 2.05, { fill: 'stroke', skipInSilhouette: true }),
-  ellipse(48.9, 44.3, 0.95, 0.45, { fill: HIGHLIGHT, opacity: 0.6, skipInSilhouette: true }),
+  ellipse(48.9, 44.3, 0.95, 0.45, { fill: '#F9F2E2', opacity: 0.34, skipInSilhouette: true }),
 ];
 
 const TAIL: readonly RigShapeSpec[] = [
   path('M 73.2 80.4 C 77.6 79.6, 80.2 82.8, 78.6 85.4 C 77.0 87.6, 73.6 87.2, 71.8 85.6 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: 2.5, lineJoin: 'round' }),
 ];
 
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  ellipse(50, 84.4, 3.6, 2.5, { fill: 'primary', stroke: 'stroke', strokeWidth: 2.5 }),
+];
+
 const TORSO_BASE: readonly RigShapeSpec[] = [
   path('M 29.8 54.6 C 21.0 62.0, 18.8 76.2, 24.4 84.8 C 29.4 89.2, 38.8 90.0, 50 90.0 C 61.2 90.0, 70.6 89.2, 75.6 84.8 C 81.2 76.2, 79.0 62.0, 70.2 54.6 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: SW_OUTER, lineJoin: 'round' }),
   path('M 72.0 60.0 C 78.8 68.4, 78.2 81.0, 71.4 86.2 C 64.6 89.4, 48.0 89.6, 38.6 88.2 C 54.2 88.2, 67.4 84.0, 71.6 74.8 C 73.4 70.2, 73.2 64.4, 72.0 60.0 Z', { fill: SLOTH_SHADOW, opacity: 0.36, skipInSilhouette: true }),
   ellipse(50, 74.6, 15.2, 10.6, { fill: '#CEB298', opacity: 0.52, skipInSilhouette: true, frontOnly: true }),
+  path('M 31.2 84.8 C 40.6 89.0, 59.4 89.0, 68.8 84.8 C 59.4 87.4, 40.6 87.4, 31.2 84.8 Z', { fill: SLOTH_SHADOW, opacity: 0.38, skipInSilhouette: true, backOnly: true }),
 ];
 
 const buildSlothUpperArm = (side: -1 | 1): readonly RigShapeSpec[] =>
@@ -95,9 +100,13 @@ function buildSlothForearm(side: -1 | 1, gesture: PawGestureId): readonly RigSha
 const LEG_BACK: readonly RigShapeSpec[] = [
   circle(36.4, 85.4, 4.8, { fill: 'primary', stroke: 'none' }),
   path('M 41.2 86.0 Q 45.2 85.4 46.6 86.6 Q 44.4 87.6 41.2 87.4 Z', { fill: 'secondary', stroke: 'stroke', strokeWidth: 1.5, lineJoin: 'round' }),
+  strokePath('M 41.2 86.0 Q 45.2 85.4 46.6 86.6 Q 44.4 87.6 41.2 87.4', 'stroke', 1.45, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true }),
   path('M 41.4 87.6 Q 45.6 87.6 46.8 89.0 Q 44.2 89.8 41.0 89.2 Z', { fill: 'secondary', stroke: 'stroke', strokeWidth: 1.5, lineJoin: 'round' }),
+  strokePath('M 41.4 87.6 Q 45.6 87.6 46.8 89.0 Q 44.2 89.8 41.0 89.2', 'stroke', 1.45, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true }),
   path('M 40.8 89.4 Q 44.4 89.8 45.4 91.2 Q 42.8 91.6 39.8 90.6 Z', { fill: 'secondary', stroke: 'stroke', strokeWidth: 1.5, lineJoin: 'round' }),
+  strokePath('M 40.8 89.4 Q 44.4 89.8 45.4 91.2 Q 42.8 91.6 39.8 90.6', 'stroke', 1.45, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true }),
   path('M 30.8 84.8 C 30.0 89.4, 32.4 91.6, 37.0 91.6 C 41.2 91.6, 42.8 89.4, 42.2 85.0 Z', { gradient: SLOTH_PAW_GRADIENT, stroke: 'stroke', strokeWidth: SW, lineJoin: 'round' }),
+  strokePath('M 42.2 85.4 C 42.6 88.8, 41.2 91.2, 38.6 91.5', 'stroke', 1.9, { lineCap: 'round', skipInSilhouette: true }),
 ];
 
 const LEG_FRONT = mirrorShapesX(LEG_BACK);
@@ -125,9 +134,16 @@ export const SLEEPY_SLOTH_RIG: CharacterAppearanceDef = {
     legFront: { x: 63.6, y: 86.5 }, tail: { x: 74, y: 82 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
+  liveArm: {
+    shoulderDx: 21.6, shoulderY: 63.8, upperLen: 9.8, foreLen: 9.4,
+    restUpperDeg: 14, restForeDeg: -10, shoulderRadius: 3.45, elbowRadius: 3.1,
+    wristRadius: 2.6, tipStyle: 'claw_3', fill: 'primary', tipAccentFill: 'secondary',
+    tipAccentFrac: 0.34, strokeWidth: SW, restPawOpen: 0.42, restBaseDeg: 40,
+    baseOpenDeg: 106, maxLiftDeg: 124,
+  },
   parts: {
     head: HEAD, headBack: HEAD_BACK, markings: MARKINGS, earBack: EAR_BACK,
-    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, torsoBase: TORSO_BASE,
+    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, tailBack: TAIL_BACK, torsoBase: TORSO_BASE,
     ...buildArmParts(buildSlothUpperArm, buildSlothForearm), legBack: LEG_BACK, legFront: LEG_FRONT,
   },
 };

@@ -7,6 +7,7 @@ import { buildHitstopVibration, pulseSpring, twoStepSpring, useLightweightBreath
 import { RigVisualProvider } from '@/components/creatures/RigLayers';
 import { CreatureMotionConfig, useCreatureMotion } from '@/components/creatures/useCreatureMotion';
 import { Character } from '@/types';
+import type { BiomeId } from '@/adventure/types';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
@@ -20,7 +21,10 @@ import { RIG_REACTION_HOLD_MS } from '@/rig/emotions';
 import { SkeletalRigRenderer, findCharacterAppearance } from '@/rig';
 import { resolveLoadoutForRenderer } from '@/rig/wardrobeStore';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
-import type { EmoteDef, EyeStyleSelection, Point2D, RigEmotionId, RigReactionEvent, RigReactionType, WardrobeLoadout } from '@/rig/types';
+import type {
+  EmoteDef, EyeStyleSelection, Point2D, RigCadence, RigEmotionId, RigReactionEvent,
+  RigReactionType, RigRestingFacing, WardrobeLoadout,
+} from '@/rig/types';
 import { FallbackFighterRig } from './creatures/FallbackFighterRig';
 import { FighterEffectsOverlay, FighterOverlayReactionType } from './FighterEffectsOverlay';
 import { getFighterMassClass, getFighterPersonality, getFighterPivots } from './fighterRegistry';
@@ -38,6 +42,8 @@ const OVERLAY_MAP: Partial<Record<FighterAvatarReactionType, FighterOverlayReact
 
 export interface FighterAvatarProps {
   character?: Character | string | null; size?: number; health?: number; maxHealth?: number;
+  biomeId?: BiomeId; cadence?: RigCadence; restingFacing?: RigRestingFacing;
+  paperRim?: boolean; paperRimWidth?: number; lineBoil?: boolean;
   mood?: FighterAmbientMood; emotion?: RigEmotionId | null; reaction?: FighterAvatarReactionEvent | null;
   streak?: number; isParryWindow?: boolean; hasShield?: boolean; loadoutOverride?: WardrobeLoadout | null;
   eyeStyle?: EyeStyleSelection | null; gazeOffset?: Point2D; emote?: EmoteDef | null; emotePlayId?: number;
@@ -258,7 +264,9 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
 
 function useResolvedFighter(props: FighterAvatarProps) {
   const {
-    character, size = 56, health, maxHealth = 3, mood = 'idle', streak = 0, loadoutOverride = null,
+    character, size = 56, health, maxHealth = 3, biomeId, cadence = 'smooth', restingFacing = 'front',
+    paperRim, paperRimWidth, lineBoil,
+    mood = 'idle', streak = 0, loadoutOverride = null,
     framed = false, closeup = 'full', paperCutout = true, showStandeeBase, silhouette = false,
   } = props;
   const characterName = typeof character === 'string' ? character : character?.name ?? 'Orange Tabby';
@@ -273,12 +281,13 @@ function useResolvedFighter(props: FighterAvatarProps) {
   const isStreakFrame = streak >= 3 || mood === 'streak' || mood === 'victory';
   const frameRadius = Math.max(10, Math.round(size * 0.24));
   const resolvedPaperCutout = paperCutout && !silhouette && closeup !== 'face';
+  const resolvedPaperRim = (paperRim ?? resolvedPaperCutout) && !silhouette && closeup !== 'face';
   const resolvedStandeeBase = resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 40));
   const frame = framed ? { borderColor: COLORS.slateCharcoal, backgroundColor: COLORS.paperBeige } : undefined;
   return {
     characterName, characterIcon, rigCharacter, usesSkeletalRig, resolvedWardrobe, healthState,
-    isCriticalFrame, isStreakFrame, frameRadius, resolvedPaperCutout, resolvedStandeeBase,
-    frame, size, mood, streak, closeup, framed, silhouette,
+    isCriticalFrame, isStreakFrame, frameRadius, resolvedPaperCutout, resolvedPaperRim, resolvedStandeeBase,
+    frame, size, biomeId, cadence, restingFacing, paperRimWidth, lineBoil, mood, streak, closeup, framed, silhouette,
   };
 }
 
@@ -292,11 +301,13 @@ function renderFighterRig(
   }
 ) {
   return (
-    <RigVisualProvider silhouette={meta.silhouette} facing="right">
+    <RigVisualProvider silhouette={meta.silhouette} facing="right" biomeId={meta.biomeId}>
       {meta.usesSkeletalRig && meta.rigCharacter ? (
         <SkeletalRigRenderer
           character={meta.rigCharacter} equipped={meta.resolvedWardrobe?.equipped} colorOverrides={meta.resolvedWardrobe?.colorOverrides}
           eyeStyle={o.eyeStyle ?? meta.resolvedWardrobe?.eyeStyle} gazeOffset={o.gazeOffset} size={meta.size}
+          biomeId={meta.biomeId} cadence={meta.cadence} restingFacing={meta.restingFacing}
+          paperRim={meta.resolvedPaperRim} paperRimWidth={meta.paperRimWidth} lineBoil={meta.lineBoil}
           emotion={o.emotion} mood={meta.mood} healthState={meta.healthState} reaction={o.reaction} streak={meta.streak}
           emote={o.emote} emotePlayId={o.emotePlayId} animate={o.animate} paused={o.paused} lightweight={o.lightweight}
           quiet={o.quiet} closeup={meta.closeup} silhouette={meta.silhouette}
@@ -319,9 +330,10 @@ const StaticFighterAvatar: React.FC<FighterAvatarProps> = memo(function StaticFi
   const highlightKind = meta.isCriticalFrame ? 'critical' : meta.isStreakFrame ? 'streak' : null;
   return (
     <StaticCreatureStage
-      size={meta.size} frame={meta.frame} testID={props.testID ?? 'fighter-avatar'}
+      size={meta.size} frame={meta.frame} biomeId={meta.biomeId} testID={props.testID ?? 'fighter-avatar'}
       accessibilityLabel={`${meta.characterName} fighter (${meta.healthState})`}
       paperCutout={meta.resolvedPaperCutout} showStandeeBase={meta.resolvedStandeeBase}
+      disableWebCutoutFilter={meta.usesSkeletalRig} cutoutBorderPx={meta.usesSkeletalRig ? 0 : undefined}
       silhouetteMode={meta.silhouette} animatedCutout={props.animate ?? true}
       rig={renderFighterRig(meta, {
         eyeStyle: props.eyeStyle, gazeOffset: props.gazeOffset, emotion: explicitEmotion,
@@ -532,10 +544,11 @@ const SkeletalFighterAvatar: React.FC<FighterAvatarProps> = memo(function Skelet
 
   return (
     <CreatureStage
-      size={meta.size} frame={meta.frame} testID={testID ?? 'fighter-avatar'}
+      size={meta.size} frame={meta.frame} biomeId={meta.biomeId} testID={testID ?? 'fighter-avatar'}
       accessibilityLabel={`${meta.characterName} fighter (${meta.healthState})`}
       interactive={interactive} onPress={skel.handlePress} paperCutout={meta.resolvedPaperCutout}
       showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={meta.silhouette} animatedCutout={animate}
+      disableWebCutoutFilter={meta.usesSkeletalRig} cutoutBorderPx={meta.usesSkeletalRig ? 0 : undefined}
       rigRootStyle={SKELETAL_EMPTY_ROOT_STYLE}
       rig={renderFighterRig(meta, {
         eyeStyle, gazeOffset: gazeOffset ?? skel.gaze, emotion: explicitRigEmotion, reaction: rigReaction,
@@ -600,10 +613,11 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
 
   return (
     <CreatureStage
-      size={meta.size} frame={meta.frame} testID={testID ?? 'fighter-avatar'}
+      size={meta.size} frame={meta.frame} biomeId={meta.biomeId} testID={testID ?? 'fighter-avatar'}
       accessibilityLabel={`${meta.characterName} fighter (${meta.healthState})`}
       interactive={interactive} onPress={motion.handlePress} paperCutout={meta.resolvedPaperCutout}
       showStandeeBase={meta.resolvedStandeeBase} silhouetteMode={meta.silhouette} animatedCutout={animate}
+      disableWebCutoutFilter={meta.usesSkeletalRig} cutoutBorderPx={meta.usesSkeletalRig ? 0 : undefined}
       shadow={lightweight || meta.silhouette || meta.closeup === 'face' ? undefined : {
         testID: 'fighter-ground-shadow', minWidth: 14, minHeight: 4, style: motion.groundShadowStyle, penumbraStyle: motion.groundPenumbraStyle,
       }}

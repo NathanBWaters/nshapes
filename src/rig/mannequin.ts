@@ -1,3 +1,4 @@
+import { STORYBOOK_INK } from '@/theme/storybookArtTokens';
 import {
   CHARACTER_NAME_TO_RIG_ID, RIG_CHARACTER_IDS, RIG_ID_TO_CHARACTER_NAME,
   type BackSocket, type BonePivotMap, type BonePose, type CharacterAppearanceDef,
@@ -14,11 +15,11 @@ import {
 /* Warm Mashimaro / Mochi Storybook Art Tokens & Unified 100x100 Mannequin    */
 /* -------------------------------------------------------------------------- */
 
-export const MOCHI_INK = '#231A16';
+export const MOCHI_INK = STORYBOOK_INK;
 export const MOCHI_BLUSH = '#E68F88';
 export const MOCHI_HIGHLIGHT = '#FFFBF2';
 export const MOCHI_GROUND_SHADOW = '#C4AD8E';
-export const MOCHI_STROKE = { outer: 3.0, limb: 2.5, inner: 1.45, delicate: 1.2 } as const;
+export const MOCHI_STROKE = { outer: 2.1, limb: 1.85, inner: 1.2, delicate: 1.0 } as const;
 
 export const MANNEQUIN = {
   viewBoxSize: 100,

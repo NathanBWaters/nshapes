@@ -114,6 +114,7 @@ import {
 } from '../coach';
 import { SURGE_RULES } from '../data/rules';
 import StageBackdrop from './StageBackdrop';
+import { StageAtmosphereOverlay } from './StageAtmosphereOverlay';
 import StageBubble from './StageBubble';
 import SetExamplesModal from './SetExamplesModal';
 import PatternNudgeModal, { type PatternNudgePayload } from './PatternNudgeModal';
@@ -2796,34 +2797,6 @@ const AdventureRun: React.FC<Props> = ({
             <View pointerEvents="none" style={[st.stageClip, usePortrait4Band && st.stageClipFullBleed]}>
               <StageBackdrop biomeId={effectiveLevel.biome} skyColor={biome.colors.sky} groundColor={biome.colors.ground} inkColor={biome.colors.ink} compact={compactStage} hideBottomLip={usePortrait4Band && showPortraitActionDock} isLive={stageLive} />
             </View>
-            <View pointerEvents="none" style={st.coopToastWrap}>
-              <AnimatedDisclosure visible={Boolean(coopToast) && !ended} travelY={-4} testID="coop-callout-toast">
-                {shownCoopToast ? (
-                  <View style={st.coopToastPill}>
-                    <CraftIcon name="people" size={11} />
-                    <Text style={st.coopToastText} numberOfLines={1}>{shownCoopToast}</Text>
-                  </View>
-                ) : null}
-              </AnimatedDisclosure>
-            </View>
-            {roomyStage && coachBubble && (
-              <View style={[st.stageSpeechOverlay, !isWide && !shownBubbleSpec?.isFoe && st.stageSpeechOverlayClearSun]} pointerEvents="box-none">{coachBubble}</View>
-            )}
-            {compactStage && usePortrait4Band && coachBubble && (
-              <View
-                style={[
-                  st.compactBubbleOverlay,
-                  {
-                    left: fighterSize + (shownBubbleSpec?.isFoe && !coopSession && (run.hearts !== null || stageHeroPassives.length > 0 || totalOvershields > 0) ? (isUltraNarrowPortrait ? 38 : 64) : 10),
-                    right: foeSize + 10,
-                    alignItems: shownBubbleSpec?.isFoe ? 'flex-end' : 'center',
-                  },
-                ]}
-                pointerEvents="box-none"
-              >
-                {coachBubble}
-              </View>
-            )}
             <View style={st.stageFloor}>
               <View style={coopSession ? st.stageHeroesGroup : undefined}>
                 <View style={[st.stageSide, (usePortrait4Band ? !coopSession : compactStage && !isShortLandscape) && st.stageSideCompact]}>
@@ -2834,6 +2807,7 @@ const AdventureRun: React.FC<Props> = ({
                         testID="adventure-run-fighter" character={run.fighter} size={fighterSize} health={fighterHealth} maxHealth={fighterMaxHealth}
                         mood={fighterMood} reaction={conductor.reaction} streak={conductor.streak} isParryWindow={isParryWindup} hasShield={hasShieldBuffer}
                         cheerReleaseMs={leadImpactMs}
+                        biomeId={effectiveLevel.biome} restingFacing="right" cadence="storybook"
                         loadoutOverride={replayDriver ? (replayDriver.loadoutOverride === null ? EMPTY_REPLAY_WARDROBE : replayDriver.loadoutOverride) : undefined}
                         animate={stageLive} quiet={!effects} interactive={!isReplayClean}
                       />
@@ -2867,7 +2841,7 @@ const AdventureRun: React.FC<Props> = ({
                     allyMaxHearts={coopSession.state.allyMaxHearts} allyCaged={coopSession.state.allyCaged} allyMovesExhausted={coopSession.state.allyMovesExhausted}
                     allyRescueProgress={coopSession.state.allyRescueProgress} allyRescueNeeded={coopSession.state.allyRescueNeeded} allyConnected={coopSession.state.allyConnected}
                     allyCombo={coopSession.state.allyCombo} allyWardrobe={coopSession.state.allyWardrobe} allies={coopSession.state.allies}
-                    allyReaction={allyReaction} allyReactionPlayerId={allyReactionPlayerId} heroSize={fighterSize} compact={compactStage}
+                    allyReaction={allyReaction} allyReactionPlayerId={allyReactionPlayerId} heroSize={fighterSize} biomeId={effectiveLevel.biome} compact={compactStage}
                     effects={effects} ended={ended} giftCharge={coopSession.state.giftCharge ?? localGiftSets}
                     giftChargeMax={coopSession.state.giftChargeMax ?? COOP_GIFT_CHARGE_MAX} onSendGift={handleSendCoopGift}
                     giftsDisabled={Boolean(run.caged) || halted}
@@ -2903,6 +2877,37 @@ const AdventureRun: React.FC<Props> = ({
                   />
                 </View>
               </Anchor>
+            </View>
+            <View pointerEvents="none" style={[st.stageClip, usePortrait4Band && st.stageClipFullBleed, st.stageAtmosLayer]}>
+              <StageAtmosphereOverlay biomeId={effectiveLevel.biome} compact={compactStage} isLive={stageLive} />
+            </View>
+            {roomyStage && coachBubble && (
+              <View style={[st.stageSpeechOverlay, !isWide && !shownBubbleSpec?.isFoe && st.stageSpeechOverlayClearSun]} pointerEvents="box-none">{coachBubble}</View>
+            )}
+            {compactStage && usePortrait4Band && coachBubble && (
+              <View
+                style={[
+                  st.compactBubbleOverlay,
+                  {
+                    left: fighterSize + (shownBubbleSpec?.isFoe && !coopSession && (run.hearts !== null || stageHeroPassives.length > 0 || totalOvershields > 0) ? (isUltraNarrowPortrait ? 38 : 64) : 10),
+                    right: foeSize + 10,
+                    alignItems: shownBubbleSpec?.isFoe ? 'flex-end' : 'center',
+                  },
+                ]}
+                pointerEvents="box-none"
+              >
+                {coachBubble}
+              </View>
+            )}
+            <View pointerEvents="none" style={st.coopToastWrap}>
+              <AnimatedDisclosure visible={Boolean(coopToast) && !ended} travelY={-4} testID="coop-callout-toast">
+                {shownCoopToast ? (
+                  <View style={st.coopToastPill}>
+                    <CraftIcon name="people" size={11} />
+                    <Text style={st.coopToastText} numberOfLines={1}>{shownCoopToast}</Text>
+                  </View>
+                ) : null}
+              </AnimatedDisclosure>
             </View>
           </View>
 
@@ -3558,6 +3563,7 @@ const st = StyleSheet.create({
   heroStageChips: { flexDirection: 'row', alignItems: 'center', gap: 3, flexWrap: 'nowrap' },
   stageMicroChip: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 22, paddingHorizontal: 6, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#D2C0A4', backgroundColor: PAPER.stickerWhite, ...PAPER_SHADOW.sm },
   stageClip: { ...StyleSheet.absoluteFillObject, borderRadius: 10, overflow: 'hidden' },
+  stageAtmosLayer: { zIndex: 10 },
   stageSpeechOverlay: { position: 'absolute', top: 14, left: 8, right: 8, zIndex: 20 },
   stageSpeechOverlayClearSun: { left: 96, right: 10 },
   compactBubbleOverlay: { position: 'absolute', top: 2, bottom: 2, zIndex: 25, justifyContent: 'center', alignItems: 'center' },

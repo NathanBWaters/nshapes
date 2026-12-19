@@ -3,23 +3,28 @@ import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { G, Svg } from 'react-native-svg';
 import { OverheadShadeDefs, applyOverheadLightingTree, toSilhouetteTree } from '@/components/illustration/primitives';
+import type { BiomeId } from '@/adventure/types';
 import { CreaturePartStyles } from './types';
 
 export type CreatureFacing = 'front' | 'left' | 'right';
 export type CreatureScaleTier = 'standard' | 'elite' | 'boss';
 
-interface RigVisualContextValue {
-  silhouette: boolean; facing: CreatureFacing; overheadLighting: boolean; scaleTier: CreatureScaleTier;
+export interface RigVisualContextValue {
+  silhouette: boolean;
+  facing: CreatureFacing;
+  overheadLighting: boolean;
+  scaleTier: CreatureScaleTier;
+  biomeId?: BiomeId;
 }
 
 const RigVisualContext = createContext<RigVisualContextValue>({
-  silhouette: false, facing: 'front', overheadLighting: false, scaleTier: 'standard',
+  silhouette: false, facing: 'front', overheadLighting: false, scaleTier: 'standard', biomeId: undefined,
 });
 
 export const RigVisualProvider: React.FC<Partial<RigVisualContextValue> & { children: React.ReactNode }> = ({
-  silhouette = false, facing = 'front', overheadLighting = false, scaleTier = 'standard', children,
+  silhouette = false, facing = 'front', overheadLighting = false, scaleTier = 'standard', biomeId, children,
 }) => (
-  <RigVisualContext.Provider value={{ silhouette, facing, overheadLighting, scaleTier }}>
+  <RigVisualContext.Provider value={{ silhouette, facing, overheadLighting, scaleTier, biomeId }}>
     {children}
   </RigVisualContext.Provider>
 );
@@ -27,15 +32,26 @@ export const RigVisualProvider: React.FC<Partial<RigVisualContextValue> & { chil
 export const useRigVisual = (): RigVisualContextValue => useContext(RigVisualContext);
 
 export const RigLayerStack: React.FC<Partial<RigVisualContextValue> & { children: React.ReactNode }> = ({
-  children, silhouette, facing, overheadLighting, scaleTier,
+  children, silhouette, facing, overheadLighting, scaleTier, biomeId,
 }) => {
   const inherited = useRigVisual();
   const content = <View style={StyleSheet.absoluteFill} pointerEvents="none">{children}</View>;
-  if (silhouette === undefined && facing === undefined && overheadLighting === undefined && scaleTier === undefined) return content;
+  if (
+    silhouette === undefined &&
+    facing === undefined &&
+    overheadLighting === undefined &&
+    scaleTier === undefined &&
+    biomeId === undefined
+  ) {
+    return content;
+  }
   return (
     <RigVisualProvider
-      silhouette={silhouette ?? inherited.silhouette} facing={facing ?? inherited.facing}
-      overheadLighting={overheadLighting ?? inherited.overheadLighting} scaleTier={scaleTier ?? inherited.scaleTier}
+      silhouette={silhouette ?? inherited.silhouette}
+      facing={facing ?? inherited.facing}
+      overheadLighting={overheadLighting ?? inherited.overheadLighting}
+      scaleTier={scaleTier ?? inherited.scaleTier}
+      biomeId={biomeId ?? inherited.biomeId}
     >
       {content}
     </RigVisualProvider>

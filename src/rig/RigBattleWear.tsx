@@ -1,9 +1,8 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { cancelAnimation, SharedValue, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { Circle, Ellipse, G, Line, Path, Rect, Svg } from 'react-native-svg';
-import { COLORS } from '@/utils/colors';
-import { STROKE, StarBurst } from '@/components/illustration/primitives';
+import { Circle, Ellipse, G, Line, Path, Polygon, Rect, Svg } from 'react-native-svg';
+import { STORYBOOK_BATTLE_WEAR } from '@/theme/storybookArtTokens';
 import { CreatureHealthState } from '@/utils/creatureAnimations';
 import { ACCESSIBLE, EASE, HIT, MS, SPRING, exitMs, reducedFadeMs, stayTiming } from '@/utils/motion';
 import { FACE_BUF } from './FaceRig';
@@ -82,13 +81,13 @@ export const RigTorsoScuffsSvg: React.FC<{
   return (
     <WearSvg>
       {showScuffed && (
-        <G stroke={STROKE} strokeWidth={1.9} strokeLinecap="round" opacity={0.72}>
+        <G stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.9} strokeLinecap="round" opacity={0.72}>
           <Line x1={lx - 2.4} y1={ly} x2={lx + 2.4} y2={ly - 1.8} />
           <Line x1={lx - 1.6} y1={ly + 3.2} x2={lx + 3.2} y2={ly + 1.4} />
         </G>
       )}
       {showBattered && (
-        <G stroke={STROKE} strokeWidth={2.0} strokeLinecap="round" opacity={0.8}>
+        <G stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={2.0} strokeLinecap="round" opacity={0.8}>
           <Line x1={rx - 2.2} y1={ry - 0.8} x2={rx + 2.4} y2={ry + 1.0} />
           <Line x1={rx - 3.0} y1={ry + 2.4} x2={rx + 1.6} y2={ry + 4.2} />
           <Path d={`M ${(bx - 2.8).toFixed(1)} ${by.toFixed(1)} L ${bx.toFixed(1)} ${(by - 2.0).toFixed(1)} L ${(bx + 2.8).toFixed(1)} ${(by + 0.4).toFixed(1)}`} fill="none" />
@@ -105,13 +104,13 @@ export const RigHeadForeheadGauzeSvg: React.FC<{
   return (
     <WearSvg>
       <G>
-        <Path d={gauzePathOf(layout)} fill="#FFFFFF" stroke={STROKE} strokeWidth={2.2} strokeLinejoin="round" />
-        <Line x1={cx - 10.5} y1={yt - 0.5} x2={cx - 6.8} y2={yb - 1.2} stroke="#CBD5E1" strokeWidth={1.6} strokeLinecap="round" />
-        <Line x1={cx + 5.8} y1={yt - 0.6} x2={cx + 2.2} y2={yb - 1.2} stroke="#CBD5E1" strokeWidth={1.6} strokeLinecap="round" />
+        <Path d={gauzePathOf(layout)} fill={STORYBOOK_BATTLE_WEAR.gauzeFill} stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={2.2} strokeLinejoin="round" />
+        <Line x1={cx - 10.5} y1={yt - 0.5} x2={cx - 6.8} y2={yb - 1.2} stroke={STORYBOOK_BATTLE_WEAR.gauzeFold} strokeWidth={1.6} strokeLinecap="round" />
+        <Line x1={cx + 5.8} y1={yt - 0.6} x2={cx + 2.2} y2={yb - 1.2} stroke={STORYBOOK_BATTLE_WEAR.gauzeFold} strokeWidth={1.6} strokeLinecap="round" />
         {!backView && (
           <>
-            <Line x1={mx} y1={my - 2.2} x2={mx} y2={my + 2.2} stroke="#FF7169" strokeWidth={2.0} strokeLinecap="round" />
-            <Line x1={mx - 2.2} y1={my} x2={mx + 2.2} y2={my} stroke="#FF7169" strokeWidth={2.0} strokeLinecap="round" />
+            <Line x1={mx} y1={my - 2.2} x2={mx} y2={my + 2.2} stroke={STORYBOOK_BATTLE_WEAR.gauzeCross} strokeWidth={2.0} strokeLinecap="round" />
+            <Line x1={mx - 2.2} y1={my} x2={mx + 2.2} y2={my} stroke={STORYBOOK_BATTLE_WEAR.gauzeCross} strokeWidth={2.0} strokeLinecap="round" />
           </>
         )}
       </G>
@@ -128,14 +127,14 @@ export const RigFacePlastersSvg: React.FC<{
     <WearSvg>
       {showScuffed && (
         <G transform={`rotate(-16, ${cheekCx.toFixed(2)}, ${cheekCy.toFixed(2)})`}>
-          <Rect x={cheekCx - 4.9} y={cheekCy - 2.15} width={9.8} height={4.3} rx={2.1} fill="#FDE68A" stroke={STROKE} strokeWidth={1.55} />
-          <Rect x={cheekCx - 1.65} y={cheekCy - 1.75} width={3.3} height={3.5} rx={0.85} fill="#F59E0B" opacity={0.55} />
+          <Rect x={cheekCx - 4.9} y={cheekCy - 2.15} width={9.8} height={4.3} rx={2.1} fill={STORYBOOK_BATTLE_WEAR.plasterFill} stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.55} />
+          <Rect x={cheekCx - 1.65} y={cheekCy - 1.75} width={3.3} height={3.5} rx={0.85} fill={STORYBOOK_BATTLE_WEAR.plasterPad} opacity={0.55} />
         </G>
       )}
       {showBrowPlaster && (
         <G transform={`translate(${browCx.toFixed(2)}, ${browCy.toFixed(2)})`}>
-          <G transform="rotate(42)"><Rect x={-5.8} y={-2.1} width={11.6} height={4.2} rx={1.9} fill="#FEF3C7" stroke={STROKE} strokeWidth={1.55} /></G>
-          <G transform="rotate(-42)"><Rect x={-5.8} y={-2.1} width={11.6} height={4.2} rx={1.9} fill="#FEF3C7" stroke={STROKE} strokeWidth={1.55} /></G>
+          <G transform="rotate(42)"><Rect x={-5.8} y={-2.1} width={11.6} height={4.2} rx={1.9} fill={STORYBOOK_BATTLE_WEAR.plasterAlt} stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.55} /></G>
+          <G transform="rotate(-42)"><Rect x={-5.8} y={-2.1} width={11.6} height={4.2} rx={1.9} fill={STORYBOOK_BATTLE_WEAR.plasterAlt} stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.55} /></G>
         </G>
       )}
     </WearSvg>
@@ -148,21 +147,28 @@ export const RigSweatDropSvg: React.FC<{ layout: RigBattleWearLayout }> = memo(f
     <WearSvg>
       <Path
         d={`M ${x.toFixed(2)} ${y.toFixed(2)} C ${x.toFixed(2)} ${y.toFixed(2)}, ${(x + 3.8).toFixed(2)} ${(y + 5.2).toFixed(2)}, ${(x + 3.8).toFixed(2)} ${(y + 7.6).toFixed(2)} A 3.8 3.8 0 1 1 ${(x - 3.8).toFixed(2)} ${(y + 7.6).toFixed(2)} C ${(x - 3.8).toFixed(2)} ${(y + 5.2).toFixed(2)}, ${x.toFixed(2)} ${y.toFixed(2)}, ${x.toFixed(2)} ${y.toFixed(2)} Z`}
-        fill="#38BDF8" stroke={STROKE} strokeWidth={1.65}
+        fill={STORYBOOK_BATTLE_WEAR.sweatFill} stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.65}
       />
-      <Circle cx={x - 1.0} cy={y + 7.3} r={0.95} fill="#FFFFFF" />
+      <Circle cx={x - 1.0} cy={y + 7.3} r={0.95} fill={STORYBOOK_BATTLE_WEAR.sweatGlint} />
     </WearSvg>
   );
 });
+
+const koStarPoints = (cx: number, cy: number, outer: number, inner: number): string =>
+  Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const d = i % 2 === 0 ? outer : inner;
+    return `${(cx + Math.cos(a) * d).toFixed(1)},${(cy + Math.sin(a) * d).toFixed(1)}`;
+  }).join(' ');
 
 export const RigKoHaloSvg: React.FC<{ layout: RigBattleWearLayout }> = memo(function RigKoHaloSvg({ layout }) {
   const { koHaloCx: cx, koHaloCy: cy } = layout;
   return (
     <WearSvg>
-      <Ellipse cx={cx} cy={cy} rx={23} ry={6.2} fill="none" stroke={COLORS.actionYellow} strokeWidth={2} strokeDasharray="5 4" />
-      <StarBurst cx={cx - 23} cy={cy} outer={5.2} inner={5.2 * 0.45} fill={COLORS.actionYellow} strokeWidth={1.5} />
-      <StarBurst cx={cx} cy={cy - 5.2} outer={6.2} inner={6.2 * 0.45} fill="#FF9538" strokeWidth={1.5} />
-      <StarBurst cx={cx + 23} cy={cy} outer={5.2} inner={5.2 * 0.45} fill={COLORS.actionYellow} strokeWidth={1.5} />
+      <Ellipse cx={cx} cy={cy} rx={23} ry={6.2} fill="none" stroke="#EBC14D" strokeWidth={2} strokeDasharray="5 4" />
+      <Polygon points={koStarPoints(cx - 23, cy, 5.2, 5.2 * 0.45)} fill="#EFC856" stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.5} strokeLinejoin="round" />
+      <Polygon points={koStarPoints(cx, cy - 5.2, 6.2, 6.2 * 0.45)} fill="#E39246" stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.5} strokeLinejoin="round" />
+      <Polygon points={koStarPoints(cx + 23, cy, 5.2, 5.2 * 0.45)} fill="#EFC856" stroke={STORYBOOK_BATTLE_WEAR.ink} strokeWidth={1.5} strokeLinejoin="round" />
     </WearSvg>
   );
 });

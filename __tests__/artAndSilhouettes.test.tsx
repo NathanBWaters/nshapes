@@ -124,7 +124,7 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
         let gradientCount = 0;
         const pathDs: string[] = [];
         walkJson(view.toJSON() as JsonNode, n => {
-          if (n.type === 'LinearGradient') gradientCount += 1;
+          if (n.type === 'LinearGradient' || n.type === 'RadialGradient') gradientCount += 1;
           if (n.type === 'Path' && typeof n.props?.d === 'string') pathDs.push(n.props.d);
         });
         expect(gradientCount).toBeGreaterThanOrEqual(4);

@@ -1,8 +1,9 @@
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedProps } from 'react-native-reanimated';
-import { Defs, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
+import { Defs, Path, RadialGradient, Stop, Svg } from 'react-native-svg';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
+import { DIE_CUT_CARDSTOCK, lerpHexColor } from '@/theme/storybookArtTokens';
 import type { CharacterPalette, LiveArmSpec, LiveArmTipStyle, RigFillRef } from './types';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -37,7 +38,8 @@ export function makeRestArmBuffer(spec: LiveArmSpec): number[] {
 export function writeArmKinematicsInto(
   out: number[], off: number, side: -1 | 1, spec: LiveArmSpec,
   armTx: number, armTy: number, armRotDeg: number, foreRotDeg: number,
-  reachScale: number, pawOpen: number, wristDragDeg = 0, outfitClearance = false
+  reachScale: number, pawOpen: number, wristDragDeg = 0, outfitClearance = false,
+  bodyYawSin = 0
 ): void {
   'worklet';
   const shrugX = clamp(armTx, -2.4, 2.4);
@@ -53,10 +55,17 @@ export function writeArmKinematicsInto(
 
   const defaultBareRest = spec.restBaseDeg ?? -14;
   const isOutwardRest = defaultBareRest >= 20;
-  const sx = 50 + side * (spec.shoulderDx + ext * 0.65 - (isOutwardRest ? 0 : clap * 0.5)) + shrugX * 0.45;
+  // 3/4 yaw-aware arm staging: far/left shoulder tucks subtly back while near/right combat arm leads toward foe
+  const yawLead = side * bodyYawSin;
+  const yawShoulderShift = bodyYawSin * (yawLead < 0 ? 2.8 : 1.4) * (1 - open * 0.45);
+  const yawTuckDeg = yawLead * (yawLead > 0 ? 18 : 7) * (1 - open * 0.65);
+  const yawReachFactor = 1 + yawLead * 0.07 * (1 - open * 0.5);
+  const yawReadyLift = yawLead > 0 ? yawLead * 1.8 * (1 - open) : 0;
+
+  const sx = 50 + side * (spec.shoulderDx + ext * 0.65 - (isOutwardRest ? 0 : clap * 0.5)) + shrugX * 0.45 + yawShoulderShift;
   const sy = spec.shoulderY + shrugY * 0.55 + ext * 0.7 - (isOutwardRest ? clap * 0.4 : clap * 0.9);
 
-  const restBaseDeg = outfitClearance ? Math.max(defaultBareRest, 11) : defaultBareRest;
+  const restBaseDeg = (outfitClearance ? Math.max(defaultBareRest, 11) : defaultBareRest) + yawTuckDeg;
   const idleSwayDeg = clamp(uRot, -16, 16) * 0.58 * (1 - akimbo);
   const rawTuckDeg = (restBaseDeg + idleSwayDeg - clap * (isOutwardRest ? 3 : 10)) * (1 - akimbo) + (isOutwardRest ? restBaseDeg : 6) * akimbo;
   const tuckRad = ((isOutwardRest && rawTuckDeg < defaultBareRest - 4 ? defaultBareRest - 4 : rawTuckDeg) * Math.PI) / 180;
@@ -73,13 +82,13 @@ export function writeArmKinematicsInto(
   const openRad = (openDeg * Math.PI) / 180;
 
   const rBoost = clamp(reachScale, 0.9, 1.45);
-  const restRadius = totalLen * ((0.72 - 0.06 * clap) * (1 - akimbo) + 0.76 * akimbo);
+  const restRadius = totalLen * ((0.72 - 0.06 * clap) * (1 - akimbo) + 0.76 * akimbo) * yawReachFactor;
   const openRadius = totalLen * ((lowCap ? 1.09 : 1.15) + (rBoost - 1) * 0.34);
 
   const swingRad = tuckRad + (openRad - tuckRad) * open;
   const swingRadius = restRadius + (openRadius - restRadius) * open;
   const hx = sx + side * Math.sin(swingRad) * swingRadius;
-  const hy = sy + Math.cos(swingRad) * swingRadius - clap * 1.4 * (1 - open);
+  const hy = sy + Math.cos(swingRad) * swingRadius - clap * 1.4 * (1 - open) - yawReadyLift;
 
   const dx = hx - sx, dy = hy - sy;
   const chordLen = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -320,7 +329,7 @@ function resolveArmFillColor(
   return ref;
 }
 
-export type LiveArmRenderPass = 'under' | 'fill' | 'detail' | 'both';
+export type LiveArmRenderPass = 'under' | 'fill' | 'detail' | 'both' | 'paperRim';
 
 export interface LiveArmLayerProps {
   side: -1 | 1;
@@ -333,11 +342,15 @@ export interface LiveArmLayerProps {
   staticArmBuf?: readonly number[] | null;
   pass?: LiveArmRenderPass;
   suppressFingers?: boolean;
+  inkScale?: number;
+  rimColor?: string;
+  rimExpand?: number;
 }
 
 function computeStaticArmGeometry(
   side: -1 | 1, spec: LiveArmSpec, palette: CharacterPalette, silhouette: boolean,
-  uid: string, staticArmBuf: readonly number[] | null | undefined, pass: LiveArmRenderPass, suppressFingers: boolean
+  uid: string, staticArmBuf: readonly number[] | null | undefined, pass: LiveArmRenderPass,
+  suppressFingers: boolean, inkScale: number, rimColor: string, rimExpand: number
 ) {
   const off = side === -1 ? 0 : ARM_STRIDE;
   const tag = `${side < 0 ? 'l' : 'r'}-${pass}`;
@@ -351,17 +364,25 @@ function computeStaticArmGeometry(
   const accentFracSoft = Math.min(0.64, accentFrac + 0.16);
   const accentFracMid = Math.min(0.56, accentFrac + 0.05);
   const accentFracDeep = Math.max(0.24, accentFrac - 0.05);
-  const strokeWidth = spec.strokeWidth ?? 1.75;
+  const baseStrokeWidth = (spec.strokeWidth ?? 1.75) * inkScale;
+  const underStrokeWidth = baseStrokeWidth * 1.5;
+  const rimStrokeWidth = underStrokeWidth + rimExpand * 2;
   const p = (mode: 0 | 1 | 2 | 3 | 4 | 5, frac = accentFrac) => pathFromBuf(init, off, rS, rE, rW, side, tipStyle, mode, frac);
   const initTipFade = 1 - smoothstep((init[off + 9] - 0.28) / 0.26);
+  const useSecondaryPool = spec.fill === 'secondary';
 
   return {
-    off, gradP, gradS, rS, rE, rW, tipStyle, hasAccent, accentFrac, accentFracSoft, accentFracMid, accentFracDeep, strokeWidth,
-    fallbackUnderD: pass === 'under' ? p(3) : '',
+    off, gradP, gradS, rS, rE, rW, tipStyle, hasAccent, accentFrac, accentFracSoft, accentFracMid, accentFracDeep,
+    strokeWidth: baseStrokeWidth,
+    underStrokeWidth,
+    rimStrokeWidth,
+    rimColor,
+    poolStrokeColor: useSecondaryPool ? palette.secondaryShadow : palette.shadow,
+    fallbackUnderD: pass === 'under' || pass === 'paperRim' ? p(3) : '',
     fallbackFillD: pass === 'fill' || pass === 'both' ? p(0) : '',
-    fallbackRibbonD: pass === 'detail' ? buildLiveArmRibbonPath(init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5], init[off + 6], init[off + 7], rS, rE, rW, init[off + 9], side, strokeWidth) : '',
+    fallbackRibbonD: pass === 'detail' ? buildLiveArmRibbonPath(init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5], init[off + 6], init[off + 7], rS, rE, rW, init[off + 9], side, baseStrokeWidth * 0.88) : '',
     fallbackStrokeD: pass === 'detail' || pass === 'both' ? p(pass === 'detail' ? 4 : 1) : '',
-    fallbackStrokeW: pass === 'detail' ? strokeWidth * 0.86 * initTipFade : strokeWidth * 2.0,
+    fallbackStrokeW: pass === 'detail' ? baseStrokeWidth * 0.78 * initTipFade : baseStrokeWidth * 1.65,
     fallbackAccentSoftD: hasAccent ? p(2, accentFracSoft) : '',
     fallbackAccentMidD: hasAccent ? p(2, accentFracMid) : '',
     fallbackAccentD: hasAccent ? p(2, accentFracDeep) : '',
@@ -374,57 +395,70 @@ function computeStaticArmGeometry(
 
 type StaticArmGeometry = ReturnType<typeof computeStaticArmGeometry>;
 
-const ArmGradientDefs: React.FC<{ gradP: string; gradS: string; palette: CharacterPalette }> = ({ gradP, gradS, palette }) => (
-  <Defs>
-    <LinearGradient id={gradP} gradientUnits="userSpaceOnUse" x1="22" y1="20" x2="78" y2="90">
-      <Stop offset="0" stopColor={palette.lit ?? palette.base} stopOpacity={1} />
-      <Stop offset="0.34" stopColor={palette.base} stopOpacity={1} />
-      <Stop offset="0.93" stopColor={palette.base} stopOpacity={1} />
-      <Stop offset="1" stopColor={palette.shadow ?? palette.base} stopOpacity={1} />
-    </LinearGradient>
-    <LinearGradient id={gradS} gradientUnits="userSpaceOnUse" x1="22" y1="20" x2="78" y2="90">
-      <Stop offset="0" stopColor={palette.secondaryLit ?? palette.secondary} stopOpacity={1} />
-      <Stop offset="0.36" stopColor={palette.secondary} stopOpacity={1} />
-      <Stop offset="0.93" stopColor={palette.secondary} stopOpacity={1} />
-      <Stop offset="1" stopColor={palette.secondaryShadow ?? palette.secondary} stopOpacity={1} />
-    </LinearGradient>
-  </Defs>
-);
-
-const StaticLiveArmLayer: React.FC<{
-  geom: StaticArmGeometry; palette: CharacterPalette; silhouette: boolean; pass: LiveArmRenderPass;
-}> = memo(({ geom, palette, silhouette, pass }) => {
-  if (geom.suppressTuckedDetail || (pass !== 'under' && silhouette)) return null;
-  if (pass === 'detail' && !geom.fallbackRibbonD && (!geom.fallbackStrokeD || geom.fallbackStrokeW <= 0.02)) return null;
+const ArmGradientDefs: React.FC<{ gradP: string; gradS: string; palette: CharacterPalette }> = ({ gradP, gradS, palette }) => {
+  const pLit = palette.lit ?? palette.base;
+  const pShad = palette.shadow ?? palette.base;
+  const sLit = palette.secondaryLit ?? palette.secondary;
+  const sShad = palette.secondaryShadow ?? palette.secondary;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svg} pointerEvents="none">
-        {!silhouette && (pass === 'fill' || pass === 'both') && <ArmGradientDefs gradP={geom.gradP} gradS={geom.gradS} palette={palette} />}
-        {pass === 'under' ? (
-          geom.fallbackUnderD ? <Path d={geom.fallbackUnderD} fill={geom.strokeColor} stroke={geom.strokeColor} strokeWidth={geom.strokeWidth * 1.95} strokeLinecap="round" strokeLinejoin="round" /> : null
-        ) : pass === 'detail' ? (
-          <>
-            {geom.fallbackRibbonD ? <Path d={geom.fallbackRibbonD} fill={geom.strokeColor} stroke="none" /> : null}
-            {geom.fallbackStrokeD && geom.fallbackStrokeW > 0.02 ? <Path d={geom.fallbackStrokeD} fill="none" stroke={geom.strokeColor} strokeWidth={geom.fallbackStrokeW} strokeLinecap="round" strokeLinejoin="round" /> : null}
-          </>
-        ) : (
-          <>
-            {pass === 'both' && geom.fallbackStrokeD && <Path d={geom.fallbackStrokeD} fill="none" stroke={geom.strokeColor} strokeWidth={geom.strokeWidth * 2.0} strokeLinecap="round" strokeLinejoin="round" />}
-            <Path d={geom.fallbackFillD} fill={geom.fillColor} stroke="none" />
-            {geom.hasAccent && (
-              <>
-                <Path d={geom.fallbackAccentSoftD} fill={geom.accentColor} opacity={0.22} stroke="none" />
-                <Path d={geom.fallbackAccentMidD} fill={geom.accentColor} opacity={0.5} stroke="none" />
-                <Path d={geom.fallbackAccentD} fill={geom.accentColor} stroke="none" />
-              </>
-            )}
-          </>
-        )}
-      </Svg>
-    </View>
+    <Defs>
+      <RadialGradient id={gradP} cx="0.34" cy="0.26" r="0.78" fx="0.26" fy="0.20">
+        <Stop offset="0" stopColor={pLit} stopOpacity={1} />
+        <Stop offset="0.30" stopColor={lerpHexColor(pLit, palette.base, 0.55)} stopOpacity={1} />
+        <Stop offset="0.58" stopColor={palette.base} stopOpacity={1} />
+        <Stop offset="0.82" stopColor={lerpHexColor(palette.base, pShad, 0.48)} stopOpacity={1} />
+        <Stop offset="1" stopColor={pShad} stopOpacity={1} />
+      </RadialGradient>
+      <RadialGradient id={gradS} cx="0.34" cy="0.26" r="0.78" fx="0.26" fy="0.20">
+        <Stop offset="0" stopColor={sLit} stopOpacity={1} />
+        <Stop offset="0.30" stopColor={lerpHexColor(sLit, palette.secondary, 0.55)} stopOpacity={1} />
+        <Stop offset="0.58" stopColor={palette.secondary} stopOpacity={1} />
+        <Stop offset="0.82" stopColor={lerpHexColor(palette.secondary, sShad, 0.48)} stopOpacity={1} />
+        <Stop offset="1" stopColor={sShad} stopOpacity={1} />
+      </RadialGradient>
+    </Defs>
+  );
+};
+
+const StaticLiveArmContent: React.FC<{
+  geom: StaticArmGeometry; silhouette: boolean; pass: LiveArmRenderPass;
+}> = memo(({ geom, silhouette, pass }) => {
+  if (pass === 'paperRim') {
+    return geom.fallbackUnderD ? <Path d={geom.fallbackUnderD} fill={geom.rimColor} stroke={geom.rimColor} strokeWidth={geom.rimStrokeWidth} strokeLinecap="round" strokeLinejoin="round" /> : null;
+  }
+  if (pass === 'under') {
+    return geom.fallbackUnderD ? <Path d={geom.fallbackUnderD} fill={geom.strokeColor} stroke={geom.strokeColor} strokeWidth={geom.underStrokeWidth} strokeLinecap="round" strokeLinejoin="round" /> : null;
+  }
+  if (pass === 'detail') {
+    return (
+      <>
+        {geom.fallbackRibbonD ? <Path d={geom.fallbackRibbonD} fill={geom.strokeColor} stroke="none" /> : null}
+        {geom.fallbackStrokeD && geom.fallbackStrokeW > 0.02 ? <Path d={geom.fallbackStrokeD} fill="none" stroke={geom.strokeColor} strokeWidth={geom.fallbackStrokeW} strokeLinecap="round" strokeLinejoin="round" /> : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {pass === 'both' && geom.fallbackStrokeD && <Path d={geom.fallbackStrokeD} fill="none" stroke={geom.strokeColor} strokeWidth={geom.underStrokeWidth} strokeLinecap="round" strokeLinejoin="round" />}
+      <Path
+        d={geom.fallbackFillD}
+        fill={geom.fillColor}
+        stroke={silhouette ? 'none' : geom.poolStrokeColor}
+        strokeWidth={silhouette ? 0 : 1.5}
+        strokeOpacity={silhouette ? 0 : 0.24}
+        strokeLinejoin="round"
+      />
+      {geom.hasAccent && (
+        <>
+          <Path d={geom.fallbackAccentSoftD} fill={geom.accentColor} opacity={0.22} stroke="none" />
+          <Path d={geom.fallbackAccentMidD} fill={geom.accentColor} opacity={0.5} stroke="none" />
+          <Path d={geom.fallbackAccentD} fill={geom.accentColor} stroke="none" />
+        </>
+      )}
+    </>
   );
 });
-StaticLiveArmLayer.displayName = 'StaticLiveArmLayer';
+StaticLiveArmContent.displayName = 'StaticLiveArmContent';
 
 function useArmPathProps(
   armBuf: SharedValue<number[]>, frameTick: SharedValue<number>,
@@ -443,6 +477,22 @@ interface DynamicPassProps {
   frameTick: SharedValue<number>;
 }
 
+const DynamicPaperRimPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const rimProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 3, geom.accentFrac, geom.fallbackUnderD);
+  return (
+    <AnimatedPath
+      d={geom.fallbackUnderD}
+      animatedProps={rimProps}
+      fill={geom.rimColor}
+      stroke={geom.rimColor}
+      strokeWidth={geom.rimStrokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+});
+DynamicPaperRimPath.displayName = 'DynamicPaperRimPath';
+
 const DynamicUnderPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
   const underProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 3, geom.accentFrac, geom.fallbackUnderD);
   return (
@@ -451,7 +501,7 @@ const DynamicUnderPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf,
       animatedProps={underProps}
       fill={geom.strokeColor}
       stroke={geom.strokeColor}
-      strokeWidth={geom.strokeWidth * 1.95}
+      strokeWidth={geom.underStrokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -464,14 +514,14 @@ const DynamicDetailPaths: React.FC<DynamicPassProps> = memo(({ side, geom, armBu
   const ribbonProps = useAnimatedProps(() => {
     if (frameTick.value < 0) return { d: fallbackRibbonD };
     const b = armBuf.value;
-    return { d: buildLiveArmRibbonPath(b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5], b[off + 6], b[off + 7], rS, rE, rW, b[off + 9], side, strokeWidth) };
+    return { d: buildLiveArmRibbonPath(b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5], b[off + 6], b[off + 7], rS, rE, rW, b[off + 9], side, strokeWidth * 0.88) };
   });
   const strokeProps = useAnimatedProps(() => {
     if (frameTick.value < 0) return { d: fallbackStrokeD, strokeWidth: fallbackStrokeW };
     const b = armBuf.value;
     const fade = 1 - smoothstep((b[off + 9] - 0.28) / 0.26);
     if (fade <= 0.02) return { d: '', strokeWidth: 0 };
-    return { d: pathFromBuf(b, off, rS, rE, rW, side, tipStyle, 4, accentFrac), strokeWidth: strokeWidth * 0.86 * fade };
+    return { d: pathFromBuf(b, off, rS, rE, rW, side, tipStyle, 4, accentFrac), strokeWidth: strokeWidth * 0.78 * fade };
   });
   return (
     <>
@@ -490,7 +540,7 @@ const DynamicBothStrokePath: React.FC<DynamicPassProps> = memo(({ side, geom, ar
       animatedProps={strokeProps}
       fill="none"
       stroke={geom.strokeColor}
-      strokeWidth={geom.strokeWidth * 2.0}
+      strokeWidth={geom.underStrokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -498,9 +548,19 @@ const DynamicBothStrokePath: React.FC<DynamicPassProps> = memo(({ side, geom, ar
 });
 DynamicBothStrokePath.displayName = 'DynamicBothStrokePath';
 
-const DynamicFillPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+const DynamicFillPath: React.FC<DynamicPassProps & { silhouette: boolean }> = memo(({ side, geom, armBuf, frameTick, silhouette }) => {
   const fillProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 0, geom.accentFrac, geom.fallbackFillD);
-  return <AnimatedPath d={geom.fallbackFillD} animatedProps={fillProps} fill={geom.fillColor} stroke="none" />;
+  return (
+    <AnimatedPath
+      d={geom.fallbackFillD}
+      animatedProps={fillProps}
+      fill={geom.fillColor}
+      stroke={silhouette ? 'none' : geom.poolStrokeColor}
+      strokeWidth={silhouette ? 0 : 1.5}
+      strokeOpacity={silhouette ? 0 : 0.24}
+      strokeLinejoin="round"
+    />
+  );
 });
 DynamicFillPath.displayName = 'DynamicFillPath';
 
@@ -519,40 +579,53 @@ const DynamicAccentPaths: React.FC<DynamicPassProps> = memo(({ side, geom, armBu
 });
 DynamicAccentPaths.displayName = 'DynamicAccentPaths';
 
-const AnimatedLiveArmLayer: React.FC<{
+const AnimatedLiveArmContent: React.FC<{
   side: -1 | 1; geom: StaticArmGeometry; armBuf: SharedValue<number[]>; frameTick: SharedValue<number>;
-  palette: CharacterPalette; silhouette: boolean; pass: LiveArmRenderPass;
-}> = memo(({ side, geom, armBuf, frameTick, palette, silhouette, pass }) => {
-  if (geom.suppressTuckedDetail || (pass !== 'under' && silhouette)) return null;
-
+  silhouette: boolean; pass: LiveArmRenderPass;
+}> = memo(({ side, geom, armBuf, frameTick, silhouette, pass }) => {
+  if (pass === 'paperRim') {
+    return <DynamicPaperRimPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />;
+  }
+  if (pass === 'under') {
+    return <DynamicUnderPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />;
+  }
+  if (pass === 'detail') {
+    return <DynamicDetailPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />;
+  }
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svg} pointerEvents="none">
-        {!silhouette && (pass === 'fill' || pass === 'both') && <ArmGradientDefs gradP={geom.gradP} gradS={geom.gradS} palette={palette} />}
-        {pass === 'under' ? (
-          <DynamicUnderPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
-        ) : pass === 'detail' ? (
-          <DynamicDetailPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
-        ) : (
-          <>
-            {pass === 'both' && <DynamicBothStrokePath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
-            <DynamicFillPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
-            {geom.hasAccent && <DynamicAccentPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
-          </>
-        )}
-      </Svg>
-    </View>
+    <>
+      {pass === 'both' && <DynamicBothStrokePath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
+      <DynamicFillPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} silhouette={silhouette} />
+      {geom.hasAccent && <DynamicAccentPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
+    </>
   );
 });
-AnimatedLiveArmLayer.displayName = 'AnimatedLiveArmLayer';
+AnimatedLiveArmContent.displayName = 'AnimatedLiveArmContent';
 
 export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
-  ({ side, spec, armBuf, frameTick, palette, silhouette, uid, staticArmBuf, pass = 'both', suppressFingers = false }) => {
-    const geom = computeStaticArmGeometry(side, spec, palette, silhouette, uid, staticArmBuf, pass, suppressFingers);
-    if (staticArmBuf || !armBuf || !frameTick) {
-      return <StaticLiveArmLayer geom={geom} palette={palette} silhouette={silhouette} pass={pass} />;
+  ({
+    side, spec, armBuf, frameTick, palette, silhouette, uid, staticArmBuf,
+    pass = 'both', suppressFingers = false, inkScale = 1,
+    rimColor = DIE_CUT_CARDSTOCK, rimExpand = 2.1,
+  }) => {
+    const geom = computeStaticArmGeometry(side, spec, palette, silhouette, uid, staticArmBuf, pass, suppressFingers, inkScale, rimColor, rimExpand);
+    if (geom.suppressTuckedDetail || (pass !== 'under' && silhouette)) return null;
+    const isStatic = Boolean(staticArmBuf || !armBuf || !frameTick);
+    if (isStatic && pass === 'detail' && !geom.fallbackRibbonD && (!geom.fallbackStrokeD || geom.fallbackStrokeW <= 0.02)) {
+      return null;
     }
-    return <AnimatedLiveArmLayer side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} palette={palette} silhouette={silhouette} pass={pass} />;
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svg} pointerEvents="none">
+          {!silhouette && (pass === 'fill' || pass === 'both') && <ArmGradientDefs gradP={geom.gradP} gradS={geom.gradS} palette={palette} />}
+          {isStatic ? (
+            <StaticLiveArmContent geom={geom} silhouette={silhouette} pass={pass} />
+          ) : (
+            <AnimatedLiveArmContent side={side} geom={geom} armBuf={armBuf!} frameTick={frameTick!} silhouette={silhouette} pass={pass} />
+          )}
+        </Svg>
+      </View>
+    );
   }
 );
 LiveArmLayer.displayName = 'LiveArmLayer';

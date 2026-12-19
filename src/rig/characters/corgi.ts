@@ -35,7 +35,8 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
 ];
 
 const MARKINGS: readonly RigShapeSpec[] = [
-  path('M 43.6 22.6 C 44.8 29.2, 44.4 38.2, 40.4 44.5 C 33.8 47.4, 27 48, 23.4 47.8 C 28.2 54.0, 37.8 57.0, 50 57.0 C 62.2 57.0, 71.8 54.0, 76.6 47.8 C 73 48, 66.2 47.4, 59.6 44.5 C 55.6 38.2, 55.2 29.2, 56.4 22.6 Z', { fill: 'secondary', skipInSilhouette: true }),
+  path('M 23.4 47.8 C 29.0 47.8, 37.2 47.0, 50 46.8 C 62.8 47.0, 71.0 47.8, 76.6 47.8 C 71.8 54.0, 62.2 57.0, 50 57.0 C 37.8 57.0, 28.2 54.0, 23.4 47.8 Z', { fill: 'secondary', skipInSilhouette: true }),
+  path('M 43.6 22.6 C 44.8 29.2, 44.4 38.2, 40.4 44.5 C 36.6 46.4, 34.4 49.4, 36.4 53.0 C 40.2 55.2, 44.8 56.2, 50 56.2 C 55.2 56.2, 59.8 55.2, 63.6 53.0 C 65.6 49.4, 63.4 46.4, 59.6 44.5 C 55.6 38.2, 55.2 29.2, 56.4 22.6 Z', { fill: 'secondary', skipInSilhouette: true, facePlane: true }),
   path('M 31 54.2 C 38.5 57.2, 61.5 57.2, 69 54.2 C 61.5 56.0, 38.5 56.0, 31 54.2 Z', { fill: CREAM_SHADOW, opacity: 0.62, skipInSilhouette: true }),
 ];
 

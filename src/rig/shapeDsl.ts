@@ -2,6 +2,7 @@ import {
   computeCapeFit, computeEyewearFit, computeHatFit, computeNeckFit, computeOutfitFit, computePropFit,
   type EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE,
 } from './mannequin';
+import { STORYBOOK_INK } from '@/theme/storybookArtTokens';
 import type {
   CharacterSockets, CosmeticColorSet, CosmeticColorSwatch, CosmeticItemDef, CosmeticLayerFn,
   PawGestureId, Point2D, RigFillRef, RigGradientStop, RigRadialGradient, RigShapeSpec, RigToneGradient,
@@ -25,11 +26,15 @@ export const TRIOEVO_PINK = '#940E65';
 export const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /* -------------------------------------------------------------------------- */
-/* Warm Muted Storybook Color & Gradient Helpers                              */
+/* Warm Muted Storybook Gouache Color & Gradient Helpers (Way 3)              */
 /* -------------------------------------------------------------------------- */
 
-const CREAM_RGB: [number, number, number] = [255, 251, 242];
-const ESPRESSO_RGB: [number, number, number] = [35, 26, 22];
+/** Warm sunlit gouache cream highlight (`#FFF7E4`) — never harsh bleached digital white. */
+const WARM_GOUACHE_CREAM_RGB: [number, number, number] = [255, 247, 228];
+/** Warm roasted-espresso shadow tint (`STORYBOOK_INK` `#342119`) matching NB3 alien standees. */
+const STORYBOOK_SHADOW_RGB: [number, number, number] = [52, 33, 25];
+/** Soft matte cream dry-brush touch replacing glossy plastic specular rim highlights. */
+export const MATTE_CREAM_HIGHLIGHT = '#FAF3E3';
 
 export function parseHex(hex: string): [number, number, number] | null {
   const clean = hex.replace('#', '');
@@ -47,12 +52,35 @@ export function mixHex(hex: string, target: [number, number, number], ratio: num
   return `#${((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1)}`;
 }
 
-export const darken = (hex: string, ratio = 0.26): string => mixHex(hex, ESPRESSO_RGB, ratio);
-export const lighten = (hex: string, ratio = 0.22): string => mixHex(hex, CREAM_RGB, ratio);
+export const darken = (hex: string, ratio = 0.26): string => mixHex(hex, STORYBOOK_SHADOW_RGB, ratio);
+export const lighten = (hex: string, ratio = 0.22): string => mixHex(hex, WARM_GOUACHE_CREAM_RGB, ratio);
 
-export const makeTone = (base: string, lift = 0.16, shade = 0.22): RigToneGradient => ({
-  lit: mixHex(base, CREAM_RGB, lift), base, shadow: mixHex(base, ESPRESSO_RGB, shade),
-});
+/**
+ * Matte pastel gouache directional ramp: warm sunlit upper-left lift -> broad velvet
+ * pastel midtone -> muted warm-espresso bottom-right shadow crescent.
+ */
+export const makeTone = (base: string, lift = 0.16, shade = 0.22): RigToneGradient => {
+  const matteLift = Math.max(0, Math.min(0.28, lift * 0.84));
+  const matteShade = Math.max(0, Math.min(0.42, shade * 1.04));
+  const lit = mixHex(base, WARM_GOUACHE_CREAM_RGB, matteLift);
+  const softShoulder = mixHex(base, WARM_GOUACHE_CREAM_RGB, matteLift * 0.24);
+  const shadow = mixHex(base, STORYBOOK_SHADOW_RGB, matteShade);
+  return {
+    lit,
+    base,
+    shadow,
+    x1: 0.14,
+    y1: 0.08,
+    x2: 0.88,
+    y2: 0.94,
+    stops: [
+      { offset: 0, color: lit },
+      { offset: 0.32, color: softShoulder },
+      { offset: 0.74, color: base },
+      { offset: 1, color: shadow },
+    ],
+  };
+};
 
 export const tone = (
   lit: string, base: string, shadow: string, extra?: Partial<Omit<RigToneGradient, 'lit' | 'base' | 'shadow'>>
@@ -60,13 +88,26 @@ export const tone = (
 
 export interface PlushOrbOptions { cx?: number; cy?: number; r?: number; fx?: number; fy?: number; midOffset?: number; }
 
+/**
+ * Soft matte gouache spherical gradient (replaces glossy plastic orb pinpoints with a
+ * broad upper-left sunlit bloom rolling smoothly into a velvety pastel core & warm shadow rim).
+ */
 export function makePlushOrb(base: string, lift = 0.3, shade = 0.22, opts?: PlushOrbOptions): RigRadialGradient {
+  const matteLift = Math.max(0, Math.min(0.32, lift * 0.72));
+  const matteShade = Math.max(0, Math.min(0.44, shade * 1.08));
+  const midOffset = opts?.midOffset ?? 0.64;
+  const rollOffset = r2(Math.min(midOffset * 0.56, 0.36));
   return {
-    cx: opts?.cx ?? 0.36, cy: opts?.cy ?? 0.32, r: opts?.r ?? 0.68, fx: opts?.fx ?? 0.28, fy: opts?.fy ?? 0.24,
+    cx: opts?.cx ?? 0.38,
+    cy: opts?.cy ?? 0.34,
+    r: opts?.r ?? 0.78,
+    fx: opts?.fx ?? 0.3,
+    fy: opts?.fy ?? 0.26,
     stops: [
-      { offset: 0, color: mixHex(base, CREAM_RGB, lift) },
-      { offset: opts?.midOffset ?? 0.56, color: base },
-      { offset: 1, color: mixHex(base, ESPRESSO_RGB, shade) },
+      { offset: 0, color: mixHex(base, WARM_GOUACHE_CREAM_RGB, matteLift) },
+      { offset: rollOffset, color: mixHex(base, WARM_GOUACHE_CREAM_RGB, matteLift * 0.28) },
+      { offset: midOffset, color: base },
+      { offset: 1, color: mixHex(base, STORYBOOK_SHADOW_RGB, matteShade) },
     ],
   };
 }
@@ -109,7 +150,13 @@ export const star = (cx: number, cy: number, outer: number, inner: number, opts?
   opts ? { kind: 'star', cx, cy, outer, inner, ...opts } : { kind: 'star', cx, cy, outer, inner };
 export const sparkle = (cx: number, cy: number, r: number, opts?: ShapeOpts): RigShapeSpec =>
   opts ? { kind: 'sparkle', cx, cy, r, ...opts } : { kind: 'sparkle', cx, cy, r };
-export const rim = (d: string, opts?: RimOpts): RigShapeSpec => (opts ? { kind: 'rim', d, ...opts } : { kind: 'rim', d });
+export const rim = (d: string, opts?: RimOpts): RigShapeSpec => ({
+  kind: 'rim',
+  d,
+  stroke: opts?.stroke ?? MATTE_CREAM_HIGHLIGHT,
+  strokeWidth: r2((opts?.strokeWidth ?? 1.8) * 0.85),
+  opacity: r2(Math.min(0.42, (opts?.opacity ?? 0.5) * 0.68)),
+});
 export function group(children: readonly RigShapeSpec[], transformOrOpts?: string | GroupOpts): RigShapeSpec {
   if (!transformOrOpts) return { kind: 'group', children };
   return typeof transformOrOpts === 'string'
@@ -117,10 +164,10 @@ export function group(children: readonly RigShapeSpec[], transformOrOpts?: strin
     : { kind: 'group', ...transformOrOpts, children };
 }
 export const castShadow = (d: string, opacity = 0.2): RigShapeSpec => ({
-  kind: 'path', d, fill: MOCHI_INK, opacity, skipInSilhouette: true,
+  kind: 'path', d, fill: STORYBOOK_INK, opacity, skipInSilhouette: true,
 });
 export const lensShadow = (cx: number, cy: number, rx: number, ry = 1.15, opacity = 0.16): RigShapeSpec => ({
-  kind: 'ellipse', cx: r2(cx), cy: r2(cy), rx: r2(rx), ry: r2(ry), fill: INK, opacity, skipInSilhouette: true,
+  kind: 'ellipse', cx: r2(cx), cy: r2(cy), rx: r2(rx), ry: r2(ry), fill: STORYBOOK_INK, opacity, skipInSilhouette: true,
 });
 
 /* -------------------------------------------------------------------------- */

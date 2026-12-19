@@ -1,4 +1,6 @@
-/** Skeletal Rig & Style Store motion-loop shots. */
+/** Skeletal Rig, Style Store, Stage Coherence & Stepped Combat Cadence motion-loop shots. */
+import { clickTestId, padRect, scrollToId } from '../shot-kit.mjs';
+
 const emoteShot = (id, emote, about, extra = {}) => ({
   id, about, path: '/dev/rig-studio', viewport: { width: 1024, height: 800 },
   ready: (p, h) => h.until('rig-studio-fit-matrix'),
@@ -35,5 +37,62 @@ export default {
     ready: (p, h) => h.until('rig-studio-stage-rig'),
     trigger: async () => {},
     frames: 90, ambient: 0, mute: ['DEAD-STRETCH'],
+  },
+  'rig-stage-coherence': {
+    id: 'rig-stage-coherence',
+    about: 'Desktop (1280x800) 5-biome Hero-vs-Alien Standee coherence audit (/dev/rig-studio?tab=stage_coherence): Dressed -> Peaks/Summit scroll -> Battered (1 heart) -> Bare',
+    path: '/dev/rig-studio?tab=stage_coherence&char=orange_tabby&look=dressed&facing=right&cadence=storybook',
+    viewport: { width: 1280, height: 800 },
+    ready: (p, h) => h.until('rig-studio-stage-coherence'),
+    prepare: async (p, h) => {
+      await h.until('rig-coherence-biome-meadow');
+      await h.until('rig-coherence-biome-summit');
+      await scrollToId(p, 'rig-coherence-biome-meadow');
+      await h.advance(480);
+    },
+    trigger: async () => {},
+    actions: [
+      { at: 12, do: p => scrollToId(p, 'rig-coherence-biome-peaks') },
+      { at: 24, do: async p => { await clickTestId(p, 'rig-coherence-look-battered'); await scrollToId(p, 'rig-coherence-biome-meadow'); } },
+      { at: 36, do: p => clickTestId(p, 'rig-coherence-look-bare') },
+    ],
+    frames: 48, preroll: 2, settleMs: 360, ambient: 0, mute: ['DEAD-STRETCH'],
+  },
+  'rig-stage-coherence-mobile': {
+    id: 'rig-stage-coherence-mobile',
+    about: 'Mobile portrait (390x844) 5-biome Hero-vs-Alien Standee coherence audit across Meadow, Woods, Canyon, Peaks & Summit (48px combat strip + 124px close-up)',
+    path: '/dev/rig-studio?tab=stage_coherence&char=orange_tabby&look=dressed&facing=right&cadence=storybook',
+    viewport: { width: 390, height: 844 },
+    ready: (p, h) => h.until('rig-coherence-biome-meadow'),
+    prepare: async (p, h) => {
+      await scrollToId(p, 'rig-coherence-biome-meadow');
+      await h.advance(480);
+    },
+    trigger: async () => {},
+    actions: [
+      { at: 12, do: p => scrollToId(p, 'rig-coherence-biome-woods') },
+      { at: 24, do: p => scrollToId(p, 'rig-coherence-biome-canyon') },
+      { at: 36, do: p => scrollToId(p, 'rig-coherence-biome-peaks') },
+      { at: 48, do: p => scrollToId(p, 'rig-coherence-biome-summit') },
+    ],
+    frames: 60, preroll: 2, settleMs: 360, ambient: 0, mute: ['DEAD-STRETCH'],
+  },
+  'rig-combat-cadence': {
+    id: 'rig-combat-cadence',
+    about: 'Meadow stage 3/4 RIGHT combat idle (16fps stepped poses) -> Throw attack (20fps active poses + 60fps smooth root lunge, f0) -> Pain hurt recoil (f36) vs Gloop-Hop',
+    path: '/dev/rig-studio?tab=stage_coherence&char=orange_tabby&look=dressed&facing=right&cadence=storybook',
+    viewport: { width: 640, height: 520 },
+    ready: (p, h) => h.until('rig-coherence-stage-closeup-meadow'),
+    prepare: async (p, h) => {
+      await scrollToId(p, 'rig-coherence-stage-closeup-meadow');
+      await h.advance(640);
+    },
+    trigger: p => clickTestId(p, 'rig-coherence-react-throw'),
+    actions: [
+      { at: 36, do: p => clickTestId(p, 'rig-coherence-react-pain') },
+    ],
+    clip: p => padRect(p, '[data-testid="rig-coherence-stage-closeup-meadow"]', [4, 4, 4, 4]),
+    frames: 84, preroll: 8, settleMs: 320, ambient: 0, mute: ['DEAD-STRETCH'],
+    spriteGate: { snapFrames: [0, 1, 2, 3, 4, 5, 6, 36, 37, 38, 39, 40, 41, 42] },
   },
 };

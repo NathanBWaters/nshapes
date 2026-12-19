@@ -27,7 +27,7 @@ const SOCKETS: CharacterAppearanceDef['sockets'] = {
 const HEAD: readonly RigShapeSpec[] = [
   path('M 50 21.2 C 63.0 21.2, 72.2 28.4, 74.2 38.6 C 76.2 41.4, 77.4 44.6, 76.4 48.2 C 74.4 54.4, 64.4 58.2, 50 58.2 C 35.6 58.2, 25.6 54.4, 23.6 48.2 C 22.6 44.6, 23.8 41.4, 25.8 38.6 C 27.8 28.4, 37.0 21.2, 50 21.2 Z', { fill: 'primary', stroke: 'none' }),
   strokePath('M 33.4 55.6 C 27.6 53.6, 24.4 50.8, 23.6 48.2 C 22.6 44.6, 23.8 41.4, 25.8 38.6 C 27.8 28.4, 37.0 21.2, 50 21.2 C 63.0 21.2, 72.2 28.4, 74.2 38.6 C 76.2 41.4, 77.4 44.6, 76.4 48.2 C 75.6 50.8, 72.4 53.6, 66.6 55.6', 'stroke', SW_OUTER, { lineCap: 'round', lineJoin: 'round' }),
-  ellipse(41.6, 25.6, 4.2, 1.65, { fill: HIGHLIGHT, opacity: 0.44, transform: 'rotate(-18 41.6 25.6)', skipInSilhouette: true }),
+  ellipse(41.6, 25.6, 4.2, 1.65, { fill: '#F9F2E2', opacity: 0.2, transform: 'rotate(-18 41.6 25.6)', skipInSilhouette: true }),
 ];
 
 const HEAD_BACK: readonly RigShapeSpec[] = [
@@ -48,7 +48,7 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
   ellipse(50, 52.8, 8.6, 1.8, { fill: SLATE_SHADOW, opacity: 0.48, skipInSilhouette: true }),
   path('M 43.2 43.4 C 45.2 39.8, 54.8 39.8, 56.8 43.4 C 58.6 46.8, 60.8 48.8, 59.8 51.0 C 58.4 53.2, 54.6 53.4, 50 53.4 C 45.4 53.4, 41.6 53.2, 40.2 51.0 C 39.2 48.8, 41.4 46.8, 43.2 43.4 Z', { gradient: BILL_GRADIENT, stroke: 'stroke', strokeWidth: 2.35, lineJoin: 'round', skipInSilhouette: true }),
   strokePath('M 44.4 43.0 C 47.4 41.6, 52.6 41.6, 55.6 43.0', 'stroke', 1.45, { lineCap: 'round', skipInSilhouette: true }),
-  ellipse(48.4, 45.4, 3.0, 1.0, { fill: '#97A6B0', opacity: 0.42, skipInSilhouette: true }),
+  ellipse(48.4, 45.4, 3.0, 1.0, { fill: '#97A6B0', opacity: 0.26, skipInSilhouette: true }),
   ellipse(47.2, 49.4, 1.15, 0.72, { fill: 'stroke', transform: 'rotate(14 47.2 49.4)', skipInSilhouette: true }),
   ellipse(52.8, 49.4, 1.15, 0.72, { fill: 'stroke', transform: 'rotate(-14 52.8 49.4)', skipInSilhouette: true }),
 ];
@@ -60,11 +60,17 @@ const TAIL: readonly RigShapeSpec[] = [
   strokePath('M 71.2 86.2 C 81.8 87.2, 92.6 80.6, 95.6 71.4 C 97.4 65.4, 93.4 61.2, 87.0 62.6 C 80.6 64.0, 74.8 70.6, 71.2 78.6', 'stroke', 2.75, { lineCap: 'round', lineJoin: 'round' }),
 ];
 
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  path('M 44.2 84.8 C 41.0 79.4, 41.0 68.8, 44.6 64.2 C 47.4 61.8, 52.6 61.8, 55.4 64.2 C 59.0 68.8, 59.0 79.4, 55.8 84.8 C 53.0 86.4, 47.0 86.4, 44.2 84.8 Z', { gradient: FLIPPER_GRADIENT, stroke: 'stroke', strokeWidth: 2.7, lineJoin: 'round' }),
+  strokePath('M 43.2 70.2 L 56.8 68.2 M 42.6 75.8 L 57.4 73.8 M 43.6 81.2 L 56.4 79.4 M 46.6 64.4 L 48.2 84.2 M 52.2 64.4 L 53.6 84.2', 'stroke', 1.3, { opacity: 0.78, lineCap: 'round', skipInSilhouette: true }),
+];
+
 const TORSO_BASE: readonly RigShapeSpec[] = [
   path('M 30.8 55.0 C 22.6 61.8, 20.0 75.4, 24.8 84.2 C 29.4 89.0, 38.8 90.0, 50 90.0 C 61.2 90.0, 70.6 89.0, 75.2 84.2 C 80.0 75.4, 77.4 61.8, 69.2 55.0 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: SW_OUTER, lineJoin: 'round' }),
   path('M 70.8 60.0 C 77.2 68.0, 76.8 80.4, 70.6 85.8 C 64.4 89.2, 48.0 89.4, 38.6 88.2 C 53.8 88.2, 66.6 84.0, 70.6 74.6 C 72.2 70.0, 72.0 64.2, 70.8 60.0 Z', { fill: SLATE_SHADOW, opacity: 0.36, skipInSilhouette: true }),
   path('M 50 60.4 C 61.4 60.4, 68.8 67.2, 68.2 76.8 C 67.6 84.8, 60.0 88.6, 50 88.6 C 40.0 88.6, 32.4 84.8, 31.8 76.8 C 31.2 67.2, 38.6 60.4, 50 60.4 Z', { fill: 'secondary', opacity: 0.96, skipInSilhouette: true, frontOnly: true }),
   path('M 36.2 84.8 C 42.4 88.4, 57.6 88.4, 63.8 84.8 C 57.4 87.0, 42.6 87.0, 36.2 84.8 Z', { fill: '#B6C2CA', opacity: 0.56, skipInSilhouette: true, frontOnly: true }),
+  path('M 31.4 84.8 C 40.6 89.0, 59.4 89.0, 68.6 84.8 C 59.4 87.4, 40.6 87.4, 31.4 84.8 Z', { fill: SLATE_SHADOW, opacity: 0.4, skipInSilhouette: true, backOnly: true }),
 ];
 
 function buildPlatypusUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
@@ -95,9 +101,8 @@ function buildPlatypusForearm(side: -1 | 1, gesture: PawGestureId): readonly Rig
 }
 
 const LEG_BACK: readonly RigShapeSpec[] = [
-  circle(36.8, 85.4, 4.6, { fill: 'primary', stroke: 'none' }),
-  path('M 32.8 85.6 L 28.4 89.2 C 27.6 90.8, 29.4 91.6, 31.8 91.0 C 33.4 92.2, 36.4 92.2, 38.0 91.0 C 40.4 91.8, 42.8 90.8, 42.4 88.8 L 41.2 85.4 Z', { gradient: FLIPPER_GRADIENT, stroke: 'stroke', strokeWidth: SW, lineJoin: 'round' }),
-  strokePath('M 34.4 90.4 L 35.4 87.4 M 37.8 90.4 L 38.0 87.4', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true }),
+  path('M 32.6 85.2 Q 37.0 83.8 41.4 85.0 L 42.4 88.8 C 42.8 90.8, 40.4 91.8, 38.0 91.0 C 36.4 92.2, 33.4 92.2, 31.8 91.0 C 29.4 91.6, 27.6 90.8, 28.4 89.2 Z', { gradient: FLIPPER_GRADIENT, stroke: 'stroke', strokeWidth: SW, lineJoin: 'round' }),
+  strokePath('M 34.4 90.4 L 35.4 87.4 M 37.8 90.4 L 38.0 87.4', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true, frontOnly: true }),
 ];
 
 const LEG_FRONT = mirrorShapesX(LEG_BACK);
@@ -125,9 +130,16 @@ export const CRAFTY_PLATYPUS_RIG: CharacterAppearanceDef = {
     legFront: { x: 63.2, y: 86.5 }, tail: { x: 73, y: 80 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.32 },
+  liveArm: {
+    shoulderDx: 21.4, shoulderY: 63.8, upperLen: 9.8, foreLen: 9.2,
+    restUpperDeg: 14, restForeDeg: -10, shoulderRadius: 3.35, elbowRadius: 3.0,
+    wristRadius: 2.55, tipStyle: 'webbed_3', fill: 'primary', tipAccentFill: 'accent',
+    tipAccentFrac: 0.42, strokeWidth: SW, restPawOpen: 0.45, restBaseDeg: 40,
+    baseOpenDeg: 108, maxLiftDeg: 130,
+  },
   parts: {
     head: HEAD, headBack: HEAD_BACK, markings: MARKINGS, earBack: EAR_BACK,
-    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, torsoBase: TORSO_BASE,
+    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, tailBack: TAIL_BACK, torsoBase: TORSO_BASE,
     ...buildArmParts(buildPlatypusUpperArm, buildPlatypusForearm), legBack: LEG_BACK, legFront: LEG_FRONT,
   },
 };

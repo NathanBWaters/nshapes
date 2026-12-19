@@ -46,22 +46,22 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
 const MARKINGS: readonly RigShapeSpec[] = [
   path('M 23.4 47.4 Q 34.2 45.2 44.5 42.2 Q 50 39.8 55.5 42.2 Q 65.8 45.2 76.6 47.4 C 75.2 54.4, 64.5 58, 50 58 C 35.5 58, 24.8 54.4, 23.4 47.4 Z', { fill: 'secondary', skipInSilhouette: true }),
   path('M 30.8 54.4 C 38.2 58.0, 61.8 58.0, 69.2 54.4 C 61.8 56.6, 38.2 56.6, 30.8 54.4 Z', { fill: CREAM_SHADOW, opacity: 0.62, skipInSilhouette: true }),
-  path('M 47.6 21.4 C 47.6 26.2, 48.6 31.8, 50 32.4 C 51.4 31.8, 52.4 26.2, 52.4 21.4 C 51 21.2, 49 21.2, 47.6 21.4 Z', { fill: 'marking', skipInSilhouette: true }),
-  path('M 40.4 22.8 C 41.2 26.8, 42.8 30.2, 44.2 30.5 C 45.2 29.4, 44.8 25.8, 43.8 22 Z', { fill: 'marking', skipInSilhouette: true }),
-  path('M 59.6 22.8 C 58.8 26.8, 57.2 30.2, 55.8 30.5 C 54.8 29.4, 55.2 25.8, 56.2 22 Z', { fill: 'marking', skipInSilhouette: true }),
-  ellipse(40.6, 34.8, 1.75, 0.85, { fill: 'marking', transform: 'rotate(-16 40.6 34.8)', skipInSilhouette: true }),
-  ellipse(59.4, 34.8, 1.75, 0.85, { fill: 'marking', transform: 'rotate(16 59.4 34.8)', skipInSilhouette: true }),
+  path('M 47.6 21.4 C 47.6 26.2, 48.6 31.8, 50 32.4 C 51.4 31.8, 52.4 26.2, 52.4 21.4 C 51 21.2, 49 21.2, 47.6 21.4 Z', { fill: 'marking', skipInSilhouette: true, facePlane: true }),
+  path('M 40.4 22.8 C 41.2 26.8, 42.8 30.2, 44.2 30.5 C 45.2 29.4, 44.8 25.8, 43.8 22 Z', { fill: 'marking', skipInSilhouette: true, facePlane: true }),
+  path('M 59.6 22.8 C 58.8 26.8, 57.2 30.2, 55.8 30.5 C 54.8 29.4, 55.2 25.8, 56.2 22 Z', { fill: 'marking', skipInSilhouette: true, facePlane: true }),
+  ellipse(40.6, 34.8, 1.75, 0.85, { fill: 'marking', transform: 'rotate(-16 40.6 34.8)', skipInSilhouette: true, facePlane: true }),
+  ellipse(59.4, 34.8, 1.75, 0.85, { fill: 'marking', transform: 'rotate(16 59.4 34.8)', skipInSilhouette: true, facePlane: true }),
   path('M 23.4 39.4 C 27 39, 30.6 39.6, 31.6 40.8 C 30.2 42, 26.2 42, 23.2 41.4 Z', { fill: 'marking', skipInSilhouette: true }),
   path('M 23 43.8 C 25.8 43.4, 28.6 44, 29.6 44.8 C 28.2 45.6, 25.4 45.6, 23.2 45.2 Z', { fill: 'marking', opacity: 0.82, skipInSilhouette: true }),
   path('M 76.6 39.4 C 73 39, 69.4 39.6, 68.4 40.8 C 69.8 42, 73.8 42, 76.8 41.4 Z', { fill: 'marking', skipInSilhouette: true }),
   path('M 77 43.8 C 74.2 43.4, 71.4 44, 70.4 44.8 C 71.8 45.6, 74.6 45.6, 76.8 45.2 Z', { fill: 'marking', opacity: 0.82, skipInSilhouette: true }),
   group([
-    strokePath('M 26.8 44.2 Q 20.6 43.8 14.8 45.2', 'stroke', 1.35, { lineCap: 'round' }),
-    strokePath('M 27.2 47.0 Q 21.2 47.8 15.6 50.2', 'stroke', 1.35, { lineCap: 'round' }),
+    strokePath('M 28.6 44.2 Q 24.0 43.9 19.6 44.8', 'stroke', 1.35, { lineCap: 'round' }),
+    strokePath('M 29.0 46.8 Q 24.8 47.4 20.8 48.6', 'stroke', 1.35, { lineCap: 'round' }),
   ], { hideOnYawSide: 'right' }),
   group([
-    strokePath('M 73.2 44.2 Q 79.4 43.8 85.2 45.2', 'stroke', 1.35, { lineCap: 'round' }),
-    strokePath('M 72.8 47.0 Q 78.8 47.8 84.4 50.2', 'stroke', 1.35, { lineCap: 'round' }),
+    strokePath('M 71.4 44.2 Q 76.0 43.9 80.4 44.8', 'stroke', 1.35, { lineCap: 'round' }),
+    strokePath('M 71.0 46.8 Q 75.2 47.4 79.2 48.6', 'stroke', 1.35, { lineCap: 'round' }),
   ], { hideOnYawSide: 'left' }),
 ];
 
@@ -82,6 +82,12 @@ const TAIL: readonly RigShapeSpec[] = [
   path('M 23.6 84.4 C 11.4 84.2, 4.4 77.8, 4.6 69.2 C 4.8 63.8, 10.6 62.8, 12.4 67.4 C 13.6 71.6, 15.2 76.6, 24.6 78.4 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: 2.8, lineJoin: 'round' }),
   path('M 4.8 69.0 C 5.0 64.0, 10.6 63.2, 12.2 67.4 L 12.6 69.8 C 9.8 70.4, 7.0 70.2, 4.8 69.0 Z', { fill: 'marking', skipInSilhouette: true }),
   strokePath('M 6.2 74.6 Q 9.8 73.0 13.8 73.6 M 11.2 80.2 Q 14.8 77.6 18.4 77.8', 'marking', 2.5, { lineCap: 'round', skipInSilhouette: true }),
+];
+
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  path('M 46.6 83.2 C 45.2 76.8, 45.0 69.2, 47.4 64.2 C 49.0 61.6, 52.8 61.8, 53.8 65.0 C 54.8 68.8, 54.4 76.6, 53.2 83.2 C 51.4 84.8, 48.4 84.8, 46.6 83.2 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: 2.75, lineJoin: 'round' }),
+  path('M 47.4 64.4 C 49.0 61.8, 52.6 62.0, 53.6 65.0 L 53.9 67.2 C 51.4 67.8, 48.8 67.6, 46.8 66.8 Z', { fill: 'marking', skipInSilhouette: true }),
+  strokePath('M 46.4 71.6 Q 50.0 70.6 53.8 71.6 M 46.4 76.8 Q 50.0 75.8 53.6 76.8', 'marking', 2.3, { lineCap: 'round', skipInSilhouette: true }),
 ];
 
 const TORSO_BASE: readonly RigShapeSpec[] = [
@@ -138,7 +144,7 @@ function buildTabbyForearm(side: -1 | 1, gesture: PawGestureId): readonly RigSha
 const LEG_BACK: readonly RigShapeSpec[] = [
   path('M 31.8 81.2 C 33.2 79.4, 39.0 79.8, 41.4 82.6 C 42.4 85.4, 42.8 89.0, 41.8 91.6 C 40.6 93.4, 33.2 93.4, 31.2 91.4 C 29.8 89.6, 30.2 85.4, 31.8 81.2 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: SW, lineJoin: 'round' }),
   path('M 31.0 88.2 C 33.6 86.6, 39.6 86.6, 42.2 88.2 C 42.4 90.2, 41.6 91.8, 40.0 92.6 C 37.8 93.2, 34.4 93.2, 32.2 92.4 C 31.0 91.4, 30.6 89.8, 31.0 88.2 Z', { fill: 'secondary', stroke: 'none', skipInSilhouette: true }),
-  strokePath('M 41.8 87.6 C 42.0 85.6, 41.4 84.0, 40.2 82.8 M 34.8 92.4 L 35.1 89.8 M 38.2 92.5 L 38.2 89.9', 'stroke', 1.45, { lineCap: 'round', skipInSilhouette: true }),
+  strokePath('M 41.8 87.6 C 42.0 85.6, 41.4 84.0, 40.2 82.8 M 34.8 92.4 L 35.1 89.8 M 38.2 92.5 L 38.2 89.9', 'stroke', 1.45, { lineCap: 'round', skipInSilhouette: true, frontOnly: true }),
 ];
 
 const LEG_FRONT = mirrorShapesX(LEG_BACK);
@@ -176,7 +182,7 @@ export const ORANGE_TABBY: CharacterAppearanceDef = {
   },
   parts: {
     head: HEAD, headBack: HEAD_BACK, markings: MARKINGS, earBack: EAR_BACK,
-    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, torsoBase: TORSO_BASE,
+    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, tailBack: TAIL_BACK, torsoBase: TORSO_BASE,
     ...buildArmParts(buildTabbyUpperArm, buildTabbyForearm), legBack: LEG_BACK, legFront: LEG_FRONT,
   },
 };

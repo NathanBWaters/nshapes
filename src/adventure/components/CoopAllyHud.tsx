@@ -15,7 +15,7 @@ import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { EASE, IDLE_LOOP, MS } from '@/utils/motion';
 import { Anchor, useAnchorsContext } from '../fx/anchors';
-import type { CoopAllyStatus, CoopCombatGiftKind } from '../types';
+import type { BiomeId, CoopAllyStatus, CoopCombatGiftKind } from '../types';
 import { ROW, TABULAR, coopAvatarMood, paperPill } from './armoryHudShared';
 import { Heart, INK, TactilePressable } from './ui';
 
@@ -35,6 +35,7 @@ export interface CoopAllyHudProps {
   allyReaction?: FighterAvatarReactionEvent | null;
   allyReactionPlayerId?: string | null;
   heroSize: number;
+  biomeId?: BiomeId;
   compact?: boolean;
   effects?: boolean;
   ended?: boolean;
@@ -47,11 +48,12 @@ export interface CoopAllyHudProps {
 const AllyAvatarFrame: React.FC<{
   fighter: CharacterName; size: number; hearts: number; maxHearts: number; caged: boolean;
   combo: number; wardrobe: CoopWardrobeWirePayload | null; reaction: FighterAvatarReactionEvent | null;
+  biomeId?: BiomeId;
   animate: boolean; lightweight: boolean; quiet: boolean; ended: boolean;
   avatarTestID: string; cageTestID: string; comboTestID: string; cageIconSize: number;
   containerRef?: React.Ref<View>;
 }> = ({
-  fighter, size, hearts, maxHearts, caged, combo, wardrobe, reaction,
+  fighter, size, hearts, maxHearts, caged, combo, wardrobe, reaction, biomeId,
   animate, lightweight, quiet, ended, avatarTestID, cageTestID, comboTestID, cageIconSize, containerRef,
 }) => (
   <View ref={containerRef} collapsable={containerRef ? false : undefined} style={st.avatarWrap}>
@@ -63,6 +65,9 @@ const AllyAvatarFrame: React.FC<{
       maxHealth={maxHearts}
       mood={coopAvatarMood(ended, caged, combo, hearts)}
       reaction={reaction}
+      biomeId={biomeId}
+      restingFacing="right"
+      cadence="storybook"
       loadoutOverride={parseCoopLoadout(wardrobe)}
       animate={animate}
       lightweight={lightweight}
@@ -139,7 +144,7 @@ const AllyGiftControls: React.FC<{
 const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyFighter, allyName, allyHearts, allyMaxHearts, allyCaged, allyMovesExhausted = false,
   allyConnected, allyCombo, allyWardrobe = null, allies, allyReaction = null, allyReactionPlayerId = null,
-  heroSize, compact = false, effects = true, ended = false, giftCharge = 0, giftChargeMax = 3,
+  heroSize, biomeId, compact = false, effects = true, ended = false, giftCharge = 0, giftChargeMax = 3,
   onSendGift, giftsDisabled = false,
 }) => {
   const appActive = useAppActive();
@@ -229,7 +234,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                       <AllyAvatarFrame
                         containerRef={idx === 0 ? anchors?.ref('ally') : undefined}
                         fighter={a.fighter} size={squadAvatarSize} hearts={aHearts} maxHearts={aMax} caged={a.caged}
-                        combo={a.combo} wardrobe={a.wardrobe ?? null} reaction={memberReaction}
+                        combo={a.combo} wardrobe={a.wardrobe ?? null} reaction={memberReaction} biomeId={biomeId}
                         animate={appActive && !ended && !reducedMotion} lightweight quiet={!effects} ended={ended}
                         avatarTestID={`coop-ally-avatar${suffix}`} cageTestID={`coop-ally-cage-icon${suffix}`} comboTestID={`coop-ally-combo${suffix}`}
                         cageIconSize={Math.max(10, Math.round(squadAvatarSize * 0.42))}
@@ -270,7 +275,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   const singleAvatarContent = (
     <AllyAvatarFrame
       fighter={allyFighter} size={allySize} hearts={safeHearts} maxHearts={safeMaxHearts} caged={allyCaged}
-      combo={allyCombo} wardrobe={allyWardrobe} reaction={allyReaction}
+      combo={allyCombo} wardrobe={allyWardrobe} reaction={allyReaction} biomeId={biomeId}
       animate={appActive && !ended && !reducedMotion} lightweight={compact} quiet={!effects} ended={ended}
       avatarTestID="coop-ally-avatar" cageTestID="coop-ally-cage-icon" comboTestID="coop-ally-combo"
       cageIconSize={Math.max(14, Math.round(allySize * 0.44))}

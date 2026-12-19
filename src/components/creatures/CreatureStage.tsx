@@ -2,13 +2,15 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { PaperStandee } from '@/components/papercraft/PaperStandee';
+import type { BiomeId } from '@/adventure/types';
+import { BIOME_LIGHTING } from '@/theme/storybookArtTokens';
 import type { CreatureScaleTier } from './RigLayers';
 import type { PartStyle } from './useCreatureMotion';
 
 interface StageFrame { borderColor: string; backgroundColor: string }
 
 export interface StaticCreatureStageProps {
-  size: number; frame?: StageFrame; scaleTier?: CreatureScaleTier;
+  size: number; frame?: StageFrame; scaleTier?: CreatureScaleTier; biomeId?: BiomeId;
   testID: string; accessibilityLabel: string;
   paperCutout?: boolean; showStandeeBase?: boolean; cutoutBorderPx?: number;
   silhouetteMode?: boolean; animatedCutout?: boolean; disableWebCutoutFilter?: boolean;
@@ -108,6 +110,9 @@ export const CreatureStage: React.FC<CreatureStageProps> = (props) => {
   const penumbraLiftStyle = useShadowLiftStyle(true, size, shadow?.bodyTy, shadow?.squashY);
 
   const tierCfg = SHADOW_SCALE[scaleTier];
+  const biomeShadow = props.biomeId && scaleTier === 'standard' ? BIOME_LIGHTING[props.biomeId] : undefined;
+  const shadowCoreColor = biomeShadow?.shadowCore ?? tierCfg.core;
+  const shadowHaloColor = biomeShadow?.shadowHalo ?? tierCfg.halo;
   const shadowW = shadow ? Math.max(shadow.minWidth, Math.round(size * tierCfg.w)) : 0;
   const shadowH = shadow ? Math.max(shadow.minHeight + tierCfg.minH, Math.round(size * tierCfg.h)) : 0;
   const outerW = Math.round(shadowW * 1.18), outerH = Math.round(shadowH * 1.32);
@@ -121,12 +126,12 @@ export const CreatureStage: React.FC<CreatureStageProps> = (props) => {
       {shadow && (
         <>
           <ShadowPlate
-            testID={`${shadow.testID}-penumbra`} color={tierCfg.halo}
+            testID={`${shadow.testID}-penumbra`} color={shadowHaloColor}
             box={{ width: outerW, height: outerH, borderRadius: outerH, bottom: Math.max(1, Math.round(size * 0.048)), marginLeft: Math.round(size * 0.03) }}
             outerStyle={shadow.penumbraStyle ?? shadow.style} coupledStyle={hasDirectCoupling ? penumbraLiftStyle : undefined}
           />
           <ShadowPlate
-            testID={shadow.testID} color={tierCfg.core}
+            testID={shadow.testID} color={shadowCoreColor}
             box={{ width: shadowW, height: shadowH, borderRadius: shadowH, bottom: Math.max(2, Math.round(size * 0.062)), marginLeft: Math.round(size * 0.018) }}
             outerStyle={shadow.style} coupledStyle={hasDirectCoupling ? coreLiftStyle : undefined}
           />

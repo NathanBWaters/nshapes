@@ -42,8 +42,8 @@ const HEAD_BACK: readonly RigShapeSpec[] = [
 
 const MARKINGS: readonly RigShapeSpec[] = [
   path('M 25.0 47.4 Q 36.6 44.4 45.2 42.6 Q 50 40.6 54.8 42.6 Q 63.4 44.4 75.0 47.4 C 73.2 54.2, 63.8 57.8, 50 57.8 C 36.2 57.8, 26.8 54.2, 25.0 47.4 Z', { fill: 'secondary', skipInSilhouette: true }),
-  ellipse(41.6, 34.4, 2.2, 1.2, { fill: 'secondary', transform: 'rotate(-18 41.6 34.4)', skipInSilhouette: true }),
-  ellipse(58.4, 34.4, 2.2, 1.2, { fill: 'secondary', transform: 'rotate(18 58.4 34.4)', skipInSilhouette: true }),
+  ellipse(41.6, 34.4, 2.2, 1.2, { fill: 'secondary', transform: 'rotate(-18 41.6 34.4)', skipInSilhouette: true, facePlane: true }),
+  ellipse(58.4, 34.4, 2.2, 1.2, { fill: 'secondary', transform: 'rotate(18 58.4 34.4)', skipInSilhouette: true, facePlane: true }),
   path('M 32.0 54.4 C 39.2 57.8, 60.8 57.8, 68.0 54.4 C 60.8 56.6, 39.2 56.6, 32.0 54.4 Z', { fill: CREAM_SHADOW, opacity: 0.65, skipInSilhouette: true }),
   strokePath('M 34.8 56.0 C 41.4 58.4, 58.6 58.4, 65.2 56.0', 'stroke', 1.5, { opacity: 0.64, lineCap: 'round', skipInSilhouette: true }),
 ];
@@ -54,9 +54,9 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
 
 const EAR_BACK: readonly RigShapeSpec[] = [
   path('M 28.4 30.8 C 21.8 22.4, 17.8 9.8, 22.8 3.6 C 26.8 0.6, 33.4 5.6, 36.8 14.8 C 38.6 19.6, 39.2 23.0, 39.2 25.4 Z', { gradient: HARE_EAR_GRADIENT, stroke: 'stroke', strokeWidth: 2.8, lineJoin: 'round' }),
-  path('M 30.0 27.2 C 25.4 20.4, 22.6 11.8, 25.2 8.4 C 27.4 6.6, 32.0 12.0, 34.6 19.2 C 35.6 22.0, 36.0 24.0, 35.8 25.6 Z', { fill: 'secondary', skipInSilhouette: true }),
-  path('M 30.6 24.6 C 27.6 19.8, 25.8 14.2, 27.2 12.2 C 28.6 11.0, 31.6 14.8, 33.2 20.0 Z', { fill: INNER_EAR_ROSE, opacity: 0.65, skipInSilhouette: true }),
-  strokePath('M 30.8 26.0 L 33.8 24.2 L 32.6 22.8 L 35.8 22.2', 'stroke', 1.45, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true }),
+  path('M 30.0 27.2 C 25.4 20.4, 22.6 11.8, 25.2 8.4 C 27.4 6.6, 32.0 12.0, 34.6 19.2 C 35.6 22.0, 36.0 24.0, 35.8 25.6 Z', { fill: 'secondary', skipInSilhouette: true, frontOnly: true }),
+  path('M 30.6 24.6 C 27.6 19.8, 25.8 14.2, 27.2 12.2 C 28.6 11.0, 31.6 14.8, 33.2 20.0 Z', { fill: INNER_EAR_ROSE, opacity: 0.65, skipInSilhouette: true, frontOnly: true }),
+  strokePath('M 30.8 26.0 L 33.8 24.2 L 32.6 22.8 L 35.8 22.2', 'stroke', 1.45, { lineCap: 'round', lineJoin: 'round', skipInSilhouette: true, frontOnly: true }),
 ];
 
 const EAR_FRONT = mirrorShapesX(EAR_BACK);
@@ -66,15 +66,22 @@ const TAIL: readonly RigShapeSpec[] = [
   path('M 76.8 82.8 C 80.8 86.2, 87.6 85.0, 89.6 81.0 C 86.4 83.4, 80.6 83.8, 76.8 82.8 Z', { fill: CREAM_SHADOW, opacity: 0.65, skipInSilhouette: true }),
 ];
 
+const TAIL_BACK: readonly RigShapeSpec[] = [
+  path('M 42.6 79.4 C 41.4 75.6, 44.2 72.4, 47.4 73.2 C 48.6 70.6, 51.4 70.6, 52.6 73.2 C 55.8 72.4, 58.6 75.6, 57.4 79.4 C 58.6 83.0, 55.2 86.4, 51.6 85.2 C 50.6 86.4, 49.4 86.4, 48.4 85.2 C 44.8 86.4, 41.4 83.0, 42.6 79.4 Z', { fill: 'secondary', stroke: 'stroke', strokeWidth: 2.65, lineJoin: 'round' }),
+  path('M 44.6 82.4 C 47.6 85.4, 52.4 85.4, 55.4 82.4 C 52.4 84.0, 47.6 84.0, 44.6 82.4 Z', { fill: CREAM_SHADOW, opacity: 0.65, skipInSilhouette: true }),
+];
+
 const TORSO_BASE: readonly RigShapeSpec[] = [
   path('M 31.2 55.5 C 22.6 62.2, 19.8 75.8, 24.8 84.4 C 29.4 89.4, 39.0 90.2, 50 90.2 C 61.0 90.2, 70.6 89.4, 75.2 84.4 C 80.2 75.8, 77.4 62.2, 68.8 55.5 Z', { fill: 'primary', stroke: 'stroke', strokeWidth: SW_OUTER, lineJoin: 'round' }),
   path('M 24.2 70.4 C 21.8 78.6, 25.8 86.0, 33.4 88.4 C 28.8 83.8, 26.8 77.2, 27.6 70.8 Z', { fill: CARAMEL_SHADOW, opacity: 0.3, skipInSilhouette: true }),
   path('M 75.8 70.4 C 78.2 78.6, 74.2 86.0, 66.6 88.4 C 71.2 83.8, 73.2 77.2, 72.4 70.8 Z', { fill: CARAMEL_SHADOW, opacity: 0.3, skipInSilhouette: true }),
-  ellipse(50, 58.6, 19.5, 4.0, { fill: CARAMEL_SHADOW, opacity: 0.18, skipInSilhouette: true }),
-  path('M 33.4 56.6 C 30.8 63.0, 31.4 70.0, 34.4 73.2 L 36.2 71.8 C 36.2 80.2, 41.8 86.8, 50 86.8 C 58.2 86.8, 63.8 80.2, 63.8 71.8 L 65.6 73.2 C 68.6 70.0, 69.2 63.0, 66.6 56.6 Z', { fill: 'secondary', skipInSilhouette: true }),
-  ellipse(50, 72.5, 15.5, 12.5, { radialGradient: BELLY_GLOW, skipInSilhouette: true }),
-  strokePath('M 39.2 68.2 Q 44.6 71.2 50 69.0 Q 55.4 71.2 60.8 68.2', CREAM_SHADOW, 1.5, { lineCap: 'round', skipInSilhouette: true }),
-  path('M 40.4 84.8 C 44.6 87.4, 55.4 87.4, 59.6 84.8 C 55.2 86.2, 44.8 86.2, 40.4 84.8 Z', { fill: CREAM_SHADOW, opacity: 0.62, skipInSilhouette: true }),
+  ellipse(50, 58.6, 19.5, 4.0, { fill: CARAMEL_SHADOW, opacity: 0.18, skipInSilhouette: true, frontOnly: true }),
+  path('M 33.4 56.6 C 30.8 63.0, 31.4 70.0, 34.4 73.2 L 36.2 71.8 C 36.2 80.2, 41.8 86.8, 50 86.8 C 58.2 86.8, 63.8 80.2, 63.8 71.8 L 65.6 73.2 C 68.6 70.0, 69.2 63.0, 66.6 56.6 Z', { fill: 'secondary', skipInSilhouette: true, frontOnly: true }),
+  ellipse(50, 72.5, 15.5, 12.5, { radialGradient: BELLY_GLOW, skipInSilhouette: true, frontOnly: true }),
+  strokePath('M 39.2 68.2 Q 44.6 71.2 50 69.0 Q 55.4 71.2 60.8 68.2', CREAM_SHADOW, 1.5, { lineCap: 'round', skipInSilhouette: true, frontOnly: true }),
+  path('M 40.4 84.8 C 44.6 87.4, 55.4 87.4, 59.6 84.8 C 55.2 86.2, 44.8 86.2, 40.4 84.8 Z', { fill: CREAM_SHADOW, opacity: 0.62, skipInSilhouette: true, frontOnly: true }),
+  path('M 34.2 56.0 C 42.4 60.4, 57.6 60.4, 65.8 56.0 C 60.8 62.4, 39.2 62.4, 34.2 56.0 Z', { fill: CARAMEL_SHADOW, opacity: 0.34, skipInSilhouette: true, backOnly: true }),
+  path('M 31.4 85.0 C 40.8 89.2, 59.2 89.2, 68.6 85.0 C 59.2 87.6, 40.8 87.6, 31.4 85.0 Z', { fill: CARAMEL_SHADOW, opacity: 0.36, skipInSilhouette: true, backOnly: true }),
 ];
 
 function buildHareUpperArm(side: -1 | 1): readonly RigShapeSpec[] {
@@ -116,7 +123,7 @@ function buildHareForearm(side: -1 | 1, gesture: PawGestureId): readonly RigShap
 const LEG_BACK: readonly RigShapeSpec[] = [
   ellipse(33.4, 88.4, 8.2, 3.7, { fill: 'primary', stroke: 'stroke', strokeWidth: SW }),
   path('M 26.2 89.2 C 26.8 86.4, 30.8 85.6, 33.8 86.2 C 33.2 88.2, 33.0 90.2, 33.8 91.2 C 29.8 91.6, 26.8 90.8, 26.2 89.2 Z', { fill: 'secondary', skipInSilhouette: true }),
-  strokePath('M 29.0 91.0 L 29.6 88.4 M 32.4 91.4 L 32.6 88.6', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true }),
+  strokePath('M 29.0 91.0 L 29.6 88.4 M 32.4 91.4 L 32.6 88.6', 'stroke', 1.25, { lineCap: 'round', skipInSilhouette: true, frontOnly: true }),
 ];
 
 const LEG_FRONT = mirrorShapesX(LEG_BACK);
@@ -141,9 +148,16 @@ export const MARCH_HARE_RIG: CharacterAppearanceDef = {
     tail: { x: 76.5, y: 78.5 },
   },
   faceCrop: { cx: 50, cy: 36, scale: 1.28 },
+  liveArm: {
+    shoulderDx: 19.4, shoulderY: 62.8, upperLen: 9.6, foreLen: 9.2,
+    restUpperDeg: 16, restForeDeg: -12, shoulderRadius: 3.25, elbowRadius: 2.95,
+    wristRadius: 2.6, tipStyle: 'plush_paw', fill: 'primary', tipAccentFill: 'secondary',
+    tipAccentFrac: 0.4, strokeWidth: SW, showPalmPad: true, restPawOpen: 0.36,
+    baseOpenDeg: 110, maxLiftDeg: 132,
+  },
   parts: {
     head: HEAD, headBack: HEAD_BACK, markings: MARKINGS, earBack: EAR_BACK,
-    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, torsoBase: TORSO_BASE,
+    earFront: EAR_FRONT, snoutOverlay: SNOUT_OVERLAY, tail: TAIL, tailBack: TAIL_BACK, torsoBase: TORSO_BASE,
     ...buildArmParts(buildHareUpperArm, buildHareForearm), legBack: LEG_BACK, legFront: LEG_FRONT,
   },
 };

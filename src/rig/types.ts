@@ -1,4 +1,5 @@
 import type React from 'react';
+import type { BiomeId } from '@/adventure/types';
 import type { IconName } from '@/components/Icon';
 import type { CreatureHealthState } from '@/utils/creatureAnimations';
 import type { FighterAmbientMood, FighterReactionType } from '@/utils/fighterAnimations';
@@ -399,12 +400,21 @@ export interface WardrobeCatalog {
   emotesById: Readonly<Record<string, EmoteDef>>;
 }
 
+export type RigCadence = 'storybook' | 'smooth';
+export type RigRestingFacing = 'front' | 'right';
+
 export interface SkeletalRigRendererProps {
   character: CharacterAppearanceDef;
   equipped?: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   colorOverrides?: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
   eyeStyle?: EyeStyleSelection | null;
   size?: number;
+  biomeId?: BiomeId;
+  cadence?: RigCadence;
+  restingFacing?: RigRestingFacing;
+  paperRim?: boolean;
+  paperRimWidth?: number;
+  lineBoil?: boolean;
   emotion?: RigEmotionId | null;
   mood?: FighterAmbientMood;
   healthState?: CreatureHealthState;

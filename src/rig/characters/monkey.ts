@@ -66,7 +66,7 @@ const SNOUT_OVERLAY: readonly RigShapeSpec[] = [
   path('M 47.4 44.3 C 47.4 43.2, 52.6 43.2, 52.6 44.3 C 52.6 45.6, 51.0 46.3, 50 46.3 C 49.0 46.3, 47.4 45.6, 47.4 44.3 Z', { fill: '#4A2E1A', stroke: 'stroke', strokeWidth: 1.35, lineJoin: 'round', skipInSilhouette: true }),
   circle(48.7, 44.8, 0.62, { fill: 'stroke', skipInSilhouette: true }),
   circle(51.3, 44.8, 0.62, { fill: 'stroke', skipInSilhouette: true }),
-  ellipse(49.4, 43.8, 0.95, 0.42, { fill: HIGHLIGHT, opacity: 0.55, skipInSilhouette: true }),
+  ellipse(49.4, 43.8, 0.95, 0.42, { fill: '#F9F2E2', opacity: 0.34, skipInSilhouette: true }),
 ];
 
 const TAIL_SPIRAL_D = 'M 72.2 80.4 C 80.6 83.0, 89.8 79.2, 92.8 70.6 C 95.4 62.8, 93.0 53.0, 86.4 52.2 C 80.6 51.4, 77.2 56.6, 79.2 61.6 C 80.8 65.4, 85.8 65.8, 87.6 62.2 C 88.6 60.2, 87.2 58.2, 85.4 58.6';

@@ -1,12 +1,22 @@
 /**
  * /dev/rig-studio — Bare Roster, 6x Cosmetic Fit-Matrix, 10 Eye Styles + 23-Emotion Sheet,
- * Emote/Motion Lab, Silhouette Audit, and `?stage=1` headless video capture stage.
+ * Emote/Motion Lab, Silhouette Audit, 5-Biome Hero-vs-Alien Stage Coherence Studio,
+ * and `?stage=1` headless video capture stage.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { BIOMES } from '@/adventure/data/biomes';
+import StageBackdrop from '@/adventure/components/StageBackdrop';
+import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
+import type { BiomeId } from '@/adventure/types';
+import { EnemyAvatar, type EnemyAvatarReactionEvent } from '@/components/enemies';
+import { FighterAvatar, type FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import Icon from '@/components/Icon';
 import { useWardrobe } from '@/context/WardrobeContext';
+import {
+  BIOME_LIGHTING, DIE_CUT_CARDSTOCK, STORYBOOK_INK, STORYBOOK_VETO_RULES,
+} from '@/theme/storybookArtTokens';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import type { FighterAmbientMood } from '@/utils/fighterAnimations';
@@ -14,6 +24,7 @@ import {
   EMOTION_LIST, SkeletalRigRenderer, resolveRigCharacterId, validateCharacterSockets,
   type CosmeticColorSet, type CosmeticItemDef, type CosmeticSlot, type EyeStyleSelection,
   type Point2D, type RigCharacterId, type RigEmotionId, type RigReactionEvent, type RigReactionType,
+  type WardrobeLoadout,
 } from '@/rig';
 import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
 import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
@@ -21,14 +32,45 @@ import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import { COSMETICS_BY_ID, COSMETICS_BY_SLOT, resolveCosmeticColors } from '@/rig/cosmetics';
 import { EMOTES, EMOTES_BY_ID } from '@/rig/emotes';
 import { RIG_EMOTION_IDS } from '@/rig/types';
+import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import {
   STUDIO_THEME as T, StudioChip, StudioHeader, StudioPanel,
   firstParam, parseBoolParam, parseFloatParam, studioStyles,
 } from '@/dev/studioUi';
 
-type RigStudioTab = 'bare_roster' | 'fit_matrix' | 'emotions' | 'emotes_silhouette';
+type RigStudioTab = 'bare_roster' | 'fit_matrix' | 'emotions' | 'emotes_silhouette' | 'stage_coherence';
+type CoherenceLookMode = 'bare' | 'dressed' | 'battered';
+type CoherenceFacing = 'right' | 'front';
+type CoherenceCadence = 'storybook' | 'smooth';
 type EquippedMap = Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
 type ColorMap = Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
+
+interface CoherenceBiomeMatchup {
+  readonly biomeId: BiomeId;
+  readonly worldLabel: string;
+  readonly enemyName: string;
+  readonly enemySlug: string;
+  readonly enemyRole: string;
+  readonly tier: 1 | 2 | 3 | 4;
+  readonly isBoss: boolean;
+}
+
+const COHERENCE_BIOME_MATCHUPS: readonly CoherenceBiomeMatchup[] = [
+  { biomeId: 'meadow', worldLabel: 'World 1', enemyName: 'Gloop-Hop', enemySlug: 'gloop-hop', enemyRole: '1-3 · Bloop-Cadet', tier: 1, isBoss: false },
+  { biomeId: 'woods', worldLabel: 'World 2', enemyName: 'Dr. Web-Plunger', enemySlug: 'dr-web-plunger', enemyRole: '2-10 · Woods Boss', tier: 2, isBoss: true },
+  { biomeId: 'canyon', worldLabel: 'World 3', enemyName: 'DJ Ram-Toaster', enemySlug: 'dj-ram-toaster', enemyRole: '3-10 · Ship Boss', tier: 3, isBoss: true },
+  { biomeId: 'peaks', worldLabel: 'World 4', enemyName: 'Cryo-Cortex', enemySlug: 'cryo-cortex', enemyRole: '4-8 · Cryo Titan', tier: 4, isBoss: false },
+  { biomeId: 'summit', worldLabel: 'World 5', enemyName: 'Nebula Tri-Hydra', enemySlug: 'nebula-tri-hydra', enemyRole: '5-5B · Finale Overlord', tier: 4, isBoss: true },
+] as const;
+
+const COHERENCE_REACTIONS: readonly [RigReactionType, string][] = [
+  ['throw', 'Throw Attack'],
+  ['pain', 'Pain Hurt'],
+  ['perfect_parry', 'Perfect Parry'],
+  ['ecstatic', 'Ecstatic Cheer'],
+] as const;
+
+const EMPTY_COHERENCE_LOADOUT: WardrobeLoadout = createEmptyLoadout();
 
 const INK = MOCHI_INK;
 const SCRUB_STOPS = [0, 0.25, 0.5, 0.75, 1] as const;
@@ -101,6 +143,34 @@ function buildDocReferenceLook(charId: RigCharacterId): { equipped: EquippedMap;
   return { equipped, colorOverrides, label: spec.label };
 }
 
+function buildShowcaseWardrobeLoadout(charId: RigCharacterId): { loadout: WardrobeLoadout; label: string } {
+  const loadout = createEmptyLoadout();
+  const swatches: Partial<Record<CosmeticSlot, string>> = {};
+  const spec = DOC_LOOK_SPECS[charId];
+  if (spec) {
+    for (const [slot, itemKw, swatchKw] of spec.pieces) {
+      const item = findByKw(slot, itemKw);
+      if (!item) continue;
+      loadout[slot] = item.id;
+      if (item.swatches?.length && swatchKw?.length) {
+        for (const kw of swatchKw) {
+          const q = kw.toLowerCase();
+          const sw = item.swatches.find(s => s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q));
+          if (sw) { swatches[slot] = sw.id; break; }
+        }
+      }
+    }
+    loadout.swatches = swatches;
+    return { loadout, label: spec.label };
+  }
+  const sprout = findByKw('hat', ['sprout_leaf', 'sprout']);
+  const bandana = findByKw('neck', ['star_bandana', 'bandana']);
+  if (sprout) loadout.hat = sprout.id;
+  if (bandana) loadout.neck = bandana.id;
+  loadout.swatches = swatches;
+  return { loadout, label: 'Showcase · Sprout & Bandana' };
+}
+
 const buildDressedProofKit = (): EquippedMap => ({
   hat: findByKw('hat', ['propeller_beanie', 'propeller']) ?? COSMETICS_BY_SLOT.hat?.[0] ?? null,
   eyewear: findByKw('eyewear', ['cool_shades', 'shades']) ?? COSMETICS_BY_SLOT.eyewear?.[0] ?? null,
@@ -120,9 +190,9 @@ const firstItemIds = (): Record<CosmeticSlot, string | null> => ({
 });
 
 type RigStudioParams = Record<
-  'tab' | 'stage' | 'char' | 'mode' | 'clip' | 'bare' | 'outfit' | 'silhouette' | 'closeup' | 'speed' |
-  'size' | 'shadow' | 'mood' | 'gazeX' | 'gazeY' | 'autostart' | 'label' | 'controls' | 'bg' |
-  'hat' | 'eyewear' | 'neck' | 'vest' | 'cape' | 'prop' | 'eyeStyle',
+  'tab' | 'stage' | 'char' | 'mode' | 'clip' | 'bare' | 'outfit' | 'look' | 'facing' | 'cadence' | 'live' |
+  'silhouette' | 'closeup' | 'speed' | 'size' | 'shadow' | 'mood' | 'gazeX' | 'gazeY' | 'autostart' | 'label' |
+  'controls' | 'bg' | 'hat' | 'eyewear' | 'neck' | 'vest' | 'cape' | 'prop' | 'eyeStyle',
   string | string[] | undefined
 >;
 
@@ -234,16 +304,37 @@ const RigStudioCaptureStage: React.FC<{ params: RigStudioParams }> = ({ params }
   );
 };
 
+interface InitialCoherenceParams {
+  charId: RigCharacterId;
+  look: CoherenceLookMode;
+  facing: CoherenceFacing;
+  cadence: CoherenceCadence;
+  live: boolean;
+}
+
 export default function DevRigStudioPage() {
   const params = useLocalSearchParams() as unknown as RigStudioParams;
   if (parseBoolParam(firstParam(params.stage), false)) return <RigStudioCaptureStage params={params} />;
   const rawTab = firstParam(params.tab);
   const initialTab: RigStudioTab =
-    rawTab === 'bare_roster' || rawTab === 'fit_matrix' || rawTab === 'emotions' || rawTab === 'emotes_silhouette' ? rawTab : 'fit_matrix';
-  return <DevRigStudioWorkbench initialTab={initialTab} />;
+    rawTab === 'bare_roster' || rawTab === 'fit_matrix' || rawTab === 'emotions' || rawTab === 'emotes_silhouette' || rawTab === 'stage_coherence'
+      ? rawTab
+      : 'fit_matrix';
+  const rawLook = (firstParam(params.look) ?? firstParam(params.outfit) ?? '').toLowerCase();
+  const initialLook: CoherenceLookMode = rawLook === 'dressed' || rawLook === 'doc' ? 'dressed' : rawLook === 'battered' ? 'battered' : 'bare';
+  const rawFacing = (firstParam(params.facing) ?? '').toLowerCase();
+  const rawCadence = (firstParam(params.cadence) ?? '').toLowerCase();
+  const initialCoherence: InitialCoherenceParams = {
+    charId: resolveRigCharacterId(firstParam(params.char)) ?? 'orange_tabby',
+    look: initialLook,
+    facing: rawFacing === 'front' ? 'front' : 'right',
+    cadence: rawCadence === 'smooth' ? 'smooth' : 'storybook',
+    live: parseBoolParam(firstParam(params.live), true),
+  };
+  return <DevRigStudioWorkbench initialTab={initialTab} initialCoherence={initialCoherence} />;
 }
 
-const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initialTab }) => {
+const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab; initialCoherence: InitialCoherenceParams }> = ({ initialTab, initialCoherence }) => {
   const { openStyleStore } = useWardrobe();
   const [tab, setTab] = useState<RigStudioTab>(initialTab);
   const [rosterMode, setRosterMode] = useState<'bare' | 'doc'>('bare');
@@ -264,9 +355,36 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
   const [motionTimeScale, setMotionTimeScale] = useState(1);
   const motionReactionSeqRef = useRef(0);
   const [silhouetteDressed, setSilhouetteDressed] = useState(false);
+  const [coherenceCharId, setCoherenceCharId] = useState<RigCharacterId>(initialCoherence.charId);
+  const [coherenceLook, setCoherenceLook] = useState<CoherenceLookMode>(initialCoherence.look);
+  const [coherenceFacing, setCoherenceFacing] = useState<CoherenceFacing>(initialCoherence.facing);
+  const [coherenceCadence, setCoherenceCadence] = useState<CoherenceCadence>(initialCoherence.cadence);
+  const [coherenceLive, setCoherenceLive] = useState<boolean>(initialCoherence.live);
+  const [coherenceHeroReaction, setCoherenceHeroReaction] = useState<FighterAvatarReactionEvent | null>(null);
+  const [coherenceEnemyReaction, setCoherenceEnemyReaction] = useState<EnemyAvatarReactionEvent | null>(null);
+  const coherenceReactionSeqRef = useRef(0);
 
   const triggerReaction = (type: RigReactionType | null) =>
     setMotionReaction(type ? { type, id: ++motionReactionSeqRef.current } : null);
+
+  const triggerCoherenceReaction = (type: RigReactionType | null) => {
+    if (!type) {
+      setCoherenceHeroReaction(null);
+      setCoherenceEnemyReaction(null);
+      return;
+    }
+    const id = ++coherenceReactionSeqRef.current;
+    setCoherenceHeroReaction({ type, id });
+    if (type === 'throw' || type === 'perfect_parry') {
+      setCoherenceEnemyReaction({ type: 'pain', id, damage: type === 'perfect_parry' ? 120 : 48, hitTier: type === 'perfect_parry' ? 2 : 1 });
+    } else if (type === 'pain') {
+      setCoherenceEnemyReaction({ type: 'attack', id });
+    } else if (type === 'ecstatic') {
+      setCoherenceEnemyReaction({ type: 'taunt', id });
+    } else {
+      setCoherenceEnemyReaction(null);
+    }
+  };
 
   const equippedCombo = useMemo<EquippedMap>(
     () => Object.fromEntries(SLOTS.map(({ slot }) => [slot, slotIds[slot] ? COSMETICS_BY_ID[slotIds[slot]!] ?? null : null])),
@@ -318,7 +436,15 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
     { id: 'fit_matrix', label: `2. ${CHARACTERS.length}x Fit Matrix` },
     { id: 'emotions', label: `3. Eyes (${EYE_STYLES.length}) & Emotions (${EMOTION_LIST.length})` },
     { id: 'emotes_silhouette', label: '4. Motion, Emotes & Silhouettes' },
+    { id: 'stage_coherence', label: '5. Stage Coherence (5 Biomes)' },
   ];
+
+  const coherenceChar = CHARACTERS_BY_ID[coherenceCharId] ?? CHARACTERS[0];
+  const coherenceShowcase = useMemo(() => buildShowcaseWardrobeLoadout(coherenceChar.id), [coherenceChar.id]);
+  const coherenceLoadout: WardrobeLoadout = coherenceLook === 'dressed' ? coherenceShowcase.loadout : EMPTY_COHERENCE_LOADOUT;
+  const coherenceHealth = coherenceLook === 'battered' ? 1 : 5;
+  const coherenceMood: FighterAmbientMood = coherenceLook === 'battered' ? 'urgent' : 'idle';
+  const biomeById = useMemo(() => Object.fromEntries(BIOMES.map(b => [b.id, b])), []);
 
   return (
     <View style={studioStyles.root} testID="rig-studio">
@@ -587,6 +713,263 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
             </StudioPanel>
           </>
         )}
+
+        {tab === 'stage_coherence' && (
+          <View style={st.coherenceWrap} testID="rig-studio-stage-coherence">
+            <StudioPanel
+              title="HERO VS. ALIEN STANDEE STAGE COHERENCE AUDIT (ALL 5 BIOMES · 48PX MOBILE & 124PX STUDIO)"
+              testID="rig-coherence-controls"
+            >
+              <View style={studioStyles.chipRow}>
+                {CHARACTERS.map(c => (
+                  <StudioChip
+                    key={c.id}
+                    testID={`rig-coherence-char-${c.id}`}
+                    label={c.name}
+                    active={c.id === coherenceCharId}
+                    onPress={() => setCoherenceCharId(c.id)}
+                  />
+                ))}
+              </View>
+              <View style={studioStyles.chipRow}>
+                {([
+                  ['bare', 'Bare'],
+                  ['dressed', 'Dressed (Showcase)'],
+                  ['battered', 'Battered (1♥)'],
+                ] as const).map(([mode, label]) => (
+                  <StudioChip
+                    key={mode}
+                    tone="preset"
+                    testID={`rig-coherence-look-${mode}`}
+                    label={label}
+                    active={coherenceLook === mode}
+                    onPress={() => setCoherenceLook(mode)}
+                  />
+                ))}
+                <StudioChip
+                  testID="rig-coherence-facing-right"
+                  label="3/4 RIGHT"
+                  active={coherenceFacing === 'right'}
+                  onPress={() => setCoherenceFacing('right')}
+                />
+                <StudioChip
+                  testID="rig-coherence-facing-front"
+                  label="Front"
+                  active={coherenceFacing === 'front'}
+                  onPress={() => setCoherenceFacing('front')}
+                />
+                <StudioChip
+                  testID="rig-coherence-cadence-storybook"
+                  label="16fps Storybook"
+                  active={coherenceCadence === 'storybook'}
+                  onPress={() => setCoherenceCadence('storybook')}
+                />
+                <StudioChip
+                  testID="rig-coherence-cadence-smooth"
+                  label="60fps Smooth"
+                  active={coherenceCadence === 'smooth'}
+                  onPress={() => setCoherenceCadence('smooth')}
+                />
+                <StudioChip
+                  testID="rig-coherence-live-toggle"
+                  label={coherenceLive ? 'Live Stage ON' : 'Static Audit'}
+                  active={coherenceLive}
+                  onPress={() => setCoherenceLive(v => !v)}
+                />
+              </View>
+              <View style={studioStyles.chipRow}>
+                <StudioChip
+                  tone="pill"
+                  testID="rig-coherence-react-idle"
+                  label="Combat Idle"
+                  active={coherenceHeroReaction === null}
+                  onPress={() => triggerCoherenceReaction(null)}
+                />
+                {COHERENCE_REACTIONS.map(([type, label]) => (
+                  <StudioChip
+                    key={type}
+                    tone="pill"
+                    testID={`rig-coherence-react-${type}`}
+                    label={label}
+                    active={coherenceHeroReaction?.type === type}
+                    onPress={() => triggerCoherenceReaction(type)}
+                  />
+                ))}
+              </View>
+            </StudioPanel>
+
+            <View style={st.coherenceGrid} testID="rig-coherence-biome-grid">
+              {COHERENCE_BIOME_MATCHUPS.map(matchup => {
+                const biome = biomeById[matchup.biomeId] ?? BIOMES[0];
+                const light = BIOME_LIGHTING[matchup.biomeId];
+                const mobileFoeSize = matchup.isBoss ? 60 : 52;
+                const studioFoeSize = matchup.isBoss ? 142 : 130;
+                return (
+                  <View key={matchup.biomeId} testID={`rig-coherence-biome-${matchup.biomeId}`} style={st.coherenceCard}>
+                    <View style={st.coherenceCardHead}>
+                      <View style={st.coherenceTitleCol}>
+                        <Text style={st.coherenceBiomeTitle} numberOfLines={1}>
+                          {matchup.worldLabel} · {biome.name}
+                        </Text>
+                        <Text style={st.coherenceSubTitle} numberOfLines={1}>
+                          {coherenceChar.name} vs {matchup.enemyName} ({matchup.enemyRole})
+                        </Text>
+                      </View>
+                      <View style={st.coherenceTokenPills}>
+                        <View style={st.tokenSwatchPill}>
+                          <View style={[st.tokenDot, { backgroundColor: light.ambientHex }]} />
+                          <Text style={st.tokenSwatchText}>{Math.round(light.ambientMix * 100)}% grade</Text>
+                        </View>
+                        <View style={st.tokenSwatchPill}>
+                          <View style={[st.tokenDot, { backgroundColor: light.sunHex }]} />
+                          <Text style={st.tokenSwatchText}>grain {Math.round(light.paperGrainOpacity * 100)}%</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    <View
+                      testID={`rig-coherence-stage-mobile-${matchup.biomeId}`}
+                      style={[st.coherenceStageMobile, { backgroundColor: biome.colors.sky }]}
+                    >
+                      <StageBackdrop
+                        biomeId={matchup.biomeId}
+                        skyColor={biome.colors.sky}
+                        groundColor={biome.colors.ground}
+                        inkColor={biome.colors.ink}
+                        compact
+                        isLive={coherenceLive}
+                      />
+                      <View style={st.coherenceFloorMobile}>
+                        <FighterAvatar
+                          testID={`rig-coherence-hero-mobile-${matchup.biomeId}`}
+                          character={coherenceChar.name}
+                          size={48}
+                          health={coherenceHealth}
+                          maxHealth={5}
+                          mood={coherenceMood}
+                          reaction={coherenceHeroReaction}
+                          loadoutOverride={coherenceLoadout}
+                          biomeId={matchup.biomeId}
+                          restingFacing={coherenceFacing}
+                          cadence={coherenceCadence}
+                          animate={coherenceLive}
+                          paperCutout
+                          showStandeeBase
+                        />
+                        <EnemyAvatar
+                          testID={`rig-coherence-enemy-mobile-${matchup.biomeId}`}
+                          enemy={{ name: matchup.enemyName, tier: matchup.tier, alienSlug: matchup.enemySlug }}
+                          size={mobileFoeSize}
+                          hp={coherenceLook === 'battered' ? 1 : 3}
+                          maxHp={3}
+                          mood="menacing"
+                          reaction={coherenceEnemyReaction}
+                          animate={coherenceLive}
+                          paperCutout
+                          showStandeeBase
+                        />
+                      </View>
+                      <StageAtmosphereOverlay biomeId={matchup.biomeId} compact isLive={coherenceLive} />
+                      <View style={st.stageScalePill} pointerEvents="none">
+                        <Text style={st.stageScaleText}>
+                          48px MOBILE · {coherenceFacing === 'right' ? '3/4 R' : 'FRONT'} · {coherenceCadence === 'storybook' ? '16FPS' : '60FPS'}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      testID={`rig-coherence-stage-closeup-${matchup.biomeId}`}
+                      style={[st.coherenceStageCloseup, { backgroundColor: biome.colors.sky }]}
+                    >
+                      <StageBackdrop
+                        biomeId={matchup.biomeId}
+                        skyColor={biome.colors.sky}
+                        groundColor={biome.colors.ground}
+                        inkColor={biome.colors.ink}
+                        isLive={coherenceLive}
+                      />
+                      <View style={st.coherenceFloorCloseup}>
+                        <FighterAvatar
+                          testID={`rig-coherence-hero-${matchup.biomeId}`}
+                          character={coherenceChar.name}
+                          size={124}
+                          health={coherenceHealth}
+                          maxHealth={5}
+                          mood={coherenceMood}
+                          reaction={coherenceHeroReaction}
+                          loadoutOverride={coherenceLoadout}
+                          biomeId={matchup.biomeId}
+                          restingFacing={coherenceFacing}
+                          cadence={coherenceCadence}
+                          animate={coherenceLive}
+                          paperCutout
+                          showStandeeBase
+                        />
+                        <EnemyAvatar
+                          testID={`rig-coherence-enemy-${matchup.biomeId}`}
+                          enemy={{ name: matchup.enemyName, tier: matchup.tier, alienSlug: matchup.enemySlug }}
+                          size={studioFoeSize}
+                          hp={coherenceLook === 'battered' ? 1 : 3}
+                          maxHp={3}
+                          mood="menacing"
+                          reaction={coherenceEnemyReaction}
+                          animate={coherenceLive}
+                          paperCutout
+                          showStandeeBase
+                        />
+                      </View>
+                      <StageAtmosphereOverlay biomeId={matchup.biomeId} isLive={coherenceLive} />
+                      <View style={st.stageScalePill} pointerEvents="none">
+                        <Text style={st.stageScaleText}>124px STUDIO CLOSE-UP</Text>
+                      </View>
+                    </View>
+
+                    <View style={st.coherenceCardFoot}>
+                      <Text style={st.socketLine} numberOfLines={1}>
+                        Look: {coherenceLook === 'bare' ? 'Bare' : coherenceLook === 'dressed' ? coherenceShowcase.label : 'Battered (1♥)'}
+                      </Text>
+                      <Text style={st.socketLine} numberOfLines={1}>
+                        Standee: {matchup.enemySlug}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            <StudioPanel
+              title={`STORYBOOK ART BIBLE TOKENS & VETO CHECKLIST (${STORYBOOK_VETO_RULES.length} RULES)`}
+              testID="rig-coherence-veto-rules"
+            >
+              <View style={studioStyles.chipRow}>
+                <View style={st.tokenSwatchPill}>
+                  <View style={[st.tokenDot, { backgroundColor: STORYBOOK_INK }]} />
+                  <Text style={st.tokenSwatchText}>STORYBOOK_INK {STORYBOOK_INK}</Text>
+                </View>
+                <View style={st.tokenSwatchPill}>
+                  <View style={[st.tokenDot, { backgroundColor: DIE_CUT_CARDSTOCK }]} />
+                  <Text style={st.tokenSwatchText}>DIE_CUT_CARDSTOCK {DIE_CUT_CARDSTOCK}</Text>
+                </View>
+                {COHERENCE_BIOME_MATCHUPS.map(m => (
+                  <View key={m.biomeId} style={st.tokenSwatchPill}>
+                    <View style={[st.tokenDot, { backgroundColor: BIOME_LIGHTING[m.biomeId].ambientHex }]} />
+                    <Text style={st.tokenSwatchText}>{m.biomeId} {BIOME_LIGHTING[m.biomeId].ambientHex}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={st.vetoList}>
+                {STORYBOOK_VETO_RULES.map((rule, idx) => (
+                  <View key={idx} style={st.vetoRow} testID={`rig-coherence-veto-${idx}`}>
+                    <View style={st.vetoBadge}>
+                      <Text style={st.vetoBadgeText}>V{idx + 1}</Text>
+                    </View>
+                    <Text style={st.vetoText}>{rule}</Text>
+                  </View>
+                ))}
+              </View>
+            </StudioPanel>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -628,4 +1011,54 @@ const st = StyleSheet.create({
   emotionTriggerText: { fontSize: 9.5, lineHeight: 13, color: INK, opacity: 0.72, textAlign: 'center' },
   silhouetteCell: { width: 160, backgroundColor: T.paper, borderRadius: RADIUS.button, borderWidth: 1.5, borderColor: INK, padding: 8, alignItems: 'center', gap: 4 },
   silhouettePair: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8, minHeight: 92 },
+  coherenceWrap: { gap: 12 },
+  coherenceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center' },
+  coherenceCard: {
+    flexGrow: 1, flexShrink: 1, minWidth: 280, flexBasis: 340, maxWidth: 580, width: '100%',
+    backgroundColor: T.ivory, borderRadius: RADIUS.module, borderWidth: 2, borderBottomWidth: 4, borderColor: STORYBOOK_INK,
+    padding: 10, gap: 8,
+  },
+  coherenceCardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  coherenceTitleCol: { flex: 1, minWidth: 160 },
+  coherenceBiomeTitle: { fontSize: 13.5, fontWeight: '900', color: STORYBOOK_INK },
+  coherenceSubTitle: { fontSize: 10.5, fontWeight: '700', color: STORYBOOK_INK, opacity: 0.78 },
+  coherenceTokenPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  tokenSwatchPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: T.paper, borderRadius: 999, borderWidth: 1, borderColor: STORYBOOK_INK,
+    paddingHorizontal: 7, paddingVertical: 2.5,
+  },
+  tokenDot: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderColor: STORYBOOK_INK, flexShrink: 0 },
+  tokenSwatchText: { fontSize: 9.5, fontWeight: '800', fontFamily: MONO_FONT, color: STORYBOOK_INK },
+  coherenceStageMobile: {
+    width: '100%', height: 92, borderRadius: 10, borderWidth: 1.5, borderColor: STORYBOOK_INK,
+    overflow: 'hidden', position: 'relative', justifyContent: 'flex-end',
+  },
+  coherenceFloorMobile: {
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around',
+    paddingHorizontal: 14, paddingBottom: 12, zIndex: 2,
+  },
+  coherenceStageCloseup: {
+    width: '100%', height: 188, borderRadius: 12, borderWidth: 2, borderColor: STORYBOOK_INK,
+    overflow: 'hidden', position: 'relative', justifyContent: 'flex-end',
+  },
+  coherenceFloorCloseup: {
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around',
+    paddingHorizontal: 10, paddingBottom: 15, zIndex: 2,
+  },
+  stageScalePill: {
+    position: 'absolute', top: 6, left: 6, zIndex: 12,
+    backgroundColor: 'rgba(253, 251, 247, 0.90)', borderRadius: 999, borderWidth: 1, borderColor: STORYBOOK_INK,
+    paddingHorizontal: 8, paddingVertical: 2,
+  },
+  stageScaleText: { fontSize: 9, fontWeight: '900', fontFamily: MONO_FONT, color: STORYBOOK_INK },
+  coherenceCardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  vetoList: { gap: 6 },
+  vetoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  vetoBadge: {
+    backgroundColor: STORYBOOK_INK, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
+    minWidth: 28, alignItems: 'center', flexShrink: 0,
+  },
+  vetoBadgeText: { fontSize: 9.5, fontWeight: '900', fontFamily: MONO_FONT, color: DIE_CUT_CARDSTOCK },
+  vetoText: { flex: 1, flexShrink: 1, fontSize: 11.5, lineHeight: 16, fontWeight: '700', color: STORYBOOK_INK },
 });
