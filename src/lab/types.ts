@@ -1,5 +1,5 @@
 /**
- * Contraption Lab (Isolated Brotato × Balatro Prototype v3) — Core Types.
+ * Contraption Lab (Isolated Brotato × Balatro Prototype v4) — Core Types.
  *
  * Strictly self-contained under `src/lab/` so it never alters Adventure Mode
  * or Starfall Summit combat rules, balance telemetry, or save files.
@@ -8,7 +8,19 @@ import type { AttributeName, BoardConnection, Card, CharacterName, Color } from 
 import type { IconName } from '@/components/Icon';
 import type { AmbienceBiome } from '@/audio';
 
-/** 16 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
+/** Authentic Brotato 4-tier item & weapon rarity (Common -> Uncommon -> Rare -> Legendary). */
+export type LabRarity = 1 | 2 | 3 | 4;
+
+export interface LabRarityMeta {
+  tier: LabRarity;
+  label: string;
+  short: string;
+  color: string;
+  bg: string;
+  border: string;
+}
+
+/** 17 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
 export type LabAttrId =
   | 'slot_power'
   | 'links'
@@ -25,7 +37,8 @@ export type LabAttrId =
   | 'bolts'
   | 'rainbow'
   | 'prism'
-  | 'streak';
+  | 'streak'
+  | 'luck';
 
 export interface LabAttrMeta {
   id: LabAttrId;
@@ -56,7 +69,12 @@ export interface LabWeaponDef {
   name: string;
   icon: IconName;
   accent: string;
+  rarity: LabRarity;
   price: number;
+  /** True for board-manipulation weapons (Paint Roller, Falling Tiles, Neat Freak, Clarity Lens, etc.). */
+  isBoardShaper?: boolean;
+  /** Optional crisp red trade-off pill shown on the Shop card. */
+  tradeoffLabel?: string;
   /** Which core attributes this weapon directly produces or manipulates on the board. */
   produces: readonly LabAttrId[];
   /** Crisp 1-sentence Mom-readable base rule. */
@@ -72,6 +90,7 @@ export interface LabRelicDef {
   name: string;
   icon: IconName;
   accent: string;
+  rarity: LabRarity;
   price: number;
   /** Attribute(s) that feed this converter (`from -> to`). */
   from: readonly LabAttrId[];
@@ -79,7 +98,11 @@ export interface LabRelicDef {
   to: readonly LabAttrId[];
   /** Optional Brotato +/- tradeoff badge. */
   isTradeoff?: boolean;
-  /** Crisp 1-sentence plain-English rule (<= 115 chars). */
+  /** Explicit crisp crimson downside shown on the Shop card (e.g. "−20% Fire %"). */
+  tradeoffLabel?: string;
+  /** Optional cap on copies per run (e.g., 1 for Unique Legendaries, 2 for Rare Engines). */
+  maxStacks?: number;
+  /** Crisp 1-sentence plain-English rule (<= 125 chars). */
   summary: string;
   /** Short badge printed on the Relic card (e.g. "Links → Coins"). */
   bridgeLabel: string;
@@ -95,6 +118,12 @@ export interface LabEnemyDef {
   hp: number;
   timerSec: number;
   coinReward: number;
+  /** Adventure-style dynamic active traits at floor start (e.g. 2D Shape+Color -> shifting 2D -> 3D -> 4D Shading!). */
+  startTraits: readonly AttributeName[];
+  /** Optional mid-fight HP threshold (0..1) where traits shift or escalate! */
+  shiftAtHpPct?: number;
+  shiftTraits?: readonly AttributeName[];
+  shiftBanner?: string;
   enemy: { name: string; icon: IconName; tier: number; alienSlug: string };
   taunt: string;
 }
@@ -122,6 +151,7 @@ export interface LabPresetDef {
   evolvedWeapons?: readonly string[];
   startingCoins: number;
   startingLinks: number;
+  startingLuck?: number;
   startingSlotPower?: readonly { slot: number; power: number }[];
 }
 
@@ -133,6 +163,8 @@ export interface LabRunAttributes {
   bonusHoloPct: number;
   bonusLaserPct: number;
   bonusRicochetPct: number;
+  /** Brotato Luck stat: lifts Shop Rarity odds (T2/T3/T4), spawns Gold Cards, and fuels Lucky Crits! */
+  luck: number;
   startingLinks: number;
   startingShields: number;
   boardSizeDelta: number;
@@ -172,6 +204,8 @@ export interface LabRunState {
   freeEvoTokens: number;
   /** Active shop offers when `phase === 'shop'`. */
   shop: LabShopState | null;
+  /** Brotato Locked shop offers carried cleanly into the next floor's Shop at frozen prices! */
+  lockedShopOffers: LabShopOffer[];
   /** Last floor victory summary shown at the top of the Shop screen. */
   lastVictory: LabFloorSummary | null;
   /** Run-wide telemetry for the victory/defeat recap & PostHog. */
@@ -197,14 +231,21 @@ export interface LabShopOffer {
   id: string;
   kind: LabShopOfferKind;
   itemId: string;
+  rarity: LabRarity;
   price: number;
   sold: boolean;
+  /** Brotato Lock: freezes this offer & price across rerolls and into the next floor's Shop! */
+  locked?: boolean;
+  /** Explicit trade-off warning pill if this item carries a downside. */
+  tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current contraption! */
   synergyCallout?: string;
 }
 
 export interface LabShopState {
   offers: LabShopOffer[];
+  /** Live Brotato shop rarity odds `[T1%, T2%, T3%, T4%]` driven by floor + Luck. */
+  rarityOdds: readonly [number, number, number, number];
   rerollCost: number;
   rerolls: number;
   freeRerollsLeft: number;
@@ -246,6 +287,7 @@ export type ChainStepKind =
   | 'rainbow'
   | 'prism'
   | 'streak'
+  | 'luck'
   | 'board';
 
 /** Visual card effect played directly on affected board cards via TrioEvo's real VFX! */
@@ -276,6 +318,8 @@ export interface ChainStep {
   badge: string;
   damageDelta: number;
   coinsDelta: number;
+  /** True when boosted by a Lucky Crit! */
+  isCrit?: boolean;
   /** Board slot indices to play card VFX on this exact beat. */
   affectedSlots: number[];
   /** Real papercraft VFX primitive rendered on `affectedSlots` (Explosion, Beam, Flames, Sparkles...). */
@@ -300,6 +344,7 @@ export interface ChainStep {
     | 'clarity'
     | 'shield'
     | 'rainbow'
+    | 'luck'
     | 'drum';
 }
 
@@ -316,9 +361,13 @@ export interface LabFightState {
   slotPower: number[];
   /** Snapshot of `slotPower` at floor open so we know how much NEW Slot Power was forged this battle. */
   openingSlotPower: number[];
-  /** Active traits (`shape`, `color`, `number`, plus `shading` when Prism Veil is equipped!). */
+  /** Active traits (`shape`, `color`, `number`, `shading` — shifts dynamically across floors & mid-fight!). */
   activeAttributes: AttributeName[];
   baseAttributes: AttributeName[];
+  /** True once this floor's mid-fight Trait Shift has triggered. */
+  traitShifted: boolean;
+  /** Transient banner caption when a mid-fight Trait Shift fires. */
+  traitShiftBanner: string | null;
   simplifiedTrait: AttributeName | null;
   clarityMatchesLeft: number;
   /** Live Overshields in this battle (blocks mistakes + feeds Shield converters!). */
@@ -345,6 +394,7 @@ export interface LabFightState {
   ricochetsThisFight: number;
   echoesThisFight: number;
   linksSnappedThisFight: number;
+  luckyCritsThisFight: number;
   /** Running carry counters for multi-card converters. */
   blastedCardsCarry: number;
   burnedCardsCarry: number;

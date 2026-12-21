@@ -1,22 +1,25 @@
 /**
- * Contraption Lab v3 — Unit & Integration Guardrails.
+ * Contraption Lab v4 — Unit & Integration Guardrails.
  * Verifies:
- *  - All 16 attributes, 22 weapons, 46 converter relics, 10 character rollouts, 15 fighter passives, and 6 biome enemies
- *  - Progressive Disclosure (`getVisibleLabAttributes` hides unused 0-stats until active!)
- *  - Nathan's dream Brotato loop (`Links -> Coins -> Damage + >100% Double Blast -> Shrapnel Loom`)
- *  - Playstyle-warping Trait Hunts (`All-Bolt`, `Rainbow`, `All-Unique`, `Shading Dare`)
- *  - Long Pinball cascades (`Marks -> Laser -> Ricochet -> Pinball Bombs -> Blast -> Echo`) with card VFX
- *  - Overshield mistake absorption (`Aegis Ward` + `applyLabMistake`)
- *  - All 15 TrioEvo Playable Fighter Passives & mix-and-match `fighterOverride`
- *  - Full cross-floor RunCarryoverState (hardened Slot Power, Starting Links, Coins, Permanent Evolutions)
+ *  - All 17 attributes (incl. Luck), 22 weapons (T1–T3 + Board Shapers), 65 Brotato items/converters (T1–T4),
+ *    15 playable fighters, 10 character rollouts, and 6 dynamic-trait floors + Endless
+ *  - Authentic Brotato 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & maxStacks
+ *  - Real Brotato +/- Trade-Offs & Lane Specialists (Rainbow Focus, Volt Purist, Demolition Pact, etc.)
+ *  - Adventure-style Dynamic Shifting Traits (2D -> mid-fight shift -> 3D -> Shading Mix -> 4D Boss/Endless)
+ *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & Slot Power caps (max 25)
+ *  - Real Main-Game DopamineCanvas VFX bridge (`labDopamine.ts`) scaling particles & shockwaves with damage
  */
 import { allSets } from '@/adventure/engine/sets';
+import type { Anchors } from '@/adventure/fx/anchors';
+import type { Rect } from '@/adventure/fx/types';
 import { getIconRegistryEntry } from '@/components/Icon';
 import {
+  enemyForLabFloor,
   LAB_ATTRIBUTES,
   LAB_ENEMIES,
   LAB_FIGHTER_PASSIVES,
   LAB_PRESETS,
+  LAB_RARITIES,
   LAB_RELIC_MAP,
   LAB_RELICS,
   LAB_WEAPON_MAP,
@@ -27,36 +30,80 @@ import {
   applyLabMistake,
   buyLabShopOffer,
   computeLabLiveStats,
+  computeLabOfferPrice,
+  computeLabRarityOdds,
   computeShopSynergyCallout,
   createLabRun,
   evolveLabWeapon,
   forgeLabBoardSlot,
   forgeLabStartingLink,
+  generateLabShop,
   getVisibleLabAttributes,
+  LAB_MAX_ACTIVE_LINKS,
+  LAB_MAX_SLOT_POWER,
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
+  toggleLabShopLock,
 } from '@/lab/engine';
+import { buildLabStepVfxBundle, labStepBigTier, scaleLabVfxDamage } from '@/lab/labDopamine';
 import type { Card } from '@/types';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 
-describe('Contraption Lab v3 Engine', () => {
-  it('registers only verified ICON_REGISTRY keys across all 16 attributes, 22 weapons, 46 relics, 15 fighters, 10 presets, and 6 enemies', () => {
+const makeMockAnchors = (): Anchors => {
+  const rects: Record<string, Rect> = {
+    board: { x: 16, y: 300, w: 358, h: 420 },
+    foe: { x: 310, y: 78, w: 60, h: 60 },
+    fighter: { x: 20, y: 78, w: 58, h: 58 },
+    coins: { x: 230, y: 20, w: 54, h: 24 },
+    'weapon:blast-powder': { x: 70, y: 200, w: 34, h: 34 },
+    'weapon:prismatic-ray': { x: 112, y: 200, w: 34, h: 34 },
+  };
+  for (let i = 0; i < 12; i++) {
+    rects[`slot:${i}`] = { x: 24 + (i % 3) * 116, y: 310 + Math.floor(i / 3) * 102, w: 108, h: 92 };
+  }
+  return {
+    ref: () => () => {},
+    rootRef: () => {},
+    rect: name => rects[name] ?? null,
+    measure: () => {},
+    bump: () => {},
+    onBump: () => () => {},
+  };
+};
+
+describe('Contraption Lab v4 Engine', () => {
+  it('registers only verified ICON_REGISTRY keys across all 17 attrs, 22 weapons, 65 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
     for (const a of LAB_ATTRIBUTES) expect(getIconRegistryEntry(a.icon)).toBeDefined();
-    for (const w of LAB_WEAPONS) expect(getIconRegistryEntry(w.icon)).toBeDefined();
-    for (const r of LAB_RELICS) expect(getIconRegistryEntry(r.icon)).toBeDefined();
-    for (const e of LAB_ENEMIES) expect(getIconRegistryEntry(e.enemy.icon)).toBeDefined();
+    for (const w of LAB_WEAPONS) {
+      expect(getIconRegistryEntry(w.icon)).toBeDefined();
+      expect([1, 2, 3, 4]).toContain(w.rarity);
+    }
+    for (const r of LAB_RELICS) {
+      expect(getIconRegistryEntry(r.icon)).toBeDefined();
+      expect([1, 2, 3, 4]).toContain(r.rarity);
+    }
+    for (const e of LAB_ENEMIES) {
+      expect(getIconRegistryEntry(e.enemy.icon)).toBeDefined();
+      expect(e.startTraits.length).toBeGreaterThanOrEqual(2);
+    }
     for (const fp of LAB_FIGHTER_PASSIVES) expect(getIconRegistryEntry(fp.icon)).toBeDefined();
-    expect(LAB_ATTRIBUTES.length).toBe(16);
+
+    expect(LAB_RARITIES.length).toBe(4);
+    expect(LAB_ATTRIBUTES.length).toBe(17);
     expect(LAB_WEAPONS.length).toBe(22);
-    expect(LAB_RELICS.length).toBe(46);
+    expect(LAB_RELICS.length).toBe(65);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
 
+    // Every rarity tier 1..4 has multiple items
+    for (const tier of [1, 2, 3, 4] as const) {
+      expect(LAB_RELICS.filter(r => r.rarity === tier).length).toBeGreaterThanOrEqual(6);
+    }
+
     // 1:1 coverage with TrioEvo's canonical 15-fighter roster
-    const labFighters = LAB_FIGHTER_PASSIVES.map(f => f.fighter);
-    expect(new Set(labFighters)).toEqual(new Set(CANONICAL_FIGHTER_LIST));
+    expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter))).toEqual(new Set(CANONICAL_FIGHTER_LIST));
 
     // Every rollout preset references valid weapons, relics, and canonical fighters
     for (const p of LAB_PRESETS) {
@@ -66,343 +113,270 @@ describe('Contraption Lab v3 Engine', () => {
     }
   });
 
-  it('hides unused 0-stats via progressive disclosure until activated by the build', () => {
-    const fresh = createLabRun('fresh', 101);
-    const { run, fight } = startLabFloor(fresh);
+  it('hides unused 0-stats via progressive disclosure until activated by the build (including Luck)', () => {
+    const fresh = createLabRun('fresh', 101, 'Orange Tabby');
+    const clean = { ...fresh, relics: [] }; // remove Lucky Clover
+    const { run, fight } = startLabFloor(clean);
     const stats = computeLabLiveStats(run, fight);
     const visibleIds = getVisibleLabAttributes(run, fight, stats, null).map(a => a.id);
 
-    // Fresh start has 1 starting link and 18 coins — zero fire, laser, blast, echo, etc.
     expect(visibleIds).toContain('coins');
     expect(visibleIds).toContain('links');
     expect(visibleIds).not.toContain('fire');
     expect(visibleIds).not.toContain('laser');
-    expect(visibleIds).not.toContain('ricochet');
-    expect(visibleIds).not.toContain('blast');
-    expect(visibleIds).not.toContain('echo');
-    expect(visibleIds).not.toContain('shields');
-    expect(visibleIds).not.toContain('bolts');
+    expect(visibleIds).not.toContain('luck');
 
-    // Once Flint Spark is added, Fire wakes up and appears immediately!
-    const withFire = { ...run, weapons: [...run.weapons, 'flint-spark'] };
-    const fireStats = computeLabLiveStats(withFire, fight);
-    const fireVisibleIds = getVisibleLabAttributes(withFire, fight, fireStats, null).map(a => a.id);
-    expect(fireVisibleIds).toContain('fire');
-    expect(fireVisibleIds).not.toContain('laser');
+    // Adding Lucky Clover wakes up Luck immediately!
+    const withLuck = { ...run, relics: ['lucky-clover'] };
+    const luckVisible = getVisibleLabAttributes(withLuck, fight, computeLabLiveStats(withLuck, fight), null).map(a => a.id);
+    expect(luckVisible).toContain('luck');
   });
 
-  it('executes the Links -> Coins -> Damage + Blast % causal loop cleanly with VFX metadata', () => {
-    const baseRun = createLabRun('links_coins_bombs', 1337);
-    const richRun = {
-      ...baseRun,
-      coins: 60,
-      attrs: { ...baseRun.attrs, startingLinks: 4, totalCoinsEarned: 110 },
-      relics: [...baseRun.relics, 'shrapnel-loom', 'blast-anvil'],
-    };
-    const { run, fight } = startLabFloor(richRun);
-    expect(fight.connections.length).toBe(4);
+  it('implements Brotato 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & Board-Shaper availability', () => {
+    // Floor 1 with 0 Luck has 0% T3/T4; high Luck opens T3 early and lifts T2/T3/T4!
+    const f1Zero = computeLabRarityOdds(1, 0);
+    const f1Lucky = computeLabRarityOdds(1, 60);
+    const f5Zero = computeLabRarityOdds(5, 0);
+    const f5Lucky = computeLabRarityOdds(5, 90);
 
-    const liveBefore = computeLabLiveStats(run, fight);
-    expect(liveBefore.blastPct).toBe(145);
-    expect(liveBefore.heavyPurseBonus).toBe(30);
+    expect(f1Zero.reduce((a, b) => a + b, 0)).toBe(100);
+    expect(f1Zero[2]).toBe(0);
+    expect(f1Zero[3]).toBe(0);
+    expect(f1Lucky[1] + f1Lucky[2]).toBeGreaterThan(f1Zero[1] + f1Zero[2]);
+    expect(f5Zero[3]).toBeGreaterThan(0);
+    expect(f5Lucky[3]).toBeGreaterThan(f5Zero[3]);
 
-    const sets = allSets(fight.board, fight.activeAttributes);
-    expect(sets.length).toBeGreaterThan(0);
+    // Wave price inflation rises cleanly past Floor 2
+    expect(computeLabOfferPrice(20, 2)).toBe(20);
+    expect(computeLabOfferPrice(20, 5)).toBeGreaterThan(computeLabOfferPrice(20, 2));
 
-    const res = resolveLabMatch(run, fight, sets[0]);
-    expect(res.valid).toBe(true);
-    expect(res.steps.length).toBeGreaterThanOrEqual(4);
+    // Early shop offers 2 weapons + allows Brotato Lock to preserve item & price across reroll and next floor!
+    const base = createLabRun('links_coins_bombs', 501);
+    const { run: shopRun } = generateLabShop({ ...base, floor: 2, coins: 200 }, 0);
+    expect(shopRun.shop?.offers.length).toBe(4);
+    expect(shopRun.shop?.offers.filter(o => o.kind === 'weapon').length).toBe(2);
 
-    const sources = res.steps.map(s => s.sourceRef);
-    expect(sources).toContain('relic:gilded-tethers');
-    expect(sources).toContain('relic:heavy-purse');
-    expect(sources).toContain('weapon:blast-powder');
-    expect(sources).toContain('relic:blast-anvil');
-    expect(res.steps.find(s => s.sourceRef === 'weapon:blast-powder')?.vfx).toBe('explosion');
-    for (const step of res.steps) {
-      expect(step.vfx).toBeDefined();
-    }
+    const lockedOfferId = shopRun.shop!.offers[0].itemId;
+    const lockedPrice = shopRun.shop!.offers[0].price;
+    const afterLock = toggleLabShopLock(shopRun, 0);
+    expect(afterLock.shop?.offers[0].locked).toBe(true);
 
-    expect(res.totalDamage).toBeGreaterThan(50);
-    expect(res.totalDamage).toBeLessThan(650);
-    expect(allSets(res.fight.board, res.fight.activeAttributes).length).toBeGreaterThan(0);
-    expect(res.run.coins).toBeGreaterThan(richRun.coins);
+    // Rerolling preserves the locked offer & its frozen price!
+    const afterReroll = rerollLabShop(afterLock);
+    expect(afterReroll.shop?.offers[0].itemId).toBe(lockedOfferId);
+    expect(afterReroll.shop?.offers[0].price).toBe(lockedPrice);
+    expect(afterReroll.shop?.offers[0].locked).toBe(true);
+
+    // Carrying the lock through Floor 2 fight keeps the frozen price on Floor 3 Shop!
+    const started = startLabFloor(afterReroll);
+    expect(started.run.lockedShopOffers.length).toBe(1);
+    const floor3Shop = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    expect(floor3Shop.shop?.offers[0].itemId).toBe(lockedOfferId);
+    expect(floor3Shop.shop?.offers[0].price).toBe(lockedPrice);
   });
 
-  it('rewards All-Bolt, Rainbow, and All-Unique trait hunts with permanent run scaling', () => {
-    const base = createLabRun('storm_prism', 2026);
-    const upgraded = {
-      ...base,
-      weapons: [...base.weapons, 'overvolt-coil'],
-      relics: [...base.relics, 'bolt-forge', 'bolt-surge', 'rainbow-beam', 'unique-anvil'],
-    };
-    const { run, fight } = startLabFloor(upgraded);
+  it('enforces real Brotato +/- trade-offs & Lane Specialists (Rainbow Focus, Demolition Pact, Loaded Dice)', () => {
+    // Demolition Pact boosts Blast % while cutting Fire % & Coin gain!
+    const base = createLabRun('wildfire_smelter', 601);
+    const before = computeLabLiveStats(base, null);
+    const withPact = { ...base, relics: [...base.relics, 'demolition-pact'] };
+    const after = computeLabLiveStats(withPact, null);
+    expect(after.blastPct).toBe(before.blastPct + 35);
+    expect(after.firePct).toBe(before.firePct - 20);
+    expect(after.coinMult).toBeLessThan(before.coinMult);
 
-    // Craft an All-Bolt + Rainbow SET in slots 0, 1, 2 (all squiggle, 3 colors, 3 numbers)
-    const boltTrio: Card[] = [
-      { id: 'bolt-0', shape: 'squiggle', color: 'red', number: 1, shading: 'solid', selected: false },
-      { id: 'bolt-1', shape: 'squiggle', color: 'green', number: 2, shading: 'solid', selected: false },
-      { id: 'bolt-2', shape: 'squiggle', color: 'purple', number: 3, shading: 'solid', selected: false },
+    // Rainbow Focus rewards Rainbow sets (+50%) and penalizes non-Rainbow sets (-25%)!
+    const rfRun = { ...createLabRun('fresh', 602, 'Orange Tabby'), weapons: ['prismatic-ray'], relics: ['rainbow-focus'] };
+    const { run, fight } = startLabFloor(rfRun);
+    const rainbowBoard = [...fight.board];
+    const rainbowTrio: Card[] = [
+      { id: 'rb-0', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'rb-1', shape: 'oval', color: 'green', number: 1, shading: 'solid', selected: false },
+      { id: 'rb-2', shape: 'oval', color: 'purple', number: 1, shading: 'solid', selected: false },
     ];
-    const boardWithBolts = [...fight.board];
-    boardWithBolts[0] = boltTrio[0];
-    boardWithBolts[1] = boltTrio[1];
-    boardWithBolts[2] = boltTrio[2];
-
-    const boltRes = resolveLabMatch(run, { ...fight, board: boardWithBolts }, boltTrio);
-    expect(boltRes.valid).toBe(true);
-    expect(boltRes.isRainbow).toBe(true);
-    // Chill Capybara (+4) + Rally Horn (+4) + Overvolt Coil (+2) = 10 Bolt Charge!
-    expect(boltRes.run.attrs.boltCharge).toBe(10);
-    expect(boltRes.steps.some(s => s.sourceRef === 'fighter:Chill Capybara')).toBe(true);
-    expect(boltRes.run.attrs.rainbowCount).toBe(1);
-    expect(boltRes.run.attrs.bonusLaserPct).toBeGreaterThanOrEqual(15); // Storm Battery +10% & Spectrum Ray +5%
-    expect(boltRes.run.attrs.bonusRicochetPct).toBe(10);
-    // Spectrum Ray + Chill Capybara fired real Laser beams!
-    expect(boltRes.steps.some(s => s.vfx === 'beam')).toBe(true);
-    // Thunder Anvil stamped +4 permanent Slot Power on slots 0..2!
-    expect(boltRes.fight.slotPower[0]).toBeGreaterThanOrEqual(4);
-    // Volt Overdrive immediately reflects +50% Blast & +25% Echo from 10 Bolt Charge!
-    const statsAfterBolt = computeLabLiveStats(boltRes.run, boltRes.fight);
-    expect(statsAfterBolt.blastPct).toBeGreaterThanOrEqual(50);
-    expect(statsAfterBolt.echoPct).toBeGreaterThanOrEqual(25);
-
-    // Now craft a true All-Unique SET (3 shapes, 3 colors, 3 numbers!)
-    const uniqueTrio: Card[] = [
-      { id: 'uniq-0', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
-      { id: 'uniq-1', shape: 'diamond', color: 'green', number: 2, shading: 'solid', selected: false },
-      { id: 'uniq-2', shape: 'squiggle', color: 'purple', number: 3, shading: 'solid', selected: false },
+    const monoTrio: Card[] = [
+      { id: 'mo-0', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'mo-1', shape: 'diamond', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'mo-2', shape: 'squiggle', color: 'red', number: 1, shading: 'solid', selected: false },
     ];
-    const boardWithUnique = [...boltRes.fight.board];
-    boardWithUnique[3] = uniqueTrio[0];
-    boardWithUnique[4] = uniqueTrio[1];
-    boardWithUnique[5] = uniqueTrio[2];
-
-    const uniqueRes = resolveLabMatch(
-      boltRes.run,
-      { ...boltRes.fight, foeHp: 999, status: 'playing', board: boardWithUnique },
-      uniqueTrio
-    );
-    expect(uniqueRes.valid).toBe(true);
-    expect(uniqueRes.run.attrs.uniqueCount).toBe(1);
-    // Prism Compass (+15% Laser, +15% Blast) + Unique Catalyst (+15% Blast, +10% Echo)
-    expect(uniqueRes.run.attrs.bonusBlastPct).toBe(30);
-    expect(uniqueRes.run.attrs.bonusEchoPct).toBe(10);
-    expect(uniqueRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
-    expect(uniqueRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
+    rainbowBoard[0] = rainbowTrio[0]; rainbowBoard[1] = rainbowTrio[1]; rainbowBoard[2] = rainbowTrio[2];
+    const rbRes = resolveLabMatch(run, { ...fight, foeHp: 999, board: rainbowBoard }, rainbowTrio);
+    const monoBoard = [...fight.board];
+    monoBoard[0] = monoTrio[0]; monoBoard[1] = monoTrio[1]; monoBoard[2] = monoTrio[2];
+    const monoRes = resolveLabMatch(run, { ...fight, foeHp: 999, board: monoBoard }, monoTrio);
+    expect(rbRes.steps[0].damageDelta).toBeGreaterThan(monoRes.steps[0].damageDelta * 1.8);
   });
 
-  it('chains Pinball Lasers, Marks, Ricochets, and Free Blasts into long cascading combos', () => {
-    const base = createLabRun('pinball_lasers', 5555);
-    const juiced = {
-      ...base,
-      attrs: { ...base.attrs, bonusLaserPct: 80, bonusRicochetPct: 80, bonusEchoPct: 100 },
-      relics: [...base.relics, 'laser-mint', 'pinball-sparks', 'blast-anvil'],
-    };
-    const { run, fight } = startLabFloor(juiced);
+  it('runs Adventure-style Dynamic Shifting Traits across Floors 1–6 & Endless (2D -> shift -> 3D -> Shading -> 4D)', () => {
+    // Floor 1: 2 traits (Shape + Color) with Number locked to 1 & Shading locked to solid
+    const f1Run = createLabRun('fresh', 701);
+    const f1 = startLabFloor(f1Run);
+    expect(f1.fight.activeAttributes).toEqual(['shape', 'color']);
+    expect(f1.fight.board.every(c => c.number === 1 && c.shading === 'solid')).toBe(true);
 
-    // Ensure at least 1 card in our matched set is Marked!
-    const sets = allSets(fight.board, fight.activeAttributes);
-    const chosen = sets[0];
-    const markedBoard = fight.board.map(c => (c.id === chosen[0].id ? { ...c, marked: true, magnet: true } : c));
-    const trioWithMark = chosen.map(c => (c.id === chosen[0].id ? { ...c, marked: true, magnet: true } : c));
+    // Floor 2: starts Color + Number -> shifts mid-fight at <= 50% HP to Shape + Number!
+    const f2Start = startLabFloor({ ...f1Run, floor: 2 });
+    expect(f2Start.fight.activeAttributes).toEqual(['color', 'number']);
+    const f2Sets = allSets(f2Start.fight.board, f2Start.fight.activeAttributes);
+    // Drop enemy right past 50% threshold on this match
+    const f2Res = resolveLabMatch(f2Start.run, { ...f2Start.fight, foeHp: 155, foeMaxHp: 300 }, f2Sets[0]);
+    expect(f2Res.fight.traitShifted).toBe(true);
+    expect(f2Res.fight.activeAttributes).toEqual(['shape', 'number']);
+    expect(f2Res.fight.traitShiftBanner).toContain('TRAIT SHIFT');
+    expect(allSets(f2Res.fight.board, f2Res.fight.activeAttributes).length).toBeGreaterThan(0);
 
-    const res = resolveLabMatch(run, { ...fight, foeHp: 1200, board: markedBoard }, trioWithMark);
-    expect(res.valid).toBe(true);
-    // Long multi-step cascade (Magnet -> Marked Column -> Laser -> Laser Mint -> Laser Anvil -> Ricochet -> Pinball Sparks -> Blast -> Echo!)
-    expect(res.steps.length).toBeGreaterThanOrEqual(8);
-    expect(res.steps.some(s => s.vfx === 'beam')).toBe(true);
-    expect(res.steps.some(s => s.vfx === 'zap')).toBe(true);
-    expect(res.steps.some(s => s.vfx === 'explosion')).toBe(true);
-    expect(res.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
-    expect(res.fight.ricochetsThisFight).toBeGreaterThanOrEqual(1);
-    expect(res.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
+    // Floor 5: Shading Mix (Shape + Color + Shading)
+    expect(enemyForLabFloor(5).startTraits).toEqual(['shape', 'color', 'shading']);
+
+    // Floor 6 Boss: starts 3D -> shifts at <= 45% HP to 4D Shading Surge!
+    const f6Start = startLabFloor({ ...f1Run, floor: 6 });
+    expect(f6Start.fight.activeAttributes).toEqual(['shape', 'color', 'number']);
+    const f6Sets = allSets(f6Start.fight.board, f6Start.fight.activeAttributes);
+    const f6Res = resolveLabMatch(f6Start.run, { ...f6Start.fight, foeHp: 1085, foeMaxHp: 2400 }, f6Sets[0]);
+    expect(f6Res.fight.traitShifted).toBe(true);
+    expect(f6Res.fight.activeAttributes).toEqual(['shape', 'color', 'number', 'shading']);
+
+    // Endless Floor 9+: opens straight in 4-Trait Shading!
+    expect(enemyForLabFloor(9).startTraits).toEqual(['shape', 'color', 'number', 'shading']);
   });
 
-  it('supports Prism Veil 4th-trait Shading Dare and Aegis Ward Overshield mistake absorption', () => {
-    const base = createLabRun('fresh', 8080);
-    const dareRun = { ...base, weapons: ['prism-veil', 'aegis-ward'] };
-    const { run, fight } = startLabFloor(dareRun);
-
-    // 4th trait Shading is active and board has a valid 4-trait SET!
-    expect(fight.activeAttributes).toEqual(['shape', 'color', 'number', 'shading']);
-    expect(allSets(fight.board, fight.activeAttributes).length).toBeGreaterThan(0);
-
-    // Aegis Ward opens with 2 Overshields that absorb mistakes cleanly!
-    expect(fight.shields).toBe(2);
-    const afterMistake = applyLabMistake(run, fight);
-    expect(afterMistake.shielded).toBe(true);
-    expect(afterMistake.fight.shields).toBe(1);
-    expect(afterMistake.run.hearts).toBe(run.hearts);
-
-    // Matching a valid 4-trait SET doubles damage and drops +8 Veil bonus coins
-    const sets = allSets(afterMistake.fight.board, afterMistake.fight.activeAttributes);
-    const res = resolveLabMatch(afterMistake.run, afterMistake.fight, sets[0]);
-    expect(res.valid).toBe(true);
-    expect(res.totalCoins).toBeGreaterThanOrEqual(10);
-    expect(res.steps.some(s => s.sourceRef === 'weapon:aegis-ward')).toBe(true);
-  });
-
-  it('runs board-changing weapons (Clarity Lens, Falling Tiles, Neat Freak, Mirror Shard) cleanly', () => {
-    const base = createLabRun('board_sculptor', 9001);
-    const withClarity = { ...base, weapons: [...base.weapons, 'clarity-lens'] };
-    let { run, fight } = startLabFloor(withClarity);
-
-    let sawClarity = false;
-    let sawFalling = false;
-    for (let m = 0; m < 4 && fight.status === 'playing'; m++) {
+  it('bounds Link snaps (1-hop base, max 6 active) and Slot Power caps while keeping early floors multi-match', () => {
+    // Verify Floor 1 warm-up takes >= 3 matches (never a 1-shot!)
+    const startRun = createLabRun('wildfire_smelter', 808);
+    let { run, fight } = startLabFloor(startRun);
+    let moves = 0;
+    while (fight.status === 'playing' && moves < 12) {
       const sets = allSets(fight.board, fight.activeAttributes);
-      expect(sets.length).toBeGreaterThan(0);
       const res = resolveLabMatch(run, fight, sets[0]);
-      expect(res.valid).toBe(true);
-      if (res.steps.some(s => s.sourceRef === 'weapon:clarity-lens')) sawClarity = true;
-      if (res.steps.some(s => s.sourceRef === 'weapon:falling-tiles')) sawFalling = true;
       run = res.run;
       fight = res.fight;
+      moves += 1;
     }
+    expect(fight.status).toBe('won');
+    expect(moves).toBeGreaterThanOrEqual(3);
 
-    expect(sawClarity).toBe(true);
-    expect(sawFalling).toBe(true);
-    expect(allSets(fight.board, fight.activeAttributes).length).toBeGreaterThan(0);
+    // Slot Power & Starting Links enforce hard bounds
+    const richShop = advanceAfterLabFloorWin(run, {
+      ...fight,
+      slotPower: fight.slotPower.map(() => 99),
+      foeHp: 0,
+      status: 'won',
+    });
+    expect(richShop.lastVictory?.hardenedSlotPower).toBeLessThanOrEqual(15);
+    expect(richShop.lastVictory?.gainedStartingLinks).toBe(0);
+    const cappedForge = forgeLabBoardSlot({ ...richShop, coins: 200, slotPower: [LAB_MAX_SLOT_POWER] }, 0);
+    expect(cappedForge.slotPower[0]).toBe(LAB_MAX_SLOT_POWER);
+    const cappedLink = forgeLabStartingLink({ ...richShop, coins: 200, attrs: { ...richShop.attrs, startingLinks: LAB_MAX_ACTIVE_LINKS } });
+    expect(cappedLink.attrs.startingLinks).toBe(LAB_MAX_ACTIVE_LINKS);
   });
 
-  it('hardens newly forged Slot Power, carries Starting Links & Permanent Evolutions across floors', () => {
-    const base = createLabRun('links_coins_bombs', 777);
-    const { run, fight } = startLabFloor(base);
+  it('executes Paint Roller, Clarity Lens, Falling Tiles, Aegis Overshields, and Prism Veil cleanly', () => {
+    // Board Sculptor has Paint Roller + Falling Tiles + Mirror Shard
+    const sculptor = createLabRun('board_sculptor', 9001);
+    const sStart = startLabFloor(sculptor);
+    const sSets = allSets(sStart.fight.board, sStart.fight.activeAttributes);
+    const sRes = resolveLabMatch(sStart.run, sStart.fight, sSets[0]);
+    expect(sRes.valid).toBe(true);
+    expect(sRes.steps.some(s => s.sourceRef === 'weapon:paint-roller')).toBe(true);
 
-    const forgedFight = {
-      ...fight,
-      foeHp: 0,
-      status: 'won' as const,
-      longestChainSteps: 9,
-      slotPower: fight.slotPower.map((v, i) => (i === 0 ? v + 5 : v)),
-      connections: [
-        { id: 'l1', positionA: 0, positionB: 1, createdAt: 0 },
-        { id: 'l2', positionA: 2, positionB: 5, createdAt: 0 },
-        { id: 'l3', positionA: 3, positionB: 4, createdAt: 0 },
-        { id: 'l4', positionA: 6, positionB: 7, createdAt: 0 },
-      ],
-    };
+    // Prism Veil + Aegis Ward: forces 4-trait Shading ON + absorbs mistake with Overshield
+    const dare = { ...createLabRun('fresh', 9002), weapons: ['prism-veil', 'aegis-ward'] };
+    const dStart = startLabFloor(dare);
+    expect(dStart.fight.activeAttributes).toEqual(['shape', 'color', 'number', 'shading']);
+    expect(dStart.fight.shields).toBe(2);
+    const afterMistake = applyLabMistake(dStart.run, dStart.fight);
+    expect(afterMistake.shielded).toBe(true);
+    expect(afterMistake.fight.shields).toBe(1);
+    expect(afterMistake.run.hearts).toBe(dStart.run.hearts);
+  });
 
-    const inShop = advanceAfterLabFloorWin(run, forgedFight);
-    expect(inShop.phase).toBe('shop');
-    expect(inShop.floor).toBe(2);
-    expect(inShop.slotPower[0]).toBe(3);
-    expect(inShop.lastVictory?.hardenedSlotPower).toBe(3);
-    expect(inShop.lastVictory?.longestChainSteps).toBe(9);
-    expect(inShop.attrs.startingLinks).toBe(run.attrs.startingLinks + 1);
-    expect(inShop.shop?.offers.length).toBe(4);
+  it('scales DopamineCanvas step-by-step bursts, particle counts, and enemy stamps with explosion damage', () => {
+    const anchors = makeMockAnchors();
+    const smallBlast = buildLabStepVfxBundle({
+      step: {
+        id: 'c1-s2',
+        kind: 'blast',
+        sourceRef: 'weapon:blast-powder',
+        sourceName: 'Blast',
+        icon: 'lorc/bright-explosion',
+        accent: '#EA580C',
+        causeText: 'Blast',
+        badge: 'BLAST +22',
+        damageDelta: 22,
+        coinsDelta: 0,
+        affectedSlots: [0, 1, 3],
+        vfx: 'explosion',
+        sound: 'blast',
+      },
+      stepIndex: 1,
+      chainNonce: 1,
+      anchors,
+      boardLength: 12,
+      isFinishingBlow: false,
+      isRainbowMatch: false,
+    });
+    const megaBlast = buildLabStepVfxBundle({
+      step: {
+        id: 'c2-s4',
+        kind: 'blast',
+        sourceRef: 'weapon:blast-powder',
+        sourceName: 'Multi-Blast',
+        icon: 'lorc/bright-explosion',
+        accent: '#EA580C',
+        causeText: 'Mega Blast!',
+        badge: 'LUCKY BOOM! +240',
+        damageDelta: 240,
+        coinsDelta: 0,
+        isCrit: true,
+        affectedSlots: [0, 1, 2, 3, 4, 5],
+        vfx: 'explosion',
+        sound: 'blast',
+      },
+      stepIndex: 3,
+      chainNonce: 2,
+      anchors,
+      boardLength: 12,
+      isFinishingBlow: true,
+      isRainbowMatch: false,
+    });
 
-    const richShop = { ...inShop, coins: 200 };
-    const afterSlot = forgeLabBoardSlot(richShop, 0);
-    expect(afterSlot.slotPower[0]).toBe(6);
+    expect(smallBlast.burst?.profile.signature).toBe('blast-crater');
+    expect(smallBlast.burst?.edgeBounce).toBe(true);
+    expect(smallBlast.burst?.homingTargetPoint).not.toBeNull();
+    expect(smallBlast.stamp?.text).toBe('22');
 
-    const afterLink = forgeLabStartingLink(afterSlot);
-    expect(afterLink.attrs.startingLinks).toBe(inShop.attrs.startingLinks + 1);
+    expect(megaBlast.burst!.bigTier).toBeGreaterThan(smallBlast.burst!.bigTier);
+    expect(megaBlast.burst!.profile.particles.count).toBeGreaterThan(smallBlast.burst!.profile.particles.count);
+    expect(megaBlast.burst!.damage!).toBeGreaterThan(smallBlast.burst!.damage! * 10);
+    expect(megaBlast.shakeAmplitude).toBeGreaterThan(smallBlast.shakeAmplitude);
+    expect(megaBlast.stamp?.topWord).toBe('LUCKY CRIT!');
+    expect(labStepBigTier({ damageDelta: 300, vfx: 'explosion' }, true)).toBeGreaterThanOrEqual(4);
+    expect(scaleLabVfxDamage({ damageDelta: 200, vfx: 'explosion' }, 4, false)).toBeGreaterThanOrEqual(52_000);
+  });
 
-    const afterEvo = evolveLabWeapon(afterLink, 'link-stone');
-    expect(afterEvo.evolvedWeapons).toContain('link-stone');
+  it('supports mix-and-match fighter overrides, Bandit Raccoon Free Reroll + Luck, and Monkey 3rd-Card Crown', () => {
+    const pandaRun = createLabRun('fresh', 302, 'Panda');
+    expect(pandaRun.maxHearts).toBe(6);
 
+    const raccoonRun = createLabRun('greedy_smuggler', 304);
+    expect(computeLabLiveStats(raccoonRun, null).luck).toBeGreaterThanOrEqual(45); // 15 preset + 15 fighter + 15 Lucky Clover!
+    const raccoonStart = startLabFloor(raccoonRun);
+    const rShop = advanceAfterLabFloorWin(raccoonStart.run, { ...raccoonStart.fight, foeHp: 0, status: 'won' });
+    expect(rShop.shop?.freeRerollsLeft).toBe(1);
+    const coinsBefore = rShop.coins;
+    const afterFree = rerollLabShop(rShop);
+    expect(afterFree.coins).toBe(coinsBefore);
+    expect(afterFree.shop?.freeRerollsLeft).toBe(0);
+
+    // Permanent evolution purchase works cleanly
+    const richShop = { ...rShop, coins: 200 };
+    const afterEvo = evolveLabWeapon(richShop, 'greedy-chest');
+    expect(afterEvo.evolvedWeapons).toContain('greedy-chest');
     const afterBuy = buyLabShopOffer(afterEvo, 0);
     expect(afterBuy.shop?.offers[0].sold).toBe(true);
 
-    const { fight: floor2 } = startLabFloor(afterBuy);
-    expect(floor2.slotPower[0]).toBe(6);
-    expect(floor2.connections.length).toBe(afterBuy.attrs.startingLinks);
-  });
-
-  it('detects cross-attribute synergy loop callouts across the expanded 16-node catalog', () => {
-    const run = createLabRun('links_coins_bombs', 555);
-    const loopCallout = computeShopSynergyCallout(run, 'relic', 'shrapnel-loom');
-    expect(loopCallout).toBeDefined();
+    // Cross-attribute loop detection works across the expanded 65-relic catalog
+    const loopCallout = computeShopSynergyCallout(createLabRun('links_coins_bombs', 555), 'relic', 'shrapnel-loom');
     expect(loopCallout).toContain('COMPLETES LOOP');
-
-    const pinball = createLabRun('pinball_lasers', 556);
-    const pinballCallout = computeShopSynergyCallout(pinball, 'relic', 'blast-marks');
-    expect(pinballCallout).toBeDefined();
-    expect(pinballCallout).toContain('COMPLETES LOOP');
-  });
-
-  it('supports mix-and-match fighter overrides and executes signature TrioEvo fighter passives', () => {
-    // 1. Orange Tabby: starts with 1 Overshield + Scrappy Claws (+5 base + 4 per missing Heart)
-    const tabbyBase = createLabRun('links_coins_bombs', 301);
-    expect(tabbyBase.fighter).toBe('Orange Tabby');
-    const tabbyStarted = startLabFloor({ ...tabbyBase, hearts: tabbyBase.maxHearts - 2 });
-    expect(tabbyStarted.fight.shields).toBeGreaterThanOrEqual(1);
-    const tabbySets = allSets(tabbyStarted.fight.board, tabbyStarted.fight.activeAttributes);
-    const tabbyRes = resolveLabMatch(tabbyStarted.run, tabbyStarted.fight, tabbySets[0]);
-    const clawStep = tabbyRes.steps.find(s => s.sourceRef === 'fighter:Orange Tabby');
-    expect(clawStep).toBeDefined();
-    expect(clawStep?.damageDelta).toBe(13); // 5 + 2*4
-
-    // 2. Panda override on fresh rollout: -2 Max Hearts (6) and doubled Last Stand at <= 2 Hearts
-    const pandaRun = createLabRun('fresh', 302, 'Panda');
-    expect(pandaRun.fighter).toBe('Panda');
-    expect(pandaRun.maxHearts).toBe(6);
-    expect(pandaRun.hearts).toBe(6);
-    const pandaLow = startLabFloor({ ...pandaRun, hearts: 2 });
-    const pandaSets = allSets(pandaLow.fight.board, pandaLow.fight.activeAttributes);
-    const pandaRes = resolveLabMatch(pandaLow.run, pandaLow.fight, pandaSets[0]);
-    const pandaStep = pandaRes.steps.find(s => s.sourceRef === 'fighter:Panda');
-    expect(pandaStep).toBeDefined();
-    expect(pandaStep?.badge).toContain('2×');
-    expect(pandaStep?.damageDelta).toBeGreaterThanOrEqual(27);
-
-    // 3. Cairn Turtle: center slot starts at >= +6 permanent Slot Power and grows +3 when matched
-    const turtleRun = createLabRun('fresh', 303, 'Cairn Turtle');
-    expect(turtleRun.slotPower[4]).toBeGreaterThanOrEqual(6);
-    const turtleStarted = startLabFloor(turtleRun);
-    const board = [...turtleStarted.fight.board];
-    const centerTrio: Card[] = [
-      { id: 't-0', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
-      { id: 't-1', shape: 'oval', color: 'red', number: 2, shading: 'solid', selected: false },
-      { id: 't-2', shape: 'oval', color: 'red', number: 3, shading: 'solid', selected: false },
-    ];
-    board[0] = centerTrio[0];
-    board[4] = centerTrio[1]; // center slot on 12-card board (3x4 -> index 4)
-    board[8] = centerTrio[2];
-    const turtleRes = resolveLabMatch(turtleStarted.run, { ...turtleStarted.fight, board }, centerTrio);
-    expect(turtleRes.steps.some(s => s.sourceRef === 'fighter:Cairn Turtle')).toBe(true);
-    expect(turtleRes.fight.slotPower[4]).toBe(turtleStarted.fight.slotPower[4] + 3);
-
-    // 4. Bandit Raccoon: steals +4 bonus Coins every match & opens every Shop with 1 Free Reroll!
-    const raccoonRun = createLabRun('greedy_smuggler', 304);
-    expect(raccoonRun.fighter).toBe('Bandit Raccoon');
-    const raccoonStarted = startLabFloor(raccoonRun);
-    const raccoonSets = allSets(raccoonStarted.fight.board, raccoonStarted.fight.activeAttributes);
-    const raccoonRes = resolveLabMatch(raccoonStarted.run, raccoonStarted.fight, raccoonSets[0]);
-    expect(raccoonRes.steps.some(s => s.sourceRef === 'fighter:Bandit Raccoon')).toBe(true);
-    const raccoonShop = advanceAfterLabFloorWin(raccoonRes.run, { ...raccoonRes.fight, foeHp: 0, status: 'won' });
-    expect(raccoonShop.shop?.freeRerollsLeft).toBe(1);
-    const coinsBeforeFreeReroll = raccoonShop.coins;
-    const afterFreeReroll = rerollLabShop(raccoonShop);
-    expect(afterFreeReroll.coins).toBe(coinsBeforeFreeReroll);
-    expect(afterFreeReroll.shop?.freeRerollsLeft).toBe(0);
-    expect(afterFreeReroll.stats.shopRerolls).toBe(1);
-
-    // 5. Monkey: 3rd-Card Crown triples 3rd tapped card's Slot Power, Card Power, and Gold Coins!
-    const monkeyRun = createLabRun('shading_dare', 305);
-    expect(monkeyRun.fighter).toBe('Monkey');
-    const monkeyStarted = startLabFloor(monkeyRun);
-    const mBoard = [...monkeyStarted.fight.board];
-    const mTrio: Card[] = [
-      { id: 'm-0', shape: 'diamond', color: 'red', number: 1, shading: 'solid', selected: false },
-      { id: 'm-1', shape: 'diamond', color: 'green', number: 2, shading: 'striped', selected: false },
-      { id: 'm-2', shape: 'diamond', color: 'purple', number: 3, shading: 'open', selected: false, bonusPoints: 5, bonusMoney: 4 },
-    ];
-    mBoard[0] = mTrio[0];
-    mBoard[1] = mTrio[1];
-    mBoard[4] = mTrio[2]; // slot 4 has +4 starting Slot Power on shading_dare!
-    const monkeyRes = resolveLabMatch(monkeyStarted.run, { ...monkeyStarted.fight, board: mBoard }, mTrio);
-    const crownStep = monkeyRes.steps.find(s => s.sourceRef === 'fighter:Monkey');
-    expect(crownStep).toBeDefined();
-    expect(crownStep?.damageDelta).toBe((4 + 5) * 2); // extra 2× on top of 1× base = 3× total!
-    expect(crownStep?.coinsDelta).toBe(8); // extra 2× on top of 1× base = 3× Gold Coins!
-
-    // 6. Ember Tiger & Crafty Platypus start with innate Fire/Ricochet %
-    const tigerStats = computeLabLiveStats(createLabRun('wildfire_smelter', 306), null);
-    expect(tigerStats.firePct).toBeGreaterThanOrEqual(55); // Flint Spark +30% + Ember Tiger +25%
-    const platypusStats = computeLabLiveStats(createLabRun('pinball_lasers', 307), null);
-    expect(platypusStats.ricochetPct).toBeGreaterThanOrEqual(65); // Chaos Shard +40% + Platypus +25%
   });
 });

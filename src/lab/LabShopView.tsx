@@ -15,6 +15,8 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   enemyForLabFloor,
   getLabFighterPassive,
+  LAB_RARITIES,
+  LAB_RARITY_MAP,
   LAB_RELIC_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
@@ -27,11 +29,20 @@ import {
   LAB_GRID_COLS,
   LAB_HEAL_COST,
   LAB_LINK_FORGE_COST,
+  LAB_MAX_ACTIVE_LINKS,
+  LAB_MAX_SLOT_POWER,
   LAB_MAX_WEAPONS,
   LAB_SLOT_FORGE_COST,
   targetLabBoardSize,
 } from './engine';
 import type { LabRunState } from './types';
+
+const TRAIT_SHORT_LABEL: Record<string, string> = {
+  shape: 'Shape',
+  color: 'Color',
+  number: 'Number',
+  shading: 'Shading',
+};
 
 export interface LabShopViewProps {
   run: LabRunState;
@@ -39,6 +50,7 @@ export interface LabShopViewProps {
   funTags: FunTag[];
   onRateFight: (rating: FunRating | null, tags: FunTag[]) => void;
   onBuyOffer: (index: number) => void;
+  onToggleLock: (index: number) => void;
   onReroll: () => void;
   onForgeSlot: (slotIndex: number) => void;
   onForgeLink: () => void;
@@ -54,6 +66,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   funTags,
   onRateFight,
   onBuyOffer,
+  onToggleLock,
   onReroll,
   onForgeSlot,
   onForgeLink,
@@ -233,6 +246,26 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </View>
         </View>
 
+        {/* Live Brotato Rarity Odds + Luck Bar */}
+        <View style={st.rarityOddsBar} testID="lab-shop-rarity-odds">
+          <View style={st.luckTag}>
+            <Icon name="lorc/clover" size={12} color="#15803D" noShadow />
+            <Text style={st.luckTagText}>LUCK +{stats.luck}</Text>
+          </View>
+          <View style={st.oddsRow}>
+            {LAB_RARITIES.map((rm, idx) => {
+              const pct = shop.rarityOdds[idx] ?? 0;
+              return (
+                <View key={rm.tier} style={[st.oddsChip, { backgroundColor: rm.bg, borderColor: rm.border }]}>
+                  <Text style={[st.oddsChipText, { color: rm.color }]}>
+                    {rm.label.slice(0, 3).toUpperCase()} {pct}%
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
         <View style={st.offersGrid}>
           {shop.offers.map((offer, idx) => {
             const isRelic = offer.kind === 'relic';
@@ -242,21 +275,20 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             const summary = relic?.summary ?? weapon?.summary ?? '';
             const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
             const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
+            const rarityMeta = LAB_RARITY_MAP[offer.rarity];
             const canAfford = !offer.sold && run.coins >= offer.price;
             const beltFull = !isRelic && run.weapons.length >= LAB_MAX_WEAPONS;
+            const tradeoffText = offer.tradeoffLabel ?? relic?.tradeoffLabel ?? weapon?.tradeoffLabel;
 
             return (
-              <TactilePressable
+              <View
                 key={offer.id}
-                testID={`lab-shop-offer-${idx}`}
-                onPress={() => onBuyOffer(idx)}
-                disabled={!canAfford || beltFull}
                 style={[
                   st.offerCard,
                   PAPER_SHADOW.sm,
-                  offer.synergyCallout && !offer.sold && { borderColor: accent, borderWidth: 2 },
+                  { borderColor: offer.sold ? PAPER.kraftRim : rarityMeta.border, borderWidth: offer.rarity >= 3 && !offer.sold ? 2 : 1.5 },
+                  offer.locked && !offer.sold && st.offerCardLocked,
                   offer.sold && st.offerCardSold,
-                  (!canAfford || beltFull) && !offer.sold && st.offerCardDim,
                 ]}
               >
                 {offer.synergyCallout && !offer.sold && (
@@ -267,29 +299,73 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 )}
                 <View style={st.offerBody}>
                   <View style={st.offerTopRow}>
-                    <View style={[st.offerIconWrap, { backgroundColor: `${accent}18`, borderColor: `${accent}55` }]}>
-                      <Icon name={icon} size={20} color={accent} noShadow />
-                    </View>
-                    <View style={st.offerTitleCol}>
-                      <View style={st.offerTagRow}>
-                        <Text style={st.offerKindTag} numberOfLines={1}>
-                          {isRelic ? `CONVERTER · ${relic?.bridgeLabel ?? ''}` : `BOARD WEAPON (${run.weapons.length}/${LAB_MAX_WEAPONS})`}
-                        </Text>
-                        {relic?.isTradeoff && (
-                          <View style={st.tradeoffBadge}>
-                            <Text style={st.tradeoffBadgeText}>± DARE</Text>
-                          </View>
-                        )}
+                    <TactilePressable
+                      testID={`lab-shop-offer-${idx}`}
+                      onPress={() => onBuyOffer(idx)}
+                      disabled={!canAfford || beltFull}
+                      style={[st.offerBuyArea, (!canAfford || beltFull) && !offer.sold && st.offerCardDim]}
+                    >
+                      <View style={[st.offerIconWrap, { backgroundColor: rarityMeta.bg, borderColor: rarityMeta.border }]}>
+                        <Icon name={icon} size={20} color={accent} noShadow />
                       </View>
-                      <Text style={st.offerName} numberOfLines={1}>{name}</Text>
-                    </View>
-                    <View style={[st.priceTag, offer.sold && st.priceTagSold]}>
-                      <Text style={st.priceText}>{offer.sold ? 'OWNED' : `${offer.price}¢`}</Text>
-                    </View>
+                      <View style={st.offerTitleCol}>
+                        <View style={st.offerTagRow}>
+                          <View style={[st.rarityBadge, { backgroundColor: rarityMeta.bg, borderColor: rarityMeta.border }]}>
+                            <Text style={[st.rarityBadgeText, { color: rarityMeta.color }]}>{rarityMeta.label.toUpperCase()}</Text>
+                          </View>
+                          <Text style={st.offerKindTag} numberOfLines={1}>
+                            {isRelic
+                              ? relic?.bridgeLabel ?? 'RELIC'
+                              : weapon?.isBoardShaper
+                                ? `BOARD SHAPER (${run.weapons.length}/${LAB_MAX_WEAPONS})`
+                                : `WEAPON (${run.weapons.length}/${LAB_MAX_WEAPONS})`}
+                          </Text>
+                        </View>
+                        <Text style={st.offerName} numberOfLines={1}>{name}</Text>
+                      </View>
+                      <View style={[st.priceTag, offer.sold && st.priceTagSold, !canAfford && !offer.sold && st.priceTagNoCoins]}>
+                        <Text style={[st.priceText, !canAfford && !offer.sold && st.priceTextNoCoins]}>
+                          {offer.sold ? 'OWNED' : `${offer.price}¢`}
+                        </Text>
+                      </View>
+                    </TactilePressable>
+
+                    {!offer.sold && (
+                      <TactilePressable
+                        testID={`lab-shop-lock-${idx}`}
+                        onPress={() => onToggleLock(idx)}
+                        style={[st.lockBtn, offer.locked && st.lockBtnActive]}
+                        accessibilityRole="button"
+                        accessibilityLabel={offer.locked ? `Unlock ${name}` : `Lock ${name} for next floor`}
+                      >
+                        <Icon name="lorc/padlock" size={14} color={offer.locked ? '#FFFDF7' : INK} noShadow />
+                      </TactilePressable>
+                    )}
                   </View>
+
+                  {!!tradeoffText && !offer.sold && (
+                    <View style={st.tradeoffRow}>
+                      <View style={st.tradeoffBadge}>
+                        <Text style={st.tradeoffBadgeText}>TRADE-OFF: {tradeoffText}</Text>
+                      </View>
+                      {offer.locked && (
+                        <View style={st.lockedPill}>
+                          <Text style={st.lockedPillText}>LOCKED · PRICE FROZEN</Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                  {!tradeoffText && offer.locked && !offer.sold && (
+                    <View style={st.tradeoffRow}>
+                      <View style={st.lockedPill}>
+                        <Text style={st.lockedPillText}>LOCKED · PRICE FROZEN</Text>
+                      </View>
+                    </View>
+                  )}
+
                   <Text style={st.offerSummary}>{summary}</Text>
                 </View>
-              </TactilePressable>
+              </View>
             );
           })}
         </View>
@@ -308,10 +384,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <TactilePressable
             testID="lab-forge-link"
             onPress={onForgeLink}
-            disabled={run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= 8}
+            disabled={run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS}
             style={[
               st.linkForgeBtn,
-              (run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= 8) && st.miniBtnDisabled,
+              (run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) && st.miniBtnDisabled,
             ]}
           >
             <Icon name="lorc/linked-rings" size={14} color="#0F766E" noShadow />
@@ -326,7 +402,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 const idx = r * LAB_GRID_COLS + c;
                 if (idx >= boardSize) return <View key={idx} style={st.miniCellSpacer} />;
                 const power = Math.round(run.slotPower[idx] ?? 0);
-                const canForge = run.coins >= LAB_SLOT_FORGE_COST;
+                const canForge = run.coins >= LAB_SLOT_FORGE_COST && power < LAB_MAX_SLOT_POWER;
                 return (
                   <TactilePressable
                     key={idx}
@@ -398,7 +474,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       )}
 
-      {/* Next Floor CTA */}
+      {/* Next Floor Preview + CTA */}
+      <View style={st.nextPreviewRow}>
+        <Text style={st.nextPreviewText}>
+          Next Traits: {nextEnemy.startTraits.map(t => TRAIT_SHORT_LABEL[t] ?? t).join(' · ')}
+          {nextEnemy.shiftTraits ? ` → Shifts mid-fight!` : ''}
+        </Text>
+      </View>
       <TactilePressable
         testID="lab-shop-next-floor"
         onPress={onNextFloor}
@@ -484,10 +566,21 @@ const st = StyleSheet.create({
   miniBtnText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   miniBtnTextFree: { color: '#FFFFFF' },
   offersGrid: { gap: 8 },
+  rarityOddsBar: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6,
+    backgroundColor: '#FFFDF7', borderRadius: 10, borderWidth: 1.2, borderColor: PAPER.kraftRim,
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  luckTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  luckTagText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#15803D' },
+  oddsRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  oddsChip: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1.5 },
+  oddsChipText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900' },
   offerCard: {
     backgroundColor: '#FFFDF7', borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: PAPER.kraftRim,
     overflow: 'hidden',
   },
+  offerCardLocked: { backgroundColor: '#FFFBEB', borderColor: '#B45309', borderWidth: 2 },
   offerCardSold: { opacity: 0.52 },
   offerCardDim: { opacity: 0.65 },
   synergyBanner: {
@@ -496,26 +589,44 @@ const st = StyleSheet.create({
   },
   synergyBannerText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.4, flexShrink: 1 },
   offerBody: { padding: 10, gap: 6 },
-  offerTopRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  offerTopRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  offerBuyArea: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, minWidth: 0 },
   offerIconWrap: {
     width: 38, height: 38, borderRadius: 10, borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center',
   },
   offerTitleCol: { flex: 1, minWidth: 0 },
   offerTagRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rarityBadge: { borderRadius: 5, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1 },
+  rarityBadgeText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', letterSpacing: 0.3 },
   offerKindTag: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1 },
+  tradeoffRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
   tradeoffBadge: {
     backgroundColor: '#FFE4E6', borderRadius: 5, borderWidth: 1, borderColor: '#BE123C',
-    paddingHorizontal: 4, paddingVertical: 0.5,
+    paddingHorizontal: 6, paddingVertical: 1.5,
   },
-  tradeoffBadgeText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', color: '#9F1239' },
+  tradeoffBadgeText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#9F1239' },
+  lockedPill: {
+    backgroundColor: '#FEF3C7', borderRadius: 5, borderWidth: 1, borderColor: '#B45309',
+    paddingHorizontal: 6, paddingVertical: 1.5,
+  },
+  lockedPillText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: '#92400E' },
+  lockBtn: {
+    width: 32, height: 32, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim,
+    backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center',
+  },
+  lockBtnActive: { backgroundColor: '#B45309', borderColor: '#78350F' },
   offerName: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: INK },
   priceTag: {
     backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
     paddingHorizontal: 9, paddingVertical: 4,
   },
   priceTagSold: { backgroundColor: '#E2E8F0', borderColor: '#94A3B8' },
+  priceTagNoCoins: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   priceText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: INK },
+  priceTextNoCoins: { color: '#991B1B' },
+  nextPreviewRow: { alignItems: 'center', paddingTop: 2 },
+  nextPreviewText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '800', color: '#5A442C' },
   offerSummary: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#3F3022' },
   blueprintCard: {
     position: 'relative', backgroundColor: PAPER.cream, borderRadius: 14,
