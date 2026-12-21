@@ -24,5 +24,6 @@ export const LazyItemFeedbackModal = lazySplitNamed(() => import('@/feedback/com
 export const LazySettingsSheet = lazySplitNamed(() => import('@/components/SettingsSheet'), 'SettingsSheet');
 export const LazyStyleStoreModal = lazySplit(() => import('@/components/wardrobe/StyleStoreModal'));
 export const LazyAudioStudio = lazySplitNamed(() => import('@/components/audio-studio/AudioStudio'), 'AudioStudio');
+export const LazyLabMode = lazySplitNamed(() => import('@/lab/LabMode'), 'LabMode');
 
 export const preloadDeferredBundle = () => { deferredBundleLoader.preload(); };

@@ -1,0 +1,265 @@
+/**
+ * Contraption Lab (Isolated Brotato × Balatro Prototype) — Core Types.
+ *
+ * Strictly self-contained under `src/lab/` so it never alters Adventure Mode
+ * or Starfall Summit combat rules, balance telemetry, or save files.
+ */
+import type { AttributeName, BoardConnection, Card, CharacterName, Color } from '@/types';
+import type { IconName } from '@/components/Icon';
+
+/** The 8 first-class live Run Attributes visible at all times in the Lab HUD. */
+export type LabAttrId =
+  | 'slot_power'
+  | 'links'
+  | 'blast'
+  | 'coins'
+  | 'fire'
+  | 'echo'
+  | 'holo'
+  | 'board';
+
+export interface LabAttrMeta {
+  id: LabAttrId;
+  label: string;
+  short: string;
+  icon: IconName;
+  color: string;
+  bg: string;
+}
+
+export interface LabWeaponDef {
+  id: string;
+  name: string;
+  icon: IconName;
+  accent: string;
+  price: number;
+  /** Which core attributes this weapon directly produces or manipulates on the board. */
+  produces: readonly LabAttrId[];
+  /** Crisp 1-sentence Mom-readable base rule. */
+  summary: string;
+  /** Permanent evolution morph name (zero {evo} counter soup, stays active all run!). */
+  evoName: string;
+  /** Crisp 1-sentence Mom-readable permanent morph rule. */
+  evoSummary: string;
+}
+
+export interface LabRelicDef {
+  id: string;
+  name: string;
+  icon: IconName;
+  accent: string;
+  price: number;
+  /** Attribute(s) that feed this converter (`from -> to`). */
+  from: readonly LabAttrId[];
+  /** Attribute(s) / outcomes produced by this converter. */
+  to: readonly LabAttrId[];
+  /** Optional Brotato +/- tradeoff badge. */
+  isTradeoff?: boolean;
+  /** Crisp 1-sentence plain-English rule (<= 105 chars). */
+  summary: string;
+  /** Short badge printed on the Relic card (e.g. "Links → Coins"). */
+  bridgeLabel: string;
+}
+
+export interface LabEnemyDef {
+  floor: number;
+  name: string;
+  title: string;
+  isElite: boolean;
+  isBoss: boolean;
+  hp: number;
+  timerSec: number;
+  coinReward: number;
+  enemy: { name: string; icon: IconName; tier: number; alienSlug: string };
+  taunt: string;
+}
+
+export type LabPresetId = 'fresh' | 'links_coins_bombs' | 'board_sculptor';
+
+export interface LabPresetDef {
+  id: LabPresetId;
+  name: string;
+  badge: string;
+  tagline: string;
+  fighter: CharacterName;
+  weapons: readonly string[];
+  relics: readonly string[];
+  evolvedWeapons?: readonly string[];
+  startingCoins: number;
+  startingLinks: number;
+  startingSlotPower?: readonly { slot: number; power: number }[];
+}
+
+/** Persistent Run Attributes that carry over 100% from floor to floor! */
+export interface LabRunAttributes {
+  bonusBlastPct: number;
+  bonusFirePct: number;
+  bonusEchoPct: number;
+  bonusHoloPct: number;
+  startingLinks: number;
+  boardSizeDelta: number;
+  /** Cumulative run counters that fuel cross-floor converters (e.g. Coins earned, Cards burned). */
+  totalCoinsEarned: number;
+  totalCardsBurned: number;
+  totalBlastsTriggered: number;
+}
+
+/** Full cross-floor RunCarryoverState (the Brotato / Balatro persistence contract). */
+export interface LabRunState {
+  seed: number;
+  rngState: number;
+  presetId: LabPresetId;
+  fighter: CharacterName;
+  floor: number;
+  phase: 'setup' | 'fight' | 'shop' | 'victory' | 'defeat';
+  hearts: number;
+  maxHearts: number;
+  coins: number;
+  hints: number;
+  weapons: string[];
+  /** Permanently evolved weapon IDs (active from Turn 1 of every remaining floor!). */
+  evolvedWeapons: string[];
+  /** Equipped Brotato Converter Relics (stackable, unlimited!). */
+  relics: string[];
+  /** Persistent permanent Board-Slot Power sockets indexed by board slot (0..17). */
+  slotPower: number[];
+  /** Persistent cross-floor attributes. */
+  attrs: LabRunAttributes;
+  /** Pending free Evolution Forge earned from beating an Elite floor. */
+  freeEvoTokens: number;
+  /** Active shop offers when `phase === 'shop'`. */
+  shop: LabShopState | null;
+  /** Last floor victory summary shown at the top of the Shop screen. */
+  lastVictory: LabFloorSummary | null;
+  /** Run-wide telemetry for the victory/defeat recap. */
+  stats: {
+    floorsCleared: number;
+    totalMatches: number;
+    totalDamage: number;
+    biggestChainDamage: number;
+    longestChainSteps: number;
+    totalBlasts: number;
+    totalEchoes: number;
+    totalLinksSnapped: number;
+  };
+}
+
+export type LabShopOfferKind = 'weapon' | 'relic';
+
+export interface LabShopOffer {
+  id: string;
+  kind: LabShopOfferKind;
+  itemId: string;
+  price: number;
+  sold: boolean;
+  /** Live synergy callout when this item connects directly to the player's current contraption! */
+  synergyCallout?: string;
+}
+
+export interface LabShopState {
+  offers: LabShopOffer[];
+  rerollCost: number;
+  rerolls: number;
+  slotForgeCount: number;
+  linkForgeCount: number;
+  healed: boolean;
+}
+
+export interface LabFloorSummary {
+  floor: number;
+  enemyName: string;
+  coinReward: number;
+  hardenedSlotPower: number;
+  gainedStartingLinks: number;
+  earnedFreeEvo: boolean;
+  matches: number;
+  biggestChainDamage: number;
+}
+
+export type ChainStepKind =
+  | 'match'
+  | 'link'
+  | 'coin'
+  | 'damage'
+  | 'blast'
+  | 'fire'
+  | 'slot_power'
+  | 'echo'
+  | 'holo'
+  | 'clarity'
+  | 'pinata'
+  | 'board';
+
+/** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */
+export interface ChainStep {
+  id: string;
+  kind: ChainStepKind;
+  /** ID of the weapon or relic icon that bounces on this beat (`weapon:<id>` or `relic:<id>` or `board`). */
+  sourceRef: string;
+  sourceName: string;
+  icon: IconName;
+  accent: string;
+  /** Short causal arrow caption (e.g. "5 Links → +10 Coins"). */
+  causeText: string;
+  /** Punchy badge popped above the bouncing source (e.g. "+10¢", "BLAST ×2!", "+32 DMG"). */
+  badge: string;
+  damageDelta: number;
+  coinsDelta: number;
+  /** Board slot indices to pulse/burst on this exact beat. */
+  affectedSlots: number[];
+  /** Attribute pill in the Live Stats Strip that lights up on this beat. */
+  highlightAttr?: LabAttrId;
+  /** Audio timbre cue played at rising pentatonic pitch. */
+  sound: 'match' | 'link' | 'coin' | 'blast' | 'fire' | 'anvil' | 'echo' | 'holo' | 'clarity';
+}
+
+export interface LabFightState {
+  floor: number;
+  enemy: LabEnemyDef;
+  foeHp: number;
+  foeMaxHp: number;
+  timeLeftMs: number;
+  timerTotalMs: number;
+  board: Card[];
+  connections: BoardConnection[];
+  /** Live per-slot permanent Board-Slot Power (starts from `run.slotPower`, grows in-fight!). */
+  slotPower: number[];
+  /** Snapshot of `slotPower` at floor open so we know how much NEW Slot Power was forged this battle. */
+  openingSlotPower: number[];
+  /** Base active traits (`shape`, `color`, `number`), optionally simplified by Clarity Lens. */
+  activeAttributes: AttributeName[];
+  simplifiedTrait: AttributeName | null;
+  clarityMatchesLeft: number;
+  /** Board slot indices touched by the previous manual match (feeds Mirror Shard). */
+  lastMatchedSlots: number[];
+  matches: number;
+  lastMatchAtMs: number;
+  elapsedMs: number;
+  damageDealt: number;
+  biggestChainDamage: number;
+  longestChainSteps: number;
+  coinsEarnedThisFight: number;
+  blastsThisFight: number;
+  echoesThisFight: number;
+  linksSnappedThisFight: number;
+  /** Running counter for Shrapnel Loom (`every 3 blasted cards -> +1 Link`). */
+  blastedCardsCarry: number;
+  /** Running counter for Smelter's Echo (`every 4 burned cards -> +5% Echo`). */
+  burnedCardsCarry: number;
+  /** Live per-fight Echo bonus granted by Volatile Tethers / Smelter's Echo. */
+  tempEchoBonusPct: number;
+  /** Live per-fight Fire bonus granted by Speed Sparks. */
+  tempFireBonusPct: number;
+  /** Live per-fight Blast bonus granted by Neat Freak. */
+  tempBlastBonusPct: number;
+  /** Unique card sequence counter so replaced cards always get fresh IDs. */
+  cardSeq: number;
+  /** Last resolved chain steps for the Chain Theater. */
+  lastChain: ChainStep[];
+  lastChainId: number;
+  lastChainTotalDamage: number;
+  lastChainTotalCoins: number;
+  /** Preferred color lock for Paint Roller/Clarity helpers. */
+  lastMatchColor?: Color;
+  status: 'playing' | 'won' | 'lost';
+}

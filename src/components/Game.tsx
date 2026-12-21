@@ -15,7 +15,7 @@ import { COLORS } from '@/utils/colors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import {
-  LazyAdventureMode, LazyLeaderboardModal, LazySettingsSheet, LazySharedReplayLandingModal,
+  LazyAdventureMode, LazyLabMode, LazyLeaderboardModal, LazySettingsSheet, LazySharedReplayLandingModal,
   LazySpireMode, LazyStyleStoreModal, deferredBundleLoader, preloadDeferredBundle,
 } from '@/utils/lazyRegistry';
 import { BTN_PRESS, EASE, MS, OVERLAP, exitMs, reducedFadeMs, stayTiming, textHoldMs } from '@/utils/motion';
@@ -99,7 +99,7 @@ export interface ActiveChallengeRival {
 
 interface GameProps {
   autoPlayer?: boolean;
-  initialMode?: 'summit' | 'adventure';
+  initialMode?: 'summit' | 'adventure' | 'lab';
   initialSeed?: string;
   initialNumericSeed?: number;
   initialDaily?: boolean;
@@ -113,9 +113,9 @@ interface GameProps {
   initialReplayId?: string;
 }
 
-type AppPhase = 'main_menu' | 'adventure' | 'spire';
+type AppPhase = 'main_menu' | 'adventure' | 'spire' | 'lab';
 const initialPhaseFor = (mode?: GameProps['initialMode']): AppPhase =>
-  mode === 'summit' ? 'spire' : mode === 'adventure' ? 'adventure' : 'main_menu';
+  mode === 'summit' ? 'spire' : mode === 'adventure' ? 'adventure' : mode === 'lab' ? 'lab' : 'main_menu';
 
 const Game: React.FC<GameProps> = ({
   autoPlayer = false, initialMode, initialNumericSeed, initialDaily, initialDailyDate,
@@ -309,6 +309,7 @@ const Game: React.FC<GameProps> = ({
             paused={Boolean(showOptionsModal || leaderboardState.visible || replayHost.state || sharedReplayLanding)}
             onSelectAdventure={() => goPhase('adventure', 1, () => setAdventureLaunchParams(null))}
             onSelectSpire={() => goPhase('spire', 1, () => setSummitLaunchParams(null))}
+            onSelectLab={() => goPhase('lab', 1)}
             onSelectOptions={() => { setHasOpenedOptions(true); setShowOptionsModal(true); }}
             onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), undefined, 'dpm', { lockScope: false })} />
           {hasOpenedOptions && (
@@ -333,6 +334,13 @@ const Game: React.FC<GameProps> = ({
             initialCoopCode={adventureLaunchParams?.coopCode} initialCoopServer={adventureLaunchParams?.coopServer ?? initialCoopServer}
             challengeRival={adventureLaunchParams?.challengeRival} socialServerBaseUrl={initialCoopServer}
             onOpenLeaderboard={handleOpenLeaderboard} onWatchReplayId={handleWatchReplayId} onChallengeEntry={handleLaunchChallenge} />
+        </LazyScreenBoundary>
+      );
+    }
+    if (phase === 'lab') {
+      return (
+        <LazyScreenBoundary>
+          <LazyLabMode key={`lab-${resetRevision}`} onExit={() => exitToMenu()} />
         </LazyScreenBoundary>
       );
     }

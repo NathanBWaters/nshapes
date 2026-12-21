@@ -85,6 +85,7 @@ const openUrlSafe = (url: string) => { void Linking.openURL(url).catch(() => {})
 interface MainMenuProps {
   onSelectAdventure: () => void;
   onSelectSpire?: () => void;
+  onSelectLab?: () => void;
   onSelectOptions: () => void;
   onSelectLeaderboard?: () => void;
   paused?: boolean;
@@ -208,7 +209,7 @@ function ModeCard({
 }
 
 const MainMenu: React.FC<MainMenuProps> = ({
-  onSelectAdventure, onSelectSpire, onSelectOptions, onSelectLeaderboard, paused = false,
+  onSelectAdventure, onSelectSpire, onSelectLab, onSelectOptions, onSelectLeaderboard, paused = false,
 }) => {
   const { width: winW, height: winH } = useWindowDimensions();
   const isNarrow = winW < 365;
@@ -590,12 +591,41 @@ const MainMenu: React.FC<MainMenuProps> = ({
             </View>
           </Animated.View>
 
-          {onSelectSpire && (
+          {(onSelectSpire || onSelectLab) && (
             <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
               <View style={styles.expandedModesStack}>
-                <ModeCard onPress={onSelectSpire} variant="spire" icon="lorc/mountaintop"
-                  title={spire.title} subtitle={spire.subtitle} badge={spire.badge} textScale={textScale}
-                  accessibilityLabel={`Starfall Summit: ${spire.subtitle}`} />
+                {onSelectSpire && (
+                  <ModeCard onPress={onSelectSpire} variant="spire" icon="lorc/mountaintop"
+                    title={spire.title} subtitle={spire.subtitle} badge={spire.badge} textScale={textScale}
+                    accessibilityLabel={`Starfall Summit: ${spire.subtitle}`} />
+                )}
+                {onSelectLab && (
+                  <TactilePressable
+                    testID="menu-lab"
+                    onPress={() => tapFeedback(onSelectLab)}
+                    pressScale={BTN_PRESS.scale}
+                    translateY={BTN_PRESS.smallTranslateY}
+                    accessibilityRole="button"
+                    accessibilityLabel="Contraption Lab Prototype: Brotato converters, board carryover, and causal chains"
+                    style={[styles.labCard, PAPER_SHADOW.sm]}
+                  >
+                    <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={14} />
+                    <View style={styles.labIconWrap}>
+                      <Icon name="lorc/fizzing-flask" size={22} color="#0F766E" noShadow />
+                    </View>
+                    <View style={styles.buttonTextContainer}>
+                      <View style={styles.buttonTitleRow}>
+                        <Text style={[styles.labCardTitle, { fontSize: scaleText(14, textScale) }]}>Contraption Lab</Text>
+                        <View style={styles.labBadge}>
+                          <Text style={[styles.labBadgeText, { fontSize: scaleText(10, textScale) }]}>PROTOTYPE</Text>
+                        </View>
+                      </View>
+                      <Text style={[styles.labCardSubtitle, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>
+                        Enmeshed Brotato converters, board carryover &amp; chain theater
+                      </Text>
+                    </View>
+                  </TactilePressable>
+                )}
               </View>
             </Animated.View>
           )}
@@ -732,6 +762,20 @@ const styles = StyleSheet.create({
   spireBadgeText: { color: '#341D0C' },
   menuButtonSubtext: { fontFamily: BODY_FONT, fontSize: 12.2, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   menuButtonSubtextLight: { color: '#E9F2EE' },
+  labCard: {
+    position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 11,
+    minHeight: 62, paddingHorizontal: 14, paddingVertical: 10,
+    borderRadius: 14, backgroundColor: '#F2FBF8',
+    borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#0F766E',
+  },
+  labIconWrap: {
+    width: 40, height: 40, borderRadius: 11, backgroundColor: '#CCFBF1',
+    borderWidth: 1.5, borderColor: '#14B8A6', ...CENTER, flexShrink: 0,
+  },
+  labCardTitle: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: '#134E4A', textTransform: 'uppercase', letterSpacing: 0.45, flexShrink: 1 },
+  labBadge: { backgroundColor: '#0F766E', borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
+  labBadgeText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.45 },
+  labCardSubtitle: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '700', color: '#115E59', flexShrink: 1 },
   bottomSection: { position: 'relative', zIndex: 3, alignItems: 'center', marginTop: 'auto', paddingTop: 8 },
   footerActionRow: { flexDirection: 'row', flexWrap: 'wrap', ...CENTER, maxWidth: '100%', gap: 10 },
   quietFooterLink: { minHeight: 34, flexDirection: 'row', ...CENTER, gap: 5, paddingHorizontal: 6, paddingVertical: 4 },

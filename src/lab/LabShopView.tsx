@@ -1,0 +1,480 @@
+/**
+ * Contraption Lab — Brotato Shop, Synergy Pivot Highlights, Interactive Run Board Blueprint,
+ * and Permanent Weapon Evolution Forge.
+ */
+import React, { useMemo } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import Icon from '@/components/Icon';
+import { PaperTextureLayer } from '@/components/papercraft';
+import { INK, TactilePressable } from '@/adventure/components/ui';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import {
+  enemyForLabFloor,
+  LAB_ATTRIBUTES,
+  LAB_RELIC_MAP,
+  LAB_WEAPON_MAP,
+} from './catalog';
+import {
+  computeLabLiveStats,
+  LAB_EVOLVE_SHOP_COST,
+  LAB_GRID_COLS,
+  LAB_HEAL_COST,
+  LAB_LINK_FORGE_COST,
+  LAB_MAX_WEAPONS,
+  LAB_SLOT_FORGE_COST,
+  targetLabBoardSize,
+} from './engine';
+import type { LabRunState } from './types';
+
+export interface LabShopViewProps {
+  run: LabRunState;
+  onBuyOffer: (index: number) => void;
+  onReroll: () => void;
+  onForgeSlot: (slotIndex: number) => void;
+  onForgeLink: () => void;
+  onEvolveWeapon: (weaponId: string) => void;
+  onHeal: () => void;
+  onNextFloor: () => void;
+  onExit: () => void;
+}
+
+export const LabShopView: React.FC<LabShopViewProps> = ({
+  run,
+  onBuyOffer,
+  onReroll,
+  onForgeSlot,
+  onForgeLink,
+  onEvolveWeapon,
+  onHeal,
+  onNextFloor,
+  onExit,
+}) => {
+  const shop = run.shop;
+  const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
+  const nextEnemy = useMemo(() => enemyForLabFloor(run.floor), [run.floor]);
+  const boardSize = useMemo(() => targetLabBoardSize(run), [run]);
+  const rows = Math.max(2, Math.ceil(boardSize / LAB_GRID_COLS));
+
+  const unevolvedWeapons = useMemo(
+    () => run.weapons.filter(id => !run.evolvedWeapons.includes(id)),
+    [run.weapons, run.evolvedWeapons]
+  );
+
+  if (!shop) return null;
+
+  return (
+    <ScrollView
+      style={st.scroll}
+      contentContainerStyle={st.content}
+      showsVerticalScrollIndicator={false}
+      testID="lab-shop-view"
+    >
+      {/* Top Bar */}
+      <View style={st.headerRow}>
+        <TactilePressable onPress={onExit} style={st.backBtn} testID="lab-shop-exit">
+          <Icon name="lorc/return-arrow" size={14} color={INK} noShadow />
+          <Text style={st.backBtnText}>Menu</Text>
+        </TactilePressable>
+        <View style={st.headerStats}>
+          <View style={st.statPillGold} testID="lab-shop-coins">
+            <Icon name="lorc/crown-coin" size={14} color="#A16207" noShadow />
+            <Text style={st.statPillGoldText}>{run.coins}¢</Text>
+          </View>
+          <View style={st.statPillHeart}>
+            <Icon name="lorc/shining-heart" size={13} color="#DC2626" noShadow />
+            <Text style={st.statPillHeartText}>{run.hearts}/{run.maxHearts}</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Carryover Celebration Banner */}
+      {run.lastVictory && (
+        <View style={[st.victoryCard, PAPER_SHADOW.sm]} testID="lab-victory-carryover">
+          <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={14} />
+          <View style={st.victoryTop}>
+            <Icon name="lorc/trophy" size={18} color="#B45309" noShadow />
+            <Text style={st.victoryTitle}>
+              FLOOR {run.lastVictory.floor} CLEARED · {run.lastVictory.enemyName.toUpperCase()}
+            </Text>
+          </View>
+          <View style={st.carryoverChips}>
+            <View style={st.carryChipGold}>
+              <Text style={st.carryChipText}>+{run.lastVictory.coinReward}¢ Reward</Text>
+            </View>
+            {run.lastVictory.hardenedSlotPower > 0 && (
+              <View style={st.carryChipAmber}>
+                <Text style={st.carryChipText}>+{run.lastVictory.hardenedSlotPower} Slot Power Hardened!</Text>
+              </View>
+            )}
+            {run.lastVictory.gainedStartingLinks > 0 && (
+              <View style={st.carryChipTeal}>
+                <Text style={st.carryChipText}>+1 Permanent Starting Link!</Text>
+              </View>
+            )}
+            {run.lastVictory.earnedFreeEvo && (
+              <View style={st.carryChipPurple}>
+                <Text style={st.carryChipText}>FREE Permanent Evolution Earned!</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Live Persistent 8-Attribute Summary */}
+      <View style={st.sectionBlock}>
+        <Text style={st.sectionHeader}>YOUR CARRYING CONTRAPTION STATS</Text>
+        <View style={st.attrGrid}>
+          {LAB_ATTRIBUTES.map(attr => {
+            const val =
+              attr.id === 'slot_power' ? `+${stats.slotPowerTotal}`
+                : attr.id === 'links' ? `${stats.activeLinks} start`
+                  : attr.id === 'blast' ? `${stats.blastPct}%${stats.blastPct >= 100 ? ' 2×' : ''}`
+                    : attr.id === 'coins' ? `${stats.coinsHeld}¢`
+                      : attr.id === 'fire' ? `${stats.firePct}%`
+                        : attr.id === 'echo' ? `${stats.echoPct}%`
+                          : attr.id === 'holo' ? `${stats.holoPct}%`
+                            : `${stats.boardSize} cards`;
+            return (
+              <View key={attr.id} style={[st.attrPill, { backgroundColor: attr.bg, borderColor: `${attr.color}55` }]}>
+                <Icon name={attr.icon} size={12} color={attr.color} noShadow />
+                <Text style={[st.attrLabel, { color: attr.color }]}>{attr.short}</Text>
+                <Text style={[st.attrVal, { color: INK }]}>{val}</Text>
+              </View>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Brotato Converter & Weapon Shop */}
+      <View style={st.sectionBlock}>
+        <View style={st.sectionHeaderRow}>
+          <Text style={st.sectionHeader}>BROTATO CONVERTERS &amp; BOARD WEAPONS</Text>
+          <View style={st.shopMiniActions}>
+            <TactilePressable
+              testID="lab-shop-reroll"
+              onPress={onReroll}
+              disabled={run.coins < shop.rerollCost}
+              style={[st.miniBtn, run.coins < shop.rerollCost && st.miniBtnDisabled]}
+            >
+              <Icon name="delapouite/rolling-dices" size={13} color={INK} noShadow />
+              <Text style={st.miniBtnText}>Reroll {shop.rerollCost}¢</Text>
+            </TactilePressable>
+            <TactilePressable
+              testID="lab-shop-heal"
+              onPress={onHeal}
+              disabled={shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts}
+              style={[
+                st.miniBtn,
+                (shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts) && st.miniBtnDisabled,
+              ]}
+            >
+              <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
+              <Text style={st.miniBtnText}>{shop.healed ? 'Healed' : `+2 ♥ (${LAB_HEAL_COST}¢)`}</Text>
+            </TactilePressable>
+          </View>
+        </View>
+
+        <View style={st.offersGrid}>
+          {shop.offers.map((offer, idx) => {
+            const isRelic = offer.kind === 'relic';
+            const relic = isRelic ? LAB_RELIC_MAP.get(offer.itemId) : undefined;
+            const weapon = !isRelic ? LAB_WEAPON_MAP.get(offer.itemId) : undefined;
+            const name = relic?.name ?? weapon?.name ?? offer.itemId;
+            const summary = relic?.summary ?? weapon?.summary ?? '';
+            const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
+            const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
+            const canAfford = !offer.sold && run.coins >= offer.price;
+            const beltFull = !isRelic && run.weapons.length >= LAB_MAX_WEAPONS;
+
+            return (
+              <TactilePressable
+                key={offer.id}
+                testID={`lab-shop-offer-${idx}`}
+                onPress={() => onBuyOffer(idx)}
+                disabled={!canAfford || beltFull}
+                style={[
+                  st.offerCard,
+                  PAPER_SHADOW.sm,
+                  offer.synergyCallout && !offer.sold && { borderColor: accent, borderWidth: 2 },
+                  offer.sold && st.offerCardSold,
+                  (!canAfford || beltFull) && !offer.sold && st.offerCardDim,
+                ]}
+              >
+                {offer.synergyCallout && !offer.sold && (
+                  <View style={[st.synergyBanner, { backgroundColor: accent }]}>
+                    <Icon name="delapouite/sparkles" size={11} color="#FFFDF7" noShadow />
+                    <Text style={st.synergyBannerText} numberOfLines={1}>{offer.synergyCallout}</Text>
+                  </View>
+                )}
+                <View style={st.offerBody}>
+                  <View style={st.offerTopRow}>
+                    <View style={[st.offerIconWrap, { backgroundColor: `${accent}18`, borderColor: `${accent}55` }]}>
+                      <Icon name={icon} size={20} color={accent} noShadow />
+                    </View>
+                    <View style={st.offerTitleCol}>
+                      <Text style={st.offerKindTag}>
+                        {isRelic ? `CONVERTER · ${relic?.bridgeLabel ?? ''}` : `BOARD WEAPON (${run.weapons.length}/${LAB_MAX_WEAPONS})`}
+                      </Text>
+                      <Text style={st.offerName} numberOfLines={1}>{name}</Text>
+                    </View>
+                    <View style={[st.priceTag, offer.sold && st.priceTagSold]}>
+                      <Text style={st.priceText}>{offer.sold ? 'OWNED' : `${offer.price}¢`}</Text>
+                    </View>
+                  </View>
+                  <Text style={st.offerSummary}>{summary}</Text>
+                </View>
+              </TactilePressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* Interactive Persistent Board Blueprint Workshop */}
+      <View style={[st.blueprintCard, PAPER_SHADOW.sm]}>
+        <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={14} />
+        <View style={st.sectionHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.sectionHeader}>RUN BOARD BLUEPRINT (PERSISTS EVERY FLOOR!)</Text>
+            <Text style={st.blueprintHint}>
+              Tap any board square below to stamp +3 permanent Slot Power ({LAB_SLOT_FORGE_COST}¢).
+            </Text>
+          </View>
+          <TactilePressable
+            testID="lab-forge-link"
+            onPress={onForgeLink}
+            disabled={run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= 8}
+            style={[
+              st.linkForgeBtn,
+              (run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= 8) && st.miniBtnDisabled,
+            ]}
+          >
+            <Icon name="lorc/linked-rings" size={14} color="#0F766E" noShadow />
+            <Text style={st.linkForgeText}>+1 Start Link ({LAB_LINK_FORGE_COST}¢)</Text>
+          </TactilePressable>
+        </View>
+
+        <View style={st.miniGrid}>
+          {Array.from({ length: rows }).map((_, r) => (
+            <View key={r} style={st.miniRow}>
+              {Array.from({ length: LAB_GRID_COLS }).map((__, c) => {
+                const idx = r * LAB_GRID_COLS + c;
+                if (idx >= boardSize) return <View key={idx} style={st.miniCellSpacer} />;
+                const power = Math.round(run.slotPower[idx] ?? 0);
+                const canForge = run.coins >= LAB_SLOT_FORGE_COST;
+                return (
+                  <TactilePressable
+                    key={idx}
+                    testID={`lab-blueprint-slot-${idx}`}
+                    onPress={() => onForgeSlot(idx)}
+                    disabled={!canForge}
+                    style={[
+                      st.miniCell,
+                      power >= 12 ? st.miniCellTier3 : power >= 5 ? st.miniCellTier2 : power > 0 ? st.miniCellTier1 : null,
+                      !canForge && st.miniCellDim,
+                    ]}
+                  >
+                    <Icon
+                      name="lorc/anvil"
+                      size={12}
+                      color={power >= 12 ? '#6D28D9' : power > 0 ? '#B45309' : '#94A3B8'}
+                      noShadow
+                    />
+                    <Text style={[st.miniCellVal, power > 0 && st.miniCellValHot]}>
+                      {power > 0 ? `+${power}` : '+3'}
+                    </Text>
+                  </TactilePressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Permanent Weapon Evolution Forge (Zero {evo} Soup — Pure Physical Morphs!) */}
+      {unevolvedWeapons.length > 0 && (
+        <View style={[st.evoCard, PAPER_SHADOW.sm]}>
+          <View style={st.sectionHeaderRow}>
+            <Text style={st.sectionHeader}>
+              PERMANENT WEAPON MORPHS {run.freeEvoTokens > 0 ? `(${run.freeEvoTokens} FREE TOKEN!)` : `(${LAB_EVOLVE_SHOP_COST}¢)`}
+            </Text>
+          </View>
+          <Text style={st.blueprintHint}>
+            Permanently upgrades a weapon&apos;s board behavior for the rest of the run — active from Match 1!
+          </Text>
+          <View style={st.evoList}>
+            {unevolvedWeapons.map(wid => {
+              const w = LAB_WEAPON_MAP.get(wid);
+              if (!w) return null;
+              const isFree = run.freeEvoTokens > 0;
+              const canEvolve = isFree || run.coins >= LAB_EVOLVE_SHOP_COST;
+              return (
+                <TactilePressable
+                  key={wid}
+                  testID={`lab-evolve-${wid}`}
+                  onPress={() => onEvolveWeapon(wid)}
+                  disabled={!canEvolve}
+                  style={[st.evoRow, !canEvolve && st.miniBtnDisabled]}
+                >
+                  <Icon name={w.icon} size={18} color={w.accent} noShadow />
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.evoRowTitle}>{w.name} → {w.evoName}</Text>
+                    <Text style={st.evoRowDesc}>{w.evoSummary}</Text>
+                  </View>
+                  <View style={[st.evoCostPill, isFree && st.evoCostPillFree]}>
+                    <Text style={[st.evoCostText, isFree && st.evoCostTextFree]}>
+                      {isFree ? 'FREE' : `${LAB_EVOLVE_SHOP_COST}¢`}
+                    </Text>
+                  </View>
+                </TactilePressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Next Floor CTA */}
+      <TactilePressable
+        testID="lab-shop-next-floor"
+        onPress={onNextFloor}
+        style={[st.nextFloorBtn, PAPER_SHADOW.md]}
+      >
+        <Icon name="lorc/crossed-swords" size={18} color="#FFFDF7" noShadow />
+        <Text style={st.nextFloorText}>
+          START FLOOR {run.floor} · {nextEnemy.name.toUpperCase()} ({nextEnemy.hp} HP)
+        </Text>
+      </TactilePressable>
+    </ScrollView>
+  );
+};
+
+const st = StyleSheet.create({
+  scroll: { flex: 1 },
+  content: { padding: 14, paddingBottom: 34, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  backBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: PAPER.cream, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
+    paddingHorizontal: 10, paddingVertical: 6,
+  },
+  backBtnText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: INK },
+  headerStats: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statPillGold: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: '#FEF9C3', borderRadius: 999, borderWidth: 1.5, borderColor: '#CA8A04',
+    paddingHorizontal: 11, paddingVertical: 5,
+  },
+  statPillGoldText: { fontFamily: MONO_FONT, fontSize: 13.5, fontWeight: '900', color: '#713F12', fontVariant: ['tabular-nums'] },
+  statPillHeart: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: '#DC2626',
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  statPillHeartText: { fontFamily: MONO_FONT, fontSize: 13, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
+  victoryCard: {
+    position: 'relative', backgroundColor: '#FFFBEB', borderRadius: 14,
+    borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#D97706', padding: 12, gap: 8,
+  },
+  victoryTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  victoryTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: '#78350F', letterSpacing: 0.4 },
+  carryoverChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  carryChipGold: { backgroundColor: '#FEF08A', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
+  carryChipAmber: { backgroundColor: '#FFEDD5', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
+  carryChipTeal: { backgroundColor: '#CCFBF1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
+  carryChipPurple: { backgroundColor: '#EDE9FE', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
+  carryChipText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: INK },
+  sectionBlock: { gap: 7 },
+  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+  sectionHeader: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
+  attrGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  attrPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 7, paddingVertical: 4,
+  },
+  attrLabel: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900' },
+  attrVal: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  shopMiniActions: { flexDirection: 'row', gap: 6 },
+  miniBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim,
+    paddingHorizontal: 8, paddingVertical: 4.5,
+  },
+  miniBtnDisabled: { opacity: 0.45 },
+  miniBtnText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK },
+  offersGrid: { gap: 8 },
+  offerCard: {
+    backgroundColor: '#FFFDF7', borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: PAPER.kraftRim,
+    overflow: 'hidden',
+  },
+  offerCardSold: { opacity: 0.52 },
+  offerCardDim: { opacity: 0.65 },
+  synergyBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 3.5,
+  },
+  synergyBannerText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.4, flexShrink: 1 },
+  offerBody: { padding: 10, gap: 6 },
+  offerTopRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  offerIconWrap: {
+    width: 38, height: 38, borderRadius: 10, borderWidth: 1.5,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  offerTitleCol: { flex: 1, minWidth: 0 },
+  offerKindTag: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
+  offerName: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: INK },
+  priceTag: {
+    backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
+    paddingHorizontal: 9, paddingVertical: 4,
+  },
+  priceTagSold: { backgroundColor: '#E2E8F0', borderColor: '#94A3B8' },
+  priceText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: INK },
+  offerSummary: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#3F3022' },
+  blueprintCard: {
+    position: 'relative', backgroundColor: PAPER.cream, borderRadius: 14,
+    borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim, padding: 11, gap: 8,
+  },
+  blueprintHint: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted },
+  linkForgeBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#CCFBF1', borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0F766E',
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  linkForgeText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: '#0F766E' },
+  miniGrid: { gap: 6 },
+  miniRow: { flexDirection: 'row', gap: 6 },
+  miniCellSpacer: { flex: 1, height: 38 },
+  miniCell: {
+    flex: 1, height: 38, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+  },
+  miniCellTier1: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
+  miniCellTier2: { backgroundColor: '#FEF08A', borderColor: '#A16207' },
+  miniCellTier3: { backgroundColor: '#EDE9FE', borderColor: '#7C3AED' },
+  miniCellDim: { opacity: 0.55 },
+  miniCellVal: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '800', color: '#64748B' },
+  miniCellValHot: { color: INK, fontWeight: '900' },
+  evoCard: {
+    backgroundColor: '#F5F3FF', borderRadius: 14, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#7C3AED',
+    padding: 11, gap: 7,
+  },
+  evoList: { gap: 6 },
+  evoRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1.5, borderColor: '#C4B5FD', padding: 9,
+  },
+  evoRowTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: '#4C1D95' },
+  evoRowDesc: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: '#3F3022' },
+  evoCostPill: {
+    backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
+    paddingHorizontal: 8, paddingVertical: 4,
+  },
+  evoCostPillFree: { backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
+  evoCostText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK },
+  evoCostTextFree: { color: '#FFFFFF' },
+  nextFloorBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    backgroundColor: '#0F766E', borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: '#134E4A',
+    paddingVertical: 14, paddingHorizontal: 16,
+  },
+  nextFloorText: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.6 },
+});
