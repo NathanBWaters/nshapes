@@ -1,13 +1,14 @@
 /**
- * Contraption Lab (Isolated Brotato × Balatro Prototype) — Core Types.
+ * Contraption Lab (Isolated Brotato × Balatro Prototype v2) — Core Types.
  *
  * Strictly self-contained under `src/lab/` so it never alters Adventure Mode
  * or Starfall Summit combat rules, balance telemetry, or save files.
  */
 import type { AttributeName, BoardConnection, Card, CharacterName, Color } from '@/types';
 import type { IconName } from '@/components/Icon';
+import type { AmbienceBiome } from '@/audio';
 
-/** The 8 first-class live Run Attributes visible at all times in the Lab HUD. */
+/** 16 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
 export type LabAttrId =
   | 'slot_power'
   | 'links'
@@ -16,7 +17,15 @@ export type LabAttrId =
   | 'fire'
   | 'echo'
   | 'holo'
-  | 'board';
+  | 'board'
+  | 'laser'
+  | 'ricochet'
+  | 'marks'
+  | 'shields'
+  | 'bolts'
+  | 'rainbow'
+  | 'prism'
+  | 'streak';
 
 export interface LabAttrMeta {
   id: LabAttrId;
@@ -55,7 +64,7 @@ export interface LabRelicDef {
   to: readonly LabAttrId[];
   /** Optional Brotato +/- tradeoff badge. */
   isTradeoff?: boolean;
-  /** Crisp 1-sentence plain-English rule (<= 105 chars). */
+  /** Crisp 1-sentence plain-English rule (<= 115 chars). */
   summary: string;
   /** Short badge printed on the Relic card (e.g. "Links → Coins"). */
   bridgeLabel: string;
@@ -65,6 +74,7 @@ export interface LabEnemyDef {
   floor: number;
   name: string;
   title: string;
+  biome: AmbienceBiome;
   isElite: boolean;
   isBoss: boolean;
   hp: number;
@@ -74,7 +84,12 @@ export interface LabEnemyDef {
   taunt: string;
 }
 
-export type LabPresetId = 'fresh' | 'links_coins_bombs' | 'board_sculptor';
+export type LabPresetId =
+  | 'links_coins_bombs'
+  | 'storm_prism'
+  | 'pinball_lasers'
+  | 'fresh'
+  | 'board_sculptor';
 
 export interface LabPresetDef {
   id: LabPresetId;
@@ -96,9 +111,16 @@ export interface LabRunAttributes {
   bonusFirePct: number;
   bonusEchoPct: number;
   bonusHoloPct: number;
+  bonusLaserPct: number;
+  bonusRicochetPct: number;
   startingLinks: number;
+  startingShields: number;
   boardSizeDelta: number;
-  /** Cumulative run counters that fuel cross-floor converters (e.g. Coins earned, Cards burned). */
+  /** Permanent run-long trait-hunt snowballs! */
+  boltCharge: number;
+  rainbowCount: number;
+  uniqueCount: number;
+  /** Cumulative run counters that fuel cross-floor converters. */
   totalCoinsEarned: number;
   totalCardsBurned: number;
   totalBlastsTriggered: number;
@@ -139,6 +161,8 @@ export interface LabRunState {
     biggestChainDamage: number;
     longestChainSteps: number;
     totalBlasts: number;
+    totalLasers: number;
+    totalRicochets: number;
     totalEchoes: number;
     totalLinksSnapped: number;
   };
@@ -174,6 +198,7 @@ export interface LabFloorSummary {
   earnedFreeEvo: boolean;
   matches: number;
   biggestChainDamage: number;
+  longestChainSteps: number;
 }
 
 export type ChainStepKind =
@@ -183,12 +208,33 @@ export type ChainStepKind =
   | 'damage'
   | 'blast'
   | 'fire'
+  | 'laser'
+  | 'ricochet'
   | 'slot_power'
   | 'echo'
   | 'holo'
   | 'clarity'
   | 'pinata'
+  | 'mark'
+  | 'shield'
+  | 'bolt'
+  | 'rainbow'
+  | 'prism'
+  | 'streak'
   | 'board';
+
+/** Visual card effect played directly on affected board cards via TrioEvo's real VFX! */
+export type ChainVfxKind =
+  | 'explosion'
+  | 'flame'
+  | 'beam'
+  | 'zap'
+  | 'sparkle'
+  | 'anvil'
+  | 'coin'
+  | 'shield'
+  | 'starburst'
+  | 'ring';
 
 /** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */
 export interface ChainStep {
@@ -205,12 +251,30 @@ export interface ChainStep {
   badge: string;
   damageDelta: number;
   coinsDelta: number;
-  /** Board slot indices to pulse/burst on this exact beat. */
+  /** Board slot indices to play card VFX on this exact beat. */
   affectedSlots: number[];
+  /** Real papercraft VFX primitive rendered on `affectedSlots` (Explosion, Beam, Flames, Sparkles...). */
+  vfx: ChainVfxKind;
+  /** Optional weapon voice ID passed into `band.storyBeat` for harmonic ascending audio! */
+  weaponVoiceId?: string;
   /** Attribute pill in the Live Stats Strip that lights up on this beat. */
   highlightAttr?: LabAttrId;
-  /** Audio timbre cue played at rising pentatonic pitch. */
-  sound: 'match' | 'link' | 'coin' | 'blast' | 'fire' | 'anvil' | 'echo' | 'holo' | 'clarity';
+  /** Audio timbre cue played in key with the live battle music! */
+  sound:
+    | 'match'
+    | 'link'
+    | 'coin'
+    | 'blast'
+    | 'fire'
+    | 'laser'
+    | 'ricochet'
+    | 'anvil'
+    | 'echo'
+    | 'holo'
+    | 'clarity'
+    | 'shield'
+    | 'rainbow'
+    | 'drum';
 }
 
 export interface LabFightState {
@@ -226,10 +290,15 @@ export interface LabFightState {
   slotPower: number[];
   /** Snapshot of `slotPower` at floor open so we know how much NEW Slot Power was forged this battle. */
   openingSlotPower: number[];
-  /** Base active traits (`shape`, `color`, `number`), optionally simplified by Clarity Lens. */
+  /** Active traits (`shape`, `color`, `number`, plus `shading` when Prism Veil is equipped!). */
   activeAttributes: AttributeName[];
+  baseAttributes: AttributeName[];
   simplifiedTrait: AttributeName | null;
   clarityMatchesLeft: number;
+  /** Live Overshields in this battle (blocks mistakes + feeds Shield converters!). */
+  shields: number;
+  /** Live fast-match Speed Streak counter. */
+  streak: number;
   /** Board slot indices touched by the previous manual match (feeds Mirror Shard). */
   lastMatchedSlots: number[];
   matches: number;
@@ -240,18 +309,20 @@ export interface LabFightState {
   longestChainSteps: number;
   coinsEarnedThisFight: number;
   blastsThisFight: number;
+  lasersThisFight: number;
+  ricochetsThisFight: number;
   echoesThisFight: number;
   linksSnappedThisFight: number;
-  /** Running counter for Shrapnel Loom (`every 3 blasted cards -> +1 Link`). */
+  /** Running carry counters for multi-card converters. */
   blastedCardsCarry: number;
-  /** Running counter for Smelter's Echo (`every 4 burned cards -> +5% Echo`). */
   burnedCardsCarry: number;
-  /** Live per-fight Echo bonus granted by Volatile Tethers / Smelter's Echo. */
+  ricochetBounceCarry: number;
+  /** Live per-fight bonuses ramped by weapons/converters. */
   tempEchoBonusPct: number;
-  /** Live per-fight Fire bonus granted by Speed Sparks. */
   tempFireBonusPct: number;
-  /** Live per-fight Blast bonus granted by Neat Freak. */
   tempBlastBonusPct: number;
+  tempLaserBonusPct: number;
+  tempRicochetBonusPct: number;
   /** Unique card sequence counter so replaced cards always get fresh IDs. */
   cardSeq: number;
   /** Last resolved chain steps for the Chain Theater. */
@@ -259,7 +330,6 @@ export interface LabFightState {
   lastChainId: number;
   lastChainTotalDamage: number;
   lastChainTotalCoins: number;
-  /** Preferred color lock for Paint Roller/Clarity helpers. */
   lastMatchColor?: Color;
   status: 'playing' | 'won' | 'lost';
 }

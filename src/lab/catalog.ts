@@ -1,10 +1,10 @@
 /**
- * Contraption Lab Catalog:
- *  - 8 First-Class Live Run Attributes
- *  - 12 Curated Physical Board-Changing Weapons (+ Permanent Evolutions, ZERO {evo} math!)
- *  - 24 Brotato-Style Cross-Attribute Converter Relics (`A -> B`, 1 sentence each!)
- *  - 6-Floor Climb + Endless Enemy Ladder (flattened human-readable HP: 120 -> 1,400!)
- *  - 3 Quick-Start Presets (Fresh Climb + Links->Coins->Bombs Demo + Board Sculptor Demo)
+ * Contraption Lab v2 Catalog:
+ *  - 16 First-Class Live Run Attributes (8 Core + 8 High-Agency & Trait-Hunt Nodes!)
+ *  - 22 Curated Physical Board-Changing Weapons (+ Permanent Evolutions, ZERO {evo} math!)
+ *  - 46 Brotato-Style Cross-Attribute Converter Relics (`A -> B`, 1 sentence each!)
+ *  - 6-Floor Climb + Endless Enemy Ladder with real biome battle music
+ *  - 5 Quick-Start Presets (Links→Coins→Bombs, Storm & Prism Hunt, Pinball Lasers, Fresh, Board Sculptor)
  *
  * Every icon key is verified against `ICON_REGISTRY` in `src/components/Icon.tsx`.
  */
@@ -18,6 +18,7 @@ import type {
 } from './types';
 
 export const LAB_ATTRIBUTES: readonly LabAttrMeta[] = [
+  // Original 8 Core Mechanic Nodes
   { id: 'slot_power', label: 'Slot Power', short: 'SLOT', icon: 'lorc/anvil', color: '#B45309', bg: '#FEF3C7' },
   { id: 'links', label: 'Links', short: 'LINKS', icon: 'lorc/linked-rings', color: '#0F766E', bg: '#CCFBF1' },
   { id: 'blast', label: 'Blast %', short: 'BLAST', icon: 'lorc/bright-explosion', color: '#C2410C', bg: '#FFEDD5' },
@@ -26,13 +27,22 @@ export const LAB_ATTRIBUTES: readonly LabAttrMeta[] = [
   { id: 'echo', label: 'Echo %', short: 'ECHO', icon: 'lorc/echo-ripples', color: '#6D28D9', bg: '#EDE9FE' },
   { id: 'holo', label: 'Holo %', short: 'HOLO', icon: 'delapouite/sparkles', color: '#0369A1', bg: '#E0F2FE' },
   { id: 'board', label: 'Board', short: 'BOARD', icon: 'lorc/stone-block', color: '#334155', bg: '#E2E8F0' },
+  // 8 NEW High-Agency & Playstyle-Changing Trait-Hunt Nodes!
+  { id: 'laser', label: 'Laser %', short: 'LASER', icon: 'lorc/laser-blast', color: '#0284C7', bg: '#E0F2FE' },
+  { id: 'ricochet', label: 'Ricochet %', short: 'BOUNCE', icon: 'lorc/bouncing-sword', color: '#4F46E5', bg: '#E0E7FF' },
+  { id: 'marks', label: 'Marks', short: 'MARKS', icon: 'lorc/magnet', color: '#BE123C', bg: '#FFE4E6' },
+  { id: 'shields', label: 'Shields', short: 'SHIELD', icon: 'lorc/checked-shield', color: '#15803D', bg: '#DCFCE7' },
+  { id: 'bolts', label: 'Bolt Charge', short: 'BOLTS', icon: 'lorc/power-lightning', color: '#CA8A04', bg: '#FEF08A' },
+  { id: 'rainbow', label: 'Rainbows', short: 'RAINBOW', icon: 'lorc/rainbow-star', color: '#C026D3', bg: '#FAE8FF' },
+  { id: 'prism', label: 'All-Unique', short: 'UNIQUE', icon: 'delapouite/prism', color: '#7C3AED', bg: '#F3E8FF' },
+  { id: 'streak', label: 'Speed Streak', short: 'STREAK', icon: 'delapouite/drum', color: '#EA580C', bg: '#FFEDD5' },
 ] as const;
 
 export const LAB_ATTR_MAP: Readonly<Record<LabAttrId, LabAttrMeta>> = Object.fromEntries(
   LAB_ATTRIBUTES.map(a => [a.id, a])
 ) as Record<LabAttrId, LabAttrMeta>;
 
-/** 12 Curated Physical Board-Changing Weapons — zero passive stat sticks, zero {evo} math! */
+/** 22 Curated Physical Board-Changing & Playstyle-Warping Weapons — zero {evo} math! */
 export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   {
     id: 'link-stone',
@@ -103,10 +113,10 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   {
     id: 'pinata',
     name: 'Piñata',
-    icon: 'lorc/star-swirl',
+    icon: 'delapouite/pinata',
     accent: '#DB2777',
     price: 32,
-    produces: ['coins', 'board'],
+    produces: ['coins', 'marks', 'board'],
     summary: 'Hangs a Sticky Piñata on the board — match it twice to crack it for +35 damage and +12 Coins.',
     evoName: 'Gilded Jackpot',
     evoSummary: 'Cracking a Piñata pays +55 damage, +20 Coins, turns 2 neighbors Holo, and fires a free Blast.',
@@ -114,7 +124,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   {
     id: 'neat-freak',
     name: 'Neat Freak',
-    icon: 'lorc/crystal-bars',
+    icon: 'delapouite/feather-duster',
     accent: '#0891B2',
     price: 32,
     produces: ['board', 'blast'],
@@ -147,7 +157,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   {
     id: 'paint-roller',
     name: 'Paint Roller',
-    icon: 'lorc/rainbow-star',
+    icon: 'delapouite/paint-roller',
     accent: '#C026D3',
     price: 32,
     produces: ['board', 'links'],
@@ -166,14 +176,126 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     evoName: 'Hydraulic Press',
     evoSummary: 'Every 4th match crushes the whole board in a Board Wipe (+14 per card) triggering Links and Gold.',
   },
+  // ── 10 NEW High-Agency & Trait-Hunt Weapons! ─────────────────────────────
+  {
+    id: 'prismatic-ray',
+    name: 'Prismatic Ray',
+    icon: 'lorc/laser-blast',
+    accent: '#0284C7',
+    price: 32,
+    produces: ['laser', 'rainbow'],
+    summary: 'Adds +35% Laser chance (guaranteed on Rainbow matches) to slice an entire row for +13 per card.',
+    evoName: 'Prism Cross',
+    evoSummary: 'Adds +50% Laser chance and fires a full Cross-Laser (row + column) for +17 per card.',
+  },
+  {
+    id: 'chaos-shard',
+    name: 'Chaos Shard',
+    icon: 'lorc/bouncing-sword',
+    accent: '#4F46E5',
+    price: 30,
+    produces: ['ricochet'],
+    summary: 'Adds +40% Ricochet chance to bounce lightning across 3 random cards for +11 damage each.',
+    evoName: 'Pinball Storm',
+    evoSummary: 'Adds +55% Ricochet chance, bounces across 5 cards for +15 each, and turns the last target Holo.',
+  },
+  {
+    id: 'rally-horn',
+    name: 'Rally Horn',
+    icon: 'lorc/hunting-horn',
+    accent: '#CA8A04',
+    price: 32,
+    produces: ['bolts'],
+    summary: 'All-Bolt matches permanently add +6 Bolt Charge for the whole run, deal Bolt Charge damage, and refill 1 Bolt.',
+    evoName: 'Thunder Brigade',
+    evoSummary: 'All-Bolt matches add +10 permanent Bolt Charge, refill 2 Bolts, and fire a free Laser.',
+  },
+  {
+    id: 'magnet',
+    name: 'Magnet',
+    icon: 'lorc/magnet',
+    accent: '#BE123C',
+    price: 30,
+    produces: ['marks'],
+    summary: 'Keeps 2 Marked cards on the board; matching any Mark deals +22 damage and stamps 1 fresh Mark.',
+    evoName: 'Lodestone Beam',
+    evoSummary: 'Keeps 3 Marks on board; matching a Mark deals +34 damage and fires a Laser down its column.',
+  },
+  {
+    id: 'greedy-chest',
+    name: 'Greedy Chest',
+    icon: 'skoll/open-treasure-chest',
+    accent: '#B45309',
+    price: 34,
+    produces: ['marks', 'coins'],
+    summary: 'Marks a Treasure Chest card that grows +10 damage and +4 Coins every match you wait before opening it.',
+    evoName: "King's Vault",
+    evoSummary: 'Chest grows +16 damage and +7 Coins every match and triggers a free Blast when opened.',
+  },
+  {
+    id: 'war-drum',
+    name: 'War Drum',
+    icon: 'delapouite/drum',
+    accent: '#EA580C',
+    price: 30,
+    produces: ['streak'],
+    summary: 'Matching within 5.5s builds Speed Streak, adding +5 × Streak damage and +4 Card Power to 2 cards.',
+    evoName: 'Thunder Cadence',
+    evoSummary: 'Fast matches add +8 × Streak damage, +15% Ricochet, and stamp +1 permanent Slot Power.',
+  },
+  {
+    id: 'prism-compass',
+    name: 'Prism Compass',
+    icon: 'delapouite/prism',
+    accent: '#7C3AED',
+    price: 34,
+    produces: ['prism', 'laser', 'blast'],
+    summary: 'All-Unique matches (every trait different!) permanently add +15% Laser & +15% Blast for the whole run.',
+    evoName: 'Apex Prism',
+    evoSummary: 'All-Unique matches permanently add +25% Laser, +25% Blast, +10% Echo, and +3 Slot Power.',
+  },
+  {
+    id: 'aegis-ward',
+    name: 'Aegis Ward',
+    icon: 'lorc/checked-shield',
+    accent: '#15803D',
+    price: 30,
+    produces: ['shields', 'laser'],
+    summary: 'Starts every battle with 2 Overshields (block mistakes); each held Shield adds +8 damage and +10% Laser.',
+    evoName: 'Retribution Aegis',
+    evoSummary: 'Starts with 3 Shields; every 3rd match grants +1 Shield and fires a free Blast per Shield.',
+  },
+  {
+    id: 'overvolt-coil',
+    name: 'Overvolt Coil',
+    icon: 'lorc/lightning-arc',
+    accent: '#EAB308',
+    price: 34,
+    produces: ['bolts', 'links', 'ricochet'],
+    summary: 'All-Bolt matches refill all 3 spots as Bolts, weave 1 Link, and add +35% Ricochet chance.',
+    evoName: 'Tesla Cascade',
+    evoSummary: 'All-Bolt matches refill 3 Bolts, weave 2 Links, and add +35% Echo chance for that match.',
+  },
+  {
+    id: 'prism-veil',
+    name: 'Prism Veil',
+    icon: 'lorc/third-eye',
+    accent: '#9333EA',
+    price: 36,
+    produces: ['board', 'holo', 'coins'],
+    summary: 'Brotato Dare: turns Shading ON as a 4th trait, doubling match damage and adding +35% Holo & +8 Coins!',
+    evoName: 'Radiant Veil',
+    evoSummary: 'With Shading ON, matches deal ×2.5 damage, pay +14 Coins, and fire a free Laser on Rainbows.',
+  },
 ];
 
 export const LAB_WEAPON_MAP: ReadonlyMap<string, LabWeaponDef> = new Map(
   LAB_WEAPONS.map(w => [w.id, w])
 );
 
-/** 24 Brotato-Style Cross-Attribute Converter Relics (`A -> B`, 1 crisp sentence each!). */
+/** 46 Brotato-Style Cross-Attribute Converter Relics (`A -> B`, 1 crisp sentence each!). */
 export const LAB_RELICS: readonly LabRelicDef[] = [
+  // ── Original 24 Converters ───────────────────────────────────────────────
   {
     id: 'gilded-tethers',
     name: 'Gilded Tethers',
@@ -403,16 +525,16 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     icon: 'lorc/glass-heart',
     accent: '#BE123C',
     price: 26,
-    from: ['blast', 'fire', 'links'],
-    to: ['blast', 'fire', 'links'],
+    from: ['blast', 'fire', 'links', 'laser', 'ricochet'],
+    to: ['blast', 'fire', 'links', 'laser', 'ricochet'],
     isTradeoff: true,
     bridgeLabel: '−2 Max ♥ → 2× Procs',
-    summary: 'Lose 2 Max Hearts, but all Blasts, Fires, and snapped Links deal double damage.',
+    summary: 'Lose 2 Max Hearts, but all Blasts, Fires, Lasers, Ricochets, and Links deal double damage.',
   },
   {
     id: 'clarity-conduit',
     name: 'Clarity Conduit',
-    icon: 'delapouite/prism',
+    icon: 'lorc/crystal-ball',
     accent: '#0284C7',
     price: 22,
     from: ['board'],
@@ -426,7 +548,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     icon: 'lorc/spark-spirit',
     accent: '#DB2777',
     price: 22,
-    from: ['board'],
+    from: ['board', 'marks'],
     to: ['blast', 'slot_power'],
     bridgeLabel: 'Piñata → Blast + Slot',
     summary: 'Cracking a Piñata or Sticky card triggers a free Blast and stamps +3 Slot Power.',
@@ -434,13 +556,256 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
   {
     id: 'speed-sparks',
     name: 'Speed Sparks',
-    icon: 'lorc/power-lightning',
+    icon: 'lorc/candle-flame',
     accent: '#EA580C',
     price: 20,
-    from: ['fire'],
+    from: ['streak'],
     to: ['fire', 'coins'],
     bridgeLabel: 'Fast Match → Fire + Coins',
-    summary: 'Matching within 5 seconds adds +15% Fire chance for that match and pays +5 Coins.',
+    summary: 'Matching within 5.5s adds +15% Fire chance for that match and pays +5 Coins.',
+  },
+  // ── 22 NEW Converters Bridging Lasers, Ricochets, Marks, Shields, Bolts, Rainbow, All-Unique & Streak! ──
+  {
+    id: 'laser-mint',
+    name: 'Laser Mint',
+    icon: 'lorc/laser-precision',
+    accent: '#0284C7',
+    price: 22,
+    from: ['laser'],
+    to: ['coins'],
+    bridgeLabel: 'Laser → Coins',
+    summary: 'Every Laser you fire drops +8 Coins and turns 1 card on the board Gold.',
+  },
+  {
+    id: 'laser-loom',
+    name: 'Laser Loom',
+    icon: 'skoll/laser-burst',
+    accent: '#0F766E',
+    price: 22,
+    from: ['laser'],
+    to: ['links'],
+    bridgeLabel: 'Laser → Links',
+    summary: 'Every Laser you fire weaves 1 new Link across the board.',
+  },
+  {
+    id: 'laser-anvil',
+    name: 'Laser Anvil',
+    icon: 'lorc/anvil-impact',
+    accent: '#D97706',
+    price: 24,
+    from: ['laser'],
+    to: ['slot_power'],
+    bridgeLabel: 'Laser → Slot Power',
+    summary: 'Every Laser stamps +1 permanent Slot Power onto every tile it slices.',
+  },
+  {
+    id: 'pinball-bombs',
+    name: 'Pinball Bombs',
+    icon: 'lorc/spiral-arrow',
+    accent: '#EA580C',
+    price: 24,
+    from: ['ricochet'],
+    to: ['blast'],
+    bridgeLabel: 'Ricochet → Free Blast',
+    summary: 'Every 4 Ricochet bounces triggers a guaranteed free Blast!',
+  },
+  {
+    id: 'pinball-sparks',
+    name: 'Pinball Sparks',
+    icon: 'lorc/flame-tunnel',
+    accent: '#DC2626',
+    price: 20,
+    from: ['ricochet'],
+    to: ['fire', 'coins'],
+    bridgeLabel: 'Ricochet → Fire + Coins',
+    summary: 'Every Ricochet adds +10% Fire chance and pays +5 Coins.',
+  },
+  {
+    id: 'chain-ricochet',
+    name: 'Chain Ricochet',
+    icon: 'lorc/crossed-chains',
+    accent: '#4F46E5',
+    price: 22,
+    from: ['links'],
+    to: ['ricochet'],
+    bridgeLabel: 'Links → Ricochet %',
+    summary: 'Each active Link on the board adds +15% Ricochet chance.',
+  },
+  {
+    id: 'coin-beam',
+    name: 'Coin Beam',
+    icon: 'lorc/sun',
+    accent: '#0284C7',
+    price: 24,
+    from: ['coins'],
+    to: ['laser'],
+    bridgeLabel: 'Coins → Laser %',
+    summary: 'Every 15 Coins you earn this run adds +10% Laser chance (over 100% double-lasers!).',
+  },
+  {
+    id: 'mark-blast',
+    name: 'Marked Column',
+    icon: 'lorc/archery-target',
+    accent: '#BE123C',
+    price: 24,
+    from: ['marks'],
+    to: ['blast'],
+    bridgeLabel: 'Marks → Free Blast',
+    summary: 'Matching any Marked card triggers a guaranteed free Blast!',
+  },
+  {
+    id: 'mark-tether',
+    name: 'Bounty Weave',
+    icon: 'lorc/magnet-blast',
+    accent: '#0D9488',
+    price: 22,
+    from: ['marks'],
+    to: ['links', 'coins'],
+    bridgeLabel: 'Marks → Links + Coins',
+    summary: 'Matching any Marked card weaves 2 Links and pays +8 Coins.',
+  },
+  {
+    id: 'mark-echo',
+    name: 'Target Lock',
+    icon: 'skoll/bullseye',
+    accent: '#7C3AED',
+    price: 24,
+    from: ['marks'],
+    to: ['echo'],
+    bridgeLabel: 'Marks → Echo %',
+    summary: 'Each Marked card currently on the board adds +15% Echo chance.',
+  },
+  {
+    id: 'blast-marks',
+    name: 'Shrapnel Marks',
+    icon: 'delapouite/eye-target',
+    accent: '#BE123C',
+    price: 20,
+    from: ['blast'],
+    to: ['marks'],
+    bridgeLabel: 'Blast → Marks',
+    summary: 'Every Blast Marks 2 surviving cards on the board.',
+  },
+  {
+    id: 'bolt-battery',
+    name: 'Storm Battery',
+    icon: 'lorc/power-lightning',
+    accent: '#CA8A04',
+    price: 24,
+    from: ['bolts'],
+    to: ['laser', 'ricochet'],
+    bridgeLabel: 'All-Bolt → Laser + Bounce',
+    summary: 'Every All-Bolt match permanently adds +10% Laser and +10% Ricochet for the rest of the run!',
+  },
+  {
+    id: 'bolt-forge',
+    name: 'Thunder Anvil',
+    icon: 'lorc/lightning-helix',
+    accent: '#D97706',
+    price: 24,
+    from: ['bolts'],
+    to: ['slot_power', 'coins'],
+    bridgeLabel: 'All-Bolt → Slot + Coins',
+    summary: 'Every All-Bolt match stamps +4 permanent Slot Power on all 3 spots and pays +12 Coins.',
+  },
+  {
+    id: 'bolt-surge',
+    name: 'Volt Overdrive',
+    icon: 'lorc/big-wave',
+    accent: '#EA580C',
+    price: 26,
+    from: ['bolts'],
+    to: ['blast', 'echo'],
+    bridgeLabel: 'Bolt Charge → Blast + Echo',
+    summary: 'Every 2 Bolt Charge you earn permanently adds +10% Blast chance and +5% Echo chance!',
+  },
+  {
+    id: 'rainbow-mint',
+    name: 'Rainbow Mint',
+    icon: 'lorc/rainbow-star',
+    accent: '#C026D3',
+    price: 22,
+    from: ['rainbow'],
+    to: ['coins', 'holo'],
+    bridgeLabel: 'Rainbow → Coins + Holo',
+    summary: 'Every Rainbow match (3 different colors) pays +14 Coins and turns 1 card shimmering Holo.',
+  },
+  {
+    id: 'rainbow-beam',
+    name: 'Spectrum Ray',
+    icon: 'lorc/crystal-wand',
+    accent: '#0284C7',
+    price: 24,
+    from: ['rainbow'],
+    to: ['laser'],
+    bridgeLabel: 'Rainbow → Free Laser',
+    summary: 'Every Rainbow match fires a free Laser and permanently adds +5% Laser chance for the run!',
+  },
+  {
+    id: 'rainbow-links',
+    name: 'Chroma Web',
+    icon: 'delapouite/star-formation',
+    accent: '#0D9488',
+    price: 22,
+    from: ['rainbow'],
+    to: ['links', 'slot_power'],
+    bridgeLabel: 'Rainbow → Links + Slot',
+    summary: 'Every Rainbow match weaves 2 Links and stamps +2 permanent Slot Power on all 3 spots.',
+  },
+  {
+    id: 'unique-snowball',
+    name: 'Unique Catalyst',
+    icon: 'delapouite/polar-star',
+    accent: '#7C3AED',
+    price: 26,
+    from: ['prism'],
+    to: ['blast', 'echo', 'coins'],
+    bridgeLabel: 'All-Unique → Perm Scaling!',
+    summary: 'Every All-Unique match permanently adds +15% Blast, +10% Echo, and pays +18 Coins!',
+  },
+  {
+    id: 'unique-anvil',
+    name: 'Perfection Forge',
+    icon: 'delapouite/keystone-crown',
+    accent: '#6D28D9',
+    price: 24,
+    from: ['prism'],
+    to: ['slot_power', 'links'],
+    bridgeLabel: 'All-Unique → Slot + Links',
+    summary: 'Every All-Unique match stamps +4 permanent Slot Power on all 3 spots and weaves 2 Links!',
+  },
+  {
+    id: 'shield-cannon',
+    name: 'Aegis Cannon',
+    icon: 'lorc/shield-reflect',
+    accent: '#15803D',
+    price: 24,
+    from: ['shields'],
+    to: ['blast', 'laser'],
+    bridgeLabel: 'Shields → Blast + Laser',
+    summary: 'Each Overshield you hold adds +25% Blast chance and +20% Laser chance.',
+  },
+  {
+    id: 'shield-mint',
+    name: 'Fortress Vault',
+    icon: 'lorc/eye-shield',
+    accent: '#15803D',
+    price: 22,
+    from: ['shields'],
+    to: ['shields', 'coins'],
+    bridgeLabel: 'Full ♥ → Shield + Coins',
+    summary: 'Every 2nd match at full Hearts grants +1 Overshield (max 5) and pays +10 Coins.',
+  },
+  {
+    id: 'streak-cascade',
+    name: 'Tempo Engine',
+    icon: 'skoll/sound-waves',
+    accent: '#EA580C',
+    price: 24,
+    from: ['streak'],
+    to: ['ricochet', 'fire', 'echo'],
+    bridgeLabel: 'Streak → Bounce + Fire + Echo',
+    summary: 'Each Speed Streak step adds +10% Ricochet, +10% Fire, and +5% Echo chance!',
   },
 ];
 
@@ -448,12 +813,13 @@ export const LAB_RELIC_MAP: ReadonlyMap<string, LabRelicDef> = new Map(
   LAB_RELICS.map(r => [r.id, r])
 );
 
-/** Flattened human-scale 6-floor climb (plus smooth Endless scaling Floor 7+). */
+/** Flattened human-scale 6-floor climb with escalating biome battle music! */
 export const LAB_ENEMIES: readonly LabEnemyDef[] = [
   {
     floor: 1,
     name: 'Scout Bloop',
     title: 'Floor 1 · Warm-Up',
+    biome: 'meadow',
     isElite: false,
     isBoss: false,
     hp: 120,
@@ -466,6 +832,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     floor: 2,
     name: 'Commander Clank',
     title: 'Floor 2 · Skirmish',
+    biome: 'woods',
     isElite: false,
     isBoss: false,
     hp: 220,
@@ -478,6 +845,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     floor: 3,
     name: 'Ember Gloop',
     title: 'Floor 3 · Elite (Free Evolution!)',
+    biome: 'canyon',
     isElite: true,
     isBoss: false,
     hp: 380,
@@ -490,6 +858,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     floor: 4,
     name: 'Prism Wing Zyl',
     title: 'Floor 4 · Vanguard',
+    biome: 'peaks',
     isElite: false,
     isBoss: false,
     hp: 580,
@@ -502,6 +871,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     floor: 5,
     name: 'Bling Digger',
     title: 'Floor 5 · Elite (Free Evolution!)',
+    biome: 'summit',
     isElite: true,
     isBoss: false,
     hp: 880,
@@ -514,6 +884,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     floor: 6,
     name: 'Nebula Tri-Hydra',
     title: 'Floor 6 · Lab Boss',
+    biome: 'boss',
     isElite: false,
     isBoss: true,
     hp: 1400,
@@ -529,11 +900,12 @@ export const enemyForLabFloor = (floor: number): LabEnemyDef => {
   if (safe <= LAB_ENEMIES.length) return LAB_ENEMIES[safe - 1];
   const base = LAB_ENEMIES[(safe - 1) % LAB_ENEMIES.length];
   const extraFloors = safe - LAB_ENEMIES.length;
-  const hp = Math.round(1400 * Math.pow(1.45, extraFloors) / 10) * 10;
+  const hp = Math.round((1400 * Math.pow(1.45, extraFloors)) / 10) * 10;
   const isBoss = safe % 3 === 0;
   return {
     ...base,
     floor: safe,
+    biome: isBoss ? 'boss' : base.biome,
     isElite: !isBoss && safe % 2 === 1,
     isBoss,
     title: `Endless Floor ${safe}${isBoss ? ' · Boss' : ''}`,
@@ -543,13 +915,13 @@ export const enemyForLabFloor = (floor: number): LabEnemyDef => {
   };
 };
 
-/** 3 Quick-Start Presets so Nathan can feel BOTH organic Floor-1 growth AND the exact Links→Coins→Bombs dream combo immediately! */
+/** 5 Quick-Start Presets covering all major synergy styles! */
 export const LAB_PRESETS: readonly LabPresetDef[] = [
   {
     id: 'links_coins_bombs',
     name: 'Links → Coins → Bombs',
-    badge: 'YOUR DREAM COMBO',
-    tagline: 'Start with Link Stone + Gilded Tethers + Heavy Purse + Powder Purse so you can watch Links print Coins and crank Blast % past 100% right away!',
+    badge: 'CLASSIC COMBO',
+    tagline: 'Link Stone + Blast Powder + Gilded Tethers + Heavy Purse + Powder Purse — watch Links print Coins and push Blast % past 100%!',
     fighter: 'Orange Tabby',
     weapons: ['link-stone', 'blast-powder'],
     relics: ['gilded-tethers', 'heavy-purse', 'powder-purse'],
@@ -558,11 +930,33 @@ export const LAB_PRESETS: readonly LabPresetDef[] = [
     startingSlotPower: [{ slot: 4, power: 2 }, { slot: 7, power: 2 }],
   },
   {
+    id: 'storm_prism',
+    name: 'Storm & All-Unique Hunt',
+    badge: 'NEW TRAIT HUNTS',
+    tagline: 'Rally Horn + Prism Compass + Storm Battery + Unique Catalyst + Rainbow Mint — hunt All-Bolt, Rainbow & All-Unique sets for massive permanent run scaling!',
+    fighter: 'Chill Capybara',
+    weapons: ['rally-horn', 'prism-compass'],
+    relics: ['bolt-battery', 'unique-snowball', 'rainbow-mint'],
+    startingCoins: 18,
+    startingLinks: 0,
+  },
+  {
+    id: 'pinball_lasers',
+    name: 'Pinball Lasers & Marks',
+    badge: 'LONG CASCADES',
+    tagline: 'Prismatic Ray + Chaos Shard + Magnet + Marked Column + Pinball Bombs + Laser Anvil — chain Marks → Lasers → Ricochets → Blasts → Slot Power!',
+    fighter: 'Axolotl',
+    weapons: ['prismatic-ray', 'chaos-shard', 'magnet'],
+    relics: ['mark-blast', 'pinball-bombs', 'laser-anvil'],
+    startingCoins: 20,
+    startingLinks: 0,
+  },
+  {
     id: 'fresh',
     name: 'Fresh Climb (Floor 1)',
     badge: 'BROTATO ARC',
-    tagline: 'Start clean on Floor 1 with Link Stone + Clarity Lens and draft Converter Relics & Board Upgrades across all 6 floors.',
-    fighter: 'Axolotl',
+    tagline: 'Start clean on Floor 1 with Link Stone + Clarity Lens and discover wild Converter Relics & Permanent Morphs across 6+ floors.',
+    fighter: 'Sly Fox',
     weapons: ['link-stone', 'clarity-lens'],
     relics: [],
     startingCoins: 18,

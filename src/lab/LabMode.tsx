@@ -1,13 +1,15 @@
 /**
- * Contraption Lab (`src/lab/LabMode.tsx`) — Isolated Brotato × Balatro Prototype.
+ * Contraption Lab v2 (`src/lab/LabMode.tsx`) — Isolated Brotato × Balatro Prototype.
  *
  * Accessible right below Starfall Summit on the Main Menu (`testID="menu-lab"`).
  * Showcases:
- *  - Flattened human-scale damage (zero {evo} spikes, zero boilerplate compoundingMult)
- *  - 8 Live Run Attributes with >100% Multi-Proc Overflow
- *  - 12 Board-Changing Weapons (+ Permanent Evolutions) & 24 Brotato Converter Relics (`A -> B`)
- *  - Balatro-Style Paced Causal Chain Theater (tap any card anytime to fast-forward!)
- *  - Full Cross-Floor RunCarryoverState (hardened Slot Power, Starting Links, Run Coins, Relics)
+ *  - Real TrioEvo biome battle music (`band.enterFight` / `band.setMood` / `band.playScreenMusic('camp')`)
+ *  - Scale-locked harmonic ascending cascade audio (`band.storyBeat` + `band.cue` + `multSlam` finale)
+ *  - Real TrioEvo papercraft card VFX (`Explosion`, `Beam`, `Flames`, `Sparkles`, `Starburst`, `Ticks`)
+ *  - 16 First-Class Run Attributes with Progressive Disclosure (hide unused 0-stats until active!)
+ *  - 22 Board-Changing & Trait-Hunt Weapons (All-Bolt, Rainbow, All-Unique, Lasers, Ricochets, Marks, Shields, Shading Dare)
+ *  - 46 Brotato Cross-Attribute Converter Relics (`A -> B`)
+ *  - Long exhilarating Balatro-style cascades (up to 28 steps, accelerating cadence, tap-to-fast-forward)
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -26,7 +28,8 @@ import { EnemyAvatar } from '@/components/enemies';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import { allSets } from '@/adventure/engine/sets';
-import { band, sfx } from '@/audio';
+import { band, sfx, type FightMood } from '@/audio';
+import { NO_ALERTS } from '@/audio/director';
 import { useAppActive } from '@/hooks/useAppActive';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -37,13 +40,13 @@ import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card, PlayerStats } from '@/types';
 import {
-  LAB_ATTRIBUTES,
   LAB_PRESETS,
   LAB_RELIC_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
 import {
   advanceAfterLabFloorWin,
+  applyLabMistake,
   buyLabShopOffer,
   computeLabLiveStats,
   continueLabEndless,
@@ -51,9 +54,13 @@ import {
   evolveLabWeapon,
   forgeLabBoardSlot,
   forgeLabStartingLink,
+  formatLabStatValue,
+  getVisibleLabAttributes,
   healLabRun,
+  isLabStatOverflow,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
+  LAB_VOICE_MAP,
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
@@ -103,6 +110,135 @@ const BASE_BOARD_STATS: PlayerStats = {
   echoTimeBonusPerLink: 0,
   linkedFireMultiplier: 1,
   bonusConnectionChance: 0,
+};
+
+// ─── Audio Mood & Harmonic Ascending Cascade Helpers ─────────────────────────
+
+const buildLabFightMood = (run: LabRunState, fight: LabFightState, hp: number): FightMood => {
+  const hpFrac = Math.max(0, Math.min(1, hp / Math.max(1, fight.foeMaxHp)));
+  return {
+    arrangement: fight.enemy.biome,
+    boss: fight.enemy.isBoss,
+    status: fight.status === 'playing' ? 'playing' : fight.status,
+    paused: false,
+    hearts: run.hearts,
+    maxHearts: run.maxHearts,
+    timeLeft: Math.ceil(fight.timeLeftMs / 1000),
+    timeTotal: fight.enemy.timerSec,
+    foeHp: hpFrac,
+    wave: fight.floor,
+    waves: LAB_FINAL_FLOOR,
+    combo: Math.max(0, fight.streak),
+    hotStreak: fight.streak >= 3,
+    evolutions: [],
+    evolutionEndsMs: 0,
+    idleMs: 0,
+    frozen: false,
+    weapons: run.weapons.map(id => LAB_VOICE_MAP[id] ?? id),
+    alerts: NO_ALERTS,
+    battlePhase: 'battle',
+  };
+};
+
+/**
+ * Plays real TrioEvo music-locked harmonic ascending audio for every step of a contraption cascade:
+ *  - Step 0 fires `band.payout` (signature punchy match chord locked to the active song's chord)
+ *  - Every step climbs the consonant scale via `band.storyBeat` + `band.cue('multStep')`
+ *  - Each step adds its bespoke TrioEvo combat timbre (`blast` domino pops, `fire` licks, `laser`, `ricochet`, `linksSnapped`, `coins`, `rainbow`, `shield`, `warDrum`)
+ *  - Long chains (`>= 4` steps) land with a triumphant `multSlam` crescendo on the final beat!
+ */
+const playCascadeStepAudio = (
+  step: ChainStep,
+  stepIdx: number,
+  totalSteps: number,
+  opts: { streak: number; isRainbow: boolean }
+) => {
+  try {
+    if (stepIdx === 0 && typeof band?.payout === 'function') {
+      const tier = totalSteps >= 9 ? 2 : totalSteps >= 4 ? 1 : 0;
+      band.payout({ combo: Math.max(1, opts.streak), tier, rainbow: opts.isRainbow });
+    } else if (typeof band?.storyBeat === 'function') {
+      band.storyBeat({ weaponId: step.weaponVoiceId, step: stepIdx, totalSteps });
+    }
+
+    if (typeof band?.cue === 'function') {
+      if (stepIdx > 0) {
+        band.cue('multStep', { slot: 0, amount: Math.min(12, stepIdx + 1) });
+      }
+      switch (step.sound) {
+        case 'blast': {
+          const slots = step.affectedSlots.slice(0, 6);
+          band.cue('blast', {
+            popDelaysMs: slots.map((_, i) => i * 22),
+            popSlots: slots,
+          });
+          break;
+        }
+        case 'fire': {
+          const slots = step.affectedSlots.slice(0, 5);
+          band.cue('fire', {
+            popDelaysMs: slots.map((_, i) => i * 24),
+            popSlots: slots,
+          });
+          break;
+        }
+        case 'laser':
+          band.cue('laser');
+          break;
+        case 'ricochet':
+          band.cue('ricochet');
+          break;
+        case 'link':
+          band.cue(step.damageDelta > 0 ? 'linksSnapped' : 'link');
+          break;
+        case 'coin':
+          band.cue('coins', { amount: Math.max(2, step.coinsDelta || 4) });
+          break;
+        case 'rainbow':
+          band.cue('rainbow');
+          break;
+        case 'clarity':
+          band.cue('clarity');
+          break;
+        case 'shield':
+          band.cue('shield');
+          break;
+        case 'drum':
+          band.cue('warDrum');
+          break;
+        case 'echo':
+          band.cue('boonGain');
+          break;
+        case 'holo':
+          band.cue('twinkle');
+          break;
+        case 'anvil':
+          band.cue('parry');
+          break;
+        default:
+          if (stepIdx > 0) band.cue('ding', { slot: stepIdx % 5 });
+          break;
+      }
+
+      if (stepIdx === totalSteps - 1 && totalSteps >= 4) {
+        band.cue('multSlam', { amount: Math.min(3, Math.floor(totalSteps / 3)), afterMs: 36 });
+      }
+    }
+  } catch { /* audio optional in headless/test */ }
+};
+
+/** Balatro-style accelerating beat schedule so long 12–25 step cascades feel snappy and exhilarating! */
+const computeCascadeDelaysMs = (count: number, fastMode: boolean): number[] => {
+  const delays: number[] = [];
+  let acc = 0;
+  for (let i = 0; i < count; i++) {
+    delays.push(acc);
+    const stride = fastMode
+      ? i < 5 ? 105 : i < 10 ? 85 : 70
+      : i < 5 ? 195 : i < 10 ? 155 : 125;
+    acc += stride;
+  }
+  return delays;
 };
 
 // ─── Bouncing Gear / Relic Chip ──────────────────────────────────────────────
@@ -194,25 +330,6 @@ export interface LabModeProps {
   onExit: () => void;
 }
 
-const playStepSound = (step: ChainStep, stepIdx: number) => {
-  try {
-    if (typeof band?.cue === 'function') {
-      band.cue('multStep', { slot: 0, amount: Math.min(8, stepIdx + 1) });
-    }
-    switch (step.sound) {
-      case 'coin': sfx('coin'); break;
-      case 'blast': sfx('explosion'); break;
-      case 'fire': sfx('laser'); break;
-      case 'link': sfx('ricochet'); break;
-      case 'echo': sfx('rainbow'); break;
-      case 'clarity':
-      case 'holo': sfx('hint'); break;
-      case 'anvil': sfx('confirm'); break;
-      default: sfx('match'); break;
-    }
-  } catch { /* audio optional in headless/test */ }
-};
-
 export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
@@ -230,16 +347,68 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
   const [inspectItem, setInspectItem] = useState<{ title: string; subtitle: string; body: string; accent: string } | null>(null);
   const [hitNonce, setHitNonce] = useState(0);
   const [lastHitDmg, setLastHitDmg] = useState<number | null>(null);
+  const [shieldNotice, setShieldNotice] = useState(false);
 
   const chainTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const settleActionRef = useRef<(() => void) | null>(null);
+  const enteredFightKeyRef = useRef<string | null>(null);
+
+  // Subtle GPU-composited board shake on heavy blasts / lasers / finale
+  const shakeX = useSharedValue(0);
+  const triggerBoardShake = useCallback(
+    (amplitude = 4.5) => {
+      if (reducedMotion) return;
+      cancelAnimation(shakeX);
+      shakeX.value = withSequence(
+        withTiming(-amplitude, { duration: 28, easing: EASE.move }),
+        withTiming(amplitude * 0.85, { duration: 32, easing: EASE.move }),
+        withTiming(-amplitude * 0.45, { duration: 32, easing: EASE.move }),
+        withTiming(0, { duration: 40, easing: EASE.enterSoft })
+      );
+    },
+    [reducedMotion, shakeX]
+  );
+  const boardShakeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shakeX.value }],
+  }));
 
   const clearChainTimers = useCallback(() => {
     chainTimersRef.current.forEach(clearTimeout);
     chainTimersRef.current = [];
   }, []);
 
-  useEffect(() => () => { clearChainTimers(); }, [clearChainTimers]);
+  useEffect(() => () => {
+    clearChainTimers();
+    cancelAnimation(shakeX);
+    try {
+      band.leaveFight();
+      band.releaseScreenMusic('camp', 180);
+    } catch { /* audio optional */ }
+  }, [clearChainTimers, shakeX]);
+
+  // Real TrioEvo Music lifecycle: warm camp music in Setup/Shop, biome battle music in Fight!
+  const phase = run?.phase ?? 'setup';
+  const fightKey = run && fight && phase === 'fight' ? `${run.seed}-${fight.floor}` : null;
+
+  useEffect(() => {
+    try {
+      if (phase === 'setup' || phase === 'shop') {
+        enteredFightKeyRef.current = null;
+        band.leaveFight();
+        band.playScreenMusic('camp');
+      } else if (phase === 'fight' && run && fight && fightKey) {
+        if (enteredFightKeyRef.current !== fightKey) {
+          enteredFightKeyRef.current = fightKey;
+          band.enterFight(buildLabFightMood(run, fight, displayHp));
+        } else {
+          band.setMood(buildLabFightMood(run, fight, displayHp));
+        }
+      } else if (phase === 'victory' || phase === 'defeat') {
+        enteredFightKeyRef.current = null;
+        band.finale(phase === 'victory');
+      }
+    } catch { /* audio optional in headless/test */ }
+  }, [phase, fightKey, run, fight, displayHp]);
 
   const startPreset = useCallback((presetId: LabPresetId) => {
     sfx('confirm');
@@ -257,6 +426,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     setRunningCoins(0);
     setManualHintIds([]);
     setInspectItem(null);
+    setShieldNotice(false);
   }, [clearChainTimers]);
 
   const settleChainImmediately = useCallback(() => {
@@ -294,6 +464,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     settleChainImmediately();
     setManualHintIds([]);
     setInspectItem(null);
+    setShieldNotice(false);
 
     const trio = affectedCards.slice(0, 3);
     const hpBefore = fight.foeHp;
@@ -318,19 +489,18 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
       setRunningDamage(res.totalDamage);
       setRunningCoins(res.totalCoins);
       if (res.foeDefeated) {
-        sfx('foeDefeated');
+        try { band.cue('foeDefeated'); } catch { sfx('foeDefeated'); }
         const nextAfterWin = advanceAfterLabFloorWin(res.run, res.fight);
-        // Short 480ms curtain-call beat so the final chain & KO land cleanly before Shop!
         const t = setTimeout(() => {
           setRun(nextAfterWin);
           setFight(null);
-        }, reducedMotion ? 160 : 480);
+        }, reducedMotion ? 160 : 520);
         chainTimersRef.current.push(t);
       }
     };
 
     if (reducedMotion || steps.length === 1) {
-      playStepSound(steps[0], 0);
+      playCascadeStepAudio(steps[0], 0, steps.length, { streak: res.fight.streak, isRainbow: res.isRainbow });
       setHitNonce(n => n + 1);
       setLastHitDmg(res.totalDamage);
       finalizeChain();
@@ -339,7 +509,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
 
     setChainPlaying(true);
     settleActionRef.current = finalizeChain;
-    const stepMs = fastMode ? 120 : 210;
+    const delays = computeCascadeDelaysMs(steps.length, fastMode);
     let cumDmg = 0;
     let cumCoins = 0;
 
@@ -351,45 +521,50 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
         setRunningDamage(dmgAtStep);
         setRunningCoins(coinsAtStep);
         setDisplayHp(Math.max(0, hpBefore - dmgAtStep));
-        playStepSound(step, idx);
+        playCascadeStepAudio(step, idx, steps.length, { streak: res.fight.streak, isRainbow: res.isRainbow });
         if (step.damageDelta > 0) {
           setHitNonce(n => n + 1);
           setLastHitDmg(step.damageDelta);
         }
+        if (step.vfx === 'explosion' || step.vfx === 'beam' || (idx === steps.length - 1 && steps.length >= 5)) {
+          triggerBoardShake(step.vfx === 'explosion' ? 5.5 : 3.5);
+        }
         if (idx === steps.length - 1) {
-          const endTimer = setTimeout(finalizeChain, fastMode ? 110 : 180);
+          const endTimer = setTimeout(finalizeChain, fastMode ? 115 : 190);
           chainTimersRef.current.push(endTimer);
         }
-      }, idx * stepMs);
+      }, delays[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, clearChainTimers, settleChainImmediately]);
+  }, [run, fight, fastMode, reducedMotion, clearChainTimers, settleChainImmediately, triggerBoardShake]);
 
   const handleInvalidSelection = useCallback(() => {
     if (!run || !fight || fight.status !== 'playing') return;
-    sfx('hurt');
-    triggerHaptic('error');
-    setRun(prev => {
-      if (!prev) return prev;
-      const nextHearts = Math.max(0, prev.hearts - 1);
-      if (nextHearts <= 0) {
-        setFight(f => (f ? { ...f, status: 'lost' } : f));
-        return { ...prev, hearts: 0, phase: 'defeat' };
-      }
-      return { ...prev, hearts: nextHearts };
-    });
-  }, [run, fight]);
+    const res = applyLabMistake(run, fight);
+    setRun(res.run);
+    setFight(res.fight);
+    if (res.shielded) {
+      try { band.cue('shield'); } catch { sfx('confirm'); }
+      triggerHaptic('medium');
+      setShieldNotice(true);
+      const t = setTimeout(() => setShieldNotice(false), 1400);
+      chainTimersRef.current.push(t);
+    } else {
+      try { band.cue('hurt'); } catch { sfx('hurt'); }
+      triggerHaptic('error');
+      triggerBoardShake(6);
+    }
+  }, [run, fight, triggerBoardShake]);
 
   const handleUseHint = useCallback(() => {
     if (!run || !fight || run.hints <= 0 || fight.status !== 'playing') return;
     const sets = allSets(fight.board, fight.activeAttributes);
     if (sets.length === 0) return;
-    sfx('hint');
+    try { band.cue('hint'); } catch { sfx('hint'); }
     setManualHintIds(sets[0].map(c => c.id));
     setRun(prev => (prev ? { ...prev, hints: Math.max(0, prev.hints - 1) } : prev));
   }, [run, fight]);
 
-  // Shop callbacks
   const handleStartNextFloor = useCallback(() => {
     if (!run) return;
     sfx('confirm');
@@ -404,6 +579,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     setRunningCoins(0);
     setManualHintIds([]);
     setInspectItem(null);
+    setShieldNotice(false);
   }, [run, clearChainTimers]);
 
   const liveStats = useMemo(() => (run ? computeLabLiveStats(run, fight) : null), [run, fight]);
@@ -411,8 +587,13 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     if (!fight || chainIdx < 0 || chainIdx >= fight.lastChain.length) return null;
     return fight.lastChain[chainIdx];
   }, [fight, chainIdx]);
+  const livePlayingStep: ChainStep | null = chainPlaying ? activeStep : null;
 
-  // Group duplicate relics cleanly for the Relic Rail
+  const visibleLiveAttrs = useMemo(
+    () => (run && liveStats ? getVisibleLabAttributes(run, fight, liveStats, livePlayingStep) : []),
+    [run, fight, liveStats, livePlayingStep]
+  );
+
   const groupedRelics = useMemo(() => {
     if (!run) return [];
     const map = new Map<string, number>();
@@ -438,14 +619,14 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             </TactilePressable>
             <View style={st.protoBadge}>
               <Icon name="lorc/fizzing-flask" size={13} color="#FFFDF7" noShadow />
-              <Text style={st.protoBadgeText}>PROTOTYPE</Text>
+              <Text style={st.protoBadgeText}>PROTOTYPE v2</Text>
             </View>
           </View>
 
           <View style={st.setupTitleBlock}>
             <Text style={st.setupTitle}>CONTRAPTION LAB</Text>
             <Text style={st.setupSub}>
-              No {'{evo}'} cliffs. Flat human numbers. Enmeshed Brotato Converter Relics, &gt;100% Double-Blast overflow, Balatro chain choreography, and full cross-floor Board Blueprint persistence!
+              16 Synergy Nodes · 22 Board &amp; Trait-Hunt Weapons · 46 Brotato Converters · Live TrioEvo Music &amp; Card VFX! Unused stats stay hidden until your build wakes them up.
             </Text>
           </View>
 
@@ -501,12 +682,30 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
         <PaperTextureLayer tone="cream" opacity={0.42} />
         <LabShopView
           run={run}
-          onBuyOffer={idx => { sfx('coin'); setRun(prev => (prev ? buyLabShopOffer(prev, idx) : prev)); }}
-          onReroll={() => { sfx('click'); setRun(prev => (prev ? rerollLabShop(prev) : prev)); }}
-          onForgeSlot={slot => { sfx('confirm'); setRun(prev => (prev ? forgeLabBoardSlot(prev, slot) : prev)); }}
-          onForgeLink={() => { sfx('confirm'); setRun(prev => (prev ? forgeLabStartingLink(prev) : prev)); }}
-          onEvolveWeapon={wid => { sfx('levelup'); setRun(prev => (prev ? evolveLabWeapon(prev, wid) : prev)); }}
-          onHeal={() => { sfx('heart'); setRun(prev => (prev ? healLabRun(prev) : prev)); }}
+          onBuyOffer={idx => {
+            try { band.cue('register'); } catch { sfx('coin'); }
+            setRun(prev => (prev ? buyLabShopOffer(prev, idx) : prev));
+          }}
+          onReroll={() => {
+            try { band.cue('reelSpin'); } catch { sfx('click'); }
+            setRun(prev => (prev ? rerollLabShop(prev) : prev));
+          }}
+          onForgeSlot={slot => {
+            try { band.cue('parry'); } catch { sfx('confirm'); }
+            setRun(prev => (prev ? forgeLabBoardSlot(prev, slot) : prev));
+          }}
+          onForgeLink={() => {
+            try { band.cue('link'); } catch { sfx('confirm'); }
+            setRun(prev => (prev ? forgeLabStartingLink(prev) : prev));
+          }}
+          onEvolveWeapon={wid => {
+            try { band.cue('levelUp'); } catch { sfx('levelup'); }
+            setRun(prev => (prev ? evolveLabWeapon(prev, wid) : prev));
+          }}
+          onHeal={() => {
+            sfx('heart');
+            setRun(prev => (prev ? healLabRun(prev) : prev));
+          }}
           onNextFloor={handleStartNextFloor}
           onExit={onExit}
         />
@@ -533,7 +732,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
               <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalDamage}</Text><Text style={st.endStatLbl}>Total DMG</Text></View>
               <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.biggestChainDamage}</Text><Text style={st.endStatLbl}>Best Chain</Text></View>
               <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.longestChainSteps}</Text><Text style={st.endStatLbl}>Max Steps</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalBlasts}</Text><Text style={st.endStatLbl}>Blasts</Text></View>
+              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalBlasts + run.stats.totalLasers + run.stats.totalRicochets}</Text><Text style={st.endStatLbl}>Procs</Text></View>
               <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalLinksSnapped}</Text><Text style={st.endStatLbl}>Links Pop</Text></View>
               <View style={st.endStatBox}><Text style={st.endStatNum}>{run.relics.length}</Text><Text style={st.endStatLbl}>Relics</Text></View>
             </View>
@@ -592,6 +791,12 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             <Text style={st.floorTagText} numberOfLines={1}>{fight.enemy.title}</Text>
           </View>
           <View style={st.hudPills}>
+            {fight.shields > 0 && (
+              <View style={st.hudShieldPill} testID="lab-hud-shields">
+                <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
+                <Text style={st.hudShieldText}>{fight.shields}</Text>
+              </View>
+            )}
             <View style={st.hudHeartPill}>
               <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
               <Text style={st.hudHeartText}>{run.hearts}</Text>
@@ -638,14 +843,28 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             <View style={st.hpTrack}>
               <View style={[st.hpFill, { width: `${hpPct}%` }]} />
             </View>
-            {fight.simplifiedTrait && (
-              <View style={st.clarityBanner}>
-                <Icon name="lorc/sheikah-eye" size={11} color="#0369A1" noShadow />
-                <Text style={st.clarityBannerText}>
-                  CLARITY: {fight.simplifiedTrait.toUpperCase()} UNIFIED ({fight.clarityMatchesLeft} left)
-                </Text>
-              </View>
-            )}
+            <View style={st.stageStatusRow}>
+              {fight.simplifiedTrait && (
+                <View style={st.clarityBanner}>
+                  <Icon name="lorc/sheikah-eye" size={11} color="#0369A1" noShadow />
+                  <Text style={st.clarityBannerText}>
+                    CLARITY: {fight.simplifiedTrait.toUpperCase()} ({fight.clarityMatchesLeft} left)
+                  </Text>
+                </View>
+              )}
+              {liveStats.hasShading && (
+                <View style={st.veilBanner}>
+                  <Icon name="lorc/third-eye" size={11} color="#7C3AED" noShadow />
+                  <Text style={st.veilBannerText}>SHADING ON (×{run.evolvedWeapons.includes('prism-veil') ? '2.5' : '2'})</Text>
+                </View>
+              )}
+              {shieldNotice && (
+                <View style={st.shieldNoticeBanner}>
+                  <Icon name="lorc/checked-shield" size={11} color="#15803D" noShadow />
+                  <Text style={st.shieldNoticeText}>SHIELD BLOCKED MISTAKE!</Text>
+                </View>
+              )}
+            </View>
           </View>
 
           <View style={st.avatarWrap}>
@@ -663,23 +882,12 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
           </View>
         </View>
 
-        {/* Live 8-Attribute Strip (Always Visible Brotato Stat Sheet — all 8 visible at a glance!) */}
+        {/* Progressive Live Stat Strip — Hides unused 0-stats until your build activates them! */}
         <View style={st.liveStatsRow} testID="lab-live-stats">
-          {LAB_ATTRIBUTES.map(attr => {
-            const isLit = activeStep?.highlightAttr === attr.id;
-            const valueStr =
-              attr.id === 'slot_power' ? `+${liveStats.slotPowerTotal}`
-                : attr.id === 'links' ? `${liveStats.activeLinks}`
-                  : attr.id === 'blast' ? `${liveStats.blastPct}%${liveStats.blastPct >= 100 ? ' ×2!' : ''}`
-                    : attr.id === 'coins' ? `${liveStats.coinsHeld}¢`
-                      : attr.id === 'fire' ? `${liveStats.firePct}%${liveStats.firePct >= 100 ? ' ×2!' : ''}`
-                        : attr.id === 'echo' ? `${liveStats.echoPct}%`
-                          : attr.id === 'holo' ? `${liveStats.holoPct}%`
-                            : `${liveStats.boardSize}`;
-            const isOverflow =
-              (attr.id === 'blast' && liveStats.blastPct >= 100) ||
-              (attr.id === 'fire' && liveStats.firePct >= 100) ||
-              (attr.id === 'echo' && liveStats.echoPct >= 100);
+          {visibleLiveAttrs.map(attr => {
+            const isLit = livePlayingStep?.highlightAttr === attr.id;
+            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
+            const isOverflow = isLabStatOverflow(attr.id, liveStats);
             return (
               <View
                 key={attr.id}
@@ -691,21 +899,21 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
                 ]}
               >
                 <Icon name={attr.icon} size={13} color={isLit ? '#FFFFFF' : attr.color} noShadow />
-                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]} numberOfLines={1}>{attr.short}</Text>
-                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]} numberOfLines={1}>{valueStr}</Text>
+                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
+                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
               </View>
             );
           })}
         </View>
 
-        {/* Weapon Belt + Brotato Converter Relic Rail (Each bounces & pops its badge when firing!) */}
+        {/* Weapon Belt + Brotato Converter Relic Rail */}
         <View style={st.gearRailRow} testID="lab-gear-rail">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.gearRailScroll}>
             {run.weapons.map(wid => {
               const w = LAB_WEAPON_MAP.get(wid);
               if (!w) return null;
               const evolved = run.evolvedWeapons.includes(wid);
-              const isFiring = activeStep?.sourceRef === `weapon:${wid}`;
+              const isFiring = livePlayingStep?.sourceRef === `weapon:${wid}`;
               return (
                 <ContraptionChip
                   key={wid}
@@ -714,7 +922,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
                   accent={w.accent}
                   label={evolved ? w.evoName : w.name}
                   evolved={evolved}
-                  activeBadge={isFiring ? activeStep.badge : null}
+                  activeBadge={isFiring ? livePlayingStep.badge : null}
                   selected={inspectItem?.title === (evolved ? w.evoName : w.name)}
                   reduced={reducedMotion}
                   onPress={() => {
@@ -735,7 +943,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             })}
             {groupedRelics.length > 0 && <View style={st.railDivider} />}
             {groupedRelics.map(({ id, count, def }) => {
-              const isFiring = activeStep?.sourceRef === `relic:${id}`;
+              const isFiring = livePlayingStep?.sourceRef === `relic:${id}`;
               return (
                 <ContraptionChip
                   key={id}
@@ -745,7 +953,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
                   label={def.name}
                   count={count}
                   isRelic
-                  activeBadge={isFiring ? activeStep.badge : null}
+                  activeBadge={isFiring ? livePlayingStep.badge : null}
                   selected={inspectItem?.title === def.name}
                   reduced={reducedMotion}
                   onPress={() => {
@@ -792,8 +1000,11 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
           onSkip={settleChainImmediately}
         />
 
-        {/* Real GameBoard + BoardLinkTethers + Tiered Socket Power & Beat Flash Overlay */}
-        <View style={st.boardFrame} onTouchStart={chainPlaying ? settleChainImmediately : undefined}>
+        {/* Real GameBoard + BoardLinkTethers + Real Papercraft Card VFX Overlay */}
+        <Animated.View
+          style={[st.boardFrame, boardShakeStyle]}
+          onTouchStart={chainPlaying ? settleChainImmediately : undefined}
+        >
           <GameBoard
             cards={fight.board}
             onMatch={handleMatch}
@@ -815,9 +1026,9 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             boardLength={fight.board.length}
             slotPower={fight.slotPower}
             columns={LAB_GRID_COLS}
-            activeStep={activeStep}
+            activeStep={livePlayingStep}
           />
-        </View>
+        </Animated.View>
       </ScrollView>
     </View>
   );
@@ -870,7 +1081,12 @@ const st = StyleSheet.create({
   },
   floorTag: { flex: 1, minWidth: 0 },
   floorTagText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK },
-  hudPills: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  hudPills: { flexDirection: 'row', alignItems: 'center', gap: 4.5 },
+  hudShieldPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: '#DCFCE7', borderRadius: 8, borderWidth: 1.2, borderColor: '#15803D', paddingHorizontal: 6, paddingVertical: 3,
+  },
+  hudShieldText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#166534' },
   hudHeartPill: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
     backgroundColor: '#FEE2E2', borderRadius: 8, borderWidth: 1.2, borderColor: '#DC2626', paddingHorizontal: 6, paddingVertical: 3,
@@ -904,25 +1120,35 @@ const st = StyleSheet.create({
     height: 12, borderRadius: 6, backgroundColor: '#E2E8F0', borderWidth: 1.2, borderColor: '#94A3B8', overflow: 'hidden',
   },
   hpFill: { height: '100%', backgroundColor: '#DC2626', borderRadius: 5 },
+  stageStatusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   clarityBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#E0F2FE', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, alignSelf: 'flex-start',
+    backgroundColor: '#E0F2FE', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
   },
   clarityBannerText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#0369A1' },
-  liveStatsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4.5, paddingVertical: 1 },
+  veilBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#F3E8FF', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  veilBannerText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#6D28D9' },
+  shieldNoticeBanner: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#DCFCE7', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  shieldNoticeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#166534' },
+  liveStatsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, paddingVertical: 1 },
   liveAttrChip: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3,
-    width: '23.8%',
-    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 4, paddingVertical: 3.5,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 7.5, paddingVertical: 3.5,
   },
   liveAttrOverflow: { borderWidth: 2 },
-  liveAttrShort: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', flexShrink: 1 },
-  liveAttrVal: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', fontVariant: ['tabular-nums'], flexShrink: 1 },
-  gearRailRow: { minHeight: 46, justifyContent: 'flex-end' },
-  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 14, paddingHorizontal: 2 },
+  liveAttrShort: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900' },
+  liveAttrVal: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  gearRailRow: { minHeight: 58, justifyContent: 'flex-end' },
+  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, paddingTop: 22, paddingHorizontal: 14 },
   chipOuter: { position: 'relative', alignItems: 'center' },
   floatingBadge: {
-    position: 'absolute', top: -15, zIndex: 20,
+    position: 'absolute', top: -18, zIndex: 20,
     paddingHorizontal: 5, paddingVertical: 1.5, borderRadius: 6,
   },
   floatingBadgeText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFFFF' },

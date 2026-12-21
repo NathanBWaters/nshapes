@@ -1,6 +1,6 @@
 /**
- * Contraption Lab — Brotato Shop, Synergy Pivot Highlights, Interactive Run Board Blueprint,
- * and Permanent Weapon Evolution Forge.
+ * Contraption Lab v2 — Dead-Simple Brotato Shop, Progressive Carrying Stats,
+ * Synergy Pivot Highlights, Interactive Run Board Blueprint, and Permanent Morph Forge.
  */
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,12 +11,14 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   enemyForLabFloor,
-  LAB_ATTRIBUTES,
   LAB_RELIC_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
 import {
   computeLabLiveStats,
+  formatLabStatValue,
+  getVisibleLabAttributes,
+  isLabStatOverflow,
   LAB_EVOLVE_SHOP_COST,
   LAB_GRID_COLS,
   LAB_HEAL_COST,
@@ -52,6 +54,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 }) => {
   const shop = run.shop;
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
+  const visibleAttrs = useMemo(() => getVisibleLabAttributes(run, null, stats, null), [run, stats]);
   const nextEnemy = useMemo(() => enemyForLabFloor(run.floor), [run.floor]);
   const boardSize = useMemo(() => targetLabBoardSize(run), [run]);
   const rows = Math.max(2, Math.ceil(boardSize / LAB_GRID_COLS));
@@ -77,6 +80,12 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <Text style={st.backBtnText}>Menu</Text>
         </TactilePressable>
         <View style={st.headerStats}>
+          {stats.shields > 0 && (
+            <View style={st.statPillShield}>
+              <Icon name="lorc/checked-shield" size={13} color="#15803D" noShadow />
+              <Text style={st.statPillShieldText}>{stats.shields}</Text>
+            </View>
+          )}
           <View style={st.statPillGold} testID="lab-shop-coins">
             <Icon name="lorc/crown-coin" size={14} color="#A16207" noShadow />
             <Text style={st.statPillGoldText}>{run.coins}¢</Text>
@@ -94,7 +103,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={14} />
           <View style={st.victoryTop}>
             <Icon name="lorc/trophy" size={18} color="#B45309" noShadow />
-            <Text style={st.victoryTitle}>
+            <Text style={st.victoryTitle} numberOfLines={1}>
               FLOOR {run.lastVictory.floor} CLEARED · {run.lastVictory.enemyName.toUpperCase()}
             </Text>
           </View>
@@ -102,6 +111,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <View style={st.carryChipGold}>
               <Text style={st.carryChipText}>+{run.lastVictory.coinReward}¢ Reward</Text>
             </View>
+            {run.lastVictory.longestChainSteps >= 4 && (
+              <View style={st.carryChipIndigo}>
+                <Text style={st.carryChipText}>{run.lastVictory.longestChainSteps}-Step Chain!</Text>
+              </View>
+            )}
             {run.lastVictory.hardenedSlotPower > 0 && (
               <View style={st.carryChipAmber}>
                 <Text style={st.carryChipText}>+{run.lastVictory.hardenedSlotPower} Slot Power Hardened!</Text>
@@ -121,23 +135,24 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       )}
 
-      {/* Live Persistent 8-Attribute Summary */}
+      {/* Live Persistent Carrying Stats (Progressive Disclosure: only shows active stats!) */}
       <View style={st.sectionBlock}>
         <Text style={st.sectionHeader}>YOUR CARRYING CONTRAPTION STATS</Text>
-        <View style={st.attrGrid}>
-          {LAB_ATTRIBUTES.map(attr => {
-            const val =
-              attr.id === 'slot_power' ? `+${stats.slotPowerTotal}`
-                : attr.id === 'links' ? `${stats.activeLinks} start`
-                  : attr.id === 'blast' ? `${stats.blastPct}%${stats.blastPct >= 100 ? ' 2×' : ''}`
-                    : attr.id === 'coins' ? `${stats.coinsHeld}¢`
-                      : attr.id === 'fire' ? `${stats.firePct}%`
-                        : attr.id === 'echo' ? `${stats.echoPct}%`
-                          : attr.id === 'holo' ? `${stats.holoPct}%`
-                            : `${stats.boardSize} cards`;
+        <View style={st.attrGrid} testID="lab-shop-stats">
+          {visibleAttrs.map(attr => {
+            const val = formatLabStatValue(attr.id, stats, null, false);
+            const overflow = isLabStatOverflow(attr.id, stats);
             return (
-              <View key={attr.id} style={[st.attrPill, { backgroundColor: attr.bg, borderColor: `${attr.color}55` }]}>
-                <Icon name={attr.icon} size={12} color={attr.color} noShadow />
+              <View
+                key={attr.id}
+                testID={`lab-shop-stat-${attr.id}`}
+                style={[
+                  st.attrPill,
+                  { backgroundColor: attr.bg, borderColor: overflow ? '#EA580C' : `${attr.color}55` },
+                  overflow && st.attrPillOverflow,
+                ]}
+              >
+                <Icon name={attr.icon} size={13} color={attr.color} noShadow />
                 <Text style={[st.attrLabel, { color: attr.color }]}>{attr.short}</Text>
                 <Text style={[st.attrVal, { color: INK }]}>{val}</Text>
               </View>
@@ -203,7 +218,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               >
                 {offer.synergyCallout && !offer.sold && (
                   <View style={[st.synergyBanner, { backgroundColor: accent }]}>
-                    <Icon name="delapouite/sparkles" size={11} color="#FFFDF7" noShadow />
+                    <Icon name="delapouite/sparkles" size={12} color="#FFFDF7" noShadow />
                     <Text style={st.synergyBannerText} numberOfLines={1}>{offer.synergyCallout}</Text>
                   </View>
                 )}
@@ -213,9 +228,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       <Icon name={icon} size={20} color={accent} noShadow />
                     </View>
                     <View style={st.offerTitleCol}>
-                      <Text style={st.offerKindTag}>
-                        {isRelic ? `CONVERTER · ${relic?.bridgeLabel ?? ''}` : `BOARD WEAPON (${run.weapons.length}/${LAB_MAX_WEAPONS})`}
-                      </Text>
+                      <View style={st.offerTagRow}>
+                        <Text style={st.offerKindTag} numberOfLines={1}>
+                          {isRelic ? `CONVERTER · ${relic?.bridgeLabel ?? ''}` : `BOARD WEAPON (${run.weapons.length}/${LAB_MAX_WEAPONS})`}
+                        </Text>
+                        {relic?.isTradeoff && (
+                          <View style={st.tradeoffBadge}>
+                            <Text style={st.tradeoffBadgeText}>± DARE</Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={st.offerName} numberOfLines={1}>{name}</Text>
                     </View>
                     <View style={[st.priceTag, offer.sold && st.priceTagSold]}>
@@ -291,7 +313,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </View>
 
-      {/* Permanent Weapon Evolution Forge (Zero {evo} Soup — Pure Physical Morphs!) */}
+      {/* Permanent Weapon Evolution Forge */}
       {unevolvedWeapons.length > 0 && (
         <View style={[st.evoCard, PAPER_SHADOW.sm]}>
           <View style={st.sectionHeaderRow}>
@@ -358,7 +380,13 @@ const st = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6,
   },
   backBtnText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: INK },
-  headerStats: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerStats: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  statPillShield: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#DCFCE7', borderRadius: 999, borderWidth: 1.5, borderColor: '#15803D',
+    paddingHorizontal: 9, paddingVertical: 5,
+  },
+  statPillShieldText: { fontFamily: MONO_FONT, fontSize: 13, fontWeight: '900', color: '#166534' },
   statPillGold: {
     flexDirection: 'row', alignItems: 'center', gap: 5,
     backgroundColor: '#FEF9C3', borderRadius: 999, borderWidth: 1.5, borderColor: '#CA8A04',
@@ -376,9 +404,10 @@ const st = StyleSheet.create({
     borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#D97706', padding: 12, gap: 8,
   },
   victoryTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  victoryTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: '#78350F', letterSpacing: 0.4 },
+  victoryTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: '#78350F', letterSpacing: 0.4, flexShrink: 1 },
   carryoverChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   carryChipGold: { backgroundColor: '#FEF08A', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
+  carryChipIndigo: { backgroundColor: '#E0E7FF', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
   carryChipAmber: { backgroundColor: '#FFEDD5', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
   carryChipTeal: { backgroundColor: '#CCFBF1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
   carryChipPurple: { backgroundColor: '#EDE9FE', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
@@ -389,8 +418,9 @@ const st = StyleSheet.create({
   attrGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   attrPill: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 7, paddingVertical: 4,
+    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 8, paddingVertical: 4,
   },
+  attrPillOverflow: { borderWidth: 2 },
   attrLabel: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900' },
   attrVal: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
   shopMiniActions: { flexDirection: 'row', gap: 6 },
@@ -420,7 +450,13 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   offerTitleCol: { flex: 1, minWidth: 0 },
-  offerKindTag: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
+  offerTagRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  offerKindTag: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1 },
+  tradeoffBadge: {
+    backgroundColor: '#FFE4E6', borderRadius: 5, borderWidth: 1, borderColor: '#BE123C',
+    paddingHorizontal: 4, paddingVertical: 0.5,
+  },
+  tradeoffBadgeText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', color: '#9F1239' },
   offerName: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: INK },
   priceTag: {
     backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
