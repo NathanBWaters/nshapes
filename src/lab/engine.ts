@@ -10,11 +10,12 @@
  *  - Longer exhilarating cascades (up to 28 steps, Echo depth up to 3) with real card VFX metadata
  *  - Full Cross-Floor RunCarryoverState (Slot Power hardening, Starting Links, Coins, Relics, Morphs, Trait Snowballs)
  */
-import type { AttributeName, BoardConnection, Card, Color, Shading, Shape } from '@/types';
+import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
 import { allSets } from '@/adventure/engine/sets';
 import {
   enemyForLabFloor,
+  getLabFighterPassive,
   LAB_ATTR_MAP,
   LAB_ATTRIBUTES,
   LAB_PRESETS,
@@ -187,7 +188,8 @@ export const computeLabLiveStats = (
   const aegisStartShields = hasLabWeapon(run, 'aegis-ward')
     ? isLabWeaponEvolved(run, 'aegis-ward') ? 3 : 2
     : 0;
-  const shields = fight ? fight.shields : Math.min(5, run.attrs.startingShields + aegisStartShields);
+  const tabbyStartShield = run.fighter === 'Orange Tabby' ? 1 : 0;
+  const shields = fight ? fight.shields : Math.min(5, run.attrs.startingShields + aegisStartShields + tabbyStartShield);
   const streak = fight ? fight.streak : 0;
 
   const boltCharge = run.attrs.boltCharge;
@@ -218,10 +220,12 @@ export const computeLabLiveStats = (
   const flintBonus = hasLabWeapon(run, 'flint-spark')
     ? isLabWeaponEvolved(run, 'flint-spark') ? 50 : 35
     : 0;
+  const tigerFireBonus = run.fighter === 'Ember Tiger' ? 25 : 0;
   const tempoEngineCount = relicCount(run, 'streak-cascade');
   const firePct =
     run.attrs.bonusFirePct +
     flintBonus +
+    tigerFireBonus +
     crampedCount * 25 +
     tempoEngineCount * streak * 10 +
     (fight?.tempFireBonusPct ?? 0);
@@ -242,10 +246,12 @@ export const computeLabLiveStats = (
   const chaosShardBonus = hasLabWeapon(run, 'chaos-shard')
     ? isLabWeaponEvolved(run, 'chaos-shard') ? 55 : 40
     : 0;
+  const platypusRicochet = run.fighter === 'Crafty Platypus' ? 25 : 0;
   const chainRicochetCount = relicCount(run, 'chain-ricochet');
   const ricochetPct =
     run.attrs.bonusRicochetPct +
     chaosShardBonus +
+    platypusRicochet +
     chainRicochetCount * activeLinks * 15 +
     tempoEngineCount * streak * 10 +
     (fight?.tempRicochetBonusPct ?? 0);
@@ -253,11 +259,13 @@ export const computeLabLiveStats = (
   const echoStoneBonus = hasLabWeapon(run, 'echo-stone')
     ? isLabWeaponEvolved(run, 'echo-stone') ? 45 : 25
     : 0;
+  const axolotlEcho = run.fighter === 'Axolotl' ? 20 : 0;
   const coinShimmerCount = relicCount(run, 'coin-shimmer');
   const markEchoCount = relicCount(run, 'mark-echo');
   const echoPct =
     run.attrs.bonusEchoPct +
     echoStoneBonus +
+    axolotlEcho +
     coinShimmerCount * Math.floor(run.coins / 25) * 5 +
     markEchoCount * marksCount * 15 +
     boltSurgeCount * Math.floor(boltCharge / 2) * 5 +
@@ -307,7 +315,8 @@ export const computeLabLiveStats = (
   };
 };
 
-const buildReferencesAttr = (run: Pick<LabRunState, 'weapons' | 'relics'>, id: LabAttrId): boolean => {
+const buildReferencesAttr = (run: Pick<LabRunState, 'weapons' | 'relics' | 'fighter'>, id: LabAttrId): boolean => {
+  if (getLabFighterPassive(run.fighter).synergies.includes(id)) return true;
   for (const wid of run.weapons) {
     if (LAB_WEAPON_MAP.get(wid)?.produces.includes(id)) return true;
   }
@@ -608,25 +617,42 @@ const stampFreshMarks = (
   return candidates;
 };
 
+export const centerSlotForBoard = (boardLen: number, cols = LAB_GRID_COLS): number => {
+  const rows = Math.max(1, Math.ceil(boardLen / cols));
+  const midRow = Math.floor((rows - 1) / 2);
+  const midCol = Math.floor(cols / 2);
+  return Math.min(boardLen - 1, midRow * cols + midCol);
+};
+
 // ─── Run Lifecycle ───────────────────────────────────────────────────────────
 
-export const createLabRun = (presetId: LabPresetId = 'links_coins_bombs', seed = 4242): LabRunState => {
+export const createLabRun = (
+  presetId: LabPresetId = 'links_coins_bombs',
+  seed = 4242,
+  fighterOverride?: CharacterName
+): LabRunState => {
   const preset = LAB_PRESETS.find(p => p.id === presetId) ?? LAB_PRESETS[0];
+  const fighter = fighterOverride ?? preset.fighter;
   const slotPower = new Array<number>(LAB_MAX_BOARD).fill(0);
   for (const entry of preset.startingSlotPower ?? []) {
     if (entry.slot >= 0 && entry.slot < LAB_MAX_BOARD) {
       slotPower[entry.slot] = entry.power;
     }
   }
+  if (fighter === 'Cairn Turtle') {
+    slotPower[4] = Math.max(slotPower[4] ?? 0, 6);
+  }
+  const maxHearts = fighter === 'Panda' ? 6 : 8;
   return {
+    runId: `lab-${seed}-${preset.id}`,
     seed,
     rngState: seed | 0,
     presetId: preset.id,
-    fighter: preset.fighter,
+    fighter,
     floor: 1,
     phase: 'fight',
-    hearts: 8,
-    maxHearts: 8,
+    hearts: maxHearts,
+    maxHearts,
     coins: preset.startingCoins,
     hints: 3,
     weapons: [...preset.weapons],
@@ -664,6 +690,8 @@ export const createLabRun = (presetId: LabPresetId = 'links_coins_bombs', seed =
       totalRicochets: 0,
       totalEchoes: 0,
       totalLinksSnapped: 0,
+      shopBuys: 0,
+      shopRerolls: 0,
     },
   };
 };
@@ -686,6 +714,12 @@ export const startLabFloor = (run: LabRunState): { run: LabRunState; fight: LabF
     for (let s = Math.max(0, boardSize - LAB_GRID_COLS); s < boardSize; s++) {
       slotPower[s] = (slotPower[s] ?? 0) + add;
     }
+  }
+
+  // Cairn Turtle guarantees its center Living Anvil spot starts at >= +6 Slot Power
+  if (run.fighter === 'Cairn Turtle') {
+    const center = centerSlotForBoard(boardSize);
+    slotPower[center] = Math.max(slotPower[center] ?? 0, 6);
   }
 
   const openingSlotPower = [...slotPower];
@@ -740,11 +774,12 @@ export const startLabFloor = (run: LabRunState): { run: LabRunState; fight: LabF
     hasLabWeapon(run, 'link-stone') && isLabWeaponEvolved(run, 'link-stone')
   );
 
-  // Starting Overshields (Aegis Ward + persistent run shields)
+  // Starting Overshields (Aegis Ward + Orange Tabby Scrappy + persistent run shields)
   const aegisShields = hasLabWeapon(run, 'aegis-ward')
     ? isLabWeaponEvolved(run, 'aegis-ward') ? 3 : 2
     : 0;
-  const shields = Math.min(5, run.attrs.startingShields + aegisShields);
+  const tabbyShield = run.fighter === 'Orange Tabby' ? 1 : 0;
+  const shields = Math.min(5, run.attrs.startingShields + aegisShields + tabbyShield);
 
   const fight: LabFightState = {
     floor: run.floor,
@@ -765,6 +800,10 @@ export const startLabFloor = (run: LabRunState): { run: LabRunState; fight: LabF
     streak: 0,
     lastMatchedSlots: [],
     matches: 0,
+    mistakes: 0,
+    hintsUsed: 0,
+    findTimesMs: [],
+    sourceTriggers: {},
     lastMatchAtMs: 0,
     elapsedMs: 0,
     damageDealt: 0,
@@ -806,7 +845,7 @@ export const applyLabMistake = (
   if (fight.shields > 0) {
     return {
       run,
-      fight: { ...fight, shields: fight.shields - 1, streak: 0 },
+      fight: { ...fight, shields: fight.shields - 1, streak: 0, mistakes: fight.mistakes + 1 },
       shielded: true,
       defeated: false,
     };
@@ -815,7 +854,7 @@ export const applyLabMistake = (
   const defeated = nextHearts <= 0;
   return {
     run: { ...run, hearts: nextHearts, phase: defeated ? 'defeat' : run.phase },
-    fight: { ...fight, streak: 0, status: defeated ? 'lost' : fight.status },
+    fight: { ...fight, streak: 0, mistakes: fight.mistakes + 1, status: defeated ? 'lost' : fight.status },
     shielded: false,
     defeated,
   };
@@ -870,6 +909,8 @@ export const resolveLabMatch = (
     slotPower: [...prevFight.slotPower],
     activeAttributes: [...prevFight.activeAttributes],
     baseAttributes: [...prevFight.baseAttributes],
+    findTimesMs: [...prevFight.findTimesMs],
+    sourceTriggers: { ...prevFight.sourceTriggers },
   };
 
   const rng = () => nextLabRand(run);
@@ -887,6 +928,9 @@ export const resolveLabMatch = (
     steps.push({ ...s, id: `c${chainId}-s${++stepSeq}` });
     totalDamage += s.damageDelta;
     totalCoins += s.coinsDelta;
+    if (s.sourceRef !== 'board') {
+      fight.sourceTriggers[s.sourceRef] = (fight.sourceTriggers[s.sourceRef] ?? 0) + 1;
+    }
   };
 
   const awardCoins = (raw: number): number => {
@@ -909,8 +953,10 @@ export const resolveLabMatch = (
     if (matchedSlots.length !== 3) return;
 
     const liveCards = matchedSlots.map(i => fight.board[i]);
-    const isFastMatch = !isEcho && (fight.matches === 0 || fight.elapsedMs - fight.lastMatchAtMs <= LAB_FAST_MATCH_MS);
+    const sinceLastMs = Math.max(0, fight.elapsedMs - fight.lastMatchAtMs);
+    const isFastMatch = !isEcho && (fight.matches === 0 || sinceLastMs <= LAB_FAST_MATCH_MS);
     if (!isEcho) {
+      if (fight.elapsedMs > 0) fight.findTimesMs.push(sinceLastMs);
       fight.matches += 1;
       run.stats.totalMatches += 1;
       fight.lastMatchAtMs = fight.elapsedMs;
@@ -985,7 +1031,296 @@ export const resolveLabMatch = (
     let forcedLaserColSlot: number | null = null;
     let bonusFires = 0;
     let bonusEchoPctThisMatch = 0;
+    let bonusBlastPctThisMatch = 0;
+    let bonusLaserPctThisMatch = 0;
+    let bonusRicochetPctThisMatch = 0;
     let boltRefillCount = 0;
+
+    // ── 1b. Playable Fighter Innate Contraption Passives (All 15 TrioEvo Heroes!) ─
+    const fighterDef = getLabFighterPassive(run.fighter);
+    const fighterSourceRef = `fighter:${run.fighter}`;
+
+    if (run.fighter === 'Orange Tabby' && !isEcho) {
+      const missing = Math.max(0, run.maxHearts - run.hearts);
+      const clawDmg = 5 + missing * 4;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: missing > 0 ? `Scrappy claws (+5 base, +${missing * 4} grit)` : 'Scrappy claws (+5 DMG)',
+        badge: `+${clawDmg} DMG`,
+        damageDelta: clawDmg,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'ring',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Sly Fox' && !isEcho && fight.streak > 0 && fight.streak % 3 === 0) {
+      bonusEchoPctThisMatch += 25;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: `Streak ${fight.streak}× → +20 DMG & +25% Echo!`,
+        badge: '+20 DMG · +25% ECHO',
+        damageDelta: 20,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'starburst',
+        highlightAttr: 'streak',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Corgi' && !isEcho) {
+      const candidates = shuffle(
+        Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !matchedSlots.includes(i)),
+        rng
+      );
+      const t = candidates[0];
+      if (t !== undefined) {
+        fight.board[t] = { ...fight.board[t], bonusPoints: (fight.board[t].bonusPoints ?? 0) + 6 };
+      }
+      const zoomiesHit = fight.matches % 3 === 0;
+      const hSlot = zoomiesHit ? (candidates[1] ?? t) : undefined;
+      if (zoomiesHit) {
+        if (hSlot !== undefined) fight.board[hSlot] = { ...fight.board[hSlot], holo: true };
+        fight.shields = Math.min(5, fight.shields + 1);
+      }
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: zoomiesHit ? 'Zoomies! +6 Power, +1 Holo & +1 Shield!' : 'Fetched +6 Card Power onto the board!',
+        badge: zoomiesHit ? '+HOLO · +SHIELD' : '+6 POWER',
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: hSlot !== undefined ? [t, hSlot].filter((x): x is number => x !== undefined) : t !== undefined ? [t] : matchedSlots,
+        vfx: zoomiesHit ? 'shield' : 'sparkle',
+        highlightAttr: zoomiesHit ? 'shields' : 'holo',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Emperor Penguin' && !isEcho) {
+      const patient = sinceLastMs >= 3500;
+      if (patient || isRainbow) {
+        const pDmg = patient ? 18 : 0;
+        if (isRainbow) {
+          bonusLaserPctThisMatch += 25;
+          fight.timeLeftMs = Math.min(fight.timerTotalMs, fight.timeLeftMs + 3000);
+        }
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText:
+            patient && isRainbow
+              ? 'Patience + Rainbow → +18 DMG, +25% Laser & +3s!'
+              : isRainbow
+                ? 'Rainbow Frost → +25% Laser & +3s on the clock!'
+                : 'Patient Sniper → +18 bonus DMG!',
+          badge: [pDmg > 0 ? `+${pDmg} DMG` : '', isRainbow ? '+25% LASER · +3s' : ''].filter(Boolean).join(' '),
+          damageDelta: pDmg,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: isRainbow ? 'sparkle' : 'ring',
+          highlightAttr: isRainbow ? 'laser' : undefined,
+          sound: 'fighter',
+        });
+      }
+    } else if (run.fighter === 'Axolotl' && isEcho) {
+      if (run.hearts < run.maxHearts) {
+        run.hearts = Math.min(run.maxHearts, run.hearts + 1);
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText: 'Tidal Echo → healed +1 Heart!',
+          badge: '+1 ♥ HEAL',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: 'sparkle',
+          highlightAttr: 'echo',
+          sound: 'fighter',
+        });
+      } else {
+        const c = awardCoins(12);
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText: `Full-HP Tidal Echo → +${c} Coins!`,
+          badge: `+${c}¢`,
+          damageDelta: 0,
+          coinsDelta: c,
+          affectedSlots: matchedSlots,
+          vfx: 'coin',
+          highlightAttr: 'coins',
+          sound: 'fighter',
+        });
+      }
+    } else if (run.fighter === 'Panda') {
+      const lowHp = run.hearts <= 2;
+      const pandaDmg = lowHp ? 15 + coreMatchDmg : 15;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: lowHp ? 'Last Stand (≤2 ♥) → DOUBLED +15 DMG!' : 'Heavy Paw → +15 DMG!',
+        badge: lowHp ? `2× +${pandaDmg} DMG` : `+${pandaDmg} DMG`,
+        damageDelta: pandaDmg,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: lowHp ? 'starburst' : 'ring',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Cairn Turtle') {
+      const center = centerSlotForBoard(fight.board.length);
+      if (matchedSlots.includes(center)) {
+        fight.slotPower[center] = (fight.slotPower[center] ?? 0) + 3;
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText: `Matched Center Anvil → +3 Slot Power (now +${fight.slotPower[center]}!)`,
+          badge: '+3 ANVIL',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: [center],
+          vfx: 'anvil',
+          highlightAttr: 'slot_power',
+          sound: 'fighter',
+        });
+      }
+    } else if (run.fighter === 'Plump Pig' && isRainbow) {
+      const pigCoins = awardCoins(10 + goldFromCards);
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: goldFromCards > 0 ? `Rainbow Hoard → +${pigCoins} Coins (2× Gold)!` : `Rainbow Hoard → +${pigCoins} Coins!`,
+        badge: `+${pigCoins}¢`,
+        damageDelta: 0,
+        coinsDelta: pigCoins,
+        affectedSlots: matchedSlots,
+        vfx: 'coin',
+        highlightAttr: 'rainbow',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Bandit Raccoon' && !isEcho) {
+      const cut = awardCoins(4);
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: `Swiped +${cut} bonus Coins!`,
+        badge: `+${cut}¢`,
+        damageDelta: 0,
+        coinsDelta: cut,
+        affectedSlots: matchedSlots,
+        vfx: 'coin',
+        highlightAttr: 'coins',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Chill Capybara' && allBolts) {
+      run.attrs.boltCharge += 4;
+      freeLasers += 1;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: `All-Bolt → +4 permanent Bolt Charge & Free Laser!`,
+        badge: '+4 ⚡ · FREE LASER',
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'zap',
+        highlightAttr: 'bolts',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Sleepy Sloth' && !isEcho && sinceLastMs >= 4000) {
+      const ambushDmg = Math.max(10, Math.round(coreMatchDmg * 0.75));
+      for (const s of matchedSlots) fight.slotPower[s] = (fight.slotPower[s] ?? 0) + 2;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: `Coiled Ambush (×1.75) → +${ambushDmg} DMG & +2 Slot Power!`,
+        badge: `+${ambushDmg} · +2 SLOT`,
+        damageDelta: ambushDmg,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'starburst',
+        highlightAttr: 'slot_power',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'March Hare' && !isEcho && sinceLastMs >= 1500 && sinceLastMs <= 5500) {
+      bonusBlastPctThisMatch += 15;
+      bonusLaserPctThisMatch += 15;
+      bonusRicochetPctThisMatch += 15;
+      pushStep({
+        kind: 'fighter',
+        sourceRef: fighterSourceRef,
+        sourceName: fighterDef.title,
+        icon: fighterDef.icon,
+        accent: fighterDef.accent,
+        causeText: 'In-Pocket Beat → +15% Blast, +15% Laser & +15% Bounce!',
+        badge: '+15% ALL PROCS',
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'sparkle',
+        highlightAttr: 'streak',
+        sound: 'fighter',
+      });
+    } else if (run.fighter === 'Monkey') {
+      const thirdSlot = matchedSlots[2];
+      const thirdCard = liveCards[2];
+      const thirdSlotP = fight.slotPower[thirdSlot] ?? 0;
+      const thirdCardP = thirdCard.bonusPoints ?? 0;
+      const thirdGold = thirdCard.bonusMoney ?? 0;
+      const crownDmg = (thirdSlotP + thirdCardP) * 2 + (thirdCard.holo || isLabCardMarked(thirdCard) ? 10 : 0);
+      const crownCoins = thirdGold > 0 ? awardCoins(thirdGold * 2) : 0;
+      if (crownDmg > 0 || crownCoins > 0) {
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText: '3rd-Card Crown tripled your final tapped card!',
+          badge: [crownDmg > 0 ? `+${crownDmg} DMG` : '', crownCoins > 0 ? `+${crownCoins}¢` : ''].filter(Boolean).join(' · '),
+          damageDelta: crownDmg,
+          coinsDelta: crownCoins,
+          affectedSlots: [thirdSlot],
+          vfx: 'starburst',
+          highlightAttr: 'slot_power',
+          sound: 'fighter',
+        });
+      }
+    }
 
     // ── 2. Echo Converters ────────────────────────────────────────────────
     if (isEcho) {
@@ -1854,7 +2189,8 @@ export const resolveLabMatch = (
 
     // ── 8. >100% Multi-Proc LASERS (Prismatic Ray / Coin Beam / Spectrum Ray / Aegis) ─
     const statsPreLaser = computeLabLiveStats(run, fight);
-    const laserCount = Math.min(3, rollMultiProcCount(statsPreLaser.laserPct, rng, 2) + freeLasers);
+    const effLaserPct = statsPreLaser.laserPct + bonusLaserPctThisMatch;
+    const laserCount = Math.min(3, rollMultiProcCount(effLaserPct, rng, 2) + freeLasers);
 
     if (laserCount > 0) {
       const evoLaser = hasLabWeapon(run, 'prismatic-ray') && isLabWeaponEvolved(run, 'prismatic-ray');
@@ -1979,7 +2315,8 @@ export const resolveLabMatch = (
 
     // ── 9. >100% Multi-Proc RICOCHETS (Chaos Shard / Chain Ricochet / Overvolt / Tempo) ─
     const statsPreRic = computeLabLiveStats(run, fight);
-    const ricCount = rollMultiProcCount(statsPreRic.ricochetPct, rng, 3);
+    const effRicPct = statsPreRic.ricochetPct + bonusRicochetPctThisMatch;
+    const ricCount = rollMultiProcCount(effRicPct, rng, 3);
 
     if (ricCount > 0) {
       const evoRic = hasLabWeapon(run, 'chaos-shard') && isLabWeaponEvolved(run, 'chaos-shard');
@@ -2062,12 +2399,33 @@ export const resolveLabMatch = (
           });
         }
       }
+
+      if (run.fighter === 'Crafty Platypus') {
+        const marked = stampFreshMarks(fight.board, 1, rng, clearedSlots);
+        if (marked.length > 0) {
+          pushStep({
+            kind: 'fighter',
+            sourceRef: fighterSourceRef,
+            sourceName: fighterDef.title,
+            icon: fighterDef.icon,
+            accent: fighterDef.accent,
+            causeText: 'Ricochet Marked 1 surviving card!',
+            badge: '+1 MARK',
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: marked,
+            vfx: 'ring',
+            highlightAttr: 'marks',
+            sound: 'fighter',
+          });
+        }
+      }
     }
 
     // ── 10. >100% Multi-Proc BLASTS (Powder Purse / Blast Powder / Anvil Quake / Pinball Bombs) ─
     const statsMid = computeLabLiveStats(run, fight);
     const circleBlastBonus = hasLabWeapon(run, 'blast-powder') && allCircles ? 25 : 0;
-    const effBlastPct = statsMid.blastPct + circleBlastBonus;
+    const effBlastPct = statsMid.blastPct + circleBlastBonus + bonusBlastPctThisMatch;
     const blastCount = Math.min(4, rollMultiProcCount(effBlastPct, rng, 3) + freeBlasts);
 
     if (blastCount > 0) {
@@ -2286,6 +2644,25 @@ export const resolveLabMatch = (
             sound: 'echo',
           });
         }
+      }
+
+      if (run.fighter === 'Ember Tiger') {
+        fight.tempBlastBonusPct = Math.min(120, fight.tempBlastBonusPct + 10 * fireCount);
+        pushStep({
+          kind: 'fighter',
+          sourceRef: fighterSourceRef,
+          sourceName: fighterDef.title,
+          icon: fighterDef.icon,
+          accent: fighterDef.accent,
+          causeText: `Wildfire → +${10 * fireCount}% Blast chance this fight!`,
+          badge: `+${10 * fireCount}% BLAST`,
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: burnedSlots.slice(0, 3),
+          vfx: 'flame',
+          highlightAttr: 'blast',
+          sound: 'fighter',
+        });
       }
     }
 
@@ -2739,10 +3116,12 @@ export const generateLabShop = (run: LabRunState, rerolls = 0): { run: LabRunSta
     }
   }
 
+  const freeRerollsLeft = rerolls === 0 && nextRun.fighter === 'Bandit Raccoon' ? 1 : 0;
   const shop: LabShopState = {
     offers,
-    rerollCost: 8 + rerolls * 4,
+    rerollCost: freeRerollsLeft > 0 ? 0 : 8 + Math.max(0, rerolls - (nextRun.fighter === 'Bandit Raccoon' ? 1 : 0)) * 4,
     rerolls,
+    freeRerollsLeft,
     slotForgeCount: 0,
     linkForgeCount: 0,
     healed: false,
@@ -2839,6 +3218,7 @@ export const buyLabShopOffer = (run: LabRunState, offerIndex: number): LabRunSta
     hearts: nextHearts,
     weapons: nextWeapons,
     relics: nextRelics,
+    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1 },
     shop: { ...run.shop, offers: nextOffers },
   };
   return {
@@ -2853,14 +3233,21 @@ export const buyLabShopOffer = (run: LabRunState, offerIndex: number): LabRunSta
 };
 
 export const rerollLabShop = (run: LabRunState): LabRunState => {
-  if (!run.shop || run.coins < run.shop.rerollCost) return run;
+  if (!run.shop) return run;
+  const cost = run.shop.freeRerollsLeft > 0 ? 0 : run.shop.rerollCost;
+  if (run.coins < cost) return run;
   const nextRerolls = run.shop.rerolls + 1;
-  const paid: LabRunState = { ...run, coins: run.coins - run.shop.rerollCost };
+  const paid: LabRunState = {
+    ...run,
+    coins: run.coins - cost,
+    stats: { ...run.stats, shopRerolls: run.stats.shopRerolls + 1 },
+  };
   const { run: refreshed, shop } = generateLabShop(paid, nextRerolls);
   return {
     ...refreshed,
     shop: {
       ...shop,
+      freeRerollsLeft: Math.max(0, run.shop.freeRerollsLeft - 1),
       slotForgeCount: run.shop.slotForgeCount,
       linkForgeCount: run.shop.linkForgeCount,
       healed: run.shop.healed,

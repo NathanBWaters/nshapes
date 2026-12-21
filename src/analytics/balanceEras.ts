@@ -2,7 +2,7 @@
 import manifestJson from './balanceEras.json';
 
 export type BalanceCategory = 'weapons' | 'evolutions' | 'fighters' | 'levels';
-export type FightModeFilter = 'adventure' | 'spire' | 'free_play' | 'classic';
+export type FightModeFilter = 'adventure' | 'spire' | 'free_play' | 'classic' | 'lab';
 export type BalanceEraScope = 'global' | 'mode' | 'category' | 'item';
 
 export interface BalanceEraInvalidation {

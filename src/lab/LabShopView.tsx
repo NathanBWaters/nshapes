@@ -1,16 +1,20 @@
 /**
- * Contraption Lab v2 — Dead-Simple Brotato Shop, Progressive Carrying Stats,
- * Synergy Pivot Highlights, Interactive Run Board Blueprint, and Permanent Morph Forge.
+ * Contraption Lab v3 — Dead-Simple Brotato Shop, Progressive Carrying Stats,
+ * PostHog Floor Fun Rating (`RoundFunPrompt`), Synergy Pivot Highlights,
+ * Interactive Run Board Blueprint, and Permanent Morph Forge.
  */
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
+import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/adventure/components/ui';
+import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   enemyForLabFloor,
+  getLabFighterPassive,
   LAB_RELIC_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
@@ -31,6 +35,9 @@ import type { LabRunState } from './types';
 
 export interface LabShopViewProps {
   run: LabRunState;
+  funRating: FunRating | null;
+  funTags: FunTag[];
+  onRateFight: (rating: FunRating | null, tags: FunTag[]) => void;
   onBuyOffer: (index: number) => void;
   onReroll: () => void;
   onForgeSlot: (slotIndex: number) => void;
@@ -43,6 +50,9 @@ export interface LabShopViewProps {
 
 export const LabShopView: React.FC<LabShopViewProps> = ({
   run,
+  funRating,
+  funTags,
+  onRateFight,
   onBuyOffer,
   onReroll,
   onForgeSlot,
@@ -55,6 +65,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const shop = run.shop;
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
   const visibleAttrs = useMemo(() => getVisibleLabAttributes(run, null, stats, null), [run, stats]);
+  const fighterPassive = useMemo(() => getLabFighterPassive(run.fighter), [run.fighter]);
   const nextEnemy = useMemo(() => enemyForLabFloor(run.floor), [run.floor]);
   const boardSize = useMemo(() => targetLabBoardSize(run), [run]);
   const rows = Math.max(2, Math.ceil(boardSize / LAB_GRID_COLS));
@@ -65,6 +76,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   );
 
   if (!shop) return null;
+
+  const isFreeReroll = shop.freeRerollsLeft > 0;
+  const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
 
   return (
     <ScrollView
@@ -135,6 +149,29 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       )}
 
+      {/* Compact PostHog Fun Rating Prompt (merges in-place into staged fight_ended!) */}
+      {run.lastVictory && (
+        <RoundFunPrompt
+          compact
+          title="Was that floor fun?"
+          rating={funRating}
+          tags={funTags}
+          onChange={onRateFight}
+          testIDPrefix="lab-fun"
+        />
+      )}
+
+      {/* Active Fighter Passive Reminder */}
+      <View style={[st.heroStrip, { borderColor: `${fighterPassive.accent}77` }]}>
+        <Icon name={fighterPassive.icon} size={18} color={fighterPassive.accent} noShadow />
+        <View style={st.heroStripCol}>
+          <Text style={[st.heroStripTitle, { color: fighterPassive.accent }]} numberOfLines={1}>
+            {run.fighter} · {fighterPassive.title}
+          </Text>
+          <Text style={st.heroStripBody}>{fighterPassive.summary}</Text>
+        </View>
+      </View>
+
       {/* Live Persistent Carrying Stats (Progressive Disclosure: only shows active stats!) */}
       <View style={st.sectionBlock}>
         <Text style={st.sectionHeader}>YOUR CARRYING CONTRAPTION STATS</Text>
@@ -169,11 +206,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <TactilePressable
               testID="lab-shop-reroll"
               onPress={onReroll}
-              disabled={run.coins < shop.rerollCost}
-              style={[st.miniBtn, run.coins < shop.rerollCost && st.miniBtnDisabled]}
+              disabled={run.coins < effectiveRerollCost}
+              style={[
+                st.miniBtn,
+                isFreeReroll && st.miniBtnFree,
+                run.coins < effectiveRerollCost && st.miniBtnDisabled,
+              ]}
             >
-              <Icon name="delapouite/rolling-dices" size={13} color={INK} noShadow />
-              <Text style={st.miniBtnText}>Reroll {shop.rerollCost}¢</Text>
+              <Icon name="delapouite/rolling-dices" size={13} color={isFreeReroll ? '#FFFFFF' : INK} noShadow />
+              <Text style={[st.miniBtnText, isFreeReroll && st.miniBtnTextFree]}>
+                {isFreeReroll ? 'Free Reroll!' : `Reroll ${shop.rerollCost}¢`}
+              </Text>
             </TactilePressable>
             <TactilePressable
               testID="lab-shop-heal"
@@ -412,6 +455,13 @@ const st = StyleSheet.create({
   carryChipTeal: { backgroundColor: '#CCFBF1', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
   carryChipPurple: { backgroundColor: '#EDE9FE', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3.5 },
   carryChipText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: INK },
+  heroStrip: {
+    flexDirection: 'row', alignItems: 'center', gap: 9,
+    backgroundColor: '#FFFDF7', borderRadius: 12, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 8,
+  },
+  heroStripCol: { flex: 1, minWidth: 0, gap: 1 },
+  heroStripTitle: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900' },
+  heroStripBody: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: '#3F3022' },
   sectionBlock: { gap: 7 },
   sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   sectionHeader: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
@@ -429,8 +479,10 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim,
     paddingHorizontal: 8, paddingVertical: 4.5,
   },
+  miniBtnFree: { backgroundColor: '#A16207', borderColor: '#713F12' },
   miniBtnDisabled: { opacity: 0.45 },
   miniBtnText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK },
+  miniBtnTextFree: { color: '#FFFFFF' },
   offersGrid: { gap: 8 },
   offerCard: {
     backgroundColor: '#FFFDF7', borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: PAPER.kraftRim,

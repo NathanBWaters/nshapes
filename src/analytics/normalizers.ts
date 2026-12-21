@@ -79,9 +79,17 @@ export const normalizeSynergyTagIds = (ids: readonly unknown[]): string[] => [
 ];
 
 export const normalizeMode = (rawMode: unknown, levelId: string): FightModeFilter =>
-  rawMode === 'adventure' || rawMode === 'spire' || rawMode === 'free_play' || rawMode === 'classic'
+  rawMode === 'adventure' || rawMode === 'spire' || rawMode === 'free_play' || rawMode === 'classic' || rawMode === 'lab'
     ? rawMode
-    : levelId.startsWith('spire-') ? 'spire' : levelId.startsWith('freeplay') ? 'free_play' : levelId.startsWith('classic') ? 'classic' : 'adventure';
+    : levelId.startsWith('spire-')
+      ? 'spire'
+      : levelId.startsWith('lab-')
+        ? 'lab'
+        : levelId.startsWith('freeplay')
+          ? 'free_play'
+          : levelId.startsWith('classic')
+            ? 'classic'
+            : 'adventure';
 
 export const normalizeOutcome = (raw: unknown): BattleOutcome =>
   raw === 'won' || raw === 'survived' || raw === 'lost' || raw === 'practice' || raw === 'left' ? raw : 'left';

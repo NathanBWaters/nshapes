@@ -31,7 +31,7 @@ const SOURCES: { id: DashboardSource; label: string }[] = [
   { id: 'local', label: 'Local Device' }, { id: 'simulated', label: '60-Player Cohort' }, { id: 'import', label: 'Import PostHog JSON' },
 ];
 const MODES: { id: FightMode | 'all'; label: string }[] = [
-  { id: 'all', label: 'All Modes' }, { id: 'adventure', label: 'Adventure' }, { id: 'spire', label: 'Summit' }, { id: 'classic', label: 'Classic' },
+  { id: 'all', label: 'All Modes' }, { id: 'adventure', label: 'Adventure' }, { id: 'spire', label: 'Summit' }, { id: 'lab', label: 'Lab' }, { id: 'classic', label: 'Classic' },
 ];
 const BALANCE_CATS: { id: BalanceTabKey; label: string }[] = [
   { id: 'weapons', label: 'Weapons' }, { id: 'fighters', label: 'Fighters' }, { id: 'evolutions', label: 'Evolutions' },
@@ -83,7 +83,7 @@ function OverviewTab({ report, chartWidth }: { report: AnalyticsDashboardReport;
   return (
     <View style={styles.stack} testID="analytics-panel-overview">
       <View style={styles.wrap10}>
-        <KpiCard label="TOTAL FIGHTS" value={`${report.totalFights}`} hint={`${report.adventureFights} Adv · ${report.spireFights} Summit · ${report.freePlayFights} Free · ${report.classicFights} Classic`} />
+        <KpiCard label="TOTAL FIGHTS" value={`${report.totalFights}`} hint={`${report.adventureFights} Adv · ${report.spireFights} Summit · ${report.labFights} Lab · ${report.freePlayFights} Free`} />
         <KpiCard label="PLAYERS / SESSIONS" value={`${report.uniquePlayers} / ${report.sessionsCount}`} hint={`${report.avgFightsPerSession.toFixed(1)} fights / session`} />
         <KpiCard label="DECIDED WIN RATE" value={fmtPct(report.overallWinRate, 1)} hint={`${fmtPct(report.abandonRate, 1)} abandon rate`} accent={COLORS.slateCharcoal} />
         <KpiCard label="FUN SCORE (👍)" value={fmtPct(report.overallFunRate, 1)} hint={`${report.funUpCount}👍 / ${report.funDownCount}👎 · ${ci}`} accent={COLORS.logicTeal} />

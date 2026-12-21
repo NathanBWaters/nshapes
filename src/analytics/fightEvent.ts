@@ -294,7 +294,7 @@ export const commitSpireFight = (reason = 'spire_navigation'): boolean => commit
 
 export const rateFight = (
   fightId: string, feedback: { funRating: FunRating | null; funTags: FunTag[] },
-  extra: { replayOpened?: boolean; source?: 'results' | 'history' | 'free_play' | 'classic' | 'spire' } = {}
+  extra: { replayOpened?: boolean; source?: 'results' | 'history' | 'free_play' | 'classic' | 'spire' | 'lab' } = {}
 ): { updatedStaged: boolean } => {
   const updatedStaged = updateFightFeedbackInAnalytics(fightId, feedback, { replayOpened: extra.replayOpened });
   if (!updatedStaged && feedback.funRating !== null) {

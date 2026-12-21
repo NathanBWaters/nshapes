@@ -1,5 +1,5 @@
 /**
- * Contraption Lab (Isolated Brotato × Balatro Prototype v2) — Core Types.
+ * Contraption Lab (Isolated Brotato × Balatro Prototype v3) — Core Types.
  *
  * Strictly self-contained under `src/lab/` so it never alters Adventure Mode
  * or Starfall Summit combat rules, balance telemetry, or save files.
@@ -34,6 +34,21 @@ export interface LabAttrMeta {
   icon: IconName;
   color: string;
   bg: string;
+}
+
+export interface LabFighterPassiveDef {
+  fighter: CharacterName;
+  id: string;
+  title: string;
+  badge: string;
+  icon: IconName;
+  accent: string;
+  /** Attributes naturally amplified or unlocked by this hero's innate Lab passive. */
+  synergies: readonly LabAttrId[];
+  /** True when the fighter brings a Brotato +/- risk/reward dare. */
+  isTradeoff?: boolean;
+  /** Crisp 1-sentence Mom-readable Contraption Lab passive. */
+  summary: string;
 }
 
 export interface LabWeaponDef {
@@ -88,8 +103,13 @@ export type LabPresetId =
   | 'links_coins_bombs'
   | 'storm_prism'
   | 'pinball_lasers'
-  | 'fresh'
-  | 'board_sculptor';
+  | 'wildfire_smelter'
+  | 'speed_overdrive'
+  | 'fortress_cannon'
+  | 'board_sculptor'
+  | 'greedy_smuggler'
+  | 'shading_dare'
+  | 'fresh';
 
 export interface LabPresetDef {
   id: LabPresetId;
@@ -128,6 +148,7 @@ export interface LabRunAttributes {
 
 /** Full cross-floor RunCarryoverState (the Brotato / Balatro persistence contract). */
 export interface LabRunState {
+  runId: string;
   seed: number;
   rngState: number;
   presetId: LabPresetId;
@@ -153,7 +174,7 @@ export interface LabRunState {
   shop: LabShopState | null;
   /** Last floor victory summary shown at the top of the Shop screen. */
   lastVictory: LabFloorSummary | null;
-  /** Run-wide telemetry for the victory/defeat recap. */
+  /** Run-wide telemetry for the victory/defeat recap & PostHog. */
   stats: {
     floorsCleared: number;
     totalMatches: number;
@@ -165,6 +186,8 @@ export interface LabRunState {
     totalRicochets: number;
     totalEchoes: number;
     totalLinksSnapped: number;
+    shopBuys: number;
+    shopRerolls: number;
   };
 }
 
@@ -184,6 +207,7 @@ export interface LabShopState {
   offers: LabShopOffer[];
   rerollCost: number;
   rerolls: number;
+  freeRerollsLeft: number;
   slotForgeCount: number;
   linkForgeCount: number;
   healed: boolean;
@@ -203,6 +227,7 @@ export interface LabFloorSummary {
 
 export type ChainStepKind =
   | 'match'
+  | 'fighter'
   | 'link'
   | 'coin'
   | 'damage'
@@ -240,7 +265,7 @@ export type ChainVfxKind =
 export interface ChainStep {
   id: string;
   kind: ChainStepKind;
-  /** ID of the weapon or relic icon that bounces on this beat (`weapon:<id>` or `relic:<id>` or `board`). */
+  /** ID of the weapon, relic, or fighter that bounces on this beat (`weapon:<id>`, `relic:<id>`, `fighter:<name>`, or `board`). */
   sourceRef: string;
   sourceName: string;
   icon: IconName;
@@ -262,6 +287,7 @@ export interface ChainStep {
   /** Audio timbre cue played in key with the live battle music! */
   sound:
     | 'match'
+    | 'fighter'
     | 'link'
     | 'coin'
     | 'blast'
@@ -302,6 +328,12 @@ export interface LabFightState {
   /** Board slot indices touched by the previous manual match (feeds Mirror Shard). */
   lastMatchedSlots: number[];
   matches: number;
+  mistakes: number;
+  hintsUsed: number;
+  /** Inter-match find durations (ms) for PostHog pacing metrics. */
+  findTimesMs: number[];
+  /** Frequency map of firing chain sources (`weapon:*`, `relic:*`, `fighter:*`) for PostHog build telemetry. */
+  sourceTriggers: Record<string, number>;
   lastMatchAtMs: number;
   elapsedMs: number;
   damageDealt: number;
@@ -317,7 +349,7 @@ export interface LabFightState {
   blastedCardsCarry: number;
   burnedCardsCarry: number;
   ricochetBounceCarry: number;
-  /** Live per-fight bonuses ramped by weapons/converters. */
+  /** Live per-fight bonuses ramped by weapons/converters/passives. */
   tempEchoBonusPct: number;
   tempFireBonusPct: number;
   tempBlastBonusPct: number;

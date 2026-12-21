@@ -28,14 +28,14 @@ export interface PlayerAnalyticsProfile {
   firstSeenAt: string; lastSeenAt: string; firstSeenDate: string; firstAppVersion: string;
   totalFights: number; totalWins: number; totalLosses: number; totalAbandons: number; totalPlayMs: number;
   adventureFights: number; spireFights: number; spireHighestFloor?: number; spireHighestAct?: number;
-  freePlayFights: number; classicFights: number; funUpCount: number; funDownCount: number;
+  freePlayFights: number; classicFights: number; labFights?: number; funUpCount: number; funDownCount: number;
   highestWorldUnlocked: number; highestLevelOrder: number; highestLevelId: string | null;
   levelsClearedCount: number; starsTotal: number; unlocksCount: number;
   favoriteFighter: string | null; favoriteWeapon: string | null;
   fighterCounts: Record<string, number>; weaponCounts: Record<string, number>; sessionCount: number; initialMode: string | null;
 }
 export interface FightProfileUpdate {
-  mode: 'adventure' | 'spire' | 'free_play' | 'classic'; outcome: 'won' | 'survived' | 'lost' | 'practice' | 'left';
+  mode: 'adventure' | 'spire' | 'free_play' | 'classic' | 'lab'; outcome: 'won' | 'survived' | 'lost' | 'practice' | 'left';
   durationMs: number; fighter?: string; weapons?: string[]; levelOrder?: number; levelId?: string; world?: number;
   highestWorldUnlocked?: number; levelsClearedCount?: number; starsTotal?: number; unlocksCount?: number;
   spireFloor?: number; spireAct?: number; funRating?: 'up' | 'down' | null;
@@ -129,7 +129,7 @@ export const resetPlayerIdentity = () => {
 const emptyProfile = (nowIso: string): PlayerAnalyticsProfile => ({
   firstSeenAt: nowIso, lastSeenAt: nowIso, firstSeenDate: nowIso.slice(0, 10), firstAppVersion: APP_VERSION,
   totalFights: 0, totalWins: 0, totalLosses: 0, totalAbandons: 0, totalPlayMs: 0, adventureFights: 0, spireFights: 0,
-  spireHighestFloor: 0, spireHighestAct: 0, freePlayFights: 0, classicFights: 0, funUpCount: 0, funDownCount: 0,
+  spireHighestFloor: 0, spireHighestAct: 0, freePlayFights: 0, classicFights: 0, labFights: 0, funUpCount: 0, funDownCount: 0,
   highestWorldUnlocked: 1, highestLevelOrder: 0, highestLevelId: null, levelsClearedCount: 0, starsTotal: 0, unlocksCount: 0,
   favoriteFighter: null, favoriteWeapon: null, fighterCounts: {}, weaponCounts: {}, sessionCount: 0, initialMode: null,
 });
@@ -146,7 +146,7 @@ export const readPlayerProfile = (): PlayerAnalyticsProfile => {
 
 export const computeJourneyStage = (p: PlayerAnalyticsProfile): JourneyStage => {
   const floor = p.spireHighestFloor ?? 0, act = p.spireHighestAct ?? 0;
-  const any = Math.max(p.totalFights, p.adventureFights + p.spireFights + p.freePlayFights + p.classicFights);
+  const any = Math.max(p.totalFights, p.adventureFights + p.spireFights + p.freePlayFights + p.classicFights + (p.labFights ?? 0));
   if (p.levelsClearedCount >= 12 || p.highestWorldUnlocked >= 4 || p.spireFights >= 15 || floor >= 15 || act >= 3) return 'veteran';
   if (p.highestLevelOrder >= 15 || p.highestWorldUnlocked >= 3 || p.spireFights >= 8 || floor >= 8 || act >= 2) return 'late_adventure';
   if (p.highestLevelOrder >= 7 || p.highestWorldUnlocked >= 2 || p.spireFights >= 4 || floor >= 4) return 'mid_adventure';
@@ -172,7 +172,8 @@ const applyProfileDelta = (p: PlayerAnalyticsProfile, d: FightProfileUpdate | un
   else if (d.outcome === 'left') next.totalAbandons += 1;
   next.totalPlayMs += Math.max(0, Math.round(d.durationMs));
   if (!next.initialMode) next.initialMode = d.mode;
-  next[d.mode === 'adventure' ? 'adventureFights' : d.mode === 'spire' ? 'spireFights' : d.mode === 'free_play' ? 'freePlayFights' : 'classicFights'] += 1;
+  if (d.mode === 'lab') next.labFights = (next.labFights ?? 0) + 1;
+  else next[d.mode === 'adventure' ? 'adventureFights' : d.mode === 'spire' ? 'spireFights' : d.mode === 'free_play' ? 'freePlayFights' : 'classicFights'] += 1;
   if (d.funRating === 'up') next.funUpCount += 1; else if (d.funRating === 'down') next.funDownCount += 1;
 
   const maxOf = (cur: number | undefined, v: number | undefined) => (typeof v === 'number' ? Math.max(cur ?? 0, v) : cur ?? 0);
@@ -204,7 +205,7 @@ const buildPersonProps = (p: PlayerAnalyticsProfile) => {
       win_rate: decided > 0 ? round3(p.totalWins / decided) : null, fun_rate: rated > 0 ? round3(p.funUpCount / rated) : null,
       fun_ratings_count: rated, adventure_fights: p.adventureFights, spire_fights: p.spireFights,
       spire_highest_floor: p.spireHighestFloor ?? 0, spire_highest_act: p.spireHighestAct ?? 0,
-      free_play_fights: p.freePlayFights, classic_fights: p.classicFights,
+      free_play_fights: p.freePlayFights, classic_fights: p.classicFights, lab_fights: p.labFights ?? 0,
       highest_world_unlocked: p.highestWorldUnlocked, highest_level_order: p.highestLevelOrder,
       highest_level_id: p.highestLevelId, levels_cleared_count: p.levelsClearedCount, stars_total: p.starsTotal,
       unlocks_count: p.unlocksCount, favorite_fighter: p.favoriteFighter, favorite_weapon: p.favoriteWeapon,

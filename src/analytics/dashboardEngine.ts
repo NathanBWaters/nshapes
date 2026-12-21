@@ -63,7 +63,7 @@ export interface PlayerJourneySummary {
   funRate: number | null; highestLevelOrder: number; highestLevelId: string; daysActive: number; lastPlayedMs: number; lastOutcome: BattleOutcome;
 }
 export interface AnalyticsDashboardReport {
-  totalFights: number; adventureFights: number; spireFights: number; freePlayFights: number; classicFights: number;
+  totalFights: number; adventureFights: number; spireFights: number; freePlayFights: number; classicFights: number; labFights: number;
   uniquePlayers: number; sessionsCount: number; avgFightsPerSession: number; overallWinRate: number | null; abandonRate: number;
   funRatedCount: number; funUpCount: number; funDownCount: number; overallFunRate: number | null; funConfidenceInterval: [number, number] | null;
   retention: RetentionPoint[]; journeyBreakdown: { stage: JourneyStage; players: number; fights: number; funRate: number | null }[];
@@ -380,7 +380,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
 
   return {
     totalFights: rows.length, adventureFights: advRows.length, spireFights: rows.filter(r => r.mode === 'spire').length,
-    freePlayFights: rows.filter(r => r.mode === 'free_play').length, classicFights: rows.filter(r => r.mode === 'classic').length,
+    freePlayFights: rows.filter(r => r.mode === 'free_play').length, classicFights: rows.filter(r => r.mode === 'classic').length, labFights: rows.filter(r => r.mode === 'lab').length,
     uniquePlayers, sessionsCount, avgFightsPerSession: sessionsCount > 0 ? round1(rows.length / sessionsCount) : 0,
     overallWinRate: decidedAll.length > 0 ? winsAll.length / decidedAll.length : null,
     abandonRate: rows.length > 0 ? rows.filter(r => r.outcome === 'left').length / rows.length : 0,
@@ -396,7 +396,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
       normalFunRate: funRateOf(rows.filter(r => !r.closeCall)), fastBoardFunRate: funRateOf(fastR), droughtFunRate: funRateOf(droughtR),
       diedWithHintsRate: lossR.length > 0 ? lossR.filter(r => r.diedWithHints).length / lossR.length : null,
       segments: [seg('Wins / Survived', winR), seg('Losses', lossR), seg('Close Calls', closeR), seg('Fast Boards (<=12s drought)', fastR), seg('Board Drought (>18s)', droughtR)],
-      modeBreakdown: (['adventure', 'spire', 'free_play', 'classic'] as FightMode[]).map(mode => {
+      modeBreakdown: (['adventure', 'spire', 'free_play', 'classic', 'lab'] as FightMode[]).map(mode => {
         const sub = rows.filter(r => r.mode === mode);
         return { mode, fights: sub.length, funRate: funRateOf(sub), avgDurationMs: sub.length > 0 ? Math.round(sub.reduce((s, r) => s + r.durationMs, 0) / sub.length) : 0 };
       }),
