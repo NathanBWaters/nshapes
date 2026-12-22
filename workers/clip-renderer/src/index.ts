@@ -139,7 +139,7 @@ export function parseDirectorJobRoute(jobId: string): DirectorJobRoute | null {
 const directorIpBuckets = new Map<string, number[]>();
 export function checkDirectorEdgeRateLimit(
   subjectKey: string, now = Date.now(),
-  maxPerWindow = DIRECTOR_RATE_LIMIT.maxUncachedPerWindow, windowMs = DIRECTOR_RATE_LIMIT.windowMs,
+  maxPerWindow: number = DIRECTOR_RATE_LIMIT.maxUncachedPerWindow, windowMs: number = DIRECTOR_RATE_LIMIT.windowMs,
 ): { allowed: boolean; remaining: number; retryAfterSec: number } {
   const key = subjectKey.split(',')[0].trim().toLowerCase() || 'unknown';
   const active = (directorIpBuckets.get(key) ?? []).filter(ts => ts > now - windowMs);
