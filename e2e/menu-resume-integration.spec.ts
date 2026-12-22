@@ -58,16 +58,16 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('spire-shop-leave').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
 
-    // Leave to Main Menu (SpireHeader → SpireSetup → MainMenu)
+    // Leave to Main Menu (SpireHeader → SpireSetup → MainMenu: Summit Peak shown, legacy Summit hidden)
     await page.getByTestId('spire-back-menu').click();
     await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-setup-back').click();
-    await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 15000 });
-    await expect(page.getByTestId('menu-spire')).toContainText('Starfall Summit');
-    await expect(page.getByTestId('menu-spire')).toContainText('LIVE RUN');
+    await expect(page.getByTestId('menu-lab')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('menu-lab')).toContainText('Summit Peak');
+    await expect(page.getByTestId('menu-spire')).toHaveCount(0);
 
-    // Resume from Main Menu → enter Floor 3 Elite battle (regression for `Unknown level spire-elite` crash!)
-    await page.getByTestId('menu-spire').click();
+    // Resume legacy Starfall Summit via /?mode=summit → enter Floor 3 Elite battle (regression for `Unknown level spire-elite` crash!)
+    await page.goto('/?mode=summit');
     await expect(page.getByTestId('spire-resume-run')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-resume-run').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
@@ -87,9 +87,9 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
 
     await page.getByTestId('spire-back-menu').click();
     await page.getByTestId('spire-setup-back').click();
-    await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('menu-lab')).toBeVisible({ timeout: 10000 });
 
-    await page.getByTestId('menu-spire').click();
+    await page.goto('/?mode=summit');
     await page.getByTestId('spire-resume-run').click();
     await expect(page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-enter-fight').click();
@@ -108,12 +108,14 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
 
     await page.setViewportSize({ width: 375, height: 667 });
 
-    // Start from Main Menu: Starfall Summit is immediately playable from Day 1, and Adventure wears a cute "Start here" callout for brand-new players
+    // Start from Main Menu: Summit Peak is immediately playable from Day 1, and Adventure wears a cute "Start here" callout for brand-new players
     await page.goto('/');
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('menu-start-here')).toBeVisible();
     await expect(page.getByTestId('menu-start-here')).toContainText('START HERE!');
-    await expect(page.getByTestId('menu-spire')).toContainText('ROGUELIKE');
+    await expect(page.getByTestId('menu-lab')).toContainText('Summit Peak');
+    await expect(page.getByTestId('menu-lab')).toContainText('ROGUELIKE');
+    await expect(page.getByTestId('menu-spire')).toHaveCount(0);
     await expect(page.getByTestId('menu-prism')).toHaveCount(0);
     await expect(page.getByTestId('menu-freeplay')).toHaveCount(0);
     await expect(page.getByTestId('menu-tutorial')).toHaveCount(0);
@@ -144,9 +146,8 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('spire-back-menu').click();
     await page.getByTestId('spire-setup-back').click();
 
-    // Main Menu shows LIVE RUN for Starfall Summit while Adventure Mode resumes smoothly into Map → Preview → Fight!
-    await expect(page.getByTestId('menu-spire')).toContainText('Starfall Summit');
-    await expect(page.getByTestId('menu-spire')).toContainText('LIVE RUN');
+    // Main Menu shows Summit Peak while Adventure Mode resumes smoothly into Map → Preview → Fight!
+    await expect(page.getByTestId('menu-lab')).toContainText('Summit Peak');
     await page.getByTestId('menu-adventure').click();
     await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('map-play-next').click();
@@ -160,11 +161,11 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
-    // Leave 1-1 back to Main Menu → Resume Starfall Summit straight back into Floor 1 preview → Fight!
+    // Leave 1-1 back to Main Menu → Resume legacy Starfall Summit straight back into Floor 1 preview → Fight!
     await page.getByLabel('Pause').click();
     await page.getByTestId('pause-main-menu').click();
-    await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 10000 });
-    await page.getByTestId('menu-spire').click();
+    await expect(page.getByTestId('menu-lab')).toBeVisible({ timeout: 10000 });
+    await page.goto('/?mode=summit');
     await page.getByTestId('spire-resume-run').click();
     await expect(page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('spire-enter-fight').click();

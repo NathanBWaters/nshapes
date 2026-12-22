@@ -21,8 +21,8 @@ import { formatSpireShareCard } from '@/spire/engine/share';
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { weaponRole } from '@/adventure/data/weaponRoles';
 import {
-  BROTATO_FIGHTER_TAG_CHANCE, BROTATO_RELATED_BASE_CHANCE, EVOLUTION_REROLL_COST, FIGHTER_WANTED_TAGS, MAX_SHOP_LOCKS,
-  MAX_SUMMIT_WEAPONS, SPIRE_SHOP_UPGRADE_IDS, advanceToNextAct, brotatoRelatedPoolChance,
+  SYNERGY_FIGHTER_TAG_CHANCE, SYNERGY_RELATED_BASE_CHANCE, EVOLUTION_REROLL_COST, FIGHTER_WANTED_TAGS, MAX_SHOP_LOCKS,
+  MAX_SUMMIT_WEAPONS, SPIRE_SHOP_UPGRADE_IDS, advanceToNextAct, synergyRelatedPoolChance,
   campfireForge, campfireRest, cancelSpirePreview, chooseEventOption, claimRewardEvolution,
   claimRewardWeapon, claimTreasure, completeSpireBattle, createDailySpireRun, createSpireRun,
   enterEndlessSpire, equipSpireWeaponEvolution, grantSpireWeapon, isSpireUpgradeMaxed, leaveShop,
@@ -807,7 +807,7 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
   });
 });
 
-describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pills, Belt Order & Daily Summit UI', () => {
+describe('[GP-25] & [TP-19] Parry Ramp, Synergy Draft Weighting, Amber Clash Pills, Belt Order & Daily Summit UI', () => {
   it('ramps Act 1 Skirmishes from any (rows 0-2) to simple color/shape counters (rows 3-5) and complex counters later', () => {
     const simpleKinds = new Set(['color', 'shape']);
     const [seenSimple, seenComplex] = [new Set<string>(), new Set<string>()];
@@ -828,13 +828,13 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
     expect(seenComplex.size).toBeGreaterThanOrEqual(2);
   });
 
-  it('uses invisible Brotato-style mostly-even weighting with subtle belt synergy & fighter-tag lift across all 60 Summit weapons', () => {
+  it('uses invisible synergy-weighted mostly-even weighting with subtle belt synergy & fighter-tag lift across all 60 Summit weapons', () => {
     expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
     expect(SPIRE_WEAPON_POOL).toHaveLength(69);
     for (const fighter of FIGHTERS) expect(FIGHTER_WANTED_TAGS[fighter.name].length).toBeGreaterThanOrEqual(2);
-    expect(BROTATO_FIGHTER_TAG_CHANCE).toBe(0.05);
-    expect(BROTATO_RELATED_BASE_CHANCE).toBe(0.15);
-    for (const [floor, chance] of [[1, 0.3], [2, 0.27], [3, 0.24], [4, 0.21], [5, 0.18], [6, 0.15], [14, 0.15]]) expect(brotatoRelatedPoolChance(floor)).toBe(chance);
+    expect(SYNERGY_FIGHTER_TAG_CHANCE).toBe(0.05);
+    expect(SYNERGY_RELATED_BASE_CHANCE).toBe(0.15);
+    for (const [floor, chance] of [[1, 0.3], [2, 0.27], [3, 0.24], [4, 0.21], [5, 0.18], [6, 0.15], [14, 0.15]]) expect(synergyRelatedPoolChance(floor)).toBe(chance);
 
     const baseRun = grantSpireWeapon(createSpireRun('Emperor Penguin', 0, 2026), 'prismatic-ray', 2);
     const unheld = SPIRE_WEAPON_POOL.filter(id => !baseRun.weapons.includes(id));

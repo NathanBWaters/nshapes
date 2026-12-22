@@ -45,10 +45,10 @@ const SAFE_METRICS = {
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
 };
 
-const renderApp = async () => {
+const renderApp = async (props?: React.ComponentProps<typeof Game>) => {
   const screen = render(
     <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-      <Game />
+      <Game {...props} />
     </SafeAreaProvider>
   );
   await act(async () => {
@@ -102,32 +102,21 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     jest.useRealTimers();
   });
 
-  it('Starfall Summit: leave to Main Menu → resume → start Floor 3 Elite battle → retreat → Main Menu → resume cleanly', async () => {
+  it('Main Menu promotes Summit Peak and hides legacy Starfall Summit', async () => {
+    const home = await renderApp();
+    expect(home.getByTestId('menu-lab')).toBeTruthy();
+    expect(home.getByText('Summit Peak')).toBeTruthy();
+    expect(home.getByText('ROGUELIKE')).toBeTruthy();
+    expect(home.queryByTestId('menu-spire')).toBeNull();
+  });
+
+  it('Legacy Starfall Summit: deep-link resume → Floor 3 Elite battle → retreat → resume cleanly', async () => {
     const { run: floor2MapRun, eliteNodeId } = buildFloor3EliteRun(202);
     writeSpireRun(floor2MapRun);
 
-    const app = await renderApp();
-
-    // Main Menu shows Starfall Summit + LIVE RUN badge for the active climb
-    expect(app.getByTestId('menu-spire')).toBeTruthy();
-    expect(app.getByText('Starfall Summit')).toBeTruthy();
-    expect(app.queryByText(/spire/i)).toBeNull();
-    expect(app.getByText(/Resume Act 1 · Floor 2/)).toBeTruthy();
-
-    // Enter Starfall Summit → Resume Climb onto the Map
-    fireEvent.press(app.getByTestId('menu-spire'));
+    // Legacy Starfall Summit remains 100% playable & resumable via initialMode="summit"
+    const app = await renderApp({ initialMode: 'summit' });
     expect(app.getByTestId('spire-setup')).toBeTruthy();
-    fireEvent.press(app.getByTestId('spire-resume-run'));
-    expect(app.getByTestId('spire-map')).toBeTruthy();
-
-    // Leave back to Main Menu via SpireHeader → SpireSetup → MainMenu
-    fireEvent.press(app.getByTestId('spire-back-menu'));
-    expect(app.getByTestId('spire-setup')).toBeTruthy();
-    fireEvent.press(app.getByTestId('spire-setup-back'));
-    expect(app.getByTestId('menu-spire')).toBeTruthy();
-
-    // Resume again from Main Menu
-    fireEvent.press(app.getByTestId('menu-spire'));
     fireEvent.press(app.getByTestId('spire-resume-run'));
     expect(app.getByTestId('spire-map')).toBeTruthy();
 
@@ -141,7 +130,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     expect(app.getByTestId('run-parry-bar')).toBeTruthy();
     expect(app.getByTestId('run-spire-bar')).toBeTruthy();
 
-    // Pause mid-fight → Retreat (−1 ♥) → Main Menu → Resume → re-enter Floor 3 Elite battle!
+    // Pause mid-fight → Retreat (−1 ♥) → Leave → Re-open legacy Summit → Resume straight into Floor 3 Elite!
     fireEvent.press(app.getByLabelText('Pause'));
     fireEvent.press(app.getByText('Retreat (−1 ♥)'));
     expect(app.getByTestId('spire-encounter-preview')).toBeTruthy();
@@ -150,13 +139,18 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
 
     fireEvent.press(app.getByTestId('spire-back-menu'));
     fireEvent.press(app.getByTestId('spire-setup-back'));
-    expect(app.getByTestId('menu-spire')).toBeTruthy();
-    expect(app.getByText(/Resume Act 1 · Floor 3/)).toBeTruthy();
+    expect(app.getByTestId('menu-lab')).toBeTruthy();
 
-    fireEvent.press(app.getByTestId('menu-spire'));
+    app.rerender(
+      <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+        <Game key="resumed-summit" initialMode="summit" />
+      </SafeAreaProvider>
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
     fireEvent.press(app.getByTestId('spire-resume-run'));
     expect(app.getByTestId('spire-encounter-preview')).toBeTruthy();
-
     fireEvent.press(app.getByTestId('spire-enter-fight'));
     expect(app.getByTestId('run-stage')).toBeTruthy();
   });
@@ -173,8 +167,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     };
     writeSpireRun(bossFightRun);
 
-    const bossApp = await renderApp();
-    fireEvent.press(bossApp.getByTestId('menu-spire'));
+    const bossApp = await renderApp({ initialMode: 'summit' });
     fireEvent.press(bossApp.getByTestId('spire-resume-run'));
     expect(bossApp.getByTestId('run-stage')).toBeTruthy();
     expect(bossApp.getByTestId('run-parry-bar')).toBeTruthy();
@@ -190,7 +183,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     { kind: 'campfire', testId: 'spire-campfire' },
     { kind: 'event', testId: 'spire-event' },
     { kind: 'treasure', testId: 'spire-treasure' },
-  ])('Starfall Summit: resumes cleanly into saved $kind room from Main Menu', async ({ kind, testId }) => {
+  ])('Starfall Summit: resumes cleanly into saved $kind room via direct mode route', async ({ kind, testId }) => {
     const fresh = createSpireRun('Sly Fox', 0, 909);
     const node = fresh.map.nodes.find(n => n.kind === kind)!;
     const exposed: SpireRun = {
@@ -202,8 +195,7 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     };
     writeSpireRun(selectSpireNode(exposed, node.id));
 
-    const app = await renderApp();
-    fireEvent.press(app.getByTestId('menu-spire'));
+    const app = await renderApp({ initialMode: 'summit' });
     fireEvent.press(app.getByTestId('spire-resume-run'));
     expect(app.getByTestId(testId)).toBeTruthy();
   });
@@ -269,32 +261,38 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     };
     writeAdventureSave(advSave);
 
-    const app = await renderApp();
+    const spireApp = await renderApp({ initialMode: 'summit' });
 
     // 1. Start a fresh Spire run, step onto Row 0 preview, leave to Main Menu
-    fireEvent.press(app.getByTestId('menu-spire'));
-    fireEvent.press(app.getByTestId('spire-start-climb'));
-    expect(app.getByTestId('spire-map')).toBeTruthy();
-    fireEvent.press(app.getByTestId('spire-node-a1-r0-c0'));
-    expect(app.getByTestId('spire-encounter-preview')).toBeTruthy();
-    fireEvent.press(app.getByTestId('spire-back-menu'));
-    fireEvent.press(app.getByTestId('spire-setup-back'));
+    fireEvent.press(spireApp.getByTestId('spire-start-climb'));
+    expect(spireApp.getByTestId('spire-map')).toBeTruthy();
+    fireEvent.press(spireApp.getByTestId('spire-node-a1-r0-c0'));
+    expect(spireApp.getByTestId('spire-encounter-preview')).toBeTruthy();
+    fireEvent.press(spireApp.getByTestId('spire-back-menu'));
+    fireEvent.press(spireApp.getByTestId('spire-setup-back'));
 
     // 2. Enter Adventure Mode, open level preview, return to Main Menu
-    fireEvent.press(app.getByTestId('menu-adventure'));
-    expect(app.getByTestId('map-play-next')).toBeTruthy();
-    fireEvent.press(app.getByLabelText('Back to menu'));
+    fireEvent.press(spireApp.getByTestId('menu-adventure'));
+    expect(spireApp.getByTestId('map-play-next')).toBeTruthy();
+    fireEvent.press(spireApp.getByLabelText('Back to menu'));
 
     // 3. Both saves remain 100% intact and Spire resumes straight into Floor 1 preview → Fight!
     expect(loadAdventureSave().coins).toBe(77);
     expect(loadSpireRun()?.floor).toBe(1);
     expect(loadSpireRun()?.phase).toBe('preview');
 
-    fireEvent.press(app.getByTestId('menu-spire'));
-    fireEvent.press(app.getByTestId('spire-resume-run'));
-    expect(app.getByTestId('spire-encounter-preview')).toBeTruthy();
-    fireEvent.press(app.getByTestId('spire-enter-fight'));
-    expect(app.getByTestId('run-stage')).toBeTruthy();
+    spireApp.rerender(
+      <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+        <Game key="resumed-cross-mode" initialMode="summit" />
+      </SafeAreaProvider>
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.press(spireApp.getByTestId('spire-resume-run'));
+    expect(spireApp.getByTestId('spire-encounter-preview')).toBeTruthy();
+    fireEvent.press(spireApp.getByTestId('spire-enter-fight'));
+    expect(spireApp.getByTestId('run-stage')).toBeTruthy();
 
     // Sanity check Adventure levels list untouched
     expect(getLevel(MAIN_LEVELS[0].id).id).toBe('1-1');

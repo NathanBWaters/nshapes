@@ -659,7 +659,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       score += (fireChance / 100) * Math.max(1, adj.size) * Math.min(4.8, burnDmgPerCard * 0.85) * surgeMult;
     }
 
-    // 8 Brotato fighters: passive-aware Set scoring
+    // 8 +/- trade-off fighters: passive-aware Set scoring
     if (hasCairnPassive && turtleSlot !== null) {
       const hitsTurtle =
         slotsBuf[0] === turtleSlot || slotsBuf[1] === turtleSlot || slotsBuf[2] === turtleSlot;

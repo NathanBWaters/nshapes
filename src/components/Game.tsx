@@ -33,6 +33,13 @@ import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
 const SUMMIT_ACT_ROWS = 9;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const TOAST_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+const LabModeScreen = LazyLabMode as React.ComponentType<
+  React.ComponentProps<typeof LazyLabMode> & {
+    initialCoopCode?: string;
+    initialCoopServer?: string;
+    initialFighter?: CharacterName;
+  }
+>;
 
 const SocialToastBanner: React.FC<{
   message: string | null; top: number; textScale: number; onDismiss: () => void;
@@ -156,6 +163,13 @@ const Game: React.FC<GameProps> = ({
       ? { levelId: initialLevelId, seed: initialNumericSeed, coopCode: initialCoopCode, coopServer: initialCoopServer }
       : null
   );
+  const [labLaunchParams, setLabLaunchParams] = useState<{
+    coopCode?: string; coopServer?: string; fighter?: CharacterName;
+  } | null>(() =>
+    initialMode === 'lab'
+      ? { coopCode: initialCoopCode, coopServer: initialCoopServer, fighter: initialFighter }
+      : null
+  );
   const [phase, setPhase] = useState<AppPhase>(() => initialPhaseFor(initialMode ?? (initialCoopCode ? 'summit' : undefined)));
   const transition = useScreenTransition({ enterOnMount: false, axis: 'y', durationMs: MS.quick });
 
@@ -199,6 +213,12 @@ const Game: React.FC<GameProps> = ({
     if (initialMode === 'adventure') {
       goPhase('adventure', 1, () =>
         setAdventureLaunchParams({ levelId: initialLevelId, seed: initialNumericSeed, coopCode: initialCoopCode, coopServer: initialCoopServer })
+      );
+      return;
+    }
+    if (initialMode === 'lab') {
+      goPhase('lab', 1, () =>
+        setLabLaunchParams({ coopCode: initialCoopCode, coopServer: initialCoopServer, fighter: initialFighter })
       );
       return;
     }
@@ -308,8 +328,7 @@ const Game: React.FC<GameProps> = ({
           <MainMenu key={`menu-${resetRevision}`}
             paused={Boolean(showOptionsModal || leaderboardState.visible || replayHost.state || sharedReplayLanding)}
             onSelectAdventure={() => goPhase('adventure', 1, () => setAdventureLaunchParams(null))}
-            onSelectSpire={() => goPhase('spire', 1, () => setSummitLaunchParams(null))}
-            onSelectLab={() => goPhase('lab', 1)}
+            onSelectLab={() => goPhase('lab', 1, () => setLabLaunchParams(null))}
             onSelectOptions={() => { setHasOpenedOptions(true); setShowOptionsModal(true); }}
             onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), undefined, 'dpm', { lockScope: false })} />
           {hasOpenedOptions && (
@@ -328,7 +347,7 @@ const Game: React.FC<GameProps> = ({
           <LazyAdventureMode
             key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.forceOpeningTutorial ? 'tut' : ''}-${adventureLaunchParams?.coopCode ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
             hostTransition onExit={() => exitToMenu(() => setAdventureLaunchParams(null))}
-            onOpenSummit={() => goPhase('spire', 1, () => setSummitLaunchParams(null))}
+            onOpenSummit={() => goPhase('lab', 1, () => setLabLaunchParams(null))}
             autoPlayer={autoPlayer} devLevelId={adventureLaunchParams?.levelId} devSeed={adventureLaunchParams?.seed}
             devForceOpeningTutorial={adventureLaunchParams?.forceOpeningTutorial}
             initialCoopCode={adventureLaunchParams?.coopCode} initialCoopServer={adventureLaunchParams?.coopServer ?? initialCoopServer}
@@ -340,7 +359,13 @@ const Game: React.FC<GameProps> = ({
     if (phase === 'lab') {
       return (
         <LazyScreenBoundary>
-          <LazyLabMode key={`lab-${resetRevision}`} onExit={() => exitToMenu()} />
+          <LabModeScreen
+            key={`lab-${resetRevision}-${labLaunchParams?.coopCode ?? ''}`}
+            onExit={() => exitToMenu(() => setLabLaunchParams(null))}
+            initialCoopCode={labLaunchParams?.coopCode}
+            initialCoopServer={labLaunchParams?.coopServer ?? initialCoopServer}
+            initialFighter={labLaunchParams?.fighter}
+          />
         </LazyScreenBoundary>
       );
     }

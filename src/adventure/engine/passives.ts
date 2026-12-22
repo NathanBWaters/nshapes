@@ -1,5 +1,5 @@
 /**
- * Fighter passives (original 6 dual-passive fighters + 8 Brotato +/- single-root fighters).
+ * Fighter passives (original 6 dual-passive fighters + 8 +/- trade-off single-root fighters).
  * Each is a deterministic behaviour hooked into the fight at fixed reducer points;
  * every number comes from `tuning`, so skill nodes reshape them cleanly.
  * The combo counter itself runs for every fighter (it feeds the HUD, Synergy Streaks,
@@ -328,7 +328,7 @@ export const passiveSetDamageBreakdown = (
 
 export const passiveSetDamage = (d: Draft, sinceLastMs: number): number => passiveSetDamageBreakdown(d, sinceLastMs).bonus;
 
-// ─── 8 Brotato Fighter Helpers ──────────────────────────────────────────────
+// ─── 8 +/- Trade-Off Fighter Helpers ───────────────────────────────────────
 
 /** Cairn Turtle: boost the live Turtle Spot damage via `chiselCairns(amount, resetErosion)` rule effect. */
 export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false): boolean => {
@@ -745,7 +745,7 @@ export const addHareHarmony = (d: Draft, amount: number): boolean => {
   return true;
 };
 
-// ─── Unified Per-Set Evaluation for the 8 New Brotato Fighters ──────────────
+// ─── Unified Per-Set Evaluation for the 8 New +/- Trade-Off Fighters ───────
 
 export interface PassiveSetEvalInput {
   matched: Card[];
@@ -774,7 +774,7 @@ export interface PassiveSetEvalResult {
 }
 
 /**
- * Evaluate all 8 Brotato fighters' passive bonuses, multipliers, and state updates
+ * Evaluate all 8 +/- trade-off fighters' passive bonuses, multipliers, and state updates
  * BEFORE `conditionalDamage`/`conditionalMultiplier` run in `applyMatch`, returning
  * a `postRun` callback to execute board/event mutations AFTER the Set hit lands.
  */

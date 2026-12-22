@@ -32,7 +32,7 @@ export const COOP_RECONNECT_GRACE_MS = 60_000;
 export const COOP_ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
 export const COOP_DEFAULT_MAX_HEARTS = 5;
 
-export const COOP_ROOM_MODES = ['summit', 'adventure'] as const;
+export const COOP_ROOM_MODES = ['summit', 'adventure', 'lab'] as const;
 export type CoopRoomMode = (typeof COOP_ROOM_MODES)[number];
 export const COOP_FIGHTER_NAMES = CANONICAL_FIGHTER_LIST;
 export type CoopFighterName = CanonicalFighterName;

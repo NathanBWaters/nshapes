@@ -1,5 +1,5 @@
 /**
- * End-to-End Regression Suite for the 9 Single-Root Brotato +/- Playable Fighters & 15-Fighter Integrity.
+ * End-to-End Regression Suite for the 9 Single-Root +/- Trade-Off Playable Fighters & 15-Fighter Integrity.
  */
 import type { Card, CharacterName, Color, Shape } from '@/types';
 import type { FeatureFlag, RunState } from '@/adventure/types';

@@ -73,7 +73,7 @@ const hashNodeKey = (text: string): number => {
   return h >>> 0;
 };
 
-/** Brotato/Balatro compound coin interest paid on unspent coins after combat clears. */
+/** Compound coin interest paid on unspent coins after combat clears. */
 export const SUMMIT_INTEREST_RATE = 0.1;
 export const summitInterestCap = (act: number): number => 25 + Math.max(1, Math.floor(act)) * 15;
 export const computeSummitInterest = (coins: number, act: number): number =>
@@ -101,27 +101,26 @@ const recordSeenEnemy = (seenEnemies: readonly string[] | undefined, name?: stri
 };
 
 /**
- * Brotato-inspired invisible shop/draft weighting constants (adapted from Brotato's
- * `item_service.gd` weapon & wanted-tag pool rules):
- *  - Held weapon upgrades (Brotato's 20% Same Weapon pool) are handled via `upgradeSlots`,
+ * Invisible shop/draft weighting constants (belt-synergy & fighter-tag pool rules):
+ *  - Held weapon upgrades (Same Weapon pool) are handled via `upgradeSlots`,
  *    shuffled evenly across all upgradeable weapons currently on the belt.
  *  - For every new (unheld) weapon slot:
  *    - `15%` base chance (+15% on Floor 1 tapering −3% per floor down to 0% by Floor 6+,
- *      matching Brotato's Waves 1–5 early-build ramp) to draw from unheld weapons related
+ *      giving Floors 1–5 an early-build ramp) to draw from unheld weapons related
  *      to your current belt (weighted by shared Synergy Graph attributes + matching role).
- *    - `5%` flat chance (Brotato's Character `wanted_tags` rule) to draw from unheld
+ *    - `5%` flat chance (fighter `wanted_tags` rule) to draw from unheld
  *      weapons matching your fighter's built-in synergy affinity.
  *    - Remaining `65%` (Floor 1) → `80%` (Floor 6+) draws uniformly from ALL unheld Summit
  *      weapons so every climb stays mostly even, surprising, and open across all 62 weapons.
  */
-export const BROTATO_RELATED_BASE_CHANCE = 0.15;
-export const BROTATO_EARLY_FLOOR_BONUS_MAX = 0.15;
-export const BROTATO_EARLY_FLOOR_DECAY = 0.03;
-export const BROTATO_FIGHTER_TAG_CHANCE = 0.05;
+export const SYNERGY_RELATED_BASE_CHANCE = 0.15;
+export const SYNERGY_EARLY_FLOOR_BONUS_MAX = 0.15;
+export const SYNERGY_EARLY_FLOOR_DECAY = 0.03;
+export const SYNERGY_FIGHTER_TAG_CHANCE = 0.05;
 export const DAILY_FAVORED_ROLE_CHANCE = 0.25;
 
 /**
- * Brotato-style belt-related sub-pool chance for a given climb floor:
+ * Synergy-weighted belt-related sub-pool chance for a given climb floor:
  *  - Floor 1: 30% (`15% + 15%`)
  *  - Floor 2: 27% (`15% + 12%`)
  *  - Floor 3: 24% (`15% + 9%`)
@@ -129,13 +128,13 @@ export const DAILY_FAVORED_ROLE_CHANCE = 0.25;
  *  - Floor 5: 18% (`15% + 3%`)
  *  - Floor 6+: 15% baseline
  */
-export const brotatoRelatedPoolChance = (floor: number): number => {
+export const synergyRelatedPoolChance = (floor: number): number => {
   const effectiveFloor = Math.max(1, Math.floor(floor));
   const earlyBonus = Math.max(
     0,
-    BROTATO_EARLY_FLOOR_BONUS_MAX - (effectiveFloor - 1) * BROTATO_EARLY_FLOOR_DECAY
+    SYNERGY_EARLY_FLOOR_BONUS_MAX - (effectiveFloor - 1) * SYNERGY_EARLY_FLOOR_DECAY
   );
-  return Math.round((BROTATO_RELATED_BASE_CHANCE + earlyBonus) * 1000) / 1000;
+  return Math.round((SYNERGY_RELATED_BASE_CHANCE + earlyBonus) * 1000) / 1000;
 };
 
 const pickWeighted = <T>(entries: readonly { item: T; weight: number }[], rng: Rng): T => {
@@ -152,7 +151,7 @@ const pickWeighted = <T>(entries: readonly { item: T; weight: number }[], rng: R
 /**
  * Roll `count` weapon offers for drafts, shops, vaults & events under the 6-weapon belt cap:
  *  - Below 6 weapons: new weapons lead (mostly uniform across all 62 Summit weapons with
- *    invisible Brotato-style subtle synergy & fighter-tag weighting) while offering a +1 Level
+ *    invisible subtle synergy & fighter-tag weighting) while offering a +1 Level
  *    upgrade slot often enough (especially at 3–5 weapons) to create tall-vs-wide tension.
  *  - At 6/6 (belt full): prioritize held-weapon +1 Level upgrades (2 in 3-slot drafts,
  *    2–3 in 4-slot shops, 75% in 1-slot vaults) alongside 1–2 swap/pivot candidates.
@@ -203,7 +202,7 @@ export const rollSynergyWeapons = (
   const newCount = Math.min(unheld.length, count - upgradeSlots);
 
   const effectiveFloor = run.floor !== undefined ? Math.max(1, run.floor) : run.act <= 1 ? 1 : 6;
-  const relatedChanceBase = brotatoRelatedPoolChance(effectiveFloor);
+  const relatedChanceBase = synergyRelatedPoolChance(effectiveFloor);
   const wantedTags = run.fighter ? new Set(FIGHTER_WANTED_TAGS[run.fighter] ?? []) : null;
   const favoredRole = run.dailyMutatorId
     ? dailyMutatorModifiers(run.dailyMutatorId).favoredRole
@@ -216,7 +215,7 @@ export const rollSynergyWeapons = (
 
     const mutatorAvail = favoredRole ? avail.filter(id => weaponRole(id) === favoredRole) : [];
     // Weight the subtle related sub-pool by total synergy/role connections across held belt weapons
-    // so leaning into an archetype organically concentrates its related odds (like Brotato's weapon classes).
+    // so leaning into an archetype organically concentrates its related odds across matching weapon classes.
     const relatedWeighted: { item: string; weight: number }[] = [];
     for (const id of avail) {
       let weight = 0;
@@ -233,7 +232,7 @@ export const rollSynergyWeapons = (
 
     const mutatorChance = mutatorAvail.length > 0 ? DAILY_FAVORED_ROLE_CHANCE : 0;
     const relatedChance = relatedWeighted.length > 0 ? relatedChanceBase : 0;
-    const fighterChance = fighterAvail.length > 0 ? BROTATO_FIGHTER_TAG_CHANCE : 0;
+    const fighterChance = fighterAvail.length > 0 ? SYNERGY_FIGHTER_TAG_CHANCE : 0;
 
     const roll = rng.next();
     let pick: string;
@@ -256,7 +255,7 @@ export const rollSynergyWeapons = (
     return { weaponId, level };
   });
 
-  // +1 Level upgrades for existing held weapons — split evenly across distinct upgradeable belt weapons (Brotato's Same Weapon rule)
+  // +1 Level upgrades for existing held weapons — split evenly across distinct upgradeable belt weapons (Same Weapon rule)
   const upgradeOffers: { weaponId: string; level: number }[] = [];
   const upgradeTarget = Math.min(upgradeable.length, count - newOffers.length);
   if (upgradeSlots > 0 && upgradeTarget > 0) {
@@ -1050,7 +1049,7 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
   const dailyParryBonus = dailyMutatorModifiers(run.dailyMutatorId).parryBonusCoins;
   const parryBonusCoins =
     fight.parriesLanded * (4 + dailyParryBonus) + fight.perfectParriesLanded * 6;
-  // Brotato/Balatro compound coin interest (+10% on unspent coins, capped per Act)
+  // Compound coin interest (+10% on unspent coins, capped per Act)
   const interestCoins = computeSummitInterest(run.coins, run.act);
   // Cap per-fight bonus coins so overkill_harvest / coin builds stay rewarding without flooding the Summit shop with 5,000+ unspendable gold
   const maxFightCoins = 75 + run.act * 25;

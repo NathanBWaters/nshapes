@@ -3,7 +3,7 @@ name: weapon-craft
 description: >-
   Permanent TrioEvo weapon, evolution, growth, and passive design & copywriting
   playbook distilled from Nathan's handwritten examples, Mom playtest clarity
-  lessons, Brotato/Hades/Clair Obscur build-craft, and Masahiro Sakurai's game
+  lessons, arena-roguelike/Hades/Clair Obscur build-craft, and Masahiro Sakurai's game
   design principles. Use whenever designing, auditing, rewriting, simplifying,
   or reviewing any Armory weapon, weapon evolution, in-fight growth track,
   late-term scaling passive, fighter passive, or `WeaponExplainer.tsx` card UI
@@ -48,7 +48,7 @@ Whenever you write or rewrite a weapon, evolution, or passive, read Nathan's own
 | **Blast Powder** | *Supernova Core* | *"5% chance to wipe the board when an explosion. That 5% increases by +10% for every all-different number matches you do during the evolution."* | **One bold scaling lever** tied to a real scanning hunt (`1-2-3` Sets → rising Board Wipe odds). |
 | **Rally Horn** | *Base scaling* | *"Having an all lightning set for rally horn triggers increases the rally horn damage by +8 for the game."* | Rewards planning your 4th Set to be all Bolts; scales permanently all fight. |
 | **Rally Horn** | *Counter Fanfare* | *"If you perfect parry at the same time rally horn is triggered, you double the base damage of a rally for the game. This ends the evolution immediately."* | **Gold-standard exponential design:** one hard, high-focus play → **doubles** for the whole fight! Zero math soup. |
-| **Mending Charm** | *Sanctuary Pulse* | *"If you parry while at full health, increase field size by 3 but lose 1 health."* | Crisp Brotato tradeoff (`+3 cards`, `-1 heart`) gated by an active play (`Parry at full hearts`). |
+| **Mending Charm** | *Sanctuary Pulse* | *"If you parry while at full health, increase field size by 3 but lose 1 health."* | Crisp `+/-` tradeoff (`+3 cards`, `-1 heart`) gated by an active play (`Parry at full hearts`). |
 | **Mending Charm** | *Phoenix Pyre* | *"Every 2nd Set heals +1 heart. Every increased health adds two marks and makes one random row sticky."* | Two tightly linked halves: heal engine → marks (pro) + sticky row (con that becomes a pro with Sticky/Wipe builds!). |
 | **Mending Charm** | *Immortal Bloom* | *"Every all differently shaped match has a 30% [chance] to increase your max health by 1. All only red [Orange] matches decrease your field size by 1."* | Pro + Con that unlocks two archetypes (`Max Hearts` AND `Compact Board`). Turning a con into a strength! |
 | **Echo Stone** | *Resonance Wave* | *"The echo set will specifically target traps, marks, and holo cards. Each trap defused increases [echo] likelihood by 20%."* | Changes *what* echoes do + one clear permanent scaling loop (`+20%` per trap defused). |
@@ -170,9 +170,9 @@ Use these 5 proven patterns to make hard evolutions & passives scale exponential
 
 ---
 
-## 5. Tradeoffs, Build-Arounds & Canonical Synergies (Brotato + Hades + Clair Obscur)
+## 5. Tradeoffs, Build-Arounds & Canonical Synergies (Arena-Roguelike + Hades + Clair Obscur)
 
-### 5.1 Brotato `+/-` Tradeoffs That Turn Cons Into Builds
+### 5.1 `+/-` Tradeoffs That Turn Cons Into Builds
 Nathan repeatedly highlighted this as his favorite part of roguelike build-craft:
 > *"I like the pros and cons. And the cons to decrease your field size should also have synergies around it. Turning a con into a strength is so fun."*
 
@@ -183,7 +183,7 @@ Nathan repeatedly highlighted this as his favorite part of roguelike build-craft
   - Turning **Shading ON** manually → harder 4-trait scanning, massive damage multiplier!
 - **Late-Term Scaling Passives (3 per fighter, pick 1 mid/late run):**
   - Discovered mid-run (Act 2 Boss in Summit; mutually exclusive skill-tree picks in Adventure — **never** forced up-front as a confusing "Scaling Stance").
-  - Every scaling passive MUST have **1 clear Brotato drawback + 1 bold exponential scaling engine** in plain English.
+  - Every scaling passive MUST have **1 clear `+/-` drawback + 1 bold exponential scaling engine** in plain English.
 
 ### 5.2 Board Sculpting & Cross-Weapon Contraptions
 The best TrioEvo builds feel like assembling a Rube Goldberg machine out of simple, readable parts:
@@ -300,9 +300,9 @@ Use these **10 real transformations** as direct templates when auditing and rewr
 ### Pattern 10 — Catnip Detonator *(Orange Tabby Late-Term Scaling Passive)*
 - **BAD (cluttered multi-clause math):**
   `"Sets after a quiet Set (0 extra cards broken) deal ×0.85; every 6 broken cards gives ×1.15 Set damage (stacks) & +2 Board-Slot Power."`
-- **GOOD (1 crisp Brotato tradeoff + 1 bold exponential engine):**
+- **GOOD (1 crisp `+/-` tradeoff + 1 bold exponential engine):**
   `"Sets that don't blow up extra cards deal less damage, but every 6 extra cards you destroy makes all future Sets ×1.2 stronger for the fight."`
-  *Why it wins:* Instant Brotato `−` / `+` rhythm; one clean scaling lever instead of juggling `×1.15` AND `+2 Board-Slot Power` on the same trigger.
+  *Why it wins:* Instant `−` / `+` rhythm; one clean scaling lever instead of juggling `×1.15` AND `+2 Board-Slot Power` on the same trigger.
 
 ---
 
@@ -352,10 +352,10 @@ Players (and Nathan on his phone via **Settings → Feedback** or by **long-pres
 
 ### Learned Taste Log
 - **2026-12-05 (Baseline from Jetski chats & Mom clarity audit):**
-  - *Loves:* Bold single-lever exponential payoffs tied to planning/skill (*Sanctuary Pulse*, *Counter Fanfare*, *Row by Row*, *Horizon Monolith*, *Candy Barrage*, *Buddy Gem*, *Marked Column*); tactile Brotato `+/-` tradeoffs that create real build tension; instant 1st-read clarity.
+  - *Loves:* Bold single-lever exponential payoffs tied to planning/skill (*Sanctuary Pulse*, *Counter Fanfare*, *Row by Row*, *Horizon Monolith*, *Candy Barrage*, *Buddy Gem*, *Marked Column*); tactile `+/-` tradeoffs that create real build tension; instant 1st-read clarity.
   - *Dislikes / Cut Triggers:* 4–5 clause kitchen sinks stacking unrelated micro-bonuses (`+0.10×/card over 12 & +0.15×/Overheal ...`); fake duration clocks (`26s`/`28s`) on permanent evolutions; math-soup shorthand (`compound`, `perm`, `mult`, `dmg`, `diffCount`, `(Ascend: ...)`); flat stat-stick passives with no build story.
 - **2026-12-05 (Feedback Sweep #1 — 7 base weapon notes):**
-  - *Loves:* Ultra-clean 1-line utility cards (*Field Stone* `+3 starting board size`); crisp instant-burst identity (*Blast Powder*); Brotato resource-hoard-vs-spend tradeoffs; and earned pattern-streak proc scaling on utility weapons (*Growth Seed* `3` all-Circle Sets in a row → `+10%` board-growth chance).
+  - *Loves:* Ultra-clean 1-line utility cards (*Field Stone* `+3 starting board size`); crisp instant-burst identity (*Blast Powder*); resource-hoard-vs-spend tradeoffs; and earned pattern-streak proc scaling on utility weapons (*Growth Seed* `3` all-Circle Sets in a row → `+10%` board-growth chance).
   - *Dislikes / Cut Triggers:* Identical damage/coin stats across two offensive base weapons (*Flint Spark* must feel mechanically distinct from *Blast Powder* via spreading chain fire + permanent scorched Board-Slot Power); guaranteed wave healing over percent-chance healing (`10%` is the right baseline for powerful heal effects like *Life Vessel*); tiny flat `5%` proc rates with no way to scale them up during a short fight.
 - **2026-12-12 (Grace mechanic cut):**
   - *Dislikes / Cut Triggers:* Grace (1-trait near-miss forgiveness) felt unfun and redundant with Overshields — cut entirely along with its 4 dedicated Armory weapons and synergy node. Never reintroduce Grace.

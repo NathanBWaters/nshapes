@@ -1,6 +1,6 @@
 # Adventure Mode — Design & Editing Guide
 
-Adventure Mode is a map campaign in the style of Angry Birds and Bloons, with Vampire Survivors–style meta-progression and a Brotato + Set fight feel. **The game is the tutorial.** Every level teaches exactly one new thing.
+Adventure Mode is a map campaign in the style of Angry Birds and Bloons, with Vampire Survivors–style meta-progression and an arena-roguelike + Set fight feel. **The game is the tutorial.** Every level teaches exactly one new thing.
 
 The fun is in stacking a build: **2 fighter passives + a web-shaped skill tree + up to 6 charms + timed evolutions + up to 3 Arcana**. All of them are written in one shared rule vocabulary (`src/adventure/rules/types.ts`) and run by one interpreter (`rules/engine.ts`), so any source can chain into any other.
 

@@ -1,0 +1,452 @@
+/**
+ * Summit Peak Headless Simulation Bot (`src/lab/balance/simBot.ts`).
+ *
+ * Pure TypeScript (zero RN / fs dependencies) so CLI balance analyzers,
+ * Jest tests, and PBT suites share the exact same deterministic bot engine.
+ */
+import type { Card, CharacterName } from '@/types';
+import { allSets } from '@/adventure/engine/sets';
+import {
+  LAB_FIGHTER_PASSIVES,
+  LAB_RELIC_MAP,
+  LAB_WEAPON_MAP,
+} from '../catalog';
+import {
+  advanceAfterLabFloorWin,
+  buyLabShopOffer,
+  computeLabLiveStats,
+  continueLabEndless,
+  createLabRunForFighter,
+  evolveLabWeapon,
+  forgeLabBoardSlot,
+  forgeLabStartingLink,
+  healLabRun,
+  isLabCardMarked,
+  LAB_EVOLVE_SHOP_COST,
+  LAB_FINAL_FLOOR,
+  LAB_HEAL_COST,
+  LAB_LINK_FORGE_COST,
+  LAB_MAX_ACTIVE_LINKS,
+  LAB_MAX_WEAPONS,
+  LAB_SLOT_FORGE_COST,
+  nextLabRand,
+  relicCount,
+  rerollLabShop,
+  resolveLabMatch,
+  startLabFloor,
+  toggleLabShopLock,
+  targetLabBoardSize,
+} from '../engine';
+import type { LabAttrId, LabFightState, LabRunState } from '../types';
+
+export interface SimBotConfig {
+  maxFloor?: number;
+  /** Pacing multiplier (1.0 = average player, 0.72 = fast tempo player, 1.35 = patient sniper). */
+  paceMult?: number;
+  /** Optional weapon injected on Floor 1 (for isolated weapon counterfactual evaluation). */
+  injectWeaponId?: string;
+  injectWeaponEvolved?: boolean;
+  /** Optional relic injected on Floor 1 (for isolated relic counterfactual evaluation). */
+  injectRelicId?: string;
+  /** Optional extra relics for red-team combo testing. */
+  extraRelicIds?: readonly string[];
+  /** Disable shop drafting (used for pure starter / weapon solo benchmarks). */
+  disableShopBuys?: boolean;
+}
+
+export interface SimFloorMetric {
+  floor: number;
+  won: boolean;
+  matches: number;
+  damageDealt: number;
+  foeMaxHp: number;
+  durationMs: number;
+  timeLeftShare: number;
+  heartsLeft: number;
+  biggestChainDamage: number;
+  longestChainSteps: number;
+  crits: number;
+  superCrits: number;
+  heals: number;
+  overheals: number;
+  sourceTriggers: Record<string, number>;
+  sourceDamage: Record<string, number>;
+}
+
+export interface SimRunResult {
+  fighter: CharacterName;
+  seed: number;
+  clearedMainClimb: boolean;
+  floorsCleared: number;
+  maxFloorReached: number;
+  totalDamage: number;
+  totalMatches: number;
+  totalDurationMs: number;
+  avgDpm: number;
+  biggestChainDamage: number;
+  longestChainSteps: number;
+  totalCrits: number;
+  totalHeals: number;
+  finalHearts: number;
+  finalMaxHearts: number;
+  finalWeapons: string[];
+  finalRelics: string[];
+  sourceTriggers: Record<string, number>;
+  sourceDamage: Record<string, number>;
+  floors: SimFloorMetric[];
+}
+
+const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
+  const attrs = new Set<LabAttrId>();
+  const fp = LAB_FIGHTER_PASSIVES.find(p => p.fighter === run.fighter);
+  fp?.synergies.forEach(s => attrs.add(s));
+  for (const wid of run.weapons) {
+    LAB_WEAPON_MAP.get(wid)?.produces.forEach(a => attrs.add(a));
+  }
+  for (const rid of run.relics) {
+    const r = LAB_RELIC_MAP.get(rid);
+    r?.from.forEach(a => attrs.add(a));
+    r?.to.forEach(a => attrs.add(a));
+  }
+  return attrs;
+};
+
+/** Pick the highest-value valid Set on the board given the player's current build synergies! */
+export const pickSmartLabSet = (
+  run: LabRunState,
+  fight: LabFightState,
+  sets: readonly Card[][]
+): Card[] => {
+  if (sets.length <= 1) return sets[0] ?? [];
+  const aff = buildAttrAffinity(run);
+  const wantBolts = aff.has('bolts') || run.fighter === 'Chill Capybara';
+  const wantRainbow = aff.has('rainbow') || run.fighter === 'Plump Pig' || run.fighter === 'Emperor Penguin';
+  const wantUnique = aff.has('prism') || run.weapons.includes('prism-compass');
+  const wantMarks = aff.has('marks') || run.weapons.includes('crossbow-sight') || run.weapons.includes('magnet');
+  const wantCritShape = run.weapons.includes('keen-dagger');
+  const wantReuse = run.weapons.includes('mirror-shard');
+
+  let best = sets[0];
+  let bestScore = -1e9;
+  const lastSet = new Set(fight.lastMatchedSlots);
+
+  for (const trio of sets) {
+    const slots = trio.map(c => fight.board.findIndex(bc => bc.id === c.id));
+    if (slots.some(s => s < 0)) continue;
+    let score = 0;
+
+    for (let k = 0; k < 3; k++) {
+      const s = slots[k];
+      const c = fight.board[s];
+      score += (fight.slotPower[s] ?? 0) * 1.4;
+      score += (c.bonusPoints ?? 0) * 0.9;
+      score += (c.bonusMoney ?? 0) * 0.6;
+      if (c.holo) score += 16;
+      if (isLabCardMarked(c)) score += wantMarks ? 28 : 10;
+      if (wantReuse && lastSet.has(s)) score += 12;
+      if (fight.connections.some(cn => cn.positionA === s || cn.positionB === s)) score += 11;
+    }
+
+    const shapeActive = fight.activeAttributes.includes('shape');
+    const colorActive = fight.activeAttributes.includes('color');
+    if (shapeActive && trio.every(c => c.shape === 'squiggle')) {
+      score += wantBolts ? 36 : 4;
+    }
+    if (shapeActive && wantCritShape && trio[0].shape === trio[1].shape && trio[1].shape === trio[2].shape) {
+      score += 18;
+    }
+    if (colorActive && new Set(trio.map(c => c.color)).size === 3) {
+      score += wantRainbow ? 32 : 8;
+    }
+    if (fight.activeAttributes.every(attr => new Set(trio.map(c => c[attr])).size === 3)) {
+      score += wantUnique ? 42 : 12;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = trio;
+    }
+  }
+  return best;
+};
+
+/** Estimate realistic human find time (ms) for the current board & fighter pacing style. */
+const estimateFindTimeMs = (
+  run: LabRunState,
+  fight: LabFightState,
+  paceMult: number,
+  randVal: number
+): number => {
+  const traits = fight.activeAttributes.length;
+  const baseMs = traits <= 2 ? 2300 : traits === 3 ? 4100 : 6400;
+  const sizeAdj = 1 + (fight.board.length - 12) * 0.03;
+  // Fighters that explicitly reward patience/rhythm pace into their sweet spots naturally
+  let fighterPace = 1.0;
+  if (run.fighter === 'Sleepy Sloth') fighterPace = 1.18;
+  else if (run.fighter === 'Emperor Penguin') fighterPace = 1.08;
+  else if (run.fighter === 'Sly Fox' || run.weapons.includes('war-drum')) fighterPace = 0.82;
+  const jitter = 0.8 + randVal * 0.4;
+  return Math.max(1200, Math.round(baseMs * sizeAdj * fighterPace * paceMult * jitter));
+};
+
+/** Smart Shop drafter: prioritizes synergy matches, fills weapons, evolves key gear, heals when needed! */
+const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunState => {
+  let cur = run;
+  if (!cur.shop || disableShopBuys) return cur;
+
+  // 1. Spend any free Evolution token first on our highest-rarity unevolved weapon!
+  while (cur.freeEvoTokens > 0) {
+    const unevolved = cur.weapons
+      .filter(id => !cur.evolvedWeapons.includes(id))
+      .sort((a, b) => (LAB_WEAPON_MAP.get(b)?.rarity ?? 1) - (LAB_WEAPON_MAP.get(a)?.rarity ?? 1));
+    if (unevolved.length === 0) break;
+    cur = evolveLabWeapon(cur, unevolved[0]);
+  }
+
+  // 2. Heal if down >= 2 Hearts
+  if (cur.shop && cur.hearts <= cur.maxHearts - 2 && cur.coins >= LAB_HEAL_COST && !cur.shop.healed) {
+    cur = healLabRun(cur);
+  }
+
+  // 3. Score & buy offers (with up to 1 paid reroll + free rerolls!)
+  let rerollBudget = 1;
+  for (let pass = 0; pass < 3; pass++) {
+    if (!cur.shop) break;
+    const aff = buildAttrAffinity(cur);
+    let boughtAny = false;
+
+    const scored = cur.shop.offers
+      .map((offer, idx) => {
+        if (offer.sold) return { idx, score: -999, offer };
+        let score = offer.rarity * 12;
+        if (offer.synergyCallout) score += 26;
+        if (offer.kind === 'weapon') {
+          if (cur.weapons.length >= LAB_MAX_WEAPONS || cur.weapons.includes(offer.itemId)) {
+            return { idx, score: -999, offer };
+          }
+          const w = LAB_WEAPON_MAP.get(offer.itemId);
+          if (cur.weapons.length < 4) score += 18;
+          if (w?.produces.some(a => aff.has(a))) score += 16;
+          // Respect fragile Max Heart pool
+          if (w?.id === 'glass-lance' && cur.maxHearts <= 5) score -= 22;
+        } else {
+          const r = LAB_RELIC_MAP.get(offer.itemId);
+          if (r?.from.some(a => aff.has(a))) score += 18;
+          if (r?.to.some(a => aff.has(a))) score += 12;
+          if (r?.tradeoffLabel?.includes('Max ♥') && cur.maxHearts <= 5) score -= 25;
+        }
+        return { idx, score, offer };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    for (const item of scored) {
+      if (!cur.shop || item.score < 12) continue;
+      const liveOffer = cur.shop.offers[item.idx];
+      if (!liveOffer || liveOffer.sold) continue;
+      if (cur.coins >= liveOffer.price) {
+        const before = cur.stats.shopBuys;
+        cur = buyLabShopOffer(cur, item.idx);
+        if (cur.stats.shopBuys > before) boughtAny = true;
+      } else if (item.score >= 42 && !liveOffer.locked && liveOffer.rarity >= 3) {
+        cur = toggleLabShopLock(cur, item.idx);
+      }
+    }
+
+    if (!cur.shop) break;
+    const hasFreeReroll = cur.shop.freeRerollsLeft > 0;
+    if (hasFreeReroll || (!boughtAny && rerollBudget > 0 && cur.coins >= cur.shop.rerollCost + 24)) {
+      if (!hasFreeReroll) rerollBudget -= 1;
+      cur = rerollLabShop(cur);
+    } else {
+      break;
+    }
+  }
+
+  // 4. Paid Evolution if rich and weapons remain unevolved
+  if (cur.coins >= LAB_EVOLVE_SHOP_COST + 18) {
+    const unevolved = cur.weapons.filter(id => !cur.evolvedWeapons.includes(id));
+    if (unevolved.length > 0) {
+      cur = evolveLabWeapon(cur, unevolved[0]);
+    }
+  }
+
+  // 5. Spend surplus coins on Slot Power or Starting Links
+  if (cur.shop && cur.coins >= LAB_LINK_FORGE_COST + 16 && cur.attrs.startingLinks < Math.min(3, LAB_MAX_ACTIVE_LINKS) && buildAttrAffinity(cur).has('links')) {
+    cur = forgeLabStartingLink(cur);
+  }
+  if (cur.shop && cur.coins >= LAB_SLOT_FORGE_COST + 20) {
+    const center = Math.floor(targetLabBoardSize(cur) / 2);
+    cur = forgeLabBoardSlot(cur, center);
+  }
+
+  return cur;
+};
+
+/** Simulate a complete Summit Peak run from Floor 1 up to `config.maxFloor` (default 6)! */
+export const simulateSummitPeakRun = (
+  fighter: CharacterName,
+  seed: number,
+  config: SimBotConfig = {}
+): SimRunResult => {
+  const maxFloor = Math.max(1, config.maxFloor ?? LAB_FINAL_FLOOR);
+  const paceMult = config.paceMult ?? 1.0;
+
+  let run = createLabRunForFighter(fighter, seed);
+
+  // Inject test weapon / relics cleanly for counterfactual evaluation
+  if (config.injectWeaponId && !run.weapons.includes(config.injectWeaponId)) {
+    const nextWeapons = run.weapons.length >= LAB_MAX_WEAPONS
+      ? [...run.weapons.slice(0, LAB_MAX_WEAPONS - 1), config.injectWeaponId]
+      : [...run.weapons, config.injectWeaponId];
+    run = { ...run, weapons: nextWeapons };
+    if (config.injectWeaponId === 'vitality-bloom') {
+      run = { ...run, maxHearts: run.maxHearts + 1, hearts: run.hearts + 1 };
+    } else if (config.injectWeaponId === 'glass-lance') {
+      const mh = Math.max(3, run.maxHearts - 1);
+      run = { ...run, maxHearts: mh, hearts: Math.min(run.hearts, mh) };
+    }
+  }
+  if (config.injectWeaponEvolved && config.injectWeaponId && !run.evolvedWeapons.includes(config.injectWeaponId)) {
+    run = { ...run, evolvedWeapons: [...run.evolvedWeapons, config.injectWeaponId] };
+    if (config.injectWeaponId === 'vitality-bloom') {
+      run = { ...run, maxHearts: run.maxHearts + 1, hearts: run.hearts + 1 };
+    }
+  }
+
+  const allInjectedRelics = [
+    ...(config.injectRelicId ? [config.injectRelicId] : []),
+    ...(config.extraRelicIds ?? []),
+  ];
+  for (const rid of allInjectedRelics) {
+    const def = LAB_RELIC_MAP.get(rid);
+    if (!def) continue;
+    if (def.maxStacks !== undefined && relicCount(run, rid) >= def.maxStacks) continue;
+    let mh = run.maxHearts;
+    let h = run.hearts;
+    if (rid === 'glass-furnace' || rid === 'jackpot-crown' || rid === 'executioners-crown') {
+      mh = Math.max(3, mh - 2);
+      h = Math.min(h, mh);
+    } else if (rid === 'loaded-dice') {
+      mh = Math.max(3, mh - 1);
+      h = Math.min(h, mh);
+    } else if (rid === 'honey-tea' || rid === 'blood-anvil' || rid === 'golden-apple') {
+      mh += 1;
+      h += 1;
+    } else if (rid === 'heart-charm' || rid === 'iron-heart') {
+      mh += 2;
+      h += 2;
+    } else if (rid === 'titans-heart' || rid === 'immortal-bloom') {
+      mh += 3;
+      h += 3;
+    }
+    run = { ...run, maxHearts: mh, hearts: h, relics: [...run.relics, rid] };
+  }
+
+  const botRng = { rngState: (seed ^ 0x5f3759df) | 0 };
+  const floors: SimFloorMetric[] = [];
+  const aggTriggers: Record<string, number> = {};
+  const aggDamage: Record<string, number> = {};
+  let totalDurationMs = 0;
+  let clearedMainClimb = false;
+
+  for (let floorIdx = 1; floorIdx <= maxFloor; floorIdx++) {
+    const started = startLabFloor(run);
+    run = started.run;
+    let fight: LabFightState = started.fight;
+
+    let guard = 0;
+    while (fight.status === 'playing' && fight.timeLeftMs > 0 && guard < 180) {
+      guard += 1;
+      const sets = allSets(fight.board, fight.activeAttributes);
+      if (sets.length === 0) break;
+
+      const findMs = estimateFindTimeMs(run, fight, paceMult, nextLabRand(botRng));
+      const nextElapsed = fight.elapsedMs + findMs;
+      const nextTimeLeft = fight.timeLeftMs - findMs;
+      if (nextTimeLeft <= 0) {
+        fight = { ...fight, elapsedMs: fight.timerTotalMs, timeLeftMs: 0, status: 'lost' };
+        break;
+      }
+      fight = { ...fight, elapsedMs: nextElapsed, timeLeftMs: nextTimeLeft };
+
+      const chosen = pickSmartLabSet(run, fight, sets);
+      const res = resolveLabMatch(run, fight, chosen);
+      if (!res.valid) break;
+      run = res.run;
+      fight = res.fight;
+    }
+
+    const won = fight.status === 'won';
+    const durMs = Math.max(1000, fight.elapsedMs);
+    totalDurationMs += durMs;
+
+    for (const [k, v] of Object.entries(fight.sourceTriggers)) {
+      aggTriggers[k] = (aggTriggers[k] ?? 0) + v;
+    }
+    for (const [k, v] of Object.entries(fight.sourceDamage)) {
+      aggDamage[k] = (aggDamage[k] ?? 0) + v;
+    }
+
+    floors.push({
+      floor: fight.floor,
+      won,
+      matches: fight.matches,
+      damageDealt: fight.damageDealt,
+      foeMaxHp: fight.foeMaxHp,
+      durationMs: durMs,
+      timeLeftShare: fight.timerTotalMs > 0 ? Math.max(0, fight.timeLeftMs / fight.timerTotalMs) : 0,
+      heartsLeft: run.hearts,
+      biggestChainDamage: fight.biggestChainDamage,
+      longestChainSteps: fight.longestChainSteps,
+      crits: fight.critsThisFight,
+      superCrits: fight.superCritsThisFight,
+      heals: fight.healsThisFight,
+      overheals: fight.overhealsThisFight,
+      sourceTriggers: { ...fight.sourceTriggers },
+      sourceDamage: { ...fight.sourceDamage },
+    });
+
+    if (!won) {
+      run = { ...run, phase: 'defeat' };
+      break;
+    }
+
+    if (fight.floor === LAB_FINAL_FLOOR) {
+      clearedMainClimb = true;
+    }
+
+    run = advanceAfterLabFloorWin(run, fight);
+    if (run.phase === 'victory' && floorIdx < maxFloor) {
+      run = continueLabEndless(run);
+    }
+    if (run.phase === 'shop' && floorIdx < maxFloor) {
+      run = runSmartShopPhase(run, Boolean(config.disableShopBuys));
+    }
+  }
+
+  const live = computeLabLiveStats(run, null);
+  void live;
+
+  return {
+    fighter,
+    seed,
+    clearedMainClimb,
+    floorsCleared: run.stats.floorsCleared,
+    maxFloorReached: floors[floors.length - 1]?.floor ?? 1,
+    totalDamage: run.stats.totalDamage,
+    totalMatches: run.stats.totalMatches,
+    totalDurationMs,
+    avgDpm: totalDurationMs > 0 ? Math.round((run.stats.totalDamage / totalDurationMs) * 60_000) : 0,
+    biggestChainDamage: run.stats.biggestChainDamage,
+    longestChainSteps: run.stats.longestChainSteps,
+    totalCrits: run.stats.totalCrits ?? 0,
+    totalHeals: run.stats.totalHeals ?? 0,
+    finalHearts: run.hearts,
+    finalMaxHearts: run.maxHearts,
+    finalWeapons: [...run.weapons],
+    finalRelics: [...run.relics],
+    sourceTriggers: aggTriggers,
+    sourceDamage: aggDamage,
+    floors,
+  };
+};

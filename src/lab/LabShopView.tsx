@@ -1,13 +1,13 @@
 /**
- * Contraption Lab v3 — Dead-Simple Brotato Shop, Progressive Carrying Stats,
+ * Summit Peak Shop — Converters & Board Weapons, Progressive Carrying Stats,
  * PostHog Floor Fun Rating (`RoundFunPrompt`), Synergy Pivot Highlights,
- * Interactive Run Board Blueprint, and Permanent Morph Forge.
+ * Interactive Run Board Blueprint, Permanent Morph Forge, and Co-Op Ready/Gift support.
  */
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
-import { PaperTextureLayer } from '@/components/papercraft';
+import { PaperTextureLayer, WeaponArtIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -32,6 +32,8 @@ import {
   LAB_MAX_ACTIVE_LINKS,
   LAB_MAX_WEAPONS,
   LAB_SLOT_FORGE_COST,
+  LAB_VOICE_MAP,
+  relicCount,
   targetLabBoardSize,
 } from './engine';
 import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
@@ -60,6 +62,14 @@ export interface LabShopViewProps {
   onOpenBreakdown: () => void;
   onNextFloor: () => void;
   onExit: () => void;
+  /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
+  isCoop?: boolean;
+  coopBanner?: React.ReactNode;
+  coopComparisonCard?: React.ReactNode;
+  coopNextFloorLabel?: string;
+  coopNextFloorActive?: boolean;
+  onSendShopGift?: () => void;
+  shopGiftSent?: boolean;
 }
 
 export const LabShopView: React.FC<LabShopViewProps> = ({
@@ -78,6 +88,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onOpenBreakdown,
   onNextFloor,
   onExit,
+  isCoop,
+  coopBanner,
+  coopComparisonCard,
+  coopNextFloorLabel,
+  coopNextFloorActive,
+  onSendShopGift,
+  shopGiftSent,
 }) => {
   const shop = run.shop;
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
@@ -96,6 +113,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
+  const healAmount = 2 + relicCount(run, 'medic-pouch');
+  const showCoopGiftBtn = Boolean(onSendShopGift && isCoop !== false);
 
   return (
     <ScrollView
@@ -128,7 +147,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </View>
 
-      {/* Brotato Build & Match Receipt Quick-Inspect Bar */}
+      {/* Co-Op Party Status Banner */}
+      {coopBanner ? <View style={st.coopSlot}>{coopBanner}</View> : null}
+
+      {/* Build & Match Receipt Quick-Inspect Bar */}
       <View style={st.inspectBarRow}>
         <TactilePressable
           testID="lab-shop-build-btn"
@@ -196,6 +218,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       )}
 
+      {/* Co-Op Floor Damage Comparison Card */}
+      {coopComparisonCard ? <View style={st.coopSlot}>{coopComparisonCard}</View> : null}
+
       {/* Compact PostHog Fun Rating Prompt (merges in-place into staged fight_ended!) */}
       {run.lastVictory && (
         <RoundFunPrompt
@@ -221,7 +246,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
       {/* Live Persistent Carrying Stats (Progressive Disclosure: only shows active stats!) */}
       <View style={st.sectionBlock}>
-        <Text style={st.sectionHeader}>YOUR CARRYING CONTRAPTION STATS</Text>
+        <Text style={st.sectionHeader}>YOUR SUMMIT PEAK STATS</Text>
         <View style={st.attrGrid} testID="lab-shop-stats">
           {visibleAttrs.map(attr => {
             const val = formatLabStatValue(attr.id, stats, null, false);
@@ -245,10 +270,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </View>
 
-      {/* Brotato Converter & Weapon Shop */}
+      {/* Converter & Weapon Shop */}
       <View style={st.sectionBlock}>
         <View style={st.sectionHeaderRow}>
-          <Text style={st.sectionHeader}>BROTATO CONVERTERS &amp; BOARD WEAPONS</Text>
+          <Text style={st.sectionHeader}>CONVERTERS &amp; BOARD WEAPONS</Text>
           <View style={st.shopMiniActions}>
             <TactilePressable
               testID="lab-shop-reroll"
@@ -261,7 +286,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               ]}
             >
               <Icon name="delapouite/rolling-dices" size={13} color={isFreeReroll ? '#FFFFFF' : INK} noShadow />
-              <Text style={[st.miniBtnText, isFreeReroll && st.miniBtnTextFree]}>
+              <Text style={[st.miniBtnText, isFreeReroll && st.miniBtnTextFree]} numberOfLines={1}>
                 {isFreeReroll ? 'Free Reroll!' : `Reroll ${shop.rerollCost}¢`}
               </Text>
             </TactilePressable>
@@ -275,12 +300,33 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               ]}
             >
               <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
-              <Text style={st.miniBtnText}>{shop.healed ? 'Healed' : `+2 ♥ (${LAB_HEAL_COST}¢)`}</Text>
+              <Text style={st.miniBtnText} numberOfLines={1}>
+                {shop.healed ? 'Healed' : `+${healAmount} ♥ (${LAB_HEAL_COST}¢)`}
+              </Text>
             </TactilePressable>
+            {showCoopGiftBtn && (
+              <TactilePressable
+                testID="lab-shop-gift-ally"
+                onPress={onSendShopGift}
+                disabled={Boolean(shopGiftSent)}
+                style={[
+                  st.miniBtn,
+                  st.miniBtnGift,
+                  shopGiftSent && st.miniBtnDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={shopGiftSent ? 'Gift sent to ally' : 'Gift +15 coins to ally'}
+              >
+                <Icon name="delapouite/present" size={13} color={shopGiftSent ? '#64748B' : '#6D28D9'} noShadow />
+                <Text style={[st.miniBtnText, st.miniBtnTextGift]} numberOfLines={1}>
+                  {shopGiftSent ? 'Gift Sent!' : 'Gift +15¢ to Ally'}
+                </Text>
+              </TactilePressable>
+            )}
           </View>
         </View>
 
-        {/* Clear 1-Line Persistence Key + Live Brotato Rarity Odds & Luck Bar */}
+        {/* Clear 1-Line Persistence Key + Live Rarity Odds & Luck Bar */}
         <LabScopeLegend testID="lab-shop-scope-legend" />
 
         <View style={st.rarityOddsBar} testID="lab-shop-rarity-odds">
@@ -343,7 +389,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       style={[st.offerBuyArea, (!canAfford || beltFull) && !offer.sold && st.offerCardDim]}
                     >
                       <View style={[st.offerIconWrap, { backgroundColor: rarityMeta.bg, borderColor: rarityMeta.border }]}>
-                        <Icon name={icon} size={20} color={accent} noShadow />
+                        {!isRelic ? (
+                          <WeaponArtIcon
+                            weaponId={LAB_VOICE_MAP[offer.itemId] ?? offer.itemId}
+                            fallbackIcon={icon}
+                            size={24}
+                            color={accent}
+                          />
+                        ) : (
+                          <Icon name={icon} size={20} color={accent} noShadow />
+                        )}
                       </View>
                       <View style={st.offerTitleCol}>
                         <View style={st.offerTagRow}>
@@ -504,7 +559,12 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   disabled={!canEvolve}
                   style={[st.evoRow, !canEvolve && st.miniBtnDisabled]}
                 >
-                  <Icon name={w.icon} size={18} color={w.accent} noShadow />
+                  <WeaponArtIcon
+                    weaponId={LAB_VOICE_MAP[w.id] ?? w.id}
+                    fallbackIcon={w.icon}
+                    size={22}
+                    color={w.accent}
+                  />
                   <View style={{ flex: 1 }}>
                     <Text style={st.evoRowTitle}>{w.name} → {w.evoName}</Text>
                     <Text style={st.evoRowDesc}>{w.evoSummary}</Text>
@@ -531,11 +591,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <TactilePressable
         testID="lab-shop-next-floor"
         onPress={onNextFloor}
-        style={[st.nextFloorBtn, PAPER_SHADOW.md]}
+        style={[st.nextFloorBtn, coopNextFloorActive && st.nextFloorBtnReady, PAPER_SHADOW.md]}
+        accessibilityRole="button"
+        accessibilityState={isCoop ? { selected: Boolean(coopNextFloorActive) } : undefined}
       >
-        <Icon name="lorc/crossed-swords" size={18} color="#FFFDF7" noShadow />
-        <Text style={st.nextFloorText}>
-          START FLOOR {run.floor} · {nextEnemy.name.toUpperCase()} ({nextEnemy.hp} HP)
+        <Icon
+          name={coopNextFloorActive ? 'lorc/checked-shield' : 'lorc/crossed-swords'}
+          size={18}
+          color="#FFFDF7"
+          noShadow
+        />
+        <Text style={st.nextFloorText} numberOfLines={2}>
+          {coopNextFloorLabel ?? `START FLOOR ${run.floor} · ${nextEnemy.name.toUpperCase()} (${nextEnemy.hp} HP)`}
         </Text>
       </TactilePressable>
     </ScrollView>
@@ -615,16 +682,19 @@ const st = StyleSheet.create({
   attrPillOverflow: { borderWidth: 2 },
   attrLabel: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900' },
   attrVal: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  shopMiniActions: { flexDirection: 'row', gap: 6 },
+  shopMiniActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   miniBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: PAPER.cream, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.kraftRim,
     paddingHorizontal: 8, paddingVertical: 4.5,
   },
   miniBtnFree: { backgroundColor: '#A16207', borderColor: '#713F12' },
+  miniBtnGift: { backgroundColor: '#EDE9FE', borderColor: '#7C3AED' },
   miniBtnDisabled: { opacity: 0.45 },
-  miniBtnText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK },
+  miniBtnText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: INK },
   miniBtnTextFree: { color: '#FFFFFF' },
+  miniBtnTextGift: { color: '#5B21B6' },
+  coopSlot: { width: '100%' },
   offersGrid: { gap: 8 },
   rarityOddsBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6,
@@ -736,5 +806,11 @@ const st = StyleSheet.create({
     backgroundColor: '#0F766E', borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: '#134E4A',
     paddingVertical: 14, paddingHorizontal: 16,
   },
-  nextFloorText: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.6 },
+  nextFloorBtnReady: {
+    backgroundColor: '#15803D', borderColor: '#14532D',
+  },
+  nextFloorText: {
+    flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900',
+    color: '#FFFDF7', letterSpacing: 0.6, textAlign: 'center',
+  },
 });

@@ -1,5 +1,5 @@
 /**
- * Brotato-style cumulative damage attribution & over-time Battle Story engine.
+ * Arena-roguelike cumulative damage attribution & over-time Battle Story engine.
  *
  * Pure, deterministic data transforms that attribute every point of damage in
  * `RunState.log` across individual Weapons (including their Synergy Graph hooks),
@@ -999,7 +999,7 @@ const buildDamageStoryFromLog = (input: DamageStoryLogInput): DamageStory => {
   };
 };
 
-/** Build a complete Brotato-style Damage Story from a finished (or in-progress) `RunState`. */
+/** Build a complete arena-roguelike Damage Story from a finished (or in-progress) `RunState`. */
 export const buildDamageStory = (run: RunState): DamageStory =>
   buildDamageStoryFromLog({
     log: run.log,
@@ -1067,7 +1067,7 @@ export const mergeSpireDamageLedger = (
   return { sourceDamage: nextSources, floorLedger: nextFloors };
 };
 
-/** Build a cumulative full-climb Brotato Damage Story across every floor of a Starfall Summit run. */
+/** Build a cumulative full-climb Damage Story across every floor of a Starfall Summit run. */
 export const buildSpireRunDamageStory = (
   sourceDamage: Record<string, SpireSourceDamageEntry> | undefined,
   floorLedger: readonly SpireFloorDamageSnapshot[] | undefined

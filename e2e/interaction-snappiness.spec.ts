@@ -409,18 +409,18 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     });
     await expect(page.getByTestId('style-store-close')).toHaveCount(0);
 
-    // 4. Starfall Summit Setup + Fighter select + Back
-    await measureTap(page, page.getByTestId('menu-spire'), 'Home -> Summit Setup', {
+    // 4. Summit Peak Setup + Fighter select + Back
+    await measureTap(page, page.getByTestId('menu-lab'), 'Home -> Summit Peak Setup', {
       maxPaintMs: 1200,
       maxLongTaskMs: 1100,
     });
-    await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 15_000 });
-    await auditScreenImages(page, 'Summit Setup');
-    await measureTap(page, page.getByTestId('spire-fighter-Corgi'), 'Summit -> Select Corgi', {
+    await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 15_000 });
+    await auditScreenImages(page, 'Summit Peak Setup');
+    await measureTap(page, page.getByTestId('lab-fighter-corgi_fetch'), 'Summit Peak -> Select Corgi', {
       maxPaintMs: 450,
       maxLongTaskMs: 400,
     });
-    await measureTap(page, page.getByTestId('spire-setup-back'), 'Summit Setup -> Back', {
+    await measureTap(page, page.getByTestId('lab-back-menu'), 'Summit Peak Setup -> Back', {
       maxPaintMs: 650,
       maxLongTaskMs: 600,
     });

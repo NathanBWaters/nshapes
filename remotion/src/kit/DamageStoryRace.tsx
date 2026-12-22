@@ -13,7 +13,7 @@ export interface DamageStoryRaceProps {
 
 /**
  * Pure frame-driven SVG stacked area + glowing multi-line cumulative DamageStory chart with
- * golden playhead sweep, vertical inflection callout pin, ranked Brotato damage bars, and MVP Crown slam!
+ * golden playhead sweep, vertical inflection callout pin, ranked cumulative damage bars, and MVP Crown slam!
  */
 export const DamageStoryRace: React.FC<DamageStoryRaceProps> = ({
   dossier,
@@ -321,7 +321,7 @@ export const DamageStoryRace: React.FC<DamageStoryRaceProps> = ({
         </svg>
       </div>
 
-      {/* ─── 2. RANKED BROTATO DAMAGE BARS + MVP CROWN SLAM ─── */}
+      {/* ─── 2. RANKED DAMAGE SOURCE BARS + MVP CROWN SLAM ─── */}
       <div
         style={{
           ...storybookCardStyle({

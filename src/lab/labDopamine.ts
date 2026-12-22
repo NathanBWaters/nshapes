@@ -1,7 +1,7 @@
 /**
- * Contraption Lab → TrioEvo Main-Game "Dopamine Max" VFX Bridge (`src/lab/labDopamine.ts`).
+ * Summit Peak → TrioEvo Main-Game "Dopamine Max" VFX Bridge (`src/lab/labDopamine.ts`).
  *
- * Translates every step-by-step Contraption Lab `ChainStep` into TrioEvo's real
+ * Translates every step-by-step Summit Peak `ChainStep` into TrioEvo's real
  * GPU/Canvas2D `DopamineBurstPayload` so players see the FULL main-game particle
  * storms, blast craters, sky lightning, prism lasers, wildfire flames, bouncing
  * card shards, weapon tethers, and enemy-homing impacts fire one-by-one in sync
@@ -40,13 +40,19 @@ const FIGHTER_DOPAMINE_KEY: Readonly<Record<CharacterName, string>> = {
   Monkey: 'third_card_crown',
 };
 
-/** Maps Lab weapon IDs whose names differ slightly from Armory profile IDs. */
+/** Maps Summit Peak weapon IDs whose names differ slightly from Armory profile IDs. */
 const LAB_WEAPON_DOPAMINE_ALIAS: Readonly<Record<string, string>> = {
   'link-stone': 'connector',
   'prism-compass': 'catalyst-prism',
   'aegis-ward': 'life-vessel',
   'overvolt-coil': 'amplifier-coil',
   'prism-veil': 'rainbow-charm',
+  'keen-dagger': 'twin-blade',
+  'crossbow-sight': 'wanted-poster',
+  'glass-lance': 'prismatic-ray',
+  'sniper-lens': 'mirror-shard',
+  'vitality-bloom': 'mending-charm',
+  'heart-siphon': 'life-vessel',
 };
 
 const centerOfRect = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
@@ -131,6 +137,12 @@ export const resolveLabStepDopamineProfile = (
   }
   if (step.kind === 'streak') {
     return WEAPON_DOPAMINE_PROFILES['war-drum'];
+  }
+  if (step.kind === 'crit') {
+    return WEAPON_DOPAMINE_PROFILES['twin-blade'] ?? EVENT_DOPAMINE_PROFILES.rainbow;
+  }
+  if (step.kind === 'heal') {
+    return EVENT_DOPAMINE_PROFILES.shield_gained;
   }
   if (step.kind === 'luck') {
     return PASSIVE_DOPAMINE_PROFILES.third_card_crown;
@@ -315,25 +327,29 @@ export const buildLabStepVfxBundle = (opts: {
       x: Math.max(76, foeRect.x - 16 - (stepIndex % 2) * 26),
       y: Math.max(24, foeRect.y + foeRect.h * 0.34 + laneOffset),
     };
-    const topWord = step.isCrit
-      ? 'LUCKY CRIT!'
-      : step.vfx === 'explosion'
-        ? (bigTier >= 3 ? 'MEGA BOOM!' : 'BOOM!')
-        : step.vfx === 'beam'
-          ? 'LASER!'
-          : step.vfx === 'zap'
-            ? 'ZAP!'
-            : step.vfx === 'flame'
-              ? 'BURN!'
-              : step.kind === 'link'
-                ? 'SNAP!'
-                : undefined;
+    const topWord = step.isSuperCrit
+      ? 'SUPER CRIT ×3!'
+      : step.isCrit
+        ? 'CRIT ×2!'
+        : step.vfx === 'explosion'
+          ? (bigTier >= 3 ? 'MEGA BOOM!' : 'BOOM!')
+          : step.vfx === 'beam'
+            ? 'LASER!'
+            : step.vfx === 'zap'
+              ? 'ZAP!'
+              : step.vfx === 'flame'
+                ? 'BURN!'
+                : step.kind === 'link'
+                  ? 'SNAP!'
+                  : step.kind === 'heal'
+                    ? 'OVERHEAL!'
+                    : undefined;
     stamp = {
       id: `stamp-${id}`,
       at,
       text: `${step.damageDelta}`,
       topWord,
-      color: step.isCrit ? '#15803D' : step.accent,
+      color: step.isSuperCrit ? '#9333EA' : step.isCrit ? '#D97706' : step.accent,
       tier: hitTier,
       bigTier,
       isCrit: Boolean(step.isCrit),

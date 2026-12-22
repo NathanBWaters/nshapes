@@ -1,5 +1,5 @@
 /**
- * Starfall Summit — Staged Post-Battle Victory & Brotato-Style Draft Screens.
+ * Starfall Summit — Staged Post-Battle Victory & Synergy-Weighted Draft Screens.
  * Step flow per victory: `results` → `weapon` → `evolution` → `swap` (Act 1 Final Boss non-Endless skips upgrades).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';

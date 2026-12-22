@@ -1,21 +1,22 @@
 /**
- * Contraption Lab v5 — Brotato-Style "My Build" Inventory + Adventure-Style Match Breakdown Receipt.
+ * Summit Peak — "My Summit Build" Inventory + Adventure-Style Match Breakdown Receipt & Damage Graph.
  *
  * Two crisp top tabs in a single warm papercraft companion sheet:
  *  1. `MY BUILD` — Hero + innate passive, visual Active Synergy Loops (`Links -> Coins -> Blast`),
- *     live Contraption Stats & +/- Modifiers, Weapons Belt (X/6), and Rarity-grouped Relics with
- *     stack counts, rarity filter pills, and live floor DMG/coin/trigger attribution.
- *  2. `BREAKDOWN` — Adventure-mode `MatchBreakdownReceipt` craft: match selector strip across the
- *     floor, clickable 3 real `<Card>` components with card-trait inspector, equation bar,
- *     step-by-step expandable causal rows explaining every weapon/relic/passive, plus a ranked
- *     Floor Damage by Source leaderboard.
+ *     live Summit Stats & +/- Modifiers, Weapons Belt (X/6) with packed papercraft art, and
+ *     Rarity-grouped Relics with stack counts, rarity filter pills, and live floor DMG/coin/trigger attribution.
+ *  2. `BREAKDOWN` — Shared Adventure `<BattleDamageStory>` animated stacked-area SVG damage graph +
+ *     ranked weapon/source bars, clickable 3 real `<Card>` components with card-trait inspector,
+ *     equation bar, step-by-step expandable causal rows explaining every weapon/relic/passive,
+ *     plus a sleek compact Coin Engines Strip when any source generated coins.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Card from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperRibbon, PaperTextureLayer, WashiTape } from '@/components/papercraft';
+import { PaperRibbon, PaperTextureLayer, WashiTape, WeaponArtIcon } from '@/components/papercraft';
+import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import { CreamPanel, ExpandCaret, bs } from '@/adventure/components/battleShared';
 import { AnimatedDisclosure, INK, TONE, TactilePressable } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
@@ -30,11 +31,13 @@ import {
   LAB_RELIC_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
+import { buildLabFloorDamageStory, describeLabDamageSource } from './damageStory';
 import {
   formatLabStatValue,
   getVisibleLabAttributes,
   isLabStatOverflow,
   LAB_MAX_WEAPONS,
+  LAB_VOICE_MAP,
   summarizeLabBuild,
 } from './engine';
 import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
@@ -162,45 +165,37 @@ const tempWaveBonusForAttr = (id: LabAttrId, stats: ReturnType<typeof summarizeL
     case 'laser': return stats.tempLaserBonusPct;
     case 'ricochet': return stats.tempRicochetBonusPct;
     case 'echo': return stats.tempEchoBonusPct;
+    case 'crit': return stats.tempCritBonusPct;
     default: return 0;
   }
 };
 
-interface SourceRankRow {
+interface CoinEngineRow {
   sourceRef: string;
   label: string;
+  weaponArtId?: string;
   icon: IconName;
   accent: string;
-  damage: number;
   coins: number;
   triggers: number;
 }
 
-const buildSourceLeaderboard = (
+const buildCoinEngines = (
   run: LabRunState,
-  sourceDamage: Record<string, number>,
   sourceCoins: Record<string, number>,
   sourceTriggers: Record<string, number>
-): SourceRankRow[] => {
-  const keys = new Set([
-    ...Object.keys(sourceDamage),
-    ...Object.keys(sourceCoins),
-    ...Object.keys(sourceTriggers),
-  ]);
-  const rows: SourceRankRow[] = [];
-  for (const key of keys) {
-    const damage = sourceDamage[key] ?? 0;
-    const coins = sourceCoins[key] ?? 0;
+): CoinEngineRow[] => {
+  const rows: CoinEngineRow[] = [];
+  for (const [key, coins] of Object.entries(sourceCoins)) {
+    if (coins <= 0) continue;
     const triggers = sourceTriggers[key] ?? 0;
-    if (damage <= 0 && coins <= 0) continue;
 
     if (key === 'board') {
       rows.push({
         sourceRef: key,
         label: 'Core Matches & Slots',
-        icon: 'lorc/crossed-swords',
+        icon: 'lorc/crown-coin',
         accent: '#B45309',
-        damage,
         coins,
         triggers,
       });
@@ -211,9 +206,9 @@ const buildSourceLeaderboard = (
       rows.push({
         sourceRef: key,
         label: w ? (evo ? w.evoName : w.name) : wid,
-        icon: w?.icon ?? 'lorc/crossed-swords',
+        weaponArtId: LAB_VOICE_MAP[wid] ?? wid,
+        icon: w?.icon ?? 'lorc/crown-coin',
         accent: w?.accent ?? '#0F766E',
-        damage,
         coins,
         triggers,
       });
@@ -225,7 +220,6 @@ const buildSourceLeaderboard = (
         label: r?.name ?? rid,
         icon: r?.icon ?? 'lorc/gems',
         accent: r?.accent ?? '#7C3AED',
-        damage,
         coins,
         triggers,
       });
@@ -236,24 +230,47 @@ const buildSourceLeaderboard = (
         label: `${run.fighter} (${fp.title})`,
         icon: fp.icon,
         accent: fp.accent,
-        damage,
+        coins,
+        triggers,
+      });
+    } else {
+      rows.push({
+        sourceRef: key,
+        label: key,
+        icon: 'lorc/crown-coin',
+        accent: '#A16207',
         coins,
         triggers,
       });
     }
   }
-  return rows.sort((a, b) => (b.damage - a.damage) || (b.coins - a.coins) || (b.triggers - a.triggers));
+  return rows.sort((a, b) => (b.coins - a.coins) || (b.triggers - a.triggers));
 };
 
 const stepChipSpec = (step: ChainStep): { label: string; bg: string } => {
   if (step.damageDelta > 0 && step.coinsDelta > 0) {
-    return { label: `+${step.damageDelta} · +${step.coinsDelta}¢`, bg: step.isCrit ? '#B45309' : '#0F766E' };
+    if (step.isSuperCrit) {
+      return { label: `×3 CRIT +${step.damageDelta} · +${step.coinsDelta}¢`, bg: '#7C3AED' };
+    }
+    if (step.isCrit) {
+      return { label: `CRIT ×2 +${step.damageDelta} · +${step.coinsDelta}¢`, bg: '#D97706' };
+    }
+    return { label: `+${step.damageDelta} · +${step.coinsDelta}¢`, bg: '#0F766E' };
   }
   if (step.damageDelta > 0) {
-    return { label: `${step.isCrit ? 'CRIT ' : ''}+${step.damageDelta}`, bg: step.isCrit ? '#D97706' : step.kind === 'match' ? PAPER.teal : '#C24E1A' };
+    if (step.isSuperCrit) {
+      return { label: `×3 CRIT +${step.damageDelta}`, bg: '#7C3AED' };
+    }
+    if (step.isCrit) {
+      return { label: `CRIT ×2 +${step.damageDelta}`, bg: '#D97706' };
+    }
+    return { label: `+${step.damageDelta}`, bg: step.kind === 'match' ? PAPER.teal : '#C24E1A' };
   }
   if (step.coinsDelta > 0) {
     return { label: `+${step.coinsDelta}¢`, bg: '#A16207' };
+  }
+  if (step.kind === 'heal') {
+    return { label: '+1 ♥', bg: '#15803D' };
   }
   return { label: step.badge.length <= 13 ? step.badge : 'PROC', bg: '#6D28D9' };
 };
@@ -317,9 +334,13 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
     [run, fight, summary.stats]
   );
   const fighterPassive = useMemo(() => getLabFighterPassive(run.fighter), [run.fighter]);
-  const leaderboard = useMemo(
-    () => buildSourceLeaderboard(run, sourceDamage, sourceCoins, sourceTriggers),
-    [run, sourceDamage, sourceCoins, sourceTriggers]
+  const floorStory = useMemo(
+    () => buildLabFloorDamageStory(run, matchHistory, historyFloorNum, historyEnemyName),
+    [run, matchHistory, historyFloorNum, historyEnemyName]
+  );
+  const coinEngines = useMemo(
+    () => buildCoinEngines(run, sourceCoins, sourceTriggers),
+    [run, sourceCoins, sourceTriggers]
   );
 
   if (!visible) return null;
@@ -336,7 +357,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
   const fighterCoins = sourceCoins[fighterRef] ?? 0;
   const fighterTrigs = sourceTriggers[fighterRef] ?? 0;
 
-  const maxSourceDmg = Math.max(1, ...leaderboard.map(r => r.damage));
+  const totalCoinEngines = coinEngines.reduce((sum, row) => sum + row.coins, 0);
 
   return (
     <View style={st.backdrop} testID="lab-build-drawer">
@@ -350,7 +371,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
           <View style={st.sheetTitleRow}>
             <Icon name={tab === 'build' ? 'lorc/gems' : 'lorc/scroll-unfurled'} size={17} color="#B45309" noShadow />
             <Text style={st.sheetTitle} numberOfLines={1}>
-              {tab === 'build' ? 'MY CONTRAPTION BUILD' : 'MATCH BREAKDOWN RECEIPT'}
+              {tab === 'build' ? 'MY SUMMIT BUILD' : 'MATCH BREAKDOWN RECEIPT'}
             </Text>
           </View>
           {fight && (
@@ -398,7 +419,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
           </TactilePressable>
         </View>
 
-        {/* ── TAB 1: BROTATO-STYLE MY BUILD INVENTORY ── */}
+        {/* ── TAB 1: MY SUMMIT BUILD INVENTORY ── */}
         {tab === 'build' && (
           <ScrollView
             style={st.bodyScroll}
@@ -477,9 +498,9 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
               )}
             </View>
 
-            {/* 3. Live Contraption Stats (Clearly Split: Carries All Run vs This Wave Only!) */}
+            {/* 3. Live Summit Stats (Clearly Split: Carries All Run vs This Wave Only!) */}
             <View style={st.section} testID="lab-build-stats">
-              <Text style={st.sectionLabel}>CONTRAPTION STATS &amp; MODIFIERS</Text>
+              <Text style={st.sectionLabel}>SUMMIT STATS &amp; MODIFIERS</Text>
               <LabScopeLegend />
               {(() => {
                 const runAttrs = visibleAttrs.filter(a => a.persistence === 'run');
@@ -589,7 +610,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                       ]}
                     >
                       <View style={[st.itemIconBox, { backgroundColor: rm.bg, borderColor: rm.border }]}>
-                        <Icon name={def.icon} size={18} color={def.accent} noShadow />
+                        <WeaponArtIcon weaponId={LAB_VOICE_MAP[id] ?? id} fallbackIcon={def.icon} size={24} color={def.accent} />
                       </View>
                       <View style={st.itemCol}>
                         <View style={st.itemTopRow}>
@@ -629,7 +650,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
               </View>
             </View>
 
-            {/* 5. Brotato Relics & Converters Inventory (Rarity-Sorted + Filterable!) */}
+            {/* 5. Relics & Converters Inventory (Rarity-Sorted + Filterable!) */}
             <View style={st.section} testID="lab-build-relics">
               <View style={st.sectionHeadRow}>
                 <Text style={st.sectionLabel}>RELICS &amp; CONVERTERS ({run.relics.length})</Text>
@@ -750,6 +771,19 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
           >
             {currentMatch ? (
               <>
+                {/* 0. Shared Adventure BattleDamageStory — Cumulative Stacked-Area SVG Graph + Per-Weapon Bars */}
+                {floorStory.totalDamage > 0 && (
+                  <BattleDamageStory
+                    story={floorStory}
+                    defaultExpanded
+                    title="WEAPON DAMAGE GRAPH"
+                    slotBonus={fight?.slotPower ?? run.slotPower}
+                    resolveSourceCopy={src => describeLabDamageSource(src.id, run)}
+                    testID="lab-damage-story"
+                    muted
+                  />
+                )}
+
                 {/* Floor Context + Match Selector Strip */}
                 <View style={st.section}>
                   <View style={st.sectionHeadRow}>
@@ -1016,34 +1050,26 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                   </CreamPanel>
                 </View>
 
-                {/* 4. Floor Contribution Leaderboard (Which Items Carried This Floor!) */}
-                {leaderboard.length > 0 && (
-                  <View style={st.section} testID="lab-floor-leaderboard">
-                    <Text style={st.sectionLabel}>FLOOR DAMAGE &amp; COINS BY SOURCE</Text>
-                    <View style={st.leaderCard}>
-                      {leaderboard.map(row => {
-                        const pct = Math.max(6, Math.round((row.damage / maxSourceDmg) * 100));
-                        return (
-                          <View key={row.sourceRef} style={st.leaderRow}>
-                            <View style={st.leaderTop}>
-                              <View style={st.leaderNameWrap}>
-                                <Icon name={row.icon} size={13} color={row.accent} noShadow />
-                                <Text style={st.leaderName} numberOfLines={1}>{row.label}</Text>
-                              </View>
-                              <View style={st.leaderNums}>
-                                {row.damage > 0 && <Text style={st.leaderDmg}>{row.damage} DMG</Text>}
-                                {row.coins > 0 && <Text style={st.leaderCoin}>+{row.coins}¢</Text>}
-                                {row.triggers > 0 && <Text style={st.leaderTrig}>{row.triggers}×</Text>}
-                              </View>
-                            </View>
-                            {row.damage > 0 && (
-                              <View style={st.leaderTrack}>
-                                <View style={[st.leaderFill, { width: `${pct}%`, backgroundColor: row.accent }]} />
-                              </View>
-                            )}
-                          </View>
-                        );
-                      })}
+                {/* 4. Compact Coin Engines Strip (only shown if any source generated coins this floor) */}
+                {coinEngines.length > 0 && (
+                  <View style={st.section} testID="lab-coin-engines">
+                    <View style={st.sectionHeadRow}>
+                      <Text style={st.sectionLabel}>COIN ENGINES</Text>
+                      <Text style={st.coinStripTotal}>+{totalCoinEngines}¢</Text>
+                    </View>
+                    <View style={st.coinStripWrap}>
+                      {coinEngines.map(row => (
+                        <View key={row.sourceRef} style={st.coinEngineChip}>
+                          {row.weaponArtId ? (
+                            <WeaponArtIcon weaponId={row.weaponArtId} fallbackIcon={row.icon} size={15} color={row.accent} />
+                          ) : (
+                            <Icon name={row.icon} size={13} color={row.accent} noShadow />
+                          )}
+                          <Text style={st.coinEngineName} numberOfLines={1}>{row.label}</Text>
+                          <Text style={st.coinEngineAmt}>+{row.coins}¢</Text>
+                          {row.triggers > 0 && <Text style={st.coinEngineTrig}>{row.triggers}×</Text>}
+                        </View>
+                      ))}
                     </View>
                   </View>
                 )}
@@ -1893,7 +1919,7 @@ const st = StyleSheet.create({
   },
   scoreChip: {
     minWidth: 50,
-    maxWidth: 88,
+    maxWidth: 108,
     borderRadius: CHIP_RADIUS,
     borderWidth: 1.25,
     borderColor: PAPER.ink,
@@ -1970,71 +1996,49 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: '#9F1239',
   },
-  leaderCard: {
-    backgroundColor: '#FFFDF7',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PAPER.kraftRim,
-    padding: 10,
-    gap: 8,
-  },
-  leaderRow: {
-    gap: 4,
-  },
-  leaderTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  leaderNameWrap: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  leaderName: {
-    flexShrink: 1,
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: INK,
-  },
-  leaderNums: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  leaderDmg: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: '900',
-    color: INK,
-    fontVariant: ['tabular-nums'],
-  },
-  leaderCoin: {
+  coinStripTotal: {
     fontFamily: MONO_FONT,
     fontSize: 10.5,
     fontWeight: '900',
     color: '#A16207',
+    fontVariant: ['tabular-nums'],
   },
-  leaderTrig: {
+  coinStripWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  coinEngineChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '100%',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: '#EAB308',
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+  },
+  coinEngineName: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+  },
+  coinEngineAmt: {
+    fontFamily: MONO_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#A16207',
+    fontVariant: ['tabular-nums'],
+  },
+  coinEngineTrig: {
     fontFamily: MONO_FONT,
     fontSize: 9.5,
     fontWeight: '800',
     color: PAPER.inkMuted,
-  },
-  leaderTrack: {
-    height: 6,
-    borderRadius: 4,
-    backgroundColor: '#EFE6D1',
-    overflow: 'hidden',
-  },
-  leaderFill: {
-    height: '100%',
-    borderRadius: 4,
   },
   emptyCard: {
     alignItems: 'center',

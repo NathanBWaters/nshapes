@@ -422,7 +422,7 @@ All 10 high-severity live counterexamples below were confirmed by running produc
 ### INV-041 — `CoopRoom` DO Core Safety Laws (Caged Lock, Victory Finality, Revive & `SET_PHASE`)
 - **Formal Statement:** (a) Caged players (`hearts=0`) cannot self-heal via `PLAYER_HEART_UPDATE` or deal damage. (b) On boss KO, `outcome='victory'` is final (ignoring trailing `FIGHT_TIMEOUT`/`DEAL_DAMAGE`) and caged partners revive to `1♥`. (c) `onSetPhase` enforces valid phase transitions (cannot jump `lobby -> victory`).
 - **Code Locations:** `workers/coop-room/src/coopRoom.ts:1770-2550`
-- **Verdict:** **REFUTED (Counterexample Found)** — **Severity: P2** (Caged 0-heart lock, caged damage block, victory finality & Brotato `1♥` revive ALL **PROVED**; `SET_PHASE` allowlist **REFUTED**)
+- **Verdict:** **REFUTED (Counterexample Found)** — **Severity: P2** (Caged 0-heart lock, caged damage block, victory finality & survive-to-revive `1♥` revive ALL **PROVED**; `SET_PHASE` allowlist **REFUTED**)
 - **Domain Checked:** Live SQLite `CoopRoom` DO end-to-end session + fresh lobby room.
 - **Minimal Counterexample:** In a fresh `'lobby'` room, host sends `SET_PHASE({ phase: 'victory' })` ⇒ `room.phase === 'victory'` (skipping map and boss completely).
 - **Root Cause:** `onSetPhase()` (`coopRoom.ts:2518`) verifies host role only, without checking an allowed phase-transition matrix.

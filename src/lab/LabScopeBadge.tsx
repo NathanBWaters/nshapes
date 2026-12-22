@@ -1,5 +1,5 @@
 /**
- * Contraption Lab — Unified Run-Long vs Wave-Only Persistence Badge & Legend.
+ * Summit Peak — Unified Run-Long vs Wave-Only Persistence Badge & Legend.
  *
  * Gives players instant (<1s) visual clarity on every Weapon, Relic, Fighter Passive,
  * Shop offer, Build card, and Match Breakdown row:

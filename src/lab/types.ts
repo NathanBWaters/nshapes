@@ -1,14 +1,14 @@
 /**
- * Contraption Lab (Isolated Brotato × Balatro Prototype v4) — Core Types.
+ * Summit Peak — Core Simulation & Build Types.
  *
- * Strictly self-contained under `src/lab/` so it never alters Adventure Mode
- * or Starfall Summit combat rules, balance telemetry, or save files.
+ * Pure data contracts for Summit Peak's 19-attribute synergy graph, 4-tier rarity economy,
+ * 2×/3× Critical Hit system, Vitality/Overheal sustain, cross-floor carryover, and Co-Op support.
  */
 import type { AttributeName, BoardConnection, Card, CharacterName, Color } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type { AmbienceBiome } from '@/audio';
 
-/** Authentic Brotato 4-tier item & weapon rarity (Common -> Uncommon -> Rare -> Legendary). */
+/** 4-tier item & weapon rarity (Common -> Uncommon -> Rare -> Legendary). */
 export type LabRarity = 1 | 2 | 3 | 4;
 
 /**
@@ -39,7 +39,7 @@ export interface LabRarityMeta {
   border: string;
 }
 
-/** 17 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
+/** 19 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
 export type LabAttrId =
   | 'slot_power'
   | 'links'
@@ -57,7 +57,9 @@ export type LabAttrId =
   | 'rainbow'
   | 'prism'
   | 'streak'
-  | 'luck';
+  | 'luck'
+  | 'crit'
+  | 'vitality';
 
 export interface LabAttrMeta {
   id: LabAttrId;
@@ -81,11 +83,11 @@ export interface LabFighterPassiveDef {
   scope: LabEffectScope;
   /** Attributes naturally amplified or unlocked by this hero's innate Lab passive. */
   synergies: readonly LabAttrId[];
-  /** True when the fighter brings a Brotato +/- risk/reward dare. */
+  /** True when the fighter brings a +/- risk/reward dare. */
   isTradeoff?: boolean;
-  /** Crisp 1-sentence Mom-readable Contraption Lab passive. */
+  /** Crisp 1-sentence plain-English Summit Peak passive. */
   summary: string;
-  /** Authentic Brotato 1:1 Character Starter Kit (1–2 signature weapons + starting coins/board setup). */
+  /** 1:1 Character Starter Kit (1–2 signature weapons + starting coins/board setup). */
   starterWeapons: readonly string[];
   starterCoins: number;
   starterLinks?: number;
@@ -128,7 +130,7 @@ export interface LabRelicDef {
   from: readonly LabAttrId[];
   /** Attribute(s) / outcomes produced by this converter. */
   to: readonly LabAttrId[];
-  /** Optional Brotato +/- tradeoff badge. */
+  /** Optional +/- tradeoff badge. */
   isTradeoff?: boolean;
   /** Explicit crisp crimson downside shown on the Shop card (e.g. "−20% Fire %"). */
   tradeoffLabel?: string;
@@ -196,7 +198,9 @@ export interface LabRunAttributes {
   bonusHoloPct: number;
   bonusLaserPct: number;
   bonusRicochetPct: number;
-  /** Brotato Luck stat: lifts Shop Rarity odds (T2/T3/T4), spawns Gold Cards, and fuels Lucky Crits! */
+  /** Permanent bonus Crit % gained from run-long scaling (2× Crits; >100% unlocks 3× Super Crits!). */
+  bonusCritPct: number;
+  /** Luck stat: lifts Shop Rarity odds (T2/T3/T4), spawns Gold Cards, and fuels Luck converters! */
   luck: number;
   startingLinks: number;
   startingShields: number;
@@ -211,7 +215,15 @@ export interface LabRunAttributes {
   totalBlastsTriggered: number;
 }
 
-/** Full cross-floor RunCarryoverState (the Brotato / Balatro persistence contract). */
+/** Per-floor cumulative damage ledger powering the full-climb BattleDamageStory chart! */
+export interface LabFloorDamageEntry {
+  floor: number;
+  foeName: string;
+  totalDamage: number;
+  bySource: Record<string, number>;
+}
+
+/** Full cross-floor RunCarryoverState (the Summit Peak persistence contract). */
 export interface LabRunState {
   runId: string;
   seed: number;
@@ -227,7 +239,7 @@ export interface LabRunState {
   weapons: string[];
   /** Permanently evolved weapon IDs (active from Turn 1 of every remaining floor!). */
   evolvedWeapons: string[];
-  /** Equipped Brotato Converter Relics (stackable, unlimited!). */
+  /** Equipped Converter Relics (stackable, unlimited!). */
   relics: string[];
   /** Persistent permanent Board-Slot Power sockets indexed by board slot (0..17). */
   slotPower: number[];
@@ -237,7 +249,7 @@ export interface LabRunState {
   freeEvoTokens: number;
   /** Active shop offers when `phase === 'shop'`. */
   shop: LabShopState | null;
-  /** Brotato Locked shop offers carried cleanly into the next floor's Shop at frozen prices! */
+  /** Locked shop offers carried cleanly into the next floor's Shop at frozen prices! */
   lockedShopOffers: LabShopOffer[];
   /** Last floor victory summary shown at the top of the Shop screen. */
   lastVictory: LabFloorSummary | null;
@@ -248,6 +260,8 @@ export interface LabRunState {
   lastFloorSourceDamage: Record<string, number>;
   lastFloorSourceCoins: Record<string, number>;
   lastFloorSourceTriggers: Record<string, number>;
+  /** Full-climb floor-by-floor damage history for multi-floor Climb Damage Story graph. */
+  floorDamageHistory?: LabFloorDamageEntry[];
   /** Run-wide telemetry for the victory/defeat recap & PostHog. */
   stats: {
     floorsCleared: number;
@@ -260,6 +274,8 @@ export interface LabRunState {
     totalRicochets: number;
     totalEchoes: number;
     totalLinksSnapped: number;
+    totalCrits?: number;
+    totalHeals?: number;
     shopBuys: number;
     shopRerolls: number;
   };
@@ -274,17 +290,17 @@ export interface LabShopOffer {
   rarity: LabRarity;
   price: number;
   sold: boolean;
-  /** Brotato Lock: freezes this offer & price across rerolls and into the next floor's Shop! */
+  /** Shop Lock: freezes this offer & price across rerolls and into the next floor's Shop! */
   locked?: boolean;
   /** Explicit trade-off warning pill if this item carries a downside. */
   tradeoffLabel?: string;
-  /** Live synergy callout when this item connects directly to the player's current contraption! */
+  /** Live synergy callout when this item connects directly to the player's current build! */
   synergyCallout?: string;
 }
 
 export interface LabShopState {
   offers: LabShopOffer[];
-  /** Live Brotato shop rarity odds `[T1%, T2%, T3%, T4%]` driven by floor + Luck. */
+  /** Live shop rarity odds `[T1%, T2%, T3%, T4%]` driven by floor + Luck. */
   rarityOdds: readonly [number, number, number, number];
   rerollCost: number;
   rerolls: number;
@@ -328,6 +344,8 @@ export type ChainStepKind =
   | 'prism'
   | 'streak'
   | 'luck'
+  | 'crit'
+  | 'heal'
   | 'board';
 
 /** Visual card effect played directly on affected board cards via TrioEvo's real VFX! */
@@ -358,8 +376,10 @@ export interface ChainStep {
   badge: string;
   damageDelta: number;
   coinsDelta: number;
-  /** True when boosted by a Lucky Crit! */
+  /** True when boosted by a 2× Critical Hit! */
   isCrit?: boolean;
+  /** True when boosted by an overflow >100% 3× Super Crit! */
+  isSuperCrit?: boolean;
   /** Board slot indices to play card VFX on this exact beat. */
   affectedSlots: number[];
   /** Real papercraft VFX primitive rendered on `affectedSlots` (Explosion, Beam, Flames, Sparkles...). */
@@ -390,6 +410,8 @@ export interface ChainStep {
 
 export interface LabMatchRecord {
   matchNum: number;
+  /** Fight elapsed ms when this match was made (drives BattleDamageStory timeline X-axis). */
+  elapsedMs?: number;
   /** Snapshot of the 3 matched cards as they appeared on the board at match time. */
   cards: Card[];
   /** Board slot indices of those 3 matched cards. */
@@ -463,16 +485,29 @@ export interface LabFightState {
   echoesThisFight: number;
   linksSnappedThisFight: number;
   luckyCritsThisFight: number;
-  /** Running carry counters for multi-card converters. */
+  /** Real 2× Critical Hits & 3× Super Crits rolled this floor. */
+  critsThisFight: number;
+  superCritsThisFight: number;
+  /** Heart heals & full-HP Overheal procs triggered this floor. */
+  healsThisFight: number;
+  overhealsThisFight: number;
+  /** Running carry counters for multi-card & multi-crit converters. */
   blastedCardsCarry: number;
   burnedCardsCarry: number;
   ricochetBounceCarry: number;
+  critTriggerCarry: number;
+  /** Per-wave once-per-battle flags (Phoenix Feather, Link Mender). */
+  phoenixUsedThisFight?: boolean;
+  linkMenderUsedThisFight?: boolean;
+  /** Co-Op knocked-out cage state (awaiting floor clear / ally rescue). */
+  caged?: boolean;
   /** Live per-fight bonuses ramped by weapons/converters/passives. */
   tempEchoBonusPct: number;
   tempFireBonusPct: number;
   tempBlastBonusPct: number;
   tempLaserBonusPct: number;
   tempRicochetBonusPct: number;
+  tempCritBonusPct: number;
   /** Unique card sequence counter so replaced cards always get fresh IDs. */
   cardSeq: number;
   /** Last resolved chain steps for the Chain Theater. */

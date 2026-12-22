@@ -5,7 +5,7 @@
  * build-defining 30-node graph (20 Core Mechanic nodes + 10 Granular Card Trait nodes,
  * promoting `time` and `shields` alongside `streaks` and `vitality`) where every weapon
  * & evolution declares explicit, 100% mechanically honest `enables`, `payoffs`, and
- * Brotato `anti` (tradeoff) edges. See `docs/build-and-evolution-philosophy.md`.
+ * `anti` (+/- trade-off) edges. See `docs/build-and-evolution-philosophy.md`.
  *
  * Single source of truth consumed by:
  *  - Combat engine (`engine/run.ts`, `engine/fight.ts`, `rules/engine.ts`)
@@ -130,7 +130,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Sacrifice current Hearts for field growth, massive bursts, or echoes."],
   ["max_hearts", "Max Hearts", "zeromancer/heart-plus", "#9F1239", "#FFE4E6",
     "Permanently raise Max Hearts and scale your build off total heart capacity.",
-    "Cut your Max Hearts (Brotato glass-cannon pact) for runaway damage."],
+    "Cut your Max Hearts (glass-cannon pact) for runaway damage."],
   ["evolutions", "Evolutions", "lorc/crystal-shine", "#DF5A00", "#FFEDD5",
     "Shared per-fight EVO Counter (+1 per evolution trigger) powering additive, squared, cubed, and exponential payoffs.",
     "Cash in your EVO Counter or suppress other evolutions to supercharge a totally different system.", { filterGroup: null }],

@@ -119,10 +119,11 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
       await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 20000 });
       await expect(page.getByTestId('menu-leaderboard-top')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId('menu-leaderboard-top')).toBeInViewport();
-      await expect(page.getByTestId('menu-spire')).toBeVisible({ timeout: 10000 });
-      await expect(page.getByTestId('menu-spire')).toContainText('Starfall Summit');
-      await expect(page.getByTestId('menu-spire')).not.toContainText(/spire/i);
-      await expect(page.getByTestId('menu-spire')).toBeInViewport();
+      await expect(page.getByTestId('menu-lab')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('menu-lab')).toContainText('Summit Peak');
+      await expect(page.getByTestId('menu-lab')).not.toContainText(/spire|contraption/i);
+      await expect(page.getByTestId('menu-lab')).toBeInViewport();
+      await expect(page.getByTestId('menu-spire')).toHaveCount(0);
       await page.waitForTimeout(300);
       await assertAllTextVisible(page, `Main Menu (${vp.width}x${vp.height})`);
       if (vp.width === 375) {

@@ -25,7 +25,7 @@ Playable fighters touch every layer of TrioEvo—core types, migration whitelist
 | Need | Skill |
 |---|---|
 | Concept art, canonical Mashimaro references, image models & 16-bone skeletal rig | [character-art-rig](../character-art-rig/SKILL.md) |
-| Brotato `+/-` passives, 5–6 branch radial skill webs, 30-node synergy & bot balancing | [character-passives-synergy](../character-passives-synergy/SKILL.md) |
+| `+/-` trade-off passives, 5–6 branch radial skill webs, 30-node synergy & bot balancing | [character-passives-synergy](../character-passives-synergy/SKILL.md) |
 | Power rankings (`1.00×`), real-enemy gauntlets, PostHog blending & Balance Eras | [balance-analysis](../balance-analysis/SKILL.md) |
 | Capturing & verifying any new fight FX, HUD pulse, or rig emote motion | [motion-loop](../motion-loop/SKILL.md) |
 
@@ -37,13 +37,13 @@ Execute phases in order so TypeScript exhaustiveness catches every downstream ma
 
 | Phase | Scope | Key Outputs |
 |---|---|---|
-| **1. Design** | Core Brotato `+/-` passive, 5–6 branch radial skill web, species silhouette & icon | Concept signed off against [character-passives-synergy](../character-passives-synergy/SKILL.md); unused `IconName` verified in `src/components/Icon.tsx` |
+| **1. Design** | Core `+/-` trade-off passive, 5–6 branch radial skill web, species silhouette & icon | Concept signed off against [character-passives-synergy](../character-passives-synergy/SKILL.md); unused `IconName` verified in `src/components/Icon.tsx` |
 | **2. Core Types & Allowlists** | `src/types.ts`, `fighterMigration.ts`, `coop/protocol.ts`, `gameDefinitions.ts`, `storage.ts`, `adventure/types.ts`, `loadout.ts` | Canonical `CharacterName`, `PassiveId`, `PassiveState`, `Card` fields, `RunEventType`, save & Co-Op allowlists |
 | **3. Combat Engine & DSL** | `engine/{passives,run,sets,cardPredicates,surge,fight}.ts`, `rules/{types,engine}.ts`, `data/synergyAudit.ts`, `GameBoard.tsx` | Synchronous, pause-safe, deterministic passive hooks + rule primitives + Synergy Honesty mappings |
 | **4. Roster, Skill Web & Keys** | `data/{fighters,passives,skillTrees,mapKeys,mechanics,story}.ts`, `coach.ts`, `SpotlightOverlay.tsx` | `FighterDef`, `PASSIVE_TUNING`, 24-node web (`scaleCosts` → `TREE_BUDGET`), 1:1 Golden Rescue Key, companion voice |
 | **5. Art, Rig & Audio** | `src/rig/*`, `fighterRegistry.tsx`, `app/dev/rig-studio.tsx`, `src/audio/{fighterVoices,defaults,nativeBridge}.ts` | Pure-code Mashimaro 16-bone rig ([character-art-rig](../character-art-rig/SKILL.md)) + unique `<= 2400 Hz` Tier B vocal timbre |
 | **6. HUD, Cards, FX & Modals** | `AdventureRun.tsx`, `Card.tsx`, `MultiplierIgnition.tsx`, `fx/catalog.ts`, `fightReplayText.ts`, `HighlightStageModal.tsx`, `SkillTree.tsx`, `UnlockReveal.tsx`, `HudInspector.tsx`, `StoryIntro.tsx`, `StoryEndingModal.tsx`, `StyleStoreModal.tsx` | Live `PassiveChip`, card visuals, exact Set breakdown math, zero-overflow scaling across mobile & desktop |
-| **7. Spire, Bots & Balance** | `spire/data/encounters.ts`, `spire/engine/runState.ts`, `balance/redTeam.ts`, `engine/{bot,botBuilds}.ts` | Starter kit, Brotato `wanted_tags`, signature synergies, competent AI pilot, `balance:power` parity |
+| **7. Spire, Bots & Balance** | `spire/data/encounters.ts`, `spire/engine/runState.ts`, `balance/redTeam.ts`, `engine/{bot,botBuilds}.ts` | Starter kit, fighter `wanted_tags`, signature synergies, competent AI pilot, `balance:power` parity |
 | **8. Tests, Era & CI** | Unit/component tests, Playwright E2E, `/dev/rig-studio` visual check, `balance:era:record`, `package.json` patch bump | Green `verify:guardrails`, `test:fast`, E2E suites, and GitHub Actions `verify:ci` |
 
 ---
@@ -107,7 +107,7 @@ Every file below must be checked or updated for every new playable fighter.
 | `src/adventure/components/{SkillTree,UnlockReveal,HudInspector}.tsx` | Singular/plural passive copy & layout | Ensure 1-passive fighters render singular copy (`"your passive"` / `"Fighter Passive"`, not `"two passives"` / `"either passive"`). |
 | `src/adventure/components/{StoryIntro,StoryEndingModal}.tsx` & `src/components/wardrobe/StyleStoreModal.tsx` | **UI Overflow Checks** | Audit as roster grows: `StoryIntro.tsx` captive rows must not clip or misstate count; `StoryEndingModal.tsx` `ReunionScene` must use dynamic `${unlockedCount} Rescued Friends` and wrap into staggered rows instead of clipping a fixed-width single row; `StyleStoreModal.tsx` `wideCharBar` must wrap (`flexWrap: 'wrap'`) or scroll horizontally so desktop/mobile pills never squeeze the hero stage! Also check `Camp.tsx`, `FriendRescueModal.tsx`, `SpireSetup.tsx`, and `SpireCoopLobby.tsx` at `375×667`. |
 | `src/spire/data/encounters.ts` | `STARTER_KITS` | Exhaustive `Record<CharacterName, FighterStarterKit>`: 2 thematic starter Armory weapons, `maxHearts`, `startingCoins`, `startingHints`, `tagline`. |
-| `src/spire/engine/runState.ts` | `FIGHTER_WANTED_TAGS` | Exhaustive `Record<CharacterName, readonly SynergyAttrId[]>` (2–3 tags driving Brotato's 5% `wanted_tags` draft weighting). |
+| `src/spire/engine/runState.ts` | `FIGHTER_WANTED_TAGS` | Exhaustive `Record<CharacterName, readonly SynergyAttrId[]>` (2–3 tags driving the invisible 5% `wanted_tags` draft weighting). |
 | `src/adventure/balance/redTeam.ts` | `FIGHTER_SIGNATURE_SYNERGIES` | Exhaustive `Record<CharacterName, readonly SynergyAttrId[]>` (3 signature synergy tags for hill-climbing synergy belt search). |
 | `src/adventure/engine/bot.ts` & `botBuilds.ts` | `chooseSet()`, `submit()`, `simulateRun()`, `buildPlan()` | **MANDATORY BEFORE BALANCING:** Teach the headless bot to actively pilot the fighter's core passive (target cards, tap order, near-misses, timers, rhythm windows). Otherwise `balance:power` will drastically under-report fighter strength! |
 
@@ -185,7 +185,7 @@ npm run balance:power -- --category fighters --lens gauntletHuman --format md
 npm run balance:power -- --category fighters --lens gauntletSpire --format md
 
 # 3. Record new Balance Era (auto-bumps or syncs with next package.json patch version)
-npm run balance:era:record -- --summary "Add <Fighter Name(s)> with Brotato passive, 6-branch skill web & map key" --bump
+npm run balance:era:record -- --summary "Add <Fighter Name(s)> with +/- trade-off passive, 6-branch skill web & map key" --bump
 npm run balance:power -- --write      # refresh docs/power-rankings.{md,json}
 npm run analytics:export              # refresh docs/posthog-dashboards.json
 

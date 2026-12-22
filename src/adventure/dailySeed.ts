@@ -146,7 +146,7 @@ export const normalizeCoopRoomCode = (raw?: string | null): string | undefined =
   return cleaned.length === COOP_CODE_LENGTH ? (normalizeRoomCode(cleaned) ?? undefined) : undefined;
 };
 
-const buildCoopShareUrl = (mode: 'summit' | 'adventure', code: string, baseUrl?: string, coopServer?: string | null, levelId?: string | null): string => {
+const buildCoopShareUrl = (mode: 'summit' | 'adventure' | 'peak', code: string, baseUrl?: string, coopServer?: string | null, levelId?: string | null): string => {
   const params = [`mode=${mode}`, `coop=${encodeURIComponent(normalizeCoopRoomCode(code) ?? code.trim().toUpperCase())}`];
   if (levelId?.trim()) params.push(`level=${encodeURIComponent(levelId.trim())}`);
   if (coopServer?.trim()) params.push(`coopServer=${encodeURIComponent(coopServer.trim())}`);
@@ -156,8 +156,10 @@ export const buildSummitCoopShareUrl = (o: { code: string; baseUrl?: string; coo
   buildCoopShareUrl('summit', o.code, o.baseUrl, o.coopServer);
 export const buildAdventureCoopShareUrl = (o: { code: string; levelId?: string | null; baseUrl?: string; coopServer?: string | null }): string =>
   buildCoopShareUrl('adventure', o.code, o.baseUrl, o.coopServer, o.levelId);
+export const buildLabCoopShareUrl = (o: { code: string; baseUrl?: string; coopServer?: string | null }): string =>
+  buildCoopShareUrl('peak', o.code, o.baseUrl, o.coopServer);
 
-export type ParsedModeParam = 'summit' | 'adventure';
+export type ParsedModeParam = 'summit' | 'adventure' | 'lab';
 export interface ParsedShareUrlParams {
   mode?: ParsedModeParam; seedRaw?: string; seedNumeric?: number; daily?: boolean; dailyDate?: string;
   levelId?: string; fighter?: CharacterName; ascension?: number; coop?: string; coopServer?: string;
@@ -190,7 +192,14 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
     if (eq < 0) valuelessFlags.add(k); else valuelessFlags.delete(k);
   }
   const rawMode = map.get('mode')?.toLowerCase();
-  const mode: ParsedModeParam | undefined = rawMode === 'summit' || rawMode === 'spire' ? 'summit' : rawMode === 'adventure' ? 'adventure' : undefined;
+  const mode: ParsedModeParam | undefined =
+    rawMode === 'summit' || rawMode === 'spire'
+      ? 'summit'
+      : rawMode === 'adventure'
+        ? 'adventure'
+        : rawMode === 'peak' || rawMode === 'lab' || rawMode === 'summit-peak'
+          ? 'lab'
+          : undefined;
   const seedRaw = map.get('seed')?.trim() || undefined;
   const seedNumeric = parseNumericSeed(seedRaw);
   const rawDaily = map.get('daily')?.trim();

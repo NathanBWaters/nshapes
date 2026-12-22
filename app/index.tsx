@@ -52,11 +52,8 @@ export default function Home() {
 
   const initialLevelId =
     parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
-  const rawMode = firstParam(params.mode)?.trim().toLowerCase();
   const initialMode =
-    rawMode === 'lab'
-      ? ('lab' as const)
-      : (parsed.mode ?? (parsed.coop ? (initialLevelId ? 'adventure' : 'summit') : undefined));
+    parsed.mode ?? (parsed.coop ? (initialLevelId ? 'adventure' : 'summit') : undefined);
 
   // Each full-screen mode & modal manages its own safe-area insets directly so
   // biome/battle backdrops run edge-to-edge without double notch/home-bar padding.

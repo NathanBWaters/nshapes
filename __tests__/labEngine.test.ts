@@ -1,12 +1,17 @@
 /**
- * Contraption Lab v4 — Unit & Integration Guardrails.
+ * Summit Peak — Unit & Integration Guardrails.
  * Verifies:
- *  - All 17 attributes (incl. Luck), 22 weapons (T1–T3 + Board Shapers), 65 Brotato items/converters (T1–T4),
- *    15 playable fighters, 10 character rollouts, and 6 dynamic-trait floors + Endless
- *  - Authentic Brotato 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & maxStacks
- *  - Real Brotato +/- Trade-Offs & Lane Specialists (Rainbow Focus, Volt Purist, Demolition Pact, etc.)
- *  - Adventure-style Dynamic Shifting Traits (2D -> mid-fight shift -> 3D -> Shading Mix -> 4D Boss/Endless)
- *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & Slot Power caps (max 25)
+ *  - All 19 attributes (incl. Luck, Crit % & Vitality), 28 weapons (T1–T3 + Board Shapers),
+ *    89 arena-roguelike converter relics (T1–T4), 15 playable fighters, 10 character rollouts,
+ *    and 6 dynamic-trait floors + Endless
+ *  - 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & maxStacks
+ *  - Real +/- Trade-Offs & Lane Specialists (Rainbow Focus, Volt Purist, Demolition Pact, etc.)
+ *  - 2× Critical Hits, >100% 3× Super Crits, Executioner's Crown, Crossbow Sight, Glass Lance & Sniper Lens
+ *  - Vitality, Healing, Full-Heart Overheal Payoffs & Phoenix Feather Second Wind
+ *  - Co-Op Pure Engine Helpers (Party HP Scaling, Authoritative Boss HP Trait Shift, Caged KO & Gifts)
+ *  - BattleDamageStory Single-Floor & Multi-Floor Conservation + Monotonic Cumulative Curves
+ *  - Adventure-style Dynamic Shifting Traits (2-trait -> mid-fight shift -> 3-trait -> Shading Mix -> 4-trait Boss/Endless)
+ *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & uncapped Slot Power
  *  - Real Main-Game DopamineCanvas VFX bridge (`labDopamine.ts`) scaling particles & shockwaves with damage
  */
 import { allSets } from '@/adventure/engine/sets';
@@ -26,10 +31,19 @@ import {
   LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
+  buildLabClimbDamageStory,
+  buildLabCoopDamageBreakdown,
+  buildLabFloorDamageStory,
+  describeLabDamageSource,
+} from '@/lab/damageStory';
+import {
   advanceAfterLabFloorWin,
+  applyCoopLabBossHp,
+  applyCoopLabGift,
   applyLabMistake,
   buildLabKillCamIgnition,
   buyLabShopOffer,
+  centerSlotForBoard,
   computeLabLiveStats,
   computeLabOfferPrice,
   computeLabRarityOdds,
@@ -41,6 +55,7 @@ import {
   forgeLabStartingLink,
   generateLabShop,
   getVisibleLabAttributes,
+  healLabRun,
   LAB_MAX_ACTIVE_LINKS,
   rerollLabShop,
   resolveLabMatch,
@@ -74,8 +89,8 @@ const makeMockAnchors = (): Anchors => {
   };
 };
 
-describe('Contraption Lab v4 Engine', () => {
-  it('registers only verified ICON_REGISTRY keys across all 17 attrs, 22 weapons, 65 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
+describe('Summit Peak Engine', () => {
+  it('registers only verified ICON_REGISTRY keys across all 19 attrs, 28 weapons, 89 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
     for (const a of LAB_ATTRIBUTES) expect(getIconRegistryEntry(a.icon)).toBeDefined();
     for (const w of LAB_WEAPONS) {
       expect(getIconRegistryEntry(w.icon)).toBeDefined();
@@ -92,16 +107,16 @@ describe('Contraption Lab v4 Engine', () => {
     for (const fp of LAB_FIGHTER_PASSIVES) expect(getIconRegistryEntry(fp.icon)).toBeDefined();
 
     expect(LAB_RARITIES.length).toBe(4);
-    expect(LAB_ATTRIBUTES.length).toBe(17);
-    expect(LAB_WEAPONS.length).toBe(22);
-    expect(LAB_RELICS.length).toBe(65);
+    expect(LAB_ATTRIBUTES.length).toBe(19);
+    expect(LAB_WEAPONS.length).toBe(28);
+    expect(LAB_RELICS.length).toBe(89);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
 
     // Every rarity tier 1..4 has multiple items
     for (const tier of [1, 2, 3, 4] as const) {
-      expect(LAB_RELICS.filter(r => r.rarity === tier).length).toBeGreaterThanOrEqual(6);
+      expect(LAB_RELICS.filter(r => r.rarity === tier).length).toBeGreaterThanOrEqual(8);
     }
 
     // 1:1 coverage with TrioEvo's canonical 15-fighter roster
@@ -115,7 +130,7 @@ describe('Contraption Lab v4 Engine', () => {
     }
   });
 
-  it('hides unused 0-stats via progressive disclosure until activated by the build (including Luck)', () => {
+  it('hides unused 0-stats via progressive disclosure until activated by the build (including Luck, Crit & Vitality)', () => {
     const fresh = createLabRun('fresh', 101, 'Orange Tabby');
     const clean = { ...fresh, relics: [] }; // remove Lucky Clover
     const { run, fight } = startLabFloor(clean);
@@ -127,14 +142,18 @@ describe('Contraption Lab v4 Engine', () => {
     expect(visibleIds).not.toContain('fire');
     expect(visibleIds).not.toContain('laser');
     expect(visibleIds).not.toContain('luck');
+    expect(visibleIds).not.toContain('crit');
+    expect(visibleIds).not.toContain('vitality');
 
-    // Adding Lucky Clover wakes up Luck immediately!
-    const withLuck = { ...run, relics: ['lucky-clover'] };
-    const luckVisible = getVisibleLabAttributes(withLuck, fight, computeLabLiveStats(withLuck, fight), null).map(a => a.id);
-    expect(luckVisible).toContain('luck');
+    // Adding Lucky Clover wakes up Luck; adding Sharp Whetstone wakes up Crit; adding Honey Tea wakes up Vitality!
+    const withLuck = { ...run, relics: ['lucky-clover', 'sharp-whetstone', 'honey-tea'] };
+    const unlockedVisible = getVisibleLabAttributes(withLuck, fight, computeLabLiveStats(withLuck, fight), null).map(a => a.id);
+    expect(unlockedVisible).toContain('luck');
+    expect(unlockedVisible).toContain('crit');
+    expect(unlockedVisible).toContain('vitality');
   });
 
-  it('implements Brotato 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & Board-Shaper availability', () => {
+  it('implements 4-tier Rarity Odds, Luck scaling, Wave Inflation, Shop Lock & Board-Shaper availability', () => {
     // Floor 1 with 0 Luck has 0% T3/T4; high Luck opens T3 early and lifts T2/T3/T4!
     const f1Zero = computeLabRarityOdds(1, 0);
     const f1Lucky = computeLabRarityOdds(1, 60);
@@ -152,7 +171,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(computeLabOfferPrice(20, 2)).toBe(20);
     expect(computeLabOfferPrice(20, 5)).toBeGreaterThan(computeLabOfferPrice(20, 2));
 
-    // Early shop offers 2 weapons + allows Brotato Lock to preserve item & price across reroll and next floor!
+    // Early shop offers 2 weapons + allows Shop Lock to preserve item & price across reroll and next floor!
     const base = createLabRun('links_coins_bombs', 501);
     const { run: shopRun } = generateLabShop({ ...base, floor: 2, coins: 200 }, 0);
     expect(shopRun.shop?.offers.length).toBe(4);
@@ -177,7 +196,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(floor3Shop.shop?.offers[0].price).toBe(lockedPrice);
   });
 
-  it('enforces real Brotato +/- trade-offs & Lane Specialists (Rainbow Focus, Demolition Pact, Loaded Dice)', () => {
+  it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Rainbow Focus, Demolition Pact, Loaded Dice)', () => {
     // Demolition Pact boosts Blast % while cutting Fire % & Coin gain!
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
@@ -209,7 +228,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(rbRes.steps[0].damageDelta).toBeGreaterThan(monoRes.steps[0].damageDelta * 1.8);
   });
 
-  it('runs Adventure-style Dynamic Shifting Traits across Floors 1–6 & Endless (2D -> shift -> 3D -> Shading -> 4D)', () => {
+  it('runs Adventure-style Dynamic Shifting Traits across Floors 1–6 & Endless (2-trait -> shift -> 3-trait -> Shading -> 4-trait)', () => {
     // Floor 1: 2 traits (Shape + Color) with Number locked to 1 & Shading locked to solid
     const f1Run = createLabRun('fresh', 701);
     const f1 = startLabFloor(f1Run);
@@ -230,7 +249,7 @@ describe('Contraption Lab v4 Engine', () => {
     // Floor 5: Shading Mix (Shape + Color + Shading)
     expect(enemyForLabFloor(5).startTraits).toEqual(['shape', 'color', 'shading']);
 
-    // Floor 6 Boss: starts 3D -> shifts at <= 45% HP to 4D Shading Surge!
+    // Floor 6 Boss: starts 3-trait -> shifts at <= 45% HP to 4-Trait Shading Surge!
     const f6Start = startLabFloor({ ...f1Run, floor: 6 });
     expect(f6Start.fight.activeAttributes).toEqual(['shape', 'color', 'number']);
     const f6Sets = allSets(f6Start.fight.board, f6Start.fight.activeAttributes);
@@ -309,7 +328,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(afterMistake.run.hearts).toBe(dStart.run.hearts);
   });
 
-  it('scales DopamineCanvas step-by-step bursts, particle counts, and enemy stamps with explosion damage', () => {
+  it('scales DopamineCanvas step-by-step bursts, particle counts, and enemy stamps with explosion & crit damage', () => {
     const anchors = makeMockAnchors();
     const smallBlast = buildLabStepVfxBundle({
       step: {
@@ -343,7 +362,7 @@ describe('Contraption Lab v4 Engine', () => {
         icon: 'lorc/bright-explosion',
         accent: '#EA580C',
         causeText: 'Mega Blast!',
-        badge: 'LUCKY BOOM! +240',
+        badge: 'CRIT BOOM! +240',
         damageDelta: 240,
         coinsDelta: 0,
         isCrit: true,
@@ -358,6 +377,31 @@ describe('Contraption Lab v4 Engine', () => {
       isFinishingBlow: true,
       isRainbowMatch: false,
     });
+    const superCritBundle = buildLabStepVfxBundle({
+      step: {
+        id: 'c3-s1',
+        kind: 'crit',
+        sourceRef: 'board',
+        sourceName: 'Super Crit Set!',
+        icon: 'lorc/bowie-knife',
+        accent: '#9333EA',
+        causeText: 'SUPER CRIT ×3!',
+        badge: '×3 120 DMG',
+        damageDelta: 120,
+        coinsDelta: 0,
+        isCrit: true,
+        isSuperCrit: true,
+        affectedSlots: [0, 1, 2],
+        vfx: 'starburst',
+        sound: 'rainbow',
+      },
+      stepIndex: 0,
+      chainNonce: 3,
+      anchors,
+      boardLength: 12,
+      isFinishingBlow: false,
+      isRainbowMatch: false,
+    });
 
     expect(smallBlast.burst?.profile.signature).toBe('blast-crater');
     expect(smallBlast.burst?.edgeBounce).toBe(true);
@@ -368,7 +412,8 @@ describe('Contraption Lab v4 Engine', () => {
     expect(megaBlast.burst!.profile.particles.count).toBeGreaterThan(smallBlast.burst!.profile.particles.count);
     expect(megaBlast.burst!.damage!).toBeGreaterThan(smallBlast.burst!.damage! * 10);
     expect(megaBlast.shakeAmplitude).toBeGreaterThan(smallBlast.shakeAmplitude);
-    expect(megaBlast.stamp?.topWord).toBe('LUCKY CRIT!');
+    expect(megaBlast.stamp?.topWord).toBe('CRIT ×2!');
+    expect(superCritBundle.stamp?.topWord).toBe('SUPER CRIT ×3!');
     expect(labStepBigTier({ damageDelta: 300, vfx: 'explosion' }, true)).toBeGreaterThanOrEqual(4);
     expect(scaleLabVfxDamage({ damageDelta: 200, vfx: 'explosion' }, 4, false)).toBeGreaterThanOrEqual(52_000);
   });
@@ -394,7 +439,7 @@ describe('Contraption Lab v4 Engine', () => {
     const afterBuy = buyLabShopOffer(afterEvo, 0);
     expect(afterBuy.shop?.offers[0].sold).toBe(true);
 
-    // Cross-attribute loop detection works across the expanded 65-relic catalog
+    // Cross-attribute loop detection works across the expanded 89-relic catalog
     const loopCallout = computeShopSynergyCallout(createLabRun('links_coins_bombs', 555), 'relic', 'shrapnel-loom');
     expect(loopCallout).toContain('COMPLETES LOOP');
   });
@@ -456,7 +501,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(lost.run.lastFloorHistory).toHaveLength(1);
   });
 
-  it('summarizes Brotato Build Overview (rarity sort, stacked relics, active Synergy Loops, +/- modifiers) and builds valid KillCam ignition', () => {
+  it('summarizes Summit Peak Build Overview (rarity sort, stacked relics, active Synergy Loops, +/- modifiers) and builds valid KillCam ignition', () => {
     const richRun = {
       ...createLabRun('links_coins_bombs', 777),
       relics: [
@@ -486,7 +531,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(summary.activeLoops.length).toBeGreaterThan(0);
     expect(summary.activeLoops.some(l => l.nodes.includes('links') && l.nodes.includes('coins'))).toBe(true);
 
-    // Surfaces both positive bonuses (Lucky Crit / Rainbow) and crimson trade-offs!
+    // Surfaces both positive bonuses (Crit / Rainbow) and crimson trade-offs!
     expect(summary.modifiers.some(m => m.tone === 'good')).toBe(true);
     expect(summary.modifiers.some(m => m.tone === 'tradeoff')).toBe(true);
 
@@ -500,7 +545,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(ignition.math.rainbow).toBe(true);
   });
 
-  it('gives every one of the 15 fighters a clean 1:1 Brotato starter kit and tags every weapon, relic, and passive with a persistence scope', () => {
+  it('gives every one of the 15 fighters a clean 1:1 Summit Peak starter kit and tags every weapon, relic, and passive with a persistence scope', () => {
     expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
     const validScopes = new Set(['run_grow', 'run', 'wave']);
 
@@ -529,5 +574,320 @@ describe('Contraption Lab v4 Engine', () => {
     for (const a of LAB_ATTRIBUTES) {
       expect(a.persistence === 'run' || a.persistence === 'wave').toBe(true);
     }
+  });
+
+  it('executes 2× Crits, >100% 3× Super Crits, Executioner Crown (2.5×/3.5×), Crossbow Sight, Glass Lance & Sniper Lens', () => {
+    const trio: Card[] = [
+      { id: 'crit-0', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'crit-1', shape: 'diamond', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'crit-2', shape: 'squiggle', color: 'red', number: 1, shading: 'solid', selected: false },
+    ];
+
+    // 1. Baseline 0% Crit vs 100% Crit (exact 2×) vs 200% Crit (exact 3× Super Crit)
+    const baseRun = {
+      ...createLabRun('fresh', 1337, 'Corgi'),
+      weapons: [],
+      relics: [],
+      attrs: { ...createLabRun('fresh', 1337, 'Corgi').attrs, startingLinks: 0, bonusCritPct: 0 },
+    };
+    const start0 = startLabFloor(baseRun);
+    const board = [...start0.fight.board];
+    board[0] = trio[0];
+    board[1] = trio[1];
+    board[2] = trio[2];
+
+    const res0 = resolveLabMatch(start0.run, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+    expect(res0.steps[0].isCrit).toBe(false);
+    expect(res0.steps[0].isSuperCrit).toBe(false);
+    const baseDmg = res0.steps[0].damageDelta;
+
+    const run100 = { ...start0.run, attrs: { ...start0.run.attrs, bonusCritPct: 100 } };
+    const res100 = resolveLabMatch(run100, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+    expect(res100.steps[0].isCrit).toBe(true);
+    expect(res100.steps[0].isSuperCrit).toBe(false);
+    expect(res100.steps[0].damageDelta).toBe(Math.round(baseDmg * 2));
+    expect(res100.fight.critsThisFight).toBe(1);
+
+    // critPct > 100 rolls 3× Super Crit (at 150%, some seeds roll 3×; at 200%, guaranteed 3×!)
+    let rolledSuperAt150 = false;
+    for (let s = 1; s <= 30; s++) {
+      const r150 = { ...start0.run, rngState: s * 97, attrs: { ...start0.run.attrs, bonusCritPct: 150 } };
+      const out = resolveLabMatch(r150, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+      expect(out.steps[0].isCrit).toBe(true);
+      if (out.steps[0].isSuperCrit) {
+        rolledSuperAt150 = true;
+        expect(out.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
+      }
+    }
+    expect(rolledSuperAt150).toBe(true);
+
+    const run200 = { ...start0.run, attrs: { ...start0.run.attrs, bonusCritPct: 200 } };
+    const res200 = resolveLabMatch(run200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+    expect(res200.steps[0].isCrit).toBe(true);
+    expect(res200.steps[0].isSuperCrit).toBe(true);
+    expect(res200.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
+    expect(res200.fight.superCritsThisFight).toBe(1);
+
+    // 2. Executioner's Crown lifts Crits to 2.5× and Super Crits to 3.5×!
+    const crownRun100 = {
+      ...start0.run,
+      relics: ['executioners-crown'],
+      attrs: { ...start0.run.attrs, bonusCritPct: 60 }, // 40% + 60% = 100% Crit
+    };
+    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.5);
+    const crownRes25 = resolveLabMatch(crownRun100, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+    expect(crownRes25.steps[0].isCrit).toBe(true);
+    expect(crownRes25.steps[0].isSuperCrit).toBe(false);
+    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.5));
+
+    const crownRun200 = {
+      ...start0.run,
+      relics: ['executioners-crown'],
+      attrs: { ...start0.run.attrs, bonusCritPct: 160 }, // 40% + 160% = 200% Super Crit
+    };
+    const crownRes35 = resolveLabMatch(crownRun200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
+    expect(crownRes35.steps[0].isSuperCrit).toBe(true);
+    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.5));
+
+    // 3. Crossbow Sight guarantees Crit on Marked cards across all seeds!
+    const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };
+    const markedBoard = [...board];
+    markedBoard[0] = { ...trio[0], marked: true, magnet: true };
+    const markedTrio = [markedBoard[0], markedBoard[1], markedBoard[2]];
+    for (let s = 1; s <= 15; s++) {
+      const xr = resolveLabMatch({ ...xbowRun, rngState: s * 31 }, { ...start0.fight, board: markedBoard, foeHp: 999, foeMaxHp: 999 }, markedTrio);
+      expect(xr.steps[0].isCrit).toBe(true);
+    }
+
+    // 4. Glass Lance fires a free Laser on Crit + Sniper Lens stamps +2 Slot Power on Crit!
+    const lanceLensRun = {
+      ...start0.run,
+      weapons: ['glass-lance', 'sniper-lens'],
+      relics: ['executioners-crown'], // 30 + 30 + 40 = 100% Crit!
+    };
+    const llFight = { ...start0.fight, board, slotPower: new Array(12).fill(0), foeHp: 999, foeMaxHp: 999 };
+    const llRes = resolveLabMatch(lanceLensRun, llFight, trio);
+    expect(llRes.steps[0].isCrit).toBe(true);
+    expect(llRes.steps.some(s => s.sourceRef === 'weapon:glass-lance')).toBe(true);
+    expect(llRes.steps.some(s => s.kind === 'laser')).toBe(true);
+    expect(llRes.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
+    expect(llRes.steps.some(s => s.sourceRef === 'weapon:sniper-lens')).toBe(true);
+    expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(2);
+  });
+
+  it('executes Vitality Bloom, Heart Siphon, Overheal Cannon, Vitality Forge, Honey Tea, Medic Pouch & Phoenix Feather', () => {
+    const base = createLabRun('fresh', 2026, 'Corgi');
+
+    // 1. Vitality Bloom: heals on 4th match when injured, Overheals (+8 Coins + 1 Shield) at full Hearts + triggers Vitality Forge & Overheal Cannon!
+    const bloomRun = {
+      ...base,
+      weapons: ['vitality-bloom'],
+      relics: ['vitality-forge', 'overheal-cannon'],
+      hearts: 6,
+      maxHearts: 8,
+    };
+    const bStart = startLabFloor(bloomRun);
+    const injuredFight = { ...bStart.fight, matches: 3, foeHp: 999, foeMaxHp: 999 };
+    const center = centerSlotForBoard(injuredFight.board.length);
+    const bHealRes = resolveLabMatch(bStart.run, injuredFight, allSets(injuredFight.board, injuredFight.activeAttributes)[0]);
+    expect(bHealRes.run.hearts).toBe(7);
+    expect(bHealRes.fight.healsThisFight).toBe(1);
+    expect(bHealRes.fight.slotPower[center]).toBeGreaterThanOrEqual(3); // Vitality Forge stamped center spot!
+    expect(bHealRes.steps.some(s => s.sourceRef === 'relic:vitality-forge')).toBe(true);
+
+    // At full Hearts, 4th match triggers Overheal -> Vitality Bloom +8¢/+1 Shield + Overheal Cannon (+18 burst + Free Blast) + Vitality Forge!
+    const fullRun = { ...bStart.run, hearts: 8, maxHearts: 8 };
+    const fullFight = { ...bStart.fight, matches: 3, shields: 0, foeHp: 999, foeMaxHp: 999 };
+    const bOverRes = resolveLabMatch(fullRun, fullFight, allSets(fullFight.board, fullFight.activeAttributes)[0]);
+    expect(bOverRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
+    expect(bOverRes.fight.shields).toBeGreaterThanOrEqual(1);
+    expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon' && s.damageDelta === 18)).toBe(true);
+    expect(bOverRes.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
+    expect(bOverRes.fight.slotPower[center]).toBeGreaterThanOrEqual(3);
+
+    // 2. Heart Siphon: every 2nd Crit heals +1 ♥ when injured, or deals +28 Overheal burst at full ♥!
+    const siphonRun = {
+      ...base,
+      weapons: ['heart-siphon'],
+      relics: [],
+      hearts: 8,
+      maxHearts: 8,
+      attrs: { ...base.attrs, bonusCritPct: 100 },
+    };
+    const sStart = startLabFloor(siphonRun);
+    const sRes = resolveLabMatch(
+      sStart.run,
+      { ...sStart.fight, critTriggerCarry: 1, foeHp: 999, foeMaxHp: 999 },
+      allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]
+    );
+    expect(sRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
+    expect(sRes.steps.some(s => s.sourceRef === 'weapon:heart-siphon' && s.damageDelta === 28)).toBe(true);
+
+    // 3. Honey Tea wave heal in advanceAfterLabFloorWin
+    const teaRun = { ...base, relics: ['honey-tea'], hearts: 5, maxHearts: 8 };
+    const tStart = startLabFloor(teaRun);
+    const afterWave = advanceAfterLabFloorWin(tStart.run, { ...tStart.fight, foeHp: 0, status: 'won' });
+    expect(afterWave.hearts).toBe(6);
+
+    // 4. Medic Pouch boosts Shop Heal from +2 to +3 Hearts!
+    const medicShopBase = generateLabShop({ ...base, relics: ['medic-pouch'], hearts: 4, maxHearts: 8, coins: 100 }, 0).run;
+    const afterShopHeal = healLabRun(medicShopBase);
+    expect(afterShopHeal.hearts).toBe(7); // +2 base + 1 Medic Pouch = +3!
+    expect(afterShopHeal.shop?.healed).toBe(true);
+
+    // 5. Phoenix Feather Second Wind rescues once per wave on lethal mistake!
+    const phxRun = { ...base, weapons: [], relics: ['phoenix-feather'], hearts: 1, maxHearts: 8 };
+    const pStart = startLabFloor(phxRun);
+    const rescue = applyLabMistake(pStart.run, { ...pStart.fight, shields: 0 });
+    expect(rescue.phoenixSaved).toBe(true);
+    expect(rescue.defeated).toBe(false);
+    expect(rescue.run.hearts).toBe(2);
+    expect(rescue.fight.phoenixUsedThisFight).toBe(true);
+    expect(rescue.fight.foeHp).toBe(Math.max(0, pStart.fight.foeHp - 35));
+    expect(rescue.fight.damageDealt).toBe(35);
+
+    // Second lethal mistake in the same wave cannot trigger Phoenix Feather again -> defeat!
+    const lethal2 = applyLabMistake({ ...rescue.run, hearts: 1 }, rescue.fight);
+    expect(lethal2.phoenixSaved).toBeUndefined();
+    expect(lethal2.defeated).toBe(true);
+    expect(lethal2.fight.status).toBe('lost');
+  });
+
+  it('supports Co-Op pure engine helpers (party HP scaling, authoritative boss HP Trait Shift, caged KO & gifts)', () => {
+    const base = createLabRun('fresh', 5150, 'Corgi');
+
+    // 1. startLabFloor({ coopPartySize: 3 }) scales foe HP 3×
+    const f2Solo = startLabFloor({ ...base, floor: 2 });
+    const f2Coop = startLabFloor({ ...base, floor: 2 }, { coopPartySize: 3 });
+    expect(f2Coop.fight.foeMaxHp).toBe(f2Solo.fight.foeMaxHp * 3);
+    expect(f2Coop.fight.foeHp).toBe(f2Coop.fight.foeMaxHp);
+
+    // 2. applyCoopLabBossHp triggers mid-fight Trait Shift cleanly at <= 50% HP and guarantees a valid Set
+    const noChange = applyCoopLabBossHp(f2Coop.run, f2Coop.fight, f2Coop.fight.foeHp, f2Coop.fight.foeMaxHp);
+    expect(noChange.traitShifted).toBe(false);
+
+    const shifted = applyCoopLabBossHp(f2Coop.run, f2Coop.fight, Math.floor(f2Coop.fight.foeMaxHp * 0.45));
+    expect(shifted.traitShifted).toBe(true);
+    expect(shifted.fight.traitShifted).toBe(true);
+    expect(shifted.fight.activeAttributes).toEqual(['shape', 'number']);
+    expect(shifted.fight.traitShiftBanner).toContain('TRAIT SHIFT');
+    expect(allSets(shifted.fight.board, shifted.fight.activeAttributes).length).toBeGreaterThan(0);
+
+    // 3. applyLabMistake({ isCoop: true }) cages player at 0 ♥ instead of instant defeat
+    const oneHpRun = { ...shifted.run, hearts: 1, relics: [] };
+    const cagedRes = applyLabMistake(oneHpRun, { ...shifted.fight, shields: 0 }, { isCoop: true });
+    expect(cagedRes.caged).toBe(true);
+    expect(cagedRes.fight.caged).toBe(true);
+    expect(cagedRes.defeated).toBe(false);
+    expect(cagedRes.run.hearts).toBe(0);
+    expect(cagedRes.fight.status).toBe('playing');
+
+    // Mistake while already caged is a clean no-op
+    const whileCaged = applyLabMistake(cagedRes.run, cagedRes.fight, { isCoop: true });
+    expect(whileCaged.fight).toBe(cagedRes.fight);
+
+    // 4. applyCoopLabGift applies heal (and full-HP shield overheal), wild_card, and cleanse
+    const injuredGift = applyCoopLabGift({ ...shifted.run, hearts: 5, maxHearts: 8 }, shifted.fight, 'heal');
+    expect(injuredGift.run.hearts).toBe(6);
+    expect(injuredGift.fight.healsThisFight).toBe(shifted.fight.healsThisFight + 1);
+
+    const fullHealGift = applyCoopLabGift({ ...shifted.run, hearts: 8, maxHearts: 8 }, { ...shifted.fight, shields: 1 }, 'heal');
+    expect(fullHealGift.run.hearts).toBe(8);
+    expect(fullHealGift.fight.shields).toBe(2);
+    expect(fullHealGift.fight.overhealsThisFight).toBe(shifted.fight.overhealsThisFight + 1);
+
+    const wildGift = applyCoopLabGift({ ...shifted.run, hints: 2 }, shifted.fight, 'wild_card');
+    expect(wildGift.run.hints).toBe(3);
+    expect(wildGift.fight.board.filter(c => c.holo).length).toBeGreaterThan(shifted.fight.board.filter(c => c.holo).length);
+
+    const cleanseGift = applyCoopLabGift(
+      shifted.run,
+      { ...shifted.fight, shields: 1, timeLeftMs: 20_000, timerTotalMs: 80_000 },
+      'cleanse'
+    );
+    expect(cleanseGift.fight.shields).toBe(2);
+    expect(cleanseGift.fight.timeLeftMs).toBe(26_000);
+  });
+
+  it('builds exact, damage-conserving, monotonic floor and multi-floor Climb Damage Stories', () => {
+    const emptyRun = createLabRun('links_coins_bombs', 8888);
+    const emptyStory = buildLabFloorDamageStory(emptyRun, [], 1, 'Scout Bloop');
+    expect(emptyStory.totalDamage).toBe(0);
+    expect(emptyStory.sources).toEqual([]);
+    expect(emptyStory.points).toEqual([]);
+
+    // Play through Floor 1 and Floor 2 to build a real multi-floor climb
+    let { run, fight } = startLabFloor(emptyRun);
+    let safety = 0;
+    while (fight.status === 'playing' && safety < 20) {
+      const res = resolveLabMatch(run, { ...fight, elapsedMs: fight.elapsedMs + 3000 }, allSets(fight.board, fight.activeAttributes)[0]);
+      run = res.run;
+      fight = res.fight;
+      safety += 1;
+    }
+    expect(fight.status).toBe('won');
+
+    // Single-floor story conservation & monotonicity
+    const floor1Story = buildLabFloorDamageStory(run, fight.matchHistory, fight.floor, fight.enemy.name);
+    expect(floor1Story.totalDamage).toBe(fight.damageDealt);
+    expect(floor1Story.sources.reduce((s, x) => s + x.totalDamage, 0)).toBe(fight.damageDealt);
+    expect(floor1Story.points.length).toBe(fight.matchHistory.length + 1);
+    expect(floor1Story.points[0].totalCumulative).toBe(0);
+    expect(floor1Story.points[floor1Story.points.length - 1].totalCumulative).toBe(fight.damageDealt);
+    for (let i = 1; i < floor1Story.points.length; i++) {
+      expect(floor1Story.points[i].totalCumulative).toBeGreaterThanOrEqual(floor1Story.points[i - 1].totalCumulative);
+      expect(floor1Story.points[i].tMs).toBeGreaterThan(floor1Story.points[i - 1].tMs);
+    }
+    for (let i = 1; i < floor1Story.sources.length; i++) {
+      expect(floor1Story.sources[i - 1].totalDamage).toBeGreaterThanOrEqual(floor1Story.sources[i].totalDamage);
+    }
+    for (const src of floor1Story.sources) {
+      expect(src.cumulative.length).toBe(floor1Story.points.length);
+      expect(src.cumulative[src.cumulative.length - 1]).toBe(src.totalDamage);
+      for (let i = 1; i < src.cumulative.length; i++) {
+        expect(src.cumulative[i]).toBeGreaterThanOrEqual(src.cumulative[i - 1]);
+      }
+    }
+
+    // Co-Op serialization preserves totalDamage and source structure
+    const coopBreakdown = buildLabCoopDamageBreakdown(run, fight);
+    expect(coopBreakdown.totalDamage).toBe(Math.round(floor1Story.totalDamage));
+    expect(coopBreakdown.sources.length).toBe(floor1Story.sources.length);
+
+    // Advance into Floor 2 and clear Floor 2 for a full multi-floor Climb Damage Story
+    const f1Damage = fight.damageDealt;
+    const shopAfterF1 = advanceAfterLabFloorWin(run, fight);
+    const f2Start = startLabFloor(shopAfterF1);
+    let run2 = f2Start.run;
+    let fight2 = f2Start.fight;
+    safety = 0;
+    while (fight2.status === 'playing' && safety < 30) {
+      const res = resolveLabMatch(run2, { ...fight2, elapsedMs: fight2.elapsedMs + 3000 }, allSets(fight2.board, fight2.activeAttributes)[0]);
+      run2 = res.run;
+      fight2 = res.fight;
+      safety += 1;
+    }
+    expect(fight2.status).toBe('won');
+    const shopAfterF2 = advanceAfterLabFloorWin(run2, fight2);
+
+    const climbStory = buildLabClimbDamageStory(shopAfterF2, null);
+    expect(climbStory.xAxisMode).toBe('floors');
+    expect(climbStory.totalDamage).toBe(f1Damage + fight2.damageDealt);
+    expect(climbStory.sources.reduce((s, x) => s + x.totalDamage, 0)).toBe(f1Damage + fight2.damageDealt);
+    expect(climbStory.points.length).toBe(3); // Start + F1 + F2
+    expect(climbStory.points[0].totalCumulative).toBe(0);
+    expect(climbStory.points[1].totalCumulative).toBe(f1Damage);
+    expect(climbStory.points[2].totalCumulative).toBe(f1Damage + fight2.damageDealt);
+    for (const src of climbStory.sources) {
+      expect(src.cumulative.length).toBe(3);
+      expect(src.cumulative[2]).toBe(src.totalDamage);
+      expect(src.cumulative[1]).toBeGreaterThanOrEqual(src.cumulative[0]);
+      expect(src.cumulative[2]).toBeGreaterThanOrEqual(src.cumulative[1]);
+    }
+
+    // Source description helper resolves weapons, relics, and fighter passives cleanly
+    expect(describeLabDamageSource('lab_weapon:blast-powder', shopAfterF2)?.title).toBe('Blast Powder');
+    expect(describeLabDamageSource('lab_relic:gilded-tethers', shopAfterF2)?.title).toBe('Gilded Tethers');
+    expect(describeLabDamageSource('lab_fighter:tabby_scrappy', shopAfterF2)?.title).toContain('Orange Tabby');
   });
 });

@@ -1,12 +1,11 @@
 /**
- * Contraption Lab v4 Catalog — Authentic Brotato Rarity, Luck, Trade-Offs & Dynamic Traits:
+ * Summit Peak Catalog — 4-Tier Rarity, 19-Attribute Synergy Graph, 2×/3× Crits, Vitality & Dynamic Traits:
  *  - 4 Rarity Tiers (Common -> Uncommon -> Rare -> Legendary) with Luck + Floor Shop Odds
- *  - 17 First-Class Live Run Attributes (16 Core/Trait-Hunt Nodes + Brotato `LUCK`!)
- *  - 15 Playable TrioEvo Fighters with signature Contraption Passives
- *  - 22 Curated Physical Board-Changing & Trait-Hunt Weapons (tiered T1–T3, Board-Shapers flagged)
- *  - 60 Brotato-Style Items & Cross-Attribute Converters with real `+/-` trade-offs & Lane Specialists
- *  - PostHog-calibrated 6-Floor + Endless Enemy Ladder with Adventure-style Dynamic Shifting Traits
- *  - 10 Lean Character Rollouts with clean Brotato progression arcs
+ *  - 19 First-Class Live Run Attributes (17 Core/Trait-Hunt/Luck Nodes + `CRIT %` + `VITALITY ♥`!)
+ *  - 15 Playable TrioEvo Fighters with signature 1:1 Starter Kits & Passives
+ *  - 28 Physical Board-Changing, Crit, Vitality & Trait-Hunt Weapons (tiered T1–T3, Board-Shapers flagged)
+ *  - 89 Arena-Roguelike Converter Relics & Specialists with crisp `+/-` trade-offs across balanced archetype ratios
+ *  - Calibrated 6-Floor + Endless Enemy Ladder with Adventure-style Dynamic Shifting Traits
  *
  * Every icon key is verified against `ICON_REGISTRY` in `src/components/Icon.tsx`.
  */
@@ -65,7 +64,7 @@ export const LAB_SCOPE_MAP: Readonly<Record<LabEffectScope, LabScopeMeta>> = {
   wave: LAB_SCOPES[2],
 };
 
-/** Authentic Brotato 4-tier rarity visual palette & labels. */
+/** 4-tier rarity visual palette & labels. */
 export const LAB_RARITIES: readonly LabRarityMeta[] = [
   { tier: 1, label: 'Common', short: 'T1', color: '#475569', bg: '#F1F5F9', border: '#94A3B8' },
   { tier: 2, label: 'Uncommon', short: 'T2', color: '#1D4ED8', bg: '#DBEAFE', border: '#3B82F6' },
@@ -80,7 +79,7 @@ export const LAB_RARITY_MAP: Readonly<Record<LabRarity, LabRarityMeta>> = {
   4: LAB_RARITIES[3],
 };
 
-/** All 15 Playable TrioEvo Fighters — authentic Brotato 1:1 character roster (1 passive + 2 starter weapons, go!). */
+/** All 15 Playable TrioEvo Fighters — 1:1 character roster (1 passive + 2 starter weapons, go!). */
 export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
   {
     fighter: 'Orange Tabby',
@@ -91,7 +90,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#EA580C',
     scope: 'run',
     synergies: ['shields', 'blast', 'links'],
-    summary: 'Starts every wave with 1 Overshield; every match deals +5 claw damage plus +4 per missing Heart.',
+    summary: 'Starts every wave with 1 Overshield; every match deals +7 claw damage plus +5 per missing Heart.',
     starterWeapons: ['link-stone', 'blast-powder'],
     starterCoins: 16,
     starterLinks: 2,
@@ -144,9 +143,9 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     icon: 'caro-asercion/axolotl',
     accent: '#DB2777',
     scope: 'run',
-    synergies: ['echo', 'coins', 'board'],
+    synergies: ['echo', 'vitality', 'coins', 'board'],
     summary: 'Starts with +20% Echo chance all run; every Echo Match heals +1 Heart (or pays +8 Coins at full Hearts).',
-    starterWeapons: ['echo-stone', 'clarity-lens'],
+    starterWeapons: ['echo-stone', 'vitality-bloom'],
     starterCoins: 16,
   },
   {
@@ -259,13 +258,13 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     fighter: 'March Hare',
     id: 'hare_rhythm',
     title: 'Beat Conductor',
-    badge: 'Rhythm Procs',
+    badge: 'Rhythm Crit',
     icon: 'delapouite/rabbit',
     accent: '#7C3AED',
     scope: 'wave',
-    synergies: ['blast', 'laser', 'ricochet', 'fire'],
-    summary: 'Matching inside the 1.5s–5.5s rhythm beat adds +15% Blast, +15% Laser & +15% Ricochet for that match!',
-    starterWeapons: ['prismatic-ray', 'flint-spark'],
+    synergies: ['crit', 'blast', 'laser', 'ricochet'],
+    summary: 'Matching inside the 1.5s–5.5s rhythm beat adds +15% Crit, +10% Blast, +10% Laser & +10% Ricochet!',
+    starterWeapons: ['keen-dagger', 'prismatic-ray'],
     starterCoins: 16,
   },
   {
@@ -310,15 +309,17 @@ export const LAB_ATTRIBUTES: readonly LabAttrMeta[] = [
   { id: 'rainbow', label: 'Rainbows', short: 'RAINBOW', icon: 'lorc/rainbow-star', color: '#C026D3', bg: '#FAE8FF', persistence: 'run' },
   { id: 'prism', label: 'All-Unique', short: 'UNIQUE', icon: 'delapouite/prism', color: '#7C3AED', bg: '#F3E8FF', persistence: 'run' },
   { id: 'streak', label: 'Speed Streak', short: 'STREAK', icon: 'delapouite/drum', color: '#EA580C', bg: '#FFEDD5', persistence: 'wave' },
-  // 17th Node: Brotato LUCK (Shop Rarity Odds + Gold Cards + Lucky Crits!)
+  // 17th–19th Nodes: Luck, 2× Critical Hits & Vitality Sustain!
   { id: 'luck', label: 'Luck', short: 'LUCK', icon: 'lorc/clover', color: '#15803D', bg: '#DCFCE7', persistence: 'run' },
+  { id: 'crit', label: 'Crit %', short: 'CRIT', icon: 'lorc/bowie-knife', color: '#D97706', bg: '#FEF3C7', persistence: 'run' },
+  { id: 'vitality', label: 'Vitality', short: 'VITAL', icon: 'lorc/shining-heart', color: '#DC2626', bg: '#FFE4E6', persistence: 'run' },
 ] as const;
 
 export const LAB_ATTR_MAP: Readonly<Record<LabAttrId, LabAttrMeta>> = Object.fromEntries(
   LAB_ATTRIBUTES.map(a => [a.id, a])
 ) as Record<LabAttrId, LabAttrMeta>;
 
-/** 22 Curated Physical Board-Changing & Trait-Hunt Weapons across Brotato Rarity Tiers (T1–T3). */
+/** 28 Physical Board-Changing, Crit, Vitality & Trait-Hunt Weapons across 3 Shop Rarity Tiers (T1–T3). */
 export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   // ── Tier 1 (Common): Core Foundations & Early Board-Shapers! ─────────────
   {
@@ -457,6 +458,32 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     evoName: 'Thunder Cadence',
     evoSummary: 'Fast matches add +7 × Streak damage, +15% Ricochet, and stamp +1 permanent Slot Power.',
   },
+  {
+    id: 'keen-dagger',
+    name: 'Keen Dagger',
+    icon: 'lorc/bowie-knife',
+    accent: '#D97706',
+    rarity: 1,
+    price: 22,
+    scope: 'run',
+    produces: ['crit'],
+    summary: 'Adds +20% Crit chance (2× damage); all-one-shape Sets gain +20% Crit chance for that match.',
+    evoName: "Assassin's Edge",
+    evoSummary: 'Adds +35% Crit chance, Crits deal 2.5× damage, and all-one-shape Sets gain +25% Crit.',
+  },
+  {
+    id: 'vitality-bloom',
+    name: 'Vitality Bloom',
+    icon: 'lorc/vine-flower',
+    accent: '#16A34A',
+    rarity: 1,
+    price: 24,
+    scope: 'run',
+    produces: ['vitality', 'coins', 'shields'],
+    summary: '+1 Max Heart; every 4th match heals +1 Heart (or pays +8 Coins & +1 Shield at full Hearts).',
+    evoName: 'Sanctuary Bloom',
+    evoSummary: '+2 Max Hearts; every 3rd match heals +1 Heart (at full Hearts: +12 Coins, +1 Shield & +2 Slot Power).',
+  },
 
   // ── Tier 2 (Uncommon): Focused Engines & High-Agency Board Shapers! ──────
   {
@@ -567,6 +594,46 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     evoName: 'Hydraulic Press',
     evoSummary: 'Every 4th match crushes the whole board in a Board Wipe (+12 per card) triggering Links and Gold.',
   },
+  {
+    id: 'crossbow-sight',
+    name: 'Crossbow Sight',
+    icon: 'skoll/bullseye',
+    accent: '#D97706',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    produces: ['crit', 'marks'],
+    summary: 'Adds +25% Crit chance; matching any Marked card is a guaranteed 2× Critical Hit!',
+    evoName: 'Deadeye Sight',
+    evoSummary: 'Adds +35% Crit chance; Marked matches always Crit and stamp 1 fresh Mark onto the board.',
+  },
+  {
+    id: 'glass-lance',
+    name: 'Glass Lance',
+    icon: 'lorc/shard-sword',
+    accent: '#0284C7',
+    rarity: 2,
+    price: 36,
+    scope: 'run',
+    tradeoffLabel: '−1 Max ♥',
+    produces: ['crit', 'laser'],
+    summary: 'Adds +25% Crit chance; your first Critical Hit each match fires a free Laser (−1 Max Heart).',
+    evoName: 'Prism Lance',
+    evoSummary: 'Adds +35% Crit chance; Critical Hits fire a Cross-Laser and pay +5 bonus Coins.',
+  },
+  {
+    id: 'heart-siphon',
+    name: 'Heart Siphon',
+    icon: 'lorc/bleeding-heart',
+    accent: '#DC2626',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    produces: ['vitality', 'crit'],
+    summary: 'Adds +15% Crit chance; every 2nd Crit heals +1 Heart (or deals +28 Overheal burst at full Hearts!).',
+    evoName: 'Crimson Siphon',
+    evoSummary: 'Adds +25% Crit chance; every Crit heals +1 Heart (or deals +40 Overheal burst + free Blast at full ♥!).',
+  },
 
   // ── Tier 3 (Rare): Build-Defining Powerhouses! ───────────────────────────
   {
@@ -620,9 +687,22 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     isBoardShaper: true,
     tradeoffLabel: '4th Trait ON',
     produces: ['board', 'holo', 'coins'],
-    summary: 'Brotato Dare: forces Shading ON as a 4th trait for ×1.75 match damage, +35% Holo & +6 Coins!',
+    summary: 'High-Stakes Dare: forces Shading ON as a 4th trait for ×1.75 match damage, +35% Holo & +6 Coins!',
     evoName: 'Radiant Veil',
     evoSummary: 'With Shading ON, matches deal ×2.25 damage, pay +10 Coins, and fire a free Laser on Rainbows.',
+  },
+  {
+    id: 'sniper-lens',
+    name: 'Sniper Lens',
+    icon: 'delapouite/eye-target',
+    accent: '#B45309',
+    rarity: 3,
+    price: 56,
+    scope: 'run_grow',
+    produces: ['crit', 'slot_power'],
+    summary: 'Adds +30% Crit chance; every Critical Hit stamps +2 permanent Slot Power onto the first matched spot.',
+    evoName: 'Apex Scope',
+    evoSummary: 'Adds +45% Crit chance; every Crit stamps +3 permanent Slot Power on all 3 spots and pays +6 Coins.',
   },
 ];
 
@@ -630,9 +710,9 @@ export const LAB_WEAPON_MAP: ReadonlyMap<string, LabWeaponDef> = new Map(
   LAB_WEAPONS.map(w => [w.id, w])
 );
 
-/** 60 Brotato-Style Items & Cross-Attribute Converters across 4 Rarity Tiers with real `+/-` trade-offs! */
+  /** 89 Converter Relics & Specialists across 4 Rarity Tiers with crisp `+/-` trade-offs! */
 export const LAB_RELICS: readonly LabRelicDef[] = [
-  // ═══ TIER 1 · COMMON (14 Foundation & Starter Focus Items, 16–24¢) ═══════
+  // ═══ TIER 1 · COMMON (20 Foundation & Starter Focus Items, 16–24¢) ═══════
   {
     id: 'lucky-clover',
     name: 'Lucky Clover',
@@ -646,7 +726,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−5% Base Dmg',
     bridgeLabel: '+15 Luck',
-    summary: '+15 Luck for rarer Shop rolls, Gold card drops & Lucky Crits (−5% base match damage).',
+    summary: '+15 Luck for rarer Shop rolls, more Gold cards & Luck converters (−5% base match damage).',
   },
   {
     id: 'copper-coil',
@@ -825,8 +905,95 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     bridgeLabel: 'Piñata → Blast + Slot',
     summary: 'Cracking a Piñata or Sticky card triggers a free Blast and stamps +2 Slot Power.',
   },
+  // ── New Tier 1 Crit & Vitality Foundations (+6 Common Relics) ────────────
+  {
+    id: 'sharp-whetstone',
+    name: 'Sharp Whetstone',
+    icon: 'lorc/sword-clash',
+    accent: '#D97706',
+    rarity: 1,
+    price: 18,
+    scope: 'run',
+    from: ['crit'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−5% Coin Gain',
+    bridgeLabel: '+15% Crit',
+    summary: '+15% Crit chance (2× damage; over 100% rolls 3× Super Crits! −5% Coin gain).',
+  },
+  {
+    id: 'lucky-edge',
+    name: 'Lucky Edge',
+    icon: 'lorc/bowie-knife',
+    accent: '#15803D',
+    rarity: 1,
+    price: 20,
+    scope: 'run',
+    from: ['luck'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Fire %',
+    bridgeLabel: 'Luck → Crit %',
+    summary: '+10 Luck; every 10 Luck adds +5% Crit chance (−10% Fire chance).',
+  },
+  {
+    id: 'honey-tea',
+    name: 'Honey Tea',
+    icon: 'lorc/heart-bottle',
+    accent: '#16A34A',
+    rarity: 1,
+    price: 18,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality'],
+    isTradeoff: true,
+    tradeoffLabel: '−5% Base Dmg',
+    bridgeLabel: '+1 Max ♥ · Wave Heal',
+    summary: '+1 Max Heart and heals +1 Heart after every wave clear (−5% base match damage).',
+  },
+  {
+    id: 'heart-charm',
+    name: 'Heart Charm',
+    icon: 'zeromancer/heart-plus',
+    accent: '#DC2626',
+    rarity: 1,
+    price: 20,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Coin Gain',
+    bridgeLabel: '+2 Max Hearts',
+    summary: '+2 Max Hearts and +2 immediate Hearts for sturdy high-Vitality builds (−10% Coin gain).',
+  },
+  {
+    id: 'medic-pouch',
+    name: 'Medic Pouch',
+    icon: 'lorc/heart-inside',
+    accent: '#16A34A',
+    rarity: 1,
+    price: 20,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality', 'coins'],
+    bridgeLabel: 'Match 5 → Heal / +6¢',
+    summary: 'Every 5th match heals +1 Heart (or pays +6 Coins at full Hearts) and boosts Shop Heal by +1.',
+  },
+  {
+    id: 'clover-salve',
+    name: 'Clover Salve',
+    icon: 'lorc/vine-leaf',
+    accent: '#15803D',
+    rarity: 1,
+    price: 20,
+    scope: 'run',
+    from: ['luck'],
+    to: ['vitality', 'luck'],
+    bridgeLabel: 'Luck → Wave Heal',
+    summary: '+10 Luck; clearing a wave with 25+ Luck heals +1 Heart (or adds +1 Shield at full Hearts).',
+  },
 
-  // ═══ TIER 2 · UNCOMMON (26 Brotato +/- Lane Specialists & First Bridges, 32–42¢) ═══
+  // ═══ TIER 2 · UNCOMMON (37 +/- Lane Specialists & Converters, 32–42¢) ═══
   {
     id: 'rainbow-focus',
     name: 'Rainbow Focus',
@@ -1207,8 +1374,167 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     bridgeLabel: 'Streak → Bounce + Fire + Echo',
     summary: 'Each Speed Streak adds +8% Ricochet, +8% Fire, and +4% Echo (−10% base match damage).',
   },
+  // ── New Tier 2 Crit & Vitality Converters (+11 Uncommon Relics) ──────────
+  {
+    id: 'crit-mint',
+    name: 'Gilded Edge',
+    icon: 'lorc/crown-coin',
+    accent: '#CA8A04',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    from: ['crit'],
+    to: ['coins'],
+    bridgeLabel: 'Crit → Coins',
+    summary: '+10% Crit chance; every Critical Hit pays +6 bonus Coins!',
+  },
+  {
+    id: 'crit-shrapnel',
+    name: 'Crit Shrapnel',
+    icon: 'lorc/sparky-bomb',
+    accent: '#EA580C',
+    rarity: 2,
+    price: 36,
+    scope: 'run',
+    from: ['crit'],
+    to: ['blast'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Laser %',
+    maxStacks: 2,
+    bridgeLabel: 'Crit → Free Blast',
+    summary: '+10% Crit chance; every 2nd Critical Hit triggers a guaranteed free Blast (−10% Laser %).',
+  },
+  {
+    id: 'crit-surgeon',
+    name: 'Crit Surgeon',
+    icon: 'lorc/heart-organ',
+    accent: '#DC2626',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    from: ['crit'],
+    to: ['vitality', 'shields'],
+    bridgeLabel: 'Crit → Heal / Shield',
+    summary: '+10% Crit chance; every 3rd Crit heals +1 Heart (or grants +1 Overshield at full Hearts!).',
+  },
+  {
+    id: 'precision-pact',
+    name: 'Precision Pact',
+    icon: 'delapouite/triangle-target',
+    accent: '#D97706',
+    rarity: 2,
+    price: 36,
+    scope: 'run',
+    from: ['crit'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−15% Blast & Fire',
+    bridgeLabel: 'Pure Crit Specialist',
+    summary: '+30% Crit chance and Crits deal +25% extra damage (−15% Blast %, −15% Fire %).',
+  },
+  {
+    id: 'tempo-edge',
+    name: 'Tempo Edge',
+    icon: 'delapouite/rusty-sword',
+    accent: '#EA580C',
+    rarity: 2,
+    price: 34,
+    scope: 'wave',
+    from: ['streak'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Fire %',
+    bridgeLabel: 'Streak → Crit %',
+    summary: 'Each Speed Streak adds +8% Crit chance this wave (−10% Fire %).',
+  },
+  {
+    id: 'blood-anvil',
+    name: 'Vitality Anvil',
+    icon: 'lorc/anvil-impact',
+    accent: '#B91C1C',
+    rarity: 2,
+    price: 36,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['slot_power'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Blast %',
+    maxStacks: 2,
+    bridgeLabel: 'Max ♥ → Base Damage',
+    summary: '+1 Max Heart; every Max Heart above 4 adds +4 base damage to every match (−10% Blast %).',
+  },
+  {
+    id: 'overheal-cannon',
+    name: 'Overheal Cannon',
+    icon: 'lorc/sunrise',
+    accent: '#EA580C',
+    rarity: 2,
+    price: 36,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['blast'],
+    maxStacks: 2,
+    bridgeLabel: 'Overheal → Free Blast',
+    summary: 'Whenever you heal at full Hearts, unleash a free Blast and deal +18 bonus burst damage!',
+  },
+  {
+    id: 'iron-heart',
+    name: 'Iron Heart',
+    icon: 'lorc/fire-shield',
+    accent: '#15803D',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality', 'shields'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Echo %',
+    bridgeLabel: '+2 Max ♥ + 1 Shield',
+    summary: '+2 Max Hearts and start every wave with +1 extra Overshield (−10% Echo %).',
+  },
+  {
+    id: 'golden-apple',
+    name: 'Golden Apple',
+    icon: 'delapouite/sunflower',
+    accent: '#CA8A04',
+    rarity: 2,
+    price: 34,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['coins', 'vitality'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Fire %',
+    bridgeLabel: 'Full ♥ → +4 Coins',
+    summary: '+1 Max Heart; every match made while at full Hearts pays +4 bonus Coins (−10% Fire %).',
+  },
+  {
+    id: 'rainbow-nectar',
+    name: 'Rainbow Nectar',
+    icon: 'lorc/flower-twirl',
+    accent: '#C026D3',
+    rarity: 2,
+    price: 34,
+    scope: 'wave',
+    from: ['rainbow'],
+    to: ['vitality', 'crit'],
+    bridgeLabel: 'Rainbow → Heal + Crit',
+    summary: 'Every 2nd Rainbow match heals +1 Heart and adds +10% Crit chance for the rest of this wave!',
+  },
+  {
+    id: 'link-mender',
+    name: 'Link Mender',
+    icon: 'lorc/chained-heart',
+    accent: '#0F766E',
+    rarity: 2,
+    price: 34,
+    scope: 'wave',
+    from: ['links'],
+    to: ['vitality', 'shields'],
+    bridgeLabel: '2+ Links → Heal / Shield',
+    summary: 'Once per wave, snapping 2+ Links in one match heals +1 Heart (or grants +1 Shield at full ♥)!',
+  },
 
-  // ═══ TIER 3 · RARE (14 Build-Defining Converters & Big Risks, 52–66¢) ════
+  // ═══ TIER 3 · RARE (19 Build-Defining Converters & Big Risks, 52–66¢) ════
   {
     id: 'powder-purse',
     name: 'Powder Purse',
@@ -1497,8 +1823,85 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     bridgeLabel: '+35 Luck → Holo + Echo',
     summary: '+35 Luck; every 10 Luck adds +5% Holo and +4% Echo chance (−15% base match damage).',
   },
+  // ── New Tier 3 Rare Crit & Vitality Engines (+5 Rare Relics) ─────────────
+  {
+    id: 'crit-echo',
+    name: 'Crit Echo',
+    icon: 'lorc/burning-eye',
+    accent: '#7C3AED',
+    rarity: 3,
+    price: 58,
+    scope: 'wave',
+    from: ['crit'],
+    to: ['echo'],
+    isTradeoff: true,
+    tradeoffLabel: '−15% Blast %',
+    maxStacks: 2,
+    bridgeLabel: 'Crit → Echo %',
+    summary: '+15% Crit chance; landing a Critical Hit adds +25% Echo chance for that match (−15% Blast %).',
+  },
+  {
+    id: 'razor-links',
+    name: 'Razor Links',
+    icon: 'lorc/crossed-chains',
+    accent: '#0F766E',
+    rarity: 3,
+    price: 56,
+    scope: 'wave',
+    from: ['links'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−10% Laser %',
+    maxStacks: 2,
+    bridgeLabel: 'Links → Crit %',
+    summary: 'Each active Link on the board adds +12% Crit chance (−10% Laser %).',
+  },
+  {
+    id: 'titans-heart',
+    name: "Titan's Heart",
+    icon: 'skoll/hearts',
+    accent: '#B91C1C',
+    rarity: 3,
+    price: 60,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality', 'slot_power'],
+    isTradeoff: true,
+    tradeoffLabel: '−15% Coin Gain',
+    maxStacks: 2,
+    bridgeLabel: 'Held ♥ → Base Damage',
+    summary: '+3 Max Hearts; every Heart you currently hold adds +5 base damage to every match (−15% Coin gain).',
+  },
+  {
+    id: 'vitality-forge',
+    name: 'Vitality Forge',
+    icon: 'lorc/flower-pot',
+    accent: '#D97706',
+    rarity: 3,
+    price: 58,
+    scope: 'run_grow',
+    from: ['vitality'],
+    to: ['slot_power'],
+    maxStacks: 2,
+    bridgeLabel: 'Heal → Slot Power',
+    summary: 'Every time you heal (including Overheal at full ♥), stamp +3 permanent Slot Power on the center spot!',
+  },
+  {
+    id: 'phoenix-feather',
+    name: 'Phoenix Feather',
+    icon: 'lorc/feather',
+    accent: '#EA580C',
+    rarity: 3,
+    price: 60,
+    scope: 'wave',
+    from: ['vitality'],
+    to: ['vitality', 'blast'],
+    maxStacks: 1,
+    bridgeLabel: 'Second Wind → +2 ♥ + Blast',
+    summary: 'Once per wave, surviving a lethal mistake restores 2 Hearts and unleashes a free Blast!',
+  },
 
-  // ═══ TIER 4 · LEGENDARY (6 Run-Crowning Brotato Broken Payoffs, 88–94¢, Unique!) ═══
+  // ═══ TIER 4 · LEGENDARY (8 Run-Crowning Build Payoffs, 88–94¢, Unique!) ═══
   {
     id: 'bolt-surge',
     name: 'Volt Overdrive',
@@ -1536,12 +1939,12 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     price: 90,
     scope: 'run',
     from: ['luck'],
-    to: ['luck', 'blast', 'laser'],
+    to: ['luck', 'blast', 'laser', 'crit'],
     isTradeoff: true,
     tradeoffLabel: '−2 Max ♥',
     maxStacks: 1,
-    bridgeLabel: 'LEGENDARY · Luck → All Procs + Crit',
-    summary: '+30 Luck; every 10 Luck adds +8% Blast, +8% Laser, and +5% Lucky Crit (−2 Max Hearts)!',
+    bridgeLabel: 'LEGENDARY · Luck → Procs + Crit',
+    summary: '+30 Luck; every 10 Luck adds +8% Blast, +8% Laser, and +5% Crit chance (−2 Max Hearts)!',
   },
   {
     id: 'chroma-supernova',
@@ -1590,6 +1993,36 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     maxStacks: 1,
     bridgeLabel: 'LEGENDARY · 2× Slot Power',
     summary: 'Doubles Slot Power damage on every match and stamps +2 Slot Power on matched spots (−20% Coin gain)!',
+  },
+  {
+    id: 'executioners-crown',
+    name: "Executioner's Crown",
+    icon: 'lorc/skull-crack',
+    accent: '#B91C1C',
+    rarity: 4,
+    price: 92,
+    scope: 'run',
+    from: ['crit'],
+    to: ['crit'],
+    isTradeoff: true,
+    tradeoffLabel: '−2 Max ♥',
+    maxStacks: 1,
+    bridgeLabel: 'LEGENDARY · 2.5× / 3.5× Crits',
+    summary: '+40% Crit chance and Critical Hits deal 2.5× damage (3.5× on Super Crits! −2 Max Hearts)!',
+  },
+  {
+    id: 'immortal-bloom',
+    name: 'Immortal Bloom',
+    icon: 'lorc/flowers',
+    accent: '#16A34A',
+    rarity: 4,
+    price: 92,
+    scope: 'run',
+    from: ['vitality'],
+    to: ['vitality', 'crit', 'echo', 'coins'],
+    maxStacks: 1,
+    bridgeLabel: 'LEGENDARY · Full ♥ Overdrive',
+    summary: '+3 Max Hearts; while at full Hearts, gain +35% Crit, +25% Echo, and +25% Coin gain!',
   },
 ];
 
@@ -1678,7 +2111,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
   {
     floor: 6,
     name: 'Nebula Tri-Hydra',
-    title: 'Floor 6 · Lab Boss (4-Trait Shading Surge!)',
+    title: 'Floor 6 · Peak Boss (4-Trait Shading Surge!)',
     biome: 'boss',
     isElite: false,
     isBoss: true,
@@ -1744,7 +2177,7 @@ export const enemyForLabFloor = (floor: number): LabEnemyDef => {
   };
 };
 
-/** 10 Lean Character-Powered Starting Rollouts — start focused like Brotato, scale into Rare/Legendary combos! */
+/** 10 Lean Character-Powered Starting Rollouts — start focused, scale into Rare/Legendary combos! */
 export const LAB_PRESETS: readonly LabPresetDef[] = [
   {
     id: 'links_coins_bombs',
@@ -1852,8 +2285,8 @@ export const LAB_PRESETS: readonly LabPresetDef[] = [
   {
     id: 'fresh',
     name: 'Fresh Climb (Floor 1)',
-    badge: 'BROTATO ARC',
-    tagline: 'Start lean on Floor 1 with Link Stone + Paint Roller + Lucky Clover and draft your contraption from scratch.',
+    badge: 'CLASSIC ARC',
+    tagline: 'Start lean on Floor 1 with Link Stone + Paint Roller + Lucky Clover and draft your Summit Peak build from scratch.',
     fighter: 'Corgi',
     weapons: ['link-stone', 'paint-roller'],
     relics: ['lucky-clover'],

@@ -2748,7 +2748,7 @@ async function verifySubsystem4(): Promise<void> {
         verdict: 'REFUTED (Counterexample)',
         severity: 'P2',
         domain: 'Live CoopRoom safety laws (caged lock, victory finality, revive ALL PASS) + SET_PHASE',
-        detail: `Caged 0-heart lock, caged DEAL_DAMAGE block, Brotato victory revive (1♥), and post-victory finality ALL PASS, BUT onSetPhase (coopRoom.ts:2518) enforces no phase transition allowlist, allowing host to jump directly lobby -> victory.`,
+        detail: `Caged 0-heart lock, caged DEAL_DAMAGE block, survive-to-revive victory revive (1♥), and post-victory finality ALL PASS, BUT onSetPhase (coopRoom.ts:2518) enforces no phase transition allowlist, allowing host to jump directly lobby -> victory.`,
         counterexample: `Fresh lobby room -> host sends SET_PHASE({phase:'victory'}) => room.phase='victory' (skipped map & boss)`,
       };
     }

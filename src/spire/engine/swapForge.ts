@@ -33,7 +33,7 @@ import {
   spireHeldWeapons,
 } from './bridge';
 
-/** Invisible per-fighter synergy tag affinities (shared with Brotato weapon draft weighting & Swap Forge). */
+/** Invisible per-fighter synergy tag affinities (shared with synergy-weighted weapon drafts & Swap Forge). */
 export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly SynergyAttrId[]>> = {
   'Orange Tabby': ['destruction', 'vitality'],
   'Sly Fox': ['streaks', 'marks'],

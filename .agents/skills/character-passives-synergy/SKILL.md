@@ -1,7 +1,7 @@
 ---
 name: character-passives-synergy
 description: >-
-  Brotato +/- passive design, single-root 5–6 branch radial skill webs, 30-node
+  Asymmetric +/- trade-off passive design, single-root 5–6 branch radial skill webs, 30-node
   Synergy Graph honesty, canonical combat keywords, bot piloting, and Sakurai
   Ep. #245 fighter balancing playbook for TrioEvo. Use whenever designing a new
   fighter's core passive or drawback, authoring or auditing a fighter's skill
@@ -24,11 +24,11 @@ Companion playbooks: [add-character](../add-character/SKILL.md) (full E2E checkl
 
 ---
 
-## 1. Brotato + Sakurai Character Design Principles
+## 1. Asymmetric `+/-` Trade-Off + Sakurai Character Design Principles
 
 Every playable fighter must satisfy **5 design laws**:
 
-1. **Asymmetric Brotato `+/-` Rule-Warp (Never a Stat-Stick):**
+1. **Asymmetric `+/-` Trade-Off Rule-Warp (Never a Stat-Stick):**
    - A fighter's core passive MUST pair a **high-excitement positive (`+`)** with a **meaningful, identity-defining drawback (`−`)** that changes *what a skilled Set looks like*—not flat "+15% damage".
    - Great drawbacks create decisions AND turn into build hooks (e.g., unanchored Set tax, back-to-back `diffCount` repeat tax, 2+-trait felony penalty, 10s Storm survival dare, mandatory 3.0s 2nd-Set follow-up, two-sided rush/drag beat tax).
 2. **Reward Skillful Set Play:**
@@ -139,7 +139,7 @@ Update `chooseSet()`, `submit()`, and `simulateRun()` in `src/adventure/engine/b
 |---|---|---|
 | `src/adventure/balance/redTeam.ts` | `FIGHTER_SIGNATURE_SYNERGIES` | 3 signature `SynergyAttrId` tags driving automated synergy belt search. |
 | `src/spire/data/encounters.ts` | `STARTER_KITS` | 2 starter Armory weapons, `maxHearts`, `startingCoins`, `startingHints`, and `tagline` for Starfall Summit runs. |
-| `src/spire/engine/runState.ts` | `FIGHTER_WANTED_TAGS` | 2–3 `SynergyAttrId` affinity tags powering Brotato's invisible 5% `wanted_tags` draft weighting. |
+| `src/spire/engine/runState.ts` | `FIGHTER_WANTED_TAGS` | 2–3 `SynergyAttrId` affinity tags powering the invisible 5% `wanted_tags` draft weighting. |
 
 ### 4.4 Balancing Loop & Balance Era Recording
 
@@ -182,7 +182,7 @@ npm run verify:guardrails && npm run test:fast
 
 | Mistake | Fix |
 |---|---|
-| Giving a fighter `+15% damage` or `"all Sets +X"` with no real drawback | Redesign around a bold Brotato `+/-` rule-warp that forces a distinct way of scanning, timing, or sequencing Sets. |
+| Giving a fighter `+15% damage` or `"all Sets +X"` with no real drawback | Redesign around a bold `+/-` trade-off rule-warp that forces a distinct way of scanning, timing, or sequencing Sets. |
 | Making all 6 skill-tree branches scale the same single synergy node | Spread the 5–6 radial branches across 5–6 *distinct* `SYNERGY_ATTR_IDS` nodes with cross-branch `x-*` ring bridges. |
 | Putting `{ do: 'laser' }` inside a fighter skill node | Fails `__tests__/adventureRules.test.ts` (`[GP-13]`). Lasers belong strictly to Armory weapons. |
 | Writing `"(was 2s)"` or `> 90` char copy in `skillTrees.ts` | Keep node copy `<= 90` chars and order-independent (`"+0.5s longer"`, `"+4 more"`). |

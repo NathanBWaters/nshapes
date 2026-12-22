@@ -800,7 +800,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     }
   });
 
-  test('Live Real-DO Combat Sync: Cross-Parry Counter Shatter, Shared Synergy, Wild Card Gift, and Brotato KO + Cheer + 1 ♥ Survive-to-Revive', async ({
+  test('Live Real-DO Combat Sync: Cross-Parry Counter Shatter, Shared Synergy, Wild Card Gift, and Survive-to-Revive KO + Cheer + 1 ♥ Revive', async ({
     browser,
   }) => {
     test.setTimeout(90_000);
@@ -878,7 +878,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       hostWs.send({ type: 'SEND_GIFT', kind: 'wild_card' });
       await expect(guestPage.getByText(/WILD CARD/i).first()).toBeVisible({ timeout: 10_000 });
 
-      // 4. Pure Brotato KO + Cheer + 1 ♥ Survive-to-Revive end-to-end through the real Durable Object!
+      // 4. Survive-to-revive KO + Cheer + 1 ♥ victory revive end-to-end through the real Durable Object!
       // Guest intentionally makes invalid 3-card picks on the real board to lose hearts → Golden Cage!
       const slotCombos: [string, string, string][] = [
         ['card-slot-0-0', 'card-slot-0-1', 'card-slot-0-2'],
@@ -904,7 +904,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await guestPage.getByTestId('coop-cage-cheer-btn').click();
       await cheerPromise;
 
-      // Host lands 3 non-lethal Sets → Guest stays KO'd (no mid-fight rescue, Pure Brotato!)
+      // Host lands 3 non-lethal Sets → Guest stays KO'd (no mid-fight rescue, survive-to-revive!)
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 1 });
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 2 });
       hostWs.send({ type: 'DEAL_DAMAGE', amount: 15, combo: 3 });

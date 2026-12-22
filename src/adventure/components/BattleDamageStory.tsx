@@ -1,5 +1,5 @@
 /**
- * Shared Brotato-style Cumulative Damage Breakdown & 3-Second Animated Battle Story.
+ * Arena-roguelike Cumulative Damage Breakdown & 3-Second Animated Battle Story.
  * Used across Adventure (`LevelResults`) and Starfall Summit (`SpireRewardScreen`, `SpireEndScreen`).
  * GPU-only curtain/playhead/bars, zero infinite loops, full Reduced Motion support.
  */
@@ -91,7 +91,7 @@ const PeakBurst: React.FC<{ x: number; y: number; color: string; delayMs: number
   );
 };
 
-const BrotatoBar: React.FC<{ ratio: number; color: string; barProgress: SharedValue<number>; reduced: boolean }> = ({ ratio, color, barProgress, reduced }) => {
+const DamageSourceBar: React.FC<{ ratio: number; color: string; barProgress: SharedValue<number>; reduced: boolean }> = ({ ratio, color, barProgress, reduced }) => {
   const targetRatio = Math.max(0.06, Math.min(1, ratio));
   const fillStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: Math.max(0.001, (reduced ? 1 : barProgress.value) * targetRatio) }],
@@ -111,6 +111,7 @@ interface Props {
   unlockedEvolutionIds?: readonly string[];
   allEvolutionsUnlocked?: boolean;
   evolutionUnlockContext?: EvolutionUnlockContext;
+  resolveSourceCopy?: (src: DamageSourceSummary) => { title?: string; subtitle?: string; description?: string } | null;
   startDelayMs?: number;
   active?: boolean;
   reduced?: boolean;
@@ -126,7 +127,7 @@ interface Props {
 
 const BattleDamageStory: React.FC<Props> = ({
   story, title, weaponBuilds, equippedEvolutions, unlockedEvolutionIds, allEvolutionsUnlocked = false,
-  evolutionUnlockContext, startDelayMs = 260, active = true, reduced: reducedProp, muted = false,
+  evolutionUnlockContext, resolveSourceCopy, startDelayMs = 260, active = true, reduced: reducedProp, muted = false,
   defaultExpanded = false, reelMode = false, onCrescendoComplete, onInteract, headerRight, slotBonus,
   testID = 'battle-damage-story',
 }) => {
@@ -294,8 +295,9 @@ const BattleDamageStory: React.FC<Props> = ({
   const topSourceDmg = Math.max(1, story.sources[0]?.totalDamage ?? 1);
   const hiddenCount = reelMode ? 0 : Math.max(0, story.sources.length - visibleSources.length);
   const selectedSource: DamageSourceSummary | null = selectedId ? story.sources.find(s => s.id === selectedId) ?? null : null;
-  const selectedWeapon = selectedSource?.kind === 'weapon' && selectedSource.weaponId ? getArmoryWeapon(selectedSource.weaponId, weaponBuilds) : undefined;
-  const selectedBuild: WeaponBuild | undefined = selectedSource?.kind === 'weapon' && selectedSource.weaponId && weaponBuilds ? weaponBuilds[selectedSource.weaponId] : undefined;
+  const customCopy = selectedSource && resolveSourceCopy ? resolveSourceCopy(selectedSource) : null;
+  const selectedWeapon = !customCopy && selectedSource?.kind === 'weapon' && selectedSource.weaponId ? getArmoryWeapon(selectedSource.weaponId, weaponBuilds) : undefined;
+  const selectedBuild: WeaponBuild | undefined = selectedWeapon && weaponBuilds ? weaponBuilds[selectedWeapon.id] : undefined;
   const slotPowerSource = story.sources.find(isSlotPowerSource) ?? null;
   const slotBonusTotal = (slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
   const empoweredSlotCount = (slotBonus ?? []).filter(v => v > 0).length;
@@ -440,7 +442,15 @@ const BattleDamageStory: React.FC<Props> = ({
                     accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
                   >
                     <View style={[st.iconBadge, { borderColor: isSlotPower ? PAPER.goldDark : src.color }]}>
-                      {weaponObj ? <WeaponArtIcon weaponId={weaponObj.id} fallbackIcon={weaponObj.icon} size={24} /> : isSlotPower ? <Icon name="lorc/anvil-impact" size={16} color={PAPER.goldEdge} /> : <Icon name={src.icon} size={16} color={src.color} />}
+                      {src.weaponId ? (
+                        <WeaponArtIcon weaponId={src.weaponId} fallbackIcon={src.icon} size={24} />
+                      ) : weaponObj ? (
+                        <WeaponArtIcon weaponId={weaponObj.id} fallbackIcon={weaponObj.icon} size={24} />
+                      ) : isSlotPower ? (
+                        <Icon name="lorc/anvil-impact" size={16} color={PAPER.goldEdge} />
+                      ) : (
+                        <Icon name={src.icon} size={16} color={src.color} />
+                      )}
                     </View>
                     <View style={st.rowCenter}>
                       <View style={st.rowLabelLine}>
@@ -459,7 +469,7 @@ const BattleDamageStory: React.FC<Props> = ({
                           </View>
                         )}
                       </View>
-                      <BrotatoBar ratio={src.totalDamage / topSourceDmg} color={src.color} barProgress={sweep} reduced={reduced} />
+                      <DamageSourceBar ratio={src.totalDamage / topSourceDmg} color={src.color} barProgress={sweep} reduced={reduced} />
                     </View>
                     <View style={st.rowMetrics}>
                       <Text style={st.rowDmg}>{Math.round(src.totalDamage).toLocaleString()}</Text>
@@ -489,10 +499,12 @@ const BattleDamageStory: React.FC<Props> = ({
                           <DamageSourceExplainer
                             key={selectedSource.id}
                             sourceId={selectedSource.id}
-                            name={formatSourceName(selectedSource.name)}
+                            name={customCopy?.title ?? formatSourceName(selectedSource.name)}
                             kind={selectedSource.kind}
                             icon={selectedSource.icon}
                             accentColor={selectedSource.color}
+                            subtitle={customCopy?.subtitle}
+                            description={customCopy?.description}
                             scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
                             badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`}
                             result={{ text: hitText, share: selectedSource.share }}

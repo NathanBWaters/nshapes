@@ -1,0 +1,230 @@
+/**
+ * Summit Peak — Engine-Driven UI Integration & Adventure Consolidation Tests.
+ *
+ * Verifies:
+ *  1. Main Menu promotes Summit Peak (`menu-lab`) as flagship roguelike & hides legacy Starfall Summit.
+ *  2. Setup screen displays SUMMIT PEAK, 15 fighters (1:1 roster), and Solo / 2–8P Co-Op switcher.
+ *  3. Battle screen renders shared Adventure Mode stage (`StageBackdrop`, `HpBar`, `GameBoard`) & Gear Rail.
+ *  4. Breakdown Menu embeds TrioEvo's shared `<BattleDamageStory>` Weapon Damage Graph + match receipts.
+ *  5. Shop View renders NB3 `<WeaponArtIcon>`, dynamic `medic-pouch` Heal, & Co-Op ready-up + Coin Gift.
+ *  6. Zero legacy `"Contraption"` or third-party trademark strings appear anywhere in rendered UI.
+ */
+import React from 'react';
+import { fireEvent, render } from '@testing-library/react-native';
+import MainMenu from '@/components/MainMenu';
+import { LabMode } from '@/lab/LabMode';
+import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
+import { LabShopView } from '@/lab/LabShopView';
+import { getLabFighterPassive, LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
+import {
+  advanceAfterLabFloorWin,
+  createLabRunForFighter,
+  resolveLabMatch,
+  startLabFloor,
+} from '@/lab/engine';
+import { allSets } from '@/adventure/engine/sets';
+import { resolveLabCoopVfxSource, serializeLabBuildForCoop } from '@/lab/useCoopLab';
+import { wrapSafeArea as wrap } from './testUtils/mockPresets';
+import { collectText, noop } from './testUtils/coopSpireTestHarness';
+
+jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
+jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
+jest.mock('@/utils/haptics', () => ({
+  triggerHaptic: jest.fn(() => Promise.resolve()),
+  triggerHealHaptic: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
+
+const BANNED_TRADEMARK = new RegExp(['bro', 'tato'].join(''), 'i');
+
+const playEngineMatches = (fighter: Parameters<typeof createLabRunForFighter>[0], count = 3) => {
+  const initRun = createLabRunForFighter(fighter, 4242);
+  let { run, fight } = startLabFloor(initRun);
+  for (let i = 0; i < count && fight.status === 'playing'; i++) {
+    const sets = allSets(fight.board, fight.activeAttributes);
+    expect(sets.length).toBeGreaterThan(0);
+    const res = resolveLabMatch(run, fight, sets[0]);
+    run = res.run;
+    fight = res.fight;
+  }
+  return { run, fight };
+};
+
+describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', () => {
+  it('promotes Summit Peak on Main Menu and hides legacy Starfall Summit', () => {
+    const onSelectLab = jest.fn();
+    const screen = render(
+      wrap(
+        <MainMenu
+          onSelectAdventure={noop}
+          onSelectLab={onSelectLab}
+          onSelectOptions={noop}
+        />
+      )
+    );
+
+    const text = collectText(screen.toJSON());
+    expect(text).toContain('Summit Peak');
+    expect(text).toContain('ROGUELIKE');
+    expect(text).not.toContain('CONTRAPTION LAB');
+    expect(text).not.toMatch(BANNED_TRADEMARK);
+    expect(screen.queryByTestId('menu-spire')).toBeNull();
+    expect(screen.getByTestId('menu-lab')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('menu-lab'));
+    expect(onSelectLab).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Summit Peak Setup with all 15 heroes and Solo / 2–8P Co-Op mode switcher', () => {
+    const screen = render(wrap(<LabMode onExit={noop} />));
+    const setupText = collectText(screen.toJSON());
+
+    expect(screen.getByTestId('lab-setup-screen')).toBeTruthy();
+    expect(setupText).toContain('SUMMIT PEAK');
+    expect(setupText).not.toContain('CONTRAPTION');
+    expect(setupText).not.toMatch(BANNED_TRADEMARK);
+
+    // Every canonical fighter appears in the 1:1 roster grid
+    for (const fp of LAB_FIGHTER_PASSIVES) {
+      expect(screen.getByTestId(`lab-fighter-${fp.id}`)).toBeTruthy();
+    }
+
+    // Selecting March Hare updates the 1:1 loadout preview (Crit starter weapon)
+    fireEvent.press(screen.getByTestId(`lab-fighter-${getLabFighterPassive('March Hare').id}`));
+    expect(screen.getByTestId('lab-hero-loadout')).toBeTruthy();
+
+    // Switching to 2–8P Co-Op renders the shared SpireCoopLobby tailored for Summit Peak
+    fireEvent.press(screen.getByTestId('lab-mode-coop'));
+    const coopText = collectText(screen.toJSON());
+    expect(coopText).toContain('Summit Peak Party');
+    expect(coopText).not.toContain('Ascension');
+    expect(coopText).not.toMatch(BANNED_TRADEMARK);
+
+    // Switching back to Solo restores the Start Climb CTA
+    fireEvent.press(screen.getByTestId('lab-mode-solo'));
+    expect(screen.getByTestId('lab-start-run')).toBeTruthy();
+  });
+
+  it('launches a Solo Floor 1 fight using Adventure StageBackdrop, shared HpBar, and Gear Rail', () => {
+    const screen = render(wrap(<LabMode onExit={noop} />));
+    fireEvent.press(screen.getByTestId(`lab-fighter-${getLabFighterPassive('Axolotl').id}`));
+    fireEvent.press(screen.getByTestId('lab-start-run'));
+
+    expect(screen.getByTestId('lab-fight-screen')).toBeTruthy();
+    expect(screen.getByTestId('lab-enemy-hp')).toBeTruthy();
+    expect(screen.getByTestId('lab-gear-rail')).toBeTruthy();
+    expect(screen.getByTestId('lab-open-build')).toBeTruthy();
+
+    const fightText = collectText(screen.toJSON());
+    expect(fightText).not.toContain('CONTRAPTION');
+    expect(fightText).not.toMatch(BANNED_TRADEMARK);
+  });
+
+  it('embeds shared <BattleDamageStory> Weapon Damage Graph in Breakdown tab from real engine matches', () => {
+    const { run, fight } = playEngineMatches('March Hare', 3);
+    expect(fight.matchHistory.length).toBeGreaterThanOrEqual(1);
+    const totalDealt = fight.matchHistory.reduce((s, m) => s + m.totalDamage, 0);
+    expect(totalDealt).toBeGreaterThan(0);
+
+    const screen = render(
+      wrap(
+        <LabBuildDrawer
+          visible
+          run={run}
+          fight={fight}
+          initialTab="breakdown"
+          onClose={noop}
+        />
+      )
+    );
+
+    expect(screen.getByTestId('lab-build-drawer')).toBeTruthy();
+    expect(screen.getByTestId('lab-breakdown-tab-content')).toBeTruthy();
+    expect(screen.getByTestId('lab-damage-story')).toBeTruthy();
+    expect(screen.getByTestId('lab-match-receipt')).toBeTruthy();
+
+    const drawerText = collectText(screen.toJSON());
+    expect(drawerText).toContain('WEAPON DAMAGE GRAPH');
+    expect(drawerText).not.toMatch(BANNED_TRADEMARK);
+
+    // Switch to BUILD tab and verify weapons & active stats render cleanly
+    fireEvent.press(screen.getByTestId('lab-drawer-tab-build'));
+    expect(screen.getByTestId('lab-build-tab-content')).toBeTruthy();
+    expect(screen.getByTestId('lab-build-weapons')).toBeTruthy();
+    expect(screen.getByTestId('lab-build-stats')).toBeTruthy();
+  });
+
+  it('renders Summit Peak Shop with dynamic Medic Pouch heal and Co-Op ready-up + Coin Gift', () => {
+    let run = createLabRunForFighter('Axolotl', 9001);
+    run = { ...run, coins: 120, hearts: 2, relics: [...run.relics, 'medic-pouch'] };
+    const started = startLabFloor(run);
+    run = started.run;
+    const wonFight = { ...started.fight, status: 'won' as const, foeHp: 0 };
+    const shopRun = advanceAfterLabFloorWin(run, wonFight);
+    expect(shopRun.shop).not.toBeNull();
+
+    const onCoopGift = jest.fn();
+    const onNextFloor = jest.fn();
+
+    const screen = render(
+      wrap(
+        <LabShopView
+          run={shopRun}
+          funRating={null}
+          funTags={[]}
+          onRateFight={noop}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onForgeSlot={noop}
+          onForgeLink={noop}
+          onHeal={noop}
+          onEvolveWeapon={noop}
+          onNextFloor={onNextFloor}
+          onOpenBuild={noop}
+          onOpenBreakdown={noop}
+          onExit={noop}
+          isCoop
+          coopNextFloorLabel="READY FOR FLOOR 2 (1/2)"
+          coopNextFloorActive={false}
+          onSendShopGift={onCoopGift}
+          shopGiftSent={false}
+        />
+      )
+    );
+
+    const shopText = collectText(screen.toJSON());
+    expect(screen.getByTestId('lab-shop-view')).toBeTruthy();
+    expect(screen.getByTestId('lab-shop-rarity-odds')).toBeTruthy();
+    // Medic Pouch boosts Shop Heal to +3 ♥
+    expect(shopText).toContain('+3 ♥');
+    // Co-Op Shop Gift button works
+    const giftBtn = screen.getByTestId('lab-shop-gift-ally');
+    fireEvent.press(giftBtn);
+    expect(onCoopGift).toHaveBeenCalledTimes(1);
+    // Co-Op ready button displays ready count
+    expect(shopText).toContain('READY FOR FLOOR 2 (1/2)');
+    expect(shopText).not.toMatch(BANNED_TRADEMARK);
+
+    fireEvent.press(screen.getByTestId('lab-shop-next-floor'));
+    expect(onNextFloor).toHaveBeenCalledTimes(1);
+  });
+
+  it('maps Summit Peak Co-Op VFX tokens and serializes run builds cleanly', () => {
+    expect(resolveLabCoopVfxSource('weapon:keen-dagger')).toBe('weapon:glass-sword');
+    expect(resolveLabCoopVfxSource('weapon:crossbow-sight')).toBe('weapon:bounty-poster');
+    expect(resolveLabCoopVfxSource('weapon:vitality-bloom')).toBe('weapon:mending-charm');
+    expect(resolveLabCoopVfxSource(undefined, true)).toBe('event:rainbow');
+
+    const run = createLabRunForFighter('March Hare', 1337);
+    const wire = serializeLabBuildForCoop(run);
+    expect(wire.fighter).toBe('March Hare');
+    expect(wire.hearts).toBe(run.hearts);
+    expect(wire.maxHearts).toBe(run.maxHearts);
+    expect(wire.weapons).toEqual(run.weapons);
+  });
+});

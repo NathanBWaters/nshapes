@@ -109,7 +109,7 @@ describe('Round 1 UI, FX, copy, and layout polish regressions', () => {
       expect(ign!.followUps![0].label).not.toBe('2');
     });
 
-    it('previews newer Brotato passives in computePrimedEquation', () => {
+    it('previews newer +/- trade-off passives in computePrimedEquation', () => {
       const lvl = testLevel({
         id: '2-1',
         name: 'Arena',

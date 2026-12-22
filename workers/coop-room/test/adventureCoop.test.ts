@@ -13,9 +13,10 @@ const strict = { strictParse: true };
 
 describe('Adventure Mode 2–8P Co-Op Protocol & Room Creation', () => {
   it('validates new Adventure protocol constants, client messages, and server messages', () => {
-    expect(COOP_ROOM_MODES).toEqual(['summit', 'adventure']);
+    expect(COOP_ROOM_MODES).toEqual(['summit', 'adventure', 'lab']);
     expect(isCoopRoomMode('adventure')).toBe(true);
     expect(isCoopRoomMode('summit')).toBe(true);
+    expect(isCoopRoomMode('lab')).toBe(true);
     expect(isCoopRoomMode('invalid')).toBe(false);
     expect(COOP_MAX_SINGLE_HIT_DAMAGE).toBe(1_000_000_000_000);
     for (const msg of [

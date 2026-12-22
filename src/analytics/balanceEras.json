@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E89",
-  "currentAppVersion": "0.1.429",
+  "currentAppVersion": "0.1.456",
   "eras": [
     {
       "id": "E0",
@@ -342,7 +342,7 @@
       "minVersion": "0.1.194",
       "date": "2026-11-28",
       "commit": "124dc8c",
-      "summary": "Replace Starfall Summit Focused Draft Packs with invisible Brotato-style subtle synergy & fighter-tag weighting",
+      "summary": "Replace Starfall Summit Focused Draft Packs with invisible synergy-weighted & fighter-tag draft weighting",
       "scope": "mode",
       "invalidated": {
         "modes": [
@@ -641,7 +641,7 @@
       "minVersion": "0.1.230",
       "date": "2026-12-03",
       "commit": "a5e2ef67",
-      "summary": "Add 8 Brotato fighters (Cairn Turtle, Cinder Drake, Prism Frog, Bandit Raccoon, Mimic Octopus, Storm Jellyfish, Snap Viper, March Hare) with 1-root 6-branch synergy webs, Mashimaro 16-bone rigs & Worlds 3-5 Map Keys",
+      "summary": "Add 8 +/- trade-off fighters (Cairn Turtle, Cinder Drake, Prism Frog, Bandit Raccoon, Mimic Octopus, Storm Jellyfish, Snap Viper, March Hare) with 1-root 6-branch synergy webs, Mashimaro 16-bone rigs & Worlds 3-5 Map Keys",
       "scope": "global",
       "invalidated": {
         "global": true,
@@ -1833,7 +1833,7 @@
       "src/adventure/engine/growth.ts": "b156b449dea3c639",
       "src/adventure/engine/hazards.ts": "c757371ac1b083e0",
       "src/adventure/engine/parry.ts": "904b6327246bb2d8",
-      "src/adventure/engine/passives.ts": "ec976d483cca2f07",
+      "src/adventure/engine/passives.ts": "e9508e2274162450",
       "src/adventure/engine/sets.ts": "e90b014ec90ed02e",
       "src/adventure/engine/sources.ts": "ad3c6e11aca02bf5",
       "src/adventure/engine/dealer.ts": "4a1664524d050b0a",
@@ -1858,7 +1858,7 @@
       "src/spire/data/encounters.ts": "aa6b5c63d758da57",
       "src/spire/data/events.ts": "efc1003bfcf851bf",
       "src/spire/engine/bridge.ts": "14fa59ad6e968906",
-      "src/spire/engine/runState.ts": "ba99e2e0a812c109",
+      "src/spire/engine/runState.ts": "8f3c1a2437fe0977",
       "src/spire/engine/mapGen.ts": "ab680ed286200716"
     },
     "items": {

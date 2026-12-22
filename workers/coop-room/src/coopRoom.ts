@@ -49,11 +49,12 @@ type PlayerRow = SqlRow & {
 const BARRIER_PHASES: ReadonlySet<CoopPhase> = new Set(['preview', 'reward', 'shop', 'campfire', 'event', 'treasure', 'act_clear']);
 const ALLOWED_BARRIER_NEXT_PHASES: Readonly<Record<CoopPhase, readonly CoopPhase[]>> = {
   lobby: [], map: [], preview: ['fight'], fight: [], reward: ['map', 'victory'],
-  shop: ['map'], campfire: ['map'], event: ['map'], treasure: ['map'],
+  shop: ['map', 'fight'], campfire: ['map'], event: ['map'], treasure: ['map'],
   act_clear: ['map', 'victory'], victory: [], defeat: [],
 };
 const ALLOWED_MAP_NODE_NEXT_PHASES: ReadonlySet<CoopPhase> = new Set(['preview', 'fight', 'shop', 'campfire', 'event', 'treasure']);
 const ALLOWED_ADVENTURE_START_PHASES: ReadonlySet<string> = new Set(['preview', 'map', 'reward', 'defeat', 'victory', 'fight']);
+const ALLOWED_LAB_START_PHASES: ReadonlySet<string> = new Set(['fight', 'shop', 'lobby', 'victory', 'defeat']);
 const ALLOWED_SET_PHASE_TRANSITIONS: Readonly<Record<CoopPhase, ReadonlySet<CoopPhase>>> = {
   lobby: new Set(['lobby', 'map']),
   map: new Set(['map', 'preview', 'shop', 'campfire', 'event', 'treasure', 'lobby', 'defeat']),
@@ -65,13 +66,21 @@ const ALLOWED_SET_PHASE_TRANSITIONS: Readonly<Record<CoopPhase, ReadonlySet<Coop
   event: new Set(['event', 'map', 'preview', 'lobby', 'defeat']),
   treasure: new Set(['treasure', 'map', 'preview', 'lobby', 'defeat']),
   act_clear: new Set(['act_clear', 'map', 'victory', 'lobby']),
-  victory: new Set(['victory', 'map', 'preview', 'lobby']),
+  victory: new Set(['victory', 'map', 'preview', 'shop', 'lobby']),
   defeat: new Set(['defeat', 'map', 'preview', 'lobby']),
 };
 const DEFAULT_GUEST_FIGHTERS: readonly CoopFighterName[] = COOP_FIGHTER_NAMES;
 
 const isSummitBossNodeId = (nodeId: string | null): boolean =>
   Boolean(nodeId && (/^a\d+-r8-c\d+$/i.test(nodeId) || /(?:^|-)boss(?:$|-)/i.test(nodeId)));
+
+const parseLabFloorFromNodeId = (nodeId: string | null | undefined): number | null => {
+  if (!nodeId) return null;
+  const match = /^lab-f(\d+)/i.exec(nodeId);
+  if (!match) return null;
+  const parsed = Number.parseInt(match[1], 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.min(999, parsed) : null;
+};
 
 function generateSeed(): number {
   const bytes = new Uint32Array(1);
@@ -217,16 +226,17 @@ export class CoopRoom extends DurableObject<Env> {
     const existingPlayer = existingById ?? existingByToken;
     const playerId = existingPlayer ? existingPlayer.player_id : requestedPlayerId;
 
-    if (!existingPlayer && roomMode === 'summit' && roomRow.phase !== 'lobby') {
+    if (!existingPlayer && (roomMode === 'summit' || roomMode === 'lab') && roomRow.phase !== 'lobby') {
+      const modeLabel = roomMode === 'lab' ? 'Summit Peak' : 'Starfall Summit';
       return this.rejectSocket(
         client, server, 'INVALID_PHASE',
-        'This Starfall Summit Co-Op climb is already in progress. Rejoin from your original climber session.',
+        `This ${modeLabel} Co-Op climb is already in progress. Rejoin from your original climber session.`,
         4003, 'CLIMB_IN_PROGRESS',
       );
     }
 
     let activePlayers = players;
-    if (!existingPlayer && roomMode === 'summit' && roomRow.phase === 'lobby' && players.length >= COOP_MAX_PLAYERS) {
+    if (!existingPlayer && (roomMode === 'summit' || roomMode === 'lab') && roomRow.phase === 'lobby' && players.length >= COOP_MAX_PLAYERS) {
       const expired = players.find(p => p.connected === 0 && now - p.last_seen_at > COOP_RECONNECT_GRACE_MS);
       if (expired) {
         this.sql.exec(`DELETE FROM players WHERE player_id = ?`, expired.player_id);
@@ -239,7 +249,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
 
     if (!existingPlayer && activePlayers.length >= COOP_MAX_PLAYERS) {
-      const label = roomMode === 'adventure' ? 'Adventure' : 'Starfall Summit';
+      const label = roomMode === 'adventure' ? 'Adventure' : roomMode === 'lab' ? 'Summit Peak' : 'Starfall Summit';
       return this.rejectSocket(client, server, 'ROOM_FULL', `This ${label} Co-Op room is already full (max ${COOP_MAX_PLAYERS} players).`, 4001, 'ROOM_FULL');
     }
 
@@ -467,20 +477,24 @@ export class CoopRoom extends DurableObject<Env> {
    * nobody gets soft-locked on a disabled "Waiting for..." button.
    */
   private advanceSummitBarrierIfReady(room: RoomStateRow, now: number): void {
-    if (this.getRoomMode(room) !== 'summit') return;
+    const roomMode = this.getRoomMode(room);
+    if (roomMode !== 'summit' && roomMode !== 'lab') return;
     const currentPhase = room.phase as CoopPhase;
     if (!BARRIER_PHASES.has(currentPhase)) return;
     const remaining = this.getPlayerRows();
     if (remaining.length === 0 || !remaining.every(p => p.phase_ready === 1)) return;
-    let toPhase: CoopPhase = defaultNextPhaseAfterBarrier(currentPhase);
+    let toPhase: CoopPhase = roomMode === 'lab' && currentPhase === 'shop' ? 'fight' : defaultNextPhaseAfterBarrier(currentPhase);
     let nextAct = room.act;
-    if (currentPhase === 'reward' && toPhase === 'map' && isSummitBossNodeId(room.current_node_id)) {
+    if (roomMode === 'summit' && currentPhase === 'reward' && toPhase === 'map' && isSummitBossNodeId(room.current_node_id)) {
       if (room.act === 1) toPhase = 'victory';
       else nextAct = room.act + 1;
     }
+    const nextNodeId = roomMode === 'lab' && toPhase === 'fight'
+      ? `lab-f${room.floor}`
+      : nextAct > room.act ? null : room.current_node_id;
     this.sql.exec(
       `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
-      toPhase, nextAct, room.floor, nextAct > room.act ? null : room.current_node_id,
+      toPhase, nextAct, room.floor, nextNodeId,
       toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null, now,
     );
     this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, spectating_fight = 0`);
@@ -556,7 +570,7 @@ export class CoopRoom extends DurableObject<Env> {
 
   private onUpdateLobby(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'UPDATE_LOBBY'>, now: number): void {
     const mode = this.getRoomMode(room);
-    if (mode === 'summit' && room.phase !== 'lobby') {
+    if ((mode === 'summit' || mode === 'lab') && room.phase !== 'lobby') {
       return this.sendError(ws, 'INVALID_PHASE', 'Party settings can only be changed before the climb begins.');
     }
     if (mode === 'adventure' && room.phase === 'fight' && sender.spectating_fight === 0) {
@@ -594,15 +608,21 @@ export class CoopRoom extends DurableObject<Env> {
     if (players.length === 0 || otherPlayers.some(p => p.ready !== 1)) {
       return this.sendError(ws, 'NOT_READY', 'Waiting for all teammates to ready up before starting.');
     }
+    const isLab = this.getRoomMode(room) === 'lab';
+    const targetPhase: CoopPhase = isLab ? 'fight' : 'map';
+    const initialNodeId: string | null = isLab ? 'lab-f1' : null;
     this.sql.exec(
-      `UPDATE room_state SET phase = 'map', seed = ?, ascension = ?, theme_packs = ?, act = 1, floor = 1,
-         current_node_id = NULL, fight_json = NULL, node_challenges_json = '{}', stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
+      `UPDATE room_state SET phase = ?, seed = ?, ascension = ?, theme_packs = ?, act = 1, floor = 1,
+         current_node_id = ?, fight_json = NULL, node_challenges_json = '{}', stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
+      targetPhase,
       typeof msg.seed === 'number' ? msg.seed : room.seed,
       typeof msg.ascension === 'number' ? msg.ascension : room.ascension,
-      Array.isArray(msg.themePacks) ? JSON.stringify(msg.themePacks) : room.theme_packs, now,
+      Array.isArray(msg.themePacks) ? JSON.stringify(msg.themePacks) : room.theme_packs,
+      initialNodeId,
+      now,
     );
     this.sql.exec(`UPDATE players SET voted_node_id = NULL, phase_ready = 0, spectating_fight = 0, caged = 0, rescue_progress = 0, combo = 0, hearts = max_hearts, build_json = NULL`);
-    this.finishPhaseAdvance('lobby', 'map', now);
+    this.finishPhaseAdvance('lobby', targetPhase, now);
   }
 
   private onVoteNode(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'VOTE_NODE'>, now: number): void {
@@ -636,8 +656,9 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onPhaseReady(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'PHASE_READY'>, now: number): void {
+    const roomMode = this.getRoomMode(room);
     let currentPhase = room.phase as CoopPhase;
-    // Self-heal fight->reward race if fight already ended in victory / final wave 0 HP
+    // Self-heal fight->reward (or fight->shop/victory in lab) race if fight already ended in victory / final wave 0 HP
     if (currentPhase === 'fight') {
       const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
       if (fight && (fight.outcome === 'victory' || (fight.bossHp <= 0 && fight.waveIndex + 1 >= fight.totalWaves))) {
@@ -645,18 +666,34 @@ export class CoopRoom extends DurableObject<Env> {
         fight.outcome = 'victory';
         fight.endedAt = fight.endedAt ?? now;
         const fightJson = JSON.stringify(fight);
-        this.sql.exec(`UPDATE room_state SET phase = 'reward', fight_json = ?, updated_at = ? WHERE id = 1`, fightJson, now);
-        room = { ...room, phase: 'reward', fight_json: fightJson };
-        this.revivePlayers(true);
-        this.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0`);
-        currentPhase = 'reward';
+        if (roomMode === 'lab') {
+          const isPeakBoss = room.floor === 6;
+          const healedPhase: CoopPhase = isPeakBoss ? 'victory' : 'shop';
+          const healedFloor = isPeakBoss ? room.floor : room.floor + 1;
+          this.sql.exec(
+            `UPDATE room_state SET phase = ?, floor = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
+            healedPhase, healedFloor, fightJson, now,
+          );
+          room = { ...room, phase: healedPhase, floor: healedFloor, fight_json: fightJson };
+          this.revivePlayers(true);
+          this.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0`);
+          currentPhase = healedPhase;
+        } else {
+          this.sql.exec(`UPDATE room_state SET phase = 'reward', fight_json = ?, updated_at = ? WHERE id = 1`, fightJson, now);
+          room = { ...room, phase: 'reward', fight_json: fightJson };
+          this.revivePlayers(true);
+          this.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0`);
+          currentPhase = 'reward';
+        }
       }
     }
     if (!BARRIER_PHASES.has(currentPhase)) {
       if (currentPhase === 'map' || currentPhase === 'victory' || currentPhase === 'defeat') return this.sendSnapshotTo(ws, sender);
       return this.sendError(ws, 'INVALID_PHASE', 'Your party is already moving to the next step.');
     }
-    const allowedNext = ALLOWED_BARRIER_NEXT_PHASES[currentPhase] ?? [];
+    const allowedNext = (ALLOWED_BARRIER_NEXT_PHASES[currentPhase] ?? []).filter(next =>
+      currentPhase === 'shop' ? (roomMode === 'lab' ? next === 'fight' : next === 'map') : true,
+    );
     if (msg.nextPhase !== undefined && !allowedNext.includes(msg.nextPhase)) return this.sendSnapshotTo(ws, sender);
 
     this.sql.exec(`UPDATE players SET phase_ready = ?, last_seen_at = ? WHERE player_id = ?`, msg.ready ? 1 : 0, now, sender.player_id);
@@ -668,17 +705,20 @@ export class CoopRoom extends DurableObject<Env> {
       connected.length > 0 && connected.every(p => p.phase_ready === 1),
     );
     if (allReady || leaderForced) {
-      let toPhase: CoopPhase = msg.nextPhase ?? defaultNextPhaseAfterBarrier(currentPhase);
+      let toPhase: CoopPhase = msg.nextPhase ?? (roomMode === 'lab' && currentPhase === 'shop' ? 'fight' : defaultNextPhaseAfterBarrier(currentPhase));
       if (!allowedNext.includes(toPhase)) return this.sendSnapshotTo(ws, sender);
       let nextAct = typeof msg.act === 'number' ? msg.act : room.act;
       const nextFloor = typeof msg.floor === 'number' ? msg.floor : room.floor;
-      if (this.getRoomMode(room) === 'summit' && currentPhase === 'reward' && toPhase === 'map' && nextAct <= room.act && isSummitBossNodeId(room.current_node_id)) {
+      if (roomMode === 'summit' && currentPhase === 'reward' && toPhase === 'map' && nextAct <= room.act && isSummitBossNodeId(room.current_node_id)) {
         if (room.act === 1) toPhase = 'victory';
         else nextAct = room.act + 1;
       }
+      const nextNodeId = roomMode === 'lab' && toPhase === 'fight'
+        ? `lab-f${nextFloor}`
+        : nextAct > room.act ? null : room.current_node_id;
       this.sql.exec(
         `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
-        toPhase, nextAct, nextFloor, nextAct > room.act ? null : room.current_node_id,
+        toPhase, nextAct, nextFloor, nextNodeId,
         toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null, now,
       );
       this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, spectating_fight = 0`);
@@ -814,6 +854,16 @@ export class CoopRoom extends DurableObject<Env> {
             : 'Your party is on a different map stop — syncing your view.',
         );
       }
+    } else if (roomMode === 'lab') {
+      if (msg.fightId && existingFight?.fightId === msg.fightId && existingFight.outcome !== 'active') {
+        return this.sendSnapshotTo(ws, currentSender);
+      }
+      if (!isLeader) {
+        return this.sendError(ws, 'NOT_HOST', 'Only the host can start the battle.');
+      }
+      if (!ALLOWED_LAB_START_PHASES.has(room.phase)) {
+        return this.sendError(ws, 'INVALID_PHASE', 'Wait for your party to get ready before starting this battle.');
+      }
     } else {
       if ((msg.fightId && existingFight?.fightId === msg.fightId && existingFight.outcome !== 'active') ||
           ((room.phase === 'reward' || room.phase === 'defeat' || room.phase === 'victory') && !isLeader)) {
@@ -866,6 +916,10 @@ export class CoopRoom extends DurableObject<Env> {
       for (const p of allPlayers) {
         this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, combo = 0, hearts = max_hearts, spectating_fight = ? WHERE player_id = ?`, activeSet.has(p.player_id) ? 0 : 1, p.player_id);
       }
+    } else if (roomMode === 'lab') {
+      const nextFloor = parseLabFloorFromNodeId(msg.nodeId) ?? room.floor;
+      this.sql.exec(`UPDATE room_state SET phase = 'fight', floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, nextFloor, msg.nodeId, JSON.stringify(fight), now);
+      this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, combo = 0, spectating_fight = 0, hearts = CASE WHEN hearts <= 0 THEN 1 ELSE hearts END`);
     } else {
       this.sql.exec(`UPDATE room_state SET phase = 'fight', current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`, msg.nodeId, JSON.stringify(fight), now);
       this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, combo = 0, spectating_fight = 0, hearts = CASE WHEN hearts <= 0 THEN 1 ELSE hearts END`);
@@ -928,6 +982,7 @@ export class CoopRoom extends DurableObject<Env> {
 
     const lethal = fight.bossHp === 0;
     let rescueEvents: CoopServerMessage[] = [];
+    let endNextPhase: 'reward' | 'shop' | 'victory' = 'reward';
     if (lethal) {
       fight.outcome = 'victory';
       fight.endedAt = now;
@@ -935,7 +990,17 @@ export class CoopRoom extends DurableObject<Env> {
       fight.timerUpdatedAt = now;
       fight.serverNow = now;
       rescueEvents = this.revivePlayers(false);
-      this.sql.exec(`UPDATE room_state SET phase = 'reward', fight_json = ?, updated_at = ? WHERE id = 1`, JSON.stringify(fight), now);
+      if (this.getRoomMode(room) === 'lab') {
+        const isPeakBoss = room.floor === 6;
+        endNextPhase = isPeakBoss ? 'victory' : 'shop';
+        const nextFloor = isPeakBoss ? room.floor : room.floor + 1;
+        this.sql.exec(
+          `UPDATE room_state SET phase = ?, floor = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
+          endNextPhase, nextFloor, JSON.stringify(fight), now,
+        );
+      } else {
+        this.sql.exec(`UPDATE room_state SET phase = 'reward', fight_json = ?, updated_at = ? WHERE id = 1`, JSON.stringify(fight), now);
+      }
       this.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0`);
     } else {
       this.saveFight(fight, now);
@@ -944,7 +1009,7 @@ export class CoopRoom extends DurableObject<Env> {
     const seq = this.bumpRoomSeq(now);
     this.broadcast({ ...baseDamageMsg, bossHp: fight.bossHp, bossMaxHp: fight.bossMaxHp, lethal, seq });
     for (const ev of rescueEvents) this.broadcast({ ...ev, seq } as CoopServerMessage);
-    if (lethal) this.broadcastFightEnded('victory', 'boss_ko', fight, 'reward', seq, this.loadSnapshotOrThrow());
+    if (lethal) this.broadcastFightEnded('victory', 'boss_ko', fight, endNextPhase, seq, this.loadSnapshotOrThrow());
   }
 
   private onParryReport(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'PARRY_REPORT'>, now: number): void {
@@ -1102,7 +1167,10 @@ export class CoopRoom extends DurableObject<Env> {
     let effectiveHealAmount = 1;
 
     if (msg.kind === 'shop_gift') {
-      if (roomMode !== 'summit' || (room.phase !== 'shop' && room.phase !== 'campfire')) {
+      const canSendShopGift =
+        (roomMode === 'summit' && (room.phase === 'shop' || room.phase === 'campfire')) ||
+        (roomMode === 'lab' && room.phase === 'shop');
+      if (!canSendShopGift) {
         return this.sendError(ws, 'INVALID_PHASE', 'Shop and campfire gifts can only be sent during a Summit shop or campfire stop.');
       }
       const rawShopGift = msg.shopGift;
@@ -1228,7 +1296,7 @@ export class CoopRoom extends DurableObject<Env> {
   // Lifecycle, SQLite & Broadcast Helpers
   // -------------------------------------------------------------------------
 
-  private getRoomMode = (room: RoomStateRow): CoopRoomMode => (room.mode === 'adventure' ? 'adventure' : 'summit');
+  private getRoomMode = (room: RoomStateRow): CoopRoomMode => (isCoopRoomMode(room.mode) ? room.mode : 'summit');
 
   private canSwapIdentity(room: RoomStateRow, player: PlayerRow): boolean {
     return room.phase === 'lobby' || (this.getRoomMode(room) === 'adventure' && (room.phase !== 'fight' || player.spectating_fight === 1));
@@ -1511,7 +1579,7 @@ export class CoopRoom extends DurableObject<Env> {
 
   private broadcastFightEnded(
     outcome: 'victory' | 'defeat', reason: 'boss_ko' | 'both_caged' | 'out_of_moves' | 'timeout',
-    fight: CoopFightSnapshot, nextPhase: 'reward' | 'defeat', seq: number, snapshot: CoopRoomSnapshot,
+    fight: CoopFightSnapshot, nextPhase: 'reward' | 'shop' | 'victory' | 'defeat', seq: number, snapshot: CoopRoomSnapshot,
   ): void {
     this.broadcast({ type: 'FIGHT_ENDED', outcome, reason, fight, nextPhase, seq });
     this.broadcastSnapshots(snapshot);

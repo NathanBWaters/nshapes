@@ -232,7 +232,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   shield_gained: { color: C.shield, aura: true, fighter: 'powerup', label: e => `+${n(e) || 1} SHIELD` },
   shield_blocked: { color: C.shield, aura: true, bump: ['hearts'], fighter: 'powerup', label: e => (e.text ? e.text.toUpperCase() : 'SHIELDED!') },
 
-  // ── 9 Brotato Fighters ───────────────────────────────────────────────────
+  // ── 9 +/- Trade-Off Fighters ─────────────────────────────────────────────
   cairn_petrify: { color: '#059669', board: 'sparkle', bump: ['passive:living_monument'], label: txt('TURTLE SPOT!') },
   cairn_chisel: { color: '#10B981', board: 'sparkle', bump: ['passive:living_monument'], fighter: 'powerup', label: e => (e.text ?? `TURTLE +${n(e)}`).toUpperCase() },
   cairn_shatter: { color: C.pinata, board: 'burst', orb: 'damage', to: 'foe', bump: ['passive:living_monument'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ?? 'SHATTER!').toUpperCase() },

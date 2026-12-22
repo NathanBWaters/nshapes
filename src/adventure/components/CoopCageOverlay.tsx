@@ -1,5 +1,5 @@
 /**
- * Co-Op Knocked Out (Pure Brotato) board overlay with gated float & cheer button.
+ * Co-Op Knocked Out (survive-to-revive) board overlay with gated float & cheer button.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';

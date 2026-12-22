@@ -169,7 +169,7 @@ export const DamageAutopsyScene: React.FC<SceneComponentProps> = ({
           })}
         </div>
 
-        {/* Pure Frame-Driven DamageStory Chart + Ranked Brotato Bars */}
+        {/* Pure Frame-Driven DamageStory Chart + Ranked Damage Source Bars */}
         <DamageStoryRace dossier={dossier} startFrame={8} />
       </div>
 

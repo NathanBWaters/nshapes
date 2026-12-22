@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.456",
+  "version": "0.1.457",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -41,6 +41,9 @@
     "validate:icons": "npx tsx scripts/validate-icons.ts",
     "validate:assets": "npx tsx scripts/validate-assets.ts",
     "validate:synergies": "npx tsx scripts/validate-synergies.ts",
+    "validate:summit-peak": "npx tsx scripts/validate-summit-peak.ts",
+    "balance:summit-peak": "npx tsx scripts/balance-summit-peak.ts",
+    "balance:summit-peak:check": "npx tsx scripts/balance-summit-peak.ts --mode quick --check",
     "synergy:explorer": "npx tsx scripts/generate-synergy-explorer.ts",
     "validate:balance-eras": "npx tsx scripts/balance-eras.ts check",
     "validate:store": "npx tsx scripts/validate-store-readiness.ts",

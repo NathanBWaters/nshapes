@@ -1,8 +1,8 @@
 /**
- * Contraption Lab PostHog Telemetry (`src/lab/analytics.ts`).
+ * Summit Peak PostHog Telemetry (`src/lab/analytics.ts`).
  *
  * Strictly enforces TrioEvo's "one wide `fight_ended` event per finished fight" rule:
- *  - Stages ONE wide `fight_ended` event with `mode: 'lab'` when a Lab floor finishes
+ *  - Stages ONE wide `fight_ended` event with `mode: 'lab'` when a Summit Peak floor finishes
  *    (`won`, `lost`, or `left` after >= 1 match).
  *  - Merges player `👍`/`👎` enjoyment ratings & tags in-place via `rateFight(..., { source: 'lab' })`
  *    before committing/flushing on Next Floor, Menu, Play Again, or App Background.
@@ -31,6 +31,8 @@ export interface LabFightEventExtras {
   endReason: LabEndReason;
   funRating?: FunRating | null;
   funTags?: FunTag[];
+  isCoop?: boolean;
+  coopPartySize?: number;
 }
 
 export const buildLabFightEventProps = (
@@ -93,7 +95,7 @@ export const buildLabFightEventProps = (
     fun_tags: extras.funTags ?? [],
     seed: run.seed,
 
-    // Rich Contraption Lab-specific build, rollout & cascade telemetry
+    // Rich Summit Peak build, Crit/Vitality, Co-Op & cascade telemetry
     lab_run_id: run.runId,
     lab_preset_id: run.presetId,
     lab_fighter_passive_id: fighterPassive.id,
@@ -101,6 +103,8 @@ export const buildLabFightEventProps = (
     lab_biome: fight.enemy.biome,
     lab_is_elite: fight.enemy.isElite,
     lab_is_endless: fight.floor > LAB_FINAL_FLOOR,
+    lab_is_coop: Boolean(extras.isCoop),
+    lab_coop_party_size: extras.coopPartySize ?? 1,
     lab_evolved_weapons: [...run.evolvedWeapons],
     lab_relics: [...run.relics],
     lab_relic_count: run.relics.length,
@@ -121,7 +125,12 @@ export const buildLabFightEventProps = (
     lab_active_traits: fight.activeAttributes.join(','),
     lab_trait_shifted: fight.traitShifted,
     lab_luck: live.luck,
-    lab_lucky_crits: fight.luckyCritsThisFight,
+    lab_crit_pct: live.critPct,
+    lab_crits: fight.critsThisFight,
+    lab_super_crits: fight.superCritsThisFight,
+    lab_heals: fight.healsThisFight,
+    lab_overheals: fight.overhealsThisFight,
+    lab_lucky_crits: fight.critsThisFight,
     lab_coins_earned_total: run.attrs.totalCoinsEarned,
     lab_board_size: live.boardSize,
     lab_top_chain_sources: topChainSources,

@@ -85,7 +85,7 @@ export default {
     trigger: (p, h) => h.tap('unlock-reveal'), frames: 100,
   },
   'results-story': {
-    id: 'results-story', about: 'The 3-second Brotato cumulative weapon & passive damage story crescendo on a geared 2-4 win (/dev/results?case=geared)',
+    id: 'results-story', about: 'The 3-second cumulative weapon & passive damage story crescendo on a geared 2-4 win (/dev/results?case=geared)',
     path: resultsPath('geared'), ready: (p, h) => h.until('battle-damage-story'),
     prepare: async (p, h) => { await h.reveal('battle-damage-story'); await h.advance(2100); },
     trigger: async () => {},

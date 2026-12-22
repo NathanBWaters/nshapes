@@ -3,14 +3,14 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
-import { buildSummitCoopShareUrl, DEFAULT_SHARE_BASE_URL, normalizeCoopRoomCode } from '@/adventure/dailySeed';
+import { buildLabCoopShareUrl, buildSummitCoopShareUrl, DEFAULT_SHARE_BASE_URL, normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { AnimatedDisclosure } from '@/adventure/components/ui';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
@@ -31,11 +31,18 @@ export interface SpireCoopLobbyProps {
   allyPlayers?: readonly SpireCoopPlayerView[];
   selectedFighter: CharacterName;
   fighterWins?: Readonly<Record<string, number>>;
-  ascension: number;
-  maxSelectableAsc: number;
+  ascension?: number;
+  maxSelectableAsc?: number;
   initialCoopCode?: string;
   coopServer?: string;
   canStartClimb: boolean;
+  mode?: 'summit' | 'lab';
+  hideAscension?: boolean;
+  title?: string;
+  subtitle?: string;
+  rulesSummary?: readonly { icon: IconName; color: string; text: string }[];
+  renderFighterPicker?: () => React.ReactNode;
+  startButtonLabel?: string;
   onSelectFighter: (fighter: CharacterName) => void;
   onChangeAscension?: (next: number) => void;
   onCreateRoom: () => void;
@@ -158,11 +165,18 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   allyPlayers,
   selectedFighter,
   fighterWins,
-  ascension,
-  maxSelectableAsc,
+  ascension = 0,
+  maxSelectableAsc = 0,
   initialCoopCode,
   coopServer,
   canStartClimb,
+  mode = 'summit',
+  hideAscension = false,
+  title,
+  subtitle,
+  rulesSummary,
+  renderFighterPicker,
+  startButtonLabel,
   onSelectFighter,
   onChangeAscension,
   onCreateRoom,
@@ -191,10 +205,11 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   useEffect(() => { setCopiedInvite(false); setConfirmKickId(null); }, [roomCode]);
   useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, []);
 
-  const inviteUrl = useMemo(
-    () => (roomCode ? buildSummitCoopShareUrl({ code: roomCode, baseUrl: resolveInviteBaseUrl(), coopServer }) : ''),
-    [roomCode, coopServer],
-  );
+  const inviteUrl = useMemo(() => {
+    if (!roomCode) return '';
+    const opts = { code: roomCode, baseUrl: resolveInviteBaseUrl(), coopServer };
+    return mode === 'lab' ? buildLabCoopShareUrl(opts) : buildSummitCoopShareUrl(opts);
+  }, [roomCode, coopServer, mode]);
 
   const handleCopyInvite = async () => {
     if (!inviteUrl) return;
@@ -232,9 +247,9 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
           <View style={st.headerRow}>
             <View style={st.headMeta}>
               <PaperRibbon tone="gold" size="xs" notches="right" stitched label={`2–${COOP_MAX_PLAYERS}P CO-OP PARTY`} />
-              <Text style={st.title}>Starfall Party Climb</Text>
+              <Text style={st.title}>{title ?? 'Starfall Party Climb'}</Text>
               <Text style={st.sub}>
-                Shared boss HP &amp; battle timer, 2×–{COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy &amp; survive-to-revive!
+                {subtitle ?? `Shared boss HP & battle timer, 2×–${COOP_MAX_PLAYERS}× scaling, personal Counter-Parries, shared Synergy & survive-to-revive!`}
               </Text>
             </View>
             {(connectionState !== 'idle' || Boolean(roomCode)) && (
@@ -245,18 +260,31 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
             )}
           </View>
 
-          <View style={st.rulesBox} testID="coop-rules-summary">
-            <View style={st.ruleRow}>
-              <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
-              <Text style={st.ruleText}><Text style={st.ruleBold}>Quick-Gifts:</Text>{' Every 3 matches charges a partner gift (Send Wild or +1\u00A0♥).'}</Text>
+          {(!rulesSummary || rulesSummary.length > 0) && (
+            <View style={st.rulesBox} testID="coop-rules-summary">
+              {rulesSummary ? (
+                rulesSummary.map((rule, idx) => (
+                  <View key={`${rule.icon}-${idx}`} style={st.ruleRow}>
+                    <Icon name={rule.icon} size={13} color={rule.color} noShadow />
+                    <Text style={st.ruleText}>{rule.text}</Text>
+                  </View>
+                ))
+              ) : (
+                <>
+                  <View style={st.ruleRow}>
+                    <Icon name="delapouite/present" size={13} color="#6D28D9" noShadow />
+                    <Text style={st.ruleText}><Text style={st.ruleBold}>Quick-Gifts:</Text>{' Every 3 matches charges a partner gift (Send Wild or +1\u00A0♥).'}</Text>
+                  </View>
+                  <View style={st.ruleRow}>
+                    <Icon name="delapouite/bird-cage" size={13} color="#9A4E16" noShadow />
+                    <Text style={st.ruleText}>
+                      <Text style={st.ruleBold}>Knockout &amp; Revive:</Text>{' If a climber hits 0\u00A0♥, they sit out the fight — win with any survivor and they return at 1\u00A0♥!'}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
-            <View style={st.ruleRow}>
-              <Icon name="delapouite/bird-cage" size={13} color="#9A4E16" noShadow />
-              <Text style={st.ruleText}>
-                <Text style={st.ruleBold}>Knockout &amp; Revive:</Text>{' If a climber hits 0\u00A0♥, they sit out the fight — win with any survivor and they return at 1\u00A0♥!'}
-              </Text>
-            </View>
-          </View>
+          )}
 
           <AnimatedDisclosure visible={Boolean(errorMessage)}>
             {errorMessage ? (
@@ -373,44 +401,46 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                 </Text>
               </TornBanner>
 
-              <View style={st.ascMiniCard} testID="coop-asc-card">
-                <View style={st.ascMiniRow}>
-                  <Text style={st.ascMiniLabel}>ASCENSION</Text>
-                  {isHost && onChangeAscension && maxSelectableAsc > 0 ? (
-                    <View style={st.ascMiniControls}>
-                      <SpireTactilePressable
-                        testID="coop-asc-down"
-                        small
-                        disabled={ascension <= 0}
-                        onPress={() => { sfx('click'); onChangeAscension(Math.max(0, ascension - 1)); }}
-                        style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
-                      >
-                        <Text style={st.ascStepText}>−</Text>
-                      </SpireTactilePressable>
+              {!hideAscension && (
+                <View style={st.ascMiniCard} testID="coop-asc-card">
+                  <View style={st.ascMiniRow}>
+                    <Text style={st.ascMiniLabel}>ASCENSION</Text>
+                    {isHost && onChangeAscension && maxSelectableAsc > 0 ? (
+                      <View style={st.ascMiniControls}>
+                        <SpireTactilePressable
+                          testID="coop-asc-down"
+                          small
+                          disabled={ascension <= 0}
+                          onPress={() => { sfx('click'); onChangeAscension(Math.max(0, ascension - 1)); }}
+                          style={[st.ascStepBtn, ascension <= 0 && { opacity: 0.35 }]}
+                        >
+                          <Text style={st.ascStepText}>−</Text>
+                        </SpireTactilePressable>
+                        <SpireStatPop value={ascension}>
+                          <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
+                        </SpireStatPop>
+                        <SpireTactilePressable
+                          testID="coop-asc-up"
+                          small
+                          disabled={ascension >= maxSelectableAsc}
+                          onPress={() => { sfx('click'); onChangeAscension(Math.min(maxSelectableAsc, ascension + 1)); }}
+                          style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
+                        >
+                          <Text style={st.ascStepText}>+</Text>
+                        </SpireTactilePressable>
+                      </View>
+                    ) : (
                       <SpireStatPop value={ascension}>
                         <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
                       </SpireStatPop>
-                      <SpireTactilePressable
-                        testID="coop-asc-up"
-                        small
-                        disabled={ascension >= maxSelectableAsc}
-                        onPress={() => { sfx('click'); onChangeAscension(Math.min(maxSelectableAsc, ascension + 1)); }}
-                        style={[st.ascStepBtn, ascension >= maxSelectableAsc && { opacity: 0.35 }]}
-                      >
-                        <Text style={st.ascStepText}>+</Text>
-                      </SpireTactilePressable>
-                    </View>
-                  ) : (
-                    <SpireStatPop value={ascension}>
-                      <Text testID="coop-asc-value" style={st.ascMiniVal}>A{ascension}</Text>
-                    </SpireStatPop>
-                  )}
+                    )}
+                  </View>
+                  <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
+                    {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
+                  </Text>
+                  {ascension > 1 && <Text style={st.ascStackNote}>Cumulative: Ascensions 1–{ascension} all stack together.</Text>}
                 </View>
-                <Text testID="coop-asc-desc" style={st.ascMiniDesc}>
-                  {ascension > 0 ? `A${ascension}: ${formatAscensionDescription(ascension)}` : formatAscensionDescription(0)}
-                </Text>
-                {ascension > 1 && <Text style={st.ascStackNote}>Cumulative: Ascensions 1–{ascension} all stack together.</Text>}
-              </View>
+              )}
 
               <View style={st.actionRow}>
                 <StitchedButton
@@ -430,7 +460,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                     variant="gold"
                     size="md"
                     fullWidth
-                    label={partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'}
+                    label={startButtonLabel ?? (partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb')}
                     icon="lorc/mountaintop"
                     disabled={!effectiveCanStart}
                     onPress={() => { sfx('confirm'); onStartClimb(); }}
@@ -454,17 +484,21 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
         </PaperSurface>
       </View>
 
-      <SpireFighterPicker
-        selectedFighter={displayLocalFighter}
-        fighterWins={fighterWins}
-        onSelectFighter={next => { sfx('click'); onSelectFighter(next); }}
-        testIdPrefix="coop-fighter"
-        kitTestID="coop-fighter-kit"
-        title="YOUR CO-OP CLIMBER"
-        darkFrame
-        compactTiles
-        showSummitBonus={false}
-      />
+      {renderFighterPicker ? (
+        renderFighterPicker()
+      ) : (
+        <SpireFighterPicker
+          selectedFighter={displayLocalFighter}
+          fighterWins={fighterWins}
+          onSelectFighter={next => { sfx('click'); onSelectFighter(next); }}
+          testIdPrefix="coop-fighter"
+          kitTestID="coop-fighter-kit"
+          title="YOUR CO-OP CLIMBER"
+          darkFrame
+          compactTiles
+          showSummitBonus={false}
+        />
+      )}
     </View>
   );
 };
@@ -482,7 +516,7 @@ const st = StyleSheet.create({
   sub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted, lineHeight: 16 },
   rulesBox: { backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.kraftDark, paddingHorizontal: 10, paddingVertical: 8, gap: 6 },
   ruleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  ruleText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: PAPER.ink, lineHeight: 15 },
+  ruleText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: PAPER.ink, lineHeight: 15 },
   ruleBold: { fontWeight: '900', color: PAPER.ink },
   connBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, borderStyle: 'dashed', paddingHorizontal: 8, paddingVertical: 4 },
   connText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },

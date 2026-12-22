@@ -1,5 +1,5 @@
 /**
- * Contraption Lab Visual Causation Components v2:
+ * Summit Peak Visual Causation Components:
  *  1. `LabBoardOverlay` — Persistent tiered Socket Power gems (Copper -> Gold -> Starlight)
  *     + real TrioEvo GPU-composited papercraft card VFX (`Explosion`, `Beam`, `Flames`,
  *     `Sparkles`, `Starburst`, `Ring`, `Ticks`, `Flash`) rendered directly on affected cards!
@@ -602,7 +602,7 @@ export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabCh
         <View style={st.tickerLeftMeta}>
           <Text style={st.tickerTitle}>
             {revealed.length === 0
-              ? 'MATCH A SET TO FIRE YOUR CONTRAPTION'
+              ? 'MATCH A SET TO FIRE YOUR BUILD'
               : isPlaying
                 ? `CHAINING STEP ${revealed.length}/${steps.length}`
                 : `LAST CHAIN · ${steps.length} STEP${steps.length === 1 ? '' : 'S'}`}

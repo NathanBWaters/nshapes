@@ -5,7 +5,7 @@
  *  2. Rainbow Charm (`rainbow-charm`) grants the ×2 Rainbow multiplier, works
  *     immediately on 2-trait intro levels (1-3 All Kinds), levels up, grows
  *     during a fight, shows up in the Balatro equation & GearBelt badges, and
- *     is credited cleanly in Brotato BattleDamageStory.
+ *     is credited cleanly in cumulative BattleDamageStory.
  *  3. Campaign placement: Rainbow Charm replaces Flint Spark on 1-2 ★★, while
  *     Flint Spark moves later to World 2 (2-1 ★★).
  */
@@ -119,7 +119,7 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     // GearBelt trigger badge shows ×1.3 on Rainbow Charm
     expect(after.lastSetIgnition!.beltBadges?.['rainbow-charm']).toEqual({ kind: 'mult', text: `×${lv1Mult}` });
 
-    // Brotato Damage Story attributes the bonus damage directly to Rainbow Charm
+    // Cumulative Damage Story attributes the bonus damage directly to Rainbow Charm
     const story = buildDamageStory(after);
     const charmSource = story.sources.find(src => src.weaponId === 'rainbow-charm');
     expect(charmSource).toBeDefined();

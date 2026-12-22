@@ -61,7 +61,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     for (const s of ['Nathan Leads', '640 DMG', '360 DMG', '64 % share', '36 % share']) expect(text).toContain(s);
   });
 
-  it('2 & 3. stages Brotato Results → Weapon → Evolution pages and allows repeated rerolls even after modals', () => {
+  it('2 & 3. stages Arena-Roguelike Results → Weapon → Evolution pages and allows repeated rerolls even after modals', () => {
     const run: SpireRun = { ...createSpireRun('Orange Tabby', 0, 7777), coins: 300 };
     const [evoA, evoB, evoC] = evolutionsForWeapon(run.weapons[0]);
     let rerolls = 0;
