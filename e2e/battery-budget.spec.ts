@@ -173,6 +173,9 @@ test.describe('Performance & Battery Budgets', () => {
     expect(fgSnap.audio.state).toBe('running');
     expect(fgSnap.audio.voiceCount).toBeGreaterThan(0);
     expect(fgSnap.audio.schedulerIntervalMs).toBeGreaterThanOrEqual(100);
+    if (process.env.TRIOEVO_TEST_AUDIO !== '1') {
+      expect(fgSnap.audio.speakerMuted).toBe(true);
+    }
 
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');

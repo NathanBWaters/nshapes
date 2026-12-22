@@ -2,6 +2,16 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = process.env.PLAYWRIGHT_PORT ?? '8081';
 const baseURL = `http://localhost:${port}`;
+// Mute Chromium OS audio output during automated tests by default (set TRIOEVO_TEST_AUDIO=1 to listen).
+const allowTestAudio = process.env.TRIOEVO_TEST_AUDIO === '1';
+const webServerEnv = allowTestAudio
+  ? {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+      ),
+      EXPO_PUBLIC_ALLOW_TEST_AUDIO: '1',
+    }
+  : undefined;
 
 export default defineConfig({
   testDir: './e2e',
@@ -18,7 +28,10 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: allowTestAudio ? {} : { args: ['--mute-audio'] },
+      },
     },
     {
       name: 'iphone-se',
@@ -34,5 +47,6 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 240000,
+    ...(webServerEnv ? { env: webServerEnv } : {}),
   },
 });

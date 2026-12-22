@@ -193,6 +193,7 @@ const installGestureUnlock = () => {
       idleSuspended: chip.isIdleSuspended,
       schedulerIntervalMs: band.schedulerIntervalMs,
       musicDspActive: chip.isMusicDspActive,
+      speakerMuted: chip.isSpeakerOutputMuted,
       masterHealCount: chip.masterHealCount,
       samplerReady: s.ready,
       samplerBakedHits: s.bakedHits,

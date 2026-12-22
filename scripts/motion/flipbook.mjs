@@ -59,7 +59,7 @@ export async function buildFlipbook(pairs, options = {}) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const stub = out.replace(/\.html$/, '.loading.html');
   fs.writeFileSync(stub, '<!doctype html><meta charset="utf-8"><title>loading</title>');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   const sections = [];
   try {
     const page = await browser.newPage();

@@ -8,7 +8,7 @@ import {
   ambience, band, isAudioAwaitingGesture, probeAutoplay,
   setMusicEnabled, setSfxEnabled, subscribeAudioUnlock, unlockAudio,
 } from '@/audio';
-import { chip, MAX_VOICES } from '@/audio/chip';
+import { chip, MAX_VOICES, shouldMuteLiveSpeakerOutput } from '@/audio/chip';
 import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
 import { INSTRUMENTS } from '@/audio/instruments';
 import {
@@ -408,5 +408,117 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
       expect(ats.every(Number.isFinite)).toBe(true);
       noiseSpy.mockRestore();
     });
+  });
+
+  it('[#36] Automated browsers mute live speaker sink at gain 0 while preserving DSP, AnalyserNode, rebuildMasterChain, OfflineAudioContext, and opt-in unmute', async () => {
+    const getGraph = () => (chip as unknown as {
+      g: { monitorGain: { gain: InspectableAudioParam; connect: jest.Mock } | null; speakerOut: { gain: InspectableAudioParam; connect: jest.Mock } | null };
+    }).g;
+
+    // 1. Automated browser (Playwright Chromium/WebKit, agent-browser) -> live speakerOut=0 while monitorGain stays unity
+    const autoSpy = createInspectableAudioContext({ initialTime: 5.0, state: 'running' });
+    await withWebAudioEnv({ AudioContextCtor: wrapCtor(autoSpy.ctx), navigator: { webdriver: true, userAgent: 'Mozilla/5.0' } }, () => {
+      try {
+        expect(shouldMuteLiveSpeakerOutput()).toBe(true);
+        expect(chip.isSpeakerOutputMuted).toBe(true);
+        expect(chip.ensure(true)).toBe(true);
+        const g = getGraph();
+        expect(g.speakerOut).not.toBeNull();
+        expect(g.speakerOut!.gain.value).toBe(0);
+        expect(g.monitorGain!.gain.value).toBe(1);
+        expect(g.monitorGain!.connect).toHaveBeenCalledWith(g.speakerOut);
+        expect(g.monitorGain!.connect).not.toHaveBeenCalledWith(autoSpy.ctx.destination);
+        expect(g.speakerOut!.connect).toHaveBeenCalledWith(autoSpy.ctx.destination);
+
+        // Hot-rebuilding the master chain preserves speaker muting
+        expect(chip.rebuildMasterChain()).toBe(true);
+        expect(getGraph().speakerOut!.gain.value).toBe(0);
+
+        // OfflineAudioContext rendering stays unmuted (full unity directly to offline destination)
+        const offlineSpy = createInspectableAudioContext({ initialTime: 0, offline: true });
+        const restoreOffline = chip.useContext(offlineSpy.ctx);
+        try {
+          const offG = getGraph();
+          expect(offG.speakerOut).toBeNull();
+          expect(offG.monitorGain!.connect).toHaveBeenCalledWith(offlineSpy.ctx.destination);
+        } finally {
+          restoreOffline();
+        }
+
+        // Runtime escape hatch dynamically toggles speakerOut gain between 0 and 1
+        chip.setSpeakerOutputMuted(false);
+        expect([chip.isSpeakerOutputMuted, getGraph().speakerOut!.gain.value]).toEqual([false, 1]);
+        chip.setSpeakerOutputMuted(true);
+        expect([chip.isSpeakerOutputMuted, getGraph().speakerOut!.gain.value]).toEqual([true, 0]);
+      } finally {
+        chip.setSpeakerOutputMuted(null);
+        chip.suspend();
+      }
+    });
+
+    // 2. HeadlessChrome UA is also auto-muted even if webdriver is false
+    await withWebAudioEnv({ navigator: { webdriver: false, userAgent: 'Mozilla/5.0 HeadlessChrome/143.0.0.0 Safari/537.36' } }, () => {
+      expect(shouldMuteLiveSpeakerOutput()).toBe(true);
+    });
+
+    // 3. Real human browser gets zero extra speakerOut GainNode overhead (direct monitorGain -> destination)
+    const humanSpy = createInspectableAudioContext({ initialTime: 5.0, state: 'running' });
+    await withWebAudioEnv({ AudioContextCtor: wrapCtor(humanSpy.ctx), navigator: { webdriver: false, userAgent: 'Mozilla/5.0 Safari/605.1.15' } }, () => {
+      try {
+        expect(shouldMuteLiveSpeakerOutput()).toBe(false);
+        expect(chip.ensure(true)).toBe(true);
+        expect(getGraph().speakerOut).toBeNull();
+        expect(getGraph().monitorGain!.connect).toHaveBeenCalledWith(humanSpy.ctx.destination);
+
+        // Explicit programmatic mute lazily splices speakerOut at gain 0
+        chip.setSpeakerOutputMuted(true);
+        expect(getGraph().speakerOut).not.toBeNull();
+        expect(getGraph().speakerOut!.gain.value).toBe(0);
+      } finally {
+        chip.setSpeakerOutputMuted(null);
+        chip.suspend();
+      }
+    });
+
+    // 4. URL query (?unmuteAudio=1) and window.__TRIOEVO_ALLOW_AUTOMATED_AUDIO__ opt-in escape hatches
+    await withWebGlobals(
+      {
+        window: { location: { search: '?unmuteAudio=1' } },
+        navigator: { webdriver: true, userAgent: 'HeadlessChrome/143.0' },
+      },
+      () => { expect(shouldMuteLiveSpeakerOutput()).toBe(false); }
+    );
+    await withWebGlobals(
+      {
+        window: { __TRIOEVO_ALLOW_AUTOMATED_AUDIO__: true, location: { search: '' } },
+        navigator: { webdriver: true, userAgent: 'HeadlessChrome/143.0' },
+      },
+      () => { expect(shouldMuteLiveSpeakerOutput()).toBe(false); }
+    );
+  });
+
+  it('[#37] Guardrail: playwright.config.ts and every chromium.launch() in scripts/ and workers/ pass --mute-audio', () => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const pwConfig = fs.readFileSync(path.join(repoRoot, 'playwright.config.ts'), 'utf8');
+    expect(pwConfig).toContain("'--mute-audio'");
+
+    const unmuted: string[] = [];
+    const walk = (dir: string) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(mjs|cjs|js|ts|tsx)$/.test(entry.name)) {
+          const src = fs.readFileSync(full, 'utf8');
+          if (/\bchromium\.launch\s*\(/.test(src) && !src.includes('--mute-audio')) {
+            unmuted.push(path.relative(repoRoot, full));
+          }
+        }
+      }
+    };
+    walk(path.join(repoRoot, 'scripts'));
+    walk(path.join(repoRoot, 'workers'));
+    expect(unmuted).toEqual([]);
   });
 });

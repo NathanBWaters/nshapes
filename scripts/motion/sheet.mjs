@@ -44,7 +44,7 @@ h1{font-size:12px;font-weight:600;margin:0;padding:4px 6px;color:#cfd2da}.r{disp
 </style><h1>${title}</h1>${rows.map(r => `<div class="r">${r.cells.map(cell).join('')}</div>`).join('')}`;
   const htmlFile = out.replace(/\.png$/, '.html');
   fs.writeFileSync(htmlFile, html);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
     const page = await browser.newPage({ viewport: { width: cols * (thumbW + GAP) + GAP, height: 400 } });
     await page.goto(pathToFileURL(htmlFile).href, { waitUntil: 'load' });

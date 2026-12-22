@@ -90,7 +90,7 @@ export function buildOgHeroHtml() {
 export async function generateOgHero(outRelPath = OUT_PATH) {
   const fullPath = path.resolve(ROOT, outRelPath);
   fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
     await page.setContent(buildOgHeroHtml(), { waitUntil: 'load' });

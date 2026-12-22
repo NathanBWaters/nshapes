@@ -163,7 +163,7 @@ async function main() {
   const scenes = sceneArg ? allScenes.filter((s) => s.slug === sceneArg) : allScenes;
   if (!scenes.length) throw new Error(`No scene matched --scene=${sceneArg}`);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
     for (const target of TARGETS) {
       const targetDir = path.join(OUT_ROOT, target.id);

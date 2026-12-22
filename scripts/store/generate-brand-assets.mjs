@@ -187,7 +187,7 @@ async function main() {
     [buildAppIconHtml(512), 512, 512, 'store-assets/google-play/app-icon-512.png', { opaqueRgb: true }],
     [buildFeatureGraphicHtml(), 1024, 500, 'store-assets/google-play/feature-graphic.png', { opaqueRgb: true }],
   ];
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
     for (const [html, w, h, out, opts] of jobs) await renderHtmlToPng(browser, html, w, h, out, opts);
   } finally {

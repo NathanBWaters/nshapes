@@ -48,7 +48,7 @@ export async function runSoundPageEval({ existingUrl, port, waitFn, evalFn, eval
     await waitForServer(baseUrl);
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
   try {
     const page = await browser.newPage();
     page.on('pageerror', (err) => console.error('[pageerror]', err.message));

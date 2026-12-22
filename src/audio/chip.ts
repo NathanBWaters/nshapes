@@ -20,6 +20,50 @@ const isMobileDevice = (): boolean =>
   Platform.OS !== 'web' ||
   (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? ''));
 
+const parseUnmuteQueryParam = (): boolean => {
+  if (typeof window === 'undefined' || typeof window.location?.search !== 'string') return false;
+  const search = window.location.search;
+  if (!search) return false;
+  try {
+    const params = new URLSearchParams(search);
+    const unmute = params.get('unmuteAudio')?.toLowerCase();
+    if (unmute === '1' || unmute === 'true') return true;
+    const audio = params.get('audio')?.toLowerCase();
+    if (audio === 'unmuted' || audio === 'live') return true;
+  } catch { /* ignore */ }
+  return false;
+};
+
+/**
+ * Detect automated/headless test browsers (Playwright Chromium/WebKit, agent-browser,
+ * Selenium, HeadlessChrome) so live speaker output is muted at the final destination
+ * sink without disabling Web Audio DSP, AnalyserNode meters, tapAudioStream(), or
+ * OfflineAudioContext rendering.
+ *
+ * Escape hatches when intentionally listening in an automated browser:
+ * - URL query: `?unmuteAudio=1` or `?audio=unmuted`
+ * - Global flag: `window.__TRIOEVO_ALLOW_AUTOMATED_AUDIO__ = true`
+ * - Env var: `TRIOEVO_TEST_AUDIO=1` (forwarded as `EXPO_PUBLIC_ALLOW_TEST_AUDIO=1`)
+ * - Runtime API: `chip.setSpeakerOutputMuted(false)`
+ */
+export const shouldMuteLiveSpeakerOutput = (): boolean => {
+  if (Platform.OS !== 'web') return false;
+  if (typeof process !== 'undefined' && process.env && process.env.EXPO_PUBLIC_ALLOW_TEST_AUDIO === '1') return false;
+  const w = typeof window !== 'undefined'
+    ? (window as unknown as {
+        __TRIOEVO_ALLOW_AUTOMATED_AUDIO__?: boolean;
+        __TRIOEVO_MUTE_SPEAKER__?: boolean;
+      })
+    : null;
+  if (w?.__TRIOEVO_ALLOW_AUTOMATED_AUDIO__ === true || parseUnmuteQueryParam()) return false;
+  if (w?.__TRIOEVO_MUTE_SPEAKER__ === true) return true;
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as { webdriver?: boolean; userAgent?: string };
+  if (nav.webdriver === true) return true;
+  if (typeof nav.userAgent === 'string' && /HeadlessChrome/i.test(nav.userAgent)) return true;
+  return false;
+};
+
 const MUSIC_SPACES: Space[] = ['dry', 'room', 'hall', 'echo'];
 const SFX_TIERS: SfxTier[] = ['S', 'A', 'B', 'C'];
 const MUSIC_SENDS: Record<Space, [number, number]> = {
@@ -256,6 +300,7 @@ interface ChipGraph {
   sfxRoomInBus: GainNode | null; sfxHallInBus: GainNode | null;
   postMaster: AudioNode | null;
   monitorHp: BiquadFilterNode | null; monitorLp: BiquadFilterNode | null; monitorGain: GainNode | null;
+  speakerOut: GainNode | null;
   monitorFiltersWired: boolean; monitorBypassConnected: boolean;
   musicDspActive: boolean; hallOutputConnected: boolean; hallSfxActiveUntil: number;
   analyser: AnalyserNode | null; analyserBuf: Float32Array<ArrayBuffer> | null;
@@ -276,7 +321,7 @@ const freshGraph = (warmGen = 0): ChipGraph => ({
   echoes: [], musicEchoIn: null, musicEchoFeedback: null, musicEchoTone: null,
   masterHpf: null, masterPresence: null, masterLpf: null, masterLimiter: null, masterShaper: null,
   hallReverb: null, hallOut: null, sfxRoomReverb: null, sfxRoomOut: null, sfxRoomInBus: null, sfxHallInBus: null,
-  postMaster: null, monitorHp: null, monitorLp: null, monitorGain: null,
+  postMaster: null, monitorHp: null, monitorLp: null, monitorGain: null, speakerOut: null,
   monitorFiltersWired: false, monitorBypassConnected: false,
   musicDspActive: true, hallOutputConnected: true, hallSfxActiveUntil: -Infinity,
   analyser: null, analyserBuf: null,
@@ -317,6 +362,7 @@ export class Chip {
   private onIdleResumeFn: (() => void) | null = null;
   private lastEchoSeconds = 0.28;
   private _monitorMode: MonitorMode = 'flat';
+  private speakerOutputMuteOverride: boolean | null = null;
   private gestureUnlocked = false;
   private autoplayBlocked = false;
   private lastAwaitingGesture = false;
@@ -334,6 +380,10 @@ export class Chip {
   get isOffline(): boolean { return Boolean(this.ctx && typeof (this.ctx as { startRendering?: unknown }).startRendering === 'function'); }
   get available(): boolean { return getAudioContextCtor() !== null; }
   get monitorMode(): MonitorMode { return this._monitorMode; }
+  get isSpeakerOutputMuted(): boolean {
+    if (this.speakerOutputMuteOverride !== null) return this.speakerOutputMuteOverride;
+    return shouldMuteLiveSpeakerOutput();
+  }
   get masterLimiterMode(): 'compressor' | 'shaper' | 'plain' { return this.g.masterFallbackMode; }
   get isIdleSuspended(): boolean { return this.idleSuspended; }
   get isMusicDspActive(): boolean { return this.g.musicDspActive; }
@@ -463,6 +513,34 @@ export class Chip {
   }
 
   setMonitorMode(mode: MonitorMode): void { this._monitorMode = mode; this.applyMonitorMode(); }
+
+  private syncSpeakerOutput(): void {
+    const ctx = this.ctx;
+    const g = this.g;
+    if (!ctx || ctx !== this.live || !g.monitorGain) return;
+    const muted = this.isSpeakerOutputMuted;
+    if (g.speakerOut) {
+      g.speakerOut.gain.value = muted ? 0 : 1;
+      return;
+    }
+    if (!muted) return;
+    if (typeof g.monitorGain.disconnect === 'function') {
+      try {
+        g.monitorGain.disconnect(ctx.destination);
+      } catch {
+        try { g.monitorGain.disconnect(); } catch { /* ignore */ }
+        if (g.analyser) { try { g.monitorGain.connect(g.analyser); } catch { /* ignore */ } }
+      }
+    }
+    const speakerOut = makeGain(ctx, 0);
+    g.monitorGain.connect(speakerOut).connect(ctx.destination);
+    g.speakerOut = speakerOut;
+  }
+
+  setSpeakerOutputMuted(muted: boolean | null): void {
+    this.speakerOutputMuteOverride = muted;
+    this.syncSpeakerOutput();
+  }
 
   private applyMonitorMode(): void {
     const g = this.g;
@@ -883,7 +961,12 @@ export class Chip {
 
     this.master = makeGain(ctx, cfg.master.gain * cfg.volumes.master);
     const monitorGain = ctx.createGain();
-    monitorGain.connect(ctx.destination);
+    if (isLiveCtx && this.isSpeakerOutputMuted) {
+      const speakerOut = (g.speakerOut = makeGain(ctx, 0));
+      monitorGain.connect(speakerOut).connect(ctx.destination);
+    } else {
+      monitorGain.connect(ctx.destination);
+    }
     this.wireMasterStage(ctx, cfg, this.master, monitorGain);
 
     this.musicBus = makeGain(ctx, cfg.buses.musicBusGain * cfg.volumes.music);

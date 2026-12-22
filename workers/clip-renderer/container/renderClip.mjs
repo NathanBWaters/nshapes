@@ -57,6 +57,7 @@ async function getWarmBrowser() {
   warmBrowserPromise = loadPlaywrightChromium().then((chromium) => chromium.launch({
     headless: true,
     args: [
+      '--mute-audio',
       '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required',
       ...(process.platform === 'linux' ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] : []),
