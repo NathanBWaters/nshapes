@@ -1,9 +1,9 @@
 /**
  * The director: pure mapping from FightMood -> Mix (mode, tempo, key, layers, alerts).
  */
-import { FACTORY_AUDIO_CONFIG, getActiveAudioConfig } from './config';
+import { getActiveAudioConfig } from './config';
 import { shade, type ModeName } from './theory';
-import type { BattlePhase, SongId } from './types';
+import type { AmbienceBiome, BattlePhase, SongId } from './types';
 
 export interface FightAlerts {
   cursed: number; potatoSoon: boolean; fuseHot: number;
@@ -50,14 +50,21 @@ export interface Mix {
   passives: string[]; boonCount: number; combo: number; hotStreak: boolean; activeSong: SongId;
 }
 
-export const WORLD_TONE: Record<string, { key: number; mode: ModeName }> = Object.fromEntries(
-  Object.entries(FACTORY_AUDIO_CONFIG.arrangements).map(([name, a]) => [name, { key: a.key, mode: a.mode }])
-);
-
-export const worldTone = (arrangement: string) => {
-  const cfgArr = getActiveAudioConfig().arrangements[arrangement];
-  return cfgArr ? { key: cfgArr.key, mode: cfgArr.mode } : WORLD_TONE[arrangement] ?? WORLD_TONE.map;
+export const WORLD_TONE: Record<AmbienceBiome, { key: number; mode: ModeName }> = {
+  title: { key: 0, mode: 'ionian' },
+  story: { key: 0, mode: 'aeolian' },
+  camp: { key: 0, mode: 'ionian' },
+  map: { key: 0, mode: 'ionian' },
+  meadow: { key: 0, mode: 'ionian' },
+  woods: { key: 0, mode: 'dorian' },
+  canyon: { key: 0, mode: 'mixolydian' },
+  peaks: { key: 0, mode: 'lydian' },
+  summit: { key: 0, mode: 'mixolydian' },
+  boss: { key: 0, mode: 'aeolian' },
 };
+
+export const worldTone = (arrangement: string) =>
+  WORLD_TONE[arrangement as AmbienceBiome] ?? WORLD_TONE.map;
 
 export const resolveLeadMode = (arrangement: string, harmonicMode: ModeName, lastHeart: boolean): ModeName => {
   const cfg = getActiveAudioConfig();
@@ -112,12 +119,9 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
 
   const activeSong = cfg.soundtrack.activeSong;
   const first = st.evolutionLift && activeEvos.length > 0 ? themeOf(activeEvos[0]) : null;
-  const lift =
-    activeSong === 'classic'
-      ? (first ? first.lift + (activeEvos.length - 1) : 0) + Math.min(2, Math.max(0, m.wave))
-      : cfg.soundtrack.dynamicPitchShift
-        ? activeEvos.length > 0 ? Math.min(3, 1 + activeEvos.length) : m.hotStreak || m.combo >= 6 ? 1 : 0
-        : 0;
+  const lift = cfg.soundtrack.dynamicPitchShift
+    ? activeEvos.length > 0 ? Math.min(3, 1 + activeEvos.length) : m.hotStreak || m.combo >= 6 ? 1 : 0
+    : 0;
   const mode = shade(home.mode, danger - (first ? first.brighten : 0));
   const leadMode = resolveLeadMode(m.arrangement, mode, lastHeart);
   const battlePhase: BattlePhase =

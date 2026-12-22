@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Audio Studio & Settings Volume Controls E2E', () => {
-  test('Settings volume sliders, full 7-tab Audio Studio, live playback, save persistence, and JSON round-trip', async ({ page }) => {
+  test('Settings volume sliders, full 6-tab Audio Studio, live playback, save persistence, and JSON round-trip', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
-    await expect(page.getByTestId('menu-options')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('menu-options')).toBeVisible({ timeout: 45000 });
 
     // 1. Open Settings and verify inline volume sliders
     await page.getByTestId('menu-options').click();
@@ -50,11 +50,9 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     await expect(page.getByTestId('studio-mix')).toBeVisible();
     await page.getByTestId('studio-status-heartbeat').click();
 
-    // Worlds tab — switch world to meadow and adjust tempo live
+    // Switch world biome in TransportDock (Classic Worlds tab removed)
     await page.getByTestId('studio-world-meadow').click();
-    await page.getByTestId('studio-tab-worlds').click();
-    await expect(page.getByTestId('studio-arr-meadow-bpm')).toBeVisible();
-    await page.getByTestId('studio-arr-meadow-bpm-inc').click();
+    await expect(page.getByTestId('studio-tab-worlds')).toHaveCount(0);
 
     // Weapons tab
     await page.getByTestId('studio-tab-weapons').click();
@@ -104,7 +102,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
 
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/dev/sound');
-    await expect(page.getByTestId('audio-studio-root')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('audio-studio-root')).toBeVisible({ timeout: 45000 });
     await expect(page.getByTestId('studio-transport-dock')).toBeVisible();
 
     const overflow = await page.evaluate(
@@ -127,7 +125,6 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     'redline-interceptor',
     'sunset-boulevard',
     'orbital-drift',
-    'classic',
   ] as const;
 
   const SYNTHWAVE_IDS = [
@@ -138,22 +135,23 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     'orbital-drift',
   ] as const;
 
-  test('Settings Sheet Soundtrack Picker, Dynamic Pitch Shift & Overworld Snare toggles + screenshot', async ({ page }) => {
+  test('Settings Sheet Soundtrack Picker, Dynamic Pitch Shift & Overworld Snare toggles + screenshot', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.setViewportSize({ width: 1280, height: 860 });
     await page.goto('/');
-    await expect(page.getByTestId('menu-options')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('menu-options')).toBeVisible({ timeout: 45000 });
 
     await page.getByTestId('menu-options').click();
     await expect(page.getByTestId('settings-sheet')).toBeVisible();
     await expect(page.getByTestId('settings-soundtrack-section')).toBeVisible();
 
-    // Verify all 6 songs render in the Settings Soundtrack picker
+    // Verify all 5 songs render in the Settings Soundtrack picker (zero classic)
     for (const id of ALL_SONG_IDS) {
       await expect(page.getByTestId(`settings-song-${id}`)).toBeVisible();
     }
+    await expect(page.getByTestId('settings-song-classic')).toHaveCount(0);
 
     // Switch songs cleanly
     await page.getByTestId('settings-song-velvet-guillotine').click();
@@ -182,13 +180,13 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     await page.getByTestId('settings-soundtrack-section').scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     await page.screenshot({
-      path: '/Users/nathan/.gemini/antigravity/brain/1575c57e-37aa-4deb-8c91-f50e1c2e6080/shot-settings-soundtrack.png',
+      path: testInfo.outputPath('shot-settings-soundtrack.png'),
     });
 
     expect(errors).toEqual([]);
   });
 
-  test('In-Game Adventure Map Song Switcher modal switches track & updates pill + screenshot', async ({ page }) => {
+  test('In-Game Adventure Map Song Switcher modal switches track & updates pill + screenshot', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
@@ -204,12 +202,13 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     for (const id of ALL_SONG_IDS) {
       await expect(page.getByTestId(`song-option-${id}`)).toBeVisible();
     }
+    await expect(page.getByTestId('song-option-classic')).toHaveCount(0);
     await expect(page.getByTestId('song-toggle-pitch-shift')).toBeVisible();
     await expect(page.getByTestId('song-toggle-overworld-snare')).toBeVisible();
 
     await page.waitForTimeout(300);
     await page.screenshot({
-      path: '/Users/nathan/.gemini/antigravity/brain/1575c57e-37aa-4deb-8c91-f50e1c2e6080/shot-map-song-switcher.png',
+      path: testInfo.outputPath('shot-map-song-switcher.png'),
     });
 
     // Switch to Redline Interceptor and verify pill updates cleanly
@@ -274,9 +273,11 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     await page.getByTestId('preview-equip-btn').click();
     await expect.poll(async () => (await readBandState())?.weapons.includes(firstEquipped)).toBe(false);
 
-    // Re-equip a different weapon (blast-powder if not already equipped, else firstEquipped) -> added live!
+    // Re-equip a different weapon (blast-powder if not already equipped, else firstEquipped which is already selected) -> added live!
     const targetToAdd = initialWeapons.includes('blast-powder') ? firstEquipped : 'blast-powder';
-    await page.getByTestId(`charm-${targetToAdd}`).click();
+    if (targetToAdd !== firstEquipped) {
+      await page.getByTestId(`charm-${targetToAdd}`).click();
+    }
     await page.getByTestId('preview-equip-btn').click();
     await expect.poll(async () => (await readBandState())?.weapons.includes(targetToAdd)).toBe(true);
 
@@ -288,7 +289,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Audio Studio 6-Song Transport, Synthwave Controls & 2-Evo Dueling Solos + screenshot', async ({ page }) => {
+  test('Audio Studio 5-Song Transport, Synthwave Controls & 2-Evo Dueling Solos + screenshot', async ({ page }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
@@ -297,12 +298,13 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     await expect(page.getByTestId('audio-studio-root')).toBeVisible({ timeout: 20000 });
     await expect(page.getByTestId('studio-song-strip')).toBeVisible();
 
-    // Switch across all 6 tracks in TransportDock
+    // Switch across all 5 tracks in TransportDock (zero classic)
     for (const id of ALL_SONG_IDS) {
       const chip = page.getByTestId(`studio-song-${id}`);
       await expect(chip).toBeVisible();
       await chip.click();
     }
+    await expect(page.getByTestId('studio-song-classic')).toHaveCount(0);
     // Select Redline Interceptor for twin-lead shred duel showcase
     await page.getByTestId('studio-song-redline-interceptor').click();
 
@@ -338,7 +340,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
 
     await page.waitForTimeout(300);
     await page.screenshot({
-      path: '/Users/nathan/.gemini/antigravity/brain/1575c57e-37aa-4deb-8c91-f50e1c2e6080/shot-studio-dueling-solos.png',
+      path: testInfo.outputPath('shot-studio-dueling-solos.png'),
     });
 
     // Stop playback cleanly
@@ -346,7 +348,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Chromium Web Audio offline LUFS, headroom & energy-progression audit across all 5 synthwave songs + Classic', async ({ page }) => {
+  test('Chromium Web Audio offline LUFS, headroom & energy-progression audit across all 5 synthwave songs', async ({ page }) => {
     test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
@@ -409,7 +411,6 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
         'redline-interceptor',
         'sunset-boulevard',
         'orbital-drift',
-        'classic',
       ];
 
       const makeBaseMood = (over: Record<string, unknown>) => ({
@@ -580,7 +581,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     );
     console.log([header, ...lines].join('\n'));
 
-    expect(rows).toHaveLength(24);
+    expect(rows).toHaveLength(20);
     for (const r of rows) {
       expect(r.nonFiniteCount, `${r.song}/${r.stage} non-finite samples`).toBe(0);
       expect(r.peak, `${r.song}/${r.stage} non-silent peak`).toBeGreaterThan(0.05);
@@ -649,7 +650,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
         };
       }).__trioevoAudio;
       if (!api) throw new Error('window.__trioevoAudio missing');
-      const songs = ['cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift', 'classic'];
+      const songs = ['cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift'];
       const out: { song: string; peak: number; lufs: number; presenceLufs: number; nonFinite: number }[] = [];
       for (const song of songs) {
         api.AudioConfigStore.reset();

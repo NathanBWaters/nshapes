@@ -36,7 +36,7 @@ import { WEAPON_VOICES } from '@/audio/voices';
 
 import { createMockAudioContext as makeMockAudioContext } from './testUtils/mockPresets';
 
-describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)', () => {
+describe('SFX Loudness Balance Guardrails (84 Cues, 69 Weapons, 5 Soundtracks)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     resetAudioConfigForTests();

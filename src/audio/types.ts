@@ -65,12 +65,11 @@ export type DrumId =
   | 'synthKick' | 'gatedSnare' | 'synthTom' | 'brushSnare';
 
 export type SongId =
-  | 'classic' | 'velvet-guillotine' | 'cloudline-drift' | 'redline-interceptor' | 'sunset-boulevard' | 'orbital-drift';
+  | 'velvet-guillotine' | 'cloudline-drift' | 'redline-interceptor' | 'sunset-boulevard' | 'orbital-drift';
 
 export type BattlePhase = 'overworld' | 'intro' | 'battle';
 export type ModeName = 'lydian' | 'ionian' | 'mixolydian' | 'dorian' | 'aeolian';
 export type WeaponRoleFamily = 'heavy' | 'kinetic' | 'shimmer' | 'funk' | 'pad' | 'trick';
-export type ArrangementStyle = 'battle' | 'map' | 'title' | 'story' | 'camp';
 export type EvolutionGroove = 'fourFloor' | 'gallop' | 'breakbeat' | 'march';
 export type EvolutionVariantIndex = 0 | 1 | 2;
 
@@ -84,7 +83,6 @@ export interface SongMetadata {
   keyLabel: string;
   mode: ModeName;
   accentHex: string;
-  isClassic?: boolean;
 }
 
 export interface SongWeaponStyle {
@@ -150,22 +148,6 @@ export interface SongPack {
   soloVoiceA: SongSoloVoice;
   soloVoiceB: SongSoloVoice;
   sfxPalette: SongSfxPalette;
-}
-
-export interface Arrangement {
-  bpm: number;
-  leadDuty: Duty;
-  leadOctave: number;
-  leadVibrato: number;
-  leadVol: number;
-  bass: string[];
-  bassOctave: number;
-  drums: string[];
-  arp: boolean;
-  arpDuty: Duty;
-  useB: boolean;
-  sectionB: 'calm' | 'battle';
-  style: ArrangementStyle;
 }
 
 export interface WeaponVoice {

@@ -372,8 +372,8 @@ export const DEFAULT_DIRECTOR_PROPS: DirectorRenderProps = {
       prebuiltVoice: 'Puck',
       personaStyle: 'Charismatic esports breakdown analyst',
     },
-    musicArrangement: 'boss',
-    musicBpm: 138,
+    musicArrangement: 'redline-interceptor',
+    musicBpm: 126,
     scenes: [
       {
         id: 'scene-cold-open',

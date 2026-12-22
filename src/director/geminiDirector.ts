@@ -1,5 +1,6 @@
 /** TrioEvo Director's Cut — Gemini Hype Analyst Scriptwriter & Storyboard Validator. */
-import { FACTORY_AUDIO_CONFIG } from '../audio/defaults';
+import { SONG_PACKS } from '../audio/songPacks';
+import type { SongId } from '../audio/types';
 import { isProfaneText, safeDisplayNameForViewer } from '../social/username';
 import { formatBigNumber, formatMultiplier } from '../utils/bigNumber';
 import { clamp, extractInteractionText, GeminiHttpError, postGeminiJson, resolveGeminiApiKey, round2 } from './directorUtils';
@@ -91,11 +92,24 @@ export function formatSpokenSeconds(ms: number): string {
   return `${mins} minute${mins === 1 ? '' : 's'}${rem ? ` ${rem}` : ''}`;
 }
 
-export function pickMusicArrangement(dossier: MatchAnalysisDossier): { arrangement: string; bpm: number } {
-  const arrs = FACTORY_AUDIO_CONFIG.arrangements;
-  let key: string = dossier.mode === 'summit' ? (dossier.foeTier >= 4 ? 'boss' : 'summit') : dossier.foeTier >= 3 ? 'boss' : dossier.biomeId || 'meadow';
-  if (!arrs[key]) key = 'summit';
-  return { arrangement: key, bpm: arrs[key]?.bpm ?? 128 };
+const BIOME_TO_SONG: Readonly<Record<string, SongId>> = {
+  boss: 'redline-interceptor',
+  summit: 'velvet-guillotine',
+  canyon: 'sunset-boulevard',
+  peaks: 'orbital-drift',
+  woods: 'orbital-drift',
+  meadow: 'cloudline-drift',
+};
+
+export function pickMusicArrangement(dossier: MatchAnalysisDossier): { arrangement: SongId; bpm: number } {
+  const songId: SongId =
+    dossier.mode === 'summit'
+      ? (dossier.foeTier >= 4 ? 'redline-interceptor' : 'velvet-guillotine')
+      : dossier.foeTier >= 3
+        ? 'redline-interceptor'
+        : (BIOME_TO_SONG[dossier.biomeId] ?? 'cloudline-drift');
+  const pack = SONG_PACKS[songId] ?? SONG_PACKS['cloudline-drift'];
+  return { arrangement: songId, bpm: pack.meta.bpm };
 }
 
 function describeTraitChecksPlain(move: AnalyzedMove): string {

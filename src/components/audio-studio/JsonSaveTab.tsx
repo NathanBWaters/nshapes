@@ -1,4 +1,4 @@
-/** Tab 7: Save Player Configuration, Revert, Reset Factory Defaults, Export & Import JSON. */
+/** Tab 6: Save Player Configuration, Revert, Reset Factory Defaults, Export & Import JSON. */
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { AudioConfigStore, type AudioConfigSnapshot } from '@/audio/config';
@@ -50,7 +50,7 @@ export const JsonSaveTab: React.FC<JsonSaveTabProps> = ({ snap }) => {
           <StudioActionBtn testID="studio-reset-all" variant="dangerOutline" label="RESET ALL TO FACTORY DEFAULTS" onPress={() => setConfirmReset(true)} />
         ) : (
           <View style={st.confirmBox}>
-            <Text style={st.confirmText}>Reset every volume, EQ, arrangement, weapon, cue, synth patch, and ambience setting back to Factory Defaults?</Text>
+            <Text style={st.confirmText}>Reset every volume, EQ, soundtrack, weapon, cue, synth patch, and ambience setting back to Factory Defaults?</Text>
             <View style={studioSt.actionGrid}>
               <StudioActionBtn testID="studio-reset-cancel" flex variant="outline" label="CANCEL" onPress={() => setConfirmReset(false)} />
               <StudioActionBtn testID="studio-reset-confirm" flex variant="danger" label="CONFIRM RESET" onPress={() => { AudioConfigStore.reset({ save: true }); setConfirmReset(false); setSaveFeedback('Reset all audio settings back to Factory Defaults and saved.'); }} />

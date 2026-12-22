@@ -125,10 +125,8 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     expect(band.setSong).toHaveBeenCalledWith('redline-interceptor', { persist: false });
     expect(view.getByTestId('fx-preview-song-adaptation')).toHaveTextContent(/Redline Interceptor/);
 
-    press(view, 'fx-feedback-song-classic');
-    expect(view.getByTestId('fx-feedback-classic-worlds')).toBeTruthy();
-    press(view, 'fx-feedback-world-boss');
-    expect(band.play).toHaveBeenCalledWith('boss');
+    expect(view.queryByTestId('fx-feedback-song-classic')).toBeNull();
+    expect(view.queryByTestId('fx-feedback-classic-worlds')).toBeNull();
 
     press(view, 'fx-feedback-song-velvet-guillotine');
     press(view, 'fx-sfx-mode-sting');

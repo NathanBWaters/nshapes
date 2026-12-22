@@ -106,12 +106,6 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
                         <View style={st.metaBadgesRow}>
                           <View style={st.metaPill}><Text style={st.metaPillMono} numberOfLines={1}>{`${song.bpm} BPM · ${song.keyLabel}`}</Text></View>
                           <View style={st.metaPillSoft}><Text style={st.metaPillText} numberOfLines={1}>{song.genre}</Text></View>
-                          {song.isClassic ? (
-                            <View style={st.classicBadge}>
-                              <Icon name="lorc/rainbow-star" size={11} color={COLORS.deepOnyx} noShadow />
-                              <Text style={st.classicBadgeText} numberOfLines={1}>10 Adaptive World Scores</Text>
-                            </View>
-                          ) : null}
                         </View>
                         <Text style={st.songTagline}>{song.tagline}</Text>
                         <Text style={st.songCredit}>{song.inspiredBy}</Text>
@@ -152,7 +146,7 @@ export const SongSwitcherPill: React.FC<SongSwitcherPillProps> = ({
 }) => {
   const reducedMotion = useReducedMotion();
   const activeSong = useAudioConfig().draft.soundtrack.activeSong;
-  const meta = SONG_CATALOG[activeSong] ?? SONG_CATALOG.classic;
+  const meta = SONG_CATALOG[activeSong] ?? SONG_CATALOG['cloudline-drift'];
   const [open, setOpen] = useState(false);
   const [modalMounted, setModalMounted] = useState(false);
   const prevSongRef = useRef(activeSong);
@@ -237,8 +231,6 @@ const st = StyleSheet.create({
   metaPillMono: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 10.5, fontWeight: '800', color: COLORS.slateCharcoal, flexShrink: 1 },
   metaPillSoft: { backgroundColor: '#F6F2EC', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 1.5, maxWidth: '100%' },
   metaPillText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: '#57524C', flexShrink: 1 },
-  classicBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FEF3C7', borderRadius: 5, borderWidth: 1, borderColor: '#D97706', paddingHorizontal: 6, paddingVertical: 1.5, maxWidth: '100%' },
-  classicBadgeText: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '800', color: COLORS.deepOnyx, flexShrink: 1 },
   songTagline: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16, fontWeight: '600', color: COLORS.deepOnyx },
   songCredit: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, lineHeight: 14, fontWeight: '600', color: '#6B655D' },
   togglesBox: { marginTop: 4, backgroundColor: COLORS.paperBeige, borderRadius: 10, borderWidth: 1.5, borderColor: '#D4CCC0', paddingHorizontal: 10, paddingVertical: 6 },

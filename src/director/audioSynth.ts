@@ -1,6 +1,8 @@
 /** TrioEvo Director's Cut — Procedural 48 kHz 16-bit Stereo Music & Frame-Locked SFX Synthesizer. */
 import { FACTORY_AUDIO_CONFIG } from '../audio/defaults';
-import { chordRoot, degreeToFreq, ladderDegree, parseNote, strum, type ModeName } from '../audio/theory';
+import { SONG_PACKS } from '../audio/songPacks';
+import { degreeToFreq, ladderDegree, type ModeName } from '../audio/theory';
+import type { SongId, SongPack } from '../audio/types';
 import { clamp, writeBinaryInDir } from './directorUtils';
 import { wavBytesToDataUri, wrapPcmAsWav } from './geminiVoice';
 import type { AnalyzedMove, DirectorScenePlan, DirectorStoryboard, EvaluatedCascadeBeat, MatchAnalysisDossier } from './storyboardSchema';
@@ -204,7 +206,6 @@ class SynthCanvas {
 
 // ─── Timeline, Sidechain Ducking & WAV Encoding ─────────────────────────────
 
-const parseBar = (raw: string) => raw.trim().split(/\s+/).filter((t) => t !== '|');
 const countHold = (seq: ArrayLike<string>, pos: number, limit: number) => {
   let hold = 1;
   while (pos + hold < limit && seq[pos + hold] === '-') hold++;
@@ -266,58 +267,92 @@ function encodeStereoFloatToWav(canvas: SynthCanvas): Uint8Array {
 
 const BASS_OFFSETS: Record<string, number> = { R: 0, 3: 2, 5: 4, 7: 6, 8: 7 };
 
+const LEGACY_ARRANGEMENT_TO_SONG: Readonly<Record<string, SongId>> = {
+  boss: 'redline-interceptor',
+  summit: 'velvet-guillotine',
+  canyon: 'sunset-boulevard',
+  peaks: 'orbital-drift',
+  woods: 'orbital-drift',
+  meadow: 'cloudline-drift',
+};
+
+const parseSoloStep = (ch: string | undefined): number | null => {
+  if (!ch || ch === '.' || ch === '-') return null;
+  const code = ch.charCodeAt(0);
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 97 && code <= 101) return 10 + (code - 97);
+  if (code >= 65 && code <= 69) return 10 + (code - 65);
+  return null;
+};
+
+function resolveDirectorSongPack(musicArrangement?: string): SongPack {
+  if (musicArrangement && musicArrangement in SONG_PACKS) {
+    return SONG_PACKS[musicArrangement as SongId];
+  }
+  const mapped = musicArrangement ? LEGACY_ARRANGEMENT_TO_SONG[musicArrangement] : undefined;
+  return SONG_PACKS[mapped ?? 'velvet-guillotine'];
+}
+
 function synthesizeMusicBuffer(dossier: MatchAnalysisDossier, storyboard: DirectorStoryboard, windows: SceneTimelineWindow[], sampleRate: number): SynthCanvas {
   const totalSec = Math.max(0.5, storyboard.totalDurationSec);
   const c = new SynthCanvas(totalSec, sampleRate, 0x7210e701);
-  const arr = FACTORY_AUDIO_CONFIG.arrangements[storyboard.musicArrangement || 'summit'] ?? FACTORY_AUDIO_CONFIG.arrangements.summit;
-  const mode: ModeName = arr.mode || 'mixolydian', baseKey = arr.key ?? 0;
-  const stepSec = 60 / (storyboard.musicBpm || arr.bpm || 128) / 4;
-  const intro = parseBar(FACTORY_AUDIO_CONFIG.melodies.introPickup);
-  const themeA = parseBar(FACTORY_AUDIO_CONFIG.melodies.theme);
-  const themeB = parseBar(arr.sectionB === 'battle' ? FACTORY_AUDIO_CONFIG.melodies.themeBattleB : FACTORY_AUDIO_CONFIG.melodies.themeB);
+  const pack = resolveDirectorSongPack(storyboard.musicArrangement);
+  const mode: ModeName = pack.meta.mode, baseKey = pack.key;
+  const stepSec = 60 / (storyboard.musicBpm || pack.meta.bpm || 110) / 4;
   const mvpVoice = dossier.weapons[0]?.id ? FACTORY_AUDIO_CONFIG.weapons[dossier.weapons[0].id] : undefined;
   const climaxWin = windows.find((w) => w.scene.kind === 'climax_ko');
+  const soloVoice = pack.soloVoiceA;
 
   for (let step = 0; step * stepSec < totalSec; step++) {
     const t = step * stepSec;
     const inClimax = climaxWin !== undefined && t >= climaxWin.startSec && t < climaxWin.endSec;
     const keyShift = inClimax ? baseKey + 2 : baseKey;
-    const bar = Math.floor(step / 16), stepInBar = step % 16, rootDeg = chordRoot(mode, bar);
+    const bar = Math.floor(step / 16), stepInBar = step % 16;
+    const chordIdx = bar % pack.chords.length;
+    const rootDeg = pack.chords[chordIdx];
+    const voicing = pack.voicings[chordIdx] ?? [0, 2, 4, 6];
 
-    const formStep = (step - 16) % 256;
-    const melSrc = bar === 0 ? intro : formStep < 128 ? themeA : themeB;
-    const melPos = bar === 0 ? stepInBar : formStep < 128 ? formStep : formStep - 128;
-    const parsed = melSrc[melPos] && melSrc[melPos] !== '.' && melSrc[melPos] !== '-' ? parseNote(melSrc[melPos]) : null;
-    if (parsed) {
-      const hold = countHold(melSrc, melPos, melSrc.length);
-      const freq = degreeToFreq(mode, keyShift, parsed.degree, parsed.octave + Math.round((arr.leadOctave ?? 0) / 12));
-      const dur = hold * stepSec * 0.94, amp = 0.16 * (arr.leadVol ?? 0.7) * (inClimax ? 1.15 : 1), rel = Math.min(0.08, dur * 0.35);
-      c.tone(t, dur, freq, 'pulse', amp, { duty: arr.leadDuty ?? 0.25, pan: -0.12, att: 0.008, rel, lp: 0.32, vib: hold >= 3 ? (arr.leadVibrato ?? 0.004) : 0 });
-      c.tone(t, dur, freq * 1.003, 'triangle', amp * 0.55, { pan: 0.14, att: 0.01, rel, lp: 0.45 });
-    }
     if (stepInBar === 0) {
-      strum(rootDeg).slice(0, 3).forEach((deg, i) => {
-        const freq = degreeToFreq(mode, keyShift, deg, 3);
-        c.tone(t, 16 * stepSec * 0.98, freq, 'triangle', 0.065, {
-          pan: i === 0 ? -0.35 : i === 1 ? 0.35 : 0, att: 0.06, rel: 0.12, lp: 0.22,
-        });
+      voicing.slice(0, 4).forEach((iv, i) => {
+        const freq = degreeToFreq(mode, keyShift, rootDeg + iv, 3);
+        const pan = i === 0 ? -0.42 : i === 1 ? 0.42 : i === 2 ? -0.18 : 0.18;
+        c.tone(t, 16 * stepSec * 0.98, freq, 'saw', 0.042, { pan, att: 0.08, rel: 0.18, lp: 0.18 });
+        c.tone(t, 16 * stepSec * 0.98, freq * 1.003, 'triangle', 0.055, { pan: -pan * 0.6, att: 0.06, rel: 0.16, lp: 0.24 });
       });
       if (bar === 1 || (inClimax && bar % 4 === 0)) c.crash(t, 0.14);
     }
-    const bassTok = arr.bass[stepInBar] ?? '.';
-    if (bassTok !== '.' && bassTok !== '-') {
-      const freq = degreeToFreq(mode, keyShift, rootDeg + (BASS_OFFSETS[bassTok] ?? 0), arr.bassOctave ?? 2);
-      const dur = Math.max(stepSec * 0.85, countHold(arr.bass, stepInBar, 16) * stepSec * 0.92);
-      c.tone(t, dur, freq, 'triangle', 0.24, { att: 0.004, rel: 0.04, lp: 0.42 });
-      c.tone(t, dur * 0.8, freq * 2, 'saw', 0.075, { att: 0.005, rel: 0.035, lp: 0.18 });
+
+    if (bar >= 1) {
+      const phrase = inClimax ? soloVoice.climaxPhrase : soloVoice.phrases[bar % soloVoice.phrases.length];
+      const degOff = parseSoloStep(phrase[stepInBar]);
+      if (degOff !== null) {
+        const hold = countHold(phrase, stepInBar, phrase.length);
+        const freq = degreeToFreq(mode, keyShift, rootDeg + degOff, soloVoice.octave);
+        const dur = hold * stepSec * 0.94;
+        const amp = 0.14 * (inClimax ? 1.18 : 0.92);
+        const rel = Math.min(0.1, dur * 0.35);
+        c.tone(t, dur, freq, 'saw', amp, { pan: -0.14, att: 0.01, rel, lp: inClimax ? 0.44 : 0.32, vib: hold >= 3 ? 0.004 : 0 });
+        c.tone(t, dur, freq * 1.004, 'triangle', amp * 0.55, { pan: 0.16, att: 0.012, rel, lp: 0.42 });
+      }
     }
-    if ((arr.arp || inClimax) && stepInBar % 2 === 0 && bar >= 1) {
-      const degs = strum(rootDeg);
-      const freq = degreeToFreq(mode, keyShift, degs[(stepInBar / 2) % degs.length], 4);
-      c.tone(t, stepSec * 1.15, freq, 'pulse', inClimax ? 0.075 : 0.055, {
-        duty: arr.arpDuty ?? 0.125, pan: stepInBar % 4 === 0 ? -0.38 : 0.38, att: 0.004, rel: 0.045, lp: 0.34,
+
+    const bassPat = inClimax ? pack.bassPatterns.battleB : pack.bassPatterns.battleA;
+    const bassTok = bassPat[stepInBar] ?? '.';
+    if (bassTok !== '.' && bassTok !== '-') {
+      const freq = degreeToFreq(mode, keyShift, rootDeg + (BASS_OFFSETS[bassTok] ?? 0), pack.bassOctave);
+      const dur = Math.max(stepSec * 0.85, countHold(bassPat, stepInBar, 16) * stepSec * 0.92);
+      c.tone(t, dur, freq, 'triangle', 0.24, { att: 0.004, rel: 0.04, lp: 0.42 });
+      c.tone(t, dur * 0.85, freq * 2, 'saw', 0.085, { att: 0.005, rel: 0.035, lp: 0.22 });
+    }
+
+    if (stepInBar % 2 === 0 && bar >= 1) {
+      const deg = rootDeg + voicing[(stepInBar / 2) % voicing.length];
+      const freq = degreeToFreq(mode, keyShift, deg, 4);
+      c.tone(t, stepSec * 1.15, freq, 'pulse', inClimax ? 0.075 : 0.052, {
+        duty: 0.25, pan: stepInBar % 4 === 0 ? -0.38 : 0.38, att: 0.004, rel: 0.05, lp: 0.34,
       });
     }
+
     if (mvpVoice && bar >= 2 && bar % 2 === 1) {
       const ch = mvpVoice.riff[stepInBar];
       if (ch && ch >= '0' && ch <= '9') {
@@ -325,10 +360,12 @@ function synthesizeMusicBuffer(dossier: MatchAnalysisDossier, storyboard: Direct
         c.tone(t, stepSec * 1.2, freq, 'fmBell', 0.055, { pan: mvpVoice.pan ?? 0.3, att: 0.004, rel: 0.06 });
       }
     }
+
     if (bar >= 1 || stepInBar >= 12) {
-      const d = arr.drums[stepInBar] ?? '.';
+      const drumPat = inClimax ? pack.drumPatterns.battleB : pack.drumPatterns.battleA;
+      const d = drumPat[stepInBar] ?? '.';
       if (d === 'k') c.kick(t, inClimax ? 0.44 : 0.36);
-      else if (d === 's') c.snare(t, inClimax ? 0.28 : 0.22);
+      else if (d === 'K' || d === 'C' || d === 's' || d === 'b') c.snare(t, inClimax ? 0.28 : 0.22);
       else if (d === 'h' || d === 'o') c.hat(t, d === 'o', d === 'o' ? 0.13 : 0.11);
     }
   }
@@ -363,7 +400,7 @@ function synthesizeSfxBuffer(
   dossier: MatchAnalysisDossier, storyboard: DirectorStoryboard, windows: SceneTimelineWindow[], sampleRate: number, sfxVolume: number,
 ): { canvas: SynthCanvas; cueCount: number } {
   const c = new SynthCanvas(storyboard.totalDurationSec, sampleRate, 0x5f8c0de9);
-  const mode: ModeName = (FACTORY_AUDIO_CONFIG.arrangements[storyboard.musicArrangement] ?? FACTORY_AUDIO_CONFIG.arrangements.summit).mode || 'mixolydian';
+  const mode: ModeName = resolveDirectorSongPack(storyboard.musicArrangement).meta.mode;
   const moveMap = new Map<number, AnalyzedMove>(dossier.signatureMoves.map((m) => [m.moveIndex, m]));
   let cueCount = 0;
 

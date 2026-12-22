@@ -1,6 +1,6 @@
 /**
  * Tactile Storybook UI controls, declarative field sliders, and shared styles
- * for all 7 Audio Studio tabs and SettingsSheet. Zero 3P slider dependencies.
+ * for all 6 Audio Studio tabs and SettingsSheet. Zero 3P slider dependencies.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {

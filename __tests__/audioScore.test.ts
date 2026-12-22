@@ -14,14 +14,13 @@ import {
   chip, foldFreq, IDLE_AUDIO_SUSPEND_MS, makeSoftClipCurve, MASTER_BUS, MAX_OSC_FREQ_HZ, MAX_VOICES,
   MOBILE_LIVE_HALL_SECONDS, REVERB_SECONDS, resolveSpace, SFX_BUS_GAIN, SFX_TIER_GAINS, SOFT_CLIP_CEILING,
 } from '@/audio/chip';
-import { DIRECTOR, NO_ALERTS, capAlerts, direct, resolveLeadMode, restingMix, worldTone, type FightMood } from '@/audio/director';
+import { DIRECTOR, NO_ALERTS, WORLD_TONE, capAlerts, direct, resolveLeadMode, restingMix, worldTone, type FightMood } from '@/audio/director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META } from '@/audio/fighterVoices';
 import { DRUMS, INSTRUMENTS, subDrop } from '@/audio/instruments';
 import { setMusicEnabled, setSfxEnabled, sfx } from '@/audio';
-import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
+import { AudioConfigStore, SONG_IDS, resetAudioConfigForTests } from '@/audio/config';
 import { audioFlags } from '@/audio/settings';
-import * as songsMod from '@/audio/songs';
-import { ARRANGEMENTS, INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B } from '@/audio/songs';
+import { SONG_PACKS } from '@/audio/songPacks';
 import { EVOLUTION_IDS, themeOf } from '@/audio/themes';
 import {
   BRIGHTNESS, MODES, PROGRESSIONS, chordRoot, degreeToMidi, degreeToSemis, hashOf, isMinor,
@@ -89,12 +88,10 @@ describe('theory', () => {
     }
   });
 
-  it('the tune is written in notes the theory can read', () => {
-    for (const tok of [...INTRO_PICKUP, ...THEME, ...THEME_B, ...THEME_BATTLE_B]) {
-      if (tok !== '-' && tok !== '.') expect({ tok, parsed: parseNote(tok) !== null }).toEqual({ tok, parsed: true });
-    }
-    expect([INTRO_PICKUP.length, THEME.length, THEME_B.length, THEME_BATTLE_B.length]).toEqual([16, 128, 128, 128]);
+  it('parseNote reads letter-and-octave notation cleanly', () => {
     expect(parseNote('E5')).toEqual({ degree: 2, octave: 5 });
+    expect(parseNote('C4')).toEqual({ degree: 0, octave: 4 });
+    expect(parseNote('invalid')).toBeNull();
   });
 
   it('the streak ladder only ever climbs, and has no half-step in it', () => {
@@ -228,9 +225,9 @@ describe('evolution themes', () => {
 describe('the director', () => {
   afterEach(() => { resetAudioConfigForTests(); });
 
-  it('every world and every arrangement has a home key and mode', () => {
-    for (const name of Object.keys(ARRANGEMENTS)) expect([Boolean(worldTone(name).mode), worldTone(name).key]).toEqual([true, worldTone('map').key]);
-    for (const b of Object.values(BIOMES)) expect({ music: b.music, known: b.music in ARRANGEMENTS }).toEqual({ music: b.music, known: true });
+  it('every world and every biome has a home key and mode', () => {
+    for (const name of Object.keys(WORLD_TONE)) expect([Boolean(worldTone(name).mode), worldTone(name).key]).toEqual([true, worldTone('map').key]);
+    for (const b of Object.values(BIOMES)) expect({ music: b.music, known: b.music in WORLD_TONE }).toEqual({ music: b.music, known: true });
     expect(restingMix('map').lead).toBe(true);
   });
 
@@ -275,18 +272,20 @@ describe('the director', () => {
       .toEqual([DIRECTOR.idleLeadFloor, DIRECTOR.idleFilterFloorHz, true, true, true, 1]);
   });
 
-  it('an evolution lifts the key by its theme, brightens the mode and drives the drums', () => {
-    AudioConfigStore.setActiveSong('classic');
+  it('an evolution brightens the mode, drives the drums, and lifts the key when Dynamic Pitch Shifts is ON', () => {
     const theme = () => ({ lift: 4, brighten: 1 });
+    expect(dir({ foeHp: 0.6, evolutions: ['a'], evolutionEndsMs: 20000 }, theme).lift).toBe(0);
+
+    AudioConfigStore.setDynamicPitchShift(true);
     const [before, during, two] = [dir({ foeHp: 0.6 }, theme), dir({ foeHp: 0.6, evolutions: ['a'], evolutionEndsMs: 20000 }, theme), dir({ foeHp: 0.6, evolutions: ['a', 'b'], evolutionEndsMs: 20000 }, theme)];
-    expect([before.lift, during.lift, two.lift, during.mode, during.drums, during.evolutionFading, during.tempo > before.tempo]).toEqual([0, 4, 5, 'lydian', 3, false, true]);
+    expect([before.lift, during.lift, two.lift, during.mode, during.drums, during.evolutionFading, during.tempo > before.tempo]).toEqual([0, 2, 3, 'lydian', 3, false, true]);
     expect(dir({ evolutions: ['a'], evolutionEndsMs: 3000 }).evolutionFading).toBe(true);
     expect(BRIGHTNESS.indexOf(dir({ hearts: 1, evolutions: ['a'], evolutionEndsMs: 20000 }).mode)).toBeLessThan(BRIGHTNESS.indexOf(dir({ hearts: 1 }).mode));
   });
 
-  it('each wave is a semitone higher, up to two', () => {
-    AudioConfigStore.setActiveSong('classic');
-    expect([dir({ wave: 1, waves: 4 }).lift, dir({ wave: 3, waves: 4 }).lift]).toEqual([1, 2]);
+  it('high streak or hotStreak lifts the key by 1 semitone when Dynamic Pitch Shifts is ON', () => {
+    AudioConfigStore.setDynamicPitchShift(true);
+    expect([dir({ combo: 3, hotStreak: false }).lift, dir({ combo: 6, hotStreak: false }).lift, dir({ combo: 2, hotStreak: true }).lift]).toEqual([0, 1, 1]);
   });
 
   it('intermissions and pause slow and muffle the music; the warnings stop', () => {
@@ -478,13 +477,14 @@ describe('[AU-14] & [AU-15] pitch folding, FM Nyquist safety & phone-speaker mas
     expect(18795 / folded).toBeCloseTo(8, 5);
   });
 
-  it('keeps all melodic/ladder notes <= 2,600 Hz and all FM modulators < 0.42 * sampleRate across combo 1..20 & all worlds', () => {
-    AudioConfigStore.setActiveSong('classic');
+  it('keeps all melodic/ladder notes <= 2,600 Hz and all FM modulators < 0.42 * sampleRate across combo 1..20 & all songs', () => {
     try {
       for (const sampleRate of [44100, 22050]) {
         withAudioCtx({ sampleRate, initialTime: 0 }, mock => {
           const variantEvos = [0, 1, 2].map(slot => WEAPON_EVOLUTIONS.find(e => e.slotIndex === slot)!);
-          for (const [idx, arrangement] of Object.keys(ARRANGEMENTS).entries()) {
+          for (const [idx, songId] of SONG_IDS.entries()) {
+            AudioConfigStore.setActiveSong(songId);
+            const arrangement = (['meadow', 'woods', 'canyon', 'peaks', 'boss'] as const)[idx % 5];
             band.renderScript(3, [{ at: 0, mood: mood({ arrangement, foeHp: 0.1, combo: 15, evolutions: [variantEvos[idx % 3].id], evolutionEndsMs: 20000, weapons: ['snowball', 'glass-sword', 'fortunes-favor', 'cascade-core'] }) }], 0.05);
           }
           for (let combo = 1; combo <= 20; combo++) band.payout({ combo, tier: 3, rainbow: combo === 20 });
@@ -719,11 +719,10 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
     });
   });
 
-  it('[AU-17] [AU-18] [AU-19] [AU-20] cleans dead songs exports, ships 16-bar A-B + 136 BPM Summit + maxTempo 1.18 + Ionian hook + biome ambience', () => {
-    expect(['CHORDS' in songsMod, 'JINGLES' in songsMod, DIRECTOR.maxTempo, ARRANGEMENTS.boss.bpm * DIRECTOR.maxTempo < 175, worldTone('summit').mode])
-      .toEqual([false, false, 1.18, true, 'mixolydian']);
-    expect(['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss'].map(k => ARRANGEMENTS[k].bpm)).toEqual([118, 122, 128, 124, 136, 148]);
-    for (const k of ['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss']) expect([ARRANGEMENTS[k].useB, ARRANGEMENTS[k].sectionB]).toEqual([true, 'battle']);
+  it('[AU-17] [AU-18] [AU-19] [AU-20] ships 16-bar synthwave scores + maxTempo 1.18 + Ionian hook + biome ambience lifecycle', () => {
+    expect([DIRECTOR.maxTempo, SONG_PACKS['redline-interceptor'].meta.bpm * DIRECTOR.maxTempo < 175, worldTone('summit').mode])
+      .toEqual([1.18, true, 'mixolydian']);
+    for (const songId of SONG_IDS) expect(SONG_PACKS[songId].chords).toHaveLength(16);
 
     const summitRun = startFight({ level: testLevel({ id: '5-1', biome: 'summit', isBoss: false }) });
     expect(moodOf(summitRun, { arrangement: 'boss', paused: false, timeTotal: summitRun.timeLeft }).arrangement).toBe('summit');
@@ -732,12 +731,11 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
     }
     expect([resolveLeadMode('woods', 'dorian', false), resolveLeadMode('boss', 'aeolian', false), resolveLeadMode('story', 'aeolian', false)]).toEqual(['dorian', 'aeolian', 'aeolian']);
     expect([
-      ARRANGEMENTS.title.bpm, ARRANGEMENTS.story.bpm, ARRANGEMENTS.camp.bpm, restingMix('title').drums, restingMix('story').drums,
+      restingMix('title').drums, restingMix('story').drums,
       biomeToAmbienceKind('camp'), biomeToAmbienceKind('summit'), biomeToAmbienceKind('woods'), biomeToAmbienceKind('meadow'),
-    ]).toEqual([96, 88, 98, 0, 0, 'campfire', 'mountainWind', 'woodlandBreeze', 'meadowAir']);
+    ]).toEqual([0, 0, 'campfire', 'mountainWind', 'woodlandBreeze', 'meadowAir']);
 
     withAudioCtx({ sampleRate: 44100 }, () => {
-      AudioConfigStore.setActiveSong('classic');
       try {
         const before = chip.voiceCount;
         band.renderPassage([{ arrangement: 'summit', bars: 16 }], 0.05);

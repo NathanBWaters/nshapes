@@ -1,4 +1,4 @@
-/** Unified 7-tab TrioEvo Audio Studio & Mixer (mounted inside Settings and at `/dev/sound`). */
+/** Unified 6-tab TrioEvo Audio Studio & Mixer (mounted inside Settings and at `/dev/sound`). */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -27,14 +27,12 @@ import { StageTab } from './StageTab';
 import { SynthTab } from './SynthTab';
 import { TransportDock } from './TransportDock';
 import { WeaponsTab } from './WeaponsTab';
-import { WorldsTab } from './WorldsTab';
 
-export type StudioTabId = 'mixer' | 'stage' | 'worlds' | 'weapons' | 'cues' | 'synth' | 'json';
+export type StudioTabId = 'mixer' | 'stage' | 'weapons' | 'cues' | 'synth' | 'json';
 
 const TABS: readonly { id: StudioTabId; label: string; icon: IconName; sections: readonly string[] }[] = [
   { id: 'mixer', label: 'Mixer', icon: 'skoll/sound-waves', sections: ['soundtrack', 'volumes', 'buses', 'master', 'space', 'ducking', 'musicLayers'] },
   { id: 'stage', label: 'Statuses', icon: 'delapouite/metronome', sections: ['statuses', 'director'] },
-  { id: 'worlds', label: 'Worlds', icon: 'delapouite/harp', sections: ['arrangements', 'melodies'] },
   { id: 'weapons', label: 'Weapons', icon: 'lorc/crossed-swords', sections: ['weapons', 'evolutions'] },
   { id: 'cues', label: 'Cues', icon: 'lorc/bright-explosion', sections: ['cues', 'payouts', 'fighters', 'legacySfx'] },
   { id: 'synth', label: 'Synth', icon: 'lorc/resonance', sections: ['instruments', 'drums', 'ambience'] },
@@ -232,7 +230,6 @@ export const AudioStudio: React.FC<AudioStudioProps> = ({ standalone = false, in
               onPatchMood={patchMood} onStartWithMood={startWithMood} onStop={stopBand}
             />
           )}
-          {tab === 'worlds' && <WorldsTab cfg={snap.draft} selectedWorld={mood.arrangement} onSelectWorld={selectWorld} />}
           {tab === 'weapons' && <WeaponsTab cfg={snap.draft} mood={mood} running={running} onPatchMood={patchMood} />}
           {tab === 'cues' && <CuesTab cfg={snap.draft} />}
           {tab === 'synth' && <SynthTab cfg={snap.draft} activeAmbience={activeAmbience} onToggleAmbience={toggleAmbience} />}

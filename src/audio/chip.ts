@@ -1653,10 +1653,7 @@ export class Chip {
     }
     const g = ctx.createGain();
     g.gain.value = 0.0001;
-    let v = (opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
-    const isMusicPulse = opts.bus !== 'sfx' && (opts.voice === 'pulse1' || opts.voice === 'pulse2');
-    const mb = cfg.musicBalance;
-    if (isMusicPulse && mb.chipLeadTame > 0) v /= 1 + mb.chipLeadTame * 0.45 * Math.max(0, Math.log2(Math.max(20, freq) / 440));
+    const v = (opts.vol !== undefined && Number.isFinite(opts.vol) ? Math.max(0, opts.vol) : 0.5) * (opts.voice === 'wave' ? 0.9 : 0.35);
     const decay = opts.decay !== undefined && Number.isFinite(opts.decay) ? Math.max(0, Math.min(1, opts.decay)) : 0.35;
     const attackEnd = Math.min(0.005, dur * 0.35);
     const sustainEnd = Math.max(attackEnd + 0.001, Math.min(dur * 0.85, dur - 0.001));
@@ -1664,8 +1661,7 @@ export class Chip {
     g.gain.linearRampToValueAtTime(Math.max(0.0001, v), at + attackEnd);
     g.gain.linearRampToValueAtTime(Math.max(0.0001, v * (1 - decay)), at + sustainEnd);
     g.gain.linearRampToValueAtTime(0.0001, at + dur);
-    if (isMusicPulse && mb.chipLeadLpfHz < 16000) osc.connect(makeBiquad(ctx, 'lowpass', this.nyquistCapFor(ctx, Math.max(800, mb.chipLeadLpfHz), 16000), 0.6)).connect(g);
-    else osc.connect(g);
+    osc.connect(g);
     osc.start(at); osc.stop(at + dur + 0.02);
     return { gain: g, sources };
   }

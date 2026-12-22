@@ -1,6 +1,6 @@
 /**
  * Algorithmic Perceptual Audio Auto-Balancer (ITU-R BS.1770-4 K-Weighted LUFS).
- * Offline-renders worlds, music stems, Armory weapon stings, and SFX priority tiers
+ * Offline-renders all 5 soundtracks, music stems, Armory weapon stings, and SFX priority tiers
  * through the real Web Audio synth and solves gain trims for balanced loudness.
  */
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
@@ -13,7 +13,6 @@ import {
 import { NO_ALERTS, type FightMood } from './director';
 import { audioFlags } from './settings';
 import { classifyWeaponRole, SYNTHWAVE_SONG_IDS, type SynthwaveSongId } from './songPacks';
-import { ARRANGEMENTS } from './songs';
 import type { SongId, WeaponRoleFamily } from './types';
 import { WEAPON_VOICES } from './voices';
 
@@ -114,30 +113,30 @@ export type AutoBalanceProfileId = 'cardFocus' | 'arcade' | 'chill' | 'sfxPriori
 export interface AutoBalanceProfile {
   id: AutoBalanceProfileId; label: string; description: string;
   musicBusGain: number; sfxBusGain: number; ambienceBusGain: number;
-  musicBalance: MusicBalanceConfig; worldLeadTargetLufs: number;
+  musicBalance: MusicBalanceConfig; songBattleTargetLufs: number;
   stemTargetsLufs: Record<MusicLayerKey, number>; weaponStingTargetLufs: number; sfxTierTargetsLufs: Record<SfxTier, number>;
 }
 
 const makeProfile = (
   id: AutoBalanceProfileId, label: string, description: string, buses: [number, number, number],
-  bal: [number, number, number, number, number, number], stems: [number, number, number, number, number, number, number, number, number, number],
+  bal: [number, number, number], songBattleTargetLufs: number, stems: [number, number, number, number, number, number, number],
   weaponStingTargetLufs: number, tiers: [number, number, number, number]
 ): AutoBalanceProfile => ({
   id, label, description, musicBusGain: buses[0], sfxBusGain: buses[1], ambienceBusGain: buses[2],
-  musicBalance: { pocketHz: bal[0], pocketQ: bal[1], pocketGainDb: bal[2], chipLeadLpfHz: bal[3], chipLeadTame: bal[4], leadStackDuck: bal[5] },
-  worldLeadTargetLufs: stems[0],
+  musicBalance: { pocketHz: bal[0], pocketQ: bal[1], pocketGainDb: bal[2] },
+  songBattleTargetLufs,
   stemTargetsLufs: {
-    lead: stems[0], worldColour: stems[1], counter: stems[2], bass: stems[3], subBass: stems[4],
-    arp: stems[5], pad: stems[6], drums: stems[7], weaponRiffs: stems[8], evolutionLayer: stems[9],
+    bass: stems[0], subBass: stems[1], arp: stems[2], pad: stems[3],
+    drums: stems[4], weaponRiffs: stems[5], evolutionLayer: stems[6],
   },
   weaponStingTargetLufs, sfxTierTargetsLufs: { S: tiers[0], A: tiers[1], B: tiers[2], C: tiers[3] },
 });
 
 export const AUTO_BALANCE_PROFILES: Record<AutoBalanceProfileId, AutoBalanceProfile> = {
-  cardFocus: makeProfile('cardFocus', 'Card-Focus Balanced', 'Tucks the lead melody comfortably behind rhythm & SFX so card scanning feels effortless while every biome & weapon sits at matched perceptual loudness.', [0.32, 0.6, 0.1], [2900, 1.0, -2.5, 4200, 0.72, 0.45], [-29.5, -35.5, -34.0, -25.5, -31.0, -35.0, -31.5, -25.5, -28.5, -27.5], -31.5, [-16.0, -17.5, -28.0, -36.5]),
-  arcade: makeProfile('arcade', 'Balanced Arcade', 'Punchier classic-chiptune melody presence (+2.2 dB lead, brighter pulse filter) while keeping all 10 worlds & 64 weapons leveled without ear spikes.', [0.36, 0.6, 0.1], [3100, 1.0, -1.5, 6000, 0.45, 0.35], [-26.8, -32.5, -31.5, -24.0, -29.5, -33.0, -30.0, -24.0, -26.5, -25.5], -30.0, [-15.5, -17.0, -27.0, -35.5]),
-  chill: makeProfile('chill', 'Chill / Low-Fatigue', 'Extra-warm lead filter (3.2 kHz), deeper midrange pocket (-3.5 dB), and relaxed lead level for long comfortable card sessions.', [0.28, 0.55, 0.11], [2700, 0.9, -3.5, 3200, 0.85, 0.55], [-32.5, -38.0, -36.5, -27.5, -32.5, -37.0, -33.0, -27.5, -31.0, -30.0], -33.5, [-18.0, -19.5, -30.0, -38.0]),
-  sfxPriority: makeProfile('sfxPriority', 'SFX & Combat Priority', 'Steps the entire soundtrack back so card taps, parries, weapon stings, and hazard alerts command maximum clarity.', [0.25, 0.64, 0.08], [2800, 0.9, -3.5, 3800, 0.78, 0.5], [-33.0, -38.5, -37.0, -28.5, -33.5, -37.5, -34.0, -28.5, -31.5, -30.5], -30.5, [-15.0, -16.5, -26.5, -35.0]),
+  cardFocus: makeProfile('cardFocus', 'Card-Focus Balanced', 'Tucks the soundtrack bed comfortably behind SFX so card scanning feels effortless while every song & weapon sits at matched perceptual loudness.', [0.32, 0.6, 0.1], [2900, 1.0, -2.5], -13.5, [-25.5, -31.0, -35.0, -31.5, -25.5, -28.5, -27.5], -23.5, [-16.0, -17.5, -28.0, -36.5]),
+  arcade: makeProfile('arcade', 'Balanced Arcade', 'Punchier soundtrack presence (-1.5 dB pocket, higher music bus) while keeping all 5 tracks & 69 weapons leveled without ear spikes.', [0.36, 0.6, 0.1], [3100, 1.0, -1.5], -12.0, [-24.0, -29.5, -33.0, -30.0, -24.0, -26.5, -25.5], -22.5, [-15.5, -17.0, -27.0, -35.5]),
+  chill: makeProfile('chill', 'Chill / Low-Fatigue', 'Deeper midrange pocket (-3.5 dB) and relaxed synth bed level for long comfortable card sessions.', [0.28, 0.55, 0.11], [2700, 0.9, -3.5], -15.5, [-27.5, -32.5, -37.0, -33.0, -27.5, -31.0, -30.0], -25.0, [-18.0, -19.5, -30.0, -38.0]),
+  sfxPriority: makeProfile('sfxPriority', 'SFX & Combat Priority', 'Steps the entire soundtrack back so card taps, parries, weapon stings, and hazard alerts command maximum clarity.', [0.25, 0.64, 0.08], [2800, 0.9, -3.5], -16.0, [-28.5, -33.5, -37.5, -34.0, -28.5, -31.5, -30.5], -23.0, [-15.0, -16.5, -26.5, -35.0]),
 };
 export const AUTO_BALANCE_PROFILE_IDS: readonly AutoBalanceProfileId[] = ['cardFocus', 'arcade', 'chill', 'sfxPriority'];
 
@@ -152,8 +151,8 @@ export const solveLinearGain = (
 };
 
 const CALIBRATION_SR = 22050;
-const WORLD_KEYS = Object.keys(ARRANGEMENTS);
-const STEM_KEYS: readonly MusicLayerKey[] = ['lead', 'worldColour', 'counter', 'bass', 'subBass', 'arp', 'pad', 'drums', 'weaponRiffs', 'evolutionLayer'];
+const REFERENCE_SONG: SongId = 'cloudline-drift';
+const STEM_KEYS: readonly MusicLayerKey[] = ['bass', 'subBass', 'arp', 'pad', 'drums', 'weaponRiffs', 'evolutionLayer'];
 const TIER_REFERENCE_CUES: Record<SfxTier, readonly CueName[]> = { S: ['perfectParry', 'hurt'], A: ['bigHit', 'blast'], B: ['coins', 'heal'], C: ['tap', 'armed'] };
 const TIER_BOUNDS: Record<SfxTier, [number, number]> = { S: [0.75, 1.0], A: [0.6, 0.9], B: [0.42, 0.68], C: [0.28, 0.48] };
 
@@ -186,10 +185,11 @@ const muteMusicAndStatuses = (cfg: AudioConfig, keepLayer?: MusicLayerKey): Audi
   return cfg;
 };
 
-const makeUnityClone = (cfg: AudioConfig): AudioConfig => {
-  const copy = deepClone(cfg); copy.volumes = { master: 1, music: 1, sfx: 1, ambience: 1 }; copy.soundtrack.activeSong = 'classic'; return copy;
+const makeUnityClone = (cfg: AudioConfig, songId: SongId = REFERENCE_SONG): AudioConfig => {
+  const copy = deepClone(cfg); copy.volumes = { master: 1, music: 1, sfx: 1, ambience: 1 }; copy.soundtrack.activeSong = songId; return copy;
 };
-const soloMusicLayerConfig = (base: AudioConfig, soloKey: MusicLayerKey): AudioConfig => muteMusicAndStatuses(makeUnityClone(base), soloKey);
+const soloMusicLayerConfig = (base: AudioConfig, soloKey: MusicLayerKey, songId: SongId = REFERENCE_SONG): AudioConfig =>
+  muteMusicAndStatuses(makeUnityClone(base, songId), soloKey);
 const makeFullSongConfig = (base: AudioConfig, songId: SongId): AudioConfig => {
   const copy = deepClone(base); copy.volumes = { master: 1, music: 1, sfx: 1, ambience: 0 }; copy.soundtrack.activeSong = songId; copy.ambience.enabled = false; return copy;
 };
@@ -202,7 +202,7 @@ const activeBattleMood = (arrangement: string, extra: Partial<FightMood> = {}): 
   arrangement, boss: arrangement === 'boss', status: 'playing', paused: false,
   hearts: 4, maxHearts: 4, timeLeft: 120, timeTotal: 120, foeHp: 0.4, wave: 0, waves: 2,
   combo: 5, hotStreak: true, evolutions: [], evolutionEndsMs: Infinity, idleMs: 0, frozen: false,
-  weapons: ['blast-powder', 'rainbow-charm', 'mending-charm'], alerts: NO_ALERTS, ...extra,
+  weapons: ['blast-powder', 'rainbow-charm', 'mending-charm'], alerts: NO_ALERTS, battlePhase: 'battle', ...extra,
 });
 const ISOLATED_MOOD = activeBattleMood('meadow', { battlePhase: 'battle', weapons: [], hotStreak: false, passives: [], boonCount: 0 });
 
@@ -215,48 +215,42 @@ const measureScript = async (
   const ch = await renderProbe(cfg, renderDur, (b) => { b.renderScript(scriptDur, script, 0.05); }, sr, opts.channels ?? 1);
   return ch ? measureAudioLoudness(ch, sr, { shortSignal: opts.shortSignal }) : SILENT_METRICS;
 };
-const measureWorldLead = async (probeCfg: AudioConfig, world: string, renderDur: number, scriptDur: number): Promise<LoudnessMetrics> => {
-  const ch = await renderProbe(probeCfg, renderDur, (b) => {
-    if (ARRANGEMENTS[world]?.style === 'battle') b.renderScript(scriptDur, [{ at: 0, mood: activeBattleMood(world, { weapons: [] }) }], 0.05);
-    else b.renderPassage([{ arrangement: world, bars: 2 }], 0.05);
-  });
-  return ch ? measureAudioLoudness(ch, CALIBRATION_SR) : SILENT_METRICS;
-};
+const measureSongBattle = async (baseCfg: AudioConfig, songId: SongId, renderDur: number, scriptDur: number): Promise<LoudnessMetrics> =>
+  measureScript(makeFullSongConfig(baseCfg, songId), renderDur, scriptDur, [{ at: 0, mood: activeBattleMood('meadow') }]);
 
 // ─── Calibration Report Types & Mix Auto-Balance ────────────────────────────
 
-export interface WorldBalanceRow { world: string; beforeLufs: number; beforeEffectiveLufs: number; afterEstimatedLufs: number; beforeLeadVol: number; afterLeadVol: number; deltaDb: number; }
+export interface SongBalanceRow { songId: SongId; beforeLufs: number; beforeEffectiveLufs: number; afterEstimatedLufs: number; beforeGain: number; afterGain: number; deltaDb: number; }
 export interface StemBalanceRow { stem: MusicLayerKey; beforeLufs: number; beforeEffectiveLufs: number; targetLufs: number; beforeGain: number; afterGain: number; deltaDb: number; }
 export interface TierBalanceRow { tier: SfxTier; beforeLufs: number; targetLufs: number; beforeGain: number; afterGain: number; deltaDb: number; }
 export interface WeaponBalanceRow { weaponId: string; beforeLufs: number; beforeEffectiveLufs: number; beforeGain: number; afterGain: number; deltaDb: number; }
-export interface FullMixAudit { meadowLeadLufs: number; meadowBedLufs: number; meadowLeadToBedDb: number; battleFullLufs: number; battlePeakDb: number; battleHarshnessDb: number; worldLeadSpreadDb: number; }
+export interface FullMixAudit { overworldLufs: number; battleBedLufs: number; battleFullLufs: number; battlePeakDb: number; battleHarshnessDb: number; songSpreadDb: number; }
 export interface AutoBalanceProgress { stage: string; done: number; total: number; }
 export interface AutoBalanceOptions { profile?: AutoBalanceProfileId; baseConfig?: AudioConfig; scope?: 'mix' | 'full'; onProgress?: (p: AutoBalanceProgress) => void; }
 export interface AutoBalanceResult {
   ok: boolean; error?: string; profileId: AutoBalanceProfileId; scope: 'mix' | 'full'; config: AudioConfig;
-  worlds: WorldBalanceRow[]; stems: StemBalanceRow[]; tiers: TierBalanceRow[]; weapons: WeaponBalanceRow[];
+  songs: SongBalanceRow[]; stems: StemBalanceRow[]; tiers: TierBalanceRow[]; weapons: WeaponBalanceRow[];
   beforeAudit: FullMixAudit; afterAudit: FullMixAudit; summaryText: string;
 }
 
-const SILENT_AUDIT: FullMixAudit = { meadowLeadLufs: -100, meadowBedLufs: -100, meadowLeadToBedDb: 0, battleFullLufs: -100, battlePeakDb: -100, battleHarshnessDb: 0, worldLeadSpreadDb: 0 };
+const SILENT_AUDIT: FullMixAudit = { overworldLufs: -100, battleBedLufs: -100, battleFullLufs: -100, battlePeakDb: -100, battleHarshnessDb: 0, songSpreadDb: 0 };
 const fmtDb = (v: number): string => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`;
 
 const measureFullMixAudit = async (cfg: AudioConfig): Promise<FullMixAudit> => {
-  const unity = makeUnityClone(cfg), leadSoloCfg = soloMusicLayerConfig(unity, 'lead'), bedOnlyCfg = makeUnityClone(cfg);
-  bedOnlyCfg.musicLayers.layers.lead.enabled = false;
-  const leadM = await measureScript(leadSoloCfg, 3.6, 3.4, [{ at: 0, mood: activeBattleMood('meadow') }]);
-  const bedM = await measureScript(bedOnlyCfg, 3.6, 3.4, [{ at: 0, mood: activeBattleMood('meadow') }]);
+  const unity = makeUnityClone(cfg, REFERENCE_SONG);
+  const owM = await measureScript(unity, 3.6, 3.4, [{ at: 0, mood: activeBattleMood('map', { battlePhase: 'overworld', weapons: [], hotStreak: false, combo: 0 }) }]);
+  const bedM = await measureScript(unity, 3.6, 3.4, [{ at: 0, mood: activeBattleMood('meadow', { weapons: [] }) }]);
   const fullM = await measureScript(unity, 4.2, 4.0, [
     { at: 0, mood: activeBattleMood('meadow') },
     { at: 1.5, run: (bn) => bn.payout({ combo: 4, tier: 1 }) },
     { at: 2.6, run: (bn) => bn.cue('bigHit', { slot: 2 }) },
   ]);
-  const worldEffs: number[] = [];
-  for (const w of WORLD_KEYS) { const m = await measureWorldLead(leadSoloCfg, w, 3.0, 2.8); if (m.effectiveLufs > -80) worldEffs.push(m.effectiveLufs); }
+  const songEffs: number[] = [];
+  for (const sid of SONG_IDS) { const m = await measureSongBattle(cfg, sid, 3.0, 2.8); if (m.effectiveLufs > -80) songEffs.push(m.effectiveLufs); }
   return {
-    meadowLeadLufs: leadM.effectiveLufs, meadowBedLufs: bedM.effectiveLufs, meadowLeadToBedDb: round2(leadM.effectiveLufs - bedM.effectiveLufs),
+    overworldLufs: owM.effectiveLufs, battleBedLufs: bedM.effectiveLufs,
     battleFullLufs: fullM.lufs, battlePeakDb: fullM.peakDb, battleHarshnessDb: fullM.harshnessDb,
-    worldLeadSpreadDb: round2(worldEffs.length >= 2 ? Math.max(...worldEffs) - Math.min(...worldEffs) : 0),
+    songSpreadDb: round2(songEffs.length >= 2 ? Math.max(...songEffs) - Math.min(...songEffs) : 0),
   };
 };
 
@@ -275,13 +269,13 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
   if (!getOfflineCtor()) {
     return {
       ok: false, error: 'OfflineAudioContext is unavailable in this environment (run in a browser or Web build).',
-      profileId, scope, config: base, worlds: [], stems: [], tiers: [], weapons: [],
+      profileId, scope, config: base, songs: [], stems: [], tiers: [], weapons: [],
       beforeAudit: { ...SILENT_AUDIT }, afterAudit: { ...SILENT_AUDIT }, summaryText: 'OfflineAudioContext unavailable.',
     };
   }
 
   const weaponIds = scope === 'full' ? Object.keys(WEAPON_VOICES) : [];
-  const totalSteps = 1 + WORLD_KEYS.length + (STEM_KEYS.length - 1) + 4 + weaponIds.length + 1;
+  const totalSteps = 1 + SONG_IDS.length + STEM_KEYS.length + 4 + weaponIds.length + 1;
   let done = 0;
   const tickProgress = (stage: string) => { done += 1; opts.onProgress?.({ stage, done, total: totalSteps }); };
 
@@ -290,23 +284,22 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
   tickProgress('Measured current mix baseline');
 
   const next = applyAutoBalanceDspPreset(base, profileId);
-  next.musicLayers.layers.lead.gain = 1;
 
-  const worlds: WorldBalanceRow[] = [];
-  for (const world of WORLD_KEYS) {
-    const arrCfg = next.arrangements[world];
-    if (!arrCfg) continue;
-    const m = await measureWorldLead(soloMusicLayerConfig(next, 'lead'), world, 3.6, 3.4);
-    const { nextGain, deltaDb } = solveLinearGain(arrCfg.leadVol, m.effectiveLufs, profile.worldLeadTargetLufs, 0.1, 0.95);
-    worlds.push({ world, beforeLufs: m.lufs, beforeEffectiveLufs: m.effectiveLufs, afterEstimatedLufs: round2(m.effectiveLufs + deltaDb), beforeLeadVol: arrCfg.leadVol, afterLeadVol: nextGain, deltaDb });
-    arrCfg.leadVol = nextGain;
-    tickProgress(`Calibrated world lead: ${world}`);
+  const songs: SongBalanceRow[] = [];
+  for (const songId of SONG_IDS) {
+    const ov = next.soundtrack.songOverrides[songId];
+    if (!ov) continue;
+    const m = await measureSongBattle(next, songId, 3.6, 3.4);
+    const { nextGain, deltaDb } = solveLinearGain(ov.gain, m.effectiveLufs, profile.songBattleTargetLufs, 0.5, 1.6);
+    songs.push({ songId, beforeLufs: m.lufs, beforeEffectiveLufs: m.effectiveLufs, afterEstimatedLufs: round2(m.effectiveLufs + deltaDb), beforeGain: ov.gain, afterGain: nextGain, deltaDb });
+    ov.gain = nextGain;
+    tickProgress(`Calibrated soundtrack: ${songId}`);
     if (done % 3 === 0) await yieldToUi();
   }
 
   const tiers: TierBalanceRow[] = [];
   for (const tier of ['S', 'A', 'B', 'C'] as const) {
-    const probeCfg = muteMusicAndStatuses(makeUnityClone(next)), effs: number[] = [];
+    const probeCfg = muteMusicAndStatuses(makeUnityClone(next, REFERENCE_SONG)), effs: number[] = [];
     for (const cueName of TIER_REFERENCE_CUES[tier]) {
       const m = await measureScript(probeCfg, 1.0, 0.9, [{ at: 0, mood: activeBattleMood('meadow'), run: (bn) => bn.cue(cueName, { slot: 2, amount: 4 }) }], { shortSignal: true });
       if (m.effectiveLufs > -80) effs.push(m.effectiveLufs);
@@ -325,7 +318,7 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
 
   const weapons: WeaponBalanceRow[] = [];
   if (scope === 'full') {
-    const weaponProbeBase = muteMusicAndStatuses(makeUnityClone(next));
+    const weaponProbeBase = muteMusicAndStatuses(makeUnityClone(next, REFERENCE_SONG));
     for (let i = 0; i < weaponIds.length; i++) {
       const id = weaponIds[i], wCfg = next.weapons[id];
       if (!wCfg || !wCfg.enabled) { tickProgress(`Skipped muted weapon: ${id}`); continue; }
@@ -339,18 +332,13 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
     }
   }
 
-  const meadowW = worlds.find((w) => w.world === 'meadow');
-  const stems: StemBalanceRow[] = [{
-    stem: 'lead', beforeLufs: meadowW?.beforeLufs ?? -100, beforeEffectiveLufs: meadowW?.beforeEffectiveLufs ?? -100,
-    targetLufs: profile.stemTargetsLufs.lead, beforeGain: base.musicLayers.layers.lead.gain, afterGain: 1, deltaDb: 0,
-  }];
+  const stems: StemBalanceRow[] = [];
   const firstEvoId = WEAPON_EVOLUTIONS[0].id;
   for (const stem of STEM_KEYS) {
-    if (stem === 'lead') continue;
     const layer = next.musicLayers.layers[stem];
     const moodExtra: Partial<FightMood> = stem === 'evolutionLayer' ? { evolutions: [firstEvoId], evolutionEndsMs: 25000, foeHp: 0.25, combo: 8 }
-      : stem === 'counter' ? { foeHp: 0.12, combo: 8, hotStreak: true, boss: true } : stem === 'pad' ? { foeHp: 0.4, combo: 6, hearts: 3 } : { foeHp: 0.35, combo: 6 };
-    const m = await measureScript(soloMusicLayerConfig(next, stem), 3.6, 3.4, [{
+      : stem === 'pad' ? { foeHp: 0.4, combo: 6, hearts: 3 } : { foeHp: 0.35, combo: 6 };
+    const m = await measureScript(soloMusicLayerConfig(next, stem, REFERENCE_SONG), 3.6, 3.4, [{
       at: 0, mood: activeBattleMood('meadow', moodExtra),
       run: stem === 'weaponRiffs' ? (bn) => { bn.fire('blast-powder', 0); bn.fire('rainbow-charm', 1); } : undefined,
     }]);
@@ -365,20 +353,20 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
   const afterAudit = await measureFullMixAudit(next);
   tickProgress('Completed post-balance verification');
 
-  const topLeadTrim = [...worlds].sort((a, b) => a.deltaDb - b.deltaDb).slice(0, 3);
+  const topSongTrim = [...songs].sort((a, b) => Math.abs(b.deltaDb) - Math.abs(a.deltaDb)).slice(0, 3);
   const summaryLines = [
-    `AUTO-BALANCE COMPLETE — ${profile.label.toUpperCase()} (${scope === 'full' ? 'Worlds + Stems + Tiers + 64 Weapons' : 'Worlds + Stems + Tiers'})`,
-    `Lead vs Rhythm Bed (Meadow): ${fmtDb(beforeAudit.meadowLeadToBedDb)} → ${fmtDb(afterAudit.meadowLeadToBedDb)}`,
-    `World Lead Spread (all 10 worlds): ${beforeAudit.worldLeadSpreadDb.toFixed(1)} dB → ${afterAudit.worldLeadSpreadDb.toFixed(1)} dB`,
+    `AUTO-BALANCE COMPLETE — ${profile.label.toUpperCase()} (${scope === 'full' ? `5 Songs + 7 Stems + Tiers + ${weaponIds.length} Weapons` : '5 Songs + 7 Stems + Tiers'})`,
+    `Overworld → Battle Lift: ${beforeAudit.overworldLufs.toFixed(1)} → ${afterAudit.battleBedLufs.toFixed(1)} LUFS`,
+    `Soundtrack Spread (all 5 songs): ${beforeAudit.songSpreadDb.toFixed(1)} dB → ${afterAudit.songSpreadDb.toFixed(1)} dB`,
     `Battle Mix: ${afterAudit.battleFullLufs.toFixed(1)} LUFS · Peak ${afterAudit.battlePeakDb.toFixed(1)} dBFS · Harshness ${beforeAudit.battleHarshnessDb.toFixed(1)} → ${afterAudit.battleHarshnessDb.toFixed(1)} dB`,
-    `Music Pocket: ${next.musicBalance.pocketHz} Hz (${next.musicBalance.pocketGainDb} dB) · Pulse LPF ${next.musicBalance.chipLeadLpfHz} Hz · Stack Duck ${Math.round(next.musicBalance.leadStackDuck * 100)}%`,
-    `Largest Lead Trims: ${topLeadTrim.map((w) => `${w.world} ${fmtDb(w.deltaDb)} (${w.afterLeadVol.toFixed(2)})`).join(' · ')}`,
+    `Music Pocket: ${next.musicBalance.pocketHz} Hz (${next.musicBalance.pocketGainDb} dB)`,
+    `Largest Song Trims: ${topSongTrim.map((s) => `${s.songId} ${fmtDb(s.deltaDb)} (${s.afterGain.toFixed(2)})`).join(' · ')}`,
   ];
   if (weapons.length > 0) summaryLines.push(`Weapons Normalized: ${weapons.length} measured (${weapons.filter((w) => Math.abs(w.deltaDb) >= 1.0).length} adjusted ≥1 dB)`);
-  return { ok: true, profileId, scope, config: next, worlds, stems, tiers, weapons, beforeAudit, afterAudit, summaryText: summaryLines.join('\n') };
+  return { ok: true, profileId, scope, config: next, songs, stems, tiers, weapons, beforeAudit, afterAudit, summaryText: summaryLines.join('\n') };
 };
 
-// ─── Comprehensive SFX Loudness Balance (All Cues, 60 Weapons, 6 Songs) ─────
+// ─── Comprehensive SFX Loudness Balance (All Cues, Weapons, 5 Songs) ────────
 
 const probeSpec = (dur: number, slot = 0, amount = 0) => ({ opts: { slot, amount }, dur });
 export const SFX_CUE_PROBE_SPECS: Readonly<Partial<Record<CueName, { opts: CueOpts; dur: number }>>> = {
@@ -394,7 +382,7 @@ export const SFX_HYPER_CASCADE_WEAPONS: readonly string[] = [
   'blast-powder', 'war-drum', 'prismatic-ray', 'rainbow-charm', 'flint-spark', 'amplifier-coil', 'glass-sword', 'chaos-shard',
 ];
 export const DEFAULT_SFX_LOUDNESS_TARGETS = {
-  weaponClassicLufs: -27.2, weaponSynthwaveLufs: -23.5,
+  weaponSynthwaveLufs: -23.5,
   cueTierLufs: { S: -13.0, A: -16.5, B: -22.5, C: -29.5 } as Record<SfxTier, number>,
 };
 
@@ -403,24 +391,24 @@ interface BaseSummaryStats {
 }
 export interface CueBalanceRow {
   cue: CueName; tier: SfxTier; beforeGain: number; afterGain: number; deltaDb: number; targetLufs: number;
-  classicMetrics: LoudnessMetrics; synthwaveMetrics: LoudnessMetrics; brightSynthwaveMetrics: LoudnessMetrics;
-  combinedEffectiveLufs: number; afterClassicMetrics?: LoudnessMetrics; afterSynthwaveMetrics?: LoudnessMetrics; afterBrightSynthwaveMetrics?: LoudnessMetrics;
+  synthwaveMetrics: LoudnessMetrics; brightSynthwaveMetrics: LoudnessMetrics;
+  combinedEffectiveLufs: number; afterSynthwaveMetrics?: LoudnessMetrics; afterBrightSynthwaveMetrics?: LoudnessMetrics;
 }
 export interface WeaponSfxBalanceRow {
   weaponId: string; role: WeaponRoleFamily; inst: string; drum: string; beforeGain: number; afterGain: number; deltaDb: number;
-  classicSting: LoudnessMetrics; synthwaveStingsLv1: Record<SynthwaveSongId, LoudnessMetrics>; synthwaveStingLv3: LoudnessMetrics;
-  classicRiff?: LoudnessMetrics; synthwaveRiff?: LoudnessMetrics;
-  afterClassicSting?: LoudnessMetrics; afterSynthwaveStingsLv1?: Record<SynthwaveSongId, LoudnessMetrics>; afterSynthwaveStingLv3?: LoudnessMetrics;
+  synthwaveStingsLv1: Record<SynthwaveSongId, LoudnessMetrics>; synthwaveStingLv3: LoudnessMetrics;
+  synthwaveRiff?: LoudnessMetrics;
+  afterSynthwaveStingsLv1?: Record<SynthwaveSongId, LoudnessMetrics>; afterSynthwaveStingLv3?: LoudnessMetrics;
 }
 export interface SongBedAudit { songId: SongId; bedOnly: LoudnessMetrics; battleWithWeapons: LoudnessMetrics; }
 export interface HyperCascadeAudit { songId: SongId; metrics: LoudnessMetrics; clipped: boolean; }
-export interface VariantCueAudit { label: string; classic: LoudnessMetrics; synthwave: LoudnessMetrics; }
+export interface VariantCueAudit { label: string; synthwave: LoudnessMetrics; brightSynthwave: LoudnessMetrics; }
 export interface TierSummaryStats extends BaseSummaryStats { tier: SfxTier; targetLufs: number; }
 export interface WeaponSongSummaryStats extends BaseSummaryStats { songId: SongId; level: number; }
 export interface SfxLoudnessBalanceOptions {
   mode?: 'audit' | 'solve'; baseConfig?: AudioConfig; includeRiffs?: boolean;
   cueSynthwaveSong?: SynthwaveSongId; brightSynthwaveSong?: SynthwaveSongId;
-  targets?: { weaponClassicLufs?: number; weaponSynthwaveLufs?: number; cueTierLufs?: Partial<Record<SfxTier, number>> };
+  targets?: { weaponSynthwaveLufs?: number; cueTierLufs?: Partial<Record<SfxTier, number>> };
   bounds?: { weaponMinGain?: number; weaponMaxGain?: number; cueMinGain?: number; cueMaxGain?: number; cuePeakCeilingDb?: number };
   onProgress?: (p: AutoBalanceProgress) => void;
 }
@@ -428,8 +416,8 @@ export interface SfxLoudnessBalanceResult {
   ok: boolean; error?: string; mode: 'audit' | 'solve'; config: AudioConfig;
   songBeds: SongBedAudit[]; cues: CueBalanceRow[]; weapons: WeaponSfxBalanceRow[]; variantAudits: VariantCueAudit[];
   hyperCascadeBefore: HyperCascadeAudit[]; hyperCascadeAfter?: HyperCascadeAudit[];
-  beforeCueTierStatsClassic: TierSummaryStats[]; beforeCueTierStatsSynthwave: TierSummaryStats[];
-  afterCueTierStatsClassic?: TierSummaryStats[]; afterCueTierStatsSynthwave?: TierSummaryStats[];
+  beforeCueTierStatsSynthwave: TierSummaryStats[];
+  afterCueTierStatsSynthwave?: TierSummaryStats[];
   beforeWeaponSongStats: WeaponSongSummaryStats[]; afterWeaponSongStats?: WeaponSongSummaryStats[];
   calibratedCueGains: Record<CueName, number>; calibratedWeaponGains: Record<string, number>;
 }
@@ -458,11 +446,10 @@ const probeSingleCue = (cfg: AudioConfig, songId: SongId, cueName: CueName, over
   return measureScript(makeIsolatedSfxConfig(cfg, songId), dur, Math.max(0.5, dur - 0.1), [{ at: 0, mood: ISOLATED_MOOD, run: (bn) => bn.cue(cueName, overrideOpts ?? spec?.opts ?? { slot: 2, amount: 4 }) }], { channels: 2, shortSignal: true });
 };
 
-const probeCueTriple = async (cfg: AudioConfig, cueName: CueName, cueSong: SynthwaveSongId, brightSong: SynthwaveSongId) => {
-  const classic = await probeSingleCue(cfg, 'classic', cueName), synth = await probeSingleCue(cfg, cueSong, cueName), bright = await probeSingleCue(cfg, brightSong, cueName);
-  const synthAvg = synth.effectiveLufs > -85 && bright.effectiveLufs > -85 ? (synth.effectiveLufs + bright.effectiveLufs) / 2 : synth.effectiveLufs > -85 ? synth.effectiveLufs : bright.effectiveLufs;
-  const combined = classic.effectiveLufs > -85 && synthAvg > -85 ? round2(classic.effectiveLufs * 0.45 + synthAvg * 0.55) : classic.effectiveLufs > -85 ? classic.effectiveLufs : synthAvg;
-  return { classic, synth, bright, combined, maxPeak: Math.max(classic.peakDb, synth.peakDb, bright.peakDb) };
+const probeCuePair = async (cfg: AudioConfig, cueName: CueName, cueSong: SynthwaveSongId, brightSong: SynthwaveSongId) => {
+  const synth = await probeSingleCue(cfg, cueSong, cueName), bright = await probeSingleCue(cfg, brightSong, cueName);
+  const combined = synth.effectiveLufs > -85 && bright.effectiveLufs > -85 ? round2((synth.effectiveLufs + bright.effectiveLufs) / 2) : synth.effectiveLufs > -85 ? synth.effectiveLufs : bright.effectiveLufs;
+  return { synth, bright, combined, maxPeak: Math.max(synth.peakDb, bright.peakDb) };
 };
 
 const solvePeakCappedCueGain = (curGain: number, combined: number, target: number, maxPeak: number, minG: number, maxG: number, ceilingDb: number, maxStepDb: number, onlyBoost: boolean) => {
@@ -481,10 +468,9 @@ const probeSingleWeaponSting = (cfg: AudioConfig, songId: SongId, weaponId: stri
   measureScript(makeIsolatedSfxConfig(cfg, songId), 1.0, 0.85, [{ at: 0, mood: ISOLATED_MOOD, run: (bn) => bn.fire(weaponId, 2, 0, level) }], { channels: 2, shortSignal: true });
 
 const probeWeaponAllSongs = async (cfg: AudioConfig, weaponId: string, cueSong: SynthwaveSongId) => {
-  const classicSting = await probeSingleWeaponSting(cfg, 'classic', weaponId, 1);
   const synthwaveStingsLv1 = {} as Record<SynthwaveSongId, LoudnessMetrics>;
   for (const sid of SYNTHWAVE_SONG_IDS) synthwaveStingsLv1[sid] = await probeSingleWeaponSting(cfg, sid, weaponId, 1);
-  return { classicSting, synthwaveStingsLv1, synthwaveStingLv3: await probeSingleWeaponSting(cfg, cueSong, weaponId, 3) };
+  return { synthwaveStingsLv1, synthwaveStingLv3: await probeSingleWeaponSting(cfg, cueSong, weaponId, 3) };
 };
 
 const probeSingleWeaponRiff = (cfg: AudioConfig, songId: SongId, weaponId: string): Promise<LoudnessMetrics> =>
@@ -510,7 +496,6 @@ const probeHyperCascade = async (cfg: AudioConfig, songId: SongId): Promise<Hype
 };
 
 const buildWeaponSongStats = (weapons: readonly WeaponSfxBalanceRow[], cueSong: SynthwaveSongId, useAfter: boolean): WeaponSongSummaryStats[] => [
-  summarizeWeaponSongStats('classic', 1, weapons.map((w) => (useAfter ? (w.afterClassicSting ?? w.classicSting) : w.classicSting))),
   ...SYNTHWAVE_SONG_IDS.map((sid) => summarizeWeaponSongStats(sid, 1, weapons.map((w) => (useAfter ? (w.afterSynthwaveStingsLv1?.[sid] ?? w.synthwaveStingsLv1[sid]) : w.synthwaveStingsLv1[sid])))),
   summarizeWeaponSongStats(cueSong, 3, weapons.map((w) => (useAfter ? (w.afterSynthwaveStingLv3 ?? w.synthwaveStingLv3) : w.synthwaveStingLv3))),
 ];
@@ -520,7 +505,6 @@ const buildCueStats = (cues: readonly CueBalanceRow[], pick: (c: CueBalanceRow) 
 export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}): Promise<SfxLoudnessBalanceResult> => {
   const mode = opts.mode ?? 'audit', base = deepClone(opts.baseConfig ?? FACTORY_AUDIO_CONFIG), includeRiffs = opts.includeRiffs ?? true;
   const cueSong: SynthwaveSongId = opts.cueSynthwaveSong ?? 'cloudline-drift', brightSong: SynthwaveSongId = opts.brightSynthwaveSong ?? 'velvet-guillotine';
-  const weaponClassicTarget = opts.targets?.weaponClassicLufs ?? DEFAULT_SFX_LOUDNESS_TARGETS.weaponClassicLufs;
   const weaponSynthwaveTarget = opts.targets?.weaponSynthwaveLufs ?? DEFAULT_SFX_LOUDNESS_TARGETS.weaponSynthwaveLufs;
   const cueTargets: Record<SfxTier, number> = { ...DEFAULT_SFX_LOUDNESS_TARGETS.cueTierLufs, ...(opts.targets?.cueTierLufs ?? {}) };
   const weaponMinGain = opts.bounds?.weaponMinGain ?? 0.3, weaponMaxGain = opts.bounds?.weaponMaxGain ?? 1.95;
@@ -530,7 +514,7 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
     return {
       ok: false, error: 'OfflineAudioContext is unavailable in this environment.', mode, config: base,
       songBeds: [], cues: [], weapons: [], variantAudits: [], hyperCascadeBefore: [],
-      beforeCueTierStatsClassic: [], beforeCueTierStatsSynthwave: [], beforeWeaponSongStats: [],
+      beforeCueTierStatsSynthwave: [], beforeWeaponSongStats: [],
       calibratedCueGains: Object.fromEntries(CUE_NAMES.map((c) => [c, base.cues[c]?.gain ?? 1])) as Record<CueName, number>,
       calibratedWeaponGains: Object.fromEntries(Object.keys(WEAPON_VOICES).map((w) => [w, base.weapons[w]?.gain ?? 1])),
     };
@@ -553,11 +537,11 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
   const next = deepClone(base), cues: CueBalanceRow[] = [];
   for (let i = 0; i < CUE_NAMES.length; i++) {
     const cueName = CUE_NAMES[i], cueCfg = base.cues[cueName], tier = cueCfg?.tier ?? 'B', curGain = cueCfg?.gain ?? 1, targetLufs = cueTargets[tier];
-    const p = await probeCueTriple(base, cueName, cueSong, brightSong);
+    const p = await probeCuePair(base, cueName, cueSong, brightSong);
     const afterGain = mode === 'solve' ? solvePeakCappedCueGain(curGain, p.combined, targetLufs, p.maxPeak, cueMinGain, cueMaxGain, cuePeakCeilingDb, 12, false) : curGain;
     const deltaDb = mode === 'solve' ? dbRatio(afterGain, curGain) : 0;
     if (mode === 'solve' && next.cues[cueName]) next.cues[cueName].gain = afterGain;
-    cues.push({ cue: cueName, tier, beforeGain: curGain, afterGain, deltaDb, targetLufs, classicMetrics: p.classic, synthwaveMetrics: p.synth, brightSynthwaveMetrics: p.bright, combinedEffectiveLufs: p.combined });
+    cues.push({ cue: cueName, tier, beforeGain: curGain, afterGain, deltaDb, targetLufs, synthwaveMetrics: p.synth, brightSynthwaveMetrics: p.bright, combinedEffectiveLufs: p.combined });
     tick(`Probed cue (${i + 1}/${CUE_NAMES.length}): ${cueName}`);
     if (i % 8 === 7) await yieldToUi();
   }
@@ -566,19 +550,17 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
   for (let i = 0; i < weaponIds.length; i++) {
     const id = weaponIds[i], wCfg = base.weapons[id], curGain = wCfg?.gain ?? 1;
     const stings = await probeWeaponAllSongs(base, id, cueSong);
-    const classicRiff = includeRiffs ? await probeSingleWeaponRiff(base, 'classic', id) : undefined;
     const synthwaveRiff = includeRiffs ? await probeSingleWeaponRiff(base, cueSong, id) : undefined;
     let afterGain = curGain, deltaDb = 0;
     if (mode === 'solve') {
       const synthEffs = SYNTHWAVE_SONG_IDS.map((sid) => stings.synthwaveStingsLv1[sid].effectiveLufs).filter((v) => v > -85);
       const synthMeanEff = synthEffs.length ? synthEffs.reduce((a, b) => a + b, 0) / synthEffs.length : -100;
-      const classicErr = stings.classicSting.effectiveLufs > -85 ? weaponClassicTarget - stings.classicSting.effectiveLufs : 0;
-      const synthErr = synthMeanEff > -85 ? weaponSynthwaveTarget - synthMeanEff : classicErr;
-      afterGain = round2(clamp(curGain * Math.pow(10, clamp(classicErr * 0.45 + synthErr * 0.55, -12, 12) / 20), weaponMinGain, weaponMaxGain));
+      const synthErr = synthMeanEff > -85 ? weaponSynthwaveTarget - synthMeanEff : 0;
+      afterGain = round2(clamp(curGain * Math.pow(10, clamp(synthErr, -12, 12) / 20), weaponMinGain, weaponMaxGain));
       deltaDb = dbRatio(afterGain, curGain);
       if (next.weapons[id]) next.weapons[id].gain = afterGain;
     }
-    weapons.push({ weaponId: id, role: classifyWeaponRole(id), inst: wCfg?.inst ?? WEAPON_VOICES[id].inst, drum: wCfg?.drum ?? WEAPON_VOICES[id].drum ?? '', beforeGain: curGain, afterGain, deltaDb, ...stings, classicRiff, synthwaveRiff });
+    weapons.push({ weaponId: id, role: classifyWeaponRole(id), inst: wCfg?.inst ?? WEAPON_VOICES[id].inst, drum: wCfg?.drum ?? WEAPON_VOICES[id].drum ?? '', beforeGain: curGain, afterGain, deltaDb, ...stings, synthwaveRiff });
     tick(`Probed weapon (${i + 1}/${weaponIds.length}): ${id}`);
     if (i % 4 === 3) await yieldToUi();
   }
@@ -586,54 +568,52 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
   const variantAudits: VariantCueAudit[] = [];
   for (const [cue, dur] of [['star', 1.6], ['multSlam', 1.3]] as const) {
     for (const amt of [1, 2, 3]) {
-      variantAudits.push({ label: `${cue}@${amt}`, classic: await probeSingleCue(base, 'classic', cue, { slot: 0, amount: amt }, dur), synthwave: await probeSingleCue(base, cueSong, cue, { slot: 0, amount: amt }, dur) });
+      variantAudits.push({ label: `${cue}@${amt}`, synthwave: await probeSingleCue(base, cueSong, cue, { slot: 0, amount: amt }, dur), brightSynthwave: await probeSingleCue(base, brightSong, cue, { slot: 0, amount: amt }, dur) });
     }
   }
   for (const tier of [0, 1, 2, 3]) {
     const runPayout = (songId: SongId) => measureScript(makeIsolatedSfxConfig(base, songId), 1.2, 1.0, [{ at: 0, mood: ISOLATED_MOOD, run: (bn) => bn.payout({ combo: tier * 3 + 1, tier, rainbow: tier === 3 }) }], { channels: 2, shortSignal: true });
-    variantAudits.push({ label: `payout@T${tier}${tier === 3 ? '+rainbow' : ''}`, classic: await runPayout('classic'), synthwave: await runPayout(cueSong) });
+    variantAudits.push({ label: `payout@T${tier}${tier === 3 ? '+rainbow' : ''}`, synthwave: await runPayout(cueSong), brightSynthwave: await runPayout(brightSong) });
   }
 
   const hyperCascadeBefore: HyperCascadeAudit[] = [];
   for (const songId of SONG_IDS) { hyperCascadeBefore.push(await probeHyperCascade(base, songId)); tick(`Probed Hyper-Cascade (before): ${songId}`); }
-  const beforeCueTierStatsClassic = buildCueStats(cues, (c) => c.classicMetrics);
   const beforeCueTierStatsSynthwave = buildCueStats(cues, (c) => c.synthwaveMetrics);
   const beforeWeaponSongStats = buildWeaponSongStats(weapons, cueSong, false);
 
-  let hyperCascadeAfter: HyperCascadeAudit[] | undefined, afterCueTierStatsClassic: TierSummaryStats[] | undefined;
+  let hyperCascadeAfter: HyperCascadeAudit[] | undefined;
   let afterCueTierStatsSynthwave: TierSummaryStats[] | undefined, afterWeaponSongStats: WeaponSongSummaryStats[] | undefined;
 
   if (mode === 'solve') {
     for (let i = 0; i < cues.length; i++) {
       const row = cues[i];
-      let p = await probeCueTriple(next, row.cue, cueSong, brightSong);
+      let p = await probeCuePair(next, row.cue, cueSong, brightSong);
       if (Math.abs(p.combined - row.targetLufs) >= 0.6) {
         const nextG = solvePeakCappedCueGain(row.afterGain, p.combined, row.targetLufs, p.maxPeak, cueMinGain, cueMaxGain, cuePeakCeilingDb, 8, true);
         if (Math.abs(nextG - row.afterGain) >= 0.01 && next.cues[row.cue]) {
           row.afterGain = nextG; row.deltaDb = dbRatio(nextG, row.beforeGain); next.cues[row.cue].gain = nextG;
-          p = await probeCueTriple(next, row.cue, cueSong, brightSong);
+          p = await probeCuePair(next, row.cue, cueSong, brightSong);
         }
       }
-      row.afterClassicMetrics = p.classic; row.afterSynthwaveMetrics = p.synth; row.afterBrightSynthwaveMetrics = p.bright;
+      row.afterSynthwaveMetrics = p.synth; row.afterBrightSynthwaveMetrics = p.bright;
       tick(`Verified cue (${i + 1}/${cues.length}): ${row.cue}`);
       if (i % 8 === 7) await yieldToUi();
     }
     for (let i = 0; i < weapons.length; i++) {
       const row = weapons[i], after = await probeWeaponAllSongs(next, row.weaponId, cueSong);
-      row.afterClassicSting = after.classicSting; row.afterSynthwaveStingsLv1 = after.synthwaveStingsLv1; row.afterSynthwaveStingLv3 = after.synthwaveStingLv3;
+      row.afterSynthwaveStingsLv1 = after.synthwaveStingsLv1; row.afterSynthwaveStingLv3 = after.synthwaveStingLv3;
       tick(`Verified weapon (${i + 1}/${weapons.length}): ${row.weaponId}`);
       if (i % 4 === 3) await yieldToUi();
     }
     hyperCascadeAfter = [];
     for (const songId of SONG_IDS) { hyperCascadeAfter.push(await probeHyperCascade(next, songId)); tick(`Verified Hyper-Cascade (after): ${songId}`); }
-    afterCueTierStatsClassic = buildCueStats(cues, (c) => c.afterClassicMetrics ?? c.classicMetrics);
     afterCueTierStatsSynthwave = buildCueStats(cues, (c) => c.afterSynthwaveMetrics ?? c.synthwaveMetrics);
     afterWeaponSongStats = buildWeaponSongStats(weapons, cueSong, true);
   }
 
   return {
     ok: true, mode, config: next, songBeds, cues, weapons, variantAudits, hyperCascadeBefore, hyperCascadeAfter,
-    beforeCueTierStatsClassic, beforeCueTierStatsSynthwave, afterCueTierStatsClassic, afterCueTierStatsSynthwave,
+    beforeCueTierStatsSynthwave, afterCueTierStatsSynthwave,
     beforeWeaponSongStats, afterWeaponSongStats,
     calibratedCueGains: Object.fromEntries(cues.map((c) => [c.cue, c.afterGain])) as Record<CueName, number>,
     calibratedWeaponGains: Object.fromEntries(weapons.map((w) => [w.weaponId, w.afterGain])),
@@ -641,5 +621,7 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
 };
 
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__trioevoSfxBalance = { runSfxLoudnessBalance, measureAudioLoudness, solveLinearGain, FACTORY_AUDIO_CONFIG };
+  const w = window as unknown as Record<string, Record<string, unknown> | undefined>;
+  w.__trioevoSfxBalance = { runSfxLoudnessBalance, measureAudioLoudness, solveLinearGain, FACTORY_AUDIO_CONFIG };
+  if (w.__trioevoAudio) Object.assign(w.__trioevoAudio, { runAutoBalance, measureAudioLoudness, solveLinearGain });
 }

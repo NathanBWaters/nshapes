@@ -4,19 +4,19 @@
  */
 import { hashOf } from './theory';
 import type {
-  AmbienceBiome, AmbienceKind, ArrangementStyle, CueName, DrumId, Duty,
+  AmbienceBiome, AmbienceKind, CueName, DrumId,
   EvolutionGroove, FighterVoiceId, InstrumentId, ModeName, Patch, SfxTier,
   SongId, SongMetadata, Space,
 } from './types';
 
 export const SONG_IDS: readonly SongId[] = [
-  'classic', 'cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift',
+  'cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift',
 ];
 
 const meta = (
   id: SongId, title: string, tagline: string, inspiredBy: string, genre: string,
-  bpm: number, keyLabel: string, mode: ModeName, accentHex: string, isClassic?: boolean
-): SongMetadata => ({ id, title, tagline, inspiredBy, genre, bpm, keyLabel, mode, accentHex, ...(isClassic ? { isClassic } : {}) });
+  bpm: number, keyLabel: string, mode: ModeName, accentHex: string
+): SongMetadata => ({ id, title, tagline, inspiredBy, genre, bpm, keyLabel, mode, accentHex });
 
 export const SONG_CATALOG: Record<SongId, SongMetadata> = {
   'velvet-guillotine': meta('velvet-guillotine', 'Velvet Guillotine', 'French-electro funk stomp, slap/fuzz bass & midnight synth drops', 'Original TrioEvo Darksynth Score · Heavy Bass & Electro Stomp', 'Darksynth · French Electro', 108, 'G Minor', 'aeolian', '#D93B58'),
@@ -24,7 +24,6 @@ export const SONG_CATALOG: Record<SongId, SongMetadata> = {
   'redline-interceptor': meta('redline-interceptor', 'Redline Interceptor', '126 BPM midnight turbo outrun, 16th saw bass & twin-lead shred', 'Original TrioEvo Outrun Score · Turbo Saw Bass & Twin Leads', 'Turbo Outrun · Action', 126, 'D Minor', 'aeolian', '#F26419'),
   'sunset-boulevard': meta('sunset-boulevard', 'Sunset Boulevard', 'Miami synth-funk boogie, 9 dB sidechain bounce & formant chops', 'Original TrioEvo Synth-Funk Score · Sidechain Boogie & Brass', 'Synth-Funk · Miami Boogie', 106, 'A Minor', 'aeolian', '#E85DA8'),
   'orbital-drift': meta('orbital-drift', 'Orbital Drift', 'Zero-G spacewave, plush sub cushion & sparkling starlight arps', 'Original TrioEvo Spacewave Score · Plush Sub & Starlight Arps', 'Spacewave · Cosmic Chill', 102, 'C Dorian (-8c)', 'dorian', '#6C63FF'),
-  classic: meta('classic', 'Classic TrioEvo', 'Adaptive chiptune adventure score with 10 biome & boss arrangements', 'Original TrioEvo Adaptive Score · 10 World & Boss Themes', 'Classic Chiptune', 118, 'C Modal', 'ionian', '#E0A82E', true),
 };
 
 export interface SongOverrideConfig { gain: number; bpmScale: number }
@@ -57,7 +56,6 @@ export interface MasterBusConfig {
 }
 export interface MusicBalanceConfig {
   pocketHz: number; pocketQ: number; pocketGainDb: number;
-  chipLeadLpfHz: number; chipLeadTame: number; leadStackDuck: number;
 }
 export interface SpaceConfig {
   hallSeconds: number; hallOutGain: number; sfxRoomSeconds: number; sfxRoomOutGain: number;
@@ -71,13 +69,10 @@ export interface DuckingConfig {
 }
 export interface LayerToggleConfig { enabled: boolean; gain: number }
 export type MusicLayerKey =
-  | 'lead' | 'worldColour' | 'counter' | 'bass' | 'subBass'
-  | 'arp' | 'pad' | 'drums' | 'weaponRiffs' | 'evolutionLayer';
+  | 'bass' | 'subBass' | 'arp' | 'pad' | 'drums' | 'weaponRiffs' | 'evolutionLayer';
 export interface MusicLayersConfig {
   layers: Record<MusicLayerKey, LayerToggleConfig>;
   riffVol: number; riffHeat: number;
-  evolutionGrooves: Record<EvolutionGroove, string>;
-  loungeDrums: string;
 }
 export interface DirectorConfig {
   clockShare: number; clockSeconds: number; racingSeconds: number; finisherHp: number;
@@ -94,13 +89,6 @@ export interface StatusesConfig {
   evolutionLift: boolean; alertCap: number;
   alerts: Record<BoardAlertKey, LayerToggleConfig>;
 }
-export interface ArrangementConfig {
-  enabled: boolean; bpm: number; key: number; mode: ModeName; worldColour: InstrumentId;
-  leadDuty: Duty; leadOctave: number; leadVibrato: number; leadVol: number;
-  bass: string; bassOctave: number; drums: string; arp: boolean; arpDuty: Duty;
-  useB: boolean; sectionB: 'calm' | 'battle'; style: ArrangementStyle;
-}
-export interface MelodiesConfig { introPickup: string; theme: string; themeB: string; themeBattleB: string }
 export interface WeaponVoiceConfig {
   enabled: boolean; riffEnabled: boolean; stingEnabled: boolean; drumEnabled: boolean; gain: number;
   inst: InstrumentId; octave: number; pan: number; riff: string; beat: string;
@@ -152,7 +140,6 @@ export interface AudioConfig {
   soundtrack: SoundtrackConfig; volumes: VolumesConfig; buses: BusesConfig; master: MasterBusConfig;
   musicBalance: MusicBalanceConfig; space: SpaceConfig; ducking: DuckingConfig;
   musicLayers: MusicLayersConfig; director: DirectorConfig; statuses: StatusesConfig;
-  arrangements: Record<string, ArrangementConfig>; melodies: MelodiesConfig;
   weapons: Record<string, WeaponVoiceConfig>; evolutions: EvolutionsConfig; payouts: PayoutsConfig;
   cues: Record<CueName, CueConfig>; legacySfx: Record<LegacySfxName, LayerToggleConfig>;
   fighters: FightersConfig; instruments: Record<InstrumentId, Patch>; drums: DrumsConfig; ambience: AmbienceConfig;
@@ -415,22 +402,13 @@ export const DEFAULT_INSTRUMENT_PATCHES: Record<InstrumentId, Patch> = {
   synthBass: { osc: 'sawtooth', detune: 6, partials: [[0.5, 0.45]], lp: { hz: 3.4, track: true, env: 2.6, decay: 0.09, q: 1.5 }, a: 0.003, d: 0.16, s: 0.42, r: 0.04, vol: 0.23, space: 'dry' },
   fmBass: { osc: 'sawtooth', partials: [[0.5, 0.5]], fm: { ratio: 2, index: 2.6, decay: 0.07 }, lp: { hz: 4.2, track: true, env: 3.2, decay: 0.08, q: 2.1 }, a: 0.002, d: 0.18, s: 0.32, r: 0.035, vol: 0.22, space: 'dry' },
   fuzzBass: { osc: 'square', detune: 11, partials: [[0.5, 0.48], [3, 0.2]], fm: { ratio: 1.5, index: 1.4, decay: 0.12 }, lp: { hz: 1900, env: 1.6, decay: 0.08, q: 1.8 }, a: 0.002, d: 0.18, s: 0.52, r: 0.04, vol: 0.14, space: 'dry' },
-  retroBrass: { osc: 'sawtooth', detune: 14, partials: [[0.5, 0.25]], lp: { hz: 3.0, track: true, env: 2.6, decay: 0.22, q: 1.1 }, vibrato: 0.004, a: 0.025, d: 0.25, s: 0.72, r: 0.16, vol: 0.14, space: 'hall' },
+  retroBrass: { osc: 'sawtooth', detune: 14, partials: [[0.5, 0.25]], lp: { hz: 3.0, track: true, env: 2.6, decay: 0.22, q: 1.1 }, a: 0.025, d: 0.25, s: 0.72, r: 0.16, vol: 0.14, space: 'hall' },
   funkGuitar: { osc: 'pulse', duty: 0.25, detune: 5, lp: { hz: 3400, env: 1.8, decay: 0.045, q: 1.6 }, a: 0.001, d: 0.11, s: 0, r: 0.025, vol: 0.17, space: 'room' },
   vocalChop: { osc: 'sawtooth', detune: 9, fm: { ratio: 3.0, index: 1.1, decay: 0.09 }, lp: { hz: 2400, env: 1.2, decay: 0.08, q: 3.2 }, a: 0.006, d: 0.18, s: 0.2, r: 0.06, vol: 0.16, space: 'hall' },
   cosmicLead: { osc: 'sawtooth', detune: 12, partials: [[2, 0.14]], lp: { hz: 3200, env: 1.2, decay: 0.18, q: 1.1 }, vibrato: 0.006, a: 0.018, d: 0.28, s: 0.78, r: 0.22, vol: 0.17, space: 'echo' },
   shredLead: { osc: 'pulse', duty: 0.125, detune: 15, fm: { ratio: 2.0, index: 1.8, decay: 0.08 }, lp: { hz: 4600, env: 2.4, decay: 0.11, q: 2.2 }, vibrato: 0.008, a: 0.004, d: 0.22, s: 0.74, r: 0.14, vol: 0.16, space: 'echo' },
   arpPluck: { osc: 'sawtooth', detune: 7, lp: { hz: 2.6, track: true, env: 4.2, decay: 0.09, q: 1.5 }, a: 0.002, d: 0.19, s: 0, r: 0.04, vol: 0.18, space: 'echo' },
 };
-
-const arr = (
-  bpm: number, mode: ModeName, worldColour: InstrumentId, leadDuty: Duty, leadOctave: number,
-  leadVibrato: number, leadVol: number, bass: string, drums: string, arp: boolean, arpDuty: Duty,
-  sectionB: 'calm' | 'battle', style: ArrangementStyle
-): ArrangementConfig => ({
-  enabled: true, bpm, key: 0, mode, worldColour, leadDuty, leadOctave, leadVibrato, leadVol,
-  bass, bassOctave: 2, drums, arp, arpDuty, useB: true, sectionB, style,
-});
 
 const fv = (pan: number, primaryInst: InstrumentId, secondary: InstrumentId | DrumId): FighterVoiceConfig => ({
   enabled: true, gain: 1, pan, primaryInst, secondary,
@@ -446,11 +424,11 @@ const amb = (
 export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   schemaVersion: AUDIO_CONFIG_SCHEMA_VERSION,
   soundtrack: {
-    activeSong: 'classic', dynamicPitchShift: false, sidechainDepth: 1.0, overworldLightSnare: true,
+    activeSong: 'cloudline-drift', dynamicPitchShift: false, sidechainDepth: 1.0, overworldLightSnare: true,
     songOverrides: {
       'velvet-guillotine': { gain: 1.16, bpmScale: 1 }, 'cloudline-drift': { gain: 1.03, bpmScale: 1 },
       'redline-interceptor': { gain: 1.01, bpmScale: 1 }, 'sunset-boulevard': { gain: 1.24, bpmScale: 1 },
-      'orbital-drift': { gain: 1.1, bpmScale: 1 }, classic: { gain: 1, bpmScale: 1 },
+      'orbital-drift': { gain: 1.1, bpmScale: 1 },
     },
   },
   volumes: { master: 1, music: 1, sfx: 1, ambience: 1 },
@@ -463,7 +441,7 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     gain: 0.88, hpfHz: 70, hpfQ: 0.707, presenceHz: 4000, presenceQ: 0.9, presenceGainDb: -3, lpfHz: 10500,
     limiterThreshold: -6, limiterKnee: 2, limiterRatio: 20, limiterAttack: 0.001, limiterRelease: 0.09, softClipDrive: 1.15,
   },
-  musicBalance: { pocketHz: 2900, pocketQ: 1.0, pocketGainDb: -2.5, chipLeadLpfHz: 4200, chipLeadTame: 0.72, leadStackDuck: 0.45 },
+  musicBalance: { pocketHz: 2900, pocketQ: 1.0, pocketGainDb: -2.5 },
   space: {
     hallSeconds: 1.7, hallOutGain: 0.7, sfxRoomSeconds: 0.35, sfxRoomOutGain: 0.45,
     sfxRoomSendScale: 0.18, sfxHallSendScale: 0.38, musicEchoFeedback: 0.36, musicEchoFilterHz: 3200, musicEchoSteps: 3,
@@ -472,12 +450,10 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
   ducking: { musicDuckScale: 1, musicDuckReleaseScale: 1, sfxDuckScale: 1, sfxDuckReleaseScale: 1, ambienceDuckScale: 1 },
   musicLayers: {
     layers: {
-      lead: on(1), worldColour: on(1.36), counter: on(1), bass: on(0.89), subBass: on(1.75),
-      arp: on(1.75), pad: on(0.9), drums: on(0.98), weaponRiffs: on(0.68), evolutionLayer: on(0.69),
+      bass: on(0.89), subBass: on(1.75), arp: on(1.75), pad: on(0.9),
+      drums: on(0.98), weaponRiffs: on(0.68), evolutionLayer: on(0.69),
     },
     riffVol: 1.2, riffHeat: 0.8,
-    evolutionGrooves: { fourFloor: 'k.h.kcohk.h.kcoh', gallop: 'k.hkk.hks.hkk.hk', breakbeat: 'k.h.s.hk.kh.s.hh', march: 'k.ssk.s.k.ssksss' },
-    loungeDrums: 'k...h..hs...h..h',
   },
   director: {
     clockShare: 0.25, clockSeconds: 20, racingSeconds: 8, finisherHp: 0.2,
@@ -490,39 +466,6 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
     clockTick: on(), clockRace: on(), finisherRoll: on(), frozen: on(),
     idleFade: true, lounge: true, pauseMuffle: true, evolutionLift: true, alertCap: 2,
     alerts: { bombSoon: on(1.25), fuseHot: on(), potatoSoon: on(), thornSoon: on(), glassLow: on(), cursed: on() },
-  },
-  arrangements: {
-    title: arr(96, 'ionian', 'kalimba', 0.5, 0, 0.005, 0.53, 'R-------5-------', '................', false, 0.25, 'calm', 'title'),
-    story: arr(88, 'aeolian', 'celesta', 0.5, 0, 0.006, 0.66, 'R-----------5---', '................', false, 0.25, 'calm', 'story'),
-    camp: arr(98, 'ionian', 'harp', 0.5, 0, 0.004, 0.63, 'R...5...R...5...', '....h.......h...', false, 0.25, 'calm', 'camp'),
-    map: arr(108, 'ionian', 'celesta', 0.5, 0, 0.004, 0.38, 'R...5...R...5.8.', 'k...h...s...h...', false, 0.125, 'calm', 'map'),
-    meadow: arr(118, 'ionian', 'glock', 0.5, 0, 0.003, 0.37, 'R..R5...R..R5.8.', 'k.h.s.h.k.h.s.h.', false, 0.125, 'battle', 'battle'),
-    woods: arr(122, 'dorian', 'flute', 0.25, 0, 0.008, 0.61, 'R..R5...8..5..3.', 'k.h...h.s.h...h.', true, 0.125, 'battle', 'battle'),
-    canyon: arr(128, 'mixolydian', 'banjo', 0.125, 0, 0.004, 0.93, 'R.R.8.R.R.R.8.5.', 'k.h.s.hkk.h.s.hh', false, 0.25, 'battle', 'battle'),
-    peaks: arr(124, 'lydian', 'celesta', 0.5, 12, 0.006, 0.46, 'R-------5-------', 'k.....h.s.....h.', true, 0.25, 'battle', 'battle'),
-    summit: arr(136, 'mixolydian', 'celesta', 0.25, 0, 0.004, 0.62, 'R.R85.R.R.R85.78', 'k.hks.h.k.hks.oh', true, 0.125, 'battle', 'battle'),
-    boss: arr(148, 'aeolian', 'brass', 0.125, 0, 0.002, 0.93, 'RR8RRR8RRR8R5585', 'khshkhshkkshkhss', true, 0.125, 'battle', 'battle'),
-  },
-  melodies: {
-    introPickup: '. . . . G4 - B4 - D5 - G5 - B5 - D6 -',
-    theme: [
-      'E5 - G5 - C6 - - - B5 - G5 - E5 - - -', 'A5 - - - G5 - E5 - C5 - D5 - E5 - - -',
-      'F5 - A5 - C6 - A5 - G5 - F5 - E5 - D5 -', 'D5 - - - G5 - - - B4 - D5 - G5 - - -',
-      'E5 - G5 - C6 - - - D6 - C6 - B5 - G5 -', 'A5 - - - C6 - A5 - E5 - - - G5 - - -',
-      'F5 - E5 - F5 - A5 - G5 - F5 - E5 - D5 -', 'D5 - E5 - G5 - B4 - D5 - - - - - . .',
-    ].join(' | '),
-    themeB: [
-      'C5 - - - E5 - - - G5 - - - E5 - - -', 'A4 - - - C5 - - - E5 - - - C5 - - -',
-      'F4 - - - A4 - - - C5 - - - A4 - - -', 'G4 - - - B4 - - - D5 - - - G5 - - -',
-      'C5 - E5 - G5 - E5 - C5 - E5 - G5 - - -', 'A4 - C5 - E5 - C5 - A4 - C5 - E5 - - -',
-      'F4 - A4 - C5 - F5 - E5 - D5 - C5 - B4 -', 'G4 - - - - - - - . . . . . . . .',
-    ].join(' | '),
-    themeBattleB: [
-      'G5 - . E5 G5 - A5 - G5 - . E5 C5 - - -', 'A5 - . G5 A5 - C6 - A5 - . E5 A4 - C5 -',
-      'F5 - . A5 C6 - A5 - G5 - . F5 E5 - D5 -', 'G5 - . F5 G5 - B5 - D6 - - - G5 - . .',
-      'C6 - . B5 C6 - D6 - E6 - . D6 C6 - G5 -', 'A5 - . C6 E6 - D6 - C6 - . A5 G5 - E5 -',
-      'F5 - A5 - C6 - D6 - C6 - A5 - G5 - F5 -', 'G5 - A5 - B5 - D6 - G5 - - - . . . .',
-    ].join(' | '),
   },
   weapons: DEFAULT_WEAPONS,
   evolutions: { enabled: true, fanfareGain: 1, layerGain: 1, overrides: {} },
@@ -563,6 +506,6 @@ export const FACTORY_AUDIO_CONFIG: AudioConfig = {
 
 export const AUDIO_CONFIG_SECTIONS: readonly AudioConfigSection[] = [
   'soundtrack', 'volumes', 'buses', 'master', 'musicBalance', 'space', 'ducking',
-  'musicLayers', 'director', 'statuses', 'arrangements', 'melodies', 'weapons',
+  'musicLayers', 'director', 'statuses', 'weapons',
   'evolutions', 'payouts', 'cues', 'legacySfx', 'fighters', 'instruments', 'drums', 'ambience',
 ];

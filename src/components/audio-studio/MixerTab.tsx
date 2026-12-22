@@ -1,5 +1,5 @@
 /**
- * Tab 1: Mixer, Bus Volumes, 4 SFX Priority Tiers, 10 Music Layer Stems,
+ * Tab 1: Mixer, Bus Volumes, 4 SFX Priority Tiers, 7 Music Layer Stems,
  * Master Bus EQ/Limiter/Soft-Clipper, Reverb/Echo Space, Ducking, and Offline Mix Check.
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -30,17 +30,16 @@ const TIME_DOMAIN_LIMITER_KEYS = new Set<string>(['limiterAttack', 'limiterRelea
 const ALL_LIMITER_KEYS = new Set<string>(['limiterThreshold', 'limiterKnee', 'limiterRatio', 'limiterAttack', 'limiterRelease']);
 
 const LAYER_LABELS: readonly [MusicLayerKey, string, string][] = [
-  ['lead', 'Lead Melody', 'Primary theme voice (pulse1 / vibes / kalimba / celesta)'],
-  ['worldColour', 'World Colour Doubling', 'Biome signature instrument doubling lead at mid+ intensity'],
-  ['counter', 'Counter-Melody (Flute)', 'Harmonic third-below flute counter-line at high intensity'],
-  ['bass', 'Bass Line', '4-bit wavetable / pizz / strings bass groove'],
+  ['bass', 'Bass Line', 'Analog synth / FM / fuzz bass groove'],
   ['subBass', 'Sub-Bass Weight', 'Sub-octave sine punch on root notes at mid+ intensity'],
-  ['arp', 'Chord Arpeggio', 'Pulse2 16th-note chord shimmer (and camp harp roll)'],
-  ['pad', 'Strings Pad', 'Sustained chord triad bed'],
-  ['drums', 'Drum Kit', 'Kick, snare, hats, claps, tom fills, crashes & grooves'],
+  ['arp', 'Chord Arpeggio', '16th-note synth arp pluck & funk guitar shimmer'],
+  ['pad', 'Synth Pad & Brass', 'Sustained Juno pad bed & chorus retro brass swells'],
+  ['drums', 'Drum Kit', 'Kick, gated snare, claps, hats, tom fills & crashes'],
   ['weaponRiffs', 'Weapon Riffs (Spotlight)', 'Held Armory weapon riffs taking turns in the band'],
-  ['evolutionLayer', 'Evolution Active Layer', 'Octave-up weapon riff + variant companion shimmer'],
+  ['evolutionLayer', 'Evolution Active Layer', 'Synthwave solo & dueling twin-lead evolution climaxes'],
 ];
+
+const WEAPON_VOICE_COUNT = Object.keys(FACTORY_AUDIO_CONFIG.weapons).length;
 
 const VOLUME_FIELDS: readonly SliderField<NumericKey<AudioConfig['volumes']>>[] = [
   { key: 'master', testID: 'studio-vol-master', label: 'Master Volume', min: 0, max: 1, step: 0.01, format: pct },
@@ -52,9 +51,6 @@ const MUSIC_BALANCE_FIELDS: readonly SliderField<NumericKey<AudioConfig['musicBa
   { key: 'pocketHz', testID: 'studio-mb-pocket-hz', label: 'Music Midrange Pocket Frequency', min: 800, max: 8000, step: 100, unit: ' Hz' },
   { key: 'pocketQ', label: 'Music Midrange Pocket Q', min: 0.3, max: 4, step: 0.1 },
   { key: 'pocketGainDb', testID: 'studio-mb-pocket-db', label: 'Music Midrange Pocket Gain', min: -12, max: 6, step: 0.5, unit: ' dB' },
-  { key: 'chipLeadLpfHz', testID: 'studio-mb-lead-lpf', label: 'Chip Lead Warmth Low-Pass (18 kHz = Off)', min: 1200, max: 18000, step: 200, unit: ' Hz' },
-  { key: 'chipLeadTame', testID: 'studio-mb-lead-tame', label: 'Chip Lead High-Octave & Narrow-Duty Tame', min: 0, max: 1, step: 0.05, format: pct },
-  { key: 'leadStackDuck', testID: 'studio-mb-stack-duck', label: 'Dynamic Lead Auto-Duck Under Stacked Layers', min: 0, max: 1, step: 0.05, format: pct },
 ];
 const BUS_GAIN_FIELDS: readonly SliderField<NumericKey<AudioConfig['buses']>>[] = [
   { key: 'musicBusGain', label: 'Music Bus Base Gain', min: 0, max: 1.2, step: 0.01 },
@@ -211,7 +207,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
   };
 
   const activeSong = cfg.soundtrack.activeSong;
-  const activeSongMeta = SONG_CATALOG[activeSong] ?? SONG_CATALOG.classic;
+  const activeSongMeta = SONG_CATALOG[activeSong] ?? SONG_CATALOG['cloudline-drift'];
   const songOv = cfg.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
   const defSongOv = FACTORY_AUDIO_CONFIG.soundtrack.songOverrides[activeSong] ?? { gain: 1, bpmScale: 1 };
   const limiterMode = chip.masterLimiterMode;
@@ -241,7 +237,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
 
       <SectionCard
         title="Algorithmic Auto-Balance (K-Weighted LUFS)"
-        subtitle="Renders every world lead, music stem, SFX tier (and optionally all 64 weapons) offline, measures perceptual ITU-R BS.1770 loudness + 2–5 kHz harshness, and solves clean mix levels automatically"
+        subtitle={`Renders all 5 soundtracks, 7 music stems, 4 SFX tiers (and optionally all ${WEAPON_VOICE_COUNT} weapons) offline, measures perceptual ITU-R BS.1770 loudness + 2–5 kHz harshness, and solves clean mix levels automatically`}
         icon="delapouite/sparkles"
       >
         <View style={studioSt.wrap}>
@@ -251,8 +247,8 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         </View>
         <Text style={studioSt.hintText}>{AUTO_BALANCE_PROFILE_META[abProfile].description}</Text>
         <View style={studioSt.wrap}>
-          <StudioChip testID="studio-autobalance-scope-mix" label="Worlds + Stems + Tiers (~1.5s)" small active={abScope === 'mix'} accent={abScope === 'mix' ? 'teal' : 'ink'} onPress={() => setAbScope('mix')} />
-          <StudioChip testID="studio-autobalance-scope-full" label="Full + All 64 Weapons (~4s)" small active={abScope === 'full'} accent={abScope === 'full' ? 'teal' : 'ink'} onPress={() => setAbScope('full')} />
+          <StudioChip testID="studio-autobalance-scope-mix" label="Songs + Stems + Tiers (~1.5s)" small active={abScope === 'mix'} accent={abScope === 'mix' ? 'teal' : 'ink'} onPress={() => setAbScope('mix')} />
+          <StudioChip testID="studio-autobalance-scope-full" label={`Full + All ${WEAPON_VOICE_COUNT} Weapons (~4s)`} small active={abScope === 'full'} accent={abScope === 'full' ? 'teal' : 'ink'} onPress={() => setAbScope('full')} />
         </View>
         <StudioActionBtn
           testID="studio-autobalance-run" disabled={abRunning} onPress={handleRunAutoBalance}
@@ -266,7 +262,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         ) : null}
       </SectionCard>
 
-      <SectionCard title="Music Clarity, SFX Pocket & Lead Control" subtitle="Carves a midrange pocket in the music bus for card/combat SFX, softens piercing square leads, and auto-dips lead when multiple layers stack" icon="delapouite/speedometer" modified={!deepEqual(cfg.musicBalance, FACTORY_AUDIO_CONFIG.musicBalance)} onReset={() => AudioConfigStore.resetSection('musicBalance')}>
+      <SectionCard title="Music Clarity & SFX Pocket" subtitle="Carves a midrange pocket in the music bus so card clicks and combat SFX cut cleanly through the mix" icon="delapouite/speedometer" modified={!deepEqual(cfg.musicBalance, FACTORY_AUDIO_CONFIG.musicBalance)} onReset={() => AudioConfigStore.resetSection('musicBalance')}>
         <FieldSliders data={cfg.musicBalance} defaults={FACTORY_AUDIO_CONFIG.musicBalance} fields={MUSIC_BALANCE_FIELDS} onField={(k, v) => AudioConfigStore.update((d) => { d.musicBalance[k] = v; })} />
       </SectionCard>
 
@@ -278,7 +274,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
         <FieldSliders data={cfg.buses} defaults={FACTORY_AUDIO_CONFIG.buses} fields={BUS_LIMIT_FIELDS} onField={(k, v) => AudioConfigStore.update((d) => { d.buses[k] = v; })} />
       </SectionCard>
 
-      <SectionCard title="Music Layer Stems (10 Channels)" subtitle="Mute or trim every adaptive soundtrack layer individually (0–200%)" icon="delapouite/harp" modified={!deepEqual(cfg.musicLayers, FACTORY_AUDIO_CONFIG.musicLayers)} onReset={() => AudioConfigStore.resetSection('musicLayers')}>
+      <SectionCard title="Music Layer Stems (7 Channels)" subtitle="Mute or trim every adaptive soundtrack layer individually (0–200%)" icon="delapouite/harp" modified={!deepEqual(cfg.musicLayers, FACTORY_AUDIO_CONFIG.musicLayers)} onReset={() => AudioConfigStore.resetSection('musicLayers')}>
         {LAYER_LABELS.map(([key, label, desc]) => {
           const item = cfg.musicLayers.layers[key];
           const def = FACTORY_AUDIO_CONFIG.musicLayers.layers[key];

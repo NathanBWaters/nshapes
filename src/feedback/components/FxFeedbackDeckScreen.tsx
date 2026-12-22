@@ -1,6 +1,6 @@
 /**
  * Unified Full-Screen Visual FX & Sound FX Grading Deck with persistent Battle
- * Music transport, 6-song selector, and synced VFX/SFX independent grading.
+ * Music transport, 5-song selector, and synced VFX/SFX independent grading.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -30,7 +30,6 @@ import {
 type GradingLens = 'visual' | 'sound';
 type BaseCategoryTab = 'weapon' | 'board';
 
-const CLASSIC_BATTLE_WORLDS = ['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss'] as const;
 const CATEGORY_TABS: readonly { id: BaseCategoryTab; label: string; fxType: FxFeedbackTargetType; icon: IconName }[] = [
   { id: 'board', label: 'Board FX', fxType: 'board_fx', icon: 'delapouite/sparkles' },
   { id: 'weapon', label: 'Weapons', fxType: 'weapon_fx', icon: 'lorc/bright-explosion' },
@@ -56,7 +55,7 @@ function safeInitialSong(): SongId {
     const s = AudioConfigStore?.getSnapshot?.()?.draft?.soundtrack?.activeSong;
     if (s && s in SONG_CATALOG) return s;
   } catch { /* fallback */ }
-  return 'velvet-guillotine';
+  return 'cloudline-drift';
 }
 
 export interface FxFeedbackDeckScreenProps {
@@ -85,7 +84,6 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
   const [pinnedId, setPinnedId] = useState<string | null>(initialItemId ?? null);
 
   const [activeSong, setActiveSong] = useState<SongId>(safeInitialSong);
-  const [arrangement, setArrangement] = useState<(typeof CLASSIC_BATTLE_WORLDS)[number]>('meadow');
   const [musicOn, setMusicOn] = useState(false);
   const [loopSfx, setLoopSfx] = useState(true);
   const [weaponInBand, setWeaponInBand] = useState(true);
@@ -166,7 +164,7 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
   const currentItem: FxFeedbackCatalogItem | null = activeIndex >= 0 ? (filteredItems[activeIndex] ?? null) : null;
   const bandWeapon = currentItem?.fxSpec.kind === 'weapon' && weaponInBand ? currentItem.fxSpec.weaponId : undefined;
 
-  useEffect(() => { if (musicOn) safeAudio(() => band.setMood?.(buildMood(arrangement, bandWeapon))); }, [musicOn, arrangement, bandWeapon, activeSong]);
+  useEffect(() => { if (musicOn) safeAudio(() => band.setMood?.(buildMood('meadow', bandWeapon))); }, [musicOn, bandWeapon, activeSong]);
   useEffect(() => { if (currentItem?.fxSpec.kind !== 'weapon' && sfxMode !== 'full_proc') setSfxMode('full_proc'); }, [currentItem?.fxSpec.kind, sfxMode]);
 
   const toggleMusic = useCallback(() => {
@@ -175,26 +173,20 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
     safeAudio(() => {
       setMusicEnabled?.(true); setSfxOverride?.(true); unlockAudio?.();
       band.setSong?.(activeSong, { persist: false });
-      const mood = buildMood(arrangement, bandWeapon);
+      const mood = buildMood('meadow', bandWeapon);
       if (typeof band.enterFight === 'function') band.enterFight(mood);
-      else band.play?.(arrangement);
+      else band.play?.('meadow');
     });
     setMusicOn(true);
-  }, [musicOn, activeSong, arrangement, bandWeapon]);
+  }, [musicOn, activeSong, bandWeapon]);
 
   const selectSong = useCallback((songId: SongId) => {
     prevAudioRef.current.touched = true;
     setActiveSong(songId);
     safeAudio(() => {
       setSfxOverride?.(true); unlockAudio?.(); band.setSong?.(songId, { persist: false });
-      if (musicOn) band.setMood?.(buildMood(arrangement, bandWeapon));
+      if (musicOn) band.setMood?.(buildMood('meadow', bandWeapon));
     });
-  }, [musicOn, arrangement, bandWeapon]);
-
-  const selectWorld = useCallback((w: (typeof CLASSIC_BATTLE_WORLDS)[number]) => {
-    prevAudioRef.current.touched = true;
-    setArrangement(w);
-    if (musicOn) safeAudio(() => { unlockAudio?.(); band.play?.(w); band.setMood?.(buildMood(w, bandWeapon)); });
   }, [musicOn, bandWeapon]);
 
   const clearSelection = () => { setFocusedId(null); setPinnedId(null); };
@@ -230,10 +222,9 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
     if (!currentItem || (lens !== 'sound' && !musicOn)) return undefined;
     return {
       songId: activeSong, songTitle: SONG_CATALOG[activeSong].title, musicPlaying: musicOn,
-      ...(activeSong === 'classic' ? { arrangement } : {}),
       sfxMode: formatSfxModeLabel(sfxMode, currentItem),
     };
-  }, [currentItem, lens, musicOn, activeSong, arrangement, sfxMode]);
+  }, [currentItem, lens, musicOn, activeSong, sfxMode]);
 
   const pillOpts = { unratedLabel: 'Unrated', deleteLabel: 'Cut / Redo' };
 
@@ -275,27 +266,17 @@ export const FxFeedbackDeckScreen: React.FC<FxFeedbackDeckScreenProps> = ({
         </View>
       }
       afterTabsSlot={
-        <>
-          <View style={st.musicDock} testID="fx-feedback-music-bar">
-            <TactilePressable testID="fx-feedback-music-toggle" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityState={{ selected: musicOn }} onPress={toggleMusic} style={[st.musicBtn, musicOn && st.musicBtnOn]}>
-              <Icon name="delapouite/sound-on" size={13} color={musicOn ? COLORS.canvasWhite : COLORS.deepOnyx} noShadow />
-              <Text style={[st.musicBtnText, musicOn && fbSt.whiteText]} numberOfLines={1}>{musicOn ? 'Music ON' : 'Battle Music'}</Text>
-            </TactilePressable>
-            <PillStrip
-              scrollStyle={st.songScroll} rowStyle={st.songRow}
-              items={SONG_IDS.map(id => ({ key: id, label: SONG_CATALOG[id].title, testID: `fx-feedback-song-${id}`, active: activeSong === id, dotColor: SONG_CATALOG[id].accentHex, suffix: String(SONG_CATALOG[id].bpm), a11ySelected: true }))}
-              onSelect={id => selectSong(id as SongId)}
-            />
-          </View>
-          {activeSong === 'classic' ? (
-            <PillStrip
-              testID="fx-feedback-classic-worlds" prefixLabel="WORLD:" scrollStyle={st.worldScroll} rowStyle={st.worldRow}
-              pillStyle={st.worldPill} activePillStyle={st.worldPillOn} textStyle={st.worldText}
-              items={CLASSIC_BATTLE_WORLDS.map(w => ({ key: w, label: w, testID: `fx-feedback-world-${w}`, active: arrangement === w }))}
-              onSelect={w => selectWorld(w as (typeof CLASSIC_BATTLE_WORLDS)[number])}
-            />
-          ) : null}
-        </>
+        <View style={st.musicDock} testID="fx-feedback-music-bar">
+          <TactilePressable testID="fx-feedback-music-toggle" pressScale={0.95} translateY={1} hitSlop={0} accessibilityRole="button" accessibilityState={{ selected: musicOn }} onPress={toggleMusic} style={[st.musicBtn, musicOn && st.musicBtnOn]}>
+            <Icon name="delapouite/sound-on" size={13} color={musicOn ? COLORS.canvasWhite : COLORS.deepOnyx} noShadow />
+            <Text style={[st.musicBtnText, musicOn && fbSt.whiteText]} numberOfLines={1}>{musicOn ? 'Music ON' : 'Battle Music'}</Text>
+          </TactilePressable>
+          <PillStrip
+            scrollStyle={st.songScroll} rowStyle={st.songRow}
+            items={SONG_IDS.map(id => ({ key: id, label: SONG_CATALOG[id].title, testID: `fx-feedback-song-${id}`, active: activeSong === id, dotColor: SONG_CATALOG[id].accentHex, suffix: String(SONG_CATALOG[id].bpm), a11ySelected: true }))}
+            onSelect={id => selectSong(id as SongId)}
+          />
+        </View>
       }
       filters={buildDeckFilters({ fixedCount: activeFixed, workCount: activeWork, deleteLabel: 'Cut / Redo' })}
       activeFilter={filter}
@@ -408,11 +389,6 @@ const st = StyleSheet.create({
   musicBtnText: { fontSize: 11.5, fontWeight: '900', color: COLORS.deepOnyx, flexShrink: 1 },
   songScroll: { backgroundColor: 'transparent', maxHeight: 34 },
   songRow: { paddingHorizontal: 0, paddingVertical: 0 },
-  worldScroll: { maxHeight: 34, backgroundColor: '#EFE9E1', borderBottomWidth: 1, borderColor: '#DDD5CB' },
-  worldRow: { paddingHorizontal: 12, paddingVertical: 4, gap: 5 },
-  worldPill: { paddingHorizontal: 8, paddingVertical: 2.5, borderWidth: 1, borderColor: '#C5BCB2' },
-  worldPillOn: { backgroundColor: COLORS.tealSurface, borderColor: '#065F46' },
-  worldText: { fontSize: 10.5, fontWeight: '800', textTransform: 'capitalize' },
   catScroll: { maxHeight: 30 },
   catRow: { paddingHorizontal: 12, paddingVertical: 0, paddingBottom: 3, gap: 5 },
   catPill: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 8, borderWidth: 1, borderColor: '#D6CEC4', backgroundColor: COLORS.ivoryCard },

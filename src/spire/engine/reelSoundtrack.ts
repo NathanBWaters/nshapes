@@ -1,7 +1,7 @@
 /**
  * Highlight Reel Weapon-Driven Celebration Soundtrack Controller.
  *
- * Drives the existing adaptive Synthwave / Classic `band` engine across all
+ * Drives the existing adaptive Synthwave `band` engine across all
  * Starfall Summit Highlight Reel beats (Cold Open -> 1-6 Weapon Hero Spotlights
  * / Solo Greatest Hit -> All-Star Crew Finale), supporting 1 to 6 weapons per
  * hero, live evolution solo / stereo twin-lead climaxes, smooth pause muffling,

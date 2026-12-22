@@ -1,8 +1,8 @@
 /**
  * 32-channel parallel bin-packed single-pass OfflineAudioContext baked PCM sampler bank
- * for all 28 drum hits, all 18 plucked (`s === 0`) instruments, and all 12 zero-vibrato
- * sustained combat/groove instruments (`brass`, `brassStab`, `horn`, `synthBass`, `fmBass`,
- * `fuzzBass`, `sub`, `organ`, `accordion`, `saw`, `chip`, `vocalChop`).
+ * for all 28 drum hits, all 18 plucked (`s === 0`) instruments, and all 13 zero-vibrato
+ * sustained combat/groove instruments (`brass`, `brassStab`, `retroBrass`, `horn`, `synthBass`,
+ * `fmBass`, `fuzzBass`, `sub`, `organ`, `accordion`, `saw`, `chip`, `vocalChop`).
  *
  * Packing all ~140 slots across 32 discrete channels via ChannelMergerNode shrinks the
  * offline render timeline from ~68s down to ~2.1s (~15-25x less filter-sample DSP), keeping

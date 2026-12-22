@@ -2,7 +2,7 @@
  * Standalone `/fx-feedback` route — directly bookmarkable on phone or desktop
  * browsers, rendering the unified looping Visual FX & Sound FX Grading Deck
  * (60 Weapons + 43 Board/Event FX, each independently gradable for Visuals & SFX
- * with live Battle Music and 6-song selector).
+ * with live Battle Music and 5-song selector).
  */
 import React, { useEffect } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';

@@ -6,13 +6,11 @@ import { SONG_CATALOG } from './defaults';
 import { degreeToSemis, hashOf } from './theory';
 import type { DrumId, InstrumentId, SongId, SongPack, SongSfxPalette, SongSoloVoice, SongWeaponStyle, Space, WeaponRoleFamily } from './types';
 
-export type SynthwaveSongId = Exclude<SongId, 'classic'>;
+export type SynthwaveSongId = SongId;
 
 export const SYNTHWAVE_SONG_IDS: readonly SynthwaveSongId[] = [
   'velvet-guillotine', 'cloudline-drift', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift',
 ];
-
-export const isSynthwaveSong = (id: SongId): id is SynthwaveSongId => id !== 'classic';
 
 const WEAPON_ROLE_FAMILIES: readonly WeaponRoleFamily[] = ['heavy', 'kinetic', 'shimmer', 'funk', 'pad', 'trick'];
 
@@ -267,4 +265,4 @@ export const adaptCueInstrument = (inst: InstrumentId, pack: SongPack): Instrume
   return slot ? pack.sfxPalette[slot] : inst;
 };
 
-export const getSongPack = (id: SongId): SongPack | null => (isSynthwaveSong(id) ? SONG_PACKS[id] : null);
+export const getSongPack = (id: SongId): SongPack => SONG_PACKS[id] ?? SONG_PACKS['cloudline-drift'];

@@ -111,26 +111,26 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
     });
   });
 
-  it('[#23] Band.schedule catches missed bar downbeats right at step 16 (applying pendingSong, startBar, and catchup pad) and respects introStepsLeft', () => {
+  it('[#23] Band.schedule catches missed bar downbeats right at step 16 (applying pendingSong, startBar, and catchup pad) and ignores mid-bar skips', () => {
     withAudioCtx({ initialTime: 10.0 }, spy => {
       const b = band as unknown as {
-        bpm: number; step: number; nextTime: number; introStepsLeft: number;
+        bpm: number; step: number; nextTime: number;
         pendingSong: string | null; playingSong: string | null; heat: Map<string, number>;
         schedule: () => void; startBar: (bar: number) => void; playCatchupPadForCurrentBar: () => void;
       };
       band.play('meadow');
       const [startBarSpy, catchupSpy] = [jest.spyOn(b, 'startBar'), jest.spyOn(b, 'playCatchupPadForCurrentBar')];
       try {
-        Object.assign(b, { bpm: 120, introStepsLeft: 0, step: 16, nextTime: 10.0, pendingSong: 'synth-meadow' });
+        Object.assign(b, { bpm: 120, step: 16, nextTime: 10.0, pendingSong: 'velvet-guillotine' });
         b.heat.set('blast-powder', 1.0);
         spy.currentTime = 10.30; b.schedule();
-        expect([b.pendingSong, b.playingSong, catchupSpy.mock.calls.length, b.heat.get('blast-powder')! < 1.0]).toEqual([null, 'synth-meadow', 1, true]);
+        expect([b.pendingSong, b.playingSong, catchupSpy.mock.calls.length, b.heat.get('blast-powder')! < 1.0]).toEqual([null, 'velvet-guillotine', 1, true]);
         expect(startBarSpy).toHaveBeenCalledWith(1);
 
         startBarSpy.mockClear(); catchupSpy.mockClear();
-        Object.assign(b, { bpm: 120, introStepsLeft: 8, step: 0, nextTime: 20.0 });
-        spy.currentTime = 20.30; b.schedule();
-        expect([b.introStepsLeft < 8, catchupSpy.mock.calls.length]).toEqual([true, 0]);
+        Object.assign(b, { bpm: 120, step: 4, nextTime: 20.0 });
+        spy.currentTime = 20.20; b.schedule();
+        expect([b.step > 4, catchupSpy.mock.calls.length]).toEqual([true, 0]);
       } finally { startBarSpy.mockRestore(); catchupSpy.mockRestore(); band.stop(); }
     });
   });

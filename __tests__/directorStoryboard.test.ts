@@ -214,9 +214,10 @@ describe('Director Scriptwriter (geminiDirector.ts)', () => {
     expect(sanitizeTtsNarration('This is fucking crazy')).toBe('Watch this TrioEvo highlight combo unfold!');
   });
 
-  test('pickMusicArrangement picks boss/summit/biome arrangements from TrioEvo defaults', () => {
-    expect(pickMusicArrangement(dossier)).toEqual({ arrangement: 'boss', bpm: 148 });
-    expect(pickMusicArrangement({ ...dossier, mode: 'adventure', biomeId: 'meadow', foeTier: 1 })).toEqual({ arrangement: 'meadow', bpm: 118 });
+  test('pickMusicArrangement picks Synthwave SongPacks for summit/boss/biome runs', () => {
+    expect(pickMusicArrangement(dossier)).toEqual({ arrangement: 'redline-interceptor', bpm: 126 });
+    expect(pickMusicArrangement({ ...dossier, mode: 'summit', foeTier: 2 })).toEqual({ arrangement: 'velvet-guillotine', bpm: 108 });
+    expect(pickMusicArrangement({ ...dossier, mode: 'adventure', biomeId: 'meadow', foeTier: 1 })).toEqual({ arrangement: 'cloudline-drift', bpm: 110 });
   });
 
   test('validateAndRepairStoryboard clamps out-of-range moveIndex, bad weapons, bad slots, and scrubs internal IDs', () => {

@@ -8,12 +8,12 @@ import { LEGACY_FIGHTER_NAME_MAP } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 import type {
-  AmbienceBiome, AmbienceKind, ArrangementStyle, CueName, DrumId, Duty,
-  EvolutionGroove, FighterVoiceId, InstrumentId, ModeName, Patch, SfxTier, SongId, Space,
+  AmbienceBiome, AmbienceKind, CueName, DrumId, Duty,
+  EvolutionGroove, FighterVoiceId, InstrumentId, Patch, SfxTier, SongId, Space,
 } from './types';
 import {
   AUDIO_CONFIG_SCHEMA_VERSION, AUDIO_CONFIG_SECTIONS, FACTORY_AUDIO_CONFIG, LEGACY_SFX_NAMES, SONG_IDS,
-  type AmbienceProfileConfig, type ArrangementConfig, type AudioConfig, type AudioConfigSection,
+  type AmbienceProfileConfig, type AudioConfig, type AudioConfigSection,
   type BoardAlertKey, type BusesConfig, type CueConfig, type DirectorConfig, type DrumConfig,
   type DuckingConfig, type EvolutionOverrideConfig, type EvolutionsConfig, type FighterVoiceConfig,
   type LayerToggleConfig, type MasterBusConfig, type MusicBalanceConfig, type MusicLayerKey,
@@ -57,10 +57,8 @@ const pickOne = <T>(v: unknown, allowed: readonly T[], fb: T): T => (allowed.inc
 const VALID_DUTIES: readonly Duty[] = [0.125, 0.25, 0.5, 0.75];
 const VALID_TIERS: readonly SfxTier[] = ['S', 'A', 'B', 'C'];
 const VALID_SPACES: readonly Space[] = ['dry', 'room', 'sfxRoom', 'hall', 'echo'];
-const VALID_MODES: readonly ModeName[] = ['lydian', 'ionian', 'mixolydian', 'dorian', 'aeolian'];
 const VALID_OSC: readonly Patch['osc'][] = ['sine', 'triangle', 'sawtooth', 'square', 'pulse', 'wave'];
 const VALID_GROOVES: readonly EvolutionGroove[] = ['fourFloor', 'gallop', 'breakbeat', 'march'];
-const VALID_STYLES: readonly ArrangementStyle[] = ['battle', 'map', 'title', 'story', 'camp'];
 const VALID_NOISE_TYPES: readonly DrumConfig['noiseType'][] = ['bandpass', 'highpass', 'lowpass'];
 const VALID_FILTER_TYPES: readonly BiquadFilterType[] = ['lowpass', 'highpass', 'bandpass', 'lowshelf', 'highshelf', 'peaking', 'notch', 'allpass'];
 const VALID_AMBIENCE_KINDS: readonly AmbienceKind[] = ['meadowAir', 'woodlandBreeze', 'campfire', 'mountainWind'];
@@ -112,7 +110,6 @@ const sanitizeMap = <V>(raw: unknown, target: Record<string, V>, fn: (v: unknown
   for (const k of keys) target[k] = fn(raw[k], target[k]);
 };
 
-const RE_DRUMS = /^[kshoc.]$/;
 const SOUNDTRACK_SPEC: Partial<Record<keyof SoundtrackConfig, FieldSpec>> = {
   activeSong: ['one', SONG_IDS], dynamicPitchShift: ['b'], sidechainDepth: ['n', 0, 1.5], overworldLightSnare: ['b'],
 };
@@ -129,7 +126,6 @@ const MASTER_SPEC: Record<keyof MasterBusConfig, FieldSpec> = {
 };
 const MUSIC_BAL_SPEC: Record<keyof MusicBalanceConfig, FieldSpec> = {
   pocketHz: ['n', 800, 8000], pocketQ: ['n', 0.3, 6], pocketGainDb: ['n', -12, 6],
-  chipLeadLpfHz: ['n', 1000, 18000], chipLeadTame: ['n', 0, 1], leadStackDuck: ['n', 0, 1],
 };
 const SPACE_SPEC: Partial<Record<keyof SpaceConfig, FieldSpec>> = {
   hallSeconds: ['n', 0.1, 4.5], hallOutGain: ['n', 0, 1.5], sfxRoomSeconds: ['n', 0.05, 2], sfxRoomOutGain: ['n', 0, 1.5],
@@ -149,12 +145,6 @@ const DIRECTOR_SPEC: Partial<Record<keyof DirectorConfig, FieldSpec>> = {
 const STATUSES_SPEC: Partial<Record<keyof StatusesConfig, FieldSpec>> = {
   heartbeat: ['layer'], lastHeartMuffle: ['b'], lastHeartDarkMode: ['b'], clockTick: ['layer'], clockRace: ['layer'],
   finisherRoll: ['layer'], frozen: ['layer'], idleFade: ['b'], lounge: ['b'], pauseMuffle: ['b'], evolutionLift: ['b'], alertCap: ['i', 0, 6],
-};
-const ARR_SPEC: Record<keyof ArrangementConfig, FieldSpec> = {
-  enabled: ['b'], bpm: ['i', 40, 240], key: ['i', -12, 12], mode: ['one', VALID_MODES], worldColour: ['inst'],
-  leadDuty: ['one', VALID_DUTIES], leadOctave: ['i', -24, 24], leadVibrato: ['n', 0, 0.05], leadVol: ['n', 0, 1.5],
-  bass: ['step', /^[R3578.-]$/], bassOctave: ['i', 1, 5], drums: ['step', RE_DRUMS], arp: ['b'],
-  arpDuty: ['one', VALID_DUTIES], useB: ['b'], sectionB: ['one', ['calm', 'battle']], style: ['one', VALID_STYLES],
 };
 const WEAPON_SPEC: Record<keyof WeaponVoiceConfig, FieldSpec> = {
   enabled: ['b'], riffEnabled: ['b'], stingEnabled: ['b'], drumEnabled: ['b'], gain: ['n', 0, 2],
@@ -276,8 +266,6 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
     sanitizeMap(ml.layers, out.musicLayers.layers, (v, fb) => sanitizeLayer(v, fb), Object.keys(out.musicLayers.layers) as MusicLayerKey[]);
     out.musicLayers.riffVol = num(ml.riffVol, out.musicLayers.riffVol, 0, 2.5);
     out.musicLayers.riffHeat = num(ml.riffHeat, out.musicLayers.riffHeat, 0, 2);
-    sanitizeMap(ml.evolutionGrooves, out.musicLayers.evolutionGrooves, (v, fb) => sanitizeStep16(v, fb, RE_DRUMS), [...VALID_GROOVES]);
-    out.musicLayers.loungeDrums = sanitizeStep16(ml.loungeDrums, out.musicLayers.loungeDrums, RE_DRUMS);
   }
   if (isRecord(raw.director)) {
     out.director = {
@@ -290,8 +278,6 @@ export const sanitizeAudioConfig = (raw: unknown, base: AudioConfig = FACTORY_AU
     out.statuses = { ...sanitizeObj(raw.statuses, out.statuses, STATUSES_SPEC), alerts: { ...out.statuses.alerts } };
     sanitizeMap(raw.statuses.alerts, out.statuses.alerts, (v, fb) => sanitizeLayer(v, fb), Object.keys(out.statuses.alerts) as BoardAlertKey[]);
   }
-  sanitizeMap(raw.arrangements, out.arrangements, (v, fb) => sanitizeObj(v, fb, ARR_SPEC));
-  if (isRecord(raw.melodies)) out.melodies = sanitizeObj(raw.melodies, out.melodies, { introPickup: ['s'], theme: ['s'], themeB: ['s'], themeBattleB: ['s'] });
   sanitizeMap(raw.weapons, out.weapons, (v, fb) => sanitizeObj(v, fb, WEAPON_SPEC));
   if (isRecord(raw.evolutions)) {
     out.evolutions = { ...sanitizeObj(raw.evolutions, out.evolutions, EVO_SPEC), overrides: out.evolutions.overrides };

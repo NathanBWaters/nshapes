@@ -2806,10 +2806,7 @@ function verifySubsystem5(): void {
     let maxFilterSource = '';
     const modes: import('../src/audio/types').ModeName[] = ['lydian', 'ionian', 'mixolydian', 'dorian', 'aeolian'];
     const kinds: import('../src/audio/types').FighterCallKind[] = ['signature', 'cheer', 'hurt'];
-    const packs: (import('../src/audio/types').SongPack | null)[] = [
-      null,
-      ...audioSongPacks.SYNTHWAVE_SONG_IDS.map(id => audioSongPacks.getSongPack(id)),
-    ];
+    const packs: import('../src/audio/types').SongPack[] = audioSongPacks.SYNTHWAVE_SONG_IDS.map(id => audioSongPacks.getSongPack(id));
 
     // Spy on chip.play and chip.tone so we measure exact fundamental carrier pitch & slideTo
     // separately from internal FM modulators (e.g. toy patch ratio=6) and harmonic partials.
@@ -2847,7 +2844,7 @@ function verifySubsystem5(): void {
               for (const pack of packs) {
                 scheduledFreqs.length = 0;
                 calls++;
-                currentTag = `${fighter}/${kind}/${mode}/k${key}/${pack?.meta.id ?? 'classic'}`;
+                currentTag = `${fighter}/${kind}/${mode}/k${key}/${pack.meta.id}`;
                 const ok = audioFighterVoices.playFighterVoice(fighter, kind, {
                   t: 0.1,
                   g: 0.06,

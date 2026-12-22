@@ -7,7 +7,7 @@ import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { ambience } from './ambience';
 import { band, chordConsonantLadderDegree, CUE_NAMES } from './band';
-import { chip, foldFreq, noteToFreq, type SfxTier, type Space } from './chip';
+import { chip, foldFreq, type SfxTier, type Space } from './chip';
 import {
   AudioConfigStore, deepClone, FACTORY_AUDIO_CONFIG, getActiveAudioConfig,
   SONG_CATALOG, SONG_IDS, useAudioConfig, withOfflineAudioConfigSync,
@@ -18,10 +18,9 @@ import { drum, note, type InstrumentId } from './instruments';
 import { audioSampler } from './sampler';
 import { audioFlags } from './settings';
 import {
-  adaptCueInstrument, classifyWeaponRole, getSongPack, isSynthwaveSong,
+  adaptCueInstrument, classifyWeaponRole, getSongPack,
   songChordVoicing, songSafeLadderDegree, SONG_PACKS, SYNTHWAVE_SONG_IDS, type SynthwaveSongId,
 } from './songPacks';
-import { ARRANGEMENTS } from './songs';
 import { degreeToFreq } from './theory';
 import type { BattlePhase, SongId, SongMetadata, SongPack, SongSfxPalette, WeaponRoleFamily } from './types';
 import { WEAPON_VOICES } from './voices';
@@ -207,7 +206,7 @@ export const music = band;
 export {
   adaptCueInstrument, ambience, AudioConfigStore, audioSampler, band, classifyWeaponRole,
   FACTORY_AUDIO_CONFIG, FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, getSongPack,
-  isSynthwaveSong, songChordVoicing, songSafeLadderDegree, SONG_CATALOG, SONG_IDS,
+  songChordVoicing, songSafeLadderDegree, SONG_CATALOG, SONG_IDS,
   SONG_PACKS, SYNTHWAVE_SONG_IDS, useAudioConfig,
 };
 export type { AudioConfig, AudioConfigSection, AudioConfigSnapshot } from './config';
@@ -236,11 +235,7 @@ export const sfx = (name: SfxName) => {
   if (last !== undefined && now >= last && now - last < 0.035) return;
   lastPlayed[name] = now;
   const t = now + 0.012;
-  const T = (freq: number, at: number, dur: number, o: Partial<Parameters<typeof chip.tone>[0]> = {}) =>
-    chip.tone({ voice: 'pulse1', freq, at, dur, duty: 0.25, bus: 'sfx', tier: 'B', ...o, vol: (o.vol ?? 0.5) * gainScale });
   const N = (o: Parameters<typeof chip.noise>[0]) => chip.noise({ ...o, vol: (o.vol ?? 0.4) * gainScale });
-  const I = (inst: InstrumentId, n: string, dt: number, dur: number, vol: number, tier: SfxTier = 'B', space?: Space) =>
-    note(inst, noteToFreq(n), t + dt, dur, { vol: vol * gainScale, bus: 'sfx', tier, space });
 
   if (name === 'levelup') { band.cue('levelUp'); return; }
   if (name === 'unlock') { band.cue('weaponGet'); return; }
@@ -248,67 +243,38 @@ export const sfx = (name: SfxName) => {
   if (name === 'gameOver') { band.finale(false); return; }
 
   const hc = band.harmonicContext(t);
-  if (hc.pack) {
-    const pack = hc.pack, pal = pack.sfxPalette, foldHz = getActiveAudioConfig().buses.foldFreqHz;
-    const [v0 = 0, v1 = 2, v2 = 4, v3 = 7] = hc.voicing;
-    const sf = (deg: number, oct: number) => foldFreq(degreeToFreq(hc.mode, hc.key, deg, oct), foldHz);
-    const S = (inst: InstrumentId, deg: number, oct: number, dt: number, dur: number, vol: number, opts: { tier?: SfxTier; space?: Space; lpHz?: number; pan?: number; slideTo?: number } = {}) =>
-      note(inst, sf(deg, oct), t + dt, dur, { vol: vol * gainScale, bus: 'sfx', tier: opts.tier ?? 'B', space: opts.space ?? 'sfxRoom', lpHz: opts.lpHz ?? pal.cueLpHz, detuneCents: pack.tuningCents, pan: opts.pan, slideTo: opts.slideTo });
-    const tapOpt = (lp = pal.tapLpHz) => ({ tier: 'C' as const, space: 'dry' as const, lpHz: lp });
-
-    switch (name) {
-      case 'click': S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.1, 0.4, tapOpt()); return;
-      case 'deselect': S(pal.tapInst, hc.root + v1, Math.max(3, pal.tapOctave - 1), 0, 0.1, 0.34, tapOpt(Math.round(pal.tapLpHz * 0.85))); return;
-      case 'deal': N({ at: t, dur: 0.05, vol: 0.16, short: false, filter: Math.min(4400, pal.tapLpHz * 1.35), bus: 'sfx', tier: 'C', space: 'dry' }); return;
-      case 'match': [v0, v1, v2, v0 + 7].forEach((d, i) => S(pal.chordInst, hc.root + d, 4, i * 0.038, 0.36, 0.64, { tier: 'A', lpHz: pal.matchLpHz, pan: -0.35 + (i / 3) * 0.7 })); S(pal.bellInst, hc.root + v3, pal.chimeOctave, 0.008, 0.46, 0.66, { tier: 'A', lpHz: pal.matchLpHz }); return;
-      case 'invalid': S(pal.tapInst, hc.root, 3, 0, 0.12, 0.56, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 1, 3) }); S(pal.tapInst, hc.root, 3, 0.09, 0.16, 0.52, { tier: 'A', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.8), slideTo: sf(hc.root - 2, 3) }); drum(pal.tapDrum, t, 0.28 * gainScale, 'sfx', undefined, false, 'A', 'dry'); return;
-      case 'heart': [v0, v1, v2, v0 + 7].forEach((d, i) => S(pal.chordInst, hc.root + d, 4, i * 0.048, 0.44, 0.7, { lpHz: pal.matchLpHz, pan: i % 2 ? 0.32 : -0.32 })); return;
-      case 'hint': S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.24, 0.68, { pan: -0.25 }); S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.07, 0.36, 0.7, { pan: 0.25 }); return;
-      case 'coin': S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.17, 0.58, { pan: -0.2 }); S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.06, 0.26, 0.62, { pan: 0.2 }); return;
-      case 'explosion': N({ at: t, dur: 0.32, vol: 0.74, filter: Math.min(1800, pal.matchLpHz * 0.5), sweepTo: 120, bus: 'sfx', tier: 'A', space: 'sfxRoom' }); return;
-      case 'laser': S(pal.bellInst, hc.root + v0 + 7, Math.min(5, pal.chimeOctave + 1), 0, 0.18, 0.56, { slideTo: sf(hc.root, 3) }); return;
-      case 'ricochet': [v2, v3, v1].forEach((d, i) => S(pal.sparkleInst, hc.root + d, pal.chimeOctave, i * 0.05, 0.07, 0.42, { pan: -0.4 + i * 0.4 })); return;
-      case 'confirm': S(pal.tapInst, hc.root + v0, pal.tapOctave, 0, 0.11, 0.5, tapOpt()); S(pal.tapInst, hc.root + v2, pal.tapOctave, 0.058, 0.15, 0.52, tapOpt()); return;
-      case 'back': S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.11, 0.42, tapOpt()); S(pal.tapInst, hc.root + v0, pal.tapOctave, 0.058, 0.13, 0.4, tapOpt(Math.round(pal.tapLpHz * 0.85))); return;
-      case 'whoosh': N({ at: t, dur: 0.25, vol: 0.28, filter: 520, sweepTo: Math.min(4800, pal.matchLpHz * 1.1), bus: 'sfx', tier: 'B' }); return;
-      case 'hit': N({ at: t, dur: 0.12, vol: 0.52, filter: Math.min(1400, pal.tapLpHz * 0.5), sweepTo: 260, bus: 'sfx', tier: 'A', space: 'dry' }); S(pal.stabInst, hc.root, 3, 0, 0.11, 0.46, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 7, 3) }); return;
-      case 'rainbow': [0, 1, 2, 3, 4, 5].forEach((r, i) => S(pal.sparkleInst, chordConsonantLadderDegree(pack, hc.barAt, hc.root, r), pal.chimeOctave, i * 0.035, 0.14, 0.48, { lpHz: pal.matchLpHz, pan: -0.5 + i * 0.2 })); N({ at: t, dur: 0.2, vol: 0.3, filter: Math.min(1800, pal.matchLpHz * 0.55), sweepTo: 220, bus: 'sfx', tier: 'B' }); return;
-      case 'hurt': S(pal.stabInst, hc.root, 2, 0, 0.24, 0.65, { tier: 'S', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 7, 2) }); N({ at: t, dur: 0.2, vol: 0.38, filter: 480, bus: 'sfx', tier: 'S', space: 'dry' }); return;
-      case 'star1': S(pal.bellInst, hc.root + v0, pal.chimeOctave, 0, 0.55, 0.78, { tier: 'A', lpHz: pal.matchLpHz }); return;
-      case 'star2': S(pal.bellInst, hc.root + v2, pal.chimeOctave, 0, 0.55, 0.8, { tier: 'A', lpHz: pal.matchLpHz }); return;
-      case 'star3': S(pal.bellInst, hc.root + v0 + 7, pal.chimeOctave, 0, 0.85, 0.86, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz }); S(pal.swellInst, hc.root + v0, 4, 0, 0.85, 0.66, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz }); return;
-      case 'foeDefeated': N({ at: t, dur: 0.5, vol: 0.62, filter: Math.min(2400, pal.matchLpHz * 0.75), sweepTo: 90, bus: 'sfx', tier: 'S' }); [v2, v1, v0, v0].forEach((d, i) => S(pal.stabInst, hc.root + d, i === 3 ? 3 : 4, 0.05 + i * 0.07, 0.14, 0.5, { tier: 'S', lpHz: pal.matchLpHz })); return;
-      case 'wave': [v0, v0, v2].forEach((d, i) => S(pal.stabInst, hc.root + d, 4, i * 0.1, 0.12, 0.54, { tier: 'A', lpHz: pal.matchLpHz })); return;
-      case 'tick': drum(pal.tapDrum, t, 0.24 * gainScale, 'sfx', undefined, false, 'C', 'dry'); return;
-      case 'freeze': [5, 4, 2, 1, 0].forEach((r, i) => S(pal.sparkleInst, chordConsonantLadderDegree(pack, hc.barAt, hc.root, r), pal.chimeOctave, i * 0.05, 0.26, 0.46, { pan: i % 2 ? 0.35 : -0.35 })); N({ at: t, dur: 0.48, vol: 0.22, short: true, filter: Math.min(4800, pal.matchLpHz * 1.35), sweepTo: 1800, bus: 'sfx', tier: 'B' }); return;
-    }
-  }
+  const pack = hc.pack, pal = pack.sfxPalette, foldHz = getActiveAudioConfig().buses.foldFreqHz;
+  const [v0 = 0, v1 = 2, v2 = 4, v3 = 7] = hc.voicing;
+  const sf = (deg: number, oct: number) => foldFreq(degreeToFreq(hc.mode, hc.key, deg, oct), foldHz);
+  const S = (inst: InstrumentId, deg: number, oct: number, dt: number, dur: number, vol: number, opts: { tier?: SfxTier; space?: Space; lpHz?: number; pan?: number; slideTo?: number } = {}) =>
+    note(inst, sf(deg, oct), t + dt, dur, { vol: vol * gainScale, bus: 'sfx', tier: opts.tier ?? 'B', space: opts.space ?? 'sfxRoom', lpHz: opts.lpHz ?? pal.cueLpHz, detuneCents: pack.tuningCents, pan: opts.pan, slideTo: opts.slideTo });
+  const tapOpt = (lp = pal.tapLpHz) => ({ tier: 'C' as const, space: 'dry' as const, lpHz: lp });
 
   switch (name) {
-    case 'click': I('kalimba', 'G5', 0, 0.1, 0.42, 'C', 'dry'); break;
-    case 'deselect': I('kalimba', 'E5', 0, 0.1, 0.36, 'C', 'dry'); break;
-    case 'deal': N({ at: t, dur: 0.05, vol: 0.18, short: false, filter: 5000, bus: 'sfx', tier: 'C', space: 'dry' }); break;
-    case 'match': ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => I('harp', n, i * 0.04, 0.38, 0.72, 'A')); I('bell', 'C6', 0, 0.5, 0.78, 'A'); break;
-    case 'invalid': T(220, t, 0.12, { duty: 0.5, slideTo: 140, tier: 'A', space: 'dry' }); T(233, t + 0.1, 0.16, { duty: 0.5, slideTo: 110, tier: 'A', space: 'dry' }); break;
-    case 'heart': ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => I('harp', n, i * 0.05, 0.45, 0.8)); break;
-    case 'hint': I('celesta', 'G5', 0, 0.25, 0.8); I('celesta', 'C6', 0.07, 0.4, 0.8); break;
-    case 'coin': I('glock', 'G6', 0, 0.18, 0.65); I('glock', 'C7', 0.06, 0.28, 0.65); break;
-    case 'explosion': N({ at: t, dur: 0.32, vol: 0.78, filter: 1600, sweepTo: 140, bus: 'sfx', tier: 'A', space: 'sfxRoom' }); break;
-    case 'laser': T(2200, t, 0.18, { duty: 0.125, slideTo: 300 }); break;
-    case 'ricochet': [1800, 2400, 1600].forEach((f, i) => T(f, t + i * 0.05, 0.04, { duty: 0.125, vol: 0.3 })); break;
-    case 'confirm': I('kalimba', 'C5', 0, 0.12, 0.55, 'C', 'dry'); I('kalimba', 'G5', 0.06, 0.16, 0.55, 'C', 'dry'); break;
-    case 'back': I('kalimba', 'G5', 0, 0.12, 0.45, 'C', 'dry'); I('kalimba', 'C5', 0.06, 0.14, 0.45, 'C', 'dry'); break;
-    case 'whoosh': N({ at: t, dur: 0.25, vol: 0.3, filter: 600, sweepTo: 5000, bus: 'sfx', tier: 'B' }); break;
-    case 'hit': N({ at: t, dur: 0.12, vol: 0.55, filter: 1200, sweepTo: 300, bus: 'sfx', tier: 'A', space: 'dry' }); T(330, t, 0.1, { duty: 0.5, slideTo: 110, voice: 'pulse2', vol: 0.4, tier: 'A', space: 'dry' }); break;
-    case 'rainbow': ['C6', 'D6', 'E6', 'G6', 'A6', 'C7'].forEach((n, i) => T(noteToFreq(n), t + i * 0.035, 0.08, { duty: 0.125, vol: 0.4 })); N({ at: t, dur: 0.2, vol: 0.4, filter: 1500, sweepTo: 200, bus: 'sfx', tier: 'B' }); break;
-    case 'hurt': T(180, t, 0.25, { duty: 0.5, slideTo: 60, vol: 0.6, tier: 'S', space: 'dry' }); N({ at: t, dur: 0.2, vol: 0.4, filter: 500, bus: 'sfx', tier: 'S', space: 'dry' }); break;
-    case 'star1': I('bell', 'E6', 0, 0.6, 0.9, 'A'); break;
-    case 'star2': I('bell', 'G6', 0, 0.6, 0.9, 'A'); break;
-    case 'star3': I('bell', 'C7', 0, 0.9, 1, 'A', 'hall'); I('bell', 'C6', 0, 0.9, 0.8, 'A', 'hall'); break;
-    case 'foeDefeated': N({ at: t, dur: 0.5, vol: 0.7, filter: 2500, sweepTo: 80, bus: 'sfx', tier: 'S' }); ['G5', 'E5', 'C5', 'G4'].forEach((n, i) => T(noteToFreq(n), t + 0.05 + i * 0.07, 0.1, { duty: 0.5, voice: 'pulse2', vol: 0.35, tier: 'S' })); break;
-    case 'wave': ['C5', 'C5', 'G5'].forEach((n, i) => T(noteToFreq(n), t + i * 0.1, 0.08, { duty: 0.125, tier: 'A' })); break;
-    case 'tick': T(1000, t, 0.02, { duty: 0.5, vol: 0.25, tier: 'C', space: 'dry' }); break;
-    case 'freeze': ['B6', 'G6', 'E6', 'B5', 'G5'].forEach((n, i) => T(noteToFreq(n), t + i * 0.05, 0.25, { duty: 0.125, vol: 0.3, vibrato: 0.02 })); N({ at: t, dur: 0.5, vol: 0.25, short: true, filter: 9000, sweepTo: 3000, bus: 'sfx', tier: 'B' }); break;
+    case 'click': S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.1, 0.4, tapOpt()); return;
+    case 'deselect': S(pal.tapInst, hc.root + v1, Math.max(3, pal.tapOctave - 1), 0, 0.1, 0.34, tapOpt(Math.round(pal.tapLpHz * 0.85))); return;
+    case 'deal': N({ at: t, dur: 0.05, vol: 0.16, short: false, filter: Math.min(4400, pal.tapLpHz * 1.35), bus: 'sfx', tier: 'C', space: 'dry' }); return;
+    case 'match': [v0, v1, v2, v0 + 7].forEach((d, i) => S(pal.chordInst, hc.root + d, 4, i * 0.038, 0.36, 0.64, { tier: 'A', lpHz: pal.matchLpHz, pan: -0.35 + (i / 3) * 0.7 })); S(pal.bellInst, hc.root + v3, pal.chimeOctave, 0.008, 0.46, 0.66, { tier: 'A', lpHz: pal.matchLpHz }); return;
+    case 'invalid': S(pal.tapInst, hc.root, 3, 0, 0.12, 0.56, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 1, 3) }); S(pal.tapInst, hc.root, 3, 0.09, 0.16, 0.52, { tier: 'A', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.8), slideTo: sf(hc.root - 2, 3) }); drum(pal.tapDrum, t, 0.28 * gainScale, 'sfx', undefined, false, 'A', 'dry'); return;
+    case 'heart': [v0, v1, v2, v0 + 7].forEach((d, i) => S(pal.chordInst, hc.root + d, 4, i * 0.048, 0.44, 0.7, { lpHz: pal.matchLpHz, pan: i % 2 ? 0.32 : -0.32 })); return;
+    case 'hint': S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.24, 0.68, { pan: -0.25 }); S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.07, 0.36, 0.7, { pan: 0.25 }); return;
+    case 'coin': S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.17, 0.58, { pan: -0.2 }); S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.06, 0.26, 0.62, { pan: 0.2 }); return;
+    case 'explosion': N({ at: t, dur: 0.32, vol: 0.74, filter: Math.min(1800, pal.matchLpHz * 0.5), sweepTo: 120, bus: 'sfx', tier: 'A', space: 'sfxRoom' }); return;
+    case 'laser': S(pal.bellInst, hc.root + v0 + 7, Math.min(5, pal.chimeOctave + 1), 0, 0.18, 0.56, { slideTo: sf(hc.root, 3) }); return;
+    case 'ricochet': [v2, v3, v1].forEach((d, i) => S(pal.sparkleInst, hc.root + d, pal.chimeOctave, i * 0.05, 0.07, 0.42, { pan: -0.4 + i * 0.4 })); return;
+    case 'confirm': S(pal.tapInst, hc.root + v0, pal.tapOctave, 0, 0.11, 0.5, tapOpt()); S(pal.tapInst, hc.root + v2, pal.tapOctave, 0.058, 0.15, 0.52, tapOpt()); return;
+    case 'back': S(pal.tapInst, hc.root + v2, pal.tapOctave, 0, 0.11, 0.42, tapOpt()); S(pal.tapInst, hc.root + v0, pal.tapOctave, 0.058, 0.13, 0.4, tapOpt(Math.round(pal.tapLpHz * 0.85))); return;
+    case 'whoosh': N({ at: t, dur: 0.25, vol: 0.28, filter: 520, sweepTo: Math.min(4800, pal.matchLpHz * 1.1), bus: 'sfx', tier: 'B' }); return;
+    case 'hit': N({ at: t, dur: 0.12, vol: 0.52, filter: Math.min(1400, pal.tapLpHz * 0.5), sweepTo: 260, bus: 'sfx', tier: 'A', space: 'dry' }); S(pal.stabInst, hc.root, 3, 0, 0.11, 0.46, { tier: 'A', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 7, 3) }); return;
+    case 'rainbow': [0, 1, 2, 3, 4, 5].forEach((r, i) => S(pal.sparkleInst, chordConsonantLadderDegree(pack, hc.barAt, hc.root, r), pal.chimeOctave, i * 0.035, 0.14, 0.48, { lpHz: pal.matchLpHz, pan: -0.5 + i * 0.2 })); N({ at: t, dur: 0.2, vol: 0.3, filter: Math.min(1800, pal.matchLpHz * 0.55), sweepTo: 220, bus: 'sfx', tier: 'B' }); return;
+    case 'hurt': S(pal.stabInst, hc.root, 2, 0, 0.24, 0.65, { tier: 'S', space: 'dry', lpHz: pal.tapLpHz, slideTo: sf(hc.root - 7, 2) }); N({ at: t, dur: 0.2, vol: 0.38, filter: 480, bus: 'sfx', tier: 'S', space: 'dry' }); return;
+    case 'star1': S(pal.bellInst, hc.root + v0, pal.chimeOctave, 0, 0.55, 0.78, { tier: 'A', lpHz: pal.matchLpHz }); return;
+    case 'star2': S(pal.bellInst, hc.root + v2, pal.chimeOctave, 0, 0.55, 0.8, { tier: 'A', lpHz: pal.matchLpHz }); return;
+    case 'star3': S(pal.bellInst, hc.root + v0 + 7, pal.chimeOctave, 0, 0.85, 0.86, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz }); S(pal.swellInst, hc.root + v0, 4, 0, 0.85, 0.66, { tier: 'A', space: 'hall', lpHz: pal.matchLpHz }); return;
+    case 'foeDefeated': N({ at: t, dur: 0.5, vol: 0.62, filter: Math.min(2400, pal.matchLpHz * 0.75), sweepTo: 90, bus: 'sfx', tier: 'S' }); [v2, v1, v0, v0].forEach((d, i) => S(pal.stabInst, hc.root + d, i === 3 ? 3 : 4, 0.05 + i * 0.07, 0.14, 0.5, { tier: 'S', lpHz: pal.matchLpHz })); return;
+    case 'wave': [v0, v0, v2].forEach((d, i) => S(pal.stabInst, hc.root + d, 4, i * 0.1, 0.12, 0.54, { tier: 'A', lpHz: pal.matchLpHz })); return;
+    case 'tick': drum(pal.tapDrum, t, 0.24 * gainScale, 'sfx', undefined, false, 'C', 'dry'); return;
+    case 'freeze': [5, 4, 2, 1, 0].forEach((r, i) => S(pal.sparkleInst, chordConsonantLadderDegree(pack, hc.barAt, hc.root, r), pal.chimeOctave, i * 0.05, 0.26, 0.46, { pan: i % 2 ? 0.35 : -0.35 })); N({ at: t, dur: 0.48, vol: 0.22, short: true, filter: Math.min(4800, pal.matchLpHz * 1.35), sweepTo: 1800, bus: 'sfx', tier: 'B' }); return;
   }
 };
 
@@ -323,7 +289,7 @@ export const renderOffline = async (opts: {
   const sr = opts.sampleRate ?? 22050, cfg = getActiveAudioConfig(), songId: SongId = opts.song ?? cfg.soundtrack.activeSong;
   const pack = getSongPack(songId), bpmScale = cfg.soundtrack.songOverrides[songId]?.bpmScale ?? 1;
   let seconds = 0.5 + (opts.script?.seconds ?? 0) + (opts.script ? 2.5 : 0) + (opts.sfxReel?.length ?? 0) * 0.7 + 0.5;
-  for (const p of opts.plan ?? []) seconds += (p.bars * 16 * 60) / (pack ? pack.meta.bpm * bpmScale : (ARRANGEMENTS[p.arrangement] ?? ARRANGEMENTS.map).bpm) / 4;
+  for (const p of opts.plan ?? []) seconds += (p.bars * 16 * 60) / (pack.meta.bpm * bpmScale) / 4;
 
   const scheduleOffline = (): OfflineAudioContext => {
     const ctx = new W.OfflineAudioContext!(opts.channels ?? 1, Math.ceil(seconds * sr), sr);

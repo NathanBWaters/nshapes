@@ -529,7 +529,7 @@ describe('Subsystem 5: Formal Audio, Lifecycle & Motion Invariants', () => {
     try {
       const modes: ModeName[] = ['lydian', 'ionian', 'mixolydian', 'dorian', 'aeolian'];
       const kinds: FighterCallKind[] = ['signature', 'cheer', 'hurt'];
-      const packs = [null, ...SYNTHWAVE_SONG_IDS.map(id => getSongPack(id))];
+      const packs = SYNTHWAVE_SONG_IDS.map(id => getSongPack(id));
       for (const fighter of FIGHTER_VOICE_IDS) {
         for (const kind of kinds) {
           for (const mode of modes) {

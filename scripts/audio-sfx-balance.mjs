@@ -18,7 +18,7 @@ const port = Number(argVal(args, '--port', '8093'));
 
 const targetOverrides = {};
 const weaponTarget = argNum('--weapon-target');
-if (weaponTarget !== undefined) targetOverrides.weaponClassicLufs = weaponTarget;
+if (weaponTarget !== undefined) targetOverrides.weaponSynthwaveLufs = weaponTarget;
 const tierOverrides = Object.fromEntries(
   [['S', '--tier-s'], ['A', '--tier-a'], ['B', '--tier-b'], ['C', '--tier-c']]
     .map(([k, f]) => [k, argNum(f)])
@@ -41,7 +41,7 @@ async function main() {
   if (!result.ok) { console.error('SFX Loudness Balance failed:', result.error); process.exitCode = 1; return; }
   console.log(`\n${'='.repeat(92)}\nSFX LOUDNESS PASS — MODE: ${result.mode.toUpperCase()} (ITU-R BS.1770-4 Stereo)\n${'='.repeat(92)}`);
 
-  console.log(`\n[1] SONG BATTLE BEDS (6 SOUNDTRACKS)\n${pad('Song', 22)} ${pad('Bed LUFS', 10)} ${pad('Bed Eff', 10)} ${pad('Battle+Wpn', 12)} ${pad('Harsh', 8)} Peak`);
+  console.log(`\n[1] SONG BATTLE BEDS (${result.songBeds.length} SOUNDTRACKS)\n${pad('Song', 22)} ${pad('Bed LUFS', 10)} ${pad('Bed Eff', 10)} ${pad('Battle+Wpn', 12)} ${pad('Harsh', 8)} Peak`);
   for (const s of result.songBeds) {
     console.log(`${pad(s.songId, 22)} ${pad(s.bedOnly.lufs.toFixed(2), 10)} ${pad(s.bedOnly.effectiveLufs.toFixed(2), 10)} ${pad(s.battleWithWeapons.lufs.toFixed(2), 12)} ${pad(s.battleWithWeapons.harshnessDb.toFixed(1), 8)} ${s.battleWithWeapons.peakDb.toFixed(2)} dBFS`);
   }
@@ -51,24 +51,22 @@ async function main() {
     console.log(`  ${label}:\n  ${pad('Tier', 6)} ${pad('Cnt', 5)} ${pad('Target', 8)} ${pad('Min', 9)} ${pad('Mean', 9)} ${pad('Max', 9)} ${pad('Spread', 9)} ${pad('MaxHarsh', 9)} MaxPeak`);
     for (const t of stats) console.log(`  ${pad(t.tier, 6)} ${pad(t.count, 5)} ${pad(t.targetLufs.toFixed(1), 8)} ${pad(t.minEffLufs.toFixed(2), 9)} ${pad(t.meanEffLufs.toFixed(2), 9)} ${pad(t.maxEffLufs.toFixed(2), 9)} ${pad(t.spreadDb.toFixed(2) + ' dB', 9)} ${pad(t.maxHarshnessDb.toFixed(1) + ' dB', 9)} ${t.maxPeakDb.toFixed(2)} dBFS`);
   };
-  console.log('\n[2] COMBAT EVENT CUES BY TIER (82 CUES)');
-  printTiers(`${tag} — Classic`, result.beforeCueTierStatsClassic);
+  console.log(`\n[2] COMBAT EVENT CUES BY TIER (${result.cues.length} CUES)`);
   printTiers(`${tag} — Synthwave (Cloudline Drift)`, result.beforeCueTierStatsSynthwave);
-  if (result.afterCueTierStatsClassic) printTiers('AFTER   — Classic', result.afterCueTierStatsClassic);
   if (result.afterCueTierStatsSynthwave) printTiers('AFTER   — Synthwave (Cloudline Drift)', result.afterCueTierStatsSynthwave);
 
   const printWeapons = (label, stats) => {
     console.log(`  ${label}:\n  ${pad('Song', 22)} ${pad('Lv', 4)} ${pad('Min', 9)} ${pad('Mean', 9)} ${pad('Max', 9)} ${pad('Spread', 9)} ${pad('MaxHarsh', 9)} MaxPeak`);
     for (const w of stats) console.log(`  ${pad(w.songId, 22)} ${pad(w.level, 4)} ${pad(w.minEffLufs.toFixed(2), 9)} ${pad(w.meanEffLufs.toFixed(2), 9)} ${pad(w.maxEffLufs.toFixed(2), 9)} ${pad(w.spreadDb.toFixed(2) + ' dB', 9)} ${pad(w.maxHarshnessDb.toFixed(1) + ' dB', 9)} ${w.maxPeakDb.toFixed(2)} dBFS`);
   };
-  console.log('\n[3] ARMORY WEAPON STINGS ACROSS ALL 6 SONGS (60 WEAPONS)');
+  console.log(`\n[3] ARMORY WEAPON STINGS ACROSS ALL ${result.songBeds.length} SONGS (${result.weapons.length} WEAPONS)`);
   printWeapons(tag, result.beforeWeaponSongStats);
   if (result.afterWeaponSongStats) printWeapons('AFTER', result.afterWeaponSongStats);
   const railClamped = result.weapons.filter((w) => w.beforeGain <= 0.301 || w.beforeGain >= 1.949).length;
   console.log(`  Weapon gains hitting [0.30, 1.95] rails: ${railClamped}/${result.weapons.length}`);
 
   console.log('\n[4] MULTI-VARIANT CUE & PAYOUT AUDITS');
-  for (const v of result.variantAudits) console.log(`  ${pad(v.label, 18)} Classic eff ${v.classic.effectiveLufs.toFixed(2)} (pk ${v.classic.peakDb.toFixed(2)}) | Synth eff ${v.synthwave.effectiveLufs.toFixed(2)} (pk ${v.synthwave.peakDb.toFixed(2)})`);
+  for (const v of result.variantAudits) console.log(`  ${pad(v.label, 18)} Synth eff ${v.synthwave.effectiveLufs.toFixed(2)} (pk ${v.synthwave.peakDb.toFixed(2)})`);
 
   console.log('\n[5] 8-WEAPON HYPER-CASCADE CRESCENDO (44.1 kHz STEREO, TARGET PEAK < -0.8 dBFS)');
   const printHyper = (label, list) => {

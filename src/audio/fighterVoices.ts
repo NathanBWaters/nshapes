@@ -6,7 +6,7 @@ import { normalizeFighterName } from '@/utils/fighterMigration';
 import { chip, foldFreq } from './chip';
 import { FACTORY_AUDIO_CONFIG, getActiveAudioConfig } from './config';
 import { DRUM_IDS, drum, note, type DrumId, type InstrumentId } from './instruments';
-import { resolveSongChordDegree } from './songPacks';
+import { getSongPack, resolveSongChordDegree } from './songPacks';
 import { degreeToFreq, type ModeName } from './theory';
 import type { FighterCallKind, FighterVoiceId, SongPack } from './types';
 
@@ -58,7 +58,6 @@ export interface FighterCallCtx {
 export const isFighterVoiceId = (fighter: string): fighter is FighterVoiceId =>
   normalizeFighterName(fighter) in FIGHTER_VOICE_META;
 
-const semi = (freq: number, semis: number) => foldFreq(freq * Math.pow(2, semis / 12), 2400);
 const isDrumId = (id: string): id is DrumId => (DRUM_IDS as readonly string[]).includes(id);
 
 /** Synthesize one 60-130 ms Tier B scale-locked fighter call on the chip. */
@@ -66,21 +65,24 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
   const canonical = normalizeFighterName(fighter);
   if (!(canonical in FIGHTER_VOICE_META)) return false;
   const voiceId = canonical as FighterVoiceId;
-  const fcfg = getActiveAudioConfig().fighters;
+  const cfg = getActiveAudioConfig();
+  const fcfg = cfg.fighters;
   if (!fcfg.enabled) return false;
   const vc = fcfg.voices[voiceId];
   if (!vc || !vc.enabled || vc.gain <= 0) return false;
 
-  const pack = c.pack ?? null;
+  const pack = c.pack ?? getSongPack(cfg.soundtrack.activeSong);
   const barAt = c.barAt ?? 0;
-  const foldCap = Math.min(2400, getActiveAudioConfig().buses.foldFreqHz);
+  const foldCap = Math.min(2400, cfg.buses.foldFreqHz);
   const f = (deg: number, oct: number) =>
-    foldFreq(degreeToFreq(c.mode, c.key, pack ? resolveSongChordDegree(pack, barAt, c.root, deg) : c.root + deg, oct), foldCap);
+    foldFreq(degreeToFreq(c.mode, c.key, resolveSongChordDegree(pack, barAt, c.root, deg), oct), foldCap);
   const g = vc.gain;
   const pInst = vc.primaryInst;
   const sVoice = vc.secondary;
-  const synthOpt = pack ? { lpHz: pack.sfxPalette.cueLpHz, detuneCents: pack.tuningCents } : {};
-  const opt = { bus: 'sfx' as const, tier: 'B' as const, space: 'sfxRoom' as const, pan: vc.pan, ...synthOpt };
+  const opt = {
+    bus: 'sfx' as const, tier: 'B' as const, space: 'sfxRoom' as const, pan: vc.pan,
+    lpHz: pack.sfxPalette.cueLpHz, detuneCents: pack.tuningCents,
+  };
   const isHurt = kind === 'hurt';
   const isCheer = kind === 'cheer';
 
@@ -94,8 +96,8 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
   switch (voiceId) {
     case 'Orange Tabby': {
       const base = f(isCheer ? 4 : 2, 5);
-      const peak = pack ? f(isHurt ? 0 : isCheer ? 7 : 4, 5) : semi(base, isHurt ? -3 : 4);
-      const endF = pack ? (isHurt ? f(-3, 5) : base) : (isHurt ? semi(base, -5) : base);
+      const peak = f(isHurt ? 0 : isCheer ? 7 : 4, 5);
+      const endF = isHurt ? f(-3, 5) : base;
       P(base, 0, 0.06, 0.72, peak);
       S(0.052, 0.56, peak, 0.068, 0.56, endF);
       return true;
@@ -103,7 +105,7 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
     case 'Sly Fox': {
       const step = Math.min(0.055, Math.max(0.038, c.g * 0.85));
       const d1 = isHurt || isCheer ? 4 : 2;
-      const d2 = isHurt ? (pack ? 0 : 1) : isCheer ? 9 : 7;
+      const d2 = isHurt ? 0 : isCheer ? 9 : 7;
       P(f(d1, 5), 0, 0.105, 1.68);
       P(f(d1, 4), 0, 0.095, 0.95);
       S(step, 1.05, f(d2, 5), 0.135, 1.62);
@@ -111,7 +113,7 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
     }
     case 'Panda': {
       const rootF = f(0, 2);
-      P(rootF, 0, 0.09, 0.74, isHurt ? (pack ? f(-3, 2) : semi(rootF, -2)) : f(isCheer ? 4 : 2, 3));
+      P(rootF, 0, 0.09, 0.74, isHurt ? f(-3, 2) : f(isCheer ? 4 : 2, 3));
       S(0.012, 0.66, f(isHurt ? 0 : 4, 2), 0.085);
       return true;
     }
@@ -129,49 +131,49 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
       return true;
     case 'Axolotl':
       S(0, 0.65, f(isHurt ? 0 : 2, 4), 0.045);
-      P(f(isCheer ? 7 : 4, 4), 0.015, 0.11, 0.74, f(isHurt ? (pack ? -3 : -2) : 0, 4));
+      P(f(isCheer ? 7 : 4, 4), 0.015, 0.11, 0.74, f(isHurt ? -3 : 0, 4));
       return true;
     case 'Cairn Turtle': {
       const rootF = f(0, 2);
-      S(0, 0.32, f(isHurt ? (pack ? -3 : -2) : 0, 2), 0.075, 0.34);
-      P(rootF, 0.008, 0.105, 0.4, isHurt ? (pack ? f(-3, 2) : semi(rootF, -2)) : f(isCheer ? 4 : 2, 2));
+      S(0, 0.32, f(isHurt ? -3 : 0, 2), 0.075, 0.34);
+      P(rootF, 0.008, 0.105, 0.4, isHurt ? f(-3, 2) : f(isCheer ? 4 : 2, 2));
       return true;
     }
     case 'Ember Tiger': {
       const start = f(isHurt ? 2 : 0, 3);
-      P(start, 0, 0.098, 0.96, isHurt ? (pack ? f(-3, 3) : semi(start, -3)) : f(isCheer ? 7 : 4, 3));
-      if (isDrumId(sVoice) && sVoice === 'crackle' && pack && pack.sfxPalette.matchLpHz <= 3000) {
+      P(start, 0, 0.098, 0.96, isHurt ? f(-3, 3) : f(isCheer ? 7 : 4, 3));
+      if (isDrumId(sVoice) && sVoice === 'crackle' && pack.sfxPalette.matchLpHz <= 3000) {
         const cap = Math.round(pack.sfxPalette.matchLpHz * 1.2);
         for (let i = 0; i < 3; i++) {
           chip.noise({ at: c.t + 0.02 + i * 0.024, dur: 0.02, vol: 0.36 * g, short: true, filter: Math.min(cap, 1800 + i * 650), bus: 'sfx', tier: 'B', space: 'dry', pan: vc.pan });
         }
       } else {
-        S(0.02, 0.64, f(isHurt ? (pack ? 0 : 1) : isCheer ? 9 : 7, 4), 0.075, 0.72);
+        S(0.02, 0.64, f(isHurt ? 0 : isCheer ? 9 : 7, 4), 0.075, 0.72);
       }
       return true;
     }
     case 'Plump Pig':
       P(f(isHurt ? 4 : 0, 4), 0, 0.052, 0.92);
-      P(f(isHurt ? (pack ? 2 : 1) : isCheer ? 7 : 4, 4), 0.042, 0.068, 0.96);
+      P(f(isHurt ? 2 : isCheer ? 7 : 4, 4), 0.042, 0.068, 0.96);
       if (isDrumId(sVoice)) drum(sVoice, c.t + 0.048, 0.58 * g, 'sfx', vc.pan, false, 'B', 'dry');
       else note(sVoice, f(isHurt ? 0 : isCheer ? 9 : 7, 4), c.t + 0.052, 0.076, { ...opt, vol: 0.74 * g });
       return true;
     case 'Bandit Raccoon': {
       const chitter = f(isHurt ? 2 : isCheer ? 7 : 4, 4);
       S(0, 0.6, f(isHurt ? 4 : 2, 4), 0.042, 0.74);
-      P(chitter, 0.04, 0.078, 0.74, pack ? f(isHurt ? 0 : isCheer ? 9 : 7, 4) : semi(chitter, isHurt ? -3 : isCheer ? 5 : 2));
+      P(chitter, 0.04, 0.078, 0.74, f(isHurt ? 0 : isCheer ? 9 : 7, 4));
       return true;
     }
     case 'Crafty Platypus': {
       const start = f(isHurt ? 4 : 2, 4);
-      P(start, 0, 0.105, 0.7, pack ? f(isHurt ? 0 : isCheer ? 9 : 4, 4) : semi(start, isHurt ? -4 : isCheer ? 7 : 4));
+      P(start, 0, 0.105, 0.7, f(isHurt ? 0 : isCheer ? 9 : 4, 4));
       if (isDrumId(sVoice)) drum(sVoice, c.t + 0.03, 0.5 * g, 'sfx', vc.pan, false, 'B', 'dry');
       else note(sVoice, f(isHurt ? 0 : isCheer ? 7 : 4, 5), c.t + 0.028, 0.082, { ...opt, vol: 0.62 * g });
       return true;
     }
     case 'Chill Capybara': {
       const start = f(isHurt ? 4 : 2, 4);
-      P(start, 0, 0.085, 0.96, pack ? f(isHurt ? 0 : isCheer ? 7 : 4, 4) : semi(start, isHurt ? -5 : isCheer ? 7 : 4));
+      P(start, 0, 0.085, 0.96, f(isHurt ? 0 : isCheer ? 7 : 4, 4));
       if (isDrumId(sVoice)) drum(sVoice, c.t + 0.032, 0.66 * g, 'sfx', vc.pan, false, 'B', 'dry');
       else note(sVoice, f(isHurt ? 0 : isCheer ? 9 : 7, 4), c.t + 0.034, 0.105, { ...opt, vol: 0.9 * g });
       return true;
@@ -179,7 +181,7 @@ export const playFighterVoice = (fighter: string, kind: FighterCallKind, c: Figh
     case 'Sleepy Sloth': {
       const start = f(isCheer ? 7 : 4, 4);
       S(0, 0.78, f(isHurt ? 2 : 7, 4), 0.038, 0.8);
-      P(start, 0.018, 0.085, 1.08, pack ? f(isHurt ? 0 : isCheer ? 9 : 2, 4) : semi(start, isHurt ? -4 : isCheer ? 3 : -2));
+      P(start, 0.018, 0.085, 1.08, f(isHurt ? 0 : isCheer ? 9 : 2, 4));
       return true;
     }
     case 'March Hare':

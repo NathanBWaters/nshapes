@@ -83,11 +83,10 @@ async function main() {
       let baseConfig = api.FACTORY_AUDIO_CONFIG;
       if (useRaw) {
         baseConfig = JSON.parse(JSON.stringify(api.FACTORY_AUDIO_CONFIG));
-        baseConfig.musicBalance = { pocketHz: 2900, pocketQ: 1.0, pocketGainDb: 0, chipLeadLpfHz: 18000, chipLeadTame: 0, leadStackDuck: 0 };
+        baseConfig.musicBalance = { pocketHz: 2900, pocketQ: 1.0, pocketGainDb: 0 };
         Object.assign(baseConfig.buses, { musicBusGain: 0.32, sfxBusGain: 0.6, sfxTierGains: { S: 1.0, A: 0.89, B: 0.56, C: 0.4 } });
         Object.values(baseConfig.musicLayers.layers).forEach((l) => { l.gain = 1; });
-        const legacyLeads = { title: 0.42, story: 0.4, camp: 0.44, map: 0.45, meadow: 0.5, woods: 0.45, canyon: 0.5, peaks: 0.35, summit: 0.5, boss: 0.5 };
-        for (const [k, v] of Object.entries(legacyLeads)) if (baseConfig.arrangements[k]) baseConfig.arrangements[k].leadVol = v;
+        Object.values(baseConfig.soundtrack.songOverrides).forEach((s) => { s.gain = 1; });
         Object.values(baseConfig.weapons).forEach((w) => { w.gain = 1; });
       }
       return await api.runAutoBalance({ profile: profileId, scope: runScope, baseConfig });
@@ -97,10 +96,10 @@ async function main() {
   if (!result.ok) { console.error('Auto-Balance failed:', result.error); process.exitCode = 1; return; }
   console.log(`\n${'='.repeat(80)}\n${result.summaryText}\n${'='.repeat(80)}`);
 
-  console.log(`\n[1] WORLD LEAD CALIBRATION (10 ARRANGEMENTS)\n${pad('World', 10)} ${pad('Before LUFS', 12)} ${pad('Eff LUFS', 10)} ${pad('After Est', 10)} ${pad('leadVol', 16)} Delta`);
-  for (const w of result.worlds) console.log(`${pad(w.world, 10)} ${pad(w.beforeLufs.toFixed(2), 12)} ${pad(w.beforeEffectiveLufs.toFixed(2), 10)} ${pad(w.afterEstimatedLufs.toFixed(2), 10)} ${pad(`${w.beforeLeadVol.toFixed(3)} -> ${w.afterLeadVol.toFixed(3)}`, 16)} ${fmt(w.deltaDb)} dB`);
+  console.log(`\n[1] SOUNDTRACK CALIBRATION (${result.songs.length} SONGS)\n${pad('Song', 22)} ${pad('Before LUFS', 12)} ${pad('Eff LUFS', 10)} ${pad('After Est', 10)} ${pad('Gain', 16)} Delta`);
+  for (const s of result.songs) console.log(`${pad(s.songId, 22)} ${pad(s.beforeLufs.toFixed(2), 12)} ${pad(s.beforeEffectiveLufs.toFixed(2), 10)} ${pad(s.afterEstimatedLufs.toFixed(2), 10)} ${pad(`${s.beforeGain.toFixed(3)} -> ${s.afterGain.toFixed(3)}`, 16)} ${fmt(s.deltaDb)} dB`);
 
-  console.log(`\n[2] MUSIC STEM CALIBRATION (10 STEMS)\n${pad('Stem', 16)} ${pad('Before LUFS', 12)} ${pad('Eff LUFS', 10)} ${pad('Target', 8)} ${pad('Gain', 16)} Delta`);
+  console.log(`\n[2] MUSIC STEM CALIBRATION (${result.stems.length} STEMS)\n${pad('Stem', 16)} ${pad('Before LUFS', 12)} ${pad('Eff LUFS', 10)} ${pad('Target', 8)} ${pad('Gain', 16)} Delta`);
   for (const s of result.stems) console.log(`${pad(s.stem, 16)} ${pad(s.beforeLufs.toFixed(2), 12)} ${pad(s.beforeEffectiveLufs.toFixed(2), 10)} ${pad(s.targetLufs.toFixed(1), 8)} ${pad(`${s.beforeGain.toFixed(3)} -> ${s.afterGain.toFixed(3)}`, 16)} ${fmt(s.deltaDb)} dB`);
 
   console.log('\n[3] SFX PRIORITY TIERS');

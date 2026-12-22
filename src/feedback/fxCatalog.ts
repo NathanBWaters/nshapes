@@ -14,7 +14,7 @@ import type { WeaponVfxProfile } from '@/adventure/fx/dopamineMax/profileTypes';
 import { resolveWeaponDopamineProfile } from '@/adventure/fx/dopamineMax/weaponProfiles';
 import type { PassiveId, RunEventType } from '@/adventure/types';
 import { FACTORY_AUDIO_CONFIG, SONG_CATALOG, SONG_IDS } from '@/audio/defaults';
-import { classifyWeaponRole, SONG_PACKS, isSynthwaveSong } from '@/audio/songPacks';
+import { classifyWeaponRole, SONG_PACKS } from '@/audio/songPacks';
 import type { CueName, InstrumentId, SongId, WeaponRoleFamily } from '@/audio/types';
 import { feedbackItemKey, type FxFeedbackTargetType, type SfxFeedbackTargetType } from './protocol';
 
@@ -76,10 +76,9 @@ export type SfxFeedbackCatalogItem = StudioFeedbackCatalogItem<SfxFeedbackTarget
 const roleLabel = (id: string): string => WEAPON_ROLES.find(r => r.id === weaponRole(id))?.label ?? 'Weapon';
 
 export function describeWeaponForSong(weaponId: string, songId: SongId): string {
-  const meta = SONG_CATALOG[songId];
+  const pack = SONG_PACKS[songId] ?? SONG_PACKS['cloudline-drift'];
+  const meta = pack.meta;
   const role = classifyWeaponRole(weaponId);
-  if (!isSynthwaveSong(songId)) return `${meta.title}: Classic chiptune harmony & native weapon instrument`;
-  const pack = SONG_PACKS[songId];
   return `${meta.title} (${meta.bpm} BPM · ${meta.keyLabel}): "${role}" role -> ${instrumentLabel(pack.weaponStyles[role].inst)} blend, LP ${pack.sfxPalette.cueLpHz}Hz`;
 }
 

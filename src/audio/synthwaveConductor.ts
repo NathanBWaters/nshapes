@@ -1,6 +1,5 @@
 /**
- * Adaptive Synthwave Music Conductor driving all 5 synthwave soundtracks
- * (leaving Classic TrioEvo 100% frozen).
+ * Adaptive Synthwave Music Conductor driving all 5 TrioEvo soundtracks.
  */
 import { chip, foldFreq, type Space } from './chip';
 import { getActiveAudioConfig, type MusicLayerKey } from './config';
@@ -126,7 +125,7 @@ const playSynthVoice = (inst: InstrumentId, freq: number, at: number, dur: numbe
   });
 };
 
-/** Shared combat status & board-alert telemetry layer used by both Band (Classic) and SynthwaveConductor. */
+/** Shared combat status & board-alert telemetry layer for SynthwaveConductor. */
 export const playSharedCombatAlerts = (
   mix: Mix, st: ReturnType<typeof getActiveAudioConfig>['statuses'],
   bar: number, s16: number, t: number, sd: number, root: number,

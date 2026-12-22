@@ -1,6 +1,5 @@
 /**
- * 5-song adaptive Synthwave music system, frozen Classic soundtrack compatibility,
- * and soundtrack AudioConfig persistence verification suite.
+ * 5-song adaptive Synthwave music system & soundtrack AudioConfig persistence verification suite.
  */
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { createMaxedSave } from '@/adventure/progress';
@@ -14,9 +13,8 @@ import { moodOf, soundsFor } from '@/audio/fightAudio';
 import { FIGHTER_VOICE_IDS } from '@/audio/fighterVoices';
 import * as instrumentsMod from '@/audio/instruments';
 import { DRUM_IDS, INSTRUMENT_IDS } from '@/audio/instruments';
-import { getActiveArrangement } from '@/audio/songs';
 import {
-  classifyWeaponRole, getSongPack, isSynthwaveSong, SONG_PACKS, songChordVoicing, songSafeLadderDegree,
+  classifyWeaponRole, getSongPack, SONG_PACKS, songChordVoicing, songSafeLadderDegree,
   SYNTHWAVE_SONG_IDS, type SynthwaveSongId,
 } from '@/audio/songPacks';
 import {
@@ -110,19 +108,19 @@ describe('5-Song Adaptive Synthwave Music System', () => {
   afterEach(() => { jest.restoreAllMocks(); band.stop(); restoreCtx?.(); restoreCtx = null; resetAudioConfigForTests(); storage.clearAll(); });
 
   describe('SongCatalog, SongPacks & classifyWeaponRole', () => {
-    it('registers all 5 synthwave tracks + frozen classic with distinct BPMs, keys & valid metadata', () => {
+    it('registers all 5 synthwave tracks with distinct BPMs, keys & valid metadata (zero classic soundtrack)', () => {
       expect(SYNTHWAVE_SONG_IDS).toEqual(['velvet-guillotine', 'cloudline-drift', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift']);
-      expect(SONG_IDS).toHaveLength(6);
-      expect(new Set(SONG_IDS)).toEqual(new Set([...SYNTHWAVE_SONG_IDS, 'classic']));
-      expect(FACTORY_AUDIO_CONFIG.soundtrack).toMatchObject({ activeSong: 'classic', dynamicPitchShift: false, overworldLightSnare: true });
-      expect([SONG_CATALOG.classic.isClassic, isSynthwaveSong('classic'), getSongPack('classic')]).toEqual([true, false, null]);
+      expect(SONG_IDS).toHaveLength(5);
+      expect(new Set(SONG_IDS)).toEqual(new Set(SYNTHWAVE_SONG_IDS));
+      expect(FACTORY_AUDIO_CONFIG.soundtrack).toMatchObject({ activeSong: 'cloudline-drift', dynamicPitchShift: false, overworldLightSnare: true });
+      expect('classic' in SONG_CATALOG).toBe(false);
 
       const [bpms, keys] = [new Set<number>(), new Set<number>()];
       for (const id of SYNTHWAVE_SONG_IDS) {
         const pack = getSongPack(id);
-        expect([isSynthwaveSong(id), pack === SONG_PACKS[id], SONG_CATALOG[id].id, Boolean(SONG_CATALOG[id].isClassic)]).toEqual([true, true, id, false]);
-        bpms.add(pack!.meta.bpm);
-        keys.add(pack!.key);
+        expect([pack === SONG_PACKS[id], SONG_CATALOG[id].id]).toEqual([true, id]);
+        bpms.add(pack.meta.bpm);
+        keys.add(pack.key);
       }
       expect([bpms.size, keys.size]).toEqual([5, 5]);
     });
@@ -361,21 +359,23 @@ describe('5-Song Adaptive Synthwave Music System', () => {
     });
   });
 
-  describe('Frozen Classic Score preservation', () => {
-    it('switching to classic restores original pulse1 THEME lead, Classic wave/evo lift, and Classic weapon sting', () => {
-      AudioConfigStore.setActiveSong('classic');
-      AudioConfigStore.setDynamicPitchShift(false);
-      expect([band.activeSong, band.duelStatus]).toEqual(['classic', 'none']);
-      expect(direct(mood({ wave: 2, waves: 4, evolutions: ['a', 'b'], evolutionEndsMs: 20000 }), () => ({ lift: 4, brighten: 1 })).lift).toBe(7);
+  describe('Legacy "classic" soundtrack removal & config migration', () => {
+    it('migrates legacy saved "classic" configs to cloudline-drift and strips classic songOverrides', () => {
+      const migrated = sanitizeAudioConfig({
+        soundtrack: {
+          activeSong: 'classic',
+          songOverrides: { classic: { gain: 1.4, bpmScale: 1.1 }, 'velvet-guillotine': { gain: 0.9, bpmScale: 1 } },
+        },
+      }, FACTORY_AUDIO_CONFIG);
+      expect(migrated.soundtrack.activeSong).toBe('cloudline-drift');
+      expect('classic' in migrated.soundtrack.songOverrides).toBe(false);
+      expect(migrated.soundtrack.songOverrides['velvet-guillotine']).toEqual({ gain: 0.9, bpmScale: 1 });
 
-      captureSpies(({ tone, play }) => {
-        band.renderPassage([{ arrangement: 'meadow', bars: 4 }], 0.05);
-        expect(tone.mock.calls.some(([o]) => o.voice === 'pulse1')).toBe(true);
-        play.mockClear();
-        band.atTime(10, () => band.fire('blast-powder', 0, 0, 4));
-        expect(play.mock.calls.length).toBeGreaterThanOrEqual(2);
-        expect(play.mock.calls.every(([, o]) => o.lpHz === undefined)).toBe(true);
-      });
+      expect(AudioConfigStore.importJson(JSON.stringify({ soundtrack: { activeSong: 'classic' } }))).toMatchObject({ ok: true, mode: 'partial' });
+      expect(AudioConfigStore.getActive().soundtrack.activeSong).toBe('cloudline-drift');
+
+      AudioConfigStore.setActiveSong('classic' as unknown as SynthwaveSongId);
+      expect(band.activeSong).toBe('cloudline-drift');
     });
   });
 
@@ -391,7 +391,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       });
       AudioConfigStore.save();
       AudioConfigStore.reset();
-      expect(AudioConfigStore.getDraft().soundtrack.activeSong).toBe('classic');
+      expect(AudioConfigStore.getDraft().soundtrack.activeSong).toBe('cloudline-drift');
       AudioConfigStore.reload();
       expect(AudioConfigStore.getDraft().soundtrack).toEqual({
         activeSong: 'sunset-boulevard', dynamicPitchShift: true, sidechainDepth: 1.25, overworldLightSnare: false,
@@ -503,7 +503,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(SONG_PACKS['cloudline-drift'].sfxPalette.safeDegrees.every(d => d % 7 !== 5)).toBe(true);
     });
 
-    it('band.select() and band.payout() change timbre, warmth filter, and tape detuning per song while respecting <=18 voice budget & keeping Classic frozen', () => {
+    it('band.select() and band.payout() change timbre, warmth filter, and tape detuning per song while respecting <=18 voice budget', () => {
       const payoutSigs = new Set<string>();
       for (const songId of SYNTHWAVE_SONG_IDS) {
         AudioConfigStore.setActiveSong(songId);
@@ -522,13 +522,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
         });
       }
       expect(payoutSigs.size).toBe(5);
-
-      AudioConfigStore.setActiveSong('classic');
-      captureSpies(({ note }) => {
-        band.atTime(6, () => { band.select(1); band.payout({ combo: 4, tier: 2, rainbow: false }); });
-        expect(note.mock.calls.map(([inst]) => inst)).toEqual(expect.arrayContaining(['kalimba', 'harp', 'bell', 'brassStab']));
-        expect(note.mock.calls.every(([, , , , o]) => o?.lpHz === undefined)).toBe(true);
-      });
     });
 
     it('Free Play / menu sfx("match") & combat band.cue() adapt instruments, key, warmth & tape tuning per song (never hardcoding C-major clashes)', () => {
@@ -704,7 +697,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(beat1.every(p => !p.o.sidechain)).toBe(true);
     });
 
-    it('enforces <= 18 TOTAL voices (chip.play + chip.noise) on MEGA + Rainbow payout and <= -0.45 dBFS soft-clip headroom across all 6 songs', () => {
+    it('enforces <= 18 TOTAL voices (chip.play + chip.noise) on MEGA + Rainbow payout and <= -0.45 dBFS soft-clip headroom across all 5 songs', () => {
       expect(SOFT_CLIP_CEILING).toBeLessThanOrEqual(Math.pow(10, -0.45 / 20) + 1e-6);
       SONG_IDS.forEach((songId, idx) => {
         AudioConfigStore.setActiveSong(songId);
@@ -789,7 +782,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       });
     });
 
-    it('caps chip.play() filter envelope peak at <= o.lpHz * 1.45 on Synthwave while leaving Classic (no o.lpHz) uncapped', () => {
+    it('caps chip.play() filter envelope peak at <= o.lpHz * 1.45 when lpHz is set while leaving uncapped calls unobstructed', () => {
       withAudioCtx({}, mock => {
         const pluck = instrumentsMod.getActiveInstrumentPatch('arpPluck');
         mock.filters.length = 0;
@@ -970,8 +963,7 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       });
     });
 
-    it('buffers >= 0.5s combat lookahead, restores a catch-up pad after skipping s16===0, caches getActiveArrangement(), and avoids filter spam on steady ticks', () => {
-      expect(getActiveArrangement('meadow')).toBe(getActiveArrangement('meadow'));
+    it('buffers >= 0.5s combat lookahead, restores a catch-up pad after skipping s16===0, and avoids filter spam on steady ticks', () => {
       AudioConfigStore.setActiveSong('cloudline-drift');
       withAudioCtx({ initialTime: 1.0 }, mock => {
         const b = BAND_INTERNAL();

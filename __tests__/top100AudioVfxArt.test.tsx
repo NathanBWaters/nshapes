@@ -138,9 +138,10 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
   });
 
   // ── #28: Copyright Strings Scrubbed & Default Soundtrack ─────────────────────
-  it('[#28] removes commercial artist/track references from defaults.ts and defaults activeSong to classic', () => {
-    expect(FACTORY_AUDIO_CONFIG.soundtrack.activeSong).toBe('classic');
-    expect(SONG_IDS[0]).toBe('classic');
+  it('[#28] removes commercial artist/track references from defaults.ts and defaults activeSong to cloudline-drift (no classic)', () => {
+    expect(FACTORY_AUDIO_CONFIG.soundtrack.activeSong).toBe('cloudline-drift');
+    expect(SONG_IDS[0]).toBe('cloudline-drift');
+    expect('classic' in SONG_CATALOG).toBe(false);
 
     const defaultsSrc = fs.readFileSync(path.join(ROOT, 'src/audio/defaults.ts'), 'utf8');
     expect(defaultsSrc).not.toMatch(/70%\s+.+\+\s+30%\s+Playlist/i);
