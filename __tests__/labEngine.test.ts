@@ -41,7 +41,6 @@ import {
   generateLabShop,
   getVisibleLabAttributes,
   LAB_MAX_ACTIVE_LINKS,
-  LAB_MAX_SLOT_POWER,
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
@@ -242,7 +241,7 @@ describe('Contraption Lab v4 Engine', () => {
     expect(enemyForLabFloor(9).startTraits).toEqual(['shape', 'color', 'number', 'shading']);
   });
 
-  it('bounds Link snaps (1-hop base, max 6 active) and Slot Power caps while keeping early floors multi-match', () => {
+  it('keeps Slot Power completely uncapped across in-fight growth, floor hardening, and Shop forging while bounding Links', () => {
     // Verify Floor 1 warm-up takes >= 3 matches (never a 1-shot!)
     const startRun = createLabRun('wildfire_smelter', 808);
     let { run, fight } = startLabFloor(startRun);
@@ -257,17 +256,34 @@ describe('Contraption Lab v4 Engine', () => {
     expect(fight.status).toBe('won');
     expect(moves).toBeGreaterThanOrEqual(3);
 
-    // Slot Power & Starting Links enforce hard bounds
+    // Slot Power has ZERO per-slot or per-floor hardening ceiling!
+    const turtleRun = { ...createLabRun('board_sculptor', 909), relics: ['omega-anvil'] };
+    const tStart = startLabFloor({ ...turtleRun, slotPower: new Array(12).fill(30) });
+    expect(tStart.fight.slotPower[0]).toBe(30);
+    expect(tStart.fight.slotPower[4]).toBe(30);
+    const tSets = allSets(tStart.fight.board, tStart.fight.activeAttributes);
+    // Matching on +30 slots with Titan Anvil / Cairn Turtle grows past +30 with zero ceiling!
+    const tMatch = resolveLabMatch(tStart.run, tStart.fight, tSets[0]);
+    const matchedSlot0 = tMatch.fight.matchHistory[0].matchedSlots[0];
+    expect(tMatch.fight.slotPower[matchedSlot0]).toBeGreaterThanOrEqual(32);
+
+    // Hardening keeps 40% of newly forged Slot Power on every slot with no 15-total or 25-per-slot cap
     const richShop = advanceAfterLabFloorWin(run, {
       ...fight,
-      slotPower: fight.slotPower.map(() => 99),
+      openingSlotPower: fight.slotPower.map(() => 0),
+      slotPower: fight.slotPower.map(() => 50),
       foeHp: 0,
       status: 'won',
     });
-    expect(richShop.lastVictory?.hardenedSlotPower).toBeLessThanOrEqual(15);
+    expect(richShop.lastVictory?.hardenedSlotPower).toBe(fight.board.length * 20);
+    expect(richShop.slotPower[0]).toBeGreaterThanOrEqual(20);
     expect(richShop.lastVictory?.gainedStartingLinks).toBe(0);
-    const cappedForge = forgeLabBoardSlot({ ...richShop, coins: 200, slotPower: [LAB_MAX_SLOT_POWER] }, 0);
-    expect(cappedForge.slotPower[0]).toBe(LAB_MAX_SLOT_POWER);
+
+    // Shop Blueprint forging works cleanly past +25, +30, and +100!
+    const uncappedForge = forgeLabBoardSlot({ ...richShop, coins: 200, slotPower: [40] }, 0);
+    expect(uncappedForge.slotPower[0]).toBe(43);
+
+    // Starting Links remain bounded to keep Link snaps readable
     const cappedLink = forgeLabStartingLink({ ...richShop, coins: 200, attrs: { ...richShop.attrs, startingLinks: LAB_MAX_ACTIVE_LINKS } });
     expect(cappedLink.attrs.startingLinks).toBe(LAB_MAX_ACTIVE_LINKS);
   });

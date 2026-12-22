@@ -49,7 +49,6 @@ export const LAB_FINAL_FLOOR = 6;
 export const LAB_MAX_CHAIN_STEPS = 24;
 export const LAB_MAX_ECHO_DEPTH = 2;
 export const LAB_MAX_ACTIVE_LINKS = 6;
-export const LAB_MAX_SLOT_POWER = 25;
 export const LAB_FAST_MATCH_MS = 5500;
 export const LAB_EVOLVE_SHOP_COST = 48;
 export const LAB_SLOT_FORGE_COST = 20;
@@ -947,14 +946,14 @@ export const startLabFloor = (run: LabRunState): { run: LabRunState; fight: LabF
   if (hasLabWeapon(run, 'field-stone')) {
     const add = isLabWeaponEvolved(run, 'field-stone') ? 4 : 2;
     for (let s = Math.max(0, boardSize - LAB_GRID_COLS); s < boardSize; s++) {
-      slotPower[s] = Math.min(LAB_MAX_SLOT_POWER, (slotPower[s] ?? 0) + add);
+      slotPower[s] = (slotPower[s] ?? 0) + add;
     }
   }
 
   // Cairn Turtle guarantees its center Living Anvil spot starts at >= +6 Slot Power
   if (run.fighter === 'Cairn Turtle') {
     const center = centerSlotForBoard(boardSize);
-    slotPower[center] = Math.min(LAB_MAX_SLOT_POWER, Math.max(slotPower[center] ?? 0, 6));
+    slotPower[center] = Math.max(slotPower[center] ?? 0, 6);
   }
 
   const openingSlotPower = [...slotPower];
@@ -1234,7 +1233,7 @@ export const resolveLabMatch = (
 
   const addSlotPower = (slot: number, add: number) => {
     if (add <= 0 || slot < 0 || slot >= fight.slotPower.length) return;
-    fight.slotPower[slot] = Math.min(LAB_MAX_SLOT_POWER, (fight.slotPower[slot] ?? 0) + add);
+    fight.slotPower[slot] = (fight.slotPower[slot] ?? 0) + add;
   };
 
   const rollLuckyCrit = (rawDmg: number, critPct: number): { dmg: number; isCrit: boolean } => {
@@ -3813,17 +3812,15 @@ export const generateLabShop = (
   return { run: { ...nextRun, shop }, shop };
 };
 
-/** Harden newly forged Slot Power (40%, max +15/floor) & carry Coins/Relics/Locks into Shop! */
+/** Harden newly forged Slot Power (40% per slot, uncapped!) & carry Coins/Relics/Locks into Shop! */
 export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState): LabRunState => {
   const nextSlotPower = [...run.slotPower];
   while (nextSlotPower.length < LAB_MAX_BOARD) nextSlotPower.push(0);
 
   let hardenedSlotPower = 0;
-  const maxFloorHardening = 15;
-  for (let i = 0; i < fight.board.length && hardenedSlotPower < maxFloorHardening; i++) {
+  for (let i = 0; i < fight.board.length; i++) {
     const gainedInFight = Math.max(0, (fight.slotPower[i] ?? 0) - (fight.openingSlotPower[i] ?? 0));
-    const rawKeep = Math.ceil(gainedInFight * 0.4);
-    const keep = Math.min(rawKeep, maxFloorHardening - hardenedSlotPower, Math.max(0, LAB_MAX_SLOT_POWER - (nextSlotPower[i] ?? 0)));
+    const keep = Math.ceil(gainedInFight * 0.4);
     if (keep > 0) {
       nextSlotPower[i] = (nextSlotPower[i] ?? 0) + keep;
       hardenedSlotPower += keep;
@@ -3984,10 +3981,9 @@ export const forgeLabBoardSlot = (run: LabRunState, slotIndex: number): LabRunSt
   if (!run.shop || run.coins < LAB_SLOT_FORGE_COST) return run;
   const size = targetLabBoardSize(run);
   if (slotIndex < 0 || slotIndex >= size) return run;
-  if ((run.slotPower[slotIndex] ?? 0) >= LAB_MAX_SLOT_POWER) return run;
   const nextSlotPower = [...run.slotPower];
   while (nextSlotPower.length < LAB_MAX_BOARD) nextSlotPower.push(0);
-  nextSlotPower[slotIndex] = Math.min(LAB_MAX_SLOT_POWER, (nextSlotPower[slotIndex] ?? 0) + 3);
+  nextSlotPower[slotIndex] = (nextSlotPower[slotIndex] ?? 0) + 3;
   return {
     ...run,
     coins: run.coins - LAB_SLOT_FORGE_COST,

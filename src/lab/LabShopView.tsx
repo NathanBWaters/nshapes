@@ -30,7 +30,6 @@ import {
   LAB_HEAL_COST,
   LAB_LINK_FORGE_COST,
   LAB_MAX_ACTIVE_LINKS,
-  LAB_MAX_SLOT_POWER,
   LAB_MAX_WEAPONS,
   LAB_SLOT_FORGE_COST,
   targetLabBoardSize,
@@ -436,7 +435,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 const idx = r * LAB_GRID_COLS + c;
                 if (idx >= boardSize) return <View key={idx} style={st.miniCellSpacer} />;
                 const power = Math.round(run.slotPower[idx] ?? 0);
-                const canForge = run.coins >= LAB_SLOT_FORGE_COST && power < LAB_MAX_SLOT_POWER;
+                const canForge = run.coins >= LAB_SLOT_FORGE_COST;
                 return (
                   <TactilePressable
                     key={idx}
@@ -445,14 +444,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     disabled={!canForge}
                     style={[
                       st.miniCell,
-                      power >= 12 ? st.miniCellTier3 : power >= 5 ? st.miniCellTier2 : power > 0 ? st.miniCellTier1 : null,
+                      power >= 30
+                        ? st.miniCellTier4
+                        : power >= 12
+                          ? st.miniCellTier3
+                          : power >= 5
+                            ? st.miniCellTier2
+                            : power > 0
+                              ? st.miniCellTier1
+                              : null,
                       !canForge && st.miniCellDim,
                     ]}
                   >
                     <Icon
                       name="lorc/anvil"
                       size={12}
-                      color={power >= 12 ? '#6D28D9' : power > 0 ? '#B45309' : '#94A3B8'}
+                      color={power >= 30 ? '#BE123C' : power >= 12 ? '#6D28D9' : power > 0 ? '#B45309' : '#94A3B8'}
                       noShadow
                     />
                     <Text style={[st.miniCellVal, power > 0 && st.miniCellValHot]}>
@@ -696,6 +703,7 @@ const st = StyleSheet.create({
   miniCellTier1: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   miniCellTier2: { backgroundColor: '#FEF08A', borderColor: '#A16207' },
   miniCellTier3: { backgroundColor: '#EDE9FE', borderColor: '#7C3AED' },
+  miniCellTier4: { backgroundColor: '#FFE4E6', borderColor: '#BE123C', borderWidth: 2 },
   miniCellDim: { opacity: 0.55 },
   miniCellVal: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '800', color: '#64748B' },
   miniCellValHot: { color: INK, fontWeight: '900' },

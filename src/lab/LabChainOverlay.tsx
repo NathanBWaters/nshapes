@@ -49,6 +49,16 @@ const GRID_GAP = 9;
 // ─── 1. Persistent Board Socket Tiers + Real Papercraft Card VFX ─────────────
 
 const socketTierVisual = (power: number) => {
+  if (power >= 30) {
+    return {
+      rim: '#BE123C',
+      pillBg: '#FFE4E6',
+      pillBorder: '#9F1239',
+      text: '#881337',
+      iconColor: '#BE123C',
+      glowBg: 'rgba(190, 18, 60, 0.12)',
+    };
+  }
   if (power >= 12) {
     return {
       rim: '#7C3AED',
