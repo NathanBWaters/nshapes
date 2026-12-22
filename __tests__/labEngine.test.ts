@@ -35,6 +35,7 @@ import {
   computeLabRarityOdds,
   computeShopSynergyCallout,
   createLabRun,
+  createLabRunForFighter,
   evolveLabWeapon,
   forgeLabBoardSlot,
   forgeLabStartingLink,
@@ -497,5 +498,36 @@ describe('Contraption Lab v4 Engine', () => {
     expect(ignition.turnDamage).toBe(420);
     expect(ignition.math.hit).toBe(420);
     expect(ignition.math.rainbow).toBe(true);
+  });
+
+  it('gives every one of the 15 fighters a clean 1:1 Brotato starter kit and tags every weapon, relic, and passive with a persistence scope', () => {
+    expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
+    const validScopes = new Set(['run_grow', 'run', 'wave']);
+
+    for (const fp of LAB_FIGHTER_PASSIVES) {
+      expect(validScopes.has(fp.scope)).toBe(true);
+      expect(fp.starterWeapons.length).toBeGreaterThanOrEqual(1);
+      expect(fp.starterWeapons.length).toBeLessThanOrEqual(2);
+      for (const wid of fp.starterWeapons) {
+        expect(LAB_WEAPON_MAP.has(wid)).toBe(true);
+      }
+      const run = createLabRunForFighter(fp.fighter, 101);
+      expect(run.fighter).toBe(fp.fighter);
+      expect(run.weapons).toEqual([...fp.starterWeapons]);
+      expect(run.relics).toEqual([]);
+      expect(run.presetId).toBe(fp.id);
+      const started = startLabFloor(run);
+      expect(allSets(started.fight.board, started.fight.activeAttributes).length).toBeGreaterThan(0);
+    }
+
+    for (const w of LAB_WEAPONS) {
+      expect(validScopes.has(w.scope)).toBe(true);
+    }
+    for (const r of LAB_RELICS) {
+      expect(validScopes.has(r.scope)).toBe(true);
+    }
+    for (const a of LAB_ATTRIBUTES) {
+      expect(a.persistence === 'run' || a.persistence === 'wave').toBe(true);
+    }
   });
 });

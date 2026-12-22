@@ -11,6 +11,25 @@ import type { AmbienceBiome } from '@/audio';
 /** Authentic Brotato 4-tier item & weapon rarity (Common -> Uncommon -> Rare -> Legendary). */
 export type LabRarity = 1 | 2 | 3 | 4;
 
+/**
+ * Effortless persistence badge shown on every Weapon, Relic, and Fighter Passive:
+ *  - 'run_grow': Permanently grows stronger across every floor (Slot Power, Bolt Charge, permanent % / Luck).
+ *  - 'run': Permanent passive stat, Coin engine, or board rule active every single wave.
+ *  - 'wave': Weapon/relic stays on your belt all run, but its board buildup or % ramp resets next wave.
+ */
+export type LabEffectScope = 'run_grow' | 'run' | 'wave';
+
+export interface LabScopeMeta {
+  scope: LabEffectScope;
+  label: string;
+  short: string;
+  icon: IconName;
+  color: string;
+  bg: string;
+  border: string;
+  explain: string;
+}
+
 export interface LabRarityMeta {
   tier: LabRarity;
   label: string;
@@ -47,6 +66,8 @@ export interface LabAttrMeta {
   icon: IconName;
   color: string;
   bg: string;
+  /** Whether this stat carries across floors ('run') or resets each wave ('wave'). */
+  persistence: 'run' | 'wave';
 }
 
 export interface LabFighterPassiveDef {
@@ -56,12 +77,19 @@ export interface LabFighterPassiveDef {
   badge: string;
   icon: IconName;
   accent: string;
+  /** Whether this passive's main scaling carries all run or resets each wave. */
+  scope: LabEffectScope;
   /** Attributes naturally amplified or unlocked by this hero's innate Lab passive. */
   synergies: readonly LabAttrId[];
   /** True when the fighter brings a Brotato +/- risk/reward dare. */
   isTradeoff?: boolean;
   /** Crisp 1-sentence Mom-readable Contraption Lab passive. */
   summary: string;
+  /** Authentic Brotato 1:1 Character Starter Kit (1–2 signature weapons + starting coins/board setup). */
+  starterWeapons: readonly string[];
+  starterCoins: number;
+  starterLinks?: number;
+  starterSlotPower?: readonly { slot: number; power: number }[];
 }
 
 export interface LabWeaponDef {
@@ -71,6 +99,8 @@ export interface LabWeaponDef {
   accent: string;
   rarity: LabRarity;
   price: number;
+  /** Persistence scope of this weapon's effect (all weapons stay equipped all run!). */
+  scope: LabEffectScope;
   /** True for board-manipulation weapons (Paint Roller, Falling Tiles, Neat Freak, Clarity Lens, etc.). */
   isBoardShaper?: boolean;
   /** Optional crisp red trade-off pill shown on the Shop card. */
@@ -92,6 +122,8 @@ export interface LabRelicDef {
   accent: string;
   rarity: LabRarity;
   price: number;
+  /** Persistence scope of this relic's effect (all relics stay equipped all run!). */
+  scope: LabEffectScope;
   /** Attribute(s) that feed this converter (`from -> to`). */
   from: readonly LabAttrId[];
   /** Attribute(s) / outcomes produced by this converter. */
@@ -138,7 +170,8 @@ export type LabPresetId =
   | 'board_sculptor'
   | 'greedy_smuggler'
   | 'shading_dare'
-  | 'fresh';
+  | 'fresh'
+  | (string & {});
 
 export interface LabPresetDef {
   id: LabPresetId;

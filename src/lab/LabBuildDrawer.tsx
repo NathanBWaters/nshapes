@@ -37,7 +37,8 @@ import {
   LAB_MAX_WEAPONS,
   summarizeLabBuild,
 } from './engine';
-import type { ChainStep, LabFightState, LabMatchRecord, LabRarity, LabRunState } from './types';
+import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
+import type { ChainStep, LabAttrId, LabEffectScope, LabFightState, LabMatchRecord, LabRarity, LabRunState } from './types';
 
 export type LabDrawerTab = 'build' | 'breakdown';
 
@@ -95,6 +96,7 @@ interface StepRuleDetail {
   eyebrow: string;
   title: string;
   rarity?: LabRarity;
+  scope?: LabEffectScope;
   bridge?: string;
   tradeoff?: string;
   body: string;
@@ -111,6 +113,7 @@ const resolveStepRuleDetail = (step: ChainStep, run: LabRunState): StepRuleDetai
         eyebrow: evolved ? 'EVOLVED WEAPON' : w.isBoardShaper ? 'BOARD SHAPER WEAPON' : 'WEAPON',
         title: evolved ? `${w.evoName} (${w.name})` : w.name,
         rarity: w.rarity,
+        scope: w.scope,
         tradeoff: w.tradeoffLabel,
         body: evolved ? w.evoSummary : w.summary,
         accent: w.accent,
@@ -126,6 +129,7 @@ const resolveStepRuleDetail = (step: ChainStep, run: LabRunState): StepRuleDetai
         eyebrow: stacks > 1 ? `CONVERTER RELIC · ×${stacks} STACKS` : 'CONVERTER RELIC',
         title: r.name,
         rarity: r.rarity,
+        scope: r.scope,
         bridge: r.bridgeLabel,
         tradeoff: r.tradeoffLabel,
         body: r.summary,
@@ -138,6 +142,7 @@ const resolveStepRuleDetail = (step: ChainStep, run: LabRunState): StepRuleDetai
     return {
       eyebrow: `HERO PASSIVE · ${fp.badge.toUpperCase()}`,
       title: `${run.fighter} · ${fp.title}`,
+      scope: fp.scope,
       body: fp.summary,
       accent: fp.accent,
     };
@@ -148,6 +153,17 @@ const resolveStepRuleDetail = (step: ChainStep, run: LabRunState): StepRuleDetai
     body: 'Every valid 3-card Set scores 12 base damage + Card Power + permanent Board-Slot Power, multiplied by Holo cards, 4-Trait bonuses, and any active lane multipliers.',
     accent: step.accent,
   };
+};
+
+const tempWaveBonusForAttr = (id: LabAttrId, stats: ReturnType<typeof summarizeLabBuild>['stats']): number => {
+  switch (id) {
+    case 'blast': return stats.tempBlastBonusPct;
+    case 'fire': return stats.tempFireBonusPct;
+    case 'laser': return stats.tempLaserBonusPct;
+    case 'ricochet': return stats.tempRicochetBonusPct;
+    case 'echo': return stats.tempEchoBonusPct;
+    default: return 0;
+  }
 };
 
 interface SourceRankRow {
@@ -400,11 +416,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                   <Text style={[st.heroName, { color: fighterPassive.accent }]} numberOfLines={1}>
                     {run.fighter} · {fighterPassive.title}
                   </Text>
-                  <View style={[st.smallTag, { backgroundColor: `${fighterPassive.accent}20` }]}>
-                    <Text style={[st.smallTagText, { color: fighterPassive.accent }]}>
-                      {fighterPassive.badge.toUpperCase()}
-                    </Text>
-                  </View>
+                  <LabScopeBadge scope={fighterPassive.scope} compact />
                 </View>
                 <Text style={st.itemDesc}>{fighterPassive.summary}</Text>
                 {(fighterDmg > 0 || fighterCoins > 0 || fighterTrigs > 0) && (
@@ -465,29 +477,78 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
               )}
             </View>
 
-            {/* 3. Live Contraption Stats + Active Bonuses & Crimson Trade-Offs */}
+            {/* 3. Live Contraption Stats (Clearly Split: Carries All Run vs This Wave Only!) */}
             <View style={st.section} testID="lab-build-stats">
               <Text style={st.sectionLabel}>CONTRAPTION STATS &amp; MODIFIERS</Text>
-              <View style={st.statsGrid}>
-                {visibleAttrs.map(attr => {
-                  const val = formatLabStatValue(attr.id, summary.stats, fight, Boolean(fight));
-                  const overflow = isLabStatOverflow(attr.id, summary.stats);
-                  return (
-                    <View
-                      key={attr.id}
-                      style={[
-                        st.statPill,
-                        { backgroundColor: attr.bg, borderColor: overflow ? '#EA580C' : `${attr.color}55` },
-                        overflow && st.statPillOverflow,
-                      ]}
-                    >
-                      <Icon name={attr.icon} size={12} color={attr.color} noShadow />
-                      <Text style={[st.statPillLabel, { color: attr.color }]}>{attr.short}</Text>
-                      <Text style={st.statPillVal}>{val}</Text>
-                    </View>
-                  );
-                })}
-              </View>
+              <LabScopeLegend />
+              {(() => {
+                const runAttrs = visibleAttrs.filter(a => a.persistence === 'run');
+                const waveAttrs = visibleAttrs.filter(a => a.persistence === 'wave');
+                return (
+                  <View style={st.statsSplitWrap}>
+                    {runAttrs.length > 0 && (
+                      <View style={st.statsSubGroup}>
+                        <Text style={st.statsSubLabelRun}>CARRIES ALL RUN</Text>
+                        <View style={st.statsGrid}>
+                          {runAttrs.map(attr => {
+                            const val = formatLabStatValue(attr.id, summary.stats, fight, Boolean(fight));
+                            const overflow = isLabStatOverflow(attr.id, summary.stats);
+                            const waveAdd = fight ? tempWaveBonusForAttr(attr.id, summary.stats) : 0;
+                            return (
+                              <View
+                                key={attr.id}
+                                style={[
+                                  st.statPill,
+                                  { backgroundColor: attr.bg, borderColor: overflow ? '#EA580C' : `${attr.color}66` },
+                                  overflow && st.statPillOverflow,
+                                ]}
+                              >
+                                <Icon name={attr.icon} size={12} color={attr.color} noShadow />
+                                <Text style={[st.statPillLabel, { color: attr.color }]}>{attr.short}</Text>
+                                <Text style={st.statPillVal}>{val}</Text>
+                                {waveAdd > 0 && (
+                                  <View style={st.waveSubTag}>
+                                    <Text style={st.waveSubTagText}>+{waveAdd}%w</Text>
+                                  </View>
+                                )}
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+                    {waveAttrs.length > 0 && (
+                      <View style={st.statsSubGroup}>
+                        <Text style={st.statsSubLabelWave}>THIS WAVE ONLY (RESETS NEXT FLOOR)</Text>
+                        <View style={st.statsGrid}>
+                          {waveAttrs.map(attr => {
+                            const val = formatLabStatValue(attr.id, summary.stats, fight, Boolean(fight));
+                            return (
+                              <View
+                                key={attr.id}
+                                style={[
+                                  st.statPill,
+                                  st.statPillWave,
+                                  { backgroundColor: attr.bg, borderColor: '#0284C7' },
+                                ]}
+                              >
+                                <Icon name={attr.icon} size={12} color={attr.color} noShadow />
+                                <Text style={[st.statPillLabel, { color: attr.color }]}>{attr.short}</Text>
+                                <Text style={st.statPillVal}>{val}</Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
+                    {summary.stats.slotPowerTotal > 0 && (
+                      <Text style={st.slotHardenHint}>
+                        Slot Power forged mid-fight hardens 40% permanently after each wave (Shop Blueprint slots stay 100%).
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
               {summary.modifiers.length > 0 && (
                 <View style={st.modifiersWrap}>
                   {summary.modifiers.map(mod => (
@@ -535,6 +596,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                           <Text style={st.itemName} numberOfLines={1}>
                             {evolved ? def.evoName : def.name}
                           </Text>
+                          <LabScopeBadge scope={def.scope} compact />
                           <View style={[st.rarityPill, { backgroundColor: rm.bg, borderColor: rm.border }]}>
                             <Text style={[st.rarityPillText, { color: rm.color }]}>{rm.short}</Text>
                           </View>
@@ -542,11 +604,6 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                             <View style={st.evoPill}>
                               <Icon name="delapouite/sparkles" size={9} color="#FFFDF7" noShadow />
                               <Text style={st.evoPillText}>EVO</Text>
-                            </View>
-                          )}
-                          {def.isBoardShaper && (
-                            <View style={st.shaperPill}>
-                              <Text style={st.shaperPillText}>BOARD</Text>
                             </View>
                           )}
                         </View>
@@ -644,6 +701,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                         <View style={st.itemCol}>
                           <View style={st.itemTopRow}>
                             <Text style={st.itemName} numberOfLines={1}>{def.name}</Text>
+                            <LabScopeBadge scope={def.scope} compact />
                             <View style={[st.rarityPill, { backgroundColor: rm.bg, borderColor: rm.border }]}>
                               <Text style={[st.rarityPillText, { color: rm.color }]}>{rm.label.toUpperCase()}</Text>
                             </View>
@@ -922,21 +980,24 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
                                   <Text style={[st.detailEyebrow, { color: detail.accent }]} numberOfLines={1}>
                                     {detail.eyebrow}
                                   </Text>
-                                  {detail.rarity && (
-                                    <View
-                                      style={[
-                                        st.rarityPill,
-                                        {
-                                          backgroundColor: LAB_RARITY_MAP[detail.rarity].bg,
-                                          borderColor: LAB_RARITY_MAP[detail.rarity].border,
-                                        },
-                                      ]}
-                                    >
-                                      <Text style={[st.rarityPillText, { color: LAB_RARITY_MAP[detail.rarity].color }]}>
-                                        {LAB_RARITY_MAP[detail.rarity].label.toUpperCase()}
-                                      </Text>
-                                    </View>
-                                  )}
+                                  <View style={st.detailBadgeGroup}>
+                                    {detail.scope && <LabScopeBadge scope={detail.scope} compact />}
+                                    {detail.rarity && (
+                                      <View
+                                        style={[
+                                          st.rarityPill,
+                                          {
+                                            backgroundColor: LAB_RARITY_MAP[detail.rarity].bg,
+                                            borderColor: LAB_RARITY_MAP[detail.rarity].border,
+                                          },
+                                        ]}
+                                      >
+                                        <Text style={[st.rarityPillText, { color: LAB_RARITY_MAP[detail.rarity].color }]}>
+                                          {LAB_RARITY_MAP[detail.rarity].label.toUpperCase()}
+                                        </Text>
+                                      </View>
+                                    )}
+                                  </View>
                                 </View>
                                 <Text style={st.detailTitle}>{detail.title}</Text>
                                 <Text style={st.detailBody}>{detail.body}</Text>
@@ -1259,6 +1320,26 @@ const st = StyleSheet.create({
     fontWeight: '700',
     color: '#5A442C',
   },
+  statsSplitWrap: {
+    gap: 7,
+  },
+  statsSubGroup: {
+    gap: 4,
+  },
+  statsSubLabelRun: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#92400E',
+  },
+  statsSubLabelWave: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#075985',
+  },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1272,6 +1353,35 @@ const st = StyleSheet.create({
     borderWidth: 1.2,
     paddingHorizontal: 7,
     paddingVertical: 4,
+  },
+  statPillWave: {
+    borderStyle: 'dashed',
+  },
+  waveSubTag: {
+    backgroundColor: '#E0F2FE',
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
+    borderWidth: 1,
+    borderColor: '#0284C7',
+  },
+  waveSubTagText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: '#075985',
+  },
+  slotHardenHint: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: PAPER.inkMuted,
+  },
+  detailBadgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 0,
   },
   statPillOverflow: {
     borderWidth: 2,

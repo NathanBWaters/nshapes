@@ -34,6 +34,7 @@ import {
   LAB_SLOT_FORGE_COST,
   targetLabBoardSize,
 } from './engine';
+import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
 import type { LabRunState } from './types';
 
 const TRAIT_SHORT_LABEL: Record<string, string> = {
@@ -279,7 +280,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </View>
         </View>
 
-        {/* Live Brotato Rarity Odds + Luck Bar */}
+        {/* Clear 1-Line Persistence Key + Live Brotato Rarity Odds & Luck Bar */}
+        <LabScopeLegend testID="lab-shop-scope-legend" />
+
         <View style={st.rarityOddsBar} testID="lab-shop-rarity-odds">
           <View style={st.luckTag}>
             <Icon name="lorc/clover" size={12} color="#15803D" noShadow />
@@ -309,6 +312,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
             const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
             const rarityMeta = LAB_RARITY_MAP[offer.rarity];
+            const itemScope = relic?.scope ?? weapon?.scope ?? 'run';
             const canAfford = !offer.sold && run.coins >= offer.price;
             const beltFull = !isRelic && run.weapons.length >= LAB_MAX_WEAPONS;
             const tradeoffText = offer.tradeoffLabel ?? relic?.tradeoffLabel ?? weapon?.tradeoffLabel;
@@ -346,6 +350,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                           <View style={[st.rarityBadge, { backgroundColor: rarityMeta.bg, borderColor: rarityMeta.border }]}>
                             <Text style={[st.rarityBadgeText, { color: rarityMeta.color }]}>{rarityMeta.label.toUpperCase()}</Text>
                           </View>
+                          <LabScopeBadge scope={itemScope} compact testID={`lab-shop-scope-${idx}`} />
                           <Text style={st.offerKindTag} numberOfLines={1}>
                             {isRelic
                               ? relic?.bridgeLabel ?? 'RELIC'
@@ -480,6 +485,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <Text style={st.sectionHeader}>
               PERMANENT WEAPON MORPHS {run.freeEvoTokens > 0 ? `(${run.freeEvoTokens} FREE TOKEN!)` : `(${LAB_EVOLVE_SHOP_COST}¢)`}
             </Text>
+            <LabScopeBadge scope="run" compact />
           </View>
           <Text style={st.blueprintHint}>
             Permanently upgrades a weapon&apos;s board behavior for the rest of the run — active from Match 1!
@@ -650,7 +656,7 @@ const st = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   offerTitleCol: { flex: 1, minWidth: 0 },
-  offerTagRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  offerTagRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   rarityBadge: { borderRadius: 5, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1 },
   rarityBadgeText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', letterSpacing: 0.3 },
   offerKindTag: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1 },

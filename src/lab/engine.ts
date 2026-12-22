@@ -168,6 +168,11 @@ export interface LabLiveStats {
   laserDmgBonus: number;
   ricochetDmgBonus: number;
   extraRicochetBounces: number;
+  tempBlastBonusPct: number;
+  tempFireBonusPct: number;
+  tempLaserBonusPct: number;
+  tempRicochetBonusPct: number;
+  tempEchoBonusPct: number;
   rainbowDmgMult: number;
   nonRainbowDmgMult: number;
   boltDmgMult: number;
@@ -476,6 +481,11 @@ export const computeLabLiveStats = (
     laserDmgBonus: prismRefractionCount * 5,
     ricochetDmgBonus: bouncerPinCount * 3,
     extraRicochetBounces: pinballFeverCount,
+    tempBlastBonusPct: fight?.tempBlastBonusPct ?? 0,
+    tempFireBonusPct: fight?.tempFireBonusPct ?? 0,
+    tempLaserBonusPct: fight?.tempLaserBonusPct ?? 0,
+    tempRicochetBonusPct: fight?.tempRicochetBonusPct ?? 0,
+    tempEchoBonusPct: fight?.tempEchoBonusPct ?? 0,
     rainbowDmgMult: 1 + prismShardCount * 0.1 + rainbowFocusCount * 0.5,
     nonRainbowDmgMult: Math.max(0.4, Math.pow(0.75, rainbowFocusCount) * Math.pow(0.7, chromaSupernovaCount)),
     boltDmgMult: 1 + voltPuristCount * 0.55,
@@ -844,6 +854,83 @@ export const centerSlotForBoard = (boardLen: number, cols = LAB_GRID_COLS): numb
 };
 
 // ─── Run Lifecycle ───────────────────────────────────────────────────────────
+
+/** Authentic Brotato 1:1 Character Start — pick a TrioEvo hero, get their Passive + 2 signature weapons, GO! */
+export const createLabRunForFighter = (
+  fighter: CharacterName,
+  seed = 4242
+): LabRunState => {
+  const passive = getLabFighterPassive(fighter);
+  const slotPower = new Array<number>(LAB_MAX_BOARD).fill(0);
+  for (const entry of passive.starterSlotPower ?? []) {
+    if (entry.slot >= 0 && entry.slot < LAB_MAX_BOARD) {
+      slotPower[entry.slot] = entry.power;
+    }
+  }
+  if (fighter === 'Cairn Turtle') {
+    slotPower[4] = Math.max(slotPower[4] ?? 0, 6);
+  }
+  const maxHearts = fighter === 'Panda' ? 6 : 8;
+  return {
+    runId: `lab-${seed}-${passive.id}`,
+    seed,
+    rngState: seed | 0,
+    presetId: passive.id,
+    fighter,
+    floor: 1,
+    phase: 'fight',
+    hearts: maxHearts,
+    maxHearts,
+    coins: passive.starterCoins,
+    hints: 3,
+    weapons: [...passive.starterWeapons],
+    evolvedWeapons: [],
+    relics: [],
+    slotPower,
+    attrs: {
+      bonusBlastPct: 0,
+      bonusFirePct: 0,
+      bonusEchoPct: 0,
+      bonusHoloPct: 0,
+      bonusLaserPct: 0,
+      bonusRicochetPct: 0,
+      luck: 0,
+      startingLinks: passive.starterLinks ?? 0,
+      startingShields: 0,
+      boardSizeDelta: 0,
+      boltCharge: 0,
+      rainbowCount: 0,
+      uniqueCount: 0,
+      totalCoinsEarned: passive.starterCoins,
+      totalCardsBurned: 0,
+      totalBlastsTriggered: 0,
+    },
+    freeEvoTokens: 0,
+    shop: null,
+    lockedShopOffers: [],
+    lastVictory: null,
+    lastFloorNumber: null,
+    lastFloorEnemyName: null,
+    lastFloorHistory: [],
+    lastFloorSourceDamage: {},
+    lastFloorSourceCoins: {},
+    lastFloorSourceTriggers: {},
+    stats: {
+      floorsCleared: 0,
+      totalMatches: 0,
+      totalDamage: 0,
+      biggestChainDamage: 0,
+      longestChainSteps: 0,
+      totalBlasts: 0,
+      totalLasers: 0,
+      totalRicochets: 0,
+      totalEchoes: 0,
+      totalLinksSnapped: 0,
+      shopBuys: 0,
+      shopRerolls: 0,
+    },
+  };
+};
 
 export const createLabRun = (
   presetId: LabPresetId = 'links_coins_bombs',
