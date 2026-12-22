@@ -208,6 +208,13 @@ export interface LabRunState {
   lockedShopOffers: LabShopOffer[];
   /** Last floor victory summary shown at the top of the Shop screen. */
   lastVictory: LabFloorSummary | null;
+  /** Preserved match breakdown history & source totals from the most recent floor (for Shop & End Recap!). */
+  lastFloorNumber: number | null;
+  lastFloorEnemyName: string | null;
+  lastFloorHistory: LabMatchRecord[];
+  lastFloorSourceDamage: Record<string, number>;
+  lastFloorSourceCoins: Record<string, number>;
+  lastFloorSourceTriggers: Record<string, number>;
   /** Run-wide telemetry for the victory/defeat recap & PostHog. */
   stats: {
     floorsCleared: number;
@@ -348,6 +355,28 @@ export interface ChainStep {
     | 'drum';
 }
 
+export interface LabMatchRecord {
+  matchNum: number;
+  /** Snapshot of the 3 matched cards as they appeared on the board at match time. */
+  cards: Card[];
+  /** Board slot indices of those 3 matched cards. */
+  matchedSlots: number[];
+  /** Permanent Board-Slot Power on each of the 3 matched slots right when matched. */
+  slotPowers: number[];
+  /** Active traits on the board when this match was made. */
+  activeAttributes: AttributeName[];
+  /** Full left-to-right causal chain steps triggered by this match (including Echoes). */
+  steps: ChainStep[];
+  totalDamage: number;
+  totalCoins: number;
+  isRainbow: boolean;
+  isAllUnique: boolean;
+  isAllBolts: boolean;
+  foeHpBefore: number;
+  foeHpAfter: number;
+  foeDefeated: boolean;
+}
+
 export interface LabFightState {
   floor: number;
   enemy: LabEnemyDef;
@@ -383,6 +412,12 @@ export interface LabFightState {
   findTimesMs: number[];
   /** Frequency map of firing chain sources (`weapon:*`, `relic:*`, `fighter:*`) for PostHog build telemetry. */
   sourceTriggers: Record<string, number>;
+  /** Cumulative floor damage dealt per chain source (`board`, `weapon:*`, `relic:*`, `fighter:*`). */
+  sourceDamage: Record<string, number>;
+  /** Cumulative floor coins generated per chain source. */
+  sourceCoins: Record<string, number>;
+  /** Full chronological Adventure-style match breakdown log for this floor. */
+  matchHistory: LabMatchRecord[];
   lastMatchAtMs: number;
   elapsedMs: number;
   damageDealt: number;

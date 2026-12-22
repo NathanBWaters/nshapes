@@ -11,6 +11,7 @@
  *  - Full Cross-Floor RunCarryoverState (Slot Power hardening, Starting Links, Coins, Relics, Morphs, Trait Snowballs)
  */
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
+import type { SetIgnition } from '@/adventure/types';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
 import { allSets } from '@/adventure/engine/sets';
 import {
@@ -30,11 +31,14 @@ import type {
   LabAttrMeta,
   LabFightState,
   LabFloorSummary,
+  LabMatchRecord,
   LabPresetId,
   LabRarity,
+  LabRelicDef,
   LabRunState,
   LabShopOffer,
   LabShopState,
+  LabWeaponDef,
 } from './types';
 
 export const LAB_GRID_COLS = 3;
@@ -897,6 +901,12 @@ export const createLabRun = (
     shop: null,
     lockedShopOffers: [],
     lastVictory: null,
+    lastFloorNumber: null,
+    lastFloorEnemyName: null,
+    lastFloorHistory: [],
+    lastFloorSourceDamage: {},
+    lastFloorSourceCoins: {},
+    lastFloorSourceTriggers: {},
     stats: {
       floorsCleared: 0,
       totalMatches: 0,
@@ -1039,6 +1049,9 @@ export const startLabFloor = (run: LabRunState): { run: LabRunState; fight: LabF
     hintsUsed: 0,
     findTimesMs: [],
     sourceTriggers: {},
+    sourceDamage: {},
+    sourceCoins: {},
+    matchHistory: [],
     lastMatchAtMs: 0,
     elapsedMs: 0,
     damageDealt: 0,
@@ -1089,7 +1102,21 @@ export const applyLabMistake = (
   const nextHearts = Math.max(0, run.hearts - 1);
   const defeated = nextHearts <= 0;
   return {
-    run: { ...run, hearts: nextHearts, phase: defeated ? 'defeat' : run.phase },
+    run: {
+      ...run,
+      hearts: nextHearts,
+      phase: defeated ? 'defeat' : run.phase,
+      ...(defeated
+        ? {
+            lastFloorNumber: fight.floor,
+            lastFloorEnemyName: fight.enemy.name,
+            lastFloorHistory: fight.matchHistory,
+            lastFloorSourceDamage: { ...fight.sourceDamage },
+            lastFloorSourceCoins: { ...fight.sourceCoins },
+            lastFloorSourceTriggers: { ...fight.sourceTriggers },
+          }
+        : {}),
+    },
     fight: { ...fight, streak: 0, mistakes: fight.mistakes + 1, status: defeated ? 'lost' : fight.status },
     shielded: false,
     defeated,
@@ -1147,6 +1174,9 @@ export const resolveLabMatch = (
     baseAttributes: [...prevFight.baseAttributes],
     findTimesMs: [...prevFight.findTimesMs],
     sourceTriggers: { ...prevFight.sourceTriggers },
+    sourceDamage: { ...prevFight.sourceDamage },
+    sourceCoins: { ...prevFight.sourceCoins },
+    matchHistory: [...prevFight.matchHistory],
   };
 
   const rng = () => nextLabRand(run);
@@ -1156,14 +1186,37 @@ export const resolveLabMatch = (
   let totalDamage = 0;
   let totalCoins = 0;
   let openingWasRainbow = false;
+  let openingWasAllUnique = false;
+  let openingWasAllBolts = false;
   const chainId = fight.lastChainId + 1;
   const hasShading = hasLabWeapon(run, 'prism-veil');
+
+  // Snapshot the 3 matched cards + slots + active traits before the chain mutates/refills the board!
+  const foeHpBefore = prevFight.foeHp;
+  const openingActiveAttributes: AttributeName[] = [...prevFight.activeAttributes];
+  const openingSlots: number[] = [];
+  const openingCards: Card[] = [];
+  const openingSlotPowers: number[] = [];
+  for (const sc of selectedCards) {
+    const idx = prevFight.board.findIndex(bc => bc.id === sc.id);
+    if (idx >= 0) {
+      openingSlots.push(idx);
+      openingCards.push({ ...prevFight.board[idx], selected: false });
+      openingSlotPowers.push(Math.round(prevFight.slotPower[idx] ?? 0));
+    }
+  }
 
   const pushStep = (s: Omit<ChainStep, 'id'>) => {
     if (steps.length >= LAB_MAX_CHAIN_STEPS) return;
     steps.push({ ...s, id: `c${chainId}-s${++stepSeq}` });
     totalDamage += s.damageDelta;
     totalCoins += s.coinsDelta;
+    if (s.damageDelta > 0) {
+      fight.sourceDamage[s.sourceRef] = (fight.sourceDamage[s.sourceRef] ?? 0) + s.damageDelta;
+    }
+    if (s.coinsDelta > 0) {
+      fight.sourceCoins[s.sourceRef] = (fight.sourceCoins[s.sourceRef] ?? 0) + s.coinsDelta;
+    }
     if (s.sourceRef !== 'board') {
       fight.sourceTriggers[s.sourceRef] = (fight.sourceTriggers[s.sourceRef] ?? 0) + 1;
     }
@@ -1225,7 +1278,11 @@ export const resolveLabMatch = (
     const holoCount = liveCards.filter(c => c.holo).length;
     const matchedMarkedSlots = matchedSlots.filter((_, k) => isLabCardMarked(liveCards[k]));
     const touching3 = areThreeSlotsTouching(matchedSlots);
-    if (!isEcho) openingWasRainbow = isRainbow;
+    if (!isEcho) {
+      openingWasRainbow = isRainbow;
+      openingWasAllUnique = isAllUnique;
+      openingWasAllBolts = allBolts;
+    }
 
     // ── 1. Core Match Damage (with Brotato Lane-Specialist Multipliers!) ──
     let cardPowerSum = 0;
@@ -3499,6 +3556,27 @@ export const resolveLabMatch = (
     fight.status = 'won';
   }
 
+  // Record full Adventure-style Match Breakdown entry for this match!
+  if (openingCards.length === 3) {
+    const record: LabMatchRecord = {
+      matchNum: fight.matches,
+      cards: openingCards,
+      matchedSlots: openingSlots,
+      slotPowers: openingSlotPowers,
+      activeAttributes: openingActiveAttributes,
+      steps: [...steps],
+      totalDamage,
+      totalCoins,
+      isRainbow: openingWasRainbow,
+      isAllUnique: openingWasAllUnique,
+      isAllBolts: openingWasAllBolts,
+      foeHpBefore,
+      foeHpAfter: fight.foeHp,
+      foeDefeated,
+    };
+    fight.matchHistory.push(record);
+  }
+
   return { valid: true, run, fight, steps, totalDamage, totalCoins, foeDefeated, isRainbow: openingWasRainbow };
 };
 
@@ -3779,6 +3857,12 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
       totalCoinsEarned: run.attrs.totalCoinsEarned + coinReward,
     },
     lastVictory: summary,
+    lastFloorNumber: fight.floor,
+    lastFloorEnemyName: fight.enemy.name,
+    lastFloorHistory: [...fight.matchHistory],
+    lastFloorSourceDamage: { ...fight.sourceDamage },
+    lastFloorSourceCoins: { ...fight.sourceCoins },
+    lastFloorSourceTriggers: { ...fight.sourceTriggers },
     stats: {
       ...run.stats,
       floorsCleared: run.stats.floorsCleared + 1,
@@ -3948,3 +4032,229 @@ export const healLabRun = (run: LabRunState): LabRunState => {
     shop: { ...run.shop, healed: true },
   };
 };
+
+// ─── Build Summary & KillCam Ignition Helpers (Lab v5) ───────────────────────
+
+export interface LabBuildLoop {
+  id: string;
+  nodes: LabAttrId[];
+  items: string[];
+  isCycle: boolean;
+}
+
+export interface LabBuildModifier {
+  id: string;
+  label: string;
+  value: string;
+  tone: 'good' | 'tradeoff';
+}
+
+export interface LabBuildSummary {
+  stats: LabLiveStats;
+  weapons: { id: string; def: LabWeaponDef; evolved: boolean }[];
+  groupedRelics: { id: string; def: LabRelicDef; count: number }[];
+  rarityCounts: Record<LabRarity, number>;
+  activeLoops: LabBuildLoop[];
+  modifiers: LabBuildModifier[];
+  totalItems: number;
+}
+
+const fmtMult = (m: number): string => `×${Math.round(m * 100) / 100}`;
+
+/**
+ * Computes a complete Brotato-style Build Overview: weapons, rarity-sorted stacked relics,
+ * rarity tally, visual Synergy Loops (`Links -> Coins -> Blast`), and active +/- modifiers!
+ */
+export const summarizeLabBuild = (
+  run: LabRunState,
+  fight?: LabFightState | null
+): LabBuildSummary => {
+  const stats = computeLabLiveStats(run, fight ?? null);
+  const rarityCounts: Record<LabRarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+  const weapons: { id: string; def: LabWeaponDef; evolved: boolean }[] = [];
+  for (const wid of run.weapons) {
+    const def = LAB_WEAPON_MAP.get(wid);
+    if (!def) continue;
+    weapons.push({ id: wid, def, evolved: run.evolvedWeapons.includes(wid) });
+    rarityCounts[def.rarity] += 1;
+  }
+
+  const relicMap = new Map<string, number>();
+  for (const rid of run.relics) {
+    relicMap.set(rid, (relicMap.get(rid) ?? 0) + 1);
+    const def = LAB_RELIC_MAP.get(rid);
+    if (def) rarityCounts[def.rarity] += 1;
+  }
+  const groupedRelics = [...relicMap.entries()]
+    .map(([id, count]) => ({ id, count, def: LAB_RELIC_MAP.get(id)! }))
+    .filter(x => Boolean(x.def))
+    .sort((a, b) => (b.def.rarity - a.def.rarity) || (b.count - a.count) || a.def.name.localeCompare(b.def.name));
+
+  // Build active causal synergy loops & bridges (`A -> B -> C` or closed `A -> B -> A`!)
+  interface Edge { from: LabAttrId; to: LabAttrId; item: string }
+  const edges: Edge[] = [];
+  const edgeSeen = new Set<string>();
+  for (const { def } of groupedRelics) {
+    for (const f of def.from) {
+      for (const t of def.to) {
+        if (f === t) continue;
+        const k = `${f}->${t}:${def.id}`;
+        if (!edgeSeen.has(k)) {
+          edgeSeen.add(k);
+          edges.push({ from: f, to: t, item: def.name });
+        }
+      }
+    }
+  }
+
+  const activeLoops: LabBuildLoop[] = [];
+  const usedSingleEdges = new Set<string>();
+  const chainKeys = new Set<string>();
+
+  // 1. Discover 2-hop chains & closed loops first!
+  for (const e1 of edges) {
+    for (const e2 of edges) {
+      if (e1.to !== e2.from || e1.item === e2.item) continue;
+      const isCycle = e2.to === e1.from;
+      const key = isCycle
+        ? `cycle:${[e1.from, e1.to].sort().join('-')}`
+        : `chain:${e1.from}->${e1.to}->${e2.to}`;
+      if (chainKeys.has(key)) continue;
+      chainKeys.add(key);
+      usedSingleEdges.add(`${e1.from}->${e1.to}`);
+      usedSingleEdges.add(`${e2.from}->${e2.to}`);
+      activeLoops.push({
+        id: key,
+        nodes: [e1.from, e1.to, e2.to],
+        items: [e1.item, e2.item],
+        isCycle,
+      });
+    }
+  }
+
+  // Sort closed loops first, then 2-hop chains
+  activeLoops.sort((a, b) => Number(b.isCycle) - Number(a.isCycle));
+
+  // 2. Append remaining 1-hop active converter bridges not already shown inside a 2-hop chain
+  for (const e of edges) {
+    const k = `${e.from}->${e.to}`;
+    if (usedSingleEdges.has(k)) continue;
+    usedSingleEdges.add(k);
+    activeLoops.push({
+      id: `bridge:${k}`,
+      nodes: [e.from, e.to],
+      items: [e.item],
+      isCycle: false,
+    });
+  }
+
+  // Build crisp +/- active modifiers list (green bonuses + crimson Brotato trade-offs!)
+  const modifiers: LabBuildModifier[] = [];
+  if (stats.luckyCritPct > 0) {
+    modifiers.push({ id: 'lucky-crit', label: 'Lucky Crit (×1.5)', value: `${stats.luckyCritPct}%`, tone: 'good' });
+  }
+  if (stats.goldSpawnPct > 0) {
+    modifiers.push({ id: 'gold-spawn', label: 'Gold Card Spawn', value: `${stats.goldSpawnPct}%`, tone: 'good' });
+  }
+  if (stats.procDamageMult > 1.01) {
+    modifiers.push({ id: 'proc-mult', label: 'Proc Damage', value: fmtMult(stats.procDamageMult), tone: 'good' });
+  }
+  if (stats.baseDamageMult > 1.01) {
+    modifiers.push({ id: 'base-mult-up', label: 'Match Damage', value: fmtMult(stats.baseDamageMult), tone: 'good' });
+  } else if (stats.baseDamageMult < 0.99) {
+    modifiers.push({ id: 'base-mult-dn', label: 'Match Damage', value: fmtMult(stats.baseDamageMult), tone: 'tradeoff' });
+  }
+  if (stats.coinMult > 1.01) {
+    modifiers.push({ id: 'coin-mult-up', label: 'Coin Gain', value: fmtMult(stats.coinMult), tone: 'good' });
+  } else if (stats.coinMult < 0.99) {
+    modifiers.push({ id: 'coin-mult-dn', label: 'Coin Gain', value: fmtMult(stats.coinMult), tone: 'tradeoff' });
+  }
+  if (stats.heavyPurseBonus > 0) {
+    modifiers.push({ id: 'heavy-purse', label: 'Heavy Purse', value: `+${stats.heavyPurseBonus} DMG`, tone: 'good' });
+  }
+  if (stats.rainbowDmgMult > 1.01) {
+    modifiers.push({ id: 'rainbow-up', label: 'Rainbow Sets', value: fmtMult(stats.rainbowDmgMult), tone: 'good' });
+  }
+  if (stats.nonRainbowDmgMult < 0.99) {
+    modifiers.push({ id: 'rainbow-dn', label: 'Non-Rainbow Sets', value: fmtMult(stats.nonRainbowDmgMult), tone: 'tradeoff' });
+  }
+  if (stats.boltDmgMult > 1.01) {
+    modifiers.push({ id: 'bolt-up', label: 'All-Bolt Sets', value: fmtMult(stats.boltDmgMult), tone: 'good' });
+  }
+  if (stats.nonBoltDmgMult < 0.99) {
+    modifiers.push({ id: 'bolt-dn', label: 'Non-Bolt Sets', value: fmtMult(stats.nonBoltDmgMult), tone: 'tradeoff' });
+  }
+  if (stats.uniqueDmgMult > 1.01) {
+    modifiers.push({ id: 'unique-up', label: 'All-Unique Sets', value: fmtMult(stats.uniqueDmgMult), tone: 'good' });
+  }
+  if (stats.nonUniqueDmgMult < 0.99) {
+    modifiers.push({ id: 'unique-dn', label: 'Non-Unique Sets', value: fmtMult(stats.nonUniqueDmgMult), tone: 'tradeoff' });
+  }
+  if (stats.blastDmgBonus > 0) {
+    modifiers.push({ id: 'blast-flat', label: 'Blast / Card', value: `+${stats.blastDmgBonus} DMG`, tone: 'good' });
+  }
+  if (stats.fireDmgBonus > 0) {
+    modifiers.push({ id: 'fire-flat', label: 'Fire / Card', value: `+${stats.fireDmgBonus} DMG`, tone: 'good' });
+  }
+  if (stats.laserDmgBonus > 0) {
+    modifiers.push({ id: 'laser-flat', label: 'Laser / Tile', value: `+${stats.laserDmgBonus} DMG`, tone: 'good' });
+  }
+  if (stats.ricochetDmgBonus > 0) {
+    modifiers.push({ id: 'ric-flat', label: 'Bounce / Card', value: `+${stats.ricochetDmgBonus} DMG`, tone: 'good' });
+  }
+  if (stats.extraRicochetBounces > 0) {
+    modifiers.push({ id: 'ric-extra', label: 'Extra Bounces', value: `+${stats.extraRicochetBounces}`, tone: 'good' });
+  }
+
+  // Include explicit crimson Brotato trade-off tags from equipped weapons & relics
+  const seenTradeoffs = new Set<string>();
+  for (const { def } of weapons) {
+    if (def.tradeoffLabel && !seenTradeoffs.has(def.tradeoffLabel)) {
+      seenTradeoffs.add(def.tradeoffLabel);
+      modifiers.push({ id: `to-w-${def.id}`, label: def.name, value: def.tradeoffLabel, tone: 'tradeoff' });
+    }
+  }
+  for (const { def } of groupedRelics) {
+    if (def.tradeoffLabel && !seenTradeoffs.has(def.tradeoffLabel)) {
+      seenTradeoffs.add(def.tradeoffLabel);
+      modifiers.push({ id: `to-r-${def.id}`, label: def.name, value: def.tradeoffLabel, tone: 'tradeoff' });
+    }
+  }
+
+  return {
+    stats,
+    weapons,
+    groupedRelics,
+    rarityCounts,
+    activeLoops: activeLoops.slice(0, 6),
+    modifiers,
+    totalItems: weapons.length + run.relics.length,
+  };
+};
+
+/** Builds a valid TrioEvo `SetIgnition` payload so `<KillCamOverlay>` fires the real slow-mo finisher! */
+export const buildLabKillCamIgnition = (
+  fight: Pick<LabFightState, 'enemy' | 'streak'>,
+  matchDamage: number,
+  chainId: number,
+  isRainbow = false
+): SetIgnition => ({
+  id: chainId,
+  lethal: true,
+  isBossOrElite: fight.enemy.isBoss || fight.enemy.isElite,
+  foeName: fight.enemy.name,
+  turnDamage: matchDamage,
+  math: {
+    cards: 3,
+    collateral: {},
+    flatBonus: 0,
+    multiplier: 1,
+    rainbow: isRainbow,
+    extra: 0,
+    hit: matchDamage,
+    diffTraits: 0,
+    sinceLastMs: 0,
+    combo: fight.streak,
+  },
+});

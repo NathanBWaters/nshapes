@@ -28,6 +28,7 @@ import {
 import {
   advanceAfterLabFloorWin,
   applyLabMistake,
+  buildLabKillCamIgnition,
   buyLabShopOffer,
   computeLabLiveStats,
   computeLabOfferPrice,
@@ -44,6 +45,7 @@ import {
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
+  summarizeLabBuild,
   toggleLabShopLock,
 } from '@/lab/engine';
 import { buildLabStepVfxBundle, labStepBigTier, scaleLabVfxDamage } from '@/lab/labDopamine';
@@ -378,5 +380,106 @@ describe('Contraption Lab v4 Engine', () => {
     // Cross-attribute loop detection works across the expanded 65-relic catalog
     const loopCallout = computeShopSynergyCallout(createLabRun('links_coins_bombs', 555), 'relic', 'shrapnel-loom');
     expect(loopCallout).toContain('COMPLETES LOOP');
+  });
+
+  it('records full Adventure-style matchHistory, sourceDamage/sourceCoins, and carries them into Shop & Defeat', () => {
+    const startRun = createLabRun('links_coins_bombs', 4242);
+    let { run, fight } = startLabFloor(startRun);
+    expect(fight.matchHistory).toEqual([]);
+
+    const sets1 = allSets(fight.board, fight.activeAttributes);
+    const chosen1 = sets1[0];
+    const res1 = resolveLabMatch(run, fight, chosen1);
+    expect(res1.valid).toBe(true);
+    expect(res1.fight.matchHistory).toHaveLength(1);
+
+    const rec1 = res1.fight.matchHistory[0];
+    expect(rec1.matchNum).toBe(1);
+    expect(rec1.cards.map(c => c.id)).toEqual(chosen1.map(c => c.id));
+    expect(rec1.matchedSlots).toHaveLength(3);
+    expect(rec1.slotPowers).toHaveLength(3);
+    expect(rec1.activeAttributes).toEqual(fight.activeAttributes);
+    expect(rec1.steps).toEqual(res1.steps);
+    expect(rec1.totalDamage).toBe(res1.totalDamage);
+    expect(rec1.totalCoins).toBe(res1.totalCoins);
+    expect(rec1.foeHpBefore).toBe(fight.foeHp);
+    expect(rec1.foeHpAfter).toBe(res1.fight.foeHp);
+
+    // Sum of sourceDamage across all sources matches total floor damage dealt!
+    const sumBySource = Object.values(res1.fight.sourceDamage).reduce((s, n) => s + n, 0);
+    expect(sumBySource).toBe(res1.totalDamage);
+    expect(res1.fight.sourceDamage.board).toBeGreaterThan(0);
+
+    // Finish Floor 1 and verify history carries into the Shop for review!
+    run = res1.run;
+    fight = res1.fight;
+    let safety = 0;
+    while (fight.status === 'playing' && safety < 15) {
+      const sets = allSets(fight.board, fight.activeAttributes);
+      const next = resolveLabMatch(run, fight, sets[0]);
+      run = next.run;
+      fight = next.fight;
+      safety += 1;
+    }
+    expect(fight.status).toBe('won');
+    expect(fight.matchHistory[fight.matchHistory.length - 1].foeDefeated).toBe(true);
+
+    const shopRun = advanceAfterLabFloorWin(run, fight);
+    expect(shopRun.lastFloorNumber).toBe(1);
+    expect(shopRun.lastFloorEnemyName).toBe(fight.enemy.name);
+    expect(shopRun.lastFloorHistory).toHaveLength(fight.matchHistory.length);
+    expect(shopRun.lastFloorSourceDamage).toEqual(fight.sourceDamage);
+
+    // Also verify defeat carries matchHistory cleanly!
+    const fragile = { ...createLabRun('fresh', 1234), hearts: 1 };
+    const fStart = startLabFloor(fragile);
+    const afterOne = resolveLabMatch(fStart.run, fStart.fight, allSets(fStart.fight.board, fStart.fight.activeAttributes)[0]);
+    const lost = applyLabMistake(afterOne.run, afterOne.fight);
+    expect(lost.defeated).toBe(true);
+    expect(lost.run.lastFloorHistory).toHaveLength(1);
+  });
+
+  it('summarizes Brotato Build Overview (rarity sort, stacked relics, active Synergy Loops, +/- modifiers) and builds valid KillCam ignition', () => {
+    const richRun = {
+      ...createLabRun('links_coins_bombs', 777),
+      relics: [
+        'gilded-tethers', // T1 Links -> Coins
+        'powder-purse',   // T3 Coins -> Blast
+        'shrapnel-loom',  // T3 Blast -> Links (completes closed loop!)
+        'rainbow-focus',  // T2 Rainbow lane + trade-off
+        'jackpot-crown',  // T4 Legendary!
+        'gilded-tethers', // duplicate stack -> x2
+      ],
+    };
+    const { run, fight } = startLabFloor(richRun);
+    const summary = summarizeLabBuild(run, fight);
+
+    // Relics sorted descending by Rarity (T4 Jackpot Crown first, then T3 Rare items!)
+    expect(summary.groupedRelics[0].id).toBe('jackpot-crown');
+    expect(summary.groupedRelics[0].def.rarity).toBe(4);
+    for (let i = 1; i < summary.groupedRelics.length; i++) {
+      expect(summary.groupedRelics[i - 1].def.rarity).toBeGreaterThanOrEqual(summary.groupedRelics[i].def.rarity);
+    }
+    const gildedTethers = summary.groupedRelics.find(r => r.id === 'gilded-tethers');
+    expect(gildedTethers?.count).toBe(2);
+    expect(summary.rarityCounts[4]).toBe(1);
+    expect(summary.totalItems).toBe(run.weapons.length + run.relics.length);
+
+    // Detects 2-hop chains across Links -> Coins -> Blast!
+    expect(summary.activeLoops.length).toBeGreaterThan(0);
+    expect(summary.activeLoops.some(l => l.nodes.includes('links') && l.nodes.includes('coins'))).toBe(true);
+
+    // Surfaces both positive bonuses (Lucky Crit / Rainbow) and crimson trade-offs!
+    expect(summary.modifiers.some(m => m.tone === 'good')).toBe(true);
+    expect(summary.modifiers.some(m => m.tone === 'tradeoff')).toBe(true);
+
+    // KillCam ignition matches TrioEvo SetIgnition contract
+    const bossStart = startLabFloor({ ...richRun, floor: 6 });
+    const ignition = buildLabKillCamIgnition(bossStart.fight, 420, 7, true);
+    expect(ignition.lethal).toBe(true);
+    expect(ignition.isBossOrElite).toBe(true);
+    expect(ignition.turnDamage).toBe(420);
+    expect(ignition.math.hit).toBe(420);
+    expect(ignition.math.rainbow).toBe(true);
   });
 });

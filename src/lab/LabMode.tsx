@@ -16,6 +16,7 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -29,14 +30,28 @@ import { PaperTextureLayer } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import { allSets } from '@/adventure/engine/sets';
 import { AnchorsProvider, useAnchors } from '@/adventure/fx/anchors';
+import { fxMs, setBulletTime } from '@/adventure/fx/clock';
 import { DopamineCanvas, type DopamineBurstPayload } from '@/adventure/fx/dopamineMax';
+import KillCamOverlay, {
+  SLOWMO_BOSS_EXTRA_HOLD_MS,
+  SLOWMO_REDUCED_TOTAL_MS,
+  SLOWMO_RELEASE_MS,
+  SLOWMO_SETTLE_PAD_MS,
+} from '@/adventure/fx/KillCamOverlay';
 import { Stamp, Starburst } from '@/adventure/fx/visuals';
+import type { SetIgnition } from '@/adventure/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { band, sfx, type FightMood } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
 import { useAppActive } from '@/hooks/useAppActive';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import {
+  useFinisherBannerDelayMs,
+  useFinisherNormalLeadMs,
+  useFinisherSlowMoEaseMs,
+  useFinisherSlowMoHoldMs,
+} from '@/utils/fxSettingsStorage';
 import { triggerHaptic } from '@/utils/haptics';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -54,6 +69,7 @@ import {
 import {
   advanceAfterLabFloorWin,
   applyLabMistake,
+  buildLabKillCamIgnition,
   buyLabShopOffer,
   computeLabLiveStats,
   continueLabEndless,
@@ -72,7 +88,9 @@ import {
   resolveLabMatch,
   startLabFloor,
   toggleLabShopLock,
+  type ResolveLabMatchResult,
 } from './engine';
+import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
 import { LabBoardOverlay, LabChainTicker } from './LabChainOverlay';
 import { LabShopView } from './LabShopView';
@@ -384,6 +402,25 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
   const [lastFightId, setLastFightId] = useState<string | null>(null);
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [funTags, setFunTags] = useState<FunTag[]>([]);
+  const [drawerTab, setDrawerTab] = useState<LabDrawerTab | null>(null);
+
+  // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
+  interface LabKillCamState {
+    ignition: SetIgnition;
+    isBoss: boolean;
+    isElite: boolean;
+    mistakes: number;
+    heartsLeft: number;
+    nextRunAfterWin: LabRunState;
+  }
+  const [killCam, setKillCam] = useState<LabKillCamState | null>(null);
+  const killCamRef = useRef<LabKillCamState | null>(null);
+  killCamRef.current = killCam;
+  const killCamTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finisherHoldMs = useFinisherSlowMoHoldMs();
+  const finisherNormalLeadMs = useFinisherNormalLeadMs();
+  const finisherEaseMs = useFinisherSlowMoEaseMs();
+  const finisherBannerDelayMs = useFinisherBannerDelayMs();
 
   // Real TrioEvo Main-Game "Dopamine Max" Anchors + Full-Screen Particle Stage!
   const anchors = useAnchors();
@@ -450,6 +487,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
   fightRef.current = fight;
 
   const shakeX = useSharedValue(0);
+  const victoryZoom = useSharedValue(1);
   const triggerBoardShake = useCallback(
     (amplitude = 4.5) => {
       if (reducedMotion) return;
@@ -466,25 +504,104 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
   const boardShakeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: shakeX.value }],
   }));
+  const stageZoomStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: victoryZoom.value }],
+  }));
+
+  const clearKillCamTimer = useCallback(() => {
+    if (killCamTimerRef.current !== null) {
+      clearTimeout(killCamTimerRef.current);
+      killCamTimerRef.current = null;
+    }
+  }, []);
 
   const clearChainTimers = useCallback(() => {
     chainTimersRef.current.forEach(clearTimeout);
     chainTimersRef.current = [];
   }, []);
 
+  const completeKillCam = useCallback(() => {
+    clearKillCamTimer();
+    setBulletTime(false);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = 1;
+    const pending = killCamRef.current;
+    killCamRef.current = null;
+    setKillCam(null);
+    if (pending) {
+      setRun(pending.nextRunAfterWin);
+      setFight(null);
+      setDopamineBursts([]);
+      setImpactStamps([]);
+    }
+  }, [clearKillCamTimer, victoryZoom]);
+
+  const handleKillCamImpact = useCallback(() => {
+    const cur = killCamRef.current;
+    if (!cur || reducedMotion) return;
+    triggerBoardShake(cur.isBoss ? 8 : 5.5);
+    const holdDur = Math.max(400, finisherHoldMs) + (cur.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = withSequence(
+      withTiming(1.018, { duration: MS.hero * 0.72, easing: EASE.enterSoft }),
+      withDelay(
+        Math.max(120, holdDur - MS.hero * 0.72),
+        withTiming(1, { duration: SLOWMO_RELEASE_MS, easing: EASE.enterSoft })
+      )
+    );
+  }, [finisherHoldMs, reducedMotion, triggerBoardShake, victoryZoom]);
+
+  const triggerLabKillCam = useCallback(
+    (res: ResolveLabMatchResult) => {
+      if (killCamRef.current) return;
+      clearKillCamTimer();
+      setDrawerTab(null);
+      setInspectItem(null);
+
+      const fid = stageLabFight(res.run, res.fight, { outcome: 'won', endReason: 'ko' });
+      setLastFightId(fid);
+      setFunRating(null);
+      setFunTags([]);
+
+      const nextAfterWin = advanceAfterLabFloorWin(res.run, res.fight);
+      const ignition = buildLabKillCamIgnition(res.fight, res.totalDamage, res.fight.lastChainId, res.isRainbow);
+      const nextCam: LabKillCamState = {
+        ignition,
+        isBoss: res.fight.enemy.isBoss,
+        isElite: res.fight.enemy.isElite,
+        mistakes: res.fight.mistakes,
+        heartsLeft: res.run.hearts,
+        nextRunAfterWin: nextAfterWin,
+      };
+      killCamRef.current = nextCam;
+      setKillCam(nextCam);
+
+      const holdDur = Math.max(400, finisherHoldMs) + (nextCam.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
+      const totalWaitMs = reducedMotion
+        ? fxMs(SLOWMO_REDUCED_TOTAL_MS)
+        : fxMs(finisherNormalLeadMs + holdDur + SLOWMO_RELEASE_MS + SLOWMO_SETTLE_PAD_MS);
+      killCamTimerRef.current = setTimeout(completeKillCam, totalWaitMs);
+    },
+    [clearKillCamTimer, completeKillCam, finisherHoldMs, finisherNormalLeadMs, reducedMotion]
+  );
+
   useEffect(() => () => {
     clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
     cancelAnimation(shakeX);
+    cancelAnimation(victoryZoom);
     try {
       commitLabFight('lab_unmount');
       band.leaveFight();
       band.releaseScreenMusic('camp', 180);
     } catch { /* audio/analytics optional */ }
-  }, [clearChainTimers, shakeX]);
+  }, [clearChainTimers, clearKillCamTimer, shakeX, victoryZoom]);
 
   // Real TrioEvo Music lifecycle: warm camp music in Setup/Shop, biome battle music in Fight!
   const phase = run?.phase ?? 'setup';
   const fightKey = run && fight && phase === 'fight' ? `${run.seed}-${fight.floor}` : null;
+  const isKillCamActive = Boolean(killCam);
 
   useEffect(() => {
     try {
@@ -496,7 +613,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
         if (enteredFightKeyRef.current !== fightKey) {
           enteredFightKeyRef.current = fightKey;
           band.enterFight(buildLabFightMood(run, fight, displayHp));
-        } else {
+        } else if (!isKillCamActive) {
           band.setMood(buildLabFightMood(run, fight, displayHp));
         }
       } else if (phase === 'victory' || phase === 'defeat') {
@@ -504,10 +621,17 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
         band.finale(phase === 'victory');
       }
     } catch { /* audio optional in headless/test */ }
-  }, [phase, fightKey, run, fight, displayHp]);
+  }, [phase, fightKey, run, fight, displayHp, isKillCamActive]);
 
   const handleExitToMenu = useCallback(() => {
     clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = 1;
+    killCamRef.current = null;
+    setKillCam(null);
+    setDrawerTab(null);
     const curRun = runRef.current;
     const curFight = fightRef.current;
     if (curRun && curFight && curFight.status === 'playing' && curFight.matches > 0) {
@@ -515,12 +639,19 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     }
     commitLabFight('lab_exit');
     onExit();
-  }, [clearChainTimers, onExit]);
+  }, [clearChainTimers, clearKillCamTimer, onExit, victoryZoom]);
 
   const startPreset = useCallback((presetId: LabPresetId, explicitFighter?: CharacterName | null) => {
     commitLabFight('lab_new_run');
     sfx('confirm');
     clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = 1;
+    killCamRef.current = null;
+    setKillCam(null);
+    setDrawerTab(null);
     settleActionRef.current = null;
     const seed = Math.floor(Date.now() % 100000) || 4242;
     const chosenHero = explicitFighter !== undefined ? explicitFighter ?? undefined : selectedFighterOverride ?? undefined;
@@ -543,7 +674,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [clearChainTimers, selectedFighterOverride]);
+  }, [clearChainTimers, clearKillCamTimer, selectedFighterOverride, victoryZoom]);
 
   const handleSurpriseRollout = useCallback(() => {
     const randPreset = LAB_PRESETS[Math.floor(Math.random() * LAB_PRESETS.length)];
@@ -567,9 +698,9 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     }
   }, [lastFightId]);
 
-  // Countdown timer (paused cleanly during chain playback & backgrounding!)
+  // Countdown timer (paused cleanly during chain playback, KillCam, Build/Receipt drawer, & backgrounding!)
   const isClockRunning = Boolean(
-    appActive && run?.phase === 'fight' && fight?.status === 'playing' && !chainPlaying
+    appActive && run?.phase === 'fight' && fight?.status === 'playing' && !chainPlaying && !isKillCamActive && !drawerTab
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -583,13 +714,24 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
           const lostFight: LabFightState = { ...prev, timeLeftMs: 0, elapsedMs: prev.elapsedMs + 250, status: 'lost' };
           const curRun = runRef.current;
           if (curRun) {
-            const lostRun: LabRunState = { ...curRun, phase: 'defeat' };
+            const lostRun: LabRunState = {
+              ...curRun,
+              phase: 'defeat',
+              lastFloorNumber: lostFight.floor,
+              lastFloorEnemyName: lostFight.enemy.name,
+              lastFloorHistory: [...lostFight.matchHistory],
+              lastFloorSourceDamage: { ...lostFight.sourceDamage },
+              lastFloorSourceCoins: { ...lostFight.sourceCoins },
+              lastFloorSourceTriggers: { ...lostFight.sourceTriggers },
+            };
             const fid = stageLabFight(lostRun, lostFight, { outcome: 'lost', endReason: 'timeout' });
             setLastFightId(fid);
             setFunRating(null);
             setFunTags([]);
+            setRun(lostRun);
+          } else {
+            setRun(r => (r ? { ...r, phase: 'defeat' } : r));
           }
-          setRun(r => (r ? { ...r, phase: 'defeat' } : r));
           return lostFight;
         }
         return { ...prev, timeLeftMs: nextLeft, elapsedMs: prev.elapsedMs + 250 };
@@ -598,8 +740,19 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     return () => { clearInterval(iv); stopTrack(); };
   }, [isClockRunning]);
 
+  const handleOpenDrawer = useCallback(
+    (tab: LabDrawerTab) => {
+      if (killCamRef.current) return;
+      sfx('click');
+      setInspectItem(null);
+      settleChainImmediately();
+      setDrawerTab(tab);
+    },
+    [settleChainImmediately]
+  );
+
   const handleMatch = useCallback((affectedCards: Card[]) => {
-    if (!run || !fight || fight.status !== 'playing') return;
+    if (!run || !fight || fight.status !== 'playing' || killCamRef.current) return;
     settleChainImmediately();
     setManualHintIds([]);
     setInspectItem(null);
@@ -635,20 +788,11 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
       setDisplayHp(res.fight.foeHp);
       setRunningDamage(res.totalDamage);
       setRunningCoins(res.totalCoins);
-      if (res.foeDefeated) {
-        try { band.cue('foeDefeated'); } catch { sfx('foeDefeated'); }
-        const fid = stageLabFight(res.run, res.fight, { outcome: 'won', endReason: 'ko' });
-        setLastFightId(fid);
-        setFunRating(null);
-        setFunTags([]);
-        const nextAfterWin = advanceAfterLabFloorWin(res.run, res.fight);
-        const t = setTimeout(() => {
-          setRun(nextAfterWin);
-          setFight(null);
-          setDopamineBursts([]);
-          setImpactStamps([]);
-        }, reducedMotion ? 160 : 620);
-        chainTimersRef.current.push(t);
+      if (res.foeDefeated && !killCamRef.current) {
+        // Player skipped midway or 1-step KO — fire finishing explosion + real slow-mo KillCam!
+        const finalStep = steps[steps.length - 1];
+        emitStepDopamine(finalStep, steps.length - 1, res.fight.board.length, true, res.isRainbow);
+        triggerLabKillCam(res);
       }
     };
 
@@ -662,7 +806,16 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
       if (shakeAmp > 0) triggerBoardShake(shakeAmp);
       setHitNonce(n => n + 1);
       setLastHitDmg(res.totalDamage);
-      finalizeChain();
+      clearChainTimers();
+      settleActionRef.current = null;
+      setChainIdx(steps.length - 1);
+      setChainPlaying(false);
+      setDisplayHp(res.fight.foeHp);
+      setRunningDamage(res.totalDamage);
+      setRunningCoins(res.totalCoins);
+      if (res.foeDefeated) {
+        triggerLabKillCam(res);
+      }
       return;
     }
 
@@ -696,14 +849,23 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
         } else if (idx === steps.length - 1 && steps.length >= 5) {
           triggerBoardShake(4);
         }
-        if (idx === steps.length - 1) {
+        if (isFinishingStep) {
+          // Immediately engage KillCamOverlay so its ~160ms normal-speed lead catches these fresh explosion particles in bullet-time slow-mo!
+          clearChainTimers();
+          settleActionRef.current = null;
+          setChainPlaying(false);
+          setDisplayHp(0);
+          setRunningDamage(res.totalDamage);
+          setRunningCoins(res.totalCoins);
+          triggerLabKillCam(res);
+        } else if (idx === steps.length - 1) {
           const endTimer = setTimeout(finalizeChain, fastMode ? 130 : 230);
           chainTimersRef.current.push(endTimer);
         }
       }, delays[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, settleChainImmediately, triggerBoardShake]);
+  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
 
   const handleInvalidSelection = useCallback(() => {
     if (!run || !fight || fight.status !== 'playing') return;
@@ -744,6 +906,13 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     commitLabFight('lab_next_floor');
     sfx('confirm');
     clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = 1;
+    killCamRef.current = null;
+    setKillCam(null);
+    setDrawerTab(null);
     const { run: nextRun, fight: nextFight } = startLabFloor(run);
     setRun(nextRun);
     setFight(nextFight);
@@ -761,7 +930,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [run, clearChainTimers]);
+  }, [run, clearChainTimers, clearKillCamTimer, victoryZoom]);
 
   const liveStats = useMemo(() => (run ? computeLabLiveStats(run, fight) : null), [run, fight]);
   const activeStep: ChainStep | null = useMemo(() => {
@@ -1008,8 +1177,17 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             sfx('heart');
             setRun(prev => (prev ? healLabRun(prev) : prev));
           }}
+          onOpenBuild={() => handleOpenDrawer('build')}
+          onOpenBreakdown={() => handleOpenDrawer('breakdown')}
           onNextFloor={handleStartNextFloor}
           onExit={handleExitToMenu}
+        />
+        <LabBuildDrawer
+          visible={drawerTab !== null}
+          initialTab={drawerTab ?? 'build'}
+          run={run}
+          fight={null}
+          onClose={() => setDrawerTab(null)}
         />
       </View>
     );
@@ -1051,6 +1229,26 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             </View>
 
             <View style={st.endButtons}>
+              <View style={st.endInspectRow}>
+                <TactilePressable
+                  testID="lab-end-build-btn"
+                  onPress={() => handleOpenDrawer('build')}
+                  style={st.endInspectBtn}
+                >
+                  <Icon name="lorc/gems" size={14} color="#0F766E" noShadow />
+                  <Text style={st.endInspectBtnText} numberOfLines={1}>My Build ({run.weapons.length + run.relics.length})</Text>
+                </TactilePressable>
+                {run.lastFloorHistory.length > 0 && (
+                  <TactilePressable
+                    testID="lab-end-breakdown-btn"
+                    onPress={() => handleOpenDrawer('breakdown')}
+                    style={st.endReceiptBtn}
+                  >
+                    <Icon name="lorc/scroll-unfurled" size={14} color="#B45309" noShadow />
+                    <Text style={st.endReceiptBtnText} numberOfLines={1}>Match Receipt</Text>
+                  </TactilePressable>
+                )}
+              </View>
               {won && (
                 <TactilePressable
                   testID="lab-continue-endless"
@@ -1081,6 +1279,13 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             </View>
           </View>
         </ScrollView>
+        <LabBuildDrawer
+          visible={drawerTab !== null}
+          initialTab={drawerTab ?? 'build'}
+          run={run}
+          fight={fight}
+          onClose={() => setDrawerTab(null)}
+        />
       </View>
     );
   }
@@ -1105,6 +1310,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
       >
         <PaperTextureLayer tone="cream" opacity={0.42} />
 
+        <Animated.View style={[st.stageZoomWrap, stageZoomStyle]}>
         <ScrollView
           style={st.fightScroll}
           contentContainerStyle={st.fightContent}
@@ -1272,8 +1478,20 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
           })}
         </View>
 
-        {/* Weapon Belt + Brotato Converter Relic Rail */}
+        {/* Weapon Belt + Brotato Converter Relic Rail + Full "My Build" Drawer Button */}
         <View style={st.gearRailRow} testID="lab-gear-rail">
+          <TactilePressable
+            testID="lab-open-build"
+            onPress={() => handleOpenDrawer('build')}
+            style={st.buildDrawerBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Open My Build drawer (${run.weapons.length} weapons, ${run.relics.length} relics)`}
+          >
+            <Icon name="lorc/gems" size={13} color="#FFFDF7" noShadow />
+            <Text style={st.buildDrawerBtnText}>
+              {run.weapons.length}W·{run.relics.length}R
+            </Text>
+          </TactilePressable>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.gearRailScroll}>
             <ContraptionChip
               testID={`lab-belt-fighter-${fighterPassive.id}`}
@@ -1379,16 +1597,18 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
           </TactilePressable>
         )}
 
-        {/* Balatro-Style Step-by-Step Causal Chain Ticker */}
+        {/* Balatro-Style Step-by-Step Causal Chain Ticker (Tap Total for Adventure-Style Match Receipt!) */}
         <LabChainTicker
           steps={fight.lastChain}
           visibleIndex={chainIdx}
           isPlaying={chainPlaying}
           runningDamage={runningDamage}
           runningCoins={runningCoins}
+          matchCount={fight.matchHistory.length}
           fastMode={fastMode}
           onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
           onSkip={settleChainImmediately}
+          onOpenBreakdown={() => handleOpenDrawer('breakdown')}
         />
 
           {/* Real GameBoard + BoardLinkTethers + Real Papercraft Card VFX Overlay */}
@@ -1426,6 +1646,7 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             />
           </Animated.View>
         </ScrollView>
+        </Animated.View>
 
         {/* Full-Screen Main-Game Dopamine Max Particle, Explosion, Laser & Lightning Stage! */}
         {stageSize.w > 0 && stageSize.h > 0 && (
@@ -1465,6 +1686,38 @@ export const LabMode: React.FC<LabModeProps> = ({ onExit }) => {
             ))}
           </View>
         )}
+
+        {/* Real Main-Game Clair-Obscur Slow-Motion KO Finisher (`KillCamOverlay` + `setBulletTime`!) */}
+        <KillCamOverlay
+          ignition={killCam?.ignition ?? null}
+          victory={Boolean(killCam)}
+          endReason="defeated"
+          mistakes={killCam?.mistakes ?? 0}
+          hasHearts
+          heartsLeft={killCam?.heartsLeft ?? run.hearts}
+          isBoss={Boolean(killCam?.isBoss)}
+          isElite={Boolean(killCam?.isElite)}
+          impactDelayMs={finisherNormalLeadMs}
+          holdMs={finisherHoldMs}
+          bannerDelayMs={finisherBannerDelayMs}
+          easeInMs={finisherEaseMs}
+          cinemaMode="full"
+          onImpact={handleKillCamImpact}
+          onSkip={completeKillCam}
+          anchors={anchors}
+          stageSize={stageSize}
+          enabled
+          reduced={Boolean(reducedMotion)}
+        />
+
+        {/* Brotato "My Build" + Adventure-Style Match Breakdown Receipt Drawer (pauses clock!) */}
+        <LabBuildDrawer
+          visible={drawerTab !== null}
+          initialTab={drawerTab ?? 'build'}
+          run={run}
+          fight={fight}
+          onClose={() => setDrawerTab(null)}
+        />
       </View>
     </AnchorsProvider>
   );
@@ -1539,6 +1792,7 @@ const st = StyleSheet.create({
     backgroundColor: '#FFFBEB', borderRadius: 7, borderWidth: 1.2, paddingHorizontal: 7, paddingVertical: 3,
   },
   presetMiniText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: INK },
+  stageZoomWrap: { flex: 1 },
   fightScroll: { flex: 1 },
   fightContent: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 18, gap: 6, maxWidth: 480, width: '100%', alignSelf: 'center' },
   topHud: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -1614,8 +1868,14 @@ const st = StyleSheet.create({
   liveAttrOverflow: { borderWidth: 2 },
   liveAttrShort: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900' },
   liveAttrVal: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  gearRailRow: { minHeight: 58, justifyContent: 'flex-end' },
-  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, paddingTop: 22, paddingHorizontal: 14 },
+  gearRailRow: { minHeight: 58, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  buildDrawerBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: '#0F766E', borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#134E4A',
+    paddingHorizontal: 8, height: 34, flexShrink: 0,
+  },
+  buildDrawerBtnText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7' },
+  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, paddingTop: 22, paddingHorizontal: 6 },
   chipOuter: { position: 'relative', alignItems: 'center' },
   floatingBadge: {
     position: 'absolute', top: -18, zIndex: 20,
@@ -1675,6 +1935,19 @@ const st = StyleSheet.create({
   endStatLbl: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
   endFunWrap: { width: '100%', marginVertical: 4 },
   endButtons: { width: '100%', gap: 8, marginTop: 4 },
+  endInspectRow: { flexDirection: 'row', gap: 8 },
+  endInspectBtn: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: '#CCFBF1', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#0F766E',
+    paddingVertical: 9, paddingHorizontal: 8,
+  },
+  endInspectBtnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: '#115E59' },
+  endReceiptBtn: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    backgroundColor: '#FEF3C7', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#D97706',
+    paddingVertical: 9, paddingHorizontal: 8,
+  },
+  endReceiptBtnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: '#78350F' },
   primaryBtn: {
     backgroundColor: '#0F766E', borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#134E4A',
     paddingVertical: 12, alignItems: 'center',

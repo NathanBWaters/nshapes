@@ -555,9 +555,11 @@ export interface LabChainTickerProps {
   isPlaying: boolean;
   runningDamage: number;
   runningCoins: number;
+  matchCount?: number;
   fastMode: boolean;
   onToggleFast: () => void;
   onSkip: () => void;
+  onOpenBreakdown?: () => void;
 }
 
 export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabChainTicker({
@@ -566,9 +568,11 @@ export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabCh
   isPlaying,
   runningDamage,
   runningCoins,
+  matchCount = 0,
   fastMode,
   onToggleFast,
   onSkip,
+  onOpenBreakdown,
 }) {
   const reduced = useReducedMotion();
   const scrollRef = useRef<ScrollView | null>(null);
@@ -601,12 +605,31 @@ export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabCh
         </View>
 
         <View style={st.tickerRightControls}>
-          {runningDamage > 0 && (
-            <View style={st.runningTotalPill} testID="lab-chain-total">
-              <Text style={st.runningTotalText}>{runningDamage} DMG</Text>
+          {runningDamage > 0 ? (
+            <TactilePressable
+              testID="lab-open-breakdown"
+              onPress={onOpenBreakdown}
+              disabled={!onOpenBreakdown}
+              style={st.runningTotalPill}
+              accessibilityRole="button"
+              accessibilityLabel="Open match breakdown receipt"
+            >
+              <Icon name="lorc/scroll-unfurled" size={11.5} color={PAPER.goldLight} noShadow />
+              <Text style={st.runningTotalText} testID="lab-chain-total">{runningDamage} DMG</Text>
               {runningCoins > 0 && <Text style={st.runningCoinsText}>+{runningCoins}¢</Text>}
-            </View>
-          )}
+            </TactilePressable>
+          ) : matchCount > 0 && onOpenBreakdown ? (
+            <TactilePressable
+              testID="lab-open-breakdown"
+              onPress={onOpenBreakdown}
+              style={st.receiptMiniBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Open match breakdown receipt"
+            >
+              <Icon name="lorc/scroll-unfurled" size={11.5} color={INK} noShadow />
+              <Text style={st.receiptMiniText}>Receipt</Text>
+            </TactilePressable>
+          ) : null}
           <TactilePressable
             testID="lab-speed-toggle"
             onPress={onToggleFast}
@@ -781,6 +804,23 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: '#FDE047',
     fontVariant: ['tabular-nums'],
+  },
+  receiptMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#FFFDF7',
+    borderRadius: 999,
+    borderWidth: 1.4,
+    borderColor: PAPER.kraftRim,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  receiptMiniText: {
+    fontFamily: MONO_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: INK,
   },
   speedBtn: {
     paddingHorizontal: 7,

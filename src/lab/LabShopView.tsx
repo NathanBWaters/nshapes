@@ -56,6 +56,8 @@ export interface LabShopViewProps {
   onForgeLink: () => void;
   onEvolveWeapon: (weaponId: string) => void;
   onHeal: () => void;
+  onOpenBuild: () => void;
+  onOpenBreakdown: () => void;
   onNextFloor: () => void;
   onExit: () => void;
 }
@@ -72,6 +74,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onForgeLink,
   onEvolveWeapon,
   onHeal,
+  onOpenBuild,
+  onOpenBreakdown,
   onNextFloor,
   onExit,
 }) => {
@@ -122,6 +126,36 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <Text style={st.statPillHeartText}>{run.hearts}/{run.maxHearts}</Text>
           </View>
         </View>
+      </View>
+
+      {/* Brotato Build & Match Receipt Quick-Inspect Bar */}
+      <View style={st.inspectBarRow}>
+        <TactilePressable
+          testID="lab-shop-build-btn"
+          onPress={onOpenBuild}
+          style={st.inspectActionBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Inspect your full build, weapons, and relics"
+        >
+          <Icon name="lorc/gems" size={14} color="#0F766E" noShadow />
+          <Text style={st.inspectActionText} numberOfLines={1}>
+            My Build ({run.weapons.length}W · {run.relics.length}R)
+          </Text>
+        </TactilePressable>
+        {run.lastFloorHistory.length > 0 && (
+          <TactilePressable
+            testID="lab-shop-breakdown-btn"
+            onPress={onOpenBreakdown}
+            style={st.inspectReceiptBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Inspect last floor match breakdown receipt"
+          >
+            <Icon name="lorc/scroll-unfurled" size={14} color="#B45309" noShadow />
+            <Text style={st.inspectReceiptText} numberOfLines={1}>
+              Match Receipt ({run.lastFloorHistory.length})
+            </Text>
+          </TactilePressable>
+        )}
       </View>
 
       {/* Carryover Celebration Banner */}
@@ -505,6 +539,19 @@ const st = StyleSheet.create({
     paddingHorizontal: 10, paddingVertical: 6,
   },
   backBtnText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: INK },
+  inspectBarRow: { flexDirection: 'row', gap: 8 },
+  inspectActionBtn: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#CCFBF1', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#0F766E',
+    paddingHorizontal: 10, paddingVertical: 8,
+  },
+  inspectActionText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#115E59' },
+  inspectReceiptBtn: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#FEF3C7', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#D97706',
+    paddingHorizontal: 10, paddingVertical: 8,
+  },
+  inspectReceiptText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: '#78350F' },
   headerStats: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   statPillShield: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
