@@ -36,6 +36,7 @@ export interface SpireCoopLobbyProps {
   initialCoopCode?: string;
   coopServer?: string;
   canStartClimb: boolean;
+  startingClimb?: boolean;
   mode?: 'summit' | 'lab';
   hideAscension?: boolean;
   title?: string;
@@ -170,6 +171,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   initialCoopCode,
   coopServer,
   canStartClimb,
+  startingClimb = false,
   mode = 'summit',
   hideAscension = false,
   title,
@@ -460,14 +462,22 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                     variant="gold"
                     size="md"
                     fullWidth
-                    label={startButtonLabel ?? (partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb')}
+                    label={startingClimb ? 'Launching…' : (startButtonLabel ?? (partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'))}
                     icon="lorc/mountaintop"
-                    disabled={!effectiveCanStart}
+                    disabled={!effectiveCanStart || startingClimb}
                     onPress={() => { sfx('confirm'); onStartClimb(); }}
                     style={spireUiStyles.flexOne}
                   />
                 )}
               </View>
+
+              {isHost && !effectiveCanStart && (
+                <Text style={st.guestHint} testID="coop-host-hint">
+                  {partySize < 2
+                    ? 'Share your room code or invite link — once an ally joins & taps Ready Up, you can launch!'
+                    : 'Waiting for all teammates to tap Ready Up before launching…'}
+                </Text>
+              )}
 
               {!isHost && (
                 <Text style={st.guestHint}>

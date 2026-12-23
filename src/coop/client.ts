@@ -154,6 +154,7 @@ export class CoopClient {
   private disposed = false;
   private receivedKickError = false;
   private receivedRoomNotFoundError = false;
+  private receivedTerminalServerError: string | null = null;
   private joinOnly = false;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -356,6 +357,7 @@ export class CoopClient {
     if (this.disposed || !this.roomCode) return;
     this.receivedKickError = false;
     this.receivedRoomNotFoundError = false;
+    this.receivedTerminalServerError = null;
     this.teardownSocket(1000, 'reconnecting');
     this.setStatus(isReconnect ? 'reconnecting' : 'connecting');
 
@@ -365,6 +367,7 @@ export class CoopClient {
       name: this.playerName,
       fighter: this.fighter,
       sessionToken: this.sessionToken ?? undefined,
+      mode: this.roomMode,
       joinOnly: this.joinOnly,
     });
 
@@ -435,14 +438,28 @@ export class CoopClient {
         this.setStatus('error', friendlyReason);
         return;
       }
+      if (ev?.code === 4000 || ev?.reason === 'replaced_by_reconnect') {
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+        this.setStatus('disconnected');
+        return;
+      }
       if (typeof ev?.code === 'number' && ev.code >= 4000 && ev.code < 4100) {
-        const friendlyReason = ev.reason === 'ROOM_FULL'
-          ? 'This co-op room is already full.'
-          : ev.reason === 'CLIMB_IN_PROGRESS'
-            ? 'This climb is already in progress.'
-            : ev.code === 4006 || ev.reason === 'UNAUTHORIZED_RECONNECT'
-              ? 'Could not verify your co-op session token. Please rejoin from your original session.'
-              : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+        const friendlyReason = this.receivedTerminalServerError
+          ? this.receivedTerminalServerError
+          : ev.reason === 'ROOM_FULL'
+            ? 'This co-op room is already full.'
+            : ev.reason === 'CLIMB_IN_PROGRESS'
+              ? 'This climb is already in progress. Rejoin from your original climber session.'
+              : ev.code === 4007 || ev.reason === 'WRONG_MODE'
+                ? 'That room belongs to a different game mode. Open that mode or create a new room.'
+                : ev.code === 4006 || ev.reason === 'UNAUTHORIZED_RECONNECT'
+                  ? 'Could not verify your co-op session token. Please rejoin from your original session.'
+                  : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
         this.setStatus('error', friendlyReason);
         return;
       }
@@ -464,6 +481,7 @@ export class CoopClient {
       if (local) { this.fighter = local.fighter; this.playerName = local.name; }
       this.applySnapshot(msg.snapshot);
     } else if (msg.type === 'ERROR') {
+      const friendlyMsg = toFriendlyError(msg.message);
       if (msg.code === 'KICKED_BY_HOST') {
         this.receivedKickError = true;
         this.intentionalClose = true;
@@ -474,8 +492,10 @@ export class CoopClient {
         this.intentionalClose = true;
         this.pendingReconnectOnResume = false;
         this.clearReconnectTimer();
+      } else if (!this.snapshot && (msg.code === 'ROOM_FULL' || msg.code === 'INVALID_PHASE' || msg.code === 'INVALID_MESSAGE')) {
+        this.receivedTerminalServerError = friendlyMsg;
       }
-      this.emitError(msg.code, toFriendlyError(msg.message));
+      this.emitError(msg.code, friendlyMsg);
     } else if (this.snapshot) {
       this.patchSnapshotFromEvent(msg);
     }

@@ -1,7 +1,7 @@
 /**
  * Co-Op Server URL Resolution (HTTP + WebSocket endpoints across Web, Expo, E2E, and Hermes).
  */
-import { normalizeRoomCode, type CoopFighterName } from './protocol';
+import { normalizeRoomCode, type CoopFighterName, type CoopRoomMode } from './protocol';
 
 export const DEFAULT_PROD_COOP_SERVER = 'https://api.trioevo.com';
 
@@ -19,6 +19,7 @@ export interface CoopWsUrlParams {
   name: string;
   fighter?: CoopFighterName;
   sessionToken?: string;
+  mode?: CoopRoomMode;
   joinOnly?: boolean;
 }
 
@@ -133,6 +134,7 @@ export function buildCoopWsUrl(config: CoopServerConfig, params: CoopWsUrlParams
   const query = new URLSearchParams({ playerId: params.playerId, name: params.name });
   if (params.fighter) query.set('fighter', params.fighter);
   if (params.sessionToken) query.set('sessionToken', params.sessionToken);
+  if (params.mode) query.set('mode', params.mode);
   if (params.joinOnly) query.set('joinOnly', '1');
   return `${config.wsBaseUrl}/room/${encodeURIComponent(code)}/ws?${query.toString()}`;
 }

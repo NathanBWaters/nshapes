@@ -212,4 +212,82 @@ describe('Summit Peak (mode: lab) 2–8P Co-Op Protocol & Room Loop', () => {
 
     closeAll(p1, p2Rejoined);
   });
+
+  it('rejects cross-mode room joins with a clear mode error and protects fresh rooms from code collision', async () => {
+    const summitRoom = await createRoom({ mode: 'summit' });
+    const advRoom = await createRoom({ mode: 'adventure' });
+    const labRoom = await createRoom({ mode: 'lab' });
+
+    // Fresh unoccupied room cannot be overwritten by a colliding initRoom call within the join window
+    const collision = await labRoom.stub.initRoom(labRoom.code, 'summit');
+    expect(collision.initialized).toBe(false);
+    expect(collision.mode).toBe('lab');
+
+    // Summit Peak client trying to join a Starfall Summit room gets a clear mode error without flipping room mode
+    const wrongSummit = await connectClient(
+      summitRoom.code,
+      'p_guest_lab',
+      'Tabby',
+      { fighter: 'Orange Tabby', mode: 'lab', joinOnly: '1' },
+      strict,
+    );
+    const summitErr = await wrongSummit.waitType('ERROR', m => m.code === 'INVALID_PHASE');
+    expect(summitErr.message).toContain('Starfall Summit');
+    expect((await getSnap(summitRoom.stub))?.mode).toBe('summit');
+    wrongSummit.close();
+
+    // Summit Peak client trying to join an Adventure Mode room gets a clear mode error
+    const wrongAdv = await connectClient(
+      advRoom.code,
+      'p_guest_lab2',
+      'Tabby',
+      { fighter: 'Orange Tabby', mode: 'lab', joinOnly: '1' },
+      strict,
+    );
+    const advErr = await wrongAdv.waitType('ERROR', m => m.code === 'INVALID_PHASE');
+    expect(advErr.message).toContain('Adventure Mode');
+    expect((await getSnap(advRoom.stub))?.mode).toBe('adventure');
+    wrongAdv.close();
+  });
+
+  it('treats fresh Host double-tap START_CLIMB idempotently and supports full Victory/Defeat -> Lobby Rematch', async () => {
+    const { stub, clients, p1, p2 } = await setupLabRoom([
+      ['p1', 'Tabby Host', 'Orange Tabby'],
+      ['p2', 'Tabby Guest', 'Orange Tabby'],
+    ]);
+    await readyAndStartLabClimb(clients, 3141);
+    const firstSeed = (await getSnap(stub))?.seed;
+
+    // Duplicate START_CLIMB from host right after launching returns SNAPSHOT cleanly (ZERO "already started" error!)
+    p1.send({ type: 'START_CLIMB', seed: 9999 });
+    const dupSnap = await p1.waitType('SNAPSHOT', m => m.snapshot.phase === 'fight' && m.snapshot.floor === 1);
+    expect(dupSnap.snapshot.phase).toBe('fight');
+    expect(p1.messages.some(m => m.type === 'ERROR')).toBe(false);
+
+    // Run Floor 1 to Defeat (timeout or both caged)
+    p1.send({ type: 'START_FIGHT', fightId: 'peak-rematch-f1', nodeId: 'lab-f1', foeName: 'Scout Bloop', bossMaxHp: 300, timerSec: 75 });
+    await waitAll(clients, 'FIGHT_STARTED', m => m.fight.fightId === 'peak-rematch-f1');
+    p1.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 8 });
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 8 });
+    await waitAll(clients, 'FIGHT_ENDED', m => m.outcome === 'defeat' && m.nextPhase === 'defeat');
+
+    // Host returns the whole party to Lobby for a clean Rematch!
+    p1.send({ type: 'SET_PHASE', phase: 'lobby', act: 1, floor: 1, currentNodeId: null });
+    await waitAll(clients, 'PHASE_ADVANCED', m => m.fromPhase === 'defeat' && m.toPhase === 'lobby' && m.floor === 1);
+    const rematchLobby = await getSnap(stub);
+    expect(rematchLobby?.phase).toBe('lobby');
+    expect(rematchLobby?.floor).toBe(1);
+    expect(rematchLobby?.fight).toBeNull();
+    expect(rematchLobby?.seed).not.toBe(firstSeed);
+    expect(rematchLobby?.players.every(p => !p.ready && !p.caged && p.hearts === p.maxHearts)).toBe(true);
+
+    // Ready up again and start a fresh Rematch climb cleanly!
+    p1.messages.length = 0;
+    p2.messages.length = 0;
+    await readyAndStartLabClimb(clients, 6282);
+    expect((await getSnap(stub))?.phase).toBe('fight');
+    expect((await getSnap(stub))?.floor).toBe(1);
+
+    closeAll(p1, p2);
+  });
 });

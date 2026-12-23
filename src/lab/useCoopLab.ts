@@ -58,6 +58,7 @@ import type {
 } from '@/spire/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
+import { storage } from '@/utils/storage';
 import { buildLabCoopDamageBreakdown } from './damageStory';
 import { LAB_VOICE_MAP } from './engine';
 import type { LabFightState, LabRunState } from './types';
@@ -80,6 +81,70 @@ const sessionStore = createCoopSessionStorage<StoredCoopSessionBase>({
   persistentKeyPrefix: 'peak_coop_resumable_v1_',
   requirePersistentTimestampOnWeb: true,
 });
+
+const RUN_SNAPSHOT_KEY_PREFIX = 'trioevo_peak_coop_run_v1_';
+const RUN_SNAPSHOT_TTL_MS = 6 * 60 * 60 * 1000;
+
+const getWebSessionStorage = (): Storage | null => {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveLabRunSnapshot = (code: string | null | undefined, run: LabRunState): void => {
+  if (!code) return;
+  const key = `${RUN_SNAPSHOT_KEY_PREFIX}${code}`;
+  const payload = JSON.stringify({ savedAt: Date.now(), run });
+  const ss = getWebSessionStorage();
+  if (ss) {
+    try { ss.setItem(key, payload); } catch { /* ignore */ }
+  }
+  try { storage.set(key, payload); } catch { /* ignore */ }
+};
+
+const loadLabRunSnapshot = (code: string | null | undefined): LabRunState | null => {
+  if (!code) return null;
+  const key = `${RUN_SNAPSHOT_KEY_PREFIX}${code}`;
+  const parse = (raw: string | null | undefined): LabRunState | null => {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { savedAt?: number; run?: LabRunState };
+      if (!parsed?.run || typeof parsed.run.fighter !== 'string' || !Array.isArray(parsed.run.weapons)) {
+        return null;
+      }
+      if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt > RUN_SNAPSHOT_TTL_MS) {
+        return null;
+      }
+      return parsed.run;
+    } catch {
+      return null;
+    }
+  };
+  const ss = getWebSessionStorage();
+  if (ss) {
+    try {
+      const hit = parse(ss.getItem(key));
+      if (hit) return hit;
+    } catch { /* ignore */ }
+  }
+  try {
+    return parse(storage.getString(key));
+  } catch {
+    return null;
+  }
+};
+
+const clearLabRunSnapshot = (code: string | null | undefined): void => {
+  if (!code) return;
+  const key = `${RUN_SNAPSHOT_KEY_PREFIX}${code}`;
+  const ss = getWebSessionStorage();
+  if (ss) {
+    try { ss.removeItem(key); } catch { /* ignore */ }
+  }
+  try { storage.remove(key); } catch { /* ignore */ }
+};
 
 export interface LabCoopPlayerView extends SpireCoopPlayerView {
   phaseReady: boolean;
@@ -134,6 +199,8 @@ export interface UseCoopLabResult {
   snapshot: CoopRoomSnapshot | null;
   isCoop: boolean;
   isHost: boolean;
+  localPlayerId: string;
+  startingClimb: boolean;
   localPlayer: LabCoopPlayerView | null;
   allyPlayers: readonly LabCoopPlayerView[];
   allyPlayer: LabCoopPlayerView | null;
@@ -175,7 +242,10 @@ export interface UseCoopLabResult {
   sendEmote: (emote: CoopEmoteKind | string, text?: string) => boolean;
   setShopReady: (ready: boolean, force?: boolean) => boolean;
   startEndlessShop: (nextFloor: number) => boolean;
+  returnToLobby: () => boolean;
   syncBuildState: (run: LabRunState) => void;
+  saveLocalRun: (run: LabRunState) => void;
+  loadLocalRun: (code?: string | null) => LabRunState | null;
   clearError: () => void;
 }
 
@@ -392,6 +462,7 @@ export const useCoopLab = ({
   const [climbComparison, setClimbComparison] = useState<CoopDamageComparison | null>(null);
   const [allyVolleys, setAllyVolleys] = useState<CoopAllyVolley[]>([]);
   const [recentEmote, setRecentEmote] = useState<LabCoopEmoteNotice | null>(null);
+  const [startingClimb, setStartingClimb] = useState(false);
 
   // Optimistic local damage reconciliation (prevents boss HP rubber-banding on in-flight hits)
   const localReportedDmgRef = useRef(0);
@@ -405,6 +476,10 @@ export const useCoopLab = ({
   const lastNotifiedFightStartIdRef = useRef<string | null>(null);
   const lastNotifiedFightEndKeyRef = useRef<string | null>(null);
   const autoJoinedCodeRef = useRef<string | null>(null);
+  const startingClimbRef = useRef(false);
+  const startingClimbTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clientStatusRef = useRef(clientStatus);
+  clientStatusRef.current = clientStatus;
   const climbLedgerRef = useRef<ClimbFloorLedgerEntry[]>([]);
   const volleySeqRef = useRef(0);
   const emoteSeqRef = useRef(0);
@@ -422,12 +497,28 @@ export const useCoopLab = ({
       clearTimeout(emoteTimerRef.current);
       emoteTimerRef.current = null;
     }
+    if (startingClimbTimerRef.current !== null) {
+      clearTimeout(startingClimbTimerRef.current);
+      startingClimbTimerRef.current = null;
+    }
   }, []);
 
   useEffect(() => () => { clearTransientTimers(); }, [clearTransientTimers]);
 
+  const clearStartingClimbLock = useCallback(() => {
+    startingClimbRef.current = false;
+    setStartingClimb(false);
+    if (startingClimbTimerRef.current !== null) {
+      clearTimeout(startingClimbTimerRef.current);
+      startingClimbTimerRef.current = null;
+    }
+  }, []);
+
   const resetLabTelemetry = useCallback(() => {
     clearTransientTimers();
+    clientStatusRef.current = 'idle';
+    startingClimbRef.current = false;
+    setStartingClimb(false);
     localReportedDmgRef.current = 0;
     ackedLocalDmgRef.current = 0;
     unackedLocalDmgRef.current = 0;
@@ -751,6 +842,26 @@ export const useCoopLab = ({
 
   const handleSnapshot = useCallback(
     (nextSnap: CoopRoomSnapshot) => {
+      // Guard against joining a Starfall Summit / Adventure room or talking to an outdated server without 'lab' mode.
+      if (nextSnap.mode && nextSnap.mode !== 'lab') {
+        const modeLabel = nextSnap.mode === 'adventure' ? 'Adventure Mode' : 'Starfall Summit';
+        sessionStore.clear(nextSnap.code);
+        clearLabRunSnapshot(nextSnap.code);
+        disposeClient();
+        resetCoreState();
+        resetLabTelemetry();
+        setErrorMessage(
+          `Room ${nextSnap.code} is a ${modeLabel} party — open ${modeLabel} to join it, or create a fresh Summit Peak room.`,
+        );
+        return;
+      }
+
+      if (nextSnap.phase !== 'lobby') {
+        clearStartingClimbLock();
+      } else {
+        clearLabRunSnapshot(nextSnap.code);
+      }
+
       setSnapshot(nextSnap);
       setRoomCode(nextSnap.code);
       setErrorMessage(null);
@@ -810,11 +921,15 @@ export const useCoopLab = ({
     },
     [
       bumpTimerSync,
+      clearStartingClimbLock,
       clientRef,
+      disposeClient,
       notifyFightEndedOnce,
       notifyFightStartedOnce,
       notifyPhaseIfChanged,
       recordFinishedFloorComparison,
+      resetCoreState,
+      resetLabTelemetry,
       setErrorMessage,
       setLastFightBreakdowns,
       setRoomCode,
@@ -828,6 +943,7 @@ export const useCoopLab = ({
       const friendly = toFriendlyError(rawMessage, 'You were removed from the party by the host.');
       const code = snapshotRef.current?.code ?? clientRef.current?.getRoomCode() ?? null;
       sessionStore.clear(code);
+      clearLabRunSnapshot(code);
       disposeClient();
       resetCoreState();
       resetLabTelemetry();
@@ -856,6 +972,7 @@ export const useCoopLab = ({
       client.onSnapshot(handleSnapshot);
       client.onMessage(handleServerMessage);
       client.onStatusChange((status, detail) => {
+        clientStatusRef.current = status;
         setClientStatus(status);
         if (status === 'connected') {
           setCreating(false);
@@ -868,20 +985,30 @@ export const useCoopLab = ({
       });
       client.onError(err => {
         setCreating(false);
+        clearStartingClimbLock();
         if (err?.code === 'KICKED_BY_HOST') {
           handleKickedByHost(err.message);
           return;
         }
-        if (err?.code === 'ROOM_NOT_FOUND' && !snapshotRef.current) {
+        if (
+          !snapshotRef.current &&
+          (err?.code === 'ROOM_NOT_FOUND' || err?.code === 'ROOM_FULL' || err?.code === 'INVALID_PHASE')
+        ) {
           const failedCode = clientRef.current?.getRoomCode() ?? null;
-          if (failedCode) sessionStore.clear(failedCode);
+          if (failedCode && err.code === 'ROOM_NOT_FOUND') {
+            sessionStore.clear(failedCode);
+            clearLabRunSnapshot(failedCode);
+          }
           disposeClient();
+          clientStatusRef.current = 'idle';
           setClientStatus('idle');
           setRoomCode(null);
           setErrorMessage(
             toFriendlyError(
               err?.message,
-              'That co-op room was not found. Double-check the code or create a new room.',
+              err.code === 'ROOM_NOT_FOUND'
+                ? 'That co-op room was not found. Double-check the code or create a new room.'
+                : 'Couldn’t join that co-op room. Please try another code or create a new room.',
             ),
           );
           return;
@@ -892,6 +1019,7 @@ export const useCoopLab = ({
       return client;
     },
     [
+      clearStartingClimbLock,
       clientRef,
       coopServer,
       disposeClient,
@@ -917,6 +1045,14 @@ export const useCoopLab = ({
         name: playerNameRef.current,
         fighter: fighterRef.current,
       });
+      if (res.mode && res.mode !== 'lab') {
+        disposeClient();
+        setCreating(false);
+        setClientStatus('error');
+        setRoomCode(null);
+        setErrorMessage('The Co-Op server does not support Summit Peak rooms yet — please refresh or try again shortly.');
+        return;
+      }
       setRoomCode(res.code);
       setCreating(false);
     } catch (err) {
@@ -935,9 +1071,19 @@ export const useCoopLab = ({
         setErrorMessage('Enter a valid 4-character room code (no 0, 1, I, or O).');
         return;
       }
+      // Prevent duplicate concurrent WS opens (e.g. LabMode + SpireCoopLobby auto-join effects firing on the same mount).
+      const activeCode = clientRef.current?.getRoomCode();
+      const activeStatus = clientRef.current?.getStatus?.() ?? clientStatusRef.current;
+      if (
+        activeCode === normalized &&
+        (activeStatus === 'connecting' || activeStatus === 'connected' || activeStatus === 'reconnecting' || clientStatusRef.current === 'connecting')
+      ) {
+        return;
+      }
       setErrorMessage(null);
       const saved = sessionStore.load(normalized);
       const client = ensureClient(saved?.playerId);
+      clientStatusRef.current = 'connecting';
       const useFighter = saved?.fighter ?? fighterRef.current;
       const joinName =
         playerName?.trim() ||
@@ -952,7 +1098,7 @@ export const useCoopLab = ({
         joinOnly: true,
       });
     },
-    [ensureClient, playerName, setErrorMessage, socialProfile?.displayName, socialProfile?.hasCustomName],
+    [clientRef, ensureClient, playerName, setErrorMessage, socialProfile?.displayName, socialProfile?.hasCustomName],
   );
 
   useEffect(() => {
@@ -987,6 +1133,7 @@ export const useCoopLab = ({
       }
     } else {
       sessionStore.clear(code);
+      clearLabRunSnapshot(code);
       try {
         clientRef.current?.leaveLobby?.();
       } catch {
@@ -1036,13 +1183,22 @@ export const useCoopLab = ({
   const startClimb = useCallback(
     (seed?: number) => {
       const c = clientRef.current;
-      if (!c) return;
+      if (!c || startingClimbRef.current) return;
+      if (snapshotRef.current && snapshotRef.current.phase !== 'lobby') return;
+      startingClimbRef.current = true;
+      setStartingClimb(true);
+      if (startingClimbTimerRef.current !== null) clearTimeout(startingClimbTimerRef.current);
+      startingClimbTimerRef.current = setTimeout(() => {
+        startingClimbRef.current = false;
+        setStartingClimb(false);
+        startingClimbTimerRef.current = null;
+      }, 4500);
       if (!c.getLocalPlayer()?.ready) {
         c.updateLobby({ ready: true });
       }
       c.startClimb({ seed: typeof seed === 'number' && seed > 0 ? seed : randomSeed() });
     },
-    [clientRef],
+    [clientRef, snapshotRef],
   );
 
   const startFloorFight = useCallback(
@@ -1277,6 +1433,33 @@ export const useCoopLab = ({
     [clientRef],
   );
 
+  const returnToLobby = useCallback((): boolean => {
+    const client = clientRef.current;
+    if (!client) return false;
+    const code = roomCode ?? snapshotRef.current?.code ?? null;
+    clearLabRunSnapshot(code);
+    lastStartedFightKeyRef.current = null;
+    lastNotifiedFightStartIdRef.current = null;
+    lastNotifiedFightEndKeyRef.current = null;
+    return client.setPhase('lobby', { act: 1, floor: 1, currentNodeId: null }) === true;
+  }, [clientRef, roomCode, snapshotRef]);
+
+  const saveLocalRun = useCallback(
+    (run: LabRunState) => {
+      const code = roomCode ?? snapshotRef.current?.code ?? null;
+      saveLabRunSnapshot(code, run);
+    },
+    [roomCode, snapshotRef],
+  );
+
+  const loadLocalRun = useCallback(
+    (codeOverride?: string | null): LabRunState | null => {
+      const code = codeOverride ?? roomCode ?? snapshotRef.current?.code ?? null;
+      return loadLabRunSnapshot(code);
+    },
+    [roomCode, snapshotRef],
+  );
+
   const syncBuildState = useCallback(
     (run: LabRunState) => {
       const client = clientRef.current;
@@ -1373,6 +1556,8 @@ export const useCoopLab = ({
     snapshot,
     isCoop,
     isHost,
+    localPlayerId: localPid,
+    startingClimb,
     localPlayer,
     allyPlayers,
     allyPlayer,
@@ -1410,7 +1595,10 @@ export const useCoopLab = ({
     sendEmote,
     setShopReady,
     startEndlessShop,
+    returnToLobby,
     syncBuildState,
+    saveLocalRun,
+    loadLocalRun,
     clearError,
   };
 };

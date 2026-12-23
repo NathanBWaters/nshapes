@@ -95,6 +95,7 @@ import {
   forgeLabBoardSlot,
   forgeLabStartingLink,
   formatLabStatValue,
+  generateLabShop,
   getVisibleLabAttributes,
   healLabRun,
   isLabStatOverflow,
@@ -461,6 +462,9 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   const [setupMode, setSetupMode] = useState<'solo' | 'coop'>(() => (initialCoopCode ? 'coop' : 'solo'));
   const [selectedFighter, setSelectedFighter] = useState<CharacterName>(initialFighter ?? 'Orange Tabby');
+  const selectedFighterRef = useRef<CharacterName>(selectedFighter);
+  selectedFighterRef.current = selectedFighter;
+  const launchedFightIdRef = useRef<string | null>(null);
   const [run, setRun] = useState<LabRunState | null>(null);
   const [fight, setFight] = useState<LabFightState | null>(null);
   const [fastMode, setFastMode] = useState(false);
@@ -657,6 +661,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (coopRef.current?.isCoop) {
         coopRef.current.submitFloorBreakdown(coopRef.current.snapshot?.fight?.fightId, res.run, res.fight);
         coopRef.current.syncBuildState(nextAfterWin);
+        coopRef.current.saveLocalRun(nextAfterWin);
       }
       const ignition = buildLabKillCamIgnition(res.fight, res.totalDamage, res.fight.lastChainId, res.isRainbow);
       const nextCam: LabKillCamState = {
@@ -687,7 +692,18 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, []);
 
   const launchCoopFloorLocally = useCallback(
-    (baseRun: LabRunState, targetFloor: number, foeMaxHpOverride?: number, partySizeOverride?: number) => {
+    (
+      baseRun: LabRunState,
+      targetFloor: number,
+      foeMaxHpOverride?: number,
+      partySizeOverride?: number,
+      liveSync?: {
+        liveBossHp?: number;
+        liveTimerMs?: number;
+        localCaged?: boolean;
+        localHearts?: number;
+      }
+    ) => {
       clearChainTimers();
       clearKillCamTimer();
       setBulletTime(false);
@@ -696,12 +712,38 @@ export const LabMode: React.FC<LabModeProps> = ({
       setKillCam(null);
       setDrawerTab(null);
       setShopGiftSent(false);
-      const alignedRun: LabRunState = { ...baseRun, floor: targetFloor, phase: 'fight' };
-      const { run: nextRun, fight: nextFight } = startLabFloor(alignedRun, {
+      const syncedHearts =
+        typeof liveSync?.localHearts === 'number'
+          ? Math.max(0, Math.min(baseRun.maxHearts, liveSync.localHearts))
+          : baseRun.hearts;
+      const alignedRun: LabRunState = {
+        ...baseRun,
+        floor: targetFloor,
+        phase: 'fight',
+        hearts: liveSync?.localCaged ? 0 : Math.max(1, syncedHearts),
+      };
+      const { run: nextRun, fight: rawFight } = startLabFloor(alignedRun, {
         foeMaxHpOverride,
         coopPartySize: partySizeOverride,
       });
-      setRun(nextRun);
+      let nextFight: LabFightState = {
+        ...rawFight,
+        ...(typeof liveSync?.liveTimerMs === 'number' && Number.isFinite(liveSync.liveTimerMs)
+          ? { timeLeftMs: Math.max(0, Math.round(liveSync.liveTimerMs)) }
+          : {}),
+        ...(liveSync?.localCaged ? { caged: true } : {}),
+      };
+      let syncedRun = nextRun;
+      if (
+        typeof liveSync?.liveBossHp === 'number' &&
+        Number.isFinite(liveSync.liveBossHp) &&
+        liveSync.liveBossHp < nextFight.foeHp
+      ) {
+        const applied = applyCoopLabBossHp(syncedRun, nextFight, liveSync.liveBossHp, nextFight.foeMaxHp);
+        syncedRun = applied.run;
+        nextFight = applied.fight;
+      }
+      setRun(syncedRun);
       setFight(nextFight);
       setDisplayHp(nextFight.foeHp);
       setChainIdx(-1);
@@ -714,7 +756,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDopamineBursts([]);
       setImpactStamps([]);
       setTraitShiftNotice(null);
-      return { nextRun, nextFight };
+      return { nextRun: syncedRun, nextFight };
     },
     [clearChainTimers, clearKillCamTimer]
   );
@@ -724,33 +766,115 @@ export const LabMode: React.FC<LabModeProps> = ({
     initialCoopCode,
     coopServer: initialCoopServer,
     onServerPhaseChange: snap => {
+      const localPid = coopRef.current?.localPlayerId ?? '';
+      const localPlayer = snap.players.find(p => p.playerId === localPid);
+      const authFighter = localPlayer?.fighter ?? selectedFighterRef.current;
+
+      if (snap.phase === 'lobby') {
+        launchedFightIdRef.current = null;
+        if (runRef.current) {
+          clearChainTimers();
+          clearKillCamTimer();
+          setBulletTime(false);
+          setDefeatFreeze(null);
+          killCamRef.current = null;
+          setKillCam(null);
+          setDrawerTab(null);
+          setRun(null);
+          setFight(null);
+          setSetupMode('coop');
+        }
+        return;
+      }
+
       if (snap.phase === 'fight') {
-        const existingRun = runRef.current;
         const targetFloor = Math.max(1, snap.floor || 1);
         const partySz = Math.max(1, snap.players.length);
         const enemy = enemyForLabFloor(targetFloor);
-        const baseRun = existingRun ?? createLabRunForFighter(selectedFighter, snap.seed || 4242);
-        if (!fightRef.current || fightRef.current.floor !== targetFloor || existingRun?.phase !== 'fight') {
-          const scaledHp = snap.fight?.bossMaxHp ?? enemy.hp * partySz;
-          launchCoopFloorLocally(baseRun, targetFloor, scaledHp, partySz);
-          if (snap.players.some(p => p.role === 'host' && p.fighter === selectedFighter) && !snap.fight) {
-            coopRef.current?.startFloorFight({
-              floor: targetFloor,
-              foeName: enemy.name,
-              foeMaxHp: scaledHp,
-              timerSec: enemy.timerSec,
-            });
-          }
+        // Only the effective party host kicks off START_FIGHT when the DO enters 'fight' without an active fight.
+        // Local floor launch happens exactly once inside onFightStarted when the server broadcasts FIGHT_STARTED.
+        if (!snap.fight && coopRef.current?.isHost) {
+          coopRef.current.startFloorFight({
+            floor: targetFloor,
+            foeName: enemy.name,
+            foeMaxHp: enemy.hp * partySz,
+            timerSec: enemy.timerSec,
+          });
         }
-      } else if (snap.phase === 'shop' && runRef.current?.phase === 'victory') {
-        setRun(prev => (prev ? continueLabEndless(prev) : prev));
+        return;
+      }
+
+      if (snap.phase === 'shop') {
+        const curRun = runRef.current;
+        if (curRun?.phase === 'victory') {
+          const endlessRun = continueLabEndless(curRun);
+          setRun(endlessRun);
+          setFight(null);
+          coopRef.current?.saveLocalRun(endlessRun);
+        } else if (!curRun) {
+          // Rejoined mid-shop (e.g. after browser refresh): restore saved run or build a clean floor-aligned Shop!
+          const restored = coopRef.current?.loadLocalRun(snap.code);
+          const targetFloor = Math.max(1, snap.floor || 2);
+          if (restored && restored.phase === 'shop' && restored.shop && restored.floor === targetFloor) {
+            setRun(restored);
+          } else {
+            const base = restored ?? createLabRunForFighter(authFighter, snap.seed || 4242);
+            const alignedShop = generateLabShop(
+              { ...base, floor: targetFloor, phase: 'shop', hearts: Math.max(1, base.hearts) },
+              0,
+              base.lockedShopOffers,
+            ).run;
+            setRun(alignedShop);
+            coopRef.current?.saveLocalRun(alignedShop);
+          }
+          setFight(null);
+        } else if (curRun.phase === 'fight' && !killCamRef.current) {
+          const curFight = fightRef.current;
+          const nextAfterWin = curFight
+            ? advanceAfterLabFloorWin(curRun, { ...curFight, foeHp: 0, status: 'won' })
+            : generateLabShop({ ...curRun, floor: Math.max(curRun.floor, snap.floor || curRun.floor + 1), phase: 'shop' }, 0, curRun.lockedShopOffers).run;
+          setRun(nextAfterWin);
+          setFight(null);
+          coopRef.current?.saveLocalRun(nextAfterWin);
+        }
+        return;
+      }
+
+      if ((snap.phase === 'victory' || snap.phase === 'defeat') && !runRef.current) {
+        const restored = coopRef.current?.loadLocalRun(snap.code) ?? createLabRunForFighter(authFighter, snap.seed || 4242);
+        setRun({ ...restored, floor: Math.max(1, snap.floor || restored.floor), phase: snap.phase });
         setFight(null);
       }
     },
     onFightStarted: (coopFight, snap) => {
+      if (launchedFightIdRef.current === coopFight.fightId) return;
+      launchedFightIdRef.current = coopFight.fightId;
       const targetFloor = Math.max(1, snap.floor || 1);
-      const baseRun = runRef.current ?? createLabRunForFighter(selectedFighter, snap.seed || 4242);
-      launchCoopFloorLocally(baseRun, targetFloor, coopFight.bossMaxHp, Math.max(1, snap.players.length));
+      const localPid = coopRef.current?.localPlayerId ?? '';
+      const localPlayer = snap.players.find(p => p.playerId === localPid);
+      const authFighter = localPlayer?.fighter ?? selectedFighterRef.current;
+      const pendingWinRun = killCamRef.current?.nextRunAfterWin;
+      const restored = pendingWinRun ?? runRef.current ?? coopRef.current?.loadLocalRun(snap.code);
+      const baseRun =
+        restored && restored.fighter === authFighter
+          ? restored
+          : createLabRunForFighter(authFighter, snap.seed || 4242);
+      const isReconnectMidFight =
+        coopFight.bossHp < coopFight.bossMaxHp || Boolean(localPlayer?.caged);
+      const { nextRun } = launchCoopFloorLocally(
+        baseRun,
+        targetFloor,
+        coopFight.bossMaxHp,
+        Math.max(1, snap.players.length),
+        {
+          liveBossHp: coopFight.bossHp,
+          liveTimerMs: coopFight.timerRemainingMs,
+          localCaged: Boolean(localPlayer?.caged),
+          ...(isReconnectMidFight && localPlayer ? { localHearts: localPlayer.hearts } : {}),
+        },
+      );
+      coopRef.current?.reportHearts(nextRun.hearts, nextRun.maxHearts, 0);
+      coopRef.current?.saveLocalRun(nextRun);
     },
     onBossHpSync: (hp, maxHp) => {
       const curRun = runRef.current;
@@ -766,11 +890,14 @@ export const LabMode: React.FC<LabModeProps> = ({
         chainTimersRef.current.push(clearB);
       }
     },
-    onFightEnded: (outcome, nextPhase) => {
+    onFightEnded: (outcome, nextPhase, snap) => {
       const curRun = runRef.current;
       const curFight = fightRef.current;
       if (!curRun || !curFight) return;
       if (outcome === 'victory') {
+        clearChainTimers();
+        settleActionRef.current = null;
+        setChainPlaying(false);
         const revivedHearts = curRun.hearts <= 0 ? 1 : curRun.hearts;
         const wonRun: LabRunState = { ...curRun, hearts: revivedHearts };
         const wonFight: LabFightState = { ...curFight, foeHp: 0, caged: false, status: 'won' };
@@ -788,7 +915,9 @@ export const LabMode: React.FC<LabModeProps> = ({
           });
         }
       } else if (outcome === 'defeat' || nextPhase === 'defeat') {
-        const lostFight: LabFightState = { ...curFight, status: 'lost' };
+        const defeatReason = snap.fight?.defeatReason;
+        const isTimeout = defeatReason === 'timeout' || curFight.timeLeftMs <= 0;
+        const lostFight: LabFightState = { ...curFight, status: 'lost', timeLeftMs: isTimeout ? 0 : curFight.timeLeftMs };
         const lostRun: LabRunState = {
           ...curRun,
           phase: 'defeat',
@@ -798,16 +927,25 @@ export const LabMode: React.FC<LabModeProps> = ({
           lastFloorSourceDamage: { ...lostFight.sourceDamage },
           lastFloorSourceCoins: { ...lostFight.sourceCoins },
           lastFloorSourceTriggers: { ...lostFight.sourceTriggers },
+          floorDamageHistory: [
+            ...(curRun.floorDamageHistory ?? []),
+            {
+              floor: lostFight.floor,
+              foeName: lostFight.enemy.name,
+              totalDamage: lostFight.damageDealt,
+              bySource: { ...lostFight.sourceDamage },
+            },
+          ],
         };
-        const fid = stageLabFight(lostRun, lostFight, {
-          outcome: 'lost',
-          endReason: curFight.timeLeftMs <= 0 ? 'timeout' : 'hearts',
-          isCoop: true,
-          coopPartySize: coopRef.current?.partySize ?? 2,
-        });
-        setLastFightId(fid);
-        setRun(lostRun);
-        setFight(lostFight);
+        coopRef.current?.saveLocalRun(lostRun);
+        triggerLabDefeatFreeze(
+          isTimeout
+            ? { anchor: 'clock', tag: "TIME'S UP!", icon: 'lorc/stopwatch' }
+            : { anchor: 'hearts', tag: 'PARTY CAGED!', icon: 'lorc/broken-heart' },
+          lostRun,
+          lostFight,
+          isTimeout ? 'timeout' : 'hearts',
+        );
       }
     },
     onGiftReceived: (gift, fromName) => {
@@ -844,6 +982,33 @@ export const LabMode: React.FC<LabModeProps> = ({
   });
   const coopRef = useRef(coop);
   coopRef.current = coop;
+
+  // Keep Lobby fighter selection in sync with server-assigned fighter (e.g. Guest auto-assigned distinct fighter or reconnect).
+  useEffect(() => {
+    if (coop.isCoop && coop.snapshot?.phase === 'lobby' && coop.localPlayer?.fighter) {
+      setSelectedFighter(coop.localPlayer.fighter);
+    }
+  }, [coop.isCoop, coop.snapshot?.phase, coop.localPlayer?.fighter]);
+
+  // Persist local Summit Peak build whenever Shop state mutates so browser refreshes mid-shop are 100% lossless!
+  useEffect(() => {
+    if (coop.isCoop && run && run.phase === 'shop') {
+      coop.saveLocalRun(run);
+    }
+  }, [coop, run]);
+
+  // Keep local fight caged/revived status in lockstep with authoritative server player state.
+  useEffect(() => {
+    if (!coop.isCoop || !coop.localPlayer || !fight || fight.status !== 'playing') return;
+    const serverCaged = Boolean(coop.localPlayer.caged);
+    if (Boolean(fight.caged) !== serverCaged) {
+      setFight(prev => (prev && prev.status === 'playing' ? { ...prev, caged: serverCaged } : prev));
+      if (!serverCaged && run && run.hearts <= 0) {
+        const revived = Math.max(1, Math.min(run.maxHearts, coop.localPlayer.hearts || 1));
+        setRun(prev => (prev ? { ...prev, hearts: revived } : prev));
+      }
+    }
+  }, [coop.isCoop, coop.localPlayer, fight, run]);
 
   // Ensure Host kicks off Floor 1 / next floor FIGHT_STARTED cleanly when DO enters 'fight' without an active fight
   useEffect(() => {
@@ -942,6 +1107,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDrawerTab(null);
     const curRun = runRef.current;
     const curFight = fightRef.current;
+    launchedFightIdRef.current = null;
     if (curRun && curFight && curFight.status === 'playing' && curFight.matches > 0) {
       stageLabFight(curRun, curFight, { outcome: 'left', endReason: 'left' });
     }
@@ -1096,38 +1262,47 @@ export const LabMode: React.FC<LabModeProps> = ({
     const res = resolveLabMatch(run, fight, trio);
     if (!res.valid) return;
 
+    // In Co-Op, keep local fight alive at >= 1 HP until the Durable Object confirms lethal KO via FIGHT_ENDED
+    // so both players enter KillCam & Shop in exact lockstep with zero false premature wins.
+    const isCoopMatch = Boolean(coopRef.current?.isCoop);
+    const effectiveFoeDefeated = isCoopMatch ? false : res.foeDefeated;
+    const syncedFight: LabFightState =
+      isCoopMatch && res.foeDefeated
+        ? { ...res.fight, status: 'playing', foeHp: Math.max(1, res.fight.foeHp) }
+        : res.fight;
+
     // Report match damage, clock deltas & heart heals to Co-Op Durable Object!
-    if (coopRef.current?.isCoop) {
+    if (isCoopMatch && coopRef.current) {
       const topStep = [...res.steps].sort((a, b) => b.damageDelta - a.damageDelta)[0];
       if (res.totalDamage > 0) {
         coopRef.current.reportMatchDamage({
           amount: res.totalDamage,
-          combo: res.fight.streak,
+          combo: syncedFight.streak,
           isRainbow: res.isRainbow,
           dominantSourceRef: topStep?.sourceRef,
         });
       }
-      const gainedSec = Math.round((res.fight.timeLeftMs - timeBefore) / 1000);
+      const gainedSec = Math.round((syncedFight.timeLeftMs - timeBefore) / 1000);
       if (gainedSec > 0) coopRef.current.reportTimeDelta(gainedSec);
       if (res.run.hearts !== heartsBefore) {
-        coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, res.fight.streak);
+        coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, syncedFight.streak);
       }
     }
 
     setRun(res.run);
-    setFight(res.fight);
+    setFight(syncedFight);
     anchors.measure();
     chainNonceRef.current += 1;
 
-    if (res.fight.traitShiftBanner) {
-      setTraitShiftNotice(res.fight.traitShiftBanner);
+    if (syncedFight.traitShiftBanner) {
+      setTraitShiftNotice(syncedFight.traitShiftBanner);
       const clearBanner = setTimeout(() => setTraitShiftNotice(null), 3200);
       chainTimersRef.current.push(clearBanner);
     }
 
     const steps = res.steps;
     if (steps.length === 0) {
-      setDisplayHp(res.fight.foeHp);
+      setDisplayHp(syncedFight.foeHp);
       return;
     }
 
@@ -1136,24 +1311,24 @@ export const LabMode: React.FC<LabModeProps> = ({
       settleActionRef.current = null;
       setChainIdx(steps.length - 1);
       setChainPlaying(false);
-      setDisplayHp(res.fight.foeHp);
+      setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
       setRunningCoins(res.totalCoins);
-      if (res.foeDefeated && !killCamRef.current) {
+      if (effectiveFoeDefeated && !killCamRef.current) {
         // Player skipped midway or 1-step KO — fire finishing explosion + real slow-mo KillCam!
         const finalStep = steps[steps.length - 1];
-        emitStepDopamine(finalStep, steps.length - 1, res.fight.board.length, true, res.isRainbow);
+        emitStepDopamine(finalStep, steps.length - 1, syncedFight.board.length, true, res.isRainbow);
         triggerLabKillCam(res);
       }
     };
 
     if (reducedMotion || steps.length === 1) {
       playCascadeStepAudio(steps[0], 0, steps.length, {
-        streak: res.fight.streak,
+        streak: syncedFight.streak,
         isRainbow: res.isRainbow,
         fighter: res.run.fighter,
       });
-      const shakeAmp = emitStepDopamine(steps[0], 0, res.fight.board.length, res.foeDefeated, res.isRainbow);
+      const shakeAmp = emitStepDopamine(steps[0], 0, syncedFight.board.length, effectiveFoeDefeated, res.isRainbow);
       if (shakeAmp > 0) triggerBoardShake(shakeAmp);
       setHitNonce(n => n + 1);
       setLastHitDmg(res.totalDamage);
@@ -1161,10 +1336,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       settleActionRef.current = null;
       setChainIdx(steps.length - 1);
       setChainPlaying(false);
-      setDisplayHp(res.fight.foeHp);
+      setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
       setRunningCoins(res.totalCoins);
-      if (res.foeDefeated) {
+      if (effectiveFoeDefeated) {
         triggerLabKillCam(res);
       }
       return;
@@ -1179,18 +1354,18 @@ export const LabMode: React.FC<LabModeProps> = ({
     steps.forEach((step, idx) => {
       const dmgAtStep = (cumDmg += step.damageDelta);
       const coinsAtStep = (cumCoins += step.coinsDelta);
-      const isFinishingStep = res.foeDefeated && idx === steps.length - 1;
+      const isFinishingStep = effectiveFoeDefeated && idx === steps.length - 1;
       const t = setTimeout(() => {
         setChainIdx(idx);
         setRunningDamage(dmgAtStep);
         setRunningCoins(coinsAtStep);
-        setDisplayHp(Math.max(0, hpBefore - dmgAtStep));
+        setDisplayHp(Math.max(isCoopMatch ? 1 : 0, hpBefore - dmgAtStep));
         playCascadeStepAudio(step, idx, steps.length, {
-          streak: res.fight.streak,
+          streak: syncedFight.streak,
           isRainbow: res.isRainbow,
           fighter: res.run.fighter,
         });
-        const shakeAmp = emitStepDopamine(step, idx, res.fight.board.length, isFinishingStep, res.isRainbow);
+        const shakeAmp = emitStepDopamine(step, idx, syncedFight.board.length, isFinishingStep, res.isRainbow);
         if (step.damageDelta > 0) {
           setHitNonce(n => n + 1);
           setLastHitDmg(step.damageDelta);
@@ -1596,6 +1771,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               initialCoopCode={initialCoopCode}
               coopServer={initialCoopServer}
               canStartClimb={coop.canStartClimb}
+              startingClimb={coop.startingClimb}
               onSelectFighter={f => {
                 setSelectedFighter(f);
                 coop.selectFighter(f);
@@ -1845,17 +2021,40 @@ export const LabMode: React.FC<LabModeProps> = ({
                   <Text style={st.primaryBtnText}>CONTINUE TO ENDLESS (FLOOR 7+)</Text>
                 </TactilePressable>
               )}
+              {coop.isCoop && coop.isHost && (
+                <TactilePressable
+                  testID="lab-coop-rematch"
+                  onPress={() => {
+                    commitLabFight('lab_coop_rematch');
+                    sfx('confirm');
+                    coop.returnToLobby();
+                  }}
+                  style={st.primaryBtn}
+                >
+                  <Text style={st.primaryBtnText}>BACK TO PARTY LOBBY (REMATCH)</Text>
+                </TactilePressable>
+              )}
+              {coop.isCoop && !coop.isHost && (
+                <Text style={st.endSub}>
+                  {won
+                    ? 'Waiting for Host to continue to Endless (Floor 7+) or return to Party Lobby…'
+                    : 'Waiting for Host to start a Rematch in Party Lobby…'}
+                </Text>
+              )}
               <TactilePressable
                 testID="lab-play-again"
                 onPress={() => {
                   commitLabFight('lab_play_again');
                   if (coop.isCoop) coop.leaveRoom();
+                  launchedFightIdRef.current = null;
                   setRun(null);
                   setFight(null);
                 }}
-                style={st.primaryBtn}
+                style={coop.isCoop ? st.secondaryBtn : st.primaryBtn}
               >
-                <Text style={st.primaryBtnText}>PICK ANOTHER HERO</Text>
+                <Text style={coop.isCoop ? st.secondaryBtnText : st.primaryBtnText}>
+                  {coop.isCoop ? 'Leave Party & Pick Another Hero' : 'PICK ANOTHER HERO'}
+                </Text>
               </TactilePressable>
               <TactilePressable
                 testID="lab-end-menu"

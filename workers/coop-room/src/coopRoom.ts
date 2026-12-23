@@ -131,11 +131,12 @@ export class CoopRoom extends DurableObject<Env> {
     const code = normalizeRoomCode(rawCode);
     if (!code) throw new Error(`Invalid room code: ${rawCode}`);
     const mode: CoopRoomMode = isCoopRoomMode(rawMode) ? rawMode : 'summit';
+    const now = Date.now();
     const existing = this.getRoomRow();
-    if (existing && this.getPlayerRows().length > 0) {
+    const existingFresh = existing !== null && existing.seq === 1 && now - existing.created_at <= FRESH_ROOM_JOIN_WINDOW_MS;
+    if (existing && (this.getPlayerRows().length > 0 || existingFresh)) {
       return { initialized: false, code: existing.code, mode: this.getRoomMode(existing) };
     }
-    const now = Date.now();
     this.insertFreshRoom(code, mode, now);
     await this.scheduleIdleCleanup(now);
     return { initialized: true, code, mode };
@@ -185,11 +186,21 @@ export class CoopRoom extends DurableObject<Env> {
     const rawQueryMode = url.searchParams.get('mode');
     const queryMode = isCoopRoomMode(rawQueryMode) ? rawQueryMode : undefined;
     let roomRow = this.ensureRoomRow(code, now, queryMode ?? 'summit');
-    if (queryMode && roomRow.phase === 'lobby' && this.getPlayerRows().length === 0 && roomRow.mode !== queryMode) {
+    if (!joinOnly && queryMode && roomRow.phase === 'lobby' && this.getPlayerRows().length === 0 && roomRow.mode !== queryMode) {
       this.sql.exec(`UPDATE room_state SET mode = ?, updated_at = ? WHERE id = 1`, queryMode, now);
       roomRow = this.getRoomRow()!;
     }
     const roomMode = this.getRoomMode(roomRow);
+
+    if (joinOnly && queryMode && roomMode !== queryMode) {
+      const [client, server] = Object.values(new WebSocketPair());
+      const actualLabel = roomMode === 'adventure' ? 'Adventure Mode' : roomMode === 'lab' ? 'Summit Peak' : 'Starfall Summit';
+      return this.rejectSocket(
+        client, server, 'INVALID_PHASE',
+        `Room ${code} is a ${actualLabel} party — open ${actualLabel} to join it.`,
+        4007, 'WRONG_MODE',
+      );
+    }
 
     const requestedPlayerId = (url.searchParams.get('playerId')?.trim() || `p_${generateId('tok').slice(0, 8)}`).slice(0, 64);
     const name = (url.searchParams.get('name')?.trim() || 'Climber').slice(0, 32);
@@ -597,7 +608,15 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onStartClimb(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'START_CLIMB'>, now: number): void {
-    if (room.phase !== 'lobby') return this.sendError(ws, 'INVALID_PHASE', 'This climb has already started.');
+    if (room.phase !== 'lobby') {
+      const isFreshLeaderDoubleTap =
+        (room.phase === 'fight' || room.phase === 'map') &&
+        room.floor === 1 &&
+        now - room.updated_at <= 10_000 &&
+        this.isEffectiveLeader(sender, this.getPlayerRows());
+      if (isFreshLeaderDoubleTap) return this.sendSnapshotTo(ws, sender);
+      return this.sendError(ws, 'INVALID_PHASE', 'This climb has already started.');
+    }
     if (sender.role !== 'host') return this.sendError(ws, 'NOT_HOST', 'Only the host can start the climb.');
     const players = this.getPlayerRows();
     // Auto-ready the host when tapping Start so they are never silently blocked by forgetting to tap Ready.
@@ -1276,13 +1295,16 @@ export class CoopRoom extends DurableObject<Env> {
       msg.phase === 'victory' || msg.phase === 'defeat' ||
       (msg.phase === 'fight' && fromPhase === 'fight' && existingFight?.outcome === 'active' && (nextNodeId === null || existingFight.nodeId === nextNodeId));
 
+    const nextAct = msg.phase === 'lobby' ? 1 : typeof msg.act === 'number' ? msg.act : room.act;
+    const nextFloor = msg.phase === 'lobby' ? 1 : typeof msg.floor === 'number' ? msg.floor : room.floor;
+    const resolvedNodeId = msg.phase === 'lobby' ? null : nextNodeId;
     this.sql.exec(
       `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, stop_gifts_json = '{}', updated_at = ? WHERE id = 1`,
-      msg.phase, typeof msg.act === 'number' ? msg.act : room.act, typeof msg.floor === 'number' ? msg.floor : room.floor,
-      nextNodeId, preserveFight ? room.fight_json : null, now,
+      msg.phase, nextAct, nextFloor,
+      resolvedNodeId, preserveFight ? room.fight_json : null, now,
     );
     if (msg.phase === 'lobby') {
-      this.sql.exec(`UPDATE room_state SET node_challenges_json = '{}' WHERE id = 1`);
+      this.sql.exec(`UPDATE room_state SET seed = ?, node_challenges_json = '{}' WHERE id = 1`, generateSeed());
       this.sql.exec(`UPDATE players SET ready = 0, phase_ready = 0, spectating_fight = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, hearts = max_hearts, combo = 0, build_json = NULL`);
     } else if (msg.phase !== 'fight' && msg.phase !== 'defeat') {
       this.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0, voted_node_id = NULL, caged = 0, rescue_progress = 0, hearts = CASE WHEN hearts <= 0 THEN 1 ELSE hearts END`);
