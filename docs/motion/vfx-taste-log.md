@@ -28,3 +28,14 @@ steadily toward Nathan's exact aesthetic.
 - **v0.1.293 (Initial Setup):** Launched the looping Visual FX Grading Deck
   (`/fx-feedback`) covering all 60 Armory `weapon_fx` and 43 `board_fx`
   visualizations wired directly into SocialHub SQLite + the scheduled sweep.
+- **v0.1.462 (Feedback Sweep — 9 VFX entries: 4 `needs_work`, 1 `ok`, 4 `love`):**
+  - *Loves:* High-contrast celebratory sacred/nature halos & coin/clover bursts
+    (*Fortune Token*, *Second Chance*, *Life Vessel*) and punchy radial chain-link
+    discharges (*Links Snapped Discharge*).
+  - *Dislikes / Fixes:* Never leave static/frozen arches or lines on the board
+    (*Fortune's Favor* `gold-fountain` converted to animated flowing fountain streams
+    + riding coin droplets); explosive weapons (*Blast Powder*) must clearly show the
+    **bomb**, **detonation shockwave**, and **wide screen-bouncing torn card shards**;
+    board mechanics (*Fire Ignition & Burn*, *Link Chain Burst*) must never collapse
+    into 180 ms zero-damage stubs or clamp intensity at `1.4` so `10` vs `10,000`
+    damage feels dramatically different and chain snaps linger across the board.

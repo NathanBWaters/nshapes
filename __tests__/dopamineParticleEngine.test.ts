@@ -215,7 +215,7 @@ describe('DopamineParticleEngine', () => {
       const shards = engineA.getCardShardParticles();
       expect(shards.length >= 2 && shards.length <= 6 && shards.every(p => p.shape === 'card-shard' && p.kind === 'card-shard')).toBe(true);
       if (style === 'inferno-char') expect(shards.every(p => p.gravity < 0 && p.variant === 3)).toBe(true);
-      for (let f = 0; f < 5; f++) { engineA.step(40); engineB.step(40); expect(() => engineA.render(mock.ctx, 420, 740)).not.toThrow(); }
+      for (let f = 0; f < 5; f++) { engineA.step(40); engineB.step(40); expect(() => engineA.render(mock.ctx, 420, 740)).not.toThrow(); engineB.setViewport(420, 740); }
       expect(engineA.getParticles()).toEqual(engineB.getParticles());
       expect(mock.calls.save).toBe(mock.calls.restore);
       expect(mock.strokeStyles).toContain('#161412');

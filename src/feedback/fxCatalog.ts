@@ -85,10 +85,14 @@ export function describeWeaponForSong(weaponId: string, songId: SongId): string 
 const DESTRUCTION_EVENT: Partial<Record<WeaponVfxProfile['destruction'], RunEventType>> = {
   'pinata-confetti': 'pinata_break', 'prism-vaporise': 'laser', 'pinball-ricochet': 'ricochet',
   'inferno-char': 'fire', 'chain-yank': 'link_burst', 'echo-ripple': 'echo', 'coin-mint': 'coins',
-  'chrono-rewind': 'time_gain', 'sonic-bass': 'empowered', 'shatter-blast': 'blast', 'frost-shatter': 'blast',
+  'chrono-rewind': 'time_gain', 'sonic-bass': 'empowered', 'shatter-blast': 'blast', 'frost-shatter': 'freeze',
 };
 const SIGNATURE_EVENT: Partial<Record<WeaponVfxProfile['signature'], RunEventType>> = {
   'prism-beam': 'laser', 'ricochet-bolt': 'ricochet', 'inferno-wave': 'fire', 'chain-harpoon': 'link_burst',
+};
+const WEAPON_EVENT_OVERRIDE: Readonly<Record<string, RunEventType>> = {
+  pinata: 'pinata_break',
+  'crystal-orb': 'freeze',
 };
 const SIGNATURE_SLOTS: Partial<Record<WeaponVfxProfile['signature'], readonly number[]>> = {
   'prism-beam': [3, 4, 5], 'blast-crater': [1, 3, 4, 7], 'ricochet-bolt': [0, 5, 10], 'sky-lightning': [0, 5, 10],
@@ -97,7 +101,7 @@ const SIGNATURE_SLOTS: Partial<Record<WeaponVfxProfile['signature'], readonly nu
 };
 
 const defaultEventTypeForWeapon = (id: string, p: WeaponVfxProfile): RunEventType =>
-  id === 'pinata' ? 'pinata_break' : (DESTRUCTION_EVENT[p.destruction] ?? SIGNATURE_EVENT[p.signature] ?? 'hit');
+  WEAPON_EVENT_OVERRIDE[id] ?? DESTRUCTION_EVENT[p.destruction] ?? SIGNATURE_EVENT[p.signature] ?? 'hit';
 
 const defaultSlotsForProfile = (p: WeaponVfxProfile, idx: number): readonly number[] =>
   SIGNATURE_SLOTS[p.signature] ?? [idx % 3, (idx % 3) + 3, (idx % 3) + 6];

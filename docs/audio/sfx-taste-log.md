@@ -30,3 +30,13 @@ evolution fanfares, and event cues blend cleanly with every battle soundtrack.
   (43) grading inside `/fx-feedback` with live Battle Music playback, 6-song
   switching, full per-weapon sound breakdowns (`Full Proc`, `Sting`, `1-Bar Riff`,
   `+ Riff in Band`, `Evo A/B/C`), and automatic song-context tracking in SocialHub SQLite.
+- **v0.1.462 (Feedback Sweep — 9 SFX entries: 3 `needs_work`, 2 `ok`, 4 `love`):**
+  - *Loves:* Expressive, non-percussive melodic weapon voices (*Seeker Lens*
+    plucked questions, *Mending Charm* rolling harp, *Flint Spark* banjo + subtle
+    crackle, *Chaos Ricochet Bolts* leaping steel drum).
+  - *Dislikes / Fixes:* Never pair delicate shimmer/utility weapons (*Crystal Orb*
+    Glass Harmonica on *Velvet Guillotine*) with punchy percussion cues like `blast`
+    (remapped `frost-shatter` & `crystal-orb` to pure shimmering `freeze`);
+    explosive weapons (*Blast Powder* on *Velvet Guillotine* & *Cloudline Drift*)
+    need real floor-shaking sub-bass (`subDrop` + octave-2 `sub` + `thud` domino
+    chain + lowpass rumble) rather than woodblock taps or mid-octave brass.

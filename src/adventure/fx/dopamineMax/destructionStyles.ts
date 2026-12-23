@@ -141,8 +141,8 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
     pieceSpreadX: 88, pieceSpreadY: 56, pieceRotateDeg: 28, anticipationScaleX: 1.04, anticipationScaleY: 0.96, peakScaleX: 1.02, peakScaleY: 1.02, endScaleX: 0.84, endScaleY: 0.84, overlayStartScale: 0.88, overlayEndScale: 1.32,
   }),
   'shatter-blast': dSpec('shatter-blast', 'Radial Cardstock Shatter', 'quad-shatter', 0, ['#FFE033', '#EF4444'], ['radial', 'blast-fracture'], SHATTER_MS, 0.14, [0.14, 0.14, 0.54, 0.7, 0.46], {
-    pieceSpreadX: 94, pieceSpreadY: 78, pieceRotateDeg: 48, anticipationScaleX: 1.1, anticipationScaleY: 1.1, peakScaleX: 1.02, peakScaleY: 1.02, endScaleX: 0.68, endScaleY: 0.68, overlayStartScale: 0.78, overlayEndScale: 1.38, overlayRotateDeg: 18,
-    quadDx: [-92, 98, -84, 94], quadDy: [-78, -68, 82, 74], quadRot: [-48, 44, 38, -52],
+    pieceSpreadX: 148, pieceSpreadY: 126, pieceRotateDeg: 78, anticipationScaleX: 1.12, anticipationScaleY: 1.12, peakScaleX: 1.04, peakScaleY: 1.04, endScaleX: 0.62, endScaleY: 0.62, overlayStartScale: 0.78, overlayEndScale: 1.46, overlayRotateDeg: 22,
+    quadDx: [-148, 156, -138, 150], quadDy: [-128, -112, 134, 122], quadRot: [-78, 72, 64, -84],
   }),
   'prism-vaporise': dSpec('prism-vaporise', 'Chromatic RGB Scanline Vaporise', 'scanline-bands', 0, ['#22D3EE', '#F472B6'], ['none', 'laser-seam'], VAPORISE_MS, 0.1, [0.1, 0.1, 0.52, 0.7, 0.56], {
     pieceSpreadX: 110, pieceSpreadY: 22, anticipationScaleX: 1.08, anticipationScaleY: 0.88, peakScaleX: 1.28, peakScaleY: 0.44, endScaleX: 1.38, endScaleY: 0.12, chromaShiftPx: 28, overlayStartScale: 0.85, overlayEndScale: 1.48, bandDx: [-110, 82, 118],

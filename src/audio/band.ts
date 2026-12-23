@@ -1145,22 +1145,22 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
         const s = c.popSlots?.[idx];
         return s !== undefined ? ((s % 3) - 1) * 0.42 : (idx % 2 ? 0.35 : -0.35);
       };
-      // Card 0 ignition punch + crisp middle domino pops + finale boom (strictly <= 14 voices even on 8-12 card blasts)
-      D(c, 'timpani', 0, 0.78, panFor(0), 'sfxRoom');
-      noiseC(c, { dt: 0, dur: 0.08, vol: 0.44, filter: 1650, sweepTo: 320, pan: panFor(0), space: 'dry' });
+      // Card 0 sub-bass ignition punch + deep domino sub/rumble chain + finale sub-drop boom (<= 14 voices even unbaked)
+      D(c, 'timpani', 0, 0.9, panFor(0), 'sfxRoom');
+      N(c, 'sub', 0, 2, 0, 0.34, 0.95, undefined, 'dry');
       for (let k = 1; k < steps.length - 1; k++) {
         const idx = steps[k];
         const sec = safeDelaySec(pops, idx);
         const dt = dtS(c, sec);
         const pan = panFor(idx);
         const frac = k / (steps.length - 1);
-        D(c, 'woodblock', dt, 0.46 + frac * 0.16, pan, 'dry');
+        N(c, 'sub', 0, 2, dt, 0.16, 0.72 + frac * 0.18, pan, 'dry');
         noiseC(c, {
           dt: sec,
-          dur: 0.055,
-          vol: 0.3 + frac * 0.1,
-          filter: 1300 + Math.round(frac * 900),
-          sweepTo: 380,
+          dur: 0.095,
+          vol: 0.44 + frac * 0.14,
+          filter: 560 + Math.round(frac * 320),
+          sweepTo: 95,
           pan,
           space: 'dry',
         });
@@ -1169,14 +1169,19 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
       const lastSec = safeDelaySec(pops, lastIdx);
       const lastDt = dtS(c, lastSec);
       const lastPan = panFor(lastIdx);
-      D(c, 'impactCrack', lastDt, 0.8, lastPan, 'dry');
-      noiseC(c, { dt: lastSec, dur: 0.22, vol: 0.54, filter: 2100, sweepTo: 150, pan: lastPan, space: 'sfxRoom' });
-      rung(c, Math.min(5, lastIdx), 5, lastDt, 0.18, 0.48, lastPan);
-      N(c, 'brassStab', 0, 2, lastDt + dtS(c, 0.01), 0.22, 0.86, undefined, 'sfxRoom');
+      D(c, 'impactCrack', lastDt, 0.82, lastPan, 'dry');
+      subDrop(c.t + lastDt, 0.96, SFX, c.tier);
+      noiseC(c, { dt: lastSec, dur: 0.28, vol: 0.64, filter: 1050, sweepTo: 85, pan: lastPan, space: 'sfxRoom' });
+      N(c, 'brassStab', 0, 2, lastDt + dtS(c, 0.01), 0.24, 0.88, undefined, 'sfxRoom');
       duckBoth(c, 0.35, 0.42, 0.37, 0.32);
       return;
     }
-    impact(c, 1, 0.95, 55); N(c, 'brassStab', 0, 2, dtS(c, 0.014), 0.22, 0.92, undefined, 'sfxRoom'); noiseC(c, { dt: 0.014, dur: 0.28, vol: 0.65, filter: 1600, sweepTo: 140, space: 'sfxRoom' }); duckBoth(c, 0.35, 0.4, 0.37, 0.32);
+    impact(c, 1, 0.95, 55);
+    subDrop(c.t, 0.88, SFX, c.tier);
+    N(c, 'sub', 0, 2, 0, 0.36, 0.92, undefined, 'dry');
+    N(c, 'brassStab', 0, 2, dtS(c, 0.014), 0.24, 0.92, undefined, 'sfxRoom');
+    noiseC(c, { dt: 0.014, dur: 0.34, vol: 0.72, filter: 840, sweepTo: 85, space: 'sfxRoom' });
+    duckBoth(c, 0.35, 0.4, 0.37, 0.32);
   },
   laser: c => { noteC(c, 'saw', fq(c, c.root + 7, 5), 0, 0.22, { vol: 0.85, space: 'sfxRoom', slideTo: fq(c, c.root, 3) }); noiseC(c, { dur: 0.1, vol: 0.2, short: true, filter: 7000, space: 'dry' }); },
   ricochet: c => [7, 4, 9].forEach((d, i) => N(c, 'steel', d, 5, i * c.g, 0.22, 0.78, [-0.7, 0.7, -0.3][i])),

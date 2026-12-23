@@ -1035,8 +1035,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   private loadHistoryMap(feedbackIds: readonly string[]): Map<string, FeedbackLedgerEntry[]> {
     const map = new Map<string, FeedbackLedgerEntry[]>();
-    for (let i = 0; i < feedbackIds.length; i += 200) {
-      const slice = feedbackIds.slice(i, i + 200);
+    // Cloudflare Durable Object SQLite caps bound variables per query at 100 (`SQLITE_MAX_VARIABLE_NUMBER`).
+    for (let i = 0; i < feedbackIds.length; i += 90) {
+      const slice = feedbackIds.slice(i, i + 90);
       for (const row of sqlAll<ItemFeedbackHistoryRow>(
         this.sql, `SELECT * FROM item_feedback_history WHERE feedback_id IN (${slice.map(() => '?').join(', ')}) ORDER BY round_num ASC`, ...slice,
       )) {

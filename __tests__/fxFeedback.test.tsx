@@ -399,4 +399,16 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect([fxClock.bulletTime, fxClock.slow]).toEqual([1, 1]);
     }, true);
   });
+
+  it('routes crystal-orb away from punchy blast percussion and scales board_fx:fire & link_burst VFX cleanly', () => {
+    const crystalSfx = getSfxFeedbackCatalog().find(i => i.targetType === 'weapon_sfx' && i.targetId === 'crystal-orb')!;
+    expect(crystalSfx.fxSpec.eventType).toBe('freeze');
+    expect(crystalSfx.fxSpec.audio.eventCue).toBe('freeze');
+
+    const fireEvent = getFxFeedbackCatalog().find(i => i.targetType === 'board_fx' && i.targetId === 'fire')!;
+    const lowFire = buildShowcaseEvents(fireEvent, false, 30);
+    const highFire = buildShowcaseEvents(fireEvent, false, 10000);
+    expect([lowFire.length, lowFire[1].type, lowFire[1].text, lowFire[1].amount]).toEqual([2, 'hit', 'Burn', 12]);
+    expect([highFire.length, highFire[1].type, highFire[1].text, highFire[1].amount]).toEqual([2, 'hit', 'Burn', 10000]);
+  });
 });

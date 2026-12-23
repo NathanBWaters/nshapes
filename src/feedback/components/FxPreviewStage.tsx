@@ -180,15 +180,26 @@ export function buildShowcaseEvents(
       amount: isDamageEvent(fxSpec.eventType) ? previewDamage : (fxSpec.amount ?? 24),
       text: fxSpec.eventText ?? item.name, slots: fxSpec.slots, source: `weapon:${fxSpec.weaponId}`, destroyCards: true,
     });
-    if (!chainWithSet) return [weaponBeat];
+    const burnFollow = fxSpec.eventType === 'fire'
+      ? [makePreviewEvent('hit', { amount: previewDamage, text: 'Burn', slots: fxSpec.slots, source: `weapon:${fxSpec.weaponId}`, destroyCards: false })]
+      : [];
+    if (!chainWithSet) return [weaponBeat, ...burnFollow];
     const used = new Set(fxSpec.slots);
     const leadSlots = Array.from({ length: 12 }, (_, i) => i).filter(i => !used.has(i)).slice(0, 3);
     return [
       makePreviewEvent('hit', { amount: scaled ? Math.max(14, Math.round(previewDamage * 0.25)) : 14, slots: leadSlots.length === 3 ? leadSlots : [0, 4, 8], destroyCards: true }),
       weaponBeat,
+      ...burnFollow,
     ];
   }
   const source = fxSpec.weaponId ? `weapon:${fxSpec.weaponId}` : fxSpec.passiveId ? `passive:${fxSpec.passiveId}` : undefined;
+  if (fxSpec.eventType === 'fire') {
+    const burnAmt = scaled ? previewDamage : (fxSpec.amount ?? 12);
+    return [
+      makePreviewEvent('fire', { amount: fxSpec.slots.length, slots: fxSpec.slots, source, destroyCards: Boolean(fxSpec.destroyCards) }),
+      makePreviewEvent('hit', { amount: burnAmt, text: 'Burn', slots: fxSpec.slots, source, destroyCards: false }),
+    ];
+  }
   const amount = isDamageEvent(fxSpec.eventType) ? (scaled ? previewDamage : (fxSpec.amount ?? 30)) : fxSpec.amount;
   return [makePreviewEvent(fxSpec.eventType, { amount, text: fxSpec.eventText, slots: fxSpec.slots, source, destroyCards: Boolean(fxSpec.destroyCards) })];
 }

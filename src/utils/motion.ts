@@ -132,8 +132,8 @@ export const BLAST_POP = {
   minGapMs: 20,
   maxSpreadMs: 160,
   flipMaxSpreadMs: 28,
-  stampMs: 175,
-  burstLeadMs: 48,
+  stampMs: 250,
+  burstLeadMs: 80,
   signatureTtlMs: 190,
   finaleSignatureTtlMs: 240,
 } as const;

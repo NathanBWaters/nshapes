@@ -13,6 +13,7 @@ import {
   weaponStampBeatsOf, WEAPON_DOPAMINE_PROFILES, type DopamineBurstPayload, type Point, type Rect,
 } from '@/adventure/fx/dopamineMax';
 import { dominantBeatForSlot, resolveSlotDominantBeats, slotRectKey } from '@/adventure/fx/dopamineMax/DopamineMaxLayer';
+import { BLAST_POP } from '@/utils/motion';
 import type { AnchorName, Beat } from '@/adventure/fx/types';
 import type { RunEvent, RunEventType } from '@/adventure/types';
 import { createMockCanvasContext } from './testUtils/mockPresets';
@@ -187,7 +188,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
     expect(bursts).toHaveLength(passiveEvents.length + 1);
     for (const b of bursts) {
       if (b.id.includes(':pop:')) {
-        expect(b).toMatchObject({ explosionDelayMs: 48, homingTargetPoint: EXPECTED_FOE_CONTACT });
+        expect(b).toMatchObject({ explosionDelayMs: BLAST_POP.burstLeadMs, homingTargetPoint: EXPECTED_FOE_CONTACT });
         expect(b.homingCount).toBeGreaterThanOrEqual(1);
       } else {
         expectDelayedHoming(b);
@@ -248,7 +249,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
       { id: 5, type: 'dud', slots: [1] },
     ], [{ id: 'blast-powder', name: 'Blast Powder' }, { id: 'fortunes-favor', name: "Fortune's Favor" }, { id: 'mending-charm', name: 'Mending Charm' }]), anchors);
     expect(stamps).toHaveLength(2);
-    expect(stamps[0]).toMatchObject({ weaponName: 'Blast Powder', icon: WEAPON_DOPAMINE_PROFILES['blast-powder'].icon, explosionDelayMs: 48, slotRects: [DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']], nonGhostSlotRects: [DEFAULT_RECTS['slot:8']] });
+    expect(stamps[0]).toMatchObject({ weaponName: 'Blast Powder', icon: WEAPON_DOPAMINE_PROFILES['blast-powder'].icon, explosionDelayMs: BLAST_POP.burstLeadMs, slotRects: [DEFAULT_RECTS['slot:4'], DEFAULT_RECTS['slot:8']], nonGhostSlotRects: [DEFAULT_RECTS['slot:8']] });
     expect(stamps[1]).toMatchObject({ weaponName: 'Mending Charm', icon: WEAPON_DOPAMINE_PROFILES['mending-charm'].icon, slotRects: [DEFAULT_RECTS['slot:0']] });
 
     const soloStamps = weaponStampBeatsOf(beatsOf([

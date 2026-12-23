@@ -418,7 +418,11 @@ export const buildDopamineBursts = (
       step: beat.step, bigTier, isLeadSet: beat.lead,
       isRainbow: beat.event.type === 'rainbow' || beat.event.type === 'purity_max' || Boolean(profile.rainbow),
       delayMs: 0, explosionDelayMs, homingTargetPoint, homingCount,
-      damage: isCounterExplosion ? Math.max(beat.damage, isPerfectCounter ? 120 : 60) : beat.damage,
+      damage: isCounterExplosion
+        ? Math.max(beat.damage, isPerfectCounter ? 120 : 60)
+        : beat.event.type === 'link_burst'
+          ? Math.max(beat.damage, beat.event.amount ?? 0, 24)
+          : beat.damage,
       isDominantOnSlot, cardDestruction: effectiveProfile.destruction,
       isFoeOrSour: foeOrSour, isFinishingBlow: Boolean(beat.finishingBlow),
       edgeBounce: Boolean(opts?.edgeBounce),

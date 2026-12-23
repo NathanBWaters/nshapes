@@ -555,7 +555,7 @@ const resolvePalette = (profile: WeaponVfxProfile, isRainbow: boolean, blendRain
 const CARD_SHARD_CFG: Partial<Record<CardDestructionStyle, readonly [baseCount: number, variant: number, sizeFactor: number, bounces: number]>> = {
   'slice-diagonal': [2, 0, 0.24, 0],
   'mirror-fracture': [2, 0, 0.24, 0],
-  'shatter-blast': [4, 1, 0.19, 0],
+  'shatter-blast': [7, 1, 0.25, 2],
   'frost-shatter': [4, 1, 0.19, 0],
   'pinata-confetti': [4, 1, 0.19, 0],
   'botanical-bloom': [4, 1, 0.19, 0],
@@ -1454,10 +1454,14 @@ export class DopamineParticleEngine {
           this.signatures[i].ageMs = Math.max(this.signatures[i].ageMs, this.signatures[i].ttlMs * 0.72);
         }
       }
-      const rawSigTtl = Math.min(1400, Math.round(clamp(Math.round(350 + payload.bigTier * 24), 260, 480) * Math.min(1.8, ttlMult)));
+      const baseSigTtl = Math.min(1400, Math.round(clamp(Math.round(350 + payload.bigTier * 24), 260, 480) * Math.min(1.8, ttlMult)));
+      const rawSigTtl = profile.signature === 'chain-harpoon' ? Math.max(baseSigTtl, 440) : baseSigTtl;
       const cappedSigTtl = typeof payload.signatureTtlMs === 'number' && Number.isFinite(payload.signatureTtlMs) && payload.signatureTtlMs > 0
         ? Math.min(rawSigTtl, payload.signatureTtlMs)
         : rawSigTtl;
+      const sigIntensity = profile.signature === 'inferno-wave'
+        ? clamp(intensity * (0.94 + Math.min(0.88, Math.max(0, distMult - 1) * 0.42)), 0.72, 2.45)
+        : clamp(intensity * (1 + Math.min(0.28, Math.max(0, distMult - 1) * 0.14)), 0.6, 2.0);
       pushCapped(this.signatures, {
         kind: profile.signature,
         slotRects: effectiveRects.slice(0, 12),
@@ -1467,7 +1471,7 @@ export class DopamineParticleEngine {
         coreColor,
         inkColor,
         slashAngleRad: ((profile.slashAngleDeg ?? -35) * Math.PI) / 180,
-        intensity: clamp(intensity * (1 + Math.min(0.28, Math.max(0, distMult - 1) * 0.14)), 0.6, 2.0),
+        intensity: sigIntensity,
         isRainbow,
         ...(payload.bridgeFrom ? { bridgeFrom: payload.bridgeFrom } : {}),
         ...(payload.isWildfireFinale ? { isWildfireFinale: true } : {}),
@@ -1701,19 +1705,20 @@ export class DopamineParticleEngine {
     const shardDrag = lerp(0.968, 0.992, clamp((distMult - 1) / 2.0, 0, 1));
     const shardSizeBoost = 1 + Math.min(0.24, Math.max(0, distMult - 1) * 0.12);
     const gravity = destruction === 'inferno-char' ? -170 : lerp(340, 210, clamp((ttlMult - 1) / 2.0, 0, 1));
+    const isBlastShatter = destruction === 'shatter-blast';
     const shardBounces = bounceAll ? Math.max(bounces, isMega ? 6 : 3) : bounces;
-    const shardFlags = FLAG_COLLIDABLE | (bounceAll || shardBounces > 0 ? FLAG_EDGE_BOUNCE : 0);
+    const shardFlags = FLAG_COLLIDABLE | (bounceAll || shardBounces > 0 || isBlastShatter ? FLAG_EDGE_BOUNCE : 0);
     const slotLimit = Math.min(6, rects.length);
 
     for (let s = 0; s < slotLimit; s++) {
       const rect = rects[s];
       const cx = rect.x + rect.w * 0.5;
       const cy = rect.y + rect.h * 0.5;
-      const shardSize = clamp(rectUnit(rect) * sizeFactor * 0.65 * shardSizeBoost, 7, 18);
+      const shardSize = clamp(rectUnit(rect) * sizeFactor * 0.65 * shardSizeBoost, 7, 19);
 
       for (let i = 0; i < piecesPerSlot; i++) {
-        const speed = lerp(140, 240, rng()) * distMult;
-        const ttlMs = clamp(Math.round(460 * (0.88 + rng() * 0.24) * ttlMult), 200, maxBurstTtl);
+        const speed = lerp(140, 240, rng()) * distMult * (isBlastShatter ? 1.52 : 1);
+        const ttlMs = clamp(Math.round((isBlastShatter ? 620 : 460) * (0.88 + rng() * 0.24) * ttlMult), 200, maxBurstTtl);
         let angle = (i / piecesPerSlot) * Math.PI * 2 + (rng() - 0.5) * 0.52;
         if (destruction === 'slice-diagonal' || destruction === 'mirror-fracture') {
           angle = slashRad + ((i & 1) === 0 ? Math.PI * 0.5 : -Math.PI * 0.5) + (rng() - 0.5) * 0.32;
@@ -2671,9 +2676,27 @@ export class DopamineParticleEngine {
           const r = sig.slotRects[i];
           const cx = r.x + r.w * 0.5; const cy = r.y + r.h * 0.5;
           const u = rectUnit(r) * sig.intensity;
+          if (isBlast && t < 0.20) {
+            const bombPulse = 1 + Math.sin(clamp(t / 0.20, 0, 1) * Math.PI) * 0.24;
+            const bombR = u * 0.22 * bombPulse;
+            fillDisc(ctx, cx + 1.8, cy + 2.6, bombR, PAPER_SHADOW_FILL);
+            fillDisc(ctx, cx, cy, bombR, '#262120');
+            ctx.beginPath(); ctx.arc(cx, cy, bombR, 0, Math.PI * 2); ctx.strokeStyle = sig.inkColor; ctx.lineWidth = 2.2; ctx.stroke();
+            fillDisc(ctx, cx - bombR * 0.28, cy - bombR * 0.28, bombR * 0.24, '#6B625C');
+            fillShadowedStar(ctx, cx + bombR * 0.72, cy - bombR * 0.78, 6, bombR * 0.58, bombR * 0.24, t * 24, '#FFF29C', 1, 1.4);
+          }
           if (isBlast && t < 0.14) fillShadowedStar(ctx, cx, cy, 10, u * 0.72, u * 0.42, i * 0.25, '#FFF8D6', 2, 2.6);
           const rawR = u * (isBlast ? 0.5 + pop * 0.62 : 0.44 + pop * 0.42) * tailShrink;
           clampBurstToViewportInto(cx, cy, rawR, width, u * (isBlast ? 0.44 : 0.4), clipTopY, SCRATCH_CLAMP_OUT);
+          if (isBlast && t >= 0.08 && t <= 0.86) {
+            const ringU = easeOutCubic(clamp((t - 0.08) / 0.78, 0, 1));
+            const ringR = SCRATCH_CLAMP_OUT.r * (0.72 + ringU * 0.72);
+            const ringOp = (1 - ringU) * fade;
+            ctx.beginPath(); ctx.arc(SCRATCH_CLAMP_OUT.x + 1.4, SCRATCH_CLAMP_OUT.y + 2, ringR, 0, Math.PI * 2);
+            ctx.strokeStyle = PAPER_SHADOW_FILL; ctx.lineWidth = Math.max(1.5, 5.2 * ringOp); ctx.stroke();
+            ctx.beginPath(); ctx.arc(SCRATCH_CLAMP_OUT.x, SCRATCH_CLAMP_OUT.y, ringR, 0, Math.PI * 2);
+            ctx.strokeStyle = sig.primaryColor || '#FF5A1F'; ctx.lineWidth = Math.max(1.2, 3.6 * ringOp); ctx.stroke();
+          }
           drawLayeredPaperStarburst(ctx, SCRATCH_CLAMP_OUT.x, SCRATCH_CLAMP_OUT.y, SCRATCH_CLAMP_OUT.r, 11, isBlast ? i * 0.3 + t * 0.4 : t * 0.45 + i * 0.4, '#D97706', '#F59E0B', '#FCE172', sig.inkColor);
 
           const puffN = isBlast ? 4 : 3;
@@ -2798,7 +2821,7 @@ export class DopamineParticleEngine {
           const r = sig.slotRects[i];
           const cx = r.x + r.w * 0.5;
           const cy = r.y + r.h * 0.5;
-          const u = rectUnit(r) * Math.min(1.4, sig.intensity) * finaleBoost;
+          const u = rectUnit(r) * Math.min(2.45, sig.intensity) * finaleBoost;
 
           // 1. Leaping wildfire flame bridge from the preceding burning card (t = 0..0.72)
           if (i === 0 && sig.bridgeFrom && t < 0.74) {
@@ -2951,7 +2974,7 @@ export class DopamineParticleEngine {
           // 4. Spiraling thermal sparks rising cleanly out of the blaze crown
           const sparkFade = t < 0.1 ? t / 0.1 : t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25;
           if (sparkFade > 0.02) {
-            const sparkCount = sig.isWildfireFinale ? 5 : 3;
+            const sparkCount = sig.isWildfireFinale || sig.intensity >= 1.85 ? 6 : sig.intensity >= 1.48 ? 4 : 3;
             for (let k = 0; k < sparkCount; k++) {
               const phase = (sig.seed & 31) * 0.37 + k * 2.09;
               const sx = cx + Math.sin(t * 9 + phase) * u * (0.28 + k * 0.07);
@@ -3020,32 +3043,42 @@ export class DopamineParticleEngine {
 
       case 'chain-harpoon': {
         const rects = sig.slotRects;
-        const snap = Math.min(1, easeOutBack(Math.min(1, t / 0.35)));
-        const drawChainSeg = (ax: number, ay: number, bx: number, by: number) => {
+        const snap = Math.min(1, easeOutBack(Math.min(1, t / 0.32)));
+        const bucket = Math.floor(sig.ageMs / 46);
+        const drawChainSeg = (ax: number, ay: number, bx: number, by: number, segIdx: number) => {
           const dx = bx - ax; const dy = by - ay;
+          const dist = Math.hypot(dx, dy) || 1;
           const ang = Math.atan2(dy, dx);
-          const links = clamp(Math.floor((Math.hypot(dx, dy) || 1) / 16), 4, 14);
+          const links = clamp(Math.floor(dist / 15), 5, 16);
+          const arcCnt = buildJaggedPointsInto(ax, ay, ax + dx * Math.min(1, snap), ay + dy * Math.min(1, snap), 6, Math.min(16, dist * 0.09), sig.seed + segIdx * 41, bucket, SCRATCH_JAGGED_A);
+          strokeLayers(ctx, SCRATCH_JAGGED_A, arcCnt, [[sig.secondaryColor, 4.4 * fade], [sig.coreColor, 1.8 * fade]], 5.6 * fade, 1.2, 1.6);
           for (let k = 0; k < links; k++) {
             const u = ((k + 0.5) / links) * snap;
-            const ry = (k & 1) === 0 ? 4 : 2.3;
+            const ry = (k & 1) === 0 ? 4.8 : 2.8;
             ctx.save();
             ctx.translate(ax + dx * u, ay + dy * u);
             ctx.rotate(ang);
-            ctx.beginPath(); ctx.ellipse(1.2, 1.8, 7, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = PAPER_SHADOW_FILL; ctx.lineWidth = 3.4; ctx.stroke();
-            ctx.beginPath(); ctx.ellipse(0, 0, 7, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = (k & 1) === 0 ? sig.primaryColor : sig.secondaryColor; ctx.lineWidth = 2.4; ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(1.4, 2.0, 8.2, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = PAPER_SHADOW_FILL; ctx.lineWidth = 4.2; ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(0, 0, 8.2, ry, 0, 0, Math.PI * 2); ctx.strokeStyle = (k & 1) === 0 ? sig.primaryColor : sig.secondaryColor; ctx.lineWidth = 3.1; ctx.stroke();
             ctx.restore();
           }
-          fillShadowedStar(ctx, ax, ay, 6, 12 * fade, 4 * fade, t * 5, sig.coreColor, 1.2, 1.8);
-          fillShadowedStar(ctx, bx, by, 6, 12 * fade, 4 * fade, t * 5, sig.coreColor, 1.2, 1.8);
+          drawLayeredPaperStarburst(ctx, ax, ay, 21 * fade, 8, t * 2.4 + segIdx, sig.primaryColor, sig.secondaryColor, sig.coreColor, sig.inkColor);
+          drawLayeredPaperStarburst(ctx, bx, by, 21 * fade, 8, -t * 2.4 + segIdx, sig.primaryColor, sig.secondaryColor, sig.coreColor, sig.inkColor);
+          if (t >= 0.14 && t <= 0.88) {
+            const ringU = easeOutCubic(clamp((t - 0.14) / 0.74, 0, 1));
+            const ringR = 14 + ringU * 26;
+            ctx.beginPath(); ctx.arc(ax, ay, ringR, 0, Math.PI * 2); ctx.strokeStyle = sig.secondaryColor; ctx.lineWidth = Math.max(1, 2.6 * (1 - ringU) * fade); ctx.stroke();
+            ctx.beginPath(); ctx.arc(bx, by, ringR, 0, Math.PI * 2); ctx.strokeStyle = sig.secondaryColor; ctx.lineWidth = Math.max(1, 2.6 * (1 - ringU) * fade); ctx.stroke();
+          }
         };
         if (rects.length >= 2) {
           for (let i = 0; i < rects.length - 1; i++) {
-            drawChainSeg(rects[i].x + rects[i].w * 0.5, rects[i].y + rects[i].h * 0.5, rects[i + 1].x + rects[i + 1].w * 0.5, rects[i + 1].y + rects[i + 1].h * 0.5);
+            drawChainSeg(rects[i].x + rects[i].w * 0.5, rects[i].y + rects[i].h * 0.5, rects[i + 1].x + rects[i + 1].w * 0.5, rects[i + 1].y + rects[i + 1].h * 0.5, i);
           }
         } else {
           const r = rects[0];
-          drawChainSeg(r.x - 10, r.y - 10, r.x + r.w + 10, r.y + r.h + 10);
-          drawChainSeg(r.x + r.w + 10, r.y - 10, r.x - 10, r.y + r.h + 10);
+          drawChainSeg(r.x - 10, r.y - 10, r.x + r.w + 10, r.y + r.h + 10, 0);
+          drawChainSeg(r.x + r.w + 10, r.y - 10, r.x - 10, r.y + r.h + 10, 1);
         }
         break;
       }
@@ -3113,13 +3146,34 @@ export class DopamineParticleEngine {
             ctx.closePath();
             ctx.fillStyle = pass === 0 ? PAPER_TIER_SHADOW : sig.coreColor; ctx.fill();
           }
-          for (let side = -1; side <= 1; side += 2) {
-            ctx.beginPath(); ctx.moveTo(cx + 1.5, cy + 2);
-            ctx.quadraticCurveTo(cx + side * u * 0.36 + 1.5, cy - u * 0.72 + 2, cx + side * u * 0.65 * pop + 1.5, cy - u * 0.22 + 2);
-            ctx.strokeStyle = PAPER_TIER_SHADOW; ctx.lineWidth = 3.8 * fade; ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(cx, cy);
-            ctx.quadraticCurveTo(cx + side * u * 0.36, cy - u * 0.72, cx + side * u * 0.65 * pop, cy - u * 0.22);
-            ctx.strokeStyle = sig.secondaryColor; ctx.lineWidth = 2.6 * fade; ctx.stroke();
+          const headU = easeOutCubic(clamp(t / 0.56, 0, 1));
+          const tailU = easeInQuad(clamp((t - 0.16) / 0.84, 0, 1)) * 0.92;
+          const spanU = headU - tailU;
+          if (spanU > 0.02) {
+            ensurePolyCapacity(SCRATCH_POLY_PTS, 9);
+            for (let side = -1; side <= 1; side += 2) {
+              const p0x = cx;
+              const p0y = cy - u * 0.06;
+              const p1x = cx + side * u * 0.36;
+              const p1y = cy - u * (0.84 + t * 0.08);
+              const p2x = cx + side * u * 0.72;
+              const p2y = cy + u * (0.04 + t * 0.18);
+              for (let s = 0; s <= 8; s++) {
+                sampleQuadInto(p0x, p0y, p1x, p1y, p2x, p2y, tailU + (s / 8) * spanU, SCRATCH_POLY_PTS[s]);
+              }
+              strokeLayers(ctx, SCRATCH_POLY_PTS, 9, [
+                [sig.primaryColor || '#F5B800', 3.4 * fade],
+                [sig.secondaryColor || '#FDE047', 1.8 * fade],
+              ], 4.4 * fade, 1.4, 2.0);
+              for (let k = 0; k < 3; k++) {
+                const du = clamp(headU - k * 0.18, 0.02, 0.98);
+                if (du < tailU) continue;
+                sampleQuadInto(p0x, p0y, p1x, p1y, p2x, p2y, du, SCRATCH_PT_A);
+                const dr = (4.6 - k * 0.8) * fade;
+                fillDisc(ctx, SCRATCH_PT_A.x + 1.2, SCRATCH_PT_A.y + 1.8, dr, PAPER_SHADOW_FILL);
+                fillDisc(ctx, SCRATCH_PT_A.x, SCRATCH_PT_A.y, dr, k === 0 ? '#FFFDF0' : sig.secondaryColor);
+              }
+            }
           }
         }
         break;

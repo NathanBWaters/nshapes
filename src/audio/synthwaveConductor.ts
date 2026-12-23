@@ -377,7 +377,11 @@ export class SynthwaveConductor {
     const primaryInst = resolveWeaponInstrument(v.inst, style);
     const motif = stingOf(v);
     const lv = Math.max(1, Math.min(4, Math.round(level)));
-    const oct = Math.min(5, Math.max(3, v.octave));
+    const allowBassOctave = v.octave <= 2 && (
+      primaryInst === 'sub' || primaryInst === 'brass' || primaryInst === 'retroBrass'
+      || primaryInst === 'fmBass' || primaryInst === 'synthBass' || primaryInst === 'fuzzBass'
+    );
+    const oct = Math.min(5, Math.max(allowBassOctave ? 2 : 3, v.octave));
 
     const maxStingLp = Math.round(pack.sfxPalette.matchLpHz * 1.15);
     const minStingLp = Math.min(Math.round(maxStingLp * 0.62), Math.round(style.baseLpHz * 1.1));
@@ -429,7 +433,11 @@ export class SynthwaveConductor {
     if (!hitDrum) return;
     const heavy = hitDrum === 'taiko' || hitDrum === 'timpani' || hitDrum === 'thud' || hitDrum === 'gatedSnare';
     const swapBright = pack.sfxPalette.matchLpHz <= 3000 && (hitDrum === 'crackle' || hitDrum === 'shaker' || hitDrum === 'tamb' || hitDrum === 'sleigh' || hitDrum === 'chain');
-    drum(swapBright ? pack.sfxPalette.tapDrum : hitDrum, t, (lv >= 4 ? 0.72 : lv >= 3 ? 0.62 : 0.64) * calibratedGain * (swapBright ? 0.65 : heavy ? 0.84 : 1.0), 'sfx', v.pan, false, 'B');
+    const drumVol = (lv >= 4 ? 0.72 : lv >= 3 ? 0.62 : 0.64) * calibratedGain * (swapBright ? 0.65 : heavy ? 0.84 : 1.0);
+    drum(swapBright ? pack.sfxPalette.tapDrum : hitDrum, t, drumVol, 'sfx', v.pan, false, 'B');
+    if (weaponId === 'blast-powder') {
+      drum('thud', t, Math.max(0.76, drumVol * 1.45), 'sfx', v.pan, false, 'B');
+    }
   }
 
   // ─── Private Section Conductors ───────────────────────────────────────────

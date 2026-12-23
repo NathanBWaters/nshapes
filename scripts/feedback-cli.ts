@@ -96,12 +96,14 @@ function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string)
 
 async function runPull(flags: Record<string, string | boolean>): Promise<void> {
   const serverUrl = resolveServerUrl(flags);
+  const adminKey = (process.env.FEEDBACK_ADMIN_KEY || '').trim();
+  if (!adminKey) throw new Error('Missing FEEDBACK_ADMIN_KEY in environment or .env. Set it locally and via `wrangler secret put FEEDBACK_ADMIN_KEY`.');
   const params = new URLSearchParams({ status: typeof flags.status === 'string' ? flags.status : 'open' });
   const paramMap = [['type', 'targetType'], ['verdict', 'verdict'], ['author', 'author'], ['era', 'era'], ['targetId', 'targetId'], ['limit', 'limit']] as const;
   for (const [fKey, qKey] of paramMap) if (typeof flags[fKey] === 'string') params.set(qKey, flags[fKey] as string);
 
   const url = `${serverUrl}/feedback?${params.toString()}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: { 'X-Admin-Key': adminKey } });
   if (!res.ok) throw new Error(`GET ${url} failed (${res.status}): ${await res.text().catch(() => '')}`);
   const raw = (await res.json()) as ListItemFeedbackResponse;
   const pred = flags.fx ? isFxFeedbackTargetType : flags.sfx ? isSfxFeedbackTargetType : null;
