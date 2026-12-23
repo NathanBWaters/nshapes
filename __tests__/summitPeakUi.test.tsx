@@ -163,7 +163,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-build-stats')).toBeTruthy();
   });
 
-  it('renders visual-first Shop with CoinBankAnimation, Top-Bar Lock Mode, zero Blueprint/rarity labels, Medic Pouch heal & Co-Op controls', () => {
+  it('renders visual-first Shop with unified top-right Coin Purse, top-right prices, plain-English copy, Lock Mode & Co-Op controls', () => {
     let run = createLabRunForFighter('Axolotl', 9001);
     run = { ...run, coins: 120, hearts: 2, relics: [...run.relics, 'medic-pouch'] };
     const started = startLabFloor(run);
@@ -205,7 +205,11 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     const shopText = collectText(screen.toJSON());
     expect(screen.getByTestId('lab-shop-view')).toBeTruthy();
-    expect(screen.getByTestId('lab-coin-bank')).toBeTruthy();
+    // ONE single unified top-right coin purse (with initial +X¢ wave payout badge) — zero giant horizontal banner!
+    expect(screen.getByTestId('lab-shop-coins')).toBeTruthy();
+    expect(screen.getByTestId('lab-shop-coin-earned')).toBeTruthy();
+    expect(screen.queryByTestId('lab-coin-bank')).toBeNull();
+    expect(screen.getByTestId('lab-shop-price-0')).toBeTruthy();
     expect(screen.getByTestId('lab-shop-rarity-odds')).toBeTruthy();
     expect(screen.getByTestId('lab-shop-weapon-belt')).toBeTruthy();
     // Dropped between-game Board Blueprint & verbose rarity text labels!
@@ -219,10 +223,11 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     // Medic Pouch boosts Shop Heal to +3 ♥
     expect(shopText).toContain('+3 ♥');
 
-    // Normal mode tap buys the item
+    // Normal mode tap buys the item AND immediately clears the wave payout delta leaving total-only!
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));
     expect(onBuyOffer).toHaveBeenCalledWith(0);
     expect(onToggleLock).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('lab-shop-coin-earned')).toBeNull();
 
     // Top-Bar Lock Mode toggle switches taps to save/lock for next floor!
     fireEvent.press(screen.getByTestId('lab-shop-lock-mode'));

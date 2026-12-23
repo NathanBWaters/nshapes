@@ -15,23 +15,13 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { LAB_RARITY_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_EVOLVE_SHOP_COST, LAB_VOICE_MAP } from './engine';
-import { getLabWeaponStatLines } from './itemStats';
-import type { LabItemStatLine, LabRunState } from './types';
+import type { LabRunState } from './types';
 
 export interface LabEvoModalProps {
   run: LabRunState;
   onEvolveWeapon: (weaponId: string) => void;
   onDismiss: () => void;
 }
-
-const statToneColor = (tone: LabItemStatLine['tone']): string => {
-  switch (tone) {
-    case 'pos': return '#15803D';
-    case 'neg': return '#B91C1C';
-    case 'synergy': return '#6D28D9';
-    default: return '#334155';
-  }
-};
 
 export const LabEvoModal: React.FC<LabEvoModalProps> = ({
   run,
@@ -82,7 +72,6 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
               if (!w) return null;
               const rarity = LAB_RARITY_MAP[w.rarity];
               const canEvolve = isFree || run.coins >= LAB_EVOLVE_SHOP_COST;
-              const lines = getLabWeaponStatLines(wid, true);
               return (
                 <TactilePressable
                   key={wid}
@@ -112,17 +101,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
                       <Text style={st.arrow}>→</Text>
                       <Text style={st.evoName} numberOfLines={1}>{w.evoName}</Text>
                     </View>
-                    <View style={st.statList}>
-                      {lines.map((line, i) => (
-                        <Text
-                          key={i}
-                          style={[st.statLine, { color: statToneColor(line.tone) }]}
-                          numberOfLines={1}
-                        >
-                          {line.text}
-                        </Text>
-                      ))}
-                    </View>
+                    <Text style={st.evoDesc}>{w.evoSummary}</Text>
                   </View>
                   <View style={[st.ctaPill, isFree ? st.ctaFree : canEvolve ? st.ctaPaid : st.ctaNoCoins]}>
                     <Text style={[st.ctaText, !isFree && !canEvolve && st.ctaTextNoCoins]}>
@@ -235,8 +214,7 @@ const st = StyleSheet.create({
   oldName: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted },
   arrow: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#7C3AED' },
   evoName: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: '#4C1D95', flexShrink: 1 },
-  statList: { gap: 1.5 },
-  statLine: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800' },
+  evoDesc: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#2E2115' },
   ctaPill: {
     borderRadius: 9,
     borderWidth: 1.5,

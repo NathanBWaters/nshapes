@@ -1,28 +1,42 @@
 /**
  * Summit Peak Shop (`src/lab/LabShopView.tsx`) — Visual-First, Zero-Clutter Wave Shop.
  *
- * Redesigned directly from live playtest feedback:
- *  - Adventure-Mode `<CoinBankAnimation>` flying gold coins + clinking SFX on floor clear!
+ * Design highlights:
+ *  - ONE single unified Coin Purse on the top-right: flashes the wave payout (`+X¢`) with
+ *    rolling total & clinking coin audio for the first 5 seconds, then collapses to total-only
+ *    immediately once you buy an item or after 5 seconds (zero giant horizontal top banner,
+ *    zero duplicate coin counters!).
  *  - Full rarity-colored card backgrounds (Common parchment, Uncommon sky-blue, Rare purple,
  *    Legendary crimson-gold) — zero rarity label text clutter!
- *  - 2–3 ultra-scannable color-coded stat bullets per card (readable in <1s, zero prose walls!)
- *  - Mobile-friendly Top-Bar `Lock` Mode toggle (removes confusing per-card padlocks; tap Lock,
- *    then tap any card to hold it for next floor!).
+ *  - Price pill tucked cleanly on the top-right of each offer card beside the title, leaving
+ *    full width underneath for clear, readable plain-English item descriptions.
+ *  - Mobile-friendly Top-Bar `Lock` Mode toggle (tap Lock, then tap any card to save it!).
  *  - Clean 2×2 offer grid + compact 6-slot Equipped Weapons bar (tap to open dedicated
- *    `LabEvoModal`!). Zero inline Blueprint grid & zero inline Evolution prose wall.
- *  - Spotlight Coach targets (`lab:shop-offers`, `lab:shop-lock`) for effortless first-time onboarding.
+ *    `LabEvoModal`!).
+ *  - Spotlight Coach targets (`lab:shop-offers`, `lab:shop-lock`) for effortless onboarding.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import Icon from '@/components/Icon';
+import { RollingNumber } from '@/components/RollingNumber';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { WeaponArtIcon } from '@/components/papercraft';
-import CoinBankAnimation from '@/adventure/components/CoinBankAnimation';
 import { INK, TactilePressable } from '@/adventure/components/ui';
+import { band, sfx } from '@/audio';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SpotlightTarget } from '@/spotlight';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import {
   enemyForLabFloor,
   LAB_RARITIES,
@@ -38,8 +52,10 @@ import {
   LAB_VOICE_MAP,
   relicCount,
 } from './engine';
-import { getLabRelicStatLines, getLabWeaponStatLines } from './itemStats';
-import type { LabItemStatLine, LabRunState } from './types';
+import type { LabRunState } from './types';
+
+const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+const WAVE_PAYOUT_SHOW_MS = 5000;
 
 const TRAIT_META: Record<string, { label: string; color: string; bg: string }> = {
   shape: { label: 'Shape', color: '#92400E', bg: '#FEF3C7' },
@@ -48,14 +64,7 @@ const TRAIT_META: Record<string, { label: string; color: string; bg: string }> =
   shading: { label: 'Shading', color: '#6D28D9', bg: '#EDE9FE' },
 };
 
-const statToneColor = (tone: LabItemStatLine['tone']): string => {
-  switch (tone) {
-    case 'pos': return '#166534';
-    case 'neg': return '#B91C1C';
-    case 'synergy': return '#5B21B6';
-    default: return '#334155';
-  }
-};
+const formatCoinTotal = (n: number): string => `${Math.round(n)}¢`;
 
 export interface LabShopViewProps {
   run: LabRunState;
@@ -104,6 +113,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   shopGiftSent,
 }) => {
   const { width: winW } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const [lockMode, setLockMode] = useState(false);
 
   const shop = run.shop;
@@ -114,10 +124,106 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     [run.weapons, run.evolvedWeapons]
   );
 
-  // Exit Lock Mode cleanly whenever a new floor's shop arrives
+  const lastVic = run.lastVictory;
+  const coinReward = lastVic?.coinReward ?? 0;
+  const coinsBeforeBank = lastVic?.coinsBeforeReward ?? Math.max(0, run.coins - coinReward);
+  const coinsAfterBank = lastVic?.coinsAfterReward ?? coinsBeforeBank + coinReward;
+  const victoryFloorKey = lastVic ? `${run.runId}-f${lastVic.floor}` : '';
+
+  const [spentInShop, setSpentInShop] = useState(false);
+  const [showWaveDelta, setShowWaveDelta] = useState(() => Boolean(lastVic && coinReward > 0));
+  const [animatedPurseValue, setAnimatedPurseValue] = useState(() =>
+    !IS_TEST && !reducedMotion && lastVic && coinReward > 0 ? coinsBeforeBank : run.coins
+  );
+  const playedVictoryKeyRef = useRef<string>('');
+  const purseScale = useSharedValue(1);
+  const deltaOp = useSharedValue(lastVic && coinReward > 0 ? 1 : 0);
+
+  // Reset Lock Mode and trigger the single top-right 5-second wave payout count-up per floor clear!
   useEffect(() => {
     setLockMode(false);
-  }, [run.floor]);
+    setSpentInShop(false);
+    const hasPayout = Boolean(victoryFloorKey && coinReward > 0);
+    setShowWaveDelta(hasPayout);
+
+    if (!hasPayout) {
+      setAnimatedPurseValue(run.coins);
+      deltaOp.value = 0;
+      return;
+    }
+
+    deltaOp.value = 1;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    if (!IS_TEST && !reducedMotion && playedVictoryKeyRef.current !== victoryFloorKey) {
+      playedVictoryKeyRef.current = victoryFloorKey;
+      setAnimatedPurseValue(coinsBeforeBank);
+      timers.push(
+        setTimeout(() => {
+          setAnimatedPurseValue(coinsAfterBank);
+          try {
+            band.cue('coins', { amount: Math.min(8, Math.max(3, Math.round(coinReward / 12))) });
+          } catch {
+            sfx('coin');
+          }
+          cancelAnimation(purseScale);
+          purseScale.value = withSequence(
+            withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }),
+            withSpring(1, SPRING.snappy)
+          );
+        }, 120)
+      );
+    } else {
+      setAnimatedPurseValue(run.coins);
+    }
+
+    // Auto-hide the "+X¢" wave payout badge after 5 seconds so only your clean total remains
+    timers.push(
+      setTimeout(() => {
+        deltaOp.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft });
+        timers.push(
+          setTimeout(() => {
+            setShowWaveDelta(false);
+          }, exitMs(MS.quick) + 20)
+        );
+      }, WAVE_PAYOUT_SHOW_MS)
+    );
+
+    return () => {
+      timers.forEach(clearTimeout);
+      cancelAnimation(purseScale);
+      cancelAnimation(deltaOp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run.floor, victoryFloorKey]);
+
+  // Keep live coin total in sync and hide the wave payout badge immediately once any coins are spent!
+  useEffect(() => {
+    if (spentInShop || run.coins !== coinsAfterBank) {
+      setAnimatedPurseValue(run.coins);
+      if (showWaveDelta && (spentInShop || run.coins < coinsAfterBank)) {
+        cancelAnimation(deltaOp);
+        deltaOp.value = 0;
+        setShowWaveDelta(false);
+      }
+    }
+  }, [run.coins, coinsAfterBank, spentInShop, showWaveDelta, deltaOp]);
+
+  const dismissWaveDeltaNow = () => {
+    setSpentInShop(true);
+    if (showWaveDelta) {
+      cancelAnimation(deltaOp);
+      deltaOp.value = 0;
+      setShowWaveDelta(false);
+    }
+  };
+
+  const purseAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: purseScale.value }],
+  }));
+  const deltaAnimStyle = useAnimatedStyle(() => ({
+    opacity: deltaOp.value,
+  }));
 
   if (!shop) return null;
 
@@ -129,11 +235,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0;
   const hasFreeEvo = run.freeEvoTokens > 0 && unevolvedWeapons.length > 0;
 
-  const lastVic = run.lastVictory;
-  const coinReward = lastVic?.coinReward ?? 0;
-  const coinsBeforeBank = lastVic?.coinsBeforeReward ?? Math.max(0, run.coins - coinReward);
-  const coinsAfterBank = lastVic?.coinsAfterReward ?? coinsBeforeBank + coinReward;
-
   return (
     <ScrollView
       style={st.scroll}
@@ -141,30 +242,25 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       showsVerticalScrollIndicator={false}
       testID="lab-shop-view"
     >
-      {/* 1. Compact Header Bar: Menu | Coins | Hearts | Build | Graph */}
+      {/* 1. Compact Header Bar: Back | Hearts & Build (Left) | ONE Unified Top-Right Coin Purse */}
       <View style={st.headerRow}>
-        <TactilePressable onPress={onExit} style={st.backBtn} testID="lab-shop-exit">
-          <Icon name="lorc/return-arrow" size={14} color={INK} noShadow />
-        </TactilePressable>
+        <View style={st.headerLeft}>
+          <TactilePressable onPress={onExit} style={st.backBtn} testID="lab-shop-exit">
+            <Icon name="lorc/return-arrow" size={14} color={INK} noShadow />
+          </TactilePressable>
 
-        <View style={st.headerStats}>
-          <View style={st.statPillGold} testID="lab-shop-coins">
-            <Icon name="lorc/crown-coin" size={14} color="#A16207" noShadow />
-            <Text style={st.statPillGoldText}>{run.coins}¢</Text>
-          </View>
           <View style={st.statPillHeart}>
             <Icon name="lorc/shining-heart" size={13} color="#DC2626" noShadow />
             <Text style={st.statPillHeartText}>{run.hearts}/{run.maxHearts}</Text>
           </View>
+
           {stats.shields > 0 && (
             <View style={st.statPillShield}>
               <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
               <Text style={st.statPillShieldText}>{stats.shields}</Text>
             </View>
           )}
-        </View>
 
-        <View style={st.headerQuickBtns}>
           <TactilePressable
             testID="lab-shop-build-btn"
             onPress={onOpenBuild}
@@ -175,6 +271,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <Icon name="lorc/gems" size={13} color="#0F766E" noShadow />
             <Text style={st.quickBuildText}>{run.weapons.length}W·{run.relics.length}R</Text>
           </TactilePressable>
+
           {run.lastFloorHistory.length > 0 && (
             <TactilePressable
               testID="lab-shop-breakdown-btn"
@@ -187,37 +284,35 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             </TactilePressable>
           )}
         </View>
+
+        {/* Single Unified Top-Right Coin Counter (5s inline +X¢ wave payout -> total only on buy or after 5s!) */}
+        <Animated.View style={[st.topRightPurse, PAPER_SHADOW.sm, purseAnimStyle]} testID="lab-shop-coins">
+          {showWaveDelta && coinReward > 0 && (
+            <Animated.View style={[st.waveEarnedTag, deltaAnimStyle]} testID="lab-shop-coin-earned">
+              <Text style={st.waveEarnedText}>+{coinReward}¢</Text>
+            </Animated.View>
+          )}
+          <View style={st.totalCoinInner}>
+            <Icon name="lorc/crown-coin" size={15} color="#A16207" noShadow />
+            <RollingNumber
+              value={animatedPurseValue}
+              format={formatCoinTotal}
+              durationMs={520}
+              popOnChange
+              style={st.statPillGoldText}
+              testID="lab-shop-coins-total"
+            />
+          </View>
+        </Animated.View>
       </View>
 
       {/* Co-Op Party Status Banner */}
       {coopBanner ? <View style={st.coopSlot}>{coopBanner}</View> : null}
 
-      {/* 2. Adventure-Mode Coin Bank Animation (Flying Gold Coins + Clinking SFX!) */}
-      {lastVic && coinReward > 0 && (
-        <View style={st.coinBankWrap} testID="lab-victory-carryover">
-          <CoinBankAnimation
-            key={`bank-f${lastVic.floor}`}
-            coinsEarned={coinReward}
-            coinsBefore={coinsBeforeBank}
-            coinsAfter={coinsAfterBank}
-            earnedLabel={`FLOOR ${lastVic.floor} CLEAR`}
-            purseLabel="YOUR COINS"
-            subtitle={
-              lastVic.hardenedSlotPower > 0
-                ? `+${lastVic.hardenedSlotPower} permanent Slot Power hardened!`
-                : undefined
-            }
-            tone="paper"
-            playAudio
-            testID="lab-coin-bank"
-          />
-        </View>
-      )}
-
       {/* Co-Op Floor Damage Comparison Card */}
       {coopComparisonCard ? <View style={st.coopSlot}>{coopComparisonCard}</View> : null}
 
-      {/* 3. Crisp Shop Action Bar: Lock Mode | Reroll | Heal | Free Evo | Co-Op Gift */}
+      {/* 2. Crisp Shop Action Bar: Lock Mode | Reroll | Heal | Free Evo | Co-Op Gift */}
       <View style={st.actionBar}>
         <SpotlightTarget id="lab:shop-lock">
           <TactilePressable
@@ -239,6 +334,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           testID="lab-shop-reroll"
           onPress={() => {
             setLockMode(false);
+            if (effectiveRerollCost > 0) dismissWaveDeltaNow();
             onReroll();
           }}
           disabled={run.coins < effectiveRerollCost}
@@ -256,7 +352,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
         <TactilePressable
           testID="lab-shop-heal"
-          onPress={onHeal}
+          onPress={() => {
+            dismissWaveDeltaNow();
+            onHeal();
+          }}
           disabled={shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts}
           style={[
             st.actionBtn,
@@ -283,7 +382,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         {showCoopGiftBtn && (
           <TactilePressable
             testID="lab-shop-gift-ally"
-            onPress={onSendShopGift}
+            onPress={() => {
+              dismissWaveDeltaNow();
+              onSendShopGift?.();
+            }}
             disabled={Boolean(shopGiftSent)}
             style={[st.actionBtn, st.actionBtnGift, shopGiftSent && st.btnDisabled]}
             accessibilityRole="button"
@@ -325,19 +427,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </View>
 
-      {/* 4. 2×2 Rarity-Colored Shop Offer Grid (Zero prose walls, zero rarity text badges!) */}
+      {/* 3. 2×2 Rarity-Colored Shop Offer Grid (Top-Right Price Pill + Full-Width Plain-English Copy!) */}
       <SpotlightTarget id="lab:shop-offers" style={st.offersGrid}>
         {shop.offers.map((offer, idx) => {
           const isRelic = offer.kind === 'relic';
           const relic = isRelic ? LAB_RELIC_MAP.get(offer.itemId) : undefined;
           const weapon = !isRelic ? LAB_WEAPON_MAP.get(offer.itemId) : undefined;
           const name = relic?.name ?? weapon?.name ?? offer.itemId;
+          const summary = relic?.summary ?? weapon?.summary ?? '';
           const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
           const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
           const rarity = LAB_RARITY_MAP[offer.rarity];
-          const statLines = isRelic
-            ? getLabRelicStatLines(offer.itemId)
-            : getLabWeaponStatLines(offer.itemId, false);
           const canAfford = !offer.sold && run.coins >= offer.price;
           const beltFull = !isRelic && run.weapons.length >= LAB_MAX_WEAPONS;
           const isLockSelectable = lockMode && !offer.sold;
@@ -352,6 +452,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 if (lockMode) {
                   onToggleLock(idx);
                 } else if (canAfford && !beltFull) {
+                  dismissWaveDeltaNow();
                   onBuyOffer(idx);
                 }
               }}
@@ -394,18 +495,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               ) : null}
 
               <View style={st.offerInner}>
-                {/* Top: Icon + Name */}
+                {/* Top Row: Icon + Name on Left, Compact Price / Buy Pill on TOP-RIGHT! */}
                 <View style={st.offerHead}>
                   <View style={[st.offerIconWrap, { backgroundColor: rarity.iconBg, borderColor: rarity.border }]}>
                     {!isRelic ? (
                       <WeaponArtIcon
                         weaponId={LAB_VOICE_MAP[offer.itemId] ?? offer.itemId}
                         fallbackIcon={icon}
-                        size={24}
+                        size={23}
                         color={accent}
                       />
                     ) : (
-                      <Icon name={icon} size={20} color={accent} noShadow />
+                      <Icon name={icon} size={19} color={accent} noShadow />
                     )}
                     {offer.rarity === 4 && !offer.sold && (
                       <View style={st.legendStar}>
@@ -413,32 +514,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       </View>
                     )}
                   </View>
+
                   <View style={st.offerTitleBox}>
                     <Text style={st.offerName} numberOfLines={2}>{name}</Text>
                     <Text style={st.offerKindMicro} numberOfLines={1}>
                       {isRelic ? 'ITEM' : 'WEAPON'}
                     </Text>
                   </View>
-                </View>
 
-                {/* Middle: 2–3 Color-Coded Scannable Stat Lines (ZERO prose paragraphs!) */}
-                <View style={st.statBlock}>
-                  {statLines.map((line, lineIdx) => (
-                    <Text
-                      key={lineIdx}
-                      style={[st.statBullet, { color: statToneColor(line.tone) }]}
-                      numberOfLines={2}
-                    >
-                      {line.text}
-                    </Text>
-                  ))}
-                </View>
-
-                {/* Bottom: Clean Price Pill / Lock Prompt */}
-                <View style={st.offerFooter}>
                   <View
+                    testID={`lab-shop-price-${idx}`}
                     style={[
-                      st.pricePill,
+                      st.pricePillTopRight,
                       offer.sold && st.pricePillSold,
                       !offer.sold && !canAfford && !lockMode && st.pricePillNoCoins,
                       lockMode && !offer.sold && (offer.locked ? st.pricePillSaved : st.pricePillLockPrompt),
@@ -450,24 +537,28 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                         !offer.sold && !canAfford && !lockMode && st.priceTextNoCoins,
                         lockMode && !offer.sold && offer.locked && st.priceTextLight,
                       ]}
+                      numberOfLines={1}
                     >
                       {offer.sold
                         ? 'OWNED'
                         : lockMode
-                          ? offer.locked ? 'SAVED ✓' : 'TAP TO SAVE'
+                          ? offer.locked ? 'SAVED ✓' : 'SAVE'
                           : beltFull
-                            ? '6/6 FULL'
+                            ? 'FULL'
                             : `${offer.price}¢`}
                     </Text>
                   </View>
                 </View>
+
+                {/* Full-Width Plain-English Description */}
+                <Text style={st.offerSummaryText}>{summary}</Text>
               </View>
             </TactilePressable>
           );
         })}
       </SpotlightTarget>
 
-      {/* 5. Compact 6-Slot Weapon Belt Strip (Tap any unevolved weapon to open Evolution Window!) */}
+      {/* 4. Compact 6-Slot Weapon Belt Strip (Tap any unevolved weapon to open Evolution Window!) */}
       <View style={st.weaponBar} testID="lab-shop-weapon-belt">
         <View style={st.weaponBarHead}>
           <Text style={st.weaponBarLabel}>WEAPONS ({run.weapons.length}/{LAB_MAX_WEAPONS})</Text>
@@ -524,7 +615,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </View>
 
-      {/* 6. Bold GO Button + Next Enemy Trait Chips */}
+      {/* 5. Bold GO Button + Next Enemy Trait Chips */}
       <View style={st.nextFloorBlock}>
         <View style={st.nextTraitRow}>
           <Text style={st.nextEnemyLabel} numberOfLines={1}>
@@ -568,7 +659,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </TactilePressable>
       </View>
 
-      {/* 7. Optional PostHog Fun Rating tucked cleanly at bottom */}
+      {/* 6. Optional PostHog Fun Rating tucked cleanly at bottom */}
       {lastVic && (
         <RoundFunPrompt
           compact
@@ -587,45 +678,75 @@ const st = StyleSheet.create({
   scroll: { flex: 1 },
   content: { padding: 12, paddingBottom: 28, gap: 9, maxWidth: 540, width: '100%', alignSelf: 'center' },
 
-  // Header
+  // Compact Header (Left: Back + Hearts + Build | Top-Right: ONE Unified Coin Purse!)
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
   backBtn: {
-    width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+    width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
     backgroundColor: PAPER.cream, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
   },
-  headerStats: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  statPillGold: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FEF9C3', borderRadius: 999, borderWidth: 1.5, borderColor: '#CA8A04',
-    paddingHorizontal: 10, paddingVertical: 4.5,
-  },
-  statPillGoldText: { fontFamily: MONO_FONT, fontSize: 13.5, fontWeight: '900', color: '#713F12', fontVariant: ['tabular-nums'] },
   statPillHeart: {
-    flexDirection: 'row', alignItems: 'center', gap: 3.5,
-    backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: '#DC2626',
-    paddingHorizontal: 9, paddingVertical: 4.5,
-  },
-  statPillHeartText: { fontFamily: MONO_FONT, fontSize: 12.5, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
-  statPillShield: {
     flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: '#DC2626',
+    paddingHorizontal: 8, paddingVertical: 4,
+  },
+  statPillHeartText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
+  statPillShield: {
+    flexDirection: 'row', alignItems: 'center', gap: 2.5,
     backgroundColor: '#DCFCE7', borderRadius: 999, borderWidth: 1.5, borderColor: '#15803D',
-    paddingHorizontal: 7, paddingVertical: 4.5,
+    paddingHorizontal: 6.5, paddingVertical: 4,
   },
-  statPillShieldText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: '#166534' },
-  headerQuickBtns: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  statPillShieldText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#166534' },
   quickBuildBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
+    flexDirection: 'row', alignItems: 'center', gap: 3.5,
     backgroundColor: '#CCFBF1', borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0F766E',
-    paddingHorizontal: 8, height: 32,
+    paddingHorizontal: 7.5, height: 30,
   },
-  quickBuildText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', color: '#115E59' },
+  quickBuildText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#115E59' },
   quickGraphBtn: {
-    width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
+    width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FEF3C7', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#D97706',
+  },
+  topRightPurse: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FEF9C3',
+    borderRadius: 999,
+    borderWidth: 1.8,
+    borderBottomWidth: 3,
+    borderColor: '#CA8A04',
+    paddingHorizontal: 10,
+    paddingVertical: 4.5,
+    flexShrink: 0,
+  },
+  waveEarnedTag: {
+    backgroundColor: '#15803D',
+    borderRadius: 999,
+    paddingHorizontal: 6.5,
+    paddingVertical: 1.5,
+  },
+  waveEarnedText: {
+    fontFamily: MONO_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#FFFDF7',
+    fontVariant: ['tabular-nums'],
+  },
+  totalCoinInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  statPillGoldText: {
+    fontFamily: MONO_FONT,
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#713F12',
+    fontVariant: ['tabular-nums'],
   },
 
   coopSlot: { width: '100%' },
-  coinBankWrap: { width: '100%' },
 
   // Action Bar
   actionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
@@ -662,7 +783,7 @@ const st = StyleSheet.create({
   oddsDot: { width: 8, height: 8, borderRadius: 4 },
   oddsPctText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
-  // 2×2 Color-Coded Offer Grid
+  // 2×2 Rarity-Colored Offer Grid (Top-Right Price Pill + Full-Width Plain-English Copy!)
   offersGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
   offerCard: {
     borderRadius: 14,
@@ -684,34 +805,38 @@ const st = StyleSheet.create({
     backgroundColor: '#B45309', paddingVertical: 2.5, paddingHorizontal: 6,
   },
   heldRibbonText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.5 },
-  offerInner: { padding: 9, gap: 7, flex: 1, justifyContent: 'space-between' },
-  offerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  offerInner: { padding: 9, gap: 6, flex: 1 },
+  offerHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   offerIconWrap: {
-    width: 38, height: 38, borderRadius: 10, borderWidth: 1.5,
+    width: 34, height: 34, borderRadius: 9, borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0, position: 'relative',
   },
   legendStar: {
     position: 'absolute', top: -4, right: -4,
-    width: 15, height: 15, borderRadius: 7.5, backgroundColor: '#B91C1C',
+    width: 14, height: 14, borderRadius: 7, backgroundColor: '#B91C1C',
     alignItems: 'center', justifyContent: 'center',
   },
   offerTitleBox: { flex: 1, minWidth: 0, gap: 1 },
-  offerName: { fontFamily: DISPLAY_FONT, fontSize: 13, lineHeight: 15.5, fontWeight: '900', color: INK },
+  offerName: { fontFamily: DISPLAY_FONT, fontSize: 12.5, lineHeight: 15, fontWeight: '900', color: INK },
   offerKindMicro: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '800', color: PAPER.inkMuted, letterSpacing: 0.4 },
-  statBlock: { gap: 2.5 },
-  statBullet: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 14.5, fontWeight: '800' },
-  offerFooter: { flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 2 },
-  pricePill: {
+  pricePillTopRight: {
     backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
-    paddingHorizontal: 10, paddingVertical: 3.5,
+    paddingHorizontal: 7, paddingVertical: 3, flexShrink: 0, alignSelf: 'flex-start',
   },
   pricePillSold: { backgroundColor: '#E2E8F0', borderColor: '#94A3B8' },
   pricePillNoCoins: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   pricePillLockPrompt: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   pricePillSaved: { backgroundColor: '#B45309', borderColor: '#78350F' },
-  priceText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
+  priceText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   priceTextNoCoins: { color: '#991B1B' },
   priceTextLight: { color: '#FFFDF7' },
+  offerSummaryText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    fontWeight: '600',
+    color: '#2E2115',
+  },
 
   // Compact Equipped Weapon Belt
   weaponBar: {

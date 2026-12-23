@@ -49,8 +49,7 @@ import {
 import { triggerHaptic } from '@/utils/haptics';
 import { LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
-import { getLabRelicStatLines, getLabWeaponStatLines } from './itemStats';
-import type { LabItemStatLine, LabPendingTreasureChest, LabRarity } from './types';
+import type { LabPendingTreasureChest, LabRarity } from './types';
 
 export interface LabTreasureChestModalProps {
   chest: LabPendingTreasureChest;
@@ -67,15 +66,6 @@ const POP_MS = 560; // f35 — ONE decisive lid explosion + sunburst + coin foun
 const LIFT_START_MS = 624; // f39 — chest glides up to crown the 3 emerging cards
 const CARDS_START_MS = 672; // f42 — 3 staggered rarity-tinted free item cards fan out
 const CLAIM_EXIT_MS = exitMs(MS.move); // ~168ms snappy exit celebration (0 POP-OUT!)
-
-const statToneColor = (tone: LabItemStatLine['tone']): string => {
-  switch (tone) {
-    case 'pos': return '#166534';
-    case 'neg': return '#B91C1C';
-    case 'synergy': return '#5B21B6';
-    default: return '#334155';
-  }
-};
 
 const chestAuraForRarity = (rarity: LabRarity): { ray: string; glow: string; ring: string; badgeBg: string; label: string } => {
   if (rarity === 4) {
@@ -283,12 +273,10 @@ const TreasureChoiceCard: React.FC<{
   const relic = isRelic ? LAB_RELIC_MAP.get(choice.itemId) : undefined;
   const weapon = !isRelic ? LAB_WEAPON_MAP.get(choice.itemId) : undefined;
   const name = relic?.name ?? weapon?.name ?? choice.itemId;
+  const summary = relic?.summary ?? weapon?.summary ?? '';
   const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
   const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
   const rarity = LAB_RARITY_MAP[choice.rarity];
-  const statLines = isRelic
-    ? getLabRelicStatLines(choice.itemId)
-    : getLabWeaponStatLines(choice.itemId, false);
   const isChosen = claimingState === 'chosen';
 
   return (
@@ -347,13 +335,7 @@ const TreasureChoiceCard: React.FC<{
             )}
           </View>
 
-          <View style={st.choiceStatsBlock}>
-            {statLines.slice(0, 3).map((ln, i) => (
-              <Text key={i} style={[st.choiceStatLine, { color: statToneColor(ln.tone) }]} numberOfLines={2}>
-                {ln.text}
-              </Text>
-            ))}
-          </View>
+          <Text style={st.choiceSummaryText}>{summary}</Text>
 
           {!compact && (
             <View style={st.choiceFooter}>
@@ -1168,14 +1150,12 @@ const st = StyleSheet.create({
     color: '#FFFDF7',
     letterSpacing: 0.5,
   },
-  choiceStatsBlock: {
-    gap: 2.5,
-  },
-  choiceStatLine: {
+  choiceSummaryText: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
+    fontSize: 11.5,
     lineHeight: 15.5,
-    fontWeight: '800',
+    fontWeight: '600',
+    color: '#2E2115',
   },
   choiceFooter: {
     marginTop: 4,

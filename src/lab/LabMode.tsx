@@ -461,6 +461,7 @@ export interface LabModeProps {
   devForceHiddenChestSlot?: number;
   devOpenChestNow?: boolean;
   devChestTrigger?: boolean;
+  devStartInShop?: boolean;
 }
 
 export const LabMode: React.FC<LabModeProps> = ({
@@ -473,6 +474,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   devForceHiddenChestSlot,
   devOpenChestNow,
   devChestTrigger,
+  devStartInShop,
 }) => {
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
@@ -493,6 +495,11 @@ export const LabMode: React.FC<LabModeProps> = ({
     const { run: rawRun, fight: rawFight } = startLabFloor(fresh, {
       forceHiddenChestSlot: devForceHiddenChestSlot,
     });
+    if (devStartInShop) {
+      const wonFight: LabFightState = { ...rawFight, foeHp: 0, status: 'won' };
+      const shopRun = advanceAfterLabFloorWin(rawRun, wonFight);
+      return { run: shopRun, fight: null };
+    }
     const nextRun: LabRunState = devOpenChestNow
       ? { ...rawRun, pendingTreasure: createLabTreasurePreview(rawRun, rawFight.floor, devForceHiddenChestSlot ?? 4) }
       : rawRun;
@@ -519,7 +526,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   defeatFreezeRef.current = defeatFreeze;
   const [chainIdx, setChainIdx] = useState(-1);
   const [chainPlaying, setChainPlaying] = useState(false);
-  const [displayHp, setDisplayHp] = useState(() => devBootState?.fight.foeHp ?? 0);
+  const [displayHp, setDisplayHp] = useState(() => devBootState?.fight?.foeHp ?? 0);
   const [runningDamage, setRunningDamage] = useState(0);
   const [runningCoins, setRunningCoins] = useState(0);
   const [manualHintIds, setManualHintIds] = useState<string[]>([]);

@@ -28,7 +28,8 @@ export default function DevLabStudio() {
   const startRaw = firstParam(params.start)?.trim();
   const devOpenChestNow = view === 'chest-reveal';
   const devChestTrigger = view === 'chest-trigger';
-  const devAutoStart = devOpenChestNow || devChestTrigger || startRaw === '1' || startRaw === 'true';
+  const devStartInShop = view === 'shop';
+  const devAutoStart = devOpenChestNow || devChestTrigger || devStartInShop || startRaw === '1' || startRaw === 'true';
 
   const seedNum = Number(firstParam(params.seed));
   const devSeed = Number.isFinite(seedNum) && seedNum > 0 ? Math.floor(seedNum) : 4242;
@@ -53,6 +54,7 @@ export default function DevLabStudio() {
       devForceHiddenChestSlot={devForceHiddenChestSlot}
       devOpenChestNow={devOpenChestNow}
       devChestTrigger={devChestTrigger}
+      devStartInShop={devStartInShop}
     />
   );
 }
