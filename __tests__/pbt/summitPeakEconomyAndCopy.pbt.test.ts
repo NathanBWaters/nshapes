@@ -309,23 +309,23 @@ describe('Summit Peak Economy & Copy PBT', () => {
     );
   });
 
-  it('Property 5: Exhaustive catalog integrity (19 attrs, 15 fighters, 28 weapons, 89 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
+  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 38 weapons, 138 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
     // Exact canonical counts
-    expect(LAB_ATTRIBUTES).toHaveLength(19);
+    expect(LAB_ATTRIBUTES).toHaveLength(20);
     expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
-    expect(LAB_WEAPONS).toHaveLength(28);
-    expect(LAB_RELICS).toHaveLength(89);
+    expect(LAB_WEAPONS).toHaveLength(38);
+    expect(LAB_RELICS).toHaveLength(138);
     expect(LAB_RARITIES).toHaveLength(4);
     expect(LAB_PRESETS).toHaveLength(10);
     expect(LAB_ENEMIES).toHaveLength(6);
 
     // Unique IDs everywhere
-    expect(new Set(LAB_ATTRIBUTES.map(a => a.id)).size).toBe(19);
+    expect(new Set(LAB_ATTRIBUTES.map(a => a.id)).size).toBe(20);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.id)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter))).toEqual(new Set(CANONICAL_FIGHTER_LIST));
-    expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(28);
-    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(89);
+    expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(38);
+    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(138);
     expect(new Set(LAB_PRESETS.map(p => p.id)).size).toBe(10);
 
     // Scope & attribute metadata

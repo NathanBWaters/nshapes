@@ -34,6 +34,7 @@ import {
 import { buildLabFloorDamageStory, describeLabDamageSource } from './damageStory';
 import {
   formatLabStatValue,
+  getUnderstudyTargets,
   getVisibleLabAttributes,
   isLabStatOverflow,
   LAB_MAX_WEAPONS,
@@ -50,6 +51,7 @@ export interface LabBuildDrawerProps {
   initialTab: LabDrawerTab;
   run: LabRunState;
   fight: LabFightState | null;
+  onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
   onClose: () => void;
 }
 
@@ -280,6 +282,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
   initialTab,
   run,
   fight,
+  onReorderWeapon,
   onClose,
 }) => {
   const [tab, setTab] = useState<LabDrawerTab>(initialTab);
@@ -586,67 +589,122 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
               )}
             </View>
 
-            {/* 4. Weapons Belt */}
+            {/* 4. Weapons Belt (with ◀/▶ Reordering & Understudy Copy Indicator!) */}
             <View style={st.section} testID="lab-build-weapons">
               <View style={st.sectionHeadRow}>
                 <Text style={st.sectionLabel}>WEAPONS BELT ({summary.weapons.length} / {LAB_MAX_WEAPONS})</Text>
                 <Text style={st.sectionMeta}>{run.evolvedWeapons.length} evolved</Text>
               </View>
               <View style={st.itemList}>
-                {summary.weapons.map(({ id, def, evolved }) => {
-                  const rm = LAB_RARITY_MAP[def.rarity];
-                  const ref = `weapon:${id}`;
-                  const dmg = sourceDamage[ref] ?? 0;
-                  const coins = sourceCoins[ref] ?? 0;
-                  const trigs = sourceTriggers[ref] ?? 0;
-                  return (
-                    <View
-                      key={id}
-                      testID={`lab-build-weapon-${id}`}
-                      style={[
-                        st.itemCard,
-                        { borderColor: evolved ? '#7C3AED' : rm.border, borderWidth: evolved || def.rarity >= 3 ? 2 : 1.5 },
-                        evolved && st.itemCardEvolved,
-                      ]}
-                    >
-                      <View style={[st.itemIconBox, { backgroundColor: rm.bg, borderColor: rm.border }]}>
-                        <WeaponArtIcon weaponId={LAB_VOICE_MAP[id] ?? id} fallbackIcon={def.icon} size={24} color={def.accent} />
-                      </View>
-                      <View style={st.itemCol}>
-                        <View style={st.itemTopRow}>
-                          <Text style={st.itemName} numberOfLines={1}>
-                            {evolved ? def.evoName : def.name}
-                          </Text>
-                          <LabScopeBadge scope={def.scope} compact />
-                          <View style={[st.rarityPill, { backgroundColor: rm.bg, borderColor: rm.border }]}>
-                            <Text style={[st.rarityPillText, { color: rm.color }]}>{rm.short}</Text>
+                {(() => {
+                  const underTargets = new Set(getUnderstudyTargets(run));
+                  const canReorder = Boolean(onReorderWeapon) && summary.weapons.length >= 2;
+                  return summary.weapons.map(({ id, def, evolved }, idx) => {
+                    const rm = LAB_RARITY_MAP[def.rarity];
+                    const ref = `weapon:${id}`;
+                    const dmg = sourceDamage[ref] ?? 0;
+                    const coins = sourceCoins[ref] ?? 0;
+                    const trigs = sourceTriggers[ref] ?? 0;
+                    const isCopied = underTargets.has(id);
+                    let underStatus: { text: string; warn: boolean } | null = null;
+                    if (id === 'understudy') {
+                      const leftId = idx > 0 ? run.weapons[idx - 1] : null;
+                      const rightId = evolved && idx + 1 < run.weapons.length ? run.weapons[idx + 1] : null;
+                      const leftName = leftId ? (LAB_WEAPON_MAP.get(leftId)?.name ?? leftId) : null;
+                      const rightName = rightId ? (LAB_WEAPON_MAP.get(rightId)?.name ?? rightId) : null;
+                      if (leftName && rightName) underStatus = { text: `⇄ COPIES ${leftName} + ${rightName}`, warn: false };
+                      else if (leftName) underStatus = { text: `← COPIES ${leftName}`, warn: false };
+                      else if (rightName) underStatus = { text: `→ COPIES ${rightName}`, warn: false };
+                      else underStatus = { text: '⚠ MOVE RIGHT', warn: true };
+                    }
+                    return (
+                      <View
+                        key={id}
+                        testID={`lab-build-weapon-${id}`}
+                        style={[
+                          st.itemCard,
+                          { borderColor: evolved || isCopied ? '#7C3AED' : rm.border, borderWidth: evolved || isCopied || def.rarity >= 3 ? 2 : 1.5 },
+                          evolved && st.itemCardEvolved,
+                        ]}
+                      >
+                        <View style={[st.itemIconBox, { backgroundColor: rm.bg, borderColor: rm.border }]}>
+                          <WeaponArtIcon weaponId={LAB_VOICE_MAP[id] ?? id} fallbackIcon={def.icon} size={24} color={def.accent} />
+                        </View>
+                        <View style={st.itemCol}>
+                          <View style={st.itemTopRow}>
+                            <Text style={st.itemName} numberOfLines={1}>
+                              {evolved ? def.evoName : def.name}
+                            </Text>
+                            <LabScopeBadge scope={def.scope} compact />
+                            <View style={[st.rarityPill, { backgroundColor: rm.bg, borderColor: rm.border }]}>
+                              <Text style={[st.rarityPillText, { color: rm.color }]}>{rm.short}</Text>
+                            </View>
+                            {evolved && (
+                              <View style={st.evoPill}>
+                                <Icon name="delapouite/sparkles" size={9} color="#FFFDF7" noShadow />
+                                <Text style={st.evoPillText}>EVO</Text>
+                              </View>
+                            )}
+                            {isCopied && (
+                              <View style={st.copiedPill}>
+                                <Text style={st.copiedPillText}>COPIED ×2</Text>
+                              </View>
+                            )}
                           </View>
-                          {evolved && (
-                            <View style={st.evoPill}>
-                              <Icon name="delapouite/sparkles" size={9} color="#FFFDF7" noShadow />
-                              <Text style={st.evoPillText}>EVO</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={st.itemDesc}>{evolved ? def.evoSummary : def.summary}</Text>
-                        <View style={st.itemFooterRow}>
-                          {def.tradeoffLabel && (
-                            <View style={st.tradeoffMini}>
-                              <Text style={st.tradeoffMiniText}>{def.tradeoffLabel}</Text>
-                            </View>
-                          )}
-                          {(dmg > 0 || coins > 0 || trigs > 0) && (
-                            <View style={st.contribRow}>
-                              {dmg > 0 && <Text style={st.contribDmg}>{dmg} DMG</Text>}
-                              {coins > 0 && <Text style={st.contribCoin}>+{coins}¢</Text>}
-                              {trigs > 0 && <Text style={st.contribTrig}>{trigs}×</Text>}
-                            </View>
-                          )}
+                          <Text style={st.itemDesc}>{evolved ? def.evoSummary : def.summary}</Text>
+                          <View style={st.itemFooterRow}>
+                            {underStatus && (
+                              <View
+                                testID="lab-understudy-status"
+                                style={[st.understudyBadge, underStatus.warn && st.understudyBadgeWarn]}
+                              >
+                                <Text style={[st.understudyBadgeText, underStatus.warn && st.understudyBadgeTextWarn]}>
+                                  {underStatus.text}
+                                </Text>
+                              </View>
+                            )}
+                            {def.tradeoffLabel && (
+                              <View style={st.tradeoffMini}>
+                                <Text style={st.tradeoffMiniText}>{def.tradeoffLabel}</Text>
+                              </View>
+                            )}
+                            {canReorder && (
+                              <View style={st.drawerReorderRow}>
+                                <TactilePressable
+                                  testID={`lab-build-weapon-move-left-${idx}`}
+                                  disabled={idx === 0}
+                                  onPress={() => onReorderWeapon?.(idx, idx - 1)}
+                                  style={[st.drawerReorderBtn, idx === 0 && st.drawerReorderDisabled]}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Move ${def.name} left`}
+                                >
+                                  <Text style={st.drawerReorderText}>◀</Text>
+                                </TactilePressable>
+                                <TactilePressable
+                                  testID={`lab-build-weapon-move-right-${idx}`}
+                                  disabled={idx >= summary.weapons.length - 1}
+                                  onPress={() => onReorderWeapon?.(idx, idx + 1)}
+                                  style={[st.drawerReorderBtn, idx >= summary.weapons.length - 1 && st.drawerReorderDisabled]}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Move ${def.name} right`}
+                                >
+                                  <Text style={st.drawerReorderText}>▶</Text>
+                                </TactilePressable>
+                              </View>
+                            )}
+                            {(dmg > 0 || coins > 0 || trigs > 0) && (
+                              <View style={st.contribRow}>
+                                {dmg > 0 && <Text style={st.contribDmg}>{dmg} DMG</Text>}
+                                {coins > 0 && <Text style={st.contribCoin}>+{coins}¢</Text>}
+                                {trigs > 0 && <Text style={st.contribTrig}>{trigs}×</Text>}
+                              </View>
+                            )}
+                          </View>
                         </View>
                       </View>
-                    </View>
-                  );
-                })}
+                    );
+                  });
+                })()}
               </View>
             </View>
 
@@ -958,6 +1016,11 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({
 
                     {/* Match Special Badges + HP Delta */}
                     <View style={st.matchMetaRow}>
+                      {currentMatch.isAllSameEverything && (
+                        <View style={st.specialTagCyan} testID="lab-receipt-clone-trio">
+                          <Text style={st.specialTagText}>CLONE TRIO</Text>
+                        </View>
+                      )}
                       {currentMatch.isAllUnique && (
                         <View style={st.specialTagPurple}><Text style={st.specialTagText}>ALL-UNIQUE</Text></View>
                       )}
@@ -2062,6 +2125,69 @@ const st = StyleSheet.create({
     lineHeight: 17.5,
     color: PAPER.inkMuted,
     textAlign: 'center',
+  },
+  specialTagCyan: {
+    backgroundColor: '#0E7490',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  copiedPill: {
+    backgroundColor: '#6D28D9',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+  },
+  copiedPillText: {
+    fontFamily: MONO_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: '#FFFDF7',
+  },
+  understudyBadge: {
+    backgroundColor: '#EDE9FE',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#7C3AED',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  understudyBadgeWarn: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  understudyBadgeText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#5B21B6',
+  },
+  understudyBadgeTextWarn: {
+    color: '#92400E',
+  },
+  drawerReorderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  drawerReorderBtn: {
+    width: 24,
+    height: 20,
+    borderRadius: 6,
+    backgroundColor: '#F1EFE7',
+    borderWidth: 1,
+    borderColor: PAPER.kraftRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drawerReorderDisabled: {
+    opacity: 0.3,
+  },
+  drawerReorderText: {
+    fontFamily: MONO_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    color: INK,
   },
 });
 

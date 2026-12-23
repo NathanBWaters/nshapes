@@ -105,6 +105,7 @@ import {
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
   LAB_VOICE_MAP,
+  reorderLabWeapon,
   rerollLabShop,
   resolveLabMatch,
   retryLabFloor,
@@ -2180,6 +2181,10 @@ export const LabMode: React.FC<LabModeProps> = ({
               return next;
             });
           }}
+          onReorderWeapon={(fromIdx, toIdx) => {
+            sfx('click');
+            setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
+          }}
           onOpenBuild={() => handleOpenDrawer('build')}
           onOpenBreakdown={() => handleOpenDrawer('breakdown')}
           onNextFloor={handleStartNextFloor}
@@ -2236,6 +2241,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           initialTab={drawerTab ?? 'build'}
           run={run}
           fight={null}
+          onReorderWeapon={(fromIdx, toIdx) => {
+            sfx('click');
+            setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
+          }}
           onClose={() => setDrawerTab(null)}
         />
         {showTreasureModal && pendingTreasure && (
@@ -2421,6 +2430,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           initialTab={drawerTab ?? 'build'}
           run={run}
           fight={fight}
+          onReorderWeapon={(fromIdx, toIdx) => {
+            sfx('click');
+            setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
+          }}
           onClose={() => setDrawerTab(null)}
         />
         {showTreasureModal && pendingTreasure && (
@@ -3053,6 +3066,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           initialTab={drawerTab ?? 'build'}
           run={run}
           fight={fight}
+          onReorderWeapon={(fromIdx, toIdx) => {
+            sfx('click');
+            setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
+          }}
           onClose={() => setDrawerTab(null)}
         />
 

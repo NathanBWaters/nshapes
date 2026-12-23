@@ -23,6 +23,7 @@ import {
   advanceAfterLabFloorWin,
   createLabRunForFighter,
   createLabTreasurePreview,
+  generateLabShop,
   resolveLabMatch,
   startLabFloor,
 } from '@/lab/engine';
@@ -308,7 +309,8 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
   it('maps Summit Peak Co-Op VFX tokens and serializes run builds cleanly', () => {
     expect(resolveLabCoopVfxSource('weapon:keen-dagger')).toBe('weapon:glass-sword');
     expect(resolveLabCoopVfxSource('weapon:crossbow-sight')).toBe('weapon:bounty-poster');
-    expect(resolveLabCoopVfxSource('weapon:vitality-bloom')).toBe('weapon:mending-charm');
+    expect(resolveLabCoopVfxSource('weapon:understudy')).toBe('weapon:understudy');
+    expect(resolveLabCoopVfxSource('weapon:clone-mirror')).toBe('weapon:twin-seed');
     expect(resolveLabCoopVfxSource(undefined, true)).toBe('event:rainbow');
 
     const run = createLabRunForFighter('March Hare', 1337);
@@ -317,5 +319,61 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(wire.hearts).toBe(run.hearts);
     expect(wire.maxHearts).toBe(run.maxHearts);
     expect(wire.weapons).toEqual(run.weapons);
+  });
+
+  it('renders Understudy copy status and ◀/▶ belt reorder controls in LabShopView', () => {
+    const base = createLabRunForFighter('Orange Tabby', 9901);
+    const withUnderstudy = generateLabShop(
+      { ...base, floor: 2, coins: 120, weapons: ['understudy', 'blast-powder', 'flint-spark'] },
+      0
+    ).run;
+    const onReorder = jest.fn();
+    const view = render(
+      wrap(
+        <LabShopView
+          run={withUnderstudy}
+          funRating={null}
+          funTags={[]}
+          onRateFight={() => {}}
+          onBuyOffer={() => {}}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onHeal={() => {}}
+          onReorderWeapon={onReorder}
+          onOpenBuild={() => {}}
+          onOpenBreakdown={() => {}}
+          onNextFloor={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+    expect(view.getByTestId('lab-shop-understudy-status')).toBeTruthy();
+    expect(collectText(view.toJSON())).toContain('MOVE RIGHT');
+    fireEvent.press(view.getByTestId('lab-shop-weapon-move-right-0'));
+    expect(onReorder).toHaveBeenCalledWith(0, 1);
+
+    // When positioned at slot 1, shows ← COPIES Blast Powder
+    const slot1Run = { ...withUnderstudy, weapons: ['blast-powder', 'understudy', 'flint-spark'] };
+    const view2 = render(
+      wrap(
+        <LabShopView
+          run={slot1Run}
+          funRating={null}
+          funTags={[]}
+          onRateFight={() => {}}
+          onBuyOffer={() => {}}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onHeal={() => {}}
+          onReorderWeapon={onReorder}
+          onOpenBuild={() => {}}
+          onOpenBreakdown={() => {}}
+          onNextFloor={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+    expect(view2.getByTestId('lab-shop-understudy-status')).toBeTruthy();
+    expect(collectText(view2.toJSON())).toContain('← COPIES Blast Powder');
   });
 });

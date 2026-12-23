@@ -282,8 +282,8 @@ describe('Summit Peak Combat PBT', () => {
           const startHearts = startAtFullHp ? maxHearts : maxHearts - 2;
           const vitRun: LabRunState = {
             ...base,
-            weapons: ['vitality-bloom'],
-            relics: ['vitality-forge', 'overheal-cannon'],
+            weapons: [],
+            relics: ['medic-pouch', 'vitality-forge', 'overheal-cannon'],
             maxHearts,
             hearts: startHearts,
           };
@@ -292,7 +292,7 @@ describe('Summit Peak Combat PBT', () => {
           const prevRun = deepFreeze(started.run);
           const prevFight = deepFreeze({
             ...started.fight,
-            matches: 3, // Next match is the 4th match -> triggers Vitality Bloom!
+            matches: 5, // Next match is the 6th match -> triggers Medic Pouch!
             foeHp: 9999,
             foeMaxHp: 9999,
           });
@@ -338,7 +338,7 @@ describe('Summit Peak Combat PBT', () => {
           const res1 = applyLabMistake(frozenRun, bareFight);
           expect(res1.phoenixSaved).toBe(true);
           expect(res1.defeated).toBe(false);
-          expect(res1.run.hearts).toBe(Math.min(frozenRun.maxHearts, 2));
+          expect(res1.run.hearts).toBe(Math.min(frozenRun.maxHearts, 1));
           expect(res1.fight.phoenixUsedThisFight).toBe(true);
           expect(res1.fight.damageDealt).toBe(35);
           assertSummitPeakInvariants(res1.run, res1.fight, frozenRun, bareFight, 'phoenix-rescue');

@@ -4,7 +4,7 @@
  * Pure data contracts for Summit Peak's 19-attribute synergy graph, 4-tier rarity economy,
  * 2×/3× Critical Hit system, Vitality/Overheal sustain, cross-floor carryover, and Co-Op support.
  */
-import type { AttributeName, BoardConnection, Card, CharacterName, Color } from '@/types';
+import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type { AmbienceBiome } from '@/audio';
 
@@ -49,7 +49,7 @@ export interface LabItemStatLine {
   tone: 'pos' | 'neg' | 'synergy' | 'neutral';
 }
 
-/** 19 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
+/** 20 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
 export type LabAttrId =
   | 'slot_power'
   | 'links'
@@ -69,7 +69,8 @@ export type LabAttrId =
   | 'streak'
   | 'luck'
   | 'crit'
-  | 'vitality';
+  | 'vitality'
+  | 'clones';
 
 export interface LabAttrMeta {
   id: LabAttrId;
@@ -215,10 +216,20 @@ export interface LabRunAttributes {
   startingLinks: number;
   startingShields: number;
   boardSizeDelta: number;
-  /** Permanent run-long trait-hunt snowballs! */
+  /** Permanent run-long trait-hunt & match-pattern snowballs! */
   boltCharge: number;
   rainbowCount: number;
   uniqueCount: number;
+  cloneCount: number;
+  /** Permanent run-long flat & multiplier growth stats from Match-Pattern / Snowball / Reroll items. */
+  bonusBaseDmg: number;
+  bonusMatchDmgPct: number;
+  bonusChainPct: number;
+  bonusCoinPerMatch: number;
+  bonusCritMultPct: number;
+  snowballDmg: number;
+  /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
+  nextRelicDuplicate: number;
   /** Cumulative run counters that fuel cross-floor converters. */
   totalCoinsEarned: number;
   totalCardsBurned: number;
@@ -346,6 +357,8 @@ export interface LabShopOffer {
   sold: boolean;
   /** Shop Lock: freezes this offer & price across rerolls and into the next floor's Shop! */
   locked?: boolean;
+  /** Pre-lock price cached when Abyssal Hook discounts a locked offer (cleanly restores if unlocked). */
+  preLockPrice?: number;
   /** Explicit trade-off warning pill if this item carries a downside. */
   tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current build! */
@@ -485,6 +498,10 @@ export interface LabMatchRecord {
   isRainbow: boolean;
   isAllUnique: boolean;
   isAllBolts: boolean;
+  isAllSameEverything?: boolean;
+  isAllDiffShapes?: boolean;
+  isAllDiffNumbers?: boolean;
+  isAllDiffShading?: boolean;
   foeHpBefore: number;
   foeHpAfter: number;
   foeDefeated: boolean;
@@ -557,6 +574,17 @@ export interface LabFightState {
   /** Per-wave once-per-battle flags (Phoenix Feather, Link Mender). */
   phoenixUsedThisFight?: boolean;
   linkMenderUsedThisFight?: boolean;
+  /** Per-fight state for Bingo Card, Golden Goose, Cryo Capacitor, Bounty Warrant, Polar Opposites, Flawless Crystal & Amplifier Coil. */
+  bingoStampedSlots?: number[];
+  bingoCount?: number;
+  goldenEggSlot?: number | null;
+  cryoSlot?: number | null;
+  cryoMatchesLeft?: number;
+  wantedTrait?: { attr: 'color' | 'shape'; value: string } | null;
+  prevMatchColors?: Color[];
+  prevMatchShapes?: Shape[];
+  flawlessStacks?: number;
+  overchargeNextProc?: number;
   /** Co-Op knocked-out cage state (awaiting floor clear / ally rescue). */
   caged?: boolean;
   /** Live per-fight bonuses ramped by weapons/converters/passives. */

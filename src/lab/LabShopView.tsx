@@ -46,6 +46,7 @@ import {
 } from './catalog';
 import {
   computeLabLiveStats,
+  getUnderstudyTargets,
   LAB_EVOLVE_SHOP_COST,
   LAB_HEAL_COST,
   LAB_MAX_WEAPONS,
@@ -75,6 +76,7 @@ export interface LabShopViewProps {
   onToggleLock: (index: number) => void;
   onReroll: () => void;
   onHeal: () => void;
+  onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
   onOpenEvoModal?: () => void;
   onOpenBuild: () => void;
   onOpenBreakdown: () => void;
@@ -99,6 +101,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onToggleLock,
   onReroll,
   onHeal,
+  onReorderWeapon,
   onOpenEvoModal,
   onOpenBuild,
   onOpenBreakdown,
@@ -558,61 +561,148 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         })}
       </SpotlightTarget>
 
-      {/* 4. Compact 6-Slot Weapon Belt Strip (Tap any unevolved weapon to open Evolution Window!) */}
+      {/* 4. Compact 6-Slot Weapon Belt Strip (Tap to Evolve/Inspect + ◀/▶ Belt Reordering & Understudy Indicator!) */}
       <View style={st.weaponBar} testID="lab-shop-weapon-belt">
-        <View style={st.weaponBarHead}>
-          <Text style={st.weaponBarLabel}>WEAPONS ({run.weapons.length}/{LAB_MAX_WEAPONS})</Text>
-          {canOpenEvo && (
-            <TactilePressable
-              testID="lab-shop-open-evo"
-              onPress={onOpenEvoModal}
-              style={[st.evoMiniBtn, hasFreeEvo && st.evoMiniBtnFree]}
-            >
-              <Icon name="lorc/crystal-shine" size={11} color={hasFreeEvo ? '#FFFDF7' : '#6D28D9'} noShadow />
-              <Text style={[st.evoMiniBtnText, hasFreeEvo && st.evoMiniBtnTextFree]}>
-                {hasFreeEvo ? `Evolve FREE (${run.freeEvoTokens})` : `Evolve (${LAB_EVOLVE_SHOP_COST}¢)`}
-              </Text>
-            </TactilePressable>
-          )}
-        </View>
-        <View style={st.weaponSlotsRow}>
-          {Array.from({ length: LAB_MAX_WEAPONS }).map((_, slotIdx) => {
-            const wid = run.weapons[slotIdx];
-            const w = wid ? LAB_WEAPON_MAP.get(wid) : undefined;
-            const evolved = wid ? run.evolvedWeapons.includes(wid) : false;
-            const rarity = w ? LAB_RARITY_MAP[w.rarity] : undefined;
-            if (!w || !rarity) {
-              return <View key={slotIdx} style={st.weaponSlotEmpty} />;
+        {(() => {
+          const underIdx = run.weapons.indexOf('understudy');
+          const underEvo = run.evolvedWeapons.includes('understudy');
+          const underTargets = getUnderstudyTargets(run);
+          const underTargetSet = new Set(underTargets);
+          let underBanner: { text: string; warn: boolean } | null = null;
+          if (underIdx >= 0) {
+            const leftId = underIdx > 0 ? run.weapons[underIdx - 1] : null;
+            const rightId = underEvo && underIdx + 1 < run.weapons.length ? run.weapons[underIdx + 1] : null;
+            const leftName = leftId ? (LAB_WEAPON_MAP.get(leftId)?.name ?? leftId) : null;
+            const rightName = rightId ? (LAB_WEAPON_MAP.get(rightId)?.name ?? rightId) : null;
+            if (leftName && rightName) {
+              underBanner = { text: `⇄ COPIES ${leftName} + ${rightName}`, warn: false };
+            } else if (leftName) {
+              underBanner = { text: `← COPIES ${leftName}`, warn: false };
+            } else if (rightName) {
+              underBanner = { text: `→ COPIES ${rightName}`, warn: false };
+            } else {
+              underBanner = { text: '⚠ MOVE RIGHT TO COPY A WEAPON', warn: true };
             }
-            return (
-              <TactilePressable
-                key={wid}
-                onPress={() => {
-                  if (!evolved && canOpenEvo) onOpenEvoModal?.();
-                  else onOpenBuild();
-                }}
-                style={[
-                  st.weaponSlotFilled,
-                  { backgroundColor: rarity.cardBg, borderColor: evolved ? '#7C3AED' : rarity.border },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`${evolved ? w.evoName : w.name}${evolved ? ' (Evolved)' : ''}`}
-              >
-                <WeaponArtIcon
-                  weaponId={LAB_VOICE_MAP[w.id] ?? w.id}
-                  fallbackIcon={w.icon}
-                  size={22}
-                  color={w.accent}
-                />
-                {evolved && (
-                  <View style={st.weaponEvoPip}>
-                    <Icon name="delapouite/sparkles" size={8} color="#FFFDF7" noShadow />
-                  </View>
+          }
+          const canReorder = Boolean(onReorderWeapon) && run.weapons.length >= 2;
+          return (
+            <>
+              <View style={st.weaponBarHead}>
+                <Text style={st.weaponBarLabel}>WEAPONS ({run.weapons.length}/{LAB_MAX_WEAPONS})</Text>
+                {canOpenEvo && (
+                  <TactilePressable
+                    testID="lab-shop-open-evo"
+                    onPress={onOpenEvoModal}
+                    style={[st.evoMiniBtn, hasFreeEvo && st.evoMiniBtnFree]}
+                  >
+                    <Icon name="lorc/crystal-shine" size={11} color={hasFreeEvo ? '#FFFDF7' : '#6D28D9'} noShadow />
+                    <Text style={[st.evoMiniBtnText, hasFreeEvo && st.evoMiniBtnTextFree]}>
+                      {hasFreeEvo ? `Evolve FREE (${run.freeEvoTokens})` : `Evolve (${LAB_EVOLVE_SHOP_COST}¢)`}
+                    </Text>
+                  </TactilePressable>
                 )}
-              </TactilePressable>
-            );
-          })}
-        </View>
+              </View>
+              {underBanner && (
+                <View
+                  testID="lab-shop-understudy-status"
+                  style={[st.understudyPill, underBanner.warn && st.understudyPillWarn]}
+                >
+                  <Icon
+                    name="lorc/two-shadows"
+                    size={11}
+                    color={underBanner.warn ? '#92400E' : '#5B21B6'}
+                    noShadow
+                  />
+                  <Text
+                    style={[st.understudyPillText, underBanner.warn && st.understudyPillTextWarn]}
+                    numberOfLines={1}
+                  >
+                    {underBanner.text}
+                  </Text>
+                </View>
+              )}
+              <View style={st.weaponSlotsRow}>
+                {Array.from({ length: LAB_MAX_WEAPONS }).map((_, slotIdx) => {
+                  const wid = run.weapons[slotIdx];
+                  const w = wid ? LAB_WEAPON_MAP.get(wid) : undefined;
+                  const evolved = wid ? run.evolvedWeapons.includes(wid) : false;
+                  const rarity = w ? LAB_RARITY_MAP[w.rarity] : undefined;
+                  if (!w || !rarity) {
+                    return (
+                      <View key={slotIdx} style={st.weaponSlotCol}>
+                        <View style={st.weaponSlotEmpty} />
+                      </View>
+                    );
+                  }
+                  const isCopied = underTargetSet.has(wid);
+                  const isUnder = wid === 'understudy';
+                  return (
+                    <View key={wid} style={st.weaponSlotCol}>
+                      <TactilePressable
+                        testID={`lab-shop-belt-slot-${slotIdx}`}
+                        onPress={() => {
+                          if (!evolved && canOpenEvo) onOpenEvoModal?.();
+                          else onOpenBuild();
+                        }}
+                        style={[
+                          st.weaponSlotFilled,
+                          {
+                            backgroundColor: rarity.cardBg,
+                            borderColor: isCopied || isUnder ? '#7C3AED' : evolved ? '#7C3AED' : rarity.border,
+                          },
+                          isCopied && st.weaponSlotCopied,
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${evolved ? w.evoName : w.name}${evolved ? ' (Evolved)' : ''}`}
+                      >
+                        <WeaponArtIcon
+                          weaponId={LAB_VOICE_MAP[w.id] ?? w.id}
+                          fallbackIcon={w.icon}
+                          size={22}
+                          color={w.accent}
+                        />
+                        {evolved && (
+                          <View style={st.weaponEvoPip}>
+                            <Icon name="delapouite/sparkles" size={8} color="#FFFDF7" noShadow />
+                          </View>
+                        )}
+                        {isCopied && (
+                          <View style={st.weaponCopyPip}>
+                            <Text style={st.weaponCopyPipText}>2×</Text>
+                          </View>
+                        )}
+                      </TactilePressable>
+                      {canReorder && (
+                        <View style={st.reorderRow}>
+                          <TactilePressable
+                            testID={`lab-shop-weapon-move-left-${slotIdx}`}
+                            disabled={slotIdx === 0}
+                            onPress={() => onReorderWeapon?.(slotIdx, slotIdx - 1)}
+                            style={[st.reorderArrowBtn, slotIdx === 0 && st.reorderArrowDisabled]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Move ${w.name} left`}
+                          >
+                            <Text style={st.reorderArrowText}>◀</Text>
+                          </TactilePressable>
+                          <TactilePressable
+                            testID={`lab-shop-weapon-move-right-${slotIdx}`}
+                            disabled={slotIdx >= run.weapons.length - 1}
+                            onPress={() => onReorderWeapon?.(slotIdx, slotIdx + 1)}
+                            style={[st.reorderArrowBtn, slotIdx >= run.weapons.length - 1 && st.reorderArrowDisabled]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Move ${w.name} right`}
+                          >
+                            <Text style={st.reorderArrowText}>▶</Text>
+                          </TactilePressable>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </>
+          );
+        })()}
       </View>
 
       {/* 5. Bold GO Button + Next Enemy Trait Chips */}
@@ -854,12 +944,16 @@ const st = StyleSheet.create({
   evoMiniBtnText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6' },
   evoMiniBtnTextFree: { color: '#FFFDF7' },
   weaponSlotsRow: { flexDirection: 'row', gap: 6 },
+  weaponSlotCol: { flex: 1, gap: 3 },
   weaponSlotFilled: {
-    flex: 1, height: 38, borderRadius: 9, borderWidth: 1.8,
+    height: 38, borderRadius: 9, borderWidth: 1.8,
     alignItems: 'center', justifyContent: 'center', position: 'relative',
   },
+  weaponSlotCopied: {
+    borderWidth: 2.2,
+  },
   weaponSlotEmpty: {
-    flex: 1, height: 38, borderRadius: 9, borderWidth: 1.3, borderStyle: 'dashed', borderColor: '#CBD5E1',
+    height: 38, borderRadius: 9, borderWidth: 1.3, borderStyle: 'dashed', borderColor: '#CBD5E1',
     backgroundColor: '#F8F5EC',
   },
   weaponEvoPip: {
@@ -867,6 +961,26 @@ const st = StyleSheet.create({
     width: 14, height: 14, borderRadius: 7, backgroundColor: '#7C3AED',
     alignItems: 'center', justifyContent: 'center',
   },
+  weaponCopyPip: {
+    position: 'absolute', bottom: -4, left: -4,
+    backgroundColor: '#6D28D9', borderRadius: 6, paddingHorizontal: 3.5, paddingVertical: 0.5,
+  },
+  weaponCopyPipText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', color: '#FFFDF7' },
+  understudyPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    backgroundColor: '#EDE9FE', borderRadius: 8, borderWidth: 1.2, borderColor: '#7C3AED',
+    paddingHorizontal: 8, paddingVertical: 3.5,
+  },
+  understudyPillWarn: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
+  understudyPillText: { flexShrink: 1, fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6' },
+  understudyPillTextWarn: { color: '#92400E' },
+  reorderRow: { flexDirection: 'row', gap: 2, justifyContent: 'center' },
+  reorderArrowBtn: {
+    flex: 1, height: 18, borderRadius: 5, backgroundColor: '#F1EFE7',
+    borderWidth: 1, borderColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center',
+  },
+  reorderArrowDisabled: { opacity: 0.3 },
+  reorderArrowText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: INK },
 
   // Next Floor CTA
   nextFloorBlock: { gap: 6 },

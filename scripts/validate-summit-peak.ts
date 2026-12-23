@@ -2,11 +2,11 @@
  * Static Guardrail Validator for Summit Peak (`scripts/validate-summit-peak.ts`).
  *
  * Enforces Adventure-grade integrity across Summit Peak's catalog, engine, copy, and icons:
- *  1. Every Fighter (15), Weapon (28), Relic (84), and Attribute (19) has unique IDs & registered ICON_REGISTRY keys.
+ *  1. Every Fighter (15), Weapon (38), Relic (138), and Attribute (20) has unique IDs & registered ICON_REGISTRY keys.
  *  2. 100% Mechanical Honesty: EVERY weapon ID and relic ID in `catalog.ts` is referenced in `src/lab/engine.ts`.
  *  3. Plain-English Copy Standard: summaries <= 135 chars, zero banned terms ("dimension", "1D".."5D", "pink").
  *  4. Zero trademarked references across `src/lab/`.
- *  5. Complete audio voice mapping (`LAB_VOICE_MAP`) and Crit/Vitality archetype coverage.
+ *  5. Complete audio voice mapping (`LAB_VOICE_MAP`) and Crit/Vitality/Clones archetype coverage.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -61,8 +61,8 @@ for (const a of LAB_ATTRIBUTES) {
   attrIds.add(a.id);
   if (!validIcons.has(a.icon)) errors.push(`Attribute ${a.id} uses unregistered icon: ${a.icon}`);
 }
-if (!attrIds.has('crit') || !attrIds.has('vitality')) {
-  errors.push('Summit Peak must include first-class `crit` and `vitality` attributes.');
+if (!attrIds.has('crit') || !attrIds.has('vitality') || !attrIds.has('clones')) {
+  errors.push('Summit Peak must include first-class `crit`, `vitality`, and `clones` attributes.');
 }
 
 // 3. Validate 15 Fighters

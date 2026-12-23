@@ -15,6 +15,7 @@ import {
   advanceAfterLabFloorWin,
   buyLabShopOffer,
   claimLabTreasureChoice,
+  classifyLabMatch,
   computeLabLiveStats,
   continueLabEndless,
   createLabRunForFighter,
@@ -23,10 +24,12 @@ import {
   isLabCardMarked,
   LAB_EVOLVE_SHOP_COST,
   LAB_FINAL_FLOOR,
+  LAB_GRID_COLS,
   LAB_HEAL_COST,
   LAB_MAX_WEAPONS,
   nextLabRand,
   relicCount,
+  reorderLabWeapon,
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
@@ -106,6 +109,29 @@ const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
   return attrs;
 };
 
+/** Optimize Understudy belt positioning so it ALWAYS sits directly to the right of its strongest weapon! */
+const optimizeUnderstudyBelt = (run: LabRunState): LabRunState => {
+  const uIdx = run.weapons.indexOf('understudy');
+  if (uIdx < 0 || run.weapons.length < 2) return run;
+  const rank = (wid: string): number => {
+    if (wid === 'understudy') return -1;
+    const w = LAB_WEAPON_MAP.get(wid);
+    return (w?.rarity ?? 1) * 10 + (run.evolvedWeapons.includes(wid) ? 15 : 0);
+  };
+  let cur = run;
+  // Move strongest non-understudy weapon to slot 0, then put understudy in slot 1!
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = 0; i < cur.weapons.length; i++) {
+    const sc = rank(cur.weapons[i]);
+    if (sc > bestScore) { bestScore = sc; bestIdx = i; }
+  }
+  if (bestIdx > 0) cur = reorderLabWeapon(cur, bestIdx, 0);
+  const newUIdx = cur.weapons.indexOf('understudy');
+  if (newUIdx !== 1) cur = reorderLabWeapon(cur, newUIdx, 1);
+  return cur;
+};
+
 /** Pick the highest-value valid Set on the board given the player's current build synergies! */
 export const pickSmartLabSet = (
   run: LabRunState,
@@ -120,6 +146,11 @@ export const pickSmartLabSet = (
   const wantMarks = aff.has('marks') || run.weapons.includes('crossbow-sight') || run.weapons.includes('magnet');
   const wantCritShape = run.weapons.includes('keen-dagger');
   const wantReuse = run.weapons.includes('mirror-shard');
+  const wantClones = aff.has('clones') || run.weapons.includes('clone-mirror');
+  const hasPolar = run.weapons.includes('polar-opposites');
+  const hasBowling = run.weapons.includes('bowling-ball');
+  const hasGoose = run.weapons.includes('golden-goose');
+  const ownedRelics = new Set(run.relics);
 
   let best = sets[0];
   let bestScore = -1e9;
@@ -128,11 +159,12 @@ export const pickSmartLabSet = (
   for (const trio of sets) {
     const slots = trio.map(c => fight.board.findIndex(bc => bc.id === c.id));
     if (slots.some(s => s < 0)) continue;
+    const liveCards = slots.map(s => fight.board[s]);
     let score = 0;
 
     for (let k = 0; k < 3; k++) {
       const s = slots[k];
-      const c = fight.board[s];
+      const c = liveCards[k];
       score += (fight.slotPower[s] ?? 0) * 1.4;
       score += (c.bonusPoints ?? 0) * 0.9;
       score += (c.bonusMoney ?? 0) * 0.6;
@@ -141,21 +173,58 @@ export const pickSmartLabSet = (
       if (isLabCardMarked(c)) score += wantMarks ? 28 : 10;
       if (wantReuse && lastSet.has(s)) score += 12;
       if (fight.connections.some(cn => cn.positionA === s || cn.positionB === s)) score += 11;
+      if (hasGoose && fight.goldenEggSlot === s) score -= 45;
     }
 
-    const shapeActive = fight.activeAttributes.includes('shape');
-    const colorActive = fight.activeAttributes.includes('color');
-    if (shapeActive && trio.every(c => c.shape === 'squiggle')) {
-      score += wantBolts ? 36 : 4;
+    const t = classifyLabMatch(liveCards, fight.activeAttributes, fight.simplifiedTrait);
+
+    // Core & Trait-Hunt Pattern Growth Scoring
+    if (t.allOrange && (ownedRelics.has('amber-hearth') || ownedRelics.has('solar-wash') || run.weapons.includes('flint-spark'))) score += 24;
+    if (t.allBlue && (ownedRelics.has('cobalt-prism') || ownedRelics.has('cobalt-tide'))) score += 24;
+    if (t.allPurple && (ownedRelics.has('amethyst-ledger') || ownedRelics.has('amethyst-mist'))) score += 24;
+    if (t.allCircles && (ownedRelics.has('orbit-mortar') || ownedRelics.has('circle-lathe') || run.weapons.includes('blast-powder'))) score += 24;
+    if (t.allTriangles && (ownedRelics.has('apex-pyramid') || ownedRelics.has('pyramid-chisel'))) score += 24;
+    if (t.allBolts) score += (wantBolts || ownedRelics.has('storm-capacitor') || ownedRelics.has('storm-rod')) ? 36 : 4;
+    if (t.allSameShape && wantCritShape) score += 18;
+    if (t.all1s && ownedRelics.has('lone-star-seal')) score += 26;
+    if (t.all2s && ownedRelics.has('twin-mint-die')) score += 26;
+    if (t.all3s && ownedRelics.has('trinity-anvil')) score += 26;
+    if (t.allSameNumber && ownedRelics.has('steady-metronome')) score += 24;
+    if (t.isAllDiffNumbers && ownedRelics.has('ascending-ladder')) score += 28;
+    if (t.allSolid && ownedRelics.has('obsidian-seal')) score += 36;
+    if (t.allStriped && ownedRelics.has('stripe-loom')) score += 36;
+    if (t.allOutline && ownedRelics.has('chalk-etcher')) score += 36;
+    if (t.isAllDiffShading && ownedRelics.has('ink-spectrum')) score += 44;
+    if (t.isAllDiffShapes && ownedRelics.has('geo-compass')) score += 28;
+    if (t.isRainbow) score += (wantRainbow || ownedRelics.has('rainbow-chronicle')) ? 32 : 8;
+    if (t.isAllUnique) score += (wantUnique || ownedRelics.has('prism-obelisk')) ? 48 : 12;
+    if (t.isAllOrangeCircles && ownedRelics.has('solar-orb-emblem')) score += 48;
+    if (t.isAllBlueBolts && ownedRelics.has('azure-storm-crest')) score += 48;
+    if (t.isAllPurpleTriangles && ownedRelics.has('violet-apex-seal')) score += 48;
+    if (t.isAllSameEverything) {
+      score += (wantClones || ownedRelics.has('doppel-sigil') || ownedRelics.has('hall-of-mirrors') || ownedRelics.has('singularity-crown')) ? 65 : 14;
     }
-    if (shapeActive && wantCritShape && trio[0].shape === trio[1].shape && trio[1].shape === trio[2].shape) {
-      score += 18;
+
+    // Spatial / Contrast Weapon Scoring
+    if (hasBowling) {
+      const r0 = Math.floor(slots[0] / LAB_GRID_COLS);
+      const r1 = Math.floor(slots[1] / LAB_GRID_COLS);
+      const r2 = Math.floor(slots[2] / LAB_GRID_COLS);
+      const c0 = slots[0] % LAB_GRID_COLS;
+      const c1 = slots[1] % LAB_GRID_COLS;
+      const c2 = slots[2] % LAB_GRID_COLS;
+      if ((r0 === r1 && r1 === r2) || (c0 === c1 && c1 === c2)) score += 26;
     }
-    if (colorActive && new Set(trio.map(c => c.color)).size === 3) {
-      score += wantRainbow ? 32 : 8;
-    }
-    if (fight.activeAttributes.every(attr => new Set(trio.map(c => c[attr])).size === 3)) {
-      score += wantUnique ? 42 : 12;
+    if (hasPolar) {
+      const prevC = fight.prevMatchColors ?? [];
+      const prevS = fight.prevMatchShapes ?? [];
+      const nonWilds = liveCards.filter(c => !c.isWild);
+      if (
+        (t.colorActive && prevC.length > 0 && nonWilds.every(c => !prevC.includes(c.color))) ||
+        (t.shapeActive && prevS.length > 0 && nonWilds.every(c => !prevS.includes(c.shape)))
+      ) {
+        score += 24;
+      }
     }
 
     if (score > bestScore) {
@@ -266,7 +335,7 @@ const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunSt
     }
   }
 
-  return cur;
+  return optimizeUnderstudyBelt(cur);
 };
 
 /** Simulate a complete Summit Peak run from Floor 1 up to `config.maxFloor` (default 6)! */
@@ -286,19 +355,15 @@ export const simulateSummitPeakRun = (
       ? [...run.weapons.slice(0, LAB_MAX_WEAPONS - 1), config.injectWeaponId]
       : [...run.weapons, config.injectWeaponId];
     run = { ...run, weapons: nextWeapons };
-    if (config.injectWeaponId === 'vitality-bloom') {
-      run = { ...run, maxHearts: run.maxHearts + 1, hearts: run.hearts + 1 };
-    } else if (config.injectWeaponId === 'glass-lance') {
+    if (config.injectWeaponId === 'glass-lance') {
       const mh = Math.max(3, run.maxHearts - 1);
       run = { ...run, maxHearts: mh, hearts: Math.min(run.hearts, mh) };
     }
   }
   if (config.injectWeaponEvolved && config.injectWeaponId && !run.evolvedWeapons.includes(config.injectWeaponId)) {
     run = { ...run, evolvedWeapons: [...run.evolvedWeapons, config.injectWeaponId] };
-    if (config.injectWeaponId === 'vitality-bloom') {
-      run = { ...run, maxHearts: run.maxHearts + 1, hearts: run.hearts + 1 };
-    }
   }
+  run = optimizeUnderstudyBelt(run);
 
   const allInjectedRelics = [
     ...(config.injectRelicId ? [config.injectRelicId] : []),
@@ -313,18 +378,15 @@ export const simulateSummitPeakRun = (
     if (rid === 'glass-furnace' || rid === 'jackpot-crown' || rid === 'executioners-crown') {
       mh = Math.max(3, mh - 2);
       h = Math.min(h, mh);
-    } else if (rid === 'loaded-dice') {
+    } else if (rid === 'loaded-dice' || rid === 'devils-bargain') {
       mh = Math.max(3, mh - 1);
       h = Math.min(h, mh);
-    } else if (rid === 'honey-tea' || rid === 'blood-anvil' || rid === 'golden-apple') {
-      mh += 1;
-      h += 1;
-    } else if (rid === 'heart-charm' || rid === 'iron-heart') {
+    } else if (rid === 'titans-heart') {
       mh += 2;
       h += 2;
-    } else if (rid === 'titans-heart' || rid === 'immortal-bloom') {
-      mh += 3;
-      h += 3;
+    } else if (rid === 'immortal-bloom') {
+      mh += 1;
+      h += 1;
     }
     run = { ...run, maxHearts: mh, hearts: h, relics: [...run.relics, rid] };
   }

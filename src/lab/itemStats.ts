@@ -8,7 +8,7 @@
  *   - `neg` (crimson red): explicit +/- trade-off downside
  *   - `neutral` (slate): board rule or helper note
  *
- * 100% coverage across all 28 Weapons (+ 28 Permanent Evolutions) and all 89 Relics,
+ * 100% coverage across all 38 Weapons (+ 38 Permanent Evolutions) and all 138 Relics,
  * enforced statically by `scripts/validate-summit-peak.ts`.
  */
 import type { LabItemStatLine } from './types';
@@ -18,7 +18,7 @@ const s = (text: string): LabItemStatLine => ({ text, tone: 'synergy' });
 const n = (text: string): LabItemStatLine => ({ text, tone: 'neg' });
 const u = (text: string): LabItemStatLine => ({ text, tone: 'neutral' });
 
-/** Scannable base stat bullets for all 28 Weapons. */
+/** Scannable base stat bullets for all 38 Weapons. */
 export const LAB_WEAPON_STAT_LINES: Readonly<Record<string, readonly LabItemStatLine[]>> = {
   'link-stone': [s('Weaves 1 Link / match'), p('Snap Links → +7 DMG ea')],
   'blast-powder': [p('+30% Blast (+20% Circles)'), p('Blows neighbors +11 ea')],
@@ -31,7 +31,7 @@ export const LAB_WEAPON_STAT_LINES: Readonly<Record<string, readonly LabItemStat
   magnet: [s('Auto-Marks 2 cards'), p('Match Mark → +18 DMG')],
   'war-drum': [s('Match <5.5s → Speed Streak'), p('+4×Streak DMG · +4 Pwr')],
   'keen-dagger': [p('+20% Crit (2× DMG)'), s('1-Shape Set → +20% Crit')],
-  'vitality-bloom': [p('+1 Max ♥'), s('Every 4th: +1♥ (Full: +8¢/+1Sh)')],
+  snowball: [p('+2 Perm Snowball DMG / match'), n('Mistake cuts Snowball in half')],
   'mirror-shard': [s('Reuse last match spot'), p('+3 Perm Slot Pwr')],
   'prismatic-ray': [p('+30% Laser (Row +11 ea)'), s('Rainbow → Free Laser')],
   'chaos-shard': [p('+35% Ricochet'), p('3 random zaps · +10 ea')],
@@ -42,15 +42,25 @@ export const LAB_WEAPON_STAT_LINES: Readonly<Record<string, readonly LabItemStat
   'trash-compactor': [p('+25% Blast · +15 Base DMG'), n('−3 Cards on board')],
   'crossbow-sight': [p('+25% Crit (2× DMG)'), s('Marked match = 100% Crit')],
   'glass-lance': [p('+25% Crit · Crit → Laser'), n('−1 Max ♥')],
-  'heart-siphon': [p('+15% Crit'), s('2nd Crit → +1♥ (Full: +28)')],
+  'heart-siphon': [p('+15% Crit'), s('3rd Crit → +1♥ (Full: +28)')],
+  'bingo-card': [s('Stamps every matched spot'), p('Line BINGO → +30 DMG (+15/ea)')],
+  'bowling-ball': [s('2 in row/col → Bowls (+10/ea)'), p('All 3 aligned → +45 STRIKE!')],
+  'card-lasso': [s('Box untouched cards in match'), p('+9 DMG & +4 Power per trapped')],
+  'twin-seed': [s('30% exact Twin card refills'), p('Match one → pops Twin +24 DMG')],
+  'polar-opposites': [s('0 shared colors OR shapes:'), p('×1.6 Match DMG · +15% Crit')],
+  'golden-goose': [u('Protect the Golden Egg card!'), p('Safe match → 1 Holo or Gold')],
+  'clone-mirror': [s('Stamps 2 identical twins / set'), p('15% Morph: 6 Clones on board!')],
   'echo-stone': [p('+25% Echo (Free Match!)'), n('−10% Base DMG')],
   'prism-compass': [s('All-Unique match:'), p('+10% Laser & +10% Blast')],
   'overvolt-coil': [s('All-Bolt: Refill 3 + Link'), p('+30% Ricochet this wave')],
   'prism-veil': [p('×1.75 DMG · +35% Holo · +6¢'), n('4th Trait (Shading) ON')],
   'sniper-lens': [p('+30% Crit (2× DMG)'), s('Crit → +2 Perm Slot Pwr')],
+  understudy: [s('Copies weapon to its left!'), p('2× bonuses & re-fires it'), u('Does nothing in Slot 1')],
+  'wild-card': [p('20% Holo Wild refills (max 1)'), s('Completes any match · +4 Board')],
+  'world-brush': [s('20% Morph: 3rd Color or Shape'), p('Stamps +2 Perm Slot Power')],
 };
 
-/** Scannable evolved stat bullets for all 28 Permanent Weapon Evolutions. */
+/** Scannable evolved stat bullets for all 38 Permanent Weapon Evolutions. */
 export const LAB_WEAPON_EVO_STAT_LINES: Readonly<Record<string, readonly LabItemStatLine[]>> = {
   'link-stone': [s('Weaves 2 Links / match'), p('2-Hop Snap · +11 DMG ea')],
   'blast-powder': [p('+45% Blast Chance'), p('Wipes whole column +15 ea')],
@@ -63,7 +73,7 @@ export const LAB_WEAPON_EVO_STAT_LINES: Readonly<Record<string, readonly LabItem
   magnet: [s('Auto-Marks 3 cards'), p('Mark → +30 DMG + Col Laser')],
   'war-drum': [p('+7×Streak DMG · +15% Bounce'), p('+1 Perm Slot Pwr')],
   'keen-dagger': [p('+35% Crit · 2.5× Crit DMG'), s('1-Shape Set → +25% Crit')],
-  'vitality-bloom': [p('+2 Max ♥'), s('Every 3rd: +1♥ (Full: +12¢/+2Sl)')],
+  snowball: [p('+5 Perm Snowball DMG / match'), s('At 30+: Every 3rd → Free Blast')],
   'mirror-shard': [s('Reuse last match spot'), p('+3 Perm Slot whole row!')],
   'prismatic-ray': [p('+45% Laser Chance'), p('Cross-Laser (Row+Col) +15')],
   'chaos-shard': [p('+50% Bounce · 5 zaps +14'), s('Last target turns Holo')],
@@ -74,17 +84,27 @@ export const LAB_WEAPON_EVO_STAT_LINES: Readonly<Record<string, readonly LabItem
   'trash-compactor': [s('Every 4th: Full Board Wipe'), p('+12 DMG per card + Links')],
   'crossbow-sight': [p('+35% Crit · Mark = 100% Crit'), s('Stamps 1 fresh Mark')],
   'glass-lance': [p('+35% Crit · Crit → +5¢'), s('Crit fires Cross-Laser!')],
-  'heart-siphon': [p('+25% Crit'), s('Every Crit → +1♥ (Full: +40+Bl)')],
+  'heart-siphon': [p('+25% Crit'), s('2nd Crit → +1♥ (Full: +40+Bl)')],
+  'bingo-card': [p('BINGO → +45 (+25/ea) · 1 Holo'), s('+2 Perm Slot Pwr on full line')],
+  'bowling-ball': [p('Bowls +18/ea · STRIKE +85 DMG'), s('STRIKE → Cross-Laser + 2 Fire')],
+  'card-lasso': [p('+14 DMG & +6 Pwr · +1 Link'), s('4+ trapped → Free Blast!')],
+  'twin-seed': [p('45% Twins · Pop deals +38 DMG'), s('Pop → +1 Link & +20% Echo')],
+  'polar-opposites': [p('×2.0 Match DMG · Weaves 1 Link'), s('0 shared BOTH → Free Laser!')],
+  'golden-goose': [p('Safe match → Holo + Gold (+8¢)'), s('+2 Perm Luck per safe hatch')],
+  'clone-mirror': [s('Stamps 3 Clones (+1 Holo) / set'), p('25% Morph: WHOLE BOARD CLONES!')],
   'echo-stone': [p('+40% Echo Chance'), s('Echo turns 1 card Holo')],
   'prism-compass': [s('All-Unique match:'), p('+20% Laser/Blast · +8% Echo · +2Sl')],
-  'overvolt-coil': [s('All-Bolt: 3 Bolts + 2 Links'), p('+30% Echo for that match')],
+  'overvolt-coil': [s('All-Bolt: 3 Bolts + 2 Links'), p('+30% Bounce (wave) · +30% Echo')],
   'prism-veil': [p('×2.25 DMG · +10¢'), s('Rainbow → Free Laser')],
   'sniper-lens': [p('+45% Crit · Crit → +6¢'), s('Crit → +3 Slot Pwr ×3!')],
+  understudy: [s('Copies BOTH left & right!'), p('Doubles & re-fires 2 weapons')],
+  'wild-card': [p('35% Holo Wilds (max 2)'), s('Counts Rainbow · Free Bounce')],
+  'world-brush': [s('35% Morph: Board → Color + Shape'), p('+2 Holo · +3 Perm Slot Power')],
 };
 
-/** Scannable stat bullets for all 89 Converter Relics & Specialists. */
+/** Scannable stat bullets for all 138 Converter Relics & Specialists. */
 export const LAB_RELIC_STAT_LINES: Readonly<Record<string, readonly LabItemStatLine[]>> = {
-  // Tier 1 (20)
+  // Tier 1 (25)
   'lucky-clover': [p('+15 Luck (Rarer Shop/Gold)'), n('−5% Base DMG')],
   'copper-coil': [p('+20% Blast · +4 Blast DMG'), n('−10% Fire %')],
   'prism-shard': [p('+20% Laser · +10% Rainbow'), n('−10% Blast %')],
@@ -101,12 +121,17 @@ export const LAB_RELIC_STAT_LINES: Readonly<Record<string, readonly LabItemStatL
   'sticky-shrapnel': [s('Crack Piñata/Sticky:'), p('Free Blast · +2 Slot Pwr')],
   'sharp-whetstone': [p('+15% Crit (2× / >100% 3×)'), n('−5% Coin Gain')],
   'lucky-edge': [p('+10 Luck · +5% Crit / 10 Luck'), n('−10% Fire %')],
-  'honey-tea': [p('+1 Max ♥ · +1♥ per Wave'), n('−5% Base DMG')],
-  'heart-charm': [p('+2 Max ♥ (+2 ♥ now)'), n('−10% Coin Gain')],
-  'medic-pouch': [s('Every 5th Match:'), p('+1♥ (Full: +6¢) · +1 Shop Heal')],
-  'clover-salve': [p('+10 Luck'), s('25+ Luck Wave Clear → +1♥')],
+  'medic-pouch': [s('Every 6th Match:'), p('+1♥ (Full: +6¢) · +1 Shop Heal')],
+  'coupon-clip': [p('−10% Shop Item Prices'), p('−25% Shop Reroll Cost')],
+  'amber-hearth': [s('All-Orange Set:'), p('+5% Perm Fire · +1 Slot ×3')],
+  'cobalt-prism': [s('All-Blue Set:'), p('+5% Perm Laser & Bounce')],
+  'amethyst-ledger': [s('All-Purple Set:'), p('+5% Perm Holo · +4 Luck')],
+  'orbit-mortar': [s('All-Circle Set:'), p('+5% Perm Blast · +2 Base DMG')],
+  'apex-pyramid': [s('All-Triangle Set:'), p('+5% Perm Crit · +10% Crit DMG')],
+  'lone-star-seal': [s('All-1s Set:'), p('+10% Perm Crit · +5% Laser')],
+  'twin-mint-die': [s('All-2s Set:'), p('+1 Perm ¢/Match · +5 Luck')],
 
-  // Tier 2 (37)
+  // Tier 2 (61)
   'rainbow-focus': [p('Rainbow → +50% DMG · +5¢'), n('−25% Non-Rainbow DMG')],
   'volt-purist': [p('All-Bolt → +55% · +4 Charge'), n('−20% Non-Bolt DMG')],
   'pyro-obsession': [p('+35% Fire · +7 Burn DMG'), n('−20% Blast & Laser %')],
@@ -135,17 +160,41 @@ export const LAB_RELIC_STAT_LINES: Readonly<Record<string, readonly LabItemStatL
   'streak-cascade': [s('Per Streak: +8% Bnc/Fire +4% Ech'), n('−10% Base DMG')],
   'crit-mint': [p('+10% Crit'), s('Every Crit → +6¢')],
   'crit-shrapnel': [p('+10% Crit · 2nd Crit → Blast'), n('−10% Laser %')],
-  'crit-surgeon': [p('+10% Crit'), s('3rd Crit → +1♥ (Full: +1 Sh)')],
   'precision-pact': [p('+30% Crit · +25% Crit DMG'), n('−15% Blast & Fire %')],
   'tempo-edge': [s('Per Streak: +8% Crit (wave)'), n('−10% Fire %')],
-  'blood-anvil': [p('+1 Max ♥ · +4 DMG / ♥ > 4'), n('−10% Blast %')],
+  'blood-anvil': [p('+4 Base DMG / Max ♥ > 4'), n('−10% Blast %')],
   'overheal-cannon': [s('Heal at Full ♥:'), p('Free Blast · +18 Burst DMG')],
-  'iron-heart': [p('+2 Max ♥ · +1 Start Shield'), n('−10% Echo %')],
-  'golden-apple': [p('+1 Max ♥ · Full ♥ → +4¢'), n('−10% Fire %')],
-  'rainbow-nectar': [s('Every 2nd Rainbow:'), p('+1♥ · +10% Crit (wave)')],
   'link-mender': [s('Snap 2+ Links (1×/wave):'), p('+1♥ (Full: +1 Shield)')],
+  'cascade-core': [s('On Echo Match:'), p('Free Fire · +15% Blast')],
+  'devils-bargain': [p('+12 DMG & +10% Cr (+1× / miss ♥)'), n('−1 Max ♥')],
+  'bounty-warrant': [s('Marks all Wanted-trait cards'), p('Match Wanted → +8 DMG · +3¢')],
+  'piggy-bank': [p('+20% Coin Interest / floor'), u('Max +40¢ · Rewards saving!')],
+  'lucky-bunny': [p('+1 Free Shop Reroll / floor'), p('+10 Luck')],
+  'bone-dice': [s('On Reroll: 60% +5% DMG/+3% Cr'), n('15% Risk: −1 Max ♥ (min 3)')],
+  'cursed-hook': [p('Locked buys: −35%¢ · +8% Proc'), n('Enemies start with +15% HP')],
+  'treasure-map': [p('+25% Hidden Chest Chance'), p('Open Chest → +18¢ · +5 Luck')],
+  'abyssal-pearl': [p('+5 Luck · Stackable!'), s('Per 10 Luck → +4% All DMG')],
+  'flawless-crystal': [p('+8% DMG · +5% Crit / clean match'), n('Mistake wipes all stacks!')],
+  'tardigrade-shell': [p('+1 Starting Overshield'), s('Shield Block → Bounce + Laser!')],
+  'storm-capacitor': [s('All-Bolt Set:'), p('+5% Perm Echo · +3 Charge')],
+  'trinity-anvil': [s('All-3s Set:'), p('+3 Perm Base DMG · +3 Slot ×3')],
+  'steady-metronome': [s('All-Same-Count Set:'), p('+5% Chain DMG · +5% Bounce')],
+  'ascending-ladder': [s('1-2-3 (Diff Count) Set:'), p('+5% Perm Bl/Ech · +2 DMG')],
+  'obsidian-seal': [s('All-Solid: +10% Bl · +4 DMG'), n('Shading trait ON')],
+  'stripe-loom': [s('All-Striped: +10% Fi/Bnc'), p('+5% Perm Chain DMG'), n('Shading trait ON')],
+  'chalk-etcher': [s('All-Outline: +10% Cr/Ls'), n('Shading trait ON')],
+  'geo-compass': [s('All-Diff-Shapes Set:'), p('+5% Perm Bnc/Cr · +2 DMG')],
+  'rainbow-chronicle': [s('Rainbow Set (3 Colors):'), p('+5% Hl/Chain · +4 Perm Luck')],
+  'doppel-sigil': [s('Clone Trio (3 Identical):'), p('+5 DMG · +5% Echo · +2 Slot')],
+  'solar-wash': [s('20% on Match: Whole Board Orange'), p('+4 Pwr · 50% Orange Refills')],
+  'cobalt-tide': [s('20% on Match: Whole Board Blue'), p('+4 Pwr · 50% Blue Refills')],
+  'amethyst-mist': [s('20% on Match: Whole Board Purple'), p('+4 Pwr · 50% Purple Refills')],
+  'circle-lathe': [s('20% on Match: Whole Board Circle'), p('+4 Pwr · 50% Circle Refills')],
+  'pyramid-chisel': [s('20% on Match: All Triangles!'), p('+4 Pwr · 50% Triangle Refills')],
+  'storm-rod': [s('20% on Match: Whole Board Bolts!'), p('+4 Pwr · 50% Bolt Refills')],
+  'carbon-paper': [s('20% on Match: Clone 4 Cards'), p('Copies 3rd card → Clone Trio!')],
 
-  // Tier 3 (24)
+  // Tier 3 (41)
   'powder-purse': [s('+10% Blast / 20¢ earned'), n('−15% Fire %')],
   'shrapnel-loom': [s('Every 4 Blasted cards:'), p('Weaves 1 Link')],
   'volatile-tethers': [s('Snap 2+ Links → +30% Echo'), n('−15% Blast %')],
@@ -167,11 +216,28 @@ export const LAB_RELIC_STAT_LINES: Readonly<Record<string, readonly LabItemStatL
   'rabbits-foot': [p('+35 Luck · +5% Hl / +4% Ech'), n('−15% Base DMG')],
   'crit-echo': [p('+15% Crit · Crit → +25% Echo'), n('−15% Blast %')],
   'razor-links': [s('Per Link: +12% Crit'), n('−10% Laser %')],
-  'titans-heart': [p('+3 Max ♥ · +5 DMG per ♥'), n('−15% Coin Gain')],
+  'titans-heart': [p('+2 Max ♥ · +5 DMG per ♥'), n('−15% Coin Gain')],
   'vitality-forge': [s('Any Heal or Overheal:'), p('+3 Perm Center Slot Pwr')],
-  'phoenix-feather': [s('Fatal Mistake (1×/wave):'), p('Revive +2♥ · Free Blast')],
+  'phoenix-feather': [s('Fatal Mistake (1×/wave):'), p('Revive +1♥ · Free Blast')],
+  'amplifier-coil': [s('35% match → 2× next Proc!'), n('−10% Base DMG')],
+  'neural-synapse': [s('Weave Link → 50% 2nd Link +10'), n('−10% Coin Gain')],
+  'cryo-capacitor': [u('Freezes 1 card for 3 matches'), p('Thaw → Holo +45 · Free Echo!')],
+  'duplicator-mirror': [p('Next Shop Relic bought → 2×!'), u('Respects Max Stacks cap')],
+  'dread-banner': [p('100% Chest · +45%¢ · +15% Cr/Bl'), n('Enemies start with +25% HP')],
+  'crimson-pact': [p('+25¢ / floor · +12% DMG/miss ♥'), n('Lose 1 ♥ entering each floor')],
+  'reckless-bell': [s('On Heart Loss:'), p('Free Blast + Cross-Laser +12%HP')],
+  'silver-bullet': [p('+35% DMG vs Elites & Bosses'), s('Crits deal +5% Foe Current HP')],
+  'ink-spectrum': [s('3-Shading: +10% Ech/Hl'), p('+6 Perm Luck'), n('Shading trait ON')],
+  'prism-obelisk': [s('All-Unique Set:'), p('+10% Cr/Chain · +5 Base DMG')],
+  'solar-orb-emblem': [s('All-Orange Circles Set:'), p('+15% Perm Fi/Bl · +5 DMG')],
+  'azure-storm-crest': [s('All-Blue Bolts Set:'), p('+15% Ls · +10% Ech · +6 Chg')],
+  'violet-apex-seal': [s('All-Purple Triangles:'), p('+15% Cr/Hl · +2 Perm ¢/M')],
+  'hall-of-mirrors': [p('Clone Trio: 2× · +10% Cr/Ch'), n('−15% Non-Clone DMG')],
+  'count-aligner': [s('20% on Match: Align Board Count'), p('Matches 1s/2s/3s · +6 Pwr')],
+  'chalk-stencil': [s('20% on Match: Match Shading'), p('Board → Solid/Striped/Outline'), n('Shading trait ON')],
+  'trait-sculptor': [s('Shared Traits → Sticky Refills'), p('Refills copy matched traits!')],
 
-  // Tier 4 Legendary (8)
+  // Tier 4 Legendary (11)
   'bolt-surge': [s('Per 2 Bolt Charge:'), p('+10% Blast · +5% Echo')],
   'unique-snowball': [s('Every All-Unique Match:'), p('+15% Bl · +10% Ech · +10¢')],
   'jackpot-crown': [p('+30 Luck · Luck → Bl/Ls/Crit'), n('−2 Max ♥')],
@@ -179,7 +245,10 @@ export const LAB_RELIC_STAT_LINES: Readonly<Record<string, readonly LabItemStatL
   'inferno-core': [p('Fire ⇄ Blast Infinite Loop!'), n('−25% Laser & Bounce %')],
   'omega-anvil': [p('2× Slot Pwr DMG · +2 Slot'), n('−20% Coin Gain')],
   'executioners-crown': [p('+40% Crit · 2.5×/3.5× Crits'), n('−2 Max ♥')],
-  'immortal-bloom': [p('+3 Max ♥'), s('Full ♥: +35% Cr/+25% Ech/+25% ¢')],
+  'immortal-bloom': [p('+1 Max ♥'), s('Full ♥: +35% Cr/+25% Ech/+25% ¢')],
+  'chain-reaction': [p('Echo chains 1 deeper · +4%/Echo'), n('−15% Base DMG')],
+  'master-anvil': [p('Auto-Evolves 1 Weapon / Shop!'), s('All Evolved → +4 Slot Pwr ×3')],
+  'singularity-crown': [s('Clone Trio (3 Identical):'), p('Free Bl+Ls · +10% Procs · +10¢')],
 };
 
 export const getLabWeaponStatLines = (id: string, evolved = false): readonly LabItemStatLine[] =>

@@ -51,8 +51,9 @@ const LAB_WEAPON_DOPAMINE_ALIAS: Readonly<Record<string, string>> = {
   'crossbow-sight': 'wanted-poster',
   'glass-lance': 'prismatic-ray',
   'sniper-lens': 'mirror-shard',
-  'vitality-bloom': 'mending-charm',
   'heart-siphon': 'life-vessel',
+  'clone-mirror': 'twin-seed',
+  'world-brush': 'paint-roller',
 };
 
 const centerOfRect = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });

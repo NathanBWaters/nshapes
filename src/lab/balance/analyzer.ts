@@ -116,13 +116,23 @@ const hostShellForRelic = (
   if (relicId === 'clarity-conduit') return { fighter: 'Corgi', injectWeaponId: 'clarity-lens' };
   if (relicId === 'sticky-shrapnel') return { fighter: 'Bandit Raccoon', injectWeaponId: 'pinata' };
   if (relicId === 'holo-fuse' || relicId === 'holo-mint') return { fighter: 'Monkey', injectWeaponId: 'prism-veil' };
-  if (relicId === 'sprawl-loom') return { fighter: 'Orange Tabby', injectWeaponId: 'link-stone' };
+  if (relicId === 'sprawl-loom' || relicId === 'neural-synapse') return { fighter: 'Orange Tabby', injectWeaponId: 'link-stone' };
+  if (relicId === 'doppel-sigil' || relicId === 'hall-of-mirrors' || relicId === 'singularity-crown' || relicId === 'carbon-paper' || relicId === 'trait-sculptor') {
+    return { fighter: 'Corgi', injectWeaponId: 'clone-mirror' };
+  }
+  if (relicId === 'bounty-warrant') return { fighter: 'Crafty Platypus', injectWeaponId: 'magnet' };
+  if (relicId === 'cryo-capacitor' || relicId === 'cascade-core' || relicId === 'chain-reaction') return { fighter: 'Axolotl', injectWeaponId: 'echo-stone' };
+  if (relicId === 'amplifier-coil') return { fighter: 'Ember Tiger', injectWeaponId: 'blast-powder' };
+  if (relicId === 'tardigrade-shell') return { fighter: 'Emperor Penguin', injectWeaponId: 'aegis-ward' };
+  if (relicId === 'silver-bullet') return { fighter: 'March Hare', injectWeaponId: 'sniper-lens' };
+  if (relicId === 'flawless-crystal') return { fighter: 'Sly Fox', injectWeaponId: 'war-drum' };
   const primary = from.length > 0 ? from : to;
+  if (primary.includes('clones')) return { fighter: 'Corgi', injectWeaponId: 'clone-mirror' };
   if (primary.includes('links')) return { fighter: 'Orange Tabby', injectWeaponId: 'link-stone' };
   if (primary.includes('echo')) return { fighter: 'Axolotl', injectWeaponId: 'echo-stone' };
   if (primary.includes('laser')) return { fighter: 'Emperor Penguin', injectWeaponId: 'prismatic-ray' };
   if (primary.includes('crit')) return { fighter: 'March Hare', injectWeaponId: 'keen-dagger' };
-  if (primary.includes('vitality')) return { fighter: 'Axolotl', injectWeaponId: 'vitality-bloom' };
+  if (primary.includes('vitality')) return { fighter: 'Axolotl', injectWeaponId: 'heart-siphon' };
   if (primary.includes('bolts')) return { fighter: 'Chill Capybara', injectWeaponId: 'rally-horn' };
   if (primary.includes('rainbow')) return { fighter: 'Plump Pig', injectWeaponId: 'prismatic-ray' };
   if (primary.includes('prism')) return { fighter: 'Emperor Penguin', injectWeaponId: 'prism-compass' };
@@ -165,7 +175,7 @@ const RED_TEAM_SHELLS: readonly {
   },
   {
     id: 'overheal-fortress',
-    label: 'Immortal Overheal (Bloom + Heart Siphon + Overheal Cannon)',
+    label: 'Immortal Overheal (Heart Siphon + Overheal Cannon + Immortal Bloom)',
     fighter: 'Axolotl',
     weapon: 'heart-siphon',
     relics: ['overheal-cannon', 'vitality-forge', 'immortal-bloom'],
@@ -197,6 +207,20 @@ const RED_TEAM_SHELLS: readonly {
     fighter: 'Bandit Raccoon',
     weapon: 'keen-dagger',
     relics: ['lucky-edge', 'rabbits-foot', 'jackpot-crown'],
+  },
+  {
+    id: 'clone-sculptor',
+    label: 'Clone Sculptor (Corgi + Clone Mirror + Carbon Paper + Hall + Singularity)',
+    fighter: 'Corgi',
+    weapon: 'clone-mirror',
+    relics: ['carbon-paper', 'hall-of-mirrors', 'singularity-crown'],
+  },
+  {
+    id: 'understudy-chain',
+    label: 'Understudy Echo Chain (Axolotl + Understudy + Chain Reaction + Cascade Core)',
+    fighter: 'Axolotl',
+    weapon: 'understudy',
+    relics: ['cascade-core', 'chain-reaction', 'echo-mint'],
   },
 ];
 
@@ -325,13 +349,24 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     const trigKey = `relic:${r.id}`;
     const triggerCount = withRuns.reduce((sum, x) => sum + (x.sourceTriggers[trigKey] ?? 0), 0);
 
-    // Passive stat/board/survival relics alter live stats, board size, or wave survival directly without emitting a step!
+    // Passive stat/board/economy/survival relics alter live stats, shop economy, board size, or mistake survival without emitting a step!
     const isPassiveOrSurvival =
       Math.abs(compositeLift - 1) >= 0.01 ||
       Math.abs(dmgLift - 1) >= 0.01 ||
       r.id === 'phoenix-feather' ||
-      r.id === 'clover-salve' ||
-      r.id === 'honey-tea' ||
+      r.id === 'tardigrade-shell' ||
+      r.id === 'reckless-bell' ||
+      r.id === 'piggy-bank' ||
+      r.id === 'coupon-clip' ||
+      r.id === 'lucky-bunny' ||
+      r.id === 'bone-dice' ||
+      r.id === 'duplicator-mirror' ||
+      r.id === 'cursed-hook' ||
+      r.id === 'dread-banner' ||
+      r.id === 'crimson-pact' ||
+      r.id === 'treasure-map' ||
+      r.id === 'abyssal-pearl' ||
+      r.id === 'master-anvil' ||
       r.id === 'sprawl-loom' ||
       r.id === 'cramped-dynamite' ||
       r.from.some(f => r.to.includes(f));
@@ -463,7 +498,7 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
     `| Pillar | Score |`,
     `|---|---:|`,
     `| Fighter Parity (15 Heroes) | ${report.scorecard.pillars.fighterParity} / 20 |`,
-    `| Weapon Parity (28 Weapons) | ${report.scorecard.pillars.weaponParity} / 20 |`,
+    `| Weapon Parity (${report.weapons.length} Weapons) | ${report.scorecard.pillars.weaponParity} / 20 |`,
     `| Relic Honesty & Non-Traps (${report.relics.length} Relics) | ${report.scorecard.pillars.relicTriggerability} / 20 |`,
     `| Floor 1–6 Pacing Curve | ${report.scorecard.pillars.floorCurve} / 15 |`,
     `| Red-Team Combo Safety | ${report.scorecard.pillars.redTeamSafety} / 15 |`,
@@ -491,7 +526,7 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
       `| F${fl.floor} | ${Math.round(fl.clearRate * 100)}% | ${fl.avgMatches.toFixed(1)} | ${fl.avgTimeLeftPct}% | ${fl.avgBiggestChain} |`
     ),
     '',
-    '## Top & Bottom Weapons (28 Total)',
+    `## Top & Bottom Weapons (${report.weapons.length} Total)`,
     '',
     '| Weapon | Tier | Power | Evo Lift | Clear % | Status |',
     '|---|---:|---:|---:|---:|---|',

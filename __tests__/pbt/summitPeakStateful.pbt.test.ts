@@ -214,7 +214,7 @@ class MistakeCommand implements Command<LabShadowModel, LabRealSystem> {
       expect(res.fight.shields).toBe(prevFight.shields - 1);
       expect(res.run.hearts).toBe(prevRun.hearts);
     } else if (res.phoenixSaved) {
-      expect(res.run.hearts).toBe(Math.min(prevRun.maxHearts, 2));
+      expect(res.run.hearts).toBe(Math.min(prevRun.maxHearts, 1));
       expect(res.fight.phoenixUsedThisFight).toBe(true);
     } else {
       expect(res.run.hearts).toBe(Math.max(0, prevRun.hearts - 1));
@@ -627,13 +627,13 @@ const arbStatefulScenario: fc.Arbitrary<StatefulScenario> = fc.oneof(
       seed: arbLabSeed,
       weapons: fc.constantFrom<string[]>(
         ['link-stone', 'blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'echo-stone'],
-        ['sniper-lens', 'glass-lance', 'vitality-bloom', 'heart-siphon', 'link-stone', 'echo-stone'],
-        ['blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'vitality-bloom', 'sniper-lens']
+        ['sniper-lens', 'glass-lance', 'twin-seed', 'heart-siphon', 'link-stone', 'echo-stone'],
+        ['blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'understudy', 'sniper-lens']
       ),
       relics: fc.constantFrom<string[]>(
         ['executioners-crown', 'precision-pact', 'overheal-cannon', 'vitality-forge', 'inferno-core', 'gilded-tethers'],
         ['executioners-crown', 'sharp-whetstone', 'crit-echo', 'overheal-cannon', 'vitality-forge', 'bouncer-pin'],
-        ['powder-purse', 'pyro-mint', 'prism-shard', 'bouncer-pin', 'honey-tea', 'medic-pouch']
+        ['powder-purse', 'pyro-mint', 'prism-shard', 'bouncer-pin', 'medic-pouch', 'amber-hearth']
       ),
       startingCoins: fc.integer({ min: 90, max: 180 }),
       startingLinks: fc.constant(3),
@@ -709,8 +709,8 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
         scenario: {
           fighter: 'Bandit Raccoon',
           floor: 2,
-          weapons: ['link-stone', 'blast-powder', 'vitality-bloom', 'echo-stone'],
-          relics: ['honey-tea', 'medic-pouch', 'gilded-tethers'],
+          weapons: ['link-stone', 'blast-powder', 'twin-seed', 'echo-stone'],
+          relics: ['medic-pouch', 'gilded-tethers', 'lucky-bunny'],
           startingCoins: 160,
           startingLinks: 2,
           startingHearts: 5,
@@ -741,7 +741,7 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
         scenario: {
           fighter: 'Axolotl',
           floor: 3,
-          weapons: ['echo-stone', 'vitality-bloom', 'heart-siphon', 'glass-lance', 'link-stone'],
+          weapons: ['echo-stone', 'twin-seed', 'heart-siphon', 'glass-lance', 'link-stone'],
           relics: ['executioners-crown', 'precision-pact', 'overheal-cannon', 'vitality-forge'],
           startingCoins: 120,
           startingLinks: 3,
