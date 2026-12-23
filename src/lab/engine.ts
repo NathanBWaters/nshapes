@@ -34,12 +34,14 @@ import type {
   LabFightState,
   LabFloorSummary,
   LabMatchRecord,
+  LabPendingTreasureChest,
   LabPresetId,
   LabRarity,
   LabRelicDef,
   LabRunState,
   LabShopOffer,
   LabShopState,
+  LabTreasureChestChoice,
   LabWeaponDef,
 } from './types';
 
@@ -53,10 +55,21 @@ export const LAB_MAX_ECHO_DEPTH = 2;
 export const LAB_MAX_ACTIVE_LINKS = 6;
 export const LAB_FAST_MATCH_MS = 5500;
 export const LAB_MAX_RETRIES = 2;
+/** Default 1-in-3 fight chance (33%) for a Hidden Treasure Chest behind a board card; climbs with Luck! */
+export const LAB_BASE_HIDDEN_CHEST_PCT = 33;
+export const LAB_MAX_HIDDEN_CHEST_PCT = 85;
 export const LAB_EVOLVE_SHOP_COST = 32;
 export const LAB_SLOT_FORGE_COST = 20;
 export const LAB_LINK_FORGE_COST = 24;
 export const LAB_HEAL_COST = 10;
+
+/**
+ * Hidden Treasure Chest spawn chance (%) per floor:
+ *  - Default 0 Luck -> 33% (~1 in 3 fights!)
+ *  - Scales +0.6% per Luck (+15 Luck -> 42%, +35 Luck -> 54%, +60 Luck -> 69%, capped at 85%).
+ */
+export const computeLabHiddenChestChancePct = (luck: number): number =>
+  Math.min(LAB_MAX_HIDDEN_CHEST_PCT, Math.round(LAB_BASE_HIDDEN_CHEST_PCT + Math.max(0, luck) * 0.6));
 
 const BASE_ATTRS_4: AttributeName[] = ['shape', 'color', 'number', 'shading'];
 const COLORS: readonly Color[] = ATTRIBUTE_VALUES.color;
@@ -1029,6 +1042,7 @@ export const createLabRunForFighter = (
       totalBlastsTriggered: 0,
     },
     freeEvoTokens: 0,
+    pendingTreasure: null,
     shop: null,
     lockedShopOffers: [],
     lastVictory: null,
@@ -1052,6 +1066,7 @@ export const createLabRunForFighter = (
       totalLinksSnapped: 0,
       totalCrits: 0,
       totalHeals: 0,
+      chestsOpened: 0,
       shopBuys: 0,
       shopRerolls: 0,
     },
@@ -1113,6 +1128,7 @@ export const createLabRun = (
       totalBlastsTriggered: 0,
     },
     freeEvoTokens: 0,
+    pendingTreasure: null,
     shop: null,
     lockedShopOffers: [],
     lastVictory: null,
@@ -1136,6 +1152,7 @@ export const createLabRun = (
       totalLinksSnapped: 0,
       totalCrits: 0,
       totalHeals: 0,
+      chestsOpened: 0,
       shopBuys: 0,
       shopRerolls: 0,
     },
@@ -1144,7 +1161,7 @@ export const createLabRun = (
 
 export const startLabFloor = (
   run: LabRunState,
-  opts?: { foeMaxHpOverride?: number; coopPartySize?: number; preserveEntrySnapshot?: boolean }
+  opts?: { foeMaxHpOverride?: number; coopPartySize?: number; preserveEntrySnapshot?: boolean; forceHiddenChestSlot?: number }
 ): { run: LabRunState; fight: LabFightState } => {
   // Preserve any Locked unsold offers from the Shop into the next floor's Shop!
   const carriedLocks = run.shop
@@ -1158,6 +1175,9 @@ export const startLabFloor = (
         maxHearts: run.maxHearts,
         coins: run.coins,
         hints: run.hints,
+        weapons: [...run.weapons],
+        evolvedWeapons: [...run.evolvedWeapons],
+        relics: [...run.relics],
         slotPower: [...run.slotPower],
         attrs: { ...run.attrs },
         stats: { ...run.stats },
@@ -1167,6 +1187,7 @@ export const startLabFloor = (
   const nextRun: LabRunState = {
     ...run,
     phase: 'fight',
+    pendingTreasure: null,
     retriesLeft: run.retriesLeft ?? LAB_MAX_RETRIES,
     floorEntrySnapshot: entrySnapshot,
     lockedShopOffers: carriedLocks,
@@ -1271,6 +1292,17 @@ export const startLabFloor = (
   const ironHeartShields = relicCount(run, 'iron-heart');
   const shields = Math.min(5, run.attrs.startingShields + aegisShields + tabbyShield + ironHeartShields);
 
+  // Hidden Treasure Chest behind a card: 33% (~1 in 3 fights) at 0 Luck, climbing with Luck up to 85%!
+  const chestChancePct = computeLabHiddenChestChancePct(openingStats.luck);
+  let hiddenChestSlot: number | null = null;
+  if (typeof opts?.forceHiddenChestSlot === 'number' && opts.forceHiddenChestSlot >= 0 && opts.forceHiddenChestSlot < boardSize) {
+    hiddenChestSlot = Math.floor(opts.forceHiddenChestSlot);
+  } else if (rng() * 100 < chestChancePct) {
+    const cleanSlots = Array.from({ length: boardSize }, (_, i) => i).filter(i => !isLabCardMarked(board[i]));
+    const pool = cleanSlots.length > 0 ? cleanSlots : Array.from({ length: boardSize }, (_, i) => i);
+    hiddenChestSlot = pickOne(pool, rng);
+  }
+
   const fight: LabFightState = {
     floor: run.floor,
     enemy,
@@ -1329,6 +1361,8 @@ export const startLabFloor = (
     tempRicochetBonusPct: 0,
     tempCritBonusPct: 0,
     cardSeq: seqRef.cardSeq,
+    hiddenChestSlot,
+    hiddenChestFound: false,
     lastChain: [],
     lastChainId: 0,
     lastChainTotalDamage: 0,
@@ -1359,9 +1393,13 @@ export const retryLabFloor = (
     ...run,
     floor: snap ? snap.floor : run.floor,
     phase: 'fight',
-    hearts: run.maxHearts,
+    maxHearts: snap ? snap.maxHearts : run.maxHearts,
+    hearts: snap ? snap.maxHearts : run.maxHearts,
     coins: snap ? snap.coins : run.coins,
     hints: snap ? snap.hints : run.hints,
+    weapons: snap?.weapons ? [...snap.weapons] : [...run.weapons],
+    evolvedWeapons: snap?.evolvedWeapons ? [...snap.evolvedWeapons] : [...run.evolvedWeapons],
+    relics: snap?.relics ? [...snap.relics] : [...run.relics],
     slotPower: snap ? [...snap.slotPower] : [...run.slotPower],
     attrs: snap ? { ...snap.attrs } : { ...run.attrs },
     stats: snap ? { ...snap.stats } : { ...run.stats },
@@ -4425,6 +4463,37 @@ export const resolveLabMatch = (
     });
   }
 
+  // Check if the player's matched Set uncovered the Hidden Treasure Chest behind a board card!
+  const chestSlot = fight.hiddenChestSlot;
+  if (
+    chestSlot !== null &&
+    chestSlot !== undefined &&
+    !run.pendingTreasure &&
+    openingSlots.includes(chestSlot)
+  ) {
+    fight.hiddenChestSlot = null;
+    fight.hiddenChestFound = true;
+    const pending = buildLabPendingTreasure(run, fight.floor, chestSlot, rng);
+    if (pending.choices.length > 0) {
+      run.pendingTreasure = pending;
+      pushStep({
+        kind: 'coin',
+        sourceRef: 'board',
+        sourceName: 'Hidden Treasure!',
+        icon: 'skoll/open-treasure-chest',
+        accent: '#D97706',
+        causeText: 'Cracked a secret Treasure Chest — pick 1 of 3 free items!',
+        badge: 'TREASURE!',
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: [chestSlot],
+        vfx: 'starburst',
+        highlightAttr: 'luck',
+        sound: 'rainbow',
+      });
+    }
+  }
+
   fight.cardSeq = seqRef.cardSeq;
   fight.lastChain = steps;
   fight.lastChainId = chainId;
@@ -4788,6 +4857,252 @@ export const continueLabEndless = (run: LabRunState): LabRunState => {
   return generateLabShop(next, 0, next.lockedShopOffers).run;
 };
 
+const applyLabItemHeartDelta = (
+  kind: 'weapon' | 'relic',
+  itemId: string,
+  hearts: number,
+  maxHearts: number
+): { hearts: number; maxHearts: number } => {
+  let nextMaxHearts = maxHearts;
+  let nextHearts = hearts;
+  if (kind === 'weapon') {
+    if (itemId === 'vitality-bloom') {
+      nextMaxHearts += 1;
+      nextHearts += 1;
+    } else if (itemId === 'glass-lance') {
+      nextMaxHearts = Math.max(3, nextMaxHearts - 1);
+      nextHearts = Math.min(nextHearts, nextMaxHearts);
+    }
+  } else {
+    if (itemId === 'glass-furnace' || itemId === 'jackpot-crown' || itemId === 'executioners-crown') {
+      nextMaxHearts = Math.max(3, nextMaxHearts - 2);
+      nextHearts = Math.min(nextHearts, nextMaxHearts);
+    } else if (itemId === 'loaded-dice') {
+      nextMaxHearts = Math.max(3, nextMaxHearts - 1);
+      nextHearts = Math.min(nextHearts, nextMaxHearts);
+    } else if (itemId === 'honey-tea' || itemId === 'blood-anvil' || itemId === 'golden-apple') {
+      nextMaxHearts += 1;
+      nextHearts += 1;
+    } else if (itemId === 'heart-charm' || itemId === 'iron-heart') {
+      nextMaxHearts += 2;
+      nextHearts += 2;
+    } else if (itemId === 'titans-heart' || itemId === 'immortal-bloom') {
+      nextMaxHearts += 3;
+      nextHearts += 3;
+    }
+  }
+  return { hearts: nextHearts, maxHearts: nextMaxHearts };
+};
+
+/** Generate 3 distinct, legal, Luck-boosted free items for a mid-fight Hidden Treasure Chest! */
+const buildLabPendingTreasure = (
+  run: LabRunState,
+  floor: number,
+  slotIndex: number,
+  rng: () => number
+): LabPendingTreasureChest => {
+  const live = computeLabLiveStats(run, null);
+  // Treasure Chests feel genuinely special: boost effective floor +1 & Luck +20 for crisp Uncommon/Rare/Legendary pops!
+  const chestOdds = computeLabRarityOdds(floor + 1, live.luck + 20);
+  const choices: LabTreasureChestChoice[] = [];
+  const usedWeapons = new Set<string>(run.weapons);
+  const usedRelics = new Set<string>();
+
+  // Offer 1 unowned Weapon if belt has room (~55% chance) + 2–3 legal Converter Relics
+  const wantWeapon = run.weapons.length < LAB_MAX_WEAPONS && rng() < 0.6;
+  if (wantWeapon) {
+    const targetTier = Math.min(3, rollLabRarity(chestOdds, rng)) as LabRarity;
+    const unowned = shuffle(LAB_WEAPONS.filter(w => !usedWeapons.has(w.id)), rng);
+    if (unowned.length > 0) {
+      const exact = unowned.filter(w => w.rarity === targetTier);
+      const inTier = unowned.filter(w => w.rarity <= targetTier);
+      const pool = exact.length > 0 ? exact : inTier.length > 0 ? inTier : unowned;
+      const syn = pool.find(w => Boolean(computeShopSynergyCallout(run, 'weapon', w.id)));
+      const pick = syn && rng() < 0.7 ? syn : pool[0];
+      usedWeapons.add(pick.id);
+      choices.push({
+        id: `chest-${floor}-${slotIndex}-w`,
+        kind: 'weapon',
+        itemId: pick.id,
+        rarity: pick.rarity,
+        tradeoffLabel: pick.tradeoffLabel,
+        synergyCallout: computeShopSynergyCallout(run, 'weapon', pick.id),
+      });
+    }
+  }
+
+  let rIdx = 0;
+  while (choices.length < 3) {
+    const targetTier = rollLabRarity(chestOdds, rng);
+    const eligible = shuffle(
+      LAB_RELICS.filter(r => !usedRelics.has(r.id) && canOfferRelic(run, r.id)),
+      rng
+    );
+    if (eligible.length === 0) break;
+    const exact = eligible.filter(r => r.rarity === targetTier);
+    const fallback = eligible.filter(r => r.rarity <= targetTier);
+    const pool = exact.length > 0 ? exact : fallback.length > 0 ? fallback : eligible;
+    const syn = pool.find(r => Boolean(computeShopSynergyCallout(run, 'relic', r.id)));
+    const pick = syn && (rIdx === 0 || rng() < 0.65) ? syn : pool[0];
+    usedRelics.add(pick.id);
+    choices.push({
+      id: `chest-${floor}-${slotIndex}-r${rIdx}`,
+      kind: 'relic',
+      itemId: pick.id,
+      rarity: pick.rarity,
+      tradeoffLabel: pick.tradeoffLabel,
+      synergyCallout: computeShopSynergyCallout(run, 'relic', pick.id),
+    });
+    rIdx += 1;
+  }
+
+  const peakRarity = choices.reduce<LabRarity>(
+    (best, c) => (c.rarity > best ? c.rarity : best),
+    1
+  );
+
+  return {
+    id: `treasure-${run.seed}-f${floor}-s${slotIndex}-${run.stats.totalMatches}`,
+    floor,
+    slotIndex,
+    peakRarity,
+    choices,
+    skipCoins: 12 + floor * 3,
+  };
+};
+
+/** Deterministic Treasure Chest preview generator for Dev Studio & motion-loop verification. */
+export const createLabTreasurePreview = (
+  run: LabRunState,
+  floor = run.floor,
+  slotIndex = 4
+): LabPendingTreasureChest => {
+  const scratch: LabRunState = { ...run };
+  const rng = () => nextLabRand(scratch);
+  return buildLabPendingTreasure(scratch, floor, slotIndex, rng);
+};
+
+/**
+ * Claim 1 of the 3 free items from a Hidden Treasure Chest immediately mid-fight!
+ * Updates `run` immediately AND activates live board/shield/trait effects on `fight` right away!
+ */
+export const claimLabTreasureChoice = (
+  prevRun: LabRunState,
+  prevFight: LabFightState | null,
+  choiceIndex: number
+): { run: LabRunState; fight: LabFightState | null; claimed: LabTreasureChestChoice | null } => {
+  const chest = prevRun.pendingTreasure;
+  if (!chest) return { run: prevRun, fight: prevFight, claimed: null };
+  const choice = chest.choices[choiceIndex];
+  if (!choice) return { run: prevRun, fight: prevFight, claimed: null };
+  if (choice.kind === 'weapon' && (prevRun.weapons.length >= LAB_MAX_WEAPONS || prevRun.weapons.includes(choice.itemId))) {
+    return { run: prevRun, fight: prevFight, claimed: null };
+  }
+  if (choice.kind === 'relic' && !canOfferRelic(prevRun, choice.itemId)) {
+    return { run: prevRun, fight: prevFight, claimed: null };
+  }
+
+  const nextWeapons = choice.kind === 'weapon' ? [...prevRun.weapons, choice.itemId] : prevRun.weapons;
+  const nextRelics = choice.kind === 'relic' ? [...prevRun.relics, choice.itemId] : prevRun.relics;
+  const { hearts: nextHearts, maxHearts: nextMaxHearts } = applyLabItemHeartDelta(
+    choice.kind,
+    choice.itemId,
+    prevRun.hearts,
+    prevRun.maxHearts
+  );
+
+  const nextRun: LabRunState = {
+    ...prevRun,
+    hearts: nextHearts,
+    maxHearts: nextMaxHearts,
+    weapons: nextWeapons,
+    relics: nextRelics,
+    pendingTreasure: null,
+    stats: {
+      ...prevRun.stats,
+      chestsOpened: (prevRun.stats.chestsOpened ?? 0) + 1,
+    },
+  };
+
+  if (!prevFight || prevFight.status !== 'playing') {
+    return { run: nextRun, fight: prevFight, claimed: choice };
+  }
+
+  // Apply immediate live mid-fight feel so the new item starts popping off on the VERY NEXT match!
+  const rng = () => nextLabRand(nextRun);
+  const seqRef = { cardSeq: prevFight.cardSeq };
+  let nextBoard = [...prevFight.board];
+  let nextConnections = [...prevFight.connections];
+  let nextShields = prevFight.shields;
+  let nextActiveAttrs = [...prevFight.activeAttributes];
+  let nextBaseAttrs = [...prevFight.baseAttributes];
+
+  if (choice.kind === 'weapon') {
+    if (choice.itemId === 'aegis-ward') {
+      nextShields = Math.min(5, nextShields + 2);
+    } else if (choice.itemId === 'magnet') {
+      stampFreshMarks(nextBoard, 2, rng);
+    } else if (choice.itemId === 'pinata') {
+      const avail = shuffle(Array.from({ length: nextBoard.length }, (_, i) => i).filter(i => !isLabCardMarked(nextBoard[i])), rng);
+      const pSlot = avail[0] ?? 0;
+      nextBoard[pSlot] = { ...nextBoard[pSlot], health: 2, bounty: 35 };
+    } else if (choice.itemId === 'greedy-chest') {
+      const avail = shuffle(Array.from({ length: nextBoard.length }, (_, i) => i).filter(i => !isLabCardMarked(nextBoard[i])), rng);
+      const cSlot = avail[0] ?? 0;
+      nextBoard[cSlot] = { ...nextBoard[cSlot], chest: 9, bonusMoney: (nextBoard[cSlot].bonusMoney ?? 0) + 3 };
+    } else if (choice.itemId === 'link-stone') {
+      nextConnections = addRandomLinks(nextConnections, nextBoard.length, 1, rng, false).connections;
+    } else if (choice.itemId === 'neat-freak') {
+      nextBoard = sortBoardNeatFreak(nextBoard);
+    } else if (choice.itemId === 'prism-veil' && !nextActiveAttrs.includes('shading')) {
+      const prevA = [...nextActiveAttrs];
+      nextBaseAttrs = [...BASE_ATTRS_4];
+      nextActiveAttrs = [...BASE_ATTRS_4];
+      nextBoard = adaptBoardForTraits(nextBoard, prevA, nextBaseAttrs, rng, seqRef);
+    }
+  } else {
+    if (choice.itemId === 'iron-heart') {
+      nextShields = Math.min(5, nextShields + 1);
+    } else if (choice.itemId === 'sprawl-loom') {
+      nextConnections = addRandomLinks(nextConnections, nextBoard.length, 1, rng, false).connections;
+    }
+  }
+
+  nextBoard = ensureLabBoardHasSet(nextBoard, nextActiveAttrs, rng, seqRef);
+
+  const nextFight: LabFightState = {
+    ...prevFight,
+    board: nextBoard,
+    connections: nextConnections,
+    shields: nextShields,
+    activeAttributes: nextActiveAttrs,
+    baseAttributes: nextBaseAttrs,
+    cardSeq: seqRef.cardSeq,
+  };
+
+  return { run: nextRun, fight: nextFight, claimed: choice };
+};
+
+/** Recycle a Hidden Treasure Chest for instant bonus Coins if none of the 3 items fit your build. */
+export const skipLabTreasureChest = (prevRun: LabRunState): LabRunState => {
+  const chest = prevRun.pendingTreasure;
+  if (!chest) return prevRun;
+  const bonus = Math.max(0, chest.skipCoins);
+  return {
+    ...prevRun,
+    coins: prevRun.coins + bonus,
+    pendingTreasure: null,
+    attrs: {
+      ...prevRun.attrs,
+      totalCoinsEarned: prevRun.attrs.totalCoinsEarned + bonus,
+    },
+    stats: {
+      ...prevRun.stats,
+      chestsOpened: (prevRun.stats.chestsOpened ?? 0) + 1,
+    },
+  };
+};
+
 // ─── Shop Actions ────────────────────────────────────────────────────────────
 
 export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunState => {
@@ -4816,34 +5131,12 @@ export const buyLabShopOffer = (run: LabRunState, offerIndex: number): LabRunSta
 
   const nextWeapons = offer.kind === 'weapon' ? [...run.weapons, offer.itemId] : run.weapons;
   const nextRelics = offer.kind === 'relic' ? [...run.relics, offer.itemId] : run.relics;
-  let nextMaxHearts = run.maxHearts;
-  let nextHearts = run.hearts;
-  if (offer.kind === 'weapon') {
-    if (offer.itemId === 'vitality-bloom') {
-      nextMaxHearts += 1;
-      nextHearts += 1;
-    } else if (offer.itemId === 'glass-lance') {
-      nextMaxHearts = Math.max(3, nextMaxHearts - 1);
-      nextHearts = Math.min(nextHearts, nextMaxHearts);
-    }
-  } else if (offer.kind === 'relic') {
-    if (offer.itemId === 'glass-furnace' || offer.itemId === 'jackpot-crown' || offer.itemId === 'executioners-crown') {
-      nextMaxHearts = Math.max(3, nextMaxHearts - 2);
-      nextHearts = Math.min(nextHearts, nextMaxHearts);
-    } else if (offer.itemId === 'loaded-dice') {
-      nextMaxHearts = Math.max(3, nextMaxHearts - 1);
-      nextHearts = Math.min(nextHearts, nextMaxHearts);
-    } else if (offer.itemId === 'honey-tea' || offer.itemId === 'blood-anvil' || offer.itemId === 'golden-apple') {
-      nextMaxHearts += 1;
-      nextHearts += 1;
-    } else if (offer.itemId === 'heart-charm' || offer.itemId === 'iron-heart') {
-      nextMaxHearts += 2;
-      nextHearts += 2;
-    } else if (offer.itemId === 'titans-heart' || offer.itemId === 'immortal-bloom') {
-      nextMaxHearts += 3;
-      nextHearts += 3;
-    }
-  }
+  const { hearts: nextHearts, maxHearts: nextMaxHearts } = applyLabItemHeartDelta(
+    offer.kind,
+    offer.itemId,
+    run.hearts,
+    run.maxHearts
+  );
 
   const nextOffers = run.shop.offers.map((o, idx) =>
     idx === offerIndex ? { ...o, sold: true, locked: false } : o
@@ -5097,6 +5390,12 @@ export const summarizeLabBuild = (
   if (stats.goldSpawnPct > 0) {
     modifiers.push({ id: 'gold-spawn', label: 'Gold Card Spawn', value: `${stats.goldSpawnPct}%`, tone: 'good' });
   }
+  modifiers.push({
+    id: 'hidden-chest',
+    label: 'Hidden Chest / Floor',
+    value: `${computeLabHiddenChestChancePct(stats.luck)}%`,
+    tone: 'good',
+  });
   if (stats.procDamageMult > 1.01) {
     modifiers.push({ id: 'proc-mult', label: 'Proc Damage', value: fmtMult(stats.procDamageMult), tone: 'good' });
   }

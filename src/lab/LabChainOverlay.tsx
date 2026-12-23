@@ -9,11 +9,12 @@
  * Strictly GPU-composited finite animations (zero infinite loops, full reduced-motion support).
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -34,6 +35,7 @@ import {
   Ticks,
 } from '@/adventure/fx/visuals';
 import type { Rect } from '@/adventure/fx/types';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -429,11 +431,98 @@ const LabStepCardVfx: React.FC<{
   );
 });
 
+// ─── 1b. Hidden Treasure Chest Golden Under-Card Glow (Rendered BEHIND GameBoard!) ───
+
+const HiddenChestHaloCell: React.FC<{ slotIdx: number; reduced: boolean }> = memo(function HiddenChestHaloCell({
+  slotIdx,
+  reduced,
+}) {
+  const appActive = useAppActive();
+  const breath = useSharedValue(0);
+
+  useEffect(() => {
+    if (reduced || !appActive) {
+      cancelAnimation(breath);
+      breath.value = 0.5;
+      return;
+    }
+    breath.value = 0;
+    breath.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 1150, easing: EASE.drift }),
+        withTiming(0, { duration: 1150, easing: EASE.drift })
+      ),
+      -1,
+      false
+    );
+    return () => cancelAnimation(breath);
+  }, [reduced, appActive, breath]);
+
+  const outerStyle = useAnimatedStyle(() => ({
+    opacity: 0.64 + breath.value * 0.34,
+    transform: [{ scale: 0.97 + breath.value * 0.06 }],
+  }));
+
+  const innerStyle = useAnimatedStyle(() => ({
+    opacity: 0.8 + breath.value * 0.2,
+    transform: [{ scale: 0.985 + breath.value * 0.032 }],
+  }));
+
+  return (
+    <View style={st.chestUnderCell} pointerEvents="none" testID={`lab-hidden-chest-glow-${slotIdx}`}>
+      <Animated.View style={[st.chestOuterAura, outerStyle]} />
+      <Animated.View style={[st.chestInnerAura, innerStyle]} />
+    </View>
+  );
+});
+
+export interface LabHiddenChestUnderlayProps {
+  boardLength: number;
+  columns?: number;
+  hiddenChestSlot: number | null | undefined;
+}
+
+/**
+ * Renders a warm golden halo BEHIND `<GameBoard>` on the slot concealing a Hidden Treasure Chest.
+ * Steady slow breathing (never strobing) so players feel the treasure peeking out from behind the card
+ * without disrupting Set symbol scanning.
+ */
+export const LabHiddenChestUnderlay: React.FC<LabHiddenChestUnderlayProps> = memo(function LabHiddenChestUnderlay({
+  boardLength,
+  columns = 3,
+  hiddenChestSlot,
+}) {
+  const reduced = useReducedMotion();
+  if (hiddenChestSlot === null || hiddenChestSlot === undefined || hiddenChestSlot < 0 || hiddenChestSlot >= boardLength) {
+    return null;
+  }
+  const rows = Math.max(1, Math.ceil(boardLength / columns));
+
+  return (
+    <View pointerEvents="none" style={st.gridUnderlay} testID="lab-hidden-chest-underlay">
+      {Array.from({ length: rows }).map((_, r) => (
+        <View key={r} style={st.gridRow}>
+          {Array.from({ length: columns }).map((__, c) => {
+            const idx = r * columns + c;
+            if (idx >= boardLength) return <View key={idx} style={st.gridCell} />;
+            return (
+              <View key={idx} style={st.gridCell}>
+                {idx === hiddenChestSlot && <HiddenChestHaloCell slotIdx={idx} reduced={reduced} />}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+});
+
 export interface LabBoardOverlayProps {
   boardLength: number;
   slotPower: readonly number[];
   columns?: number;
   activeStep: ChainStep | null;
+  hiddenChestSlot?: number | null;
 }
 
 export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function LabBoardOverlay({
@@ -441,6 +530,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
   slotPower,
   columns = 3,
   activeStep,
+  hiddenChestSlot,
 }) {
   const reduced = useReducedMotion();
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -464,6 +554,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
             const power = Math.round(slotPower[idx] ?? 0);
             const tier = power > 0 ? socketTierVisual(power) : null;
             const isHit = Boolean(hitSlots && hitSlots.has(idx));
+            const hasHiddenChest = hiddenChestSlot === idx;
             return (
               <View key={idx} style={st.gridCell}>
                 {tier && (
@@ -485,6 +576,14 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
                     >
                       <Icon name="lorc/anvil" size={9.5} color={tier.iconColor} noShadow />
                       <Text style={[st.socketBadgeText, { color: tier.text }]}>+{power}</Text>
+                    </View>
+                  </>
+                )}
+                {hasHiddenChest && (
+                  <>
+                    <View style={st.chestPeekRim} testID={`lab-hidden-chest-rim-${idx}`} />
+                    <View style={st.chestCornerPip} testID={`lab-hidden-chest-pip-${idx}`}>
+                      <Icon name="lorc/locked-chest" size={11} color="#78350F" noShadow />
                     </View>
                   </>
                 )}
@@ -694,6 +793,72 @@ export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabCh
 });
 
 const st = StyleSheet.create({
+  gridUnderlay: {
+    ...StyleSheet.absoluteFillObject,
+    paddingHorizontal: GRID_PAD_X,
+    paddingTop: GRID_PAD_TOP,
+    paddingBottom: GRID_PAD_BOTTOM,
+    gap: GRID_GAP,
+    zIndex: 0,
+    overflow: 'visible',
+  },
+  chestUnderCell: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'visible',
+  },
+  chestOuterAura: {
+    position: 'absolute',
+    top: -10,
+    bottom: -10,
+    left: -10,
+    right: -10,
+    borderRadius: 21,
+    backgroundColor: 'rgba(251, 191, 36, 0.56)',
+    borderWidth: 2.2,
+    borderColor: 'rgba(245, 158, 11, 0.88)',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 0 28px 10px rgba(245, 158, 11, 0.78), 0 0 12px 4px rgba(254, 240, 138, 0.95)' } as object)
+      : {
+          shadowColor: '#F59E0B',
+          shadowOpacity: 0.85,
+          shadowRadius: 16,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: 10,
+        }),
+  },
+  chestInnerAura: {
+    position: 'absolute',
+    top: -4,
+    bottom: -4,
+    left: -4,
+    right: -4,
+    borderRadius: 15,
+    backgroundColor: 'rgba(254, 240, 138, 0.62)',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+  },
+  chestPeekRim: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 12,
+    borderWidth: 2.2,
+    borderColor: '#D97706',
+    backgroundColor: 'rgba(254, 243, 199, 0.08)',
+  },
+  chestCornerPip: {
+    position: 'absolute',
+    bottom: -5,
+    right: -4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FEF08A',
+    borderWidth: 1.8,
+    borderColor: '#B45309',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 13,
+    ...PAPER_SHADOW.sm,
+  },
   gridOverlay: {
     ...StyleSheet.absoluteFillObject,
     paddingHorizontal: GRID_PAD_X,

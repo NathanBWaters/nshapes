@@ -240,6 +240,9 @@ export interface LabFloorEntrySnapshot {
   maxHearts: number;
   coins: number;
   hints: number;
+  weapons?: string[];
+  evolvedWeapons?: string[];
+  relics?: string[];
   slotPower: number[];
   attrs: LabRunAttributes;
   stats: LabRunState['stats'];
@@ -275,6 +278,8 @@ export interface LabRunState {
   attrs: LabRunAttributes;
   /** Pending free Evolution Forge earned from beating an Elite floor. */
   freeEvoTokens: number;
+  /** Pending mid-fight Hidden Treasure Chest draft (pick 1 of 3 free items immediately!). */
+  pendingTreasure?: LabPendingTreasureChest | null;
   /** Active shop offers when `phase === 'shop'`. */
   shop: LabShopState | null;
   /** Locked shop offers carried cleanly into the next floor's Shop at frozen prices! */
@@ -304,9 +309,30 @@ export interface LabRunState {
     totalLinksSnapped: number;
     totalCrits?: number;
     totalHeals?: number;
+    chestsOpened?: number;
     shopBuys: number;
     shopRerolls: number;
   };
+}
+
+export interface LabTreasureChestChoice {
+  id: string;
+  kind: LabShopOfferKind;
+  itemId: string;
+  rarity: LabRarity;
+  tradeoffLabel?: string;
+  synergyCallout?: string;
+}
+
+export interface LabPendingTreasureChest {
+  id: string;
+  floor: number;
+  slotIndex: number;
+  /** Highest rarity among the 3 choices (drives chest glow/aura tier!). */
+  peakRarity: LabRarity;
+  choices: LabTreasureChestChoice[];
+  /** Fallback bonus Coins if the player chooses to recycle all 3 offers. */
+  skipCoins: number;
 }
 
 export type LabShopOfferKind = 'weapon' | 'relic';
@@ -542,6 +568,10 @@ export interface LabFightState {
   tempCritBonusPct: number;
   /** Unique card sequence counter so replaced cards always get fresh IDs. */
   cardSeq: number;
+  /** Board slot index hiding a secret Treasure Chest glowing behind its card (null if none / claimed). */
+  hiddenChestSlot?: number | null;
+  /** True once this floor's Hidden Treasure Chest was uncovered and triggered. */
+  hiddenChestFound?: boolean;
   /** Last resolved chain steps for the Chain Theater. */
   lastChain: ChainStep[];
   lastChainId: number;

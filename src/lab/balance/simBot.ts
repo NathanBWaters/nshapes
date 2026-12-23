@@ -14,6 +14,7 @@ import {
 import {
   advanceAfterLabFloorWin,
   buyLabShopOffer,
+  claimLabTreasureChoice,
   computeLabLiveStats,
   continueLabEndless,
   createLabRunForFighter,
@@ -135,6 +136,7 @@ export const pickSmartLabSet = (
       score += (fight.slotPower[s] ?? 0) * 1.4;
       score += (c.bonusPoints ?? 0) * 0.9;
       score += (c.bonusMoney ?? 0) * 0.6;
+      if (fight.hiddenChestSlot === s) score += 34;
       if (c.holo) score += 16;
       if (isLabCardMarked(c)) score += wantMarks ? 28 : 10;
       if (wantReuse && lastSet.has(s)) score += 12;
@@ -359,6 +361,28 @@ export const simulateSummitPeakRun = (
       if (!res.valid) break;
       run = res.run;
       fight = res.fight;
+
+      // Immediately draft the highest-synergy free item whenever a Hidden Treasure Chest opens mid-fight!
+      if (run.pendingTreasure && !config.disableShopBuys) {
+        const aff = buildAttrAffinity(run);
+        let bestIdx = 0;
+        let bestScore = -1e9;
+        run.pendingTreasure.choices.forEach((ch, idx) => {
+          let sc = ch.rarity * 14 + (ch.synergyCallout ? 24 : 0);
+          if (ch.kind === 'weapon') {
+            if (run.weapons.length >= LAB_MAX_WEAPONS || run.weapons.includes(ch.itemId)) sc = -999;
+            else if (LAB_WEAPON_MAP.get(ch.itemId)?.produces.some(a => aff.has(a))) sc += 16;
+          } else {
+            const r = LAB_RELIC_MAP.get(ch.itemId);
+            if (r?.from.some(a => aff.has(a))) sc += 18;
+            if (r?.tradeoffLabel?.includes('Max ♥') && run.maxHearts <= 5) sc -= 25;
+          }
+          if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
+        });
+        const claimed = claimLabTreasureChoice(run, fight, bestIdx);
+        run = claimed.run;
+        if (claimed.fight) fight = claimed.fight;
+      }
     }
 
     const won = fight.status === 'won';

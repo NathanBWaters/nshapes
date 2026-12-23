@@ -44,6 +44,8 @@ import {
   buildLabKillCamIgnition,
   buyLabShopOffer,
   centerSlotForBoard,
+  claimLabTreasureChoice,
+  computeLabHiddenChestChancePct,
   computeLabLiveStats,
   computeLabOfferPrice,
   computeLabRarityOdds,
@@ -61,6 +63,7 @@ import {
   rerollLabShop,
   resolveLabMatch,
   retryLabFloor,
+  skipLabTreasureChest,
   startLabFloor,
   summarizeLabBuild,
   toggleLabShopLock,
@@ -974,5 +977,81 @@ describe('Summit Peak Engine', () => {
     }
     const avgBuys = totalBuys / LAB_FIGHTER_PASSIVES.length;
     expect(avgBuys).toBeGreaterThanOrEqual(3);
+  });
+
+  it('spawns Hidden Treasure Chests (~33% at 0 Luck, scaling monotonically with Luck up to 85%) and awards 1 of 3 free items mid-fight', () => {
+    expect(computeLabHiddenChestChancePct(0)).toBe(33);
+    expect(computeLabHiddenChestChancePct(25)).toBeGreaterThan(33);
+    expect(computeLabHiddenChestChancePct(50)).toBeGreaterThan(computeLabHiddenChestChancePct(25));
+    expect(computeLabHiddenChestChancePct(200)).toBe(85);
+
+    // Empirical spawn rate across 300 seeds at 0 Luck vs 60 Luck
+    let spawnsZeroLuck = 0;
+    let spawnsHighLuck = 0;
+    for (let s = 1; s <= 300; s++) {
+      const zeroRun = createLabRunForFighter('Orange Tabby', s * 37);
+      const zStart = startLabFloor(zeroRun);
+      if (zStart.fight.hiddenChestSlot !== null && zStart.fight.hiddenChestSlot !== undefined) {
+        spawnsZeroLuck += 1;
+      }
+      const luckyRun = { ...zeroRun, attrs: { ...zeroRun.attrs, luck: 60 } };
+      const lStart = startLabFloor(luckyRun);
+      if (lStart.fight.hiddenChestSlot !== null && lStart.fight.hiddenChestSlot !== undefined) {
+        spawnsHighLuck += 1;
+      }
+    }
+    // Default ~33% (around 1 in 3 fights) and high Luck substantially higher
+    expect(spawnsZeroLuck).toBeGreaterThanOrEqual(70);
+    expect(spawnsZeroLuck).toBeLessThanOrEqual(130);
+    expect(spawnsHighLuck).toBeGreaterThan(spawnsZeroLuck + 65);
+
+    // Deterministic mid-fight chest reveal on matching the glowing card slot
+    const run0 = createLabRunForFighter('Orange Tabby', 4242);
+    const s0 = startLabFloor(run0, { forceHiddenChestSlot: 0 });
+    const sets = allSets(s0.fight.board, s0.fight.activeAttributes);
+    expect(sets.length).toBeGreaterThan(0);
+    const targetSet = sets[0];
+    const chestSlot = s0.fight.board.findIndex(c => c.id === targetSet[0].id);
+    const forced = startLabFloor(run0, { forceHiddenChestSlot: chestSlot });
+    expect(forced.fight.hiddenChestSlot).toBe(chestSlot);
+
+    const matchSet = allSets(forced.fight.board, forced.fight.activeAttributes).find(trio =>
+      trio.some(c => c.id === forced.fight.board[chestSlot].id)
+    )!;
+    expect(matchSet).toBeDefined();
+
+    const mRes = resolveLabMatch(forced.run, forced.fight, matchSet);
+    expect(mRes.valid).toBe(true);
+    expect(mRes.fight.hiddenChestSlot).toBeNull();
+    expect(mRes.fight.hiddenChestFound).toBe(true);
+    expect(mRes.run.pendingTreasure).toBeTruthy();
+    expect(mRes.run.pendingTreasure!.choices).toHaveLength(3);
+    expect(mRes.steps.some(st => st.badge === 'TREASURE!' && st.affectedSlots.includes(chestSlot))).toBe(true);
+
+    // Claiming choice 0 equips the free item immediately mid-fight (0 coins spent!) & clears pendingTreasure
+    const coinsBefore = mRes.run.coins;
+    const gearBefore = mRes.run.weapons.length + mRes.run.relics.length;
+    const claimed = claimLabTreasureChoice(mRes.run, mRes.fight, 0);
+    expect(claimed.claimed).toBeTruthy();
+    expect(claimed.run.pendingTreasure).toBeNull();
+    expect(claimed.run.coins).toBe(coinsBefore);
+    expect(claimed.run.weapons.length + claimed.run.relics.length).toBe(gearBefore + 1);
+    expect(claimed.run.stats.chestsOpened).toBe(1);
+    expect(claimed.fight).toBeTruthy();
+
+    // Double-claiming after clear is safely a no-op
+    const doubleClaim = claimLabTreasureChoice(claimed.run, claimed.fight, 0);
+    expect(doubleClaim.claimed).toBeNull();
+
+    // Skipping awards bonus Coins instead & increments chestsOpened
+    const skipped = skipLabTreasureChest(mRes.run);
+    expect(skipped.pendingTreasure).toBeNull();
+    expect(skipped.coins).toBe(coinsBefore + mRes.run.pendingTreasure!.skipCoins);
+    expect(skipped.stats.chestsOpened).toBe(1);
+
+    // Retrying a floor after grabbing a mid-fight chest restores pre-floor gear (prevents retry-farming exploits)
+    const afterRetry = retryLabFloor({ ...claimed.run, phase: 'defeat', hearts: 0 });
+    expect(afterRetry).not.toBeNull();
+    expect(afterRetry!.run.weapons.length + afterRetry!.run.relics.length).toBe(gearBefore);
   });
 });

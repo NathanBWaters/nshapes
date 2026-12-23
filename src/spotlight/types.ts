@@ -42,7 +42,7 @@ export type SpotlightTourId =
   | 'spire_build_evolutions' | 'spire_encounter_preview' | 'spire_mystery_event'
   | 'spire_treasure_vault'
   | 'lab_shop_intro' | 'lab_evo_intro' | 'lab_pinata_auto'
-  | 'lab_marked_card' | 'lab_floor_retry';
+  | 'lab_marked_card' | 'lab_floor_retry' | 'lab_hidden_chest';
 
 export interface SpotlightTourSpec {
   id: SpotlightTourId; category: SpotlightCategory; modes: readonly SpotlightMode[];

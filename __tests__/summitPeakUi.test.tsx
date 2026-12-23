@@ -14,12 +14,15 @@ import { fireEvent, render } from '@testing-library/react-native';
 import MainMenu from '@/components/MainMenu';
 import { LabMode } from '@/lab/LabMode';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
+import { LabBoardOverlay, LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
 import { LabShopView } from '@/lab/LabShopView';
+import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
 import { getLabFighterPassive, LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
 import {
   advanceAfterLabFloorWin,
   createLabRunForFighter,
+  createLabTreasurePreview,
   resolveLabMatch,
   startLabFloor,
 } from '@/lab/engine';
@@ -259,6 +262,42 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(onEvolve).toHaveBeenCalledWith(run.weapons[0]);
     fireEvent.press(screen.getByTestId('lab-evo-dismiss'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders golden under-card Hidden Treasure Chest glow and interactive 1-of-3 Treasure Chest Modal', () => {
+    const run = createLabRunForFighter('Orange Tabby', 4242);
+    const { fight } = startLabFloor(run, { forceHiddenChestSlot: 4 });
+    const underlay = render(
+      wrap(
+        <>
+          <LabHiddenChestUnderlay boardLength={fight.board.length} columns={3} hiddenChestSlot={4} />
+          <LabBoardOverlay boardLength={fight.board.length} slotPower={fight.slotPower} columns={3} activeStep={null} hiddenChestSlot={4} />
+        </>
+      )
+    );
+    expect(underlay.getByTestId('lab-hidden-chest-underlay')).toBeTruthy();
+    expect(underlay.getByTestId('lab-hidden-chest-glow-4')).toBeTruthy();
+    expect(underlay.getByTestId('lab-hidden-chest-pip-4')).toBeTruthy();
+
+    const chest = createLabTreasurePreview(run, 2, 4);
+    expect(chest.choices).toHaveLength(3);
+    const onClaim = jest.fn();
+    const onSkip = jest.fn();
+    const modal = render(
+      wrap(<LabTreasureChestModal chest={chest} onClaimChoice={onClaim} onSkipForCoins={onSkip} />)
+    );
+    const text = collectText(modal.toJSON());
+    expect(modal.getByTestId('lab-treasure-modal')).toBeTruthy();
+    expect(modal.getByTestId('lab-treasure-choice-0')).toBeTruthy();
+    expect(modal.getByTestId('lab-treasure-choice-1')).toBeTruthy();
+    expect(modal.getByTestId('lab-treasure-choice-2')).toBeTruthy();
+    expect(text).toContain('TAKE FREE');
+    expect(text).not.toMatch(BANNED_TRADEMARK);
+
+    fireEvent.press(modal.getByTestId('lab-treasure-choice-1'));
+    expect(onClaim).toHaveBeenCalledWith(1);
+    fireEvent.press(modal.getByTestId('lab-treasure-skip'));
+    expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
   it('maps Summit Peak Co-Op VFX tokens and serializes run builds cleanly', () => {
