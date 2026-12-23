@@ -57,8 +57,10 @@ import {
   getVisibleLabAttributes,
   healLabRun,
   LAB_MAX_ACTIVE_LINKS,
+  LAB_MAX_RETRIES,
   rerollLabShop,
   resolveLabMatch,
+  retryLabFloor,
   startLabFloor,
   summarizeLabBuild,
   toggleLabShopLock,
@@ -889,5 +891,88 @@ describe('Summit Peak Engine', () => {
     expect(describeLabDamageSource('lab_weapon:blast-powder', shopAfterF2)?.title).toBe('Blast Powder');
     expect(describeLabDamageSource('lab_relic:gilded-tethers', shopAfterF2)?.title).toBe('Gilded Tethers');
     expect(describeLabDamageSource('lab_fighter:tabby_scrappy', shopAfterF2)?.title).toContain('Orange Tabby');
+  });
+
+  it('supports up to 2 Floor Retries on defeat, restoring pre-floor state & full Hearts cleanly', () => {
+    const fresh = createLabRunForFighter('Axolotl', 7777);
+    expect(fresh.retriesLeft).toBe(LAB_MAX_RETRIES);
+    const started = startLabFloor(fresh);
+    const coinsAtFloorStart = started.run.coins;
+    const damageHistAtFloorStart = started.run.floorDamageHistory?.length ?? 0;
+
+    // Make 1 match then lose all Hearts
+    let curRun = started.run;
+    let curFight = started.fight;
+    const m1 = resolveLabMatch(curRun, curFight, allSets(curFight.board, curFight.activeAttributes)[0]);
+    curRun = m1.run;
+    curFight = m1.fight;
+    while (curRun.phase !== 'defeat') {
+      const miss = applyLabMistake(curRun, curFight);
+      curRun = miss.run;
+      curFight = miss.fight;
+    }
+    expect(curRun.phase).toBe('defeat');
+    expect(curRun.hearts).toBe(0);
+    expect(curRun.retriesLeft).toBe(2);
+
+    // Retry #1 restores pre-floor coins, full maxHearts, trims failed floor damage history, and decrements retriesLeft
+    const retry1 = retryLabFloor(curRun);
+    expect(retry1).not.toBeNull();
+    expect(retry1!.run.phase).toBe('fight');
+    expect(retry1!.run.floor).toBe(1);
+    expect(retry1!.run.retriesLeft).toBe(1);
+    expect(retry1!.run.hearts).toBe(retry1!.run.maxHearts);
+    expect(retry1!.run.coins).toBe(coinsAtFloorStart);
+    expect(retry1!.run.floorDamageHistory?.length ?? 0).toBe(damageHistAtFloorStart);
+    expect(allSets(retry1!.fight.board, retry1!.fight.activeAttributes).length).toBeGreaterThan(0);
+
+    // Retry #2 works and brings retriesLeft to 0
+    const retry2 = retryLabFloor({ ...retry1!.run, phase: 'defeat', hearts: 0 });
+    expect(retry2).not.toBeNull();
+    expect(retry2!.run.retriesLeft).toBe(0);
+    expect(retry2!.run.hearts).toBe(retry2!.run.maxHearts);
+
+    // Retry #3 is blocked cleanly once 2 retries are exhausted
+    expect(retryLabFloor({ ...retry2!.run, phase: 'defeat', hearts: 0 })).toBeNull();
+  });
+
+  it('delivers 3–4 early Shop buys after Floor 1 and populates CoinBankAnimation before/after totals', () => {
+    let totalBuys = 0;
+    for (const fp of LAB_FIGHTER_PASSIVES) {
+      let { run, fight } = startLabFloor(createLabRunForFighter(fp.fighter, 4242));
+      let guard = 0;
+      while (fight.status === 'playing' && guard < 30) {
+        const res = resolveLabMatch(run, fight, allSets(fight.board, fight.activeAttributes)[0]);
+        run = res.run;
+        fight = res.fight;
+        guard += 1;
+      }
+      expect(fight.status).toBe('won');
+      const coinsBefore = run.coins;
+      let shopRun = advanceAfterLabFloorWin(run, fight);
+      expect(shopRun.lastVictory?.coinsBeforeReward).toBe(coinsBefore);
+      expect(shopRun.lastVictory?.coinsAfterReward).toBe(shopRun.coins);
+      expect(shopRun.coins).toBe(coinsBefore + (shopRun.lastVictory?.coinReward ?? 0));
+
+      let buys = 0;
+      for (let pass = 0; pass < 3; pass++) {
+        const sorted = shopRun.shop!.offers.map((o, i) => ({ o, i })).sort((a, b) => a.o.price - b.o.price);
+        for (const { o, i } of sorted) {
+          if (!o.sold && shopRun.coins >= o.price) {
+            const prevBuys = shopRun.stats.shopBuys;
+            shopRun = buyLabShopOffer(shopRun, i);
+            if (shopRun.stats.shopBuys > prevBuys) buys += 1;
+          }
+        }
+        if (shopRun.shop!.freeRerollsLeft > 0 || (shopRun.coins >= shopRun.shop!.rerollCost + 14 && shopRun.shop!.offers.every(o => o.sold))) {
+          shopRun = rerollLabShop(shopRun);
+        } else {
+          break;
+        }
+      }
+      totalBuys += buys;
+    }
+    const avgBuys = totalBuys / LAB_FIGHTER_PASSIVES.length;
+    expect(avgBuys).toBeGreaterThanOrEqual(3);
   });
 });

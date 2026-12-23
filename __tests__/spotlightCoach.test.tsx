@@ -120,8 +120,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 50 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Swap Lenses, Forced Camp/Workshop, Pre-1-6 Belt Swap, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(50);
+    it('covers all 55 active Adventure, Summit, Summit Peak, Combat, Per-Hazard, Evolutions, Swap Lenses, Forced Camp/Workshop, Pre-1-6 Belt Swap, Weapon Filters, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(55);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       for (const removed of ['combat_midfight_shop', 'combat_midfight_levelup', 'combat_special_cards', 'combat_hazards_board', 'adv_cauldron_wager']) expect(ids.has(removed)).toBe(false);
       for (const id of [
@@ -137,6 +137,7 @@ describe('Spotlight Coach System', () => {
         'adv_armory_evolutions', 'adv_swap_lenses_intro', 'adv_weapon_filters', 'adv_workshop_upgrades', 'spire_setup_intro', 'spire_map_intro',
         'spire_encounter_preview', 'spire_reward_draft', 'spire_shop_intro', 'spire_campfire_intro',
         'spire_mystery_event', 'spire_treasure_vault', 'spire_build_evolutions',
+        'lab_shop_intro', 'lab_evo_intro', 'lab_pinata_auto', 'lab_marked_card', 'lab_floor_retry',
       ]) expect(ids.has(id)).toBe(true);
 
       const interactiveMenuTours = new Set([

@@ -11,7 +11,7 @@
  *  - Single wide PostHog `fight_ended` event (`mode: 'lab'`) + `RoundFunPrompt` enjoyment ratings
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -59,6 +59,8 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireCoopBanner from '@/spire/components/SpireCoopBanner';
 import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
+import { SpotlightStorage, SpotlightTarget, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
+import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
   useFinisherBannerDelayMs,
   useFinisherNormalLeadMs,
@@ -92,18 +94,18 @@ import {
   continueLabEndless,
   createLabRunForFighter,
   evolveLabWeapon,
-  forgeLabBoardSlot,
-  forgeLabStartingLink,
   formatLabStatValue,
   generateLabShop,
   getVisibleLabAttributes,
   healLabRun,
+  isLabCardMarked,
   isLabStatOverflow,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
   LAB_VOICE_MAP,
   rerollLabShop,
   resolveLabMatch,
+  retryLabFloor,
   startLabFloor,
   toggleLabShopLock,
   type ResolveLabMatchResult,
@@ -111,6 +113,7 @@ import {
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
 import { LabBoardOverlay, LabChainTicker } from './LabChainOverlay';
+import { LabEvoModal } from './LabEvoModal';
 import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
 import { LabShopView } from './LabShopView';
 import { useCoopLab } from './useCoopLab';
@@ -459,6 +462,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const { width: windowW, height: windowH } = useWindowDimensions();
+  const spotlight = useSpotlightOptional();
+  const stageOriginRef = useRef<View | null>(null);
 
   const [setupMode, setSetupMode] = useState<'solo' | 'coop'>(() => (initialCoopCode ? 'coop' : 'solo'));
   const [selectedFighter, setSelectedFighter] = useState<CharacterName>(initialFighter ?? 'Orange Tabby');
@@ -470,6 +476,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [fastMode, setFastMode] = useState(false);
   const [shopGiftSent, setShopGiftSent] = useState(false);
   const [coopToast, setCoopToast] = useState<string | null>(null);
+  const [manualEvoOpen, setManualEvoOpen] = useState(false);
+  const [dismissedFreeEvoFloor, setDismissedFreeEvoFloor] = useState<number | null>(null);
   const [defeatFreeze, setDefeatFreeze] = useState<{
     fatal: FatalSourceInfo;
     nextRun: LabRunState;
@@ -512,6 +520,13 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   // Real TrioEvo Main-Game "Dopamine Max" Anchors + Full-Screen Particle Stage!
   const anchors = useAnchors();
+  const setFightRootRef = useCallback(
+    (node: View | null) => {
+      stageOriginRef.current = node;
+      anchors.rootRef(node);
+    },
+    [anchors]
+  );
   const slotRef = useCallback((index: number) => anchors.ref(`slot:${index}`), [anchors]);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [dopamineBursts, setDopamineBursts] = useState<DopamineBurstPayload[]>([]);
@@ -617,6 +632,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     if (pending) {
+      setManualEvoOpen(false);
+      setDismissedFreeEvoFloor(null);
       setRun(pending.nextRunAfterWin);
       setFight(null);
       setDopamineBursts([]);
@@ -1171,14 +1188,15 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [lastFightId]);
 
-  // Countdown timer (paused during chain/KillCam/drawer in Solo; anchored to server clock in Co-Op!)
+  // Countdown timer (paused during chain/KillCam/drawer/Spotlight in Solo; anchored to server clock in Co-Op!)
+  const spotlightFrozen = Boolean(spotlight?.isBlockingActive);
   const isClockRunning = Boolean(
     appActive &&
       run?.phase === 'fight' &&
       fight?.status === 'playing' &&
       !isKillCamActive &&
       !defeatFreeze &&
-      (coop.isCoop || (!chainPlaying && !drawerTab))
+      (coop.isCoop || (!chainPlaying && !drawerTab && !spotlightFrozen))
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -1468,6 +1486,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
+    setManualEvoOpen(false);
+    setDismissedFreeEvoFloor(null);
     const { run: nextRun, fight: nextFight } = startLabFloor(run);
     setRun(nextRun);
     setFight(nextFight);
@@ -1486,6 +1506,41 @@ export const LabMode: React.FC<LabModeProps> = ({
     setImpactStamps([]);
     setTraitShiftNotice(null);
   }, [run, clearChainTimers, clearKillCamTimer, victoryZoom]);
+
+  const handleRetryFloor = useCallback(() => {
+    if (!run || coopRef.current?.isCoop) return;
+    const retried = retryLabFloor(run);
+    if (!retried) return;
+    commitLabFight('lab_retry_floor');
+    sfx('confirm');
+    spotlight?.dismissTransient();
+    clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
+    setDefeatFreeze(null);
+    cancelAnimation(victoryZoom);
+    victoryZoom.value = 1;
+    killCamRef.current = null;
+    setKillCam(null);
+    setDrawerTab(null);
+    setManualEvoOpen(false);
+    setRun(retried.run);
+    setFight(retried.fight);
+    setDisplayHp(retried.fight.foeHp);
+    setChainIdx(-1);
+    setChainPlaying(false);
+    setRunningDamage(0);
+    setRunningCoins(0);
+    setManualHintIds([]);
+    setInspectItem(null);
+    setShieldNotice(false);
+    setLastFightId(null);
+    setFunRating(null);
+    setFunTags([]);
+    setDopamineBursts([]);
+    setImpactStamps([]);
+    setTraitShiftNotice(null);
+  }, [run, spotlight, clearChainTimers, clearKillCamTimer, victoryZoom]);
 
   const climbDamageStory = useMemo(
     () => (run ? buildLabClimbDamageStory(run, fight) : null),
@@ -1541,6 +1596,133 @@ export const LabMode: React.FC<LabModeProps> = ({
     () => getLabFighterPassive(selectedFighter),
     [selectedFighter]
   );
+
+  // ── Spotlight Coach Integration (Auto-Piñata, Marked Cards, Shop Intro, Free Evo, Retries!) ──
+  const spotlightSpeaker = run?.fighter ?? selectedFighter;
+  const setSpotlightSpeaker = spotlight?.setSpeaker;
+  const dismissSpotlightTransient = spotlight?.dismissTransient;
+
+  useEffect(() => {
+    setSpotlightSpeaker?.(spotlightSpeaker);
+  }, [setSpotlightSpeaker, spotlightSpeaker]);
+
+  useEffect(() => {
+    dismissSpotlightTransient?.();
+  }, [phase, dismissSpotlightTransient]);
+
+  useEffect(() => () => {
+    dismissSpotlightTransient?.();
+  }, [dismissSpotlightTransient]);
+
+  const pinataSlotIdx = useMemo(() => {
+    if (!fight || phase !== 'fight') return -1;
+    return fight.board.findIndex(c => (c.bounty ?? 0) > 0 && (c.health ?? 1) > 1);
+  }, [fight, phase]);
+
+  const markedSlotIdx = useMemo(() => {
+    if (!fight || phase !== 'fight') return -1;
+    return fight.board.findIndex(c => isLabCardMarked(c) && !((c.bounty ?? 0) > 0 && (c.health ?? 1) > 1));
+  }, [fight, phase]);
+
+  const measureLabSlotRect = useCallback(async (slotIdx: number): Promise<TargetRect | null> => {
+    if (slotIdx < 0) return null;
+    if (typeof anchors.measureLive === 'function') {
+      const live = await anchors.measureLive(`slot:${slotIdx}`);
+      if (live && live.width > 0 && live.height > 0) return live;
+    }
+    const local = anchors.rect(`slot:${slotIdx}`);
+    if (!local || local.w <= 0 || local.h <= 0) {
+      anchors.measure();
+      return null;
+    }
+    const origin = await measureViewWindowRect(stageOriginRef.current, 0, false);
+    return origin ? { x: origin.x + local.x, y: origin.y + local.y, width: local.w, height: local.h } : null;
+  }, [anchors]);
+
+  useSpotlightTarget('lab:card-pinata', {
+    enabled: phase === 'fight' && pinataSlotIdx >= 0,
+    measure: () => measureLabSlotRect(pinataSlotIdx),
+  });
+  useSpotlightTarget('lab:card-marked', {
+    enabled: phase === 'fight' && markedSlotIdx >= 0,
+    measure: () => measureLabSlotRect(markedSlotIdx),
+  });
+
+  const unevolvedShopWeapons = useMemo(
+    () => (run ? run.weapons.filter(id => !run.evolvedWeapons.includes(id)) : []),
+    [run]
+  );
+  const showEvoWindow = Boolean(
+    run &&
+      run.phase === 'shop' &&
+      unevolvedShopWeapons.length > 0 &&
+      (manualEvoOpen || (run.freeEvoTokens > 0 && dismissedFreeEvoFloor !== run.floor))
+  );
+
+  // Trigger in-fight board spotlights (Auto-Piñata & Marked Bonus Cards — keyed on structural fight fields, NOT 250ms timer ticks!)
+  const fightStatus = fight?.status ?? null;
+  const fightFloor = fight?.floor ?? 0;
+  const fightMatches = fight?.matches ?? 0;
+  const spotlightActive = Boolean(spotlight?.isActive);
+  const triggerSpotlightTour = spotlight?.triggerTour;
+  const seenSpotlightIds = spotlight?.persisted.seenIds;
+
+  useEffect(() => {
+    if (!triggerSpotlightTour || phase !== 'fight' || fightStatus !== 'playing') return;
+    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || spotlightActive) return;
+    const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
+    if (pinataSlotIdx >= 0 && !seen('lab_pinata_auto')) {
+      const t = setTimeout(() => {
+        anchors.measure();
+        triggerSpotlightTour('lab_pinata_auto', { speaker: spotlightSpeaker, nonBlocking: coop.isCoop });
+      }, 280);
+      return () => clearTimeout(t);
+    }
+    if (markedSlotIdx >= 0 && !seen('lab_marked_card')) {
+      const t = setTimeout(() => {
+        anchors.measure();
+        triggerSpotlightTour('lab_marked_card', { speaker: spotlightSpeaker, nonBlocking: coop.isCoop });
+      }, 320);
+      return () => clearTimeout(t);
+    }
+  }, [
+    triggerSpotlightTour, seenSpotlightIds, phase, fightStatus, fightFloor, fightMatches,
+    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, spotlightActive,
+    pinataSlotIdx, markedSlotIdx, anchors, spotlightSpeaker, coop.isCoop,
+  ]);
+
+  // Trigger Shop, Dedicated Free Evo, and Defeat Retry spotlights once on first encounter!
+  const runPhase = run?.phase ?? null;
+  const runFloor = run?.floor ?? 0;
+  const runFreeEvoTokens = run?.freeEvoTokens ?? 0;
+  const runRetriesLeft = run?.retriesLeft ?? 0;
+  const runFighter = run?.fighter ?? selectedFighter;
+
+  useEffect(() => {
+    if (!triggerSpotlightTour || !runPhase || spotlightActive) return;
+    const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
+    if (runPhase === 'shop' && showEvoWindow && runFreeEvoTokens > 0 && !seen('lab_evo_intro')) {
+      const t = setTimeout(() => {
+        triggerSpotlightTour('lab_evo_intro', { speaker: runFighter });
+      }, 220);
+      return () => clearTimeout(t);
+    }
+    if (runPhase === 'shop' && !showEvoWindow && !seen('lab_shop_intro')) {
+      const t = setTimeout(() => {
+        triggerSpotlightTour('lab_shop_intro', { speaker: runFighter });
+      }, 260);
+      return () => clearTimeout(t);
+    }
+    if (runPhase === 'defeat' && !coop.isCoop && runRetriesLeft > 0 && !seen('lab_floor_retry')) {
+      const t = setTimeout(() => {
+        triggerSpotlightTour('lab_floor_retry', { speaker: runFighter });
+      }, 240);
+      return () => clearTimeout(t);
+    }
+  }, [
+    triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
+    runRetriesLeft, runFighter, showEvoWindow, spotlightActive, coop.isCoop,
+  ]);
 
   const containerStyle = [
     st.root,
@@ -1805,8 +1987,36 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }
 
-  // ── 2. Summit Peak Shop & Persistent Board Blueprint ──────────────────────
+  // ── 2. Summit Peak Dedicated Free Evolution Window OR Visual-First Shop ───
   if (run.phase === 'shop') {
+    if (showEvoWindow) {
+      return (
+        <View style={containerStyle}>
+          <PaperTextureLayer tone="cream" opacity={0.42} />
+          <LabEvoModal
+            run={run}
+            onEvolveWeapon={wid => {
+              try { band.cue('levelUp'); } catch { sfx('levelup'); }
+              setRun(prev => {
+                if (!prev) return prev;
+                const next = evolveLabWeapon(prev, wid);
+                if (coop.isCoop && next.maxHearts !== prev.maxHearts) {
+                  coop.reportHearts(next.hearts, next.maxHearts, 0);
+                }
+                return next;
+              });
+              setManualEvoOpen(false);
+            }}
+            onDismiss={() => {
+              sfx('click');
+              setManualEvoOpen(false);
+              if (run.freeEvoTokens > 0) setDismissedFreeEvoFloor(run.floor);
+            }}
+          />
+        </View>
+      );
+    }
+
     const shopReadyLabel = coop.isCoop
       ? coop.localReadyInShop
         ? `WAITING FOR PARTY (${coop.readyCountInShop}/${coop.partySize})…`
@@ -1840,17 +2050,9 @@ export const LabMode: React.FC<LabModeProps> = ({
             try { band.cue('reelSpin'); } catch { sfx('click'); }
             setRun(prev => (prev ? rerollLabShop(prev) : prev));
           }}
-          onForgeSlot={slot => {
-            try { band.cue('parry'); } catch { sfx('confirm'); }
-            setRun(prev => (prev ? forgeLabBoardSlot(prev, slot) : prev));
-          }}
-          onForgeLink={() => {
-            try { band.cue('link'); } catch { sfx('confirm'); }
-            setRun(prev => (prev ? forgeLabStartingLink(prev) : prev));
-          }}
-          onEvolveWeapon={wid => {
-            try { band.cue('levelUp'); } catch { sfx('levelup'); }
-            setRun(prev => (prev ? evolveLabWeapon(prev, wid) : prev));
+          onOpenEvoModal={() => {
+            sfx('click');
+            setManualEvoOpen(true);
           }}
           onHeal={() => {
             sfx('heart');
@@ -1985,6 +2187,27 @@ export const LabMode: React.FC<LabModeProps> = ({
             </View>
 
             <View style={st.endButtons}>
+              {!won && !coop.isCoop && (run.retriesLeft ?? 0) > 0 && (
+                <SpotlightTarget id="lab:retry-floor">
+                  <TactilePressable
+                    testID="lab-retry-floor"
+                    onPress={handleRetryFloor}
+                    style={[st.retryFloorBtn, PAPER_SHADOW.md]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Retry Floor ${run.floor} (${run.retriesLeft} retries left)`}
+                  >
+                    <Icon name="lorc/return-arrow" size={16} color="#FFFDF7" noShadow />
+                    <Text style={st.retryFloorBtnText}>
+                      RETRY FLOOR {run.floor} ({run.retriesLeft} LEFT)
+                    </Text>
+                  </TactilePressable>
+                </SpotlightTarget>
+              )}
+              {!won && !coop.isCoop && (run.retriesLeft ?? 0) <= 0 && (
+                <View style={st.noRetriesPill} testID="lab-no-retries">
+                  <Text style={st.noRetriesText}>0 Floor Retries Remaining</Text>
+                </View>
+              )}
               <View style={st.endInspectRow}>
                 <TactilePressable
                   testID="lab-end-build-btn"
@@ -2080,7 +2303,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }
 
-  // ── 4. Live Battle Screen (Adventure Mode Stage Backdrop, HpBar & Co-Op!) ─
+  // ── 4. Live Battle Screen (Full-Screen Adventure-Style Responsive Board!) ─
   if (!fight || !liveStats) return null;
 
   const secsLeft = Math.ceil(fight.timeLeftMs / 1000);
@@ -2090,297 +2313,97 @@ export const LabMode: React.FC<LabModeProps> = ({
   const stageBiomeId = resolveStageBiomeId(fight.enemy.biome);
   const stageBiome = getBiome(stageBiomeId);
 
-  return (
-    <AnchorsProvider value={anchors}>
-      <View
-        style={containerStyle}
-        ref={anchors.rootRef}
-        onLayout={handleStageLayout}
-        collapsable={false}
-        testID="lab-fight-screen"
-      >
-        <PaperTextureLayer tone="cream" opacity={0.42} />
+  const viewW = stageSize.w > 0 ? stageSize.w : windowW;
+  const viewH = stageSize.h > 0 ? stageSize.h : windowH;
+  const isWide = viewW >= 760 && viewW > viewH;
+  const isShortPhone = !isWide && viewH > 0 && viewH <= 700;
+  const hudPanelW = isWide
+    ? viewW < 980
+      ? Math.min(340, Math.max(280, Math.round(viewW * 0.36)))
+      : Math.min(390, Math.max(340, Math.round(viewW * 0.31)))
+    : undefined;
+  const boardRows = Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS));
+  const boardMaxWidth = isWide
+    ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
+    : undefined;
 
-        <Animated.View style={[st.stageZoomWrap, stageZoomStyle]}>
-        <ScrollView
-          style={st.fightScroll}
-          contentContainerStyle={st.fightContent}
-          showsVerticalScrollIndicator={false}
-          onScrollEndDrag={() => anchors.measure()}
-          onMomentumScrollEnd={() => anchors.measure()}
+  const hudChromeContent = (
+    <>
+      {/* Top HUD Bar */}
+      <View style={st.topHud}>
+        <TactilePressable
+          onPress={() => {
+            if (coop.isCoop) coop.leaveRoom();
+            handleExitToMenu();
+          }}
+          style={st.hudBackBtn}
+          testID="lab-fight-exit"
         >
-          {/* Top HUD Bar */}
-          <View style={st.topHud}>
-            <TactilePressable
-              onPress={() => {
-                if (coop.isCoop) coop.leaveRoom();
-                handleExitToMenu();
-              }}
-              style={st.hudBackBtn}
-              testID="lab-fight-exit"
-            >
-              <Icon name="lorc/return-arrow" size={13} color={INK} noShadow />
-            </TactilePressable>
-            <View style={st.floorTag}>
-              <Text style={st.floorTagText} numberOfLines={1}>{fight.enemy.title}</Text>
-            </View>
-            <View style={st.hudPills}>
-              {fight.shields > 0 && (
-                <View style={st.hudShieldPill} testID="lab-hud-shields">
-                  <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
-                  <Text style={st.hudShieldText}>{fight.shields}</Text>
-                </View>
-              )}
-              <View style={st.hudHeartPill} ref={anchors.ref('hearts')} collapsable={false}>
-                <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
-                <Text style={st.hudHeartText}>{run.hearts}</Text>
-              </View>
-              <View style={st.hudCoinPill} ref={anchors.ref('coins')} collapsable={false} testID="lab-hud-coins">
-                <Icon name="lorc/crown-coin" size={12} color="#A16207" noShadow />
-                <Text style={st.hudCoinText}>{run.coins}¢</Text>
-              </View>
-              <View style={st.hudTimePill} ref={anchors.ref('clock')} collapsable={false}>
-                <Text style={[st.hudTimeText, { color: clockColor }]}>{secsLeft}s</Text>
-              </View>
-              <TactilePressable
-                testID="lab-hint-btn"
-                onPress={handleUseHint}
-                disabled={run.hints <= 0 || Boolean(fight.caged)}
-                style={[st.hudHintBtn, (run.hints <= 0 || fight.caged) && { opacity: 0.4 }]}
-              >
-                <Icon name="lorc/sheikah-eye" size={12} color="#0284C7" noShadow />
-                <Text style={st.hudHintText}>{run.hints}</Text>
-              </TactilePressable>
-            </View>
-          </View>
-
-          {coop.isCoop && coop.roomCode && (
-            <SpireCoopBanner
-              roomCode={coop.roomCode}
-              connectionState={coop.connectionState}
-              ally={coop.allyPlayer}
-              allies={coop.allyPlayers}
-              notice={coopToast ?? coop.bannerToast}
-              errorMessage={coop.errorMessage}
-              isHost={coop.isHost}
-              onLeaveRoom={() => { coop.leaveRoom(); handleExitToMenu(); }}
-              onKickPlayer={coop.kickPlayer}
-            />
-          )}
-
-          {/* Adventure-Grade Biome Battle Stage (Real NB3 Backdrop + Shared HpBar + Co-Op Allies!) */}
-          <View style={[st.stageBar, PAPER_SHADOW.sm]}>
-            <StageBackdrop
-              biomeId={stageBiome.id}
-              skyColor={stageBiome.colors.sky}
-              groundColor={stageBiome.colors.ground}
-              inkColor={stageBiome.colors.ink}
-              compact
-              hideBottomLip
-              isLive={fight.status === 'playing' && appActive}
-            />
-
-            <View style={st.stageHeroesSide}>
-              <View ref={anchors.ref('fighter')} collapsable={false}>
-                <TactilePressable
-                  testID="lab-fighter-stage-btn"
-                  onPress={() => {
-                    sfx('click');
-                    setInspectItem(prev =>
-                      prev?.title === `${run.fighter} · ${fighterPassive.title}`
-                        ? null
-                        : {
-                            title: `${run.fighter} · ${fighterPassive.title}`,
-                            subtitle: `HERO PASSIVE · ${fighterPassive.badge.toUpperCase()}`,
-                            body: fighterPassive.summary,
-                            accent: fighterPassive.accent,
-                            scope: fighterPassive.scope,
-                          }
-                    );
-                  }}
-                  style={st.avatarWrap}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Inspect ${run.fighter} passive`}
-                >
-                  <FighterAvatar
-                    character={run.fighter}
-                    size={56}
-                    mood={fighterFiring || chainPlaying ? 'victory' : 'idle'}
-                    lightweight
-                    paperCutout
-                    showStandeeBase
-                  />
-                  {fighterFiring && livePlayingStep && (
-                    <View style={[st.fighterStageBadge, { backgroundColor: fighterPassive.accent }]}>
-                      <Text style={st.floatingBadgeText} numberOfLines={1}>{livePlayingStep.badge}</Text>
-                    </View>
-                  )}
-                </TactilePressable>
-              </View>
-
-              {coop.isCoop && coop.allyPlayer && (
-                <CoopAllyHud
-                  allyFighter={coop.allyPlayer.fighter}
-                  allyName={coop.allyPlayer.name}
-                  allyHearts={coop.allyPlayer.hearts}
-                  allyMaxHearts={coop.allyPlayer.maxHearts}
-                  allyCaged={Boolean(coop.allyPlayer.caged)}
-                  allyConnected={coop.allyPlayer.connected}
-                  allyCombo={coop.allyPlayer.combo}
-                  allyWardrobe={toWireWardrobe(coop.allyPlayer.wardrobe)}
-                  allies={coopAlliesHudData}
-                  heroSize={42}
-                  biomeId={stageBiome.id}
-                  compact
-                  ended={fight.status !== 'playing'}
-                  giftCharge={coop.giftCharge}
-                  giftChargeMax={coop.giftChargeMax}
-                  onSendGift={(gift, targetId) => {
-                    if (coop.sendCombatGift(gift, targetId)) {
-                      sfx('confirm');
-                      showTransientCoopToast('Sent combat gift to ally!');
-                    }
-                  }}
-                  giftsDisabled={Boolean(fight.caged)}
-                />
-              )}
-            </View>
-
-            <View style={st.hpColumn}>
-              <View style={st.hpTitleRow}>
-                <Text style={st.enemyNameText} numberOfLines={1}>{fight.enemy.name}</Text>
-              </View>
-              <View testID="lab-enemy-hp">
-                <HpBar
-                  hp={displayHp}
-                  max={fight.foeMaxHp}
-                  isBoss={fight.enemy.isBoss}
-                  reduced={Boolean(reducedMotion)}
-                />
-              </View>
-              <View style={st.stageStatusRow} testID="lab-active-traits">
-                {fight.activeAttributes.map(attr => {
-                  const tm = TRAIT_CHIP_META[attr];
-                  return (
-                    <View key={attr} style={[st.traitChip, { backgroundColor: tm.bg, borderColor: `${tm.color}66` }]}>
-                      <Text style={[st.traitChipText, { color: tm.color }]}>{tm.label}</Text>
-                    </View>
-                  );
-                })}
-                {fight.activeAttributes.length >= 4 && (
-                  <View style={st.veilBanner}>
-                    <Text style={st.veilBannerText}>×{run.weapons.includes('prism-veil') ? (run.evolvedWeapons.includes('prism-veil') ? '2.25' : '1.75') : '1.6'}</Text>
-                  </View>
-                )}
-                {fight.simplifiedTrait && (
-                  <View style={st.clarityBanner}>
-                    <Icon name="lorc/sheikah-eye" size={11} color="#0369A1" noShadow />
-                    <Text style={st.clarityBannerText}>−{fight.simplifiedTrait.toUpperCase()} ({fight.clarityMatchesLeft})</Text>
-                  </View>
-                )}
-                {shieldNotice && (
-                  <View style={st.shieldNoticeBanner}>
-                    <Icon name="lorc/checked-shield" size={11} color="#15803D" noShadow />
-                    <Text style={st.shieldNoticeText}>SHIELD BLOCKED!</Text>
-                  </View>
-                )}
-              </View>
-              {traitShiftNotice && (
-                <View style={st.shiftNoticeBanner} testID="lab-trait-shift-banner">
-                  <Icon name="delapouite/prism" size={12} color="#FFFDF7" noShadow />
-                  <Text style={st.shiftNoticeText} numberOfLines={1}>{traitShiftNotice}</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={st.avatarWrap} ref={anchors.ref('foe')} collapsable={false}>
-              <EnemyAvatar
-                enemy={fight.enemy.enemy}
-                size={60}
-                hp={displayHp}
-                maxHp={fight.foeMaxHp}
-                hitReactionNonce={hitNonce}
-                lastHitDamage={lastHitDmg}
-                lightweight
-                paperCutout
-                showStandeeBase
-              />
-            </View>
-
-            <StageAtmosphereOverlay
-              biomeId={stageBiome.id}
-              compact
-              isLive={fight.status === 'playing' && appActive}
-            />
-          </View>
-
-        {/* Progressive Live Stat Strip — Solid border = Carries All Run, Dashed = This Wave Only, +Xw = Temp Wave Boost! */}
-        <View style={st.liveStatsRow} testID="lab-live-stats">
-          {visibleLiveAttrs.map(attr => {
-            const isLit = livePlayingStep?.highlightAttr === attr.id;
-            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
-            const isOverflow = isLabStatOverflow(attr.id, liveStats);
-            const tempBonus =
-              attr.id === 'blast'
-                ? liveStats.tempBlastBonusPct
-                : attr.id === 'fire'
-                  ? liveStats.tempFireBonusPct
-                  : attr.id === 'laser'
-                    ? liveStats.tempLaserBonusPct
-                    : attr.id === 'ricochet'
-                      ? liveStats.tempRicochetBonusPct
-                      : attr.id === 'echo'
-                        ? liveStats.tempEchoBonusPct
-                        : attr.id === 'crit'
-                          ? liveStats.tempCritBonusPct
-                          : 0;
-            const isWaveOnly = attr.persistence === 'wave';
-            return (
-              <View
-                key={attr.id}
-                testID={`lab-stat-${attr.id}`}
-                style={[
-                  st.liveAttrChip,
-                  { backgroundColor: isLit ? attr.color : attr.bg, borderColor: isOverflow ? '#EA580C' : isWaveOnly ? '#0284C7' : `${attr.color}66` },
-                  isWaveOnly && st.liveAttrWaveOnly,
-                  isOverflow && st.liveAttrOverflow,
-                ]}
-              >
-                <Icon name={attr.icon} size={13} color={isLit ? '#FFFFFF' : attr.color} noShadow />
-                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
-                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
-                {tempBonus > 0 && !isLit && (
-                  <Text style={st.liveAttrWaveAdd}>+{tempBonus}w</Text>
-                )}
-              </View>
-            );
-          })}
+          <Icon name="lorc/return-arrow" size={13} color={INK} noShadow />
+        </TactilePressable>
+        <View style={st.floorTag}>
+          <Text style={st.floorTagText} numberOfLines={1}>{fight.enemy.title}</Text>
         </View>
-
-        {/* Weapon Belt + Converter Relic Rail + Full "My Build" Drawer Button */}
-        <View style={st.gearRailRow} testID="lab-gear-rail">
+        <View style={st.hudPills}>
+          {fight.shields > 0 && (
+            <View style={st.hudShieldPill} testID="lab-hud-shields">
+              <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
+              <Text style={st.hudShieldText}>{fight.shields}</Text>
+            </View>
+          )}
+          <View style={st.hudHeartPill} ref={anchors.ref('hearts')} collapsable={false}>
+            <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
+            <Text style={st.hudHeartText}>{run.hearts}</Text>
+          </View>
+          <View style={st.hudCoinPill} ref={anchors.ref('coins')} collapsable={false} testID="lab-hud-coins">
+            <Icon name="lorc/crown-coin" size={12} color="#A16207" noShadow />
+            <Text style={st.hudCoinText}>{run.coins}¢</Text>
+          </View>
+          <View style={st.hudTimePill} ref={anchors.ref('clock')} collapsable={false}>
+            <Text style={[st.hudTimeText, { color: clockColor }]}>{secsLeft}s</Text>
+          </View>
           <TactilePressable
-            testID="lab-open-build"
-            onPress={() => handleOpenDrawer('build')}
-            style={st.buildDrawerBtn}
-            accessibilityRole="button"
-            accessibilityLabel={`Open My Build drawer (${run.weapons.length} weapons, ${run.relics.length} relics)`}
+            testID="lab-hint-btn"
+            onPress={handleUseHint}
+            disabled={run.hints <= 0 || Boolean(fight.caged)}
+            style={[st.hudHintBtn, (run.hints <= 0 || fight.caged) && { opacity: 0.4 }]}
           >
-            <Icon name="lorc/gems" size={13} color="#FFFDF7" noShadow />
-            <Text style={st.buildDrawerBtnText}>
-              {run.weapons.length}W·{run.relics.length}R
-            </Text>
+            <Icon name="lorc/sheikah-eye" size={12} color="#0284C7" noShadow />
+            <Text style={st.hudHintText}>{run.hints}</Text>
           </TactilePressable>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.gearRailScroll}>
-            <GearRailChip
-              testID={`lab-belt-fighter-${fighterPassive.id}`}
-              icon={fighterPassive.icon}
-              accent={fighterPassive.accent}
-              label={`${run.fighter} · ${fighterPassive.title}`}
-              scope={fighterPassive.scope}
-              activeBadge={fighterFiring ? livePlayingStep.badge : null}
-              selected={inspectItem?.title === `${run.fighter} · ${fighterPassive.title}`}
-              reduced={reducedMotion}
+        </View>
+      </View>
+
+      {coop.isCoop && coop.roomCode && (
+        <SpireCoopBanner
+          roomCode={coop.roomCode}
+          connectionState={coop.connectionState}
+          ally={coop.allyPlayer}
+          allies={coop.allyPlayers}
+          notice={coopToast ?? coop.bannerToast}
+          errorMessage={coop.errorMessage}
+          isHost={coop.isHost}
+          onLeaveRoom={() => { coop.leaveRoom(); handleExitToMenu(); }}
+          onKickPlayer={coop.kickPlayer}
+        />
+      )}
+
+      {/* Adventure-Grade Biome Battle Stage (Real NB3 Backdrop + Shared HpBar + Co-Op Allies!) */}
+      <View style={[st.stageBar, isShortPhone && st.stageBarCompact, PAPER_SHADOW.sm]}>
+        <StageBackdrop
+          biomeId={stageBiome.id}
+          skyColor={stageBiome.colors.sky}
+          groundColor={stageBiome.colors.ground}
+          inkColor={stageBiome.colors.ink}
+          compact
+          hideBottomLip
+          isLive={fight.status === 'playing' && appActive}
+        />
+
+        <View style={st.stageHeroesSide}>
+          <View ref={anchors.ref('fighter')} collapsable={false}>
+            <TactilePressable
+              testID="lab-fighter-stage-btn"
               onPress={() => {
                 sfx('click');
                 setInspectItem(prev =>
@@ -2395,155 +2418,414 @@ export const LabMode: React.FC<LabModeProps> = ({
                       }
                 );
               }}
+              style={[st.avatarWrap, isShortPhone && st.avatarWrapCompact]}
+              accessibilityRole="button"
+              accessibilityLabel={`Inspect ${run.fighter} passive`}
+            >
+              <FighterAvatar
+                character={run.fighter}
+                size={isShortPhone ? 46 : 54}
+                mood={fighterFiring || chainPlaying ? 'victory' : 'idle'}
+                lightweight
+                paperCutout
+                showStandeeBase
+              />
+              {fighterFiring && livePlayingStep && (
+                <View style={[st.fighterStageBadge, { backgroundColor: fighterPassive.accent }]}>
+                  <Text style={st.floatingBadgeText} numberOfLines={1}>{livePlayingStep.badge}</Text>
+                </View>
+              )}
+            </TactilePressable>
+          </View>
+
+          {coop.isCoop && coop.allyPlayer && (
+            <CoopAllyHud
+              allyFighter={coop.allyPlayer.fighter}
+              allyName={coop.allyPlayer.name}
+              allyHearts={coop.allyPlayer.hearts}
+              allyMaxHearts={coop.allyPlayer.maxHearts}
+              allyCaged={Boolean(coop.allyPlayer.caged)}
+              allyConnected={coop.allyPlayer.connected}
+              allyCombo={coop.allyPlayer.combo}
+              allyWardrobe={toWireWardrobe(coop.allyPlayer.wardrobe)}
+              allies={coopAlliesHudData}
+              heroSize={40}
+              biomeId={stageBiome.id}
+              compact
+              ended={fight.status !== 'playing'}
+              giftCharge={coop.giftCharge}
+              giftChargeMax={coop.giftChargeMax}
+              onSendGift={(gift, targetId) => {
+                if (coop.sendCombatGift(gift, targetId)) {
+                  sfx('confirm');
+                  showTransientCoopToast('Sent combat gift to ally!');
+                }
+              }}
+              giftsDisabled={Boolean(fight.caged)}
             />
-            <View style={st.railDivider} />
-            {run.weapons.map(wid => {
-              const w = LAB_WEAPON_MAP.get(wid);
-              if (!w) return null;
-              const evolved = run.evolvedWeapons.includes(wid);
-              const isFiring = livePlayingStep?.sourceRef === `weapon:${wid}`;
-              return (
-                <View key={wid} ref={anchors.ref(`weapon:${wid}`)} collapsable={false}>
-                  <GearRailChip
-                    testID={`lab-belt-weapon-${wid}`}
-                    icon={w.icon}
-                    weaponArtId={LAB_VOICE_MAP[wid] ?? wid}
-                    accent={w.accent}
-                    label={evolved ? w.evoName : w.name}
-                    scope={w.scope}
-                    evolved={evolved}
-                    activeBadge={isFiring ? livePlayingStep.badge : null}
-                    selected={inspectItem?.title === (evolved ? `${w.evoName} (Evolved)` : w.name)}
-                    reduced={reducedMotion}
-                    onPress={() => {
-                      sfx('click');
-                      const displayTitle = evolved ? `${w.evoName} (Evolved)` : w.name;
-                      setInspectItem(prev =>
-                        prev?.title === displayTitle
-                          ? null
-                          : {
-                              title: displayTitle,
-                              subtitle: evolved ? 'EVOLVED WEAPON' : 'BOARD WEAPON',
-                              body: evolved ? w.evoSummary : w.summary,
-                              accent: w.accent,
-                              scope: w.scope,
-                            }
-                      );
-                    }}
-                  />
-                </View>
-              );
-            })}
-            {groupedRelics.length > 0 && <View style={st.railDivider} />}
-            {groupedRelics.map(({ id, count, def }) => {
-              const isFiring = livePlayingStep?.sourceRef === `relic:${id}`;
-              return (
-                <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
-                  <GearRailChip
-                    testID={`lab-belt-relic-${id}`}
-                    icon={def.icon}
-                    accent={def.accent}
-                    label={def.name}
-                    scope={def.scope}
-                    count={count}
-                    isRelic
-                    activeBadge={isFiring ? livePlayingStep.badge : null}
-                    selected={inspectItem?.title === def.name}
-                    reduced={reducedMotion}
-                    onPress={() => {
-                      sfx('click');
-                      setInspectItem(prev =>
-                        prev?.title === def.name
-                          ? null
-                          : {
-                              title: def.name,
-                              subtitle: `CONVERTER · ${def.bridgeLabel}`,
-                              body: def.summary,
-                              accent: def.accent,
-                              scope: def.scope,
-                            }
-                      );
-                    }}
-                  />
-                </View>
-              );
-            })}
-          </ScrollView>
+          )}
         </View>
 
-        {/* Tap-to-Inspect 1-Sentence Tooltip + Persistence Scope Pill */}
-        {inspectItem && (
-          <TactilePressable
-            onPress={() => setInspectItem(null)}
-            style={[st.inspectBanner, { borderColor: inspectItem.accent }]}
-            testID="lab-inspect-banner"
-          >
-            <View style={st.inspectTopRow}>
-              <Text style={[st.inspectSub, { color: inspectItem.accent }]} numberOfLines={1}>{inspectItem.subtitle}</Text>
-              <LabScopeBadge scope={inspectItem.scope} compact />
-            </View>
-            <Text style={st.inspectTitle}>{inspectItem.title}</Text>
-            <Text style={st.inspectBody}>{inspectItem.body}</Text>
-            <Text style={st.inspectScopeNote}>{LAB_SCOPE_MAP[inspectItem.scope].explain}</Text>
-          </TactilePressable>
-        )}
-
-        {/* Step-by-Step Causal Chain Ticker (Tap Total for Weapon Damage Graph & Match Receipt!) */}
-        <LabChainTicker
-          steps={fight.lastChain}
-          visibleIndex={chainIdx}
-          isPlaying={chainPlaying}
-          runningDamage={runningDamage}
-          runningCoins={runningCoins}
-          matchCount={fight.matchHistory.length}
-          fastMode={fastMode}
-          onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
-          onSkip={settleChainImmediately}
-          onOpenBreakdown={() => handleOpenDrawer('breakdown')}
-        />
-
-          {/* Real GameBoard + BoardLinkTethers + Real Papercraft Card VFX Overlay + Co-Op Cage */}
-          <Animated.View
-            ref={anchors.ref('board')}
-            collapsable={false}
-            onLayout={anchors.measure}
-            style={[st.boardFrame, boardShakeStyle]}
-            onTouchStart={chainPlaying ? settleChainImmediately : undefined}
-          >
-            <GameBoard
-              cards={fight.board}
-              onMatch={handleMatch}
-              onInvalidSelection={handleInvalidSelection}
-              onMatchStart={settleChainImmediately}
-              playerStats={BASE_BOARD_STATS}
-              weapons={EMPTY_WEAPONS}
-              isPlayerTurn={fight.status === 'playing' && !fight.caged}
-              activeAttributes={fight.activeAttributes}
-              connections={fight.connections}
-              manualHintCardIds={manualHintIds}
-              replacingCardIds={EMPTY_IDS}
-              slotRef={slotRef}
-              onSlotLayout={anchors.measure}
-              quietRewards
-              disableManualHint
-              disableSleepyIdle
-              columns={LAB_GRID_COLS}
+        <View style={st.hpColumn}>
+          <View style={st.hpTitleRow}>
+            <Text style={st.enemyNameText} numberOfLines={1}>{fight.enemy.name}</Text>
+          </View>
+          <View testID="lab-enemy-hp">
+            <HpBar
+              hp={displayHp}
+              max={fight.foeMaxHp}
+              isBoss={fight.enemy.isBoss}
+              reduced={Boolean(reducedMotion)}
             />
-            <LabBoardOverlay
-              boardLength={fight.board.length}
-              slotPower={fight.slotPower}
-              columns={LAB_GRID_COLS}
-              activeStep={livePlayingStep}
-            />
-            {coop.isCoop && (
-              <CoopCageOverlay
-                visible={Boolean(fight.caged)}
-                allyName={coop.allyPlayers.length > 1 ? 'your allies' : (coop.allyPlayer?.name ?? 'your ally')}
-                onCheer={msg => coop.sendEmote('cheer', msg)}
-              />
+          </View>
+          <View style={st.stageStatusRow} testID="lab-active-traits">
+            {fight.activeAttributes.map(attr => {
+              const tm = TRAIT_CHIP_META[attr];
+              return (
+                <View key={attr} style={[st.traitChip, { backgroundColor: tm.bg, borderColor: `${tm.color}66` }]}>
+                  <Text style={[st.traitChipText, { color: tm.color }]}>{tm.label}</Text>
+                </View>
+              );
+            })}
+            {fight.activeAttributes.length >= 4 && (
+              <View style={st.veilBanner}>
+                <Text style={st.veilBannerText}>×{run.weapons.includes('prism-veil') ? (run.evolvedWeapons.includes('prism-veil') ? '2.25' : '1.75') : '1.6'}</Text>
+              </View>
             )}
-          </Animated.View>
+            {fight.simplifiedTrait && (
+              <View style={st.clarityBanner}>
+                <Icon name="lorc/sheikah-eye" size={11} color="#0369A1" noShadow />
+                <Text style={st.clarityBannerText}>−{fight.simplifiedTrait.toUpperCase()} ({fight.clarityMatchesLeft})</Text>
+              </View>
+            )}
+            {shieldNotice && (
+              <View style={st.shieldNoticeBanner}>
+                <Icon name="lorc/checked-shield" size={11} color="#15803D" noShadow />
+                <Text style={st.shieldNoticeText}>SHIELD BLOCKED!</Text>
+              </View>
+            )}
+          </View>
+          {traitShiftNotice && (
+            <View style={st.shiftNoticeBanner} testID="lab-trait-shift-banner">
+              <Icon name="delapouite/prism" size={12} color="#FFFDF7" noShadow />
+              <Text style={st.shiftNoticeText} numberOfLines={1}>{traitShiftNotice}</Text>
+            </View>
+          )}
+        </View>
+
+        <View style={[st.avatarWrap, isShortPhone && st.avatarWrapCompact]} ref={anchors.ref('foe')} collapsable={false}>
+          <EnemyAvatar
+            enemy={fight.enemy.enemy}
+            size={isShortPhone ? 48 : 58}
+            hp={displayHp}
+            maxHp={fight.foeMaxHp}
+            hitReactionNonce={hitNonce}
+            lastHitDamage={lastHitDmg}
+            lightweight
+            paperCutout
+            showStandeeBase
+          />
+        </View>
+
+        <StageAtmosphereOverlay
+          biomeId={stageBiome.id}
+          compact
+          isLive={fight.status === 'playing' && appActive}
+        />
+      </View>
+
+      {/* Progressive Live Stat Strip — single horizontal row on portrait so board fills screen! */}
+      {isWide ? (
+        <View style={st.liveStatsRow} testID="lab-live-stats">
+          {visibleLiveAttrs.map(attr => {
+            const isLit = livePlayingStep?.highlightAttr === attr.id;
+            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
+            const isOverflow = isLabStatOverflow(attr.id, liveStats);
+            const tempBonus =
+              attr.id === 'blast' ? liveStats.tempBlastBonusPct
+                : attr.id === 'fire' ? liveStats.tempFireBonusPct
+                  : attr.id === 'laser' ? liveStats.tempLaserBonusPct
+                    : attr.id === 'ricochet' ? liveStats.tempRicochetBonusPct
+                      : attr.id === 'echo' ? liveStats.tempEchoBonusPct
+                        : attr.id === 'crit' ? liveStats.tempCritBonusPct : 0;
+            const isWaveOnly = attr.persistence === 'wave';
+            return (
+              <View
+                key={attr.id}
+                testID={`lab-stat-${attr.id}`}
+                style={[
+                  st.liveAttrChip,
+                  { backgroundColor: isLit ? attr.color : attr.bg, borderColor: isOverflow ? '#EA580C' : isWaveOnly ? '#0284C7' : `${attr.color}66` },
+                  isWaveOnly && st.liveAttrWaveOnly,
+                  isOverflow && st.liveAttrOverflow,
+                ]}
+              >
+                <Icon name={attr.icon} size={12} color={isLit ? '#FFFFFF' : attr.color} noShadow />
+                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
+                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
+                {tempBonus > 0 && !isLit && <Text style={st.liveAttrWaveAdd}>+{tempBonus}w</Text>}
+              </View>
+            );
+          })}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={st.liveStatsScroll}
+          style={st.liveStatsScrollWrap}
+          testID="lab-live-stats"
+        >
+          {visibleLiveAttrs.map(attr => {
+            const isLit = livePlayingStep?.highlightAttr === attr.id;
+            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
+            const isOverflow = isLabStatOverflow(attr.id, liveStats);
+            const tempBonus =
+              attr.id === 'blast' ? liveStats.tempBlastBonusPct
+                : attr.id === 'fire' ? liveStats.tempFireBonusPct
+                  : attr.id === 'laser' ? liveStats.tempLaserBonusPct
+                    : attr.id === 'ricochet' ? liveStats.tempRicochetBonusPct
+                      : attr.id === 'echo' ? liveStats.tempEchoBonusPct
+                        : attr.id === 'crit' ? liveStats.tempCritBonusPct : 0;
+            const isWaveOnly = attr.persistence === 'wave';
+            return (
+              <View
+                key={attr.id}
+                testID={`lab-stat-${attr.id}`}
+                style={[
+                  st.liveAttrChip,
+                  { backgroundColor: isLit ? attr.color : attr.bg, borderColor: isOverflow ? '#EA580C' : isWaveOnly ? '#0284C7' : `${attr.color}66` },
+                  isWaveOnly && st.liveAttrWaveOnly,
+                  isOverflow && st.liveAttrOverflow,
+                ]}
+              >
+                <Icon name={attr.icon} size={11.5} color={isLit ? '#FFFFFF' : attr.color} noShadow />
+                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
+                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
+                {tempBonus > 0 && !isLit && <Text style={st.liveAttrWaveAdd}>+{tempBonus}w</Text>}
+              </View>
+            );
+          })}
         </ScrollView>
+      )}
+
+      {/* Weapon Belt + Converter Relic Rail + Full "My Build" Drawer Button */}
+      <View style={st.gearRailRow} testID="lab-gear-rail">
+        <TactilePressable
+          testID="lab-open-build"
+          onPress={() => handleOpenDrawer('build')}
+          style={st.buildDrawerBtn}
+          accessibilityRole="button"
+          accessibilityLabel={`Open My Build drawer (${run.weapons.length} weapons, ${run.relics.length} relics)`}
+        >
+          <Icon name="lorc/gems" size={13} color="#FFFDF7" noShadow />
+          <Text style={st.buildDrawerBtnText}>
+            {run.weapons.length}W·{run.relics.length}R
+          </Text>
+        </TactilePressable>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.gearRailScroll}>
+          <GearRailChip
+            testID={`lab-belt-fighter-${fighterPassive.id}`}
+            icon={fighterPassive.icon}
+            accent={fighterPassive.accent}
+            label={`${run.fighter} · ${fighterPassive.title}`}
+            scope={fighterPassive.scope}
+            activeBadge={fighterFiring ? livePlayingStep.badge : null}
+            selected={inspectItem?.title === `${run.fighter} · ${fighterPassive.title}`}
+            reduced={reducedMotion}
+            onPress={() => {
+              sfx('click');
+              setInspectItem(prev =>
+                prev?.title === `${run.fighter} · ${fighterPassive.title}`
+                  ? null
+                  : {
+                      title: `${run.fighter} · ${fighterPassive.title}`,
+                      subtitle: `HERO PASSIVE · ${fighterPassive.badge.toUpperCase()}`,
+                      body: fighterPassive.summary,
+                      accent: fighterPassive.accent,
+                      scope: fighterPassive.scope,
+                    }
+              );
+            }}
+          />
+          <View style={st.railDivider} />
+          {run.weapons.map(wid => {
+            const w = LAB_WEAPON_MAP.get(wid);
+            if (!w) return null;
+            const evolved = run.evolvedWeapons.includes(wid);
+            const isFiring = livePlayingStep?.sourceRef === `weapon:${wid}`;
+            return (
+              <View key={wid} ref={anchors.ref(`weapon:${wid}`)} collapsable={false}>
+                <GearRailChip
+                  testID={`lab-belt-weapon-${wid}`}
+                  icon={w.icon}
+                  weaponArtId={LAB_VOICE_MAP[wid] ?? wid}
+                  accent={w.accent}
+                  label={evolved ? w.evoName : w.name}
+                  scope={w.scope}
+                  evolved={evolved}
+                  activeBadge={isFiring ? livePlayingStep.badge : null}
+                  selected={inspectItem?.title === (evolved ? `${w.evoName} (Evolved)` : w.name)}
+                  reduced={reducedMotion}
+                  onPress={() => {
+                    sfx('click');
+                    const displayTitle = evolved ? `${w.evoName} (Evolved)` : w.name;
+                    setInspectItem(prev =>
+                      prev?.title === displayTitle
+                        ? null
+                        : {
+                            title: displayTitle,
+                            subtitle: evolved ? 'EVOLVED WEAPON' : 'BOARD WEAPON',
+                            body: evolved ? w.evoSummary : w.summary,
+                            accent: w.accent,
+                            scope: w.scope,
+                          }
+                    );
+                  }}
+                />
+              </View>
+            );
+          })}
+          {groupedRelics.length > 0 && <View style={st.railDivider} />}
+          {groupedRelics.map(({ id, count, def }) => {
+            const isFiring = livePlayingStep?.sourceRef === `relic:${id}`;
+            return (
+              <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
+                <GearRailChip
+                  testID={`lab-belt-relic-${id}`}
+                  icon={def.icon}
+                  accent={def.accent}
+                  label={def.name}
+                  scope={def.scope}
+                  count={count}
+                  isRelic
+                  activeBadge={isFiring ? livePlayingStep.badge : null}
+                  selected={inspectItem?.title === def.name}
+                  reduced={reducedMotion}
+                  onPress={() => {
+                    sfx('click');
+                    setInspectItem(prev =>
+                      prev?.title === def.name
+                        ? null
+                        : {
+                            title: def.name,
+                            subtitle: `CONVERTER · ${def.bridgeLabel}`,
+                            body: def.summary,
+                            accent: def.accent,
+                            scope: def.scope,
+                          }
+                    );
+                  }}
+                />
+              </View>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Tap-to-Inspect 1-Sentence Tooltip + Persistence Scope Pill */}
+      {inspectItem && (
+        <TactilePressable
+          onPress={() => setInspectItem(null)}
+          style={[st.inspectBanner, { borderColor: inspectItem.accent }]}
+          testID="lab-inspect-banner"
+        >
+          <View style={st.inspectTopRow}>
+            <Text style={[st.inspectSub, { color: inspectItem.accent }]} numberOfLines={1}>{inspectItem.subtitle}</Text>
+            <LabScopeBadge scope={inspectItem.scope} compact />
+          </View>
+          <Text style={st.inspectTitle}>{inspectItem.title}</Text>
+          <Text style={st.inspectBody}>{inspectItem.body}</Text>
+        </TactilePressable>
+      )}
+
+      {/* Step-by-Step Causal Chain Ticker (Tap Total for Weapon Damage Graph & Match Receipt!) */}
+      <LabChainTicker
+        steps={fight.lastChain}
+        visibleIndex={chainIdx}
+        isPlaying={chainPlaying}
+        runningDamage={runningDamage}
+        runningCoins={runningCoins}
+        matchCount={fight.matchHistory.length}
+        fastMode={fastMode}
+        onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
+        onSkip={settleChainImmediately}
+        onOpenBreakdown={() => handleOpenDrawer('breakdown')}
+      />
+    </>
+  );
+
+  return (
+    <AnchorsProvider value={anchors}>
+      <View
+        style={containerStyle}
+        ref={setFightRootRef}
+        onLayout={handleStageLayout}
+        collapsable={false}
+        testID="lab-fight-screen"
+      >
+        <PaperTextureLayer tone="cream" opacity={0.42} />
+
+        <Animated.View style={[st.stageZoomWrap, isWide && st.stageZoomWrapWide, stageZoomStyle]}>
+          {isWide ? (
+            <ScrollView
+              style={[st.hudWideCol, hudPanelW ? { width: hudPanelW } : null]}
+              contentContainerStyle={st.hudWideContent}
+              showsVerticalScrollIndicator={false}
+              onScrollEndDrag={() => anchors.measure()}
+              onMomentumScrollEnd={() => anchors.measure()}
+            >
+              {hudChromeContent}
+            </ScrollView>
+          ) : (
+            <View style={st.hudPortraitCol}>
+              {hudChromeContent}
+            </View>
+          )}
+
+          {/* Full-Screen Responsive Adventure-Style Board Container (flex: 1 fills remaining screen!) */}
+          <View style={[st.boardWrap, isWide && st.boardWrapWide]} testID="lab-board-wrap">
+            <Animated.View
+              ref={anchors.ref('board')}
+              collapsable={false}
+              onLayout={anchors.measure}
+              style={[st.boardInner, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, boardShakeStyle]}
+              onTouchStart={chainPlaying ? settleChainImmediately : undefined}
+            >
+              <GameBoard
+                cards={fight.board}
+                onMatch={handleMatch}
+                onInvalidSelection={handleInvalidSelection}
+                onMatchStart={settleChainImmediately}
+                playerStats={BASE_BOARD_STATS}
+                weapons={EMPTY_WEAPONS}
+                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen}
+                activeAttributes={fight.activeAttributes}
+                connections={fight.connections}
+                manualHintCardIds={manualHintIds}
+                replacingCardIds={EMPTY_IDS}
+                slotRef={slotRef}
+                onSlotLayout={anchors.measure}
+                quietRewards
+                disableManualHint
+                disableSleepyIdle
+                columns={LAB_GRID_COLS}
+              />
+              <LabBoardOverlay
+                boardLength={fight.board.length}
+                slotPower={fight.slotPower}
+                columns={LAB_GRID_COLS}
+                activeStep={livePlayingStep}
+              />
+              {coop.isCoop && (
+                <CoopCageOverlay
+                  visible={Boolean(fight.caged)}
+                  allyName={coop.allyPlayers.length > 1 ? 'your allies' : (coop.allyPlayer?.name ?? 'your ally')}
+                  onCheer={msg => coop.sendEmote('cheer', msg)}
+                />
+              )}
+            </Animated.View>
+          </View>
         </Animated.View>
 
         {/* Full-Screen Main-Game Dopamine Max Particle, Explosion, Laser, Lightning & Ally Volley Stage! */}
@@ -2777,9 +3059,29 @@ const st = StyleSheet.create({
     paddingHorizontal: 16,
   },
   startRunBtnText: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.7 },
-  stageZoomWrap: { flex: 1 },
-  fightScroll: { flex: 1 },
-  fightContent: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 18, gap: 6, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  stageZoomWrap: { flex: 1, minHeight: 0 },
+  stageZoomWrapWide: { flexDirection: 'row' },
+  hudPortraitCol: { paddingHorizontal: 8, paddingTop: 4, gap: 4, flexShrink: 0, width: '100%' },
+  hudWideCol: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1.5, borderRightColor: PAPER.kraftRim },
+  hudWideContent: { padding: 10, gap: 7 },
+  boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4, alignItems: 'center' },
+  boardWrapWide: { padding: 12, justifyContent: 'center' },
+  boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
+  stageBarCompact: { paddingVertical: 3 },
+  avatarWrapCompact: { width: 48, height: 48 },
+  liveStatsScrollWrap: { flexGrow: 0, flexShrink: 0 },
+  liveStatsScroll: { flexDirection: 'row', alignItems: 'center', gap: 4.5, paddingVertical: 1 },
+  retryFloorBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+    backgroundColor: '#D97706', borderRadius: 13, borderWidth: 2, borderBottomWidth: 4, borderColor: '#92400E',
+    paddingVertical: 13, paddingHorizontal: 14,
+  },
+  retryFloorBtnText: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.6 },
+  noRetriesPill: {
+    backgroundColor: '#F1F5F9', borderRadius: 9, borderWidth: 1.2, borderColor: '#CBD5E1',
+    paddingVertical: 6, alignItems: 'center',
+  },
+  noRetriesText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '800', color: '#64748B' },
   topHud: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hudBackBtn: {
     width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
@@ -2853,14 +3155,14 @@ const st = StyleSheet.create({
   liveAttrShort: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900' },
   liveAttrVal: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
   liveAttrWaveAdd: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: '#0369A1' },
-  gearRailRow: { minHeight: 58, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  gearRailRow: { minHeight: 46, flexDirection: 'row', alignItems: 'flex-end', gap: 5 },
   buildDrawerBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     backgroundColor: '#0F766E', borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#134E4A',
     paddingHorizontal: 8, height: 34, flexShrink: 0,
   },
   buildDrawerBtnText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7' },
-  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 7, paddingTop: 22, paddingHorizontal: 6 },
+  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 14, paddingHorizontal: 4 },
   chipOuter: { position: 'relative', alignItems: 'center' },
   floatingBadge: {
     position: 'absolute', top: -18, zIndex: 20,

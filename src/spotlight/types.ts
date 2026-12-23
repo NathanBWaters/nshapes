@@ -7,8 +7,8 @@ import type { IconName } from '@/components/Icon';
 
 export type { Cutout, CutoutShape, TargetRect };
 
-export type SpotlightMode = 'adventure' | 'spire';
-export type SpotlightCategory = 'combat' | 'adventure_menu' | 'spire_menu';
+export type SpotlightMode = 'adventure' | 'spire' | 'lab';
+export type SpotlightCategory = 'combat' | 'adventure_menu' | 'spire_menu' | 'lab_menu';
 export type SpeakerPlacement = 'combat-top-left' | 'menu-bottom-right';
 export type StepInteraction = 'pause' | 'tap-target';
 export type SpeakerMood = 'idle' | 'curious' | 'victory' | 'anticipation' | 'streak';
@@ -40,7 +40,9 @@ export type SpotlightTourId =
   | 'adv_weapon_filters' | 'adv_workshop_upgrades' | 'spire_setup_intro' | 'spire_map_intro'
   | 'spire_reward_draft' | 'spire_shop_intro' | 'spire_campfire_intro'
   | 'spire_build_evolutions' | 'spire_encounter_preview' | 'spire_mystery_event'
-  | 'spire_treasure_vault';
+  | 'spire_treasure_vault'
+  | 'lab_shop_intro' | 'lab_evo_intro' | 'lab_pinata_auto'
+  | 'lab_marked_card' | 'lab_floor_retry';
 
 export interface SpotlightTourSpec {
   id: SpotlightTourId; category: SpotlightCategory; modes: readonly SpotlightMode[];

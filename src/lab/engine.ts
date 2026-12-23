@@ -52,10 +52,11 @@ export const LAB_MAX_CHAIN_STEPS = 24;
 export const LAB_MAX_ECHO_DEPTH = 2;
 export const LAB_MAX_ACTIVE_LINKS = 6;
 export const LAB_FAST_MATCH_MS = 5500;
-export const LAB_EVOLVE_SHOP_COST = 48;
+export const LAB_MAX_RETRIES = 2;
+export const LAB_EVOLVE_SHOP_COST = 32;
 export const LAB_SLOT_FORGE_COST = 20;
 export const LAB_LINK_FORGE_COST = 24;
-export const LAB_HEAL_COST = 16;
+export const LAB_HEAL_COST = 10;
 
 const BASE_ATTRS_4: AttributeName[] = ['shape', 'color', 'number', 'shading'];
 const COLORS: readonly Color[] = ATTRIBUTE_VALUES.color;
@@ -1002,6 +1003,8 @@ export const createLabRunForFighter = (
     maxHearts,
     coins: passive.starterCoins,
     hints: 3,
+    retriesLeft: LAB_MAX_RETRIES,
+    floorEntrySnapshot: null,
     weapons: [...passive.starterWeapons],
     evolvedWeapons: [],
     relics: [],
@@ -1084,6 +1087,8 @@ export const createLabRun = (
     maxHearts,
     coins: preset.startingCoins,
     hints: 3,
+    retriesLeft: LAB_MAX_RETRIES,
+    floorEntrySnapshot: null,
     weapons: [...preset.weapons],
     evolvedWeapons: [...(preset.evolvedWeapons ?? [])],
     relics: [...preset.relics],
@@ -1139,13 +1144,33 @@ export const createLabRun = (
 
 export const startLabFloor = (
   run: LabRunState,
-  opts?: { foeMaxHpOverride?: number; coopPartySize?: number }
+  opts?: { foeMaxHpOverride?: number; coopPartySize?: number; preserveEntrySnapshot?: boolean }
 ): { run: LabRunState; fight: LabFightState } => {
   // Preserve any Locked unsold offers from the Shop into the next floor's Shop!
   const carriedLocks = run.shop
     ? run.shop.offers.filter(o => !o.sold && o.locked).map(o => ({ ...o }))
     : run.lockedShopOffers;
-  const nextRun: LabRunState = { ...run, phase: 'fight', lockedShopOffers: carriedLocks };
+  const entrySnapshot = opts?.preserveEntrySnapshot && run.floorEntrySnapshot
+    ? run.floorEntrySnapshot
+    : {
+        floor: run.floor,
+        hearts: run.hearts,
+        maxHearts: run.maxHearts,
+        coins: run.coins,
+        hints: run.hints,
+        slotPower: [...run.slotPower],
+        attrs: { ...run.attrs },
+        stats: { ...run.stats },
+        floorDamageHistoryLen: run.floorDamageHistory?.length ?? 0,
+        rngState: run.rngState,
+      };
+  const nextRun: LabRunState = {
+    ...run,
+    phase: 'fight',
+    retriesLeft: run.retriesLeft ?? LAB_MAX_RETRIES,
+    floorEntrySnapshot: entrySnapshot,
+    lockedShopOffers: carriedLocks,
+  };
   const rng = () => nextLabRand(nextRun);
   const enemy = enemyForLabFloor(run.floor);
   const partyMult = Math.max(1, Math.min(8, Math.floor(opts?.coopPartySize ?? 1)));
@@ -1312,6 +1337,42 @@ export const startLabFloor = (
   };
 
   return { run: nextRun, fight };
+};
+
+/**
+ * Retry the current floor after a defeat (up to `LAB_MAX_RETRIES` = 2 per climb!).
+ * Restores pre-floor coins, slot power, attrs, and stats, refills Hearts to full `maxHearts`,
+ * perturbs the board seed for a fresh deal, and decrements `retriesLeft` by 1.
+ */
+export const retryLabFloor = (
+  run: LabRunState,
+  opts?: { foeMaxHpOverride?: number; coopPartySize?: number }
+): { run: LabRunState; fight: LabFightState } | null => {
+  const remaining = run.retriesLeft ?? 0;
+  if (remaining <= 0) return null;
+  const nextRetriesLeft = remaining - 1;
+  const snap = run.floorEntrySnapshot;
+  const retryNumber = LAB_MAX_RETRIES - nextRetriesLeft;
+  const baseRng = snap ? snap.rngState : run.rngState;
+  const nextRng = (baseRng ^ Math.imul(0x9e3779b9, retryNumber + 1)) | 0;
+  const restoredRun: LabRunState = {
+    ...run,
+    floor: snap ? snap.floor : run.floor,
+    phase: 'fight',
+    hearts: run.maxHearts,
+    coins: snap ? snap.coins : run.coins,
+    hints: snap ? snap.hints : run.hints,
+    slotPower: snap ? [...snap.slotPower] : [...run.slotPower],
+    attrs: snap ? { ...snap.attrs } : { ...run.attrs },
+    stats: snap ? { ...snap.stats } : { ...run.stats },
+    floorDamageHistory: snap
+      ? (run.floorDamageHistory ?? []).slice(0, snap.floorDamageHistoryLen)
+      : run.floorDamageHistory,
+    rngState: nextRng,
+    retriesLeft: nextRetriesLeft,
+    floorEntrySnapshot: snap ?? null,
+  };
+  return startLabFloor(restoredRun, { ...opts, preserveEntrySnapshot: true });
 };
 
 /** Handles a mistaken SET tap: Overshields absorb first, then Phoenix Feather rescues once per wave, then Hearts! */
@@ -2811,7 +2872,7 @@ export const resolveLabMatch = (
 
       if (hasLabWeapon(run, 'prism-compass')) {
         const evoPrism = isLabWeaponEvolved(run, 'prism-compass');
-        const addPct = evoPrism ? 20 : 12;
+        const addPct = evoPrism ? 20 : 10;
         run.attrs.bonusLaserPct += addPct;
         run.attrs.bonusBlastPct += addPct;
         if (evoPrism) {
@@ -4488,10 +4549,10 @@ export const computeLabRarityOdds = (floor: number, luck = 0): readonly [number,
   return [t1, t2, t3, t4] as const;
 };
 
-/** Wave price inflation (`+14%` + `+2¢` per floor past Floor 2). */
+/** Wave price inflation (`+12%` + `+2¢` per floor past Floor 2). */
 export const computeLabOfferPrice = (basePrice: number, floor: number): number => {
   const extraFloors = Math.max(0, Math.floor(floor) - 2);
-  return Math.round(basePrice * (1 + extraFloors * 0.14) + extraFloors * 2);
+  return Math.round(basePrice * (1 + extraFloors * 0.12) + extraFloors * 2);
 };
 
 const rollLabRarity = (odds: readonly [number, number, number, number], rng: () => number): LabRarity => {
@@ -4619,11 +4680,11 @@ export const generateLabShop = (
 
   const freeRerollsLeft = rerolls === 0 && nextRun.fighter === 'Bandit Raccoon' ? 1 : 0;
   const paidRerolls = Math.max(0, rerolls - (nextRun.fighter === 'Bandit Raccoon' ? 1 : 0));
-  const baseReroll = 8 + Math.max(0, nextRun.floor - 1) * 2;
+  const baseReroll = 4 + Math.max(0, nextRun.floor - 2) * 2;
   const shop: LabShopState = {
     offers,
     rarityOdds,
-    rerollCost: freeRerollsLeft > 0 ? 0 : baseReroll + paidRerolls * 5,
+    rerollCost: freeRerollsLeft > 0 ? 0 : baseReroll + paidRerolls * 3,
     rerolls,
     freeRerollsLeft,
     slotForgeCount: 0,
@@ -4670,6 +4731,8 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
     floor: fight.floor,
     enemyName: fight.enemy.name,
     coinReward,
+    coinsBeforeReward: run.coins,
+    coinsAfterReward: run.coins + coinReward,
     hardenedSlotPower,
     gainedStartingLinks: 0,
     earnedFreeEvo,

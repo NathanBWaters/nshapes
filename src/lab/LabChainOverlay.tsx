@@ -685,8 +685,8 @@ export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabCh
           ))}
         </ScrollView>
       ) : (
-        <Text style={st.idleHint}>
-          Watch every weapon &amp; converter fire left-to-right · Tap any card to fast-forward!
+        <Text style={st.idleHint} numberOfLines={1}>
+          Match any 3 cards to fire your build!
         </Text>
       )}
     </View>
@@ -754,14 +754,14 @@ const st = StyleSheet.create({
   tickerWrap: {
     position: 'relative',
     backgroundColor: PAPER.cream,
-    borderRadius: 12,
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderBottomWidth: 3,
+    borderBottomWidth: 2.5,
     borderColor: PAPER.kraftRim,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 5,
-    minHeight: 74,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    gap: 3,
+    minHeight: 52,
     justifyContent: 'center',
   },
   tickerTopRow: {

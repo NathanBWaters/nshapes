@@ -41,6 +41,8 @@ const adv = (id: SpotlightTourId, priority: number, label: string, summary: stri
   makeTour('adventure_menu', ['adventure'], id, priority, label, summary, steps);
 const spire = (id: SpotlightTourId, priority: number, label: string, summary: string, steps: StepsArg) =>
   makeTour('spire_menu', ['spire'], id, priority, label, summary, steps);
+const labMenu = (id: SpotlightTourId, priority: number, label: string, summary: string, steps: StepsArg) =>
+  makeTour('lab_menu', ['lab'], id, priority, label, summary, steps);
 
 export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   // A. COMBAT GUIDES (Board visible -> Fighter stays TOP-LEFT, pauses fight)
@@ -246,6 +248,26 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   spire('spire_treasure_vault', 92, 'Golden Treasure Vault', 'Explains free Treasure Vault relics (Weapon or double-Coins payout).',
     step('vault-choices', 'spire:treasure-choices', 'TREASURE VAULT', 'lorc/crown-coin', 'Free Vault Loot — Pick One!',
       'Every Golden Vault offers 1 free prize — pick a high-level Weapon or a pile of Coins for the next Shop!', { ctaLabel: 'Claim loot!', cutout: R14, allowFloatingFallback: true })),
+
+  // D. SUMMIT PEAK ("LAB") GUIDES — Crisp, visual-first tutorials for Shop, Lock Mode, Evo, Auto-Piñata & Retries!
+  labMenu('lab_shop_intro', 96, 'Summit Peak Shop', 'Shows first-time players where to spend Coins on 3–4 items and how top-bar Lock Mode saves items for next floor.', [
+    step('offers', 'lab:shop-offers', 'SUMMIT SHOP', 'lorc/crown-coin', 'Buy Upgrades Here!',
+      'Spend your Coins before every wave! Tap any card to buy weapons & upgrades — you can grab 3 or 4 right away!', { ctaLabel: 'Next', cutout: R14, allowFloatingFallback: true }),
+    step('lock-mode', 'lab:shop-lock', 'LOCK MODE', 'lorc/padlock', 'Save Items for Next Floor',
+      'Short on Coins? Tap Lock up top, then tap any item card to hold it for the next floor!', { mood: 'curious', ctaLabel: 'Let’s shop!', cutout: PILL, optional: true }),
+  ]),
+  labMenu('lab_evo_intro', 95, 'Free Permanent Evolution', 'Introduces the dedicated Free Evolution window earned after defeating an Elite floor.',
+    step('evo-choices', 'lab:evo-choices', 'FREE EVOLUTION', 'lorc/crystal-shine', 'Evolve 1 Weapon Free!',
+      'Beating an Elite earned a free permanent Evolution! Pick a weapon to supercharge it for the rest of the run.', { mood: 'streak', ctaLabel: 'Pick one!', cutout: R14, allowFloatingFallback: true })),
+  combat('lab_pinata_auto', 95, 'Auto-Piñata Card', 'Clarifies that the Piñata weapon drops onto the board automatically every wave — match it twice to crack it.',
+    step('pinata-card', 'lab:card-pinata', 'AUTO PIÑATA', 'delapouite/pinata', 'Your Piñata Auto-Dropped!',
+      'No need to place it — your Piñata hangs itself on the board automatically! Match it twice to crack it for +35 DMG & +10¢!', { mood: 'streak', ctaLabel: 'Whack it!' }), ['lab']),
+  combat('lab_marked_card', 93, 'Marked Target Card', 'Highlights auto-marked target and treasure cards on the Summit Peak board.',
+    step('marked-card', 'lab:card-marked', 'BONUS TARGET', 'lorc/archery-target', 'Match This Bonus Card!',
+      'Your gear auto-tagged this glowing card — include it in a match for big bonus damage and Coins!', { mood: 'streak', ctaLabel: 'Got it!' }), ['lab']),
+  labMenu('lab_floor_retry', 94, 'Floor Retries', 'Introduces the 2 Floor Retries available on defeat so players can jump right back in with their full build.',
+    step('retry-floor', 'lab:retry-floor', 'SECOND CHANCE', 'lorc/return-arrow', 'You Have 2 Floor Retries!',
+      'Tough wave? Tap Retry Floor to jump right back in with full Hearts and your whole build!', { mood: 'anticipation', ctaLabel: 'Got it!', cutout: R14, allowFloatingFallback: true })),
 ];
 
 export const SPOTLIGHT_BY_ID: Readonly<Record<string, SpotlightTourSpec>> = Object.fromEntries(

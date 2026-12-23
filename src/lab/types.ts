@@ -36,7 +36,17 @@ export interface LabRarityMeta {
   short: string;
   color: string;
   bg: string;
+  /** Full-card rarity tint surface (replaces rarity label text!). */
+  cardBg: string;
+  /** Soft tinted icon tray surface inside rarity-colored cards. */
+  iconBg: string;
   border: string;
+}
+
+/** Ultra-scannable color-coded stat line shown on Shop & Evolution cards (zero prose walls!). */
+export interface LabItemStatLine {
+  text: string;
+  tone: 'pos' | 'neg' | 'synergy' | 'neutral';
 }
 
 /** 19 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
@@ -223,6 +233,20 @@ export interface LabFloorDamageEntry {
   bySource: Record<string, number>;
 }
 
+/** Snapshot captured as a floor begins so `retryLabFloor` cleanly restores pre-floor state! */
+export interface LabFloorEntrySnapshot {
+  floor: number;
+  hearts: number;
+  maxHearts: number;
+  coins: number;
+  hints: number;
+  slotPower: number[];
+  attrs: LabRunAttributes;
+  stats: LabRunState['stats'];
+  floorDamageHistoryLen: number;
+  rngState: number;
+}
+
 /** Full cross-floor RunCarryoverState (the Summit Peak persistence contract). */
 export interface LabRunState {
   runId: string;
@@ -236,6 +260,10 @@ export interface LabRunState {
   maxHearts: number;
   coins: number;
   hints: number;
+  /** Remaining floor retries for this climb (starts at 2). */
+  retriesLeft: number;
+  /** Floor-entry snapshot used when retrying a failed floor. */
+  floorEntrySnapshot?: LabFloorEntrySnapshot | null;
   weapons: string[];
   /** Permanently evolved weapon IDs (active from Turn 1 of every remaining floor!). */
   evolvedWeapons: string[];
@@ -314,6 +342,10 @@ export interface LabFloorSummary {
   floor: number;
   enemyName: string;
   coinReward: number;
+  /** Exact purse total right before the floor clear reward was banked (powers CoinBankAnimation!). */
+  coinsBeforeReward?: number;
+  /** Exact purse total immediately after the floor clear reward was banked. */
+  coinsAfterReward?: number;
   hardenedSlotPower: number;
   gainedStartingLinks: number;
   earnedFreeEvo: boolean;

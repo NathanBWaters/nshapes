@@ -14,6 +14,7 @@ import { fireEvent, render } from '@testing-library/react-native';
 import MainMenu from '@/components/MainMenu';
 import { LabMode } from '@/lab/LabMode';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
+import { LabEvoModal } from '@/lab/LabEvoModal';
 import { LabShopView } from '@/lab/LabShopView';
 import { getLabFighterPassive, LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
 import {
@@ -115,6 +116,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     fireEvent.press(screen.getByTestId('lab-start-run'));
 
     expect(screen.getByTestId('lab-fight-screen')).toBeTruthy();
+    expect(screen.getByTestId('lab-board-wrap')).toBeTruthy();
     expect(screen.getByTestId('lab-enemy-hp')).toBeTruthy();
     expect(screen.getByTestId('lab-gear-rail')).toBeTruthy();
     expect(screen.getByTestId('lab-open-build')).toBeTruthy();
@@ -158,7 +160,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-build-stats')).toBeTruthy();
   });
 
-  it('renders Summit Peak Shop with dynamic Medic Pouch heal and Co-Op ready-up + Coin Gift', () => {
+  it('renders visual-first Shop with CoinBankAnimation, Top-Bar Lock Mode, zero Blueprint/rarity labels, Medic Pouch heal & Co-Op controls', () => {
     let run = createLabRunForFighter('Axolotl', 9001);
     run = { ...run, coins: 120, hearts: 2, relics: [...run.relics, 'medic-pouch'] };
     const started = startLabFloor(run);
@@ -169,6 +171,9 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     const onCoopGift = jest.fn();
     const onNextFloor = jest.fn();
+    const onBuyOffer = jest.fn();
+    const onToggleLock = jest.fn();
+    const onOpenEvoModal = jest.fn();
 
     const screen = render(
       wrap(
@@ -177,13 +182,11 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           funRating={null}
           funTags={[]}
           onRateFight={noop}
-          onBuyOffer={noop}
-          onToggleLock={noop}
+          onBuyOffer={onBuyOffer}
+          onToggleLock={onToggleLock}
           onReroll={noop}
-          onForgeSlot={noop}
-          onForgeLink={noop}
           onHeal={noop}
-          onEvolveWeapon={noop}
+          onOpenEvoModal={onOpenEvoModal}
           onNextFloor={onNextFloor}
           onOpenBuild={noop}
           onOpenBreakdown={noop}
@@ -199,9 +202,36 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     const shopText = collectText(screen.toJSON());
     expect(screen.getByTestId('lab-shop-view')).toBeTruthy();
+    expect(screen.getByTestId('lab-coin-bank')).toBeTruthy();
     expect(screen.getByTestId('lab-shop-rarity-odds')).toBeTruthy();
+    expect(screen.getByTestId('lab-shop-weapon-belt')).toBeTruthy();
+    // Dropped between-game Board Blueprint & verbose rarity text labels!
+    expect(screen.queryByTestId('lab-blueprint-slot-0')).toBeNull();
+    expect(screen.queryByTestId('lab-forge-link')).toBeNull();
+    expect(screen.queryByTestId('lab-shop-lock-0')).toBeNull();
+    expect(shopText).not.toContain('COMMON');
+    expect(shopText).not.toContain('UNCOMMON');
+    expect(shopText).not.toContain('LEGENDARY');
+    expect(shopText).not.toContain('RUN BOARD BLUEPRINT');
     // Medic Pouch boosts Shop Heal to +3 ♥
     expect(shopText).toContain('+3 ♥');
+
+    // Normal mode tap buys the item
+    fireEvent.press(screen.getByTestId('lab-shop-offer-0'));
+    expect(onBuyOffer).toHaveBeenCalledWith(0);
+    expect(onToggleLock).not.toHaveBeenCalled();
+
+    // Top-Bar Lock Mode toggle switches taps to save/lock for next floor!
+    fireEvent.press(screen.getByTestId('lab-shop-lock-mode'));
+    expect(screen.getByTestId('lab-lock-mode-banner')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('lab-shop-offer-1'));
+    expect(onToggleLock).toHaveBeenCalledWith(1);
+    expect(onBuyOffer).toHaveBeenCalledTimes(1);
+
+    // Clicking Evolve opens dedicated Evolution modal
+    fireEvent.press(screen.getByTestId('lab-shop-open-evo'));
+    expect(onOpenEvoModal).toHaveBeenCalledTimes(1);
+
     // Co-Op Shop Gift button works
     const giftBtn = screen.getByTestId('lab-shop-gift-ally');
     fireEvent.press(giftBtn);
@@ -212,6 +242,23 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     fireEvent.press(screen.getByTestId('lab-shop-next-floor'));
     expect(onNextFloor).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders dedicated Free Evolution window (LabEvoModal) separate from Shop', () => {
+    const run = { ...createLabRunForFighter('Orange Tabby', 5050), freeEvoTokens: 1, phase: 'shop' as const };
+    const onEvolve = jest.fn();
+    const onDismiss = jest.fn();
+    const screen = render(
+      wrap(<LabEvoModal run={run} onEvolveWeapon={onEvolve} onDismiss={onDismiss} />)
+    );
+    const text = collectText(screen.toJSON());
+    expect(screen.getByTestId('lab-evo-window')).toBeTruthy();
+    expect(text).toContain('FREE EVOLUTION');
+    expect(text).toContain('EVOLVE A WEAPON');
+    fireEvent.press(screen.getByTestId(`lab-evolve-${run.weapons[0]}`));
+    expect(onEvolve).toHaveBeenCalledWith(run.weapons[0]);
+    fireEvent.press(screen.getByTestId('lab-evo-dismiss'));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('maps Summit Peak Co-Op VFX tokens and serializes run builds cleanly', () => {

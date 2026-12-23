@@ -18,6 +18,11 @@ import {
   LAB_WEAPON_MAP,
 } from '../src/lab/catalog';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
+import {
+  LAB_RELIC_STAT_LINES,
+  LAB_WEAPON_EVO_STAT_LINES,
+  LAB_WEAPON_STAT_LINES,
+} from '../src/lab/itemStats';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const errors: string[] = [];
@@ -86,6 +91,18 @@ for (const w of LAB_WEAPONS) {
   if (!LAB_VOICE_MAP[w.id]) errors.push(`Weapon ${w.id} missing from LAB_VOICE_MAP`);
   checkCopy(`Weapon ${w.id} summary`, w.summary, 135);
   checkCopy(`Weapon ${w.id} evoSummary`, w.evoSummary, 135);
+  const baseLines = LAB_WEAPON_STAT_LINES[w.id];
+  if (!baseLines || baseLines.length === 0 || baseLines.length > 3) {
+    errors.push(`Weapon ${w.id} missing scannable stat lines (expected 1–3 lines in itemStats.ts)`);
+  } else {
+    for (const ln of baseLines) checkCopy(`Weapon ${w.id} statLine`, ln.text, 38);
+  }
+  const evoLines = LAB_WEAPON_EVO_STAT_LINES[w.id];
+  if (!evoLines || evoLines.length === 0 || evoLines.length > 3) {
+    errors.push(`Weapon ${w.id} missing scannable evo stat lines (expected 1–3 lines in itemStats.ts)`);
+  } else {
+    for (const ln of evoLines) checkCopy(`Weapon ${w.id} evoStatLine`, ln.text, 38);
+  }
   if (!engineSrc.includes(`'${w.id}'`) && !engineSrc.includes(`${w.id}:`)) {
     errors.push(`Mechanical honesty failure: weapon '${w.id}' is never wired in src/lab/engine.ts`);
   }
@@ -100,6 +117,12 @@ for (const r of LAB_RELICS) {
   relicIds.add(r.id);
   if (!validIcons.has(r.icon)) errors.push(`Relic ${r.id} uses unregistered icon: ${r.icon}`);
   checkCopy(`Relic ${r.id} summary`, r.summary, 135);
+  const rLines = LAB_RELIC_STAT_LINES[r.id];
+  if (!rLines || rLines.length === 0 || rLines.length > 3) {
+    errors.push(`Relic ${r.id} missing scannable stat lines (expected 1–3 lines in itemStats.ts)`);
+  } else {
+    for (const ln of rLines) checkCopy(`Relic ${r.id} statLine`, ln.text, 38);
+  }
   if (!engineSrc.includes(`'${r.id}'`)) {
     errors.push(`Mechanical honesty failure: relic '${r.id}' is never wired in src/lab/engine.ts`);
   }

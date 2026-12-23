@@ -18,24 +18,18 @@ import {
   continueLabEndless,
   createLabRunForFighter,
   evolveLabWeapon,
-  forgeLabBoardSlot,
-  forgeLabStartingLink,
   healLabRun,
   isLabCardMarked,
   LAB_EVOLVE_SHOP_COST,
   LAB_FINAL_FLOOR,
   LAB_HEAL_COST,
-  LAB_LINK_FORGE_COST,
-  LAB_MAX_ACTIVE_LINKS,
   LAB_MAX_WEAPONS,
-  LAB_SLOT_FORGE_COST,
   nextLabRand,
   relicCount,
   rerollLabShop,
   resolveLabMatch,
   startLabFloor,
   toggleLabShopLock,
-  targetLabBoardSize,
 } from '../engine';
 import type { LabAttrId, LabFightState, LabRunState } from '../types';
 
@@ -208,9 +202,9 @@ const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunSt
     cur = healLabRun(cur);
   }
 
-  // 3. Score & buy offers (with up to 1 paid reroll + free rerolls!)
-  let rerollBudget = 1;
-  for (let pass = 0; pass < 3; pass++) {
+  // 3. Score & buy offers (3–4 early buys + smart tactical rerolls!)
+  let rerollBudget = 2;
+  for (let pass = 0; pass < 4; pass++) {
     if (!cur.shop) break;
     const aff = buildAttrAffinity(cur);
     let boughtAny = false;
@@ -254,7 +248,7 @@ const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunSt
 
     if (!cur.shop) break;
     const hasFreeReroll = cur.shop.freeRerollsLeft > 0;
-    if (hasFreeReroll || (!boughtAny && rerollBudget > 0 && cur.coins >= cur.shop.rerollCost + 24)) {
+    if (hasFreeReroll || (rerollBudget > 0 && cur.coins >= cur.shop.rerollCost + 16 && (!boughtAny || cur.shop.offers.every(o => o.sold)))) {
       if (!hasFreeReroll) rerollBudget -= 1;
       cur = rerollLabShop(cur);
     } else {
@@ -263,20 +257,11 @@ const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunSt
   }
 
   // 4. Paid Evolution if rich and weapons remain unevolved
-  if (cur.coins >= LAB_EVOLVE_SHOP_COST + 18) {
+  if (cur.coins >= LAB_EVOLVE_SHOP_COST + 12) {
     const unevolved = cur.weapons.filter(id => !cur.evolvedWeapons.includes(id));
     if (unevolved.length > 0) {
       cur = evolveLabWeapon(cur, unevolved[0]);
     }
-  }
-
-  // 5. Spend surplus coins on Slot Power or Starting Links
-  if (cur.shop && cur.coins >= LAB_LINK_FORGE_COST + 16 && cur.attrs.startingLinks < Math.min(3, LAB_MAX_ACTIVE_LINKS) && buildAttrAffinity(cur).has('links')) {
-    cur = forgeLabStartingLink(cur);
-  }
-  if (cur.shop && cur.coins >= LAB_SLOT_FORGE_COST + 20) {
-    const center = Math.floor(targetLabBoardSize(cur) / 2);
-    cur = forgeLabBoardSlot(cur, center);
   }
 
   return cur;
