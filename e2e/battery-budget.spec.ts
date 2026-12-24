@@ -138,9 +138,15 @@ test.describe('Performance & Battery Budgets', () => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
 
-    const m0 = await getMetricsMap(cdp);
-    await page.waitForTimeout(3000);
-    const m1 = await getMetricsMap(cdp);
+    // One-second windows: the hero mostly rests, and now and then gets up to something.
+    const windows: { layouts: number; styles: number }[] = [];
+    let last = await getMetricsMap(cdp);
+    for (let i = 0; i < 8; i++) {
+      await page.waitForTimeout(1000);
+      const now = await getMetricsMap(cdp);
+      windows.push({ layouts: now.LayoutCount - last.LayoutCount, styles: now.RecalcStyleCount - last.RecalcStyleCount });
+      last = now;
+    }
 
     const snap = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     const dom = await inspectDomBatteryCounters(page);
@@ -151,9 +157,14 @@ test.describe('Performance & Battery Budgets', () => {
     expect(snap.audio.musicDspActive).toBe(false);
     expect(dom.willChangeCount).toBe(0);
     expect(dom.backdropFilterCount).toBe(0);
-    // LiveArmLayer static idle arms must never trigger idle DOM layouts
-    expect(m1.LayoutCount - m0.LayoutCount).toBe(0);
-    expect(m1.RecalcStyleCount - m0.RecalcStyleCount).toBeLessThanOrEqual(65);
+    // At rest the hero never causes a layout and moves at 20 fps.
+    const resting = windows.filter(w => w.layouts === 0 && w.styles <= 23);
+    expect(resting.length, JSON.stringify(windows)).toBeGreaterThanOrEqual(2);
+    // An act runs at 60 fps, and only a change of expression may cause a layout: never one per frame.
+    for (const w of windows) {
+      expect(w.layouts, JSON.stringify(windows)).toBeLessThanOrEqual(5);
+      expect(w.styles, JSON.stringify(windows)).toBeLessThanOrEqual(66);
+    }
   });
 
   test('Backgrounded fight suspends Web Audio, silences 3s note leaks, pauses clock, and drops CPU near zero', async ({ page }) => {

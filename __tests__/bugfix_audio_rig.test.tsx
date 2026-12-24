@@ -28,7 +28,8 @@ import { EnemyEffectsOverlay } from '@/components/enemies/EnemyEffectsOverlay';
 import { getEnemyPersonality } from '@/components/enemies/enemyRegistry';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
-import { FaceRig } from '@/rig/FaceRig';
+import { PaperFace } from '@/heroes/PaperFace';
+import { RigSvgLayer } from '@/rig/rigPieces';
 import { CHARACTERS, COSMETICS_BY_ID, EMOTES, MANNEQUIN, RIG_REACTION_HOLD_MS, SkeletalRigRenderer, computeEyewearFit, sampleEmotePose } from '@/rig';
 import { randomizeLoadoutForCharacter } from '@/rig/wardrobeStore';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
@@ -301,14 +302,13 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
   it('BUG-AR-19: SkeletalRigRenderer auto-clears mount-time reaction and survives reducedMotion toggle without stranding reaction', () => {
     jest.useFakeTimers();
     const capybara = CHARACTERS.find(c => c.id === 'chill_capybara') ?? CHARACTERS[0];
-    const FaceRigInner = ((FaceRig as unknown as { type?: React.ComponentType }).type ?? FaceRig) as React.ComponentType<Record<string, unknown>>;
     const view = render(<SkeletalRigRenderer character={capybara} size={120} reaction={{ type: 'parry', id: 99 }} />);
-    expect(view.UNSAFE_getByType(FaceRigInner).props.emotion).toBe('counter_parry');
+    expect(view.UNSAFE_getByType((PaperFace as unknown as { type: typeof PaperFace }).type).props.emotion).toBe('counter_parry');
     mockReducedMotionFlag = true;
     view.rerender(<SkeletalRigRenderer character={capybara} size={120} reaction={{ type: 'parry', id: 99 }} />);
-    expect(view.UNSAFE_getByType(FaceRigInner).props.emotion).toBe('counter_parry');
+    expect(view.UNSAFE_getByType((PaperFace as unknown as { type: typeof PaperFace }).type).props.emotion).toBe('counter_parry');
     act(() => { jest.advanceTimersByTime((RIG_REACTION_HOLD_MS.parry ?? 850) + 120); });
-    expect(view.UNSAFE_getByType(FaceRigInner).props.emotion).toBe('neutral');
+    expect(view.UNSAFE_getByType((PaperFace as unknown as { type: typeof PaperFace }).type).props.emotion).toBe('neutral');
   });
 
   it('BUG-AR-20: CreatureDamageOverlay nests headStyle and badgePopStyle/sweatStyle so transforms compose', () => {
@@ -375,15 +375,15 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
     } finally { dimSpy.mockRestore(); (ScrollView.prototype as unknown as { scrollTo?: unknown }).scrollTo = origScrollTo; }
   });
 
-  it('BUG-AR-26: SkeletalRigRenderer two-pass ink strokeWidth applies to star and sparkle shapes', () => {
-    const liveArmChar = CHARACTERS.find(c => Boolean(c.liveArm)) ?? CHARACTERS[0];
-    const tree = render(<SkeletalRigRenderer character={{ ...liveArmChar, parts: { ...liveArmChar.parts, torsoBase: [
-      { kind: 'star' as const, cx: 50, cy: 64, outer: 10, inner: 5, fill: '#FFD700', stroke: 'ink', strokeWidth: 1.5 },
-      { kind: 'sparkle' as const, cx: 50, cy: 64, r: 7, fill: '#FFFFFF', stroke: 'ink', strokeWidth: 1.4 },
-    ] } }} size={120} />);
-    const polyW = tree.UNSAFE_getAllByType(SvgPolygon).map(n => n.props.strokeWidth).filter((w): w is number => typeof w === 'number');
-    const sparkW = tree.UNSAFE_getAllByType(SvgPath).filter(n => typeof n.props.d === 'string' && n.props.d.startsWith('M 50 57 Q 50 64 57 64')).map(n => n.props.strokeWidth).filter((w): w is number => typeof w === 'number');
-    expect([polyW.some(w => w >= 2.2), polyW.some(w => w === 0), sparkW.some(w => w >= 2.2), sparkW.some(w => w === 0)]).toEqual([true, true, true, true]);
+  it('BUG-AR-26: soft ink on a painted hero thins star and sparkle outlines too, and keeps the overhang of a backing line', () => {
+    const char = CHARACTERS[0];
+    const tree = render(<RigSvgLayer softInk palette={char.palette} silhouette={false} uid="t" layerTag="t" shapes={[
+      { kind: 'star', cx: 50, cy: 64, outer: 10, inner: 5, fill: '#FFD700', stroke: 'stroke', strokeWidth: 2 },
+      { kind: 'sparkle', cx: 50, cy: 64, r: 7, fill: '#FFFFFF', stroke: 'stroke', strokeWidth: 1.4 },
+      { kind: 'path', d: 'M 0 0 L 8 8', fill: 'none', stroke: 'stroke', strokeWidth: 5 },
+    ]} />);
+    expect(tree.UNSAFE_getByType(SvgPolygon).props.strokeWidth).toBe(1);
+    expect(tree.UNSAFE_getAllByType(SvgPath).map(n => n.props.strokeWidth)).toEqual([0.7, 3.5]);
   });
 
   it('BUG-AR-27: randomizeLoadoutForCharacter never leaks locked eyeStyles when catalog.eyeStyles is empty []', () => {

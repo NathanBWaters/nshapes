@@ -31,8 +31,7 @@ import {
 export * from './types';
 export * from './mannequin';
 export * from './emotions';
-export { FaceRig, FACE_BUF, FACE_BUF_LEN, makeNeutralFaceBuffer } from './FaceRig';
-export type { FaceRigProps } from './FaceRig';
+export { FACE_BUF, FACE_BUF_LEN, makeNeutralFaceBuffer } from './faceBuffer';
 export { RigVfxLayer, VFX_CODE, makeEmptyVfxBuffer } from './RigVfxLayer';
 export type { RigVfxLayerProps } from './RigVfxLayer';
 export { SkeletalRigRenderer } from './SkeletalRigRenderer';

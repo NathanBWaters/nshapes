@@ -15,9 +15,13 @@ import type { CosmeticItemDef, CosmeticSlot, EyeStyleId, RigEmotionId, RigReacti
 import { CHARACTERS, CHARACTERS_BY_ID, findCharacterAppearance, getCharacterAppearance } from '@/rig/characters';
 import { cubicRibbonPath, splineRibbonPath, taperedSpiralPath, taperedWaveMouthPath, taperedWidth } from '@/rig/ink';
 import { CAPES, COSMETICS, COSMETICS_BY_ID, COSMETICS_BY_SLOT, EYEWEAR, HATS, NECKWEAR, NECKWEAR_BY_ID, OUTFITS, PROPS, getCosmeticById, getCosmeticsForSlot, resolveCosmeticColors } from '@/rig/cosmetics';
+import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { EMOTES, EMOTES_BY_ID, getEmoteById } from '@/rig/emotes';
 import { CHARACTERS as GAME_CHARACTERS } from '@/utils/gameDefinitions';
 import { walkJson, type JsonTreeNode } from './testUtils/audioFxTestHarness';
+
+/** `memo` wraps the component; the test renderer finds the one inside. */
+const PaintedImage = (Nb3Image as unknown as { type: typeof Nb3Image }).type;
 
 const mockWithTiming = jest.fn();
 const mockWithDelay = jest.fn();
@@ -356,14 +360,16 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
             else if (attr === 'fill' && val === SILHOUETTE_INK) solidInk += 1;
           }
         });
-        expect({ char: char.id, badFills, ok: solidInk >= 12 }).toEqual({ char: char.id, badFills: [], ok: true });
+        const painted = silView.UNSAFE_getAllByType(PaintedImage);
+        expect([painted.length >= 6, painted.every(n => n.props.silhouette === true)]).toEqual([true, true]);
+        expect({ char: char.id, badFills, ok: solidInk >= 5 }).toEqual({ char: char.id, badFills: [], ok: true });
         silView.unmount();
 
         if (char.id === 'sly_fox') {
           const foxSil = render(<SkeletalRigRenderer character={char} equipped={{ cape: CAPES.find(c => c.id === 'angel_wings') ?? CAPES[0] }} size={88} animate={false} silhouette />);
           let foxSolid = 0;
           walkJson(foxSil.toJSON() as JsonTreeNode, n => { if (n.props?.fill === SILHOUETTE_INK) foxSolid += 1; });
-          expect(foxSolid).toBeGreaterThanOrEqual(10);
+          expect(foxSolid).toBeGreaterThanOrEqual(2);
           foxSil.unmount();
         }
 
@@ -386,6 +392,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
           else if (n.type === 'Circle') tokens.push(`C:${p.cx},${p.cy},${p.r}`);
           else if (n.type === 'Ellipse') tokens.push(`E:${p.cx},${p.cy},${p.rx},${p.ry}`);
           else if (n.type === 'Line') tokens.push(`L:${p.x1},${p.y1},${p.x2},${p.y2}`);
+          else if (n.type === 'View') tokens.push(`V:${JSON.stringify(p.style)}`);
         });
         view.unmount();
         return tokens;
@@ -402,7 +409,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
     it('runs exactly 1 active guarded frame callback in full mode and steps emote/idle bones without NaN', () => {
       const view = render(<SkeletalRigRenderer character={CHARACTERS_BY_ID.sly_fox} emote={EMOTES[0]} size={120} animate />);
       const activeEntry = mockCapturedFrameCallbacks.find(c => c.active);
-      expect([mockFrameCallbackStates.filter(Boolean).length, mockWithRepeat.mock.calls.length, activeEntry?.label]).toEqual([1, 0, 'SkeletalRigRenderer']);
+      expect([mockFrameCallbackStates.filter(Boolean).length, mockWithRepeat.mock.calls.length, activeEntry?.label]).toEqual([1, 0, 'PaperHero']);
       for (let i = 0; i < 20; i++) activeEntry!.cb({ timeSincePreviousFrame: 16 });
       view.unmount();
     });

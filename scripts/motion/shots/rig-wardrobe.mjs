@@ -20,6 +20,16 @@ const emoteShot = (id, emote, about, extra = {}) => ({
   frames: 90, ambient: 0, mute: ['DEAD-STRETCH'], ...extra,
 });
 
+const heroAct = (id, hero, clip, frames, about) => ({
+  id, about,
+  path: `/dev/rig-studio?stage=1&char=${hero}&mode=emote&clip=${clip}&bare=1&size=260&controls=1&label=0&shadow=1`,
+  viewport: { width: 420, height: 520 },
+  ready: (p, h) => h.until('rig-studio-stage-rig'),
+  prepare: (p, h) => h.advance(3200),
+  trigger: (p, h) => h.tap('rig-studio-stage-trigger'),
+  clip: 'rig-studio-stage-box', frames, ambient: 0, mute: ['DEAD-STRETCH'],
+});
+
 export default {
   'rig-emote-boogie': emoteShot('rig-emote-boogie', 'victory_boogie', 'SkeletalRigRenderer Victory Boogie looping emote across Orange Tabby wearing full free outfit (/dev/rig-studio)', { loop: { frames: 88 } }),
   'rig-emote-zoomies': emoteShot('rig-emote-zoomies', 'happy_zoomies_spin', 'SkeletalRigRenderer Happy Zoomies Spin 360° midair twirl (crouch anticipation -> airborne flip -> landing squash)'),
@@ -30,6 +40,9 @@ export default {
     trigger: (p, h) => h.tap('style-store-item-propeller_beanie'),
     clip: 'style-store-hero-stage', frames: 48, ambient: 0, mute: ['DEAD-STRETCH'],
   },
+  'hero-act-topple': heroAct('hero-act-topple', 'panda', 'panda_topple', 180, 'Panda leans, tips over sideways, lies there, rolls back up'),
+  'hero-act-slip': heroAct('hero-act-slip', 'emperor_penguin', 'penguin_slip', 150, 'Penguin struts, slips, flails, recovers and pretends nothing happened'),
+  'hero-act-roar': heroAct('hero-act-roar', 'ember_tiger', 'tiger_roar', 145, 'Tiger roars, then gets shy about it'),
   'axolotl-living-idle': {
     id: 'axolotl-living-idle', about: 'Axolotl Ref #08 studio-craft rig living underwater idle (6-frond cascading gills, curved visor-lid blink, buoyant hover & tummy-knead)',
     path: '/dev/rig-studio?stage=1&char=axolotl&mode=idle&bare=1&size=260&controls=0&label=0',

@@ -10,7 +10,9 @@ description: >-
   Mashimaro skeletal rigs and `8×8` Gemini Omni WebP sprite atlases.
 ---
 
-# Character Art, Reference Images & Mashimaro Mochi 2.5D Rig
+# Character art and rigs
+
+> **Changed in v0.1.467: playable heroes are painted paper puppets.** Read [docs/heroes.md](../../../docs/heroes.md) first; it replaces every step below that sculpts a hero's body, face or arms from SVG shapes (`src/rig/characters/*.ts` `parts`, `FaceRig`, `LiveArmLayer`, `SPECIES_CODE`). Those shapes are no longer drawn. Hero art comes from `scripts/art/heroes/` (`gemini-nano-banana-3`, `thinking_level: high`), in the style of the alien standees. What still holds below: enemy art, the wardrobe, sockets, and checking everything by eye in `/dev/rig-studio`.
 
 ## Core rule
 

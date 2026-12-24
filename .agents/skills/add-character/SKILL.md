@@ -11,6 +11,8 @@ description: >-
 
 # Add Character (End-to-End Playable Fighter Playbook)
 
+> **Heroes are painted paper puppets now.** For art, face, personality and motion follow "Add a hero" in [docs/heroes.md](../../../docs/heroes.md) instead of the vector rig steps below (`parts`, `SPECIES_CODE`, `FaceRig`). The gameplay, passives, registry and test steps still apply.
+
 ## Core rule
 
 ```

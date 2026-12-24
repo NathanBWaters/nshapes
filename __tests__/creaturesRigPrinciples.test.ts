@@ -1,6 +1,6 @@
 /**
  * Regression & Disney-12-Principle tests covering Wave 2 Lane 2 fixes across:
- * - SkeletalRigRenderer, FaceRig, RigVfxLayer, emotions, emoteClips, character timing
+ * - SkeletalRigRenderer (painted heroes), RigVfxLayer, emotions, emoteClips, character timing
  * - useCreatureMotion, CreatureDamageOverlay, FighterAvatar, EnemyAvatar, AlienStandeeRig
  * - WeaponAvatar and Wardrobe modals (StyleStoreModal, WardrobeUnlockModal, WardrobeUnlockView)
  */
@@ -44,30 +44,18 @@ describe('Creatures, Skeletal Rig, Weapons & Wardrobe — 12 Animation Principle
   });
 
   describe('P0 #2/#3: Seam-free integer harmonics & smooth motion curves', () => {
-    it('SkeletalRigRenderer uses integer harmonics on wrapped phases and has zero Math.abs(Math.sin) cusps', () => {
-      const src = readSrc('src/rig/SkeletalRigRenderer.tsx');
-      // Fractional multipliers on `% TAU` wrapped phases cause periodic snap seams on wrap.
-      const fractionalPhaseRe = /\b(?:bPhase|wPhase|sPhase|sp|tailPhase|bobPhase)\s*\*\s*\d+\.\d+|\d+\.\d+\s*\*\s*(?:bPhase|wPhase|sPhase|sp|tailPhase|bobPhase)\b/g;
-      expect(src.match(fractionalPhaseRe) ?? []).toEqual([]);
-      expect(src).not.toMatch(/Math\.abs\(\s*Math\.sin\(/);
-    });
-
-    it('FaceRig uses integer harmonics on wrapped phase sp and evaluates star_eyes twinkle independently of clean blink', () => {
-      const src = readSrc('src/rig/FaceRig.tsx');
-      const fractionalSpRe = /\b(?:sp|fx)\s*\*\s*\d+\.\d+|\d+\.\d+\s*\*\s*(?:sp|fx)\b/g;
-      expect(src.match(fractionalSpRe) ?? []).toEqual([]);
-      // Inside useEyeBoxStyle, star_eyes (eyeAnimMode === 2) must run as a standalone `if`, not `else if` behind `useCleanBlinkArc`.
-      const slotBlock = src.slice(src.indexOf('function useEyeBoxStyle'), src.indexOf('function useEyeSpinStyle'));
-      expect(slotBlock).toContain('if (eyeAnimMode === 2)');
-      expect(slotBlock).not.toMatch(/else if\s*\(\s*eyeAnimMode\s*===\s*2\s*\)/);
+    it('the hero engine runs on a clock that never wraps, so no harmonic can snap at a seam', () => {
+      const src = readSrc('src/heroes/engine.ts');
+      expect(src).toContain('s[S.time] += dt * tempo');
+      expect(src).not.toMatch(/s\[S\.time\][^\n]*%\s*(?:TAU|6\.28)/);
     });
   });
 
   describe('P1 #6: Zero per-frame closure allocations in worklet frame loops', () => {
-    it('SkeletalRigRenderer and useCreatureMotion avoid .modify() closures inside useGuardedFrameCallback', () => {
-      const rigSrc = readSrc('src/rig/SkeletalRigRenderer.tsx');
+    it('the hero engine and useCreatureMotion avoid .modify() closures inside useGuardedFrameCallback', () => {
+      const rigSrc = readSrc('src/heroes/engine.ts');
       const motionSrc = readSrc('src/components/creatures/useCreatureMotion.ts');
-      expect(rigSrc).not.toMatch(/boneBuf\.modify\s*\(/);
+      expect(rigSrc).not.toMatch(/\.modify\s*\(/);
       expect(rigSrc).not.toMatch(/const updateBuf\s*=/);
       expect(motionSrc).not.toMatch(/sim\.modify\s*\(/);
       expect(motionSrc).toMatch(/function stepSimInPlace\s*\(/);

@@ -1,0 +1,17 @@
+{
+  "orange_tabby": {"look": "a chubby orange tabby cat: warm marmalade fur with darker toasted stripes, cream belly and muzzle, pink inner ears, a curled striped tail", "soul": "smug, cosy, slightly unimpressed little loaf with heavy half-closed eyelids who is secretly delighted"},
+  "sly_fox": {"look": "a small sly fox: russet fur, cream cheeks chest and tail tip, dark cocoa socks and ear tips, one big fluffy tail", "soul": "charming trickster with one raised brow and a sideways smirk"},
+  "panda": {"look": "a round panda: cream-white head and belly, soft charcoal ears, arms, feet and eye patches, pink paw pads", "soul": "gentle clumsy sweetheart who is always thinking about snacks, wide hopeful eyes and a small open smile", "cut": [[24, 77, 40, 77.6], [19.5, 74, 20.1, 90]]},
+  "emperor_penguin": {"look": "a round emperor penguin chick-shaped gentleman: slate-navy back and flippers, cream belly and face, a warm apricot glow at the neck, small orange beak, orange webbed feet", "soul": "pompous tiny gentleman, chest out, chin up, terribly dignified"},
+  "corgi": {"look": "a corgi puppy: golden fur, white blaze chest and paws, enormous upright ears, a tiny stub tail, very short legs", "soul": "overjoyed, all heart, open-mouthed grin, can barely stand still"},
+  "axolotl": {"look": "a pink axolotl: soft rose skin, three feathery coral gill fronds on each side of the head, a finned tail, tiny toes", "soul": "dreamy space cadet with wide-apart sparkling eyes and a wide blissful smile, nothing going on up there and very happy about it"},
+  "cairn_turtle": {"look": "a little turtle: sage green skin, a mossy patterned shell showing behind the body, cream plastron belly", "soul": "shy, wise old grandpa in a small body, kind droopy eyes and a bashful smile", "fit": {"tail": {"grow": 1.3, "shift": [0, 10]}}},
+  "ember_tiger": {"look": "a chubby tiger cub: bright apricot fur with bold dark cocoa stripes, cream muzzle and belly, round ears, striped tail", "soul": "tiny warrior who believes he is terrifying, fierce little brows, one small fang showing, adorable instead"},
+  "plump_pig": {"look": "a plump pink piglet: rosy skin, floppy triangle ears, a big round snout, a curly tail, small hooves", "soul": "glamorous foodie diva with long eyelashes and a pleased little smile"},
+  "bandit_raccoon": {"look": "a raccoon: soft grey fur, dark bandit mask around the eyes, cream brows and muzzle, a ringed fluffy tail", "soul": "shifty kleptomaniac, eyes sliding sideways, guilty cheeky grin"},
+  "crafty_platypus": {"look": "a platypus: blue-grey fur, a wide flat slate-brown bill, webbed feet, a broad cross-hatched paddle tail", "soul": "eccentric mad inventor, one eye a little wider than the other, wildly excited"},
+  "chill_capybara": {"look": "a capybara: warm cinnamon-brown coarse fur, blunt boxy muzzle, tiny round ears", "soul": "completely serene, heavy-lidded, tiny content smile, nothing has ever bothered him"},
+  "sleepy_sloth": {"look": "a sloth: oatmeal-brown shaggy fur, cream face with brown eye streaks, long soft claws", "soul": "blissfully half asleep, drooping eyelids, soft sleepy smile"},
+  "march_hare": {"look": "a hare: honey-tan fur, cream muzzle and belly, very tall ears, a cotton-puff tail, big feet", "soul": "wildly over-caffeinated, huge round eyes, buck teeth, an unhinged happy grin"},
+  "monkey": {"look": "a small monkey: chestnut fur, peach heart-shaped face, big round ears, a long curling tail", "soul": "cheeky prankster about to do something, mischievous grin and sparkling eyes"}
+}

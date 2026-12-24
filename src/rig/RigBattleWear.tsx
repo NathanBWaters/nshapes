@@ -5,7 +5,7 @@ import { Circle, Ellipse, G, Line, Path, Polygon, Rect, Svg } from 'react-native
 import { STORYBOOK_BATTLE_WEAR } from '@/theme/storybookArtTokens';
 import { CreatureHealthState } from '@/utils/creatureAnimations';
 import { ACCESSIBLE, EASE, HIT, MS, SPRING, exitMs, reducedFadeMs, stayTiming } from '@/utils/motion';
-import { FACE_BUF } from './FaceRig';
+import { FACE_BUF } from './faceBuffer';
 import type { CharacterSockets } from './types';
 
 const TWO_PI = Math.PI * 2;

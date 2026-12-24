@@ -203,6 +203,7 @@ app/                        # Expo Router routes only
 
 src/                        # Shared code (imported via @/ alias)
 ├── adventure/              # Adventure Mode (data-driven; see docs/adventure-design.md)
+├── heroes/                 # Painted paper heroes: art kits, faces, personalities, engine (see docs/heroes.md)
 ├── game/                   # Pure game rules: board, rounds, inventory, effect caps, round stats
 ├── hooks/                  # React hooks (timers, conductors, auto-hint, safe-area, reduced motion)
 ├── audio/                # Synth sound effects and songs
@@ -396,6 +397,7 @@ When working on specific systems, load the relevant design doc for detailed spec
 * **[Adventure Mode](./docs/adventure-design.md)** - Map, levels, stars, economy, fighters, audio synth, balance bots
 * **[Balance System](./docs/balance-system.md)** - The lab, the generated report, level balance and the HP tuner; **[Balance Philosophy](./docs/balance-philosophy.md)** - what we are aiming at
 * **[Motion loop](./.agents/skills/motion-loop/SKILL.md)** - How every animation is captured, judged and improved; the ledger of surfaces is [docs/motion/ledger.md](./docs/motion/ledger.md)
+* **[Heroes](./docs/heroes.md)** - The 15 painted paper puppets: art pipeline, faces, personalities, how to write an act
 * **[Fight effects](./docs/fx-design.md)** - The cascade, the clock hold, the weapon belt, the evolution cut-in, how to add an effect
 * **[Sound](./docs/sound-design.md)** - The adaptive score: what the music tells you, weapon voices, evolution themes, the casino layer
 * **[Weapon System](./specs/weapons-design.md)** - Complete weapon roster, rarities, effects, synergies, and balance notes

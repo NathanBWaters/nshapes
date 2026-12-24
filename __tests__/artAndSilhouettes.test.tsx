@@ -7,12 +7,16 @@ import { BiomeScenery } from '@/adventure/components/BiomeScenery';
 import CritterGallery from '@/adventure/components/CritterGallery';
 import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
+import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import RewardReveal from '@/components/RewardReveal';
 import { COLORS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, FONT, MONO_FONT, TEXT_STYLE, ensureWebFontsLoaded, useAppFonts } from '@/utils/fonts';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import DevFightersPage from '../app/dev/fighters';
+
+/** `memo` wraps the component; the test renderer finds the one inside. */
+const PaintedImage = (Nb3Image as unknown as { type: typeof Nb3Image }).type;
 
 jest.mock('@/components/Icon', () => {
   const R = require('react');
@@ -116,18 +120,17 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
   });
 
   describe('[UI-05] + [UI-06] + [UI-07] 14 Fighter 3/4 Silhouettes, Overhead Lighting & Boss Shadows', () => {
-    it('renders all 14 fighters via the 2-tone vector SkeletalRigRenderer', () => {
+    it('renders all 15 fighters as painted paper puppets, each with their own art and face', () => {
       const rigSignatures = new Set<string>();
       for (const char of CHARACTERS) {
         const view = render(<FighterAvatar character={char} size={80} mood="idle" animate={false} testID={`fighter-${char.name}`} />);
         expect(view.getByTestId('fighter-skeletal-rig')).toBeTruthy();
-        let gradientCount = 0;
+        const painted = view.UNSAFE_getAllByType(PaintedImage).map(n => String(JSON.stringify(n.props.source)));
         const pathDs: string[] = [];
         walkJson(view.toJSON() as JsonNode, n => {
-          if (n.type === 'LinearGradient' || n.type === 'RadialGradient') gradientCount += 1;
           if (n.type === 'Path' && typeof n.props?.d === 'string') pathDs.push(n.props.d);
         });
-        expect(gradientCount).toBeGreaterThanOrEqual(4);
+        expect(painted.length).toBeGreaterThanOrEqual(6);
         expect(pathDs.length).toBeGreaterThanOrEqual(4);
         rigSignatures.add(pathDs.join('|'));
         view.unmount();
@@ -150,7 +153,9 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
           }
         });
         expect(nonBlack).toEqual([]);
-        expect(inkShapeCount).toBeGreaterThanOrEqual(4);
+        expect(inkShapeCount).toBe(0);
+        const painted = view.UNSAFE_getAllByType(PaintedImage);
+        expect([painted.length >= 6, painted.every(n => n.props.silhouette === true)]).toEqual([true, true]);
         view.unmount();
       }
     });

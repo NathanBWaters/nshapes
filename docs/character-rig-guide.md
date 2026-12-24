@@ -1,8 +1,8 @@
-# TrioEvo 2D Skeletal Rig & Style Store Editing Guide
+# Style Store & wardrobe editing guide
 
-TrioEvo' 6 playable fighters (**Orange Tabby**, **Sly Fox**, **Panda**, **Emperor Penguin**, **Corgi**, and **Axolotl**) run on a **100% pure-code front-facing Mashimaro / mochi plush 2D vector skeletal rig** built in `src/rig/`.
+> **The heroes themselves are painted paper puppets now: see [heroes.md](./heroes.md)** for their art, faces, personality and motion. This guide covers what they wear. Anything below about drawing a hero's body in SVG shapes (`FaceRig`, `LiveArmLayer`, `parts`) describes the old vector rig and no longer reaches the screen.
 
-Everything is plain TypeScript data + hand-inked SVG vector shapes with warm dark-espresso outlines (`#231A16`), muted vintage cel shading, dusty-rose plush cheeks (`#E68F88`), and zero default clothes on base characters—every hat, bandana, scarf, vest, eye style, shade, cape, prop, and emote lives in the **100% Free Style Store** and can be previewed side-by-side at **`/dev/rig-studio`**.
+Clothes are vector shapes in `src/rig/cosmetics/`, inked as finely as the painted heroes (`softInk` in `src/rig/rigPieces.tsx`), and fitted to each hero through `src/heroes/sockets.ts`.
 
 ---
 
@@ -13,10 +13,10 @@ src/rig/
 ├── types.ts                  # Canonical TypeScript contracts (16 bones, 2.5D volumetric, FacePose, VFX, 6 slots, 10 eyes)
 ├── mannequin.ts              # Unified front-facing 100×100 mochi mannequin, PersonalityProfile, true gravity easings & fitters
 ├── emotions.ts               # 10 blinkable doc Eye Styles + 23 gameplay emotions & resolution rules
-├── FaceRig.tsx               # 60fps UI-thread decomposed 6-layer living face (blinks, saccades, brows, mouth chatter, live VFX)
 ├── expressions.tsx           # Static fallback / reference Mashimaro facial expression renderer
 ├── RigVfxLayer.tsx           # GPU-animated cartoon motion VFX (foot dust puffs, smears, music notes, sparkles, parry flash)
-├── SkeletalRigRenderer.tsx   # Nested 2-segment arms, world-space grounded feet, 2.5D parallax, 6×6 combinatorial idle & springs
+├── SkeletalRigRenderer.tsx   # The name the game imports; it is `src/heroes/PaperHero.tsx`
+├── rigPieces.tsx             # Shared pieces: shape renderer, emote compiler, springs, outfit resolver
 ├── index.ts                  # Public barrel export (`WARDROBE_CATALOG`, `resolveLoadoutToRigProps`)
 ├── wardrobeStore.ts          # Free per-character loadouts, persistence & Badger→Panda / Pelican→Axolotl migration
 ├── characters/               # One clean, easy-to-edit file per playable fighter (zero default clothes!)

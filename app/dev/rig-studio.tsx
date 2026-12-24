@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { heroSoul } from '@/heroes/acts';
 import { BIOMES } from '@/adventure/data/biomes';
 import StageBackdrop from '@/adventure/components/StageBackdrop';
 import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
@@ -234,7 +235,7 @@ const RigStudioCaptureStage: React.FC<{ params: RigStudioParams }> = ({ params }
   const [reaction, setReaction] = useState<RigReactionEvent | null>(null);
   const reactionSeqRef = useRef(0);
 
-  const activeEmote = useMemo(() => (mode !== 'emote' ? null : (clipParam && EMOTES_BY_ID[clipParam]) || EMOTES[0] || null), [mode, clipParam]);
+  const activeEmote = useMemo(() => (mode !== 'emote' ? null : (clipParam && (EMOTES_BY_ID[clipParam] ?? heroSoul(character.id).acts.find(a => a.id === clipParam))) || EMOTES[0] || null), [mode, clipParam, character.id]);
   const reactionType: RigReactionType = isValidReaction(clipParam) ? clipParam : 'throw';
   const explicitEmotion: RigEmotionId | null =
     mode !== 'emotion' ? null : clipParam && (RIG_EMOTION_IDS as readonly string[]).includes(clipParam) ? (clipParam as RigEmotionId) : 'ecstatic_joy';
