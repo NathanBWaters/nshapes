@@ -108,6 +108,16 @@ export default {
     frames: 84, preroll: 8, settleMs: 320, ambient: 0, mute: ['DEAD-STRETCH'],
     spriteGate: { snapFrames: [0, 1, 2, 3, 4, 5, 6, 36, 37, 38, 39, 40, 41, 42] },
   },
+  ...Object.fromEntries([['hats', ['propeller_beanie', 'golden_halo', 'sprout_leaf', 'plunger_crown_hat']], ['kit', ['jet_pack', 'fairy_wings', 'cozy_scarf_tails', 'orbiting_mind_cards']]].map(([name, ids]) => [`wardrobe-${name}`, {
+    id: `wardrobe-${name}`,
+    about: `Painted wardrobe pieces that move on their own, set off by a happy hop: ${ids.join(', ')}`,
+    path: `/dev/living-items?only=${ids.join(',')}&size=200`,
+    viewport: { width: 940, height: 360 },
+    ready: (p, h) => h.until(`living-${ids[3]}`),
+    prepare: (p, h) => h.advance(900),
+    trigger: async p => { for (const id of ids) await clickTestId(p, `living-${id}`); },
+    frames: 84, preroll: 4, settleMs: 320, ambient: 0, mute: ['DEAD-STRETCH'],
+  }])),
   ...Object.fromEntries([['hats', ['goldfish_bowl', 'teapot_hat', 'pancake_stack', 'birthday_cake']], ['kit', ['toaster_jets', 'balloon_bunch', 'box_robot', 'angry_goose']]].map(([name, ids]) => [`living-${name}`, {
     id: `living-${name}`,
     about: `Living items set off by a happy hop, four at once: ${ids.join(', ')}`,

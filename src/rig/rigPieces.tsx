@@ -3,13 +3,13 @@ import { StyleSheet } from 'react-native';
 import { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
-import type { BiomeId } from '@/adventure/types';
-import { DIE_CUT_CARDSTOCK, STORYBOOK_INK, gradeCosmeticColorsForBiome, lerpHexColor } from '@/theme/storybookArtTokens';
+
+import { DIE_CUT_CARDSTOCK, STORYBOOK_INK, lerpHexColor } from '@/theme/storybookArtTokens';
 import { BLINK, EASE, IDLE_LOOP, seedFromKey } from '@/utils/motion';
 import { buildBoilRibbonPair } from './ink';
 import { ALL_RIG_BONES, MOCHI_INK, evaluateEmoteEasing } from './mannequin';
 import { VFX_CODE } from './RigVfxLayer';
-import type { CharacterPalette, CosmeticColorSet, CosmeticItemDef, EmoteDef, EmoteEasingName, PawGestureId, RigBoneName, RigCharacterId, RigFillRef, RigPartContent, RigPartRenderContext, RigRadialGradient, RigShapeSpec, RigToneGradient, SkeletalRigRendererProps } from './types';
+import type { CharacterPalette, EmoteDef, EmoteEasingName, RigBoneName, RigFillRef, RigRadialGradient, RigShapeSpec, RigToneGradient } from './types';
 
 /* -------------------------------------------------------------------------- */
 /* Declarative SVG Shape Renderer & Memoized Tapered Storybook Ink Ribbons    */
@@ -355,20 +355,6 @@ function renderShapeList(
         return <Path key={key} d={`M ${s.cx} ${s.cy - s.r} Q ${s.cx} ${s.cy} ${s.cx + s.r} ${s.cy} Q ${s.cx} ${s.cy} ${s.cx} ${s.cy + s.r} Q ${s.cx} ${s.cy} ${s.cx - s.r} ${s.cy} Q ${s.cx} ${s.cy} ${s.cx} ${s.cy - s.r} Z`} fill={fill} stroke={stroke} strokeWidth={sw ?? 1.4 * fineStrokeScale} strokeOpacity={strokeOpacity} strokeLinejoin="round" opacity={opacity} transform={s.transform} />;
     }
   });
-}
-
-function resolvePartContent(
-  content: RigPartContent | undefined,
-  ctx: RigPartRenderContext
-): { shapes: readonly RigShapeSpec[]; customNode: React.ReactNode | null } {
-  if (!content) return { shapes: [], customNode: null };
-  if (typeof content === 'function') {
-    const result = content(ctx);
-    return Array.isArray(result)
-      ? { shapes: result as readonly RigShapeSpec[], customNode: null }
-      : { shapes: [], customNode: result as React.ReactNode };
-  }
-  return { shapes: content, customNode: null };
 }
 
 interface RigSvgLayerProps {
@@ -795,104 +781,6 @@ export function useLightweightBreathing(
     };
   });
   return { breath, amp, hipsStyle };
-}
-
-const OPAQUE_EYEWEAR_IDS = new Set(['cool_shades', 'sunbeam_shades', 'starburst_shades', 'pixel_shades', 'cyber_visor']);
-
-export function resolveRigParts(
-  character: SkeletalRigRendererProps['character'],
-  equipped: SkeletalRigRendererProps['equipped'],
-  colorOverrides: SkeletalRigRendererProps['colorOverrides'],
-  partCtx: RigPartRenderContext,
-  effectivePawL: PawGestureId,
-  effectivePawR: PawGestureId,
-  biomeId?: BiomeId
-) {
-  const { sockets, id: charId, parts } = character;
-  const gradeBiome = partCtx.silhouette ? undefined : biomeId;
-  const run = (
-    item: CosmeticItemDef | null | undefined,
-    override: CosmeticColorSet | undefined,
-    fn: ((s: typeof sockets, c: CosmeticColorSet, id: RigCharacterId) => readonly RigShapeSpec[]) | undefined
-  ): readonly RigShapeSpec[] => {
-    if (!item || !fn) return [];
-    const baseColors = override ?? item.defaultColors;
-    const colors = gradeBiome ? gradeCosmeticColorsForBiome(baseColors, gradeBiome) : baseColors;
-    return fn(sockets, colors, charId);
-  };
-
-  const hatItem = equipped?.hat, eyewearItem = equipped?.eyewear, neckItem = equipped?.neck;
-  const outfitItem = equipped?.outfit, capeItem = equipped?.cape, propItem = equipped?.prop;
-
-  const tail = resolvePartContent(parts.tail, partCtx);
-  const tailBack = resolvePartContent(parts.tailBack ?? parts.tail, partCtx);
-  const tailBackCenter = resolvePartContent(parts.tailBackCenter, partCtx);
-  const legBack = resolvePartContent(parts.legBack, partCtx);
-  const legFront = resolvePartContent(parts.legFront, partCtx);
-  const torsoBase = resolvePartContent(parts.torsoBase, partCtx);
-  const armBack = resolvePartContent(parts.armBack, partCtx);
-  const armFront = resolvePartContent(parts.armFront, partCtx);
-  const forearmBack = resolvePartContent(
-    effectivePawL !== 'rest' && parts.pawGesturesBack?.[effectivePawL] ? parts.pawGesturesBack[effectivePawL] : parts.forearmBack,
-    partCtx
-  );
-  const forearmFront = resolvePartContent(
-    effectivePawR !== 'rest' && parts.pawGesturesFront?.[effectivePawR] ? parts.pawGesturesFront[effectivePawR] : parts.forearmFront,
-    partCtx
-  );
-  const head = resolvePartContent(parts.head, partCtx);
-  const headBack = resolvePartContent(parts.headBack ?? parts.head, partCtx);
-  const markings = resolvePartContent(parts.markings, partCtx);
-  const snout = resolvePartContent(parts.snoutOrBeak, partCtx);
-  const snoutOverlay = resolvePartContent(parts.snoutOverlay, partCtx);
-  const beakUpper = resolvePartContent(parts.beakUpper, partCtx);
-  const beakLower = resolvePartContent(parts.beakLower, partCtx);
-  const earBack = resolvePartContent(parts.earBack, partCtx);
-  const earFront = resolvePartContent(parts.earFront, partCtx);
-
-  const capeBackShapes = run(capeItem, colorOverrides?.cape, capeItem?.renderBack);
-  const capeFrontShapes = run(capeItem, colorOverrides?.cape, capeItem?.renderFront);
-  const neckBackShapes = run(neckItem, colorOverrides?.neck, neckItem?.renderBack);
-  const neckFrontShapes = run(neckItem, colorOverrides?.neck, neckItem?.renderFront);
-  const outfitTorsoShapes = run(outfitItem, colorOverrides?.outfit, outfitItem?.outfitLayers?.torso ?? outfitItem?.renderFront);
-  const outfitNeckShapes = run(outfitItem, colorOverrides?.outfit, outfitItem?.outfitLayers?.neck);
-  const outfitArmBackShapes = run(outfitItem, colorOverrides?.outfit, outfitItem?.outfitLayers?.armBack);
-  const outfitArmFrontShapes = run(outfitItem, colorOverrides?.outfit, outfitItem?.outfitLayers?.armFront);
-  const hatBackShapes = run(hatItem, colorOverrides?.hat, hatItem?.renderBack);
-  const hatFrontShapes = run(hatItem, colorOverrides?.hat, hatItem?.renderFront);
-  const hatAnimatedShapes = run(hatItem, colorOverrides?.hat, hatItem?.renderAnimated);
-  const eyewearShapes = run(eyewearItem, colorOverrides?.eyewear, eyewearItem?.renderFront);
-  const eyewearAnimatedShapes = run(eyewearItem, colorOverrides?.eyewear, eyewearItem?.renderAnimated);
-  const propBackShapes = run(propItem, colorOverrides?.prop, propItem?.renderBack);
-  const propFrontShapes = run(propItem, colorOverrides?.prop, propItem?.renderFront);
-
-  const allHeadShapes = [...head.shapes, ...markings.shapes, ...snout.shapes];
-  return {
-    tail, tailBack, tailBackCenter, legBack, legFront,
-    torsoBaseShapes: torsoBase.shapes, torsoExtra: torsoBase.customNode,
-    outfitTorsoShapes, outfitNeckShapes,
-    neckOverlayShapes: [...capeFrontShapes, ...neckFrontShapes],
-    armBackShapes: [...armBack.shapes, ...outfitArmBackShapes], outfitArmBackShapes, armBackExtra: armBack.customNode, forearmBack,
-    armFrontShapes: [...armFront.shapes, ...outfitArmFrontShapes], outfitArmFrontShapes, armFrontExtra: armFront.customNode, forearmFront,
-    headShapes: allHeadShapes.filter((s) => !('hideOnYawSide' in s && s.hideOnYawSide) && !('facePlane' in s && s.facePlane)),
-    headFacePlaneShapes: allHeadShapes.filter((s) => 'facePlane' in s && s.facePlane),
-    headHideRightShapes: allHeadShapes.filter((s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'right'),
-    headHideLeftShapes: allHeadShapes.filter((s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'left'),
-    headExtra: head.customNode || markings.customNode || snout.customNode ? (
-      <>{head.customNode}{markings.customNode}{snout.customNode}</>
-    ) : undefined,
-    headBack, snoutOverlay, beakUpper, beakLower,
-    earBack,
-    earBackBaseShapes: earBack.shapes.filter((s) => !('frontOnly' in s && s.frontOnly)),
-    earBackFrontShapes: earBack.shapes.filter((s) => 'frontOnly' in s && s.frontOnly),
-    earFront,
-    earFrontBaseShapes: earFront.shapes.filter((s) => !('frontOnly' in s && s.frontOnly)),
-    earFrontFrontShapes: earFront.shapes.filter((s) => 'frontOnly' in s && s.frontOnly),
-    capeBackShapes: [...capeBackShapes, ...neckBackShapes],
-    hatBackShapes, hatFrontShapes, hatAnimatedShapes, eyewearShapes, eyewearAnimatedShapes,
-    hasOpaqueEyewear: Boolean(eyewearItem && OPAQUE_EYEWEAR_IDS.has(eyewearItem.id)),
-    propShapes: [...propBackShapes, ...propFrontShapes],
-  };
 }
 
 export const GroundShadowSvg: React.FC<{

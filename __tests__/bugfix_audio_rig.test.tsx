@@ -333,12 +333,10 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
     expect([styleArr.some(s => s && typeof s.width === 'number'), transforms.length, (transforms[0].transform as { translateX?: number }[])[0].translateX, shadowNode.children.length]).toEqual([true, 1, 11, 1]);
   });
 
-  it('BUG-AR-22: CosmeticThumb scopes SVG gradient IDs per instance via useId to prevent swatch color collisions', () => {
-    const gradItem = Object.values(COSMETICS_BY_ID).find(c => c.renderFront?.(MANNEQUIN.defaultSockets, c.defaultColors, 'orange_tabby')?.some(s => 'gradient' in s || 'radialGradient' in s)) ?? Object.values(COSMETICS_BY_ID)[0];
-    const tree = render(<View><CosmeticThumb item={gradItem} colors={gradItem.defaultColors} testID="thumb-a" /><CosmeticThumb item={gradItem} colors={{ ...gradItem.defaultColors, primary: '#10B981' }} testID="thumb-b" /></View>);
-    const ids: string[] = [];
-    walkJson(tree.toJSON() as Parameters<typeof walkJson>[0], el => { if ((el.type === 'LinearGradient' || el.type === 'RadialGradient') && typeof el.props?.id === 'string') ids.push(el.props.id); });
-    expect(ids.length >= 2 && new Set(ids).size === ids.length).toBe(true);
+  it('BUG-AR-22: two thumbs of one item side by side keep their own colours', () => {
+    const item = COSMETICS_BY_ID.royal_crown, thumb = (i: number) => render(<CosmeticThumb item={item} colors={item.swatches![i].colors} />).toJSON();
+    expect(JSON.stringify(thumb(0))).toEqual(JSON.stringify(thumb(0)));
+    expect(JSON.stringify(thumb(0))).not.toEqual(JSON.stringify(thumb(1)));
   });
 
   it('BUG-AR-23: FighterBuildAura gates infinite orbit spin loop on theme.evolved', () => {

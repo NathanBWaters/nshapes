@@ -12,6 +12,7 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 import type { BiomeId } from '@/adventure/types';
 import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
+import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import {
   BIOME_LIGHTING,
@@ -103,6 +104,8 @@ function collectSvgColors(tree: JsonTreeNode | JsonTreeNode[] | null): { fills: 
   });
   return { fills, strokes };
 }
+
+const PaintedImage = (Nb3Image as unknown as { type: typeof Nb3Image }).type;
 
 describe('Paper-Craft Visual Coherence (Ways 1–6 & 10)', () => {
   beforeEach(() => {
@@ -320,9 +323,9 @@ describe('Paper-Craft Visual Coherence (Ways 1–6 & 10)', () => {
           testID="coherence-rim-rig"
         />
       );
-      const rimColors = collectSvgColors(rimView.toJSON() as JsonTreeNode);
-      expect(rimColors.fills.has(DIE_CUT_CARDSTOCK) || rimColors.strokes.has(DIE_CUT_CARDSTOCK)).toBe(true);
-      expect(rimColors.fills.has(DIE_CUT_KRAFT_EDGE) || rimColors.strokes.has(DIE_CUT_KRAFT_EDGE)).toBe(true);
+      const tints = (v: ReturnType<typeof render>) => v.UNSAFE_getAllByType(PaintedImage).map(n => n.props.tintColor as string | undefined);
+      const edged = tints(rimView);
+      expect(edged.filter(t => t === DIE_CUT_KRAFT_EDGE).length).toBeGreaterThanOrEqual(6);
       rimView.unmount();
 
       // Silhouette audit: ZERO non-#121212 fills or strokes even when paperRim + biomeId + cadence + restingFacing are enabled
@@ -341,19 +344,16 @@ describe('Paper-Craft Visual Coherence (Ways 1–6 & 10)', () => {
         />
       );
       const badColors: string[] = [];
-      let solidInkCount = 0;
       walkJson(silView.toJSON() as JsonTreeNode, (node) => {
         for (const attr of ['fill', 'stroke'] as const) {
           const v = node.props?.[attr];
           if (typeof v === 'string' && v !== 'none' && v !== 'transparent' && v !== SILHOUETTE_INK) {
             badColors.push(`${node.type}.${attr}=${v}`);
-          } else if (attr === 'fill' && v === SILHOUETTE_INK) {
-            solidInkCount += 1;
           }
         }
       });
       expect(badColors).toEqual([]);
-      expect(solidInkCount).toBeGreaterThanOrEqual(12);
+      expect([tints(silView).includes(DIE_CUT_KRAFT_EDGE), silView.UNSAFE_getAllByType(PaintedImage).every(n => n.props.silhouette === true)]).toEqual([false, true]);
       silView.unmount();
     });
 

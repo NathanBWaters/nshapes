@@ -2,7 +2,7 @@
 
 > **The heroes themselves are painted paper puppets now: see [heroes.md](./heroes.md)** for their art, faces, personality and motion. This guide covers what they wear. Anything below about drawing a hero's body in SVG shapes (`FaceRig`, `LiveArmLayer`, `parts`) describes the old vector rig and no longer reaches the screen.
 
-Clothes are vector shapes in `src/rig/cosmetics/`, inked as finely as the painted heroes (`softInk` in `src/rig/rigPieces.tsx`), and fitted to each hero through `src/heroes/sockets.ts`.
+Clothes are paintings: [heroes.md, The wardrobe](./heroes.md#the-wardrobe) says how to add, repaint, dye and move them. `src/rig/cosmetics/` holds only their names, lines and colours, and `src/heroes/sockets.ts` fits them to each hero.
 
 ---
 
@@ -16,7 +16,7 @@ src/rig/
 ├── expressions.tsx           # Static fallback / reference Mashimaro facial expression renderer
 ├── RigVfxLayer.tsx           # GPU-animated cartoon motion VFX (foot dust puffs, smears, music notes, sparkles, parry flash)
 ├── SkeletalRigRenderer.tsx   # The name the game imports; it is `src/heroes/PaperHero.tsx`
-├── rigPieces.tsx             # Shared pieces: shape renderer, emote compiler, springs, outfit resolver
+├── rigPieces.tsx             # Shared pieces: shape renderer, emote compiler, springs, ground shadow
 ├── index.ts                  # Public barrel export (`WARDROBE_CATALOG`, `resolveLoadoutToRigProps`)
 ├── wardrobeStore.ts          # Free per-character loadouts, persistence & Badger→Panda / Pelican→Axolotl migration
 ├── characters/               # One clean, easy-to-edit file per playable fighter (zero default clothes!)
@@ -26,7 +26,7 @@ src/rig/
 │   ├── emperorPenguin.ts     # Smooth slate-blue mochi penguin with heart face (`googly_wide` eyes)
 │   ├── corgi.ts              # Tall rounded ears, forehead blaze & white socks (`star_eyes` eyes)
 │   └── axolotl.ts            # Pastel pink plush axolotl with 3 coral gill fronds/side (`spiral_swirl` eyes)
-├── cosmetics/                # 100% FREE parametric vector cosmetics across all 6 slots
+├── cosmetics/                # 100% FREE cosmetics across all 6 slots (names and colours; the art is in assets/heroes/wardrobe)
 │   ├── hats.ts               # 17 hats (Propeller Beanie, Knit Beanie, Explorer Cap, Nightcap, Fedora, Tangerine, ...)
 │   ├── eyewear.ts            # 7 front-facing 9-slice eyewear pieces (Cool Shades, Starburst, Heart, Pixel, Visor, ...)
 │   ├── neck.ts               # 6 dedicated neckwear items (Star Bandana, Fringe Scarf, Explorer Neckerchief, Bell Collar, ...)
@@ -102,13 +102,7 @@ Keep `eyes.x` & `hat.x` within `[48, 52]`, `hat.y` within `[18.5, 24.5]`, `eyes.
 
 ## 5. How to Add Cosmetics & Emotes
 
-All cosmetics live in `src/rig/cosmetics/*.ts` and use parametric fitters from `src/rig/mannequin.ts`:
-- **Hats (`hats.ts`)**: draw in local hat space `(0, 0)` with band width `32` (`x ∈ [-16, 16]`, `y < 0` up) wrapped in `computeHatFit(sockets.hat).transform`.
-- **Eyewear (`eyewear.ts`)**: use `computeEyewearFit(sockets.eyes)` — lenses stay undistorted at `leftCenter`/`rightCenter`, bridge adapts to `eyeSpan`, and BOTH left (`templeStartX → templeEndX`) and right (`rightTempleStartX → rightTempleEndX`) arms hug the mochi cheeks cleanly.
-- **Neckwear (`neck.ts`)**: draw in local neck space `(0, 0)` with width `32` (`x ∈ [-16, 16]`, `y >= 0` chest drape) wrapped in `computeNeckFit(sockets.neck).transform`. Renders cleanly OVER outfits (`Explorer Vest` + `Explorer Neckerchief`!) and UNDER the chin!
-- **Outfits (`outfits.ts`)**: use `outfitLayers: { torso, armBack, armFront, neck }` with `computeOutfitFit(sockets.torso, sockets.neck)`.
-- **Capes (`capes.ts`)**: draw symmetrically around local `(0, 0)` wrapped in `computeCapeFit(sockets.back, sockets.torso).transform`.
-- **Props (`props.ts`)**: draw at local `(0, 0)` wrapped in `computePropFit(sockets.handR).transform`.
+- **Cosmetics**: see [heroes.md, The wardrobe](./heroes.md#the-wardrobe).
 - **Emotes (`src/rig/emotes/emoteClips.ts`)**: animate all 14 canonical bones (`hips`, `torso`, `head`, `armBack`, `armFront`, `legBack`, `legFront`, `tail`, `earBack`, `earFront`, `hatBounce`, `capeSway`, `neckSway`, `prop`) with Disney/Sakurai easings (`snap`, `bounceOut`, `arcHold`, `anticipate`, `pop`, `snapBack`, `easeOut`, `easeIn`, `easeInOut`). Stagger per-bone peaks by drag hierarchy (`hips` → `torso`/`arms` → `head` → `ears`/`hatBounce`/`capeSway`/`neckSway`/`tail`) for authentic overlapping action!
 
 ---

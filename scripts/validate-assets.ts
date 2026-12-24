@@ -18,7 +18,7 @@ const BUDGETS = {
   weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 820 * KB, weaponSmMaxEdgeCeiling: 168,
   weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(3.1 * MB), weaponAspectMaxDelta: 0.03,
   minRetinaDensityRatio: 2.5, texturesTotalMaxBytes: 100 * KB, texturesMaxDim: 256,
-  assetsTotalMaxBytes: Math.round(28 * MB),
+  assetsTotalMaxBytes: Math.round(34 * MB),
 } as const;
 
 interface ImageDims { w: number; h: number; }

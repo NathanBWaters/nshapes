@@ -12,6 +12,7 @@ import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { COACH_KEYS, applyLevelResult, createMaxedSave, createNewSave, createSaveBefore, markCoachMarkSeen, type Unlock } from '@/adventure/progress';
+import { wornOf } from '@/heroes/wardrobe';
 import { CHARACTERS_BY_ID } from '@/rig/characters';
 import { MOCHI_INK } from '@/rig/mannequin';
 import { COSMETICS, COSMETICS_BY_ID, getCosmeticSwatchOptions } from '@/rig/cosmetics';
@@ -270,13 +271,10 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       view2.unmount();
     });
 
-    it('uses MOCHI_INK for Ember Tiger iris, masks eyes under sunbeam_shades, and aligns raisedEyes lens glints', () => {
+    it('uses MOCHI_INK for Ember Tiger iris, and hides the eyes behind dark glasses but not clear ones', () => {
       expect(CHARACTERS_BY_ID.ember_tiger.palette.iris).toBe(MOCHI_INK);
-      const { sockets } = CHARACTERS_BY_ID.orange_tabby;
-      const [cool, sun] = [EYEWEAR_BY_ID.cool_shades, EYEWEAR_BY_ID.sunbeam_shades];
-      expect(cool.renderAnimated!(sockets, cool.defaultColors, 'orange_tabby').length > 0 && sun.renderAnimated!(sockets, sun.defaultColors, 'orange_tabby').length > 0).toBe(true);
-      expect(cool.animatedAnchor!(sockets).y).toBeCloseTo(sockets.eyes.y - 1.65 + 1.1, 2);
-      expect(sun.animatedAnchor!(sockets).y).toBeCloseTo(sockets.eyes.y - 1.3 + 0.8, 2);
+      const sun = EYEWEAR_BY_ID.sunbeam_shades;
+      expect([EYEWEAR_BY_ID.cool_shades, sun, EYEWEAR_BY_ID.scholar_glasses].map((i) => wornOf(i)?.hidesEyes)).toEqual([true, true, false]);
       const withSunbeam = render(<SkeletalRigRenderer character={CHARACTERS_BY_ID.plump_pig} equipped={{ eyewear: sun }} eyeStyle="googly_wide" size={120} animate={false} />);
       const withGecko = render(<SkeletalRigRenderer character={CHARACTERS_BY_ID.plump_pig} equipped={{ eyewear: EYEWEAR_BY_ID.gecko_goggles }} eyeStyle="googly_wide" size={120} animate={false} />);
       expect(JSON.stringify(withSunbeam.toJSON())).not.toEqual(JSON.stringify(withGecko.toJSON()));

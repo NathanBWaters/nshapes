@@ -20,6 +20,7 @@ Try them at `/dev/rig-studio` (`?stage=1&char=panda&mode=emote&clip=panda_topple
 | `src/heroes/engine.ts` | Turns all of that into one pose per frame |
 | `src/heroes/PaperHero.tsx` | The puppet itself; the game uses it as `SkeletalRigRenderer` |
 | `src/heroes/sockets.ts` | Where hats, glasses and the rest are worn on each painted body |
+| `src/heroes/wardrobe.ts` | How everything that can be worn is put together: size, layers, what moves |
 
 ## Write a new act
 
@@ -58,6 +59,27 @@ Good acts have a small story: a plan, a surprise, a reaction. The tiger roars, t
 2. Measure the face on the painting and add it to `faces.ts`.
 3. Give them a row in `souls.ts` and at least three acts in `acts.ts`.
 4. Run `npx jest __tests__/paperHeroes.test.tsx`: it checks the kit, the face, the personality and the motion.
+
+## The wardrobe
+
+All 149 ordinary items are paintings too, each in three or four colours. The first colour is painted; the others are dyed from it, so light, shade and ink stay the same.
+
+| File | What it holds |
+|---|---|
+| `scripts/art/heroes/wardrobe.json` | Each item's pieces and what they look like, in words |
+| `scripts/art/heroes/wardrobe.py` | Paints them (Nano Banana 3), with a flat drawing of the item as the guide |
+| `scripts/art/heroes/wardrobe.mjs` | Cuts, places and dyes them: `node scripts/art/heroes/wardrobe.mjs [items]` |
+| `scripts/art/heroes/wardrobeFit.json` | Nudges by hand (`w`, `at`, `size`, `by`) for the few that do not land right |
+| `scripts/art/heroes/source/wardrobe/` | `drawings/<item>-<piece>-<colour>.webp`, the guides, and `paint/`, the paintings |
+| `src/rig/cosmetics/*.ts` | Name, slot, line of text and colours of each item. No drawing |
+
+The guide does three jobs: it shows the painter the item, its box says where the piece sits (in hero units, on the Orange Tabby), and its colours say what turns into what in each dye. So a new colour needs a guide in that colour.
+
+To repaint an item: change its words in `wardrobe.json`, run `wardrobe.py` for it, then `wardrobe.mjs`. Look at it on every hero (`/dev/living-items?only=royal_crown&cast=1&still=1`), in every colour (`&dye=1`), and as a store picture (`?slot=hat&thumbs=1`).
+
+To make a piece move, give it a row in `LIFE` in `src/heroes/wardrobe.ts`. Pieces named `wing`, `rocket`, `tail`, `glass`, `lamp`, `strap` or `flame` are painted once and worn on both sides; `front` rides on the neck, `sleeve` on the arms, `back` behind the hero. Capture `wardrobe-hats` or `wardrobe-kit` and read the frames.
+
+`__tests__/heroWardrobe.test.tsx` fails for an item without a painting, or a colour that looks like the first one.
 
 ## Living items
 

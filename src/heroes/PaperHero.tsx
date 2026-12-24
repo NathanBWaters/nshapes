@@ -12,9 +12,9 @@ import {
   computeRigBattleWearLayout, useRigBattleWearState,
 } from '@/rig/RigBattleWear';
 import { RigVfxLayer } from '@/rig/RigVfxLayer';
-import { GroundShadowSvg, RigSvgLayer, resolveRigParts, useLightweightBreathing } from '@/rig/rigPieces';
-import type { CosmeticSlot, EmoteDef, RigCharacterId, RigEmotionId, RigReactionType, RigRestingFacing, RigShapeSpec, SkeletalRigRendererProps } from '@/rig/types';
-import { BIOME_LIGHTING, DIE_CUT_CARDSTOCK, DIE_CUT_KRAFT_EDGE } from '@/theme/storybookArtTokens';
+import { GroundShadowSvg, useLightweightBreathing } from '@/rig/rigPieces';
+import type { CosmeticSlot, EmoteDef, RigCharacterId, RigEmotionId, RigReactionType, RigRestingFacing, SkeletalRigRendererProps } from '@/rig/types';
+import { BIOME_LIGHTING, DIE_CUT_KRAFT_EDGE } from '@/theme/storybookArtTokens';
 import { seedFromKey } from '@/utils/motion';
 import { REACTION_CLIPS } from './clips';
 import { compileClip, stillPose, usePuppet, type Puppet, type StageSet } from './engine';
@@ -23,10 +23,10 @@ import { HERO_KITS } from './heroKits.generated';
 import { PaperFace } from './PaperFace';
 import { BONE, FACE, boneTransform, type BoneKey } from './pose';
 import { heroSoul } from './acts';
-import { LivingItem, wornAt, type ItemLook } from './LivingItem';
+import { LivingItem, sleeveAt, wornAt, type ItemLook, type WornPart } from './LivingItem';
 import { coatOf, facedFor, irisColorOf, type Coat } from './coats';
-import { livingOf, type LivingItemId } from './living';
 import { paperSockets } from './sockets';
+import { dyeOf, wornOf, type WornItemId } from './wardrobe';
 import type { HeroPart, HeroPartKey } from './types';
 
 const FILL = StyleSheet.absoluteFill;
@@ -138,10 +138,6 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
   const rawUid = useId();
   const uid = `ph${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const sockets = useMemo(() => paperSockets(character), [character]);
-  const parts = useMemo(
-    () => resolveRigParts({ ...character, sockets, parts: BARE }, equipped, colorOverrides, { palette: character.palette, sockets, emotion, healthState, silhouette }, 'rest', 'rest', silhouette ? undefined : biomeId),
-    [character, sockets, equipped, colorOverrides, emotion, healthState, silhouette, biomeId],
-  );
   const stage = useMemo(() => framing(id, closeup, unit, restingFacing), [id, closeup, unit, restingFacing]);
   const lighting = BIOME_LIGHTING[biomeId ?? 'meadow'] ?? BIOME_LIGHTING.meadow;
 
@@ -152,19 +148,13 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
   const torso = { ...common, bone: 'torso' as const, px: 0, py: at(88) };
   const headPin = { px: at(kit.head.joint[0]), py: at(kit.head.joint[1]) };
   const handPin = { px: at(sockets.handR.x), py: at(sockets.handR.y) };
-  const draw = (shapes: readonly RigShapeSpec[], tag: string, look: Look) =>
-    shapes.length === 0 || look === 'back' || look === 'backEdge' ? null : (
-      <RigSvgLayer
-        shapes={shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag={`${tag}${look[0]}`} softInk
-        renderMode={look === 'rim' || look === 'kraft' ? 'paperRim' : 'all'} rimColor={look === 'kraft' ? DIE_CUT_KRAFT_EDGE : DIE_CUT_CARDSTOCK}
-      />
-    );
-
-  const alive = (slot: CosmeticSlot): boolean => Boolean(livingOf(equipped?.[slot]));
-  const dress = (slot: CosmeticSlot, look: Look, part: 'behind' | 'front' = 'front') => {
-    const item = equipped?.[slot];
-    if (!item || !livingOf(item)) return null;
-    return <LivingItem id={item.id as LivingItemId} look={look} part={part} worn={wornAt(slot, sockets, kit.torso.box[2])} unit={unit} live={live} still={still} />;
+  const sleeves = useMemo(() => ({ sleeveL: sleeveAt(kit.armL), sleeveR: sleeveAt(kit.armR) }), [kit]);
+  const wears = (slot: CosmeticSlot, part?: WornPart): boolean => { const def = wornOf(equipped?.[slot]); return Boolean(def && (!part || def.layers.some((l) => l.on === part))); };
+  const dress = (slot: CosmeticSlot, look: Look, part: WornPart = 'front') => {
+    const item = equipped?.[slot], def = wornOf(item);
+    if (!item || !def) return null;
+    const worn = part === 'sleeveL' || part === 'sleeveR' ? sleeves[part] : wornAt(slot, sockets, kit.torso.box[2]);
+    return <LivingItem id={item.id as WornItemId} def={def} dye={dyeOf(item, colorOverrides?.[slot])} look={look} part={part} worn={worn} unit={unit} live={live} still={still} />;
   };
 
   /** The whole puppet, once per look: the die-cut edge and the painted front share one set of joints. */
@@ -175,23 +165,20 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
       const key = side === 'L' ? 'armL' as const : 'armR' as const;
       return (
         <Bone {...common} bone={key} {...pin(key, side === 'L' ? [30, 60] : [70, 60])} z="arm">
-          {side === 'R' && parts.propShapes.length > 0 && !behind && (
-            <Bone {...common} bone="prop" {...handPin}>{draw(parts.propShapes, 'prop', look)}</Bone>
-          )}
           <Piece part={kit[key]} dyed={dyed[key]} unit={unit} look={look} />
-          {draw(side === 'L' ? parts.outfitArmBackShapes : parts.outfitArmFrontShapes, `sleeve${side}`, look)}
-          {side === 'R' && alive('prop') && !behind && <Bone {...common} bone="prop" {...handPin}>{dress('prop', look)}</Bone>}
+          {dress('outfit', look, `sleeve${side}`)}
+          {side === 'R' && wears('prop') && !behind && <Bone {...common} bone="prop" {...handPin}>{dress('prop', look)}</Bone>}
         </Bone>
       );
     };
     return (
       <Bone {...root}>
         <Bone {...torso}>
-          {(parts.capeBackShapes.length > 0 || alive('cape')) && <Bone {...common} bone="cape" px={0} py={at(sockets.back.y)}>{draw(parts.capeBackShapes, 'cape', look)}{dress('cape', look)}</Bone>}
+          {wears('cape') && <Bone {...common} bone="cape" px={0} py={at(sockets.back.y)}>{dress('cape', look)}</Bone>}
           <Bone {...common} bone="tail" {...pin('tail', [50, 80])}><Piece part={kit.tail} dyed={dyed.tail} unit={unit} look={look} /></Bone>
           {dress('outfit', look, 'behind')}
           <Piece part={kit.torso} dyed={dyed.torso} unit={unit} look={look} />
-          {draw(parts.outfitTorsoShapes, 'outfit', look)}{dress('outfit', look)}
+          {dress('outfit', look)}
           {paint && wear}
         </Bone>
         <Bone {...common} bone="footL" {...pin('footL', [36, 84])}><Piece part={kit.footL} dyed={dyed.footL} unit={unit} look={look} /></Bone>
@@ -199,33 +186,30 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
         <Bone {...torso}>
           {arm('L')}
           {arm('R')}
-          {(parts.outfitNeckShapes.length > 0 || parts.neckOverlayShapes.length > 0 || alive('neck')) && !behind && (
+          {(wears('cape', 'collar') || wears('neck')) && !behind && (
             <Bone {...common} bone="neck" px={0} py={at(sockets.neck.y)}>
-              {draw(parts.outfitNeckShapes, 'collar', look)}{draw(parts.neckOverlayShapes, 'neck', look)}{dress('neck', look)}
+              {dress('cape', look, 'collar')}{dress('neck', look)}
             </Bone>
           )}
           <View pointerEvents="none" style={styles.head}>
             <Bone {...common} bone="head" {...headPin}>
               <Bone {...common} bone="earL" {...pin('earL', [34, 26])}><Piece part={kit.earL} dyed={dyed.earL} unit={unit} look={look} /></Bone>
               <Bone {...common} bone="earR" {...pin('earR', [66, 26])}><Piece part={kit.earR} dyed={dyed.earR} unit={unit} look={look} /></Bone>
-              {(parts.hatBackShapes.length > 0 || alive('hat')) && <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>{draw(parts.hatBackShapes, 'hatb', look)}{dress('hat', look, 'behind')}</Bone>}
+              {wears('hat') && <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>{dress('hat', look, 'behind')}</Bone>}
               <Piece part={kit.head} dyed={dyed.head} unit={unit} look={look} />
               {paint && (
                 <FaceShift live={live} still={still} unit={unit}>
                   <PaperFace
                     face={face} emotion={emotion} eyeStyle={eyeStyle && isValidEyeStyleId(eyeStyle) ? eyeStyle : null} nose={kit.nose && dyed.nose ? { ...kit.nose, src: dyed.nose } : kit.nose} irisColor={irisColorOf(p.iris)}
-                    unit={unit} uid={uid} live={live} still={still} hideEyes={parts.hasOpaqueEyewear || Boolean(livingOf(equipped?.eyewear)?.hidesEyes)}
+                    unit={unit} uid={uid} live={live} still={still} hideEyes={Boolean(wornOf(equipped?.eyewear)?.hidesEyes)}
                   />
                 </FaceShift>
               )}
-              {(front || look === 'rim' || look === 'kraft') && alive('eyewear') && <FaceShift live={live} still={still} unit={unit}>{dress('eyewear', look)}</FaceShift>}
-              {front && parts.eyewearShapes.length > 0 && (
-                <FaceShift live={live} still={still} unit={unit}>{draw(parts.eyewearShapes, 'specs', look)}{draw(parts.eyewearAnimatedShapes, 'glint', look)}</FaceShift>
-              )}
+              {!behind && wears('eyewear') && <FaceShift live={live} still={still} unit={unit}>{dress('eyewear', look)}</FaceShift>}
               {paint && headWear}
-              {(parts.hatFrontShapes.length > 0 || parts.hatAnimatedShapes.length > 0 || alive('hat')) && (
+              {wears('hat') && (
                 <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>
-                  {draw(parts.hatFrontShapes, 'hat', look)}{draw(parts.hatAnimatedShapes, 'hata', look)}{dress('hat', look)}
+                  {dress('hat', look)}
                 </Bone>
               )}
               {paint && halo}
@@ -277,9 +261,6 @@ function framing(id: RigCharacterId, closeup: 'full' | 'face', unit: number, fac
   if (facing === 'right') return { transform: [{ translateY: 37 * unit }, { scale: 1.1 }, { translateY: -40 * unit }] };
   return {};
 }
-const NONE: readonly RigShapeSpec[] = [];
-/** The vector body is not drawn any more; only the wardrobe still comes through the shape resolver. */
-const BARE = { head: NONE, earBack: NONE, earFront: NONE, tail: NONE, torsoBase: NONE, armBack: NONE, armFront: NONE, legBack: NONE, legFront: NONE };
 
 /* ------------------------------------ tiers ----------------------------------- */
 

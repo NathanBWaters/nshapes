@@ -1,0 +1,12 @@
+{
+  "propeller_beanie": {"spin": {"w": 34, "at": [0.2, -14.6]}},
+  "jet_pack": {"flame": {"w": 7, "at": [35.5, 32]}},
+  "lotus_thruster_pack": {"flame": {"w": 6, "at": [35, 34]}},
+  "holo_card_cape": {"cardL": {"w": 27, "at": [-32, 6]}, "cardR": {"w": 27, "at": [32, 6]}},
+  "orbiting_mind_cards": {"cardA": {"w": 19, "at": [-36, 0]}, "cardB": {"w": 16, "at": [-31, 19]}, "cardC": {"w": 19, "at": [36, 2]}},
+  "mirror_shard_monocle": {"main": {"w": 19, "at": [-12, 0.6]}},
+  "pond_frog_pack": {"back": {"size": 1.14, "by": [0, 3]}},
+  "toaster_chest_plate": {"main": {"by": [0, 2]}},
+  "party_cone": {"main": {"by": [0.5, 0]}},
+  "foam_finger": {"main": {"by": [7, 1]}}
+}

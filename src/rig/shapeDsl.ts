@@ -1,12 +1,6 @@
-import {
-  computeCapeFit, computeEyewearFit, computeHatFit, computeNeckFit, computeOutfitFit, computePropFit,
-  type EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE,
-} from './mannequin';
+import { computeEyewearFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from './mannequin';
 import { STORYBOOK_INK } from '@/theme/storybookArtTokens';
-import type {
-  CharacterSockets, CosmeticColorSet, CosmeticColorSwatch, CosmeticItemDef, CosmeticLayerFn,
-  PawGestureId, Point2D, RigFillRef, RigGradientStop, RigRadialGradient, RigShapeSpec, RigToneGradient,
-} from './types';
+import type { CosmeticColorSet, CosmeticColorSwatch, CosmeticItemDef, PawGestureId, RigFillRef, RigGradientStop, RigRadialGradient, RigShapeSpec, RigToneGradient } from './types';
 
 /* -------------------------------------------------------------------------- */
 /* Canonical Storybook Ink, Stroke Weights & TrioEvo Palette Constants        */
@@ -166,9 +160,6 @@ export function group(children: readonly RigShapeSpec[], transformOrOpts?: strin
 export const castShadow = (d: string, opacity = 0.2): RigShapeSpec => ({
   kind: 'path', d, fill: STORYBOOK_INK, opacity, skipInSilhouette: true,
 });
-export const lensShadow = (cx: number, cy: number, rx: number, ry = 1.15, opacity = 0.16): RigShapeSpec => ({
-  kind: 'ellipse', cx: r2(cx), cy: r2(cy), rx: r2(rx), ry: r2(ry), fill: STORYBOOK_INK, opacity, skipInSilhouette: true,
-});
 
 /* -------------------------------------------------------------------------- */
 /* Cosmetic Catalog, Swatches & Socket Wrappers                               */
@@ -193,119 +184,6 @@ export function indexById<T extends { id: string }>(items: readonly T[]): Readon
   const out: Record<string, T> = {};
   for (const item of items) out[item.id] = item;
   return out;
-}
-
-export function hatLocalToWorld(sockets: CharacterSockets, lx: number, ly: number): Point2D {
-  const fit = computeHatFit(sockets.hat);
-  const sx = lx * fit.scaleX, sy = ly * fit.scaleY, rad = (fit.angle * Math.PI) / 180;
-  const c = Math.cos(rad), s = Math.sin(rad);
-  return { x: r2(fit.x + sx * c - sy * s), y: r2(fit.y + sx * s + sy * c) };
-}
-
-export function hatGroup(sockets: CharacterSockets, children: readonly RigShapeSpec[], yOffset = 1.8): readonly RigShapeSpec[] {
-  const fit = computeHatFit(sockets.hat);
-  return Math.abs(yOffset) < 0.01
-    ? [group(children, fit.transform)]
-    : [group([group(children, `translate(0 ${yOffset})`)], fit.transform)];
-}
-
-export function eyewearGroup(fit: EyewearFitMetrics, children: readonly RigShapeSpec[], yOffset = 1.9): readonly RigShapeSpec[] {
-  const shift = Math.abs(yOffset) > 0.01 ? `translate(0 ${yOffset})` : '';
-  const transform = [shift, fit.rotateTransform].filter(Boolean).join(' ') || undefined;
-  return [{ kind: 'group', transform, children }];
-}
-export const eyeGroup = eyewearGroup;
-
-export function symmetricTempleArms(
-  fit: EyewearFitMetrics, strokeColor: string, width = 2.0, outlineInk?: string
-): readonly RigShapeSpec[] {
-  const y0 = fit.templeY;
-  const lx0 = fit.templeStartX, lx1 = r2(Math.max(fit.templeEndX + 5.2, lx0 - 2.4));
-  const dLeft = `M ${lx0} ${y0} L ${r2(Math.max(lx1, lx0 - 1.2))} ${r2(y0 - 0.2)} Q ${lx1} ${r2(y0 - 0.2)} ${lx1} ${r2(y0 + 1.6)}`;
-  const rx0 = fit.rightTempleStartX, rx1 = r2(Math.min(fit.rightTempleEndX - 5.2, rx0 + 2.4));
-  const dRight = `M ${rx0} ${y0} L ${r2(Math.min(rx1, rx0 + 1.2))} ${r2(y0 - 0.2)} Q ${rx1} ${r2(y0 - 0.2)} ${rx1} ${r2(y0 + 1.6)}`;
-  return outlineInk && outlineInk !== strokeColor
-    ? [strokePath(dLeft, outlineInk, r2(width + 1.4)), strokePath(dLeft, strokeColor, width), strokePath(dRight, outlineInk, r2(width + 1.4)), strokePath(dRight, strokeColor, width)]
-    : [strokePath(dLeft, strokeColor, width), strokePath(dRight, strokeColor, width)];
-}
-
-export function buildLensGlintLayer(fit: EyewearFitMetrics, glintColor: string, includeLeft = true, primaryWidth = 1.8): readonly RigShapeSpec[] {
-  const { leftCenter: lc, rightCenter: rc, lensWidth: lw, lensHeight: lh } = fit;
-  const hw = lw * 0.28, hh = lh * 0.34;
-  const pair = (cx: number, cy: number): readonly RigShapeSpec[] => [
-    line(r2(cx - hw * 0.65), r2(cy + hh * 0.72), r2(cx + hw * 0.25), r2(cy - hh * 0.72), glintColor, primaryWidth, { opacity: 0.76, skipInSilhouette: true }),
-    line(r2(cx - hw * 0.05), r2(cy + hh * 0.62), r2(cx + hw * 0.62), r2(cy - hh * 0.52), glintColor, 0.95, { opacity: 0.48, skipInSilhouette: true }),
-  ];
-  return eyewearGroup(fit, [...(includeLeft ? pair(lc.x, lc.y) : []), ...pair(rc.x, rc.y)]);
-}
-
-export const neckGroup = (sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] =>
-  [group(children, computeNeckFit(sockets.neck).transform)];
-export const neckClaspGroup = neckGroup;
-
-export const outfitGroup = (sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] =>
-  [group(children, computeOutfitFit(sockets.torso, sockets.neck).torsoTransform)];
-export const torsoGroup = outfitGroup;
-
-export const outfitNeckGroup = (sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] =>
-  [group(children, computeOutfitFit(sockets.torso, sockets.neck).neckTransform)];
-
-export const capeGroup = (sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] =>
-  [group(children, computeCapeFit(sockets.back, sockets.torso).transform)];
-
-export const propGroup = (sockets: CharacterSockets, children: readonly RigShapeSpec[]): readonly RigShapeSpec[] =>
-  [group(children, computePropFit(sockets.handR).transform)];
-
-export interface MochiSleeveOptions {
-  baseColor: string; cuffColor: string; accentColor?: string; stroke?: string;
-  pauldron?: boolean; stripe?: boolean; flared?: boolean;
-  baseLift?: number; cuffLift?: number; pauldronLift?: number;
-}
-
-export function makeMochiSleeve(sockets: CharacterSockets, side: -1 | 1, opts: MochiSleeveOptions): readonly RigShapeSpec[] {
-  const fit = computeOutfitFit(sockets.torso, sockets.neck);
-  const ink = opts.stroke ?? INK;
-  const sScale = Math.min(1.22, Math.max(0.92, fit.scaleX));
-  const sx = r2(side < 0 ? fit.leftX + 5.4 * sScale : fit.rightX - 5.4 * sScale);
-  const sy = r2(fit.topY + 5.8);
-  const flare = opts.flared ? 1.4 : 0;
-  const outX = r2(sx + side * (5.6 + flare) * sScale);
-  const inX = r2(sx - side * 3.7 * sScale);
-  const botOutX = r2(sx + side * (5.0 + flare) * sScale);
-  const botInX = r2(sx - side * (2.6 + flare * 0.4) * sScale);
-  const topY = r2(sy - 3.6), botY = r2(sy + 6.4);
-
-  const shapes: RigShapeSpec[] = [
-    castShadow(`M ${botInX} ${r2(botY + 0.6)} Q ${r2(sx + side * 1.2)} ${r2(botY + 3.4)} ${botOutX} ${r2(botY + 1.2)} Q ${r2(sx + side * 1.2)} ${r2(botY + 2.2)} ${botInX} ${r2(botY + 0.6)} Z`, 0.18),
-    path(`M ${inX} ${r2(topY + 1.0)} Q ${r2(sx + side * 1.4)} ${topY} ${outX} ${r2(sy + 0.4)} Q ${r2(outX + side * 0.6)} ${r2(sy + 3.8)} ${botOutX} ${botY} Q ${r2(sx + side * 1.2)} ${r2(botY + 1.4)} ${botInX} ${r2(botY - 0.6)} Z`, { gradient: makeTone(opts.baseColor, opts.baseLift ?? 0.16), stroke: ink, strokeWidth: 2.1 }),
-    path(`M ${botInX} ${r2(botY - 1.6)} Q ${r2(sx + side * 1.2)} ${r2(botY + 0.2)} ${botOutX} ${r2(botY - 1.0)} L ${botOutX} ${r2(botY + 1.2)} Q ${r2(sx + side * 1.2)} ${r2(botY + 2.4)} ${botInX} ${r2(botY + 0.6)} Z`, { gradient: makeTone(opts.cuffColor, opts.cuffLift ?? 0.16), stroke: ink, strokeWidth: SW_INNER }),
-  ];
-  if (opts.stripe && opts.accentColor) {
-    shapes.push(strokePath(`M ${r2(inX + side * 0.4)} ${r2(sy + 1.6)} Q ${r2(sx + side * 1.2)} ${r2(sy + 2.8)} ${r2(outX - side * 0.2)} ${r2(sy + 2.0)}`, opts.accentColor, 1.9, { skipInSilhouette: true }));
-  }
-  if (opts.pauldron) {
-    shapes.push(ellipse(r2(sx + side * 1.6), r2(sy - 1.4), r2(5.0 * sScale), 3.6, { gradient: makeTone(opts.cuffColor, opts.pauldronLift ?? 0.24, 0.24), stroke: ink, strokeWidth: 2.0 }));
-  }
-  return shapes;
-}
-
-export type ScopedLayerBuilder = (colors: CosmeticColorSet, ink: string, sockets: CharacterSockets) => readonly RigShapeSpec[];
-export const hatLayer = (fn: ScopedLayerBuilder, yOffset = 1.8): CosmeticLayerFn => (s, c) => hatGroup(s, fn(c, c.stroke ?? INK, s), yOffset);
-export const neckLayer = (fn: ScopedLayerBuilder): CosmeticLayerFn => (s, c) => neckGroup(s, fn(c, c.stroke ?? INK, s));
-export const capeLayer = (fn: ScopedLayerBuilder): CosmeticLayerFn => (s, c) => capeGroup(s, fn(c, c.stroke ?? INK, s));
-export const propLayer = (fn: ScopedLayerBuilder): CosmeticLayerFn => (s, c) => propGroup(s, fn(c, c.stroke ?? INK, s));
-export const outfitLayer = (fn: ScopedLayerBuilder): CosmeticLayerFn => (s, c) => outfitGroup(s, fn(c, c.stroke ?? INK, s));
-export const outfitNeckLayer = (fn: ScopedLayerBuilder): CosmeticLayerFn => (s, c) => outfitNeckGroup(s, fn(c, c.stroke ?? INK, s));
-
-export function triShapeTriangle(cx: number, cy: number, r: number, fill: string, ink = INK, strokeWidth = 1.1): RigShapeSpec {
-  return poly(`${r2(cx)},${r2(cy - r)} ${r2(cx + r * 0.92)},${r2(cy + r * 0.78)} ${r2(cx - r * 0.92)},${r2(cy + r * 0.78)}`, { fill, stroke: ink, strokeWidth });
-}
-
-export function triShapeBolt(cx: number, cy: number, r: number, fill: string, ink = INK, strokeWidth = 1.05): RigShapeSpec {
-  return path(
-    `M ${r2(cx + r * 0.15)} ${r2(cy - r)} L ${r2(cx - r * 0.65)} ${r2(cy + r * 0.08)} L ${r2(cx + r * 0.02)} ${r2(cy + r * 0.08)} L ${r2(cx - r * 0.25)} ${r2(cy + r)} L ${r2(cx + r * 0.68)} ${r2(cy - r * 0.12)} L ${r2(cx + r * 0.02)} ${r2(cy - r * 0.12)} Z`,
-    { fill, stroke: ink, strokeWidth }
-  );
 }
 
 /* -------------------------------------------------------------------------- */

@@ -19,7 +19,7 @@ export { NECKWEAR, NECKWEAR_BY_ID } from './neck';
 export { OUTFITS, OUTFITS_BY_ID } from './outfits';
 export { PROPS, PROPS_BY_ID } from './props';
 
-/** Full 100% free Style Store cosmetic catalog (149 hand-inked items and 24 painted living ones, across 6 slots). */
+/** Full 100% free Style Store cosmetic catalog (149 items in several colours and 24 living ones, across 6 slots, all painted). */
 export const COSMETICS: readonly CosmeticItemDef[] = [
   ...HATS,
   ...EYEWEAR,

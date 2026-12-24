@@ -23,7 +23,7 @@ const Souvenir: React.FC<{ item: CosmeticItemDef; index: number; worn: boolean; 
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: up.value }, { rotate: `${(1 - up.value) * -14}deg` }] }));
   return (
     <View style={s.card} testID={`lab-souvenir-${item.id}`}>
-      <Animated.View style={pop}><CosmeticThumb item={item} colors={item.defaultColors} size={84} paperCutout={false} /></Animated.View>
+      <Animated.View style={pop}><CosmeticThumb item={item} colors={item.defaultColors} size={84} /></Animated.View>
       <View style={s.words}>
         <Text style={[s.eyebrow, { fontSize: scaleText(12.5, textScale) }]}>Followed you home</Text>
         <Text style={[s.name, { fontSize: scaleText(19, textScale) }]} numberOfLines={2}>{item.name}</Text>

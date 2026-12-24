@@ -1063,7 +1063,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
                   accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${item.name}, locked, tap to try on, ${fullHint}`}
                   media={
                     <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
-                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={item.living ? Math.round(thumbSize * 0.84) : thumbSize} paperCutout={false} />
+                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} size={item.living ? Math.round(thumbSize * 0.84) : thumbSize} />
                     </View>
                   }
                 />

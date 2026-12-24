@@ -1,12 +1,17 @@
 /** Living items, coats, eye colours and Summit Peak souvenirs: everything named exists, is saved, and is given once. */
+import fs from 'fs';
+import path from 'path';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
+import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { WardrobeProvider } from '@/context/WardrobeContext';
 import { IRISES, coatOf, coatsFor } from '@/heroes/coats';
 import { HERO_KITS } from '@/heroes/heroKits.generated';
 import { ITEM_ART } from '@/heroes/itemArt.generated';
-import { LIVING, livingOf, type LivingItemId } from '@/heroes/living';
+import { LIVING, type LivingItemId } from '@/heroes/living';
+import { dyeOf, pieceOf, wornOf, type WornItemId } from '@/heroes/wardrobe';
+import { WARDROBE_ART } from '@/heroes/wardrobeArt.generated';
 import { LabSouvenirs } from '@/lab/LabSouvenirs';
 import { bringHomeSouvenirs, souvenirsDue } from '@/lab/souvenirs';
 import type { LabRunState } from '@/lab/types';
@@ -25,7 +30,7 @@ describe('living items', () => {
     expect(LIVING_ITEMS.map((i) => i.id).sort()).toEqual(Object.keys(LIVING).sort());
     for (const item of LIVING_ITEMS) {
       const def = LIVING[item.id as LivingItemId];
-      expect([item.id, def.slot, livingOf(item) !== null, COSMETICS.includes(item)]).toEqual([item.id, item.slot, true, true]);
+      expect([item.id, def.slot, wornOf(item) === def, COSMETICS.includes(item)]).toEqual([item.id, item.slot, true, true]);
       for (const l of def.layers) expect([item.id, l.art, l.art in ITEM_ART[item.id as LivingItemId]]).toEqual([item.id, l.art, true]);
     }
   });
@@ -36,6 +41,40 @@ describe('living items', () => {
       expect(JSON.stringify(v.toJSON())).not.toMatch(/NaN|Infinity/);
       v.unmount();
     }
+  });
+});
+
+describe('the painted wardrobe', () => {
+  const PAINTED = COSMETICS.filter((i) => !i.living), DIR = path.join(__dirname, '../assets/heroes/wardrobe');
+
+  it('every item is painted, every layer has a picture (and a paper edge unless it is tiny), and no painting is left over', () => {
+    expect(PAINTED.map((i) => i.id).sort()).toEqual(Object.keys(WARDROBE_ART).sort());
+    for (const item of PAINTED) {
+      const def = wornOf(item)!;
+      expect([item.id, def.slot, def.layers.length > 0]).toEqual([item.id, item.slot, true]);
+      for (const l of [...def.layers, ...(def.thumb ?? [])]) {
+        const { src, rim, w, h } = pieceOf(item.id as WornItemId, l.art);
+        expect([item.id, l.art, Boolean(src && (rim || w < 7)), [w, h, ...l.at].every(Number.isFinite)]).toEqual([item.id, l.art, true, true]);
+      }
+    }
+  });
+
+  it('every colour on the shelf has its own picture, and looks different from the first', () => {
+    for (const item of PAINTED) {
+      const pieces = Object.entries(WARDROBE_ART[item.id as keyof typeof WARDROBE_ART] as Record<string, { dyed: readonly unknown[] }>), swatches = item.swatches!;
+      expect([item.id, dyeOf(item), dyeOf(item, item.defaultColors), swatches.map((s) => dyeOf(item, s.colors))]).toEqual([item.id, 0, 0, swatches.map((_, i) => i)]);
+      for (const [p, { dyed }] of pieces) expect([item.id, p, dyed.length]).toEqual([item.id, p, swatches.length - 1]);
+      const file = (p: string, i: number) => fs.readFileSync(path.join(DIR, `${item.id}-${p}${i ? `-${i}` : ''}.webp`));
+      for (let i = 1; i < swatches.length; i++) expect([item.id, i, pieces.some(([p]) => !file(p, i).equals(file(p, 0)))]).toEqual([item.id, i, true]);
+    }
+  });
+
+  it('is worn and shown in every colour without a stray number', () => {
+    PAINTED.forEach((item, n) => item.swatches!.forEach(({ colors }, i) => {
+      const v = render(<><SkeletalRigRenderer character={CHARACTERS[(n + i) % CHARACTERS.length]} equipped={{ [item.slot]: item }} colorOverrides={{ [item.slot]: colors }} size={90} animate={false} /><CosmeticThumb item={item} colors={colors} /></>);
+      expect(JSON.stringify(v.toJSON())).not.toMatch(/NaN|Infinity/);
+      v.unmount();
+    }));
   });
 });
 

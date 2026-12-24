@@ -1,6 +1,6 @@
 import type { ImageSourcePropType, ViewStyle } from 'react-native';
 import type { CosmeticSlot, RigEmotionId } from '@/rig/types';
-import { ITEM_ART } from './itemArt.generated';
+import { type ITEM_ART } from './itemArt.generated';
 import { ITEM, FACE, BONE, clamp } from './pose';
 
 /**
@@ -12,9 +12,9 @@ export type ItemArtTable = Readonly<Record<string, Readonly<Record<string, ItemP
 export type LivingItemId = keyof typeof ITEM_ART;
 
 /** Every move is [size, times a second, head start 0..1]. Sizes are rig units, or degrees where it turns. */
-export type MoveKind = 'sway' | 'bob' | 'swim' | 'orbit' | 'rise' | 'fall' | 'flicker' | 'look' | 'blink' | 'jiggle';
+export type MoveKind = 'sway' | 'bob' | 'swim' | 'orbit' | 'rise' | 'fall' | 'flicker' | 'look' | 'blink' | 'jiggle' | 'spin';
 /** Every kick is a size; what it does with it is in `pieceStyle`. */
-export type KickKind = 'hop' | 'flip' | 'pop' | 'show' | 'grow' | 'shake' | 'out' | 'stretch';
+export type KickKind = 'hop' | 'flip' | 'pop' | 'show' | 'grow' | 'shake' | 'out' | 'stretch' | 'whirl';
 
 export interface LivingLayer {
   art: string;
@@ -22,6 +22,8 @@ export interface LivingLayer {
   at: readonly [number, number];
   /** Behind the head (hats) or the body (outfits). */
   behind?: boolean;
+  /** Rides on another part of the hero: a clasp under the chin, a sleeve on an arm. */
+  on?: 'collar' | 'sleeveL' | 'sleeveR';
   flip?: boolean;
   turn?: number;
   /** Point it turns and grows about, as shares of the piece: [0.5, 1] is the middle of its foot. */
@@ -154,9 +156,6 @@ export const LIVING: Readonly<Record<LivingItemId, { slot: CosmeticSlot; hidesEy
   ] },
 };
 
-export const livingOf = (item?: { id: string } | null) => (item && item.id in LIVING ? LIVING[item.id as LivingItemId] : null);
-export const artOf = (id: string, piece: string): ItemPiece => (ITEM_ART as ItemArtTable)[id][piece];
-
 const GLAD = new Set<RigEmotionId>(['fired_up', 'counter_parry', 'phew_relief', 'heal_bliss', 'powerup_hype', 'pet_blush', 'ecstatic_joy', 'victory_proud', 'aha_hint', 'silly_blep', 'cool_shades']);
 export const isGlad = (e: RigEmotionId): boolean => GLAD.has(e);
 
@@ -182,7 +181,11 @@ export function pieceStyle(p: readonly number[], l: LivingLayer, w: number, h: n
       const u = (((t * hz + start) % 1) + 1) % 1;
       y += (kind === 'rise' ? -u : u * u) * n; o = kind === 'rise' ? Math.sin(u * 3.1416) : Math.min(1, (1 - u) * 4); if (kind === 'rise') x += wave(u, 1.4, start) * 0.9;
     } else if (kind === 'flicker') { const f = a * 0.6 + wave(t, hz * 1.73, start + 0.2) * 0.4; sy *= 1 + f * n; sx *= 1 - f * n * 0.4; r += f * 5; }
-    else if (kind === 'blink') o = a > -0.2 ? 1 : 0.35;
+    else if (kind === 'spin') {
+      // Seen from the side, a turning blade gets shorter and longer. A kick adds whole turns, so it ends where it began.
+      const turns = l.kick && l.kick[0] === 'whirl' && k >= 0 && k < 4 ? l.kick[1] * (1 - Math.pow(1 - k / 4, 3)) : 0, c = Math.cos((t * hz + turns) * 6.2832);
+      sx *= c < 0 ? Math.min(-0.12, c) : Math.max(0.12, c);
+    } else if (kind === 'blink') o = a > -0.2 ? 1 : 0.35;
     else {
       const slide = clamp(p[BONE.hat + 2] * (0.13 + start * 0.05), -1, 1);
       if (kind === 'look') { x += clamp(p[FACE.gazeX] * 0.62 - slide, -1, 1) * n; y += clamp(0.5 + p[FACE.gazeY] * 0.5 + p[BONE.hat + 1] * 0.3, -1, 1) * n; }
@@ -208,7 +211,7 @@ export function pieceStyle(p: readonly number[], l: LivingLayer, w: number, h: n
         sy *= 1 - land * 0.16; sx *= 1 + land * 0.12;
       } else if (kind === 'shake') r += Math.sin(k * 34) * n * Math.exp(-k * 3.4);
       else if (kind === 'out') o *= k < 0.12 || k > 1.5 ? 1 : k > 1.3 ? (k - 1.3) / 0.2 : 0;
-      else { const s = Math.sin(k * 17) * Math.exp(-k * 3.2) * n; sy *= 1 + s; sx *= 1 - s * 0.6; }
+      else if (kind === 'stretch') { const s = Math.sin(k * 17) * Math.exp(-k * 3.2) * n; sy *= 1 + s; sx *= 1 - s * 0.6; }
     }
   }
   if (l.when === 'glad') { o *= glad; sx *= 0.6 + 0.4 * glad; sy *= 0.6 + 0.4 * glad; } else if (l.when === 'glum') o *= 1 - glad;

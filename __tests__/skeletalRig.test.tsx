@@ -230,24 +230,6 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         .toEqual(['explorer_cap', EYEWEAR[0].id, 'explorer_neckerchief', 'explorer_vest', null, 'star_eyes', NECKWEAR_BY_ID.explorer_neckerchief.swatches?.[1]?.colors]);
     });
 
-    it('generates zero-NaN vector geometry for every cosmetic × every swatch × all 6 characters', () => {
-      let totalShapes = 0;
-      for (const item of COSMETICS.filter(c => !c.living)) {
-        const variants = [{ tag: 'default', colors: item.defaultColors }, ...(item.swatches ?? []).map(sw => ({ tag: sw.id, colors: resolveCosmeticColors(item, sw.id) }))];
-        for (const char of CHARACTERS) {
-          for (const v of variants) {
-            const ctx = `${item.slot}:${item.id}@${char.id}[${v.tag}]`;
-            const fns = [item.renderBack, item.renderFront, item.outfitLayers?.torso, item.outfitLayers?.neck, item.outfitLayers?.armBack, item.outfitLayers?.armFront];
-            let itemShapes = 0;
-            for (const fn of fns) if (fn) itemShapes += assertShapesValid(fn(char.sockets, v.colors, char.id), ctx);
-            expect(itemShapes).toBeGreaterThan(0);
-            totalShapes += itemShapes;
-          }
-        }
-      }
-      expect(totalShapes).toBeGreaterThan(4000);
-    });
-
     it('samples all 8 emotes cleanly across [0..1] with zero NaN and seamless loop endpoints', () => {
       for (const easing of ['linear', 'easeInOut', 'easeOut', 'easeIn', 'pop', 'anticipate', 'snapBack', 'snap', 'bounceOut', 'arcHold', 'gravityUp', 'gravityDown', 'snapOut', 'overshootPop', 'stepHold'] as const) {
         expect(evaluateEmoteEasing(0, easing)).toBeCloseTo(0, 5);
@@ -352,24 +334,23 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
       for (const char of CHARACTERS) {
         const silView = render(<SkeletalRigRenderer character={char} equipped={fullGear} size={80} animate={false} silhouette testID={`sil-${char.id}`} />);
         const badFills: string[] = [];
-        let solidInk = 0;
         walkJson(silView.toJSON() as JsonTreeNode, node => {
           for (const attr of ['fill', 'stroke'] as const) {
             const val = node.props?.[attr];
             if (typeof val === 'string' && val !== 'none' && val !== 'transparent' && val !== SILHOUETTE_INK) badFills.push(`${node.type}.${attr}=${val}`);
-            else if (attr === 'fill' && val === SILHOUETTE_INK) solidInk += 1;
           }
         });
         const painted = silView.UNSAFE_getAllByType(PaintedImage);
-        expect([painted.length >= 6, painted.every(n => n.props.silhouette === true)]).toEqual([true, true]);
-        expect({ char: char.id, badFills, ok: solidInk >= 5 }).toEqual({ char: char.id, badFills: [], ok: true });
+        const bare = render(<SkeletalRigRenderer character={char} size={80} animate={false} silhouette />);
+        const worn = painted.length - bare.UNSAFE_getAllByType(PaintedImage).length;
+        bare.unmount();
+        expect([painted.every(n => n.props.silhouette === true), worn >= 6]).toEqual([true, true]);
+        expect({ char: char.id, badFills }).toEqual({ char: char.id, badFills: [] });
         silView.unmount();
 
         if (char.id === 'sly_fox') {
           const foxSil = render(<SkeletalRigRenderer character={char} equipped={{ cape: CAPES.find(c => c.id === 'angel_wings') ?? CAPES[0] }} size={88} animate={false} silhouette />);
-          let foxSolid = 0;
-          walkJson(foxSil.toJSON() as JsonTreeNode, n => { if (n.props?.fill === SILHOUETTE_INK) foxSolid += 1; });
-          expect(foxSolid).toBeGreaterThanOrEqual(2);
+          expect(foxSil.UNSAFE_getAllByType(PaintedImage).every(n => n.props.silhouette === true)).toBe(true);
           foxSil.unmount();
         }
 
@@ -450,15 +431,6 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
   });
 
   describe('6. Phase 4 Articulated Rig, FaceRig, RigVfxLayer, 360° headBack, Beak, timeScale & Living Cosmetics', () => {
-    it('renders cosmetic renderAnimated layers (Propeller Beanie spin & Cool Shades glint) with zero NaN across all 6 species', () => {
-      const [propeller, shades] = [getCosmeticById('propeller_beanie'), getCosmeticById('cool_shades')];
-      expect([Boolean(propeller?.renderAnimated), propeller?.animatedMode, Boolean(shades?.renderAnimated), shades?.animatedMode]).toEqual([true, 'spin_propeller', true, 'lens_glint']);
-      for (const char of CHARACTERS) {
-        expect(assertShapesValid(propeller!.renderAnimated!(char.sockets, propeller!.defaultColors, char.id), `propeller@${char.id}`)).toBeGreaterThan(0);
-        expect(assertShapesValid(shades!.renderAnimated!(char.sockets, shades!.defaultColors, char.id), `shades@${char.id}`)).toBeGreaterThan(0);
-      }
-    });
-
     it('steps FaceRig, RigVfxLayer, headBack 360° spin, Penguin 2-part beak, gazeOffset & 0.25x timeScale without NaN', () => {
       const [zoomies, propeller, shades] = [getEmoteById('happy_zoomies_spin')!, getCosmeticById('propeller_beanie')!, getCosmeticById('cool_shades')!];
       checkRigRender({ character: CHARACTERS_BY_ID.emperor_penguin, equipped: { hat: propeller, eyewear: shades }, emote: zoomies, scrubEmoteProgress: 0.5, gazeOffset: { x: 0.6, y: -0.3 }, size: 120, animate: false, testID: 'p4-penguin-spin' }, 'p4-penguin-spin');

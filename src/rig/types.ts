@@ -293,30 +293,12 @@ export type CosmeticSlot = (typeof COSMETIC_SLOTS)[number];
 export interface CosmeticColorSet { primary: string; secondary: string; accent: string; stroke?: string; }
 export interface CosmeticColorSwatch { id: string; name: string; colors: CosmeticColorSet; }
 
-export interface CosmeticRenderContext {
-  sockets: CharacterSockets; colors: CosmeticColorSet; characterId: RigCharacterId;
-  silhouette?: boolean; emotion?: RigEmotionId;
-}
-
-export type CosmeticLayerFn = (
-  sockets: CharacterSockets, colors: CosmeticColorSet, characterId: RigCharacterId
-) => readonly RigShapeSpec[];
-
-export interface OutfitLayerRenderers {
-  torso?: CosmeticLayerFn; armBack?: CosmeticLayerFn; armFront?: CosmeticLayerFn; neck?: CosmeticLayerFn;
-}
-
-export type CosmeticAnimatedMode = 'spin_propeller' | 'lens_glint' | 'bob_float';
-
 export interface CosmeticItemDef {
   id: string; name: string; slot: CosmeticSlot; tagline: string; category: string;
   icon?: IconName; defaultColors: CosmeticColorSet; swatches?: readonly CosmeticColorSwatch[]; free: true;
-  renderBack?: CosmeticLayerFn; renderFront?: CosmeticLayerFn; renderAnimated?: CosmeticLayerFn;
-  animatedMode?: CosmeticAnimatedMode; animatedAnchor?: (sockets: CharacterSockets) => Point2D;
-  outfitLayers?: OutfitLayerRenderers;
   physics?: 'rigid' | 'bouncy' | 'flowing' | 'floating';
   previewEmotion?: RigEmotionId;
-  /** Painted in moving pieces by `src/heroes/living.ts`; it has no vector shapes and no colour choices. */
+  /** Has a life of its own (`src/heroes/living.ts`) and no colour choices. Every other item is painted too: `src/heroes/wardrobe.ts`. */
   living?: true;
 }
 

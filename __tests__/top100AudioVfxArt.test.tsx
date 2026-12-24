@@ -33,7 +33,7 @@ import { getLevel } from '@/adventure/data/levels';
 import { createRun } from '@/adventure/engine/run';
 import { createMaxedSave } from '@/adventure/progress';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
-import { resolveThumbColors } from '@/components/wardrobe/CosmeticThumb';
+import { dyeOf } from '@/heroes/wardrobe';
 import { COSMETICS } from '@/rig/cosmetics';
 import { formatWardrobeUnlockHint, getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
@@ -380,8 +380,7 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
   // ── #91: Wardrobe Unlock Hints, Live Try-On, Unrescued Lock, Cache & Colors ──
   it('[#91] shows real unlock hints with transient try-on, blocks unrescued fighters, caches reads, and preserves true thumb colors', () => {
     const item = COSMETICS[0];
-    const stageColors = { primary: '#5A3E2B', secondary: '#8C6239', accent: '#E07A5F', ink: '#1E1A18' };
-    expect(resolveThumbColors(item, stageColors)).toMatchObject(stageColors);
+    expect(item.swatches!.map((s) => dyeOf(item, s.colors))).toEqual(item.swatches!.map((_, i) => i));
 
     const view = render(
       wrap(

@@ -413,7 +413,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
 
                 <View style={[st.thumbWrap, compact && { minHeight: 50 }]}>
                   {item.cosmetic ? (
-                    <CosmeticThumb item={item.cosmetic} colors={thumbColors} characterId={rigId} size={cosmeticSize} />
+                    <CosmeticThumb item={item.cosmetic} colors={thumbColors} size={cosmeticSize} />
                   ) : item.eyeStyle ? (
                     <View style={[st.circleThumb, { backgroundColor: PAPER.cream, overflow: 'hidden' }]}>
                       <EyeFaceThumb character={charDef} eyeStyle={item.eyeStyle.id} size={compact ? 46 : 56} />

@@ -6,6 +6,7 @@ import { render } from '@testing-library/react-native';
 import { LEVELS, getLevel, isFinaleLevel } from '@/adventure/data/levels';
 import { starRewards } from '@/adventure/data/rewards';
 import { applyLevelResult, createNewSave } from '@/adventure/progress';
+import { wornOf } from '@/heroes/wardrobe';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import {
   ALL_WARDROBE_ASSET_KEYS, CHARACTERS, CHARACTERS_BY_ID, COSMETICS, COSMETICS_BY_ID, COSMETICS_BY_SLOT,
@@ -71,31 +72,9 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
     }
   });
 
-  it('produces valid zero-NaN Mashimaro vector geometry for every single one of the 91 new cosmetics across all 15 characters and valid sockets', () => {
+  it('has sound sockets on all 15 characters, and a painting for every one of the 91', () => {
     for (const char of CHARACTERS) expect(validateCharacterSockets(char)).toMatchObject({ valid: true, errors: [] });
-
-    for (const spec of MANIFEST.newCosmetics) {
-      const item: CosmeticItemDef = COSMETICS_BY_ID[spec.id];
-      const variants = [
-        { tag: 'default', colors: item.defaultColors },
-        ...(item.swatches ?? []).map(sw => ({ tag: sw.id, colors: resolveCosmeticColors(item, sw.id) })),
-      ];
-      const renderers = [
-        ['back', item.renderBack], ['front', item.renderFront], ['anim', item.renderAnimated],
-        ['torso', item.outfitLayers?.torso], ['neck', item.outfitLayers?.neck],
-        ['armBack', item.outfitLayers?.armBack], ['armFront', item.outfitLayers?.armFront],
-      ] as const;
-      for (const char of CHARACTERS) {
-        for (const v of variants) {
-          let shapeCount = 0;
-          const ctx = `${item.slot}:${item.id}@${char.id}[${v.tag}]`;
-          for (const [k, fn] of renderers) {
-            if (fn) shapeCount += assertValidShapes(fn(char.sockets, v.colors, char.id), `${ctx}.${k}`);
-          }
-          expect(shapeCount).toBeGreaterThan(0);
-        }
-      }
-    }
+    expect(MANIFEST.newCosmetics.filter(({ id }) => !wornOf(COSMETICS_BY_ID[id])?.layers.length)).toEqual([]);
   });
 
   it('renders every single one of the 91 new cosmetics cleanly in SkeletalRigRenderer and CosmeticThumb', () => {
