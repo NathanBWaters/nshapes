@@ -96,27 +96,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect([view.getAllByTestId('card-colorblind-badge').length, view.getAllByTestId('card-bg-code-badge').length]).toEqual([3, 3]);
     });
 
-    it('exports and restores checksummed Save Backup Codes ([TP-18]) and rejects tampered codes', () => {
-      const richSave = { ...createNewSave(), coins: 321, stars: { '1-1': 3, '1-2': 2 }, plays: { '1-1': 1, '1-2': 1 } };
-      writeAdventureSave(richSave);
-      const onSaveRestored = jest.fn();
-      const view = render(wrap(<SettingsSheet visible onClose={noop} onSaveRestored={onSaveRestored} />));
-
-      fireEvent.press(view.getByTestId('options-backup-export'));
-      expect(String(view.getByTestId('options-backup-code').props.children).startsWith('TRIOEVO1:')).toBe(true);
-      writeAdventureSave(createNewSave());
-      expect(loadAdventureSave().coins).toBe(0);
-
-      fireEvent.press(view.getByTestId('options-backup-restore-toggle'));
-      fireEvent.changeText(view.getByTestId('options-backup-input'), 'TRIOEVO1:BADCHK:abc');
-      fireEvent.press(view.getByTestId('options-backup-import'));
-      expect([Boolean(view.getByTestId('options-backup-error')), loadAdventureSave().coins]).toEqual([true, 0]);
-
-      fireEvent.changeText(view.getByTestId('options-backup-input'), encodeFullSaveBackup(richSave, createInitialSpireMeta(), null));
-      fireEvent.press(view.getByTestId('options-backup-import'));
-      expect([Boolean(view.getByTestId('options-backup-success')), onSaveRestored.mock.calls.length, loadAdventureSave().coins, loadAdventureSave().stars['1-1']]).toEqual([true, 1, 321, 1]);
-    });
-
     it('renders <PauseAudioPills> with 1-tap Music, SFX, Haptics toggles and All Settings launcher', () => {
       const [onOpenAllSettings, onMusicChange] = [jest.fn(), jest.fn()];
       const view = render(wrap(<PauseAudioPills onOpenAllSettings={onOpenAllSettings} onMusicChange={onMusicChange} />));
@@ -228,39 +207,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
         expect(onCloseSettings).not.toHaveBeenCalled();
         sendKey(win, 'Escape');
         expect(onCloseSettings).toHaveBeenCalledTimes(1);
-      });
-    });
-  });
-
-  describe('[UI-18] MainMenu 2x Hero card, compact 0-star shelf, DOJO link & mash-to-play', () => {
-    it('renders dominant Hero Play card with Fighter + Frontier Foe, unified pitch, compact Other Modes & DOJO link', () => {
-      const openUrlSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      const view = render(wrap(<MainMenu onSelectAdventure={jest.fn()} onSelectSpire={jest.fn()} onSelectOptions={jest.fn()} />));
-      expect(view.getByLabelText('TrioEvo')).toBeTruthy();
-      expect(view.getByTestId('menu-pitch')).toHaveTextContent(UNIFIED_ELEVATOR_PITCH);
-      expect([
-        Boolean(view.getByTestId('main-menu-mascot')), Boolean(view.getByTestId('menu-frontier-foe')),
-        Boolean(view.getByTestId('menu-start-here')), view.getByTestId('menu-spire').props.accessibilityState?.disabled,
-        view.queryByTestId('menu-freeplay'), /[\u{1F300}-\u{1FAFF}]/u.test(JSON.stringify(view.toJSON())),
-      ]).toEqual([true, true, true, false, null, false]);
-      expect(mockBandPlayScreenMusic).toHaveBeenCalledWith('title');
-      fireEvent.press(view.getByTestId('menu-dojo-link'));
-      expect(openUrlSpy).toHaveBeenCalledWith(expect.stringContaining('/guide'));
-      openUrlSpy.mockRestore();
-    });
-
-    it('supports Web Enter/Space mash-to-play on MainMenu and respects SettingsSheet modal preemption', () => {
-      withWebKeyEnv(win => {
-        const onSelectAdventure = jest.fn();
-        const Harness = ({ optionsOpen }: { optionsOpen: boolean }) => (
-          <><MainMenu onSelectAdventure={onSelectAdventure} onSelectSpire={noop} onSelectOptions={noop} /><SettingsSheet visible={optionsOpen} onClose={noop} /></>
-        );
-        const view = render(wrap(<Harness optionsOpen={false} />));
-        sendKey(win, 'Enter');
-        expect(onSelectAdventure).toHaveBeenCalledTimes(1);
-        view.rerender(wrap(<Harness optionsOpen />));
-        sendKey(win, ' ');
-        expect(onSelectAdventure).toHaveBeenCalledTimes(1);
       });
     });
   });

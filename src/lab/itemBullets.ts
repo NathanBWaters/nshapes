@@ -287,6 +287,22 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = {
   'chain-reaction': does([['echo', 'Echoes can chain 1 step longer'], ['echo', 'Every Echo adds +4% Echo all climb']], { bad: ['hit', '−15% Set damage'] }),
   'master-anvil': does([['evolve', 'Evolves 1 weapon for free'], ['slot_power', '+4 damage on 3 spots if none left']], { when: 'Every Shop' }),
   'singularity-crown': does([['blast', 'A free Blast and Laser'], ['luck', '+10 coins and +10% to all chances']], { set: 'identical' }),
+
+  'nine-lives': does([['vitality', 'A knockout leaves you with 1 heart'], ['hit', '+12 damage for every heart you lose']], { trimmed: true }),
+  'lightning-tail': does([['hourglass', '2 seconds back on the clock'], ['echo', 'Every 2nd in a row is a sure Echo']], { when: 'Match within 5.5 seconds' }),
+  'golden-bone': does([['holo', 'All 3 new cards arrive Holo'], ['hit', '+8 damage on each']], { when: 'Every 2nd Set' }),
+  'northern-lights': does([['rainbow', 'Rainbow Sets fire 3 free Lasers'], ['laser', 'Lasers deal +10 damage per card']]),
+  'high-tide': does([['echo', 'Echoes deal ×3 damage'], ['vitality', '+1 max heart if your hearts are full']], { when: 'Every Echo', trimmed: true }),
+  'iron-bamboo': does([['blast', '3 free Blasts every Set'], ['vitality', '×2 damage with 4 hearts or less']]),
+  'living-mountain': does([['slot_power', 'Adds its damage to every Set'], ['hit', 'Grows +8 damage every Set']], { when: 'The middle spot' }),
+  'eternal-flame': does([['fire', 'The whole board catches Fire']], { when: 'Every 3rd Set' }),
+  'money-cannon': does([['hit', 'Hits the foe for 9 damage']], { when: 'Every coin you earn in a fight' }),
+  'black-market': does([['coins', 'The 2 most expensive items are free']], { when: 'Every new Shop' }),
+  'super-ball': does([['ricochet', '+20% Bounce chance'], ['marks', 'Marked cards add 2 more hits']], { trimmed: true }),
+  thunderhead: does([['bolts', 'Counts as an all-bolt Set']], { when: 'Any Set with a bolt in it' }),
+  'power-nap': does([['hit', '+60% damage'], ['hourglass', '2 seconds back on the clock']], { when: 'Wait 4 seconds then match' }),
+  'fourth-beat': does([['crit', 'A sure Crit'], ['blast', '2 free Blasts Lasers and Bounces']], { when: 'Every 4th Set' }),
+  'top-banana': does([['board', 'Stays on the board'], ['hit', 'Gains +8 damage every time']], { when: 'The 3rd card you tap' }),
 };
 
 /** What a word on a card means, in one line. Shown wherever a player taps the word's number, and in the Shop. */

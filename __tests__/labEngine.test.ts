@@ -119,7 +119,7 @@ describe('Summit Peak Engine', () => {
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
     expect(LAB_WEAPONS.length).toBe(38);
-    expect(LAB_RELICS.length).toBe(138);
+    expect(LAB_RELICS.length).toBe(153);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);

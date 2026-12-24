@@ -4,30 +4,18 @@ import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
 import { useWardrobe } from "@/context/WardrobeContext";
 import { COLORS } from "@/utils/colors";
-import { LEVELS } from "@/adventure/data/levels";
 import { parseShareUrlParams } from "@/adventure/dailySeed";
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
 
-const VALID_LEVEL_IDS = new Set(LEVELS.map(l => l.id));
-
 export default function Home() {
   const params = useLocalSearchParams<{
-    autoplayer?: string;
-    mode?: string;
-    seed?: string;
-    daily?: string;
-    level?: string;
     fighter?: string;
-    asc?: string;
     coop?: string;
     coopServer?: string;
     coopserver?: string;
     style?: string;
-    friend?: string;
-    replay?: string;
-    r?: string;
   }>();
   const { openStyleStore } = useWardrobe();
   const openedStyleFromUrlRef = useRef(false);
@@ -41,39 +29,17 @@ export default function Home() {
   }, [rawStyle, openStyleStore]);
 
   const queryParts: string[] = [];
-  for (const key of ['mode', 'seed', 'daily', 'level', 'fighter', 'asc', 'coop', 'coopServer', 'coopserver', 'friend', 'replay', 'r'] as const) {
+  for (const key of ['fighter', 'coop', 'coopServer', 'coopserver'] as const) {
     const val = firstParam(params[key]);
     if (val !== undefined) queryParts.push(`${encodeURIComponent(key)}=${encodeURIComponent(val)}`);
   }
   const parsed = parseShareUrlParams(queryParts.join('&'));
 
-  const isAutoPlayer =
-    typeof __DEV__ !== "undefined" && __DEV__ && firstParam(params.autoplayer) === "true";
-
-  const initialLevelId =
-    parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
-  const initialMode =
-    parsed.mode ?? (parsed.coop ? (initialLevelId ? 'adventure' : 'summit') : undefined);
-
   // Each full-screen mode & modal manages its own safe-area insets directly so
-  // biome/battle backdrops run edge-to-edge without double notch/home-bar padding.
+  // backdrops run edge-to-edge without double notch/home-bar padding.
   return (
     <View className="flex-1" style={{ backgroundColor: COLORS.paperBeige }}>
-      <Game
-        autoPlayer={isAutoPlayer}
-        initialMode={initialMode}
-        initialSeed={parsed.seedRaw}
-        initialNumericSeed={parsed.seedNumeric}
-        initialDaily={Boolean(parsed.daily)}
-        initialDailyDate={parsed.dailyDate}
-        initialLevelId={initialLevelId}
-        initialFighter={parsed.fighter}
-        initialAscension={parsed.ascension}
-        initialCoopCode={parsed.coop}
-        initialCoopServer={parsed.coopServer}
-        initialFriendCode={parsed.friend}
-        initialReplayId={parsed.replay}
-      />
+      <Game initialFighter={parsed.fighter} initialCoopCode={parsed.coop} initialCoopServer={parsed.coopServer} />
     </View>
   );
 }

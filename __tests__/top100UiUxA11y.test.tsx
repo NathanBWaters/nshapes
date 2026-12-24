@@ -201,7 +201,7 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     expect(StyleSheet.flatten(firstTag.props.style).minHeight).toBeGreaterThanOrEqual(44);
     funView.unmount();
 
-    const menuView = render(wrap(<MainMenu onSelectAdventure={() => {}} onSelectSpire={() => {}} onSelectOptions={() => {}} />));
+    const menuView = render(wrap(<MainMenu onDemo={() => {}} onStart={() => {}} onResume={() => {}} onParty={() => {}} onSelectOptions={() => {}} />));
     const pitchSize = StyleSheet.flatten(menuView.getByTestId('menu-pitch').props.style).fontSize;
     expect(pitchSize).toBeGreaterThanOrEqual(11);
     menuView.unmount();
@@ -218,44 +218,6 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     fireEvent.press(view.getByTestId('keybinding-unbind-hint'));
     expect(KeybindingsStorage.get().hint).toEqual([]);
     expect(view.getByTestId('keybinding-action-hint')).toHaveTextContent('UNBOUND');
-    view.unmount();
-  });
-
-  it('#73 & #84: SettingsSheet Reset clears Wardrobe & Loadout Presets, re-enabling Analytics calls startAnalytics, and pre-import backup can be restored', () => {
-    const startSpy = jest.spyOn(posthog, 'startAnalytics');
-    posthog.setAnalyticsEnabled(false);
-
-    // Seed Wardrobe, Loadout Preset, and Adventure progress
-    WardrobeStorage.equip('Orange Tabby', 'hat', 'straw_hat');
-    const richSave = { ...createNewSave(), coins: 777, armory: ['blast-powder'], charms: ['blast-powder'] };
-    writeAdventureSave(richSave);
-    saveLoadoutPreset(0, richSave, 'Burst');
-    expect(loadLoadoutPresets()[0]).not.toBeNull();
-
-    // Import another save to create a pre-import backup
-    const otherSave = { ...createNewSave(), coins: 111 };
-    const view = render(wrap(<SettingsSheet visible onClose={() => {}} onResetGame={jest.fn()} onSaveRestored={jest.fn()} />));
-    fireEvent.press(view.getByTestId('options-backup-restore-toggle'));
-    fireEvent.changeText(view.getByTestId('options-backup-input'), encodeFullSaveBackup(otherSave, createInitialSpireMeta(), null));
-    fireEvent.press(view.getByTestId('options-backup-import'));
-    expect(loadAdventureSave().coins).toBe(111);
-    expect(storage.getString(ADVENTURE_IMPORT_BACKUP_KEY)).toBeTruthy();
-
-    // Restore pre-import backup cleanly from UI
-    fireEvent.press(view.getByTestId('options-backup-restore-previous'));
-    expect(loadAdventureSave().coins).toBe(777);
-    expect(view.getByTestId('options-backup-restored-previous')).toBeTruthy();
-
-    // Toggle analytics back ON -> calls startAnalytics()
-    fireEvent.press(view.getByTestId('options-analytics-toggle'));
-    expect(startSpy).toHaveBeenCalledTimes(1);
-
-    // Reset Game clears Wardrobe & Loadout Presets too
-    fireEvent.press(view.getByTestId('options-reset-game'));
-    fireEvent.press(view.getByTestId('options-reset-confirm'));
-    expect(WardrobeStorage.get('Orange Tabby').hat).toBeNull();
-    expect(loadLoadoutPresets().every(p => p === null)).toBe(true);
-    startSpy.mockRestore();
     view.unmount();
   });
 
@@ -311,15 +273,13 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     expect(src).toContain("addEventListener('focusin'");
   });
 
-  it('#27: app entry routes gate dev studios and ?autoplayer=true behind __DEV__', () => {
+  it('#27: dev studios stay behind __DEV__', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'app/_layout.tsx'), 'utf8');
-    const indexSrc = fs.readFileSync(path.join(process.cwd(), 'app/index.tsx'), 'utf8');
     const fxSrc = fs.readFileSync(path.join(process.cwd(), 'app/fx-feedback.tsx'), 'utf8');
     expect(layoutSrc).toContain('const IS_DEV = typeof __DEV__');
     expect(layoutSrc).not.toMatch(/^import\s+\{\s*RewardsStudioHost\s*\}/m);
-    expect(indexSrc).toMatch(/__DEV__[\s\S]*params\.autoplayer/);
     expect(fxSrc).toContain('isDevBuild()');
   });
 });

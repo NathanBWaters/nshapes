@@ -6,19 +6,24 @@
  *   - `?view=chest-reveal&seed=4242`   -> auto-start Floor 1 with the Hidden Treasure Chest Modal bursting open on frame 0
  *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
  *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
+ *   - `?view=demo` -> the demo a new player starts in
+ *   - `?view=victory&crew=4` -> the end of a climb with a team
+ *   - `&difficulty=standard|challenging|big_brain`, `&unlock=all|none` -> what the climb is played on and with.
+ *     `view=victory` pays its prizes for real, into this browser's own progress
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  */
 import React, { useCallback, useMemo } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { bootLabState, type LabBootView } from '@/dev/labBoot';
+import { bootLabCrew, bootLabState, type LabBootView } from '@/dev/labBoot';
 import { LabMode } from '@/lab/LabMode';
+import { LAB_DIFFICULTIES } from '@/lab/difficulty';
 import type { CharacterName } from '@/types';
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
 
-const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'shop', 'evo', 'victory', 'defeat'];
+const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'shop', 'evo', 'victory', 'defeat', 'demo'];
 
 export default function DevLabStudio() {
   const params = useLocalSearchParams<{
@@ -31,6 +36,9 @@ export default function DevLabStudio() {
     crowd?: string;
     counts?: string;
     hp?: string;
+    difficulty?: string;
+    unlock?: string;
+    crew?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -61,11 +69,16 @@ export default function DevLabStudio() {
   const crowd = Number(firstParam(params.crowd)) || undefined;
   const crowdCounts = firstParam(params.counts) !== 'false';
   const foeHp = Number(firstParam(params.hp)) || undefined;
+  const difficulty = LAB_DIFFICULTIES.find(d => d.id === firstParam(params.difficulty))?.id;
+  const unlockRaw = firstParam(params.unlock);
+  const unlock = unlockRaw === 'all' || unlockRaw === 'none' ? unlockRaw : undefined;
+  const crew = Math.min(8, Number(firstParam(params.crew)) || 0);
   const devBoot = useMemo(() => {
     if (!bootView) return undefined;
-    const boot = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts });
+    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, difficulty, unlock });
+    const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
     return foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot;
-  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, foeHp]);
+  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, foeHp, difficulty, unlock, crew]);
 
   return (
     <LabMode

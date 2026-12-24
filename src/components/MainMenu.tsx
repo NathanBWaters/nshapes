@@ -22,27 +22,23 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, SPRITE_TX, STAYS, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
-import { useEvoCounterExplainer } from '@/adventure/components/EvoCounterExplainer';
 import { TactilePressable } from '@/adventure/components/ui';
 import { CraftIcon, NB3_ASSETS, NB3_METRICS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
-import Icon, { type IconName } from './Icon';
+import Icon from './Icon';
+import type { BiomeId } from '@/adventure/types';
 import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
 import { EnemyAvatar } from './enemies';
 import { prefetchBiomeBackdrop } from '@/adventure/components/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import { CHARACTERS } from '@/utils/gameDefinitions';
-import { loadAdventureSave } from '@/adventure/save';
-import { MAIN_LEVELS } from '@/adventure/data/levels';
-import { getFrontierLevel, totalStars } from '@/adventure/progress';
-import { levelFoe } from '@/adventure/data/foes';
-import { formatBattleShort, formatVsFoe } from '@/adventure/battleLabels';
-import { STORY_TAGLINE } from '@/adventure/data/story';
+import { labEnemyFor } from '@/lab/difficulty';
+import { isNewPlayer, loadSummitProgress } from '@/lab/progress';
+import { loadLabRun } from '@/lab/runSave';
 import { useSpotlightOptional } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
-import { loadSpireMeta, loadSpireRun } from '@/spire/save';
 import { version } from '../../package.json';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -50,10 +46,10 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export const UNIFIED_ELEVATOR_PITCH = 'A card-matching game of shapes and colors!';
 
 const START_HERE_QUIPS: readonly string[] = [
-  'Psst—new here? My friends are literally in cages!',
-  'Warm up here first—the scary mountain can wait!',
-  'Zero homework, 100% shiny combos. Trust tiny paws!',
-  'First time? Learn the ropes before the big climb!',
+  'New here? Your first match is one tap away!',
+  'No reading needed. Just match 3 cards!',
+  'Match cards, make things go BOOM!',
+  'First time? I’ll show you how!',
 ];
 
 const HOME_CANVAS_CREAM = '#F7EFD8';
@@ -83,11 +79,14 @@ const tapFeedback = (fn?: () => void) => {
 const openUrlSafe = (url: string) => { void Linking.openURL(url).catch(() => {}); };
 
 interface MainMenuProps {
-  onSelectAdventure: () => void;
-  onSelectSpire?: () => void;
-  onSelectLab?: () => void;
+  /** A new player's Start: straight into the demo. */
+  onDemo: () => void;
+  /** Pick a hero and climb. */
+  onStart: () => void;
+  /** Go on with the climb saved on this device. */
+  onResume: () => void;
+  onParty: () => void;
   onSelectOptions: () => void;
-  onSelectLeaderboard?: () => void;
   paused?: boolean;
 }
 
@@ -151,20 +150,18 @@ const UtilityTile: React.FC<{
 );
 
 function ModeCard({
-  onPress, variant, title, subtitle, badge, disabled = false, accessibilityLabel, textScale = 1,
+  onPress, testID, title, subtitle, textScale = 1,
 }: {
-  onPress?: () => void; variant: 'spire' | 'lab'; icon?: IconName; title: string; subtitle: string;
-  badge?: string; disabled?: boolean; accessibilityLabel?: string; textScale?: number;
+  onPress: () => void; testID: string; title: string; subtitle: string; textScale?: number;
 }) {
   const reducedMotion = useReducedMotion();
   const pressedSV = useSharedValue(0);
-  const pointerTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2, disabled });
+  const pointerTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
   useEffect(() => () => cancelAnimation(pressedSV), [pressedSV]);
 
   const handlePressIn = useCallback(() => {
-    if (disabled) return;
     pressedSV.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) });
-  }, [disabled, pressedSV, reducedMotion]);
+  }, [pressedSV, reducedMotion]);
 
   const handlePressOut = useCallback(() => {
     pressedSV.value = reducedMotion
@@ -180,11 +177,11 @@ function ModeCard({
   const plateSlice = NB3_SLICES.homeCardSummit;
   return (
     <Animated.View {...(pointerTilt.pointerHandlers as Record<string, unknown>)} style={pointerTilt.enabled ? pointerTilt.tiltStyle : undefined}>
-      <AnimatedPressable onPress={() => { if (!disabled && onPress) tapFeedback(onPress); }}
-        onPressIn={handlePressIn} onPressOut={handlePressOut} disabled={disabled}
-        accessibilityRole="button" accessibilityState={{ disabled }} accessibilityLabel={accessibilityLabel ?? title}
-        testID={`menu-${variant}`} style={[styles.modeCardOuter, !disabled && WEB_POINTER, pressStyle]}>
-        <View pointerEvents="none" testID={`menu-${variant}-rim`} style={[styles.modeCardTopRim, { backgroundColor: PAPER_RIM.light }]} />
+      <AnimatedPressable onPress={() => tapFeedback(onPress)}
+        onPressIn={handlePressIn} onPressOut={handlePressOut}
+        accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`}
+        testID={testID} style={[styles.modeCardOuter, WEB_POINTER, pressStyle]}>
+        <View pointerEvents="none" style={[styles.modeCardTopRim, { backgroundColor: PAPER_RIM.light }]} />
         <NineSlicePlate source={NB3_ASSETS.homeCardSummit} slice={plateSlice.slice} edgeWidth={plateSlice.edgeWidth} style={styles.modeCardPlateFill} />
         <View style={[styles.modeCardInner, styles.spireInnerPad]}>
           <View style={styles.modeMedallionSlot}>
@@ -193,12 +190,6 @@ function ModeCard({
           <View style={styles.buttonTextContainer}>
             <View style={styles.buttonTitleRow}>
               <Text style={[styles.menuButtonText, styles.menuButtonTextLight, { fontSize: scaleText(15.5, textScale) }]}>{title}</Text>
-              {badge && (
-                <View style={[styles.menuBadge, styles.spireBadgeWrap]}>
-                  <NineSlicePlate source={NB3_ASSETS.homePillRoguelike} slice={NB3_SLICES.homePillRoguelike.slice} edgeWidth={NB3_SLICES.homePillRoguelike.edgeWidth} />
-                  <Text style={[styles.menuBadgeText, styles.spireBadgeText, { fontSize: scaleText(11, textScale) }]}>{badge}</Text>
-                </View>
-              )}
             </View>
             <Text style={[styles.menuButtonSubtext, WEB_TEXT_PRETTY, styles.menuButtonSubtextLight, { fontSize: scaleText(12.2, textScale) }]}>{subtitle}</Text>
           </View>
@@ -209,7 +200,7 @@ function ModeCard({
 }
 
 const MainMenu: React.FC<MainMenuProps> = ({
-  onSelectAdventure, onSelectSpire, onSelectLab, onSelectOptions, onSelectLeaderboard, paused = false,
+  onDemo, onStart, onResume, onParty, onSelectOptions, paused = false,
 }) => {
   const { width: winW, height: winH } = useWindowDimensions();
   const isNarrow = winW < 365;
@@ -221,11 +212,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const isMenuPaused = paused || isStoreOpen || isFeedbackOpen;
   const heroTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
 
-  const adventureSave = useMemo(() => { try { return loadAdventureSave(); } catch { return null; } }, []);
-  const initialMascotIdx = useMemo(() => {
-    const idx = adventureSave ? CHARACTERS.findIndex(c => c.name === adventureSave.selectedFighter) : -1;
-    return idx >= 0 ? idx : 0;
-  }, [adventureSave]);
+  /** What the one big button does, read once as the menu opens. */
+  const home = useMemo(() => {
+    const saved = loadLabRun(), progress = loadSummitProgress();
+    if (saved) {
+      const { run } = saved, foe = labEnemyFor(run.floor, run.difficulty);
+      return { kind: 'resume' as const, title: 'Resume', line: `Floor ${run.floor} · ${run.fighter}`, hero: run.fighter, foe };
+    }
+    const foe = labEnemyFor(1);
+    if (isNewPlayer()) return { kind: 'new' as const, title: 'Start', line: 'Learn it in 2 minutes', hero: 'Orange Tabby', foe };
+    return { kind: 'start' as const, title: 'Start', line: 'Pick a hero and climb Summit Peak', hero: progress.lastHero ?? 'Orange Tabby', foe };
+  }, []);
+  const initialMascotIdx = Math.max(0, CHARACTERS.findIndex(c => c.name === home.hero));
 
   const [mascotIndex, setMascotIndex] = useState(initialMascotIdx);
   const [outgoingMascotIndex, setOutgoingMascotIndex] = useState<number | null>(null);
@@ -291,7 +289,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const dismissSpotlight = useSpotlightOptional()?.dismissTransient;
   useEffect(() => { dismissSpotlight?.(); }, [dismissSpotlight]);
 
-  const handleAdventurePress = useCallback(() => tapFeedback(onSelectAdventure), [onSelectAdventure]);
+  const go = home.kind === 'new' ? onDemo : home.kind === 'resume' ? onResume : onStart;
+  const handleStartPress = useCallback(() => tapFeedback(go), [go]);
 
   const handleHeroPressIn = useCallback(() => {
     setHeroPressed(true);
@@ -346,59 +345,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, [mascotIndex, mascotSwapProgress, mascotRingS, mascotRingO, quipO, reducedMotion, clearOutgoingMascot]);
 
-  useKeyboardNav({ enabled: !isMenuPaused, priority: KEY_PRIORITY.SCREEN, onConfirm: handleAdventurePress });
+  useKeyboardNav({ enabled: !isMenuPaused, priority: KEY_PRIORITY.SCREEN, onConfirm: handleStartPress });
 
-  const adventure = useMemo(() => {
-    const fallbackLevel = MAIN_LEVELS[0];
-    const fallback = { title: 'Adventure', subtitle: 'Free your caged friends · Map, foes & stars', isFresh: false, stars: 0, frontierLevel: fallbackLevel, frontierFoe: levelFoe(fallbackLevel) };
-    if (!adventureSave) return fallback;
-    try {
-      const stars = totalStars(adventureSave);
-      const next = getFrontierLevel(adventureSave);
-      const foe = levelFoe(next);
-      if (stars === 0 && Object.keys(adventureSave.plays).length === 0) {
-        return { title: 'Play', subtitle: STORY_TAGLINE, isFresh: true, stars: 0, frontierLevel: next, frontierFoe: foe };
-      }
-      const prefix = `${formatBattleShort(next.id)} · ${formatVsFoe(foe.name, Boolean(next.rules.sandbox))}`;
-      return { title: 'Continue', subtitle: `${prefix}   ★ ${stars}`, subtitlePrefix: prefix, isFresh: false, stars, frontierLevel: next, frontierFoe: foe };
-    } catch { return fallback; }
-  }, [adventureSave]);
-
-  const frontierBiome = adventure.frontierLevel.biome;
+  const foeBiome = home.foe.biome;
   useEffect(() => {
+    if (foeBiome === 'camp' || foeBiome === 'title') return;
     let cancelled = false;
     let cancelIdle: (() => void) | null = null;
     const timerId = setTimeout(() => {
-      if (!cancelled) cancelIdle = scheduleIdlePrefetch(() => { void prefetchBiomeBackdrop(frontierBiome); }, 600);
+      if (!cancelled) cancelIdle = scheduleIdlePrefetch(() => { void prefetchBiomeBackdrop(foeBiome as BiomeId); }, 600);
     }, 2200);
     return () => { cancelled = true; clearTimeout(timerId); cancelIdle?.(); };
-  }, [frontierBiome]);
-
-  const spire = useMemo(() => {
-    const def = { hasPlayed: false, title: 'Starfall Summit', subtitle: 'Climb where the star fell · Summit Roguelike & Endless', badge: 'ROGUELIKE' };
-    try {
-      const active = loadSpireRun();
-      const meta = loadSpireMeta();
-      if (active && active.phase !== 'defeat' && active.phase !== 'victory') {
-        const actLabel = active.endless ? `Endless A${active.act}` : `Act ${active.act}`;
-        return { hasPlayed: true, title: 'Starfall Summit', subtitle: `Resume ${actLabel} · Floor ${active.floor} · ${active.hearts}/${active.maxHearts} HP`, badge: 'LIVE RUN' };
-      }
-      if (meta.totalRuns > 0) {
-        return { hasPlayed: true, title: 'Starfall Summit', subtitle: `Best Floor ${meta.bestFloor} · ${meta.victories} Win${meta.victories === 1 ? '' : 's'}`, badge: meta.highestAscensionUnlocked > 0 ? `A${meta.highestAscensionUnlocked}` : 'ROGUELIKE' };
-      }
-      return def;
-    } catch { return def; }
-  }, []);
-
-  const hasPlayedAdventure = useMemo(() => {
-    if (!adventureSave) return false;
-    try { return totalStars(adventureSave) > 0 || Object.keys(adventureSave.plays).length > 0 || (adventureSave.seenMechanics?.length ?? 0) > 0; }
-    catch { return false; }
-  }, [adventureSave]);
-
-  const isBrandNewPlayer = !hasPlayedAdventure && !spire.hasPlayed;
-  const { openEvoExplainer, setActiveFighter } = useEvoCounterExplainer();
-  useEffect(() => { if (adventureSave?.selectedFighter) setActiveFighter(adventureSave.selectedFighter); }, [adventureSave?.selectedFighter, setActiveFighter]);
+  }, [foeBiome]);
 
   const mascotCharacter = CHARACTERS[mascotIndex % CHARACTERS.length];
   const mascotEquippedCount = countEquippedCosmetics(getLoadout(mascotCharacter.name));
@@ -437,11 +395,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityGroup}>
-            {onSelectLeaderboard && (
-              <UtilityTile testID="menu-leaderboard-top" source={NB3_ASSETS.homeTileTrophy} size={tileSize}
-                label="Open Leaderboards and Friends" onPress={() => tapFeedback(onSelectLeaderboard)} />
-            )}
-            {!adventure.isFresh && (
+            {home.kind !== 'new' && (
               <UtilityTile testID="menu-dojo-link" source={NB3_ASSETS.homeTileBook} size={tileSize}
                 label="Open TrioEvo Guide" role="link" onPress={handleOpenDojo} />
             )}
@@ -473,9 +427,6 @@ const MainMenu: React.FC<MainMenuProps> = ({
         <Animated.View style={[styles.titleSection, isShort && styles.titleSectionShort, titleStyle]}>
           <View style={[styles.logoFrame, { maxWidth: isShort ? 236 : isNarrow ? 286 : 344 }]} accessibilityLabel="TrioEvo">
             <Image source={NB3_ASSETS.homeTitleLogo} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.fullImg} />
-            <Pressable testID="title-evo-tapzone"
-              onPress={() => openEvoExplainer({ fighter: adventureSave?.selectedFighter ?? 'Orange Tabby' })}
-              accessibilityRole="button" accessibilityLabel="EVO — tap to learn about the Evolution Counter" style={styles.titleEvoTapZone} />
           </View>
           <View style={[styles.subtitleRibbonWrap, { maxWidth: isShort ? 304 : isNarrow ? 314 : 362 }]}>
             <Image source={NB3_ASSETS.homeSubtitleRibbon} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
@@ -491,8 +442,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
         <View style={[styles.menuSection, isShort && styles.menuSectionShort]}>
           <Animated.View {...(heroTilt.pointerHandlers as Record<string, unknown>)}
             style={[styles.heroStack, heroTilt.enabled ? heroTilt.tiltStyle : undefined, heroCardStyle]}>
-            {isBrandNewPlayer && (
-              <Pressable testID="menu-start-here" onPress={handleAdventurePress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
+            {home.kind === 'new' && (
+              <Pressable testID="menu-start-here" onPress={handleStartPress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
                 accessibilityRole="button" accessibilityLabel={`Start here: ${startHereQuip}`}
                 style={[styles.startHereWrap, !reducedMotion && styles.startHereTilted, WEB_POINTER]}>
                 <View style={[styles.startHereBubble, PAPER_SHADOW.sm]}>
@@ -533,17 +484,17 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   </Animated.View>
                 </Pressable>
 
-                <Pressable onPress={handleAdventurePress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
+                <Pressable onPress={handleStartPress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
                   accessibilityRole="button"
-                  accessibilityLabel={`Next: ${formatBattleShort(adventure.frontierLevel.id)} ${formatVsFoe(adventure.frontierFoe.name, Boolean(adventure.frontierLevel.rules.sandbox))}`}
+                  accessibilityLabel={`${home.title}: next foe ${home.foe.name}`}
                   style={[styles.heroStageRight, WEB_POINTER]}>
                   <View style={styles.heroVsCenter}>
                     <Image source={NB3_ASSETS.homeIconSwords} resizeMode="contain" accessibilityIgnoresInvertColors style={{ width: swordsSize, height: swordsSize }} />
                   </View>
                   <View style={[styles.heroStandeeSlot, { width: foeSize }]} testID="menu-frontier-foe">
                     <View pointerEvents="none" style={styles.heroStandeeShadow} />
-                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={foeSize} amplitude={0.036} active={!isMenuPaused}>
-                      <EnemyAvatar enemy={adventure.frontierFoe} size={foeSize} mood="idle" animate={false} lightweight paperCutout showStandeeBase />
+                    <LivingBreath seedKey={`menu-foe-${home.foe.name}`} size={foeSize} amplitude={0.036} active={!isMenuPaused}>
+                      <EnemyAvatar enemy={home.foe.enemy} size={foeSize} mood="idle" animate={false} lightweight paperCutout showStandeeBase />
                     </LivingBreath>
                   </View>
                 </Pressable>
@@ -556,61 +507,26 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 <Image source={NB3_ASSETS.homeShadowboxFrame} resizeMode="stretch" accessibilityIgnoresInvertColors style={styles.fullImg} />
               </View>
 
-              <Pressable onPress={handleAdventurePress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
-                accessibilityRole="button" accessibilityLabel={`Adventure: ${adventure.title}`} testID="menu-adventure"
+              <Pressable onPress={handleStartPress} onPressIn={handleHeroPressIn} onPressOut={handleHeroPressOut}
+                accessibilityRole="button" accessibilityLabel={`${home.title}. ${home.line}`} testID="menu-start"
                 style={[styles.heroPlaqueOverlay, WEB_POINTER]}>
                 <View style={styles.heroTitleRow}>
-                  <Text style={[styles.heroTitle, adventure.isFresh && styles.heroTitleFresh, isNarrow && styles.heroTitleNarrow, isShort && styles.heroTitleShort,
-                    { fontSize: scaleText(isShort ? 19 : isNarrow ? 20 : adventure.isFresh ? 21 : 25, textScale) }, WEB_TEXT_BALANCE]}
-                    numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{adventure.title}</Text>
-                  {(adventure.isFresh || (keyboardActive && Platform.OS === 'web')) && (
-                    <View style={styles.heroTitlePills}>
-                      {adventure.isFresh && <View style={styles.heroBadge}><Text style={[styles.heroBadgeText, { fontSize: scaleText(11, textScale) }]}>ADVENTURE</Text></View>}
-                      {keyboardActive && Platform.OS === 'web' && <View style={styles.keycapBadge} testID="menu-enter-keycap"><Text style={[styles.keycapBadgeText, { fontSize: scaleText(11, textScale) }]}>ENTER</Text></View>}
-                    </View>
-                  )}
+                  <Text style={[styles.heroTitle, isNarrow && styles.heroTitleNarrow, isShort && styles.heroTitleShort,
+                    { fontSize: scaleText(isShort ? 20 : isNarrow ? 24 : 30, textScale), lineHeight: Math.round(scaleText(isShort ? 20 : isNarrow ? 24 : 30, textScale) * 1.12) }, WEB_TEXT_BALANCE]}
+                    numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>{home.title}</Text>
+                  {keyboardActive && Platform.OS === 'web' && <View style={styles.keycapBadge} testID="menu-enter-keycap"><Text style={[styles.keycapBadgeText, { fontSize: scaleText(11, textScale) }]}>ENTER</Text></View>}
                 </View>
-
-                {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
-                  <View style={styles.heroSubtitleRow}>
-                    <Text style={styles.srOnlyText}>{`${adventure.subtitlePrefix}   ★ ${adventure.stars}`}</Text>
-                    <Text accessible={false} importantForAccessibility="no"
-                      style={[styles.heroSubtitle, isNarrow && styles.heroSubtitleNarrow, { fontSize: scaleText(isNarrow ? 11.2 : 13.2, textScale) }, WEB_TEXT_PRETTY]}
-                      numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{adventure.subtitlePrefix}</Text>
-                    <View style={styles.heroStarGroup} accessible={false} importantForAccessibility="no-hide-descendants">
-                      <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.heroStarImg} />
-                      <Text style={[styles.heroSubtitleCount, isNarrow && styles.heroSubtitleNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{adventure.stars}</Text>
-                    </View>
-                  </View>
-                ) : (
-                  <Text style={[styles.heroSubtitle, adventure.isFresh && styles.heroSubtitleFresh, isNarrow && styles.heroSubtitleNarrow,
-                    { fontSize: scaleText(isNarrow ? 11.2 : adventure.isFresh ? 11.8 : 13.2, textScale) }, WEB_TEXT_PRETTY]}
-                    numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.82}>{adventure.subtitle}</Text>
-                )}
+                <Text testID="menu-start-line" style={[styles.heroSubtitle, isNarrow && styles.heroSubtitleNarrow, { fontSize: scaleText(isNarrow ? 12 : 14, textScale) }, WEB_TEXT_PRETTY]}
+                  numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{home.line}</Text>
               </Pressable>
             </View>
           </Animated.View>
 
-          {(onSelectSpire || onSelectLab) && (
-            <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
-              <View style={styles.expandedModesStack}>
-                {onSelectSpire && (
-                  <ModeCard onPress={onSelectSpire} variant="spire" icon="lorc/mountaintop"
-                    title={spire.title} subtitle={spire.subtitle} badge={spire.badge} textScale={textScale}
-                    accessibilityLabel={`Starfall Summit: ${spire.subtitle}`} />
-                )}
-                {onSelectLab && (
-                  <ModeCard
-                    onPress={onSelectLab}
-                    variant="lab"
-                    title="Summit Peak"
-                    subtitle="Climb the Peak · Builds, Converters & Co-Op"
-                    badge="ROGUELIKE"
-                    textScale={textScale}
-                    accessibilityLabel="Summit Peak: Climb the Peak, Builds, Converters, and Co-Op"
-                  />
-                )}
-              </View>
+          {home.kind !== 'new' && (
+            <Animated.View style={shelfStyle}>
+              {home.kind === 'resume'
+                ? <ModeCard testID="menu-new-climb" title="New climb" subtitle="Pick a hero, alone or with friends" onPress={onStart} textScale={textScale} />
+                : <ModeCard testID="menu-party" title="Climb with friends" subtitle="2 to 8 players, one summit" onPress={onParty} textScale={textScale} />}
             </Animated.View>
           )}
         </View>
@@ -623,7 +539,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               <View style={styles.discordDot}><Icon name="discord-symbol" size={11} color={COLORS.canvasWhite} noShadow /></View>
               <Text style={styles.quietDiscordText}>Discord</Text>
             </Pressable>
-            {adventure.isFresh && (
+            {home.kind === 'new' && (
               <>
                 <Text style={styles.footerDot}>·</Text>
                 <Pressable testID="menu-dojo-link" onPress={handleOpenDojo} hitSlop={HIT_SLOP_6}
@@ -680,7 +596,6 @@ const styles = StyleSheet.create({
   titleSection: { position: 'relative', zIndex: 3, alignItems: 'center', width: '100%', maxWidth: 440, alignSelf: 'center', marginTop: 22, marginBottom: 4 },
   titleSectionShort: { marginTop: 0, marginBottom: 0 },
   logoFrame: { width: '92%', aspectRatio: NB3_METRICS.homeTitleAspect, ...CENTER },
-  titleEvoTapZone: { position: 'absolute', right: '4%', top: '10%', width: '44%', height: '80%', borderRadius: 14 },
   subtitleRibbonWrap: { position: 'relative', width: '100%', aspectRatio: NB3_METRICS.homeRibbonAspect, ...CENTER, marginTop: -6, paddingHorizontal: '7.5%', paddingBottom: '4.5%' },
   pitch: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '800', color: '#2F261D', textAlign: 'center', letterSpacing: -0.1, flexShrink: 1, zIndex: 2 },
   pitchNarrow: { fontSize: 11, letterSpacing: -0.25 },
@@ -709,25 +624,13 @@ const styles = StyleSheet.create({
   heroVsCenter: { flex: 1, ...CENTER, alignSelf: 'center', marginBottom: 8 },
   heroPlaqueOverlay: { position: 'absolute', left: '6.2%', right: '6.2%', top: '62.6%', bottom: '4.5%', ...CENTER, paddingHorizontal: 12, gap: 1, zIndex: 6 },
   heroTitleRow: { flexDirection: 'row', ...CENTER, flexWrap: 'wrap', gap: 7 },
-  heroTitlePills: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heroTitle: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 25, lineHeight: 28, fontWeight: '900', color: '#462C14', textTransform: 'uppercase', letterSpacing: 1.3, textAlign: 'center' },
-  heroTitleFresh: { fontSize: 21, lineHeight: 24 },
   heroTitleNarrow: { fontSize: 20, lineHeight: 23 },
   heroTitleShort: { fontSize: 19, lineHeight: 22 },
-  heroBadge: { backgroundColor: PAPER.ink, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 },
-  heroBadgeText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.85, color: PAPER.goldLight },
   keycapBadge: { backgroundColor: PAPER.cream, borderRadius: 5, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.ink, paddingHorizontal: 7, paddingVertical: 2 },
   keycapBadgeText: { fontSize: 11, fontWeight: '900', fontFamily: MONO_FONT, color: PAPER.ink },
-  heroSubtitleRow: { position: 'relative', flexDirection: 'row', ...CENTER, flexWrap: 'nowrap', gap: 7, maxWidth: '100%' },
-  heroStarGroup: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
-  heroStarImg: { width: 17, height: 17 },
-  srOnlyText: { position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden', flexShrink: 1 },
   heroSubtitle: { fontFamily: BODY_FONT, fontSize: 13.2, lineHeight: 17, fontWeight: '800', color: '#4E341B', textAlign: 'center', flexShrink: 1 },
-  heroSubtitleFresh: { fontSize: 11.8, lineHeight: 14.5 },
   heroSubtitleNarrow: { fontSize: 11.2, lineHeight: 14.5 },
-  heroSubtitleCount: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 13.5, lineHeight: 17, fontWeight: '900', color: '#4E341B', flexShrink: 1 },
-  secondaryShelf: { gap: 10 },
-  expandedModesStack: { gap: 12 },
   modeCardOuter: { position: 'relative', borderRadius: 16 },
   modeCardTopRim: { position: 'absolute', top: 2, left: 16, right: 16, height: 1, opacity: 0, zIndex: 1 },
   modeCardPlateFill: { zIndex: 1 },
@@ -735,15 +638,10 @@ const styles = StyleSheet.create({
   spireInnerPad: { minHeight: 84, paddingLeft: 16, paddingRight: 32, paddingTop: 12, paddingBottom: 15 },
   modeMedallionSlot: { width: 50, height: 50, ...CENTER, flexShrink: 0 },
   modeMedallionImg: { width: 50, height: 50 },
-  menuButtonPressed: { transform: [{ scale: SCALE.press }, { translateY: 1.5 }], opacity: 0.94 },
   buttonTextContainer: { flex: 1, minWidth: 0 },
   buttonTitleRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 2 },
   menuButtonText: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.45, flexShrink: 1 },
   menuButtonTextLight: { color: '#FFFDF7' },
-  menuBadge: { position: 'relative', ...CENTER },
-  spireBadgeWrap: { paddingHorizontal: 10, paddingVertical: 3.5 },
-  menuBadgeText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.45, zIndex: 2 },
-  spireBadgeText: { color: '#341D0C' },
   menuButtonSubtext: { fontFamily: BODY_FONT, fontSize: 12.2, lineHeight: 16, fontWeight: '600', flexShrink: 1 },
   menuButtonSubtextLight: { color: '#E9F2EE' },
   bottomSection: { position: 'relative', zIndex: 3, alignItems: 'center', marginTop: 'auto', paddingTop: 8 },

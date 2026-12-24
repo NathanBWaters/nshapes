@@ -44,6 +44,8 @@ jest.mock('react-native-reanimated', () => {
 const hasTimingCall = (to: number, duration: number) =>
   mockWithTiming.mock.calls.some(([v, cfg]) => v === to && (cfg as { duration?: number } | undefined)?.duration === duration);
 
+const MENU = { onDemo: jest.fn(), onStart: jest.fn(), onResume: jest.fn(), onParty: jest.fn(), onSelectOptions: jest.fn() };
+
 describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', () => {
   beforeEach(() => {
     mockAppActive = true;
@@ -144,7 +146,7 @@ describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', ()
   describe('5. MainMenu Mascot Tap Crossfade', () => {
     it('(g) crossfades MainMenu mascot tap over SPRITE_TX.swapBlendMs without a blank white flash and unmounts outgoing layer cleanly', () => {
       jest.useFakeTimers();
-      const menu = render(<MainMenu onSelectAdventure={jest.fn()} onSelectOptions={jest.fn()} />);
+      const menu = render(<MainMenu {...MENU} />);
       expect(menu.getByTestId('main-menu-mascot')).toBeTruthy();
       expect(menu.queryByTestId('main-menu-mascot-outgoing')).toBeNull();
 
@@ -160,7 +162,7 @@ describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', ()
 
       mockReducedMotion = true;
       mockWithTiming.mockClear();
-      const rmMenu = render(<MainMenu onSelectAdventure={jest.fn()} onSelectOptions={jest.fn()} />);
+      const rmMenu = render(<MainMenu {...MENU} />);
       fireEvent.press(rmMenu.getByTestId('main-menu-mascot-tap'));
       expect(rmMenu.getByTestId('main-menu-mascot-outgoing')).toBeTruthy();
       expect(hasTimingCall(1, ACCESSIBLE.fadeMs)).toBe(true);

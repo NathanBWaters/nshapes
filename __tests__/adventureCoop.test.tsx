@@ -443,23 +443,6 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
     expect(render(wrap(<AdventureCoopPreviewBar {...barProps} isHost={false} localPlayer={{ ...players[1], spectatingFight: true }} spectatingFight isPreviewPhase={false} />)).getByTestId('adv-coop-preview-spectating')).toBeTruthy();
   });
 
-  it('routes ?mode=adventure&coop=CODE straight into AdventureMode while keeping bare ?coop=CODE on Starfall Summit', () => {
-    const url = buildAdventureCoopShareUrl({ code: 'K7NP', levelId: '2-4', coopServer: 'https://coop.example.test' });
-    expect(parseShareUrlParams(url)).toMatchObject({ mode: 'adventure', coop: 'K7NP', levelId: '2-4', coopServer: 'https://coop.example.test' });
-
-    const Game = require('@/components/Game').default;
-    mockCapturedAdventureProps.mockClear(); mockCapturedSpireProps.mockClear();
-    expect(render(wrap(<Game initialMode="adventure" initialCoopCode="K7NP" initialLevelId="2-4" initialCoopServer="https://coop.example.test" />)).getByTestId('mock-adventure-mode')).toBeTruthy();
-    expect(mockCapturedAdventureProps).toHaveBeenCalledWith(expect.objectContaining({
-      initialCoopCode: 'K7NP', initialCoopServer: 'https://coop.example.test', devLevelId: '2-4',
-    }));
-    expect(mockCapturedSpireProps).not.toHaveBeenCalled();
-
-    mockCapturedAdventureProps.mockClear(); mockCapturedSpireProps.mockClear();
-    expect(render(wrap(<Game initialCoopCode="SUM8" />)).getByTestId('mock-spire-mode')).toBeTruthy();
-    expect(mockCapturedSpireProps).toHaveBeenCalledWith(expect.objectContaining({ initialCoopCode: 'SUM8' }));
-  });
-
   it('builds Adventure fight damage comparison excluding mid-fight spectators and renders CoopDamageComparisonCard', () => {
     const players = [
       makeCoopPlayer({ playerId: 'p_1', role: 'host', name: 'Host', fighter: 'Orange Tabby' }),

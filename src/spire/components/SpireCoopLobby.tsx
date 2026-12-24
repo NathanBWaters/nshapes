@@ -39,6 +39,8 @@ export interface SpireCoopLobbyProps {
   startingClimb?: boolean;
   mode?: 'summit' | 'lab';
   hideAscension?: boolean;
+  /** What the party is about to play, under the seats (Summit Peak's difficulty). */
+  partySettings?: React.ReactNode;
   title?: string;
   subtitle?: string;
   rulesSummary?: readonly { icon: IconName; color: string; text: string }[];
@@ -178,6 +180,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   subtitle,
   rulesSummary,
   renderFighterPicker,
+  partySettings,
   startButtonLabel,
   onSelectFighter,
   onChangeAscension,
@@ -402,6 +405,8 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   {partySize >= 2 ? `${partySize}P Party · ${foeHpScale}× Foe HP` : `Waiting for 1–${COOP_MAX_PLAYERS - 1} allies · 2×–${COOP_MAX_PLAYERS}× Foe HP`}
                 </Text>
               </TornBanner>
+
+              {partySettings}
 
               {!hideAscension && (
                 <View style={st.ascMiniCard} testID="coop-asc-card">

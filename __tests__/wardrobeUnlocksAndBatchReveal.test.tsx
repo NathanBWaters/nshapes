@@ -283,7 +283,7 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
 
     it('discreetly locks unrescued fighters in StyleStoreModal switcher and blocks locked emotes', () => {
       const view = render(wrap(<StyleStoreModal visible onClose={noop} initialCharacter="orange_tabby" />));
-      expect([view.queryByTestId('style-store-char-locked-orange_tabby'), Boolean(view.getByTestId('style-store-char-locked-panda'))]).toEqual([null, true]);
+      expect([view.queryByTestId('style-store-char-locked-orange_tabby'), Boolean(view.getByTestId('style-store-char-locked-monkey'))]).toEqual([null, true]);
       press(view, 'style-store-tab-emotes');
       expect(WardrobeStorage.isEmoteUnlocked('counter_stance')).toBe(false);
       press(view, 'style-store-emote-counter_stance');

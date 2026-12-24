@@ -11,7 +11,7 @@
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { CraftIcon, type CraftIconName, PaperTextureLayer, WeaponArtIcon } from '@/components/papercraft';
+import { CraftIcon, type CraftIconName, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import type { AttributeName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -29,6 +29,8 @@ export interface LabItemInfo {
   id: string; kind: LabItemKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
   /** What it does, for the card. */
   bullets: Bullets;
+  /** A painted picture instead of the plain icon: the items made for one hero have one. */
+  artId?: string;
   /** The full rule in one sentence, for the few items whose card leaves a small extra off. */
   fullRule: string;
 }
@@ -42,18 +44,19 @@ export const labItemInfo = (kind: LabItemKind, id: string, evolved = false): Lab
     return w ? { id, kind, name: evolved ? w.evoName : w.name, icon: w.icon, accent: w.accent, rarity: w.rarity, bullets: labWeaponBullets(id, evolved) ?? NO_BULLETS, fullRule: evolved ? w.evoSummary : w.summary } : null;
   }
   const r = LAB_RELIC_MAP.get(id);
-  return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, fullRule: r.summary } : null;
+  return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId, fullRule: r.summary } : null;
 };
 
 /** The item's picture on its rarity tile. */
 export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: boolean }> = memo(function LabItemArt({ item, size = 50, evolved = false }) {
   const rarity = LAB_RARITY_MAP[item.rarity];
   // About 72% of the tile, in fixed steps so CI can check that the picture is sharp at each one.
-  const art = size >= 54 ? 39 : size >= 50 ? 36 : size >= 44 ? 32 : size >= 38 ? 28 : size >= 34 ? 24 : 15;
+  const art = size >= 54 ? 38 : size >= 50 ? 36 : size >= 44 ? 32 : size >= 38 ? 28 : size >= 34 ? 24 : 15;
   return (
     <View style={[s.art, { width: size, height: size, borderRadius: Math.round(size * 0.26), backgroundColor: rarity.iconBg }]}>
       {item.kind === 'weapon'
         ? <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={art} color={item.accent} />
+        : item.artId ? <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={art} color={item.accent} />
         : <Icon name={item.icon} size={Math.round(art * 0.92)} color={item.accent} noShadow />}
       {(evolved || item.rarity === 4) && (
         <View style={s.artStar}><CraftIcon name={evolved ? 'sparkles' : 'star'} size={Math.max(15, Math.round(size * 0.34))} /></View>

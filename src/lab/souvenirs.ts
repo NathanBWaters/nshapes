@@ -1,6 +1,7 @@
 /**
  * Something follows you home from every climb: a living thing to wear (`src/heroes/living.ts`).
- * A climb that got to floor 3 brings one, reaching the top brings a second. Once per climb, however it is retried.
+ * A climb that fell on floor 3 or higher brings one, once, however it is retried. A climb that reached the top lets
+ * you pick your styles instead (`progress.ts`).
  */
 import { PEAK_SOUVENIRS, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
@@ -14,7 +15,6 @@ type Climb = Pick<LabRunState, 'runId' | 'seed' | 'phase' | 'floor'>;
 interface Brought { runId: string; keys: WardrobeAssetKey[]; }
 
 export function souvenirsDue(run: Climb): number {
-  if (run.phase === 'victory') return 2;
   return run.phase === 'defeat' && run.floor >= SOUVENIR_FLOOR ? 1 : 0;
 }
 

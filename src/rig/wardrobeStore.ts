@@ -504,6 +504,13 @@ export const WardrobeStorage = {
     mutateAndSave(character, (m, id) => updateChar(m, id, () => normalizeLoadout(loadout))),
   resetCharacter: (character: CharInput): CharacterWardrobeMap =>
     mutateAndSave(character, resetCharacterLoadoutInMap),
+  /** The saved text was replaced from outside (a restored backup): tell everyone what is there now. */
+  reload: (): void => {
+    const snap = getCachedSnapshot();
+    notifyAll(listeners, cloneMap(snap.loadouts));
+    notifyAll(unlockListeners, new Set(snap.unlocked));
+    notifyAll(unseenListeners, new Set(snap.unseen));
+  },
   resetAll: (): CharacterWardrobeMap => {
     clearRawStorage();
     const empty = createDefaultWardrobeMap();

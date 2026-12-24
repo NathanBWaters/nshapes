@@ -39,15 +39,7 @@ import {
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useFeedbackStore } from '@/feedback/store';
 import { useWardrobe } from '@/context/WardrobeContext';
-import { clearLoadoutPreset } from '@/adventure/loadoutPresets';
-import {
-  ADVENTURE_IMPORT_BACKUP_KEY, hydrateAdventureSave, resetAdventureSave, writeAdventureSave,
-} from '@/adventure/save';
-import * as saveShareModule from '@/adventure/saveShare';
-import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
-import {
-  hydrateSpireMeta, hydrateSpireRun, resetSpireStorage, writeSpireMeta, writeSpireRun,
-} from '@/spire/save';
+import { canUndoImport, eraseSummit, exportBackup, importBackup, undoImport } from '@/lab/backup';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER } from '@/utils/webStyle';
@@ -80,8 +72,6 @@ const HIT_SLOP_STEP = { top: 10, bottom: 10, left: 8, right: 8 } as const;
 const HIT_SLOP_CHIP = { top: 4, bottom: 4, left: 4, right: 4 } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-const SPIRE_META_IMPORT_BACKUP_KEY = 'spire_v1_meta_pre_import';
-const SPIRE_RUN_IMPORT_BACKUP_KEY = 'spire_v1_run_pre_import';
 const FEEDBACK_RESET_KEYS = [
   'trioevo_item_feedback_entries_v1',
   'trioevo_item_feedback_pending_v1',
@@ -89,56 +79,6 @@ const FEEDBACK_RESET_KEYS = [
 ] as const;
 
 const isDevBuild = (): boolean => typeof __DEV__ !== 'undefined' && __DEV__;
-
-interface SaveShareBackupHelpers {
-  hasPreImportSaveBackup?: () => boolean;
-  restorePreImportSaveBackup?: () => { ok: boolean; error?: string };
-}
-
-const hasLocalPreImportBackup = (): boolean => {
-  const mod = saveShareModule as unknown as SaveShareBackupHelpers;
-  if (typeof mod.hasPreImportSaveBackup === 'function') {
-    try { return mod.hasPreImportSaveBackup(); } catch { /* fallback */ }
-  }
-  try {
-    return Boolean(storage.getString(ADVENTURE_IMPORT_BACKUP_KEY) || storage.getString(SPIRE_META_IMPORT_BACKUP_KEY));
-  } catch {
-    return false;
-  }
-};
-
-const restoreLocalPreImportBackup = (): { ok: boolean; error?: string } => {
-  const mod = saveShareModule as unknown as SaveShareBackupHelpers;
-  if (typeof mod.restorePreImportSaveBackup === 'function') {
-    try { return mod.restorePreImportSaveBackup(); } catch { /* fallback */ }
-  }
-  try {
-    const rawAdv = storage.getString(ADVENTURE_IMPORT_BACKUP_KEY);
-    const rawMeta = storage.getString(SPIRE_META_IMPORT_BACKUP_KEY);
-    const rawRun = storage.getString(SPIRE_RUN_IMPORT_BACKUP_KEY);
-    if (!rawAdv && !rawMeta) return { ok: false, error: 'No previous save backup was found.' };
-    let restoredAny = false;
-    if (rawAdv) {
-      const adv = hydrateAdventureSave(JSON.parse(rawAdv));
-      if (adv) { writeAdventureSave(adv); restoredAny = true; }
-    }
-    if (rawMeta) {
-      const meta = hydrateSpireMeta(JSON.parse(rawMeta));
-      if (meta) { writeSpireMeta(meta); restoredAny = true; }
-    }
-    if (rawRun) {
-      const run = hydrateSpireRun(JSON.parse(rawRun));
-      if (run) writeSpireRun(run);
-    }
-    if (!restoredAny) return { ok: false, error: 'Could not read the previous save backup.' };
-    safeStorageRemove(storage, ADVENTURE_IMPORT_BACKUP_KEY);
-    safeStorageRemove(storage, SPIRE_META_IMPORT_BACKUP_KEY);
-    safeStorageRemove(storage, SPIRE_RUN_IMPORT_BACKUP_KEY);
-    return { ok: true };
-  } catch {
-    return { ok: false, error: 'Could not restore the previous save backup.' };
-  }
-};
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 const snapVol = (n: number): number => Number((Math.round(clamp01(n) / 0.05) * 0.05).toFixed(4));
@@ -461,13 +401,13 @@ export interface SettingsSheetProps {
   onClose: () => void;
   /** Called after Reset Game clears all saved progress. */
   onResetGame?: () => void;
-  /** Optional controlled Fight Effects state (e.g. AdventureMode `save.effectsOn`). */
+  /** Optional controlled Fight Effects state . */
   effectsOn?: boolean;
-  /** Optional controlled Fight Effects toggle handler (e.g. AdventureMode). */
+  /** Optional controlled Fight Effects toggle handler. */
   onToggleEffects?: () => void;
-  /** Optional Music change callback (e.g. mirroring into Adventure `save.musicOn`). */
+  /** Optional Music change callback. */
   onMusicChange?: (enabled: boolean) => void;
-  /** Optional callback to launch the 1-1 walkthrough directly from Settings. */
+  /** Play the demo again. */
   onReplayWalkthrough?: () => void;
   /** Optional callback after a Save Backup Code is successfully restored. */
   onSaveRestored?: () => void;
@@ -522,7 +462,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [restoreInput, setRestoreInput] = useState('');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreSuccess, setRestoreSuccess] = useState(false);
-  const [hasPreImportBackup, setHasPreImportBackup] = useState(() => hasLocalPreImportBackup());
+  const [hasPreImportBackup, setHasPreImportBackup] = useState(() => canUndoImport());
   const [preImportRestored, setPreImportRestored] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -540,7 +480,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setAnalyticsOn(!analyticsOptedOut());
     setCopiedCode(false); setBackupCode(null); setBackupCopied(false);
     setShowRestoreBox(false); setRestoreInput(''); setRestoreError(null); setRestoreSuccess(false);
-    setHasPreImportBackup(hasLocalPreImportBackup()); setPreImportRestored(false);
+    setHasPreImportBackup(canUndoImport()); setPreImportRestored(false);
     setConfirmingReset(false); setResetDone(false); setGuidesResetDone(false); setLinkNotice(null);
     const unsubs = [
       FightEffectsStorage.subscribe(setLocalEffectsOn),
@@ -569,37 +509,33 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   };
 
   const handleExportBackup = async () => {
-    const exported = exportFullSaveBackup();
+    const exported = exportBackup();
     setBackupCode(exported); setRestoreError(null); setRestoreSuccess(false);
     setBackupCopied(await copyToClipboard(exported));
   };
 
   const handleImportBackup = () => {
     setRestoreError(null); setRestoreSuccess(false); setPreImportRestored(false);
-    const res = importFullSaveBackup(restoreInput);
+    const res = importBackup(restoreInput);
     if (!res.ok) { setRestoreError(res.error); return; }
     setRestoreSuccess(true); setRestoreInput(''); setShowRestoreBox(false);
-    setHasPreImportBackup(hasLocalPreImportBackup());
+    setHasPreImportBackup(canUndoImport());
     onSaveRestored?.();
   };
 
   const handleRestorePreviousSave = () => {
     setRestoreError(null); setRestoreSuccess(false);
-    const res = restoreLocalPreImportBackup();
-    if (!res.ok) { setRestoreError(res.error ?? 'Could not restore previous save.'); return; }
+    const res = undoImport();
+    if (!res.ok) { setRestoreError(res.error); return; }
     setPreImportRestored(true);
-    setHasPreImportBackup(hasLocalPreImportBackup());
+    setHasPreImportBackup(canUndoImport());
     onSaveRestored?.();
   };
 
   const handleConfirmReset = () => {
-    resetAdventureSave();
-    resetSpireStorage();
+    eraseSummit();
     SpotlightStorage.resetAll();
     wardrobe.resetAll();
-    clearLoadoutPreset(0);
-    clearLoadoutPreset(1);
-    clearLoadoutPreset(2);
     clearAnalyticsInspectorHistory();
     for (const key of FEEDBACK_RESET_KEYS) safeStorageRemove(storage, key);
     setConfirmingReset(false); setResetDone(true);
@@ -841,7 +777,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       right={<ToggleBtn testID="options-keyboard-controls" on={false} label="KEYS" textScale={textScale} onPress={() => setShowKeybindings(true)} />} />
                   )}
                   {onReplayWalkthrough && (
-                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Replay 1-1 Walkthrough" subtitle="Practice the opening guided level again" textScale={textScale}
+                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Play the Demo" subtitle="Learn the rules again, one step at a time" textScale={textScale}
                       right={<ToggleBtn testID="options-replay-walkthrough" on={false} label="PLAY" textScale={textScale} onPress={() => { onClose(); onReplayWalkthrough(); }} />} />
                   )}
 
@@ -850,25 +786,25 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     <View style={styles.backupHeader}>
                       <Icon name="lorc/scroll-unfurled" size={20} color={COLORS.slateCharcoal} noShadow />
                       <View style={styles.labelCol}>
-                        <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Export or Restore Save</Text>
-                        <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>Transfer Adventure &amp; Starfall Summit progress between browsers or devices</Text>
+                        <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Move Your Game</Text>
+                        <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>Copy your heroes, items, styles and climb to another browser or device</Text>
                       </View>
                     </View>
                     <View style={styles.backupButtonsRow}>
                       <TouchableOpacity testID="options-backup-export" accessibilityRole="button"
                         style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleExportBackup}>
-                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>{backupCopied ? 'COPIED CODE' : 'EXPORT CODE'}</Text>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>{backupCopied ? 'COPIED!' : 'COPY MY CODE'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity testID="options-backup-restore-toggle" accessibilityRole="button"
                         style={[styles.backupBtn, styles.toggleButtonOff]}
                         onPress={() => { setShowRestoreBox(v => !v); setRestoreError(null); setRestoreSuccess(false); setPreImportRestored(false); }}>
-                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOff]}>{showRestoreBox ? 'HIDE RESTORE' : 'RESTORE CODE'}</Text>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOff]}>{showRestoreBox ? 'HIDE' : 'USE A CODE'}</Text>
                       </TouchableOpacity>
                     </View>
                     {hasPreImportBackup && (
                       <TouchableOpacity testID="options-backup-restore-previous" accessibilityRole="button"
                         style={[styles.backupBtn, styles.restorePrevBtn]} onPress={handleRestorePreviousSave}>
-                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12, textScale) }, styles.toggleTextOff]}>RESTORE PREVIOUS SAVE BACKUP</Text>
+                        <Text style={[styles.toggleButtonText, { fontSize: scaleText(12, textScale) }, styles.toggleTextOff]}>GO BACK TO MY EARLIER GAME</Text>
                       </TouchableOpacity>
                     )}
                     <AnimatedDisclosure visible={Boolean(backupCode)}>
@@ -879,18 +815,18 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     <AnimatedDisclosure visible={showRestoreBox}>
                       <View style={styles.restorePanel}>
                         <TextInput testID="options-backup-input" value={restoreInput} onChangeText={setRestoreInput}
-                          placeholder="Paste TRIOEVO1:... code here" placeholderTextColor="#6B655D"
+                          placeholder="Paste your TRIOEVO2 code here" placeholderTextColor="#6B655D"
                           autoCapitalize="none" autoCorrect={false} multiline style={styles.restoreInput} />
                         <TactilePressable testID="options-backup-import" accessibilityRole="button"
                           pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
                           style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleImportBackup}>
-                          <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>APPLY BACKUP</Text>
+                          <Text style={[styles.toggleButtonText, { fontSize: scaleText(12.5, textScale) }, styles.toggleTextOn]}>USE THIS CODE</Text>
                         </TactilePressable>
                       </View>
                     </AnimatedDisclosure>
                     {restoreError && <Text testID="options-backup-error" style={[styles.backupErrorText, { fontSize: scaleText(12, textScale) }]}>{restoreError}</Text>}
-                    {restoreSuccess && <Text testID="options-backup-success" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Save restored cleanly! Previous save was backed up first.</Text>}
-                    {preImportRestored && <Text testID="options-backup-restored-previous" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Previous save backup restored cleanly!</Text>}
+                    {restoreSuccess && <Text testID="options-backup-success" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Your game is here! You can still go back to the earlier one.</Text>}
+                    {preImportRestored && <Text testID="options-backup-restored-previous" style={[styles.backupSuccessText, { fontSize: scaleText(12, textScale) }]}>Your earlier game is back!</Text>}
                   </View>
 
                   <Text style={[styles.groupHeading, { fontSize: scaleText(11, textScale) }]}>DATA &amp; SUPPORT</Text>
@@ -956,7 +892,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           <Icon name="lorc/recycle" size={20} color={COLORS.redSurface} noShadow />
                           <View style={styles.labelCol}>
                             <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Reset Game</Text>
-                            <Text style={[styles.resetSubtext, { fontSize: scaleText(11.5, textScale) }]}>Erase all stars, unlocks, wardrobe, presets &amp; saved progress</Text>
+                            <Text style={[styles.resetSubtext, { fontSize: scaleText(11.5, textScale) }]}>Erase your heroes, items, styles and climb</Text>
                           </View>
                         </View>
                         {!confirmingReset && (
@@ -975,7 +911,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       <AnimatedDisclosure visible={confirmingReset}>
                         <View style={styles.confirmBox} testID="options-reset-confirm-box">
                           <Text style={[styles.confirmWarningText, { fontSize: scaleText(13, textScale) }]}>
-                            Start over from scratch? This permanently erases all Adventure stars, coins, weapons, fighters, wardrobe outfits, presets, battle history, and saved runs.
+                            Start over from nothing? This erases every hero, item and style you won, and the climb you are in. It cannot be undone.
                           </Text>
                           <View style={styles.confirmButtonsRow}>
                             <TactilePressable testID="options-reset-cancel" accessibilityRole="button"
@@ -993,7 +929,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       </AnimatedDisclosure>
                       {resetDone && !confirmingReset && (
                         <Text style={[styles.resetDoneText, { fontSize: scaleText(13, textScale) }]} testID="options-reset-done">
-                          All progress cleared — ready for a fresh start!
+                          All cleared. Ready for a fresh start!
                         </Text>
                       )}
                     </View>

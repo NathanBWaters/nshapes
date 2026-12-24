@@ -1,0 +1,76 @@
+/** What the hero says in the demo, and the little checklist of things to try. */
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { Circle, Path, Polygon, Svg } from 'react-native-svg';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { INK } from '@/adventure/components/ui';
+import { CraftIcon } from '@/components/papercraft';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import type { Color, Shape } from '@/types';
+import { cardColorHex, useColorblind } from '@/utils/cardColors';
+import { PAPER_SHADOW } from '@/utils/colors';
+import { DISPLAY_FONT } from '@/utils/fonts';
+import { SCALE, SPRING } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { demoGoal, demoLesson, type DemoGoal, type DemoState } from './demo';
+
+const Mark: React.FC<{ color: Color; shape: Shape; size: number }> = ({ color, shape, size }) => {
+  const fill = cardColorHex(color, undefined, useColorblind());
+  return (
+    <Svg width={size} height={size} viewBox="0 0 20 20">
+      {shape === 'oval' ? <Circle cx={10} cy={10} r={8.4} fill={fill} />
+        : shape === 'diamond' ? <Polygon points="10,1.6 18.8,18 1.2,18" fill={fill} />
+        : <Path d="M13.4 1 L3 11.4 L9 12 L6.6 19 L17 8.6 L11 8 Z" fill={fill} />}
+    </Svg>
+  );
+};
+
+const Goal: React.FC<{ goal: DemoGoal; done: boolean; now: boolean }> = ({ goal, done, now }) => {
+  const reduced = useReducedMotion();
+  const pop = useSharedValue(1);
+  React.useEffect(() => {
+    if (!done || reduced) return;
+    pop.value = SCALE.pop;
+    pop.value = withSpring(1, SPRING.snappy);
+    return () => cancelAnimation(pop);
+  }, [done, pop, reduced]);
+  const hop = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  return (
+    <Animated.View testID={`lab-demo-goal-${goal.id}${done ? '-done' : ''}`} style={[s.goal, now && s.goalNow, done && s.goalDone, hop]}>
+      {goal.looks.map(([color, shape], i) => <Mark key={i} color={color} shape={shape} size={15} />)}
+      {done && <View style={s.tick}><CraftIcon name="check-badge" size={17} /></View>}
+    </Animated.View>
+  );
+};
+
+export const LabDemoCoach: React.FC<{ demo: DemoState }> = ({ demo }) => {
+  const textScale = useTextScale();
+  const lesson = demoLesson(demo), next = demoGoal(demo);
+  return (
+    <View style={s.root} testID="lab-demo-coach">
+      <View style={[s.bubble, PAPER_SHADOW.sm, demo.tone === 'cheer' && s.cheer, demo.tone === 'oops' && s.oops]} accessibilityLiveRegion="polite">
+        <View style={[s.tail, demo.tone === 'cheer' && s.cheer, demo.tone === 'oops' && s.oops]} />
+        <Text testID="lab-demo-line" style={[s.line, { fontSize: scaleText(17, textScale), lineHeight: Math.round(scaleText(17, textScale) * 1.25) }]}>{demo.line}</Text>
+      </View>
+      {lesson.goals.length > 0 && (
+        <View style={s.goals} accessible accessibilityLabel={`${demo.done.length} of ${lesson.goals.length} done`}>
+          {lesson.goals.map(g => <Goal key={g.id} goal={g} done={demo.done.includes(g.id)} now={!demo.turning && demo.sets > 0 && next?.id === g.id} />)}
+        </View>
+      )}
+    </View>
+  );
+};
+
+const s = StyleSheet.create({
+  root: { paddingHorizontal: 10, paddingTop: 11, paddingBottom: 5, gap: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  bubble: { minHeight: 62, justifyContent: 'center', paddingHorizontal: 15, paddingVertical: 9, borderRadius: 17, backgroundColor: '#FFFDF7', borderWidth: 2, borderColor: '#B98B58' },
+  tail: { position: 'absolute', top: -8, left: 34, width: 14, height: 14, transform: [{ rotate: '45deg' }], backgroundColor: '#FFFDF7', borderTopWidth: 2, borderLeftWidth: 2, borderColor: '#B98B58' },
+  cheer: { backgroundColor: '#EFFAF2', borderColor: '#2D8A6A' },
+  oops: { backgroundColor: '#FFF1E6', borderColor: '#C2410C' },
+  line: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  goals: { flexDirection: 'row', justifyContent: 'center', gap: 7 },
+  goal: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 31, paddingHorizontal: 9, borderRadius: 11, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderColor: '#D9C6A3' },
+  goalNow: { backgroundColor: '#FFF0B8', borderColor: '#A16207' },
+  goalDone: { backgroundColor: '#E2F5E8', borderColor: '#2D8A6A' },
+  tick: { position: 'absolute', right: -7, top: -8 },
+});

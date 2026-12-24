@@ -7,10 +7,14 @@ import { allSets } from '@/adventure/engine/sets';
 import {
   advanceAfterLabFloorWin, buyLabShopOffer, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
 } from '@/lab/engine';
-import type { LabFightState, LabRunState } from '@/lab/types';
+import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
+import type { CrewClimber } from '@/lab/crewStory';
+import { startDemo, type DemoState } from '@/lab/demo';
+import { loadSummitProgress, resetSummitProgress, unlockWholeSummit, winSummit } from '@/lab/progress';
+import type { LabDifficultyId, LabFightState, LabRunState } from '@/lab/types';
 import type { CharacterName } from '@/types';
 
-export type LabBootView = 'fight' | 'shop' | 'evo' | 'victory' | 'defeat';
+export type LabBootView = 'fight' | 'shop' | 'evo' | 'victory' | 'defeat' | 'demo';
 /** Every badge a card can carry, on every card, on a board of any size: the worst case for reading the shapes. */
 const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFightState => {
   const board = Array.from({ length: size }, (_, i) => {
@@ -28,7 +32,7 @@ const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFig
   };
 };
 
-export interface LabBootState { run: LabRunState; fight: LabFightState | null }
+export interface LabBootState { run: LabRunState; fight: LabFightState | null; demo?: DemoState; crew?: CrewClimber[] }
 
 const MAX_MATCHES_PER_FLOOR = 60;
 
@@ -48,9 +52,12 @@ const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
 /** `floor` is the floor you are on (fight, defeat) or about to climb to (shop, evo). */
-export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean }): LabBootState => {
+export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none' }): LabBootState => {
+  if (view === 'demo') return startDemo(opts.seed);
+  if (opts.unlock === 'all') unlockWholeSummit();
+  if (opts.unlock === 'none') resetSummitProgress();
   const target = view === 'victory' ? LAB_FINAL_FLOOR + 1 : Math.max(view === 'shop' || view === 'evo' ? 2 : 1, opts.floor ?? 4);
-  let run = createLabRunForFighter(opts.fighter, opts.seed);
+  let run = createLabRunForFighter(opts.fighter, opts.seed, { difficulty: opts.difficulty, unlockedItems: loadSummitProgress().items });
   let fight: LabFightState | null = null;
   while (run.phase !== 'victory' && run.floor < target) {
     const played = playFloor(run);
@@ -59,7 +66,7 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
     run = advanceAfterLabFloorWin({ ...played.run, pendingTreasure: null }, fight);
     if (run.phase === 'shop' && run.floor < target) run = buyWhatFits(run);
   }
-  if (view === 'victory') return { run, fight };
+  if (view === 'victory') { winSummit(run); return { run, fight }; }
   if (view === 'shop') return { run: { ...run, freeEvoTokens: 0 }, fight: null };
   if (view === 'evo') return { run: { ...run, freeEvoTokens: Math.max(1, run.freeEvoTokens) }, fight: null };
   const live = playFloor(run, 4);
@@ -72,3 +79,13 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
   const fightNow: LabFightState = { ...live.fight, status: 'playing' };
   return { run: { ...live.run, pendingTreasure: null }, fight: opts.crowd ? crowdBoard(fightNow, opts.crowd, opts.crowdCounts ?? true) : fightNow };
 };
+
+/** A team for the end of a climb: you, and friends whose climbs a bot played with other heroes. */
+const FRIENDS: readonly [string, CharacterName][] = [['Mia', 'Panda'], ['Leo', 'Axolotl'], ['Sam', 'March Hare'], ['Ada', 'Emperor Penguin'], ['Kai', 'Monkey'], ['Zoe', 'Corgi'], ['Ben', 'Sleepy Sloth']];
+export const bootLabCrew = (run: LabRunState, size: number): CrewClimber[] => [
+  { id: 'you', name: 'Nico', hero: run.fighter, isLocal: true, color: COOP_PLAYER_PALETTE[0], stats: { ...run.stats, coinsEarned: run.attrs.totalCoinsEarned } },
+  ...FRIENDS.slice(0, Math.max(0, size - 1)).map(([name, hero], i) => {
+    const theirs = bootLabState('defeat', { fighter: hero, seed: run.seed + i + 1, floor: 6 }).run;
+    return { id: `friend-${i}`, name, hero, isLocal: false, color: COOP_PLAYER_PALETTE[(i + 1) % COOP_PLAYER_PALETTE.length], stats: { ...theirs.stats, coinsEarned: theirs.attrs.totalCoinsEarned } };
+  }),
+];

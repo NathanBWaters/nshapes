@@ -25,7 +25,8 @@ import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { enemyForLabFloor, LAB_RARITIES } from './catalog';
+import { LAB_RARITIES } from './catalog';
+import { labEnemyFor } from './difficulty';
 import { computeLabLiveStats, getUnderstudyTargets, LAB_EVOLVE_SHOP_COST, LAB_HEAL_COST, LAB_MAX_WEAPONS, relicCount, understudyStatus } from './engine';
 import { LabWordList, labWordsIn } from './LabBullets';
 import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag, LabToolButton, LabTraitChips } from './LabItemCard';
@@ -98,7 +99,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   const shop = run.shop;
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
-  const nextEnemy = useMemo(() => enemyForLabFloor(run.floor), [run.floor]);
+  const nextEnemy = useMemo(() => labEnemyFor(run.floor, run.difficulty), [run.floor, run.difficulty]);
   const unevolvedWeapons = useMemo(
     () => run.weapons.filter(id => !run.evolvedWeapons.includes(id)),
     [run.weapons, run.evolvedWeapons]
@@ -289,13 +290,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 borderColor={offer.locked && !offer.sold ? '#8A4B0F' : undefined}
                 tab={offer.sold ? null
                   : offer.locked ? { text: 'Kept', craftIcon: 'lock', color: '#8A4B0F', testID: `lab-shop-held-${idx}` }
+                  : offer.signature ? { text: `Made for ${run.fighter}`, craftIcon: 'star', color: '#A16207', testID: `lab-shop-signature-${idx}` }
                   : offer.synergyCallout ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' } : null}
                 corner={
                   <LabPriceTag
                     testID={`lab-shop-price-${idx}`}
                     coins={offer.price}
-                    word={offer.sold ? 'Yours' : picking ? (offer.locked ? 'Kept ✓' : 'Keep') : beltFull ? 'Belt full' : undefined}
-                    tone={offer.sold || (beltFull && !picking) ? 'quiet' : picking ? (offer.locked ? 'saved' : 'quiet') : canAfford ? 'gold' : 'cant'}
+                    word={offer.sold ? 'Yours' : picking ? (offer.locked ? 'Kept ✓' : 'Keep') : beltFull ? 'Belt full' : offer.gift ? 'Free' : undefined}
+                    tone={offer.sold || (beltFull && !picking) ? 'quiet' : picking ? (offer.locked ? 'saved' : 'quiet') : offer.gift ? 'free' : canAfford ? 'gold' : 'cant'}
                   />
                 }
                 onPress={() => {
@@ -303,7 +305,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   if (lockMode) onToggleLock(idx);
                   else if (canBuy) { dismissWaveDeltaNow(); onBuyOffer(idx); }
                 }}
-                accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : `Buy ${item.name} for ${offer.price} coins`}
+                accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
               />
             );
           })}

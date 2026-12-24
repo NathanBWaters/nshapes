@@ -172,7 +172,14 @@ export interface LabRelicDef {
   summary: string;
   /** Short badge printed on the Relic card (e.g. "Links → Coins"). */
   bridgeLabel: string;
+  /** The hero this item was made for: hidden until a climb is won as them (`signatures.ts`). */
+  signatureOf?: CharacterName;
+  /** Painted picture (`PassiveArtIcon`) used instead of the plain icon. */
+  artId?: string;
 }
+
+/** How hard the climb is (`difficulty.ts`). */
+export type LabDifficultyId = 'standard' | 'challenging' | 'big_brain';
 
 export interface LabEnemyDef {
   floor: number;
@@ -249,6 +256,9 @@ export interface LabRunAttributes {
   bonusCoinPerMatch: number;
   bonusCritMultPct: number;
   snowballDmg: number;
+  /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide (both capped). */
+  nineLives?: number;
+  highTide?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
   nextRelicDuplicate: number;
   /** Cumulative run counters that fuel cross-floor converters. */
@@ -289,6 +299,10 @@ export interface LabRunState {
   rngState: number;
   presetId: LabPresetId;
   fighter: CharacterName;
+  /** Missing on climbs saved before difficulties existed: Standard. */
+  difficulty?: LabDifficultyId;
+  /** Signature items this player has won (`progress.ts`), so shops and chests may offer them. */
+  unlockedItems?: string[];
   floor: number;
   phase: 'setup' | 'fight' | 'shop' | 'victory' | 'defeat';
   hearts: number;
@@ -344,6 +358,10 @@ export interface LabRunState {
     chestsOpened?: number;
     shopBuys: number;
     shopRerolls: number;
+    /** For the story told at the end (`crewStory.ts`), added up as each floor is won. */
+    mistakes?: number;
+    fastestFindMs?: number;
+    bestSet?: { damage: number; floor: number; foe: string };
   };
 }
 
@@ -384,6 +402,10 @@ export interface LabShopOffer {
   tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current build! */
   synergyCallout?: string;
+  /** Your own hero's item, always for sale in the second shop. */
+  signature?: boolean;
+  /** Black Market made this one free. */
+  gift?: boolean;
 }
 
 export interface LabShopState {
@@ -594,6 +616,7 @@ export interface LabFightState {
   critTriggerCarry: number;
   /** Per-wave once-per-battle flags (Phoenix Feather, Link Mender). */
   phoenixUsedThisFight?: boolean;
+  nineLivesUsedThisFight?: boolean;
   linkMenderUsedThisFight?: boolean;
   /** Per-fight state for Bingo Card, Golden Goose, Cryo Capacitor, Bounty Warrant, Polar Opposites, Flawless Crystal & Amplifier Coil. */
   bingoStampedSlots?: number[];

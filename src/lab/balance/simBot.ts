@@ -35,7 +35,7 @@ import {
   startLabFloor,
   toggleLabShopLock,
 } from '../engine';
-import type { LabAttrId, LabFightState, LabRunState } from '../types';
+import type { LabAttrId, LabDifficultyId, LabFightState, LabRunState } from '../types';
 
 export interface SimBotConfig {
   maxFloor?: number;
@@ -50,6 +50,9 @@ export interface SimBotConfig {
   extraRelicIds?: readonly string[];
   /** Disable shop drafting (used for pure starter / weapon solo benchmarks). */
   disableShopBuys?: boolean;
+  difficulty?: LabDifficultyId;
+  /** Signature items the shops and chests may offer. */
+  unlockedItems?: readonly string[];
 }
 
 export interface SimFloorMetric {
@@ -92,6 +95,8 @@ export interface SimRunResult {
   sourceTriggers: Record<string, number>;
   sourceDamage: Record<string, number>;
   floors: SimFloorMetric[];
+  stats: LabRunState['stats'];
+  coinsEarned: number;
 }
 
 const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
@@ -347,7 +352,7 @@ export const simulateSummitPeakRun = (
   const maxFloor = Math.max(1, config.maxFloor ?? LAB_FINAL_FLOOR);
   const paceMult = config.paceMult ?? 1.0;
 
-  let run = createLabRunForFighter(fighter, seed);
+  let run = createLabRunForFighter(fighter, seed, { difficulty: config.difficulty, unlockedItems: config.unlockedItems });
 
   // Inject test weapon / relics cleanly for counterfactual evaluation
   if (config.injectWeaponId && !run.weapons.includes(config.injectWeaponId)) {
@@ -519,5 +524,7 @@ export const simulateSummitPeakRun = (
     sourceTriggers: aggTriggers,
     sourceDamage: aggDamage,
     floors,
+    stats: run.stats,
+    coinsEarned: run.attrs.totalCoinsEarned,
   };
 };

@@ -111,15 +111,13 @@ describe('Summit Peak souvenirs', () => {
     }
   });
 
-  it('floor 3 earns one, the top earns two, and retrying the same climb never pays twice', () => {
-    expect([souvenirsDue(climb('a', 'defeat', 2)), souvenirsDue(climb('a', 'defeat', 3)), souvenirsDue(climb('a', 'victory', 10)), souvenirsDue(climb('a', 'fight', 9))]).toEqual([0, 1, 2, 0]);
+  it('a fall on floor 3 or higher earns one, the top pays in styles instead, and retrying the same climb never pays twice', () => {
+    expect([souvenirsDue(climb('a', 'defeat', 2)), souvenirsDue(climb('a', 'defeat', 3)), souvenirsDue(climb('a', 'victory', 10)), souvenirsDue(climb('a', 'fight', 9))]).toEqual([0, 1, 0, 0]);
     expect(bringHomeSouvenirs(climb('a', 'defeat', 2))).toHaveLength(0);
     const first = bringHomeSouvenirs(climb('a', 'defeat', 5));
     expect(first).toHaveLength(1);
     expect(bringHomeSouvenirs(climb('a', 'defeat', 6))).toHaveLength(0);
-    const top = bringHomeSouvenirs(climb('a', 'victory', 10));
-    expect(top).toHaveLength(1);
-    expect(top[0]).not.toBe(first[0]);
+    expect(bringHomeSouvenirs(climb('a', 'victory', 10))).toHaveLength(0);
     expect(WardrobeStorage.getUnlockedAssets().has(first[0])).toBe(true);
   });
 

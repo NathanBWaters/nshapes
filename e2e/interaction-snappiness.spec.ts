@@ -363,10 +363,12 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
 
     await installSnappinessHooks(page);
     await configureIphone14Cdp(page);
+    // A returning player: Start opens the setup screen, not the demo.
+    await page.addInitScript(() => localStorage.setItem('trioevo-storage\\summit_progress', JSON.stringify({ v: 1, demoDone: true })));
 
     // 1. Cold load Home (`/`) — assert 0 React #418 hydration errors and ready images
     await page.goto('/', { timeout: 90_000, waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 45_000 });
     // Let Game.tsx's idle prefetch (`1800ms + 450ms*2` for `StyleStoreModal` & `deferredBundle`)
     // and `nb3Preload` (`2600ms`) trigger and finish compiling/evaluating in Metro dev mode so
     // subsequent taps measure real UI interaction latency rather than background bundle eval mid-click.
@@ -410,7 +412,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     await expect(page.getByTestId('style-store-close')).toHaveCount(0);
 
     // 4. Summit Peak Setup + Fighter select + Back
-    await measureTap(page, page.getByTestId('menu-lab'), 'Home -> Summit Peak Setup', {
+    await measureTap(page, page.getByTestId('menu-start'), 'Home -> Summit Peak Setup', {
       maxPaintMs: 1200,
       maxLongTaskMs: 1100,
     });
@@ -426,7 +428,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
       maxPaintMs: 650,
       maxLongTaskMs: 600,
     });
-    await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 15_000 });
 
     expect(errors, 'Zero console/page errors across Home, Modals & Summit').toEqual([]);
   });

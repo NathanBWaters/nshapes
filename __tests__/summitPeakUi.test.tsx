@@ -2,7 +2,7 @@
  * Summit Peak — Engine-Driven UI Integration & Adventure Consolidation Tests.
  *
  * Verifies:
- *  1. Main Menu promotes Summit Peak (`menu-lab`) as flagship roguelike & hides legacy Starfall Summit.
+ *  1. (Main Menu: see `summitGame.test.tsx`.)
  *  2. Setup screen displays SUMMIT PEAK, 15 fighters (1:1 roster), and Solo / 2–8P Co-Op switcher.
  *  3. Battle screen renders shared Adventure Mode stage (`StageBackdrop`, `HpBar`, `GameBoard`) & Gear Rail.
  *  4. Breakdown Menu embeds TrioEvo's shared `<BattleDamageStory>` Weapon Damage Graph + match receipts.
@@ -11,7 +11,6 @@
  */
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
-import MainMenu from '@/components/MainMenu';
 import { LabMode } from '@/lab/LabMode';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBoardOverlay, LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
@@ -60,29 +59,6 @@ const playEngineMatches = (fighter: Parameters<typeof createLabRunForFighter>[0]
 };
 
 describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', () => {
-  it('promotes Summit Peak on Main Menu and hides legacy Starfall Summit', () => {
-    const onSelectLab = jest.fn();
-    const screen = render(
-      wrap(
-        <MainMenu
-          onSelectAdventure={noop}
-          onSelectLab={onSelectLab}
-          onSelectOptions={noop}
-        />
-      )
-    );
-
-    const text = collectText(screen.toJSON());
-    expect(text).toContain('Summit Peak');
-    expect(text).toContain('ROGUELIKE');
-    expect(text).not.toContain('CONTRAPTION LAB');
-    expect(text).not.toMatch(BANNED_TRADEMARK);
-    expect(screen.queryByTestId('menu-spire')).toBeNull();
-    expect(screen.getByTestId('menu-lab')).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId('menu-lab'));
-    expect(onSelectLab).toHaveBeenCalledTimes(1);
-  });
 
   it('renders Summit Peak Setup with all 15 heroes and Solo / 2–8P Co-Op mode switcher', () => {
     const screen = render(wrap(<LabMode onExit={noop} />));
@@ -98,9 +74,12 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       expect(screen.getByTestId(`lab-fighter-${fp.id}`)).toBeTruthy();
     }
 
-    // Selecting March Hare updates the 1:1 loadout preview (Crit starter weapon)
+    // A locked hero says who to win with; an open one shows what they bring.
     fireEvent.press(screen.getByTestId(`lab-fighter-${getLabFighterPassive('March Hare').id}`));
+    expect(screen.getByTestId('lab-hero-locked')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('lab-start-run'));
     expect(screen.getByTestId('lab-hero-loadout')).toBeTruthy();
+    expect(screen.queryByTestId('lab-fight-screen')).toBeNull();
 
     // Switching to 2–8P Co-Op renders the shared SpireCoopLobby tailored for Summit Peak
     fireEvent.press(screen.getByTestId('lab-mode-coop'));

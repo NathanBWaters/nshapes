@@ -2,7 +2,7 @@
  * Static Guardrail Validator for Summit Peak (`scripts/validate-summit-peak.ts`).
  *
  * Enforces Adventure-grade integrity across Summit Peak's catalog, engine, copy, and icons:
- *  1. Every Fighter (15), Weapon (38), Relic (138), and Attribute (20) has unique IDs & registered ICON_REGISTRY keys.
+ *  1. Every Fighter (15), Weapon (38), Relic (153), and Attribute (20) has unique IDs & registered ICON_REGISTRY keys.
  *  2. 100% Mechanical Honesty: EVERY weapon ID and relic ID in `catalog.ts` is referenced in `src/lab/engine.ts`.
  *  3. Plain-English Copy Standard: summaries <= 135 chars, zero banned terms ("dimension", "1D".."5D", "pink").
  *  4. Zero trademarked references across `src/lab/`.

@@ -580,53 +580,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     expectIds(rewardView, ['spire-draft-clash-0', 'spire-draft-synergy-1']);
   });
-
-  it('displays clear Tier X/Y badges for Shop Upgrades and renders ZERO user-facing "Spire" copy across every Summit & Menu UI', () => {
-    resetSpireStorage();
-    const baseRun = createSpireRun('Orange Tabby', 1, 4242);
-    const checkMenu = (label: string) => expect(assertNoSpireText(render(<MainMenu onSelectAdventure={noop} onSelectSpire={noop} onSelectOptions={noop} />).toJSON(), label)).toContain('Starfall Summit');
-    checkMenu('MainMenu (fresh)');
-    writeSpireMeta({ ...createInitialSpireMeta(), totalRuns: 3, victories: 1, bestFloor: 21, highestAscensionUnlocked: 1 });
-    checkMenu('MainMenu (meta)');
-    writeSpireRun(baseRun);
-    checkMenu('MainMenu (live)');
-    resetSpireStorage();
-
-    const setupText = assertNoSpireText(renderSetup().toJSON(), 'SpireSetup (fresh)');
-    expect(setupText).toContain('STARFALL SUMMIT');
-    expect(setupText).toContain('Begin Summit Climb');
-    assertNoSpireText(renderSetup({ activeRun: baseRun }).toJSON(), 'SpireSetup (active)');
-    expect(assertNoSpireText(render(<SpireHeader run={baseRun} onOpenBuild={noop} onExitToMenu={noop} />).toJSON(), 'SpireHeader')).toContain('Inspect Summit gear');
-    expect(assertNoSpireText(render(<SpireBuildModal visible run={baseRun} onClose={noop} />).toJSON(), 'SpireBuildModal')).toContain(`YOUR GEAR · Seed ${baseRun.seed}`);
-    assertNoSpireText(render(<SpireMap run={baseRun} onSelectNode={noop} onReorderWeapon={noop} />).toJSON(), 'SpireMap');
-
-    const inPreview = selectSpireNode(baseRun, reachableNodeIds(baseRun.map, null)[0]);
-    assertNoSpireText(render(<SpireEncounterPreview run={inPreview} encounter={inPreview.activeEncounter!} onFight={noop} onInspectBuild={noop} onBack={noop} />).toJSON(), 'SpireEncounterPreview');
-
-    const shopText = assertNoSpireText(renderShop(
-      { ...baseRun, coins: 300, upgrades: { ...baseRun.upgrades, heavy_hitter: 1 } },
-      makeSpireShop({ weapons: [{ weaponId: 'war-drum', level: 2, price: 65, sold: false }], upgrades: [{ upgradeId: 'heavy_hitter', price: 65, sold: false }, { upgradeId: 'evolution_lab', price: 80, sold: false, locked: true }] }),
-    ).toJSON(), 'SpireShop');
-    expect(shopText).toContain('Heavy Hitter (Tier 2/3)');
-    expect(shopText).toContain('Evolution Lab (Tier 2/3 · Held)');
-
-    expect(assertNoSpireText(renderCampfire(baseRun).toJSON(), 'SpireCampfire')).toContain('ascending the Summit');
-    const rested = campfireRest({ ...baseRun, hearts: Math.max(1, baseRun.maxHearts - 2), phase: 'campfire', campfire: { healAmount: 3, resolved: false } });
-    assertNoSpireText(renderCampfire(rested).toJSON(), 'SpireCampfire (rested)');
-
-    for (const ev of SPIRE_EVENTS) {
-      assertNoSpireText(render(<SpireEvent {...spireEventProps({ ...baseRun, coins: 200 }, { eventId: ev.id, resolved: false })} />).toJSON(), `SpireEvent (${ev.id})`);
-    }
-    assertNoSpireText(render(<SpireTreasure run={baseRun} treasure={{ coins: 80, weaponOffer: { weaponId: 'war-drum', level: 2 }, claimed: false }} onClaim={noop} onLeave={noop} />).toJSON(), 'SpireTreasure');
-
-    expect(assertNoSpireText(renderReward(
-      { ...baseRun, act: 1, endless: false },
-      makeSpireReward({ nodeKind: 'boss', foeName: 'The Hydra', coinsEarned: 130, parryBonusCoins: 10, dpm: 900, biggestHit: 120, parries: 2, perfectParries: 1, weaponClaimed: true, isActBoss: true }),
-      {}, true,
-    ).toJSON(), 'SpireRewardScreen (Final Summit Boss)')).toContain('Claim Summit Victory!');
-    expect(assertNoSpireText(renderEnd({ ...baseRun, act: 3, phase: 'victory' }, true, { onEnterEndless: noop }).toJSON(), 'SpireEndScreen (victory)')).toContain('SUMMIT CONQUERED!');
-    expect(assertNoSpireText(renderEnd({ ...baseRun, phase: 'defeat', defeatedBy: undefined }, false).toJSON(), 'SpireEndScreen (defeat)')).toContain('the Summit');
-  });
 });
 
 describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inline Swap Flow', () => {

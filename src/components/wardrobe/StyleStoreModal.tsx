@@ -24,7 +24,9 @@ import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { loadAdventureSave } from '@/adventure/save';
+import { loadSummitProgress } from '@/lab/progress';
+import { heroWhoBrings } from '@/lab/signatures';
+import type { CharacterName } from '@/types';
 import { sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
@@ -113,7 +115,10 @@ const IRIS_OPTIONS: readonly { id: string | null; name: string; color: string }[
 const EMPTY_EYE_STYLES: readonly EyeStyleDef[] = [];
 const EMPTY_EMOTES: readonly EmoteDef[] = [];
 const EMPTY_EMOTIONS: readonly EmotionMetaItem[] = [];
-const UNRESCUED_FIGHTER_HINT = 'Rescue this friend in Adventure Mode to dress them up!';
+const lockedHeroHint = (name: string): string => {
+  const bringer = heroWhoBrings(name as CharacterName);
+  return bringer ? `Win a climb with ${bringer} and ${name} joins your team!` : 'Win a climb to bring in a new hero!';
+};
 
 const unlockShortHintFor = (key: WardrobeAssetKey): string =>
   formatWardrobeUnlockShortHint(getWardrobeUnlockSource(key));
@@ -172,7 +177,7 @@ function sortCatalog<T extends { id: string }>(
 function loadRescuedFighterSet(): ReadonlySet<RigCharacterId> {
   const out = new Set<RigCharacterId>(['orange_tabby']);
   try {
-    for (const name of loadAdventureSave().unlockedFighters) {
+    for (const name of loadSummitProgress().heroes) {
       const id = resolveRigCharacterId(name);
       if (id) out.add(id);
     }
@@ -215,8 +220,8 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
         accessibilityRole="button" accessibilityState={{ selected: isSelected }}
         accessibilityLabel={
           hideUnrescuedIdentity
-            ? `Unrescued friend (locked in Adventure Mode)${wornSuffix}`
-            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Adventure Mode)' : ''}${wornSuffix}`
+            ? `${lockedHeroHint(char.name)}${wornSuffix}`
+            : `Switch to ${char.name}${wornSuffix}`
         }
         style={[
           st.charPill, isWide ? st.charPillWide : st.charPillCompact,
@@ -346,7 +351,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
   const [tryOnEyeStyle, setTryOnEyeStyle] = useState<EyeStyleDef | null>(null);
   const [stageCaption, setStageCaption] = useState('');
   const [lastEquippedPeelKey, setLastEquippedPeelKey] = useState<string | null>(null);
-  const [persistedRescuedIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
+  const [persistedRescuedIds, setPersistedRescuedIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
+  useEffect(() => { if (visible) setPersistedRescuedIds(loadRescuedFighterSet()); }, [visible]);
   const rescuedFighterIds = useMemo<ReadonlySet<RigCharacterId>>(() => {
     if (!unlockedFighters?.length) return persistedRescuedIds;
     const merged = new Set<RigCharacterId>(persistedRescuedIds);
@@ -583,7 +589,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
     sfx('click');
     triggerHaptic('light');
     if (!stateRef.current.rescued.has(charId)) {
-      flashCaption(UNRESCUED_FIGHTER_HINT);
+      flashCaption(lockedHeroHint(CHARACTERS.find(c => c.id === charId)?.name ?? ''));
       return;
     }
     setActiveCharId(charId);

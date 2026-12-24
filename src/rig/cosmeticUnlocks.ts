@@ -80,12 +80,6 @@ export const EARLY_CAMPAIGN_COSMETIC_PAIRS: readonly EarlyCampaignCosmeticDrop[]
   earlyPair('1-5', 'Counting 1-2-3', 'Tally-Pip', ['hat', 'outfit'], ['dice_123_antenna', 'cozy_hoodie']),
 ];
 
-const FINALE_BOSS_LABEL: Readonly<Record<FinaleBossSlug, string>> = {
-  'all-the-brains': 'All the Brains',
-  'nebula-tri-hydra': 'Nebula Tri-Hydra',
-  'chrono-architect-zero': 'Chrono-Architect Zero',
-};
-
 type AdvDrop = readonly [WardrobeAssetKey, 1 | 2 | 3];
 const adv = (
   levelId: string, levelName: string, drops: readonly AdvDrop[], isBoss?: true, bossSlug?: FinaleBossSlug
@@ -257,41 +251,16 @@ export function getWardrobeUnlockSource(key: WardrobeAssetKey): WardrobeUnlockSo
   return SOURCE_BY_KEY.get(key) ?? { kind: 'starter' };
 }
 
+/** Every style is won on Summit Peak: a climb that reaches the top lets you pick, and a good try brings a living one. */
 export function formatWardrobeUnlockShortHint(source: WardrobeUnlockSource): string {
-  switch (source.kind) {
-    case 'starter': return 'FREE';
-    case 'adventure_star':
-      return source.star <= 2 ? (source.isBoss ? `${source.levelId} Boss` : `${source.levelId} Clear`) : `${source.levelId} ★`;
-    case 'adventure_bounty_count': return source.count === 1 ? '1 Bounty' : `${source.count} Bounties`;
-    case 'spire_act1_boss': return 'Summit Act 1';
-    case 'spire_victory': return 'Summit Win';
-    case 'spire_ascension': return `Summit Asc ${source.minAscension}+`;
-    case 'spire_daily': return 'Daily Summit';
-    case 'peak_souvenir': return 'Summit Peak';
-  }
+  return source.kind === 'starter' ? 'FREE' : source.kind === 'peak_souvenir' ? 'Floor 3+' : 'Win a climb';
 }
 
 export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
-  switch (source.kind) {
-    case 'starter': return 'Starter Wardrobe — unlocked from the start!';
-    case 'adventure_star':
-      if (source.bossSlug) {
-        const bossName = FINALE_BOSS_LABEL[source.bossSlug];
-        return source.star <= 2
-          ? `Defeat ${bossName} on ${source.levelId} ${source.levelName} in Adventure`
-          : `Complete a Challenge vs ${bossName} on ${source.levelId} ${source.levelName} in Adventure`;
-      }
-      return source.star <= 2
-        ? (source.isBoss ? `Defeat Boss ${source.levelId} ${source.levelName} in Adventure` : `Clear ${source.levelId} ${source.levelName} in Adventure`)
-        : `Complete a Challenge on ${source.levelId} ${source.levelName} in Adventure`;
-    case 'adventure_bounty_count':
-      return source.count === 1 ? 'Complete your first Bounty in Adventure Mode' : `Complete ${source.count} Bounties in Adventure Mode`;
-    case 'spire_act1_boss': return 'Defeat the Act 1 Boss in Starfall Summit';
-    case 'spire_victory': return 'Win a Starfall Summit climb';
-    case 'spire_ascension': return `Clear Starfall Summit Ascension ${source.minAscension}+`;
-    case 'spire_daily': return 'Complete a Daily Climb in Starfall Summit';
-    case 'peak_souvenir': return 'Climb Summit Peak to floor 3 or higher. Something will follow you home';
-  }
+  if (source.kind === 'starter') return 'Yours from the start!';
+  return source.kind === 'peak_souvenir'
+    ? 'Climb to floor 3 or higher. Something will follow you home'
+    : 'Reach the top of Summit Peak and pick your prize';
 }
 
 const SLOT_LABEL: Readonly<Record<CosmeticSlot, string>> = {

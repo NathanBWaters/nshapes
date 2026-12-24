@@ -61,6 +61,7 @@ import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
 import { buildLabCoopDamageBreakdown } from './damageStory';
 import { LAB_VOICE_MAP } from './engine';
+import type { CrewClimber, CrewStats } from './crewStory';
 import type { LabFightState, LabRunState } from './types';
 
 export { disambiguateCoopPlayerNames };
@@ -204,6 +205,8 @@ export interface UseCoopLabResult {
   localPlayer: LabCoopPlayerView | null;
   allyPlayers: readonly LabCoopPlayerView[];
   allyPlayer: LabCoopPlayerView | null;
+  /** Everyone on the climb with what they did, you first (`crewStory.ts`). */
+  crew: readonly CrewClimber[];
   partySize: number;
   canStartClimb: boolean;
   allReadyInShop: boolean;
@@ -226,6 +229,8 @@ export interface UseCoopLabResult {
   toggleReady: () => void;
   selectFighter: (fighter: CharacterName) => void;
   kickPlayer: (playerId: string) => void;
+  /** The host's choice for the whole party: 0, 1 or 2 (`difficulty.ts`). */
+  chooseDifficulty: (rank: number) => void;
   startClimb: (seed?: number) => void;
   startFloorFight: (payload: StartLabFloorFightPayload) => void;
   reportMatchDamage: (payload: ReportLabMatchDamagePayload) => void;
@@ -306,7 +311,7 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
     ...(Object.keys(equippedEvolutions).length > 0 ? { equippedEvolutions } : {}),
     ...(run.evolvedWeapons.length > 0 ? { unlockedEvolutions: [...run.evolvedWeapons] } : {}),
     ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
-    stats: { ...run.stats },
+    stats: { ...run.stats, coinsEarned: run.attrs.totalCoinsEarned },
     ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
   };
 };
@@ -1180,6 +1185,8 @@ export const useCoopLab = ({
     [clientRef],
   );
 
+  const chooseDifficulty = useCallback((rank: number) => { clientRef.current?.updateLobby({ ascension: rank }); }, [clientRef]);
+
   const startClimb = useCallback(
     (seed?: number) => {
       const c = clientRef.current;
@@ -1485,6 +1492,21 @@ export const useCoopLab = ({
     [snapshot?.phaseReady],
   );
 
+  const crew = useMemo<readonly CrewClimber[]>(() => {
+    const climbed = new Map((climbComparison?.players ?? []).map(p => [p.playerId, p]));
+    return [...rawPlayers]
+      .sort((a, b) => (a.playerId === localPid ? -1 : b.playerId === localPid ? 1 : 0))
+      .map((p, i) => {
+        const wardrobe = p.wardrobe ?? p.build?.wardrobe, told = climbed.get(p.playerId);
+        const stats = (p.build?.stats ?? {}) as CrewStats;
+        return {
+          id: p.playerId, name: displayNameMap.get(p.playerId) ?? p.name, hero: migrateCharacterName(p.fighter), isLocal: p.playerId === localPid,
+          color: COOP_PLAYER_PALETTE[i % COOP_PLAYER_PALETTE.length], ...(wardrobe ? { wardrobe } : {}),
+          stats: { ...stats, totalDamage: Math.max(told?.totalDamage ?? 0, Number(stats.totalDamage) || 0), totalMatches: Math.max(told?.sets ?? 0, Number(stats.totalMatches) || 0) },
+        };
+      });
+  }, [rawPlayers, displayNameMap, localPid, climbComparison]);
+
   const playerViews = useMemo(
     () => rawPlayers.map(p => toLabPlayerView(p, displayNameMap, phaseReadyByPlayer)),
     [rawPlayers, displayNameMap, phaseReadyByPlayer],
@@ -1561,6 +1583,7 @@ export const useCoopLab = ({
     localPlayer,
     allyPlayers,
     allyPlayer,
+    crew,
     partySize,
     canStartClimb,
     allReadyInShop,
@@ -1583,6 +1606,7 @@ export const useCoopLab = ({
     toggleReady,
     selectFighter,
     kickPlayer,
+    chooseDifficulty,
     startClimb,
     startFloorFight,
     reportMatchDamage,

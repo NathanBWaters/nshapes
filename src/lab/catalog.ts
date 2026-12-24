@@ -4,7 +4,7 @@
  *  - 20 First-Class Live Run Attributes (Core, Trait-Hunt, Luck, Crit, Vitality & Clone Trios!)
  *  - 15 Playable TrioEvo Fighters with signature 1:1 Starter Kits & Passives
  *  - 38 Physical Board-Changing, Crit, Vitality, Trait-Hunt & Clone Weapons (tiered T1–T3, Board-Shapers flagged)
- *  - 138 Arena-Roguelike Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics with crisp `+/-` trade-offs
+ *  - 153 Arena-Roguelike Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics with crisp `+/-` trade-offs
  *  - Calibrated 6-Floor + Endless Enemy Ladder with Adventure-style Dynamic Shifting Traits
  *
  * Every icon key is verified against `ICON_REGISTRY` in `src/components/Icon.tsx`.
@@ -853,7 +853,7 @@ export const LAB_WEAPON_MAP: ReadonlyMap<string, LabWeaponDef> = new Map(
   LAB_WEAPONS.map(w => [w.id, w])
 );
 
-  /** 138 Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics across 4 Rarity Tiers! */
+  /** 153 Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics across 4 Rarity Tiers! */
 export const LAB_RELICS: readonly LabRelicDef[] = [
   // ═══ TIER 1 · COMMON (20 Foundation & Starter Focus Items, 12–16¢) ═══════
   {
@@ -2883,6 +2883,113 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     maxStacks: 1,
     bridgeLabel: 'LEGENDARY · Clone → Everything!',
     summary: 'Clone Trios fire a free Blast + Laser, permanently add +10% to all proc odds, and pay +10 Coins!',
+  },
+
+  // ═══ SIGNATURE ITEMS (one made for each hero, hidden until you win as them: `signatures.ts`) ═══
+  {
+    id: 'nine-lives', name: 'Nine Lives', icon: 'lorc/cat', accent: '#DC2626', rarity: 4, price: 62, scope: 'run_grow',
+    from: ['vitality'], to: ['vitality', 'shields'], maxStacks: 1,
+    signatureOf: 'Orange Tabby', artId: 'nine_lives',
+    bridgeLabel: 'Lost Hearts → Damage',
+    summary: 'Once a floor, a knockout leaves you with 1 heart. Every heart you lose adds +12 Set damage all climb, up to 9 times.',
+  },
+  {
+    id: 'lightning-tail', name: 'Lightning Tail', icon: 'lorc/power-lightning', accent: '#D97706', rarity: 3, price: 44, scope: 'wave',
+    from: ['streak'], to: ['streak', 'echo'], maxStacks: 1,
+    signatureOf: 'Sly Fox', artId: 'combo',
+    bridgeLabel: 'Speed → Time + Echo',
+    summary: 'Every Set made within 5.5 seconds puts 2 seconds back on the clock. Every 2nd fast Set in a row makes a sure Echo.',
+  },
+  {
+    id: 'golden-bone', name: 'Golden Bone', icon: 'delapouite/sitting-dog', accent: '#CA8A04', rarity: 4, price: 64, scope: 'run',
+    from: ['holo'], to: ['holo', 'board'], maxStacks: 1,
+    signatureOf: 'Corgi', artId: 'corgi_golden_retriever',
+    bridgeLabel: 'Sets → Holo',
+    summary: 'Every 2nd Set, the 3 new cards all arrive Holo and carry +8 damage.',
+  },
+  {
+    id: 'northern-lights', name: 'Northern Lights', icon: 'delapouite/prism', accent: '#0E7490', rarity: 4, price: 64, scope: 'run',
+    from: ['rainbow'], to: ['laser'], maxStacks: 1,
+    signatureOf: 'Emperor Penguin', artId: 'penguin_aurora_refraction',
+    bridgeLabel: 'Rainbow → 3 Lasers',
+    summary: 'Every Rainbow Set fires 3 free Lasers, one through each card you matched. Lasers deal +10 damage to every card they hit.',
+  },
+  {
+    id: 'high-tide', name: 'High Tide', icon: 'lorc/big-wave', accent: '#0284C7', rarity: 4, price: 64, scope: 'run_grow',
+    from: ['echo'], to: ['echo', 'vitality'], maxStacks: 1,
+    signatureOf: 'Axolotl', artId: 'tidal_counter',
+    bridgeLabel: 'Echo → Damage + Hearts',
+    summary: 'Echo Sets deal ×3 damage. An Echo at full hearts adds +1 max heart, up to 6 times.',
+  },
+  {
+    id: 'iron-bamboo', name: 'Iron Bamboo', icon: 'delapouite/bamboo', accent: '#15803D', rarity: 4, price: 64, scope: 'run',
+    from: ['vitality'], to: ['blast'], maxStacks: 1,
+    signatureOf: 'Panda', artId: 'panda_seismic_weight',
+    bridgeLabel: 'Every Set → Blast',
+    summary: 'Every Set fires 3 free Blasts. With 4 hearts or less, every Set also deals ×2 damage.',
+  },
+  {
+    id: 'living-mountain', name: 'Living Mountain', icon: 'lorc/turtle', accent: '#4D7C0F', rarity: 4, price: 66, scope: 'run',
+    from: ['slot_power'], to: ['slot_power'], maxStacks: 1,
+    signatureOf: 'Cairn Turtle', artId: 'living_monument',
+    bridgeLabel: 'Middle Spot → Every Set',
+    summary: 'The middle spot adds its damage to every Set, wherever you match, and grows +8 damage each time.',
+  },
+  {
+    id: 'eternal-flame', name: 'Eternal Flame', icon: 'lorc/fireball', accent: '#EA580C', rarity: 4, price: 66, scope: 'run',
+    from: ['fire'], to: ['fire', 'board'], maxStacks: 1,
+    signatureOf: 'Ember Tiger', artId: 'crucible_blaze',
+    bridgeLabel: '3rd Set → Board on Fire',
+    summary: 'Every 3rd Set sets the whole board on Fire.',
+  },
+  {
+    id: 'money-cannon', name: 'Money Cannon', icon: 'delapouite/gold-stack', accent: '#B45309', rarity: 4, price: 64, scope: 'run',
+    from: ['coins'], to: ['coins'], maxStacks: 1,
+    signatureOf: 'Plump Pig', artId: 'raccoon_compound_interest',
+    bridgeLabel: 'Coins → Damage',
+    summary: 'Every coin you earn in a fight also hits the foe for 9 damage.',
+  },
+  {
+    id: 'black-market', name: 'Black Market', icon: 'lorc/domino-mask', accent: '#6D28D9', rarity: 4, price: 62, scope: 'run',
+    from: ['coins', 'luck'], to: ['luck'], maxStacks: 1,
+    signatureOf: 'Bandit Raccoon', artId: 'raccoon_black_market_syndicate',
+    bridgeLabel: '2 Free Items Every Shop',
+    summary: 'The 2 most expensive items in every new Shop are free.',
+  },
+  {
+    id: 'super-ball', name: 'Super Ball', icon: 'lorc/bouncing-sword', accent: '#0D9488', rarity: 3, price: 44, scope: 'run',
+    from: ['ricochet', 'marks'], to: ['ricochet'], maxStacks: 1,
+    signatureOf: 'Crafty Platypus', artId: 'fetch',
+    bridgeLabel: 'Marked → Extra Bounces',
+    summary: '+20% Bounce chance. A Bounce that hits a Marked card hits 2 more times, up to 6.',
+  },
+  {
+    id: 'thunderhead', name: 'Thunderhead', icon: 'lorc/lightning-branches', accent: '#7C3AED', rarity: 4, price: 66, scope: 'run',
+    from: ['bolts'], to: ['bolts'], maxStacks: 1,
+    signatureOf: 'Chill Capybara', artId: 'voltaic_storm',
+    bridgeLabel: 'Any Bolt → All-Bolt',
+    summary: 'A Set with any bolt in it counts as an all-bolt Set.',
+  },
+  {
+    id: 'power-nap', name: 'Power Nap', icon: 'caro-asercion/sloth', accent: '#0F766E', rarity: 3, price: 42, scope: 'run',
+    from: ['streak'], to: ['slot_power'], maxStacks: 1,
+    signatureOf: 'Sleepy Sloth', artId: 'coiled_ambush',
+    bridgeLabel: 'Slow Sets → Time + Damage',
+    summary: 'Every Set made after a wait of 4 seconds or more deals +60% damage and puts 2 seconds back on the clock.',
+  },
+  {
+    id: 'fourth-beat', name: 'Fourth Beat', icon: 'delapouite/metronome', accent: '#BE123C', rarity: 4, price: 66, scope: 'run',
+    from: ['crit'], to: ['crit', 'blast', 'laser', 'ricochet'], maxStacks: 1,
+    signatureOf: 'March Hare', artId: 'four_four_pocket',
+    bridgeLabel: '4th Set → Everything',
+    summary: 'Every 4th Set is a sure Crit and fires 2 free Blasts, 2 Lasers and 2 Bounces.',
+  },
+  {
+    id: 'top-banana', name: 'Top Banana', icon: 'lorc/monkey', accent: '#CA8A04', rarity: 4, price: 64, scope: 'run',
+    from: ['board'], to: ['slot_power', 'board'], maxStacks: 1,
+    signatureOf: 'Monkey', artId: 'third_card_crown',
+    bridgeLabel: '3rd Card Stays',
+    summary: 'The 3rd card you tap stays on the board and gains +8 damage.',
   },
 ];
 

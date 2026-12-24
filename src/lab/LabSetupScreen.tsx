@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-n
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer, StitchedButton, type CraftIconName } from '@/components/papercraft';
 import { GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import type { CharacterName } from '@/types';
@@ -19,6 +19,11 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_FIGHTER_PASSIVES, getLabFighterPassive } from './catalog';
 import { labHeroBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
+import { LabDifficultyPicker } from './LabDifficultyPicker';
+import { labDifficulty } from './difficulty';
+import { hardestWin, type SummitProgress } from './progress';
+import { heroWhoBrings } from './signatures';
+import type { LabDifficultyId } from './types';
 import { LabItemArt, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
 
@@ -27,6 +32,15 @@ export interface LabSetupScreenProps {
   onPick: (fighter: CharacterName) => void;
   mode: 'solo' | 'coop';
   onMode: (mode: 'solo' | 'coop') => void;
+  /** Who has joined, and the hardest climb each has won. In a party everybody is open. */
+  progress: SummitProgress;
+  /** Straight from the demo: say what this screen is for. */
+  welcome?: boolean;
+  difficulty: LabDifficultyId;
+  onDifficulty: (id: LabDifficultyId) => void;
+  /** A climb is waiting on this device: "Floor 4 as Sly Fox". */
+  waiting?: string | null;
+  onResume?: () => void;
   onStart: () => void;
   onSurprise: () => void;
   onExit: () => void;
@@ -39,13 +53,17 @@ export interface LabSetupScreenProps {
 const MODES = [{ id: 'solo', label: 'Solo', icon: 'mountain-comet' }, { id: 'coop', label: 'Co-op', icon: 'people' }] as const;
 
 /** One face in the crowd. On its own so that picking a hero redraws two faces, not fifteen. */
-const Face: React.FC<{ fighter: CharacterName; testID: string; selected: boolean; wide: boolean; size: number; onPick: (fighter: CharacterName) => void }> = memo(
-  function Face({ fighter, testID, selected, wide, size, onPick }) {
+const Face: React.FC<{ fighter: CharacterName; testID: string; selected: boolean; wide: boolean; size: number; locked: boolean; badge: CraftIconName | null; onPick: (fighter: CharacterName) => void }> = memo(
+  function Face({ fighter, testID, selected, wide, size, locked, badge, onPick }) {
     return (
       <TactilePressable testID={testID} onPress={() => onPick(fighter)} translateY={BTN_PRESS.smallTranslateY}
-        style={[s.face, wide && s.faceWide, selected && { backgroundColor: PAPER.goldLight, borderColor: INK }]}
-        accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={fighter}>
-        <FighterAvatar character={fighter} size={size} mood="idle" lightweight paperCutout showStandeeBase={false} />
+        style={[s.face, wide && s.faceWide, locked && s.faceLocked, selected && { backgroundColor: PAPER.goldLight, borderColor: INK }]}
+        accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={locked ? `${fighter}, not here yet` : fighter}>
+        <View style={locked && s.shadow}>
+          <FighterAvatar character={fighter} size={size} mood="idle" lightweight paperCutout={!locked} silhouette={locked} animate={!locked} showStandeeBase={false} />
+        </View>
+        {locked ? <View pointerEvents="none" style={s.faceMark}><CraftIcon name="lock" size={17} /></View>
+          : badge ? <View pointerEvents="none" style={s.faceMark} testID={`${testID}-won`}><CraftIcon name={badge} size={17} /></View> : null}
       </TactilePressable>
     );
   }
@@ -67,15 +85,29 @@ const HeroLands: React.FC<{ size: number; testID: string; children: React.ReactN
   return <Animated.View testID={testID} style={[{ height: size }, drop]}>{children}</Animated.View>;
 };
 
-export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick, mode, onMode, onStart, onSurprise, onExit, topInset, bottomInset, renderCoop }) => {
+export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
+  fighter, onPick, mode, onMode, progress, welcome = false, difficulty, onDifficulty, waiting, onResume, onStart, onSurprise, onExit, topInset, bottomInset, renderCoop,
+}) => {
   const { width, height } = useWindowDimensions();
   const textScale = useTextScale();
   const [open, setOpen] = useState<string>('gift');
+  const coop = mode === 'coop';
+  /** A locked face you tapped: a look at who it is and how to bring them. The hero you climb as stays picked. */
+  const [peeked, setPeeked] = useState<CharacterName | null>(null);
+  const peek = peeked && !coop && !progress.heroes.includes(peeked) ? peeked : null;
+  const bringer = peek ? heroWhoBrings(peek) : null;
   // The tapped face lights up at once; the big hero, who takes longer to draw, lands right behind it.
-  const onStage = useDeferredValue(fighter);
+  const onStage = useDeferredValue(peek ?? fighter);
+  const stageLocked = !coop && !progress.heroes.includes(onStage);
   // Steady across renders, so the other faces keep still.
   const latestPick = useRef(onPick);
-  useEffect(() => { latestPick.current = onPick; }, [onPick]);
+  useEffect(() => {
+    latestPick.current = (next) => {
+      const locked = !coop && !progress.heroes.includes(next);
+      setPeeked(locked ? next : null);
+      if (!locked) onPick(next);
+    };
+  }, [coop, onPick, progress.heroes]);
   const pick = useCallback((next: CharacterName) => { setOpen('gift'); latestPick.current(next); }, []);
   const hero = getLabFighterPassive(fighter);
   const weapons = hero.starterWeapons.map(id => labItemInfo('weapon', id)).filter((w): w is NonNullable<typeof w> => Boolean(w));
@@ -94,9 +126,13 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
 
   const picker = () => (
     <View style={s.picker} testID="lab-fighter-grid">
-      {LAB_FIGHTER_PASSIVES.map(fp => (
-        <Face key={fp.fighter} fighter={fp.fighter} testID={`lab-fighter-${fp.id}`} selected={fp.fighter === fighter} wide={wide} size={short ? 42 : 50} onPick={pick} />
-      ))}
+      {LAB_FIGHTER_PASSIVES.map(fp => {
+        const won = hardestWin(progress, fp.fighter);
+        return (
+          <Face key={fp.fighter} fighter={fp.fighter} testID={`lab-fighter-${fp.id}`} selected={fp.fighter === (peek ?? fighter)} wide={wide} size={short ? 42 : 50}
+            locked={!coop && !progress.heroes.includes(fp.fighter)} badge={won ? labDifficulty(won).icon : null} onPick={pick} />
+        );
+      })}
     </View>
   );
 
@@ -135,7 +171,13 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
     </View>
   );
 
-  const coop = mode === 'coop';
+  const howToBring = () => (
+    <View style={[s.kit, s.bring, PAPER_SHADOW.sm]} testID="lab-hero-locked">
+      <CraftIcon name="lock" size={34} />
+      <Text style={[s.bringText, { fontSize: scaleText(17, textScale) }]}>{bringer ? `Win as ${bringer} to bring ${peek} along` : `Win a climb to bring ${peek} along`}</Text>
+    </View>
+  );
+
   return (
     <View style={s.root} testID="lab-setup-screen">
       <LabPlace place="camp" topInset={topInset} onBack={onExit} backLabel="Main menu" backTestID="lab-back-menu"
@@ -152,10 +194,13 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
         }>
         <View style={[s.heroStage, coop && s.heroStageCoop]}>
           <Text style={[s.logo, { fontSize: short || coop ? 25 : 32, lineHeight: short || coop ? 29 : 37 }]}>SUMMIT PEAK</Text>
+          {welcome && !coop && <LabSign text="You’re ready! Pick who climbs." size={16} testID="lab-setup-welcome" />}
           {!coop && (
             <>
               <HeroLands key={onStage} size={heroSize} testID={`lab-hero-${onStage}`}>
-                <FighterAvatar character={onStage} size={heroSize} mood="victory" paperCutout showStandeeBase />
+                <View style={stageLocked && s.shadow}>
+                  <FighterAvatar character={onStage} size={heroSize} mood={stageLocked ? 'idle' : 'victory'} silhouette={stageLocked} paperCutout={!stageLocked} showStandeeBase />
+                </View>
               </HeroLands>
               <LabSign text={onStage} size={short ? 17 : 20} />
               <TactilePressable testID="lab-surprise-fighter" onPress={onSurprise} style={s.dice} accessibilityRole="button" accessibilityLabel="Climb as a random hero">
@@ -167,13 +212,24 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
       </LabPlace>
 
       <ScrollView style={s.root} contentContainerStyle={[s.content, short && s.contentShort, coop && s.contentCoop, coop && { paddingBottom: bottomInset + 20 }]} showsVerticalScrollIndicator={false}>
-        {coop ? renderCoop(() => <View style={s.coopPicker}>{picker()}{brings()}</View>) : <>{picker()}{brings()}</>}
+        {coop ? renderCoop(() => <View style={s.coopPicker}>{picker()}{brings()}</View>) : <>{picker()}{peek ? howToBring() : brings()}</>}
       </ScrollView>
 
       {!coop && (
-        <ModeDock bottomInset={bottomInset} narrow={width < 380} centered>
+        <ModeDock bottomInset={bottomInset} narrow={width < 380} centered
+          above={
+            <View style={s.dockTop}>
+              {waiting && onResume ? (
+                <View style={s.waiting} testID="lab-setup-waiting">
+                  <StitchedButton testID="lab-setup-resume" variant="cream" size="sm" label={`Resume ${waiting}`} onPress={onResume} />
+                  <Text style={[s.waitingText, { fontSize: scaleText(12.5, textScale) }]}>A new climb replaces it</Text>
+                </View>
+              ) : null}
+              <LabDifficultyPicker value={difficulty} onPick={onDifficulty} showLine={false} />
+            </View>
+          }>
           <View style={s.plate}>
-            <GoldPlayPlate testID="lab-start-run" label={`Climb as ${fighter}`} onPress={onStart} narrow={width < 380} leading={<CraftIcon name="mountain-comet" size={38} />} />
+            <GoldPlayPlate testID="lab-start-run" label={peek ? `Pick ${bringer ?? fighter}` : `Climb as ${fighter}`} sub={peek ? undefined : labDifficulty(difficulty).line} onPress={peek ? () => pick(bringer ?? fighter) : onStart} narrow={width < 380} leading={<CraftIcon name="mountain-comet" size={38} />} />
           </View>
         </ModeDock>
       )}
@@ -198,6 +254,15 @@ const s = StyleSheet.create({
   picker: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   face: { width: '18.4%', flexGrow: 0, aspectRatio: 1.16, minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderWidth: 1.75, borderBottomWidth: 4, borderColor: '#CBB28B' },
   faceWide: { aspectRatio: 1.35 },
+  faceLocked: { backgroundColor: '#E9DCC3' },
+  /** Somebody you have not met: a shadow, not a hole. */
+  shadow: { opacity: 0.52 },
+  faceMark: { position: 'absolute', right: 1, bottom: 0 },
+  bring: { minHeight: 150, alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 20 },
+  bringText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
+  dockTop: { gap: 8, paddingBottom: 9, width: '100%', maxWidth: 460, alignSelf: 'center' },
+  waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  waitingText: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744', flexShrink: 1 },
   kit: { borderRadius: 18, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderColor: '#CBB28B', padding: 8, gap: 8 },
   kitTexture: { ...StyleSheet.absoluteFillObject, borderRadius: 16, overflow: 'hidden' },
   tabs: { flexDirection: 'row', gap: 6 },

@@ -11,6 +11,8 @@
 import { FIGHT_EVENT, rateFight, type FunRating, type FunTag } from '@/analytics/fightEvent';
 import { commitStagedEvent, stageEvent, type FightProfileUpdate } from '@/analytics/posthog';
 import { getLabFighterPassive } from './catalog';
+import { isDemoRun } from './demo';
+import { labDifficulty } from './difficulty';
 import { computeLabLiveStats, LAB_FINAL_FLOOR } from './engine';
 import type { LabFightState, LabRunState } from './types';
 
@@ -41,6 +43,7 @@ export const buildLabFightEventProps = (
   extras: LabFightEventExtras
 ) => {
   const fightId = extras.fightId ?? `${run.runId}-f${fight.floor}-${Date.now()}`;
+  const demo = isDemoRun(run);
   const live = computeLabLiveStats(run, fight);
   const fighterPassive = getLabFighterPassive(run.fighter);
   const durationMs = Math.max(250, Math.round(fight.elapsedMs || (fight.timerTotalMs - fight.timeLeftMs)));
@@ -57,13 +60,13 @@ export const buildLabFightEventProps = (
   return {
     fight_id: fightId,
     mode: 'lab' as const,
-    level_id: `lab-floor-${fight.floor}`,
-    level_name: fight.enemy.title,
-    level_order: fight.floor,
+    level_id: demo ? 'lab-demo' : `lab-floor-${fight.floor}`,
+    level_name: demo ? 'Demo' : fight.enemy.title,
+    level_order: demo ? 0 : fight.floor,
     world: 1,
     side_path: false,
     boss: fight.enemy.isBoss,
-    practice: false,
+    practice: demo,
     foe: fight.enemy.name,
     fighter: run.fighter,
     outcome: extras.outcome,
@@ -98,6 +101,9 @@ export const buildLabFightEventProps = (
     // Rich Summit Peak build, Crit/Vitality, Co-Op & cascade telemetry
     lab_run_id: run.runId,
     lab_preset_id: run.presetId,
+    lab_is_demo: demo,
+    lab_difficulty: labDifficulty(run.difficulty).id,
+    lab_unlocked_items: run.unlockedItems?.length ?? 0,
     lab_fighter_passive_id: fighterPassive.id,
     lab_floor: fight.floor,
     lab_biome: fight.enemy.biome,
@@ -152,7 +158,7 @@ export const stageLabFight = (
     durationMs: props.duration_ms,
     fighter: run.fighter,
     weapons: [...run.weapons],
-    levelOrder: fight.floor,
+    levelOrder: props.level_order,
     levelId: props.level_id,
     world: 1,
     funRating: extras.funRating ?? null,

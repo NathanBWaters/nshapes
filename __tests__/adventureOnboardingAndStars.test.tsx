@@ -469,19 +469,6 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByTestId('map-node-1-4').props.accessibilityLabel).toContain('locked');
   });
 
-  it('the main menu invites a new player to Play and takes a returning one back to their next foe', () => {
-    const props = { onSelectAdventure: noop, onSelectOptions: noop };
-    const fresh = render(wrap(<MainMenu {...props} />));
-    expect(fresh.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Play');
-    expect(fresh.getByText('Outsmart the alien joyride—match shapes & rescue your friends!')).toBeTruthy();
-    fresh.unmount();
-
-    writeAdventureSave(createSaveBefore('1-5'));
-    const back = render(wrap(<MainMenu {...props} />));
-    expect(back.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Continue');
-    expect(back.getByText(/^Battle 5 · vs Tally-Pip\s+★ 7$/)).toBeTruthy();
-  });
-
   it('the results screen keeps what to do next in reach, with the next foe on the button', () => {
     const lvl = getLevel('1-2'), save = createNewSave(), baseWon = createRun(lvl, save, { seed: 3 });
     const won = { ...baseWon, status: 'won' as const, endReason: 'defeated' as const, challengeMet: true, foeHp: 0, colorSets: { red: 2, green: 0, purple: 0 }, roundStats: { ...baseWon.roundStats, maxStreak: 4 } };

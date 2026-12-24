@@ -104,12 +104,50 @@ export default {
   },
   'lab-souvenir': {
     id: 'lab-souvenir',
-    about: 'Summit Peak end screen: two souvenirs that followed you home pop in, then the first is put on',
-    path: '/dev/lab?view=victory&floor=5&fighter=Fox&seed=9',
+    about: 'Summit Peak, the end of a lost climb: the souvenir that followed you home pops in, then it is put on',
+    path: '/dev/lab?view=defeat&floor=5&fighter=Fox&seed=9',
     viewport: { width: 390, height: 844 },
     ready: (p, h) => h.until('lab-souvenirs'),
     trigger: async () => {},
     actions: [{ at: 60, do: p => p.locator('[data-testid^="lab-souvenir-wear-"]').first().dispatchEvent('click') }],
     frames: 110, preroll: 1, settleMs: 0, ambient: 0, mute: ['DEAD-STRETCH'],
+  },
+  'lab-demo-goal': {
+    id: 'lab-demo-goal',
+    about: 'The demo, the first Set a new player makes: the cards fly at the foe and the goal gets its tick',
+    path: '/dev/lab?view=demo&seed=3',
+    ready: (p, h) => h.until('lab-demo-line'),
+    prepare: async (p, h) => {
+      await h.advance(900);
+      // The first thing it asks for: three different colors.
+      thirdOfSet = await pickTwoCards(h, await p.evaluate(() => {
+        const color = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot => [...slot.querySelectorAll('[data-testid]')].map(el => /^card-(?:diamond|squiggle|oval)-(\w+)/.exec(el.dataset.testid)?.[1]).find(Boolean));
+        return ['red', 'green', 'purple'].map(c => color.indexOf(c));
+      }));
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 110,
+  },
+  'lab-win-prizes': {
+    id: 'lab-win-prizes',
+    about: 'The top of Summit Peak: the styles, the new hero and the item spring in one after the other, then a style is tried on and kept',
+    path: '/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4',
+    ready: (p, h) => h.until('lab-win-rewards'),
+    actions: [
+      { at: 70, do: p => p.locator('[data-testid^="lab-style-"]').first().dispatchEvent('click') },
+      { at: 100, do: p => p.locator('[data-testid="lab-style-keep"]').dispatchEvent('click') },
+    ],
+    trigger: async () => {},
+    frames: 140, preroll: 1, settleMs: 0, ambient: 0,
+  },
+  'lab-photo': {
+    id: 'lab-photo',
+    about: 'The team photo at the top: the page opens, the shutter is pressed, the flash and the finished picture',
+    path: '/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4',
+    ready: (p, h) => h.until('lab-take-photo'),
+    prepare: (p, h) => h.advance(1500),
+    trigger: (p, h) => h.tap('lab-take-photo'),
+    actions: [{ at: 50, do: (p, h) => h.tap('lab-photo-snap') }],
+    frames: 110,
   },
 };

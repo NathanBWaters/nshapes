@@ -392,8 +392,8 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
         />
       )
     );
-    fireEvent.press(view.getByTestId('style-store-char-panda'));
-    expect(view.getByText(/Rescue this friend in Adventure Mode/)).toBeTruthy();
+    fireEvent.press(view.getByTestId('style-store-char-monkey'));
+    expect(view.getByText(/Win a climb with Panda and Monkey joins/)).toBeTruthy();
 
     fireEvent.press(view.getByTestId('style-store-item-royal_crown'));
     const expectedHint = formatWardrobeUnlockHint(getWardrobeUnlockSource('cosmetic:royal_crown'));

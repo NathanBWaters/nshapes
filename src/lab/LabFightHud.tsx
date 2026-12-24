@@ -14,7 +14,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequen
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { CraftIcon, PaperTextureLayer, WeaponArtIcon, type CraftIconName } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon, type CraftIconName } from '@/components/papercraft';
 import { HpBar } from '@/adventure/components/BattleHudShared';
 import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
 import StageBackdrop from '@/adventure/components/StageBackdrop';
@@ -37,7 +37,7 @@ import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFight
 type LabLiveStats = ReturnType<typeof computeLabLiveStats>;
 
 /** What the little card over the board explains. */
-export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string }
+export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string; passiveArtId?: string }
 
 export interface LabFightHudProps {
   run: LabRunState;
@@ -71,6 +71,9 @@ export interface LabFightHudProps {
   coop?: boolean;
   coopBanner?: React.ReactNode;
   coopAllies?: React.ReactNode;
+  /** The demo's coach. While it is here, everything a first fight does not need stays away. */
+  demo?: React.ReactNode;
+  onSkipDemo?: () => void;
 }
 
 const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
@@ -115,9 +118,9 @@ const Notice: React.FC<{ text: string; color: string; icon: CraftIconName; testI
 
 /** One piece of gear on the shelf. It hops, and says what it just did, on its beat of the chain. */
 const GearChip: React.FC<{
-  testID: string; icon: IconName; artId?: string; accent: string; label: string; count?: number; evolved?: boolean;
+  testID: string; icon: IconName; artId?: string; passiveArtId?: string; accent: string; label: string; count?: number; evolved?: boolean;
   badge: string | null; selected: boolean; reduced: boolean; onPress: () => void;
-}> = memo(function GearChip({ testID, icon, artId, accent, label, count = 1, evolved = false, badge, selected, reduced, onPress }) {
+}> = memo(function GearChip({ testID, icon, artId, passiveArtId, accent, label, count = 1, evolved = false, badge, selected, reduced, onPress }) {
   const textScale = useTextScale();
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -138,7 +141,7 @@ const GearChip: React.FC<{
         style={[s.gear, evolved && s.gearEvolved, badge ? { borderColor: accent, borderBottomColor: accent } : null, selected && s.gearSelected]}
         accessibilityRole="button" accessibilityState={{ selected }}
         accessibilityLabel={`${label}${evolved ? ', evolved' : ''}${count > 1 ? `, ${count} of them` : ''}. What it does`}>
-        {artId ? <WeaponArtIcon weaponId={artId} fallbackIcon={icon} size={30} color={accent} /> : <Icon name={icon} size={24} color={accent} noShadow />}
+        {artId ? <WeaponArtIcon weaponId={artId} fallbackIcon={icon} size={30} color={accent} /> : passiveArtId ? <PassiveArtIcon passiveId={passiveArtId} fallbackIcon={icon} size={30} color={accent} /> : <Icon name={icon} size={24} color={accent} noShadow />}
       </TactilePressable>
       {count > 1 && <View pointerEvents="none" style={s.gearCount}><Text style={[s.gearCountText, { fontSize: scaleText(11, textScale) }]}>{count}</Text></View>}
       {evolved && <View pointerEvents="none" style={s.gearStar}><CraftIcon name="sparkles" size={15} /></View>}
@@ -161,7 +164,7 @@ const StepPill: React.FC<{ step: ChainStep; now: boolean }> = memo(function Step
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage, runningCoins,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice,
-  live, reduced, topInset, short, wide, coop = false, coopBanner, coopAllies,
+  live, reduced, topInset, short, wide, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
 }) {
   const textScale = useTextScale();
   const [inspect, setInspect] = useState<LabInspect | null>(null);
@@ -194,7 +197,13 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           <View pointerEvents="none" style={s.sceneShade} />
         </View>
 
-        <LabTopRow onBack={onExit} backLabel="Leave the climb" backTestID="lab-fight-exit" floor={run.floor}>
+        <LabTopRow onBack={onExit} backLabel={demo ? 'Main menu' : 'Leave the climb'} backTestID="lab-fight-exit" floor={demo ? undefined : run.floor}>
+          {demo ? (
+            <TactilePressable testID="lab-demo-skip" onPress={onSkipDemo} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.skipDemo} accessibilityRole="button" accessibilityLabel="Skip the demo">
+              <Text style={[s.skipDemoText, { fontSize: scaleText(14, textScale) }]}>Skip</Text>
+            </TactilePressable>
+          ) : (
+            <>
             <View ref={anchors.ref('coins')} collapsable={false}><LabTag icon="coin" value={run.coins} label={`${run.coins} coins`} testID="lab-hud-coins" /></View>
             <View ref={anchors.ref('clock')} collapsable={false}><LabTag icon="stopwatch" value={secs} label={`${secs} seconds left`} hot={secs <= 15} /></View>
             <TactilePressable testID="lab-hint-btn" onPress={onHint} disabled={run.hints <= 0 || Boolean(fight.caged)} translateY={BTN_PRESS.smallTranslateY}
@@ -203,6 +212,8 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <CraftIcon name="lightbulb" size={19} />
               <Text style={[s.hintText, { fontSize: scaleText(14, textScale) }]}>{run.hints}</Text>
             </TactilePressable>
+            </>
+          )}
         </LabTopRow>
 
         {coopBanner}
@@ -236,12 +247,12 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
         <StageAtmosphereOverlay biomeId={biome.id} compact isLive={live} />
       </View>
 
-      <View style={[s.shelf, wide && s.shelfWide]} testID="lab-gear-rail">
+      {(!demo || run.weapons.length > 0) && <View style={[s.shelf, wide && s.shelfWide]} testID="lab-gear-rail">
         <View pointerEvents="none" style={s.shelfTexture}><PaperTextureLayer tone="kraft" opacity={0.3} /></View>
-        <View style={s.life}>
+        {!demo && <View style={s.life}>
           <View ref={anchors.ref('hearts')} collapsable={false}><LabTag icon="heart" value={run.hearts} label={`${run.hearts} hearts`} size={fight.shields > 0 ? 'slim' : 'big'} hot={run.hearts <= 1} /></View>
           {fight.shields > 0 && <LabTag icon="shield" value={fight.shields} label={`${fight.shields} shields`} testID="lab-hud-shields" size="slim" />}
-        </View>
+        </View>}
         <ScrollView horizontal={!wide} showsHorizontalScrollIndicator={false} contentContainerStyle={[s.gearRow, wide && s.lineWrap]} style={s.gearScroll} onScrollEndDrag={() => anchors.measure()} onMomentumScrollEnd={() => anchors.measure()}>
           {run.weapons.map(id => {
             const w = LAB_WEAPON_MAP.get(id);
@@ -262,20 +273,20 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             if (!r) return null;
             return (
               <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
-                <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
+                <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} passiveArtId={r.artId} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
                   badge={step?.sourceRef === `relic:${id}` ? step.badge : null} selected={inspect?.key === id} reduced={reduced}
-                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon })} />
+                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, passiveArtId: r.artId })} />
               </View>
             );
           })}
         </ScrollView>
-        <TactilePressable testID="lab-open-build" onPress={onOpenBuild} style={s.build} accessibilityRole="button" accessibilityLabel={`My build: ${run.weapons.length} weapons, ${run.relics.length} items`}>
+        {!demo && <TactilePressable testID="lab-open-build" onPress={onOpenBuild} style={s.build} accessibilityRole="button" accessibilityLabel={`My build: ${run.weapons.length} weapons, ${run.relics.length} items`}>
           <CraftIcon name="briefcase" size={21} />
           <Text style={[s.buildText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Build</Text>
-        </TactilePressable>
-      </View>
+        </TactilePressable>}
+      </View>}
 
-      <View style={[s.line, wide && s.lineWide]} testID="lab-chain-ticker">
+      {demo ?? <View style={[s.line, wide && s.lineWide]} testID="lab-chain-ticker">
         {!playing && runningDamage > 0 && (
           <TactilePressable testID="lab-open-breakdown" onPress={onOpenDamage} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.last}
             accessibilityRole="button" accessibilityLabel={`Last Set: ${runningDamage} damage. See where it came from`}>
@@ -320,13 +331,13 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           accessibilityLabel={fast ? 'Chains play at double speed. Tap for normal' : 'Chains play at normal speed. Tap for double'}>
           <Text style={[s.speedText, { fontSize: scaleText(12.5, textScale) }, fast && s.onColor]}>{fast ? '2×' : '1×'}</Text>
         </TactilePressable>
-      </View>
+      </View>}
 
       {inspect && (
         <View style={[s.inspectWrap, wide && s.inspectWrapWide]} pointerEvents="box-none">
           <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect.accent }]} accessibilityRole="button" accessibilityLabel={`${inspect.title}. ${typeof inspect.body === 'string' ? `${inspect.body}.` : labBulletsText(inspect.body)} Tap to close`}>
             <View style={[s.inspectArt, { borderColor: `${inspect.accent}66` }]}>
-              {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
+              {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : inspect.passiveArtId ? <PassiveArtIcon passiveId={inspect.passiveArtId} fallbackIcon={inspect.icon} size={38} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
             </View>
             <View style={s.inspectCol}>
               <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
@@ -348,6 +359,8 @@ const s = StyleSheet.create({
   sceneArt: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   sceneShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 64, backgroundColor: 'rgba(255, 246, 224, 0.2)' },
   hint: { height: 42, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 8, borderRadius: 13, backgroundColor: PAPER.goldLight, borderWidth: 2, borderBottomWidth: 4, borderColor: '#8A5A0B' },
+  skipDemo: { height: 38, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 13, backgroundColor: 'rgba(255, 250, 238, 0.86)', borderWidth: 1.75, borderColor: '#B98B58' },
+  skipDemoText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   hintText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   off: { opacity: 0.45 },
   stage: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, zIndex: 2 },
