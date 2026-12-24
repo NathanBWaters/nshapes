@@ -165,6 +165,18 @@ export const createSeededRng = (seed: number): (() => number) => createMulberry3
 
 const clamp = (v: number, min: number, max: number): number => (v < min ? min : v > max ? max : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** Torn pieces of a finishing blow that sail toward the lens: how many at once, and when (sim-ms of life). */
+const LOOM_MAX_LIVE = 7;
+const LOOM_PER_BURST = 3;
+const LOOM_FROM_MS = 40;
+const LOOM_FULL_MS = 330;
+/** 0 in the board plane .. 1 closest to the lens, for a looming piece of this age. */
+const loomAt = (ageMs: number): number => {
+  const u = clamp((ageMs - LOOM_FROM_MS) / (LOOM_FULL_MS - LOOM_FROM_MS), 0, 1);
+  return u * u * (3 - 2 * u);
+};
+/** How fast (1/s) a flight-aligned piece turns its nose to a new heading. */
+const BANK_TURN_RATE = 26;
 const easeInQuad = (t: number): number => {
   const c = clamp(t, 0, 1);
   return c * c;
@@ -324,6 +336,8 @@ const SCRATCH_CLAMP_OUT = { x: 0, y: 0, r: 0 };
 const SCRATCH_FLIP_OUT = { rot: 0, sx: 1, sy: 1, flipCos: 1 };
 const SCRATCH_COLORS_OUT = { pri: 0, sec: 0, cor: 0, ink: 0 };
 const SCRATCH_SECONDARY_POPS = new Int32Array(128);
+const SCRATCH_NEAR = new Int32Array(LOOM_MAX_LIVE);
+const SCRATCH_FRESH = new Int32Array(48);
 
 // ─── Shared Canvas2D Papercraft Drawing Primitives (Zero-Alloc) ─────────────
 
@@ -620,6 +634,8 @@ function computePaperFlipTransform(
   vy: number,
   t: number,
   out: { rot: number; sx: number; sy: number; flipCos: number },
+  /** True when `step()` already keeps `rotation` pointed along the flight (pooled, non-homing particles). */
+  headingInRotation = false,
 ): void {
   switch (flipMode) {
     case FLIP_COIN_X: {
@@ -641,7 +657,7 @@ function computePaperFlipTransform(
     case FLIP_BANK_ALIGN: {
       const c = Math.cos(phase * 0.55);
       const spSq = vx * vx + vy * vy;
-      const baseAng = spSq > 25 ? Math.atan2(vy, vx) : rotation;
+      const baseAng = !headingInRotation && spSq > 25 ? Math.atan2(vy, vx) : rotation;
       const orientOff = shapeId === SHAPE_ID_EMBER || shapeId === SHAPE_ID_FLAME_TONGUE ? Math.PI * 0.5 : 0;
       out.rot = baseAng + orientOff;
       out.sx = shapeId === SHAPE_ID_TAR_BLOB ? 1 + Math.min(0.85, Math.sqrt(spSq) / 360) : 1;
@@ -979,6 +995,16 @@ export class DopamineParticleEngine {
       const dtSec = dtMs * 0.001;
       const dtFrames = dtSec * 60;
       const fast60 = dtFrames > 0.98 && dtFrames < 1.02;
+      // "Per 60 Hz frame" factors as real time, so 0.1x bullet-time flies the same path as full speed, only slower
+      const k85 = Math.pow(0.85, dtFrames);
+      const k86 = Math.pow(0.86, dtFrames);
+      const k88 = Math.pow(0.88, dtFrames);
+      const k90 = Math.pow(0.9, dtFrames);
+      const k94 = Math.pow(0.94, dtFrames);
+      const k96 = Math.pow(0.96, dtFrames);
+      const bankEase = 1 - Math.exp(-BANK_TURN_RATE * dtSec);
+      let dampDrag = -1;
+      let damp = 1;
       const pendingImpacts = this.pendingImpactsBuf;
       pendingImpacts.length = 0;
       let popCount = 0;
@@ -994,6 +1020,7 @@ export class DopamineParticleEngine {
       const pSwirl = pool.swirlPull; const pParam = pool.pathParam;
       const pFlutterAmp = pool.flutterAmp; const pFlutterFreq = pool.flutterFreq;
       const pLift = pool.liftHeight; const pZig = pool.zigBucket;
+      const pKnock = pool.knockCooldownMs; const pFlip = pool.flipMode;
 
       for (let i = pool.count - 1; i >= 0; i--) {
         // Wave-staggered delayed emission inside SoA
@@ -1046,7 +1073,11 @@ export class DopamineParticleEngine {
         }
 
         // 16 Aerodynamic Paper-in-Air Flight Paths (compact integer switch)
-        const damp = fast60 ? drag : Math.pow(drag, dtFrames);
+        if (drag !== dampDrag) { // neighbours in the pool share a burst, so this is one pow per burst
+          dampDrag = drag;
+          damp = fast60 ? drag : Math.pow(drag, dtFrames);
+        }
+        if (pKnock[i] > 0) pKnock[i] -= dtMs;
         switch (path) {
           case PATH_PAPER_GLIDE: {
             vx *= damp;
@@ -1059,7 +1090,7 @@ export class DopamineParticleEngine {
           case PATH_LEAF_FLUTTER: {
             vx *= damp;
             vy = vy * damp + grav * 0.72 * dtSec;
-            if (vy > 135) vy = 135 + (vy - 135) * 0.85;
+            if (vy > 135) vy = 135 + (vy - 135) * k85;
             const fAmp = pFlutterAmp[i] + 54;
             x += (vx + Math.cos(phase * 0.65) * fAmp) * dtSec;
             y += (vy + Math.sin(phase * 1.3) * 26) * dtSec;
@@ -1086,8 +1117,8 @@ export class DopamineParticleEngine {
               const dist = Math.hypot(rx, ry) || 1;
               const pull = 780 * dtSec;
               const curve = (pParam[i] || 1) * 240 * dtSec;
-              vx = vx * 0.94 + (rx / dist) * pull - (ry / dist) * curve;
-              vy = vy * 0.94 + (ry / dist) * pull + (rx / dist) * curve;
+              vx = vx * k94 + (rx / dist) * pull - (ry / dist) * curve;
+              vy = vy * k94 + (ry / dist) * pull + (rx / dist) * curve;
             }
             x += vx * dtSec;
             y += vy * dtSec;
@@ -1095,8 +1126,8 @@ export class DopamineParticleEngine {
           }
           case PATH_WHIP_SNAP: {
             if (u < 0.16) {
-              vx *= 0.88;
-              vy *= 0.88;
+              vx *= k88;
+              vy *= k88;
             } else if ((pFlags[i] & FLAG_WHIP_CRACKED) === 0) {
               pFlags[i] |= FLAG_WHIP_CRACKED;
               vx *= 2.15;
@@ -1128,8 +1159,8 @@ export class DopamineParticleEngine {
             if (u < 0.24) {
               const dx = pOriginX[i] - x;
               const dy = pOriginY[i] - y;
-              vx = vx * 0.9 + dx * 5.2 * dtSec;
-              vy = vy * 0.9 + dy * 5.2 * dtSec;
+              vx = vx * k90 + dx * 5.2 * dtSec;
+              vy = vy * k90 + dy * 5.2 * dtSec;
             } else if ((pFlags[i] & FLAG_REFRACTED) === 0) {
               pFlags[i] |= FLAG_REFRACTED;
               const ang = pParam[i];
@@ -1169,8 +1200,8 @@ export class DopamineParticleEngine {
             break;
           }
           case PATH_RUBBER_HOP: {
-            vx *= Math.max(damp, 0.96);
-            vy = vy * Math.max(damp, 0.96) + (grav + 180) * dtSec;
+            vx *= Math.max(damp, k96);
+            vy = vy * Math.max(damp, k96) + (grav + 180) * dtSec;
             x += vx * dtSec;
             y += vy * dtSec;
             break;
@@ -1180,8 +1211,8 @@ export class DopamineParticleEngine {
               vx *= damp;
               vy = vy * damp + grav * 0.4 * dtSec;
             } else if (u < 0.46) {
-              vx *= 0.86;
-              vy *= 0.86;
+              vx *= k86;
+              vy *= k86;
               x += Math.sin(phase * 1.9) * (pFlutterAmp[i] + 38) * dtSec;
             } else {
               vx *= damp;
@@ -1241,7 +1272,16 @@ export class DopamineParticleEngine {
 
         px[i] = x; py[i] = y;
         pvx[i] = vx; pvy[i] = vy;
-        pRot[i] += pSpin[i] * dtSec;
+        if (pFlip[i] === FLIP_BANK_ALIGN) {
+          // Nose follows the flight, but banks into a knock over ~3 frames instead of snapping to it
+          if (vx * vx + vy * vy > 25) {
+            const heading = Math.atan2(vy, vx);
+            const turn = heading - pRot[i];
+            pRot[i] = age <= dtMs ? heading : pRot[i] + Math.atan2(Math.sin(turn), Math.cos(turn)) * bankEase;
+          }
+        } else {
+          pRot[i] += pSpin[i] * dtSec;
+        }
 
         // Smooth dynamic paper lift height (arc loft + recovery after wall bounce)
         const targetLift = 1.0 + Math.sin(u * Math.PI) * 0.45;
@@ -1266,7 +1306,7 @@ export class DopamineParticleEngine {
 
       // O(N) flat TypedArray paper-to-paper collision resolution (BEFORE wall bounce so bounds hold strictly!)
       if (pool.count >= 2) {
-        this.totalCollisions += this.collisionGrid.resolveCollisions(pool);
+        this.totalCollisions += this.collisionGrid.resolveCollisions(pool, dtMs);
       }
 
       // 4-wall viewport bounce pass (guarantees every bouncing particle stays strictly inside [0, W] x [0, H])
@@ -1555,6 +1595,7 @@ export class DopamineParticleEngine {
     // 5.5. Flying torn card shards on non-foe dominant slot bursts
     if (!payload.isFoeOrSour && payload.slotRects.length > 0 && payload.isDominantOnSlot !== false) {
       this.spawnCardShards(payload.slotRects, profile, payload.cardDestruction ?? profile.destruction, isRainbow, dmg, distMult, ttlMult, maxBurstTtl, streakWeight, bounceAll, megaExtra > 0, (payload.seed ^ 0x3b8a2f71) >>> 0);
+      if (payload.isFinishingBlow) this.launchTowardLens();
     }
 
     // 6. Act 3: Weapon-Specific Homing Particle Volley -> Enemy Contact Impact Burst
@@ -1775,6 +1816,25 @@ export class DopamineParticleEngine {
     pool.enforceCap(this.activeParticleCap);
   }
 
+  /** Pick a few torn card pieces of a finishing blow to sail at the camera (depth for bullet-time to linger on). */
+  private launchTowardLens(): void {
+    const pool = this.pool;
+    let live = 0;
+    let fresh = 0;
+    for (let i = pool.count - 1; i >= 0; i--) {
+      if (pool.loom[i] > 0) live += 1;
+      else if (pool.kind[i] === KIND_CARD_SHARD && pool.ageMs[i] === 0 && fresh < SCRATCH_FRESH.length) SCRATCH_FRESH[fresh++] = i;
+    }
+    // Spread the picks over the torn cards, and over directions within a card, so no two fly side by side
+    for (let k = 0; k < LOOM_PER_BURST && fresh > 0 && live < LOOM_MAX_LIVE; k++) {
+      const i = SCRATCH_FRESH[(Math.floor(((k + 0.5) * fresh) / LOOM_PER_BURST) + k * 3) % fresh];
+      if (pool.loom[i] > 0) continue;
+      pool.loom[i] = 0.8 + ((live * 2) % 3) * 0.45;
+      pool.flags[i] &= ~FLAG_COLLIDABLE; // it is in front of the others, not among them
+      live += 1;
+    }
+  }
+
   private spawnHomingVolley(
     rects: readonly Rect[], target: Point, profile: WeaponVfxProfile, isRainbow: boolean,
     bigTier: number, count: number, seed: number, suppressHudCross = false,
@@ -1975,11 +2035,14 @@ export class DopamineParticleEngine {
     const pKind = pool.kind; const pShape = pool.shapeId;
     const pVariant = pool.variant; const pFlip = pool.flipMode;
     const pFlags = pool.flags; const pStreak = pool.streakWeight;
-    const pLift = pool.liftHeight;
+    const pLift = pool.liftHeight; const pLoom = pool.loom;
     const pCol = pool.colorIdx; const pSec = pool.secondaryColorIdx;
     const pCor = pool.coreColorIdx; const pInk = pool.inkColorIdx;
 
-    for (let i = 0; i < n; i++) {
+    let nearCount = 0;
+    for (let k = 0; k < n + nearCount; k++) {
+      const i = k < n ? k : SCRATCH_NEAR[k - n];
+      if (k < n && pLoom[i] > 0 && nearCount < SCRATCH_NEAR.length) { SCRATCH_NEAR[nearCount++] = i; continue; } // closest to the lens: drawn last
       if (pDelay[i] > 0) continue;
       const kind = pKind[i];
       if (kind === KIND_IMPACT) continue; // enemy contact sparks suppressed on top HUD band
@@ -2005,7 +2068,8 @@ export class DopamineParticleEngine {
       const exit = isHoming ? 1 : t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
       if (exit <= 0.01) continue;
 
-      const r = size * enter * (0.45 + 0.55 * exit);
+      const near = pLoom[i] > 0 ? pLoom[i] * loomAt(pAge[i]) : 0;
+      const r = size * enter * (0.45 + 0.55 * exit) * (1 + near);
       const shapeId = pShape[i];
       const variant = pVariant[i];
       const vx = pvx[i]; const vy = pvy[i];
@@ -2037,7 +2101,7 @@ export class DopamineParticleEngine {
 
       if (pOut >= SOA_CAPACITY) break;
 
-      computePaperFlipTransform(pFlip[i], shapeId, pRot[i], pPhase[i], vx, vy, t, SCRATCH_FLIP_OUT);
+      computePaperFlipTransform(pFlip[i], shapeId, pRot[i], pPhase[i], vx, vy, t, SCRATCH_FLIP_OUT, !isHoming);
       resolveShapeColorIndices(shapeId, variant, pCol[i], pSec[i], pCor[i], pInk[i], SCRATCH_COLORS_OUT);
 
       const b = pOut * PARTICLE_INSTANCE_STRIDE_WORDS;
@@ -2050,7 +2114,7 @@ export class DopamineParticleEngine {
       pF32[b + 6] = exit;
       pF32[b + 7] = SCRATCH_FLIP_OUT.flipCos;
       pF32[b + 8] = getAtlasTileIndex(shapeId, variant);
-      pF32[b + 9] = pLift[i];
+      pF32[b + 9] = pLift[i] * (1 + near * 2.4); // the shadow falls away as the piece nears the lens
       pF32[b + 10] = minY;
       pF32[b + 11] = cssH + 200;
       pU32[b + 12] = COLOR_RGBA32[SCRATCH_COLORS_OUT.pri];
@@ -2231,7 +2295,10 @@ export class DopamineParticleEngine {
     // Unclipped full-viewport edge-bouncing particles (so top-screen bounces are 100% visible!)
     if (hasFreeBouncers) {
       this.drawBatchedVelocityStreaks(ctx, true, 0, streakStep);
-      for (let i = 0; i < n; i++) {
+      let nearCount = 0;
+      for (let k = 0; k < n + nearCount; k++) {
+        const i = k < n ? k : SCRATCH_NEAR[k - n];
+        if (k < n && pool.loom[i] > 0 && nearCount < SCRATCH_NEAR.length) { SCRATCH_NEAR[nearCount++] = i; continue; }
         if (pool.delayMs[i] > 0) continue;
         const kind = pool.kind[i];
         if (kind === KIND_HOMING || kind === KIND_IMPACT) continue;
@@ -2310,13 +2377,14 @@ export class DopamineParticleEngine {
     const exit = isHoming ? 1 : t < 0.68 ? 1 : 1 - (t - 0.68) / 0.32;
     if (exit <= 0.01) return lastAlpha;
 
-    const r = pool.size[i] * enter * (0.45 + 0.55 * exit);
+    const near = pool.loom[i] > 0 ? pool.loom[i] * loomAt(pool.ageMs[i]) : 0;
+    const r = pool.size[i] * enter * (0.45 + 0.55 * exit) * (1 + near);
     const shapeId = pool.shapeId[i];
     const variant = pool.variant[i];
     const x = pool.x[i];
     const y = pool.y[i];
 
-    computePaperFlipTransform(pool.flipMode[i], shapeId, pool.rotation[i], pool.phase[i], pool.vx[i], pool.vy[i], t, SCRATCH_FLIP_OUT);
+    computePaperFlipTransform(pool.flipMode[i], shapeId, pool.rotation[i], pool.phase[i], pool.vx[i], pool.vy[i], t, SCRATCH_FLIP_OUT, !isHoming);
     resolveShapeColorIndices(shapeId, variant, pool.colorIdx[i], pool.secondaryColorIdx[i], pool.coreColorIdx[i], pool.inkColorIdx[i], SCRATCH_COLORS_OUT);
 
     const priCss = COLOR_STRINGS[SCRATCH_COLORS_OUT.pri] ?? DEFAULT_CORE;

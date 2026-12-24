@@ -111,7 +111,7 @@ async function captureOnce(shot, opts, outDir) {
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(framesDir, { recursive: true });
 
-  const browser = await chromium.launch({ headless: !opts.headed, args: ['--mute-audio'] });
+  const browser = await chromium.launch({ headless: !opts.headed, args: ['--mute-audio', ...(opts.gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [])] });
   const context = await browser.newContext({ viewport, deviceScaleFactor: opts.dpr, reducedMotion: opts.reduced ? 'reduce' : 'no-preference' });
   await context.route(url => !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname), route => route.abort());
   if (opts.seed != null) await context.addInitScript(seedRandom, opts.seed);
@@ -296,7 +296,7 @@ runCli(import.meta.url, async () => {
     base: typeof args.base === 'string' ? args.base : DEFAULT_BASE, label: typeof args.label === 'string' ? args.label : 'run',
     step: num(args.step, shot.step ?? FRAME_MS), preroll: num(args.preroll, shot.preroll ?? 8), dpr: num(args.dpr, 1),
     max: num(args.max, shot.maxFrames ?? 240), frames: args.frames === undefined || args.frames === 'auto' ? 'auto' : num(args.frames, 'auto'),
-    reduced: !!args.reduced, seed: args['no-seed'] ? null : num(args.seed, 7), measure: !args['no-measure'], headed: !!args.headed,
+    reduced: !!args.reduced, seed: args['no-seed'] ? null : num(args.seed, 7), measure: !args['no-measure'], headed: !!args.headed, gpu: !!args.gpu,
   };
   const outDir = typeof args.out === 'string' ? path.resolve(args.out) : path.join(OUT_ROOT, shot.id.replace(/[^a-zA-Z0-9._-]+/g, '-'), opts.label);
   const first = await captureOnce(shot, opts, outDir);

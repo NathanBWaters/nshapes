@@ -42,6 +42,7 @@ Do not edit files, `git stash` or switch branches while a capture is running: th
 
 `motion:sheet` crops with `--roi`: `auto` (where pixels changed), `full`, a **test id** (`--roi results-stars`: the box that part of the screen covered during the capture, the easy way to get the crop you meant), or `x,y,w,h` in image pixels (at `--dpr 2` that is twice the screen's numbers).
 | `--headed` | Show the browser window. |
+| `--gpu` | Draw particles with the WebGL renderer players see. Without it headless Chromium has no GPU, so `DopamineCanvas` falls back to its 480-particle Canvas2D path. Use it for any particle or shader work (macOS). |
 
 ## What a capture gives you
 

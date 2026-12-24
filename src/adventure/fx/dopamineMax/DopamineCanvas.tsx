@@ -23,7 +23,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { ACCESSIBLE, EASE, MS, stayDelay, stayTiming } from '@/utils/motion';
-import { effectiveCanvasSlow, fxClock, fxMs, subscribeFxClock } from '../clock';
+import { effectiveCanvasSlow, fxClock, fxMs, releaseSpeedAt, subscribeFxClock } from '../clock';
 import {
   createSeededRng,
   damageDistanceScale,
@@ -266,7 +266,8 @@ const NativeParticleLoop: React.FC<{
   btTargetSV: SharedValue<number>;
   btRampDurSV: SharedValue<number>;
   btRampElapsedSV: SharedValue<number>;
-}> = React.memo(({ active, poolBuf, poolAlive, viewW, viewH, clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV }) => {
+  btReleaseSV: SharedValue<number>;
+}> = React.memo(({ active, poolBuf, poolAlive, viewW, viewH, clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV, btReleaseSV }) => {
   useGuardedFrameCallback(
     frameInfo => {
       'worklet';
@@ -280,7 +281,9 @@ const NativeParticleLoop: React.FC<{
       if (btSlow > 1 && rampDur > 0) {
         const elapsed = btRampElapsedSV.value + clampedRealDt;
         btRampElapsedSV.value = elapsed;
-        if (elapsed < rampDur) {
+        if (btReleaseSV.value === 1) {
+          btSlow = 1 / releaseSpeedAt(elapsed / rampDur, 1 / btSlow);
+        } else if (elapsed < rampDur) {
           const u = elapsed / rampDur;
           const inv = 1 - u;
           const eased = 1 - inv * inv * inv;
@@ -374,6 +377,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
   const btTargetSV = useSharedValue(fxClock.bulletTime);
   const btRampDurSV = useSharedValue(fxClock.bulletTimeRamp?.durationMs ?? 0);
   const btRampElapsedSV = useSharedValue(0);
+  const btReleaseSV = useSharedValue(0);
   const [chipVisuals, setChipVisuals] = useState<{ colors: string[]; radii: number[] }>(() => ({
     colors: new Array<string>(NATIVE_POOL_SIZE).fill('#F59E0B'),
     radii: new Array<number>(NATIVE_POOL_SIZE).fill(4),
@@ -392,10 +396,11 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
       btTargetSV.value = fxClock.bulletTime;
       btRampDurSV.value = fxClock.bulletTimeRamp?.durationMs ?? 0;
       btRampElapsedSV.value = 0;
+      btReleaseSV.value = fxClock.bulletTimeRamp?.release ? 1 : 0;
     };
     syncClock();
     return subscribeFxClock(syncClock);
-  }, [clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV]);
+  }, [clockSlowSV, btTargetSV, btRampDurSV, btRampElapsedSV, btReleaseSV]);
 
   useEffect(() => {
     viewW.value = width;
@@ -577,6 +582,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function
           btTargetSV={btTargetSV}
           btRampDurSV={btRampDurSV}
           btRampElapsedSV={btRampElapsedSV}
+          btReleaseSV={btReleaseSV}
         />
       )}
       {POOL_INDICES.map(idx => (

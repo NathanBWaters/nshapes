@@ -1,7 +1,7 @@
 /** Fight effects barrel: see docs/fx-design.md. */
 export { Anchor, AnchorsProvider, useAnchors, useBump, type Anchors } from './anchors';
 export { EVENT_FX, FX_COLOR } from './catalog';
-export { effectiveCanvasSlow, fxClock, fxClockSlowForSpeed, fxMs, sampleBulletTimeSlow, setBulletTime, TARANTINO_BULLET_TIME_SLOW, TARANTINO_BULLET_TIME_SPEED } from './clock';
+export { effectiveCanvasSlow, fxClock, fxClockSlowForSpeed, fxMs, releaseBulletTime, sampleBulletTimeSlow, setBulletTime, TARANTINO_BULLET_TIME_SLOW, TARANTINO_BULLET_TIME_SPEED } from './clock';
 export { EvolutionCutIn } from './EvolutionCutIn';
 export { FxStage } from './FxStage';
 export { DopamineMaxLayer } from './dopamineMax';

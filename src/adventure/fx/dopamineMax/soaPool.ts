@@ -152,6 +152,10 @@ export class SoaParticlePool {
   public readonly swirlPull: Float32Array;
   public readonly pathParam: Float32Array;
   public readonly liftHeight: Float32Array;
+  /** Sim-ms until this piece may be knocked again (one clean ricochet, then it commits to its new heading). */
+  public readonly knockCooldownMs: Float32Array;
+  /** 0 = flies in the board plane; > 0 = sails toward the lens, growing to `1 + loom` times its size. */
+  public readonly loom: Float32Array;
 
   // Compact opcodes & counters
   public readonly shapeId: Uint8Array;
@@ -207,6 +211,8 @@ export class SoaParticlePool {
     this.swirlPull = new Float32Array(capacity);
     this.pathParam = new Float32Array(capacity);
     this.liftHeight = new Float32Array(capacity);
+    this.knockCooldownMs = new Float32Array(capacity);
+    this.loom = new Float32Array(capacity);
 
     this.shapeId = new Uint8Array(capacity);
     this.variant = new Uint8Array(capacity);
@@ -242,18 +248,21 @@ export class SoaParticlePool {
     if (this.count < this.capacity) {
       const idx = this.count;
       this.count = idx + 1;
-      this.impactSpecs[idx] = undefined;
-      return idx;
+      return this.resetSlot(idx);
     }
     // Pool at physical hard capacity: recycle first burst slot or slot 0
     for (let i = 0; i < this.count; i++) {
-      if (this.kind[i] === KIND_BURST) {
-        this.impactSpecs[i] = undefined;
-        return i;
-      }
+      if (this.kind[i] === KIND_BURST) return this.resetSlot(i);
     }
-    this.impactSpecs[0] = undefined;
-    return 0;
+    return this.resetSlot(0);
+  }
+
+  /** Clear the fields spawners leave at rest, so a recycled slot never inherits its last owner's state. */
+  private resetSlot(idx: number): number {
+    this.impactSpecs[idx] = undefined;
+    this.knockCooldownMs[idx] = 0;
+    this.loom[idx] = 0;
+    return idx;
   }
 
   /** O(1) swap-pop removal keeping active indices densely packed `[0 .. count - 1]`. */
@@ -287,6 +296,8 @@ export class SoaParticlePool {
       this.swirlPull[idx] = this.swirlPull[last];
       this.pathParam[idx] = this.pathParam[last];
       this.liftHeight[idx] = this.liftHeight[last];
+      this.knockCooldownMs[idx] = this.knockCooldownMs[last];
+      this.loom[idx] = this.loom[last];
 
       this.shapeId[idx] = this.shapeId[last];
       this.variant[idx] = this.variant[last];

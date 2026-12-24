@@ -6,6 +6,7 @@
  *   - `?view=chest-reveal&seed=4242`   -> auto-start Floor 1 with the Hidden Treasure Chest Modal bursting open on frame 0
  *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
  *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
+ *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  */
 import React, { useCallback, useMemo } from 'react';
@@ -29,6 +30,7 @@ export default function DevLabStudio() {
     floor?: string;
     crowd?: string;
     counts?: string;
+    hp?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -58,10 +60,12 @@ export default function DevLabStudio() {
   const floor = Number.isFinite(floorNum) && floorNum > 0 ? Math.floor(floorNum) : bootView === 'shop' ? 2 : undefined;
   const crowd = Number(firstParam(params.crowd)) || undefined;
   const crowdCounts = firstParam(params.counts) !== 'false';
-  const devBoot = useMemo(
-    () => (bootView ? bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts }) : undefined),
-    [bootView, initialFighter, devSeed, floor, crowd, crowdCounts]
-  );
+  const foeHp = Number(firstParam(params.hp)) || undefined;
+  const devBoot = useMemo(() => {
+    if (!bootView) return undefined;
+    const boot = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts });
+    return foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot;
+  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, foeHp]);
 
   return (
     <LabMode

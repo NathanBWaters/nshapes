@@ -14,8 +14,8 @@ import { FINISHER_SLOWMO_DEFAULT_HOLD_MS, FinisherSlowMoEaseMsStorage, resolveDe
 import { ACCESSIBLE, EASE, MS, OVERLAP, exitMs, stayDelay, staySequence, stayTiming, viewportShakeScale } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors, AnchorName } from '../fx';
-import { fxMs, setBulletTime } from '../fx/clock';
-import { SLOWMO_SKIP_GUARD_MS, SLOWMO_SKIP_HINT_MS } from '../fx/KillCamOverlay';
+import { fxMs, releaseBulletTime, setBulletTime } from '../fx/clock';
+import { SLOWMO_RELEASE_MS, SLOWMO_SKIP_GUARD_MS, SLOWMO_SKIP_HINT_MS } from '../fx/KillCamOverlay';
 import type { RunState } from '../types';
 import { cancelAll } from './battleShared';
 
@@ -189,6 +189,10 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
       }
     }
 
+    if (isTarantinoLoss) {
+      const relMs = Math.min(fxMs(SLOWMO_RELEASE_MS), totalMs * 0.5);
+      timersRef.current.push(setTimeout(() => releaseBulletTime(relMs), totalMs - relMs));
+    }
     timersRef.current.push(setTimeout(finishNow, totalMs));
     return () => {
       clearTimers();

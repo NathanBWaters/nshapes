@@ -311,7 +311,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
     if (engine.isIdle() || rafIdRef.current !== null) return;
 
     lastTsRef.current = null;
-    const tick = (): void => {
+    const tick = (frameTs?: number): void => {
       rafIdRef.current = null;
       const eng = engineRef.current;
       if (!canRunRef.current || !eng) {
@@ -325,7 +325,9 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
         return;
       }
 
-      const now = nowMs();
+      // The display's own frame time, not "when this callback got to run": late callbacks would otherwise make
+      // the paper step unevenly, and a 15.4 ms reading would throw away a real 60 Hz frame
+      const now = typeof frameTs === 'number' && frameTs > 0 ? frameTs : nowMs();
       const prev = lastTsRef.current;
       if (prev !== null) {
         const elapsedRealMs = now - prev;

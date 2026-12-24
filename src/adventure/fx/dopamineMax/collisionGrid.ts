@@ -6,8 +6,12 @@
  * pixel on a 1,000,000-damage hit NEVER degrade to O(N^2).
  *
  * Tactile paper-in-air collision physics:
- * - Soft positional separation + mass-weighted impulse (heavy card shards knock light sparks spinning!)
- * - Mid-air contact imparts crisp paper spin & 3D paper-flip tumble kick + lift jitter
+ * - Collisions only ever change VELOCITY, scaled by the step's dt. Moving a particle's position to part an
+ *   overlap costs the same pixels per frame at any speed, so at 0.1x bullet-time it outran the flight itself
+ *   and crowded paper shivered back and forth.
+ * - A knock is one mass-weighted ricochet (heavy card shards send light sparks spinning) and then a cooldown,
+ *   so a piece in a crowd commits to its new heading instead of being struck again every frame.
+ * - Pieces ignore each other while a burst is still leaving its card (everything starts on the same spot)
  * - Deterministic 4-wall viewport bounce with per-weapon restitution
  */
 import { FLAG_COLLIDABLE, SOA_CAPACITY, type SoaParticlePool } from './soaPool';
@@ -22,6 +26,16 @@ const INV_CELL_SIZE = 1 / CELL_SIZE;
 /** Hard cap on pair checks per particle so dense bursts stay strictly O(N). */
 const MAX_NEIGHBORS_PER_PARTICLE = 8;
 
+/** Sim-ms after spawning before a piece can touch another: a burst fans out cleanly before it can jostle. */
+export const COLLISION_SPAWN_GRACE_MS = 15;
+/** Sim-ms between two knocks on the same piece. */
+export const KNOCK_COOLDOWN_MS = 200;
+/** Overlapping pieces drift apart at a speed that would clear the overlap in about this long: a crowded burst
+ *  opens under its own pressure. Slower than this and mega-swarms stay stacked in clumps. */
+const SEPARATION_TIME_SEC = 0.02;
+/** How quickly (1/s) a pair eases toward that drift speed. */
+const SEPARATION_RATE = 45;
+
 export class PaperCollisionGrid {
   private readonly cellHead = new Int32Array(GRID_CELLS);
   private readonly cellStamp = new Int32Array(GRID_CELLS);
@@ -35,9 +49,10 @@ export class PaperCollisionGrid {
    * Resolve pairwise mid-air collisions among active collidable particles in `pool`.
    * Returns number of collisions resolved (for telemetry/tests). Zero heap allocations.
    */
-  public resolveCollisions(pool: SoaParticlePool): number {
+  public resolveCollisions(pool: SoaParticlePool, dtMs: number): number {
     const n = pool.count;
-    if (n < 2) return 0;
+    if (n < 2 || !(dtMs > 0)) return 0;
+    const ease = 1 - Math.exp(-SEPARATION_RATE * dtMs * 0.001);
 
     // O(1) generation-stamped grid clear (handles wrap-around cleanly)
     let gen = (this.generation + 1) | 0;
@@ -58,6 +73,8 @@ export class PaperCollisionGrid {
     const pLift = pool.liftHeight;
     const pFlags = pool.flags;
     const pDelay = pool.delayMs;
+    const pAge = pool.ageMs;
+    const pKnock = pool.knockCooldownMs;
 
     const cellHead = this.cellHead;
     const cellStamp = this.cellStamp;
@@ -69,7 +86,7 @@ export class PaperCollisionGrid {
     // Pass 1: Insert all active, non-delayed collidable particles into spatial grid (O(N))
     let activeCount = 0;
     for (let i = 0; i < n; i++) {
-      if ((pFlags[i] & FLAG_COLLIDABLE) === 0 || pDelay[i] > 0) continue;
+      if ((pFlags[i] & FLAG_COLLIDABLE) === 0 || pDelay[i] > 0 || pAge[i] < COLLISION_SPAWN_GRACE_MS) continue;
       const cx = Math.floor(px[i] * INV_CELL_SIZE);
       const cy = Math.floor(py[i] * INV_CELL_SIZE);
       const cellIdx = ((cy & GRID_MASK) << GRID_SHIFT) | (cx & GRID_MASK);
@@ -140,16 +157,8 @@ export class PaperCollisionGrid {
             const invMj = 1 / (sj * sj + 4);
             const invMassSum = invMi + invMj;
 
-            // Soft positional separation (prevents clumping without explosive jitter)
-            const overlap = (minDist - dist) * 0.42;
-            const sepScale = overlap / invMassSum;
-            px[i] -= nx * sepScale * invMi;
-            py[i] -= ny * sepScale * invMi;
-            px[j] += nx * sepScale * invMj;
-            py[j] += ny * sepScale * invMj;
-
-            // Elastic tactile deflection only when approaching
-            if (velAlongNormal < 0) {
+            if (velAlongNormal < 0 && pKnock[i] <= 0 && pKnock[j] <= 0) {
+              // One crisp ricochet
               const e = (pRest[i] + pRest[j]) * 0.46; // gentle paper bounce feel
               const impulse = (-(1 + e) * velAlongNormal) / invMassSum;
               const ix = impulse * nx;
@@ -170,7 +179,19 @@ export class PaperCollisionGrid {
               pLift[i] = Math.min(2.2, pLift[i] + 0.35);
               pLift[j] = Math.min(2.2, pLift[j] + 0.35);
 
+              pKnock[i] = KNOCK_COOLDOWN_MS;
+              pKnock[j] = KNOCK_COOLDOWN_MS;
               collisions += 1;
+            } else {
+              // Still overlapping: steer apart smoothly, so the path bends and never steps sideways
+              const partSpeed = (minDist - dist) / SEPARATION_TIME_SEC;
+              if (velAlongNormal < partSpeed) {
+                const push = ((partSpeed - velAlongNormal) * ease) / invMassSum;
+                pvx[i] -= nx * push * invMi;
+                pvy[i] -= ny * push * invMi;
+                pvx[j] += nx * push * invMj;
+                pvy[j] += ny * push * invMj;
+              }
             }
           }
           j = nextInCell[j];

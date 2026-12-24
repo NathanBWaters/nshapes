@@ -148,6 +148,16 @@ The path of one event:
   change. Labels that land on the foe fan out to its left, level with the top
   of the stage.
 
+### Slow motion and the paper
+
+- **Bullet-time must be the same flight, only slower.** Everything in `dopamineMax/particleEngine.ts` and
+  `collisionGrid.ts` scales with `dt`: a per-frame constant is `Math.pow(c, dtFrames)`, and collisions change
+  velocity, never position. A fixed push per frame outruns the flight at 0.1× and the paper shivers.
+  `__tests__/bulletTimeSmoothness.test.ts` checks every weapon.
+- **Time winds back up.** `releaseBulletTime(ms)` speeds up over the end of the hold; `setBulletTime(false)`
+  then ends it. Calling only the second is a 10× jump in one frame.
+- **Capture particles with `--gpu`.** Headless Chromium otherwise draws the smaller Canvas2D fallback.
+
 ### Timing
 
 | | |

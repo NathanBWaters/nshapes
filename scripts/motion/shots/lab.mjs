@@ -13,16 +13,16 @@ const dismissSpotlights = async h => {
   }
 };
 
-/** A Set on floor 1 (shape and color count), read off the cards on screen. */
-const findLabSet = page => page.evaluate(() => {
+/** A Set on floor 1 (shape and color count), read off the cards on screen; `traits` for floors that use more. */
+const findLabSet = (page, traits = 2) => page.evaluate(count => {
   const cards = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot =>
-    [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1, 3));
+    [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1, 1 + count));
   for (let a = 0; a < cards.length; a++) for (let b = a + 1; b < cards.length; b++) for (let c = b + 1; c < cards.length; c++) {
     const trio = [cards[a], cards[b], cards[c]];
-    if (trio.every(Boolean) && [0, 1].every(k => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
+    if (trio.every(Boolean) && trio[0].every((_, k) => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
   }
   return null;
-});
+}, traits);
 let thirdOfSet = null;
 
 export default {
@@ -40,6 +40,21 @@ export default {
     },
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 130,
+  },
+  'lab-finisher': {
+    id: 'lab-finisher',
+    about: 'Summit Peak, the Set that beats the foe: its chain, then 0.1× bullet-time with torn cards sailing at the lens, then time rushing back (capture with --gpu)',
+    path: '/dev/lab?view=fight&floor=8&seed=7&hp=1',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      const set = await findLabSet(p, 4);
+      if (!set) throw new Error('No Set on this Summit board');
+      thirdOfSet = await pickTwoCards(h, set);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 290,
   },
   'lab-build-open': {
     id: 'lab-build-open',

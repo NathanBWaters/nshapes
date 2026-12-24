@@ -15,7 +15,7 @@ import { ACCESSIBLE, EASE, MS, exitMs, stayDelay, staySequence, stayTiming, view
 import type { RunState, SetIgnition } from '../types';
 import { resolveVictoryCallout } from '../victoryCallout';
 import type { Anchors } from './anchors';
-import { fxMs, setBulletTime } from './clock';
+import { fxMs, releaseBulletTime, setBulletTime } from './clock';
 import { cancelAll } from './fxShared';
 
 export const SLOWMO_IMPACT_DELAY_MS = 290;
@@ -264,6 +264,7 @@ const KillCamOverlayActive: React.FC<Props> = ({
           );
         }, bannerAtMs));
       }
+      timers.current.push(setTimeout(() => releaseBulletTime(relMs), holdMs)); // time rushes back as the bars open
       timers.current.push(setTimeout(() => { setBulletTime(false); setCanSkip(false); setShowSkipHint(false); setShowBanner(false); setActiveKey(cur => (cur === triggerKey ? null : cur)); }, holdMs + relMs));
     };
 
