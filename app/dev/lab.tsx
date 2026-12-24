@@ -11,6 +11,7 @@
  *   - `&difficulty=standard|challenging|big_brain`, `&unlock=all|none` -> what the climb is played on and with.
  *     `view=victory` pays its prizes for real, into this browser's own progress
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
+ *   - `?view=fight&floor=6&seed=39&foe=2000` -> the foe's full health, to see the Set's number at any heat
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  *   - `?view=fight&states=true` -> one card in each state a card can be in
  */
@@ -38,6 +39,7 @@ export default function DevLabStudio() {
     counts?: string;
     states?: string;
     hp?: string;
+    foe?: string;
     difficulty?: string;
     unlock?: string;
     crew?: string;
@@ -72,6 +74,7 @@ export default function DevLabStudio() {
   const crowdCounts = firstParam(params.counts) !== 'false';
   const states = firstParam(params.states) === 'true';
   const foeHp = Number(firstParam(params.hp)) || undefined;
+  const foeMax = Number(firstParam(params.foe)) || undefined;
   const difficulty = LAB_DIFFICULTIES.find(d => d.id === firstParam(params.difficulty))?.id;
   const unlockRaw = firstParam(params.unlock);
   const unlock = unlockRaw === 'all' || unlockRaw === 'none' ? unlockRaw : undefined;
@@ -82,8 +85,9 @@ export default function DevLabStudio() {
     if (!bootView) { setDevBoot(undefined); return; }
     const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock });
     const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
-    setDevBoot(foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot);
-  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, difficulty, unlock, crew]);
+    setDevBoot(boot.fight && (foeHp || foeMax)
+      ? { ...boot, fight: { ...boot.fight, foeHp: foeHp ?? foeMax ?? boot.fight.foeHp, foeMaxHp: foeMax ?? boot.fight.foeMaxHp } } : boot);
+  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew]);
 
   if (bootView && !devBoot) return null;
   return (

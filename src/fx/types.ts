@@ -5,7 +5,7 @@ import type { HitTier } from '@/utils/motion';
 export type { BigHitTier, HitTier };
 
 export type AnchorName =
-  | 'foe' | 'fighter' | 'ally' | `ally:${string}` | 'hearts' | 'clock' | 'coins' | 'hint' | 'combo' | 'board' | 'counterBar'
+  | 'foe' | 'fighter' | 'ally' | `ally:${string}` | 'hearts' | 'clock' | 'coins' | 'hint' | 'combo' | 'lastSet' | 'board' | 'counterBar'
   | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `slot:${number}`;
 
 export interface Rect { x: number; y: number; w: number; h: number }

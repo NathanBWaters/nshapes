@@ -28,7 +28,7 @@ let thirdOfSet = null;
 export default {
   'lab-set': {
     id: 'lab-set',
-    about: 'Summit Peak, a Set: the third tap, each weapon and item hopping on its beat, the damage adding up between the fighters, the foe taking it',
+    about: 'Summit Peak, a Set: the third tap, each weapon and item hopping on its beat, the damage adding up in the middle of the board, the foe taking it',
     path: '/dev/lab?start=true&seed=4242',
     ready: (p, h) => h.until('lab-fight-screen'),
     prepare: async (p, h) => {
@@ -40,6 +40,21 @@ export default {
     },
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 130,
+  },
+  'lab-big-number': {
+    id: 'lab-big-number',
+    about: 'Summit Peak, a strong build on floor 5: the Set\'s total in the middle of the board climbing hit by hit, the last slam, and its flight to the "last Set" chip',
+    path: '/dev/lab?view=fight&floor=5&seed=39',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      const set = await findLabSet(p, 4);
+      if (!set) throw new Error('No Set on this Summit board');
+      thirdOfSet = await pickTwoCards(h, set);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 210,
   },
   'lab-finisher': {
     id: 'lab-finisher',

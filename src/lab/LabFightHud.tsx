@@ -6,6 +6,8 @@
  *   the shelf: your gear, each piece hopping when it fires
  *   one line: your numbers while it is quiet, the chain while it plays
  *
+ * What the Set adds up to is not here but in the middle of the board (`LabBigNumber`). Afterwards it lives in the "last Set" chip.
+ *
  * Its height never changes during a fight, so the board never moves: details open over the board, not above it.
  */
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +22,7 @@ import { StageAtmosphereOverlay } from '@/components/battle/StageAtmosphereOverl
 import StageBackdrop from '@/components/battle/StageBackdrop';
 import { INK, TactilePressable } from '@/components/ui';
 import { getBiome } from '@/utils/biomes';
-import type { useAnchors } from '@/fx/anchors';
+import { Anchor, type useAnchors } from '@/fx/anchors';
 import type { BiomeId } from '@/utils/biomes';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -53,7 +55,6 @@ export interface LabFightHudProps {
   step: ChainStep | null;
   chainIdx: number;
   runningDamage: number;
-  runningCoins: number;
   fast: boolean;
   onToggleFast: () => void;
   onSkip: () => void;
@@ -87,26 +88,6 @@ const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
 const SHOWN_IN_SCENE: ReadonlySet<LabAttrId> = new Set<LabAttrId>(['coins', 'shields', 'board'] as LabAttrId[]);
 
 // ─── Pieces ──────────────────────────────────────────────────────────────────
-
-/** The Set's damage adding up in the middle of the scene. It jumps on each step, and that is the whole show. */
-const DamageSum: React.FC<{ damage: number; coins: number; beat: string; reduced: boolean }> = memo(function DamageSum({ damage, coins, beat, reduced }) {
-  const textScale = useTextScale();
-  const scale = useSharedValue(1);
-  useEffect(() => {
-    if (reduced) { scale.value = 1; return; }
-    scale.value = withSequence(withTiming(SCALE.reward, { duration: Math.round(MS.feedback / 2), easing: EASE.enter }), withSpring(1, SPRING.lively));
-    return () => cancelAnimation(scale);
-  }, [beat, reduced, scale]);
-  const jump = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return (
-    <Animated.View style={[s.sum, jump]} testID="lab-chain-total" accessibilityLabel={`${damage} damage so far`}>
-      <Text style={[s.sumText, { fontSize: scaleText(28, textScale) }]}>{damage.toLocaleString('en-US')}</Text>
-      {coins > 0 && (
-        <View style={s.sumCoins}><CraftIcon name="coin" size={15} /><Text style={[s.sumCoinsText, { fontSize: scaleText(15, textScale) }]}>+{coins}</Text></View>
-      )}
-    </Animated.View>
-  );
-});
 
 const Notice: React.FC<{ text: string; color: string; icon: CraftIconName; testID?: string }> = ({ text, color, icon, testID }) => {
   const textScale = useTextScale();
@@ -164,7 +145,7 @@ const StepPill: React.FC<{ step: ChainStep; now: boolean }> = memo(function Step
 // ─── The HUD ─────────────────────────────────────────────────────────────────
 
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
-  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage, runningCoins,
+  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
 }) {
@@ -235,8 +216,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             <LabSign text={fight.enemy.name} size={short ? 15 : 17} />
             <View testID="lab-enemy-hp" style={s.hp}><HpBar hp={displayHp} max={fight.foeMaxHp} isBoss={fight.enemy.isBoss} reduced={reduced} /></View>
             <View style={s.word} testID="lab-active-traits">
-              {playing && runningDamage > 0 ? <DamageSum damage={runningDamage} coins={runningCoins} beat={step.id} reduced={reduced} />
-                : shieldNotice ? <Notice text="Shield blocked it!" color="#166534" icon="shield" />
+              {shieldNotice ? <Notice text="Shield blocked it!" color="#166534" icon="shield" />
                 : traitNotice ? <Notice text={traitNotice} color="#5B21B6" icon="warning-tri" testID="lab-trait-shift-banner" />
                 : <LabTraitChips traits={fight.activeAttributes} />}
             </View>
@@ -290,12 +270,14 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
 
       {demo ?? <View style={[s.line, wide && s.lineWide]} testID="lab-chain-ticker">
         {!playing && runningDamage > 0 && (
+          <Anchor name="lastSet">
           <TactilePressable testID="lab-open-breakdown" onPress={onOpenDamage} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.last}
             accessibilityRole="button" accessibilityLabel={`Last Set: ${runningDamage} damage. See where it came from`}>
             <CraftIcon name="fist" size={16} />
             <Text style={[s.lastText, { fontSize: scaleText(13, textScale) }]}>{runningDamage.toLocaleString('en-US')}</Text>
             <Text style={[s.lastArrow, { fontSize: scaleText(13, textScale) }]}>›</Text>
           </TactilePressable>
+          </Anchor>
         )}
         <ScrollView ref={chainRef} horizontal={!wide || playing} showsHorizontalScrollIndicator={false} style={s.lineScroll} contentContainerStyle={[s.lineRow, wide && !playing && s.lineWrap]} testID="lab-live-stats">
           {playing ? chain.map((c, i) => <StepPill key={c.id} step={c} now={i === chain.length - 1} />)
@@ -372,10 +354,6 @@ const s = StyleSheet.create({
   word: { height: 34, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   foe: { marginRight: -2 },
   // On the hero's side: the foe's hit numbers land on the other end.
-  sum: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, height: 34, borderRadius: 17, backgroundColor: '#7F1D1D', borderWidth: 2, borderColor: '#FFFDF7' },
-  sumText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', fontVariant: ['tabular-nums'], lineHeight: 32 },
-  sumCoins: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  sumCoinsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.goldLight, fontVariant: ['tabular-nums'] },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingLeft: 7, paddingRight: 11, borderRadius: 14, maxWidth: '100%' },
   noticeText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', flexShrink: 1 },
   shelf: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 56, paddingHorizontal: 8, backgroundColor: '#8A6239', borderTopWidth: 3, borderTopColor: '#B98B58', borderBottomWidth: 4, borderBottomColor: '#5B3E20', zIndex: 4 },

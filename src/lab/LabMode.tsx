@@ -54,6 +54,8 @@ import CoopLobby from '@/coop/components/CoopLobby';
 import { SpotlightStorage, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
 import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
+  FightEffectsStorage,
+  ScreenShakeStorage,
   useFinisherBannerDelayMs,
   useFinisherNormalLeadMs,
   useFinisherSlowMoEaseMs,
@@ -61,7 +63,7 @@ import {
 } from '@/utils/fxSettingsStorage';
 import { triggerHaptic } from '@/utils/haptics';
 import { PAPER } from '@/utils/colors';
-import { EASE, MS } from '@/utils/motion';
+import { BIG_NUMBER, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card, CharacterName } from '@/types';
 import { commitLabFight, rateLabFight, stageLabFight } from './analytics';
@@ -103,6 +105,8 @@ import { LabBoardOverlay, LabHiddenChestUnderlay } from './LabChainOverlay';
 import { LabEvoModal } from './LabEvoModal';
 import type { CrewClimber } from './crewStory';
 import { LabEndScreen } from './LabEndScreen';
+import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
+import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
 import { demoAnswer, demoMistake, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
 import { LabDemoCoach } from './LabDemoCoach';
@@ -252,11 +256,15 @@ const playCascadeStepAudio = (
       }
 
       if (stepIdx === totalSteps - 1 && totalSteps >= 4) {
-        band.cue('multSlam', { amount: Math.min(3, Math.floor(totalSteps / 3)), afterMs: 36 });
+        // Heard when the number lands on the board, not when it is thrown up.
+        band.cue('multSlam', { amount: Math.min(3, Math.floor(totalSteps / 3)), afterMs: BIG_NUMBER.liftMs + BIG_NUMBER.dropMs });
       }
     }
   } catch { /* audio optional in headless/test */ }
 };
+
+/** The first Sets of a climb are all "the best yet": the word waits until it means something. */
+const SETS_BEFORE_BEST = 4;
 
 const computeCascadeDelaysMs = (steps: readonly ChainStep[], fastMode: boolean): number[] => {
   const delays: number[] = [];
@@ -384,7 +392,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [chainPlaying, setChainPlaying] = useState(false);
   const [displayHp, setDisplayHp] = useState(() => devBootState?.fight?.foeHp ?? 0);
   const [runningDamage, setRunningDamage] = useState(0);
-  const [runningCoins, setRunningCoins] = useState(0);
+  /** The Set's total in the middle of the board, while a chain plays and a moment after. */
+  const [bigNumber, setBigNumber] = useState<BigNumberState | null>(null);
   const [manualHintIds, setManualHintIds] = useState<string[]>([]);
   const [hitNonce, setHitNonce] = useState(0);
   const [lastHitDmg, setLastHitDmg] = useState<number | null>(null);
@@ -486,7 +495,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   const victoryZoom = useSharedValue(1);
   const triggerBoardShake = useCallback(
     (amplitude = 4.5) => {
-      if (reducedMotion) return;
+      if (reducedMotion || !ScreenShakeStorage.get()) return;
       cancelAnimation(shakeX);
       shakeX.value = withSequence(
         withTiming(-amplitude, { duration: 28, easing: EASE.move }),
@@ -526,6 +535,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setFight(null);
     setManualHintIds([]);
     setRunningDamage(0);
+    setBigNumber(null);
     setDopamineBursts([]);
     setImpactStamps([]);
   }, [devBoot, devAutoStart]);
@@ -538,6 +548,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     const pending = killCamRef.current;
     killCamRef.current = null;
     setKillCam(null);
+    setBigNumber(null);
     if (pending && demoRef.current) { finishDemo(true); return; }
     if (pending) {
       setManualEvoOpen(false);
@@ -674,7 +685,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setChainIdx(-1);
       setChainPlaying(false);
       setRunningDamage(0);
-      setRunningCoins(0);
+      setBigNumber(null);
       setManualHintIds([]);
       setShieldNotice(false);
       setDopamineBursts([]);
@@ -1087,7 +1098,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setChainIdx(-1);
     setChainPlaying(false);
     setRunningDamage(0);
-    setRunningCoins(0);
+    setBigNumber(null);
     setManualHintIds([]);
     setShieldNotice(false);
     setLastFightId(null);
@@ -1272,6 +1283,16 @@ export const LabMode: React.FC<LabModeProps> = ({
     [settleChainImmediately]
   );
 
+  /** Back on the board: the chain jumps to its end and the number gets out of the way. */
+  const handleBoardTouch = useCallback(() => {
+    settleChainImmediately();
+    setBigNumber(prev => (prev && !prev.ko && !prev.leaving ? { ...prev, leaving: true } : prev));
+  }, [settleChainImmediately]);
+  const clearBigNumber = useCallback((id: number) => setBigNumber(prev => (prev?.id === id ? null : prev)), []);
+  const lastSetRect = useCallback(() => anchors.rect('lastSet'), [anchors]);
+  const slamBoard = useCallback((heat: BigHeat) => triggerBoardShake(BIG_NUMBER.slamShakePx[heat]), [triggerBoardShake]);
+  const landLastSet = useCallback(() => anchors.bump('lastSet'), [anchors]);
+
   const handleMatch = useCallback((affectedCards: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || killCamRef.current) return;
     settleChainImmediately();
@@ -1284,6 +1305,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     const hpBefore = fight.foeHp;
     const timeBefore = fight.timeLeftMs;
     const heartsBefore = run.hearts;
+    const bestBefore = run.stats.totalMatches >= SETS_BEFORE_BEST ? run.stats.biggestChainDamage : Infinity;
     const played = lesson ? playDemoSet(lesson, run, fight, trio) : null;
     const res = played?.result ?? resolveLabMatch(run, fight, trio);
     if (!res.valid) return;
@@ -1333,6 +1355,29 @@ export const LabMode: React.FC<LabModeProps> = ({
       return;
     }
 
+    // The number in the middle of the board. In a party your Set is measured against your part of the foe.
+    const myFoeHp = Math.max(1, fight.foeMaxHp / (isCoopMatch ? Math.max(1, coopRef.current?.partySize ?? 1) : 1));
+    const bigId = chainNonceRef.current;
+    const showTotal = (idx: number, total: number, coins: number, final: boolean) => {
+      if (total <= 0) return;
+      const share = total / myFoeHp;
+      const heat = bigHeat(share);
+      if (final) triggerHaptic(heat >= 3 ? 'heavy' : 'medium');
+      else if (idx > 0 && steps[idx].damageDelta > 0) triggerHaptic('light');
+      setBigNumber({
+        id: bigId, beat: idx, total, coins, share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
+        holdMs: effectiveFoeDefeated && !reducedMotion
+          ? finisherNormalLeadMs + (finisherBannerDelayMs >= 0 ? Math.min(finisherBannerDelayMs, finisherHoldMs) : finisherHoldMs) - exitMs(MS.quick)
+          : fastMode ? BIG_NUMBER.holdFastMs : heat >= 3 ? BIG_NUMBER.holdBigMs : BIG_NUMBER.holdMs,
+      });
+    };
+    let totalShown = false;
+    const showFinalTotal = () => {
+      if (totalShown) return;
+      totalShown = true;
+      showTotal(steps.length - 1, res.totalDamage, res.totalCoins, true);
+    };
+
     const finalizeChain = () => {
       clearChainTimers();
       settleActionRef.current = null;
@@ -1340,7 +1385,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setChainPlaying(false);
       setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
-      setRunningCoins(res.totalCoins);
+      showFinalTotal();
       if (effectiveFoeDefeated && !killCamRef.current) {
         // Player skipped midway or 1-step KO — fire finishing explosion + real slow-mo KillCam!
         const finalStep = steps[steps.length - 1];
@@ -1365,7 +1410,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setChainPlaying(false);
       setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
-      setRunningCoins(res.totalCoins);
+      showFinalTotal();
       if (effectiveFoeDefeated) {
         triggerLabKillCam(res);
       }
@@ -1385,7 +1430,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       const t = setTimeout(() => {
         setChainIdx(idx);
         setRunningDamage(dmgAtStep);
-        setRunningCoins(coinsAtStep);
+        if (idx === steps.length - 1) showFinalTotal();
+        else showTotal(idx, dmgAtStep, coinsAtStep, false);
         setDisplayHp(Math.max(isCoopMatch ? 1 : played ? syncedFight.foeHp : 0, hpBefore - dmgAtStep));
         playCascadeStepAudio(step, idx, steps.length, {
           streak: syncedFight.streak,
@@ -1397,11 +1443,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           setHitNonce(n => n + 1);
           setLastHitDmg(step.damageDelta);
         }
-        if (shakeAmp > 0) {
-          triggerBoardShake(shakeAmp);
-        } else if (idx === steps.length - 1 && steps.length >= 5) {
-          triggerBoardShake(4);
-        }
+        if (shakeAmp > 0) triggerBoardShake(shakeAmp);
         if (isFinishingStep) {
           // Immediately engage KillCamOverlay so its ~160ms normal-speed lead catches these fresh explosion particles in bullet-time slow-mo!
           clearChainTimers();
@@ -1409,7 +1451,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           setChainPlaying(false);
           setDisplayHp(0);
           setRunningDamage(res.totalDamage);
-          setRunningCoins(res.totalCoins);
           triggerLabKillCam(res);
         } else if (idx === steps.length - 1) {
           const endTimer = setTimeout(finalizeChain, fastMode ? 130 : 230);
@@ -1418,7 +1459,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       }, delays[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
+  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, finisherBannerDelayMs, finisherHoldMs, finisherNormalLeadMs, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
 
   const handleInvalidSelection = useCallback((trio: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || fight.caged || defeatFreezeRef.current) return;
@@ -1484,6 +1525,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setRun(next.run);
       setFight(next.fight);
       setRunningDamage(0);
+      setBigNumber(null);
       try { band.cue(next.run.weapons.length > curRun.weapons.length ? 'levelUp' : 'twinkle'); } catch { sfx('confirm'); }
       if (next.run.weapons.length > curRun.weapons.length) setTimeout(() => { anchors.measure(); anchors.bump('weapon:blast-powder'); }, 60);
     }, DEMO_TURN_MS);
@@ -1553,7 +1595,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setChainIdx(-1);
     setChainPlaying(false);
     setRunningDamage(0);
-    setRunningCoins(0);
+    setBigNumber(null);
     setManualHintIds([]);
     setShieldNotice(false);
     setLastFightId(null);
@@ -1588,7 +1630,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setChainIdx(-1);
     setChainPlaying(false);
     setRunningDamage(0);
-    setRunningCoins(0);
+    setBigNumber(null);
     setManualHintIds([]);
     setShieldNotice(false);
     setLastFightId(null);
@@ -2124,6 +2166,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
     : undefined;
 
+  const boardRect = bigNumber ? anchors.rect('board') : null;
+
   const hud = (
     <LabFightHud
       run={run}
@@ -2138,7 +2182,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       step={livePlayingStep}
       chainIdx={chainIdx}
       runningDamage={runningDamage}
-      runningCoins={runningCoins}
       fast={fastMode}
       onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
       onSkip={settleChainImmediately}
@@ -2232,7 +2275,8 @@ export const LabMode: React.FC<LabModeProps> = ({
               collapsable={false}
               onLayout={anchors.measure}
               style={[st.boardInner, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, boardShakeStyle]}
-              onTouchStart={chainPlaying ? settleChainImmediately : undefined}
+              onTouchStart={chainPlaying || bigNumber ? handleBoardTouch : undefined}
+              {...(Platform.OS === 'web' && bigNumber && !chainPlaying ? { onPointerDown: handleBoardTouch } : null)}
             >
               <LabHiddenChestUnderlay
                 boardLength={fight.board.length}
@@ -2313,6 +2357,12 @@ export const LabMode: React.FC<LabModeProps> = ({
                 />
               </React.Fragment>
             ))}
+          </View>
+        )}
+
+        {bigNumber && boardRect && (
+          <View pointerEvents="none" style={[st.bigNumber, bigNumber.ko && st.bigNumberKo]}>
+            <LabBigNumber key={bigNumber.id} state={bigNumber} board={boardRect} homeOf={lastSetRect} onSlam={slamBoard} onLand={landLastSet} onGone={clearBigNumber} covered={showTreasureModal} reduced={Boolean(reducedMotion) || !FightEffectsStorage.get()} />
           </View>
         )}
 
@@ -2400,6 +2450,9 @@ const st = StyleSheet.create({
     zIndex: 45,
     overflow: 'visible',
   },
+  bigNumber: { ...StyleSheet.absoluteFillObject, zIndex: 46, overflow: 'visible' },
+  /** Over the slow motion (255): it is the blow everyone is looking at. */
+  bigNumberKo: { zIndex: 256 },
 });
 
 export default LabMode;

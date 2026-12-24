@@ -50,7 +50,7 @@ The modes this game used to have (Adventure, Starfall Summit, Free Play) are gon
 
 ## Fight effects
 
-A Set plays as a chain (`LabChainOverlay.tsx`): its cards fly at the foe, then each weapon and item that adds something hops in turn, with the running total. `lab/labDopamine.ts` picks the particles, `src/fx/` draws them, and `src/fx/anchors.tsx` says where things are on screen. Players can turn effects, shake and flash off; the same steps play, without the movement.
+A Set plays as a chain (`LabChainOverlay.tsx`): its cards fly at the foe, then each weapon and item that adds something hops in turn, and the total climbs in big paper numerals in the middle of the board (`LabBigNumber.tsx`; how hot and how big: `bigNumber.ts`, by the share of the foe's health). It is the only running total on screen. `lab/labDopamine.ts` picks the particles, `src/fx/` draws them, and `src/fx/anchors.tsx` says where things are on screen. Players can turn effects, shake and flash off; the same steps play, without the movement.
 
 ## Motion (IMPORTANT)
 
@@ -60,7 +60,7 @@ A model cannot watch an animation, so every motion change goes round one loop: c
 
 * **No motion change is done until its frames have been read, before and after.** `npm run motion:capture -- <shot> --label before` (`scripts/motion/`) drives the web build on a virtual clock, one 16 ms frame at a time, and writes `motion-out/<shot>/<label>/`: `report.md` (who moved, on what curve, from which frame, plus hints such as LINEAR, POP-IN, DEAD-STRETCH), `contact.png` and `strip.png`. `npm run motion:sheet -- --compare <before> <after>` puts two captures one above the other.
 * **Numbers come from `src/utils/motion.ts`** (`MS`, `EASE`, `SPRING`, `STAGGER`, `SCALE`, `SQUASH`): a literal duration or curve at a call site is a decision nobody made. What each is for: the skill's `references/numbers.md`.
-* **Every surface has a shot** (`scripts/motion/shots/<area>.mjs`, `npm run motion:shots`). `lab-set` is a Set in a real fight, `lab-finisher` the blow that beats a foe. Add a shot in the same change as a new animation: it is how the next agent sees it.
+* **Every surface has a shot** (`scripts/motion/shots/<area>.mjs`, `npm run motion:shots`). `lab-set` is a Set in a real fight, `lab-big-number` a long chain with a strong build, `lab-finisher` the blow that beats a foe. Add a shot in the same change as a new animation: it is how the next agent sees it.
 * **The ledger** ([docs/motion/ledger.md](./docs/motion/ledger.md)) lists every surface of the game with its priority, problems, shot, status and scores; reviews are in `docs/motion/reviews/`.
 * **House rules:** enter with ease-out, leave with ease-in in two thirds of the time, linear only for rotation, progress and loop phase; one hero move per beat; position and scale may bounce, opacity never; an effect starts on the frame that causes it; a sound lands on its picture's frame or one after, never before; reduced motion drops the movement and keeps the meaning.
 
@@ -162,7 +162,7 @@ Parked, not used by the game: `remotion/`, `workers/clip-renderer/` and `src/dir
 
 ## Dev pages (`/dev`)
 
-* **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal`; `start=true`.
+* **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=fight&floor=6&seed=39&foe=2000` sets the foe's full health (the Set's number at any heat), `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal`; `start=true`.
 * **`/dev/looks`** every look, worn by the hero who wins it (`?hero=panda`) · **`/dev/fighters`** creatures and their moods · **`/dev/rig-studio`** hero rigs · **`/dev/living-items`** wardrobe pieces that move · **`/dev/sound`** · **`/dev/spotlight`** guides · **`/dev/analytics`** · **`/dev/assets`**, **`/dev/svg-pipeline`** pictures.
 
 ## Tests
