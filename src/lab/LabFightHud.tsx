@@ -28,14 +28,16 @@ import { BTN_PRESS, EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from './catalog';
 import { LAB_VOICE_MAP, computeLabLiveStats, formatLabStatValue, isLabStatOverflow } from './engine';
+import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
+import { LabBullets } from './LabBullets';
 import { LabSentence, LabTraitChips } from './LabItemCard';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
-import type { ChainStep, LabAttrId, LabAttrMeta, LabFightState, LabRunState } from './types';
+import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabRunState } from './types';
 
 type LabLiveStats = ReturnType<typeof computeLabLiveStats>;
 
 /** What the little card over the board explains. */
-export interface LabInspect { key: string; title: string; kind: string; body: string; accent: string; icon: IconName; artId?: string }
+export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string }
 
 export interface LabFightHudProps {
   run: LabRunState;
@@ -182,7 +184,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const chainRef = useRef<ScrollView | null>(null);
   useEffect(() => { if (playing) chainRef.current?.scrollToEnd({ animated: !reduced }); }, [chain.length, playing, reduced]);
 
-  const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: passive.summary, accent: passive.accent, icon: passive.icon };
+  const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
 
   return (
     <View style={[s.root, wide && s.rootWide]}>
@@ -251,7 +253,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <View key={id} ref={anchors.ref(`weapon:${id}`)} collapsable={false}>
                 <GearChip testID={`lab-belt-weapon-${id}`} icon={w.icon} artId={artId} accent={w.accent} label={title} evolved={evolved}
                   badge={step?.sourceRef === `weapon:${id}` ? step.badge : null} selected={inspect?.key === id} reduced={reduced}
-                  onPress={() => show({ key: id, title, kind: evolved ? 'Evolved weapon' : 'Weapon', body: evolved ? w.evoSummary : w.summary, accent: w.accent, icon: w.icon, artId })} />
+                  onPress={() => show({ key: id, title, kind: evolved ? 'Evolved weapon' : 'Weapon', body: labWeaponBullets(id, evolved) ?? w.summary, accent: w.accent, icon: w.icon, artId })} />
               </View>
             );
           })}
@@ -262,12 +264,12 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
                 <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
                   badge={step?.sourceRef === `relic:${id}` ? step.badge : null} selected={inspect?.key === id} reduced={reduced}
-                  onPress={() => show({ key: id, title: r.name, kind: 'Relic', body: r.summary, accent: r.accent, icon: r.icon })} />
+                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon })} />
               </View>
             );
           })}
         </ScrollView>
-        <TactilePressable testID="lab-open-build" onPress={onOpenBuild} style={s.build} accessibilityRole="button" accessibilityLabel={`My build: ${run.weapons.length} weapons, ${run.relics.length} relics`}>
+        <TactilePressable testID="lab-open-build" onPress={onOpenBuild} style={s.build} accessibilityRole="button" accessibilityLabel={`My build: ${run.weapons.length} weapons, ${run.relics.length} items`}>
           <CraftIcon name="briefcase" size={21} />
           <Text style={[s.buildText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>Build</Text>
         </TactilePressable>
@@ -289,7 +291,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               const extra = TEMP_BONUS[a.id]?.(stats) ?? 0;
               return (
                 <TactilePressable key={a.id} testID={`lab-stat-${a.id}`} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }}
-                  onPress={() => show({ key: a.id, title: `${a.label} ${value}`, kind: a.persistence === 'wave' ? 'This floor only' : 'Kept all climb', body: extra > 0 ? `${extra} of it is for this floor only.` : a.persistence === 'wave' ? 'Resets when the next floor starts.' : 'Stays with you until the climb ends.', accent: a.color, icon: a.icon })}
+                  onPress={() => show({ key: a.id, title: `${a.label.replace(/ %$/, '')} ${value}`, kind: extra > 0 ? `${extra}% of it is for this floor only` : a.persistence === 'wave' ? 'This floor only' : 'Kept all climb', body: LAB_WORD_MEANINGS[a.id], accent: a.color, icon: a.icon })}
                   accessibilityRole="button" accessibilityLabel={`${a.label} ${value}`} style={[s.stat, isLabStatOverflow(a.id, stats) && s.statOver]}>
                   <Icon name={a.icon} size={15} color={a.color} noShadow />
                   <Text style={[s.statValue, { fontSize: scaleText(12.5, textScale) }]}>{value}</Text>
@@ -322,13 +324,13 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
 
       {inspect && (
         <View style={[s.inspectWrap, wide && s.inspectWrapWide]} pointerEvents="box-none">
-          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect.accent }]} accessibilityRole="button" accessibilityLabel={`${inspect.title}. ${inspect.body} Tap to close`}>
+          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect.accent }]} accessibilityRole="button" accessibilityLabel={`${inspect.title}. ${typeof inspect.body === 'string' ? `${inspect.body}.` : labBulletsText(inspect.body)} Tap to close`}>
             <View style={[s.inspectArt, { borderColor: `${inspect.accent}66` }]}>
               {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
             </View>
             <View style={s.inspectCol}>
               <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
-              <LabSentence text={inspect.body} size={14.5} />
+              {typeof inspect.body === 'string' ? <LabSentence text={inspect.body} size={14.5} /> : <LabBullets bullets={inspect.body} size={15} testID="lab-inspect-bullets" />}
               <Text style={[s.inspectKind, { fontSize: scaleText(12, textScale) }]}>{inspect.kind}{coop && inspect.key === 'fighter' ? ' (you)' : ''}</Text>
             </View>
           </TactilePressable>
@@ -401,7 +403,7 @@ const s = StyleSheet.create({
   inspectWrapWide: { position: 'relative', left: 0, right: 0, top: 0 },
   inspect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },
   inspectArt: { width: 62, height: 62, borderRadius: 14, borderWidth: 1.5, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  inspectCol: { flex: 1, minWidth: 0, gap: 3 },
+  inspectCol: { flex: 1, minWidth: 0, gap: 5 },
   inspectTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   inspectKind: { fontFamily: BODY_FONT, fontWeight: '800', color: '#6B5744' },
 });

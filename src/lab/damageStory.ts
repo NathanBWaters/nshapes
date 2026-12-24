@@ -18,7 +18,8 @@ import {
 import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
-import type { LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
+import { LAB_RELIC_BULLETS, labBulletsText, labHeroBullets, labWeaponBullets } from './itemBullets';
+import type { LabBullets, LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
 
 interface SourceMeta {
   id: string;
@@ -396,11 +397,13 @@ export const buildLabCoopDamageBreakdown = (
   };
 };
 
+const said = (bullets: LabBullets = { good: [] }) => ({ bullets, description: labBulletsText(bullets) });
+
 /** Helper to look up plain-English description for a `lab_weapon:*`, `lab_relic:*`, or `lab_fighter:*` source ID. */
 export const describeLabDamageSource = (
   sourceId: string,
   run: LabRunState
-): { title: string; subtitle: string; description: string } | null => {
+): { title: string; subtitle: string; description: string; bullets: LabBullets } | null => {
   if (sourceId.startsWith('lab_weapon:')) {
     const wid = sourceId.slice(11);
     const w = LAB_WEAPON_MAP.get(wid);
@@ -408,8 +411,8 @@ export const describeLabDamageSource = (
     const evolved = run.evolvedWeapons.includes(wid);
     return {
       title: evolved ? w.evoName : w.name,
-      subtitle: evolved ? `Evolved Weapon · ${w.name}` : 'Summit Peak Weapon',
-      description: evolved ? w.evoSummary : w.summary,
+      subtitle: evolved ? `Evolved from ${w.name}` : 'Weapon',
+      ...said(labWeaponBullets(wid, evolved)),
     };
   }
   if (sourceId.startsWith('lab_relic:')) {
@@ -419,16 +422,16 @@ export const describeLabDamageSource = (
     const stacks = run.relics.filter(id => id === rid).length;
     return {
       title: r.name,
-      subtitle: `${r.bridgeLabel}${stacks > 1 ? ` · ×${stacks}` : ''}`,
-      description: r.summary,
+      subtitle: stacks > 1 ? `Item ×${stacks}` : 'Item',
+      ...said(LAB_RELIC_BULLETS[rid]),
     };
   }
   if (sourceId.startsWith('lab_fighter:')) {
     const fp = getLabFighterPassive(run.fighter);
     return {
       title: `${run.fighter} · ${fp.title}`,
-      subtitle: `Hero Passive · ${fp.badge}`,
-      description: fp.summary,
+      subtitle: 'Hero',
+      ...said(labHeroBullets(run.fighter)),
     };
   }
   return null;

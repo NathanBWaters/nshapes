@@ -18,11 +18,8 @@ import {
   LAB_WEAPON_MAP,
 } from '../src/lab/catalog';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
-import {
-  LAB_RELIC_STAT_LINES,
-  LAB_WEAPON_EVO_STAT_LINES,
-  LAB_WEAPON_STAT_LINES,
-} from '../src/lab/itemStats';
+import { LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS } from '../src/lab/itemBullets';
+import type { LabBullets } from '../src/lab/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const errors: string[] = [];
@@ -54,6 +51,19 @@ const checkCopy = (owner: string, text: string, maxLen = 135) => {
   }
 };
 
+/** At most two good bullets and one bad one, each short and one thought long. */
+const checkBullets = (owner: string, b: LabBullets | undefined) => {
+  if (!b || b.good.length < 1 || b.good.length > 2) {
+    errors.push(`${owner}: needs 1 or 2 good bullets in itemBullets.ts`);
+    return;
+  }
+  for (const one of [...b.good, ...(b.bad ? [b.bad] : [])]) {
+    checkCopy(`${owner} bullet`, one.text, 36);
+    if (/[,;()→!]/.test(one.text)) errors.push(`${owner}: a bullet is one plain fact, without "${one.text.match(/[,;()→!]/)![0]}": "${one.text}"`);
+  }
+  if (b.when) checkCopy(`${owner} trigger`, b.when, 34);
+};
+
 // 2. Validate 19 Attributes
 const attrIds = new Set<string>();
 for (const a of LAB_ATTRIBUTES) {
@@ -72,6 +82,7 @@ if (LAB_FIGHTER_PASSIVES.length !== 15) {
 for (const fp of LAB_FIGHTER_PASSIVES) {
   if (!validIcons.has(fp.icon)) errors.push(`Fighter ${fp.fighter} uses unregistered icon: ${fp.icon}`);
   checkCopy(`Fighter ${fp.fighter}`, fp.summary, 140);
+  checkBullets(`Fighter ${fp.fighter}`, LAB_HERO_BULLETS[fp.fighter]);
   if (fp.starterWeapons.length < 1 || fp.starterWeapons.length > 2) {
     errors.push(`Fighter ${fp.fighter} must start with 1–2 starter weapons (found ${fp.starterWeapons.length})`);
   }
@@ -91,18 +102,8 @@ for (const w of LAB_WEAPONS) {
   if (!LAB_VOICE_MAP[w.id]) errors.push(`Weapon ${w.id} missing from LAB_VOICE_MAP`);
   checkCopy(`Weapon ${w.id} summary`, w.summary, 135);
   checkCopy(`Weapon ${w.id} evoSummary`, w.evoSummary, 135);
-  const baseLines = LAB_WEAPON_STAT_LINES[w.id];
-  if (!baseLines || baseLines.length === 0 || baseLines.length > 3) {
-    errors.push(`Weapon ${w.id} missing scannable stat lines (expected 1–3 lines in itemStats.ts)`);
-  } else {
-    for (const ln of baseLines) checkCopy(`Weapon ${w.id} statLine`, ln.text, 38);
-  }
-  const evoLines = LAB_WEAPON_EVO_STAT_LINES[w.id];
-  if (!evoLines || evoLines.length === 0 || evoLines.length > 3) {
-    errors.push(`Weapon ${w.id} missing scannable evo stat lines (expected 1–3 lines in itemStats.ts)`);
-  } else {
-    for (const ln of evoLines) checkCopy(`Weapon ${w.id} evoStatLine`, ln.text, 38);
-  }
+  checkBullets(`Weapon ${w.id}`, LAB_WEAPON_BULLETS[w.id]);
+  checkBullets(`Weapon ${w.id} evolved`, LAB_WEAPON_EVO_BULLETS[w.id]);
   if (!engineSrc.includes(`'${w.id}'`) && !engineSrc.includes(`${w.id}:`)) {
     errors.push(`Mechanical honesty failure: weapon '${w.id}' is never wired in src/lab/engine.ts`);
   }
@@ -117,12 +118,7 @@ for (const r of LAB_RELICS) {
   relicIds.add(r.id);
   if (!validIcons.has(r.icon)) errors.push(`Relic ${r.id} uses unregistered icon: ${r.icon}`);
   checkCopy(`Relic ${r.id} summary`, r.summary, 135);
-  const rLines = LAB_RELIC_STAT_LINES[r.id];
-  if (!rLines || rLines.length === 0 || rLines.length > 3) {
-    errors.push(`Relic ${r.id} missing scannable stat lines (expected 1–3 lines in itemStats.ts)`);
-  } else {
-    for (const ln of rLines) checkCopy(`Relic ${r.id} statLine`, ln.text, 38);
-  }
+  checkBullets(`Item ${r.id}`, LAB_RELIC_BULLETS[r.id]);
   if (!engineSrc.includes(`'${r.id}'`)) {
     errors.push(`Mechanical honesty failure: relic '${r.id}' is never wired in src/lab/engine.ts`);
   }

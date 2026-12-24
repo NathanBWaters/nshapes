@@ -5,7 +5,7 @@
 import React, { memo, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
+import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
@@ -16,8 +16,10 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { LAB_FIGHTER_PASSIVES, getLabFighterPassive } from './catalog';
-import { LabItemArt, LabSentence, labItemInfo } from './LabItemCard';
+import { LAB_ATTR_MAP, LAB_FIGHTER_PASSIVES, getLabFighterPassive } from './catalog';
+import { labHeroBullets } from './itemBullets';
+import { LabBullets } from './LabBullets';
+import { LabItemArt, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
 
 export interface LabSetupScreenProps {
@@ -81,12 +83,14 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
   const wide = width >= 760;
   const heroSize = short ? 108 : wide ? 190 : 148;
   const shown = weapons.find(w => w.id === open);
-  const extras = [
-    `${hero.starterCoins} coins`,
-    (hero.starterLinks ?? 0) > 0 ? `${hero.starterLinks} ${hero.starterLinks === 1 ? 'Link' : 'Links'}` : null,
-    (hero.starterSlotPower ?? []).length > 0 ? `+${hero.starterSlotPower![0].power} power in the middle` : null,
-    hero.fighter === 'Panda' ? 'only 6 hearts' : null,
-  ].filter(Boolean).join(', ');
+  const links = hero.starterLinks ?? 0;
+  const extras: { icon: IconName; color: string; text: string }[] = [
+    { icon: LAB_ATTR_MAP.coins.icon, color: LAB_ATTR_MAP.coins.color, text: `${hero.starterCoins} coins` },
+    ...(links > 0 ? [{ icon: LAB_ATTR_MAP.links.icon, color: LAB_ATTR_MAP.links.color, text: links === 1 ? '1 Link' : `${links} Links` }] : []),
+    ...(hero.starterLuck ? [{ icon: LAB_ATTR_MAP.luck.icon, color: LAB_ATTR_MAP.luck.color, text: `${hero.starterLuck} Luck` }] : []),
+    // The Turtle's own bullets already say what its middle spot does.
+    ...(hero.starterSlotPower?.length && hero.fighter !== 'Cairn Turtle' ? [{ icon: LAB_ATTR_MAP.slot_power.icon, color: LAB_ATTR_MAP.slot_power.color, text: `+${hero.starterSlotPower[0].power} middle spot` }] : []),
+  ];
 
   const picker = () => (
     <View style={s.picker} testID="lab-fighter-grid">
@@ -115,8 +119,18 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({ fighter, onPick,
         })}
       </View>
       <View style={s.says}>
-        <LabSentence text={shown ? shown.sentence : hero.summary} size={14.5} />
-        {!shown && <Text style={[s.extras, { fontSize: scaleText(12.5, textScale) }]}>Starts with {extras}</Text>}
+        <LabBullets bullets={shown ? shown.bullets : labHeroBullets(fighter)} size={15.5} testID="lab-hero-bullets" style={s.bullets} />
+        {!shown && (
+          <View style={s.extras} accessible accessibilityLabel={`Starts with ${extras.map(e => e.text).join(' and ')}`}>
+            <Text style={[s.extrasLead, { fontSize: scaleText(12.5, textScale) }]}>Starts with</Text>
+            {extras.map(e => (
+              <View key={e.text} style={s.extra}>
+                <Icon name={e.icon} size={17} color={e.color} noShadow />
+                <Text style={[s.extraText, { fontSize: scaleText(13, textScale) }]}>{e.text}</Text>
+              </View>
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -192,7 +206,11 @@ const s = StyleSheet.create({
   tabText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
   gift: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#FFFDF7' },
   giftShort: { width: 38, height: 38, borderRadius: 19 },
-  says: { paddingHorizontal: 6, paddingBottom: 4, minHeight: 62, gap: 4 },
-  extras: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
+  says: { paddingHorizontal: 6, paddingBottom: 4, minHeight: 96, gap: 10 },
+  bullets: { gap: 7 },
+  extras: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  extrasLead: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
+  extra: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingLeft: 6, paddingRight: 9, borderRadius: 9, backgroundColor: '#F6E8C8' },
+  extraText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   plate: { flex: 1, maxWidth: 460 },
 });

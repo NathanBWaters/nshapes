@@ -690,7 +690,7 @@ export const useCoopLab = ({
                 ? `${fromName} sent +1 ♥ Heal!`
                 : msg.kind === 'wild_card'
                   ? `${fromName} sent a Holo Card + Hint!`
-                  : `${fromName} sent +1 Overshield & +6s!`,
+                  : `${fromName} sent +1 Shield & +6s!`,
             );
           } else if (msg.kind === 'shop_gift' && msg.shopGift) {
             onShopGiftReceivedRef.current?.(msg.shopGift, fromName);

@@ -69,7 +69,8 @@ import {
   enemyForLabFloor,
   LAB_FIGHTER_PASSIVES,
       } from './catalog';
-import { buildLabClimbDamageStory, describeLabDamageSource } from './damageStory';
+import { buildLabClimbDamageStory } from './damageStory';
+import { labSourceCopy } from './LabBullets';
 import {
   advanceAfterLabFloorWin,
   applyCoopLabBossHp,
@@ -1954,7 +1955,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               title="Your damage"
               defaultExpanded={windowH >= 700}
               slotBonus={run.slotPower}
-              resolveSourceCopy={src => describeLabDamageSource(src.id, run)}
+              resolveSourceCopy={labSourceCopy(run)}
               muted
               testID="lab-climb-damage-story"
             />

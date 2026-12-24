@@ -36,7 +36,10 @@ export interface ResolvedDamageSourceCopy {
 
 export interface DamageSourceExplainerProps {
   sourceId: string; name?: string; kind?: DamageSourceKind; icon?: IconName; accentColor?: string;
-  badge?: string; subtitle?: string; description?: string; result?: { text: string; share?: number };
+  badge?: string; subtitle?: string; description?: string;
+  /** Drawn in place of the description (Summit Peak's bullets). */
+  body?: React.ReactNode;
+  result?: { text: string; share?: number };
   scopeLabel?: string; defaultOpen?: boolean; testID?: string;
 }
 
@@ -303,7 +306,7 @@ export const resolveDamageSourceCopy = (opts: {
 };
 
 const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
-  sourceId, name, kind, icon, accentColor, badge, subtitle, description, result, scopeLabel = 'THIS FIGHT', defaultOpen = false, testID,
+  sourceId, name, kind, icon, accentColor, badge, subtitle, description, body, result, scopeLabel = 'THIS FIGHT', defaultOpen = false, testID,
 }) => {
   const textScale = useTextScale();
   const [open, setOpen] = useState(defaultOpen);
@@ -341,7 +344,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
           {hasMore && <View style={st.caretPill}><RotatingCaret open={open} size={11} color={INK} /></View>}
         </View>
 
-        <EvoRichText text={info.what} style={[st.what, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.42) }]} testID={`damage-source-what-${sourceId}`} />
+        {body ? <View style={st.body}>{body}</View> : <EvoRichText text={info.what} style={[st.what, { fontSize: scaleText(14.5, textScale), lineHeight: Math.round(scaleText(14.5, textScale) * 1.42) }]} testID={`damage-source-what-${sourceId}`} />}
 
         {result && (
           <View style={st.result} testID={`damage-source-result-${sourceId}`}>
@@ -387,6 +390,7 @@ const st = StyleSheet.create({
   subtitle: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   caretPill: { width: 24, height: 24, borderRadius: 7, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#D4C3A8', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   caret: { fontSize: 11, fontWeight: '900', color: INK, opacity: 0.72 },
+  body: { marginTop: 10 },
   what: { fontFamily: BODY_FONT, fontSize: 14.5, lineHeight: 20.5, color: INK, marginTop: 8, flexShrink: 1 },
   result: { marginTop: 8, backgroundColor: PAPER.creamDeep, borderRadius: 9, borderWidth: 1.2, borderStyle: 'dashed', borderColor: PAPER.kraftDark, padding: 9, gap: 3 },
   resultLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.1, color: PAPER.inkSoft },

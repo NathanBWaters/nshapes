@@ -2,11 +2,11 @@
  * How Summit Peak shows a thing you can own (`LabItemCard.tsx`).
  *
  * One card for the Shop, the treasure chest, evolutions, your hero's starting weapons and My Build:
- * the picture first, then the name, then small icons for what it feeds, then one plain sentence
- * with its numbers in bold (a price you pay is red). The card's colour is its rarity.
+ * the picture first, then the name, then what it does in at most three bullets (`LabBullets`).
+ * The card's colour is its rarity.
  *
  * Never draw a second item card. If a screen needs something else in the corner or under the
- * sentence, pass it as `corner` or `footer`.
+ * bullets, pass it as `corner` or `footer`.
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -19,23 +19,30 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
-import type { LabAttrId, LabRarity } from './types';
+import { LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
+import { LabBullets } from './LabBullets';
+import type { LabAttrId, LabBullets as Bullets, LabRarity } from './types';
 
 export type LabItemKind = 'weapon' | 'relic';
 
 export interface LabItemInfo {
-  id: string; kind: LabItemKind; name: string; sentence: string; icon: IconName; accent: string;
-  rarity: LabRarity; from: readonly LabAttrId[]; to: readonly LabAttrId[];
+  id: string; kind: LabItemKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
+  /** What it does, for the card. */
+  bullets: Bullets;
+  /** The full rule in one sentence, for the few items whose card leaves a small extra off. */
+  fullRule: string;
 }
+
+const NO_BULLETS: Bullets = { good: [] };
 
 /** Everything a card needs to know about an item, whichever list it lives in. */
 export const labItemInfo = (kind: LabItemKind, id: string, evolved = false): LabItemInfo | null => {
   if (kind === 'weapon') {
     const w = LAB_WEAPON_MAP.get(id);
-    return w ? { id, kind, name: evolved ? w.evoName : w.name, sentence: evolved ? w.evoSummary : w.summary, icon: w.icon, accent: w.accent, rarity: w.rarity, from: [], to: w.produces } : null;
+    return w ? { id, kind, name: evolved ? w.evoName : w.name, icon: w.icon, accent: w.accent, rarity: w.rarity, bullets: labWeaponBullets(id, evolved) ?? NO_BULLETS, fullRule: evolved ? w.evoSummary : w.summary } : null;
   }
   const r = LAB_RELIC_MAP.get(id);
-  return r ? { id, kind, name: r.name, sentence: r.summary, icon: r.icon, accent: r.accent, rarity: r.rarity, from: r.from, to: r.to } : null;
+  return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, fullRule: r.summary } : null;
 };
 
 /** The item's picture on its rarity tile. */
@@ -64,17 +71,11 @@ const Glyph: React.FC<{ id: LabAttrId; size: number }> = ({ id, size }) => {
   );
 };
 
-/** What an item feeds, as pictures: "Links → Coins", or just "Blast". */
-export const LabEffectGlyphs: React.FC<{ from?: readonly LabAttrId[]; to: readonly LabAttrId[]; size?: number }> = memo(function LabEffectGlyphs({ from = [], to, size = 22 }) {
-  const left = from.slice(0, 2);
-  const right = to.filter(id => !left.includes(id)).slice(0, left.length ? 2 : 3);
-  if (!left.length && !right.length) return null;
-  const say = (ids: readonly LabAttrId[]) => ids.map(id => LAB_ATTR_MAP[id].label).join(' and ');
+/** The effects in a loop, as pictures. */
+export const LabEffectGlyphs: React.FC<{ to: readonly LabAttrId[]; size?: number }> = memo(function LabEffectGlyphs({ to, size = 22 }) {
   return (
-    <View style={s.glyphRow} accessible accessibilityLabel={left.length && right.length ? `${say(left)} into ${say(right)}` : say(left.length ? left : right)}>
-      {left.map(id => <Glyph key={id} id={id} size={size} />)}
-      {left.length > 0 && right.length > 0 && <Text style={s.glyphArrow}>→</Text>}
-      {right.map(id => <Glyph key={id} id={id} size={size} />)}
+    <View style={s.glyphRow} accessible accessibilityLabel={to.map(id => LAB_ATTR_MAP[id].label).join(' and ')}>
+      {to.map(id => <Glyph key={id} id={id} size={size} />)}
     </View>
   );
 });
@@ -116,8 +117,6 @@ export interface LabItemCardProps {
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
-  /** Hide the sentence where nothing is being decided. */
-  showSentence?: boolean;
   /** A tab on the card's top edge, such as "Fits your build". */
   tab?: { text: string; craftIcon: CraftIconName; color: string; testID?: string } | null;
   corner?: React.ReactNode;
@@ -134,7 +133,7 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', formerName, evolved = false, showSentence = true, tab, corner, footer, borderColor,
+  item, layout = 'tile', formerName, evolved = false, tab, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
@@ -144,7 +143,6 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
     <View style={s.nameCol}>
       {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
       <Text style={[s.name, { fontSize: scaleText(isRow ? 15.5 : 15, textScale) }]} numberOfLines={2}>{item.name}</Text>
-      {isRow && <LabEffectGlyphs from={item.from} to={item.to} size={20} />}
     </View>
   );
   const body = (
@@ -167,15 +165,12 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
           <>
             <View style={s.tileHead}>
               <LabItemArt item={item} size={54} evolved={evolved} />
-              <View style={s.tileCorner}>
-                {corner}
-                <LabEffectGlyphs from={item.from} to={item.to} size={20} />
-              </View>
+              <View style={s.tileCorner}>{corner}</View>
             </View>
             {name}
           </>
         )}
-        {showSentence && <LabSentence text={item.sentence} size={isRow ? 13 : 12.5} />}
+        <LabBullets bullets={item.bullets} size={isRow ? 14 : 13} />
         {footer}
       </View>
     </>
@@ -252,7 +247,7 @@ const s = StyleSheet.create({
   bodyRow: { gap: 7 },
   bodyUnderTab: { paddingTop: 15 },
   tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
-  tileCorner: { alignItems: 'flex-end', gap: 7, flexShrink: 1 },
+  tileCorner: { alignItems: 'flex-end', flexShrink: 1 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
@@ -265,7 +260,6 @@ const s = StyleSheet.create({
 
   glyphRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   glyph: { alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  glyphArrow: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '900', color: '#6B5744' },
 
   sentence: { fontFamily: BODY_FONT, fontWeight: '600', color: '#3B2C1E' },
   number: { fontWeight: '900', color: INK },

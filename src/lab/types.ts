@@ -43,10 +43,29 @@ export interface LabRarityMeta {
   border: string;
 }
 
-/** Ultra-scannable color-coded stat line shown on Shop & Evolution cards (zero prose walls!). */
-export interface LabItemStatLine {
-  text: string;
-  tone: 'pos' | 'neg' | 'synergy' | 'neutral';
+/** A Set worth looking for, drawn as three small cards. */
+export type LabSetPattern =
+  | 'orange' | 'blue' | 'purple' | 'circles' | 'triangles' | 'bolts' | 'ones' | 'twos' | 'threes' | 'sameCount' | 'countUp'
+  | 'solid' | 'striped' | 'outline' | 'shadings' | 'shapes' | 'rainbow' | 'identical' | 'different'
+  | 'orangeCircles' | 'blueBolts' | 'purpleTriangles';
+
+/** The picture in front of a bullet: one of the 20 attributes, or one of a few plain things. */
+export type LabBulletIcon =
+  | LabAttrId
+  | 'hit' | 'roll' | 'shading' | 'paint' | 'eye' | 'mistake' | 'hourglass' | 'copy' | 'wild' | 'circle' | 'chest' | 'foe' | 'lock' | 'evolve';
+
+export interface LabBullet { icon: LabBulletIcon; text: string }
+
+/** What a hero, weapon or item does: at most two good bullets and one bad one (`itemBullets.ts`). */
+export interface LabBullets {
+  /** What sets it off, said once. */
+  when?: string;
+  /** The Set that sets it off, drawn as cards. */
+  set?: LabSetPattern;
+  good: readonly LabBullet[];
+  bad?: LabBullet;
+  /** A small extra was left off the card; My Build offers the full rule. */
+  trimmed?: true;
 }
 
 /** 20 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
@@ -102,6 +121,8 @@ export interface LabFighterPassiveDef {
   starterWeapons: readonly string[];
   starterCoins: number;
   starterLinks?: number;
+  /** Luck this hero has from the first floor to the last. */
+  starterLuck?: number;
   starterSlotPower?: readonly { slot: number; power: number }[];
 }
 

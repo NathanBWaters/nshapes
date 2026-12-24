@@ -121,6 +121,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     starterWeapons: ['paint-roller', 'link-stone'],
     starterCoins: 24,
     starterLinks: 1,
+    starterLuck: 10,
   },
   {
     fighter: 'Emperor Penguin',
@@ -201,6 +202,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     summary: 'Starts with +15 Luck all run; Rainbow matches pay +7 bonus Coins and double Gold card payouts.',
     starterWeapons: ['paint-roller', 'prismatic-ray'],
     starterCoins: 26,
+    starterLuck: 15,
   },
   {
     fighter: 'Bandit Raccoon',
@@ -214,6 +216,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     summary: 'Starts with +15 Luck all run, 1 free Shop Reroll every floor, and steals +3 bonus Coins per match!',
     starterWeapons: ['greedy-chest', 'pinata'],
     starterCoins: 28,
+    starterLuck: 15,
   },
   {
     fighter: 'Crafty Platypus',
@@ -292,7 +295,7 @@ export const getLabFighterPassive = (fighter: CharacterName): LabFighterPassiveD
 
 export const LAB_ATTRIBUTES: readonly LabAttrMeta[] = [
   // Original 8 Core Mechanic Nodes
-  { id: 'slot_power', label: 'Slot Power', short: 'SLOT', icon: 'lorc/anvil', color: '#B45309', bg: '#FEF3C7', persistence: 'run' },
+  { id: 'slot_power', label: 'Spot Damage', short: 'SPOT', icon: 'lorc/anvil', color: '#B45309', bg: '#FEF3C7', persistence: 'run' },
   { id: 'links', label: 'Links', short: 'LINKS', icon: 'lorc/linked-rings', color: '#0F766E', bg: '#CCFBF1', persistence: 'wave' },
   { id: 'blast', label: 'Blast %', short: 'BLAST', icon: 'lorc/bright-explosion', color: '#C2410C', bg: '#FFEDD5', persistence: 'run' },
   { id: 'coins', label: 'Coins', short: 'COINS', icon: 'lorc/crown-coin', color: '#A16207', bg: '#FEF9C3', persistence: 'run' },
@@ -302,18 +305,18 @@ export const LAB_ATTRIBUTES: readonly LabAttrMeta[] = [
   { id: 'board', label: 'Board', short: 'BOARD', icon: 'lorc/stone-block', color: '#334155', bg: '#E2E8F0', persistence: 'run' },
   // 8 High-Agency & Playstyle-Changing Trait-Hunt Nodes
   { id: 'laser', label: 'Laser %', short: 'LASER', icon: 'lorc/laser-blast', color: '#0284C7', bg: '#E0F2FE', persistence: 'run' },
-  { id: 'ricochet', label: 'Ricochet %', short: 'BOUNCE', icon: 'lorc/bouncing-sword', color: '#4F46E5', bg: '#E0E7FF', persistence: 'run' },
+  { id: 'ricochet', label: 'Bounce %', short: 'BOUNCE', icon: 'lorc/bouncing-sword', color: '#4F46E5', bg: '#E0E7FF', persistence: 'run' },
   { id: 'marks', label: 'Marks', short: 'MARKS', icon: 'lorc/magnet', color: '#BE123C', bg: '#FFE4E6', persistence: 'wave' },
   { id: 'shields', label: 'Shields', short: 'SHIELD', icon: 'lorc/checked-shield', color: '#15803D', bg: '#DCFCE7', persistence: 'wave' },
   { id: 'bolts', label: 'Bolt Charge', short: 'BOLTS', icon: 'lorc/power-lightning', color: '#CA8A04', bg: '#FEF08A', persistence: 'run' },
   { id: 'rainbow', label: 'Rainbows', short: 'RAINBOW', icon: 'lorc/rainbow-star', color: '#C026D3', bg: '#FAE8FF', persistence: 'run' },
-  { id: 'prism', label: 'All-Unique', short: 'UNIQUE', icon: 'delapouite/prism', color: '#7C3AED', bg: '#F3E8FF', persistence: 'run' },
-  { id: 'streak', label: 'Speed Streak', short: 'STREAK', icon: 'delapouite/drum', color: '#EA580C', bg: '#FFEDD5', persistence: 'wave' },
+  { id: 'prism', label: 'Nothing the same', short: 'UNIQUE', icon: 'delapouite/prism', color: '#7C3AED', bg: '#F3E8FF', persistence: 'run' },
+  { id: 'streak', label: 'Streak', short: 'STREAK', icon: 'delapouite/drum', color: '#EA580C', bg: '#FFEDD5', persistence: 'wave' },
   // 17th–20th Nodes: Luck, 2× Critical Hits, Vitality Sustain & Clone Trios!
   { id: 'luck', label: 'Luck', short: 'LUCK', icon: 'lorc/clover', color: '#15803D', bg: '#DCFCE7', persistence: 'run' },
   { id: 'crit', label: 'Crit %', short: 'CRIT', icon: 'lorc/bowie-knife', color: '#D97706', bg: '#FEF3C7', persistence: 'run' },
-  { id: 'vitality', label: 'Vitality', short: 'VITAL', icon: 'lorc/shining-heart', color: '#DC2626', bg: '#FFE4E6', persistence: 'run' },
-  { id: 'clones', label: 'Clone Trios', short: 'CLONES', icon: 'delapouite/gemini', color: '#0E7490', bg: '#CFFAFE', persistence: 'run' },
+  { id: 'vitality', label: 'Hearts', short: 'HEARTS', icon: 'lorc/shining-heart', color: '#DC2626', bg: '#FFE4E6', persistence: 'run' },
+  { id: 'clones', label: 'Identical Sets', short: 'CLONES', icon: 'delapouite/gemini', color: '#0E7490', bg: '#CFFAFE', persistence: 'run' },
 ] as const;
 
 export const LAB_ATTR_MAP: Readonly<Record<LabAttrId, LabAttrMeta>> = Object.fromEntries(

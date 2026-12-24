@@ -348,6 +348,8 @@ This means Field Stone weapons can increase the starting board size beyond the m
 
 **`/dev/lab`** - Summit Peak (`src/lab/`): `?view=fight|shop|evo|victory|defeat` opens that screen on a climb a bot has really played (`&floor=5&fighter=Panda&seed=7`); `?view=chest-reveal`; `?view=fight&crowd=18` puts every badge on every card (`e2e/card-badges.spec.ts` checks that none covers a shape). Every Summit screen is a place on the mountain (`LabPlace`), every item is shown with `LabItemCard`, and card badges only sit where `src/components/cardBadges.ts` allows.
 
+* **What a Summit item does is said in bullets, never in a sentence:** `src/lab/itemBullets.ts` holds the words for every hero, weapon, evolution and item, and `LabBullets` (`src/lab/LabBullets.tsx`) is the one way to draw them. At most **two good bullets and one bad**, each one plain fact of 36 characters or less, with no commas and no brackets. A Set to look for is a `set` pattern (drawn as three small cards). The price is always shown, last and in red. A small extra may be left off with `trimmed: true`: My Build then offers "Every detail" (the catalog's full `summary`). `__tests__/labItemBullets.test.ts` and `npm run validate:summit-peak` check all of it, including that the numbers match the full rule.
+
 **`/dev/fx`** - Effects studio: a button for every fight event, a sample cascade and the evolution cut-in, on a stand-in fight screen; real time or 4×/10× slower; effects on/off
 
 **`/dev/sound`** - Sound studio: start the band, change the fight state and hear the music follow; audition every weapon voice, evolution theme and cue; "Check levels" renders a fight offline and reports peak/RMS

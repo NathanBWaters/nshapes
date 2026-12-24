@@ -111,7 +111,7 @@ interface Props {
   unlockedEvolutionIds?: readonly string[];
   allEvolutionsUnlocked?: boolean;
   evolutionUnlockContext?: EvolutionUnlockContext;
-  resolveSourceCopy?: (src: DamageSourceSummary) => { title?: string; subtitle?: string; description?: string } | null;
+  resolveSourceCopy?: (src: DamageSourceSummary) => { title?: string; subtitle?: string; description?: string; body?: React.ReactNode } | null;
   startDelayMs?: number;
   active?: boolean;
   reduced?: boolean;
@@ -505,6 +505,7 @@ const BattleDamageStory: React.FC<Props> = ({
                             accentColor={selectedSource.color}
                             subtitle={customCopy?.subtitle}
                             description={customCopy?.description}
+                            body={customCopy?.body}
                             scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
                             badge={selectedSource === story.sources[0] ? 'Top Hit' : `${Math.max(1, Math.round(selectedSource.share * 100))}% Damage`}
                             result={{ text: hitText, share: selectedSource.share }}

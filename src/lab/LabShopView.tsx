@@ -15,7 +15,8 @@ import { FighterAvatar } from '@/components/fighters';
 import { RollingNumber } from '@/components/RollingNumber';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
-import { INK, TactilePressable } from '@/adventure/components/ui';
+import { AnimatedDisclosure, INK, TactilePressable } from '@/adventure/components/ui';
+import { RotatingCaret } from '@/adventure/components/armoryHudShared';
 import { band, sfx } from '@/audio';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -26,6 +27,7 @@ import { EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { enemyForLabFloor, LAB_RARITIES } from './catalog';
 import { computeLabLiveStats, getUnderstudyTargets, LAB_EVOLVE_SHOP_COST, LAB_HEAL_COST, LAB_MAX_WEAPONS, relicCount, understudyStatus } from './engine';
+import { LabWordList, labWordsIn } from './LabBullets';
 import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag, LabToolButton, LabTraitChips } from './LabItemCard';
 import { LabPlace, LabSign, LabTag } from './LabPlace';
 import type { LabRunState } from './types';
@@ -92,6 +94,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const textScale = useTextScale();
   const reducedMotion = useReducedMotion();
   const [lockMode, setLockMode] = useState(false);
+  const [showWords, setShowWords] = useState(false);
 
   const shop = run.shop;
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
@@ -203,6 +206,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }));
 
   if (!shop) return null;
+  // The effect words on the cards for sale, so a new player can look them up without leaving the Shop.
+  const words = labWordsIn(shop.offers.filter(o => !o.sold).flatMap(o => labItemInfo(o.kind === 'relic' ? 'relic' : 'weapon', o.itemId)?.bullets ?? []));
 
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
@@ -340,6 +345,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           )}
         </View>
 
+        {words.length > 0 && (
+          <View style={st.words}>
+            <TactilePressable testID="lab-shop-words" onPress={() => setShowWords(w => !w)} translateY={0} style={st.wordsBtn}
+              accessibilityRole="button" accessibilityState={{ expanded: showWords }}>
+              <CraftIcon name="lightbulb" size={20} />
+              <Text style={[st.wordsText, { fontSize: scaleText(13.5, textScale) }]}>What do these words mean?</Text>
+              <RotatingCaret open={showWords} size={12} color={INK} />
+            </TactilePressable>
+            <AnimatedDisclosure visible={showWords}><View style={st.wordsList}><LabWordList words={words} testID="lab-shop-word-list" /></View></AnimatedDisclosure>
+          </View>
+        )}
+
         <View style={st.belt} testID="lab-shop-weapon-belt">
           <View style={st.beltHead}>
             <Text style={[st.beltTitle, { fontSize: scaleText(14.5, textScale) }]}>Your weapons</Text>
@@ -459,6 +476,10 @@ const st = StyleSheet.create({
   oddsPart: { flexBasis: 0, minWidth: 30, alignItems: 'center', justifyContent: 'center' },
   oddsPct: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
+  words: { alignSelf: 'stretch' },
+  wordsBtn: { alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10 },
+  wordsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  wordsList: { padding: 12, borderRadius: 15, backgroundColor: '#FFFAEE', borderWidth: 1.5, borderColor: '#CDB993' },
   belt: { gap: 8, backgroundColor: PAPER.creamDeep, borderRadius: 15, borderWidth: 1.5, borderColor: '#CDB993', padding: 11 },
   beltHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   beltTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },

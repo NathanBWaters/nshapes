@@ -24,12 +24,14 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
-import { buildLabFloorDamageStory, describeLabDamageSource } from './damageStory';
+import { buildLabFloorDamageStory } from './damageStory';
 import {
   LAB_MAX_WEAPONS, formatLabStatValue, getUnderstudyTargets, getVisibleLabAttributes, isLabStatOverflow, summarizeLabBuild, understudyStatus,
 } from './engine';
+import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
+import { LabBullets, labSourceCopy } from './LabBullets';
 import { LabEffectGlyphs, LabItemArt, LabItemCard, LabSentence, labItemInfo, type LabItemKind } from './LabItemCard';
-import type { ChainStep, LabAttrMeta, LabFightState, LabMatchRecord, LabRunState } from './types';
+import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState } from './types';
 
 export type LabDrawerTab = 'build' | 'breakdown';
 
@@ -78,14 +80,16 @@ const DidLine: React.FC<{ did: Did; when: string }> = ({ did, when }) => {
   );
 };
 
-const StatChip: React.FC<{ attr: LabAttrMeta; value: string; hot: boolean }> = ({ attr, value, hot }) => {
+/** One of your numbers. Tap it to read what the word means. */
+const StatChip: React.FC<{ attr: LabAttrMeta; value: string; hot: boolean; on: boolean; onPress: () => void }> = ({ attr, value, hot, on, onPress }) => {
   const textScale = useTextScale();
   return (
-    <View style={[s.stat, { backgroundColor: attr.bg }, hot && s.statHot]} accessible accessibilityLabel={`${attr.label} ${value}`}>
+    <TactilePressable testID={`lab-build-stat-${attr.id}`} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 3, bottom: 3 }}
+      style={[s.stat, { backgroundColor: attr.bg }, hot && s.statHot, on && s.statOn]} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${attr.label} ${value}. What it means`}>
       <Icon name={attr.icon} size={17} color={attr.color} noShadow />
       <Text style={[s.statLabel, { fontSize: scaleText(12.5, textScale) }]}>{attr.label.replace(/ %$/, '')}</Text>
       <Text style={[s.statValue, { fontSize: scaleText(14, textScale) }]}>{value}</Text>
-    </View>
+    </TactilePressable>
   );
 };
 
@@ -109,13 +113,15 @@ const stepGain = (step: ChainStep): { text: string; color: string } => {
   return { text: '✓', color: '#15703A' };
 };
 
-/** The rule behind a step, in the item's own words. */
-const stepRule = (step: ChainStep, run: LabRunState): string => {
+/** The rule behind a step, in the item's own bullets. */
+const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
   const [kind, id] = [step.sourceRef.slice(0, step.sourceRef.indexOf(':')), step.sourceRef.slice(step.sourceRef.indexOf(':') + 1)];
-  if (kind === 'weapon' || kind === 'relic') return labItemInfo(kind, id, run.evolvedWeapons.includes(id))?.sentence ?? step.causeText;
-  if (kind === 'fighter') return getLabFighterPassive(run.fighter).summary;
-  return 'A Set deals 12, plus the power on its cards and on the spots they lay on.';
+  if (kind === 'weapon' || kind === 'relic') return labItemInfo(kind, id, run.evolvedWeapons.includes(id))?.bullets ?? step.causeText;
+  if (kind === 'fighter') return labHeroBullets(run.fighter);
+  return 'A Set deals 12 plus the extra damage on its cards and spots';
 };
+
+const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
 
 const BuildTab: React.FC<{
   run: LabRunState; fight: LabFightState | null; didOf: (ref: string) => Did; when: string; onReorderWeapon?: (from: number, to: number) => void;
@@ -123,6 +129,8 @@ const BuildTab: React.FC<{
   const textScale = useTextScale();
   const [open, setOpen] = useState<string | null>(run.weapons[0] ? `weapon:${run.weapons[0]}` : null);
   const [more, setMore] = useState(false);
+  const [word, setWord] = useState<LabAttrId | null>(null);
+  const [full, setFull] = useState<string | null>(null);
   const summary = useMemo(() => summarizeLabBuild(run, fight), [run, fight]);
   const attrs = useMemo(() => getVisibleLabAttributes(run, fight, summary.stats, null), [run, fight, summary.stats]);
   const gift = getLabFighterPassive(run.fighter);
@@ -158,6 +166,11 @@ const BuildTab: React.FC<{
       <LabItemCard item={item} layout="row" evolved={kind === 'weapon' && run.evolvedWeapons.includes(id)} testID="lab-build-reading"
         footer={
           <>
+            {item.bullets.trimmed && (full === open ? <LabSentence text={item.fullRule} size={13.5} /> : (
+              <TactilePressable testID="lab-build-every-detail" translateY={0} onPress={() => { sfx('click'); setFull(open); }} style={s.detailBtn} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button">
+                <Text style={[s.moreText, { fontSize: scaleText(13, textScale) }]}>Every detail</Text>
+              </TactilePressable>
+            ))}
             {id === 'understudy' && understudy && <Text testID="lab-understudy-status" style={[s.copies, understudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{understudy.text}</Text>}
             <DidLine did={didOf(open)} when={when} />
             {kind === 'weapon' && canReorder && (
@@ -181,7 +194,8 @@ const BuildTab: React.FC<{
   };
 
   const stats = (when_: 'run' | 'wave') => attrs.filter(a => a.persistence === when_).map(a => (
-    <StatChip key={a.id} attr={a} value={a.id === 'board' ? `${summary.stats.boardSize} cards` : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)} />
+    <StatChip key={a.id} attr={a} value={a.id === 'board' ? `${summary.stats.boardSize} cards` : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)}
+      on={word === a.id} onPress={() => { sfx('click'); setWord(w => (w === a.id ? null : a.id)); }} />
   ));
   const waveStats = stats('wave');
 
@@ -191,7 +205,7 @@ const BuildTab: React.FC<{
         <FighterAvatar character={run.fighter} size={76} mood="idle" lightweight paperCutout showStandeeBase />
         <View style={s.heroText}>
           <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
-          <LabSentence text={gift.summary} size={13.5} />
+          <LabBullets bullets={labHeroBullets(run.fighter)} size={14} />
           <DidLine did={didOf(`fighter:${run.fighter}`)} when={when} />
         </View>
       </View>
@@ -215,6 +229,7 @@ const BuildTab: React.FC<{
 
       <View style={s.section} testID="lab-build-stats">
         <Heading text="Your numbers" />
+        <Text testID="lab-build-word" style={[s.wordSays, !word && s.wordHint, { fontSize: scaleText(14, textScale) }]}>{word ? LAB_WORD_MEANINGS[word] : 'Tap one to see what it means'}</Text>
         <View style={s.stats}>{stats('run')}</View>
         {waveStats.length > 0 && (
           <>
@@ -280,12 +295,12 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
       </View>
     );
   }
-  const special = set.isAllSameEverything ? 'Clone Trio' : set.isAllUnique ? 'All different' : set.isRainbow ? 'Rainbow' : set.isAllBolts ? 'All Bolts' : null;
+  const special = set.isAllSameEverything ? '3 identical cards' : set.isAllUnique ? 'All different' : set.isRainbow ? 'Rainbow' : set.isAllBolts ? 'All Bolts' : null;
   return (
     <>
       {story.totalDamage > 0 && (
         <BattleDamageStory story={story} defaultExpanded title={floor ? `Floor ${floor} damage` : 'This floor'} slotBonus={fight?.slotPower ?? run.slotPower}
-          resolveSourceCopy={src => describeLabDamageSource(src.id, run)} testID="lab-damage-story" muted />
+          resolveSourceCopy={labSourceCopy(run)} testID="lab-damage-story" muted />
       )}
       <View style={s.section} testID="lab-match-receipt">
         <Heading text="Your Sets" note={`${history.length}`} />
@@ -336,7 +351,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
                   <AnimatedDisclosure visible={on} testID={`lab-receipt-step-detail-${i}`}>
                     <View style={s.stepSays}>
                       <Text style={[s.stepCause, { fontSize: scaleText(13, textScale) }]}>{step.causeText}</Text>
-                      <LabSentence text={stepRule(step, run)} size={13.5} />
+                      <StepRule rule={stepRule(step, run)} />
                     </View>
                   </AnimatedDisclosure>
                 </View>
@@ -415,7 +430,7 @@ const s = StyleSheet.create({
   content: { padding: 14, paddingBottom: 28, gap: 20 },
 
   hero: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroText: { flex: 1, minWidth: 0, gap: 3 },
+  heroText: { flex: 1, minWidth: 0, gap: 6 },
   heroName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
 
   section: { gap: 9 },
@@ -446,7 +461,11 @@ const s = StyleSheet.create({
   off: { opacity: 0.4 },
 
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 11 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 10, borderRadius: 11 },
+  statOn: { borderWidth: 2, borderColor: INK },
+  wordSays: { fontFamily: BODY_FONT, fontWeight: '700', color: INK },
+  wordHint: { color: '#6B5744', fontWeight: '600' },
+  detailBtn: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   statHot: { borderWidth: 2, borderColor: '#C2410C' },
   statLabel: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#4A3826' },
   statValue: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
