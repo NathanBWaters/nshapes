@@ -4,7 +4,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import Icon from '@/components/Icon';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import {

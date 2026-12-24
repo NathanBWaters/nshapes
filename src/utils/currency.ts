@@ -60,8 +60,7 @@ export interface CoinIconProps {
 
 /**
  * Canonical unified coin icon backed by `NB3_ASSETS.mapIconCoins`.
- * Use everywhere currency is shown so World Map, Camp, Workshop, Armory,
- * Bounties, Battle HUD, Results, Cards, and Spire always match 1:1.
+ * Use everywhere currency is shown so coins look the same everywhere.
  */
 export const CoinIcon: React.FC<CoinIconProps> = memo(function CoinIcon({
   size = 16,

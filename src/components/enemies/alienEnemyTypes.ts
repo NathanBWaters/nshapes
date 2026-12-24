@@ -15,7 +15,6 @@ export type AlienHitPoseKey = 'hit_light' | 'hit_medium' | 'hit_heavy';
 export type AlienDamageTier = 'light' | 'medium' | 'heavy';
 export type AlienBrainTier = 1 | 2 | 3 | 4 | 5;
 export type AlienStandeeVariant = 'full' | 'closeup';
-export type AlienPoseAssets = Record<AlienPoseKey, ImageSourcePropType>;
 export type PartialAlienPoseAssets = Partial<Record<AlienPoseKey, ImageSourcePropType>>;
 
 export const ALIEN_DAMAGE_THRESHOLDS = { lightMax: 50, heavyMin: 200 } as const;
@@ -39,10 +38,6 @@ export function getAlienHitTier(damage: number): AlienDamageTier {
 
 export function alienHitPoseForTier(tier: AlienDamageTier): AlienHitPoseKey {
   return tier === 'heavy' ? 'hit_heavy' : tier === 'medium' ? 'hit_medium' : 'hit_light';
-}
-
-export function getAlienHitPose(damage: number): AlienHitPoseKey {
-  return alienHitPoseForTier(getAlienHitTier(damage));
 }
 
 export function alienHitTierFromLegacyHitTier(hitTier?: HitTier, isCrit = false): AlienDamageTier {

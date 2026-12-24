@@ -10,42 +10,28 @@
  */
 import React from 'react';
 import { render } from '@testing-library/react-native';
-import type { BiomeId } from '@/adventure/types';
-import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
+import type { BiomeId } from '@/utils/biomes';
+import { StageAtmosphereOverlay } from '@/components/battle/StageAtmosphereOverlay';
 import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
+import { DIE_CUT_KRAFT_EDGE,STORYBOOK_BATTLE_WEAR } from '@/theme/storybookArtTokens';
 import {
-  BIOME_LIGHTING,
-  DIE_CUT_CARDSTOCK,
-  DIE_CUT_CAST_SHADOW,
-  DIE_CUT_KRAFT_EDGE,
-  STORYBOOK_BATTLE_WEAR,
-  STORYBOOK_INK,
-  STORYBOOK_INK_DEEP,
-  STORYBOOK_VETO_RULES,
-  gradeCharacterPaletteForBiome,
-  gradeCosmeticColorsForBiome,
-  gradeHexTowardBiome,
-  lerpHexColor,
-} from '@/theme/storybookArtTokens';
-import {
-  CHARACTERS,
-  CHARACTERS_BY_ID,
-  SkeletalRigRenderer,
-  validateCharacterSockets,
+CHARACTERS,
+CHARACTERS_BY_ID,
+SkeletalRigRenderer,
+validateCharacterSockets,
 } from '@/rig';
-import { CAPES, EYEWEAR, HATS, NECKWEAR, OUTFITS, PROPS } from '@/rig/cosmetics';
-import { makePlushOrb, makeTone, rim } from '@/rig/cosmetics/shading';
-import { buildBoilRibbonPair, svgPathToTaperedRibbon } from '@/rig/ink';
+import { CAPES,EYEWEAR,HATS,NECKWEAR,OUTFITS,PROPS } from '@/rig/cosmetics';
+
 import {
-  RigFacePlastersSvg,
-  RigHeadForeheadGauzeSvg,
-  RigKoHaloSvg,
-  RigSweatDropSvg,
-  RigTorsoScuffsSvg,
-  computeRigBattleWearLayout,
+RigFacePlastersSvg,
+RigHeadForeheadGauzeSvg,
+RigKoHaloSvg,
+RigSweatDropSvg,
+RigTorsoScuffsSvg,
+computeRigBattleWearLayout,
 } from '@/rig/RigBattleWear';
-import { walkJson, type JsonTreeNode } from './testUtils/audioFxTestHarness';
+import { walkJson,type JsonTreeNode } from './testUtils/audioFxTestHarness';
 
 const mockWithRepeat = jest.fn();
 const mockCancelAnimation = jest.fn();
@@ -113,173 +99,6 @@ describe('Paper-Craft Visual Coherence (Ways 1–6 & 10)', () => {
     mockReducedMotion = false;
     mockWithRepeat.mockClear();
     mockCancelAnimation.mockClear();
-  });
-
-  describe('1. storybookArtTokens.ts — Art Bible, Hex Blending & Biome Grading', () => {
-    it('exports canonical storybook ink, die-cut cardstock, battle-wear, veto rules, and all 5 calibrated BIOME_LIGHTING entries', () => {
-      expect(STORYBOOK_INK).toBe('#342119');
-      expect(STORYBOOK_INK_DEEP).toBe('#261710');
-      expect(DIE_CUT_CARDSTOCK).toBe('#FDFBF7');
-      expect(DIE_CUT_KRAFT_EDGE).toBe('#D4BE9B');
-      expect(DIE_CUT_CAST_SHADOW).toContain('rgba(');
-      expect(STORYBOOK_VETO_RULES.length).toBeGreaterThanOrEqual(5);
-      for (const rule of STORYBOOK_VETO_RULES) {
-        expect(typeof rule === 'string' && rule.trim().length > 10).toBe(true);
-      }
-
-      for (const biomeId of ALL_BIOMES) {
-        const L = BIOME_LIGHTING[biomeId];
-        expect(L).toBeDefined();
-        expect(HEX6_RE.test(L.ambientHex)).toBe(true);
-        expect(HEX6_RE.test(L.sunHex)).toBe(true);
-        expect(HEX6_RE.test(L.bounceHex)).toBe(true);
-        expect(L.ambientMix).toBeGreaterThanOrEqual(0.08);
-        expect(L.ambientMix).toBeLessThanOrEqual(0.14);
-        expect(L.sunOpacity).toBeGreaterThanOrEqual(0.05);
-        expect(L.sunOpacity).toBeLessThanOrEqual(0.09);
-        expect(L.bounceOpacity).toBeGreaterThanOrEqual(0.04);
-        expect(L.bounceOpacity).toBeLessThanOrEqual(0.08);
-        expect(L.paperGrainOpacity).toBeGreaterThanOrEqual(0.055);
-        expect(L.paperGrainOpacity).toBeLessThanOrEqual(0.08);
-        expect(L.shadowCore.startsWith('rgba(')).toBe(true);
-        expect(L.shadowHalo.startsWith('rgba(')).toBe(true);
-      }
-    });
-
-    it('lerpHexColor handles 6-digit & 3-digit hex, clamps t, and safely passes through non-hex strings untouched', () => {
-      expect(lerpHexColor('#000000', '#FFFFFF', 0)).toBe('#000000');
-      expect(lerpHexColor('#000000', '#FFFFFF', 1)).toBe('#FFFFFF');
-      expect(lerpHexColor('#000000', '#FFFFFF', 0.5)).toBe('#808080');
-      expect(lerpHexColor('#000', '#FFF', 0.5)).toBe('#808080');
-      expect(lerpHexColor('#102030', '#FFFFFF', -0.5)).toBe('#102030');
-      expect(lerpHexColor('#102030', '#FFFFFF', 2.5)).toBe('#FFFFFF');
-
-      for (const passthrough of ['rgba(44, 30, 18, 0.24)', 'rgb(10, 20, 30)', 'none', 'transparent', 'url(#grad)', '']) {
-        expect(lerpHexColor(passthrough, '#F7DC94', 0.5)).toBe(passthrough);
-      }
-      expect(lerpHexColor('#DFA96E', 'transparent', 0.5)).toBe('#DFA96E');
-    });
-
-    it('grades single hex swatches, CharacterPalette, and CosmeticColorSet per biome while preserving identity when biomeId is undefined', () => {
-      const tabbyPal = CHARACTERS_BY_ID.orange_tabby.palette;
-      const sampleCos = { primary: '#D45749', secondary: '#5B86B4', accent: '#EFC654', stroke: STORYBOOK_INK };
-
-      expect(gradeHexTowardBiome('#DFA96E', undefined)).toBe('#DFA96E');
-      expect(gradeCharacterPaletteForBiome(tabbyPal, undefined)).toBe(tabbyPal);
-      expect(gradeCosmeticColorsForBiome(sampleCos, undefined)).toBe(sampleCos);
-
-      const gradedBases = new Set<string>();
-      for (const biomeId of ALL_BIOMES) {
-        const gradedHex = gradeHexTowardBiome('#DFA96E', biomeId);
-        expect(HEX6_RE.test(gradedHex)).toBe(true);
-        expect(gradedHex).not.toBe('#DFA96E');
-
-        const gp = gradeCharacterPaletteForBiome(tabbyPal, biomeId);
-        expect(gp).not.toBe(tabbyPal);
-        expect(HEX6_RE.test(gp.lit)).toBe(true);
-        expect(HEX6_RE.test(gp.base)).toBe(true);
-        expect(HEX6_RE.test(gp.shadow)).toBe(true);
-        expect(HEX6_RE.test(gp.stroke)).toBe(true);
-        gradedBases.add(gp.base);
-
-        const gc = gradeCosmeticColorsForBiome(sampleCos, biomeId);
-        expect(gc).not.toBe(sampleCos);
-        expect(HEX6_RE.test(gc.primary)).toBe(true);
-        expect(HEX6_RE.test(gc.secondary)).toBe(true);
-        expect(HEX6_RE.test(gc.accent)).toBe(true);
-        expect(HEX6_RE.test(gc.stroke!)).toBe(true);
-      }
-      expect(gradedBases.size).toBeGreaterThanOrEqual(4);
-    });
-
-    it('cosmetic matte gouache shading helpers produce soft 4-stop ramps and matte dry-brush rims', () => {
-      const toneGrad = makeTone('#D45749');
-      expect(toneGrad.stops).toHaveLength(4);
-      expect(toneGrad.base).toBe('#D45749');
-      expect(HEX6_RE.test(toneGrad.lit)).toBe(true);
-      expect(HEX6_RE.test(toneGrad.shadow)).toBe(true);
-
-      const orbGrad = makePlushOrb('#EFC654');
-      expect(orbGrad.stops).toHaveLength(4);
-      expect(Number(orbGrad.r)).toBeGreaterThanOrEqual(0.75);
-
-      const softRim = rim('M 10 10 L 20 12', { strokeWidth: 2, opacity: 0.65 });
-      expect(softRim.kind).toBe('rim');
-      if (softRim.kind === 'rim') {
-        expect(softRim.stroke).toBe('#FAF3E3');
-        expect(softRim.opacity ?? 1).toBeLessThanOrEqual(0.45);
-      }
-    });
-  });
-
-  describe('2. ink.ts — Sunlit/Shadow Tapered Ribbons & Coherent Boil Pairs', () => {
-    // Closed circle-like cubic contour in CW and reversed CCW winding around (50, 50)
-    const CW_LOOP =
-      'M 50 20 C 66.57 20, 80 33.43, 80 50 C 80 66.57, 66.57 80, 50 80 C 33.43 80, 20 66.57, 20 50 C 20 33.43, 33.43 20, 50 20 Z';
-    const CCW_LOOP =
-      'M 50 20 C 33.43 20, 20 33.43, 20 50 C 20 66.57, 33.43 80, 50 80 C 66.57 80, 80 66.57, 80 50 C 80 33.43, 66.57 20, 50 20 Z';
-
-    const measureCornerWidths = (d: string) => {
-      const { outer, inner } = parseClosedRibbonRings(d);
-      expect(outer.length).toBe(inner.length);
-      let sunSum = 0, sunCount = 0, shadeSum = 0, shadeCount = 0;
-      for (let i = 0; i < outer.length; i++) {
-        const mx = (outer[i][0] + inner[i][0]) * 0.5;
-        const my = (outer[i][1] + inner[i][1]) * 0.5;
-        const w = Math.hypot(outer[i][0] - inner[i][0], outer[i][1] - inner[i][1]);
-        if (mx < 42 && my < 42) { sunSum += w; sunCount += 1; }
-        if (mx > 58 && my > 58) { shadeSum += w; shadeCount += 1; }
-      }
-      expect(sunCount).toBeGreaterThan(0);
-      expect(shadeCount).toBeGreaterThan(0);
-      return { sunMean: sunSum / sunCount, shadeMean: shadeSum / shadeCount };
-    };
-
-    it('tapers sunlit upper-left edge thinner than bottom-right shadow underside on both CW and CCW paths', () => {
-      for (const contour of [CW_LOOP, CCW_LOOP]) {
-        const ribbon = svgPathToTaperedRibbon(contour, { baseWidth: 2.4, wobble: 0, samplesPerSeg: 8 });
-        expect(ribbon).not.toBeNull();
-        expect(ribbon!).not.toMatch(BAD_NUM_RE);
-        const { sunMean, shadeMean } = measureCornerWidths(ribbon!);
-        expect(sunMean).toBeLessThan(2.0);
-        expect(shadeMean).toBeGreaterThan(2.6);
-        expect(shadeMean).toBeGreaterThan(sunMean * 1.45);
-      }
-    });
-
-    it('produces smooth coherent normal-displaced boil (no jagged spikes) and distinct deterministic boil pairs', () => {
-      const clean = svgPathToTaperedRibbon(CW_LOOP, { baseWidth: 2.4, wobble: 0, samplesPerSeg: 8 })!;
-      const pair = buildBoilRibbonPair(CW_LOOP, { baseWidth: 2.4, wobble: 0.28, seed: 11, samplesPerSeg: 8 });
-      expect(pair).not.toBeNull();
-      const [ribbonA, ribbonB] = pair!;
-      expect(ribbonA).not.toBe(ribbonB);
-      expect(ribbonA).not.toMatch(BAD_NUM_RE);
-      expect(ribbonB).not.toMatch(BAD_NUM_RE);
-
-      // Centerline displacement relative to wobble=0 must vary smoothly between adjacent vertices
-      const baseRings = parseClosedRibbonRings(clean);
-      const boilRings = parseClosedRibbonRings(ribbonA);
-      const disps = baseRings.outer.map((_, i) => {
-        const bx = (baseRings.outer[i][0] + baseRings.inner[i][0]) * 0.5;
-        const by = (baseRings.outer[i][1] + baseRings.inner[i][1]) * 0.5;
-        const wx = (boilRings.outer[i][0] + boilRings.inner[i][0]) * 0.5;
-        const wy = (boilRings.outer[i][1] + boilRings.inner[i][1]) * 0.5;
-        return Math.hypot(wx - bx, wy - by);
-      });
-      const maxDisp = Math.max(...disps);
-      expect(maxDisp).toBeGreaterThan(0.05);
-      expect(maxDisp).toBeLessThanOrEqual(0.35);
-      for (let i = 1; i < disps.length; i++) {
-        expect(Math.abs(disps[i] - disps[i - 1])).toBeLessThan(0.25);
-      }
-    });
-
-    it('returns null safely on SVG arcs (A/a), multi-subpath contours, and malformed/empty paths', () => {
-      expect(svgPathToTaperedRibbon('M 20 50 A 30 30 0 1 0 80 50 Z')).toBeNull();
-      expect(svgPathToTaperedRibbon('M 10 10 L 30 10 L 30 30 Z M 50 50 L 70 50 L 70 70 Z')).toBeNull();
-      expect(buildBoilRibbonPair('M 20 50 a 10 10 0 1 1 20 0')).toBeNull();
-      expect(buildBoilRibbonPair('')).toBeNull();
-    });
   });
 
   describe('3. Full 15-Fighter LiveArm Rollout & Socket Parity', () => {

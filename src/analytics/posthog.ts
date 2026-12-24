@@ -121,10 +121,6 @@ export const setAnalyticsEnabled = (on: boolean) => {
     if (unsubscribeLifecycle) { unsubscribeLifecycle(); unsubscribeLifecycle = null; }
   }
 };
-export const resetPlayerIdentity = () => {
-  stagedMemory = null;
-  for (const k of Object.values(KEYS)) if (k !== KEYS.optOut) removeKey(k);
-};
 
 const emptyProfile = (nowIso: string): PlayerAnalyticsProfile => ({
   firstSeenAt: nowIso, lastSeenAt: nowIso, firstSeenDate: nowIso.slice(0, 10), firstAppVersion: APP_VERSION,
@@ -145,12 +141,13 @@ export const readPlayerProfile = (): PlayerAnalyticsProfile => {
 };
 
 export const computeJourneyStage = (p: PlayerAnalyticsProfile): JourneyStage => {
-  const floor = p.spireHighestFloor ?? 0, act = p.spireHighestAct ?? 0;
+  // Stage names are older than Summit Peak; they are kept so a player's history stays on one line.
+  const floor = p.spireHighestFloor ?? 0, act = p.spireHighestAct ?? 0, climbed = p.labFights ?? 0;
   const any = Math.max(p.totalFights, p.adventureFights + p.spireFights + p.freePlayFights + p.classicFights + (p.labFights ?? 0));
-  if (p.levelsClearedCount >= 12 || p.highestWorldUnlocked >= 4 || p.spireFights >= 15 || floor >= 15 || act >= 3) return 'veteran';
-  if (p.highestLevelOrder >= 15 || p.highestWorldUnlocked >= 3 || p.spireFights >= 8 || floor >= 8 || act >= 2) return 'late_adventure';
-  if (p.highestLevelOrder >= 7 || p.highestWorldUnlocked >= 2 || p.spireFights >= 4 || floor >= 4) return 'mid_adventure';
-  if ((p.adventureFights > 0 && p.levelsClearedCount >= 1) || p.spireFights >= 2 || (p.spireFights >= 1 && p.totalWins >= 1) || floor >= 2) return 'early_adventure';
+  if (p.levelsClearedCount >= 12 || p.highestWorldUnlocked >= 4 || p.spireFights >= 15 || floor >= 15 || act >= 3 || climbed >= 40) return 'veteran';
+  if (p.highestLevelOrder >= 15 || p.highestWorldUnlocked >= 3 || p.spireFights >= 8 || floor >= 8 || act >= 2 || climbed >= 20) return 'late_adventure';
+  if (p.highestLevelOrder >= 7 || p.highestWorldUnlocked >= 2 || p.spireFights >= 4 || floor >= 4 || climbed >= 8) return 'mid_adventure';
+  if ((p.adventureFights > 0 && p.levelsClearedCount >= 1) || p.spireFights >= 2 || (p.spireFights >= 1 && p.totalWins >= 1) || floor >= 2 || climbed >= 2) return 'early_adventure';
   return p.freePlayFights >= 2 ? 'free_play_explorer' : any >= 1 ? 'onboarding' : 'new_player';
 };
 
@@ -343,14 +340,6 @@ export const commitStagedEvent = (reason = 'navigation', flushNow = true): boole
     profileDelta: staged.profileDelta, incrementFightSession: staged.event === 'fight_ended', deferFlush: !flushNow,
   });
   return true;
-};
-
-export const identifyPlayer = (userId: string, traits: Record<string, unknown> = {}) => {
-  const cleanId = userId.trim();
-  if (!cleanId || !analyticsEnabled()) return;
-  const prev = distinctId();
-  writeKey(KEYS.distinctId, cleanId);
-  if (prev !== cleanId) commitEnvelope('$identify', { $anon_distinct_id: prev, $set: { ...traits, player_code: playerCode(), identified: true } });
 };
 
 export const getAnalyticsInspectorState = (): AnalyticsInspectorState => {

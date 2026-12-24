@@ -1,5 +1,5 @@
 /**
- * Lightweight PostHog HogQL balance & calibration event fetcher + shared CLI helpers.
+ * Lightweight PostHog HogQL balance fight fetcher + shared CLI helpers.
  * Uses keyset pagination on `(timestamp, uuid)` and HogQL-safe casts (`toIntOrZero`/`toIntOrNull`).
  */
 import * as fs from 'fs';
@@ -11,7 +11,7 @@ import { loadLocalEnv } from './loadEnv';
 
 export { loadLocalEnv } from './loadEnv';
 
-interface BaseFetchOptions {
+export interface FetchBalanceEventsOptions {
   apiKey?: string;
   minVersion?: string;
   includeDev?: boolean;
@@ -22,30 +22,25 @@ interface BaseFetchOptions {
   pageSize?: number;
 }
 
-export interface FetchBalanceEventsOptions extends BaseFetchOptions {
-  includeRecording?: boolean;
-  includeSave?: boolean;
-}
-export type FetchCalibrationEventsOptions = BaseFetchOptions;
-
 const DEFAULT_API_HOST = 'https://us.posthog.com';
 const strCol = (p: string, a = p) => `toString(properties.${p}) AS ${a}`;
 const castCol = (fn: string) => (p: string) => `${fn}(toString(properties.${p})) AS ${p}`;
 const boolCol = (p: string) => `lower(coalesce(toString(properties.${p}), 'false')) IN ('true', '1') AS ${p}`;
-const jsonCol = (fallback: '[]' | '{}') => (p: string) => `coalesce(toString(properties.${p}), '${fallback}') AS ${p}`;
+const jsonCol = (p: string) => `coalesce(toString(properties.${p}), '[]') AS ${p}`;
 
 const STR_PROPS = [
-  'fight_id', 'app_version', 'balance_era', 'env', 'platform', 'player_code',
-  'journey_stage', 'level_id', 'level_name', 'difficulty', 'spire_node_kind',
-  'spire_scaling_passive', 'fighter', 'foe', 'outcome', 'end_reason', 'fun_rating',
+  'fight_id', 'app_version', 'balance_era', 'env', 'platform', 'player_code', 'journey_stage', 'level_id', 'level_name',
+  'fighter', 'foe', 'outcome', 'end_reason', 'fun_rating', 'lab_run_id', 'lab_difficulty', 'lab_biome', 'lab_active_traits',
 ];
-const INT0_PROPS = ['level_order', 'world', 'spire_extra_evo_duration_ms', 'spire_extra_evo_charge_bonus', 'stars', 'sets', 'mistakes', 'helped_sets', 'hints_used', 'evolutions'];
-const INTN_PROPS = ['spire_act', 'spire_floor', 'spire_ascension', 'spire_starting_hearts', 'spire_starting_hints', 'spire_board_size', 'spire_timer_sec', 'parries', 'perfect_parries', 'hearts_left', 'max_hearts'];
-const FLT0_PROPS = ['duration_ms', 'damage', 'dpm', 'biggest_hit', 'triggered_damage', 'triggered_damage_share', 'biggest_hit_share', 'max_drought_ms'];
-const FLTN_PROPS = ['peak_base_damage', 'synergy_score_total', 'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms'];
-const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints'];
-const ARRAY_PROPS = ['weapons', 'weapons_offered', 'weapons_picked', 'weapons_bought', 'evolutions_forged', 'fun_tags'];
-const OBJECT_PROPS = ['equipped_evolutions', 'weapon_evos_triggered', 'spire_weapon_levels', 'spire_summit_scaling'];
+const INT0_PROPS = [
+  'level_order', 'world', 'stars', 'sets', 'mistakes', 'hints_used', 'coins', 'lab_floor', 'lab_relic_count', 'lab_unlocked_items',
+  'lab_coop_party_size', 'lab_longest_chain_steps', 'lab_crits', 'lab_heals', 'lab_luck', 'lab_board_size', 'lab_shop_buys', 'lab_shop_rerolls',
+];
+const INTN_PROPS = ['hearts_left', 'max_hearts', 'seed'];
+const FLT0_PROPS = ['duration_ms', 'damage', 'dpm', 'biggest_hit', 'biggest_hit_share', 'max_drought_ms'];
+const FLTN_PROPS = ['foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms'];
+const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless'];
+const ARRAY_PROPS = ['weapons', 'evolutions', 'lab_relics', 'lab_evolved_weapons', 'lab_top_chain_sources', 'fun_tags'];
 
 export const BALANCE_SELECT_COLUMNS = [
   'toString(uuid) AS uuid', 'event', 'distinct_id', 'toString(timestamp) AS timestamp',
@@ -57,15 +52,12 @@ export const BALANCE_SELECT_COLUMNS = [
   ...FLT0_PROPS.map(castCol('toFloat64OrZero')),
   ...FLTN_PROPS.map(castCol('toFloat64OrNull')),
   ...BOOL_PROPS.map(boolCol),
-  ...ARRAY_PROPS.map(jsonCol('[]')),
-  ...OBJECT_PROPS.map(jsonCol('{}')),
-  `lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) IN ('true', '1') AS tailwindActive`,
+  ...ARRAY_PROPS.map(jsonCol),
 ].join(',\n  ');
 
 const ARRAY_COLUMNS = new Set(ARRAY_PROPS);
-const OBJECT_COLUMNS = new Set(OBJECT_PROPS);
-const BOOLEAN_COLUMNS = new Set([...BOOL_PROPS, 'tailwindActive']);
-const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason', 'difficulty', 'spire_node_kind', 'spire_scaling_passive']);
+const BOOLEAN_COLUMNS = new Set(BOOL_PROPS);
+const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason']);
 const escapeSql = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
 
 const tryJson = (raw: string, fallback: unknown): unknown => {
@@ -78,13 +70,8 @@ export const parseRowToEvent = (columns: string[], row: unknown[]): Record<strin
     const col = columns[i];
     let val = row[i];
     if (ARRAY_COLUMNS.has(col) && typeof val === 'string') val = tryJson(val, []);
-    else if (OBJECT_COLUMNS.has(col)) {
-      const parsed = typeof val === 'string' ? tryJson(val, {}) : val;
-      val = parsed && typeof parsed === 'object' ? parsed : {};
-    } else if (BOOLEAN_COLUMNS.has(col)) {
+    else if (BOOLEAN_COLUMNS.has(col)) {
       val = val === true || val === 1 || (typeof val === 'string' && /^(?:true|1)$/i.test(val));
-    } else if (col === 'recording' || col === 'save') {
-      val = typeof val === 'string' && val.trim().startsWith('{') ? tryJson(val, null) : (val === '' || val === 'null' ? null : val);
     } else if (NULLABLE_STRING_COLUMNS.has(col) && (val === '' || val === 'null')) val = null;
     flat[col] = val;
   }
@@ -106,7 +93,7 @@ export async function runHogql(
   return { columns: parsed.columns ?? [], results: parsed.results ?? [] };
 }
 
-function resolvePostHogCtx(opts: BaseFetchOptions, defaultMax: number, defaultPage: number) {
+function resolvePostHogCtx(opts: FetchBalanceEventsOptions, defaultMax: number, defaultPage: number) {
   loadLocalEnv();
   const apiKey = opts.apiKey?.trim() || process.env.POSTHOG_PERSONAL_API_KEY?.trim() || '';
   if (!apiKey) throw new Error('Missing POSTHOG_PERSONAL_API_KEY. Save a Personal API Key (phx_..., scope: query:read) in .env.local or pass via environment.');
@@ -150,25 +137,12 @@ async function fetchPaginatedHogqlEvents(params: {
 }
 
 export async function fetchBalanceEventsFromPostHog(opts: FetchBalanceEventsOptions = {}): Promise<Record<string, unknown>[]> {
-  const heavy = Boolean(opts.includeRecording || opts.includeSave);
-  const ctx = resolvePostHogCtx(opts, 10_000, heavy ? 35 : 500);
-  const pageSize = heavy ? Math.min(ctx.pageSize, 35) : ctx.pageSize;
+  const ctx = resolvePostHogCtx(opts, 10_000, 500);
   const minVersion = opts.minVersion ?? getMinValidVersion('all', undefined, ctx.mode === 'all' ? undefined : ctx.mode);
   const whereParts = [`event IN ('fight_ended', 'fight_rated')`, buildHogqlVersionClause(minVersion)];
   if (!opts.includeDev) whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
   if (ctx.mode !== 'all') whereParts.push(`(event = 'fight_rated' OR coalesce(toString(properties.mode), 'adventure') = '${ctx.mode}')`);
-  const extra = [opts.includeRecording && 'toString(properties.recording) AS recording', opts.includeSave && 'toString(properties.save) AS save'].filter(Boolean) as string[];
-  const selectColumns = extra.length ? `${BALANCE_SELECT_COLUMNS},\n  ${extra.join(',\n  ')}` : BALANCE_SELECT_COLUMNS;
-  return fetchPaginatedHogqlEvents({ ...ctx, pageSize, selectColumns, whereParts });
-}
-
-export async function fetchHumanCalibrationEventsFromPostHog(opts: FetchCalibrationEventsOptions = {}): Promise<Record<string, unknown>[]> {
-  const ctx = resolvePostHogCtx(opts, 500, 200);
-  const whereParts = [`event = 'fight_ended'`];
-  if (!opts.includeDev) whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
-  if (opts.minVersion) whereParts.push(buildHogqlVersionClause(opts.minVersion));
-  if (ctx.mode !== 'all') whereParts.push(`coalesce(toString(properties.mode), 'adventure') = '${ctx.mode}'`);
-  return fetchPaginatedHogqlEvents({ ...ctx, selectColumns: `${BALANCE_SELECT_COLUMNS},\n  toString(properties.recording) AS recording`, whereParts });
+  return fetchPaginatedHogqlEvents({ ...ctx, selectColumns: BALANCE_SELECT_COLUMNS, whereParts });
 }
 
 // ─── Shared CLI utilities for PostHog, Balance & Analytics scripts ──────────

@@ -70,17 +70,11 @@ const MUSIC_SENDS: Record<Space, [number, number]> = {
   ...FACTORY_AUDIO_CONFIG.space.musicSends,
   sfxRoom: FACTORY_AUDIO_CONFIG.space.musicSends.room,
 };
-
-export const MAX_VOICES = FACTORY_AUDIO_CONFIG.buses.maxVoices;
-export const SFX_BUS_GAIN = FACTORY_AUDIO_CONFIG.buses.sfxBusGain;
-export const SFX_TIER_GAINS: Record<SfxTier, number> = FACTORY_AUDIO_CONFIG.buses.sfxTierGains;
 export const SFX_TIER_PRIORITY: Record<SfxTier, VoicePriority> = { S: 3, A: 2, B: 1, C: 0 };
 export const REVERB_SECONDS = {
   hall: FACTORY_AUDIO_CONFIG.space.hallSeconds,
   sfxRoom: FACTORY_AUDIO_CONFIG.space.sfxRoomSeconds,
 } as const;
-export const AMBIENCE_BUS_GAIN = FACTORY_AUDIO_CONFIG.buses.ambienceBusGain;
-export const MAX_OSC_FREQ_HZ = FACTORY_AUDIO_CONFIG.buses.maxOscFreqHz;
 export const SOFT_CLIP_CEILING = Math.pow(10, -0.45 / 20);
 export const MASTER_BUS = { ...FACTORY_AUDIO_CONFIG.master, softClipSamples: 4096 } as const;
 

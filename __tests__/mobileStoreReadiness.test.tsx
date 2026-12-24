@@ -1,24 +1,13 @@
 import React from 'react';
-import { Linking, Platform, Text } from 'react-native';
-import { render, fireEvent } from '@testing-library/react-native';
+import { Platform,Text } from 'react-native';
+import { render,fireEvent } from '@testing-library/react-native';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
-import { SettingsSheet } from '@/components/SettingsSheet';
 import { Chip } from '@/audio/chip';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
-import { SettingsStorage, storage } from '@/utils/storage';
-import { PRIVACY_POLICY_URL, SUPPORT_URL } from '@/utils/storeUrls';
+import { SettingsStorage,storage } from '@/utils/storage';
+
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
-import {
-  CARD_DARK_COLORS,
-  CARD_LIGHT_COLORS,
-  CARD_SHAPE_GEOMETRY,
-  CARD_STOCK_BACKGROUND,
-  COLOR_BADGE_LETTER,
-  COLOR_DISPLAY_NAME,
-  SHAPE_DISPLAY_NAME,
-  formatParryCounterMeta,
-  getCardShapeColor,
-} from '@/utils/cardVisuals';
+import { CARD_DARK_COLORS,CARD_LIGHT_COLORS,CARD_SHAPE_GEOMETRY,CARD_STOCK_BACKGROUND,getCardShapeColor } from '@/utils/cardVisuals';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 
@@ -62,22 +51,6 @@ describe('Mobile Store Readiness', () => {
       shouldThrow = false;
       fireEvent.press(view.getByTestId('error-boundary-retry'));
       expect(view.getByTestId('recovered-child')).toBeTruthy();
-    });
-  });
-
-  describe('SettingsSheet store compliance', () => {
-    it('opens Privacy Policy and Support URLs and displays store + build version', () => {
-      const openUrlSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      const view = render(<SettingsSheet visible onClose={() => {}} />);
-
-      fireEvent.press(view.getByTestId('options-privacy-link'));
-      expect(openUrlSpy).toHaveBeenCalledWith(PRIVACY_POLICY_URL);
-
-      fireEvent.press(view.getByTestId('options-support-link'));
-      expect(openUrlSpy).toHaveBeenCalledWith(SUPPORT_URL);
-
-      expect(view.getByTestId('options-version')).toBeTruthy();
-      openUrlSpy.mockRestore();
     });
   });
 
@@ -178,23 +151,6 @@ describe('Mobile Store Readiness', () => {
   });
 
   describe('Zero-SET-overlap visual identity (cardVisuals)', () => {
-    it('maps internal slots to Circle/Triangle/Bolt and Orange/Blue/Purple with O/B/P badges', () => {
-      expect(SHAPE_DISPLAY_NAME).toEqual({
-        oval: 'Circle',
-        diamond: 'Triangle',
-        squiggle: 'Bolt',
-      });
-      expect(COLOR_DISPLAY_NAME).toEqual({
-        red: 'Orange',
-        green: 'Blue',
-        purple: 'Purple',
-      });
-      expect(COLOR_BADGE_LETTER).toEqual({
-        red: 'O',
-        green: 'B',
-        purple: 'P',
-      });
-    });
 
     it('uses verified universal CVD-safe light/dark hexes and Blueprint Mist stock', () => {
       expect(CARD_LIGHT_COLORS).toEqual({
@@ -211,20 +167,6 @@ describe('Mobile Store Readiness', () => {
       expect(getCardShapeColor('red', 'white')).toBe('#DF5A00');
       expect(getCardShapeColor('green', 'charcoal')).toBe('#7CE4FF');
       expect(getCardShapeColor('purple', 'charcoal')).toBe('#E6459E');
-    });
-
-    it('formats Parry counter labels with Match, Orange/Blue/Purple, and Circles/Triangles/Bolts', () => {
-      expect(formatParryCounterMeta({ kind: 'any' }).shortLabel).toBe('ANY MATCH');
-      expect(formatParryCounterMeta({ kind: 'color', color: 'red' })).toMatchObject({
-        shortLabel: 'ALL ORANGE',
-        label: 'All Orange Match',
-        color: '#DF5A00',
-      });
-      expect(formatParryCounterMeta({ kind: 'color', color: 'green' }).shortLabel).toBe('ALL BLUE');
-      expect(formatParryCounterMeta({ kind: 'color', color: 'purple' }).shortLabel).toBe('ALL PURPLE');
-      expect(formatParryCounterMeta({ kind: 'shape', shape: 'oval' }).shortLabel).toBe('ALL CIRCLES');
-      expect(formatParryCounterMeta({ kind: 'shape', shape: 'diamond' }).shortLabel).toBe('ALL TRIANGLES');
-      expect(formatParryCounterMeta({ kind: 'shape', shape: 'squiggle' }).shortLabel).toBe('ALL BOLTS');
     });
 
     it('uses a pointed 6-vertex Pokemon-style lightning bolt centered in the 24x30 viewBox without clipping', () => {

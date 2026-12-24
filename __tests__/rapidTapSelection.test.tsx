@@ -1,9 +1,8 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act,fireEvent,render } from '@testing-library/react-native';
 import GameBoard from '@/components/GameBoard';
 import Card from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
-import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import type { Card as CardType } from '@/types';
 
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
@@ -26,6 +25,12 @@ const mkCard = (
   ...extra,
 });
 
+/** The cards drawn as picked, in board order. */
+const pickedNames = (view: ReturnType<typeof render>): string[] =>
+  view.queryAllByTestId(/^card-(oval|squiggle|diamond)-/)
+    .filter(n => n.props.accessibilityState?.selected)
+    .map(n => n.props.testID as string);
+
 describe('Rapid-tap card selection responsiveness', () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -42,18 +47,15 @@ describe('Rapid-tap card selection responsiveness', () => {
       mkCard('c6', 'diamond', 'purple', 2),
     ];
     const onMatch = jest.fn();
-    const onSelectedCardsChange = jest.fn();
 
     const view = render(
       <GameBoard
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -69,8 +71,8 @@ describe('Rapid-tap card selection responsiveness', () => {
       fireEvent(card3, 'pressIn');
     });
 
-    const latestSelected = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
-    expect(latestSelected.map((c: CardType) => c.id)).toEqual(['c1', 'c2', 'c3']);
+    const latestSelected = pickedNames(view);
+    expect(latestSelected).toEqual(['card-oval-red-1-solid', 'card-oval-green-1-solid', 'card-oval-purple-1-solid']);
 
     // Trailing pressOut + press from the same taps must NOT double-toggle/deselect the cards
     act(() => {
@@ -108,10 +110,9 @@ describe('Rapid-tap card selection responsiveness', () => {
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -166,10 +167,9 @@ describe('Rapid-tap card selection responsiveness', () => {
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={onInvalid}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -199,18 +199,6 @@ describe('Rapid-tap card selection responsiveness', () => {
     expect(onMatch.mock.calls[0][0].map((c: CardType) => c.id)).toEqual(['b1', 'b2', 'b3']);
   });
 
-  it('keeps Mark: Piñata chip visible (never hidden by MAX_VISIBLE_STATE_CHIPS overflow) when sticky + fire/snare also exist', () => {
-    const pinataCard = mkCard('p1', 'oval', 'red', 1, {
-      bounty: 14,
-      health: 2,
-      onFire: true,
-      snare: 'right',
-    });
-    const view = render(<Card card={pinataCard} onClick={jest.fn()} />);
-    expect(view.getByTestId('card-marked-badge')).toBeTruthy();
-    expect(view.getByText('+14')).toBeTruthy();
-  });
-
   it('4th tap during 80ms confirm window on an INVALID trio commits the miss without pre-selecting card 4 (and tap 5 never wipes a fresh pick)', () => {
     jest.useFakeTimers();
     const cards: CardType[] = [
@@ -223,18 +211,15 @@ describe('Rapid-tap card selection responsiveness', () => {
     ];
     const onMatch = jest.fn();
     const onInvalid = jest.fn();
-    const onSelectedCardsChange = jest.fn();
 
     const view = render(
       <GameBoard
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={onInvalid}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -247,9 +232,9 @@ describe('Rapid-tap card selection responsiveness', () => {
     });
 
     expect(onInvalid).toHaveBeenCalledTimes(1);
-    const latestAfter4 = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
+    const latestAfter4 = pickedNames(view);
     // b1 must NOT be pre-selected behind the invalid shake / mismatch modal
-    expect(latestAfter4.map((c: CardType) => c.id)).not.toContain('b1');
+    expect(latestAfter4).not.toContain('card-diamond-red-1-solid');
 
     // Now tap b1, b2, b3 cleanly during the shake recovery window — tap 5 (b2) must NOT wipe b1!
     act(() => {
@@ -273,18 +258,15 @@ describe('Rapid-tap card selection responsiveness', () => {
       mkCard('c3', 'oval', 'purple', 1),
     ];
     const onMatch = jest.fn();
-    const onSelectedCardsChange = jest.fn();
 
     const view = render(
       <GameBoard
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -303,11 +285,9 @@ describe('Rapid-tap card selection responsiveness', () => {
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn={false}
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -316,11 +296,11 @@ describe('Rapid-tap card selection responsiveness', () => {
     });
 
     expect(onMatch).not.toHaveBeenCalled();
-    const finalSelected = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
+    const finalSelected = pickedNames(view);
     expect(finalSelected).toEqual([]);
   });
 
-  it('cancels pending 80ms confirm and prunes selection when a selected card becomes unselectable in-place (isFaceDown / locked / isDud)', () => {
+  it('cancels pending 80ms confirm and prunes the selection when a picked card is dealt over', () => {
     jest.useFakeTimers();
     const cards: CardType[] = [
       mkCard('c1', 'oval', 'red', 1),
@@ -328,18 +308,15 @@ describe('Rapid-tap card selection responsiveness', () => {
       mkCard('c3', 'oval', 'purple', 1),
     ];
     const onMatch = jest.fn();
-    const onSelectedCardsChange = jest.fn();
 
     const view = render(
       <GameBoard
         cards={cards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -349,18 +326,16 @@ describe('Rapid-tap card selection responsiveness', () => {
       fireEvent(view.getByTestId('card-oval-purple-1-solid'), 'pressIn');
     });
 
-    // Enemy flips c2 face-down in-place before 80ms confirm fires
-    const mutatedCards = cards.map(c => (c.id === 'c2' ? { ...c, isFaceDown: true } : c));
+    // A new card lands on c2 before the 80ms confirm fires
+    const mutatedCards = cards.map(c => (c.id === 'c2' ? mkCard('c9', 'squiggle', 'green', 2) : c));
     view.rerender(
       <GameBoard
         cards={mutatedCards}
         onMatch={onMatch}
         onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
+        columns={3}
         isPlayerTurn
         activeAttributes={['shape', 'color', 'number']}
-        quietRewards
       />
     );
 
@@ -369,8 +344,8 @@ describe('Rapid-tap card selection responsiveness', () => {
     });
 
     expect(onMatch).not.toHaveBeenCalled();
-    const finalSelected = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
-    expect(finalSelected.map((c: CardType) => c.id)).toEqual(['c1', 'c3']);
+    const finalSelected = pickedNames(view);
+    expect(finalSelected).toEqual(['card-oval-red-1-solid', 'card-oval-purple-1-solid']);
   });
 
   it('Card monotonic press-cycle guard ignores a slow-frame trailing onPress (>120ms after pressOut) without double-toggling', () => {
@@ -400,94 +375,5 @@ describe('Rapid-tap card selection responsiveness', () => {
       fireEvent.press(node);
     });
     expect(onClick).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps an in-place petrified Cairn stone card immediately visible and clickable on the very next match', () => {
-    jest.useFakeTimers();
-    const initialCards: CardType[] = [
-      mkCard('c1', 'oval', 'red', 1),
-      mkCard('c2', 'oval', 'green', 1),
-      mkCard('c3', 'oval', 'purple', 1),
-      mkCard('c4', 'diamond', 'green', 1),
-      mkCard('c5', 'squiggle', 'green', 1),
-      mkCard('c6', 'diamond', 'red', 2),
-    ];
-    const onMatch = jest.fn();
-
-    const Harness: React.FC = () => {
-      const [cards, setCards] = React.useState(initialCards);
-      const [replacing, setReplacing] = React.useState<string[]>([]);
-      const handleMatch = (matched: CardType[]) => {
-        onMatch(matched);
-        // Simulate Cairn Turtle petrifying c2 in place while c1 and c3 leave the board
-        if (matched.some(c => c.id === 'c2') && !matched.some(c => (c.cairnTier ?? 0) > 0)) {
-          setCards(prev =>
-            prev.map(c =>
-              c.id === 'c2'
-                ? { ...c, health: 2, cairnTier: 1, bounty: 10, cairnErosion: 2 }
-                : c
-            )
-          );
-          setReplacing(['c1', 'c3']);
-          setTimeout(() => {
-            setCards(prev =>
-              prev.map(c =>
-                c.id === 'c1'
-                  ? mkCard('c1-new', 'diamond', 'purple', 3)
-                  : c.id === 'c3'
-                    ? mkCard('c3-new', 'squiggle', 'red', 3)
-                    : c
-              )
-            );
-            setReplacing([]);
-          }, 260);
-        }
-      };
-      return (
-        <GameBoard
-          cards={cards}
-          replacingCardIds={replacing}
-          onMatch={handleMatch}
-          onInvalidSelection={jest.fn()}
-          playerStats={DEFAULT_PLAYER_STATS}
-          isPlayerTurn
-          activeAttributes={['shape', 'color', 'number']}
-          quietRewards
-        />
-      );
-    };
-
-    const view = render(<Harness />);
-
-    // Match 1: petrifies c2 (oval-green-1) in place
-    act(() => {
-      fireEvent(view.getByTestId('card-oval-red-1-solid'), 'pressIn');
-      fireEvent(view.getByTestId('card-oval-green-1-solid'), 'pressIn');
-      fireEvent(view.getByTestId('card-oval-purple-1-solid'), 'pressIn');
-    });
-    act(() => {
-      jest.advanceTimersByTime(CARD_MOTION.confirmMs + 10);
-    });
-    expect(onMatch).toHaveBeenCalledTimes(1);
-
-    // Even immediately after Match 1 (before 260ms refill and before 1500ms reward clear),
-    // the petrified Cairn stone c2 must stay visible and clickable!
-    expect(view.getByTestId('card-cairn-badge')).toBeTruthy();
-    act(() => {
-      jest.advanceTimersByTime(300);
-    });
-
-    // Match 2: click c4, c5, and the petrified Cairn stone c2
-    act(() => {
-      fireEvent(view.getByTestId('card-diamond-green-1-solid'), 'pressIn');
-      fireEvent(view.getByTestId('card-squiggle-green-1-solid'), 'pressIn');
-      fireEvent(view.getByTestId('card-oval-green-1-solid'), 'pressIn');
-    });
-    act(() => {
-      jest.advanceTimersByTime(CARD_MOTION.confirmMs + 10);
-    });
-
-    expect(onMatch).toHaveBeenCalledTimes(2);
-    expect(onMatch.mock.calls[1][0].map((c: CardType) => c.id)).toEqual(['c4', 'c5', 'c2']);
   });
 });

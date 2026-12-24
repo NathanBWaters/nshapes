@@ -87,9 +87,6 @@ export const countClimb = (hero: CharacterName, difficulty: LabDifficultyId): vo
   change({ climbs: loadSummitProgress().climbs + 1, lastHero: hero, lastDifficulty: difficulty, demoDone: true });
 };
 
-export const winsWith = (p: SummitProgress, hero: CharacterName): number =>
-  Object.values(p.wins[hero] ?? {}).reduce((sum, n) => sum + (n ?? 0), 0);
-
 /** The hardest climb this hero has won, for the mark on their face. */
 export function hardestWin(p: SummitProgress, hero: CharacterName): LabDifficultyId | null {
   const won = LAB_DIFFICULTIES.filter(d => (p.wins[hero]?.[d.id] ?? 0) > 0);

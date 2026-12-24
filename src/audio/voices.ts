@@ -27,16 +27,6 @@ const fallbackVoice = (id: string): WeaponVoice => {
   return { inst: FALLBACK_INSTS[next(FALLBACK_INSTS.length)], octave: 4 + next(2), riff: riff.replace(/^\./, '0'), pan: rawSeatOf(id), why: 'A voice made from its name.' };
 };
 
-export const weaponIdOf = (source: string): string | null =>
-  /^(?:w\d*|weapon):([a-z0-9-]+?)(#\d+)?$/.exec(source)?.[1] ?? null;
-
-export const evolutionIdOf = (source: string): string | null =>
-  /^evo:([a-z0-9-]+(?::[a-z0-9-]+)?)(#\d+)?$/.exec(source)?.[1] ?? null;
-
-export const recipeIdOf = evolutionIdOf;
-
-export const hasWeaponVoice = (id: string): boolean => id in WEAPON_VOICES;
-
 const made = new Map<string, WeaponVoice>();
 export const weaponVoice = (id: string): WeaponVoice => {
   const known = WEAPON_VOICES[id] ?? made.get(id);
@@ -80,8 +70,6 @@ export const stingOf = (voice: WeaponVoice): number[] => {
   const run = seen.slice(0, 4);
   return run.length > 1 ? run : [run[0] ?? 0, (run[0] ?? 0) + 4];
 };
-
-export const voiceSignature = (v: WeaponVoice): string => `${v.inst}|${v.octave}|${v.riff}|${v.beat ?? ''}|${v.drum ?? ''}`;
 
 // ─── Evolutions ─────────────────────────────────────────────────────────────
 
@@ -145,6 +133,3 @@ export const evolutionTheme = (evoId: string, weaponId: string, variantIndex: Ev
     insts: [leadInst, pickCompanion(variantIndex, leadInst, h)],
   };
 };
-
-export const themeSignature = (t: EvolutionTheme): string =>
-  `${t.fanfare.join(',')}|${t.lift}|${t.brighten}|${t.groove}|${t.insts.join('+')}`;

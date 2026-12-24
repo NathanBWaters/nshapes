@@ -5,7 +5,7 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from 'rea
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { PopIn, TactilePressable } from '@/adventure/components/ui';
+import { PopIn, TactilePressable } from './ui';
 import { sfx, unlockAudio } from '@/audio';
 import { AudioConfigStore, SONG_CATALOG, SONG_IDS, useAudioConfig } from '@/audio/config';
 import type { SongId } from '@/audio/types';

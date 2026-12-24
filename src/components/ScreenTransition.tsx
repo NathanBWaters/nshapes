@@ -2,16 +2,9 @@
  * Unified screen transition (`useScreenTransition`, `ScreenTransition`) and
  * modal enter/exit presence hook (`useModalMotion`).
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  runOnJS,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated';
+import { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   EASE,
@@ -82,11 +75,6 @@ export function useScreenTransition({
   });
 
   return { go, style, leaving: false };
-}
-
-export function ScreenTransition({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  const t = useScreenTransition();
-  return <Animated.View style={[{ flex: 1 }, t.style, style]}>{children}</Animated.View>;
 }
 
 export function useModalMotion(

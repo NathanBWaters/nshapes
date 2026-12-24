@@ -13,21 +13,6 @@ export interface LazyModuleLoader<M> {
   preload: () => void;
 }
 
-export function lazyModuleLoader<M>(loader: () => Promise<M>): LazyModuleLoader<M> {
-  let cachedMod: M | null = null;
-  let cachedPromise: Promise<M> | null = null;
-  const load = () => {
-    if (cachedMod) return Promise.resolve(cachedMod);
-    if (!cachedPromise) {
-      cachedPromise = loader()
-        .then(mod => ((cachedMod = mod), mod))
-        .catch(err => { cachedPromise = null; throw err; });
-    }
-    return cachedPromise;
-  };
-  return { load, getCached: () => cachedMod, preload: () => { void load().catch(() => undefined); } };
-}
-
 export function __lazyModuleLoaderSync<M>(syncLoader: () => M): LazyModuleLoader<M> {
   let cachedMod: M | null = null;
   const resolveSync = () => (cachedMod ??= syncLoader());

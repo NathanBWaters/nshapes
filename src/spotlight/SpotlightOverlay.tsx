@@ -12,14 +12,13 @@ import { Circle, Defs, Line, LinearGradient, Path, Rect, Stop, Svg } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { LivingBreath } from '@/adventure/components/CompanionBubble';
-import { PopIn, TactilePressable } from '@/adventure/components/ui';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { sfx } from '@/audio';
+import { LivingBreath } from '@/components/LivingBreath';
+import { PopIn, TactilePressable } from '@/components/ui';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { FIGHTER_SHORT_NAMES } from '@/utils/fighterRoster';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { CraftIcon, PaperSticker, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
@@ -38,7 +37,6 @@ const MENU_SCRIM = 'rgba(46, 34, 20, 0.13)';
 const SCRIM_TAP_DEBOUNCE_MS = 280;
 const GOLD = PAPER.gold;
 const TEXT_MAIN = '#FAF4E6';
-const SHORT_SPEAKER: Record<string, string> = Object.fromEntries(FIGHTERS.map(f => [f.name, f.shortName]));
 
 const CRAFT_ICON_GROUPS: readonly (readonly [CraftIconName, readonly IconName[]])[] = [
   ['swords', ['lorc/shield-reflect', 'lorc/crossed-swords', 'lorc/sword-clash', 'lorc/wolf-trap']],
@@ -436,7 +434,7 @@ export const SpotlightOverlay: React.FC = () => {
   const isNonBlocking = Boolean(activeSession.nonBlocking);
   const scrimFill = activeSession.tour.category === 'combat' ? COMBAT_SCRIM : MENU_SCRIM;
   const ctaLabel = isLast && (!step.ctaLabel || step.ctaLabel === 'Next') ? 'Got it!' : (step.ctaLabel ?? 'Next');
-  const speakerShort = SHORT_SPEAKER[activeSession.speaker] ?? activeSession.speaker;
+  const speakerShort = FIGHTER_SHORT_NAMES[activeSession.speaker] ?? activeSession.speaker;
   const busy = exiting || Boolean(session?.measuring);
 
   const handleScrimPress = () => {
@@ -701,42 +699,6 @@ export const SpotlightOverlay: React.FC = () => {
   );
 };
 
-export const SpotlightPortalHost: React.FC<{ active?: boolean }> = ({ active = true }) => {
-  const spotlight = useSpotlightOptional();
-  const register = spotlight?.registerPortalHost;
-  const unregister = spotlight?.unregisterPortalHost;
-  const hostId = useId();
-  useEffect(() => {
-    if (!register || !unregister || !active) return;
-    register(hostId);
-    return () => unregister(hostId);
-  }, [register, unregister, active, hostId]);
-  return spotlight && active && spotlight.activePortalHostId === hostId ? <SpotlightOverlay /> : null;
-};
-
-export const SpotlightHelpButton: React.FC<{
-  tourId: string; label?: string; compact?: boolean; dark?: boolean; testID?: string;
-}> = ({ tourId, label, compact = false, dark = false, testID = `spotlight-help-${tourId}` }) => {
-  const spotlight = useSpotlightOptional();
-  if (!spotlight) return null;
-  return (
-    <PaperBtn
-      testID={testID}
-      onPress={() => {
-        sfx('click');
-        spotlight.triggerTour(tourId, { force: true });
-      }}
-      label={!compact ? label : undefined}
-      accessibilityLabel={label ? `Guide: ${label}` : 'Show walkthrough guide'}
-      hitSlop={slop(8)} tone={dark ? 'navy' : 'cream'} textureOpacity={0.46}
-      stitchStyle={[st.helpBtnStitch, dark && { borderColor: 'rgba(246, 208, 108, 0.55)' }]}
-      icon={<CraftIcon name="question" size={compact ? 17 : 18} />}
-      style={[st.helpBtn, compact && { width: 34, height: 34, paddingHorizontal: 0, paddingVertical: 0 }, dark && st.helpBtnDark, Platform.OS === 'web' && ({ cursor: 'pointer' } as object)]}
-      textStyle={[st.helpBtnText, dark && { color: GOLD }]}
-    />
-  );
-};
-
 const stitch = (inset: number, borderRadius: number, borderWidth: number, borderColor: string): ViewStyle => ({
   position: 'absolute', top: inset, right: inset, bottom: inset, left: inset,
   borderRadius, borderWidth, borderStyle: 'dashed', borderColor,
@@ -801,10 +763,6 @@ const st = StyleSheet.create({
   tapPromptPill: { ...ROW, gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(242, 199, 68, 0.16)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(242, 199, 68, 0.8)' },
   tapPromptNudge: { backgroundColor: 'rgba(242, 199, 68, 0.28)', borderColor: GOLD },
   tapPromptText: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: GOLD },
-  helpBtn: { ...ROW, ...CENTER, ...REL_HIDDEN, gap: 4, minWidth: 34, minHeight: 34, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.8, borderColor: '#C5AF8E', borderBottomColor: '#987E5C', backgroundColor: PAPER.creamDeep, ...PAPER_SHADOW.sm },
-  helpBtnDark: { backgroundColor: PAPER.navy, borderColor: GOLD, borderBottomColor: PAPER.goldEdge },
-  helpBtnStitch: stitch(2.5, 999, 1, 'rgba(116, 86, 52, 0.42)'),
-  helpBtnText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: PAPER.ink },
   coopTipCard: {
     ...REL_HIDDEN,
     width: '100%',

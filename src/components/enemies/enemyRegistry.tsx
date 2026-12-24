@@ -100,12 +100,6 @@ for (const [traits, names] of ENEMY_TRAIT_GROUPS) {
 
 export const ALL_CUSTOM_ENEMY_RIG_NAMES: readonly string[] = Object.keys(ENEMY_TRAITS);
 
-export function hasEnemyCreature(enemyName: string): boolean {
-  if (Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, enemyName)) return true;
-  const legacyKey = getAlienRosterEntry(enemyName)?.legacyKey;
-  return Boolean(legacyKey && Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, legacyKey));
-}
-
 function getEnemyTraits(enemyName: string): EnemyTraits {
   if (Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, enemyName)) return ENEMY_TRAITS[enemyName];
   const legacyKey = getAlienRosterEntry(enemyName)?.legacyKey;
@@ -115,10 +109,6 @@ function getEnemyTraits(enemyName: string): EnemyTraits {
 
 export function getEnemyRigPivots(enemyName: string): CreatureJointPivots {
   return getEnemyTraits(enemyName).pivots ?? DEFAULT_CREATURE_PIVOTS;
-}
-
-export function isNaturallySleepyEnemy(enemyName?: string | null): boolean {
-  return !!enemyName && getEnemyTraits(enemyName).naturallySleepy === true;
 }
 
 export function getEnemyDefaultTier(enemyName?: string | null): EnemyTier {

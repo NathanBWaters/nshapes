@@ -12,6 +12,8 @@ description: >-
 
 # TrioEvo Weapon, Evolution & Passive Craft
 
+> **The game is Summit Peak now (`src/lab`).** The taste in this guide still holds, word for word. Its examples come from the retired Adventure mode ([docs/history/old-modes.md](../../../docs/history/old-modes.md)), so read "evolution" as a weapon's evolution in `src/lab/catalog.ts`, "weapon guide" as `src/lab/itemBullets.ts`, and skip anything about skill trees, parries, stars or Catalysts. After a change run `npm run validate:summit-peak` and `npm run balance:summit-peak`.
+
 ## Core Law
 
 ```
@@ -31,7 +33,7 @@ THAT SOMEONE PLAYING IN THEIR 3RD LANGUAGE (OR A 70-YEAR-OLD MOM) GETS IN
 >
 > *"This description isn't it. It does all these little things. They're uninteresting. It's so hard to parse. This is terrible. One of the goals is to be clear. Easy to read description. You get it on the first read. It does one or two things. Weapon that requires more thought or planning should have MUCH more of a payoff, having tradeoffs is good, look at Sakurai skill for inspiration, my 70 year old mom should be able to parse it, does one or two things, allows for fun builds."*
 
-Companion playbooks: [docs/build-and-evolution-philosophy.md](../../../docs/build-and-evolution-philosophy.md) · [docs/clarity-lessons.md](../../../docs/clarity-lessons.md) · [character-passives-synergy](../character-passives-synergy/SKILL.md) · [balance-analysis](../balance-analysis/SKILL.md) · [sakurai](/Users/nathan/.gemini/config/skills/sakurai/SKILL.md).
+Companion playbooks: [docs/clarity-lessons.md](../../../docs/clarity-lessons.md) · [balance-analysis](../balance-analysis/SKILL.md) · [sakurai](/Users/nathan/.gemini/config/skills/sakurai/SKILL.md).
 
 ---
 

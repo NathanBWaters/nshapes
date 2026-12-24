@@ -27,8 +27,8 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const MANIFEST_PATH = path.join(REPO_ROOT, 'src/analytics/balanceEras.json');
 const PACKAGE_JSON_PATH = path.join(REPO_ROOT, 'package.json');
 
-const VALID_CATEGORIES = new Set<BalanceCategory | 'all'>(['all', 'weapons', 'evolutions', 'fighters', 'levels']);
-const VALID_MODES = new Set<FightModeFilter>(['adventure', 'spire', 'free_play', 'classic']);
+const VALID_CATEGORIES = new Set<BalanceCategory | 'all'>(['all', 'weapons', 'evolutions', 'relics', 'fighters', 'levels']);
+const VALID_MODES = new Set<FightModeFilter>(['lab', 'adventure', 'spire', 'free_play', 'classic']);
 const VALID_SCOPES = new Set<BalanceEraScope | 'auto'>(['auto', 'global', 'mode', 'category', 'item']);
 
 const readManifest = (): BalanceEraManifest => JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
@@ -50,7 +50,7 @@ const formatDiffLines = (diff: BalanceFingerprintDiff): string[] => [
   ...fmtList('Changed engine files', diff.changedEngineFiles, Infinity),
   ...fmtList('Added engine files', diff.addedEngineFiles, Infinity),
   ...fmtList('Removed engine files', diff.removedEngineFiles, Infinity),
-  ...(['weapons', 'evolutions', 'fighters', 'levels'] as const).flatMap(cat => [
+  ...(['weapons', 'evolutions', 'relics', 'fighters', 'levels'] as const).flatMap(cat => [
     ...fmtList(`Changed ${cat}`, diff.changedItems[cat]),
     ...fmtList(`Added ${cat}`, diff.addedItems[cat]),
     ...fmtList(`Removed ${cat}`, diff.removedItems[cat]),
@@ -107,6 +107,7 @@ export const validateManifestIntegrity = (
     engineFiles: Object.keys(currentFp.engineFiles).length,
     weapons: Object.keys(currentFp.items.weapons).length,
     evolutions: Object.keys(currentFp.items.evolutions).length,
+    relics: Object.keys(currentFp.items.relics).length,
     fighters: Object.keys(currentFp.items.fighters).length,
     levels: Object.keys(currentFp.items.levels).length,
   };
@@ -125,7 +126,7 @@ const runCheck = () => {
   const latest = manifest.eras[manifest.eras.length - 1];
   console.log(
     `✓ Balance Era manifest valid (${latest.id}, minVersion ${latest.minVersion}, app ${pkg.version}; ` +
-      `${res.counts.engineFiles} engine hashes, ${res.counts.weapons} weapons, ${res.counts.evolutions} evolutions, ` +
+      `${res.counts.engineFiles} engine hashes, ${res.counts.weapons} weapons, ${res.counts.evolutions} evolutions, ${res.counts.relics} items, ` +
       `${res.counts.fighters} fighters, ${res.counts.levels} levels)`
   );
 };
@@ -175,7 +176,7 @@ const runRecord = (flags: Record<string, string | boolean>) => {
   }
   const scope: BalanceEraScope = rawScope === 'auto' ? diff.inferredScope : (rawScope as BalanceEraScope);
   const invalidated = scope === 'global'
-    ? { global: true, modes: ['adventure', 'spire'] as FightModeFilter[], categories: ['weapons', 'evolutions', 'fighters', 'levels'] as BalanceCategory[] }
+    ? { global: true, modes: ['lab'] as FightModeFilter[], categories: ['weapons', 'evolutions', 'relics', 'fighters', 'levels'] as BalanceCategory[] }
     : diff.inferredInvalidation;
   const summary = typeof flags.summary === 'string' && flags.summary.trim()
     ? flags.summary.trim()
@@ -206,11 +207,11 @@ const runStatus = () => {
     `Current Balance Era : ${latest.id} (minVersion >= v${latest.minVersion}, date ${latest.date})`,
     `Summary             : ${latest.summary}`,
     `App Version         : v${pkg.version}`,
-    `Adventure Floor     : >= v${floor('all', 'adventure')}`,
-    `Starfall Summit     : >= v${floor('all', 'spire')}`,
-    `Weapons Floor       : >= v${floor('weapons', 'adventure')}`,
-    `Evolutions Floor    : >= v${floor('evolutions', 'adventure')}`,
-    `Fighters Floor      : >= v${floor('fighters', 'adventure')}`,
+    `Summit Peak Floor   : >= v${floor('all', 'lab')}`,
+    `Weapons Floor       : >= v${floor('weapons', 'lab')}`,
+    `Items Floor         : >= v${floor('relics', 'lab')}`,
+    `Evolutions Floor    : >= v${floor('evolutions', 'lab')}`,
+    `Fighters Floor      : >= v${floor('fighters', 'lab')}`,
     `Working Tree Drift  : ${diff.hasChanges ? 'UNRECORDED CHANGES DETECTED' : 'Clean (matches manifest)'}`,
     ...(diff.hasChanges ? formatDiffLines(diff) : []),
   ].forEach(l => console.log(l));
@@ -224,12 +225,12 @@ const runHistory = () => {
 const runValidSince = (flags: Record<string, string | boolean>) => {
   const rawCat = typeof flags.category === 'string' ? flags.category : 'all';
   if (!VALID_CATEGORIES.has(rawCat as BalanceCategory | 'all')) {
-    console.error(`Invalid --category "${rawCat}". Use: all | weapons | evolutions | fighters | levels`);
+    console.error(`Invalid --category "${rawCat}". Use: all | weapons | evolutions | relics | fighters | levels`);
     process.exit(1);
   }
   const rawMode = typeof flags.mode === 'string' ? flags.mode : undefined;
   if (rawMode && !VALID_MODES.has(rawMode as FightModeFilter)) {
-    console.error(`Invalid --mode "${rawMode}". Use: adventure | spire | free_play | classic`);
+    console.error(`Invalid --mode "${rawMode}". Use: lab (or a retired mode: adventure | spire | free_play | classic)`);
     process.exit(1);
   }
   const item = typeof flags.item === 'string' ? flags.item : undefined;

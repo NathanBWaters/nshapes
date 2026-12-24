@@ -1,10 +1,10 @@
 /**
  * Summit Peak Comprehensive Balance Analyzer (`src/lab/balance/analyzer.ts`).
  *
- * Pure TypeScript multi-lens balance suite mirroring TrioEvo's Adventure/Summit standards:
+ * Pure TypeScript multi-lens balance suite:
  *  1. 15-Fighter Power Rankings (1.00× weakest-anchored composite power, clear rate, avg floor, DPM)
- *  2. 28-Weapon Power Rankings & Evolution Lift Audit (base vs evolved lift, OP/weak triage)
- *  3. 84-Relic Counterfactual Lift & Mechanical Honesty Audit (flags dead/untriggered, traps, runaways)
+ *  2. Weapon Power Rankings & Evolution Lift Audit (base vs evolved lift, OP/weak triage)
+ *  3. Item Counterfactual Lift & Mechanical Honesty Audit (flags dead/untriggered, traps, runaways)
  *  4. Floor 1–6 + Endless Difficulty Curve Audit
  *  5. Curated Red-Team Combo & Blowout Audit (Crit Overdrive, Overheal Cannon, Inferno Loop, Titan Anvil)
  *  6. 0–100 Summit Peak Health Scorecard & CI Hard-Fail Gates
@@ -281,7 +281,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       avgBiggestChain: Math.round(avg(b.bigChains)),
     }));
 
-  // ── 2. 28-Weapon Power Rankings & Evolution Lift (Standardized Neutral + Synergy Blend!) ──
+  // ── 2. Weapon Power Rankings & Evolution Lift (Standardized Neutral + Synergy Blend!) ──
   const rawWeapons = LAB_WEAPONS.map((w, wIdx) => {
     const synHost = hostFighterForAttrs(w.produces);
     const neutralHost: CharacterName = 'Orange Tabby';
@@ -329,7 +329,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     })
     .sort((a, b) => b.powerMult - a.powerMult);
 
-  // ── 3. 84-Relic Counterfactual Lift & Triggerability Audit ──────────────
+  // ── 3. Item Counterfactual Lift & Triggerability Audit ──────────────
   const relics: RelicBalanceRow[] = LAB_RELICS.map((r, rIdx) => {
     const shell = hostShellForRelic(r.id, r.from, r.to);
     const baseRuns: SimRunResult[] = [];

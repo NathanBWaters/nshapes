@@ -3,7 +3,7 @@
  * motion captures. A simple bot plays every floor and shops with the real engine, so the items,
  * damage graphs and receipts on screen are ones the game really produced.
  */
-import { allSets } from '@/adventure/engine/sets';
+import { allSets } from '@/utils/setMath';
 import {
   advanceAfterLabFloorWin, buyLabShopOffer, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
 } from '@/lab/engine';
@@ -12,7 +12,7 @@ import type { CrewClimber } from '@/lab/crewStory';
 import { startDemo, type DemoState } from '@/lab/demo';
 import { loadSummitProgress, resetSummitProgress, unlockWholeSummit, winSummit } from '@/lab/progress';
 import type { LabDifficultyId, LabFightState, LabRunState } from '@/lab/types';
-import type { CharacterName } from '@/types';
+import type { Card, CharacterName } from '@/types';
 
 export type LabBootView = 'fight' | 'shop' | 'evo' | 'victory' | 'defeat' | 'demo';
 /** Every badge a card can carry, on every card, on a board of any size: the worst case for reading the shapes. */
@@ -20,7 +20,7 @@ const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFig
   const board = Array.from({ length: size }, (_, i) => {
     const base = fight.board[i % fight.board.length];
     return {
-      ...base, id: `crowd-${i}`, isWild: false, isDud: false, isFaceDown: false,
+      ...base, id: `crowd-${i}`, isWild: false,
       number: (counts ? (i % 3) + 1 : 1) as 1 | 2 | 3,
       holo: true, bonusMoney: 4 + i, bonusPoints: 6 + i * 7, health: 2, marked: true, ...(i % 4 === 0 ? { bounty: 35 } : {}),
     };
@@ -31,6 +31,19 @@ const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFig
     activeAttributes: counts ? ['shape', 'color', 'number', 'shading'] : ['shape', 'color'],
   };
 };
+
+/** One card in each state a Summit card can be in, the rest plain. */
+const STATE_CARDS: readonly Partial<Card>[] = [
+  {}, { bonusPoints: 12 }, { bonusMoney: 6 }, { holo: true }, { marked: true, magnet: true }, { chest: 9, bonusMoney: 3 },
+  { health: 2, bounty: 35 }, { isWild: true, holo: true }, { goldenEgg: true }, { frozen: 3 }, { twinOf: 'state-0' }, { holo: true, marked: true, bonusPoints: 40, bonusMoney: 12, health: 2 },
+];
+const statesBoard = (fight: LabFightState): LabFightState => ({
+  ...fight, hiddenChestSlot: null, connections: [], slotPower: STATE_CARDS.map(() => 0),
+  board: STATE_CARDS.map((state, i) => {
+    const { shape, color, number, shading } = fight.board[i % fight.board.length];
+    return { id: `state-${i}`, shape, color, number, shading, selected: false, ...state };
+  }),
+});
 
 export interface LabBootState { run: LabRunState; fight: LabFightState | null; demo?: DemoState; crew?: CrewClimber[] }
 
@@ -52,7 +65,7 @@ const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
 /** `floor` is the floor you are on (fight, defeat) or about to climb to (shop, evo). */
-export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none' }): LabBootState => {
+export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none' }): LabBootState => {
   if (view === 'demo') return startDemo(opts.seed);
   if (opts.unlock === 'all') unlockWholeSummit();
   if (opts.unlock === 'none') resetSummitProgress();
@@ -77,7 +90,7 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
     };
   }
   const fightNow: LabFightState = { ...live.fight, status: 'playing' };
-  return { run: { ...live.run, pendingTreasure: null }, fight: opts.crowd ? crowdBoard(fightNow, opts.crowd, opts.crowdCounts ?? true) : fightNow };
+  return { run: { ...live.run, pendingTreasure: null }, fight: opts.states ? statesBoard(fightNow) : opts.crowd ? crowdBoard(fightNow, opts.crowd, opts.crowdCounts ?? true) : fightNow };
 };
 
 /** A team for the end of a climb: you, and friends whose climbs a bot played with other heroes. */

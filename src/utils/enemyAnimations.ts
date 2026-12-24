@@ -103,23 +103,6 @@ export function buildEnemyPersonality(params: {
 
 export const getEnemyHealthState = getCreatureHealthState;
 
-export function resolveEnemyAmbientMood(params: {
-  hp?: number;
-  maxHp?: number;
-  isBoss?: boolean;
-  inactivityRatio?: number;
-  isActiveCombat?: boolean;
-  naturallySleepy?: boolean;
-}): EnemyAmbientMood {
-  const { hp, maxHp = 100, isBoss = false, inactivityRatio = 0, isActiveCombat = false, naturallySleepy = false } = params;
-  if (hp !== undefined && hp <= 0) return 'defeat';
-  const ratio = hp !== undefined && maxHp > 0 ? hp / maxHp : 1;
-  if (inactivityRatio >= 0.65 || (isBoss && isActiveCombat && ratio <= 0.6)) return 'enraged';
-  if (ratio <= 0.3) return 'cornered';
-  if (naturallySleepy && ratio >= 0.95) return 'sleepy';
-  return isActiveCombat ? 'menacing' : 'idle';
-}
-
 const REACTION_EXPR: Record<EnemyReactionType, EnemyExpression> = {
   pain: 'wince', crit_pain: 'wince', taunt: 'wicked_glee', regen: 'wicked_glee',
   attack: 'enraged', rage_spin: 'enraged', entrance: 'enraged', poke: 'startled',

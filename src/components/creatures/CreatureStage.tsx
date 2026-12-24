@@ -2,7 +2,7 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { PaperStandee } from '@/components/papercraft/PaperStandee';
-import type { BiomeId } from '@/adventure/types';
+import type { BiomeId } from '@/utils/biomes';
 import { BIOME_LIGHTING } from '@/theme/storybookArtTokens';
 import type { CreatureScaleTier } from './RigLayers';
 import type { PartStyle } from './useCreatureMotion';

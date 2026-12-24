@@ -11,6 +11,8 @@ description: >-
 
 # TrioEvo Alien Enemy Craft Playbook
 
+> **The game is Summit Peak now (`src/lab`).** Foes are picked per floor in `src/lab/engine.ts` from `src/utils/enemies/` and `src/utils/alienRoster.ts`. Campaign levels, parry patterns and per-level loot below belong to the retired Adventure mode; the art rules still hold.
+
 ## Core Rule
 
 ```

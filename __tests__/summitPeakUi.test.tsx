@@ -10,26 +10,26 @@
  *  6. Zero legacy `"Contraption"` or third-party trademark strings appear anywhere in rendered UI.
  */
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent,render } from '@testing-library/react-native';
 import { LabMode } from '@/lab/LabMode';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
-import { LabBoardOverlay, LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
+import { LabBoardOverlay,LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
 import { LabShopView } from '@/lab/LabShopView';
 import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
-import { getLabFighterPassive, LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
+import { getLabFighterPassive,LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
 import {
-  advanceAfterLabFloorWin,
-  createLabRunForFighter,
-  createLabTreasurePreview,
-  generateLabShop,
-  resolveLabMatch,
-  startLabFloor,
+advanceAfterLabFloorWin,
+createLabRunForFighter,
+createLabTreasurePreview,
+generateLabShop,
+resolveLabMatch,
+startLabFloor,
 } from '@/lab/engine';
-import { allSets } from '@/adventure/engine/sets';
-import { resolveLabCoopVfxSource, serializeLabBuildForCoop } from '@/lab/useCoopLab';
+import { allSets } from '@/utils/setMath';
+import { resolveLabCoopVfxSource,serializeLabBuildForCoop } from '@/lab/useCoopLab';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
-import { collectText, noop } from './testUtils/coopSpireTestHarness';
+import { collectText,noop } from './testUtils/coopSpireTestHarness';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
@@ -41,7 +41,6 @@ jest.mock('@/utils/haptics', () => ({
 }));
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
-jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
 const BANNED_TRADEMARK = new RegExp(['bro', 'tato'].join(''), 'i');
 

@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import {
   ambience, audioSampler, band, setMusicEnabled, setSfxOverride, unlockAudio,
   type AmbienceBiome, type DuelStatus,

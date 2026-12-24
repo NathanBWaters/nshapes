@@ -18,8 +18,8 @@ import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { CraftIcon, PaperStandee, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { NB3_HUB_ASSETS } from '@/components/papercraft/nb3HubAssets';
-import type { BiomeId } from '@/adventure/types';
-import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
+import type { BiomeId } from '@/utils/biomes';
+import { AnimatedDisclosure, TactilePressable } from '@/components/ui';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -282,7 +282,7 @@ export interface StyleStoreModalProps {
   onClose: () => void;
   /** Optional initial fighter to focus when opening */
   initialCharacter?: RigCharacterId | string;
-  /** Optional active-save unlocked fighters override (e.g. Camp / Dev maxed save) */
+  /** Optional active-save unlocked fighters override (e.g. a dev save) */
   unlockedFighters?: readonly string[] | null;
   /** Internal test hook: override `useModalMotion` instant-close in Jest. */
   instantMotion?: boolean;
@@ -1064,7 +1064,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
                   newTestID={`style-store-new-${item.id}`} lockedTestID={`style-store-locked-${item.id}`}
                   shortHint={shortHint} animatePeel={lastEquippedPeelKey === `${activeSlot}:${item.id}`}
                   peelSign={idx % 2 === 0 ? 1 : -1} onPress={() => handleEquipItem(activeSlot, item)}
-                  isWide={isWide} width={gridCardWidth} name={item.name} fitNameCompact wrapLabel
+                  isWide={isWide} width={gridCardWidth} name={item.name} nameLines={isWide ? 1 : 2} fitNameCompact wrapLabel
                   tagline={fullHint}
                   accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${item.name}, locked, tap to try on, ${fullHint}`}
                   media={

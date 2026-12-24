@@ -8,8 +8,8 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperTextureLayer, StitchedButton, type CraftIconName } from '@/components/papercraft';
-import { GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
-import { INK, TactilePressable } from '@/adventure/components/ui';
+import { GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
+import { INK, TactilePressable } from '@/components/ui';
 import type { CharacterName } from '@/types';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';

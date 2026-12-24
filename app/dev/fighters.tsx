@@ -1,10 +1,9 @@
 /**
- * Dev Critter & Relic Studio (/dev/fighters) — thin unlocked-all
- * wrapper around the shared `CritterGallery` component.
+ * Dev Critter & Relic Studio (/dev/fighters).
  */
 import React from 'react';
-import CritterGallery from '@/adventure/components/CritterGallery';
+import CritterStudio from '@/dev/CritterStudio';
 
 export default function DevFightersPage() {
-  return <CritterGallery mode="studio" />;
+  return <CritterStudio />;
 }

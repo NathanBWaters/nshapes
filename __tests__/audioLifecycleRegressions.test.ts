@@ -5,15 +5,15 @@ import fs from 'fs';
 import path from 'path';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import {
-  ambience, band, isAudioAwaitingGesture, probeAutoplay,
-  setMusicEnabled, setSfxEnabled, subscribeAudioUnlock, unlockAudio,
+ambience,band,isAudioAwaitingGesture,probeAutoplay,
+setMusicEnabled,setSfxEnabled,subscribeAudioUnlock,unlockAudio,
 } from '@/audio';
-import { chip, MAX_VOICES, shouldMuteLiveSpeakerOutput } from '@/audio/chip';
-import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
+import { chip,shouldMuteLiveSpeakerOutput } from '@/audio/chip';
+import { AudioConfigStore,resetAudioConfigForTests } from '@/audio/config';
 import { INSTRUMENTS } from '@/audio/instruments';
 import {
-  createInspectableAudioContext, withAudioCtx, withWebAudioEnv, withWebGlobals,
-  type InspectableAudioContext, type InspectableAudioParam,
+createInspectableAudioContext,withAudioCtx,withWebAudioEnv,withWebGlobals,
+type InspectableAudioContext,type InspectableAudioParam,
 } from './testUtils/audioFxTestHarness';
 
 type ChipInternals = {
@@ -277,66 +277,6 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
         await initAudio();
         expect([spy.resumeMock.mock.calls.length, isAudioAwaitingGesture()]).toEqual([0, true]);
       } finally { chip.suspend(); }
-    });
-  });
-
-  it('[#32] multi-card domino blast & fire stay strictly voice-budgeted and never overflow MAX_VOICES during 4-weapon combos', () => {
-    withAudioCtx({ initialTime: 2.0 }, () => {
-      const before8 = chip.voiceCount;
-      band.cue('blast', {
-        amount: 90,
-        slot: 2,
-        popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
-        popSlots: [0, 1, 2, 3, 4, 5, 6, 7],
-      });
-      const blast8Voices = chip.voiceCount - before8;
-      expect(blast8Voices).toBeGreaterThanOrEqual(8);
-      expect(blast8Voices).toBeLessThanOrEqual(14);
-
-      const before12 = chip.voiceCount;
-      band.atTime(4.0, () => {
-        band.cue('blast', {
-          amount: 140,
-          slot: 2,
-          popDelaysMs: [0, 18, 36, 54, 72, 90, 108, 126, 144, 152, 156, 160],
-          popSlots: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-        });
-      });
-      expect(chip.voiceCount - before12).toBeLessThanOrEqual(14);
-
-      const beforeFire = chip.voiceCount;
-      band.atTime(6.0, () => {
-        band.cue('fire', {
-          amount: 60,
-          slot: 2,
-          popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
-          popSlots: [0, 1, 2, 3, 4, 5, 6, 7],
-        });
-      });
-      expect(chip.voiceCount - beforeFire).toBeLessThanOrEqual(16);
-
-      // Full 4-weapon combo (blast-powder + rally-horn + clarity-lens + pinata) stays well below MAX_VOICES with zero starvation
-      band.atTime(8.0, () => {
-        const stolenBefore = chip.stolenVoices;
-        band.stretch(() => {
-          band.payout({ combo: 5, tier: 3, rainbow: true, afterMs: 240 });
-          band.cue('blast', {
-            amount: 120,
-            slot: 2,
-            popDelaysMs: [0, 28, 53, 75, 95, 114, 132, 160],
-            popSlots: [0, 4, 7, 6, 9, 11, 8, 2],
-          });
-          band.fire('blast-powder', 2.5);
-          band.cue('pinataBreak', { amount: 60, slot: 3 });
-          band.fire('pinata', 3.5);
-          band.cue('warDrum', { amount: 24, slot: 4 });
-          band.fire('rally-horn', 4.5);
-          band.cue('clarity', { amount: 10000, slot: 5 });
-          band.fire('clarity-lens', 5.5);
-        });
-        expect(chip.activeVoices).toBeLessThanOrEqual(MAX_VOICES + 4);
-        expect(chip.stolenVoices - stolenBefore).toBe(0);
-      });
     });
   });
 

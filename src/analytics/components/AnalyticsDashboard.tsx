@@ -5,10 +5,9 @@ import Icon, { type IconName } from '@/components/Icon';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { sfx } from '@/audio';
-import { loadBattleHistory } from '@/adventure/save';
 import { CURRENT_BALANCE_ERA, CURRENT_BALANCE_ERA_ID } from '../balanceEras';
 import {
-  analyzeFights, generateSimulatedCohort, mergeLocalAnalyticsSources, parseAnalyticsImportJson,
+  analyzeFights, generateSimulatedCohort, localAnalyticsRows, parseAnalyticsImportJson,
   type AnalyticsDashboardReport, type FightMode, type NormalizedFightRow,
 } from '../dashboardEngine';
 import { POSTHOG_HOST, POSTHOG_PROJECT_ID } from '../config';
@@ -36,7 +35,6 @@ const MODES: { id: FightMode | 'all'; label: string }[] = [
 const BALANCE_CATS: { id: BalanceTabKey; label: string }[] = [
   { id: 'weapons', label: 'Weapons' }, { id: 'fighters', label: 'Fighters' }, { id: 'evolutions', label: 'Evolutions' },
 ];
-const EVO_SLOTS = ['Evo A', 'Evo B', 'Evo C'] as const;
 
 const fmtPct = (v: number | null, d = 0) => (v === null || !Number.isFinite(v) ? '—' : `${(v * 100).toFixed(d)}%`);
 const fmtDelta = (v: number | null) => (v === null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
@@ -83,7 +81,7 @@ function OverviewTab({ report, chartWidth }: { report: AnalyticsDashboardReport;
   return (
     <View style={styles.stack} testID="analytics-panel-overview">
       <View style={styles.wrap10}>
-        <KpiCard label="TOTAL FIGHTS" value={`${report.totalFights}`} hint={`${report.adventureFights} Adv · ${report.spireFights} Summit · ${report.labFights} Lab · ${report.freePlayFights} Free`} />
+        <KpiCard label="TOTAL FIGHTS" value={`${report.totalFights}`} hint={`${report.labFights} Summit Peak · ${report.totalFights - report.labFights} retired modes`} />
         <KpiCard label="PLAYERS / SESSIONS" value={`${report.uniquePlayers} / ${report.sessionsCount}`} hint={`${report.avgFightsPerSession.toFixed(1)} fights / session`} />
         <KpiCard label="DECIDED WIN RATE" value={fmtPct(report.overallWinRate, 1)} hint={`${fmtPct(report.abandonRate, 1)} abandon rate`} accent={COLORS.slateCharcoal} />
         <KpiCard label="FUN SCORE (👍)" value={fmtPct(report.overallFunRate, 1)} hint={`${report.funUpCount}👍 / ${report.funDownCount}👎 · ${ci}`} accent={COLORS.logicTeal} />
@@ -144,40 +142,19 @@ function FunnelTab({ report, chartWidth }: { report: AnalyticsDashboardReport; c
 
 function BalanceTab({ report, chartWidth }: { report: AnalyticsDashboardReport; chartWidth: number }) {
   const [category, setCategory] = useState<BalanceTabKey>('weapons');
-  const [evoView, setEvoView] = useState<'grouped' | 'flat'>('grouped');
-  const rows = report.balance[category], evoGroups = report.balance.evolutionsByWeapon;
-  const showGrouped = category === 'evolutions' && evoView === 'grouped' && evoGroups.length > 0;
+  const rows = report.balance[category];
 
   return (
     <View style={styles.stack} testID="analytics-panel-balance">
       <View style={styles.wrap8}>
         {BALANCE_CATS.map(c => <FilterPill key={c.id} testID={`analytics-balance-${c.id}`} label={c.label} active={category === c.id} onPress={() => setCategory(c.id)} />)}
-        {category === 'evolutions' && evoGroups.length > 0 && (
-          <FilterPill testID="analytics-evo-view-toggle" label={evoView === 'grouped' ? 'View: By Weapon (A/B/C)' : 'View: Flat List'} onPress={() => setEvoView(p => (p === 'grouped' ? 'flat' : 'grouped'))} />
-        )}
       </View>
       <BalanceQuadrantChart rows={rows} overallFunRate={report.overallFunRate} width={chartWidth} />
       <SectionCard
         title={`Simpson's-Paradox-Adjusted ${BALANCE_CATS.find(c => c.id === category)?.label} Balance`}
-        sub={showGrouped ? 'Per-weapon 3-evolution breakdown (Evo A / Evo B / Evo C side-by-side)' : 'Adjusted Δ compares win rate vs expected win rate at each level/tier where it ran'}
+        sub={'Adjusted Δ compares win rate vs expected win rate at each level/tier where it ran'}
       >
-        {rows.length === 0 ? <Text style={styles.empty}>No items recorded in this category yet.</Text> : showGrouped ? evoGroups.map(grp => (
-          <View key={grp.weaponId} style={styles.evoGroup} testID={`analytics-evo-group-${grp.weaponId}`}>
-            <View style={styles.rowBetween}><Text style={styles.strong}>{grp.weaponName}</Text><Text style={styles.meta}>{grp.totalUsed} triggers</Text></View>
-            <View style={styles.wrap8}>
-              {grp.slots.map((slotRow, idx) => !slotRow ? (
-                <View key={`${grp.weaponId}-${idx}`} style={[styles.evoSlot, styles.evoSlotEmpty]}><Text style={styles.chipTag}>{EVO_SLOTS[idx]}</Text><Text style={styles.meta}>No data</Text></View>
-              ) : (
-                <View key={slotRow.id} style={styles.evoSlot}>
-                  <View style={styles.inlineTitle}><Text style={styles.chipTag}>{EVO_SLOTS[idx]}</Text><Pill bg={STATUS_COLORS[slotRow.status].bg} fg={STATUS_COLORS[slotRow.status].fg} label={STATUS_COLORS[slotRow.status].label} /></View>
-                  <Text style={styles.evoName}>{slotRow.name}</Text>
-                  <Text style={[styles.evoName, { color: deltaColor(slotRow.adjustedWinDelta) }]}>Δ {fmtDelta(slotRow.adjustedWinDelta)} · {Math.round(slotRow.avgDpm)} DPM</Text>
-                  <Text style={styles.meta}>{slotRow.usedCount} runs · Win {fmtPct(slotRow.rawWinRate)} · Fun {fmtPct(slotRow.funRate)}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        )) : rows.map(row => {
+        {rows.length === 0 ? <Text style={styles.empty}>No items recorded in this category yet.</Text> : rows.map(row => {
           const st = STATUS_COLORS[row.status];
           return (
             <DataRow
@@ -185,7 +162,7 @@ function BalanceTab({ report, chartWidth }: { report: AnalyticsDashboardReport; 
               left={
                 <View style={styles.inlineTitle}>
                   <Text style={styles.strong}>{row.name}</Text>
-                  {row.weaponName && row.slotIndex !== undefined && <Pill bg={COLORS.paperBeige} fg={COLORS.slateCharcoal} label={`${row.weaponName} · ${EVO_SLOTS[row.slotIndex]}`} />}
+                  {row.weaponName && <Pill bg={COLORS.paperBeige} fg={COLORS.slateCharcoal} label={row.weaponName} />}
                   <Pill bg={st.bg} fg={st.fg} label={st.label} />
                 </View>
               }
@@ -286,8 +263,8 @@ export default function AnalyticsDashboard({ initialSource = 'local', onBack }: 
   const rows = useMemo(() => (
     source === 'simulated' ? generateSimulatedCohort(20261115, 60)
       : source === 'import' ? importedRows
-        : mergeLocalAnalyticsSources(inspector.localEvents, loadBattleHistory(), { distinctId: inspector.distinctId, playerCode: inspector.playerCode })
-  ), [source, importedRows, inspector.localEvents, inspector.distinctId, inspector.playerCode]);
+        : localAnalyticsRows(inspector.localEvents)
+  ), [source, importedRows, inspector.localEvents]);
 
   const report = useMemo(() => analyzeFights(rows, { eraScope, modeFilter, hygiene }), [rows, eraScope, modeFilter, hygiene]);
   const chartWidth = Math.max(260, Math.min(760, width - 56));
@@ -467,8 +444,4 @@ const styles = StyleSheet.create({
   primaryBtnText: { fontSize: 12, fontWeight: '900', color: COLORS.slateCharcoal },
   errorText: { fontSize: 12, fontWeight: '700', color: COLORS.impactRed },
   empty: { fontSize: 12, color: '#6E685F', paddingVertical: 8 },
-  evoGroup: { borderTopWidth: 1, borderTopColor: '#ECE7DF', paddingTop: 9, gap: 6 },
-  evoSlot: { flexGrow: 1, flexBasis: 200, backgroundColor: COLORS.paperBeige, borderRadius: RADIUS.button, borderWidth: 1.5, borderColor: COLORS.slateCharcoal, padding: 8, gap: 3 },
-  evoSlotEmpty: { opacity: 0.55 },
-  evoName: { fontSize: 12, fontWeight: '800', color: COLORS.slateCharcoal },
 });

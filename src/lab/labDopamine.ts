@@ -7,22 +7,17 @@
  * card shards, weapon tethers, and enemy-homing impacts fire one-by-one in sync
  * with the Chain Theater — scaling dramatically as damage grows!
  */
-import type { Anchors } from '@/adventure/fx/anchors';
-import type { BigHitTier, HitTier, Point, Rect } from '@/adventure/fx/types';
-import {
-  EVENT_DOPAMINE_PROFILES,
-  PASSIVE_DOPAMINE_PROFILES,
-  WEAPON_DOPAMINE_PROFILES,
-  foeContactEdgeOf,
-  hashBeatSeed,
-  type DopamineBurstPayload,
-  type WeaponVfxProfile,
-} from '@/adventure/fx/dopamineMax';
+import type { Anchors } from '@/fx/anchors';
+import type { BigHitTier, HitTier, Point, Rect } from '@/fx/types';
+import { foeContactEdgeOf, hashBeatSeed } from '@/fx/dopamineMax/beats';
+import { EVENT_DOPAMINE_PROFILES, PASSIVE_DOPAMINE_PROFILES, type HeroLook } from '@/fx/dopamineMax/eventProfiles';
+import type { DopamineBurstPayload, WeaponVfxProfile } from '@/fx/dopamineMax/types';
+import { WEAPON_DOPAMINE_PROFILES } from '@/fx/dopamineMax/weaponProfiles';
 import type { CharacterName } from '@/types';
 import type { ChainStep } from './types';
 
 /** Maps all 15 canonical TrioEvo heroes to their handcrafted `PASSIVE_DOPAMINE_PROFILES` key. */
-const FIGHTER_DOPAMINE_KEY: Readonly<Record<CharacterName, string>> = {
+const FIGHTER_DOPAMINE_KEY: Readonly<Record<CharacterName, HeroLook>> = {
   'Orange Tabby': 'scrappy',
   'Sly Fox': 'hot_streak',
   Corgi: 'zoomies',

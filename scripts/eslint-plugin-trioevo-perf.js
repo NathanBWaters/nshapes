@@ -829,7 +829,7 @@ const noBackdropFilterOnAnimatedOverlayRule = {
     type: 'problem',
     docs: {
       description:
-        'Ban CSS backdropFilter / WebkitBackdropFilter in src/adventure/fx/** or animated overlays to prevent full-screen WebKit GPU readback stalls.',
+        'Ban CSS backdropFilter / WebkitBackdropFilter in src/fx/** or animated overlays to prevent full-screen WebKit GPU readback stalls.',
     },
     schema: [],
     messages: {
@@ -839,7 +839,7 @@ const noBackdropFilterOnAnimatedOverlayRule = {
   },
   create(context) {
     const filename = normalizePath(context.filename);
-    const isFxFile = filename.includes('/src/adventure/fx/') || filename.startsWith('src/adventure/fx/');
+    const isFxFile = filename.includes('/src/fx/') || filename.startsWith('src/fx/');
     let isAnimatedFile = isFxFile;
     const candidateProps = [];
 
@@ -900,8 +900,8 @@ const noPerFrameCanvasAllocRule = {
   create(context) {
     const filename = normalizePath(context.filename);
     const isCanvasHotFile =
-      filename.includes('/src/adventure/fx/') ||
-      filename.startsWith('src/adventure/fx/');
+      filename.includes('/src/fx/') ||
+      filename.startsWith('src/fx/');
     const rafCallbacks = new WeakSet();
     let hotDepth = 0;
     const enteredHotFns = new WeakSet();

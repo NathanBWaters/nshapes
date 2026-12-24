@@ -12,10 +12,10 @@ import { hasFfmpeg } from '../motion/exportClip.mjs';
 const ROOT = process.cwd();
 
 export const TRAILER_SEGMENTS = [
-  { id: 'pr:cascade', label: 'Zero-Logo Visual Hook', startSec: 0.0, durationSec: 3.0 },
-  { id: 'pr:parry', label: 'Perfect Orange Counter-Parry', startSec: 3.0, durationSec: 2.5 },
-  { id: 'pr:rainbow', label: 'Evolution & Rainbow Cascade', startSec: 5.5, durationSec: 3.0 },
-  { id: 'pr:boss-ko', label: 'Boss Kill-Cam Knockout', startSec: 8.5, durationSec: 3.0 },
+  { id: 'lab-set', label: 'A Set, no logo first', startSec: 0.0, durationSec: 3.0 },
+  { id: 'lab-chest-reveal', label: 'A treasure chest', startSec: 3.0, durationSec: 2.5 },
+  { id: 'lab-finisher', label: 'The blow that beats a foe', startSec: 5.5, durationSec: 3.0 },
+  { id: 'lab-win-prizes', label: 'The top: a style, a hero, an item', startSec: 8.5, durationSec: 3.0 },
   { id: 'og-hero', label: 'Title Card & Playable CTA', startSec: 11.5, durationSec: 3.5, imagePath: 'public/og-hero.png' },
 ];
 

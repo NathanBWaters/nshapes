@@ -1,14 +1,9 @@
 /** Shared payload, numeric, stat, and event-folding normalizers (pure Node-safe). */
-import { resolveLegacyWeapon } from '@/adventure/data/armory';
-import { normalizeSynergyCounters, normalizeSynergyId } from '@/adventure/data/synergyIds';
-import type { BattleOutcome } from '@/adventure/history';
+import type { BattleOutcome } from './ratingTypes';
 import { semverToNumeric, type FightModeFilter } from './balanceEras';
 
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
 export const round3 = (n: number): number => Math.round(n * 1000) / 1000;
-export const round4 = (n: number): number => Math.round(n * 10000) / 10000;
-export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
-export const pct3 = (num: number, den: number): number | null => (den > 0 ? round3((num / den) * 100) : null);
 
 const toFinite = (v: unknown): number =>
   typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
@@ -30,16 +25,6 @@ export const firstStr = (...vals: unknown[]): string | null => (vals.find(v => t
 export const parseFunRating = (v: unknown): 'up' | 'down' | null => (v === 'up' || v === 'down' ? v : null);
 export const parseSemverClean = (v: unknown): string | null =>
   typeof v === 'string' && semverToNumeric(v) !== null ? v.trim().replace(/^v/, '') : null;
-
-export const parseJsonObject = (raw: unknown): Record<string, unknown> | null => {
-  let obj: unknown = raw;
-  if (typeof obj === 'string') {
-    const s = obj.trim();
-    if (!s.startsWith('{')) return null;
-    try { obj = JSON.parse(s); } catch { return null; }
-  }
-  return obj && typeof obj === 'object' && !Array.isArray(obj) ? (obj as Record<string, unknown>) : null;
-};
 
 export const asStringArray = (val: unknown): string[] => {
   if (Array.isArray(val)) return val.filter((x): x is string => typeof x === 'string');
@@ -70,13 +55,7 @@ export const asStringRecord = (val: unknown): Record<string, string> => {
   return out;
 };
 
-export const normalizeWeaponBag = (ids: readonly string[]): string[] =>
-  ids.map(id => resolveLegacyWeapon(id)?.id).filter((id): id is string => Boolean(id));
-export const normalizeWeaponIds = (ids: readonly string[]): string[] => [...new Set(normalizeWeaponBag(ids))];
-export { normalizeSynergyCounters, normalizeSynergyId };
-export const normalizeSynergyTagIds = (ids: readonly unknown[]): string[] => [
-  ...new Set(ids.map(normalizeSynergyId).filter((id): id is NonNullable<ReturnType<typeof normalizeSynergyId>> => id !== null)),
-];
+export const uniqueIds = (ids: readonly string[]): string[] => [...new Set(ids.filter(Boolean))];
 
 export const normalizeMode = (rawMode: unknown, levelId: string): FightModeFilter =>
   rawMode === 'adventure' || rawMode === 'spire' || rawMode === 'free_play' || rawMode === 'classic' || rawMode === 'lab'
@@ -106,42 +85,8 @@ export const parseRawTs = (raw: Record<string, unknown>, props: Record<string, u
       : typeof raw.timestamp === 'number' ? raw.timestamp : fallback;
   return Number.isFinite(v) ? v : 0;
 };
-
-export const median = (vals: readonly number[]): number => {
-  if (vals.length === 0) return 0;
-  const s = [...vals].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
-};
-
-export const percentile = (vals: readonly number[], p: number): number => {
-  if (vals.length === 0) return 0;
-  const s = [...vals].sort((a, b) => a - b);
-  const idx = clamp(p, 0, 1) * (s.length - 1);
-  const lo = Math.floor(idx), hi = Math.ceil(idx);
-  return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (idx - lo);
-};
-
-export const optMedian = (vals: readonly (number | null | undefined)[]): number | null => {
-  const clean = vals.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
-  return clean.length > 0 ? median(clean) : null;
-};
-
-export const isKo = (o: BattleOutcome): boolean => o === 'won';
 export const isClear = (o: BattleOutcome): boolean => o === 'won' || o === 'survived';
-export const isTimeout = (o: BattleOutcome): boolean => o === 'survived';
 export const isDecided = (o: BattleOutcome): boolean => o === 'won' || o === 'survived' || o === 'lost';
-
-export const countOutcomes = <T extends { outcome: BattleOutcome }>(rows: readonly T[]) => {
-  let wins = 0, survived = 0, losses = 0, abandoned = 0;
-  for (const r of rows) {
-    if (r.outcome === 'won') wins += 1;
-    else if (r.outcome === 'survived') survived += 1;
-    else if (r.outcome === 'lost') losses += 1;
-    else if (r.outcome === 'left') abandoned += 1;
-  }
-  return { decided: wins + survived + losses, wins, survived, losses, abandoned };
-};
 
 export const groupBy = <T, K>(items: readonly T[], keyOf: (item: T) => K): Map<K, T[]> => {
   const map = new Map<K, T[]>();
@@ -153,12 +98,6 @@ export const groupBy = <T, K>(items: readonly T[], keyOf: (item: T) => K): Map<K
 };
 
 export const incMap = <K>(map: Map<K, number>, key: K, delta = 1): void => { map.set(key, (map.get(key) ?? 0) + delta); };
-
-export const zeroRecord = <K extends string>(keys: readonly K[]): Record<K, number> => {
-  const out = {} as Record<K, number>;
-  for (const k of keys) out[k] = 0;
-  return out;
-};
 
 export interface LateFunRating {
   timestampMs: number;

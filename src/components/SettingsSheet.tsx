@@ -13,7 +13,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Line, LinearGradient, Path, Pattern, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import type { Card as CardType } from '@/types';
-import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
+import { AnimatedDisclosure, TactilePressable } from './ui';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -43,7 +43,6 @@ import { canUndoImport, eraseSummit, exportBackup, importBackup, undoImport } fr
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER } from '@/utils/webStyle';
-import { openRewardsStudio } from '@/dev/RewardsStudioHost';
 import { useSocialProfile } from '@/social/profile';
 import UsernameModal from '@/social/components/UsernameModal';
 import { version as BUILD_VERSION } from '../../package.json';
@@ -550,20 +549,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     });
   };
 
-  const handleOpenDevRoute = (href: '/dev/rewards' | '/dev/fx' | '/dev') => {
-    onClose();
-    try {
-      const mod = require('expo-router') as { router?: { push?: (path: string) => void } };
-      mod?.router?.push?.(href);
-    } catch { /* Ignore outside Expo Router host */ }
-  };
-
   const code = playerCode();
   const socialProfile = useSocialProfile();
-  const { openFeedbackDeck, openFxFeedbackDeck } = useItemFeedback();
+  const { openFeedbackDeck } = useItemFeedback();
   const feedbackEntries = Object.values(useFeedbackStore().entriesByKey);
   const addressedFeedbackCount = feedbackEntries.filter(e => e.status === 'addressed' && !FX_FEEDBACK_TYPES.has(e.targetType)).length;
-  const addressedFxFeedbackCount = feedbackEntries.filter(e => e.status === 'addressed' && FX_FEEDBACK_TYPES.has(e.targetType)).length;
   const textScale = liveTextScale || TEXT_SIZE_SCALES[textSize];
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 32, sheet: true });
@@ -833,21 +823,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   {devEnabled && (
                     <>
                       <SettingRow icon="delapouite/scroll-quill" iconSize={20} title="Feedback" textScale={textScale}
-                        subtitle={addressedFeedbackCount > 0 ? `${addressedFeedbackCount} updated — tap to re-check!` : 'Rate weapons, evolutions, passives & fighters'}
+                        subtitle={addressedFeedbackCount > 0 ? `${addressedFeedbackCount} updated — tap to re-check!` : 'Rate weapons, items & heroes'}
                         right={<ToggleBtn testID="options-feedback-open" on label="OPEN" a11yLabel="Open Feedback Deck" textScale={textScale}
                           onPress={() => { onClose(); openFeedbackDeck(); }} />} />
-                      <SettingRow icon="lorc/bright-explosion" iconSize={20} iconColor="#D97706" title="Visual & Sound FX" textScale={textScale}
-                        subtitle={addressedFxFeedbackCount > 0 ? `${addressedFxFeedbackCount} FX updated — tap to inspect!` : 'Grade looping weapon visuals, SFX & battle songs'}
-                        right={<ToggleBtn testID="options-fx-feedback-open" on label="OPEN" a11yLabel="Open Visual and Sound FX Grading Deck" textScale={textScale}
-                          onPress={() => { onClose(); openFxFeedbackDeck(); }} />} />
-                      <SettingRow rowTestID="options-dev-rewards-row" icon="lorc/trophy" iconSize={20} iconColor="#D97706" textScale={textScale}
-                        title="Victory & Summit Studio" subtitle="Preview Adventure wins, Summit awards (1–8P), Highlight Reel & Crew Photo"
-                        right={<ToggleBtn testID="options-dev-rewards-open" on label="OPEN" a11yLabel="Open Victory and Summit Studio" textScale={textScale}
-                          onPress={() => { onClose(); openRewardsStudio(); }} />} />
-                      <SettingRow rowTestID="options-dev-fx-row" icon="lorc/gear-hammer" iconSize={20} title="Weapon FX Studio" textScale={textScale}
-                        subtitle="Dev sandbox: trigger every weapon FX, cascade & slow-mo"
-                        right={<ToggleBtn testID="options-dev-fx-open" on={false} label="OPEN" a11yLabel="Open Weapon FX Dev Studio" textScale={textScale}
-                          onPress={() => handleOpenDevRoute('/dev/fx')} />} />
                     </>
                   )}
                   <SettingRow icon="delapouite/chart" iconSize={20} title="Gameplay Analytics" textScale={textScale}
@@ -962,7 +940,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   );
 };
 
-// ─── 1-Tap Pause Audio Pills (Drop-In for AdventureRun Pause & Camp) ────────
+// ─── 1-Tap Pause Audio Pills ────────
 
 export interface PauseAudioPillsProps {
   onOpenAllSettings?: () => void;

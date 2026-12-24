@@ -1,8 +1,8 @@
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
-import { getPerfSnapshot, resetPerfViolations } from '@/utils/perfWatchdog';
-import { CoopClient, checkCoopServerHealth, createCoopRoom, type CoopWebSocketLike } from '@/coop/client';
-import { buildCoopWsUrl, isTrustedCoopServerOrigin, resolveCoopServerConfig } from '@/coop/config';
-import { COOP_CODE_ALPHABET, COOP_MAX_BOSS_HP, COOP_MAX_SINGLE_HIT_DAMAGE, createEmptySynergyCounters, generateRoomCode, isStrictRoomCode, normalizeRoomCode, parseClientMessage, parseServerMessage, type CoopRoomSnapshot, type CoopServerMessage } from '@/coop/protocol';
+import { getPerfSnapshot,resetPerfViolations } from '@/utils/perfWatchdog';
+import { CoopClient,type CoopWebSocketLike } from '@/coop/client';
+import { buildCoopWsUrl,isTrustedCoopServerOrigin,resolveCoopServerConfig } from '@/coop/config';
+import { COOP_CODE_ALPHABET,COOP_MAX_BOSS_HP,COOP_MAX_SINGLE_HIT_DAMAGE,createEmptySynergyCounters,generateRoomCode,isStrictRoomCode,normalizeRoomCode,parseClientMessage,parseServerMessage,type CoopRoomSnapshot,type CoopServerMessage } from '@/coop/protocol';
 
 class MockWebSocket implements CoopWebSocketLike {
   static instances: MockWebSocket[] = [];
@@ -95,17 +95,6 @@ describe('Co-Op server URL config resolution', () => {
 describe('CoopClient HTTP helpers, reconnect/snapshot flow, and lifecycle guardrails', () => {
   beforeEach(() => { jest.useFakeTimers(); MockWebSocket.instances = []; __setAppActiveForTests(true); resetPerfViolations(); });
   afterEach(() => { __setAppActiveForTests(true); jest.useRealTimers(); });
-
-  it('creates rooms via POST /room and checks /health', async () => {
-    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.endsWith('/room')) return { ok: true, status: 201, json: async () => ({ code: 'K7NP', wsPath: '/room/K7NP/ws' }) } as Response;
-      if (url.endsWith('/health')) return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
-      return { ok: false, status: 404, json: async () => ({}) } as Response;
-    }) as unknown as typeof fetch;
-    expect(await createCoopRoom({ serverUrl: 'http://127.0.0.1:8787', fetchImpl: fetchMock })).toEqual({ code: 'K7NP', wsPath: '/room/K7NP/ws', serverUrl: 'http://127.0.0.1:8787' });
-    expect(await checkCoopServerHealth({ serverUrl: 'http://127.0.0.1:8787', fetchImpl: fetchMock })).toBe(true);
-  });
 
   it('hydrates snapshots, patches live combat events, and reconnects with session token', () => {
     const client = new CoopClient({ serverUrl: 'http://127.0.0.1:8787', playerId: 'host-1', name: 'Tabby', fighter: 'Orange Tabby', heartbeatMs: 5000, baseReconnectDelayMs: 500, WebSocketImpl: MockWebSocket });

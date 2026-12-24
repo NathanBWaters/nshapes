@@ -24,7 +24,7 @@ DEFAULT CLOTHES, AND VERIFY ALL 4 TABS VISUALLY IN /dev/rig-studio.
 
 Playable fighters in TrioEvo render at **Priority 1** via `SkeletalRigRenderer` (`src/rig/`), NOT legacy `assets/fighters/*.webp` sprite sheets. A pure-code Mashimaro mochi rig locked to the unified front-facing `100×100` mannequin automatically inherits all **50 free Style Store cosmetics**, **10 swappable eye styles**, **23 gameplay emotions**, **8 emotes**, **2.5D spherical yaw turns**, and **wear-and-tear overlays** with zero per-species cosmetic hacks.
 
-Companion playbooks: [add-character](../add-character/SKILL.md) (full E2E checklist) · [character-passives-synergy](../character-passives-synergy/SKILL.md) (gameplay & skill webs) · [motion-loop](../motion-loop/SKILL.md) (frame-by-frame motion verification).
+Companion playbooks: [add-character](../add-character/SKILL.md) (full E2E checklist) · [motion-loop](../motion-loop/SKILL.md) (frame-by-frame motion verification).
 
 ---
 

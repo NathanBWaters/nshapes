@@ -1,26 +1,18 @@
-/**
- * Guardrail suite for:
- *  1. Single-pass `OfflineAudioContext` baked PCM sampler (`src/audio/sampler.ts`)
- *  2. Self-healing master bus watchdog (`Chip.checkMasterHealth` / `Chip.rebuildMasterChain`)
- *  3. Combinatorial 4-weapon + all-84-cue + all-69-weapon CI audio voice/node stress gate
- */
-import { createMaxedSave } from '@/adventure/progress';
 import {
-  ambience, audioSampler, band, setMusicEnabled, setSfxEnabled,
-  SONG_IDS,
+ambience,audioSampler,band,setMusicEnabled,setSfxEnabled
 } from '@/audio';
-import { chip, MAX_VOICES } from '@/audio/chip';
-import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
+import { chip } from '@/audio/chip';
+import { AudioConfigStore,resetAudioConfigForTests } from '@/audio/config';
 import { CUE_NAMES } from '@/audio/band';
 import { DRUM_IDS } from '@/audio/drumRecipes';
-import { drum, impactPunch, INSTRUMENTS, note, type InstrumentId } from '@/audio/instruments';
-import { BAKED_ROOT_FREQS, isBakeablePatch, pickClosestBakedRoot } from '@/audio/sampler';
+import { drum,impactPunch,INSTRUMENTS,note,type InstrumentId } from '@/audio/instruments';
+import { BAKED_ROOT_FREQS,isBakeablePatch,pickClosestBakedRoot } from '@/audio/sampler';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import {
-  createInspectableAudioContext,
-  withAudioCtx,
-  withWebAudioEnv,
-  type InspectableAudioContext,
+createInspectableAudioContext,
+withAudioCtx,
+withWebAudioEnv,
+type InspectableAudioContext,
 } from './testUtils/audioFxTestHarness';
 
 jest.setTimeout(30_000);
@@ -495,67 +487,6 @@ describe('Combinatorial 4-Weapon & All-84-Cue CI Audio Stress Gate', () => {
       }
       expect(violators).toEqual([]);
     });
-  });
-
-  it('worst-case 4-weapon + 12-card cascades (including Blast Powder + Rally Horn + Clarity Lens + Pinata and top-4 heaviest Armory weapons) stay strictly bounded across all 5 songs', () => {
-    const allArmory = createMaxedSave().armory;
-    const weaponCosts: { id: string; voices: number }[] = [];
-
-    withAudioCtx({ sampleRate: 48000, initialTime: 10.0, strict: true }, (spy) => {
-      for (const id of allArmory) {
-        spy.currentTime += 3.0;
-        chip.pruneFinishedVoices(spy.currentTime);
-        const before = chip.voiceCount;
-        band.fire(id, 0, 0, 1);
-        weaponCosts.push({ id, voices: chip.voiceCount - before });
-      }
-    });
-    weaponCosts.sort((a, b) => b.voices - a.voices);
-    const heaviestFour = weaponCosts.slice(0, 4).map((w) => w.id);
-    const reportedFour = ['blast-powder', 'rally-horn', 'clarity-lens', 'pinata'];
-    const loadouts = [reportedFour, heaviestFour];
-    const pops12 = Array.from({ length: 12 }, (_, i) => i * 24);
-
-    let runTime = 20.0;
-    for (const songId of SONG_IDS) {
-      band.setSong(songId, { persist: false });
-      for (const loadout of loadouts) {
-        runTime += 5.0;
-        withAudioCtx({ sampleRate: 48000, initialTime: runTime, strict: true }, (spy) => {
-          // Simulate active battle music bed (12 concurrent music voices) before the big cascade lands
-          for (let i = 0; i < 8; i++) {
-            note('junoPad', 220 * (1 + i * 0.12), runTime, 2.0, { bus: 'music', vol: 0.25, soft: true });
-          }
-          drum('synthKick', runTime, 0.8, 'music');
-          drum('gatedSnare', runTime + 0.1, 0.7, 'music');
-
-          // Simultaneous worst-case 12-card cascade: payout + all 4 weapon stings + blast + pinataBreak + warDrum + clarity + 3x coins + multSlam + fighterCall
-          band.payout({ combo: 5, tier: 3, rainbow: true });
-          loadout.forEach((w, idx) => band.fire(w, idx, idx * 12, 2));
-          band.cue('blast', { slot: 0, amount: 12, popDelaysMs: pops12, popSlots: pops12.map((_, i) => i) });
-          band.cue('pinataBreak', { slot: 3, amount: 6 });
-          band.cue('warDrum', { slot: 1, amount: 3 });
-          band.cue('clarity', { slot: 2, amount: 2 });
-          band.cue('coins', { slot: 0, amount: 10 });
-          band.cue('coins', { slot: 1, amount: 10 });
-          band.cue('coins', { slot: 2, amount: 10 });
-          band.cue('multStep', { slot: 1, amount: 4 });
-          band.cue('multSlam', { slot: 2, amount: 8 });
-          band.fighterCall('Sly Fox', 'signature', { bypassCooldown: true });
-
-          expect({ songId, loadout, activeVoices: chip.activeVoices }).toEqual({
-            songId,
-            loadout,
-            activeVoices: expect.any(Number),
-          });
-          // Hard ceiling: active voices never run away past MAX_VOICES + emergency headroom
-          expect(chip.activeVoices).toBeLessThanOrEqual(MAX_VOICES + 8);
-          // Even in synthetic unbaked worst-case nuclear bursts across all 5 Synthwave songs, voice stealing stays tightly bounded
-          expect(chip.stolenVoices).toBeLessThanOrEqual(16);
-          expect(spy.oscs.every((o) => Number.isFinite(o.freq) && o.freq > 0)).toBe(true);
-        });
-      }
-    }
   });
 
   it('baked sampler eliminates 100% of live oscillators and cuts total Web Audio nodes by >= 60% with 0 steals and 0 new panners on the exact reported Blast Powder + Rally Horn + Clarity Lens + Pinata cascade', async () => {

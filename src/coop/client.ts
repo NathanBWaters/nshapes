@@ -116,19 +116,6 @@ export async function createCoopRoom(options?: {
   return { ...parsed, serverUrl: config.httpBaseUrl };
 }
 
-export async function checkCoopServerHealth(options?: {
-  serverUrl?: string;
-  fetchImpl?: typeof fetch;
-}): Promise<boolean> {
-  try {
-    const config = resolveCoopServerConfig({ explicitServerUrl: options?.serverUrl });
-    const res = await (options?.fetchImpl ?? defaultFetch())(buildCoopHttpUrl(config, '/health'), { method: 'GET' });
-    return res.ok && ((await res.json()) as { ok?: unknown })?.ok === true;
-  } catch {
-    return false;
-  }
-}
-
 export class CoopClient {
   private readonly config: CoopServerConfig;
   private readonly wsCtor: CoopWebSocketCtor;

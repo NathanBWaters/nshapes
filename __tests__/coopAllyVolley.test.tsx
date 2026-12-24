@@ -2,35 +2,17 @@
  * Unit & integration tests for Co-Op Stage-Only Ally Attack Particle Volleys.
  */
 import React from 'react';
-import { act, render, renderHook } from '@testing-library/react-native';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { getLevel } from '@/adventure/data/levels';
-import { createRun } from '@/adventure/engine/run';
-import { createNewSave } from '@/adventure/progress';
-import {
-  ALLY_VOLLEY_IMPACT_TTL_MS, ALLY_VOLLEY_LEAD_FLIGHT_MS, ALLY_VOLLEY_LIFE_MS,
-  buildCoopAllyStagePayload, decodeCoopVfxLabel, encodeCoopVfxLabel, pickOutboundCoopVfxSource,
-  resolveCoopAllyAnchorRect, resolveCoopAllyHitKind, resolveCoopAllyProfile,
-} from '@/adventure/fx/coopAllyVolley';
-import { CoopAllyVolleyOverlay } from '@/adventure/fx/CoopAllyVolleyOverlay';
-import { DopamineParticleEngine, EVENT_DOPAMINE_PROFILES, WEAPON_DOPAMINE_PROFILES } from '@/adventure/fx/dopamineMax';
-import type { Anchors } from '@/adventure/fx/anchors';
-import type { AnchorName, Rect } from '@/adventure/fx/types';
-import { useCoopFightSync } from '@/adventure/hooks/useCoopFightSync';
-import type { CoopCombatSession, FightLogSetMath, LevelDef, RunAction, RunState } from '@/adventure/types';
-import { makeCoopCombatSession, noop } from './testUtils/coopSpireTestHarness';
+import { render } from '@testing-library/react-native';
+import { ALLY_VOLLEY_IMPACT_TTL_MS,buildCoopAllyStagePayload,decodeCoopVfxLabel,encodeCoopVfxLabel,resolveCoopAllyAnchorRect } from '@/fx/coopAllyVolley';
+import { CoopAllyVolleyOverlay } from '@/fx/CoopAllyVolleyOverlay';
+import { DopamineParticleEngine } from '@/fx/dopamineMax/particleEngine';
+import type { Anchors } from '@/fx/anchors';
+import type { AnchorName,Rect } from '@/fx/types';
+import { noop } from './testUtils/coopSpireTestHarness';
 
 const makeAnchors = (rects: Partial<Record<AnchorName, Rect>>): Anchors => ({
   ref: () => noop, rootRef: noop, rect: name => rects[name] ?? null, measure: noop, bump: noop, onBump: () => noop,
 });
-
-const testLevel = (): LevelDef => {
-  const base = getLevel('2-6');
-  return {
-    ...base, id: 'coop-fx-test', name: 'Co-Op FX Test', foes: [{ name: 'Cinder Toad', icon: 'lorc/frog', hp: 200 }],
-    rules: { ...base.rules, hearts: 5, timer: 120, moves: undefined, sandbox: false },
-  };
-};
 
 describe('coopAllyVolley pure helpers', () => {
   it('round-trips VFX tokens cleanly through DEAL_DAMAGE.label (<= 80 chars)', () => {
@@ -43,37 +25,6 @@ describe('coopAllyVolley pure helpers', () => {
     const encoded = encodeCoopVfxLabel(`evo:${'a'.repeat(120)}`)!;
     expect(encoded.length).toBeLessThanOrEqual(80);
     expect(decodeCoopVfxLabel(encoded)?.startsWith('evo:')).toBe(true);
-  });
-
-  it('picks dominant outbound VFX source from SetIgnition followUps, rainbow, parry, or beltBadges', () => {
-    const baseMath: FightLogSetMath = {
-      cards: 6, collateral: {}, flatBonus: 4, multiplier: 1, rainbow: false, extra: 0, hit: 10, diffTraits: 2, sinceLastMs: 1200, combo: 1,
-    };
-    const igBase = { lethal: false, isBossOrElite: false, foeName: 'Toad' };
-    expect(pickOutboundCoopVfxSource({
-      fighter: 'Orange Tabby',
-      lastSetIgnition: { id: 1, math: baseMath, followUps: [{ label: 'Snowball', amount: 8, sourceRef: 'w0:snowball#0' }, { label: 'Blast Powder', amount: 24, sourceRef: 'weapon:blast-powder#0' }], ...igBase },
-    }, 1)).toBe('weapon:blast-powder');
-    expect(pickOutboundCoopVfxSource({
-      fighter: 'Orange Tabby',
-      lastSetIgnition: { id: 2, math: baseMath, followUps: [{ label: 'Cluster', amount: 40, causedByEvoId: 'blast-powder:cluster-charge' }], ...igBase },
-    }, 1)).toBe('evo:blast-powder:cluster-charge');
-    expect(pickOutboundCoopVfxSource({ fighter: 'Sly Fox', lastSetIgnition: { id: 3, math: { ...baseMath, rainbow: true }, ...igBase } }, 1)).toBe('event:rainbow');
-    expect(pickOutboundCoopVfxSource({ fighter: 'Corgi', lastSetIgnition: { id: 4, math: baseMath, beltBadges: { 'prismatic-ray': { text: '+12', kind: 'flat' } }, ...igBase } }, 1)).toBe('weapon:prismatic-ray');
-    expect(pickOutboundCoopVfxSource({ fighter: 'Sly Fox', lastSetIgnition: null }, 0)).toBeUndefined();
-  });
-
-  it('resolves distinct profiles for weapons, rainbow, parry, and all 15 fighters', () => {
-    expect(resolveCoopAllyProfile({ vfxSource: 'weapon:prismatic-ray' })).toBe(WEAPON_DOPAMINE_PROFILES['prismatic-ray']);
-    expect(resolveCoopAllyProfile({ isRainbow: true })).toBe(EVENT_DOPAMINE_PROFILES.rainbow);
-    expect(resolveCoopAllyProfile({ parryKind: 'perfect_parry' })).toBe(EVENT_DOPAMINE_PROFILES.perfect_parry);
-    expect(resolveCoopAllyHitKind(WEAPON_DOPAMINE_PROFILES['prismatic-ray'])).toBe('zap');
-    expect(resolveCoopAllyHitKind(WEAPON_DOPAMINE_PROFILES['blast-powder'])).toBe('blast');
-    for (const f of FIGHTERS) {
-      const profile = resolveCoopAllyProfile({ allyFighter: f.name });
-      expect(profile.primaryColor).toBeTruthy();
-      expect(profile.particles.primary).toBeTruthy();
-    }
   });
 
   it('targets specific ally:<playerId> in squads, falls back to ally in 2P, and NEVER falls back to board slots', () => {
@@ -141,83 +92,6 @@ describe('DopamineParticleEngine.enqueueAllyVolley', () => {
       return eng.getAllyParticles().map(p => ({ x: Math.round(p.x * 10), y: Math.round(p.y * 10), color: p.color }));
     };
     expect(runOnce()).toEqual(runOnce());
-  });
-});
-
-describe('useCoopFightSync board-free ally hits', () => {
-  const mkSession = (overrides: Partial<CoopCombatSession['state']> = {}) => makeCoopCombatSession({
-    allyCombo: 2, sharedBossHp: 200, sharedBossMaxHp: 200,
-    allies: [{ playerId: 'p2', name: 'Fox', fighter: 'Sly Fox', hearts: 5, maxHearts: 5, caged: false, rescueProgress: 0, rescueNeeded: 3, connected: true, combo: 2 }],
-    ...overrides,
-  });
-
-  it('omits allyHit from COOP_SYNC_BOSS, avoids toast spam, emits allyVolleys, and syncs HP drop + foe flinch to arrival', () => {
-    const run0 = createRun(testLevel(), createNewSave(), { seed: 77, overrides: { isCoop: true } });
-    const runRef = { current: run0 };
-    const dispatched: RunAction[] = [];
-    const scheduled: { fn: () => void; ms: number }[] = [];
-    const onAllyImpact = jest.fn();
-
-    const { result, rerender } = renderHook(
-      ({ session, run }: { session: CoopCombatSession; run: RunState }) => {
-        runRef.current = run;
-        return useCoopFightSync({
-          coopSession: session, run, runRef, ended: false, isVictory: false,
-          inParryWindup: false, parryCounterAvailable: false,
-          dispatch: a => dispatched.push(a), later: (fn, ms) => scheduled.push({ fn, ms }),
-          onClearTaunting: jest.fn(), effects: true, reducedMotion: false, onAllyImpact,
-          conductor: { triggerHeal: jest.fn(), triggerPowerup: jest.fn() },
-        });
-      },
-      { initialProps: { session: mkSession(), run: run0 } },
-    );
-
-    rerender({
-      session: mkSession({
-        sharedBossHp: 158,
-        inboundEvents: [{ id: 'hit-42', kind: 'ally_hit', amount: 42, allyName: 'Fox', allyPlayerId: 'p2', isRainbow: true, vfxSource: 'weapon:prismatic-ray' }],
-      }),
-      run: run0,
-    });
-
-    const bossSync = dispatched.find(a => a.type === 'COOP_SYNC_BOSS');
-    expect(bossSync).toBeDefined();
-    if (bossSync?.type === 'COOP_SYNC_BOSS') { expect(bossSync.foeHp).toBe(158); expect(bossSync.allyHit).toBeUndefined(); }
-    expect(result.current.coopToast).toBeNull();
-    expect(result.current.allyVolleys).toHaveLength(1);
-    expect(result.current.allyVolleys[0]).toMatchObject({ id: 'hit-42', allyPlayerId: 'p2', allyFighter: 'Sly Fox', amount: 42, isRainbow: true, vfxSource: 'weapon:prismatic-ray' });
-    expect(result.current.allyPendingDamage).toBe(42);
-    expect(onAllyImpact).not.toHaveBeenCalled();
-
-    const impactTimers = scheduled.filter(t => t.ms === ALLY_VOLLEY_LEAD_FLIGHT_MS);
-    expect(impactTimers).toHaveLength(1);
-    act(() => impactTimers[0].fn());
-    expect(result.current.allyPendingDamage).toBe(0);
-    expect(onAllyImpact).toHaveBeenCalledWith('zap', 42);
-
-    const cleanupTimers = scheduled.filter(t => t.ms === ALLY_VOLLEY_LIFE_MS);
-    expect(cleanupTimers).toHaveLength(1);
-    act(() => cleanupTimers[0].fn());
-    expect(result.current.allyVolleys).toHaveLength(0);
-  });
-
-  it('drops Boss HP immediately without travel delay when reducedMotion is enabled', () => {
-    const run0 = createRun(testLevel(), createNewSave(), { seed: 78, overrides: { isCoop: true } });
-    const onAllyImpact = jest.fn();
-    const { result, rerender } = renderHook(
-      ({ session }: { session: CoopCombatSession }) => useCoopFightSync({
-        coopSession: session, run: run0, runRef: { current: run0 }, ended: false, isVictory: false,
-        inParryWindup: false, parryCounterAvailable: false, dispatch: jest.fn(), later: jest.fn(),
-        onClearTaunting: jest.fn(), effects: true, reducedMotion: true, onAllyImpact,
-        conductor: { triggerHeal: jest.fn(), triggerPowerup: jest.fn() },
-      }),
-      { initialProps: { session: mkSession() } },
-    );
-
-    rerender({ session: mkSession({ sharedBossHp: 170, inboundEvents: [{ id: 'hit-reduced', kind: 'ally_hit', amount: 30, allyPlayerId: 'p2', allyName: 'Fox' }] }) });
-    expect(result.current.allyPendingDamage).toBe(0);
-    expect(result.current.allyVolleys).toHaveLength(1);
-    expect(onAllyImpact).not.toHaveBeenCalled();
   });
 });
 

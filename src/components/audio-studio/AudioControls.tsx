@@ -7,9 +7,8 @@ import {
   PanResponder, StyleSheet, Text, TextInput, TouchableOpacity, View, type LayoutChangeEvent,
 } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { AnimatedDisclosure, TactilePressable } from '@/adventure/components/ui';
+import { AnimatedDisclosure, TactilePressable } from '@/components/ui';
 import { DRUM_IDS, INSTRUMENT_IDS, INSTRUMENT_NAMES } from '@/audio/instruments';
-import type { EvolutionGroove } from '@/audio/voices';
 import Icon, { type IconName } from '@/components/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, RADIUS } from '@/utils/colors';
@@ -38,10 +37,6 @@ export const DUTY_OPTS = [
 ] as const;
 export const INST_OPTS = INSTRUMENT_IDS.map((id) => ({ value: id, label: INSTRUMENT_NAMES[id] }));
 export const DRUM_OPTS = [{ value: '', label: 'None' }, ...DRUM_IDS.map((id) => ({ value: id, label: id }))];
-export const GROOVE_OPTS: readonly { value: EvolutionGroove; label: string }[] = [
-  { value: 'fourFloor', label: 'fourFloor' }, { value: 'gallop', label: 'gallop' },
-  { value: 'breakbeat', label: 'breakbeat' }, { value: 'march', label: 'march' },
-];
 export const TIER_OPTS = [
   { value: 'S', label: 'Tier S' }, { value: 'A', label: 'Tier A' },
   { value: 'B', label: 'Tier B' }, { value: 'C', label: 'Tier C' },

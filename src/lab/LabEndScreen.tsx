@@ -7,8 +7,8 @@ import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-n
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/papercraft';
-import { DockButton, GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
-import { INK } from '@/adventure/components/ui';
+import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
+import { INK } from '@/components/ui';
 import { SpotlightTarget } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { resolveRigCharacterId } from '@/rig';

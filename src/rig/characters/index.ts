@@ -45,7 +45,7 @@ export {
 
 /**
  * All 15 playable TrioEvo fighters on the unified front-facing 100x100 Mashimaro /
- * mochi plush mannequin, ordered identically to `FIGHTERS` in `src/adventure/data/fighters.ts`.
+ * mochi plush mannequin.
  */
 export const CHARACTERS: readonly CharacterAppearanceDef[] = [
   ORANGE_TABBY,

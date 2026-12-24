@@ -1,6 +1,6 @@
 /** What a card says: at most two good bullets and one bad, short, plain, and with the same numbers as the full rule. */
-import { LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_WEAPONS } from '@/lab/catalog';
-import { LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, labBulletsText } from '@/lab/itemBullets';
+import { LAB_FIGHTER_PASSIVES,LAB_RELICS,LAB_WEAPONS } from '@/lab/catalog';
+import { LAB_HERO_BULLETS,LAB_RELIC_BULLETS,LAB_WEAPON_BULLETS,LAB_WEAPON_EVO_BULLETS,labBulletsText } from '@/lab/itemBullets';
 import { labWordsIn } from '@/lab/LabBullets';
 import type { LabBullets } from '@/lab/types';
 

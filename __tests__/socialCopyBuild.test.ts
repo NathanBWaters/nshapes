@@ -1,30 +1,9 @@
-import type { CharacterName } from '@/types';
-import { createNewSave } from '@/adventure/progress';
-import { parseShareUrlParams } from '@/adventure/dailySeed';
-import { applyCopiedBuild } from '@/social/copyBuild';
 import {
-  formatClearTime,
-  formatFriendCodeDisplay,
-  normalizeFriendCode,
-  normalizeReplayId,
-  samplePaceHpPct,
-  sanitizePaceTrace,
+samplePaceHpPct,
+sanitizePaceTrace
 } from '@/social/protocol';
 
 describe('Social protocol & Copy Build engine', () => {
-  it('normalizes friend codes, replay ids, clear times, and URL query params', () => {
-    expect(normalizeFriendCode('fox-942')).toBe('FOX942');
-    expect(normalizeFriendCode('bad')).toBeUndefined();
-    expect(formatFriendCodeDisplay('FOX942')).toBe('FOX-942');
-    expect(normalizeReplayId('k7m2p9x')).toBe('K7M2P9X');
-    expect(formatClearTime(42300)).toBe('0:42.3');
-    expect(formatClearTime(125840)).toBe('2:05.8');
-
-    const parsed = parseShareUrlParams('?friend=fox-942&replay=K7M2P9X&mode=adventure&level=1-4');
-    expect(parsed.friend).toBe('FOX942');
-    expect(parsed.replay).toBe('K7M2P9X');
-    expect(parsed.levelId).toBe('1-4');
-  });
 
   it('samples pace traces smoothly at arbitrary fight timestamps', () => {
     const trace = sanitizePaceTrace([
@@ -36,54 +15,5 @@ describe('Social protocol & Copy Build engine', () => {
     expect(samplePaceHpPct(trace, 5000)).toBeCloseTo(0.75);
     expect(samplePaceHpPct(trace, 15000)).toBeCloseTo(0.25);
     expect(samplePaceHpPct(trace, 25000)).toBeCloseTo(0);
-  });
-
-  it('equips owned fighter, weapons, and evolutions while reporting missing items with unlock hints', () => {
-    const save = {
-      ...createNewSave(),
-      stars: { '1-1': 3, '1-2': 3, '1-3': 3 },
-      armory: ['blast-powder', 'rainbow-charm'],
-      unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
-      unlockedFighters: ['Orange Tabby'] as CharacterName[],
-    };
-
-    const result = applyCopiedBuild(save, {
-      fighter: 'Orange Tabby',
-      weapons: [
-        { id: 'blast-powder', level: 2, evolutionId: 'blast-powder:cluster-charge' },
-        { id: 'rainbow-charm', level: 1, evolutionId: 'rainbow-charm:prism-arc' },
-        { id: 'chrono-shard', level: 3 },
-      ],
-    });
-
-    expect(result.save.selectedFighter).toBe('Orange Tabby');
-    expect(result.appliedWeapons).toEqual(['blast-powder', 'rainbow-charm']);
-    expect(result.save.charms).toEqual(['blast-powder', 'rainbow-charm']);
-    expect(result.appliedEvolutions).toEqual(['blast-powder:cluster-charge']);
-    expect(result.save.equippedEvolutions['blast-powder']).toBe('blast-powder:cluster-charge');
-
-    // Missing: chrono-shard weapon + unowned evolution (if valid id)
-    expect(result.missing.some(m => m.kind === 'weapon' && m.id === 'chrono-shard')).toBe(true);
-    const chronoMissing = result.missing.find(m => m.id === 'chrono-shard')!;
-    expect(chronoMissing.reason.length).toBeGreaterThan(5);
-    expect(result.summary).toContain('not available yet');
-  });
-
-  it('reports locked fighter cleanly without crashing', () => {
-    const save = {
-      ...createNewSave(),
-      armory: ['blast-powder'],
-      unlockedFighters: ['Orange Tabby'] as CharacterName[],
-    };
-
-    const result = applyCopiedBuild(save, {
-      fighter: 'Sly Fox',
-      weapons: [{ id: 'blast-powder', level: 1 }],
-    });
-
-    // Keeps existing fighter since Sly Fox isn't unlocked, still equips owned weapons!
-    expect(result.save.selectedFighter).toBe('Orange Tabby');
-    expect(result.appliedWeapons).toEqual(['blast-powder']);
-    expect(result.missing.some(m => m.kind === 'fighter' && m.id === 'Sly Fox')).toBe(true);
   });
 });

@@ -202,13 +202,11 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
     expect(res.autoPopFrames).toEqual(expect.arrayContaining([4, 14]));
   });
 
-  it('registers updated fighter-sprite-idle-loop (68f) and all 5 mandatory fighter transition shots', () => {
-    const required = ['fighter-sprite-idle-loop', 'fighter-tx-mood-tempo', 'fighter-tx-throw-full-cycle', 'fighter-tx-combat-interrupt', 'fighter-tx-sleepy-wake', 'fighter-tx-mainmenu-press'];
-    const specs = readShotSpecs('./scripts/motion/shots/fighters.mjs', ['fighter-panda-jab', ...required], required);
+  it('registers updated fighter-sprite-idle-loop (68f) and the fighter transition shots', () => {
+    const required = ['fighter-sprite-idle-loop', 'fighter-tx-mood-tempo', 'fighter-tx-combat-interrupt', 'fighter-tx-sleepy-wake', 'fighter-tx-mainmenu-press'];
+    const specs = readShotSpecs('./scripts/motion/shots/fighters.mjs', required, required);
     expect([specs['fighter-sprite-idle-loop'].frames, specs['fighter-sprite-idle-loop'].spriteGate?.snapFrames]).toEqual([68, []]);
-    expect([specs['fighter-panda-jab'].spriteGate?.snapFrames, specs['fighter-panda-jab'].spriteGate?.stabilizeStageShake]).toEqual([[2, 3, 4, 5, 6, 7, 8, 9, 10], true]);
     expect([specs['fighter-tx-mood-tempo'].frames, specs['fighter-tx-mood-tempo'].spriteGate?.snapFrames]).toEqual([72, []]);
-    expect([specs['fighter-tx-throw-full-cycle'].frames, specs['fighter-tx-throw-full-cycle'].spriteGate?.snapFrames, specs['fighter-tx-throw-full-cycle'].spriteGate?.stabilizeStageShake]).toEqual([84, [2, 3, 4, 5, 6, 7, 8, 9], true]);
     expect(specs['fighter-tx-combat-interrupt'].frames).toBe(64);
     expect(specs['fighter-tx-combat-interrupt'].spriteGate?.snapFrames?.length).toBeGreaterThan(0);
     expect([specs['fighter-tx-sleepy-wake'].frames, specs['fighter-tx-sleepy-wake'].spriteGate?.snapFrames]).toEqual([60, []]);
@@ -366,7 +364,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
       const [smooth, pop, trackOnly] = [
         buildMovingCard('smooth-enemy-card', base),
         buildMovingCard('pop-enemy-card', { ...base, teleportAt: 18 }),
-        buildMovingCard('track-only-enemy-card', { ...base, regions: {}, trackLabel: '#adventure-run-enemy' }),
+        buildMovingCard('track-only-enemy-card', { ...base, regions: {}, trackLabel: '#enemy-avatar' }),
       ];
       console.log(JSON.stringify({
         smoothPops: popsOf(smooth), smoothWho: smooth.spriteContinuity?.summary?.who ?? '',
@@ -378,19 +376,13 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
     expect(res.teleportPops[0]?.who).toBe('enemy-sprite-viewport');
   });
 
-  it('registers all 5 Wave 1 enemy sprite transition shots with enemy-sprite-viewport spriteGate configs', () => {
-    const required = ['enemy-sprite-idle-loop', 'enemy-tx-boss-attack', 'enemy-tx-hit-recoil', 'enemy-tx-sleepy-wake', 'enemy-tx-taunt-mood'];
+  it('registers the enemy sprite transition shots with enemy-sprite-viewport spriteGate configs', () => {
+    const required = ['enemy-sprite-idle-loop', 'enemy-tx-boss-attack', 'enemy-tx-sleepy-wake', 'enemy-tx-taunt-mood'];
     const specs = readShotSpecs('./scripts/motion/shots/enemies.mjs', required, required);
     expect([specs['enemy-sprite-idle-loop'].frames, specs['enemy-sprite-idle-loop'].path, specs['enemy-sprite-idle-loop'].spriteGate]).toEqual([68, '/dev/fighters', { viewportKey: 'enemy-sprite-viewport', snapFrames: [] }]);
     expect([specs['enemy-tx-boss-attack'].frames, specs['enemy-tx-boss-attack'].path, specs['enemy-tx-boss-attack'].spriteGate?.viewportKey]).toEqual([84, '/dev/fighters', 'enemy-sprite-viewport']);
     expect(specs['enemy-tx-boss-attack'].spriteGate?.snapFrames).toEqual(expect.arrayContaining([12, 17]));
     expect(Math.max(...(specs['enemy-tx-boss-attack'].spriteGate?.snapFrames ?? []))).toBeLessThan(20);
-    expect([specs['enemy-tx-hit-recoil'].frames, specs['enemy-tx-hit-recoil'].spriteGate?.viewportKey, specs['enemy-tx-hit-recoil'].spriteGate?.stabilizeStageShake]).toEqual([84, 'enemy-sprite-viewport', true]);
-    expect(specs['enemy-tx-hit-recoil'].path).toContain('/dev/adventure');
-    expect(specs['enemy-tx-hit-recoil'].path).toContain('level=1-3');
-    expect(specs['enemy-tx-hit-recoil'].spriteGate?.snapFrames).toEqual(expect.arrayContaining([5, 20, 21]));
-    expect(specs['enemy-tx-hit-recoil'].spriteGate?.snapFrames).not.toContain(10);
-    expect(Math.max(...(specs['enemy-tx-hit-recoil'].spriteGate?.snapFrames ?? []))).toBeLessThan(27);
     expect([specs['enemy-tx-sleepy-wake'].frames, specs['enemy-tx-sleepy-wake'].path, specs['enemy-tx-sleepy-wake'].spriteGate, specs['enemy-tx-sleepy-wake'].actionFrames.length]).toEqual([64, '/dev/fighters', { viewportKey: 'enemy-sprite-viewport', snapFrames: [] }, 2]);
     expect([specs['enemy-tx-taunt-mood'].frames, specs['enemy-tx-taunt-mood'].path, specs['enemy-tx-taunt-mood'].spriteGate, specs['enemy-tx-taunt-mood'].actionFrames.length]).toEqual([72, '/dev/fighters', { viewportKey: 'enemy-sprite-viewport', snapFrames: [] }, 4]);
   });

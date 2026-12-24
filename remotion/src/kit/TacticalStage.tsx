@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
-import { getBiome } from '@/adventure/data/biomes';
+import { getBiome } from '@/utils/biomes';
 import type {
   AnalyzedMove,
   EvaluatedCascadeBeat,

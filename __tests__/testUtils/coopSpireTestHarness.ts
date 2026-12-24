@@ -1,29 +1,15 @@
-/**
- * Shared test harness & typed fixture factories for Co-Op, Starfall Summit,
- * Social/Recap, Analytics, and Director Jest suites. Pure-TS + type-only UI imports
- * so hoisted `jest.mock(...)` calls stay unaffected.
- */
-import type {
-  CoopCombatCallbacks, CoopCombatSession, CoopCombatState, FightLogEntry, FightLogSetMath,
-} from '@/adventure/types';
 import type { CoopWebSocketLike } from '@/coop/client';
 import {
-  createEmptySynergyCounters,
-  type CoopFightSnapshot, type CoopFighterName, type CoopPlayerDamageBreakdown, type CoopPlayerInfo,
-  type CoopRoomMode, type CoopRoomSnapshot, type CoopServerMessage,
+createEmptySynergyCounters,
+type CoopFightSnapshot,type CoopFighterName,type CoopPlayerDamageBreakdown,type CoopPlayerInfo,
+type CoopRoomMode,type CoopRoomSnapshot,type CoopServerMessage,
 } from '@/coop/protocol';
 import { CURRENT_BALANCE_ERA } from '@/analytics/balanceEras';
 import type { NormalizedFightRow } from '@/analytics/dashboardEngine';
-import type { SocialLeaderboardEntry, SocialReplayResponse } from '@/social/protocol';
-import type { WardrobeLoadout } from '@/rig/types';
-import { createSpireRun, selectSpireNode } from '@/spire/engine/runState';
-import type { SummitCrewMemberRecap, SummitRecapBundle } from '@/spire/engine/summitRecap';
-import type { CoopClientLike, CoopClientOptions, CoopConnectionStatus } from '@/spire/hooks/coopContracts';
-import type {
-  CoopDamageComparison, SpireCampfireState, SpireEventState, SpireNode,
-  SpireNodeKind, SpireRewardBundle, SpireRun, SpireShopState,
-} from '@/spire/types';
-import type { CharacterName } from '@/types';
+import type { SocialLeaderboardEntry,SocialReplayResponse } from '@/social/protocol';
+import type { CoopClientLike } from '@/coop/types';
+import type { CoopClientOptions,CoopConnectionStatus } from '@/coop/client';
+import type { CoopDamageComparison } from '@/coop/types';
 
 export const noop = () => undefined;
 
@@ -217,22 +203,6 @@ export const makeCoopRoomSnapshot = (overrides: Partial<CoopRoomSnapshot> = {}):
   mapVotes: {}, phaseReady: {}, fight: null, seq: 1, ...overrides,
 });
 
-export const makeCoopCombatSession = (
-  stateOver: Partial<CoopCombatState & Record<string, unknown>> = {},
-  cbOver: Partial<CoopCombatCallbacks & Record<string, unknown>> = {},
-): CoopCombatSession => ({
-  state: {
-    allyFighter: 'Sly Fox', allyName: 'Fox', allyHearts: 5, allyMaxHearts: 5, allyCaged: false,
-    allyRescueProgress: 0, allyRescueNeeded: 3, allyConnected: true, allyCombo: 0, giftCharge: 0,
-    giftChargeMax: 3, localCaged: false, rescueProgress: 0, rescueNeeded: 3, sharedBossHp: 500,
-    sharedBossMaxHp: 500, sharedOutcome: 'playing', inboundEvents: [], ...stateOver,
-  } as CoopCombatState,
-  callbacks: {
-    onDealDamage: jest.fn(), onParryLanded: jest.fn(), onSynergyDelta: jest.fn(),
-    onHeartStateChange: jest.fn(), onBoardCounterStatus: jest.fn(), onSendGift: jest.fn(), ...cbOver,
-  } as CoopCombatCallbacks,
-});
-
 export const makeCoopBreakdown = (
   sourceName: string, dmg: number, headline = `${sourceName} led`,
   overrides: Partial<CoopPlayerDamageBreakdown> = {},
@@ -265,69 +235,14 @@ export const makeCoopComparison = (overrides: Partial<CoopDamageComparison> = {}
   ...overrides,
 });
 
-export function findSpireNode(run: SpireRun, kindOrPred: SpireNodeKind | ((n: SpireNode) => boolean)): SpireNode {
-  const pred = typeof kindOrPred === 'function' ? kindOrPred : (n: SpireNode) => n.kind === kindOrPred;
-  const found = run.map.nodes.find(pred);
-  if (!found) throw new Error(`Expected spire node matching ${typeof kindOrPred === 'string' ? kindOrPred : 'predicate'}`);
-  return found;
-}
-
-export function enterSpireNode(
-  run: SpireRun, kindOrNode: SpireNodeKind | SpireNode | ((n: SpireNode) => boolean),
-  runPatch: Partial<SpireRun> = {}, nodePatch: Partial<SpireNode> = {},
-): SpireRun {
-  const node = typeof kindOrNode === 'object' ? kindOrNode : findSpireNode(run, kindOrNode);
-  return selectSpireNode({
-    ...run, currentNodeId: null, ...runPatch,
-    map: { ...run.map, nodes: run.map.nodes.map(n => (n.id === node.id ? { ...n, row: 0, visited: false, ...nodePatch } : n)) },
-  }, node.id);
-}
-
 export const FULL_BELT_SIX = ['blast-powder', 'mending-charm', 'flint-spark', 'understudy', 'war-drum', 'snowball'];
-export const makeFullBeltRun = (levels = 2, fighter: CharacterName = 'Orange Tabby', seed = 6060): SpireRun => ({
-  ...createSpireRun(fighter, 0, seed), coins: 300, weapons: [...FULL_BELT_SIX],
-  weaponLevels: Object.fromEntries(FULL_BELT_SIX.map(id => [id, levels])),
-});
-
-export const makeSpireReward = (overrides: Partial<SpireRewardBundle> = {}): SpireRewardBundle => ({
-  nodeKind: 'skirmish', foeName: 'Lazy Sloth', coinsEarned: 50, parryBonusCoins: 0, dpm: 400, biggestHit: 40,
-  parries: 0, perfectParries: 0, weaponOptions: [], weaponClaimed: false, weaponRerolled: false, isActBoss: false,
-  ...overrides,
-});
-
-export const makeSpireShop = (overrides: Partial<SpireShopState> = {}): SpireShopState => ({
-  weapons: [], upgrades: [], healCost: 45, healAmount: 2, healed: false,
-  forgeCost: 55, forged: false, rerollCost: 25, rerolls: 0, ...overrides,
-});
 
 export const coopLobbyProps = (over: Record<string, unknown> = {}) => ({
   roomCode: 'K7NP', connectionState: 'connected' as const, isHost: true, localPlayer: null, allyPlayer: null,
-  selectedFighter: 'Orange Tabby' as CoopFighterName, ascension: 0, maxSelectableAsc: 1, canStartClimb: false,
+  selectedFighter: 'Orange Tabby' as CoopFighterName, canStartClimb: false,
   onSelectFighter: noop, onCreateRoom: noop, onJoinRoom: noop, onLeaveRoom: noop, onToggleReady: noop, onStartClimb: noop,
+  title: 'Climb Together', subtitle: 'Up to 8 heroes', fighterPicker: null, startButtonLabel: 'Start Climb',
   ...over,
-});
-
-export const spireRewardProps = (run: SpireRun, reward: SpireRewardBundle, over: Record<string, unknown> = {}) => ({
-  run, reward, lastFight: null, onClaimWeapon: noop, onRerollWeapons: noop, onSkipWeapon: noop,
-  onClaimEvolution: noop, onRerollEvolutions: noop, onSkipEvolution: noop, onContinue: noop, ...over,
-});
-
-export const spireShopProps = (run: SpireRun, over: Record<string, unknown> = {}) => ({
-  run, shop: run.shop!, onBuyWeapon: noop, onBuyUpgrade: noop, onBuyHeal: noop,
-  onForgeWeapon: noop, onReroll: noop, onLeave: noop, ...over,
-});
-
-export const spireCampfireProps = (run: SpireRun, over: Record<string, unknown> = {}) => ({
-  run, campfire: (run.campfire ?? { healAmount: 3, resolved: false }) as SpireCampfireState,
-  onRest: noop, onForge: noop, onLeave: noop, ...over,
-});
-
-export const spireEndProps = (run: SpireRun, victory: boolean, over: Record<string, unknown> = {}) => ({
-  run, victory, lastFight: null, onNewRun: noop, onExitToMenu: noop, ...over,
-});
-
-export const spireEventProps = (run: SpireRun, eventState: SpireEventState, over: Record<string, unknown> = {}) => ({
-  run, eventState, onChoose: noop, onPickWeapon: noop, onPickForge: noop, onLeave: noop, ...over,
 });
 
 export const makeJsonResponse = (body: unknown, status = 200): Response => ({
@@ -352,22 +267,6 @@ export const makeSocialReplay = (overrides: Partial<SocialReplayResponse> = {}):
   paceTrace: [], replayBundle: null, createdAt: 1_700_000_000_000, ...overrides,
 });
 
-export const makeFightLogSet = (
-  overrides: Partial<FightLogEntry> = {}, setOverrides: Partial<FightLogSetMath> = {},
-): FightLogEntry => {
-  const damage = overrides.damage ?? 100;
-  const setDamage = overrides.setDamage ?? Math.round(damage * 0.7);
-  return {
-    t: 3200, wave: 0, kind: 'set', damage, setDamage, coins: 2, heartsDelta: 0, hearts: 4,
-    foeHp: 500, foeMaxHp: 600, ...overrides,
-    set: {
-      cards: 10, collateral: {}, flatBonus: 0, multiplier: 1, rainbow: false, extra: 0,
-      hit: setDamage, diffTraits: 2, sinceLastMs: 2500, combo: 1, ...setOverrides,
-    },
-    lines: overrides.lines ?? [],
-  };
-};
-
 export const makePosthogEvent = (
   propOverrides: Record<string, unknown> = {}, topOverrides: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
@@ -390,25 +289,3 @@ export const makeNormalizedFightRow = (overrides: Partial<NormalizedFightRow> = 
   closeCall: false, diedWithHints: false, weapons: ['Lucky Coin'], weaponsOffered: ['Lucky Coin'],
   weaponsPicked: ['Lucky Coin'], weaponsBought: [], evolutions: [], funRating: 'up', funTags: [], ...overrides,
 });
-
-export const makeSummitCrewMember = (overrides: Partial<SummitCrewMemberRecap> = {}): SummitCrewMemberRecap => ({
-  id: 'p1', playerName: 'Nathan', fighter: 'Orange Tabby', color: '#F5B800', isLocal: true,
-  wardrobe: { hat: 'hat_crown', outfit: 'outfit_cape_hero', prop: 'prop_star_wand' } as WardrobeLoadout,
-  title: 'BOSS MELTER', titleBadgeIcon: 'lorc/fireball', subtitle: 'Unleashed 2.4K total summit damage',
-  compliment: 'Melted bosses for 2.4K total carnage with Blast Powder', greatestHitLabel: 'TOTAL CARNAGE',
-  greatestHitValue: '2.4K', greatestHitDetail: 'Powered by Blast Powder across 28 Sets',
-  keyStats: [{ label: 'Damage', value: '2.4K' }, { label: 'Sets', value: '28' }],
-  weapons: [{ id: 'blast-powder', name: 'Blast Powder', icon: 'lorc/fireball', level: 4 }],
-  totalDamage: 2400, damageSharePct: 100, sets: 28, suggestedEmoteId: 'muscle_flex', suggestedEmotion: 'fired_up',
-  ...overrides,
-});
-
-export const makeSummitRecap = (overrides: Partial<SummitRecapBundle> = {}): SummitRecapBundle => {
-  const hero = makeSummitCrewMember();
-  return {
-    won: true, isCoop: false, seed: 'SOLO77', ascent: 4, floorsCleared: 10, totalFloors: 10,
-    totalCrewDamage: 2400, totalCrewSets: 28, totalDurationLabel: '2:45', headline: 'SUMMIT SHATTERED!',
-    subheadline: 'Orange Tabby conquered Ascension 4.', crewTagline: 'Orange Tabby · 2.4K total damage · 28 Sets',
-    ensembleWeapons: hero.weapons, crew: [hero], greatestHitsTimeline: [], ...overrides,
-  };
-};

@@ -59,16 +59,6 @@ const vibrateWeb = (pattern: number | readonly number[]): boolean => {
   }
 };
 
-const scheduleFollowUpSuccess = (delayMs: number): void => {
-  const haptics = activeNativeHaptics();
-  if (!haptics) return;
-  const timer = setTimeout(() => {
-    if (!HapticsStorage.get()) return;
-    try { void Promise.resolve(haptics.notificationAsync(haptics.NotificationFeedbackType.Success)).catch(() => undefined); } catch { /* ignore */ }
-  }, delayMs);
-  (timer as unknown as { unref?: () => void })?.unref?.();
-};
-
 export const triggerHaptic = async (type: HapticType = 'light'): Promise<void> => {
   if (Platform?.OS === 'web') {
     vibrateWeb(WEB_VIBRATION_PATTERNS[type]);
@@ -93,48 +83,3 @@ export const selectionHaptic = (): Promise<void> => {
   if (!h) return Promise.resolve();
   try { return Promise.resolve(h.selectionAsync()).catch(() => undefined); } catch { return Promise.resolve(); }
 };
-
-export const triggerImpactHaptic = (tier: number): Promise<void> => {
-  const clamped = Math.max(0, Math.round(tier));
-  return triggerHaptic(clamped >= 2 ? 'heavy' : clamped === 1 ? 'medium' : 'light');
-};
-
-export const triggerParryHaptic = (perfect: boolean): Promise<void> => triggerHaptic(perfect ? 'success' : 'medium');
-
-/** Heavy tactile shatter pulse for Counter & Perfect Gold-Zone Counter Bar explosions. */
-export const triggerCounterExplosionHaptic = async (perfect: boolean): Promise<void> => {
-  if (Platform?.OS === 'web') {
-    vibrateWeb(perfect ? WEB_VIBRATION_PATTERNS.counterExplode : WEB_VIBRATION_PATTERNS.heavy);
-    return;
-  }
-  if (perfect) {
-    await triggerHaptic('heavy');
-    scheduleFollowUpSuccess(60);
-    return;
-  }
-  await triggerHaptic('medium');
-};
-
-export const triggerHurtHaptic = (): Promise<void> => triggerHaptic('error');
-
-export const triggerKoHaptic = async (isBoss = false): Promise<void> => {
-  if (Platform?.OS === 'web') {
-    vibrateWeb(isBoss ? WEB_VIBRATION_PATTERNS.bossKo : WEB_VIBRATION_PATTERNS.heavy);
-    return;
-  }
-  await triggerHaptic('heavy');
-  if (isBoss) scheduleFollowUpSuccess(95);
-};
-
-export const triggerStarStampHaptic = async (starIndex: number): Promise<void> => {
-  if (starIndex >= 2) {
-    await triggerHaptic('heavy');
-    scheduleFollowUpSuccess(70);
-    return;
-  }
-  await triggerHaptic('medium');
-};
-
-export const triggerHealHaptic = (): Promise<void> => triggerHaptic('light');
-export const triggerEvolutionHaptic = (): Promise<void> => triggerHaptic('heavy');
-export const triggerRankSealHaptic = (): Promise<void> => triggerHaptic('light');

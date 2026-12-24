@@ -1,13 +1,5 @@
 import { Card, Shape, Color, Number, Shading, Background, AttributeName } from '../types';
-import {
-  ATTR_BIT_BACKGROUND,
-  ATTR_BIT_COLOR,
-  ATTR_BIT_NUMBER,
-  ATTR_BIT_SHADING,
-  ATTR_BIT_SHAPE,
-  attrsToMask,
-  findAllSetsLexFast,
-} from './setMath';
+import { ATTR_BIT_BACKGROUND, ATTR_BIT_COLOR, ATTR_BIT_NUMBER, ATTR_BIT_SHADING, ATTR_BIT_SHAPE, attrsToMask } from './setMath';
 
 /** The three values each card attribute can take. */
 export const ATTRIBUTE_VALUES = {
@@ -26,9 +18,6 @@ const ALL_BACKGROUNDS = ATTRIBUTE_VALUES.background;
 
 // Default to 4 attributes for backward compatibility
 const DEFAULT_ATTRIBUTES: AttributeName[] = ['shape', 'color', 'number', 'shading'];
-
-// Global counter for unique card instance IDs
-let cardInstanceCounter = 0;
 
 // Precomputed base ID prefixes (`shape-color-number-shading-` & 5-trait) for fast createDeck
 const BASE_ID_4: string[] = [];
@@ -52,163 +41,6 @@ const BASE_ID_5: string[] = [];
     }
   }
 })();
-
-/** Visual trait values locked onto inactive board traits (e.g. Blue Bolts on a 1D board). */
-export interface DeckTraitLocks {
-  shape?: Shape;
-  color?: Color;
-  number?: Number;
-  shading?: Shading;
-}
-
-// Create a deck of cards based on active attributes (inactive traits take `locks` or canonical defaults)
-export const createDeck = (
-  activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES,
-  locks?: DeckTraitLocks
-): Card[] => {
-  const mask = attrsToMask(activeAttributes);
-  const hasShape = (mask & ATTR_BIT_SHAPE) !== 0;
-  const hasColor = (mask & ATTR_BIT_COLOR) !== 0;
-  const hasNumber = (mask & ATTR_BIT_NUMBER) !== 0;
-  const hasShading = (mask & ATTR_BIT_SHADING) !== 0;
-  const includeBackground = (mask & ATTR_BIT_BACKGROUND) !== 0;
-
-  // Ultra-fast canonical 4D deck path (the most common case)
-  if (mask === 15 && !locks) {
-    const deck = new Array<Card>(81);
-    let idx = 0;
-    for (let si = 0; si < 3; si++) {
-      const shape = ALL_SHAPES[si];
-      for (let ci = 0; ci < 3; ci++) {
-        const color = ALL_COLORS[ci];
-        for (let ni = 0; ni < 3; ni++) {
-          const number = ALL_NUMBERS[ni];
-          for (let di = 0; di < 3; di++) {
-            deck[idx] = {
-              id: BASE_ID_4[idx] + ++cardInstanceCounter,
-              shape,
-              color,
-              number,
-              shading: ALL_SHADINGS[di],
-              background: 'white',
-              selected: false,
-            };
-            idx++;
-          }
-        }
-      }
-    }
-    return deck;
-  }
-
-  const shapes = hasShape ? ALL_SHAPES : [locks?.shape ?? ALL_SHAPES[0]];
-  const colors = hasColor ? ALL_COLORS : [locks?.color ?? ALL_COLORS[0]];
-  const numbers = hasNumber ? ALL_NUMBERS : [locks?.number ?? ALL_NUMBERS[0]];
-  const shadings = hasShading ? ALL_SHADINGS : [locks?.shading ?? ALL_SHADINGS[0]];
-  const backgrounds = includeBackground ? ALL_BACKGROUNDS : [ALL_BACKGROUNDS[0]];
-
-  const total = shapes.length * colors.length * numbers.length * shadings.length * backgrounds.length;
-  const deck = new Array<Card>(total);
-  let outIdx = 0;
-
-  for (let si = 0; si < shapes.length; si++) {
-    const shape = shapes[si];
-    const sIdx = shape === 'oval' ? 0 : shape === 'squiggle' ? 1 : 2;
-    for (let ci = 0; ci < colors.length; ci++) {
-      const color = colors[ci];
-      const cIdx = color === 'red' ? 0 : color === 'green' ? 1 : 2;
-      for (let ni = 0; ni < numbers.length; ni++) {
-        const number = numbers[ni];
-        const nIdx = number === 1 ? 0 : number === 2 ? 1 : 2;
-        for (let di = 0; di < shadings.length; di++) {
-          const shading = shadings[di];
-          const dIdx = shading === 'solid' ? 0 : shading === 'striped' ? 1 : 2;
-          const base4Idx = ((sIdx * 3 + cIdx) * 3 + nIdx) * 3 + dIdx;
-          for (let bi = 0; bi < backgrounds.length; bi++) {
-            const background = backgrounds[bi];
-            const bIdx = background === 'white' ? 0 : background === 'beige' ? 1 : 2;
-            const prefix = includeBackground ? BASE_ID_5[base4Idx * 3 + bIdx] : BASE_ID_4[base4Idx];
-            deck[outIdx++] = {
-              id: prefix + ++cardInstanceCounter,
-              shape,
-              color,
-              number,
-              shading,
-              background,
-              selected: false,
-            };
-          }
-        }
-      }
-    }
-  }
-
-  return deck;
-};
-
-// Check if two cards have the same attributes (ignoring ID)
-export const sameCardAttributes = (a: Card, b: Card): boolean => {
-  return a.shape === b.shape &&
-         a.color === b.color &&
-         a.number === b.number &&
-         a.shading === b.shading &&
-         a.background === b.background;
-};
-
-// Shuffle an array using Fisher-Yates algorithm
-export const shuffleArray = <T>(array: T[]): T[] => {
-  const newArray = [...array];
-  for (let i = newArray.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
-  }
-  return newArray;
-};
-
-// Check whether a board contains at least one valid 3-card Set for the active attributes
-const boardHasValidSet = (board: readonly Card[], activeAttributes: AttributeName[]): boolean => {
-  const n = board.length;
-  for (let i = 0; i < n - 2; i++) {
-    for (let j = i + 1; j < n - 1; j++) {
-      for (let k = j + 1; k < n; k++) {
-        if (isValidCombination([board[i], board[j], board[k]], activeAttributes).isValid) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
-};
-
-// Generate a set of cards for the game board
-// Note: Card modifiers (health, bombs, etc.) are applied by the enemy system, not randomly
-export const generateGameBoard = (
-  size: number = 12,
-  _difficulty: number = 1,
-  _round: number = 1,
-  activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES
-): Card[] => {
-  // Create and shuffle the deck with active attributes
-  const deck = shuffleArray(createDeck(activeAttributes));
-
-  // Take the first 'size' cards for the board
-  const board = deck.slice(0, size);
-
-  // Guarantee at least one valid Set on the initial deal whenever the deck has spare cards
-  if (board.length >= 3 && deck.length > board.length && !boardHasValidSet(board, activeAttributes)) {
-    const a = board[0];
-    const b = board[1];
-    for (let r = board.length; r < deck.length; r++) {
-      if (isValidCombination([a, b, deck[r]], activeAttributes).isValid) {
-        const swapIdx = 2 + Math.floor(Math.random() * (board.length - 2));
-        board[swapIdx] = deck[r];
-        break;
-      }
-    }
-  }
-
-  return board;
-};
 
 export interface TrioEvoValidationResult {
   isValid: boolean;
@@ -338,10 +170,4 @@ export const isValidCombination = (
       : `Not a valid combination: ${errorDetails.join(', and ')}.`;
 
   return { isValid: false, invalidAttributes, errorMessage };
-};
-
-// Find all valid combinations in the current board
-export const findAllCombinations = (
-  board: Card[],
-  activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES
-): Card[][] => findAllSetsLexFast(board, activeAttributes); 
+}; 

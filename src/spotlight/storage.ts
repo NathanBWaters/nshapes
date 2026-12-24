@@ -1,4 +1,4 @@
-/** Shared Spotlight Coach persistence (MMKV, cross-mode across Adventure & Starfall Summit). */
+/** Shared Spotlight Coach persistence (MMKV). */
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 import type { SpotlightPersistedState } from './types';

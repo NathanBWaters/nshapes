@@ -1,6 +1,5 @@
 /** Papercraft × Cel-Shaded Anime palette, elevation shadows, and radius tokens. */
 import type { ViewStyle } from 'react-native';
-import type { WeaponRarity } from '../types';
 
 export const PAPER = {
   cream: '#FAF5E8', creamDeep: '#EFE4CE', creamMuted: '#E2D3B8', kraftTray: '#E8D6B9',
@@ -60,12 +59,6 @@ export const COLORS = {
   rarityCommon: '#362920', rarityRare: '#3B82F6', rarityEpic: '#9333EA', rarityLegendary: '#FFD700',
 };
 
-const RARITY_COLOR: Record<WeaponRarity, string> = {
-  common: COLORS.rarityCommon, rare: COLORS.rarityRare, epic: COLORS.rarityEpic, legendary: COLORS.rarityLegendary,
-};
-
-export const getRarityColor = (rarity: WeaponRarity): string => RARITY_COLOR[rarity] ?? COLORS.rarityCommon;
-
 export const RADIUS = { button: 8, module: 12, sheet: 18, container: 24 };
 
 export const concentricRadius = (outerRadius: number, padding: number, minRadius = 4): number =>
@@ -74,8 +67,7 @@ export const concentricRadius = (outerRadius: number, padding: number, minRadius
 export const PAPER_RIM = { light: 'rgba(255, 253, 245, 0.78)', dark: 'rgba(255, 253, 245, 0.16)' } as const;
 
 export {
-  CARD_PALETTES, COLORBLIND_COLOR_CODES, COLORBLIND_COLOR_LABELS,
-  cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel,
-  formatCardTraitValue, formatChallengeText, getColorblindMode, subscribeColorblindMode, useColorblind,
+  CARD_PALETTES, COLORBLIND_COLOR_CODES, COLORBLIND_COLOR_LABELS, cardBgPatternMeta, cardColorCode, cardColorHex,
+  cardColorLabel, getColorblindMode, subscribeColorblindMode, useColorblind,
 } from './cardColors';
 export type { CardBgPatternMeta, CardColorTriplet } from './cardColors';

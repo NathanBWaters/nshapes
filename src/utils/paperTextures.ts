@@ -24,10 +24,6 @@ export const PAPER_MULTIPLY_GRAIN_ASSETS: Readonly<Partial<Record<PaperTextureTo
   kraft: require('../../assets/textures/paper-kraft-grain.webp') as ImageSourcePropType,
 };
 
-export const PAPER_TEXTURE_BASE_HEX: Readonly<Record<PaperTextureTone, string>> = {
-  cream: '#FAF5E8', kraft: '#D4B88C', walnut: '#44362B', navy: '#23303E', felt: '#29696A',
-};
-
 const CORRUGATED_ASPECT_RATIO = 4;
 const DEFAULT_TILE_SIZE = 196;
 const A11Y_HIDDEN = { pointerEvents: 'none' as const, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };

@@ -11,7 +11,7 @@ import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { EyeFaceThumb } from '@/components/wardrobe/wardrobeShared';
 import { FighterAvatar } from '@/components/fighters';
 import { StitchedButton } from '@/components/papercraft';
-import { AnimatedDisclosure, INK, TactilePressable } from '@/adventure/components/ui';
+import { AnimatedDisclosure, INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';

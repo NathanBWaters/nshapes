@@ -1,23 +1,23 @@
 import * as path from 'path';
 import { version as PKG_VERSION } from '../package.json';
 import {
-  BALANCE_ERAS,
-  BALANCE_ERA_MANIFEST,
-  CURRENT_BALANCE_ERA_ID,
-  compareSemver,
-  getEraForVersion,
-  getMinValidVersion,
-  isVersionAtLeast,
-  nextPatchVersion,
-  semverToNumeric,
-  type BalanceEra,
+BALANCE_ERAS,
+BALANCE_ERA_MANIFEST,
+CURRENT_BALANCE_ERA_ID,
+compareSemver,
+getEraForVersion,
+getMinValidVersion,
+isVersionAtLeast,
+nextPatchVersion,
+semverToNumeric,
+type BalanceEra,
 } from '@/analytics/balanceEras';
 import { CURRENT_BALANCE_ERA_ID as RUNTIME_BALANCE_ERA_ID } from '@/analytics/currentBalanceEra';
 import {
-  computeBalanceFingerprints,
-  diffBalanceFingerprints,
-  VIRTUAL_GLOBAL_CONSTANTS_KEY,
+computeBalanceFingerprints,
+diffBalanceFingerprints,
 } from '@/analytics/balanceFingerprints';
+import { LAB_FINAL_FLOOR } from '@/lab/engine';
 import { validateManifestIntegrity } from '../scripts/balance-eras';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -121,26 +121,17 @@ describe('balanceEras manifest & semver helpers', () => {
     expect(itemDiff.inferredScope).toBe('item');
     expect(itemDiff.inferredInvalidation).toEqual({ weapons: ['chrono-shard'] });
 
-    // 3. Spire-only file change -> mode scope ['spire']
-    const spireOnly = {
-      engineFiles: { ...base.engineFiles, 'src/spire/data/encounters.ts': 'abcd1234ef567890' },
+    // 3. Summit-only file change -> mode scope ['lab']
+    const labOnly = {
+      engineFiles: { ...base.engineFiles, 'src/lab/other.ts': 'abcd1234ef567890' },
       items: base.items,
     };
-    const modeDiff = diffBalanceFingerprints(base, spireOnly);
+    const modeDiff = diffBalanceFingerprints(base, labOnly);
     expect(modeDiff.inferredScope).toBe('mode');
-    expect(modeDiff.inferredInvalidation.modes).toEqual(['spire']);
+    expect(modeDiff.inferredInvalidation.modes).toEqual(['lab']);
     expect(modeDiff.inferredInvalidation.global).toBeUndefined();
 
-    // 4. Global constant or combat engine change -> global scope
-    const globalChange = {
-      engineFiles: { ...base.engineFiles, [VIRTUAL_GLOBAL_CONSTANTS_KEY]: '1111222233334444' },
-      items: base.items,
-    };
-    const globalDiff = diffBalanceFingerprints(base, globalChange);
-    expect(globalDiff.inferredScope).toBe('global');
-    expect(globalDiff.inferredInvalidation.global).toBe(true);
-
-    // 5. >= 50% of levels edited -> category scope ['levels']
+    // 4. >= 50% of levels edited -> category scope ['levels']
     const halfLevels = { ...base.items.levels };
     const levelIds = Object.keys(halfLevels);
     for (let i = 0; i < Math.ceil(levelIds.length * 0.6); i++) {
@@ -156,10 +147,10 @@ describe('balanceEras manifest & semver helpers', () => {
 
   it('passes deterministic repo integrity check now and across future non-balance version bumps', () => {
     const fp = computeBalanceFingerprints(REPO_ROOT);
-    expect(Object.keys(fp.items.weapons).length).toBe(69);
-    expect(Object.keys(fp.items.evolutions).length).toBe(207);
+    expect(Object.keys(fp.items.weapons).length).toBe(38);
+    expect(Object.keys(fp.items.evolutions).length).toBe(38);
     expect(Object.keys(fp.items.fighters).length).toBe(15);
-    expect(Object.keys(fp.items.levels).length).toBeGreaterThanOrEqual(55);
+    expect(Object.keys(fp.items.levels).length).toBe(LAB_FINAL_FLOOR);
 
     const checkCurrent = validateManifestIntegrity(BALANCE_ERA_MANIFEST, PKG_VERSION, REPO_ROOT);
     expect(checkCurrent.errors).toEqual([]);

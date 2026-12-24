@@ -1,24 +1,19 @@
 /**
- * Shared Co-Op Room Session Hook & Pure Helpers (used by `useCoopSummit` & `useCoopAdventure`).
+ * Shared Co-Op Room Session Hook & Pure Helpers (used by `useCoopLab`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
-import type { CoopAllyStatus, CoopCombatGiftKind, CoopCombatSession, CoopInboundEvent, RunState } from '@/adventure/types';
-import { buildDamageStory } from '@/adventure/engine/damageStory';
-import { decodeCoopVfxLabel, encodeCoopVfxLabel } from '@/adventure/fx/coopAllyVolley';
-import type { CoopCombatTimeSyncCallbacks, CoopCombatTimeSyncState } from '@/adventure/hooks/useCoopFightSync';
+import { decodeCoopVfxLabel } from '@/fx/coopAllyVolley';
 import type { WardrobeLoadout } from '@/rig/types';
-import { hasCustomWardrobeStyle, serializeLoadoutForCoop, WardrobeStorage } from '@/rig/wardrobeStore';
-import type { CoopClientLike } from '@/spire/hooks/coopContracts';
-import type { CoopDamageComparison, CoopPlayerDamageSeries, SpireCoopConnectionState } from '@/spire/types';
+import { hasCustomWardrobeStyle, WardrobeStorage } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
+import type { CoopClientLike, CoopConnectionState, CoopDamageComparison, CoopInboundEvent, CoopPlayerDamageSeries } from './types';
 import { CoopClient, type CoopClientOptions, type CoopConnectionStatus } from './client';
 import {
-  COOP_PLAYER_PALETTE, type CoopEmoteKind, type CoopFightSnapshot, type CoopPlayerDamageBreakdown,
-  type CoopPlayerHighlightStats, type CoopPlayerInfo, type CoopRoomSnapshot, type CoopServerMessage,
-  type CoopWardrobeLoadout,
+  COOP_PLAYER_PALETTE, type CoopEmoteKind, type CoopFightSnapshot, type CoopPlayerDamageBreakdown, type CoopPlayerInfo,
+  type CoopRoomSnapshot, type CoopServerMessage,
 } from './protocol';
 
 export const COOP_MAX_INBOUND_EVENTS = 60;
@@ -122,7 +117,7 @@ export const getLocalWardrobeSafe = (fighter: CharacterName): WardrobeLoadout | 
 
 export const loadDefaultCoopClient = (opts: CoopClientOptions): CoopClientLike => new CoopClient(opts);
 
-export const mapCoopConnectionStatus = (status: CoopConnectionStatus, creating: boolean): SpireCoopConnectionState =>
+export const mapCoopConnectionStatus = (status: CoopConnectionStatus, creating: boolean): CoopConnectionState =>
   creating ? 'creating' : (status === 'connecting' || status === 'connected' || status === 'reconnecting' || status === 'error') ? status : 'idle';
 
 export function toCoopEmoteKind(raw: string): CoopEmoteKind {
@@ -176,144 +171,6 @@ export function buildCoopFightComparison(
     rawPts.push({ tMs: endMs, byPlayer: { ...fight.damageByPlayer } });
   }
   return { mode: 'fight', durationMs: endMs, players: series, points: rawPts.map(pt => ({ tMs: pt.tMs, label: formatCoopTimeLabel(pt.tMs), byPlayer: pt.byPlayer })) };
-}
-
-export function serializeFightDamageBreakdown(
-  fightRun: RunState,
-  opts?: {
-    roundValues?: boolean; maxSources?: number; maxPoints?: number; maxBeats?: number;
-    weaponLevels?: Record<string, number>; equippedEvolutions?: Record<string, string>;
-    unlockedEvolutions?: string[]; highlights?: CoopPlayerHighlightStats; wardrobe?: CoopWardrobeLoadout;
-  },
-): CoopPlayerDamageBreakdown {
-  const story = buildDamageStory(fightRun);
-  const num = (v: number) => (opts?.roundValues ? Math.round(v) : v);
-  const sources = opts?.maxSources ? story.sources.slice(0, opts.maxSources) : story.sources;
-  const points = opts?.maxPoints ? story.points.slice(0, opts.maxPoints) : story.points;
-  const beats = opts?.maxBeats ? story.crescendoBeats.slice(0, opts.maxBeats) : story.crescendoBeats;
-  return {
-    totalDamage: num(story.totalDamage), durationMs: num(story.durationMs),
-    xAxisMode: story.xAxisMode, headline: story.headline,
-    sources: sources.map(s => ({
-      id: s.id, name: s.name, kind: s.kind, ...(s.weaponId ? { weaponId: s.weaponId } : {}),
-      icon: s.icon, color: s.color, totalDamage: num(s.totalDamage), share: s.share, hits: s.hits,
-      biggestHit: num(s.biggestHit), cumulative: opts?.roundValues ? s.cumulative.map(v => Math.round(v)) : s.cumulative,
-    })),
-    points: points.map(pt => ({
-      tMs: num(pt.tMs), label: pt.label, totalCumulative: num(pt.totalCumulative), stepDamage: num(pt.stepDamage),
-      peakSourceId: pt.peakSourceId, ...(pt.callout ? { callout: pt.callout } : {}),
-    })),
-    crescendoBeats: beats.map(b => ({
-      progress: b.progress, pointIndex: b.pointIndex, sourceId: b.sourceId,
-      ...(b.weaponId ? { weaponId: b.weaponId } : {}), color: b.color, damage: num(b.damage), label: b.label,
-    })),
-    ...(opts?.weaponLevels ? { weaponLevels: opts.weaponLevels } : {}),
-    ...(opts?.equippedEvolutions ? { equippedEvolutions: opts.equippedEvolutions } : {}),
-    ...(opts?.unlockedEvolutions ? { unlockedEvolutions: opts.unlockedEvolutions } : {}),
-    ...(opts?.highlights ? { highlights: opts.highlights } : {}),
-    ...(opts?.wardrobe && Object.keys(opts.wardrobe).length > 0 ? { wardrobe: opts.wardrobe } : {}),
-  };
-}
-
-export interface BuildCoopCombatSessionParams {
-  clientRef: React.MutableRefObject<CoopClientLike | null>;
-  snapshotRef: React.MutableRefObject<CoopRoomSnapshot | null>;
-  fight: CoopFightSnapshot | null; fallbackMaxHp: number;
-  alliesRaw: readonly CoopPlayerInfo[]; localRaw: CoopPlayerInfo | null; localPid: string;
-  nameOf: (p: CoopPlayerInfo) => string; multiAllyLabel: string;
-  giftCharge: number; setGiftCharge: React.Dispatch<React.SetStateAction<number>>;
-  connectionState: SpireCoopConnectionState; isHost: boolean;
-  sharedTimerSync: SharedTimerSync | null; inboundEvents: CoopInboundEvent[];
-  isTimedFight?: boolean; waveIndex?: number; totalWaves?: number;
-  includeMovesExhausted?: boolean; localMovesExhausted?: boolean;
-  onMovesExhausted?: (movesUsed?: number) => void;
-  onCoopFightOutcome: NonNullable<CoopCombatSession['callbacks']['onCoopFightOutcome']>;
-}
-
-const DEFEAT_REASON_MAP: Record<string, 'both_caged' | 'time_up' | 'out_of_moves' | 'retreat'> = {
-  both_caged: 'both_caged', timeout: 'time_up', out_of_moves: 'out_of_moves', retreat: 'retreat',
-};
-
-export function buildCoopCombatSession(p: BuildCoopCombatSessionParams): CoopCombatSession {
-  const { fight } = p;
-  const sharedBossMaxHp = fight?.bossMaxHp ?? p.fallbackMaxHp;
-  const sharedBossHp = fight ? fight.bossHp : sharedBossMaxHp;
-  const sharedOutcome: 'playing' | 'won' | 'lost' = fight?.outcome === 'victory' ? 'won' : fight?.outcome === 'defeat' ? 'lost' : 'playing';
-  const sharedDefeatReason = fight?.defeatReason ? DEFEAT_REASON_MAP[fight.defeatReason] : undefined;
-
-  const sharedTimeRemainingMs = (p.isTimedFight ?? true)
-    ? (p.sharedTimerSync ? p.sharedTimerSync.remainingMs
-      : typeof fight?.timerRemainingMs === 'number' ? fight.timerRemainingMs
-        : fight && fight.startedAt > 0 ? Math.max(0, fight.timerSec * 1000 - Math.max(0, Date.now() - fight.startedAt)) : undefined)
-    : undefined;
-  const sharedTimeReceivedAtMs = p.sharedTimerSync ? p.sharedTimerSync.receivedAtMs : Date.now();
-  const sharedTimeLeft = sharedTimeRemainingMs !== undefined
-    ? Math.max(0, Math.ceil((sharedTimeRemainingMs - Math.max(0, Date.now() - sharedTimeReceivedAtMs)) / 1000))
-    : undefined;
-
-  const alliesList: CoopAllyStatus[] = p.alliesRaw.map(a => {
-    const allyWardrobe = a.wardrobe ?? a.build?.wardrobe;
-    const wireWardrobe = allyWardrobe ? serializeLoadoutForCoop(allyWardrobe) : undefined;
-    return {
-      playerId: a.playerId, fighter: migrateCharacterName(a.fighter, 'Sly Fox'), name: p.nameOf(a),
-      hearts: a.hearts, maxHearts: a.maxHearts, caged: Boolean(a.caged),
-      ...(p.includeMovesExhausted ? { movesExhausted: Boolean(fight?.movesExhaustedByPlayer?.[a.playerId]) } : {}),
-      rescueProgress: a.rescueProgress, rescueNeeded: a.rescueNeeded, connected: Boolean(a.connected), combo: a.combo,
-      ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
-    };
-  });
-
-  const featuredAlly = alliesList.find(a => a.caged) ?? [...alliesList].sort((a, b) => a.hearts / Math.max(1, a.maxHearts) - b.hearts / Math.max(1, b.maxHearts))[0] ?? alliesList[0] ?? null;
-
-  const state: CoopCombatSession['state'] & CoopCombatTimeSyncState = {
-    allyFighter: featuredAlly?.fighter ?? 'Sly Fox',
-    allyName: alliesList.length > 1 ? p.multiAllyLabel : (featuredAlly?.name ?? 'Partner'),
-    allyHearts: featuredAlly?.hearts ?? 5, allyMaxHearts: featuredAlly?.maxHearts ?? 5,
-    allyCaged: Boolean(featuredAlly?.caged),
-    ...(p.includeMovesExhausted ? { allyMovesExhausted: Boolean(featuredAlly?.movesExhausted) } : {}),
-    allyRescueProgress: featuredAlly?.rescueProgress ?? 0, allyRescueNeeded: featuredAlly?.rescueNeeded ?? 3,
-    allyConnected: alliesList.some(a => a.connected), allyCombo: featuredAlly?.combo ?? 0, allies: alliesList,
-    giftCharge: p.giftCharge, giftChargeMax: COOP_GIFT_CHARGE_MAX, localCaged: Boolean(p.localRaw?.caged),
-    ...(p.includeMovesExhausted ? { localMovesExhausted: Boolean(p.localMovesExhausted), serverLocalMovesExhausted: Boolean(p.localPid && fight?.movesExhaustedByPlayer?.[p.localPid]) } : {}),
-    ...(p.localRaw ? { serverLocalHearts: p.localRaw.hearts, serverLocalMaxHearts: p.localRaw.maxHearts } : {}),
-    connected: p.connectionState === 'connected', isHost: p.isHost,
-    rescueProgress: p.localRaw?.rescueProgress ?? 0, rescueNeeded: p.localRaw?.rescueNeeded ?? 3,
-    sharedBossHp, sharedBossMaxHp,
-    ...(p.waveIndex !== undefined ? { waveIndex: p.waveIndex } : {}),
-    ...(p.totalWaves !== undefined ? { totalWaves: p.totalWaves } : {}),
-    sharedTimeLeft,
-    ...(sharedTimeRemainingMs !== undefined ? { sharedTimeRemainingMs, sharedTimeReceivedAtMs, sharedTimeSyncSeq: p.sharedTimerSync?.seq } : {}),
-    sharedSynergy: fight?.synergy, sharedOutcome, sharedDefeatReason, inboundEvents: p.inboundEvents,
-  };
-
-  const sendDealDamage = ({ amount, combo, isRainbow, isSet, vfxSource, waveIndex }: { amount: number; combo: number; isRainbow?: boolean; isSet?: boolean; vfxSource?: string; waveIndex?: number }) => {
-    const label = encodeCoopVfxLabel(vfxSource);
-    const localWaveIdx = typeof waveIndex === 'number' ? waveIndex : p.waveIndex;
-    p.clientRef.current?.dealDamage({ amount, combo, isRainbow, ...(typeof localWaveIdx === 'number' ? { waveIndex: localWaveIdx } : {}), ...(label ? { label } : {}) });
-    if (isSet !== false && amount > 0) p.setGiftCharge(prev => Math.min(COOP_GIFT_CHARGE_MAX, prev + 1));
-  };
-
-  const callbacks: CoopCombatSession['callbacks'] & CoopCombatTimeSyncCallbacks = {
-    onDealDamage: sendDealDamage,
-    onDealDamageWithWave: sendDealDamage,
-    onParryLanded: ({ perfect }) => { p.clientRef.current?.reportParry({ kind: perfect ? 'perfect' : 'parry', parryPhase: 'calm' }); },
-    onSynergyDelta: deltas => { p.clientRef.current?.sendSynergyDelta(deltas); },
-    onTimeDelta: deltaSec => { p.clientRef.current?.sendTimeDelta?.(deltaSec); },
-    onHeartStateChange: ({ hearts, maxHearts }) => { p.clientRef.current?.updateHearts(hearts, { maxHearts }); },
-    onBoardCounterStatus: () => { /* Retired no-op: fairnessStalled is always false; avoid dead DB churn */ },
-    onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string): boolean => {
-      const sent = p.clientRef.current?.sendGift(gift, targetPlayerId ? { targetPlayerId } : undefined) === true;
-      if (sent) p.setGiftCharge(0);
-      return sent;
-    },
-    onSendEmote: emote => { p.clientRef.current?.sendEmote(toCoopEmoteKind(emote), emote); },
-    ...(p.onMovesExhausted ? { onMovesExhausted: p.onMovesExhausted } : {}),
-    onReportTimeout: () => { p.clientRef.current?.reportFightTimeout?.(); },
-    onRequestSnapshot: () => { p.clientRef.current?.requestSnapshot?.(); },
-    onCoopFightOutcome: p.onCoopFightOutcome,
-  };
-
-  return { state, callbacks };
 }
 
 export function useCoopRoomSessionCore() {

@@ -4,7 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import Game from "@/components/Game";
 import { useWardrobe } from "@/context/WardrobeContext";
 import { COLORS } from "@/utils/colors";
-import { parseShareUrlParams } from "@/adventure/dailySeed";
+import { parseShareLink } from "@/utils/shareLink";
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
@@ -28,12 +28,11 @@ export default function Home() {
     openStyleStore(rawStyle === '1' || rawStyle.toLowerCase() === 'true' ? undefined : rawStyle);
   }, [rawStyle, openStyleStore]);
 
-  const queryParts: string[] = [];
-  for (const key of ['fighter', 'coop', 'coopServer', 'coopserver'] as const) {
-    const val = firstParam(params[key]);
-    if (val !== undefined) queryParts.push(`${encodeURIComponent(key)}=${encodeURIComponent(val)}`);
-  }
-  const parsed = parseShareUrlParams(queryParts.join('&'));
+  const parsed = parseShareLink({
+    fighter: firstParam(params.fighter),
+    coop: firstParam(params.coop),
+    coopServer: firstParam(params.coopServer) ?? firstParam(params.coopserver),
+  });
 
   // Each full-screen mode & modal manages its own safe-area insets directly so
   // backdrops run edge-to-edge without double notch/home-bar padding.

@@ -6,12 +6,6 @@ export type BlinkStage = 0 | 1 | 2;
 export type CreatureMassClass = MassClass;
 export interface GazeOffset { x: number; y: number }
 
-export interface CreatureBlinkProps {
-  blinkStage?: BlinkStage;
-  lidClose?: SharedValue<number>;
-  isBlinking?: boolean;
-}
-
 /** Additive impulse channels layered on top of continuous simulation without resetting phase. */
 export interface ReactionChannels {
   bodyTx: SharedValue<number>; bodyTy: SharedValue<number>; reactionScaleY: SharedValue<number>;

@@ -1,8 +1,6 @@
 import { CharacterName } from '@/types';
 import { COLORS } from './colors';
-import { CreatureHealthState, MoodMotionTable, getCreatureHealthState } from './creatureAnimations';
-
-export type FighterHealthState = CreatureHealthState;
+import { MoodMotionTable, getCreatureHealthState } from './creatureAnimations';
 
 export const FIGHTER_AMBIENT_MOODS = [
   'idle', 'curious', 'anticipation', 'streak', 'urgent', 'sleepy', 'victory', 'defeat',
@@ -18,10 +16,6 @@ export interface FighterReactionEvent {
   type: FighterReactionType;
   id: number;
 }
-
-export type FighterExpression =
-  | 'normal' | 'blink' | 'happy' | 'starry' | 'wince' | 'relieved' | 'eager'
-  | 'panic' | 'sleepy' | 'determined' | 'bruised_grit' | 'ko' | 'sad' | 'blush' | 'aha';
 
 export interface FighterPersonalityProfile {
   name: CharacterName | string;
@@ -91,48 +85,3 @@ export const FIGHTER_MOOD_MOTION: MoodMotionTable<FighterAmbientMood> = {
   batteredLeanY: 0.008,
   celebrationMood: 'victory',
 };
-
-export function resolveFighterAmbientMood(params: {
-  health: number;
-  remainingTime?: number;
-  score?: number;
-  targetScore?: number;
-  selectedCount?: number;
-  streak?: number;
-  isBoardIdle?: boolean;
-}): FighterAmbientMood {
-  const { health, remainingTime, score = 0, targetScore = 0, selectedCount = 0, streak = 0, isBoardIdle = false } = params;
-  if (health <= 0) return 'defeat';
-  if (remainingTime !== undefined && remainingTime > 0 && remainingTime <= 10 && targetScore > 0 && score < targetScore) return 'urgent';
-  if (selectedCount === 2) return 'anticipation';
-  if (selectedCount === 1) return 'curious';
-  if (streak >= 3) return 'streak';
-  return isBoardIdle ? 'sleepy' : 'idle';
-}
-
-const REACTION_EXPR: Record<FighterReactionType, FighterExpression> = {
-  joy: 'happy', heal: 'happy', ecstatic: 'starry', powerup: 'starry', dizzy_joy: 'starry',
-  pain: 'wince', relief: 'relieved', hint: 'aha', pet: 'blush', entrance: 'eager',
-};
-
-const HIGH_PRIORITY_MOOD_EXPR: Partial<Record<FighterAmbientMood, FighterExpression>> = {
-  victory: 'happy', defeat: 'sad', urgent: 'panic', anticipation: 'eager', sleepy: 'sleepy',
-};
-
-export function resolveFighterExpression(params: {
-  healthState: FighterHealthState;
-  mood: FighterAmbientMood;
-  activeReaction: FighterReactionType | null;
-  isBlinking: boolean;
-}): FighterExpression {
-  const { healthState, mood, activeReaction, isBlinking } = params;
-  if (healthState === 'knocked_out' && activeReaction !== 'heal') return 'ko';
-  if (activeReaction) return REACTION_EXPR[activeReaction];
-  const highMood = HIGH_PRIORITY_MOOD_EXPR[mood];
-  if (highMood) return highMood;
-  if (isBlinking) return 'blink';
-  if (mood === 'streak') return 'starry';
-  if (mood === 'curious') return 'eager';
-  if (healthState === 'critical' || healthState === 'battered') return 'bruised_grit';
-  return healthState === 'scuffed' ? 'determined' : 'normal';
-}

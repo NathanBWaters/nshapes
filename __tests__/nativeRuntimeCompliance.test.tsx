@@ -1,35 +1,22 @@
 import React from 'react';
-import { Linking, Platform } from 'react-native';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { Linking,Platform } from 'react-native';
+import { render,fireEvent,waitFor } from '@testing-library/react-native';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { Chip } from '@/audio/chip';
-import { parseShareUrlParams } from '@/adventure/dailySeed';
 import { normalizeCoopServerBase } from '@/coop/config';
 import {
-  __setHapticsModuleForTests,
-  selectionHaptic,
-  triggerHaptic,
-  type HapticsModuleLike,
+__setHapticsModuleForTests,
+selectionHaptic,
+triggerHaptic,
+type HapticsModuleLike,
 } from '@/utils/haptics';
 import {
-  DEFAULT_PRIVACY_POLICY_URL,
-  DEFAULT_SUPPORT_URL,
-  getStoreConfig,
+DEFAULT_PRIVACY_POLICY_URL,
+DEFAULT_SUPPORT_URL,
+getStoreConfig,
 } from '@/utils/storeUrls';
-import {
-  isRetryNudgeSeen,
-  markRetryNudgeSeen,
-  resetRetryNudgeForTest,
-} from '@/adventure/components/LevelResults';
-import {
-  BlockedSocialPlayersStorage,
-  buildLeaderboardReportUrl,
-  containsObjectionableLanguage,
-  safeDisplayNameForViewer,
-} from '@/social/moderation';
-import { updateSocialProfile } from '@/social/client';
-import LeaderboardModal from '@/social/components/LeaderboardModal';
+
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { storage } from '@/utils/storage';
 import NotFoundScreen from '../app/+not-found';
@@ -108,8 +95,6 @@ function withPlatform<T>(os: 'ios' | 'android' | 'web', fn: () => T): T {
 describe('Native Runtime & Store Compliance', () => {
   beforeEach(() => {
     storage.clearAll();
-    BlockedSocialPlayersStorage.clear();
-    resetRetryNudgeForTest();
     __setHapticsModuleForTests(null);
     jest.clearAllMocks();
     __setAppActiveForTests(true);
@@ -201,23 +186,6 @@ describe('Native Runtime & Store Compliance', () => {
   });
 
   describe('Deep links, unmatched routes, Co-Op URLs & haptics', () => {
-    it('safely parses valid deep links and ignores malformed percent-encoding without throwing', () => {
-      expect(
-        parseShareUrlParams('trioevo://?coop=K7NP&seed=4201&replay=REPLAY1'),
-      ).toMatchObject({
-        coop: 'K7NP',
-        seedRaw: '4201',
-        replay: 'REPLAY1',
-      });
-
-      expect(() =>
-        parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=K7NP&level=%ZZ'),
-      ).not.toThrow();
-
-      const parsed = parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=K7NP');
-      expect(parsed.coop).toBe('K7NP');
-      expect(parsed.seedRaw).toBe('%E0%A4%A');
-    });
 
     it('normalizes ws:// and wss:// Co-Op server URLs cleanly (even under RN URL polyfill)', () => {
       const wss = normalizeCoopServerBase(
@@ -331,200 +299,6 @@ describe('Native Runtime & Store Compliance', () => {
           restore();
         }
       });
-    });
-  });
-
-  describe('LevelResults retry nudge MMKV persistence', () => {
-    it('persists retry-nudge seen state via MMKV without needing localStorage', () => {
-      expect(isRetryNudgeSeen()).toBe(false);
-      markRetryNudgeSeen();
-      expect(isRetryNudgeSeen()).toBe(true);
-      expect(storage.getString('trioevo:first_sub3_retry_nudge_seen')).toBe('1');
-      resetRetryNudgeForTest();
-      expect(isRetryNudgeSeen()).toBe(false);
-    });
-  });
-
-  describe('Apple Guideline 1.2 UGC Moderation & Leaderboard Hide/Report', () => {
-    it('blocks severe profanity & leetspeak without false-positiving on normal names', () => {
-      expect(containsObjectionableLanguage('FuckYou')).toBe(true);
-      expect(containsObjectionableLanguage('sh1tpost')).toBe(true);
-      expect(containsObjectionableLanguage('b!tch')).toBe(true);
-      expect(containsObjectionableLanguage('f.u.c.k')).toBe(true);
-      expect(containsObjectionableLanguage('fuuuuck')).toBe(true);
-
-      // Family-friendly & tricky non-offensive words must pass
-      expect(containsObjectionableLanguage('Swift Tabby')).toBe(false);
-      expect(containsObjectionableLanguage('Classic')).toBe(false);
-      expect(containsObjectionableLanguage('Bandit Raccoon')).toBe(false);
-      expect(containsObjectionableLanguage('Snap Viper')).toBe(false);
-      expect(containsObjectionableLanguage('Bass')).toBe(false);
-      expect(containsObjectionableLanguage('Scunthorpe')).toBe(false);
-      expect(containsObjectionableLanguage('Assistant')).toBe(false);
-
-      expect(safeDisplayNameForViewer('sh1thead')).toBe('Trail Critter');
-      expect(safeDisplayNameForViewer('Cozy Otter')).toBe('Cozy Otter');
-    });
-
-    it('rejects objectionable display names in updateSocialProfile without sending network requests', async () => {
-      const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({
-        ok: true,
-        text: async () => '{}',
-      } as Response);
-      try {
-        const res = await updateSocialProfile('SuperFuck99', 'Orange Tabby');
-        expect(res.ok).toBe(false);
-        if (!res.ok) {
-          expect(res.error).toMatch(/family-friendly/i);
-        }
-        expect(fetchSpy).not.toHaveBeenCalled();
-      } finally {
-        fetchSpy.mockRestore();
-      }
-    });
-
-    it('builds an HTTPS moderation report link anchored on supportUrl', () => {
-      const url = buildLeaderboardReportUrl({
-        playerId: 'p_bad123',
-        displayName: 'BadName',
-        scope: 'daily_today',
-      });
-      expect(url.startsWith(`${DEFAULT_SUPPORT_URL}?`)).toBe(true);
-      expect(url).toContain('report=leaderboard_name');
-      expect(url).toContain('playerId=p_bad123');
-      expect(url).toContain('scope=daily_today');
-    });
-
-    it('persists block/unblock in MMKV and supports Hide, Report & Restore in LeaderboardModal', async () => {
-      const client = require('@/social/client');
-      client.ensureSocialProfile.mockResolvedValue({
-        playerId: 'p_self',
-        displayName: 'Brave Otter',
-        fighter: 'Orange Tabby',
-        friendCode: 'ABCD-1234',
-        createdAt: 1700000000000,
-        updatedAt: 1700000000000,
-        token: 'tok_self',
-      });
-      client.fetchSocialLeaderboard.mockResolvedValue({
-        ok: true,
-        data: {
-          scope: 'summit:daily:2026-06-01',
-          metric: 'dpm',
-          view: 'global',
-          friendCount: 0,
-          entries: [
-            {
-              rank: 1,
-              replayId: 'rep_001',
-              scope: 'summit:daily:2026-06-01',
-              mode: 'summit',
-              playerId: 'p_other_1',
-              displayName: 'Speedy Badger',
-              fighter: 'Orange Tabby',
-              friendCode: 'BDG123',
-              seed: 12345,
-              isSelf: false,
-              isFriend: false,
-              stats: {
-                dpm: 1420,
-                clearMs: 42000,
-                biggestHit: 480,
-                totalDamage: 3200,
-                matches: 14,
-                mistakes: 0,
-                stars: 3,
-                victory: true,
-                floorsCleared: 10,
-              },
-              build: {
-                fighter: 'Orange Tabby',
-                weapons: [],
-              },
-              paceTrace: [],
-              submittedAt: 1700000000000,
-            },
-            {
-              rank: 2,
-              replayId: 'rep_002',
-              scope: 'summit:daily:2026-06-01',
-              mode: 'summit',
-              playerId: 'p_other_2',
-              displayName: 'f.u.c.k_troll',
-              fighter: 'Axolotl',
-              friendCode: 'TRL999',
-              seed: 12345,
-              isSelf: false,
-              isFriend: false,
-              stats: {
-                dpm: 1200,
-                clearMs: 49000,
-                biggestHit: 390,
-                totalDamage: 2800,
-                matches: 12,
-                mistakes: 1,
-                stars: 2,
-                victory: false,
-                floorsCleared: 8,
-              },
-              build: {
-                fighter: 'Axolotl',
-                weapons: [],
-              },
-              paceTrace: [],
-              submittedAt: 1700000000000,
-            },
-          ],
-          selfEntry: null,
-        },
-      });
-      client.fetchSocialFriends.mockResolvedValue({ ok: true, friends: [] });
-
-      const openSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-
-      try {
-        const view = render(
-          wrapSafeArea(
-            <LeaderboardModal
-              visible
-              initialScope="summit:daily:2026-06-01"
-              initialView="global"
-              onClose={() => {}}
-            />,
-          ),
-        );
-
-        await waitFor(() => {
-          expect(view.getByText('Speedy Badger')).toBeTruthy();
-        });
-
-        // Offensive remote display name is automatically redacted to Trail Critter
-        expect(view.queryByText('f.u.c.k_troll')).toBeNull();
-        expect(view.getByText('Trail Critter')).toBeTruthy();
-
-        // Tap Report & Hide on rank 2
-        fireEvent.press(view.getByTestId('leaderboard-moderate-2'));
-        expect(view.getByTestId('leaderboard-moderation-modal')).toBeTruthy();
-        fireEvent.press(view.getByTestId('moderation-report-btn'));
-
-        await waitFor(() => {
-          expect(BlockedSocialPlayersStorage.isBlocked('p_other_2')).toBe(true);
-          expect(view.queryByText('Trail Critter')).toBeNull();
-        });
-        expect(openSpy).toHaveBeenCalledWith(expect.stringContaining('playerId=p_other_2'));
-
-        // Open Friends drawer and restore the hidden player
-        fireEvent.press(view.getByTestId('leaderboard-friends-btn'));
-        await waitFor(() => {
-          expect(view.getByTestId('blocked-players-section')).toBeTruthy();
-          expect(view.getByTestId('unblock-player-p_other_2')).toBeTruthy();
-        });
-
-        fireEvent.press(view.getByTestId('unblock-player-p_other_2'));
-        expect(BlockedSocialPlayersStorage.isBlocked('p_other_2')).toBe(false);
-      } finally {
-        openSpy.mockRestore();
-      }
     });
   });
 });

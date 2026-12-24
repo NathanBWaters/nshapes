@@ -10,19 +10,19 @@
  */
 import { storage } from '@/utils/storage';
 import {
-  __enableAnalyticsForTests,
-  __resetAnalyticsForTests,
-  flush,
-  readPlayerProfile,
+__enableAnalyticsForTests,
+__resetAnalyticsForTests,
+flush,
+readPlayerProfile,
 } from '@/analytics/posthog';
 import { normalizeMode } from '@/analytics/normalizers';
-import { allSets } from '@/adventure/engine/sets';
-import { createLabRun, resolveLabMatch, startLabFloor } from '@/lab/engine';
+import { allSets } from '@/utils/setMath';
+import { createLabRun,resolveLabMatch,startLabFloor } from '@/lab/engine';
 import {
-  buildLabFightEventProps,
-  commitLabFight,
-  rateLabFight,
-  stageLabFight,
+buildLabFightEventProps,
+commitLabFight,
+rateLabFight,
+stageLabFight,
 } from '@/lab/analytics';
 
 jest.mock('@/utils/storage', () => {

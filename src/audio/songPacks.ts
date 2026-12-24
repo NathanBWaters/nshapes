@@ -189,13 +189,6 @@ export const songChordVoicing = (pack: SongPack, bar: number): readonly number[]
   return pack.voicings[((bar % len) + len) % len] ?? V7;
 };
 
-export const songSafeLadderDegree = (pack: SongPack, rung: number): number => {
-  const safe = pack.sfxPalette.safeDegrees;
-  const n = Math.max(1, safe.length);
-  const clamped = Math.max(0, Math.floor(rung));
-  return (safe[clamped % n] ?? 0) + Math.floor(clamped / n) * 7;
-};
-
 /** True when `absDeg` respects hexatonic rules (zero deg-5 on Cloudline Drift) and avoids ±1 semitone chord clashes. */
 export const isConsonantOnBar = (pack: SongPack, barAt: number, root: number, absDeg: number): boolean => {
   if (pack.meta.id === 'cloudline-drift' && ((absDeg % 7) + 7) % 7 === 5) return false;

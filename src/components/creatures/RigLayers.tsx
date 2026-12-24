@@ -3,8 +3,7 @@ import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { G, Svg } from 'react-native-svg';
 import { OverheadShadeDefs, applyOverheadLightingTree, toSilhouetteTree } from '@/components/illustration/primitives';
-import type { BiomeId } from '@/adventure/types';
-import { CreaturePartStyles } from './types';
+import type { BiomeId } from '@/utils/biomes';
 
 export type CreatureFacing = 'front' | 'left' | 'right';
 export type CreatureScaleTier = 'standard' | 'elite' | 'boss';
@@ -83,30 +82,4 @@ export const RigLayer: React.FC<{
   return 'style' in props
     ? <Animated.View style={[StyleSheet.absoluteFill, props.style]}>{svg}</Animated.View>
     : <View style={StyleSheet.absoluteFill}>{svg}</View>;
-};
-
-export const RigLayers: React.FC<{
-  partStyles: CreaturePartStyles;
-  tail: React.ReactNode; body: React.ReactNode; leftEar: React.ReactNode;
-  rightEar: React.ReactNode; head: React.ReactNode; paws: React.ReactNode;
-  earsInFront?: boolean; skipAutoLighting?: boolean; skipFacingOffset?: boolean;
-}> = ({ partStyles, tail, body, leftEar, rightEar, head, paws, earsInFront = false, skipAutoLighting, skipFacingOffset }) => {
-  const { bodyStyle, tailStyle, leftEarStyle, rightEarStyle, headStyle, pawStyle } = partStyles;
-  const shared = { skipAutoLighting, skipFacingOffset };
-  const ears = (
-    <>
-      <RigLayer part="leftEar" style={leftEarStyle} {...shared}>{leftEar}</RigLayer>
-      <RigLayer part="rightEar" style={rightEarStyle} {...shared}>{rightEar}</RigLayer>
-    </>
-  );
-  return (
-    <RigLayerStack>
-      <RigLayer part="tail" style={tailStyle} {...shared}>{tail}</RigLayer>
-      {!earsInFront && ears}
-      {bodyStyle !== undefined ? <RigLayer part="body" style={bodyStyle} {...shared}>{body}</RigLayer> : <RigLayer part="body" {...shared}>{body}</RigLayer>}
-      {earsInFront && ears}
-      <RigLayer part="head" style={headStyle} {...shared}>{head}</RigLayer>
-      <RigLayer part="paws" style={pawStyle} {...shared}>{paws}</RigLayer>
-    </RigLayerStack>
-  );
 };

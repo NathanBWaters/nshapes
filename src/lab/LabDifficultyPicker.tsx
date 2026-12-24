@@ -1,7 +1,7 @@
 /** Three ways to climb, side by side, and one line that says what the chosen one changes. */
 import React from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { INK, TactilePressable } from '@/adventure/components/ui';
+import { INK, TactilePressable } from '@/components/ui';
 import { CraftIcon } from '@/components/papercraft';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -16,10 +16,12 @@ export const LabDifficultyPicker: React.FC<{
   onPick?: (id: LabDifficultyId) => void;
   /** Off where the line is already on the button below. */
   showLine?: boolean;
-}> = ({ value, onPick, showLine = true }) => {
+  /** Width the screen around it takes away, such as the padding of the party card. */
+  inset?: number;
+}> = ({ value, onPick, showLine = true, inset = 0 }) => {
   const textScale = useTextScale();
   // Three names beside three icons do not fit a small phone: there the icon sits on top.
-  const stacked = useWindowDimensions().width < 360 * textScale;
+  const stacked = useWindowDimensions().width - inset < 360 * textScale;
   return (
     <View style={s.root} testID="lab-difficulty">
       <View style={s.row} accessibilityRole="tablist">

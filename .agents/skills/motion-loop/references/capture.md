@@ -40,7 +40,7 @@ Options of `motion:capture`:
 
 Do not edit files, `git stash` or switch branches while a capture is running: the dev server hot-reloads the page under it and the frames are spoiled.
 
-`motion:sheet` crops with `--roi`: `auto` (where pixels changed), `full`, a **test id** (`--roi results-stars`: the box that part of the screen covered during the capture, the easy way to get the crop you meant), or `x,y,w,h` in image pixels (at `--dpr 2` that is twice the screen's numbers).
+`motion:sheet` crops with `--roi`: `auto` (where pixels changed), `full`, a **test id** (`--roi lab-win-rewards`: the box that part of the screen covered during the capture, the easy way to get the crop you meant), or `x,y,w,h` in image pixels (at `--dpr 2` that is twice the screen's numbers).
 | `--headed` | Show the browser window. |
 | `--gpu` | Draw particles with the WebGL renderer players see. Without it headless Chromium has no GPU, so `DopamineCanvas` falls back to its 480-particle Canvas2D path. Use it for any particle or shader work (macOS). |
 
@@ -76,8 +76,8 @@ What this means for you:
 
 - **Frame numbers are real.** `f12` is 192 ms after the trigger, always.
 - **Edges of scaling things can differ by a few pixels** from run to run (the browser re-rasters when it likes). `--twice` allows for that and also compares the measured positions, which do not depend on it.
-- **Studio shots repeat exactly; real-fight shots repeat to within about a frame.** A real fight has more going on than the clock controls (the screen is built over several real frames, and where one of those lands can move a start by a frame). So make frame-exact claims ("the burst and the number start on the same frame") on a studio shot (`fx:<event>`, `/dev/fighters`, `/dev/results`), and use the real-fight shot to see the piece in context.
-- **`NOT fully repeatable` names who differed.** If the list is only idle creatures (`adventure-run-fighter…`) or particles, the effect itself is repeatable: carry on, and compare by the report's numbers rather than pixel for pixel. If the effect's own parts are listed, that is a finding: something in it reads a real clock, the audio clock or unseeded randomness. Note it in the review.
+- **Studio shots repeat exactly; real-fight shots repeat to within about a frame.** A real fight has more going on than the clock controls (the screen is built over several real frames, and where one of those lands can move a start by a frame). So make frame-exact claims ("the burst and the number start on the same frame") on a studio shot (`/dev/fighters`), and use the real-fight shot to see the piece in context.
+- **`NOT fully repeatable` names who differed.** If the list is only idle creatures (`lab-fighter-stage-btn`) or particles, the effect itself is repeatable: carry on, and compare by the report's numbers rather than pixel for pixel. If the effect's own parts are listed, that is a finding: something in it reads a real clock, the audio clock or unseeded randomness. Note it in the review.
 
 ## Shots
 
@@ -87,7 +87,7 @@ A shot says how to reach a moment and what starts it. Shots live in `scripts/mot
 'preview-open': {
   id: 'preview-open',
   about: 'The level preview opens from the map (1-5)',
-  path: '/dev/adventure?save=before:1-5&intro=false',   // dev routes jump anywhere: Claude.md "Dev Testing"
+  path: '/dev/lab?view=fight&floor=4&seed=7',   // dev routes jump anywhere: Claude.md "Dev Testing"
   ready: (page, h) => h.until('map-play-next'),          // wait for the screen
   prepare: async (page, h) => { /* click through to just before the moment */ },
   trigger: (page, h) => h.tap('map-play-next'),          // frame 0 is taken right after this
@@ -116,7 +116,7 @@ Rules for shots:
 - **A capture is not at the screen's first frame unless you ask.** After `prepare`, the screen is left to settle (`settleMs`, 320 ms) and the pre-roll is taken (8 frames) before frame 0. For a shot of a screen arriving, set `settleMs: 0, preroll: 1` and an empty trigger, and let `prepare` stop one step before the arrival.
 - **Frame 0 is right after the trigger.** If the moment starts by itself (a screen arriving), make the trigger an empty function and let `prepare` stop one step before it.
 - **Leave the screen at rest before the trigger** (`h.advance(400)`), or the entrance you did not mean to capture pollutes the frames.
-- **Every fight event has a shot already:** `fx:<event>` plays it in the effects studio (`/dev/fx`). Use a real-fight shot (`fight-set`, `fight-miss`, `fight-open`, `fight-win`) to see it in context, with the board, the HUD and the creatures reacting.
+- **The fight has shots already:** `lab-set` is a Set in a real fight, `lab-finisher` the blow that beats a foe, `foe-hit` and `fighter-joy` the creatures alone.
 - **Clip to the subject.** Idle creatures change a few thousand pixels every frame. On a whole-screen shot that noise hides small moves from the timeline (a card lifting is a few hundred pixels) and fills the report with breathing. `clip: 'game-board'` (see `board-set`, `fight-pick`) measures only what is inside the box.
 - **A shot that starts in the middle of something** (the frame a foe goes down, with the last hit still playing) has no quiet moment before it, so the capture cannot learn what "still" looks like and the report says nothing changed. Give the shot `ambient: 0` (or the number of pixels per frame that should count as still), or better, start it on a quiet frame.
 - **A capture label ending in `+` was taken with uncommitted changes** (`@1a79299+`): the sheet shows the commit it was built on, not the code under test. Label your captures (`before`, `r1`) so the folder name says what they are.
@@ -125,15 +125,15 @@ Rules for shots:
 - **Endless loops** (an idle creature, a bobbing node): give the shot `frames` and `loop: { frames: N }` with the loop's length in frames; the report then checks the seam.
 - **Add the shot in the same change as the animation.** A surface with no shot cannot be reviewed by the next agent.
 
-Useful places to start a shot (all from Claude.md "Dev Testing" and the inventories in `docs/motion/inventory/`):
+Useful places to start a shot (more in Claude.md, "Dev pages"):
 
 | Moment | Route and steps |
 |--------|-----------------|
-| Any fight event alone | `/dev/fx` → `fx-event-<type>`, `fx-cascade`, `fx-evolution` |
-| A real fight | `/dev/adventure?save=before:1-5&intro=false` → `map-play-next` → `preview-play` → `card-slot-<row>-<col>` |
-| A new player's first minute | `/dev/adventure?save=fresh` → `story-next` / `story-skip` |
-| Results and unlocks | `/dev/adventure?save=before:1-4&autoplay=true` → play → `unlock-modal`, `results-*` |
-| Camp, skill trees | `/dev/adventure?save=maxed&intro=false` → `map-dock-camp` → `camp-tab-<id>` |
+| One weapon or item alone | `/dev/lab?view=fight&floor=4&seed=7`, or the creature studio `/dev/fighters` |
+| A real fight | `/dev/lab?view=fight&floor=4&seed=7` → `card-slot-<row>-<col>` |
+| A new player's first minute | `/` with empty storage → `menu-start` → the demo |
+| The end of a climb | `/dev/lab?view=victory` or `?view=defeat` |
+| Shop, evolution, treasure | `/dev/lab?view=shop`, `?view=evo`, `?view=chest-reveal` |
 | Creatures alone | `/dev/fighters` |
 | Main menu | `/` |
 

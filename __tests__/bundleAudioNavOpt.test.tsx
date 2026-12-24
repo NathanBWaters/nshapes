@@ -1,11 +1,11 @@
 import React from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
-import { act, render } from '@testing-library/react-native';
+import { AccessibilityInfo,Text,View } from 'react-native';
+import { act,render } from '@testing-library/react-native';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { CHARACTERS_BY_ID } from '@/rig/characters';
 import { SkeletalRigRenderer } from '@/rig/SkeletalRigRenderer';
-import { createBoolPref, createNumberPref, type StorageLike } from '@/utils/storageHelpers';
+import { createBoolPref,createNumberPref,type StorageLike } from '@/utils/storageHelpers';
 
 const mockSharedValueCalls: unknown[] = [];
 const mockAnimatedStyleCalls: unknown[] = [];

@@ -1,11 +1,10 @@
 import React from 'react';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render,fireEvent,act } from '@testing-library/react-native';
 import MainMenu from '@/components/MainMenu';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
-import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { FighterEffectsOverlay } from '@/components/fighters/FighterEffectsOverlay';
-import { getFighterMassClass, getFighterPersonality } from '@/components/fighters/fighterRegistry';
-import { ACCESSIBLE, HIT, MODAL_MOTION, OVERLAP, SPRITE_TX } from '@/utils/motion';
+import { getFighterMassClass,getFighterPersonality } from '@/components/fighters/fighterRegistry';
+import { ACCESSIBLE,HIT,MODAL_MOTION,OVERLAP,SPRITE_TX } from '@/utils/motion';
 
 const mockWithTiming = jest.fn();
 const mockWithDelay = jest.fn();
@@ -107,23 +106,6 @@ describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', ()
   });
 
   describe('4. FighterBuildAura Lifecycle & Storybook Polish (`FighterBuildAura.tsx`)', () => {
-    it('animates strictly when active & unreduced, cancels on unmount, and keeps static aura under reduced motion', () => {
-      const theme = deriveBuildTheme(['flint_spark'], 1);
-      expect(theme).not.toBeNull();
-      const activeView = render(<FighterBuildAura theme={theme} size={50} />);
-      expect(activeView.getByTestId('fighter-build-aura')).toBeTruthy();
-      expect(mockWithRepeat).toHaveBeenCalledTimes(2);
-      mockCancelAnimation.mockClear();
-      activeView.unmount();
-      expect(mockCancelAnimation).toHaveBeenCalled();
-
-      mockWithRepeat.mockClear();
-      mockReducedMotion = true;
-      const reducedView = render(<FighterBuildAura theme={theme} size={50} />);
-      expect(reducedView.getByTestId('fighter-build-aura')).toBeTruthy();
-      expect(mockWithRepeat).not.toHaveBeenCalled();
-      reducedView.unmount();
-    });
 
     it('keeps reduced-motion reaction bursts mounted through ACCESSIBLE.fadeMs exit fade (zero POP-OUT)', () => {
       jest.useFakeTimers();

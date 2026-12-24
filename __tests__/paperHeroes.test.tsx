@@ -2,13 +2,13 @@
 import { renderHook } from '@testing-library/react-native';
 import { heroSoul } from '@/heroes/acts';
 import { REACTION_CLIPS } from '@/heroes/clips';
-import { POSTURES, addClip, compileClip, stillPose, usePuppet, type PuppetInput, type StageSet } from '@/heroes/engine';
-import { EXPRESSIONS, HERO_FACES } from '@/heroes/faces';
+import { POSTURES,addClip,compileClip,stillPose,usePuppet,type PuppetInput,type StageSet } from '@/heroes/engine';
+import { EXPRESSIONS,HERO_FACES } from '@/heroes/faces';
 import { HERO_KITS } from '@/heroes/heroKits.generated';
-import { BONE, FACE, makePose } from '@/heroes/pose';
+import { BONE,FACE,makePose } from '@/heroes/pose';
 import { paperSockets } from '@/heroes/sockets';
 import { CHARACTERS_BY_ID } from '@/rig/characters';
-import { RIG_CHARACTER_IDS, RIG_EMOTION_IDS, type EmoteDef } from '@/rig/types';
+import { RIG_CHARACTER_IDS,RIG_EMOTION_IDS,type EmoteDef } from '@/rig/types';
 
 type Frame = (info: { timeSincePreviousFrame: number | null }) => void;
 let mockFrame: Frame | null = null;

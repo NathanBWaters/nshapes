@@ -1,9 +1,7 @@
 /** Pure game analytics & balance engine for `/dev/analytics` (local, PostHog JSON, simulated cohorts). */
-import { armoryBaseWeapon } from '@/adventure/data/armory';
-import { WEAPON_EVOLUTIONS, WEAPON_EVOLUTION_MAP, evolutionsForWeapon } from '@/adventure/data/evolutions';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { MAIN_LEVELS } from '@/adventure/data/levels';
-import type { BattleOutcome, BattleRecord } from '@/adventure/history';
+import { LAB_WEAPONS, LAB_WEAPON_MAP, enemyForLabFloor } from '@/lab/catalog';
+import { LAB_FINAL_FLOOR } from '@/lab/engine';
+import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 import { createMulberry32 } from '@/utils/prng';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import {
@@ -13,11 +11,12 @@ import {
 import {
   asBool, asNum as num, asOptNum as optNum, asStringArray, asStringRecord, firstStr,
   flattenEventProps, groupBy, incMap, isClear, isDecided, mergeTimedFeedback, normalizeMode,
-  normalizeOutcome, normalizeWeaponBag, normalizeWeaponIds, parseFunRating, parseRawTs,
-  parseSemverClean, recordLateRating, round1, round3, type LateFunRating,
+  normalizeOutcome, parseFunRating, parseRawTs,
+  parseSemverClean, recordLateRating, round1, round3, uniqueIds, type LateFunRating,
 } from './normalizers';
 import { FUN_TAG_LABELS, NEGATIVE_FUN_TAGS, POSITIVE_FUN_TAGS, type FunRating, type FunTag } from './fightEvent';
 import type { JourneyStage, LocalAnalyticsEvent } from './posthog';
+import type { BattleOutcome } from './ratingTypes';
 
 export type FightMode = FightModeFilter;
 export type DashboardBalanceEntity = 'weapon' | 'fighter' | 'evolution';
@@ -50,12 +49,11 @@ export interface FunnelRow {
   topNegativeTag: string | null; churnWallScore: number;
 }
 export interface BalanceRow {
-  id: string; name: string; category: DashboardBalanceEntity; weaponId?: string; weaponName?: string; slotIndex?: 0 | 1 | 2;
+  id: string; name: string; category: DashboardBalanceEntity; weaponId?: string; weaponName?: string;
   usedCount: number; decidedCount: number; wins: number; rawWinRate: number | null; expectedWinRate: number | null; adjustedWinDelta: number | null;
   offeredCount: number; pickedOrBoughtCount: number; pickRate: number | null; funRatedCount: number; funRate: number | null;
   avgDpm: number; avgTriggeredShare: number; lowSample: boolean; status: BalanceStatus;
 }
-export interface WeaponEvolutionGroupRow { weaponId: string; weaponName: string; totalUsed: number; slots: [BalanceRow | null, BalanceRow | null, BalanceRow | null]; }
 export interface SegmentFunMetric { label: string; sample: number; funRate: number | null; }
 export interface TagCountRow { tag: FunTag; label: string; polarity: 'up' | 'down'; count: number; sharePct: number; }
 export interface PlayerJourneySummary {
@@ -67,7 +65,7 @@ export interface AnalyticsDashboardReport {
   uniquePlayers: number; sessionsCount: number; avgFightsPerSession: number; overallWinRate: number | null; abandonRate: number;
   funRatedCount: number; funUpCount: number; funDownCount: number; overallFunRate: number | null; funConfidenceInterval: [number, number] | null;
   retention: RetentionPoint[]; journeyBreakdown: { stage: JourneyStage; players: number; fights: number; funRate: number | null }[];
-  funnel: FunnelRow[]; balance: { weapons: BalanceRow[]; fighters: BalanceRow[]; evolutions: BalanceRow[]; evolutionsByWeapon: WeaponEvolutionGroupRow[] };
+  funnel: FunnelRow[]; balance: { weapons: BalanceRow[]; fighters: BalanceRow[]; evolutions: BalanceRow[] };
   enjoyment: {
     winFunRate: number | null; lossFunRate: number | null; closeCallFunRate: number | null; normalFunRate: number | null;
     fastBoardFunRate: number | null; droughtFunRate: number | null; diedWithHintsRate: number | null;
@@ -78,14 +76,11 @@ export interface AnalyticsDashboardReport {
 
 const VALID_TAGS = new Set<string>([...POSITIVE_FUN_TAGS.map(t => t.id), ...NEGATIVE_FUN_TAGS.map(t => t.id)]);
 const validTags = (tags: readonly string[]): FunTag[] => tags.filter((t): t is FunTag => VALID_TAGS.has(t));
-const LEVEL_META = new Map(MAIN_LEVELS.map((l, i) => [l.id, { order: i + 1, name: l.name, world: Number(l.id.split('-')[0]) || 1 }]));
-const WEAPON_NAME_CACHE = new Map<string, string>();
-const EVO_NAME_MAP = new Map<string, string>(WEAPON_EVOLUTIONS.map(e => [e.id, e.name]));
-const resolveWeaponName = (id: string): string => {
-  let n = WEAPON_NAME_CACHE.get(id);
-  if (!n) { n = armoryBaseWeapon(id)?.name ?? id; WEAPON_NAME_CACHE.set(id, n); }
-  return n;
-};
+const FLOORS = Array.from({ length: LAB_FINAL_FLOOR }, (_, i) => ({ id: `lab-floor-${i + 1}`, order: i + 1, name: enemyForLabFloor(i + 1).title }));
+const LEVEL_META = new Map(FLOORS.map(f => [f.id, f]));
+const resolveWeaponName = (id: string): string => LAB_WEAPON_MAP.get(id)?.name ?? id;
+/** Summit sends an evolved weapon as the weapon's own id; each weapon has one evolution. */
+const resolveEvolutionName = (id: string): string => LAB_WEAPON_MAP.get(id)?.evoName ?? id;
 const toDayKey = (ms: number): string => new Date(Number.isFinite(ms) ? ms : 0).toISOString().slice(0, 10);
 
 export const wilsonCI = (successes: number, total: number): [number, number] | null => {
@@ -93,25 +88,6 @@ export const wilsonCI = (successes: number, total: number): [number, number] | n
   const z = 1.96, z2 = z * z, p = successes / total, den = 1 + z2 / total;
   const c = (p + z2 / (2 * total)) / den, h = (z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total)) / den;
   return [Math.max(0, round3(c - h)), Math.min(1, round3(c + h))];
-};
-
-export const normalizeBattleRecord = (b: BattleRecord, id: { distinctId?: string; playerCode?: string } = {}): NormalizedFightRow => {
-  const meta = LEVEL_META.get(b.levelId), dayKey = toDayKey(b.at);
-  return {
-    fightId: b.fightId ?? `${b.at}-${b.levelId}`, distinctId: id.distinctId ?? 'local-player', playerCode: id.playerCode ?? 'LOCAL',
-    sessionId: `local-${dayKey}`, timestampMs: b.at, dayKey, appVersion: null, balanceEra: null, env: 'local',
-    practice: b.outcome === 'practice' || Boolean(b.replay?.sandbox), tailwindActive: Boolean(b.replay?.tailwindActive),
-    mode: normalizeMode(undefined, b.levelId), levelId: b.levelId, levelName: b.levelName || meta?.name || b.levelId,
-    levelOrder: meta?.order ?? 0, world: meta?.world ?? (Number(b.levelId.split('-')[0]) || 1),
-    fighter: normalizeFighterName(b.fighter), foe: b.foe, outcome: b.outcome, stars: b.stars,
-    durationMs: b.durationMs, damage: b.damage, dpm: b.dpm, sets: b.sets, mistakes: b.mistakes, helpedSets: 0, hintsUsed: 0,
-    biggestHitShare: b.damage > 0 ? round3(b.biggestHit / b.damage) : 0, triggeredDamageShare: 0,
-    medianFindMs: null, maxDroughtMs: b.durationMs, closeCall: false, diedWithHints: false,
-    weapons: normalizeWeaponIds(b.weapons ?? []), weaponsOffered: [], weaponsPicked: [], weaponsBought: [], evolutions: [],
-    ...(b.equippedEvolutions ? { equippedEvolutions: { ...b.equippedEvolutions } } : {}),
-    ...(typeof b.peakBaseDamage === 'number' ? { peakBaseDamage: b.peakBaseDamage } : {}),
-    funRating: b.funRating ?? null, funTags: validTags(b.funTags ?? []),
-  };
 };
 
 export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): NormalizedFightRow | null => {
@@ -133,7 +109,7 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     env: typeof p.env === 'string' && p.env.trim() ? p.env.trim().toLowerCase() : undefined,
     practice: asBool(p.practice) || outcome === 'practice', tailwindActive: asBool(p.tailwindActive ?? p.tailwind_active),
     mode: normalizeMode(p.mode, levelId), levelId, levelName: firstStr(p.level_name) ?? meta?.name ?? levelId,
-    levelOrder: num(p.level_order, meta?.order ?? 0), world: num(p.world, meta?.world ?? (Number(levelId.split('-')[0]) || 1)),
+    levelOrder: num(p.level_order, meta?.order ?? 0), world: num(p.world, 1),
     spireAct: optNum(p.spire_act ?? p.spireAct), spireFloor: optNum(p.spire_floor ?? p.spireFloor),
     spireAscension: optNum(p.spire_ascension ?? p.spireAscension), spireNodeKind: firstStr(p.spire_node_kind, p.spireNodeKind),
     fighter: typeof p.fighter === 'string' ? normalizeFighterName(p.fighter) : 'Unknown', foe: firstStr(p.foe) ?? 'Unknown',
@@ -143,9 +119,9 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     biggestHitShare: num(p.biggest_hit_share ?? p.biggestHitShare, 0), triggeredDamageShare: num(p.triggered_damage_share, 0),
     medianFindMs: optNum(p.median_find_ms), maxDroughtMs: num(p.max_drought_ms, num(p.duration_ms, 0)),
     closeCall: asBool(p.close_call ?? p.closeCall), diedWithHints: asBool(p.died_with_hints ?? p.diedWithHints),
-    weapons: normalizeWeaponIds(asStringArray(p.weapons)), weaponsOffered: normalizeWeaponBag(asStringArray(p.weapons_offered)),
-    weaponsPicked: normalizeWeaponBag(asStringArray(p.weapons_picked)), weaponsBought: normalizeWeaponBag(asStringArray(p.weapons_bought)),
-    evolutions: asStringArray(p.evolutions_forged ?? p.evolutionsForged),
+    weapons: uniqueIds(asStringArray(p.weapons)), weaponsOffered: asStringArray(p.weapons_offered),
+    weaponsPicked: asStringArray(p.weapons_picked), weaponsBought: asStringArray(p.weapons_bought),
+    evolutions: asStringArray(p.evolutions ?? p.lab_evolved_weapons ?? p.evolutions_forged),
     ...(Object.keys(equipped).length > 0 ? { equippedEvolutions: equipped } : {}),
     ...(peakBase !== null ? { peakBaseDamage: peakBase } : {}), ...(synScore !== null ? { synergyScoreTotal: synScore } : {}),
     funRating: parseFunRating(p.fun_rating ?? p.funRating), funTags: validTags(asStringArray(p.fun_tags)),
@@ -185,8 +161,7 @@ export const parseAnalyticsImportJson = (rawText: string): { rows: NormalizedFig
     if (!item || typeof item !== 'object') continue;
     const obj = item as Record<string, unknown>;
     if (obj.event === 'fight_rated') { const flat = flattenEventProps(obj); recordLateRating(late, flat, parseRawTs(obj, flat), true); continue; }
-    const row = typeof obj.levelId === 'string' && typeof obj.at === 'number'
-      ? normalizeBattleRecord(obj as unknown as BattleRecord) : normalizePostHogLikeEvent(obj);
+    const row = normalizePostHogLikeEvent(obj);
     if (!row) continue;
     const prev = byId.get(row.fightId);
     byId.set(row.fightId, prev ? mergeTimedFeedback(prev, row) : row);
@@ -201,11 +176,9 @@ export const parseAnalyticsImportJson = (rawText: string): { rows: NormalizedFig
   return rows.length > 0 ? { rows } : { rows: [], error: 'JSON parsed, but contained 0 fight_ended records.' };
 };
 
-export const mergeLocalAnalyticsSources = (
-  localEvents: readonly LocalAnalyticsEvent[], history: readonly BattleRecord[], id: { distinctId?: string; playerCode?: string } = {}
-): NormalizedFightRow[] => {
+/** This device's own finished floors, one row per fight (the newest copy of an event wins, a rating is never lost). */
+export const localAnalyticsRows = (localEvents: readonly LocalAnalyticsEvent[]): NormalizedFightRow[] => {
   const byId = new Map<string, NormalizedFightRow>();
-  for (const b of history) { const r = normalizeBattleRecord(b, id); byId.set(r.fightId, r); }
   for (const ev of localEvents) {
     if (ev.event !== 'fight_ended') continue;
     const row = normalizePostHogLikeEvent(ev as unknown as Record<string, unknown>);
@@ -242,14 +215,14 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
       if (r.tailwindActive) { filterAudit.droppedByTailwind += 1; continue; }
       if (r.funTags.includes('bug_in_game')) { filterAudit.droppedByBug += 1; continue; }
       if (r.outcome !== 'won' && (r.sets < 3 || r.durationMs < 10_000)) { filterAudit.droppedByShort += 1; continue; }
-      if (r.mode === 'adventure' && (r.levelId === '1-1' || (r.sets > 0 && (r.helpedSets ?? 0) / r.sets > 0.5))) { filterAudit.droppedByCoached += 1; continue; }
+      if (r.levelId === 'lab-demo') { filterAudit.droppedByCoached += 1; continue; }
     }
     rows.push(r);
   }
   rows.sort((a, b) => a.timestampMs - b.timestampMs);
   filterAudit.keptCount = rows.length;
 
-  const advRows = rows.filter(r => r.mode === 'adventure');
+  const climbRows = rows.filter(r => r.mode === 'lab' && r.levelOrder > 0);
   const uniquePlayers = new Set(rows.map(r => r.distinctId)).size, sessionsCount = new Set(rows.map(r => r.sessionId)).size;
   const decidedAll = rows.filter(r => isDecided(r.outcome)), winsAll = decidedAll.filter(r => isClear(r.outcome));
   const ratedAll = rows.filter(r => r.funRating !== null);
@@ -269,11 +242,11 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
 
     const pDec = pRows.filter(r => isDecided(r.outcome)), pWins = pDec.filter(r => isClear(r.outcome));
     const pRated = pRows.filter(r => r.funRating !== null), pUp = pRated.filter(r => r.funRating === 'up').length;
-    const cleared = new Set(pRows.filter(r => r.mode === 'adventure' && isClear(r.outcome)).map(r => r.levelId));
+    const cleared = new Set(pRows.filter(r => r.mode === 'lab' && isClear(r.outcome)).map(r => r.levelId));
     let maxOrd = 0, hiId = pRows[0].levelId, advMax = 0;
     for (const r of pRows) {
       if (r.levelOrder >= maxOrd) { maxOrd = r.levelOrder; hiId = r.levelId; }
-      if (r.mode === 'adventure' && r.levelOrder > advMax) advMax = r.levelOrder;
+      if (r.mode === 'lab' && r.levelOrder > advMax) advMax = r.levelOrder;
     }
     playerMaxOrder.set(did, advMax);
     const stage = last.journeyStage ?? stageOfPlayer(maxOrd, cleared.size, pRows.filter(r => r.mode === 'adventure').length, pRows.filter(r => r.mode === 'free_play').length);
@@ -298,7 +271,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
   }
   const sBase = new Map([...sBuckets.entries()].filter(([, b]) => b.dec > 0).map(([k, b]) => [k, b.wins / b.dec]));
 
-  const orderedLvls = [...groupBy(advRows, r => r.levelId).entries()].sort((a, b) => (a[1][0]?.levelOrder ?? 0) - (b[1][0]?.levelOrder ?? 0) || a[0].localeCompare(b[0]));
+  const orderedLvls = [...groupBy(climbRows, r => r.levelId).entries()].sort((a, b) => (a[1][0]?.levelOrder ?? 0) - (b[1][0]?.levelOrder ?? 0) || a[0].localeCompare(b[0]));
   const topFunnel = Math.max(1, orderedLvls.length > 0 ? new Set(orderedLvls[0][1].map(r => r.distinctId)).size : uniquePlayers);
   const funnel: FunnelRow[] = orderedLvls.map(([levelId, lRows]) => {
     const s0 = lRows[0], pIds = new Set(lRows.map(r => r.distinctId)), cIds = new Set(lRows.filter(r => isClear(r.outcome)).map(r => r.distinctId));
@@ -348,9 +321,8 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
         : adjustedWinDelta !== null && adjustedWinDelta <= -0.08 && a.used >= 8 ? 'undertuned'
           : funRate !== null && funRate < 0.58 && a.fR >= 5 ? 'frustrating'
             : funRate !== null && funRate >= 0.8 && (adjustedWinDelta ?? 0) >= -0.04 ? 'crowd_pleaser' : 'balanced';
-      const evo = category === 'evolution' ? WEAPON_EVOLUTION_MAP.get(id) : undefined;
       return {
-        id, name: nameOf(id), category, ...(evo ? { weaponId: evo.weaponId, weaponName: resolveWeaponName(evo.weaponId), slotIndex: evo.slotIndex } : {}),
+        id, name: nameOf(id), category, ...(category === 'evolution' ? { weaponId: id, weaponName: resolveWeaponName(id) } : {}),
         usedCount: a.used, decidedCount: a.dec, wins: a.wins, rawWinRate, expectedWinRate, adjustedWinDelta,
         offeredCount: a.off, pickedOrBoughtCount: a.pick, pickRate: a.off > 0 ? a.pick / a.off : null,
         funRatedCount: a.fR, funRate, avgDpm: a.used > 0 ? Math.round(a.dpm / a.used) : 0,
@@ -361,14 +333,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
 
   const weapons = buildBal('weapon', r => r.weapons, resolveWeaponName);
   const fighters = buildBal('fighter', r => (r.fighter && r.fighter !== 'Unknown' ? [r.fighter] : []), id => id);
-  const evolutions = buildBal('evolution', r => r.evolutions, id => EVO_NAME_MAP.get(id) ?? id);
-  const evoGroups = new Map<string, WeaponEvolutionGroupRow>();
-  for (const row of evolutions) {
-    if (!row.weaponId || row.slotIndex === undefined) continue;
-    let g = evoGroups.get(row.weaponId);
-    if (!g) { g = { weaponId: row.weaponId, weaponName: row.weaponName ?? resolveWeaponName(row.weaponId), totalUsed: 0, slots: [null, null, null] }; evoGroups.set(row.weaponId, g); }
-    g.slots[row.slotIndex] = row; g.totalUsed += row.usedCount;
-  }
+  const evolutions = buildBal('evolution', r => r.evolutions, resolveEvolutionName);
 
   const funRateOf = (sub: readonly NormalizedFightRow[]) => { const r = sub.filter(x => x.funRating !== null); return r.length > 0 ? r.filter(x => x.funRating === 'up').length / r.length : null; };
   const winR = rows.filter(r => isClear(r.outcome)), lossR = rows.filter(r => r.outcome === 'lost');
@@ -379,7 +344,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
   const seg = (label: string, sub: readonly NormalizedFightRow[]): SegmentFunMetric => ({ label, sample: sub.filter(r => r.funRating !== null).length, funRate: funRateOf(sub) });
 
   return {
-    totalFights: rows.length, adventureFights: advRows.length, spireFights: rows.filter(r => r.mode === 'spire').length,
+    totalFights: rows.length, adventureFights: rows.filter(r => r.mode === 'adventure').length, spireFights: rows.filter(r => r.mode === 'spire').length,
     freePlayFights: rows.filter(r => r.mode === 'free_play').length, classicFights: rows.filter(r => r.mode === 'classic').length, labFights: rows.filter(r => r.mode === 'lab').length,
     uniquePlayers, sessionsCount, avgFightsPerSession: sessionsCount > 0 ? round1(rows.length / sessionsCount) : 0,
     overallWinRate: decidedAll.length > 0 ? winsAll.length / decidedAll.length : null,
@@ -390,7 +355,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
     retention: retStats.map(s => ({ day: s.day, label: `D${s.day}`, eligiblePlayers: s.eligible, retainedPlayers: s.retained, rate: s.eligible > 0 ? round3(s.retained / s.eligible) : 0 })),
     journeyBreakdown: STAGE_ORDER.filter(s => stageMap.has(s)).map(stage => { const s = stageMap.get(stage)!; return { stage, players: s.players, fights: s.fights, funRate: s.rated > 0 ? s.up / s.rated : null }; }),
     funnel,
-    balance: { weapons, fighters, evolutions, evolutionsByWeapon: [...evoGroups.values()].sort((a, b) => b.totalUsed - a.totalUsed || a.weaponName.localeCompare(b.weaponName)) },
+    balance: { weapons, fighters, evolutions },
     enjoyment: {
       winFunRate: funRateOf(winR), lossFunRate: funRateOf(lossR), closeCallFunRate: funRateOf(closeR),
       normalFunRate: funRateOf(rows.filter(r => !r.closeCall)), fastBoardFunRate: funRateOf(fastR), droughtFunRate: funRateOf(droughtR),
@@ -412,88 +377,45 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
 
 const pickOne = <T>(arr: readonly T[], rng: () => number): T => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
 
+/** A made-up group of players climbing Summit Peak, the same every time, for looking at the page without real data. */
 export const generateSimulatedCohort = (seed = 20261115, playerCount = 60): NormalizedFightRow[] => {
   const rng = createMulberry32(seed), rows: NormalizedFightRow[] = [];
-  const startEpoch = Date.UTC(2026, 9, 25, 16, 0, 0), fighterNames = FIGHTERS.map(f => f.name);
-  const earlyW = ['blast-powder', 'flint-spark', 'mending-charm', 'fortunes-favor', 'seeker-lens', 'chrono-shard'];
-  const lateW = ['chain-reaction', 'chaos-shard', 'soul-harvest', 'prismatic-ray', 'life-link', 'echo-stone'];
-  const simEvos = new Map([...earlyW, ...lateW].map(w => [w, evolutionsForWeapon(w).map(e => e.id)]));
+  const startEpoch = Date.UTC(2026, 9, 25, 16, 0, 0), weaponIds = LAB_WEAPONS.map(w => w.id);
+  const [strong, weak] = weaponIds;
   let seq = 0;
 
   for (let p = 0; p < playerCount; p++) {
-    const distinctId = `sim-player-${String(p + 1).padStart(3, '0')}`, playerCode = `TRIO-SIM${String(p + 1).padStart(3, '0')}`;
-    const skillBias = (rng() - 0.48) * 0.24, installDay = Math.floor(rng() * 14), maxDays = 1 + Math.floor(rng() * 8);
-    const fighter = pickOne(fighterNames, rng), prefersFP = rng() < 0.16;
-    let lvlIdx = 0, churned = false;
-
+    const code = String(p + 1).padStart(3, '0'), distinctId = `sim-player-${code}`;
+    const skill = (rng() - 0.48) * 0.24, installDay = Math.floor(rng() * 14), maxDays = 1 + Math.floor(rng() * 8);
+    let churned = false;
     for (let d = 0; d < maxDays && !churned; d++) {
       if (d > 0 && rng() > (d === 1 ? 0.56 : 0.42)) continue;
       const dayTs = startEpoch + (installDay + d) * 86_400_000 + Math.floor(rng() * 28_800_000);
-      const sessionId = `${distinctId}-s${d + 1}`, fightsInSession = 1 + Math.floor(rng() * 4);
-      if (prefersFP && rng() < 0.7) {
-        const ts = dayTs + 120_000, funRating: FunRating | null = rng() < 0.72 ? (rng() < 0.86 ? 'up' : 'down') : null;
+      const fighter = pickOne(CANONICAL_FIGHTER_LIST, rng), weapons: string[] = [], evolutions: string[] = [];
+      for (const [i, floor] of FLOORS.entries()) {
+        const offered = [...new Set([pickOne(weaponIds, rng), pickOne(weaponIds, rng), pickOne(weaponIds, rng)])], bought = pickOne(offered, rng);
+        if (!weapons.includes(bought)) weapons.push(bought);
+        if (i >= 2 && rng() < 0.5) { const w = pickOne(weapons, rng); if (!evolutions.includes(w)) evolutions.push(w); }
+        const winProb = Math.max(0.1, Math.min(0.97, 0.95 - i * 0.07 + skill + (weapons.includes(strong) ? 0.12 : 0) - (weapons.includes(weak) ? 0.1 : 0)));
+        const roll = rng(), outcome: BattleOutcome = roll < 0.05 ? 'left' : roll < 0.05 + 0.95 * winProb ? 'won' : 'lost';
+        const maxDroughtMs = Math.round((outcome === 'won' ? 6_500 : 11_000) + rng() * 14_000);
+        const closeCall = outcome !== 'left' && rng() < 0.32;
+        const fun = (outcome === 'left' ? 0.2 : outcome === 'lost' ? 0.4 : 0.86) + (closeCall && outcome === 'won' ? 0.1 : 0) - (maxDroughtMs > 18_000 ? 0.2 : 0);
+        const funRating: FunRating | null = rng() < 0.68 ? (rng() < fun ? 'up' : 'down') : null;
+        const ts = dayTs + i * 150_000;
         rows.push({
-          fightId: `sim-fp-${++seq}`, distinctId, playerCode, sessionId, timestampMs: ts, dayKey: toDayKey(ts),
+          fightId: `sim-${++seq}`, distinctId, playerCode: `TRIO-SIM${code}`, sessionId: `${distinctId}-s${d + 1}`, timestampMs: ts, dayKey: toDayKey(ts),
           appVersion: CURRENT_BALANCE_ERA.minVersion, balanceEra: CURRENT_BALANCE_ERA_ID, env: 'prod', practice: false,
-          mode: 'free_play', levelId: 'freeplay-medium', levelName: 'Free Play (medium)', levelOrder: 0, world: 0,
-          fighter, foe: 'Endless Board', outcome: 'left', stars: 0,
-          durationMs: Math.round(90_000 + rng() * 180_000), damage: Math.round(80 + rng() * 220), dpm: Math.round(60 + rng() * 80),
-          sets: 12 + Math.floor(rng() * 20), mistakes: Math.floor(rng() * 3), triggeredDamageShare: 0.15,
-          medianFindMs: Math.round(3500 + rng() * 2500), maxDroughtMs: Math.round(9000 + rng() * 8000),
-          closeCall: false, diedWithHints: false, weapons: [earlyW[0], earlyW[2]], weaponsOffered: [], weaponsPicked: [], weaponsBought: [],
-          evolutions: [], funRating, funTags: funRating === 'up' ? ['satisfying_combos'] : funRating === 'down' ? ['too_slow'] : [],
+          mode: 'lab', levelId: floor.id, levelName: floor.name, levelOrder: floor.order, world: 1,
+          fighter, foe: enemyForLabFloor(floor.order).name, outcome, stars: outcome === 'won' ? 1 + Math.floor(rng() * 3) : 0,
+          durationMs: Math.round(45_000 + rng() * 60_000), damage: Math.round((200 + i * 400) * (0.7 + rng())), dpm: Math.round((180 + i * 260) * (0.7 + rng())),
+          sets: 6 + Math.floor(rng() * 14), mistakes: Math.floor(rng() * (outcome === 'lost' ? 5 : 2)), triggeredDamageShare: round3(0.15 + rng() * 0.45),
+          medianFindMs: Math.round(3200 + rng() * 3500), maxDroughtMs, closeCall, diedWithHints: outcome === 'lost' && rng() < 0.5,
+          weapons: [...weapons], weaponsOffered: offered, weaponsPicked: [], weaponsBought: [bought], evolutions: [...evolutions],
+          funRating, funTags: funRating === null ? [] : [funRating === 'up' ? (closeCall ? 'close_call' : 'satisfying_combos') : (maxDroughtMs > 18_000 ? 'too_slow' : 'too_hard')],
         });
-        continue;
-      }
-      for (let f = 0; f < fightsInSession && lvlIdx < MAIN_LEVELS.length; f++) {
-        const level = MAIN_LEVELS[Math.min(lvlIdx, MAIN_LEVELS.length - 1)], world = Number(level.id.split('-')[0]) || 1;
-        const ts = dayTs + f * 240_000;
-        const baseWin = Math.max(0.36, 0.9 - lvlIdx * 0.032) - (level.id === '1-6' || level.id === '2-3' || level.id === '3-2' ? 0.16 : 0);
-        const pool = world >= 2 ? [...earlyW, ...lateW] : earlyW;
-        const uniqueHeld = [...new Set([pickOne(pool, rng), pickOne(pool, rng)])], picked = pickOne(pool, rng);
-        const offered = [...new Set([picked, pickOne(pool, rng), pickOne(pool, rng)])], weapons = [...new Set([...uniqueHeld, picked])];
-        const buildMod = (weapons.includes('chain-reaction') ? 0.14 : 0) + (weapons.includes('mending-charm') ? 0.08 : 0) - (weapons.includes('chrono-shard') ? 0.11 : 0);
-        const winProb = Math.max(0.08, Math.min(0.96, baseWin + skillBias + buildMod)), abandonProb = level.id === '2-3' ? 0.18 : 0.06;
-        const roll = rng();
-        let outcome: BattleOutcome, stars = 0;
-        if (roll < abandonProb) outcome = 'left';
-        else if (roll < abandonProb + (1 - abandonProb) * winProb) { outcome = rng() < 0.18 ? 'survived' : 'won'; stars = outcome === 'survived' ? 1 : rng() < 0.52 ? 3 : 2; }
-        else outcome = 'lost';
-
-        const maxDroughtMs = Math.round((outcome === 'lost' || outcome === 'left' ? 11_000 : 6_500) + rng() * 14_000);
-        const closeCall = (outcome === 'won' && rng() < 0.34) || (outcome === 'lost' && rng() < 0.3), diedWithHints = outcome === 'lost' && rng() < 0.55;
-        const equippedEvos: Record<string, string> = {}, evolutions: string[] = [];
-        if (world >= 2) {
-          for (const wId of weapons) {
-            const opts = simEvos.get(wId);
-            if (opts?.length) { const ev = pickOne(opts, rng); equippedEvos[wId] = ev; if (rng() < 0.35) evolutions.push(ev); }
-          }
-        }
-        let funRating: FunRating | null = null;
-        const funTags: FunTag[] = [];
-        if (rng() < 0.68) {
-          const fp = (outcome === 'left' ? 0.2 : outcome === 'lost' ? 0.38 : 0.84) + (closeCall && outcome === 'won' ? 0.1 : 0) - (maxDroughtMs > 18_000 ? 0.22 : 0) - (weapons.includes('chrono-shard') ? 0.12 : 0);
-          funRating = rng() < Math.max(0.08, Math.min(0.96, fp)) ? 'up' : 'down';
-          funTags.push(funRating === 'up' ? (closeCall ? 'close_call' : weapons.includes('chain-reaction') ? 'great_build' : 'satisfying_combos') : (maxDroughtMs > 18_000 ? 'too_slow' : outcome === 'lost' ? 'too_hard' : 'unfair_rng'));
-        }
-        rows.push({
-          fightId: `sim-${++seq}`, distinctId, playerCode, sessionId, timestampMs: ts, dayKey: toDayKey(ts),
-          appVersion: CURRENT_BALANCE_ERA.minVersion, balanceEra: CURRENT_BALANCE_ERA_ID, env: 'prod', practice: false,
-          mode: 'adventure', levelId: level.id, levelName: level.name, levelOrder: lvlIdx + 1, world,
-          fighter, foe: level.foes[0]?.name ?? 'Foe', outcome, stars,
-          durationMs: Math.round(55_000 + rng() * 95_000),
-          damage: Math.round(level.foes.reduce((s, fd) => s + fd.hp, 0) * (outcome === 'lost' ? 0.72 : 1)),
-          dpm: Math.round(70 + rng() * 140 + (weapons.includes('chain-reaction') ? 35 : 0)),
-          sets: 6 + Math.floor(rng() * 14), mistakes: Math.floor(rng() * (outcome === 'lost' ? 5 : 2)),
-          triggeredDamageShare: Math.round((0.15 + rng() * 0.45) * 100) / 100,
-          medianFindMs: Math.round(3200 + rng() * 3500), maxDroughtMs, closeCall, diedWithHints,
-          weapons, weaponsOffered: offered, weaponsPicked: [picked], weaponsBought: [], evolutions,
-          ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
-          peakBaseDamage: Math.round(14 + world * 12 + rng() * 24), synergyScoreTotal: Math.round(6 + world * 8 + rng() * 16),
-          funRating, funTags,
-        });
-        if (isClear(outcome)) lvlIdx += 1;
-        else if (outcome === 'left' && rng() < 0.45) { churned = true; break; }
+        if (outcome === 'left' && rng() < 0.45) churned = true;
+        if (outcome !== 'won') break;
       }
     }
   }

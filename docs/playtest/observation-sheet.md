@@ -15,7 +15,7 @@
 | **Date & Build Version** | `YYYY-MM-DD` · `v0.1.___` |
 | **Cohort Bucket** | `[ ] Kid/Teen (9–15)` · `[ ] Casual Puzzle (New to SET)` · `[ ] Roguelike Player` |
 | **Device & Viewport** | `[ ] Mobile Portrait (____)` · `[ ] Desktop Web (____)` |
-| **Launch URL** | `[ ] /dev/adventure?save=fresh` · `[ ] Production Incognito` |
+| **Launch URL** | `[ ] Production Incognito` |
 | **Audio Environment** | `[ ] Phone Speaker` · `[ ] Laptop Speaker` · `[ ] Headphones` · Volume: `___%` |
 | **Recording File** | `______________________________` |
 
@@ -25,13 +25,13 @@
 
 | # | Metric | Observed Value / Notes |
 |---|---|---|
-| **1a** | **Time-to-First-Set** (app open → first valid Set on `1-1`) | `___ sec` |
+| **1a** | **Time-to-First-Set** (app open → first Set in the demo) | `___ sec` |
 | **1b** | **First Genuine Smile / Lean-In** (timestamp + trigger) | `___ sec` — Trigger: `________________` |
 | **2** | **Dead Taps / Mis-Taps / Accidental HUD Opens** (count + worst surface) | Count: `___` — Surface: `________________` |
-| **3** | **Cognitive Freezes (`>6s` staring)** (count + longest freeze + level) | Count: `___` — Longest: `___s` on Level `____` |
+| **3** | **Cognitive Freezes (`>6s` staring)** (count + longest freeze + level) | Count: `___` — Longest: `___s` on Floor `____` |
 | **4** | **Squints / Color-Shape Confusions** (Circle/Triangle/Bolt · Orange/Blue/Pink · Hatch) | `[ ] None` · Notes: `____________________` |
-| **5a** | **First Parry (`1-6`) Comprehension** | `[ ] Noticed & Parried` · `[ ] Partial` · `[ ] Missed` · `[ ] Didn't reach 1-6` |
-| **5b** | **First Camp / Weapon Equip Comprehension** | `[ ] Unassisted` · `[ ] Hesitated` · `[ ] Stuck` · `[ ] Never opened Camp` |
+| **5a** | **First Shop: can they say what they bought does?** | `[ ] Yes` · `[ ] Partly` · `[ ] No` · `[ ] Bought nothing` |
+| **5b** | **Found and understood My Build** | `[ ] Unassisted` · `[ ] Hesitated` · `[ ] Stuck` · `[ ] Never opened it` |
 | **6** | **Minute-10 Pull Test** (*"Time's up, you can stop now"*) | `[ ] Kept Playing ("one more!")` · `[ ] Finished Fight` · `[ ] Stopped Immediately` |
 
 ---
@@ -42,15 +42,15 @@
 
 | Minute | Screen / Level | Hesitation (`>6s`) / Squint / Mis-Tap | Facial Cue / Verbatim Quote | Suspected Root Cause |
 |---|---|---|---|---|
-| **0:00 – 1:00** | MainMenu / StoryIntro | | | |
-| **1:00 – 2:00** | `1-1` *First Light* (2T, 9c) | | | |
-| **2:00 – 3:00** | `1-1` Results / `1-2` *Red Clover* | | | |
-| **3:00 – 4:00** | `1-2` / `1-3` *All Kinds* | | | |
-| **4:00 – 5:00** | `1-4` *Boom Practice* / Camp | | | |
-| **5:00 – 6:00** | Camp / `1-5` *Counting Acorns* (3T) | | | |
-| **6:00 – 7:00** | `1-5` / `1-6` *Rainbow Hunt* (Parry!) | | | |
-| **7:00 – 8:00** | `1-6` / Retry / Skill Tree | | | |
-| **8:00 – 9:00** | `1-7+` / Camp Swap | | | |
+| **0:00 – 1:00** | Menu / the demo | | | |
+| **1:00 – 2:00** | The demo | | | |
+| **2:00 – 3:00** | The demo's end / picking a hero | | | |
+| **3:00 – 4:00** | Floor 1 | | | |
+| **4:00 – 5:00** | First Shop | | | |
+| **5:00 – 6:00** | Floor 2 | | | |
+| **6:00 – 7:00** | Floor 2 / second Shop | | | |
+| **7:00 – 8:00** | Floor 3, or trying again | | | |
+| **8:00 – 9:00** | Floor 3 / Shop | | | |
 | **9:00 – 10:00** | Active Fight → **Minute-10 Pull Test** | | | |
 
 ---
@@ -61,7 +61,7 @@
 2. **Coolest / most satisfying moment:** `_____________________________________________________`
 3. **Most confusing *"what just happened?"* moment:** `_____________________________________________________`
 4. **Any shape, color, or contrast difficulty?** `_____________________________________________________`
-5. **What did weapons & the parry bar seem to do?** `_____________________________________________________`
+5. **What did your weapons and items seem to do?** `_____________________________________________________`
 
 ---
 
@@ -71,7 +71,7 @@ Fill in after all 10 sessions (`P01`–`P10`) are complete.
 
 ### Cohort Summary Roll-Up
 
-| Tester | Bucket | Device | 1st Set (s) | 1st Smile (s) | Mis-Taps | Freezes `>6s` | Squints | Parry `1-6` | Camp Equip | Min-10 Pull | Furthest Level |
+| Tester | Bucket | Device | 1st Set (s) | 1st Smile (s) | Mis-Taps | Freezes `>6s` | Squints | Knows what they bought | My Build | Min-10 Pull | Furthest Floor |
 |---|---|---|---:|---:|---:|---:|---|---|---|---|---|
 | `P01` | Kid/Teen | | | | | | | | | | |
 | `P02` | Kid/Teen | | | | | | | | | | |
@@ -89,10 +89,10 @@ Fill in after all 10 sessions (`P01`–`P10`) are complete.
 | Metric | Launch Bar | Observed Result | Status |
 |---|---|---|---|
 | **Median Time-to-First-Set** | `≤ 25 sec` | `___ sec` | `[ ] PASS` · `[ ] FAIL` |
-| **Unassisted `1-1` Completion** | `≥ 9 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
+| **Finished the demo unassisted** | `≥ 9 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
 | **Zero Color/Shape Confusion** (Circle/Triangle/Bolt · Orange/Blue/Pink) | `≥ 9 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
-| **Unassisted Camp Weapon Equip** | `≥ 7 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
-| **Noticed First Timing Parry (`1-6`)** (of testers reaching `1-6`) | `≥ 60%` | `___ %` | `[ ] PASS` · `[ ] FAIL` |
+| **Can say what they bought does** | `≥ 7 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
+| **Reached floor 2 without help** | `≥ 60%` | `___ %` | `[ ] PASS` · `[ ] FAIL` |
 | **Minute-10 Pull Test** (`Kept Playing` or `Finished Fight`) | `≥ 6 / 10` | `___ / 10` | `[ ] PASS` · `[ ] FAIL` |
 
 ### Top-5 Human Friction Action List (Fix Before Touching Balance Knobs)

@@ -7,7 +7,6 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { WardrobeProvider, useWardrobe } from "@/context/WardrobeContext";
 import { SpotlightAppProvider } from "@/spotlight";
-import { EvoCounterExplainerProvider } from "@/adventure/components/EvoCounterExplainer";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 import { LazyModalBoundary } from "@/utils/lazySplit";
 import { LazyStyleStoreModal } from "@/utils/lazyRegistry";
@@ -22,10 +21,6 @@ const IS_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 const DevFeedbackProvider: React.FC<{ children: React.ReactNode }> = IS_DEV
   ? (require("@/feedback/FeedbackContext") as typeof import("@/feedback/FeedbackContext")).FeedbackProvider
   : ({ children }) => <>{children}</>;
-
-const DevRewardsStudioHost: React.FC = IS_DEV
-  ? (require("@/dev/RewardsStudioHost") as typeof import("@/dev/RewardsStudioHost")).RewardsStudioHost
-  : () => null;
 
 function LazyStyleStoreHost() {
   const { isStoreOpen, storeCharacter, closeStyleStore } = useWardrobe();
@@ -142,20 +137,17 @@ export default function RootLayout() {
         <AppErrorBoundary>
           <WardrobeProvider hasGlobalHost>
             <DevFeedbackProvider>
-              <EvoCounterExplainerProvider>
-                <SpotlightAppProvider>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      title: "TrioEvo — Pattern-Matching Roguelike",
-                      animation: reducedMotion ? "fade" : "fade_from_bottom",
-                    }}
-                  />
-                  <StatusBar style="dark" />
-                  <LazyStyleStoreHost />
-                  <DevRewardsStudioHost />
-                </SpotlightAppProvider>
-              </EvoCounterExplainerProvider>
+              <SpotlightAppProvider>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    title: "TrioEvo — Pattern-Matching Roguelike",
+                    animation: reducedMotion ? "fade" : "fade_from_bottom",
+                  }}
+                />
+                <StatusBar style="dark" />
+                <LazyStyleStoreHost />
+              </SpotlightAppProvider>
             </DevFeedbackProvider>
           </WardrobeProvider>
         </AppErrorBoundary>

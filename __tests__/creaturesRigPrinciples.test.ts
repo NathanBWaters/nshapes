@@ -7,16 +7,14 @@
 import React from 'react';
 import * as fs from 'fs';
 import * as path from 'path';
-import { act, render } from '@testing-library/react-native';
-import { CHARACTERS, CHARACTERS_BY_ID, SkeletalRigRenderer, type RigReactionType } from '@/rig';
+import { act,render } from '@testing-library/react-native';
+import { CHARACTERS,CHARACTERS_BY_ID,SkeletalRigRenderer,type RigReactionType } from '@/rig';
 import { EMOTION_META } from '@/rig/emotions';
 import { EMOTES } from '@/rig/emotes/emoteClips';
 import { IDLE_LOOP } from '@/utils/motion';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
-import { WeaponAvatar } from '@/components/weapons/WeaponAvatar';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
-import { WardrobeUnlockModal } from '@/components/wardrobe/WardrobeUnlockModal';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { wrapWardrobe } from './testUtils/audioFxTestHarness';
 
@@ -162,23 +160,6 @@ describe('Creatures, Skeletal Rig, Weapons & Wardrobe — 12 Animation Principle
   });
 
   describe('P2 #13/#14: WeaponAvatar & EnemyAvatar / AlienStandeeRig invariants', () => {
-    it('WeaponAvatar uses staySequence (not trailing STAYS.reduceMotion) and renders across families', () => {
-      const src = readSrc('src/components/weapons/WeaponAvatar.tsx');
-      expect(src).toMatch(/\bstaySequence\s*\(/);
-      expect(src).not.toMatch(/withSequence\([^)]*STAYS\.reduceMotion\s*\)/);
-
-      const weapons = ['Blast Powder', 'Healing Sprout', 'Chrono Bell', 'Fire Tome', 'Chain Link'];
-      for (const weapon of weapons) {
-        const v = render(
-          React.createElement(WeaponAvatar, {
-            weapon,
-            size: 64,
-            triggerKey: 1,
-          })
-        );
-        expect(() => v.unmount()).not.toThrow();
-      }
-    });
 
     it('EnemyAvatar renders coupled alien ground shadow and AlienStandeeRig centers rotation before foot-anchored squash', () => {
       const standeeSrc = readSrc('src/components/enemies/AlienStandeeRig.tsx');
@@ -240,44 +221,6 @@ describe('Creatures, Skeletal Rig, Weapons & Wardrobe — 12 Animation Principle
         jest.advanceTimersByTime(600);
       });
       expect(view.queryByTestId('style-store-modal', { includeHiddenElements: true })).toBeNull();
-      view.unmount();
-    });
-
-    it('WardrobeUnlockModal preserves last assetKeys through animated exit and unmounts cleanly afterward', () => {
-      jest.useFakeTimers();
-      const onClose = jest.fn();
-      const assets = ['cosmetic:propeller_beanie'] as const;
-      const view = render(
-        wrapWardrobe(
-          React.createElement(WardrobeUnlockModal, {
-            visible: true,
-            assetKeys: assets,
-            character: 'Axolotl',
-            onClose,
-            instantMotion: false,
-          })
-        )
-      );
-      expect(view.getByTestId('wardrobe-unlock-modal')).toBeTruthy();
-
-      // Close modal while clearing assetKeys simultaneously — content must stay rendered during exit.
-      view.rerender(
-        wrapWardrobe(
-          React.createElement(WardrobeUnlockModal, {
-            visible: false,
-            assetKeys: [],
-            character: 'Axolotl',
-            onClose,
-            instantMotion: false,
-          })
-        )
-      );
-      expect(view.queryByTestId('wardrobe-unlock-modal', { includeHiddenElements: true })).toBeTruthy();
-
-      act(() => {
-        jest.advanceTimersByTime(600);
-      });
-      expect(view.queryByTestId('wardrobe-unlock-modal', { includeHiddenElements: true })).toBeNull();
       view.unmount();
     });
   });

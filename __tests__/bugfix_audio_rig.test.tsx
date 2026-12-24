@@ -2,20 +2,19 @@
  * Regression test suite for Audio, 16-Bone Rigs & Character Visuals bug fixes (BUG-AR-01 .. BUG-AR-30).
  */
 import React from 'react';
-import { PanResponder, ScrollView, TextInput, View } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { PanResponder,ScrollView,TextInput,View } from 'react-native';
+import { act,fireEvent,render } from '@testing-library/react-native';
 import { useSharedValue } from 'react-native-reanimated';
-import { Path as SvgPath, Polygon as SvgPolygon } from 'react-native-svg';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chip } from '@/audio/chip';
 import { ambience } from '@/audio/ambience';
 import { band } from '@/audio/band';
-import { AudioConfigStore, FACTORY_AUDIO_CONFIG, resetAudioConfigForTests, sanitizeAudioConfig, setAudioVolume } from '@/audio/config';
+import { AudioConfigStore,FACTORY_AUDIO_CONFIG,resetAudioConfigForTests,sanitizeAudioConfig,setAudioVolume } from '@/audio/config';
 import { drum } from '@/audio/instruments';
 import { audioFlags } from '@/audio/settings';
-import { renderOffline, sfx, setMusicEnabled, setSfxEnabled, unlockAudio } from '@/audio';
-import { AudioSlider, StepGrid16 } from '@/components/audio-studio/AudioControls';
+import { renderOffline,sfx,setMusicEnabled,setSfxEnabled,unlockAudio } from '@/audio';
+import { AudioSlider,StepGrid16 } from '@/components/audio-studio/AudioControls';
 import { StageTab } from '@/components/audio-studio/StageTab';
 import { AudioStudio } from '@/components/audio-studio/AudioStudio';
 import { SynthTab } from '@/components/audio-studio/SynthTab';
@@ -23,19 +22,18 @@ import { useCreatureMotion } from '@/components/creatures/useCreatureMotion';
 import { FIGHTER_MOTION } from '@/components/fighters/FighterAvatar';
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
 import { CreatureStage } from '@/components/creatures/CreatureStage';
-import { FighterBuildAura } from '@/components/fighters/FighterBuildAura';
 import { EnemyEffectsOverlay } from '@/components/enemies/EnemyEffectsOverlay';
 import { getEnemyPersonality } from '@/components/enemies/enemyRegistry';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { PaperFace } from '@/heroes/PaperFace';
-import { RigSvgLayer } from '@/rig/rigPieces';
-import { CHARACTERS, COSMETICS_BY_ID, EMOTES, MANNEQUIN, RIG_REACTION_HOLD_MS, SkeletalRigRenderer, computeEyewearFit, sampleEmotePose } from '@/rig';
+
+import { CHARACTERS,COSMETICS_BY_ID,RIG_REACTION_HOLD_MS,SkeletalRigRenderer } from '@/rig';
 import { randomizeLoadoutForCharacter } from '@/rig/wardrobeStore';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import {
-  createInspectableAudioContext, makeMood, walkJson, withAudioCtx, withWebAudioEnv, wrapWardrobe,
-  type InspectableAudioContext,
+createInspectableAudioContext,makeMood,withAudioCtx,withWebAudioEnv,wrapWardrobe,
+type InspectableAudioContext
 } from './testUtils/audioFxTestHarness';
 
 const mockWithRepeat = jest.fn();
@@ -339,16 +337,6 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
     expect(JSON.stringify(thumb(0))).not.toEqual(JSON.stringify(thumb(1)));
   });
 
-  it('BUG-AR-23: FighterBuildAura gates infinite orbit spin loop on theme.evolved', () => {
-    mockWithRepeat.mockClear();
-    const baseTheme = { id: 'ember', label: 'Ember', dominantRole: 'damage' as const, primary: '#F97316', secondary: '#FDE047', glow: '#FB923C', evolved: false };
-    const view = render(<FighterBuildAura theme={baseTheme} size={120} />);
-    expect(mockWithRepeat).toHaveBeenCalledTimes(1);
-    mockWithRepeat.mockClear();
-    view.rerender(<FighterBuildAura theme={{ ...baseTheme, evolved: true }} size={120} />);
-    expect(mockWithRepeat).toHaveBeenCalledTimes(1);
-  });
-
   it('BUG-AR-24: EnemyEffectsOverlay uses unified @/hooks/useReducedMotion hook', () => {
     mockReducedMotionFlag = true;
     expect(render(<EnemyEffectsOverlay activeReaction="attack" reactionId={1} mood="enraged" personality={getEnemyPersonality('Goblin Scout')} />).toJSON()).toBeTruthy();
@@ -373,28 +361,9 @@ describe('Rigs, creatures, fighters, enemies & wardrobe regression fixes (BUG-AR
     } finally { dimSpy.mockRestore(); (ScrollView.prototype as unknown as { scrollTo?: unknown }).scrollTo = origScrollTo; }
   });
 
-  it('BUG-AR-26: soft ink on a painted hero thins star and sparkle outlines too, and keeps the overhang of a backing line', () => {
-    const char = CHARACTERS[0];
-    const tree = render(<RigSvgLayer softInk palette={char.palette} silhouette={false} uid="t" layerTag="t" shapes={[
-      { kind: 'star', cx: 50, cy: 64, outer: 10, inner: 5, fill: '#FFD700', stroke: 'stroke', strokeWidth: 2 },
-      { kind: 'sparkle', cx: 50, cy: 64, r: 7, fill: '#FFFFFF', stroke: 'stroke', strokeWidth: 1.4 },
-      { kind: 'path', d: 'M 0 0 L 8 8', fill: 'none', stroke: 'stroke', strokeWidth: 5 },
-    ]} />);
-    expect(tree.UNSAFE_getByType(SvgPolygon).props.strokeWidth).toBe(1);
-    expect(tree.UNSAFE_getAllByType(SvgPath).map(n => n.props.strokeWidth)).toEqual([0.7, 3.5]);
-  });
-
   it('BUG-AR-27: randomizeLoadoutForCharacter never leaks locked eyeStyles when catalog.eyeStyles is empty []', () => {
     for (let i = 0; i < 40; i++) {
       expect(randomizeLoadoutForCharacter({ bySlot: { hat: [], eyewear: [], neck: [], outfit: [], cape: [], prop: [] }, eyeStyles: [], emotes: [] }, () => 0.1).eyeStyle).toBe('default');
     }
-  });
-
-  it('BUG-AR-28: sampleEmotePose and computeEyewearFit guard NaN / Infinity / zero inputs', () => {
-    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      for (const bone of Object.values(sampleEmotePose(EMOTES[0], bad).bones)) expect([bone.tx, bone.ty, bone.rot, bone.scaleX, bone.scaleY].every(Number.isFinite)).toBe(true);
-    }
-    const fit = computeEyewearFit({ x: 50, y: 42, eyeSpan: 0, templeX: 25, angle: 0 }, { lensWidth: 0, lensHeight: Number.NaN, bridgeOffsetRatio: Number.NaN });
-    expect([fit.lensWidth, fit.lensHeight, fit.bridgeY, fit.leftCenter.x, fit.rightCenter.x].every(Number.isFinite) && fit.lensWidth > 0 && fit.lensHeight > 0).toBe(true);
   });
 });

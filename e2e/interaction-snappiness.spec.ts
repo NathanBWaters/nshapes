@@ -5,9 +5,7 @@ import { test, expect, type CDPSession, type Locator, type Page } from '@playwri
  *
  * Emulates iPhone 14 (`390×844`, `3× DPR`, `hasTouch: true`, `4× CPU` via CDP)
  * and walks every critical interactive surface across Home, Settings, Style Store,
- * Starfall Summit Setup, 60-node Adventure Map, Camp
- * (Fighters & Armory), LevelPreview (Loadout, Fighter switch, Passives, Fight),
- * and In-Battle (1st/2nd/3rd card tap + real Match w/ Dopamine Max + Pause/Resume + Hint).
+ * picking a hero, the Shop, the build drawer and a real Set in a fight.
  */
 
 const IS_CI = Boolean(process.env.CI);
@@ -433,153 +431,39 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     expect(errors, 'Zero console/page errors across Home, Modals & Summit').toEqual([]);
   });
 
-  test('Maxed Adventure Map, Camp, LevelPreview & In-Battle Match (Dopamine Max) meet latency, RGBA & image budgets', async ({
-    page,
-  }) => {
+  test('Shop, build drawer and a Set in a fight meet latency, memory and image budgets', async ({ page }) => {
     test.setTimeout(150_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        const text = msg.text();
-        if (!text.includes('/social/') && !text.includes('ERR_CONNECTION_REFUSED')) {
-          errors.push(`console.error: ${text}`);
-        }
-      }
+      if (msg.type() === 'error' && !msg.text().includes('ERR_CONNECTION_REFUSED')) errors.push(`console.error: ${msg.text()}`);
     });
-
     await installSnappinessHooks(page);
     await configureIphone14Cdp(page);
 
-    // 1. 60-node maxed Adventure Map: verify lean RGBA footprint (<= 65 MB vs 247.8 MB baseline) & ready images
-    await page.goto('/dev/adventure?save=maxed', { timeout: 90_000, waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 45_000 });
-    await page.waitForTimeout(500);
+    await page.goto('/dev/lab?view=shop&floor=5&seed=7', { timeout: 90_000, waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('lab-shop-view')).toBeVisible({ timeout: 45_000 });
+    await page.waitForTimeout(1200);
+    await auditScreenImages(page, 'Shop', { maxUniqueRgbaMb: 65 });
+    await measureTap(page, page.getByTestId('lab-shop-build-btn'), 'Shop -> Build', { maxPaintMs: 900, maxLongTaskMs: 850 });
+    await expect(page.getByTestId('lab-build-drawer')).toBeVisible({ timeout: 15_000 });
+    await auditScreenImages(page, 'Build');
+    await measureTap(page, page.getByTestId('lab-drawer-close').first(), 'Build -> Shop', { maxPaintMs: 650, maxLongTaskMs: 600 });
+    await expect(page.getByTestId('lab-build-drawer')).toHaveCount(0);
+    await measureTap(page, page.getByTestId('lab-shop-next-floor'), 'Shop -> Fight', { maxPaintMs: 1350, maxLongTaskMs: 1100 });
 
-    await auditScreenImages(page, 'Adventure Map (60 nodes)', { maxUniqueRgbaMb: 65 });
-    const mapPerf = await page.evaluate(() => (window as any).__TRIOEVO_PERF__?.getSnapshot?.());
-    if (mapPerf) {
-      expect(mapPerf.violations).toEqual([]);
-      expect(mapPerf.activeFrameLoops).toBeLessThanOrEqual(6);
-    }
+    await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(1200);
+    await auditScreenImages(page, 'Fight', { maxUniqueRgbaMb: 65 });
+    const trio = await findValidSetSlotTestIds(page);
+    expect(trio).toHaveLength(3);
+    await measureTap(page, page.getByTestId(trio[0]), 'Fight -> 1st card', { maxPaintMs: 450, maxLongTaskMs: 400 });
+    await measureTap(page, page.getByTestId(trio[1]), 'Fight -> 2nd card', { maxPaintMs: 450, maxLongTaskMs: 400 });
+    await measureTap(page, page.getByTestId(trio[2]), 'Fight -> 3rd card, a Set', { maxPaintMs: 900, maxLongTaskMs: 850 });
 
-    // 2. Camp (Hub -> Fighters -> Armory -> Map)
-    await measureTap(page, page.getByTestId('map-dock-camp'), 'Map -> Camp', {
-      maxPaintMs: 900,
-      maxLongTaskMs: 850,
-    });
-    await expect(page.getByTestId('camp-tab-fighters')).toBeVisible({ timeout: 15_000 });
-    await measureTap(page, page.getByTestId('camp-tab-fighters'), 'Camp -> Fighters', {
-      maxPaintMs: 900,
-      maxLongTaskMs: 850,
-    });
-    await expect(page.getByTestId('camp-section-tabs-armory')).toBeVisible({ timeout: 15_000 });
-    await auditScreenImages(page, 'Camp Fighters');
-    await measureTap(page, page.getByTestId('camp-section-tabs-armory'), 'Camp -> Armory', {
-      maxPaintMs: 950,
-      maxLongTaskMs: 900,
-    });
-    await auditScreenImages(page, 'Camp Armory');
-    await measureTap(page, page.getByLabel('Back to camp'), 'Camp Armory -> Hub', {
-      maxPaintMs: 700,
-      maxLongTaskMs: 650,
-    });
-    await measureTap(page, page.getByLabel('Back to map'), 'Camp Hub -> Map', {
-      maxPaintMs: 900,
-      maxLongTaskMs: 850,
-    });
-    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 15_000 });
-
-    // 3. LevelPreview (Open -> Loadout Tab -> Switch Fighter -> Toggle Passives -> Enter Fight)
-    await measureTap(page, page.getByTestId('map-play-next'), 'Map -> LevelPreview', {
-      maxPaintMs: 900,
-      maxLongTaskMs: 850,
-    });
-    await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 15_000 });
-    await auditScreenImages(page, 'LevelPreview Briefing');
-
-    await measureTap(page, page.getByTestId('preview-tab-loadout'), 'LevelPreview -> Loadout Tab', {
-      maxPaintMs: 1050,
-      maxLongTaskMs: 950,
-    });
-    await expect(page.getByTestId('preview-fighter-Corgi')).toBeVisible({ timeout: 15_000 });
-    await measureTap(
-      page,
-      page.getByTestId('preview-fighter-Corgi'),
-      'LevelPreview -> Switch Fighter (Corgi)',
-      {
-        maxPaintMs: 500,
-        maxLongTaskMs: 450,
-      }
-    );
-    await measureTap(
-      page,
-      page.getByTestId('preview-passives-toggle'),
-      'LevelPreview -> Toggle Passives',
-      {
-        maxPaintMs: 450,
-        maxLongTaskMs: 400,
-      }
-    );
-    await measureTap(page, page.getByTestId('preview-play'), 'LevelPreview -> Enter Fight', {
-      maxPaintMs: 1350,
-      maxLongTaskMs: 1100,
-    });
-
-    // 4. In-Battle: verify stage + sprite canvas loaded, 1st/2nd/3rd card tap + Match (Dopamine Max), Pause/Resume, Hint
-    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('game-board')).toBeVisible({ timeout: 15_000 });
-    await page.waitForTimeout(500);
-    await auditScreenImages(page, 'Battle Stage');
-
-    const triple = await findValidSetSlotTestIds(page);
-    expect(triple.length).toBe(3);
-
-    await measureTap(page, page.getByTestId(triple[0]), 'Battle -> 1st Card Tap', {
-      maxPaintMs: 450,
-      maxLongTaskMs: 400,
-    });
-    await measureTap(page, page.getByTestId(triple[1]), 'Battle -> 2nd Card Tap', {
-      maxPaintMs: 450,
-      maxLongTaskMs: 400,
-    });
-    await measureTap(
-      page,
-      page.getByTestId(triple[2]),
-      'Battle -> 3rd Card Match (Dopamine Max)',
-      {
-        maxPaintMs: 900,
-        maxLongTaskMs: 850,
-      }
-    );
-    await page.waitForTimeout(700);
-
-    // Pause -> Resume -> Hint
-    await measureTap(page, page.getByTestId('run-pause'), 'Battle -> Pause', {
-      maxPaintMs: 550,
-      maxLongTaskMs: 500,
-    });
-    await expect(page.getByTestId('pause-resume')).toBeVisible({ timeout: 10_000 });
-    await measureTap(page, page.getByTestId('pause-resume'), 'Battle -> Resume', {
-      maxPaintMs: 500,
-      maxLongTaskMs: 450,
-    });
-    await expect(page.getByTestId('pause-resume')).toHaveCount(0);
-
-    const hintBtn = page.getByTestId('run-hint').first();
-    if (await hintBtn.isVisible().catch(() => false)) {
-      await measureTap(page, hintBtn, 'Battle -> Hint', {
-        maxPaintMs: 500,
-        maxLongTaskMs: 450,
-      });
-    }
-
-    const battlePerf = await page.evaluate(() => (window as any).__TRIOEVO_PERF__?.getSnapshot?.());
-    if (battlePerf) {
-      expect(battlePerf.violations).toEqual([]);
-    }
-    expect(errors, 'Zero console/page errors across Adventure Map, Camp, Preview & Battle').toEqual(
-      []
-    );
+    const perf = await page.evaluate(() => (window as any).__TRIOEVO_PERF__?.getSnapshot?.());
+    expect(perf?.violations ?? []).toEqual([]);
+    expect(errors).toEqual([]);
   });
 });

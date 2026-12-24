@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperSurface, WashiTape } from '@/components/papercraft';
-import { AnimatedDisclosure, PopIn, TactilePressable } from '@/adventure/components/ui';
+import { AnimatedDisclosure, PopIn, TactilePressable } from './ui';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';

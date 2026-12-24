@@ -6,8 +6,6 @@ import { groupConnectionComponents } from '@/utils/connectionUtils';
 
 /** High-contrast papercraft-friendly circuit colors (distinct from SET Orange/Blue/Pink). */
 export const LINK_CIRCUIT_PALETTE = ['#0D9488', '#7C3AED', '#D97706', '#0284C7'] as const;
-export const CHAIN_GANG_TETHER_COLOR = '#334155';
-export const CHAIN_GANG_CLASP_COLOR = '#F59E0B';
 const HALO_COLOR = '#FFFDF7';
 
 export interface BoardLinkTethersProps {
@@ -29,7 +27,6 @@ interface TetherSegment {
   key: string;
   pathD: string;
   color: string;
-  isChainGang: boolean;
   isPreviewed: boolean;
   dimmed: boolean;
 }
@@ -41,14 +38,12 @@ interface UnderCardHalo {
   w: number;
   h: number;
   color: string;
-  rimColor: string;
   isPreviewed: boolean;
   dimmed: boolean;
 }
 
 const slotBox = (
   slot: number,
-  cards: readonly CardType[],
   columns: number,
   cellW: number,
   cellH: number,
@@ -60,12 +55,6 @@ const slotBox = (
   const col = slot % columns;
   const x = padX + col * (cellW + gap);
   const y = padTop + row * (cellH + gap);
-  const card = cards[slot];
-  if (card?.isGiant) {
-    const w = cellW * 2 + gap;
-    const h = cellH * 2 + gap;
-    return { x, y, w, h, cx: x + w * 0.5, cy: y + h * 0.5 };
-  }
   return { x, y, w: cellW, h: cellH, cx: x + cellW * 0.5, cy: y + cellH * 0.5 };
 };
 
@@ -108,7 +97,6 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
       }
     }
 
-    const chainSlots = new Set<number>();
     const outSegments: TetherSegment[] = [];
 
     for (let i = 0; i < connections.length; i++) {
@@ -120,23 +108,13 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
       const rowB = Math.floor(conn.positionB / columns);
       if (rowA >= rowCount || rowB >= rowCount) continue;
 
-      const cardA = cards[conn.positionA];
-      const cardB = cards[conn.positionB];
-      const isChainGang = Boolean(cardA?.shackle && cardB?.shackle && cardA.shackle === cardB.id && cardB.shackle === cardA.id);
-      if (isChainGang) {
-        chainSlots.add(conn.positionA);
-        chainSlots.add(conn.positionB);
-      }
-
       const compIdx = componentOfConn[i] ?? 0;
-      const baseColor = isChainGang
-        ? CHAIN_GANG_TETHER_COLOR
-        : LINK_CIRCUIT_PALETTE[compIdx % LINK_CIRCUIT_PALETTE.length];
+      const baseColor = LINK_CIRCUIT_PALETTE[compIdx % LINK_CIRCUIT_PALETTE.length];
       const isPreviewed = activeComponents.has(compIdx);
       const dimmed = hasSelection && activeComponents.size > 0 && !isPreviewed;
 
-      const boxA = slotBox(conn.positionA, cards, columns, cellW, cellH, padX, padTop, gap);
-      const boxB = slotBox(conn.positionB, cards, columns, cellW, cellH, padX, padTop, gap);
+      const boxA = slotBox(conn.positionA, columns, cellW, cellH, padX, padTop, gap);
+      const boxB = slotBox(conn.positionB, columns, cellW, cellH, padX, padTop, gap);
 
       const mx = (boxA.cx + boxB.cx) * 0.5;
       const my = (boxA.cy + boxB.cy) * 0.5;
@@ -159,7 +137,6 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
         key: conn.id || `link-${i}-${conn.positionA}-${conn.positionB}`,
         pathD: `M ${boxA.cx.toFixed(1)} ${boxA.cy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${boxB.cx.toFixed(1)} ${boxB.cy.toFixed(1)}`,
         color: baseColor,
-        isChainGang,
         isPreviewed,
         dimmed,
       });
@@ -171,17 +148,13 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
       const row = Math.floor(slot / columns);
       if (row >= rowCount) continue;
       const card = cards[slot];
-      if (!card || card.giantHostId) continue;
+      if (!card) continue;
 
-      const isChainGang = chainSlots.has(slot);
-      const color = isChainGang
-        ? CHAIN_GANG_TETHER_COLOR
-        : LINK_CIRCUIT_PALETTE[comp % LINK_CIRCUIT_PALETTE.length];
-      const rimColor = isChainGang ? CHAIN_GANG_CLASP_COLOR : color;
+      const color = LINK_CIRCUIT_PALETTE[comp % LINK_CIRCUIT_PALETTE.length];
       const isPreviewed = activeComponents.has(comp);
       const dimmed = hasSelection && activeComponents.size > 0 && !isPreviewed;
       const bleed = isPreviewed ? 4 : 2.5;
-      const box = slotBox(slot, cards, columns, cellW, cellH, padX, padTop, gap);
+      const box = slotBox(slot, columns, cellW, cellH, padX, padTop, gap);
 
       outHalos.push({
         key: `halo-${slot}`,
@@ -190,7 +163,6 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
         w: box.w + bleed * 2,
         h: box.h + bleed * 2,
         color,
-        rimColor,
         isPreviewed,
         dimmed,
       });
@@ -205,14 +177,14 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
     <Svg testID={testID} pointerEvents="none" width={gridW} height={gridH} style={styles.underlay}>
       {segments.map(seg => {
         const strokeOpacity = seg.dimmed ? 0.3 : seg.isPreviewed ? 1 : 0.88;
-        const haloWidth = seg.isPreviewed ? 9.5 : seg.isChainGang ? 8.2 : 7;
-        const lineWidth = seg.isPreviewed ? 5.2 : seg.isChainGang ? 4.4 : 3.8;
+        const haloWidth = seg.isPreviewed ? 9.5 : 7;
+        const lineWidth = seg.isPreviewed ? 5.2 : 3.8;
         return (
           <React.Fragment key={seg.key}>
             <Path
               d={seg.pathD}
               fill="none"
-              stroke={seg.isPreviewed && seg.isChainGang ? CHAIN_GANG_CLASP_COLOR : HALO_COLOR}
+              stroke={HALO_COLOR}
               strokeWidth={haloWidth}
               strokeLinecap="round"
               strokeOpacity={seg.dimmed ? 0.25 : 0.9}
@@ -223,20 +195,8 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
               stroke={seg.color}
               strokeWidth={lineWidth}
               strokeLinecap="round"
-              strokeDasharray={seg.isChainGang ? '6,4' : undefined}
               strokeOpacity={strokeOpacity}
             />
-            {seg.isChainGang && (
-              <Path
-                d={seg.pathD}
-                fill="none"
-                stroke={CHAIN_GANG_CLASP_COLOR}
-                strokeWidth={1.6}
-                strokeLinecap="round"
-                strokeDasharray="2,8"
-                strokeOpacity={strokeOpacity}
-              />
-            )}
           </React.Fragment>
         );
       })}
@@ -251,7 +211,7 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
           ry={13}
           fill={h.color}
           fillOpacity={h.dimmed ? 0.12 : h.isPreviewed ? 0.42 : 0.22}
-          stroke={h.rimColor}
+          stroke={h.color}
           strokeWidth={h.isPreviewed ? 2.4 : 1.5}
           strokeOpacity={h.dimmed ? 0.28 : h.isPreviewed ? 0.95 : 0.72}
         />

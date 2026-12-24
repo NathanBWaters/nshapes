@@ -28,7 +28,7 @@ import Animated, {
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { CraftIcon } from '@/components/papercraft';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER_SHADOW } from '@/utils/colors';

@@ -40,7 +40,7 @@
 - **TrioEvo rule:**
   - Introduce card properties one at a time (*shape & color* → *number* → *shading*) and always name the concrete properties rather than abstract *"traits"*.
   - Frame the rule as **"all 3 the same, or all 3 different — never 2 alike and 1 odd"** so illegal pairs jump out immediately.
-  - On every invalid selection (in Adventure, Summit, **and** Free Play), identify the exact broken property (*e.g., "2 orange and 1 blue — colors must be all the same or all different"*).
+  - On every invalid selection in a fight, identify the exact broken property (*e.g., "2 orange and 1 blue — colors must be all the same or all different"*).
   - Use **`Set`** consistently for a 3-card match across the entire app (never use `"Trio"` or mix `"Trio"` and `"Set"` across lessons, prompts, and guides).
   - Use **one progress currency** in combat: **matches deal damage** (never confuse players with separate *"points"* vs. *"damage"*).
   - Support color-vision accessibility as a first-class feature with live card previews and plain-English descriptions.
@@ -74,7 +74,7 @@ Every rule below traces directly to real friction observed during an unscripted 
 
 ## 3. Banned Jargon & Plain-English Replacement Table
 
-Avoid these terms in player-facing copy across Adventure Mode, Free Play, Camp, Field Guide, Settings, and Starfall Summit (internal code/type names may stay unchanged):
+Avoid these terms in player-facing copy anywhere in the game (internal code/type names may stay unchanged):
 
 | Avoid (Gamer / Dev Jargon) | Use Instead (Plain English) |
 |---|---|

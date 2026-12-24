@@ -114,11 +114,6 @@ const getSnapshot = (): boolean => {
 
 const getServerSnapshot = (): boolean => false;
 
-/** Synchronously read the cached reduced-motion preference outside React. */
-export function getIsReducedMotion(): boolean {
-  return getSnapshot();
-}
-
 /** React hook returning true when the user prefers reduced motion (single app-wide listener). */
 export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);

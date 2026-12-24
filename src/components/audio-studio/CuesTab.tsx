@@ -162,7 +162,7 @@ export const CuesTab: React.FC<CuesTabProps> = ({ cfg }) => {
         </View>
       </SectionCard>
 
-      <SectionCard title={`Menu & Classic Mode SFX (${LEGACY_SFX_NAMES.length})`} subtitle="Non-battle UI clicks, card deal, Free Play & Prism match feedback" icon="delapouite/sound-on" collapsible defaultExpanded={false} modified={!deepEqual(cfg.legacySfx, FACTORY_AUDIO_CONFIG.legacySfx)} onReset={() => AudioConfigStore.resetSection('legacySfx')}>
+      <SectionCard title={`Menu SFX (${LEGACY_SFX_NAMES.length})`} subtitle="Non-battle UI clicks, card deal, Prism match feedback" icon="delapouite/sound-on" collapsible defaultExpanded={false} modified={!deepEqual(cfg.legacySfx, FACTORY_AUDIO_CONFIG.legacySfx)} onReset={() => AudioConfigStore.resetSection('legacySfx')}>
         <View style={studioSt.list}>
           {LEGACY_SFX_NAMES.map((name) => {
             const item = cfg.legacySfx[name];

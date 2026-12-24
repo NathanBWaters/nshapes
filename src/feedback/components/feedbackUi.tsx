@@ -12,10 +12,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { sfx } from '@/audio';
 import Icon, { type IconName } from '@/components/Icon';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
-import type { FeedbackTargetType, FeedbackVerdict, ItemFeedbackEntry } from '../protocol';
+import type { FeedbackVerdict, ItemFeedbackEntry } from '../protocol';
 import { setFeedbackAuthorName, type FeedbackStoreSnapshot } from '../store';
 
 export type FeedbackFilterId = 'unreviewed' | 'needs_work' | 'delete' | 'addressed' | 'love' | 'all';
@@ -69,17 +69,6 @@ export const buildDeckFilters = (opts: { fixedCount?: number; workCount?: number
 
 export const formatSyncSuffix = (store: FeedbackStoreSnapshot, offlineSuffix = 'queued'): string =>
   store.pendingCount > 0 ? ` · ${store.pendingCount} ${offlineSuffix}` : store.syncing ? ' · Syncing...' : ' · Synced';
-
-export const SCOPE_META: Readonly<Record<FeedbackTargetType, { badge: string; prefix: string; accent: string }>> = {
-  weapon: { badge: 'Base Weapon', prefix: 'BASE WEAPON FEEDBACK', accent: COLORS.tealSurface },
-  evolution: { badge: 'Evolution', prefix: 'EVOLUTION FEEDBACK', accent: '#6D28D9' },
-  passive: { badge: 'Passive', prefix: 'PASSIVE FEEDBACK', accent: '#6D28D9' },
-  fighter: { badge: 'Base Fighter', prefix: 'BASE FIGHTER FEEDBACK', accent: COLORS.tealSurface },
-  weapon_fx: { badge: 'Weapon FX', prefix: 'WEAPON FX FEEDBACK', accent: '#D97706' },
-  board_fx: { badge: 'Board FX', prefix: 'BOARD FX FEEDBACK', accent: '#DB2777' },
-  weapon_sfx: { badge: 'Weapon SFX', prefix: 'WEAPON SFX FEEDBACK', accent: '#0F766E' },
-  board_sfx: { badge: 'Board SFX', prefix: 'BOARD SFX FEEDBACK', accent: '#2563EB' },
-};
 
 export const StatusPill: React.FC<{
   label: string; bg: string; border: string; text: string; compact?: boolean; testID?: string;
@@ -185,7 +174,7 @@ export interface FeedbackDeckShellProps {
   isEmpty: boolean; emptyTitle: string; emptySub: string; showEmptyReset: boolean; onEmptyReset: () => void;
   listSlot: React.ReactNode; deckScrollRef: React.RefObject<ScrollView | null>;
   deckContentStyle?: StyleProp<ViewStyle>; itemCount: number; activeIndex: number;
-  onStep: (delta: number) => void; deckBody: React.ReactNode; tipFooter: string;
+  onStep: (delta: number) => void; deckBody: React.ReactNode;
 }
 
 export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
@@ -194,7 +183,7 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
   authorName, tabsSlot, afterTabsSlot, filters, activeFilter, onSelectFilter,
   afterFiltersSlot, search, onChangeSearch, searchPlaceholder, viewMode, onChangeViewMode,
   isEmpty, emptyTitle, emptySub, showEmptyReset, onEmptyReset, listSlot,
-  deckScrollRef, deckContentStyle, itemCount, activeIndex, onStep, deckBody, tipFooter,
+  deckScrollRef, deckContentStyle, itemCount, activeIndex, onStep, deckBody,
 }) => {
   const insets = useSafeAreaInsets();
   const [editingName, setEditingName] = useState(false);
@@ -285,7 +274,6 @@ export const FeedbackDeckShell: React.FC<FeedbackDeckShellProps> = ({
             </TactilePressable>
           </View>
           {deckBody}
-          <Text style={fbSt.tipFooter}>{tipFooter}</Text>
         </ScrollView>
       )}
     </View>
@@ -367,5 +355,4 @@ export const fbSt = StyleSheet.create({
   emptySub: { fontSize: 13, color: '#6E6257', textAlign: 'center', maxWidth: 300 },
   emptyBtn: { marginTop: 6, paddingHorizontal: 16, paddingVertical: 9, borderRadius: RADIUS.button, borderWidth: 2, borderColor: COLORS.deepOnyx, backgroundColor: COLORS.actionYellow },
   emptyBtnText: { fontSize: 13, fontWeight: '900', color: COLORS.deepOnyx },
-  tipFooter: { fontSize: 11, lineHeight: 15.5, color: '#7A7066', textAlign: 'center', paddingHorizontal: 10, paddingTop: 2 },
 });

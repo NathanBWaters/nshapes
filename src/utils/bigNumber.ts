@@ -73,48 +73,5 @@ export const formatBigNumber = (value: number, opts?: FormatBigNumberOptions): s
   return `${sign}${Math.round(abs).toLocaleString('en-US')}`;
 };
 
-/**
- * Format a Set / compounding multiplier compactly: `×1.25`, `×2.5`, `×14.5`, `×125`, `×1.2K`.
- */
-export const formatMultiplier = (mult: number): string => {
-  if (!Number.isFinite(mult)) return '×1';
-  const abs = Math.abs(mult);
-  const sign = mult < 0 ? '-' : '';
-  if (abs >= 999.5) {
-    return `${sign}×${formatBigNumber(Math.round(abs), { compactFrom: 1000 })}`;
-  }
-  if (abs >= 100) {
-    return `${sign}×${Math.round(abs)}`;
-  }
-  if (abs >= 10) {
-    const rounded = Math.round(abs * 10) / 10;
-    return `${sign}×${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}`;
-  }
-  const rounded = Math.round(abs * 100) / 100;
-  if (rounded === 0) return '×0';
-  if (Number.isInteger(rounded)) return `${sign}×${rounded}`;
-  const oneDec = Math.round(abs * 10) / 10;
-  if (Math.abs(rounded - oneDec) < 0.001) return `${sign}×${oneDec.toFixed(1)}`;
-  return `${sign}×${rounded.toFixed(2)}`;
-};
-
 /** Escalating Sakurai impact tiers for exponential damage numbers (keeping legacy `HitTier = 0..3` untouched). */
 export type BigHitTier = 0 | 1 | 2 | 3 | 4 | 5;
-
-export const BIG_HIT_THRESHOLDS = {
-  tier1: 10,
-  tier2: 25,
-  tier3: 50,     // MEGA
-  tier4: 500,    // ULTRA
-  tier5: 5000,   // STARFALL
-  cosmic: 50000, // COSMIC callout inside tier 5
-} as const;
-
-export const bigHitTier = (amount: number): BigHitTier => {
-  if (amount >= BIG_HIT_THRESHOLDS.tier5) return 5;
-  if (amount >= BIG_HIT_THRESHOLDS.tier4) return 4;
-  if (amount >= BIG_HIT_THRESHOLDS.tier3) return 3;
-  if (amount >= BIG_HIT_THRESHOLDS.tier2) return 2;
-  if (amount >= BIG_HIT_THRESHOLDS.tier1) return 1;
-  return 0;
-};

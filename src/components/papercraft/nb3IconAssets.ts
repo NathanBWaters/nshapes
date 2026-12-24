@@ -3,12 +3,12 @@ import { Image, PixelRatio, Platform, StyleSheet, type ImageSourcePropType, type
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { Nb3Image } from './Nb3Image';
-import { preloadNb3Source } from './nb3Preload';
 
 type Img = ImageSourcePropType;
 export type WeaponArtTier = 'sm' | 'hd';
 
 export const WEAPON_ART_SM_MAX_PX = 160;
+/** Size limits for the large pictures (checked by `scripts/validate-assets.ts`). */
 export const WEAPON_ART_HD_MAX_PX = 480;
 export const WEAPON_ART_HD_MIN_PX = 400;
 
@@ -226,17 +226,6 @@ export const NB3_PASSIVE_ICONS: Readonly<Record<string, ImageSourcePropType>> = 
   zoomies: require('../../../assets/papercraft/passives/zoomies.webp') as Img,
 };
 
-export const NB3_UNLOCK_ICONS = {
-  mystery: require('../../../assets/papercraft/icons/unlock-mystery-parcel.webp') as Img,
-  workshop: require('../../../assets/papercraft/icons/unlock-workshop.webp') as Img,
-  coins: require('../../../assets/papercraft/map-icon-coins.webp') as Img,
-  bounties: require('../../../assets/papercraft/icons/unlock-bounties.webp') as Img,
-  weapon_slot: require('../../../assets/papercraft/icons/unlock-weapon-belt.webp') as Img,
-  path: require('../../../assets/papercraft/icons/unlock-secret-path.webp') as Img,
-} as const satisfies Record<string, Img>;
-
-export type Nb3UnlockIconKey = keyof typeof NB3_UNLOCK_ICONS;
-
 const HAS_RN_IMAGE = typeof Image === 'function' || (typeof Image === 'object' && Image !== null);
 const ICON_BOX_CACHE = new Map<number, ImageStyle>();
 
@@ -286,15 +275,6 @@ export function resolveWeaponArtSource(
   const tier = selectWeaponArtTier(size * safeScale, opts?.dpr, opts?.tier);
   const hd = own(NB3_WEAPON_ICONS_HD, weaponId);
   return tier === 'hd' && hd ? { source: hd, tier: 'hd' } : { source: own(NB3_WEAPON_ICONS, weaponId), tier: 'sm' };
-}
-
-export function preloadWeaponArt(
-  weaponId: string, size = 32, opts?: { dpr?: number; tier?: 'auto' | WeaponArtTier; scale?: number }
-): WeaponArtTier | null {
-  const { source, tier } = resolveWeaponArtSource(weaponId, size, opts);
-  if (!source) return null;
-  preloadNb3Source(source);
-  return tier;
 }
 
 interface BaseArtIconProps {

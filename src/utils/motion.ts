@@ -51,12 +51,6 @@ export const MS = { feedback: 120, quick: 180, move: 280, panel: 360, screen: 22
 
 export const exitMs = (enterMs: number): number => Math.round(enterMs * 0.66);
 
-export const travelMs = (baseMs: number, distancePx: number): number => {
-  const d = Math.max(0, distancePx);
-  const factor = d <= 50 ? 0.8 : d <= 100 ? 0.8 + (0.2 * (d - 50)) / 50 : Math.min(2, 1 + 0.3 * Math.log2(d / 100));
-  return Math.round(baseMs * factor);
-};
-
 export const CURVE = {
   enter: [0.16, 1, 0.3, 1], enterSoft: [0.22, 1, 0.36, 1], ui: [0.33, 1, 0.68, 1],
   state: [0.4, 0, 0.2, 1], move: [0.76, 0, 0.24, 1], exit: [0.7, 0, 0.84, 0],
@@ -68,18 +62,6 @@ export const CURVE = {
 /** Formats a `CURVE` 4-tuple as a valid CSS `cubic-bezier(x1, y1, x2, y2)` timing function. */
 export const cssBezier = (curve: readonly [number, number, number, number]): string =>
   `cubic-bezier(${curve[0]}, ${curve[1]}, ${curve[2]}, ${curve[3]})`;
-
-/**
- * Baseline Widely Available CSS `linear()` physics-based spring curves for web micro-interactions
- * (MWG `physics-based-easing` / `natural-interactions`). Use on position/scale only — never opacity.
- * Precede with a standard `ease-out` declaration as fallback for older browsers.
- */
-export const CSS_SPRING = {
-  /** Crisp ~1% overshoot spring (~220 ms) for hover lifts, buttons, and chips */
-  snappy: 'linear(0, 0.34 14%, 0.78 32%, 0.99 54%, 1.01 72%, 1)',
-  /** Friendly ~8% overshoot spring (~300 ms) for popovers, tooltips, and badges */
-  pop: 'linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1)',
-} as const;
 
 const bz = (c: readonly [number, number, number, number]) => Easing.bezier(c[0], c[1], c[2], c[3]);
 
@@ -99,8 +81,6 @@ export const SPRING = {
   loose: { stiffness: 190, damping: 8.3, mass: 1 },
 } as const satisfies Record<string, SpringSpec>;
 
-export const dampingRatio = (s: SpringSpec): number => s.damping / (2 * Math.sqrt(s.stiffness * s.mass));
-
 export const STAGGER = { card: 40, item: 60, word: 90, cap: 500 } as const;
 
 export const staggerDelay = (index: number, count: number, gap: number = STAGGER.item): number => {
@@ -119,92 +99,7 @@ export const reducedStaggerDelay = (
   reduced = false,
 ): number => (reduced ? 0 : staggerDelay(index, count, gap));
 
-export const cascadeDelay = (index: number, firstGap: number = STAGGER.item, shrink = 0.84): number => {
-  let t = 0, gap = firstGap;
-  for (let i = 0; i < index; i++) { t += gap; gap *= shrink; }
-  return Math.round(Math.min(t, STAGGER.cap));
-};
-
-/** Rapid domino-pop stagger for multi-card blasts (gathers pace like cascadeDelay, bounded inside FX_BUDGET). */
-export const BLAST_POP = {
-  firstGapMs: 36,
-  shrink: 0.88,
-  minGapMs: 20,
-  maxSpreadMs: 160,
-  flipMaxSpreadMs: 28,
-  stampMs: 250,
-  burstLeadMs: 80,
-  signatureTtlMs: 190,
-  finaleSignatureTtlMs: 240,
-} as const;
-
-export const blastPopDelayMs = (
-  index: number,
-  count: number,
-  maxSpreadMs: number = BLAST_POP.maxSpreadMs,
-): number => {
-  if (index <= 0 || count <= 1 || maxSpreadMs <= 0) return 0;
-  const clampedIdx = Math.min(index, count - 1);
-  let raw = 0;
-  let rawTotal = 0;
-  let gap: number = BLAST_POP.firstGapMs;
-  for (let i = 0; i < count - 1; i++) {
-    const step = Math.max(BLAST_POP.minGapMs, gap);
-    rawTotal += step;
-    if (i < clampedIdx) raw += step;
-    gap *= BLAST_POP.shrink;
-  }
-  if (rawTotal <= 0) return 0;
-  const scale = rawTotal > maxSpreadMs ? maxSpreadMs / rawTotal : 1;
-  return Math.round(raw * scale);
-};
-
-export const blastPopTotalSpreadMs = (
-  count: number,
-  maxSpreadMs: number = BLAST_POP.maxSpreadMs,
-): number => (count <= 1 ? 0 : blastPopDelayMs(count - 1, count, maxSpreadMs));
-
-/** Rising wildfire stagger for multi-card burns (accelerates upward like rising heat, bounded inside FX_BUDGET). */
-export const FIRE_WAVE = {
-  firstGapMs: 34,
-  shrink: 0.9,
-  minGapMs: 18,
-  maxSpreadMs: 155,
-  flipMaxSpreadMs: 28,
-  stampMs: 145,
-  burstLeadMs: 36,
-  signatureTtlMs: 225,
-  finaleSignatureTtlMs: 285,
-} as const;
-
-export const fireWaveDelayMs = (
-  index: number,
-  count: number,
-  maxSpreadMs: number = FIRE_WAVE.maxSpreadMs,
-): number => {
-  if (index <= 0 || count <= 1 || maxSpreadMs <= 0) return 0;
-  const clampedIdx = Math.min(index, count - 1);
-  let raw = 0;
-  let rawTotal = 0;
-  let gap: number = FIRE_WAVE.firstGapMs;
-  for (let i = 0; i < count - 1; i++) {
-    const step = Math.max(FIRE_WAVE.minGapMs, gap);
-    rawTotal += step;
-    if (i < clampedIdx) raw += step;
-    gap *= FIRE_WAVE.shrink;
-  }
-  if (rawTotal <= 0) return 0;
-  const scale = rawTotal > maxSpreadMs ? maxSpreadMs / rawTotal : 1;
-  return Math.round(raw * scale);
-};
-
-export const fireWaveTotalSpreadMs = (
-  count: number,
-  maxSpreadMs: number = FIRE_WAVE.maxSpreadMs,
-): number => (count <= 1 ? 0 : fireWaveDelayMs(count - 1, count, maxSpreadMs));
-
 export const SCALE = { press: 0.96, pop: 1.08, reward: 1.18, slam: 1.5, windup: 0.9, starStart: 0.88 } as const;
-export const SQUASH = { squash: { x: 1.2, y: 0.8 }, stretch: { x: 0.85, y: 1.15 } } as const;
 
 export type HitTier = 0 | 1 | 2 | 3;
 export type HitKind = 'throw' | 'blast' | 'zap';
@@ -254,8 +149,6 @@ export const geometricShakeKeyframes = (
   return out;
 };
 
-export const geometricShake = geometricShakeKeyframes;
-
 export const viewportShakeScale = (stageW: number): number =>
   !Number.isFinite(stageW) || stageW <= 0 ? 1 : Math.max(0.75, Math.min(1.5, stageW / 375));
 
@@ -276,13 +169,11 @@ export const ENEMY_ATTACK = {
   windTxMult: 0.72, windScaleY: 0.8, windRotateDeg: 11, windPawRatio: 0.04,
   strikeTxMult: -1.65, strikeScaleY: 1.2, strikeRotateDeg: -17, strikePawRatio: -0.16, strikeHeadRotateDeg: -12,
 } as const;
-export const FOE_ATTACK = ENEMY_ATTACK;
 
 export const ENEMY_REGEN = {
   dipMs: 48, dipHoldMs: 32, swellMs: 220, apexHoldMs: 140,
   dipScaleY: 0.87, dipTyRatio: 0.035, swellLiftMult: -0.82, swellScaleY: 1.13,
 } as const;
-export const FOE_REGEN = ENEMY_REGEN;
 
 export const BLINK = { closeMs: 32, holdMs: 48, openMs: 48, doubleGapMs: 90 } as const;
 
@@ -302,20 +193,6 @@ export const CREATURE_FX = {
 
 export const cheerIntensity = (streak: number): number =>
   Math.max(0, Math.min(1, (streak - 1) / (CHEER.streakFull - 1)));
-
-export const textHoldMs = (words: number): number => 500 + 300 * Math.max(1, words);
-
-/** Payoff breath, post-payoff stillness, and short display holds (ms, Disney #9 Timing). */
-export const HOLD = {
-  /** Breath of stillness between a decisive act and its payoff (300–750 ms range) */
-  payoffBreathMs: 300,
-  /** Brief stillness after a hero payoff before secondary UI enters (100–200 ms range) */
-  postPayoffMs: 140,
-  /** Minimum readable flash for 1–2 word stamps */
-  flashWordMs: 400,
-  /** Crisp opacity reveal window for popping stars/medals */
-  starFadeMs: 80,
-} as const;
 
 /** Subtle web fine-pointer 2.5D card micro-tilt tokens (`usePointerTilt`). */
 export const TILT = {
@@ -426,9 +303,6 @@ export const ACCESSIBLE = { fadeMs: 120, maxSafeScaleDelta: 0.05, maxFlashesPerS
 export const reducedFadeMs = (ms: number): number =>
   Math.max(64, Math.min(ACCESSIBLE.fadeMs, Math.round(ms * 0.5)));
 
-/** Back-compat alias for `reducedFadeMs` (clamped at `ACCESSIBLE.fadeMs = 120 ms` for fades only, never read holds). */
-export const reducedMs = reducedFadeMs;
-
 export const BTN_PRESS = {
   downMs: 32,
   pressInMs: 60,
@@ -444,11 +318,6 @@ export const MODAL_MOTION = {
   sheetEnterMs: MS.panel, sheetExitMs: exitMs(MS.panel), popInFromScale: 0.94, popOutToScale: 0.96,
   contentLagMs: OVERLAP.uiContentMs, exitContentLeadMs: OVERLAP.exitContentLeadMs,
   contentTravelY: 8, contentExitY: 6, contentExitRatio: 0.72,
-} as const;
-
-export const WEAPON_FX = {
-  windMs: 64, strikeMs: 120, holdMs: 80, settleMs: 260, burstMs: 440,
-  particleStaggerMs: 48, idleGlintScale: 1.02, flourishScale: 1.14, recoilDeg: 14,
 } as const;
 
 export const SPRITE_TX = {

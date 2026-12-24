@@ -13,21 +13,14 @@
  *  6. `PaperTextureLayer` never emits WebKit-slow `mixBlendMode: 'multiply'` on Web.
  */
 import React from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native';
-import { act, render } from '@testing-library/react-native';
-import { computeLiveGuidance } from '@/adventure/coach';
-import { getLevel } from '@/adventure/data/levels';
-import { createRun } from '@/adventure/engine/run';
-import { createSaveBefore } from '@/adventure/progress';
-import { DopamineCardDestruction } from '@/adventure/fx/dopamineMax/DopamineCardDestruction';
-import type { CardDestructionStyle } from '@/adventure/fx/dopamineMax/destructionStyles';
-import type { Rect } from '@/adventure/fx/types';
+import { AccessibilityInfo,Platform,StyleSheet,Text,View } from 'react-native';
+import { act,render } from '@testing-library/react-native';
+import type { Rect } from '@/fx/types';
 import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardModel } from '@/types';
-import * as setLogic from '@/adventure/engine/sets';
 
 const mockSharedValueCalls: unknown[] = [];
 const mockAnimatedStyleCalls: unknown[] = [];
@@ -100,91 +93,6 @@ describe('Interaction & Render-Budget Perf Guardrails', () => {
     mockFrameCallbackCalls.length = 0;
     mockFullCardMountCount = 0;
     mockStaticCardFaceMountCount = 0;
-  });
-
-  it('mounts 0 full <Card> instances during DopamineCardDestruction across shatter, slice, band, and single modes', () => {
-    const multiPieceStyles: readonly CardDestructionStyle[] = [
-      'shatter-blast',
-      'frost-shatter',
-      'slice-diagonal',
-      'prism-vaporise',
-    ];
-
-    for (const styleKind of multiPieceStyles) {
-      mockFullCardMountCount = 0;
-      mockStaticCardFaceMountCount = 0;
-      const view = render(
-        <DopamineCardDestruction
-          card={SAMPLE_CARD}
-          rect={SAMPLE_RECT}
-          styleKind={styleKind}
-          primaryColor="#F97316"
-          secondaryColor="#FDE047"
-          coreColor="#FFFFFF"
-          ms={340}
-          broken
-        />
-      );
-      expect(mockFullCardMountCount).toBe(0);
-      // Multi-piece break styles render zero-SVG lightweight fragments instead of cloning 2-4 <StaticCardFace> SVGs
-      expect(mockStaticCardFaceMountCount).toBe(0);
-      expect(view.getAllByTestId('card-diamond-red-2-solid').length).toBeGreaterThanOrEqual(2);
-      view.unmount();
-    }
-
-    // Intact pre-break card still renders 1 lightweight <StaticCardFace> and 0 full <Card>
-    mockFullCardMountCount = 0;
-    mockStaticCardFaceMountCount = 0;
-    const singleView = render(
-      <DopamineCardDestruction
-        card={SAMPLE_CARD}
-        rect={SAMPLE_RECT}
-        styleKind="shatter-blast"
-        primaryColor="#F97316"
-        secondaryColor="#FDE047"
-        coreColor="#FFFFFF"
-        ms={340}
-        broken={false}
-      />
-    );
-    expect(mockFullCardMountCount).toBe(0);
-    expect(mockStaticCardFaceMountCount).toBe(1);
-    singleView.unmount();
-  });
-
-  it('skips O(N²) allSets() in computeLiveGuidance on non-tutorial level 2-1 ticks & taps', () => {
-    const lvl21 = getLevel('2-1');
-    const save21 = createSaveBefore('2-1');
-    const run21 = createRun(lvl21, save21, { seed: 201 });
-    // After the opening match on a World 2 level, guidance cannot display during normal play
-    const activeRun = {
-      ...run21,
-      matches: 1,
-      elapsedMs: 4_000,
-      lastMatchAtMs: 2_500,
-    };
-
-    const allSetsSpy = jest.spyOn(setLogic, 'allSets');
-    allSetsSpy.mockClear();
-
-    const g0 = computeLiveGuidance(activeRun, { seenIntro: true, selectedCount: 0, selectedCards: [] });
-    const g1 = computeLiveGuidance(activeRun, {
-      seenIntro: true,
-      selectedCount: 1,
-      selectedCards: [activeRun.board[0]],
-    });
-    const g2 = computeLiveGuidance(activeRun, {
-      seenIntro: true,
-      selectedCount: 2,
-      selectedCards: [activeRun.board[0], activeRun.board[1]],
-    });
-
-    expect(g0).toBeNull();
-    expect(g1).toBeNull();
-    expect(g2).toBeNull();
-    expect(allSetsSpy).toHaveBeenCalledTimes(0);
-
-    allSetsSpy.mockRestore();
   });
 
   it('allocates 0 Reanimated shared values, animated styles, and frame callbacks for static lightweight EnemyAvatar & FighterAvatar', () => {

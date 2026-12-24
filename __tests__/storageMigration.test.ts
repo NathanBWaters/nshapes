@@ -1,12 +1,12 @@
 import {
-  adventureSaveProgressScore,
-  mergeAdventureSaveJson,
-  mergeSpireMetaJson,
-  mergeSpotlightJson,
-  mergeWardrobeJson,
-  runLegacyStorageMigration,
-  type MigratableMMKV,
-  type WebLocalStorageLike,
+adventureSaveProgressScore,
+mergeAdventureSaveJson,
+mergeSpireMetaJson,
+mergeSpotlightJson,
+mergeWardrobeJson,
+runLegacyStorageMigration,
+type MigratableMMKV,
+type WebLocalStorageLike,
 } from '@/utils/storageMigration';
 
 /**

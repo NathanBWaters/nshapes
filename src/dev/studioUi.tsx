@@ -1,18 +1,11 @@
 /**
  * Shared dev-studio UI primitives, theme tokens, and query-param helpers.
  */
-import React, { useEffect } from 'react';
-import {
-  ScrollView, StyleSheet, Text, View,
-  type StyleProp, type TextStyle, type ViewStyle,
-} from 'react-native';
-import { TactilePressable } from '@/adventure/components/ui';
+import React from 'react';
+import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { TactilePressable } from '@/components/ui';
 import Icon, { type IconName } from '@/components/Icon';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
-import type { CharacterName } from '@/types';
 import { COLORS, RADIUS } from '@/utils/colors';
-import { normalizeFighterName } from '@/utils/fighterMigration';
 import { BTN_PRESS } from '@/utils/motion';
 
 export const STUDIO_THEME = {
@@ -36,24 +29,6 @@ export function parseBoolParam(raw: string | undefined, fallback: boolean): bool
 export function parseFloatParam(raw: string | undefined, fallback: number, min: number, max: number): number {
   const n = raw === undefined ? NaN : Number(raw);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-}
-
-export function resolveDevFighter(raw?: string): CharacterName | undefined {
-  if (!raw?.trim()) return undefined;
-  const norm = normalizeFighterName(raw.trim()).toLowerCase();
-  return FIGHTERS.find(f => f.name.toLowerCase() === norm)?.name;
-}
-
-export function useDevSpotlightMode(enable = false): void {
-  const spotlight = useSpotlightOptional();
-  const setAuto = spotlight?.setAutoEnabled;
-  const dismiss = spotlight?.dismissTransient;
-  useEffect(() => {
-    if (!setAuto || !dismiss) return;
-    if (enable) SpotlightStorage.resetAll();
-    setAuto(enable);
-    return () => { dismiss(); setAuto(true); };
-  }, [setAuto, dismiss, enable]);
 }
 
 export type ChipTone = 'light' | 'fx' | 'preset' | 'dark' | 'primary' | 'teal' | 'coral' | 'pill';
@@ -129,31 +104,6 @@ export const StudioPanel: React.FC<{
     )}
     {children}
   </View>
-);
-
-export const StudioStepper: React.FC<{
-  valueText: string; onDec: () => void; onInc: () => void;
-  decLabel?: string; incLabel?: string; decTestID?: string; incTestID?: string; valueTestID?: string;
-}> = ({ valueText, onDec, onInc, decLabel = '−', incLabel = '+', decTestID, incTestID, valueTestID }) => (
-  <View style={studioStyles.stepperGroup}>
-    <TactilePressable testID={decTestID} accessibilityRole="button" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
-      onPress={onDec} style={studioStyles.stepperBtn}>
-      <Text style={studioStyles.stepperText}>{decLabel}</Text>
-    </TactilePressable>
-    <View style={studioStyles.stepperValBox}>
-      <Text style={studioStyles.stepperText} testID={valueTestID}>{valueText}</Text>
-    </View>
-    <TactilePressable testID={incTestID} accessibilityRole="button" pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
-      onPress={onInc} style={studioStyles.stepperBtn}>
-      <Text style={studioStyles.stepperText}>{incLabel}</Text>
-    </TactilePressable>
-  </View>
-);
-
-export const HorizontalChipRow: React.FC<{ testID?: string; children: React.ReactNode }> = ({ testID, children }) => (
-  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={studioStyles.horizRow} testID={testID}>
-    {children}
-  </ScrollView>
 );
 
 export const studioStyles = StyleSheet.create({

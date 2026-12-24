@@ -1,26 +1,18 @@
 import React from 'react';
-import { Text, View } from 'react-native';
-import { render, renderHook, fireEvent, act, within } from '@testing-library/react-native';
-import { FighterAvatar, FIGHTER_MOTION } from '@/components/fighters/FighterAvatar';
-import { EnemyAvatar, ENEMY_MOTION } from '@/components/enemies/EnemyAvatar';
-import { getEnemyPersonality, getEnemyRigPivots } from '@/components/enemies/enemyRegistry';
+import { render,renderHook,fireEvent,act,within } from '@testing-library/react-native';
+import { FighterAvatar,FIGHTER_MOTION } from '@/components/fighters/FighterAvatar';
+import { EnemyAvatar,ENEMY_MOTION } from '@/components/enemies/EnemyAvatar';
+import { getEnemyPersonality,getEnemyRigPivots } from '@/components/enemies/enemyRegistry';
 import { useCreatureMotion } from '@/components/creatures/useCreatureMotion';
-import { useFighterConductor } from '@/hooks/useFighterConductor';
-import { BLINK, CREATURE_ACTING, ENEMY_ATTACK, HIT, THROW, hitstopHoldMs } from '@/utils/motion';
+import { BLINK,CREATURE_ACTING,ENEMY_ATTACK,HIT,THROW,hitstopHoldMs } from '@/utils/motion';
 import { CHARACTERS } from '@/utils/gameDefinitions';
-import { getFighterHealthState, FIGHTER_MOOD_MOTION, resolveFighterAmbientMood, resolveFighterExpression } from '@/utils/fighterAnimations';
-import { TAU, advancePhase, computeVolumePreservedScale, createSecondOrderState, sampleOrganicBreath, sampleOverlappingWave, stepSecondOrder } from '@/utils/proceduralMotion';
+import { getFighterHealthState,FIGHTER_MOOD_MOTION } from '@/utils/fighterAnimations';
+import { TAU,advancePhase,computeVolumePreservedScale,sampleOrganicBreath,sampleOverlappingWave } from '@/utils/proceduralMotion';
 import { getFighterPersonality } from '@/components/fighters/fighterRegistry';
-import { computeMoodLoopRates, computeMoodPoseTargets } from '@/utils/creatureAnimations';
-import { createNewSave } from '@/adventure/progress';
-import { getLevel } from '@/adventure/data/levels';
-import AdventureRun from '@/adventure/components/AdventureRun';
-import Camp from '@/adventure/components/Camp';
-import UnlockReveal from '@/adventure/components/UnlockReveal';
+import { computeMoodLoopRates,computeMoodPoseTargets } from '@/utils/creatureAnimations';
 import { CHARACTERS as RIG_CHARACTERS } from '@/rig/characters';
 import { computeRigBattleWearLayout } from '@/rig/RigBattleWear';
 import { makeReactionChannels } from './testUtils/audioFxTestHarness';
-import { wrapSafeArea } from './testUtils/mockPresets';
 
 const mockWithTiming = jest.fn();
 const mockWithDelay = jest.fn();
@@ -70,41 +62,6 @@ describe('Fighter Animation System', () => {
     it('defaults omitted health to pristine', () => { expect(getFighterHealthState(undefined, 3)).toBe('pristine'); });
   });
 
-  describe('resolveFighterAmbientMood', () => {
-    it('prioritizes defeat at 0 HP and urgent clock-panic at <=10s', () => {
-      expect([
-        resolveFighterAmbientMood({ health: 0, remainingTime: 50, selectedCount: 2 }),
-        resolveFighterAmbientMood({ health: 2, remainingTime: 8, score: 5, targetScore: 15, selectedCount: 2 }),
-        resolveFighterAmbientMood({ health: 2, remainingTime: 8, score: 15, targetScore: 15, selectedCount: 0 }),
-      ]).toEqual(['defeat', 'urgent', 'idle']);
-    });
-    it('responds to card selection curiosity (1) and anticipation (2)', () => {
-      expect([1, 2].map(selectedCount => resolveFighterAmbientMood({ health: 3, selectedCount }))).toEqual(['curious', 'anticipation']);
-    });
-    it('enters streak at 3+ consecutive matches and sleepy when board is idle', () => {
-      expect([
-        resolveFighterAmbientMood({ health: 3, streak: 3, isBoardIdle: true }),
-        resolveFighterAmbientMood({ health: 3, streak: 2, isBoardIdle: true }),
-        resolveFighterAmbientMood({ health: 3 }),
-      ]).toEqual(['streak', 'sleepy', 'idle']);
-    });
-  });
-
-  describe('resolveFighterExpression', () => {
-    it('gives one-shot reactions priority over resting states', () => {
-      expect([
-        resolveFighterExpression({ healthState: 'critical', mood: 'idle', activeReaction: 'joy', isBlinking: false }),
-        resolveFighterExpression({ healthState: 'pristine', mood: 'idle', activeReaction: 'pain', isBlinking: true }),
-        resolveFighterExpression({ healthState: 'scuffed', mood: 'idle', activeReaction: 'relief', isBlinking: false }),
-      ]).toEqual(['happy', 'wince', 'relieved']);
-    });
-    it('reflects progressive grit expressions as health drops when idle', () => {
-      const states = ['pristine', 'scuffed', 'battered', 'critical'] as const;
-      expect(states.map(healthState => resolveFighterExpression({ healthState, mood: 'idle', activeReaction: null, isBlinking: false }))).toEqual(['normal', 'determined', 'bruised_grit', 'bruised_grit']);
-      expect(resolveFighterExpression({ healthState: 'knocked_out', mood: 'idle', activeReaction: 'joy', isBlinking: false })).toBe('ko');
-    });
-  });
-
   describe('FighterAvatar component & bespoke creature rigs', () => {
     it('renders all 6 playable characters plus fallback character cleanly', () => {
       for (const character of CHARACTERS) {
@@ -146,76 +103,6 @@ describe('Fighter Animation System', () => {
     });
   });
 
-  describe('useFighterConductor gameplay hook', () => {
-    function ConductorHarness({ health, maxHealth = 3, onReady }: { health: number; maxHealth?: number; onReady: (api: ReturnType<typeof useFighterConductor>) => void }) {
-      const api = useFighterConductor({ health, maxHealth, remainingTime: 45, score: 3, targetScore: 12, isActiveRound: true });
-      onReady(api);
-      return <View><Text testID="mood">{api.mood}</Text><Text testID="reaction">{api.reaction?.type ?? 'none'}</Text><Text testID="streak">{String(api.streak)}</Text></View>;
-    }
-
-    it('cheers every Set the same way (a streak raises it, never a spin) and resets on mistake', () => {
-      let latest!: ReturnType<typeof useFighterConductor>;
-      const { getByTestId } = render(<ConductorHarness health={3} onReady={api => { latest = api; }} />);
-      for (const n of ['1', '2', '3']) {
-        act(() => { latest.triggerMatch(); });
-        expect([getByTestId('reaction').props.children, getByTestId('streak').props.children]).toEqual(['joy', n]);
-      }
-      expect(getByTestId('mood').props.children).toBe('streak');
-      act(() => { latest.triggerMistake(); });
-      expect([getByTestId('reaction').props.children, getByTestId('streak').props.children]).toEqual(['pain', '0']);
-    });
-
-    it('automatically triggers pain on external HP loss and heal on HP gain', () => {
-      let latest!: ReturnType<typeof useFighterConductor>;
-      const { getByTestId, rerender } = render(<ConductorHarness health={3} maxHealth={4} onReady={api => { latest = api; }} />);
-      rerender(<ConductorHarness health={2} maxHealth={4} onReady={api => { latest = api; }} />);
-      expect(getByTestId('reaction').props.children).toBe('pain');
-
-      const realNow = Date.now;
-      Date.now = () => realNow() + 500;
-      try {
-        rerender(<ConductorHarness health={3} maxHealth={4} onReady={api => { latest = api; }} />);
-        expect(getByTestId('reaction').props.children).toBe('heal');
-      } finally { Date.now = realNow; }
-
-      act(() => { latest.setSelectedCount(2); });
-      expect(getByTestId('mood').props.children).toBe('anticipation');
-    });
-  });
-
-  describe('Adventure Mode v2 integration', () => {
-    it('renders pristine FighterAvatar in heartless tutorial level 1-1', () => {
-      const { getByTestId, queryByTestId } = render(
-        wrapSafeArea(<AdventureRun level={getLevel('1-1')} save={createNewSave()} seed={12345} onFinish={() => {}} onQuit={() => {}} onRestart={() => {}} onCoachMarkSeen={() => {}} />)
-      );
-      expect(getByTestId('adventure-run-fighter').props.accessibilityLabel).toContain('pristine');
-      expect(queryByTestId('fighter-damage-knocked_out')).toBeNull();
-      for (const [btn, fx] of [['mock-board-match', 'throw'], ['mock-board-match', 'throw'], ['mock-board-match', 'joy'], ['mock-board-mistake', 'pain']] as const) {
-        fireEvent.press(getByTestId(btn));
-        expect(getByTestId(`fighter-fx-${fx}`)).toBeTruthy();
-      }
-    });
-
-    it('renders FighterAvatar for unlocked fighters at Camp while keeping locked fighters secret', () => {
-      const { getByTestId, queryByTestId } = render(wrapSafeArea(<Camp save={createNewSave()} initialTab="fighters" onChange={() => {}} onClose={() => {}} />));
-      expect([Boolean(getByTestId('camp-fighter-avatar-Orange Tabby')), queryByTestId('camp-fighter-avatar-Sly Fox'), Boolean(getByTestId('camp-fighter-caged-Sly Fox')), Boolean(getByTestId('camp-fighter-silhouette-Sly Fox'))]).toEqual([true, null, true, true]);
-    });
-
-    it('keeps silhouette before reveal and showcases living FighterAvatar upon reveal in UnlockReveal', () => {
-      jest.useFakeTimers();
-      try {
-        const { getByTestId, queryByTestId } = render(
-          <UnlockReveal unlocks={[{ kind: 'fighter', name: 'Sly Fox', star: 1 }]} save={createNewSave()} onUseFighter={() => {}} onEquipCharm={() => {}} onDone={() => {}} />
-        );
-        expect(queryByTestId('unlock-revealed-fighter')).toBeNull();
-        fireEvent.press(getByTestId('unlock-reveal'));
-        act(() => { jest.advanceTimersByTime(1000); });
-        expect(getByTestId('unlock-revealed-fighter').props.accessibilityLabel).toContain('Sly Fox');
-        expect(queryByTestId('fighter-fx-ecstatic')).toBeNull();
-      } finally { jest.useRealTimers(); }
-    });
-  });
-
   describe('Procedural Motion & Seamless State Transition Engine', () => {
     it('maintains strict C0 phase continuity across abrupt loop frequency changes', () => {
       const dt = 1 / 60;
@@ -231,18 +118,6 @@ describe('Fighter Animation System', () => {
       const [torso, head, ear] = [0, 0.68, 1.28].map(lag => sampleOverlappingWave(1.1, lag));
       expect(torso).not.toBeCloseTo(head, 2);
       expect(head).not.toBeCloseTo(ear, 2);
-    });
-
-    it('preserves momentum across mid-flight reversals and remains stable on frame hitches', () => {
-      let state = createSecondOrderState(0);
-      for (let i = 0; i < 8; i++) state = stepSecondOrder(state, 12, 1 / 60, 3.0, 0.65, 0.2);
-      expect(state.y > 1 && state.yd > 0).toBe(true);
-      let settled = stepSecondOrder(state, -10, 1 / 60, 3.0, 0.65, 0.2);
-      expect(Math.abs(settled.y - state.y)).toBeLessThan(2.5);
-      for (let i = 0; i < 90; i++) settled = stepSecondOrder(settled, -10, 1 / 60, 3.0, 0.65, 0.2);
-      expect(settled.y).toBeCloseTo(-10, 1);
-      const hitched = stepSecondOrder(createSecondOrderState(0), 100, 0.25, 4.0, 0.5, 0.5);
-      expect(Number.isFinite(hitched.y) && Number.isFinite(hitched.yd)).toBe(true);
     });
 
     it('enforces constant-area volume conservation (scaleX * scaleY === 1)', () => {

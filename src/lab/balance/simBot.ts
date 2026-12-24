@@ -5,7 +5,7 @@
  * Jest tests, and PBT suites share the exact same deterministic bot engine.
  */
 import type { Card, CharacterName } from '@/types';
-import { allSets } from '@/adventure/engine/sets';
+import { allSets } from '@/utils/setMath';
 import {
   LAB_FIGHTER_PASSIVES,
   LAB_RELIC_MAP,

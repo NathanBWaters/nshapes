@@ -234,27 +234,6 @@ export function loadUnseenWardrobeAssets(): Set<WardrobeAssetKey> {
   return new Set(getCachedSnapshot().unseen);
 }
 
-export function saveWardrobeState(
-  map: CharacterWardrobeMap,
-  unlocked?: ReadonlySet<WardrobeAssetKey> | readonly WardrobeAssetKey[],
-  unseen?: ReadonlySet<WardrobeAssetKey> | readonly WardrobeAssetKey[]
-): void {
-  const clean = cloneMap(map);
-  const snap = getCachedSnapshot();
-  const resolvedSet = normalizeUnlockedAssetSet(
-    unlocked !== undefined ? (Array.isArray(unlocked) ? unlocked : [...unlocked]) : [...snap.unlocked],
-    clean
-  );
-  const resolvedUnseen = normalizeUnseenAssetSet(
-    unseen !== undefined ? (Array.isArray(unseen) ? unseen : [...unseen]) : [...snap.unseen],
-    resolvedSet
-  );
-  persistPayload(clean, resolvedSet, resolvedUnseen);
-  notifyAll(listeners, cloneMap(clean));
-  notifyAll(unlockListeners, new Set(resolvedSet));
-  notifyAll(unseenListeners, new Set(resolvedUnseen));
-}
-
 export function loadWardrobeMap(): CharacterWardrobeMap {
   return cloneMap(getCachedSnapshot().loadouts);
 }

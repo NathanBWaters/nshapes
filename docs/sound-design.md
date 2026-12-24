@@ -1,9 +1,8 @@
 # Sound design: the adaptive score
 
-Adventure Mode's sound is one piece of music that the fight plays. On web (and
+A fight's sound is one piece of music that the fight plays. On web (and
 native builds with `react-native-audio-api`), every note, drum, biome bed and
-effect is synthesized live in `src/audio/`; native builds without live Web Audio
-fall back seamlessly to mastered `.m4a` loops & cues via `src/audio/nativeBridge.ts`.
+effect is synthesized live in `src/audio/`; the native module is only there in a build that includes it.
 
 Four ideas hold it together.
 
@@ -31,8 +30,8 @@ Four ideas hold it together.
 
 Try it all at **`/dev/sound`** (the sound studio): toggle Monitor Mode
 (`Flat Stereo` / `Phone Sim 300–5kHz Mono` / `Low Vol -12 dB`), inspect live
-voices/stolen counts/per-tier meters, audition all 10 arrangements, 6 fighters,
-biome ambience, 64 weapons, and 208 evolution themes. See
+voices/stolen counts/per-tier meters, audition every arrangement, 15 heroes,
+biome ambience, every weapon, and the evolution themes. See
 [sound-audition-checklist.md](./sound-audition-checklist.md) for the 4-environment
 real-hardware verification checklist.
 
@@ -47,7 +46,7 @@ real-hardware verification checklist.
 | The band softening gently (never dead) | You have not made a Set for 10–34 s (`leadGain` floors at `0.35`, filter at `9,500 Hz`) | `idleStartMs`, `idleThinMs`, `idleQuietMs` |
 | A drum roll and kettledrum under it all | The foe is under 20% HP: finish it | `finisher` |
 | The band getting faster | Your streak (+2%/Set, up to +10%) & clock, capped at `maxTempo: 1.18` (~175 BPM boss peak) | `comboTempo`, `maxTempo` |
-| Everything a key higher and brighter, new drums, bells | An evolution is live. Each of the 208 recipes has its own theme. | evolutions → `lift`, mode, groove |
+| Everything a key higher and brighter, new drums, bells | An evolution is live. | evolutions → `lift`, mode, groove |
 | The evolution's layer cutting in and out | It ends in 5 seconds | `evolutionFading` |
 | A semitone up | The next wave | wave → `lift` |
 | Half speed, mellow vibes, a ride cymbal | Level-up pick or the shop: take your time | `lounge` |
@@ -83,14 +82,11 @@ src/audio/
   director.ts       fight state (FightMood) → Mix, capAlerts, resolveLeadMode (pure)
   band.ts           16-bar A-B sequencer, 24 immediate cues, 4-tier cue book, Kill-Cam & mount-sync APIs
   ambience.ts       zero-timer procedural biome ambience bed wired to appLifecycle
-  fightAudio.ts     RunState → FightMood; fight events → cues (pure mapping)
-  songs.ts          INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B & 10 arrangements
-  nativeBridge.ts   expo-av .m4a loop & cue bridge for native builds without Web Audio
   index.ts          public API: music, band, ambience, sfx(), renderOffline()
 ```
 
 ## Checking it without speakers (and on real hardware)
 
-- `npx jest __tests__/audioScore.test.ts`: theory, all 64 weapons & 208 recipes, 4-tier priority bus & voice stealing, `capAlerts`, `o.dur` pluck decay, 0.35 s SFX room / zero SFX echo, 24 immediate cues, 16-bar A–B & `INTRO_PICKUP`, Summit 136 BPM & `maxTempo: 1.18`, Ionian hook integrity, 6 fighter voices, biome ambience lifecycle, and MMKV-gated impact-synced haptics.
+- `npx jest __tests__/audioScore.test.ts`: theory, voices, the priority bus, alerts and levels.
 - `/dev/sound` → **Check levels** renders a 16 s scripted fight offline and reports Stereo Peak, Mono-Sum Peak, Broadband RMS, and `300–5000 Hz` Phone-Band RMS.
 - Real-device verification checklist: [docs/sound-audition-checklist.md](./sound-audition-checklist.md).

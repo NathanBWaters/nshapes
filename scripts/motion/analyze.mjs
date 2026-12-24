@@ -44,8 +44,8 @@ export function cropStabilizedFrame(img, cx, cy, width, height) {
 
 export const SPRITE_VIEWPORT_KEYS = ['fighter-sprite-viewport', 'enemy-sprite-viewport'];
 const SPRITE_VIEWPORT_TRACK_PREFIXES = {
-  'fighter-sprite-viewport': ['fighter-sprite-viewport', 'main-menu-mascot', 'adventure-run-fighter', 'fighter-avatar'],
-  'enemy-sprite-viewport': ['enemy-sprite-viewport', 'adventure-run-enemy', 'preview-enemy-avatar', 'results-enemy-avatar', 'enemy-avatar'],
+  'fighter-sprite-viewport': ['fighter-sprite-viewport', 'main-menu-mascot', 'fighter-avatar'],
+  'enemy-sprite-viewport': ['enemy-sprite-viewport', 'enemy-avatar'],
 };
 
 function matchesTrackPrefix(label, pref) {

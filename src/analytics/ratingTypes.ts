@@ -15,3 +15,6 @@ export type FunTag =
   | 'too_slow'
   | 'confusing'
   | 'bug_in_game';
+
+/** How a finished floor ended. `survived` and `practice` only appear in events from the retired modes. */
+export type BattleOutcome = 'won' | 'survived' | 'lost' | 'practice' | 'left';

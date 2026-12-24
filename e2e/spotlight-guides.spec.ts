@@ -20,25 +20,21 @@ function attachErrorGuard(page: Page): () => void {
 test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
   test.use({ viewport: MOBILE_VIEWPORT });
 
-  test('Studio sandbox: Combat Top-Left freeze, calm Menu Bottom-Right pause guide, and Turn off tips', async ({ page }) => {
+  test('Studio sandbox: a two-step menu guide, a one-step guide, and Turn off tips', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
     await page.goto('/dev/spotlight', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('dev-spotlight-studio')).toBeVisible({ timeout: 20000 });
 
-    // 1. Combat Top-Left 2-step Counter Bar spotlight
-    await page.getByTestId('sandbox-launch-combat').click();
+    // 1. The Shop guide, two steps
+    await page.getByTestId('sandbox-launch-shop').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByTestId('spotlight-speaker-left')).toBeVisible();
+    await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByTestId('spotlight-cutout')).toBeVisible();
     await expect(page.getByTestId('spotlight-focus-ring')).toBeVisible();
-    await expect(page.getByText('Incoming Enemy Attack!')).toBeVisible();
+    await expect(page.getByText('Buy Upgrades Here!')).toBeVisible();
 
-    // Advance Step 1 -> Step 2 (Perfect Counter / Huge Explosion)
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText(/Gold Zone = Huge Explosion!/)).toBeVisible();
-
-    // Finish Step 2 -> smooth exit
+    // The second step may be skipped when its button is not on screen
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
     await expect(page.getByText(/CATALOG \(1\/\d+ SEEN/)).toBeVisible();
@@ -47,11 +43,11 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await page.getByTestId('sandbox-launch-menu').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByText('Spend Your Coins at Camp!')).toBeVisible();
+    await expect(page.getByText('You Have 2 Floor Retries!')).toBeVisible();
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    // Underlying Camp button works freely once dismissed
+    // The button underneath works freely once dismissed
     await page.getByTestId('sandbox-interactive-btn').click();
     await expect(page.getByText(/tapped 1×/)).toBeVisible({ timeout: 3000 });
 
@@ -66,62 +62,6 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     // Reset restores ACTIVE state
     await page.getByTestId('dev-spotlight-reset').click();
     await expect(page.getByText(/ACTIVE/)).toBeVisible();
-
-    assertNoErrors();
-  });
-
-  test('Adventure Mode (?guides=true): Map -> Camp -> Skill Tree calm pause guides', async ({ page }) => {
-    const assertNoErrors = attachErrorGuard(page);
-
-    await page.goto('/dev/adventure?save=before:1-7&guides=true', { waitUntil: 'domcontentloaded' });
-
-    // Map Intro auto-triggers with Menu Bottom-Right speaker (2 calm pause steps: Stars -> Camp)
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByText('Your Stars Unlock Everything!')).toBeVisible();
-
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText('Power Up at Camp!')).toBeVisible({ timeout: 5000 });
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
-
-    // Open Camp freely -> Camp Hub opens focused on Workshop
-    await page.getByTestId('map-dock-camp').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText('Spend Your Coins Here!')).toBeVisible();
-    await page.getByTestId('spotlight-skip').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
-
-    // Open Fighters tab cleanly (no Skill Trees)
-    await page.getByTestId('camp-tab-fighters').click();
-    await expect(page.getByTestId('camp-open-tree-Orange Tabby')).toHaveCount(0);
-
-    assertNoErrors();
-  });
-
-  test('Starfall Summit Roguelike (?guides=true): Map Intro, Build Modal Help PortalHost & Combat Top-Left Freeze', async ({ page }) => {
-    const assertNoErrors = attachErrorGuard(page);
-
-    // 1. Summit Map Intro (2 calm pause steps)
-    await page.goto('/dev/summit?start=true&guides=true', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByText('Hearts Carry Between Fights!', { exact: true })).toBeVisible();
-    await page.getByTestId('spotlight-skip').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
-
-    // Open Build Modal -> trigger on-demand ? Help guide ABOVE the modal via SpotlightPortalHost
-    await page.getByTestId('spire-open-build').click();
-    await page.getByTestId('spire-build-help-btn').click({ timeout: 6000 });
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText('Your Summit Weapons')).toBeVisible();
-    await page.getByTestId('spotlight-skip').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
-
-    // 2. Summit Combat -> Fighter stays TOP-LEFT when board is out!
-    await page.goto('/dev/summit?start=true&fight=true&guides=true', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 20000 });
-    await expect(page.getByTestId('spotlight-speaker-left')).toBeVisible();
 
     assertNoErrors();
   });

@@ -2,10 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { studio } from './shot-kit.mjs';
 
 const SHOTS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots');
-const PREFERRED = ['fx', 'fight', 'board', 'creatures', 'results', 'screens', 'pr'];
+const PREFERRED = ['lab', 'menu', 'creatures'];
 
 const areaFiles = fs.readdirSync(SHOTS_DIR).filter(f => f.endsWith('.mjs')).sort((a, b) => {
   const [aa, ab] = [a.slice(0, -4), b.slice(0, -4)];
@@ -28,7 +27,6 @@ for (const file of areaFiles) {
 
 export function resolveShot(name) {
   if (SHOTS[name]) return SHOTS[name];
-  if (name.startsWith('fx:')) return studio(name, `fx-event-${name.slice(3)}`, `Fight event "${name.slice(3)}" alone (effects studio)`);
   throw new Error(`Unknown shot "${name}". Run: npm run motion:shots`);
 }
 
@@ -38,7 +36,6 @@ export function describeShots() {
     const list = Object.values(SHOTS).filter(s => s.area === area);
     lines.push('', `${area}${list.length ? '' : '  (none yet)'}`);
     for (const s of list) lines.push(`  ${s.id.padEnd(20)} ${s.about}`);
-    if (area === 'fx') lines.push(`  ${'fx:<event>'.padEnd(20)} Any one fight event, e.g. fx:hit, fx:blast, fx:heal (every key of EVENT_FX in src/adventure/fx/catalog.ts)`);
   }
   return lines.join('\n');
 }

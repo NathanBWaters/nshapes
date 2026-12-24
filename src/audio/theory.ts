@@ -30,25 +30,6 @@ export const shade = (mode: ModeName, steps: number): ModeName => {
   return BRIGHTNESS[Math.max(0, Math.min(BRIGHTNESS.length - 1, i))];
 };
 
-export const isMinor = (mode: ModeName): boolean => mode === 'dorian' || mode === 'aeolian';
-
-/**
- * The four-bar chord loop, as the scale degree of each chord's root. The tune
- * was written over I vi IV V; each mode swaps out the one chord that would
- * turn sour in it (lydian's IV and dorian's vi are diminished), for the chord
- * that mode is famous for.
- */
-export const PROGRESSIONS: Record<ModeName, number[]> = {
-  lydian: [0, 5, 1, 4],     // I  vi  II  V
-  ionian: [0, 5, 3, 4],     // I  vi  IV  V
-  mixolydian: [0, 5, 3, 4], // I  vi  IV  v
-  dorian: [0, 3, 6, 4],     // i  IV  bVII v
-  aeolian: [0, 5, 3, 4],    // i  bVI iv  v
-};
-
-/** Root degree of the chord under bar `bar`. */
-export const chordRoot = (mode: ModeName, bar: number): number => PROGRESSIONS[mode][((bar % 4) + 4) % 4];
-
 /** Semitones above the tonic of any degree (negative and beyond-the-octave degrees wrap by octaves). */
 export const degreeToSemis = (mode: ModeName, degree: number): number => {
   const d = Math.round(degree);
@@ -64,31 +45,6 @@ export const degreeToMidi = (mode: ModeName, key: number, degree: number, octave
 
 export const degreeToFreq = (mode: ModeName, key: number, degree: number, octave: number): number =>
   midiToFreq(degreeToMidi(mode, key, degree, octave));
-
-const LETTER_DEGREE: Record<string, number> = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
-
-/** "E5" → its scale degree and octave. The tune is written in C major, so letters are degrees. */
-export const parseNote = (token: string): { degree: number; octave: number } | null => {
-  const m = /^([A-G])(-?\d)$/.exec(token);
-  return m ? { degree: LETTER_DEGREE[m[1]], octave: parseInt(m[2], 10) } : null;
-};
-
-/** The i-th tone of a chord built on `root`, stacking thirds: root, third, fifth, seventh, ninth… */
-export const chordTone = (root: number, i: number): number => root + 2 * i;
-
-/** Root, third, fifth and the octave: the four notes of a strum. */
-export const strum = (root: number): number[] => [root, root + 2, root + 4, root + 7];
-
-/**
- * The streak ladder: the notes a run of Sets climbs. Five-note scales have no
- * sour note over any chord of the loop, so every rung is safe: major
- * pentatonic in the bright modes, minor pentatonic in the dark ones.
- */
-export const ladderDegree = (mode: ModeName, rung: number): number => {
-  const scale = isMinor(mode) ? [0, 2, 3, 4, 6] : [0, 1, 2, 4, 5];
-  const r = Math.max(0, Math.round(rung));
-  return scale[r % 5] + 7 * Math.floor(r / 5);
-};
 
 /** The rung a combo of `combo` Sets rings (1 Set = the tonic), capped three octaves up. */
 export const LADDER_TOP = 14;

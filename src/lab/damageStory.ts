@@ -3,7 +3,7 @@
  *
  * Pure, deterministic data transform that converts Summit Peak's `LabMatchRecord[]`
  * (for a single floor) or `LabFloorDamageEntry[]` (for a full climb) into TrioEvo's
- * canonical `DamageStory` contract so Summit Peak reuses Adventure Mode's animated
+ * canonical `DamageStory` contract so Summit Peak reuses the animated
  * stacked-area SVG damage graph and ranked weapon/source breakdown bars directly!
  */
 import type { IconName } from '@/components/Icon';
@@ -14,7 +14,7 @@ import {
   type DamageSourceSummary,
   type DamageStory,
   type DamageTimelinePoint,
-} from '@/adventure/engine/damageStory';
+} from '@/components/damageStory/story';
 import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
@@ -404,6 +404,9 @@ export const describeLabDamageSource = (
   sourceId: string,
   run: LabRunState
 ): { title: string; subtitle: string; description: string; bullets: LabBullets } | null => {
+  if (sourceId === 'set:cards') {
+    return { title: 'Your Sets', subtitle: 'Every Set', ...said({ good: [{ icon: 'hit', text: 'The cards you match, with their Holo and spot damage' }] }) };
+  }
   if (sourceId.startsWith('lab_weapon:')) {
     const wid = sourceId.slice(11);
     const w = LAB_WEAPON_MAP.get(wid);

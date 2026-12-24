@@ -10,6 +10,10 @@ git worktree add ../trioevo-old-modes 46d10bd9
 
 There, Adventure is in `src/adventure/`, Starfall Summit in `src/spire/`, and their design docs are `docs/adventure-design.md`, `docs/adventure-v3-design.md` and `docs/balance-system.md`.
 
+## The storyteller, parked
+
+The old game could turn a climb into a short film: a "director" read the fight log, picked the best moments, and played them back or rendered them to a video. It is **parked, not thrown away**. Its analyzer and player read the old engine's fight log, so they went with that engine; they are in git at `46d10bd9` under `src/director/`. Still here: the storyboard format (`src/director/protocol.ts`, `storyboardSchema.ts`), the renderer (`remotion/`) and the video service (`workers/clip-renderer/`). To bring it back, Summit Peak needs a log of its big moments that the director can read. "Who was who" at the end of a climb is the small version of the same idea.
+
 ## Adventure in short
 
 A path of 61 fights across 5 worlds. Each level taught one new thing, paid up to three stars, and some hid a secret side path. Between fights you went to Camp to grow your heroes.

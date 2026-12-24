@@ -13,34 +13,34 @@
  *     `ricochet`, `echo`, `linkSnap`, `traitShift`, `shopLock`, `freeReroll`, `evoForge`, `endless`).
  */
 import * as fc from 'fast-check';
-import type { AttributeName, Card, CharacterName } from '@/types';
+import type { AttributeName,Card,CharacterName } from '@/types';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
-import { allSets } from '@/adventure/engine/sets';
+import { allSets } from '@/utils/setMath';
 import {
-  LAB_ATTRIBUTES,
-  LAB_ENEMIES,
-  LAB_FIGHTER_PASSIVES,
-  LAB_PRESETS,
-  LAB_RELIC_MAP,
-  LAB_RELICS,
-  LAB_WEAPON_MAP,
-  LAB_WEAPONS,
+LAB_ATTRIBUTES,
+LAB_ENEMIES,
+LAB_FIGHTER_PASSIVES,
+LAB_PRESETS,
+LAB_RELIC_MAP,
+LAB_RELICS,
+LAB_WEAPON_MAP,
+LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
-  computeLabLiveStats,
-  isLabCardMarked,
-  LAB_FINAL_FLOOR,
-  LAB_GRID_COLS,
-  LAB_MAX_BOARD,
-  LAB_MAX_CHAIN_STEPS,
-  LAB_MAX_WEAPONS,
-  LAB_MIN_BOARD,
+computeLabLiveStats,
+isLabCardMarked,
+LAB_FINAL_FLOOR,
+LAB_GRID_COLS,
+LAB_MAX_BOARD,
+LAB_MAX_CHAIN_STEPS,
+LAB_MAX_WEAPONS,
+LAB_MIN_BOARD,
 } from '@/lab/engine';
 import type {
-  ChainStep,
-  LabFightState,
-  LabPresetId,
-  LabRunState,
+ChainStep,
+LabFightState,
+LabPresetId,
+LabRunState,
 } from '@/lab/types';
 
 // ─── 1. Canonical Summit Peak Registries ─────────────────────────────────────

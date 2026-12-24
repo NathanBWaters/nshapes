@@ -7,36 +7,23 @@
  * #86 (PaperSticker native/animated parity), #94 (TheaterCurtain no stretch).
  */
 import React from 'react';
-import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { Platform,StyleSheet,View } from 'react-native';
+import { act,fireEvent,render } from '@testing-library/react-native';
 import {
-  DEFAULT_KEYBINDINGS,
-  KEYBINDING_PRESETS,
-  KeybindingsStorage,
-  getDuplicateKeyMap,
+DEFAULT_KEYBINDINGS,
+KEYBINDING_PRESETS,
+KeybindingsStorage,
+getDuplicateKeyMap,
 } from '@/utils/keybindings';
 import { CARD_PALETTES } from '@/utils/cardColors';
-import { COLORS, PAPER } from '@/utils/colors';
 import { TextSizeStorage } from '@/utils/textSizeStorage';
-import Notification from '@/components/Notification';
-import { EVO_ACCENT, EVO_CREAM, EvoHudPill, EvoInlinePill } from '@/components/EvoBadge';
-import { EvoRichText } from '@/adventure/components/EvoRichText';
-import { EvoCounterExplainerProvider } from '@/adventure/components/EvoCounterExplainer';
 import KeybindingSheet from '@/components/KeybindingSheet';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import MainMenu from '@/components/MainMenu';
-import { Nb3Image, NB3_SILHOUETTE_TINT } from '@/components/papercraft/Nb3Image';
-import { PaperSticker } from '@/components/papercraft/PaperSticker';
-import { TheaterCurtain } from '@/components/papercraft/TheaterCurtain';
-import { createNewSave } from '@/adventure/progress';
-import { ADVENTURE_IMPORT_BACKUP_KEY, loadAdventureSave, writeAdventureSave } from '@/adventure/save';
-import { encodeFullSaveBackup } from '@/adventure/saveShare';
-import { loadLoadoutPresets, saveLoadoutPreset } from '@/adventure/loadoutPresets';
-import { createInitialSpireMeta, resetSpireStorage } from '@/spire/save';
+import { Nb3Image,NB3_SILHOUETTE_TINT } from '@/components/papercraft/Nb3Image';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
-import * as posthog from '@/analytics/posthog';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
@@ -44,7 +31,6 @@ jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgPr
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
-jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -83,8 +69,6 @@ const withPlatformOS = <T,>(os: 'ios' | 'android' | 'web', fn: () => T): T => {
 describe('Top 100 UI/UX/A11y Core Fixes', () => {
   beforeEach(() => {
     storage.clearAll();
-    resetSpireStorage();
-    writeAdventureSave(createNewSave());
     KeybindingsStorage.reset();
     TextSizeStorage.set('normal');
     WardrobeStorage.resetAll();
@@ -152,39 +136,6 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     });
   });
 
-  it('#31 & #32: meets WCAG AA >= 4.5:1 across PAPER.inkSoft, Notification, EvoBadge, and restores OS Dynamic Type & Web button role', () => {
-    expect(contrastRatio(PAPER.inkSoft, PAPER.creamDeep)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(PAPER.inkSoft, PAPER.creamMuted)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(EVO_ACCENT, EVO_CREAM)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#FFFDF7', EVO_ACCENT)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#FFFFFF', COLORS.tealSurface)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#FFFFFF', COLORS.redSurface)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio('#FFFFFF', COLORS.orangeSurface)).toBeGreaterThanOrEqual(4.5);
-
-    const notif = render(<Notification message="Saved!" type="warning" onClose={() => {}} />);
-    const notifRoot = notif.toJSON() as { props: { accessibilityRole?: string; accessibilityLiveRegion?: string; style: StyleProp<ViewStyle> } };
-    expect(notifRoot.props.accessibilityRole).toBe('alert');
-    expect(notifRoot.props.accessibilityLiveRegion).toBe('polite');
-    expect(StyleSheet.flatten(notifRoot.props.style).backgroundColor).toBe(COLORS.orangeSurface);
-    notif.unmount();
-
-    withPlatformOS('web', () => {
-      const evoView = render(
-        <EvoCounterExplainerProvider>
-          <EvoInlinePill onPress={() => {}} liveCount={3} testID="evo-pill-web" />
-          <EvoHudPill count={4} testID="evo-hud-web" />
-          <EvoRichText text="Deals +{evo}" evoCounter={4} evoScaling={{ formula: { kind: 'add', base: 2 }, target: 'damage' }} />
-        </EvoCounterExplainerProvider>
-      );
-      expect(evoView.getByTestId('evo-pill-web').props.accessibilityRole).toBe('button');
-      const allTexts = evoView.UNSAFE_getAllByType(Text);
-      for (const t of allTexts) {
-        expect(t.props.allowFontScaling).not.toBe(false);
-      }
-      evoView.unmount();
-    });
-  });
-
   it('#31 & #71: scales real SettingsSheet & MainMenu typography with useTextScale and enforces >= 44px RoundFunPrompt tag chips', () => {
     const normalSettings = render(wrap(<SettingsSheet visible onClose={() => {}} />));
     const normalSize = StyleSheet.flatten(normalSettings.getByText('Fight Effects').props.style).fontSize;
@@ -221,39 +172,6 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     view.unmount();
   });
 
-  it('#86 & #94: PaperSticker preserves animated Web rim & native border/elevation, and TheaterCurtain avoids resizeMode="stretch"', () => {
-    withPlatformOS('web', () => {
-      const animSticker = render(
-        <PaperSticker borderPx={2.6} animated showShadow testID="anim-web-sticker">
-          <View style={{ width: 32, height: 32 }} />
-        </PaperSticker>
-      );
-      const child = animSticker.getByTestId('anim-web-sticker').props.children;
-      const flat = StyleSheet.flatten(child.props.style) as Record<string, unknown>;
-      // Lightweight 4-cardinal zero-blur die-cut rim preserved on animated Web rigs
-      expect((String(flat.filter ?? '').match(/drop-shadow\(/g) ?? []).length).toBe(4);
-      animSticker.unmount();
-    });
-
-    withPlatformOS('android', () => {
-      const nativeSticker = render(
-        <PaperSticker borderPx={2.6} showShadow testID="native-android-sticker">
-          <View style={{ width: 32, height: 32 }} />
-        </PaperSticker>
-      );
-      const flat = StyleSheet.flatten(nativeSticker.getByTestId('native-android-sticker').props.style);
-      expect(flat.borderColor).toBe('#FFFFFF');
-      expect(flat.borderWidth).toBeGreaterThan(0);
-      expect(flat.elevation).toBeGreaterThan(0);
-      nativeSticker.unmount();
-    });
-
-    const theater = render(<TheaterCurtain showPedestal={false} showSpotlight showStars animateReveal={false} testID="theater-no-stretch" />);
-    expect(theater.getByTestId('theater-bg-image', { includeHiddenElements: true }).props.resizeMode).toBe('cover');
-    expect(theater.getByTestId('theater-curtain-image', { includeHiddenElements: true }).props.resizeMode).toBe('cover');
-    theater.unmount();
-  });
-
   it('#73: CARD_PALETTES.colorblind uses distinct Okabe-Ito-inspired hexes from standard', () => {
     expect(CARD_PALETTES.colorblind.light.red).not.toBe(CARD_PALETTES.standard.light.red);
     expect(CARD_PALETTES.colorblind.light.green).not.toBe(CARD_PALETTES.standard.light.green);
@@ -277,9 +195,7 @@ describe('Top 100 UI/UX/A11y Core Fixes', () => {
     const fs = require('fs') as typeof import('fs');
     const path = require('path') as typeof import('path');
     const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'app/_layout.tsx'), 'utf8');
-    const fxSrc = fs.readFileSync(path.join(process.cwd(), 'app/fx-feedback.tsx'), 'utf8');
     expect(layoutSrc).toContain('const IS_DEV = typeof __DEV__');
     expect(layoutSrc).not.toMatch(/^import\s+\{\s*RewardsStudioHost\s*\}/m);
-    expect(fxSrc).toContain('isDevBuild()');
   });
 });

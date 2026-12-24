@@ -3,22 +3,22 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent,render } from '@testing-library/react-native';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { WardrobeProvider } from '@/context/WardrobeContext';
-import { IRISES, coatOf, coatsFor } from '@/heroes/coats';
+import { IRISES,coatOf,coatsFor } from '@/heroes/coats';
 import { HERO_KITS } from '@/heroes/heroKits.generated';
 import { ITEM_ART } from '@/heroes/itemArt.generated';
-import { LIVING, type LivingItemId } from '@/heroes/living';
-import { dyeOf, pieceOf, wornOf, type WornItemId } from '@/heroes/wardrobe';
+import { LIVING,type LivingItemId } from '@/heroes/living';
+import { dyeOf,pieceOf,wornOf,type WornItemId } from '@/heroes/wardrobe';
 import { WARDROBE_ART } from '@/heroes/wardrobeArt.generated';
 import { LabSouvenirs } from '@/lab/LabSouvenirs';
-import { bringHomeSouvenirs, souvenirsDue } from '@/lab/souvenirs';
+import { bringHomeSouvenirs,souvenirsDue } from '@/lab/souvenirs';
 import type { LabRunState } from '@/lab/types';
-import { CHARACTERS, COSMETICS, COSMETICS_BY_ID, LIVING_ITEMS, SkeletalRigRenderer } from '@/rig';
-import { PEAK_SOUVENIRS, STARTER_WARDROBE_ASSET_SET, cosmeticAssetKey, getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
+import { CHARACTERS,COSMETICS,COSMETICS_BY_ID,LIVING_ITEMS,SkeletalRigRenderer } from '@/rig';
+import { PEAK_SOUVENIRS,STARTER_WARDROBE_ASSET_SET,cosmeticAssetKey,getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
 import { normalizeLoadout } from '@/rig/loadout';
-import { WardrobeStorage, areLoadoutsEqual, hasCustomWardrobeStyle } from '@/rig/wardrobeStore';
+import { WardrobeStorage,areLoadoutsEqual,hasCustomWardrobeStyle } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 
 const climb = (runId: string, phase: LabRunState['phase'], floor: number, seed = 7) => ({ runId, phase, floor, seed });
@@ -107,7 +107,7 @@ describe('Summit Peak souvenirs', () => {
   it('everything living is either yours from the start or brought home from the Peak', () => {
     for (const i of LIVING_ITEMS) {
       const key = cosmeticAssetKey(i.id);
-      expect([i.id, getWardrobeUnlockSource(key).kind]).toEqual([i.id, STARTER_WARDROBE_ASSET_SET.has(key) ? 'starter' : 'peak_souvenir']);
+      expect([i.id, getWardrobeUnlockSource(key)]).toEqual([i.id, STARTER_WARDROBE_ASSET_SET.has(key) ? 'starter' : 'peak_souvenir']);
     }
   });
 

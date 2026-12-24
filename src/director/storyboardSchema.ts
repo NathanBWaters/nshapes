@@ -1,9 +1,9 @@
 /** Declarative Storyboard & Match Intelligence Contracts (`src/director/storyboardSchema.ts`). */
 import type { IconName } from '../components/Icon';
-import type { BoardConnection, Card, CharacterName } from '../types';
-import type { BiomeId } from '../adventure/types';
+import type { BoardConnection,Card,CharacterName } from '../types';
+import type { BiomeId } from '../utils/biomes';
 import type { WardrobeLoadout } from '../rig/types';
-import type { DirectorDurationSec, DirectorRecordedMeta } from './protocol';
+import type { DirectorDurationSec,DirectorRecordedMeta } from './protocol';
 
 export type MoveRating = 'brilliant' | 'great' | 'clutch' | 'clincher' | 'solid';
 export type DirectorSceneKind =

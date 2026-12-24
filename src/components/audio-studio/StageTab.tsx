@@ -5,7 +5,7 @@
 import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { band, unlockAudio, type DuelStatus } from '@/audio';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { SAMPLE_EVOLUTION } from '@/audio/themes';
 import {
   AudioConfigStore, FACTORY_AUDIO_CONFIG, SONG_CATALOG, deepEqual,
   type AudioConfig, type BoardAlertKey,
@@ -115,8 +115,8 @@ export const StageTab: React.FC<StageTabProps> = ({
       },
     });
 
-  const evoDuelA = WEAPON_EVOLUTIONS[0]?.id;
-  const evoDuelB = WEAPON_EVOLUTIONS[3]?.id ?? WEAPON_EVOLUTIONS[1]?.id;
+  const evoDuelA = SAMPLE_EVOLUTION;
+  const evoDuelB = 'prismatic-ray:solo';
   const scenarios: readonly { testID?: string; label: string; accent?: 'teal' | 'yellow' | 'red'; patch: Partial<FightMood> }[] = [
     { testID: 'scenario-overworld-calm', label: 'Overworld Calm (Beats 2 & 4)', accent: 'teal', patch: { battlePhase: 'overworld', arrangement: 'map', boss: false, hearts: 4, combo: 0, foeHp: 1, weapons: [] } },
     { testID: 'scenario-battle-intro', label: 'Battle Intro (Beats 1 & 3)', accent: 'teal', patch: { battlePhase: 'intro', arrangement: 'meadow', boss: false, hearts: 4, combo: 0, foeHp: 1, weapons: ['blast-powder', 'prismatic-ray'], weaponLevels: { 'blast-powder': 1, 'prismatic-ray': 1 } } },
@@ -124,7 +124,7 @@ export const StageTab: React.FC<StageTabProps> = ({
     { label: 'Calm Map', accent: 'teal', patch: { battlePhase: 'overworld', arrangement: 'map', boss: false, hearts: 4, combo: 0, foeHp: 1, weapons: [] } },
     { label: 'Mid-Fight 4× Combo', accent: 'yellow', patch: { arrangement: 'meadow', boss: false, hearts: 4, combo: 4, foeHp: 0.55, weapons: ['blast-powder', 'mending-charm', 'snowball'] } },
     { label: '1-Heart Boss Crisis', accent: 'red', patch: { arrangement: 'boss', boss: true, hearts: 1, timeLeft: 6, foeHp: 0.14, combo: 6, hotStreak: true, weapons: ['war-drum', 'blast-powder', 'prismatic-ray'], alerts: { ...NO_ALERTS, bombSoon: true, cursed: 1 } } },
-    { label: '6-Weapon Evo Chaos', accent: 'yellow', patch: { arrangement: 'summit', boss: false, hearts: 3, foeHp: 0.25, combo: 9, hotStreak: true, weapons: ['blast-powder', 'war-drum', 'rainbow-charm', 'snowball', 'greedy-chest', 'chrono-shard'], evolutions: [WEAPON_EVOLUTIONS[0].id], evolutionEndsMs: 25000, alerts: { ...NO_ALERTS, fuseHot: 2, potatoSoon: true } } },
+    { label: '6-Weapon Evo Chaos', accent: 'yellow', patch: { arrangement: 'summit', boss: false, hearts: 3, foeHp: 0.25, combo: 9, hotStreak: true, weapons: ['blast-powder', 'war-drum', 'rainbow-charm', 'snowball', 'greedy-chest', 'chrono-shard'], evolutions: [SAMPLE_EVOLUTION], evolutionEndsMs: 25000, alerts: { ...NO_ALERTS, fuseHot: 2, potatoSoon: true } } },
     { label: 'Deep Freeze', patch: { arrangement: 'peaks', frozen: true, hearts: 3, foeHp: 0.5 } },
     { label: 'Wave / Lounge', patch: { arrangement: 'woods', status: 'intermission' } },
     { label: 'Idle 28s Scan', patch: { arrangement: 'canyon', idleMs: 28000, combo: 0 } },
@@ -216,7 +216,7 @@ export const StageTab: React.FC<StageTabProps> = ({
         <ChipGroup heading="CUT-INS & CARD TAPS">
           {[1, 2, 3].map((n) => <StudioChip key={n} label={`Card ${n}`} small onPress={() => { unlockAudio(); band.select(n); }} />)}
           <StudioChip label="Deselect" small onPress={() => { unlockAudio(); band.deselect(); }} />
-          <StudioChip label="Cut-In Evolve" small accent="yellow" onPress={() => { unlockAudio(); band.playCutInEvolve(WEAPON_EVOLUTIONS[0].id); }} />
+          <StudioChip label="Cut-In Evolve" small accent="yellow" onPress={() => { unlockAudio(); band.playCutInEvolve(SAMPLE_EVOLUTION); }} />
           <StudioChip label="ReelStop 3×" small onPress={() => { unlockAudio(); band.playWeaponPickReelStop(); }} />
           <StudioChip label="Kill-Cam Riser" small onPress={() => { unlockAudio(); band.playKillCamRiser(); }} />
           <StudioChip label="Kill-Cam Shatter" small onPress={() => { unlockAudio(); band.playKillCamShatter(); }} />

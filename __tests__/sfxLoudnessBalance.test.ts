@@ -1,37 +1,28 @@
-/**
- * Deterministic guardrail suite for the Audio Loudness Balance Pass across:
- *   - All 82 combat & UI event cues (`CUE_CALIBRATED_GAINS` / `FACTORY_AUDIO_CONFIG.cues`)
- *   - All 60 Armory weapon stings (`WEAPON_CALIBRATED_GAINS` / `FACTORY_AUDIO_CONFIG.weapons` / `WEAPON_VOICES`)
- *   - Strict monotonic `S > A > B > C` cue tier priority targets & bus gains
- *   - Stereo ITU-R BS.1770-4 pan-invariance & loudness summary helpers
- *   - Synthwave `playWeaponSting` loudness leveling, `songOverrides` decoupling, unison-collapse fix, and `SONG_PACKS` style balance
- */
-import { createMaxedSave } from '@/adventure/progress';
 import {
-  AUTO_BALANCE_PROFILE_IDS,
-  AUTO_BALANCE_PROFILES,
-  DEFAULT_SFX_LOUDNESS_TARGETS,
-  SFX_CUE_PROBE_SPECS,
-  SFX_HYPER_CASCADE_WEAPONS,
-  measureAudioLoudness,
-  solveLinearGain,
-  summarizeTierStats,
-  summarizeWeaponSongStats,
+AUTO_BALANCE_PROFILE_IDS,
+AUTO_BALANCE_PROFILES,
+DEFAULT_SFX_LOUDNESS_TARGETS,
+SFX_CUE_PROBE_SPECS,
+SFX_HYPER_CASCADE_WEAPONS,
+measureAudioLoudness,
+solveLinearGain,
+summarizeTierStats,
+summarizeWeaponSongStats,
 } from '@/audio/autoBalance';
 import { CUE_NAMES } from '@/audio/band';
 import { chip } from '@/audio/chip';
 import {
-  AudioConfigStore,
-  CUE_CALIBRATED_GAINS,
-  DEFAULT_CUE_TIERS,
-  FACTORY_AUDIO_CONFIG,
-  WEAPON_CALIBRATED_GAINS,
-  resetAudioConfigForTests,
+AudioConfigStore,
+CUE_CALIBRATED_GAINS,
+DEFAULT_CUE_TIERS,
+FACTORY_AUDIO_CONFIG,
+WEAPON_CALIBRATED_GAINS,
+resetAudioConfigForTests,
 } from '@/audio/config';
 import * as instrumentsMod from '@/audio/instruments';
-import { SONG_PACKS, SYNTHWAVE_SONG_IDS, classifyWeaponRole } from '@/audio/songPacks';
+import { SONG_PACKS,SYNTHWAVE_SONG_IDS,classifyWeaponRole } from '@/audio/songPacks';
 import { SynthwaveConductor } from '@/audio/synthwaveConductor';
-import type { SfxTier, WeaponRoleFamily } from '@/audio/types';
+import type { SfxTier,WeaponRoleFamily } from '@/audio/types';
 import { WEAPON_VOICES } from '@/audio/voices';
 
 import { createMockAudioContext as makeMockAudioContext } from './testUtils/mockPresets';
@@ -77,38 +68,6 @@ describe('SFX Loudness Balance Guardrails (84 Cues, 69 Weapons, 5 Soundtracks)',
     for (const liftedCue of ['parryWarn', 'evoAlmost', 'coins', 'fire', 'tap', 'armed', 'mistake', 'levelUp'] as const) {
       expect(CUE_CALIBRATED_GAINS[liftedCue]).toBeGreaterThan(1.4);
     }
-  });
-
-  it('calibrates all 69 Armory weapons within [0.30, 1.95] with <= 4 rail-clamped weapons and 100% voices.ts consistency', () => {
-    const armory = createMaxedSave().armory;
-    const voiceIds = Object.keys(WEAPON_VOICES);
-    expect(voiceIds).toHaveLength(69);
-    expect(Object.keys(WEAPON_CALIBRATED_GAINS).sort()).toEqual([...voiceIds].sort());
-    expect(Object.keys(FACTORY_AUDIO_CONFIG.weapons).sort()).toEqual([...voiceIds].sort());
-
-    let railCount = 0;
-    for (const id of armory) {
-      const gain = WEAPON_CALIBRATED_GAINS[id];
-      const def = FACTORY_AUDIO_CONFIG.weapons[id];
-      const voice = WEAPON_VOICES[id];
-
-      expect({ id, finite: Number.isFinite(gain) }).toEqual({ id, finite: true });
-      expect(gain).toBeGreaterThanOrEqual(0.3);
-      expect(gain).toBeLessThanOrEqual(1.95);
-      expect(def.gain).toBe(gain);
-      if (gain <= 0.301 || gain >= 1.949) railCount += 1;
-
-      // Strict 100% structural sync between defaults.ts and voices.ts
-      expect(def.inst).toBe(voice.inst);
-      expect(def.octave).toBe(voice.octave);
-      expect(def.riff).toBe(voice.riff);
-      expect(def.drum || undefined).toBe(voice.drum);
-      expect(def.drum2 || undefined).toBe(voice.drum2);
-      expect(def.pan).toBeCloseTo(voice.pan, 2);
-    }
-
-    // Down from 14/60 weapons pinned to the old [0.45, 1.65] rails!
-    expect(railCount).toBeLessThanOrEqual(4);
   });
 
   it('enforces strict monotonic S > A > B > C cue priority hierarchy across targets, bus tiers, and Auto-Balance profiles', () => {

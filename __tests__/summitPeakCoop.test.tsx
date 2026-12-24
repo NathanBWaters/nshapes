@@ -16,17 +16,17 @@
  *     - `returnToLobby()` brings players cleanly back to the Co-Op Party Lobby for Rematch.
  */
 import React from 'react';
-import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
-import { CoopClient, type CoopWebSocketLike } from '@/coop/client';
-import { buildCoopWsUrl, resolveCoopServerConfig } from '@/coop/config';
-import type { CoopRoomSnapshot, CoopServerMessage } from '@/coop/protocol';
-import { useCoopLab, type UseCoopLabOptions } from '@/lab/useCoopLab';
+import { act,fireEvent,render,renderHook } from '@testing-library/react-native';
+import { CoopClient,type CoopWebSocketLike } from '@/coop/client';
+import { buildCoopWsUrl,resolveCoopServerConfig } from '@/coop/config';
+import type { CoopRoomSnapshot,CoopServerMessage } from '@/coop/protocol';
+import { useCoopLab,type UseCoopLabOptions } from '@/lab/useCoopLab';
 import { LabMode } from '@/lab/LabMode';
 import { createLabRunForFighter } from '@/lab/engine';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { resetPerfViolations } from '@/utils/perfWatchdog';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
-import { makeCoopFightSnapshot, makeCoopPlayer, makeCoopRoomSnapshot, MockCoopClient, noop } from './testUtils/coopSpireTestHarness';
+import { makeCoopFightSnapshot,makeCoopPlayer,makeCoopRoomSnapshot,MockCoopClient,noop } from './testUtils/coopSpireTestHarness';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
@@ -38,7 +38,6 @@ jest.mock('@/utils/haptics', () => ({
 }));
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
-jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
 class FakeWs implements CoopWebSocketLike {
   static instances: FakeWs[] = [];

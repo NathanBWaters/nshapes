@@ -3,17 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import React from 'react';
 import { render } from '@testing-library/react-native';
-import { LEVELS, getLevel, isFinaleLevel } from '@/adventure/data/levels';
-import { starRewards } from '@/adventure/data/rewards';
-import { applyLevelResult, createNewSave } from '@/adventure/progress';
 import { wornOf } from '@/heroes/wardrobe';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
-import {
-  ALL_WARDROBE_ASSET_KEYS, CHARACTERS, CHARACTERS_BY_ID, COSMETICS, COSMETICS_BY_ID, COSMETICS_BY_SLOT,
-  MOCHI_INK, STARTER_WARDROBE_ASSET_KEYS, SkeletalRigRenderer, WARDROBE_UNLOCK_RULES, cosmeticsForAdventureLevel,
-  cosmeticsForAdventureStar, cosmeticsForFinaleBoss, getCosmeticSwatchOptions, parseWardrobeAssetKey,
-  resolveCosmeticColors, validateCharacterSockets, type CosmeticItemDef, type CosmeticSlot, type RigShapeSpec,
-} from '@/rig';
+import { CHARACTERS,CHARACTERS_BY_ID,COSMETICS,COSMETICS_BY_ID,COSMETICS_BY_SLOT,MOCHI_INK,SkeletalRigRenderer,getCosmeticSwatchOptions,validateCharacterSockets,type CosmeticSlot,type RigShapeSpec } from '@/rig';
 
 interface ManifestNewCosmetic {
   id: string; name: string; slot: CosmeticSlot; origin: 'game' | 'alien' | 'human_salvage';
@@ -89,65 +81,5 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
       expect(rig.toJSON()).not.toBeNull();
       rig.unmount();
     }
-  });
-
-  it('maps 100% of all 61 campaign Adventure levels to matching manifest cosmetics (1–3 per battle, 1:1 across 5-5 / 5-5B / 5-5C)', () => {
-    expect(LEVELS).toHaveLength(61);
-    expect(Object.keys(MANIFEST.levelCosmeticMap)).toHaveLength(61);
-    const seen = new Set<string>();
-
-    for (const level of LEVELS) {
-      const entry = MANIFEST.levelCosmeticMap[level.id];
-      expect(entry?.levelName).toBe(level.name);
-      const levelCosmetics = cosmeticsForAdventureLevel(level.id);
-      expect(levelCosmetics).toEqual(entry.cosmetics.map(c => `cosmetic:${c.id}`));
-      if (isFinaleLevel(level)) {
-        expect(levelCosmetics).toHaveLength(3);
-        expect(cosmeticsForFinaleBoss(level.finaleBossSlug!)).toEqual(levelCosmetics);
-      } else {
-        expect(levelCosmetics.length).toBeGreaterThanOrEqual(1);
-        expect(levelCosmetics.length).toBeLessThanOrEqual(3);
-      }
-      const slots = levelCosmetics.map(k => COSMETICS_BY_ID[k.slice('cosmetic:'.length)].slot);
-      expect(new Set(slots).size).toBe(slots.length);
-
-      const rewards = starRewards(level);
-      const clearBucket = rewards[0]?.cosmetics ?? [];
-      const bonusBucket = rewards[1]?.cosmetics ?? [];
-      for (const star of [1, 2, 3] as const) {
-        const expected = entry.cosmetics.filter(c => c.star === star).map(c => `cosmetic:${c.id}`);
-        expect(cosmeticsForAdventureStar(level.id, star).filter(k => k.startsWith('cosmetic:'))).toEqual(expected);
-        const bucket = star <= 2 ? clearBucket : bonusBucket;
-        for (const key of expected) {
-          expect(bucket).toContain(key);
-          expect(seen.has(key)).toBe(false);
-          seen.add(key);
-        }
-      }
-    }
-    expect(seen.size).toBe(127);
-  });
-
-  it('accounts for 100% of all 191 wardrobe assets (173 cosmetics + 10 eyes + 8 emotes) with zero duplicates or orphans', () => {
-    expect(ALL_WARDROBE_ASSET_KEYS).toHaveLength(191);
-    const seen = new Set<string>();
-    for (const k of [...STARTER_WARDROBE_ASSET_KEYS, ...WARDROBE_UNLOCK_RULES.map(r => r.key)]) {
-      expect(seen.has(k)).toBe(false);
-      expect(parseWardrobeAssetKey(k)).not.toBeNull();
-      seen.add(k);
-    }
-    expect(seen.size).toBe(ALL_WARDROBE_ASSET_KEYS.length);
-    for (const k of ALL_WARDROBE_ASSET_KEYS) expect(seen.has(k)).toBe(true);
-  });
-
-  it('grants Scout Bloop and Commander Clank-Dome alien cosmetics seamlessly via applyLevelResult', () => {
-    const res11 = applyLevelResult(createNewSave(), getLevel('1-1'), 3, 20);
-    expect(res11.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id)).toEqual([
-      'cosmetic:antennae_bobble_band', 'cosmetic:wooden_spoon_scepter', 'cosmetic:pajama_cape_blanket',
-    ]);
-    const res110 = applyLevelResult(res11.save, getLevel('1-10'), 3, 40);
-    expect(res110.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id)).toEqual(expect.arrayContaining([
-      'cosmetic:colander_space_helm', 'cosmetic:knight_tunic', 'cosmetic:plasma_ray_wand', 'emote:hero_bow',
-    ]));
   });
 });

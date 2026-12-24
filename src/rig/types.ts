@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { BiomeId } from '@/adventure/types';
+import type { BiomeId } from '@/utils/biomes';
 import type { IconName } from '@/components/Icon';
 import type { CreatureHealthState } from '@/utils/creatureAnimations';
 import type { FighterAmbientMood, FighterReactionType } from '@/utils/fighterAnimations';
@@ -29,15 +29,6 @@ export const CHARACTER_NAME_TO_RIG_ID: Readonly<Record<RigCharacterName, RigChar
   'Bandit Raccoon': 'bandit_raccoon', 'Crafty Platypus': 'crafty_platypus',
   'Chill Capybara': 'chill_capybara', 'Sleepy Sloth': 'sleepy_sloth',
   'March Hare': 'march_hare', Monkey: 'monkey',
-};
-
-export const RIG_ID_TO_CHARACTER_NAME: Readonly<Record<RigCharacterId, RigCharacterName>> = {
-  orange_tabby: 'Orange Tabby', sly_fox: 'Sly Fox', panda: 'Panda',
-  emperor_penguin: 'Emperor Penguin', corgi: 'Corgi', axolotl: 'Axolotl',
-  cairn_turtle: 'Cairn Turtle', ember_tiger: 'Ember Tiger', plump_pig: 'Plump Pig',
-  bandit_raccoon: 'Bandit Raccoon', crafty_platypus: 'Crafty Platypus',
-  chill_capybara: 'Chill Capybara', sleepy_sloth: 'Sleepy Sloth',
-  march_hare: 'March Hare', monkey: 'Monkey',
 };
 
 /* -------------------------------------------------------------------------- */
@@ -339,25 +330,6 @@ export interface EmoteDef {
   keyframes: readonly EmoteKeyframe[];
 }
 
-export interface SampledBonePose { tx: number; ty: number; rot: number; scaleX: number; scaleY: number; }
-export interface SampledVolumetricState { headYaw: number; headPitch: number; bodyYaw: number; }
-
-export interface SampledFaceState {
-  blink: number; gazeX: number; gazeY: number; pupilScale: number;
-  browLTy: number; browLRot: number; browRTy: number; browRRot: number;
-  mouthOpen: number; mouthWidth: number; cheekLift: number; eyewearPeek: number;
-}
-
-export interface SampledEmoteState {
-  emotion: RigEmotionId;
-  bones: Record<RigBoneName, SampledBonePose>;
-  volumetric: SampledVolumetricState;
-  face: SampledFaceState;
-  pawL: PawGestureId; pawR: PawGestureId;
-  pinFootL: boolean; pinFootR: boolean;
-  activeVfx: RigVfxCue | null;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Wardrobe Loadout, Catalog & Renderer Props                                 */
 /* -------------------------------------------------------------------------- */
@@ -373,18 +345,6 @@ export interface WardrobeLoadout {
 }
 
 export type CharacterWardrobeMap = Record<RigCharacterId, WardrobeLoadout>;
-
-export interface WardrobeCatalog {
-  characters: readonly CharacterAppearanceDef[];
-  charactersById: Readonly<Record<RigCharacterId, CharacterAppearanceDef>>;
-  cosmetics: readonly CosmeticItemDef[];
-  bySlot: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>>;
-  byId: Readonly<Record<string, CosmeticItemDef>>;
-  eyeStyles: readonly EyeStyleDef[];
-  eyeStylesById: Readonly<Record<EyeStyleId, EyeStyleDef>>;
-  emotes: readonly EmoteDef[];
-  emotesById: Readonly<Record<string, EmoteDef>>;
-}
 
 export type RigCadence = 'storybook' | 'smooth';
 export type RigRestingFacing = 'front' | 'right';

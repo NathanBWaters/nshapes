@@ -1,30 +1,19 @@
 import React from 'react';
 import { Platform } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
-import AdventureMap from '@/adventure/components/AdventureMap';
-import AdventureRun from '@/adventure/components/AdventureRun';
-import { getLevel } from '@/adventure/data/levels';
-import { createRun, runReducer } from '@/adventure/engine/run';
-import { createMaxedSave, createNewSave } from '@/adventure/progress';
+import { act,fireEvent,render,renderHook } from '@testing-library/react-native';
 import Card from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
 import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useGuardedFrameCallback } from '@/hooks/useGuardedFrameCallback';
-import { useAutoPlayer } from '@/hooks/useAutoPlayer';
-import { useBurnTimer } from '@/hooks/useBurnTimer';
 import type { Card as CardType } from '@/types';
-import { __setAppActiveForTests, getIsAppActive } from '@/utils/appLifecycle';
-import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import { __setAppActiveForTests,getIsAppActive } from '@/utils/appLifecycle';
 import * as perfWatchdog from '@/utils/perfWatchdog';
 import {
-  MAX_CONCURRENT_FRAME_LOOPS,
-  getPerfSnapshot,
-  installPerfWatchdog,
-  registerFrameLoop,
-  resetPerfViolations,
+MAX_CONCURRENT_FRAME_LOOPS,
+getPerfSnapshot,registerFrameLoop,
+resetPerfViolations
 } from '@/utils/perfWatchdog';
 
 const mockUseFrameCallback = jest.fn();
@@ -56,27 +45,9 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-const mockUseBurnTimer = jest.fn();
-jest.mock('@/hooks/useBurnTimer', () => {
-  const actual = jest.requireActual('@/hooks/useBurnTimer');
-  return {
-    __esModule: true,
-    ...actual,
-    useBurnTimer: (...args: unknown[]) => {
-      mockUseBurnTimer(...args);
-      return actual.useBurnTimer(...args);
-    },
-  };
-});
-
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
-
-const SAFE_METRICS = {
-  frame: { x: 0, y: 0, width: 390, height: 844 },
-  insets: { top: 0, left: 0, right: 0, bottom: 0 },
-};
 
 const makeParam = () => ({
   value: 0,
@@ -162,7 +133,6 @@ const makeBoardCards = (): CardType[] => {
 beforeEach(() => {
   mockUseFrameCallback.mockClear();
   mockSetActive.mockClear();
-  mockUseBurnTimer.mockClear();
   resetPerfViolations();
 });
 
@@ -170,7 +140,6 @@ afterEach(() => {
   __setAppActiveForTests(true);
   mockUseFrameCallback.mockClear();
   mockSetActive.mockClear();
-  mockUseBurnTimer.mockClear();
   resetPerfViolations();
   jest.useRealTimers();
   jest.restoreAllMocks();
@@ -353,55 +322,6 @@ describe('Performance, Battery, and Background Lifecycle', () => {
     });
   });
 
-  describe('AdventureRun background auto-pause', () => {
-    it('auto-pauses timed fights and stops the tick clock when backgrounded', () => {
-      jest.useFakeTimers();
-      const maxed = createMaxedSave();
-      const save = {
-        ...createNewSave(),
-        seenMechanics: maxed.seenMechanics,
-        seenCoachMarks: maxed.seenCoachMarks,
-      };
-      const level = getLevel('2-3'); // 60s timed fight
-
-      const { getByTestId, getByText, queryByText } = render(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <AdventureRun
-            level={level}
-            save={save}
-            seed={42}
-            effects={false}
-            onFinish={jest.fn()}
-            onQuit={jest.fn()}
-            onRestart={jest.fn()}
-            onCoachMarkSeen={jest.fn()}
-          />
-        </SafeAreaProvider>
-      );
-
-      expect(queryByText('PAUSED')).toBeNull();
-      const initialClock = getByTestId('run-clock').props.accessibilityLabel;
-      expect(initialClock).toMatch(/^\d+ seconds left$/);
-
-      act(() => {
-        jest.advanceTimersByTime(2000);
-      });
-      const afterTwoSecClock = getByTestId('run-clock').props.accessibilityLabel;
-      expect(afterTwoSecClock).not.toBe(initialClock);
-
-      act(() => {
-        __setAppActiveForTests(false);
-      });
-      expect(getByText('PAUSED')).toBeTruthy();
-
-      act(() => {
-        jest.advanceTimersByTime(10000);
-      });
-      // Clock must not advance while backgrounded/paused
-      expect(getByTestId('run-clock').props.accessibilityLabel).toBe(afterTwoSecClock);
-    }, 30_000);
-  });
-
   describe('Creature & Avatar animation gating', () => {
     it('disables useFrameCallback in lightweight mode and when app is backgrounded', () => {
       const bunny = { name: 'Dozy Bunny', icon: 'delapouite/rabbit', tier: 1 } as const;
@@ -520,81 +440,9 @@ describe('Performance, Battery, and Background Lifecycle', () => {
     });
   });
 
-  describe('GameBoard one-shot idle timer & Card memoization', () => {
-    it('fires onBoardIdleChange once at 25000ms without polling and respects isPaused & disableSleepyIdle', () => {
-      jest.useFakeTimers();
-      const setIntervalSpy = jest.spyOn(global, 'setInterval');
-      const cards = makeBoardCards();
-      const onIdle = jest.fn();
+  describe('Card memoization', () => {
 
-      setIntervalSpy.mockClear();
-      render(
-        <GameBoard
-          cards={cards}
-          onMatch={jest.fn()}
-          onInvalidSelection={jest.fn()}
-          playerStats={DEFAULT_PLAYER_STATS}
-          isPlayerTurn={true}
-          onBoardIdleChange={onIdle}
-        />
-      );
-
-      // Zero 1Hz idle polling intervals registered by GameBoard
-      expect(setIntervalSpy.mock.calls.some(call => call[1] === 1000)).toBe(false);
-      expect(onIdle).toHaveBeenLastCalledWith(false);
-
-      act(() => {
-        jest.advanceTimersByTime(24900);
-      });
-      expect(onIdle).not.toHaveBeenCalledWith(true);
-
-      act(() => {
-        jest.advanceTimersByTime(150);
-      });
-      expect(onIdle).toHaveBeenCalledWith(true);
-      const callsAtIdle = onIdle.mock.calls.length;
-
-      act(() => {
-        jest.advanceTimersByTime(10000);
-      });
-      expect(onIdle.mock.calls.length).toBe(callsAtIdle);
-
-      const pausedIdle = jest.fn();
-      render(
-        <GameBoard
-          cards={cards}
-          onMatch={jest.fn()}
-          onInvalidSelection={jest.fn()}
-          playerStats={DEFAULT_PLAYER_STATS}
-          isPlayerTurn={true}
-          isPaused={true}
-          onBoardIdleChange={pausedIdle}
-        />
-      );
-      act(() => {
-        jest.advanceTimersByTime(30000);
-      });
-      expect(pausedIdle).not.toHaveBeenCalledWith(true);
-
-      const disabledIdle = jest.fn();
-      render(
-        <GameBoard
-          cards={cards}
-          onMatch={jest.fn()}
-          onInvalidSelection={jest.fn()}
-          playerStats={DEFAULT_PLAYER_STATS}
-          isPlayerTurn={true}
-          disableSleepyIdle={true}
-          onBoardIdleChange={disabledIdle}
-        />
-      );
-      act(() => {
-        jest.advanceTimersByTime(30000);
-      });
-      expect(disabledIdle).not.toHaveBeenCalledWith(true);
-    });
-
-    it('skips Card re-render on shallow-equal cloned card props and skips useBurnTimer when not on fire', () => {
+    it('skips Card re-render on shallow-equal cloned card props', () => {
       const card = makeBoardCards()[0];
       const onClick = jest.fn();
       const renderSpy = jest.spyOn(perfWatchdog, 'recordComponentRender');
@@ -603,87 +451,19 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       try {
         const { rerender } = render(<Card card={card} onClick={onClick} />);
         expect(cardRenderCount()).toBe(1);
-        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
 
         rerender(<Card card={{ ...card }} onClick={onClick} />);
         expect(cardRenderCount()).toBe(1);
 
         rerender(<Card card={{ ...card, selected: true }} onClick={onClick} />);
         expect(cardRenderCount()).toBe(2);
-        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
       } finally {
         renderSpy.mockRestore();
       }
     });
   });
 
-  describe('Render isolation & reducer structural-sharing budgets', () => {
-    it('keeps GameBoard and all 12 Cards at 0 re-renders while adaptive calm-timed clock ticks at ~1Hz', () => {
-      jest.useFakeTimers();
-      const maxed = createMaxedSave();
-      const save = {
-        ...createNewSave(),
-        seenMechanics: maxed.seenMechanics,
-        seenCoachMarks: maxed.seenCoachMarks,
-      };
-      const level = getLevel('2-3');
-
-      let commits = 0;
-      const onQuit = jest.fn();
-      const onFinish = jest.fn();
-      const onRestart = jest.fn();
-      const onCoachMarkSeen = jest.fn();
-      const renderSpy = jest.spyOn(perfWatchdog, 'recordComponentRender');
-
-      try {
-        const { getByTestId } = render(
-          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-            <React.Profiler id="AdventureRun" onRender={() => { commits += 1; }}>
-              <AdventureRun
-                level={level}
-                save={save}
-                seed={42}
-                effects={false}
-                onFinish={onFinish}
-                onQuit={onQuit}
-                onRestart={onRestart}
-                onCoachMarkSeen={onCoachMarkSeen}
-              />
-            </React.Profiler>
-          </SafeAreaProvider>
-        );
-
-        // Settle initial mount entrance/opening/taunt timers in real 250ms increments
-        // (level 2-3 intro taunt ends at 900ms, opening ends at 1100ms, entrance clears < 2000ms).
-        for (let i = 0; i < 8; i++) {
-          act(() => {
-            jest.advanceTimersByTime(250);
-          });
-        }
-
-        const settledClock = getByTestId('run-clock').props.accessibilityLabel;
-        commits = 0;
-        renderSpy.mockClear();
-        mockUseBurnTimer.mockClear();
-
-        // Advance 5s in 250ms slices during calm timed play (t=2s..7s, before parry windup):
-        // adaptive clock ticks at 1000ms (1Hz, ~5 commits) instead of legacy 250ms (20 commits),
-        // while keeping GameBoard and all 12 Cards at 0 re-renders.
-        for (let i = 0; i < 20; i++) {
-          act(() => {
-            jest.advanceTimersByTime(250);
-          });
-        }
-
-        expect(commits).toBeGreaterThanOrEqual(4);
-        expect(commits).toBeLessThanOrEqual(6);
-        expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(settledClock);
-        expect(renderSpy.mock.calls.filter(c => c[0] === 'Card')).toHaveLength(0);
-        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
-      } finally {
-        renderSpy.mockRestore();
-      }
-    });
+  describe('Render isolation', () => {
 
     it('re-renders only the clicked Card (never all 12 Cards) when selecting a single card on GameBoard', () => {
       const cards = makeBoardCards();
@@ -694,128 +474,25 @@ describe('Performance, Battery, and Background Lifecycle', () => {
             cards={cards}
             onMatch={jest.fn()}
             onInvalidSelection={jest.fn()}
-            playerStats={DEFAULT_PLAYER_STATS}
+            columns={3}
+            activeAttributes={['shape', 'color', 'number', 'shading']}
             isPlayerTurn={true}
           />
         );
 
         renderSpy.mockClear();
-        mockUseBurnTimer.mockClear();
         fireEvent.press(getAllByTestId('card-oval-red-1-solid')[0]);
 
         const cardRenders = renderSpy.mock.calls.filter(c => c[0] === 'Card').length;
         expect(cardRenders).toBeGreaterThanOrEqual(1);
         expect(cardRenders).toBeLessThanOrEqual(2);
-        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
       } finally {
         renderSpy.mockRestore();
       }
     });
-
-    it('preserves strict === reference identity on board, connections, events, stats, weapons, attributes, and foe across 20 TICKs', () => {
-      const initial = createRun(getLevel('2-3'), createNewSave(), { seed: 42 });
-      let cur = initial;
-      for (let i = 0; i < 20; i++) {
-        cur = runReducer(cur, { type: 'TICK', ms: 250 });
-      }
-
-      expect(cur.elapsedMs).toBe(initial.elapsedMs + 5000);
-      expect(cur.board).toBe(initial.board);
-      expect(cur.connections).toBe(initial.connections);
-      expect(cur.events).toBe(initial.events);
-      expect(cur.stats).toBe(initial.stats);
-      expect(cur.weapons).toBe(initial.weapons);
-      expect(cur.attributes).toBe(initial.attributes);
-      expect(cur.foe).toBe(initial.foe);
-    });
   });
 
   describe('perfWatchdog frame-loop & background zero-work budgets', () => {
-    it('caps 60-node AdventureMap concurrent frame loops at <= 6 when active and drops to 0 when inactive', () => {
-      const maxed = createMaxedSave();
-      const onSelectLevel = jest.fn();
-      const onOpenCamp = jest.fn();
-      const onOpenGuide = jest.fn();
-      const onExit = jest.fn();
-
-      const { rerender, unmount } = render(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <AdventureMap
-            save={maxed}
-            onSelectLevel={onSelectLevel}
-            onOpenCamp={onOpenCamp}
-            onOpenGuide={onOpenGuide}
-            onExit={onExit}
-            active={true}
-          />
-        </SafeAreaProvider>
-      );
-
-      const snap = getPerfSnapshot();
-      expect(snap.activeFrameLoops).toBeGreaterThan(0);
-      expect(snap.activeFrameLoops).toBeLessThanOrEqual(6);
-      expect(snap.violations).toEqual([]);
-
-      rerender(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <AdventureMap
-            save={maxed}
-            onSelectLevel={onSelectLevel}
-            onOpenCamp={onOpenCamp}
-            onOpenGuide={onOpenGuide}
-            onExit={onExit}
-            active={false}
-          />
-        </SafeAreaProvider>
-      );
-
-      expect(getPerfSnapshot().activeFrameLoops).toBe(0);
-
-      unmount();
-      expect(getPerfSnapshot().activeFrameLoops).toBe(0);
-    });
-
-    it('drops all Free Play timer intervals and frame loops to 0 with zero watchdog violations when backgrounded', () => {
-      jest.useFakeTimers();
-      const stopWatchdog = installPerfWatchdog();
-      const cards = makeBoardCards();
-      const onSelectCard = jest.fn();
-
-      const TimerHarness: React.FC = () => {
-        useBurnTimer({ isOnFire: true, fireStartTime: 1000, isPaused: false });
-        useAutoPlayer({
-          isActive: true,
-          isPaused: false,
-          cards,
-          activeAttributes: ['shape', 'color', 'number', 'shading'],
-          matchedCardIds: [],
-          onSelectCard,
-        });
-        return <FighterAvatar character="Orange Tabby" />;
-      };
-
-      try {
-        render(<TimerHarness />);
-
-        const fgSnap = getPerfSnapshot();
-        expect(fgSnap.activeIntervals).toBeGreaterThanOrEqual(1);
-        expect(fgSnap.activeFrameLoops).toBeGreaterThan(0);
-
-        act(() => {
-          __setAppActiveForTests(false);
-        });
-        act(() => {
-          jest.advanceTimersByTime(15000);
-        });
-
-        const bgSnap = getPerfSnapshot();
-        expect(bgSnap.activeFrameLoops).toBe(0);
-        expect(bgSnap.activeIntervals).toBe(0);
-        expect(bgSnap.violations).toEqual([]);
-      } finally {
-        stopWatchdog();
-      }
-    });
 
     it('flags excessive-frame-loops when concurrent frame loops exceed MAX_CONCURRENT_FRAME_LOOPS', () => {
       const cleanups: (() => void)[] = [];

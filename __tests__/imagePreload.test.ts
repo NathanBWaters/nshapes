@@ -1,21 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { Image, Platform } from 'react-native';
+import { Image,Platform } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
-  clearImagePreloadCacheForTest,
-  getDecodedWebImage,
-  loadDecodedWebImage,
-  prefetchImageSource,
-  resolveImageSourceUri,
-  scheduleIdlePrefetch,
+clearImagePreloadCacheForTest,
+getDecodedWebImage,
+loadDecodedWebImage,
+prefetchImageSource,
+resolveImageSourceUri,
+scheduleIdlePrefetch,
 } from '@/utils/imagePreload';
-import StageBackdrop, {
-  BIOME_BACKDROP_ASSETS,
-  prefetchBiomeBackdrop,
-} from '@/adventure/components/StageBackdrop';
-import { compositeLiveCanvases } from '@/social/videoCapture';
+import StageBackdrop,{
+BIOME_BACKDROP_ASSETS,
+prefetchBiomeBackdrop,
+} from '@/components/battle/StageBackdrop';
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -43,7 +42,7 @@ describe('imagePreload + WebP backdrops', () => {
     );
   });
 
-  it('ships crisp WebP files for all 5 NB3 biome stage backdrops + active story backdrop plates', () => {
+  it('ships crisp WebP files for all 5 NB3 biome stage backdrops', () => {
     expect(Object.keys(BIOME_BACKDROP_ASSETS).sort()).toEqual([
       'canyon',
       'meadow',
@@ -59,13 +58,6 @@ describe('imagePreload + WebP backdrops', () => {
       expect(sz).toBeLessThanOrEqual(120_000);
       // Legacy unreferenced duplicate backdrops in assets/backdrops/ must stay purged
       expect(fs.existsSync(path.join(ROOT, 'assets', 'backdrops', `${slug}.webp`))).toBe(false);
-    }
-    for (const slug of ['intro-abduction', 'intro-hero', 'intro-keys', 'story-ending-plate']) {
-      const webpPath = path.join(ROOT, 'assets', 'backdrops', `${slug}.webp`);
-      expect(fs.existsSync(webpPath)).toBe(true);
-      const sz = fs.statSync(webpPath).size;
-      expect(sz).toBeGreaterThan(10_000);
-      expect(sz).toBeLessThanOrEqual(120_000);
     }
   });
 
@@ -152,21 +144,5 @@ describe('imagePreload + WebP backdrops', () => {
     expect(tree).toContain('stage-backdrop-image-meadow');
     expect(tree).toContain('stage-backdrop-clouds-meadow');
     view.unmount();
-  });
-
-  it('skips data-enemy-sprite-canvas canvases in compositeLiveCanvases so sprites stay at exact DOM Z-index', () => {
-    const spriteCanvas = {
-      width: 128,
-      height: 128,
-      getAttribute: (name: string) => (name === 'data-enemy-sprite-canvas' ? 'true' : null),
-    };
-    const fakeRoot = {
-      querySelectorAll: () => [spriteCanvas],
-    } as unknown as HTMLElement;
-    const drawImage = jest.fn();
-    const fakeCtx = { drawImage } as unknown as CanvasRenderingContext2D;
-    const drawn = compositeLiveCanvases(fakeRoot, fakeCtx, 390, 844, 390, 844);
-    expect(drawn).toBe(0);
-    expect(drawImage).not.toHaveBeenCalled();
   });
 });

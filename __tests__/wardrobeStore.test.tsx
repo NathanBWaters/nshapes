@@ -1,17 +1,15 @@
 import React from 'react';
-import { Text, View } from 'react-native';
-import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
+import { act,fireEvent,render,renderHook } from '@testing-library/react-native';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
-import { WardrobeProvider, useCharacterLoadout, useWardrobe } from '@/context/WardrobeContext';
-import { useFighterConductor } from '@/hooks/useFighterConductor';
-import { CAPES, COSMETICS_BY_SLOT, EMOTES, EYEWEAR, HATS, NECKWEAR, OUTFITS, PROPS, RIG_CHARACTER_IDS } from '@/rig';
+import { WardrobeProvider,useCharacterLoadout,useWardrobe } from '@/context/WardrobeContext';
+import { CAPES,COSMETICS_BY_SLOT,EMOTES,EYEWEAR,HATS,NECKWEAR,OUTFITS,PROPS,RIG_CHARACTER_IDS } from '@/rig';
 import {
-  WARDROBE_STORAGE_KEY, WardrobeStorage, areLoadoutsEqual, countEquippedCosmetics,
-  createDefaultWardrobeMap, createEmptyLoadout, equipCosmeticInMap, loadWardrobeMap,
-  normalizeLoadout, parseCoopLoadout, randomizeLoadoutForCharacter, resetCharacterLoadoutInMap,
-  resolveLoadoutForRenderer, saveWardrobeMap, serializeLoadoutForCoop, setCosmeticSwatchInMap,
-  setEyeStyleInMap, setFavoriteEmoteInMap,
+WARDROBE_STORAGE_KEY,WardrobeStorage,areLoadoutsEqual,countEquippedCosmetics,
+createDefaultWardrobeMap,createEmptyLoadout,equipCosmeticInMap,loadWardrobeMap,
+normalizeLoadout,parseCoopLoadout,randomizeLoadoutForCharacter,resetCharacterLoadoutInMap,
+resolveLoadoutForRenderer,saveWardrobeMap,serializeLoadoutForCoop,setCosmeticSwatchInMap,
+setEyeStyleInMap,setFavoriteEmoteInMap,
 } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 import { wrapWardrobe as wrap } from './testUtils/audioFxTestHarness';
@@ -183,26 +181,6 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       view.rerender(<WardrobeProvider><FighterAvatar character="Sly Fox" size={96} animate={false} loadoutOverride={createEmptyLoadout()} testID="fox-avatar" /></WardrobeProvider>);
       expect(dressedJson).not.toEqual(JSON.stringify(view.toJSON()));
       expect(WardrobeStorage.get('Sly Fox')).toMatchObject({ hat: HATS[0].id, neck: NECKWEAR[0].id, eyeStyle: 'star_eyes' });
-      view.unmount();
-    });
-
-    it('wires new rich gameplay emotions (mistake_oops, counter_parry, shield_block, fired_up) via useFighterConductor', () => {
-      let api!: ReturnType<typeof useFighterConductor>;
-      const Harness: React.FC<{ isParryWindow?: boolean; hasShield?: boolean }> = ({ isParryWindow = false, hasShield = false }) => {
-        api = useFighterConductor({ health: 3, maxHealth: 3, remainingTime: 40, score: 3, targetScore: 12, isActiveRound: true, isParryWindow, hasShield });
-        return <View><Text testID="emotion">{api.emotion}</Text><Text testID="reaction-type">{api.reaction?.type ?? 'none'}</Text><Text testID="reaction-emotion">{api.reaction?.emotion ?? 'none'}</Text></View>;
-      };
-      const view = render(<Harness />);
-      expect(view.getByTestId('emotion').props.children).toBe('neutral');
-      for (const [trigger, type, emotion] of [
-        [() => api.triggerMistake(), 'pain', 'mistake_oops'], [() => api.triggerParry(false), 'parry', 'counter_parry'],
-        [() => api.triggerParry(true), 'perfect_parry', 'counter_parry'], [() => api.triggerBlock(), 'block', 'shield_block'],
-      ] as const) {
-        act(trigger);
-        expect([view.getByTestId('reaction-type').props.children, view.getByTestId('reaction-emotion').props.children]).toEqual([type, emotion]);
-      }
-      view.rerender(<Harness isParryWindow hasShield />);
-      expect(view.getByTestId('emotion').props.children).toBe('shield_block');
       view.unmount();
     });
   });

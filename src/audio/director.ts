@@ -73,12 +73,6 @@ export const resolveLeadMode = (arrangement: string, harmonicMode: ModeName, las
     : 'ionian';
 };
 
-export const DIRECTOR = {
-  clockShare: 0.25, clockSeconds: 20, racingSeconds: 8, finisherHp: 0.2,
-  idleStartMs: 10000, idleThinMs: 16000, idleQuietMs: 34000, idleLeadFloor: 0.35, idleFilterFloorHz: 9500,
-  evolutionFadeMs: 5000, comboTempo: 0.02, comboTempoCap: 0.1, maxTempo: 1.18,
-} as const;
-
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const OVERWORLD_ARRANGEMENTS: ReadonlySet<string> = new Set(['title', 'story', 'camp', 'map']);
 

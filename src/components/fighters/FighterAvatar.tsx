@@ -7,7 +7,7 @@ import { buildHitstopVibration, pulseSpring, twoStepSpring, useLightweightBreath
 import { RigVisualProvider } from '@/components/creatures/RigLayers';
 import { CreatureMotionConfig, useCreatureMotion } from '@/components/creatures/useCreatureMotion';
 import { Character } from '@/types';
-import type { BiomeId } from '@/adventure/types';
+import type { BiomeId } from '@/utils/biomes';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';

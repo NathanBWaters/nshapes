@@ -1,17 +1,10 @@
 /**
  * Typed HTTP Client for the TrioEvo SocialHub Cloudflare Worker.
  */
-import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { resolveCoopServerConfig } from '@/coop/config';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { SocialProfileStorage, generateDefaultDisplayName } from './profile';
-import {
-  normalizeFriendCode, normalizeReplayId, sanitizeDisplayName, type FrozenWardrobeSnapshot,
-  type LeaderboardResponse, type PairFriendResponse, type SocialAudience, type SocialFriendEntry,
-  type SocialFriendRequestEntry, type SocialMetric, type SocialProfile, type SocialProfileWithToken,
-  type SocialReplayResponse, type SubmitModerationReportRequest, type SubmitModerationReportResponse,
-  type SubmitRunRequest, type SubmitRunResponse,
-} from './protocol';
+import { sanitizeDisplayName, type FrozenWardrobeSnapshot, type SocialProfile, type SocialProfileWithToken } from './protocol';
 import { validateUsername, type UsernameInvalidReason } from './username';
 
 export interface SocialClientOptions { serverBaseUrl?: string | null; fetchImpl?: typeof fetch }
@@ -19,21 +12,10 @@ export interface SocialClientOptions { serverBaseUrl?: string | null; fetchImpl?
 export const resolveSocialHttpBaseUrl = (override?: string | null): string =>
   resolveCoopServerConfig({ explicitServerUrl: override ?? undefined }).httpBaseUrl.replace(/\/+$/, '');
 
-export const buildReplayShareUrl = (replayId: string, serverBaseUrl?: string | null): string =>
-  `${resolveSocialHttpBaseUrl(serverBaseUrl)}/r/${encodeURIComponent(normalizeReplayId(replayId) ?? replayId.trim().toUpperCase())}`;
-
-export const buildFriendInviteUrl = (friendCode: string, appBaseUrl: string = DEFAULT_SHARE_BASE_URL): string =>
-  `${appBaseUrl.replace(/\/+$/, '')}/?friend=${encodeURIComponent(normalizeFriendCode(friendCode) ?? friendCode.trim().toUpperCase())}`;
-
 const invalidationListeners = new Set<() => void>();
 
 export function invalidateSocialCaches(): void {
   invalidationListeners.forEach(fn => { try { fn(); } catch { /* ignore */ } });
-}
-
-export function subscribeSocialInvalidation(listener: () => void): () => void {
-  invalidationListeners.add(listener);
-  return () => invalidationListeners.delete(listener);
 }
 
 type JsonResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string; reason?: UsernameInvalidReason };
@@ -127,18 +109,6 @@ export async function ensureSocialProfile(
   return run;
 }
 
-export async function fetchSocialProfile(
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; status: number; error: string }> {
-  const existing = SocialProfileStorage.load();
-  if (!existing) return { ok: false, status: 401, error: 'No local profile found.' };
-  const res = await requestJson<{ profile: SocialProfile }>('/social/profile', { method: 'GET', token: existing.token }, options);
-  if (!res.ok) return { ok: false, status: res.status, error: res.error };
-  const full = toProfileWithToken(res.data.profile, existing.token);
-  SocialProfileStorage.save(full);
-  return { ok: true, profile: full };
-}
-
 export type UpdateUsernameResult =
   | { ok: true; profile: SocialProfileWithToken; synced: boolean }
   | { ok: false; error: string; reason?: UsernameInvalidReason; authExpired?: boolean };
@@ -209,210 +179,4 @@ export async function updateSocialUsername(
   }
   SocialProfileStorage.save(existing);
   return errOut(patchRes);
-}
-
-export async function updateSocialProfile(
-  displayName: string, fighter: string,
-  options: SocialClientOptions & { wardrobe?: FrozenWardrobeSnapshot | null } = {},
-): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; error: string; reason?: UsernameInvalidReason }> {
-  const res = await updateSocialUsername(displayName, { ...options, fighter });
-  return res.ok ? { ok: true, profile: res.profile } : res;
-}
-
-export async function fetchSocialFriends(
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; friends: SocialFriendEntry[] } | { ok: false; error: string }> {
-  const profile = await ensureSocialProfile('Orange Tabby', undefined, options);
-  if (!profile) return { ok: false, error: 'Offline — showing cached friends.' };
-  const res = await requestJson<{ friends: SocialFriendEntry[] }>('/social/friends', { method: 'GET', token: profile.token }, options);
-  if (!res.ok) return { ok: false, error: res.error };
-  SocialProfileStorage.saveFriends(res.data.friends);
-  return { ok: true, friends: res.data.friends };
-}
-
-/** Explicit user-confirmed profile reset/reconnect (only call after user explicitly confirms). */
-export async function reconnectSocialProfile(
-  fighter: string = 'Orange Tabby',
-  preferredName?: string,
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; error: string; reason?: UsernameInvalidReason }> {
-  const existing = SocialProfileStorage.load();
-  const displayName = sanitizeDisplayName(preferredName ?? existing?.displayName ?? generateDefaultDisplayName());
-  const minted = await mintFreshProfile(
-    {
-      displayName,
-      fighter: fighter || existing?.fighter || 'Orange Tabby',
-      hasCustomName: Boolean(existing?.hasCustomName || preferredName),
-      ...(existing?.wardrobe ? { wardrobe: existing.wardrobe } : {}),
-    },
-    options,
-  );
-  if (!minted.ok) return errOut(minted);
-  invalidateSocialCaches();
-  return { ok: true, profile: minted.profile };
-}
-
-export async function pairSocialFriend(
-  friendCode: string, fighter: string = 'Orange Tabby', options: SocialClientOptions = {},
-): Promise<{ ok: true; data: PairFriendResponse } | { ok: false; error: string }> {
-  const cleanCode = normalizeFriendCode(friendCode);
-  if (!cleanCode) return { ok: false, error: 'Enter a valid 6-character Friend Code.' };
-  const profile = await ensureSocialProfile(fighter, undefined, options);
-  if (!profile) return { ok: false, error: 'Unable to connect to TrioEvo server.' };
-  const res = await requestJson<PairFriendResponse>('/social/friends/pair', { method: 'POST', token: profile.token, body: JSON.stringify({ friendCode: cleanCode }) }, options);
-  if (!res.ok) return { ok: false, error: res.error };
-  if (!res.data.pending && res.data.friend) {
-    const cached = SocialProfileStorage.loadFriends();
-    if (!cached.some(f => f.playerId === res.data.friend.playerId)) SocialProfileStorage.saveFriends([res.data.friend, ...cached]);
-  }
-  invalidateSocialCaches();
-  return { ok: true, data: res.data };
-}
-
-export async function fetchSocialFriendRequests(
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; incoming: SocialFriendRequestEntry[]; outgoing: SocialFriendRequestEntry[] } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  if (!profile) return { ok: false, error: 'No social profile found.' };
-  const res = await requestJson<{ incoming: SocialFriendRequestEntry[]; outgoing: SocialFriendRequestEntry[] }>(
-    '/social/friends/requests',
-    { method: 'GET', token: profile.token },
-    options,
-  );
-  if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, incoming: res.data.incoming ?? [], outgoing: res.data.outgoing ?? [] };
-}
-
-export async function respondSocialFriendRequest(
-  playerId: string,
-  accept: boolean,
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; accepted: boolean; friend?: SocialFriendEntry } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  if (!profile) return { ok: false, error: 'No social profile found.' };
-  const res = await requestJson<{ accepted: boolean; friend?: SocialFriendEntry }>(
-    '/social/friends/requests/respond',
-    { method: 'POST', token: profile.token, body: JSON.stringify({ playerId, accept }) },
-    options,
-  );
-  if (!res.ok) return { ok: false, error: res.error };
-  if (res.data.accepted && res.data.friend) {
-    const cached = SocialProfileStorage.loadFriends();
-    if (!cached.some(f => f.playerId === res.data.friend!.playerId)) {
-      SocialProfileStorage.saveFriends([res.data.friend, ...cached]);
-    }
-  }
-  invalidateSocialCaches();
-  return { ok: true, accepted: Boolean(res.data.accepted), ...(res.data.friend ? { friend: res.data.friend } : {}) };
-}
-
-export async function blockSocialPlayer(
-  playerId: string,
-  options: SocialClientOptions = {},
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  if (!profile) return { ok: false, error: 'No social profile found.' };
-  const res = await requestJson<{ blocked: boolean }>(
-    '/social/blocks',
-    { method: 'POST', token: profile.token, body: JSON.stringify({ playerId }) },
-    options,
-  );
-  if (!res.ok) return { ok: false, error: res.error };
-  SocialProfileStorage.saveFriends(SocialProfileStorage.loadFriends().filter(f => f.playerId !== playerId));
-  invalidateSocialCaches();
-  return { ok: true };
-}
-
-export async function unblockSocialPlayer(
-  playerId: string,
-  options: SocialClientOptions = {},
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  if (!profile) return { ok: false, error: 'No social profile found.' };
-  const res = await requestJson<{ unblocked: boolean }>(
-    `/social/blocks/${encodeURIComponent(playerId)}`,
-    { method: 'DELETE', token: profile.token },
-    options,
-  );
-  if (!res.ok) return { ok: false, error: res.error };
-  invalidateSocialCaches();
-  return { ok: true };
-}
-
-export async function submitSocialModerationReport(
-  req: SubmitModerationReportRequest,
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; data: SubmitModerationReportResponse } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  const res = await requestJson<SubmitModerationReportResponse>(
-    '/social/report',
-    { method: 'POST', token: profile?.token ?? null, body: JSON.stringify(req) },
-    options,
-  );
-  if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, data: res.data };
-}
-
-export async function removeSocialFriend(
-  friendPlayerId: string, options: SocialClientOptions = {},
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  if (!profile) return { ok: false, error: 'No social profile found.' };
-  const res = await requestJson<{ removed: boolean }>(`/social/friends/${encodeURIComponent(friendPlayerId)}`, { method: 'DELETE', token: profile.token }, options);
-  if (!res.ok) return { ok: false, error: res.error };
-  SocialProfileStorage.saveFriends(SocialProfileStorage.loadFriends().filter(f => f.playerId !== friendPlayerId));
-  invalidateSocialCaches();
-  return { ok: true };
-}
-
-export async function submitSocialRun(
-  req: SubmitRunRequest, options: SocialClientOptions = {},
-): Promise<{ ok: true; data: SubmitRunResponse } | { ok: false; error: string; authExpired?: boolean }> {
-  const profile = await ensureSocialProfile(req.build.fighter, undefined, options);
-  if (!profile) return { ok: false, error: 'Offline — score saved locally.' };
-  const res = await requestJson<SubmitRunResponse>('/social/runs', { method: 'POST', token: profile.token, body: JSON.stringify(req) }, options);
-  if (!res.ok) {
-    if (res.status === 401) {
-      // Never silently overwrite the player's local profile/token on 401.
-      return {
-        ok: false,
-        authExpired: true,
-        error: 'Your social session could not be verified — score saved locally.',
-      };
-    }
-    return { ok: false, error: res.error };
-  }
-  invalidateSocialCaches();
-  return { ok: true, data: res.data };
-}
-
-export async function fetchSocialLeaderboard(
-  params: { scope: string; metric: SocialMetric; view: SocialAudience; limit?: number; era?: string },
-  options: SocialClientOptions = {},
-): Promise<{ ok: true; data: LeaderboardResponse } | { ok: false; error: string }> {
-  const profile = SocialProfileStorage.load();
-  const qs = new URLSearchParams({
-    scope: params.scope,
-    metric: params.metric,
-    view: params.view,
-    ...(params.limit ? { limit: String(params.limit) } : {}),
-    ...(params.era ? { era: params.era } : {}),
-  });
-  const res = await requestJson<LeaderboardResponse>(`/social/leaderboard?${qs.toString()}`, { method: 'GET', token: profile?.token }, options);
-  if (!res.ok) return { ok: false, error: res.error };
-  return { ok: true, data: res.data };
-}
-
-export async function fetchSocialReplay(
-  replayId: string, options: SocialClientOptions = {},
-): Promise<{ ok: true; data: SocialReplayResponse } | { ok: false; error: string }> {
-  const clean = normalizeReplayId(replayId);
-  if (!clean) return { ok: false, error: "That replay code doesn't look right — double-check it and try again." };
-  const res = await requestJson<SocialReplayResponse>(`/social/replay/${encodeURIComponent(clean)}`, { method: 'GET' }, options);
-  if (!res.ok) return { ok: false, error: res.error };
-  const d = res.data as Partial<SocialReplayResponse> | null | undefined;
-  if (!d || typeof d !== 'object' || typeof d.replayId !== 'string' || (d.mode !== 'adventure' && d.mode !== 'summit') || typeof d.fighter !== 'string' || !d.stats || typeof d.stats !== 'object' || !d.build || typeof d.build !== 'object') {
-    return { ok: false, error: "This replay couldn't be loaded — it may be incomplete or expired." };
-  }
-  return { ok: true, data: d as SocialReplayResponse };
 }

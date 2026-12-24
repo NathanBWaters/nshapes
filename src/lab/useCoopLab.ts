@@ -7,17 +7,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
-import type { CoopCombatGiftKind } from '@/adventure/types';
-import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
-import { randomSeed } from '@/adventure/engine/rng';
+import { readRoomCode } from '@/utils/shareLink';
 import {
-  ALLY_VOLLEY_LIFE_MS,
-  decodeCoopVfxLabel,
-  encodeCoopVfxLabel,
-  MAX_CONCURRENT_ALLY_VOLLEYS,
-  type CoopAllyVolley,
-} from '@/adventure/fx/coopAllyVolley';
-import { hashBeatSeed } from '@/adventure/fx/dopamineMax';
+  ALLY_VOLLEY_LIFE_MS, decodeCoopVfxLabel, encodeCoopVfxLabel, MAX_CONCURRENT_ALLY_VOLLEYS, type CoopAllyVolley,
+} from '@/fx/coopAllyVolley';
+import { hashBeatSeed } from '@/fx/dopamineMax/beats';
 import {
   COOP_MAX_PLAYERS,
   COOP_MIN_BOSS_HP,
@@ -48,14 +42,16 @@ import {
 } from '@/coop/useCoopRoomSession';
 import { serializeLoadoutForCoop } from '@/rig/wardrobeStore';
 import { useSocialProfile } from '@/social/profile';
-import { clampCoopPartySize } from '@/spire/engine/bridge';
-import type { CoopClientLike, CoopClientOptions } from '@/spire/hooks/coopContracts';
-import type {
-  CoopDamageComparison,
-  CoopPlayerDamageSeries,
-  SpireCoopConnectionState,
-  SpireCoopPlayerView,
-} from '@/spire/types';
+import type { CoopClientOptions } from '@/coop/client';
+import {
+  clampCoopPartySize,
+  type CoopClientLike,
+  type CoopCombatGiftKind,
+  type CoopConnectionState,
+  type CoopDamageComparison,
+  type CoopPlayerDamageSeries,
+  type CoopPlayerView,
+} from '@/coop/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
@@ -147,7 +143,7 @@ const clearLabRunSnapshot = (code: string | null | undefined): void => {
   try { storage.remove(key); } catch { /* ignore */ }
 };
 
-export interface LabCoopPlayerView extends SpireCoopPlayerView {
+export interface LabCoopPlayerView extends CoopPlayerView {
   phaseReady: boolean;
   combo: number;
   rescueProgress: number;
@@ -195,7 +191,7 @@ export interface ReportLabMatchDamagePayload {
 
 export interface UseCoopLabResult {
   roomCode: string | null;
-  connectionState: SpireCoopConnectionState;
+  connectionState: CoopConnectionState;
   errorMessage: string | null;
   snapshot: CoopRoomSnapshot | null;
   isCoop: boolean;
@@ -271,9 +267,6 @@ export const resolveLabCoopVfxSource = (
     if (raw.startsWith('weapon:')) {
       const wid = raw.slice(7);
       return `weapon:${LAB_VOICE_MAP[wid] ?? wid}`;
-    }
-    if (raw.startsWith('evo:') || raw.startsWith('passive:') || raw.startsWith('event:')) {
-      return raw;
     }
     if (raw.startsWith('relic:') || raw.startsWith('fighter:')) {
       return isRainbow ? 'event:rainbow' : raw;
@@ -1071,12 +1064,12 @@ export const useCoopLab = ({
 
   const joinRoom = useCallback(
     (rawCode: string) => {
-      const normalized = normalizeCoopRoomCode(rawCode);
+      const normalized = readRoomCode(rawCode);
       if (!normalized) {
         setErrorMessage('Enter a valid 4-character room code (no 0, 1, I, or O).');
         return;
       }
-      // Prevent duplicate concurrent WS opens (e.g. LabMode + SpireCoopLobby auto-join effects firing on the same mount).
+      // Prevent duplicate concurrent WS opens (e.g. LabMode + CoopLobby auto-join effects firing on the same mount).
       const activeCode = clientRef.current?.getRoomCode();
       const activeStatus = clientRef.current?.getStatus?.() ?? clientStatusRef.current;
       if (
@@ -1107,7 +1100,7 @@ export const useCoopLab = ({
   );
 
   useEffect(() => {
-    const normalized = normalizeCoopRoomCode(initialCoopCode);
+    const normalized = readRoomCode(initialCoopCode);
     if (!normalized || autoJoinedCodeRef.current === normalized) return;
     autoJoinedCodeRef.current = normalized;
     joinRoom(normalized);
@@ -1203,7 +1196,7 @@ export const useCoopLab = ({
       if (!c.getLocalPlayer()?.ready) {
         c.updateLobby({ ready: true });
       }
-      c.startClimb({ seed: typeof seed === 'number' && seed > 0 ? seed : randomSeed() });
+      c.startClimb({ seed: typeof seed === 'number' && seed > 0 ? seed : Math.floor(Math.random() * 2 ** 31) });
     },
     [clientRef, snapshotRef],
   );

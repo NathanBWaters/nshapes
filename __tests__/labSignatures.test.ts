@@ -1,7 +1,7 @@
 /** The item made for each hero does what its card says. */
-import { applyLabMistake, computeLabLiveStats, createLabRunForFighter, generateLabShop, resolveLabMatch, startLabFloor } from '@/lab/engine';
+import { applyLabMistake,computeLabLiveStats,createLabRunForFighter,generateLabShop,resolveLabMatch,startLabFloor } from '@/lab/engine';
 import { LAB_SIGNATURE_ITEM } from '@/lab/signatures';
-import type { LabFightState, LabRunState } from '@/lab/types';
+import type { LabFightState,LabRunState } from '@/lab/types';
 import type { CharacterName } from '@/types';
 
 const ROW = [0, 1, 2], COLUMN = [0, 3, 6], BOLTS = [6, 7, 8];

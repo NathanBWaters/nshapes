@@ -580,11 +580,6 @@ const ICON_REGISTRY = {
 // TypeScript union type of all valid icon names - use this for type-safe icon references
 export type IconName = keyof typeof ICON_REGISTRY;
 
-/** Read-only lookup helper for tests and dev tooling. */
-export function getIconRegistryEntry(name: IconName): ImageSourcePropType | React.FC<SvgProps> {
-  return ICON_REGISTRY[name];
-}
-
 const DEFAULT_ICON_COLOR = '#383838';
 
 const HAS_RN_IMAGE =

@@ -3,7 +3,6 @@ import { PAPER_MULTIPLY_GRAIN_ASSETS, PAPER_TEXTURE_ASSETS, resolvePaperTextureU
 import { NB3_ASSETS } from './nb3Assets';
 import { NB3_BATTLE_UI_ASSETS } from './nb3BattleUiAssets';
 import { NB3_HUB_ASSETS } from './nb3HubAssets';
-import { NB3_SUMMIT_ASSETS } from './nb3SummitAssets';
 
 const PRELOADED_URIS = new Set<string>();
 /** Bounded LRU keepalive for decoded Web images so hot textures stay crisp without pinning 72+ bitmaps forever. */
@@ -75,24 +74,12 @@ const TEXTURE_WARMUP_BATCH: readonly (ImageSourcePropType | undefined)[] = [
 
 const CHROME_WARMUP_BATCH: readonly ImageSourcePropType[] = [
   NB3_ASSETS.homeShadowboxFrame, NB3_ASSETS.homeTitleLogo, NB3_ASSETS.homeSubtitleRibbon,
-  NB3_ASSETS.homeCardSummit, NB3_ASSETS.homeCardFreeplay, NB3_ASSETS.homePillRoguelike,
-  NB3_ASSETS.homeTileTrophy, NB3_ASSETS.homeTileBook, NB3_ASSETS.homeTileJester, NB3_ASSETS.homeTileGear,
-  NB3_ASSETS.homeIconSwords, NB3_ASSETS.homeIconSummit, NB3_ASSETS.homeIconTarget,
-  NB3_ASSETS.mapPedestalCream, NB3_ASSETS.mapPedestalGold, NB3_ASSETS.mapPedestalLocked,
-  NB3_ASSETS.mapPlayBtnGold, NB3_ASSETS.mapCoachNote, NB3_ASSETS.mapIconBack,
-  NB3_ASSETS.mapIconStar, NB3_ASSETS.mapIconStarEmpty,
-  NB3_BATTLE_UI_ASSETS.briefingClipboardShell, NB3_BATTLE_UI_ASSETS.briefingSheetCream,
-  NB3_BATTLE_UI_ASSETS.briefingHeaderSage, NB3_BATTLE_UI_ASSETS.briefingWeaponCard,
-  NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected, NB3_BATTLE_UI_ASSETS.briefingGoalCard,
-  NB3_BATTLE_UI_ASSETS.briefingFightPlaque, NB3_BATTLE_UI_ASSETS.briefingFightStapled,
-  NB3_BATTLE_UI_ASSETS.briefingCloseBtn, NB3_BATTLE_UI_ASSETS.battlePauseBtn,
-  NB3_BATTLE_UI_ASSETS.battleHpFrame, NB3_BATTLE_UI_ASSETS.battleHudPill,
-  NB3_HUB_ASSETS.cardCream, NB3_HUB_ASSETS.cardEquipped, NB3_HUB_ASSETS.cardLocked,
-  NB3_HUB_ASSETS.pillGold, NB3_HUB_ASSETS.pillTeal, NB3_HUB_ASSETS.tabGold, NB3_HUB_ASSETS.tabDark,
-  NB3_HUB_ASSETS.wardrobeHeaderGold, NB3_HUB_ASSETS.wardrobeSwatchTray, NB3_HUB_ASSETS.wardrobeShadowboxFrame,
-  NB3_HUB_ASSETS.lbHeaderGold, NB3_HUB_ASSETS.lbFooterRiveted, NB3_HUB_ASSETS.lbCodeTape,
-  NB3_HUB_ASSETS.workbenchHeader,
-  NB3_SUMMIT_ASSETS.hubCtaGold, NB3_SUMMIT_ASSETS.ascCard, NB3_SUMMIT_ASSETS.briefingFrame,
+  NB3_ASSETS.homeCardSummit, NB3_ASSETS.homeTileBook, NB3_ASSETS.homeTileJester, NB3_ASSETS.homeTileGear,
+  NB3_ASSETS.homeIconSwords, NB3_ASSETS.homeIconSummit, NB3_ASSETS.mapPlayBtnGold, NB3_ASSETS.mapIconBack,
+  NB3_BATTLE_UI_ASSETS.briefingSheetCream, NB3_BATTLE_UI_ASSETS.briefingCloseBtn,
+  NB3_BATTLE_UI_ASSETS.battleHpFrame, NB3_HUB_ASSETS.cardCream, NB3_HUB_ASSETS.pillGold, NB3_HUB_ASSETS.pillTeal,
+  NB3_HUB_ASSETS.tabGold, NB3_HUB_ASSETS.tabDark, NB3_HUB_ASSETS.wardrobeHeaderGold,
+  NB3_HUB_ASSETS.wardrobeSwatchTray, NB3_HUB_ASSETS.wardrobeShadowboxFrame,
 ];
 
 export function preloadCriticalPapercraftAssets(): void {

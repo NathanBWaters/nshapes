@@ -1,5 +1,5 @@
 /**
- * Analytics client (src/analytics/posthog.ts) and the per-fight event.
+ * Analytics client (src/analytics/posthog.ts).
  */
  
 import * as fs from 'node:fs';
@@ -7,16 +7,9 @@ import * as path from 'node:path';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { storage } from '@/utils/storage';
 import {
-  __enableAnalyticsForTests, __resetAnalyticsForTests, capture, distinctId, flush,
-  installId, playerCode, readPlayerProfile, setAnalyticsEnabled, startAnalytics,
+__enableAnalyticsForTests,__resetAnalyticsForTests,capture,distinctId,flush,
+installId,playerCode,readPlayerProfile,setAnalyticsEnabled,startAnalytics,
 } from '@/analytics/posthog';
-import { fightEventProps } from '@/analytics/fightEvent';
-import { battleRecord } from '@/adventure/history';
-import { getLevel } from '@/adventure/data/levels';
-import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
-import { FightRecorder, replayFight } from '@/adventure/engine/replay';
-import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
-import { allSets } from '@/adventure/engine/sets';
 
 jest.mock('@/utils/storage', () => {
   const mem = new Map<string, string>();
@@ -147,52 +140,5 @@ describe('analytics client', () => {
     expect(visited.has('currentBalanceEra.ts')).toBe(true);
     expect(visited.has('normalizers.ts')).toBe(false);
     expect(visited.has('balanceEras.ts')).toBe(false);
-  });
-});
-
-describe('fight_ended event', () => {
-  it('summarizes the fight and carries a recording that replays it', () => {
-    const level = getLevel('2-6');
-    const save = createMaxedSave();
-    const rec = new FightRecorder(3);
-    let s = createRun(level, save, { seed: 3 });
-    // A short fight left partway (whole bot fights replaying is covered in adventureReplay.test.ts)
-    for (let i = 0; i < 50; i++) {
-      const a = { type: 'TICK' as const, ms: 100 };
-      rec.record(a, s);
-      s = runReducer(s, a);
-    }
-    const tape = { recording: rec.toJSON(), save };
-    const props = fightEventProps(level, s, battleRecord(level, s, { at: 0, left: true }), tape);
-    expect(props).toMatchObject({ level_id: '2-6', world: 2, outcome: 'left', seed: 3, recording_format: 1 });
-    expect(replayFight(level, props.save, JSON.parse(JSON.stringify(props.recording))).elapsedMs).toBe(s.elapsedMs);
-    // #83: Compacted fight_ended payload stays small enough for web keepalive (<60 KB) even for a maxed save
-    expect(JSON.stringify(props).length).toBeLessThan(60_000);
-    expect(JSON.stringify(props.save).length).toBeLessThan(JSON.stringify(save).length);
-  });
-
-  it('counts the Sets made on a pointed-out card (a guided step, stuck help, a hint)', () => {
-    const level = getLevel('1-2');
-    const save = createSaveBefore('1-2');
-    const rec = new FightRecorder(4);
-    let s = createRun(level, save, { seed: 4 });
-    // (1-2 plays on the nine cards of two traits: any three of one colour are a Set)
-    const play = (hinted: boolean) => {
-      const cards = allSets(s.board, s.attributes)[0];
-      expect(cards).toBeDefined();
-      const match = { type: 'MATCH' as const, cards, rewards: cards.map(baseCardReward), hinted };
-      rec.record(match, s);
-      s = runReducer(s, match);
-      const replace = { type: 'REPLACE' as const, ids: cards.map(c => c.id) };
-      rec.record(replace, s);
-      s = runReducer(s, replace);
-    };
-    play(false);
-    play(true);
-    play(true);
-    const tape = { recording: rec.toJSON(), save };
-    const props = fightEventProps(level, s, battleRecord(level, s, { at: 0, left: true }), tape);
-    expect(props.sets).toBe(3);
-    expect(props.helped_sets).toBe(2);
   });
 });

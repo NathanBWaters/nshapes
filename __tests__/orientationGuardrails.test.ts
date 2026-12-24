@@ -125,7 +125,7 @@ describe('Orientation & Viewport Architectural Guardrails', () => {
   });
 
   it('bans direct Dimensions.get("window" | "screen") inside React UI component directories', () => {
-    const uiDirs = ['src/components', 'src/adventure/components', 'src/adventure/fx', 'src/prism/components', 'src/spire/components', 'src/social/components', 'src/spotlight', 'app'];
+    const uiDirs = ['src/components', 'src/lab', 'src/fx', 'src/coop', 'src/spotlight', 'app'];
     const violations: string[] = [];
     for (const file of walkSourceFiles(uiDirs)) {
       const [rel, { sf }] = [toRel(file), parseTsFile(file)];
@@ -137,88 +137,6 @@ describe('Orientation & Viewport Architectural Guardrails', () => {
         }
       });
     }
-    expect(violations).toEqual([]);
-  });
-
-  it('requires Notification overlay container to set pointerEvents="none" so toasts never block cards', () => {
-    const { sf } = parseTsFile(path.join(ROOT, 'src/components/Notification.tsx'));
-    let hasNone = false;
-    walkAst(sf, node => {
-      if (ts.isReturnStatement(node) && node.expression) {
-        const opening = unwrapJsxOpening(node.expression);
-        if (opening && ['Animated.View', 'View'].includes(opening.tagName.getText(sf)) && getJsxPropStringValue(opening.attributes, 'pointerEvents') === 'none') hasNone = true;
-      }
-    });
-    expect(hasNone).toBe(true);
-  });
-
-  it('requires transient FX visuals in visuals.tsx to pass through taps via pointerEvents="none"', () => {
-    const { sf } = parseTsFile(path.join(ROOT, 'src/adventure/fx/visuals.tsx'));
-    const [transientNames, wrappers] = [new Set(['Dot', 'Flash', 'Drop', 'Twinkle', 'Cloud', 'Stamp', 'Tag']), new Set(['memo', 'forwardRef'])];
-    const violations: string[] = [];
-    const checkExpr = (name: string, expr: ts.Expression) => {
-      const opening = unwrapJsxOpening(expr);
-      if (opening && getJsxPropStringValue(opening.attributes, 'pointerEvents') !== 'none') violations.push(`visuals.tsx:${lineOf(sf, opening)} ${name} missing pointerEvents="none"`);
-    };
-    const checkBody = (name: string, body: ts.ConciseBody) => {
-      if (!ts.isBlock(body)) { checkExpr(name, body); return; }
-      walkAst(body, n => { if (ts.isReturnStatement(n) && n.expression) checkExpr(name, n.expression); });
-    };
-    walkAst(sf, node => {
-      if (ts.isFunctionDeclaration(node) && node.name && transientNames.has(node.name.text) && node.body) checkBody(node.name.text, node.body);
-      else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && transientNames.has(node.name.text) && node.initializer) {
-        const fn = unwrapFn(node.initializer, wrappers);
-        if (fn) checkBody(node.name.text, fn.body);
-      }
-    });
-    expect(violations).toEqual([]);
-  });
-
-  it('requires exit-animation safety fallback timers alongside Reanimated runOnJS in UnlockReveal and LevelPreview', () => {
-    const violations: string[] = [];
-    const useCbWrappers = new Set(['useCallback']);
-    const hasStandaloneFallback = (sf: ts.SourceFile, guard: string, callbacks: readonly string[], timers: ReadonlySet<string>) => {
-      let found = false;
-      walkAst(sf, n => {
-        if (found) return true;
-        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useEffect' && n.arguments.length > 0 && !hasCall(n.arguments[0], RUN_ON_JS, false)) {
-          const text = n.getText(sf);
-          if (text.includes(guard) && callbacks.some(cb => text.includes(cb)) && hasCall(n.arguments[0], timers)) { found = true; return true; }
-        }
-      });
-      return found;
-    };
-
-    const { sf: unlockSf } = parseTsFile(path.join(ROOT, 'src/adventure/components/UnlockReveal.tsx'));
-    const unlockTimers = new Set(['setTimeout', 'later']);
-    const unlockFallback = hasStandaloneFallback(unlockSf, 'exiting', ['onDone', 'goNext'], unlockTimers);
-    let checkedAdvance = false;
-    walkAst(unlockSf, node => {
-      const body = ts.isFunctionDeclaration(node) && node.name?.text === 'advance' && node.body ? node.body
-        : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'advance' && node.initializer ? unwrapFn(node.initializer, useCbWrappers)?.body ?? null : null;
-      if (body) {
-        checkedAdvance = true;
-        if (hasCall(body, RUN_ON_JS, false) && !hasCall(body, unlockTimers) && !unlockFallback) violations.push(`UnlockReveal.tsx:${lineOf(unlockSf, node)} advance() missing fallback timer`);
-      }
-    });
-    if (!checkedAdvance) violations.push('UnlockReveal.tsx missing advance() handler');
-
-    const { sf: previewSf } = parseTsFile(path.join(ROOT, 'src/adventure/components/LevelPreview.tsx'));
-    const previewTimers = new Set(['setTimeout']);
-    const previewFallback = hasStandaloneFallback(previewSf, 'closing', ['finishExit', 'setShown(null)'], previewTimers);
-    let foundExitEffect = false;
-    walkAst(previewSf, node => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'useEffect' && node.arguments.length > 0) {
-        const fn = node.arguments[0];
-        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isBlock(fn.body) && hasCall(fn.body, RUN_ON_JS, false)) {
-          foundExitEffect = true;
-          const stmts = fn.body.statements;
-          const exitIdx = stmts.findIndex(st => st.getText(previewSf).includes('setClosing(true)') || st.getText(previewSf).includes('onGone'));
-          if (!(exitIdx >= 0 ? stmts.slice(exitIdx) : stmts).some(st => hasCall(st, previewTimers)) && !previewFallback) violations.push(`LevelPreview.tsx:${lineOf(previewSf, node)} missing fallback timer`);
-        }
-      }
-    });
-    if (!foundExitEffect && !previewSf.getText().includes('useModalMotion')) violations.push('LevelPreview.tsx expected exit animation safety timer or useModalMotion');
     expect(violations).toEqual([]);
   });
 

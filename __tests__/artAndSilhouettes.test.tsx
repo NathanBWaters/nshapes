@@ -1,17 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
-import { BIOMES } from '@/adventure/data/biomes';
-import { BiomeScenery } from '@/adventure/components/BiomeScenery';
-import CritterGallery from '@/adventure/components/CritterGallery';
+import { fireEvent,render } from '@testing-library/react-native';
+import CritterGallery from '@/dev/CritterStudio';
 import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
-import RewardReveal from '@/components/RewardReveal';
 import { COLORS } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, FONT, MONO_FONT, TEXT_STYLE, ensureWebFontsLoaded, useAppFonts } from '@/utils/fonts';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import DevFightersPage from '../app/dev/fighters';
 
@@ -45,77 +41,11 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
   });
 
   describe('[UI-02] Semantic Typography Stack (fonts.ts & app/_layout.tsx)', () => {
-    it('exports DISPLAY_FONT, BODY_FONT, MONO_FONT, FONT, TEXT_STYLE, and useAppFonts', () => {
-      for (const f of [DISPLAY_FONT, BODY_FONT, MONO_FONT]) {
-        expect(typeof f).toBe('string');
-        expect(f.length).toBeGreaterThan(0);
-      }
-      expect(FONT).toMatchObject({ display: DISPLAY_FONT, body: BODY_FONT, mono: MONO_FONT });
-      expect((TEXT_STYLE.caption.fontSize ?? 0) >= 11).toBe(true);
-      expect(TEXT_STYLE.monoNum.fontFamily).toBe(MONO_FONT);
-      expect(ensureWebFontsLoaded()).toBe(true);
-      expect(typeof useAppFonts).toBe('function');
-    });
 
     it('wires useAppFonts into app/_layout.tsx while preserving AppErrorBoundary', () => {
       const layoutSrc = readSrc('app/_layout.tsx');
       expect(layoutSrc).toContain('useAppFonts');
       expect(layoutSrc).toContain('AppErrorBoundary');
-    });
-  });
-
-  describe('[UI-03] Zero Raw OS Emojis in Owned Live UI Components', () => {
-    const OWNED_LIVE_UI_FILES = [
-      'src/adventure/components/Camp.tsx', 'src/adventure/components/BountyBoard.tsx',
-      'src/adventure/components/BattleHistory.tsx', 'src/adventure/components/FightReplay.tsx',
-      'src/components/RewardReveal.tsx', 'src/spire/components/SpireHeader.tsx',
-      'src/spire/components/SpireEvent.tsx', 'src/spire/components/SpireRewardScreen.tsx',
-      'src/spire/components/SpireShop.tsx', 'src/spire/components/SpireTreasure.tsx',
-    ];
-    const FORBIDDEN_EMOJIS = /[📊⚔⚙️🛠✅🚪🔥💥⚡🍀🔗🎁💔🎉⏱⬆⚠✦]/u;
-
-    it('contains zero raw OS emojis in owned live TSX components', () => {
-      for (const relPath of OWNED_LIVE_UI_FILES) {
-        const codeLines = readSrc(relPath).split('\n').filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');
-        expect(codeLines).not.toMatch(FORBIDDEN_EMOJIS);
-      }
-    });
-
-    it('renders RewardReveal special weapon effects cleanly with registered vector icons', () => {
-      for (const effectType of ['explosion', 'laser', 'fire', 'ricochet', 'connected'] as const) {
-        const view = render(<RewardReveal reward={{ cardId: `card-${effectType}`, points: 10, effectType }} />);
-        expect(JSON.stringify(view.toJSON())).not.toMatch(FORBIDDEN_EMOJIS);
-        view.unmount();
-      }
-    });
-  });
-
-  describe('[UI-04] & [UI-05] Layered BiomeScenery (All 5 NB3 Diorama Worlds) & Camp Harmonization', () => {
-    it('renders layered NB3 papercraft Image dioramas for all 5 campaign biomes', () => {
-      for (const biome of BIOMES) {
-        const view = render(<BiomeScenery biome={biome} width={420} height={520} />);
-        expect(view.getByTestId(`biome-scenery-${biome.id}`)).toBeTruthy();
-        expect(view.getByTestId(`biome-ambient-${biome.id}`)).toBeTruthy();
-        let imageCount = 0;
-        walkJson(view.toJSON() as JsonNode, n => { if (n.type === 'Image') imageCount += 1; });
-        expect(imageCount).toBeGreaterThanOrEqual(biome.id === 'meadow' || biome.id === 'woods' ? 3 : 1);
-        view.unmount();
-      }
-    });
-
-    it('replaces monochrome lorc/ decor stamping in AdventureMap with BiomeScenery', () => {
-      const mapSrc = readSrc('src/adventure/components/AdventureMap.tsx');
-      expect(mapSrc).toContain('<BiomeScenery');
-      expect(mapSrc).not.toContain('biome.decor[');
-    });
-
-    it('harmonizes Camp and BountyBoard surfaces with Storybook walnut & ink tokens', () => {
-      const campSrc = readSrc('src/adventure/components/Camp.tsx');
-      const bountySrc = readSrc('src/adventure/components/BountyBoard.tsx');
-      expect(campSrc).not.toContain('#2B2118');
-      expect(campSrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
-      expect(bountySrc).not.toContain('#231D18');
-      expect(bountySrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
     });
   });
 
@@ -200,7 +130,7 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       expect(studio.getByText(/Front \(Portrait\)/)).toBeTruthy();
       studio.unmount();
 
-      const direct = render(<CritterGallery mode="studio" />);
+      const direct = render(<CritterGallery />);
       expect(direct.getByTestId('studio-silhouette-toggle')).toBeTruthy();
       direct.unmount();
     });

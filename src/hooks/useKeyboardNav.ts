@@ -25,9 +25,9 @@ import {
 
 /** Standard z-priority bands so modals always preempt underlying screens cleanly. */
 export const KEY_PRIORITY = {
-  /** Base full-screen views (MainMenu, AdventureMap, Camp, Results) */
+  /** Base full-screen views (the menu, the climb) */
   SCREEN: 10,
-  /** Slide-up sheets over a screen (LevelPreview) */
+  /** Slide-up sheets over a screen (My Build, settings) */
   SHEET: 20,
   /** Primary dialogs & SettingsSheet / OptionsMenu */
   MODAL: 30,
@@ -194,9 +194,6 @@ const syncWindowListener = (): void => {
     windowListenerAttached = false;
   }
 };
-
-/** Inspect active keyboard nav stack depth (useful for diagnostics & unit tests). */
-export const getKeyboardNavStackSize = (): number => stack.length;
 
 /** Test helper: cleanly clear stack and detach window listener between Jest specs. */
 export const __resetKeyboardNavForTests = (): void => {

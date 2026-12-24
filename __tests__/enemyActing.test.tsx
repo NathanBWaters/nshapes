@@ -5,11 +5,11 @@ import { render } from '@testing-library/react-native';
 import { Svg } from 'react-native-svg';
 import type { SharedValue } from 'react-native-reanimated';
 import { RigVisualProvider } from '@/components/creatures/RigLayers';
-import { EnemyAvatar, ENEMY_MOTION, playEnemySpeciesReaction, playEnemySpeciesFidget } from '@/components/enemies/EnemyAvatar';
-import { EnemyEyes, EnemyBlinkProvider } from '@/components/enemies/EnemyEyes';
-import { EnemyCreatureRig, getEnemyDefaultTier, getEnemyMassClass, getEnemySpeciesClass, isBossEnemy } from '@/components/enemies/enemyRegistry';
-import { buildEnemyPersonality, getEnemyAttackTimings, resolveEnemyExpression } from '@/utils/enemyAnimations';
-import { MASS_CLASS, OVERLAP, PHASE, SPRING } from '@/utils/motion';
+import { EnemyAvatar,ENEMY_MOTION,playEnemySpeciesReaction,playEnemySpeciesFidget } from '@/components/enemies/EnemyAvatar';
+import { EnemyEyes,EnemyBlinkProvider } from '@/components/enemies/EnemyEyes';
+import { EnemyCreatureRig,getEnemyDefaultTier,getEnemyMassClass,getEnemySpeciesClass,isBossEnemy } from '@/components/enemies/enemyRegistry';
+import { buildEnemyPersonality,getEnemyAttackTimings,resolveEnemyExpression } from '@/utils/enemyAnimations';
+import { MASS_CLASS,OVERLAP,PHASE,SPRING } from '@/utils/motion';
 import type { ReactionChannels } from '@/components/creatures/types';
 
 const mockWithTiming = jest.fn(), mockWithSpring = jest.fn(), mockWithDelay = jest.fn();

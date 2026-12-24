@@ -3,30 +3,17 @@
  * [UI-23] Keybindings/useKeyboardNav/KeybindingSheet, and [UI-18] MainMenu hierarchy.
  */
 import React from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
-import { act, cleanup, fireEvent, render } from '@testing-library/react-native';
-import { FightEffectsStorage, PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
+import { StyleSheet } from 'react-native';
+import { act,cleanup,fireEvent,render } from '@testing-library/react-native';
+import { FightEffectsStorage,PauseAudioPills,SettingsSheet } from '@/components/SettingsSheet';
 import { TextSizeStorage } from '@/utils/textSizeStorage';
 import KeybindingSheet from '@/components/KeybindingSheet';
-import MainMenu, { UNIFIED_ELEVATOR_PITCH } from '@/components/MainMenu';
-import AdventureMode from '@/adventure/AdventureMode';
-import UnlockReveal from '@/adventure/components/UnlockReveal';
-import FriendRescueModal from '@/adventure/components/FriendRescueModal';
-import DefeatOverlay from '@/adventure/components/DefeatOverlay';
-import StoryEndingModal from '@/adventure/components/StoryEndingModal';
-import { cardIndexForKey, DEFAULT_KEYBINDINGS, formatActionKeys, getDuplicateKeyMap, KEYBINDING_PRESETS, KeybindingsStorage, matchesAction } from '@/utils/keybindings';
-import { __resetKeyboardNavForTests, getKeyboardNavStackSize, KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import { cardIndexForKey,DEFAULT_KEYBINDINGS,formatActionKeys,getDuplicateKeyMap,KEYBINDING_PRESETS,KeybindingsStorage,matchesAction } from '@/utils/keybindings';
+import { __resetKeyboardNavForTests } from '@/hooks/useKeyboardNav';
 import { HapticsStorage } from '@/utils/hapticsStorage';
-import { ScreenFlashStorage, ScreenShakeStorage } from '@/utils/fxSettingsStorage';
-import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
-import { applyLevelResult, createNewSave } from '@/adventure/progress';
-import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
-import { encodeFullSaveBackup } from '@/adventure/saveShare';
-import { createRun } from '@/adventure/engine/run';
-import { getLevel } from '@/adventure/data/levels';
-import { getMapKey } from '@/adventure/data/mapKeys';
-import { createInitialSpireMeta, resetSpireStorage } from '@/spire/save';
-import { withWebKeyEnv, type WebKeyEnv } from './testUtils/audioFxTestHarness';
+import { ScreenFlashStorage,ScreenShakeStorage } from '@/utils/fxSettingsStorage';
+import { ColorblindStorage,MusicStorage,SoundStorage,storage } from '@/utils/storage';
+import { withWebKeyEnv,type WebKeyEnv } from './testUtils/audioFxTestHarness';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
@@ -34,7 +21,6 @@ jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgPr
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
-jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
 const mockBandPlayScreenMusic = jest.fn();
 const mockBandStop = jest.fn();
@@ -57,7 +43,7 @@ const sendKey = (win: WebKeyEnv, key: string, advanceMs?: number) => act(() => {
 
 describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard Controls', () => {
   beforeEach(() => {
-    storage.clearAll(); resetSpireStorage(); writeAdventureSave(createNewSave()); KeybindingsStorage.reset();
+    storage.clearAll(); KeybindingsStorage.reset();
     FightEffectsStorage.set(true); TextSizeStorage.set('normal'); HapticsStorage.set(true);
     ScreenShakeStorage.set(true); ScreenFlashStorage.set(true); ColorblindStorage.set(false);
     __resetKeyboardNavForTests(); jest.clearAllMocks();
@@ -140,37 +126,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect([reset, formatActionKeys(reset.confirm)]).toEqual([DEFAULT_KEYBINDINGS, 'ENTER / SPACE']);
     });
 
-    it('enforces global modal z-priority capture, ignores editable inputs & cleans up window listeners', () => {
-      withWebKeyEnv(win => {
-        const [screenConfirm, modalConfirm, modalCancel] = [jest.fn(), jest.fn(), jest.fn()];
-        const Harness = ({ modalOpen }: { modalOpen: boolean }) => {
-          useKeyboardNav({ enabled: true, priority: KEY_PRIORITY.SCREEN, onConfirm: screenConfirm });
-          useKeyboardNav({ enabled: modalOpen, priority: KEY_PRIORITY.MODAL, onConfirm: modalConfirm, onCancel: modalCancel });
-          return <View />;
-        };
-        const view = render(<Harness modalOpen={false} />);
-        expect([getKeyboardNavStackSize(), win.listenerCount('keydown')]).toEqual([1, 1]);
-
-        act(() => {
-          win.dispatchKey('Enter', { target: { tagName: 'INPUT' } });
-          win.dispatchKey('Enter', { target: { tagName: 'TEXTAREA' } });
-          win.dispatchKey('Enter', { ctrlKey: true });
-        });
-        expect(screenConfirm).not.toHaveBeenCalled();
-
-        sendKey(win, 'Enter');
-        expect(screenConfirm).toHaveBeenCalledTimes(1);
-
-        view.rerender(<Harness modalOpen />);
-        expect(getKeyboardNavStackSize()).toBe(2);
-        act(() => { win.dispatchKey('Enter'); win.dispatchKey('Escape'); });
-        expect([screenConfirm.mock.calls.length, modalConfirm.mock.calls.length, modalCancel.mock.calls.length]).toEqual([1, 1, 1]);
-
-        view.unmount();
-        expect([getKeyboardNavStackSize(), win.listenerCount('keydown')]).toEqual([0, 0]);
-      });
-    });
-
     it('KeybindingSheet binds keys from visual diagram & action rows, allows duplicates, swaps Confirm/Cancel & resets', () => {
       withWebKeyEnv(win => {
         const onClose = jest.fn();
@@ -207,69 +162,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
         expect(onCloseSettings).not.toHaveBeenCalled();
         sendKey(win, 'Escape');
         expect(onCloseSettings).toHaveBeenCalledTimes(1);
-      });
-    });
-  });
-
-  describe('[UI-23] + [UI-21] AdventureMode, UnlockReveal, FriendRescueModal, DefeatOverlay & StoryEndingModal', () => {
-    it('wires Enter/Escape mash-to-play & global SettingsSheet inside AdventureMode without breaking ActiveOverlay mutex', () => {
-      withWebKeyEnv(win => {
-        const advSave = { ...createNewSave(), stars: { '1-1': 3 }, plays: { '1-1': 1 }, seenMechanics: ['set_rule', 'hearts'] };
-        const view = render(wrap(<AdventureMode initialSave={advSave} coldOpen={false} onExit={jest.fn()} />));
-
-        fireEvent.press(view.getByTestId('adventure-settings-trigger'));
-        expect(view.getByTestId('settings-sheet')).toBeTruthy();
-        sendKey(win, 'Escape');
-        expect(view.queryByTestId('settings-sheet')).toBeNull();
-
-        sendKey(win, 'Enter'); expect(view.getByTestId('preview-play')).toBeTruthy();
-        sendKey(win, 'Escape');
-        sendKey(win, 'Enter'); expect(view.getByTestId('preview-play')).toBeTruthy();
-        sendKey(win, 'Enter'); expect(view.getByTestId('run-stage')).toBeTruthy();
-      });
-    });
-
-    it('supports Enter/Escape keyboard flow on UnlockReveal, FriendRescueModal, DefeatOverlay & StoryEndingModal', () => {
-      withWebKeyEnv(win => {
-        jest.useFakeTimers();
-
-        const onEquip = jest.fn();
-        const unlockView = render(wrap(
-          <UnlockReveal unlocks={[{ kind: 'weapon', id: 'blast-powder', star: 1, firstWeapon: false }]} save={createNewSave()} onUseFighter={noop} onEquipCharm={onEquip} onDone={jest.fn()} />
-        ));
-        sendKey(win, 'Enter', 600); sendKey(win, 'Enter', 600);
-        expect(onEquip).toHaveBeenCalledWith('blast-powder');
-        unlockView.unmount();
-
-        const [onRescue, onUseFighter, onCloseRescue] = [jest.fn(), jest.fn(), jest.fn()];
-        const rescueView = render(wrap(<FriendRescueModal keyDef={getMapKey('key-1')!} save={createNewSave()} onRescue={onRescue} onUseFighter={onUseFighter} onClose={onCloseRescue} />));
-        sendKey(win, 'ArrowDown'); sendKey(win, 'Enter');
-        expect(onRescue).toHaveBeenCalledTimes(1);
-        sendKey(win, 'Enter');
-        expect(onUseFighter).toHaveBeenCalledWith(onRescue.mock.calls[0][1]);
-        expect(onCloseRescue).toHaveBeenCalledWith(false);
-        rescueView.unmount();
-
-        const [lvl, save] = [getLevel('1-2'), createNewSave()];
-        const postMapSave = { ...save, stars: { ...save.stars, '1-1': 1, '1-2': 1, '1-3': 1 } };
-        const lostRun = { ...createRun(lvl, postMapSave, { seed: 7 }), status: 'lost' as const, endReason: 'hearts' as const, hearts: 0 };
-        KeybindingsStorage.bindAction('retry', 'x');
-        for (const [targetSave, expectedMap] of [[postMapSave, 1], [save, 0]] as const) {
-          const [onRetry, onMap] = [jest.fn(), jest.fn()];
-          const v = render(wrap(<DefeatOverlay level={lvl} run={lostRun} result={applyLevelResult(targetSave, lvl, 0, 0, lostRun)} onRetry={onRetry} onFullBreakdown={noop} onCamp={noop} onMap={onMap} />));
-          act(() => { win.dispatchKey('x'); win.dispatchKey('Escape'); });
-          expect([onRetry.mock.calls.length, onMap.mock.calls.length]).toEqual([1, expectedMap]);
-          v.unmount();
-        }
-        KeybindingsStorage.reset();
-
-        const onEndingDone = jest.fn();
-        const endingView = render(wrap(<StoryEndingModal visible save={save} onDone={onEndingDone} />));
-        sendKey(win, 'Escape'); expect(endingView.getByTestId('ending-paused-pill')).toBeTruthy();
-        sendKey(win, 'Enter'); expect(endingView.queryByTestId('ending-paused-pill')).toBeNull();
-        sendKey(win, 'Enter'); sendKey(win, 'Enter'); sendKey(win, ' ');
-        expect(onEndingDone).toHaveBeenCalledTimes(1);
-        endingView.unmount();
       });
     });
   });

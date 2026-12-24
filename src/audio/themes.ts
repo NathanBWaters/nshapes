@@ -1,17 +1,13 @@
-/** Evolution id → its weapon-anchored evolution theme, from the 192-evolution catalog (cached, with live AudioConfig overrides). */
-import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
+/** Evolution id (`weapon:name`) → the theme built on that weapon's voice (cached, with live AudioConfig overrides). */
 import { getActiveAudioConfig } from './config';
-import { evolutionTheme, type EvolutionTheme, type EvolutionVariantIndex } from './voices';
+import { evolutionTheme, type EvolutionTheme } from './voices';
 
 const cache = new Map<string, EvolutionTheme>();
 
 export const baseThemeOf = (evoId: string): EvolutionTheme => {
   const hit = cache.get(evoId);
   if (hit) return hit;
-  const evo = getWeaponEvolution(evoId);
-  const weaponId = evo?.weaponId ?? (evoId.includes(':') ? evoId.slice(0, evoId.indexOf(':')) : evoId);
-  const variantIndex: EvolutionVariantIndex = evo?.slotIndex ?? 0;
-  const theme = evolutionTheme(evoId, weaponId, variantIndex);
+  const theme = evolutionTheme(evoId, evoId.split(':')[0]);
   cache.set(evoId, theme);
   return theme;
 };
@@ -30,4 +26,5 @@ export const themeOf = (evoId: string): EvolutionTheme => {
   };
 };
 
-export const EVOLUTION_IDS: string[] = WEAPON_EVOLUTIONS.map(e => e.id);
+/** The evolution the sound studio tries things out with. */
+export const SAMPLE_EVOLUTION = 'blast-powder:solo';

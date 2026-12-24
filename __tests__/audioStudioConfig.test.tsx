@@ -4,23 +4,15 @@
  * SettingsSheet sliders, 6-tab AudioStudio UI, and K-weighted LUFS Auto-Balancer.
  */
 import React from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react-native';
+import { cleanup,fireEvent,render } from '@testing-library/react-native';
 import {
-  AUTO_BALANCE_PROFILE_IDS, AUTO_BALANCE_PROFILES,
-  applyAutoBalanceDspPreset, applyKWeighting, measureAudioLoudness, solveLinearGain,
+AUTO_BALANCE_PROFILE_IDS,AUTO_BALANCE_PROFILES,
+applyAutoBalanceDspPreset,applyKWeighting,measureAudioLoudness,solveLinearGain,
 } from '@/audio/autoBalance';
-import { AudioConfigStore, FACTORY_AUDIO_CONFIG, SONG_IDS, resetAudioConfigForTests } from '@/audio/config';
-import { biomeToAmbienceKind } from '@/audio/ambience';
-import { band, CUE_NAMES } from '@/audio/band';
-import { chip, MASTER_BUS, SFX_TIER_GAINS } from '@/audio/chip';
-import { direct, NO_ALERTS } from '@/audio/director';
-import { DRUM_IDS, drum, INSTRUMENT_IDS } from '@/audio/instruments';
-import { themeOf } from '@/audio/themes';
-import { WEAPON_VOICES } from '@/audio/voices';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { AudioConfigStore,FACTORY_AUDIO_CONFIG,resetAudioConfigForTests } from '@/audio/config';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { AudioStudio } from '@/components/audio-studio';
-import { makeMood, withAudioCtx } from './testUtils/audioFxTestHarness';
+import { withAudioCtx } from './testUtils/audioFxTestHarness';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
@@ -30,17 +22,6 @@ beforeEach(() => resetAudioConfigForTests());
 afterEach(() => { cleanup(); resetAudioConfigForTests(); });
 
 describe('AudioConfigStore & live engine integration', () => {
-  it('covers every soundtrack, weapon, cue, instrument, drum, and factory constant cleanly', () => {
-    expect([
-      FACTORY_AUDIO_CONFIG.schemaVersion, FACTORY_AUDIO_CONFIG.master.gain, FACTORY_AUDIO_CONFIG.buses.sfxTierGains,
-      Object.keys(FACTORY_AUDIO_CONFIG.soundtrack.songOverrides).sort(), Object.keys(FACTORY_AUDIO_CONFIG.weapons).sort(),
-      Object.keys(FACTORY_AUDIO_CONFIG.cues).sort(), Object.keys(FACTORY_AUDIO_CONFIG.instruments).sort(),
-      Object.keys(FACTORY_AUDIO_CONFIG.drums.voices).sort(),
-    ]).toEqual([
-      1, MASTER_BUS.gain, SFX_TIER_GAINS, [...SONG_IDS].sort(), Object.keys(WEAPON_VOICES).sort(),
-      [...CUE_NAMES].sort(), [...INSTRUMENT_IDS].sort(), [...DRUM_IDS].sort(),
-    ]);
-  });
 
   it('persists saved configs across reload & Reset Game, supports Revert, Section Reset, and A/B Compare', () => {
     AudioConfigStore.update(d => { d.volumes.music = 0.55; d.soundtrack.songOverrides['redline-interceptor'].bpmScale = 1.12; });
@@ -85,44 +66,6 @@ describe('AudioConfigStore & live engine integration', () => {
     expect(AudioConfigStore.getActive().volumes).toMatchObject({ sfx: 1, music: 0, master: 0.72 });
     expect(AudioConfigStore.getActive().soundtrack).toMatchObject({ activeSong: 'cloudline-drift', sidechainDepth: 1.5 });
     for (const bad of ['', '{ bad json', '[]', '{"schemaVersion": 99}', '{"unknownKey": 1}']) expect(AudioConfigStore.importJson(bad).ok).toBe(false);
-  });
-
-  it('applies live config edits to chip DSP nodes, director statuses, weapons, cues, drums, evolutions & ambience', () => {
-    withAudioCtx({}, () => {
-      AudioConfigStore.update(d => { d.volumes.master = 0.5; d.volumes.sfx = 0.5; d.buses.sfxTierGains.S = 1.4; });
-      expect(chip.master?.gain.value).toBeCloseTo(MASTER_BUS.gain * 0.5, 4);
-      expect(chip.sfxBus?.gain.value).toBeCloseTo(0.6 * 0.5, 4);
-      expect(chip.sfxTiers.S?.gain.value).toBeCloseTo(1.4, 4);
-
-      const beforeFire = chip.voiceCount;
-      AudioConfigStore.update(d => { d.weapons['blast-powder'].stingEnabled = false; });
-      band.fire('blast-powder');
-      expect(chip.voiceCount).toBe(beforeFire);
-      AudioConfigStore.update(d => { d.weapons['blast-powder'].stingEnabled = true; });
-      band.fire('blast-powder');
-      expect(chip.voiceCount).toBeGreaterThan(beforeFire);
-
-      const beforeCue = chip.voiceCount;
-      AudioConfigStore.update(d => { d.cues.parry.enabled = false; });
-      band.cue('parry');
-      expect(chip.voiceCount).toBe(beforeCue);
-
-      const beforeDrum = chip.voiceCount;
-      AudioConfigStore.update(d => { d.drums.voices.kick.enabled = false; });
-      drum('kick', 1.1, 1, 'sfx');
-      expect(chip.voiceCount).toBe(beforeDrum);
-    });
-
-    const dangerMood = makeMood({ hearts: 1, maxHearts: 4, timeLeft: 5, foeHp: 0.1, frozen: true, alerts: { ...NO_ALERTS, bombSoon: true, cursed: 2 } });
-    AudioConfigStore.update(d => {
-      d.statuses.heartbeat.enabled = false; d.statuses.clockRace.enabled = false; d.statuses.clockTick.enabled = false;
-      d.statuses.finisherRoll.enabled = false; d.statuses.frozen.enabled = false; d.statuses.alerts.bombSoon.enabled = false;
-      d.evolutions.overrides[WEAPON_EVOLUTIONS[0].id] = { lift: 9, groove: 'march', companionInst: 'organ' };
-      d.ambience.biomeMap.meadow = 'campfire';
-    });
-    expect(direct(dangerMood)).toMatchObject({ heartbeat: false, clock: 0, finisher: false, frozen: false, alerts: { bombSoon: false, cursed: 2 } });
-    expect(themeOf(WEAPON_EVOLUTIONS[0].id)).toMatchObject({ lift: 9, groove: 'march' });
-    expect([themeOf(WEAPON_EVOLUTIONS[0].id).insts[1], biomeToAmbienceKind('meadow')]).toEqual(['organ', 'campfire']);
   });
 });
 

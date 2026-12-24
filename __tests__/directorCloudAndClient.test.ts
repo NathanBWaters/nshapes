@@ -3,13 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
-  buildDirectorCacheKey, DIRECTOR_RATE_LIMIT, DIRECTOR_VIDEO_HEIGHT, DIRECTOR_VIDEO_WIDTH,
-  normalizeDirectorDuration, normalizeDirectorFps, type DirectorJobStatus, type DirectorRenderRequest,
+buildDirectorCacheKey,DIRECTOR_RATE_LIMIT,DIRECTOR_VIDEO_HEIGHT,DIRECTOR_VIDEO_WIDTH,
+normalizeDirectorDuration,normalizeDirectorFps,type DirectorJobStatus,type DirectorRenderRequest,
 } from '@/director/protocol';
-import {
-  formatDirectorStageLabel, renderAndDeliverDirectorsCut, resolveDirectorJobsEndpoint, resolveDirectorSubUrl,
-} from '@/social/directorClient';
-import { coerceToDirectorRequest, extractReplayIdFromInput, parseDirectorCliArgs } from '../scripts/director-cut';
 import { withPatchedProps } from './testUtils/coopSpireTestHarness';
 
 jest.mock('@cloudflare/containers', () => ({
@@ -96,104 +92,6 @@ describe("TrioEvo Director's Cut — Protocol, Cache Keys, CLI & Client", () => 
     ]) {
       expect(dockerfile).toContain(requiredFile);
     }
-  });
-
-  it('resolves Director endpoints and preserves /social/director/jobs proxy prefix on relative URLs', () => {
-    expect([
-      resolveDirectorJobsEndpoint({ rendererUrl: 'http://localhost:8788' }),
-      resolveDirectorJobsEndpoint({ rendererUrl: 'http://localhost:8788/render' }),
-      resolveDirectorJobsEndpoint({ rendererUrl: 'https://api.trioevo.com/social/clips/render' }),
-      resolveDirectorJobsEndpoint({ serverBaseUrl: 'https://worker.example/' }),
-      resolveDirectorSubUrl('https://api.trioevo.com/social/director/jobs', '/director/jobs/s2-abc123', 's2-abc123', ''),
-      resolveDirectorSubUrl('http://localhost:8788/director/jobs', '/director/jobs/mac-xyz/video', 'mac-xyz', '/video'),
-    ]).toEqual([
-      'http://localhost:8788/director/jobs', 'http://localhost:8788/director/jobs',
-      'https://api.trioevo.com/social/director/jobs', 'https://worker.example/social/director/jobs',
-      'https://api.trioevo.com/social/director/jobs/s2-abc123', 'http://localhost:8788/director/jobs/mac-xyz/video',
-    ]);
-  });
-
-  it('parses CLI flags, extracts replay IDs from URLs/codes, and coerces SocialReplayResponse', () => {
-    expect(parseDirectorCliArgs(['https://trioevo.com/r/rby6n8k', '--duration', '120', '--fps=30', '--out', 'out/video.mp4', '--offline', '--progress-json'])).toMatchObject({
-      input: 'https://trioevo.com/r/rby6n8k', durationSec: 120, fps: 30, fpsExplicit: true, outPath: 'out/video.mp4', offline: true, progressJson: true,
-    });
-    for (const [inp, exp] of [['rby6n8k', 'RBY6N8K'], ['https://trioevo.com/r/abc1234', 'ABC1234'], ['https://api.trioevo.com/social/replay/xyz9876', 'XYZ9876'], ['https://trioevo.com/?replay=QWE1234', 'QWE1234']] as const) {
-      expect(extractReplayIdFromInput(inp)).toBe(exp);
-    }
-
-    expect(coerceToDirectorRequest({
-      replayId: 'RBY6N8K', displayName: 'Jared', mode: 'summit',
-      stats: { dpm: 50000, clearMs: 85000, biggestHit: 100000, totalDamage: 500000, matches: 40, mistakes: 0, stars: 3, victory: true },
-      appearance: { fighter: 'Axolotl', wardrobe: { hat: 'top-hat' } }, replayBundle: SAMPLE_BUNDLE,
-    }, { durationSec: 30, offline: true })).toMatchObject({ replayId: 'RBY6N8K', won: true, stars: 3, durationSec: 30, offlineFallback: true, wardrobe: { hat: 'top-hat' } });
-  });
-
-  it('polls async job through every stage and downloads finished 1080×1920 MP4', async () => {
-    const stages: DirectorJobStatus[] = [
-      makeJob(),
-      makeJob({ status: 'analyzing', progress: 0.15, stageLabel: 'Analyzing moves…', updatedAt: 1500 }),
-      makeJob({ status: 'rendering', progress: 0.64, stageLabel: 'Rendering 64%…', updatedAt: 3000 }),
-      makeJob({ status: 'done', progress: 1, stageLabel: "Director's Cut ready!", cacheHit: false, actualDurationMs: 61500, renderMs: 18400, updatedAt: 19400 }),
-    ];
-    let pollIdx = 1;
-    const calls: string[] = [];
-    const mockFetch = (async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method ?? 'GET'} ${url}`);
-      if (init?.method === 'POST') return jobEnvelope(stages[0], 202);
-      if (url.endsWith('/video')) return mp4Resp({ 'X-Director-Cache': 'MISS', 'X-Director-Duration-Sec': '60', 'X-Director-Fps': '30', 'X-Director-Width': '1080', 'X-Director-Height': '1920', 'X-Director-Render-Ms': '18400' });
-      return Response.json(stages[Math.min(pollIdx++, stages.length - 1)], { status: 200 });
-    }) as unknown as typeof fetch;
-
-    const seenStages: string[] = [];
-    const result = await renderAndDeliverDirectorsCut(SAMPLE_REQUEST, {
-      serverBaseUrl: 'https://api.trioevo.com', skipDelivery: true, fetchImpl: mockFetch, sleepImpl: async () => {},
-      onProgress: job => { seenStages.push(`${job.status}:${formatDirectorStageLabel(job)}`); },
-    });
-    expect(result).toMatchObject({ ok: true, width: 1080, height: 1920, fps: 30, durationSec: 60, cacheHit: false, framesCaptured: Math.round(61.5 * 30) });
-    expect(seenStages).toEqual(["queued:Queued for Director's Cut…", 'analyzing:Analyzing moves…', 'rendering:Rendering 64%…', "done:Director's Cut ready!"]);
-    expect(calls).toEqual([
-      'POST https://api.trioevo.com/social/director/jobs',
-      'GET https://api.trioevo.com/social/director/jobs/s2-job01',
-      'GET https://api.trioevo.com/social/director/jobs/s2-job01',
-      'GET https://api.trioevo.com/social/director/jobs/s2-job01',
-      'GET https://api.trioevo.com/social/director/jobs/s2-job01/video',
-    ]);
-  });
-
-  it('short-circuits polling on instant cache hit and reports cacheHit=true', async () => {
-    const calls: string[] = [];
-    const doneJob = makeJob({
-      jobId: 'edge-director-v1-RBY6N8K-30s-1080x1920-30fps.mp4', status: 'done', progress: 1, stageLabel: 'Ready (cached)',
-      durationSec: 30, cacheKey: 'director-v1-RBY6N8K-30s-1080x1920-30fps.mp4', cacheHit: true, renderMs: 0,
-    });
-    const mockFetch = (async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method ?? 'GET'} ${url}`);
-      return init?.method === 'POST' ? jobEnvelope(doneJob, 200) : mp4Resp({ 'X-Director-Cache': 'EDGE-HIT', 'X-Director-Duration-Sec': '30', 'X-Director-Fps': '30' });
-    }) as unknown as typeof fetch;
-
-    const result = await renderAndDeliverDirectorsCut({ ...SAMPLE_REQUEST, durationSec: 30 }, { rendererUrl: 'http://localhost:8788', skipDelivery: true, fetchImpl: mockFetch });
-    expect(result).toMatchObject({ ok: true, cacheHit: true, cacheStatus: 'EDGE-HIT' });
-    expect(calls).toHaveLength(2);
-    expect(calls[1]).toContain('/video');
-  });
-
-  it('cancels cleanly mid-poll when AbortSignal fires and surfaces 429 rate-limit messages', async () => {
-    const abortCtrl = new AbortController();
-    const mockFetchCancel = (async (_url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return jobEnvelope(makeJob({ jobId: 's1-cancel', status: 'analyzing', progress: 0.1, stageLabel: 'Analyzing moves…', cacheKey: 'k', createdAt: 1, updatedAt: 1 }), 202);
-      throw new Error('Should not poll after abort');
-    }) as unknown as typeof fetch;
-
-    const cancelled = await renderAndDeliverDirectorsCut(SAMPLE_REQUEST, {
-      rendererUrl: 'http://localhost:8788', signal: abortCtrl.signal, skipDelivery: true, fetchImpl: mockFetchCancel,
-      sleepImpl: async (_ms, signal) => { abortCtrl.abort(); if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' }); },
-    });
-    expect(cancelled).toMatchObject({ ok: false, channel: 'cancelled' });
-
-    const mockFetch429 = (async () => new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429, headers: { 'Retry-After': '900' } })) as unknown as typeof fetch;
-    const rateLimited = await renderAndDeliverDirectorsCut(SAMPLE_REQUEST, { rendererUrl: 'http://localhost:8788', skipDelivery: true, fetchImpl: mockFetch429 });
-    expect(rateLimited).toMatchObject({ ok: false, channel: 'failed' });
-    expect(rateLimited.message).toMatch(/15m/);
   });
 });
 

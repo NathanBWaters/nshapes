@@ -12,7 +12,7 @@ import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { CraftIcon, type CraftIconName, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
-import { INK, TactilePressable } from '@/adventure/components/ui';
+import { INK, TactilePressable } from '@/components/ui';
 import type { AttributeName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';

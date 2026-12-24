@@ -15,13 +15,13 @@ import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon, type CraftIconName } from '@/components/papercraft';
-import { HpBar } from '@/adventure/components/BattleHudShared';
-import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
-import StageBackdrop from '@/adventure/components/StageBackdrop';
-import { INK, TactilePressable } from '@/adventure/components/ui';
-import { getBiome } from '@/adventure/data/biomes';
-import type { useAnchors } from '@/adventure/fx/anchors';
-import type { BiomeId } from '@/adventure/types';
+import { HpBar } from '@/components/battle/HpBar';
+import { StageAtmosphereOverlay } from '@/components/battle/StageAtmosphereOverlay';
+import StageBackdrop from '@/components/battle/StageBackdrop';
+import { INK, TactilePressable } from '@/components/ui';
+import { getBiome } from '@/utils/biomes';
+import type { useAnchors } from '@/fx/anchors';
+import type { BiomeId } from '@/utils/biomes';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SCALE, SPRING } from '@/utils/motion';
@@ -68,6 +68,8 @@ export interface LabFightHudProps {
   topInset: number;
   short: boolean;
   wide: boolean;
+  /** The column beside the board is as narrow as the smallest phone. */
+  slim?: boolean;
   coop?: boolean;
   coopBanner?: React.ReactNode;
   coopAllies?: React.ReactNode;
@@ -164,7 +166,7 @@ const StepPill: React.FC<{ step: ChainStep; now: boolean }> = memo(function Step
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage, runningCoins,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice,
-  live, reduced, topInset, short, wide, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
+  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
 }) {
   const textScale = useTextScale();
   const [inspect, setInspect] = useState<LabInspect | null>(null);
@@ -197,7 +199,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           <View pointerEvents="none" style={s.sceneShade} />
         </View>
 
-        <LabTopRow onBack={onExit} backLabel={demo ? 'Main menu' : 'Leave the climb'} backTestID="lab-fight-exit" floor={demo ? undefined : run.floor}>
+        <LabTopRow onBack={onExit} backLabel={demo ? 'Main menu' : 'Leave the climb'} backTestID="lab-fight-exit" floor={demo ? undefined : run.floor} slim={slim}>
           {demo ? (
             <TactilePressable testID="lab-demo-skip" onPress={onSkipDemo} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.skipDemo} accessibilityRole="button" accessibilityLabel="Skip the demo">
               <Text style={[s.skipDemoText, { fontSize: scaleText(14, textScale) }]}>Skip</Text>

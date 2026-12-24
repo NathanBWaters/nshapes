@@ -1,5 +1,5 @@
 /** Card badges keep to their rails, so none of them can cover a shape. The drawn result is checked in `e2e/card-badges.spec.ts`. */
-import { BADGE_GAP, COMPACT_CARD_H, badgeWidth, cardBadgeLayout, fitBadges, foldRail } from '@/components/cardBadges';
+import { BADGE_GAP,COMPACT_CARD_H,badgeWidth,cardBadgeLayout,fitBadges,foldRail } from '@/components/cardBadges';
 
 const HEIGHTS = [70, 88, 104, COMPACT_CARD_H - 1, COMPACT_CARD_H, 160, 240];
 

@@ -19,7 +19,7 @@ import { audioSampler } from './sampler';
 import { audioFlags } from './settings';
 import {
   adaptCueInstrument, classifyWeaponRole, getSongPack,
-  songChordVoicing, songSafeLadderDegree, SONG_PACKS, SYNTHWAVE_SONG_IDS, type SynthwaveSongId,
+  songChordVoicing, SONG_PACKS, SYNTHWAVE_SONG_IDS, type SynthwaveSongId,
 } from './songPacks';
 import { degreeToFreq } from './theory';
 import type { BattlePhase, SongId, SongMetadata, SongPack, SongSfxPalette, WeaponRoleFamily } from './types';
@@ -206,7 +206,7 @@ export const music = band;
 export {
   adaptCueInstrument, ambience, AudioConfigStore, audioSampler, band, classifyWeaponRole,
   FACTORY_AUDIO_CONFIG, FIGHTER_VOICE_IDS, FIGHTER_VOICE_META, getSongPack,
-  songChordVoicing, songSafeLadderDegree, SONG_CATALOG, SONG_IDS,
+  songChordVoicing, SONG_CATALOG, SONG_IDS,
   SONG_PACKS, SYNTHWAVE_SONG_IDS, useAudioConfig,
 };
 export type { AudioConfig, AudioConfigSection, AudioConfigSnapshot } from './config';

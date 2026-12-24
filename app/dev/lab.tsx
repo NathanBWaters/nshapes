@@ -12,6 +12,7 @@
  *     `view=victory` pays its prizes for real, into this browser's own progress
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
+ *   - `?view=fight&states=true` -> one card in each state a card can be in
  */
 import React, { useCallback, useMemo } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
@@ -35,6 +36,7 @@ export default function DevLabStudio() {
     floor?: string;
     crowd?: string;
     counts?: string;
+    states?: string;
     hp?: string;
     difficulty?: string;
     unlock?: string;
@@ -68,6 +70,7 @@ export default function DevLabStudio() {
   const floor = Number.isFinite(floorNum) && floorNum > 0 ? Math.floor(floorNum) : bootView === 'shop' ? 2 : undefined;
   const crowd = Number(firstParam(params.crowd)) || undefined;
   const crowdCounts = firstParam(params.counts) !== 'false';
+  const states = firstParam(params.states) === 'true';
   const foeHp = Number(firstParam(params.hp)) || undefined;
   const difficulty = LAB_DIFFICULTIES.find(d => d.id === firstParam(params.difficulty))?.id;
   const unlockRaw = firstParam(params.unlock);
@@ -75,10 +78,10 @@ export default function DevLabStudio() {
   const crew = Math.min(8, Number(firstParam(params.crew)) || 0);
   const devBoot = useMemo(() => {
     if (!bootView) return undefined;
-    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, difficulty, unlock });
+    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock });
     const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
     return foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot;
-  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, foeHp, difficulty, unlock, crew]);
+  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, difficulty, unlock, crew]);
 
   return (
     <LabMode

@@ -50,9 +50,3 @@ export function getStoreConfig(
     ...(isNonEmptyString(extra?.buildVersion) ? { buildVersion: extra.buildVersion.trim() } : {}),
   };
 }
-
-const initialConfig = getStoreConfig();
-
-export const PRIVACY_POLICY_URL = initialConfig.privacyPolicyUrl;
-export const SUPPORT_URL = initialConfig.supportUrl;
-export const STORE_VERSION = initialConfig.storeVersion;

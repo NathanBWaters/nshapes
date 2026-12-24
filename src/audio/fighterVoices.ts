@@ -12,8 +12,6 @@ import type { FighterCallKind, FighterVoiceId, SongPack } from './types';
 
 export type { FighterCallKind, FighterVoiceId };
 
-export const FIGHTER_CALL_COOLDOWN_MS = 1800;
-
 export interface FighterVoiceMeta {
   id: FighterVoiceId;
   label: string;
@@ -54,9 +52,6 @@ export interface FighterCallCtx {
   t: number; g: number; mode: ModeName; key: number; root: number;
   pack?: SongPack | null; barAt?: number;
 }
-
-export const isFighterVoiceId = (fighter: string): fighter is FighterVoiceId =>
-  normalizeFighterName(fighter) in FIGHTER_VOICE_META;
 
 const isDrumId = (id: string): id is DrumId => (DRUM_IDS as readonly string[]).includes(id);
 

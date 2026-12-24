@@ -58,10 +58,6 @@ export function getCosmeticById(id?: string | null): CosmeticItemDef | null {
   return COSMETICS_BY_ID[id] ?? null;
 }
 
-export function getCosmeticsForSlot(slot: CosmeticSlot): readonly CosmeticItemDef[] {
-  return COSMETICS_BY_SLOT[slot];
-}
-
 /**
  * Resolves a cosmetic item's active `CosmeticColorSet` from an optional swatch ID,
  * falling back cleanly to `item.defaultColors`.

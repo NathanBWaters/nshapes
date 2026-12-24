@@ -1,68 +1,22 @@
-/**
- * Standalone `/feedback` route — directly bookmarkable on phone or desktop
- * browsers, rendering the exact same Feedback Deck reachable from Settings.
- * Automatically opens the Visual & Sound FX Grading Deck when
- * `?type=weapon_fx|board_fx|weapon_sfx|board_sfx`.
- */
+/** `/feedback` (dev builds): the Feedback Deck from Settings as a page of its own, so it can be bookmarked. */
 import React, { useEffect } from 'react';
-import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ITEM_FEEDBACK_TARGET_TYPES } from '@/feedback/protocol';
+import { LazyFeedbackDeckScreen } from '@/utils/lazyRegistry';
 import { LazyScreenBoundary } from '@/utils/lazySplit';
-import { LazyFeedbackDeckScreen, LazyFxFeedbackDeckScreen } from '@/utils/lazyRegistry';
-import {
-  isStudioFeedbackTargetType,
-  isValidFeedbackTargetType,
-  type ItemFeedbackTargetType,
-} from '@/feedback/protocol';
 
-const isDevBuild = () => typeof __DEV__ !== 'undefined' && __DEV__;
+const DEV = typeof __DEV__ !== 'undefined' && __DEV__;
 
 export default function FeedbackRoute() {
-  const params = useLocalSearchParams<{ type?: string; id?: string }>();
-  const devEnabled = isDevBuild();
-
-  useEffect(() => {
-    if (!devEnabled) {
-      router.replace('/');
-    }
-  }, [devEnabled]);
-
-  if (!devEnabled) return null;
-
-  const initialItemId = typeof params.id === 'string' && params.id.trim() ? params.id.trim() : undefined;
-
-  const handleClose = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/');
-    }
-  };
-
-  if (isStudioFeedbackTargetType(params.type)) {
-    return (
-      <LazyScreenBoundary>
-        <LazyFxFeedbackDeckScreen
-          initialType={params.type}
-          initialItemId={initialItemId}
-          onSwitchToItems={() => router.replace('/feedback')}
-          onClose={handleClose}
-        />
-      </LazyScreenBoundary>
-    );
-  }
-
-  const initialType: ItemFeedbackTargetType =
-    isValidFeedbackTargetType(params.type) && !isStudioFeedbackTargetType(params.type)
-      ? params.type
-      : 'weapon';
-
+  const { type, id } = useLocalSearchParams<{ type?: string; id?: string }>();
+  useEffect(() => { if (!DEV) router.replace('/'); }, []);
+  if (!DEV) return null;
   return (
     <LazyScreenBoundary>
       <LazyFeedbackDeckScreen
-        initialType={initialType}
-        initialItemId={initialItemId}
-        onSwitchToFx={() => router.replace('/fx-feedback' as Href)}
-        onClose={handleClose}
+        initialType={ITEM_FEEDBACK_TARGET_TYPES.find(t => t === type) ?? 'weapon'}
+        initialItemId={typeof id === 'string' && id.trim() ? id.trim() : undefined}
+        onClose={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       />
     </LazyScreenBoundary>
   );

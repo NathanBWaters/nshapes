@@ -21,30 +21,6 @@ export function OverheadShadeDefs({ id = 'trioevo-overhead-shade', highlightOpac
   );
 }
 
-export interface TwoToneGradientProps { id: string; lit: string; base: string; shadow: string }
-export interface StorybookTone extends TwoToneGradientProps { midOffset?: number }
-export interface StorybookGradientProps extends StorybookTone { x1?: string; y1?: string; x2?: string; y2?: string }
-
-export function StorybookGradient({ id, lit, base, shadow, midOffset = 0.52, x1 = '0.15', y1 = '0.05', x2 = '0.85', y2 = '0.95' }: StorybookGradientProps) {
-  return (
-    <LinearGradient id={id} x1={x1} y1={y1} x2={x2} y2={y2}>
-      <Stop offset="0" stopColor={lit} stopOpacity={1} />
-      <Stop offset={String(midOffset)} stopColor={base} stopOpacity={1} />
-      <Stop offset="1" stopColor={shadow} stopOpacity={1} />
-    </LinearGradient>
-  );
-}
-
-export const TwoToneGradient = (props: TwoToneGradientProps) => <StorybookGradient {...props} />;
-export const StorybookToneDefs = ({ tones }: { tones: readonly StorybookTone[] }) => (
-  <Defs>{tones.map((t) => <StorybookGradient key={t.id} {...t} />)}</Defs>
-);
-
-export interface SunlitRimStrokeProps { d: string; stroke?: string; strokeWidth?: number; opacity?: number }
-export function SunlitRimStroke({ d, stroke = '#FFFDF5', strokeWidth = 2.4, opacity = 0.55 }: SunlitRimStrokeProps) {
-  return <Path d={d} stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={opacity} />;
-}
-
 const SKIP_SILHOUETTE = new Set([
   'Defs', 'LinearGradient', 'RadialGradient', 'Stop', 'ClipPath',
   'OverheadShadeDefs', 'TwoToneGradient', 'StorybookGradient', 'StorybookToneDefs', 'SunlitRimStroke',
@@ -214,7 +190,3 @@ export function renderSvgNodes(nodes: readonly SvgNode[], ink = STROKE, prefix =
     }
   });
 }
-
-export const renderSvg100 = (nodes: readonly SvgNode[], ink = STROKE): React.ReactElement => (
-  <Svg width="100%" height="100%" viewBox="0 0 100 100">{renderSvgNodes(nodes, ink)}</Svg>
-);

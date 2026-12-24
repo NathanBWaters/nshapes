@@ -157,11 +157,6 @@ export function getFeedbackSnapshot(): FeedbackStoreSnapshot {
   return st.cachedSnapshot;
 }
 
-export const getFeedbackForItem = (targetType: FeedbackTargetType, targetId: string): ItemFeedbackEntry | undefined => {
-  ensureLoaded();
-  return st.entries[feedbackItemKey(targetType, targetId)];
-};
-
 export function subscribeFeedbackStore(listener: () => void): () => void {
   ensureLoaded();
   listeners.add(listener);
@@ -204,7 +199,7 @@ export function saveItemFeedback(input: SaveLocalFeedbackInput, opts?: SocialCli
     verdict: input.verdict,
     tags: sanitizeFeedbackTags(input.tags),
     note: sanitizeFeedbackText(input.note, FEEDBACK_MAX_NOTE_LENGTH),
-    copySnapshot: catalogItem?.copySnapshot ?? existing?.copySnapshot ?? '',
+    copySnapshot: catalogItem?.copyText ?? existing?.copySnapshot ?? '',
     appVersion: APP_VERSION,
     balanceEra: CURRENT_BALANCE_ERA_ID,
   };

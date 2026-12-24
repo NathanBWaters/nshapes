@@ -1,5 +1,5 @@
 /** Enemy & boss motion shots, species-class acting, and Wave 1 sprite-atlas continuity gates. */
-import { clickTestId, findCards, padRect, pickTwoCards, scrollToId, waitDirectFight } from '../shot-kit.mjs';
+import { clickTestId, scrollToId } from '../shot-kit.mjs';
 
 const pressReact = (page, r) => clickTestId(page, `studio-enemy-react-${r}`);
 const pressMood = (page, m) => clickTestId(page, `studio-mood-${m}`);
@@ -49,28 +49,6 @@ const enemyStudioShot = (
   };
 };
 
-const fightEnemyHitRecoilShot = (id, level, about, extra = {}) => {
-  let third = null;
-  return {
-    id, about,
-    path: `/dev/adventure?save=maxed&level=${level}&weapons=&fighter=Orange%20Tabby&seed=4242&intro=false`,
-    ready: (page, h) => h.until('run-foe-hp'),
-    prepare: async (page, h) => {
-      await waitDirectFight(h, 2800);
-      const cards = await findCards(page, true);
-      if (!cards) throw new Error(`No Set available for ${id} (${level}) hit-recoil shot`);
-      third = await pickTwoCards(h, cards, 220);
-    },
-    trigger: (page, h) => h.tap(third),
-    clip: page => padRect(page, '[data-testid="adventure-run-enemy"]', [40, 24, 24, 20]),
-    frames: 84,
-    ambient: 0,
-    mute: ['ALL-AT-ONCE'],
-    spriteGate: { viewportKey: 'enemy-sprite-viewport', snapFrames: [1, 2, 3, 4, 5, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], stabilizeStageShake: true },
-    ...extra,
-  };
-};
-
 const STUDIO_ROWS = [
   ['foe-cornered-seam', 'Cornered foe tremor + sweat-drop continuous loop (verifies integer-harmonic zero wrap seam)', { group: 1, enemyName: 'Junk Rat', mood: 'cornered', hp: 3, frames: 84, loop: { frames: 66 }, advanceBeforeMs: 960 }],
   ['foe-rage-spin', '5x poke rage_spin reaction (verifies smooth spring settle instead of 0ms -360 -> 0 snap)', { group: 1, enemyName: 'Junk Rat', reaction: 'rage_spin', frames: 78 }],
@@ -92,7 +70,4 @@ const STUDIO_ROWS = [
   ['enemy-tx-taunt-mood', 'Hyena Boss ambient mood tempo continuity (idle -> menacing f8 -> enraged f16 -> idle f26) + taunt (f34) in /dev/fighters', { group: 2, enemyName: 'Hyena Boss', mood: 'idle', frames: 72, advanceBeforeMs: 600, ambient: 0, actions: [{ at: 8, do: p => pressMood(p, 'menacing') }, { at: 16, do: p => pressMood(p, 'enraged') }, { at: 26, do: p => pressMood(p, 'idle') }, { at: 34, do: p => pressReact(p, 'taunt') }], mute: ['DEAD-STRETCH'], spriteGate: { viewportKey: 'enemy-sprite-viewport', snapFrames: [] } }],
 ];
 
-export default {
-  ...Object.fromEntries(STUDIO_ROWS.map(([id, about, cfg]) => [id, enemyStudioShot(id, about, cfg)])),
-  'enemy-tx-hit-recoil': fightEnemyHitRecoilShot('enemy-tx-hit-recoil', '1-3', 'Clover Frog real 1-3 battle Set hit: thrown cards impact -> 0ms pain snap + hitstop -> smooth recovery -> living idle'),
-};
+export default Object.fromEntries(STUDIO_ROWS.map(([id, about, cfg]) => [id, enemyStudioShot(id, about, cfg)]));

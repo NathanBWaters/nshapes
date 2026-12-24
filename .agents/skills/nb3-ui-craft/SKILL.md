@@ -4,7 +4,7 @@ description: >-
   Nano Banana 3 (`gemini-nano-banana-3`, v1beta Interactions API) UI,
   environment, 9-slice plate, and batched sticker-icon craft playbook for
   TrioEvo. Use whenever building or overhauling papercraft UI screens,
-  Adventure/Summit biome environments, battle stage backdrops, 9-slice cards,
+  Summit Peak biome environments, battle stage backdrops, 9-slice cards,
   weapon/passive sticker icons, or replacing hand-coded SVG approximations with
   layered NB3 RGBA WebP assets.
 ---
@@ -36,7 +36,7 @@ Hand-coding hundreds of `<Svg>` `<Path>`/`<LinearGradient>` approximations by ey
 | 3D frames, shadowboxes, clipboards, theater curtains, pedestals, scalable cards/buttons | **NB3 WebP RGBA** (+ 9-slice or aspect-lock) | `NineSlicePlate.tsx`, `nb3BattleUiAssets.ts`, `nb3SummitAssets.ts`, `nb3HubAssets.ts` |
 | Weapons, passives, room & UI die-cut stickers | **NB3 `4×3` 2K RGBA Sticker Grids** → dual-tier sliced WebP | `assets/papercraft/weapons/*.webp` (`160px` UI) + `weapons-hd/*.webp` (`480px` hero), `passives/*.webp` → `nb3IconAssets.ts` (`<WeaponArtIcon>` auto-selects `sm` vs `hd` by `size × DPR`, `<PassiveArtIcon>` with `ICON_REGISTRY` SVG fallback) |
 | Set playing card shapes, shading & colorblind badges | **Crisp SVG / Code** | Exact geometric clarity & instant pattern recognition at any DPI |
-| Dynamic winding map roads, secret dashed branches, Spire graphs, Skill Web edges | **Crisp SVG / Code** | Adapts cleanly to unlocked branches, procedural seeds, and scroll height |
+| Dynamic trails, links and progress paths | **Crisp SVG / Code** | Adapts cleanly to unlocked branches, procedural seeds, and scroll height |
 | Playable fighters & enemies | **Do NOT replace with static NB3 plates** | `FighterAvatar` (16-bone Mashimaro rig) & `EnemyAvatar` (`8×8` Gemini Omni atlas) |
 | Live meters, counters, typography | **Native React Native `<Text>` / `<View>`** | Accessibility, localization, tabular numbers, dynamic states |
 

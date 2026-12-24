@@ -3,9 +3,8 @@
  * Pure TypeScript shared by Expo/RN/Web client (`src/coop/**`) and Cloudflare DO (`workers/coop-room/**`).
  */
 import {
-  SYNERGY_ATTR_IDS, createEmptySynergyCounters, isSynergyAttrId, normalizeSynergyId,
-  type SynergyAttrId, type SynergyCounters,
-} from '../adventure/data/synergyIds';
+  SYNERGY_ATTR_IDS, createEmptySynergyCounters, isSynergyAttrId, normalizeSynergyId, type SynergyAttrId, type SynergyCounters,
+} from './synergyIds';
 import {
   CANONICAL_FIGHTER_LIST, CANONICAL_FIGHTER_SET, normalizeCanonicalFighterName,
   type CanonicalFighterName,

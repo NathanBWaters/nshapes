@@ -41,19 +41,6 @@ export const ShutBlinkEye = ({ cx, cy, r, stroke = COLORS.slateCharcoal }: Omit<
   <Path d={`M ${cx - r * 1.15} ${cy + 0.45} Q ${cx} ${cy + r * 0.58} ${cx + r * 1.15} ${cy + 0.45}`} stroke={stroke} strokeWidth={2.8} strokeLinecap="round" fill="none" />
 );
 
-export interface BlinkLidEyeProps extends HalfBlinkProps {
-  blinkStage?: BlinkStage;
-  isBlinking?: boolean;
-  children?: React.ReactNode;
-}
-
-export function BlinkLidEye({ blinkStage, isBlinking, children, ...rest }: BlinkLidEyeProps) {
-  const stage = resolveBlinkStage(blinkStage, isBlinking);
-  if (stage === 2) return <ShutBlinkEye cx={rest.cx} cy={rest.cy} r={rest.r} stroke={rest.stroke} />;
-  if (stage === 1) return <HalfBlinkLidEye {...rest} />;
-  return <>{children ?? null}</>;
-}
-
 export const WinceChevronEye = ({ cx, cy, r, stroke, side }: EyeShapeProps & { side: 'left' | 'right' }) => {
   const dir = side === 'left' ? -1 : 1;
   return <Path d={`M ${cx + dir * r * 1.15} ${cy - r * 0.95} L ${cx - dir * r * 0.95} ${cy} L ${cx + dir * r * 1.15} ${cy + r * 0.95}`} stroke={stroke} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" fill="none" />;

@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Line, Path, Svg } from 'react-native-svg';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import Icon, { type IconName } from '@/components/Icon';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';

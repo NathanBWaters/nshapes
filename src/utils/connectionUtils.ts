@@ -1,17 +1,5 @@
 import type { BoardConnection } from '../types';
 
-export const arePositionsConnected = (
-  connections: BoardConnection[],
-  posA: number,
-  posB: number
-): boolean => {
-  return connections.some(
-    conn =>
-      (conn.positionA === posA && conn.positionB === posB) ||
-      (conn.positionA === posB && conn.positionB === posA)
-  );
-};
-
 const getConnectedPositions = (
   connections: BoardConnection[],
   position: number
@@ -49,69 +37,6 @@ export const getLinkedDestructionPositions = (
   }
 
   return allDestroyed;
-};
-
-export const selectPositionsToConnect = (
-  matchedPositions: number[],
-  existingConnections: BoardConnection[],
-  boardSize?: number
-): [number, number] | null => {
-  if (matchedPositions.length < 2) return null;
-
-  for (let i = 0; i < matchedPositions.length; i++) {
-    for (let j = i + 1; j < matchedPositions.length; j++) {
-      const posA = matchedPositions[i];
-      const posB = matchedPositions[j];
-      if (!arePositionsConnected(existingConnections, posA, posB)) {
-        return [posA, posB];
-      }
-    }
-  }
-
-  // Fallback when all matched slots are already mutually linked: bridge one matched slot to an unconnected board slot
-  if (boardSize !== undefined && boardSize >= 2) {
-    for (const posA of matchedPositions) {
-      for (let posB = 0; posB < boardSize; posB++) {
-        if (posA === posB || arePositionsConnected(existingConnections, posA, posB)) continue;
-        return [posA, posB];
-      }
-    }
-  }
-
-  return null;
-};
-
-/**
- * Pick a 3rd board slot to branch from `anchorSlots` (`[posA, posB]`) into a 3-card chain
- * (Neural Network). Prefers a slot not already in the anchor's connected component.
- */
-export const selectBranchingConnection = (
-  anchorSlots: readonly number[],
-  existingConnections: BoardConnection[],
-  boardSize: number,
-  rand: () => number
-): [number, number] | null => {
-  if (anchorSlots.length === 0 || boardSize < 3) return null;
-  const inComponent = new Set<number>();
-  for (const s of anchorSlots) {
-    if (!inComponent.has(s)) getLinkedDestructionPositions(existingConnections, s, inComponent);
-  }
-  const anchors = anchorSlots.filter(s => s >= 0 && s < boardSize);
-  if (anchors.length === 0) return null;
-
-  const outsideCandidates: [number, number][] = [];
-  const insideCandidates: [number, number][] = [];
-  for (const a of anchors) {
-    for (let b = 0; b < boardSize; b++) {
-      if (a === b || arePositionsConnected(existingConnections, a, b)) continue;
-      if (!inComponent.has(b)) outsideCandidates.push([a, b]);
-      else insideCandidates.push([a, b]);
-    }
-  }
-  const pool = outsideCandidates.length > 0 ? outsideCandidates : insideCandidates;
-  if (pool.length === 0) return null;
-  const idx = Math.min(pool.length - 1, Math.floor(rand() * pool.length));
-  return pool[idx];
 };
 
 /**

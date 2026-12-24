@@ -5,8 +5,7 @@
  * cosmetics, battle-wear, and diorama battle stages with the Nano Banana 3 cut-paper
  * backdrops and alien standees (`ref-01..02`, `stage-*.webp`).
  */
-import type { BiomeId } from '@/adventure/types';
-import type { CharacterPalette, CosmeticColorSet } from '@/rig/types';
+import type { BiomeId } from '@/utils/biomes';
 
 /* -------------------------------------------------------------------------- */
 /* Canonical Storybook Ink, Die-Cut Cardstock & Cast Shadow Tokens            */
@@ -14,14 +13,10 @@ import type { CharacterPalette, CosmeticColorSet } from '@/rig/types';
 
 /** Warm roasted-espresso hand-inked contour matching NB3 alien standees. */
 export const STORYBOOK_INK = '#342119';
-/** Deeper roasted-espresso fold / anchor ink for heavy shadows and recesses. */
-export const STORYBOOK_INK_DEEP = '#261710';
 /** Matte warm-white die-cut cardstock standee border (matches `PAPER.stickerWhite`). */
 export const DIE_CUT_CARDSTOCK = '#FDFBF7';
 /** Cut-cardboard kraft bevel visible along the lower-right die-cut thickness edge. */
 export const DIE_CUT_KRAFT_EDGE = '#D4BE9B';
-/** Warm tabletop ambient-occlusion drop shadow beneath die-cut standee edges. */
-export const DIE_CUT_CAST_SHADOW = 'rgba(44, 30, 18, 0.24)';
 
 /* -------------------------------------------------------------------------- */
 /* Per-Biome Atmospheric Lighting, Ground Shadows & Cold-Press Paper Grain    */
@@ -40,7 +35,7 @@ export interface BiomeLightingTokens {
 }
 
 /**
- * Calibrated directly against `src/adventure/data/biomes.ts`, `PAPER`, and the
+ * Calibrated directly against `PAPER`, and the
  * 5 NB3 cut-paper stage dioramas (`assets/papercraft/stage-*.webp`).
  */
 export const BIOME_LIGHTING: Readonly<Record<BiomeId, BiomeLightingTokens>> = {
@@ -147,114 +142,3 @@ export const STORYBOOK_VETO_RULES: readonly string[] = [
   'Battle-wear bandages, gauze, plasters, and sweat drops use warm parchment/kraft gouache fills and stay bone-parented to the skeletal head and torso.',
   '#121212 Silhouette Audit remains 100% pure — die-cut rims, pigment pooling, biome grading, and warm shadows disable completely when silhouette=true.',
 ];
-
-/* -------------------------------------------------------------------------- */
-/* Pure Hex Blending & Memoization-Safe Biome Palette Grading                 */
-/* -------------------------------------------------------------------------- */
-
-function parseRgbHex(raw: string): [number, number, number] | null {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith('#')) return null;
-  const hex = trimmed.slice(1);
-  if (hex.length === 3) {
-    const r = parseInt(hex[0] + hex[0], 16);
-    const g = parseInt(hex[1] + hex[1], 16);
-    const b = parseInt(hex[2] + hex[2], 16);
-    return Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) ? null : [r, g, b];
-  }
-  if (hex.length === 6) {
-    const n = parseInt(hex, 16);
-    return Number.isNaN(n) ? null : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  }
-  return null;
-}
-
-function formatRgbHex(r: number, g: number, b: number): string {
-  const cr = Math.max(0, Math.min(255, Math.round(r)));
-  const cg = Math.max(0, Math.min(255, Math.round(g)));
-  const cb = Math.max(0, Math.min(255, Math.round(b)));
-  return `#${((1 << 24) | (cr << 16) | (cg << 8) | cb).toString(16).slice(1).toUpperCase()}`;
-}
-
-/**
- * Linearly blends two `#RGB`/`#RRGGBB` hex colors by `t` in `[0, 1]`.
- * Non-hex inputs (`rgba(...)`, `'none'`, `'transparent'`, `url(...)`, etc.) pass through untouched.
- */
-export function lerpHexColor(fromHex: string, toHex: string, t: number): string {
-  if (!Number.isFinite(t) || t <= 0) return fromHex;
-  const a = parseRgbHex(fromHex);
-  const b = parseRgbHex(toHex);
-  if (!a || !b) return fromHex;
-  const k = Math.min(1, t);
-  return formatRgbHex(
-    a[0] + (b[0] - a[0]) * k,
-    a[1] + (b[1] - a[1]) * k,
-    a[2] + (b[2] - a[2]) * k,
-  );
-}
-
-/** Gently pulls a hex swatch toward the active biome's ambient light (`8–14%` default). */
-export function gradeHexTowardBiome(hex: string, biomeId: BiomeId | undefined, strength?: number): string {
-  if (!biomeId) return hex;
-  const lighting = BIOME_LIGHTING[biomeId];
-  if (!lighting) return hex;
-  const mix = strength !== undefined ? Math.max(0, Math.min(1, strength)) : lighting.ambientMix;
-  return lerpHexColor(hex, lighting.ambientHex, mix);
-}
-
-/**
- * Grades a playable fighter's `CharacterPalette` into the active biome's ambient air.
- * Preserves referential identity when `biomeId` is undefined or unknown.
- */
-export function gradeCharacterPaletteForBiome(
-  palette: CharacterPalette,
-  biomeId: BiomeId | undefined,
-): CharacterPalette {
-  if (!biomeId) return palette;
-  const lighting = BIOME_LIGHTING[biomeId];
-  if (!lighting) return palette;
-  const mix = lighting.ambientMix;
-  const litMix = Math.min(0.18, mix * 1.15);
-  const shadowMix = mix * 0.85;
-  const inkMix = mix * 0.22;
-  const grade = (hex: string, m = mix) => lerpHexColor(hex, lighting.ambientHex, m);
-
-  return {
-    ...palette,
-    lit: grade(palette.lit, litMix),
-    base: grade(palette.base, mix),
-    shadow: grade(palette.shadow, shadowMix),
-    secondaryLit: grade(palette.secondaryLit, litMix),
-    secondary: grade(palette.secondary, mix),
-    secondaryShadow: grade(palette.secondaryShadow, shadowMix),
-    accent: grade(palette.accent, mix * 0.9),
-    marking: grade(palette.marking, mix * 0.85),
-    cheek: grade(palette.cheek, mix * 0.7),
-    ...(palette.iris !== undefined ? { iris: grade(palette.iris, mix * 0.35) } : {}),
-    ...(palette.lidFill !== undefined ? { lidFill: grade(palette.lidFill, mix) } : {}),
-    stroke: grade(palette.stroke, inkMix),
-  };
-}
-
-/**
- * Grades an equipped cosmetic's `CosmeticColorSet` into the active biome's ambient air.
- * Preserves referential identity when `biomeId` is undefined or unknown.
- */
-export function gradeCosmeticColorsForBiome(
-  colors: CosmeticColorSet,
-  biomeId: BiomeId | undefined,
-): CosmeticColorSet {
-  if (!biomeId) return colors;
-  const lighting = BIOME_LIGHTING[biomeId];
-  if (!lighting) return colors;
-  const mix = lighting.ambientMix;
-  const grade = (hex: string, m = mix) => lerpHexColor(hex, lighting.ambientHex, m);
-
-  return {
-    primary: grade(colors.primary, mix),
-    secondary: grade(colors.secondary, mix),
-    accent: grade(colors.accent, mix * 0.9),
-    ...(colors.stroke !== undefined ? { stroke: grade(colors.stroke, mix * 0.22) } : {}),
-  };
-}

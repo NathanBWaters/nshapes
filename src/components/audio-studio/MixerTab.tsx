@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 import { renderOffline } from '@/audio';
 import { chip } from '@/audio/chip';
 import type { AutoBalanceProfileId, AutoBalanceProgress } from '@/audio/autoBalance';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { SAMPLE_EVOLUTION } from '@/audio/themes';
 import {
   AudioConfigStore, FACTORY_AUDIO_CONFIG, SONG_CATALOG, deepEqual,
   type AudioConfig, type MusicLayerKey,
@@ -154,7 +154,7 @@ export const MixerTab: React.FC<MixerTabProps> = ({ cfg }) => {
     setChecking(true);
     setReport('Rendering 16s stereo fight + mono-sum + 300–5kHz phone-band check…');
     try {
-      const firstEvoId = WEAPON_EVOLUTIONS[0].id;
+      const firstEvoId = SAMPLE_EVOLUTION;
       const fight: FightMood = {
         arrangement: 'summit', boss: false, status: 'playing', paused: false, hearts: 4, maxHearts: 4,
         timeLeft: 120, timeTotal: 120, foeHp: 1, wave: 0, waves: 2, combo: 0, hotStreak: false,

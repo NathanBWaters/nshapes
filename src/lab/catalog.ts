@@ -5,7 +5,7 @@
  *  - 15 Playable TrioEvo Fighters with signature 1:1 Starter Kits & Passives
  *  - 38 Physical Board-Changing, Crit, Vitality, Trait-Hunt & Clone Weapons (tiered T1–T3, Board-Shapers flagged)
  *  - 153 Arena-Roguelike Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics with crisp `+/-` trade-offs
- *  - Calibrated 6-Floor + Endless Enemy Ladder with Adventure-style Dynamic Shifting Traits
+ *  - Calibrated 6-Floor + Endless Enemy Ladder with dynamic Shifting Traits
  *
  * Every icon key is verified against `ICON_REGISTRY` in `src/components/Icon.tsx`.
  */
@@ -1689,7 +1689,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     bridgeLabel: '2+ Links → Heal / Shield',
     summary: 'Once per floor, snapping 2+ Links in one match heals +1 Heart (or grants +1 Shield at full ♥)!',
   },
-  // ── Tier 2 Adventure Bridges, Economy, Risk, Pattern-Growth & Board-Morph Relics ──
+  // ── Tier 2 Bridges, Economy, Risk, Pattern-Growth & Board-Morph Relics ──
   {
     id: 'cascade-core',
     name: 'Cascade Core',
@@ -2463,7 +2463,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     bridgeLabel: 'Second Wind → +1 ♥ + Blast',
     summary: 'Once per floor, surviving a lethal mistake restores 1 Heart and unleashes a free Blast!',
   },
-  // ── Tier 3 Rare Adventure Bridges, Risk, Pattern-Growth & Board-Morph Relics ──
+  // ── Tier 3 Rare Bridges, Risk, Pattern-Growth & Board-Morph Relics ──
   {
     id: 'amplifier-coil',
     name: 'Amplifier Coil',

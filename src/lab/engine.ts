@@ -14,9 +14,8 @@
  */
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
-import type { SetIgnition } from '@/adventure/types';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
-import { allSets } from '@/adventure/engine/sets';
+import { allSets } from '@/utils/setMath';
 import {
   getLabFighterPassive,
   LAB_ATTR_MAP,
@@ -1035,13 +1034,13 @@ export const ensureLabBoardHasSet = (
 
   const out = [...board];
   let selectable = out
-    .map((c, idx) => (!c.locked && !c.isDud && !c.isFaceDown ? idx : -1))
+    .map((c, idx) => (!c.locked ? idx : -1))
     .filter(idx => idx >= 0);
   if (selectable.length < 3) {
     // Fallback safety: unlock cards if fewer than 3 are selectable
     for (let idx = 0; idx < out.length && selectable.length < 3; idx++) {
       if (!selectable.includes(idx)) {
-        out[idx] = { ...out[idx], locked: false, isDud: false, isFaceDown: false };
+        out[idx] = { ...out[idx], locked: false };
         selectable.push(idx);
       }
     }
@@ -7908,29 +7907,3 @@ export const summarizeLabBuild = (
     totalItems: weapons.length + run.relics.length,
   };
 };
-
-/** Builds a valid TrioEvo `SetIgnition` payload so `<KillCamOverlay>` fires the real slow-mo finisher! */
-export const buildLabKillCamIgnition = (
-  fight: Pick<LabFightState, 'enemy' | 'streak'>,
-  matchDamage: number,
-  chainId: number,
-  isRainbow = false
-): SetIgnition => ({
-  id: chainId,
-  lethal: true,
-  isBossOrElite: fight.enemy.isBoss || fight.enemy.isElite,
-  foeName: fight.enemy.name,
-  turnDamage: matchDamage,
-  math: {
-    cards: 3,
-    collateral: {},
-    flatBonus: 0,
-    multiplier: 1,
-    rainbow: isRainbow,
-    extra: 0,
-    hit: matchDamage,
-    diffTraits: 0,
-    sinceLastMs: 0,
-    combo: fight.streak,
-  },
-});

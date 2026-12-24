@@ -142,14 +142,14 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
   });
 
   describe('[TP-09] PR showcase shots & ffmpeg clip exporter', () => {
-    it('registers all 4 PR showcase shots (pr:cascade, pr:parry, pr:rainbow, pr:boss-ko) in capture.mjs --list', () => {
+    it('has a capture shot for every scene of the trailer', () => {
       const out = execFileSync('node', [path.join(ROOT, 'scripts/motion/capture.mjs'), '--list'], {
         cwd: ROOT,
         encoding: 'utf8',
       });
-      for (const shotId of ['pr:cascade', 'pr:parry', 'pr:rainbow', 'pr:boss-ko']) {
-        expect(out).toContain(shotId);
-      }
+      const scenes = [...readText('scripts/pr/build-trailer.mjs').matchAll(/\{ id: '([^']+)', label/g)].map(m => m[1]).filter(id => id !== 'og-hero');
+      expect(scenes).toHaveLength(4);
+      for (const shotId of scenes) expect(out).toMatch(new RegExp(`^  ${shotId} `, 'm'));
     });
 
     it('wires --clip and --slowmo-impact into scripts/motion/capture.mjs and exports deterministic slow-mo timings', () => {

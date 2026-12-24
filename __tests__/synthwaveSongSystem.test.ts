@@ -1,32 +1,21 @@
-/**
- * 5-song adaptive Synthwave music system & soundtrack AudioConfig persistence verification suite.
- */
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { createMaxedSave } from '@/adventure/progress';
 import { sfx } from '@/audio';
-import { ambience } from '@/audio/ambience';
-import { band, chordConsonantLadderDegree } from '@/audio/band';
-import { chip, Chip, SOFT_CLIP_CEILING } from '@/audio/chip';
-import { AudioConfigStore, FACTORY_AUDIO_CONFIG, SONG_CATALOG, SONG_IDS, resetAudioConfigForTests, sanitizeAudioConfig } from '@/audio/config';
-import { direct, restingMix, type FightMood, type Mix } from '@/audio/director';
-import { moodOf, soundsFor } from '@/audio/fightAudio';
-import { FIGHTER_VOICE_IDS } from '@/audio/fighterVoices';
+import { band } from '@/audio/band';
+import { chip,Chip,SOFT_CLIP_CEILING } from '@/audio/chip';
+import { AudioConfigStore,FACTORY_AUDIO_CONFIG,SONG_CATALOG,SONG_IDS,resetAudioConfigForTests,sanitizeAudioConfig } from '@/audio/config';
+import { direct,restingMix,type FightMood,type Mix } from '@/audio/director';
 import * as instrumentsMod from '@/audio/instruments';
-import { DRUM_IDS, INSTRUMENT_IDS } from '@/audio/instruments';
+import { DRUM_IDS,INSTRUMENT_IDS } from '@/audio/instruments';
+import { classifyWeaponRole,getSongPack,SONG_PACKS,SYNTHWAVE_SONG_IDS,type SynthwaveSongId } from '@/audio/songPacks';
 import {
-  classifyWeaponRole, getSongPack, SONG_PACKS, songChordVoicing, songSafeLadderDegree,
-  SYNTHWAVE_SONG_IDS, type SynthwaveSongId,
-} from '@/audio/songPacks';
-import {
-  conformChordDegree, resolveBassOctave, resolvePadOctave, resolveWeaponInstrument,
-  SynthwaveConductor, synthwaveChordRoot, type DuelStatus,
+resolveBassOctave,resolvePadOctave,resolveWeaponInstrument,
+SynthwaveConductor,synthwaveChordRoot,type DuelStatus
 } from '@/audio/synthwaveConductor';
-import { degreeToMidi, degreeToSemis } from '@/audio/theory';
+import { degreeToMidi } from '@/audio/theory';
 import type { WeaponRoleFamily } from '@/audio/types';
 import { WEAPON_VOICES } from '@/audio/voices';
 import { storage } from '@/utils/storage';
-import { playSet, startFight } from './testUtils/adventureFight';
-import { createInspectableAudioContext, makeMood, muteMusicLayers, runConductorBars, withAudioCtx, withWebAudioEnv } from './testUtils/audioFxTestHarness';
+
+import { createInspectableAudioContext,makeMood,muteMusicLayers,runConductorBars,withAudioCtx,withWebAudioEnv } from './testUtils/audioFxTestHarness';
 import { createMockAudioContext } from './testUtils/mockPresets';
 
 const mood = (over: Partial<FightMood> = {}) =>
@@ -39,8 +28,6 @@ const BAND_INTERNAL = () =>
 const VALID_ROLES: readonly WeaponRoleFamily[] = ['heavy', 'kinetic', 'shimmer', 'funk', 'pad', 'trick'];
 const INST_SET = new Set<string>(INSTRUMENT_IDS);
 const DRUM_SET = new Set<string>(DRUM_IDS);
-const EVO_A = WEAPON_EVOLUTIONS[0].id;
-const EVO_B = WEAPON_EVOLUTIONS[3].id;
 
 type ConductorCapture = {
   plays: { bar: number; s16: number; patch: Parameters<typeof chip.play>[0]; o: Parameters<typeof chip.play>[1] }[];
@@ -155,20 +142,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
           if (style.accentDrum) expect(DRUM_SET.has(style.accentDrum)).toBe(true);
         }
       }
-    });
-
-    it('classifyWeaponRole covers every Armory weapon in WEAPON_VOICES across all 6 families + deterministic unknown fallback', () => {
-      const counts = new Map<WeaponRoleFamily, number>();
-      for (const id of Object.keys(WEAPON_VOICES)) {
-        const role = classifyWeaponRole(id);
-        expect(VALID_ROLES).toContain(role);
-        counts.set(role, (counts.get(role) ?? 0) + 1);
-      }
-      for (const id of createMaxedSave().armory) expect(VALID_ROLES).toContain(classifyWeaponRole(id));
-      for (const role of VALID_ROLES) expect(counts.get(role) ?? 0).toBeGreaterThanOrEqual(6);
-      const fallback = classifyWeaponRole('quantum-banjo-999');
-      expect(VALID_ROLES).toContain(fallback);
-      expect(classifyWeaponRole('quantum-banjo-999')).toBe(fallback);
     });
   });
 
@@ -294,68 +267,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       expect(measure({ hotStreak: true })).toBeGreaterThan(base);
       expect(measure({ passives: ['grudge', 'patience', 'thickHide'] })).toBeGreaterThan(base);
       expect(measure({ boonCount: 3 })).toBeGreaterThan(base);
-    });
-
-    it('moodOf enters full battle phase immediately on fight start (even before first Set), drops to intro on intermission, and extracts weaponLevels/passives', () => {
-      let run = startFight();
-      const beforeMatch = moodOf(run, { arrangement: 'meadow', paused: false, timeTotal: run.timeLeft });
-      expect([beforeMatch.battlePhase, Object.keys(beforeMatch.weaponLevels ?? {}).length]).toEqual(['battle', run.weapons.length]);
-      run = playSet({ ...run, foeHp: 200, foeMaxHp: 200 });
-      expect(moodOf(run, { arrangement: 'meadow', paused: false, timeTotal: run.timeLeft }).battlePhase).toBe('battle');
-      expect(moodOf({ ...run, status: 'intermission' }, { arrangement: 'meadow', paused: false, timeTotal: run.timeLeft }).battlePhase).toBe('intro');
-    });
-  });
-
-  describe('1-Evo Soaring Solo & 2-Evo Stereo Dueling Solos', () => {
-    it('1 evolution activates duelStatus === "solo" with portamento glide (slideFrom) across all 5 songs', () => {
-      const soloMix = direct(mood({ evolutions: [EVO_A], evolutionEndsMs: 25000 }));
-      for (const songId of SYNTHWAVE_SONG_IDS) {
-        const cap = captureConductor(songId, soloMix, 2);
-        expect(cap.conductor.duelStatus).toBe('solo');
-        expect(cap.plays.filter(p => typeof p.o.slideFrom === 'number').length).toBeGreaterThan(4);
-      }
-    });
-
-    it('2 evolutions traverse the full 8-bar stereo duel arc (duel-call-a -> duel-call-b -> duel-trade -> duel-climax twin-lead)', () => {
-      const cap = captureConductor('redline-interceptor', direct(mood({ evolutions: [EVO_A, EVO_B], evolutionEndsMs: 30000 })), 8, {
-        mute: ['pad', 'bass', 'subBass', 'arp', 'drums', 'weaponRiffs'],
-        env: { intensity: 0.9, lead: 1, arp: 1, counter: 1, drums: 3 },
-      });
-      expect(cap.statuses).toEqual(['duel-call-a', 'duel-call-a', 'duel-call-b', 'duel-call-b', 'duel-trade', 'duel-trade', 'duel-climax', 'duel-climax']);
-      const barNotes = (b: number) => cap.plays.filter(p => p.bar === b);
-      expect(barNotes(1).filter(n => (n.o.pan ?? 0) <= -0.5).length).toBeGreaterThan(4);
-      expect(barNotes(2).filter(n => (n.o.pan ?? 0) >= 0.5).length).toBeGreaterThan(3);
-
-      const [tradeFirst, tradeSecond] = [barNotes(4).filter(n => n.s16 < 8), barNotes(4).filter(n => n.s16 >= 8)];
-      expect(tradeFirst.length > 0 && tradeSecond.length > 0).toBe(true);
-      expect(tradeFirst.every(n => (n.o.pan ?? 0) <= -0.5) && tradeSecond.every(n => (n.o.pan ?? 0) >= 0.5)).toBe(true);
-
-      let twinSteps = 0;
-      for (let s16 = 0; s16 < 16; s16++) {
-        const left = barNotes(6).find(n => n.s16 === s16 && (n.o.pan ?? 0) <= -0.5);
-        const right = barNotes(6).find(n => n.s16 === s16 && (n.o.pan ?? 0) >= 0.5);
-        if (left && right) { twinSteps++; expect(right.o.freq).toBeGreaterThan(left.o.freq); }
-      }
-      expect(twinSteps).toBeGreaterThanOrEqual(4);
-    });
-  });
-
-  describe('Dynamic Pitch Shifts toggle', () => {
-    it('keeps lift === 0 by default on all 5 synthwave songs even with high combo + 2 evolutions, and activates pitch lift when toggled ON', () => {
-      const highEnergy = mood({ combo: 10, hotStreak: true, wave: 3, waves: 4, evolutions: [EVO_A, EVO_B], evolutionEndsMs: 25000 });
-      for (const songId of SYNTHWAVE_SONG_IDS) {
-        AudioConfigStore.setActiveSong(songId);
-        AudioConfigStore.setDynamicPitchShift(false);
-        expect(direct(highEnergy).lift).toBe(0);
-
-        AudioConfigStore.setDynamicPitchShift(true);
-        expect([
-          direct(mood({ combo: 6, hotStreak: false, evolutions: [] })).lift,
-          direct(mood({ combo: 0, hotStreak: true, evolutions: [] })).lift,
-          direct(mood({ combo: 0, evolutions: [EVO_A], evolutionEndsMs: 25000 })).lift,
-          direct(highEnergy).lift,
-        ]).toEqual([1, 1, 2, 3]);
-      }
     });
   });
 
@@ -646,40 +557,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       }
     });
 
-    it('keeps safeDegrees strictly 1-octave (<7) & monotonic past rung 7, and eliminates b9 / nat11 / maj3-vs-sus4 / Cloudline C# clashes via conformChordDegree', () => {
-      for (const songId of SYNTHWAVE_SONG_IDS) {
-        const pack = SONG_PACKS[songId];
-        expect(pack.sfxPalette.safeDegrees.length >= 5 && pack.sfxPalette.safeDegrees.every(d => d >= 0 && d < 7)).toBe(true);
-        let prevLadder = -Infinity;
-        for (let r = 0; r < 16; r++) {
-          const deg = songSafeLadderDegree(pack, r);
-          expect(deg).toBeGreaterThan(prevLadder);
-          prevLadder = deg;
-        }
-        for (let bar = 0; bar < 16; bar++) {
-          const [root, voicing] = [synthwaveChordRoot(pack, bar), songChordVoicing(pack, bar)];
-          const rootSemis = degreeToSemis(pack.meta.mode, root);
-          const hasRel = (semi: number) => voicing.some(v => (((degreeToSemis(pack.meta.mode, root + v) - rootSemis) % 12) + 12) % 12 === semi);
-          const [hasMaj3, hasSus4] = [hasRel(4), hasRel(5)];
-          for (let testDeg = root; testDeg <= root + 15; testDeg++) {
-            const safe = conformChordDegree(pack.meta.mode, root, voicing, testDeg, songId);
-            const rel = (((degreeToSemis(pack.meta.mode, safe) - rootSemis) % 12) + 12) % 12;
-            expect(rel).not.toBe(1);
-            if (hasMaj3) expect(rel).not.toBe(5);
-            if (hasSus4) expect(rel).not.toBe(4);
-            if (songId === 'cloudline-drift') expect(((safe % 7) + 7) % 7).not.toBe(5);
-          }
-          let prevCons = -Infinity;
-          for (let r = 0; r < 12; r++) {
-            const cd = chordConsonantLadderDegree(pack, bar, root, r);
-            expect(cd).toBeGreaterThan(prevCons);
-            if (songId === 'cloudline-drift') expect(((cd % 7) + 7) % 7).not.toBe(5);
-            prevCons = cd;
-          }
-        }
-      }
-    });
-
     it('never silences half-bar-only weapons in 4-weapon Battle loadouts and leaves Before Battle intro weapon riffs un-sidechained', () => {
       const battleCap = captureConductor('velvet-guillotine', direct(mood({
         weapons: ['long-fuse', 'war-drum', 'chrono-shard', 'rust'],
@@ -726,62 +603,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
       });
     });
 
-    it('locks Synthwave evolve(), all 14 fighter voices, and Lv4 weapon stings to active bar chord consonance, warmth lpHz, tape detuneCents & <= 2400 Hz', () => {
-      const isBarConsonant = (songId: SynthwaveSongId, bar: number, hz: number) => {
-        const pack = SONG_PACKS[songId];
-        const root = synthwaveChordRoot(pack, bar);
-        const chordPcs = new Set(songChordVoicing(pack, bar).map(v => (((pack.key + degreeToSemis(pack.meta.mode, root + v)) % 12) + 12) % 12));
-        const pc = ((Math.round(69 + 12 * Math.log2(hz / 440)) % 12) + 12) % 12;
-        return chordPcs.has(pc) || ![...chordPcs].some(cp => (pc - cp + 12) % 12 === 1 || (pc - cp + 12) % 12 === 11);
-      };
-      const captureAtBar = (songId: SynthwaveSongId, bar: number, action: (b: typeof band) => void) => {
-        AudioConfigStore.setActiveSong(songId);
-        const barSec = (4 * 60) / SONG_PACKS[songId].meta.bpm;
-        let calls: Parameters<typeof instrumentsMod.note>[] = [];
-        captureSpies(({ note }) => {
-          band.renderScript((bar + 1) * barSec, [
-            { at: 0, mood: mood({ battlePhase: 'battle' }) },
-            { at: bar * barSec + 0.04, run: b => { note.mockClear(); action(b); calls = [...note.mock.calls]; } },
-          ], 0.05);
-        });
-        return calls;
-      };
-
-      for (const [songId, bar] of [['cloudline-drift', 13], ['orbital-drift', 15]] as const) {
-        const pack = SONG_PACKS[songId];
-        const calls = captureAtBar(songId, bar, () => {
-          for (const f of FIGHTER_VOICE_IDS) for (const k of ['signature', 'cheer', 'hurt'] as const) band.fighterCall(f, k, { bypassCooldown: true });
-        });
-        expect(calls.length).toBeGreaterThan(FIGHTER_VOICE_IDS.length * 3);
-        for (const [, freq, , , o] of calls) {
-          expect(freq <= 2400.1 && o?.lpHz === pack.sfxPalette.cueLpHz && o?.detuneCents === pack.tuningCents && isBarConsonant(songId, bar, freq)).toBe(true);
-          if (typeof o?.slideTo === 'number') expect(o.slideTo <= 2400.1 && isBarConsonant(songId, bar, o.slideTo)).toBe(true);
-        }
-      }
-
-      const stingWeapons = ['rainbow-charm', 'flint-spark', 'prismatic-ray', 'echo-stone', 'blast-powder', 'war-drum'];
-      for (const [songId, bar] of [['redline-interceptor', 0], ['orbital-drift', 15], ['cloudline-drift', 13]] as const) {
-        const pack = SONG_PACKS[songId];
-        const maxLp = Math.round(pack.sfxPalette.matchLpHz * 1.15);
-        const calls = captureAtBar(songId, bar, b => { for (const wid of stingWeapons) b.fire(wid, 0, 0, 4); });
-        expect(calls.length).toBeGreaterThan(stingWeapons.length * 2);
-        for (const [, freq, , , o] of calls) {
-          expect(freq <= 2400.1 && (o?.lpHz ?? Infinity) <= maxLp && o?.detuneCents === pack.tuningCents && isBarConsonant(songId, bar, freq)).toBe(true);
-        }
-      }
-
-      AudioConfigStore.setActiveSong('cloudline-drift');
-      const cloudPack = SONG_PACKS['cloudline-drift'];
-      captureSpies(({ note }) => {
-        band.atTime(12, () => band.evolve(EVO_A));
-        expect(note.mock.calls.length).toBeGreaterThan(5);
-        for (const [, freq, , , o] of note.mock.calls) {
-          expect([o?.lpHz, o?.detuneCents]).toEqual([cloudPack.sfxPalette.matchLpHz, cloudPack.tuningCents]);
-          expect(((Math.round(69 + 12 * Math.log2(freq / 440)) % 12) + 12) % 12).not.toBe(1);
-        }
-      });
-    });
-
     it('caps chip.play() filter envelope peak at <= o.lpHz * 1.45 when lpHz is set while leaving uncapped calls unobstructed', () => {
       withAudioCtx({}, mock => {
         const pluck = instrumentsMod.getActiveInstrumentPatch('arpPluck');
@@ -791,36 +612,6 @@ describe('5-Song Adaptive Synthwave Music System', () => {
         mock.filters.length = 0;
         chip.play(pluck, { freq: 440, at: 1.5, dur: 0.2, bus: 'sfx', tier: 'B' });
         expect(mock.filters.at(-1)!.frequency.setValueAtTime.mock.calls[0]?.[0]).toBeGreaterThan(2100 * 1.45);
-      });
-    });
-
-    it('deduplicates Rainbow Set extra rainbow cues, staggers paired weapon stings at slot+0.5, deduplicates Boss KO & multSlam impacts, and ramps ambience teardown smoothly', () => {
-      const rainbowSounds = soundsFor([
-        { id: 1, type: 'hit', amount: 8 }, { id: 2, type: 'rainbow', amount: 12 },
-        { id: 3, type: 'purity_max', amount: 1 }, { id: 4, type: 'blast', amount: 6 }, { id: 5, type: 'coins', amount: 3 },
-      ], { weapons: ['blast-powder'], combo: 3 });
-      expect(rainbowSounds.some(s => s.kind === 'cue' && s.name === 'rainbow')).toBe(false);
-      const blastCue = rainbowSounds.find(s => s.kind === 'cue' && s.name === 'blast') as { slot: number };
-      const blastSting = rainbowSounds.find(s => s.kind === 'sting' && s.weapon === 'blast-powder') as { slot: number };
-      const coinsCue = rainbowSounds.find(s => s.kind === 'cue' && s.name === 'coins') as { slot: number };
-      expect([Boolean(blastCue && blastSting && coinsCue), blastSting.slot, coinsCue.slot]).toEqual([true, blastCue.slot + 0.5, blastCue.slot + 1]);
-
-      AudioConfigStore.setActiveSong('velvet-guillotine');
-      captureSpies(({ drum, subDrop }) => {
-        band.atTime(20, () => { band.cue('foeDefeated'); band.cue('slowMoDefeat', { amount: 2 }); band.cue('killCamShatter'); });
-        expect(drum.mock.calls.filter(([id]) => id === 'impactCrack')).toHaveLength(1);
-        expect(drum.mock.calls.filter(([id]) => id === 'timpani')).toHaveLength(1);
-        expect(subDrop.mock.calls.length).toBeLessThanOrEqual(1);
-        band.atTime(25, () => { band.payout({ combo: 6, tier: 3, rainbow: false }); drum.mockClear(); band.cue('multSlam', { amount: 3 }); });
-        expect(drum.mock.calls.some(([id]) => id === 'impactCrack')).toBe(false);
-      });
-
-      withAudioCtx({ initialTime: 4.0 }, mock => {
-        try {
-          ambience.setBiome('meadow');
-          ambience.stop();
-          expect(mock.gains.some(g => g.gain.linearRampToValueAtTime.mock.calls.some(([v, t]) => v === 0 && t > 4.0))).toBe(true);
-        } finally { ambience.stop(); }
       });
     });
 

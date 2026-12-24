@@ -3,7 +3,7 @@
  * Offline-renders all 5 soundtracks, music stems, Armory weapon stings, and SFX priority tiers
  * through the real Web Audio synth and solves gain trims for balanced loudness.
  */
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
+import { SAMPLE_EVOLUTION } from './themes';
 import { band, CUE_NAMES, type CueName, type CueOpts } from './band';
 import { chip, type SfxTier } from './chip';
 import {
@@ -333,7 +333,7 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
   }
 
   const stems: StemBalanceRow[] = [];
-  const firstEvoId = WEAPON_EVOLUTIONS[0].id;
+  const firstEvoId = SAMPLE_EVOLUTION;
   for (const stem of STEM_KEYS) {
     const layer = next.musicLayers.layers[stem];
     const moodExtra: Partial<FightMood> = stem === 'evolutionLayer' ? { evolutions: [firstEvoId], evolutionEndsMs: 25000, foeHp: 0.25, combo: 8 }

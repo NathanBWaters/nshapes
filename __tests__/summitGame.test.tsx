@@ -1,14 +1,14 @@
 /** The way in: the main menu, Start for a new and a returning player, Resume, and starting over in Settings. */
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act,fireEvent,render } from '@testing-library/react-native';
 import MainMenu from '@/components/MainMenu';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { LabMode } from '@/lab/LabMode';
-import { createLabRunForFighter, startLabFloor } from '@/lab/engine';
-import { isNewPlayer, loadSummitProgress, markDemoDone, winSummit } from '@/lab/progress';
-import { loadLabRun, saveLabRun } from '@/lab/runSave';
+import { createLabRunForFighter,startLabFloor } from '@/lab/engine';
+import { isNewPlayer,loadSummitProgress,markDemoDone,winSummit } from '@/lab/progress';
+import { loadLabRun,saveLabRun } from '@/lab/runSave';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
-import { SoundStorage, storage } from '@/utils/storage';
+import { SoundStorage,storage } from '@/utils/storage';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
@@ -17,7 +17,6 @@ jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIcon
 jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
-jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
 const menu = () => {
   const go = { onDemo: jest.fn(), onStart: jest.fn(), onResume: jest.fn(), onParty: jest.fn(), onSelectOptions: jest.fn() };

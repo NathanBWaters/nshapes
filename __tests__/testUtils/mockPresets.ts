@@ -3,7 +3,7 @@
  * Use inside hoisted `jest.mock(...)` via `require('./testUtils/mockPresets').<preset>()`.
  */
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Text,View } from 'react-native';
 
 export const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

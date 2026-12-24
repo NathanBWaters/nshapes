@@ -1,12 +1,6 @@
 /** Delta-based Enemy system type definitions and lifecycle hooks. */
-import type { AttributeName, Card, Color, Shape, Weapon } from '../types';
+import type { AttributeName, Card, Color, Shape } from '../types';
 import type { IconName } from '../components/Icon';
-
-export interface EnemyOption {
-  enemy: EnemyInstance;
-  stretchGoalReward: Weapon;
-  stretchGoalMoney: number;
-}
 
 export interface EnemyInstance {
   readonly name: string;
@@ -146,14 +140,4 @@ export interface RoundStats {
   prismaticPerfectionTriggered: boolean;
   tabulaRasaTriggered: boolean;
   weaponImpacts?: Map<string, WeaponImpact>;
-}
-
-export interface EffectBehavior {
-  onRoundStart?: (board: Card[], internalState: Record<string, unknown>, config: unknown, rng?: () => number) => Partial<EnemyStartResult>;
-  onTick?: (deltaMs: number, board: Card[], internalState: Record<string, unknown>, config: unknown, rng?: () => number) => Partial<EnemyTickResult>;
-  onValidMatch?: (cards: Card[], board: Card[], internalState: Record<string, unknown>, config: unknown, rng?: () => number) => Partial<EnemyMatchResult>;
-  onInvalidMatch?: (cards: Card[], board: Card[], internalState: Record<string, unknown>, config: unknown, rng?: () => number) => Partial<EnemyMatchResult>;
-  onCardDraw?: (card: Card, config: unknown, rng?: () => number) => Card;
-  getStatModifiers?: (config: unknown) => Partial<EnemyStatModifiers>;
-  getUIModifiers?: (internalState: Record<string, unknown>, config: unknown) => Partial<EnemyUIModifiers>;
 }

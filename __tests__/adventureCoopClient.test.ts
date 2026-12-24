@@ -1,9 +1,8 @@
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
-import { CoopClient, createCoopRoom, type CoopWebSocketLike } from '@/coop/client';
+import { CoopClient,createCoopRoom,type CoopWebSocketLike } from '@/coop/client';
 import {
-  COOP_MAX_SINGLE_HIT_DAMAGE, createEmptySynergyCounters, type CoopRoomSnapshot, type CoopServerMessage,
+COOP_MAX_SINGLE_HIT_DAMAGE,createEmptySynergyCounters,type CoopRoomSnapshot,type CoopServerMessage,
 } from '@/coop/protocol';
-import { buildAdventureCoopShareUrl, parseShareUrlParams } from '@/adventure/dailySeed';
 
 class MockWebSocket implements CoopWebSocketLike {
   static instances: MockWebSocket[] = [];
@@ -41,20 +40,6 @@ describe('Adventure Co-Op Client & Share URLs', () => {
   beforeEach(() => {
     MockWebSocket.instances = [];
     __setAppActiveForTests(true);
-  });
-
-  it('builds and round-trip parses Adventure Co-Op share URLs with optional levelId and coopServer', () => {
-    const basic = buildAdventureCoopShareUrl({ code: 'fx7p' });
-    expect(basic).toBe('https://trioevo.com/?mode=adventure&coop=FX7P');
-    expect(parseShareUrlParams(basic)).toEqual({ mode: 'adventure', coop: 'FX7P' });
-
-    const withLevelAndServer = buildAdventureCoopShareUrl({
-      code: 'k7np', levelId: '2-10', baseUrl: 'https://play.trioevo.com/', coopServer: 'http://127.0.0.1:8787',
-    });
-    expect(withLevelAndServer).toBe('https://play.trioevo.com/?mode=adventure&coop=K7NP&level=2-10&coopServer=http%3A%2F%2F127.0.0.1%3A8787');
-    expect(parseShareUrlParams(withLevelAndServer)).toEqual({
-      mode: 'adventure', coop: 'K7NP', levelId: '2-10', coopServer: 'http://127.0.0.1:8787',
-    });
   });
 
   it('creates adventure rooms with { mode: "adventure" } via createCoopRoom and CoopClient.createRoom', async () => {

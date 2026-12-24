@@ -150,13 +150,12 @@ if (typeof globalThis.OffscreenCanvas === 'undefined') {
 }
 
 // Load real TrioEvo VFX engine + weapon profiles
-const engineMod = requireFromRoot(path.join(ROOT, 'src/adventure/fx/dopamineMax/particleEngine.ts'));
-const profilesMod = requireFromRoot(path.join(ROOT, 'src/adventure/fx/dopamineMax/weaponProfiles.ts'));
-const armoryMod = requireFromRoot(path.join(ROOT, 'src/adventure/data/armory.ts'));
+const engineMod = requireFromRoot(path.join(ROOT, 'src/fx/dopamineMax/particleEngine.ts'));
+const profilesMod = requireFromRoot(path.join(ROOT, 'src/fx/dopamineMax/weaponProfiles.ts'));
 
 const { DopamineParticleEngine, MAX_LIVE_PARTICLES } = engineMod;
-const { WEAPON_DOPAMINE_PROFILES, resolveWeaponDopamineProfile } = profilesMod;
-const { ALL_ARMORY_WEAPON_IDS } = armoryMod;
+const { WEAPON_DOPAMINE_PROFILES } = profilesMod;
+const WEAPON_IDS = Object.keys(WEAPON_DOPAMINE_PROFILES);
 
 // ─── Instrumented Canvas2D Context (measures exact draw-call & state cost) ──
 
@@ -283,7 +282,7 @@ const SLOTS = Array.from({ length: 12 }, (_, i) => {
 });
 
 function makeBurst(weaponId, opts = {}) {
-  const profile = resolveWeaponDopamineProfile(weaponId);
+  const profile = WEAPON_DOPAMINE_PROFILES[weaponId];
   const slots = (opts.slotIndices ?? [0, 4, 8]).map(i => SLOTS[i % SLOTS.length]);
   return {
     id: opts.id ?? `bench-${weaponId}-${opts.seed ?? 1}`,
@@ -520,7 +519,7 @@ function runScenario({ name, frames, repeats, edgeBounce, buildBursts, waveInter
 
 function auditWeaponVariety() {
   const allIds = Object.keys(WEAPON_DOPAMINE_PROFILES);
-  const armoryIds = ALL_ARMORY_WEAPON_IDS;
+  const armoryIds = WEAPON_IDS;
   const patterns = new Map();
   const primaryShapes = new Map();
   const shapePairs = new Map();

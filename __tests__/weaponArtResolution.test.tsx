@@ -1,24 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { PixelRatio, Platform } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
-import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
-import UnlockReveal from '@/adventure/components/UnlockReveal';
-import { createNewSave } from '@/adventure/progress';
-import { WeaponAvatar } from '@/components/weapons';
-import {
-  NB3_WEAPON_ICONS,
-  NB3_WEAPON_ICONS_HD,
-  WEAPON_ART_HD_MAX_PX,
-  WEAPON_ART_HD_MIN_PX,
-  WEAPON_ART_SM_MAX_PX,
-  WeaponArtIcon,
-  preloadWeaponArt,
-  resolveWeaponArtSource,
-  selectWeaponArtTier,
-} from '@/components/papercraft/nb3IconAssets';
-import * as nb3Preload from '@/components/papercraft/nb3Preload';
+import { PixelRatio,Platform } from 'react-native';
+import { render } from '@testing-library/react-native';
+import { NB3_WEAPON_ICONS,NB3_WEAPON_ICONS_HD,WeaponArtIcon,resolveWeaponArtSource,selectWeaponArtTier } from '@/components/papercraft/nb3IconAssets';
 import * as paperTextures from '@/utils/paperTextures';
 
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
@@ -77,28 +62,6 @@ describe('Dual-Tier Weapon Art Resolution & Automatic Tier Selection', () => {
   afterEach(() => {
     Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
     jest.restoreAllMocks();
-  });
-
-  it('ships matching sm (160px) and hd (400–480px) WebP assets for all 60 Armory weapons', () => {
-    expect(Object.keys(NB3_WEAPON_ICONS).sort()).toEqual([...ALL_ARMORY_WEAPON_IDS].sort());
-    expect(Object.keys(NB3_WEAPON_ICONS_HD).sort()).toEqual([...ALL_ARMORY_WEAPON_IDS].sort());
-
-    for (const id of ALL_ARMORY_WEAPON_IDS) {
-      const smPath = path.join(ROOT, 'assets', 'papercraft', 'weapons', `${id}.webp`);
-      const hdPath = path.join(ROOT, 'assets', 'papercraft', 'weapons-hd', `${id}.webp`);
-      expect(fs.existsSync(smPath)).toBe(true);
-      expect(fs.existsSync(hdPath)).toBe(true);
-
-      const sm = readWebpDims(smPath);
-      const hd = readWebpDims(hdPath);
-      const smMajor = Math.max(sm.w, sm.h);
-      const hdMajor = Math.max(hd.w, hd.h);
-
-      expect(smMajor).toBe(WEAPON_ART_SM_MAX_PX);
-      expect(hdMajor).toBeGreaterThanOrEqual(WEAPON_ART_HD_MIN_PX);
-      expect(hdMajor).toBeLessThanOrEqual(WEAPON_ART_HD_MAX_PX);
-      expect(Math.abs(sm.w / sm.h - hd.w / hd.h)).toBeLessThanOrEqual(0.03);
-    }
   });
 
   it('keeps small/medium UI surfaces on sm and automatically promotes large hero surfaces to hd', () => {
@@ -211,72 +174,6 @@ describe('Dual-Tier Weapon Art Resolution & Automatic Tier Selection', () => {
     } finally {
       (globalThis as { window?: unknown }).window = origWindow;
     }
-  });
-
-  it('preloads the HD hero weapon behind UnlockReveal mystery box and renders HD on reveal', () => {
-    jest.useFakeTimers();
-    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-    jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
-    const preloadSpy = jest.spyOn(nb3Preload, 'preloadNb3Source').mockImplementation(() => {});
-
-    try {
-      const tree = render(
-        <UnlockReveal
-          unlocks={[{ kind: 'weapon', id: 'blast-powder', star: 1, firstWeapon: false }]}
-          save={createNewSave()}
-          onUseFighter={() => {}}
-          onEquipCharm={() => {}}
-          onDone={() => {}}
-        />
-      );
-
-      // Before tapping reveal, UnlockReveal has already preloaded the HD weapon asset
-      expect(preloadSpy).toHaveBeenCalledWith(NB3_WEAPON_ICONS_HD['blast-powder']);
-
-      // Tap reveal and advance timers past swap
-      fireEvent.press(tree.getByLabelText('Reveal reward'));
-      act(() => {
-        jest.advanceTimersByTime(600);
-      });
-
-      const revealed = tree.getByTestId('unlock-revealed-weapon');
-      expect(revealed.props.source).toBe(NB3_WEAPON_ICONS_HD['blast-powder']);
-      tree.unmount();
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('preloads only the requested resolution tier via preloadWeaponArt and never warms HD at startup', () => {
-    const spy = jest.spyOn(nb3Preload, 'preloadNb3Source').mockImplementation(() => {});
-    expect(preloadWeaponArt('glass-sword', 164, { dpr: 3 })).toBe('hd');
-    expect(spy).toHaveBeenCalledWith(NB3_WEAPON_ICONS_HD['glass-sword']);
-
-    spy.mockClear();
-    expect(preloadWeaponArt('glass-sword', 32, { dpr: 3 })).toBe('sm');
-    expect(spy).toHaveBeenCalledWith(NB3_WEAPON_ICONS['glass-sword']);
-
-    const preloadSource = fs.readFileSync(
-      path.join(ROOT, 'src', 'components', 'papercraft', 'nb3Preload.ts'),
-      'utf8'
-    );
-    expect(preloadSource).not.toMatch(/NB3_WEAPON_ICONS_HD|weapons-hd/);
-  });
-
-  it('renders the exact same NB3 weapon sticker source inside WeaponAvatar and WeaponArtIcon', () => {
-    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
-    jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
-
-    const catalyst = armoryBaseWeapon('catalyst-prism')!;
-    const avatarTree = render(<WeaponAvatar weapon={catalyst} size={36} testID="avatar-catalyst" />);
-    const iconTree = render(<WeaponArtIcon weaponId={catalyst.id} fallbackIcon={catalyst.icon} size={36} testID="icon-catalyst" />);
-
-    const avatarImg = avatarTree.UNSAFE_getByType(require('react-native').Image);
-    const iconImg = iconTree.getByTestId('icon-catalyst');
-    expect(avatarImg.props.source).toBe(NB3_WEAPON_ICONS['catalyst-prism']);
-    expect(iconImg.props.source).toBe(NB3_WEAPON_ICONS['catalyst-prism']);
-    avatarTree.unmount();
-    iconTree.unmount();
   });
 
   it('sets position: relative on web Nb3Image elements so stickers paint above NineSlicePlate backgrounds', () => {

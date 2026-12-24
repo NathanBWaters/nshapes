@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import { INK } from '@/adventure/components/ui';
+import { INK } from '@/components/ui';
 import { StitchedButton } from '@/components/papercraft';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { useWardrobe } from '@/context/WardrobeContext';

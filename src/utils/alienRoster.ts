@@ -6,16 +6,7 @@
  * Provides backward-compatible legacy animal alias resolution and the
  * Three Slay-the-Spire Finale Overlords shared across Adventure 5-5 & Starfall Summit.
  */
-import type { IconName } from '@/components/Icon';
-
-export type FinaleBossSlug = 'all-the-brains' | 'nebula-tri-hydra' | 'chrono-architect-zero';
 type BrainTier = 1 | 2 | 3 | 4 | 5;
-
-export const FINALE_BOSS_SLUGS: readonly FinaleBossSlug[] = [
-  'all-the-brains',
-  'nebula-tri-hydra',
-  'chrono-architect-zero',
-] as const;
 
 export interface AlienRosterEntry {
   readonly slug: string;
@@ -34,86 +25,6 @@ export interface AlienRosterEntry {
   readonly taunt: string;
   readonly cosmeticDropIds: readonly string[];
 }
-
-export interface FinaleBossProfile {
-  readonly slug: FinaleBossSlug;
-  readonly index: 1 | 2 | 3;
-  readonly alienName: string;
-  readonly legacyKey: string;
-  readonly icon: IconName;
-  readonly title: string;
-  readonly archetype: string;
-  readonly taunt: string;
-  readonly shortHint: string;
-  readonly prepHint: string;
-  readonly signatureMechanic: string;
-  readonly parryCadence: string;
-  readonly accentColor: string;
-  readonly cosmeticRewardIds: readonly string[];
-}
-
-export const FINALE_BOSS_PROFILES: Readonly<Record<FinaleBossSlug, FinaleBossProfile>> = {
-  "all-the-brains": {
-    "slug": "all-the-brains",
-    "index": 1,
-    "alienName": "All the Brains",
-    "legacyKey": "All the Brains",
-    "icon": "lorc/brain",
-    "title": "Supreme Hive-Mind Mastermind",
-    "archetype": "Adapt & Outsmart",
-    "taunt": "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!",
-    "shortHint": "Synapse Chains + Switch Patterns",
-    "prepHint": "Draft versatile Rainbow, Mark & Evolution tools — switch match patterns to beat Brainwave Audit and clear all 3 Synapse cards for ×2.5 Overload!",
-    "signatureMechanic": "Hive-Mind Sync & Synapse Overload: every 20s links 3 cards with Synapse Chains and audits your last-repeated pattern; matching all 3 Synapse cards triggers Brain-Melt Overload (×2.5 damage).",
-    "parryCadence": "Cerebral Override — alternates All Unique & 2 Traits Same (−2 ♥ Heavy Slam).",
-    "accentColor": "#F472B6",
-    "cosmeticRewardIds": [
-      "all_brains_dome",
-      "orbiting_mind_cards",
-      "scepter_of_trioevo"
-    ]
-  },
-  "nebula-tri-hydra": {
-    "slug": "nebula-tri-hydra",
-    "index": 2,
-    "alienName": "Nebula Tri-Hydra",
-    "legacyKey": "The Hydra",
-    "icon": "lorc/hydra",
-    "title": "3-Head Galaxy Vortex",
-    "archetype": "Endurance & Scaling",
-    "taunt": "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!",
-    "shortHint": "3 Heads · Bombs, Shifts & Surge",
-    "prepHint": "Build durable scaling, Evolutions & defense — weather shifting traits, 12s Nebula Bombs, 4-Trait Surges & All-Unique Hydra Apocalypse!",
-    "signatureMechanic": "3-Phase Tri-Cortex Singularity: Head I shifts traits + 14s Countdowns; Head II plants 12s Nebula Bombs + rapid 1-2-3 Parries; Head III ignites 4-Trait Surges + All-Unique Apocalypse + Cosmic Slam (−2 ♥).",
-    "parryCadence": "Hydra Snap (1-2-3 Numbers) → Hydra Apocalypse (All Unique w/ Boss Enrage).",
-    "accentColor": "#A855F7",
-    "cosmeticRewardIds": [
-      "tri_lightning_halo",
-      "galaxy_portal_cape",
-      "prism_collar_crest"
-    ]
-  },
-  "chrono-architect-zero": {
-    "slug": "chrono-architect-zero",
-    "index": 3,
-    "alienName": "Chrono-Architect Zero",
-    "legacyKey": "Chrono-Architect Zero",
-    "icon": "lorc/hourglass",
-    "title": "Time-Bending Relic Titan",
-    "archetype": "Tempo & Burst Timing",
-    "taunt": "HYPER-ERA! STASIS-ERA! Ride my cosmic pendulum or get frozen between seconds!",
-    "shortHint": "Hyper 1.6× ↔ Stasis Time-Shatter",
-    "prepHint": "Pack burst damage, Time tools & crisp Parries — bank huge hits in Hyper-Era (+50% dmg, 1.6× clock), charge Time-Shatter in frozen Stasis-Era, and Perfect Parry to steal +8s!",
-    "signatureMechanic": "Temporal Pendulum: swings every 15s between HYPER-ERA (1.6× clock, +50% damage) and STASIS-ERA (8s frozen clock, Temporal Ice & Time-Shatter burst charge).",
-    "parryCadence": "Chrono-Paradox — 2 Traits Diff in Hyper-Era, Same Number in Stasis-Era (Perfect Parry steals +8s!).",
-    "accentColor": "#38BDF8",
-    "cosmeticRewardIds": [
-      "hourglass_brain_helm",
-      "astrolabe_time_rings",
-      "retro_alarm_staff"
-    ]
-  }
-} as const;
 
 const WORLD_META: Record<BrainTier, readonly [biome: string, caste: string]> = {
   1: ['meadow', 'Bloop-Cadets'],
@@ -358,51 +269,9 @@ for (const [alias, slug] of Object.entries(MANIFEST_LEGACY_ALIASES)) {
   if (target) ENTRY_BY_KEY_LOWER.set(alias.toLowerCase(), target);
 }
 
-/** Maps legacy animal names (and manifest aliases) -> canonical Alien Invasion display names. */
-export const LEGACY_TO_ALIEN_NAME: Readonly<Record<string, string>> = (() => {
-  const out: Record<string, string> = {};
-  for (const entry of ALIEN_ROSTER) {
-    if (entry.legacyName && entry.legacyName !== entry.alienName) out[entry.legacyName] = entry.alienName;
-    if (entry.legacyKey && entry.legacyKey !== entry.alienName) out[entry.legacyKey] = entry.alienName;
-  }
-  for (const [alias, slug] of Object.entries(MANIFEST_LEGACY_ALIASES)) {
-    const target = ENTRY_BY_SLUG.get(slug);
-    if (target && alias !== target.alienName) out[alias] = target.alienName;
-  }
-  return out;
-})();
-
 /** Look up the full AlienRosterEntry by slug, alienName, legacyName, or legacyKey. */
 export function getAlienRosterEntry(nameOrSlug: string | null | undefined): AlienRosterEntry | undefined {
   const trimmed = nameOrSlug?.trim();
   if (!trimmed) return undefined;
   return ENTRY_BY_SLUG.get(trimmed) ?? ENTRY_BY_KEY_LOWER.get(trimmed.toLowerCase());
-}
-
-/** Resolve any legacy animal name, slug, or canonical alien name to its canonical Alien Invasion name. */
-export function resolveCanonicalEnemyName(nameOrSlug: string): string {
-  return getAlienRosterEntry(nameOrSlug)?.alienName ?? nameOrSlug;
-}
-
-/** Resolve any enemy name, legacy animal name, or slug to its canonical manifest `alienSlug`. */
-export function resolveAlienSlug(nameOrSlug: string | null | undefined): string | undefined {
-  return getAlienRosterEntry(nameOrSlug)?.slug;
-}
-
-/** True if `slug` is one of the 3 Slay-the-Spire Finale Overlord slugs. */
-export function isFinaleBossSlug(value: string | null | undefined): value is FinaleBossSlug {
-  return value === 'all-the-brains' || value === 'nebula-tri-hydra' || value === 'chrono-architect-zero';
-}
-
-/** 12 extra non-campaign Cerebrum Armada aliens reserved for the Starfall Summit enemy pool. */
-export const SUMMIT_BONUS_ALIENS: readonly AlienRosterEntry[] = ALIEN_ROSTER.filter(
-  e => e.modeScope === 'summit_pool'
-);
-
-/** Resolve a FinaleBossProfile from a slug, alienName, or legacyKey (e.g. "The Hydra"). */
-export function getFinaleBossProfile(nameOrSlug: string | null | undefined): FinaleBossProfile | undefined {
-  if (!nameOrSlug) return undefined;
-  if (isFinaleBossSlug(nameOrSlug)) return FINALE_BOSS_PROFILES[nameOrSlug];
-  const slug = resolveAlienSlug(nameOrSlug);
-  return slug && isFinaleBossSlug(slug) ? FINALE_BOSS_PROFILES[slug] : undefined;
 }

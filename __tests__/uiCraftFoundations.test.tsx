@@ -1,15 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
-import { Platform, Text } from 'react-native';
-import { fireEvent, render, renderHook, act } from '@testing-library/react-native';
+import { Platform,Text } from 'react-native';
+import { fireEvent,render,renderHook,act } from '@testing-library/react-native';
 import { ReduceMotion } from 'react-native-reanimated';
-import { AnimatedStar, PopIn, TactilePressable } from '@/adventure/components/ui';
-import { CardstockSurface } from '@/components/CardstockSurface';
+import { PopIn,TactilePressable } from '@/components/ui';
+
 import { usePointerTilt } from '@/hooks/usePointerTilt';
-import { PAPER_RIM, concentricRadius } from '@/utils/colors';
-import { MODAL_MOTION, MS, SPRING } from '@/utils/motion';
-import { WEB_TEXT_BALANCE, WEB_TEXT_PRETTY, isFinePointerWeb } from '@/utils/webStyle';
+import { PAPER_RIM,concentricRadius } from '@/utils/colors';
+import { MODAL_MOTION,SPRING } from '@/utils/motion';
+import { isFinePointerWeb } from '@/utils/webStyle';
 
 const mockUseSharedValue = jest.fn();
 const mockWithTiming = jest.fn();
@@ -90,15 +90,6 @@ describe('UI Craft Foundations', () => {
     expect(mockWithTiming).toHaveBeenCalledWith(0, expect.objectContaining({ reduceMotion: ReduceMotion.Never }));
   });
 
-  it('AnimatedStar never initializes at scale(0) and animates 0.88 -> 1.18 -> 1.0 with 80ms opacity', () => {
-    render(<AnimatedStar filled size={24} delay={120} color="#F5B800" />);
-    expect(mockUseSharedValue.mock.calls[0][0]).toBe(0.88);
-    expect(mockUseSharedValue.mock.calls[1][0]).toBe(0);
-    expect(mockWithTiming).toHaveBeenCalledWith(1.18, expect.objectContaining({ duration: MS.feedback }));
-    expect(mockWithSpring).toHaveBeenCalledWith(1.0, SPRING.snappy);
-    expect(mockWithTiming).toHaveBeenCalledWith(1, expect.objectContaining({ duration: 80, reduceMotion: ReduceMotion.Never }));
-  });
-
   it('PopIn applies origin-aware transformOrigin and 6px directional offset', () => {
     const { toJSON } = render(<PopIn origin="top-right"><Text>Inspector</Text></PopIn>);
     expect(flat((toJSON() as { props: { style: unknown } }).props.style).transformOrigin).toBe('top right');
@@ -145,25 +136,6 @@ describe('UI Craft Foundations', () => {
     const { result: rmResult } = renderHook(() => usePointerTilt());
     expect(rmResult.current.enabled).toBe(false);
     expect(rmResult.current.pointerHandlers).toEqual({});
-  });
-
-  it('CardstockSurface renders 1px papercraft top-edge catchlight and web fine-pointer sheen', () => {
-    const { getByTestId, queryByTestId } = render(
-      <CardstockSurface testID="surface-light" tone="light" borderRadius={14} tilt><Text>Cardstock Content</Text></CardstockSurface>
-    );
-    const rim = getByTestId('surface-light-rim');
-    expect(rim.props.pointerEvents).toBe('none');
-    expect(flat(rim.props.style)).toMatchObject({ height: 1, backgroundColor: PAPER_RIM.light });
-    expect(queryByTestId('surface-light-sheen')).toBeNull();
-
-    setFineWeb(jest.fn(() => ({ matches: true })));
-    const webDark = render(
-      <CardstockSurface testID="surface-dark" tone="dark" borderRadius={12} tilt><Text>Dark Walnut</Text></CardstockSurface>
-    );
-    expect(flat(webDark.getByTestId('surface-dark-rim').props.style).backgroundColor).toBe(PAPER_RIM.dark);
-    expect(webDark.getByTestId('surface-dark-sheen')).toBeTruthy();
-    expect(WEB_TEXT_BALANCE === undefined || typeof WEB_TEXT_BALANCE === 'object').toBe(true);
-    expect(WEB_TEXT_PRETTY === undefined || typeof WEB_TEXT_PRETTY === 'object').toBe(true);
   });
 
   it('static guardrails: zero transition: all in src/**/*.tsx and craft CSS present in app/+html.tsx', () => {

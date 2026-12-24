@@ -1,17 +1,17 @@
 /** What Summit Peak keeps: progress and prizes, the climb you are in, the demo, who was who, and the backup code. */
 import { ALL_WARDROBE_ASSET_KEYS } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
-import { eraseSummit, canUndoImport, exportBackup, importBackup, undoImport } from '@/lab/backup';
-import { LAB_FIGHTER_PASSIVES, LAB_RELIC_MAP, LAB_RELICS, LAB_WEAPON_MAP } from '@/lab/catalog';
-import { crewStories, type CrewClimber, type CrewStats } from '@/lab/crewStory';
-import { DEMO_LESSONS, demoAnswer, demoLesson, demoMistake, isDemoRun, playDemoSet, startDemo, turnDemoPage } from '@/lab/demo';
+import { eraseSummit,canUndoImport,exportBackup,importBackup,undoImport } from '@/lab/backup';
+import { LAB_FIGHTER_PASSIVES,LAB_RELIC_MAP,LAB_RELICS,LAB_WEAPON_MAP } from '@/lab/catalog';
+import { crewStories,type CrewClimber,type CrewStats } from '@/lab/crewStory';
+import { DEMO_LESSONS,demoAnswer,demoLesson,demoMistake,isDemoRun,playDemoSet,startDemo,turnDemoPage } from '@/lab/demo';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
-import { createLabRunForFighter, generateLabShop, startLabFloor } from '@/lab/engine';
+import { createLabRunForFighter,generateLabShop,startLabFloor } from '@/lab/engine';
 import {
-  countClimb, hardestWin, heroNextIn, isNewPlayer, keepStyle, loadSummitProgress, markDemoDone, settleStyles, SUMMIT_PROGRESS_KEY, winsWith, winSummit,
+countClimb,hardestWin,heroNextIn,isNewPlayer,keepStyle,loadSummitProgress,markDemoDone,settleStyles,SUMMIT_PROGRESS_KEY,winSummit,
 } from '@/lab/progress';
-import { clearLabRun, LAB_RUN_KEY, loadLabRun, saveLabRun } from '@/lab/runSave';
-import { heroWhoBrings, LAB_LOCKED_HEROES, LAB_SIGNATURE_ITEM, LAB_STARTING_HEROES } from '@/lab/signatures';
+import { clearLabRun,LAB_RUN_KEY,loadLabRun,saveLabRun } from '@/lab/runSave';
+import { heroWhoBrings,LAB_LOCKED_HEROES,LAB_SIGNATURE_ITEM,LAB_STARTING_HEROES } from '@/lab/signatures';
 import type { LabRunState } from '@/lab/types';
 import { storage } from '@/utils/storage';
 
@@ -49,7 +49,7 @@ describe('winning a climb', () => {
     expect([first.hero, first.item, first.rounds.length]).toEqual(['Bandit Raccoon', 'lightning-tail', 1]);
     expect(win('Sly Fox')).toEqual(first);
     const p = loadSummitProgress();
-    expect([p.heroes.includes('Bandit Raccoon'), p.items, winsWith(p, 'Sly Fox')]).toEqual([true, ['lightning-tail'], 1]);
+    expect([p.heroes.includes('Bandit Raccoon'), p.items, hardestWin(p, 'Sly Fox')]).toEqual([true, ['lightning-tail'], 'standard']);
 
     const again = win('Sly Fox', 'standard', 2);
     expect([again.hero, again.item, again.rounds.length]).toEqual([null, null, 1]);

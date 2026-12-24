@@ -322,398 +322,52 @@ async function assertBoardCardsNonOverlappingAndClickable(
   }
 }
 
+const quietGuides = (page: Page) => page.addInitScript(() =>
+  localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+
 test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test('1. Adventure Fight (12-card 5-weapon 2-4 & 15-card 3-3) survives mobile/tablet rotations & rapid flips', async ({
-    page,
-  }) => {
-    test.setTimeout(90_000);
+  test('1. A fight keeps its cards whole, apart and tappable through every turn of the phone', async ({ page }) => {
+    test.setTimeout(120_000);
     const errors = attachErrorCollector(page);
-
-    // ── Part A: 12-card 5-weapon fight (level 2-4) across P->L->P, L->P->L & rapid flips ──
+    await quietGuides(page);
     await page.setViewportSize({ width: VP.iphoneP.width, height: VP.iphoneP.height });
-    await page.goto(
-      '/dev/adventure?save=maxed&level=2-4&weapons=blast-powder,flint-spark,prismatic-ray,echo-stone,war-drum&intro=false&seed=4242',
-      { waitUntil: 'domcontentloaded' }
-    );
-    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 15_000 });
-    await page.waitForTimeout(350);
+    await page.goto('/dev/lab?view=fight&floor=4&seed=7', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(1200);
+    const rows = await page.locator('[data-testid^="card-slot-"][data-testid$="-0"]').count();
+    await assertBoardCardsNonOverlappingAndClickable(page, rows, 3, `Fight @ ${VP.iphoneP.label}`);
 
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 390x844');
-
-    // Keep card-slot-0-0 selected across rotation to prove state preservation
+    // A picked card stays picked.
     await page.getByTestId('card-slot-0-0').click();
-    await expect(page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring')).toBeVisible();
-
-    // Helper: if run-coach-banner is visible in compact landscape, confirm it stays wide & bounded inside run-stage
-    // and never overlaps run-pause or run-foe-inspect (regression guard for narrow vertical-tower collapse).
-    const assertCoachBubbleBounded = async (label: string) => {
-      const coach = page.getByTestId('run-coach-banner');
-      if (!(await coach.isVisible().catch(() => false))) return;
-      const [coachBox, stageBox, pauseBox, foeBox] = await Promise.all([
-        coach.boundingBox(),
-        page.getByTestId('run-stage').boundingBox(),
-        page.getByTestId('run-pause').boundingBox(),
-        page.getByTestId('run-foe-inspect').boundingBox(),
-      ]);
-      expect(coachBox, `[${label}] run-coach-banner boundingBox`).not.toBeNull();
-      expect(stageBox, `[${label}] run-stage boundingBox`).not.toBeNull();
-      expect(
-        coachBox!.width,
-        `[${label}] run-coach-banner collapsed too narrow (${coachBox!.width.toFixed(1)}px)`
-      ).toBeGreaterThanOrEqual(80);
-      expect(
-        coachBox!.y,
-        `[${label}] run-coach-banner overflows above run-stage (${coachBox!.y.toFixed(1)} < ${stageBox!.y.toFixed(1)})`
-      ).toBeGreaterThanOrEqual(stageBox!.y - 4);
-      expect(
-        coachBox!.y + coachBox!.height,
-        `[${label}] run-coach-banner overflows below run-stage (${(coachBox!.y + coachBox!.height).toFixed(1)} > ${(stageBox!.y + stageBox!.height).toFixed(1)})`
-      ).toBeLessThanOrEqual(stageBox!.y + stageBox!.height + 4);
-      for (const [otherName, otherBox] of [
-        ['run-pause', pauseBox],
-        ['run-foe-inspect', foeBox],
-      ] as const) {
-        if (!otherBox) continue;
-        const ox =
-          Math.min(coachBox!.x + coachBox!.width, otherBox.x + otherBox.width) -
-          Math.max(coachBox!.x, otherBox.x);
-        const oy =
-          Math.min(coachBox!.y + coachBox!.height, otherBox.y + otherBox.height) -
-          Math.max(coachBox!.y, otherBox.y);
-        expect(
-          ox > 1 && oy > 1,
-          `[${label}] run-coach-banner overlaps ${otherName} by ${ox.toFixed(1)}x${oy.toFixed(1)}px`
-        ).toBe(false);
-      }
-    };
-
-    // Rotate 390x844 -> 844x390 -> 667x375
-    await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'Adv 2-4 P->L 844x390');
-    await expect(
-      page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring'),
-      'Card selection must survive portrait -> landscape rotation'
-    ).toBeVisible();
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 844x390');
-    await assertCoachBubbleBounded('Adv 2-4 @ 844x390');
-
-    // Direct 844x390 -> 667x375 rotation (repro sequence for coach bubble collapse)
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 2-4 844x390 -> 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 667x375 (from 844x390)');
-    await assertCoachBubbleBounded('Adv 2-4 @ 667x375 (from 844x390)');
-
-    // Rotate 667x375 -> 375x667 -> 667x375
-    await rotateAndSettle(page, VP.seP.width, VP.seP.height, errors, 'Adv 2-4 -> 375x667');
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 2-4 P->L 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 667x375');
-    await assertCoachBubbleBounded('Adv 2-4 @ 667x375');
-
-    // Rotate 667x375 -> 412x915 -> 915x412 (Android wide breakpoint)
-    await rotateAndSettle(page, VP.androidP.width, VP.androidP.height, errors, 'Adv 2-4 -> 412x915');
-    await rotateAndSettle(page, VP.androidL.width, VP.androidL.height, errors, 'Adv 2-4 P->L 915x412');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Adv 2-4 @ 915x412');
-
-    // Header buttons & weapons must remain reachable and clickable without pushing header offscreen
-    await assertControlInViewportAndHittable(page, page.getByTestId('run-pause'), 'Adv 2-4 @ 915x412 run-pause');
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('run-foe-inspect'),
-      'Adv 2-4 @ 915x412 run-foe-inspect'
-    );
-
-    const blastBtn = page.getByTestId('wide-weapon-blast-powder').or(page.getByTestId('belt-blast-powder'));
-    const warDrumBtn = page.getByTestId('wide-weapon-war-drum').or(page.getByTestId('belt-war-drum'));
-    await scrollReachableAndAssertHittable(page, blastBtn, 'Adv 2-4 @ 915x412 blast-powder weapon');
-    await scrollReachableAndAssertHittable(page, warDrumBtn, 'Adv 2-4 @ 915x412 war-drum weapon');
-
-    // Real click on war-drum opens WeaponInspect and does NOT scroll header offscreen
-    const visibleWarDrum = await resolveVisible(warDrumBtn);
-    await visibleWarDrum.click();
-    await expect(page.getByTestId('weapon-inspect-modal')).toBeVisible({ timeout: 5_000 });
-    await scrollReachableAndAssertHittable(
-      page,
-      page.getByTestId('inspect-close'),
-      'Adv 2-4 @ 915x412 inspect-close'
-    );
-    await page.getByTestId('inspect-close').click();
-    await expect(page.getByTestId('weapon-inspect-modal')).toBeHidden({ timeout: 5_000 });
-
-    // Confirm run-pause & run-foe-inspect stayed cleanly inside viewport (no y < 0 scroll jump)
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('run-pause'),
-      'Adv 2-4 @ 915x412 run-pause post-weapon-tap'
-    );
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('run-foe-inspect'),
-      'Adv 2-4 @ 915x412 run-foe-inspect post-weapon-tap'
-    );
-
-    // Tablet L -> P -> L
-    await rotateAndSettle(page, VP.tabletL.width, VP.tabletL.height, errors, 'Adv 2-4 -> 1024x768');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 1024x768');
-    await rotateAndSettle(page, VP.tabletP.width, VP.tabletP.height, errors, 'Adv 2-4 L->P 768x1024');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 @ 768x1024');
-    await rotateAndSettle(page, VP.tabletL.width, VP.tabletL.height, errors, 'Adv 2-4 P->L 1024x768');
-
-    // Rapid 4x P <-> L flips must leave zero stuck locks or broken hit targets
-    for (let flip = 0; flip < 2; flip++) {
-      await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, `Adv 2-4 rapid P #${flip}`, 60);
-      await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, `Adv 2-4 rapid L #${flip}`, 60);
+    const ring = page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring');
+    await expect(ring).toBeVisible();
+    for (const vp of [VP.iphoneL, VP.seP, VP.seL, VP.androidP, VP.androidL, VP.tabletL, VP.tabletP, VP.iphoneP]) {
+      await rotateAndSettle(page, vp.width, vp.height, errors, `Fight @ ${vp.label}`);
+      await expect(ring, `the pick survives the turn to ${vp.label}`).toBeVisible();
+      await assertBoardCardsNonOverlappingAndClickable(page, rows, 3, `Fight @ ${vp.label}`);
+      for (const id of ['lab-hint-btn', 'lab-open-build']) await assertControlInViewportAndHittable(page, page.getByTestId(id), `${id} @ ${vp.label}`);
     }
-    await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, 'Adv 2-4 post-rapid settle');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Adv 2-4 post-rapid @ 390x844');
-
-    // ── Part B: 15-card 5-row board (level 3-3) across mobile landscape viewports ──
-    await page.setViewportSize({ width: VP.iphoneP.width, height: VP.iphoneP.height });
-    await page.goto(
-      '/dev/adventure?save=maxed&level=3-3&weapons=blast-powder,flint-spark,prismatic-ray,echo-stone,war-drum&intro=false&seed=4242',
-      { waitUntil: 'domcontentloaded' }
-    );
-    await expect(page.getByTestId('card-slot-4-2')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(350);
-
-    await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'Adv 3-3 15-card @ 844x390');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 844x390');
-
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Adv 3-3 15-card @ 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 667x375');
-
-    await rotateAndSettle(page, VP.androidL.width, VP.androidL.height, errors, 'Adv 3-3 15-card @ 915x412');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 5, 'Adv 3-3 15-card @ 915x412');
-
-    await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, 'Adv 3-3 15-card back to 390x844');
-    await assertBoardCardsNonOverlappingAndClickable(page, 5, 3, 'Adv 3-3 15-card @ 390x844');
   });
 
-  test('2. Adventure In-Fight Modals (Pause, WeaponInspect) & Combat Spotlight Overlay work after rotation', async ({
-    page,
-  }) => {
+  test('2. The Shop and the end of a climb keep their buttons in reach on a sideways phone', async ({ page }) => {
     test.setTimeout(90_000);
     const errors = attachErrorCollector(page);
-
-    // ── Part A: Pause modal rotated P -> L (667x375, 844x390, 915x412) ──
-    await page.setViewportSize({ width: VP.seP.width, height: VP.seP.height });
-    await page.goto(
-      '/dev/adventure?save=maxed&level=2-4&weapons=blast-powder,flint-spark,prismatic-ray,echo-stone,war-drum&intro=false&seed=4242',
-      { waitUntil: 'domcontentloaded' }
-    );
-    await expect(page.getByTestId('run-pause')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(300);
-
-    await page.getByTestId('run-pause').click();
-    const resumeBtn = page
-      .getByTestId('pause-resume')
-      .or(page.getByRole('button', { name: /^Resume$/i }));
-    const retreatBtn = page
-      .getByTestId('retreat')
-      .or(page.getByTestId('pause-retreat'))
-      .or(page.getByRole('button', { name: /Retreat to map/i }));
-
-    await expect(resumeBtn.first()).toBeVisible({ timeout: 5_000 });
-
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Pause modal @ 667x375');
-    await scrollReachableAndAssertHittable(page, retreatBtn, 'Pause modal Retreat @ 667x375');
-    await scrollReachableAndAssertHittable(page, resumeBtn, 'Pause modal Resume @ 667x375');
-
-    await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'Pause modal @ 844x390');
-    await scrollReachableAndAssertHittable(page, retreatBtn, 'Pause modal Retreat @ 844x390');
-
-    await rotateAndSettle(page, VP.androidL.width, VP.androidL.height, errors, 'Pause modal @ 915x412');
-    await scrollReachableAndAssertHittable(page, resumeBtn, 'Pause modal Resume @ 915x412');
-
-    // Real non-forced click on Resume dismisses Pause modal cleanly
-    await (await resolveVisible(resumeBtn)).click();
-    await expect(resumeBtn.first()).toBeHidden({ timeout: 5_000 });
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('card-slot-0-0'),
-      'Card hittable after Pause Resume'
-    );
-
-    // ── Part B: WeaponInspect modal rotated P -> L (667x375 & 844x390) ──
-    await rotateAndSettle(page, VP.seP.width, VP.seP.height, errors, 'WeaponInspect prep @ 375x667');
-    const beltWeapon = page.getByTestId('belt-blast-powder').or(page.getByTestId('wide-weapon-blast-powder'));
-    await assertControlInViewportAndHittable(page, beltWeapon, 'Belt weapon @ 375x667');
-    await (await resolveVisible(beltWeapon)).click();
-    await expect(page.getByTestId('weapon-inspect-modal')).toBeVisible({ timeout: 5_000 });
-
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'WeaponInspect @ 667x375');
-    await scrollReachableAndAssertHittable(
-      page,
-      page.getByTestId('inspect-close'),
-      'WeaponInspect inspect-close @ 667x375'
-    );
-
-    await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'WeaponInspect @ 844x390');
-    await scrollReachableAndAssertHittable(
-      page,
-      page.getByTestId('inspect-close'),
-      'WeaponInspect inspect-close @ 844x390'
-    );
-
-    // Real non-forced click dismisses WeaponInspect cleanly
-    await page.getByTestId('inspect-close').click();
-    await expect(page.getByTestId('weapon-inspect-modal')).toBeHidden({ timeout: 5_000 });
-
-    // ── Part C: Live Combat Spotlight Overlay (`spotlight-next` / `spotlight-skip`) at 915x412 & 667x375 ──
-    await page.setViewportSize({ width: VP.androidL.width, height: VP.androidL.height });
-    await page.goto(
-      '/dev/adventure?save=before:2-4&level=2-4&weapons=blast-powder&intro=false&autoplay=true&seed=4242',
-      { waitUntil: 'domcontentloaded' }
-    );
-    await expect(page.getByTestId('run-pause')).toBeVisible({ timeout: 20_000 });
-
-    // Open Pause -> verify toggle-effects is reachable in landscape & launch live Combat Spotlight guide
-    await page.getByTestId('run-pause').click();
-    const toggleEffects = page.getByTestId('toggle-effects');
-    await scrollReachableAndAssertHittable(page, toggleEffects, 'Pause toggle-effects @ 915x412');
-    const effectsLabel = (await toggleEffects.innerText()).trim();
-    if (/Effects:\s*on/i.test(effectsLabel)) {
-      await toggleEffects.click();
-    }
-    const pauseGuideBtn = page.getByTestId('pause-spotlight-guide');
-    await scrollReachableAndAssertHittable(page, pauseGuideBtn, 'Pause spotlight guide @ 915x412');
-    await pauseGuideBtn.click();
-
-    const spotlightOverlay = page.getByTestId('spotlight-overlay');
-    const spotlightNext = page.getByTestId('spotlight-next');
-    const spotlightSkip = page.getByTestId('spotlight-skip');
-    await expect(spotlightOverlay, 'Combat spotlight overlay should appear from Pause guide button').toBeVisible({
-      timeout: 10_000,
-    });
-
-    // Must be inside viewport & hittable at 915x412 (never offscreen soft-lock)
-    await scrollReachableAndAssertHittable(page, spotlightNext, 'Spotlight next @ 915x412');
-
-    // Rotate while spotlight is open to 667x375 — still reachable & hittable!
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Combat spotlight @ 667x375');
-    await scrollReachableAndAssertHittable(page, spotlightNext, 'Spotlight next @ 667x375');
-    await scrollReachableAndAssertHittable(page, spotlightSkip, 'Spotlight skip @ 667x375');
-
-    // Real non-forced click dismisses the combat spotlight cleanly
-    await spotlightSkip.click();
-    await expect(spotlightOverlay, 'Combat spotlight should dismiss after real click on spotlight-skip').toBeHidden({
-      timeout: 5_000,
-    });
-  });
-
-  test('3. Adventure LevelPreview (non-collapsed ScrollView) & StoryIntro (non-overlapping CTA) in 667x375', async ({
-    page,
-  }) => {
-    test.setTimeout(75_000);
-    const errors = attachErrorCollector(page);
-
-    // ── Part A: LevelPreview rotated to 667x375 ──
-    await page.setViewportSize({ width: VP.seP.width, height: VP.seP.height });
-    await page.goto('/dev/adventure?save=before:2-4&intro=false', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 20_000 });
-    await page.waitForTimeout(300);
-
-    await page.getByTestId('map-play-next').click();
-    await expect(page.getByTestId('preview-sheet-root')).toBeVisible({ timeout: 8_000 });
-    await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 8_000 });
-
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'LevelPreview @ 667x375');
-
-    // Assert inner ScrollView did NOT collapse to 0px (must have >= 100px usable height)
-    const maxScrollHeight = await page.getByTestId('preview-sheet-root').evaluate(root => {
-      let bestClientHeight = 0;
-      const all = root.querySelectorAll('*');
-      for (const el of Array.from(all)) {
-        const cs = getComputedStyle(el);
-        if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
-          if (el.clientHeight > bestClientHeight) {
-            bestClientHeight = el.clientHeight;
-          }
-        }
-      }
-      return bestClientHeight;
-    });
-    expect(
-      maxScrollHeight,
-      `LevelPreview inner ScrollView collapsed in 667x375 landscape (clientHeight=${maxScrollHeight}px, expected >= 100px)`
-    ).toBeGreaterThanOrEqual(100);
-
-    // preview-play must be strictly in viewport, hittable, and launch the fight via real click
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('preview-play'),
-      'LevelPreview preview-play @ 667x375'
-    );
-    await page.getByTestId('preview-play').click();
-    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
-
-    // ── Part B: StoryIntro rotated to 667x375 ──
-    await page.setViewportSize({ width: VP.seP.width, height: VP.seP.height });
-    await page.goto('/dev/adventure?save=fresh', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('story-intro')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('story-next')).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(700);
-
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'StoryIntro @ 667x375');
-
-    const nextRect = await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('story-next'),
-      'StoryIntro story-next @ 667x375'
-    );
-    await assertControlInViewportAndHittable(
-      page,
-      page.getByTestId('story-skip'),
-      'StoryIntro story-skip @ 667x375'
-    );
-
-    // Assert story-next button does NOT overlap any visible text inside story-body
-    const overlaps = await page.evaluate(ctaTop => {
-      const issues: string[] = [];
-      const bodies = Array.from(document.querySelectorAll('[data-testid="story-body"]'));
-      for (const body of bodies) {
-        const bcs = getComputedStyle(body);
-        if (bcs.display === 'none' || bcs.visibility === 'hidden' || parseFloat(bcs.opacity) < 0.05) {
-          continue;
-        }
-        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-        let node: Node | null;
-        while ((node = walker.nextNode())) {
-          const text = (node.textContent ?? '').trim();
-          if (!text || !node.parentElement) continue;
-          const pcs = getComputedStyle(node.parentElement);
-          if (pcs.display === 'none' || pcs.visibility === 'hidden' || parseFloat(pcs.opacity) < 0.05) {
-            continue;
-          }
-          const range = document.createRange();
-          range.selectNodeContents(node);
-          const r = range.getBoundingClientRect();
-          if (r.width <= 0.5 || r.height <= 0.5) continue;
-          if (r.bottom > ctaTop + 2) {
-            issues.push(
-              `Story text "${text.slice(0, 48)}" bottom (${r.bottom.toFixed(1)}) overlaps story-next top (${ctaTop.toFixed(1)})`
-            );
-          }
-        }
-      }
-      return issues;
-    }, nextRect.y);
-    expect(overlaps, 'StoryIntro text must not overlap story-next CTA in 667x375 landscape').toEqual([]);
-
-    // Real non-forced clicks on story-next advance cleanly through beats into the opening fight
-    for (let step = 0; step < 4; step++) {
-      if (await page.getByTestId('run-stage').isVisible()) break;
-      const nextBtn = page.getByTestId('story-next');
-      if (await nextBtn.isVisible()) {
-        await assertControlInViewportAndHittable(page, nextBtn, `StoryIntro story-next step ${step} @ 667x375`);
-        await nextBtn.click();
-        await page.waitForTimeout(350);
+    await quietGuides(page);
+    for (const [url, button] of [['/dev/lab?view=shop&floor=5&seed=7', 'lab-shop-next-floor'], ['/dev/lab?view=defeat&floor=5&seed=7', 'lab-end-build-btn']] as const) {
+      await page.setViewportSize({ width: VP.seP.width, height: VP.seP.height });
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByTestId(button)).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(1200);
+      for (const vp of [VP.seL, VP.iphoneL, VP.seP]) {
+        await rotateAndSettle(page, vp.width, vp.height, errors, `${button} @ ${vp.label}`);
+        await scrollReachableAndAssertHittable(page, page.getByTestId(button), `${button} @ ${vp.label}`);
       }
     }
-    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 15_000 });
   });
 
-  test('4. StyleStoreModal keeps Surprise Me! & Close inside viewport and clickable across 844x390 & 667x375', async ({
+  test('3. StyleStoreModal keeps Surprise Me! & Close inside viewport and clickable across 844x390 & 667x375', async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -765,39 +419,5 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
       page.getByTestId('menu-style-store'),
       'Menu Style Store button post-close @ 667x375'
     );
-  });
-
-  test('5. Starfall Summit (Spire) Combat keeps cards uncrushed & clickable across 390x844 -> 844x390 -> 390x844', async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    const errors = attachErrorCollector(page);
-
-    await page.setViewportSize({ width: VP.iphoneP.width, height: VP.iphoneP.height });
-    await page.goto('/dev/spire?start=true&fight=true&seed=24', { waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 15_000 });
-    await page.waitForTimeout(350);
-
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Spire Combat @ 390x844');
-
-    // Keep card-slot-0-0 selected across rotation
-    await page.getByTestId('card-slot-0-0').click();
-    await expect(page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring')).toBeVisible();
-
-    // Rotate 390x844 -> 844x390
-    await rotateAndSettle(page, VP.iphoneL.width, VP.iphoneL.height, errors, 'Spire Combat P->L 844x390');
-    await expect(
-      page.getByTestId('card-slot-0-0').getByTestId('card-selected-ring'),
-      'Spire Combat card selection must survive portrait -> landscape rotation'
-    ).toBeVisible();
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Spire Combat @ 844x390');
-
-    // Rotate 844x390 -> 667x375 -> 390x844
-    await rotateAndSettle(page, VP.seL.width, VP.seL.height, errors, 'Spire Combat @ 667x375');
-    await assertBoardCardsNonOverlappingAndClickable(page, 3, 4, 'Spire Combat @ 667x375');
-
-    await rotateAndSettle(page, VP.iphoneP.width, VP.iphoneP.height, errors, 'Spire Combat L->P 390x844');
-    await assertBoardCardsNonOverlappingAndClickable(page, 4, 3, 'Spire Combat back @ 390x844');
   });
 });

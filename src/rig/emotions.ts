@@ -1,12 +1,9 @@
 import type { IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
-import type { FighterExpression } from '@/utils/fighterAnimations';
 import { indexById } from './shapeDsl';
 import {
-  EYE_STYLE_IDS, RIG_EMOTION_IDS,
-  type CharacterAppearanceDef, type EyeStyleDef, type EyeStyleId, type EyeStyleSelection,
-  type ResolveRigEmotionInput, type RigEmotionCategory, type RigEmotionId,
-  type RigEmotionMeta, type RigReactionType,
+  EYE_STYLE_IDS, RIG_EMOTION_IDS, type EyeStyleDef, type EyeStyleId, type ResolveRigEmotionInput, type RigEmotionCategory,
+  type RigEmotionId, type RigEmotionMeta, type RigReactionType,
 } from './types';
 
 /* -------------------------------------------------------------------------- */
@@ -32,21 +29,8 @@ export const EYE_STYLES: readonly EyeStyleDef[] = [
 
 export const EYE_STYLES_BY_ID: Readonly<Record<EyeStyleId, EyeStyleDef>> = indexById(EYE_STYLES) as Readonly<Record<EyeStyleId, EyeStyleDef>>;
 
-export function getEyeStyleById(id?: string | null): EyeStyleDef | null {
-  if (!id || id === 'default') return null;
-  return (EYE_STYLES_BY_ID as Record<string, EyeStyleDef | undefined>)[id] ?? null;
-}
-
 export function isValidEyeStyleId(id?: string | null): id is EyeStyleId {
   return Boolean(id && (EYE_STYLE_IDS as readonly string[]).includes(id));
-}
-
-export function resolveEyeStyle(
-  character: Pick<CharacterAppearanceDef, 'defaultEyeStyle'>,
-  selection?: EyeStyleSelection | null
-): EyeStyleId {
-  if (!selection || selection === 'default') return character.defaultEyeStyle;
-  return isValidEyeStyleId(selection) ? selection : character.defaultEyeStyle;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -117,16 +101,6 @@ export const RIG_REACTION_HOLD_MS: Readonly<Record<RigReactionType, number>> = {
   parry: 950, perfect_parry: 1150, block: 820, confident: 900, cool: 950, silly: 950,
 };
 
-const LEGACY_TO_EMOTION: Partial<Record<FighterExpression, RigEmotionId>> = {
-  happy: 'ecstatic_joy', starry: 'powerup_hype', wince: 'pain_wince', relieved: 'phew_relief',
-  eager: 'focused', panic: 'urgent_sweat', sleepy: 'sleepy_doze', determined: 'confident',
-  bruised_grit: 'battered_grit', ko: 'dizzy_ko', sad: 'defeat_slump', blush: 'pet_blush', aha: 'aha_hint',
-};
-
-export function legacyExpressionToEmotion(expression: FighterExpression): RigEmotionId {
-  return LEGACY_TO_EMOTION[expression] ?? 'neutral';
-}
-
 const REACTION_TO_EMOTION: Readonly<Record<RigReactionType, RigEmotionId>> = {
   parry: 'counter_parry', perfect_parry: 'counter_parry', block: 'shield_block', mistake: 'mistake_oops',
   throw: 'attack_fierce', pain: 'pain_wince', relief: 'phew_relief', heal: 'heal_bliss',
@@ -154,8 +128,4 @@ export function resolveRigEmotion(input: ResolveRigEmotionInput): RigEmotionId {
   if (healthState === 'critical' || healthState === 'battered') return 'battered_grit';
   if (healthState === 'scuffed') return 'confident';
   return 'neutral';
-}
-
-export function isEmotionBlinkable(emotion: RigEmotionId): boolean {
-  return EMOTION_META[emotion].blinkable;
 }

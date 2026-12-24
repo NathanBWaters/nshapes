@@ -6,8 +6,8 @@
 import React, { memo } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import { CraftIcon, NB3_ENV_ASSETS, NB3_HUB_ASSETS, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
-import { ModeBackButton } from '@/adventure/components/ModeChrome';
-import { INK } from '@/adventure/components/ui';
+import { ModeBackButton } from '@/components/ModeChrome';
+import { INK } from '@/components/ui';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -40,8 +40,8 @@ export const LabTag: React.FC<{
 });
 
 /** The row along the top of every place. */
-export const LabTopRow: React.FC<{ onBack: () => void; backLabel: string; backTestID: string; floor?: number; children?: React.ReactNode }> = ({ onBack, backLabel, backTestID, floor, children }) => {
-  const slim = useWindowDimensions().width < 350;
+export const LabTopRow: React.FC<{ onBack: () => void; backLabel: string; backTestID: string; floor?: number; slim?: boolean; children?: React.ReactNode }> = ({ onBack, backLabel, backTestID, floor, slim: slimColumn = false, children }) => {
+  const slim = useWindowDimensions().width < 350 || slimColumn;
   return (
     <View style={s.top}>
       <ModeBackButton onPress={onBack} accessibilityLabel={backLabel} testID={backTestID} />

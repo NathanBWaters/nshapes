@@ -2,13 +2,12 @@
 import React, { useEffect } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import { band, unlockAudio } from '@/audio';
 import type { ChipDiagnostics, MonitorMode } from '@/audio/chip';
 import { AudioConfigStore, SONG_CATALOG, SONG_IDS, type AudioConfigSnapshot } from '@/audio/config';
 import type { SongId } from '@/audio/types';
 import Icon from '@/components/Icon';
-import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -49,7 +48,6 @@ export const TransportDock: React.FC<TransportDockProps> = ({
   const peakRatio = meterRatio(diag.peak);
   const voiceRatio = Math.max(0, Math.min(1, diag.activeVoices / Math.max(1, diag.maxVoices)));
   const activeSong = snap.draft.soundtrack.activeSong;
-  const { openFxFeedbackDeck } = useItemFeedback();
 
   const rmsSV = useSharedValue(rmsRatio);
   const peakSV = useSharedValue(peakRatio);
@@ -153,7 +151,6 @@ export const TransportDock: React.FC<TransportDockProps> = ({
           {REF_TRIGGERS.map((r) => (
             <StudioChip key={r.label} label={r.label} small accent={r.accent} onPress={() => { unlockAudio(); r.run(); }} />
           ))}
-          <StudioChip testID="studio-open-sfx-grader" label="Grade SFX →" small accent="yellow" active onPress={() => openFxFeedbackDeck('weapon_sfx')} />
         </View>
       </View>
 

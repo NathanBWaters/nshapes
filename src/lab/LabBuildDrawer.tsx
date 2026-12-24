@@ -14,8 +14,8 @@ import { MotionModal } from '@/components/MotionModal';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
-import BattleDamageStory from '@/adventure/components/BattleDamageStory';
-import { AnimatedDisclosure, INK, TactilePressable } from '@/adventure/components/ui';
+import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
+import { AnimatedDisclosure, INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import type { Card as CardType } from '@/types';
@@ -323,7 +323,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
               const extras = cardExtras(card, set.slotPowers[i] ?? 0);
               return (
                 <View key={`${set.matchNum}-${i}`} style={s.cardCol} testID={`lab-receipt-card-${i}`}>
-                  <View style={s.card}><Card card={{ ...card, bonusPoints: undefined, bonusMoney: undefined }} onClick={() => {}} disabled isPaused /></View>
+                  <View style={s.card}><Card card={{ ...card, bonusPoints: undefined, bonusMoney: undefined }} onClick={() => {}} disabled /></View>
                   {extras && <Text style={[s.cardExtra, { fontSize: scaleText(12, textScale) }]}>{extras}</Text>}
                 </View>
               );

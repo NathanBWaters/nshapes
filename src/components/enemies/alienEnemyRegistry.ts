@@ -66,23 +66,9 @@ export function registerAlienLegacyAliases(aliases: Readonly<Record<string, stri
   }
 }
 
-export function registerAlienManifest(manifest: {
-  enemies: readonly AlienManifestEntryLike[];
-  legacyAliases?: Readonly<Record<string, string>>;
-}): void {
-  registerAlienProfiles(manifest.enemies);
-  if (manifest.legacyAliases) registerAlienLegacyAliases(manifest.legacyAliases);
-}
-
-export const ALL_ALIEN_MANIFEST_SLUGS: readonly string[] = ALIEN_MANIFEST_PROFILES.map((e) => e.slug);
-
 function hydrateBuiltInAlienManifest(): void {
   registerAlienProfiles(ALIEN_MANIFEST_PROFILES);
   registerAlienLegacyAliases(ALIEN_MANIFEST_LEGACY_ALIASES);
-}
-
-export function registerAlienAssets(slugOrName: string, assets: PartialAlienPoseAssets): void {
-  RUNTIME_ASSET_OVERRIDES.set(toAlienSlug(slugOrName), assets);
 }
 
 export function clearRuntimeAlienRegistryForTest(): void {

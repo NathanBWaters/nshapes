@@ -1,118 +1,25 @@
 /**
- * Hybrid Balance Fingerprinting (Node/Jest-only — never imported into RN bundles).
- *
- * Detects mechanical balance changes automatically with ZERO false positives on
- * cosmetic UI/copy/audio/motion work by combining:
- *  1. SHA-256 hashes of combat-math engine & global rule files (tagged by scope).
- *  2. Per-item canonical mechanical hashes of every Armory weapon, Evolution recipe,
- *     Fighter (passives + tuning + skill tree), and Campaign level — stripping
- *     cosmetic strings (`name`, `description`, `flavor`, `icon`, `callout`, `taunt`).
+ * Notices balance changes by itself (Node/Jest only, never in the app bundle), with no false alarms from
+ * copy, sound or motion work:
+ *  1. a hash of each file that decides how a fight plays out,
+ *  2. a hash of every weapon, evolution, item, hero and floor without its words and pictures.
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
-import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { LEVELS } from '@/adventure/data/levels';
-import { PARRY_RULES } from '@/adventure/data/parry';
-import { COMBO_MS_PER_EXTRA_TRAIT, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '@/adventure/data/passives';
-import { BASE_RULES, SURGE_RULES, TRICK_RULES } from '@/adventure/data/rules';
-import { CAMPAIGN_STARS } from '@/adventure/progress';
-import { SYNERGY_ATTR_IDS, WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
-import { HINTED_SET_MS, WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
-import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
-import type { AdventureWeapon } from '@/adventure/types';
-import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import { LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_WEAPONS } from '@/lab/catalog';
+import { LAB_DIFFICULTIES, labEnemyFor } from '@/lab/difficulty';
+import { LAB_FINAL_FLOOR } from '@/lab/engine';
 import type {
-  BalanceCategory,
-  BalanceEraInvalidation,
-  BalanceEraScope,
-  BalanceFingerprintsSnapshot,
-  FightModeFilter,
+  BalanceCategory, BalanceEraInvalidation, BalanceEraScope, BalanceFingerprintsSnapshot,
 } from './balanceEras';
 
-export interface WatchedEngineFile {
-  path: string;
-  scope: 'global' | 'adventure' | 'spire';
-}
-
-/**
- * Combat-math engine & rule files whose modification invalidates telemetry at either
- * global, Adventure, or Starfall Summit scope.
- *
- * Intentionally excludes cosmetic/guide/UI/audio/copy/bot files (`weaponGuide.ts`,
- * `weaponRoles.ts`, `story.ts`, `biomes.ts`, `mechanics.ts`, `components/`, `audio/`).
- */
-export const WATCHED_ENGINE_FILES: readonly WatchedEngineFile[] = [
-  // Global combat engine & shared rules
-  { path: 'src/adventure/engine/run.ts', scope: 'global' },
-  { path: 'src/adventure/engine/fight.ts', scope: 'global' },
-  { path: 'src/adventure/engine/gear.ts', scope: 'global' },
-  { path: 'src/adventure/engine/evolutions.ts', scope: 'global' },
-  { path: 'src/adventure/engine/growth.ts', scope: 'global' },
-  { path: 'src/adventure/engine/hazards.ts', scope: 'global' },
-  { path: 'src/adventure/engine/parry.ts', scope: 'global' },
-  { path: 'src/adventure/engine/passives.ts', scope: 'global' },
-  { path: 'src/adventure/engine/sets.ts', scope: 'global' },
-  { path: 'src/adventure/engine/sources.ts', scope: 'global' },
-  { path: 'src/adventure/engine/dealer.ts', scope: 'global' },
-  { path: 'src/adventure/engine/surge.ts', scope: 'global' },
-  { path: 'src/adventure/rules/engine.ts', scope: 'global' },
-  { path: 'src/adventure/loadout.ts', scope: 'global' },
-  { path: 'src/adventure/swaps/catalog.ts', scope: 'global' },
-  { path: 'src/adventure/swaps/resolve.ts', scope: 'global' },
-  { path: 'src/adventure/weaponLevels.ts', scope: 'global' },
-  { path: 'src/adventure/data/rules.ts', scope: 'global' },
-  { path: 'src/adventure/data/parry.ts', scope: 'global' },
-  { path: 'src/adventure/data/weaponStats.ts', scope: 'global' },
-  { path: 'src/adventure/data/upgrades.ts', scope: 'global' },
-  { path: 'src/adventure/data/armory.ts', scope: 'global' },
-  { path: 'src/adventure/data/foes.ts', scope: 'global' },
-  { path: 'src/utils/weaponEffects.ts', scope: 'global' },
-  { path: 'src/utils/matchResolution.ts', scope: 'global' },
-  { path: 'src/utils/gameConfig.ts', scope: 'global' },
-  { path: 'src/utils/enemyEffects.ts', scope: 'global' },
-  { path: 'src/utils/enemyFactory.ts', scope: 'global' },
-  // Starfall Summit (Spire) mode-specific balance files
-  { path: 'src/spire/data/ascensions.ts', scope: 'spire' },
-  { path: 'src/spire/data/encounters.ts', scope: 'spire' },
-  { path: 'src/spire/data/events.ts', scope: 'spire' },
-  { path: 'src/spire/engine/bridge.ts', scope: 'spire' },
-  { path: 'src/spire/engine/runState.ts', scope: 'spire' },
-  { path: 'src/spire/engine/mapGen.ts', scope: 'spire' },
-];
-
-export const VIRTUAL_GLOBAL_CONSTANTS_KEY = 'virtual:globalConstants';
+/** Files whose change means old fights no longer tell us how the game plays now. */
+export const WATCHED_ENGINE_FILES: readonly string[] = ['src/lab/engine.ts', 'src/lab/signatures.ts'];
 
 const COSMETIC_KEYS = new Set([
-  'name',
-  'description',
-  'shortDescription',
-  'flavor',
-  'flavorText',
-  'icon',
-  'callout',
-  'taunt',
-  'blurb',
-  'summary',
-  'look',
-  'say',
-  'text',
-  'tagline',
-  'shortVerb',
-  'conditionText',
-  'conditionShort',
-  'accent',
-  'upside',
-  'tradeoff',
-  'numeral',
-  'familyText',
-  'activeText',
-  'recommended',
-  'biome',
-  'introduces',
-  'pos',
+  'name', 'title', 'icon', 'accent', 'summary', 'evoName', 'evoSummary', 'description', 'text', 'blurb', 'taunt', 'biome', 'enemy',
+  'tradeoffLabel', 'bridgeLabel', 'label', 'tagline',
 ]);
 
 /** Recursively canonicalizes a value (sorted keys, strips cosmetic fields) for stable hashing. */
@@ -140,129 +47,28 @@ const sha256Short = (content: string | Buffer): string =>
 const hashMechanical = (payload: unknown): string =>
   sha256Short(JSON.stringify(canonicalize(payload, true)));
 
-/** Computes per-item canonical mechanical hashes across weapons, evolutions, fighters, and levels. */
-export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] => {
-  const weapons: Record<string, string> = {};
-  for (const id of [...ALL_ARMORY_WEAPON_IDS].sort()) {
-    const base = armoryBaseWeapon(id) as AdventureWeapon | undefined;
-    if (!base) continue;
-    const growth = (WEAPON_GROWTH[id] ?? []).map(g => ({
-      watch: g.watch,
-      every: g.every,
-      unbroken: g.unbroken,
-      chance: g.chance,
-      max: g.max,
-      stat: g.stat,
-      mods: g.mods,
-      now: g.now,
-      proc: g.proc,
-    }));
-    const synergyProfile = WEAPON_SYNERGY_PROFILES[id];
-    weapons[id] = hashMechanical({
-      id,
-      effects: base.effects,
-      perLevel: base.perLevel,
-      specialEffect: base.specialEffect,
-      bridgeEffect: base.bridgeEffect,
-      maxCount: base.maxCount,
-      price: base.price,
-      rules: base.rules,
-      modifiers: base.modifiers,
-      growth,
-      synergy: {
-        enables: synergyProfile ? [...synergyProfile.enables].sort() : [],
-        payoffs: synergyProfile ? [...synergyProfile.payoffs].sort() : [],
-        anti: synergyProfile ? [...synergyProfile.anti].sort() : [],
-      },
-    });
-  }
+const byId = <T,>(list: readonly T[], idOf: (item: T) => string, payloadOf: (item: T) => unknown = item => item): Record<string, string> =>
+  Object.fromEntries([...list].sort((a, b) => idOf(a).localeCompare(idOf(b))).map(item => [idOf(item), hashMechanical(payloadOf(item))]));
 
-  const evolutions: Record<string, string> = {};
-  for (const evo of [...WEAPON_EVOLUTIONS].sort((a, b) => a.id.localeCompare(b.id))) {
-    evolutions[evo.id] = hashMechanical({
-      id: evo.id,
-      weaponId: evo.weaponId,
-      slotIndex: evo.slotIndex,
-      condition: evo.condition,
-      durationMs: evo.durationMs,
-      cooldownMs: evo.cooldownMs ?? EVOLUTION_CHASSIS.defaultCooldownMs,
-      source: evo.source,
-      openingEffects: evo.openingEffects ?? [],
-      synergyTags: [...evo.synergyTags].sort(),
-    });
-  }
+/** One hash per weapon, evolution, item, hero and floor (a floor covers every difficulty). */
+export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] => ({
+  weapons: byId(LAB_WEAPONS, w => w.id),
+  evolutions: byId(LAB_WEAPONS, w => w.id, w => ({ id: w.id, rarity: w.rarity })),
+  relics: byId(LAB_RELICS, r => r.id),
+  fighters: byId(LAB_FIGHTER_PASSIVES, f => f.fighter),
+  levels: byId(
+    Array.from({ length: LAB_FINAL_FLOOR }, (_, i) => i + 1), f => `lab-floor-${f}`,
+    f => LAB_DIFFICULTIES.map(d => ({ difficulty: d.id, foe: labEnemyFor(f, d.id) })),
+  ),
+});
 
-  const fighters: Record<string, string> = {};
-  for (const fighter of [...FIGHTERS].sort((a, b) => a.name.localeCompare(b.name))) {
-    fighters[fighter.name] = hashMechanical({
-      name: fighter.name,
-      passives: fighter.passives,
-      passiveTuning: fighter.passives.map(p => PASSIVE_TUNING[p]),
-    });
-  }
-
-  const levels: Record<string, string> = {};
-  for (const lvl of [...LEVELS].sort((a, b) => a.id.localeCompare(b.id))) {
-    levels[lvl.id] = hashMechanical({
-      id: lvl.id,
-      rules: lvl.rules,
-      foes: lvl.foes.map(f => ({
-        enemy: f.enemy,
-        hp: f.hp,
-        parry: f.parry,
-      })),
-      challenge: lvl.challenge,
-      mainObjective: lvl.mainObjective,
-      challenges: (lvl.challenges ?? []).map(c => ({
-        id: c.id,
-        stars: c.stars,
-        mode: c.mode,
-        condition: c.condition,
-        modifier: c.modifier,
-      })),
-      starRule: lvl.starRule,
-      coinMultiplier: lvl.coinMultiplier,
-      difficulty: lvl.difficulty,
-      isBoss: lvl.isBoss,
-      isElite: lvl.isElite,
-      branchOf: lvl.branchOf,
-      opensAt: lvl.opensAt,
-    });
-  }
-
-  return { weapons, evolutions, fighters, levels };
-};
-
-/** Computes SHA-256 content hashes for all watched combat-math engine files + virtual global constants. */
-export const computeEngineFileHashes = (repoRoot: string): Record<string, string> => {
-  const out: Record<string, string> = {};
-
-  out[VIRTUAL_GLOBAL_CONSTANTS_KEY] = hashMechanical({
-    DEFAULT_PLAYER_STATS,
-    DEFAULT_COMBO_WINDOW_MS,
-    COMBO_MS_PER_EXTRA_TRAIT,
-    HINTED_SET_MS,
-    BASE_RULES,
-    SURGE_RULES,
-    TRICK_RULES,
-    PARRY_RULES,
-    EVOLUTION_CHASSIS,
-    SYNERGY_ATTR_IDS,
-    CAMPAIGN_STARS,
-  });
-
-  for (const entry of WATCHED_ENGINE_FILES) {
-    const abs = path.resolve(repoRoot, entry.path);
-    if (!fs.existsSync(abs)) {
-      out[entry.path] = 'MISSING';
-      continue;
-    }
-    // Normalize CRLF -> LF so hashes are identical across macOS/Linux/Windows CI runners
-    const normalized = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
-    out[entry.path] = sha256Short(normalized);
-  }
-  return out;
-};
+/** One hash per watched file (line endings evened out, so every machine agrees). */
+export const computeEngineFileHashes = (repoRoot: string): Record<string, string> => Object.fromEntries(
+  WATCHED_ENGINE_FILES.map(file => {
+    const abs = path.resolve(repoRoot, file);
+    return [file, fs.existsSync(abs) ? sha256Short(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')) : 'MISSING'];
+  })
+);
 
 /** Computes the complete hybrid balance fingerprint snapshot for the repository. */
 export const computeBalanceFingerprints = (repoRoot: string): BalanceFingerprintsSnapshot => ({
@@ -282,11 +88,9 @@ export interface BalanceFingerprintDiff {
   inferredInvalidation: BalanceEraInvalidation;
 }
 
-const CATEGORIES: readonly BalanceCategory[] = ['weapons', 'evolutions', 'fighters', 'levels'];
+const CATEGORIES: readonly BalanceCategory[] = ['weapons', 'evolutions', 'relics', 'fighters', 'levels'];
 
-const FILE_SCOPE_MAP = new Map<string, WatchedEngineFile['scope']>(
-  WATCHED_ENGINE_FILES.map(f => [f.path, f.scope])
-);
+const perCategory = (): Record<BalanceCategory, string[]> => ({ weapons: [], evolutions: [], relics: [], fighters: [], levels: [] });
 
 const diffRecord = (
   prev: Record<string, string>,
@@ -310,31 +114,16 @@ const diffRecord = (
 
 /**
  * Compares two fingerprint snapshots and automatically infers whether the balance
- * change is global, mode-scoped, category-scoped, or granular to exact item IDs.
+ * change is about the whole mode, whole categories, or single items.
  */
 export const diffBalanceFingerprints = (
   previous: BalanceFingerprintsSnapshot,
   current: BalanceFingerprintsSnapshot
 ): BalanceFingerprintDiff => {
   const eng = diffRecord(previous.engineFiles ?? {}, current.engineFiles ?? {});
-  const changedItems: Record<BalanceCategory, string[]> = {
-    weapons: [],
-    evolutions: [],
-    fighters: [],
-    levels: [],
-  };
-  const addedItems: Record<BalanceCategory, string[]> = {
-    weapons: [],
-    evolutions: [],
-    fighters: [],
-    levels: [],
-  };
-  const removedItems: Record<BalanceCategory, string[]> = {
-    weapons: [],
-    evolutions: [],
-    fighters: [],
-    levels: [],
-  };
+  const changedItems: Record<BalanceCategory, string[]> = perCategory();
+  const addedItems: Record<BalanceCategory, string[]> = perCategory();
+  const removedItems: Record<BalanceCategory, string[]> = perCategory();
 
   let anyItemDiff = false;
   for (const cat of CATEGORIES) {
@@ -348,56 +137,21 @@ export const diffBalanceFingerprints = (
   const allEngTouched = [...eng.changed, ...eng.added, ...eng.removed];
   const hasChanges = allEngTouched.length > 0 || anyItemDiff;
 
-  // Infer invalidation scope automatically
-  const globalEngineTouched = allEngTouched.some(
-    f => f === VIRTUAL_GLOBAL_CONSTANTS_KEY || (FILE_SCOPE_MAP.get(f) ?? 'global') === 'global'
-  );
-  const spireEngineTouched = allEngTouched.some(f => FILE_SCOPE_MAP.get(f) === 'spire');
-  const adventureEngineTouched = allEngTouched.some(f => FILE_SCOPE_MAP.get(f) === 'adventure');
-
   const invalidated: BalanceEraInvalidation = {};
   let inferredScope: BalanceEraScope = 'item';
-
-  const touchedCats: BalanceCategory[] = [];
-  const fullCategoryCats: BalanceCategory[] = [];
-  for (const cat of CATEGORIES) {
-    const ids = Array.from(new Set([...changedItems[cat], ...addedItems[cat], ...removedItems[cat]])).sort();
-    if (ids.length === 0) continue;
-    touchedCats.push(cat);
-    const totalInCat = Math.max(1, Object.keys(current.items[cat]).length);
-    // If >= 50% of a category changed (e.g., full level HP retune), promote to category-wide invalidation
-    if (ids.length / totalInCat >= 0.5) {
-      fullCategoryCats.push(cat);
-    } else {
-      invalidated[cat] = ids;
-    }
-  }
-
-  if (globalEngineTouched) {
-    inferredScope = 'global';
-    invalidated.global = true;
-    invalidated.modes = ['adventure', 'spire'];
-    invalidated.categories = ['weapons', 'evolutions', 'fighters', 'levels'];
+  if (allEngTouched.length > 0) {
+    inferredScope = 'mode';
+    invalidated.modes = ['lab'];
   } else {
-    const modes: FightModeFilter[] = [];
-    if (spireEngineTouched) modes.push('spire');
-    if (adventureEngineTouched) modes.push('adventure');
-    if (modes.length > 0) {
-      invalidated.modes = modes;
-      inferredScope = 'mode';
+    const whole: BalanceCategory[] = [];
+    for (const cat of CATEGORIES) {
+      const ids = [...new Set([...changedItems[cat], ...addedItems[cat], ...removedItems[cat]])].sort();
+      if (ids.length === 0) continue;
+      // Half a category or more counts as all of it.
+      if (ids.length / Math.max(1, Object.keys(current.items[cat] ?? {}).length) >= 0.5) whole.push(cat);
+      else invalidated[cat] = ids;
     }
-    if (fullCategoryCats.length > 0) {
-      invalidated.categories = fullCategoryCats;
-      if (inferredScope === 'item') inferredScope = 'category';
-    }
-    if (
-      inferredScope === 'item' &&
-      touchedCats.length === 1 &&
-      touchedCats[0] === 'levels' &&
-      (invalidated.levels?.length ?? 0) === 0
-    ) {
-      inferredScope = 'category';
-    }
+    if (whole.length > 0) { invalidated.categories = whole; inferredScope = 'category'; }
   }
 
   return {

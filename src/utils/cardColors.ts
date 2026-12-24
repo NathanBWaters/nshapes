@@ -1,6 +1,6 @@
 /** Universal CVD-safe card palettes and Colorblind Mode label/code helpers. */
 import { useSyncExternalStore } from 'react';
-import type { AttributeName, Background, Color, Shape } from '@/types';
+import type { Background, Color } from '@/types';
 
 interface ColorblindStoreLike {
   get?: () => boolean;
@@ -34,10 +34,8 @@ export const CARD_PALETTES = {
 
 export const COLORBLIND_COLOR_CODES: Readonly<Record<Color, 'O' | 'B' | 'P'>> = { red: 'O', green: 'B', purple: 'P' };
 export const COLORBLIND_COLOR_LABELS: Readonly<Record<Color, 'orange' | 'blue' | 'purple'>> = { red: 'orange', green: 'blue', purple: 'purple' };
-const SHAPE_SINGULAR_LOWER: Readonly<Record<Shape, string>> = { oval: 'circle', diamond: 'triangle', squiggle: 'bolt' };
 
 const isCardColor = (c: string): c is Color => c === 'red' || c === 'green' || c === 'purple';
-const isCardShape = (s: string): s is Shape => s === 'oval' || s === 'diamond' || s === 'squiggle';
 
 export const getColorblindMode = (): boolean => {
   const s = getCbStorage();
@@ -93,25 +91,3 @@ export const cardBgPatternMeta = (background?: Background | string, colorblind =
     badgeBg: 'rgba(255, 255, 255, 0.96)', badgeBorder: '#383838', badgeText: '#121212',
   };
 };
-
-export const formatCardTraitValue = (attribute: AttributeName, value: string | number, colorblind = false): string => {
-  const s = String(value);
-  if (attribute === 'color') {
-    const label = cardColorLabel(s, colorblind);
-    return colorblind ? `${label} (${cardColorCode(s, true)})` : label;
-  }
-  if (attribute === 'shape') return isCardShape(s) ? SHAPE_SINGULAR_LOWER[s] : s;
-  if (attribute === 'background') {
-    const meta = cardBgPatternMeta(s, colorblind);
-    return colorblind ? `${meta.word} (${meta.code})` : meta.word;
-  }
-  return s;
-};
-
-export const formatChallengeText = (text: string, colorblind: boolean): string =>
-  !colorblind
-    ? text
-    : text
-        .replace(/\ball-(?:orange|red)\b/gi, 'all-orange (O)')
-        .replace(/\ball-(?:blue|green)\b/gi, 'all-blue (B)')
-        .replace(/\ball-(?:pink|purple)\b/gi, 'all-purple (P)');

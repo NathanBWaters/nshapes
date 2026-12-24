@@ -37,12 +37,6 @@ function buildOutlineFilter(
   });
 }
 
-export function buildPaperStickerWebFilter(
-  borderPx = 2.6, borderColor = PAPER_STICKER_BORDER_COLOR, shadowColor = PAPER_STICKER_SHADOW_COLOR, showShadow = true
-): string {
-  return buildOutlineFilter(false, borderPx, borderColor, shadowColor, showShadow);
-}
-
 export interface PaperStickerProps {
   children: React.ReactNode; borderPx?: number; borderColor?: string; shadowColor?: string;
   showShadow?: boolean; silhouetteMode?: boolean; enabled?: boolean; animated?: boolean;

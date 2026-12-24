@@ -20,45 +20,45 @@
  *     zero banned terms `"dimension"` / `"1D..5D"` / `"pink"`), and zero trademarked strings.
  */
 import * as fc from 'fast-check';
-import { hasWeaponVoice, weaponVoice } from '@/audio/voices';
-import { getIconRegistryEntry } from '@/components/Icon';
+import { WEAPON_VOICES,weaponVoice } from '@/audio/voices';
+import { REGISTERED_ICONS } from '../testUtils/iconRegistry';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 import {
-  enemyForLabFloor,
-  LAB_ATTRIBUTES,
-  LAB_ENEMIES,
-  LAB_FIGHTER_PASSIVES,
-  LAB_PRESETS,
-  LAB_RARITIES,
-  LAB_RELIC_MAP,
-  LAB_RELICS,
-  LAB_SCOPES,
-  LAB_WEAPON_MAP,
-  LAB_WEAPONS,
+enemyForLabFloor,
+LAB_ATTRIBUTES,
+LAB_ENEMIES,
+LAB_FIGHTER_PASSIVES,
+LAB_PRESETS,
+LAB_RARITIES,
+LAB_RELIC_MAP,
+LAB_RELICS,
+LAB_SCOPES,
+LAB_WEAPON_MAP,
+LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
-  advanceAfterLabFloorWin,
-  buyLabShopOffer,
-  computeLabOfferPrice,
-  computeLabRarityOdds,
-  createLabRunForFighter,
-  generateLabShop,
-  LAB_MAX_WEAPONS,
-  LAB_VOICE_MAP,
-  rerollLabShop,
-  startLabFloor,
-  toggleLabShopLock,
+advanceAfterLabFloorWin,
+buyLabShopOffer,
+computeLabOfferPrice,
+computeLabRarityOdds,
+createLabRunForFighter,
+generateLabShop,
+LAB_MAX_WEAPONS,
+LAB_VOICE_MAP,
+rerollLabShop,
+startLabFloor,
+toggleLabShopLock,
 } from '@/lab/engine';
 import type { LabRunState } from '@/lab/types';
 import {
-  arbLabFighter,
-  arbLabFloor,
-  arbLabRelicLoadout,
-  arbLabSeed,
-  arbLabWeaponBelt,
-  assertSummitPeakInvariants,
-  deepFreeze,
-  pbtParams,
+arbLabFighter,
+arbLabFloor,
+arbLabRelicLoadout,
+arbLabSeed,
+arbLabWeaponBelt,
+assertSummitPeakInvariants,
+deepFreeze,
+pbtParams,
 } from './summitPeakHarness';
 
 const BANNED_COPY_PATTERNS: readonly { name: string; re: RegExp }[] = [
@@ -330,12 +330,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
 
     // Scope & attribute metadata
     for (const s of LAB_SCOPES) {
-      expect(getIconRegistryEntry(s.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(s.icon);
       assertCleanCopy(s.label, `scope:${s.scope}.label`, 40);
       assertCleanCopy(s.explain, `scope:${s.scope}.explain`, 140);
     }
     for (const a of LAB_ATTRIBUTES) {
-      expect(getIconRegistryEntry(a.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(a.icon);
       assertCleanCopy(a.label, `attr:${a.id}.label`, 40);
       assertCleanCopy(a.short, `attr:${a.id}.short`, 20);
     }
@@ -343,7 +343,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
     // All 15 fighters: valid icons, starter weapons, synergies & clean copy
     const validAttrIds = new Set(LAB_ATTRIBUTES.map(a => a.id));
     for (const fp of LAB_FIGHTER_PASSIVES) {
-      expect(getIconRegistryEntry(fp.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(fp.icon);
       expect(fp.starterCoins).toBeGreaterThan(0);
       expect(fp.starterWeapons.length).toBeGreaterThanOrEqual(1);
       for (const wid of fp.starterWeapons) expect(LAB_WEAPON_MAP.has(wid)).toBe(true);
@@ -356,7 +356,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
     // All 28 weapons: valid icons, LAB_VOICE_MAP coverage + playable voices, prices & clean copy
     let handcraftedVoiceCount = 0;
     for (const w of LAB_WEAPONS) {
-      expect(getIconRegistryEntry(w.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(w.icon);
       expect(w.price).toBeGreaterThan(0);
       expect([1, 2, 3, 4]).toContain(w.rarity);
       expect(w.produces.length).toBeGreaterThan(0);
@@ -368,7 +368,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
       const voice = weaponVoice(voiceId);
       expect(voice.inst).toBeTruthy();
       expect(voice.riff.length).toBe(16);
-      if (hasWeaponVoice(voiceId)) handcraftedVoiceCount += 1;
+      if (WEAPON_VOICES[voiceId]) handcraftedVoiceCount += 1;
 
       assertCleanCopy(w.name, `weapon:${w.id}.name`, 50);
       assertCleanCopy(w.summary, `weapon:${w.id}.summary`, 140);
@@ -380,7 +380,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
 
     // All 84 relics: valid icons, valid attribute endpoints, prices & clean copy
     for (const r of LAB_RELICS) {
-      expect(getIconRegistryEntry(r.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(r.icon);
       expect(r.price).toBeGreaterThan(0);
       expect([1, 2, 3, 4]).toContain(r.rarity);
       expect(r.from.length).toBeGreaterThan(0);
@@ -408,7 +408,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
     }
     for (let floor = 1; floor <= 12; floor++) {
       const e = enemyForLabFloor(floor);
-      expect(getIconRegistryEntry(e.enemy.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(e.enemy.icon);
       expect(e.hp).toBeGreaterThan(0);
       expect(e.timerSec).toBeGreaterThan(0);
       expect(e.coinReward).toBeGreaterThan(0);

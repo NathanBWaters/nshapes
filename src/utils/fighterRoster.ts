@@ -27,6 +27,12 @@ export const CANONICAL_FIGHTER_LIST = [
 
 export type CanonicalFighterName = (typeof CANONICAL_FIGHTER_LIST)[number];
 
+/** What a hero is called where the full name does not fit. */
+export const FIGHTER_SHORT_NAMES: Readonly<Partial<Record<CanonicalFighterName, string>>> = {
+  'Orange Tabby': 'Tabby', 'Emperor Penguin': 'Penguin', 'Cairn Turtle': 'Cairn', 'Ember Tiger': 'Tiger', 'Plump Pig': 'Pig',
+  'Bandit Raccoon': 'Bandit', 'Crafty Platypus': 'Platypus', 'Chill Capybara': 'Capybara', 'Sleepy Sloth': 'Sloth', 'March Hare': 'Hare',
+};
+
 /** Legacy playable fighter display names mapped to their canonical names. */
 export const LEGACY_FIGHTER_NAME_MAP: Readonly<Record<string, CanonicalFighterName>> = {
   Badger: 'Panda',

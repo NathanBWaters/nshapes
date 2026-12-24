@@ -1,12 +1,12 @@
 /**
- * Summit Peak (`src/lab/LabMode.tsx`) — Flagship Roguelike Build-Craft Mode (Solo + 2–8P Co-Op).
+ * Summit Peak (`src/lab/LabMode.tsx`) — the whole game, alone or with up to 8 players.
  *
- * Consolidates Adventure Mode's papercraft craft, visual polish & Co-Op infrastructure:
+ * What it puts together:
  *  - 15 Playable TrioEvo Heroes (1:1 roster: 1 signature passive + 2 starter weapons)
  *  - 19 Live Run Attributes with Progressive Disclosure (incl. 2×/3× Crits & Vitality/Overheal!)
- *  - Shared Adventure Mode UI: `StageBackdrop`, `StageAtmosphereOverlay`, `HpBar`,
+ *  - Shared fight UI: `StageBackdrop`, `StageAtmosphereOverlay`, `HpBar`,
  *    `WeaponArtIcon`, `KillCamOverlay`, `DefeatFreezeOverlay`, `BattleDamageStory`, `DopamineCanvas`
- *  - Full 2–8P Co-Op Multiplayer via `useCoopLab` (`SpireCoopLobby`, `SpireCoopBanner`,
+ *  - Full 2–8P Co-Op Multiplayer via `useCoopLab` (`CoopLobby`, `CoopBanner`,
  *    `CoopAllyHud`, `CoopCageOverlay`, `CoopDamageComparisonCard`, `CoopAllyVolleyOverlay`)
  *  - Single wide PostHog `fight_ended` event (`mode: 'lab'`) + `RoundFunPrompt` enjoyment ratings
  */
@@ -23,34 +23,34 @@ import Animated, {
 import GameBoard from '@/components/GameBoard';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { PaperTextureLayer } from '@/components/papercraft';
-import BattleDamageStory from '@/adventure/components/BattleDamageStory';
-import CoopAllyHud from '@/adventure/components/CoopAllyHud';
-import CoopCageOverlay from '@/adventure/components/CoopCageOverlay';
-import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/adventure/components/DefeatFreezeOverlay';
-import { TactilePressable } from '@/adventure/components/ui';
-import { allSets } from '@/adventure/engine/sets';
-import { AnchorsProvider, useAnchors } from '@/adventure/fx/anchors';
-import { fxMs, setBulletTime } from '@/adventure/fx/clock';
-import { buildCoopAllyStagePayload } from '@/adventure/fx/coopAllyVolley';
-import { CoopAllyVolleyOverlay } from '@/adventure/fx/CoopAllyVolleyOverlay';
-import { DopamineCanvas, type DopamineBurstPayload } from '@/adventure/fx/dopamineMax';
+import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
+import CoopAllyHud from '@/coop/components/CoopAllyHud';
+import CoopCageOverlay from '@/coop/components/CoopCageOverlay';
+import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/fx/DefeatFreezeOverlay';
+import { TactilePressable } from '@/components/ui';
+import { allSets } from '@/utils/setMath';
+import { AnchorsProvider, useAnchors } from '@/fx/anchors';
+import { fxMs, setBulletTime } from '@/fx/clock';
+import { buildCoopAllyStagePayload } from '@/fx/coopAllyVolley';
+import { CoopAllyVolleyOverlay } from '@/fx/CoopAllyVolleyOverlay';
+import { DopamineCanvas } from '@/fx/dopamineMax/DopamineCanvas';
+import type { DopamineBurstPayload } from '@/fx/dopamineMax/types';
 import KillCamOverlay, {
-  SLOWMO_BOSS_EXTRA_HOLD_MS,
-  SLOWMO_REDUCED_TOTAL_MS,
-  SLOWMO_RELEASE_MS,
-  SLOWMO_SETTLE_PAD_MS,
-} from '@/adventure/fx/KillCamOverlay';
-import { Stamp, Starburst } from '@/adventure/fx/visuals';
-import type { BiomeId, CoopAllyStatus, SetIgnition } from '@/adventure/types';
+  SLOWMO_BOSS_EXTRA_HOLD_MS, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, type KnockoutBlow,
+} from '@/fx/KillCamOverlay';
+import { Stamp, Starburst } from '@/fx/visuals';
+import type { BiomeId } from '@/utils/biomes';
+import type { CoopAllyStatus } from '@/coop/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { band, sfx, type FightMood } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
-import SpireCoopBanner from '@/spire/components/SpireCoopBanner';
-import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
+import { CoopDamageComparisonCard } from '@/coop/components/CoopDamageComparisonCard';
+import CoopBanner from '@/coop/components/CoopBanner';
+import CoopLobby from '@/coop/components/CoopLobby';
 import { SpotlightStorage, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
 import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
@@ -63,7 +63,7 @@ import { triggerHaptic } from '@/utils/haptics';
 import { PAPER } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
-import type { Card, CharacterName, PlayerStats } from '@/types';
+import type { Card, CharacterName } from '@/types';
 import { commitLabFight, rateLabFight, stageLabFight } from './analytics';
 import { buildLabClimbDamageStory } from './damageStory';
 import { labDifficultyFromRank, labDifficultyRank, labEnemyFor } from './difficulty';
@@ -74,7 +74,6 @@ import {
   applyCoopLabBossHp,
   applyCoopLabGift,
   applyLabMistake,
-  buildLabKillCamIgnition,
   buyLabShopOffer,
   claimLabTreasureChoice,
   computeLabLiveStats,
@@ -143,48 +142,6 @@ const toWireWardrobe = (
   return Object.keys(out).length > 0 ? out : null;
 };
 
-const EMPTY_IDS: readonly string[] = [];
-const EMPTY_WEAPONS: never[] = [];
-
-const BASE_BOARD_STATS: PlayerStats = {
-  level: 1,
-  money: 0,
-  luck: 0,
-  health: 8,
-  maxHealth: 8,
-  fieldSize: 12,
-  freeRerolls: 0,
-  explosion: 0,
-  damage: 1,
-  bombTimer: 0,
-  hints: 3,
-  maxHints: 5,
-  explosionChance: 0,
-  explosionDamage: 0,
-  laserDamage: 0,
-  ricochetDamage: 0,
-  burnDamage: 0,
-  boardGrowthChance: 0,
-  boardGrowthAmount: 0,
-  fireSpreadChance: 0,
-  healingChance: 0,
-  hintGainChance: 0,
-  coinGainChance: 0,
-  timeGainChance: 0,
-  timeGainAmount: 0,
-  timeGainTriggerCap: 5,
-  laserChance: 0,
-  startingTime: 0,
-  ricochetChance: 0,
-  ricochetChainChance: 0,
-  echoChance: 0,
-  chainReactionChance: 0,
-  connectionChance: 0,
-  startingConnections: 0,
-  echoTimeBonusPerLink: 0,
-  linkedFireMultiplier: 1,
-  bonusConnectionChance: 0,
-};
 
 // ─── Audio Mood & Harmonic Ascending Cascade Helpers ─────────────────────────
 
@@ -439,10 +396,9 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
   interface LabKillCamState {
-    ignition: SetIgnition;
+    blow: KnockoutBlow;
     isBoss: boolean;
     isElite: boolean;
-    mistakes: number;
     heartsLeft: number;
     nextRunAfterWin: LabRunState;
   }
@@ -634,12 +590,10 @@ export const LabMode: React.FC<LabModeProps> = ({
         coopRef.current.syncBuildState(nextAfterWin);
         coopRef.current.saveLocalRun(nextAfterWin);
       }
-      const ignition = buildLabKillCamIgnition(res.fight, res.totalDamage, res.fight.lastChainId, res.isRainbow);
       const nextCam: LabKillCamState = {
-        ignition,
+        blow: { id: res.fight.lastChainId, damage: res.totalDamage },
         isBoss: res.fight.enemy.isBoss,
         isElite: res.fight.enemy.isElite,
-        mistakes: res.fight.mistakes,
         heartsLeft: res.run.hearts,
         nextRunAfterWin: nextAfterWin,
       };
@@ -1010,7 +964,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [coop]);
 
-  // Trigger Defeat Freeze Overlay before entering Defeat Recap (mirrors Adventure Mode!)
+  // Trigger Defeat Freeze Overlay before entering Defeat Recap
   const triggerLabDefeatFreeze = useCallback(
     (fatal: FatalSourceInfo, lostRun: LabRunState, lostFight: LabFightState, endReason: 'timeout' | 'hearts') => {
       if (defeatFreezeRef.current) return;
@@ -1233,6 +1187,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       rateLabFight(lastFightId, { funRating: rating, funTags: tags });
     }
   }, [lastFightId]);
+
+  // The phone stays awake while you look for a Set.
+  useKeepAwake(run?.phase === 'fight' && fight?.status === 'playing');
 
   // Countdown timer (paused during chain/KillCam/drawer/Treasure Chest/Spotlight in Solo; anchored to server clock in Co-Op!)
   const pendingTreasure = run?.pendingTreasure ?? null;
@@ -1883,19 +1840,17 @@ export const LabMode: React.FC<LabModeProps> = ({
           onSurprise={handleSurpriseFighter}
           onExit={leaveToMenu}
           renderCoop={renderPicker => (
-          <SpireCoopLobby
-              mode="lab"
-              hideAscension
+          <CoopLobby
               title="Summit Peak Party"
               subtitle="Fight the same foe together, each on your own board."
-              rulesSummary={[]}
               partySettings={
                 <LabDifficultyPicker
+                  inset={60}
                   value={labDifficultyFromRank(coop.snapshot?.ascension)}
                   onPick={coop.isHost ? id => { sfx('click'); setDifficulty(id); coop.chooseDifficulty(labDifficultyRank(id)); } : undefined}
                 />
               }
-              startButtonLabel="Start the climb"
+              startButtonLabel="Start"
               roomCode={coop.roomCode}
               connectionState={coop.connectionState}
               errorMessage={coop.errorMessage}
@@ -1908,18 +1863,13 @@ export const LabMode: React.FC<LabModeProps> = ({
               coopServer={initialCoopServer}
               canStartClimb={coop.canStartClimb}
               startingClimb={coop.startingClimb}
-              onSelectFighter={f => {
-                setSelectedFighter(f);
-                coop.selectFighter(f);
-              }}
               onCreateRoom={() => { void coop.createRoom(); }}
               onJoinRoom={coop.joinRoom}
               onLeaveRoom={coop.leaveRoom}
               onKickPlayer={coop.kickPlayer}
-              onClearError={coop.clearError}
               onToggleReady={coop.toggleReady}
               onStartClimb={() => coop.startClimb()}
-              renderFighterPicker={renderPicker}
+              fighterPicker={renderPicker()}
             />
           )}
         />
@@ -2019,7 +1969,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           isCoop={coop.isCoop}
           coopBanner={
             coop.isCoop && coop.roomCode ? (
-              <SpireCoopBanner
+              <CoopBanner
                 roomCode={coop.roomCode}
                 connectionState={coop.connectionState}
                 ally={coop.allyPlayer}
@@ -2158,16 +2108,17 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }
 
-  // ── 4. Live Battle Screen (Full-Screen Adventure-Style Responsive Board!) ─
+  // ── 4. Live Battle Screen (the board fills the screen) ─
   if (!fight || !liveStats) return null;
 
   const secsLeft = Math.ceil(fight.timeLeftMs / 1000);
   const viewW = stageSize.w > 0 ? stageSize.w : windowW;
   const viewH = stageSize.h > 0 ? stageSize.h : windowH;
-  const isWide = viewW >= 760 && viewW > viewH;
+  // A phone on its side has no height for a header above the cards, however small the phone is.
+  const isWide = viewW > viewH && (viewW >= 760 || (viewW >= 560 && viewH <= 500));
   const isShortPhone = viewH > 0 && viewH <= (isWide ? 500 : 700);
   // The column beside the board is never narrower than a phone: the header is built for that width.
-  const hudPanelW = isWide ? (viewW < 980 ? 372 : Math.min(410, Math.max(384, Math.round(viewW * 0.31)))) : undefined;
+  const hudPanelW = isWide ? (viewW < 760 ? 320 : viewW < 980 ? 372 : Math.min(410, Math.max(384, Math.round(viewW * 0.31)))) : undefined;
   const boardRows = Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS));
   const boardMaxWidth = isWide
     ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
@@ -2204,9 +2155,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       topInset={isWide ? 4 : insets.top}
       short={isShortPhone || coop.isCoop}
       wide={isWide}
+      slim={isWide && viewW < 760}
       coop={coop.isCoop}
       coopBanner={coop.isCoop && coop.roomCode ? (
-        <SpireCoopBanner
+        <CoopBanner
           roomCode={coop.roomCode}
           connectionState={coop.connectionState}
           ally={coop.allyPlayer}
@@ -2262,7 +2214,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           {isWide ? (
             <ScrollView
               style={[st.hudWideCol, hudPanelW ? { width: hudPanelW } : null]}
-              contentContainerStyle={st.hudWideContent}
+              contentContainerStyle={viewW < 760 ? st.hudSlimContent : st.hudWideContent}
               showsVerticalScrollIndicator={false}
               onScrollEndDrag={() => anchors.measure()}
               onMomentumScrollEnd={() => anchors.measure()}
@@ -2273,7 +2225,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             hud
           )}
 
-          {/* Full-Screen Responsive Adventure-Style Board Container (flex: 1 fills remaining screen!) */}
+          {/* Full-Screen Responsive Board Container (flex: 1 fills remaining screen!) */}
           <View style={[st.boardWrap, isWide && st.boardWrapWide]} testID="lab-board-wrap">
             <Animated.View
               ref={anchors.ref('board')}
@@ -2289,22 +2241,16 @@ export const LabMode: React.FC<LabModeProps> = ({
               />
               <GameBoard
                 cards={fight.board}
-                onMatch={handleMatch}
-                onInvalidSelection={handleInvalidSelection}
-                onMatchStart={settleChainImmediately}
-                playerStats={BASE_BOARD_STATS}
-                weapons={EMPTY_WEAPONS}
-                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !hasPendingTreasure && !demoTurning}
+                columns={LAB_GRID_COLS}
                 activeAttributes={fight.activeAttributes}
+                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !hasPendingTreasure && !demoTurning}
+                onMatch={handleMatch}
+                onMatchStart={settleChainImmediately}
+                onInvalidSelection={handleInvalidSelection}
                 connections={fight.connections}
-                manualHintCardIds={manualHintIds}
-                replacingCardIds={EMPTY_IDS}
+                hintCardIds={manualHintIds}
                 slotRef={slotRef}
                 onSlotLayout={anchors.measure}
-                quietRewards
-                disableManualHint
-                disableSleepyIdle
-                columns={LAB_GRID_COLS}
               />
               <LabBoardOverlay
                 boardLength={fight.board.length}
@@ -2372,11 +2318,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
         {/* Real Main-Game Slow-Motion KO Finisher (`KillCamOverlay` + `setBulletTime`!) */}
         <KillCamOverlay
-          ignition={killCam?.ignition ?? null}
-          victory={Boolean(killCam)}
-          endReason="defeated"
-          mistakes={killCam?.mistakes ?? 0}
-          hasHearts
+          blow={killCam?.blow ?? null}
           heartsLeft={killCam?.heartsLeft ?? run.hearts}
           isBoss={Boolean(killCam?.isBoss)}
           isElite={Boolean(killCam?.isElite)}
@@ -2384,12 +2326,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           holdMs={finisherHoldMs}
           bannerDelayMs={finisherBannerDelayMs}
           easeInMs={finisherEaseMs}
-          cinemaMode="full"
           onImpact={handleKillCamImpact}
           onSkip={completeKillCam}
           anchors={anchors}
           stageSize={stageSize}
-          enabled
           reduced={Boolean(reducedMotion)}
         />
 
@@ -2451,6 +2391,7 @@ const st = StyleSheet.create({
   stageZoomWrapWide: { flexDirection: 'row' },
   hudWideCol: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1.5, borderRightColor: PAPER.kraftRim },
   hudWideContent: { padding: 10, gap: 7 },
+  hudSlimContent: { padding: 0, paddingBottom: 8 },
   boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4, alignItems: 'center' },
   boardWrapWide: { padding: 12, justifyContent: 'center' },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },

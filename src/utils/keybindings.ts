@@ -120,11 +120,6 @@ const notifyProfileListeners = (profileId: string, map: KeybindingsMap) => {
   listenersByProfile.get(profileId)?.forEach(fn => { try { fn(cloneKeybindings(map)); } catch { /* ignore */ } });
 };
 
-export const matchActions = (rawKey: string, map: Readonly<KeybindingsMap> = KeybindingsStorage.get()): KeyAction[] => {
-  const key = normalizeKey(rawKey);
-  return key ? ALL_KEY_ACTIONS.filter(a => map[a]?.includes(key)) : [];
-};
-
 export const matchesAction = (rawKey: string, action: KeyAction, map: Readonly<KeybindingsMap> = KeybindingsStorage.get()): boolean => {
   const key = normalizeKey(rawKey);
   return Boolean(key && map[action]?.includes(key));
@@ -215,7 +210,6 @@ export const markKeyboardActive = (active = true): void => {
   keyboardActive = active;
   keyboardActiveListeners.forEach(fn => { try { fn(active); } catch { /* ignore */ } });
 };
-export const isKeyboardActive = (): boolean => keyboardActive;
 export const useKeyboardActive = (): boolean => {
   const [active, setActive] = useState<boolean>(() => keyboardActive);
   useEffect(() => { setActive(keyboardActive); keyboardActiveListeners.add(setActive); return () => { keyboardActiveListeners.delete(setActive); }; }, []);

@@ -34,8 +34,7 @@ SKILL      Read [LANE]/.agents/skills/motion-loop/SKILL.md and follow it exactly
            its references when it points to them. Read Claude.md for the project's rules.
 
 SURFACE    [surface id] — [what the player sees, one line]. Seen: [constant | often | once].
-           Ledger row and inventory entries: docs/motion/ledger.md, entries [ids] in
-           docs/motion/inventory/[file].md (file and line of every animation involved).
+           Ledger row: docs/motion/ledger.md. Animations involved: [file and line of each].
            Shot: [shot name, or "none yet: write one in scripts/motion/shots/[area].mjs"].
            Known problems from the audit: [the 2-3 from the ledger. These are leads, not
            conclusions: the baseline capture decides.]
@@ -77,7 +76,7 @@ Notes on briefing:
 
 ## Audit: making or refreshing the inventory
 
-The ledger is built from an audit of every animation in the code (`docs/motion/inventory/`). Re-run it for an area when its code has moved on. Split by area so each auditor can be exhaustive; three areas cover the game: the fight (effects, HUD, board, cards), the Adventure screens outside the fight, and the shared components and creature rigs.
+The ledger is built from an audit of the animations in the code. Re-run it for an area when its code has moved on. Split by area so each auditor can be exhaustive; three areas cover the game: the fight (effects, HUD, board, cards), the Summit Peak screens outside the fight, and the shared components and creature rigs.
 
 Ask each auditor (read-only) for one entry per distinct animation with: an id; file and line; what the player sees; the trigger; the mechanism; the exact current numbers; a class (feedback, move, panel entrance, hero reveal, exit, travel, impact, number pop, text swap, ambient loop, screen change, character acting, progress); what reduced motion does; how to reach it in the running web app with test ids; and smells from a fixed list (linear on position, fade only, everything at once, no exit, exit slower than entrance, duration out of band, bounce on opacity, magic numbers, two heroes, no anticipation or follow-through, layout properties animated, timer driven, dead time, loop seam, no motion where there should be some). Ask for a count of call sites found against call sites covered, and a ranked top twelve.
 

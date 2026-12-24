@@ -48,12 +48,12 @@ Change one thing per round when you can. A round that changes five numbers teach
 
 ```bash
 npm run motion:shots                                   # every shot by name
-npm run motion:capture -- fx:hit --label before        # frames + report + sheets into motion-out/fx-hit/before/
-npm run motion:capture -- fx:hit --label r1 --twice    # --twice: capture again and check it is repeatable
-npm run motion:capture -- fx:hit --label reduced --reduced
-npm run motion:sheet -- motion-out/fx-hit/r1 --from 10 --to 25              # a strip of exactly these frames
-npm run motion:sheet -- --compare motion-out/fx-hit/before motion-out/fx-hit/r1
-npm run motion:flipbook -- motion-out/fx-hit/before motion-out/fx-hit/r1   # a page a person can watch
+npm run motion:capture -- lab-set --label before        # frames + report + sheets into motion-out/lab-set/before/
+npm run motion:capture -- lab-set --label r1 --twice    # --twice: capture again and check it is repeatable
+npm run motion:capture -- lab-set --label reduced --reduced
+npm run motion:sheet -- motion-out/lab-set/r1 --from 10 --to 25              # a strip of exactly these frames
+npm run motion:sheet -- --compare motion-out/lab-set/before motion-out/lab-set/r1
+npm run motion:flipbook -- motion-out/lab-set/before motion-out/lab-set/r1   # a page a person can watch
 ```
 
 - Dev server: `http://localhost:8099` by default (`.claude/launch.json` → `trioevo-web`, or `npx expo start --web --port 8099`). Another port: `--base http://localhost:PORT` or `MOTION_BASE_URL`.

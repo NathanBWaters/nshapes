@@ -6,7 +6,7 @@ import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import { PaperRibbon, StitchedButton } from '@/components/papercraft';
-import { ModeDock } from '@/adventure/components/ModeChrome';
+import { ModeDock } from '@/components/ModeChrome';
 import { SpotlightTarget } from '@/spotlight';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';

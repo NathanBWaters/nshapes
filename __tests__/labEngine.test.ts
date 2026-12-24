@@ -14,66 +14,65 @@
  *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & uncapped Slot Power
  *  - Real Main-Game DopamineCanvas VFX bridge (`labDopamine.ts`) scaling particles & shockwaves with damage
  */
-import { allSets } from '@/adventure/engine/sets';
-import type { Anchors } from '@/adventure/fx/anchors';
-import type { Rect } from '@/adventure/fx/types';
-import { getIconRegistryEntry } from '@/components/Icon';
+import { allSets } from '@/utils/setMath';
+import type { Anchors } from '@/fx/anchors';
+import type { Rect } from '@/fx/types';
+import { REGISTERED_ICONS } from './testUtils/iconRegistry';
 import {
-  enemyForLabFloor,
-  LAB_ATTRIBUTES,
-  LAB_ENEMIES,
-  LAB_FIGHTER_PASSIVES,
-  LAB_PRESETS,
-  LAB_RARITIES,
-  LAB_RELIC_MAP,
-  LAB_RELICS,
-  LAB_WEAPON_MAP,
-  LAB_WEAPONS,
+enemyForLabFloor,
+LAB_ATTRIBUTES,
+LAB_ENEMIES,
+LAB_FIGHTER_PASSIVES,
+LAB_PRESETS,
+LAB_RARITIES,
+LAB_RELIC_MAP,
+LAB_RELICS,
+LAB_WEAPON_MAP,
+LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
-  buildLabClimbDamageStory,
-  buildLabCoopDamageBreakdown,
-  buildLabFloorDamageStory,
-  describeLabDamageSource,
+buildLabClimbDamageStory,
+buildLabCoopDamageBreakdown,
+buildLabFloorDamageStory,
+describeLabDamageSource,
 } from '@/lab/damageStory';
 import {
-  advanceAfterLabFloorWin,
-  applyCoopLabBossHp,
-  applyCoopLabGift,
-  applyLabMistake,
-  buildLabKillCamIgnition,
-  buyLabShopOffer,
-  centerSlotForBoard,
-  claimLabTreasureChoice,
-  classifyLabMatch,
-  computeLabHiddenChestChancePct,
-  computeLabLiveStats,
-  computeLabOfferPrice,
-  computeLabRarityOdds,
-  computeShopSynergyCallout,
-  createLabRun,
-  createLabRunForFighter,
-  evolveLabWeapon,
-  forgeLabBoardSlot,
-  forgeLabStartingLink,
-  generateLabShop,
-  getUnderstudyTargets,
-  getVisibleLabAttributes,
-  healLabRun,
-  LAB_MAX_ACTIVE_LINKS,
-  LAB_MAX_RETRIES,
-  labWeaponCount,
-  reorderLabWeapon,
-  rerollLabShop,
-  resolveLabMatch,
-  retryLabFloor,
-  SHADING_ENABLING_RELIC_IDS,
-  skipLabTreasureChest,
-  startLabFloor,
-  summarizeLabBuild,
-  toggleLabShopLock,
+advanceAfterLabFloorWin,
+applyCoopLabBossHp,
+applyCoopLabGift,
+applyLabMistake,
+buyLabShopOffer,
+centerSlotForBoard,
+claimLabTreasureChoice,
+classifyLabMatch,
+computeLabHiddenChestChancePct,
+computeLabLiveStats,
+computeLabOfferPrice,
+computeLabRarityOdds,
+computeShopSynergyCallout,
+createLabRun,
+createLabRunForFighter,
+evolveLabWeapon,
+forgeLabBoardSlot,
+forgeLabStartingLink,
+generateLabShop,
+getUnderstudyTargets,
+getVisibleLabAttributes,
+healLabRun,
+LAB_MAX_ACTIVE_LINKS,
+LAB_MAX_RETRIES,
+labWeaponCount,
+reorderLabWeapon,
+rerollLabShop,
+resolveLabMatch,
+retryLabFloor,
+SHADING_ENABLING_RELIC_IDS,
+skipLabTreasureChest,
+startLabFloor,
+summarizeLabBuild,
+toggleLabShopLock,
 } from '@/lab/engine';
-import { buildLabStepVfxBundle, labStepBigTier, scaleLabVfxDamage } from '@/lab/labDopamine';
+import { buildLabStepVfxBundle,labStepBigTier,scaleLabVfxDamage } from '@/lab/labDopamine';
 import type { Card } from '@/types';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 
@@ -101,20 +100,20 @@ const makeMockAnchors = (): Anchors => {
 
 describe('Summit Peak Engine', () => {
   it('registers only verified ICON_REGISTRY keys across all 19 attrs, 28 weapons, 89 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
-    for (const a of LAB_ATTRIBUTES) expect(getIconRegistryEntry(a.icon)).toBeDefined();
+    for (const a of LAB_ATTRIBUTES) expect(REGISTERED_ICONS).toContain(a.icon);
     for (const w of LAB_WEAPONS) {
-      expect(getIconRegistryEntry(w.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(w.icon);
       expect([1, 2, 3, 4]).toContain(w.rarity);
     }
     for (const r of LAB_RELICS) {
-      expect(getIconRegistryEntry(r.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(r.icon);
       expect([1, 2, 3, 4]).toContain(r.rarity);
     }
     for (const e of LAB_ENEMIES) {
-      expect(getIconRegistryEntry(e.enemy.icon)).toBeDefined();
+      expect(REGISTERED_ICONS).toContain(e.enemy.icon);
       expect(e.startTraits.length).toBeGreaterThanOrEqual(2);
     }
-    for (const fp of LAB_FIGHTER_PASSIVES) expect(getIconRegistryEntry(fp.icon)).toBeDefined();
+    for (const fp of LAB_FIGHTER_PASSIVES) expect(REGISTERED_ICONS).toContain(fp.icon);
 
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
@@ -544,15 +543,6 @@ describe('Summit Peak Engine', () => {
     // Surfaces both positive bonuses (Crit / Rainbow) and crimson trade-offs!
     expect(summary.modifiers.some(m => m.tone === 'good')).toBe(true);
     expect(summary.modifiers.some(m => m.tone === 'tradeoff')).toBe(true);
-
-    // KillCam ignition matches TrioEvo SetIgnition contract
-    const bossStart = startLabFloor({ ...richRun, floor: 6 });
-    const ignition = buildLabKillCamIgnition(bossStart.fight, 420, 7, true);
-    expect(ignition.lethal).toBe(true);
-    expect(ignition.isBossOrElite).toBe(true);
-    expect(ignition.turnDamage).toBe(420);
-    expect(ignition.math.hit).toBe(420);
-    expect(ignition.math.rainbow).toBe(true);
   });
 
   it('gives every one of the 15 fighters a clean 1:1 Summit Peak starter kit and tags every weapon, relic, and passive with a persistence scope', () => {

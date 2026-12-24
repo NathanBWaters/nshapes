@@ -338,7 +338,7 @@ describe('eslint-plugin-trioevo-perf', () => {
     {
       valid: [
         {
-          filename: 'src/adventure/fx/KillCamOverlay.tsx',
+          filename: 'src/fx/KillCamOverlay.tsx',
           code: `
             import Animated from 'react-native-reanimated';
             const grade = { backgroundImage: 'radial-gradient(ellipse at center, rgba(16,12,8,0.04) 46%, rgba(10,7,6,0.36) 100%)' };
@@ -355,7 +355,7 @@ describe('eslint-plugin-trioevo-perf', () => {
       ],
       invalid: [
         {
-          filename: 'src/adventure/fx/KillCamOverlay.tsx',
+          filename: 'src/fx/KillCamOverlay.tsx',
           code: `
             const grade = { backdropFilter: 'contrast(1.3)', WebkitBackdropFilter: 'contrast(1.3)' };
             export default grade;
@@ -378,7 +378,7 @@ describe('eslint-plugin-trioevo-perf', () => {
   ruleTester.run('no-per-frame-canvas-alloc', plugin.rules['no-per-frame-canvas-alloc'], {
     valid: [
       {
-        filename: 'src/adventure/fx/dopamineMax/DopamineCanvas.web.tsx',
+        filename: 'src/fx/dopamineMax/DopamineCanvas.web.tsx',
         code: `
           function init(canvas: HTMLCanvasElement, ctxRef: any) {
             ctxRef.current = canvas.getContext('2d');
@@ -403,7 +403,7 @@ describe('eslint-plugin-trioevo-perf', () => {
     ],
     invalid: [
       {
-        filename: 'src/adventure/fx/dopamineMax/DopamineCanvas.web.tsx',
+        filename: 'src/fx/dopamineMax/DopamineCanvas.web.tsx',
         code: `
           const id = requestAnimationFrame(() => {
             const ctx = canvas.getContext('2d');
@@ -414,7 +414,7 @@ describe('eslint-plugin-trioevo-perf', () => {
         errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
       },
       {
-        filename: 'src/adventure/fx/dopamineMax/particleEngine.ts',
+        filename: 'src/fx/dopamineMax/particleEngine.ts',
         code: `
           function drawParticle(ctx: CanvasRenderingContext2D) {
             const g = ctx.createLinearGradient(0, 0, 10, 10);
@@ -424,7 +424,7 @@ describe('eslint-plugin-trioevo-perf', () => {
         errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
       },
       {
-        filename: 'src/adventure/fx/FxCanvasOverlay.tsx',
+        filename: 'src/fx/FxCanvasOverlay.tsx',
         code: `
           const drawPacked = (canvas: HTMLCanvasElement) => {
             const ctx = canvas.getContext('2d');
@@ -434,7 +434,7 @@ describe('eslint-plugin-trioevo-perf', () => {
         errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
       },
       {
-        filename: 'src/adventure/fx/dopamineMax/particleEngine.ts',
+        filename: 'src/fx/dopamineMax/particleEngine.ts',
         code: `
           class Engine {
             render(ctx: CanvasRenderingContext2D) {
@@ -482,7 +482,7 @@ describe('eslint-plugin-trioevo-perf', () => {
         errors: [{ messageId: 'useGateway' }],
       },
       {
-        filename: 'src/adventure/fx/BadFx.tsx',
+        filename: 'src/fx/BadFx.tsx',
         code: `import { useReducedMotion } from 'react-native-reanimated';`,
         errors: [{ messageId: 'useGateway' }],
       },

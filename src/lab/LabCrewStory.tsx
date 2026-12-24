@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { StitchedButton } from '@/components/papercraft';
-import { INK } from '@/adventure/components/ui';
+import { INK } from '@/components/ui';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CrewStory } from './crewStory';

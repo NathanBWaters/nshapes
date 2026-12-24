@@ -46,7 +46,7 @@ const runExport = () => {
   const bundle = buildPostHogExportBundle();
   fs.writeFileSync(EXPORT_PATH, `${JSON.stringify(bundle, null, 2)}\n`, 'utf8');
   const tileCount = bundle.dashboards.reduce((s, d) => s + d.tiles.length, 0);
-  console.log(`Exported ${bundle.dashboards.length} PostHog dashboards (${tileCount} HogQL insights, era ${CURRENT_BALANCE_ERA_ID} v${bundle.balanceEra.adventureMinVersion}+) -> ${EXPORT_PATH}`);
+  console.log(`Exported ${bundle.dashboards.length} PostHog dashboards (${tileCount} HogQL insights, era ${CURRENT_BALANCE_ERA_ID} v${bundle.balanceEra.minVersion}+) -> ${EXPORT_PATH}`);
 };
 
 const runSync = async () => {
@@ -102,7 +102,7 @@ const runPull = async () => {
 const runPullBalance = async (flags: Record<string, string | boolean>) => {
   const key = requirePersonalKey();
   const rawMode = typeof flags.mode === 'string' ? flags.mode : 'all';
-  const mode = (['adventure', 'spire', 'free_play', 'classic'].includes(rawMode) ? rawMode : 'all') as FightModeFilter | 'all';
+  const mode = (['lab', 'adventure', 'spire', 'free_play', 'classic'].includes(rawMode) ? rawMode : 'all') as FightModeFilter | 'all';
   const eraArg = typeof flags.era === 'string' ? flags.era.trim() : undefined;
   const minVersion = typeof flags['min-version'] === 'string'
     ? flags['min-version']

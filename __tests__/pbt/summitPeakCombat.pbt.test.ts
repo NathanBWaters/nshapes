@@ -15,39 +15,39 @@
  *     Caged KO / Gift invariants across random seeds.
  */
 import * as fc from 'fast-check';
-import type { Card, Color, Shading, Shape } from '@/types';
-import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
-import { allSets } from '@/adventure/engine/sets';
+import type { Card,Color,Shading,Shape } from '@/types';
+import { ATTRIBUTE_VALUES,isValidCombination } from '@/utils/gameUtils';
+import { allSets } from '@/utils/setMath';
 import { buildLabFloorDamageStory } from '@/lab/damageStory';
 import {
-  applyCoopLabBossHp,
-  applyCoopLabGift,
-  applyLabMistake,
-  centerSlotForBoard,
-  computeLabLiveStats,
-  createLabRun,
-  createLabRunForFighter,
-  ensureLabBoardHasSet,
-  LAB_MAX_CHAIN_STEPS,
-  nextLabRand,
-  resolveLabMatch,
-  startLabFloor,
+applyCoopLabBossHp,
+applyCoopLabGift,
+applyLabMistake,
+centerSlotForBoard,
+computeLabLiveStats,
+createLabRun,
+createLabRunForFighter,
+ensureLabBoardHasSet,
+LAB_MAX_CHAIN_STEPS,
+nextLabRand,
+resolveLabMatch,
+startLabFloor,
 } from '@/lab/engine';
 import type { LabRunState } from '@/lab/types';
 import {
-  ALL_LAB_FIGHTERS,
-  arbLabBoardSize,
-  arbLabFighter,
-  arbLabFloor,
-  arbLabRelicLoadout,
-  arbLabSeed,
-  arbLabSmartGoal,
-  arbLabTraitSet,
-  arbLabWeaponBelt,
-  assertSummitPeakInvariants,
-  deepFreeze,
-  pbtParams,
-  selectLabSmartSet,
+ALL_LAB_FIGHTERS,
+arbLabBoardSize,
+arbLabFighter,
+arbLabFloor,
+arbLabRelicLoadout,
+arbLabSeed,
+arbLabSmartGoal,
+arbLabTraitSet,
+arbLabWeaponBelt,
+assertSummitPeakInvariants,
+deepFreeze,
+pbtParams,
+selectLabSmartSet,
 } from './summitPeakHarness';
 
 const SHAPES: readonly Shape[] = ATTRIBUTE_VALUES.shape;

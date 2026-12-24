@@ -1,11 +1,11 @@
 /**
- * Full-Screen Mobile-First Item Feedback Deck (Weapons, Evolutions, Passives & Fighters).
- * Weapons & Fighters render grouped multi-section pages with independent composers.
+ * Full-Screen Mobile-First Item Feedback Deck (weapons, evolutions, items and heroes).
+ * A weapon shares its page with what it becomes; each is rated on its own.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { TactilePressable } from '@/adventure/components/ui';
+import { TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { COLORS, RADIUS } from '@/utils/colors';
 import { getFeedbackCatalog, relatedItemsForFeedbackTarget, type FeedbackCatalogItem } from '../catalog';
@@ -21,19 +21,18 @@ import {
 const TABS: readonly { id: ItemFeedbackTargetType; label: string; icon: IconName }[] = [
   { id: 'weapon', label: 'Weapons', icon: 'lorc/crossed-swords' },
   { id: 'evolution', label: 'Evolutions', icon: 'lorc/crystal-shine' },
-  { id: 'passive', label: 'Passives', icon: 'delapouite/sparkles' },
-  { id: 'fighter', label: 'Fighters', icon: 'lorc/cat' },
+  { id: 'passive', label: 'Items', icon: 'delapouite/sparkles' },
+  { id: 'fighter', label: 'Heroes', icon: 'lorc/cat' },
 ];
 
 export interface FeedbackDeckScreenProps {
   initialType?: ItemFeedbackTargetType;
   initialItemId?: string;
   onClose?: () => void;
-  onSwitchToFx?: () => void;
 }
 
 export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
-  initialType = 'weapon', initialItemId, onClose, onSwitchToFx,
+  initialType = 'weapon', initialItemId, onClose,
 }) => {
   const store = useFeedbackStore();
   const allItems = useMemo(() => getFeedbackCatalog(), []);
@@ -56,7 +55,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
   const childrenByParentKey = useMemo(() => {
     const map = new Map<string, FeedbackCatalogItem[]>();
     for (const item of allItems) {
-      if (item.targetType === 'weapon' || item.targetType === 'fighter') {
+      if (item.targetType === 'weapon') {
         map.set(item.key, relatedItemsForFeedbackTarget(item.targetType, item.targetId).slice(1));
       }
     }
@@ -70,7 +69,6 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
     };
     let reviewed = 0;
     for (const item of allItems) {
-      if (isStudioFeedbackTargetType(item.targetType)) continue;
       counts[item.targetType].total += 1;
       if (store.entriesByKey[item.key]) { counts[item.targetType].reviewed += 1; reviewed += 1; }
     }
@@ -78,12 +76,13 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
     return { tabCounts: counts, totalReviewedCount: reviewed, addressedCount: addressed };
   }, [allItems, store.entriesByKey]);
 
-  const isGroupedTab = activeTab === 'weapon' || activeTab === 'fighter';
+  const isGroupedTab = activeTab === 'weapon';
+  const tabNoun = { weapon: 'weapon', evolution: 'evolution', passive: 'item', fighter: 'hero' }[activeTab];
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allItems.filter(item => {
       if (item.targetType !== activeTab || (q && !item.searchHaystack.includes(q))) return false;
-      const parts = item.targetType === 'weapon' || item.targetType === 'fighter' ? [item, ...(childrenByParentKey.get(item.key) ?? [])] : [item];
+      const parts = item.targetType === 'weapon' ? [item, ...(childrenByParentKey.get(item.key) ?? [])] : [item];
       return parts.some(part => entryMatchesFilter(store.entriesByKey[part.key], filter));
     });
   }, [allItems, activeTab, filter, search, store.entriesByKey, childrenByParentKey]);
@@ -110,9 +109,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
     if (next && next.key !== currentItem?.key) jumpToKey(next.key);
   };
 
-  const pageNoun = activeTab === 'weapon' ? 'Weapon' : activeTab === 'fighter' ? 'Fighter' : 'Item';
-  const childNoun = activeTab === 'weapon' ? 'EVOLUTION' : 'PASSIVE';
-  const baseNoun = activeTab === 'weapon' ? 'BASE WEAPON' : 'BASE FIGHTER';
+  const pageNoun = 'Weapon', childNoun = 'EVOLUTION', baseNoun = 'BASE WEAPON';
 
   return (
     <FeedbackDeckShell
@@ -121,7 +118,6 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
       subtitle={`${totalReviewedCount} / ${allItems.length} reviewed${formatSyncSuffix(store, 'queued offline')}`}
       progressPct={allItems.length > 0 ? totalReviewedCount / allItems.length : 0}
       onClose={onClose}
-      switchAction={onSwitchToFx ? { testID: 'feedback-deck-switch-fx', icon: 'lorc/bright-explosion', label: 'FX & Audio', onPress: onSwitchToFx } : undefined}
       authorName={store.authorName}
       tabsSlot={
         <View style={fbSt.tabBar}>
@@ -147,11 +143,11 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
       onSelectFilter={id => { setFilter(id); setFocusedKey(null); sectionYRef.current = {}; }}
       search={search}
       onChangeSearch={val => { setSearch(val); setFocusedKey(null); }}
-      searchPlaceholder={activeTab === 'weapon' ? 'Search weapons or evolutions...' : activeTab === 'fighter' ? 'Search fighters or passives...' : `Search ${activeTab}s...`}
+      searchPlaceholder={activeTab === 'weapon' ? 'Search weapons or evolutions...' : 'Search...'}
       viewMode={viewMode}
       onChangeViewMode={setViewMode}
       isEmpty={filteredItems.length === 0}
-      emptyTitle={filter === 'unreviewed' && !search ? `All ${activeTab}s reviewed!` : 'No matching items'}
+      emptyTitle={filter === 'unreviewed' && !search ? `Every ${tabNoun} reviewed!` : 'No matching items'}
       emptySub={filter === 'unreviewed' && !search ? 'Switch tabs above or tap All to revisit your notes.' : 'Try clearing your search or switching to All.'}
       showEmptyReset={filter !== 'all'}
       onEmptyReset={() => { setFilter('all'); setSearch(''); }}
@@ -169,7 +165,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
               <DeckListRow
                 testID={`feedback-list-row-${item.targetType}-${item.targetId}`}
                 icon={item.icon} title={item.name}
-                subtitle={entry?.note || (isGroupedTab ? `${groupRated}/${groupTotal} rated · ${childRated}/${children.length} ${activeTab === 'weapon' ? 'evos' : 'passives'}` : item.subtitle)}
+                subtitle={entry?.note || (isGroupedTab ? `${groupRated}/${groupTotal} rated · ${childRated}/${children.length} evolutions` : item.subtitle)}
                 badges={
                   <>
                     <StatusPill label={isGroupedTab ? `Base: ${pill.label}` : pill.label} bg={pill.bg} border={pill.border} text={pill.text} />
@@ -218,7 +214,7 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
                     <View style={[st.eyebrowPill, { backgroundColor: accent }]}><Text style={st.eyebrowText}>{isBase ? baseNoun : `${childNoun} ${idx} OF ${currentChildren.length}`}</Text></View>
                     <Text style={st.eyebrowName} numberOfLines={1}>{part.name}</Text>
                   </View>
-                  <FeedbackItemCard item={part} hideRelated={isBase} />
+                  <FeedbackItemCard item={part} />
                   <FeedbackComposer
                     targetType={part.targetType} targetId={part.targetId} existing={store.entriesByKey[part.key]}
                     headerLabel={isBase ? `${baseNoun} FEEDBACK` : `${childNoun} ${idx} FEEDBACK · ${part.name}`} headerAccent={accent} compact
@@ -238,13 +234,12 @@ export const FeedbackDeckScreen: React.FC<FeedbackDeckScreenProps> = ({
             <FeedbackItemCard item={currentItem} />
             <FeedbackComposer
               targetType={currentItem.targetType} targetId={currentItem.targetId} existing={store.entriesByKey[currentItem.key]}
-              headerLabel={`${currentItem.targetType === 'evolution' ? 'EVOLUTION' : 'PASSIVE'} FEEDBACK · ${currentItem.name}`}
+              headerLabel={`${tabNoun.toUpperCase()} FEEDBACK · ${currentItem.name}`}
               headerAccent="#6D28D9" onSaveAndNext={filteredItems.length > 1 ? handleSaveAndNext : undefined}
             />
           </>
         ) : null
       }
-      tipFooter="Tip: Long-press any base weapon, evolution, fighter, or passive in-game to rate that exact item on the spot."
     />
   );
 };

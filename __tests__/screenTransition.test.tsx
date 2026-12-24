@@ -4,18 +4,18 @@
  * stalls taps (`pointerEvents="auto"`), and lets the latest rapid change win.
  */
 import React from 'react';
-import { Text, View } from 'react-native';
-import { act, render } from '@testing-library/react-native';
+import { Text,View } from 'react-native';
+import { act,render } from '@testing-library/react-native';
 import Animated from 'react-native-reanimated';
-import { AnimatedDisclosure } from '@/adventure/components/ui';
+import { AnimatedDisclosure } from '@/components/ui';
 import { MotionModal } from '@/components/MotionModal';
 import {
-  SCREEN_INSTANT,
-  useModalMotion,
-  useScreenTransition,
-  type ScreenTransitionControl,
+SCREEN_INSTANT,
+useModalMotion,
+useScreenTransition,
+type ScreenTransitionControl,
 } from '@/components/ScreenTransition';
-import { MODAL_MOTION, MS, exitMs } from '@/utils/motion';
+import { MODAL_MOTION,MS,exitMs } from '@/utils/motion';
 
 let control: ScreenTransitionControl;
 const Host: React.FC<{

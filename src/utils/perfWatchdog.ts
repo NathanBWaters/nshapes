@@ -86,11 +86,7 @@ export const registerFrameLoop = (label: string): (() => void) =>
 export const registerInterval = (label: string): (() => void) =>
   trackResource(intervals, 'background-interval', label);
 
-export const registerInfiniteAnimation = (label: string): (() => void) =>
-  trackResource(infiniteAnimations, 'background-animation', label);
-
 export const registerAudioInspector = (fn: () => PerfAudioStatus): void => { audioInspector = fn; };
-export const setRenderStormDetection = (enabled: boolean): void => { renderStormOverride = enabled; };
 
 export function recordComponentRender(name: string, maxCommitsPerSec = 60): void {
   if (!(renderStormOverride ?? isDevRuntime()) || !getIsAppActive()) return;

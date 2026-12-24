@@ -1,5 +1,7 @@
 # TrioEvo: The Alien Invasion Bible
 
+> The game no longer tells this story, and the campaign it was written for is gone ([history](./history/old-modes.md)). The foes, their art and their souvenirs are still these.
+
 > **Canon Document** for TrioEvo' complete enemy overhaul from woodland critters to **playful, thrill-seeking sci-fi papercraft aliens** — covering civilization lore, brain-scale visual progression, the 5 Earth invasion zones, the opening cutscene & campaign script, the **Three Slay-the-Spire Finale Bosses**, and the **59-Battle Cosmetic Loot Overhaul**.
 >
 > - **Machine-readable 78-enemy roster & 468 Nano Banana 3 prompts:** [`docs/alien-roster-manifest.json`](./alien-roster-manifest.json)

@@ -4,23 +4,17 @@
  */
 import React from 'react';
 import { View } from 'react-native';
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react-native';
-import { Svg } from 'react-native-svg';
-import { EnemyAvatar, ENEMY_MOTION } from '@/components/enemies/EnemyAvatar';
-import { getEnemyPersonality, getEnemyRigPivots } from '@/components/enemies/enemyRegistry';
+import { act,cleanup,render,renderHook } from '@testing-library/react-native';
+import { EnemyAvatar,ENEMY_MOTION } from '@/components/enemies/EnemyAvatar';
+import { getEnemyPersonality,getEnemyRigPivots } from '@/components/enemies/enemyRegistry';
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
-import { CreatureStage } from '@/components/creatures/CreatureStage';
-import { RigLayers, RigVisualProvider } from '@/components/creatures/RigLayers';
-import { BlinkLidEye, HalfBlinkLidEye, ShutBlinkEye, resolveBlinkStage } from '@/components/creatures/eyes';
-import { ReactionChannels, useCreatureMotion } from '@/components/creatures/useCreatureMotion';
-import { BURST_ARC_PRESETS, sampleBurstParticle, useEffectsDriver } from '@/components/creatures/useEffectsDriver';
-import { SILHOUETTE_INK, StorybookGradient, StorybookToneDefs, SunlitRimStroke, toSilhouetteTree } from '@/components/illustration/primitives';
-import { Bob, Btn, PopIn } from '@/adventure/components/ui';
+import { ReactionChannels,useCreatureMotion } from '@/components/creatures/useCreatureMotion';
+import { BURST_ARC_PRESETS,sampleBurstParticle,useEffectsDriver } from '@/components/creatures/useEffectsDriver';
+import { PopIn } from '@/components/ui';
 import type { EnemyReactionType } from '@/utils/enemyAnimations';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
-import { FX_TIMING } from '@/adventure/fx/script';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
-import { CHEER, HIT, MODAL_MOTION, MS, cheerIntensity, exitMs } from '@/utils/motion';
+import { CHEER,HIT,MODAL_MOTION,MS,cheerIntensity,exitMs } from '@/utils/motion';
 import { withWebReducedMotion } from './testUtils/audioFxTestHarness';
 
 const [FRAME, RAT] = [16, 'Junk Rat'];
@@ -90,7 +84,6 @@ describe('creature reactions', () => {
 });
 
 describe('the fighter cheering a Set', () => {
-  it('releases the hop on the frame the thrown Set reaches the foe', () => { expect(CHEER.releaseMs).toBe(FX_TIMING.flightMs); });
   it('a streak raises the same cheer, from the 2nd Set up to a cap', () => {
     expect([cheerIntensity(0), cheerIntensity(1), cheerIntensity(CHEER.streakFull), cheerIntensity(40), cheerIntensity(3) > cheerIntensity(2), CHEER.liftMax / CHEER.liftMin < 1.6]).toEqual([0, 0, 1, 1, true, true]);
   });
@@ -137,16 +130,6 @@ describe('Phase 0 rig channels, deterministic scheduling, and 3-step blinks', ()
     } finally { randomSpy.mockRestore(); jest.useRealTimers(); }
   });
 
-  it('supports 3-step upper-eyelid sweep in BlinkLidEye with backward-compatible isBlinking', () => {
-    expect([resolveBlinkStage(undefined, false), resolveBlinkStage(undefined, true), resolveBlinkStage(1, false), resolveBlinkStage(0, true)]).toEqual([0, 2, 1, 0]);
-    const renderEye = (props: Partial<React.ComponentProps<typeof BlinkLidEye>>) =>
-      render(<Svg viewBox="0 0 100 100"><BlinkLidEye cx={40} cy={44} r={4.6} {...props}><View testID="open-eye-child" /></BlinkLidEye></Svg>);
-    expect(renderEye({ blinkStage: 0 }).getByTestId('open-eye-child')).toBeTruthy();
-    const halfView = renderEye({ blinkStage: 1 });
-    expect([halfView.queryByTestId('open-eye-child'), JSON.stringify(halfView.toJSON()).includes('#362920'), renderEye({ isBlinking: true }).queryByTestId('open-eye-child')]).toEqual([null, true, null]);
-    expect(render(<Svg viewBox="0 0 100 100"><HalfBlinkLidEye cx={38} cy={44} r={4.5} darkMask lidFill="#FF9538" /><ShutBlinkEye cx={62} cy={44} r={4.5} /></Svg>).toJSON()).toBeTruthy();
-  });
-
   it('keeps CreatureDamageOverlay bandages & KO stars mounted during fade-out before unmounting', () => {
     jest.useFakeTimers();
     try {
@@ -177,46 +160,10 @@ describe('Phase 0 rig channels, deterministic scheduling, and 3-step blinks', ()
     expect([values[0] > values[1] && values[1] > values[4], pLeft.tx < 0 && pRight.tx > 0 && pLeft.ty < 0 && pLeft.opacity > 0]).toEqual([true, true]);
     unmount();
   });
-
-  it('strips SunlitRimStroke & StorybookToneDefs cleanly in silhouette mode and supports RigLayers bodyStyle/CreatureStage dual shadow', () => {
-    const stripped = toSilhouetteTree([
-      <StorybookToneDefs key="defs" tones={[{ id: 'boss-body', lit: '#FFCC80', base: '#E65100', shadow: '#4A148C' }]} />,
-      <StorybookGradient key="grad" id="boss-wing" lit="#FFFDF5" base="#64748B" shadow="#1E293B" />,
-      <SunlitRimStroke key="rim" d="M 20 30 Q 40 20 60 30" />,
-    ]);
-    expect(React.Children.toArray(stripped).filter(Boolean)).toEqual([]);
-
-    const stage = render(
-      <CreatureStage
-        size={80} testID="test-stage" accessibilityLabel="Test stage" interactive={false} onPress={() => {}}
-        shadow={{ testID: 'test-shadow', minWidth: 12, minHeight: 4, style: {} }} rigRootStyle={{}}
-        rig={<RigVisualProvider silhouette={false} facing="left"><RigLayers partStyles={{ bodyStyle: { opacity: 1 } }} skipAutoLighting skipFacingOffset tail={null} body={<SunlitRimStroke d="M 10 10 L 30 10" />} leftEar={null} rightEar={null} head={null} paws={null} /></RigVisualProvider>}
-      />
-    );
-    expect([Boolean(stage.getByTestId('test-shadow')), Boolean(stage.getByTestId('test-shadow-penumbra')), SILHOUETTE_INK]).toEqual([true, true, '#121212']);
-    stage.unmount();
-  });
 });
 
 describe('Phase 0 tactile UI primitives (Btn, PopIn, Bob)', () => {
   afterEach(() => { __setAppActiveForTests(true); });
-
-  it('handles tactile press-in/press-out on Btn and respects disabled + reduced motion', () => {
-    const [onPress, disabledPress] = [jest.fn(), jest.fn()];
-    const view = render(<Btn testID="tactile-btn" label="Fight" onPress={onPress} />);
-    const btn = view.getByTestId('tactile-btn');
-    fireEvent(btn, 'pressIn'); fireEvent(btn, 'pressOut'); fireEvent.press(btn);
-    const disabledView = render(<Btn testID="disabled-btn" label="Locked" disabled onPress={disabledPress} />);
-    fireEvent.press(disabledView.getByTestId('disabled-btn'));
-    expect([onPress.mock.calls.length, disabledPress.mock.calls.length]).toEqual([1, 0]);
-
-    withWebReducedMotion(true, () => {
-      const rmView = render(<Btn testID="rm-btn" label="Quiet" onPress={onPress} small />);
-      fireEvent(rmView.getByTestId('rm-btn'), 'pressIn'); fireEvent(rmView.getByTestId('rm-btn'), 'pressOut');
-      rmView.unmount();
-    });
-    view.unmount(); disabledView.unmount();
-  });
 
   it('supports PopIn visible exit transition with onExited callback and reduced-motion fade', () => {
     jest.useFakeTimers();
@@ -237,21 +184,5 @@ describe('Phase 0 tactile UI primitives (Btn, PopIn, Bob)', () => {
         rmView.unmount();
       });
     } finally { jest.useRealTimers(); }
-  });
-
-  it('gates Bob on useReducedMotion and useAppActive and accepts phase/delayMs props', () => {
-    withWebReducedMotion(false, () => {
-      const view = render(<Bob active amount={4} phase={Math.PI / 2} periodMs={1200}><View testID="bob-node" /></Bob>);
-      expect(view.getByTestId('bob-node')).toBeTruthy();
-      act(() => { __setAppActiveForTests(false); });
-      act(() => { __setAppActiveForTests(true); });
-      view.rerender(<Bob active amount={4} delayMs={240}><View testID="bob-node" /></Bob>);
-      view.unmount();
-    });
-    withWebReducedMotion(true, () => {
-      const rmView = render(<Bob active amount={4} phase={1.2}><View testID="bob-rm-node" /></Bob>);
-      expect(rmView.getByTestId('bob-rm-node')).toBeTruthy();
-      rmView.unmount();
-    });
   });
 });

@@ -1,11 +1,11 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent,render } from '@testing-library/react-native';
 import AnalyticsDashboard from '@/analytics/components/AnalyticsDashboard';
 import {
-  analyzeFights, generateSimulatedCohort, parseAnalyticsImportJson, wilsonCI, type NormalizedFightRow,
+analyzeFights,generateSimulatedCohort,parseAnalyticsImportJson,wilsonCI,type NormalizedFightRow,
 } from '@/analytics/dashboardEngine';
-import { POSTHOG_DASHBOARDS, buildPostHogExportBundle } from '@/analytics/posthogDashboards';
-import { __enableAnalyticsForTests, __resetAnalyticsForTests } from '@/analytics/posthog';
+import { POSTHOG_DASHBOARDS,buildPostHogExportBundle } from '@/analytics/posthogDashboards';
+import { __enableAnalyticsForTests,__resetAnalyticsForTests } from '@/analytics/posthog';
 import { makeNormalizedFightRow } from './testUtils/coopSpireTestHarness';
 import { wrapSafeArea } from './testUtils/mockPresets';
 
@@ -80,13 +80,13 @@ describe('analytics dashboard engine & PostHog dashboard specs', () => {
     expect(bad.rows).toHaveLength(0);
   });
 
-  it('exports 4 PostHog dashboards with 20 HogQL queries referencing only minimal events', () => {
+  it('exports 4 PostHog dashboards with 15 HogQL queries referencing only minimal events', () => {
     const bundle = buildPostHogExportBundle();
     expect(bundle.projectId).toBe(738615);
     expect(bundle.eventSchema.oneEventPerGameRule).toBe(true);
     expect(POSTHOG_DASHBOARDS).toHaveLength(4);
     const allTiles = POSTHOG_DASHBOARDS.flatMap(d => d.tiles);
-    expect(allTiles).toHaveLength(20);
+    expect(allTiles).toHaveLength(15);
     for (const tile of allTiles) {
       expect(tile.query.kind).toBe('DataTableNode');
       expect(tile.query.source.kind).toBe('HogQLQuery');
@@ -128,7 +128,7 @@ describe('AnalyticsDashboard component studio', () => {
     fireEvent.press(getByTestId('analytics-source-import'));
     fireEvent.changeText(getByTestId('analytics-import-input'), JSON.stringify([{
       event: 'fight_ended', distinct_id: 'u-import',
-      properties: { fight_id: 'imp-ui-1', mode: 'adventure', level: '1-1', outcome: 'won', fun_rating: 'up', fun_tags: ['close_call'] },
+      properties: { fight_id: 'imp-ui-1', mode: 'lab', level: 'lab-floor-1', outcome: 'won', fun_rating: 'up', fun_tags: ['close_call'] },
     }]));
     fireEvent.press(getByTestId('analytics-import-apply'));
     fireEvent.press(getByTestId('analytics-tab-overview'));

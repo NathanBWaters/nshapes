@@ -63,15 +63,6 @@ export function stepSecondOrderInPlace(
   state.xp = target;
 }
 
-export function stepSecondOrder(
-  state: SecondOrderState, target: number, dtRaw: number, f: number, z: number, r: number,
-): SecondOrderState {
-  'worklet';
-  const next: SecondOrderState = { y: state.y, yd: state.yd, xp: state.xp };
-  stepSecondOrderInPlace(next, target, dtRaw, f, z, r);
-  return next;
-}
-
 export function sampleOrganicBreath(phase: number, driftPhase = 0, skew = 0.32): number {
   'worklet';
   const skewed = phase + skew * Math.sin(phase);
@@ -105,19 +96,4 @@ export function sampleBurstArcY(progress: number, liftY: number, gravityY = 0): 
   const t = Math.max(0, Math.min(1, progress));
   const y = -liftY * (4 * t * (1 - t)) + gravityY * t * t;
   return y === 0 ? 0 : y;
-}
-
-export function sampleStaggeredProgress(progress: number, index: number, count: number, staggerShare = 0.28): number {
-  'worklet';
-  if (count <= 1) return Math.max(0, Math.min(1, progress));
-  const clamped = Math.max(0, Math.min(0.75, staggerShare));
-  const start = (index / (count - 1)) * clamped;
-  return Math.max(0, Math.min(1, (progress - start) / Math.max(0.05, 1 - clamped)));
-}
-
-export function sampleFollowThroughWave(progress: number, overshoot = 0.16, cycles = 1.5): number {
-  'worklet';
-  const t = Math.max(0, Math.min(1, progress));
-  const decay = (1 - t) * (1 - t);
-  return Math.sin(t * cycles * TAU) * overshoot * decay;
 }

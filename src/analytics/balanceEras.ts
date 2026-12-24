@@ -1,7 +1,7 @@
 /** Canonical Balance Era manifest & semver validity helpers (pure, RN-safe). */
 import manifestJson from './balanceEras.json';
 
-export type BalanceCategory = 'weapons' | 'evolutions' | 'fighters' | 'levels';
+export type BalanceCategory = 'weapons' | 'evolutions' | 'relics' | 'fighters' | 'levels';
 export type FightModeFilter = 'adventure' | 'spire' | 'free_play' | 'classic' | 'lab';
 export type BalanceEraScope = 'global' | 'mode' | 'category' | 'item';
 
@@ -11,6 +11,7 @@ export interface BalanceEraInvalidation {
   categories?: BalanceCategory[];
   weapons?: string[];
   evolutions?: string[];
+  relics?: string[];
   fighters?: string[];
   levels?: string[];
 }

@@ -20,19 +20,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
-import {
-  Beam,
-  centerOf,
-  Explosion,
-  explosionSlotBudgets,
-  Flames,
-  Flash,
-  Ring,
-  Sparkles,
-  Starburst,
-  Ticks,
-} from '@/adventure/fx/visuals';
-import type { Rect } from '@/adventure/fx/types';
+import { Beam, centerOf, Explosion, explosionSlotBudgets, Flames, Flash, Ring, Sparkles, Starburst, Ticks } from '@/fx/visuals';
+import type { Rect } from '@/fx/types';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER_SHADOW } from '@/utils/colors';

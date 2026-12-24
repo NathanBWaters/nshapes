@@ -8,13 +8,12 @@ import { cleanup } from '@testing-library/react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import { chip } from '@/audio/chip';
 import { AudioConfigStore } from '@/audio/config';
-import { NO_ALERTS, type FightMood, type Mix } from '@/audio/director';
-import { SONG_PACKS, type SynthwaveSongId } from '@/audio/songPacks';
+import { NO_ALERTS,type FightMood,type Mix } from '@/audio/director';
+import { SONG_PACKS,type SynthwaveSongId } from '@/audio/songPacks';
 import type { SynthwaveConductor } from '@/audio/synthwaveConductor';
-import type { Anchors } from '@/adventure/fx/anchors';
-import type { AnchorName, Rect } from '@/adventure/fx/types';
-import type { DopamineBurstPayload, WeaponVfxProfile } from '@/adventure/fx/dopamineMax/types';
-import type { SetIgnition } from '@/adventure/types';
+import type { Anchors } from '@/fx/anchors';
+import type { AnchorName,Rect } from '@/fx/types';
+import type { DopamineBurstPayload,WeaponVfxProfile } from '@/fx/dopamineMax/types';
 import type { ReactionChannels } from '@/components/creatures/useCreatureMotion';
 import type { Card } from '@/types';
 import type { HapticsModuleLike } from '@/utils/haptics';
@@ -270,16 +269,6 @@ export const makeStubAnchors = (rects: Partial<Record<AnchorName, Rect>> = {}): 
     },
   };
 };
-
-export const makeIgnition = (over: Partial<SetIgnition> = {}): SetIgnition => ({
-  id: 77,
-  math: {
-    cards: 3, baseCards: 3, collateral: {}, flatBonus: 6, flatItems: [{ label: 'Heavy Hitter', amount: 6 }],
-    multiplier: 2, multItems: [{ label: 'Rainbow Strike', amount: 2 }], rainbow: true, extra: 0, hit: 18,
-    diffTraits: 3, sinceLastMs: 1200, combo: 2,
-  },
-  turnDamage: 18, lethal: true, isBossOrElite: false, foeName: 'Iron Shell', ...over,
-});
 
 export const makeMockHaptics = (): HapticsModuleLike & { impactAsync: jest.Mock; notificationAsync: jest.Mock; selectionAsync: jest.Mock } => ({
   ImpactFeedbackStyle: { Light: 'L', Medium: 'M', Heavy: 'H' },

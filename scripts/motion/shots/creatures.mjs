@@ -1,5 +1,5 @@
-/** Creature studio reactions & real-fight cheer shots. */
-import { clickTestId, scrollToId, thirdCard } from '../shot-kit.mjs';
+/** Creature studio reactions. */
+import { clickTestId, scrollToId } from '../shot-kit.mjs';
 
 const kind = tab => (tab === 'fighters' ? 'fighter' : 'enemy');
 const cardOf = (tab, card) => `studio-${kind(tab)}-card-${card}`;
@@ -30,7 +30,6 @@ export default {
     tab: 'enemies', reaction: 'pain', frames: 96, actions: [again(12, 'enemies', 'pain'), again(24, 'enemies', 'pain')],
   }),
   'foe-hit-quiet': studioReaction('foe-hit-quiet', 'One Set hit with the Effects switch off: the face and stars, no movement (creature studio)', { tab: 'enemies', reaction: 'pain', effectsOff: true }),
-  'fight-cheer': thirdCard('fight-cheer', 'A plain Set in a real fight (1-3): the fighter cheers it while the foe takes it', true, {}, '1-3'),
   'fighter-joy': studioReaction('fighter-joy', 'The fighter cheers a single Set (creature studio, first fighter card)', { tab: 'fighters', reaction: 'joy', streak: 1 }),
   'fighter-streak': studioReaction('fighter-streak', 'The fighter cheers a Set on a streak of 5 (creature studio)', { tab: 'fighters', reaction: 'joy', streak: 5 }),
   'fighter-ecstatic': studioReaction('fighter-ecstatic', 'The fighter cheers something that has already landed (a rainbow, a combo, a knockout): the hop at once', { tab: 'fighters', reaction: 'ecstatic', streak: 1 }),

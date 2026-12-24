@@ -191,7 +191,7 @@ export interface LabEnemyDef {
   hp: number;
   timerSec: number;
   coinReward: number;
-  /** Adventure-style dynamic active traits at floor start (e.g. 2D Shape+Color -> shifting 2D -> 3D -> 4D Shading!). */
+  /** Dynamic active traits at floor start (e.g. 2D Shape+Color -> shifting 2D -> 3D -> 4D Shading!). */
   startTraits: readonly AttributeName[];
   /** Optional mid-fight HP threshold (0..1) where traits shift or escalate! */
   shiftAtHpPct?: number;
@@ -589,7 +589,7 @@ export interface LabFightState {
   sourceDamage: Record<string, number>;
   /** Cumulative floor coins generated per chain source. */
   sourceCoins: Record<string, number>;
-  /** Full chronological Adventure-style match breakdown log for this floor. */
+  /** Full chronological match breakdown log for this floor. */
   matchHistory: LabMatchRecord[];
   lastMatchAtMs: number;
   elapsedMs: number;

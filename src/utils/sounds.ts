@@ -79,13 +79,6 @@ export const playLinkBurst = (count = 1): void => {
   if (typeof band?.cue === 'function') band.cue('linkBurst', { amount: count });
 };
 
-export const playCardDealing = (count: number, delayMs = 50): void => {
-  if (!sfxActive || !isChipReady()) return;
-  for (let i = 0; i < Math.min(count, 8); i++) {
-    setTimeout(() => { void playSound('cardSlide'); }, i * delayMs);
-  }
-};
-
 export const setAudioEnabled = (enabled: boolean): void => {
   syncSfxFlag(enabled);
 };

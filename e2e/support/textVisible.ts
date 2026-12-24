@@ -18,19 +18,6 @@ export async function assertAllTextVisible(page: Page, contextLabel: string): Pr
     }
 
     const criticalSelector = [
-      '[data-testid="story-intro"]',
-      '[data-testid="map-guide-banner"]',
-      '[data-testid="preview-coach"]',
-      '[data-testid="preview-lesson"]',
-      '[data-testid="run-coach-banner"]',
-      '[data-testid="run-foe-taunt"]',
-      '[data-testid="results-companion-bubble"]',
-      '[data-testid="results-star-breakdown"]',
-      '[data-testid="results-actions"]',
-      '[data-testid="lesson-modal"]',
-      '[data-testid="tutorial-tooltip"]',
-      '[data-testid="set-examples-modal"]',
-      '[data-testid="unlock-modal"]',
       '[data-testid="lab-demo-coach"]',
       '[data-testid="lab-win-rewards"]',
       '[data-testid="lab-crew-story"]',
@@ -61,6 +48,8 @@ export async function assertAllTextVisible(page: Page, contextLabel: string): Pr
       if (!parent) continue;
       if (parent.closest('svg')) continue;
       if (isHidden(parent)) continue;
+      // The invite link is one long address, shortened with … on purpose: the button copies all of it.
+      if (parent.closest('[data-testid="coop-invite-url"]')) continue;
 
       const range = document.createRange();
       range.selectNodeContents(node);

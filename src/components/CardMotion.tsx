@@ -212,16 +212,6 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
   );
 });
 
-export const CardLeaving: React.FC<{ effects?: boolean; children: React.ReactNode }> = memo(function CardLeaving({ children }) {
-  const shown = useSharedValue(1);
-  useEffect(() => {
-    shown.value = stayDelay(CARD_MOTION.leaveAfterMs, stayTiming(0, { duration: 1 }));
-    return () => cancelAnimation(shown);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ opacity: shown.value }));
-  return <Animated.View pointerEvents="none" style={[st.fill, style]}>{children}</Animated.View>;
-});
-
 const st = StyleSheet.create({
   fill: { flex: 1 },
   wash: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module, backgroundColor: CARD_MOTION.missWashColor },
