@@ -8,7 +8,8 @@ import {
   type CompiledEmote,
 } from '@/rig/rigPieces';
 import type { EmoteDef, RigEmotionId } from '@/rig/types';
-import { BONE, FACE, POSE_LEN, clamp, makePose } from './pose';
+import { BONE, FACE, POSE_LEN, clamp, makePose, ITEM } from './pose';
+import { isGlad } from './living';
 import type { HeroSoul } from './types';
 
 /* --------------------------------- postures --------------------------------- */
@@ -160,6 +161,7 @@ export function stillPose(emotion: RigEmotionId, set: StageSet, clip?: HeroClip 
   layPosture(out, POSTURES[emotion], set, clip ? 0 : 1);
   if (clip) addClip(out, clip.body, t, 1, [0, 0, 0, 1, 1]);
   finishPose(out, set);
+  out[ITEM.glad] = isGlad(emotion) ? 1 : 0;
   return out;
 }
 
@@ -169,7 +171,7 @@ export function stillPose(emotion: RigEmotionId, set: StageSet, clip?: HeroClip 
 const S = {
   time: 0, clipTime: 1, clipToken: 2, blend: 3, blinkT: 4, blinkNext: 5, lookNext: 6, lookX: 7, lookY: 8, seed: 9,
   earKick: 10, earNext: 11, prevHead: 12, prevY: 13, prevX: 14, faceIx: 15, hopT: 16, started: 17, prevEmotion: 18, wagBoost: 19,
-  earL: 20, earR: 22, tail: 24, armL: 26, armR: 28, hatR: 30, hatY: 32, cape: 34, neck: 36, head: 38, gx: 40, gy: 42, fxX: 44, vfxIx: 46, prevTail: 47,
+  earL: 20, earR: 22, tail: 24, armL: 26, armR: 28, hatR: 30, hatY: 32, cape: 34, neck: 36, head: 38, gx: 40, gy: 42, fxX: 44, vfxIx: 46, kick: 47,
 } as const;
 
 /** Next number in 0..1 from the seed kept in the simulation buffer. */
@@ -215,11 +217,11 @@ export function usePuppet(input: PuppetInput): Puppet {
   const sim = useSharedValue<number[]>(useMemo(() => {
     const s = new Array<number>(48).fill(0);
     s[S.time] = (seed % 997) / 40; s[S.seed] = seed; s[S.blinkT] = -1; s[S.blinkNext] = 1 + (seed % 17) / 8; s[S.lookNext] = 0.8 + (seed % 11) / 6; s[S.earNext] = 2 + (seed % 7) / 2;
-    s[S.clipToken] = -1; s[S.faceIx] = -1; s[S.vfxIx] = -1; s[S.prevEmotion] = -1;
+    s[S.clipToken] = -1; s[S.faceIx] = -1; s[S.vfxIx] = -1; s[S.prevEmotion] = -1; s[S.kick] = 99;
     return s;
   }, [seed]));
 
-  const q = POSTURES[emotion];
+  const q = POSTURES[emotion], glad = isGlad(emotion) ? 1 : 0;
   const { tempo, bounce, snap, sway, tailHz, tailDeg, earDeg, breathMs, lookEvery, blinkEvery } = soul;
   const body = clip?.body ?? null, faceAt = clip?.faceAt ?? null, faces = clip?.faces ?? null;
 
@@ -232,9 +234,9 @@ export function usePuppet(input: PuppetInput): Puppet {
     const t = s[S.time];
 
     /* the clip clock */
-    let u = -1, cut = false;
+    let u = -1, cut = false, kicked = false;
     if (body) {
-      if (s[S.clipToken] !== clipToken) { s[S.clipToken] = clipToken; s[S.clipTime] = 0; s[S.faceIx] = 0; s[S.vfxIx] = -1; cut = true; }
+      if (s[S.clipToken] !== clipToken) { s[S.clipToken] = clipToken; s[S.clipTime] = 0; s[S.faceIx] = 0; s[S.vfxIx] = -1; cut = true; kicked = true; }
       else s[S.clipTime] += dt * 1000;
       const dur = body.durationMs;
       if (body.loop) { u = (s[S.clipTime] % dur) / dur; if (s[S.clipTime] >= dur) { s[S.clipTime] -= dur; s[S.vfxIx] = -1; } }
@@ -345,6 +347,11 @@ export function usePuppet(input: PuppetInput): Puppet {
     out[BONE.cape + 2] += stepSpring(s, S.cape, S.cape + 1, clamp(-vX * 0.09 - vA * 0.04, -18, 18), 120, 8, dt, -26, 26) + Math.sin(t * 1.3) * 1.2;
     out[BONE.cape + 4] *= 1 - clamp(vY * 0.0012, -0.12, 0.1);
     out[BONE.neck + 2] += stepSpring(s, S.neck, S.neck + 1, clamp(-vX * 0.05 - vA * 0.03, -9, 9), 160, 10, dt, -12, 12);
+
+    /* living items answer a beat after the hero moves */
+    if (kicked) s[S.kick] = -0.1; else s[S.kick] = Math.min(99, s[S.kick] + dt);
+    out[ITEM.time] = t; out[ITEM.kick] = s[S.kick];
+    out[ITEM.glad] = now[ITEM.glad] + (glad - now[ITEM.glad]) * (1 - Math.exp(-dt * 5));
 
     for (let i = 0; i < POSE_LEN; i++) now[i] = out[i];
     faceBuf.value[FACE_BUF.fxPhase] = (faceBuf.value[FACE_BUF.fxPhase] + dt * 4.4) % 6.2832;

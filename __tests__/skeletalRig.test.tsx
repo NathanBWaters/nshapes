@@ -232,7 +232,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
 
     it('generates zero-NaN vector geometry for every cosmetic × every swatch × all 6 characters', () => {
       let totalShapes = 0;
-      for (const item of COSMETICS) {
+      for (const item of COSMETICS.filter(c => !c.living)) {
         const variants = [{ tag: 'default', colors: item.defaultColors }, ...(item.swatches ?? []).map(sw => ({ tag: sw.id, colors: resolveCosmeticColors(item, sw.id) }))];
         for (const char of CHARACTERS) {
           for (const v of variants) {

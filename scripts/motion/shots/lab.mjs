@@ -102,4 +102,14 @@ export default {
     ambient: 0,
     frames: 60,
   },
+  'lab-souvenir': {
+    id: 'lab-souvenir',
+    about: 'Summit Peak end screen: two souvenirs that followed you home pop in, then the first is put on',
+    path: '/dev/lab?view=victory&floor=5&fighter=Fox&seed=9',
+    viewport: { width: 390, height: 844 },
+    ready: (p, h) => h.until('lab-souvenirs'),
+    trigger: async () => {},
+    actions: [{ at: 60, do: p => p.locator('[data-testid^="lab-souvenir-wear-"]').first().dispatchEvent('click') }],
+    frames: 110, preroll: 1, settleMs: 0, ambient: 0, mute: ['DEAD-STRETCH'],
+  },
 };

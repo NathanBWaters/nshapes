@@ -280,15 +280,15 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     expect([fxClock.slow, mockClipboardSet.mock.calls.length > 0]).toEqual([2, true]);
   });
 
-  it('/dev Studio Hub links cleanly to all 12 live studios and preset routes', () => {
-    expect(DEV_STUDIOS).toHaveLength(12);
+  it('/dev Studio Hub links cleanly to all 13 live studios and preset routes', () => {
+    expect(DEV_STUDIOS).toHaveLength(13);
     const view = render(wrap(<DevStudioHub />));
     for (const studio of DEV_STUDIOS) expectIds(view, `dev-studio-card-${studio.id}`);
     for (const [testId, route] of [
       ['dev-preset-sandbox', '/dev/adventure?save=maxed&level=1-4D'], ['dev-studio-link-summit', '/dev/summit?start=true'],
       ['dev-studio-link-rewards', '/dev/rewards'], ['dev-preset-rewards-reel', '/dev/rewards?tab=summit&crew=3&modal=reel'],
       ['dev-studio-link-rig-studio', '/dev/rig-studio'], ['dev-studio-link-svg-pipeline', '/dev/svg-pipeline'],
-      ['dev-studio-link-synergy', '/dev/synergy'], ['dev-studio-link-spotlight', '/dev/spotlight'],
+      ['dev-studio-link-living-items', '/dev/living-items'], ['dev-studio-link-synergy', '/dev/synergy'], ['dev-studio-link-spotlight', '/dev/spotlight'],
     ] as const) { press(view, testId); expect(mockRouterPush).toHaveBeenCalledWith(route); }
   });
 

@@ -47,7 +47,7 @@ export function createDefaultWardrobeMap(): CharacterWardrobeMap {
 }
 
 const isLoadoutEmpty = (lo: WardrobeLoadout): boolean =>
-  countEquippedCosmetics(lo) === 0 && cleanEyeStyle(lo.eyeStyle) === 'default' && !lo.favoriteEmoteId;
+  countEquippedCosmetics(lo) === 0 && cleanEyeStyle(lo.eyeStyle) === 'default' && !lo.favoriteEmoteId && !lo.coat && !lo.iris;
 
 function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
   const next = createDefaultWardrobeMap();
@@ -59,6 +59,7 @@ function cloneMap(map: CharacterWardrobeMap): CharacterWardrobeMap {
       eyeStyle: cleanEyeStyle(src.eyeStyle),
       swatches: { ...(src.swatches ?? {}) },
       favoriteEmoteId: src.favoriteEmoteId ?? null,
+      ...(src.coat ? { coat: src.coat } : null), ...(src.iris ? { iris: src.iris } : null),
     };
   }
   return next;
@@ -319,6 +320,18 @@ export function setEyeStyleInMap(
   return updateChar(map, characterId, (current) => { current.eyeStyle = cleanEyeStyle(eyeStyle); });
 }
 
+export interface HeroLook { coat?: string | null; iris?: string | null; }
+/** Change the coat or the eye colour; `null` goes back to natural, leaving one out keeps it. */
+export function setLookInMap(map: CharacterWardrobeMap, characterId: RigCharacterId, look: HeroLook): CharacterWardrobeMap {
+  return updateChar(map, characterId, (current) => {
+    for (const key of ['coat', 'iris'] as const) {
+      if (look[key] === undefined) continue;
+      const id = cleanId(look[key]);
+      if (id) current[key] = id; else delete current[key];
+    }
+  });
+}
+
 export function setFavoriteEmoteInMap(
   map: CharacterWardrobeMap, characterId: RigCharacterId, emoteId: string | null
 ): CharacterWardrobeMap {
@@ -337,7 +350,7 @@ export function countEquippedCosmetics(loadout?: WardrobeLoadout | null): number
 }
 
 export function hasCustomWardrobeStyle(loadout?: WardrobeLoadout | null): boolean {
-  return Boolean(loadout && (countEquippedCosmetics(loadout) > 0 || cleanEyeStyle(loadout.eyeStyle) !== 'default'));
+  return Boolean(loadout && (countEquippedCosmetics(loadout) > 0 || cleanEyeStyle(loadout.eyeStyle) !== 'default' || loadout.coat || loadout.iris));
 }
 
 export function areLoadoutsEqual(a?: WardrobeLoadout | null, b?: WardrobeLoadout | null): boolean {
@@ -346,6 +359,7 @@ export function areLoadoutsEqual(a?: WardrobeLoadout | null, b?: WardrobeLoadout
     if ((na[slot] ?? null) !== (nb[slot] ?? null)) return false;
     if ((na.swatches?.[slot] ?? null) !== (nb.swatches?.[slot] ?? null)) return false;
   }
+  if (na.coat !== nb.coat || na.iris !== nb.iris) return false;
   return cleanEyeStyle(na.eyeStyle) === cleanEyeStyle(nb.eyeStyle) && (na.favoriteEmoteId ?? null) === (nb.favoriteEmoteId ?? null);
 }
 
@@ -430,6 +444,8 @@ export function resolveLoadoutForRenderer(loadout?: WardrobeLoadout | null): {
   equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
   eyeStyle: EyeStyleSelection;
+  coat?: string;
+  iris?: string;
 } {
   const equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>> = {};
   const colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>> = {};
@@ -445,7 +461,7 @@ export function resolveLoadoutForRenderer(loadout?: WardrobeLoadout | null): {
       equipped[slot] = null;
     }
   }
-  return { equipped, colorOverrides, eyeStyle };
+  return { equipped, colorOverrides, eyeStyle, coat: loadout.coat, iris: loadout.iris };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -481,6 +497,7 @@ export const WardrobeStorage = {
     mutateAndSave(character, (m, id) => setCosmeticSwatchInMap(m, id, slot, swatchId)),
   setEyeStyle: (character: CharInput, eyeStyle: EyeStyleSelection | null): CharacterWardrobeMap =>
     mutateAndSave(character, (m, id) => setEyeStyleInMap(m, id, eyeStyle), eyeStyle && eyeStyle !== 'default' ? eyeAssetKey(eyeStyle) : null),
+  setLook: (character: CharInput, look: HeroLook): CharacterWardrobeMap => mutateAndSave(character, (m, id) => setLookInMap(m, id, look)),
   setFavoriteEmote: (character: CharInput, emoteId: string | null): CharacterWardrobeMap =>
     mutateAndSave(character, (m, id) => setFavoriteEmoteInMap(m, id, emoteId), emoteId ? emoteAssetKey(emoteId) : null),
   setLoadout: (character: CharInput, loadout: WardrobeLoadout): CharacterWardrobeMap =>

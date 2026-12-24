@@ -6,6 +6,7 @@ import {
 import { CAPES, CAPES_BY_ID } from './capes';
 import { EYEWEAR, EYEWEAR_BY_ID } from './eyewear';
 import { HATS, HATS_BY_ID } from './hats';
+import { LIVING_ITEMS } from './living';
 import { NECKWEAR, NECKWEAR_BY_ID } from './neck';
 import { OUTFITS, OUTFITS_BY_ID } from './outfits';
 import { PROPS, PROPS_BY_ID } from './props';
@@ -13,11 +14,12 @@ import { PROPS, PROPS_BY_ID } from './props';
 export { CAPES, CAPES_BY_ID } from './capes';
 export { EYEWEAR, EYEWEAR_BY_ID } from './eyewear';
 export { HATS, HATS_BY_ID } from './hats';
+export { LIVING_ITEMS } from './living';
 export { NECKWEAR, NECKWEAR_BY_ID } from './neck';
 export { OUTFITS, OUTFITS_BY_ID } from './outfits';
 export { PROPS, PROPS_BY_ID } from './props';
 
-/** Full 100% free Style Store cosmetic catalog (149 hand-inked mochi storybook & Alien Invasion items across 6 slots). */
+/** Full 100% free Style Store cosmetic catalog (149 hand-inked items and 24 painted living ones, across 6 slots). */
 export const COSMETICS: readonly CosmeticItemDef[] = [
   ...HATS,
   ...EYEWEAR,
@@ -25,16 +27,19 @@ export const COSMETICS: readonly CosmeticItemDef[] = [
   ...OUTFITS,
   ...CAPES,
   ...PROPS,
+  ...LIVING_ITEMS,
 ];
+
+const withLiving = (slot: CosmeticSlot, items: readonly CosmeticItemDef[]): readonly CosmeticItemDef[] => [...LIVING_ITEMS.filter((i) => i.slot === slot), ...items];
 
 /** Cosmetics grouped by wardrobe slot. */
 export const COSMETICS_BY_SLOT: Readonly<Record<CosmeticSlot, readonly CosmeticItemDef[]>> = {
-  hat: HATS,
-  eyewear: EYEWEAR,
-  neck: NECKWEAR,
-  outfit: OUTFITS,
-  cape: CAPES,
-  prop: PROPS,
+  hat: withLiving('hat', HATS),
+  eyewear: withLiving('eyewear', EYEWEAR),
+  neck: withLiving('neck', NECKWEAR),
+  outfit: withLiving('outfit', OUTFITS),
+  cape: withLiving('cape', CAPES),
+  prop: withLiving('prop', PROPS),
 };
 
 /** Fast O(1) lookup table from cosmetic ID to definition. */
@@ -45,6 +50,7 @@ export const COSMETICS_BY_ID: Readonly<Record<string, CosmeticItemDef>> = {
   ...OUTFITS_BY_ID,
   ...CAPES_BY_ID,
   ...PROPS_BY_ID,
+  ...Object.fromEntries(LIVING_ITEMS.map((i) => [i.id, i])),
 };
 
 export function getCosmeticById(id?: string | null): CosmeticItemDef | null {

@@ -354,7 +354,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               <PaperSticker borderPx={3.4} showShadow animated={!IS_TEST_ENV && appActive && !reduced}>
                 <SkeletalRigRenderer
                   character={charDef} equipped={resolved.equipped} colorOverrides={resolved.colorOverrides}
-                  eyeStyle={resolved.eyeStyle} emote={activeEmote} emotePlayId={emotePlayId} reaction={reaction}
+                  eyeStyle={resolved.eyeStyle} coat={resolved.coat} iris={resolved.iris} emote={activeEmote} emotePlayId={emotePlayId} reaction={reaction}
                   emotion={inspectingEyes ? 'neutral' : undefined} blinkStageOverride={inspectingEyes ? 0 : undefined}
                   mood="idle" size={heroSize} animate={!IS_TEST_ENV && appActive && !reduced}
                 />

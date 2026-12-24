@@ -60,7 +60,10 @@ import {
   cancelShared, isSwatchSelected, useRigStageFeedback, wardrobeSt,
 } from './wardrobeShared';
 
-export type StoreTabId = CosmeticSlot | 'eyes' | 'emotes' | 'emotions';
+import { IRISES, coatsFor } from '@/heroes/coats';
+import { HERO_FEEL } from '@/heroes/souls';
+
+export type StoreTabId = CosmeticSlot | 'coats' | 'eyes' | 'emotes' | 'emotions';
 type EmotionMetaItem = typeof EMOTION_LIST[number];
 interface StoreTabMeta { id: StoreTabId; label: string; icon: IconName; craftIcon?: CraftIconName }
 
@@ -73,6 +76,7 @@ const OUTFIT_TABS: readonly StoreTabMeta[] = [
   { id: 'prop', label: 'Props', icon: 'lorc/crystal-wand', craftIcon: 'wand' },
 ];
 const STYLE_TABS: readonly StoreTabMeta[] = [
+  { id: 'coats', label: 'Coats', icon: 'delapouite/sparkles', craftIcon: 'dice' },
   { id: 'eyes', label: 'Eyes', icon: 'delapouite/sparkles', craftIcon: 'eye' },
   { id: 'emotes', label: 'Emotes', icon: 'delapouite/party-popper', craftIcon: 'sparkles' },
   { id: 'emotions', label: 'Faces', icon: 'lorc/drama-masks', craftIcon: 'jester' },
@@ -105,6 +109,7 @@ const BIOME_BACKDROP_SKY: Readonly<Record<BiomeId, string>> = {
 
 const INK = PAPER.ink;
 const IS_JEST_ENV = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
+const IRIS_OPTIONS: readonly { id: string | null; name: string; color: string }[] = [{ id: null, name: 'Natural', color: '#8A4B2A' }, ...IRISES];
 const EMPTY_EYE_STYLES: readonly EyeStyleDef[] = [];
 const EMPTY_EMOTES: readonly EmoteDef[] = [];
 const EMPTY_EMOTIONS: readonly EmotionMetaItem[] = [];
@@ -233,7 +238,7 @@ const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
             {renderPortrait && charResolved ? (
               <SkeletalRigRenderer
                 character={char} equipped={charResolved.equipped} colorOverrides={charResolved.colorOverrides}
-                eyeStyle={charResolved.eyeStyle} silhouette={hideUnrescuedIdentity}
+                eyeStyle={charResolved.eyeStyle} coat={charResolved.coat} iris={charResolved.iris} silhouette={hideUnrescuedIdentity}
                 size={charPortraitSize} animate={false} lightweight closeup="face"
               />
             ) : (
@@ -325,7 +330,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
   const {
     loadouts, unlockedAssets, unseenAssets, unseenCount, isAssetNew, markAssetSeen,
     isCosmeticUnlocked, isEyeStyleUnlocked, isEmoteUnlocked, storeCharacter, setStoreCharacter,
-    equipCosmetic, setSwatch, setEyeStyle, setFavoriteEmote, randomizeCharacter, resetCharacter,
+    equipCosmetic, setSwatch, setEyeStyle, setLook, setFavoriteEmote, randomizeCharacter, resetCharacter,
   } = useWardrobe();
 
   const [activeCharId, setActiveCharId] = useState<RigCharacterId>(
@@ -548,7 +553,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
 
   const newCountByTab = useMemo<Record<StoreTabId, number>>(() => {
     const counts: Record<StoreTabId, number> = {
-      hat: 0, eyewear: 0, neck: 0, outfit: 0, cape: 0, prop: 0, eyes: 0, emotes: 0, emotions: 0,
+      hat: 0, eyewear: 0, neck: 0, outfit: 0, cape: 0, prop: 0, coats: 0, eyes: 0, emotes: 0, emotions: 0,
     };
     for (const slot of COSMETIC_SLOTS) for (const item of COSMETICS_BY_SLOT[slot]) if (unseenAssets.has(cosmeticAssetKey(item.id))) counts[slot] += 1;
     for (const eye of EYE_STYLES) if (unseenAssets.has(eyeAssetKey(eye.id))) counts.eyes += 1;
@@ -655,6 +660,28 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
     flashCaption(`Eyes: ${eyeDef?.name ?? selection}`);
   };
 
+  const handleSelectCoat = (id: string | null, name: string) => {
+    triggerHaptic('light');
+    sfx(id ? 'confirm' : 'deselect');
+    setPreferNeutralEyes(false);
+    setActiveEmote(null);
+    setSelectedEmotion(null);
+    setLastEquippedPeelKey(`coats:${id ?? 'natural'}`);
+    setLook(activeCharId, { coat: id });
+    pulseStagePop();
+    triggerReaction(id ? 'joy' : 'relief');
+    flashCaption(id ? `Coat: ${name}` : `Natural coat for ${activeCharacter.name}`);
+  };
+
+  const handleSelectIris = (id: string | null, name: string) => {
+    triggerHaptic('light');
+    sfx('click');
+    enterEyeInspect();
+    setLook(activeCharId, { iris: id });
+    pulseStagePop();
+    flashCaption(`Eye color: ${name}`);
+  };
+
   const handleSelectTab = (tabId: StoreTabId) => {
     sfx('click');
     setActiveTab(tabId);
@@ -679,6 +706,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
       emotes: EMOTES.filter((e) => isEmoteUnlocked(e.id)),
       eyeStyles: EYE_STYLES.filter((e) => isEyeStyleUnlocked(e.id)),
     });
+    const coats = coatsFor(activeCharId), dice = (n: number) => Math.floor(Math.random() * n);
+    setLook(activeCharId, { coat: coats[dice(coats.length + 1)]?.id ?? null, iris: IRISES[dice(IRISES.length + 2)]?.id ?? null });
     setSelectedEmotion(null);
     playEmoteOnStage(getEmoteById(rolled.favoriteEmoteId) ?? null);
     triggerReaction('ecstatic');
@@ -717,7 +746,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
     isCompactLandscape,
     isUltraNarrow,
   });
-  const heroSize = stageMetrics.heroSize;
+  // A fishbowl or a stack of pancakes needs headroom inside the window.
+  const heroSize = Math.round(stageMetrics.heroSize * (equipped.hat?.living && !previewBare ? 0.82 : 1));
   const thumbSize = activeTab === 'prop' ? (isWide ? 68 : isUltraNarrow ? 50 : 58) : (isWide ? 82 : isUltraNarrow ? 64 : 76);
   const noneThumbSize = isWide ? 56 : isUltraNarrow ? 42 : 48;
   const eyeThumbSize = isWide ? 72 : 52;
@@ -801,7 +831,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
 
   const renderCategoryTab = (t: StoreTabMeta) => {
     const isOn = activeTab === t.id;
-    const hasEquipped = t.id === 'eyes' ? activeEyeStyle !== 'default' : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
+    const hasEquipped = t.id === 'coats' ? Boolean(activeLoadout?.coat) : t.id === 'eyes' ? activeEyeStyle !== 'default' || Boolean(activeLoadout?.iris) : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
     const tabNewCount = newCountByTab[t.id] ?? 0;
     return (
       <TactilePressable
@@ -862,7 +892,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
                 <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase animated={isInteractive && appActive} baseOffsetY={isWide ? -6 : -4}>
                   <SkeletalRigRenderer
                     character={activeCharacter} equipped={previewBare ? undefined : equipped}
-                    colorOverrides={previewBare ? undefined : colorOverrides} eyeStyle={stageEyeStyle}
+                    colorOverrides={previewBare ? undefined : colorOverrides} eyeStyle={stageEyeStyle} coat={activeLoadout?.coat} iris={activeLoadout?.iris}
                     size={heroSize} emotion={heroEmotion} mood="idle" reaction={reaction}
                     emote={activeEmote} emotePlayId={emotePlayId} animate={isInteractive && appActive}
                     showShadow={false} testID="style-store-hero-rig"
@@ -970,8 +1000,30 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
         </View>
       )}
 
+      {activeTab === 'eyes' && (
+        <View style={[st.swatchBar, !isWide && st.swatchBarCompact]} testID="style-store-iris-bar">
+          <HubPlate kind="wardrobeSwatchTray" />
+          <Text style={st.swatchBarLabel}>COLOR</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, minWidth: 0 }} contentContainerStyle={st.swatchRow}>
+            {IRIS_OPTIONS.map((o) => {
+              const on = (activeLoadout?.iris ?? null) === o.id;
+              return (
+                <TactilePressable
+                  key={o.id ?? 'natural'} testID={`style-store-iris-${o.id ?? 'natural'}`} translateY={BTN_PRESS.smallTranslateY}
+                  onPress={() => handleSelectIris(o.id, o.name)} hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+                  accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${o.name} eyes`}
+                  style={[st.swatchDotBtn, on && st.swatchDotBtnActive]}
+                >
+                  <View style={[st.swatchCircle, { backgroundColor: o.color }]} />
+                </TactilePressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
       <Animated.View style={[st.gridScroll, catalogFadeStyle]}>
-      <ScrollView style={st.gridScroll} contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={st.gridScroll} contentContainerStyle={{ paddingTop: activeSlot ? 9 : 0, paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
         {activeSlot && (
           <View style={st.itemGrid} testID={`style-store-grid-${activeSlot}`}>
             <StoreGridTile
@@ -1011,12 +1063,29 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
                   accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${item.name}, locked, tap to try on, ${fullHint}`}
                   media={
                     <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
-                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={thumbSize} paperCutout={false} />
+                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={item.living ? Math.round(thumbSize * 0.84) : thumbSize} paperCutout={false} />
                     </View>
                   }
                 />
               );
             })}
+          </View>
+        )}
+
+        {activeTab === 'coats' && (
+          <View testID="style-store-grid-coats">
+            <Text style={st.creed} testID="style-store-creed">{HERO_FEEL[activeCharId].creed}</Text>
+            <View style={st.itemGrid}>
+              {[{ id: null, name: 'Natural' }, ...coatsFor(activeCharId)].map((c, idx) => (
+                <StoreGridTile
+                  key={c.id ?? 'natural'} testID={`style-store-coat-${c.id ?? 'natural'}`} selected={(activeLoadout?.coat ?? null) === c.id}
+                  animatePeel={lastEquippedPeelKey === `coats:${c.id ?? 'natural'}`} peelSign={idx % 2 === 0 ? 1 : -1}
+                  onPress={() => handleSelectCoat(c.id, c.name)} accessibilityLabel={`${c.name} coat`}
+                  isWide={isWide} width={isWide ? '47.5%' : '47%'} name={c.name}
+                  media={<SkeletalRigRenderer character={activeCharacter} coat={c.id} iris={activeLoadout?.iris} emotion="neutral" size={isWide ? 104 : 72} animate={false} paperRim />}
+                />
+              ))}
+            </View>
           </View>
         )}
 
@@ -1029,7 +1098,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
               isWide={isWide} width={gridCardWidth} name="Default" tagline={`Signature: ${signatureEyeName}`}
               media={
                 <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
-                  <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={activeCharacter.defaultEyeStyle} size={eyeThumbSize} /></View>
+                  <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={activeCharacter.defaultEyeStyle} size={eyeThumbSize} coat={activeLoadout?.coat} iris={activeLoadout?.iris} /></View>
                 </View>
               }
             />
@@ -1052,7 +1121,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalInnerProps> = ({
                   accessibilityLabel={unlocked ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}` : `${eye.name} eyes, locked, tap to try on, ${fullHint}`}
                   media={
                     <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
-                      <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={eye.id} size={eyeThumbSize} /></View>
+                      <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={eye.id} size={eyeThumbSize} coat={activeLoadout?.coat} iris={activeLoadout?.iris} /></View>
                     </View>
                   }
                 />
@@ -1311,11 +1380,12 @@ const st = StyleSheet.create({
   stageCaptionPillText: { fontFamily: BODY_FONT, fontSize: 10.5, lineHeight: 13.5, fontWeight: '800', color: COLORS.tealSurface },
   stageFloatingControls: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   stageFloatingControlsWide: { alignSelf: 'flex-end' },
+  creed: { fontFamily: DISPLAY_FONT, fontSize: 15, color: PAPER.cream, textAlign: 'center', paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10 },
   floatingSurpriseBtn: { position: 'relative', minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6 },
   floatingSurpriseBtnWide: { minHeight: 36, paddingHorizontal: 12 },
   floatingSurpriseText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 12, fontWeight: '900', letterSpacing: 0.25, color: INK },
   floatingResetBtn: { position: 'relative', width: 34, height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  floatingResetBtnWide: { width: undefined, height: undefined, minHeight: 36, paddingHorizontal: 14, gap: 5 },
+  floatingResetBtnWide: { width: 'auto', height: 'auto', minHeight: 36, paddingHorizontal: 14, gap: 5 },
   stopEmoteChip: { alignSelf: 'flex-start', backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: COLORS.redSurface, paddingHorizontal: 8, paddingVertical: 2 },
   stopEmoteText: { fontSize: 10.5, fontWeight: '900', color: COLORS.redSurface },
   resetBtnText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK },

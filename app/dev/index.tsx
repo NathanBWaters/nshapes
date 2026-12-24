@@ -1,5 +1,5 @@
 /**
- * /dev Studio Index Hub: links to all 12 live studios with 1-click preset shortcuts.
+ * /dev Studio Index Hub: links to all 13 live studios with 1-click preset shortcuts.
  */
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -56,6 +56,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
   { id: 'sound', title: 'Audio & Mastering Studio', route: '/dev/sound', icon: 'delapouite/sound-on', blurb: 'Audition all 60 weapon voices, 180 weapon evolution themes, phone-speaker EQ, and adaptive tracks.' },
   { id: 'fighters', title: 'Critter & Relic Studio', route: '/dev/fighters', icon: 'lorc/cat', blurb: 'Pet, poke, and stress-test all 6 Fighters, custom Enemy rigs, wear-and-tear states, and Weapon avatars.' },
   { id: 'rig-studio', title: 'Skeletal Rig & Fit-Matrix Studio', route: '/dev/rig-studio', icon: 'delapouite/jester-hat', blurb: 'Inspect the 6xCosmetic Fit Matrix (hats, shades, outfits, capes, props), all 23 gameplay emotions, emotes, and silhouette audits.' },
+  { id: 'living-items', title: 'Living Items Studio', route: '/dev/living-items', icon: 'lorc/jellyfish', blurb: 'All 24 painted things with a life of their own, worn by the heroes. Tap one to set it off.' },
   { id: 'svg-pipeline', title: 'Nano Banana → Omni → SVG Pipeline', route: '/dev/svg-pipeline', icon: 'caro-asercion/axolotl', blurb: 'Step-by-step interactive walkthrough comparing original Google Doc art, Pose0, Gemini Omni 1.2 Flash video studies, and live 60fps 100% programmatic SVG.' },
   { id: 'results', title: 'Results & Reveal Studio', route: '/dev/results', icon: 'lorc/trophy', blurb: 'Preview star stamps, unlock reveals, defeat screens, and post-battle pacing.' },
   { id: 'analytics', title: 'Balance & Telemetry Studio', route: '/dev/analytics', icon: 'delapouite/chart', blurb: 'Inspect 1.00× weapon/evolution power multipliers, Balance Eras, and Sim-vs-Live telemetry.' },

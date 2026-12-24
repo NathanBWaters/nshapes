@@ -1,9 +1,9 @@
 /**
  * Canonical Wardrobe Asset Distribution & Unlock Catalog for TrioEvo.
- * Single source of truth for all 167 free unlockable wardrobe assets (149 cosmetics, 10 eyes, 8 emotes).
+ * Single source of truth for all 191 free unlockable wardrobe assets (173 cosmetics, 10 eyes, 8 emotes).
  */
 import type { IconName } from '@/components/Icon';
-import { COSMETICS, COSMETICS_BY_ID } from './cosmetics';
+import { COSMETICS, COSMETICS_BY_ID, LIVING_ITEMS } from './cosmetics';
 import { EYE_STYLES, EYE_STYLES_BY_ID } from './emotions';
 import { EMOTES, getEmoteById } from './emotes';
 import type { CosmeticItemDef, CosmeticSlot, EmoteDef, EyeStyleDef, EyeStyleId } from './types';
@@ -40,17 +40,23 @@ export type WardrobeUnlockSource =
   | { kind: 'spire_act1_boss' }
   | { kind: 'spire_victory' }
   | { kind: 'spire_ascension'; minAscension: number }
-  | { kind: 'spire_daily' };
+  | { kind: 'spire_daily' }
+  /** A living thing that follows you home from a Summit Peak climb (`src/lab/souvenirs.ts`). */
+  | { kind: 'peak_souvenir' };
 
 export interface WardrobeUnlockRule { key: WardrobeAssetKey; source: WardrobeUnlockSource; }
 
 export const STARTER_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
   'cosmetic:propeller_beanie', 'cosmetic:cool_shades', 'cosmetic:star_bandana',
   'cosmetic:explorer_vest', 'cosmetic:hero_cape', 'cosmetic:foam_finger',
+  'cosmetic:goldfish_bowl', 'cosmetic:googly_goggles', 'cosmetic:banana_phone',
   'eye:happy_arcs', 'eye:spiral_swirl', 'emote:victory_boogie', 'emote:bouncy_vibe',
 ];
 
 export const STARTER_WARDROBE_ASSET_SET: ReadonlySet<string> = new Set(STARTER_WARDROBE_ASSET_KEYS);
+
+/** Living things you do not start with: each finished Summit Peak climb brings one home. */
+export const PEAK_SOUVENIRS: readonly WardrobeAssetKey[] = LIVING_ITEMS.map((c) => cosmeticAssetKey(c.id)).filter((k) => !STARTER_WARDROBE_ASSET_SET.has(k));
 
 export interface EarlyCampaignCosmeticDrop {
   levelId: '1-1' | '1-2' | '1-3' | '1-4' | '1-5';
@@ -172,6 +178,7 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   ...spire({ kind: 'spire_victory' }, 'cosmetic:champion_trophy', 'cosmetic:tiny_top_hat', 'cosmetic:dapper_tuxedo', 'cosmetic:royal_crown', 'cosmetic:angel_wings'),
   ...spire({ kind: 'spire_ascension', minAscension: 1 }, 'cosmetic:cyber_visor', 'cosmetic:golden_halo', 'emote:counter_stance'),
   ...spire({ kind: 'spire_daily' }, 'emote:cool_shades_flex', 'cosmetic:pixel_shades'),
+  ...PEAK_SOUVENIRS.map((key): WardrobeUnlockRule => ({ key, source: { kind: 'peak_souvenir' } })),
 ];
 
 export const ALL_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
@@ -260,6 +267,7 @@ export function formatWardrobeUnlockShortHint(source: WardrobeUnlockSource): str
     case 'spire_victory': return 'Summit Win';
     case 'spire_ascension': return `Summit Asc ${source.minAscension}+`;
     case 'spire_daily': return 'Daily Summit';
+    case 'peak_souvenir': return 'Summit Peak';
   }
 }
 
@@ -282,6 +290,7 @@ export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
     case 'spire_victory': return 'Win a Starfall Summit climb';
     case 'spire_ascension': return `Clear Starfall Summit Ascension ${source.minAscension}+`;
     case 'spire_daily': return 'Complete a Daily Climb in Starfall Summit';
+    case 'peak_souvenir': return 'Climb Summit Peak to floor 3 or higher. Something will follow you home';
   }
 }
 

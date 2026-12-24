@@ -2,7 +2,7 @@
  * The end of a climb. Won: your hero at the summit. Lost: your hero in the snow, and how close the foe was.
  * One line of what happened, three numbers, and one gold button for what most people want next.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
@@ -14,6 +14,7 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LabClimbRidge } from './LabClimbTrail';
 import { LabPlace } from './LabPlace';
+import { LabSouvenirs } from './LabSouvenirs';
 import { enemyForLabFloor } from './catalog';
 import type { LabRunState } from './types';
 
@@ -57,6 +58,8 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const foe = enemyForLabFloor(run.floor);
   const retries = run.retriesLeft ?? 0;
   const canRetry = !won && !coop.on && retries > 0;
+  /** Dressed in something that followed you home: the hero hops. */
+  const [hops, setHops] = useState(0);
   const heroSize = short ? 104 : 136;
 
   const primary = canRetry
@@ -74,7 +77,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
           <View style={s.stage}>
             <Text style={[s.headline, { fontSize: scaleText(short ? 27 : 33, textScale) }]} accessibilityRole="header">{won ? 'You reached the top!' : `Floor ${run.floor} got you`}</Text>
             <View style={s.cast}>
-              <FighterAvatar character={run.fighter} size={heroSize} mood={won ? 'victory' : 'defeat'} paperCutout showStandeeBase />
+              <FighterAvatar character={run.fighter} size={heroSize} mood={won ? 'victory' : 'defeat'} reaction={hops > 0 ? { type: 'joy', id: hops } : null} paperCutout showStandeeBase />
               {!won && <EnemyAvatar enemy={foe.enemy} size={Math.round(heroSize * 0.94)} hp={foeHpLeft} maxHp={foe.hp} mood="idle" lightweight paperCutout showStandeeBase />}
             </View>
             {!won && foeHpLeft > 0 && (
@@ -85,6 +88,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
 
         <View style={s.body}>
           {won && <LabClimbRidge floor={run.floor} height={92} style={s.ridge} />}
+          <LabSouvenirs run={run} onWear={() => setHops((n) => n + 1)} />
           <View style={s.facts}>
             <Fact icon="fist" value={run.stats.totalDamage} label="Damage" />
             <Fact icon="flame" value={run.stats.biggestChainDamage} label="Best Set" />
@@ -116,7 +120,7 @@ const s = StyleSheet.create({
   scroll: { paddingBottom: 20 },
   stage: { alignItems: 'center', gap: 4, paddingTop: 6, paddingBottom: 12 },
   headline: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', textAlign: 'center', textShadowColor: 'rgba(38, 20, 60, 0.9)', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 3 },
-  cast: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12 },
+  cast: { marginTop: 14, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12 },
   close: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', backgroundColor: 'rgba(24, 28, 52, 0.72)', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 4, textAlign: 'center' },
   body: { padding: 12, gap: 13, maxWidth: 560, width: '100%', alignSelf: 'center' },
   ridge: { borderRadius: 16, backgroundColor: '#DCEBF2' },

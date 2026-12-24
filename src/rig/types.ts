@@ -316,6 +316,8 @@ export interface CosmeticItemDef {
   outfitLayers?: OutfitLayerRenderers;
   physics?: 'rigid' | 'bouncy' | 'flowing' | 'floating';
   previewEmotion?: RigEmotionId;
+  /** Painted in moving pieces by `src/heroes/living.ts`; it has no vector shapes and no colour choices. */
+  living?: true;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -384,6 +386,8 @@ export interface WardrobeLoadout {
   eyeStyle?: EyeStyleSelection | null;
   swatches?: Partial<Record<CosmeticSlot, string>>;
   favoriteEmoteId?: string | null;
+  /** A dyed coat of this hero (`src/heroes/coats.ts`), and an eye colour. Left out when natural. */
+  coat?: string; iris?: string;
 }
 
 export type CharacterWardrobeMap = Record<RigCharacterId, WardrobeLoadout>;
@@ -408,6 +412,8 @@ export interface SkeletalRigRendererProps {
   equipped?: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   colorOverrides?: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
   eyeStyle?: EyeStyleSelection | null;
+  coat?: string | null;
+  iris?: string | null;
   size?: number;
   biomeId?: BiomeId;
   cadence?: RigCadence;

@@ -1,5 +1,5 @@
 /**
- * Tests for 167/167 Wardrobe Asset Distribution, batched Adventure weapon level-ups,
+ * Tests for 191/191 Wardrobe Asset Distribution, batched Adventure weapon level-ups,
  * batched live-equip Wardrobe unlocks (`UnlockReveal`, `WardrobeUnlockModal`, `WardrobeUnlockView`),
  * and playtest cosmetic regressions.
  */
@@ -49,9 +49,9 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
   beforeEach(() => { WardrobeStorage.resetAll(); mockSfx.mockClear(); mockCue.mockClear(); mockAudition.mockClear(); mockAuditionEvolution.mockClear(); });
   afterEach(() => { WardrobeStorage.resetAll(); });
 
-  describe('1. Complete 167/167 Wardrobe Asset Distribution & Storage Persistence', () => {
-    it('accounts for 100% of cosmetics (149), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
-      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(167);
+  describe('1. Complete 191/191 Wardrobe Asset Distribution & Storage Persistence', () => {
+    it('accounts for 100% of cosmetics (173), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
+      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(191);
       const seen = new Set<string>();
       const levelById = new Map(LEVELS.map(l => [l.id, l]));
       for (const k of STARTER_WARDROBE_ASSET_KEYS) {
@@ -98,7 +98,7 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
 
     it('gates locked cosmetics in StyleStoreModal with clear unlock hints and restricts Surprise Me! to unlocked items', () => {
       const view = render(wrap(<StyleStoreModal visible onClose={noop} initialCharacter="orange_tabby" />));
-      expect([Boolean(view.getByTestId('style-store-unlock-count')), Boolean(view.getByText('10/167')), Boolean(view.getByTestId('style-store-locked-royal_crown'))]).toEqual([true, true, true]);
+      expect([Boolean(view.getByTestId('style-store-unlock-count')), Boolean(view.getByText('13/191')), Boolean(view.getByTestId('style-store-locked-royal_crown'))]).toEqual([true, true, true]);
       press(view, 'style-store-item-royal_crown');
       const royalCrownHint = formatWardrobeUnlockHint(getWardrobeUnlockSource('cosmetic:royal_crown'));
       expect([

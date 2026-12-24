@@ -52,7 +52,7 @@ function assertValidShapes(shapes: readonly RigShapeSpec[], label: string): numb
 describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () => {
   it('registers all 91 brand-new cosmetics with unique IDs, manifest-accurate metadata, warm ink, and deduplicated swatches', () => {
     expect(MANIFEST.newCosmetics).toHaveLength(91);
-    expect(COSMETICS.length).toBe(149);
+    expect(COSMETICS.length).toBe(173);
     expect(new Set(COSMETICS.map(c => c.id)).size).toBe(COSMETICS.length);
 
     const expectedCategory: Record<ManifestNewCosmetic['origin'], string> = {
@@ -149,8 +149,8 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
     expect(seen.size).toBe(127);
   });
 
-  it('accounts for 100% of all 167 wardrobe assets (149 cosmetics + 10 eyes + 8 emotes) with zero duplicates or orphans', () => {
-    expect(ALL_WARDROBE_ASSET_KEYS).toHaveLength(167);
+  it('accounts for 100% of all 191 wardrobe assets (173 cosmetics + 10 eyes + 8 emotes) with zero duplicates or orphans', () => {
+    expect(ALL_WARDROBE_ASSET_KEYS).toHaveLength(191);
     const seen = new Set<string>();
     for (const k of [...STARTER_WARDROBE_ASSET_KEYS, ...WARDROBE_UNLOCK_RULES.map(r => r.key)]) {
       expect(seen.has(k)).toBe(false);

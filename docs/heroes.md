@@ -58,3 +58,22 @@ Good acts have a small story: a plan, a surprise, a reaction. The tiger roars, t
 2. Measure the face on the painting and add it to `faces.ts`.
 3. Give them a row in `souls.ts` and at least three acts in `acts.ts`.
 4. Run `npx jest __tests__/paperHeroes.test.tsx`: it checks the kit, the face, the personality and the motion.
+
+## Living items
+
+Twenty-four painted things to wear that have a life of their own: a fish that leaps out of its bowl, a teapot that blows its lid, a ferret that will not wake up. They idle by themselves, and join in when the hero does something. See them all at `/dev/living-items` (tap one to set it off; `?hero=panda`, `?only=teapot_hat,angry_goose`, `?thumbs=1`).
+
+To add one:
+
+1. Describe its pieces in `scripts/art/heroes/items.json`, paint them with `items.py`, set their widths in `itemSizes.json`, cut them with `items.mjs`.
+2. Add a row to `LIVING` in `src/heroes/living.ts`: its slot, its layers from back to front, how each one idles (`sway`, `bob`, `swim`, `orbit`, `rise`, `fall`…) and what it does when it is kicked (`hop`, `flip`, `pop`, `grow`…). One joke per item, told by one moving piece.
+3. Give it a name and one line in `src/rig/cosmetics/living.ts`. It is then in the Style Store and comes home from Summit Peak by itself.
+4. Capture `living-hats` or `living-kit` (add its id to the shot) and read the frames.
+
+**Souvenirs** (`src/lab/souvenirs.ts`): three living items are free from the start. The others follow you home: one from any Summit Peak climb that reached floor 3, and a second one from the top. Once per climb, however often it is retried. The end screen shows them and dresses the hero in one tap.
+
+## Coats and eyes
+
+Every hero has three more coats, and anyone can have any of seven eye colours. Both are free, chosen in the Style Store and saved in the hero's loadout (`coat`, `iris`; left out when natural).
+
+Coats are dyed, not painted again: `scripts/art/heroes/coats.json` lists `[from, to]` colours and `node scripts/art/heroes/coats.mjs dye <hero>` recolours the painted pieces, keeping their light, shade and ink. `coats.mjs palette <hero>` prints the colours to dye from, and `/dev/living-items?coats=1` shows every hero in every coat. List the white fur too (from and to the same), or it picks up colour from its neighbours.

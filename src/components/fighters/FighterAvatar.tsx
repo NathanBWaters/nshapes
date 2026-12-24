@@ -305,7 +305,7 @@ function renderFighterRig(
       {meta.usesSkeletalRig && meta.rigCharacter ? (
         <SkeletalRigRenderer
           character={meta.rigCharacter} equipped={meta.resolvedWardrobe?.equipped} colorOverrides={meta.resolvedWardrobe?.colorOverrides}
-          eyeStyle={o.eyeStyle ?? meta.resolvedWardrobe?.eyeStyle} gazeOffset={o.gazeOffset} size={meta.size}
+          eyeStyle={o.eyeStyle ?? meta.resolvedWardrobe?.eyeStyle} coat={meta.resolvedWardrobe?.coat} iris={meta.resolvedWardrobe?.iris} gazeOffset={o.gazeOffset} size={meta.size}
           biomeId={meta.biomeId} cadence={meta.cadence} restingFacing={meta.restingFacing}
           paperRim={meta.resolvedPaperRim} paperRimWidth={meta.paperRimWidth} lineBoil={meta.lineBoil}
           emotion={o.emotion} mood={meta.mood} healthState={meta.healthState} reaction={o.reaction} streak={meta.streak}

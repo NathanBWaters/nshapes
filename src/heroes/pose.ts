@@ -17,12 +17,14 @@ export const FACE = {
   /** Quarter turns of the whole card: 1 is edge on, 2 shows the back. */
   turn: 86,
 } as const;
-export const POSE_LEN = 87;
+/** What living items need to know: the time, seconds since the hero last did something, good spirits 0..1. */
+export const ITEM = { time: 87, kick: 88, glad: 89 } as const;
+export const POSE_LEN = 90;
 
 export function makePose(): number[] {
   const p = new Array<number>(POSE_LEN).fill(0);
   for (let b = 0; b < BONE_LEN; b += 5) { p[b + 3] = 1; p[b + 4] = 1; }
-  p[FACE.sx] = 1; p[FACE.pupil] = 1; p[FACE.wide] = 1; p[FACE.cheek] = 1;
+  p[FACE.sx] = 1; p[FACE.pupil] = 1; p[FACE.wide] = 1; p[FACE.cheek] = 1; p[ITEM.kick] = 99;
   return p;
 }
 

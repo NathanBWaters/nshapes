@@ -63,11 +63,11 @@ export function useRigStageFeedback() {
 }
 
 export const EyeFaceThumb: React.FC<{
-  character: CharacterAppearanceDef; eyeStyle: EyeStyleId; size: number;
-}> = React.memo(function EyeFaceThumb({ character, eyeStyle, size }) {
+  character: CharacterAppearanceDef; eyeStyle: EyeStyleId; size: number; coat?: string; iris?: string;
+}> = React.memo(function EyeFaceThumb({ character, eyeStyle, size, coat, iris }) {
   return (
     <SkeletalRigRenderer
-      character={character} eyeStyle={eyeStyle} emotion="neutral"
+      character={character} eyeStyle={eyeStyle} coat={coat} iris={iris} emotion="neutral"
       size={size} animate={false} lightweight closeup="face" blinkStageOverride={0}
     />
   );

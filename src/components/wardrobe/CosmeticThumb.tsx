@@ -8,6 +8,8 @@ import { StyleSheet, View } from 'react-native';
 import {
   Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Svg,
 } from 'react-native-svg';
+import { LivingItemThumb } from '@/heroes/LivingItem';
+import { livingOf, type LivingItemId } from '@/heroes/living';
 import { PaperSticker } from '@/components/papercraft/PaperSticker';
 import { MANNEQUIN, MOCHI_INK } from '@/rig/mannequin';
 import type {
@@ -182,6 +184,15 @@ export const CosmeticThumb: React.FC<CosmeticThumbProps> = memo(function Cosmeti
           <Line x1={7.8} y1={7.8} x2={24.2} y2={24.2} stroke="#2D7878" strokeWidth={3.1} strokeLinecap="round" />
           <Line x1={9.4} y1={8.6} x2={23.2} y2={22.4} stroke="#62B6B0" strokeWidth={1.05} strokeLinecap="round" />
         </Svg>
+      </View>
+    );
+  }
+
+  const alive = livingOf(item);
+  if (alive) {
+    return (
+      <View testID={testID ?? `cosmetic-thumb-${item.id}`} style={[styles.wrap, { width: size, height: size }]}>
+        <LivingItemThumb id={item.id as LivingItemId} size={Math.round(size * 1.08)} />
       </View>
     );
   }

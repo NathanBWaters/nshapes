@@ -11,7 +11,7 @@ import {
   type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import {
-  WardrobeStorage, createDefaultWardrobeMap, createEmptyLoadout, randomizeLoadoutForCharacter,
+  WardrobeStorage, type HeroLook, createDefaultWardrobeMap, createEmptyLoadout, randomizeLoadoutForCharacter,
 } from '@/rig/wardrobeStore';
 
 type CharRef = CharacterName | RigCharacterId | string;
@@ -39,6 +39,7 @@ export interface WardrobeContextValue {
   unequipSlot: (character: CharRef, slot: CosmeticSlot) => void;
   setSwatch: (character: CharRef, slot: CosmeticSlot, swatchId: string | null) => void;
   setEyeStyle: (character: CharRef, eyeStyle: EyeStyleSelection | null) => void;
+  setLook: (character: CharRef, look: HeroLook) => void;
   setFavoriteEmote: (character: CharRef, emoteId: string | null) => void;
   setLoadout: (character: CharRef, loadout: WardrobeLoadout) => void;
   randomizeCharacter: (character: CharRef, catalog: RandomizeCatalog, rng?: () => number) => WardrobeLoadout;
@@ -74,6 +75,7 @@ const FALLBACK_CONTEXT: WardrobeContextValue = {
   unequipSlot: (c, slot) => { WardrobeStorage.unequip(c, slot); },
   setSwatch: (c, slot, swatch) => { WardrobeStorage.setSwatch(c, slot, swatch); },
   setEyeStyle: (c, eye) => { WardrobeStorage.setEyeStyle(c, eye); },
+  setLook: (c, look) => { WardrobeStorage.setLook(c, look); },
   setFavoriteEmote: (c, emote) => { WardrobeStorage.setFavoriteEmote(c, emote); },
   setLoadout: (c, loadout) => { WardrobeStorage.setLoadout(c, loadout); },
   randomizeCharacter: (c, catalog, rng) => {
@@ -132,6 +134,7 @@ export const WardrobeProvider: React.FC<WardrobeProviderProps> = ({ children, ha
     unequipSlot: (c: CharRef, slot: CosmeticSlot) => setLoadouts(WardrobeStorage.unequip(c, slot)),
     setSwatch: (c: CharRef, slot: CosmeticSlot, swatch: string | null) => setLoadouts(WardrobeStorage.setSwatch(c, slot, swatch)),
     setEyeStyle: (c: CharRef, eye: EyeStyleSelection | null) => setLoadouts(WardrobeStorage.setEyeStyle(c, eye)),
+    setLook: (c: CharRef, look: HeroLook) => setLoadouts(WardrobeStorage.setLook(c, look)),
     setFavoriteEmote: (c: CharRef, emote: string | null) => setLoadouts(WardrobeStorage.setFavoriteEmote(c, emote)),
     setLoadout: (c: CharRef, loadout: WardrobeLoadout) => setLoadouts(WardrobeStorage.setLoadout(c, loadout)),
     randomizeCharacter: (c: CharRef, catalog: RandomizeCatalog, rng?: () => number): WardrobeLoadout => {

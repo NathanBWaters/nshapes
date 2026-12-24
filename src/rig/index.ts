@@ -62,6 +62,8 @@ export function resolveLoadoutToRigProps(loadout?: WardrobeLoadout | null): {
   equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>>;
   colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>>;
   eyeStyle: EyeStyleSelection;
+  coat?: string;
+  iris?: string;
 } {
   const equipped: Partial<Record<CosmeticSlot, CosmeticItemDef | null>> = {};
   const colorOverrides: Partial<Record<CosmeticSlot, CosmeticColorSet | undefined>> = {};
@@ -80,5 +82,5 @@ export function resolveLoadoutToRigProps(loadout?: WardrobeLoadout | null): {
     }
   }
 
-  return { equipped, colorOverrides, eyeStyle };
+  return { equipped, colorOverrides, eyeStyle, coat: loadout.coat, iris: loadout.iris };
 }

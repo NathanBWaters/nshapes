@@ -70,5 +70,8 @@ export function normalizeLoadout(raw: unknown): WardrobeLoadout {
     base.swatches = cleanSwatches;
   }
   base.favoriteEmoteId = cleanLoadoutId(obj.favoriteEmoteId);
+  const coat = cleanLoadoutId(obj.coat), iris = cleanLoadoutId(obj.iris);
+  if (coat) base.coat = coat;
+  if (iris) base.iris = iris;
   return base;
 }

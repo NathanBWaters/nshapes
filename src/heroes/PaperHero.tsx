@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { Nb3Image } from '@/components/papercraft/Nb3Image';
 import { useRigVisual } from '@/components/creatures/RigLayers';
@@ -13,7 +13,7 @@ import {
 } from '@/rig/RigBattleWear';
 import { RigVfxLayer } from '@/rig/RigVfxLayer';
 import { GroundShadowSvg, RigSvgLayer, resolveRigParts, useLightweightBreathing } from '@/rig/rigPieces';
-import type { EmoteDef, RigCharacterId, RigEmotionId, RigReactionType, RigRestingFacing, RigShapeSpec, SkeletalRigRendererProps } from '@/rig/types';
+import type { CosmeticSlot, EmoteDef, RigCharacterId, RigEmotionId, RigReactionType, RigRestingFacing, RigShapeSpec, SkeletalRigRendererProps } from '@/rig/types';
 import { BIOME_LIGHTING, DIE_CUT_CARDSTOCK, DIE_CUT_KRAFT_EDGE } from '@/theme/storybookArtTokens';
 import { seedFromKey } from '@/utils/motion';
 import { REACTION_CLIPS } from './clips';
@@ -23,6 +23,9 @@ import { HERO_KITS } from './heroKits.generated';
 import { PaperFace } from './PaperFace';
 import { BONE, FACE, boneTransform, type BoneKey } from './pose';
 import { heroSoul } from './acts';
+import { LivingItem, wornAt, type ItemLook } from './LivingItem';
+import { coatOf, facedFor, irisColorOf, type Coat } from './coats';
+import { livingOf, type LivingItemId } from './living';
 import { paperSockets } from './sockets';
 import type { HeroPart, HeroPartKey } from './types';
 
@@ -92,9 +95,9 @@ const GroundShadow: React.FC<{ live: Live; unit: number; testID?: string; childr
 
 /* ------------------------------------ body ------------------------------------ */
 
-type Look = 'paint' | 'rim' | 'kraft' | 'dark' | 'back' | 'backEdge';
+type Look = ItemLook;
 
-function Piece({ part, unit, look }: { part?: HeroPart; unit: number; look: Look }) {
+function Piece({ part, dyed, unit, look }: { part?: HeroPart; dyed?: ImageSourcePropType; unit: number; look: Look }) {
   if (!part) return null;
   const rim = look === 'rim' || look === 'kraft' || look === 'backEdge';
   if (rim && !part.rim) return null;
@@ -102,7 +105,7 @@ function Piece({ part, unit, look }: { part?: HeroPart; unit: number; look: Look
   const [x, y, w, h] = part.box;
   return (
     <Nb3Image
-      source={rim && part.rim ? part.rim : part.src} resizeMode="stretch" silhouette={look === 'dark'}
+      source={rim && part.rim ? part.rim : dyed ?? part.src} resizeMode="stretch" silhouette={look === 'dark'}
       tintColor={look === 'kraft' ? DIE_CUT_KRAFT_EDGE : look === 'back' ? KRAFT : look === 'backEdge' ? KRAFT_INK : undefined}
       style={{ position: 'absolute', left: (x - pad) * unit, top: (y - pad) * unit, width: (w + pad * 2) * unit, height: (h + pad * 2) * unit }}
     />
@@ -130,7 +133,8 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
     closeup = 'full', silhouette = false, showShadow = false, shadowTestID, testID, healthState = 'pristine',
   } = p;
   const unit = size / 100, id = character.id;
-  const kit = HERO_KITS[id], face = HERO_FACES[id];
+  const coat: Coat | null = coatOf(id, p.coat), dyed = coat?.art ?? {};
+  const kit = HERO_KITS[id], face = useMemo(() => facedFor(HERO_FACES[id], coat), [id, coat]);
   const rawUid = useId();
   const uid = `ph${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const sockets = useMemo(() => paperSockets(character), [character]);
@@ -156,6 +160,13 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
       />
     );
 
+  const alive = (slot: CosmeticSlot): boolean => Boolean(livingOf(equipped?.[slot]));
+  const dress = (slot: CosmeticSlot, look: Look, part: 'behind' | 'front' = 'front') => {
+    const item = equipped?.[slot];
+    if (!item || !livingOf(item)) return null;
+    return <LivingItem id={item.id as LivingItemId} look={look} part={part} worn={wornAt(slot, sockets, kit.torso.box[2])} unit={unit} live={live} still={still} />;
+  };
+
   /** The whole puppet, once per look: the die-cut edge and the painted front share one set of joints. */
   const puppetIn = (look: Look) => {
     const front = look === 'paint' || look === 'dark';
@@ -167,51 +178,54 @@ const HeroTree: React.FC<TreeProps> = memo(function HeroTree({ p, emotion, still
           {side === 'R' && parts.propShapes.length > 0 && !behind && (
             <Bone {...common} bone="prop" {...handPin}>{draw(parts.propShapes, 'prop', look)}</Bone>
           )}
-          <Piece part={kit[key]} unit={unit} look={look} />
+          <Piece part={kit[key]} dyed={dyed[key]} unit={unit} look={look} />
           {draw(side === 'L' ? parts.outfitArmBackShapes : parts.outfitArmFrontShapes, `sleeve${side}`, look)}
+          {side === 'R' && alive('prop') && !behind && <Bone {...common} bone="prop" {...handPin}>{dress('prop', look)}</Bone>}
         </Bone>
       );
     };
     return (
       <Bone {...root}>
         <Bone {...torso}>
-          {parts.capeBackShapes.length > 0 && <Bone {...common} bone="cape" px={0} py={at(sockets.back.y)}>{draw(parts.capeBackShapes, 'cape', look)}</Bone>}
-          <Bone {...common} bone="tail" {...pin('tail', [50, 80])}><Piece part={kit.tail} unit={unit} look={look} /></Bone>
-          <Piece part={kit.torso} unit={unit} look={look} />
-          {draw(parts.outfitTorsoShapes, 'outfit', look)}
+          {(parts.capeBackShapes.length > 0 || alive('cape')) && <Bone {...common} bone="cape" px={0} py={at(sockets.back.y)}>{draw(parts.capeBackShapes, 'cape', look)}{dress('cape', look)}</Bone>}
+          <Bone {...common} bone="tail" {...pin('tail', [50, 80])}><Piece part={kit.tail} dyed={dyed.tail} unit={unit} look={look} /></Bone>
+          {dress('outfit', look, 'behind')}
+          <Piece part={kit.torso} dyed={dyed.torso} unit={unit} look={look} />
+          {draw(parts.outfitTorsoShapes, 'outfit', look)}{dress('outfit', look)}
           {paint && wear}
         </Bone>
-        <Bone {...common} bone="footL" {...pin('footL', [36, 84])}><Piece part={kit.footL} unit={unit} look={look} /></Bone>
-        <Bone {...common} bone="footR" {...pin('footR', [64, 84])}><Piece part={kit.footR} unit={unit} look={look} /></Bone>
+        <Bone {...common} bone="footL" {...pin('footL', [36, 84])}><Piece part={kit.footL} dyed={dyed.footL} unit={unit} look={look} /></Bone>
+        <Bone {...common} bone="footR" {...pin('footR', [64, 84])}><Piece part={kit.footR} dyed={dyed.footR} unit={unit} look={look} /></Bone>
         <Bone {...torso}>
           {arm('L')}
           {arm('R')}
-          {(parts.outfitNeckShapes.length > 0 || parts.neckOverlayShapes.length > 0) && !behind && (
+          {(parts.outfitNeckShapes.length > 0 || parts.neckOverlayShapes.length > 0 || alive('neck')) && !behind && (
             <Bone {...common} bone="neck" px={0} py={at(sockets.neck.y)}>
-              {draw(parts.outfitNeckShapes, 'collar', look)}{draw(parts.neckOverlayShapes, 'neck', look)}
+              {draw(parts.outfitNeckShapes, 'collar', look)}{draw(parts.neckOverlayShapes, 'neck', look)}{dress('neck', look)}
             </Bone>
           )}
           <View pointerEvents="none" style={styles.head}>
             <Bone {...common} bone="head" {...headPin}>
-              <Bone {...common} bone="earL" {...pin('earL', [34, 26])}><Piece part={kit.earL} unit={unit} look={look} /></Bone>
-              <Bone {...common} bone="earR" {...pin('earR', [66, 26])}><Piece part={kit.earR} unit={unit} look={look} /></Bone>
-              {parts.hatBackShapes.length > 0 && <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>{draw(parts.hatBackShapes, 'hatb', look)}</Bone>}
-              <Piece part={kit.head} unit={unit} look={look} />
+              <Bone {...common} bone="earL" {...pin('earL', [34, 26])}><Piece part={kit.earL} dyed={dyed.earL} unit={unit} look={look} /></Bone>
+              <Bone {...common} bone="earR" {...pin('earR', [66, 26])}><Piece part={kit.earR} dyed={dyed.earR} unit={unit} look={look} /></Bone>
+              {(parts.hatBackShapes.length > 0 || alive('hat')) && <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>{draw(parts.hatBackShapes, 'hatb', look)}{dress('hat', look, 'behind')}</Bone>}
+              <Piece part={kit.head} dyed={dyed.head} unit={unit} look={look} />
               {paint && (
                 <FaceShift live={live} still={still} unit={unit}>
                   <PaperFace
-                    face={face} emotion={emotion} eyeStyle={eyeStyle && isValidEyeStyleId(eyeStyle) ? eyeStyle : null} nose={kit.nose}
-                    unit={unit} uid={uid} live={live} still={still} hideEyes={parts.hasOpaqueEyewear}
+                    face={face} emotion={emotion} eyeStyle={eyeStyle && isValidEyeStyleId(eyeStyle) ? eyeStyle : null} nose={kit.nose && dyed.nose ? { ...kit.nose, src: dyed.nose } : kit.nose} irisColor={irisColorOf(p.iris)}
+                    unit={unit} uid={uid} live={live} still={still} hideEyes={parts.hasOpaqueEyewear || Boolean(livingOf(equipped?.eyewear)?.hidesEyes)}
                   />
                 </FaceShift>
               )}
+              {(front || look === 'rim' || look === 'kraft') && alive('eyewear') && <FaceShift live={live} still={still} unit={unit}>{dress('eyewear', look)}</FaceShift>}
               {front && parts.eyewearShapes.length > 0 && (
                 <FaceShift live={live} still={still} unit={unit}>{draw(parts.eyewearShapes, 'specs', look)}{draw(parts.eyewearAnimatedShapes, 'glint', look)}</FaceShift>
               )}
               {paint && headWear}
-              {(parts.hatFrontShapes.length > 0 || parts.hatAnimatedShapes.length > 0) && (
+              {(parts.hatFrontShapes.length > 0 || parts.hatAnimatedShapes.length > 0 || alive('hat')) && (
                 <Bone {...common} bone="hat" px={at(sockets.hat.x)} py={at(sockets.hat.y)}>
-                  {draw(parts.hatFrontShapes, 'hat', look)}{draw(parts.hatAnimatedShapes, 'hata', look)}
+                  {draw(parts.hatFrontShapes, 'hat', look)}{draw(parts.hatAnimatedShapes, 'hata', look)}{dress('hat', look)}
                 </Bone>
               )}
               {paint && halo}
