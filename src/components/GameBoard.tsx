@@ -3,6 +3,7 @@ import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { Card as CardType, PlayerStats, CardReward, AttributeName, Weapon, BoardConnection } from '@/types';
 import Card from './Card';
+import { CardCellProvider } from './cardCell';
 import CardMotion, { CARD_MOTION, CardLeaving } from './CardMotion';
 import { BoardLinkTethers } from './BoardLinkTethers';
 import RewardReveal from './RewardReveal';
@@ -632,6 +633,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   }, [connections, cards, selectedCards, demoSelectedIds]);
 
   return (
+    <CardCellProvider w={cellW} h={cellH}>
     <View testID="game-board" nativeID="gameboard-container" pointerEvents={demoQuiet ? 'none' : undefined} style={styles.container}>
       <View nativeID="gameboard-grid" style={styles.board} onLayout={handleGridLayout}>
         {connections.length > 0 && hasMeasuredGrid && (
@@ -773,6 +775,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
         })}
       </View>
     </View>
+    </CardCellProvider>
   );
 };
 

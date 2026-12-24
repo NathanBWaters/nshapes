@@ -33,7 +33,7 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
   if (sourceRef === 'board') {
     return {
       id: 'set:cards',
-      name: 'Core Matches & Slots',
+      name: 'Your Sets',
       kind: 'set',
       icon: 'lorc/crossed-swords',
       accent: '#B45309',
@@ -161,7 +161,7 @@ export const buildLabFloorDamageStory = (
       stepDamage: stepDmg,
       peakSourceId,
       callout: rec.foeDefeated
-        ? `KO! #${rec.matchNum} dealt ${stepDmg} DMG!`
+        ? `Knockout! Set ${rec.matchNum} dealt ${stepDmg} damage!`
         : peakMeta && stepDmg >= 60
           ? `${peakMeta.name} spiked +${Math.round(peakAmt)}!`
           : undefined,
@@ -213,7 +213,7 @@ export const buildLabFloorDamageStory = (
       weaponId: src?.weaponId,
       color: src?.color ?? STORY_PALETTE[0],
       damage: c.dmg,
-      label: c.callout ?? `${src?.name ?? 'Set'} · +${Math.round(c.dmg)} DMG`,
+      label: c.callout ?? `${src?.name ?? 'Set'} · +${Math.round(c.dmg)} damage`,
     };
   });
 
@@ -221,7 +221,7 @@ export const buildLabFloorDamageStory = (
   const mvpPct = mvp ? Math.max(1, Math.round(mvp.share * 100)) : 0;
   const floorPrefix = floorNumber ? `Floor ${floorNumber}${enemyName ? ` (${enemyName})` : ''}: ` : '';
   const headline = mvp
-    ? `${floorPrefix}${mvp.name} led your build with ${Math.round(mvp.totalDamage).toLocaleString()} DMG (${mvpPct}% share).`
+    ? `${mvp.name} did the most: ${mvpPct}% of your damage.`
     : `${floorPrefix}${Math.round(runningTotal).toLocaleString()} total damage across ${matchHistory.length} matches.`;
 
   return {
@@ -306,7 +306,7 @@ export const buildLabClimbDamageStory = (
       totalCumulative: runningTotal,
       stepDamage: stepDmg,
       peakSourceId: peakId,
-      callout: `Floor ${entry.floor} (${entry.foeName}): ${Math.round(stepDmg).toLocaleString()} DMG`,
+      callout: `Floor ${entry.floor} (${entry.foeName}): ${Math.round(stepDmg).toLocaleString()} damage`,
     });
   }
 
@@ -337,7 +337,7 @@ export const buildLabClimbDamageStory = (
   const mvp = sources[0];
   const mvpPct = mvp ? Math.max(1, Math.round(mvp.share * 100)) : 0;
   const headline = mvp
-    ? `${mvp.name} carried your ${entries.length}-floor climb with ${Math.round(mvp.totalDamage).toLocaleString()} DMG (${mvpPct}% share).`
+    ? `${mvp.name} did the most: ${mvpPct}% of your damage.`
     : `${Math.round(runningTotal).toLocaleString()} total damage across ${entries.length} floors.`;
 
   return {

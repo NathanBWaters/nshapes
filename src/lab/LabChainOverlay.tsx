@@ -8,8 +8,8 @@
  *
  * Strictly GPU-composited finite animations (zero infinite loops, full reduced-motion support).
  */
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -20,8 +20,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
-import { PaperTextureLayer } from '@/components/papercraft';
-import { TactilePressable, INK } from '@/adventure/components/ui';
 import {
   Beam,
   centerOf,
@@ -37,9 +35,11 @@ import {
 import type { Rect } from '@/adventure/fx/types';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
+import { PAPER_SHADOW } from '@/utils/colors';
+import { MONO_FONT } from '@/utils/fonts';
+import { EASE, SPRING } from '@/utils/motion';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { STICKER_DEPTH } from '@/components/cardBadges';
 import type { ChainStep } from './types';
 
 // Exact grid layout metrics matching `GameBoard.tsx`
@@ -533,6 +533,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
   hiddenChestSlot,
 }) {
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const rows = Math.max(1, Math.ceil(boardLength / columns));
   const hitSlots = activeStep ? new Set(activeStep.affectedSlots) : null;
@@ -575,7 +576,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
                       ]}
                     >
                       <Icon name="lorc/anvil" size={9.5} color={tier.iconColor} noShadow />
-                      <Text style={[st.socketBadgeText, { color: tier.text }]}>+{power}</Text>
+                      <Text style={[st.socketBadgeText, { color: tier.text, fontSize: scaleText(11, textScale) }]}>+{power}</Text>
                     </View>
                   </>
                 )}
@@ -605,188 +606,6 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
           width={size.w}
           height={size.h}
         />
-      )}
-    </View>
-  );
-});
-
-// ─── 2. Balatro-Style Left-to-Right Causal Chain Ticker ──────────────────────
-
-const ChainPill: React.FC<{
-  step: ChainStep;
-  isCurrent: boolean;
-  isPast: boolean;
-  reduced: boolean;
-}> = memo(function ChainPill({ step, isCurrent, isPast, reduced }) {
-  const pop = useSharedValue(1);
-
-  useEffect(() => {
-    if (!isCurrent || reduced) {
-      cancelAnimation(pop);
-      pop.value = 1;
-      return;
-    }
-    pop.value = 0.86;
-    pop.value = withSequence(
-      withTiming(SCALE.reward, { duration: Math.round(MS.feedback * 0.65), easing: EASE.enter }),
-      withSpring(1, SPRING.snappy)
-    );
-    return () => cancelAnimation(pop);
-  }, [isCurrent, reduced, pop]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pop.value }],
-  }));
-
-  return (
-    <Animated.View
-      testID={`lab-chain-pill-${step.id}`}
-      style={[
-        st.chainPill,
-        { borderColor: isCurrent ? step.accent : `${step.accent}88` },
-        isCurrent && { backgroundColor: `${step.accent}20`, borderWidth: 2 },
-        !isCurrent && isPast && st.chainPillPast,
-        animStyle,
-      ]}
-    >
-      <Icon name={step.icon} size={13} color={step.accent} noShadow />
-      <View style={st.chainPillCol}>
-        <Text style={st.chainPillName} numberOfLines={1}>{step.sourceName}</Text>
-        <Text style={[st.chainPillBadge, { color: step.accent }]} numberOfLines={1}>{step.badge}</Text>
-      </View>
-    </Animated.View>
-  );
-});
-
-export interface LabChainTickerProps {
-  steps: readonly ChainStep[];
-  visibleIndex: number;
-  isPlaying: boolean;
-  runningDamage: number;
-  runningCoins: number;
-  matchCount?: number;
-  fastMode: boolean;
-  onToggleFast: () => void;
-  onSkip: () => void;
-  onOpenBreakdown?: () => void;
-}
-
-export const LabChainTicker: React.FC<LabChainTickerProps> = memo(function LabChainTicker({
-  steps,
-  visibleIndex,
-  isPlaying,
-  runningDamage,
-  runningCoins,
-  matchCount = 0,
-  fastMode,
-  onToggleFast,
-  onSkip,
-  onOpenBreakdown,
-}) {
-  const reduced = useReducedMotion();
-  const scrollRef = useRef<ScrollView | null>(null);
-  const revealed = steps.slice(0, Math.max(0, visibleIndex + 1));
-  const activeStep = revealed.length > 0 ? revealed[revealed.length - 1] : null;
-
-  useEffect(() => {
-    if (revealed.length > 0) {
-      scrollRef.current?.scrollToEnd({ animated: !reduced });
-    }
-  }, [revealed.length, reduced]);
-
-  return (
-    <View style={[st.tickerWrap, PAPER_SHADOW.sm]} testID="lab-chain-ticker">
-      <PaperTextureLayer tone="cream" opacity={0.35} borderRadius={12} />
-      <View style={st.tickerTopRow}>
-        <View style={st.tickerLeftMeta}>
-          <Text style={st.tickerTitle}>
-            {revealed.length === 0
-              ? 'MATCH A SET TO FIRE YOUR BUILD'
-              : isPlaying
-                ? `CHAINING STEP ${revealed.length}/${steps.length}`
-                : `LAST CHAIN · ${steps.length} STEP${steps.length === 1 ? '' : 'S'}`}
-          </Text>
-          {activeStep && (
-            <Text style={[st.tickerCause, { color: activeStep.accent }]} numberOfLines={1}>
-              {activeStep.sourceName}: {activeStep.causeText}
-            </Text>
-          )}
-        </View>
-
-        <View style={st.tickerRightControls}>
-          {runningDamage > 0 ? (
-            <TactilePressable
-              testID="lab-open-breakdown"
-              onPress={onOpenBreakdown}
-              disabled={!onOpenBreakdown}
-              style={st.runningTotalPill}
-              accessibilityRole="button"
-              accessibilityLabel="Open match breakdown receipt"
-            >
-              <Icon name="lorc/scroll-unfurled" size={11.5} color={PAPER.goldLight} noShadow />
-              <Text style={st.runningTotalText} testID="lab-chain-total">{runningDamage} DMG</Text>
-              {runningCoins > 0 && <Text style={st.runningCoinsText}>+{runningCoins}¢</Text>}
-            </TactilePressable>
-          ) : matchCount > 0 && onOpenBreakdown ? (
-            <TactilePressable
-              testID="lab-open-breakdown"
-              onPress={onOpenBreakdown}
-              style={st.receiptMiniBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Open match breakdown receipt"
-            >
-              <Icon name="lorc/scroll-unfurled" size={11.5} color={INK} noShadow />
-              <Text style={st.receiptMiniText}>Receipt</Text>
-            </TactilePressable>
-          ) : null}
-          <TactilePressable
-            testID="lab-speed-toggle"
-            onPress={onToggleFast}
-            style={[st.speedBtn, fastMode && st.speedBtnActive]}
-            accessibilityRole="button"
-            accessibilityLabel={fastMode ? 'Chain speed 2x, tap for 1x' : 'Chain speed 1x, tap for 2x'}
-          >
-            <Text style={[st.speedBtnText, fastMode && st.speedBtnTextActive]}>
-              {fastMode ? '2×' : '1×'}
-            </Text>
-          </TactilePressable>
-          {isPlaying && (
-            <TactilePressable
-              testID="lab-chain-skip"
-              onPress={onSkip}
-              style={st.skipBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Skip remaining chain animation"
-            >
-              <Text style={st.skipBtnText}>SKIP</Text>
-            </TactilePressable>
-          )}
-        </View>
-      </View>
-
-      {revealed.length > 0 ? (
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={st.pillsScroll}
-        >
-          {revealed.map((step, idx) => (
-            <React.Fragment key={step.id}>
-              {idx > 0 && <Text style={st.arrowText}>→</Text>}
-              <ChainPill
-                step={step}
-                isCurrent={idx === revealed.length - 1}
-                isPast={idx < revealed.length - 1}
-                reduced={reduced}
-              />
-            </React.Fragment>
-          ))}
-        </ScrollView>
-      ) : (
-        <Text style={st.idleHint} numberOfLines={1}>
-          Match any 3 cards to fire your build!
-        </Text>
       )}
     </View>
   );
@@ -846,11 +665,12 @@ const st = StyleSheet.create({
   },
   chestCornerPip: {
     position: 'absolute',
-    bottom: -5,
-    right: -4,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    top: STICKER_DEPTH - 18,
+    left: '50%',
+    marginLeft: -20,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: '#FEF08A',
     borderWidth: 1.8,
     borderColor: '#B45309',
@@ -893,20 +713,22 @@ const st = StyleSheet.create({
   },
   socketBadge: {
     position: 'absolute',
-    top: -5,
+    // Straddles the card's top edge, mostly in the gap between cards: STICKER_DEPTH is all it takes from the card.
+    top: STICKER_DEPTH - 16,
+    height: 16,
     right: -3,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     paddingHorizontal: 5,
-    paddingVertical: 1.5,
     borderRadius: 999,
     borderWidth: 1.5,
     zIndex: 12,
   },
   socketBadgeText: {
     fontFamily: MONO_FONT,
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 13,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
   },
@@ -915,168 +737,5 @@ const st = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 3.5,
     zIndex: 14,
-  },
-  tickerWrap: {
-    position: 'relative',
-    backgroundColor: PAPER.cream,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftRim,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    gap: 3,
-    minHeight: 52,
-    justifyContent: 'center',
-  },
-  tickerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  tickerLeftMeta: {
-    flex: 1,
-    minWidth: 0,
-  },
-  tickerTitle: {
-    fontFamily: MONO_FONT,
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-    color: PAPER.inkMuted,
-  },
-  tickerCause: {
-    fontFamily: BODY_FONT,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  tickerRightControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    flexShrink: 0,
-  },
-  runningTotalPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: INK,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  runningTotalText: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 12,
-    fontWeight: '900',
-    color: PAPER.goldLight,
-    fontVariant: ['tabular-nums'],
-  },
-  runningCoinsText: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FDE047',
-    fontVariant: ['tabular-nums'],
-  },
-  receiptMiniBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#FFFDF7',
-    borderRadius: 999,
-    borderWidth: 1.4,
-    borderColor: PAPER.kraftRim,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  receiptMiniText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '900',
-    color: INK,
-  },
-  speedBtn: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 7,
-    backgroundColor: '#FFFDF7',
-    borderWidth: 1.5,
-    borderColor: PAPER.kraftRim,
-  },
-  speedBtnActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#115E59',
-  },
-  speedBtnText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: INK,
-  },
-  speedBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  skipBtn: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 7,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1.5,
-    borderColor: '#D97706',
-  },
-  skipBtnText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#78350F',
-  },
-  pillsScroll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 1,
-  },
-  arrowText: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    fontWeight: '900',
-    color: PAPER.inkMuted,
-  },
-  chainPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FFFDF7',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    paddingHorizontal: 7,
-    paddingVertical: 3.5,
-  },
-  chainPillPast: {
-    opacity: 0.88,
-  },
-  chainPillCol: {
-    gap: 0,
-  },
-  chainPillName: {
-    fontFamily: BODY_FONT,
-    fontSize: 10,
-    fontWeight: '800',
-    color: INK,
-    maxWidth: 96,
-  },
-  chainPillBadge: {
-    fontFamily: MONO_FONT,
-    fontSize: 10.5,
-    fontWeight: '900',
-    fontVariant: ['tabular-nums'],
-  },
-  idleHint: {
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: PAPER.inkMuted,
   },
 });

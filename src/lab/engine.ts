@@ -1785,7 +1785,7 @@ export const applyLabMistake = (
           sourceName: 'Tardigrade Ward',
           icon: 'lorc/turtle-shell',
           accent: '#15803D',
-          causeText: `Shield blocked → Counter-Ricochet (+${ricDmg} DMG)!`,
+          causeText: `Shield blocked → Counter-Ricochet (+${ricDmg} damage)!`,
           badge: `COUNTER +${ricDmg}`,
           damageDelta: ricDmg,
           coinsDelta: 0,
@@ -1802,7 +1802,7 @@ export const applyLabMistake = (
           sourceName: 'Tardigrade Ward',
           icon: 'lorc/turtle-shell',
           accent: '#0284C7',
-          causeText: `Shield blocked → Counter-Laser (+${lasDmg} DMG)!`,
+          causeText: `Shield blocked → Counter-Laser (+${lasDmg} damage)!`,
           badge: `LASER +${lasDmg}`,
           damageDelta: lasDmg,
           coinsDelta: 0,
@@ -1881,7 +1881,7 @@ export const applyLabMistake = (
       icon: 'lorc/feather',
       accent: '#EA580C',
       causeText: `Second Wind! Restored ${restored} Heart & blasted foe!`,
-      badge: `+${restored} ♥ · +${rescueDmg} DMG`,
+      badge: `+${restored} ♥ · +${rescueDmg} damage`,
       damageDelta: rescueDmg,
       coinsDelta: 0,
       affectedSlots: Array.from({ length: Math.min(6, fight.board.length) }, (_, i) => i),
@@ -1954,7 +1954,7 @@ export const applyLabMistake = (
       sourceName: 'Sunken Bell',
       icon: 'lorc/sonic-boom',
       accent: '#C2410C',
-      causeText: `Heart lost → Shockwave Blast + Cross-Laser + 12% HP (+${shockDmg} DMG)!`,
+      causeText: `Heart lost → Shockwave Blast + Cross-Laser + 12% HP (+${shockDmg} damage)!`,
       badge: `SHOCKWAVE +${shockDmg}`,
       damageDelta: shockDmg,
       coinsDelta: 0,
@@ -2358,7 +2358,7 @@ export const resolveLabMatch = (
           sourceName: 'Neural Synapse',
           icon: 'lorc/brainstorm',
           accent: '#0F766E',
-          causeText: `Link wove → branched +1 Link & zapped +${zapDmg} DMG!`,
+          causeText: `Link wove → branched +1 Link & zapped +${zapDmg} damage!`,
           badge: `+LINK · +${zapDmg}`,
           damageDelta: zapDmg,
           coinsDelta: 0,
@@ -2440,7 +2440,7 @@ export const resolveLabMatch = (
           sourceName: 'Overheal Cannon',
           icon: 'lorc/sunrise',
           accent: '#EA580C',
-          causeText: `Full-Heart Overheal → +${burstDmg} DMG & +${oc} Free Blast!`,
+          causeText: `Full-Heart Overheal → +${burstDmg} damage & +${oc} Free Blast!`,
           badge: `+${burstDmg} · FREE BLAST`,
           damageDelta: burstDmg,
           coinsDelta: 0,
@@ -2523,7 +2523,7 @@ export const resolveLabMatch = (
               sourceName: evoSiphon ? 'Crimson Siphon' : 'Heart Siphon',
               icon: 'lorc/bleeding-heart',
               accent: '#DC2626',
-              causeText: evoSiphon ? `Full-Heart Crit Overheal → +${burst} DMG & Free Blast!` : `Full-Heart Crit Overheal → +${burst} burst DMG!`,
+              causeText: evoSiphon ? `Full-Heart Crit Overheal → +${burst} damage & Free Blast!` : `Full-Heart Crit Overheal → +${burst} burst damage!`,
               badge: `OVERHEAL +${burst}`,
               damageDelta: burst,
               coinsDelta: 0,
@@ -2548,7 +2548,7 @@ export const resolveLabMatch = (
             sourceName: 'Boss Hunter',
             icon: 'lorc/guillotine',
             accent: '#D97706',
-            causeText: `Crit Execute → sliced 5% foe HP (+${sliceDmg} DMG)!`,
+            causeText: `Crit Execute → sliced 5% foe HP (+${sliceDmg} damage)!`,
             badge: `EXECUTE +${sliceDmg}`,
             damageDelta: sliceDmg,
             coinsDelta: 0,
@@ -2711,7 +2711,7 @@ export const resolveLabMatch = (
       icon: isEcho ? 'lorc/echo-ripples' : matchCrit.isCrit ? 'lorc/bowie-knife' : t.isAllSameEverything ? 'delapouite/gemini' : isAllUnique ? 'delapouite/prism' : allBolts ? 'lorc/power-lightning' : 'lorc/crossed-swords',
       accent: isEcho ? '#7C3AED' : matchCrit.isSuperCrit ? '#9333EA' : matchCrit.isCrit ? '#D97706' : t.isAllSameEverything ? '#0E7490' : isAllUnique ? '#7C3AED' : allBolts ? '#CA8A04' : '#B45309',
       causeText: matchNotes.length > 0 ? matchNotes.join(' · ') : isEcho ? 'Auto-matched Set!' : '3-Card Set',
-      badge: `${matchCrit.isSuperCrit ? '×3 ' : matchCrit.isCrit ? 'CRIT ' : ''}${coreMatchDmg} DMG${baseCoinDrop > 0 ? ` · +${baseCoinDrop}¢` : ''}`,
+      badge: `${matchCrit.isSuperCrit ? '×3 ' : matchCrit.isCrit ? 'CRIT ' : ''}${coreMatchDmg} damage${baseCoinDrop > 0 ? ` · +${baseCoinDrop}¢` : ''}`,
       damageDelta: coreMatchDmg,
       coinsDelta: baseCoinDrop,
       isCrit: matchCrit.isCrit,
@@ -2733,8 +2733,8 @@ export const resolveLabMatch = (
         sourceName: 'Boss Hunter',
         icon: 'lorc/guillotine',
         accent: '#D97706',
-        causeText: `${fight.enemy.isBoss ? 'Boss' : 'Elite'} Slayer → +${35 * sbCount}% DMG!`,
-        badge: `+${eliteBonus} DMG`,
+        causeText: `${fight.enemy.isBoss ? 'Boss' : 'Elite'} Slayer → +${35 * sbCount}% damage!`,
+        badge: `+${eliteBonus} damage`,
         damageDelta: eliteBonus,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -2762,11 +2762,11 @@ export const resolveLabMatch = (
         accent: '#4F46E5',
         causeText:
           evoPolar && polarZeroColor && polarZeroShape
-            ? 'Zero shared color & shape → ×2.0 DMG, +1 Link & Free Laser!'
+            ? 'Zero shared color & shape → ×2.0 damage, +1 Link & Free Laser!'
             : evoPolar
-              ? 'Zero shared trait → ×2.0 DMG & +1 Link!'
-              : 'Zero shared color/shape → ×1.6 DMG & +15% Crit!',
-        badge: `+${polarDmg} DMG${evoPolar && polarZeroColor && polarZeroShape ? ' · LASER' : ''}`,
+              ? 'Zero shared trait → ×2.0 damage & +1 Link!'
+              : 'Zero shared color/shape → ×1.6 damage & +15% Crit!',
+        badge: `+${polarDmg} damage${evoPolar && polarZeroColor && polarZeroShape ? ' · LASER' : ''}`,
         damageDelta: polarDmg,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -2791,9 +2791,9 @@ export const resolveLabMatch = (
         icon: 'lorc/snowman',
         accent: '#0284C7',
         causeText: triggersBlast
-          ? `Avalanche (${run.attrs.snowballDmg}) → +${snowHit} DMG & Free Blast!`
-          : `Rolling Snowball → +${snowHit} permanent DMG!`,
-        badge: `+${snowHit} DMG${triggersBlast ? ' · BLAST' : ''}`,
+          ? `Avalanche (${run.attrs.snowballDmg}) → +${snowHit} damage & Free Blast!`
+          : `Rolling Snowball → +${snowHit} permanent damage!`,
+        badge: `+${snowHit} damage${triggersBlast ? ' · BLAST' : ''}`,
         damageDelta: snowHit,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -2862,7 +2862,7 @@ export const resolveLabMatch = (
           sourceName: 'Bounty Warrant',
           icon: 'delapouite/wanted-reward',
           accent: '#B45309',
-          causeText: `Matched ${wantedMatched.length} Wanted card${wantedMatched.length === 1 ? '' : 's'} → +${bwDmg} DMG & +${bwCoins}¢!`,
+          causeText: `Matched ${wantedMatched.length} Wanted card${wantedMatched.length === 1 ? '' : 's'} → +${bwDmg} damage & +${bwCoins}¢!`,
           badge: `+${bwDmg} · +${bwCoins}¢`,
           damageDelta: bwDmg,
           coinsDelta: bwCoins,
@@ -2884,7 +2884,7 @@ export const resolveLabMatch = (
         sourceName: 'Flawless Crystal',
         icon: 'lorc/floating-crystal',
         accent: '#0284C7',
-        causeText: `Clean Streak ${stacksNow}/10 → +${8 * fcCount * stacksNow}% DMG & +${5 * fcCount * stacksNow}% Crit!`,
+        causeText: `Clean Streak ${stacksNow}/10 → +${8 * fcCount * stacksNow}% damage & +${5 * fcCount * stacksNow}% Crit!`,
         badge: `${stacksNow}× FLAWLESS`,
         damageDelta: 0,
         coinsDelta: 0,
@@ -3000,8 +3000,8 @@ export const resolveLabMatch = (
         sourceName: fighterDef.title,
         icon: fighterDef.icon,
         accent: fighterDef.accent,
-        causeText: missing > 0 ? `Scrappy claws (+7 base, +${missing * 5} grit)` : 'Scrappy claws (+7 DMG)',
-        badge: `+${clawDmg} DMG`,
+        causeText: missing > 0 ? `Scrappy claws (+7 base, +${missing * 5} grit)` : 'Scrappy claws (+7 damage)',
+        badge: `+${clawDmg} damage`,
         damageDelta: clawDmg,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -3016,8 +3016,8 @@ export const resolveLabMatch = (
         sourceName: fighterDef.title,
         icon: fighterDef.icon,
         accent: fighterDef.accent,
-        causeText: `Streak ${fight.streak}× → +20 DMG & +25% Echo!`,
-        badge: '+20 DMG · +25% ECHO',
+        causeText: `Streak ${fight.streak}× → +20 damage & +25% Echo!`,
+        badge: '+20 damage · +25% ECHO',
         damageDelta: 20,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -3071,11 +3071,11 @@ export const resolveLabMatch = (
           accent: fighterDef.accent,
           causeText:
             patient && isRainbow
-              ? 'Patience + Rainbow → +18 DMG, +25% Laser & +3s!'
+              ? 'Patience + Rainbow → +18 damage, +25% Laser & +3s!'
               : isRainbow
                 ? 'Rainbow Frost → +25% Laser & +3s on the clock!'
-                : 'Patient Sniper → +18 bonus DMG!',
-          badge: [pDmg > 0 ? `+${pDmg} DMG` : '', isRainbow ? '+25% LASER · +3s' : ''].filter(Boolean).join(' '),
+                : 'Patient Sniper → +18 bonus damage!',
+          badge: [pDmg > 0 ? `+${pDmg} damage` : '', isRainbow ? '+25% LASER · +3s' : ''].filter(Boolean).join(' '),
           damageDelta: pDmg,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -3112,8 +3112,8 @@ export const resolveLabMatch = (
         sourceName: fighterDef.title,
         icon: fighterDef.icon,
         accent: fighterDef.accent,
-        causeText: lowHp ? 'Last Stand (≤2 ♥) → DOUBLED +15 DMG!' : 'Heavy Paw → +15 DMG!',
-        badge: lowHp ? `2× +${pandaDmg} DMG` : `+${pandaDmg} DMG`,
+        causeText: lowHp ? 'Last Stand (≤2 ♥) → DOUBLED +15 damage!' : 'Heavy Paw → +15 damage!',
+        badge: lowHp ? `2× +${pandaDmg} damage` : `+${pandaDmg} damage`,
         damageDelta: pandaDmg,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -3201,7 +3201,7 @@ export const resolveLabMatch = (
         sourceName: fighterDef.title,
         icon: fighterDef.icon,
         accent: fighterDef.accent,
-        causeText: `Coiled Ambush (×1.75) → +${ambushDmg} DMG & +2 Slot Power!`,
+        causeText: `Coiled Ambush (×1.75) → +${ambushDmg} damage & +2 Slot Power!`,
         badge: `+${ambushDmg} · +2 SLOT`,
         damageDelta: ambushDmg,
         coinsDelta: 0,
@@ -3246,7 +3246,7 @@ export const resolveLabMatch = (
           icon: fighterDef.icon,
           accent: fighterDef.accent,
           causeText: '3rd-Card Crown tripled your final tapped card!',
-          badge: [crownDmg > 0 ? `+${crownDmg} DMG` : '', crownCoins > 0 ? `+${crownCoins}¢` : ''].filter(Boolean).join(' · '),
+          badge: [crownDmg > 0 ? `+${crownDmg} damage` : '', crownCoins > 0 ? `+${crownCoins}¢` : ''].filter(Boolean).join(' · '),
           damageDelta: crownDmg,
           coinsDelta: crownCoins,
           affectedSlots: [thirdSlot],
@@ -3392,8 +3392,8 @@ export const resolveLabMatch = (
           accent: '#CA8A04',
           causeText: evoRally
             ? `All-Bolt → +${addCharge} Charge (${run.attrs.boltCharge} total) + Free Laser!`
-            : `All-Bolt → +${addCharge} permanent Bolt Charge (${rallyDmg} DMG!)`,
-          badge: `+${rallyDmg} DMG · ⚡${run.attrs.boltCharge}`,
+            : `All-Bolt → +${addCharge} permanent Bolt Charge (${rallyDmg} damage!)`,
+          badge: `+${rallyDmg} damage · ⚡${run.attrs.boltCharge}`,
           damageDelta: rallyDmg,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -3502,7 +3502,7 @@ export const resolveLabMatch = (
           sourceName: 'Rainbow Focus',
           icon: 'lorc/rainbow-star',
           accent: '#C026D3',
-          causeText: `Rainbow Specialist → +50% DMG & +${c} Coins!`,
+          causeText: `Rainbow Specialist → +50% damage & +${c} Coins!`,
           badge: `+${c}¢ · PURE`,
           damageDelta: 0,
           coinsDelta: c,
@@ -3620,7 +3620,7 @@ export const resolveLabMatch = (
           sourceName: 'Unique Purist',
           icon: 'delapouite/triangle-target',
           accent: '#7C3AED',
-          causeText: `All-Unique Specialist → +70% DMG & +${10 * up}% Laser!`,
+          causeText: `All-Unique Specialist → +70% damage & +${10 * up}% Laser!`,
           badge: `+${10 * up}% LASER`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -3789,8 +3789,8 @@ export const resolveLabMatch = (
           sourceName: 'Orbit Mortar',
           icon: 'delapouite/plain-circle',
           accent: '#C2410C',
-          causeText: `All-Circle Set → perm +${5 * n}% Blast & +${2 * n} Base DMG!`,
-          badge: `+${5 * n}%💥 · +${2 * n} DMG`,
+          causeText: `All-Circle Set → perm +${5 * n}% Blast & +${2 * n} Base damage!`,
+          badge: `+${5 * n}%💥 · +${2 * n} damage`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -3811,7 +3811,7 @@ export const resolveLabMatch = (
           sourceName: 'Apex Pyramid',
           icon: 'delapouite/triangle-target',
           accent: '#D97706',
-          causeText: `All-Triangle Set → perm +${5 * n}% Crit & +${10 * n}% Crit DMG!`,
+          causeText: `All-Triangle Set → perm +${5 * n}% Crit & +${10 * n}% Crit damage!`,
           badge: `+${5 * n}% CR · +${10 * n}%×`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -3900,8 +3900,8 @@ export const resolveLabMatch = (
           sourceName: 'Trinity Anvil',
           icon: 'lorc/anvil-impact',
           accent: '#B45309',
-          causeText: `All-3s Set → perm +${3 * n} Base DMG & +${3 * n} Slot ×3!`,
-          badge: `+${3 * n} DMG · +${3 * n} SL`,
+          causeText: `All-3s Set → perm +${3 * n} Base damage & +${3 * n} Slot ×3!`,
+          badge: `+${3 * n} damage · +${3 * n} SL`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -3922,7 +3922,7 @@ export const resolveLabMatch = (
           sourceName: 'Steady Metronome',
           icon: 'delapouite/metronome',
           accent: '#0F766E',
-          causeText: `Same-Count Set → perm +${5 * n}% Chain DMG & +${5 * n}% Bounce!`,
+          causeText: `Same-Count Set → perm +${5 * n}% Chain damage & +${5 * n}% Bounce!`,
           badge: `+${5 * n}% CHN/BNC`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -3945,7 +3945,7 @@ export const resolveLabMatch = (
           sourceName: 'Ascending Ladder',
           icon: 'delapouite/upgrade',
           accent: '#4F46E5',
-          causeText: `1-2-3 Set → perm +${5 * n}% Blast/Echo & +${2 * n} Base DMG!`,
+          causeText: `1-2-3 Set → perm +${5 * n}% Blast/Echo & +${2 * n} Base damage!`,
           badge: `+${5 * n}% BL/ECH`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -3968,8 +3968,8 @@ export const resolveLabMatch = (
           sourceName: 'Obsidian Seal',
           icon: 'lorc/stone-tablet',
           accent: '#334155',
-          causeText: `All-Solid Set → perm +${10 * n}% Blast & +${4 * n} Base DMG!`,
-          badge: `+${10 * n}%💥 · +${4 * n} DMG`,
+          causeText: `All-Solid Set → perm +${10 * n}% Blast & +${4 * n} Base damage!`,
+          badge: `+${10 * n}%💥 · +${4 * n} damage`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -4060,7 +4060,7 @@ export const resolveLabMatch = (
           sourceName: 'Geo Compass',
           icon: 'delapouite/direction-signs',
           accent: '#0891B2',
-          causeText: `3-Shapes Set → perm +${5 * n}% Bounce/Crit & +${2 * n} DMG!`,
+          causeText: `3-Shapes Set → perm +${5 * n}% Bounce/Crit & +${2 * n} damage!`,
           badge: `+${5 * n}% BNC/CR`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -4106,7 +4106,7 @@ export const resolveLabMatch = (
           sourceName: 'Prism Obelisk',
           icon: 'lorc/crystal-bars',
           accent: '#7C3AED',
-          causeText: `All-Unique Set → perm +${10 * n}% Crit/Chain & +${5 * n} DMG!`,
+          causeText: `All-Unique Set → perm +${10 * n}% Crit/Chain & +${5 * n} damage!`,
           badge: `+${10 * n}% CR/CHN`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -4129,7 +4129,7 @@ export const resolveLabMatch = (
           sourceName: 'Solar Orb Emblem',
           icon: 'lorc/sun',
           accent: '#EA580C',
-          causeText: `All-Orange Circles → perm +${15 * n}% Fire/Blast & +${5 * n} DMG!`,
+          causeText: `All-Orange Circles → perm +${15 * n}% Fire/Blast & +${5 * n} damage!`,
           badge: `+${15 * n}% FI/BL`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -4201,8 +4201,8 @@ export const resolveLabMatch = (
           sourceName: 'Doppel Sigil',
           icon: 'delapouite/gemini',
           accent: '#0E7490',
-          causeText: `Clone Trio → perm +${5 * ds} Base DMG, +${5 * ds}% Echo & +${2 * ds} Slot!`,
-          badge: `+${5 * ds} DMG · +${5 * ds}% ECH`,
+          causeText: `Clone Trio → perm +${5 * ds} Base damage, +${5 * ds}% Echo & +${2 * ds} Slot!`,
+          badge: `+${5 * ds} damage · +${5 * ds}% ECH`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -4222,7 +4222,7 @@ export const resolveLabMatch = (
           sourceName: 'Hall of Mirrors',
           icon: 'lorc/mirror-mirror',
           accent: '#0891B2',
-          causeText: `Clone Trio (2×) → perm +${10 * hm}% Crit & +${10 * hm}% Chain DMG!`,
+          causeText: `Clone Trio (2×) → perm +${10 * hm}% Crit & +${10 * hm}% Chain damage!`,
           badge: `+${10 * hm}% CR/CHN`,
           damageDelta: 0,
           coinsDelta: 0,
@@ -4284,9 +4284,9 @@ export const resolveLabMatch = (
         icon: 'delapouite/drum',
         accent: '#EA580C',
         causeText: evoDrum
-          ? `Streak ${fight.streak}× → +${drumDmg} DMG, +${15 * drumCopies}% Ricochet & +${drumCopies} Slot`
-          : `Streak ${fight.streak}× → +${drumDmg} DMG & +${4 * drumCopies} Power on 2 cards`,
-        badge: `+${drumDmg} DMG · ${fight.streak}×`,
+          ? `Streak ${fight.streak}× → +${drumDmg} damage, +${15 * drumCopies}% Ricochet & +${drumCopies} Slot`
+          : `Streak ${fight.streak}× → +${drumDmg} damage & +${4 * drumCopies} Power on 2 cards`,
+        badge: `+${drumDmg} damage · ${fight.streak}×`,
         damageDelta: drumDmg,
         coinsDelta: 0,
         affectedSlots: [...matchedSlots, ...powerTargets],
@@ -4374,8 +4374,8 @@ export const resolveLabMatch = (
           sourceName: 'Aegis Ward',
           icon: 'lorc/checked-shield',
           accent: '#15803D',
-          causeText: `${fight.shields} Overshield${fight.shields === 1 ? '' : 's'} → +${shDmg} DMG`,
-          badge: `+${shDmg} DMG`,
+          causeText: `${fight.shields} Overshield${fight.shields === 1 ? '' : 's'} → +${shDmg} damage`,
+          badge: `+${shDmg} damage`,
           damageDelta: shDmg,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
@@ -4445,7 +4445,7 @@ export const resolveLabMatch = (
         icon: 'delapouite/coins-pile',
         accent: '#CA8A04',
         causeText: `${run.coins} Coins → +${bonus} Damage`,
-        badge: `+${bonus} DMG`,
+        badge: `+${bonus} damage`,
         damageDelta: bonus,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -4497,7 +4497,7 @@ export const resolveLabMatch = (
             icon: 'delapouite/pinata',
             accent: '#DB2777',
             causeText: evoPinata ? 'Piñata popped! Holo + Blast!' : 'Piñata popped!',
-            badge: `+${pDmg} DMG · +${pCoins}¢`,
+            badge: `+${pDmg} damage · +${pCoins}¢`,
             damageDelta: pDmg,
             coinsDelta: pCoins,
             affectedSlots: [s],
@@ -4539,9 +4539,9 @@ export const resolveLabMatch = (
             icon: 'skoll/open-treasure-chest',
             accent: '#B45309',
             causeText: evoChest
-              ? `Opened Vault → +${chestDmg} DMG & Free Blast!`
-              : `Opened Greedy Chest → +${chestDmg} DMG!`,
-            badge: `+${chestDmg} DMG`,
+              ? `Opened Vault → +${chestDmg} damage & Free Blast!`
+              : `Opened Greedy Chest → +${chestDmg} damage!`,
+            badge: `+${chestDmg} damage`,
             damageDelta: chestDmg,
             coinsDelta: 0,
             affectedSlots: [s],
@@ -4586,9 +4586,9 @@ export const resolveLabMatch = (
           icon: 'lorc/magnet',
           accent: '#BE123C',
           causeText: evoMag
-            ? `Matched Mark → +${mDmg} DMG & Column Laser!`
-            : `Matched ${matchedMarkedSlots.length} Mark${matchedMarkedSlots.length === 1 ? '' : 's'} → +${mDmg} DMG`,
-          badge: `+${mDmg} DMG`,
+            ? `Matched Mark → +${mDmg} damage & Column Laser!`
+            : `Matched ${matchedMarkedSlots.length} Mark${matchedMarkedSlots.length === 1 ? '' : 's'} → +${mDmg} damage`,
+          badge: `+${mDmg} damage`,
           damageDelta: mDmg,
           coinsDelta: 0,
           affectedSlots: matchedMarkedSlots,
@@ -4662,7 +4662,7 @@ export const resolveLabMatch = (
         icon: 'lorc/linked-rings',
         accent: '#0D9488',
         causeText: `${snapped.snappedEdgeCount} Link${snapped.snappedEdgeCount === 1 ? '' : 's'} snapped!`,
-        badge: `+${linkDmg} DMG`,
+        badge: `+${linkDmg} damage`,
         damageDelta: linkDmg,
         coinsDelta: 0,
         affectedSlots: [...matchedSlots, ...snapped.extraSlots],
@@ -4734,7 +4734,7 @@ export const resolveLabMatch = (
         icon: 'delapouite/feather-duster',
         accent: '#0891B2',
         causeText: evoNeat ? `Touching cluster → +${nDmg}, +${nBlast}% Blast, +${2 * neatCopies} Slot` : `Touching cluster → +${nDmg} & +${nBlast}% Blast`,
-        badge: `+${nDmg} DMG · +${nBlast}%`,
+        badge: `+${nDmg} damage · +${nBlast}%`,
         damageDelta: nDmg,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -4836,7 +4836,7 @@ export const resolveLabMatch = (
           accent: '#EA580C',
           causeText: evoBingo
             ? `BINGO #${fight.bingoCount}! Blasted line (+${totalBingoDmg}), +${2 * bingoCopies} Slot & 1 Holo!`
-            : `BINGO #${fight.bingoCount}! Blasted full line for +${totalBingoDmg} DMG!`,
+            : `BINGO #${fight.bingoCount}! Blasted full line for +${totalBingoDmg} damage!`,
           badge: `BINGO! +${totalBingoDmg}`,
           damageDelta: totalBingoDmg,
           coinsDelta: 0,
@@ -4874,8 +4874,8 @@ export const resolveLabMatch = (
           icon: 'delapouite/bowling-strike',
           accent: '#B91C1C',
           causeText: evoBowl
-            ? `3-in-a-line STRIKE → +${strikeDmg} DMG, Cross-Laser & Fire!`
-            : `3-in-a-line STRIKE → crushed full line for +${strikeDmg} DMG!`,
+            ? `3-in-a-line STRIKE → +${strikeDmg} damage, Cross-Laser & Fire!`
+            : `3-in-a-line STRIKE → crushed full line for +${strikeDmg} damage!`,
           badge: `STRIKE! +${strikeDmg}`,
           damageDelta: strikeDmg,
           coinsDelta: 0,
@@ -4901,7 +4901,7 @@ export const resolveLabMatch = (
             sourceName: evoBowl ? 'Alley Inferno' : 'Bowling Ball',
             icon: 'delapouite/bowling-strike',
             accent: '#B91C1C',
-            causeText: `Bowled ${bowlLine.length} cards in line for +${bowlDmg} DMG!`,
+            causeText: `Bowled ${bowlLine.length} cards in line for +${bowlDmg} damage!`,
             badge: `BOWL +${bowlDmg}`,
             damageDelta: bowlDmg,
             coinsDelta: 0,
@@ -4952,8 +4952,8 @@ export const resolveLabMatch = (
           icon: 'delapouite/lasso',
           accent: '#B45309',
           causeText: evoLasso && trapped.length >= 4
-            ? `Lassoed ${trapped.length} cards → +${lassoDmg} DMG, +${pwrAdd} Pwr, +Link & Free Blast!`
-            : `Lassoed ${trapped.length} trapped cards → +${lassoDmg} DMG & +${pwrAdd} Power each!`,
+            ? `Lassoed ${trapped.length} cards → +${lassoDmg} damage, +${pwrAdd} Pwr, +Link & Free Blast!`
+            : `Lassoed ${trapped.length} trapped cards → +${lassoDmg} damage & +${pwrAdd} Power each!`,
           badge: `LASSO ×${trapped.length} +${lassoDmg}`,
           damageDelta: lassoDmg,
           coinsDelta: 0,
@@ -5001,8 +5001,8 @@ export const resolveLabMatch = (
           icon: 'delapouite/gemini',
           accent: '#0D9488',
           causeText: evoTwin
-            ? `Popped ${poppedTwins.length} Twin${poppedTwins.length === 1 ? '' : 's'} → +${twinDmg} DMG, +Link & +${20 * twinCopies}% Echo!`
-            : `Popped ${poppedTwins.length} exact Twin${poppedTwins.length === 1 ? '' : 's'} for +${twinDmg} DMG!`,
+            ? `Popped ${poppedTwins.length} Twin${poppedTwins.length === 1 ? '' : 's'} → +${twinDmg} damage, +Link & +${20 * twinCopies}% Echo!`
+            : `Popped ${poppedTwins.length} exact Twin${poppedTwins.length === 1 ? '' : 's'} for +${twinDmg} damage!`,
           badge: `TWIN POP +${twinDmg}`,
           damageDelta: twinDmg,
           coinsDelta: 0,
@@ -5116,7 +5116,7 @@ export const resolveLabMatch = (
           sourceName: 'Cryo Capacitor',
           icon: 'lorc/frozen-block',
           accent: '#0284C7',
-          causeText: `Cryo Thaw → Holo card, +${cryoDmg} DMG & Guaranteed Echo!`,
+          causeText: `Cryo Thaw → Holo card, +${cryoDmg} damage & Guaranteed Echo!`,
           badge: `THAW +${cryoDmg} · ECHO!`,
           damageDelta: cryoDmg,
           coinsDelta: 0,
@@ -5652,7 +5652,7 @@ export const resolveLabMatch = (
         causeText: burnCrit.isCrit
           ? `${burnCrit.isSuperCrit ? 'Super Crit' : 'Critical'} ×${Math.round(burnCrit.mult * 10) / 10}! Burned ${burnedSlots.length} cards!`
           : `Burned ${burnedSlots.length} cards & left +${slotAdd} Slot Power`,
-        badge: `${burnCrit.isSuperCrit ? '×3 ' : burnCrit.isCrit ? 'CRIT ' : ''}+${burnDmg} DMG · +${slotAdd} SLOT`,
+        badge: `${burnCrit.isSuperCrit ? '×3 ' : burnCrit.isCrit ? 'CRIT ' : ''}+${burnDmg} damage · +${slotAdd} SLOT`,
         damageDelta: burnDmg,
         coinsDelta: 0,
         isCrit: burnCrit.isCrit,
@@ -7485,6 +7485,19 @@ export interface LabBuildSummary {
 
 const fmtMult = (m: number): string => `×${Math.round(m * 100) / 100}`;
 
+/** What the Understudy copies right now, for the Shop and My Build. */
+export const understudyStatus = (run: LabRunState): { text: string; warn: boolean } | null => {
+  const at = run.weapons.indexOf('understudy');
+  if (at < 0) return null;
+  const nameOf = (id?: string) => (id ? LAB_WEAPON_MAP.get(id)?.name ?? id : null);
+  const left = nameOf(run.weapons[at - 1]);
+  const right = run.evolvedWeapons.includes('understudy') ? nameOf(run.weapons[at + 1]) : null;
+  if (left && right) return { text: `⇄ COPIES ${left} + ${right}`, warn: false };
+  if (left) return { text: `← COPIES ${left}`, warn: false };
+  if (right) return { text: `→ COPIES ${right}`, warn: false };
+  return { text: '⚠ MOVE RIGHT TO COPY A WEAPON', warn: true };
+};
+
 /**
  * Computes a complete Build Overview: weapons, rarity-sorted stacked relics,
  * rarity tally, visual Synergy Loops (`Links -> Coins -> Blast`), and active +/- modifiers!
@@ -7579,28 +7592,28 @@ export const summarizeLabBuild = (
     const multText = `×${Math.round(stats.critMult * 100) / 100}`;
     modifiers.push({
       id: 'crit-chance',
-      label: `Critical Hit (${multText}${stats.critPct > 100 ? ' / ×' + (Math.round((stats.critMult + 1) * 100) / 100) : ''})`,
+      label: `Critical hit (${multText}${stats.critPct > 100 ? ' / ×' + (Math.round((stats.critMult + 1) * 100) / 100) : ''})`,
       value: `${stats.critPct}%`,
       tone: 'good',
     });
   }
   if (stats.vitalityBonusDmg > 0) {
-    modifiers.push({ id: 'vitality-dmg', label: 'Vitality Base Dmg', value: `+${stats.vitalityBonusDmg} DMG`, tone: 'good' });
+    modifiers.push({ id: 'vitality-dmg', label: 'Set damage from hearts', value: `+${stats.vitalityBonusDmg}`, tone: 'good' });
   }
   if (stats.goldSpawnPct > 0) {
-    modifiers.push({ id: 'gold-spawn', label: 'Gold Card Spawn', value: `${stats.goldSpawnPct}%`, tone: 'good' });
+    modifiers.push({ id: 'gold-spawn', label: 'Gold card chance', value: `${stats.goldSpawnPct}%`, tone: 'good' });
   }
   modifiers.push({
     id: 'hidden-chest',
-    label: 'Hidden Chest / Floor',
+    label: 'Hidden chest chance',
     value: `${computeLabHiddenChestChancePct(stats.luck, run)}%`,
     tone: 'good',
   });
   if (stats.bonusBaseDmg > 0) {
-    modifiers.push({ id: 'perm-base-dmg', label: 'Pattern Base Dmg', value: `+${stats.bonusBaseDmg} DMG`, tone: 'good' });
+    modifiers.push({ id: 'perm-base-dmg', label: 'Extra Set damage', value: `+${stats.bonusBaseDmg}`, tone: 'good' });
   }
   if (stats.snowballDmg > 0) {
-    modifiers.push({ id: 'snowball-dmg', label: 'Snowball Dmg', value: `+${stats.snowballDmg} DMG`, tone: 'good' });
+    modifiers.push({ id: 'snowball-dmg', label: 'Snowball damage', value: `+${stats.snowballDmg}`, tone: 'good' });
   }
   if (stats.cloneDmgMult > 1.01) {
     modifiers.push({ id: 'clone-up', label: 'Clone Trios', value: fmtMult(stats.cloneDmgMult), tone: 'good' });
@@ -7609,20 +7622,20 @@ export const summarizeLabBuild = (
     modifiers.push({ id: 'clone-dn', label: 'Non-Clone Sets', value: fmtMult(stats.nonCloneDmgMult), tone: 'tradeoff' });
   }
   if (stats.procDamageMult > 1.01) {
-    modifiers.push({ id: 'proc-mult', label: 'Proc Damage', value: fmtMult(stats.procDamageMult), tone: 'good' });
+    modifiers.push({ id: 'proc-mult', label: 'Weapon effect damage', value: fmtMult(stats.procDamageMult), tone: 'good' });
   }
   if (stats.baseDamageMult > 1.01) {
-    modifiers.push({ id: 'base-mult-up', label: 'Match Damage', value: fmtMult(stats.baseDamageMult), tone: 'good' });
+    modifiers.push({ id: 'base-mult-up', label: 'Set damage', value: fmtMult(stats.baseDamageMult), tone: 'good' });
   } else if (stats.baseDamageMult < 0.99) {
-    modifiers.push({ id: 'base-mult-dn', label: 'Match Damage', value: fmtMult(stats.baseDamageMult), tone: 'tradeoff' });
+    modifiers.push({ id: 'base-mult-dn', label: 'Set damage', value: fmtMult(stats.baseDamageMult), tone: 'tradeoff' });
   }
   if (stats.coinMult > 1.01) {
-    modifiers.push({ id: 'coin-mult-up', label: 'Coin Gain', value: fmtMult(stats.coinMult), tone: 'good' });
+    modifiers.push({ id: 'coin-mult-up', label: 'Coins earned', value: fmtMult(stats.coinMult), tone: 'good' });
   } else if (stats.coinMult < 0.99) {
-    modifiers.push({ id: 'coin-mult-dn', label: 'Coin Gain', value: fmtMult(stats.coinMult), tone: 'tradeoff' });
+    modifiers.push({ id: 'coin-mult-dn', label: 'Coins earned', value: fmtMult(stats.coinMult), tone: 'tradeoff' });
   }
   if (stats.heavyPurseBonus > 0) {
-    modifiers.push({ id: 'heavy-purse', label: 'Heavy Purse', value: `+${stats.heavyPurseBonus} DMG`, tone: 'good' });
+    modifiers.push({ id: 'heavy-purse', label: 'Heavy Purse', value: `+${stats.heavyPurseBonus}`, tone: 'good' });
   }
   if (stats.rainbowDmgMult > 1.01) {
     modifiers.push({ id: 'rainbow-up', label: 'Rainbow Sets', value: fmtMult(stats.rainbowDmgMult), tone: 'good' });
@@ -7643,16 +7656,16 @@ export const summarizeLabBuild = (
     modifiers.push({ id: 'unique-dn', label: 'Non-Unique Sets', value: fmtMult(stats.nonUniqueDmgMult), tone: 'tradeoff' });
   }
   if (stats.blastDmgBonus > 0) {
-    modifiers.push({ id: 'blast-flat', label: 'Blast / Card', value: `+${stats.blastDmgBonus} DMG`, tone: 'good' });
+    modifiers.push({ id: 'blast-flat', label: 'Blast / Card', value: `+${stats.blastDmgBonus}`, tone: 'good' });
   }
   if (stats.fireDmgBonus > 0) {
-    modifiers.push({ id: 'fire-flat', label: 'Fire / Card', value: `+${stats.fireDmgBonus} DMG`, tone: 'good' });
+    modifiers.push({ id: 'fire-flat', label: 'Fire / Card', value: `+${stats.fireDmgBonus}`, tone: 'good' });
   }
   if (stats.laserDmgBonus > 0) {
-    modifiers.push({ id: 'laser-flat', label: 'Laser / Tile', value: `+${stats.laserDmgBonus} DMG`, tone: 'good' });
+    modifiers.push({ id: 'laser-flat', label: 'Laser / Tile', value: `+${stats.laserDmgBonus}`, tone: 'good' });
   }
   if (stats.ricochetDmgBonus > 0) {
-    modifiers.push({ id: 'ric-flat', label: 'Bounce / Card', value: `+${stats.ricochetDmgBonus} DMG`, tone: 'good' });
+    modifiers.push({ id: 'ric-flat', label: 'Bounce / Card', value: `+${stats.ricochetDmgBonus}`, tone: 'good' });
   }
   if (stats.extraRicochetBounces > 0) {
     modifiers.push({ id: 'ric-extra', label: 'Extra Bounces', value: `+${stats.extraRicochetBounces}`, tone: 'good' });

@@ -2,6 +2,7 @@
  * Verification suite for [UI-08..12] and [UI-14]: WCAG 2.1 contrast, Viénot 1999 CVD distances,
  * dark-stock luminance stagger, 1:1 Colorblind O/B/P & W/M/D propagation, double-stroke selection & badge zones.
  */
+import { cardBadgeLayout } from '@/components/cardBadges';
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { fireEvent, render } from '@testing-library/react-native';
@@ -214,7 +215,10 @@ describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violation
     const view = renderCard({ health: 3, holo: true, hasBomb: true, bombTimer: 9, snare: 'right', onFire: true, magnet: true, twinOf: 'other-card' });
     const [root, holoStyle] = [styleOf(view, 'card-oval-red-2-solid-bomb'), styleOf(view, 'card-holo-badge')];
     expect([root.borderColor, root.backgroundColor, Boolean(view.getByTestId('card-holo-sheen')), view.queryByTestId('card-health-badge'), view.queryByTestId('card-evolution-catalyst')]).toEqual([COLORS.slateCharcoal, '#FAF5FF', true, null, null]);
-    expect({ right: holoStyle.right, top: holoStyle.top, backgroundColor: holoStyle.backgroundColor }).toEqual({ right: 2, top: 2, backgroundColor: '#7C3AED' });
+    // The badge sits in the top rail, which the shapes keep clear of (`cardBadges.ts`).
+    const rail = cardBadgeLayout({ textScale: 1, hasTop: true, hasBottom: true });
+    expect({ top: holoStyle.top, height: holoStyle.height, backgroundColor: holoStyle.backgroundColor }).toEqual({ top: rail.railTop, height: rail.railH, backgroundColor: '#7C3AED' });
+    expect(rail.railTop + rail.railH).toBeLessThanOrEqual(rail.reserveTop);
     expect(view.getByTestId('card-holo-badge')).toHaveTextContent('HOLO');
     expect(view.getByTestId('card-timer-bomb')).toBeTruthy();
     expect(view.getByTestId('card-state-overflow')).toHaveTextContent('+4');

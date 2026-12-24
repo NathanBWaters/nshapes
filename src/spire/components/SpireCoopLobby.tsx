@@ -534,7 +534,7 @@ const st = StyleSheet.create({
   entryWrap: { gap: 10 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dividerLine: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
-  dividerText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: PAPER.inkMuted },
+  dividerText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', letterSpacing: 1, color: PAPER.inkMuted },
   joinRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   codeHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.crimsonDark, textAlign: 'center' },
   codeInput: { width: 108, height: 46, borderRadius: 9, borderWidth: 2, borderColor: PAPER.kraftRim, backgroundColor: PAPER.creamDeep, fontFamily: MONO_FONT, fontSize: 18, fontWeight: '900', letterSpacing: 3, color: PAPER.ink, textAlign: 'center', paddingHorizontal: 8 },

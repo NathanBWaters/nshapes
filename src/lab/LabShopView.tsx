@@ -1,71 +1,39 @@
 /**
- * Summit Peak Shop (`src/lab/LabShopView.tsx`) — Visual-First, Zero-Clutter Wave Shop.
+ * Summit Peak Shop (`src/lab/LabShopView.tsx`): four cards to choose from, and one way out.
  *
- * Design highlights:
- *  - ONE single unified Coin Purse on the top-right: flashes the wave payout (`+X¢`) with
- *    rolling total & clinking coin audio for the first 5 seconds, then collapses to total-only
- *    immediately once you buy an item or after 5 seconds (zero giant horizontal top banner,
- *    zero duplicate coin counters!).
- *  - Full rarity-colored card backgrounds (Common parchment, Uncommon sky-blue, Rare purple,
- *    Legendary crimson-gold) — zero rarity label text clutter!
- *  - Price pill tucked cleanly on the top-right of each offer card beside the title, leaving
- *    full width underneath for clear, readable plain-English item descriptions.
- *  - Mobile-friendly Top-Bar `Lock` Mode toggle (tap Lock, then tap any card to save it!).
- *  - Clean 2×2 offer grid + compact 6-slot Equipped Weapons bar (tap to open dedicated
- *    `LabEvoModal`!).
- *  - Spotlight Coach targets (`lab:shop-offers`, `lab:shop-lock`) for effortless onboarding.
+ * Top bar: back, hearts, and the one coin purse. It flashes what the floor paid for five seconds
+ * (or until you spend), then shows only your total. Then the four offers, a row of small jobs
+ * (Lock, Roll, Heal, Evolve, Gift), the odds bar and your weapons. The next foe and the gold
+ * plate that starts the fight are pinned under the thumb.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
-import Icon from '@/components/Icon';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { EnemyAvatar } from '@/components/enemies';
+import { CraftIcon } from '@/components/papercraft';
+import { FighterAvatar } from '@/components/fighters';
 import { RollingNumber } from '@/components/RollingNumber';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
-import { WeaponArtIcon } from '@/components/papercraft';
+import { DockButton, GoldPlayPlate, ModeDock } from '@/adventure/components/ModeChrome';
 import { INK, TactilePressable } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SpotlightTarget } from '@/spotlight';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
-import {
-  enemyForLabFloor,
-  LAB_RARITIES,
-  LAB_RARITY_MAP,
-  LAB_RELIC_MAP,
-  LAB_WEAPON_MAP,
-} from './catalog';
-import {
-  computeLabLiveStats,
-  getUnderstudyTargets,
-  LAB_EVOLVE_SHOP_COST,
-  LAB_HEAL_COST,
-  LAB_MAX_WEAPONS,
-  LAB_VOICE_MAP,
-  relicCount,
-} from './engine';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { enemyForLabFloor, LAB_RARITIES } from './catalog';
+import { computeLabLiveStats, getUnderstudyTargets, LAB_EVOLVE_SHOP_COST, LAB_HEAL_COST, LAB_MAX_WEAPONS, relicCount, understudyStatus } from './engine';
+import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag, LabToolButton, LabTraitChips } from './LabItemCard';
+import { LabPlace, LabSign, LabTag } from './LabPlace';
 import type { LabRunState } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const WAVE_PAYOUT_SHOW_MS = 5000;
 
-const TRAIT_META: Record<string, { label: string; color: string; bg: string }> = {
-  shape: { label: 'Shape', color: '#92400E', bg: '#FEF3C7' },
-  color: { label: 'Color', color: '#0F766E', bg: '#CCFBF1' },
-  number: { label: 'Count', color: '#1D4ED8', bg: '#DBEAFE' },
-  shading: { label: 'Shading', color: '#6D28D9', bg: '#EDE9FE' },
-};
-
-const formatCoinTotal = (n: number): string => `${Math.round(n)}¢`;
+const formatCoinTotal = (n: number): string => `${Math.round(n)}`;
 
 export interface LabShopViewProps {
   run: LabRunState;
@@ -90,6 +58,9 @@ export interface LabShopViewProps {
   coopNextFloorActive?: boolean;
   onSendShopGift?: () => void;
   shopGiftSent?: boolean;
+  /** Safe-area space under the pinned dock. */
+  topInset?: number;
+  bottomInset?: number;
 }
 
 export const LabShopView: React.FC<LabShopViewProps> = ({
@@ -114,8 +85,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   coopNextFloorActive,
   onSendShopGift,
   shopGiftSent,
+  topInset = 0,
+  bottomInset = 0,
 }) => {
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const textScale = useTextScale();
   const reducedMotion = useReducedMotion();
   const [lockMode, setLockMode] = useState(false);
 
@@ -233,769 +207,277 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
   const healAmount = 2 + relicCount(run, 'medic-pouch');
-  const showCoopGiftBtn = Boolean(onSendShopGift && isCoop !== false);
-  const useTwoCol = winW >= 340;
+  const heartsFull = shop.healed || run.hearts >= run.maxHearts;
   const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0;
-  const hasFreeEvo = run.freeEvoTokens > 0 && unevolvedWeapons.length > 0;
+  const hasFreeEvo = run.freeEvoTokens > 0 && canOpenEvo;
+  const narrow = winW < 380;
+  const wide = winW >= 760;
+  const short = winH < 700;
+  const beltFullNow = run.weapons.length >= LAB_MAX_WEAPONS;
+  const understudy = understudyStatus(run);
+  const copied = new Set(getUnderstudyTargets(run));
+  // The order of the belt only matters to the Understudy, so the arrows only appear with it.
+  const canReorder = Boolean(onReorderWeapon) && run.weapons.length >= 2 && run.weapons.includes('understudy');
 
   return (
-    <ScrollView
-      style={st.scroll}
-      contentContainerStyle={st.content}
-      showsVerticalScrollIndicator={false}
-      testID="lab-shop-view"
-    >
-      {/* 1. Compact Header Bar: Back | Hearts & Build (Left) | ONE Unified Top-Right Coin Purse */}
-      <View style={st.headerRow}>
-        <View style={st.headerLeft}>
-          <TactilePressable onPress={onExit} style={st.backBtn} testID="lab-shop-exit">
-            <Icon name="lorc/return-arrow" size={14} color={INK} noShadow />
-          </TactilePressable>
-
-          <View style={st.statPillHeart}>
-            <Icon name="lorc/shining-heart" size={13} color="#DC2626" noShadow />
-            <Text style={st.statPillHeartText}>{run.hearts}/{run.maxHearts}</Text>
-          </View>
-
-          {stats.shields > 0 && (
-            <View style={st.statPillShield}>
-              <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
-              <Text style={st.statPillShieldText}>{stats.shields}</Text>
-            </View>
-          )}
-
-          <TactilePressable
-            testID="lab-shop-build-btn"
-            onPress={onOpenBuild}
-            style={st.quickBuildBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Inspect your full build, weapons, and relics"
-          >
-            <Icon name="lorc/gems" size={13} color="#0F766E" noShadow />
-            <Text style={st.quickBuildText}>{run.weapons.length}W·{run.relics.length}R</Text>
-          </TactilePressable>
-
-          {run.lastFloorHistory.length > 0 && (
-            <TactilePressable
-              testID="lab-shop-breakdown-btn"
-              onPress={onOpenBreakdown}
-              style={st.quickGraphBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Inspect last floor damage graph and receipt"
-            >
-              <Icon name="lorc/scroll-unfurled" size={13} color="#B45309" noShadow />
-            </TactilePressable>
-          )}
-        </View>
-
-        {/* Single Unified Top-Right Coin Counter (5s inline +X¢ wave payout -> total only on buy or after 5s!) */}
-        <Animated.View style={[st.topRightPurse, PAPER_SHADOW.sm, purseAnimStyle]} testID="lab-shop-coins">
-          {showWaveDelta && coinReward > 0 && (
-            <Animated.View style={[st.waveEarnedTag, deltaAnimStyle]} testID="lab-shop-coin-earned">
-              <Text style={st.waveEarnedText}>+{coinReward}¢</Text>
+    <View style={st.root} testID="lab-shop-view">
+      <LabPlace place="stall" topInset={topInset} onBack={onExit} backLabel="Leave the climb" backTestID="lab-shop-exit" floor={run.floor}
+        right={
+          <>
+            {stats.shields > 0 && <LabTag icon="shield" value={stats.shields} label={`${stats.shields} shields`} />}
+            <LabTag icon="heart" value={run.hearts} label={`${run.hearts} of ${run.maxHearts} hearts`} hot={run.hearts <= 1} />
+            <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
+              <LabTag icon="coin" label={`${run.coins} coins`}>
+                <RollingNumber
+                  value={animatedPurseValue} format={formatCoinTotal} durationMs={520} popOnChange
+                  style={StyleSheet.flatten([st.purseText, { fontSize: scaleText(15, textScale) }])}
+                  testID="lab-shop-coins-total"
+                />
+              </LabTag>
+              {showWaveDelta && coinReward > 0 && (
+                <Animated.View style={[st.earned, deltaAnimStyle]} testID="lab-shop-coin-earned">
+                  <Text style={[st.earnedText, { fontSize: scaleText(14, textScale) }]}>+{coinReward}</Text>
+                </Animated.View>
+              )}
             </Animated.View>
-          )}
-          <View style={st.totalCoinInner}>
-            <Icon name="lorc/crown-coin" size={15} color="#A16207" noShadow />
-            <RollingNumber
-              value={animatedPurseValue}
-              format={formatCoinTotal}
-              durationMs={520}
-              popOnChange
-              style={st.statPillGoldText}
-              testID="lab-shop-coins-total"
-            />
+          </>
+        }>
+        <View style={st.stall}>
+          <FighterAvatar character={run.fighter} size={short ? 66 : 84} mood="idle" lightweight paperCutout showStandeeBase />
+          <View style={st.stallMiddle}>
+            <Text style={[st.nextWord, { fontSize: scaleText(13, textScale) }]}>Next foe</Text>
+            <LabSign text={nextEnemy.name} size={short ? 15 : 16.5} />
+            <LabTraitChips traits={nextEnemy.startTraits} changes={Boolean(nextEnemy.shiftTraits)} />
           </View>
-        </Animated.View>
-      </View>
+          <EnemyAvatar enemy={nextEnemy.enemy} size={short ? 70 : 90} mood="idle" animate={false} lightweight paperCutout showStandeeBase />
+        </View>
+      </LabPlace>
 
-      {/* Co-Op Party Status Banner */}
-      {coopBanner ? <View style={st.coopSlot}>{coopBanner}</View> : null}
+      <ScrollView style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
+        {coopBanner}
+        {coopComparisonCard}
 
-      {/* Co-Op Floor Damage Comparison Card */}
-      {coopComparisonCard ? <View style={st.coopSlot}>{coopComparisonCard}</View> : null}
-
-      {/* 2. Crisp Shop Action Bar: Lock Mode | Reroll | Heal | Free Evo | Co-Op Gift */}
-      <View style={st.actionBar}>
-        <SpotlightTarget id="lab:shop-lock">
-          <TactilePressable
-            testID="lab-shop-lock-mode"
-            onPress={() => setLockMode(m => !m)}
-            style={[st.actionBtn, lockMode && st.actionBtnLockActive]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: lockMode }}
-            accessibilityLabel={lockMode ? 'Done locking items' : 'Toggle lock mode to save items for next floor'}
-          >
-            <Icon name="lorc/padlock" size={13} color={lockMode ? '#FFFDF7' : INK} noShadow />
-            <Text style={[st.actionBtnText, lockMode && st.actionBtnTextActive]}>
-              {lockMode ? 'Done' : 'Lock'}
-            </Text>
-          </TactilePressable>
-        </SpotlightTarget>
-
-        <TactilePressable
-          testID="lab-shop-reroll"
-          onPress={() => {
-            setLockMode(false);
-            if (effectiveRerollCost > 0) dismissWaveDeltaNow();
-            onReroll();
-          }}
-          disabled={run.coins < effectiveRerollCost}
-          style={[
-            st.actionBtn,
-            isFreeReroll && st.actionBtnFree,
-            run.coins < effectiveRerollCost && st.btnDisabled,
-          ]}
-        >
-          <Icon name="delapouite/rolling-dices" size={13} color={isFreeReroll ? '#FFFDF7' : INK} noShadow />
-          <Text style={[st.actionBtnText, isFreeReroll && st.actionBtnTextActive]}>
-            {isFreeReroll ? 'Free Roll' : `Roll ${shop.rerollCost}¢`}
-          </Text>
-        </TactilePressable>
-
-        <TactilePressable
-          testID="lab-shop-heal"
-          onPress={() => {
-            dismissWaveDeltaNow();
-            onHeal();
-          }}
-          disabled={shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts}
-          style={[
-            st.actionBtn,
-            (shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts) && st.btnDisabled,
-          ]}
-        >
-          <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
-          <Text style={st.actionBtnText}>
-            {shop.healed ? 'Full' : `+${healAmount} ♥ (${LAB_HEAL_COST}¢)`}
-          </Text>
-        </TactilePressable>
-
-        {hasFreeEvo && onOpenEvoModal && (
-          <TactilePressable
-            testID="lab-shop-free-evo"
-            onPress={onOpenEvoModal}
-            style={[st.actionBtn, st.actionBtnEvo]}
-          >
-            <Icon name="lorc/crystal-shine" size={13} color="#FFFDF7" noShadow />
-            <Text style={[st.actionBtnText, st.actionBtnTextActive]}>Free Evo!</Text>
-          </TactilePressable>
+        {lockMode && (
+          <View style={st.lockNote} testID="lab-lock-mode-banner">
+            <CraftIcon name="lock" size={18} />
+            <Text style={[st.lockNoteText, { fontSize: scaleText(13.5, textScale) }]}>Tap a card to keep it for the next Shop</Text>
+          </View>
         )}
 
-        {showCoopGiftBtn && (
-          <TactilePressable
-            testID="lab-shop-gift-ally"
-            onPress={() => {
-              dismissWaveDeltaNow();
-              onSendShopGift?.();
-            }}
-            disabled={Boolean(shopGiftSent)}
-            style={[st.actionBtn, st.actionBtnGift, shopGiftSent && st.btnDisabled]}
-            accessibilityRole="button"
-            accessibilityLabel={shopGiftSent ? 'Gift sent to ally' : 'Gift +15 coins to ally'}
-          >
-            <Icon name="delapouite/present" size={13} color={shopGiftSent ? '#64748B' : '#6D28D9'} noShadow />
-            <Text style={[st.actionBtnText, st.actionBtnTextGift]}>
-              {shopGiftSent ? 'Sent!' : 'Gift 15¢'}
-            </Text>
-          </TactilePressable>
-        )}
-      </View>
-
-      {/* Lock Mode Instruction Strip (only shown while Lock Mode is ON!) */}
-      {lockMode && (
-        <View style={st.lockModeBanner} testID="lab-lock-mode-banner">
-          <Icon name="lorc/padlock" size={13} color="#92400E" noShadow />
-          <Text style={st.lockModeBannerText}>Tap any item below to save it for next floor</Text>
-        </View>
-      )}
-
-      {/* Compact Color-Dot Rarity Odds + Luck Strip (Zero rarity text labels!) */}
-      <View style={st.oddsStrip} testID="lab-shop-rarity-odds">
-        <View style={st.luckBadge}>
-          <Icon name="lorc/clover" size={12} color="#15803D" noShadow />
-          <Text style={st.luckText}>+{stats.luck}</Text>
-        </View>
-        <View style={st.oddsDots}>
-          {LAB_RARITIES.map((rm, idx) => {
-            const pct = shop.rarityOdds[idx] ?? 0;
-            if (pct <= 0) return null;
+        <SpotlightTarget id="lab:shop-offers" style={st.offers}>
+          {shop.offers.map((offer, idx) => {
+            const item = labItemInfo(offer.kind === 'relic' ? 'relic' : 'weapon', offer.itemId);
+            if (!item) return null;
+            const canAfford = run.coins >= offer.price;
+            const beltFull = item.kind === 'weapon' && beltFullNow;
+            const canBuy = !offer.sold && canAfford && !beltFull;
+            const picking = lockMode && !offer.sold;
             return (
-              <View key={rm.tier} style={st.oddsDotItem}>
-                <View style={[st.oddsDot, { backgroundColor: rm.border }]} />
-                <Text style={[st.oddsPctText, { color: rm.color }]}>{pct}%</Text>
-              </View>
+              <LabItemCard
+                key={offer.id}
+                testID={`lab-shop-offer-${idx}`}
+                item={{ ...item, rarity: offer.rarity }}
+                style={wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull}
+                used={offer.sold}
+                dimmed={!offer.sold && !picking && !canBuy}
+                disabled={!picking && !canBuy}
+                borderColor={offer.locked && !offer.sold ? '#8A4B0F' : undefined}
+                tab={offer.sold ? null
+                  : offer.locked ? { text: 'Kept', craftIcon: 'lock', color: '#8A4B0F', testID: `lab-shop-held-${idx}` }
+                  : offer.synergyCallout ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' } : null}
+                corner={
+                  <LabPriceTag
+                    testID={`lab-shop-price-${idx}`}
+                    coins={offer.price}
+                    word={offer.sold ? 'Yours' : picking ? (offer.locked ? 'Kept ✓' : 'Keep') : beltFull ? 'Belt full' : undefined}
+                    tone={offer.sold || (beltFull && !picking) ? 'quiet' : picking ? (offer.locked ? 'saved' : 'quiet') : canAfford ? 'gold' : 'cant'}
+                  />
+                }
+                onPress={() => {
+                  if (offer.sold) return;
+                  if (lockMode) onToggleLock(idx);
+                  else if (canBuy) { dismissWaveDeltaNow(); onBuyOffer(idx); }
+                }}
+                accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : `Buy ${item.name} for ${offer.price} coins`}
+              />
             );
           })}
+        </SpotlightTarget>
+
+        <View style={st.tools}>
+          <SpotlightTarget id="lab:shop-lock" style={st.toolSlot}>
+            <LabToolButton
+              testID="lab-shop-lock-mode" craftIcon="lock" label={lockMode ? 'Done' : 'Lock'} note={lockMode ? undefined : 'Free'}
+              tone={lockMode ? 'on' : 'plain'} selected={lockMode} onPress={() => setLockMode(m => !m)}
+              accessibilityLabel={lockMode ? 'Done keeping cards' : 'Lock: keep cards for the next Shop'}
+            />
+          </SpotlightTarget>
+          <LabToolButton
+            testID="lab-shop-reroll" craftIcon="dice" label="Roll" tone={isFreeReroll ? 'free' : 'plain'}
+            coins={isFreeReroll ? undefined : shop.rerollCost} note={isFreeReroll ? 'Free' : undefined}
+            disabled={run.coins < effectiveRerollCost}
+            onPress={() => { setLockMode(false); if (effectiveRerollCost > 0) dismissWaveDeltaNow(); onReroll(); }}
+            accessibilityLabel={isFreeReroll ? 'Roll four new cards for free' : `Roll four new cards for ${shop.rerollCost} coins`}
+          />
+          <LabToolButton
+            testID="lab-shop-heal" craftIcon="heart" label={`+${healAmount} ♥`} coins={heartsFull ? undefined : LAB_HEAL_COST} note={heartsFull ? 'Full' : undefined}
+            disabled={heartsFull || run.coins < LAB_HEAL_COST}
+            onPress={() => { dismissWaveDeltaNow(); onHeal(); }}
+            accessibilityLabel={`Heal ${healAmount} hearts for ${LAB_HEAL_COST} coins`}
+          />
+          {canOpenEvo && (
+            <LabToolButton
+              testID="lab-shop-open-evo" craftIcon="sparkles" label="Evolve" tone={hasFreeEvo ? 'free' : 'plain'}
+              coins={hasFreeEvo ? undefined : LAB_EVOLVE_SHOP_COST} note={hasFreeEvo ? 'Free' : undefined}
+              onPress={() => onOpenEvoModal?.()} accessibilityLabel={hasFreeEvo ? 'Evolve a weapon for free' : `Evolve a weapon for ${LAB_EVOLVE_SHOP_COST} coins`}
+            />
+          )}
+          {Boolean(onSendShopGift && isCoop !== false) && (
+            <LabToolButton
+              testID="lab-shop-gift-ally" craftIcon="people" label={shopGiftSent ? 'Sent!' : 'Gift'} coins={shopGiftSent ? undefined : 15} disabled={Boolean(shopGiftSent)}
+              onPress={() => { dismissWaveDeltaNow(); onSendShopGift?.(); }} accessibilityLabel={shopGiftSent ? 'Gift sent to ally' : 'Gift 15 coins to an ally'}
+            />
+          )}
         </View>
-      </View>
 
-      {/* 3. 2×2 Rarity-Colored Shop Offer Grid (Top-Right Price Pill + Full-Width Plain-English Copy!) */}
-      <SpotlightTarget id="lab:shop-offers" style={st.offersGrid}>
-        {shop.offers.map((offer, idx) => {
-          const isRelic = offer.kind === 'relic';
-          const relic = isRelic ? LAB_RELIC_MAP.get(offer.itemId) : undefined;
-          const weapon = !isRelic ? LAB_WEAPON_MAP.get(offer.itemId) : undefined;
-          const name = relic?.name ?? weapon?.name ?? offer.itemId;
-          const summary = relic?.summary ?? weapon?.summary ?? '';
-          const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
-          const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
-          const rarity = LAB_RARITY_MAP[offer.rarity];
-          const canAfford = !offer.sold && run.coins >= offer.price;
-          const beltFull = !isRelic && run.weapons.length >= LAB_MAX_WEAPONS;
-          const isLockSelectable = lockMode && !offer.sold;
-          const isBuyDisabled = !isLockSelectable && (!canAfford || beltFull || offer.sold);
-
-          return (
-            <TactilePressable
-              key={offer.id}
-              testID={`lab-shop-offer-${idx}`}
-              onPress={() => {
-                if (offer.sold) return;
-                if (lockMode) {
-                  onToggleLock(idx);
-                } else if (canAfford && !beltFull) {
-                  dismissWaveDeltaNow();
-                  onBuyOffer(idx);
-                }
-              }}
-              disabled={isBuyDisabled}
-              style={[
-                st.offerCard,
-                useTwoCol ? st.offerCardHalf : st.offerCardFull,
-                PAPER_SHADOW.sm,
-                {
-                  backgroundColor: offer.sold ? '#EFECE4' : rarity.cardBg,
-                  borderColor: offer.sold
-                    ? PAPER.kraftRim
-                    : offer.locked
-                      ? '#B45309'
-                      : rarity.border,
-                  borderWidth: offer.locked || offer.rarity >= 3 ? 2.2 : 1.8,
-                },
-                lockMode && !offer.sold && st.offerCardLockHint,
-                offer.sold && st.offerCardSold,
-                !lockMode && !offer.sold && (!canAfford || beltFull) && st.offerCardDim,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={
-                lockMode
-                  ? `${offer.locked ? 'Unsave' : 'Save'} ${name} for next floor`
-                  : `Buy ${name} for ${offer.price} coins`
-              }
-            >
-              {/* Synergy ribbon OR Held ribbon */}
-              {offer.locked && !offer.sold ? (
-                <View style={st.heldRibbon} testID={`lab-shop-held-${idx}`}>
-                  <Icon name="lorc/padlock" size={10} color="#FFFDF7" noShadow />
-                  <Text style={st.heldRibbonText}>SAVED</Text>
-                </View>
-              ) : offer.synergyCallout && !offer.sold ? (
-                <View style={[st.synRibbon, { backgroundColor: accent }]}>
-                  <Icon name="delapouite/sparkles" size={10} color="#FFFDF7" noShadow />
-                  <Text style={st.synRibbonText} numberOfLines={1}>SYNERGY</Text>
-                </View>
-              ) : null}
-
-              <View style={st.offerInner}>
-                {/* Top Row: Icon + Name on Left, Compact Price / Buy Pill on TOP-RIGHT! */}
-                <View style={st.offerHead}>
-                  <View style={[st.offerIconWrap, { backgroundColor: rarity.iconBg, borderColor: rarity.border }]}>
-                    {!isRelic ? (
-                      <WeaponArtIcon
-                        weaponId={LAB_VOICE_MAP[offer.itemId] ?? offer.itemId}
-                        fallbackIcon={icon}
-                        size={23}
-                        color={accent}
-                      />
-                    ) : (
-                      <Icon name={icon} size={19} color={accent} noShadow />
-                    )}
-                    {offer.rarity === 4 && !offer.sold && (
-                      <View style={st.legendStar}>
-                        <Icon name="lorc/flat-star" size={9} color="#FEF08A" noShadow />
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={st.offerTitleBox}>
-                    <Text style={st.offerName} numberOfLines={2}>{name}</Text>
-                    <Text style={st.offerKindMicro} numberOfLines={1}>
-                      {isRelic ? 'ITEM' : 'WEAPON'}
-                    </Text>
-                  </View>
-
-                  <View
-                    testID={`lab-shop-price-${idx}`}
-                    style={[
-                      st.pricePillTopRight,
-                      offer.sold && st.pricePillSold,
-                      !offer.sold && !canAfford && !lockMode && st.pricePillNoCoins,
-                      lockMode && !offer.sold && (offer.locked ? st.pricePillSaved : st.pricePillLockPrompt),
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        st.priceText,
-                        !offer.sold && !canAfford && !lockMode && st.priceTextNoCoins,
-                        lockMode && !offer.sold && offer.locked && st.priceTextLight,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {offer.sold
-                        ? 'OWNED'
-                        : lockMode
-                          ? offer.locked ? 'SAVED ✓' : 'SAVE'
-                          : beltFull
-                            ? 'FULL'
-                            : `${offer.price}¢`}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Full-Width Plain-English Description */}
-                <Text style={st.offerSummaryText}>{summary}</Text>
-              </View>
-            </TactilePressable>
-          );
-        })}
-      </SpotlightTarget>
-
-      {/* 4. Compact 6-Slot Weapon Belt Strip (Tap to Evolve/Inspect + ◀/▶ Belt Reordering & Understudy Indicator!) */}
-      <View style={st.weaponBar} testID="lab-shop-weapon-belt">
-        {(() => {
-          const underIdx = run.weapons.indexOf('understudy');
-          const underEvo = run.evolvedWeapons.includes('understudy');
-          const underTargets = getUnderstudyTargets(run);
-          const underTargetSet = new Set(underTargets);
-          let underBanner: { text: string; warn: boolean } | null = null;
-          if (underIdx >= 0) {
-            const leftId = underIdx > 0 ? run.weapons[underIdx - 1] : null;
-            const rightId = underEvo && underIdx + 1 < run.weapons.length ? run.weapons[underIdx + 1] : null;
-            const leftName = leftId ? (LAB_WEAPON_MAP.get(leftId)?.name ?? leftId) : null;
-            const rightName = rightId ? (LAB_WEAPON_MAP.get(rightId)?.name ?? rightId) : null;
-            if (leftName && rightName) {
-              underBanner = { text: `⇄ COPIES ${leftName} + ${rightName}`, warn: false };
-            } else if (leftName) {
-              underBanner = { text: `← COPIES ${leftName}`, warn: false };
-            } else if (rightName) {
-              underBanner = { text: `→ COPIES ${rightName}`, warn: false };
-            } else {
-              underBanner = { text: '⚠ MOVE RIGHT TO COPY A WEAPON', warn: true };
-            }
-          }
-          const canReorder = Boolean(onReorderWeapon) && run.weapons.length >= 2;
-          return (
-            <>
-              <View style={st.weaponBarHead}>
-                <Text style={st.weaponBarLabel}>WEAPONS ({run.weapons.length}/{LAB_MAX_WEAPONS})</Text>
-                {canOpenEvo && (
-                  <TactilePressable
-                    testID="lab-shop-open-evo"
-                    onPress={onOpenEvoModal}
-                    style={[st.evoMiniBtn, hasFreeEvo && st.evoMiniBtnFree]}
-                  >
-                    <Icon name="lorc/crystal-shine" size={11} color={hasFreeEvo ? '#FFFDF7' : '#6D28D9'} noShadow />
-                    <Text style={[st.evoMiniBtnText, hasFreeEvo && st.evoMiniBtnTextFree]}>
-                      {hasFreeEvo ? `Evolve FREE (${run.freeEvoTokens})` : `Evolve (${LAB_EVOLVE_SHOP_COST}¢)`}
-                    </Text>
-                  </TactilePressable>
-                )}
-              </View>
-              {underBanner && (
-                <View
-                  testID="lab-shop-understudy-status"
-                  style={[st.understudyPill, underBanner.warn && st.understudyPillWarn]}
-                >
-                  <Icon
-                    name="lorc/two-shadows"
-                    size={11}
-                    color={underBanner.warn ? '#92400E' : '#5B21B6'}
-                    noShadow
-                  />
-                  <Text
-                    style={[st.understudyPillText, underBanner.warn && st.understudyPillTextWarn]}
-                    numberOfLines={1}
-                  >
-                    {underBanner.text}
-                  </Text>
-                </View>
-              )}
-              <View style={st.weaponSlotsRow}>
-                {Array.from({ length: LAB_MAX_WEAPONS }).map((_, slotIdx) => {
-                  const wid = run.weapons[slotIdx];
-                  const w = wid ? LAB_WEAPON_MAP.get(wid) : undefined;
-                  const evolved = wid ? run.evolvedWeapons.includes(wid) : false;
-                  const rarity = w ? LAB_RARITY_MAP[w.rarity] : undefined;
-                  if (!w || !rarity) {
-                    return (
-                      <View key={slotIdx} style={st.weaponSlotCol}>
-                        <View style={st.weaponSlotEmpty} />
-                      </View>
-                    );
-                  }
-                  const isCopied = underTargetSet.has(wid);
-                  const isUnder = wid === 'understudy';
-                  return (
-                    <View key={wid} style={st.weaponSlotCol}>
-                      <TactilePressable
-                        testID={`lab-shop-belt-slot-${slotIdx}`}
-                        onPress={() => {
-                          if (!evolved && canOpenEvo) onOpenEvoModal?.();
-                          else onOpenBuild();
-                        }}
-                        style={[
-                          st.weaponSlotFilled,
-                          {
-                            backgroundColor: rarity.cardBg,
-                            borderColor: isCopied || isUnder ? '#7C3AED' : evolved ? '#7C3AED' : rarity.border,
-                          },
-                          isCopied && st.weaponSlotCopied,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${evolved ? w.evoName : w.name}${evolved ? ' (Evolved)' : ''}`}
-                      >
-                        <WeaponArtIcon
-                          weaponId={LAB_VOICE_MAP[w.id] ?? w.id}
-                          fallbackIcon={w.icon}
-                          size={22}
-                          color={w.accent}
-                        />
-                        {evolved && (
-                          <View style={st.weaponEvoPip}>
-                            <Icon name="delapouite/sparkles" size={8} color="#FFFDF7" noShadow />
-                          </View>
-                        )}
-                        {isCopied && (
-                          <View style={st.weaponCopyPip}>
-                            <Text style={st.weaponCopyPipText}>2×</Text>
-                          </View>
-                        )}
-                      </TactilePressable>
-                      {canReorder && (
-                        <View style={st.reorderRow}>
-                          <TactilePressable
-                            testID={`lab-shop-weapon-move-left-${slotIdx}`}
-                            disabled={slotIdx === 0}
-                            onPress={() => onReorderWeapon?.(slotIdx, slotIdx - 1)}
-                            style={[st.reorderArrowBtn, slotIdx === 0 && st.reorderArrowDisabled]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Move ${w.name} left`}
-                          >
-                            <Text style={st.reorderArrowText}>◀</Text>
-                          </TactilePressable>
-                          <TactilePressable
-                            testID={`lab-shop-weapon-move-right-${slotIdx}`}
-                            disabled={slotIdx >= run.weapons.length - 1}
-                            onPress={() => onReorderWeapon?.(slotIdx, slotIdx + 1)}
-                            style={[st.reorderArrowBtn, slotIdx >= run.weapons.length - 1 && st.reorderArrowDisabled]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Move ${w.name} right`}
-                          >
-                            <Text style={st.reorderArrowText}>▶</Text>
-                          </TactilePressable>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            </>
-          );
-        })()}
-      </View>
-
-      {/* 5. Bold GO Button + Next Enemy Trait Chips */}
-      <View style={st.nextFloorBlock}>
-        <View style={st.nextTraitRow}>
-          <Text style={st.nextEnemyLabel} numberOfLines={1}>
-            Next: {nextEnemy.name} · {nextEnemy.hp} HP
-          </Text>
-          <View style={st.traitChips}>
-            {nextEnemy.startTraits.map(t => {
-              const tm = TRAIT_META[t] ?? { label: t, color: INK, bg: PAPER.cream };
+        <View style={st.belt} testID="lab-shop-weapon-belt">
+          <View style={st.beltHead}>
+            <Text style={[st.beltTitle, { fontSize: scaleText(14.5, textScale) }]}>Your weapons</Text>
+            <Text style={[st.beltCount, { fontSize: scaleText(13, textScale) }]}>{run.weapons.length}/{LAB_MAX_WEAPONS}</Text>
+          </View>
+          {understudy && (
+            <View testID="lab-shop-understudy-status" style={[st.understudy, understudy.warn && st.understudyWarn]}>
+              <Text style={[st.understudyText, understudy.warn && st.understudyTextWarn, { fontSize: scaleText(12.5, textScale) }]}>{understudy.text}</Text>
+            </View>
+          )}
+          <View style={st.slots}>
+            {Array.from({ length: LAB_MAX_WEAPONS }).map((_, i) => {
+              const wid = run.weapons[i];
+              const evolved = Boolean(wid && run.evolvedWeapons.includes(wid));
+              const item = wid ? labItemInfo('weapon', wid, evolved) : null;
+              if (!item) return <View key={i} style={st.slot}><View style={st.slotEmpty} /></View>;
               return (
-                <View key={t} style={[st.traitPill, { backgroundColor: tm.bg }]}>
-                  <Text style={[st.traitPillText, { color: tm.color }]}>{tm.label}</Text>
+                <View key={wid} style={st.slot}>
+                  <TactilePressable
+                    testID={`lab-shop-belt-slot-${i}`} onPress={onOpenBuild}
+                    style={[st.slotBtn, copied.has(wid) && st.slotCopied]}
+                    accessibilityRole="button" accessibilityLabel={`${item.name}${evolved ? ' (evolved)' : ''}${copied.has(wid) ? ', copied by the Understudy' : ''}`}
+                  >
+                    <LabItemArt item={item} size={narrow ? 40 : 46} evolved={evolved} />
+                  </TactilePressable>
+                  {canReorder && (
+                    <View style={st.moveRow}>
+                      {([-1, 1] as const).map(step => {
+                        const off = i + step < 0 || i + step >= run.weapons.length;
+                        const dir = step < 0 ? 'left' : 'right';
+                        return (
+                          <TactilePressable key={dir} testID={`lab-shop-weapon-move-${dir}-${i}`} disabled={off} onPress={() => onReorderWeapon?.(i, i + step)}
+                            hitSlop={{ top: 4, bottom: 8, left: 0, right: 0 }} style={[st.moveBtn, off && st.moveOff]} accessibilityRole="button" accessibilityLabel={`Move ${item.name} ${dir}`}>
+                            <Text style={st.moveText}>{step < 0 ? '◀' : '▶'}</Text>
+                          </TactilePressable>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               );
             })}
-            {nextEnemy.shiftTraits && (
-              <View style={[st.traitPill, { backgroundColor: '#EDE9FE' }]}>
-                <Text style={[st.traitPillText, { color: '#6D28D9' }]}>Shifts!</Text>
-              </View>
-            )}
           </View>
         </View>
-        <TactilePressable
-          testID="lab-shop-next-floor"
-          onPress={() => {
-            setLockMode(false);
-            onNextFloor();
-          }}
-          style={[st.nextFloorBtn, coopNextFloorActive && st.nextFloorBtnReady, PAPER_SHADOW.md]}
-          accessibilityRole="button"
-          accessibilityState={isCoop ? { selected: Boolean(coopNextFloorActive) } : undefined}
-        >
-          <Icon
-            name={coopNextFloorActive ? 'lorc/checked-shield' : 'lorc/crossed-swords'}
-            size={18}
-            color="#FFFDF7"
-            noShadow
-          />
-          <Text style={st.nextFloorText} numberOfLines={2}>
-            {coopNextFloorLabel ?? `GO · FLOOR ${run.floor}`}
-          </Text>
-        </TactilePressable>
-      </View>
 
-      {/* 6. Optional PostHog Fun Rating tucked cleanly at bottom */}
-      {lastVic && (
-        <RoundFunPrompt
-          compact
-          title="Was that floor fun?"
-          rating={funRating}
-          tags={funTags}
-          onChange={onRateFight}
-          testIDPrefix="lab-fun"
-        />
-      )}
-    </ScrollView>
+        {/* The odds: how likely each card colour is, as a bar in those colours. */}
+        <View
+          style={st.odds} testID="lab-shop-rarity-odds" accessible
+          accessibilityLabel={`Luck ${stats.luck}. ${LAB_RARITIES.map((r, i) => `${r.label} ${shop.rarityOdds[i] ?? 0}%`).join(', ')}`}
+        >
+          <Text style={[st.oddsLabel, { fontSize: scaleText(12.5, textScale) }]}>Luck <Text style={st.oddsLuck}>+{stats.luck}</Text></Text>
+          <View style={st.oddsBar}>
+            {LAB_RARITIES.map((r, i) => {
+              const pct = shop.rarityOdds[i] ?? 0;
+              return pct > 0 ? (
+                <View key={r.tier} style={[st.oddsPart, { flexGrow: Math.max(pct, 9), backgroundColor: r.color }]}>
+                  <Text style={[st.oddsPct, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{pct}%</Text>
+                </View>
+              ) : null;
+            })}
+          </View>
+        </View>
+
+        {lastVic && (
+          <RoundFunPrompt compact title="Was that floor fun?" rating={funRating} tags={funTags} onChange={onRateFight} testIDPrefix="lab-fun" />
+        )}
+      </ScrollView>
+
+      <ModeDock
+        bottomInset={bottomInset} narrow={narrow} centered
+      >
+        <DockButton testID="lab-shop-build-btn" craftIcon="briefcase" label="My Build" onPress={onOpenBuild} accessibilityLabel="My Build: everything you own" />
+        <View style={st.plateSlot}>
+          <GoldPlayPlate
+            testID="lab-shop-next-floor" narrow={narrow}
+            label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`} labelLines={coopNextFloorLabel ? 2 : 1}
+            sub={coopNextFloorLabel ? undefined : `${nextEnemy.hp.toLocaleString('en-US')} health`}
+            selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
+            leading={<CraftIcon name="swords" size={narrow ? 34 : 40} />}
+            onPress={() => { setLockMode(false); onNextFloor(); }}
+          />
+        </View>
+        {run.lastFloorHistory.length > 0 && <DockButton testID="lab-shop-breakdown-btn" craftIcon="target" label="Damage" onPress={onOpenBreakdown} accessibilityLabel="Damage: what each item did last floor" />}
+      </ModeDock>
+    </View>
   );
 };
 
 const st = StyleSheet.create({
+  root: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
-  content: { padding: 12, paddingBottom: 28, gap: 9, maxWidth: 540, width: '100%', alignSelf: 'center' },
+  content: { padding: 12, paddingTop: 18, paddingBottom: 20, gap: 13, maxWidth: 540, width: '100%', alignSelf: 'center' },
+  contentWide: { maxWidth: 940 },
 
-  // Compact Header (Left: Back + Hearts + Build | Top-Right: ONE Unified Coin Purse!)
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  backBtn: {
-    width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: PAPER.cream, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
-  },
-  statPillHeart: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: '#DC2626',
-    paddingHorizontal: 8, paddingVertical: 4,
-  },
-  statPillHeartText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'] },
-  statPillShield: {
-    flexDirection: 'row', alignItems: 'center', gap: 2.5,
-    backgroundColor: '#DCFCE7', borderRadius: 999, borderWidth: 1.5, borderColor: '#15803D',
-    paddingHorizontal: 6.5, paddingVertical: 4,
-  },
-  statPillShieldText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#166534' },
-  quickBuildBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 3.5,
-    backgroundColor: '#CCFBF1', borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#0F766E',
-    paddingHorizontal: 7.5, height: 30,
-  },
-  quickBuildText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#115E59' },
-  quickGraphBtn: {
-    width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#FEF3C7', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#D97706',
-  },
-  topRightPurse: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#FEF9C3',
-    borderRadius: 999,
-    borderWidth: 1.8,
-    borderBottomWidth: 3,
-    borderColor: '#CA8A04',
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
-    flexShrink: 0,
-  },
-  waveEarnedTag: {
-    backgroundColor: '#15803D',
-    borderRadius: 999,
-    paddingHorizontal: 6.5,
-    paddingVertical: 1.5,
-  },
-  waveEarnedText: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FFFDF7',
-    fontVariant: ['tabular-nums'],
-  },
-  totalCoinInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  statPillGoldText: {
-    fontFamily: MONO_FONT,
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#713F12',
-    fontVariant: ['tabular-nums'],
-  },
+  purseText: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
+  earned: { position: 'absolute', top: 35, right: 2, backgroundColor: '#15703A', borderRadius: 999, borderWidth: 2, borderColor: PAPER.stickerWhite, paddingHorizontal: 9, paddingVertical: 1 },
+  stall: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 16, paddingBottom: 5 },
+  nextWord: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', textShadowColor: '#3B2C1E', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3, marginBottom: -4 },
+  stallMiddle: { flex: 1, minWidth: 0, alignItems: 'center', alignSelf: 'center', gap: 6 },
+  earnedText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
-  coopSlot: { width: '100%' },
+  lockNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: '#FBE7B8', borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#8A4B0F', paddingVertical: 8, paddingHorizontal: 10, marginBottom: 4 },
+  lockNoteText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5F320A', flexShrink: 1 },
 
-  // Action Bar
-  actionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
-  actionBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4.5,
-    backgroundColor: '#FFFDF7', borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
-    paddingHorizontal: 10, paddingVertical: 6.5,
-  },
-  actionBtnLockActive: { backgroundColor: '#B45309', borderColor: '#78350F' },
-  actionBtnFree: { backgroundColor: '#A16207', borderColor: '#713F12' },
-  actionBtnEvo: { backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
-  actionBtnGift: { backgroundColor: '#EDE9FE', borderColor: '#7C3AED' },
-  btnDisabled: { opacity: 0.42 },
-  actionBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: INK },
-  actionBtnTextActive: { color: '#FFFDF7' },
-  actionBtnTextGift: { color: '#5B21B6' },
+  offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 16 },
+  offerFull: { width: '100%' },
+  offerHalf: { flexBasis: '46%', flexGrow: 1 },
+  offerQuarter: { flexBasis: '22%', flexGrow: 1 },
 
-  lockModeBanner: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#FEF3C7', borderRadius: 9, borderWidth: 1.5, borderColor: '#D97706',
-    paddingVertical: 6, paddingHorizontal: 10,
-  },
-  lockModeBannerText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#92400E' },
+  tools: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  toolSlot: { flex: 1, minWidth: 0 },
 
-  // Compact Rarity Odds Dots
-  oddsStrip: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  luckBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  luckText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', color: '#15803D' },
-  oddsDots: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  oddsDotItem: { flexDirection: 'row', alignItems: 'center', gap: 3.5 },
-  oddsDot: { width: 8, height: 8, borderRadius: 4 },
-  oddsPctText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  odds: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  oddsLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  oddsLuck: { color: '#15703A' },
+  oddsBar: { flex: 1, flexDirection: 'row', height: 21, borderRadius: 7, overflow: 'hidden', borderWidth: 1.5, borderColor: '#8C7354' },
+  oddsPart: { flexBasis: 0, minWidth: 30, alignItems: 'center', justifyContent: 'center' },
+  oddsPct: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
-  // 2×2 Rarity-Colored Offer Grid (Top-Right Price Pill + Full-Width Plain-English Copy!)
-  offersGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
-  offerCard: {
-    borderRadius: 14,
-    borderBottomWidth: 3.5,
-    overflow: 'hidden',
-  },
-  offerCardHalf: { width: '48.6%' },
-  offerCardFull: { width: '100%' },
-  offerCardLockHint: { borderStyle: 'dashed' },
-  offerCardSold: { opacity: 0.45 },
-  offerCardDim: { opacity: 0.68 },
-  synRibbon: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-    paddingVertical: 2.5, paddingHorizontal: 6,
-  },
-  synRibbonText: { flexShrink: 1, fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.5 },
-  heldRibbon: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-    backgroundColor: '#B45309', paddingVertical: 2.5, paddingHorizontal: 6,
-  },
-  heldRibbonText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.5 },
-  offerInner: { padding: 9, gap: 6, flex: 1 },
-  offerHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  offerIconWrap: {
-    width: 34, height: 34, borderRadius: 9, borderWidth: 1.5,
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0, position: 'relative',
-  },
-  legendStar: {
-    position: 'absolute', top: -4, right: -4,
-    width: 14, height: 14, borderRadius: 7, backgroundColor: '#B91C1C',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  offerTitleBox: { flex: 1, minWidth: 0, gap: 1 },
-  offerName: { fontFamily: DISPLAY_FONT, fontSize: 12.5, lineHeight: 15, fontWeight: '900', color: INK },
-  offerKindMicro: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '800', color: PAPER.inkMuted, letterSpacing: 0.4 },
-  pricePillTopRight: {
-    backgroundColor: '#FEF08A', borderRadius: 8, borderWidth: 1.5, borderColor: '#CA8A04',
-    paddingHorizontal: 7, paddingVertical: 3, flexShrink: 0, alignSelf: 'flex-start',
-  },
-  pricePillSold: { backgroundColor: '#E2E8F0', borderColor: '#94A3B8' },
-  pricePillNoCoins: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
-  pricePillLockPrompt: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
-  pricePillSaved: { backgroundColor: '#B45309', borderColor: '#78350F' },
-  priceText: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  priceTextNoCoins: { color: '#991B1B' },
-  priceTextLight: { color: '#FFFDF7' },
-  offerSummaryText: {
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
-    lineHeight: 15.5,
-    fontWeight: '600',
-    color: '#2E2115',
-  },
+  belt: { gap: 8, backgroundColor: PAPER.creamDeep, borderRadius: 15, borderWidth: 1.5, borderColor: '#CDB993', padding: 11 },
+  beltHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  beltTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  beltCount: { fontFamily: MONO_FONT, fontWeight: '900', color: '#5C4A3A', fontVariant: ['tabular-nums'] },
+  slots: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
+  slot: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
+  slotBtn: { minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: 'transparent' },
+  slotCopied: { borderColor: '#7C3AED' },
+  slotEmpty: { width: 44, height: 44, marginTop: 2, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#B59B78' },
+  moveRow: { flexDirection: 'row', gap: 2 },
+  moveBtn: { width: 25, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 7, borderWidth: 1.2, borderBottomWidth: 2.5, borderColor: '#BCA380', backgroundColor: PAPER.stickerWhite },
+  moveOff: { opacity: 0.3 },
+  moveText: { fontSize: 11, fontWeight: '900', color: INK },
+  understudy: { backgroundColor: '#EDE9FE', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5 },
+  understudyWarn: { backgroundColor: '#FBE7B8' },
+  understudyText: { fontFamily: BODY_FONT, fontWeight: '800', color: '#5B21B6' },
+  understudyTextWarn: { color: '#7A3E06' },
 
-  // Compact Equipped Weapon Belt
-  weaponBar: {
-    backgroundColor: '#FFFDF7', borderRadius: 12, borderWidth: 1.5, borderColor: PAPER.kraftRim,
-    padding: 8, gap: 6,
-  },
-  weaponBarHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  weaponBarLabel: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.5 },
-  evoMiniBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#EDE9FE', borderRadius: 7, borderWidth: 1.2, borderColor: '#7C3AED',
-    paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  evoMiniBtnFree: { backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
-  evoMiniBtnText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6' },
-  evoMiniBtnTextFree: { color: '#FFFDF7' },
-  weaponSlotsRow: { flexDirection: 'row', gap: 6 },
-  weaponSlotCol: { flex: 1, gap: 3 },
-  weaponSlotFilled: {
-    height: 38, borderRadius: 9, borderWidth: 1.8,
-    alignItems: 'center', justifyContent: 'center', position: 'relative',
-  },
-  weaponSlotCopied: {
-    borderWidth: 2.2,
-  },
-  weaponSlotEmpty: {
-    height: 38, borderRadius: 9, borderWidth: 1.3, borderStyle: 'dashed', borderColor: '#CBD5E1',
-    backgroundColor: '#F8F5EC',
-  },
-  weaponEvoPip: {
-    position: 'absolute', top: -4, right: -4,
-    width: 14, height: 14, borderRadius: 7, backgroundColor: '#7C3AED',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  weaponCopyPip: {
-    position: 'absolute', bottom: -4, left: -4,
-    backgroundColor: '#6D28D9', borderRadius: 6, paddingHorizontal: 3.5, paddingVertical: 0.5,
-  },
-  weaponCopyPipText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', color: '#FFFDF7' },
-  understudyPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#EDE9FE', borderRadius: 8, borderWidth: 1.2, borderColor: '#7C3AED',
-    paddingHorizontal: 8, paddingVertical: 3.5,
-  },
-  understudyPillWarn: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
-  understudyPillText: { flexShrink: 1, fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#5B21B6' },
-  understudyPillTextWarn: { color: '#92400E' },
-  reorderRow: { flexDirection: 'row', gap: 2, justifyContent: 'center' },
-  reorderArrowBtn: {
-    flex: 1, height: 18, borderRadius: 5, backgroundColor: '#F1EFE7',
-    borderWidth: 1, borderColor: PAPER.kraftRim, alignItems: 'center', justifyContent: 'center',
-  },
-  reorderArrowDisabled: { opacity: 0.3 },
-  reorderArrowText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: INK },
-
-  // Next Floor CTA
-  nextFloorBlock: { gap: 6 },
-  nextTraitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, paddingHorizontal: 2 },
-  nextEnemyLabel: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4E341B', flexShrink: 1 },
-  traitChips: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  traitPill: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  traitPillText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900' },
-  nextFloorBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: '#0F766E', borderRadius: 14, borderWidth: 2, borderBottomWidth: 4, borderColor: '#134E4A',
-    paddingVertical: 13, paddingHorizontal: 14,
-  },
-  nextFloorBtnReady: { backgroundColor: '#15803D', borderColor: '#14532D' },
-  nextFloorText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 15, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.6 },
+  plateSlot: { flex: 1, minWidth: 0, maxWidth: 300 },
 });
 
 export default LabShopView;

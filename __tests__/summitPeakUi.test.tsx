@@ -154,7 +154,9 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-match-receipt')).toBeTruthy();
 
     const drawerText = collectText(screen.toJSON());
-    expect(drawerText).toContain('WEAPON DAMAGE GRAPH');
+    expect(drawerText).toContain('Floor 1 damage');
+    expect(drawerText).toContain('Your Sets');
+    expect(drawerText).not.toMatch(/\bDMG\b/);
     expect(drawerText).not.toMatch(BANNED_TRADEMARK);
 
     // Switch to BUILD tab and verify weapons & active stats render cleanly

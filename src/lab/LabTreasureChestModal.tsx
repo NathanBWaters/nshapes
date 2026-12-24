@@ -27,12 +27,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Icon from '@/components/Icon';
-import { WeaponArtIcon } from '@/components/papercraft';
-import { INK, TactilePressable } from '@/adventure/components/ui';
+import { CraftIcon } from '@/components/papercraft';
+import { TactilePressable } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER_SHADOW } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
   ARC,
   EASE,
@@ -47,8 +47,7 @@ import {
   volumeScale,
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
-import { LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
-import { LAB_VOICE_MAP } from './engine';
+import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
 import type { LabPendingTreasureChest, LabRarity } from './types';
 
 export interface LabTreasureChestModalProps {
@@ -269,83 +268,22 @@ const TreasureChoiceCard: React.FC<{
     };
   });
 
-  const isRelic = choice.kind === 'relic';
-  const relic = isRelic ? LAB_RELIC_MAP.get(choice.itemId) : undefined;
-  const weapon = !isRelic ? LAB_WEAPON_MAP.get(choice.itemId) : undefined;
-  const name = relic?.name ?? weapon?.name ?? choice.itemId;
-  const summary = relic?.summary ?? weapon?.summary ?? '';
-  const icon = relic?.icon ?? weapon?.icon ?? 'lorc/gems';
-  const accent = relic?.accent ?? weapon?.accent ?? '#0F766E';
-  const rarity = LAB_RARITY_MAP[choice.rarity];
-  const isChosen = claimingState === 'chosen';
-
+  const item = labItemInfo(choice.kind === 'relic' ? 'relic' : 'weapon', choice.itemId);
+  if (!item) return null;
   return (
     <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, animStyle]}>
-      <TactilePressable
+      <LabItemCard
         testID={`lab-treasure-choice-${index}`}
+        item={{ ...item, rarity: choice.rarity }}
+        layout={compact ? 'row' : 'tile'}
+        style={compact ? undefined : st.choiceTall}
+        borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
+        tab={choice.synergyCallout ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' } : null}
+        corner={<LabPriceTag word="TAKE FREE" tone="free" />}
         onPress={onClaim}
         disabled={!visible || claimingState !== 'idle'}
-        style={[
-          st.choiceCard,
-          PAPER_SHADOW.lg,
-          {
-            backgroundColor: rarity.cardBg,
-            borderColor: isChosen ? '#FACC15' : rarity.border,
-            borderWidth: isChosen ? 3 : choice.rarity >= 3 ? 2.5 : 2,
-          },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={`Claim free ${name}`}
-      >
-        {choice.synergyCallout && (
-          <View
-            style={[
-              st.synBanner,
-              {
-                backgroundColor: choice.synergyCallout.startsWith('COMPLETES') ? '#B91C1C' : '#6D28D9',
-              },
-            ]}
-          >
-            <Icon name="delapouite/sparkles" size={10} color="#FEF08A" noShadow />
-            <Text style={st.synBannerText} numberOfLines={1}>
-              {choice.synergyCallout.startsWith('COMPLETES') ? 'LOOP SYNERGY' : 'SYNERGY'}
-            </Text>
-          </View>
-        )}
-
-        <View style={st.choiceBody}>
-          <View style={st.choiceTopRow}>
-            <View style={[st.choiceIconBox, { borderColor: rarity.border, backgroundColor: '#FFFDF7' }]}>
-              {!isRelic ? (
-                <WeaponArtIcon weaponId={LAB_VOICE_MAP[choice.itemId] ?? choice.itemId} fallbackIcon={icon} size={28} color={accent} />
-              ) : (
-                <Icon name={icon} size={22} color={accent} noShadow />
-              )}
-            </View>
-            <View style={st.choiceNameCol}>
-              <Text style={st.choiceName} numberOfLines={1}>{name}</Text>
-              <Text style={[st.choiceKindTag, { color: rarity.color }]} numberOfLines={1}>
-                {isRelic ? 'ITEM' : 'WEAPON'}
-              </Text>
-            </View>
-            {compact && (
-              <View style={st.freeBadgeCompact}>
-                <Text style={st.freeBadgeText}>FREE</Text>
-              </View>
-            )}
-          </View>
-
-          <Text style={st.choiceSummaryText}>{summary}</Text>
-
-          {!compact && (
-            <View style={st.choiceFooter}>
-              <View style={st.takeFreePill}>
-                <Text style={st.takeFreeText}>TAKE FREE</Text>
-              </View>
-            </View>
-          )}
-        </View>
-      </TactilePressable>
+        accessibilityLabel={`Take ${item.name} for free`}
+      />
     </Animated.View>
   );
 });
@@ -356,7 +294,8 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   onSkipForCoins,
 }) => {
   const reduced = useReducedMotion();
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
+  const shortScreen = winH < 720;
   const compactCards = winW < 540;
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
@@ -734,10 +673,10 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
       >
         <View style={st.stageColumn}>
           {/* Hero Treasure Chest Stage — Dead-center over dark vignette, then rises smoothly to crown the 3 cards! */}
-          <Animated.View style={[st.heroStageWrap, heroStageStyle]}>
+          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, heroStageStyle]}>
             <Pressable
               onPress={!cardsReady ? snapToOpenAndCards : undefined}
-              style={st.heroStage}
+              style={[st.heroStage, shortScreen && st.heroStageSmall]}
               testID="lab-treasure-chest-hero"
             >
               {/* Soft Golden Halo Disc Behind Chest */}
@@ -868,7 +807,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
               <Icon name="skoll/open-treasure-chest" size={14} color="#FEF08A" noShadow />
               <Text style={st.ribbonText}>{aura.label}</Text>
             </View>
-            <Text style={st.subtitle}>Pick 1 free item — active immediately!</Text>
+            <Text style={st.subtitle}>Pick one</Text>
           </Animated.View>
 
           {/* 3 Staggered Rarity-Colored Free Item Cards */}
@@ -897,10 +836,10 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
               disabled={!cardsReady || claiming !== null}
               style={[st.skipBtn, PAPER_SHADOW.sm]}
               accessibilityRole="button"
-              accessibilityLabel={`Recycle treasure chest for +${chest.skipCoins} coins`}
+              accessibilityLabel={`Take ${chest.skipCoins} coins instead`}
             >
-              <Icon name="lorc/crown-coin" size={13} color="#A16207" noShadow />
-              <Text style={st.skipBtnText}>Take +{chest.skipCoins}¢ Instead</Text>
+              <CraftIcon name="coin" size={20} />
+              <Text style={st.skipBtnText}>Take {chest.skipCoins} coins instead</Text>
             </TactilePressable>
           </Animated.View>
         </View>
@@ -931,6 +870,8 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  heroStageShort: { height: 112 },
+  heroStageSmall: { transform: [{ scale: 0.74 }] },
   heroStageWrap: {
     width: '100%',
     alignItems: 'center',
@@ -1071,110 +1012,9 @@ const st = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  choiceTall: { flex: 1 },
   choiceCardWrapFull: {
     width: '100%',
-  },
-  choiceCard: {
-    flex: 1,
-    borderRadius: 15,
-    borderBottomWidth: 4,
-    overflow: 'hidden',
-  },
-  synBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-  },
-  synBannerText: {
-    flexShrink: 1,
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#FEF08A',
-    letterSpacing: 0.5,
-  },
-  choiceBody: {
-    flex: 1,
-    padding: 10,
-    gap: 6,
-    justifyContent: 'space-between',
-  },
-  choiceTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  choiceIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    borderWidth: 1.6,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  choiceNameCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  choiceName: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: INK,
-    flexShrink: 1,
-  },
-  choiceKindTag: {
-    fontFamily: MONO_FONT,
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-    flexShrink: 1,
-  },
-  freeBadgeCompact: {
-    backgroundColor: '#15803D',
-    borderRadius: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderWidth: 1.2,
-    borderColor: '#14532D',
-  },
-  freeBadgeText: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#FFFDF7',
-    letterSpacing: 0.5,
-  },
-  choiceSummaryText: {
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
-    lineHeight: 15.5,
-    fontWeight: '600',
-    color: '#2E2115',
-  },
-  choiceFooter: {
-    marginTop: 4,
-  },
-  takeFreePill: {
-    backgroundColor: '#15803D',
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#14532D',
-    paddingVertical: 6.5,
-    alignItems: 'center',
-  },
-  takeFreeText: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
-    fontWeight: '900',
-    color: '#FFFDF7',
-    letterSpacing: 0.6,
   },
   skipWrap: {
     alignItems: 'center',

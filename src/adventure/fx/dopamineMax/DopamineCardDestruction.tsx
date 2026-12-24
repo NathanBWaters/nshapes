@@ -339,7 +339,7 @@ const ReducedDestruction: React.FC<{ p: SharedValue<number>; ghostCard: CardType
   }));
   return (
     <>
-      <Animated.View pointerEvents="none" style={[st.absFill, { width: w, height: h }, cardStyle]}><StaticCardFace card={ghostCard} /></Animated.View>
+      <Animated.View pointerEvents="none" style={[st.absFill, { width: w, height: h }, cardStyle]}><StaticCardFace cellW={w} cellH={h} card={ghostCard} /></Animated.View>
       <Animated.View pointerEvents="none" style={[st.absFill, st.cardTint, { backgroundColor: flashColor }, tintStyle]} />
     </>
   );
@@ -720,7 +720,7 @@ const InfernoCharDestruction: React.FC<SubProps> = sub => {
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, bodyStyle]}>
         <View pointerEvents="none" style={[st.absFill, st.infernoCardClip]}>
-          <StaticCardFace card={ghostCard} />
+          <StaticCardFace cellW={w} cellH={h} card={ghostCard} />
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: 'rgba(249, 115, 22, 0.52)' }, amberStyle]} />
           <Animated.View pointerEvents="none" testID="inferno-char-mask" style={[st.absFill, sootStyle]}>
             <Svg width={w} height={h} viewBox="0 0 120 140" preserveAspectRatio="none" pointerEvents="none">
@@ -828,7 +828,7 @@ const PinballShootDestruction: React.FC<SubProps> = sub => {
           <Line x1="16" y1="62" x2="140" y2="62" stroke={coreColor} strokeWidth="3.4" strokeLinecap="round" />
         </Svg>
       </Animated.View>
-      <Animated.View pointerEvents="none" testID="pinball-shot-card" style={[st.absFill, bodyStyle]}><StaticCardFace card={ghostCard} /></Animated.View>
+      <Animated.View pointerEvents="none" testID="pinball-shot-card" style={[st.absFill, bodyStyle]}><StaticCardFace cellW={w} cellH={h} card={ghostCard} /></Animated.View>
       <OverlayLayer sub={sub} wMul={1.32} hMul={1.24} animStyle={overlayStyle} />
     </>
   );
@@ -866,7 +866,7 @@ const CoinMintDestruction: React.FC<SubProps> = sub => {
   return (
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, cardFlipStyle]}>
-        <StaticCardFace card={ghostCard} />
+        <StaticCardFace cellW={sub.w} cellH={sub.h} card={ghostCard} />
         <Animated.View pointerEvents="none" style={[st.absFill, st.cardTint, { backgroundColor: '#FFE033' }, sheenStyle]} />
       </Animated.View>
       <OverlayLayer sub={sub} wMul={1.12} hMul={1.08} animStyle={coinFaceStyle} />
@@ -919,7 +919,7 @@ const EchoRippleDestruction: React.FC<SubProps> = sub => {
       {ghosts.map(([tid, stT, pkT, enT, ma, tx, ty, es, rot, bc, bg]) => (
         <EchoGhostPiece key={tid} p={p} shiftStartT={shiftStartT} startT={stT} peakT={pkT} endT={enT} maxAlpha={ma} tx={tx} ty={ty} endScale={es} rot={rot} borderColor={bc} bgColor={bg} testID={tid} />
       ))}
-      <Animated.View pointerEvents="none" style={[st.absFill, coreStyle]}><StaticCardFace card={ghostCard} /></Animated.View>
+      <Animated.View pointerEvents="none" style={[st.absFill, coreStyle]}><StaticCardFace cellW={sub.w} cellH={sub.h} card={ghostCard} /></Animated.View>
       <OverlayLayer sub={sub} wMul={1.24} hMul={1.2} animStyle={ringStyle} />
     </>
   );
@@ -992,7 +992,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = m
   return (
     <View pointerEvents="none" testID={`dopamine-destruct-${styleKind}`} style={[st.root, { width: w, height: h }]}>
       {!broken ? (
-        <View pointerEvents="none" style={st.absFill}><StaticCardFace card={ghostCard} /></View>
+        <View pointerEvents="none" style={st.absFill}><StaticCardFace cellW={w} cellH={h} card={ghostCard} /></View>
       ) : isReduced ? (
         <ReducedDestruction p={p} ghostCard={ghostCard} w={w} h={h} flashColor={spec.flashColor} />
       ) : (

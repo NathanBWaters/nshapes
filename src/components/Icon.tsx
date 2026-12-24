@@ -290,7 +290,7 @@ const ICON_REGISTRY = {
   'lorc/floating-crystal': ART_ICONS_UI_CRYSTAL_SHINE,
   'lorc/crystal-shine': ART_ICONS_UI_CRYSTAL_SHINE,
   'lorc/laser-warning': ART_ICONS_UI_WARNING,
-  'lorc/shining-heart': ART_ICONS_UPGRADE_TOUGH_HIDE,
+  'lorc/shining-heart': ART_ICONS_UI_HEART,
   'lorc/chained-arrow-heads': ART_ICONS_UI_BOOMERANG,
   'lorc/echo-ripples': ART_WEAPONS_ECHO_CHAMBER,
   'lorc/lightning-branches': ART_ICONS_UI_LIGHTNING,

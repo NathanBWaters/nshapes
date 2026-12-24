@@ -4,14 +4,20 @@
  * Supports deterministic query params for motion-loop capture & visual QA:
  *   - `?start=true&seed=4242&chest=4`  -> auto-start Floor 1 with Hidden Treasure Chest behind slot 4
  *   - `?view=chest-reveal&seed=4242`   -> auto-start Floor 1 with the Hidden Treasure Chest Modal bursting open on frame 0
+ *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
+ *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
+ *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  */
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { bootLabState, type LabBootView } from '@/dev/labBoot';
 import { LabMode } from '@/lab/LabMode';
 import type { CharacterName } from '@/types';
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
+
+const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'shop', 'evo', 'victory', 'defeat'];
 
 export default function DevLabStudio() {
   const params = useLocalSearchParams<{
@@ -20,6 +26,9 @@ export default function DevLabStudio() {
     chest?: string;
     view?: string;
     fighter?: string;
+    floor?: string;
+    crowd?: string;
+    counts?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -28,8 +37,8 @@ export default function DevLabStudio() {
   const startRaw = firstParam(params.start)?.trim();
   const devOpenChestNow = view === 'chest-reveal';
   const devChestTrigger = view === 'chest-trigger';
-  const devStartInShop = view === 'shop';
-  const devAutoStart = devOpenChestNow || devChestTrigger || devStartInShop || startRaw === '1' || startRaw === 'true';
+  const bootView = BOOT_VIEWS.find(v => v === view);
+  const devAutoStart = devOpenChestNow || devChestTrigger || startRaw === '1' || startRaw === 'true';
 
   const seedNum = Number(firstParam(params.seed));
   const devSeed = Number.isFinite(seedNum) && seedNum > 0 ? Math.floor(seedNum) : 4242;
@@ -45,6 +54,15 @@ export default function DevLabStudio() {
 
   const initialFighter = firstParam(params.fighter)?.trim() as CharacterName | undefined;
 
+  const floorNum = Number(firstParam(params.floor));
+  const floor = Number.isFinite(floorNum) && floorNum > 0 ? Math.floor(floorNum) : bootView === 'shop' ? 2 : undefined;
+  const crowd = Number(firstParam(params.crowd)) || undefined;
+  const crowdCounts = firstParam(params.counts) !== 'false';
+  const devBoot = useMemo(
+    () => (bootView ? bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts }) : undefined),
+    [bootView, initialFighter, devSeed, floor, crowd, crowdCounts]
+  );
+
   return (
     <LabMode
       onExit={handleExit}
@@ -54,7 +72,7 @@ export default function DevLabStudio() {
       devForceHiddenChestSlot={devForceHiddenChestSlot}
       devOpenChestNow={devOpenChestNow}
       devChestTrigger={devChestTrigger}
-      devStartInShop={devStartInShop}
+      devBoot={devBoot}
     />
   );
 }

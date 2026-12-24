@@ -919,7 +919,7 @@ const ClassicGhostWeb: React.FC<WebClassicGhostProps> = memo(function ClassicGho
       style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, opacity: 1, transform: [{ scale: 1 }], ...(thrown ? { transformOrigin: order % 2 ? '36% 58%' : '64% 58%' } : null) }]}
       testID="fx-ghost"
     >
-      <View style={StyleSheet.absoluteFill}><StaticCardFace card={card} disabled={!thrown} /></View>
+      <View style={StyleSheet.absoluteFill}><StaticCardFace cellW={rect.w} cellH={rect.h} card={card} disabled={!thrown} /></View>
       <View ref={tintRef} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0, borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }]} />
       {showClassicMorph && (
         <View ref={morphRef} pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, { opacity: 0 }]}>

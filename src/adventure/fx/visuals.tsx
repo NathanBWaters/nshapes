@@ -776,9 +776,9 @@ const CardFlipGhost: React.FC<{ rect: Rect; card: CardType; broken: boolean; ms:
       <Animated.View pointerEvents="none" style={[st.abs, st.flipRecess, recessStyle]} />
       <Animated.View pointerEvents="none" style={[st.abs, st.flipShadow, { left: (rect.w - shadowW) / 2, top: rect.h - shadowH * 0.65, width: shadowW, height: shadowH }, shadowStyle]} />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, bodyStyle]}>
-        <Animated.View style={[StyleSheet.absoluteFill, backFaceStyle]}><StaticCardFace card={card} /></Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, backFaceStyle]}><StaticCardFace cellW={rect.w} cellH={rect.h} card={card} /></Animated.View>
         <Animated.View style={[StyleSheet.absoluteFill, frontFaceStyle]}>
-          <StaticCardFace card={revealedCard} />
+          <StaticCardFace cellW={rect.w} cellH={rect.h} card={revealedCard} />
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.flipSheen, sheenStyle]} />
         </Animated.View>
       </Animated.View>
@@ -867,7 +867,7 @@ const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function 
 
   return (
     <Animated.View pointerEvents={thrown || broken ? 'none' : 'auto'} style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(thrown ? { transformOrigin: order % 2 ? '36% 58%' : '64% 58%' } : null) }, style]} testID="fx-ghost">
-      <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}><StaticCardFace card={card} disabled={!thrown} /></Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}><StaticCardFace cellW={rect.w} cellH={rect.h} card={card} disabled={!thrown} /></Animated.View>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }, tint]} />
       {showClassicMorph && (
         <Animated.View pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}>

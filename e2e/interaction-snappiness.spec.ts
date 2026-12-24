@@ -420,6 +420,8 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
       maxPaintMs: 450,
       maxLongTaskMs: 400,
     });
+    // The big hero lands right after the tap's own paint; Back is timed once they are on stage.
+    await expect(page.getByTestId('lab-hero-Corgi')).toBeVisible();
     await measureTap(page, page.getByTestId('lab-back-menu'), 'Summit Peak Setup -> Back', {
       maxPaintMs: 650,
       maxLongTaskMs: 600,

@@ -90,7 +90,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#EA580C',
     scope: 'run',
     synergies: ['shields', 'blast', 'links'],
-    summary: 'Starts every wave with 1 Overshield; every match deals +7 claw damage plus +5 per missing Heart.',
+    summary: 'Starts every floor with 1 Overshield; every match deals +7 claw damage plus +5 per missing Heart.',
     starterWeapons: ['link-stone', 'blast-powder'],
     starterCoins: 24,
     starterLinks: 2,
@@ -104,7 +104,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#D97706',
     scope: 'wave',
     synergies: ['streak', 'echo', 'ricochet'],
-    summary: 'Fast matches build Speed Streak this wave; every 3rd Streak match deals +20 damage and +25% Echo.',
+    summary: 'Fast matches build Speed Streak this floor; every 3rd Streak match deals +20 damage and +25% Echo.',
     starterWeapons: ['war-drum', 'chaos-shard'],
     starterCoins: 24,
   },
@@ -131,7 +131,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#0284C7',
     scope: 'wave',
     synergies: ['rainbow', 'laser', 'shields'],
-    summary: 'Waiting 3.5s+ adds +18 Patience damage; Rainbow matches add +25% Laser and +3s on this wave clock.',
+    summary: 'Waiting 3.5s+ adds +18 Patience damage; Rainbow matches add +25% Laser and +3s on the clock.',
     starterWeapons: ['aegis-ward', 'prismatic-ray'],
     starterCoins: 24,
   },
@@ -185,7 +185,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#DC2626',
     scope: 'wave',
     synergies: ['fire', 'blast'],
-    summary: 'Starts with +20% Fire chance all run; every Wildfire adds +8% Blast chance for the rest of this wave.',
+    summary: 'Starts with +20% Fire chance all run; every Wildfire adds +8% Blast chance for the rest of this floor.',
     starterWeapons: ['flint-spark', 'blast-powder'],
     starterCoins: 24,
   },
@@ -224,7 +224,7 @@ export const LAB_FIGHTER_PASSIVES: readonly LabFighterPassiveDef[] = [
     accent: '#4F46E5',
     scope: 'wave',
     synergies: ['ricochet', 'marks'],
-    summary: 'Starts with +25% Ricochet chance all run; every Ricochet Marks 1 surviving card on this wave’s board.',
+    summary: 'Starts with +25% Ricochet chance all run; every Ricochet Marks 1 surviving card on this floor’s board.',
     starterWeapons: ['chaos-shard', 'magnet'],
     starterCoins: 24,
   },
@@ -400,7 +400,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     scope: 'wave',
     isBoardShaper: true,
     produces: ['board', 'blast'],
-    summary: 'Auto-sorts the board; matching 3 touching cards adds +22 damage and +15% Blast this wave.',
+    summary: 'Auto-sorts the board; matching 3 touching cards adds +22 damage and +15% Blast this floor.',
     evoName: 'Zen Grid',
     evoSummary: 'Matching 3 touching cards adds +38 damage, +20% Blast, and +2 permanent Slot Power on all 3 spots.',
   },
@@ -455,7 +455,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     price: 14,
     scope: 'wave',
     produces: ['streak'],
-    summary: 'Matching within 5.5s builds Speed Streak this wave, adding +4 × Streak damage and +4 Power to 2 cards.',
+    summary: 'Matching within 5.5s builds Speed Streak this floor, adding +4 × Streak damage and +4 Power to 2 cards.',
     evoName: 'Thunder Cadence',
     evoSummary: 'Fast matches add +7 × Streak damage, +15% Ricochet, and stamp +1 permanent Slot Power.',
   },
@@ -646,9 +646,9 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     scope: 'wave',
     isBoardShaper: true,
     produces: ['board', 'blast', 'slot_power'],
-    summary: 'Stamps every matched spot; finish any row, column, or diagonal to blast that line for +30 DMG (+15 each Bingo!).',
+    summary: 'Stamps every matched spot; finish any row, column, or diagonal to blast that line for +30 damage (+15 each Bingo!).',
     evoName: 'Inked Sockets',
-    evoSummary: 'Every BINGO blasts the line for +45 DMG (+25 each Bingo), stamps +2 permanent Slot Power on it, and adds 1 Holo!',
+    evoSummary: 'Every BINGO blasts the line for +45 damage (+25 each Bingo), stamps +2 permanent Slot Power on it, and adds 1 Holo!',
   },
   {
     id: 'bowling-ball',
@@ -660,9 +660,9 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     scope: 'wave',
     isBoardShaper: true,
     produces: ['board', 'laser', 'fire'],
-    summary: 'Matching 2 cards in one row or column bowls that line (+10/card); aligning all 3 scores a +45 DMG STRIKE!',
+    summary: 'Matching 2 cards in one row or column bowls that line (+10/card); aligning all 3 scores a +45 damage STRIKE!',
     evoName: 'Alley Inferno',
-    evoSummary: 'Bowls deal +18/card; every 3-in-a-line STRIKE deals +85 DMG, fires a free Cross-Laser, and ignites 2 cards!',
+    evoSummary: 'Bowls deal +18/card; every 3-in-a-line STRIKE deals +85 damage, fires a free Cross-Laser, and ignites 2 cards!',
   },
   {
     id: 'card-lasso',
@@ -674,9 +674,9 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     scope: 'wave',
     isBoardShaper: true,
     produces: ['board', 'blast', 'links'],
-    summary: 'Draws a box around your 3 matched cards; each untouched card trapped inside adds +9 DMG and gains +4 Card Power!',
+    summary: 'Draws a box around your 3 matched cards; each untouched card trapped inside adds +9 damage and gains +4 Card Power!',
     evoName: 'Blast Corral',
-    evoSummary: 'Trapped cards add +14 DMG and +6 Power, weave 1 Link, and catching 4+ cards triggers a free Blast!',
+    evoSummary: 'Trapped cards add +14 damage and +6 Power, weave 1 Link, and catching 4+ cards triggers a free Blast!',
   },
   {
     id: 'twin-seed',
@@ -688,9 +688,9 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     scope: 'wave',
     isBoardShaper: true,
     produces: ['board', 'echo', 'links'],
-    summary: '30% chance a refilled card arrives as an exact Twin of another card; matching either pops its Twin for +24 DMG!',
+    summary: '30% chance a refilled card arrives as an exact Twin of another card; matching either pops its Twin for +24 damage!',
     evoName: 'Mirrored Echo',
-    evoSummary: '45% Twin chance; popping a Twin deals +38 DMG, weaves 1 Link, and adds +20% Echo chance for that match!',
+    evoSummary: '45% Twin chance; popping a Twin deals +38 damage, weaves 1 Link, and adds +20% Echo chance for that match!',
   },
   {
     id: 'polar-opposites',
@@ -771,9 +771,9 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
     price: 38,
     scope: 'wave',
     produces: ['bolts', 'links', 'ricochet'],
-    summary: 'All-Bolt matches refill 3 Bolts, weave 1 Link, and add +30% Ricochet chance this wave.',
+    summary: 'All-Bolt matches refill 3 Bolts, weave 1 Link, and add +30% Ricochet chance this floor.',
     evoName: 'Tesla Cascade',
-    evoSummary: 'All-Bolt matches refill 3 Bolts, weave 2 Links, add +30% Ricochet this wave, and +30% Echo for that match!',
+    evoSummary: 'All-Bolt matches refill 3 Bolts, weave 2 Links, add +30% Ricochet this floor, and +30% Echo for that match!',
   },
   {
     id: 'prism-veil',
@@ -991,7 +991,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     from: ['ricochet'],
     to: ['fire', 'coins'],
     bridgeLabel: 'Ricochet → Fire + Coins',
-    summary: 'Every Ricochet adds +10% Fire chance this wave and pays +3 Coins.',
+    summary: 'Every Ricochet adds +10% Fire chance this floor and pays +3 Coins.',
   },
   {
     id: 'holo-mint',
@@ -1246,7 +1246,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−20% Blast & Laser',
     bridgeLabel: 'Pure Fire Specialist',
-    summary: '+35% Fire chance and Fire deals +7 extra damage per card (−20% Blast %, −20% Laser %).',
+    summary: '+35% Fire chance and Fire deals +7 extra damage per card (−20% Blast, −20% Laser).',
   },
   {
     id: 'demolition-pact',
@@ -1261,7 +1261,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−20% Fire · −15% Coins',
     bridgeLabel: 'Pure Blast Specialist',
-    summary: '+35% Blast chance and Blasts deal +6 extra damage per card (−20% Fire %, −15% Coin gain).',
+    summary: '+35% Blast chance and Blasts deal +6 extra damage per card (−20% Fire, −15% Coin gain).',
   },
   {
     id: 'prism-refraction',
@@ -1276,7 +1276,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−20% Bounce · −15% Blast',
     bridgeLabel: 'Pure Laser Specialist',
-    summary: '+35% Laser chance and Lasers deal +5 extra damage per card (−20% Ricochet %, −15% Blast %).',
+    summary: '+35% Laser chance and Lasers deal +5 extra damage per card (−20% Ricochet, −15% Blast).',
   },
   {
     id: 'pinball-fever',
@@ -1306,7 +1306,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−1 Max ♥',
     bridgeLabel: '+25 Luck · Gold → Procs',
-    summary: '+25 Luck all run; matching a Gold card adds +10% Blast & +10% Laser this wave (−1 Max Heart).',
+    summary: '+25 Luck all run; matching a Gold card adds +10% Blast & +10% Laser this floor (−1 Max Heart).',
   },
   {
     id: 'leprechaun-coin',
@@ -1321,7 +1321,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−15% Fire & Bounce',
     bridgeLabel: 'Luck → +Coin Gain',
-    summary: '+15 Luck; every 20 Luck adds +15% Coin gain from all sources (−15% Fire %, −15% Ricochet %).',
+    summary: '+15 Luck; every 20 Luck adds +15% Coin gain from all sources (−15% Fire, −15% Ricochet).',
   },
   {
     id: 'heavy-purse',
@@ -1366,7 +1366,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Blast %',
     bridgeLabel: 'Links → Slot Power',
-    summary: 'Every 2 active Links adds +1 permanent Slot Power to your matched spots (−10% Blast %).',
+    summary: 'Every 2 active Links adds +1 permanent Slot Power to your matched spots (−10% Blast).',
   },
   {
     id: 'ember-blasts',
@@ -1382,7 +1382,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Laser %',
     maxStacks: 2,
     bridgeLabel: 'Blast → Fire',
-    summary: 'Every Blast has a 45% chance to ignite a bonus Fire on the board (−10% Laser %).',
+    summary: 'Every Blast has a 45% chance to ignite a bonus Fire on the board (−10% Laser).',
   },
   {
     id: 'power-magnet',
@@ -1410,7 +1410,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Fire %',
     bridgeLabel: 'Holo → Free Blast',
-    summary: 'Matching any shimmering Holo card triggers a guaranteed free Blast (−10% Fire %).',
+    summary: 'Matching any shimmering Holo card triggers a guaranteed free Blast (−10% Fire).',
   },
   {
     id: 'cramped-dynamite',
@@ -1482,7 +1482,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Fire %',
     bridgeLabel: 'Links → Ricochet %',
-    summary: 'Each active Link on the board adds +12% Ricochet chance (−10% Fire %).',
+    summary: 'Each active Link on the board adds +12% Ricochet chance (−10% Fire).',
   },
   {
     id: 'mark-blast',
@@ -1497,7 +1497,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Laser %',
     bridgeLabel: 'Marks → Free Blast',
-    summary: 'Matching any Marked card triggers a guaranteed free Blast (−10% Laser %).',
+    summary: 'Matching any Marked card triggers a guaranteed free Blast (−10% Laser).',
   },
   {
     id: 'mark-tether',
@@ -1538,7 +1538,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Fire %',
     bridgeLabel: 'Rainbow → Link + Slot',
-    summary: 'Every Rainbow match weaves 1 Link and stamps +2 Slot Power on matched spots (−10% Fire %).',
+    summary: 'Every Rainbow match weaves 1 Link and stamps +2 Slot Power on matched spots (−10% Fire).',
   },
   {
     id: 'bolt-forge',
@@ -1611,7 +1611,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Laser %',
     maxStacks: 2,
     bridgeLabel: 'Crit → Free Blast',
-    summary: '+10% Crit chance; every 2nd Critical Hit triggers a guaranteed free Blast (−10% Laser %).',
+    summary: '+10% Crit chance; every 2nd Critical Hit triggers a guaranteed free Blast (−10% Laser).',
   },
   {
     id: 'precision-pact',
@@ -1626,7 +1626,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−15% Blast & Fire',
     bridgeLabel: 'Pure Crit Specialist',
-    summary: '+30% Crit chance and Crits deal +25% extra damage (−15% Blast %, −15% Fire %).',
+    summary: '+30% Crit chance and Crits deal +25% extra damage (−15% Blast, −15% Fire).',
   },
   {
     id: 'tempo-edge',
@@ -1641,7 +1641,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−10% Fire %',
     bridgeLabel: 'Streak → Crit %',
-    summary: 'Each Speed Streak adds +8% Crit chance this wave (−10% Fire %).',
+    summary: 'Each Speed Streak adds +8% Crit chance this floor (−10% Fire).',
   },
   {
     id: 'blood-anvil',
@@ -1657,7 +1657,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Blast %',
     maxStacks: 2,
     bridgeLabel: 'Max ♥ → Base Damage',
-    summary: 'Every Max Heart above 4 adds +4 base damage to every match (−10% Blast %).',
+    summary: 'Every Max Heart above 4 adds +4 base damage to every match (−10% Blast).',
   },
   {
     id: 'overheal-cannon',
@@ -1684,7 +1684,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     from: ['links'],
     to: ['vitality', 'shields'],
     bridgeLabel: '2+ Links → Heal / Shield',
-    summary: 'Once per wave, snapping 2+ Links in one match heals +1 Heart (or grants +1 Shield at full ♥)!',
+    summary: 'Once per floor, snapping 2+ Links in one match heals +1 Heart (or grants +1 Shield at full ♥)!',
   },
   // ── Tier 2 Adventure Bridges, Economy, Risk, Pattern-Growth & Board-Morph Relics ──
   {
@@ -1714,8 +1714,8 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '−1 Max ♥',
     maxStacks: 2,
-    bridgeLabel: 'Lost ♥ → +12 DMG +10% Crit',
-    summary: 'Lose 1 Max Heart for +12 base DMG & +10% Crit right away, plus +12 DMG & +10% Crit per missing Heart!',
+    bridgeLabel: 'Lost ♥ → +12 damage +10% Crit',
+    summary: 'Lose 1 Max Heart for +12 base damage & +10% Crit right away, plus +12 damage & +10% Crit per missing Heart!',
   },
   {
     id: 'bounty-warrant',
@@ -1729,7 +1729,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     to: ['marks', 'coins'],
     maxStacks: 2,
     bridgeLabel: 'Wanted Trait → Marks + Coins',
-    summary: 'Picks a Wanted color or shape each wave and Marks matching cards — each Wanted card matched pays +8 DMG & +3¢!',
+    summary: 'Picks a Wanted color or shape each floor and Marks matching cards — each Wanted card matched pays +8 damage & +3¢!',
   },
   {
     id: 'piggy-bank',
@@ -1772,8 +1772,8 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: '15% Reroll −1 ♥',
     maxStacks: 2,
-    bridgeLabel: 'Reroll → +5% DMG/+3% Crit',
-    summary: 'Each Shop Reroll has a 60% chance to add +5% DMG & +3% Crit all run, or 15% chance to lose 1 Max Heart!',
+    bridgeLabel: 'Reroll → +5% damage/+3% Crit',
+    summary: 'Each Shop Reroll has a 60% chance to add +5% damage & +3% Crit all run, or 15% chance to lose 1 Max Heart!',
   },
   {
     id: 'cursed-hook',
@@ -1789,7 +1789,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '+15% Foe HP',
     maxStacks: 2,
     bridgeLabel: 'Locked Buys → −35%¢ +Procs',
-    summary: 'Locked Shop items cost 35% less and add +8% Proc DMG & +8 Luck when bought, but enemies gain +15% HP!',
+    summary: 'Locked Shop items cost 35% less and add +8% effect damage & +8 Luck when bought, but enemies gain +15% HP!',
   },
   {
     id: 'treasure-map',
@@ -1816,7 +1816,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     from: ['luck'],
     to: ['luck', 'slot_power'],
     maxStacks: 4,
-    bridgeLabel: 'Luck → +4% All DMG / 10',
+    bridgeLabel: 'Luck → +4% All damage / 10',
     summary: '+5 Luck; every 10 Luck adds +4% match and proc damage across your whole build (stackable!).',
   },
   {
@@ -1832,8 +1832,8 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: 'Resets on Mistake',
     maxStacks: 2,
-    bridgeLabel: 'Clean Sets → +8% DMG/+5% Cr',
-    summary: 'Each clean match adds +8% DMG & +5% Crit this wave (up to 10 stacks), but any mistake wipes all stacks!',
+    bridgeLabel: 'Clean Sets → +8% damage/+5% Cr',
+    summary: 'Each clean match adds +8% damage & +5% Crit this floor (up to 10 stacks), but any mistake wipes all stacks!',
   },
   {
     id: 'tardigrade-shell',
@@ -2109,7 +2109,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Fire %',
     maxStacks: 2,
     bridgeLabel: 'Coins → Blast %',
-    summary: 'Every 20 Coins you earn this run adds +10% Blast chance (over 100% blasts twice; −15% Fire %).',
+    summary: 'Every 20 Coins you earn this run adds +10% Blast chance (over 100% blasts twice; −15% Fire).',
   },
   {
     id: 'shrapnel-loom',
@@ -2139,7 +2139,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Blast %',
     maxStacks: 2,
     bridgeLabel: 'Links → Echo %',
-    summary: 'Snapping 2+ Links in one match adds +30% Echo chance for that match (−15% Blast %).',
+    summary: 'Snapping 2+ Links in one match adds +30% Echo chance for that match (−15% Blast).',
   },
   {
     id: 'smelters-echo',
@@ -2155,7 +2155,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Laser %',
     maxStacks: 2,
     bridgeLabel: 'Fire → Echo %',
-    summary: 'Every 6 cards burned this run permanently adds +5% Echo chance (up to +40%; −15% Laser %).',
+    summary: 'Every 6 cards burned this run permanently adds +5% Echo chance (up to +40%; −15% Laser).',
   },
   {
     id: 'echo-forge',
@@ -2261,7 +2261,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Fire %',
     maxStacks: 2,
     bridgeLabel: 'Laser → Link',
-    summary: 'Firing a Laser weaves 1 new Link across the board (max 1/match; −10% Fire %).',
+    summary: 'Firing a Laser weaves 1 new Link across the board (max 1/match; −10% Fire).',
   },
   {
     id: 'pinball-bombs',
@@ -2291,7 +2291,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Blast %',
     maxStacks: 2,
     bridgeLabel: 'Coins → Laser %',
-    summary: 'Every 25 Coins you earn this run adds +10% Laser chance (over 100% double-lasers; −15% Blast %).',
+    summary: 'Every 25 Coins you earn this run adds +10% Laser chance (over 100% double-lasers; −15% Blast).',
   },
   {
     id: 'mark-echo',
@@ -2321,7 +2321,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Fire %',
     maxStacks: 2,
     bridgeLabel: 'All-Bolt → Laser + Bounce',
-    summary: 'Every All-Bolt match permanently adds +8% Laser & +8% Ricochet for the run (−10% Fire %).',
+    summary: 'Every All-Bolt match permanently adds +8% Laser & +8% Ricochet for the run (−10% Fire).',
   },
   {
     id: 'rainbow-beam',
@@ -2398,7 +2398,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Blast %',
     maxStacks: 2,
     bridgeLabel: 'Crit → Echo %',
-    summary: '+15% Crit chance; landing a Critical Hit adds +25% Echo chance for that match (−15% Blast %).',
+    summary: '+15% Crit chance; landing a Critical Hit adds +25% Echo chance for that match (−15% Blast).',
   },
   {
     id: 'razor-links',
@@ -2414,7 +2414,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−10% Laser %',
     maxStacks: 2,
     bridgeLabel: 'Links → Crit %',
-    summary: 'Each active Link on the board adds +12% Crit chance (−10% Laser %).',
+    summary: 'Each active Link on the board adds +12% Crit chance (−10% Laser).',
   },
   {
     id: 'titans-heart',
@@ -2458,7 +2458,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     to: ['vitality', 'blast'],
     maxStacks: 1,
     bridgeLabel: 'Second Wind → +1 ♥ + Blast',
-    summary: 'Once per wave, surviving a lethal mistake restores 1 Heart and unleashes a free Blast!',
+    summary: 'Once per floor, surviving a lethal mistake restores 1 Heart and unleashes a free Blast!',
   },
   // ── Tier 3 Rare Adventure Bridges, Risk, Pattern-Growth & Board-Morph Relics ──
   {
@@ -2505,7 +2505,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     to: ['holo', 'echo'],
     maxStacks: 1,
     bridgeLabel: 'Freeze 3 → Holo +45 + Echo',
-    summary: 'Freezes 1 card for 3 matches; when it thaws it turns Holo (+45 DMG) and fires a guaranteed Echo Match!',
+    summary: 'Freezes 1 card for 3 matches; when it thaws it turns Holo (+45 damage) and fires a guaranteed Echo Match!',
   },
   {
     id: 'duplicator-mirror',
@@ -2550,7 +2550,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     isTradeoff: true,
     tradeoffLabel: 'Start −1 ♥ / Floor',
     maxStacks: 1,
-    bridgeLabel: 'Start −1♥ → +25¢ +12% DMG',
+    bridgeLabel: 'Start −1♥ → +25¢ +12% damage',
     summary: 'Start each floor −1 Heart (min 1) to gain +25 Coins on clear and +12% match damage per missing Heart!',
   },
   {
@@ -2789,7 +2789,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−25% Laser & Bounce',
     maxStacks: 1,
     bridgeLabel: 'LEGENDARY · Fire ⇄ Blast Loop',
-    summary: 'Every Fire triggers a free Blast AND every Blast ignites Fire (−25% Laser %, −25% Ricochet %)!',
+    summary: 'Every Fire triggers a free Blast AND every Blast ignites Fire (−25% Laser, −25% Ricochet)!',
   },
   {
     id: 'omega-anvil',
@@ -2851,7 +2851,7 @@ export const LAB_RELICS: readonly LabRelicDef[] = [
     tradeoffLabel: '−15% Base Dmg',
     maxStacks: 1,
     bridgeLabel: 'LEGENDARY · Deep Echo Chain',
-    summary: 'Echo Matches can chain 1 extra step deeper (max 3), and every Echo permanently adds +4% Echo (−15% base dmg)!',
+    summary: 'Echo Matches can chain 1 extra step deeper (max 3), and every Echo permanently adds +4% Echo (−15% base damage)!',
   },
   {
     id: 'master-anvil',
@@ -2978,7 +2978,7 @@ export const LAB_ENEMIES: readonly LabEnemyDef[] = [
     startTraits: ['shape', 'color', 'number'],
     shiftAtHpPct: 0.45,
     shiftTraits: ['shape', 'color', 'number', 'shading'],
-    shiftBanner: '4-TRAIT SHADING SURGE! ×1.6 MATCH DMG!',
+    shiftBanner: '4-TRAIT SHADING SURGE! ×1.6 SET DAMAGE!',
     enemy: { name: 'Nebula Tri-Hydra', icon: 'skoll/burning-skull', tier: 4, alienSlug: 'nebula-tri-hydra' },
     taunt: 'Unleash your whole build against 4 full traits!',
   },
@@ -2994,13 +2994,13 @@ const ENDLESS_TRAIT_CYCLE: readonly {
     start: ['shape', 'number', 'shading'],
     shiftAt: 0.5,
     shiftTo: ['shape', 'color', 'number', 'shading'],
-    banner: '4-TRAIT SHADING SURGE! ×1.6 MATCH DMG!',
+    banner: '4-TRAIT SHADING SURGE! ×1.6 SET DAMAGE!',
   },
   {
     start: ['color', 'number', 'shading'],
     shiftAt: 0.5,
     shiftTo: ['shape', 'color', 'number', 'shading'],
-    banner: '4-TRAIT SHADING SURGE! ×1.6 MATCH DMG!',
+    banner: '4-TRAIT SHADING SURGE! ×1.6 SET DAMAGE!',
   },
   {
     start: ['shape', 'color', 'number', 'shading'],

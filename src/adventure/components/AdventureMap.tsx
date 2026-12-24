@@ -3,10 +3,10 @@
  * pedestals climbing upward through layered cut-paper biomes.
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image, View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
+import { Image, View, Text, ScrollView, TouchableOpacity, StyleSheet, useWindowDimensions, Platform, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming, cancelAnimation } from 'react-native-reanimated';
 import {
-  ARC, BTN_PRESS, EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, SQUASH_TIER, STAGGER, STAYS,
+  ARC, BTN_PRESS, EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, SQUASH_TIER, STAGGER,
   exitMs, reducedFadeMs, sampleArcPoint, sampleJumpArcY, stayDelay, staySequence, stayTiming, travelMs, volumeScale,
 } from '@/utils/motion';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
@@ -14,7 +14,7 @@ import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { CorrugatedPedestal, CraftIcon, type CraftIconName, NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
+import { CorrugatedPedestal, CraftIcon, NB3_ASSETS, PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
@@ -44,13 +44,13 @@ import { ActiveTransitRider, WorldTransitStation, getTransitSpecBetween, type Tr
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
 import { MAP_BANNER_HEIGHT, MAP_BIOME_TOP_CLEARANCE, MAP_BOTTOM_PAD, MAP_BRANCH_AFTER_DY, MAP_BRANCH_FIRST_DY, MAP_BRANCH_STEP_DY, MAP_NODE_KEY_OFFSET_X, MAP_NODE_KEY_OFFSET_Y, MAP_PEAK_PAD, MAP_ROW_SPACING, MAP_TRANSIT_BELOW_CLEARANCE, MAP_TRANSIT_TO_BANNER_SEAM, buildPlacedNodeEnvelope, getMapKeyPlacement, getMapNodeDisplayX, getMapNodeMetrics, resolveMinClearClimb, type PlacedNodeEnvelope } from './mapLayoutGeometry';
+import { DockButton, GoldPlayPlate, ModeDock, ModeTopBar, ResourceBadge } from './ModeChrome';
 import { Bob, INK, TactilePressable } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 
 export { MAP_MIN_HIT_GAP, MAP_MIN_VISUAL_GAP, getHeroStageDisplayX, getMapKeyPlacement, getMapNodeDisplayX, getMapNodeHitRect, getMapNodeMetrics, getMapNodeVisualRect, rectSeparationGap, rectsClearWithGap, type MapNodeMetrics, type MapRect } from './mapLayoutGeometry';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const ELITE = '#72263A';
 const PRACTICE = '#9A6E24';
 const DASH_STEP = 12;
@@ -66,22 +66,6 @@ const MEADOW_OPENING_X_FRAC = [0.48, 0.72, 0.75, 0.5, 0.27] as const;
 const isSvgEl = (comp: unknown): boolean => typeof comp === 'function' || typeof comp === 'string' || (typeof comp === 'object' && comp !== null);
 const HAS_SVG_ROAD = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(Circle);
 const HAS_SVG_POLY = isSvgEl(Svg) && isSvgEl(Polygon);
-
-const ChamferedBadgeBackdrop: React.FC<{ wide?: boolean }> = memo(function ChamferedBadgeBackdrop({ wide = false }) {
-  if (!HAS_SVG_POLY) return null;
-  const w = wide ? 96 : 64;
-  const h = 32;
-  const c = 7.5;
-  const pts = `${c},1.2 ${w - c},1.2 ${w - 1.2},${c} ${w - 1.2},${h - c} ${w - c},${h - 1.2} ${c},${h - 1.2} 1.2,${h - c} 1.2,${c}`;
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-      <Svg width="100%" height="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
-        <Polygon points={pts} fill={PAPER.ink} fillOpacity={0.14} transform="translate(0, 1.8)" />
-        <Polygon points={pts} fill={PAPER.stickerWhite} stroke="#CBB89A" strokeWidth={1.35} strokeLinejoin="round" />
-      </Svg>
-    </View>
-  );
-});
 
 const SwallowtailNumberFlag: React.FC<{ label: string; locked?: boolean }> = memo(function SwallowtailNumberFlag({ label, locked = false }) {
   const textScale = useTextScale();
@@ -557,14 +541,6 @@ const AdventureMap: React.FC<Props> = ({
     panCameraTo(scrollYFor(targetY), !reducedMotion);
   }, [targetY, focusTargetKey, reducedMotion, scrollYFor, canvasH, panCameraTo]);
 
-  const playPressed = useSharedValue(0);
-  useEffect(() => () => cancelAnimation(playPressed), [playPressed]);
-  const playNextAnimStyle = useAnimatedStyle(() =>
-    reducedMotion
-      ? { opacity: 1 - playPressed.value * (1 - BTN_PRESS.reducedOpacity) }
-      : { transform: [{ translateY: playPressed.value * BTN_PRESS.translateY }, { scale: 1 - playPressed.value * (1 - BTN_PRESS.scale) }] }
-  );
-
   const roadSegmentsByBiome = useMemo(() => {
     const segs: { biome: BiomeId; all: NodePos[]; unlocked: NodePos[]; unlockedForks: NodePos[] }[] = [];
     nodes.forEach(n => {
@@ -652,21 +628,14 @@ const AdventureMap: React.FC<Props> = ({
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
-      <View style={[s.topBar, PAPER_SHADOW.md, isNarrow && s.topBarNarrow, isShortLandscape && s.topBarCompact]} testID="map-top-bar">
-        <View pointerEvents="none" style={s.barTextureClip}><PaperTextureLayer tone="cream" opacity={0.82} /></View>
-        <View pointerEvents="none" style={s.topBarStitch} />
-        <TactilePressable onPress={onExit} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} style={s.menuBtn} accessibilityRole="button" accessibilityLabel="Back to menu" testID="map-back-menu">
-          <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={s.backArrowSlot}>
-            <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topOctagonImg} />
-          </View>
-        </TactilePressable>
-        <Text style={[s.title, isNarrow && s.titleNarrow, { fontSize: scaleText(isNarrow ? 12 : 16.5, textScale) }]} numberOfLines={1}>ADVENTURE</Text>
-        {spotlight && !spotlight.persisted.disabledAll && (
+      <ModeTopBar
+        title="ADVENTURE" onBack={onExit} backTestID="map-back-menu" narrow={isNarrow} compact={isShortLandscape} testID="map-top-bar"
+        afterTitle={spotlight && !spotlight.persisted.disabledAll && (
           <View style={s.helpBadgeWrap}>
             <SpotlightHelpButton tourId="adv_map_intro" compact testID="map-help-btn" />
           </View>
         )}
-        <View style={[s.resourceCluster, isNarrow && s.resourceClusterNarrow]}>
+      >
           {onOpenCoop && (
             <TactilePressable testID="map-coop-btn" onPress={() => { sfx('click'); onOpenCoop(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               accessibilityRole="button" accessibilityLabel={coopPartyCount > 0 ? `Adventure Co-Op Party (${coopPartyCount} of 8 players)` : 'Adventure Co-Op Party'}
@@ -680,21 +649,12 @@ const AdventureMap: React.FC<Props> = ({
             </TactilePressable>
           )}
           <SpotlightTarget id="map:stars">
-            <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`}>
-              <ChamferedBadgeBackdrop />
-              <Image source={NB3_ASSETS.mapIconStar} resizeMode="contain" accessibilityIgnoresInvertColors style={[s.topStarImg, isNarrow && s.topStarImgNarrow]} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{stars}</Text>
-            </View>
+            <ResourceBadge kind="stars" value={stars} narrow={isNarrow} testID="map-stars" accessibilityLabel={`${stars} of ${maxStars()} stars`} />
           </SpotlightTarget>
           {save.coinsUnlocked && (
-            <View style={[s.resourceBadge, isNarrow && s.resourceBadgeNarrow]} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
-              <ChamferedBadgeBackdrop wide />
-              <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={[s.topCoinsImg, isNarrow && s.topCoinsImgNarrow]} />
-              <Text style={[s.resourceCount, isNarrow && s.resourceCountNarrow, { fontSize: scaleText(isNarrow ? 11.5 : 13.5, textScale) }]}>{formatCoins(save.coins)}</Text>
-            </View>
+            <ResourceBadge kind="coins" value={formatCoins(save.coins)} narrow={isNarrow} accessibilityLabel={`${formatCoins(save.coins)} coins`} />
           )}
-        </View>
-      </View>
+      </ModeTopBar>
 
       {coopBanner}
 
@@ -856,34 +816,17 @@ const AdventureMap: React.FC<Props> = ({
         <MapTiltShiftLens compact={isShortLandscape} />
       </View>
 
-      <View style={[s.dock, PAPER_SHADOW.md, isVeryNarrow && s.dockNarrow, isShortLandscape && s.dockCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 10), justifyContent: !hasClearedAny && !campUnlocked ? 'center' : 'space-between' }]}>
-        <View pointerEvents="none" style={s.barTextureClip}><PaperTextureLayer tone="cream" opacity={0.85} /></View>
-        <View pointerEvents="none" style={s.dockTopStitch} />
+      <ModeDock bottomInset={insets.bottom} narrow={isVeryNarrow} compact={isShortLandscape} centered={!hasClearedAny && !campUnlocked}>
         {hasClearedAny && <DockButton testID="map-dock-guide" craftIcon="book" label="Guide" onPress={onOpenGuide} />}
 
         <SpotlightTarget id="map:play-next" style={s.playNextSlot}>
-          <AnimatedPressable
-            testID="map-play-next"
+          <GoldPlayPlate
+            testID="map-play-next" narrow={isVeryNarrow}
+            label={activePlayLevel.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(activePlayLevel.id)}`}
+            sub={formatVsFoe(levelFoe(activePlayLevel).name, !!activePlayLevel.rules.sandbox)}
+            leading={<FighterAvatar character={fighter.name} size={isVeryNarrow ? 50 : 64} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase={false} />}
             onPress={() => { spotlight?.notifyTargetActivated('map:play-next'); onSelectLevel(activePlayLevel); }}
-            onPressIn={() => { void selectionHaptic?.(); playPressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) }); }}
-            onPressOut={() => { playPressed.value = reducedMotion ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy); }}
-            accessibilityRole="button" style={[s.playNextOuter, playNextAnimStyle]}
-          >
-            <NineSlicePlate source={NB3_ASSETS.mapPlayBtnGold} slice={NB3_SLICES.mapPlayBtnGold.slice} edgeWidth={NB3_SLICES.mapPlayBtnGold.edgeWidth} style={s.playNextNb3Plate} />
-            <View style={[s.playNextRow, isVeryNarrow && s.playNextRowNarrow]}>
-              <View style={[s.playNextAvatarSlot, isVeryNarrow && s.playNextAvatarSlotNarrow]}>
-                <FighterAvatar character={fighter.name} size={isVeryNarrow ? 50 : 64} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase={false} />
-              </View>
-              <View style={s.playNextCopy}>
-                <Text style={[s.playNextLabel, isVeryNarrow && s.playNextLabelNarrow, { fontSize: scaleText(isVeryNarrow ? 15 : 18, textScale) }]} numberOfLines={1}>
-                  {activePlayLevel.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(activePlayLevel.id)}`}
-                </Text>
-                <Text style={[s.playNextSub, isVeryNarrow && s.playNextSubNarrow, { fontSize: scaleText(isVeryNarrow ? 11.2 : 13, textScale) }]} numberOfLines={1}>
-                  {formatVsFoe(levelFoe(activePlayLevel).name, !!activePlayLevel.rules.sandbox)}
-                </Text>
-              </View>
-            </View>
-          </AnimatedPressable>
+          />
         </SpotlightTarget>
 
         {(hasClearedAny || campUnlocked) && (
@@ -908,7 +851,7 @@ const AdventureMap: React.FC<Props> = ({
             />
           </SpotlightTarget>
         )}
-      </View>
+      </ModeDock>
     </View>
   );
 };
@@ -943,34 +886,6 @@ const WorldProgressBar: React.FC<{ ratio: number; reduced: boolean }> = memo(fun
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   return <View style={s.worldTrack}><Animated.View style={[s.worldFill, fillStyle]} /></View>;
 });
-
-const DockButton: React.FC<{ testID?: string; craftIcon: CraftIconName; label: string; onPress: () => void; disabled?: boolean; badge?: boolean }> = ({
-  testID, craftIcon, label, onPress, disabled, badge,
-}) => {
-  const reduced = useReducedMotion();
-  const textScale = useTextScale();
-  const pressed = useSharedValue(0);
-  useEffect(() => () => cancelAnimation(pressed), [pressed]);
-  const animStyle = useAnimatedStyle(() =>
-    reduced ? { opacity: disabled ? 0.42 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
-      : { opacity: disabled ? 0.42 : 1, transform: [{ scale: 1 - pressed.value * (1 - BTN_PRESS.scale) }] }
-  );
-  return (
-    <AnimatedPressable testID={testID} onPress={onPress} disabled={disabled}
-      onPressIn={() => { if (!disabled) { void selectionHaptic?.(); pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) }); } }}
-      onPressOut={() => { pressed.value = reduced ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy); }}
-      accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} style={[s.dockBtn, animStyle]} accessibilityLabel={label}>
-      <View style={s.dockIconSlot}>
-        {disabled ? <Image source={NB3_ASSETS.mapIconLock} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockLockImg} />
-          : craftIcon === 'book' ? <Image source={NB3_ASSETS.mapIconGuide} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockGuideImg} />
-          : craftIcon === 'campfire' ? <Image source={NB3_ASSETS.mapIconCampfire} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockCampImg} />
-          : <CraftIcon name={craftIcon} size={38} sticker stickerBorderPx={3.0} />}
-        {badge && <View style={[s.badgeDot, PAPER_SHADOW.sm]} />}
-      </View>
-      <View style={s.dockLabelPill}><Text style={[s.dockLabel, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{label}</Text></View>
-    </AnimatedPressable>
-  );
-};
 
 const TrailDash: React.FC<{ at: Point; angle: number; color: string; delay: number; still?: boolean }> = ({ at, angle, color, delay, still }) => {
   const t = useSharedValue(still ? 1 : 0);
@@ -1289,32 +1204,12 @@ const MapNode: React.FC<{
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#B8D27D', overflow: 'hidden', ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null) },
   mapCanvasWrap: { flex: 1, position: 'relative', overflow: 'hidden' },
-  barTextureClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
-  topBar: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: '#D0BD9F', zIndex: 14 },
-  topBarStitch: { position: 'absolute', left: 6, right: 6, bottom: 2.5, height: 0, borderBottomWidth: 1.4, borderStyle: 'dashed', borderColor: '#B59B78', zIndex: 2 },
-  topBarNarrow: { gap: 3, paddingHorizontal: 5 },
-  topBarCompact: { paddingVertical: 5 },
   helpBadgeWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center', flexShrink: 0, zIndex: 3 },
-  resourceCluster: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 0, zIndex: 3 },
-  resourceClusterNarrow: { gap: 3 },
   coopPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark, borderWidth: 1.5, borderBottomWidth: 2.5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, minWidth: 44, minHeight: 38 },
   coopPillCompact: { paddingHorizontal: 6, gap: 2 },
   coopPillActive: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal },
   coopPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.3 },
   coopPillTextActive: { color: PAPER.tealDark },
-  resourceBadge: { position: 'relative', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, minHeight: 32 },
-  resourceBadgeNarrow: { gap: 2, paddingHorizontal: 5 },
-  resourceCount: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontSize: 13.5, fontVariant: ['tabular-nums'] },
-  resourceCountNarrow: { fontSize: 11.5 },
-  menuBtn: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
-  backArrowSlot: { alignItems: 'center', justifyContent: 'center' },
-  topOctagonImg: { width: 39, height: 39 },
-  topStarImg: { width: 19, height: 19 },
-  topStarImgNarrow: { width: 15, height: 15 },
-  topCoinsImg: { width: 22, height: 21 },
-  topCoinsImgNarrow: { width: 16, height: 16 },
-  title: { flex: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', letterSpacing: 1.7, color: '#6E5035', fontSize: 16.5, zIndex: 3 },
-  titleNarrow: { fontSize: 12, letterSpacing: 0.2, minWidth: 0 },
   guideBannerFloat: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 10, paddingTop: 5, paddingBottom: 4, zIndex: 11 },
   guideBannerCompact: { paddingTop: 4, paddingBottom: 2 },
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
@@ -1394,30 +1289,7 @@ const s = StyleSheet.create({
   keyClaimedDot: { position: 'absolute', bottom: -3, right: -3, width: 18, height: 18, borderRadius: 9, backgroundColor: PAPER.teal, borderWidth: 1.5, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center' },
   keyClaimedDotCheck: { color: COLORS.canvasWhite, fontSize: 11, fontWeight: '900', lineHeight: 12 },
   keyWalker: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center', zIndex: 8 },
-  dock: { position: 'relative', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 10, backgroundColor: PAPER.cream, borderTopWidth: 1.5, borderTopColor: '#C8B290', gap: 10, zIndex: 12 },
-  dockTopStitch: { position: 'absolute', top: 3, left: 6, right: 6, height: 0, borderTopWidth: 1.35, borderStyle: 'dashed', borderColor: '#B49A76', zIndex: 2 },
-  dockCompact: { paddingTop: 6 },
-  dockNarrow: { paddingHorizontal: 8, gap: 6 },
-  dockBtn: { position: 'relative', alignItems: 'center', justifyContent: 'center', minWidth: 58, paddingHorizontal: 2, paddingVertical: 1, gap: 2, zIndex: 3 },
-  dockIconSlot: { position: 'relative', width: 46, height: 40, alignItems: 'center', justifyContent: 'center' },
-  dockGuideImg: { width: 44, height: 36 },
-  dockCampImg: { width: 36, height: 42 },
-  dockLockImg: { width: 24, height: 30 },
-  dockLabelPill: { backgroundColor: PAPER.cream, borderRadius: 6, borderWidth: 1, borderColor: '#D4C1A0', paddingHorizontal: 8, paddingVertical: 1 },
-  dockLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.2 },
-  badgeDot: { position: 'absolute', top: -1, right: -1, width: 11.5, height: 11.5, borderRadius: 6, backgroundColor: '#E04741', borderWidth: 1.8, borderColor: '#FFFFFF', zIndex: 6 },
   playNextSlot: { flex: 1, maxWidth: 278, minWidth: 0, zIndex: 4 },
-  playNextOuter: { position: 'relative', flex: 1, borderRadius: 12 },
-  playNextNb3Plate: { top: -3, right: -3, bottom: -4, left: -3, zIndex: 0 },
-  playNextRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 7, paddingLeft: 10, paddingRight: 14, zIndex: 4 },
-  playNextRowNarrow: { gap: 6, paddingLeft: 6, paddingRight: 8 },
-  playNextAvatarSlot: { marginTop: -24, marginBottom: -4, marginLeft: -2, flexShrink: 0, zIndex: 6 },
-  playNextAvatarSlotNarrow: { marginTop: -14, marginBottom: -2 },
-  playNextCopy: { flex: 1, minWidth: 0 },
-  playNextLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 18, color: '#452C14', letterSpacing: 0.5, fontVariant: ['tabular-nums'], flexShrink: 1 },
-  playNextLabelNarrow: { fontSize: 15, letterSpacing: 0.1 },
-  playNextSub: { fontFamily: BODY_FONT, flexShrink: 1, fontSize: 13, fontWeight: '700', color: '#5A3B1E' },
-  playNextSubNarrow: { fontSize: 11.2 },
 });
 
 export default AdventureMap;

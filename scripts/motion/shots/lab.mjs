@@ -1,4 +1,6 @@
 /** Summit Peak (`src/lab/`) — Hidden Treasure Chest under-card glow & 4-beat mid-fight burst reveal. */
+import { pickTwoCards } from '../shot-kit.mjs';
+
 const dismissSpotlights = async h => {
   for (let pass = 0; pass < 3; pass++) {
     await h.advance(420);
@@ -11,7 +13,56 @@ const dismissSpotlights = async h => {
   }
 };
 
+/** A Set on floor 1 (shape and color count), read off the cards on screen. */
+const findLabSet = page => page.evaluate(() => {
+  const cards = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot =>
+    [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1, 3));
+  for (let a = 0; a < cards.length; a++) for (let b = a + 1; b < cards.length; b++) for (let c = b + 1; c < cards.length; c++) {
+    const trio = [cards[a], cards[b], cards[c]];
+    if (trio.every(Boolean) && [0, 1].every(k => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
+  }
+  return null;
+});
+let thirdOfSet = null;
+
 export default {
+  'lab-set': {
+    id: 'lab-set',
+    about: 'Summit Peak, a Set: the third tap, each weapon and item hopping on its beat, the damage adding up between the fighters, the foe taking it',
+    path: '/dev/lab?start=true&seed=4242',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      const set = await findLabSet(p);
+      if (!set) throw new Error('No Set on the first Summit board');
+      thirdOfSet = await pickTwoCards(h, set);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 130,
+  },
+  'lab-build-open': {
+    id: 'lab-build-open',
+    about: 'Summit Peak, My Build: the backpack opening over the fight, and closing again',
+    path: '/dev/lab?start=true&seed=4242',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+    },
+    trigger: (p, h) => h.tap('lab-open-build'),
+    actions: [{ at: 36, do: (p, h) => h.tap('lab-drawer-close') }],
+    frames: 60,
+  },
+  'lab-pick-hero': {
+    id: 'lab-pick-hero',
+    about: 'Summit Peak, base camp: another hero is tapped and steps onto the snow',
+    path: '/dev/lab',
+    ready: (p, h) => h.until('lab-setup-screen'),
+    prepare: (p, h) => h.advance(900),
+    trigger: (p, h) => h.tap('lab-fighter-corgi_fetch'),
+    frames: 36,
+  },
   'lab-chest-reveal': {
     id: 'lab-chest-reveal',
     about: 'LabTreasureChestModal: live glowing board → 4-beat papercraft chest drop → pressure shudder → decisive f35 lid explosion + coin fountain → staggered 3-card free item fan-out → claim mid-fight',

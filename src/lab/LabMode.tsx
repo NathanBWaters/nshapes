@@ -10,32 +10,24 @@
  *    `CoopAllyHud`, `CoopCageOverlay`, `CoopDamageComparisonCard`, `CoopAllyVolleyOverlay`)
  *  - Single wide PostHog `fight_ended` event (`mode: 'lab'`) + `RoundFunPrompt` enjoyment ratings
  */
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import GameBoard from '@/components/GameBoard';
-import Icon, { type IconName } from '@/components/Icon';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
-import { FighterAvatar } from '@/components/fighters';
-import { EnemyAvatar } from '@/components/enemies';
-import { PaperTextureLayer, WeaponArtIcon } from '@/components/papercraft';
+import { PaperTextureLayer } from '@/components/papercraft';
 import BattleDamageStory from '@/adventure/components/BattleDamageStory';
-import { HpBar } from '@/adventure/components/BattleHudShared';
 import CoopAllyHud from '@/adventure/components/CoopAllyHud';
 import CoopCageOverlay from '@/adventure/components/CoopCageOverlay';
 import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/adventure/components/DefeatFreezeOverlay';
-import { StageAtmosphereOverlay } from '@/adventure/components/StageAtmosphereOverlay';
-import StageBackdrop from '@/adventure/components/StageBackdrop';
-import { INK, TactilePressable } from '@/adventure/components/ui';
-import { getBiome } from '@/adventure/data/biomes';
+import { TactilePressable } from '@/adventure/components/ui';
 import { allSets } from '@/adventure/engine/sets';
 import { AnchorsProvider, useAnchors } from '@/adventure/fx/anchors';
 import { fxMs, setBulletTime } from '@/adventure/fx/clock';
@@ -59,7 +51,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { CoopDamageComparisonCard } from '@/spire/components/CoopDamageComparisonCard';
 import SpireCoopBanner from '@/spire/components/SpireCoopBanner';
 import SpireCoopLobby from '@/spire/components/SpireCoopLobby';
-import { SpotlightStorage, SpotlightTarget, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
+import { SpotlightStorage, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
 import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
   useFinisherBannerDelayMs,
@@ -68,20 +60,15 @@ import {
   useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
 import { triggerHaptic } from '@/utils/haptics';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
+import { PAPER } from '@/utils/colors';
+import { EASE, MS } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
-import type { AttributeName, Card, CharacterName, PlayerStats } from '@/types';
+import type { Card, CharacterName, PlayerStats } from '@/types';
 import { commitLabFight, rateLabFight, stageLabFight } from './analytics';
 import {
   enemyForLabFloor,
-  getLabFighterPassive,
   LAB_FIGHTER_PASSIVES,
-  LAB_RELIC_MAP,
-  LAB_SCOPE_MAP,
-  LAB_WEAPON_MAP,
-} from './catalog';
+      } from './catalog';
 import { buildLabClimbDamageStory, describeLabDamageSource } from './damageStory';
 import {
   advanceAfterLabFloorWin,
@@ -96,13 +83,11 @@ import {
   createLabRunForFighter,
   createLabTreasurePreview,
   evolveLabWeapon,
-  formatLabStatValue,
-  generateLabShop,
+    generateLabShop,
   getVisibleLabAttributes,
   healLabRun,
   isLabCardMarked,
-  isLabStatOverflow,
-  LAB_FINAL_FLOOR,
+    LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
   LAB_VOICE_MAP,
   reorderLabWeapon,
@@ -116,19 +101,15 @@ import {
 } from './engine';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
-import { LabBoardOverlay, LabChainTicker, LabHiddenChestUnderlay } from './LabChainOverlay';
+import { LabBoardOverlay, LabHiddenChestUnderlay } from './LabChainOverlay';
 import { LabEvoModal } from './LabEvoModal';
-import { LabScopeBadge, LabScopeLegend } from './LabScopeBadge';
+import { LabEndScreen } from './LabEndScreen';
+import { LabFightHud } from './LabFightHud';
+import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
 import { LabTreasureChestModal } from './LabTreasureChestModal';
 import { useCoopLab } from './useCoopLab';
-import type { ChainStep, LabEffectScope, LabFightState, LabRunState } from './types';
-
-const LAB_COOP_RULES: readonly { icon: IconName; color: string; text: string }[] = [
-  { icon: 'lorc/crossed-swords', color: '#B45309', text: 'Shared boss HP & battle timer scaled cleanly for 2–8 players!' },
-  { icon: 'delapouite/sparkles', color: '#0F766E', text: 'Watch live ally particle volleys slam the enemy beside your own chains.' },
-  { icon: 'delapouite/present', color: '#6D28D9', text: 'Ready up together in the Shop, gift Coins, and revive caged allies on clear!' },
-];
+import type { ChainStep, LabFightState, LabRunState } from './types';
 
 const resolveStageBiomeId = (biome: LabFightState['enemy']['biome']): BiomeId =>
   biome === 'meadow' || biome === 'woods' || biome === 'canyon' || biome === 'peaks' || biome === 'summit'
@@ -155,14 +136,6 @@ const toWireWardrobe = (
   if (w.cape) out.cape = w.cape;
   if (w.prop) out.prop = w.prop;
   return Object.keys(out).length > 0 ? out : null;
-};
-
-const TRAIT_CHIP_META: Record<AttributeName, { label: string; color: string; bg: string }> = {
-  shape: { label: 'SHAPE', color: '#B45309', bg: '#FEF3C7' },
-  color: { label: 'COLOR', color: '#0F766E', bg: '#CCFBF1' },
-  number: { label: 'COUNT', color: '#1D4ED8', bg: '#DBEAFE' },
-  shading: { label: 'SHADING', color: '#7C3AED', bg: '#EDE9FE' },
-  background: { label: 'BG', color: '#BE123C', bg: '#FFE4E6' },
 };
 
 const EMPTY_IDS: readonly string[] = [];
@@ -206,20 +179,6 @@ const BASE_BOARD_STATS: PlayerStats = {
   echoTimeBonusPerLink: 0,
   linkedFireMultiplier: 1,
   bonusConnectionChance: 0,
-};
-
-const shortFighterLabel = (name: CharacterName): string => {
-  if (name === 'Orange Tabby') return 'Tabby';
-  if (name === 'Emperor Penguin') return 'Penguin';
-  if (name === 'Cairn Turtle') return 'Turtle';
-  if (name === 'Ember Tiger') return 'Tiger';
-  if (name === 'Bandit Raccoon') return 'Bandit';
-  if (name === 'Crafty Platypus') return 'Platypus';
-  if (name === 'Chill Capybara') return 'Capybara';
-  if (name === 'Sleepy Sloth') return 'Sloth';
-  if (name === 'March Hare') return 'Hare';
-  if (name === 'Plump Pig') return 'Pig';
-  return name;
 };
 
 // ─── Audio Mood & Harmonic Ascending Cascade Helpers ─────────────────────────
@@ -354,101 +313,6 @@ const computeCascadeDelaysMs = (steps: readonly ChainStep[], fastMode: boolean):
 
 // ─── Bouncing Gear / Relic Chip ──────────────────────────────────────────────
 
-const GearRailChip: React.FC<{
-  testID: string;
-  icon: IconName;
-  weaponArtId?: string;
-  accent: string;
-  label: string;
-  scope?: LabEffectScope;
-  count?: number;
-  evolved?: boolean;
-  isRelic?: boolean;
-  activeBadge?: string | null;
-  selected: boolean;
-  reduced: boolean;
-  onPress: () => void;
-}> = memo(function GearRailChip({
-  testID,
-  icon,
-  weaponArtId,
-  accent,
-  label,
-  scope,
-  count = 1,
-  evolved = false,
-  isRelic = false,
-  activeBadge,
-  selected,
-  reduced,
-  onPress,
-}) {
-  const scale = useSharedValue(1);
-
-  useEffect(() => {
-    if (!activeBadge || reduced) {
-      cancelAnimation(scale);
-      scale.value = 1;
-      return;
-    }
-    scale.value = 0.88;
-    scale.value = withSequence(
-      withTiming(SCALE.reward + 0.08, { duration: Math.round(MS.feedback * 0.6), easing: EASE.enter }),
-      withSpring(1, SPRING.snappy)
-    );
-    return () => cancelAnimation(scale);
-  }, [activeBadge, reduced, scale]);
-
-  const animStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
-  return (
-    <Animated.View style={[st.chipOuter, animStyle]}>
-      {!!activeBadge && (
-        <View style={[st.floatingBadge, { backgroundColor: accent }]} pointerEvents="none">
-          <Text style={st.floatingBadgeText} numberOfLines={1}>{activeBadge}</Text>
-        </View>
-      )}
-      <TactilePressable
-        testID={testID}
-        onPress={onPress}
-        style={[
-          st.gearChip,
-          isRelic && st.relicChip,
-          { borderColor: activeBadge ? accent : evolved ? '#7C3AED' : selected ? INK : `${accent}77` },
-          activeBadge ? { backgroundColor: `${accent}24`, borderWidth: 2 } : null,
-          evolved && !activeBadge && { backgroundColor: '#F5F3FF' },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}${evolved ? ' (Evolved)' : ''}`}
-      >
-        {weaponArtId ? (
-          <WeaponArtIcon weaponId={weaponArtId} fallbackIcon={icon} size={22} color={accent} />
-        ) : (
-          <Icon name={icon} size={16} color={accent} noShadow />
-        )}
-        {scope && (
-          <View
-            pointerEvents="none"
-            style={[st.scopeDot, { backgroundColor: LAB_SCOPE_MAP[scope].border }]}
-          />
-        )}
-        {count > 1 && (
-          <View style={st.countBadge}>
-            <Text style={st.countBadgeText}>×{count}</Text>
-          </View>
-        )}
-        {evolved && (
-          <View style={st.evoStarBadge}>
-            <Icon name="delapouite/sparkles" size={8.5} color="#FFFFFF" noShadow />
-          </View>
-        )}
-      </TactilePressable>
-    </Animated.View>
-  );
-});
-
 // ─── Main Summit Peak Component ──────────────────────────────────────────────
 
 export interface LabModeProps {
@@ -462,7 +326,8 @@ export interface LabModeProps {
   devForceHiddenChestSlot?: number;
   devOpenChestNow?: boolean;
   devChestTrigger?: boolean;
-  devStartInShop?: boolean;
+  /** Dev only (`/dev/lab`): start from this exact moment of a climb. */
+  devBoot?: { run: LabRunState; fight: LabFightState | null };
 }
 
 export const LabMode: React.FC<LabModeProps> = ({
@@ -475,7 +340,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   devForceHiddenChestSlot,
   devOpenChestNow,
   devChestTrigger,
-  devStartInShop,
+  devBoot,
 }) => {
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
@@ -490,17 +355,13 @@ export const LabMode: React.FC<LabModeProps> = ({
   selectedFighterRef.current = selectedFighter;
   const launchedFightIdRef = useRef<string | null>(null);
   const devBootState = useMemo(() => {
+    if (devBoot) return devBoot;
     if (!devAutoStart) return null;
     const seed = devSeed ?? 4242;
     const fresh = createLabRunForFighter(initialFighter ?? 'Orange Tabby', seed);
     const { run: rawRun, fight: rawFight } = startLabFloor(fresh, {
       forceHiddenChestSlot: devForceHiddenChestSlot,
     });
-    if (devStartInShop) {
-      const wonFight: LabFightState = { ...rawFight, foeHp: 0, status: 'won' };
-      const shopRun = advanceAfterLabFloorWin(rawRun, wonFight);
-      return { run: shopRun, fight: null };
-    }
     const nextRun: LabRunState = devOpenChestNow
       ? { ...rawRun, pendingTreasure: createLabTreasurePreview(rawRun, rawFight.floor, devForceHiddenChestSlot ?? 4) }
       : rawRun;
@@ -531,7 +392,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [runningDamage, setRunningDamage] = useState(0);
   const [runningCoins, setRunningCoins] = useState(0);
   const [manualHintIds, setManualHintIds] = useState<string[]>([]);
-  const [inspectItem, setInspectItem] = useState<{ title: string; subtitle: string; body: string; accent: string; scope: LabEffectScope } | null>(null);
   const [hitNonce, setHitNonce] = useState(0);
   const [lastHitDmg, setLastHitDmg] = useState<number | null>(null);
   const [shieldNotice, setShieldNotice] = useState(false);
@@ -701,7 +561,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (killCamRef.current) return;
       clearKillCamTimer();
       setDrawerTab(null);
-      setInspectItem(null);
 
       const fid = stageLabFight(res.run, res.fight, {
         outcome: 'won',
@@ -808,7 +667,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setRunningDamage(0);
       setRunningCoins(0);
       setManualHintIds([]);
-      setInspectItem(null);
       setShieldNotice(false);
       setDopamineBursts([]);
       setImpactStamps([]);
@@ -1088,7 +946,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (defeatFreezeRef.current) return;
       clearChainTimers();
       setDrawerTab(null);
-      setInspectItem(null);
       const fid = stageLabFight(lostRun, lostFight, {
         outcome: 'lost',
         endReason,
@@ -1204,7 +1061,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setRunningDamage(0);
     setRunningCoins(0);
     setManualHintIds([]);
-    setInspectItem(null);
     setShieldNotice(false);
     setLastFightId(null);
     setFunRating(null);
@@ -1359,7 +1215,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     (tab: LabDrawerTab) => {
       if (killCamRef.current) return;
       sfx('click');
-      setInspectItem(null);
       settleChainImmediately();
       setDrawerTab(tab);
     },
@@ -1370,7 +1225,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     if (!run || !fight || fight.status !== 'playing' || killCamRef.current) return;
     settleChainImmediately();
     setManualHintIds([]);
-    setInspectItem(null);
     setShieldNotice(false);
 
     const trio = affectedCards.slice(0, 3);
@@ -1599,7 +1453,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setRunningDamage(0);
     setRunningCoins(0);
     setManualHintIds([]);
-    setInspectItem(null);
     setShieldNotice(false);
     setLastFightId(null);
     setFunRating(null);
@@ -1634,7 +1487,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setRunningDamage(0);
     setRunningCoins(0);
     setManualHintIds([]);
-    setInspectItem(null);
     setShieldNotice(false);
     setLastFightId(null);
     setFunRating(null);
@@ -1687,17 +1539,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     [run, fight, liveStats, livePlayingStep]
   );
 
-  const groupedRelics = useMemo(() => {
-    if (!run) return [];
-    const map = new Map<string, number>();
-    for (const rid of run.relics) map.set(rid, (map.get(rid) ?? 0) + 1);
-    return [...map.entries()].map(([id, count]) => ({ id, count, def: LAB_RELIC_MAP.get(id)! })).filter(x => Boolean(x.def));
-  }, [run]);
-
-  const selectedPassive = useMemo(
-    () => getLabFighterPassive(selectedFighter),
-    [selectedFighter]
-  );
 
   // ── Spotlight Coach Integration (Auto-Piñata, Marked Cards, Shop Intro, Free Evo, Retries!) ──
   const spotlightSpeaker = run?.fighter ?? selectedFighter;
@@ -1846,220 +1687,45 @@ export const LabMode: React.FC<LabModeProps> = ({
     st.root,
     { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right },
   ];
+  /** Every place paints under the status bar, and its dock reaches down over the home indicator. */
+  const placeStyle = [containerStyle, { paddingTop: 0, paddingBottom: 0 }];
+  const leaveToMenu = () => {
+    if (coop.isCoop) coop.leaveRoom();
+    handleExitToMenu();
+  };
 
   // ── 1. Summit Peak 1:1 Character Select + Solo / 2–8P Co-Op Lobby ──────────
   if (!run || run.phase === 'setup') {
-    const starterWeapons = selectedPassive.starterWeapons
-      .map(wid => LAB_WEAPON_MAP.get(wid))
-      .filter((w): w is NonNullable<typeof w> => Boolean(w));
-
-    const renderFighterGridAndLoadout = () => (
-      <>
-        {/* Compact 5×3 Character Grid — All 15 Heroes Visible At Once! */}
-        <View style={st.fighterGrid} testID="lab-fighter-grid">
-          {LAB_FIGHTER_PASSIVES.map(fp => {
-            const selected = selectedFighter === fp.fighter;
-            return (
-              <TactilePressable
-                key={fp.fighter}
-                testID={`lab-fighter-${fp.id}`}
-                onPress={() => {
-                  sfx('click');
-                  try { band.fighterCall(fp.fighter, 'signature'); } catch { /* audio optional */ }
-                  setSelectedFighter(fp.fighter);
-                  if (coop.isCoop) coop.selectFighter(fp.fighter);
-                }}
-                style={[
-                  st.fighterTile,
-                  selected && { backgroundColor: fp.accent, borderColor: INK, borderWidth: 2 },
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={`Select ${fp.fighter}`}
-              >
-                <FighterAvatar
-                  character={fp.fighter}
-                  size={38}
-                  mood={selected ? 'victory' : 'idle'}
-                  lightweight
-                  paperCutout
-                />
-                <Text
-                  style={[st.fighterChipName, selected && st.fighterChipNameActive]}
-                  numberOfLines={1}
-                >
-                  {shortFighterLabel(fp.fighter)}
-                </Text>
-              </TactilePressable>
-            );
-          })}
-        </View>
-
-        {/* Selected Hero Loadout Card (Passive + 2 Starter Weapons + Scope Badges!) */}
-        <View
-          style={[st.loadoutCard, PAPER_SHADOW.md, { borderColor: `${selectedPassive.accent}AA` }]}
-          testID="lab-hero-loadout"
-        >
-          <View style={st.loadoutTopRow}>
-            <View style={[st.loadoutAvatarBox, { borderColor: `${selectedPassive.accent}88` }]}>
-              <FighterAvatar
-                character={selectedPassive.fighter}
-                size={52}
-                mood="victory"
-                lightweight
-                paperCutout
-              />
-            </View>
-            <View style={st.loadoutHeaderCol}>
-              <View style={st.loadoutNameRow}>
-                <Text style={st.loadoutHeroName} numberOfLines={1}>{selectedPassive.fighter}</Text>
-                <View style={[st.heroPreviewBadge, { backgroundColor: `${selectedPassive.accent}20` }]}>
-                  <Text style={[st.heroPreviewBadgeText, { color: selectedPassive.accent }]}>
-                    {selectedPassive.badge.toUpperCase()}
-                  </Text>
-                </View>
-              </View>
-              <View style={st.loadoutPassiveHead}>
-                <Text style={[st.loadoutPassiveTitle, { color: selectedPassive.accent }]} numberOfLines={1}>
-                  {selectedPassive.title}
-                </Text>
-                <LabScopeBadge scope={selectedPassive.scope} compact />
-              </View>
-            </View>
-          </View>
-
-          <Text style={st.loadoutPassiveDesc}>{selectedPassive.summary}</Text>
-
-          <View style={st.starterPerksRow}>
-            <View style={st.starterPerkGold}>
-              <Icon name="lorc/crown-coin" size={11} color="#A16207" noShadow />
-              <Text style={st.starterPerkText}>{selectedPassive.starterCoins}¢</Text>
-            </View>
-            {(selectedPassive.starterLinks ?? 0) > 0 && (
-              <View style={st.starterPerkTeal}>
-                <Icon name="lorc/linked-rings" size={11} color="#0F766E" noShadow />
-                <Text style={st.starterPerkText}>+{selectedPassive.starterLinks} Start Link{(selectedPassive.starterLinks ?? 0) > 1 ? 's' : ''}</Text>
-              </View>
-            )}
-            {(selectedPassive.starterSlotPower ?? []).length > 0 && (
-              <View style={st.starterPerkAmber}>
-                <Icon name="lorc/anvil" size={11} color="#B45309" noShadow />
-                <Text style={st.starterPerkText}>+{selectedPassive.starterSlotPower![0].power} Center Slot</Text>
-              </View>
-            )}
-            {selectedPassive.fighter === 'Panda' && (
-              <View style={st.starterPerkRed}>
-                <Text style={st.starterPerkRedText}>6 Max ♥</Text>
-              </View>
-            )}
-          </View>
-
-          <View style={st.starterWeaponsBlock}>
-            <Text style={st.starterWeaponsLabel}>STARTER WEAPONS ({starterWeapons.length})</Text>
-            {starterWeapons.map(w => (
-              <View key={w.id} style={st.starterWeaponRow} testID={`lab-starter-weapon-${w.id}`}>
-                <View style={[st.starterWeaponIcon, { borderColor: `${w.accent}77` }]}>
-                  <WeaponArtIcon weaponId={LAB_VOICE_MAP[w.id] ?? w.id} fallbackIcon={w.icon} size={22} color={w.accent} />
-                </View>
-                <View style={st.starterWeaponCol}>
-                  <View style={st.starterWeaponTop}>
-                    <Text style={st.starterWeaponName} numberOfLines={1}>{w.name}</Text>
-                    <LabScopeBadge scope={w.scope} compact />
-                    {w.tradeoffLabel && (
-                      <View style={st.starterTradeoffPill}>
-                        <Text style={st.starterTradeoffText}>{w.tradeoffLabel}</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={st.starterWeaponDesc}>{w.summary}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-
-          <LabScopeLegend />
-        </View>
-      </>
-    );
-
     return (
-      <View style={containerStyle} testID="lab-setup-screen">
+      <View style={placeStyle}>
         <PaperTextureLayer tone="cream" opacity={0.42} />
-        <ScrollView contentContainerStyle={st.setupContent} showsVerticalScrollIndicator={false}>
-          <View style={st.setupHeaderRow}>
-            <TactilePressable
-              onPress={() => {
-                if (coop.isCoop) coop.leaveRoom();
-                handleExitToMenu();
-              }}
-              style={st.backBtn}
-              testID="lab-back-menu"
-            >
-              <Icon name="lorc/return-arrow" size={14} color={INK} noShadow />
-              <Text style={st.backBtnText}>Main Menu</Text>
-            </TactilePressable>
-            {setupMode === 'solo' && (
-              <TactilePressable
-                onPress={handleSurpriseFighter}
-                style={st.surpriseBtn}
-                testID="lab-surprise-fighter"
-              >
-                <Icon name="delapouite/rolling-dices" size={14} color="#FFFDF7" noShadow />
-                <Text style={st.surpriseBtnText}>RANDOM HERO</Text>
-              </TactilePressable>
-            )}
-          </View>
-
-          <View style={st.setupTitleBlock}>
-            <Text style={st.setupTitle}>SUMMIT PEAK</Text>
-            <Text style={st.setupSub}>
-              Pick a hero — each starts with 1 passive &amp; 2 signature weapons. Stack synergies, 2× Crits &amp; converters in the Shop!
-            </Text>
-          </View>
-
-          {/* Solo | 2–8P Co-Op Mode Switcher */}
-          <View style={st.modeTabsRow} testID="lab-mode-tabs">
-            <TactilePressable
-              testID="lab-mode-solo"
-              onPress={() => {
-                sfx('click');
-                if (coop.isCoop) coop.leaveRoom();
-                setSetupMode('solo');
-              }}
-              style={[st.modeTabBtn, setupMode === 'solo' && st.modeTabBtnActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: setupMode === 'solo' }}
-            >
-              <Icon name="lorc/crossed-swords" size={14} color={setupMode === 'solo' ? '#FFFDF7' : INK} noShadow />
-              <Text style={[st.modeTabText, setupMode === 'solo' && st.modeTabTextActive]} numberOfLines={1}>
-                Solo Climb
-              </Text>
-            </TactilePressable>
-            <TactilePressable
-              testID="lab-mode-coop"
-              onPress={() => {
-                sfx('click');
-                setSetupMode('coop');
-              }}
-              style={[st.modeTabBtn, setupMode === 'coop' && st.modeTabBtnActive]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: setupMode === 'coop' }}
-            >
-              <Icon name="lorc/linked-rings" size={14} color={setupMode === 'coop' ? '#FFFDF7' : INK} noShadow />
-              <Text style={[st.modeTabText, setupMode === 'coop' && st.modeTabTextActive]} numberOfLines={1}>
-                2–8P Co-Op
-              </Text>
-            </TactilePressable>
-          </View>
-
-          {setupMode === 'coop' ? (
-            <SpireCoopLobby
+        <LabSetupScreen
+          fighter={selectedFighter}
+          mode={setupMode}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+          onPick={f => {
+            sfx('click');
+            try { band.fighterCall(f, 'signature'); } catch { /* audio optional */ }
+            setSelectedFighter(f);
+            if (coop.isCoop) coop.selectFighter(f);
+          }}
+          onMode={m => {
+            sfx('click');
+            if (m === 'solo' && coop.isCoop) coop.leaveRoom();
+            setSetupMode(m);
+          }}
+          onStart={() => startFighterRun(selectedFighter)}
+          onSurprise={handleSurpriseFighter}
+          onExit={leaveToMenu}
+          renderCoop={renderPicker => (
+          <SpireCoopLobby
               mode="lab"
               hideAscension
               title="Summit Peak Party"
-              subtitle="Shared floor HP & clock, 2×–8× party scaling, live ally volleys & synced Shop ready-up!"
-              rulesSummary={LAB_COOP_RULES}
-              startButtonLabel="START PEAK CLIMB"
+              subtitle="Fight the same foe together, each on your own board."
+              rulesSummary={[]}
+              startButtonLabel="Start the climb"
               roomCode={coop.roomCode}
               connectionState={coop.connectionState}
               errorMessage={coop.errorMessage}
@@ -2083,24 +1749,10 @@ export const LabMode: React.FC<LabModeProps> = ({
               onClearError={coop.clearError}
               onToggleReady={coop.toggleReady}
               onStartClimb={() => coop.startClimb()}
-              renderFighterPicker={renderFighterGridAndLoadout}
+              renderFighterPicker={renderPicker}
             />
-          ) : (
-            <>
-              {renderFighterGridAndLoadout()}
-              <TactilePressable
-                testID="lab-start-run"
-                onPress={() => startFighterRun(selectedPassive.fighter)}
-                style={[st.startRunBtn, PAPER_SHADOW.md, { backgroundColor: '#0F766E', borderColor: '#134E4A' }]}
-              >
-                <Icon name="lorc/crossed-swords" size={18} color="#FFFDF7" noShadow />
-                <Text style={st.startRunBtnText}>
-                  PLAY AS {selectedPassive.fighter.toUpperCase()}
-                </Text>
-              </TactilePressable>
-            </>
           )}
-        </ScrollView>
+        />
       </View>
     );
   }
@@ -2109,10 +1761,12 @@ export const LabMode: React.FC<LabModeProps> = ({
   if (run.phase === 'shop') {
     if (showEvoWindow) {
       return (
-        <View style={containerStyle}>
+        <View style={placeStyle}>
           <PaperTextureLayer tone="cream" opacity={0.42} />
           <LabEvoModal
             run={run}
+            topInset={insets.top}
+            bottomInset={insets.bottom}
             onEvolveWeapon={wid => {
               try { band.cue('levelUp'); } catch { sfx('levelup'); }
               setRun(prev => {
@@ -2142,7 +1796,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       : undefined;
 
     return (
-      <View style={containerStyle}>
+      <View style={placeStyle}>
         <PaperTextureLayer tone="cream" opacity={0.42} />
         <LabShopView
           run={run}
@@ -2235,6 +1889,8 @@ export const LabMode: React.FC<LabModeProps> = ({
               : undefined
           }
           shopGiftSent={shopGiftSent}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
         />
         <LabBuildDrawer
           visible={drawerTab !== null}
@@ -2260,171 +1916,54 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   // ── 3. Victory / Defeat Recap (Consolidated with BattleDamageStory!) ──────
   if (run.phase === 'victory' || run.phase === 'defeat') {
-    const won = run.phase === 'victory';
     return (
-      <View style={containerStyle} testID={`lab-${run.phase}-screen`}>
+      <View style={placeStyle}>
         <PaperTextureLayer tone="cream" opacity={0.42} />
-        <ScrollView contentContainerStyle={st.endContent} showsVerticalScrollIndicator={false}>
-          <View style={[st.endCard, PAPER_SHADOW.md]}>
-            <FighterAvatar character={run.fighter} size={64} mood={won ? 'victory' : 'defeat'} lightweight paperCutout />
-            <Text style={st.endTitle}>{won ? 'SUMMIT PEAK CONQUERED!' : 'CLIMB ENDED'}</Text>
-            <Text style={st.endSub}>
-              {won
-                ? `${run.fighter} conquered all ${LAB_FINAL_FLOOR} floors of Summit Peak!`
-                : `${run.fighter} reached Floor ${run.floor} · ${run.stats.floorsCleared} floors cleared.`}
-            </Text>
-            <View style={st.endStatsGrid}>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalDamage}</Text><Text style={st.endStatLbl}>Total DMG</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.biggestChainDamage}</Text><Text style={st.endStatLbl}>Best Chain</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalCrits ?? 0}</Text><Text style={st.endStatLbl}>Crits (2×+)</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalBlasts + run.stats.totalLasers + run.stats.totalRicochets}</Text><Text style={st.endStatLbl}>Procs</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.stats.totalHeals ?? 0}</Text><Text style={st.endStatLbl}>Heals ♥</Text></View>
-              <View style={st.endStatBox}><Text style={st.endStatNum}>{run.relics.length}</Text><Text style={st.endStatLbl}>Relics</Text></View>
-            </View>
-
-            {/* Consolidated Adventure-Grade Climb Damage Graph! */}
-            {climbDamageStory && climbDamageStory.totalDamage > 0 && (
-              <View style={st.endStoryWrap}>
-                <BattleDamageStory
-                  story={climbDamageStory}
-                  title="CLIMB DAMAGE REPORT"
-                  defaultExpanded
-                  slotBonus={run.slotPower}
-                  resolveSourceCopy={src => describeLabDamageSource(src.id, run)}
-                  muted
-                  testID="lab-climb-damage-story"
-                />
-              </View>
-            )}
-
-            {/* Co-Op Party Damage Comparison */}
-            {coop.isCoop && coop.climbComparison && (
-              <View style={st.endStoryWrap}>
-                <CoopDamageComparisonCard
-                  comparison={coop.climbComparison}
-                  title="PARTY CLIMB DAMAGE"
-                  testID="lab-end-coop-damage"
-                />
-              </View>
-            )}
-
-            {/* PostHog Fun Rating Prompt on Victory / Defeat */}
-            <View style={st.endFunWrap}>
-              <RoundFunPrompt
-                title="How fun was this Summit Peak run?"
-                rating={funRating}
-                tags={funTags}
-                onChange={handleRateFight}
-                testIDPrefix="lab-fun"
-              />
-            </View>
-
-            <View style={st.endButtons}>
-              {!won && !coop.isCoop && (run.retriesLeft ?? 0) > 0 && (
-                <SpotlightTarget id="lab:retry-floor">
-                  <TactilePressable
-                    testID="lab-retry-floor"
-                    onPress={handleRetryFloor}
-                    style={[st.retryFloorBtn, PAPER_SHADOW.md]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Retry Floor ${run.floor} (${run.retriesLeft} retries left)`}
-                  >
-                    <Icon name="lorc/return-arrow" size={16} color="#FFFDF7" noShadow />
-                    <Text style={st.retryFloorBtnText}>
-                      RETRY FLOOR {run.floor} ({run.retriesLeft} LEFT)
-                    </Text>
-                  </TactilePressable>
-                </SpotlightTarget>
-              )}
-              {!won && !coop.isCoop && (run.retriesLeft ?? 0) <= 0 && (
-                <View style={st.noRetriesPill} testID="lab-no-retries">
-                  <Text style={st.noRetriesText}>0 Floor Retries Remaining</Text>
-                </View>
-              )}
-              <View style={st.endInspectRow}>
-                <TactilePressable
-                  testID="lab-end-build-btn"
-                  onPress={() => handleOpenDrawer('build')}
-                  style={st.endInspectBtn}
-                >
-                  <Icon name="lorc/gems" size={14} color="#0F766E" noShadow />
-                  <Text style={st.endInspectBtnText} numberOfLines={1}>My Build ({run.weapons.length + run.relics.length})</Text>
-                </TactilePressable>
-                {run.lastFloorHistory.length > 0 && (
-                  <TactilePressable
-                    testID="lab-end-breakdown-btn"
-                    onPress={() => handleOpenDrawer('breakdown')}
-                    style={st.endReceiptBtn}
-                  >
-                    <Icon name="lorc/scroll-unfurled" size={14} color="#B45309" noShadow />
-                    <Text style={st.endReceiptBtnText} numberOfLines={1}>Damage Graph</Text>
-                  </TactilePressable>
-                )}
-              </View>
-              {won && (!coop.isCoop || coop.isHost) && (
-                <TactilePressable
-                  testID="lab-continue-endless"
-                  onPress={() => {
-                    commitLabFight('lab_endless');
-                    sfx('confirm');
-                    if (coop.isCoop) {
-                      coop.startEndlessShop(run.floor + 1);
-                    }
-                    setRun(prev => (prev ? continueLabEndless(prev) : prev));
-                  }}
-                  style={[st.primaryBtn, { backgroundColor: '#7C3AED', borderColor: '#4C1D95' }]}
-                >
-                  <Text style={st.primaryBtnText}>CONTINUE TO ENDLESS (FLOOR 7+)</Text>
-                </TactilePressable>
-              )}
-              {coop.isCoop && coop.isHost && (
-                <TactilePressable
-                  testID="lab-coop-rematch"
-                  onPress={() => {
-                    commitLabFight('lab_coop_rematch');
-                    sfx('confirm');
-                    coop.returnToLobby();
-                  }}
-                  style={st.primaryBtn}
-                >
-                  <Text style={st.primaryBtnText}>BACK TO PARTY LOBBY (REMATCH)</Text>
-                </TactilePressable>
-              )}
-              {coop.isCoop && !coop.isHost && (
-                <Text style={st.endSub}>
-                  {won
-                    ? 'Waiting for Host to continue to Endless (Floor 7+) or return to Party Lobby…'
-                    : 'Waiting for Host to start a Rematch in Party Lobby…'}
-                </Text>
-              )}
-              <TactilePressable
-                testID="lab-play-again"
-                onPress={() => {
-                  commitLabFight('lab_play_again');
-                  if (coop.isCoop) coop.leaveRoom();
-                  launchedFightIdRef.current = null;
-                  setRun(null);
-                  setFight(null);
-                }}
-                style={coop.isCoop ? st.secondaryBtn : st.primaryBtn}
-              >
-                <Text style={coop.isCoop ? st.secondaryBtnText : st.primaryBtnText}>
-                  {coop.isCoop ? 'Leave Party & Pick Another Hero' : 'PICK ANOTHER HERO'}
-                </Text>
-              </TactilePressable>
-              <TactilePressable
-                testID="lab-end-menu"
-                onPress={() => {
-                  if (coop.isCoop) coop.leaveRoom();
-                  handleExitToMenu();
-                }}
-                style={st.secondaryBtn}
-              >
-                <Text style={st.secondaryBtnText}>Back to Main Menu</Text>
-              </TactilePressable>
-            </View>
-          </View>
-        </ScrollView>
+        <LabEndScreen
+          run={run}
+          foeHpLeft={fight?.foeHp ?? 0}
+          coop={{ on: coop.isCoop, host: coop.isHost }}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+          onRetry={handleRetryFloor}
+          onEndless={() => {
+            commitLabFight('lab_endless');
+            sfx('confirm');
+            if (coop.isCoop) coop.startEndlessShop(run.floor + 1);
+            setRun(prev => (prev ? continueLabEndless(prev) : prev));
+          }}
+          onRematch={() => {
+            commitLabFight('lab_coop_rematch');
+            sfx('confirm');
+            coop.returnToLobby();
+          }}
+          onNewClimb={() => {
+            commitLabFight('lab_play_again');
+            if (coop.isCoop) coop.leaveRoom();
+            launchedFightIdRef.current = null;
+            setRun(null);
+            setFight(null);
+          }}
+          onExit={leaveToMenu}
+          onBuild={() => handleOpenDrawer('build')}
+          onDamage={() => handleOpenDrawer('breakdown')}
+        >
+          {climbDamageStory && climbDamageStory.totalDamage > 0 && (
+            <BattleDamageStory
+              story={climbDamageStory}
+              title="Your damage"
+              defaultExpanded={windowH >= 700}
+              slotBonus={run.slotPower}
+              resolveSourceCopy={src => describeLabDamageSource(src.id, run)}
+              muted
+              testID="lab-climb-damage-story"
+            />
+          )}
+          {coop.isCoop && coop.climbComparison && (
+            <CoopDamageComparisonCard comparison={coop.climbComparison} title="Party damage" testID="lab-end-coop-damage" />
+          )}
+          <RoundFunPrompt compact title="Was that climb fun?" rating={funRating} tags={funTags} onChange={handleRateFight} testIDPrefix="lab-fun" />
+        </LabEndScreen>
         <LabBuildDrawer
           visible={drawerTab !== null}
           initialTab={drawerTab ?? 'build'}
@@ -2451,74 +1990,48 @@ export const LabMode: React.FC<LabModeProps> = ({
   if (!fight || !liveStats) return null;
 
   const secsLeft = Math.ceil(fight.timeLeftMs / 1000);
-  const clockColor = secsLeft <= 15 ? '#DC2626' : INK;
-  const fighterPassive = getLabFighterPassive(run.fighter);
-  const fighterFiring = livePlayingStep?.sourceRef === `fighter:${run.fighter}`;
-  const stageBiomeId = resolveStageBiomeId(fight.enemy.biome);
-  const stageBiome = getBiome(stageBiomeId);
-
   const viewW = stageSize.w > 0 ? stageSize.w : windowW;
   const viewH = stageSize.h > 0 ? stageSize.h : windowH;
   const isWide = viewW >= 760 && viewW > viewH;
-  const isShortPhone = !isWide && viewH > 0 && viewH <= 700;
-  const hudPanelW = isWide
-    ? viewW < 980
-      ? Math.min(340, Math.max(280, Math.round(viewW * 0.36)))
-      : Math.min(390, Math.max(340, Math.round(viewW * 0.31)))
-    : undefined;
+  const isShortPhone = viewH > 0 && viewH <= (isWide ? 500 : 700);
+  // The column beside the board is never narrower than a phone: the header is built for that width.
+  const hudPanelW = isWide ? (viewW < 980 ? 372 : Math.min(410, Math.max(384, Math.round(viewW * 0.31)))) : undefined;
   const boardRows = Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS));
   const boardMaxWidth = isWide
     ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
     : undefined;
 
-  const hudChromeContent = (
-    <>
-      {/* Top HUD Bar */}
-      <View style={st.topHud}>
-        <TactilePressable
-          onPress={() => {
-            if (coop.isCoop) coop.leaveRoom();
-            handleExitToMenu();
-          }}
-          style={st.hudBackBtn}
-          testID="lab-fight-exit"
-        >
-          <Icon name="lorc/return-arrow" size={13} color={INK} noShadow />
-        </TactilePressable>
-        <View style={st.floorTag}>
-          <Text style={st.floorTagText} numberOfLines={1}>{fight.enemy.title}</Text>
-        </View>
-        <View style={st.hudPills}>
-          {fight.shields > 0 && (
-            <View style={st.hudShieldPill} testID="lab-hud-shields">
-              <Icon name="lorc/checked-shield" size={12} color="#15803D" noShadow />
-              <Text style={st.hudShieldText}>{fight.shields}</Text>
-            </View>
-          )}
-          <View style={st.hudHeartPill} ref={anchors.ref('hearts')} collapsable={false}>
-            <Icon name="lorc/shining-heart" size={12} color="#DC2626" noShadow />
-            <Text style={st.hudHeartText}>{run.hearts}</Text>
-          </View>
-          <View style={st.hudCoinPill} ref={anchors.ref('coins')} collapsable={false} testID="lab-hud-coins">
-            <Icon name="lorc/crown-coin" size={12} color="#A16207" noShadow />
-            <Text style={st.hudCoinText}>{run.coins}¢</Text>
-          </View>
-          <View style={st.hudTimePill} ref={anchors.ref('clock')} collapsable={false}>
-            <Text style={[st.hudTimeText, { color: clockColor }]}>{secsLeft}s</Text>
-          </View>
-          <TactilePressable
-            testID="lab-hint-btn"
-            onPress={handleUseHint}
-            disabled={run.hints <= 0 || Boolean(fight.caged)}
-            style={[st.hudHintBtn, (run.hints <= 0 || fight.caged) && { opacity: 0.4 }]}
-          >
-            <Icon name="lorc/sheikah-eye" size={12} color="#0284C7" noShadow />
-            <Text style={st.hudHintText}>{run.hints}</Text>
-          </TactilePressable>
-        </View>
-      </View>
-
-      {coop.isCoop && coop.roomCode && (
+  const hud = (
+    <LabFightHud
+      run={run}
+      fight={fight}
+      stats={liveStats}
+      attrs={visibleLiveAttrs}
+      anchors={anchors}
+      biomeId={resolveStageBiomeId(fight.enemy.biome)}
+      displayHp={displayHp}
+      hitNonce={hitNonce}
+      lastHitDmg={lastHitDmg}
+      step={livePlayingStep}
+      chainIdx={chainIdx}
+      runningDamage={runningDamage}
+      runningCoins={runningCoins}
+      fast={fastMode}
+      onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
+      onSkip={settleChainImmediately}
+      onOpenBuild={() => handleOpenDrawer('build')}
+      onOpenDamage={() => handleOpenDrawer('breakdown')}
+      onExit={leaveToMenu}
+      onHint={handleUseHint}
+      shieldNotice={shieldNotice}
+      traitNotice={traitShiftNotice}
+      live={fight.status === 'playing' && appActive}
+      reduced={Boolean(reducedMotion)}
+      topInset={isWide ? 4 : insets.top}
+      short={isShortPhone || coop.isCoop}
+      wide={isWide}
+      coop={coop.isCoop}
+      coopBanner={coop.isCoop && coop.roomCode ? (
         <SpireCoopBanner
           roomCode={coop.roomCode}
           connectionState={coop.connectionState}
@@ -2527,382 +2040,43 @@ export const LabMode: React.FC<LabModeProps> = ({
           notice={coopToast ?? coop.bannerToast}
           errorMessage={coop.errorMessage}
           isHost={coop.isHost}
-          onLeaveRoom={() => { coop.leaveRoom(); handleExitToMenu(); }}
+          onLeaveRoom={leaveToMenu}
           onKickPlayer={coop.kickPlayer}
         />
-      )}
-
-      {/* Adventure-Grade Biome Battle Stage (Real NB3 Backdrop + Shared HpBar + Co-Op Allies!) */}
-      <View style={[st.stageBar, isShortPhone && st.stageBarCompact, PAPER_SHADOW.sm]}>
-        <StageBackdrop
-          biomeId={stageBiome.id}
-          skyColor={stageBiome.colors.sky}
-          groundColor={stageBiome.colors.ground}
-          inkColor={stageBiome.colors.ink}
+      ) : null}
+      coopAllies={coop.isCoop && coop.allyPlayer ? (
+        <CoopAllyHud
+          allyFighter={coop.allyPlayer.fighter}
+          allyName={coop.allyPlayer.name}
+          allyHearts={coop.allyPlayer.hearts}
+          allyMaxHearts={coop.allyPlayer.maxHearts}
+          allyCaged={Boolean(coop.allyPlayer.caged)}
+          allyConnected={coop.allyPlayer.connected}
+          allyCombo={coop.allyPlayer.combo}
+          allyWardrobe={toWireWardrobe(coop.allyPlayer.wardrobe)}
+          allies={coopAlliesHudData}
+          heroSize={40}
+          biomeId={resolveStageBiomeId(fight.enemy.biome)}
           compact
-          hideBottomLip
-          isLive={fight.status === 'playing' && appActive}
+          ended={fight.status !== 'playing'}
+          giftCharge={coop.giftCharge}
+          giftChargeMax={coop.giftChargeMax}
+          onSendGift={(gift, targetId) => {
+            if (coop.sendCombatGift(gift, targetId)) {
+              sfx('confirm');
+              showTransientCoopToast('Sent combat gift to ally!');
+            }
+          }}
+          giftsDisabled={Boolean(fight.caged)}
         />
-
-        <View style={st.stageHeroesSide}>
-          <View ref={anchors.ref('fighter')} collapsable={false}>
-            <TactilePressable
-              testID="lab-fighter-stage-btn"
-              onPress={() => {
-                sfx('click');
-                setInspectItem(prev =>
-                  prev?.title === `${run.fighter} · ${fighterPassive.title}`
-                    ? null
-                    : {
-                        title: `${run.fighter} · ${fighterPassive.title}`,
-                        subtitle: `HERO PASSIVE · ${fighterPassive.badge.toUpperCase()}`,
-                        body: fighterPassive.summary,
-                        accent: fighterPassive.accent,
-                        scope: fighterPassive.scope,
-                      }
-                );
-              }}
-              style={[st.avatarWrap, isShortPhone && st.avatarWrapCompact]}
-              accessibilityRole="button"
-              accessibilityLabel={`Inspect ${run.fighter} passive`}
-            >
-              <FighterAvatar
-                character={run.fighter}
-                size={isShortPhone ? 46 : 54}
-                mood={fighterFiring || chainPlaying ? 'victory' : 'idle'}
-                lightweight
-                paperCutout
-                showStandeeBase
-              />
-              {fighterFiring && livePlayingStep && (
-                <View style={[st.fighterStageBadge, { backgroundColor: fighterPassive.accent }]}>
-                  <Text style={st.floatingBadgeText} numberOfLines={1}>{livePlayingStep.badge}</Text>
-                </View>
-              )}
-            </TactilePressable>
-          </View>
-
-          {coop.isCoop && coop.allyPlayer && (
-            <CoopAllyHud
-              allyFighter={coop.allyPlayer.fighter}
-              allyName={coop.allyPlayer.name}
-              allyHearts={coop.allyPlayer.hearts}
-              allyMaxHearts={coop.allyPlayer.maxHearts}
-              allyCaged={Boolean(coop.allyPlayer.caged)}
-              allyConnected={coop.allyPlayer.connected}
-              allyCombo={coop.allyPlayer.combo}
-              allyWardrobe={toWireWardrobe(coop.allyPlayer.wardrobe)}
-              allies={coopAlliesHudData}
-              heroSize={40}
-              biomeId={stageBiome.id}
-              compact
-              ended={fight.status !== 'playing'}
-              giftCharge={coop.giftCharge}
-              giftChargeMax={coop.giftChargeMax}
-              onSendGift={(gift, targetId) => {
-                if (coop.sendCombatGift(gift, targetId)) {
-                  sfx('confirm');
-                  showTransientCoopToast('Sent combat gift to ally!');
-                }
-              }}
-              giftsDisabled={Boolean(fight.caged)}
-            />
-          )}
-        </View>
-
-        <View style={st.hpColumn}>
-          <View style={st.hpTitleRow}>
-            <Text style={st.enemyNameText} numberOfLines={1}>{fight.enemy.name}</Text>
-          </View>
-          <View testID="lab-enemy-hp">
-            <HpBar
-              hp={displayHp}
-              max={fight.foeMaxHp}
-              isBoss={fight.enemy.isBoss}
-              reduced={Boolean(reducedMotion)}
-            />
-          </View>
-          <View style={st.stageStatusRow} testID="lab-active-traits">
-            {fight.activeAttributes.map(attr => {
-              const tm = TRAIT_CHIP_META[attr];
-              return (
-                <View key={attr} style={[st.traitChip, { backgroundColor: tm.bg, borderColor: `${tm.color}66` }]}>
-                  <Text style={[st.traitChipText, { color: tm.color }]}>{tm.label}</Text>
-                </View>
-              );
-            })}
-            {fight.activeAttributes.length >= 4 && (
-              <View style={st.veilBanner}>
-                <Text style={st.veilBannerText}>×{run.weapons.includes('prism-veil') ? (run.evolvedWeapons.includes('prism-veil') ? '2.25' : '1.75') : '1.6'}</Text>
-              </View>
-            )}
-            {fight.simplifiedTrait && (
-              <View style={st.clarityBanner}>
-                <Icon name="lorc/sheikah-eye" size={11} color="#0369A1" noShadow />
-                <Text style={st.clarityBannerText}>−{fight.simplifiedTrait.toUpperCase()} ({fight.clarityMatchesLeft})</Text>
-              </View>
-            )}
-            {shieldNotice && (
-              <View style={st.shieldNoticeBanner}>
-                <Icon name="lorc/checked-shield" size={11} color="#15803D" noShadow />
-                <Text style={st.shieldNoticeText}>SHIELD BLOCKED!</Text>
-              </View>
-            )}
-          </View>
-          {traitShiftNotice && (
-            <View style={st.shiftNoticeBanner} testID="lab-trait-shift-banner">
-              <Icon name="delapouite/prism" size={12} color="#FFFDF7" noShadow />
-              <Text style={st.shiftNoticeText} numberOfLines={1}>{traitShiftNotice}</Text>
-            </View>
-          )}
-        </View>
-
-        <View style={[st.avatarWrap, isShortPhone && st.avatarWrapCompact]} ref={anchors.ref('foe')} collapsable={false}>
-          <EnemyAvatar
-            enemy={fight.enemy.enemy}
-            size={isShortPhone ? 48 : 58}
-            hp={displayHp}
-            maxHp={fight.foeMaxHp}
-            hitReactionNonce={hitNonce}
-            lastHitDamage={lastHitDmg}
-            lightweight
-            paperCutout
-            showStandeeBase
-          />
-        </View>
-
-        <StageAtmosphereOverlay
-          biomeId={stageBiome.id}
-          compact
-          isLive={fight.status === 'playing' && appActive}
-        />
-      </View>
-
-      {/* Progressive Live Stat Strip — single horizontal row on portrait so board fills screen! */}
-      {isWide ? (
-        <View style={st.liveStatsRow} testID="lab-live-stats">
-          {visibleLiveAttrs.map(attr => {
-            const isLit = livePlayingStep?.highlightAttr === attr.id;
-            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
-            const isOverflow = isLabStatOverflow(attr.id, liveStats);
-            const tempBonus =
-              attr.id === 'blast' ? liveStats.tempBlastBonusPct
-                : attr.id === 'fire' ? liveStats.tempFireBonusPct
-                  : attr.id === 'laser' ? liveStats.tempLaserBonusPct
-                    : attr.id === 'ricochet' ? liveStats.tempRicochetBonusPct
-                      : attr.id === 'echo' ? liveStats.tempEchoBonusPct
-                        : attr.id === 'crit' ? liveStats.tempCritBonusPct : 0;
-            const isWaveOnly = attr.persistence === 'wave';
-            return (
-              <View
-                key={attr.id}
-                testID={`lab-stat-${attr.id}`}
-                style={[
-                  st.liveAttrChip,
-                  { backgroundColor: isLit ? attr.color : attr.bg, borderColor: isOverflow ? '#EA580C' : isWaveOnly ? '#0284C7' : `${attr.color}66` },
-                  isWaveOnly && st.liveAttrWaveOnly,
-                  isOverflow && st.liveAttrOverflow,
-                ]}
-              >
-                <Icon name={attr.icon} size={12} color={isLit ? '#FFFFFF' : attr.color} noShadow />
-                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
-                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
-                {tempBonus > 0 && !isLit && <Text style={st.liveAttrWaveAdd}>+{tempBonus}w</Text>}
-              </View>
-            );
-          })}
-        </View>
-      ) : (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={st.liveStatsScroll}
-          style={st.liveStatsScrollWrap}
-          testID="lab-live-stats"
-        >
-          {visibleLiveAttrs.map(attr => {
-            const isLit = livePlayingStep?.highlightAttr === attr.id;
-            const valueStr = formatLabStatValue(attr.id, liveStats, fight, true);
-            const isOverflow = isLabStatOverflow(attr.id, liveStats);
-            const tempBonus =
-              attr.id === 'blast' ? liveStats.tempBlastBonusPct
-                : attr.id === 'fire' ? liveStats.tempFireBonusPct
-                  : attr.id === 'laser' ? liveStats.tempLaserBonusPct
-                    : attr.id === 'ricochet' ? liveStats.tempRicochetBonusPct
-                      : attr.id === 'echo' ? liveStats.tempEchoBonusPct
-                        : attr.id === 'crit' ? liveStats.tempCritBonusPct : 0;
-            const isWaveOnly = attr.persistence === 'wave';
-            return (
-              <View
-                key={attr.id}
-                testID={`lab-stat-${attr.id}`}
-                style={[
-                  st.liveAttrChip,
-                  { backgroundColor: isLit ? attr.color : attr.bg, borderColor: isOverflow ? '#EA580C' : isWaveOnly ? '#0284C7' : `${attr.color}66` },
-                  isWaveOnly && st.liveAttrWaveOnly,
-                  isOverflow && st.liveAttrOverflow,
-                ]}
-              >
-                <Icon name={attr.icon} size={11.5} color={isLit ? '#FFFFFF' : attr.color} noShadow />
-                <Text style={[st.liveAttrShort, { color: isLit ? '#FFFFFF' : attr.color }]}>{attr.short}</Text>
-                <Text style={[st.liveAttrVal, { color: isLit ? '#FFFFFF' : INK }]}>{valueStr}</Text>
-                {tempBonus > 0 && !isLit && <Text style={st.liveAttrWaveAdd}>+{tempBonus}w</Text>}
-              </View>
-            );
-          })}
-        </ScrollView>
-      )}
-
-      {/* Weapon Belt + Converter Relic Rail + Full "My Build" Drawer Button */}
-      <View style={st.gearRailRow} testID="lab-gear-rail">
-        <TactilePressable
-          testID="lab-open-build"
-          onPress={() => handleOpenDrawer('build')}
-          style={st.buildDrawerBtn}
-          accessibilityRole="button"
-          accessibilityLabel={`Open My Build drawer (${run.weapons.length} weapons, ${run.relics.length} relics)`}
-        >
-          <Icon name="lorc/gems" size={13} color="#FFFDF7" noShadow />
-          <Text style={st.buildDrawerBtnText}>
-            {run.weapons.length}W·{run.relics.length}R
-          </Text>
-        </TactilePressable>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.gearRailScroll}>
-          <GearRailChip
-            testID={`lab-belt-fighter-${fighterPassive.id}`}
-            icon={fighterPassive.icon}
-            accent={fighterPassive.accent}
-            label={`${run.fighter} · ${fighterPassive.title}`}
-            scope={fighterPassive.scope}
-            activeBadge={fighterFiring ? livePlayingStep.badge : null}
-            selected={inspectItem?.title === `${run.fighter} · ${fighterPassive.title}`}
-            reduced={reducedMotion}
-            onPress={() => {
-              sfx('click');
-              setInspectItem(prev =>
-                prev?.title === `${run.fighter} · ${fighterPassive.title}`
-                  ? null
-                  : {
-                      title: `${run.fighter} · ${fighterPassive.title}`,
-                      subtitle: `HERO PASSIVE · ${fighterPassive.badge.toUpperCase()}`,
-                      body: fighterPassive.summary,
-                      accent: fighterPassive.accent,
-                      scope: fighterPassive.scope,
-                    }
-              );
-            }}
-          />
-          <View style={st.railDivider} />
-          {run.weapons.map(wid => {
-            const w = LAB_WEAPON_MAP.get(wid);
-            if (!w) return null;
-            const evolved = run.evolvedWeapons.includes(wid);
-            const isFiring = livePlayingStep?.sourceRef === `weapon:${wid}`;
-            return (
-              <View key={wid} ref={anchors.ref(`weapon:${wid}`)} collapsable={false}>
-                <GearRailChip
-                  testID={`lab-belt-weapon-${wid}`}
-                  icon={w.icon}
-                  weaponArtId={LAB_VOICE_MAP[wid] ?? wid}
-                  accent={w.accent}
-                  label={evolved ? w.evoName : w.name}
-                  scope={w.scope}
-                  evolved={evolved}
-                  activeBadge={isFiring ? livePlayingStep.badge : null}
-                  selected={inspectItem?.title === (evolved ? `${w.evoName} (Evolved)` : w.name)}
-                  reduced={reducedMotion}
-                  onPress={() => {
-                    sfx('click');
-                    const displayTitle = evolved ? `${w.evoName} (Evolved)` : w.name;
-                    setInspectItem(prev =>
-                      prev?.title === displayTitle
-                        ? null
-                        : {
-                            title: displayTitle,
-                            subtitle: evolved ? 'EVOLVED WEAPON' : 'BOARD WEAPON',
-                            body: evolved ? w.evoSummary : w.summary,
-                            accent: w.accent,
-                            scope: w.scope,
-                          }
-                    );
-                  }}
-                />
-              </View>
-            );
-          })}
-          {groupedRelics.length > 0 && <View style={st.railDivider} />}
-          {groupedRelics.map(({ id, count, def }) => {
-            const isFiring = livePlayingStep?.sourceRef === `relic:${id}`;
-            return (
-              <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
-                <GearRailChip
-                  testID={`lab-belt-relic-${id}`}
-                  icon={def.icon}
-                  accent={def.accent}
-                  label={def.name}
-                  scope={def.scope}
-                  count={count}
-                  isRelic
-                  activeBadge={isFiring ? livePlayingStep.badge : null}
-                  selected={inspectItem?.title === def.name}
-                  reduced={reducedMotion}
-                  onPress={() => {
-                    sfx('click');
-                    setInspectItem(prev =>
-                      prev?.title === def.name
-                        ? null
-                        : {
-                            title: def.name,
-                            subtitle: `CONVERTER · ${def.bridgeLabel}`,
-                            body: def.summary,
-                            accent: def.accent,
-                            scope: def.scope,
-                          }
-                    );
-                  }}
-                />
-              </View>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Tap-to-Inspect 1-Sentence Tooltip + Persistence Scope Pill */}
-      {inspectItem && (
-        <TactilePressable
-          onPress={() => setInspectItem(null)}
-          style={[st.inspectBanner, { borderColor: inspectItem.accent }]}
-          testID="lab-inspect-banner"
-        >
-          <View style={st.inspectTopRow}>
-            <Text style={[st.inspectSub, { color: inspectItem.accent }]} numberOfLines={1}>{inspectItem.subtitle}</Text>
-            <LabScopeBadge scope={inspectItem.scope} compact />
-          </View>
-          <Text style={st.inspectTitle}>{inspectItem.title}</Text>
-          <Text style={st.inspectBody}>{inspectItem.body}</Text>
-        </TactilePressable>
-      )}
-
-      {/* Step-by-Step Causal Chain Ticker (Tap Total for Weapon Damage Graph & Match Receipt!) */}
-      <LabChainTicker
-        steps={fight.lastChain}
-        visibleIndex={chainIdx}
-        isPlaying={chainPlaying}
-        runningDamage={runningDamage}
-        runningCoins={runningCoins}
-        matchCount={fight.matchHistory.length}
-        fastMode={fastMode}
-        onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
-        onSkip={settleChainImmediately}
-        onOpenBreakdown={() => handleOpenDrawer('breakdown')}
-      />
-    </>
+      ) : null}
+    />
   );
 
   return (
     <AnchorsProvider value={anchors}>
       <View
-        style={containerStyle}
+        style={isWide ? containerStyle : [containerStyle, { paddingTop: 0 }]}
         ref={setFightRootRef}
         onLayout={handleStageLayout}
         collapsable={false}
@@ -2919,12 +2093,10 @@ export const LabMode: React.FC<LabModeProps> = ({
               onScrollEndDrag={() => anchors.measure()}
               onMomentumScrollEnd={() => anchors.measure()}
             >
-              {hudChromeContent}
+              {hud}
             </ScrollView>
           ) : (
-            <View style={st.hudPortraitCol}>
-              {hudChromeContent}
-            </View>
+            hud
           )}
 
           {/* Full-Screen Responsive Adventure-Style Board Container (flex: 1 fills remaining screen!) */}
@@ -3101,334 +2273,18 @@ export const LabMode: React.FC<LabModeProps> = ({
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#F7EFD8', position: 'relative' },
-  setupContent: { padding: 16, paddingBottom: 38, gap: 13, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  setupHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  backBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: PAPER.cream, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
-    paddingHorizontal: 11, paddingVertical: 6,
-  },
-  backBtnText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '800', color: INK },
-  surpriseBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 5,
-    backgroundColor: '#7C3AED', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#4C1D95',
-    paddingHorizontal: 11, paddingVertical: 5.5,
-  },
-  surpriseBtnText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.5 },
-  setupTitleBlock: { gap: 3 },
-  setupTitle: { fontFamily: DISPLAY_FONT, fontSize: 23, fontWeight: '900', color: INK, letterSpacing: 0.7 },
-  setupSub: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#4E341B' },
-  modeTabsRow: { flexDirection: 'row', gap: 8 },
-  modeTabBtn: {
-    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#FFFDF7', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
-    paddingVertical: 8, paddingHorizontal: 10,
-  },
-  modeTabBtnActive: { backgroundColor: '#0F766E', borderColor: '#134E4A' },
-  modeTabText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: INK },
-  modeTabTextActive: { color: '#FFFDF7' },
-  fighterGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    justifyContent: 'space-between',
-  },
-  fighterTile: {
-    width: '18.5%',
-    minWidth: 62,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    backgroundColor: '#FFFDF7',
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftRim,
-    paddingVertical: 5,
-    paddingHorizontal: 3,
-  },
-  fighterChipName: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: INK, textAlign: 'center' },
-  fighterChipNameActive: { color: '#FFFDF7' },
-  heroPreviewBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  heroPreviewBadgeText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900' },
-  loadoutCard: {
-    backgroundColor: '#FFFDF7',
-    borderRadius: 16,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    padding: 12,
-    gap: 8,
-  },
-  loadoutTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  loadoutAvatarBox: {
-    width: 58,
-    height: 58,
-    borderRadius: 14,
-    borderWidth: 1.8,
-    backgroundColor: PAPER.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadoutHeaderCol: { flex: 1, minWidth: 0, gap: 3 },
-  loadoutNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  loadoutHeroName: { fontFamily: DISPLAY_FONT, fontSize: 17, fontWeight: '900', color: INK, flexShrink: 1 },
-  loadoutPassiveHead: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
-  loadoutPassiveTitle: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', flexShrink: 1 },
-  loadoutPassiveDesc: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: '#3F3022' },
-  starterPerksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  starterPerkGold: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FEF9C3', borderRadius: 7, borderWidth: 1, borderColor: '#CA8A04', paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  starterPerkTeal: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#CCFBF1', borderRadius: 7, borderWidth: 1, borderColor: '#0F766E', paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  starterPerkAmber: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#FEF3C7', borderRadius: 7, borderWidth: 1, borderColor: '#D97706', paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  starterPerkRed: {
-    backgroundColor: '#FEE2E2', borderRadius: 7, borderWidth: 1, borderColor: '#DC2626', paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  starterPerkText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: INK },
-  starterPerkRedText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#991B1B' },
-  starterWeaponsBlock: { gap: 6 },
-  starterWeaponsLabel: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6, color: PAPER.inkMuted },
-  starterWeaponRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#FAF5E8',
-    borderRadius: 11,
-    borderWidth: 1.3,
-    borderColor: '#DFCFAF',
-    padding: 8,
-  },
-  starterWeaponIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    backgroundColor: '#FFFDF7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  starterWeaponCol: { flex: 1, minWidth: 0, gap: 2 },
-  starterWeaponTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 5 },
-  starterWeaponName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK, flexShrink: 1 },
-  starterTradeoffPill: {
-    backgroundColor: '#FFE4E6', borderRadius: 5, borderWidth: 1, borderColor: '#BE123C', paddingHorizontal: 5, paddingVertical: 1,
-  },
-  starterTradeoffText: { fontFamily: MONO_FONT, fontSize: 8, fontWeight: '900', color: '#9F1239' },
-  starterWeaponDesc: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15.5, fontWeight: '600', color: '#3F3022' },
-  startRunBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 14,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-  },
-  startRunBtnText: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.7 },
   stageZoomWrap: { flex: 1, minHeight: 0 },
   stageZoomWrapWide: { flexDirection: 'row' },
-  hudPortraitCol: { paddingHorizontal: 8, paddingTop: 4, gap: 4, flexShrink: 0, width: '100%' },
   hudWideCol: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1.5, borderRightColor: PAPER.kraftRim },
   hudWideContent: { padding: 10, gap: 7 },
   boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4, alignItems: 'center' },
   boardWrapWide: { padding: 12, justifyContent: 'center' },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
-  stageBarCompact: { paddingVertical: 3 },
-  avatarWrapCompact: { width: 48, height: 48 },
-  liveStatsScrollWrap: { flexGrow: 0, flexShrink: 0 },
-  liveStatsScroll: { flexDirection: 'row', alignItems: 'center', gap: 4.5, paddingVertical: 1 },
-  retryFloorBtn: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
-    backgroundColor: '#D97706', borderRadius: 13, borderWidth: 2, borderBottomWidth: 4, borderColor: '#92400E',
-    paddingVertical: 13, paddingHorizontal: 14,
-  },
-  retryFloorBtnText: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.6 },
-  noRetriesPill: {
-    backgroundColor: '#F1F5F9', borderRadius: 9, borderWidth: 1.2, borderColor: '#CBD5E1',
-    paddingVertical: 6, alignItems: 'center',
-  },
-  noRetriesText: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '800', color: '#64748B' },
-  topHud: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  hudBackBtn: {
-    width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: PAPER.cream, borderWidth: 1.5, borderColor: PAPER.kraftRim,
-  },
-  floorTag: { flex: 1, minWidth: 0 },
-  floorTagText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK },
-  hudPills: { flexDirection: 'row', alignItems: 'center', gap: 4.5 },
-  hudShieldPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#DCFCE7', borderRadius: 8, borderWidth: 1.2, borderColor: '#15803D', paddingHorizontal: 6, paddingVertical: 3,
-  },
-  hudShieldText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#166534' },
-  hudHeartPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#FEE2E2', borderRadius: 8, borderWidth: 1.2, borderColor: '#DC2626', paddingHorizontal: 6, paddingVertical: 3,
-  },
-  hudHeartText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#991B1B' },
-  hudCoinPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#FEF9C3', borderRadius: 8, borderWidth: 1.2, borderColor: '#CA8A04', paddingHorizontal: 6, paddingVertical: 3,
-  },
-  hudCoinText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#713F12' },
-  hudTimePill: {
-    backgroundColor: '#FFFDF7', borderRadius: 8, borderWidth: 1.2, borderColor: PAPER.kraftRim, paddingHorizontal: 6, paddingVertical: 3,
-  },
-  hudTimeText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  hudHintBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#E0F2FE', borderRadius: 8, borderWidth: 1.2, borderColor: '#0284C7', paddingHorizontal: 6, paddingVertical: 3,
-  },
-  hudHintText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#0369A1' },
-  stageBar: {
-    position: 'relative', overflow: 'hidden',
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#FFFDF7', borderRadius: 13, borderWidth: 1.8, borderBottomWidth: 3.5, borderColor: PAPER.kraftDark,
-    paddingHorizontal: 8, paddingVertical: 6,
-  },
-  stageHeroesSide: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, zIndex: 2 },
-  avatarWrap: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 2 },
-  fighterStageBadge: {
-    position: 'absolute', bottom: -4, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 6, zIndex: 15,
-  },
-  hpColumn: { flex: 1, gap: 4, zIndex: 2 },
-  hpTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  enemyNameText: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: INK, flexShrink: 1, backgroundColor: 'rgba(255,253,247,0.82)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, overflow: 'hidden' },
-  hpNumbersText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: '#991B1B', fontVariant: ['tabular-nums'], backgroundColor: 'rgba(255,253,247,0.85)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 5, overflow: 'hidden' },
-  stageStatusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  clarityBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#E0F2FE', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
-  },
-  clarityBannerText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#0369A1' },
-  veilBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#F3E8FF', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
-  },
-  veilBannerText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#6D28D9' },
-  shieldNoticeBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#DCFCE7', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
-  },
-  shieldNoticeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#166534' },
-  liveStatsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, paddingVertical: 1 },
-  liveAttrChip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderRadius: 8, borderWidth: 1.2, paddingHorizontal: 7.5, paddingVertical: 3.5,
-  },
-  liveAttrWaveOnly: { borderStyle: 'dashed' },
-  liveAttrOverflow: { borderWidth: 2 },
-  liveAttrShort: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900' },
-  liveAttrVal: { fontFamily: MONO_FONT, fontSize: 10.5, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  liveAttrWaveAdd: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: '#0369A1' },
-  gearRailRow: { minHeight: 46, flexDirection: 'row', alignItems: 'flex-end', gap: 5 },
-  buildDrawerBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#0F766E', borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#134E4A',
-    paddingHorizontal: 8, height: 34, flexShrink: 0,
-  },
-  buildDrawerBtnText: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '900', color: '#FFFDF7' },
-  gearRailScroll: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 14, paddingHorizontal: 4 },
-  chipOuter: { position: 'relative', alignItems: 'center' },
-  floatingBadge: {
-    position: 'absolute', top: -18, zIndex: 20,
-    paddingHorizontal: 5, paddingVertical: 1.5, borderRadius: 6,
-  },
-  floatingBadgeText: { fontFamily: MONO_FONT, fontSize: 9, fontWeight: '900', color: '#FFFFFF' },
-  gearChip: {
-    width: 34, height: 34, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 2.5,
-    backgroundColor: '#FFFDF7', alignItems: 'center', justifyContent: 'center', position: 'relative',
-  },
-  relicChip: { borderRadius: 17, backgroundColor: '#FFFBEB' },
-  scopeDot: {
-    position: 'absolute', bottom: -3, left: -3,
-    width: 8, height: 8, borderRadius: 4,
-    borderWidth: 1.2, borderColor: '#FFFDF7',
-  },
-  countBadge: {
-    position: 'absolute', bottom: -4, right: -4,
-    backgroundColor: INK, borderRadius: 999, paddingHorizontal: 4, paddingVertical: 0.5,
-  },
-  countBadgeText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', color: '#FFFDF7' },
-  evoStarBadge: {
-    position: 'absolute', top: -4, right: -4,
-    width: 14, height: 14, borderRadius: 7, backgroundColor: '#7C3AED',
-    alignItems: 'center', justifyContent: 'center',
-  },
-  railDivider: { width: 2, height: 24, backgroundColor: PAPER.kraftRim, borderRadius: 1, marginHorizontal: 2, marginBottom: 4 },
-  inspectBanner: {
-    backgroundColor: '#FFFDF7', borderRadius: 10, borderWidth: 1.8, paddingHorizontal: 10, paddingVertical: 7, gap: 2,
-  },
-  inspectTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  inspectSub: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4, flexShrink: 1 },
-  inspectTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK },
-  inspectBody: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '600', color: '#3F3022' },
-  inspectScopeNote: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted, marginTop: 1 },
-  boardFrame: { position: 'relative', width: '100%' },
-  traitChip: {
-    borderRadius: 5, borderWidth: 1, paddingHorizontal: 5, paddingVertical: 1,
-  },
-  traitChipText: { fontFamily: MONO_FONT, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.3 },
-  shiftNoticeBanner: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#7C3AED', borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2.5,
-  },
-  shiftNoticeText: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFDF7', flexShrink: 1 },
   dopamineOverlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 45,
     overflow: 'visible',
   },
-  endContent: { flexGrow: 1, justifyContent: 'center', padding: 18, maxWidth: 460, width: '100%', alignSelf: 'center' },
-  endCard: {
-    backgroundColor: '#FFFDF7', borderRadius: 18, borderWidth: 2, borderBottomWidth: 4, borderColor: PAPER.kraftRim,
-    padding: 20, alignItems: 'center', gap: 10,
-  },
-  endTitle: { fontFamily: DISPLAY_FONT, fontSize: 22, fontWeight: '900', color: INK },
-  endSub: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '600', color: '#4E341B', textAlign: 'center' },
-  endStatsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginVertical: 4 },
-  endStatBox: {
-    width: 96, backgroundColor: PAPER.cream, borderRadius: 10, borderWidth: 1.2, borderColor: PAPER.kraftRim,
-    paddingVertical: 8, alignItems: 'center',
-  },
-  endStatNum: { fontFamily: DISPLAY_FONT, fontSize: 16, fontWeight: '900', color: INK },
-  endStatLbl: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
-  endStoryWrap: { width: '100%', marginVertical: 4 },
-  endFunWrap: { width: '100%', marginVertical: 4 },
-  endButtons: { width: '100%', gap: 8, marginTop: 4 },
-  endInspectRow: { flexDirection: 'row', gap: 8 },
-  endInspectBtn: {
-    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    backgroundColor: '#CCFBF1', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#0F766E',
-    paddingVertical: 9, paddingHorizontal: 8,
-  },
-  endInspectBtnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: '#115E59' },
-  endReceiptBtn: {
-    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
-    backgroundColor: '#FEF3C7', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#D97706',
-    paddingVertical: 9, paddingHorizontal: 8,
-  },
-  endReceiptBtnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: '#78350F' },
-  primaryBtn: {
-    backgroundColor: '#0F766E', borderRadius: 12, borderWidth: 2, borderBottomWidth: 4, borderColor: '#134E4A',
-    paddingVertical: 12, alignItems: 'center',
-  },
-  primaryBtnText: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.5 },
-  secondaryBtn: {
-    backgroundColor: PAPER.cream, borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim,
-    paddingVertical: 10, alignItems: 'center',
-  },
-  secondaryBtnText: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '800', color: INK },
 });
 
 export default LabMode;

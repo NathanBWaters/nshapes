@@ -9,7 +9,7 @@ import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, BTN_PRESS, EASE, MS, SCALE, STAYS } from '@/utils/motion';
 import { recordComponentRender } from '@/utils/perfWatchdog';
-import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getTextScale, scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { WEB_POINTER, isFinePointerWeb, webHoverProps } from '@/utils/webStyle';
 import { cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel, getColorblindMode, useColorblind } from '@/utils/cardColors';
 import {
@@ -26,6 +26,8 @@ import {
   type BountyState, type MarkFlavor,
 } from '@/adventure/engine/cardPredicates';
 import { isCardSelectable } from '@/adventure/engine/sets';
+import { BADGE_GAP, RAIL_EDGE, badgeWidth, cardBadgeLayout, PILL_W, fitBadges, foldRail, type CardBadgeLayout } from './cardBadges';
+import { useCardCell } from './cardCell';
 import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
 import { PaperTextureLayer } from './papercraft';
@@ -97,11 +99,11 @@ interface GambleTimerBadgeProps {
   kind: 'thorn' | 'fuse' | 'curse' | 'potato';
   icon: IconName; targetMs: number; elapsedMsOverride?: number;
   hot?: boolean; urgentAtSec?: number; textScale?: number;
-  normalColor: string; normalBg: string; normalBorder: string;
+  normalColor: string; normalBg: string; normalBorder: string; height: number;
 }
 
 const GambleTimerBadge: React.FC<GambleTimerBadgeProps> = memo(function GambleTimerBadge({
-  kind, icon, targetMs, elapsedMsOverride, hot = false, urgentAtSec, textScale = 1, normalColor, normalBg, normalBorder,
+  kind, icon, targetMs, elapsedMsOverride, hot = false, urgentAtSec, textScale = 1, normalColor, normalBg, normalBorder, height,
 }) {
   const ctxClock = useContext(CardBoardClockContext);
   const secs = computeCountdownSec(targetMs, elapsedMsOverride ?? ctxClock);
@@ -109,7 +111,7 @@ const GambleTimerBadge: React.FC<GambleTimerBadgeProps> = memo(function GambleTi
   const color = urgent ? '#FFFFFF' : normalColor;
   const label = secs !== null ? (hot ? `${secs}s!` : `${secs}s`) : undefined;
   return (
-    <View testID={`card-timer-${kind}`} pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, {
+    <View testID={`card-timer-${kind}`} pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, { minHeight: 0, height }, {
       backgroundColor: urgent ? COLORS.redSurface : normalBg,
       borderColor: urgent ? '#991B1B' : normalBorder,
     }]}>
@@ -337,8 +339,8 @@ const HintStockSafeMarker: React.FC<{ darkStock: boolean; textScale?: number }> 
 });
 
 const EmberTimerBadge: React.FC<{
-  emberUntil?: number; emberSetsLeft?: number; elapsedMsOverride?: number; whiteHotMs: number; textScale?: number;
-}> = memo(function EmberTimerBadge({ emberUntil, emberSetsLeft, elapsedMsOverride, whiteHotMs, textScale = 1 }) {
+  emberUntil?: number; emberSetsLeft?: number; elapsedMsOverride?: number; whiteHotMs: number; textScale?: number; height: number;
+}> = memo(function EmberTimerBadge({ emberUntil, emberSetsLeft, elapsedMsOverride, whiteHotMs, textScale = 1, height }) {
   const ctxClock = useContext(CardBoardClockContext);
   const nowMs = elapsedMsOverride ?? ctxClock;
   const secs = computeCountdownSec(emberUntil, nowMs);
@@ -346,7 +348,7 @@ const EmberTimerBadge: React.FC<{
   const label = secs !== null ? (expiringSoon ? `${secs}s!` : `${secs}s`)
     : emberSetsLeft !== undefined ? (expiringSoon ? '1 match!' : `${emberSetsLeft} match`) : 'EMBER';
   return (
-    <View testID="card-timer-ember" pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, expiringSoon ? styles.emberChipWhiteHot : styles.emberChipSmolder]}>
+    <View testID="card-timer-ember" pointerEvents="none" style={[styles.stateIndicator, styles.timerPill, expiringSoon ? styles.emberChipWhiteHot : styles.emberChipSmolder, { minHeight: 0, height }]}>
       <Icon name="lorc/fireball" size={CARD_HAZARD_ICON_SIZE} color={expiringSoon ? '#DC2626' : '#EA580C'} noShadow />
       <Text style={[styles.stateIndicatorLabel, styles.timerPillLabel, { color: expiringSoon ? '#991B1B' : '#9A3412', fontSize: scaleText(11, textScale) }]}>{label}</Text>
     </View>
@@ -421,7 +423,13 @@ const CardFireOverlay: React.FC<{ card: CardType; isPaused: boolean; onBurnCompl
   }
 );
 
-const CardHoloBadge: React.FC<{ allowPressMotion: boolean; textScale?: number }> = memo(function CardHoloBadge({ allowPressMotion, textScale = 1 }) {
+/** In the top rail beside the coin, or in line inside the single rail of a short card. */
+const holoPlace = (layout: CardBadgeLayout, left: number): ViewStyle => (layout.compact
+  ? { position: 'relative', minWidth: layout.railH, minHeight: 0, height: layout.railH, paddingHorizontal: 0 }
+  : { top: layout.railTop, left, minWidth: layout.railH, minHeight: 0, height: layout.railH });
+
+/** `word` false: the sparkle alone, when the card has no room for the word. */
+const CardHoloBadge: React.FC<{ allowPressMotion: boolean; textScale?: number; layout: CardBadgeLayout; word: boolean; left: number }> = memo(function CardHoloBadge({ allowPressMotion, textScale = 1, layout, word, left }) {
   const holoPop = useSharedValue(1);
   useEffect(() => {
     if (!allowPressMotion) { cancelAnimation(holoPop); holoPop.value = 1; return; }
@@ -434,9 +442,9 @@ const CardHoloBadge: React.FC<{ allowPressMotion: boolean; textScale?: number }>
   }, [allowPressMotion, holoPop]);
   const holoBadgeStyle = useAnimatedStyle(() => ({ transform: [{ scale: holoPop.value }] }));
   return (
-    <Animated.View testID="card-holo-badge" style={[styles.badge, styles.badgeTopRight, styles.holoBadge, holoBadgeStyle]} pointerEvents="none">
-      <Icon name="delapouite/sparkles" size={10} color="#FFFFFF" noShadow />
-      <Text style={[styles.holoBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>HOLO</Text>
+    <Animated.View testID="card-holo-badge" style={[styles.badge, styles.holoBadge, holoPlace(layout, left), holoBadgeStyle]} pointerEvents="none">
+      <Icon name="delapouite/sparkles" size={word ? 10 : 12} color="#FFFFFF" noShadow />
+      {word && <Text style={[styles.holoBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>HOLO</Text>}
     </Animated.View>
   );
 });
@@ -478,11 +486,12 @@ const getSpaciousShapeStyle = (isSpaciousSingle: boolean, shape: CardType['shape
 const CardTopLeftBadges: React.FC<{
   cbColorCode: string; cbShapeColor: string; background?: Background;
   showBgMicroTag: boolean; bgMeta: ReturnType<typeof cardBgPatternMeta>;
-  bonusMoney?: number; hasCoinBadge: boolean; withTestIds?: boolean; textScale?: number;
-}> = ({ cbColorCode, cbShapeColor, background, showBgMicroTag, bgMeta, bonusMoney, hasCoinBadge, withTestIds, textScale = 1 }) => (
-  <View testID={withTestIds ? 'card-top-left-row' : undefined} style={styles.topLeftRow} pointerEvents="none">
+  bonusMoney?: number; hasCoinBadge: boolean; withTestIds?: boolean; textScale?: number; layout: CardBadgeLayout; coinIcon?: boolean;
+}> = ({ cbColorCode, cbShapeColor, background, showBgMicroTag, bgMeta, bonusMoney, hasCoinBadge, withTestIds, textScale = 1, layout, coinIcon = true }) => (
+  <View testID={withTestIds ? 'card-top-left-row' : undefined} pointerEvents="none"
+    style={[styles.topLeftRow, layout.compact ? styles.topLeftInRail : { top: layout.railTop }]}>
     {!!cbColorCode && (
-      <View testID={withTestIds ? 'card-colorblind-badge' : undefined} style={[styles.colorblindBadge, {
+      <View testID={withTestIds ? 'card-colorblind-badge' : undefined} style={[styles.colorblindBadge, { minHeight: 0, height: layout.railH }, {
         backgroundColor: background === 'charcoal' ? 'rgba(18, 18, 18, 0.92)' : 'rgba(255, 255, 255, 0.96)',
         borderColor: cbShapeColor,
       }]}>
@@ -491,13 +500,13 @@ const CardTopLeftBadges: React.FC<{
     )}
     {showBgMicroTag && (
       <View testID={withTestIds ? 'card-bg-code-badge' : undefined}
-        style={[styles.bgCodeBadge, { backgroundColor: bgMeta.badgeBg, borderColor: bgMeta.badgeBorder }]}>
+        style={[styles.bgCodeBadge, { minHeight: 0, height: layout.railH }, { backgroundColor: bgMeta.badgeBg, borderColor: bgMeta.badgeBorder }]}>
         <Text style={[styles.bgCodeBadgeText, { color: bgMeta.badgeText, fontSize: scaleText(11, textScale) }]}>{bgMeta.code}</Text>
       </View>
     )}
     {hasCoinBadge && (
-      <View testID={withTestIds ? 'card-coin-badge' : undefined} style={styles.coinBadge}>
-        <CoinIcon size={10} />
+      <View testID={withTestIds ? 'card-coin-badge' : undefined} style={[styles.coinBadge, { minHeight: 0, height: layout.railH }]}>
+        {coinIcon && <CoinIcon size={10} />}
         <Text style={[styles.coinBadgeText, { fontSize: scaleText(11, textScale) }]}>+{formatCoins(bonusMoney ?? 0)}</Text>
       </View>
     )}
@@ -565,8 +574,8 @@ const POLY_SHAPES = {
 
 const CardShapesSvg: React.FC<{
   shape: CardType['shape']; color: string; number: CardType['number'];
-  shading: string; background?: Background; patternUid: string; singleCell?: boolean;
-}> = memo(function CardShapesSvg({ shape, color, number, shading, background, patternUid, singleCell = false }) {
+  shading: string; background?: Background; patternUid: string; singleCell?: boolean; tight?: boolean;
+}> = memo(function CardShapesSvg({ shape, color, number, shading, background, patternUid, singleCell = false, tight = false }) {
   const count = (number === 1 || number === 2 || number === 3 ? number : 1) as 1 | 2 | 3;
   const strokeColor = getCardShapeColor(color, background);
   const dark = background === 'charcoal';
@@ -582,7 +591,7 @@ const CardShapesSvg: React.FC<{
   const poly = shape === 'diamond' || shape === 'squiggle' ? POLY_SHAPES[shape] : null;
 
   return (
-    <Svg width="100%" height={singleCell ? '100%' : '86%'}
+    <Svg width="100%" height={singleCell || tight ? '100%' : '86%'}
       viewBox={singleCell ? SHAPE_VIEWBOX : `0 0.1 ${SHAPES_VIEWBOX_W} ${SHAPE_CELL_H}`}
       preserveAspectRatio="xMidYMid meet">
       {shading === 'striped' && (
@@ -644,7 +653,7 @@ interface CardProps {
   showBombDefuseHint?: boolean;
 }
 
-interface PrioritizedChip { key: string; priority: number; summary: string; node: React.ReactNode; }
+interface PrioritizedChip { key: string; priority: number; summary: string; width: number; node: React.ReactNode; }
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, onBurnComplete, isPaused = false, isConnected = false,
@@ -845,6 +854,18 @@ const Card: React.FC<CardProps> = ({
     card.shackle || card.twinOf || selected
   );
 
+  const cell = useCardCell();
+  const cellScale = isGiantCard ? 2 : 1;
+  const badges = cardBadgeLayout({
+    cellW: cell ? cell.w * cellScale : undefined, cellH: cell ? cell.h * cellScale : undefined, textScale,
+    hasTopCenter: hasTopCenterBadges, hasTop: hasTopLeftBadges || (Boolean(card.holo) && visible),
+    hasBottom: hasBottomCardChips || Boolean(card.locked),
+  });
+  const chipH: ViewStyle = { minHeight: 0, height: badges.railH };
+  const coinW = hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0;
+  const topLeftW = coinW + (cbColorCode ? 20 : 0) + (showBgMicroTag ? 20 : 0);
+  const powerW = (card.bonusPoints ?? 0) > 0 ? badgeWidth(`+${card.bonusPoints}`, { textScale, pad: 7 }) : 0;
+
   const useStockSafeMarkers = bgAttrActive;
 
   const cardStyle = [
@@ -869,15 +890,24 @@ const Card: React.FC<CardProps> = ({
     });
   }, []);
 
+  const topLeftBadges = (coinIcon: boolean) => hasTopLeftBadges ? (
+    <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} background={card.background} layout={badges} coinIcon={coinIcon}
+      showBgMicroTag={showBgMicroTag} bgMeta={bgMeta} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} withTestIds textScale={textScale} />
+  ) : null;
+  const holoBadge = card.holo && visible ? (
+    <CardHoloBadge allowPressMotion={allowPressMotion} textScale={textScale} layout={badges}
+      word={!badges.compact && topLeftW === 0} left={RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0)} />
+  ) : null;
+
   const renderBottomLeftTray = () => {
     if (!visible) return null;
     const chips: PrioritizedChip[] = [];
     const pushTimer = (key: string, priority: number, summary: string, testID: string, icon: IconName, sec: number, isBomb = false) => {
       const urgent = sec <= 10;
       chips.push({
-        key, priority, summary,
+        key, priority, summary, width: badgeWidth(`${Math.ceil(sec)}s`, { textScale, icon: 16 }),
         node: (
-          <View key={key} testID={testID} pointerEvents="none" style={[styles.timerOverlay, isBomb && styles.bombOverlay, urgent && styles.timerOverlayUrgent]}>
+          <View key={key} testID={testID} pointerEvents="none" style={[styles.timerOverlay, chipH, isBomb && styles.bombOverlay, urgent && styles.timerOverlayUrgent]}>
             <Icon name={icon} size={16} color={urgent ? COLORS.canvasWhite : isBomb ? COLORS.redSurface : COLORS.slateCharcoal} noShadow />
             <Text style={[styles.timerText, { fontSize: scaled11 }, urgent && styles.timerTextUrgent]}>{Math.ceil(sec)}s</Text>
           </View>
@@ -886,9 +916,9 @@ const Card: React.FC<CardProps> = ({
     };
     const pushIconChip = (key: string, priority: number, summary: string, icon: IconName, iconColor: string, opts?: { rotate?: string; label?: string; testID?: string; size?: number; style?: ViewStyle }) => {
       chips.push({
-        key, priority, summary,
+        key, priority, summary, width: badgeWidth(opts?.label ?? '', { textScale, icon: opts?.size ?? CARD_HAZARD_ICON_SIZE }),
         node: (
-          <View key={key} testID={opts?.testID} pointerEvents="none" style={[styles.stateIndicator, opts?.style]}>
+          <View key={key} testID={opts?.testID} pointerEvents="none" style={[styles.stateIndicator, opts?.style, chipH]}>
             <View style={opts?.rotate ? { transform: [{ rotate: opts.rotate }] } : undefined}>
               <Icon name={icon} size={opts?.size ?? CARD_HAZARD_ICON_SIZE} color={iconColor} noShadow />
             </View>
@@ -905,20 +935,20 @@ const Card: React.FC<CardProps> = ({
       pushTimer('countdown', 11, `Countdown ${Math.ceil(countdownDisplaySec)}s`, 'card-timer-countdown', 'lorc/time-bomb', countdownDisplaySec, true);
     }
     if (card.fuseAt !== undefined) {
-      chips.push({ key: 'fuse', priority: 12, summary: 'Fuse', node: <GambleTimerBadge key="fuse" kind="fuse" icon="delapouite/time-dynamite" targetMs={card.fuseAt} elapsedMsOverride={elapsedMs} hot={!!card.fuseHot} textScale={textScale} normalColor="#374151" normalBg="#F3F4F6" normalBorder="#4B5563" /> });
+      chips.push({ key: 'fuse', priority: 12, summary: 'Fuse', width: badgeWidth('00s', { textScale, icon: 14 }), node: <GambleTimerBadge height={badges.railH} key="fuse" kind="fuse" icon="delapouite/time-dynamite" targetMs={card.fuseAt} elapsedMsOverride={elapsedMs} hot={!!card.fuseHot} textScale={textScale} normalColor="#374151" normalBg="#F3F4F6" normalBorder="#4B5563" /> });
     }
     if (isLiveEmber) {
-      chips.push({ key: 'ember', priority: 12.5, summary: 'Ember', node: <EmberTimerBadge key="ember" emberUntil={card.emberUntil} emberSetsLeft={card.emberSetsLeft} elapsedMsOverride={elapsedMs} whiteHotMs={resolvedWhiteHotMs} textScale={textScale} /> });
+      chips.push({ key: 'ember', priority: 12.5, summary: 'Ember', width: badgeWidth('00s', { textScale, icon: 14 }), node: <EmberTimerBadge height={badges.railH} key="ember" emberUntil={card.emberUntil} emberSetsLeft={card.emberSetsLeft} elapsedMsOverride={elapsedMs} whiteHotMs={resolvedWhiteHotMs} textScale={textScale} /> });
     }
     if (card.thornAt !== undefined) {
-      chips.push({ key: 'thorn', priority: 13, summary: 'Thorn', node: <GambleTimerBadge key="thorn" kind="thorn" icon="lorc/thorny-vine" targetMs={card.thornAt} elapsedMsOverride={elapsedMs} urgentAtSec={5} textScale={textScale} normalColor="#14532D" normalBg="#DCFCE7" normalBorder="#15803D" /> });
+      chips.push({ key: 'thorn', priority: 13, summary: 'Thorn', width: badgeWidth('00s', { textScale, icon: 14 }), node: <GambleTimerBadge height={badges.railH} key="thorn" kind="thorn" icon="lorc/thorny-vine" targetMs={card.thornAt} elapsedMsOverride={elapsedMs} urgentAtSec={5} textScale={textScale} normalColor="#14532D" normalBg="#DCFCE7" normalBorder="#15803D" /> });
     }
     const hasHotTimer = Boolean(card.hot && resolvedPotatoAtMs !== undefined && resolvedPotatoAtMs > 0);
     if (hasHotTimer) {
-      chips.push({ key: 'potato-timer', priority: 14, summary: 'Hot Potato', node: <GambleTimerBadge key="potato-timer" kind="potato" icon="delapouite/potato" targetMs={resolvedPotatoAtMs!} elapsedMsOverride={elapsedMs} urgentAtSec={2} textScale={textScale} normalColor="#FFFFFF" normalBg={COLORS.redSurface} normalBorder="#991B1B" /> });
+      chips.push({ key: 'potato-timer', priority: 14, summary: 'Hot Potato', width: badgeWidth('00s', { textScale, icon: 14 }), node: <GambleTimerBadge height={badges.railH} key="potato-timer" kind="potato" icon="delapouite/potato" targetMs={resolvedPotatoAtMs!} elapsedMsOverride={elapsedMs} urgentAtSec={2} textScale={textScale} normalColor="#FFFFFF" normalBg={COLORS.redSurface} normalBorder="#991B1B" /> });
     }
     if (card.cursedUntil !== undefined) {
-      chips.push({ key: 'curse', priority: 15, summary: 'Cursed', node: <GambleTimerBadge key="curse" kind="curse" icon="lorc/cursed-star" targetMs={card.cursedUntil} elapsedMsOverride={elapsedMs} textScale={textScale} normalColor="#6B21A8" normalBg="#F3E8FF" normalBorder="#7E22CE" /> });
+      chips.push({ key: 'curse', priority: 15, summary: 'Cursed', width: badgeWidth('00s', { textScale, icon: 14 }), node: <GambleTimerBadge height={badges.railH} key="curse" kind="curse" icon="lorc/cursed-star" targetMs={card.cursedUntil} elapsedMsOverride={elapsedMs} textScale={textScale} normalColor="#6B21A8" normalBg="#F3E8FF" normalBorder="#7E22CE" /> });
     }
     if (card.snare) pushIconChip('snare', 20, `Snare ${card.snare}`, 'delapouite/plain-arrow', '#FFFFFF', { rotate: SNARE_ROTATION[card.snare], testID: 'card-snare-badge', size: 17, style: styles.snareArrowChip });
     const frozenTurns = typeof card.frozen === 'number' ? card.frozen : card.frozen ? 1 : 0;
@@ -929,8 +959,9 @@ const Card: React.FC<CardProps> = ({
       const hits = card.health ?? 1;
       chips.push({
         key: 'sticky', priority: 30, summary: hits > 1 ? `Sticky ×${hits}` : 'Sticky',
+        width: badgeWidth(hits > 1 ? `×${hits}` : '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
         node: (
-          <View key="sticky" testID="card-sticky-badge" pointerEvents="none" style={[styles.stateIndicator, styles.stickyChip]}>
+          <View key="sticky" testID="card-sticky-badge" pointerEvents="none" style={[styles.stateIndicator, styles.stickyChip, chipH]}>
             <Icon name="delapouite/sticky-boot" size={CARD_HAZARD_ICON_SIZE} color="#78350F" noShadow />
             {hits > 1 && <Text style={[styles.stickyChipLabel, { fontSize: scaled11 }]}>{`×${hits}`}</Text>}
           </View>
@@ -946,8 +977,9 @@ const Card: React.FC<CardProps> = ({
       const markSummary = markFlavor === 'pinata' ? 'Piñata' : markFlavor === 'chest' ? 'Chest' : markFlavor === 'wanted' ? 'Wanted' : 'Marked';
       chips.push({
         key: 'mark', priority: markFlavor === 'pinata' ? 18 : 21.5, summary: markSummary,
+        width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 7 }),
         node: (
-          <View key="mark" testID="card-marked-badge" pointerEvents="none" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder]}>
+          <View key="mark" testID="card-marked-badge" pointerEvents="none" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder, chipH]}>
             {isWarmBounty && <View pointerEvents="none" style={styles.bountyMarkInner} />}
             <View style={styles.markChipContent}>
               <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={isWarmBounty ? '#8C4B2B' : '#FFFFFF'} noShadow />
@@ -963,22 +995,35 @@ const Card: React.FC<CardProps> = ({
         key: 'golden-egg',
         priority: 17,
         summary: 'Golden Egg',
+        width: badgeWidth('EGG', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
         node: (
-          <View key="golden-egg" testID="card-golden-egg-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenEggChip]}>
+          <View key="golden-egg" testID="card-golden-egg-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
             <Icon name="delapouite/golden-egg" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
             <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]}>EGG</Text>
           </View>
         ),
       });
     }
-    if (chips.length === 0) return null;
+    if (chips.length === 0 && !(badges.compact && (hasTopLeftBadges || holoBadge))) return null;
     chips.sort((a, b) => a.priority - b.priority);
-    const shown = chips.slice(0, MAX_VISIBLE_STATE_CHIPS);
-    const hidden = chips.slice(MAX_VISIBLE_STATE_CHIPS);
+    const powerRoom = powerW ? powerW + BADGE_GAP : 0;
+    let room = badges.railW - powerRoom;
+    let fold = { holo: true, coinIcon: true, pill: true };
+    if (badges.compact) {
+      const codesW = topLeftW - coinW;
+      const holoW = holoBadge ? badges.railH : 0;
+      const chipsW = chips.length === 0 ? 0 : chips.length === 1 ? Math.min(chips[0].width, PILL_W) : PILL_W;
+      fold = foldRail({ railW: badges.railW, coinW, codesW, holoW, powerW, chipsW });
+      const leadW = topLeftW - (coinW && !fold.coinIcon ? 12 : 0);
+      room -= (leadW ? leadW + BADGE_GAP : 0) + (holoW && fold.holo ? holoW + BADGE_GAP : 0);
+    }
+    const shownCount = fitBadges(chips.map(c => c.width), room, MAX_VISIBLE_STATE_CHIPS);
+    const shown = chips.slice(0, shownCount);
+    const hidden = chips.slice(shownCount);
     const overflow = hidden.length;
     const hiddenSummary = hidden.map(c => c.summary).join(', ');
     return (
-      <View style={[styles.stateIndicatorContainer, hasBuffStitch && styles.stateIndicatorContainerBuffed]} pointerEvents="box-none">
+      <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="box-none">
         {overflowOpen && overflow > 0 && (
           <View testID="card-state-overflow-popover" pointerEvents="none" style={styles.overflowPopover}>
             <Text style={[styles.overflowPopoverText, { fontSize: scaled11 }]} numberOfLines={2}>
@@ -986,8 +1031,10 @@ const Card: React.FC<CardProps> = ({
             </Text>
           </View>
         )}
+        {badges.compact && topLeftBadges(fold.coinIcon)}
+        {badges.compact && fold.holo && holoBadge}
         {shown.map(c => c.node)}
-        {overflow > 0 && (
+        {overflow > 0 && fold.pill && (
           <Pressable
             testID="card-state-overflow"
             accessibilityRole="button"
@@ -995,7 +1042,7 @@ const Card: React.FC<CardProps> = ({
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             onPressIn={e => { e?.stopPropagation?.(); }}
             onPress={e => { e?.stopPropagation?.(); handleToggleOverflow(); }}
-            style={styles.overflowPill}
+            style={[styles.overflowPill, chipH]}
           >
             <Text style={[styles.overflowPillText, { fontSize: scaled11 }]}>+{overflow}</Text>
           </Pressable>
@@ -1009,18 +1056,18 @@ const Card: React.FC<CardProps> = ({
     : `${number} ${cardColorLabel(color, colorblind)} ${shading} ${formatShapeName(shape).toLowerCase()}${card.background ? ` on ${bgMeta.a11yLabel}` : ''}`;
 
   const shapeBody = (
-    <View nativeID="card-shapes" style={[styles.shapesContainer, isSpaciousSingle && hasBottomCardChips && styles.shapesContainerSingleOffset]}>
+    <View nativeID="card-shapes" style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
       {card.isWild ? (
         <View testID="card-wild" style={styles.wildContent}>
           <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
           <Text style={[styles.wildText, { fontSize: scaled11 }]}>WILD</Text>
         </View>
       ) : isSpaciousSingle ? (
-        <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape)]}>
+        <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
           <CardShapesSvg shape={shape} color={color} number={1} shading={shading} background={card.background} patternUid={shapeUid} singleCell />
         </View>
       ) : (
-        <CardShapesSvg shape={shape} color={color} number={number} shading={shading} background={card.background} patternUid={shapeUid} />
+        <CardShapesSvg shape={shape} color={color} number={number} shading={shading} background={card.background} patternUid={shapeUid} tight={badges.reserveBottom > 0} />
       )}
     </View>
   );
@@ -1073,10 +1120,7 @@ const Card: React.FC<CardProps> = ({
         </View>
       )}
 
-      {hasTopLeftBadges && (
-        <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} background={card.background}
-          showBgMicroTag={showBgMicroTag} bgMeta={bgMeta} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} withTestIds textScale={textScale} />
-      )}
+      {!badges.compact && topLeftBadges(true)}
 
       {hasTopCenterBadges && (
         <View testID="card-top-center-row" style={styles.topCenterRow} pointerEvents="none">
@@ -1131,9 +1175,9 @@ const Card: React.FC<CardProps> = ({
         </View>
       )}
 
-      {!!card.holo && visible && <CardHoloBadge allowPressMotion={allowPressMotion} textScale={textScale} />}
+      {!badges.compact && holoBadge}
       {(card.bonusPoints ?? 0) > 0 && visible && (
-        <View testID="card-power-badge" style={[styles.badge, styles.powerBadge]} pointerEvents="none">
+        <View testID="card-power-badge" style={[styles.badge, styles.powerBadge, chipH, { bottom: badges.edge }]} pointerEvents="none">
           <Text style={[styles.powerBadgeText, { fontSize: scaled11 }]}>+{card.bonusPoints}</Text>
         </View>
       )}
@@ -1205,7 +1249,9 @@ const Card: React.FC<CardProps> = ({
 
 export const StaticCardFace: React.FC<{
   card: CardType; disabled?: boolean; instanceKey?: string; spaciousSingle?: boolean;
-}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false }) {
+  /** Size the card is drawn at, so its badges sit where the board's card had them. */
+  cellW?: number; cellH?: number;
+}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false, cellW, cellH }) {
   const { shape, color, number, shading, isDud, isFaceDown } = card;
   const colorblind = getColorblindMode();
   const visible = !isDud && !isFaceDown;
@@ -1221,6 +1267,28 @@ export const StaticCardFace: React.FC<{
   const safeId = card.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const patternUid = instanceKey ? `st-${safeId}-${instanceKey}` : `st-${safeId}`;
   const isSpaciousSingle = spaciousSingle && number === 1;
+  const textScale = getTextScale();
+  const hasPower = (card.bonusPoints ?? 0) > 0 && visible;
+  const hasHolo = Boolean(card.holo) && visible;
+  const hasTopLeft = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
+  const badges = cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || hasHolo, hasBottom: hasPower });
+  const topLeftW = (hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0)
+    + (cbColorCode ? 20 : 0) + (showBgMicroTag ? 20 : 0);
+  const holoWord = !badges.compact && topLeftW === 0;
+  const topBadges = (
+    <>
+      {hasTopLeft && (
+        <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} background={card.background} layout={badges} textScale={textScale}
+          showBgMicroTag={showBgMicroTag} bgMeta={bgMeta} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} />
+      )}
+      {hasHolo && (
+        <View style={[styles.badge, styles.holoBadge, holoPlace(badges, RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0))]} pointerEvents="none">
+          <Icon name="delapouite/sparkles" size={holoWord ? 10 : 12} color="#FFFFFF" noShadow />
+          {holoWord && <Text style={[styles.holoBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>HOLO</Text>}
+        </View>
+      )}
+    </>
+  );
 
   return (
     <View pointerEvents="none" testID={CARD_TEST_ID(card)} style={[
@@ -1232,19 +1300,10 @@ export const StaticCardFace: React.FC<{
       disabled && styles.disabled,
     ]}>
       <CardSurfaceLayers card={card} faceVisible={faceVisible} showBgMicroTag={showBgMicroTag} bgMeta={bgMeta} cairnTier={cairnTier} />
-      {(cbColorCode || showBgMicroTag || hasCoinBadge) && (
-        <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} background={card.background}
-          showBgMicroTag={showBgMicroTag} bgMeta={bgMeta} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} />
-      )}
-      {!!card.holo && visible && (
-        <View style={[styles.badge, styles.badgeTopRight, styles.holoBadge]} pointerEvents="none">
-          <Icon name="delapouite/sparkles" size={10} color="#FFFFFF" noShadow />
-          <Text style={styles.holoBadgeText} numberOfLines={1}>HOLO</Text>
-        </View>
-      )}
-      {(card.bonusPoints ?? 0) > 0 && visible && (
-        <View style={[styles.badge, styles.powerBadge]} pointerEvents="none">
-          <Text style={styles.powerBadgeText}>+{card.bonusPoints}</Text>
+      {badges.compact ? <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="none">{topBadges}</View> : topBadges}
+      {hasPower && (
+        <View style={[styles.badge, styles.powerBadge, { minHeight: 0, height: badges.railH, bottom: badges.edge }]} pointerEvents="none">
+          <Text style={[styles.powerBadgeText, { fontSize: scaleText(11, textScale) }]}>+{card.bonusPoints}</Text>
         </View>
       )}
       {isDud ? (
@@ -1259,18 +1318,18 @@ export const StaticCardFace: React.FC<{
           <View style={styles.faceDownPattern}><Text style={styles.faceDownSymbol}>?</Text></View>
         </View>
       ) : (
-        <View style={styles.shapesContainer}>
+        <View style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
           {card.isWild ? (
             <View style={styles.wildContent}>
               <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
               <Text style={styles.wildText}>WILD</Text>
             </View>
           ) : isSpaciousSingle ? (
-            <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape)]}>
+            <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
               <CardShapesSvg shape={shape} color={color} number={1} shading={shading} background={card.background} patternUid={patternUid} singleCell />
             </View>
           ) : (
-            <CardShapesSvg shape={shape} color={color} number={number} shading={shading} background={card.background} patternUid={patternUid} />
+            <CardShapesSvg shape={shape} color={color} number={number} shading={shading} background={card.background} patternUid={patternUid} tight={badges.reserveBottom > 0} />
           )}
         </View>
       )}
@@ -1296,13 +1355,14 @@ const styles = StyleSheet.create({
   hintCornerPillDark: { backgroundColor: '#FDE047', borderColor: '#451A03' },
   hintCornerPillText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.4, color: '#78350F' },
   powerBadge: {
-    bottom: 7.5, right: 7.5, borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
+    bottom: RAIL_EDGE, right: RAIL_EDGE, borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
     borderColor: '#C4A57B', borderBottomColor: '#A6885E', paddingHorizontal: 5.5, ...PAPER_SHADOW.sm,
   },
   powerBadgeText: { fontSize: 11, fontWeight: '900', color: PAPER.ink, ...TABULAR },
   buffStitchFrame: { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderRadius: RADIUS.module - 4, borderWidth: 1.65, borderStyle: 'dashed', borderColor: '#D86E32', zIndex: 1 },
   flipSheenOverlay: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 3, backgroundColor: '#FFF8E7', zIndex: 19 },
-  topLeftRow: { position: 'absolute', top: 3, left: 3, flexDirection: 'row', alignItems: 'center', gap: 2, zIndex: 11 },
+  topLeftInRail: { position: 'relative', top: 0, left: 0 },
+  topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: 2, zIndex: 11 },
   coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
   coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#451A03' },
   colorblindBadge: { minWidth: 18, minHeight: 18, borderRadius: 4, borderWidth: 1.5, ...CENTER, paddingHorizontal: 2.5 },
@@ -1332,7 +1392,7 @@ const styles = StyleSheet.create({
   selected: { ...SOLID_BORDER(COLORS.deepOnyx), ...PAPER_SHADOW.lg },
   selectedInnerRing: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2.5, borderWidth: 3, borderColor: COLORS.actionYellow, zIndex: 15 },
   selectedPaperWash: { backgroundColor: 'rgba(252, 232, 138, 0.44)' },
-  selectedCheckPip: { position: 'absolute', bottom: 2, alignSelf: 'center', borderRadius: 9, backgroundColor: COLORS.deepOnyx, borderWidth: 1, borderColor: COLORS.actionYellow, ...CENTER, zIndex: 16 },
+  selectedCheckPip: { position: 'absolute', bottom: -10, alignSelf: 'center', borderRadius: 9, backgroundColor: COLORS.deepOnyx, borderWidth: 1, borderColor: COLORS.actionYellow, ...CENTER, zIndex: 16 },
   selectedCheckPipCircle: { minWidth: 18, minHeight: 18, paddingHorizontal: 2 },
   selectedCheckText: { flexShrink: 1, fontSize: 11, lineHeight: 13, fontWeight: '900', color: COLORS.actionYellow },
   selectedTapPill: { minWidth: 34, minHeight: 19, paddingHorizontal: 6, borderRadius: 9.5 },
@@ -1349,8 +1409,7 @@ const styles = StyleSheet.create({
   lockedBadgeFrozen: { backgroundColor: COLORS.canvasWhite, borderColor: COLORS.slateCharcoal },
   wildContent: { ...CENTER, gap: 2 },
   wildText: { fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#4C1D95' },
-  stateIndicatorContainer: { position: 'absolute', bottom: 2, left: 2, maxWidth: '78%', flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: 2, zIndex: 12 },
-  stateIndicatorContainerBuffed: { bottom: 7.5, left: 7.5, gap: 3 },
+  stateIndicatorContainer: { position: 'absolute', bottom: RAIL_EDGE, left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: BADGE_GAP, zIndex: 12 },
   stateIndicator: {
     minWidth: 18, minHeight: 19, borderRadius: 9.5, flexDirection: 'row', gap: 2, paddingHorizontal: 3.5,
     backgroundColor: 'rgba(250, 245, 232, 0.96)', ...CENTER, borderWidth: 1.15, borderBottomWidth: 1.8,
@@ -1391,10 +1450,10 @@ const styles = StyleSheet.create({
   shapeContainerSpaciousSingle: { height: '66%', width: '54%' },
   shapeContainerSpaciousCircle: { height: '74%', width: '61%' },
   shapeContainerSpaciousBolt: { height: '78%', width: '64%' },
-  shapesContainer: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', width: '100%', zIndex: 2 },
-  shapesContainerSingleOffset: { transform: [{ translateY: -10 }] },
+  /** The rails already leave the air around the shape. */
+  shapeContainerTight: { height: '100%' },
+  shapesContainer: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', width: '100%', zIndex: 2 },
   badge: { position: 'absolute', borderRadius: RADIUS.button, minWidth: 20, minHeight: 20, paddingHorizontal: 4, ...CENTER, zIndex: 10, borderWidth: 1, borderColor: COLORS.slateCharcoal },
-  badgeTopRight: { top: 2, right: 2 },
   hoveredCard: { shadowRadius: 8, shadowOpacity: 0.18 },
   cairnBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, minHeight: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#475569', borderWidth: 1, borderColor: '#1E293B' },
   cairnBadgeCapstone: { backgroundColor: '#FDE047', borderColor: '#B45309' },

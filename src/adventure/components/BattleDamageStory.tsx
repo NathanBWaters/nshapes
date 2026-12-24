@@ -349,8 +349,8 @@ const BattleDamageStory: React.FC<Props> = ({
               <Defs>
                 {chartData.areas.map(a => (
                   <LinearGradient key={a.id} id={gradIdFor(a.id)} x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor={a.color} stopOpacity="0.45" />
-                    <Stop offset="1" stopColor={a.color} stopOpacity="0.06" />
+                    <Stop offset="0" stopColor={a.color} stopOpacity="0.62" />
+                    <Stop offset="1" stopColor={a.color} stopOpacity="0.2" />
                   </LinearGradient>
                 ))}
               </Defs>
@@ -359,8 +359,8 @@ const BattleDamageStory: React.FC<Props> = ({
                 const y = chartData.yOf(val);
                 return (
                   <React.Fragment key={idx}>
-                    <Line x1={PAD_L} y1={y} x2={PAD_L + plotW} y2={y} stroke="rgba(255,253,245,0.12)" strokeWidth={1} strokeDasharray={frac === 0 ? undefined : '3,3'} />
-                    <SvgText x={PAD_L - 5} y={y + 3.5} fill="rgba(233,220,203,0.68)" fontSize="9" fontWeight="700" textAnchor="end">{fmtDmg(val)}</SvgText>
+                    <Line x1={PAD_L} y1={y} x2={PAD_L + plotW} y2={y} stroke="rgba(54,36,18,0.16)" strokeWidth={1} strokeDasharray={frac === 0 ? undefined : '3,3'} />
+                    <SvgText x={PAD_L - 5} y={y + 3.5} fill="#6B5744" fontSize="11" fontWeight="700" textAnchor="end">{fmtDmg(val)}</SvgText>
                   </React.Fragment>
                 );
               })}
@@ -376,12 +376,12 @@ const BattleDamageStory: React.FC<Props> = ({
               {selectedId && chartData.singlePaths.has(selectedId) && (
                 <Path d={chartData.singlePaths.get(selectedId)!} fill="none" stroke={selectedSource?.color ?? PAPER.gold} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
               )}
-              {!selectedId && <Path d={chartData.totalPath} fill="none" stroke={PAPER.stickerWhite} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" opacity={0.78} />}
+              {!selectedId && <Path d={chartData.totalPath} fill="none" stroke={INK} strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" opacity={0.78} />}
               {!selectedId && chartData.beatsWithPos.map((b, idx) => (
-                <Circle key={idx} cx={b.x} cy={b.y} r={idx === chartData.beatsWithPos.length - 1 ? 4 : 3} fill={b.color} stroke={PAPER.navy} strokeWidth={1.5} />
+                <Circle key={idx} cx={b.x} cy={b.y} r={idx === chartData.beatsWithPos.length - 1 ? 4 : 3} fill={b.color} stroke={INK} strokeWidth={1.5} />
               ))}
               {chartData.xTicks.map((tk, i) => (
-                <SvgText key={i} x={tk.x} y={chartH - 5} fill="rgba(233,220,203,0.72)" fontSize="9" fontWeight="800" textAnchor={i === 0 ? 'start' : i === chartData.xTicks.length - 1 ? 'end' : 'middle'}>{tk.label}</SvgText>
+                <SvgText key={i} x={tk.x} y={chartH - 5} fill="#6B5744" fontSize="11" fontWeight="800" textAnchor={i === 0 ? 'start' : i === chartData.xTicks.length - 1 ? 'end' : 'middle'}>{tk.label}</SvgText>
               ))}
             </Svg>
 
@@ -461,7 +461,7 @@ const BattleDamageStory: React.FC<Props> = ({
                             <Icon name="lorc/crown" size={10} color={INK} />
                             <Text style={st.mvpText}>Top Hit</Text>
                           </Animated.View>
-                        ) : (
+                        ) : src.kind === 'weapon' ? null : (
                           <View style={[st.kindPill, src.kind === 'evolution' && st.evoKindPill, isSlotPower && st.slotPowerKindPill]}>
                             {src.kind === 'evolution' && <Icon name="lorc/crystal-shine" size={9} color="#6D28D9" />}
                             {isSlotPower && <Icon name="lorc/anvil-impact" size={9} color="#92400E" noShadow />}
@@ -529,27 +529,29 @@ const BattleDamageStory: React.FC<Props> = ({
   );
 };
 
+const CHART_PAPER = '#FFFDF7';
+
 const st = StyleSheet.create({
   panelOuter: { alignSelf: 'stretch' },
   panel: { padding: 10, gap: 7 },
   panelReel: { padding: 8, gap: 6 },
   expandedBody: { gap: 7 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0, paddingVertical: 2 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0, minHeight: 44 },
   chevronWrap: { width: 14 },
   totalPillWrap: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: '#D4C3A8', paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
   totalPill: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   expandedControls: { flexDirection: 'row', justifyContent: 'flex-end' },
   titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
-  titleText: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', letterSpacing: 0.4, color: INK, flexShrink: 1 },
-  headline: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 16 },
-  chartBox: { position: 'relative', backgroundColor: PAPER.navy, borderRadius: 10, borderWidth: 1.5, borderColor: PAPER.kraftRim, overflow: 'hidden' },
+  titleText: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: INK, flexShrink: 1 },
+  headline: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 18 },
+  chartBox: { position: 'relative', backgroundColor: CHART_PAPER, borderRadius: 12, borderWidth: 1.5, borderColor: '#DCCBB2', overflow: 'hidden' },
   chartTopBar: { position: 'absolute', top: 4, left: 8, right: 8, zIndex: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  chartAxisHint: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: 'rgba(233,220,203,0.74)', letterSpacing: 0.4 },
+  chartAxisHint: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#6B5744' },
   calloutPill: { alignSelf: 'flex-start', backgroundColor: 'rgba(30, 44, 58, 0.92)', borderWidth: 1, borderColor: PAPER.gold, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1.5, maxWidth: '100%' },
-  calloutText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.goldLight, letterSpacing: 0.5 },
-  liveTotal: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', color: PAPER.goldLight, fontVariant: ['tabular-nums'], flexShrink: 0 },
+  calloutText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.goldLight },
+  liveTotal: { fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'], flexShrink: 0 },
   revealClip: { position: 'absolute', overflow: 'hidden', zIndex: 2 },
-  curtain: { ...StyleSheet.absoluteFillObject, backgroundColor: PAPER.navy },
+  curtain: { ...StyleSheet.absoluteFillObject, backgroundColor: CHART_PAPER },
   playheadWrap: { position: 'absolute', left: -14, top: 0, bottom: 0, width: 16, flexDirection: 'row' },
   playheadGlow: { width: 14, height: '100%', backgroundColor: 'rgba(249, 223, 123, 0.24)' },
   playheadLine: { width: 2, height: '100%', backgroundColor: PAPER.gold },
@@ -560,7 +562,7 @@ const st = StyleSheet.create({
   slotPowerStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FCF3D6', borderRadius: 9, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.goldDark, paddingHorizontal: 9, paddingVertical: 6.5 },
   slotPowerIcon: { width: 26, height: 26, borderRadius: 7, borderWidth: 1.5, borderColor: PAPER.goldEdge, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   slotPowerTitle: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink },
-  slotPowerSub: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 14 },
+  slotPowerSub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PAPER.stickerWhite, borderRadius: 9, borderWidth: 1.25, borderColor: '#DCCBB2', paddingHorizontal: 8, paddingVertical: 6.5, minWidth: 0, ...PAPER_SHADOW.sm },
   rowSlotPower: { borderColor: PAPER.goldDark, backgroundColor: '#FCF3D6' },
   rowSelected: { borderColor: PAPER.kraftRim, backgroundColor: TONE.selected },
@@ -568,21 +570,21 @@ const st = StyleSheet.create({
   rowCenter: { flex: 1, minWidth: 0, gap: 4 },
   rowLabelLine: { flexDirection: 'row', alignItems: 'center', gap: 5, minWidth: 0 },
   dot: { width: 7, height: 7, borderRadius: 3.5, flexShrink: 0 },
-  rowName: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: INK, flex: 1, flexShrink: 1 },
+  rowName: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK, flex: 1, flexShrink: 1 },
   mvpBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: PAPER.gold, borderWidth: 1.25, borderColor: PAPER.goldEdge, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, flexShrink: 0 },
-  mvpText: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', color: INK, letterSpacing: 0.5 },
+  mvpText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.5 },
   kindPill: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#DAC8AC', borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, flexShrink: 0 },
   evoKindPill: { backgroundColor: PAPER.lavenderBanner, borderColor: '#C2AEE0' },
   slotPowerKindPill: { backgroundColor: '#FCF3D6', borderWidth: 1, borderColor: PAPER.goldDark },
-  kindText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.5 },
+  kindText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.5 },
   evoKindText: { color: '#6D28D9' },
   slotPowerKindText: { color: '#92400E' },
   barTrack: { position: 'relative', height: 7.5, backgroundColor: PAPER.creamMuted, borderRadius: 999, borderWidth: 0.75, borderColor: '#D6C5AA', overflow: 'hidden' },
   barFillGpu: { ...FILL_LEFT, borderRadius: 999 },
   rowMetrics: { alignItems: 'flex-end', minWidth: 46, flexShrink: 0 },
   rowDmg: { fontFamily: MONO_FONT, fontSize: 13.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  rowSub: { fontFamily: MONO_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkSoft, fontVariant: ['tabular-nums'] },
-  moreBtn: { alignItems: 'center', paddingVertical: 6.5, borderRadius: 8, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
+  rowSub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkSoft, fontVariant: ['tabular-nums'] },
+  moreBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 8, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
   moreBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: INK },
   inspector: { paddingLeft: 4 },
 });
