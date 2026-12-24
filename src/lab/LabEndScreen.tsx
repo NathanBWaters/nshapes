@@ -10,9 +10,6 @@ import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/pape
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK } from '@/components/ui';
 import { SpotlightTarget } from '@/spotlight';
-import { useWardrobe } from '@/context/WardrobeContext';
-import { resolveRigCharacterId } from '@/rig';
-import { describeWardrobeAsset, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LabClimbRidge } from './LabClimbTrail';
@@ -68,17 +65,13 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const foe = labEnemyFor(run.floor, run.difficulty);
   const retries = run.retriesLeft ?? 0;
   const canRetry = !won && !coop.on && retries > 0;
-  /** Dressed in something that followed you home: the hero hops. */
+  /** Dressed in something new: the hero hops. */
   const [hops, setHops] = useState(0);
   const heroSize = short ? 104 : 136;
-  const [trying, setTrying] = useState<WardrobeAssetKey | null>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
-  const { loadouts } = useWardrobe();
   const stories = useMemo(() => crewStories(crew), [crew]);
-  const [rewards] = useState(() => { const r = won ? loadSummitProgress().rewards : null; return r?.runId === run.runId ? r : null; });
-  const rig = resolveRigCharacterId(run.fighter);
-  const look = trying ? describeWardrobeAsset(trying) : null;
-  const wearing = rig && look?.slot ? { ...loadouts[rig], [look.slot]: look.id } : undefined;
+  const [progress] = useState(loadSummitProgress);
+  const rewards = won && progress.rewards?.runId === run.runId ? progress.rewards : null;
 
   const primary = canRetry
     ? { id: 'lab-retry-floor', label: `Retry Floor ${run.floor}`, sub: `${retries} ${retries === 1 ? 'try' : 'tries'} left`, go: onRetry }
@@ -95,7 +88,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
           <View style={s.stage}>
             <Text style={[s.headline, { fontSize: scaleText(short ? 27 : 33, textScale) }]} accessibilityRole="header">{won ? 'You reached the top!' : `Floor ${run.floor} got you`}</Text>
             <View style={s.cast}>
-              <FighterAvatar character={run.fighter} size={heroSize} mood={won ? 'victory' : 'defeat'} reaction={hops > 0 ? { type: 'joy', id: hops } : null} loadoutOverride={wearing} eyeStyle={look?.eyeStyle?.id} emote={look?.emote} emotePlayId={look?.emote ? 1 : 0} paperCutout showStandeeBase />
+              <FighterAvatar character={run.fighter} size={heroSize} mood={won ? 'victory' : 'defeat'} reaction={hops > 0 ? { type: 'joy', id: hops } : null} paperCutout showStandeeBase />
               {!won && <EnemyAvatar enemy={foe.enemy} size={Math.round(heroSize * 0.94)} hp={foeHpLeft} maxHp={foe.hp} mood="idle" lightweight paperCutout showStandeeBase />}
             </View>
             {!won && foeHpLeft > 0 && (
@@ -105,7 +98,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
         </LabPlace>
 
         <View style={s.body}>
-          {rewards && <LabWinRewards rewards={rewards} hero={run.fighter} onTry={(key) => { setTrying(key); if (key) setHops((n) => n + 1); }} onKept={() => setHops((n) => n + 1)} />}
+          {rewards && <LabWinRewards rewards={rewards} progress={progress} hero={run.fighter} onWorn={() => setHops((n) => n + 1)} />}
           <LabSouvenirs run={run} onWear={() => setHops((n) => n + 1)} />
           {(won || coop.on) && stories.length > 0 && <LabCrewStory stories={stories} won={won} onPhoto={() => setPhotoOpen(true)} />}
           {won && <LabClimbRidge floor={run.floor} height={92} style={s.ridge} />}

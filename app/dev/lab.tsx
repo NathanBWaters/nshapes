@@ -14,9 +14,9 @@
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  *   - `?view=fight&states=true` -> one card in each state a card can be in
  */
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { bootLabCrew, bootLabState, type LabBootView } from '@/dev/labBoot';
+import { bootLabCrew, bootLabState, type LabBootState, type LabBootView } from '@/dev/labBoot';
 import { LabMode } from '@/lab/LabMode';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
 import type { CharacterName } from '@/types';
@@ -76,13 +76,16 @@ export default function DevLabStudio() {
   const unlockRaw = firstParam(params.unlock);
   const unlock = unlockRaw === 'all' || unlockRaw === 'none' ? unlockRaw : undefined;
   const crew = Math.min(8, Number(firstParam(params.crew)) || 0);
-  const devBoot = useMemo(() => {
-    if (!bootView) return undefined;
+  const [devBoot, setDevBoot] = useState<LabBootState>();
+  // Not while rendering: a climb that was won pays its prizes, and the wardrobe redraws.
+  useEffect(() => {
+    if (!bootView) { setDevBoot(undefined); return; }
     const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock });
     const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
-    return foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot;
+    setDevBoot(foeHp && boot.fight ? { ...boot, fight: { ...boot.fight, foeHp } } : boot);
   }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, difficulty, unlock, crew]);
 
+  if (bootView && !devBoot) return null;
   return (
     <LabMode
       onExit={handleExit}

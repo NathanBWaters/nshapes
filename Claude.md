@@ -21,7 +21,8 @@ Find **Sets** of three cards. A Set is three cards where every trait is all the 
 **Rules that hold it together:**
 
 * **Difficulties** (`lab/difficulty.ts`): Standard, Challenging, Big Brain. They change foe health, and Big Brain adds one trait to every floor.
-* **What a win pays** (`lab/progress.ts`, `signatures.ts`): a hero's first win at each difficulty brings a new hero; a hero's first win ever brings the item made for them (Rare or Legendary, and it changes a rule); every win lets you keep 1, 2 or 3 styles, by difficulty. Power is never bought between climbs.
+* **What a win pays** (`lab/progress.ts`, `signatures.ts`): a hero's first win at each difficulty brings a new hero; a hero's first win ever brings the item made for them (Rare or Legendary, and it changes a rule); a win brings that hero's look for the difficulty and their easier ones. Power is never bought between climbs.
+* **Looks** (`lab/looks.ts`): 45 of them, one per hero per difficulty, and every style that is not free from the start is in exactly one (a test checks it). So Big Brain with everybody is the whole wardrobe. A new style must be added to a look. A lost climb that reached floor 3 brings home one piece, never a look's first one, its star (`souvenirs.ts`).
 * **Resume** (`lab/runSave.ts`): one solo climb is kept on the device as it stood when the floor began, and after every purchase. Closing the app never gives a free try. Co-op climbs rejoin by room.
 * **Items** (`lab/catalog.ts`): weapons and items are data. What a card says is at most two good lines and one bad one (`itemBullets.ts`), drawn by ONE card, `LabItemCard.tsx`. Never write a second one.
 * **Co-op** (`lab/useCoopLab.ts`, `src/coop/`, `workers/coop-room/`): up to 8 friends against the same foe, each on their own board. The server is shared by every version of the app: do not change what it accepts without thinking of older clients.
@@ -162,7 +163,7 @@ Parked, not used by the game: `remotion/`, `workers/clip-renderer/` and `src/dir
 ## Dev pages (`/dev`)
 
 * **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal`; `start=true`.
-* **`/dev/fighters`** creatures and their moods · **`/dev/rig-studio`** hero rigs · **`/dev/living-items`** wardrobe pieces that move · **`/dev/sound`** · **`/dev/spotlight`** guides · **`/dev/analytics`** · **`/dev/assets`**, **`/dev/svg-pipeline`** pictures.
+* **`/dev/looks`** every look, worn by the hero who wins it (`?hero=panda`) · **`/dev/fighters`** creatures and their moods · **`/dev/rig-studio`** hero rigs · **`/dev/living-items`** wardrobe pieces that move · **`/dev/sound`** · **`/dev/spotlight`** guides · **`/dev/analytics`** · **`/dev/assets`**, **`/dev/svg-pipeline`** pictures.
 
 ## Tests
 

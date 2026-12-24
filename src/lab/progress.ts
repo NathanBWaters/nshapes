@@ -1,14 +1,15 @@
 /**
- * What you keep between climbs: who is in the cast, which signature items are in the shops, and which styles you won.
+ * What you keep between climbs: who is in the cast, which signature items are in the shops, and who has won what.
  *
  * A win pays at most three things. The first win of a hero at each difficulty brings a new hero. The first win of a
- * hero brings the item made for them. And every win lets you keep styles: 1, 2 or 3 of them, by difficulty.
+ * hero brings the item made for them. And a win brings that hero's look for the difficulty, with every easier one
+ * they did not have yet (`looks.ts`).
  */
 import type { CharacterName } from '@/types';
-import { ALL_WARDROBE_ASSET_KEYS, describeWardrobeAsset, PEAK_SOUVENIRS, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 import { LAB_DIFFICULTIES, labDifficulty, labDifficultyRank } from './difficulty';
+import { looksUpTo, LAB_LOOKS, type LabLook } from './looks';
 import { LAB_RUN_KEY } from './runSave';
 import { LAB_FRIEND_OF, LAB_LOCKED_HEROES, LAB_SIGNATURE_ITEM, LAB_STARTING_HEROES } from './signatures';
 import type { LabDifficultyId, LabRunState } from './types';
@@ -16,16 +17,14 @@ import type { LabDifficultyId, LabRunState } from './types';
 export const SUMMIT_PROGRESS_KEY = 'summit_progress';
 /** Written by the modes this game used to have, and by Summit Peak before it kept progress: not a new player. */
 export const PLAYED_BEFORE_KEYS = ['adventure_v2_save', 'spire_v1_meta', 'spire_v1_run', 'lab_souvenirs', LAB_RUN_KEY] as const;
-export const STYLE_CHOICES = 3;
 
 /** One win's prizes. Kept with the progress, so the summit screen shows the same three things however often it opens. */
 export interface SummitRewards {
   runId: string;
   hero: CharacterName | null;
   item: string | null;
-  /** One row of styles per pick. */
-  rounds: WardrobeAssetKey[][];
-  kept: WardrobeAssetKey[];
+  /** The looks this win brought, by their difficulty, easiest first. */
+  looks: LabDifficultyId[];
 }
 
 export interface SummitProgress {
@@ -63,7 +62,7 @@ export function loadSummitProgress(): SummitProgress {
       climbs: Number.isFinite(raw.climbs) ? Math.max(0, Math.floor(raw.climbs as number)) : 0,
       lastHero: raw.lastHero && CAST.has(raw.lastHero) ? raw.lastHero : null,
       lastDifficulty: LAB_DIFFICULTIES.some(d => d.id === raw.lastDifficulty) ? (raw.lastDifficulty as LabDifficultyId) : 'standard',
-      rewards: raw.rewards && typeof raw.rewards.runId === 'string' && Array.isArray(raw.rewards.rounds) && Array.isArray(raw.rewards.kept) ? raw.rewards : null,
+      rewards: raw.rewards && typeof raw.rewards.runId === 'string' && Array.isArray(raw.rewards.looks) ? raw.rewards : null,
     };
   } catch { return base; }
 }
@@ -101,49 +100,23 @@ export function heroNextIn(p: SummitProgress, hero: CharacterName, difficulty: L
   return LAB_LOCKED_HEROES.find(h => h !== hero && !p.heroes.includes(h)) ?? null;
 }
 
-const dice = (seed: number) => {
-  let x = (seed * 2654435761) >>> 0 || 1;
-  return (n: number) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % n; };
-};
-const kindOf = (key: WardrobeAssetKey): string => { const d = describeWardrobeAsset(key); return d?.slot ?? d?.kind ?? 'other'; };
+/** A look is won by a win at its difficulty or a harder one. */
+export const hasLook = (p: SummitProgress, look: LabLook): boolean => labDifficultyRank(hardestWin(p, look.hero)) >= labDifficultyRank(look.difficulty) && hardestWin(p, look.hero) !== null;
+export const looksWon = (p: SummitProgress): number => LAB_LOOKS.filter(look => hasLook(p, look)).length;
 
-/** Rows of three to pick from: never the same kind twice in a row, and something alive in each while there is any. */
-export function rollStyleRounds(seed: number, picks: number, owned: ReadonlySet<string>): WardrobeAssetKey[][] {
-  const roll = dice(seed);
-  let left = ALL_WARDROBE_ASSET_KEYS.filter(k => !owned.has(k));
-  const rounds: WardrobeAssetKey[][] = [];
-  for (let i = 0; i < picks && left.length > 0; i++) {
-    const row: WardrobeAssetKey[] = [];
-    while (row.length < STYLE_CHOICES && left.length > 0) {
-      const kinds = new Set(row.map(kindOf));
-      const alive = row.length === 0 ? left.filter(k => PEAK_SOUVENIRS.includes(k)) : [];
-      const other = left.filter(k => !kinds.has(kindOf(k)));
-      const from = alive.length ? alive : other.length ? other : left;
-      const got = from[roll(from.length)];
-      row.push(got);
-      left = left.filter(k => k !== got);
-    }
-    // The living one is not always first.
-    row.push(...row.splice(0, roll(row.length)));
-    rounds.push(row);
-  }
-  return rounds;
-}
+/** The next look this hero has not won, if there is one. */
+export const nextLook = (p: SummitProgress, hero: CharacterName): LabLook | null =>
+  LAB_LOOKS.find(look => look.hero === hero && !hasLook(p, look)) ?? null;
 
-/** Styles nobody picked (the app was closed on the summit): the first of each row is yours, so a win always pays. */
-export function settleStyles(p: SummitProgress = loadSummitProgress()): SummitProgress {
-  const r = p.rewards;
-  if (!r || r.kept.length >= r.rounds.length) return p;
-  const rest = r.rounds.slice(r.kept.length).map(row => row[0]).filter(Boolean);
-  WardrobeStorage.unlockAssets(rest);
-  return save({ ...p, rewards: { ...r, kept: [...r.kept, ...rest] } });
+/** Every look that has been won is in the wardrobe, also for wins from before there were looks. */
+export function giveWonLooks(p: SummitProgress = loadSummitProgress()): void {
+  WardrobeStorage.unlockAssets(LAB_LOOKS.filter(look => hasLook(p, look)).flatMap(look => look.pieces));
 }
 
 /** A climb reached the top. Pays once per climb; asking again gives the same answer. */
 export function winSummit(run: Pick<LabRunState, 'runId' | 'seed' | 'fighter' | 'difficulty'>): SummitRewards {
-  const before = loadSummitProgress();
-  if (before.rewards?.runId === run.runId) return before.rewards;
-  const p = settleStyles(before);
+  const p = loadSummitProgress();
+  if (p.rewards?.runId === run.runId) return p.rewards;
   const difficulty = labDifficulty(run.difficulty);
   // A borrowed hero (co-op) who wins stays.
   const borrowed = CAST.has(run.fighter) && !p.heroes.includes(run.fighter) ? run.fighter : null;
@@ -152,24 +125,16 @@ export function winSummit(run: Pick<LabRunState, 'runId' | 'seed' | 'fighter' | 
   const item = signature && !p.items.includes(signature) ? signature : null;
   const wins = p.wins[run.fighter] ?? {};
   const rewards: SummitRewards = {
-    runId: run.runId, hero, item, kept: [],
-    rounds: rollStyleRounds(run.seed + p.climbs * 97 + labDifficultyRank(difficulty.id), difficulty.styles, WardrobeStorage.getUnlockedAssets()),
+    runId: run.runId, hero, item,
+    looks: looksUpTo(run.fighter, difficulty.id).filter(look => !hasLook(p, look)).map(look => look.difficulty),
   };
-  save({
+  giveWonLooks(save({
     ...p, rewards,
     heroes: hero ? [...p.heroes, hero] : p.heroes,
     items: item ? [...p.items, item] : p.items,
     wins: { ...p.wins, [run.fighter]: { ...wins, [difficulty.id]: (wins[difficulty.id] ?? 0) + 1 } },
-  });
+  }));
   return rewards;
-}
-
-/** Keep one style from the row that is open now. */
-export function keepStyle(runId: string, key: WardrobeAssetKey): SummitRewards | null {
-  const p = loadSummitProgress(), r = p.rewards;
-  if (!r || r.runId !== runId || !r.rounds[r.kept.length]?.includes(key)) return r;
-  WardrobeStorage.unlockAssets([key]);
-  return save({ ...p, rewards: { ...r, kept: [...r.kept, key] } }).rewards;
 }
 
 /** Dev pages and tests: the whole cast and every item. */

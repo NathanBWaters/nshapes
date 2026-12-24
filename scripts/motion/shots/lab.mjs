@@ -104,7 +104,7 @@ export default {
   },
   'lab-souvenir': {
     id: 'lab-souvenir',
-    about: 'Summit Peak, the end of a lost climb: the souvenir that followed you home pops in, then it is put on',
+    about: 'Summit Peak, the end of a lost climb: the piece you found pops in, then it is put on',
     path: '/dev/lab?view=defeat&floor=5&fighter=Fox&seed=9',
     viewport: { width: 390, height: 844 },
     ready: (p, h) => h.until('lab-souvenirs'),
@@ -130,15 +130,24 @@ export default {
   },
   'lab-win-prizes': {
     id: 'lab-win-prizes',
-    about: 'The top of Summit Peak: the styles, the new hero and the item spring in one after the other, then a style is tried on and kept',
+    about: 'The top of Summit Peak: the look, the new hero and the item spring in one after the other, then one piece and the whole look are put on',
     path: '/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4',
     ready: (p, h) => h.until('lab-win-rewards'),
     actions: [
-      { at: 70, do: p => p.locator('[data-testid^="lab-style-"]').first().dispatchEvent('click') },
-      { at: 100, do: p => p.locator('[data-testid="lab-style-keep"]').dispatchEvent('click') },
+      { at: 70, do: p => p.locator('[data-testid^="lab-look-piece-"]').first().dispatchEvent('click') },
+      { at: 100, do: p => p.locator('[data-testid^="lab-look-wear-"]').dispatchEvent('click') },
     ],
     trigger: async () => {},
     frames: 140, preroll: 1, settleMs: 0, ambient: 0,
+  },
+  'lab-look-try': {
+    id: 'lab-look-try',
+    about: 'Base camp: the look this climb wins is tried on, and the hero hops in it',
+    path: '/dev/lab',
+    ready: (p, h) => h.until('lab-look-to-win'),
+    prepare: (p, h) => h.advance(1500),
+    trigger: (p, h) => h.tap('lab-look-to-win'),
+    frames: 70,
   },
   'lab-photo': {
     id: 'lab-photo',

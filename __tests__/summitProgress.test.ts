@@ -1,14 +1,16 @@
 /** What Summit Peak keeps: progress and prizes, the climb you are in, the demo, who was who, and the backup code. */
-import { ALL_WARDROBE_ASSET_KEYS } from '@/rig/cosmeticUnlocks';
+import { ALL_WARDROBE_ASSET_KEYS,isValidWardrobeAssetKey,STARTER_WARDROBE_ASSET_SET } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { eraseSummit,canUndoImport,exportBackup,importBackup,undoImport } from '@/lab/backup';
 import { LAB_FIGHTER_PASSIVES,LAB_RELIC_MAP,LAB_RELICS,LAB_WEAPON_MAP } from '@/lab/catalog';
 import { crewStories,type CrewClimber,type CrewStats } from '@/lab/crewStory';
 import { DEMO_LESSONS,demoAnswer,demoLesson,demoMistake,isDemoRun,playDemoSet,startDemo,turnDemoPage } from '@/lab/demo';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
+import { dressedIn,wears } from '@/lab/LabLookPieces';
+import { LAB_LOOKS,labLook,lookHint } from '@/lab/looks';
 import { createLabRunForFighter,generateLabShop,startLabFloor } from '@/lab/engine';
 import {
-countClimb,hardestWin,heroNextIn,isNewPlayer,keepStyle,loadSummitProgress,markDemoDone,settleStyles,SUMMIT_PROGRESS_KEY,winSummit,
+countClimb,giveWonLooks,hardestWin,heroNextIn,isNewPlayer,loadSummitProgress,looksWon,markDemoDone,nextLook,SUMMIT_PROGRESS_KEY,winSummit,
 } from '@/lab/progress';
 import { clearLabRun,LAB_RUN_KEY,loadLabRun,saveLabRun } from '@/lab/runSave';
 import { heroWhoBrings,LAB_LOCKED_HEROES,LAB_SIGNATURE_ITEM,LAB_STARTING_HEROES } from '@/lab/signatures';
@@ -44,18 +46,18 @@ describe('who is in the cast', () => {
 });
 
 describe('winning a climb', () => {
-  it('pays a new hero, the item made for the winner, and styles by difficulty, once per climb', () => {
+  it('pays a new hero, the item made for the winner, and their look, once per climb', () => {
     const first = win('Sly Fox');
-    expect([first.hero, first.item, first.rounds.length]).toEqual(['Bandit Raccoon', 'lightning-tail', 1]);
+    expect([first.hero, first.item, first.looks]).toEqual(['Bandit Raccoon', 'lightning-tail', ['standard']]);
     expect(win('Sly Fox')).toEqual(first);
     const p = loadSummitProgress();
     expect([p.heroes.includes('Bandit Raccoon'), p.items, hardestWin(p, 'Sly Fox')]).toEqual([true, ['lightning-tail'], 'standard']);
 
     const again = win('Sly Fox', 'standard', 2);
-    expect([again.hero, again.item, again.rounds.length]).toEqual([null, null, 1]);
+    expect([again.hero, again.item, again.looks]).toEqual([null, null, []]);
     const harder = win('Sly Fox', 'big_brain', 3);
     expect(harder.hero).not.toBeNull();
-    expect(harder.rounds).toHaveLength(LAB_DIFFICULTIES[2].styles);
+    expect(harder.looks).toEqual(['challenging', 'big_brain']);
     expect(hardestWin(loadSummitProgress(), 'Sly Fox')).toBe('big_brain');
   });
 
@@ -72,29 +74,60 @@ describe('winning a climb', () => {
     expect(win('Monkey').hero).toBe('Monkey');
   });
 
-  it('keeps the style you pick, only from the open row, and never offers one you own', () => {
-    const r = win('Corgi', 'challenging');
-    const [a, b] = r.rounds;
-    expect(new Set([...a, ...b]).size).toBe(6);
-    expect(keepStyle(r.runId, b[0])!.kept).toEqual([]);
-    expect(keepStyle(r.runId, a[2])!.kept).toEqual([a[2]]);
-    expect(WardrobeStorage.isAssetUnlocked(a[2])).toBe(true);
-    expect(settleStyles().rewards!.kept).toEqual([a[2], b[0]]);
-    const next = win('Corgi', 'big_brain').rounds.flat();
-    expect(next).not.toContain(a[2]);
-    expect(next).not.toContain(b[0]);
-  });
-
-  it('still pays when every style is owned', () => {
-    WardrobeStorage.unlockAssets(ALL_WARDROBE_ASSET_KEYS);
-    expect(win('Corgi')).toMatchObject({ rounds: [], hero: 'March Hare', item: 'golden-bone' });
-  });
-
   it('reads a broken save as a new game', () => {
     for (const junk of ['nope', '[]', '{"heroes":7,"wins":3,"rewards":{"runId":1}}', 'null']) {
       storage.set(SUMMIT_PROGRESS_KEY, junk);
       expect([loadSummitProgress().heroes, loadSummitProgress().rewards]).toEqual([LAB_STARTING_HEROES, null]);
     }
+  });
+});
+
+describe('looks', () => {
+  const has = (hero: LabRunState['fighter']) => LAB_DIFFICULTIES.map(d => labLook(hero, d.id)!.pieces.every(k => WardrobeStorage.isAssetUnlocked(k)));
+
+  it('is one for every hero at every difficulty, and every locked style is in exactly one', () => {
+    expect(LAB_LOOKS.map(l => l.id).sort()).toEqual(LAB_FIGHTER_PASSIVES.flatMap(f => LAB_DIFFICULTIES.map(d => `${f.fighter}:${d.id}`)).sort());
+    const pieces = LAB_LOOKS.flatMap(l => l.pieces);
+    expect(pieces.filter(k => !isValidWardrobeAssetKey(k))).toEqual([]);
+    expect([...pieces].sort()).toEqual(ALL_WARDROBE_ASSET_KEYS.filter(k => !STARTER_WARDROBE_ASSET_SET.has(k)).sort());
+    expect(new Set(LAB_LOOKS.map(l => l.name)).size).toBe(45);
+    for (const l of LAB_LOOKS) expect([l.id, l.pieces.length >= 3, l.pieces[0].startsWith('cosmetic:')]).toEqual([l.id, true, true]);
+  });
+
+  it('a win brings its look and the easier ones, never the harder ones or somebody else’s', () => {
+    win('Corgi', 'challenging');
+    expect([has('Corgi'), has('Panda')]).toEqual([[true, true, false], [false, false, false]]);
+    expect(win('Panda', 'big_brain').looks).toEqual(['standard', 'challenging', 'big_brain']);
+    expect(has('Panda')).toEqual([true, true, true]);
+    expect(win('Panda', 'standard', 2).looks).toEqual([]);
+    const p = loadSummitProgress();
+    expect([looksWon(p), nextLook(p, 'Corgi')?.difficulty, nextLook(p, 'Panda'), nextLook(p, 'Axolotl')?.difficulty]).toEqual([5, 'big_brain', null, 'standard']);
+  });
+
+  it('Big Brain with everybody is the whole wardrobe', () => {
+    for (const { fighter } of LAB_FIGHTER_PASSIVES) win(fighter, 'big_brain');
+    expect(ALL_WARDROBE_ASSET_KEYS.filter(k => !WardrobeStorage.isAssetUnlocked(k))).toEqual([]);
+    expect(looksWon(loadSummitProgress())).toBe(45);
+  });
+
+  it('dresses wins from before there were looks, and an old prize row does not get in the way', () => {
+    storage.set(SUMMIT_PROGRESS_KEY, JSON.stringify({ v: 1, wins: { 'Sly Fox': { challenging: 2 } }, rewards: { runId: 'x', hero: null, item: null, rounds: [['cosmetic:lollipop']], kept: [] } }));
+    giveWonLooks();
+    expect([has('Sly Fox'), loadSummitProgress().rewards]).toEqual([[true, true, false], null]);
+  });
+
+  it('can be worn whole, over nothing else, in the hero’s own coat', () => {
+    for (const l of LAB_LOOKS) {
+      const on = dressedIn(l, { hat: 'propeller_beanie', cape: 'hero_cape', coat: 'smoke', swatches: { hat: 'x' } });
+      expect([l.id, wears(on, l.pieces[0]), on.coat, on.swatches]).toEqual([l.id, true, 'smoke', {}]);
+      expect([l.id, on.hat === 'propeller_beanie', on.cape === 'hero_cape']).toEqual([l.id, false, false]);
+      expect(l.pieces.filter(k => wears(on, k)).length).toBeGreaterThanOrEqual(3 - (l.pieces.length === 3 ? 1 : 0));
+    }
+  });
+
+  it('says who wins a locked style', () => {
+    expect([lookHint('cosmetic:royal_crown'), lookHint('cosmetic:angry_goose'), lookHint('cosmetic:propeller_beanie')])
+      .toEqual(['Win as Corgi on Challenging or harder', 'Win as Sly Fox on Big Brain', 'Yours from the start!']);
   });
 });
 

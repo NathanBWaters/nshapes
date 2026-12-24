@@ -2,7 +2,7 @@
  * Base camp: pick who climbs. The hero stands in the snow, big; the fifteen others wait below; one tap on any of the
  * three things a hero brings (their gift and two weapons) says what it does. One gold button starts the climb.
  */
-import React, { memo, useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
@@ -11,6 +11,8 @@ import { CraftIcon, PaperTextureLayer, StitchedButton, type CraftIconName } from
 import { GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK, TactilePressable } from '@/components/ui';
 import type { CharacterName } from '@/types';
+import { sfx } from '@/audio';
+import { useWardrobe } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -20,8 +22,10 @@ import { LAB_ATTR_MAP, LAB_FIGHTER_PASSIVES, getLabFighterPassive } from './cata
 import { labHeroBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabDifficultyPicker } from './LabDifficultyPicker';
+import { dressedIn, LookPiece } from './LabLookPieces';
+import { labLook, type LabLook } from './looks';
 import { labDifficulty } from './difficulty';
-import { hardestWin, type SummitProgress } from './progress';
+import { hardestWin, hasLook, type SummitProgress } from './progress';
 import { heroWhoBrings } from './signatures';
 import type { LabDifficultyId } from './types';
 import { LabItemArt, labItemInfo } from './LabItemCard';
@@ -85,6 +89,24 @@ const HeroLands: React.FC<{ size: number; testID: string; children: React.ReactN
   return <Animated.View testID={testID} style={[{ height: size }, drop]}>{children}</Animated.View>;
 };
 
+/** The look this climb wins, hanging beside the hero. A tap tries it on. */
+const LookToWin: React.FC<{ look: LabLook; won: boolean; on: boolean; short: boolean; onPress: () => void }> = ({ look, won, on, short, onPress }) => {
+  const textScale = useTextScale();
+  return (
+    <TactilePressable testID="lab-look-to-win" onPress={onPress} style={[s.look, short && s.lookShort, on && s.lookOn]} accessibilityRole="button" accessibilityState={{ selected: on }}
+      accessibilityLabel={`${look.name}. ${won ? 'You have this look' : 'Win this climb to get this look'}. Tap to try it on`}>
+      <View style={s.lookTop}>
+        <CraftIcon name={won ? 'check-badge' : 'lock'} size={15} />
+        <Text style={[s.lookLead, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{won ? 'Yours' : 'Win this'}</Text>
+      </View>
+      <View style={s.lookPieces}>
+        {look.pieces.map(piece => <View key={piece} style={[s.lookPiece, short && s.lookPieceShort]}><LookPiece piece={piece} hero={look.hero} size={short ? 30 : 38} /></View>)}
+      </View>
+      <Text style={[s.lookName, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={2}>{look.name}</Text>
+    </TactilePressable>
+  );
+};
+
 export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
   fighter, onPick, mode, onMode, progress, welcome = false, difficulty, onDifficulty, waiting, onResume, onStart, onSurprise, onExit, topInset, bottomInset, renderCoop,
 }) => {
@@ -108,7 +130,14 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
       if (!locked) onPick(next);
     };
   }, [coop, onPick, progress.heroes]);
-  const pick = useCallback((next: CharacterName) => { setOpen('gift'); latestPick.current(next); }, []);
+  /** Trying on what this climb wins. It stays on while you look at the difficulties, and comes off with the next hero. */
+  const [trying, setTrying] = useState(false);
+  const [hops, setHops] = useState(0);
+  const { getLoadout } = useWardrobe();
+  const look = stageLocked ? null : labLook(onStage, difficulty);
+  const wearing = useMemo(() => (trying && look ? dressedIn(look, getLoadout(look.hero)) : null), [getLoadout, look, trying]);
+  const tryOn = () => { sfx(trying ? 'deselect' : 'confirm'); setTrying(!trying); if (!trying) setHops(n => n + 1); };
+  const pick = useCallback((next: CharacterName) => { setOpen('gift'); setTrying(false); latestPick.current(next); }, []);
   const hero = getLabFighterPassive(fighter);
   const weapons = hero.starterWeapons.map(id => labItemInfo('weapon', id)).filter((w): w is NonNullable<typeof w> => Boolean(w));
   const short = height < 700;
@@ -199,10 +228,11 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
             <>
               <HeroLands key={onStage} size={heroSize} testID={`lab-hero-${onStage}`}>
                 <View style={stageLocked && s.shadow}>
-                  <FighterAvatar character={onStage} size={heroSize} mood={stageLocked ? 'idle' : 'victory'} silhouette={stageLocked} paperCutout={!stageLocked} showStandeeBase />
+                  <FighterAvatar character={onStage} size={heroSize} mood={stageLocked ? 'idle' : 'victory'} silhouette={stageLocked} paperCutout={!stageLocked} showStandeeBase loadoutOverride={wearing} reaction={hops > 0 ? { type: 'joy', id: hops } : null} />
                 </View>
               </HeroLands>
               <LabSign text={onStage} size={short ? 17 : 20} />
+              {look && <LookToWin look={look} won={hasLook(progress, look)} on={trying} short={short} onPress={tryOn} />}
               <TactilePressable testID="lab-surprise-fighter" onPress={onSurprise} style={s.dice} accessibilityRole="button" accessibilityLabel="Climb as a random hero">
                 <CraftIcon name="dice" size={26} />
               </TactilePressable>
@@ -243,6 +273,15 @@ const s = StyleSheet.create({
   heroStageCoop: { paddingBottom: 8 },
   logo: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', letterSpacing: 1, textShadowColor: '#28506B', textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 1 },
   dice: { position: 'absolute', right: 4, bottom: 10, width: 50, height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: PAPER.goldLight, borderWidth: 2, borderBottomWidth: 4.5, borderColor: '#8A5A0B' },
+  look: { position: 'absolute', left: 4, bottom: 8, width: 104, alignItems: 'center', gap: 3, paddingVertical: 6, paddingHorizontal: 5, borderRadius: 14, backgroundColor: 'rgba(255, 250, 238, 0.92)' },
+  lookShort: { width: 84, paddingVertical: 4, gap: 1 },
+  lookOn: { backgroundColor: '#BFE8DF' },
+  lookTop: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  lookLead: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
+  lookPieces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  lookPiece: { width: 44, height: 42, alignItems: 'center', justifyContent: 'center' },
+  lookPieceShort: { width: 35, height: 33 },
+  lookName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
   modes: { flexDirection: 'row', padding: 3, borderRadius: 17, backgroundColor: 'rgba(54, 36, 18, 0.62)' },
   mode: { height: 38, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 14, opacity: 0.94, backgroundColor: 'rgba(255, 250, 238, 0.72)' },
   modeOn: { backgroundColor: PAPER.goldLight, opacity: 1 },

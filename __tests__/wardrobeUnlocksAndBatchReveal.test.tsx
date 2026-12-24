@@ -12,7 +12,7 @@ import { MOCHI_INK } from '@/rig/mannequin';
 import { COSMETICS,COSMETICS_BY_ID,getCosmeticSwatchOptions } from '@/rig/cosmetics';
 import { EYEWEAR_BY_ID } from '@/rig/cosmetics/eyewear';
 import { SkeletalRigRenderer } from '@/rig';
-import { formatWardrobeUnlockHint,getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
+import { lookHint } from '@/lab/looks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { wrapWardrobe as wrap } from './testUtils/audioFxTestHarness';
 
@@ -42,7 +42,7 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       const view = render(wrap(<StyleStoreModal visible onClose={noop} initialCharacter="orange_tabby" />));
       expect([Boolean(view.getByTestId('style-store-unlock-count')), Boolean(view.getByText('13/191')), Boolean(view.getByTestId('style-store-locked-royal_crown'))]).toEqual([true, true, true]);
       press(view, 'style-store-item-royal_crown');
-      const royalCrownHint = formatWardrobeUnlockHint(getWardrobeUnlockSource('cosmetic:royal_crown'));
+      const royalCrownHint = lookHint('cosmetic:royal_crown');
       expect([
         WardrobeStorage.get('orange_tabby').hat,
         Boolean(view.getByText(new RegExp(royalCrownHint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))),

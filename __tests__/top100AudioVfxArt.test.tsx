@@ -25,7 +25,7 @@ import { EnemyAvatar } from '@/components/enemies/EnemyAvatar';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { dyeOf } from '@/heroes/wardrobe';
 import { COSMETICS } from '@/rig/cosmetics';
-import { formatWardrobeUnlockHint,getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
+import { lookHint } from '@/lab/looks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import {
 MAX_NB3_WEB_KEEPALIVE,
@@ -251,7 +251,7 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
     expect(view.getByText(/Win a climb with Panda and Monkey joins/)).toBeTruthy();
 
     fireEvent.press(view.getByTestId('style-store-item-royal_crown'));
-    const expectedHint = formatWardrobeUnlockHint(getWardrobeUnlockSource('cosmetic:royal_crown'));
+    const expectedHint = lookHint('cosmetic:royal_crown');
     expect(view.getByText(new RegExp(expectedHint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeTruthy();
     expect(view.getByTestId('style-store-preview-banner')).toBeTruthy();
     expect(WardrobeStorage.get('orange_tabby').hat).toBeNull();

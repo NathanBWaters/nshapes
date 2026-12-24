@@ -110,7 +110,7 @@ import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
 import { LabTreasureChestModal } from './LabTreasureChestModal';
-import { countClimb, loadSummitProgress, markDemoDone, rememberPick, settleStyles, winSummit } from './progress';
+import { countClimb, loadSummitProgress, markDemoDone, rememberPick, winSummit } from './progress';
 import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
 import { useCoopLab } from './useCoopLab';
 import type { ChainStep, LabDifficultyId, LabFightState, LabRunState } from './types';
@@ -1052,7 +1052,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
     commitLabFight('lab_exit');
     // A won climb is over once you leave the summit. Anything else waits for you.
-    if (keepsRef.current && curRun?.phase === 'victory') { settleStyles(); if (!coopRef.current?.isCoop) clearLabRun(); }
+    if (keepsRef.current && curRun?.phase === 'victory' && !coopRef.current?.isCoop) clearLabRun();
     onExit();
   }, [clearChainTimers, clearKillCamTimer, onExit, victoryZoom]);
 
@@ -1156,7 +1156,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   // The setup screen reads the cast and the waiting climb each time it opens.
   const atSetup = !run || run.phase === 'setup';
-  const progress = useMemo(() => (atSetup ? settleStyles() : loadSummitProgress()), [atSetup]);
+  const progress = useMemo(() => { void atSetup; return loadSummitProgress(); }, [atSetup]);
   const waiting = useMemo(() => (atSetup && keepsRef.current ? loadLabRun() : null), [atSetup]);
   const pickDifficulty = useCallback((id: LabDifficultyId) => {
     sfx('click');
@@ -2062,7 +2062,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             commitLabFight('lab_play_again');
             if (coop.isCoop) coop.leaveRoom();
             launchedFightIdRef.current = null;
-            if (keepsRef.current) { settleStyles(); if (!coop.isCoop) clearLabRun(); }
+            if (keepsRef.current && !coop.isCoop) clearLabRun();
             setRun(null);
             setFight(null);
           }}

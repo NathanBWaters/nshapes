@@ -5,6 +5,7 @@ import Animated from 'react-native-reanimated';
 import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
+import { giveWonLooks } from '@/lab/progress';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { LazyLabMode, LazySettingsSheet, LazyStyleStoreModal } from '@/utils/lazyRegistry';
@@ -42,6 +43,9 @@ const Game: React.FC<GameProps> = ({ initialCoopCode, initialCoopServer, initial
     answeredRef.current = initialCoopCode;
     go({ way: 'party', coopCode: initialCoopCode, coopServer: initialCoopServer, fighter: initialFighter }, 1);
   }, [go, initialCoopCode, initialCoopServer, initialFighter]);
+
+  // Wins from before there were looks, or from a restored game, dress the wardrobe too.
+  useEffect(() => { giveWonLooks(); }, [resets]);
 
   const atMenu = climb === null;
   useEffect(() => {

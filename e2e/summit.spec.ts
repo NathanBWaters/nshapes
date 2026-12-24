@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advanceAfterLabFloorWin, createLabRunForFighter, startLabFloor } from '../src/lab/engine';
+import { advanceAfterLabFloorWin, createLabRunForFighter, LAB_FINAL_FLOOR, startLabFloor } from '../src/lab/engine';
+import { isValidCombination } from '../src/utils/gameUtils';
 import { assertAllTextVisible } from './support/textVisible';
 
 /** The whole game from the front door: a new player's demo, Start and Resume, and what a win brings. */
@@ -111,8 +112,32 @@ test('quit in the Shop, come back to the same Shop', async ({ page }) => {
   expect((await stored(page, 'lab_run')).run.shop.offers.map((o: { itemId: string }) => o.itemId)).toEqual(run.shop!.offers.map(o => o.itemId));
 });
 
+test('the last blow on Big Brain, played for real, brings all three looks and keeps them', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = watch(page);
+  let run = createLabRunForFighter('Corgi', 77, { difficulty: 'big_brain' });
+  run = { ...run, floor: LAB_FINAL_FLOOR };
+  const started = startLabFloor(run), fight = { ...started.fight, foeHp: 1 };
+  await page.setViewportSize(PHONES[1]);
+  await seed(page, { summit_progress: RETURNING, lab_run: JSON.stringify({ v: 1, run: started.run, fight }) });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('menu-start').click({ timeout: 60_000 });
+  await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(900);
+  const { board, activeAttributes } = fight;
+  const trio = board.flatMap((_, a) => board.slice(a + 1).flatMap((_x, j) => board.slice(a + j + 2).map((_y, k) => [a, a + j + 1, a + j + k + 2])))
+    .find(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid)!;
+  for (const at of trio) await page.locator('[data-testid^="card-slot-"]').nth(at).click();
+
+  await expect(page.getByTestId('lab-win-rewards')).toBeVisible({ timeout: 30_000 });
+  for (const id of ['standard', 'challenging', 'big_brain']) await expect(page.getByTestId(`lab-reward-look-${id}`)).toBeAttached();
+  await expect(page.getByTestId('lab-next-look')).toHaveCount(0);
+  expect((await stored(page, 'summit_progress')).rewards.looks).toEqual(['standard', 'challenging', 'big_brain']);
+  expect(errors).toEqual([]);
+});
+
 for (const size of PHONES) {
-  test(`a win brings a style, a hero and an item, and four friends get their story and their photo (${size.width}×${size.height})`, async ({ page }) => {
+  test(`a win brings a look, a hero and an item, and four friends get their story and their photo (${size.width}×${size.height})`, async ({ page }) => {
     test.setTimeout(120_000);
     const errors = watch(page);
     await page.setViewportSize(size);
@@ -124,11 +149,11 @@ for (const size of PHONES) {
     await page.waitForTimeout(900);
     await assertAllTextVisible(page, 'Victory');
 
-    await page.locator('[data-testid^="lab-style-cosmetic-"], [data-testid^="lab-style-emote-"], [data-testid^="lab-style-eye-"]').first().click();
-    await page.getByTestId('lab-style-keep').click();
-    await expect(page.getByTestId('lab-styles-kept')).toBeVisible();
-    const kept = (await stored(page, 'summit_progress')).rewards.kept;
-    expect(kept).toHaveLength(1);
+    expect((await stored(page, 'summit_progress')).rewards.looks).toEqual(['standard']);
+    await page.getByTestId('lab-look-wear-standard').click();
+    await expect(page.getByTestId('lab-look-wear-standard')).toContainText('Take it off');
+    await assertAllTextVisible(page, 'Dressed');
+    await expect(page.getByTestId('lab-next-look')).toContainText('Challenging');
 
     await expect(page.locator('[data-testid="lab-crew-story"] [data-testid^="lab-crew-"]')).toHaveCount(4);
     await page.getByTestId('lab-take-photo').click();

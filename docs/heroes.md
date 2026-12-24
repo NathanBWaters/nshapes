@@ -89,10 +89,14 @@ To add one:
 
 1. Describe its pieces in `scripts/art/heroes/items.json`, paint them with `items.py`, set their widths in `itemSizes.json`, cut them with `items.mjs`.
 2. Add a row to `LIVING` in `src/heroes/living.ts`: its slot, its layers from back to front, how each one idles (`sway`, `bob`, `swim`, `orbit`, `rise`, `fall`…) and what it does when it is kicked (`hop`, `flip`, `pop`, `grow`…). One joke per item, told by one moving piece.
-3. Give it a name and one line in `src/rig/cosmetics/living.ts`. It is then in the Style Store and comes home from Summit Peak by itself.
+3. Give it a name and one line in `src/rig/cosmetics/living.ts`. It is then in the Style Store. Put it in a look in `src/lab/looks.ts`, so that somebody can win it.
 4. Capture `living-hats` or `living-kit` (add its id to the shot) and read the frames.
 
-**Souvenirs** (`src/lab/souvenirs.ts`): three living items are free from the start. The others follow you home: one from any Summit Peak climb that reached floor 3, and a second one from the top. Once per climb, however often it is retried. The end screen shows them and dresses the hero in one tap.
+## Looks
+
+Every hero has three looks, one per difficulty (`src/lab/looks.ts`, all of them at `/dev/looks`). Winning brings the look of that difficulty and the easier ones. Every style that is not free from the start is in exactly one look, and a test fails when one is left out or is in two. The first piece is the star of the look: only a win brings it. A climb that fell on floor 3 or higher brings home one of the other pieces, once per climb (`src/lab/souvenirs.ts`).
+
+A good look is one joke the hero is in on (a pig with breakfast on its face), and its pieces sit in different places, so that "Wear it all" shows them all. Where two want the same place, the first one is worn.
 
 ## Coats and eyes
 

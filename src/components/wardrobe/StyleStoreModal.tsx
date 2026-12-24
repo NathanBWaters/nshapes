@@ -25,6 +25,8 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { loadSummitProgress } from '@/lab/progress';
+import { labDifficultyRank } from '@/lab/difficulty';
+import { lookHint, lookOf } from '@/lab/looks';
 import { heroWhoBrings } from '@/lab/signatures';
 import type { CharacterName } from '@/types';
 import { sfx } from '@/audio';
@@ -49,7 +51,6 @@ import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import { COSMETICS_BY_ID, COSMETICS_BY_SLOT, getCosmeticSwatchOptions, resolveCosmeticColors } from '@/rig/cosmetics';
 import {
   ALL_WARDROBE_ASSET_KEYS, cosmeticAssetKey, emoteAssetKey, eyeAssetKey,
-  formatWardrobeUnlockHint, formatWardrobeUnlockShortHint, getWardrobeUnlockSource,
   type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
@@ -120,10 +121,12 @@ const lockedHeroHint = (name: string): string => {
   return bringer ? `Win a climb with ${bringer} and ${name} joins your team!` : 'Win a climb to bring in a new hero!';
 };
 
-const unlockShortHintFor = (key: WardrobeAssetKey): string =>
-  formatWardrobeUnlockShortHint(getWardrobeUnlockSource(key));
-const unlockFullHintFor = (key: WardrobeAssetKey): string =>
-  formatWardrobeUnlockHint(getWardrobeUnlockSource(key));
+/** Whose look it is in, and one star for each step of difficulty. */
+const unlockShortHintFor = (key: WardrobeAssetKey): string => {
+  const look = lookOf(key);
+  return look ? `${look.hero.split(' ').pop()} ${'★'.repeat(labDifficultyRank(look.difficulty) + 1)}` : '';
+};
+const unlockFullHintFor = lookHint;
 
 export interface StyleStoreStageMetrics {
   sheetHeight: number;

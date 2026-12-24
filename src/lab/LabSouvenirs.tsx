@@ -1,4 +1,4 @@
-/** What followed you home from this climb. One tap and your hero, standing right above, has it on. */
+/** What you found on a climb that fell. One tap and your hero, standing right above, has it on. */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
@@ -12,20 +12,20 @@ import { parseWardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import type { CosmeticItemDef } from '@/rig/types';
 import { sfx } from '@/audio';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { MS, SPRING, STAGGER } from '@/utils/motion';
+import { MS, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { bringHomeSouvenirs } from './souvenirs';
+import { bringHomeSouvenir } from './souvenirs';
 import type { LabRunState } from './types';
 
-const Souvenir: React.FC<{ item: CosmeticItemDef; index: number; worn: boolean; onWear: () => void }> = ({ item, index, worn, onWear }) => {
+const Souvenir: React.FC<{ item: CosmeticItemDef; worn: boolean; onWear: () => void }> = ({ item, worn, onWear }) => {
   const reduced = useReducedMotion(), textScale = useTextScale(), up = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { if (!reduced) up.value = withDelay(MS.feedback + index * STAGGER.word, withSpring(1, SPRING.lively)); }, [index, reduced, up]);
+  useEffect(() => { if (!reduced) up.value = withDelay(MS.feedback, withSpring(1, SPRING.lively)); }, [reduced, up]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: up.value }, { rotate: `${(1 - up.value) * -14}deg` }] }));
   return (
     <View style={s.card} testID={`lab-souvenir-${item.id}`}>
       <Animated.View style={pop}><CosmeticThumb item={item} colors={item.defaultColors} size={84} /></Animated.View>
       <View style={s.words}>
-        <Text style={[s.eyebrow, { fontSize: scaleText(12.5, textScale) }]}>Followed you home</Text>
+        <Text style={[s.eyebrow, { fontSize: scaleText(12.5, textScale) }]}>You found this!</Text>
         <Text style={[s.name, { fontSize: scaleText(19, textScale) }]} numberOfLines={2}>{item.name}</Text>
         <Text style={[s.line, { fontSize: scaleText(13.5, textScale) }]}>{item.tagline}</Text>
       </View>
@@ -35,27 +35,24 @@ const Souvenir: React.FC<{ item: CosmeticItemDef; index: number; worn: boolean; 
 };
 
 export const LabSouvenirs: React.FC<{ run: LabRunState; onWear?: () => void }> = ({ run, onWear }) => {
-  const [items, setItems] = useState<readonly CosmeticItemDef[]>([]);
+  const [item, setItem] = useState<CosmeticItemDef | null>(null);
   const { loadouts, equipCosmetic } = useWardrobe();
-  const { runId, seed, phase, floor } = run;
+  const { runId, seed, phase, floor, fighter, difficulty } = run;
   useEffect(() => {
-    const got = bringHomeSouvenirs({ runId, seed, phase, floor });
-    if (got.length) setItems(got.flatMap((k) => COSMETICS_BY_ID[parseWardrobeAssetKey(k)?.id ?? ''] ?? []));
-  }, [runId, seed, phase, floor]);
-  const hero = resolveRigCharacterId(run.fighter);
-  if (!items.length || !hero) return null;
+    const got = bringHomeSouvenir({ runId, seed, phase, floor, fighter, difficulty });
+    if (got) setItem(COSMETICS_BY_ID[parseWardrobeAssetKey(got)?.id ?? ''] ?? null);
+  }, [runId, seed, phase, floor, fighter, difficulty]);
+  const hero = resolveRigCharacterId(fighter);
+  if (!item || !hero) return null;
+  const worn = loadouts[hero]?.[item.slot] === item.id;
   return (
-    <View style={s.list} testID="lab-souvenirs">
-      {items.map((item, i) => {
-        const worn = loadouts[hero]?.[item.slot] === item.id;
-        return <Souvenir key={item.id} item={item} index={i} worn={worn} onWear={() => { sfx(worn ? 'deselect' : 'confirm'); equipCosmetic(hero, item.slot, worn ? null : item.id); if (!worn) onWear?.(); }} />;
-      })}
+    <View testID="lab-souvenirs">
+      <Souvenir item={item} worn={worn} onWear={() => { sfx(worn ? 'deselect' : 'confirm'); equipCosmetic(hero, item.slot, worn ? null : item.id); if (!worn) onWear?.(); }} />
     </View>
   );
 };
 
 const s = StyleSheet.create({
-  list: { gap: 9 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 11, borderRadius: 18, backgroundColor: '#FFF8E7' },
   words: { flex: 1, minWidth: 0, gap: 1 },
   button: { width: 92, alignItems: 'flex-end' },

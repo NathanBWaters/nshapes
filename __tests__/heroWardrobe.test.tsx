@@ -13,15 +13,15 @@ import { LIVING,type LivingItemId } from '@/heroes/living';
 import { dyeOf,pieceOf,wornOf,type WornItemId } from '@/heroes/wardrobe';
 import { WARDROBE_ART } from '@/heroes/wardrobeArt.generated';
 import { LabSouvenirs } from '@/lab/LabSouvenirs';
-import { bringHomeSouvenirs,souvenirsDue } from '@/lab/souvenirs';
+import { labLook } from '@/lab/looks';
+import { bringHomeSouvenir,souvenirDue } from '@/lab/souvenirs';
 import type { LabRunState } from '@/lab/types';
 import { CHARACTERS,COSMETICS,COSMETICS_BY_ID,LIVING_ITEMS,SkeletalRigRenderer } from '@/rig';
-import { PEAK_SOUVENIRS,STARTER_WARDROBE_ASSET_SET,cosmeticAssetKey,getWardrobeUnlockSource } from '@/rig/cosmeticUnlocks';
 import { normalizeLoadout } from '@/rig/loadout';
 import { WardrobeStorage,areLoadoutsEqual,hasCustomWardrobeStyle } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 
-const climb = (runId: string, phase: LabRunState['phase'], floor: number, seed = 7) => ({ runId, phase, floor, seed });
+const climb = (runId: string, phase: LabRunState['phase'], floor: number, seed = 7, difficulty: LabRunState['difficulty'] = 'standard') => ({ runId, phase, floor, seed, fighter: 'Panda' as const, difficulty });
 
 beforeEach(() => { storage.set('lab_souvenirs', ''); WardrobeStorage.resetAll(); });
 
@@ -104,33 +104,27 @@ describe('coats and eye colours', () => {
 });
 
 describe('Summit Peak souvenirs', () => {
-  it('everything living is either yours from the start or brought home from the Peak', () => {
-    for (const i of LIVING_ITEMS) {
-      const key = cosmeticAssetKey(i.id);
-      expect([i.id, getWardrobeUnlockSource(key)]).toEqual([i.id, STARTER_WARDROBE_ASSET_SET.has(key) ? 'starter' : 'peak_souvenir']);
-    }
+  it('a fall on floor 3 or higher earns one, a win pays in looks instead, and retrying the same climb never pays twice', () => {
+    expect([souvenirDue(climb('a', 'defeat', 2)), souvenirDue(climb('a', 'defeat', 3)), souvenirDue(climb('a', 'victory', 10)), souvenirDue(climb('a', 'fight', 9))]).toEqual([false, true, false, false]);
+    expect(bringHomeSouvenir(climb('a', 'defeat', 2))).toBeNull();
+    const first = bringHomeSouvenir(climb('a', 'defeat', 5))!;
+    expect(WardrobeStorage.getUnlockedAssets().has(first)).toBe(true);
+    expect([bringHomeSouvenir(climb('a', 'defeat', 6)), bringHomeSouvenir(climb('a', 'victory', 10))]).toEqual([null, null]);
   });
 
-  it('a fall on floor 3 or higher earns one, the top pays in styles instead, and retrying the same climb never pays twice', () => {
-    expect([souvenirsDue(climb('a', 'defeat', 2)), souvenirsDue(climb('a', 'defeat', 3)), souvenirsDue(climb('a', 'victory', 10)), souvenirsDue(climb('a', 'fight', 9))]).toEqual([0, 1, 0, 0]);
-    expect(bringHomeSouvenirs(climb('a', 'defeat', 2))).toHaveLength(0);
-    const first = bringHomeSouvenirs(climb('a', 'defeat', 5));
-    expect(first).toHaveLength(1);
-    expect(bringHomeSouvenirs(climb('a', 'defeat', 6))).toHaveLength(0);
-    expect(bringHomeSouvenirs(climb('a', 'victory', 10))).toHaveLength(0);
-    expect(WardrobeStorage.getUnlockedAssets().has(first[0])).toBe(true);
-  });
-
-  it('the whole litter comes home in the end, with no repeats, and then the shelf is quietly empty', () => {
-    const got: string[] = [];
-    for (let i = 0; i < 40; i++) got.push(...bringHomeSouvenirs(climb(`r${i}`, 'defeat', 4, i * 911)));
-    expect([got.length, new Set(got).size]).toEqual([PEAK_SOUVENIRS.length, PEAK_SOUVENIRS.length]);
+  it('brings only pieces of the hero’s own looks, up to the difficulty climbed, and never the star of one', () => {
+    const fall = (n: number, d: LabRunState['difficulty']) => Array.from({ length: n }, (_, i) => bringHomeSouvenir(climb(`${d}${i}`, 'defeat', 4, i * 911, d))).filter(Boolean);
+    const wearable = (d: 'standard' | 'challenging' | 'big_brain') => labLook('Panda', d)!.pieces.slice(1).filter(k => k.startsWith('cosmetic:'));
+    expect(fall(12, 'standard').sort()).toEqual([...wearable('standard')].sort());
+    expect(fall(12, 'big_brain').sort()).toEqual([...wearable('challenging'), ...wearable('big_brain')].sort());
+    for (const d of ['standard', 'challenging', 'big_brain'] as const) expect(WardrobeStorage.isAssetUnlocked(labLook('Panda', d)!.pieces[0])).toBe(false);
   });
 
   it('the end screen shows it, and one tap puts it on the hero who climbed', () => {
-    const run = { ...climb('b', 'defeat', 5), fighter: 'Panda' } as unknown as LabRunState;
+    const run = climb('b', 'defeat', 5) as unknown as LabRunState;
+    const before = WardrobeStorage.getUnlockedAssets();
     const v = render(<WardrobeProvider><LabSouvenirs run={run} /></WardrobeProvider>);
-    const [key] = [...WardrobeStorage.getUnlockedAssets()].filter((k) => PEAK_SOUVENIRS.includes(k)), item = COSMETICS_BY_ID[key.split(':')[1]];
+    const [key] = [...WardrobeStorage.getUnlockedAssets()].filter((k) => !before.has(k)), item = COSMETICS_BY_ID[key.split(':')[1]];
     expect(StyleSheet.flatten(v.getByTestId(`lab-souvenir-${item.id}`).props.style).flexDirection).toBe('row');
     fireEvent.press(v.getByTestId(`lab-souvenir-wear-${item.id}`));
     expect(WardrobeStorage.get('panda')[item.slot]).toBe(item.id);

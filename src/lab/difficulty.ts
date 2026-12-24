@@ -18,14 +18,12 @@ export interface LabDifficultyDef {
   color: string;
   foeHp: number;
   extraTrait: boolean;
-  /** How many styles a win lets you keep. */
-  styles: number;
 }
 
 export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
-  { id: 'standard', name: 'Standard', line: 'The climb as it was meant to be.', icon: 'star', color: '#2D8A8A', foeHp: 1, extraTrait: false, styles: 1 },
-  { id: 'challenging', name: 'Challenging', line: 'Foes have 80% more health. Win 2 styles.', icon: 'campfire', color: '#C2410C', foeHp: 1.8, extraTrait: false, styles: 2 },
-  { id: 'big_brain', name: 'Big Brain', line: 'One more trait on every floor. Win 3 styles.', icon: 'sparkles', color: '#7C3AED', foeHp: 1.6, extraTrait: true, styles: 3 },
+  { id: 'standard', name: 'Standard', line: 'The climb as it was meant to be.', icon: 'star', color: '#2D8A8A', foeHp: 1, extraTrait: false },
+  { id: 'challenging', name: 'Challenging', line: 'Foes have 80% more health. Win 2 looks.', icon: 'campfire', color: '#C2410C', foeHp: 1.8, extraTrait: false },
+  { id: 'big_brain', name: 'Big Brain', line: 'One more trait on every floor. Win 3 looks.', icon: 'sparkles', color: '#7C3AED', foeHp: 1.6, extraTrait: true },
 ];
 
 export const labDifficulty = (id: LabDifficultyId | undefined | null): LabDifficultyDef =>
