@@ -151,10 +151,10 @@ function buildFeatureGraphicHtml() {
       <text x="0" y="124" font-size="86" font-weight="900" letter-spacing="4.5" fill="#FFF">TRIO<tspan fill="${ACTION_YELLOW}">EVO</tspan></text>
       <rect x="2" y="142" width="140" height="7" rx="3.5" fill="${COLOR_ORANGE}" /><rect x="152" y="142" width="140" height="7" rx="3.5" fill="${COLOR_BLUE}" /><rect x="302" y="142" width="140" height="7" rx="3.5" fill="${COLOR_PINK}" />
       <text x="2" y="190" font-size="23" font-weight="800" fill="#FFF">Spot 3-card matches. Build wild combos.</text>
-      <text x="2" y="220" font-size="17.5" font-weight="600" fill="rgba(220,235,255,0.90)">Parry bosses, evolve 60 weapons &amp; play 14 critters.</text>
+      <text x="2" y="220" font-size="17.5" font-weight="600" fill="rgba(220,235,255,0.90)">38 weapons, 153 items, 15 heroes, one mountain.</text>
       <g transform="translate(0 250)">
-        <rect x="0" y="0" width="148" height="42" rx="11" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.34)" stroke-width="1.6" /><text x="74" y="26.5" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="0.9" fill="#FFF">5-WORLD MAP</text>
-        <rect x="160" y="0" width="174" height="42" rx="11" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.34)" stroke-width="1.6" /><text x="247" y="26.5" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="0.9" fill="#FFF">STARFALL SUMMIT</text>
+        <rect x="0" y="0" width="148" height="42" rx="11" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.34)" stroke-width="1.6" /><text x="74" y="26.5" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="0.9" fill="#FFF">SUMMIT PEAK</text>
+        <rect x="160" y="0" width="174" height="42" rx="11" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.34)" stroke-width="1.6" /><text x="247" y="26.5" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="0.9" fill="#FFF">3 DIFFICULTIES</text>
         <rect x="346" y="0" width="152" height="42" rx="11" fill="rgba(255,222,0,0.18)" stroke="rgba(255,222,0,0.72)" stroke-width="1.6" /><text x="422" y="26.5" text-anchor="middle" font-size="13.5" font-weight="800" letter-spacing="0.9" fill="#FFE666">SOLO &amp; CO-OP</text>
       </g>
     </g>`);

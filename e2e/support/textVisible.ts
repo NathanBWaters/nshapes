@@ -110,7 +110,8 @@ export async function assertAllTextVisible(page: Page, contextLabel: string): Pr
 
       // Check 3: Critical onboarding, companion bubbles, star breakdown, and modals must not silently truncate
       if (parent.closest(criticalSelector)) {
-        if (parent.scrollWidth > parent.clientWidth + 3) {
+        // One pixel too many is enough for "…" to eat whole letters; plain text may overhang a little.
+        if (parent.scrollWidth > parent.clientWidth + (parentStyle.textOverflow === 'ellipsis' ? 0 : 3)) {
           out.push(
             `[${label}] Critical UI text overflows/truncates its box (scrollWidth=${parent.scrollWidth} > clientWidth=${parent.clientWidth}): "${text.slice(0, 60)}"`
           );

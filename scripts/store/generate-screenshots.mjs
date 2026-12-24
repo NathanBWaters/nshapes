@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * Generates Apple App Store & Google Play Store marketing screenshots directly
- * from a production TrioEvo web bundle (`__DEV__ === false`) using Playwright Chromium.
+ * Generates the App Store and Google Play screenshots from the real screens of Summit Peak.
+ *
+ * Needs the web dev server, because `/dev/lab` is what opens any moment of a climb a bot has really played:
+ *   npm run web            (in another terminal; STORE_SCREENSHOT_BASE_URL if it is not on :8081)
+ *   npm run store:screenshots            all scenes, all sizes
+ *   npm run store:screenshots -- --scene=01-spot-a-set
+ *   npm run store:screenshots -- --about   the four pictures on the website's About page
  * Outputs 8-bit opaque RGB PNGs (colorType=2, Apple ITMS-90717 safe).
  */
 import fs from 'node:fs';
-import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
 import { stripAlphaToRgb } from './generate-brand-assets.mjs';
 
@@ -24,99 +26,47 @@ const TARGETS = [
   { id: 'android-tablet-10', outW: 1600, outH: 2560, viewportW: 768, viewportH: 1228, scale: 2, frameRadius: 40, isTablet: true },
 ];
 
-function buildFixtures() {
-  const raw = execFileSync('npx', ['tsx', '-e', `
-import { createSaveBefore, createMaxedSave } from './src/adventure/progress';
-import { createSpireRun } from './src/spire/engine/runState';
-import { defaultEvolutionForWeapon } from './src/adventure/data/weaponEvolutions';
-import { ALL_WARDROBE_ASSET_KEYS } from './src/rig/cosmeticUnlocks';
-import { CAPES, OUTFITS, PROPS } from './src/rig/cosmetics';
-const mapSave = Object.assign(createSaveBefore('2-4', { leaveKeysReady: false }), { selectedFighter: 'Orange Tabby', coins: 1480, unlockedCosmetics: [...ALL_WARDROBE_ASSET_KEYS] });
-const BELT = ['blast-powder', 'prismatic-ray', 'rainbow-charm', 'pinata', 'rally-horn', 'chaos-shard'];
-const richSave = createMaxedSave();
-const eqEvos: Record<string, string> = {};
-const unlEvos = [...(richSave.unlockedWeaponEvolutions || [])];
-for (const w of BELT) { const evo = defaultEvolutionForWeapon(w); if (evo) { eqEvos[w] = evo.id; if (!unlEvos.includes(evo.id)) unlEvos.push(evo.id); } }
-Object.assign(richSave, { selectedFighter: 'Orange Tabby', charms: BELT, equippedEvolutions: eqEvos, unlockedWeaponEvolutions: unlEvos, coins: 3250, unlockedCosmetics: [...ALL_WARDROBE_ASSET_KEYS] });
-const combatSave = { ...richSave, selectedFighter: 'Sly Fox' };
-const spireRun = Object.assign(createSpireRun('Sly Fox', 2, 4242), { weapons: ['blast-powder', 'prismatic-ray', 'rainbow-charm', 'mending-charm'], weaponLevels: { 'blast-powder': 3, 'prismatic-ray': 2, 'rainbow-charm': 2, 'mending-charm': 2 }, coins: 185 });
-const spireMeta = { version: 1, totalRuns: 7, victories: 2, highestAscensionUnlocked: 3, highestAscensionCleared: 2, bestFloor: 21, bestEndlessFloor: 0, bestBiggestHit: 248, bestDpm: 1420, fighterWins: { 'Orange Tabby': 1, 'Sly Fox': 1 }, bestSummitRating: 1480, dailyStreak: 4, bestDailyStreak: 4, lastDailyDate: null, completedDailyDates: [], dailyBestRatings: {} };
-const wardrobe = { version: 3, loadouts: { orange_tabby: { hat: 'royal_crown', eyewear: 'starburst_shades', neck: 'star_bandana', outfit: OUTFITS[0]?.id ?? null, cape: CAPES[0]?.id ?? null, prop: PROPS[0]?.id ?? null, eyeStyle: 'default', swatches: {}, favoriteEmoteId: null } }, unlockedAssets: [...ALL_WARDROBE_ASSET_KEYS], unseenUnlockedAssets: [] };
-console.log('__FIXTURES__' + JSON.stringify({ mapSave, richSave, combatSave, spireRun, spireMeta, wardrobe }));
-`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
-  const line = raw.split('\n').find((l) => l.startsWith('__FIXTURES__'));
-  if (!line) throw new Error('Failed to generate store screenshot fixtures via tsx');
-  return JSON.parse(line.slice('__FIXTURES__'.length));
-}
-
-const clickIfPresent = async (loc, waitMs) => {
-  if ((await loc.count()) > 0) { await loc.click(); await loc.page().waitForTimeout(waitMs); }
+const STORAGE = {
+  'trioevo-storage\\spotlight_guides_v1': JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
+  'trioevo-storage\\summit_progress': JSON.stringify({ v: 1, demoDone: true, climbs: 4, lastHero: 'Orange Tabby' }),
 };
 
-function buildScenes(fx) {
-  const base = {
-    'trioevo-storage\\spotlight_guides_v1': JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
-    'trioevo-storage\\sound_enabled': 'true',
-    'trioevo-storage\\music_enabled': 'true',
-    'trioevo-storage\\spire_v1_meta': JSON.stringify(fx.spireMeta),
-    'trioevo-storage\\trioevo_wardrobe_v1': JSON.stringify(fx.wardrobe),
-    trioevo_wardrobe_v1: JSON.stringify(fx.wardrobe),
-  };
-  const withSave = (save, extra = {}) => ({ ...base, 'trioevo-storage\\adventure_v2_save': JSON.stringify(save), ...extra });
-  return [
-    {
-      slug: '01-combat-combos', eyebrow: 'PATTERN-MATCHING ROGUELIKE', headline: 'Spot 3-Card Matches.\nUnleash Wild Combos.',
-      accent: '#FFDE00', bgTop: '#1A54A2', bgBottom: '#0B234A', url: '/?mode=adventure&level=2-10&seed=4242', waitMs: 1200,
-      storage: withSave(fx.combatSave),
-      setup: async (p) => { await clickIfPresent(p.getByTestId('preview-play'), 1300); await clickIfPresent(p.getByTestId('run-hint'), 350); },
-    },
-    {
-      slug: '02-adventure-map', eyebrow: '5-WORLD CAMPAIGN', headline: '59 Stages, Secrets &\nGolden Rescue Keys',
-      accent: '#FFE074', bgTop: '#0F6B66', bgBottom: '#08343E', url: '/?mode=adventure', waitMs: 1300,
-      storage: withSave(fx.mapSave),
-    },
-    {
-      slug: '03-armory-evolutions', eyebrow: '60 WEAPONS · 180 EVOLUTIONS', headline: 'Forge Synergies &\nEvolve Your Belt',
-      accent: '#FF9D5C', bgTop: '#3E2763', bgBottom: '#19132E', url: '/?mode=adventure', waitMs: 1100,
-      storage: withSave(fx.richSave),
-      setup: async (p) => { await clickIfPresent(p.getByTestId('map-dock-camp'), 700); await clickIfPresent(p.getByTestId('camp-tab-armory'), 700); },
-    },
-    {
-      slug: '04-starfall-summit', eyebrow: 'STARFALL SUMMIT', headline: 'Chart Your Roguelike\nClimb to the Summit',
-      accent: '#7CE8D8', bgTop: '#164C64', bgBottom: '#0B2234', url: '/?mode=summit', waitMs: 1100,
-      storage: withSave(fx.richSave, { 'trioevo-storage\\spire_v1_run': JSON.stringify(fx.spireRun) }),
-      setup: async (p) => { await clickIfPresent(p.getByText(/RESUME CLIMB/i).first(), 900); },
-    },
-    {
-      slug: '05-critters-coop', eyebrow: '14 CRITTERS · SOLO & CO-OP', headline: 'Pick Your Climber.\nTeam Up in 2–4P Co-Op.',
-      accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/?mode=summit', waitMs: 1200,
-      storage: withSave(fx.richSave),
-    },
-    {
-      slug: '06-style-wardrobe', eyebrow: '100% FREE · ZERO PAYWALLS', headline: 'Unlock Free Looks\nJust By Playing',
-      accent: '#FFE074', bgTop: '#1D548B', bgBottom: '#0D274A', url: '/?style=Orange+Tabby', waitMs: 1300,
-      storage: withSave(fx.richSave),
-    },
-  ];
-}
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json',
-  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.m4a': 'audio/mp4', '.webp': 'image/webp',
+const tapIfPresent = async (loc, waitMs) => {
+  if ((await loc.count()) > 0) { await loc.first().click(); await loc.page().waitForTimeout(waitMs); }
 };
 
-async function startStaticServer(distDir) {
-  const server = http.createServer((req, res) => {
-    const reqPath = (req.url || '/').split('?')[0];
-    let filePath = path.join(distDir, reqPath === '/' ? 'index.html' : reqPath);
-    if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) filePath = path.join(distDir, 'index.html');
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream' });
-    fs.createReadStream(filePath).pipe(res);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  return { server, baseUrl: `http://127.0.0.1:${server.address().port}` };
-}
+const SCENES = [
+  {
+    slug: '01-spot-a-set', eyebrow: 'PATTERN-MATCHING ROGUELIKE', headline: 'Spot 3 Cards.\nStart a Chain.',
+    accent: '#FFDE00', bgTop: '#1A54A2', bgBottom: '#0B234A', url: '/dev/lab?view=fight&floor=4&seed=7&fighter=Sly%20Fox', ready: 'lab-fight-screen', waitMs: 2600,
+    setup: p => tapIfPresent(p.getByTestId('lab-hint-btn'), 700),
+  },
+  {
+    slug: '02-shop', eyebrow: '38 WEAPONS · 153 ITEMS', headline: 'Build Something\nRidiculous',
+    accent: '#FF9D5C', bgTop: '#3E2763', bgBottom: '#19132E', url: '/dev/lab?view=shop&floor=4&seed=7', ready: 'lab-shop-next-floor', waitMs: 2200,
+  },
+  {
+    slug: '03-evolve', eyebrow: 'EVERY WEAPON EVOLVES', headline: 'Turn a Good Weapon\nInto a Great One',
+    accent: '#FFE074', bgTop: '#0F6B66', bgBottom: '#08343E', url: '/dev/lab?view=evo&floor=4&seed=7', ready: 'lab-evo-window', waitMs: 2200,
+  },
+  {
+    slug: '04-heroes', eyebrow: '15 HEROES · 3 DIFFICULTIES', headline: 'Win With a Hero.\nUnlock a Friend.',
+    accent: '#7CE8D8', bgTop: '#164C64', bgBottom: '#0B2234', url: '/dev/lab', ready: 'lab-setup-screen', waitMs: 2000,
+  },
+  {
+    slug: '05-crew', eyebrow: 'SOLO OR UP TO 8 PLAYERS', headline: 'Climb Together.\nTake the Photo.',
+    accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/dev/lab?view=victory&crew=4', ready: 'lab-take-photo', waitMs: 1500,
+    setup: p => tapIfPresent(p.getByTestId('lab-take-photo'), 1800),
+  },
+  {
+    slug: '06-style', eyebrow: '100% FREE · NO ADS', headline: 'Win Hats, Capes\nand Shades',
+    accent: '#FFE074', bgTop: '#1D548B', bgBottom: '#0D274A', url: '/', ready: 'menu-style-store', waitMs: 1500,
+    setup: p => tapIfPresent(p.getByTestId('menu-style-store'), 2200),
+  },
+];
+
+/** The pictures on the About page: the screen itself, no frame. */
+const ABOUT = { width: 390, height: 844, scale: 2, slugs: ['01-spot-a-set', '02-shop', '04-heroes', '05-crew'] };
 
 function buildFramedHtml({ target, scene, screenshotDataUrl }) {
   const { outW, outH, frameRadius, isTablet, viewportW, viewportH } = target;
@@ -145,56 +95,79 @@ function buildFramedHtml({ target, scene, screenshotDataUrl }) {
   </body></html>`;
 }
 
-async function main() {
-  let baseUrl = process.env.STORE_SCREENSHOT_BASE_URL || '', staticServer = null, tempDistDir = null;
-  if (!baseUrl) {
-    let distDir = process.env.STORE_SCREENSHOT_DIST || '';
-    if (!distDir || !fs.existsSync(path.join(distDir, 'index.html'))) {
-      distDir = tempDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-store-web-'));
-      console.log(`Exporting production web bundle to ${distDir} (zero __DEV__ UI)...`);
-      execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', distDir], { cwd: ROOT, stdio: 'inherit' });
-    }
-    ({ server: staticServer, baseUrl } = await startStaticServer(distDir));
-    console.log(`✓ Serving production web bundle at ${baseUrl}`);
-  }
-
-  const sceneArg = process.argv.find((a) => a.startsWith('--scene='))?.slice('--scene='.length);
-  const allScenes = buildScenes(buildFixtures());
-  const scenes = sceneArg ? allScenes.filter((s) => s.slug === sceneArg) : allScenes;
-  if (!scenes.length) throw new Error(`No scene matched --scene=${sceneArg}`);
-
-  const browser = await chromium.launch({ args: ['--mute-audio'] });
+async function shootScreen(browser, baseUrl, scene, { width, height, scale }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
   try {
-    for (const target of TARGETS) {
-      const targetDir = path.join(OUT_ROOT, target.id);
-      fs.mkdirSync(targetDir, { recursive: true });
-      if (!sceneArg) for (const f of fs.readdirSync(targetDir)) if (f.endsWith('.png')) fs.unlinkSync(path.join(targetDir, f));
-
-      for (const scene of scenes) {
-        const ctx = await browser.newContext({ viewport: { width: target.viewportW, height: target.viewportH }, deviceScaleFactor: target.scale, reducedMotion: 'reduce' });
-        await ctx.addInitScript((map) => { localStorage.clear(); Object.entries(map).forEach(([k, v]) => localStorage.setItem(k, v)); }, scene.storage);
-        const page = await ctx.newPage();
-        await page.route('https://**/*', (r) => r.abort());
-        await page.goto(`${baseUrl}${scene.url}`, { waitUntil: 'domcontentloaded' });
-        await page.waitForTimeout(scene.waitMs);
-        if (scene.setup) await scene.setup(page);
-        const rawBuf = await page.screenshot({ type: 'png' });
-        await ctx.close();
-
-        const framePage = await browser.newPage({ viewport: { width: target.outW, height: target.outH }, deviceScaleFactor: 1 });
-        await framePage.setContent(buildFramedHtml({ target, scene, screenshotDataUrl: `data:image/png;base64,${rawBuf.toString('base64')}` }), { waitUntil: 'load' });
-        const outFile = path.join(targetDir, `${scene.slug}.png`);
-        await framePage.screenshot({ path: outFile, omitBackground: false });
-        await framePage.close();
-        stripAlphaToRgb(outFile);
-        console.log(`✓ ${path.relative(ROOT, outFile)} (${target.outW}x${target.outH}, RGB opaque)`);
-      }
-    }
+    await ctx.addInitScript(map => Object.entries(map).forEach(([k, v]) => localStorage.setItem(k, v)), STORAGE);
+    const page = await ctx.newPage();
+    // Nothing leaves this computer but the request for the game's own font: without it every word is in the wrong letters.
+    await page.route('https://**/*', r => (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(r.request().url()) ? r.continue() : r.abort()));
+    await page.goto(`${baseUrl}${scene.url}`, { waitUntil: 'domcontentloaded' });
+    if (scene.ready) await page.getByTestId(scene.ready).first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(scene.waitMs);
+    await page.evaluate(() => document.fonts.ready);
+    if (scene.setup) await scene.setup(page);
+    return await page.screenshot({ type: 'png' });
   } finally {
-    await browser.close();
-    if (staticServer) staticServer.close();
-    if (tempDistDir) fs.rmSync(tempDistDir, { recursive: true, force: true });
+    await ctx.close();
   }
 }
 
-main().catch((err) => { console.error(err); process.exit(1); });
+async function shootStore(browser, baseUrl, target, scene) {
+  const raw = await shootScreen(browser, baseUrl, scene, { width: target.viewportW, height: target.viewportH, scale: target.scale });
+  const page = await browser.newPage({ viewport: { width: target.outW, height: target.outH }, deviceScaleFactor: 1 });
+  await page.setContent(buildFramedHtml({ target, scene, screenshotDataUrl: `data:image/png;base64,${raw.toString('base64')}` }), { waitUntil: 'load' });
+  const outFile = path.join(OUT_ROOT, target.id, `${scene.slug}.png`);
+  await page.screenshot({ path: outFile });
+  await page.close();
+  stripAlphaToRgb(outFile);
+  console.log(`✓ ${path.relative(ROOT, outFile)} (${target.outW}x${target.outH}, RGB opaque)`);
+}
+
+async function shootAbout(browser, baseUrl, scene) {
+  const raw = await shootScreen(browser, baseUrl, scene, ABOUT);
+  const page = await browser.newPage();
+  const webp = await page.evaluate(async src => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    return canvas.toDataURL('image/webp', 0.86).split(',')[1];
+  }, `data:image/png;base64,${raw.toString('base64')}`);
+  await page.close();
+  const outFile = path.join(ROOT, 'public', 'about', `${scene.slug}.webp`);
+  fs.writeFileSync(outFile, Buffer.from(webp, 'base64'));
+  console.log(`✓ ${path.relative(ROOT, outFile)}`);
+}
+
+async function main() {
+  const baseUrl = process.env.STORE_SCREENSHOT_BASE_URL || 'http://localhost:8081';
+  await fetch(baseUrl).catch(() => { throw new Error(`No web dev server at ${baseUrl}. Start one with "npm run web".`); });
+
+  const sceneArg = process.argv.find(a => a.startsWith('--scene='))?.slice('--scene='.length);
+  const about = process.argv.includes('--about');
+  const scenes = SCENES.filter(s => (!sceneArg || s.slug === sceneArg) && (!about || ABOUT.slugs.includes(s.slug)));
+  if (!scenes.length) throw new Error(`No scene matched --scene=${sceneArg}`);
+
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
+  const jobs = about
+    ? scenes.map(scene => () => shootAbout(browser, baseUrl, scene))
+    : TARGETS.flatMap(target => scenes.map(scene => () => shootStore(browser, baseUrl, target, scene)));
+  if (!about) {
+    for (const target of TARGETS) {
+      const dir = path.join(OUT_ROOT, target.id);
+      fs.mkdirSync(dir, { recursive: true });
+      // A scene that is gone must not stay behind in the store folder.
+      for (const f of fs.readdirSync(dir)) if (f.endsWith('.png') && !SCENES.some(s => f === `${s.slug}.png`)) fs.unlinkSync(path.join(dir, f));
+    }
+  }
+  const worker = async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job(); };
+  try {
+    await Promise.all(Array.from({ length: 4 }, worker));
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(err => { console.error(err); process.exit(1); });

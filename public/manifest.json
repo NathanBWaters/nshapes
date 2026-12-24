@@ -1,7 +1,7 @@
 {
   "name": "TrioEvo",
   "short_name": "TrioEvo",
-  "description": "Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.",
+  "description": "Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

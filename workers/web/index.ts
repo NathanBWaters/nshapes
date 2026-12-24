@@ -27,9 +27,9 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': WEB_CSP,
 };
 
-const redirectPermanent = (Location: string): Response =>
+const redirect = (Location: string, status: 301 | 302 = 301): Response =>
   new Response(null, {
-    status: 301,
+    status,
     headers: {
       Location,
       'Cache-Control': 'public, max-age=3600',
@@ -41,10 +41,12 @@ const redirectPermanent = (Location: string): Response =>
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { hostname, pathname, search } = new URL(request.url);
-    if (hostname === `www.${CANONICAL_HOST}`) return redirectPermanent(`https://${CANONICAL_HOST}${pathname}${search}`);
-    if (pathname === '/dojo' || pathname.startsWith('/dojo/')) return redirectPermanent(`https://${CANONICAL_HOST}/guide`);
+    if (hostname === `www.${CANONICAL_HOST}`) return redirect(`https://${CANONICAL_HOST}${pathname}${search}`);
+    if (pathname === '/dojo' || pathname.startsWith('/dojo/')) return redirect(`https://${CANONICAL_HOST}/guide`);
+    // The daily puzzle was retired with the old modes. 302, not 301: a daily climb may come back to this address.
+    if (pathname === '/daily-trio-puzzle' || pathname.startsWith('/daily-trio-puzzle/')) return redirect(`https://${CANONICAL_HOST}/guide`, 302);
     const cleanHtml = LEGACY_HTML.get(pathname);
-    if (cleanHtml) return redirectPermanent(`https://${CANONICAL_HOST}${cleanHtml}${search}`);
+    if (cleanHtml) return redirect(`https://${CANONICAL_HOST}${cleanHtml}${search}`);
 
     const res = await env.ASSETS.fetch(request);
     const headers = new Headers(res.headers);

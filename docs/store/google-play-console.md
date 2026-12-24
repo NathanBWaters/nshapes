@@ -16,7 +16,7 @@ Ready-to-paste metadata, verified character counts, graphics manifest, Data Safe
 | **Tags** *(select up to 5)* | `Puzzle`, `Card`, `Roguelike`, `Offline`, `Co-op` *(or `Single player`)* |
 | **Free or Paid** | **Free** |
 | **Contains Ads** | **No** *(zero ad SDKs, zero `AD_ID` permission)* |
-| **In-App Purchases** | **No** *(all 58 Style Store cosmetics & all modes are 100% free)* |
+| **In-App Purchases** | **No** *(every hero, item and style is 100% free)* |
 | **App Access** | **All functionality is available without special access** *(zero login, zero accounts, zero paywalls)* |
 
 ---
@@ -25,31 +25,39 @@ Ready-to-paste metadata, verified character counts, graphics manifest, Data Safe
 
 ### Short Description *(max 80 chars)*
 ```text
-Match 3-card trios, evolve 60 weapons & climb solo or 2-4P Co-Op! 100% free.
+Spot 3 cards, set off huge chains, and climb Summit Peak, solo or with friends.
 ```
-*(Verified: **76 / 80** characters)*
+*(79 / 80 characters)*
 
 ### Full Description *(max 4,000 chars)*
 ```text
-Spot 3-card trios. Parry boss attacks. Build screen-clearing critter combos.
+Spot three cards. Start a chain. Climb Summit Peak.
 
-TrioEvo is a tactile, offline-first pattern-matching roguelike inspired by classic trio-matching card puzzles — packed with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. 100% free with zero ads, zero paywalls, zero in-app purchases, and zero account required.
+TrioEvo is a fast pattern-matching roguelike. Find three cards that are all the same or all different, and your weapons and items go off: blasts, lasers, fire, echoes, and links that set each other off across the board. Then spend your coins in the Shop and build something even wilder. 100% free, with no ads, no in-app purchases, and no account.
 
-THREE COMPLETE WAYS TO PLAY
-• Adventure Mode: Battle across 5 handcrafted worlds and 59 campaign stages from Sunny Meadow to Starfall Summit. Collect Golden Keys to rescue 13 caged animal friends, master real-time Counter-Parries, customize fighter Skill Webs, and awaken weapon evolutions at Camp.
-• Starfall Summit (Solo & 2–4P Online Co-Op): Conquer a replayable roguelike gauntlet featuring branching maps, shops, campfires, 12 mystery events, 20 Ascension tiers, Endless scaling, and Daily Climbs with rotating mutators. Team up with 2–4 players via a 4-character room code for shared boss HP, Quick-Gifts, preset emotes, and survive-to-revive rescues.
-• Free Play: Unwind with untimed Zen Endless across 4 difficulty tiers (2 to 5 card features) with streaks and Fastest 10-Set Sprints, or chase Starfall medals in the deterministic Daily 3-Minute Score Attack.
+ONE MOUNTAIN, SIX FLOORS
+• Every floor has a foe, a clock, and a Shop after it. A boss waits at the top.
+• 38 weapons, each with an evolution, and 153 items. Every climb is a different build.
+• After the win, keep going on endless floors and see how far your build can go.
+• Stop whenever you like. Your climb is saved, and you start again at the beginning of the floor.
 
-FREE STYLE STORE, RANKS & WATCHABLE REPLAYS
-• Free Style Store: Customize all 14 critters with 58 hand-inked hats, shades, neckwear, outfits, capes, and props plus swappable eye styles and emotes — 100% free, zero microtransactions.
-• Ranks & Replays: Optional zero-login Global and Friends leaderboards (Damage/Min, Fastest Win, Biggest Hit), 6-character Friend Codes, Copy Build, and live watchable fight replays.
+15 HEROES TO WIN WITH
+• Eight are ready from the start, each with their own power and starting weapons.
+• Win with a hero to unlock a friend, a powerful item made for the hero you won with, and hats, shades, outfits, and capes to wear.
 
-DESIGNED FOR CLARITY, ACCESSIBILITY & GAME FEEL
-• 6 live-synthesized adaptive soundtracks (plus an in-app Audio Studio & Mixer), procedural weapon and fighter voices, and crisp tactile haptics.
-• Colorblind-friendly by default (Tangerine Orange, Electric Blue & Berry Pink with Circle, Triangle & Bolt shapes) plus Colorblind Mode (O / B / P and card-stock corner badges with a live 3-card preview), Normal/Large Text Size, and visual comfort toggles.
-• Runs offline with instant local device saves, portable Save Backup Codes, edge-to-edge layout, and full Android back-button support.
+THREE DIFFICULTIES
+• Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
+
+CLIMB WITH FRIENDS
+• Up to 8 players fight the same foe online, joined by a 4-character room code. See who did what, and take a team photo at the top.
+
+MADE FOR EVERYONE
+• New players learn in a short demo, one idea at a time.
+• High-contrast orange, blue, and pink cards with circles, triangles, and bolts. Colorblind Mode adds letters to the cards.
+• Larger text, and switches for effects, screen shake, and flashes.
+• Solo climbs work offline.
 ```
-*(Verified: **2,263 / 4,000** characters)*
+*(1,564 / 4,000 characters)*
 
 ### Contact & Legal URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Privacy Policy URL:** `https://trioevo.com/privacy`
@@ -75,6 +83,8 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 
 ## 4. Data Safety Form Answers
 
+> **Review before submitting (2026-12-24).** The leaderboards, replays, friend codes and in-app item feedback described in this section were retired with the old modes. The answers below still declare them, so they claim more than the app sends today. `public/privacy.html` is in the same state. Change all three together.
+
 100% consistent with `public/privacy.html` and Apple App Privacy (`docs/store/app-store-connect.md`):
 
 ### Overview Questions
@@ -92,7 +102,7 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 |---|---|---|---|---|---|
 | **App activity → App interactions** | **Collected** (Not shared) | No | **Optional** *(opt-out in Settings → Gameplay Analytics)* | **Analytics** | PostHog `app_opened`, `fight_ended`, and rare retrospective `fight_rated` balance telemetry (`us.i.posthog.com/batch/`). |
 | **Device or other IDs → Device or other IDs** | **Collected** (Not shared) | No | **Optional** for analytics *(opt-out in Settings)*; functional when online for Ranks/Co-Op | **App functionality**, **Analytics** | Random anonymous `installId`, derived `player_code` (`TRIO-...`), zero-login device `playerId` & 6-char `friendCode`, and transient Co-Op session ID. **Never Advertising ID / GAID.** |
-| **App activity → Other actions** | **Collected** (Not shared) | No *(Co-Op rooms are ephemeral: purged after 30 min idle)* | **Optional** *(fails silently offline; Co-Op is strictly opt-in)* | **App functionality** | Ranked Adventure & Starfall Summit leaderboard scores, loadouts, and compact watchable replays (`POST /social/runs`), plus opt-in 2–4P Co-Op room sync. |
+| **App activity → Other actions** | **Collected** (Not shared) | No *(Co-Op rooms are ephemeral: purged after 30 min idle)* | **Optional** *(fails silently offline; Co-Op is strictly opt-in)* | **App functionality** | Ranked Adventure & Starfall Summit leaderboard scores, loadouts, and compact watchable replays (`POST /social/runs`), plus opt-in 2–8P Co-Op room sync. |
 | **App activity → Other user-generated content** | **Collected** (Not shared) | No | **Optional** *(user chooses whether to edit display name or submit Item Feedback)* | **App functionality** | Optional editable leaderboard display name (≤24 chars, defaults to random 2-word critter name, profanity-filtered + Hide/Report) and optional private in-app Item Feedback notes (≤1,200 chars, deletable via **Clear**). |
 
 ---
@@ -104,7 +114,7 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 - **Do NOT check any age band under 13** (Under 5, 6–8, 9–12).
   - *Why:* Including under-13 age bands automatically opts TrioEvo into the **Google Play Families Policy**, which enforces strict restrictions on third-party analytics SDKs (PostHog is not on Google's Families Self-Certified Ads/Analytics SDK list), external community links (Discord), and user-editable public leaderboard display names — causing automatic review rejection.
 - **"Could your store listing unintentionally appeal to children?":** Select **No**.
-  - *If Google Play questions the cute animal art style during review:* Point out that TrioEvo is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (60 weapons, 180 evolutions, 30-node synergy web, 20 Ascension tiers) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
+  - *If Google Play questions the cute animal art style during review:* Point out that TrioEvo is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (38 weapons, 153 items, three difficulties) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
 
 ### IARC Content Rating Questionnaire
 - **Category:** Game
@@ -120,7 +130,7 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 
 Verified via `CI=1 npx expo prebuild --clean --no-install` (`app.config.js` & merged `AndroidManifest.xml`):
 - **Active permissions (only 3):**
-  - `android.permission.INTERNET` — anonymous gameplay analytics, optional Ranks/Leaderboards/Replays, optional 2–4P Co-Op rooms, optional Feedback, and EAS OTA updates.
+  - `android.permission.INTERNET` — anonymous gameplay analytics, optional Ranks/Leaderboards/Replays, optional 2–8P Co-Op rooms, optional Feedback, and EAS OTA updates.
   - `android.permission.ACCESS_NETWORK_STATE` — standard OS network reachability checks so offline gameplay degrades cleanly.
   - `android.permission.VIBRATE` — tactile haptic feedback (`expo-haptics`, toggleable in Settings).
 - **Explicitly blocked/excluded permissions:** `com.google.android.gms.permission.AD_ID`, `RECORD_AUDIO`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `SYSTEM_ALERT_WINDOW` (all in `android.blockedPermissions`), plus `FOREGROUND_SERVICE` excluded via `react-native-audio-api` plugin config.

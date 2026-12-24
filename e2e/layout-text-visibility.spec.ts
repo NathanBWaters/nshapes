@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { assertAllTextVisible } from './support/textVisible';
 
 /** Every screen of the game shows all of its words, on the smallest phone, a usual one and a tablet. */
-const SCREENS = [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 768, height: 1024 }] as const;
+const SCREENS = [{ width: 320, height: 568 }, { width: 375, height: 667 }, { width: 390, height: 844 }, { width: 768, height: 1024 }] as const;
 const KEY = 'trioevo-storage\\';
 
 const PLACES: readonly [name: string, url: string, ready: string][] = [

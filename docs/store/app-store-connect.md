@@ -26,9 +26,9 @@ Ready-to-paste metadata, verified character counts, privacy declarations, age ra
 
 ### Promotional Text *(max 170 chars — editable anytime without a new binary)*
 ```text
-14 animal fighters, 60 relic weapons, 180 evolutions & 2-4P Co-Op! Match 3-card trios across a 5-world Adventure, Starfall Summit & Free Play — 100% free.
+Spot 3 cards, set off huge chains, and climb Summit Peak. 15 heroes, 38 weapons, 153 items, and co-op for up to 8. 100% free, no ads.
 ```
-*(Verified: **154 / 170** characters)*
+*(133 / 170 characters)*
 
 ### Keywords *(max 100 chars — comma-separated, zero spaces, zero trademarks, zero duplication of Name/Subtitle)*
 ```text
@@ -38,36 +38,44 @@ puzzle,card,deckbuilder,trio,combo,coop,multiplayer,offline,brain,logic,indie,sh
 
 ### Description *(max 4,000 chars)*
 ```text
-Spot 3-card trios. Parry boss attacks. Build screen-clearing critter combos.
+Spot three cards. Start a chain. Climb Summit Peak.
 
-TrioEvo is a fast, tactile pattern-matching roguelike inspired by classic trio-matching card puzzles — supercharged with 14 playable animal fighters, 60 Armory weapons, 180 weapon evolutions, and a 30-node synergy web. Play 100% free with zero ads, zero paywalls, zero in-app purchases, and zero accounts required.
+TrioEvo is a fast pattern-matching roguelike. Find three cards that are all the same or all different, and your weapons and items go off: blasts, lasers, fire, echoes, and links that set each other off across the board. Then spend your coins in the Shop and build something even wilder. 100% free, with no ads, no in-app purchases, and no account.
 
-THREE COMPLETE WAYS TO PLAY
-• Adventure Mode — Journey across 5 handcrafted worlds and 59 campaign stages from Sunny Meadow to Starfall Summit. Collect Golden Keys to rescue 13 caged animal friends, land timed Counter-Parries to stagger bosses, invest in personal fighter Skill Webs, and awaken weapon evolutions at Camp.
-• Starfall Summit (Solo & 2–4P Online Co-Op) — Climb a replayable roguelike gauntlet packed with branching routes, shops, campfires, 12 mystery events, 20 Ascension tiers, Endless scaling, and Daily Climbs with rotating mutators. Team up with 2–4 players via a 4-character room code for shared boss HP, Quick-Gifts, preset emotes, and survive-to-revive rescues.
-• Free Play — Practice at your own pace in Zen Endless across 4 difficulty tiers (2 to 5 card features) with streaks and Fastest 10-Set Sprints, or chase Starfall medals in a deterministic Daily 3-Minute Score Attack.
+ONE MOUNTAIN, SIX FLOORS
+• Every floor has a foe, a clock, and a Shop after it. A boss waits at the top.
+• 38 weapons, each with an evolution, and 153 items. Every climb is a different build.
+• After the win, keep going on endless floors and see how far your build can go.
+• Stop whenever you like. Your climb is saved, and you start again at the beginning of the floor.
 
-FREE STYLE STORE, RANKS & WATCHABLE REPLAYS
-• Free Style Store — Dress up all 14 critters with 58 hand-inked hats, shades, neckwear, outfits, capes, and props plus swappable eye styles and emotes — 100% free, zero microtransactions.
-• Ranks & Replays — Optional zero-login Global and Friends leaderboards (Damage/Min, Fastest Win, Biggest Hit), 6-character Friend Codes, Copy Build, and live watchable fight replays.
+15 HEROES TO WIN WITH
+• Eight are ready from the start, each with their own power and starting weapons.
+• Win with a hero to unlock a friend, a powerful item made for the hero you won with, and hats, shades, outfits, and capes to wear.
 
-BUILT FOR CLARITY, ACCESSIBILITY & GAME FEEL
-• 6 live-synthesized adaptive soundtracks (plus an in-app Audio Studio & Mixer), procedural weapon and fighter voices, and crisp tactile haptics.
-• Colorblind-friendly by default (high-contrast Tangerine Orange, Electric Blue & Berry Pink with Circle, Triangle & Bolt shapes), plus Colorblind Mode (O / B / P and card-stock corner badges with a live 3-card preview), Normal/Large Text Size, and Fight Effects, Screen Shake & Screen Flash toggles.
-• Offline-first on iPhone and iPad with instant local saves and portable Save Backup Codes.
+THREE DIFFICULTIES
+• Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
+
+CLIMB WITH FRIENDS
+• Up to 8 players fight the same foe online, joined by a 4-character room code. See who did what, and take a team photo at the top.
+
+MADE FOR EVERYONE
+• New players learn in a short demo, one idea at a time.
+• High-contrast orange, blue, and pink cards with circles, triangles, and bolts. Colorblind Mode adds letters to the cards.
+• Larger text, and switches for effects, screen shake, and flashes.
+• Solo climbs work offline.
 ```
-*(Verified: **2,298 / 4,000** characters)*
+*(1,564 / 4,000 characters)*
 
 ### What's New in Version 1.0.0 *(max 4,000 chars)*
 ```text
-Welcome to TrioEvo v1.0!
-• Full 5-World Adventure Campaign (59 stages) with 14 playable animal fighters, Golden Key rescues, Skill Webs, and Camp
-• 60 Armory weapons, 180 weapon evolutions, real-time Counter-Parries, and a 30-node Synergy Graph
-• Starfall Summit Roguelike Climb with 20 Ascension tiers, Daily Climbs, Endless Mode, and 2–4 Player Online Co-Op
-• Free Play Zen Endless (4 difficulties) and Daily 3-Minute Score Attack
-• 100% Free Style Store (58 cosmetics), zero-login Ranks & Watchable Replays, 6 adaptive soundtracks, Colorblind Mode, and offline-first local saves
+Welcome to TrioEvo!
+• Climb Summit Peak: six floors, a Shop after each, a boss at the top, and endless floors after that
+• 38 weapons, 153 items, and 15 heroes
+• Three difficulties: Standard, Challenging, and Big Brain
+• Win to unlock heroes, powerful items, and styles
+• Online co-op for up to 8 players, with a team photo at the top
 ```
-*(Verified: **581 / 4,000** characters)*
+*(334 / 4,000 characters)*
 
 ### URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Support URL:** `https://trioevo.com/support`
@@ -92,6 +100,8 @@ Generated reproducibly via `npm run store:assets` and `npm run store:screenshots
 ---
 
 ## 4. App Privacy ("Privacy Nutrition Label")
+
+> **Review before submitting (2026-12-24).** The leaderboards, replays, friend codes and in-app item feedback described in this section were retired with the old modes. The answers below still declare them, so they claim more than the app sends today. `public/privacy.html` is in the same state. Change all three together.
 
 Must stay 100% aligned with `ios.privacyManifests` in `app.config.js` (`PrivacyInfo.xcprivacy`) and `public/privacy.html`:
 
@@ -126,7 +136,7 @@ Apple's updated age rating scale uses **4+**, **9+**, **13+**, **16+**, and **18
 | **Alcohol, Tobacco, or Drug Use or References** | None | — |
 | **Simulated Gambling** | None | No real money, casino betting, or loot boxes. |
 | **Sexual Content and Nudity / Graphic Sexual Content** | None | — |
-| **Contests / Loot Boxes** | **No** | All 58 Style Store cosmetics are 100% free and non-randomized. |
+| **Contests / Loot Boxes** | **No** | All styles are 100% free. After a win the player picks one of three on show. |
 | **Unrestricted Web Access** | **No** | No in-app web browser; external links (`Privacy Policy`, `Support`, `Guide`, `Discord`) open in Safari via `Linking.openURL`. |
 | **Advertising** | **No** | Zero ads or ad networks. |
 | **Messaging / Chat** | **No** | Co-Op uses 6 preset reaction emotes only — zero free-text chat or voice chat. |
@@ -157,15 +167,13 @@ Apple's updated age rating scale uses **4+**, **9+**, **13+**, **16+**, and **18
 TrioEvo is a 100% free, offline-first pattern-matching roguelike puzzle game with no accounts, no ads, and no in-app purchases.
 
 Quick test path (no sign-in required):
-1. Main Menu -> Tap "Play" to enter Adventure Mode. World 1-1 walks through the 3-card trio-matching rules interactively (for each active card feature, select 3 cards that are all the same or all different).
-2. Main Menu -> Tap "Starfall Summit" to explore the Solo & Daily roguelike climb (branching map, shops, campfires, events, Ascension tiers).
-3. Main Menu -> Tap "Free Play" to try Zen Endless (4 difficulty presets) and the Daily 3-Minute Score Attack.
-4. Main Menu -> Tap "Style" (top bar) to verify the 100% free cosmetic wardrobe (58 hats, shades, neckwear, outfits, capes, and props plus eye styles and emotes — zero IAPs or external payment links).
-5. Main Menu -> Tap "Ranks" (top bar) to inspect zero-login Global & Friends leaderboards, watchable fight replays, profanity-filtered display names, and per-row Hide / Report moderation controls.
-6. Main Menu -> Tap "Settings" (top bar) to verify Music/SFX/Haptics, 6 adaptive soundtracks, Audio Studio & Mixer, Colorblind Mode (with live 3-card preview), Text Size, Save Backup Codes, in-app Feedback, Gameplay Analytics opt-out, Privacy Policy, Support & FAQ, and Reset Game.
+1. Main Menu -> Tap "START HERE". A new player goes straight into a short demo that teaches the 3-card rule one idea at a time. It cannot be lost.
+2. After the demo, pick a hero and a difficulty to climb Summit Peak: six floors with a Shop after each. The climb is saved on the device; "Resume" on the main menu goes back to the start of the current floor.
+3. Main Menu -> Tap the style button (top bar) for the free wardrobe. Styles are earned by playing; there are no IAPs or external payments.
+4. Main Menu -> Settings: sound, colorblind mode, text size, effects, "Play the Demo", analytics opt-out, and "Move Your Game" (a backup code).
 
-Testing Starfall Summit 2-4P Online Co-Op:
-- Open Starfall Summit -> switch to "Co-Op" -> tap "Create Co-Op Room" to generate a 4-character room code (works solo up to the waiting lobby, or join from a second device with the 4-character code to start a party climb).
+Testing online co-op (2-8 players):
+- Main Menu -> "Climb with friends" -> "Create Co-Op Room" makes a 4-character room code. A second device joins with that code.
 - Co-Op uses 6 preset reaction emotes only (no free-text chat, no voice chat, no custom room username prompt). Room state expires automatically after 30 minutes of inactivity.
 
 Note on iOS audio:

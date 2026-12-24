@@ -57,12 +57,12 @@ jobs:
           test ! -d dist/dojo
           test -f dist/index.html
           test -f dist/about/index.html
-          test -f dist/about/01-combat-combos.webp
+          test -f dist/about/01-spot-a-set.webp
           test -f dist/privacy.html
           test -f dist/support.html
           test -f dist/guide/index.html
           test -f dist/pattern-matching-roguelike/index.html
-          test -f dist/daily-trio-puzzle/index.html
+          test ! -d dist/daily-trio-puzzle
           test -f dist/games-like-balatro/index.html
           test -f dist/colorblind-friendly-card-puzzle/index.html
           test -f dist/robots.txt

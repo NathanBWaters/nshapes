@@ -79,9 +79,9 @@ export function buildOgHeroHtml() {
     <text x="4" y="152" font-size="100" font-weight="900" letter-spacing="4" fill="${INK}">TRIOEVO</text>
     <text x="0" y="147" font-size="100" font-weight="900" letter-spacing="4" fill="#FFF" stroke="${INK}" stroke-width="5" paint-order="stroke">TRIO<tspan fill="${ACTION_YELLOW}">EVO</tspan></text>
     <rect x="2" y="170" width="144" height="8" rx="4" fill="${COLOR_ORANGE}" /><rect x="156" y="170" width="144" height="8" rx="4" fill="${COLOR_BLUE}" /><rect x="310" y="170" width="144" height="8" rx="4" fill="${COLOR_PINK}" />
-    <text x="2" y="224" font-size="26" font-weight="800" fill="${INK}">Spot 3-card trios. Awaken 180+ evolutions.</text>
-    <text x="2" y="259" font-size="22.5" font-weight="700" fill="#4B5563">Parry boss attacks &amp; build wild critter loadouts.</text>
-    <g transform="translate(0 296)">${chip(0, 166, '14 CRITTERS')}${chip(180, 174, '180+ EVOS')}${chip(368, 164, 'SOLO &amp; CO-OP')}</g>
+    <text x="2" y="224" font-size="26" font-weight="800" fill="${INK}">Spot 3 cards. Start a chain.</text>
+    <text x="2" y="259" font-size="22.5" font-weight="700" fill="#4B5563">Build something wild and climb Summit Peak.</text>
+    <g transform="translate(0 296)">${chip(0, 166, '15 HEROES')}${chip(180, 174, '153 ITEMS')}${chip(368, 164, 'SOLO &amp; CO-OP')}</g>
     <g transform="translate(0 364)" filter="url(#badgeShadow)"><rect x="0" y="0" width="356" height="58" rx="14" fill="${LOGIC_TEAL}" stroke="${INK}" stroke-width="4" /><text x="178" y="37" text-anchor="middle" font-size="22" font-weight="900" letter-spacing="1.2" fill="#FFF">PLAY FREE IN BROWSER ▶</text></g>
   </g>
 </svg></body></html>`;

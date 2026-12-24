@@ -21,7 +21,7 @@ export const LabDifficultyPicker: React.FC<{
 }> = ({ value, onPick, showLine = true, inset = 0 }) => {
   const textScale = useTextScale();
   // Three names beside three icons do not fit a small phone: there the icon sits on top.
-  const stacked = useWindowDimensions().width - inset < 360 * textScale;
+  const stacked = useWindowDimensions().width - inset < 410 * textScale;
   return (
     <View style={s.root} testID="lab-difficulty">
       <View style={s.row} accessibilityRole="tablist">

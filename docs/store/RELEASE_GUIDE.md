@@ -92,7 +92,7 @@ If UI visuals changed since the last capture, refresh store icons, Play feature 
 
 ```bash
 npm run store:assets        # assets/icon.png, adaptive/monochrome icons, splash, Play 512px icon & 1024x500 feature graphic
-npm run store:screenshots   # iPhone 6.9", iPhone 6.5", iPad 13", Android Phone, Android 7" & 10" Tablets
+npm run store:screenshots   # needs `npm run web` running; iPhone 6.9", iPhone 6.5", iPad 13", Android Phone, Android 7" & 10" Tablets
 ```
 
 ---
@@ -112,9 +112,9 @@ npx eas-cli build --platform ios --profile preview-simulator
 ### Real-Device QA Checklist
 - [ ] **Audio & Silent Switch:** Live synthesized music & weapon SFX play cleanly; flipping the iPhone Silent/Ring switch mutes game audio (`AVAudioSession` ambient); backgrounding suspends audio immediately and returning resumes cleanly.
 - [ ] **Safe Area & Layout:** No notch, Dynamic Island, Home Indicator, or Android edge-to-edge nav-bar overlap on phones or tablets.
-- [ ] **Android Hardware Back Button:** Navigates cleanly across Adventure, Starfall Summit, Free Play, Style Store, Ranks, and Settings without unexpected exits.
-- [ ] **Core Modes Offline:** Turn on Airplane Mode — verify Adventure Mode, Starfall Summit Solo, Free Play (Zen & Daily), and Free Style Store all play cleanly with zero crashes or unhandled network errors.
-- [ ] **Online Features:** Turn network back on — verify **Starfall Summit → Co-Op** room creation (4-char code), **Ranks** leaderboards & Hide/Report moderation, and **Settings → Feedback** submission + **Clear** deletion.
+- [ ] **Android Hardware Back Button:** Goes back cleanly from the climb, the Shop, the wardrobe and Settings without unexpected exits.
+- [ ] **Offline:** Turn on Airplane Mode and play the demo, a solo climb and the wardrobe. Quit in the middle of a floor and check that Resume goes back to the start of it.
+- [ ] **Online:** Turn the network back on and play one floor of co-op on two devices (4-character room code).
 - [ ] **Settings & Privacy Controls:** Verify Colorblind Mode live 3-card preview, Text Size (`Normal`/`Large`), Save Backup Code export/restore, **Gameplay Analytics** ON/OFF toggle, **Privacy Policy** & **Support & FAQ** links opening live HTTPS pages, and **Reset Game**.
 - [ ] **Production Cleanliness:** Confirm zero `/dev/*` routes, debug overlays, or "Web-only" placeholders appear anywhere.
 

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(__dirname, '..');
 const UNIFIED_PITCH =
-  'Spot 3-card trios to fire explosive combos, parry boss attacks, and awaken 180+ weapon evolutions in a fast pattern-matching roguelike.';
+  'Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.';
 
 function readText(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
@@ -69,7 +69,7 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
   });
 
   describe('[TP-08] Clean top-level Guide & Move-2 SEO/AEO pages (zero /dojo URLs)', () => {
-    it('ships public/guide/index.html, styles.css, 4 SEO/AEO pages, sitemap.xml, robots.txt, and Wrangler Static Assets config with zero public/dojo directory', () => {
+    it('ships public/guide/index.html, styles.css, 3 SEO/AEO pages, sitemap.xml, robots.txt, and Wrangler Static Assets config with zero public/dojo directory', () => {
       expect(fs.existsSync(path.join(ROOT, 'public/dojo'))).toBe(false);
 
       const html = readText('public/guide/index.html');
@@ -85,7 +85,7 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       // 3 visual one-liner cards + verified Circle/Triangle/Bolt × Orange/Blue/Pink palette
       expect(html).toContain('1. Spot a 3-Card Trio');
       expect(html).toContain('2. Fire Explosive Weapons');
-      expect(html).toContain('3. Parry &amp; Evolve');
+      expect(html).toContain('3. Shop &amp; Evolve');
       expect(html).toContain('#DF5A00');
       expect(html).toContain('#007ED9');
       expect(html).toContain('#940E65');
@@ -98,7 +98,6 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       // Top-level SEO/AEO pages + sitemap/robots + Cloudflare Workers config
       for (const slug of [
         'pattern-matching-roguelike',
-        'daily-trio-puzzle',
         'games-like-balatro',
         'colorblind-friendly-card-puzzle',
       ]) {
@@ -106,6 +105,10 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
         expect(page).toContain(`https://trioevo.com/${slug}`);
         expect(page).toContain('"@type": "FAQPage"');
         expect(page).not.toContain('/dojo');
+      }
+      // No public page may sell a mode that is gone. Support says once what happened to them.
+      for (const file of ['public/about/index.html', 'public/guide/index.html', 'public/pattern-matching-roguelike/index.html', 'public/games-like-balatro/index.html', 'public/colorblind-friendly-card-puzzle/index.html', 'public/sitemap.xml', 'public/manifest.json', 'app/+html.tsx']) {
+        expect([file, readText(file).match(/adventure|starfall|free play|daily|parry|207|61 (campaign|stages)|ascension/gi)]).toEqual([file, null]);
       }
       expect(readText('public/sitemap.xml')).toContain('https://trioevo.com/about');
       expect(readText('public/sitemap.xml')).toContain('https://trioevo.com/guide');
@@ -120,8 +123,8 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       expect(aboutHtml).toContain('150143418');
       expect(aboutHtml).toContain('nathan@playaid.app');
       expect(aboutHtml).toContain('nathan@trioevo.com');
-      expect(aboutHtml).toContain('/about/01-combat-combos.webp');
-      expect(fs.existsSync(path.join(ROOT, 'public/about/01-combat-combos.webp'))).toBe(true);
+      expect(aboutHtml).toContain('/about/01-spot-a-set.webp');
+      expect(fs.existsSync(path.join(ROOT, 'public/about/01-spot-a-set.webp'))).toBe(true);
       for (const publicFile of [
         'public/about/index.html',
         'public/privacy.html',

@@ -234,9 +234,7 @@
     <section class="card">
       <h2>Get in Touch &amp; Report Bugs</h2>
       <p>
-        Found a bug, balance quirk, or visual glitch — or want to share a wild Starfall Summit seed
-        or fighter build? Reach out through our official channels below, or rate weapons, evolutions,
-        passives, and fighters directly inside the app via <strong>Settings &rarr; Feedback</strong>.
+        Found a bug, balance quirk, or visual glitch — or want to share a wild build? Reach out below.
       </p>
       <div class="actions">
         <a class="btn btn-discord" href="https://discord.gg/JFkUmp54Sp" rel="noopener noreferrer">Join the TrioEvo Discord</a>
@@ -252,11 +250,9 @@
     </section>
 
     <section class="card report-card" id="report-section">
-      <h2>Report an Inappropriate Leaderboard Name or Replay</h2>
+      <h2>Report a Player Name</h2>
       <p>
-        Spot an offensive username, suspicious score, or inappropriate leaderboard entry? Submit a
-        moderation report directly to our review queue below (if you came here from the in-app
-        <strong>Report &amp; Hide</strong> button, the player details are pre-filled for you).
+        Seen an offensive player name in a co-op party? Send us a report below, and we will look at it.
       </p>
       <form id="ugc-report-form" novalidate>
         <div class="report-grid">
@@ -265,7 +261,6 @@
             <select id="report-reason" name="reason">
               <option value="leaderboard_name">Inappropriate Display Name</option>
               <option value="harassment">Harassment / Abuse</option>
-              <option value="cheating">Suspicious / Impossible Score</option>
               <option value="other">Other Safety Issue</option>
             </select>
           </div>
@@ -275,13 +270,13 @@
           </div>
           <div class="field">
             <label for="report-display-name">Display Name (optional)</label>
-            <input id="report-display-name" name="targetDisplayName" type="text" maxlength="40" placeholder="Shown leaderboard name" />
+            <input id="report-display-name" name="targetDisplayName" type="text" maxlength="40" placeholder="The name you saw" />
           </div>
-          <div class="field">
+          <div class="field" hidden>
             <label for="report-replay-id">Replay ID (optional)</label>
             <input id="report-replay-id" name="replayId" type="text" maxlength="24" placeholder="e.g. R-..." />
           </div>
-          <div class="field">
+          <div class="field" hidden>
             <label for="report-scope">Leaderboard Scope (optional)</label>
             <input id="report-scope" name="scope" type="text" maxlength="48" placeholder="e.g. adventure:1-1" />
           </div>
@@ -299,33 +294,40 @@
     </section>
 
     <section class="card">
-      <h2>Gameplay &amp; Mode Guide</h2>
+      <h2>How to Play</h2>
 
-      <h3>How do the core trio-matching rules work?</h3>
+      <h3>What counts as a trio?</h3>
       <p>
-        Tap 3 cards on the board to form a valid match: for every active card feature (Shape, Color,
-        and in later stages Number, Shading, and Card Background), the 3 cards must be either
-        <strong>all the same</strong> or <strong>all different</strong>. Each match fires your
-        equipped Armory weapons, charges Weapon Evolutions, and can Counter-Parry enemy wind-ups!
-        To replay the interactive tutorial anytime, open <strong>Settings &rarr; Replay 1-1
-        Walkthrough</strong>, toggle <strong>Guided Spotlights</strong>, or read the
+        Tap 3 cards. For every trait that counts on this floor (Shape, Color, Count, Shading), the 3
+        cards must be either <strong>all the same</strong> or <strong>all different</strong>. The
+        traits that count are shown under the foe. Each trio sets off your weapons and items. To
+        learn it again step by step, open <strong>Settings &rarr; Play the Demo</strong>, or read the
         <a class="inline" href="/guide">TrioEvo Guide</a>.
       </p>
 
-      <h3>What modes are included in TrioEvo?</h3>
+      <h3>What is in the game?</h3>
       <ul>
-        <li><strong>Adventure Mode:</strong> 5 handcrafted worlds (61 campaign stages), 15 playable animal fighters, 69 Armory weapons, 207 weapon evolutions, Camp upgrades, 215 Bounties, and Golden Key rescues.</li>
-        <li><strong>Starfall Summit (Solo &amp; 2&ndash;8P Online Co-Op):</strong> Branching roguelike gauntlet with shops, campfires, 12 mystery events, Ascension 0&ndash;20, Daily Climbs with rotating mutators, Endless scaling, and 2&ndash;8 player Co-Op Party climbs.</li>
-        <li><strong>Free Play:</strong> <em>Zen Endless</em> (untimed practice across 4 difficulties with streaks &amp; Fastest 10-Set Sprint) and <em>Daily 3-Minute Score Attack</em> (same daily board for everyone, Bronze/Silver/Gold/Starfall medals).</li>
-        <li><strong>Free Style Store &amp; Ranks:</strong> Customize every critter with 149 free cosmetics (hats, shades, neckwear, outfits, capes, and props), eye styles, and emotes under <strong>Style</strong>, and browse optional zero-login Global &amp; Friends leaderboards and watchable replays under <strong>Ranks</strong>.</li>
+        <li><strong>Summit Peak:</strong> Six floors, a Shop after each, and a boss at the top, on three difficulties: Standard, Challenging, and Big Brain. After the win you can keep climbing on endless floors.</li>
+        <li><strong>Heroes and prizes:</strong> 15 heroes, 8 of them open from the start. Winning with a hero unlocks a friend, a powerful item made for the hero you won with, and styles to wear.</li>
+        <li><strong>Climb with friends:</strong> Up to 8 players climb together online.</li>
       </ul>
+
+      <h3>What happened to Adventure, Starfall Summit, and Free Play?</h3>
+      <p>
+        They were retired in December 2026 so that everything could go into Summit Peak. The styles
+        you earned are still yours.
+      </p>
+
+      <h3>Can I stop in the middle of a climb?</h3>
+      <p>
+        Yes. Your climb is saved on your device. Tap <strong>Resume</strong> on the main menu to
+        start again at the beginning of the floor you were on.
+      </p>
 
       <h3>Does TrioEvo work offline?</h3>
       <p>
-        Yes! Adventure Mode, Starfall Summit Solo &amp; Daily Climbs, Free Play, and the Free Style
-        Store all run 100% offline with instant local device saves. An internet connection is only
-        required for optional online features: 2&ndash;8P Co-Op Party climbs, Global &amp; Friends
-        Leaderboards/Replays (<strong>Ranks</strong>), and submitting optional in-app Feedback.
+        Yes. Solo climbs run offline and save on your device. You only need an internet connection to
+        climb with friends.
       </p>
     </section>
 
@@ -334,16 +336,15 @@
 
       <h3>How do I play 2&ndash;8 Player Online Co-Op, and what if someone disconnects?</h3>
       <p>
-        Open <strong>Starfall Summit</strong> from the Main Menu and switch to <strong>Co-Op</strong>.
-        One player taps <strong>Create Co-Op Room</strong> to get a 4-character room code (and
-        1-tap Invite Link), and up to 7 friends enter the code to join. Everyone shares Boss HP and
-        the battle timer, sends Quick-Gifts every 3 matches, and revives KO'd teammates when the
-        party wins a fight.
+        Tap <strong>Climb with friends</strong> on the main menu. One player taps
+        <strong>Create Co-Op Room</strong> to get a 4-character room code and an invite link, and up
+        to 7 friends join with it. Everyone fights the same foe, each on their own board. A player
+        who is knocked out comes back when the party clears the floor.
       </p>
       <p>
         <strong>Troubleshooting Co-Op:</strong> Make sure all players are online and on the latest
         app version. If you lose connection mid-climb, simply rejoin using the same 4-character room
-        code — your fighter, hearts, weapons, and evolutions are preserved automatically. Inactive
+        code — your hero and your build are kept. Inactive
         rooms expire after 30 minutes with no connected players.
       </p>
 
@@ -354,8 +355,8 @@
         up, and (2) check your iPhone's physical Silent / Ring switch — TrioEvo synthesizes all
         music and weapon SFX live on-device and respects iOS silent mode
         (<code>AVAudioSession</code> ambient category) so you can play quietly or alongside
-        podcasts. In <strong>Settings</strong> you can also choose from 6 adaptive soundtracks,
-        toggle <strong>Haptics</strong>, or open the built-in <strong>Audio Studio &amp; Mixer</strong>.
+        podcasts. In <strong>Settings</strong> you can also pick a different soundtrack
+        or toggle <strong>Haptics</strong>.
       </p>
 
       <h3>How do I turn on Colorblind Mode, Large Text, or Reduced Visual Effects?</h3>
@@ -370,37 +371,24 @@
 
       <h3>How do I back up or transfer my save to another device?</h3>
       <p>
-        Open <strong>Settings &rarr; Save Backup Code &rarr; EXPORT CODE</strong> to copy a
-        checksummed <code>TRIOEVO1:...</code> code representing your Adventure and Starfall Summit
-        progress. On your new phone, tablet, or browser, open <strong>Settings &rarr; Save Backup
-        Code &rarr; RESTORE CODE</strong>, paste the code, and tap <strong>APPLY BACKUP</strong>.
+        Open <strong>Settings &rarr; Move Your Game</strong> and tap <strong>COPY MY CODE</strong>.
+        On the other device, open the same place, tap <strong>USE A CODE</strong>, paste it, and tap
+        <strong>USE THIS CODE</strong>. The code carries your heroes, items, styles, and current
+        climb. Codes from the old Adventure mode cannot be used.
       </p>
 
       <h3>How do I reset my save and start fresh?</h3>
       <p>
         Open <strong>Settings &rarr; Reset Game &rarr; RESET</strong> and confirm
-        <strong>START OVER</strong>. This permanently erases all local Adventure stars, coins,
-        weapons, fighters, battle history, and saved runs on your device.
-      </p>
-
-      <h3>How do I hide or report an inappropriate leaderboard display name?</h3>
-      <p>
-        Open <strong>Ranks</strong> from the Main Menu and tap the <strong>Hide / Report</strong>
-        control on any leaderboard entry. Hiding immediately removes that player from your
-        leaderboards and blocks friend requests from them (you can manage or unhide blocked players
-        anytime inside <strong>Ranks &rarr; Friends</strong>), and reporting logs the entry directly
-        in our moderation queue and opens the <a class="inline" href="#report-section">Report Form</a>
-        above if you want to add extra details.
+        <strong>START OVER</strong>. This permanently erases every hero, item, and style you won,
+        and the climb you are in.
       </p>
 
       <h3>How do I opt out of Gameplay Analytics or request data deletion?</h3>
       <p>
         Open <strong>Settings</strong> and switch <strong>Gameplay Analytics</strong> to
-        <strong>OFF</strong> to stop anonymous telemetry immediately. You can delete individual Item
-        Feedback notes via <strong>Clear</strong> inside <strong>Settings &rarr; Feedback</strong>,
-        remove paired friends in <strong>Ranks &rarr; Friends</strong>, or contact us with your
-        <strong>Player ID</strong> (<code>Settings &rarr; Player ID</code>) and Friend Code for
-        server-side deletion at <a class="inline" href="mailto:nathan@trioevo.com">nathan@trioevo.com</a>. See our <a class="inline" href="/privacy">Privacy Policy</a> for
+        <strong>OFF</strong> to stop anonymous telemetry immediately. To have data deleted from our server, contact us with
+        your <strong>Player ID</strong> (<code>Settings &rarr; Player ID</code>) for deletion at <a class="inline" href="mailto:nathan@trioevo.com">nathan@trioevo.com</a>. See our <a class="inline" href="/privacy">Privacy Policy</a> for
         full details.
       </p>
     </section>
