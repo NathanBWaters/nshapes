@@ -20,6 +20,7 @@ import {
 advanceAfterLabFloorWin,
 applyLabMistake,
 buyLabShopOffer,
+claimLabTreasureChoice,
 continueLabEndless,
 createLabRunForFighter,
 evolveLabWeapon,
@@ -35,6 +36,7 @@ LAB_MAX_WEAPONS,
 LAB_SLOT_FORGE_COST,
 rerollLabShop,
 resolveLabMatch,
+skipLabTreasureChest,
 startLabFloor,
 targetLabBoardSize,
 toggleLabShopLock,
@@ -231,6 +233,20 @@ class MistakeCommand implements Command<LabShadowModel, LabRealSystem> {
   }
 }
 
+/** A chest found on the way stands before the Shop: nothing is stocked until it is opened (or left for its coins). */
+const openChest = (won: LabRunState, label: string): LabRunState => {
+  if (won.phase !== 'shop' || !won.pendingTreasure) return won;
+  const prev = deepFreeze(won);
+  expect(prev.shop).toBeNull();
+  const taken = claimLabTreasureChoice(prev, prev.floor % 3);
+  const next = taken.claimed ? taken.run : skipLabTreasureChest(prev);
+  assertSummitPeakInvariants(next, null, prev, null, `${label} + chest`);
+  expect(next.pendingTreasure).toBeNull();
+  expect(next.stats.chestsOpened).toBe((prev.stats.chestsOpened ?? 0) + 1);
+  expect(next.coins).toBe(taken.claimed ? prev.coins : prev.coins + prev.pendingTreasure!.skipCoins);
+  return next;
+};
+
 class AdvanceToShopCommand implements Command<LabShadowModel, LabRealSystem> {
   check(m: Readonly<LabShadowModel>): boolean {
     return m.phase === 'fight' && m.fightStatus === 'won';
@@ -240,7 +256,8 @@ class AdvanceToShopCommand implements Command<LabShadowModel, LabRealSystem> {
     if (!r.fight) throw new Error('AdvanceToShopCommand ran with null fight');
     const prevRun = deepFreeze(r.run);
     const prevFight = deepFreeze(r.fight);
-    const nextRun = advanceAfterLabFloorWin(prevRun, prevFight);
+    const wonRun = advanceAfterLabFloorWin(prevRun, prevFight);
+    const nextRun = openChest(wonRun, this.toString());
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.stats.floorsCleared).toBe(prevRun.stats.floorsCleared + 1);
@@ -512,7 +529,7 @@ class ContinueEndlessCommand implements Command<LabShadowModel, LabRealSystem> {
 
   run(m: LabShadowModel, r: LabRealSystem): void {
     const prevRun = deepFreeze(r.run);
-    const nextRun = continueLabEndless(prevRun);
+    const nextRun = openChest(continueLabEndless(prevRun), this.toString());
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.phase).toBe('shop');

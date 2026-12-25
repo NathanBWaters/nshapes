@@ -324,7 +324,7 @@ export interface LabRunState {
   attrs: LabRunAttributes;
   /** Pending free Evolution Forge earned from beating an Elite floor. */
   freeEvoTokens: number;
-  /** Pending mid-fight Hidden Treasure Chest draft (pick 1 of 3 free items immediately!). */
+  /** The Treasure Chest found on this floor. It is opened (1 of 3 items) once the floor is won, before the Shop. */
   pendingTreasure?: LabPendingTreasureChest | null;
   /** Active shop offers when `phase === 'shop'`. */
   shop: LabShopState | null;

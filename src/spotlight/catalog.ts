@@ -54,9 +54,9 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   labMenu('lab_floor_retry', 94, 'Floor Retries', 'Introduces the 2 Floor Retries available on defeat so players can jump right back in with their full build.',
     step('retry-floor', 'lab:retry-floor', 'SECOND CHANCE', 'lorc/return-arrow', 'You Have 2 Floor Retries!',
       'Tough wave? Tap Retry Floor to jump right back in with full Hearts and your whole build!', { mood: 'anticipation', ctaLabel: 'Got it!', cutout: R14, allowFloatingFallback: true })),
-  combat('lab_hidden_chest', 96, 'Hidden Treasure Chest', 'Highlights the golden glow peeking from behind a board card hiding a mid-fight Treasure Chest.',
+  combat('lab_hidden_chest', 96, 'Hidden Treasure Chest', 'Highlights the golden glow peeking from behind a board card hiding a Treasure Chest.',
     step('hidden-chest', 'lab:card-hidden-chest', 'TREASURE!', 'skoll/open-treasure-chest', 'Hidden Treasure Chest!',
-      'See the golden glow behind this card? Match it to crack open a Treasure Chest and pick 1 of 3 free items mid-fight!', { mood: 'streak', ctaLabel: 'Find it!' })),
+      'See the golden glow behind this card? Match it to win the chest. Open it after the fight and pick 1 of 3 free items!', { mood: 'streak', ctaLabel: 'Find it!' })),
 ];
 
 export const SPOTLIGHT_BY_ID: Readonly<Record<string, SpotlightTourSpec>> = Object.fromEntries(

@@ -47,14 +47,14 @@ describe('LabBigNumber', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  const show = (over: Partial<BigNumberState>, props: { covered?: boolean; reduced?: boolean } = {}) => {
+  const show = (over: Partial<BigNumberState>, props: { reduced?: boolean } = {}) => {
     const calls = { gone: jest.fn(), land: jest.fn(), slam: jest.fn() };
-    const view = (s: BigNumberState, covered = props.covered ?? false) => (
+    const view = (s: BigNumberState) => (
       <LabBigNumber state={s} board={BOARD} homeOf={() => ({ x: 10, y: 160, w: 70, h: 30 })} onSlam={calls.slam} onLand={calls.land}
-        onGone={calls.gone} covered={covered} reduced={props.reduced ?? false} />
+        onGone={calls.gone} reduced={props.reduced ?? false} />
     );
     const screen = render(view(state(over)));
-    return { ...calls, screen, update: (next: Partial<BigNumberState>, covered?: boolean) => screen.rerender(view(state(next), covered)) };
+    return { ...calls, screen, update: (next: Partial<BigNumberState>) => screen.rerender(view(state(next))) };
   };
   const pass = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 
@@ -72,15 +72,11 @@ describe('LabBigNumber', () => {
     expect(t.gone).toHaveBeenCalledWith(1);
   });
 
-  it('gets out of the way at once when the board is touched, or when something covers the board', () => {
+  it('gets out of the way at once when the board is touched', () => {
     const touched = show({ final: true });
     touched.update({ final: true, leaving: true });
     pass(300);
     expect(touched.gone).toHaveBeenCalledTimes(1);
-    const covered = show({ final: true });
-    covered.update({ final: true }, true);
-    pass(300);
-    expect(covered.gone).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the shaking to the slow motion on a finishing blow', () => {

@@ -29,3 +29,12 @@
 
 - **`r1`:** `9 / 6 / 7 / 5 / 7 / 7 / 8`
 - **`r3` (accepted):** `10 / 9 / 9 / 10 / 9 / 10 / 10`
+
+## v0.1.476: opened after the fight
+
+The chest used to open in the middle of the fight: it stopped the game, and in a party the clock went on. Now it is carried and opened before the Shop.
+
+- **Found (`lab-chest-found`):** pops out of its card in 6 frames (`f54`), is held up for 13, jumps to the hero in 22 (`CHEST_FLY`), lands with a squash, and "Open it when you win!" stands in the header for 2.2 s. The board takes taps the whole time. `r1` gave the chest's step a seat in the row of items, so TREASURE! sat on the wrong item; it has no seat now.
+- **Opened (`lab-chest-reveal`):** the same four beats, over the painted cave instead of the live board (dim 0.84 to 0.52). The open lid was cut off at the top of every phone: the stage is smaller there (0.78, short screens 0.6) and keeps clear of the notch. The Shop mounts after it, so its coin count still plays.
+- **`--reduced`:** no flight; the chest and the words appear.
+- Scores (response, readability, motion, staging, rhythm, identity, sync): `9 / 9 / 9 / 8 / 9 / 9 / 9`.

@@ -63,7 +63,8 @@ import {
 } from '@/utils/fxSettingsStorage';
 import { triggerHaptic } from '@/utils/haptics';
 import { PAPER } from '@/utils/colors';
-import { BIG_NUMBER, EASE, MS, exitMs } from '@/utils/motion';
+import type { Rect } from '@/fx/types';
+import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { Card, CharacterName } from '@/types';
 import { commitLabFight, rateLabFight, stageLabFight } from './analytics';
@@ -100,13 +101,15 @@ import {
   type ResolveLabMatchResult,
 } from './engine';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
+import { LabChestFlight } from './LabChestFlight';
+import { LabPlaceArt } from './LabPlace';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
 import { LabBoardOverlay, LabHiddenChestUnderlay } from './LabChainOverlay';
 import { LabEvoModal } from './LabEvoModal';
 import type { CrewClimber } from './crewStory';
 import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
-import { comboAt } from './combo';
+import { LAB_CHEST_BADGE, comboAt } from './combo';
 import { giftCoins, LAB_GIFT_COINS } from './gifts';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
@@ -297,7 +300,6 @@ export interface LabModeProps {
   devSeed?: number;
   devForceHiddenChestSlot?: number;
   devOpenChestNow?: boolean;
-  devChestTrigger?: boolean;
   /** Go on with the climb saved on this device, at the start of its floor or in its shop. */
   resume?: boolean;
   /** Open on the party tab. */
@@ -325,7 +327,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   devSeed,
   devForceHiddenChestSlot,
   devOpenChestNow,
-  devChestTrigger,
   devBoot,
   resume,
   party = false,
@@ -361,13 +362,9 @@ export const LabMode: React.FC<LabModeProps> = ({
     const { run: rawRun, fight: rawFight } = startLabFloor(fresh, {
       forceHiddenChestSlot: devForceHiddenChestSlot,
     });
-    const nextRun: LabRunState = devOpenChestNow
-      ? { ...rawRun, pendingTreasure: createLabTreasurePreview(rawRun, rawFight.floor, devForceHiddenChestSlot ?? 4) }
-      : rawRun;
-    const nextFight: LabFightState = devOpenChestNow
-      ? { ...rawFight, hiddenChestSlot: null, hiddenChestFound: true }
-      : rawFight;
-    return { run: nextRun, fight: nextFight };
+    if (!devOpenChestNow) return { run: rawRun, fight: rawFight };
+    const found = { ...rawRun, pendingTreasure: createLabTreasurePreview(rawRun, rawFight.floor, devForceHiddenChestSlot ?? 4) };
+    return { run: advanceAfterLabFloorWin(found, { ...rawFight, foeHp: 0, status: 'won' }), fight: null };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -421,6 +418,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const finisherNormalLeadMs = useFinisherNormalLeadMs();
   const finisherEaseMs = useFinisherSlowMoEaseMs();
   const finisherBannerDelayMs = useFinisherBannerDelayMs();
+  /** From the blow until "YOU WIN!" needs the middle of the board. */
+  const winWordsAtMs = finisherNormalLeadMs + (finisherBannerDelayMs >= 0 ? Math.min(finisherBannerDelayMs, finisherHoldMs) : finisherHoldMs) - exitMs(MS.quick);
 
   // Real TrioEvo Main-Game "Dopamine Max" Anchors + Full-Screen Particle Stage!
   const anchors = useAnchors();
@@ -437,6 +436,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [impactStamps, setImpactStamps] = useState<LabImpactStampSpec[]>([]);
   const [traitShiftNotice, setTraitShiftNotice] = useState<string | null>(null);
   const chainNonceRef = useRef(0);
+  /** A chest on its way from its card to your hero: `from` and `to` are known once it sets off. */
+  const [chestTrip, setChestTrip] = useState<{ from: Rect; to: Rect } | 'soon' | null>(null);
+  const [chestNotice, setChestNotice] = useState(false);
 
   const handleStageLayout = useCallback(
     (e: LayoutChangeEvent) => {
@@ -577,6 +579,13 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }, [finisherHoldMs, reducedMotion, triggerBoardShake, victoryZoom]);
 
+  /** "WIN!" hits the table. */
+  const handleWinSlam = useCallback(() => {
+    triggerBoardShake(7);
+    triggerHaptic('heavy');
+    try { band.cue('multSlam'); } catch { sfx('confirm'); }
+  }, [triggerBoardShake]);
+
   const triggerLabKillCam = useCallback(
     (res: ResolveLabMatchResult) => {
       if (killCamRef.current) return;
@@ -612,6 +621,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       };
       killCamRef.current = nextCam;
       setKillCam(nextCam);
+      setChestTrip(null);
+      // In a party the server says when the foe falls: the number that was up makes way for the win like any last blow's.
+      // Without movement the words are there from the first frame, so the number is gone from it too (the "last Set" chip has it).
+      setBigNumber(prev => (reducedMotion ? null : prev && !prev.ko && !prev.leaving ? { ...prev, ko: true, final: true, holdMs: winWordsAtMs } : prev));
 
       const holdDur = Math.max(400, finisherHoldMs) + (nextCam.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
       const totalWaitMs = reducedMotion
@@ -619,7 +632,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         : fxMs(finisherNormalLeadMs + holdDur + SLOWMO_RELEASE_MS + SLOWMO_SETTLE_PAD_MS);
       killCamTimerRef.current = setTimeout(completeKillCam, totalWaitMs);
     },
-    [clearKillCamTimer, completeKillCam, finisherHoldMs, finisherNormalLeadMs, reducedMotion]
+    [clearKillCamTimer, completeKillCam, finisherHoldMs, finisherNormalLeadMs, reducedMotion, winWordsAtMs]
   );
 
   // ── Shared 2–8P Co-Op Session Hook (`useCoopLab`) ────────────────────────
@@ -770,7 +783,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           // Rejoined mid-shop (e.g. after browser refresh): restore saved run or build a clean floor-aligned Shop!
           const restored = coopRef.current?.loadLocalRun(snap.code);
           const targetFloor = Math.max(1, snap.floor || 2);
-          if (restored && restored.phase === 'shop' && restored.shop && restored.floor === targetFloor) {
+          if (restored && restored.phase === 'shop' && (restored.shop || restored.pendingTreasure) && restored.floor === targetFloor) {
             setRun(restored);
           } else {
             const base = restored ?? createLabRunForFighter(authFighter, snap.seed || 4242, climbRules(labDifficultyFromRank(snap.ascension)));
@@ -1053,6 +1066,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   const phase = run?.phase ?? 'setup';
   const fightKey = run && fight && phase === 'fight' ? `${run.seed}-${fight.floor}` : null;
   const isKillCamActive = Boolean(killCam);
+  useEffect(() => { setChestTrip(null); setChestNotice(false); }, [fightKey]);
 
   useEffect(() => {
     try {
@@ -1095,7 +1109,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     onExit();
   }, [clearChainTimers, clearKillCamTimer, onExit, victoryZoom]);
 
-  const startFighterRun = useCallback((fighter: CharacterName, seedOverride?: number, openChestNow?: boolean) => {
+  const startFighterRun = useCallback((fighter: CharacterName, seedOverride?: number) => {
     commitLabFight('lab_new_run');
     sfx('confirm');
     clearChainTimers();
@@ -1109,15 +1123,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     settleActionRef.current = null;
     const seed = seedOverride ?? (Math.floor(Date.now() % 100000) || 4242);
     const fresh = createLabRunForFighter(fighter, seed, climbRules(difficultyRef.current));
-    const { run: rawRun, fight: rawFight } = startLabFloor(fresh, {
-      forceHiddenChestSlot: devForceHiddenChestSlot,
-    });
-    const nextRun: LabRunState = openChestNow
-      ? { ...rawRun, pendingTreasure: createLabTreasurePreview(rawRun, rawFight.floor, devForceHiddenChestSlot ?? 4) }
-      : rawRun;
-    const nextFight: LabFightState = openChestNow
-      ? { ...rawFight, hiddenChestSlot: null, hiddenChestFound: true }
-      : rawFight;
+    const { run: nextRun, fight: nextFight } = startLabFloor(fresh, { forceHiddenChestSlot: devForceHiddenChestSlot });
     try { band.fighterCall(nextRun.fighter, 'signature'); } catch { /* audio optional */ }
     if (keepsRef.current) { countClimb(fighter, difficultyRef.current); saveLabRun(nextRun, nextFight); }
     setRun(nextRun);
@@ -1137,54 +1143,18 @@ export const LabMode: React.FC<LabModeProps> = ({
     setTraitShiftNotice(null);
   }, [clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, victoryZoom]);
 
-  const handleDevTriggerChest = useCallback(() => {
+  const handleClaimTreasureChoice = useCallback((choiceIndex: number) => {
     const curRun = runRef.current;
-    const curFight = fightRef.current;
-    if (!curRun || !curFight || curRun.pendingTreasure) return;
-    const slot = curFight.hiddenChestSlot ?? devForceHiddenChestSlot ?? 4;
-    setRun({ ...curRun, pendingTreasure: createLabTreasurePreview(curRun, curFight.floor, slot) });
-    setFight({ ...curFight, hiddenChestSlot: null, hiddenChestFound: true });
-  }, [devForceHiddenChestSlot]);
-
-  const handleClaimTreasureChoice = useCallback(
-    (choiceIndex: number) => {
-      const curRun = runRef.current;
-      const curFight = fightRef.current;
-      if (!curRun?.pendingTreasure) return;
-      const claimed = claimLabTreasureChoice(curRun, curFight, choiceIndex);
-      if (!claimed.claimed) return;
-      setRun(claimed.run);
-      if (claimed.fight) {
-        setFight(claimed.fight);
-      }
-      if (coopRef.current?.isCoop) {
-        if (claimed.run.hearts !== curRun.hearts || claimed.run.maxHearts !== curRun.maxHearts) {
-          coopRef.current.reportHearts(claimed.run.hearts, claimed.run.maxHearts, claimed.fight?.streak ?? 0);
-        }
-        coopRef.current.syncBuildState(claimed.run);
-        coopRef.current.saveLocalRun(claimed.run);
-      }
-      const claimedKind = claimed.claimed.kind;
-      const claimedId = claimed.claimed.itemId;
-      const bumpTimer = setTimeout(() => {
-        anchors.measure();
-        anchors.bump(claimedKind === 'weapon' ? `weapon:${claimedId}` : `passive:${claimedId}`);
-      }, 60);
-      chainTimersRef.current.push(bumpTimer);
-    },
-    [anchors]
-  );
-
-  const handleSkipTreasureChest = useCallback(() => {
-    const curRun = runRef.current;
-    if (!curRun?.pendingTreasure) return;
-    const next = skipLabTreasureChest(curRun);
+    if (!curRun) return;
+    const { run: next, claimed } = claimLabTreasureChoice(curRun, choiceIndex);
+    if (!claimed) return;
     setRun(next);
-    if (coopRef.current?.isCoop) {
-      coopRef.current.syncBuildState(next);
-      coopRef.current.saveLocalRun(next);
-    }
+    if (!coopRef.current?.isCoop) return;
+    if (next.hearts !== curRun.hearts || next.maxHearts !== curRun.maxHearts) coopRef.current.reportHearts(next.hearts, next.maxHearts, 0);
+    coopRef.current.syncBuildState(next);
   }, []);
+
+  const handleSkipTreasureChest = useCallback(() => setRun(prev => (prev ? skipLabTreasureChest(prev) : prev)), []);
 
   const handleSurpriseFighter = useCallback(() => {
     const cast = loadSummitProgress().heroes;
@@ -1230,10 +1200,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   // The phone stays awake while you look for a Set.
   useKeepAwake(run?.phase === 'fight' && fight?.status === 'playing');
 
-  // Countdown timer (paused during chain/KillCam/drawer/Treasure Chest/Spotlight in Solo; anchored to server clock in Co-Op!)
-  const pendingTreasure = run?.pendingTreasure ?? null;
-  const hasPendingTreasure = Boolean(pendingTreasure);
-  const showTreasureModal = Boolean(pendingTreasure && !chainPlaying && !isKillCamActive && !defeatFreeze);
+  // Countdown timer (paused during chain/KillCam/drawer/Spotlight in Solo; anchored to server clock in Co-Op!)
   const spotlightFrozen = Boolean(spotlight?.isBlockingActive);
   const isClockRunning = Boolean(
     appActive &&
@@ -1242,7 +1209,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       !isKillCamActive &&
       !defeatFreeze &&
       !demo &&
-      (coop.isCoop || (!chainPlaying && !drawerTab && !spotlightFrozen && !hasPendingTreasure))
+      (coop.isCoop || (!chainPlaying && !drawerTab && !spotlightFrozen))
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -1321,6 +1288,24 @@ export const LabMode: React.FC<LabModeProps> = ({
   const slamBoard = useCallback((heat: BigHeat) => triggerBoardShake(BIG_NUMBER.slamShakePx[heat]), [triggerBoardShake]);
   const landLastSet = useCallback(() => anchors.bump('lastSet'), [anchors]);
 
+  const landChest = useCallback(() => {
+    setChestTrip(null);
+    setChestNotice(true);
+    try { band.cue('weaponGet'); } catch { sfx('confirm'); }
+    triggerHaptic('medium');
+  }, []);
+  /** Its step of the chain: the chest leaves its card. */
+  const sendChest = useCallback((slot: number) => {
+    const from = anchors.rect(`slot:${slot}`), to = anchors.rect('chest');
+    if (reducedMotion || !from || !to) landChest();
+    else setChestTrip({ from, to });
+  }, [anchors, landChest, reducedMotion]);
+  useEffect(() => {
+    if (!chestNotice) return;
+    const t = setTimeout(() => setChestNotice(false), CHEST_FLY.noticeMs);
+    return () => clearTimeout(t);
+  }, [chestNotice]);
+
   const handleMatch = useCallback((affectedCards: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || killCamRef.current) return;
     settleChainImmediately();
@@ -1378,6 +1363,15 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
 
     const steps = res.steps;
+    // A chest found by the last blow needs no trip: it is opened in a moment.
+    const chestStep = effectiveFoeDefeated || run.pendingTreasure ? undefined : steps.find(st => st.badge === LAB_CHEST_BADGE);
+    let chestSent = !chestStep;
+    if (chestStep) setChestTrip('soon');
+    const chestGoes = () => {
+      if (chestSent || !chestStep) return;
+      chestSent = true;
+      sendChest(chestStep.affectedSlots[0]);
+    };
     if (steps.length === 0) {
       setDisplayHp(syncedFight.foeHp);
       return;
@@ -1395,7 +1389,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setBigNumber({
         id: bigId, beat: idx, total, coins, combo: comboAt(steps, idx), share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
         holdMs: effectiveFoeDefeated && !reducedMotion
-          ? finisherNormalLeadMs + (finisherBannerDelayMs >= 0 ? Math.min(finisherBannerDelayMs, finisherHoldMs) : finisherHoldMs) - exitMs(MS.quick)
+          ? winWordsAtMs
           : fastMode ? BIG_NUMBER.holdFastMs
             : (heat >= 3 ? BIG_NUMBER.holdBigMs : BIG_NUMBER.holdMs) + Math.min(BIG_NUMBER.holdSeatsMaxMs, new Set(steps.map(st => st.sourceRef)).size * BIG_NUMBER.holdPerSeatMs),
       });
@@ -1415,6 +1409,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
       showFinalTotal();
+      chestGoes();
       if (effectiveFoeDefeated && !killCamRef.current) {
         // Player skipped midway or 1-step KO — fire finishing explosion + real slow-mo KillCam!
         const finalStep = steps[steps.length - 1];
@@ -1440,6 +1435,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
       showFinalTotal();
+      chestGoes();
       if (effectiveFoeDefeated) {
         triggerLabKillCam(res);
       }
@@ -1461,6 +1457,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         setRunningDamage(dmgAtStep);
         if (idx === steps.length - 1) showFinalTotal();
         else showTotal(idx, dmgAtStep, coinsAtStep, false);
+        if (step === chestStep) chestGoes();
         setDisplayHp(Math.max(isCoopMatch ? 1 : played ? syncedFight.foeHp : 0, hpBefore - dmgAtStep));
         playCascadeStepAudio(step, idx, steps.length, {
           streak: syncedFight.streak,
@@ -1488,7 +1485,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       }, delays[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, finisherBannerDelayMs, finisherHoldMs, finisherNormalLeadMs, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
+  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, winWordsAtMs, sendChest, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
 
   const handleInvalidSelection = useCallback((trio: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || fight.caged || defeatFreezeRef.current) return;
@@ -1805,7 +1802,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   useEffect(() => {
     if (!triggerSpotlightTour || demoRef.current || phase !== 'fight' || fightStatus !== 'playing') return;
-    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || spotlightActive || hasPendingTreasure) return;
+    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || spotlightActive) return;
     const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
     if (hiddenChestSlotIdx >= 0 && !seen('lab_hidden_chest')) {
       const t = setTimeout(() => {
@@ -1830,7 +1827,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [
     triggerSpotlightTour, seenSpotlightIds, phase, fightStatus, fightFloor, fightMatches,
-    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, spotlightActive, hasPendingTreasure,
+    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, spotlightActive,
     hiddenChestSlotIdx, pinataSlotIdx, markedSlotIdx, anchors, spotlightSpeaker, coop.isCoop,
   ]);
 
@@ -1840,9 +1837,11 @@ export const LabMode: React.FC<LabModeProps> = ({
   const runFreeEvoTokens = run?.freeEvoTokens ?? 0;
   const runRetriesLeft = run?.retriesLeft ?? 0;
   const runFighter = run?.fighter ?? selectedFighter;
+  /** A chest to open stands before everything the Shop has to say. */
+  const chestFirst = Boolean(run?.phase === 'shop' && run.pendingTreasure);
 
   useEffect(() => {
-    if (!triggerSpotlightTour || !runPhase || spotlightActive || hasPendingTreasure) return;
+    if (!triggerSpotlightTour || !runPhase || spotlightActive || chestFirst) return;
     const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
     if (runPhase === 'shop' && showEvoWindow && runFreeEvoTokens > 0 && !seen('lab_evo_intro')) {
       const t = setTimeout(() => {
@@ -1864,7 +1863,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [
     triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
-    runRetriesLeft, runFighter, showEvoWindow, spotlightActive, hasPendingTreasure, coop.isCoop,
+    runRetriesLeft, runFighter, showEvoWindow, spotlightActive, chestFirst, coop.isCoop,
   ]);
 
   const containerStyle = [
@@ -1944,6 +1943,17 @@ export const LabMode: React.FC<LabModeProps> = ({
             />
           )}
         />
+      </View>
+    );
+  }
+
+  // ── The chest you found on the floor you just won, before anything of the Shop ──
+  if (run.phase === 'shop' && run.pendingTreasure) {
+    return (
+      <View style={placeStyle}>
+        <LabPlaceArt place="cave" />
+        <LabTreasureChestModal chest={run.pendingTreasure} onClaimChoice={handleClaimTreasureChoice} onSkipForCoins={handleSkipTreasureChest}
+          topInset={insets.top} bottomInset={insets.bottom} />
       </View>
     );
   }
@@ -2090,13 +2100,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           }}
           onClose={() => setDrawerTab(null)}
         />
-        {showTreasureModal && pendingTreasure && (
-          <LabTreasureChestModal
-            chest={pendingTreasure}
-            onClaimChoice={handleClaimTreasureChoice}
-            onSkipForCoins={handleSkipTreasureChest}
-          />
-        )}
       </View>
     );
   }
@@ -2164,13 +2167,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           }}
           onClose={() => setDrawerTab(null)}
         />
-        {showTreasureModal && pendingTreasure && (
-          <LabTreasureChestModal
-            chest={pendingTreasure}
-            onClaimChoice={handleClaimTreasureChoice}
-            onSkipForCoins={handleSkipTreasureChest}
-          />
-        )}
       </View>
     );
   }
@@ -2218,6 +2214,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       onHint={handleUseHint}
       shieldNotice={shieldNotice}
       traitNotice={traitShiftNotice}
+      chest={Boolean(run.pendingTreasure) && !chestTrip}
+      chestNotice={chestNotice}
       live={fight.status === 'playing' && appActive}
       reduced={Boolean(reducedMotion)}
       topInset={isWide ? 4 : insets.top}
@@ -2312,7 +2310,7 @@ export const LabMode: React.FC<LabModeProps> = ({
                 cards={fight.board}
                 columns={LAB_GRID_COLS}
                 activeAttributes={fight.activeAttributes}
-                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !hasPendingTreasure && !demoTurning}
+                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !demoTurning}
                 onMatch={handleMatch}
                 onMatchStart={settleChainImmediately}
                 onInvalidSelection={handleInvalidSelection}
@@ -2387,14 +2385,19 @@ export const LabMode: React.FC<LabModeProps> = ({
 
         {bigNumber && boardRect && (
           <View pointerEvents="none" style={[st.bigNumber, bigNumber.ko && st.bigNumberKo]}>
-            <LabBigNumber key={bigNumber.id} state={bigNumber} board={boardRect} homeOf={lastSetRect} onSlam={slamBoard} onLand={landLastSet} onGone={clearBigNumber} covered={showTreasureModal} reduced={Boolean(reducedMotion) || !FightEffectsStorage.get()} />
+            <LabBigNumber key={bigNumber.id} state={bigNumber} board={boardRect} homeOf={lastSetRect} onSlam={slamBoard} onLand={landLastSet} onGone={clearBigNumber} reduced={Boolean(reducedMotion) || !FightEffectsStorage.get()} />
           </View>
+        )}
+
+        {chestTrip && chestTrip !== 'soon' && (
+          <View pointerEvents="none" style={st.chestFlight}><LabChestFlight from={chestTrip.from} to={chestTrip.to} onLand={landChest} /></View>
         )}
 
         {/* Real Main-Game Slow-Motion KO Finisher (`KillCamOverlay` + `setBulletTime`!) */}
         <KillCamOverlay
           blow={killCam?.blow ?? null}
           heartsLeft={killCam?.heartsLeft ?? run.hearts}
+          foeName={fight.enemy.name}
           isBoss={Boolean(killCam?.isBoss)}
           isElite={Boolean(killCam?.isElite)}
           impactDelayMs={finisherNormalLeadMs}
@@ -2402,6 +2405,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           bannerDelayMs={finisherBannerDelayMs}
           easeInMs={finisherEaseMs}
           onImpact={handleKillCamImpact}
+          onWinSlam={handleWinSlam}
           onSkip={completeKillCam}
           anchors={anchors}
           stageSize={stageSize}
@@ -2433,28 +2437,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           }}
           onClose={() => setDrawerTab(null)}
         />
-
-        {/* Mid-Fight Hidden Treasure Chest Reveal & Pick-1-of-3 Free Item Draft Modal */}
-        {showTreasureModal && pendingTreasure && (
-          <LabTreasureChestModal
-            chest={pendingTreasure}
-            onClaimChoice={handleClaimTreasureChoice}
-            onSkipForCoins={handleSkipTreasureChest}
-          />
-        )}
-
-        {/* Dev-only deterministic trigger for motion-loop capture (`/dev/lab?view=chest-trigger`) */}
-        {devChestTrigger && !pendingTreasure && (
-          <TactilePressable
-            testID="lab-dev-open-chest"
-            onPress={handleDevTriggerChest}
-            style={{ position: 'absolute', bottom: 4, right: 4, width: 12, height: 12, opacity: 0.01, zIndex: 99 }}
-            accessibilityRole="button"
-            accessibilityLabel="Dev trigger hidden chest"
-          >
-            <View />
-          </TactilePressable>
-        )}
       </View>
     </AnchorsProvider>
   );
@@ -2476,6 +2458,7 @@ const st = StyleSheet.create({
     overflow: 'visible',
   },
   bigNumber: { ...StyleSheet.absoluteFillObject, zIndex: 46, overflow: 'visible' },
+  chestFlight: { ...StyleSheet.absoluteFillObject, zIndex: 47, overflow: 'visible' },
   /** Over the slow motion (255): it is the blow everyone is looking at. */
   bigNumberKo: { zIndex: 256 },
 });

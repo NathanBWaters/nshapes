@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E91",
-  "currentAppVersion": "0.1.475",
+  "currentEraId": "E92",
+  "currentAppVersion": "0.1.476",
   "eras": [
     {
       "id": "E0",
@@ -1847,11 +1847,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E92",
+      "minVersion": "0.1.476",
+      "date": "2026-12-25",
+      "commit": "c68be456",
+      "summary": "Treasure Chests are opened after a won floor, before the Shop, instead of in the middle of the fight; the last floor hides none",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "7ea44b020c55175d",
+      "src/lab/engine.ts": "379560b03de9581f",
       "src/lab/signatures.ts": "db2cf6c4c9ca81ed"
     },
     "items": {

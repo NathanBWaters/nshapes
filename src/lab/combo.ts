@@ -3,6 +3,10 @@ import { addGains } from './growth';
 import type { ChainStep, LabGain } from './types';
 import type { IconName } from '@/components/Icon';
 
+/** The step of a chain that finds a Treasure Chest. It has its own show (`LabChestFlight`) and no seat: no item did it. */
+export const LAB_CHEST_BADGE = 'TREASURE!';
+const seated = (step: ChainStep): boolean => step.badge !== LAB_CHEST_BADGE;
+
 export interface ComboSeat { ref: string; name: string; icon: IconName; accent: string; damage: number; coins: number; hits: number }
 
 export interface ComboState {
@@ -33,7 +37,7 @@ export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState =>
   const seats: ComboSeat[] = [];
   let gains: LabGain[] = [];
   let now = -1;
-  for (const step of steps.slice(0, idx + 1)) {
+  for (const step of steps.slice(0, idx + 1).filter(seated)) {
     now = seats.findIndex(s => s.ref === step.sourceRef);
     if (now < 0) now = seats.push({ ref: step.sourceRef, name: step.sourceName, icon: step.icon, accent: step.accent, damage: 0, coins: 0, hits: 0 }) - 1;
     const seat = seats[now];
@@ -42,7 +46,7 @@ export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState =>
     seat.hits += 1;
     if (step.gains) gains = addGains(gains, step.gains);
   }
-  return { seats, places: new Set(steps.map(s => s.sourceRef)).size, now, say: idx >= 0 && steps[idx] ? sayStep(steps[idx]) : '', hit: steps[idx]?.damageDelta ?? 0, gains };
+  return { seats, places: new Set(steps.filter(seated).map(s => s.sourceRef)).size, now, say: idx >= 0 && steps[idx] && seated(steps[idx]) ? sayStep(steps[idx]) : '', hit: steps[idx]?.damageDelta ?? 0, gains };
 };
 
 export interface Seat { x: number; y: number; size: number }

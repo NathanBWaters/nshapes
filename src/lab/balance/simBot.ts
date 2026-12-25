@@ -15,6 +15,7 @@ import {
   advanceAfterLabFloorWin,
   buyLabShopOffer,
   claimLabTreasureChoice,
+  skipLabTreasureChest,
   classifyLabMatch,
   computeLabLiveStats,
   continueLabEndless,
@@ -259,6 +260,29 @@ const estimateFindTimeMs = (
   return Math.max(1200, Math.round(baseMs * sizeAdj * fighterPace * paceMult * jitter));
 };
 
+/** The chest comes before the Shop: take the item that fits the build best. */
+const openChestSmartly = (run: LabRunState, coinsOnly: boolean): LabRunState => {
+  if (!run.pendingTreasure) return run;
+  if (coinsOnly) return skipLabTreasureChest(run);
+  const aff = buildAttrAffinity(run);
+  let bestIdx = 0;
+  let bestScore = -1e9;
+  run.pendingTreasure.choices.forEach((ch, idx) => {
+    let sc = ch.rarity * 14 + (ch.synergyCallout ? 24 : 0);
+    if (ch.kind === 'weapon') {
+      if (run.weapons.length >= LAB_MAX_WEAPONS || run.weapons.includes(ch.itemId)) sc = -999;
+      else if (LAB_WEAPON_MAP.get(ch.itemId)?.produces.some(a => aff.has(a))) sc += 16;
+    } else {
+      const r = LAB_RELIC_MAP.get(ch.itemId);
+      if (r?.from.some(a => aff.has(a))) sc += 18;
+      if (r?.tradeoffLabel?.includes('Max ♥') && run.maxHearts <= 5) sc -= 25;
+    }
+    if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
+  });
+  const { run: next, claimed } = claimLabTreasureChoice(run, bestIdx);
+  return claimed ? next : skipLabTreasureChest(run);
+};
+
 /** Smart Shop drafter: prioritizes synergy matches, fills weapons, evolves key gear, heals when needed! */
 const runSmartShopPhase = (run: LabRunState, disableShopBuys: boolean): LabRunState => {
   let cur = run;
@@ -428,28 +452,6 @@ export const simulateSummitPeakRun = (
       if (!res.valid) break;
       run = res.run;
       fight = res.fight;
-
-      // Immediately draft the highest-synergy free item whenever a Hidden Treasure Chest opens mid-fight!
-      if (run.pendingTreasure && !config.disableShopBuys) {
-        const aff = buildAttrAffinity(run);
-        let bestIdx = 0;
-        let bestScore = -1e9;
-        run.pendingTreasure.choices.forEach((ch, idx) => {
-          let sc = ch.rarity * 14 + (ch.synergyCallout ? 24 : 0);
-          if (ch.kind === 'weapon') {
-            if (run.weapons.length >= LAB_MAX_WEAPONS || run.weapons.includes(ch.itemId)) sc = -999;
-            else if (LAB_WEAPON_MAP.get(ch.itemId)?.produces.some(a => aff.has(a))) sc += 16;
-          } else {
-            const r = LAB_RELIC_MAP.get(ch.itemId);
-            if (r?.from.some(a => aff.has(a))) sc += 18;
-            if (r?.tradeoffLabel?.includes('Max ♥') && run.maxHearts <= 5) sc -= 25;
-          }
-          if (sc > bestScore) { bestScore = sc; bestIdx = idx; }
-        });
-        const claimed = claimLabTreasureChoice(run, fight, bestIdx);
-        run = claimed.run;
-        if (claimed.fight) fight = claimed.fight;
-      }
     }
 
     const won = fight.status === 'won';
@@ -496,6 +498,7 @@ export const simulateSummitPeakRun = (
       run = continueLabEndless(run);
     }
     if (run.phase === 'shop' && floorIdx < maxFloor) {
+      run = openChestSmartly(run, Boolean(config.disableShopBuys));
       run = runSmartShopPhase(run, Boolean(config.disableShopBuys));
     }
   }

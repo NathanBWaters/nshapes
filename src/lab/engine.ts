@@ -12,6 +12,7 @@
  *  - 153 Arena-Roguelike Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics
  *  - Full Cross-Floor RunCarryoverState + Co-Op Multiplayer helpers
  */
+import { LAB_CHEST_BADGE } from './combo';
 import { addGains, gainsBetween, growthBetween, raisedNow } from './growth';
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
@@ -1424,7 +1425,7 @@ export const createLabRun = (
 };
 
 export const startLabFloor = (
-  run: LabRunState,
+  from: LabRunState,
   opts?: {
     foeMaxHpOverride?: number;
     coopPartySize?: number;
@@ -1434,6 +1435,8 @@ export const startLabFloor = (
     forceHiddenChestSlot?: number;
   }
 ): { run: LabRunState; fight: LabFightState } => {
+  // A party can move on without you: a chest you never got to open pays its coins. One from this very floor was lost with it.
+  const run = from.pendingTreasure && from.pendingTreasure.floor < from.floor ? cashLabChest(from) : from;
   // Preserve any Locked unsold offers from the Shop into the next floor's Shop!
   const carriedLocks = run.shop
     ? run.shop.offers.filter(o => !o.sold && o.locked).map(o => ({ ...o }))
@@ -1638,7 +1641,8 @@ export const startLabFloor = (
   let hiddenChestSlot: number | null = null;
   if (typeof opts?.forceHiddenChestSlot === 'number' && opts.forceHiddenChestSlot >= 0 && opts.forceHiddenChestSlot < boardSize) {
     hiddenChestSlot = Math.floor(opts.forceHiddenChestSlot);
-  } else if (rng() * 100 < chestChancePct) {
+  } else if (rng() * 100 < chestChancePct && nextRun.floor !== LAB_FINAL_FLOOR) {
+    // Never on the last floor: no Shop and no fight comes after it, so what is inside would be of no use.
     const cleanSlots = Array.from({ length: boardSize }, (_, i) => i).filter(i => !isLabCardMarked(board[i]) && !board[i].locked);
     const pool = cleanSlots.length > 0 ? cleanSlots : Array.from({ length: boardSize }, (_, i) => i);
     hiddenChestSlot = pickOne(pool, rng);
@@ -6737,7 +6741,7 @@ export const resolveLabMatch = (
     });
   }
 
-  // Check if the player's matched Set uncovered the Hidden Treasure Chest behind a board card!
+  // The Set uncovered the Treasure Chest hidden behind a card: it is carried along and opened once the floor is won.
   const chestSlot = fight.hiddenChestSlot;
   if (
     chestSlot !== null &&
@@ -6756,8 +6760,8 @@ export const resolveLabMatch = (
         sourceName: 'Hidden Treasure!',
         icon: 'skoll/open-treasure-chest',
         accent: '#D97706',
-        causeText: 'Cracked a secret Treasure Chest — pick 1 of 3 free items!',
-        badge: 'TREASURE!',
+        causeText: 'You found a Treasure Chest. Open it after the fight!',
+        badge: LAB_CHEST_BADGE,
         damageDelta: 0,
         coinsDelta: 0,
         affectedSlots: [chestSlot],
@@ -7130,6 +7134,16 @@ const applyMasterAnvilShopEntry = (run: LabRunState): LabRunState => {
   return next;
 };
 
+/** The way into the Shop. With a Treasure Chest to open first, the shelves stay empty until it is: what you take decides what is for sale. */
+const enterLabShop = (run: LabRunState): LabRunState => {
+  const next = applyMasterAnvilShopEntry(run);
+  return next.pendingTreasure ? { ...next, shop: null } : generateLabShop(next, 0, next.lockedShopOffers).run;
+};
+
+/** The chest is dealt with: on to the Shop, stocked for the build you have now. */
+const stockShopAfterChest = (run: LabRunState): LabRunState =>
+  run.phase === 'shop' ? generateLabShop(run, 0, run.shop?.offers ?? run.lockedShopOffers).run : run;
+
 /** Harden newly forged Slot Power (40% per slot, uncapped!) & carry Coins/Relics/Locks into Shop! */
 /** What the end of the climb tells about you, kept floor by floor. Also used for the floor you fell on. */
 export const addFloorToStats = (
@@ -7218,13 +7232,11 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
     return { ...baseNext, phase: 'victory', shop: null };
   }
 
-  const withAnvil = applyMasterAnvilShopEntry({ ...baseNext, floor: fight.floor + 1, phase: 'shop' });
-  return generateLabShop(withAnvil, 0, withAnvil.lockedShopOffers).run;
+  return enterLabShop({ ...baseNext, floor: fight.floor + 1, phase: 'shop' });
 };
 
 export const continueLabEndless = (run: LabRunState): LabRunState => {
-  const next = applyMasterAnvilShopEntry({ ...run, floor: run.floor + 1, phase: 'shop' as const });
-  return generateLabShop(next, 0, next.lockedShopOffers).run;
+  return enterLabShop({ ...run, floor: run.floor + 1, phase: 'shop' });
 };
 
 const applyLabItemHeartDelta = (
@@ -7258,7 +7270,7 @@ const applyLabItemHeartDelta = (
   return { hearts: nextHearts, maxHearts: nextMaxHearts };
 };
 
-/** Generate 3 distinct, legal, Luck-boosted free items for a mid-fight Hidden Treasure Chest! */
+/** What is in a Treasure Chest: 3 different items you can use, a little better than the Shop's. */
 const buildLabPendingTreasure = (
   run: LabRunState,
   floor: number,
@@ -7346,148 +7358,45 @@ export const createLabTreasurePreview = (
   return buildLabPendingTreasure(scratch, floor, slotIndex, rng);
 };
 
-/**
- * Claim 1 of the 3 free items from a Hidden Treasure Chest immediately mid-fight!
- * Updates `run` immediately AND activates live board/shield/trait effects on `fight` right away!
- */
+/** Take one of the 3 items in the Treasure Chest. It is free, and the Shop opens after it. */
 export const claimLabTreasureChoice = (
-  prevRun: LabRunState,
-  prevFight: LabFightState | null,
+  run: LabRunState,
   choiceIndex: number
-): { run: LabRunState; fight: LabFightState | null; claimed: LabTreasureChestChoice | null } => {
-  const chest = prevRun.pendingTreasure;
-  if (!chest) return { run: prevRun, fight: prevFight, claimed: null };
-  const choice = chest.choices[choiceIndex];
-  if (!choice) return { run: prevRun, fight: prevFight, claimed: null };
-  if (choice.kind === 'weapon' && (prevRun.weapons.length >= LAB_MAX_WEAPONS || prevRun.weapons.includes(choice.itemId))) {
-    return { run: prevRun, fight: prevFight, claimed: null };
-  }
-  if (choice.kind === 'relic' && !canOfferRelic(prevRun, choice.itemId)) {
-    return { run: prevRun, fight: prevFight, claimed: null };
-  }
+): { run: LabRunState; claimed: LabTreasureChestChoice | null } => {
+  const choice = run.pendingTreasure?.choices[choiceIndex];
+  if (!choice) return { run, claimed: null };
+  const { kind, itemId } = choice;
+  const fits = kind === 'weapon' ? run.weapons.length < LAB_MAX_WEAPONS && !run.weapons.includes(itemId) : canOfferRelic(run, itemId);
+  if (!fits) return { run, claimed: null };
 
-  const nextWeapons = choice.kind === 'weapon' ? [...prevRun.weapons, choice.itemId] : prevRun.weapons;
-  const nextRelics = choice.kind === 'relic' ? [...prevRun.relics, choice.itemId] : prevRun.relics;
-  const { hearts: nextHearts, maxHearts: nextMaxHearts } = applyLabItemHeartDelta(
-    choice.kind,
-    choice.itemId,
-    prevRun.hearts,
-    prevRun.maxHearts
-  );
-
-  // Treasure Map pays +18 Coins & +5 permanent Luck whenever you open any Hidden Treasure Chest!
-  const mapCount = relicCount(prevRun, 'treasure-map');
-  const mapCoins = mapCount * 18;
-  const mapLuck = mapCount * 5;
-  const nextAttrs = {
-    ...prevRun.attrs,
-    luck: prevRun.attrs.luck + mapLuck,
-    totalCoinsEarned: prevRun.attrs.totalCoinsEarned + mapCoins,
-    ...(choice.kind === 'relic' && choice.itemId === 'duplicator-mirror'
-      ? { nextRelicDuplicate: (prevRun.attrs.nextRelicDuplicate ?? 0) + 1 }
-      : {}),
+  const opened = openLabChest(run, 0);
+  const next: LabRunState = {
+    ...opened,
+    ...applyLabItemHeartDelta(kind, itemId, run.hearts, run.maxHearts),
+    weapons: kind === 'weapon' ? [...run.weapons, itemId] : run.weapons,
+    relics: kind === 'relic' ? [...run.relics, itemId] : run.relics,
+    attrs: itemId === 'duplicator-mirror' ? { ...opened.attrs, nextRelicDuplicate: (opened.attrs.nextRelicDuplicate ?? 0) + 1 } : opened.attrs,
   };
-
-  const nextRun: LabRunState = {
-    ...prevRun,
-    coins: prevRun.coins + mapCoins,
-    hearts: nextHearts,
-    maxHearts: nextMaxHearts,
-    weapons: nextWeapons,
-    relics: nextRelics,
-    attrs: nextAttrs,
-    pendingTreasure: null,
-    stats: {
-      ...prevRun.stats,
-      chestsOpened: (prevRun.stats.chestsOpened ?? 0) + 1,
-    },
-  };
-
-  if (!prevFight || prevFight.status !== 'playing') {
-    return { run: nextRun, fight: prevFight, claimed: choice };
-  }
-
-  // Apply immediate live mid-fight feel so the new item starts popping off on the VERY NEXT match!
-  const rng = () => nextLabRand(nextRun);
-  const seqRef = { cardSeq: prevFight.cardSeq };
-  let nextBoard = [...prevFight.board];
-  let nextConnections = [...prevFight.connections];
-  let nextShields = prevFight.shields;
-  let nextActiveAttrs = [...prevFight.activeAttributes];
-  let nextBaseAttrs = [...prevFight.baseAttributes];
-
-  if (choice.kind === 'weapon') {
-    if (choice.itemId === 'aegis-ward') {
-      nextShields = Math.min(5, nextShields + 2);
-    } else if (choice.itemId === 'magnet') {
-      stampFreshMarks(nextBoard, 2, rng);
-    } else if (choice.itemId === 'pinata') {
-      const avail = shuffle(Array.from({ length: nextBoard.length }, (_, i) => i).filter(i => !isLabCardMarked(nextBoard[i])), rng);
-      const pSlot = avail[0] ?? 0;
-      nextBoard[pSlot] = { ...nextBoard[pSlot], health: 2, bounty: 35 };
-    } else if (choice.itemId === 'greedy-chest') {
-      const avail = shuffle(Array.from({ length: nextBoard.length }, (_, i) => i).filter(i => !isLabCardMarked(nextBoard[i])), rng);
-      const cSlot = avail[0] ?? 0;
-      nextBoard[cSlot] = { ...nextBoard[cSlot], chest: 9, bonusMoney: (nextBoard[cSlot].bonusMoney ?? 0) + 3 };
-    } else if (choice.itemId === 'link-stone') {
-      nextConnections = addRandomLinks(nextConnections, nextBoard.length, 1, rng, false).connections;
-    } else if (choice.itemId === 'neat-freak') {
-      nextBoard = sortBoardNeatFreak(nextBoard);
-    } else if (choice.itemId === 'prism-veil' && !nextActiveAttrs.includes('shading')) {
-      const prevA = [...nextActiveAttrs];
-      nextBaseAttrs = [...BASE_ATTRS_4];
-      nextActiveAttrs = [...BASE_ATTRS_4];
-      nextBoard = adaptBoardForTraits(nextBoard, prevA, nextBaseAttrs, rng, seqRef);
-    }
-  } else {
-    if (choice.itemId === 'tardigrade-shell') {
-      nextShields = Math.min(5, nextShields + 1);
-    } else if (choice.itemId === 'sprawl-loom') {
-      nextConnections = addRandomLinks(nextConnections, nextBoard.length, 1, rng, false).connections;
-    } else if (SHADING_ENABLING_RELIC_IDS.has(choice.itemId) && !nextActiveAttrs.includes('shading')) {
-      const prevA = [...nextActiveAttrs];
-      nextBaseAttrs = nextBaseAttrs.includes('shading') ? nextBaseAttrs : [...nextBaseAttrs, 'shading'];
-      nextActiveAttrs = nextActiveAttrs.includes('shading') ? nextActiveAttrs : [...nextActiveAttrs, 'shading'];
-      nextBoard = adaptBoardForTraits(nextBoard, prevA, nextActiveAttrs, rng, seqRef);
-    }
-  }
-
-  nextBoard = ensureLabBoardHasSet(nextBoard, nextActiveAttrs, rng, seqRef);
-
-  const nextFight: LabFightState = {
-    ...prevFight,
-    board: nextBoard,
-    connections: nextConnections,
-    shields: nextShields,
-    activeAttributes: nextActiveAttrs,
-    baseAttributes: nextBaseAttrs,
-    cardSeq: seqRef.cardSeq,
-  };
-
-  return { run: nextRun, fight: nextFight, claimed: choice };
+  return { run: stockShopAfterChest(next), claimed: choice };
 };
 
-/** Recycle a Hidden Treasure Chest for instant bonus Coins if none of the 3 items fit your build. */
-export const skipLabTreasureChest = (prevRun: LabRunState): LabRunState => {
-  const chest = prevRun.pendingTreasure;
-  if (!chest) return prevRun;
-  const mapCount = relicCount(prevRun, 'treasure-map');
-  const bonus = Math.max(0, chest.skipCoins) + mapCount * 18;
+/** An open chest: `coins` out of it, and Treasure Map's +18 coins and +5 Luck, whichever way it was opened. */
+const openLabChest = (run: LabRunState, coins: number): LabRunState => {
+  const maps = relicCount(run, 'treasure-map');
+  const paid = coins + maps * 18;
   return {
-    ...prevRun,
-    coins: prevRun.coins + bonus,
+    ...run,
+    coins: run.coins + paid,
     pendingTreasure: null,
-    attrs: {
-      ...prevRun.attrs,
-      luck: prevRun.attrs.luck + mapCount * 5,
-      totalCoinsEarned: prevRun.attrs.totalCoinsEarned + bonus,
-    },
-    stats: {
-      ...prevRun.stats,
-      chestsOpened: (prevRun.stats.chestsOpened ?? 0) + 1,
-    },
+    attrs: { ...run.attrs, luck: run.attrs.luck + maps * 5, totalCoinsEarned: run.attrs.totalCoinsEarned + paid },
+    stats: { ...run.stats, chestsOpened: (run.stats.chestsOpened ?? 0) + 1 },
   };
 };
+const cashLabChest = (run: LabRunState): LabRunState => openLabChest(run, Math.max(0, run.pendingTreasure?.skipCoins ?? 0));
+
+/** Coins instead of the 3 items. */
+export const skipLabTreasureChest = (run: LabRunState): LabRunState =>
+  run.pendingTreasure ? stockShopAfterChest(cashLabChest(run)) : run;
 
 // ─── Shop Actions ────────────────────────────────────────────────────────────
 

@@ -80,3 +80,14 @@ CHECK     Cards hit in full color before slow-mo engages; `slowMoDefeat` lands o
 - `SLOWMO_HOLD_MS`: `780 ms`, `SLOWMO_RELEASE_MS`: `240 ms`, `SLOWMO_SETTLE_PAD_MS`: `64 ms`
 - `SLOWMO_REDUCED_TOTAL_MS`: `620 ms`
 - Audio time-dilation (`band.slowMoDefeat`): `slowMo = 0.36`, `musicFilter → 320 Hz`, `musicLevel → 0.32`, pitch sag `×0.84` (-3 semitones), halt at `420 ms`, `band.finale(true)` blooms at `impactDelay + SLOWMO_HOLD_MS`.
+
+## v0.1.476: "YOU WIN!"
+
+`before`: the number stayed up until `f185`, then a 25 px navy strip ("BOSS DEFEATED!") stood among the debris for `f187`-`f260`. Players did not see that they had won.
+
+- Now: the number leaves at `f165`, "YOU" lands at `f175`, "WIN!" at `f183` with the shake, the heavy tap and `multSlam`, the spikes with it, the foe's name under it at `f197`. Up until the time rush. Numbers: `YOU_WIN` in `motion.ts`; default banner delay 800 to 420 ms.
+- `r1`: everything played twice from `f207`. On the web a view that turns into a button is a new element, so the scene was mounted again when it became tappable. The tap target is now its own layer.
+- `--reduced`: the number lay over the words; it is gone from the first frame there, and the words stay 1400 ms (was 620).
+- A tap only skips 480 ms after the words are up: in a party a friend can land the blow while you are tapping cards.
+- Two lines on tall screens, one line with a wide star on others (checked at 320, 390, 844 x 390, 1280).
+- Scores: `9 / 10 / 9 / 9 / 9 / 10 / 9`.

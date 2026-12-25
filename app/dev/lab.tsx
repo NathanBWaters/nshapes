@@ -3,7 +3,7 @@
  * Strictly development-only (stripped in production via `metro.config.js` blockList & `app/dev/_layout.tsx`).
  * Supports deterministic query params for motion-loop capture & visual QA:
  *   - `?start=true&seed=4242&chest=4`  -> auto-start Floor 1 with Hidden Treasure Chest behind slot 4
- *   - `?view=chest-reveal&seed=4242`   -> auto-start Floor 1 with the Hidden Treasure Chest Modal bursting open on frame 0
+ *   - `?view=chest-reveal&seed=4242`   -> floor 1 won with a Treasure Chest: it is opened before the Shop
  *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
  *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
  *   - `?view=demo` -> the demo a new player starts in
@@ -50,9 +50,8 @@ export default function DevLabStudio() {
   const view = firstParam(params.view)?.trim();
   const startRaw = firstParam(params.start)?.trim();
   const devOpenChestNow = view === 'chest-reveal';
-  const devChestTrigger = view === 'chest-trigger';
   const bootView = BOOT_VIEWS.find(v => v === view);
-  const devAutoStart = devOpenChestNow || devChestTrigger || startRaw === '1' || startRaw === 'true';
+  const devAutoStart = devOpenChestNow || startRaw === '1' || startRaw === 'true';
 
   const seedNum = Number(firstParam(params.seed));
   const devSeed = Number.isFinite(seedNum) && seedNum > 0 ? Math.floor(seedNum) : 4242;
@@ -62,9 +61,7 @@ export default function DevLabStudio() {
   const devForceHiddenChestSlot =
     Number.isFinite(chestNum) && chestNum >= 0 && chestNum < 18
       ? Math.floor(chestNum)
-      : devChestTrigger
-        ? 4
-        : undefined;
+      : undefined;
 
   const initialFighter = firstParam(params.fighter)?.trim() as CharacterName | undefined;
 
@@ -98,7 +95,6 @@ export default function DevLabStudio() {
       devSeed={devSeed}
       devForceHiddenChestSlot={devForceHiddenChestSlot}
       devOpenChestNow={devOpenChestNow}
-      devChestTrigger={devChestTrigger}
       devBoot={devBoot}
     />
   );

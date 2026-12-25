@@ -69,12 +69,10 @@ export interface LabBigNumberProps {
   /** It is home. */
   onLand: () => void;
   onGone: (id: number) => void;
-  /** Something else has the screen (the treasure chest). */
-  covered: boolean;
   reduced: boolean;
 }
 
-export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNumber({ state, board, homeOf, onSlam, onLand, onGone, covered, reduced }) {
+export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNumber({ state, board, homeOf, onSlam, onLand, onGone, reduced }) {
   const { id, beat, total, coins, combo, share, final, best, ko, holdMs, leaving } = state;
   const heat = bigHeat(share);
   const wide = layoutNumerals(total).width * NUMERAL_MAX + PAD;
@@ -177,11 +175,11 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
   leaveRef.current = leave;
 
   useEffect(() => {
-    if (leaving || covered) { leaveRef.current(); return; }
+    if (leaving) { leaveRef.current(); return; }
     if (!final) return;
     const t = setTimeout(() => leaveRef.current(), holdMs);
     return () => clearTimeout(t);
-  }, [covered, final, holdMs, leaving]);
+  }, [final, holdMs, leaving]);
 
   useEffect(() => () => {
     if (goneTimer.current) clearTimeout(goneTimer.current);

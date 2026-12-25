@@ -944,6 +944,7 @@ describe('Summit Peak Engine', () => {
       expect(shopRun.lastVictory?.coinsBeforeReward).toBe(coinsBefore);
       expect(shopRun.lastVictory?.coinsAfterReward).toBe(shopRun.coins);
       expect(shopRun.coins).toBe(coinsBefore + (shopRun.lastVictory?.coinReward ?? 0));
+      if (shopRun.pendingTreasure) shopRun = skipLabTreasureChest(shopRun);
 
       let buys = 0;
       for (let pass = 0; pass < 3; pass++) {
@@ -1016,31 +1017,31 @@ describe('Summit Peak Engine', () => {
     expect(mRes.run.pendingTreasure!.choices).toHaveLength(3);
     expect(mRes.steps.some(st => st.badge === 'TREASURE!' && st.affectedSlots.includes(chestSlot))).toBe(true);
 
-    // Claiming choice 0 equips the free item immediately mid-fight (0 coins spent!) & clears pendingTreasure
-    const coinsBefore = mRes.run.coins;
-    const gearBefore = mRes.run.weapons.length + mRes.run.relics.length;
-    const claimed = claimLabTreasureChoice(mRes.run, mRes.fight, 0);
+    // The fight goes on with the chest carried along; it is opened once the floor is won, before the Shop is stocked.
+    expect(mRes.run.weapons.length + mRes.run.relics.length).toBe(forced.run.weapons.length + forced.run.relics.length);
+    const won = advanceAfterLabFloorWin(mRes.run, { ...mRes.fight, foeHp: 0, status: 'won' });
+    expect([won.phase, won.shop, Boolean(won.pendingTreasure)]).toEqual(['shop', null, true]);
+
+    const gearBefore = won.weapons.length + won.relics.length;
+    const claimed = claimLabTreasureChoice(won, 0);
     expect(claimed.claimed).toBeTruthy();
     expect(claimed.run.pendingTreasure).toBeNull();
-    expect(claimed.run.coins).toBe(coinsBefore);
+    expect(claimed.run.coins).toBe(won.coins);
     expect(claimed.run.weapons.length + claimed.run.relics.length).toBe(gearBefore + 1);
     expect(claimed.run.stats.chestsOpened).toBe(1);
-    expect(claimed.fight).toBeTruthy();
+    expect(claimed.run.shop!.offers.length).toBe(4);
+    expect(claimLabTreasureChoice(claimed.run, 0).claimed).toBeNull();
 
-    // Double-claiming after clear is safely a no-op
-    const doubleClaim = claimLabTreasureChoice(claimed.run, claimed.fight, 0);
-    expect(doubleClaim.claimed).toBeNull();
-
-    // Skipping awards bonus Coins instead & increments chestsOpened
-    const skipped = skipLabTreasureChest(mRes.run);
+    const skipped = skipLabTreasureChest(won);
     expect(skipped.pendingTreasure).toBeNull();
-    expect(skipped.coins).toBe(coinsBefore + mRes.run.pendingTreasure!.skipCoins);
+    expect(skipped.coins).toBe(won.coins + won.pendingTreasure!.skipCoins);
     expect(skipped.stats.chestsOpened).toBe(1);
+    expect(skipped.shop!.offers.length).toBe(4);
 
-    // Retrying a floor after grabbing a mid-fight chest restores pre-floor gear (prevents retry-farming exploits)
-    const afterRetry = retryLabFloor({ ...claimed.run, phase: 'defeat', hearts: 0 });
-    expect(afterRetry).not.toBeNull();
-    expect(afterRetry!.run.weapons.length + afterRetry!.run.relics.length).toBe(gearBefore);
+    // The floor is lost, and the chest with it.
+    const afterRetry = retryLabFloor({ ...mRes.run, phase: 'defeat', hearts: 0 });
+    expect(afterRetry!.run.pendingTreasure).toBeNull();
+    expect(afterRetry!.run.coins).toBe(retryLabFloor({ ...forced.run, phase: 'defeat', hearts: 0 })!.run.coins);
   });
 
   it('implements Understudy left-copy, evolved Twin Stage, reorderLabWeapon, and Slot-1 safe no-op', () => {

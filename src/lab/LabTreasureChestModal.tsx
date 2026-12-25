@@ -1,8 +1,8 @@
 /**
- * Summit Peak — Mid-Fight Hidden Treasure Chest Reveal & Pick-1-of-3 Draft Modal (`src/lab/LabTreasureChestModal.tsx`).
+ * Summit Peak: the Treasure Chest you found on the floor you just won, opened on its own screen before the Shop. Pick 1 of 3.
  *
  * 4-Beat Motion Choreography (built strictly on `src/utils/motion.ts` tokens + GPU `transform`/`opacity` only):
- *   Beat 1 (f0–f14 · 0–224ms):  Dark storybook vignette dims over live battle board (`MS.quick`); oversized papercraft
+ *   Beat 1 (f0–f14 · 0–224ms):  Dark storybook vignette dims over the painted cave (`MS.quick`); oversized papercraft
  *                               chest slams into dead center on `EASE.impact` with volume-preserving squash (`volumeScale`).
  *   Beat 2 (f15–f34 · 240–544ms): Anticipation crouch + 3-swing pressure shudder as golden light blazes from the lid seam.
  *   Beat 3 (f35 · 560ms):       DECISIVE LID EXPLOSION — hinged lid blasts open (`-52°`, `EASE.pop`), chest stretches on
@@ -54,6 +54,8 @@ export interface LabTreasureChestModalProps {
   chest: LabPendingTreasureChest;
   onClaimChoice: (choiceIndex: number) => void;
   onSkipForCoins: () => void;
+  topInset?: number;
+  bottomInset?: number;
 }
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -292,10 +294,14 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   chest,
   onClaimChoice,
   onSkipForCoins,
+  topInset = 0,
+  bottomInset = 0,
 }) => {
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
   const shortScreen = winH < 720;
+  /** Room for the open lid on a phone. */
+  const phoneScreen = !shortScreen && winH < 900;
   const compactCards = winW < 540;
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
@@ -457,7 +463,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
     setCardsReady(false);
     setBurstActive(false);
 
-    // Beat 1: Dark vignette dims over live board; oversized chest slams dead-center with impact squash (0–224ms)
+    // Beat 1: Dark vignette dims over the cave; oversized chest slams dead-center with impact squash (0–224ms)
     backdropOp.value = 0;
     backdropOp.value = stayTiming(1, { duration: MS.quick, easing: EASE.ui });
     heroLiftY.value = 126;
@@ -667,16 +673,16 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
 
       <ScrollView
         style={st.scroll}
-        contentContainerStyle={st.scrollContent}
+        contentContainerStyle={[st.scrollContent, { paddingTop: 16 + topInset, paddingBottom: 16 + bottomInset }]}
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
         <View style={st.stageColumn}>
           {/* Hero Treasure Chest Stage — Dead-center over dark vignette, then rises smoothly to crown the 3 cards! */}
-          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, heroStageStyle]}>
+          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, phoneScreen && st.heroStagePhone, heroStageStyle]}>
             <Pressable
               onPress={!cardsReady ? snapToOpenAndCards : undefined}
-              style={[st.heroStage, shortScreen && st.heroStageSmall]}
+              style={[st.heroStage, shortScreen && st.heroStageSmall, phoneScreen && st.heroStageMedium]}
               testID="lab-treasure-chest-hero"
             >
               {/* Soft Golden Halo Disc Behind Chest */}
@@ -852,7 +858,7 @@ const st = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 85,
-    backgroundColor: 'rgba(18, 12, 7, 0.84)',
+    backgroundColor: 'rgba(18, 12, 7, 0.52)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -871,7 +877,9 @@ const st = StyleSheet.create({
     gap: 10,
   },
   heroStageShort: { height: 112 },
-  heroStageSmall: { transform: [{ scale: 0.74 }] },
+  heroStageSmall: { transform: [{ translateY: 12 }, { scale: 0.6 }] },
+  heroStagePhone: { height: 140 },
+  heroStageMedium: { transform: [{ translateY: 14 }, { scale: 0.78 }] },
   heroStageWrap: {
     width: '100%',
     alignItems: 'center',

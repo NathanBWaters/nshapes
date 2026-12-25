@@ -173,6 +173,12 @@ export const BIG_BURST = {
 /** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
 export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
 
+/** "YOU WIN!" over the slow motion: two words dropped from close to the lens, 8 frames apart, then a slow push in. */
+export const YOU_WIN = { from: 2.3, flat: 0.9, dropMs: 80, showMs: 48, gapMs: 128, burstLeadMs: 112, push: 1.06, maxSize: 190, wideStar: 2.1, readMs: 480 } as const;
+
+/** A Treasure Chest found in a fight: out of its card, held up, over to the hero. */
+export const CHEST_FLY = { from: 0.3, popTo: 1.3, popMs: 96, holdMs: 208, flyMs: 352, lift: 70, leanDeg: 14, noticeMs: 2200 } as const;
+
 /** The items above the big number and the stats below it. */
 export const COMBO = {
   flyMs: 128, from: 0.35, popTo: 1.62, nowScale: 1.3, popMs: 64, riseFrom: 34, gainFrom: 0.5, gainPop: 1.18, clearRise: -16,

@@ -32,6 +32,7 @@ import { LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from './catalog';
 import { LAB_VOICE_MAP, computeLabLiveStats, formatLabStatValue, isLabStatOverflow } from './engine';
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
+import { LabChestCarried } from './LabChestFlight';
 import { LabSentence, LabTraitChips } from './LabItemCard';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabRunState } from './types';
@@ -64,6 +65,10 @@ export interface LabFightHudProps {
   onHint: () => void;
   shieldNotice: boolean;
   traitNotice: string | null;
+  /** A Treasure Chest stands by your hero, to be opened after the fight. */
+  chest?: boolean;
+  /** It has just arrived. */
+  chestNotice?: boolean;
   live: boolean;
   reduced: boolean;
   topInset: number;
@@ -132,7 +137,7 @@ const GearChip: React.FC<{
 
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
-  fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice,
+  fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
 }) {
   const textScale = useTextScale();
@@ -190,6 +195,9 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <TactilePressable testID="lab-fighter-stage-btn" onPress={() => show(passiveInfo)} accessibilityRole="button" accessibilityLabel={`${run.fighter}. What they do`}>
                 <FighterAvatar character={run.fighter} size={heroSize} mood={fighterFiring || playing ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase />
               </TactilePressable>
+              <View pointerEvents="none" ref={anchors.ref('chest')} collapsable={false} style={[s.chest, { width: heroSize * 0.5, height: heroSize * 0.5, left: heroSize * 0.62 }]}>
+                {chest && <LabChestCarried size={heroSize * 0.5} reduced={reduced} />}
+              </View>
             </View>
             {coopAllies}
           </View>
@@ -200,6 +208,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             <View style={s.word} testID="lab-active-traits">
               {shieldNotice ? <Notice text="Shield blocked it!" color="#166534" icon="shield" />
                 : traitNotice ? <Notice text={traitNotice} color="#5B21B6" icon="warning-tri" testID="lab-trait-shift-banner" />
+                : chestNotice ? <Notice text="Open it when you win!" color="#92400E" icon="chest" testID="lab-chest-notice" />
                 : <LabTraitChips traits={fight.activeAttributes} />}
             </View>
           </View>
@@ -329,6 +338,7 @@ const s = StyleSheet.create({
   hintText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   off: { opacity: 0.45 },
   stage: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, zIndex: 2 },
+  chest: { position: 'absolute', bottom: 0, zIndex: 3 },
   heroSide: { flexDirection: 'row', alignItems: 'flex-end' },
   middle: { flex: 1, minWidth: 0, alignSelf: 'center', alignItems: 'center', gap: 3 },
   hp: { alignSelf: 'stretch' },

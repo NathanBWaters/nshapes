@@ -57,6 +57,11 @@ export const LabSign: React.FC<{ text: string; size?: number; lines?: number; te
   return <Text testID={testID} style={[s.sign, { fontSize: scaleText(size, textScale), lineHeight: Math.round(scaleText(size, textScale) * 1.22) }]} numberOfLines={lines}>{text}</Text>;
 });
 
+/** The painting of a place behind a whole screen. */
+export const LabPlaceArt: React.FC<{ place: LabPlaceId }> = ({ place }) => (
+  <View pointerEvents="none" style={s.art}><Image source={ART[place].source} resizeMode="cover" accessibilityIgnoresInvertColors style={s.image} /></View>
+);
+
 export const LabPlace: React.FC<{
   place: LabPlaceId; topInset: number; onBack: () => void; backLabel: string; backTestID: string; floor?: number;
   /** Badges at the top right. */

@@ -276,8 +276,8 @@ const CoopLobby: React.FC<CoopLobbyProps> = ({
                   testID="coop-join-input"
                   value={joinInput}
                   onChangeText={val => setJoinInput(val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
-                  placeholder="K7NP"
-                  placeholderTextColor={PAPER.inkSoft}
+                  placeholder="----"
+                  placeholderTextColor={PAPER.kraftDark}
                   autoCapitalize="characters"
                   autoCorrect={false}
                   style={st.codeInput}

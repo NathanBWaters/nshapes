@@ -24,7 +24,8 @@ function readable(v: unknown): SavedLabRun | null {
   if (!LAB_FIGHTER_PASSIVES.some(f => f.fighter === run.fighter)) return null;
   if (!run.weapons.every(id => LAB_WEAPON_MAP.has(id)) || !run.relics.every(id => LAB_RELIC_MAP.has(id))) return null;
   if (run.phase === 'fight') return fight && Array.isArray(fight.board) && fight.board.length > 0 && fight.status === 'playing' ? { run, fight } : null;
-  if (run.phase === 'shop') return run.shop ? { run, fight: null } : null;
+  // With a chest to open, the Shop is not stocked yet.
+  if (run.phase === 'shop') return run.shop || run.pendingTreasure ? { run, fight: null } : null;
   return run.phase === 'victory' || run.phase === 'defeat' ? { run, fight } : null;
 }
 

@@ -1,4 +1,4 @@
-/** Summit Peak (`src/lab/`) — Hidden Treasure Chest under-card glow & 4-beat mid-fight burst reveal. */
+/** Summit Peak (`src/lab/`) — Hidden Treasure Chest under-card glow & its opening before the Shop. */
 import { pickTwoCards } from '../shot-kit.mjs';
 
 const dismissSpotlights = async h => {
@@ -13,16 +13,16 @@ const dismissSpotlights = async h => {
   }
 };
 
-/** A Set on floor 1 (shape and color count), read off the cards on screen; `traits` for floors that use more. */
-const findLabSet = (page, traits = 2) => page.evaluate(count => {
+/** A Set on floor 1 (shape and color count), read off the cards on screen; `traits` for floors that use more, `slot` for a card it must have. */
+const findLabSet = (page, traits = 2, slot = -1) => page.evaluate(([count, must]) => {
   const cards = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot =>
     [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1, 1 + count));
   for (let a = 0; a < cards.length; a++) for (let b = a + 1; b < cards.length; b++) for (let c = b + 1; c < cards.length; c++) {
     const trio = [cards[a], cards[b], cards[c]];
-    if (trio.every(Boolean) && trio[0].every((_, k) => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
+    if ((must < 0 || [a, b, c].includes(must)) && trio.every(Boolean) && trio[0].every((_, k) => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
   }
   return null;
-}, traits);
+}, [traits, slot]);
 let thirdOfSet = null;
 
 export default {
@@ -86,7 +86,7 @@ export default {
   },
   'lab-finisher': {
     id: 'lab-finisher',
-    about: 'Summit Peak, the Set that beats the foe: its chain, then 0.1× bullet-time with torn cards sailing at the lens, then time rushing back (capture with --gpu)',
+    about: 'Summit Peak, the Set that beats the foe: its chain, then 0.1× bullet-time with torn cards sailing at the lens, YOU WIN! slammed down over it, then time rushing back (capture with --gpu)',
     path: '/dev/lab?view=fight&floor=8&seed=7&hp=1',
     ready: (p, h) => h.until('lab-fight-screen'),
     prepare: async (p, h) => {
@@ -123,15 +123,34 @@ export default {
   },
   'lab-chest-reveal': {
     id: 'lab-chest-reveal',
-    about: 'LabTreasureChestModal: live glowing board → 4-beat papercraft chest drop → pressure shudder → decisive f35 lid explosion + coin fountain → staggered 3-card free item fan-out → claim mid-fight',
-    path: '/dev/lab?view=chest-trigger&chest=4&seed=4242',
-    ready: (p, h) => h.until('lab-dev-open-chest'),
+    about: 'The Treasure Chest after a won fight: it drops in, shudders, bursts open, three free items fan out, one is taken and the Shop opens',
+    path: '/dev/lab?view=chest-reveal&chest=4&seed=4242',
+    ready: async (p, h) => {
+      // No first-time guide over the Shop.
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-treasure-modal');
+    },
+    // Opening the page is the trigger: capture from its first frames.
+    settleMs: 0,
+    trigger: async () => {},
+    actions: [{ at: 84, do: (p, h) => h.tap('lab-treasure-choice-0') }],
+    frames: 130,
+  },
+  'lab-chest-found': {
+    id: 'lab-chest-found',
+    about: 'A Set uncovers a Treasure Chest: it hops out of its card, is held up, jumps to the hero and stays there; the fight goes on',
+    path: '/dev/lab?start=true&chest=4&seed=4242',
+    ready: (p, h) => h.until('lab-hidden-chest-glow-4'),
     prepare: async (p, h) => {
       await dismissSpotlights(h);
+      await h.advance(1200);
+      const set = await findLabSet(p, 2, 4);
+      if (!set) throw new Error('No Set with the chest card on this board');
+      thirdOfSet = await pickTwoCards(h, set);
     },
-    trigger: (p, h) => h.tap('lab-dev-open-chest'),
-    actions: [{ at: 72, do: (p, h) => h.tap('lab-treasure-choice-0') }],
-    frames: 94,
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 170,
   },
   'lab-chest-board': {
     id: 'lab-chest-board',

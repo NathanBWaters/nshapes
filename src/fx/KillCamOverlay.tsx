@@ -8,11 +8,11 @@ import Svg,{ Polygon } from 'react-native-svg';
 import { band } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER,PAPER_SHADOW } from '@/utils/colors';
-import { DISPLAY_FONT } from '@/utils/fonts';
+import { LabYouWin } from '@/lab/LabYouWin';
 import {
 FINISHER_BANNER_DELAY_OFF,useFinisherBannerDelayMs,useFinisherSlowMoEaseMs,useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
-import { ACCESSIBLE,EASE,MS,exitMs,stayDelay,staySequence,stayTiming,viewportShakeScale } from '@/utils/motion';
+import { EASE,MS,YOU_WIN,exitMs,stayTiming,viewportShakeScale } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { fxMs,releaseBulletTime,setBulletTime } from './clock';
 import { cancelAll } from './fxShared';
@@ -21,7 +21,7 @@ export const SLOWMO_IMPACT_DELAY_MS = 290;
 export const SLOWMO_BOSS_EXTRA_HOLD_MS = 200;
 export const SLOWMO_RELEASE_MS = 240;
 export const SLOWMO_SETTLE_PAD_MS = 64;
-export const SLOWMO_REDUCED_TOTAL_MS = 620;
+export const SLOWMO_REDUCED_TOTAL_MS = 1400;
 export const SLOWMO_SKIP_GUARD_MS = 250;
 export const SLOWMO_SKIP_HINT_MS = 350;
 
@@ -30,20 +30,17 @@ export interface KnockoutBlow { id: number; damage: number }
 
 interface Props {
   /** Set while the knockout plays; null the rest of the time. */
-  blow: KnockoutBlow | null; heartsLeft: number; isBoss?: boolean; isElite?: boolean;
+  blow: KnockoutBlow | null; heartsLeft: number; foeName?: string; isBoss?: boolean; isElite?: boolean;
   impactDelayMs?: number; holdMs?: number; bannerDelayMs?: number; easeInMs?: number;
   onSkip?: () => void; onImpact?: () => void;
+  /** "WIN!" lands. */
+  onWinSlam?: () => void;
   anchors: Anchors; stageSize: { w: number; h: number }; reduced?: boolean;
 }
 
-/** What the banner says about the win. */
-const calloutFor = (blow: KnockoutBlow, heartsLeft: number, isBoss: boolean, isElite: boolean): { headline: string; eyebrow: string } => {
-  const hit = (fallback: string): string => (blow.damage > 0 ? `FINAL HIT · ${Math.round(blow.damage)} DAMAGE` : fallback);
-  if (isBoss) return { headline: 'BOSS DEFEATED!', eyebrow: hit('FLOOR CLEARED') };
-  if (isElite) return { headline: 'ELITE DEFEATED!', eyebrow: hit('FLOOR CLEARED') };
-  if (heartsLeft === 1) return { headline: 'CLUTCH VICTORY!', eyebrow: 'LAST HEART STANDING' };
-  return { headline: 'GREAT WORK!', eyebrow: hit('FLOOR CLEARED') };
-};
+/** The line under "YOU WIN!". */
+const winLine = (foeName: string | undefined, heartsLeft: number, isBoss: boolean): string =>
+  !isBoss && heartsLeft === 1 ? 'With 1 heart left!' : `${foeName || 'The foe'} is beaten!`;
 
 const LETTERBOX_H = 52;
 const EASE_SLOWMO_DRIFT = Easing.bezier(0.06, 0.94, 0.14, 1);
@@ -113,13 +110,11 @@ const KillSlash: React.FC<{ testID: string; origin: { x: number; y: number }; le
 );
 
 const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
-  blow, heartsLeft, isBoss = false, isElite = false,
+  blow, heartsLeft, foeName, isBoss = false, isElite = false,
   impactDelayMs = SLOWMO_IMPACT_DELAY_MS, holdMs: holdMsProp, bannerDelayMs: bannerDelayMsProp,
-  easeInMs: easeInMsProp, onSkip, onImpact, anchors, stageSize, reduced = false,
+  easeInMs: easeInMsProp, onSkip, onImpact, onWinSlam, anchors, stageSize, reduced = false,
 }) => {
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [headline, setHeadline] = useState('NICE JOB!');
-  const [eyebrow, setEyebrow] = useState('STAGE CLEAR');
   const [origin, setOrigin] = useState({ x: 260, y: 120 });
   const [canSkip, setCanSkip] = useState(false);
   const [showSkipHint, setShowSkipHint] = useState(false);
@@ -132,7 +127,7 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
 
   const sysReduced = useReducedMotion();
   const noirOp = useSharedValue(0), barIn = useSharedValue(0), slashScale = useSharedValue(0), slashOp = useSharedValue(0);
-  const slash2Scale = useSharedValue(0), slash2Op = useSharedValue(0), bannerOp = useSharedValue(0), bannerScale = useSharedValue(1), ruleScale = useSharedValue(0);
+  const slash2Scale = useSharedValue(0), slash2Op = useSharedValue(0);
   const skipHintOp = useSharedValue(0);
 
   const configuredHoldMs = useFinisherSlowMoHoldMs();
@@ -147,13 +142,14 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   const maxBannerDelayMs = Math.max(48, holdDurationMs - minBannerHoldMs);
   const effectiveBannerDelayMs = bannersEnabled ? Math.min(resolvedBannerDelayMs, maxBannerDelayMs) : FINISHER_BANNER_DELAY_OFF;
   const shouldShowFullBanner = bannersEnabled && effectiveBannerDelayMs < holdDurationMs - 140;
+  const bannerAtMs = Math.max(48, effectiveBannerDelayMs);
   const distScale = viewportShakeScale(stageSize.w);
   const letterboxH = stageSize.h > 0 && stageSize.h < 520 ? Math.max(24, Math.round(stageSize.h * 0.082)) : LETTERBOX_H;
   const triggerKey = `win:${blow.id}`;
 
   const clearWaitTimer = useCallback(() => { if (waitTimerRef.current !== null) { clearTimeout(waitTimerRef.current); waitTimerRef.current = null; } }, []);
   const clearAllTimers = useCallback(() => { clearWaitTimer(); timers.current.forEach(clearTimeout); timers.current = []; }, [clearWaitTimer]);
-  const cancelAllAnims = useCallback(() => cancelAll(noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale, skipHintOp), [noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, bannerOp, bannerScale, ruleScale, skipHintOp]);
+  const cancelAllAnims = useCallback(() => cancelAll(noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, skipHintOp), [noirOp, barIn, slashScale, slashOp, slash2Scale, slash2Op, skipHintOp]);
   const teardownUi = useCallback(() => { setBulletTime(false); setCanSkip(false); setShowSkipHint(false); setShowBanner(false); setActiveKey(null); }, []);
 
   const handleSkip = useCallback(() => {
@@ -176,26 +172,18 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   useEffect(() => {
     if (firedKey.current === triggerKey) return;
     clearWaitTimer();
-    const callout = calloutFor(blow, heartsLeft, isBoss, isElite);
 
     const start = () => {
       if (firedKey.current === triggerKey) return;
       clearAllTimers(); firedKey.current = triggerKey; skippedRef.current = false;
       const foeRect = anchors.rect('foe');
       setOrigin({ x: foeRect ? foeRect.x + foeRect.w / 2 : stageSize.w * 0.72, y: foeRect ? foeRect.y + foeRect.h / 2 : Math.min(130, stageSize.h * 0.22) });
-      setHeadline(callout.headline); setEyebrow(callout.eyebrow);
       setCanSkip(false); setShowSkipHint(false); setShowBanner(isQuiet); setActiveKey(triggerKey);
       onImpactRef.current?.();
 
       if (isQuiet) {
-        noirOp.value = 0; barIn.value = 0; slashOp.value = 0; slash2Op.value = 0; skipHintOp.value = 0; ruleScale.value = 1; bannerScale.value = 1;
-        const fadeIn = fxMs(ACCESSIBLE.fadeMs);
-        const fadeOut = fxMs(exitMs(ACCESSIBLE.fadeMs));
-        const holdQuiet = Math.max(40, fxMs(SLOWMO_REDUCED_TOTAL_MS) - fadeIn - fadeOut);
-        bannerOp.value = staySequence(
-          stayTiming(1, { duration: fadeIn, easing: EASE.ui }),
-          stayDelay(holdQuiet, stayTiming(0, { duration: fadeOut, easing: EASE.exitSoft })),
-        );
+        noirOp.value = 0; barIn.value = 0; slashOp.value = 0; slash2Op.value = 0; skipHintOp.value = 0;
+        timers.current.push(setTimeout(() => setCanSkip(true), fxMs(YOU_WIN.readMs)));
         timers.current.push(setTimeout(() => setActiveKey(cur => (cur === triggerKey ? null : cur)), fxMs(SLOWMO_REDUCED_TOTAL_MS)));
         return;
       }
@@ -204,33 +192,20 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
       if (isBoss || isElite) band?.playKillCamShatter?.(48);
       const holdMs = fxMs(holdDurationMs), relMs = fxMs(SLOWMO_RELEASE_MS);
       skipHintOp.value = 0;
-      timers.current.push(setTimeout(() => setCanSkip(true), fxMs(SLOWMO_SKIP_GUARD_MS)));
+      // A tap meant for a card (a friend lands the last blow while you look for a Set) must not skip past "YOU WIN!".
+      const readAtMs = shouldShowFullBanner ? bannerAtMs + YOU_WIN.readMs : SLOWMO_SKIP_GUARD_MS;
+      timers.current.push(setTimeout(() => setCanSkip(true), fxMs(readAtMs)));
       timers.current.push(setTimeout(() => {
         setShowSkipHint(true);
         skipHintOp.value = stayTiming(1, { duration: fxMs(MS.quick), easing: EASE.ui });
-      }, fxMs(SLOWMO_SKIP_HINT_MS)));
+      }, fxMs(readAtMs + SLOWMO_SKIP_HINT_MS - SLOWMO_SKIP_GUARD_MS)));
       noirOp.value = withSequence(withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.enter }), withDelay(Math.max(40, holdMs - fxMs(MS.feedback)), withTiming(0, { duration: relMs, easing: EASE.exitSoft })));
       barIn.value = withSequence(withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }), withDelay(Math.max(40, holdMs - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.move)), easing: EASE.exitSoft })));
       fireSlashAnim(slashScale, slashOp, 0, MS.feedback, 48, 220, exitMs(MS.feedback));
       if (isBoss) fireSlashAnim(slash2Scale, slash2Op, 72, MS.feedback, 48, 240, exitMs(MS.feedback));
       else slash2Op.value = 0;
 
-      ruleScale.value = 0; bannerOp.value = 0; bannerScale.value = 1.14;
-      if (shouldShowFullBanner) {
-        const bannerAtMs = fxMs(Math.max(48, effectiveBannerDelayMs)), left = Math.max(120, holdMs - bannerAtMs);
-        timers.current.push(setTimeout(() => {
-          setShowBanner(true);
-          ruleScale.value = withSequence(
-            withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft }),
-            withDelay(Math.max(40, left - fxMs(MS.move)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })),
-          );
-          bannerScale.value = withTiming(1, { duration: fxMs(MS.move), easing: EASE.enterSoft });
-          bannerOp.value = withSequence(
-            withTiming(1, { duration: fxMs(MS.feedback), easing: EASE.ui }),
-            withDelay(Math.max(40, left - fxMs(MS.feedback)), withTiming(0, { duration: fxMs(exitMs(MS.quick)), easing: EASE.exitSoft })),
-          );
-        }, bannerAtMs));
-      }
+      if (shouldShowFullBanner) timers.current.push(setTimeout(() => setShowBanner(true), fxMs(bannerAtMs)));
       timers.current.push(setTimeout(() => releaseBulletTime(relMs), holdMs)); // time rushes back as the bars open
       timers.current.push(setTimeout(() => { setBulletTime(false); setCanSkip(false); setShowSkipHint(false); setShowBanner(false); setActiveKey(cur => (cur === triggerKey ? null : cur)); }, holdMs + relMs));
     };
@@ -248,8 +223,6 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   const botBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: (1 - barIn.value) * (letterboxH + 4) }] }));
   const slashStyle = useAnimatedStyle(() => ({ opacity: slashOp.value, transform: [{ rotate: '-18deg' }, { scaleX: slashScale.value }] }));
   const slash2Style = useAnimatedStyle(() => ({ opacity: slash2Op.value, transform: [{ rotate: '16deg' }, { scaleX: slash2Scale.value }] }));
-  const bannerStyle = useAnimatedStyle(() => ({ opacity: bannerOp.value, transform: [{ scale: bannerScale.value }] }));
-  const ruleStyle = useAnimatedStyle(() => ({ opacity: bannerOp.value, transform: [{ scaleX: ruleScale.value }] }));
   const skipHintStyle = useAnimatedStyle(() => ({ opacity: skipHintOp.value }));
 
   if (activeKey !== triggerKey) return null;
@@ -257,7 +230,7 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   const slashLen = Math.round(220 * distScale), slashCoreLen = Math.round(190 * distScale);
 
   return (
-    <Pressable testID="kill-cam-overlay" pointerEvents={canSkip ? 'auto' : 'none'} onPress={handleSkip} accessibilityRole={canSkip ? 'button' : undefined} accessibilityLabel={canSkip ? 'Tap to continue to victory results' : undefined} style={st.root}>
+    <View testID="kill-cam-overlay" pointerEvents={canSkip ? 'auto' : 'none'} style={st.root}>
       {!isQuiet && (
         <>
           <Animated.View style={[st.noirWash, WEB_TARANTINO_WIN_GRADE, noirStyle]} />
@@ -269,22 +242,16 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
       {!isQuiet && isBoss && <KillSlash testID="kill-cam-boss-slash-2" origin={origin} len={slashLen} coreLen={slashCoreLen} boss animStyle={slash2Style} />}
       {!isQuiet && shards.map((shard, idx) => <ChromaShard key={`${activeKey}-${idx}`} originX={origin.x} originY={origin.y} shard={shard} distScale={distScale} holdMs={holdDurationMs} />)}
       {showBanner && (
-        <View pointerEvents="none" style={st.bannerCenter}>
-          <Animated.View style={[st.goldRule, ruleStyle]} />
-          <Animated.View style={[st.banner, bannerStyle]}>
-            <View pointerEvents="none" style={st.bannerStitch} />
-            <Text testID="kill-cam-eyebrow" style={st.eyebrowText} numberOfLines={1}>{eyebrow}</Text>
-            <Text testID="kill-cam-headline" style={[st.bannerText, headline.length > 15 && st.bannerTextCompact]} numberOfLines={1} adjustsFontSizeToFit>{headline}</Text>
-          </Animated.View>
-          <Animated.View style={[st.goldRule, ruleStyle]} />
-        </View>
+        <LabYouWin line={winLine(foeName, heartsLeft, isBoss)} stage={stageSize} showMs={isQuiet ? fxMs(SLOWMO_REDUCED_TOTAL_MS) : fxMs(holdDurationMs - bannerAtMs + SLOWMO_RELEASE_MS * 0.5)} onSlam={onWinSlam} reduced={isQuiet} />
       )}
       {!isQuiet && canSkip && showSkipHint && (
         <Animated.View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: letterboxH + 8 }, skipHintStyle]}>
           <Text style={st.skipHintText}>Tap to continue</Text>
         </Animated.View>
       )}
-    </Pressable>
+      {/* On its own, not around the scene: on the web a view that becomes a button is a new element, and everything in it would play again. */}
+      {canSkip && <Pressable testID="kill-cam-skip" onPress={handleSkip} accessibilityRole="button" accessibilityLabel="Continue" style={StyleSheet.absoluteFill} />}
+    </View>
   );
 };
 
@@ -300,13 +267,6 @@ const st = StyleSheet.create({
   slashOuter: { width: 220, height: 8, borderRadius: 999, backgroundColor: PAPER.gold, borderWidth: 1.8, borderColor: PAPER.stickerWhite, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   slashOuterBoss: { backgroundColor: '#F6C844', borderColor: PAPER.crimson },
   slashCore: { width: 190, height: 2.5, borderRadius: 999, backgroundColor: PAPER.stickerWhite },
-  bannerCenter: { position: 'absolute', left: 16, right: 16, top: '43%', alignItems: 'center', gap: 5 },
-  goldRule: { width: '74%', height: 2.5, backgroundColor: PAPER.gold, borderRadius: 2 },
-  banner: { position: 'relative', backgroundColor: PAPER.navy, borderWidth: 2.5, borderBottomWidth: 5, borderColor: PAPER.gold, borderRadius: 13, paddingHorizontal: 22, paddingVertical: 11, alignItems: 'center', gap: 2, maxWidth: 364, ...PAPER_SHADOW.lg },
-  bannerStitch: { position: 'absolute', top: 4, left: 4, right: 4, bottom: 4, borderRadius: 9, borderWidth: 1.2, borderStyle: 'dashed', borderColor: 'rgba(242, 199, 68, 0.5)' },
-  eyebrowText: { fontSize: 10.5, fontWeight: '900', color: PAPER.gold, letterSpacing: 1.6, textTransform: 'uppercase' },
-  bannerText: { fontFamily: DISPLAY_FONT, fontSize: 25, fontWeight: '900', color: PAPER.stickerWhite, letterSpacing: 2, textTransform: 'uppercase', textAlign: 'center', textShadowColor: '#1B120C', textShadowRadius: 0, textShadowOffset: { width: 1.5, height: 2.5 } },
-  bannerTextCompact: { fontSize: 21, letterSpacing: 1.4 },
   shardWrap: { position: 'absolute', left: 0, top: 0 },
   skipHint: { position: 'absolute', right: 14, bottom: LETTERBOX_H + 10, backgroundColor: PAPER.cream, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftDark, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, ...PAPER_SHADOW.sm },
   skipHintText: { fontSize: 10.5, fontWeight: '800', color: PAPER.ink, letterSpacing: 0.4 },
