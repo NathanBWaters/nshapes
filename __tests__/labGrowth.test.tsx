@@ -33,12 +33,14 @@ describe('a Set', () => {
   });
 
   it('never lowers a stat because a second item has a lower cap for it', () => {
-    // Floor 5, seed 39: Fire is at 70% from one item, and another that stops at 60% goes off as well.
-    const { run, fight } = boot('fight', 5, 39);
-    if (!fight) throw new Error('no fight');
-    expect(fight.tempFireBonusPct).toBe(70);
+    // Fire is at 70% from one item, and Speed Sparks, which stops at 60%, goes off on the same fast Set.
+    const booted = boot('fight', 5, 39);
+    if (!booted.fight) throw new Error('no fight');
+    const run = { ...booted.run, relics: ['speed-sparks'] };
+    const fight = { ...booted.fight, tempFireBonusPct: 70, lastMatchAtMs: booted.fight.elapsedMs };
     for (const set of allSets(fight.board, fight.activeAttributes)) {
       const { steps } = resolveLabMatch(run, fight, set);
+      expect(steps.some(x => x.sourceRef === 'relic:speed-sparks')).toBe(true);
       expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([]);
     }
   });

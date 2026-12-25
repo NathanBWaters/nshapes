@@ -153,7 +153,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     const shopRun = advanceAfterLabFloorWin(run, wonFight);
     expect(shopRun.shop).not.toBeNull();
 
-    const onCoopGift = jest.fn();
     const onNextFloor = jest.fn();
     const onBuyOffer = jest.fn();
     const onToggleLock = jest.fn();
@@ -178,8 +177,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           isCoop
           coopNextFloorLabel="READY FOR FLOOR 2 (1/2)"
           coopNextFloorActive={false}
-          onSendShopGift={onCoopGift}
-          shopGiftSent={false}
         />
       )
     );
@@ -221,10 +218,8 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     fireEvent.press(screen.getByTestId('lab-shop-open-evo'));
     expect(onOpenEvoModal).toHaveBeenCalledTimes(1);
 
-    // Co-Op Shop Gift button works
-    const giftBtn = screen.getByTestId('lab-shop-gift-ally');
-    fireEvent.press(giftBtn);
-    expect(onCoopGift).toHaveBeenCalledTimes(1);
+    // Nobody sends money to a friend
+    expect(screen.queryByTestId('lab-shop-gift-ally')).toBeNull();
     // Co-Op ready button displays ready count
     expect(shopText).toContain('READY FOR FLOOR 2 (1/2)');
     expect(shopText).not.toMatch(BANNED_TRADEMARK);

@@ -51,8 +51,9 @@ function wordsIn(element: HTMLElement, width: number): Word[] {
       const range = document.createRange();
       range.setStart(node, m.index);
       range.setEnd(node, m.index + m[0].length);
-      const r = range.getBoundingClientRect();
-      if (r.width > 0) words.push({ text: m[0], x: (r.left - box.left) * scale, y: (r.top + r.height / 2 - box.top) * scale, font: `${css.fontWeight} ${px}px ${css.fontFamily}`, color: css.color, shadow: css.textShadow });
+      // The first word on a new line: Safari counts the empty end of the line above too, so only the part with ink.
+      const r = [...range.getClientRects()].find(x => x.width > 0);
+      if (r) words.push({ text: m[0], x: (r.left - box.left) * scale, y: (r.top + r.height / 2 - box.top) * scale, font: `${css.fontWeight} ${px}px ${css.fontFamily}`, color: css.color, shadow: css.textShadow });
     }
   }
   return words;
@@ -98,7 +99,10 @@ export async function takePhoto(element: HTMLElement, width: number, height: num
     }),
   ]);
   const xhtml = new XMLSerializer().serializeToString(clone).replace(BAD_XML, '');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}"><style><![CDATA[${css} *{color:transparent !important;text-shadow:none !important}]]></style><foreignObject width="${w}" height="${h}">${xhtml}</foreignObject></svg>`;
+  // The copy is made bigger by CSS, never by the SVG's viewBox: Safari leaves everything positioned inside a
+  // foreignObject at its own size, so the whole scene ended up small in the top left corner.
+  const bigger = `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;transform-origin:0 0;transform:scale(${width / w},${height / h})">${xhtml}</div>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><style><![CDATA[${css} *{color:transparent !important;text-shadow:none !important}]]></style><foreignObject width="${width}" height="${height}">${bigger}</foreignObject></svg>`;
   const picture = new Image();
   picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await picture.decode();

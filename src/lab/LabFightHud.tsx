@@ -33,6 +33,8 @@ import { LAB_VOICE_MAP, computeLabLiveStats, formatLabStatValue, isLabStatOverfl
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
+import { heroTell } from './heroRules';
+import { LabHeroTell } from './LabHeroTell';
 import { LabSentence, LabTraitChips } from './LabItemCard';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabRunState } from './types';
@@ -156,7 +158,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const heroSize = short ? 62 : wide ? 84 : 76;
   const foeSize = short ? 68 : wide ? 96 : 88;
   const veil = fight.activeAttributes.length >= 4;
-
+  const tell = demo ? null : heroTell(run.fighter, fight);
 
   const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
 
@@ -195,6 +197,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <TactilePressable testID="lab-fighter-stage-btn" onPress={() => show(passiveInfo)} accessibilityRole="button" accessibilityLabel={`${run.fighter}. What they do`}>
                 <FighterAvatar character={run.fighter} size={heroSize} mood={fighterFiring || playing ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase />
               </TactilePressable>
+              {tell && <View pointerEvents="none" style={s.tell}><LabHeroTell tell={tell} reduced={reduced} /></View>}
               <View pointerEvents="none" ref={anchors.ref('chest')} collapsable={false} style={[s.chest, { width: heroSize * 0.5, height: heroSize * 0.5, left: heroSize * 0.62 }]}>
                 {chest && <LabChestCarried size={heroSize * 0.5} reduced={reduced} />}
               </View>
@@ -339,6 +342,7 @@ const s = StyleSheet.create({
   off: { opacity: 0.45 },
   stage: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, zIndex: 2 },
   chest: { position: 'absolute', bottom: 0, zIndex: 3 },
+  tell: { position: 'absolute', top: -2, right: -10, zIndex: 3 },
   heroSide: { flexDirection: 'row', alignItems: 'flex-end' },
   middle: { flex: 1, minWidth: 0, alignSelf: 'center', alignItems: 'center', gap: 3 },
   hp: { alignSelf: 'stretch' },

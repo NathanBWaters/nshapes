@@ -17,6 +17,7 @@ import {
   claimLabTreasureChoice,
   skipLabTreasureChest,
   classifyLabMatch,
+  centerSlotForBoard,
   computeLabLiveStats,
   continueLabEndless,
   createLabRunForFighter,
@@ -36,6 +37,7 @@ import {
   startLabFloor,
   toggleLabShopLock,
 } from '../engine';
+import { HERO, heroSetWorth } from '../heroRules';
 import type { LabAttrId, LabDifficultyId, LabFightState, LabRunState } from '../types';
 
 export interface SimBotConfig {
@@ -183,6 +185,12 @@ export const pickSmartLabSet = (
     }
 
     const t = classifyLabMatch(liveCards, fight.activeAttributes, fight.simplifiedTrait);
+    // The hero's own habit: a player goes for the Set their hero is good at.
+    const worth = heroSetWorth(run.fighter, {
+      isEcho: false, nth: fight.matches + 1, waitedMs: fight.elapsedMs - fight.lastMatchAtMs, rainbow: t.isRainbow, bolts: t.allBolts,
+      bonusCard: liveCards.some(c => c.holo || (c.bonusPoints ?? 0) > 0), middle: slots.includes(centerSlotForBoard(fight.board.length)),
+    });
+    score += (worth.mult - 1) * 70;
 
     // Core & Trait-Hunt Pattern Growth Scoring
     if (t.allOrange && (ownedRelics.has('amber-hearth') || ownedRelics.has('solar-wash') || run.weapons.includes('flint-spark'))) score += 24;
@@ -238,7 +246,10 @@ export const pickSmartLabSet = (
       best = trio;
     }
   }
-  return best;
+  if (run.fighter !== 'Monkey') return best;
+  // The monkey taps the card with the most on it last.
+  const carries = (c: Card) => { const s = fight.board.findIndex(bc => bc.id === c.id); return (fight.slotPower[s] ?? 0) + (fight.board[s]?.bonusPoints ?? 0) + (fight.board[s]?.bonusMoney ?? 0); };
+  return [...best].sort((a, b) => carries(a) - carries(b));
 };
 
 /** Estimate realistic human find time (ms) for the current board & fighter pacing style. */
@@ -253,11 +264,11 @@ const estimateFindTimeMs = (
   const sizeAdj = 1 + (fight.board.length - 12) * 0.03;
   // Fighters that explicitly reward patience/rhythm pace into their sweet spots naturally
   let fighterPace = 1.0;
-  if (run.fighter === 'Sleepy Sloth') fighterPace = 1.18;
-  else if (run.fighter === 'Emperor Penguin') fighterPace = 1.08;
-  else if (run.fighter === 'Sly Fox' || run.weapons.includes('war-drum')) fighterPace = 0.82;
+  if (run.fighter === 'Sly Fox' || run.weapons.includes('war-drum')) fighterPace = 0.82;
   const jitter = 0.8 + randVal * 0.4;
-  return Math.max(1200, Math.round(baseMs * sizeAdj * fighterPace * paceMult * jitter));
+  const foundMs = Math.max(1200, Math.round(baseMs * sizeAdj * fighterPace * paceMult * jitter));
+  // The sloth sees the Set and waits for the ring to fill.
+  return run.fighter === 'Sleepy Sloth' ? Math.max(HERO.slothWaitMs + 200, foundMs) : foundMs;
 };
 
 /** The chest comes before the Shop: take the item that fits the build best. */

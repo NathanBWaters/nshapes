@@ -1,19 +1,17 @@
 /**
  * The purse. Every number of coins a player reads must be the number of coins they have: after buying, evolving,
- * gifting, being gifted, coming back, trying again and playing a very long Set.
+ * coming back, trying again and playing a very long Set.
  */
 import React from 'react';
-import { act, fireEvent, render, type RenderAPI } from '@testing-library/react-native';
-import { LabMode } from '@/lab/LabMode';
+import { render, type RenderAPI } from '@testing-library/react-native';
 import { LabShopView } from '@/lab/LabShopView';
 import type { LabRunState } from '@/lab/types';
 import { allSets } from '@/utils/setMath';
 import {
   advanceAfterLabFloorWin, createLabRunForFighter, evolveLabWeapon, LAB_EVOLVE_SHOP_COST, LAB_MAX_CHAIN_STEPS, resolveLabMatch, retryLabFloor, startLabFloor,
 } from '@/lab/engine';
-import type { CoopRoomSnapshot, CoopServerMessage } from '@/coop/protocol';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
-import { makeCoopFightSnapshot, makeCoopPlayer, makeCoopRoomSnapshot, MockCoopClient, noop } from './testUtils/coopSpireTestHarness';
+import { noop } from './testUtils/coopSpireTestHarness';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
@@ -82,85 +80,5 @@ describe('coins in the rules', () => {
     const back = startLabFloor(run, { rejoining: true }).run;
     expect(back.coins).toBe(120);
     expect(retryLabFloor({ ...back, phase: 'defeat', hearts: 0 })!.run.coins).toBe(120);
-  });
-});
-
-describe('gifts between friends', () => {
-  const snap = (over: Partial<CoopRoomSnapshot> = {}): CoopRoomSnapshot => makeCoopRoomSnapshot({
-    code: 'PEAK', mode: 'lab', phase: 'lobby', act: 1, floor: 1, seed: 4242,
-    players: [
-      makeCoopPlayer({ playerId: 'p_host', role: 'host', name: 'Host', fighter: 'Corgi', ready: true, connected: true, hearts: 8, maxHearts: 8 }),
-      makeCoopPlayer({ playerId: 'p_me', role: 'guest', name: 'Me', fighter: 'Orange Tabby', ready: true, connected: true, hearts: 8, maxHearts: 8 }),
-    ],
-    ...over,
-  });
-  const fight = makeCoopFightSnapshot({ fightId: 'peak-PEAK-f1', nodeId: 'lab-f1', foeName: 'Scout Bloop', bossHp: 300, bossMaxHp: 300, timerSec: 75, timerRemainingMs: 75_000 });
-  const won = { ...fight, bossHp: 0, outcome: 'victory' as const };
-  const gift = (from: string, to: string, seq: number): CoopServerMessage => ({
-    type: 'GIFT_RECEIVED', fromPlayerId: from, toPlayerId: to, kind: 'shop_gift', shopGift: { giftType: 'heal', healAmount: 1, label: '+15¢ & +1 ♥ Care Package' }, label: 'coins:15', seq,
-  });
-
-  let me: MockCoopClient, sendGift: jest.Mock, spy: jest.SpyInstance;
-  beforeEach(() => {
-    jest.useFakeTimers();
-    spy = jest.spyOn(require('@/coop/useCoopRoomSession'), 'loadDefaultCoopClient');
-    spy.mockImplementation(() => {
-      me = new MockCoopClient({ playerId: 'p_me' });
-      sendGift = jest.fn(() => true);
-      Object.assign(me, { sendGift });
-      return me;
-    });
-  });
-  afterEach(() => { spy.mockRestore(); jest.useRealTimers(); });
-
-  const beatFloorOne = (): RenderAPI => {
-    const s = render(wrap(<LabMode onExit={noop} initialCoopCode="PEAK" />));
-    act(() => { me.emitStatus('connected'); me.emitSnapshot(snap()); });
-    act(() => { me.emitMessage({ type: 'FIGHT_STARTED', fight, seq: 5 }); me.emitSnapshot(snap({ phase: 'fight', fight, seq: 6 })); });
-    act(() => { me.emitMessage({ type: 'FIGHT_ENDED', outcome: 'victory', reason: 'boss_ko', fight: won, nextPhase: 'shop', seq: 10 }); me.emitSnapshot(snap({ phase: 'shop', floor: 2, fight: won, seq: 11 })); });
-    return s;
-  };
-  const toShop = () => act(() => { jest.advanceTimersByTime(12_000); });
-
-  it('takes the coins from the giver once the gift has arrived, and never tells them "+15"', () => {
-    const s = beatFloorOne();
-    toShop();
-    const had = purse(s);
-    fireEvent.press(s.getByTestId('lab-shop-gift-ally'));
-    expect(sendGift).toHaveBeenCalledTimes(1);
-    expect(purse(s)).toBe(had);
-    act(() => me.emitMessage(gift('p_me', 'p_host', 12)));
-    expect(purse(s)).toBe(had - 15);
-    expect(JSON.stringify(s.toJSON())).not.toContain('+15');
-    expect(s.getByTestId('lab-shop-gift-ally')).toBeTruthy();
-    fireEvent.press(s.getByTestId('lab-shop-gift-ally'));
-    expect(sendGift).toHaveBeenCalledTimes(1);
-    act(() => me.emitMessage(gift('p_host', 'p_me', 13)));
-    expect(purse(s)).toBe(had);
-  });
-
-  it('keeps the coins when the server says no, and when the friend is away', () => {
-    const s = beatFloorOne();
-    toShop();
-    const had = purse(s);
-    fireEvent.press(s.getByTestId('lab-shop-gift-ally'));
-    act(() => me.emitMessage({ type: 'ERROR', code: 'INVALID_MESSAGE', message: 'You have already used your gift allowance at this stop.' } as CoopServerMessage));
-    expect(purse(s)).toBe(had);
-    const away = snap({ phase: 'shop', floor: 2, fight: won, seq: 14 });
-    act(() => me.emitSnapshot({ ...away, players: away.players.map(p => (p.playerId === 'p_host' ? { ...p, connected: false } : p)) }));
-    fireEvent.press(s.getByTestId('lab-shop-gift-ally'));
-    expect(sendGift).toHaveBeenCalledTimes(1);
-    expect(purse(s)).toBe(had);
-  });
-
-  it('keeps a gift that arrives while the last blow still plays', () => {
-    const plain = beatFloorOne();
-    toShop();
-    const without = purse(plain);
-    plain.unmount();
-    const s = beatFloorOne();
-    act(() => me.emitMessage(gift('p_host', 'p_me', 12)));
-    toShop();
-    expect(purse(s)).toBe(without + 15);
   });
 });

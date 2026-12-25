@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E92",
-  "currentAppVersion": "0.1.476",
+  "currentEraId": "E93",
+  "currentAppVersion": "0.1.477",
   "eras": [
     {
       "id": "E0",
@@ -1860,11 +1860,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E93",
+      "minVersion": "0.1.477",
+      "date": "2026-12-25",
+      "commit": "4fcc5f7a",
+      "summary": "Fights last about 60% longer (health and clocks), every hero has one habit with a price, the Shop leans towards the hero, no more sending money",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "379560b03de9581f",
+      "src/lab/engine.ts": "dee52e5ed151c93d",
       "src/lab/signatures.ts": "db2cf6c4c9ca81ed"
     },
     "items": {
@@ -2104,29 +2117,29 @@
         "web-forge": "f363e3e054df0538"
       },
       "fighters": {
-        "Axolotl": "b10f87935d8af43e",
-        "Bandit Raccoon": "9a52320c2f35d743",
-        "Cairn Turtle": "6f144b54a23218a2",
-        "Chill Capybara": "ddbcd7c2665b19e2",
-        "Corgi": "c803eb60ca698f9d",
+        "Axolotl": "73cd228352da2efd",
+        "Bandit Raccoon": "20dce4e09870bf9f",
+        "Cairn Turtle": "66381ffe94d6ba1d",
+        "Chill Capybara": "0bd967889f81ae49",
+        "Corgi": "86409a47611b4a2b",
         "Crafty Platypus": "35e839885f0175ac",
-        "Ember Tiger": "884ea74572fca94e",
-        "Emperor Penguin": "da9fc29054b5033b",
-        "March Hare": "656f865b308f03b9",
+        "Ember Tiger": "b1639d35baeadee3",
+        "Emperor Penguin": "089b19f973c2fb97",
+        "March Hare": "56e9513464ccd6a3",
         "Monkey": "65a1f59adb0cf658",
         "Orange Tabby": "c2cee0669562be1f",
         "Panda": "875d57138393e6b9",
-        "Plump Pig": "b9a42b63604fc008",
-        "Sleepy Sloth": "d870ecbff76aa57c",
-        "Sly Fox": "85739558be420450"
+        "Plump Pig": "33518a5f4fabac95",
+        "Sleepy Sloth": "1dac45b4ecb1e65c",
+        "Sly Fox": "3101bdc986909cc1"
       },
       "levels": {
-        "lab-floor-1": "ec0389ffc2f18901",
-        "lab-floor-2": "9edc09d4b44cbb90",
-        "lab-floor-3": "72e04b4e1ea0f703",
-        "lab-floor-4": "ee4687202de5cc4f",
-        "lab-floor-5": "fc27c1ec788c9fc7",
-        "lab-floor-6": "5cc5762f2dcc0b68"
+        "lab-floor-1": "adf2fb69cecdb6eb",
+        "lab-floor-2": "33decd48eee2981f",
+        "lab-floor-3": "3b771e9138599253",
+        "lab-floor-4": "f91adaa7da064dee",
+        "lab-floor-5": "6df46c2606eb23e8",
+        "lab-floor-6": "a6c8683603ce9e3d"
       }
     }
   }

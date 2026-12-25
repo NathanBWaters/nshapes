@@ -110,7 +110,6 @@ import type { CrewClimber } from './crewStory';
 import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
 import { LAB_CHEST_BADGE, comboAt } from './combo';
-import { giftCoins, LAB_GIFT_COINS } from './gifts';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
 import { demoAnswer, demoMistake, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
@@ -376,7 +375,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   /** The hero pick right after the demo says so. */
   const [welcome, setWelcome] = useState(false);
   const [fastMode, setFastMode] = useState(false);
-  const [shopGiftSent, setShopGiftSent] = useState(false);
   const [coopToast, setCoopToast] = useState<string | null>(null);
   const [manualEvoOpen, setManualEvoOpen] = useState(false);
   const [dismissedFreeEvoFloor, setDismissedFreeEvoFloor] = useState<number | null>(null);
@@ -389,6 +387,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   defeatFreezeRef.current = defeatFreeze;
   const [chainIdx, setChainIdx] = useState(-1);
   const [chainPlaying, setChainPlaying] = useState(false);
+  const chainPlayingRef = useRef(chainPlaying);
+  chainPlayingRef.current = chainPlaying;
   const [displayHp, setDisplayHp] = useState(() => devBootState?.fight?.foeHp ?? 0);
   const [runningDamage, setRunningDamage] = useState(0);
   /** The Set's total in the middle of the board, while a chain plays and a moment after. */
@@ -601,7 +601,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setLastFightId(fid);
       setFunRating(null);
       setFunTags([]);
-      setShopGiftSent(false);
 
       const nextAfterWin = advanceAfterLabFloorWin(res.run, res.fight);
       // The prizes and the climb are safe before the slow motion ends, so closing the app here loses nothing.
@@ -644,20 +643,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, []);
   useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
-  /** A gift sent and not yet confirmed by the server. */
-  const giftOnItsWayRef = useRef(false);
-
-  /** Change the climb from outside the board. While the last blow plays, the climb that goes on is the one waiting behind it. */
-  const changeRun = useCallback((change: (run: LabRunState) => LabRunState) => {
-    const cam = killCamRef.current;
-    if (!cam) { setRun(prev => (prev ? change(prev) : prev)); return; }
-    const nextRunAfterWin = change(cam.nextRunAfterWin);
-    const nextCam = { ...cam, nextRunAfterWin };
-    killCamRef.current = nextCam;
-    setKillCam(nextCam);
-    coopRef.current?.saveLocalRun(nextRunAfterWin);
-  }, []);
-
   const launchCoopFloorLocally = useCallback(
     (
       baseRun: LabRunState,
@@ -679,7 +664,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       killCamRef.current = null;
       setKillCam(null);
       setDrawerTab(null);
-      setShopGiftSent(false);
       const syncedHearts =
         typeof liveSync?.localHearts === 'number'
           ? Math.max(0, Math.min(baseRun.maxHearts, liveSync.localHearts))
@@ -928,32 +912,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setFight(applied.fight);
       sfx('confirm');
       showTransientCoopToast(`${fromName}: ${applied.label}`);
-    },
-    onShopGiftReceived: (payload, fromName) => {
-      const coins = giftCoins(payload.label);
-      const hearts = payload.giftType === 'heal' ? Math.max(0, Math.round(payload.healAmount ?? 0)) : 0;
-      changeRun(prev => ({
-        ...prev,
-        coins: prev.coins + coins,
-        hearts: Math.min(prev.maxHearts, prev.hearts + hearts),
-        attrs: { ...prev.attrs, totalCoinsEarned: prev.attrs.totalCoinsEarned + coins },
-      }));
-      sfx('coin');
-      showTransientCoopToast(`${fromName} gave you ${coins} coins${hearts > 0 ? ' and a heart' : ''}!`);
-    },
-    onShopGiftSettled: (arrived, payload, toName) => {
-      const waiting = giftOnItsWayRef.current;
-      giftOnItsWayRef.current = false;
-      if (!arrived) {
-        if (waiting) setShopGiftSent(false);
-        return;
-      }
-      // Paid now and not at the tap: a gift the server refuses, or that never gets there, costs nothing.
-      const coins = giftCoins(payload?.label);
-      setShopGiftSent(true);
-      changeRun(prev => ({ ...prev, coins: Math.max(0, prev.coins - coins) }));
-      try { band.cue('register'); } catch { sfx('click'); }
-      showTransientCoopToast(`You gave ${toName ?? 'your friend'} ${coins} coins and a heart`);
     },
   });
   const coopRef = useRef(coop);
@@ -1262,7 +1220,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           }
           return lostFight;
         }
-        return { ...prev, timeLeftMs: nextLeft, elapsedMs: prev.elapsedMs + 250 };
+        // With friends the clock runs on while your chain plays, but you do not have the board back yet: that time is not
+        // yours, so it never makes a Set slow, nor counts as waiting.
+        const lastMatchAtMs = prev.lastMatchAtMs + (chainPlayingRef.current ? 250 : 0);
+        return { ...prev, timeLeftMs: nextLeft, elapsedMs: prev.elapsedMs + 250, lastMatchAtMs };
       });
     }, 250);
     return () => { clearInterval(iv); stopTrack(); };
@@ -2077,15 +2038,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           }
           coopNextFloorLabel={shopReadyLabel}
           coopNextFloorActive={coop.localReadyInShop}
-          onSendShopGift={coop.isCoop ? () => {
-            if (shopGiftSent || run.coins < LAB_GIFT_COINS || !coop.sendShopGift(LAB_GIFT_COINS)) return;
-            sfx('click');
-            giftOnItsWayRef.current = true;
-            setShopGiftSent(true);
-            // No answer at all (the line dropped): the button comes back and nothing was paid.
-            setTimeout(() => { if (giftOnItsWayRef.current) { giftOnItsWayRef.current = false; setShopGiftSent(false); } }, 5000);
-          } : undefined}
-          shopGiftSent={shopGiftSent}
           topInset={insets.top}
           bottomInset={insets.bottom}
         />

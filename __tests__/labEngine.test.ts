@@ -435,11 +435,15 @@ describe('Summit Peak Engine', () => {
     expect(computeLabLiveStats(raccoonRun, null).luck).toBeGreaterThanOrEqual(45); // 15 preset + 15 fighter + 15 Lucky Clover!
     const raccoonStart = startLabFloor(raccoonRun);
     const rShop = advanceAfterLabFloorWin(raccoonStart.run, { ...raccoonStart.fight, foeHp: 0, status: 'won' });
-    expect(rShop.shop?.freeRerollsLeft).toBe(1);
+    expect(rShop.shop?.freeRerollsLeft).toBe(2);
     const coinsBefore = rShop.coins;
     const afterFree = rerollLabShop(rShop);
     expect(afterFree.coins).toBe(coinsBefore);
-    expect(afterFree.shop?.freeRerollsLeft).toBe(0);
+    expect(afterFree.shop?.freeRerollsLeft).toBe(1);
+    const afterBoth = rerollLabShop(afterFree);
+    expect(afterBoth.coins).toBe(coinsBefore);
+    expect(afterBoth.shop?.freeRerollsLeft).toBe(0);
+    expect(afterBoth.shop?.rerollCost).toBeGreaterThan(0);
 
     // Permanent evolution purchase works cleanly
     const richShop = { ...rShop, coins: 200 };

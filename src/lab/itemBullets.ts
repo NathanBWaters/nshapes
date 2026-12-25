@@ -43,21 +43,21 @@ const SHADING_COST: Line = ['shading', 'You must match shading too'];
 const MORPH = '20% chance every Set';
 
 export const LAB_HERO_BULLETS: Partial<Record<CharacterName, LabBullets>> = {
-  'Orange Tabby': does([['shields', '+1 Shield every floor'], ['hit', '+7 damage and +5 per lost heart']]),
-  'Sly Fox': does([['hit', '+20 damage'], ['echo', '+25% Echo chance']], { when: 'Every 3rd fast Set in a row' }),
-  Corgi: does([['hit', '+6 damage on 1 card every Set'], ['shields', '+1 Shield and 1 Holo every 3rd Set']]),
-  'Emperor Penguin': does([['hit', '+18 damage if you wait 3.5 seconds'], ['laser', '+25% Laser and +3s on Rainbow Sets']]),
-  Axolotl: does([['echo', '+20% Echo chance'], ['vitality', '+1 heart or 8 coins every Echo']]),
+  'Orange Tabby': does([['shields', '+1 Shield every floor'], ['hit', '+7 damage and +10 per lost heart']]),
+  'Sly Fox': does([['hit', '+5 damage per fast Set in a row'], ['echo', '+25% Echo chance every 3rd one']], { bad: ['hourglass', 'Half damage after 5.5 seconds'] }),
+  Corgi: does([['hit', '+8 damage on 2 cards every Set'], ['holo', '+1 Holo and 1 Shield every 3rd Set']], { bad: ['hit', '−40% damage if no card has a bonus'] }),
+  'Emperor Penguin': does([['laser', 'A free Laser'], ['hourglass', '3 seconds back on the clock']], { set: 'rainbow', bad: ['hit', '−40% damage on every other Set'] }),
+  Axolotl: does([['echo', '+35% Echo chance'], ['vitality', '+1 heart or 8 coins every Echo']], { bad: ['hit', '−25% damage on Sets you find'] }),
   Panda: does([['hit', '+15 damage every Set'], ['hit', '×2 damage at 2 hearts or less']], { bad: ['vitality', '−2 max hearts'] }),
-  'Cairn Turtle': does([['slot_power', '+6 damage on the middle spot'], ['slot_power', '+3 more each time you match it']]),
-  'Ember Tiger': does([['fire', '+20% Fire chance'], ['blast', '+8% Blast this floor every Fire']]),
-  'Plump Pig': does([['coins', '+7 coins'], ['coins', '×2 coins from Gold cards']], { set: 'rainbow' }),
-  'Bandit Raccoon': does([['coins', '+3 coins every Set'], ['roll', '+1 free Roll every Shop']]),
+  'Cairn Turtle': does([['slot_power', '+10 damage on the middle spot'], ['slot_power', '+5 more each time you use it']], { bad: ['hit', '−30% damage without the middle spot'] }),
+  'Ember Tiger': does([['fire', '+40% effect damage'], ['blast', '+8% Blast this floor every Fire']], { bad: ['hit', '−40% Set damage'], trimmed: true }),
+  'Plump Pig': does([['hit', '+1 damage for every 4 coins you hold'], ['coins', '+7 coins on Rainbow Sets']], { trimmed: true }),
+  'Bandit Raccoon': does([['coins', '+4 coins every Set'], ['roll', '+2 free Rolls every Shop']], { bad: ['hit', '−15% Set damage'] }),
   'Crafty Platypus': does([['ricochet', '+25% Bounce chance'], ['marks', 'Every Bounce Marks a card']]),
-  'Chill Capybara': does([['bolts', '+4 Bolt Charge all climb'], ['laser', 'A free Laser']], { set: 'bolts' }),
-  'Sleepy Sloth': does([['hit', '×1.75 damage'], ['slot_power', '+2 damage on those spots']], { when: 'Wait 4 seconds before a Set' }),
-  'March Hare': does([['crit', '+15% Crit and +10% Blast chance'], ['laser', '+10% Laser and Bounce chance']], { when: 'Match every 1.5 to 5.5 seconds' }),
-  Monkey: does([['hit', '×3 damage from its bonuses'], ['coins', '×3 coins if it is Gold']], { when: 'The 3rd card you tap' }),
+  'Chill Capybara': does([['bolts', '+4 Bolt Charge all climb'], ['laser', 'A free Laser']], { set: 'bolts', bad: ['hit', '−30% damage on every other Set'] }),
+  'Sleepy Sloth': does([['hit', '×2.2 damage'], ['slot_power', '+2 damage on those spots']], { when: 'Wait 4 seconds before a Set', bad: ['hourglass', 'Half damage if you rush'] }),
+  'March Hare': does([['crit', 'A sure Crit'], ['hit', '×2 damage on top']], { when: 'Every 3rd Set', bad: ['hit', '−30% damage on the 2 before'] }),
+  Monkey: does([['hit', '×3 damage from its bonuses'], ['slot_power', 'Its spot grows +5 damage']], { when: 'The 3rd card you tap', trimmed: true }),
 };
 
 export const LAB_WEAPON_BULLETS: Readonly<Record<string, LabBullets>> = {

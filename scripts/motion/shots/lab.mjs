@@ -211,6 +211,15 @@ export default {
     trigger: (p, h) => h.tap('lab-look-to-win'),
     frames: 70,
   },
+  'lab-hero-tell': {
+    id: 'lab-hero-tell',
+    about: 'The sign beside a hero whose habit is about time: the sloth’s ring fills up and turns gold',
+    path: '/dev/lab?start=true&fighter=Sleepy%20Sloth&seed=4242',
+    ready: (p, h) => h.until('lab-hero-tell'),
+    prepare: async (p, h) => { await dismissSpotlights(h); await h.advance(3000); },
+    trigger: () => {},
+    frames: 90,
+  },
   'lab-photo': {
     id: 'lab-photo',
     about: 'The team photo at the top: the page opens, the shutter is pressed, the flash and the finished picture',

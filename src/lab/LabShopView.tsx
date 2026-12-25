@@ -3,7 +3,7 @@
  *
  * Top bar: back, hearts, and the one coin purse. It flashes what the floor paid for five seconds
  * (or until you spend), then shows only your total. Then the four offers, a row of small jobs
- * (Lock, Roll, Heal, Evolve, Gift), the odds bar and your weapons. The next foe and the gold
+ * (Lock, Roll, Heal, Evolve), the odds bar and your weapons. The next foe and the gold
  * plate that starts the fight are pinned under the thumb.
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -33,7 +33,6 @@ import { LabGrowthStrip } from './LabGrowthStrip';
 import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag, LabToolButton, LabTraitChips } from './LabItemCard';
 import { LabPlace, LabSign, LabTag } from './LabPlace';
 import type { LabRunState } from './types';
-import { LAB_GIFT_COINS } from './gifts';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const WAVE_PAYOUT_SHOW_MS = 5000;
@@ -63,8 +62,6 @@ export interface LabShopViewProps {
   coopComparisonCard?: React.ReactNode;
   coopNextFloorLabel?: string;
   coopNextFloorActive?: boolean;
-  onSendShopGift?: () => void;
-  shopGiftSent?: boolean;
   /** Safe-area space under the pinned dock. */
   topInset?: number;
   bottomInset?: number;
@@ -90,8 +87,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   coopComparisonCard,
   coopNextFloorLabel,
   coopNextFloorActive,
-  onSendShopGift,
-  shopGiftSent,
   topInset = 0,
   bottomInset = 0,
 }) => {
@@ -236,6 +231,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 tab={offer.sold ? null
                   : offer.locked ? { text: 'Kept', craftIcon: 'lock', color: '#8A4B0F', testID: `lab-shop-held-${idx}` }
                   : offer.signature ? { text: `Made for ${run.fighter}`, craftIcon: 'star', color: '#A16207', testID: `lab-shop-signature-${idx}` }
+                  : offer.fitsHero ? { text: 'Fits your hero', craftIcon: 'star', color: '#6D28D9' }
                   : offer.synergyCallout ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' } : null}
                 corner={
                   <LabPriceTag
@@ -282,12 +278,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               testID="lab-shop-open-evo" craftIcon="sparkles" label="Evolve" tone={hasFreeEvo ? 'free' : 'plain'}
               coins={hasFreeEvo ? undefined : LAB_EVOLVE_SHOP_COST} note={hasFreeEvo ? 'Free' : undefined}
               onPress={() => onOpenEvoModal?.()} accessibilityLabel={hasFreeEvo ? 'Evolve a weapon for free' : `Evolve a weapon for ${LAB_EVOLVE_SHOP_COST} coins`}
-            />
-          )}
-          {Boolean(onSendShopGift && isCoop !== false) && (
-            <LabToolButton
-              testID="lab-shop-gift-ally" craftIcon="people" label={shopGiftSent ? 'Sent!' : 'Gift'} coins={shopGiftSent ? undefined : LAB_GIFT_COINS} disabled={Boolean(shopGiftSent) || run.coins < LAB_GIFT_COINS}
-              onPress={() => onSendShopGift?.()} accessibilityLabel={shopGiftSent ? 'Gift sent' : `Give a friend ${LAB_GIFT_COINS} coins and a heart`}
             />
           )}
         </View>

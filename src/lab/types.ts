@@ -402,6 +402,8 @@ export interface LabShopOffer {
   tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current build! */
   synergyCallout?: string;
+  /** It feeds what the hero is about. */
+  fitsHero?: boolean;
   /** Your own hero's item, always for sale in the second shop. */
   signature?: boolean;
   /** Black Market made this one free. */

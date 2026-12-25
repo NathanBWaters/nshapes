@@ -25,7 +25,6 @@ import {
   type CoopPlayerInfo,
   type CoopRoomSnapshot,
   type CoopServerMessage,
-  type CoopShopGiftPayload,
 } from '@/coop/protocol';
 import {
   buildCoopFightComparison,
@@ -170,9 +169,6 @@ export interface UseCoopLabOptions {
   onFightStarted?: (fight: CoopFightSnapshot, snap: CoopRoomSnapshot) => void;
   onFightEnded?: (outcome: 'victory' | 'defeat', nextPhase: CoopPhase, snap: CoopRoomSnapshot) => void;
   onGiftReceived?: (gift: CoopCombatGiftKind, fromName: string) => void;
-  onShopGiftReceived?: (payload: CoopShopGiftPayload, fromName: string) => void;
-  /** Your own gift: it has reached your friend, or the server would not take it. Coins are only paid when it has. */
-  onShopGiftSettled?: (arrived: boolean, payload?: CoopShopGiftPayload, toName?: string) => void;
   onKickedByHost?: (message: string) => void;
 }
 
@@ -241,7 +237,6 @@ export interface UseCoopLabResult {
     fight: Pick<LabFightState, 'matchHistory' | 'floor' | 'enemy'>,
   ) => void;
   sendCombatGift: (kind: CoopCombatGiftKind, targetPlayerId?: string) => boolean;
-  sendShopGift: (coinsOrPayload: number | CoopShopGiftPayload, targetPlayerId?: string) => boolean;
   sendEmote: (emote: CoopEmoteKind | string, text?: string) => boolean;
   setShopReady: (ready: boolean, force?: boolean) => boolean;
   startEndlessShop: (nextFloor: number) => boolean;
@@ -396,8 +391,6 @@ export const useCoopLab = ({
   onFightStarted,
   onFightEnded,
   onGiftReceived,
-  onShopGiftReceived,
-  onShopGiftSettled,
   onKickedByHost,
 }: UseCoopLabOptions): UseCoopLabResult => {
   const core = useCoopRoomSessionCore();
@@ -455,10 +448,6 @@ export const useCoopLab = ({
   onFightEndedRef.current = onFightEnded;
   const onGiftReceivedRef = useRef(onGiftReceived);
   onGiftReceivedRef.current = onGiftReceived;
-  const onShopGiftReceivedRef = useRef(onShopGiftReceived);
-  onShopGiftReceivedRef.current = onShopGiftReceived;
-  const onShopGiftSettledRef = useRef(onShopGiftSettled);
-  onShopGiftSettledRef.current = onShopGiftSettled;
   const onKickedByHostRef = useRef(onKickedByHost);
   onKickedByHostRef.current = onKickedByHost;
 
@@ -683,14 +672,7 @@ export const useCoopLab = ({
           }
           return;
         }
-        case 'ERROR':
-          onShopGiftSettledRef.current?.(false);
-          return;
         case 'GIFT_RECEIVED': {
-          if (msg.fromPlayerId === localPid && msg.kind === 'shop_gift') {
-            onShopGiftSettledRef.current?.(true, msg.shopGift, resolveActorName(msg.toPlayerId));
-            return;
-          }
           if (msg.toPlayerId !== localPid) return;
           const fromName = resolveActorName(msg.fromPlayerId);
           if (msg.kind === 'wild_card' || msg.kind === 'heal' || msg.kind === 'cleanse') {
@@ -701,13 +683,6 @@ export const useCoopLab = ({
                 : msg.kind === 'wild_card'
                   ? `${fromName} sent a Holo Card + Hint!`
                   : `${fromName} sent +1 Shield & +6s!`,
-            );
-          } else if (msg.kind === 'shop_gift' && msg.shopGift) {
-            onShopGiftReceivedRef.current?.(msg.shopGift, fromName);
-            showNotice(
-              msg.shopGift.label
-                ? `${fromName} sent ${msg.shopGift.label}!`
-                : `${fromName} sent a Shop Care Package!`,
             );
           }
           return;
@@ -1364,51 +1339,6 @@ export const useCoopLab = ({
     [clientRef, resolveActorName, setGiftCharge, showNotice, snapshotRef],
   );
 
-  const sendShopGift = useCallback(
-    (coinsOrPayload: number | CoopShopGiftPayload, targetPlayerId?: string): boolean => {
-      const client = clientRef.current;
-      const snap = snapshotRef.current;
-      if (!client || !snap || snap.phase !== 'shop') return false;
-      const localPid = client.getPlayerId();
-      // A friend who is away would never get it: nothing waits for them on the server.
-      const allies = snap.players.filter(p => p.playerId !== localPid && p.connected);
-      if (allies.length === 0) {
-        showNotice('Your friend is away. Try again when they are back.');
-        return false;
-      }
-      const target = (targetPlayerId ? allies.find(a => a.playerId === targetPlayerId) : undefined) ?? allies[0];
-      if (!target) return false;
-
-      let shopGift: CoopShopGiftPayload;
-      let wireLabel: string | undefined;
-      if (typeof coinsOrPayload === 'number') {
-        const safeCoins = Math.max(1, Math.round(coinsOrPayload));
-        shopGift = {
-          giftType: 'heal',
-          healAmount: 1,
-          label: `+${safeCoins}¢ & +1 ♥ Care Package`,
-        };
-        wireLabel = `coins:${safeCoins}`;
-      } else {
-        shopGift = coinsOrPayload;
-        wireLabel = coinsOrPayload.label;
-      }
-
-      const sent =
-        client.sendGift('shop_gift', {
-          targetPlayerId: target.playerId,
-          shopGift,
-          ...(wireLabel ? { label: wireLabel } : {}),
-        }) === true;
-      if (!sent) {
-        showNotice('Reconnect to send gifts to your ally.');
-        return false;
-      }
-      return true;
-    },
-    [clientRef, showNotice, snapshotRef],
-  );
-
   const sendEmote = useCallback(
     (emote: CoopEmoteKind | string, text?: string): boolean => {
       const client = clientRef.current;
@@ -1623,7 +1553,6 @@ export const useCoopLab = ({
     reportTimeout,
     submitFloorBreakdown,
     sendCombatGift,
-    sendShopGift,
     sendEmote,
     setShopReady,
     startEndlessShop,

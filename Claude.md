@@ -15,12 +15,13 @@ Find **Sets** of three cards. A Set is three cards where every trait is all the 
 1. **Menu** (`components/MainMenu.tsx`, `components/Game.tsx`). One gold button. A new player sees START HERE! and goes straight into the demo. Everyone else sees Start, or Resume with the floor and the hero.
 2. **The demo** (`lab/demo.ts`, `LabDemoCoach.tsx`): colors, shapes, both, a bomb, the foe falls over. No story.
 3. **Pick a hero and a difficulty** (`LabSetupScreen.tsx`, `LabDifficultyPicker.tsx`). 8 of the 15 heroes are open from the start. In a party every hero is open.
-4. **The climb.** Do not change its flow (fight, Shop, fight) without being asked.
+4. **The climb.** Do not change its flow (fight, Shop, fight) without being asked. A floor's health and its clock go up together (`LAB_ENEMIES`): health alone makes a fight harder, not longer.
 5. **The end** (`LabEndScreen.tsx`): prizes, who was who (`crewStory.ts`), the team photo (`LabGroupPhoto.tsx`), the numbers.
 
 **Rules that hold it together:**
 
 * **Difficulties** (`lab/difficulty.ts`): Standard, Challenging, Big Brain. They change foe health, and Big Brain adds one trait to every floor.
+* **Heroes** (`lab/heroRules.ts`): a hero is one habit, the Set, card or moment worth more to them than to anybody else (fox: be quick, sloth: wait, hare: every 3rd Set, penguin: Rainbows, turtle: the middle spot, pig: hold coins...), nearly always with a price for doing without it. The engine, the balance bot and the sign beside the hero (`LabHeroTell.tsx`) all ask that file; `LAB_HERO_BULLETS` says it in words. The Shop leans towards what the hero is about (`fitsLabHero`, "Fits your hero"). A new hero needs a new habit, not a bigger number.
 * **What a win pays** (`lab/progress.ts`, `signatures.ts`): a hero's first win at each difficulty brings a new hero; a hero's first win ever brings the item made for them (Rare or Legendary, and it changes a rule); a win brings that hero's look for the difficulty and their easier ones. Power is never bought between climbs.
 * **Looks** (`lab/looks.ts`): 45 of them, one per hero per difficulty, and every style that is not free from the start is in exactly one (a test checks it). So Big Brain with everybody is the whole wardrobe. A new style must be added to a look. A lost climb that reached floor 3 brings home one piece, never a look's first one, its star (`souvenirs.ts`).
 * **Resume** (`lab/runSave.ts`): one solo climb is kept on the device as it stood when the floor began, and after every purchase. Closing the app never gives a free try. Co-op climbs rejoin by room.
