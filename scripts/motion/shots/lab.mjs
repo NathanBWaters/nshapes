@@ -56,6 +56,34 @@ export default {
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 210,
   },
+  'lab-combo': {
+    id: 'lab-combo',
+    about: 'Summit Peak, a long chain on floor 6: ten items flying out to their seats above the number, five stats bubbling up below it, the spikes getting wilder',
+    path: '/dev/lab?view=fight&floor=6&seed=13',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      thirdOfSet = await pickTwoCards(h, [2, 5, 7]);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 330,
+  },
+  'lab-growth': {
+    id: 'lab-growth',
+    about: 'Summit Peak, into the Shop after a floor: the coins count up, then every stat the floor raised counts from what it was to what it is',
+    path: '/dev/lab?view=shop&floor=5&seed=39',
+    ready: async (p, h) => {
+      // No first-time guide over it.
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-shop-view');
+    },
+    // Opening the Shop is the trigger: capture from its first frames.
+    settleMs: 0,
+    trigger: async () => {},
+    frames: 100,
+  },
   'lab-finisher': {
     id: 'lab-finisher',
     about: 'Summit Peak, the Set that beats the foe: its chain, then 0.1× bullet-time with torn cards sailing at the lens, then time rushing back (capture with --gpu)',

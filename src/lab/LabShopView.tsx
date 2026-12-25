@@ -6,7 +6,7 @@
  * (Lock, Roll, Heal, Evolve, Gift), the odds bar and your weapons. The next foe and the gold
  * plate that starts the fight are pinned under the thumb.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { EnemyAvatar } from '@/components/enemies';
@@ -29,12 +29,16 @@ import { LAB_RARITIES } from './catalog';
 import { labEnemyFor } from './difficulty';
 import { computeLabLiveStats, getUnderstudyTargets, LAB_EVOLVE_SHOP_COST, LAB_HEAL_COST, LAB_MAX_WEAPONS, relicCount, understudyStatus } from './engine';
 import { LabWordList, labWordsIn } from './LabBullets';
+import { LabGrowthStrip } from './LabGrowthStrip';
 import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag, LabToolButton, LabTraitChips } from './LabItemCard';
 import { LabPlace, LabSign, LabTag } from './LabPlace';
 import type { LabRunState } from './types';
+import { LAB_GIFT_COINS } from './gifts';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const WAVE_PAYOUT_SHOW_MS = 5000;
+/** The last floor whose pay has been counted into the purse on screen. */
+let countedPay = '';
 
 const formatCoinTotal = (n: number): string => `${Math.round(n)}`;
 
@@ -107,104 +111,43 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   const lastVic = run.lastVictory;
   const coinReward = lastVic?.coinReward ?? 0;
-  const coinsBeforeBank = lastVic?.coinsBeforeReward ?? Math.max(0, run.coins - coinReward);
-  const coinsAfterBank = lastVic?.coinsAfterReward ?? coinsBeforeBank + coinReward;
-  const victoryFloorKey = lastVic ? `${run.runId}-f${lastVic.floor}` : '';
-
-  const [spentInShop, setSpentInShop] = useState(false);
-  const [showWaveDelta, setShowWaveDelta] = useState(() => Boolean(lastVic && coinReward > 0));
-  const [animatedPurseValue, setAnimatedPurseValue] = useState(() =>
-    !IS_TEST && !reducedMotion && lastVic && coinReward > 0 ? coinsBeforeBank : run.coins
-  );
-  const playedVictoryKeyRef = useRef<string>('');
+  const victoryKey = lastVic ? `${run.runId}-f${lastVic.floor}` : '';
+  // The pay for a floor counts up once, and only while nothing has been spent. The Shop is taken down whenever the Evolve
+  // screen opens, so what has been counted is remembered outside it. The purse never keeps a number of its own: apart
+  // from the moment before the count-up, what it shows is what you have.
+  const [paying] = useState(() => Boolean(lastVic && coinReward > 0 && countedPay !== victoryKey && run.coins === lastVic.coinsAfterReward));
+  const [counted, setCounted] = useState(() => IS_TEST || reducedMotion || !paying);
+  const [payShown, setPayShown] = useState(paying);
+  const untouched = run.coins === lastVic?.coinsAfterReward;
+  const purse = counted || !untouched ? run.coins : lastVic?.coinsBeforeReward ?? run.coins;
   const purseScale = useSharedValue(1);
-  const deltaOp = useSharedValue(lastVic && coinReward > 0 ? 1 : 0);
+  const payOp = useSharedValue(1);
 
-  // Reset Lock Mode and trigger the single top-right 5-second wave payout count-up per floor clear!
   useEffect(() => {
-    setLockMode(false);
-    setSpentInShop(false);
-    const hasPayout = Boolean(victoryFloorKey && coinReward > 0);
-    setShowWaveDelta(hasPayout);
-
-    if (!hasPayout) {
-      setAnimatedPurseValue(run.coins);
-      deltaOp.value = 0;
-      return;
-    }
-
-    deltaOp.value = 1;
+    if (!paying) return;
+    countedPay = victoryKey;
     const timers: ReturnType<typeof setTimeout>[] = [];
-
-    if (!IS_TEST && !reducedMotion && playedVictoryKeyRef.current !== victoryFloorKey) {
-      playedVictoryKeyRef.current = victoryFloorKey;
-      setAnimatedPurseValue(coinsBeforeBank);
-      timers.push(
-        setTimeout(() => {
-          setAnimatedPurseValue(coinsAfterBank);
-          try {
-            band.cue('coins', { amount: Math.min(8, Math.max(3, Math.round(coinReward / 12))) });
-          } catch {
-            sfx('coin');
-          }
-          cancelAnimation(purseScale);
-          purseScale.value = withSequence(
-            withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }),
-            withSpring(1, SPRING.snappy)
-          );
-        }, 120)
-      );
-    } else {
-      setAnimatedPurseValue(run.coins);
+    if (!IS_TEST && !reducedMotion) {
+      timers.push(setTimeout(() => {
+        setCounted(true);
+        try { band.cue('coins', { amount: Math.min(8, Math.max(3, Math.round(coinReward / 12))) }); } catch { sfx('coin'); }
+        purseScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.snappy));
+      }, 120));
     }
-
-    // Auto-hide the "+X¢" wave payout badge after 5 seconds so only your clean total remains
-    timers.push(
-      setTimeout(() => {
-        deltaOp.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft });
-        timers.push(
-          setTimeout(() => {
-            setShowWaveDelta(false);
-          }, exitMs(MS.quick) + 20)
-        );
-      }, WAVE_PAYOUT_SHOW_MS)
-    );
-
-    return () => {
-      timers.forEach(clearTimeout);
-      cancelAnimation(purseScale);
-      cancelAnimation(deltaOp);
-    };
+    timers.push(setTimeout(() => { payOp.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft }); }, WAVE_PAYOUT_SHOW_MS));
+    timers.push(setTimeout(() => setPayShown(false), WAVE_PAYOUT_SHOW_MS + exitMs(MS.quick) + 20));
+    return () => { timers.forEach(clearTimeout); cancelAnimation(purseScale); cancelAnimation(payOp); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run.floor, victoryFloorKey]);
+  }, [paying]);
 
-  // Keep live coin total in sync and hide the wave payout badge immediately once any coins are spent!
-  useEffect(() => {
-    if (spentInShop || run.coins !== coinsAfterBank) {
-      setAnimatedPurseValue(run.coins);
-      if (showWaveDelta && (spentInShop || run.coins < coinsAfterBank)) {
-        cancelAnimation(deltaOp);
-        deltaOp.value = 0;
-        setShowWaveDelta(false);
-      }
-    }
-  }, [run.coins, coinsAfterBank, spentInShop, showWaveDelta, deltaOp]);
-
-  const dismissWaveDeltaNow = () => {
-    setSpentInShop(true);
-    if (showWaveDelta) {
-      cancelAnimation(deltaOp);
-      deltaOp.value = 0;
-      setShowWaveDelta(false);
-    }
-  };
+  // "+38" next to a purse that has just been spent from would be a lie, so it goes with the first coin that moves.
+  const showPay = payShown && untouched;
+  const dismissPay = () => setPayShown(false);
 
   const purseAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: purseScale.value }],
   }));
-  const deltaAnimStyle = useAnimatedStyle(() => ({
-    opacity: deltaOp.value,
-  }));
+  const payStyle = useAnimatedStyle(() => ({ opacity: payOp.value }));
 
   if (!shop) return null;
   // The effect words on the cards for sale, so a new player can look them up without leaving the Shop.
@@ -235,13 +178,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
               <LabTag icon="coin" label={`${run.coins} coins`}>
                 <RollingNumber
-                  value={animatedPurseValue} format={formatCoinTotal} durationMs={520} popOnChange
+                  value={purse} format={formatCoinTotal} durationMs={520} popOnChange
                   style={StyleSheet.flatten([st.purseText, { fontSize: scaleText(15, textScale) }])}
                   testID="lab-shop-coins-total"
                 />
               </LabTag>
-              {showWaveDelta && coinReward > 0 && (
-                <Animated.View style={[st.earned, deltaAnimStyle]} testID="lab-shop-coin-earned">
+              {showPay && (
+                <Animated.View style={[st.earned, payStyle]} testID="lab-shop-coin-earned">
                   <Text style={[st.earnedText, { fontSize: scaleText(14, textScale) }]}>+{coinReward}</Text>
                 </Animated.View>
               )}
@@ -262,6 +205,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <ScrollView style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
         {coopBanner}
         {coopComparisonCard}
+
+        {!!lastVic?.grew?.length && <LabGrowthStrip grew={lastVic.grew} floor={lastVic.floor} play={paying && !IS_TEST && !reducedMotion} />}
 
         {lockMode && (
           <View style={st.lockNote} testID="lab-lock-mode-banner">
@@ -303,7 +248,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 onPress={() => {
                   if (offer.sold) return;
                   if (lockMode) onToggleLock(idx);
-                  else if (canBuy) { dismissWaveDeltaNow(); onBuyOffer(idx); }
+                  else if (canBuy) { dismissPay(); onBuyOffer(idx); }
                 }}
                 accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
               />
@@ -323,13 +268,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             testID="lab-shop-reroll" craftIcon="dice" label="Roll" tone={isFreeReroll ? 'free' : 'plain'}
             coins={isFreeReroll ? undefined : shop.rerollCost} note={isFreeReroll ? 'Free' : undefined}
             disabled={run.coins < effectiveRerollCost}
-            onPress={() => { setLockMode(false); if (effectiveRerollCost > 0) dismissWaveDeltaNow(); onReroll(); }}
+            onPress={() => { setLockMode(false); if (effectiveRerollCost > 0) dismissPay(); onReroll(); }}
             accessibilityLabel={isFreeReroll ? 'Roll four new cards for free' : `Roll four new cards for ${shop.rerollCost} coins`}
           />
           <LabToolButton
             testID="lab-shop-heal" craftIcon="heart" label={`+${healAmount} ♥`} coins={heartsFull ? undefined : LAB_HEAL_COST} note={heartsFull ? 'Full' : undefined}
             disabled={heartsFull || run.coins < LAB_HEAL_COST}
-            onPress={() => { dismissWaveDeltaNow(); onHeal(); }}
+            onPress={() => { dismissPay(); onHeal(); }}
             accessibilityLabel={`Heal ${healAmount} hearts for ${LAB_HEAL_COST} coins`}
           />
           {canOpenEvo && (
@@ -341,8 +286,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           )}
           {Boolean(onSendShopGift && isCoop !== false) && (
             <LabToolButton
-              testID="lab-shop-gift-ally" craftIcon="people" label={shopGiftSent ? 'Sent!' : 'Gift'} coins={shopGiftSent ? undefined : 15} disabled={Boolean(shopGiftSent)}
-              onPress={() => { dismissWaveDeltaNow(); onSendShopGift?.(); }} accessibilityLabel={shopGiftSent ? 'Gift sent to ally' : 'Gift 15 coins to an ally'}
+              testID="lab-shop-gift-ally" craftIcon="people" label={shopGiftSent ? 'Sent!' : 'Gift'} coins={shopGiftSent ? undefined : LAB_GIFT_COINS} disabled={Boolean(shopGiftSent) || run.coins < LAB_GIFT_COINS}
+              onPress={() => onSendShopGift?.()} accessibilityLabel={shopGiftSent ? 'Gift sent' : `Give a friend ${LAB_GIFT_COINS} coins and a heart`}
             />
           )}
         </View>

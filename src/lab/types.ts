@@ -434,7 +434,17 @@ export interface LabFloorSummary {
   matches: number;
   biggestChainDamage: number;
   longestChainSteps: number;
+  /** What the build gained on this floor, the biggest step first. Missing in climbs saved before it existed. */
+  grew?: LabGrowth[];
 }
+
+/** The numbers of a climb that stay up once they have gone up (`growth.ts`). */
+export type LabGrowthId =
+  | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'fire' | 'laser' | 'ricochet' | 'echo'
+  | 'damage' | 'effects' | 'luck' | 'coins_a_set' | 'bolts' | 'hearts'
+  | 'spots' | 'rainbows' | 'uniques' | 'clones';
+export interface LabGain { id: LabGrowthId; amount: number }
+export interface LabGrowth { id: LabGrowthId; from: number; to: number }
 
 export type ChainStepKind =
   | 'match'
@@ -490,6 +500,8 @@ export interface ChainStep {
   badge: string;
   damageDelta: number;
   coinsDelta: number;
+  /** What this step raised, for the climb or for this floor. */
+  gains?: LabGain[];
   /** True when boosted by a 2× Critical Hit! */
   isCrit?: boolean;
   /** True when boosted by an overflow >100% 3× Super Crit! */

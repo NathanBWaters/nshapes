@@ -1,5 +1,7 @@
 /** The one number of a Set, adding up in the middle of the board: how hot it is, how big, how hard each hit kicks it. */
 
+import type { ComboState } from './combo';
+
 export type BigHeat = 0 | 1 | 2 | 3 | 4;
 
 export interface BigNumberState {
@@ -9,6 +11,8 @@ export interface BigNumberState {
   beat: number;
   total: number;
   coins: number;
+  /** Which items did it, in order, and what they raised. */
+  combo: ComboState;
   /** `total` as a share of the foe's health (of your part of it, in a party). */
   share: number;
   /** The chain is over: this is the number the Set is worth. */
@@ -90,3 +94,16 @@ export const rollValues = (from: number, to: number, ticks: number): number[] =>
     return i === ticks - 1 ? to : Math.round(from + (to - from) * (1 - (1 - u) * (1 - u)));
   });
 };
+
+/** Always the same "random" number for the same seed, so a drawing never changes between two renders. */
+const noise = (n: number): number => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+
+/** Spikes cut by hand: no two the same length, none quite where it should be. Each `drawing` is another go at the same star. */
+export const raggedStar = (spikes: number, outer: number, inner: number, wild: number, drawing: number, cx: number, cy = cx): string =>
+  Array.from({ length: spikes * 2 }, (_, i) => {
+    const tip = i % 2 === 0;
+    const n = noise(i + drawing * 53);
+    const r = tip ? outer * (1 - wild * n) : inner * (1 + 0.1 * (n - 0.5));
+    const a = (Math.PI * (i + (tip ? (noise(i * 3 + drawing * 17) - 0.5) * 0.55 : 0))) / spikes - Math.PI / 2;
+    return `${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`;
+  }).join(' ');

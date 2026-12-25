@@ -106,6 +106,8 @@ import { LabEvoModal } from './LabEvoModal';
 import type { CrewClimber } from './crewStory';
 import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
+import { comboAt } from './combo';
+import { giftCoins, LAB_GIFT_COINS } from './gifts';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
 import { demoAnswer, demoMistake, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
@@ -621,10 +623,26 @@ export const LabMode: React.FC<LabModeProps> = ({
   );
 
   // ── Shared 2–8P Co-Op Session Hook (`useCoopLab`) ────────────────────────
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showTransientCoopToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setCoopToast(msg);
-    const t = setTimeout(() => setCoopToast(null), 3200);
-    chainTimersRef.current.push(t);
+    toastTimerRef.current = setTimeout(() => setCoopToast(null), 3200);
+  }, []);
+  useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
+
+  /** A gift sent and not yet confirmed by the server. */
+  const giftOnItsWayRef = useRef(false);
+
+  /** Change the climb from outside the board. While the last blow plays, the climb that goes on is the one waiting behind it. */
+  const changeRun = useCallback((change: (run: LabRunState) => LabRunState) => {
+    const cam = killCamRef.current;
+    if (!cam) { setRun(prev => (prev ? change(prev) : prev)); return; }
+    const nextRunAfterWin = change(cam.nextRunAfterWin);
+    const nextCam = { ...cam, nextRunAfterWin };
+    killCamRef.current = nextCam;
+    setKillCam(nextCam);
+    coopRef.current?.saveLocalRun(nextRunAfterWin);
   }, []);
 
   const launchCoopFloorLocally = useCallback(
@@ -638,6 +656,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         liveTimerMs?: number;
         localCaged?: boolean;
         localHearts?: number;
+        rejoining?: boolean;
       }
     ) => {
       clearChainTimers();
@@ -661,6 +680,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       const { run: nextRun, fight: rawFight } = startLabFloor(alignedRun, {
         foeMaxHpOverride,
         coopPartySize: partySizeOverride,
+        rejoining: liveSync?.rejoining,
       });
       let nextFight: LabFightState = {
         ...rawFight,
@@ -796,6 +816,8 @@ export const LabMode: React.FC<LabModeProps> = ({
           : createLabRunForFighter(authFighter, snap.seed || 4242, climbRules(labDifficultyFromRank(snap.ascension)));
       const isReconnectMidFight =
         coopFight.bossHp < coopFight.bossMaxHp || Boolean(localPlayer?.caged);
+      // The page was closed on this very floor: its saved climb has already been paid for getting here.
+      const rejoining = !pendingWinRun && !runRef.current && baseRun === restored && baseRun.phase === 'fight' && baseRun.floor === targetFloor;
       const { nextRun } = launchCoopFloorLocally(
         baseRun,
         targetFloor,
@@ -805,6 +827,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           liveBossHp: coopFight.bossHp,
           liveTimerMs: coopFight.timerRemainingMs,
           localCaged: Boolean(localPlayer?.caged),
+          rejoining,
           ...(isReconnectMidFight && localPlayer ? { localHearts: localPlayer.hearts } : {}),
         },
       );
@@ -894,25 +917,30 @@ export const LabMode: React.FC<LabModeProps> = ({
       showTransientCoopToast(`${fromName}: ${applied.label}`);
     },
     onShopGiftReceived: (payload, fromName) => {
-      const coinMatch = /\+(\d+)¢/.exec(payload.label ?? '');
-      const bonusCoins = coinMatch ? Math.max(5, Number(coinMatch[1])) : 15;
-      const healBonus = payload.giftType === 'heal' ? Math.max(0, Math.round(payload.healAmount ?? 0)) : 0;
-      setRun(prev =>
-        prev
-          ? {
-              ...prev,
-              coins: prev.coins + bonusCoins,
-              hearts: healBonus > 0 ? Math.min(prev.maxHearts, prev.hearts + healBonus) : prev.hearts,
-              attrs: { ...prev.attrs, totalCoinsEarned: prev.attrs.totalCoinsEarned + bonusCoins },
-            }
-          : prev
-      );
+      const coins = giftCoins(payload.label);
+      const hearts = payload.giftType === 'heal' ? Math.max(0, Math.round(payload.healAmount ?? 0)) : 0;
+      changeRun(prev => ({
+        ...prev,
+        coins: prev.coins + coins,
+        hearts: Math.min(prev.maxHearts, prev.hearts + hearts),
+        attrs: { ...prev.attrs, totalCoinsEarned: prev.attrs.totalCoinsEarned + coins },
+      }));
       sfx('coin');
-      showTransientCoopToast(
-        healBonus > 0
-          ? `${fromName} gifted +${bonusCoins}¢ & +${healBonus} ♥!`
-          : `${fromName} gifted you +${bonusCoins}¢!`
-      );
+      showTransientCoopToast(`${fromName} gave you ${coins} coins${hearts > 0 ? ' and a heart' : ''}!`);
+    },
+    onShopGiftSettled: (arrived, payload, toName) => {
+      const waiting = giftOnItsWayRef.current;
+      giftOnItsWayRef.current = false;
+      if (!arrived) {
+        if (waiting) setShopGiftSent(false);
+        return;
+      }
+      // Paid now and not at the tap: a gift the server refuses, or that never gets there, costs nothing.
+      const coins = giftCoins(payload?.label);
+      setShopGiftSent(true);
+      changeRun(prev => ({ ...prev, coins: Math.max(0, prev.coins - coins) }));
+      try { band.cue('register'); } catch { sfx('click'); }
+      showTransientCoopToast(`You gave ${toName ?? 'your friend'} ${coins} coins and a heart`);
     },
   });
   const coopRef = useRef(coop);
@@ -1365,10 +1393,11 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (final) triggerHaptic(heat >= 3 ? 'heavy' : 'medium');
       else if (idx > 0 && steps[idx].damageDelta > 0) triggerHaptic('light');
       setBigNumber({
-        id: bigId, beat: idx, total, coins, share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
+        id: bigId, beat: idx, total, coins, combo: comboAt(steps, idx), share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
         holdMs: effectiveFoeDefeated && !reducedMotion
           ? finisherNormalLeadMs + (finisherBannerDelayMs >= 0 ? Math.min(finisherBannerDelayMs, finisherHoldMs) : finisherHoldMs) - exitMs(MS.quick)
-          : fastMode ? BIG_NUMBER.holdFastMs : heat >= 3 ? BIG_NUMBER.holdBigMs : BIG_NUMBER.holdMs,
+          : fastMode ? BIG_NUMBER.holdFastMs
+            : (heat >= 3 ? BIG_NUMBER.holdBigMs : BIG_NUMBER.holdMs) + Math.min(BIG_NUMBER.holdSeatsMaxMs, new Set(steps.map(st => st.sourceRef)).size * BIG_NUMBER.holdPerSeatMs),
       });
     };
     let totalShown = false;
@@ -2038,18 +2067,14 @@ export const LabMode: React.FC<LabModeProps> = ({
           }
           coopNextFloorLabel={shopReadyLabel}
           coopNextFloorActive={coop.localReadyInShop}
-          onSendShopGift={
-            coop.isCoop && !shopGiftSent && run.coins >= 15
-              ? () => {
-                  if (coop.sendShopGift(15)) {
-                    sfx('coin');
-                    setShopGiftSent(true);
-                    setRun(prev => (prev ? { ...prev, coins: Math.max(0, prev.coins - 15) } : prev));
-                    showTransientCoopToast('Sent +15¢ to your ally!');
-                  }
-                }
-              : undefined
-          }
+          onSendShopGift={coop.isCoop ? () => {
+            if (shopGiftSent || run.coins < LAB_GIFT_COINS || !coop.sendShopGift(LAB_GIFT_COINS)) return;
+            sfx('click');
+            giftOnItsWayRef.current = true;
+            setShopGiftSent(true);
+            // No answer at all (the line dropped): the button comes back and nothing was paid.
+            setTimeout(() => { if (giftOnItsWayRef.current) { giftOnItsWayRef.current = false; setShopGiftSent(false); } }, 5000);
+          } : undefined}
           shopGiftSent={shopGiftSent}
           topInset={insets.top}
           bottomInset={insets.bottom}

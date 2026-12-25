@@ -159,6 +159,23 @@ export const BIG_NUMBER = {
   /** The board under the last slam, by heat. */
   slamShakePx: [3, 4, 5.5, 7, 9],
   holdMs: 620, holdBigMs: 820, holdFastMs: 420,
+  /** More items to read back, more time: a touch on the board still sends it all off at once. */
+  holdPerSeatMs: 60, holdSeatsMaxMs: 480,
+} as const;
+
+/** The paper spikes behind the big number. They are redrawn like stop-motion (`boilMs` a drawing), longer and wilder as the chain runs on. */
+export const BIG_BURST = {
+  boilMs: 48, boilFrames: 5, boilPerHeat: 2, boilPerBeat: 0.5, slamBoil: 9,
+  jab: 0.16, jabPerBeat: 0.018, jabMax: 0.5, slamJab: 0.62, jabMs: 48,
+  growPerBeat: 0.022, growMax: 0.26, ringMs: 260, ringTo: 1.75,
+} as const;
+
+/** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
+export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
+
+/** The items above the big number and the stats below it. */
+export const COMBO = {
+  flyMs: 128, from: 0.35, popTo: 1.62, nowScale: 1.3, popMs: 64, riseFrom: 34, gainFrom: 0.5, gainPop: 1.18, clearRise: -16,
 } as const;
 
 export const viewportShakeScale = (stageW: number): number =>

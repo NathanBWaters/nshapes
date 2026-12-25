@@ -28,3 +28,31 @@
 **Scores** (response / readability / motion / staging / rhythm / identity / sync): `before` 8/4/6/4/7/5/8, `r1` 9/6/8/7/8/8/7, `r3` 9/9/9/9/9/9/9
 
 Not seen: a real phone. The numerals use `AvenirNext-Heavy` on iOS and `sans-serif-black` on Android.
+
+# Second pass (v0.1.475): who did it, what it raised, and spikes with some life
+
+- **Area:** `LabCombo.tsx`, `combo.ts`, `growth.ts`, `LabBigBurst.tsx`, `LabGrowthStrip.tsx`; the step ticker left `LabFightHud.tsx`
+- **Shots:** `lab-big-number`, `lab-combo` (19 steps, 10 items, 5 stats), `lab-finisher`, `lab-growth` (the Shop). `before` is v0.1.474
+- **Tokens:** `COMBO`, `BIG_BURST`, `GROWTH`
+
+## Brief
+
+- **Problem:** which item did what was told by a small ticker over the gear, under the scraps. Nobody could read it. Stats that went up were not told at all.
+- **Above the number, who did it:** an item flies out from behind the numerals to its own seat, big, with its "+44"; then it stays, small, with its sum. One seat each, in order, so the finished Set reads back like a sentence. Measured on 180 bot climbs: 6 different items on a normal Set, 11 on one in ten, 21 at most. So one row up to 6, two up to 12, then three.
+- **Below the number, what you keep:** coins and stats bubble up as tags; a stat raised again swells its own tag.
+- **Behind the number, the spikes:** uneven hand-cut rays in the color of the item that just went off, redrawn like stop-motion paper, wilder with heat and with every step, thrown out on the slam.
+- **In the Shop:** first the coins, then each stat hops and counts from what it was to what it is. Once: coming back from the Evolve screen does not play it again.
+- **Reduced motion:** all of it is simply there. On a finishing blow the seats stay away, because the banner is up at once in the same place.
+
+## Rounds
+
+| Round | What the frames showed | Change |
+|---|---|---|
+| `r1` | f139, f159: the lower row sits under the numerals and hides the sums of the row above. | Room under each row for its sums; the block starts higher. |
+| `r2` | f14 to f269 of `lab-combo` can be followed item by item. Under the number, tags pushed their neighbours at 1.3. | Tags swell to 1.18. |
+| `lab-growth r1` | f3 to f11: an empty panel while the coins count, which reads as broken. | The old numbers are there from the first frame; only the change moves. |
+| sizes | 320 wide: the last tags left the screen. On its side: the top row was cut. | Seats fit the room there is; smaller tags on a narrow board. |
+
+**Scores** (response / readability / motion / staging / rhythm / identity / sync): `before` 9/5/8/6/8/7/9, `r2` 9/8/9/9/8/9/9; `lab-growth` 8/9/8/9/8/8/8
+
+Not seen: a real phone.

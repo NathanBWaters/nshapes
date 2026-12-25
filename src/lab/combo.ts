@@ -1,0 +1,77 @@
+/** The items of one Set, in the order they went off, as the seats above the big number show them. */
+import { addGains } from './growth';
+import type { ChainStep, LabGain } from './types';
+import type { IconName } from '@/components/Icon';
+
+export interface ComboSeat { ref: string; name: string; icon: IconName; accent: string; damage: number; coins: number; hits: number }
+
+export interface ComboState {
+  /** Who has gone off so far. One seat each, however often it goes off. */
+  seats: ComboSeat[];
+  /** Seats this Set will need, known from the start, so nobody moves once seated. */
+  places: number;
+  /** The one going off now. */
+  now: number;
+  /** What it just did, in a word or a number. */
+  say: string;
+  /** The damage of that one step. */
+  hit: number;
+  /** What the Set has raised so far. */
+  gains: LabGain[];
+}
+
+export const NO_COMBO: ComboState = { seats: [], places: 0, now: -1, say: '', hit: 0, gains: [] };
+
+/** A step in a few plain characters. What it paid or raised is told under the number, so it is not said twice. */
+export const sayStep = (step: ChainStep): string => {
+  if (step.damageDelta > 0) return `${step.isSuperCrit ? 'SUPER ' : step.isCrit ? 'CRIT ' : ''}+${step.damageDelta.toLocaleString('en-US')}`;
+  if (step.coinsDelta > 0 || (step.gains?.length ?? 0) > 0) return '';
+  return step.badge.length <= 14 && /^[\w\s+\-×!%.]+$/.test(step.badge) ? step.badge : '';
+};
+
+export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState => {
+  const seats: ComboSeat[] = [];
+  let gains: LabGain[] = [];
+  let now = -1;
+  for (const step of steps.slice(0, idx + 1)) {
+    now = seats.findIndex(s => s.ref === step.sourceRef);
+    if (now < 0) now = seats.push({ ref: step.sourceRef, name: step.sourceName, icon: step.icon, accent: step.accent, damage: 0, coins: 0, hits: 0 }) - 1;
+    const seat = seats[now];
+    seat.damage += step.damageDelta;
+    seat.coins += step.coinsDelta;
+    seat.hits += 1;
+    if (step.gains) gains = addGains(gains, step.gains);
+  }
+  return { seats, places: new Set(steps.map(s => s.sourceRef)).size, now, say: idx >= 0 && steps[idx] ? sayStep(steps[idx]) : '', hit: steps[idx]?.damageDelta ?? 0, gains };
+};
+
+export interface Seat { x: number; y: number; size: number }
+
+/**
+ * Where the seats are, from the middle of the board: rows above the number, read left to right and top to bottom, each a
+ * little arched. `above` is the room from the middle of the board up to whatever must stay clear.
+ * Half of all Sets need 6 or fewer, one in ten more than 11, the busiest 21.
+ */
+export const seatsAbove = (places: number, boardW: number, above: number, numberHalf: number, roomy = 1): Seat[] => {
+  if (places <= 0) return [];
+  const rows = places <= 6 ? 1 : places <= 12 ? 2 : 3;
+  const perRow = Math.ceil(places / rows);
+  const gap = 7 * roomy;
+  /** Room under a row for the sums its items show. */
+  const between = 19 * roomy;
+  const size = Math.floor(Math.max(24, Math.min(
+    [56, 48, 42][rows - 1] * roomy,
+    (boardW - 12) / perRow - gap,
+    (above - numberHalf - between * 0.6) / rows - between * (rows - 1) / rows,
+  )));
+  return Array.from({ length: places }, (_, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, places - row * perRow);
+    const at = (i % perRow) - (inRow - 1) / 2;
+    return {
+      x: at * (size + gap),
+      y: -(numberHalf + size / 2 + between * 0.6 + (rows - 1 - row) * (size + between)) + (at / 3) ** 2 * 9 * roomy,
+      size,
+    };
+  });
+};

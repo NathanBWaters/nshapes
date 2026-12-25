@@ -12,6 +12,7 @@
  *  - 153 Arena-Roguelike Converter, Economy, Curse, Pattern-Growth & Board-Morph Relics
  *  - Full Cross-Floor RunCarryoverState + Co-Op Multiplayer helpers
  */
+import { addGains, gainsBetween, growthBetween, raisedNow } from './growth';
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { ATTRIBUTE_VALUES, isValidCombination } from '@/utils/gameUtils';
@@ -52,6 +53,9 @@ export const LAB_MAX_WEAPONS = 6;
 export const LAB_MAX_BOARD = 18;
 export const LAB_MIN_BOARD = 6;
 export const LAB_FINAL_FLOOR = 6;
+/** Items have caps of their own for the same stat: one with a lower cap adds nothing, and never takes away what another gave. */
+const raiseTo = (cap: number, now: number, by: number): number => Math.max(now, Math.min(cap, now + by));
+
 export const LAB_MAX_CHAIN_STEPS = 28;
 export const LAB_MAX_ECHO_DEPTH = 2;
 export const LAB_MAX_ACTIVE_LINKS = 6;
@@ -1421,13 +1425,20 @@ export const createLabRun = (
 
 export const startLabFloor = (
   run: LabRunState,
-  opts?: { foeMaxHpOverride?: number; coopPartySize?: number; preserveEntrySnapshot?: boolean; forceHiddenChestSlot?: number }
+  opts?: {
+    foeMaxHpOverride?: number;
+    coopPartySize?: number;
+    preserveEntrySnapshot?: boolean;
+    /** You were already on this floor (a co-op page that was closed and opened again): what starting it pays or costs has been settled. */
+    rejoining?: boolean;
+    forceHiddenChestSlot?: number;
+  }
 ): { run: LabRunState; fight: LabFightState } => {
   // Preserve any Locked unsold offers from the Shop into the next floor's Shop!
   const carriedLocks = run.shop
     ? run.shop.offers.filter(o => !o.sold && o.locked).map(o => ({ ...o }))
     : run.lockedShopOffers;
-  const entrySnapshot = opts?.preserveEntrySnapshot && run.floorEntrySnapshot
+  const entrySnapshot = (opts?.preserveEntrySnapshot || opts?.rejoining) && run.floorEntrySnapshot
     ? run.floorEntrySnapshot
     : {
         floor: run.floor,
@@ -1455,7 +1466,8 @@ export const startLabFloor = (
   };
   // Piggy Bank: entering each floor pays +20% interest on unspent Coins (max +40¢ per stack)!
   const piggyCount = relicCount(nextRun, 'piggy-bank');
-  if (!opts?.preserveEntrySnapshot && piggyCount > 0 && nextRun.coins > 0) {
+  // A new try starts from the coins you had before it was paid, so it is paid again.
+  if (!opts?.rejoining && piggyCount > 0 && nextRun.coins > 0) {
     const interest = Math.min(40 * piggyCount, Math.floor(nextRun.coins * 0.2 * piggyCount));
     if (interest > 0) {
       nextRun.coins += interest;
@@ -1464,7 +1476,7 @@ export const startLabFloor = (
   }
   // Blood Tribute (crimson-pact): start each floor −1 Heart (min 1) for +25¢ clear & missing-Heart DMG!
   const crimsonPact = relicCount(nextRun, 'crimson-pact');
-  if (crimsonPact > 0 && nextRun.hearts > 1) {
+  if (!opts?.rejoining && crimsonPact > 0 && nextRun.hearts > 1) {
     nextRun.hearts = Math.max(1, nextRun.hearts - crimsonPact);
   }
   const rng = () => nextLabRand(nextRun);
@@ -2251,9 +2263,25 @@ export const resolveLabMatch = (
     }
   }
 
+  // Items raise a stat right before they push their step, so what went up since the last step is this one's doing.
+  let raised = raisedNow(prevRun, prevFight);
+  const takeGains = () => {
+    const now = raisedNow(run, fight);
+    const gains = gainsBetween(raised, now);
+    raised = now;
+    return gains;
+  };
   const pushStep = (s: Omit<ChainStep, 'id'>) => {
-    if (steps.length >= LAB_MAX_CHAIN_STEPS) return;
-    steps.push({ ...s, id: `c${chainId}-s${++stepSeq}` });
+    if (steps.length >= LAB_MAX_CHAIN_STEPS) {
+      // Too many steps to play, but these coins are already in the purse: the last step brings them.
+      const last = steps[steps.length - 1];
+      steps[steps.length - 1] = { ...last, coinsDelta: last.coinsDelta + s.coinsDelta };
+      totalCoins += s.coinsDelta;
+      if (s.coinsDelta > 0) fight.sourceCoins[s.sourceRef] = (fight.sourceCoins[s.sourceRef] ?? 0) + s.coinsDelta;
+      return;
+    }
+    const gains = takeGains();
+    steps.push({ ...s, ...(gains.length > 0 ? { gains } : null), id: `c${chainId}-s${++stepSeq}` });
     totalDamage += s.damageDelta;
     totalCoins += s.coinsDelta;
     if (s.damageDelta > 0) {
@@ -3087,8 +3115,8 @@ export const resolveLabMatch = (
     const ldCount = relicCount(run, 'loaded-dice');
     if (ldCount > 0 && goldFromCards > 0) {
       const addPct = 10 * ldCount;
-      fight.tempBlastBonusPct = Math.min(120, fight.tempBlastBonusPct + addPct);
-      fight.tempLaserBonusPct = Math.min(120, fight.tempLaserBonusPct + addPct);
+      fight.tempBlastBonusPct = raiseTo(120, fight.tempBlastBonusPct, addPct);
+      fight.tempLaserBonusPct = raiseTo(120, fight.tempLaserBonusPct, addPct);
       pushStep({
         kind: 'luck',
         sourceRef: 'relic:loaded-dice',
@@ -3531,7 +3559,7 @@ export const resolveLabMatch = (
         boltRefillCount = 3;
         const weave = (evoCoil ? 2 : 1) * coilCopies;
         const addedSlots = weaveLabLinks(weave, true);
-        fight.tempRicochetBonusPct = Math.min(90, fight.tempRicochetBonusPct + 30 * coilCopies);
+        fight.tempRicochetBonusPct = raiseTo(90, fight.tempRicochetBonusPct, 30 * coilCopies);
         if (evoCoil) {
           bonusEchoPctThisMatch += 30 * coilCopies;
         }
@@ -4393,7 +4421,7 @@ export const resolveLabMatch = (
         fight.board[t] = { ...fight.board[t], bonusPoints: (fight.board[t].bonusPoints ?? 0) + 4 * drumCopies };
       }
       if (evoDrum) {
-        fight.tempRicochetBonusPct = Math.min(80, fight.tempRicochetBonusPct + 15 * drumCopies);
+        fight.tempRicochetBonusPct = raiseTo(80, fight.tempRicochetBonusPct, 15 * drumCopies);
         for (const s of matchedSlots) addSlotPower(s, drumCopies);
       }
       pushStep({
@@ -4419,7 +4447,7 @@ export const resolveLabMatch = (
     const spCount = relicCount(run, 'speed-sparks');
     if (spCount > 0 && isFastMatch) {
       const c = awardCoins(3 * spCount);
-      fight.tempFireBonusPct = Math.min(60, fight.tempFireBonusPct + 15 * spCount);
+      fight.tempFireBonusPct = raiseTo(60, fight.tempFireBonusPct, 15 * spCount);
       pushStep({
         kind: 'fire',
         sourceRef: 'relic:speed-sparks',
@@ -4842,7 +4870,7 @@ export const resolveLabMatch = (
       const evoNeat = isLabWeaponEvolved(run, 'neat-freak');
       const nDmg = (evoNeat ? 38 : 22) * neatCopies;
       const nBlast = (evoNeat ? 20 : 15) * neatCopies;
-      fight.tempBlastBonusPct = Math.min(80, fight.tempBlastBonusPct + nBlast);
+      fight.tempBlastBonusPct = raiseTo(80, fight.tempBlastBonusPct, nBlast);
       if (evoNeat) {
         for (const s of matchedSlots) addSlotPower(s, 2 * neatCopies);
       }
@@ -5524,7 +5552,7 @@ export const resolveLabMatch = (
 
       const ps = relicCount(run, 'pinball-sparks');
       if (ps > 0) {
-        fight.tempFireBonusPct = Math.min(70, fight.tempFireBonusPct + 10 * ricCount * ps);
+        fight.tempFireBonusPct = raiseTo(70, fight.tempFireBonusPct, 10 * ricCount * ps);
         const c = awardCoins(3 * ricCount * ps);
         pushStep({
           kind: 'fire',
@@ -5880,7 +5908,7 @@ export const resolveLabMatch = (
       }
 
       if (run.fighter === 'Ember Tiger') {
-        fight.tempBlastBonusPct = Math.min(100, fight.tempBlastBonusPct + 8 * fireCount);
+        fight.tempBlastBonusPct = raiseTo(100, fight.tempBlastBonusPct, 8 * fireCount);
         pushStep({
           kind: 'fighter',
           sourceRef: fighterSourceRef,
@@ -6740,6 +6768,13 @@ export const resolveLabMatch = (
     }
   }
 
+  // Whatever was raised after the last step still belongs to this Set.
+  const late = takeGains();
+  if (late.length > 0 && steps.length > 0) {
+    const last = steps[steps.length - 1];
+    steps[steps.length - 1] = { ...last, gains: addGains(last.gains, late) };
+  }
+
   fight.cardSeq = seqRef.cardSeq;
   fight.lastChain = steps;
   fight.lastChainId = chainId;
@@ -7129,6 +7164,11 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
   const crimsonClearBonus = relicCount(run, 'crimson-pact') * 25;
   const coinReward = Math.round((fight.enemy.coinReward + crimsonClearBonus) * statsNow.coinMult);
   const earnedFreeEvo = fight.enemy.isElite;
+  const entry = run.floorEntrySnapshot;
+  const runAtEntry: LabRunState | null = entry && entry.floor === fight.floor
+    ? { ...run, hearts: entry.hearts, maxHearts: entry.maxHearts, coins: entry.coins, attrs: entry.attrs, slotPower: entry.slotPower, relics: entry.relics ?? run.relics, weapons: entry.weapons ?? run.weapons, evolvedWeapons: entry.evolvedWeapons ?? run.evolvedWeapons }
+    : null;
+  const runAtExit: LabRunState = { ...run, slotPower: nextSlotPower };
 
   const summary: LabFloorSummary = {
     floor: fight.floor,
@@ -7142,6 +7182,7 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
     matches: fight.matches,
     biggestChainDamage: fight.biggestChainDamage,
     longestChainSteps: fight.longestChainSteps,
+    ...(runAtEntry ? { grew: growthBetween(computeLabLiveStats(runAtEntry, null), runAtEntry, computeLabLiveStats(runAtExit, null), runAtExit, attr => buildReferencesAttr(run, attr)) } : null),
   };
 
   const baseNext: LabRunState = {

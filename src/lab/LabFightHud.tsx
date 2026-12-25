@@ -4,13 +4,13 @@
  *   back · where you are on the climb · coins · clock · hint
  *   your fighter  —  the foe's name, health and what is happening  —  the foe
  *   the shelf: your gear, each piece hopping when it fires
- *   one line: your numbers while it is quiet, the chain while it plays
+ *   one line: your numbers, and Skip while a chain plays (the chain itself is told around the big number: `LabCombo.tsx`)
  *
  * What the Set adds up to is not here but in the middle of the board (`LabBigNumber`). Afterwards it lives in the "last Set" chip.
  *
  * Its height never changes during a fight, so the board never moves: details open over the board, not above it.
  */
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
@@ -99,29 +99,25 @@ const Notice: React.FC<{ text: string; color: string; icon: CraftIconName; testI
   );
 };
 
-/** One piece of gear on the shelf. It hops, and says what it just did, on its beat of the chain. */
+/** One piece of gear on the shelf. It hops on its beat of the chain; what it did is told around the big number. */
 const GearChip: React.FC<{
   testID: string; icon: IconName; artId?: string; passiveArtId?: string; accent: string; label: string; count?: number; evolved?: boolean;
-  badge: string | null; selected: boolean; reduced: boolean; onPress: () => void;
-}> = memo(function GearChip({ testID, icon, artId, passiveArtId, accent, label, count = 1, evolved = false, badge, selected, reduced, onPress }) {
+  /** Its turn in the chain, and which step that is: twice in a row is two hops. */
+  now: boolean; nth: number; selected: boolean; reduced: boolean; onPress: () => void;
+}> = memo(function GearChip({ testID, icon, artId, passiveArtId, accent, label, count = 1, evolved = false, now, nth, selected, reduced, onPress }) {
   const textScale = useTextScale();
   const scale = useSharedValue(1);
   useEffect(() => {
-    if (!badge || reduced) { cancelAnimation(scale); scale.value = 1; return; }
+    if (!now || reduced) { cancelAnimation(scale); scale.value = 1; return; }
     scale.value = SCALE.windup;
     scale.value = withSequence(withTiming(SCALE.reward, { duration: Math.round(MS.feedback * 0.6), easing: EASE.enter }), withSpring(1, SPRING.snappy));
     return () => cancelAnimation(scale);
-  }, [badge, reduced, scale]);
+  }, [now, nth, reduced, scale]);
   const hop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - scale.value) * 26 }, { scale: scale.value }] }));
   return (
-    <Animated.View style={[s.gearOuter, badge ? s.gearOuterLive : null, hop]}>
-      {!!badge && (
-        <View style={[s.gearBadge, { backgroundColor: accent }]} pointerEvents="none">
-          <Text style={[s.gearBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{badge}</Text>
-        </View>
-      )}
+    <Animated.View style={[s.gearOuter, now ? s.gearOuterLive : null, hop]}>
       <TactilePressable testID={testID} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 3, bottom: 3, left: 1, right: 1 }}
-        style={[s.gear, evolved && s.gearEvolved, badge ? { borderColor: accent, borderBottomColor: accent } : null, selected && s.gearSelected]}
+        style={[s.gear, evolved && s.gearEvolved, now ? { borderColor: accent, borderBottomColor: accent } : null, selected && s.gearSelected]}
         accessibilityRole="button" accessibilityState={{ selected }}
         accessibilityLabel={`${label}${evolved ? ', evolved' : ''}${count > 1 ? `, ${count} of them` : ''}. What it does`}>
         {artId ? <WeaponArtIcon weaponId={artId} fallbackIcon={icon} size={30} color={accent} /> : passiveArtId ? <PassiveArtIcon passiveId={passiveArtId} fallbackIcon={icon} size={30} color={accent} /> : <Icon name={icon} size={24} color={accent} noShadow />}
@@ -129,16 +125,6 @@ const GearChip: React.FC<{
       {count > 1 && <View pointerEvents="none" style={s.gearCount}><Text style={[s.gearCountText, { fontSize: scaleText(11, textScale) }]}>{count}</Text></View>}
       {evolved && <View pointerEvents="none" style={s.gearStar}><CraftIcon name="sparkles" size={15} /></View>}
     </Animated.View>
-  );
-});
-
-const StepPill: React.FC<{ step: ChainStep; now: boolean }> = memo(function StepPill({ step, now }) {
-  const textScale = useTextScale();
-  return (
-    <View testID={`lab-chain-pill-${step.id}`} style={[s.stat, { borderColor: `${step.accent}66` }, now && { backgroundColor: step.accent, borderColor: step.accent }]}>
-      <Icon name={step.icon} size={15} color={now ? '#FFFDF7' : step.accent} noShadow />
-      <Text style={[s.statValue, { fontSize: scaleText(12.5, textScale) }, now && s.onColor]} numberOfLines={1}>{step.badge}</Text>
-    </View>
   );
 });
 
@@ -159,7 +145,6 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const passive = getLabFighterPassive(run.fighter);
   const fighterFiring = step?.sourceRef === `fighter:${run.fighter}`;
   const secs = Math.ceil(fight.timeLeftMs / 1000);
-  const chain = fight.lastChain.slice(0, Math.max(0, chainIdx + 1));
   const playing = step !== null;
   const relics = [...new Set(run.relics)];
   const numbers = attrs.filter(a => !SHOWN_IN_SCENE.has(a.id));
@@ -167,8 +152,6 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const foeSize = short ? 68 : wide ? 96 : 88;
   const veil = fight.activeAttributes.length >= 4;
 
-  const chainRef = useRef<ScrollView | null>(null);
-  useEffect(() => { if (playing) chainRef.current?.scrollToEnd({ animated: !reduced }); }, [chain.length, playing, reduced]);
 
   const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
 
@@ -207,7 +190,6 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <TactilePressable testID="lab-fighter-stage-btn" onPress={() => show(passiveInfo)} accessibilityRole="button" accessibilityLabel={`${run.fighter}. What they do`}>
                 <FighterAvatar character={run.fighter} size={heroSize} mood={fighterFiring || playing ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase />
               </TactilePressable>
-              {fighterFiring && step && <View pointerEvents="none" style={[s.gearBadge, s.heroBadge, { backgroundColor: passive.accent }]}><Text style={[s.gearBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{step.badge}</Text></View>}
             </View>
             {coopAllies}
           </View>
@@ -245,7 +227,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             return (
               <View key={id} ref={anchors.ref(`weapon:${id}`)} collapsable={false}>
                 <GearChip testID={`lab-belt-weapon-${id}`} icon={w.icon} artId={artId} accent={w.accent} label={title} evolved={evolved}
-                  badge={step?.sourceRef === `weapon:${id}` ? step.badge : null} selected={inspect?.key === id} reduced={reduced}
+                  now={step?.sourceRef === `weapon:${id}`} nth={chainIdx} selected={inspect?.key === id} reduced={reduced}
                   onPress={() => show({ key: id, title, kind: evolved ? 'Evolved weapon' : 'Weapon', body: labWeaponBullets(id, evolved) ?? w.summary, accent: w.accent, icon: w.icon, artId })} />
               </View>
             );
@@ -256,7 +238,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             return (
               <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
                 <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} passiveArtId={r.artId} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
-                  badge={step?.sourceRef === `relic:${id}` ? step.badge : null} selected={inspect?.key === id} reduced={reduced}
+                  now={step?.sourceRef === `relic:${id}`} nth={chainIdx} selected={inspect?.key === id} reduced={reduced}
                   onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, passiveArtId: r.artId })} />
               </View>
             );
@@ -279,9 +261,8 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           </TactilePressable>
           </Anchor>
         )}
-        <ScrollView ref={chainRef} horizontal={!wide || playing} showsHorizontalScrollIndicator={false} style={s.lineScroll} contentContainerStyle={[s.lineRow, wide && !playing && s.lineWrap]} testID="lab-live-stats">
-          {playing ? chain.map((c, i) => <StepPill key={c.id} step={c} now={i === chain.length - 1} />)
-            : numbers.map(a => {
+        <ScrollView horizontal={!wide} showsHorizontalScrollIndicator={false} style={s.lineScroll} contentContainerStyle={[s.lineRow, wide && s.lineWrap]} testID="lab-live-stats">
+          {numbers.map(a => {
               const value = formatLabStatValue(a.id, stats, fight, true);
               const extra = TEMP_BONUS[a.id]?.(stats) ?? 0;
               return (
@@ -367,9 +348,6 @@ const s = StyleSheet.create({
   gear: { width: 42, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#CBB28B' },
   gearEvolved: { backgroundColor: '#F1E8FF', borderColor: '#7C3AED' },
   gearSelected: { backgroundColor: PAPER.goldLight, borderColor: INK },
-  gearBadge: { position: 'absolute', top: -17, alignSelf: 'center', minHeight: 18, justifyContent: 'center', paddingHorizontal: 6, borderRadius: 9, borderWidth: 1.5, borderColor: '#FFFDF7', zIndex: 12 },
-  gearBadgeText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
-  heroBadge: { top: -4 },
   gearCount: { position: 'absolute', right: -4, bottom: -2, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: INK },
   gearCountText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
   gearStar: { position: 'absolute', right: -4, top: -4 },

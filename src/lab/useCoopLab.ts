@@ -171,6 +171,8 @@ export interface UseCoopLabOptions {
   onFightEnded?: (outcome: 'victory' | 'defeat', nextPhase: CoopPhase, snap: CoopRoomSnapshot) => void;
   onGiftReceived?: (gift: CoopCombatGiftKind, fromName: string) => void;
   onShopGiftReceived?: (payload: CoopShopGiftPayload, fromName: string) => void;
+  /** Your own gift: it has reached your friend, or the server would not take it. Coins are only paid when it has. */
+  onShopGiftSettled?: (arrived: boolean, payload?: CoopShopGiftPayload, toName?: string) => void;
   onKickedByHost?: (message: string) => void;
 }
 
@@ -395,6 +397,7 @@ export const useCoopLab = ({
   onFightEnded,
   onGiftReceived,
   onShopGiftReceived,
+  onShopGiftSettled,
   onKickedByHost,
 }: UseCoopLabOptions): UseCoopLabResult => {
   const core = useCoopRoomSessionCore();
@@ -454,6 +457,8 @@ export const useCoopLab = ({
   onGiftReceivedRef.current = onGiftReceived;
   const onShopGiftReceivedRef = useRef(onShopGiftReceived);
   onShopGiftReceivedRef.current = onShopGiftReceived;
+  const onShopGiftSettledRef = useRef(onShopGiftSettled);
+  onShopGiftSettledRef.current = onShopGiftSettled;
   const onKickedByHostRef = useRef(onKickedByHost);
   onKickedByHostRef.current = onKickedByHost;
 
@@ -678,7 +683,14 @@ export const useCoopLab = ({
           }
           return;
         }
+        case 'ERROR':
+          onShopGiftSettledRef.current?.(false);
+          return;
         case 'GIFT_RECEIVED': {
+          if (msg.fromPlayerId === localPid && msg.kind === 'shop_gift') {
+            onShopGiftSettledRef.current?.(true, msg.shopGift, resolveActorName(msg.toPlayerId));
+            return;
+          }
           if (msg.toPlayerId !== localPid) return;
           const fromName = resolveActorName(msg.fromPlayerId);
           if (msg.kind === 'wild_card' || msg.kind === 'heal' || msg.kind === 'cleanse') {
@@ -1358,8 +1370,12 @@ export const useCoopLab = ({
       const snap = snapshotRef.current;
       if (!client || !snap || snap.phase !== 'shop') return false;
       const localPid = client.getPlayerId();
-      const allies = snap.players.filter(p => p.playerId !== localPid);
-      if (allies.length === 0) return false;
+      // A friend who is away would never get it: nothing waits for them on the server.
+      const allies = snap.players.filter(p => p.playerId !== localPid && p.connected);
+      if (allies.length === 0) {
+        showNotice('Your friend is away. Try again when they are back.');
+        return false;
+      }
       const target = (targetPlayerId ? allies.find(a => a.playerId === targetPlayerId) : undefined) ?? allies[0];
       if (!target) return false;
 
@@ -1388,10 +1404,9 @@ export const useCoopLab = ({
         showNotice('Reconnect to send gifts to your ally.');
         return false;
       }
-      showNotice(`Sent ${shopGift.label ?? 'Shop Care Package'} to ${resolveActorName(target.playerId)}!`);
       return true;
     },
-    [clientRef, resolveActorName, showNotice, snapshotRef],
+    [clientRef, showNotice, snapshotRef],
   );
 
   const sendEmote = useCallback(

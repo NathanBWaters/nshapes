@@ -7,18 +7,19 @@
  *
  * One hero: nothing else in the fight tells the running total. It never takes a touch.
  */
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { G, Svg, Text as SvgText } from 'react-native-svg';
-import { CraftIcon } from '@/components/papercraft';
-import { LayeredStarSvg } from '@/fx/fxShared';
 import type { Rect } from '@/fx/types';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { ScreenShakeStorage } from '@/utils/fxSettingsStorage';
-import { BIG_NUMBER, EASE, MS, SPRING, STAYS, exitMs, geometricShakeKeyframes } from '@/utils/motion';
+import { BIG_NUMBER, COMBO, EASE, MS, SPRING, STAYS, exitMs, geometricShakeKeyframes } from '@/utils/motion';
 import { bigHeat, bigKick, HEAT_PAPER, layoutNumerals, NUMERAL_MAX, numeralSize, rollValues, WHITE_HOT, type BigHeat, type BigNumberState } from './bigNumber';
+import { seatsAbove } from './combo';
+import { LabBigBurst } from './LabBigBurst';
+import { LabComboGains, LabComboSeats } from './LabCombo';
 
 const INK = '#2A1810';
 const CAST = 'rgba(42, 24, 16, 0.34)';
@@ -57,18 +58,6 @@ const Numerals: React.FC<{ value: number; heat: BigHeat }> = memo(function Numer
   );
 });
 
-/** A sunburst of cut paper behind the number: without it the numerals drown among the scraps flying over the board. */
-const Burst: React.FC<{ size: number; heat: BigHeat }> = memo(function Burst({ size, heat }) {
-  const r = size / 2 - 6;
-  const spikes = 12 + heat;
-  return (
-    <LayeredStarSvg width={size} tiers={[
-      { spikes, outer: r, inner: r * 0.74, fill: PAPER.stickerWhite, stroke: INK, strokeWidth: 1.6, shadow: [4, 6, CAST] },
-      { spikes, outer: r * 0.9, inner: r * 0.66, fill: heat >= 4 ? PAPER.goldLight : heat === 3 ? PAPER.lavenderBanner : heat === 2 ? '#FFD9A8' : heat === 1 ? '#FFE7B8' : PAPER.cream },
-    ]} />
-  );
-});
-
 export interface LabBigNumberProps {
   state: BigNumberState;
   /** The board, in stage coordinates. */
@@ -86,13 +75,19 @@ export interface LabBigNumberProps {
 }
 
 export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNumber({ state, board, homeOf, onSlam, onLand, onGone, covered, reduced }) {
-  const { id, beat, total, coins, share, final, best, ko, holdMs, leaving } = state;
+  const { id, beat, total, coins, combo, share, final, best, ko, holdMs, leaving } = state;
   const heat = bigHeat(share);
   const wide = layoutNumerals(total).width * NUMERAL_MAX + PAD;
   const roomy = Math.max(1, Math.min(1.4, Math.min(board.w, board.h) / 420));
   const rest = Math.min((board.w * 0.8) / wide, (roomy * numeralSize(share)) / NUMERAL_MAX);
   /** However hard it is thrown, all of it stays on the board. */
   const mostKick = Math.max(1.08, board.w / (wide * rest));
+
+  const half = 74 * roomy;
+  /** Over the stats line a little, but never off the screen: on a phone on its side the board starts at the top edge. */
+  const above = board.h / 2 + Math.min(20, board.y - 16);
+  const seats = useMemo(() => seatsAbove(combo.places, board.w, above, half, roomy), [above, board.w, combo.places, half, roomy]);
+  const color = combo.seats[combo.now]?.accent ?? '#F5B21A';
 
   const [shown, setShown] = useState(() => (reduced ? total : 0));
   const shownRef = useRef(shown);
@@ -104,7 +99,8 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
   const flat = useSharedValue(0);
   const turn = useSharedValue(0);
   const rattle = useSharedValue(0);
-  const spin = useSharedValue(0);
+  /** The items and the stats around it. They go first when it leaves. */
+  const around = useSharedValue(reduced ? 0 : 1);
   const opacity = useSharedValue(reduced ? 0 : 1);
   const awayX = useSharedValue(0);
   const awayY = useSharedValue(0);
@@ -121,6 +117,7 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       setShown(total);
       size.value = rest;
       opacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+      around.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
       return;
     }
 
@@ -140,7 +137,6 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       flat.value = withDelay(downAt - 16, withSequence(withTiming(1, { duration: 32, easing: EASE.impact }), withSpring(0, SPRING.playful)));
       rattle.value = withDelay(downAt, shake(BIG_NUMBER.rattlePx[heat]));
       turn.value = withDelay(downAt, shake(BIG_NUMBER.rattleDeg[heat]));
-      spin.value = withDelay(downAt, withSpring(beat * BIG_NUMBER.spinDeg + 14, SPRING.playful));
       if (ko) away.value = withDelay(downAt + MS.quick, withTiming(BIG_NUMBER.koDrift, { duration: holdMs, easing: EASE.linear }));
       else timers.push(setTimeout(() => onSlam(heat), downAt));
     } else {
@@ -149,7 +145,6 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
         const side = beat % 2 === 0 ? 1 : -1;
         rattle.value = shake(BIG_NUMBER.rattlePx[heat] * 0.6 * side);
         turn.value = shake(BIG_NUMBER.rattleDeg[heat] * side);
-        spin.value = withSpring(beat * BIG_NUMBER.spinDeg, SPRING.playful);
       }
     }
     return () => { timers.forEach(clearTimeout); };
@@ -162,6 +157,7 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
     goneRef.current = true;
     const home = ko || reduced ? null : homeOf();
     const ms = exitMs(home ? MS.panel : MS.quick);
+    around.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft, ...STAYS });
     if (home) {
       const cx = board.x + board.w / 2;
       const cy = board.y + board.h / 2;
@@ -189,8 +185,8 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
 
   useEffect(() => () => {
     if (goneTimer.current) clearTimeout(goneTimer.current);
-    [size, kick, flat, turn, rattle, spin, opacity, awayX, awayY, away].forEach(cancelAnimation);
-  }, [size, kick, flat, turn, rattle, spin, opacity, awayX, awayY, away]);
+    [size, kick, flat, turn, rattle, around, opacity, awayX, awayY, away].forEach(cancelAnimation);
+  }, [size, kick, flat, turn, rattle, around, opacity, awayX, awayY, away]);
 
   const whole = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -202,18 +198,23 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       { scaleX: kick.value * (1 + flat.value * 0.12) }, { scaleY: kick.value * (1 - flat.value * 0.16) },
     ],
   }));
-  const spun = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value}deg` }, { scale: 0.5 + kick.value * 0.5 }] }));
+  const beside = useAnimatedStyle(() => ({ opacity: around.value, transform: [{ translateY: reduced ? 0 : (1 - around.value) * COMBO.clearRise }] }));
 
   const burst = Math.max(NUMERAL_MAX * 2.1, layoutNumerals(total).width * NUMERAL_MAX * 1.12);
+  const did = combo.seats.map(x => x.name).join(', ');
   return (
     <View pointerEvents="none" style={[s.board, { left: board.x, top: board.y, width: board.w, height: board.h }]}>
+      <Animated.View style={[s.center, s.at, whole]}><LabBigBurst size={burst} heat={heat} beat={beat} final={final} color={color} added={total > 0 ? (share * combo.hit) / total : 0} reduced={reduced} /></Animated.View>
+      <Animated.View style={[s.at, beside]} testID="lab-combo" accessibilityLabel={did ? `In order: ${did}` : undefined}>
+        {/* Without movement the "defeated" banner is up at once, right where they sit. */}
+        {!(ko && reduced) && <LabComboSeats combo={combo} seats={seats} reduced={reduced} />}
+      </Animated.View>
       <Animated.View style={[s.center, whole]} testID="lab-chain-total" accessibilityLabel={`${total} damage${final ? '' : ' so far'}${best ? '. Your best Set' : ''}`}>
-        <Animated.View style={[s.behind, { width: burst, height: burst, marginLeft: -burst / 2, marginTop: -burst / 2 }, spun]}><Burst size={burst} heat={heat} /></Animated.View>
-        <Animated.View style={[s.center, thrown]}>
-          {best && <View style={[s.tag, s.best]} testID="lab-chain-best"><Text style={s.tagText}>BEST SET!</Text></View>}
-          <Numerals value={shown} heat={heat} />
-          {coins > 0 && <View style={[s.tag, s.coins]}><CraftIcon name="coin" size={24} /><Text style={s.tagText}>+{coins}</Text></View>}
-        </Animated.View>
+        <Animated.View style={[s.center, thrown]}><Numerals value={shown} heat={heat} /></Animated.View>
+      </Animated.View>
+      <Animated.View style={[s.below, { top: board.h / 2 + half * 0.8, width: Math.min(board.w - 8, 400 * roomy) }, beside]}>
+        {best && <View style={s.best} testID="lab-chain-best"><Text style={s.bestText}>BEST SET!</Text></View>}
+        <View style={s.gains}><LabComboGains coins={coins} gains={combo.gains} roomy={roomy} narrow={board.w < 350} reduced={reduced} /></View>
       </Animated.View>
     </View>
   );
@@ -226,9 +227,9 @@ const shake = (amp: number) =>
 const s = StyleSheet.create({
   board: { position: 'absolute', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  behind: { position: 'absolute', left: '50%', top: '50%' },
-  tag: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 13, paddingVertical: 3, borderRadius: 12, borderWidth: 2.5, borderColor: INK, borderBottomWidth: 5, backgroundColor: PAPER.stickerWhite, zIndex: 2 },
-  tagText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 22, lineHeight: 28, color: INK, fontVariant: ['tabular-nums'] },
-  best: { top: -14, backgroundColor: PAPER.goldLight, transform: [{ rotate: '-4deg' }] },
-  coins: { bottom: -14, transform: [{ rotate: '3deg' }] },
+  at: { position: 'absolute', left: '50%', top: '50%' },
+  below: { position: 'absolute', alignSelf: 'center', alignItems: 'center', gap: 5 },
+  gains: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5 },
+  best: { paddingHorizontal: 13, paddingVertical: 2, borderRadius: 12, borderWidth: 2.5, borderColor: INK, borderBottomWidth: 5, backgroundColor: PAPER.goldLight, transform: [{ rotate: '-3deg' }] },
+  bestText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 20, lineHeight: 25, color: INK },
 });

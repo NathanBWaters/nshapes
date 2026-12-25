@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E90",
-  "currentAppVersion": "0.1.471",
+  "currentEraId": "E91",
+  "currentAppVersion": "0.1.475",
   "eras": [
     {
       "id": "E0",
@@ -1834,11 +1834,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E91",
+      "minVersion": "0.1.475",
+      "date": "2026-12-25",
+      "commit": "79d4135d",
+      "summary": "Coins and caps: Piggy Bank interest is paid again on a second try, Blood Tribute is not charged twice when you rejoin a co-op climb, and an item with a lower cap no longer pulls a stat down",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "febef99ea2bbef86",
+      "src/lab/engine.ts": "7ea44b020c55175d",
       "src/lab/signatures.ts": "db2cf6c4c9ca81ed"
     },
     "items": {

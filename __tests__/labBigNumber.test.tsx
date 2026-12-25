@@ -2,11 +2,12 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { bigHeat, bigKick, layoutNumerals, NUMERAL_MAX, NUMERAL_MIN, numeralSize, rollValues, type BigNumberState } from '@/lab/bigNumber';
+import { NO_COMBO } from '@/lab/combo';
 import { LabBigNumber } from '@/lab/LabBigNumber';
 
 const BOARD = { x: 0, y: 200, w: 390, h: 600 };
 const state = (over: Partial<BigNumberState> = {}): BigNumberState => ({
-  id: 1, beat: 0, total: 40, coins: 0, share: 0.1, final: false, best: false, ko: false, holdMs: 600, leaving: false, ...over,
+  id: 1, beat: 0, total: 40, coins: 0, combo: NO_COMBO, share: 0.1, final: false, best: false, ko: false, holdMs: 600, leaving: false, ...over,
 });
 
 describe('how hot, how big, how hard', () => {
