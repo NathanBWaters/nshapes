@@ -196,7 +196,10 @@ describe('the demo', () => {
   });
 
   it('teaches in short lines and explains a wrong pick with the cards that were picked', () => {
-    for (const line of DEMO_LESSONS.flatMap(l => [l.open, l.done, ...l.goals.map(g => g.ask)])) expect(line.length).toBeLessThanOrEqual(62);
+    for (const line of DEMO_LESSONS.flatMap(l => [l.open, l.done, ...l.goals.map(g => g.ask)])) {
+      expect(line.length).toBeLessThanOrEqual(62);
+      expect(line).not.toMatch(/attribute|dimension/i);
+    }
     const { fight, demo } = startDemo(3);
     const pick = (c: string, n: number) => fight.board.filter(x => x.color === c).slice(0, n);
     expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe('Not a Set. 2 orange and 1 blue. All the same, or all different!');

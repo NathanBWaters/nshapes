@@ -35,6 +35,7 @@ import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
 import { heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
+import type { AttributeName } from '@/types';
 import { LabSentence, LabTraitChips } from './LabItemCard';
 import { LabLearnLine, LabMissNote } from './LabLearnLine';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
@@ -87,6 +88,8 @@ export interface LabFightHudProps {
   coopAllies?: React.ReactNode;
   /** The demo's coach. While it is here, everything a first fight does not need stays away. */
   demo?: React.ReactNode;
+  /** The demo's quiz asks about these, whatever counts in the fight. */
+  demoTraits?: readonly AttributeName[];
   /** Still learning the traits: the Set check takes the numbers' place while you pick. */
   learning?: boolean;
   /** What to do now, for somebody who is new. It stands where the numbers are. */
@@ -148,7 +151,7 @@ const GearChip: React.FC<{
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
-  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo, learning = false, tip = null,
+  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, tip = null,
 }) {
   const textScale = useTextScale();
   const { width: winW } = useWindowDimensions();
@@ -222,7 +225,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               {shieldNotice ? <Notice text="Shield blocked it!" color="#166534" icon="shield" />
                 : traitNotice ? <Notice text={traitNotice} color="#5B21B6" icon="warning-tri" testID="lab-trait-shift-banner" />
                 : chestNotice ? <Notice text="Open it when you win!" color="#92400E" icon="chest" testID="lab-chest-notice" />
-                : demo ? <LabTraitChips traits={fight.activeAttributes} />
+                : demo ? <LabTraitChips traits={demoTraits ?? fight.activeAttributes} />
                 : (
                   <TactilePressable testID="lab-rule-btn" translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={s.ruleBtn}
                     onPress={() => { livePick.forget(); show({ key: 'rule', title: SET_RULE, kind: '', body: '', accent: '#A16207', icon: 'lorc/light-bulb', rule: true }); }}

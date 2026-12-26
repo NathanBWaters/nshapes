@@ -31,3 +31,13 @@ Asked for by a player: the ticks after a two-trait Set went away before they cou
 
 **Reduced motion:** the same reading times, no travel and no stagger.
 **Scores:** demo 9/9/8/9/9/9/8 · quiz 9/9/8/9/9/8/8 · Shop guide 9/9/7/9/8/8/8 (the 7 is still the web's jump).
+
+## v0.1.480: from one question to the next
+
+| Shot | What the frames showed | Change |
+|---|---|---|
+| `lab-quiz-turn` before | The old cards are gone on f0 and the table is bare; the lines of the next question are there before its cards; cards and bar jump up when a question has more lines | The page leaves together in `exitMs(MS.quick)` (f1 to f7, ease-in), the cards are dealt (f8, f12, f16), then the lines come one after the other from f20. Room for the most lines is kept from the start, so nothing jumps |
+| `lab-quiz-four` r1 | Four ticks down the list, f0, f7, f13, f18 | Kept. It no longer goes on by itself |
+
+**Reduced motion:** the same fades, no travel, no stagger.
+**Scores:** quiz 9/9/9/9/9/8/8.

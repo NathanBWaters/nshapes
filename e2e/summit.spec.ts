@@ -173,7 +173,7 @@ for (const size of PHONES) {
 
     // Count is new on floor 2.
     await page.getByTestId('lab-shop-next-floor').click();
-    await expect(page.getByTestId('lab-lesson-line')).toContainText('New: Count!');
+    await expect(page.getByTestId('lab-lesson-line')).toContainText('New trait: Count!');
     await page.waitForTimeout(400);
     await assertAllTextVisible(page, 'Lesson');
     await page.getByTestId('lab-lesson-go').click();

@@ -30,7 +30,7 @@ Color, shape, both, **quiz**, bomb, your turn.
 
 * The goals of the first two lessons are the rule itself: **Same**, **Different**, **You choose**. The third has no order to follow, so the player has to use the rule before the help stops.
 * A miss costs nothing: the cards stay in sight while the hero says why ("Not a Set. 2 orange and 1 blue."). After a second miss in a row three cards that work light up.
-* **The quiz** ("Is it a Set?"): six questions that climb from two traits to all four, and it is where count and shading are first seen. The rule is said again when all four are there, and the last question is the wildest Set there is: four traits, all different. A missed kind comes back once, before that last one. What it is for: the number of traits changes, the rule does not. Each right answer fills the bomb. A wrong one costs nothing, is explained, and its kind comes back once.
+* **The quiz** ("Is this a Set?"): nine questions. It starts with the two traits they know. A new trait comes in alone and all different, so its three looks are seen and nothing else changes. Then one trait more is asked about at a time, some the same and some different: color the same with everything else different, and last of all everything different. Never more than one trait is added in a step (a test holds this). Nothing goes on by itself: the player looks as long as they like, before an answer and after it. The cards keep their place while lines are added under them, and the traits over the board are the ones in the question. A wrong answer costs nothing, is explained, and its kind comes back once, before the last question.
 * The bomb is won, not given. Then: "Now you choose. Any Set hurts the foe!"
 
 ## The first climb
@@ -41,7 +41,7 @@ Color, shape, both, **quiz**, bomb, your turn.
 
 ## A new trait
 
-Before the first floor where a trait counts that the player has not met: "New: Count. Same rule!", an example of each, three questions. It stands between the Shop's button and the fight, so no clock is running. In a party it stands before **Ready**, and a new friend gets the colors and shapes there too. It never changes what the server is sent.
+Before the first floor where a trait counts that the player has not met: "New trait: Count! Same rule.", an example of each, then questions that build up like the quiz: the new trait alone, then one trait more each time, up to all of the floor's. It stands between the Shop's button and the fight, so no clock is running. In a party it stands before **Ready**, and a new friend gets the colors and shapes there too. It never changes what the server is sent.
 
 ## The Shop, by doing
 

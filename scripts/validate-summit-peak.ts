@@ -4,7 +4,7 @@
  * Enforces Adventure-grade integrity across Summit Peak's catalog, engine, copy, and icons:
  *  1. Every Fighter (15), Weapon (38), Relic (153), and Attribute (20) has unique IDs & registered ICON_REGISTRY keys.
  *  2. 100% Mechanical Honesty: EVERY weapon ID and relic ID in `catalog.ts` is referenced in `src/lab/engine.ts`.
- *  3. Plain-English Copy Standard: summaries <= 135 chars, zero banned terms ("dimension", "1D".."5D", "pink").
+ *  3. Plain-English Copy Standard: summaries <= 135 chars, zero banned terms ("dimension", "attribute" (the word is "trait"), "1D".."5D", "pink").
  *  4. Zero trademarked references across `src/lab/`.
  *  5. Complete audio voice mapping (`LAB_VOICE_MAP`) and Crit/Vitality/Clones archetype coverage.
  */
@@ -33,7 +33,7 @@ for (const m of iconSrc.matchAll(/'([a-z0-9-]+\/[a-z0-9-]+)'\s*:/g)) {
 
 const engineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/engine.ts'), 'utf8');
 const forbiddenTerm = ['bro', 'tato'].join('');
-const bannedCopyRegex = /\b(dimension|dimensions|[1-5]d|pink)\b/i;
+const bannedCopyRegex = /\b(dimensions?|attributes?|[1-5]d|pink)\b/i;
 
 const checkCopy = (owner: string, text: string, maxLen = 135) => {
   if (!text || text.trim().length === 0) {

@@ -117,6 +117,7 @@ import { DEMO_TICKS_MS, LabDemoCoach } from './LabDemoCoach';
 import { LabSetLesson } from './LabSetLesson';
 import { LabSetQuiz } from './LabSetQuiz';
 import { livePick } from './livePick';
+import { quizQuestion } from './setLesson';
 import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
@@ -2275,6 +2276,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       onOpenDamage={() => handleOpenDrawer('breakdown')}
       onExit={leaveToMenu}
       demo={demo ? <LabDemoCoach demo={demo} /> : undefined}
+      demoTraits={demo?.quiz ? quizQuestion(demo.quiz)?.traits : undefined}
       onSkipDemo={skipDemo}
       learning={learning}
       tip={waitsForFirstSet ? 'Find any Set to hurt the foe!' : stuck && !newcomer && run.hints > 0 ? 'Stuck? Tap the light bulb!' : null}

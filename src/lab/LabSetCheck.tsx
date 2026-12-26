@@ -4,9 +4,9 @@
  * pick all draw it, so a new trait is a new line of something you already know.
  */
 import React, { memo, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Circle, G, Path, Polygon, Rect, Svg } from 'react-native-svg';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { INK } from '@/components/ui';
 import { cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -14,6 +14,10 @@ import { MS, SCALE, SPRING, STAGGER, reducedStaggerDelay, stayDelay, stayTiming,
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { inTeachingOrder, sayBroken, TRAIT_NAME, TRAIT_VALUES, type SetLine, type SetTrait } from './setCheck';
 import type { AttributeName } from '@/types';
+
+const LINE = { height: 44, gap: 7 }, LINE_TIGHT = { height: 28, gap: 4 };
+/** The room that this many lines take, to keep it free for lines that come later. */
+export const checkLinesHeight = (count: number, tight: boolean): number => { const l = tight ? LINE_TIGHT : LINE; return count * l.height + (count - 1) * l.gap; };
 
 const GOOD = '#1F7A4D', BAD = '#C2320E';
 
@@ -52,6 +56,20 @@ const PopIn: React.FC<{ from: number; delayMs?: number; reduced: boolean; childr
   }, [delayMs, reduced, scale, shown]);
   const pop = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ scale: scale.value }] }));
   return <Animated.View style={pop}>{children}</Animated.View>;
+};
+
+/** A line takes its place under the one before it. */
+const LineIn: React.FC<{ delayMs?: number; reduced: boolean; style: StyleProp<ViewStyle>; children: React.ReactNode }> = ({ delayMs, reduced, style, children }) => {
+  const enters = delayMs !== undefined;
+  const rise = useSharedValue(enters && !reduced ? 1 : 0), shown = useSharedValue(enters ? 0 : 1);
+  useEffect(() => {
+    if (delayMs === undefined) return;
+    shown.value = stayDelay(delayMs, stayTiming(1, { duration: MS.feedback, easing: EASE.ui }));
+    if (!reduced) rise.value = withDelay(delayMs, withTiming(0, { duration: MS.move, easing: EASE.enter }));
+    return () => { cancelAnimation(shown); cancelAnimation(rise); };
+  }, [delayMs, reduced, rise, shown]);
+  const come = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: rise.value * 12 }] }));
+  return <Animated.View style={[style, come]}>{children}</Animated.View>;
 };
 
 export const SetVerdictIcon: React.FC<{ good: boolean; size: number }> = memo(function SetVerdictIcon({ good, size }) {
@@ -99,10 +117,14 @@ export interface LabSetCheckProps {
   words?: boolean;
   /** Lines: lower ones, for three or four traits on a small screen. */
   tight?: boolean;
+  /** Lines: they come in one after the other, after this long. */
+  enterAfterMs?: number;
+  /** Lines: the trait that is new to the player. */
+  fresh?: SetTrait;
   testID?: string;
 }
 
-export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck({ lines, look, answers = true, needs = false, reduced, narrow = false, words = false, tight = false, testID }) {
+export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck({ lines, look, answers = true, needs = false, reduced, narrow = false, words = false, tight = false, enterAfterMs, fresh, testID }) {
   const textScale = useTextScale();
   const strip = look === 'strip';
   const size = strip ? (lines.length >= 4 ? (narrow ? 9 : 12) : lines.length === 3 ? (narrow ? 12 : 16) : 18) : tight ? 16 : narrow ? 20 : 24;
@@ -125,14 +147,15 @@ export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck
           );
         }
         return (
-          <View key={line.trait} style={[s.line, tight && s.lineTight, done && (good ? s.good : s.bad)]}>
+          <LineIn key={line.trait} delayMs={enterAfterMs === undefined ? undefined : reduced ? 0 : enterAfterMs + i * STAGGER.item} reduced={reduced} style={[s.line, tight && s.lineTight, done && (good ? s.good : s.bad)]}>
             <Text style={[s.name, narrow && s.nameNarrow, { fontSize: scaleText(narrow ? 14 : 16, textScale) }]} numberOfLines={1}>{TRAIT_NAME[line.trait]}</Text>
             <Marks line={line} size={size} gap={narrow ? 1 : 4} needs={needs} answers={answers} reduced={reduced} />
             <View style={s.answer}>
               {icon}
               {done && <Text style={[s.answerText, { fontSize: scaleText(narrow ? 13 : 15, textScale), color: good ? '#155C39' : '#96250A' }]} numberOfLines={2}>{ANSWER[line.verdict]}</Text>}
+              {!done && line.trait === fresh && <View style={s.fresh}><Text style={[s.freshText, { fontSize: scaleText(narrow ? 12 : 13.5, textScale) }]}>New!</Text></View>}
             </View>
-          </View>
+          </LineIn>
         );
       })}
     </View>
@@ -183,10 +206,12 @@ const s = StyleSheet.create({
   chipNarrow: { paddingLeft: 2, paddingRight: 2, gap: 0 },
   good: { backgroundColor: '#E2F5E8', borderColor: '#7DBB98' },
   bad: { backgroundColor: '#FDE3D6', borderColor: '#DD8A6A' },
-  lines: { gap: 7, alignSelf: 'stretch' },
-  line: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8, paddingHorizontal: 11, borderRadius: 14, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderColor: '#D9C7A6' },
-  linesTight: { gap: 4 },
-  lineTight: { minHeight: 28, borderRadius: 10 },
+  lines: { gap: LINE.gap, alignSelf: 'stretch' },
+  line: { flexDirection: 'row', alignItems: 'center', minHeight: LINE.height, gap: 8, paddingHorizontal: 11, borderRadius: 14, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderColor: '#D9C7A6' },
+  linesTight: { gap: LINE_TIGHT.gap },
+  lineTight: { minHeight: LINE_TIGHT.height, borderRadius: 10 },
+  fresh: { paddingHorizontal: 9, paddingVertical: 1, borderRadius: 9, backgroundColor: '#FFE08A', borderWidth: 1.5, borderColor: '#A16207' },
+  freshText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1E' },
   name: { width: 66, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   nameNarrow: { width: 56 },
   answer: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, paddingLeft: 4 },

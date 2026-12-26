@@ -13,7 +13,7 @@ Find **Sets** of three cards. A Set is three cards where every trait is all the 
 **Around the climb:**
 
 1. **Menu** (`components/MainMenu.tsx`, `components/Game.tsx`). One gold button. A new player sees START HERE! and goes straight into the demo. Everyone else sees Start, or Resume with the floor and the hero.
-2. **The demo** (`lab/demo.ts`, `LabDemoCoach.tsx`): colors, shapes, both, a quiz that fills the bomb (is this a Set? from two traits up to all four), the bomb, the foe falls over. No story. What teaches the rule after that: "Learning the Set" below.
+2. **The demo** (`lab/demo.ts`, `LabDemoCoach.tsx`): colors, shapes, both, a quiz that fills the bomb (is this a Set? a new trait comes in alone, then one more at a time up to all four), the bomb, the foe falls over. No story. What teaches the rule after that: "Learning the Set" below.
 3. **Pick a hero and a difficulty** (`LabSetupScreen.tsx`, `LabDifficultyPicker.tsx`). 8 of the 15 heroes are open from the start. In a party every hero is open.
 4. **The climb.** Do not change its flow (fight, Shop, fight) without being asked. A floor's health and its clock go up together (`LAB_ENEMIES`): health alone makes a fight harder, not longer.
 5. **The end** (`LabEndScreen.tsx`): prizes, who was who (`crewStory.ts`), the team photo (`LabGroupPhoto.tsx`), the numbers.
@@ -21,7 +21,7 @@ Find **Sets** of three cards. A Set is three cards where every trait is all the 
 **Learning the Set** ([design](./docs/plans/2026-12-25-learn-the-set-design.md)): one picture for one rule, wherever a Set is talked about.
 
 * **The Set check** (`lab/setCheck.ts`, `LabSetCheck.tsx`): one line for each trait, three marks and an answer (all the same ✓, all different ✓, 2 and 1 ✗). Demo, quiz, lesson, fight, a wrong pick and the rule card all draw this one. Never write a second one.
-* **A new trait** is taught before the first floor that uses it (`LabSetLesson.tsx`, `setLesson.ts`): three examples, three questions, between the Shop's button and the fight, so no clock runs. In a party it stands before Ready, and nothing new is sent to the server. What a player knows is in `progress.ts` (`taught`, `practice`).
+* **A new trait** is taught before the first floor that uses it (`LabSetLesson.tsx`, `setLesson.ts`): three examples, then questions that build up one trait at a time, between the Shop's button and the fight, so no clock runs. In a party it stands before Ready, and nothing new is sent to the server. What a player knows is in `progress.ts` (`taught`, `practice`).
 * **While learning** (fewer than 8 Sets with a trait, or 2 misses in this fight) the line under the gear is the Set check. Alone, the clock of floor 1 waits for the first Set. A wrong pick says why to everybody (`LabLearnLine.tsx`). The trait names over the board open the rule.
 * **The first Shop** is learned by doing (`lab_shop_intro`): what it is, buy, what a card does, one free Roll, fight. Lock, Evolve and the odds stay hidden until the next one. A demo played to its end brings this guide, the lessons and the tips back.
 
@@ -146,7 +146,7 @@ npm run validate:icons   # Verifies all registered icons have SVG files
 
 ## Words
 
-Short, plain English that someone playing in their third language understands in two seconds. Show it on a real board rather than explain it. Say "trait", never "dimension". See [docs/clarity-lessons.md](./docs/clarity-lessons.md).
+Short, plain English that someone playing in their third language understands in two seconds. Show it on a real board rather than explain it. Say "trait", never "attribute" or "dimension", and call them Color, Shape, Count and Shading. See [docs/clarity-lessons.md](./docs/clarity-lessons.md).
 
 ## Tech stack and structure
 

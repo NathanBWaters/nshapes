@@ -11,6 +11,8 @@ export type AskKind = 'same' | 'different' | 'broken';
 export type Ask = Partial<Record<SetTrait, AskKind>> & {
   /** What the hero says with it. Without it: "Is this a Set?" */
   say?: string;
+  /** The trait that is seen here for the first time: its line says so. */
+  fresh?: SetTrait;
 };
 export interface SetQuestion {
   ask: Ask; traits: SetTrait[]; cards: Card[]; isSet: boolean;
@@ -66,30 +68,34 @@ export function makeQuestion(ask: Ask, seed: number): SetQuestion {
 }
 
 /**
- * The demo's quiz climbs from two traits to four, and the rule never changes: that is what it is for. It starts with the
- * two they know, meets count and shading, and ends with the wildest Set there is, where nothing is alike.
+ * The demo's quiz. It starts with the two traits they know. A new trait comes in alone, all different, so all three of
+ * its looks are seen and nothing else changes; then one trait more is asked about at a time, some of them the same and
+ * some different. The last one has everything different.
  */
 export const DEMO_ASKS: readonly Ask[] = [
-  { color: 'different', shape: 'broken', say: 'Quick quiz! Is this a Set?' },
-  { shape: 'same', number: 'different', say: 'New trait: Count! Same rule. Is this a Set?' },
-  { number: 'same', shading: 'different', say: 'New trait: Shading! All 4 traits have the same rule.' },
-  { color: 'same', number: 'broken', shading: 'different', say: '3 traits at once! Same rule. Is this a Set?' },
-  { color: 'different', shape: 'different', number: 'same', shading: 'broken', say: 'Now all 4 traits! Each one: all the same, or all different.' },
+  { color: 'different', shape: 'same', say: 'Quick quiz! Is this a Set?' },
+  { color: 'same', shape: 'broken' },
+  { number: 'different', fresh: 'number', say: 'New trait: Count! Only the count changes. Is this a Set?' },
+  { color: 'different', number: 'broken', say: 'Now color and count. Is this a Set?' },
+  { shading: 'different', fresh: 'shading', say: 'New trait: Shading! Only the shading changes. Is this a Set?' },
+  { number: 'same', shading: 'different', say: 'Every trait has the same rule. Is this a Set?' },
+  { shape: 'different', number: 'same', shading: 'broken', say: '3 traits! Look at one at a time. Is this a Set?' },
+  { color: 'same', shape: 'different', number: 'different', shading: 'different', say: 'All 4 traits! Each one: all the same, or all different.' },
   { color: 'different', shape: 'different', number: 'different', shading: 'different', say: 'This one looks crazy! Is it a Set?' },
 ];
 
-/** Three questions about one new trait, or a few about each when there are several. The last has every trait of the floor. */
+/** A new trait alone, then one trait more in every question, up to all of the floor's. A few about each when several are new. */
 export function asksFor(fresh: readonly AttributeName[], all: readonly AttributeName[] = fresh): Ask[] {
   const traits = inTeachingOrder(fresh);
   if (!traits.length) return [];
   const last = traits[traits.length - 1];
-  const others = inTeachingOrder(all).filter(t => t !== last), other = others[0];
-  const asks: Ask[] = traits.length === 1
-    ? [{ [last]: 'different' }, { [last]: 'broken' }]
-    : traits.flatMap((t, i): Ask[] => [{ [t]: i % 2 ? 'different' : 'broken' }]);
-  if (other && traits.length > 1) asks.push({ [other]: 'different', [last]: 'broken' });
-  if (other) asks.push({ ...Object.fromEntries(others.map(t => [t, 'different'])), [last]: 'same' });
-  return asks;
+  const others = inTeachingOrder(all).filter(t => t !== last);
+  const upTo = (count: number, how: AskKind): Ask => ({ ...Object.fromEntries(others.slice(0, count).map(t => [t, 'different'])), [last]: how });
+  const alone = traits.length === 1 ? [upTo(0, 'different')] : traits.map((t, i): Ask => ({ [t]: i % 2 ? 'broken' : 'different' }));
+  if (!others.length) return [...alone, upTo(0, 'broken')];
+  const between = traits.length === 1 ? others.slice(2).map((_, i) => upTo(i + 2, 'same')) : [];
+  // The whole floor at the end, one trait the same and the rest different.
+  return [...alone, upTo(1, 'broken'), ...between, { ...upTo(others.length, 'different'), [others[0]]: 'same' }];
 }
 
 export const startQuiz = (asks: readonly Ask[], seed: number): SetQuiz => ({
@@ -107,7 +113,7 @@ export function answerQuiz(q: SetQuiz, said: boolean): SetQuiz {
   const right = said === now.isSet, questions = [...q.questions];
   // Asked again once, with other cards: a quiz always ends. It comes before the last question, which is the big one.
   if (!right && !now.again) {
-    const again = { ...makeQuestion({ ...now.ask, say: 'One more like that. Is this a Set?' }, q.seed + 977 + q.at * 31), again: true };
+    const again = { ...makeQuestion({ ...now.ask, fresh: undefined, say: 'One more like that. Is this a Set?' }, q.seed + 977 + q.at * 31), again: true };
     questions.splice(Math.max(q.at + 1, questions.length - 1), 0, again);
   }
   return { ...q, said, right: q.right + (right ? 1 : 0), filled: q.filled + (right || now.again ? 1 : 0), questions };

@@ -206,6 +206,19 @@ export default {
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 220,
   },
+  'lab-quiz-turn': {
+    id: 'lab-quiz-turn',
+    about: 'The demo\'s quiz, from one question to the next: the old cards leave, the new trait comes in alone',
+    path: '/dev/lab?view=demo&seed=3&lesson=quiz',
+    ready: (p, h) => h.until('lab-set-quiz'),
+    prepare: async (p, h) => {
+      await h.advance(700);
+      await h.tap('lab-quiz-yes'); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(900);
+      await h.tap('lab-quiz-no'); await h.advance(900);
+    },
+    trigger: (p, h) => h.tap('lab-quiz-next'),
+    frames: 50,
+  },
   'lab-quiz-four': {
     id: 'lab-quiz-four',
     about: 'The end of the demo\'s quiz: four traits, all different. The ticks come down the list, the bomb is full, the hero says the rule once more',
@@ -213,7 +226,7 @@ export default {
     ready: (p, h) => h.until('lab-set-quiz'),
     prepare: async (p, h) => {
       await h.advance(700);
-      for (const answer of ['no', 'yes', 'yes', 'no', 'no']) { await h.tap(`lab-quiz-${answer}`); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(700); }
+      for (const answer of ['yes', 'no', 'yes', 'no', 'yes', 'yes', 'no', 'yes']) { await h.tap(`lab-quiz-${answer}`); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(700); }
     },
     trigger: (p, h) => h.tap('lab-quiz-yes'),
     frames: 90,

@@ -1,23 +1,25 @@
 /**
  * One question of a quiz (`setLesson.ts`): three real cards, the traits that are being asked about, and two big
- * answers under the thumbs. After an answer the Set check stamps its reason. Nothing can be lost here.
+ * answers under the thumbs. After an answer the Set check stamps its reason. Nothing can be lost here, and nothing goes
+ * on by itself: the player looks for as long as they like, before an answer and after it.
  */
-import React, { useEffect, useRef } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { StaticCardFace } from '@/components/Card';
 import { StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { triggerHaptic } from '@/utils/haptics';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, MS, SCALE, SPRING, STAGGER, reducedStaggerDelay, stayDelay, stayTiming } from '@/utils/motion';
+import { EASE, MS, SCALE, SPRING, STAGGER, exitMs, reducedStaggerDelay, stayDelay, stayTiming } from '@/utils/motion';
 import type { Card } from '@/types';
 import { checkSet } from './setCheck';
 import { quizQuestion, quizShare, wasRight, type SetQuiz } from './setLesson';
-import { LabSetCheck } from './LabSetCheck';
+import { checkLinesHeight, LabSetCheck } from './LabSetCheck';
 
-/** Time to read a right answer before the next question comes by itself: more traits, more to read. A wrong one waits. */
-const readMs = (traits: number): number => 1400 + traits * 700;
+const LEAVE_MS = exitMs(MS.quick);
+/** The first line comes when the last card is on its way down. */
+const LINES_AFTER_MS = STAGGER.item * 3;
 
 /** A card is dealt onto the table. */
 const Dealt: React.FC<{ index: number; reduced: boolean; children: React.ReactNode }> = ({ index, reduced, children }) => {
@@ -33,6 +35,18 @@ const Dealt: React.FC<{ index: number; reduced: boolean; children: React.ReactNo
     transform: [{ translateY: (1 - at.value) * 26 }, { rotate: `${(1 - at.value) * (index - 1) * 7}deg` }, { scale: SCALE.windup + (1 - SCALE.windup) * at.value }],
   }));
   return <Animated.View style={[s.card, style]}>{children}</Animated.View>;
+};
+
+/** Three cards and what is asked about them. They leave together before the next three are dealt. */
+const Page: React.FC<{ leaving: boolean; reduced: boolean; style: StyleProp<ViewStyle>; children: React.ReactNode }> = ({ leaving, reduced, style, children }) => {
+  const gone = useSharedValue(0);
+  useEffect(() => {
+    if (!leaving) return;
+    gone.value = stayTiming(1, { duration: LEAVE_MS, easing: EASE.exitSoft });
+    return () => cancelAnimation(gone);
+  }, [gone, leaving]);
+  const away = useAnimatedStyle(() => ({ opacity: 1 - gone.value, transform: [{ translateY: reduced ? 0 : gone.value * -14 }] }));
+  return <Animated.View style={[style, away]}>{children}</Animated.View>;
 };
 
 /** The prize fills up with every question: a bomb in the demo, plain dots otherwise. */
@@ -71,36 +85,48 @@ export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, 
   const reduced = Boolean(useReducedMotion());
   const { width, height } = useWindowDimensions();
   const question = quizQuestion(quiz), right = wasRight(quiz);
-  const answered = quiz.said !== null, traitCount = question?.traits.length ?? 1;
-  const nextRef = useRef(onNext);
-  nextRef.current = onNext;
+  const answered = quiz.said !== null;
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+  const next = () => {
+    if (leaving) return;
+    sfx('click');
+    // The last three stay on the table for the end.
+    if (quiz.at >= quiz.questions.length - 1) { onNext(); return; }
+    setLeaving(true);
+    leaveTimer.current = setTimeout(() => { setLeaving(false); onNext(); }, LEAVE_MS);
+  };
 
   useEffect(() => {
     if (right === null) return;
     try { if (right) band.cue('twinkle'); else sfx('deselect'); } catch { /* sound is optional */ }
     triggerHaptic(right ? 'medium' : 'light');
-    if (!right) return;
-    const t = setTimeout(() => nextRef.current(), readMs(traitCount));
-    return () => clearTimeout(t);
-  }, [quiz.at, right, traitCount]);
+  }, [quiz.at, right]);
 
   if (!question) return null;
   const narrow = width < 360, low = height < 640;
   const wide = width > height;
+  // Room for the most lines this quiz will have: the cards stay in one place while traits are added.
+  const most = Math.max(...quiz.questions.map(q => q.traits.length)), tight = low && most > 2;
   return (
     <View style={[s.root, low && s.rootLow]} testID="lab-set-quiz">
       <View style={[s.table, low && s.rootLow]}>
       <LabQuizProgress quiz={quiz} bomb={bomb} reduced={reduced} />
+      <Page key={`q${quiz.at}`} leaving={leaving} reduced={reduced} style={[s.page, low && s.pageLow]}>
       <View style={[s.cards, low && s.cardsLow, wide && s.cardsWide]} testID="lab-quiz-cards">
         {question.cards.map((card: Card, i) => (
           <Dealt key={card.id} index={i} reduced={reduced}><StaticCardFace card={card} spaciousSingle={!question.traits.includes('number')} instanceKey="quiz" /></Dealt>
         ))}
       </View>
-      <LabSetCheck key={`q${quiz.at}`} testID="lab-quiz-check" look="lines" lines={checkSet(question.cards, question.traits)} answers={answered} reduced={reduced} narrow={narrow} tight={low && traitCount > 2} />
+      <View style={{ minHeight: checkLinesHeight(most, tight) }}>
+        <LabSetCheck testID="lab-quiz-check" look="lines" lines={checkSet(question.cards, question.traits)} answers={answered} reduced={reduced} narrow={narrow} tight={tight} enterAfterMs={LINES_AFTER_MS} fresh={question.ask.fresh} />
+      </View>
+      </Page>
       </View>
       <View style={s.answers}>
         {over ? null : answered ? (
-          <StitchedButton testID="lab-quiz-next" variant="gold" size="lg" fullWidth label={right ? 'Next' : 'Got it!'} onPress={() => { sfx('click'); onNext(); }} style={s.answer} />
+          <StitchedButton testID="lab-quiz-next" variant="gold" size="lg" fullWidth label={right ? 'Next' : 'Got it!'} onPress={next} style={s.answer} />
         ) : (
           <>
             <StitchedButton testID="lab-quiz-no" variant="cream" size="lg" fullWidth label="Not a Set" onPress={() => onAnswer(false)} style={s.answer} />
@@ -115,6 +141,8 @@ export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, 
 const s = StyleSheet.create({
   root: { flex: 1, minHeight: 0, width: '100%', maxWidth: 460, alignSelf: 'center', paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12, gap: 14 },
   table: { flex: 1, minHeight: 0, gap: 14, justifyContent: 'center' },
+  page: { flexShrink: 1, flexGrow: 1, minHeight: 0, maxHeight: 460, gap: 14 },
+  pageLow: { gap: 8 },
   rootLow: { gap: 8, paddingTop: 2, paddingBottom: 6 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 9, height: 38 },
   track: { flex: 1, height: 13, borderRadius: 7, overflow: 'hidden', backgroundColor: '#E3D3B2', borderWidth: 1.5, borderColor: '#B99B6B' },
