@@ -74,7 +74,6 @@ import { labSourceCopy } from './LabBullets';
 import {
   addFloorToStats,
   advanceAfterLabFloorWin,
-  LAB_MAX_WEAPONS,
   applyCoopLabBossHp,
   applyCoopLabGift,
   applyLabMistake,
@@ -114,7 +113,7 @@ import { LAB_CHEST_BADGE, comboAt } from './combo';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
 import { answerDemoQuiz, demoAnswer, demoMistake, nextDemoQuestion, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
-import { LabDemoCoach } from './LabDemoCoach';
+import { DEMO_TICKS_MS, LabDemoCoach } from './LabDemoCoach';
 import { LabSetLesson } from './LabSetLesson';
 import { LabSetQuiz } from './LabSetQuiz';
 import { livePick } from './livePick';
@@ -122,7 +121,7 @@ import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
 import { LabTreasureChestModal } from './LabTreasureChestModal';
-import { countClimb, countPractice, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, traitsToTeach, winSummit } from './progress';
+import { countClimb, countPractice, forgetLessons, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, traitsToTeach, winSummit } from './progress';
 import type { SetTrait } from './setCheck';
 import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
 import { useCoopLab } from './useCoopLab';
@@ -331,8 +330,8 @@ const floorTraits = (floor: number, difficulty?: LabDifficultyId): AttributeName
 
 /** How long the demo waits before it lights one, two and three cards of an answer. */
 const DEMO_HELP_MS = [7000, 11000, 15000] as const;
-/** Time to read the last word of a lesson before its new board is dealt. */
-const DEMO_TURN_MS = 1700;
+/** Time to read the last word of a lesson before its new board is dealt. The end of the quiz says the rule once more. */
+const DEMO_TURN_MS = 1700, DEMO_PRIZE_MS = 3600;
 
 /** What a new climb is made with: the difficulty, and the signature items you have won. */
 const climbRules = (difficulty: LabDifficultyId) => ({ difficulty, unlockedItems: loadSummitProgress().items });
@@ -402,6 +401,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [demo, setDemo] = useState<DemoState | null>(() => devBootState?.demo ?? null);
   const demoRef = useRef(demo);
   demoRef.current = demo;
+  /** When the demo's last Set was made. */
+  const demoSetAtRef = useRef(0);
   /** The hero pick right after the demo says so. */
   const [welcome, setWelcome] = useState(false);
   const [fastMode, setFastMode] = useState(false);
@@ -561,6 +562,8 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   /** The demo is over (won, or skipped): on to picking who climbs. */
   const finishDemo = useCallback((won: boolean) => {
+    // Somebody who plays it to the end wants to be shown things: the lessons, the first Shop and the tips come back too.
+    if (won) { forgetLessons(); SpotlightStorage.forgetSeen(); }
     markDemoDone();
     keepsRef.current = !devBoot && !devAutoStart;
     setWelcome(won);
@@ -1342,7 +1345,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     const res = played?.result ?? resolveLabMatch(run, fight, trio);
     if (!res.valid) return;
     livePick.judge(trio, true);
-    if (played) setDemo(played.demo);
+    if (played) { demoSetAtRef.current = Date.now(); setDemo(played.demo); }
     else if (keepsRef.current) countPractice(fight.activeAttributes);
 
     // In Co-Op, keep local fight alive at >= 1 HP until the Durable Object confirms lethal KO via FIGHT_ENDED
@@ -1566,6 +1569,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const demoTurning = Boolean(demo?.turning);
   useEffect(() => {
     if (!demoTurning || chainPlaying) return;
+    // The ticks of the last Set keep their full time too.
+    const wait = demoRef.current?.quiz ? DEMO_PRIZE_MS : Math.max(DEMO_TURN_MS, demoSetAtRef.current + DEMO_TICKS_MS - Date.now());
     const t = setTimeout(() => {
       const d = demoRef.current, curRun = runRef.current, curFight = fightRef.current;
       if (!d?.turning || !curRun || !curFight) return;
@@ -1577,7 +1582,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setBigNumber(null);
       try { band.cue(next.run.weapons.length > curRun.weapons.length ? 'levelUp' : 'twinkle'); } catch { sfx('confirm'); }
       if (next.run.weapons.length > curRun.weapons.length) setTimeout(() => { anchors.measure(); anchors.bump('weapon:blast-powder'); }, 60);
-    }, DEMO_TURN_MS);
+    }, wait);
     return () => clearTimeout(t);
   }, [demoTurning, chainPlaying, anchors]);
   const demoQuiz = Boolean(demo?.quiz);
@@ -1874,10 +1879,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   /** The first Shop stays a simple one until you leave it. */
   const [firstShopFloor, setFirstShopFloor] = useState(0);
   const firstShop = runPhase === 'shop' && !SpotlightStorage.isDisabled() && (firstShopFloor === runFloor || !SpotlightStorage.hasSeen('lab_shop_intro'));
-  const shopOffers = run?.shop?.offers.filter(o => !o.sold) ?? [];
-  const beltFull = (run?.weapons.length ?? 0) >= LAB_MAX_WEAPONS;
-  const shopCanBuy = shopOffers.some(o => o.price <= (run?.coins ?? 0) && (o.kind === 'relic' || !beltFull));
-  const shopTooDear = shopOffers.some(o => !o.locked && o.price > (run?.coins ?? 0));
+  const runCoins = run?.coins ?? 0;
+  const shopTooDear = Boolean(run?.shop?.offers.some(o => !o.sold && !o.locked && o.price > runCoins));
   /** A chest to open stands before everything the Shop has to say. */
   const chestFirst = Boolean(run?.phase === 'shop' && run.pendingTreasure);
 
@@ -1890,9 +1893,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       }, 220);
       return () => clearTimeout(t);
     }
-    if (runPhase === 'shop' && !showEvoWindow && !lessonOpen && !seen('lab_shop_intro') && shopCanBuy) {
+    if (runPhase === 'shop' && !showEvoWindow && !lessonOpen && !seen('lab_shop_intro')) {
       const t = setTimeout(() => {
-        if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter })) return;
+        if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter, bodyOverride: `You have ${runCoins} coins. Spend them here to get stronger!` })) return;
         setFirstShopFloor(runFloor);
         // The Roll it asks for is on the house.
         setRun(prev => (prev?.shop && prev.shop.freeRerollsLeft < 1 ? { ...prev, shop: { ...prev.shop, freeRerollsLeft: 1 } } : prev));
@@ -1912,7 +1915,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, [
     triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
     runRetriesLeft, runFighter, showEvoWindow, spotlightActive, chestFirst, coop.isCoop,
-    lessonOpen, shopCanBuy, shopTooDear, firstShop,
+    lessonOpen, runCoins, shopTooDear, firstShop,
   ]);
 
   const containerStyle = [
@@ -2366,7 +2369,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               {...(Platform.OS === 'web' && bigNumber && !chainPlaying ? { onPointerDown: handleBoardTouch } : null)}
             >
               {demo?.quiz ? (
-                <LabSetQuiz quiz={demo.quiz} bomb onAnswer={isSet => setDemo(d => (d ? answerDemoQuiz(d, isSet) : d))} onNext={() => setDemo(d => (d ? nextDemoQuestion(d) : d))} />
+                <LabSetQuiz quiz={demo.quiz} bomb over={demo.turning} onAnswer={isSet => setDemo(d => (d ? answerDemoQuiz(d, isSet) : d))} onNext={() => setDemo(d => (d ? nextDemoQuestion(d) : d))} />
               ) : <>
               <LabHiddenChestUnderlay
                 boardLength={fight.board.length}

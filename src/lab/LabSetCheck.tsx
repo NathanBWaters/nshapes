@@ -97,20 +97,22 @@ export interface LabSetCheckProps {
   narrow?: boolean;
   /** Strip: the answer in words beside its marks, when there are few enough traits. */
   words?: boolean;
+  /** Lines: lower ones, for three or four traits on a small screen. */
+  tight?: boolean;
   testID?: string;
 }
 
-export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck({ lines, look, answers = true, needs = false, reduced, narrow = false, words = false, testID }) {
+export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck({ lines, look, answers = true, needs = false, reduced, narrow = false, words = false, tight = false, testID }) {
   const textScale = useTextScale();
   const strip = look === 'strip';
-  const size = strip ? (lines.length >= 4 ? (narrow ? 9 : 12) : lines.length === 3 ? (narrow ? 12 : 16) : 18) : narrow ? 20 : 24;
+  const size = strip ? (lines.length >= 4 ? (narrow ? 9 : 12) : lines.length === 3 ? (narrow ? 12 : 16) : 18) : tight ? 16 : narrow ? 20 : 24;
   return (
-    <View style={strip ? s.strip : s.lines} testID={testID} accessible accessibilityLabel={lines.map(l => saysLine(l, answers)).join('. ')}>
+    <View style={strip ? s.strip : [s.lines, tight && s.linesTight]} testID={testID} accessible accessibilityLabel={lines.map(l => saysLine(l, answers)).join('. ')}>
       {lines.map((line, i) => {
         const done = answers && line.verdict !== 'open', good = line.verdict !== 'broken';
         const icon = done ? (
           <PopIn from={SCALE.slam} delayMs={reducedStaggerDelay(i, lines.length, STAGGER.word, reduced)} reduced={reduced}>
-            <SetVerdictIcon good={good} size={strip ? Math.min(20, size + 4) : 24} />
+            <SetVerdictIcon good={good} size={strip ? Math.min(20, size + 4) : tight ? 19 : 24} />
           </PopIn>
         ) : null;
         if (strip) {
@@ -123,7 +125,7 @@ export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck
           );
         }
         return (
-          <View key={line.trait} style={[s.line, done && (good ? s.good : s.bad)]}>
+          <View key={line.trait} style={[s.line, tight && s.lineTight, done && (good ? s.good : s.bad)]}>
             <Text style={[s.name, narrow && s.nameNarrow, { fontSize: scaleText(narrow ? 14 : 16, textScale) }]} numberOfLines={1}>{TRAIT_NAME[line.trait]}</Text>
             <Marks line={line} size={size} gap={narrow ? 1 : 4} needs={needs} answers={answers} reduced={reduced} />
             <View style={s.answer}>
@@ -183,6 +185,8 @@ const s = StyleSheet.create({
   bad: { backgroundColor: '#FDE3D6', borderColor: '#DD8A6A' },
   lines: { gap: 7, alignSelf: 'stretch' },
   line: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8, paddingHorizontal: 11, borderRadius: 14, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderColor: '#D9C7A6' },
+  linesTight: { gap: 4 },
+  lineTight: { minHeight: 28, borderRadius: 10 },
   name: { width: 66, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   nameNarrow: { width: 56 },
   answer: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, paddingLeft: 4 },

@@ -67,6 +67,8 @@ export const SpotlightStorage = {
     return add.length ? { ...c, seenIds: [...c.seenIds, ...add] } : null;
   }),
   clearSeen: (id: string) => update(c => (c.seenIds.includes(id) ? { ...c, seenIds: c.seenIds.filter(x => x !== id) } : null)),
+  /** Every tip can show again. Tips that were turned off stay off. */
+  forgetSeen: () => update(c => (c.seenIds.length ? { ...c, seenIds: [] } : null)),
   setDisabled: (disabledAll: boolean) => update(c => (c.disabledAll === disabledAll ? null : { ...c, disabledAll })),
   restore: (raw: Partial<SpotlightPersistedState> | SpotlightPersistedState) => write(sanitizeSpotlightState(raw)),
   resetAll: () => {

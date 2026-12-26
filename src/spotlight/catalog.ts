@@ -36,12 +36,17 @@ const labMenu = (id: SpotlightTourId, priority: number, label: string, summary: 
   makeTour('lab_menu', ['lab'], id, priority, label, summary, steps);
 
 export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
-  // By doing: buy one, roll once (it is free this time), and the way out. Nothing else is on the screen in a first Shop.
-  labMenu('lab_shop_intro', 96, 'The Shop', 'The first Shop, by doing: buy a card, roll once for free, then the way to the next fight.', [
-    step('offers', 'lab:shop-offers', 'THE SHOP', 'lorc/crown-coin', 'You won coins! Buy a card',
-      'Each card makes you stronger. Tap one!', { cutout: R14, interaction: 'tap-target', restMs: 650 }),
-    step('roll', 'lab:shop-roll', 'NEW CARDS', 'lorc/recycle', 'It’s yours! Now tap Roll',
-      'Roll swaps the cards for new ones. This one is free!', { mood: 'streak', cutout: R14, interaction: 'tap-target' }),
+  // What this place is, then by doing: buy one, what it does for you, roll once (it is free this time), and the way out.
+  // Nothing else is on the screen in a first Shop. With too few coins for any card, buying is left out.
+  labMenu('lab_shop_intro', 96, 'The Shop', 'The first Shop: what it is, buy a card, what it does, roll once for free, then the way to the next fight.', [
+    step('welcome', 'lab:shop-coins', 'THE SHOP', 'lorc/crown-coin', 'This is the Shop!',
+      'Spend your coins here to get stronger!', { ctaLabel: 'Show me!', cutout: R14 }),
+    step('offers', 'lab:shop-offers', 'BUY', 'lorc/crown-coin', 'Tap a card to buy it!',
+      'The gold number is the price. The words say what it does.', { cutout: R14, interaction: 'tap-target', restMs: 650, optional: true }),
+    step('yours', 'lab:shop-bought', 'YOURS', 'lorc/crown-coin', 'It’s yours for every fight!',
+      'It works by itself. You just play!', { mood: 'streak', ctaLabel: 'Nice!', cutout: R14, optional: true }),
+    step('roll', 'lab:shop-roll', 'NEW CARDS', 'lorc/recycle', 'Want other cards? Tap Roll!',
+      'It swaps them for new ones. This one is free!', { mood: 'curious', cutout: R14, interaction: 'tap-target' }),
     step('fight', 'lab:shop-fight', 'YOUR TURN', 'lorc/crossed-swords', 'Buy more, or go fight!',
       'You keep the coins you don’t spend.', { ctaLabel: 'Let’s shop!', cutout: R14 }),
   ]),

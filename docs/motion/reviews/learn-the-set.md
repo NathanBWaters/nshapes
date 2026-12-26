@@ -18,3 +18,16 @@
 **Reduced motion:** no travel, no scale, no stagger; the marks, colors, answers and the wait after a purchase are the same.
 
 **Scores** (response / readability / motion / staging / rhythm / identity / sync), last round: demo 9/9/8/9/8/9/8 · miss 9/9/8/9/8/8/8 · lesson and quiz 9/9/8/9/9/8/8 · Shop guide 9/9/7/8/8/8/8. The 7 is the web's jump to the next step.
+
+## v0.1.479: longer ticks, a quiz that climbs, a Shop that says what it is
+
+Asked for by a player: the ticks after a two-trait Set went away before they could be read.
+
+| Shot | What the frames showed | Change |
+|---|---|---|
+| `lab-demo-goal` before | The ticks leave on f99 (1584 ms), but the big number covers the board until f71: 0.45 s to read them | `DEMO_TICKS_MS` 3000: `lab-demo-both` holds them to f193 (3088 ms), 1.6 s of it after the last piece of paper has gone. The page turn after a lesson's last Set waits for them too |
+| `lab-quiz-four` r1 | Four ticks come down the list (f4, f8, f12, f18), the bomb is full by f8, then nothing moves | Kept. Reading time grows with the traits (`readMs`: 1400 + 700 for each) |
+| `lab-shop-guide` r1 | "Yours" and the coins are seen to f40, the light goes to the bought card on f41, then waits for the player | Kept. The jump to Roll on the web is the one from before |
+
+**Reduced motion:** the same reading times, no travel and no stagger.
+**Scores:** demo 9/9/8/9/9/9/8 · quiz 9/9/8/9/9/8/8 · Shop guide 9/9/7/9/8/8/8 (the 7 is still the web's jump).

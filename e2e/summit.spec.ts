@@ -73,7 +73,7 @@ for (const size of PHONES) {
     test.setTimeout(150_000);
     const errors = watch(page);
     await page.setViewportSize(size);
-    await seed(page, {});
+    await seed(page, { spotlight_guides_v1: JSON.stringify({ version: 1, seenIds: ['lab_shop_intro'], disabledAll: true }) });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('menu-start-here')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(400);
@@ -88,6 +88,8 @@ for (const size of PHONES) {
     await page.waitForTimeout(500);
     await assertAllTextVisible(page, 'Pick a hero');
     expect((await stored(page, 'summit_progress')).demoDone).toBe(true);
+    // Played to the end, it brings the first Shop's guide back, and leaves tips off for who turned them off.
+    expect(await stored(page, 'spotlight_guides_v1')).toEqual({ version: 1, seenIds: [], disabledAll: true });
     expect(await stored(page, 'lab_run')).toBeNull();
 
     await page.getByTestId('lab-back-menu').click();
@@ -148,13 +150,20 @@ for (const size of PHONES) {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('menu-start').click({ timeout: 60_000 });
 
-    // Buy, then a Roll that costs nothing, then the way out.
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Buy a card', { timeout: 20_000 });
+    // What the Shop is, buy, what it does for you, then a Roll that costs nothing, then the way out.
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText(`This is the Shop!`, { timeout: 20_000 });
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText(`You have ${run.coins} coins`);
+    await page.waitForTimeout(600);
+    await page.getByTestId('spotlight-next').click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap a card to buy it!', { timeout: 10_000 });
     await expect(page.getByTestId('lab-shop-lock-mode')).toHaveCount(0);
     const coins = run.coins, at = run.shop!.offers.findIndex(o => o.price <= coins), price = run.shop!.offers[at].price;
     await page.waitForTimeout(600);
     await page.getByTestId(`lab-shop-offer-${at}`).click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('tap Roll', { timeout: 10_000 });
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('It’s yours', { timeout: 10_000 });
+    await page.waitForTimeout(600);
+    await page.getByTestId('spotlight-next').click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap Roll', { timeout: 10_000 });
     await page.waitForTimeout(600);
     await page.getByTestId('lab-shop-reroll').click();
     await expect(page.getByTestId('spotlight-dialogue')).toContainText('go fight', { timeout: 10_000 });

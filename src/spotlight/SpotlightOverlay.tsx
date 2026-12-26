@@ -236,9 +236,9 @@ const fadeTo = (to: number, duration: number, easing = EASE.ui, delay = 0, cb?: 
   return delay > 0 ? stayDelay(delay, anim) : anim;
 };
 
-/** What a tap really did (a card bought) cannot be taken back, so there is no way back past such a step. */
+/** What a tap really did (a card bought) cannot be taken back, so there is no way back past such a step. And a step that asks for a tap shows only that. */
 const canGoBack = (session: ActiveSpotlightSession | null | undefined): boolean =>
-  Boolean(session && !session.isFirst && !session.tour.steps.slice(0, session.tour.steps.findIndex(x => x.stepId === session.step.stepId)).some(x => x.interaction === 'tap-target'));
+  Boolean(session && !session.isFirst && session.step.interaction !== 'tap-target' && !session.tour.steps.slice(0, session.tour.steps.findIndex(x => x.stepId === session.step.stepId)).some(x => x.interaction === 'tap-target'));
 
 export const SpotlightOverlay: React.FC = () => {
   const spotlight = useSpotlightOptional();

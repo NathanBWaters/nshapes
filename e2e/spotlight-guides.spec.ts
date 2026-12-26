@@ -26,13 +26,13 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await page.goto('/dev/spotlight', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('dev-spotlight-studio')).toBeVisible({ timeout: 20000 });
 
-    // 1. The Shop guide: its first step waits for a real purchase, so here it is skipped
+    // 1. The Shop guide: it says what the place is, and can be skipped
     await page.getByTestId('sandbox-launch-shop').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByTestId('spotlight-cutout')).toBeVisible();
     await expect(page.getByTestId('spotlight-focus-ring')).toBeVisible();
-    await expect(page.getByText('You won coins! Buy a card')).toBeVisible();
+    await expect(page.getByText('This is the Shop!')).toBeVisible();
 
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });

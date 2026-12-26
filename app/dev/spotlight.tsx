@@ -57,6 +57,12 @@ export default function DevSpotlightStudio() {
             Try the guides here: the calm menu ones on the right, the fight ones on the left.
           </Text>
           <View style={st.sandboxGrid}>
+            <SpotlightTarget id="lab:shop-coins">
+              <View style={st.mockShopBar}>
+                <Icon name="lorc/crown-coin" size={14} color="#7F1D1D" noShadow />
+                <Text style={st.mockShopText}>Coins</Text>
+              </View>
+            </SpotlightTarget>
             <SpotlightTarget id="lab:shop-offers">
               <View style={st.mockShopBar} testID="sandbox-shop">
                 <Icon name="lorc/swap-bag" size={14} color="#7F1D1D" noShadow />

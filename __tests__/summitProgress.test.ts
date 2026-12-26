@@ -178,8 +178,8 @@ describe('the demo', () => {
         // Every other player gets each question wrong the first time: the quiz still ends, and still pays.
         for (let asked = 0; demo.quiz && !demo.turning; asked++) {
           expect(asked).toBeLessThan(20);
-          const { at, planned, questions } = demo.quiz;
-          demo = nextDemoQuestion(answerDemoQuiz(demo, questions[at].isSet !== (seed % 2 === 1 && at < planned)));
+          const { at, questions } = demo.quiz;
+          demo = nextDemoQuestion(answerDemoQuiz(demo, questions[at].isSet !== (seed % 2 === 1 && !questions[at].again)));
           expect(demo.line.length).toBeLessThanOrEqual(62);
         }
         if (demo.turning) { ({ run, fight, demo } = turnDemoPage(demo, run, fight)); continue; }

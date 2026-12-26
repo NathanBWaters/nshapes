@@ -71,7 +71,7 @@ export const DEMO_LESSONS: readonly DemoLesson[] = [
       { id: 'both:shape', looks: [['red', 'diamond'], ['green', 'diamond'], ['purple', 'diamond']], ask: 'Find 3 of one shape, in 3 different colors!' },
     ],
   },
-  { id: 'quiz', traits: ['shape', 'color'], hpFloor: 0.4, open: 'Quick quiz! Is this a Set?', done: 'You know what a Set is! You win a bomb!', goals: [] },
+  { id: 'quiz', traits: ['shape', 'color'], hpFloor: 0.4, open: DEMO_ASKS[0].say!, done: '1 trait or 4: all the same, or all different! You win a bomb!', goals: [] },
   {
     id: 'weapon', traits: ['shape', 'color'], hpFloor: 0,
     open: 'Your bomb! Find any Set and watch it go BOOM!',

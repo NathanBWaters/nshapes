@@ -48,6 +48,20 @@ describe('the quiz', () => {
     }
   });
 
+  it('the demo climbs from two traits to all four, and ends with the wildest Set there is', () => {
+    const sizes = DEMO_ASKS.map(a => makeQuestion(a, 1).traits.length);
+    expect(sizes).toEqual([...sizes].sort());
+    expect([sizes[0], sizes[sizes.length - 1]]).toEqual([2, 4]);
+    const wild = makeQuestion(DEMO_ASKS[DEMO_ASKS.length - 1], 4);
+    expect([wild.isSet, checkSet(wild.cards, SET_TRAITS).map(l => l.verdict)]).toEqual([true, SET_TRAITS.map(() => 'different')]);
+    // A miss on the way comes back before it, so it is still the last thing seen.
+    let q = startQuiz(DEMO_ASKS, 4);
+    while (!quizDone(q)) q = nextQuestion(answerQuiz(q, q.at < 2 ? !quizQuestion(q)!.isSet : quizQuestion(q)!.isSet));
+    expect(q.questions.map(x => Boolean(x.again))).toEqual([false, false, false, false, false, true, true, false]);
+    expect(quizLine({ ...q, at: 7, said: true }).line).toBe('Yes! 4 traits, all different. A Set!');
+    expect(quizShare(q)).toBe(1);
+  });
+
   it('asks a missed kind once more with other cards, fills up as planned, and always ends', () => {
     let q = startQuiz(DEMO_ASKS, 9), steps = 0, share = 0;
     while (!quizDone(q)) {

@@ -768,7 +768,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       right={<ToggleBtn testID="options-keyboard-controls" on={false} label="KEYS" textScale={textScale} onPress={() => setShowKeybindings(true)} />} />
                   )}
                   {onReplayWalkthrough && (
-                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Play the Demo" subtitle="Learn the rules again, one step at a time" textScale={textScale}
+                    <SettingRow icon="lorc/return-arrow" iconSize={20} title="Play the Demo" subtitle="Learn it all again: the rules, then your first Shop" textScale={textScale}
                       right={<ToggleBtn testID="options-replay-walkthrough" on={false} label="PLAY" textScale={textScale} onPress={() => { onClose(); onReplayWalkthrough(); }} />} />
                   )}
 

@@ -98,6 +98,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const reducedMotion = useReducedMotion();
   const [lockMode, setLockMode] = useState(false);
   const [showWords, setShowWords] = useState(false);
+  /** Where the last purchase was, for the first Shop's guide to say what it does for you. */
+  const [boughtAt, setBoughtAt] = useState(-1);
   const scrollRef = useRef<ScrollView | null>(null);
 
   const shop = run.shop;
@@ -168,6 +170,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   // The order of the belt only matters to the Understudy, so the arrows only appear with it.
   /** On a small phone four cards do not fit beside what the hero says, so it points at one. */
   const pointAt = first && winH < 780 ? pointed : -1;
+  const canPoint = first && pointed >= 0;
   const canReorder = Boolean(onReorderWeapon) && run.weapons.length >= 2 && run.weapons.includes('understudy');
 
   return (
@@ -177,7 +180,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <>
             {stats.shields > 0 && <LabTag icon="shield" value={stats.shields} label={`${stats.shields} shields`} />}
             <LabTag icon="heart" value={run.hearts} label={`${run.hearts} of ${run.maxHearts} hearts`} hot={run.hearts <= 1} />
-            <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
+            <SpotlightTarget id="lab:shop-coins"><Animated.View style={purseAnimStyle} testID="lab-shop-coins">
               <LabTag icon="coin" label={`${run.coins} coins`}>
                 <RollingNumber
                   value={purse} format={formatCoinTotal} durationMs={520} popOnChange
@@ -190,7 +193,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   <Text style={[st.earnedText, { fontSize: scaleText(14, textScale) }]}>+{coinReward}</Text>
                 </Animated.View>
               )}
-            </Animated.View>
+            </Animated.View></SpotlightTarget>
           </>
         }>
         <View style={st.stall}>
@@ -217,7 +220,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </View>
         )}
 
-        <SpotlightTarget id={pointAt < 0 ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={st.offers}>
+        <SpotlightTarget id={canPoint && pointAt < 0 ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={st.offers}>
           {shop.offers.map((offer, idx) => {
             const item = labItemInfo(offer.kind === 'relic' ? 'relic' : 'weapon', offer.itemId);
             if (!item) return null;
@@ -231,7 +234,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 key={offer.id}
                 testID={`lab-shop-offer-${idx}`}
                 item={{ ...item, rarity: offer.rarity }}
-                style={idx === pointAt ? st.offerFill : place}
+                style={first ? st.offerFill : place}
                 used={offer.sold}
                 dimmed={!offer.sold && !picking && !canBuy}
                 disabled={!picking && !canBuy}
@@ -252,12 +255,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 onPress={() => {
                   if (offer.sold) return;
                   if (lockMode) onToggleLock(idx);
-                  else if (canBuy) { dismissPay(); onBuyOffer(idx); }
+                  else if (canBuy) { dismissPay(); setBoughtAt(idx); onBuyOffer(idx); }
                 }}
                 accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
               />
             );
-            return idx === pointAt ? <SpotlightTarget key={offer.id} id="lab:shop-offers" scrollRef={scrollRef} style={place}>{card}</SpotlightTarget> : card;
+            if (!first) return card;
+            // The guide keeps finding both places after a purchase and a Roll, so its steps are counted right.
+            return (
+              <SpotlightTarget key={offer.id} id={idx === pointAt ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={place}>
+                <SpotlightTarget id={idx === boughtAt ? 'lab:shop-bought' : null} scrollRef={scrollRef} style={st.offerFill}>{card}</SpotlightTarget>
+              </SpotlightTarget>
+            );
           })}
         </SpotlightTarget>
 

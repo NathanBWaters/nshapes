@@ -16,8 +16,8 @@ import { checkSet } from './setCheck';
 import { quizQuestion, quizShare, wasRight, type SetQuiz } from './setLesson';
 import { LabSetCheck } from './LabSetCheck';
 
-/** Time to read a right answer before the next question comes by itself. A wrong one waits for the player. */
-const READ_MS = 1700;
+/** Time to read a right answer before the next question comes by itself: more traits, more to read. A wrong one waits. */
+const readMs = (traits: number): number => 1400 + traits * 700;
 
 /** A card is dealt onto the table. */
 const Dealt: React.FC<{ index: number; reduced: boolean; children: React.ReactNode }> = ({ index, reduced, children }) => {
@@ -63,13 +63,15 @@ export interface LabSetQuizProps {
   onAnswer: (isSet: boolean) => void;
   onNext: () => void;
   bomb?: boolean;
+  /** The last answer stays on the table while the hero hands over the prize: nothing is left to press. */
+  over?: boolean;
 }
 
-export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, bomb = false }) => {
+export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, bomb = false, over = false }) => {
   const reduced = Boolean(useReducedMotion());
   const { width, height } = useWindowDimensions();
   const question = quizQuestion(quiz), right = wasRight(quiz);
-  const answered = quiz.said !== null;
+  const answered = quiz.said !== null, traitCount = question?.traits.length ?? 1;
   const nextRef = useRef(onNext);
   nextRef.current = onNext;
 
@@ -78,9 +80,9 @@ export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, 
     try { if (right) band.cue('twinkle'); else sfx('deselect'); } catch { /* sound is optional */ }
     triggerHaptic(right ? 'medium' : 'light');
     if (!right) return;
-    const t = setTimeout(() => nextRef.current(), READ_MS);
+    const t = setTimeout(() => nextRef.current(), readMs(traitCount));
     return () => clearTimeout(t);
-  }, [quiz.at, right]);
+  }, [quiz.at, right, traitCount]);
 
   if (!question) return null;
   const narrow = width < 360, low = height < 640;
@@ -94,10 +96,10 @@ export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, 
           <Dealt key={card.id} index={i} reduced={reduced}><StaticCardFace card={card} spaciousSingle={!question.traits.includes('number')} instanceKey="quiz" /></Dealt>
         ))}
       </View>
-      <LabSetCheck key={`q${quiz.at}`} testID="lab-quiz-check" look="lines" lines={checkSet(question.cards, question.traits)} answers={answered} reduced={reduced} narrow={narrow} />
+      <LabSetCheck key={`q${quiz.at}`} testID="lab-quiz-check" look="lines" lines={checkSet(question.cards, question.traits)} answers={answered} reduced={reduced} narrow={narrow} tight={low && traitCount > 2} />
       </View>
       <View style={s.answers}>
-        {answered ? (
+        {over ? null : answered ? (
           <StitchedButton testID="lab-quiz-next" variant="gold" size="lg" fullWidth label={right ? 'Next' : 'Got it!'} onPress={() => { sfx('click'); onNext(); }} style={s.answer} />
         ) : (
           <>

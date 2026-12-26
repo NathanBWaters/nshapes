@@ -48,7 +48,8 @@ const Goal: React.FC<{ goal: DemoGoal; done: boolean; now: boolean; fresh: boole
   );
 };
 
-const DEMO_TICKS_MS = 1500;
+/** How long a Set keeps its ticks here. The big number covers the board for the first second, so half of this was too short. */
+export const DEMO_TICKS_MS = 3000;
 
 /** The row under the hero's words. It keeps its height, so the board under it never moves. */
 const Row: React.FC<{ demo: DemoState }> = ({ demo }) => {

@@ -30,7 +30,7 @@ Color, shape, both, **quiz**, bomb, your turn.
 
 * The goals of the first two lessons are the rule itself: **Same**, **Different**, **You choose**. The third has no order to follow, so the player has to use the rule before the help stops.
 * A miss costs nothing: the cards stay in sight while the hero says why ("Not a Set. 2 orange and 1 blue."). After a second miss in a row three cards that work light up.
-* **The quiz** ("Is it a Set?"): six questions, one trait at a time, and it is where count, shading and wrong Sets are first seen. Each right answer fills the bomb. A wrong one costs nothing, is explained, and its kind comes back once.
+* **The quiz** ("Is it a Set?"): six questions that climb from two traits to all four, and it is where count and shading are first seen. The rule is said again when all four are there, and the last question is the wildest Set there is: four traits, all different. A missed kind comes back once, before that last one. What it is for: the number of traits changes, the rule does not. Each right answer fills the bomb. A wrong one costs nothing, is explained, and its kind comes back once.
 * The bomb is won, not given. Then: "Now you choose. Any Set hurts the foe!"
 
 ## The first climb
@@ -45,7 +45,11 @@ Before the first floor where a trait counts that the player has not met: "New: C
 
 ## The Shop, by doing
 
-First Shop: only what it needs (four cards, Roll, Fight). Buy one (you see it become yours before the guide moves on), Roll once for free, then you are on your own. Lock is shown in the first later Shop that has a card you cannot pay for. One new thing for each Shop.
+First Shop: only what it needs (four cards, Roll, Fight). Five short steps: this is the Shop and these are your coins; buy a card (left out when no card can be paid for); it is yours and works by itself; Roll once for free; buy more or fight. Then you are on your own. Lock is shown in the first later Shop that has a card you cannot pay for. One new thing for each Shop.
+
+## Seeing it again
+
+The guide of the first Shop is shown once per device. Playing the demo to its end brings it back, with the lessons and the tips, so "Play the Demo" is the whole beginning again (tips that were turned off stay off). v0.1.478 missed this: whoever had seen the old Shop guide never saw the new one.
 
 ## Rules kept
 

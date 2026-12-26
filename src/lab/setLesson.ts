@@ -8,8 +8,15 @@ import { checkSet, inTeachingOrder, sayBroken, TRAIT_NAME, TRAIT_VALUES, type Se
 /** How the three cards relate on one trait. */
 export type AskKind = 'same' | 'different' | 'broken';
 /** What a question is about. A trait that is not named here is the same on all three cards, and is not talked about. */
-export type Ask = Partial<Record<SetTrait, AskKind>>;
-export interface SetQuestion { ask: Ask; traits: SetTrait[]; cards: Card[]; isSet: boolean }
+export type Ask = Partial<Record<SetTrait, AskKind>> & {
+  /** What the hero says with it. Without it: "Is this a Set?" */
+  say?: string;
+};
+export interface SetQuestion {
+  ask: Ask; traits: SetTrait[]; cards: Card[]; isSet: boolean;
+  /** Asked for the second time, because it was missed. */
+  again?: boolean;
+}
 export interface SetQuiz {
   seed: number;
   questions: readonly SetQuestion[];
@@ -19,7 +26,7 @@ export interface SetQuiz {
   right: number;
   /** Questions that are behind you: answered right, or asked for the second time. */
   filled: number;
-  /** Questions that were there from the start. A missed kind comes back once, at the end. */
+  /** Questions that were there from the start. A missed kind comes back once, and the last question stays the last. */
   planned: number;
 }
 
@@ -58,27 +65,30 @@ export function makeQuestion(ask: Ask, seed: number): SetQuestion {
   return { ask, traits, cards, isSet: traits.every(t => ask[t] !== 'broken') };
 }
 
-/** The demo's quiz: a wrong Set first, then count and shading on their own, then two traits at once. */
+/**
+ * The demo's quiz climbs from two traits to four, and the rule never changes: that is what it is for. It starts with the
+ * two they know, meets count and shading, and ends with the wildest Set there is, where nothing is alike.
+ */
 export const DEMO_ASKS: readonly Ask[] = [
-  { color: 'broken' },
-  { number: 'different' },
-  { number: 'broken' },
-  { shading: 'different' },
-  { color: 'different', shading: 'same' },
-  { shape: 'different', number: 'broken' },
+  { color: 'different', shape: 'broken', say: 'Quick quiz! Is this a Set?' },
+  { shape: 'same', number: 'different', say: 'New trait: Count! Same rule. Is this a Set?' },
+  { number: 'same', shading: 'different', say: 'New trait: Shading! All 4 traits have the same rule.' },
+  { color: 'same', number: 'broken', shading: 'different', say: '3 traits at once! Same rule. Is this a Set?' },
+  { color: 'different', shape: 'different', number: 'same', shading: 'broken', say: 'Now all 4 traits! Each one: all the same, or all different.' },
+  { color: 'different', shape: 'different', number: 'different', shading: 'different', say: 'This one looks crazy! Is it a Set?' },
 ];
 
-/** Three questions about one new trait, or a few about each when there are several. The last one has two traits. */
+/** Three questions about one new trait, or a few about each when there are several. The last has every trait of the floor. */
 export function asksFor(fresh: readonly AttributeName[], all: readonly AttributeName[] = fresh): Ask[] {
   const traits = inTeachingOrder(fresh);
   if (!traits.length) return [];
   const last = traits[traits.length - 1];
-  const other = inTeachingOrder(all).find(t => t !== last);
+  const others = inTeachingOrder(all).filter(t => t !== last), other = others[0];
   const asks: Ask[] = traits.length === 1
     ? [{ [last]: 'different' }, { [last]: 'broken' }]
     : traits.flatMap((t, i): Ask[] => [{ [t]: i % 2 ? 'different' : 'broken' }]);
-  if (other) asks.push({ [other]: 'different', [last]: 'same' });
   if (other && traits.length > 1) asks.push({ [other]: 'different', [last]: 'broken' });
+  if (other) asks.push({ ...Object.fromEntries(others.map(t => [t, 'different'])), [last]: 'same' });
   return asks;
 }
 
@@ -94,10 +104,13 @@ export const quizShare = (q: SetQuiz): number => q.filled / Math.max(1, q.planne
 export function answerQuiz(q: SetQuiz, said: boolean): SetQuiz {
   const now = quizQuestion(q);
   if (!now || q.said !== null) return q;
-  const right = said === now.isSet;
-  // Asked again once, with other cards, and only for a question that was planned: a quiz always ends.
-  const again = !right && q.at < q.planned ? [makeQuestion(now.ask, q.seed + 977 + q.at * 31)] : [];
-  return { ...q, said, right: q.right + (right ? 1 : 0), filled: q.filled + (right || q.at >= q.planned ? 1 : 0), questions: [...q.questions, ...again] };
+  const right = said === now.isSet, questions = [...q.questions];
+  // Asked again once, with other cards: a quiz always ends. It comes before the last question, which is the big one.
+  if (!right && !now.again) {
+    const again = { ...makeQuestion({ ...now.ask, say: 'One more like that. Is this a Set?' }, q.seed + 977 + q.at * 31), again: true };
+    questions.splice(Math.max(q.at + 1, questions.length - 1), 0, again);
+  }
+  return { ...q, said, right: q.right + (right ? 1 : 0), filled: q.filled + (right || now.again ? 1 : 0), questions };
 }
 export const nextQuestion = (q: SetQuiz): SetQuiz => (q.said === null ? q : { ...q, at: q.at + 1, said: null });
 
@@ -107,12 +120,15 @@ const upper = (s: string): string => `${s[0].toUpperCase()}${s.slice(1)}`;
 export function quizLine(q: SetQuiz): { line: string; tone: 'ask' | 'cheer' | 'oops' } {
   const now = quizQuestion(q);
   if (!now) return { line: 'You know the rule!', tone: 'cheer' };
-  if (q.said === null) return { line: q.at === 0 ? 'Quick quiz! Is this a Set?' : 'Is this a Set?', tone: 'ask' };
+  if (q.said === null) return { line: now.ask.say ?? 'Is this a Set?', tone: 'ask' };
   const right = wasRight(q);
   const lines = checkSet(now.cards, now.traits), broken = lines.find(l => l.verdict === 'broken');
+  const alike = lines.every(l => l.verdict === lines[0].verdict);
   const why = broken
     ? `${sayBroken(broken)}. Not a Set`
     : lines.length === 1 ? `all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
+    : alike ? `${lines.length} traits, all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
+    : lines.length > 2 ? 'every trait is all the same or all different. A Set'
     : `${lines.map(l => `${TRAIT_NAME[l.trait].toLowerCase()} ${HOW[l.verdict as 'same' | 'different']}`).join(', ')}. A Set`;
   return { line: right ? `Yes! ${upper(why)}!` : `Look: ${why}!`, tone: right ? 'cheer' : 'oops' };
 }

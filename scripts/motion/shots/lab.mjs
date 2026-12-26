@@ -190,6 +190,34 @@ export default {
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 110,
   },
+  'lab-demo-both': {
+    id: 'lab-demo-both',
+    about: 'The demo with two traits: how long the ticks of a Set stay after the big number has gone, then the goals come back',
+    path: '/dev/lab?view=demo&seed=3&lesson=both',
+    ready: (p, h) => h.until('lab-demo-line'),
+    prepare: async (p, h) => {
+      await h.advance(900);
+      // One of each color and each shape.
+      thirdOfSet = await pickTwoCards(h, await p.evaluate(() => {
+        const look = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot => [...slot.querySelectorAll('[data-testid]')].map(el => /^card-(diamond|squiggle|oval)-(\w+)/.exec(el.dataset.testid)).find(Boolean));
+        return [['oval', 'red'], ['diamond', 'green'], ['squiggle', 'purple']].map(([s, c]) => look.findIndex(l => l && l[1] === s && l[2] === c));
+      }));
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 220,
+  },
+  'lab-quiz-four': {
+    id: 'lab-quiz-four',
+    about: 'The end of the demo\'s quiz: four traits, all different. The ticks come down the list, the bomb is full, the hero says the rule once more',
+    path: '/dev/lab?view=demo&seed=3&lesson=quiz',
+    ready: (p, h) => h.until('lab-set-quiz'),
+    prepare: async (p, h) => {
+      await h.advance(700);
+      for (const answer of ['no', 'yes', 'yes', 'no', 'no']) { await h.tap(`lab-quiz-${answer}`); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(700); }
+    },
+    trigger: (p, h) => h.tap('lab-quiz-yes'),
+    frames: 90,
+  },
   'lab-learn-miss': {
     id: 'lab-learn-miss',
     about: 'A learner\'s fight, three cards that are not a Set: the crosses, then the note that says why, then it leaves on the next pick',
@@ -242,13 +270,13 @@ export default {
   },
   'lab-shop-guide': {
     id: 'lab-shop-guide',
-    about: 'The first Shop, by doing: a card is bought and the guide moves on to the free Roll',
+    about: 'The first Shop, by doing: a card is bought, the guide says what it does, then moves on to the free Roll',
     path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
     ready: (p, h) => h.until('lab-shop-view'),
-    prepare: async (p, h) => { await h.advance(1600); },
+    prepare: async (p, h) => { await h.advance(1600); await h.tap('spotlight-next'); await h.advance(900); },
     trigger: async (p, h) => { await h.tap('lab-shop-offer-0'); },
-    actions: [{ at: 80, do: (p, h) => h.tap('lab-shop-reroll') }],
-    frames: 130,
+    actions: [{ at: 80, do: (p, h) => h.tap('spotlight-next') }, { at: 125, do: (p, h) => h.tap('lab-shop-reroll') }],
+    frames: 170,
   },
   'lab-win-prizes': {
     id: 'lab-win-prizes',

@@ -6,7 +6,7 @@
  *   - `?view=chest-reveal&seed=4242`   -> floor 1 won with a Treasure Chest: it is opened before the Shop
  *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
  *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
- *   - `?view=demo` -> the demo a new player starts in
+ *   - `?view=demo` -> the demo a new player starts in (`&lesson=shape|both|quiz|weapon` begins there)
  *   - `?view=victory&crew=4` -> the end of a climb with a team
  *   - `&difficulty=standard|challenging|big_brain`, `&unlock=all|none` -> what the climb is played on and with.
  *     `view=victory` pays its prizes for real, into this browser's own progress
@@ -44,6 +44,7 @@ export default function DevLabStudio() {
     unlock?: string;
     crew?: string;
     learn?: string;
+    lesson?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -66,6 +67,7 @@ export default function DevLabStudio() {
 
   const initialFighter = firstParam(params.fighter)?.trim() as CharacterName | undefined;
 
+  const lesson = firstParam(params.lesson);
   const floorNum = Number(firstParam(params.floor));
   const floor = Number.isFinite(floorNum) && floorNum > 0 ? Math.floor(floorNum) : bootView === 'shop' ? 2 : undefined;
   const crowd = Number(firstParam(params.crowd)) || undefined;
@@ -81,11 +83,11 @@ export default function DevLabStudio() {
   // Not while rendering: a climb that was won pays its prizes, and the wardrobe redraws.
   useEffect(() => {
     if (!bootView) { setDevBoot(undefined); return; }
-    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock });
+    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock, lesson });
     const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
     setDevBoot(boot.fight && (foeHp || foeMax)
       ? { ...boot, fight: { ...boot.fight, foeHp: foeHp ?? foeMax ?? boot.fight.foeHp, foeMaxHp: foeMax ?? boot.fight.foeMaxHp } } : boot);
-  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew]);
+  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson]);
 
   if (bootView && !devBoot) return null;
   return (

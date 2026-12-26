@@ -9,7 +9,7 @@ import {
 } from '@/lab/engine';
 import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
 import type { CrewClimber } from '@/lab/crewStory';
-import { startDemo, type DemoState } from '@/lab/demo';
+import { DEMO_LESSONS, startDemo, turnDemoPage, type DemoState } from '@/lab/demo';
 import { loadSummitProgress, resetSummitProgress, unlockWholeSummit, winSummit } from '@/lab/progress';
 import type { LabDifficultyId, LabFightState, LabRunState } from '@/lab/types';
 import type { Card, CharacterName } from '@/types';
@@ -65,8 +65,12 @@ const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
 /** `floor` is the floor you are on (fight, defeat) or about to climb to (shop, evo). */
-export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none' }): LabBootState => {
-  if (view === 'demo') return startDemo(opts.seed);
+export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string }): LabBootState => {
+  if (view === 'demo') {
+    let at = startDemo(opts.seed);
+    for (let i = DEMO_LESSONS.findIndex(l => l.id === opts.lesson); i > 0; i--) at = turnDemoPage(at.demo, at.run, at.fight);
+    return at;
+  }
   if (opts.unlock === 'all') unlockWholeSummit();
   if (opts.unlock === 'none') resetSummitProgress();
   const target = view === 'victory' ? LAB_FINAL_FLOOR + 1 : Math.max(view === 'shop' || view === 'evo' ? 2 : 1, opts.floor ?? 4);
