@@ -6,7 +6,7 @@
  * (Lock, Roll, Heal, Evolve), the odds bar and your weapons. The next foe and the gold
  * plate that starts the fight are pinned under the thumb.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { EnemyAvatar } from '@/components/enemies';
@@ -58,6 +58,8 @@ export interface LabShopViewProps {
   onExit: () => void;
   /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
   isCoop?: boolean;
+  /** A player's first Shop: four cards, Roll, a heart and the way out. The rest waits for the next one. */
+  first?: boolean;
   coopBanner?: React.ReactNode;
   coopComparisonCard?: React.ReactNode;
   coopNextFloorLabel?: string;
@@ -83,6 +85,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onNextFloor,
   onExit,
   isCoop,
+  first = false,
   coopBanner,
   coopComparisonCard,
   coopNextFloorLabel,
@@ -95,8 +98,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const reducedMotion = useReducedMotion();
   const [lockMode, setLockMode] = useState(false);
   const [showWords, setShowWords] = useState(false);
+  const scrollRef = useRef<ScrollView | null>(null);
 
   const shop = run.shop;
+  const [pointed] = useState(() => (shop?.offers ?? []).findIndex(o => !o.sold && o.price <= run.coins && (o.kind === 'relic' || run.weapons.length < LAB_MAX_WEAPONS)));
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
   const nextEnemy = useMemo(() => labEnemyFor(run.floor, run.difficulty), [run.floor, run.difficulty]);
   const unevolvedWeapons = useMemo(
@@ -152,7 +157,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
   const healAmount = 2 + relicCount(run, 'medic-pouch');
   const heartsFull = shop.healed || run.hearts >= run.maxHearts;
-  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0;
+  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && (!first || run.freeEvoTokens > 0);
   const hasFreeEvo = run.freeEvoTokens > 0 && canOpenEvo;
   const narrow = winW < 380;
   const wide = winW >= 760;
@@ -161,6 +166,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const understudy = understudyStatus(run);
   const copied = new Set(getUnderstudyTargets(run));
   // The order of the belt only matters to the Understudy, so the arrows only appear with it.
+  /** On a small phone four cards do not fit beside what the hero says, so it points at one. */
+  const pointAt = first && winH < 780 ? pointed : -1;
   const canReorder = Boolean(onReorderWeapon) && run.weapons.length >= 2 && run.weapons.includes('understudy');
 
   return (
@@ -197,7 +204,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
       </LabPlace>
 
-      <ScrollView style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
         {coopBanner}
         {coopComparisonCard}
 
@@ -210,7 +217,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </View>
         )}
 
-        <SpotlightTarget id="lab:shop-offers" style={st.offers}>
+        <SpotlightTarget id={pointAt < 0 ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={st.offers}>
           {shop.offers.map((offer, idx) => {
             const item = labItemInfo(offer.kind === 'relic' ? 'relic' : 'weapon', offer.itemId);
             if (!item) return null;
@@ -218,12 +225,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             const beltFull = item.kind === 'weapon' && beltFullNow;
             const canBuy = !offer.sold && canAfford && !beltFull;
             const picking = lockMode && !offer.sold;
-            return (
+            const place = wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull;
+            const card = (
               <LabItemCard
                 key={offer.id}
                 testID={`lab-shop-offer-${idx}`}
                 item={{ ...item, rarity: offer.rarity }}
-                style={wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull}
+                style={idx === pointAt ? st.offerFill : place}
                 used={offer.sold}
                 dimmed={!offer.sold && !picking && !canBuy}
                 disabled={!picking && !canBuy}
@@ -249,17 +257,19 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 accessibilityLabel={offer.sold ? `${item.name}, yours` : lockMode ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
               />
             );
+            return idx === pointAt ? <SpotlightTarget key={offer.id} id="lab:shop-offers" scrollRef={scrollRef} style={place}>{card}</SpotlightTarget> : card;
           })}
         </SpotlightTarget>
 
         <View style={st.tools}>
-          <SpotlightTarget id="lab:shop-lock" style={st.toolSlot}>
+          {!first && <SpotlightTarget id="lab:shop-lock" scrollRef={scrollRef} style={st.toolSlot}>
             <LabToolButton
               testID="lab-shop-lock-mode" craftIcon="lock" label={lockMode ? 'Done' : 'Lock'} note={lockMode ? undefined : 'Free'}
               tone={lockMode ? 'on' : 'plain'} selected={lockMode} onPress={() => setLockMode(m => !m)}
               accessibilityLabel={lockMode ? 'Done keeping cards' : 'Lock: keep cards for the next Shop'}
             />
-          </SpotlightTarget>
+          </SpotlightTarget>}
+          <SpotlightTarget id="lab:shop-roll" scrollRef={scrollRef} style={st.toolSlot}>
           <LabToolButton
             testID="lab-shop-reroll" craftIcon="dice" label="Roll" tone={isFreeReroll ? 'free' : 'plain'}
             coins={isFreeReroll ? undefined : shop.rerollCost} note={isFreeReroll ? 'Free' : undefined}
@@ -267,6 +277,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             onPress={() => { setLockMode(false); if (effectiveRerollCost > 0) dismissPay(); onReroll(); }}
             accessibilityLabel={isFreeReroll ? 'Roll four new cards for free' : `Roll four new cards for ${shop.rerollCost} coins`}
           />
+          </SpotlightTarget>
           <LabToolButton
             testID="lab-shop-heal" craftIcon="heart" label={`+${healAmount} ♥`} coins={heartsFull ? undefined : LAB_HEAL_COST} note={heartsFull ? 'Full' : undefined}
             disabled={heartsFull || run.coins < LAB_HEAL_COST}
@@ -282,7 +293,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           )}
         </View>
 
-        {words.length > 0 && (
+        {!first && words.length > 0 && (
           <View style={st.words}>
             <TactilePressable testID="lab-shop-words" onPress={() => setShowWords(w => !w)} translateY={0} style={st.wordsBtn}
               accessibilityRole="button" accessibilityState={{ expanded: showWords }}>
@@ -340,7 +351,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>
 
         {/* The odds: how likely each card colour is, as a bar in those colours. */}
-        <View
+        {!first && <View
           style={st.odds} testID="lab-shop-rarity-odds" accessible
           accessibilityLabel={`Luck ${stats.luck}. ${LAB_RARITIES.map((r, i) => `${r.label} ${shop.rarityOdds[i] ?? 0}%`).join(', ')}`}
         >
@@ -355,7 +366,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               ) : null;
             })}
           </View>
-        </View>
+        </View>}
 
         {lastVic && (
           <RoundFunPrompt compact title="Was that floor fun?" rating={funRating} tags={funTags} onChange={onRateFight} testIDPrefix="lab-fun" />
@@ -366,7 +377,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         bottomInset={bottomInset} narrow={narrow} centered
       >
         <DockButton testID="lab-shop-build-btn" craftIcon="briefcase" label="My Build" onPress={onOpenBuild} accessibilityLabel="My Build: everything you own" />
-        <View style={st.plateSlot}>
+        <SpotlightTarget id="lab:shop-fight" style={st.plateSlot}>
           <GoldPlayPlate
             testID="lab-shop-next-floor" narrow={narrow}
             label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`} labelLines={coopNextFloorLabel ? 2 : 1}
@@ -375,7 +386,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             leading={<CraftIcon name="swords" size={narrow ? 34 : 40} />}
             onPress={() => { setLockMode(false); onNextFloor(); }}
           />
-        </View>
+        </SpotlightTarget>
         {run.lastFloorHistory.length > 0 && <DockButton testID="lab-shop-breakdown-btn" craftIcon="target" label="Damage" onPress={onOpenBreakdown} accessibilityLabel="Damage: what each item did last floor" />}
       </ModeDock>
     </View>
@@ -399,6 +410,7 @@ const st = StyleSheet.create({
   lockNoteText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5F320A', flexShrink: 1 },
 
   offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 16 },
+  offerFill: { flexGrow: 1 },
   offerFull: { width: '100%' },
   offerHalf: { flexBasis: '46%', flexGrow: 1 },
   offerQuarter: { flexBasis: '22%', flexGrow: 1 },

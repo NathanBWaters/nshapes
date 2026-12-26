@@ -23,11 +23,31 @@ const watch = (page: Page) => {
 };
 
 const COLORS = ['orange', 'blue', 'purple'], SHAPES = ['circle', 'triangle', 'bolt'];
-const VALUE: Record<string, number> = { red: 0, green: 1, purple: 2, oval: 0, diamond: 1, squiggle: 2 };
+
+/** Answers the question on screen from the line that a screen reader is given: "Color: orange, orange, blue". */
+const answerQuiz = async (page: Page, wrong = false) => {
+  const said = await page.getByTestId('lab-quiz-check').getAttribute('aria-label');
+  const isSet = said!.split('. ').every(line => new Set(line.split(': ')[1].split(', ')).size !== 2);
+  await page.getByTestId(isSet !== wrong ? 'lab-quiz-yes' : 'lab-quiz-no').click();
+  await expect(page.getByTestId('lab-quiz-next')).toBeVisible();
+};
 
 /** Plays the demo by reading what it asks for and the cards' own labels, as a screen reader user would. */
 const playDemo = async (page: Page) => {
+  let quizzed = false;
   for (let turn = 0; turn < 60 && !(await page.getByTestId('lab-setup-screen').count()); turn++) {
+    if (await page.getByTestId('lab-quiz-yes').count()) {
+      // The first answer is wrong on purpose: it is explained, and its kind comes back at the end.
+      const wrong = !quizzed;
+      quizzed = true;
+      await answerQuiz(page, wrong);
+      await page.waitForTimeout(300);
+      await assertAllTextVisible(page, `Quiz, ${wrong ? 'wrong' : 'right'} answer`);
+      if (wrong) await expect(page.getByTestId('lab-demo-line')).toContainText('Look:');
+      await page.getByTestId('lab-quiz-next').click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(250);
+      continue;
+    }
     const goals = await page.$$eval('[data-testid^="lab-demo-goal-"]', els => els.map(e => (e as HTMLElement).dataset.testid!.slice(14)));
     const goal = goals.find(g => !g.endsWith('-done'))?.split(':');
     const cards = page.locator('[data-testid="lab-board-wrap"] [aria-label]');
@@ -36,15 +56,16 @@ const playDemo = async (page: Page) => {
     const kinds = (t: typeof seen, k: 'color' | 'shape') => new Set(t.map(c => c[k])).size;
     const fits = (t: typeof seen) => {
       const c = kinds(t, 'color'), s = kinds(t, 'shape');
-      if (!goal) return c !== 2 && s !== 2;
+      if (!goal || goal[1] === 'any') return c !== 2 && s !== 2;
       const [lesson, want] = goal;
-      if (lesson === 'color' || lesson === 'shape') return want === 'mix' ? kinds(t, lesson) === 3 : kinds(t, lesson) === 1 && t[0][lesson] === VALUE[want];
+      if (lesson === 'color' || lesson === 'shape') return want === 'mix' ? kinds(t, lesson) === 3 : kinds(t, lesson) === 1;
       return want === 'mix' ? c === 3 && s === 3 : want === 'color' ? c === 1 && s === 3 : s === 1 && c === 3;
     };
     const trio = seen.flatMap((a, i) => seen.slice(i + 1).flatMap((b, j) => seen.slice(i + j + 2).map(c => [a, b, c]))).find(fits);
     if (trio) for (const card of trio) await cards.nth(card.at).click({ timeout: 1500 }).catch(() => {});
     await page.waitForTimeout(900);
   }
+  expect(quizzed).toBe(true);
 };
 
 for (const size of PHONES) {
@@ -111,6 +132,70 @@ test('quit in the Shop, come back to the same Shop', async ({ page }) => {
   await expect(page.locator('[data-testid^="lab-shop-price-"]')).toHaveCount(run.shop!.offers.length);
   expect((await stored(page, 'lab_run')).run.shop.offers.map((o: { itemId: string }) => o.itemId)).toEqual(run.shop!.offers.map(o => o.itemId));
 });
+
+for (const size of PHONES) {
+  test(`a first Shop by doing, then the new trait, then a fight that explains a miss (${size.width}×${size.height})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = watch(page);
+    const f = startLabFloor(createLabRunForFighter('Corgi', 21, { difficulty: 'standard', unlockedItems: [] }));
+    const run = { ...advanceAfterLabFloorWin(f.run, { ...f.fight, foeHp: 0, status: 'won' }), pendingTreasure: null };
+    await page.setViewportSize(size);
+    await seed(page, {
+      spotlight_guides_v1: JSON.stringify({ version: 1, seenIds: ['lab_hidden_chest', 'lab_marked_card', 'lab_pinata_auto'], disabledAll: false }),
+      summit_progress: JSON.stringify({ v: 1, demoDone: true, climbs: 1, lastHero: 'Corgi', taught: ['color', 'shape'], practice: {} }),
+      lab_run: JSON.stringify({ v: 1, run, fight: null }),
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('menu-start').click({ timeout: 60_000 });
+
+    // Buy, then a Roll that costs nothing, then the way out.
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Buy a card', { timeout: 20_000 });
+    await expect(page.getByTestId('lab-shop-lock-mode')).toHaveCount(0);
+    const coins = run.coins, at = run.shop!.offers.findIndex(o => o.price <= coins), price = run.shop!.offers[at].price;
+    await page.waitForTimeout(600);
+    await page.getByTestId(`lab-shop-offer-${at}`).click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('tap Roll', { timeout: 10_000 });
+    await page.waitForTimeout(600);
+    await page.getByTestId('lab-shop-reroll').click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('go fight', { timeout: 10_000 });
+    expect((await stored(page, 'lab_run')).run.coins).toBe(coins - price);
+    await page.getByTestId('spotlight-next').click();
+    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 5_000 });
+
+    // Count is new on floor 2.
+    await page.getByTestId('lab-shop-next-floor').click();
+    await expect(page.getByTestId('lab-lesson-line')).toContainText('New: Count!');
+    await page.waitForTimeout(400);
+    await assertAllTextVisible(page, 'Lesson');
+    await page.getByTestId('lab-lesson-go').click();
+    for (let i = 0; i < 3; i++) {
+      await answerQuiz(page);
+      await page.waitForTimeout(300);
+      await assertAllTextVisible(page, `Lesson, question ${i + 1}`);
+      await page.getByTestId('lab-quiz-next').click();
+      await page.waitForTimeout(300);
+    }
+    await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 10_000 });
+    expect((await stored(page, 'summit_progress')).taught).toEqual(['color', 'shape', 'number']);
+
+    // A miss says why, in the cards that were picked.
+    const { board, activeAttributes } = (await stored(page, 'lab_run')).fight as ReturnType<typeof startLabFloor>['fight'];
+    const miss = [...Array(8)].map((_, i) => [0, 1, i + 2]).find(trio => !isValidCombination(trio.map(i => board[i]), activeAttributes).isValid)!;
+    await page.waitForTimeout(700);
+    const slots = page.locator('[data-testid^="card-slot-"]');
+    await slots.nth(miss[0]).click();
+    await slots.nth(miss[1]).click();
+    await expect(page.getByTestId('lab-learn-check')).toBeVisible();
+    await slots.nth(miss[2]).click();
+    await expect(page.getByTestId('lab-miss-note')).toContainText('Not a Set.');
+    await page.waitForTimeout(300);
+    await assertAllTextVisible(page, 'Why it was not a Set');
+    await page.getByTestId('lab-rule-btn').click();
+    await expect(page.getByTestId('lab-rule-card')).toBeVisible();
+    await expect(page.getByTestId('lab-miss-note')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
 
 test('the last blow on Big Brain, played for real, brings all three looks and keeps them', async ({ page }) => {
   test.setTimeout(90_000);

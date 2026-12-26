@@ -1,0 +1,52 @@
+# Learning the Set, and the Shop: the design
+
+What players told us: they followed the demo's orders without noticing that it was teaching a rule, so when the orders stopped they did not know what to do. Numbers and shading felt like new rules. Nobody knew what the Shop was, or Roll.
+
+## What was wrong
+
+1. The demo's checklist was a list of orders (3 orange, 3 blue, 3 purple). It never named the rule and never showed three cards that are **not** a Set.
+2. Count and shading were never taught. They began to matter on floors 2 and 5.
+3. A wrong pick in a real fight took a heart and never said why.
+4. The Shop explained itself in two paragraphs, on a screen with eight other things on it.
+5. A friend who came in by a party link was taught nothing.
+
+## One picture for one rule
+
+**The Set check** (`setCheck.ts`, `LabSetCheck.tsx`): one line for each trait that counts. Three small marks (three colors, three shapes, three numbers, three shadings), then the answer: ✓ all the same, ✓ all different, ✗ 2 and 1. The line looks the same whatever the trait is. That is the lesson: it is one rule, not four.
+
+The same picture is used everywhere a Set is talked about, alone and in a party:
+
+| Where | What it does |
+|---|---|
+| Demo | Fills in as you pick cards, and shows what the third card needs |
+| Quiz | Isolates the trait in question, then stamps the answer |
+| A real fight, while you are learning | The same, on the line under the gear |
+| A wrong pick, for everyone | Says which trait broke it, in your own cards: "2 orange and 1 blue" |
+| Tap the trait names over the board | The rule, with an example of each, any time |
+
+## The demo
+
+Color, shape, both, **quiz**, bomb, your turn.
+
+* The goals of the first two lessons are the rule itself: **Same**, **Different**, **You choose**. The third has no order to follow, so the player has to use the rule before the help stops.
+* A miss costs nothing: the cards stay in sight while the hero says why ("Not a Set. 2 orange and 1 blue."). After a second miss in a row three cards that work light up.
+* **The quiz** ("Is it a Set?"): six questions, one trait at a time, and it is where count, shading and wrong Sets are first seen. Each right answer fills the bomb. A wrong one costs nothing, is explained, and its kind comes back once.
+* The bomb is won, not given. Then: "Now you choose. Any Set hurts the foe!"
+
+## The first climb
+
+* The clock of the first floor waits for the first Set (alone only: a party's clock belongs to everybody).
+* The line under the gear says what to do, and the Set check helps, until a player has made 8 Sets with a trait. Then it goes away. Two misses in one fight bring it back for that fight.
+* Somebody who finds nothing on floor 1 is shown one card, then two, then three, for free.
+
+## A new trait
+
+Before the first floor where a trait counts that the player has not met: "New: Count. Same rule!", an example of each, three questions. It stands between the Shop's button and the fight, so no clock is running. In a party it stands before **Ready**, and a new friend gets the colors and shapes there too. It never changes what the server is sent.
+
+## The Shop, by doing
+
+First Shop: only what it needs (four cards, Roll, Fight). Buy one (you see it become yours before the guide moves on), Roll once for free, then you are on your own. Lock is shown in the first later Shop that has a card you cannot pay for. One new thing for each Shop.
+
+## Rules kept
+
+"Turn off tips" turns all of it off, except the reason for a wrong pick. No new analytics events. No engine rule changes, so no balance era.

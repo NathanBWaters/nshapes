@@ -176,7 +176,7 @@ export default {
   },
   'lab-demo-goal': {
     id: 'lab-demo-goal',
-    about: 'The demo, the first Set a new player makes: the cards fly at the foe and the goal gets its tick',
+    about: 'The demo, the first Set a new player makes: the cards fly at the foe and the Set check says why it is one, the goal gets its tick',
     path: '/dev/lab?view=demo&seed=3',
     ready: (p, h) => h.until('lab-demo-line'),
     prepare: async (p, h) => {
@@ -189,6 +189,66 @@ export default {
     },
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 110,
+  },
+  'lab-learn-miss': {
+    id: 'lab-learn-miss',
+    about: 'A learner\'s fight, three cards that are not a Set: the crosses, then the note that says why, then it leaves on the next pick',
+    path: '/dev/lab?start=true&seed=7&learn=true',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => { await dismissSpotlights(h); await h.advance(1200); thirdOfSet = await pickTwoCards(h, [0, 1, 3]); },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    actions: [{ at: 80, do: (p, h) => h.tap('card-slot-2-1') }],
+    frames: 110,
+  },
+  'lab-lesson': {
+    id: 'lab-lesson',
+    about: 'Before a floor with a new trait: the lesson opens over the Shop, then its first question',
+    path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
+    ready: (p, h) => h.until('lab-shop-view'),
+    prepare: async (p, h) => { await h.advance(900); if (await h.present('spotlight-skip')) await h.tap('spotlight-skip'); await h.advance(700); },
+    trigger: (p, h) => h.tap('lab-shop-next-floor'),
+    actions: [{ at: 60, do: (p, h) => h.tap('lab-lesson-go') }],
+    frames: 100,
+  },
+  'lab-lesson-examples': {
+    id: 'lab-lesson-examples',
+    about: 'One new trait: the same, different, and what is not a Set come in one after the other, as real cards',
+    path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
+    ready: async (p, h) => {
+      await h.until('lab-shop-view');
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\summit_progress', JSON.stringify({ v: 1, demoDone: true, taught: ['color', 'shape'], practice: {} })));
+      await p.reload();
+      await h.until('lab-shop-view');
+    },
+    prepare: async (p, h) => { await h.advance(900); if (await h.present('spotlight-skip')) await h.tap('spotlight-skip'); await h.advance(700); },
+    trigger: (p, h) => h.tap('lab-shop-next-floor'),
+    frames: 50,
+  },
+  'lab-quiz': {
+    id: 'lab-quiz',
+    about: 'The quiz, one answer: the check colors in, the hero says why, the bar fills, then the next three cards',
+    path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
+    ready: (p, h) => h.until('lab-shop-view'),
+    prepare: async (p, h) => {
+      await h.advance(900); if (await h.present('spotlight-skip')) await h.tap('spotlight-skip'); await h.advance(700);
+      await h.tap('lab-shop-next-floor'); await h.advance(900); await h.tap('lab-lesson-go'); await h.advance(900);
+    },
+    trigger: async (p, h) => {
+      const said = await p.locator('[data-testid="lab-quiz-check"]').getAttribute('aria-label');
+      await h.tap(said.split('. ').every(l => new Set(l.split(': ')[1].split(', ')).size !== 2) ? 'lab-quiz-yes' : 'lab-quiz-no');
+    },
+    actions: [{ at: 60, do: (p, h) => h.tap('lab-quiz-next') }],
+    frames: 100,
+  },
+  'lab-shop-guide': {
+    id: 'lab-shop-guide',
+    about: 'The first Shop, by doing: a card is bought and the guide moves on to the free Roll',
+    path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
+    ready: (p, h) => h.until('lab-shop-view'),
+    prepare: async (p, h) => { await h.advance(1600); },
+    trigger: async (p, h) => { await h.tap('lab-shop-offer-0'); },
+    actions: [{ at: 80, do: (p, h) => h.tap('lab-shop-reroll') }],
+    frames: 130,
   },
   'lab-win-prizes': {
     id: 'lab-win-prizes',

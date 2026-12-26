@@ -6,9 +6,8 @@ import type {
 
 const R12: Cutout = { shape: 'rounded', padding: 6, radius: 12 };
 const R14: Cutout = { shape: 'rounded', padding: 6, radius: 14 };
-const PILL: Cutout = { shape: 'pill', padding: 6 };
 
-type StepOpts = Partial<Pick<SpotlightStepSpec, 'mood' | 'ctaLabel' | 'cutout' | 'optional' | 'allowFloatingFallback' | 'interaction'>>;
+type StepOpts = Partial<Pick<SpotlightStepSpec, 'mood' | 'ctaLabel' | 'cutout' | 'optional' | 'allowFloatingFallback' | 'interaction' | 'restMs'>>;
 type StepsArg = SpotlightStepSpec | readonly SpotlightStepSpec[];
 
 const step = (
@@ -18,6 +17,7 @@ const step = (
   mood: opts.mood ?? 'victory', interaction: opts.interaction ?? 'pause',
   ctaLabel: opts.ctaLabel ?? 'Got it!', cutout: opts.cutout ?? R12,
   ...(opts.optional !== undefined ? { optional: opts.optional } : null),
+  ...(opts.restMs !== undefined ? { restMs: opts.restMs } : null),
   ...(opts.allowFloatingFallback !== undefined ? { allowFloatingFallback: opts.allowFloatingFallback } : null),
 });
 
@@ -36,12 +36,18 @@ const labMenu = (id: SpotlightTourId, priority: number, label: string, summary: 
   makeTour('lab_menu', ['lab'], id, priority, label, summary, steps);
 
 export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
-  labMenu('lab_shop_intro', 96, 'Summit Peak Shop', 'Shows first-time players where to spend Coins on 3–4 items and how top-bar Lock Mode saves items for next floor.', [
-    step('offers', 'lab:shop-offers', 'SUMMIT SHOP', 'lorc/crown-coin', 'Buy Upgrades Here!',
-      'Spend your Coins before every wave! Tap any card to buy weapons & upgrades — you can grab 3 or 4 right away!', { ctaLabel: 'Next', cutout: R14, allowFloatingFallback: true }),
-    step('lock-mode', 'lab:shop-lock', 'LOCK MODE', 'lorc/padlock', 'Save Items for Next Floor',
-      'Short on Coins? Tap Lock up top, then tap any item card to hold it for the next floor!', { mood: 'curious', ctaLabel: 'Let’s shop!', cutout: PILL, optional: true }),
+  // By doing: buy one, roll once (it is free this time), and the way out. Nothing else is on the screen in a first Shop.
+  labMenu('lab_shop_intro', 96, 'The Shop', 'The first Shop, by doing: buy a card, roll once for free, then the way to the next fight.', [
+    step('offers', 'lab:shop-offers', 'THE SHOP', 'lorc/crown-coin', 'You won coins! Buy a card',
+      'Each card makes you stronger. Tap one!', { cutout: R14, interaction: 'tap-target', restMs: 650 }),
+    step('roll', 'lab:shop-roll', 'NEW CARDS', 'lorc/recycle', 'It’s yours! Now tap Roll',
+      'Roll swaps the cards for new ones. This one is free!', { mood: 'streak', cutout: R14, interaction: 'tap-target' }),
+    step('fight', 'lab:shop-fight', 'YOUR TURN', 'lorc/crossed-swords', 'Buy more, or go fight!',
+      'You keep the coins you don’t spend.', { ctaLabel: 'Let’s shop!', cutout: R14 }),
   ]),
+  labMenu('lab_shop_lock', 90, 'Keep a card', 'The first later Shop with a card you cannot pay for yet: Lock keeps it.',
+    step('lock-mode', 'lab:shop-lock', 'KEEP A CARD', 'lorc/padlock', 'Not enough coins?',
+      'Tap Lock, then a card. It waits for you in the next Shop.', { mood: 'curious', cutout: R14 })),
   labMenu('lab_evo_intro', 95, 'Free Permanent Evolution', 'Introduces the dedicated Free Evolution window earned after defeating an Elite floor.',
     step('evo-choices', 'lab:evo-choices', 'FREE EVOLUTION', 'lorc/crystal-shine', 'Evolve 1 Weapon Free!',
       'Beating an Elite earned a free permanent Evolution! Pick a weapon to supercharge it for the rest of the run.', { mood: 'streak', ctaLabel: 'Pick one!', cutout: R14, allowFloatingFallback: true })),

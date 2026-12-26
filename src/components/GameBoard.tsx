@@ -32,8 +32,12 @@ interface GameBoardProps {
   /** The moment a Set is found, before `onMatch`. */
   onMatchStart?: () => void;
   onInvalidSelection: (trio: CardType[]) => void;
+  /** Every change of what is picked, also when it is put down again. */
+  onSelectionChange?: (picked: readonly CardType[]) => void;
   connections?: BoardConnection[];
   hintCardIds?: readonly string[];
+  /** Missed cards stay in sight while somebody explains them. */
+  keepMissed?: boolean;
   slotRef?: (index: number) => (node: View | null) => void;
   onSlotLayout?: () => void;
 }
@@ -43,12 +47,13 @@ const NO_HINTS: readonly string[] = [];
 
 /** The cards you play with: picking three, telling a Set from a miss, and dealing new cards in. What a Set does is the engine's job. */
 const GameBoard: React.FC<GameBoardProps> = ({
-  cards, columns: cols, activeAttributes, isPlayerTurn, onMatch, onMatchStart, onInvalidSelection,
-  connections = NO_LINKS, hintCardIds = NO_HINTS, slotRef, onSlotLayout,
+  cards, columns: cols, activeAttributes, isPlayerTurn, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
+  connections = NO_LINKS, hintCardIds = NO_HINTS, keepMissed = false, slotRef, onSlotLayout,
 }) => {
   recordComponentRender('GameBoard');
 
   const [selectedCards, selectedCardsRef, setSelectedCardsSync] = useSyncedState<CardType[]>([]);
+  useEffect(() => { onSelectionChange?.(selectedCards); }, [onSelectionChange, selectedCards]);
   /** Cards of a Set already played, until the engine deals over them: they cannot be picked again. */
   const playedIdsRef = useRef<Set<string>>(new Set());
 
@@ -275,7 +280,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   <BoardSlotContent
                     card={card} isSelected={selectedCards.some(c => c.id === card.id)} isHint={hintCardIds.includes(card.id)}
                     isMissed={missedCardIds.includes(card.id)} isConnected={connectedSlots.has(boardIndex)}
-                    dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn}
+                    dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} keepMissed={keepMissed}
                     spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick}
                   />
                 </View>
@@ -294,14 +299,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
 interface BoardSlotContentProps {
   card: CardType; isSelected: boolean; isHint: boolean; isMissed: boolean; isConnected: boolean;
-  dealDelayMs: number; isPlayerTurn: boolean; spaciousSingle: boolean; onClick: (card: CardType) => void;
+  dealDelayMs: number; isPlayerTurn: boolean; keepMissed: boolean; spaciousSingle: boolean; onClick: (card: CardType) => void;
 }
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
-  card, isSelected, isHint, isMissed, isConnected, dealDelayMs, isPlayerTurn, spaciousSingle, onClick,
+  card, isSelected, isHint, isMissed, isConnected, dealDelayMs, isPlayerTurn, keepMissed, spaciousSingle, onClick,
 }) {
   return (
-    <CardMotion key={card.id} selected={isSelected} pointedOut={isHint} dealDelayMs={dealDelayMs} missed={isMissed} effects>
+    <CardMotion key={card.id} selected={isSelected} pointedOut={isHint} dealDelayMs={dealDelayMs} missed={isMissed} keepVisibleOnMiss={keepMissed} effects>
       <Card card={card} selected={isSelected} isHint={isHint} onClick={onClick} disabled={!isPlayerTurn}
         isConnected={isConnected} hideSelectionCheck={isMissed} spaciousSingle={spaciousSingle} />
     </CardMotion>

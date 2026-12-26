@@ -4,13 +4,13 @@ import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { eraseSummit,canUndoImport,exportBackup,importBackup,undoImport } from '@/lab/backup';
 import { LAB_FIGHTER_PASSIVES,LAB_RELIC_MAP,LAB_RELICS,LAB_WEAPON_MAP } from '@/lab/catalog';
 import { crewStories,type CrewClimber,type CrewStats } from '@/lab/crewStory';
-import { DEMO_LESSONS,demoAnswer,demoLesson,demoMistake,isDemoRun,playDemoSet,startDemo,turnDemoPage } from '@/lab/demo';
+import { answerDemoQuiz,DEMO_LESSONS,demoAnswer,demoLesson,demoMistake,isDemoRun,nextDemoQuestion,playDemoSet,startDemo,turnDemoPage } from '@/lab/demo';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
 import { dressedIn,wears } from '@/lab/LabLookPieces';
 import { LAB_LOOKS,labLook,lookHint } from '@/lab/looks';
 import { createLabRunForFighter,generateLabShop,startLabFloor } from '@/lab/engine';
 import {
-countClimb,giveWonLooks,hardestWin,heroNextIn,isNewPlayer,loadSummitProgress,looksWon,markDemoDone,nextLook,SUMMIT_PROGRESS_KEY,winSummit,
+countClimb,countPractice,giveWonLooks,hardestWin,heroNextIn,isNewPlayer,isPracticing,loadSummitProgress,looksWon,markDemoDone,markTaught,nextLook,SUMMIT_PROGRESS_KEY,traitsToTeach,winSummit,
 } from '@/lab/progress';
 import { clearLabRun,LAB_RUN_KEY,loadLabRun,saveLabRun } from '@/lab/runSave';
 import { heroWhoBrings,LAB_LOCKED_HEROES,LAB_SIGNATURE_ITEM,LAB_STARTING_HEROES } from '@/lab/signatures';
@@ -175,6 +175,14 @@ describe('the demo', () => {
       expect(isDemoRun(run)).toBe(true);
       const hearts = run.hearts;
       while (fight.status === 'playing' && sets < 60) {
+        // Every other player gets each question wrong the first time: the quiz still ends, and still pays.
+        for (let asked = 0; demo.quiz && !demo.turning; asked++) {
+          expect(asked).toBeLessThan(20);
+          const { at, planned, questions } = demo.quiz;
+          demo = nextDemoQuestion(answerDemoQuiz(demo, questions[at].isSet !== (seed % 2 === 1 && at < planned)));
+          expect(demo.line.length).toBeLessThanOrEqual(62);
+        }
+        if (demo.turning) { ({ run, fight, demo } = turnDemoPage(demo, run, fight)); continue; }
         const trio = demoAnswer(demo, fight.board);
         expect([seed, demo.lesson, sets, trio?.length]).toEqual([seed, demo.lesson, sets, 3]);
         const played = playDemoSet(demo, run, fight, trio!);
@@ -191,7 +199,26 @@ describe('the demo', () => {
     for (const line of DEMO_LESSONS.flatMap(l => [l.open, l.done, ...l.goals.map(g => g.ask)])) expect(line.length).toBeLessThanOrEqual(62);
     const { fight, demo } = startDemo(3);
     const pick = (c: string, n: number) => fight.board.filter(x => x.color === c).slice(0, n);
-    expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe('Almost! That was 2 orange and 1 blue. All the same, or all different!');
+    expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe('Not a Set. 2 orange and 1 blue. All the same, or all different!');
+  });
+});
+
+describe('what a player has been shown', () => {
+  it('a new player is shown every trait, the demo covers colors and shapes, and somebody who has won knows it all', () => {
+    expect(traitsToTeach(['shape', 'color', 'number'])).toEqual(['color', 'shape', 'number']);
+    markDemoDone();
+    expect(traitsToTeach(['shape', 'color', 'number'])).toEqual(['number']);
+    markTaught(['number']);
+    expect(traitsToTeach(['shape', 'color', 'number', 'shading'])).toEqual(['shading']);
+    win('Sly Fox');
+    expect([traitsToTeach(['shading']), isPracticing(['shading'])]).toEqual([[], false]);
+  });
+  it('helps until eight Sets have been made with a trait, and leaves old climbers alone', () => {
+    markDemoDone();
+    for (let i = 0; i < 8; i++) { expect(isPracticing(['color', 'shape'])).toBe(true); countPractice(['color', 'shape']); }
+    expect([isPracticing(['color', 'shape']), isPracticing(['color', 'number'])]).toEqual([false, true]);
+    storage.set(SUMMIT_PROGRESS_KEY, JSON.stringify({ v: 1, demoDone: true, climbs: 3 }));
+    expect([isPracticing(['color', 'shape']), traitsToTeach(['color', 'number'])]).toEqual([false, ['number']]);
   });
 });
 

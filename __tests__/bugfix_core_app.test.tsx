@@ -173,7 +173,7 @@ describe('Core App Bugfix Regressions', () => {
         };
         const view = render(wrapSafeArea(<SpotlightAppProvider><Harness /></SpotlightAppProvider>));
         try {
-          await act(async () => { ctrl!.triggerTour('lab_shop_intro', { force: true }); await Promise.resolve(); await Promise.resolve(); });
+          await act(async () => { ctrl!.triggerTour('lab_shop_lock', { force: true }); await Promise.resolve(); await Promise.resolve(); });
           expect([ctrl!.session?.stepIndex, ctrl!.session?.rect !== null]).toEqual([0, true]);
           await act(async () => {
             win.dispatchKey('Enter', { repeat: true }); win.dispatchKey('Enter', { ctrlKey: true }); win.dispatchKey('Escape', { repeat: true });
@@ -182,7 +182,7 @@ describe('Core App Bugfix Regressions', () => {
           });
           expect(ctrl!.session?.stepIndex).toBe(0);
           await act(async () => { win.dispatchKey('Enter', { repeat: false }); await Promise.resolve(); });
-          expect(ctrl!.session?.stepIndex).toBe(1);
+          expect(ctrl!.session).toBeNull();
         } finally { view.unmount(); }
       });
     });

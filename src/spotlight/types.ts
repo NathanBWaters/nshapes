@@ -17,12 +17,14 @@ export type HandDirection = 'up' | 'down' | 'left' | 'right';
 export interface SpotlightStepSpec {
   stepId: string; targetId: string; title: string; body: string;
   badge?: string; icon?: IconName; mood?: SpeakerMood; interaction: StepInteraction;
+  /** After the tap: how long the player looks at what it did before the guide moves on. */
+  restMs?: number;
   ctaLabel?: string; cutout?: Cutout; handDirection?: HandDirection;
   optional?: boolean; advanceOnUnmount?: boolean; allowFloatingFallback?: boolean;
 }
 
 export type SpotlightTourId =
-  | 'lab_shop_intro' | 'lab_evo_intro' | 'lab_pinata_auto'
+  | 'lab_shop_intro' | 'lab_shop_lock' | 'lab_evo_intro' | 'lab_pinata_auto'
   | 'lab_marked_card' | 'lab_floor_retry' | 'lab_hidden_chest';
 
 export interface SpotlightTourSpec {

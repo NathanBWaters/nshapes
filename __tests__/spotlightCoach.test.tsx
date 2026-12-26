@@ -90,10 +90,13 @@ describe('Spotlight Coach System', () => {
 
     it('covers the shop, evolutions, bonus cards, hidden chests and retries, and pauses the game in menus', () => {
       expect(SPOTLIGHT_CATALOG.map(t => t.id).sort()).toEqual([
-        'lab_evo_intro', 'lab_floor_retry', 'lab_hidden_chest', 'lab_marked_card', 'lab_pinata_auto', 'lab_shop_intro',
+        'lab_evo_intro', 'lab_floor_retry', 'lab_hidden_chest', 'lab_marked_card', 'lab_pinata_auto', 'lab_shop_intro', 'lab_shop_lock',
       ]);
-      for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat') expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
-      expect(getTour('lab_shop_intro').steps.map(s => s.targetId)).toEqual(['lab:shop-offers', 'lab:shop-lock']);
+      // The first Shop is learned by doing it: buying and rolling are real taps, and the way out is only pointed at.
+      expect(getTour('lab_shop_intro').steps.map(s => [s.targetId, s.interaction])).toEqual([
+        ['lab:shop-offers', 'tap-target'], ['lab:shop-roll', 'tap-target'], ['lab:shop-fight', 'pause'],
+      ]);
+      for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat' && tour.id !== 'lab_shop_intro') expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
     });
   });
 

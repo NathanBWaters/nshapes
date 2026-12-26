@@ -5,12 +5,13 @@
  * hero brings the item made for them. And a win brings that hero's look for the difficulty, with every easier one
  * they did not have yet (`looks.ts`).
  */
-import type { CharacterName } from '@/types';
+import type { AttributeName, CharacterName } from '@/types';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 import { LAB_DIFFICULTIES, labDifficulty, labDifficultyRank } from './difficulty';
 import { looksUpTo, LAB_LOOKS, type LabLook } from './looks';
 import { LAB_RUN_KEY } from './runSave';
+import { inTeachingOrder, SET_TRAITS, type SetTrait } from './setCheck';
 import { LAB_FRIEND_OF, LAB_LOCKED_HEROES, LAB_SIGNATURE_ITEM, LAB_STARTING_HEROES } from './signatures';
 import type { LabDifficultyId, LabRunState } from './types';
 
@@ -37,10 +38,18 @@ export interface SummitProgress {
   lastHero: CharacterName | null;
   lastDifficulty: LabDifficultyId;
   rewards: SummitRewards | null;
+  /** Traits this player has been shown (the demo, or the lesson before the first floor that has one). */
+  taught: SetTrait[];
+  /** Sets made in a climb with each trait, up to `PRACTICED`: until then the Set check helps. */
+  practice: Partial<Record<SetTrait, number>>;
 }
 
+/** After this many Sets with a trait the help goes away. */
+export const PRACTICED = 8;
+const allPracticed = (traits: readonly SetTrait[]): SummitProgress['practice'] => Object.fromEntries(traits.map(t => [t, PRACTICED]));
+
 const fresh = (): SummitProgress => ({
-  v: 1, heroes: [...LAB_STARTING_HEROES], items: [], wins: {}, demoDone: false, climbs: 0, lastHero: null, lastDifficulty: 'standard', rewards: null,
+  v: 1, heroes: [...LAB_STARTING_HEROES], items: [], wins: {}, demoDone: false, climbs: 0, lastHero: null, lastDifficulty: 'standard', rewards: null, taught: [], practice: {},
 });
 
 const CAST: ReadonlySet<string> = new Set([...LAB_STARTING_HEROES, ...LAB_LOCKED_HEROES]);
@@ -52,6 +61,9 @@ export function loadSummitProgress(): SummitProgress {
   try {
     const raw = JSON.parse(storage.getString(SUMMIT_PROGRESS_KEY) ?? 'null') as Partial<SummitProgress> | null;
     if (!raw || typeof raw !== 'object') return base;
+    // From before there were lessons: somebody who has reached the top knows every trait, a climb means colors and shapes.
+    const won = !Array.isArray(raw.taught) && Boolean(raw.wins && typeof raw.wins === 'object' && Object.keys(raw.wins).length);
+    const old = !Array.isArray(raw.taught) && (raw.climbs ?? 0) > 0;
     const heroes = strings(raw.heroes).filter(h => CAST.has(h)) as CharacterName[];
     return {
       ...base,
@@ -63,6 +75,8 @@ export function loadSummitProgress(): SummitProgress {
       lastHero: raw.lastHero && CAST.has(raw.lastHero) ? raw.lastHero : null,
       lastDifficulty: LAB_DIFFICULTIES.some(d => d.id === raw.lastDifficulty) ? (raw.lastDifficulty as LabDifficultyId) : 'standard',
       rewards: raw.rewards && typeof raw.rewards.runId === 'string' && Array.isArray(raw.rewards.looks) ? raw.rewards : null,
+      taught: won ? [...SET_TRAITS] : inTeachingOrder(strings(raw.taught) as AttributeName[]),
+      practice: won ? allPracticed(SET_TRAITS) : old ? allPracticed(['color', 'shape']) : raw.practice && typeof raw.practice === 'object' ? raw.practice : {},
     };
   } catch { return base; }
 }
@@ -80,7 +94,26 @@ export function isNewPlayer(): boolean {
   try { return !PLAYED_BEFORE_KEYS.some(k => Boolean(storage.getString(k))); } catch { return true; }
 }
 
-export const markDemoDone = (): void => { change({ demoDone: true }); };
+export const markDemoDone = (): void => { change({ demoDone: true, taught: inTeachingOrder(['color', 'shape', ...loadSummitProgress().taught]) }); };
+
+/** The traits of these that this player has not been shown yet. Everybody who has played before knows colors and shapes. */
+export function traitsToTeach(traits: readonly AttributeName[]): SetTrait[] {
+  const { taught } = loadSummitProgress(), played = !isNewPlayer();
+  return inTeachingOrder(traits).filter(t => !taught.includes(t) && !(played && (t === 'color' || t === 'shape')));
+}
+export const markTaught = (traits: readonly AttributeName[]): void => { change({ taught: inTeachingOrder([...loadSummitProgress().taught, ...traits]) }); };
+/** Still learning one of these: the Set check stays under the gear. */
+export const isPracticing = (traits: readonly AttributeName[]): boolean => {
+  const { practice } = loadSummitProgress();
+  return inTeachingOrder(traits).some(t => (practice[t] ?? 0) < PRACTICED);
+};
+export function countPractice(traits: readonly AttributeName[]): void {
+  const { practice } = loadSummitProgress();
+  const due = inTeachingOrder(traits).filter(t => (practice[t] ?? 0) < PRACTICED);
+  if (due.length) change({ practice: { ...practice, ...Object.fromEntries(due.map(t => [t, (practice[t] ?? 0) + 1])) } });
+}
+/** "Show the tips again" brings the lessons back too. */
+export const forgetLessons = (): void => { change({ taught: [], practice: {} }); };
 export const rememberPick = (hero: CharacterName, difficulty: LabDifficultyId): void => { change({ lastHero: hero, lastDifficulty: difficulty }); };
 export const countClimb = (hero: CharacterName, difficulty: LabDifficultyId): void => {
   change({ climbs: loadSummitProgress().climbs + 1, lastHero: hero, lastDifficulty: difficulty, demoDone: true });
@@ -129,7 +162,7 @@ export function winSummit(run: Pick<LabRunState, 'runId' | 'seed' | 'fighter' | 
     looks: looksUpTo(run.fighter, difficulty.id).filter(look => !hasLook(p, look)).map(look => look.difficulty),
   };
   giveWonLooks(save({
-    ...p, rewards,
+    ...p, rewards, taught: [...SET_TRAITS], practice: allPracticed(SET_TRAITS),
     heroes: hero ? [...p.heroes, hero] : p.heroes,
     items: item ? [...p.items, item] : p.items,
     wins: { ...p.wins, [run.fighter]: { ...wins, [difficulty.id]: (wins[difficulty.id] ?? 0) + 1 } },

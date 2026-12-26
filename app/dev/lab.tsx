@@ -43,6 +43,7 @@ export default function DevLabStudio() {
     difficulty?: string;
     unlock?: string;
     crew?: string;
+    learn?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -96,6 +97,7 @@ export default function DevLabStudio() {
       devForceHiddenChestSlot={devForceHiddenChestSlot}
       devOpenChestNow={devOpenChestNow}
       devBoot={devBoot}
+      devLearn={firstParam(params.learn) === 'true'}
     />
   );
 }

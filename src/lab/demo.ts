@@ -2,29 +2,31 @@
  * The demo: what a new player lands in when they press Start. It is a real Summit fight (`LabMode` plays it, with the
  * same board, chains and knockout), on boards dealt here so that every next step of the lesson is always there to find.
  *
- * One idea at a time, by doing it: match by colour, then by shape, then by both, then with a first weapon.
+ * One idea at a time, by doing it: match by color, then by shape, then by both. Then a quiz ("Is this a Set?") that wins
+ * the first weapon, and a last board with no orders. The goals are the rule itself (all different, all the same, then
+ * "you choose"), so what a player learns to follow is the rule and not the list.
  * It cannot be lost: there is no clock and a wrong pick costs nothing, it is only explained.
  */
 import type { AttributeName, Card, Color, Shape } from '@/types';
-import { cardColorLabel } from '@/utils/cardColors';
 import { createLabRunForFighter, resolveLabMatch, startLabFloor, type ResolveLabMatchResult } from './engine';
+import { SET_RULE, sayMiss } from './setCheck';
+import { answerQuiz, DEMO_ASKS, nextQuestion, quizDone, quizLine, startQuiz, type SetQuiz } from './setLesson';
 import type { LabFightState, LabRunState } from './types';
 
 const COLORS: readonly Color[] = ['red', 'green', 'purple'];
 const SHAPES: readonly Shape[] = ['oval', 'diamond', 'squiggle'];
 export type DemoLook = readonly [color: Color, shape: Shape];
 
-const PLURAL: Readonly<Record<Shape, string>> = { oval: 'circles', diamond: 'triangles', squiggle: 'bolts' };
-const ONE: Readonly<Record<Shape, string>> = { oval: 'circle', diamond: 'triangle', squiggle: 'bolt' };
-
 export interface DemoGoal {
   id: string;
-  /** Three cards that do it: drawn on the checklist, and dealt when the board has none. */
+  /** What the checklist calls it. Without a name it shows the three cards. */
+  name?: string;
+  /** Three cards that do it: dealt when the board has none. */
   looks: readonly [DemoLook, DemoLook, DemoLook];
   /** What the hero says while it is the next thing to try. */
   ask: string;
 }
-export type DemoLessonId = 'color' | 'shape' | 'both' | 'weapon';
+export type DemoLessonId = 'color' | 'shape' | 'both' | 'quiz' | 'weapon';
 export interface DemoLesson {
   id: DemoLessonId;
   traits: readonly AttributeName[];
@@ -36,38 +38,43 @@ export interface DemoLesson {
   hpFloor: number;
 }
 
+const YOU_CHOOSE = 'Now you choose: all the same, or all different!';
+
 export const DEMO_LESSONS: readonly DemoLesson[] = [
   {
     id: 'color', traits: ['color'], hpFloor: 0.75,
     open: 'Pick 3 cards: all the same color, or all different colors!',
     done: 'You know colors! Now shapes.',
     goals: [
-      { id: 'color:mix', looks: [['red', 'oval'], ['green', 'oval'], ['purple', 'oval']], ask: 'Now 3 different colors!' },
-      ...COLORS.map((c): DemoGoal => ({ id: `color:${c}`, looks: [[c, 'oval'], [c, 'oval'], [c, 'oval']], ask: `Now 3 ${cardColorLabel(c)} ones!` })),
+      { id: 'color:same', name: 'Same', looks: [['red', 'oval'], ['red', 'oval'], ['red', 'oval']], ask: 'Now 3 of the same color!' },
+      { id: 'color:mix', name: 'Different', looks: [['red', 'oval'], ['green', 'oval'], ['purple', 'oval']], ask: 'Now 3 different colors!' },
+      { id: 'color:any', name: 'You choose', looks: [['green', 'oval'], ['green', 'oval'], ['green', 'oval']], ask: YOU_CHOOSE },
     ],
   },
   {
-    id: 'shape', traits: ['shape'], hpFloor: 0.53,
-    open: 'Same trick with shapes: all the same, or all different!',
+    id: 'shape', traits: ['shape'], hpFloor: 0.58,
+    open: 'Same rule with shapes: all the same, or all different!',
     done: 'You know shapes! Now both at once.',
     goals: [
-      { id: 'shape:mix', looks: [['red', 'oval'], ['red', 'diamond'], ['red', 'squiggle']], ask: 'Now 3 different shapes!' },
-      ...SHAPES.map((x): DemoGoal => ({ id: `shape:${x}`, looks: [['red', x], ['red', x], ['red', x]], ask: `Now 3 ${PLURAL[x]}!` })),
+      { id: 'shape:same', name: 'Same', looks: [['red', 'diamond'], ['red', 'diamond'], ['red', 'diamond']], ask: 'Now 3 of the same shape!' },
+      { id: 'shape:mix', name: 'Different', looks: [['red', 'oval'], ['red', 'diamond'], ['red', 'squiggle']], ask: 'Now 3 different shapes!' },
+      { id: 'shape:any', name: 'You choose', looks: [['red', 'squiggle'], ['red', 'squiggle'], ['red', 'squiggle']], ask: YOU_CHOOSE },
     ],
   },
   {
-    id: 'both', traits: ['shape', 'color'], hpFloor: 0.3,
+    id: 'both', traits: ['shape', 'color'], hpFloor: 0.4,
     open: 'Now check both: the colors AND the shapes!',
-    done: 'You can do it all! Here is your first weapon.',
+    done: 'You can do it all! Now win your first weapon.',
     goals: [
       { id: 'both:mix', looks: [['red', 'oval'], ['green', 'diamond'], ['purple', 'squiggle']], ask: 'Find 3 with every color AND every shape!' },
       { id: 'both:color', looks: [['green', 'oval'], ['green', 'diamond'], ['green', 'squiggle']], ask: 'Find 3 of one color, with 3 different shapes!' },
       { id: 'both:shape', looks: [['red', 'diamond'], ['green', 'diamond'], ['purple', 'diamond']], ask: 'Find 3 of one shape, in 3 different colors!' },
     ],
   },
+  { id: 'quiz', traits: ['shape', 'color'], hpFloor: 0.4, open: 'Quick quiz! Is this a Set?', done: 'You know what a Set is! You win a bomb!', goals: [] },
   {
     id: 'weapon', traits: ['shape', 'color'], hpFloor: 0,
-    open: 'Blast Powder! Make a Set and watch it go BOOM!',
+    open: 'Your bomb! Find any Set and watch it go BOOM!',
     done: '', goals: [],
   },
 ];
@@ -81,6 +88,8 @@ export interface DemoState {
   turning: boolean;
   line: string;
   tone: 'ask' | 'cheer' | 'oops';
+  /** The quiz, while its lesson is on. */
+  quiz: SetQuiz | null;
 }
 
 /** How a demo's run is told from a climb (the fight event says so). */
@@ -118,18 +127,21 @@ const kinds = (cards: readonly Card[], trait: 'color' | 'shape'): number => new 
 export function demoGoalOf(lesson: DemoLesson, cards: readonly Card[]): string | null {
   if (cards.length !== 3) return null;
   const colors = kinds(cards, 'color'), shapes = kinds(cards, 'shape');
-  if (lesson.id === 'color') return colors === 3 ? 'color:mix' : colors === 1 ? `color:${cards[0].color}` : null;
-  if (lesson.id === 'shape') return shapes === 3 ? 'shape:mix' : shapes === 1 ? `shape:${cards[0].shape}` : null;
+  if (lesson.id === 'color') return colors === 3 ? 'color:mix' : colors === 1 ? 'color:same' : null;
+  if (lesson.id === 'shape') return shapes === 3 ? 'shape:mix' : shapes === 1 ? 'shape:same' : null;
   if (lesson.id !== 'both') return null;
   return colors === 3 && shapes === 3 ? 'both:mix' : colors === 1 && shapes === 3 ? 'both:color' : shapes === 1 && colors === 3 ? 'both:shape' : null;
 }
+
+/** The next thing to try is "you choose": any Set does it. */
+const isAnyGoal = (goal: DemoGoal | null): boolean => goal === null || goal.id.endsWith(':any');
 
 /** Three cards on the board that do the next step (or any Set, once there is no step left). */
 export function demoAnswer(d: DemoState, board: readonly Card[]): Card[] | null {
   const lesson = demoLesson(d), goal = demoGoal(d);
   for (let a = 0; a < board.length; a++) for (let b = a + 1; b < board.length; b++) for (let c = b + 1; c < board.length; c++) {
     const trio = [board[a], board[b], board[c]];
-    if (goal ? demoGoalOf(lesson, trio) === goal.id : lesson.traits.every(t => kinds(trio, t as 'color' | 'shape') !== 2)) return trio;
+    if (goal && !isAnyGoal(goal) ? demoGoalOf(lesson, trio) === goal.id : lesson.traits.every(t => kinds(trio, t as 'color' | 'shape') !== 2)) return trio;
   }
   return null;
 }
@@ -145,17 +157,19 @@ export function startDemo(seed = 11): { run: LabRunState; fight: LabFightState; 
       enemy: { ...opened.fight.enemy, startTraits: lesson.traits, shiftAtHpPct: undefined, shiftTraits: undefined, shiftBanner: undefined },
       connections: [], shields: 0, hiddenChestSlot: null,
     },
-    demo: { lesson: 0, done: [], sets: 0, turning: false, line: lesson.open, tone: 'ask' },
+    demo: { lesson: 0, done: [], sets: 0, turning: false, line: lesson.open, tone: 'ask', quiz: null },
   };
 }
 
+const BOTH_MIX = DEMO_LESSONS.find(l => l.id === 'both')!.goals[0].looks;
 const CHEERS = ['Nice!', 'Yes!', 'You got it!', 'Great!'] as const;
 
 /** One Set in the demo: the real engine plays it, then the lesson looks at what it was. */
 export function playDemoSet(demo: DemoState, run: LabRunState, fight: LabFightState, trio: Card[]): { demo: DemoState; result: ResolveLabMatchResult } {
   const result = resolveLabMatch(run, fight, trio);
   if (!result.valid) return { demo, result };
-  const lesson = demoLesson(demo), hit = demoGoalOf(lesson, trio);
+  const lesson = demoLesson(demo), asked = demoGoal(demo);
+  const hit = asked && isAnyGoal(asked) ? asked.id : demoGoalOf(lesson, trio);
   const done = hit && !demo.done.includes(hit) ? [...demo.done, hit] : demo.done;
   const next: DemoState = { ...demo, done, sets: demo.sets + 1, tone: 'cheer' };
   const turning = lesson.goals.length > 0 && lesson.goals.every(g => done.includes(g.id));
@@ -170,16 +184,17 @@ export function playDemoSet(demo: DemoState, run: LabRunState, fight: LabFightSt
   // The next step is always there to find: if the new cards did not bring it, three of them become it.
   if (!turning && !demoAnswer(next, board)) {
     const fresh = shuffled(board.map((c, i) => (kept.has(c.id) ? -1 : i)).filter(i => i >= 0), dice).slice(0, 3);
-    const looks = shuffled(goal?.looks ?? DEMO_LESSONS[2].goals[0].looks, dice);
+    const looks = shuffled(goal?.looks ?? BOTH_MIX, dice);
     board = board.map((c, i) => (fresh.includes(i) ? plainCard(c.id, looks[fresh.indexOf(i)]) : c));
   }
 
   const floor = Math.round(fight.foeMaxHp * lesson.hpFloor);
   const alive = lesson.hpFloor > 0;
   const foeHp = Math.max(floor, result.fight.foeHp);
-  const cheer = CHEERS[(next.sets + demo.lesson) % CHEERS.length];
+  // The very first one is given its name.
+  const cheer = demo.lesson === 0 && next.sets === 1 ? 'That’s a Set!' : CHEERS[(next.sets + demo.lesson) % CHEERS.length];
   const line = turning ? lesson.done
-    : lesson.id === 'weapon' ? (foeHp > 0 ? 'BOOM! Your weapon hit the cards around it. Finish the foe!' : 'You did it!')
+    : lesson.id === 'weapon' ? (foeHp > 0 ? 'BOOM! Now you choose. Any Set hurts the foe!' : 'You did it!')
     : `${cheer} ${goal?.ask ?? ''}`.trim();
   return {
     demo: { ...next, turning, line },
@@ -194,7 +209,7 @@ export function playDemoSet(demo: DemoState, run: LabRunState, fight: LabFightSt
 export function turnDemoPage(demo: DemoState, run: LabRunState, fight: LabFightState): { demo: DemoState; run: LabRunState; fight: LabFightState } {
   const index = Math.min(DEMO_LESSONS.length - 1, demo.lesson + 1), lesson = DEMO_LESSONS[index];
   return {
-    demo: { lesson: index, done: [], sets: 0, turning: false, line: lesson.open, tone: 'ask' },
+    demo: { lesson: index, done: [], sets: 0, turning: false, line: lesson.open, tone: 'ask', quiz: lesson.id === 'quiz' ? startQuiz(DEMO_ASKS, run.seed) : null },
     run: lesson.id === 'weapon' ? { ...run, weapons: ['blast-powder'] } : run,
     fight: {
       ...fight, board: dealBoard(lesson, lesson.id, diceFrom(run.seed + index * 53)),
@@ -205,14 +220,23 @@ export function turnDemoPage(demo: DemoState, run: LabRunState, fight: LabFightS
   };
 }
 
+/** An answer in the quiz: the hero says why. */
+export function answerDemoQuiz(demo: DemoState, isSet: boolean): DemoState {
+  if (!demo.quiz || demo.turning) return demo;
+  const quiz = answerQuiz(demo.quiz, isSet);
+  return { ...demo, quiz, ...quizLine(quiz) };
+}
+/** The next question, or the end of the quiz: the page turns and the weapon is theirs. */
+export function nextDemoQuestion(demo: DemoState): DemoState {
+  if (!demo.quiz || demo.turning) return demo;
+  const quiz = nextQuestion(demo.quiz);
+  // The last question stays on the table while the hero hands over the prize.
+  if (quizDone(quiz)) return { ...demo, turning: true, line: demoLesson(demo).done, tone: 'cheer' };
+  return { ...demo, quiz, ...quizLine(quiz) };
+}
+
 /** A wrong pick, in the player's own cards: "2 orange and 1 blue." */
 export function demoMistake(demo: DemoState, trio: readonly Card[]): DemoState {
-  const lesson = demoLesson(demo);
-  const trait = lesson.traits.find(t => kinds(trio, t as 'color' | 'shape') === 2) as 'color' | 'shape' | undefined;
-  if (!trait) return demo;
-  const counts = new Map<string, number>();
-  for (const c of trio) counts.set(c[trait], (counts.get(c[trait]) ?? 0) + 1);
-  const said = [...counts.entries()].sort((a, b) => b[1] - a[1])
-    .map(([value, n]) => `${n} ${trait === 'color' ? cardColorLabel(value) : n > 1 ? PLURAL[value as Shape] : ONE[value as Shape]}`).join(' and ');
-  return { ...demo, tone: 'oops', line: `Almost! That was ${said}. All the same, or all different!` };
+  const why = sayMiss(trio, demoLesson(demo).traits);
+  return why ? { ...demo, tone: 'oops', line: `Not a Set. ${why} ${SET_RULE}` } : demo;
 }

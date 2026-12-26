@@ -270,9 +270,12 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     shown: false, autoShown: new Set<string>(),
     failed: new Map<string, { targetRef: React.RefObject<View | null> | null; attempts: number }>(),
     pendingId: null as string | null, lastStepKey: '',
+    restTimer: null as ReturnType<typeof setTimeout> | null,
   });
   const latestRef = useRef({ androidTopOffset, tourState, persisted, autoEnabled, override: view.override });
   latestRef.current = { androidTopOffset, tourState, persisted, autoEnabled, override: view.override };
+
+  useEffect(() => () => { if (metaRef.current.restTimer) clearTimeout(metaRef.current.restTimer); }, []);
 
   const { publicActions, internal } = useMemo(() => {
     const meta = metaRef.current;
@@ -445,7 +448,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       },
       notifyTargetActivated: (targetId: string) => {
         const active = getActive();
-        if (active?.step?.targetId === targetId && active.step.interaction === 'tap-target') advanceOrFinish(active.spec, active.st.stepIndex);
+        if (active?.step?.targetId !== targetId || active.step.interaction !== 'tap-target') return;
+        const { spec, st, step } = active;
+        if (!step.restMs) return advanceOrFinish(spec, st.stepIndex);
+        if (meta.restTimer) return;
+        // What the tap did is seen first; then the guide moves on, if it is still where it was.
+        meta.restTimer = setTimeout(() => {
+          meta.restTimer = null;
+          const now = getActive();
+          if (now?.spec.id === spec.id && now.st.stepIndex === st.stepIndex) advanceOrFinish(spec, st.stepIndex);
+        }, step.restMs);
       },
       registerPortalHost: (hostId: string) => setPortalStack(prev => (prev.includes(hostId) ? prev : [...prev, hostId])),
       unregisterPortalHost: (hostId: string) => setPortalStack(prev => prev.filter(id => id !== hostId)),

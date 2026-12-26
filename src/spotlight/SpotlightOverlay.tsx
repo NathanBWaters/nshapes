@@ -236,6 +236,10 @@ const fadeTo = (to: number, duration: number, easing = EASE.ui, delay = 0, cb?: 
   return delay > 0 ? stayDelay(delay, anim) : anim;
 };
 
+/** What a tap really did (a card bought) cannot be taken back, so there is no way back past such a step. */
+const canGoBack = (session: ActiveSpotlightSession | null | undefined): boolean =>
+  Boolean(session && !session.isFirst && !session.tour.steps.slice(0, session.tour.steps.findIndex(x => x.stepId === session.step.stepId)).some(x => x.interaction === 'tap-target'));
+
 export const SpotlightOverlay: React.FC = () => {
   const spotlight = useSpotlightOptional();
   const stapleUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -390,7 +394,7 @@ export const SpotlightOverlay: React.FC = () => {
     onNavigate: navEnabled
       ? dir => {
           if (exiting || session?.measuring) return;
-          if (dir === 'left' && !session?.isFirst) spotlight?.back();
+          if (dir === 'left' && canGoBack(session)) spotlight?.back();
           else if (dir === 'right' && session?.step.interaction === 'pause') spotlight?.next();
         }
       : undefined,
@@ -430,7 +434,7 @@ export const SpotlightOverlay: React.FC = () => {
   if (!spotlight || !activeSession || !layout) return null;
   const { hole: resolvedHole, dock, isTapTarget, svgPath, hand, scrimBands } = layout;
 
-  const { step, stepIndex, totalSteps, isFirst, isLast } = activeSession;
+  const { step, stepIndex, totalSteps, isLast } = activeSession;
   const isNonBlocking = Boolean(activeSession.nonBlocking);
   const scrimFill = activeSession.tour.category === 'combat' ? COMBAT_SCRIM : MENU_SCRIM;
   const ctaLabel = isLast && (!step.ctaLabel || step.ctaLabel === 'Next') ? 'Got it!' : (step.ctaLabel ?? 'Next');
@@ -661,7 +665,7 @@ export const SpotlightOverlay: React.FC = () => {
                     textStyle={[st.exitAllText, compactFooter && { fontSize: 11 }]}
                   />
                   <View style={[st.ctaGroup, compactFooter && { gap: 4 }]}>
-                    {!isFirst && (
+                    {canGoBack(activeSession) && (
                       <PopIn delay={0}>
                         <PaperBtn
                           testID="spotlight-back" onPress={() => { if (!busy) spotlight.back(); }}

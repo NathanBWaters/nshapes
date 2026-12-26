@@ -41,6 +41,7 @@ import { useFeedbackStore } from '@/feedback/store';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { canUndoImport, eraseSummit, exportBackup, importBackup, undoImport } from '@/lab/backup';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
+import { forgetLessons } from '@/lab/progress';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { useSocialProfile } from '@/social/profile';
@@ -758,10 +759,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         if (spotlight) spotlight.setGuidesDisabled(nextDisabled);
                         else SpotlightStorage.setDisabled(nextDisabled);
                       }} />} />
-                  <SettingRow icon="lorc/open-book" iconSize={20} title="Reset Guided Spotlights" textScale={textScale}
-                    subtitle={guidesResetDone ? 'All guides reset — they will walk you through again!' : 'Replay every combat & menu spotlight tutorial from scratch'}
+                  <SettingRow icon="lorc/open-book" iconSize={20} title="Show the tips again" textScale={textScale}
+                    subtitle={guidesResetDone ? 'Done! You will see them again.' : 'Every tip, and the short lesson before a new trait'}
                     right={<ToggleBtn testID="options-spotlight-guides-reset" on={false} label={guidesResetDone ? 'DONE' : 'RESET'} textScale={textScale}
-                      onPress={() => { triggerHaptic('light'); SpotlightStorage.resetAll(); setGuidesResetDone(true); }} />} />
+                      onPress={() => { triggerHaptic('light'); SpotlightStorage.resetAll(); forgetLessons(); setGuidesResetDone(true); }} />} />
                   {Platform.OS === 'web' && (
                     <SettingRow icon="lorc/gear-hammer" iconSize={20} title="Keyboard Controls" subtitle="Customize board hotkeys & swap Confirm/Back" textScale={textScale}
                       right={<ToggleBtn testID="options-keyboard-controls" on={false} label="KEYS" textScale={textScale} onPress={() => setShowKeybindings(true)} />} />

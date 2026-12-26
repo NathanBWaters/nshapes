@@ -72,12 +72,12 @@ async function stopLocalCoopWorker(child: ChildProcess | null): Promise<void> {
   });
 }
 
-const phone = async (browser: Browser, name: string): Promise<{ page: Page; errors: string[] }> => {
+const phone = async (browser: Browser, name: string, isNew = false): Promise<{ page: Page; errors: string[] }> => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
-  await page.addInitScript(prefix => {
+  if (!isNew) await page.addInitScript(prefix => {
     localStorage.setItem(`${prefix}spotlight_guides_v1`, JSON.stringify({ version: 1, seenIds: [], disabledAll: true }));
     if (!localStorage.getItem(`${prefix}summit_progress`)) localStorage.setItem(`${prefix}summit_progress`, JSON.stringify({ v: 1, demoDone: true, climbs: 2, lastHero: 'Corgi' }));
   }, KEY);
@@ -116,4 +116,39 @@ test('two friends: a room, an invite link, both ready, and the same foe on two b
   await host.page.waitForTimeout(900);
   await assertAllTextVisible(host.page, 'Co-op fight');
   expect([...host.errors, ...guest.errors]).toEqual([]);
+});
+
+test('a friend who has never played learns the rule before Ready, and still plays the same fight', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const server = encodeURIComponent(COOP_SERVER_URL);
+  const host = await phone(browser, 'host'), friend = await phone(browser, 'friend', true);
+  await host.page.goto(`/?coopServer=${server}`, { waitUntil: 'domcontentloaded' });
+  await host.page.getByTestId('menu-party').click({ timeout: 60_000 });
+  await host.page.getByTestId('coop-create-btn').click({ timeout: 20_000 });
+  await expect(host.page.getByTestId('coop-room-code')).toHaveText(/^[A-Z0-9]{4,8}$/, { timeout: 20_000 });
+  const code = (await host.page.getByTestId('coop-room-code').innerText()).trim();
+  await friend.page.goto(`/?coop=${code}&coopServer=${server}`, { waitUntil: 'domcontentloaded' });
+  await expect(friend.page.getByTestId('coop-room-code')).toHaveText(code, { timeout: 60_000 });
+
+  await friend.page.getByTestId('coop-ready-btn').click();
+  await expect(friend.page.getByTestId('lab-lesson-rule')).toBeVisible();
+  await friend.page.waitForTimeout(400);
+  await assertAllTextVisible(friend.page, 'The rule, in a party');
+  await friend.page.getByTestId('lab-lesson-go').click();
+  for (let i = 0; i < 8 && (await friend.page.getByTestId('lab-set-quiz').count()); i++) {
+    const said = await friend.page.getByTestId('lab-quiz-check').getAttribute('aria-label');
+    const isSet = said!.split('. ').every(line => new Set(line.split(': ')[1].split(', ')).size !== 2);
+    await friend.page.getByTestId(isSet ? 'lab-quiz-yes' : 'lab-quiz-no').click();
+    await friend.page.getByTestId('lab-quiz-next').click();
+    await friend.page.waitForTimeout(300);
+  }
+  // The lesson ends in the lobby, with Ready pressed.
+  await expect(friend.page.getByTestId('coop-room-code')).toHaveText(code);
+  await host.page.getByTestId('coop-ready-btn').click();
+  await host.page.getByTestId('coop-start-btn').click({ timeout: 20_000 });
+  for (const { page } of [host, friend]) await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 30_000 });
+  await friend.page.waitForTimeout(900);
+  for (const at of [0, 1]) await friend.page.locator('[data-testid^="card-slot-"]').nth(at).click();
+  await expect(friend.page.getByTestId('lab-learn-check')).toBeVisible();
+  expect([...host.errors, ...friend.errors]).toEqual([]);
 });

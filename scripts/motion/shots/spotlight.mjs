@@ -8,5 +8,5 @@ const sandboxShot = (id, btn, about, actions, frames) => ({
 
 export default {
   'spotlight-menu': sandboxShot('spotlight-menu', 'sandbox-launch-shop', 'A calm menu guide: the dark cutout over the Shop, the hero enters at the right, then leaves',
-    [{ at: 40, do: (p, h) => h.tap('spotlight-next') }], 72),
+    [{ at: 40, do: (p, h) => h.tap('spotlight-skip') }], 72),
 };

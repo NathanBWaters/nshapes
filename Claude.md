@@ -13,10 +13,17 @@ Find **Sets** of three cards. A Set is three cards where every trait is all the 
 **Around the climb:**
 
 1. **Menu** (`components/MainMenu.tsx`, `components/Game.tsx`). One gold button. A new player sees START HERE! and goes straight into the demo. Everyone else sees Start, or Resume with the floor and the hero.
-2. **The demo** (`lab/demo.ts`, `LabDemoCoach.tsx`): colors, shapes, both, a bomb, the foe falls over. No story.
+2. **The demo** (`lab/demo.ts`, `LabDemoCoach.tsx`): colors, shapes, both, a quiz that fills the bomb (is this a Set?), the bomb, the foe falls over. No story. What teaches the rule after that: "Learning the Set" below.
 3. **Pick a hero and a difficulty** (`LabSetupScreen.tsx`, `LabDifficultyPicker.tsx`). 8 of the 15 heroes are open from the start. In a party every hero is open.
 4. **The climb.** Do not change its flow (fight, Shop, fight) without being asked. A floor's health and its clock go up together (`LAB_ENEMIES`): health alone makes a fight harder, not longer.
 5. **The end** (`LabEndScreen.tsx`): prizes, who was who (`crewStory.ts`), the team photo (`LabGroupPhoto.tsx`), the numbers.
+
+**Learning the Set** ([design](./docs/plans/2026-12-25-learn-the-set-design.md)): one picture for one rule, wherever a Set is talked about.
+
+* **The Set check** (`lab/setCheck.ts`, `LabSetCheck.tsx`): one line for each trait, three marks and an answer (all the same ✓, all different ✓, 2 and 1 ✗). Demo, quiz, lesson, fight, a wrong pick and the rule card all draw this one. Never write a second one.
+* **A new trait** is taught before the first floor that uses it (`LabSetLesson.tsx`, `setLesson.ts`): three examples, three questions, between the Shop's button and the fight, so no clock runs. In a party it stands before Ready, and nothing new is sent to the server. What a player knows is in `progress.ts` (`taught`, `practice`).
+* **While learning** (fewer than 8 Sets with a trait, or 2 misses in this fight) the line under the gear is the Set check. Alone, the clock of floor 1 waits for the first Set. A wrong pick says why to everybody (`LabLearnLine.tsx`). The trait names over the board open the rule.
+* **The first Shop** is learned by doing (`lab_shop_intro`): buy, one free Roll, fight. Lock, Evolve and the odds stay hidden until the next one.
 
 **Rules that hold it together:**
 
@@ -62,7 +69,7 @@ A model cannot watch an animation, so every motion change goes round one loop: c
 
 * **No motion change is done until its frames have been read, before and after.** `npm run motion:capture -- <shot> --label before` (`scripts/motion/`) drives the web build on a virtual clock, one 16 ms frame at a time, and writes `motion-out/<shot>/<label>/`: `report.md` (who moved, on what curve, from which frame, plus hints such as LINEAR, POP-IN, DEAD-STRETCH), `contact.png` and `strip.png`. `npm run motion:sheet -- --compare <before> <after>` puts two captures one above the other.
 * **Numbers come from `src/utils/motion.ts`** (`MS`, `EASE`, `SPRING`, `STAGGER`, `SCALE`, `SQUASH`): a literal duration or curve at a call site is a decision nobody made. What each is for: the skill's `references/numbers.md`.
-* **Every surface has a shot** (`scripts/motion/shots/<area>.mjs`, `npm run motion:shots`). `lab-set` is a Set in a real fight, `lab-big-number` and `lab-combo` long chains with a strong build, `lab-growth` the Shop after a floor, `lab-finisher` the blow that beats a foe, `lab-chest-found` and `lab-chest-reveal` a chest found and opened. Add a shot in the same change as a new animation: it is how the next agent sees it.
+* **Every surface has a shot** (`scripts/motion/shots/<area>.mjs`, `npm run motion:shots`). `lab-set` is a Set in a real fight, `lab-big-number` and `lab-combo` long chains with a strong build, `lab-growth` the Shop after a floor, `lab-finisher` the blow that beats a foe, `lab-chest-found` and `lab-chest-reveal` a chest found and opened, `lab-lesson-examples`, `lab-quiz`, `lab-learn-miss` and `lab-shop-guide` what a new player is taught. Add a shot in the same change as a new animation: it is how the next agent sees it.
 * **The ledger** ([docs/motion/ledger.md](./docs/motion/ledger.md)) lists every surface of the game with its priority, problems, shot, status and scores; reviews are in `docs/motion/reviews/`.
 * **House rules:** enter with ease-out, leave with ease-in in two thirds of the time, linear only for rotation, progress and loop phase; one hero move per beat; position and scale may bounce, opacity never; an effect starts on the frame that causes it; a sound lands on its picture's frame or one after, never before; reduced motion drops the movement and keeps the meaning.
 
@@ -164,7 +171,7 @@ Parked, not used by the game: `remotion/`, `workers/clip-renderer/` and `src/dir
 
 ## Dev pages (`/dev`)
 
-* **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=fight&floor=6&seed=39&foe=2000` sets the foe's full health (the Set's number at any heat), `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal` a chest opened before the Shop; `start=true`.
+* **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=fight&floor=6&seed=39&foe=2000` sets the foe's full health (the Set's number at any heat), `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal` a chest opened before the Shop; `start=true`; `learn=true` a player who is still learning (the Set check, the lesson, the first Shop).
 * **`/dev/looks`** every look, worn by the hero who wins it (`?hero=panda`) · **`/dev/fighters`** creatures and their moods · **`/dev/rig-studio`** hero rigs · **`/dev/living-items`** wardrobe pieces that move · **`/dev/sound`** · **`/dev/spotlight`** guides · **`/dev/analytics`** · **`/dev/assets`**, **`/dev/svg-pipeline`** pictures.
 
 ## Tests

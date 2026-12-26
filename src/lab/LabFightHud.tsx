@@ -11,7 +11,7 @@
  * Its height never changes during a fight, so the board never moves: details open over the board, not above it.
  */
 import React, { memo, useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -36,13 +36,17 @@ import { LabChestCarried } from './LabChestFlight';
 import { heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
 import { LabSentence, LabTraitChips } from './LabItemCard';
+import { LabLearnLine, LabMissNote } from './LabLearnLine';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
+import { LabRuleTable } from './LabSetCheck';
+import { livePick } from './livePick';
+import { SET_RULE } from './setCheck';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabRunState } from './types';
 
 type LabLiveStats = ReturnType<typeof computeLabLiveStats>;
 
 /** What the little card over the board explains. */
-export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string; passiveArtId?: string }
+export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string; passiveArtId?: string; rule?: true }
 
 export interface LabFightHudProps {
   run: LabRunState;
@@ -83,6 +87,10 @@ export interface LabFightHudProps {
   coopAllies?: React.ReactNode;
   /** The demo's coach. While it is here, everything a first fight does not need stays away. */
   demo?: React.ReactNode;
+  /** Still learning the traits: the Set check takes the numbers' place while you pick. */
+  learning?: boolean;
+  /** What to do now, for somebody who is new. It stands where the numbers are. */
+  tip?: string | null;
   onSkipDemo?: () => void;
 }
 
@@ -140,9 +148,10 @@ const GearChip: React.FC<{
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
-  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo,
+  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, onSkipDemo, learning = false, tip = null,
 }) {
   const textScale = useTextScale();
+  const { width: winW } = useWindowDimensions();
   const [inspect, setInspect] = useState<LabInspect | null>(null);
   const show = useCallback((next: LabInspect) => setInspect(prev => (prev?.key === next.key ? null : next)), []);
   // A new Set (or a new fight) puts the card away.
@@ -158,6 +167,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const heroSize = short ? 62 : wide ? 84 : 76;
   const foeSize = short ? 68 : wide ? 96 : 88;
   const veil = fight.activeAttributes.length >= 4;
+  const narrowLine = slim || winW < 360;
   const tell = demo ? null : heroTell(run.fighter, fight);
 
   const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
@@ -212,7 +222,15 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               {shieldNotice ? <Notice text="Shield blocked it!" color="#166534" icon="shield" />
                 : traitNotice ? <Notice text={traitNotice} color="#5B21B6" icon="warning-tri" testID="lab-trait-shift-banner" />
                 : chestNotice ? <Notice text="Open it when you win!" color="#92400E" icon="chest" testID="lab-chest-notice" />
-                : <LabTraitChips traits={fight.activeAttributes} />}
+                : demo ? <LabTraitChips traits={fight.activeAttributes} />
+                : (
+                  <TactilePressable testID="lab-rule-btn" translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={s.ruleBtn}
+                    onPress={() => { livePick.forget(); show({ key: 'rule', title: SET_RULE, kind: '', body: '', accent: '#A16207', icon: 'lorc/light-bulb', rule: true }); }}
+                    accessibilityRole="button" accessibilityState={{ selected: inspect?.rule === true }} accessibilityLabel="What is a Set?">
+                    <LabTraitChips traits={fight.activeAttributes} />
+                    <View style={s.ruleMark}><Text style={[s.ruleMarkText, { fontSize: scaleText(11.5, textScale) }]}>?</Text></View>
+                  </TactilePressable>
+                )}
             </View>
           </View>
 
@@ -223,6 +241,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
         <StageAtmosphereOverlay biomeId={biome.id} compact isLive={live} />
       </View>
 
+      <View style={s.under}>
       {(!demo || run.weapons.length > 0) && <View style={[s.shelf, wide && s.shelfWide]} testID="lab-gear-rail">
         <View pointerEvents="none" style={s.shelfTexture}><PaperTextureLayer tone="kraft" opacity={0.3} /></View>
         {!demo && <View style={s.life}>
@@ -263,7 +282,8 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
       </View>}
 
       {demo ?? <View style={[s.line, wide && s.lineWide]} testID="lab-chain-ticker">
-        {!playing && runningDamage > 0 && (
+        <LabLearnLine traits={fight.activeAttributes} on={learning} reduced={reduced} narrow={narrowLine}>
+        {!playing && !tip && runningDamage > 0 && (
           <Anchor name="lastSet">
           <TactilePressable testID="lab-open-breakdown" onPress={onOpenDamage} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.last}
             accessibilityRole="button" accessibilityLabel={`Last Set: ${runningDamage} damage. See where it came from`}>
@@ -274,7 +294,8 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           </Anchor>
         )}
         <ScrollView horizontal={!wide} showsHorizontalScrollIndicator={false} style={s.lineScroll} contentContainerStyle={[s.lineRow, wide && s.lineWrap]} testID="lab-live-stats">
-          {numbers.map(a => {
+          {!playing && tip && <Text testID="lab-tip" style={[s.tip, { fontSize: scaleText(14.5, textScale) }]} numberOfLines={1}>{tip}</Text>}
+          {(playing || !tip) && numbers.map(a => {
               const value = formatLabStatValue(a.id, stats, fight, true);
               const extra = TEMP_BONUS[a.id]?.(stats) ?? 0;
               return (
@@ -295,10 +316,11 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           {!playing && fight.simplifiedTrait && (
             <View style={[s.stat, s.statClear]}><Text style={[s.statValue, { fontSize: scaleText(12.5, textScale) }]}>No {fight.simplifiedTrait}: {fight.clarityMatchesLeft} left</Text></View>
           )}
-          {!playing && numbers.length === 0 && !runningDamage && (
-            <Text style={[s.quiet, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>Match 3 cards. Your gear does the rest.</Text>
+          {!playing && !tip && numbers.length === 0 && !runningDamage && (
+            <Text style={[s.quiet, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>Find a Set. Your gear does the rest.</Text>
           )}
         </ScrollView>
+        </LabLearnLine>
         {playing && (
           <TactilePressable testID="lab-chain-skip" onPress={onSkip} hitSlop={{ top: 8, bottom: 8 }} style={s.speed} accessibilityRole="button" accessibilityLabel="Skip to the end of the chain">
             <Text style={[s.speedText, { fontSize: scaleText(12.5, textScale) }]}>Skip</Text>
@@ -309,10 +331,18 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           <Text style={[s.speedText, { fontSize: scaleText(12.5, textScale) }, fast && s.onColor]}>{fast ? '2×' : '1×'}</Text>
         </TactilePressable>
       </View>}
+      {!demo && <LabMissNote traits={fight.activeAttributes} reduced={reduced} narrow={narrowLine} />}
+      </View>
 
       {inspect && (
         <View style={[s.inspectWrap, wide && s.inspectWrapWide]} pointerEvents="box-none">
           <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect.accent }]} accessibilityRole="button" accessibilityLabel={`${inspect.title}. ${typeof inspect.body === 'string' ? `${inspect.body}.` : labBulletsText(inspect.body)} Tap to close`}>
+            {inspect.rule ? (
+              <View style={s.inspectCol} testID="lab-rule-card">
+                <Text style={[s.inspectTitle, s.ruleTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
+                <LabRuleTable traits={fight.activeAttributes} narrow={narrowLine} />
+              </View>
+            ) : <>
             <View style={[s.inspectArt, { borderColor: `${inspect.accent}66` }]}>
               {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : inspect.passiveArtId ? <PassiveArtIcon passiveId={inspect.passiveArtId} fallbackIcon={inspect.icon} size={38} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
             </View>
@@ -321,6 +351,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               {typeof inspect.body === 'string' ? <LabSentence text={inspect.body} size={14.5} /> : <LabBullets bullets={inspect.body} size={15} testID="lab-inspect-bullets" />}
               <Text style={[s.inspectKind, { fontSize: scaleText(12, textScale) }]}>{inspect.kind}{coop && inspect.key === 'fighter' ? ' (you)' : ''}</Text>
             </View>
+            </>}
           </TactilePressable>
         </View>
       )}
@@ -348,6 +379,12 @@ const s = StyleSheet.create({
   hp: { alignSelf: 'stretch' },
   word: { height: 34, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   foe: { marginRight: -2 },
+  ruleBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
+  ruleMark: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: PAPER.goldLight, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#8A5A0B' },
+  ruleMarkText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  ruleTitle: { textAlign: 'center' },
+  under: { position: 'relative', zIndex: 4 },
+  tip: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1E' },
   // On the hero's side: the foe's hit numbers land on the other end.
   notice: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingLeft: 7, paddingRight: 11, borderRadius: 14, maxWidth: '100%' },
   noticeText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', flexShrink: 1 },

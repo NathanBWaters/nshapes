@@ -106,6 +106,17 @@ Avoid these terms in player-facing copy anywhere in the game (internal code/type
 
 ---
 
+## Lessons from the first real new players (December 2026)
+
+- **An order is not a rule.** A checklist of things to pick ("3 orange, 3 blue") was followed perfectly and taught nothing: when it stopped, players did not know what to do. Name the goal by the rule (*Same*, *Different*), and make the last goal one with no order in it (*You choose*).
+- **Show what is wrong, not only what is right.** Nobody can learn "all the same or all different" without ever seeing "2 and 1".
+- **One picture for one rule.** Color, shape, count and shading use the same line with the same three answers. If a new trait needs a new explanation, the picture is wrong.
+- **Say why, in the player's own cards.** "2 orange and 1 blue" beats "every trait must be all the same or all different".
+- **Do not mark the answer before the question is answered**, and keep a wrong pick in sight while it is explained.
+- **Teach a screen by using it.** One tap on the real button beats a paragraph. Hide what is not needed yet, and let the player see what their tap did before the next tip.
+
+---
+
 ## 4. Pre-Ship Clarity PR Checklist
 
 Before shipping any new TrioEvo screen, enemy, weapon, mechanic, or UI tweak, verify every box:

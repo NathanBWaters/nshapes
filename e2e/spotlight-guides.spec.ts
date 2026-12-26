@@ -20,22 +20,21 @@ function attachErrorGuard(page: Page): () => void {
 test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
   test.use({ viewport: MOBILE_VIEWPORT });
 
-  test('Studio sandbox: a two-step menu guide, a one-step guide, and Turn off tips', async ({ page }) => {
+  test('Studio sandbox: the Shop guide, a one-step guide, and Turn off tips', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
     await page.goto('/dev/spotlight', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('dev-spotlight-studio')).toBeVisible({ timeout: 20000 });
 
-    // 1. The Shop guide, two steps
+    // 1. The Shop guide: its first step waits for a real purchase, so here it is skipped
     await page.getByTestId('sandbox-launch-shop').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByTestId('spotlight-cutout')).toBeVisible();
     await expect(page.getByTestId('spotlight-focus-ring')).toBeVisible();
-    await expect(page.getByText('Buy Upgrades Here!')).toBeVisible();
+    await expect(page.getByText('You won coins! Buy a card')).toBeVisible();
 
-    // The second step may be skipped when its button is not on screen
-    await page.getByTestId('spotlight-next').click();
+    await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
     await expect(page.getByText(/CATALOG \(1\/\d+ SEEN/)).toBeVisible();
 
