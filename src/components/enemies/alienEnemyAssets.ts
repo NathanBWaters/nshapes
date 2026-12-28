@@ -26,8 +26,8 @@ export const ALIEN_ENEMY_ASSETS: Readonly<Record<string, AlienEnemyAssetSet>> = 
     require('../../../assets/enemies/aliens/all-the-brains/idle.webp'), require('../../../assets/enemies/aliens/all-the-brains/closeup.webp'), require('../../../assets/enemies/aliens/all-the-brains/hit_light.webp'),
     require('../../../assets/enemies/aliens/all-the-brains/hit_medium.webp'), require('../../../assets/enemies/aliens/all-the-brains/hit_heavy.webp'), require('../../../assets/enemies/aliens/all-the-brains/defeated.webp')),
   'arch-psychic-draconis': pack(
-    require('../../../assets/enemies/aliens/arch-psychic-draconis/idle.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/idle.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_light.webp'),
-    require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_medium.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_heavy.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_heavy.webp')),
+    require('../../../assets/enemies/aliens/arch-psychic-draconis/idle.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/closeup.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_light.webp'),
+    require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_medium.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/hit_heavy.webp'), require('../../../assets/enemies/aliens/arch-psychic-draconis/defeated.webp')),
   'bling-digger': pack(
     require('../../../assets/enemies/aliens/bling-digger/idle.webp'), require('../../../assets/enemies/aliens/bling-digger/closeup.webp'), require('../../../assets/enemies/aliens/bling-digger/hit_light.webp'),
     require('../../../assets/enemies/aliens/bling-digger/hit_medium.webp'), require('../../../assets/enemies/aliens/bling-digger/hit_heavy.webp'), require('../../../assets/enemies/aliens/bling-digger/defeated.webp')),

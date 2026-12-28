@@ -1,8 +1,9 @@
 import React, { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Defs, G, Path, Pattern, Polygon, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import type { Card as CardType } from '@/types';
+import type { CardMaterial, CardStamp, LabOrchardKind, WildTraitMask } from '@/lab/types';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
 import { selectionHaptic } from '@/utils/haptics';
@@ -16,7 +17,10 @@ import {
 } from '@/utils/cardVisuals';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { BADGE_GAP, RAIL_EDGE, badgeWidth, cardBadgeLayout, PILL_W, fitBadges, foldRail, type CardBadgeLayout } from './cardBadges';
+import {
+  BADGE_GAP, BADGE_PRIORITY, PILL_W, RAIL_EDGE, badgeWidth, cardBadgeLayout, fitBadges, foldRail, layoutBottomRail, layoutTopRail,
+  type CardBadgeLayout,
+} from './cardBadges';
 import { useCardCell } from './cardCell';
 import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
@@ -25,17 +29,95 @@ import { PaperTextureLayer } from './papercraft';
 export const MAX_VISIBLE_STATE_CHIPS = 2;
 export const CARD_HAZARD_ICON_SIZE = 14;
 
+/** Backward-compatible supertype accepting plain `Card`, `LabCard`, and `LabBoardCard`. */
+export type VisualCard = CardType & {
+  deckCardId?: string;
+  material?: CardMaterial;
+  stamps?: CardStamp[];
+  wildMask?: WildTraitMask;
+  retriggerCount?: number;
+  stickyCharges?: number;
+  orchardKind?: LabOrchardKind;
+  orchardStacks?: number;
+  isGoldenBall?: boolean;
+  isTrapBomb?: boolean;
+  isTrapSpike?: boolean;
+  isBrainCard?: boolean;
+  isCrystalLocked?: boolean;
+  crystalHitsLeft?: number;
+  isCursedChest?: boolean;
+  isBombedChest?: boolean;
+  bombCountdownSec?: number;
+  phantomWildOverlay?: boolean;
+  phantomWildTrait?: 'color' | 'shape' | 'number' | 'shading';
+  ephemeral?: boolean;
+};
+
 const CARD_TEST_ID = (c: CardType) => `card-${c.shape}-${c.color}-${c.number}-${c.shading}`;
 
 /** A card stays on the board when it is matched, until it runs out of hits. */
-export const isCardSticky = (card: CardType): boolean => (card.health ?? 1) > 1;
+export const isCardSticky = (card: VisualCard): boolean => (card.stickyCharges ?? card.health ?? 1) > 1;
+const stickyHitsOf = (card: VisualCard): number => Math.max(card.stickyCharges ?? 0, card.health ?? 1);
+const retriggerCountOf = (card: VisualCard): number => {
+  const raw = Math.max(card.retriggerCount ?? 0, card.stamps?.includes('retrigger') ? 1 : 0);
+  return Math.min(2, Math.max(0, Math.round(raw)));
+};
+
+type PopOffCardStamp = Exclude<CardStamp, 'sticky' | 'retrigger'>;
+const POP_OFF_STAMP_ORDER: readonly PopOffCardStamp[] = ['oil', 'powder', 'prism', 'mirror', 'time_crystal'];
+
+interface StampVisualMeta {
+  icon: IconName;
+  summary: string;
+  bg: string;
+  border: string;
+  ink: string;
+}
+
+const POP_OFF_STAMP_META: Readonly<Record<PopOffCardStamp, StampVisualMeta>> = {
+  oil: { icon: 'delapouite/swamp', summary: 'Oil Slick', bg: '#FEF3C7', border: '#92400E', ink: '#78350F' },
+  powder: { icon: 'lorc/bright-explosion', summary: 'Powder Seal', bg: '#FFEDD5', border: '#C2410C', ink: '#9A3412' },
+  prism: { icon: 'delapouite/prism', summary: 'Prism Splitter', bg: '#E0F2FE', border: '#0369A1', ink: '#075985' },
+  mirror: { icon: 'lorc/mirror-mirror', summary: 'Mirror Stamp', bg: '#EEF2FF', border: '#4338CA', ink: '#312E81' },
+  time_crystal: { icon: 'lorc/hourglass', summary: 'Time Crystal', bg: '#ECFEFF', border: '#0E7490', ink: '#155E75' },
+};
+
+const getPopOffStamps = (card: VisualCard, isOiled?: boolean): PopOffCardStamp[] => {
+  const out: PopOffCardStamp[] = [];
+  if (isOiled) out.push('oil');
+  if (card.stamps) {
+    for (const st of POP_OFF_STAMP_ORDER) {
+      if (card.stamps.includes(st) && !out.includes(st)) out.push(st);
+    }
+  }
+  return out;
+};
 
 /** What makes a card a target. One chip shows them all: the first that applies gives the icon, the count goes beside it. */
 type MarkFlavor = 'pinata' | 'chest' | 'magnet' | 'mark';
-const markFlavorOf = (card: CardType): MarkFlavor | null =>
-  (card.bounty ?? 0) > 0 ? 'pinata' : card.chest !== undefined ? 'chest' : card.magnet ? 'magnet' : card.marked ? 'mark' : null;
-const markCountOf = (card: CardType): number =>
-  (card.marked || card.magnet ? 1 : 0) + ((card.bounty ?? 0) > 0 ? 1 : 0) + (card.chest !== undefined ? 1 : 0);
+const markFlavorOf = (card: VisualCard): MarkFlavor | null =>
+  (card.bounty ?? 0) > 0
+    ? 'pinata'
+    : card.chest !== undefined && card.orchardKind !== 'greedy_chest'
+      ? 'chest'
+      : card.magnet
+        ? 'magnet'
+        : card.marked
+          ? 'mark'
+          : null;
+const markCountOf = (card: VisualCard): number =>
+  (card.marked || card.magnet ? 1 : 0) +
+  ((card.bounty ?? 0) > 0 ? 1 : 0) +
+  (card.chest !== undefined && card.orchardKind !== 'greedy_chest' ? 1 : 0);
+
+const resolveEffectiveWildMask = (card: VisualCard, overrideMask?: WildTraitMask): WildTraitMask | undefined => {
+  if (overrideMask) return overrideMask;
+  if (card.wildMask) return card.wildMask;
+  if (card.phantomWildOverlay && card.phantomWildTrait) return { [card.phantomWildTrait]: true };
+  return undefined;
+};
+
+// ─── Calm Surface Washes (Strictly Max 1 Material Wash · Zero Extra Borders) ──
 
 const HoloPrismSheen: React.FC = memo(function HoloPrismSheen() {
   const bandFill = 'rgba(124, 58, 237, 0.10)';
@@ -51,6 +133,100 @@ const HoloPrismSheen: React.FC = memo(function HoloPrismSheen() {
         <Path d="M88 102 L90 107 L95 109 L90 111 L88 116 L86 111 L81 109 L86 107 Z" fill={starFill} />
       </Svg>
     </View>
+  );
+});
+
+const GlassCrystalSheen: React.FC = memo(function GlassCrystalSheen() {
+  return (
+    <View testID="card-glass-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Polygon points="0,0 44,0 0,52" fill="rgba(255, 255, 255, 0.56)" />
+        <Polygon points="54,0 74,0 16,130 0,130" fill="rgba(14, 165, 233, 0.09)" />
+        <Polygon points="82,0 92,0 36,130 28,130" fill="rgba(255, 255, 255, 0.44)" />
+        <Polygon points="68,130 100,88 100,130" fill="rgba(56, 189, 248, 0.14)" />
+      </Svg>
+    </View>
+  );
+});
+
+const GoldFoilSheen: React.FC = memo(function GoldFoilSheen() {
+  return (
+    <View testID="card-gold-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Polygon points="0,0 34,0 0,44" fill="rgba(254, 240, 138, 0.48)" />
+        <Polygon points="38,0 64,0 14,130 0,130" fill="rgba(217, 119, 6, 0.10)" />
+        <Polygon points="68,0 82,0 32,130 22,130" fill="rgba(255, 251, 235, 0.46)" />
+        <Polygon points="64,130 100,82 100,130" fill="rgba(180, 83, 9, 0.11)" />
+      </Svg>
+    </View>
+  );
+});
+
+const SteelPlateSheen: React.FC = memo(function SteelPlateSheen() {
+  return (
+    <View testID="card-steel-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Polygon points="0,0 56,0 16,130 0,130" fill="rgba(255, 255, 255, 0.18)" />
+        <Polygon points="66,0 78,0 40,130 28,130" fill="rgba(30, 41, 59, 0.08)" />
+        <Circle cx="10" cy="11" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+        <Circle cx="90" cy="11" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+        <Circle cx="10" cy="119" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+        <Circle cx="90" cy="119" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+      </Svg>
+    </View>
+  );
+});
+
+/** Calm crystalline icy-blue corner frost glaze for Frozen cards (zero extra card borders!). */
+const FrostIceSheen: React.FC = memo(function FrostIceSheen() {
+  return (
+    <View testID="card-frost-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Rect x="0" y="0" width="100" height="130" fill="rgba(56, 189, 248, 0.14)" />
+        <Polygon points="0,0 44,0 24,18 0,38" fill="rgba(186, 230, 253, 0.72)" />
+        <Polygon points="100,0 64,0 82,16 100,34" fill="rgba(125, 211, 252, 0.56)" />
+        <Polygon points="0,130 0,94 18,112 42,130" fill="rgba(125, 211, 252, 0.52)" />
+        <Polygon points="100,130 62,130 82,110 100,90" fill="rgba(186, 230, 253, 0.68)" />
+        <Polygon points="0,0 18,0 0,20" fill="rgba(255, 255, 255, 0.62)" />
+        <Polygon points="100,130 84,130 100,112" fill="rgba(255, 255, 255, 0.54)" />
+      </Svg>
+    </View>
+  );
+});
+
+/** Subtle stacked cardstock corner fan behind Wild Number's single bold center shape (zero dashed outlines!). */
+const WildNumberCardFan: React.FC = memo(function WildNumberCardFan() {
+  return (
+    <View testID="card-wild-number-fan" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Path
+          d="M 24 28 L 72 22 C 77 21 81 24 82 29 L 87 96 C 88 101 85 105 80 106 L 32 112"
+          fill="rgba(218, 200, 168, 0.34)"
+          stroke="rgba(148, 122, 86, 0.42)"
+          strokeWidth="1.2"
+        />
+        <Path
+          d="M 19 34 L 68 29 C 73 28 77 31 78 36 L 81 101 C 82 106 79 110 74 111 L 25 114"
+          fill="rgba(235, 222, 196, 0.45)"
+          stroke="rgba(148, 122, 86, 0.48)"
+          strokeWidth="1.2"
+        />
+      </Svg>
+    </View>
+  );
+});
+
+const HoneyDropGlyph: React.FC<{ size?: number }> = memo(function HoneyDropGlyph({ size = 10 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 12 12">
+      <Path
+        d="M6 1.2 C6 1.2 10 5.4 10 8.1 C10 10.1 8.2 11.4 6 11.4 C3.8 11.4 2 10.1 2 8.1 C2 5.4 6 1.2 6 1.2 Z"
+        fill="#D97706"
+        stroke="#78350F"
+        strokeWidth="1.1"
+      />
+      <Circle cx="4.7" cy="7.6" r="1.1" fill="#FEF3C7" />
+    </Svg>
   );
 });
 
@@ -92,16 +268,21 @@ const CardPointerTiltWrap: React.FC<{ disabled: boolean; children: React.ReactNo
 
 // ─── Shared Card Face & Shape Helpers (Zero-Hook, Reused by Card & StaticCardFace) ──
 
-const getSpaciousShapeStyle = (isSpaciousSingle: boolean, shape: CardType['shape']) =>
+const getSpaciousShapeStyle = (isSpaciousSingle: boolean, shape: CardType['shape'], isWildShape = false) =>
   !isSpaciousSingle ? null
-    : shape === 'squiggle' ? styles.shapeContainerSpaciousBolt
-      : shape === 'oval' ? styles.shapeContainerSpaciousCircle
-        : styles.shapeContainerSpaciousSingle;
+    : isWildShape ? styles.shapeContainerSpaciousCircle
+      : shape === 'squiggle' ? styles.shapeContainerSpaciousBolt
+        : shape === 'oval' ? styles.shapeContainerSpaciousCircle
+          : styles.shapeContainerSpaciousSingle;
 
 const CardTopLeftBadges: React.FC<{
-  cbColorCode: string; cbShapeColor: string; bonusMoney?: number; hasCoinBadge: boolean; withTestIds?: boolean;
+  cbColorCode: string; cbShapeColor: string; isWildNumber?: boolean; isGoldFoil?: boolean;
+  bonusMoney?: number; hasCoinBadge: boolean; withTestIds?: boolean;
   textScale?: number; layout: CardBadgeLayout; coinIcon?: boolean;
-}> = ({ cbColorCode, cbShapeColor, bonusMoney, hasCoinBadge, withTestIds, textScale = 1, layout, coinIcon = true }) => (
+}> = ({
+  cbColorCode, cbShapeColor, isWildNumber = false, isGoldFoil = false,
+  bonusMoney, hasCoinBadge, withTestIds, textScale = 1, layout, coinIcon = true,
+}) => (
   <View testID={withTestIds ? 'card-top-left-row' : undefined} pointerEvents="none"
     style={[styles.topLeftRow, layout.compact ? styles.topLeftInRail : { top: layout.railTop }]}>
     {!!cbColorCode && (
@@ -110,6 +291,17 @@ const CardTopLeftBadges: React.FC<{
         borderColor: cbShapeColor,
       }]}>
         <Text style={[styles.colorblindBadgeText, { color: cbShapeColor, fontSize: scaleText(11, textScale) }]}>{cbColorCode}</Text>
+      </View>
+    )}
+    {isWildNumber && (
+      <View testID={withTestIds ? 'card-wild-number-badge' : undefined} style={[styles.wildNumberPill, { minHeight: 0, height: layout.railH }]}>
+        <Text style={[styles.wildNumberPillText, { fontSize: scaleText(10, textScale) }]} numberOfLines={1}>1·2·3</Text>
+      </View>
+    )}
+    {isGoldFoil && (
+      <View testID={withTestIds ? 'card-gold-foil-badge' : undefined} style={[styles.goldFoilBadge, { minHeight: 0, height: layout.railH }]}>
+        {coinIcon && <CoinIcon size={10} />}
+        <Text style={[styles.goldFoilBadgeText, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>2×¢</Text>
       </View>
     )}
     {hasCoinBadge && (
@@ -121,17 +313,27 @@ const CardTopLeftBadges: React.FC<{
   </View>
 );
 
-const CardSurfaceLayers: React.FC<{ holo: boolean; hintWash?: boolean; withRimTestId?: boolean }> = ({ holo, hintWash, withRimTestId }) => (
-  <>
-    {!holo && (
-      <PaperTextureLayer tone="cream" opacity={hintWash ? 0.24 : 0.42} blendMode={hintWash ? 'multiply' : 'normal'} borderRadius={RADIUS.module - 2} />
-    )}
-    <CardstockRim tone="light" borderRadius={RADIUS.module - 3} testID={withRimTestId ? 'card-paper-rim' : undefined} />
-    {holo && <HoloPrismSheen />}
-  </>
-);
+const CardSurfaceLayers: React.FC<{
+  material: CardMaterial; holo: boolean; frozen?: boolean; hintWash?: boolean; isWildNumber?: boolean; withRimTestId?: boolean;
+}> = ({ material, holo, frozen = false, hintWash, isWildNumber, withRimTestId }) => {
+  const usesCustomMaterialWash = material !== 'paper';
+  return (
+    <>
+      {!usesCustomMaterialWash && !holo && !frozen && (
+        <PaperTextureLayer tone="cream" opacity={hintWash ? 0.24 : 0.42} blendMode={hintWash ? 'multiply' : 'normal'} borderRadius={RADIUS.module - 2} />
+      )}
+      <CardstockRim tone="light" borderRadius={RADIUS.module - 3} testID={withRimTestId ? 'card-paper-rim' : undefined} />
+      {material === 'steel' && <SteelPlateSheen />}
+      {material === 'glass' && <GlassCrystalSheen />}
+      {material === 'gold' && <GoldFoilSheen />}
+      {!usesCustomMaterialWash && holo && <HoloPrismSheen />}
+      {frozen && <FrostIceSheen />}
+      {isWildNumber && material !== 'steel' && <WildNumberCardFan />}
+    </>
+  );
+};
 
-const markChipMeta = (flavor: MarkFlavor, card: CardType, markCount: number): { icon: IconName; label?: string } => {
+const markChipMeta = (flavor: MarkFlavor, card: VisualCard, markCount: number): { icon: IconName; label?: string } => {
   const multi = markCount > 1 ? `×${markCount}` : undefined;
   switch (flavor) {
     case 'pinata': { const b = `+${Math.round(card.bounty ?? 0)}`; return { icon: 'delapouite/pinata', label: multi ? `${b} · ${multi}` : b }; }
@@ -157,54 +359,121 @@ const SHAPE_SLOT_X: Record<1 | 2 | 3, readonly number[]> = {
   ],
 };
 
+/** Balanced 5-point Star polygon in canonical 24×30 card shape viewBox (Wild Shape). */
+const WILD_STAR_POINTS = '12,4.4 14.64,11.36 22.08,11.72 16.28,16.39 18.23,23.58 12,19.5 5.77,23.58 7.72,16.39 1.92,11.72 9.36,11.36';
+const WILD_STAR_WHISPER = 'M 12.0 5.4 L 14.2 11.1 M 20.6 12.1 L 15.8 15.9';
+
 const POLY_SHAPES = {
   diamond: { points: CARD_SHAPE_GEOMETRY.trianglePoints, whisper: 'M 2.8 25.8 L 11.9 3.0', whisperW: 0.42 },
   squiggle: { points: CARD_SHAPE_GEOMETRY.boltPoints, whisper: 'M 14.4 2.8 L 2.5 20.0 M 13.0 11.9 L 21.3 9.7', whisperW: 0.4 },
+  star: { points: WILD_STAR_POINTS, whisper: WILD_STAR_WHISPER, whisperW: 0.4 },
 } as const;
+
+const TRI_SHADING_STRIPE_Y = [1.5, 4.9, 8.3, 11.7, 15.1, 18.5, 21.9, 25.3, 28.7] as const;
 
 const CardShapesSvg: React.FC<{
   shape: CardType['shape']; color: string; number: CardType['number'];
   shading: string; patternUid: string; singleCell?: boolean; tight?: boolean;
-}> = memo(function CardShapesSvg({ shape, color, number, shading, patternUid, singleCell = false, tight = false }) {
-  const count = (number === 1 || number === 2 || number === 3 ? number : 1) as 1 | 2 | 3;
-  const strokeColor = getCardShapeColor(color);
+  wildMask?: WildTraitMask; colorblind?: boolean;
+}> = memo(function CardShapesSvg({
+  shape, color, number, shading, patternUid, singleCell = false, tight = false, wildMask, colorblind = false,
+}) {
+  const isWildColor = Boolean(wildMask?.color);
+  const isWildShape = Boolean(wildMask?.shape);
+  const isWildNumber = Boolean(wildMask?.number);
+  const isWildShading = Boolean(wildMask?.shading);
+
+  const count = (isWildNumber ? 1 : (number === 1 || number === 2 || number === 3 ? number : 1)) as 1 | 2 | 3;
+  const cOrange = cardColorHex('red', undefined, colorblind);
+  const cBlue = cardColorHex('green', undefined, colorblind);
+  const cPurple = cardColorHex('purple', undefined, colorblind);
+  const baseStrokeColor = getCardShapeColor(color);
   const contactShadow = 'rgba(54, 36, 18, 0.22)';
   const ambientShadow = 'rgba(54, 36, 18, 0.09)';
   const edgeWhisper = 'rgba(255, 253, 245, 0.28)';
-  const patternId = `stripes-${shape}-${color}-${patternUid}`;
-  const fill = shading === 'solid' ? strokeColor : shading === 'striped' ? `url(#${patternId})` : 'transparent';
-  const isSolid = shading === 'solid';
-  const slots = singleCell ? [0] : SHAPE_SLOT_X[count];
+
+  const triColorGradId = `wcol-${patternUid}`;
+  const stripePatId = `stripes-${shape}-${color}-${patternUid}`;
+  const wildColorStripePatId = `wcol-stripes-${patternUid}`;
+  const triShadePatId = `wshd-${patternUid}`;
+
+  const paintStroke = isWildColor ? `url(#${triColorGradId})` : baseStrokeColor;
+  const solidFill = isWildColor ? `url(#${triColorGradId})` : baseStrokeColor;
+  const isSolid = !isWildShading && shading === 'solid';
+  const fill = isWildShading
+    ? `url(#${triShadePatId})`
+    : shading === 'solid'
+      ? solidFill
+      : shading === 'striped'
+        ? `url(#${isWildColor ? wildColorStripePatId : stripePatId})`
+        : 'transparent';
+
+  const slots = singleCell || isWildNumber ? [0] : SHAPE_SLOT_X[count];
   const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
   const circleR = isSolid ? r + CARD_STROKE_WIDTH * 0.45 : r;
-  const poly = shape === 'diamond' || shape === 'squiggle' ? POLY_SHAPES[shape] : null;
+  const poly = isWildShape
+    ? POLY_SHAPES.star
+    : shape === 'diamond' || shape === 'squiggle'
+      ? POLY_SHAPES[shape]
+      : null;
+  const strokeW = isWildColor && shading === 'open' && !isWildShading ? CARD_STROKE_WIDTH + 0.25 : CARD_STROKE_WIDTH;
 
   return (
-    <Svg width="100%" height={singleCell || tight ? '100%' : '86%'}
-      viewBox={singleCell ? SHAPE_VIEWBOX : `0 0.1 ${SHAPES_VIEWBOX_W} ${SHAPE_CELL_H}`}
+    <Svg width="100%" height={singleCell || isWildNumber || tight ? '100%' : '86%'}
+      viewBox={singleCell || isWildNumber ? SHAPE_VIEWBOX : `0 0.1 ${SHAPES_VIEWBOX_W} ${SHAPE_CELL_H}`}
       preserveAspectRatio="xMidYMid meet">
-      {shading === 'striped' && (
-        <Defs>
-          <Pattern id={patternId} patternUnits="userSpaceOnUse" width={CARD_STRIPE_PITCH} height={CARD_STRIPE_PITCH} patternTransform="rotate(45)">
-            <Rect x="0" y="0" width={CARD_STRIPE_PITCH} height={CARD_STRIPE_PITCH / 2} fill={strokeColor} />
+      <Defs>
+        {isWildColor && (
+          <LinearGradient id={triColorGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+            <Stop offset="0%" stopColor={cOrange} />
+            <Stop offset="33.3%" stopColor={cOrange} />
+            <Stop offset="33.4%" stopColor={cBlue} />
+            <Stop offset="66.6%" stopColor={cBlue} />
+            <Stop offset="66.7%" stopColor={cPurple} />
+            <Stop offset="100%" stopColor={cPurple} />
+          </LinearGradient>
+        )}
+        {!isWildShading && shading === 'striped' && !isWildColor && (
+          <Pattern id={stripePatId} patternUnits="userSpaceOnUse" width={CARD_STRIPE_PITCH} height={CARD_STRIPE_PITCH} patternTransform="rotate(45)">
+            <Rect x="0" y="0" width={CARD_STRIPE_PITCH} height={CARD_STRIPE_PITCH / 2} fill={baseStrokeColor} />
           </Pattern>
-        </Defs>
-      )}
-      {shape === 'oval'
+        )}
+        {!isWildShading && shading === 'striped' && isWildColor && (
+          <Pattern id={wildColorStripePatId} patternUnits="userSpaceOnUse" width={CARD_STRIPE_PITCH * 3} height={CARD_STRIPE_PITCH * 3} patternTransform="rotate(45)">
+            <Rect x="0" y={0} width={CARD_STRIPE_PITCH * 3} height={CARD_STRIPE_PITCH * 0.58} fill={cOrange} />
+            <Rect x="0" y={CARD_STRIPE_PITCH} width={CARD_STRIPE_PITCH * 3} height={CARD_STRIPE_PITCH * 0.58} fill={cBlue} />
+            <Rect x="0" y={CARD_STRIPE_PITCH * 2} width={CARD_STRIPE_PITCH * 3} height={CARD_STRIPE_PITCH * 0.58} fill={cPurple} />
+          </Pattern>
+        )}
+        {isWildShading && (
+          <Pattern id={triShadePatId} patternUnits="userSpaceOnUse" x="0" y="0" width={CARD_SVG_WIDTH} height={CARD_SVG_HEIGHT}>
+            {/* Left third: Solid */}
+            <Rect x="0" y="0" width="9.2" height={CARD_SVG_HEIGHT} fill={solidFill} />
+            {/* Middle third: Striped */}
+            {TRI_SHADING_STRIPE_Y.map(sy => (
+              <Rect key={sy} x="9.2" y={sy} width="6.4" height="1.65" fill={solidFill} />
+            ))}
+            {/* Crisp hairline separators between Solid | Striped | Open */}
+            <Rect x="9.05" y="0" width="0.55" height={CARD_SVG_HEIGHT} fill={solidFill} />
+            <Rect x="15.45" y="0" width="0.55" height={CARD_SVG_HEIGHT} fill={solidFill} />
+          </Pattern>
+        )}
+      </Defs>
+      {!isWildShape && shape === 'oval'
         ? slots.map((dx, i) => (
             <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
-              <Circle cx={cx + 1.15} cy={cy + 1.95} r={circleR} stroke={isSolid ? 'none' : ambientShadow} strokeWidth={isSolid ? 0 : CARD_STROKE_WIDTH + 0.6} fill={isSolid ? ambientShadow : 'none'} />
-              <Circle cx={cx + 0.65} cy={cy + 1.15} r={circleR} stroke={isSolid ? 'none' : contactShadow} strokeWidth={isSolid ? 0 : CARD_STROKE_WIDTH} fill={isSolid ? contactShadow : 'none'} />
-              <Circle cx={cx} cy={cy} r={circleR} stroke={isSolid ? 'none' : strokeColor} strokeWidth={isSolid ? 0 : CARD_STROKE_WIDTH} fill={fill} />
+              <Circle cx={cx + 1.15} cy={cy + 1.95} r={circleR} stroke={isSolid ? 'none' : ambientShadow} strokeWidth={isSolid ? 0 : strokeW + 0.6} fill={isSolid ? ambientShadow : 'none'} />
+              <Circle cx={cx + 0.65} cy={cy + 1.15} r={circleR} stroke={isSolid ? 'none' : contactShadow} strokeWidth={isSolid ? 0 : strokeW} fill={isSolid ? contactShadow : 'none'} />
+              <Circle cx={cx} cy={cy} r={circleR} stroke={isSolid ? (isWildColor ? 'rgba(43, 29, 20, 0.22)' : 'none') : paintStroke} strokeWidth={isSolid ? (isWildColor ? 0.65 : 0) : strokeW} fill={fill} />
               {isSolid && <Path d="M 4.6 10.6 A 9.6 9.6 0 0 1 16.6 6.4" fill="none" stroke={edgeWhisper} strokeWidth={0.42} strokeLinecap="round" />}
             </G>
           ))
         : poly
           ? slots.map((dx, i) => (
               <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
-                <Polygon points={poly.points} transform="translate(1.15, 1.95)" stroke={ambientShadow} strokeWidth={isSolid ? CARD_STROKE_WIDTH * 0.7 : CARD_STROKE_WIDTH + 0.6} strokeLinejoin="round" strokeLinecap="round" fill={isSolid ? ambientShadow : 'none'} />
-                <Polygon points={poly.points} transform="translate(0.65, 1.15)" stroke={contactShadow} strokeWidth={isSolid ? CARD_STROKE_WIDTH * 0.55 : CARD_STROKE_WIDTH} strokeLinejoin="round" strokeLinecap="round" fill={isSolid ? contactShadow : 'none'} />
-                <Polygon points={poly.points} stroke={strokeColor} strokeWidth={isSolid ? CARD_STROKE_WIDTH * 0.55 : CARD_STROKE_WIDTH} strokeLinejoin="round" strokeLinecap="round" fill={fill} />
+                <Polygon points={poly.points} transform="translate(1.15, 1.95)" stroke={ambientShadow} strokeWidth={isSolid ? strokeW * 0.7 : strokeW + 0.6} strokeLinejoin="round" strokeLinecap="round" fill={isSolid ? ambientShadow : 'none'} />
+                <Polygon points={poly.points} transform="translate(0.65, 1.15)" stroke={contactShadow} strokeWidth={isSolid ? strokeW * 0.55 : strokeW} strokeLinejoin="round" strokeLinecap="round" fill={isSolid ? contactShadow : 'none'} />
+                <Polygon points={poly.points} stroke={paintStroke} strokeWidth={isSolid ? strokeW * 0.55 : strokeW} strokeLinejoin="round" strokeLinecap="round" fill={fill} />
                 {isSolid && <Path d={poly.whisper} fill="none" stroke={edgeWhisper} strokeWidth={poly.whisperW} strokeLinecap="round" />}
               </G>
             ))
@@ -213,10 +482,274 @@ const CardShapesSvg: React.FC<{
   );
 });
 
+const SteelCoverplateFace: React.FC<{ compact: boolean; textScale: number }> = memo(function SteelCoverplateFace({ compact, textScale }) {
+  return (
+    <View testID="card-steel-face" style={styles.steelFace}>
+      <Icon name="lorc/anvil" size={compact ? 18 : 24} color="#334155" noShadow />
+      <View style={styles.steelMultiplierPill}>
+        <Icon name="lorc/padlock" size={compact ? 9 : 10} color="#F8FAFC" noShadow />
+        <Text style={[styles.steelMultiplierText, { fontSize: scaleText(compact ? 9.5 : 11, textScale) }]} numberOfLines={1}>×1.3</Text>
+      </View>
+    </View>
+  );
+});
+
+// ─── Corner Anchor Builders (Shared by Card & StaticCardFace) ───────────────
+
+interface PrioritizedChip { key: string; priority: number; summary: string; width: number; node: React.ReactNode; }
+
+const buildOrchardChip = (
+  card: VisualCard,
+  chipH: ViewStyle,
+  scaled11: number,
+  textScale: number,
+  withTestIds: boolean,
+): PrioritizedChip | null => {
+  const stacks = card.orchardStacks ?? 0;
+  if (card.isBombedChest || card.isCursedChest) {
+    const label = card.isBombedChest ? 'BOMB' : '−15s';
+    return {
+      key: 'orchard-hazard-chest',
+      priority: BADGE_PRIORITY.hazardChest,
+      summary: card.isBombedChest ? 'Bombed Chest' : 'Cursed Chest',
+      width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      node: (
+        <View key="orchard-hazard-chest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.trapBombChip, chipH]}>
+          <Icon name={card.isBombedChest ? 'delapouite/time-dynamite' : 'lorc/locked-chest'} size={CARD_HAZARD_ICON_SIZE - 1} color="#FFFFFF" noShadow />
+          <Text style={[styles.trapBombText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    };
+  }
+  if (card.goldenEgg || card.orchardKind === 'golden_egg') {
+    return {
+      key: 'golden-egg',
+      priority: 17,
+      summary: 'Golden Egg',
+      width: badgeWidth('EGG', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
+      node: (
+        <View key="golden-egg" testID={withTestIds ? 'card-golden-egg-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
+          <Icon name="delapouite/golden-egg" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+          <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>EGG</Text>
+        </View>
+      ),
+    };
+  }
+  if (card.orchardKind === 'bonsai') {
+    const label = `${Math.min(3, stacks)}/3`;
+    return {
+      key: 'orchard-bonsai',
+      priority: 17,
+      summary: `Bonsai ${label}`,
+      width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      node: (
+        <View key="orchard-bonsai" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.orchardGreenChip, chipH]}>
+          <Icon name="lorc/sprout" size={CARD_HAZARD_ICON_SIZE} color="#166534" noShadow />
+          <Text style={[styles.orchardGreenText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    };
+  }
+  if (card.orchardKind === 'chrysalis') {
+    const label = `${Math.min(3, stacks)}/3`;
+    return {
+      key: 'orchard-chrysalis',
+      priority: 17,
+      summary: `Chrysalis ${label}`,
+      width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      node: (
+        <View key="orchard-chrysalis" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.orchardPrismChip, chipH]}>
+          <Icon name="lorc/floating-crystal" size={CARD_HAZARD_ICON_SIZE} color="#6D28D9" noShadow />
+          <Text style={[styles.orchardPrismText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    };
+  }
+  if (card.orchardKind === 'greedy_chest') {
+    const label = card.chest ? `+${Math.round(card.chest)}` : undefined;
+    return {
+      key: 'orchard-greedy-chest',
+      priority: 17,
+      summary: label ? `Greedy Chest ${label}` : 'Greedy Chest',
+      width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      node: (
+        <View key="orchard-greedy-chest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
+          <Icon name="delapouite/mimic-chest" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+          {label && <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>}
+        </View>
+      ),
+    };
+  }
+  if (card.orchardKind === 'piggy_nest') {
+    return {
+      key: 'orchard-piggy-nest',
+      priority: 17,
+      summary: 'Piggy Nest',
+      width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      node: (
+        <View key="orchard-piggy-nest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
+          <Icon name="lorc/pig-face" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+        </View>
+      ),
+    };
+  }
+  return null;
+};
+
+const buildStampChip = (
+  stamp: PopOffCardStamp,
+  chipH: ViewStyle,
+  textScale: number,
+  withTestIds: boolean,
+): PrioritizedChip => {
+  const meta = POP_OFF_STAMP_META[stamp];
+  return {
+    key: `stamp-${stamp}`,
+    priority: 20,
+    summary: meta.summary,
+    width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+    node: (
+      <View key={`stamp-${stamp}`} testID={withTestIds ? 'card-stamp-badge' : undefined} pointerEvents="none"
+        style={[styles.stateIndicator, chipH, { backgroundColor: meta.bg, borderColor: meta.border, borderBottomColor: meta.border }]}>
+        <Icon name={meta.icon} size={CARD_HAZARD_ICON_SIZE - 1} color={meta.ink} noShadow />
+      </View>
+    ),
+  };
+};
+
+const buildTopRightCandidates = (
+  card: VisualCard,
+  bombSec: number | null,
+  chipH: ViewStyle,
+  scaled11: number,
+  textScale: number,
+  withTestIds: boolean,
+  compact = false,
+): PrioritizedChip[] => {
+  const out: PrioritizedChip[] = [];
+  const iconSz = compact ? 11 : CARD_HAZARD_ICON_SIZE - 1;
+  const hasBomb = Boolean(card.isTrapBomb) || bombSec !== null;
+  if (hasBomb) {
+    const label = bombSec !== null ? `${Math.max(0, Math.ceil(bombSec))}s` : '';
+    out.push({
+      key: 'trap-bomb',
+      priority: BADGE_PRIORITY.trapBomb,
+      summary: label ? `Bomb ${label}` : 'Bomb Trap',
+      width: badgeWidth(label, { textScale, icon: iconSz, pad: compact ? 4 : 5 }),
+      node: (
+        <View key="trap-bomb" testID={withTestIds ? 'card-trap-bomb-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.trapBombChip, chipH]}>
+          <Icon name="delapouite/time-dynamite" size={iconSz} color="#FFFFFF" noShadow />
+          {!!label && <Text style={[styles.trapBombText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>}
+        </View>
+      ),
+    });
+  }
+  if (card.isTrapSpike) {
+    const spikeLabel = '−1♥';
+    out.push({
+      key: 'trap-spike',
+      priority: BADGE_PRIORITY.trapSpike,
+      summary: 'Spike Trap (−1 Heart)',
+      width: badgeWidth(spikeLabel, { textScale, icon: iconSz, pad: compact ? 3.5 : 4.5 }),
+      node: (
+        <View key="trap-spike" testID={withTestIds ? 'card-trap-spike-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.trapSpikeChip, chipH]}>
+          <Icon name="lorc/claw-slashes" size={iconSz} color="#B42318" noShadow />
+          <Text style={[styles.trapSpikeText, { fontSize: scaled11 }]} numberOfLines={1}>{spikeLabel}</Text>
+        </View>
+      ),
+    });
+  }
+  const retrigger = retriggerCountOf(card);
+  if (retrigger > 0) {
+    const label = `↻${retrigger}`;
+    out.push({
+      key: 'retrigger',
+      priority: BADGE_PRIORITY.retrigger,
+      summary: `Retrigger ${label}`,
+      width: badgeWidth(label, { textScale, pad: 5 }),
+      node: (
+        <View key="retrigger" testID={withTestIds ? 'card-retrigger-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.retriggerChip, chipH]}>
+          <Text style={[styles.retriggerText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    });
+  }
+  if (card.isCrystalLocked) {
+    const hits = Math.max(1, card.crystalHitsLeft ?? 3);
+    const label = `${hits}`;
+    out.push({
+      key: 'crystal-lock',
+      priority: BADGE_PRIORITY.crystalLock,
+      summary: `Crystal Lock (${hits})`,
+      width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE - 2, pad: 4 }),
+      node: (
+        <View key="crystal-lock" testID={withTestIds ? 'card-crystal-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.crystalChip, chipH]}>
+          <Icon name="lorc/crystal-bars" size={CARD_HAZARD_ICON_SIZE - 2} color="#0369A1" noShadow />
+          <Text style={[styles.crystalText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    });
+  }
+  if (card.isBrainCard) {
+    out.push({
+      key: 'brain-card',
+      priority: BADGE_PRIORITY.brainCard,
+      summary: 'Brain Card',
+      width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE - 1, pad: 4 }),
+      node: (
+        <View key="brain-card" testID={withTestIds ? 'card-brain-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.brainChip, chipH]}>
+          <Icon name="lorc/brain" size={CARD_HAZARD_ICON_SIZE - 1} color="#6D28D9" noShadow />
+        </View>
+      ),
+    });
+  }
+  if (card.isWild) {
+    out.push({
+      key: 'wild-half',
+      priority: BADGE_PRIORITY.wildHalf,
+      summary: 'Half Damage Wildcard',
+      width: badgeWidth('½', { textScale, pad: 5 }),
+      node: (
+        <View key="wild-half" testID={withTestIds ? 'card-wild-half-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.wildHalfChip, chipH]}>
+          <Text style={[styles.wildHalfText, { fontSize: scaled11 }]} numberOfLines={1}>½</Text>
+        </View>
+      ),
+    });
+  }
+  if (card.material === 'glass') {
+    out.push({
+      key: 'glass-shard',
+      priority: BADGE_PRIORITY.glass,
+      summary: 'Glass ×2 (50% shatter)',
+      width: badgeWidth('×2', { textScale, icon: 10, pad: 4 }),
+      node: (
+        <View key="glass-shard" testID={withTestIds ? 'card-glass-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.glassChip, chipH]}>
+          <Icon name="lorc/crystal-shine" size={10} color="#0284C7" noShadow />
+          <Text style={[styles.glassChipText, { fontSize: scaleText(10, textScale) }]} numberOfLines={1}>×2</Text>
+        </View>
+      ),
+    });
+  }
+  return out;
+};
+
 // ─── Main Interactive Card Component ────────────────────────────────────────
 
-interface CardProps {
-  card: CardType;
+export interface CardProps {
+  card: VisualCard;
   onClick: (card: CardType) => void;
   disabled?: boolean;
   isConnected?: boolean;
@@ -224,12 +757,17 @@ interface CardProps {
   spaciousSingle?: boolean;
   selected?: boolean;
   isHint?: boolean;
+  /** Optional Single-Trait Wildcard override (defaults to `card.wildMask`). */
+  wildMask?: WildTraitMask;
+  /** Optional live Bomb / Lethal Trap countdown seconds (calm crimson corner pill, never strobing). */
+  bombCountdownSec?: number | null;
+  /** Optional flag indicating this card sits on an oiled board slot. */
+  isOiled?: boolean;
 }
 
-interface PrioritizedChip { key: string; priority: number; summary: string; width: number; node: React.ReactNode; }
-
 const Card: React.FC<CardProps> = ({
-  card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false, spaciousSingle = false, selected = false, isHint = false,
+  card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false,
+  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading } = card;
@@ -247,11 +785,24 @@ const Card: React.FC<CardProps> = ({
 
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
-  const isHolo = Boolean(card.holo);
+  const material: CardMaterial = card.material ?? 'paper';
+  const isSteel = material === 'steel';
+  const isGlass = material === 'glass';
+  const isGoldFoil = material === 'gold';
+  const isHolo = Boolean(card.holo) && !isSteel;
+  const effectiveWildMask = resolveEffectiveWildMask(card, wildMask);
+  const isWildColor = Boolean(effectiveWildMask?.color);
+  const isWildShape = Boolean(effectiveWildMask?.shape);
+  const isWildNumber = Boolean(effectiveWildMask?.number);
+  const isWildShading = Boolean(effectiveWildMask?.shading);
+  const isFullPhantomWild = Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+  const effectiveBombSec = bombCountdownSec !== undefined ? bombCountdownSec : (card.bombCountdownSec ?? null);
   const markFlavor = markFlavorOf(card);
   const totalMarkCount = markCountOf(card);
   const isSticky = isCardSticky(card);
+  const stickyHits = stickyHitsOf(card);
   const frozenTurns = card.frozen ?? 0;
+  const popOffStamps = getPopOffStamps(card, isOiled);
 
   const finePointer = isFinePointerWeb();
   const [isHovered, setIsHovered] = useState(false);
@@ -302,65 +853,148 @@ const Card: React.FC<CardProps> = ({
   const handleHoverOut = useCallback(() => { setIsHovered(prev => (prev ? false : prev)); }, []);
 
   const hasCoinBadge = (card.bonusMoney ?? 0) > 0;
-  const hasBuffStitch = !selected && ((card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || hasCoinBadge || isHolo);
-  const cbColorCode = colorblind && !card.isWild ? cardColorCode(color, true) : '';
-  const cbShapeColor = cardColorHex(color, undefined, true);
-  const hasTopLeftBadges = Boolean(cbColorCode || hasCoinBadge);
-  const isSpaciousSingle = spaciousSingle && number === 1;
+  const cbColorCode = colorblind && !card.isWild && !isSteel && !isFullPhantomWild
+    ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
+    : '';
+  const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
+  const hasTopLeftBadges = Boolean(cbColorCode || isWildNumber || isGoldFoil || hasCoinBadge);
+  const isSpaciousSingle = (spaciousSingle && number === 1) || isWildNumber;
 
   const cell = useCardCell();
+  const hasTopRight = Boolean(
+    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || retriggerCountOf(card) > 0 ||
+    card.isCrystalLocked || card.isBrainCard || card.isWild || isGlass,
+  );
+  const hasBottomSpecial = Boolean(
+    (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky || frozenTurns > 0 ||
+    Boolean(card.twinOf) || Boolean(card.goldenEgg) || Boolean(card.orchardKind) ||
+    Boolean(card.isCursedChest) || Boolean(card.isBombedChest) || Boolean(card.isGoldenBall) ||
+    Boolean(card.phantomWildOverlay) || popOffStamps.length > 0 || selected,
+  );
   const badges = cardBadgeLayout({
-    cellW: cell?.w, cellH: cell?.h, textScale, hasTop: hasTopLeftBadges || isHolo,
-    hasBottom: (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky || frozenTurns > 0 || Boolean(card.twinOf) || selected,
+    cellW: cell?.w, cellH: cell?.h, textScale,
+    hasTop: hasTopLeftBadges || isHolo || hasTopRight,
+    hasBottom: hasBottomSpecial,
   });
   const chipH: ViewStyle = { minHeight: 0, height: badges.railH };
+
+  const cbW = cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0;
+  const wildNumW = isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0;
+  const goldFoilW = isGoldFoil ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0;
   const coinW = hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0;
-  const topLeftW = coinW + (cbColorCode ? 20 : 0);
+  const leftParts = [cbW, wildNumW, goldFoilW, coinW].filter(w => w > 0);
+  const topLeftW = leftParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leftParts.length - 1);
   const powerW = (card.bonusPoints ?? 0) > 0 ? badgeWidth(`+${card.bonusPoints}`, { textScale, pad: 7 }) : 0;
 
-  const handleToggleOverflow = useCallback(() => {
-    setOverflowOpen(prev => {
-      const next = !prev;
-      if (overflowTimerRef.current) clearTimeout(overflowTimerRef.current);
-      overflowTimerRef.current = next ? setTimeout(() => { overflowTimerRef.current = null; setOverflowOpen(false); }, 2600) : null;
-      return next;
-    });
-  }, []);
+  const hasCriticalHazard = Boolean(
+    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked,
+  );
+  // On compact 375px cards with an active hazard (Frozen/Bomb/Spike), prioritize the hazard badge over bonus coins.
+  const deferCoinToTray = badges.compact && hasCriticalHazard && hasCoinBadge;
+  const leadCoinW = deferCoinToTray ? 0 : coinW;
+  const leadParts = [cbW, wildNumW, goldFoilW, leadCoinW].filter(w => w > 0);
+  const leadTopLeftW = leadParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leadParts.length - 1);
+  const hasLeadTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || (hasCoinBadge && !deferCoinToTray));
 
-  const topLeftBadges = (coinIcon: boolean) => hasTopLeftBadges ? (
-    <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} layout={badges} coinIcon={coinIcon}
-      bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} withTestIds textScale={textScale} />
-  ) : null;
-  const holoBadge = isHolo ? (
-    <CardHoloBadge allowPressMotion={allowPressMotion} textScale={textScale} layout={badges}
-      word={!badges.compact && topLeftW === 0} left={RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0)} />
-  ) : null;
+  // Build Top-Right corner candidates (first claims Top-Right on non-compact cards; extras enter Bottom-Left tray)
+  const topRightCandidates = buildTopRightCandidates(card, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact);
+  const primaryTopRight = topRightCandidates[0] ?? null;
+  const holoWordW = badgeWidth('HOLO', { textScale, icon: 10, pad: 5 });
+  const topRail = !badges.compact
+    ? layoutTopRail({
+        railW: badges.railW,
+        leftW: topLeftW,
+        rightW: primaryTopRight?.width ?? 0,
+        hasHolo: isHolo,
+        holoWordW,
+        holoIconW: badges.railH,
+      })
+    : null;
+  const placedTopRight = Boolean(topRail?.showRight && primaryTopRight);
+  const spilloverTopRight = placedTopRight ? topRightCandidates.slice(1) : topRightCandidates;
 
-  const renderBottomLeftTray = () => {
-    const chips: PrioritizedChip[] = [];
-    const pushIconChip = (key: string, priority: number, summary: string, icon: IconName, iconColor: string, label?: string) => {
-      chips.push({
-        key, priority, summary, width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE }),
+  // Build Orchard & Pop-Off Stamp candidates (on non-compact cards, primary anchors Bottom-Right if width allows)
+  const orchardChip = buildOrchardChip(card, chipH, scaled11, textScale, true);
+  const stampChips = popOffStamps.map(st => buildStampChip(st, chipH, textScale, true));
+  const primaryBottomRightAnchor = orchardChip ?? stampChips[0] ?? null;
+
+  // Build Bottom-Left prioritized tray chips
+  const buildBottomChips = (): {
+    anchorInBottomRight: PrioritizedChip | null;
+    leftChips: PrioritizedChip[];
+    bottomRail: ReturnType<typeof layoutBottomRail>;
+  } => {
+    const leftChips: PrioritizedChip[] = [...spilloverTopRight];
+
+    if (card.isGoldenBall) {
+      leftChips.push({
+        key: 'golden-ball',
+        priority: BADGE_PRIORITY.goldenBall,
+        summary: 'Golden Ball',
+        width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
         node: (
-          <View key={key} pointerEvents="none" style={[styles.stateIndicator, chipH]}>
-            <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={iconColor} noShadow />
-            {label && <Text style={[styles.stateIndicatorLabel, { color: iconColor, fontSize: scaled11 }]}>{label}</Text>}
+          <View key="golden-ball" testID="card-golden-ball-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenBallChip, chipH]}>
+            <Icon name="delapouite/sitting-dog" size={CARD_HAZARD_ICON_SIZE} color="#92400E" noShadow />
           </View>
         ),
       });
-    };
+    }
 
-    if (frozenTurns > 0) pushIconChip('frozen', 22, frozenTurns > 1 ? `Frozen ${frozenTurns}` : 'Frozen', 'lorc/ice-cube', '#0369A1', `${frozenTurns}`);
+    if (frozenTurns > 0) {
+      const frostIcon = badges.compact ? 11 : CARD_HAZARD_ICON_SIZE;
+      leftChips.push({
+        key: 'frozen',
+        priority: BADGE_PRIORITY.frozen,
+        summary: frozenTurns > 1 ? `Frozen ${frozenTurns}` : 'Frozen',
+        width: badgeWidth(`${frozenTurns}`, { textScale, icon: frostIcon, pad: badges.compact ? 3.5 : 4 }),
+        node: (
+          <View key="frozen" testID="card-frost-badge" pointerEvents="none" style={[styles.stateIndicator, styles.frostChip, chipH]}>
+            <Icon name="lorc/ice-cube" size={frostIcon} color="#0369A1" noShadow />
+            <Text style={[styles.stateIndicatorLabel, { color: '#0369A1', fontSize: scaled11 }]}>{frozenTurns}</Text>
+          </View>
+        ),
+      });
+    }
+
+    if (deferCoinToTray) {
+      const coinLabel = `+${formatCoins(card.bonusMoney ?? 0)}`;
+      leftChips.push({
+        key: 'deferred-coin',
+        priority: BADGE_PRIORITY.deferredCoin,
+        summary: `${coinLabel} coins`,
+        width: badgeWidth(coinLabel, { textScale, pad: 4 }),
+        node: (
+          <View key="deferred-coin" testID="card-coin-badge" pointerEvents="none" style={[styles.coinBadge, chipH]}>
+            <Text style={[styles.coinBadgeText, { fontSize: scaled11 }]}>{coinLabel}</Text>
+          </View>
+        ),
+      });
+    }
+
+    if (card.phantomWildOverlay) {
+      leftChips.push({
+        key: 'phantom-wild',
+        priority: 23,
+        summary: 'Phantom Wild',
+        width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE - 1, pad: 4 }),
+        node: (
+          <View key="phantom-wild" testID="card-phantom-wild-badge" pointerEvents="none" style={[styles.stateIndicator, styles.phantomChip, chipH]}>
+            <Icon name="lorc/ghost" size={CARD_HAZARD_ICON_SIZE - 1} color="#6D28D9" noShadow />
+          </View>
+        ),
+      });
+    }
 
     if (isSticky) {
-      const hits = card.health ?? 1;
-      chips.push({
-        key: 'sticky', priority: 30, summary: hits > 1 ? `Sticky ×${hits}` : 'Sticky',
-        width: badgeWidth(hits > 1 ? `×${hits}` : '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
+      leftChips.push({
+        key: 'sticky',
+        priority: 26,
+        summary: `Sticky ${stickyHits}`,
+        width: badgeWidth(`${stickyHits}`, { textScale, icon: 11, pad: 5 }),
         node: (
           <View key="sticky" testID="card-sticky-badge" pointerEvents="none" style={[styles.stateIndicator, styles.stickyChip, chipH]}>
-            <Icon name="delapouite/sticky-boot" size={CARD_HAZARD_ICON_SIZE} color="#78350F" noShadow />
-            {hits > 1 && <Text style={[styles.stickyChipLabel, { fontSize: scaled11 }]}>{`×${hits}`}</Text>}
+            <View testID="card-sticky-drop"><HoneyDropGlyph size={10} /></View>
+            <Text style={[styles.stickyChipLabel, { fontSize: scaled11 }]}>{`${stickyHits}`}</Text>
           </View>
         ),
       });
@@ -370,8 +1004,10 @@ const Card: React.FC<CardProps> = ({
       const { icon, label } = markChipMeta(markFlavor, card, totalMarkCount);
       const isWarmBounty = markFlavor === 'pinata' || markFlavor === 'chest';
       const markSummary = markFlavor === 'pinata' ? 'Piñata' : markFlavor === 'chest' ? 'Chest' : 'Marked';
-      chips.push({
-        key: 'mark', priority: markFlavor === 'pinata' ? 18 : 21.5, summary: markSummary,
+      leftChips.push({
+        key: 'mark',
+        priority: markFlavor === 'pinata' ? 18 : 21.5,
+        summary: markSummary,
         width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 7 }),
         node: (
           <View key="mark" testID="card-marked-badge" pointerEvents="none" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder, chipH]}>
@@ -384,37 +1020,90 @@ const Card: React.FC<CardProps> = ({
         ),
       });
     }
-    if (card.twinOf) pushIconChip('twin', 43, 'Twin', 'delapouite/gemini', '#6D28D9');
-    if (card.goldenEgg) {
-      chips.push({
-        key: 'golden-egg',
-        priority: 17,
-        summary: 'Golden Egg',
-        width: badgeWidth('EGG', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
+
+    if (card.twinOf) {
+      leftChips.push({
+        key: 'twin',
+        priority: 43,
+        summary: 'Twin',
+        width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE }),
         node: (
-          <View key="golden-egg" testID="card-golden-egg-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
-            <Icon name="delapouite/golden-egg" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
-            <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]}>EGG</Text>
+          <View key="twin" pointerEvents="none" style={[styles.stateIndicator, chipH]}>
+            <Icon name="delapouite/gemini" size={CARD_HAZARD_ICON_SIZE} color="#6D28D9" noShadow />
           </View>
         ),
       });
     }
-    if (chips.length === 0 && !(badges.compact && (hasTopLeftBadges || holoBadge))) return null;
-    chips.sort((a, b) => a.priority - b.priority);
-    const powerRoom = powerW ? powerW + BADGE_GAP : 0;
-    let room = badges.railW - powerRoom;
+
+    // Secondary stamps (beyond the primary bottom-right anchor)
+    const extraStamps = orchardChip ? stampChips : stampChips.slice(1);
+    leftChips.push(...extraStamps);
+
+    const bottomRail = !badges.compact
+      ? layoutBottomRail({
+          railW: badges.railW,
+          powerW,
+          rightAnchorW: primaryBottomRightAnchor?.width ?? 0,
+          hasLeftChips: leftChips.length > 0,
+        })
+      : layoutBottomRail({
+          railW: badges.railW,
+          powerW,
+          rightAnchorW: 0,
+          hasLeftChips: leftChips.length > 0 || Boolean(primaryBottomRightAnchor),
+        });
+
+    const anchorInBottomRight = !badges.compact && bottomRail.keepRightAnchor ? primaryBottomRightAnchor : null;
+    if (!anchorInBottomRight && primaryBottomRightAnchor) {
+      leftChips.push(primaryBottomRightAnchor);
+    }
+
+    leftChips.sort((a, b) => a.priority - b.priority);
+    return { anchorInBottomRight, leftChips, bottomRail };
+  };
+
+  const { anchorInBottomRight, leftChips, bottomRail } = buildBottomChips();
+
+  const handleToggleOverflow = useCallback(() => {
+    setOverflowOpen(prev => {
+      const next = !prev;
+      if (overflowTimerRef.current) clearTimeout(overflowTimerRef.current);
+      overflowTimerRef.current = next ? setTimeout(() => { overflowTimerRef.current = null; setOverflowOpen(false); }, 2600) : null;
+      return next;
+    });
+  }, []);
+
+  const topLeftBadges = (coinIcon: boolean, includeCoin = true) => (includeCoin ? hasTopLeftBadges : hasLeadTopLeft) ? (
+    <CardTopLeftBadges
+      cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={isWildNumber} isGoldFoil={isGoldFoil}
+      layout={badges} coinIcon={coinIcon} bonusMoney={card.bonusMoney} hasCoinBadge={includeCoin && hasCoinBadge} withTestIds textScale={textScale}
+    />
+  ) : null;
+
+  const holoBadge = isHolo && (badges.compact || topRail?.showHolo) ? (
+    <CardHoloBadge
+      allowPressMotion={allowPressMotion} textScale={textScale} layout={badges}
+      word={Boolean(topRail?.showHoloWord)} left={RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0)}
+    />
+  ) : null;
+
+  const renderBottomLeftTray = () => {
+    if (leftChips.length === 0 && !(badges.compact && (hasLeadTopLeft || isHolo))) return null;
+    let room = bottomRail.leftAvailableW;
     let fold = { holo: true, coinIcon: true, pill: true };
     if (badges.compact) {
-      const codesW = topLeftW - coinW;
-      const holoW = holoBadge ? badges.railH : 0;
-      const chipsW = chips.length === 0 ? 0 : chips.length === 1 ? Math.min(chips[0].width, PILL_W) : PILL_W;
-      fold = foldRail({ railW: badges.railW, coinW, codesW, holoW, powerW, chipsW });
-      const leadW = topLeftW - (coinW && !fold.coinIcon ? 12 : 0);
+      const fixedLeadCodes = cbW + (cbW && wildNumW ? BADGE_GAP : 0) + wildNumW;
+      const allCoinsW = goldFoilW + (goldFoilW && leadCoinW ? BADGE_GAP : 0) + leadCoinW;
+      const coinIconShrink = (isGoldFoil ? 12 : 0) + (leadCoinW > 0 ? 12 : 0);
+      const holoW = isHolo ? badges.railH : 0;
+      const chipsW = leftChips.length === 0 ? 0 : leftChips.length === 1 ? Math.min(leftChips[0].width, PILL_W) : PILL_W;
+      fold = foldRail({ railW: badges.railW, coinW: allCoinsW, codesW: fixedLeadCodes, holoW, powerW, chipsW, coinIconW: coinIconShrink || 12 });
+      const leadW = leadTopLeftW - (allCoinsW && !fold.coinIcon ? coinIconShrink : 0);
       room -= (leadW ? leadW + BADGE_GAP : 0) + (holoW && fold.holo ? holoW + BADGE_GAP : 0);
     }
-    const shownCount = fitBadges(chips.map(c => c.width), room, MAX_VISIBLE_STATE_CHIPS);
-    const shown = chips.slice(0, shownCount);
-    const hidden = chips.slice(shownCount);
+    const shownCount = fitBadges(leftChips.map(c => c.width), Math.max(0, room), MAX_VISIBLE_STATE_CHIPS);
+    const shown = leftChips.slice(0, shownCount);
+    const hidden = leftChips.slice(shownCount);
     const overflow = hidden.length;
     const hiddenSummary = hidden.map(c => c.summary).join(', ');
     return (
@@ -426,7 +1115,7 @@ const Card: React.FC<CardProps> = ({
             </Text>
           </View>
         )}
-        {badges.compact && topLeftBadges(fold.coinIcon)}
+        {badges.compact && topLeftBadges(fold.coinIcon, !deferCoinToTray)}
         {badges.compact && fold.holo && holoBadge}
         {shown.map(c => c.node)}
         {overflow > 0 && fold.pill && (
@@ -446,33 +1135,82 @@ const Card: React.FC<CardProps> = ({
     );
   };
 
+  const wildTestId = isWildColor
+    ? 'card-wild-color'
+    : isWildShape
+      ? 'card-wild-shape'
+      : isWildNumber
+        ? 'card-wild-number'
+        : isWildShading
+          ? 'card-wild-shading'
+          : undefined;
+
   const shapeBody = (
-    <View nativeID="card-shapes" style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
-      {card.isWild ? (
+    <View nativeID="card-shapes" testID={wildTestId} style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
+      {isSteel ? (
+        <SteelCoverplateFace compact={badges.compact} textScale={textScale} />
+      ) : card.isWild || isFullPhantomWild ? (
         <View testID="card-wild" style={styles.wildContent}>
-          <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
-          <Text style={[styles.wildText, { fontSize: scaled11 }]}>WILD</Text>
+          <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 24 : 30} color="#4C1D95" noShadow />
+          <Text style={[styles.wildText, { fontSize: scaled11 }]}>{isFullPhantomWild ? 'PHANTOM' : 'WILD'}</Text>
         </View>
       ) : isSpaciousSingle ? (
-        <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
-          <CardShapesSvg shape={shape} color={color} number={1} shading={shading} patternUid={shapeUid} singleCell />
+        <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape, isWildShape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
+          <CardShapesSvg
+            shape={shape} color={color} number={1} shading={shading} patternUid={shapeUid}
+            singleCell wildMask={effectiveWildMask} colorblind={colorblind}
+          />
         </View>
       ) : (
-        <CardShapesSvg shape={shape} color={color} number={number} shading={shading} patternUid={shapeUid} tight={badges.reserveBottom > 0} />
+        <CardShapesSvg
+          shape={shape} color={color} number={number} shading={shading} patternUid={shapeUid}
+          tight={badges.reserveBottom > 0} wildMask={effectiveWildMask} colorblind={colorblind}
+        />
       )}
     </View>
   );
 
-  const a11yLabel = [
-    `${number} ${cardColorLabel(color, colorblind)} ${shading} ${formatShapeName(shape).toLowerCase()}`,
-    isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
-    card.goldenEgg && 'fragile golden egg, avoid matching',
-    markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
-    isSticky && `sticky ${card.health} hits`,
-    isConnected && 'linked card',
-    card.bounty && `bounty ${card.bounty}`,
-    frozenTurns > 0 && (frozenTurns > 1 ? `frozen ${frozenTurns}` : 'frozen'),
-  ].filter(Boolean).join(', ');
+  const a11yLabel = isSteel
+    ? 'steel dud, unmatchable, plus 30 percent damage while on board'
+    : [
+        `${isWildNumber ? 'any count' : number} ${isWildColor ? 'any color' : cardColorLabel(color, colorblind)} ${isWildShading ? 'any shading' : shading} ${isWildShape ? 'any shape star' : formatShapeName(shape).toLowerCase()}`,
+        card.isWild && 'full wildcard, half damage',
+        card.phantomWildOverlay && 'phantom wild',
+        isGlass && 'glass card, double damage',
+        isGoldFoil && 'gold foil, double coins',
+        isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
+        retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
+        effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
+        card.isTrapSpike && 'spike trap',
+        (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
+        card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
+        card.isGoldenBall && 'golden ball',
+        popOffStamps.length > 0 && popOffStamps.map(s => POP_OFF_STAMP_META[s].summary).join(', '),
+        markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
+        isSticky && `sticky ${stickyHits} hits`,
+        isConnected && 'linked card',
+        card.bounty && `bounty ${card.bounty}`,
+        frozenTurns > 0 && (frozenTurns > 1 ? `frozen ${frozenTurns}` : 'frozen'),
+      ].filter(Boolean).join(', ');
+
+  // Strictly max 1 calm surface wash; ZERO non-selection card borders!
+  const surfaceWashStyle = isSteel
+    ? styles.steelSurfaceBg
+    : isGlass
+      ? styles.glassSurfaceBg
+      : isGoldFoil
+        ? styles.goldSurfaceBg
+        : isHolo && !isHint
+          ? styles.holoLightBg
+          : (card.goldenEgg || card.orchardKind === 'golden_egg') && !isHint
+            ? styles.goldenEggWashBg
+            : frozenTurns > 0 && !isHint
+              ? styles.frostWashBg
+              : (card.isWild || card.phantomWildOverlay) && !isHint
+                ? styles.wildWashBg
+                : undefined;
+
+  const hasBottomRightCluster = Boolean((card.bonusPoints ?? 0) > 0 || anchorInBottomRight);
 
   const pressableCard = (
     <Pressable
@@ -481,11 +1219,10 @@ const Card: React.FC<CardProps> = ({
       accessibilityState={{ selected }}
       style={[
         styles.card,
-        isHolo && !isHint && styles.holoLightBg,
+        surfaceWashStyle,
         selected && styles.selected,
         isHint && !selected && styles.hint,
         disabled && styles.disabled,
-        card.goldenEgg && styles.goldenEggFrame,
         isHovered && !selected && !disabled && styles.hoveredCard,
         !disabled ? WEB_POINTER : undefined,
       ]}
@@ -493,18 +1230,36 @@ const Card: React.FC<CardProps> = ({
       disabled={disabled} hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
       {...(finePointer ? webHoverProps(handleHoverIn, handleHoverOut) : undefined)}
     >
-      <CardSurfaceLayers holo={isHolo} hintWash={isHint && !selected} withRimTestId />
+      <CardSurfaceLayers
+        material={material}
+        holo={isHolo}
+        frozen={frozenTurns > 0}
+        hintWash={isHint && !selected}
+        isWildNumber={isWildNumber}
+        withRimTestId
+      />
 
       {!badges.compact && topLeftBadges(true)}
       {!badges.compact && holoBadge}
-      {(card.bonusPoints ?? 0) > 0 && (
-        <View testID="card-power-badge" style={[styles.badge, styles.powerBadge, chipH, { bottom: badges.edge }]} pointerEvents="none">
-          <Text style={[styles.powerBadgeText, { fontSize: scaled11 }]}>+{card.bonusPoints}</Text>
+      {!badges.compact && placedTopRight && primaryTopRight && (
+        <View testID="card-top-right-badge" pointerEvents="none" style={[styles.topRightRow, { top: badges.railTop }]}>
+          {primaryTopRight.node}
         </View>
       )}
-      {hasBuffStitch && <View testID="card-buff-stitch" pointerEvents="none" style={styles.buffStitchFrame} />}
+
       {shapeBody}
       {renderBottomLeftTray()}
+
+      {hasBottomRightCluster && (
+        <View style={[styles.bottomRightRow, { bottom: badges.edge }]} pointerEvents="none">
+          {anchorInBottomRight?.node}
+          {(card.bonusPoints ?? 0) > 0 && (
+            <View testID="card-power-badge" style={[styles.powerBadge, chipH]} pointerEvents="none">
+              <Text style={[styles.powerBadgeText, { fontSize: scaled11 }]}>+{card.bonusPoints}</Text>
+            </View>
+          )}
+        </View>
+      )}
 
       {selected && !hideSelectionCheck && (
         <>
@@ -527,64 +1282,130 @@ const Card: React.FC<CardProps> = ({
 // ─── Pure Zero-Hook Static Card Face (VFX Ghosts & Card Destruction) ────────
 
 export const StaticCardFace: React.FC<{
-  card: CardType; disabled?: boolean; instanceKey?: string; spaciousSingle?: boolean;
+  card: VisualCard; disabled?: boolean; instanceKey?: string; spaciousSingle?: boolean;
   /** Size the card is drawn at, so its badges sit where the board's card had them. */
   cellW?: number; cellH?: number;
-}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false, cellW, cellH }) {
+  wildMask?: WildTraitMask;
+}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false, cellW, cellH, wildMask }) {
   const { shape, color, number, shading } = card;
   const colorblind = getColorblindMode();
-  const cbColorCode = colorblind && !card.isWild ? cardColorCode(color, true) : '';
-  const cbShapeColor = cardColorHex(color, undefined, true);
+  const material: CardMaterial = card.material ?? 'paper';
+  const isSteel = material === 'steel';
+  const isGoldFoil = material === 'gold';
+  const isHolo = Boolean(card.holo) && !isSteel;
+  const effectiveWildMask = resolveEffectiveWildMask(card, wildMask);
+  const isWildColor = Boolean(effectiveWildMask?.color);
+  const isWildShape = Boolean(effectiveWildMask?.shape);
+  const isWildNumber = Boolean(effectiveWildMask?.number);
+  const isFullPhantomWild = Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+
+  const cbColorCode = colorblind && !card.isWild && !isSteel && !isFullPhantomWild
+    ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
+    : '';
+  const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
   const hasCoinBadge = (card.bonusMoney ?? 0) > 0;
   const safeId = card.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const patternUid = instanceKey ? `st-${safeId}-${instanceKey}` : `st-${safeId}`;
-  const isSpaciousSingle = spaciousSingle && number === 1;
+  const isSpaciousSingle = (spaciousSingle && number === 1) || isWildNumber;
   const textScale = getTextScale();
+  const scaled11 = scaleText(11, textScale);
   const hasPower = (card.bonusPoints ?? 0) > 0;
-  const hasHolo = Boolean(card.holo);
-  const hasTopLeft = Boolean(cbColorCode || hasCoinBadge);
-  const badges = cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || hasHolo, hasBottom: hasPower });
-  const topLeftW = (hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0)
-    + (cbColorCode ? 20 : 0);
-  const holoWord = !badges.compact && topLeftW === 0;
+  const hasTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || hasCoinBadge);
+  const retrigger = retriggerCountOf(card);
+  const hasTopRight = Boolean(retrigger > 0 || card.isWild || material === 'glass');
+  const badges = cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || isHolo || hasTopRight, hasBottom: hasPower });
+  const chipH: ViewStyle = { minHeight: 0, height: badges.railH };
+
+  const leftParts = [
+    cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0,
+    isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0,
+    isGoldFoil ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0,
+    hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0,
+  ].filter(w => w > 0);
+  const topLeftW = leftParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leftParts.length - 1);
+  const topRightCandidates = buildTopRightCandidates(card, card.bombCountdownSec ?? null, chipH, scaled11, textScale, false);
+  const primaryTopRight = topRightCandidates[0] ?? null;
+  const topRail = !badges.compact
+    ? layoutTopRail({
+        railW: badges.railW,
+        leftW: topLeftW,
+        rightW: primaryTopRight?.width ?? 0,
+        hasHolo: isHolo,
+        holoWordW: badgeWidth('HOLO', { textScale, icon: 10, pad: 5 }),
+        holoIconW: badges.railH,
+      })
+    : null;
+
+  const holoWord = Boolean(topRail?.showHoloWord);
   const topBadges = (
     <>
       {hasTopLeft && (
-        <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} layout={badges} textScale={textScale}
-          bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge} />
+        <CardTopLeftBadges
+          cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={isWildNumber} isGoldFoil={isGoldFoil}
+          layout={badges} textScale={textScale} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge}
+        />
       )}
-      {hasHolo && (
+      {isHolo && (badges.compact || topRail?.showHolo) && (
         <View style={[styles.badge, styles.holoBadge, holoPlace(badges, RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0))]} pointerEvents="none">
           <Icon name="delapouite/sparkles" size={holoWord ? 10 : 12} color="#FFFFFF" noShadow />
-          {holoWord && <Text style={[styles.holoBadgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>HOLO</Text>}
+          {holoWord && <Text style={[styles.holoBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>HOLO</Text>}
         </View>
       )}
     </>
   );
 
+  const surfaceWashStyle = isSteel
+    ? styles.steelSurfaceBg
+    : material === 'glass'
+      ? styles.glassSurfaceBg
+      : isGoldFoil
+        ? styles.goldSurfaceBg
+        : isHolo
+          ? styles.holoLightBg
+          : (card.frozen ?? 0) > 0
+            ? styles.frostWashBg
+            : (card.isWild || card.phantomWildOverlay)
+              ? styles.wildWashBg
+              : undefined;
+
   return (
-    <View pointerEvents="none" testID={CARD_TEST_ID(card)} style={[styles.card, hasHolo && styles.holoLightBg, disabled && styles.disabled]}>
-      <CardSurfaceLayers holo={hasHolo} />
+    <View pointerEvents="none" testID={CARD_TEST_ID(card)} style={[styles.card, surfaceWashStyle, disabled && styles.disabled]}>
+      <CardSurfaceLayers material={material} holo={isHolo} frozen={(card.frozen ?? 0) > 0} isWildNumber={isWildNumber} />
       {badges.compact ? <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="none">{topBadges}</View> : topBadges}
-      {hasPower && (
-        <View style={[styles.badge, styles.powerBadge, { minHeight: 0, height: badges.railH, bottom: badges.edge }]} pointerEvents="none">
-          <Text style={[styles.powerBadgeText, { fontSize: scaleText(11, textScale) }]}>+{card.bonusPoints}</Text>
+      {!badges.compact && topRail?.showRight && primaryTopRight && (
+        <View pointerEvents="none" style={[styles.topRightRow, { top: badges.railTop }]}>
+          {primaryTopRight.node}
         </View>
       )}
-        <View style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
-          {card.isWild ? (
-            <View style={styles.wildContent}>
-              <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
-              <Text style={styles.wildText}>WILD</Text>
-            </View>
-          ) : isSpaciousSingle ? (
-            <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
-              <CardShapesSvg shape={shape} color={color} number={1} shading={shading} patternUid={patternUid} singleCell />
-            </View>
-          ) : (
-            <CardShapesSvg shape={shape} color={color} number={number} shading={shading} patternUid={patternUid} tight={badges.reserveBottom > 0} />
-          )}
+      {hasPower && (
+        <View style={[styles.bottomRightRow, { bottom: badges.edge }]} pointerEvents="none">
+          <View style={[styles.powerBadge, chipH]} pointerEvents="none">
+            <Text style={[styles.powerBadgeText, { fontSize: scaled11 }]}>+{card.bonusPoints}</Text>
+          </View>
         </View>
+      )}
+      <View style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
+        {isSteel ? (
+          <SteelCoverplateFace compact={badges.compact} textScale={textScale} />
+        ) : card.isWild || isFullPhantomWild ? (
+          <View style={styles.wildContent}>
+            <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 24 : 30} color="#4C1D95" noShadow />
+            <Text style={styles.wildText}>{isFullPhantomWild ? 'PHANTOM' : 'WILD'}</Text>
+          </View>
+        ) : isSpaciousSingle ? (
+          <View style={[styles.shapeContainer, getSpaciousShapeStyle(true, shape, isWildShape), badges.reserveBottom > 0 && styles.shapeContainerTight]}>
+            <CardShapesSvg
+              shape={shape} color={color} number={1} shading={shading} patternUid={patternUid}
+              singleCell wildMask={effectiveWildMask} colorblind={colorblind}
+            />
+          </View>
+        ) : (
+          <CardShapesSvg
+            shape={shape} color={color} number={number} shading={shading} patternUid={patternUid}
+            tight={badges.reserveBottom > 0} wildMask={effectiveWildMask} colorblind={colorblind}
+          />
+        )}
+      </View>
     </View>
   );
 });
@@ -598,19 +1419,31 @@ const SOLID_BORDER = (c: string) => ({ borderColor: c, borderTopColor: c, border
 const styles = StyleSheet.create({
   pressRoot: { flex: 1, minWidth: 0, minHeight: 0 },
   patternLayer: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 3, overflow: 'hidden', zIndex: 1 },
+  bottomRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 12 },
+  topRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 11 },
   powerBadge: {
-    bottom: RAIL_EDGE, right: RAIL_EDGE, borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
-    borderColor: '#C4A57B', borderBottomColor: '#A6885E', paddingHorizontal: 5.5, ...PAPER_SHADOW.sm,
+    borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
+    borderColor: '#C4A57B', borderBottomColor: '#A6885E', paddingHorizontal: 5.5, ...CENTER, ...PAPER_SHADOW.sm,
   },
   powerBadgeText: { fontSize: 11, fontWeight: '900', color: PAPER.ink, ...TABULAR },
-  buffStitchFrame: { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderRadius: RADIUS.module - 4, borderWidth: 1.65, borderStyle: 'dashed', borderColor: '#D86E32', zIndex: 1 },
   topLeftInRail: { position: 'relative', top: 0, left: 0 },
-  topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: 2, zIndex: 11 },
+  topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 11 },
   coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
   coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#451A03' },
+  goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FDE68A', borderWidth: 1.15, borderColor: '#B45309' },
+  goldFoilBadgeText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#78350F', ...TABULAR },
+  wildNumberPill: { borderRadius: 6, paddingHorizontal: 4, ...CENTER, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#0F172A' },
+  wildNumberPillText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#F8FAFC', letterSpacing: 0.2, ...TABULAR },
   colorblindBadge: { minWidth: 18, minHeight: 18, borderRadius: 4, borderWidth: 1.5, ...CENTER, paddingHorizontal: 2.5 },
   colorblindBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900' },
+  // Calm material washes (ZERO border overrides!)
   holoLightBg: { backgroundColor: '#FAF5FF' },
+  glassSurfaceBg: { backgroundColor: '#EAF7FF' },
+  goldSurfaceBg: { backgroundColor: '#FDF3D0' },
+  steelSurfaceBg: { backgroundColor: '#CBD5E1' },
+  goldenEggWashBg: { backgroundColor: '#FEFCE8' },
+  frostWashBg: { backgroundColor: '#DDF1FF' },
+  wildWashBg: { backgroundColor: '#F5F3FF' },
   holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
   holoBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   card: {
@@ -628,6 +1461,9 @@ const styles = StyleSheet.create({
   hint: { backgroundColor: '#FBE588', borderTopColor: '#DFBF58', borderLeftColor: '#D4B24A', borderRightColor: '#D4B24A', borderBottomColor: '#C8A444', ...PAPER_SHADOW.md },
   wildContent: { ...CENTER, gap: 2 },
   wildText: { fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#4C1D95' },
+  steelFace: { ...CENTER, gap: 3 },
+  steelMultiplierPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: '#334155' },
+  steelMultiplierText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F8FAFC', ...TABULAR },
   stateIndicatorContainer: { position: 'absolute', bottom: RAIL_EDGE, left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: BADGE_GAP, zIndex: 12 },
   stateIndicator: {
     minWidth: 18, minHeight: 19, borderRadius: 9.5, flexDirection: 'row', gap: 2, paddingHorizontal: 3.5,
@@ -635,14 +1471,34 @@ const styles = StyleSheet.create({
     borderColor: '#C2A882', borderBottomColor: '#9E825C', ...PAPER_SHADOW.sm,
   },
   stateIndicatorLabel: { fontSize: 11, fontWeight: '900', ...TABULAR, paddingRight: 1 },
+  retriggerChip: { backgroundColor: '#EEF2FF', borderColor: '#4F46E5', borderBottomColor: '#312E81', paddingHorizontal: 4.5 },
+  retriggerText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#312E81', ...TABULAR },
+  trapBombChip: { backgroundColor: '#B42318', borderColor: '#FECACA', borderBottomColor: '#7F1D1D', paddingHorizontal: 4.5 },
+  trapBombText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
+  trapSpikeChip: { backgroundColor: '#FEE2E2', borderColor: '#DC2626', borderBottomColor: '#991B1B', paddingHorizontal: 4 },
+  trapSpikeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#991B1B', ...TABULAR },
+  crystalChip: { backgroundColor: '#E0F2FE', borderColor: '#0284C7', borderBottomColor: '#075985', paddingHorizontal: 4 },
+  crystalText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#075985', ...TABULAR },
+  brainChip: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
+  wildHalfChip: { backgroundColor: '#EDE9FE', borderColor: '#6D28D9', borderBottomColor: '#4C1D95', paddingHorizontal: 5 },
+  wildHalfText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
+  glassChip: { backgroundColor: '#E0F2FE', borderColor: '#0284C7', borderBottomColor: '#0369A1', paddingHorizontal: 4 },
+  glassChipText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#0369A1', ...TABULAR },
+  frostChip: { backgroundColor: '#E0F2FE', borderColor: '#38BDF8', borderBottomColor: '#0284C7', paddingHorizontal: 4 },
+  goldenBallChip: { backgroundColor: '#FEF08A', borderColor: '#CA8A04', borderBottomColor: '#854D0E', paddingHorizontal: 4 },
+  phantomChip: { backgroundColor: '#EDE9FE', borderColor: '#8B5CF6', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
+  orchardGreenChip: { backgroundColor: '#DCFCE7', borderColor: '#16A34A', borderBottomColor: '#166534', paddingHorizontal: 4.5 },
+  orchardGreenText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#166534', ...TABULAR },
+  orchardPrismChip: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', paddingHorizontal: 4.5 },
+  orchardPrismText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5B21B6', ...TABULAR },
   markChip: { position: 'relative', minWidth: 22, minHeight: 21, borderRadius: 10.5, paddingHorizontal: 5, backgroundColor: COLORS.redSurface, borderWidth: 1.5, borderBottomWidth: 2.2, borderColor: '#FECACA', borderBottomColor: '#7F1D1D', overflow: 'hidden' },
   markChipContent: { position: 'relative', zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 2 },
   markChipLabel: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR, paddingRight: 1 },
   bountyMarkBorder: { borderColor: '#C6A679', borderBottomColor: '#A38357', paddingHorizontal: 5 },
   bountyMarkInner: { ...StyleSheet.absoluteFillObject, backgroundColor: '#F7EEDC', borderRadius: 9 },
   bountyMarkChipLabel: { fontSize: 11, fontWeight: '900', color: '#6E381C', ...TABULAR, paddingRight: 1 },
-  stickyChip: { minWidth: 20, minHeight: 20, borderRadius: 10, paddingHorizontal: 4.5, backgroundColor: '#FEF3C7', borderColor: '#C4A67A', borderBottomColor: '#A38357' },
-  stickyChipLabel: { fontSize: 11, fontWeight: '900', color: PAPER.ink, ...TABULAR, paddingRight: 1 },
+  stickyChip: { minWidth: 20, minHeight: 20, borderRadius: 10, paddingHorizontal: 4.5, backgroundColor: '#FEF3C7', borderColor: '#D97706', borderBottomColor: '#92400E' },
+  stickyChipLabel: { fontSize: 11, fontWeight: '900', color: '#78350F', ...TABULAR, paddingRight: 1 },
   overflowPill: { minWidth: 22, minHeight: 19, borderRadius: 9.5, paddingHorizontal: 4.5, backgroundColor: COLORS.slateCharcoal, borderWidth: 1, borderColor: COLORS.deepOnyx, ...CENTER },
   overflowPillText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, ...TABULAR },
   overflowPopover: {
@@ -661,24 +1517,45 @@ const styles = StyleSheet.create({
   shapesContainer: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', width: '100%', zIndex: 2 },
   badge: { position: 'absolute', borderRadius: RADIUS.button, minWidth: 20, minHeight: 20, paddingHorizontal: 4, ...CENTER, zIndex: 10, borderWidth: 1, borderColor: COLORS.slateCharcoal },
   hoveredCard: { shadowRadius: 8, shadowOpacity: 0.18 },
-  goldenEggFrame: { borderWidth: 2.2, borderColor: '#EAB308' },
   goldenEggChip: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF9C3', borderWidth: 1.4, borderColor: '#CA8A04', paddingHorizontal: 5 },
-  goldenEggChipText: { fontSize: 11, fontWeight: '900', color: '#854D0E', letterSpacing: 0.2 },
+  goldenEggChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#854D0E', letterSpacing: 0.2 },
 });
 
-const areCardsShallowEqual = (a: CardType, b: CardType): boolean => {
+const areWildMasksEqual = (a?: WildTraitMask, b?: WildTraitMask): boolean => {
   if (a === b) return true;
-  const keysA = Object.keys(a) as (keyof CardType)[];
+  if (!a || !b) return false;
+  return a.color === b.color && a.shape === b.shape && a.number === b.number && a.shading === b.shading;
+};
+
+const areStampsEqual = (a?: readonly CardStamp[], b?: readonly CardStamp[]): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+const areCardsShallowEqual = (a: VisualCard, b: VisualCard): boolean => {
+  if (a === b) return true;
+  const keysA = Object.keys(a) as (keyof VisualCard)[];
   if (keysA.length !== Object.keys(b).length) return false;
   for (const key of keysA) {
-    if (!Object.prototype.hasOwnProperty.call(b, key) || !Object.is(a[key], b[key])) return false;
+    if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+    if (key === 'wildMask') {
+      if (!areWildMasksEqual(a.wildMask, b.wildMask)) return false;
+    } else if (key === 'stamps') {
+      if (!areStampsEqual(a.stamps, b.stamps)) return false;
+    } else if (!Object.is(a[key], b[key])) {
+      return false;
+    }
   }
   return true;
 };
 
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isConnected === n.isConnected && p.hideSelectionCheck === n.hideSelectionCheck &&
-  p.spaciousSingle === n.spaciousSingle && p.selected === n.selected && p.isHint === n.isHint && p.onClick === n.onClick &&
+  p.spaciousSingle === n.spaciousSingle && p.selected === n.selected && p.isHint === n.isHint &&
+  p.bombCountdownSec === n.bombCountdownSec && p.isOiled === n.isOiled && p.onClick === n.onClick &&
+  areWildMasksEqual(p.wildMask, n.wildMask) &&
   areCardsShallowEqual(p.card, n.card);
 
 export default memo(Card, areCardPropsEqual);

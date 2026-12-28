@@ -94,6 +94,24 @@ export function isNewPlayer(): boolean {
   try { return !PLAYED_BEFORE_KEYS.some(k => Boolean(storage.getString(k))); } catch { return true; }
 }
 
+/** 3-Stage Onboarding Ramp (Master Plan v3 §8.2): Stage 1 = Run 1, Stage 2 = 1+ win or 3+ climbs, Stage 3 = 2+ wins or Chal/BB. */
+export function getSummitOnboardingStage(
+  p: SummitProgress = loadSummitProgress(),
+  difficulty?: LabDifficultyId | null
+): 1 | 2 | 3 {
+  if (difficulty === 'challenging' || difficulty === 'big_brain') return 3;
+  let totalWins = 0;
+  for (const byDiff of Object.values(p.wins)) {
+    if (!byDiff) continue;
+    for (const count of Object.values(byDiff)) {
+      if (typeof count === 'number' && count > 0) totalWins += count;
+    }
+  }
+  if (totalWins >= 2) return 3;
+  if (totalWins >= 1 || p.climbs >= 3) return 2;
+  return 1;
+}
+
 export const markDemoDone = (): void => { change({ demoDone: true, taught: inTeachingOrder(['color', 'shape', ...loadSummitProgress().taught]) }); };
 
 /** The traits of these that this player has not been shown yet. Everybody who has played before knows colors and shapes. */

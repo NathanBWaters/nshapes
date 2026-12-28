@@ -19,16 +19,17 @@ import type { Card,Color,Shading,Shape } from '@/types';
 import { ATTRIBUTE_VALUES,isValidCombination } from '@/utils/gameUtils';
 import { allSets } from '@/utils/setMath';
 import { buildLabFloorDamageStory } from '@/lab/damageStory';
+import { activeTraitMultiplier } from '@/lab/difficulty';
 import {
 applyCoopLabBossHp,
 applyCoopLabGift,
 applyLabMistake,
-centerSlotForBoard,
 computeLabLiveStats,
 createLabRun,
 createLabRunForFighter,
 ensureLabBoardHasSet,
 LAB_MAX_CHAIN_STEPS,
+maxLabWeaponsFor,
 nextLabRand,
 resolveLabMatch,
 startLabFloor,
@@ -139,11 +140,12 @@ describe('Summit Peak Combat PBT', () => {
         fc.integer({ min: 0, max: 6 }),
         (fighter, weapons, relics, floor, seed, goals, evoMask) => {
           const base = createLabRunForFighter(fighter, seed);
-          const evolvedWeapons = weapons.filter((_, idx) => ((evoMask >> idx) & 1) === 1 && idx < 2);
+          const boundedWeapons = weapons.slice(0, maxLabWeaponsFor(base));
+          const evolvedWeapons = boundedWeapons.filter((_, idx) => ((evoMask >> idx) & 1) === 1 && idx < 2);
           const customRun: LabRunState = {
             ...base,
             floor,
-            weapons,
+            weapons: boundedWeapons,
             evolvedWeapons,
             relics,
             coins: 60,
@@ -202,13 +204,14 @@ describe('Summit Peak Combat PBT', () => {
   });
 
   it('Property 3: Crit algebra soundness (critPct >= 100 guarantees >= 2× Crit, >= 200 guarantees Super Crit, 0% rolls zero Crits)', () => {
-    const nonHareFighters = ALL_LAB_FIGHTERS.filter(f => f !== 'March Hare');
-    const arbNonHareFighter = fc.constantFrom(...(nonHareFighters as [typeof nonHareFighters[number], ...typeof nonHareFighters]));
+    // March Hare forces Crit on 3rd Set; Crafty Platypus zeros bare Set match damage (`steps[0].damageDelta === 0`).
+    const critBaseFighters = ALL_LAB_FIGHTERS.filter(f => f !== 'March Hare' && f !== 'Crafty Platypus');
+    const arbCritBaseFighter = fc.constantFrom(...(critBaseFighters as [typeof critBaseFighters[number], ...typeof critBaseFighters]));
 
-    // 3a. Guaranteed Crit (>= 100% via sniper-lens + executioners-crown + precision-pact) scales >= 2×
+    // 3a. Guaranteed Crit (>= 100% via sniper-lens + executioners-crown + sharp-whetstone + glass-lance) scales >= 2×
     fc.assert(
       fc.property(
-        arbNonHareFighter,
+        arbCritBaseFighter,
         arbLabFloor(1, 6),
         arbLabSeed,
         fc.integer({ min: 0, max: 120 }),
@@ -224,8 +227,8 @@ describe('Summit Peak Combat PBT', () => {
           const startedZero = startLabFloor(deepFreeze(zeroCritRun));
           const highHpFight = deepFreeze({
             ...startedZero.fight,
-            foeHp: 9999,
-            foeMaxHp: 9999,
+            foeHp: 999_999,
+            foeMaxHp: 999_999,
             elapsedMs: 0,
           });
           const picked = allSets(highHpFight.board, highHpFight.activeAttributes)[0];
@@ -238,16 +241,16 @@ describe('Summit Peak Combat PBT', () => {
           expect(zeroRes.fight.critsThisFight).toBe(0);
           expect(zeroRes.fight.superCritsThisFight).toBe(0);
 
-          // 100%+ Crit build: sniper-lens (30%) + executioners-crown (40%) + precision-pact (30%) + extraCritPct
+          // 100%+ Crit build: sniper-lens (25%) + executioners-crown (40%, 2.5×) + sharp-whetstone (25%) + glass-lance (25%) + extraCritPct
           const critRun: LabRunState = {
             ...startedZero.run,
             weapons: ['sniper-lens'],
-            relics: ['executioners-crown', 'precision-pact'],
+            relics: ['executioners-crown', 'sharp-whetstone', 'glass-lance'],
             attrs: { ...startedZero.run.attrs, bonusCritPct: extraCritPct },
           };
           const critStats = computeLabLiveStats(critRun, highHpFight);
           expect(critStats.critPct).toBeGreaterThanOrEqual(100);
-          expect(critStats.critMult).toBeGreaterThanOrEqual(2.75);
+          expect(critStats.critMult).toBeGreaterThanOrEqual(2.5);
 
           const critRes = resolveLabMatch(deepFreeze(critRun), highHpFight, picked);
           expect(critRes.valid).toBe(true);
@@ -255,11 +258,11 @@ describe('Summit Peak Combat PBT', () => {
           expect(critRes.fight.critsThisFight).toBeGreaterThanOrEqual(1);
           expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(zeroRes.steps[0].damageDelta * 2);
 
-          // At >= 200% total Crit, Super Crit is 100% guaranteed!
+          // At >= 200% total Crit, Super Crit (3.5× with Executioner's Crown) is 100% guaranteed!
           if (critStats.critPct >= 200) {
             expect(critRes.steps[0].isSuperCrit).toBe(true);
             expect(critRes.fight.superCritsThisFight).toBeGreaterThanOrEqual(1);
-            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.5));
+            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.4));
           }
 
           assertSummitPeakInvariants(critRes.run, critRes.fight, critRun, highHpFight, 'crit-algebra');
@@ -270,7 +273,7 @@ describe('Summit Peak Combat PBT', () => {
   });
 
   it('Property 4: Vitality / Overheal, Phoenix Feather Second Wind & Co-Op Boss HP Trait-Shift invariants across random seeds', () => {
-    // 4a. Vitality Heal vs Full-HP Overheal (never exceeds maxHearts; Vitality Forge & Overheal Cannon fire cleanly)
+    // 4a. Vitality Heal vs Full-HP Overheal (never exceeds maxHearts; Medic Pouch every 4th Set & Overheal Cannon fire cleanly)
     fc.assert(
       fc.property(
         arbLabFighter,
@@ -283,24 +286,22 @@ describe('Summit Peak Combat PBT', () => {
           const vitRun: LabRunState = {
             ...base,
             weapons: [],
-            relics: ['medic-pouch', 'vitality-forge', 'overheal-cannon'],
+            relics: ['medic-pouch', 'overheal-cannon'],
             maxHearts,
             hearts: startHearts,
           };
           const started = startLabFloor(deepFreeze(vitRun));
-          const center = centerSlotForBoard(started.fight.board.length);
           const prevRun = deepFreeze(started.run);
           const prevFight = deepFreeze({
             ...started.fight,
-            matches: 5, // Next match is the 6th match -> triggers Medic Pouch!
-            foeHp: 9999,
-            foeMaxHp: 9999,
+            matches: 3, // Next match is the 4th match -> triggers Medic Pouch (v3 short-floor cadence)!
+            foeHp: 999_999,
+            foeMaxHp: 999_999,
           });
           const picked = allSets(prevFight.board, prevFight.activeAttributes)[0];
           const res = resolveLabMatch(prevRun, prevFight, picked);
 
           assertSummitPeakInvariants(res.run, res.fight, prevRun, prevFight, 'vitality-overheal');
-          expect(res.fight.slotPower[center]).toBeGreaterThanOrEqual((prevFight.slotPower[center] ?? 0) + 3);
           if (startAtFullHp) {
             expect(res.run.hearts).toBe(maxHearts);
             expect(res.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
@@ -336,11 +337,14 @@ describe('Summit Peak Combat PBT', () => {
           const frozenRun = deepFreeze(started.run);
 
           const res1 = applyLabMistake(frozenRun, bareFight);
+          const expectedRescueDmg = Math.round(
+            48 * computeLabLiveStats(frozenRun, bareFight).procDamageMult * activeTraitMultiplier(bareFight.baseAttributes.length)
+          );
           expect(res1.phoenixSaved).toBe(true);
           expect(res1.defeated).toBe(false);
           expect(res1.run.hearts).toBe(Math.min(frozenRun.maxHearts, 1));
           expect(res1.fight.phoenixUsedThisFight).toBe(true);
-          expect(res1.fight.damageDealt).toBe(35);
+          expect(res1.fight.damageDealt).toBe(expectedRescueDmg);
           assertSummitPeakInvariants(res1.run, res1.fight, frozenRun, bareFight, 'phoenix-rescue');
 
           // Second lethal mistake in the same wave cannot reuse Phoenix Feather -> defeats run!

@@ -1,24 +1,48 @@
 /**
- * Static Guardrail Validator for Summit Peak (`scripts/validate-summit-peak.ts`).
+ * Static Guardrail Validator for Summit Peak (`scripts/validate-summit-peak.ts` — Master Plan v3).
  *
- * Enforces Adventure-grade integrity across Summit Peak's catalog, engine, copy, and icons:
- *  1. Every Fighter (15), Weapon (38), Relic (153), and Attribute (20) has unique IDs & registered ICON_REGISTRY keys.
- *  2. 100% Mechanical Honesty: EVERY weapon ID and relic ID in `catalog.ts` is referenced in `src/lab/engine.ts`.
- *  3. Plain-English Copy Standard: summaries <= 135 chars, zero banned terms ("dimension", "attribute" (the word is "trait"), "1D".."5D", "pink").
- *  4. Zero trademarked references across `src/lab/`.
- *  5. Complete audio voice mapping (`LAB_VOICE_MAP`) and Crit/Vitality/Clones archetype coverage.
+ * Enforces Master Plan v3 invariants across catalog, bullets, heroes, weapons, relics, enemies & icons:
+ *  1. Every Attribute (20), Hero (15), Weapon (36), Union (24), Relic (95–105), Ability (16),
+ *     Alien (71), Peak Boss (6), and Crimson Dare (6) has unique IDs & registered ICON_REGISTRY keys.
+ *  2. Zero duplicate Hero starters (30/30 unique) and strictly 3 starting Hints on all 15 Heroes.
+ *  3. Pure Green + / Red − polarity & strict lexical banlist across ALL player-facing copy:
+ *     ZERO "Catch:", "Downside:", "Penalty:", "Tradeoff:", "Gambit", "dimension", "attribute",
+ *     "1D".."5D", "/dim", "Pink", "grace", "inactivity", "Rare+", "Set damage", "effect damage",
+ *     "HP", "dmg", "Slot Power" (use Spot Power), or trademarked terms.
+ *  4. 36-Weapon 2-Way Branching Evolution invariants (evolutionA & evolutionB <= 12 words + unionFacets).
+ *  5. 15 Global Signatures (3 T2 / 7 T3 / 5 T4), 8 Big-Brain Relics (4 Hint-Earners), 77 combat aliens
+ *     referencing real slugs in `alienEnemyAssets.ts`, and 0 trap abilities on Standard.
+ *  6. 100% Mechanical Honesty: every Weapon & Relic ID wired in `src/lab/engine.ts` + `LAB_VOICE_MAP`.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  LAB_ALIEN_POOL,
   LAB_ATTRIBUTES,
+  LAB_BIG_BRAIN_CHALLENGES,
+  LAB_CRIMSON_DARES,
+  LAB_ENEMIES,
+  LAB_ENEMY_ABILITIES,
   LAB_FIGHTER_PASSIVES,
+  LAB_PEAK_BOSSES,
+  LAB_PRESETS,
   LAB_RELICS,
+  LAB_RELIC_MAP,
   LAB_WEAPONS,
   LAB_WEAPON_MAP,
+  LAB_WEAPON_UNIONS,
 } from '../src/lab/catalog';
+import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
-import { LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS } from '../src/lab/itemBullets';
+import {
+  LAB_HERO_BULLETS,
+  LAB_RELIC_BULLETS,
+  LAB_WEAPON_BULLETS,
+  LAB_WEAPON_EVO_BULLETS,
+  LAB_WEAPON_EVO_B_BULLETS,
+  LAB_WORD_MEANINGS,
+  labBulletsText,
+} from '../src/lab/itemBullets';
 import type { LabBullets } from '../src/lab/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -31,9 +55,20 @@ for (const m of iconSrc.matchAll(/'([a-z0-9-]+\/[a-z0-9-]+)'\s*:/g)) {
   validIcons.add(m[1]);
 }
 
+// Parse valid alien slugs from src/components/enemies/alienEnemyAssets.ts
+const alienAssetsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/enemies/alienEnemyAssets.ts'), 'utf8');
+const validAlienSlugs = new Set<string>();
+for (const m of alienAssetsSrc.matchAll(/'([a-z0-9-]+)':\s*pack\(/g)) {
+  validAlienSlugs.add(m[1]);
+}
+
 const engineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/engine.ts'), 'utf8');
 const forbiddenTerm = ['bro', 'tato'].join('');
-const bannedCopyRegex = /\b(dimensions?|attributes?|[1-5]d|pink)\b/i;
+
+const bannedCopyRegex =
+  /(catch:|downside:|penalty:|tradeoff:|burning the gambit|\bgambit\b|\bdimensions?\b|\battributes?\b|\b[1-5]d\b|\/dim\b|\bpink\b|\bgraces?\b|\binactivity\b|rare\+|\bset damage\b|\beffect damage\b|\bHP\b|\bdmg\b|\bslot power\b)/i;
+
+const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
 const checkCopy = (owner: string, text: string, maxLen = 135) => {
   if (!text || text.trim().length === 0) {
@@ -43,76 +78,140 @@ const checkCopy = (owner: string, text: string, maxLen = 135) => {
   if (text.length > maxLen) {
     errors.push(`${owner}: copy exceeds ${maxLen} chars (${text.length}): "${text}"`);
   }
-  if (bannedCopyRegex.test(text)) {
-    errors.push(`${owner}: banned player-facing term in "${text}"`);
+  const banned = text.match(bannedCopyRegex);
+  if (banned) {
+    errors.push(`${owner}: banned player-facing term "${banned[0]}" in "${text}"`);
   }
   if (text.toLowerCase().includes(forbiddenTerm)) {
     errors.push(`${owner}: forbidden trademarked term in "${text}"`);
   }
 };
 
-/** At most two good bullets and one bad one, each short and one thought long. */
+/** Pure Green + / Red − bullets: 1–2 good, 0–1 bad, concise, zero banned words or punctuation. */
 const checkBullets = (owner: string, b: LabBullets | undefined) => {
   if (!b || b.good.length < 1 || b.good.length > 2) {
     errors.push(`${owner}: needs 1 or 2 good bullets in itemBullets.ts`);
     return;
   }
+  const rendered = labBulletsText(b);
+  const renderedBan = rendered.match(bannedCopyRegex);
+  if (renderedBan) {
+    errors.push(`${owner}: banned term "${renderedBan[0]}" in rendered bullet text "${rendered}"`);
+  }
   for (const one of [...b.good, ...(b.bad ? [b.bad] : [])]) {
     checkCopy(`${owner} bullet`, one.text, 36);
-    if (/[,;()→!]/.test(one.text)) errors.push(`${owner}: a bullet is one plain fact, without "${one.text.match(/[,;()→!]/)![0]}": "${one.text}"`);
+    if (/[,;:()→!¢]/.test(one.text)) {
+      errors.push(`${owner}: bullet has forbidden punctuation "${one.text.match(/[,;:()→!¢]/)![0]}": "${one.text}"`);
+    }
+    if ((one.text.match(/\band\b/g) ?? []).length > 1) {
+      errors.push(`${owner}: bullet has more than one "and": "${one.text}"`);
+    }
+  }
+  if (b.bad && wordCount(b.bad.text) > 8) {
+    errors.push(`${owner}: red − bullet exceeds 8 words (${wordCount(b.bad.text)}): "${b.bad.text}"`);
   }
   if (b.when) checkCopy(`${owner} trigger`, b.when, 34);
 };
 
-// 2. Validate 19 Attributes
+// 2. Validate 20 Attributes & Word Meanings
 const attrIds = new Set<string>();
 for (const a of LAB_ATTRIBUTES) {
   if (attrIds.has(a.id)) errors.push(`Duplicate attribute id: ${a.id}`);
   attrIds.add(a.id);
   if (!validIcons.has(a.icon)) errors.push(`Attribute ${a.id} uses unregistered icon: ${a.icon}`);
+  checkCopy(`Word meaning ${a.id}`, LAB_WORD_MEANINGS[a.id], 100);
 }
 if (!attrIds.has('crit') || !attrIds.has('vitality') || !attrIds.has('clones')) {
   errors.push('Summit Peak must include first-class `crit`, `vitality`, and `clones` attributes.');
 }
 
-// 3. Validate 15 Fighters
+// 3. Validate 15 Heroes (0 duplicate starters, strictly 3 hints, Green+/Red−)
 if (LAB_FIGHTER_PASSIVES.length !== 15) {
   errors.push(`Expected 15 fighters, found ${LAB_FIGHTER_PASSIVES.length}`);
 }
+const seenStarters = new Map<string, string>();
 for (const fp of LAB_FIGHTER_PASSIVES) {
   if (!validIcons.has(fp.icon)) errors.push(`Fighter ${fp.fighter} uses unregistered icon: ${fp.icon}`);
+  if (fp.starterHints !== 3) errors.push(`Fighter ${fp.fighter} must start with strictly 3 hints (found ${fp.starterHints})`);
   checkCopy(`Fighter ${fp.fighter}`, fp.summary, 140);
-  checkBullets(`Fighter ${fp.fighter}`, LAB_HERO_BULLETS[fp.fighter]);
-  if (fp.starterWeapons.length < 1 || fp.starterWeapons.length > 2) {
-    errors.push(`Fighter ${fp.fighter} must start with 1–2 starter weapons (found ${fp.starterWeapons.length})`);
+  const hb = LAB_HERO_BULLETS[fp.fighter];
+  checkBullets(`Fighter ${fp.fighter}`, hb);
+  if (hb && wordCount(hb.good.map(g => g.text).join(' ')) > 14) {
+    errors.push(`Fighter ${fp.fighter} green + copy exceeds 14 words: "${hb.good.map(g => g.text).join(' ')}"`);
+  }
+  if (fp.starterWeapons.length !== 2) {
+    errors.push(`Fighter ${fp.fighter} must start with exactly 2 starter weapons (found ${fp.starterWeapons.length})`);
   }
   for (const wid of fp.starterWeapons) {
     if (!LAB_WEAPON_MAP.has(wid)) {
       errors.push(`Fighter ${fp.fighter} references missing starter weapon: ${wid}`);
     }
+    const prevOwner = seenStarters.get(wid);
+    if (prevOwner) {
+      errors.push(`Duplicate starter weapon '${wid}' shared by ${prevOwner} and ${fp.fighter}`);
+    }
+    seenStarters.set(wid, fp.fighter);
   }
 }
+if (seenStarters.size !== 30) {
+  errors.push(`Expected 30 unique hero starter weapons, found ${seenStarters.size}`);
+}
 
-// 4. Validate Weapons (IDs, Icons, Voices, Copy, Mechanical Honesty)
+// 4. Validate 36 Weapons (2-Way Branching Evos, Union Facets, Icons, Copy, Honesty)
+if (LAB_WEAPONS.length !== 36) {
+  errors.push(`Expected 36 weapons in Master Plan v3 roster, found ${LAB_WEAPONS.length}`);
+}
 const weaponIds = new Set<string>();
 for (const w of LAB_WEAPONS) {
   if (weaponIds.has(w.id)) errors.push(`Duplicate weapon id: ${w.id}`);
   weaponIds.add(w.id);
   if (!validIcons.has(w.icon)) errors.push(`Weapon ${w.id} uses unregistered icon: ${w.icon}`);
+  if (w.evolutionA.icon && !validIcons.has(w.evolutionA.icon)) errors.push(`Weapon ${w.id} evoA uses unregistered icon: ${w.evolutionA.icon}`);
+  if (w.evolutionB.icon && !validIcons.has(w.evolutionB.icon)) errors.push(`Weapon ${w.id} evoB uses unregistered icon: ${w.evolutionB.icon}`);
   if (!LAB_VOICE_MAP[w.id]) errors.push(`Weapon ${w.id} missing from LAB_VOICE_MAP`);
   checkCopy(`Weapon ${w.id} summary`, w.summary, 135);
-  checkCopy(`Weapon ${w.id} evoSummary`, w.evoSummary, 135);
+  checkCopy(`Weapon ${w.id} evoA`, w.evolutionA.desc, 120);
+  checkCopy(`Weapon ${w.id} evoB`, w.evolutionB.desc, 120);
+  if (wordCount(w.evolutionA.desc) > 12) {
+    errors.push(`Weapon ${w.id} evolutionA exceeds 12 words (${wordCount(w.evolutionA.desc)}): "${w.evolutionA.desc}"`);
+  }
+  if (wordCount(w.evolutionB.desc) > 12) {
+    errors.push(`Weapon ${w.id} evolutionB exceeds 12 words (${wordCount(w.evolutionB.desc)}): "${w.evolutionB.desc}"`);
+  }
+  if (!w.unionFacets?.delivery || !w.unionFacets?.payload) {
+    errors.push(`Weapon ${w.id} missing unionFacets { delivery, payload }`);
+  }
   checkBullets(`Weapon ${w.id}`, LAB_WEAPON_BULLETS[w.id]);
-  checkBullets(`Weapon ${w.id} evolved`, LAB_WEAPON_EVO_BULLETS[w.id]);
+  checkBullets(`Weapon ${w.id} evoA`, LAB_WEAPON_EVO_BULLETS[w.id]);
+  checkBullets(`Weapon ${w.id} evoB`, LAB_WEAPON_EVO_B_BULLETS[w.id]);
   if (!engineSrc.includes(`'${w.id}'`) && !engineSrc.includes(`${w.id}:`)) {
     errors.push(`Mechanical honesty failure: weapon '${w.id}' is never wired in src/lab/engine.ts`);
   }
 }
 
-// 5. Validate Relics (IDs, Icons, Copy, Mechanical Honesty, Archetype Ratios)
+// Validate 24 Phase-1 Iconic Cross-Unions
+for (const u of LAB_WEAPON_UNIONS) {
+  if (!validIcons.has(u.icon)) errors.push(`Union ${u.id} uses unregistered icon: ${u.icon}`);
+  if (!LAB_WEAPON_MAP.has(u.parentA) || !LAB_WEAPON_MAP.has(u.parentB)) {
+    errors.push(`Union ${u.id} references unknown weapon parent (${u.parentA} + ${u.parentB})`);
+  }
+  checkCopy(`Union ${u.id}`, u.desc, 110);
+  if (wordCount(u.desc) > 12) {
+    errors.push(`Union ${u.id} exceeds 12 words (${wordCount(u.desc)}): "${u.desc}"`);
+  }
+}
+
+// 5. Validate Pruned Relics (~95–105), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
+if (LAB_RELICS.length < 95 || LAB_RELICS.length > 105) {
+  errors.push(`Expected 95–105 pruned relics, found ${LAB_RELICS.length}`);
+}
 const relicIds = new Set<string>();
 let critRelics = 0;
 let vitalityRelics = 0;
+let bigBrainRelics = 0;
+let hintEarnerRelics = 0;
+const sigByTier: Record<number, number> = { 2: 0, 3: 0, 4: 0 };
+
 for (const r of LAB_RELICS) {
   if (relicIds.has(r.id)) errors.push(`Duplicate relic id: ${r.id}`);
   relicIds.add(r.id);
@@ -124,11 +223,81 @@ for (const r of LAB_RELICS) {
   }
   if (r.from.includes('crit') || r.to.includes('crit')) critRelics += 1;
   if (r.from.includes('vitality') || r.to.includes('vitality')) vitalityRelics += 1;
+  if (r.bigBrainId) bigBrainRelics += 1;
+  if (r.earnsHint) hintEarnerRelics += 1;
+  if (r.signatureOf) sigByTier[r.rarity] = (sigByTier[r.rarity] ?? 0) + 1;
 }
 if (critRelics < 8) errors.push(`Crit archetype underrepresented: expected >= 8 Crit relics, found ${critRelics}`);
 if (vitalityRelics < 10) errors.push(`Vitality archetype underrepresented: expected >= 10 Vitality relics, found ${vitalityRelics}`);
+if (bigBrainRelics !== 8 || LAB_BIG_BRAIN_CHALLENGES.length !== 8) {
+  errors.push(`Expected 8 Big-Brain relics/challenges, found ${bigBrainRelics}/${LAB_BIG_BRAIN_CHALLENGES.length}`);
+}
+if (hintEarnerRelics !== 4) {
+  errors.push(`Expected 4 Hint-Earner Big-Brain relics, found ${hintEarnerRelics}`);
+}
+if (sigByTier[2] !== 3 || sigByTier[3] !== 7 || sigByTier[4] !== 5) {
+  errors.push(`Expected Global Signatures re-tiered 3 T2 / 7 T3 / 5 T4, found ${sigByTier[2]} / ${sigByTier[3]} / ${sigByTier[4]}`);
+}
 
-// 6. Zero trademark mentions in src/lab/
+// 6. Validate Presets, Enemy Abilities, 77 Aliens/Bosses, Crimson Dares & Difficulty Gates
+for (const p of LAB_PRESETS) {
+  for (const wid of p.weapons) {
+    if (!LAB_WEAPON_MAP.has(wid)) errors.push(`Preset ${p.id} references missing weapon: ${wid}`);
+  }
+  for (const rid of p.relics) {
+    if (!LAB_RELIC_MAP.has(rid)) errors.push(`Preset ${p.id} references missing relic: ${rid}`);
+  }
+}
+
+for (const ab of LAB_ENEMY_ABILITIES) {
+  if (!validIcons.has(ab.icon)) errors.push(`Ability ${ab.id} uses unregistered icon: ${ab.icon}`);
+  checkCopy(`Ability ${ab.id}`, ab.ruleStamp, 110);
+  if (wordCount(ab.ruleStamp) > 12) {
+    errors.push(`Ability ${ab.id} ruleStamp exceeds 12 words (${wordCount(ab.ruleStamp)}): "${ab.ruleStamp}"`);
+  }
+  if (ab.isTrap && ab.minDifficulty === 'standard') {
+    errors.push(`Trap ability ${ab.id} must be gated to challenging/big_brain (0 traps on Standard!)`);
+  }
+}
+
+const stdDiff = LAB_DIFFICULTIES.find(d => d.id === 'standard');
+if (!stdDiff || stdDiff.trapsEnabled || stdDiff.trapDensity !== 0) {
+  errors.push('Standard difficulty must have trapsEnabled=false and trapDensity=0');
+}
+
+const seenSlugs = new Set<string>();
+for (const a of LAB_ALIEN_POOL) {
+  if (seenSlugs.has(a.slug)) errors.push(`Duplicate alien pool slug: ${a.slug}`);
+  seenSlugs.add(a.slug);
+  if (!validIcons.has(a.icon)) errors.push(`Alien ${a.slug} uses unregistered icon: ${a.icon}`);
+  if (!validAlienSlugs.has(a.slug)) errors.push(`Alien ${a.slug} missing from alienEnemyAssets.ts`);
+  checkCopy(`Alien ${a.slug} taunt`, a.taunt, 120);
+}
+for (const b of LAB_PEAK_BOSSES) {
+  if (seenSlugs.has(b.slug)) errors.push(`Duplicate peak boss slug: ${b.slug}`);
+  seenSlugs.add(b.slug);
+  if (!validIcons.has(b.icon)) errors.push(`Peak Boss ${b.slug} uses unregistered icon: ${b.icon}`);
+  if (!validAlienSlugs.has(b.slug)) errors.push(`Peak Boss ${b.slug} missing from alienEnemyAssets.ts`);
+  checkCopy(`Peak Boss ${b.slug} taunt`, b.taunt, 120);
+}
+if (LAB_PEAK_BOSSES.length !== 6) {
+  errors.push(`Expected 6 Peak Bosses, found ${LAB_PEAK_BOSSES.length}`);
+}
+if (seenSlugs.size < 77) {
+  errors.push(`Expected >= 77 combat alien packs (71 floor + 6 bosses), found ${seenSlugs.size}`);
+}
+if (LAB_ENEMIES.length !== 6) {
+  errors.push(`Expected 6 canonical floor entries in LAB_ENEMIES, found ${LAB_ENEMIES.length}`);
+}
+for (const dare of LAB_CRIMSON_DARES) {
+  if (!validIcons.has(dare.icon)) errors.push(`Crimson Dare ${dare.id} uses unregistered icon: ${dare.icon}`);
+  checkCopy(`Crimson Dare ${dare.id}`, dare.summary, 130);
+  if (dare.isTrap && dare.minDifficulty === 'standard') {
+    errors.push(`Trap Dare ${dare.id} must not appear on Standard difficulty`);
+  }
+}
+
+// 7. Zero trademark mentions in src/lab/
 const labDir = path.join(REPO_ROOT, 'src/lab');
 const scanDir = (dir: string) => {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -151,5 +320,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `✓ Summit Peak validated: ${LAB_ATTRIBUTES.length} attrs, ${LAB_FIGHTER_PASSIVES.length} fighters, ${LAB_WEAPONS.length} weapons, ${LAB_RELICS.length} relics (${critRelics} Crit, ${vitalityRelics} Vitality), 100% mechanical honesty, 0 trademark hits.`
+  `✓ Summit Peak v3 validated: ${LAB_ATTRIBUTES.length} attrs, ${LAB_FIGHTER_PASSIVES.length} heroes (30/30 starters, 3 hints), ${LAB_WEAPONS.length} weapons (72 2-way evos, ${LAB_WEAPON_UNIONS.length} unions), ${LAB_RELICS.length} relics (${critRelics} Crit, ${vitalityRelics} Vitality, ${bigBrainRelics} Big-Brain/${hintEarnerRelics} Hint-Earners), ${LAB_ALIEN_POOL.length} floor aliens + ${LAB_PEAK_BOSSES.length} Peak Bosses (${seenSlugs.size} packs), 0 banned terms.`
 );

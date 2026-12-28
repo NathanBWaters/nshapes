@@ -9,11 +9,47 @@ import type { EvolutionGroove, EvolutionVariantIndex, WeaponVoice } from './type
 
 export type { EvolutionGroove, EvolutionVariantIndex, WeaponVoice };
 
-export const WEAPON_VOICES: Record<string, WeaponVoice> = Object.fromEntries(
-  Object.entries(WEAPON_SEED_ROWS).map(([id, [inst, octave, riff, why, extra]]) => [
-    id, { inst, octave, riff, why, pan: rawSeatOf(id), ...extra },
-  ])
-);
+export const WEAPON_VOICES: Record<string, WeaponVoice> = {
+  ...Object.fromEntries(
+    Object.entries(WEAPON_SEED_ROWS).map(([id, [inst, octave, riff, why, extra]]) => [
+      id, { inst, octave, riff, why, pan: rawSeatOf(id), ...extra },
+    ])
+  ),
+  // Master Plan v3 Summit Peak Shop-Discovery Weapons (strictly <= 2,400 Hz Tier-B safe!)
+  'proximity-mine': {
+    inst: 'clav',
+    octave: 3,
+    riff: '0...0..4..7.....',
+    beat: 'x...x...x..x....',
+    drum: 'tick',
+    drum2: 'timpani',
+    pan: rawSeatOf('proximity-mine'),
+    why: 'A ticking detonator snapping into a crisp crater blast.',
+  },
+  'mirror-splitter': {
+    inst: 'celesta',
+    octave: 5,
+    riff: '0.4.7.9.7.4.0...',
+    pan: rawSeatOf('mirror-splitter'),
+    why: 'A bright crystal ping bending a laser ninety degrees.',
+  },
+  'oil-canister': {
+    inst: 'sub',
+    octave: 2,
+    riff: '0---2---4---0---',
+    beat: '..x...x...x...x.',
+    drum: 'crackle',
+    pan: rawSeatOf('oil-canister'),
+    why: 'Slick low bass igniting into a crackling wildfire.',
+  },
+  'bonsai-sapling': {
+    inst: 'kalimba',
+    octave: 4,
+    riff: '0..2..4..7..9...',
+    pan: rawSeatOf('bonsai-sapling'),
+    why: 'Warm wooden kalimba notes blooming toward harvest.',
+  },
+};
 
 const FALLBACK_INSTS: InstrumentId[] = ['pluck', 'marimba', 'kalimba', 'pizz', 'celesta', 'vibes', 'harp', 'steel'];
 const FALLBACK_STEPS = [0, 2, 4, 7, 9];

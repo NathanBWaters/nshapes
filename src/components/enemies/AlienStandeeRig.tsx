@@ -57,7 +57,7 @@ export type AlienPoseFallbackKind = 'distinct' | 'idle_fallback' | 'tier_duplica
 
 /**
  * Detect when an alien asset pack reuses `idle.webp` or a sibling damage tier for `pose`
- * (e.g. partial packs like `chroma-disco`, `admiral-tentacortex`, `arch-psychic-draconis`, `tunnel-bore`)
+ * (e.g. partial packs like `chroma-disco`, `admiral-tentacortex`, `tunnel-bore`)
  * so `AlienStandeeRig` can layer distinct procedural hit-flash / KO visuals & stronger impulses.
  */
 export function detectAlienPoseFallback(
@@ -265,8 +265,29 @@ function StandeeShell(p: {
   isDefeated: boolean; silhouette: boolean; animateLayers: boolean; clockSec?: SharedValue<number>;
   header?: React.ReactNode; artStyle: ViewStyle | AnimatedStyle<ViewStyle>; animatedArt: boolean; testID?: string;
 }) {
+  const orbitLayers =
+    !p.isDefeated && p.variant !== 'closeup'
+      ? p.layers.filter(fx => fx === 'orbiting_cards' || fx === 'orbiting_shapes')
+      : [];
+  const mainLayers = p.layers.filter(fx => fx !== 'orbiting_cards' && fx !== 'orbiting_shapes');
   const layerProps = {
-    effects: p.layers, size: p.size, seedKey: p.slug, accentColor: p.profile.accentColor,
+    effects: mainLayers, size: p.size, seedKey: p.slug, accentColor: p.profile.accentColor,
+    secondaryColor: p.profile.secondaryColor, defeated: p.isDefeated, closeup: p.variant === 'closeup',
+    animate: p.animateLayers, silhouette: p.silhouette, clockSec: p.clockSec,
+  };
+  // Clamp orbiting mini-cards/shapes tightly inside the portrait frame so they never bleed over HUD pills/HP bar
+  const orbitSize = Math.max(24, Math.round(p.size * 0.68));
+  const orbitCardW = Math.max(11, Math.round(orbitSize * 0.2));
+  const orbitCardH = Math.max(15, Math.round(orbitCardW * 1.33));
+  const orbitOriginStyle: ViewStyle = {
+    position: 'absolute',
+    left: Math.round(p.size * 0.5 - orbitCardW * 0.5),
+    top: Math.round(p.size * 0.44 - orbitCardH * 0.5),
+    width: orbitSize,
+    height: orbitSize,
+  };
+  const orbitLayerProps = {
+    effects: orbitLayers, size: orbitSize, seedKey: p.slug, accentColor: p.profile.accentColor,
     secondaryColor: p.profile.secondaryColor, defeated: p.isDefeated, closeup: p.variant === 'closeup',
     animate: p.animateLayers, silhouette: p.silhouette, clockSec: p.clockSec,
   };
@@ -299,6 +320,13 @@ function StandeeShell(p: {
     <View testID={p.testID ?? 'alien-standee-rig'} accessibilityRole="image" accessibilityLabel={`${p.enemyName} (${p.pose})`} style={[styles.root, { width: p.size, height: p.size }, p.variant === 'closeup' && styles.closeupCrop]}>
       {p.header}
       <AlienCodeMotionLayer layer="back" {...layerProps} />
+      {orbitLayers.length > 0 && (
+        <View pointerEvents="none" style={styles.orbitClip}>
+          <View pointerEvents="none" style={orbitOriginStyle}>
+            <AlienCodeMotionLayer layer="back" {...orbitLayerProps} />
+          </View>
+        </View>
+      )}
       {p.animatedArt ? (
         <Animated.View testID={`alien-pose-${p.pose}`} style={[...frameBox, p.artStyle, sil, koFallbackStyle]}>
           {art}
@@ -311,6 +339,13 @@ function StandeeShell(p: {
         </View>
       )}
       <AlienCodeMotionLayer layer="front" {...layerProps} />
+      {orbitLayers.length > 0 && (
+        <View pointerEvents="none" style={styles.orbitClip}>
+          <View pointerEvents="none" style={orbitOriginStyle}>
+            <AlienCodeMotionLayer layer="front" {...orbitLayerProps} />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -585,6 +620,7 @@ export const AlienStandeeRig: React.FC<AlienStandeeRigProps> = memo(function Ali
 const styles = StyleSheet.create({
   root: { position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   closeupCrop: { overflow: 'hidden' },
+  orbitClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   artFrame: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   fallbackFxWrap: { alignItems: 'center', justifyContent: 'center' },
 });

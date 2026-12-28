@@ -1,11 +1,11 @@
 /**
- * What a hero, weapon or item does, as bullets (`LabBullets.tsx`). The words live in `itemBullets.ts`.
+ * What a hero, weapon, evolution, union, craft action, dare, or item does, as pure Green + / Red − bullets (`LabBullets.tsx`).
  *
- * Each bullet is a small picture of the effect on a green or a red dot, then the number, then a few words. What you pay
- * comes last, under a dashed line, so the sign, the place and the colour all say the same thing (no one has to see red
- * from green). A Set to look for is drawn as three small cards.
- *
- * Every Summit screen that explains an item uses this. Never write the rule out as a sentence next to it.
+ * Pure visual polarity standard (Master Plan v3 §1.3):
+ *  - At most TWO green `+` bullets (`#1C6B43`) above a dashed kraft divider and at most ONE red `−` bullet (`#B42318`) below.
+ *  - Triple-encoded by Sign (`+` / `−`), Position (above / below divider), and Color (100% colorblind-safe).
+ *  - ZERO `"Catch:"`, `"Downside:"`, or `"Penalty:"` prefixes anywhere.
+ *  - A Set to look for is drawn as three small cards (`LabSetPicture`).
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -112,24 +112,38 @@ const isAttr = (id: LabBulletIcon): id is LabAttrId => id in LAB_ATTR_MAP;
 const iconOf = (id: LabBulletIcon): readonly [IconName, string] => (isAttr(id) ? [LAB_ATTR_MAP[id].icon, LAB_ATTR_MAP[id].color] : PLAIN_ICONS[id]);
 
 const NUMBER = /([+−×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?)/g;
+const LEADING_POLARITY_SIGN = /^[+\-−]\s*/;
 
 const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number }> = ({ bullet, bad = false, px }) => {
   const [icon, color] = iconOf(bullet.icon);
   const lineHeight = Math.round(px * 1.28);
-  const dot = Math.round(px * 1.62);
+  const dot = Math.round(px * 1.56);
+  const signSize = Math.max(12, Math.round(px * 0.96));
+  const cleanText = bullet.text.replace(LEADING_POLARITY_SIGN, '').replace('all climb', 'all\u00a0climb');
   return (
     <View style={s.bullet}>
       <View style={[s.dot, { width: dot, height: dot, borderRadius: dot / 2, marginTop: Math.min(0, Math.round((lineHeight - dot) / 2)) }, bad ? s.dotBad : s.dotGood]}>
-        <Icon name={icon} size={Math.round(dot * 0.7)} color={color} noShadow />
+        <Icon name={icon} size={Math.round(dot * 0.68)} color={color} noShadow />
       </View>
-      <Text style={[s.text, { fontSize: px, lineHeight }]}>
-        {bullet.text.replace('all climb', 'all\u00a0climb').split(NUMBER).map((part, i) => (i % 2 === 1 ? <Text key={i} style={bad ? s.numberBad : s.number}>{part}</Text> : part))}
+      <Text
+        style={[
+          s.polarity,
+          bad ? s.polarityBad : s.polarityGood,
+          { fontSize: signSize, lineHeight },
+        ]}
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
+        {bad ? '−' : '+'}
+      </Text>
+      <Text style={[s.text, bad && s.textBad, { fontSize: px, lineHeight }]}>
+        {cleanText.split(NUMBER).map((part, i) => (i % 2 === 1 ? <Text key={i} style={bad ? s.numberBad : s.number}>{part}</Text> : part))}
       </Text>
     </View>
   );
 };
 
-/** The whole rule: when it happens, one or two good things, and the catch. */
+/** The whole rule: when it happens, at most two green + lines and one red − line below a dashed divider. */
 export const LabBullets: React.FC<{ bullets: Bullets; size?: number; testID?: string; style?: StyleProp<ViewStyle> }> = memo(function LabBullets({ bullets, size = 13, testID, style }) {
   const textScale = useTextScale();
   const px = scaleText(size, textScale);
@@ -143,7 +157,7 @@ export const LabBullets: React.FC<{ bullets: Bullets; size?: number; testID?: st
         </View>
       )}
       {bullets.good.map(b => <Bullet key={b.text} bullet={b} px={px} />)}
-      {bullets.bad && <View style={s.catch}><Bullet bullet={bullets.bad} bad px={px} /></View>}
+      {bullets.bad && <View style={s.redDivider}><Bullet bullet={bullets.bad} bad px={px} /></View>}
     </View>
   );
 });
@@ -166,7 +180,7 @@ export const labWordsIn = (all: readonly Bullets[]): LabAttrId[] => {
 };
 const WORDS: Partial<Record<LabAttrId, RegExp>> = {
   blast: /\bBlast/, fire: /\bFire/, laser: /\bLaser/, ricochet: /\bBounce/, echo: /\bEcho/, crit: /\bCrit/, holo: /\bHolo/,
-  links: /\bLink/, shields: /\bShield/, marks: /\bMark/, luck: /\bLuck/, bolts: /\bBolt Charge/, slot_power: /\bspots?\b|Spot Damage/,
+  links: /\bLink/, shields: /\bShield/, marks: /\bMark/, luck: /\bLuck/, bolts: /\bBolt Charge/, slot_power: /\bspots?\b|Spot Power|Spot Damage/,
 };
 
 /** One line for each word: its picture, the word, what it does. */
@@ -194,14 +208,18 @@ const s = StyleSheet.create({
   root: { gap: 5, minWidth: 0 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 3, marginBottom: 1 },
   whenText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1F' },
-  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, minWidth: 0 },
+  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, minWidth: 0 },
   dot: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   dotGood: { backgroundColor: '#D6E8CF' },
   dotBad: { backgroundColor: '#F8D3CB' },
+  polarity: { fontFamily: DISPLAY_FONT, fontWeight: '900', flexShrink: 0, width: 10, textAlign: 'center' },
+  polarityGood: { color: GOOD },
+  polarityBad: { color: BAD },
   text: { flex: 1, minWidth: 0, fontFamily: BODY_FONT, fontWeight: '700', color: '#33261A' },
+  textBad: { color: '#6E1A14' },
   number: { fontWeight: '900', color: GOOD },
   numberBad: { fontWeight: '900', color: BAD },
-  catch: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#D3BC95', paddingTop: 6, marginTop: 1 },
+  redDivider: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#D3BC95', paddingTop: 5, marginTop: 1 },
   words: { gap: 9 },
   word: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   wordDot: { width: 32, height: 32, borderRadius: 16 },

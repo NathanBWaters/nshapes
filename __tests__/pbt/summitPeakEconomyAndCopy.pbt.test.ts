@@ -45,6 +45,7 @@ createLabRunForFighter,
 generateLabShop,
 LAB_MAX_WEAPONS,
 LAB_VOICE_MAP,
+maxLabWeaponsFor,
 rerollLabShop,
 startLabFloor,
 toggleLabShopLock,
@@ -194,11 +195,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
         fc.integer({ min: 0, max: 3 }),
         (fighter, weapons, relics, floor, seed, coins, targetIdx) => {
           const base = createLabRunForFighter(fighter, seed);
+          const heroCap = maxLabWeaponsFor(base);
           const preShop: LabRunState = {
             ...base,
             floor,
             coins,
-            weapons,
+            weapons: weapons.slice(0, heroCap),
             relics,
             attrs: { ...base.attrs, totalCoinsEarned: Math.max(base.attrs.totalCoinsEarned, coins) },
           };
@@ -218,15 +220,14 @@ describe('Summit Peak Economy & Copy PBT', () => {
             expect(afterBrokeBuy.coins).toBe(offer.price - 1);
           }
 
-          // 4b. Buying with exact/sufficient coins deducts exact offer.price & enforces weapon/relic caps
+          // 4b. Buying with exact/sufficient coins deducts exact offer.price & enforces dynamic weapon/relic caps
           const frozenShopRun = deepFreeze(shopRun);
           const afterBuy = buyLabShopOffer(frozenShopRun, idx);
           assertSummitPeakInvariants(afterBuy, null, frozenShopRun, null, 'shop-buy');
 
           const canBuyWeapon =
             offer.kind === 'weapon' &&
-            frozenShopRun.weapons.length < LAB_MAX_WEAPONS &&
-            !frozenShopRun.weapons.includes(offer.itemId);
+            frozenShopRun.weapons.length < maxLabWeaponsFor(frozenShopRun);
           const relicDef = offer.kind === 'relic' ? LAB_RELIC_MAP.get(offer.itemId) : undefined;
           const ownedRelicCount = frozenShopRun.relics.filter(r => r === offer.itemId).length;
           const canBuyRelic =
@@ -244,11 +245,11 @@ describe('Summit Peak Economy & Copy PBT', () => {
             expect(afterBuy).toBe(frozenShopRun);
           }
 
-          // 4c. Enforcing LAB_MAX_WEAPONS cap directly: a full 6-weapon belt never gets weapon offers or accepts a 7th
+          // 4c. Enforcing dynamic maxLabWeaponsFor cap directly (Panda 3, Raccoon 9, default 6): full belt gets only relics!
           const fullBeltRun: LabRunState = {
             ...shopRun,
             coins: 999,
-            weapons: LAB_WEAPONS.slice(0, LAB_MAX_WEAPONS).map(w => w.id),
+            weapons: LAB_WEAPONS.slice(0, heroCap).map(w => w.id),
           };
           const { run: fullBeltShop } = generateLabShop(deepFreeze(fullBeltRun), 0);
           expect(fullBeltShop.shop!.offers.every(o => o.kind === 'relic')).toBe(true);
@@ -309,12 +310,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
     );
   });
 
-  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 38 weapons, 153 items, voice map, icons, plain-English copy, zero banned terms)', () => {
-    // Exact canonical counts
+  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 36 weapons, 102 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
+    // Exact canonical v3 counts
     expect(LAB_ATTRIBUTES).toHaveLength(20);
     expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
-    expect(LAB_WEAPONS).toHaveLength(38);
-    expect(LAB_RELICS).toHaveLength(153);
+    expect(LAB_WEAPONS).toHaveLength(36);
+    expect(LAB_RELICS).toHaveLength(102);
     expect(LAB_RARITIES).toHaveLength(4);
     expect(LAB_PRESETS).toHaveLength(10);
     expect(LAB_ENEMIES).toHaveLength(6);
@@ -324,8 +325,8 @@ describe('Summit Peak Economy & Copy PBT', () => {
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.id)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter))).toEqual(new Set(CANONICAL_FIGHTER_LIST));
-    expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(38);
-    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(153);
+    expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(36);
+    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(102);
     expect(new Set(LAB_PRESETS.map(p => p.id)).size).toBe(10);
 
     // Scope & attribute metadata

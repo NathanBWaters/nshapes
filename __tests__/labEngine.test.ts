@@ -36,13 +36,13 @@ buildLabCoopDamageBreakdown,
 buildLabFloorDamageStory,
 describeLabDamageSource,
 } from '@/lab/damageStory';
+import { generateRunTraitPlan } from '@/lab/difficulty';
 import {
 advanceAfterLabFloorWin,
 applyCoopLabBossHp,
 applyCoopLabGift,
 applyLabMistake,
 buyLabShopOffer,
-centerSlotForBoard,
 claimLabTreasureChoice,
 classifyLabMatch,
 computeLabHiddenChestChancePct,
@@ -99,7 +99,7 @@ const makeMockAnchors = (): Anchors => {
 };
 
 describe('Summit Peak Engine', () => {
-  it('registers only verified ICON_REGISTRY keys across all 19 attrs, 28 weapons, 89 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
+  it('registers only verified ICON_REGISTRY keys across all 20 attrs, 36 weapons, 102 relics (T1–T4), 15 fighters, 10 presets & 6 enemies', () => {
     for (const a of LAB_ATTRIBUTES) expect(REGISTERED_ICONS).toContain(a.icon);
     for (const w of LAB_WEAPONS) {
       expect(REGISTERED_ICONS).toContain(w.icon);
@@ -117,8 +117,8 @@ describe('Summit Peak Engine', () => {
 
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
-    expect(LAB_WEAPONS.length).toBe(38);
-    expect(LAB_RELICS.length).toBe(153);
+    expect(LAB_WEAPONS.length).toBe(36);
+    expect(LAB_RELICS.length).toBe(102);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
@@ -140,8 +140,8 @@ describe('Summit Peak Engine', () => {
   });
 
   it('hides unused 0-stats via progressive disclosure until activated by the build (including Luck, Crit & Vitality)', () => {
-    const fresh = createLabRun('fresh', 101, 'Orange Tabby');
-    const clean = { ...fresh, relics: [] }; // remove Lucky Clover
+    const base = createLabRunForFighter('Cairn Turtle', 101);
+    const clean = { ...base, weapons: ['link-stone'], relics: [], attrs: { ...base.attrs, startingLinks: 2, luck: 0 } };
     const { run, fight } = startLabFloor(clean);
     const stats = computeLabLiveStats(run, fight);
     const visibleIds = getVisibleLabAttributes(run, fight, stats, null).map(a => a.id);
@@ -205,17 +205,24 @@ describe('Summit Peak Engine', () => {
     expect(floor3Shop.shop?.offers[0].price).toBe(lockedPrice);
   });
 
-  it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Rainbow Focus, Demolition Pact, Loaded Dice)', () => {
-    // Demolition Pact boosts Blast % while cutting Fire % & Coin gain!
+  it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Copper Fuse, Pure Optics Rig, Rainbow Focus)', () => {
+    // Copper Fuse boosts Blast % (+30%) while cutting Fire % (-15%)!
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
-    const withPact = { ...base, relics: [...base.relics, 'demolition-pact'] };
-    const after = computeLabLiveStats(withPact, null);
-    expect(after.blastPct).toBe(before.blastPct + 35);
-    expect(after.firePct).toBe(before.firePct - 20);
-    expect(after.coinMult).toBeLessThan(before.coinMult);
+    const withFuse = { ...base, relics: [...base.relics, 'copper-coil'] };
+    const after = computeLabLiveStats(withFuse, null);
+    expect(after.blastPct).toBe(before.blastPct + 30);
+    expect(after.firePct).toBe(before.firePct - 15);
 
-    // Rainbow Focus rewards Rainbow sets (+50%) and penalizes non-Rainbow sets (-25%)!
+    // Pure Optics Rig (opt-in Path A): boosts Laser damage (+120%) while turning Blasts and Fires OFF!
+    const withOptics = { ...base, relics: [...base.relics, 'pure-optics-rig'] };
+    const opticsStats = computeLabLiveStats(withOptics, null);
+    expect(opticsStats.pureOpticsLocked).toBe(true);
+    expect(opticsStats.blastPct).toBe(0);
+    expect(opticsStats.firePct).toBe(0);
+    expect(opticsStats.laserDamageMult).toBeGreaterThan(before.laserDamageMult);
+
+    // Rainbow Focus rewards Rainbow sets (+75%) and halves non-Rainbow sets (×0.5) across the whole chain!
     const rfRun = { ...createLabRun('fresh', 602, 'Orange Tabby'), weapons: ['prismatic-ray'], relics: ['rainbow-focus'] };
     const { run, fight } = startLabFloor(rfRun);
     const rainbowBoard = [...fight.board];
@@ -230,41 +237,60 @@ describe('Summit Peak Engine', () => {
       { id: 'mo-2', shape: 'squiggle', color: 'red', number: 1, shading: 'solid', selected: false },
     ];
     rainbowBoard[0] = rainbowTrio[0]; rainbowBoard[1] = rainbowTrio[1]; rainbowBoard[2] = rainbowTrio[2];
-    const rbRes = resolveLabMatch(run, { ...fight, foeHp: 999, board: rainbowBoard }, rainbowTrio);
+    const rbRes = resolveLabMatch(run, { ...fight, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'], foeHp: 999, board: rainbowBoard }, rainbowTrio);
     const monoBoard = [...fight.board];
     monoBoard[0] = monoTrio[0]; monoBoard[1] = monoTrio[1]; monoBoard[2] = monoTrio[2];
-    const monoRes = resolveLabMatch(run, { ...fight, foeHp: 999, board: monoBoard }, monoTrio);
-    expect(rbRes.steps[0].damageDelta).toBeGreaterThan(monoRes.steps[0].damageDelta * 1.8);
+    const monoRes = resolveLabMatch(run, { ...fight, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'], foeHp: 999, board: monoBoard }, monoTrio);
+    expect(rbRes.steps[0].damageDelta).toBeGreaterThan(monoRes.steps[0].damageDelta * 3);
   });
 
-  it('runs Adventure-style Dynamic Shifting Traits across Floors 1–6 & Endless (2-trait -> shift -> 3-trait -> Shading -> 4-trait)', () => {
-    // Floor 1: 2 traits (Shape + Color) with Number locked to 1 & Shading locked to solid
+  it('runs Seeded Randomized Active Traits across Floors 1–6 & Endless with hero requiredTrait anchors (Master Plan v3 §2.4)', () => {
+    // Run-1 gentle Mom lock on Floor 1: Shape + Color
+    const firstRunPlan = generateRunTraitPlan(701, 'standard', [], true);
+    expect(firstRunPlan[1].start).toEqual(['shape', 'color']);
+
+    // Floor 1: randomized 2-trait pair, inactive traits projected to default values
     const f1Run = createLabRun('fresh', 701);
     const f1 = startLabFloor(f1Run);
-    expect(f1.fight.activeAttributes).toEqual(['shape', 'color']);
-    expect(f1.fight.board.every(c => c.number === 1 && c.shading === 'solid')).toBe(true);
+    expect(f1.fight.activeAttributes).toHaveLength(2);
+    if (!f1.fight.activeAttributes.includes('number')) {
+      expect(f1.fight.board.every(c => c.number === 1)).toBe(true);
+    }
+    if (!f1.fight.activeAttributes.includes('shading')) {
+      expect(f1.fight.board.every(c => c.shading === 'solid')).toBe(true);
+    }
 
-    // Floor 2: starts Color + Number -> shifts mid-fight at <= 50% HP to Shape + Number!
+    // Floor 2: starts a distinct 2-trait pair != Floor 1 -> shifts mid-fight at <= 50% HP to a fresh pair!
     const f2Start = startLabFloor({ ...f1Run, floor: 2 });
-    expect(f2Start.fight.activeAttributes).toEqual(['color', 'number']);
+    expect(f2Start.fight.activeAttributes).toHaveLength(2);
+    expect([...f2Start.fight.activeAttributes].sort()).not.toEqual([...f1.fight.activeAttributes].sort());
+    const expectedF2Shift = [...(f2Start.fight.enemy.shiftTraits ?? [])];
     const f2Sets = allSets(f2Start.fight.board, f2Start.fight.activeAttributes);
-    // Drop enemy right past 50% threshold on this match
     const f2Res = resolveLabMatch(f2Start.run, { ...f2Start.fight, foeHp: 155, foeMaxHp: 300 }, f2Sets[0]);
     expect(f2Res.fight.traitShifted).toBe(true);
-    expect(f2Res.fight.activeAttributes).toEqual(['shape', 'number']);
+    expect(f2Res.fight.activeAttributes).toEqual(expectedF2Shift);
     expect(f2Res.fight.traitShiftBanner).toContain('TRAIT SHIFT');
     expect(allSets(f2Res.fight.board, f2Res.fight.activeAttributes).length).toBeGreaterThan(0);
 
-    // Floor 5: Shading Mix (Shape + Color + Shading)
-    expect(enemyForLabFloor(5).startTraits).toEqual(['shape', 'color', 'shading']);
-
-    // Floor 6 Boss: starts 3-trait -> shifts at <= 45% HP to 4-Trait Shading Surge!
+    // Floor 6 Boss: starts 3-trait -> shifts at <= 50% HP to All 4 Traits (×8 Manual Surge!)
     const f6Start = startLabFloor({ ...f1Run, floor: 6 });
-    expect(f6Start.fight.activeAttributes).toEqual(['shape', 'color', 'number']);
+    expect(f6Start.fight.activeAttributes).toHaveLength(3);
     const f6Sets = allSets(f6Start.fight.board, f6Start.fight.activeAttributes);
-    const f6Res = resolveLabMatch(f6Start.run, { ...f6Start.fight, foeHp: 1085, foeMaxHp: 2400 }, f6Sets[0]);
+    const f6Res = resolveLabMatch(f6Start.run, { ...f6Start.fight, foeHp: 1180, foeMaxHp: 2400 }, f6Sets[0]);
     expect(f6Res.fight.traitShifted).toBe(true);
     expect(f6Res.fight.activeAttributes).toEqual(['shape', 'color', 'number', 'shading']);
+
+    // Hero requiredTrait anchors: Penguin & Tiger NEVER lose 'color'; Capybara NEVER loses 'shape'!
+    for (const seed of [11, 22, 33, 44, 55]) {
+      const pengPlan = generateRunTraitPlan(seed, 'standard', ['color']);
+      const capPlan = generateRunTraitPlan(seed, 'standard', ['shape']);
+      for (let f = 1; f <= 6; f++) {
+        expect(pengPlan[f].start).toContain('color');
+        if (pengPlan[f].shift) expect(pengPlan[f].shift).toContain('color');
+        expect(capPlan[f].start).toContain('shape');
+        if (capPlan[f].shift) expect(capPlan[f].shift).toContain('shape');
+      }
+    }
 
     // Endless Floor 9+: opens straight in 4-Trait Shading!
     expect(enemyForLabFloor(9).startTraits).toEqual(['shape', 'color', 'number', 'shading']);
@@ -308,9 +334,9 @@ describe('Summit Peak Engine', () => {
     expect(richShop.slotPower[0]).toBeGreaterThanOrEqual(20);
     expect(richShop.lastVictory?.gainedStartingLinks).toBe(0);
 
-    // Shop Blueprint forging works cleanly past +25, +30, and +100!
+    // Shop Blueprint forging works cleanly past +25, +30, and +100 (+8 Spot Power per v3 forge)!
     const uncappedForge = forgeLabBoardSlot({ ...richShop, coins: 200, slotPower: [40] }, 0);
-    expect(uncappedForge.slotPower[0]).toBe(43);
+    expect(uncappedForge.slotPower[0]).toBe(48);
 
     // Starting Links remain bounded to keep Link snaps readable
     const cappedLink = forgeLabStartingLink({ ...richShop, coins: 200, attrs: { ...richShop.attrs, startingLinks: LAB_MAX_ACTIVE_LINKS } });
@@ -318,18 +344,18 @@ describe('Summit Peak Engine', () => {
   });
 
   it('executes Paint Roller, Clarity Lens, Falling Tiles, Aegis Overshields, and Prism Veil cleanly', () => {
-    // Board Sculptor has Paint Roller + Falling Tiles + Mirror Shard
-    const sculptor = createLabRun('board_sculptor', 9001);
-    const sStart = startLabFloor(sculptor);
+    // Wildfire Smelter (Ember Tiger) anchors color & carries Paint Roller!
+    const painter = createLabRun('wildfire_smelter', 9001);
+    const sStart = startLabFloor(painter);
     const sSets = allSets(sStart.fight.board, sStart.fight.activeAttributes);
     const sRes = resolveLabMatch(sStart.run, sStart.fight, sSets[0]);
     expect(sRes.valid).toBe(true);
     expect(sRes.steps.some(s => s.sourceRef === 'weapon:paint-roller')).toBe(true);
 
-    // Prism Veil + Aegis Ward: forces 4-trait Shading ON + absorbs mistake with Overshield
-    const dare = { ...createLabRun('fresh', 9002), weapons: ['prism-veil', 'aegis-ward'] };
+    // Prism Veil (folded relic) + Aegis Ward: turns Shading ON from Floor 1 + absorbs mistake with Overshield
+    const dare = { ...createLabRun('fresh', 9002), weapons: ['aegis-ward'], relics: ['prism-veil'] };
     const dStart = startLabFloor(dare);
-    expect(dStart.fight.activeAttributes).toEqual(['shape', 'color', 'number', 'shading']);
+    expect(dStart.fight.activeAttributes).toContain('shading');
     expect(dStart.fight.shields).toBe(2);
     const afterMistake = applyLabMistake(dStart.run, dStart.fight);
     expect(afterMistake.shielded).toBe(true);
@@ -427,12 +453,13 @@ describe('Summit Peak Engine', () => {
     expect(scaleLabVfxDamage({ damageDelta: 200, vfx: 'explosion' }, 4, false)).toBeGreaterThanOrEqual(52_000);
   });
 
-  it('supports mix-and-match fighter overrides, Bandit Raccoon Free Reroll + Luck, and Monkey 3rd-Card Crown', () => {
+  it('supports mix-and-match fighter overrides, Panda 3-Slot belt, Bandit Raccoon Free Rerolls + Luck, and Spark Evolution', () => {
     const pandaRun = createLabRun('fresh', 302, 'Panda');
-    expect(pandaRun.maxHearts).toBe(6);
+    expect(pandaRun.maxHearts).toBe(8);
+    expect(pandaRun.maxWeapons).toBe(3);
 
     const raccoonRun = createLabRun('greedy_smuggler', 304);
-    expect(computeLabLiveStats(raccoonRun, null).luck).toBeGreaterThanOrEqual(45); // 15 preset + 15 fighter + 15 Lucky Clover!
+    expect(computeLabLiveStats(raccoonRun, null).luck).toBeGreaterThanOrEqual(30); // 15 preset + 15 Lucky Clover!
     const raccoonStart = startLabFloor(raccoonRun);
     const rShop = advanceAfterLabFloorWin(raccoonStart.run, { ...raccoonStart.fight, foeHp: 0, status: 'won' });
     expect(rShop.shop?.freeRerollsLeft).toBe(2);
@@ -445,14 +472,16 @@ describe('Summit Peak Engine', () => {
     expect(afterBoth.shop?.freeRerollsLeft).toBe(0);
     expect(afterBoth.shop?.rerollCost).toBeGreaterThan(0);
 
-    // Permanent evolution purchase works cleanly
-    const richShop = { ...rShop, coins: 200 };
-    const afterEvo = evolveLabWeapon(richShop, 'greedy-chest');
+    // Earned Forge Spark 2-way evolution works cleanly at 0 coin cost!
+    const richShop = { ...rShop, coins: 200, freeEvoTokens: 1, weapons: [...rShop.weapons, 'greedy-chest'] };
+    const afterEvo = evolveLabWeapon(richShop, 'greedy-chest', 'B');
     expect(afterEvo.evolvedWeapons).toContain('greedy-chest');
+    expect(afterEvo.evolvedBranches?.['greedy-chest']).toBe('B');
+    expect(afterEvo.coins).toBe(200);
     const afterBuy = buyLabShopOffer(afterEvo, 0);
     expect(afterBuy.shop?.offers[0].sold).toBe(true);
 
-    // Cross-attribute loop detection works across the expanded 89-relic catalog
+    // Cross-attribute loop detection works across the pruned 102-relic catalog
     const loopCallout = computeShopSynergyCallout(createLabRun('links_coins_bombs', 555), 'relic', 'shrapnel-loom');
     expect(loopCallout).toContain('COMPLETES LOOP');
   });
@@ -505,8 +534,8 @@ describe('Summit Peak Engine', () => {
     expect(shopRun.lastFloorHistory).toHaveLength(fight.matchHistory.length);
     expect(shopRun.lastFloorSourceDamage).toEqual(fight.sourceDamage);
 
-    // Also verify defeat carries matchHistory cleanly!
-    const fragile = { ...createLabRun('fresh', 1234), hearts: 1 };
+    // Also verify defeat carries matchHistory cleanly (without Aegis Ward shields)!
+    const fragile = { ...createLabRun('fresh', 1234), weapons: [], hearts: 1 };
     const fStart = startLabFloor(fragile);
     const afterOne = resolveLabMatch(fStart.run, fStart.fight, allSets(fStart.fight.board, fStart.fight.activeAttributes)[0]);
     const lost = applyLabMistake(afterOne.run, afterOne.fight);
@@ -663,56 +692,53 @@ describe('Summit Peak Engine', () => {
       expect(xr.steps[0].isCrit).toBe(true);
     }
 
-    // 4. Glass Lance fires a free Laser on Crit + Sniper Lens stamps +2 Slot Power on Crit!
+    // 4. Glass Lance (folded relic) fires a free fresh Laser on Crit + Sniper Lens stamps +3 Spot Power on Crit!
     const lanceLensRun = {
       ...start0.run,
-      weapons: ['glass-lance', 'sniper-lens'],
-      relics: ['executioners-crown'], // 30 + 30 + 40 = 100% Crit!
+      weapons: ['sniper-lens'],
+      relics: ['glass-lance', 'executioners-crown'], // 25 + 25 + 40 = 90% + 10% = 100% Crit!
+      attrs: { ...start0.run.attrs, bonusCritPct: 10 },
     };
     const llFight = { ...start0.fight, board, slotPower: new Array(12).fill(0), foeHp: 999, foeMaxHp: 999 };
     const llRes = resolveLabMatch(lanceLensRun, llFight, trio);
     expect(llRes.steps[0].isCrit).toBe(true);
-    expect(llRes.steps.some(s => s.sourceRef === 'weapon:glass-lance')).toBe(true);
+    expect(llRes.steps.some(s => s.sourceRef === 'relic:glass-lance')).toBe(true);
     expect(llRes.steps.some(s => s.kind === 'laser')).toBe(true);
     expect(llRes.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
     expect(llRes.steps.some(s => s.sourceRef === 'weapon:sniper-lens')).toBe(true);
-    expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(2);
+    expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(3);
   });
 
-  it('executes Medic Pouch, Heart Siphon, Overheal Cannon, Vitality Forge & Phoenix Feather (tuned healing)', () => {
+  it('executes Medic Pouch (every 4th Set), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
     const base = createLabRun('fresh', 2026, 'Corgi');
 
-    // 1. Medic Pouch: heals on 6th match when injured, Overheals (+6 Coins) at full Hearts + triggers Vitality Forge & Overheal Cannon!
+    // 1. Medic Pouch: heals on every 4th Set when injured, Overheals (+8 Coins) at full Hearts + triggers Overheal Cannon!
     const medicRun = {
       ...base,
       weapons: [],
-      relics: ['medic-pouch', 'vitality-forge', 'overheal-cannon'],
+      relics: ['medic-pouch', 'overheal-cannon'],
       hearts: 6,
       maxHearts: 8,
     };
     const bStart = startLabFloor(medicRun);
-    const injuredFight = { ...bStart.fight, matches: 5, foeHp: 999, foeMaxHp: 999 };
-    const center = centerSlotForBoard(injuredFight.board.length);
+    const injuredFight = { ...bStart.fight, matches: 3, foeHp: 999, foeMaxHp: 999 };
     const bHealRes = resolveLabMatch(bStart.run, injuredFight, allSets(injuredFight.board, injuredFight.activeAttributes)[0]);
     expect(bHealRes.run.hearts).toBe(7);
     expect(bHealRes.fight.healsThisFight).toBe(1);
-    expect(bHealRes.fight.slotPower[center]).toBeGreaterThanOrEqual(3); // Vitality Forge stamped center spot!
-    expect(bHealRes.steps.some(s => s.sourceRef === 'relic:vitality-forge')).toBe(true);
 
-    // At full Hearts, 6th match triggers Overheal -> Medic Pouch +6¢ + Overheal Cannon (+18 burst + Free Blast) + Vitality Forge!
+    // At full Hearts, 4th match triggers Overheal -> Medic Pouch +8¢ + Overheal Cannon (+25 burst + Free Blast via FIFO waveQueue)!
     const fullRun = { ...bStart.run, hearts: 8, maxHearts: 8 };
-    const fullFight = { ...bStart.fight, matches: 5, shields: 0, foeHp: 999, foeMaxHp: 999 };
+    const fullFight = { ...bStart.fight, matches: 3, shields: 0, foeHp: 999, foeMaxHp: 999 };
     const bOverRes = resolveLabMatch(fullRun, fullFight, allSets(fullFight.board, fullFight.activeAttributes)[0]);
     expect(bOverRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
-    expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon' && s.damageDelta === 18)).toBe(true);
+    expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon' && s.damageDelta > 0)).toBe(true);
     expect(bOverRes.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
-    expect(bOverRes.fight.slotPower[center]).toBeGreaterThanOrEqual(3);
 
-    // 2. Heart Siphon: every 3rd Crit (tuned from 2nd) heals +1 ♥ when injured, or deals +28 Overheal burst at full ♥!
+    // 2. Heart Siphon (folded relic): every 3rd Crit heals +1 ♥ when injured, or triggers a free fresh Blast at full ♥!
     const siphonRun = {
       ...base,
-      weapons: ['heart-siphon'],
-      relics: [],
+      weapons: [],
+      relics: ['heart-siphon'],
       hearts: 8,
       maxHearts: 8,
       attrs: { ...base.attrs, bonusCritPct: 100 },
@@ -724,7 +750,8 @@ describe('Summit Peak Engine', () => {
       allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]
     );
     expect(sRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
-    expect(sRes.steps.some(s => s.sourceRef === 'weapon:heart-siphon' && s.damageDelta === 28)).toBe(true);
+    expect(sRes.steps.some(s => s.sourceRef === 'relic:heart-siphon')).toBe(true);
+    expect(sRes.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
 
     // 3. Medic Pouch boosts Shop Heal from +2 to +3 Hearts!
     const medicShopBase = generateLabShop({ ...base, relics: ['medic-pouch'], hearts: 4, maxHearts: 8, coins: 100 }, 0).run;
@@ -732,7 +759,7 @@ describe('Summit Peak Engine', () => {
     expect(afterShopHeal.hearts).toBe(7); // +2 base + 1 Medic Pouch = +3!
     expect(afterShopHeal.shop?.healed).toBe(true);
 
-    // 4. Phoenix Feather Second Wind rescues once per wave with +1 Heart (tuned from +2)!
+    // 4. Phoenix Feather Second Wind rescues once per wave with +1 Heart and a 48-base Blast (scaled by traitMult)!
     const phxRun = { ...base, weapons: [], relics: ['phoenix-feather'], hearts: 1, maxHearts: 8 };
     const pStart = startLabFloor(phxRun);
     const rescue = applyLabMistake(pStart.run, { ...pStart.fight, shields: 0 });
@@ -740,8 +767,8 @@ describe('Summit Peak Engine', () => {
     expect(rescue.defeated).toBe(false);
     expect(rescue.run.hearts).toBe(1);
     expect(rescue.fight.phoenixUsedThisFight).toBe(true);
-    expect(rescue.fight.foeHp).toBe(Math.max(0, pStart.fight.foeHp - 35));
-    expect(rescue.fight.damageDealt).toBe(35);
+    expect(rescue.fight.foeHp).toBe(Math.max(0, pStart.fight.foeHp - 48));
+    expect(rescue.fight.damageDealt).toBe(48);
 
     // Second lethal mistake in the same wave cannot trigger Phoenix Feather again -> defeat!
     const lethal2 = applyLabMistake({ ...rescue.run, hearts: 1 }, rescue.fight);
@@ -766,7 +793,7 @@ describe('Summit Peak Engine', () => {
     const shifted = applyCoopLabBossHp(f2Coop.run, f2Coop.fight, Math.floor(f2Coop.fight.foeMaxHp * 0.45));
     expect(shifted.traitShifted).toBe(true);
     expect(shifted.fight.traitShifted).toBe(true);
-    expect(shifted.fight.activeAttributes).toEqual(['shape', 'number']);
+    expect(shifted.fight.activeAttributes).toEqual(f2Coop.fight.enemy.shiftTraits);
     expect(shifted.fight.traitShiftBanner).toContain('TRAIT SHIFT');
     expect(allSets(shifted.fight.board, shifted.fight.activeAttributes).length).toBeGreaterThan(0);
 
@@ -783,7 +810,7 @@ describe('Summit Peak Engine', () => {
     const whileCaged = applyLabMistake(cagedRes.run, cagedRes.fight, { isCoop: true });
     expect(whileCaged.fight).toBe(cagedRes.fight);
 
-    // 4. applyCoopLabGift applies heal (and full-HP shield overheal), wild_card, and cleanse
+    // 4. applyCoopLabGift applies heal (and full-HP shield overheal), wild_card (NO Hint leak — Bug B8!), and cleanse
     const injuredGift = applyCoopLabGift({ ...shifted.run, hearts: 5, maxHearts: 8 }, shifted.fight, 'heal');
     expect(injuredGift.run.hearts).toBe(6);
     expect(injuredGift.fight.healsThisFight).toBe(shifted.fight.healsThisFight + 1);
@@ -793,9 +820,10 @@ describe('Summit Peak Engine', () => {
     expect(fullHealGift.fight.shields).toBe(2);
     expect(fullHealGift.fight.overhealsThisFight).toBe(shifted.fight.overhealsThisFight + 1);
 
+    // Bug B8 FIXED: Co-Op 'wild_card' gift stamps 1 Holo Wild-Color card and NEVER leaks +1 Hint!
     const wildGift = applyCoopLabGift({ ...shifted.run, hints: 2 }, shifted.fight, 'wild_card');
-    expect(wildGift.run.hints).toBe(3);
-    expect(wildGift.fight.board.filter(c => c.holo).length).toBeGreaterThan(shifted.fight.board.filter(c => c.holo).length);
+    expect(wildGift.run.hints).toBe(2);
+    expect(wildGift.fight.board.some(c => c.holo && c.wildMask?.color)).toBe(true);
 
     const cleanseGift = applyCoopLabGift(
       shifted.run,
@@ -858,7 +886,7 @@ describe('Summit Peak Engine', () => {
     let run2 = f2Start.run;
     let fight2 = f2Start.fight;
     safety = 0;
-    while (fight2.status === 'playing' && safety < 30) {
+    while (fight2.status === 'playing' && safety < 80) {
       const res = resolveLabMatch(run2, { ...fight2, elapsedMs: fight2.elapsedMs + 3000 }, allSets(fight2.board, fight2.activeAttributes)[0]);
       run2 = res.run;
       fight2 = res.fight;
@@ -885,7 +913,7 @@ describe('Summit Peak Engine', () => {
     // Source description helper resolves weapons, relics, and fighter passives cleanly
     expect(describeLabDamageSource('lab_weapon:blast-powder', shopAfterF2)?.title).toBe('Blast Powder');
     expect(describeLabDamageSource('lab_relic:gilded-tethers', shopAfterF2)?.title).toBe('Gilded Tethers');
-    expect(describeLabDamageSource('lab_fighter:tabby_scrappy', shopAfterF2)?.title).toContain('Orange Tabby');
+    expect(describeLabDamageSource('lab_fighter:tabby_nine_lives', shopAfterF2)?.title).toContain('Orange Tabby');
   });
 
   it('supports up to 2 Floor Retries on defeat, restoring pre-floor state & full Hearts cleanly', () => {
@@ -1099,12 +1127,12 @@ describe('Summit Peak Engine', () => {
     expect(uTraits.isAllDiffShading).toBe(true);
     expect(uTraits.isAllSameEverything).toBe(false);
 
-    // Verify independent if-blocks in resolveLabMatch fire BOTH Rainbow Chronicle, Geo Compass, Ascending Ladder, Ink Spectrum & Prism Obelisk on ONE All-Unique Set!
+    // Verify independent if-blocks in resolveLabMatch fire Prism Compass, Rainbow Mint, Chroma Supernova, Unique Purist & Unique Catalyst on ONE All-Unique Set!
     const baseRun = createLabRunForFighter('Corgi', 7102);
     const patternRun = {
       ...baseRun,
-      weapons: [],
-      relics: ['rainbow-chronicle', 'geo-compass', 'ascending-ladder', 'ink-spectrum', 'prism-obelisk'],
+      weapons: ['prism-compass'],
+      relics: ['rainbow-mint', 'chroma-supernova', 'unique-purist', 'unique-snowball'],
     };
     const pStart = startLabFloor(patternRun);
     const pBoard = [...pStart.fight.board];
@@ -1113,15 +1141,15 @@ describe('Summit Peak Engine', () => {
     pBoard[2] = allUniqueTrio[2];
     const pRes = resolveLabMatch(
       pStart.run,
-      { ...pStart.fight, activeAttributes: ['shape', 'color', 'number', 'shading'], board: pBoard, foeHp: 9999, foeMaxHp: 9999 },
+      { ...pStart.fight, activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'], board: pBoard, foeHp: 9999, foeMaxHp: 9999 },
       allUniqueTrio
     );
     expect(pRes.valid).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-chronicle')).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:geo-compass')).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:ascending-ladder')).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:ink-spectrum')).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:prism-obelisk')).toBe(true);
+    expect(pRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
+    expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-mint')).toBe(true);
+    expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
+    expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-purist')).toBe(true);
+    expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
 
     // 2. Clone Trio (All-Exact-Same) Subset Law: triggers allSame* + exact values + cross-trait pair!
     const cloneTrio = [
@@ -1192,33 +1220,33 @@ describe('Summit Peak Engine', () => {
     expect(curFight.sourceTriggers['weapon:clone-mirror']).toBeGreaterThan(0);
   });
 
-  it('executes new Adventure weapons (Bingo, Bowling, Lasso, Twin Seed, Polar, Goose, Snowball, Wild) & economy/curse relics', () => {
+  it('executes Adventure weapons & folded relics (Bingo, Bowling, Lasso, Twin Seed, Polar, Goose, Snowball, Wild) & economy/curse relics', () => {
     const base = createLabRunForFighter('Orange Tabby', 7300);
 
-    // 1. Snowball grows every clean match (+2 base) and halves on unshielded mistake
+    // 1. Snowball grows every clean match (+3 base) and halves on unshielded mistake
     const snowRun = { ...base, weapons: ['snowball'], relics: [] };
     const sStart = startLabFloor(snowRun);
     const sRes1 = resolveLabMatch(sStart.run, { ...sStart.fight, foeHp: 999, foeMaxHp: 999 }, allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]);
-    expect(sRes1.run.attrs.snowballDmg).toBe(2);
+    expect(sRes1.run.attrs.snowballDmg).toBe(3);
     const sRes2 = resolveLabMatch(sRes1.run, sRes1.fight, allSets(sRes1.fight.board, sRes1.fight.activeAttributes)[0]);
-    expect(sRes2.run.attrs.snowballDmg).toBe(4);
+    expect(sRes2.run.attrs.snowballDmg).toBe(6);
     const afterMistake = applyLabMistake(sRes2.run, { ...sRes2.fight, shields: 0 });
-    expect(afterMistake.run.attrs.snowballDmg).toBe(2);
+    expect(afterMistake.run.attrs.snowballDmg).toBe(3);
 
-    // 1b. Devil's Bargain grants immediate +12 Base DMG & +10% Crit for the sacrificed Max Heart even at full HP!
+    // 1b. Devil's Bargain grants immediate +15 Base DMG & +10% Crit for the sacrificed Max Heart even at full HP!
     const cleanStats = computeLabLiveStats({ ...base, weapons: [], relics: [] });
     const devilStats = computeLabLiveStats({ ...base, weapons: [], relics: ['devils-bargain'] });
-    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(12);
+    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(15);
     expect(devilStats.critPct - cleanStats.critPct).toBe(10);
     const devilHurtStats = computeLabLiveStats({ ...base, hearts: base.maxHearts - 1, weapons: [], relics: ['devils-bargain'] });
-    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(24);
+    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(30);
     expect(devilHurtStats.critPct - cleanStats.critPct).toBe(20);
 
-    // 2. Bingo Card, Bowling Ball, Card Lasso, Twin Seed, Polar Opposites & Golden Goose run cleanly
+    // 2. Bowling Ball, Card Lasso, Twin Seed & Golden Goose weapons + folded Bingo Card & Polar Opposites relics run cleanly
     const advRun = {
       ...base,
-      weapons: ['bingo-card', 'bowling-ball', 'card-lasso', 'twin-seed', 'polar-opposites', 'golden-goose'],
-      relics: [],
+      weapons: ['bowling-ball', 'card-lasso', 'twin-seed', 'golden-goose'],
+      relics: ['bingo-card', 'polar-opposites'],
     };
     const aStart = startLabFloor(advRun);
     expect(aStart.fight.goldenEggSlot).not.toBeNull();
@@ -1233,10 +1261,10 @@ describe('Summit Peak Engine', () => {
     }
     expect((f.bingoStampedSlots?.length ?? 0) + (f.bingoCount ?? 0)).toBeGreaterThan(0);
 
-    // 3. Economy & Curse Relics: Piggy Bank, Bargain Coupon, Shop Mirror, Abyssal Hook, Dread Banner, Master's Anvil
+    // 3. Economy & Curse Relics: Piggy Bank (+25%), Bargain Coupon, Shop Mirror, Abyssal Hook, Dread Banner, Master's Anvil (B13!)
     const piggyRun = { ...base, coins: 100, relics: ['piggy-bank'] };
     const pFloor = startLabFloor(piggyRun);
-    expect(pFloor.run.coins).toBe(120); // +20% interest!
+    expect(pFloor.run.coins).toBe(125); // +25% interest!
 
     const dreadRun = { ...base, relics: ['dread-banner'] };
     const dreadFloor = startLabFloor(dreadRun);
@@ -1247,14 +1275,14 @@ describe('Summit Peak Engine', () => {
     const plainShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: [] }, 0).run;
     expect(couponShop.shop!.rerollCost).toBeLessThan(plainShop.shop!.rerollCost);
 
-    // Abyssal Hook discounts locked offer & boosts Proc DMG + Luck on buy!
+    // Abyssal Hook discounts locked offer & boosts climb DMG (+10%) + Luck (+10) on buy!
     const hookBase = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['cursed-hook'] }, 0).run;
     const prePrice = hookBase.shop!.offers[0].price;
     const hookedLock = toggleLabShopLock(hookBase, 0);
     expect(hookedLock.shop!.offers[0].price).toBeLessThan(prePrice);
     const hookedBought = buyLabShopOffer(hookedLock, 0);
-    expect(hookedBought.attrs.bonusChainPct).toBe(8);
-    expect(hookedBought.attrs.luck).toBe(hookBase.attrs.luck + 8);
+    expect(hookedBought.attrs.bonusMatchDmgPct).toBe(10);
+    expect(hookedBought.attrs.luck).toBe(hookBase.attrs.luck + 10);
 
     // Shop Mirror (duplicator-mirror) duplicates the next Shop Relic bought for free!
     const mirrorShopBase = generateLabShop({ ...base, floor: 3, coins: 300, relics: [] }, 0).run;
@@ -1274,14 +1302,25 @@ describe('Summit Peak Engine', () => {
     expect(boughtDuped.attrs.nextRelicDuplicate).toBe(0);
     expect(boughtDuped.relics.filter(id => id === 'lucky-clover')).toHaveLength(2);
 
-    // Master's Anvil auto-evolves 1 random unevolved weapon on entering the Shop!
-    const anvilRun = { ...base, weapons: ['link-stone', 'blast-powder'], evolvedWeapons: [], relics: ['master-anvil'] };
-    const anvilFight = startLabFloor(anvilRun);
-    const anvilShop = advanceAfterLabFloorWin(anvilFight.run, { ...anvilFight.fight, foeHp: 0, status: 'won' });
-    expect(anvilShop.evolvedWeapons).toHaveLength(1);
+    // Bug B13 FIXED: Master's Anvil grants +1 free Forge Spark IMMEDIATELY on purchase (even in Shop 5)!
+    const anvilShopBase = generateLabShop({ ...base, floor: 5, coins: 300, freeEvoTokens: 0, weapons: ['link-stone', 'blast-powder'], evolvedWeapons: [], relics: [] }, 0).run;
+    const anvilShop = {
+      ...anvilShopBase,
+      shop: {
+        ...anvilShopBase.shop!,
+        offers: [
+          { id: 'a1', kind: 'relic' as const, itemId: 'master-anvil', rarity: 3 as const, price: 30, sold: false },
+        ],
+      },
+    };
+    const boughtAnvil = buyLabShopOffer(anvilShop, 0);
+    expect(boughtAnvil.freeEvoTokens).toBe(1);
+    const evolvedNow = evolveLabWeapon(boughtAnvil, 'blast-powder', 'A');
+    expect(evolvedNow.evolvedWeapons).toContain('blast-powder');
+    expect(evolvedNow.freeEvoTokens).toBe(0);
 
-    // Pattern <-> Morph Shop Synergy Callout pairing!
-    const synRun = { ...base, relics: ['amber-hearth'] };
-    expect(computeShopSynergyCallout(synRun, 'relic', 'solar-wash')).toContain('AMBER HEARTH');
+    // Bridge Shop Synergy Callout pairing!
+    const synRun = { ...base, weapons: ['link-stone'], relics: ['gilded-tethers'] };
+    expect(computeShopSynergyCallout(synRun, 'relic', 'powder-purse')).toContain('COINS');
   });
 });

@@ -16,6 +16,31 @@ export const RAIL_EDGE = 3;
 /** Space between two badges in a rail. */
 export const BADGE_GAP = 2;
 
+/**
+ * Priority ordering for card badges so critical gameplay hazards (Bomb countdown, Spike trap,
+ * Frozen lock, Crystal lock) always surface ahead of secondary economy/synergy badges on compact 375px cards.
+ */
+export const BADGE_PRIORITY = {
+  trapBomb: 10,
+  trapSpike: 11,
+  frozen: 11.5,
+  retrigger: 12,
+  crystalLock: 13,
+  brainCard: 13.5,
+  goldenBall: 14,
+  hazardChest: 15,
+  orchard: 17,
+  pinataMark: 18,
+  stamp: 20,
+  mark: 21.5,
+  phantomWild: 23,
+  deferredCoin: 24,
+  sticky: 26,
+  glass: 28,
+  wildHalf: 29,
+  twin: 43,
+} as const;
+
 export interface CardBadgeLayout {
   /** One rail (bottom) for everything. */
   compact: boolean;
@@ -90,4 +115,119 @@ export const foldRail = (opts: {
   if (total([coinW, codesW, powerW, chipsW]) <= railW) return { holo: false, coinIcon: true, pill: true };
   if (total([coinW - coinIconW, codesW, powerW, chipsW]) <= railW) return { holo: false, coinIcon: false, pill: true };
   return { holo: false, coinIcon: false, pill: false };
+};
+
+export interface TopRailLayout {
+  /** Whether the dedicated Top-Right corner anchor (Retrigger / Bomb / ½) fits without colliding with Top-Left. */
+  showRight: boolean;
+  /** Whether the Holo badge fits in the Top Rail beside Top-Left and Top-Right. */
+  showHolo: boolean;
+  /** Whether the full "HOLO" word fits (only when Top-Left is otherwise empty and room allows). */
+  showHoloWord: boolean;
+  /** Horizontal pixels reserved by the Top-Right corner anchor (including gap if shown). */
+  rightReservedW: number;
+  /** Horizontal pixels consumed by Top-Left + Holo. */
+  leftUsedW: number;
+}
+
+/**
+ * Splits the top rail cleanly between Top-Left (colorblind / 1·2·3 / coin / Holo) and Top-Right
+ * (Retrigger ↻1/↻2, Bomb countdown 18s, or Full Wildcard ½) so the two corners can never overlap.
+ */
+export const layoutTopRail = (opts: {
+  railW: number;
+  leftW: number;
+  rightW: number;
+  hasHolo: boolean;
+  holoWordW: number;
+  holoIconW: number;
+}): TopRailLayout => {
+  const { railW, leftW, rightW, hasHolo, holoWordW, holoIconW } = opts;
+  const needRight = rightW > 0;
+  const rightWithGap = needRight ? rightW + (leftW > 0 ? BADGE_GAP : 0) : 0;
+  const showRight = needRight && leftW + rightWithGap <= railW;
+  const rightReservedW = showRight ? rightW + BADGE_GAP : 0;
+  const availLeft = Math.max(0, railW - rightReservedW);
+
+  if (!hasHolo) {
+    return { showRight, showHolo: false, showHoloWord: false, rightReservedW, leftUsedW: leftW };
+  }
+  const canWord = leftW === 0 && holoWordW <= availLeft;
+  if (canWord) {
+    return { showRight, showHolo: true, showHoloWord: true, rightReservedW, leftUsedW: holoWordW };
+  }
+  const iconTotal = leftW > 0 ? leftW + BADGE_GAP + holoIconW : holoIconW;
+  const showHolo = iconTotal <= availLeft;
+  return {
+    showRight,
+    showHolo,
+    showHoloWord: false,
+    rightReservedW,
+    leftUsedW: showHolo ? iconTotal : leftW,
+  };
+};
+
+export interface BottomRailLayout {
+  /** Whether a dedicated Bottom-Right Pop-Off Stamp / Orchard anchor fits beside Power without crowding Bottom-Left. */
+  keepRightAnchor: boolean;
+  /** Total pixels reserved on the right side of the bottom rail (Power + optional Right Anchor). */
+  rightUsedW: number;
+  /** Remaining pixels available for Bottom-Left prioritized chips (+ overflow pill). */
+  leftAvailableW: number;
+}
+
+/**
+ * Splits the bottom rail between Bottom-Left (Frost, Golden Ball, Phantom Wild, Sticky, Marks) and
+ * Bottom-Right (Pop-Off Stamp / Orchard + Card Power) so badges never collide horizontally.
+ */
+export const layoutBottomRail = (opts: {
+  railW: number;
+  powerW: number;
+  rightAnchorW: number;
+  hasLeftChips: boolean;
+  minLeftW?: number;
+}): BottomRailLayout => {
+  const { railW, powerW, rightAnchorW, hasLeftChips, minLeftW = PILL_W } = opts;
+  const needAnchor = rightAnchorW > 0;
+  if (!needAnchor) {
+    const rightUsedW = powerW > 0 ? powerW + BADGE_GAP : 0;
+    return { keepRightAnchor: false, rightUsedW, leftAvailableW: Math.max(0, railW - rightUsedW) };
+  }
+  const combinedRight = powerW > 0 ? powerW + BADGE_GAP + rightAnchorW : rightAnchorW;
+  const leftReserve = hasLeftChips ? minLeftW + BADGE_GAP : 0;
+  if (combinedRight + leftReserve <= railW) {
+    const rightUsedW = combinedRight + (hasLeftChips ? BADGE_GAP : 0);
+    return {
+      keepRightAnchor: true,
+      rightUsedW,
+      leftAvailableW: Math.max(0, railW - rightUsedW),
+    };
+  }
+  // Narrow cell: keep Power anchored on the right and fold Stamp/Orchard into the prioritized tray.
+  const rightUsedW = powerW > 0 ? powerW + BADGE_GAP : 0;
+  return {
+    keepRightAnchor: false,
+    rightUsedW,
+    leftAvailableW: Math.max(0, railW - rightUsedW),
+  };
+};
+
+export interface MatTabLayout {
+  /** Height of the board-slot mat tab straddling the card's top edge. */
+  height: number;
+  /** Top offset relative to the card slot cell (negative = peeks cleanly above the card). */
+  top: number;
+  /** Maximum depth the mat tab reaches into the top of the card (strictly <= STICKER_DEPTH). */
+  insetDepth: number;
+}
+
+/**
+ * Places a permanent Board-Slot Mat Tab (Spot Power + Slot Stamp / Cairn emblem) straddling the
+ * card's top edge so it stays completely outside the card's center shape zone on every board size.
+ */
+export const matTabLayout = (opts: { compact: boolean; textScale: number }): MatTabLayout => {
+  const { compact, textScale } = opts;
+  const height = Math.round((compact ? 14 : 16) * Math.min(1.15, Math.max(1, textScale)));
+  const insetDepth = compact ? 4 : STICKER_DEPTH;
+  return { height, top: insetDepth - height, insetDepth };
 };

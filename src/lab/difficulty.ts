@@ -1,13 +1,18 @@
 /**
- * The three ways to climb Summit Peak (`difficulty.ts`).
- *
- * Standard is the climb as it was balanced. Challenging has tougher foes. Big Brain adds one more trait to every
- * floor, which is a different puzzle and not only a bigger number: a fourth trait already pays x1.6 Set damage.
+ * The three ways to climb Summit Peak (`difficulty.ts` — Master Plan v3 §2.3, §2.4 & §7.1):
+ *  - Standard:    1.00× health · 0 Traps (cozy & Mom-friendly) · 2T→3T→4T randomized floors · 585s clocks
+ *  - Challenging: 1.45× health · Tactical Traps (Bombs, Spikes, Trap Dares) · 585s clocks
+ *  - Big Brain:   1.35× health · Combo Traps · +1 Trait on every floor · +15s clock bonus/floor (675s)
  */
 import type { AttributeName } from '@/types';
 import type { CraftIconName } from '@/components/papercraft';
 import { enemyForLabFloor } from './catalog';
-import type { LabDifficultyId, LabEnemyDef } from './types';
+import type {
+  LabDifficultyId,
+  LabEnemyDef,
+  LabFloorTraitPlanEntry,
+  LabRequiredTrait,
+} from './types';
 
 export interface LabDifficultyDef {
   id: LabDifficultyId;
@@ -16,14 +21,64 @@ export interface LabDifficultyDef {
   line: string;
   icon: CraftIconName;
   color: string;
+  /** Foe health multiplier (legacy `foeHp` preserved alongside `hpMult`). */
+  hpMult: number;
   foeHp: number;
+  /** True on Challenging & Big Brain; strictly false on Standard (0 traps!). */
+  trapsEnabled: boolean;
+  /** Trap density tier: 0 = Standard (none), 1 = Challenging, 2 = Big Brain combo traps. */
+  trapDensity: 0 | 1 | 2;
+  /** Legacy boolean flag (+1 trait on every floor). */
   extraTrait: boolean;
+  /** Numeric extra active trait count (0 on Standard/Challenging, 1 on Big Brain). */
+  extraTraitCount: 0 | 1;
+  /** Extra clock seconds added to every floor (+15s on Big Brain). */
+  clockBonusSec: number;
 }
 
 export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
-  { id: 'standard', name: 'Standard', line: 'The climb as it was meant to be.', icon: 'star', color: '#2D8A8A', foeHp: 1, extraTrait: false },
-  { id: 'challenging', name: 'Challenging', line: 'Foes have 80% more health. Win 2 looks.', icon: 'campfire', color: '#C2410C', foeHp: 1.8, extraTrait: false },
-  { id: 'big_brain', name: 'Big Brain', line: 'One more trait on every floor. Win 3 looks.', icon: 'sparkles', color: '#7C3AED', foeHp: 1.6, extraTrait: true },
+  {
+    id: 'standard',
+    name: 'Standard',
+    line: 'Zero traps. Pure SET combos and big chains.',
+    icon: 'star',
+    color: '#2D8A8A',
+    hpMult: 1.0,
+    foeHp: 1.0,
+    trapsEnabled: false,
+    trapDensity: 0,
+    extraTrait: false,
+    extraTraitCount: 0,
+    clockBonusSec: 0,
+  },
+  {
+    id: 'challenging',
+    name: 'Challenging',
+    line: 'Foes have double health and plant Bombs and Spikes. Win 2 looks.',
+    icon: 'campfire',
+    color: '#C2410C',
+    hpMult: 2.0,
+    foeHp: 2.0,
+    trapsEnabled: true,
+    trapDensity: 1,
+    extraTrait: false,
+    extraTraitCount: 0,
+    clockBonusSec: 0,
+  },
+  {
+    id: 'big_brain',
+    name: 'Big Brain',
+    line: 'One extra trait every floor, combo traps, and +15s clocks. Win 3 looks.',
+    icon: 'sparkles',
+    color: '#7C3AED',
+    hpMult: 1.35,
+    foeHp: 1.35,
+    trapsEnabled: true,
+    trapDensity: 2,
+    extraTrait: true,
+    extraTraitCount: 1,
+    clockBonusSec: 15,
+  },
 ];
 
 export const labDifficulty = (id: LabDifficultyId | undefined | null): LabDifficultyDef =>
@@ -36,27 +91,213 @@ export const labDifficultyRank = (id: LabDifficultyId | undefined | null): numbe
 export const labDifficultyFromRank = (rank: number | undefined | null): LabDifficultyId =>
   LAB_DIFFICULTIES[Math.max(0, Math.min(LAB_DIFFICULTIES.length - 1, Math.floor(rank ?? 0)))].id;
 
-const TRAIT_ORDER: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
-
-const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
-  const extra = TRAIT_ORDER.find(t => !traits.includes(t));
-  return TRAIT_ORDER.filter(t => traits.includes(t) || t === extra);
+/**
+ * Whole-chain Active-Trait Multiplier (Master Plan v3 §2.1):
+ *  - Honest Manual: 1T/2T = ×1, 3T = ×2, 4T = ×8, 5T = ×24
+ *  - Hinted Match: steps down 1 full tier (4T ×8→×2, 3T ×2→×1, 2T ×1→×0.5)
+ *  - Full Wildcard: applies ×0.5 Half Damage AND steps down 1 tier on 3T/4T (2T→×0.5, 3T→×0.5, 4T→×1.0)
+ */
+export const activeTraitMultiplier = (
+  activeTraitCount: number,
+  opts?: { hinted?: boolean; usedFullWild?: boolean }
+): number => {
+  const tier = Math.max(1, Math.min(5, Math.floor(activeTraitCount)));
+  if (opts?.usedFullWild) {
+    if (tier >= 5) return 4;
+    if (tier === 4) return 1;
+    return 0.5;
+  }
+  if (opts?.hinted) {
+    if (tier >= 5) return 8;
+    if (tier === 4) return 2;
+    if (tier === 3) return 1;
+    return 0.5;
+  }
+  if (tier >= 5) return 24;
+  if (tier === 4) return 8;
+  if (tier === 3) return 2;
+  return 1;
 };
 
-/** The foe on a floor, at this difficulty. Every screen and the engine ask here, so they always agree. */
-export const labEnemyFor = (floor: number, difficulty?: LabDifficultyId | null): LabEnemyDef => {
-  const foe = enemyForLabFloor(floor);
+// ─── Seeded Randomized Active Traits Per Floor (Master Plan v3 §2.4) ─────────
+
+const CORE_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
+
+const normalizeRequiredTrait = (t: LabRequiredTrait): AttributeName =>
+  t === 'count' ? 'number' : t;
+
+const ALL_PAIRS: readonly (readonly AttributeName[])[] = [
+  ['shape', 'color'],
+  ['shape', 'number'],
+  ['shape', 'shading'],
+  ['color', 'number'],
+  ['color', 'shading'],
+  ['number', 'shading'],
+];
+
+const ALL_TRIPLETS: readonly (readonly AttributeName[])[] = [
+  ['shape', 'color', 'number'],
+  ['shape', 'color', 'shading'],
+  ['shape', 'number', 'shading'],
+  ['color', 'number', 'shading'],
+];
+
+const ALL_FOUR: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
+
+const traitKey = (traits: readonly AttributeName[]): string =>
+  [...traits].sort().join('+');
+
+const hashSeed = (seed: number, salt: number): number => {
+  let h = (Math.imul(seed | 0, 0x9e3779b1) ^ Math.imul(salt | 0, 0x85ebca6b)) >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x7feb352d) >>> 0;
+  h ^= h >>> 15;
+  return h >>> 0;
+};
+
+const pickPool = (
+  pool: readonly (readonly AttributeName[])[],
+  anchors: readonly AttributeName[],
+  avoidKey: string | null,
+  seed: number,
+  salt: number
+): readonly AttributeName[] => {
+  const anchored = pool.filter(c => anchors.every(a => c.includes(a)));
+  const base = anchored.length > 0 ? anchored : pool;
+  const distinct = avoidKey ? base.filter(c => traitKey(c) !== avoidKey) : base;
+  const finalPool = distinct.length > 0 ? distinct : base;
+  return finalPool[hashSeed(seed, salt) % finalPool.length];
+};
+
+/**
+ * Generates a deterministic, anti-repeat randomized active-trait plan for Floors 1–6.
+ * Anchors `requiredTraits` (e.g. Penguin/Tiger `'color'`, Capybara `'shape'`; Co-Op party union)
+ * so no hero ever bricks on an inactive trait!
+ */
+export const generateRunTraitPlan = (
+  seed: number,
+  difficulty?: LabDifficultyId | null,
+  requiredTraits?: readonly LabRequiredTrait[],
+  isFirstRun = false
+): Record<number, LabFloorTraitPlanEntry> => {
   const d = labDifficulty(difficulty);
-  if (d.foeHp === 1 && !d.extraTrait) return foe;
-  const hp = Math.round((foe.hp * d.foeHp) / 5) * 5;
-  if (!d.extraTrait) return { ...foe, hp };
+  const anchors = [...new Set((requiredTraits ?? []).map(normalizeRequiredTrait))].slice(0, 2);
+  const plan: Record<number, LabFloorTraitPlanEntry> = {};
+
+  if (d.extraTraitCount > 0) {
+    // Big Brain: F1 3T · F2 3T->diff 3T · F3 3T->4T · F4-F6 All 4T
+    const f1 = pickPool(ALL_TRIPLETS, anchors, null, seed, 101);
+    const f2Start = pickPool(ALL_TRIPLETS, anchors, traitKey(f1), seed, 202);
+    const f2Shift = pickPool(ALL_TRIPLETS, anchors, traitKey(f2Start), seed, 252);
+    const f3Start = pickPool(ALL_TRIPLETS, anchors, traitKey(f2Shift), seed, 303);
+
+    plan[1] = { start: f1 };
+    plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 3-trait mix!' };
+    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.55, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+    plan[4] = { start: ALL_FOUR };
+    plan[5] = { start: ALL_FOUR };
+    plan[6] = { start: ALL_FOUR };
+    return plan;
+  }
+
+  // Standard & Challenging: F1 2T · F2 2T->diff 2T · F3 2T->3T · F4 3T · F5 diff 3T · F6 3T->4T
+  const gentleFirstClimb = isFirstRun && anchors.every(a => a === 'shape' || a === 'color');
+  const f1 = gentleFirstClimb
+    ? (['shape', 'color'] as const)
+    : pickPool(ALL_PAIRS, anchors, null, seed, 101);
+  const f2Start = gentleFirstClimb
+    ? (anchors.includes('color') && !anchors.includes('shape')
+        ? (['color', 'number'] as const)
+        : (['shape', 'number'] as const))
+    : pickPool(ALL_PAIRS, anchors, traitKey(f1), seed, 202);
+  const f2Shift = gentleFirstClimb
+    ? (f2Start.includes('shape') && !anchors.includes('shape')
+        ? (['color', 'number'] as const)
+        : f2Start.includes('color') && !anchors.includes('color')
+          ? (['shape', 'number'] as const)
+          : (['color', 'number'] as const))
+    : pickPool(ALL_PAIRS, anchors, traitKey(f2Start), seed, 252);
+  const f3Start = pickPool(ALL_PAIRS, anchors, traitKey(f2Shift), seed, 303);
+  const f3ShiftOptions = ALL_TRIPLETS.filter(t => f3Start.every(x => t.includes(x)));
+  const f3Shift = pickPool(f3ShiftOptions, anchors, null, seed, 353);
+  const f4 = pickPool(ALL_TRIPLETS, anchors, traitKey(f3Shift), seed, 404);
+  const f5 = pickPool(ALL_TRIPLETS, anchors, traitKey(f4), seed, 505);
+  const f6Start = pickPool(ALL_TRIPLETS, anchors, traitKey(f5), seed, 606);
+
+  plan[1] = { start: f1 };
+  plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 2-trait mix!' };
+  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.55, banner: '3RD TRAIT UNLOCKED! Honest Sets hit ×2!' };
+  plan[4] = { start: f4 };
+  plan[5] = { start: f5 };
+  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.5, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+  return plan;
+};
+
+const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
+  const extra = CORE_TRAITS.find(t => !traits.includes(t));
+  return CORE_TRAITS.filter(t => traits.includes(t) || t === extra);
+};
+
+/**
+ * Per-floor Big Brain health multipliers calibrated for +1 active trait (3T ×2 on F1–2, 3T→4T ×8 on F3, full 4T ×8 on F4–6).
+ * Matches Master Plan v3 §2.3 so BlindSoup cannot coast on raw ×8 while focused builds & Nathan seed=66294 crush F6!
+ */
+const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
+  1: 2.75,
+  2: 2.95,
+  3: 3.45,
+  4: 3.65,
+  5: 3.15,
+  6: 2.05,
+};
+
+/** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */
+export const labEnemyFor = (
+  floor: number,
+  difficulty?: LabDifficultyId | null,
+  opts?: { seed?: number; slug?: string; usedSlugs?: ReadonlySet<string>; traitPlan?: Record<number, LabFloorTraitPlanEntry> }
+): LabEnemyDef => {
+  const d = labDifficulty(difficulty);
+  const foe = enemyForLabFloor(floor, {
+    seed: opts?.seed,
+    slug: opts?.slug,
+    usedSlugs: opts?.usedSlugs,
+    difficulty: d.id,
+  });
+
+  const effectiveHpMult =
+    d.id === 'big_brain' ? (BIG_BRAIN_FLOOR_HP_MULT[floor] ?? 1.75) : d.hpMult;
+  const hp = effectiveHpMult === 1 ? foe.hp : Math.round((foe.hp * effectiveHpMult) / 10) * 10;
+  const timerSec = foe.timerSec + d.clockBonusSec;
+  const planEntry = opts?.traitPlan?.[floor];
+
+  if (planEntry) {
+    return {
+      ...foe,
+      hp,
+      timerSec,
+      startTraits: planEntry.start,
+      shiftAtHpPct: planEntry.shift ? (planEntry.shiftAtPct ?? 0.5) : undefined,
+      shiftTraits: planEntry.shift,
+      shiftBanner: planEntry.shift ? (planEntry.banner ?? (planEntry.shift.length >= 4 ? 'ALL 4 TRAITS! Honest Sets hit ×8!' : 'The traits shifted!')) : undefined,
+    };
+  }
+
+  if (d.hpMult === 1 && !d.extraTrait && d.clockBonusSec === 0) return foe;
+  if (!d.extraTrait) return { ...foe, hp, timerSec };
+
   const startTraits = oneMore(foe.startTraits);
   const shiftTraits = foe.shiftTraits ? oneMore(foe.shiftTraits) : undefined;
   const shifts = Boolean(shiftTraits && shiftTraits.some(t => !startTraits.includes(t)));
   return {
-    ...foe, hp, startTraits,
+    ...foe,
+    hp,
+    timerSec,
+    startTraits,
     shiftAtHpPct: shifts ? foe.shiftAtHpPct : undefined,
     shiftTraits: shifts ? shiftTraits : undefined,
-    shiftBanner: shifts ? (shiftTraits!.length >= 4 ? 'All 4 traits! Sets hit ×1.6' : 'The traits changed!') : undefined,
+    shiftBanner: shifts
+      ? (shiftTraits!.length >= 4 ? 'ALL 4 TRAITS! Honest Sets hit ×8!' : 'The traits shifted!')
+      : undefined,
   };
 };

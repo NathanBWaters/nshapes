@@ -139,7 +139,7 @@ for (const size of PHONES) {
   test(`a first Shop by doing, then the new trait, then a fight that explains a miss (${size.width}×${size.height})`, async ({ page }) => {
     test.setTimeout(120_000);
     const errors = watch(page);
-    const f = startLabFloor(createLabRunForFighter('Corgi', 21, { difficulty: 'standard', unlockedItems: [] }));
+    const f = startLabFloor(createLabRunForFighter('Corgi', 21, { difficulty: 'standard', unlockedItems: [], isFirstRun: true }));
     const run = { ...advanceAfterLabFloorWin(f.run, { ...f.fight, foeHp: 0, status: 'won' }), pendingTreasure: null };
     await page.setViewportSize(size);
     await seed(page, {

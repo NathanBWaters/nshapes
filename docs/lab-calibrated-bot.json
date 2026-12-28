@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 3,
+  "generatedAt": "2026-12-28T10:27:43.928Z",
+  "groundTruth": {
+    "source": "PostHog Project 738615 (912 prod fights / 9,437 human Sets)",
+    "findTimeSigma": 0.73,
+    "maxDroughtMult": 5,
+    "minPaceMult": 0.32,
+    "boardCrowdExponent": 0.35,
+    "byTraits": {
+      "2": {
+        "traits": 2,
+        "medianFindMs": 4188,
+        "p95DroughtMs": 8125,
+        "accuracy": 0.954,
+        "mistakeRate": 0.046,
+        "hintsPerSet": 0.008,
+        "fastSetRate": 0.712
+      },
+      "3": {
+        "traits": 3,
+        "medianFindMs": 5500,
+        "p95DroughtMs": 15875,
+        "accuracy": 0.919,
+        "mistakeRate": 0.081,
+        "hintsPerSet": 0.039,
+        "fastSetRate": 0.42
+      },
+      "4": {
+        "traits": 4,
+        "medianFindMs": 8438,
+        "p95DroughtMs": 24500,
+        "accuracy": 0.871,
+        "mistakeRate": 0.129,
+        "hintsPerSet": 0.123,
+        "fastSetRate": 0.178
+      }
+    },
+    "nathanBigBrain15Card4TMedianMs": 10250,
+    "habits": {
+      "wait4s": {
+        "naturalRate": 0.5,
+        "huntedRate": 0.806,
+        "relativeToAllUnique3T": 4.1
+      },
+      "fast5s": {
+        "naturalRate": 0.58,
+        "huntedRate": 0.514,
+        "relativeToAllUnique3T": 4.7
+      },
+      "rainbow": {
+        "naturalRate": 0.347,
+        "huntedRate": 0.726,
+        "relativeToAllUnique3T": 2.5
+      },
+      "allUnique3T": {
+        "naturalRate": 0.122,
+        "huntedRate": 0.45,
+        "relativeToAllUnique3T": 1
+      },
+      "allUnique4T": {
+        "naturalRate": 0.155,
+        "huntedRate": 0.45,
+        "relativeToAllUnique3T": 1.27
+      },
+      "allBolts": {
+        "naturalRate": 0.095,
+        "huntedRate": 0.36,
+        "relativeToAllUnique3T": 0.78
+      }
+    }
+  },
+  "profiles": {
+    "calibrated_human": {
+      "id": "calibrated_human",
+      "label": "PostHog Calibrated Human (912-Fight Median)",
+      "baseMedianMs": {
+        "1": 2200,
+        "2": 4188,
+        "3": 5500,
+        "4": 8438,
+        "5": 12200
+      },
+      "findTimeSigma": 0.73,
+      "maxDroughtMult": 5,
+      "minPaceMult": 0.32,
+      "paceScale": 1,
+      "boardCrowdExponent": 0.35,
+      "mistakeRateByTraits": {
+        "2": 0.046,
+        "3": 0.081,
+        "4": 0.129
+      },
+      "droughtHintThresholdMs": 14500,
+      "hintEagerness": 0.24,
+      "fourTraitHintTendency": 0.08,
+      "honorsHeroCadence": true
+    },
+    "focused_expert": {
+      "id": "focused_expert",
+      "label": "Focused Strategist (Paths A/B/C Veteran)",
+      "baseMedianMs": {
+        "1": 1900,
+        "2": 3600,
+        "3": 4750,
+        "4": 7400,
+        "5": 10800
+      },
+      "findTimeSigma": 0.62,
+      "maxDroughtMult": 4.2,
+      "minPaceMult": 0.34,
+      "paceScale": 0.92,
+      "boardCrowdExponent": 0.35,
+      "mistakeRateByTraits": {
+        "2": 0.03,
+        "3": 0.055,
+        "4": 0.085
+      },
+      "droughtHintThresholdMs": 18500,
+      "hintEagerness": 0.16,
+      "fourTraitHintTendency": 0.02,
+      "honorsHeroCadence": true
+    },
+    "zero_reroll_casual": {
+      "id": "zero_reroll_casual",
+      "label": "Zero-Reroll Casual Human (Mom-Style)",
+      "baseMedianMs": {
+        "1": 2300,
+        "2": 4188,
+        "3": 5500,
+        "4": 8438,
+        "5": 12400
+      },
+      "findTimeSigma": 0.73,
+      "maxDroughtMult": 4.8,
+      "minPaceMult": 0.35,
+      "paceScale": 1.02,
+      "boardCrowdExponent": 0.35,
+      "mistakeRateByTraits": {
+        "2": 0.05,
+        "3": 0.085,
+        "4": 0.13
+      },
+      "droughtHintThresholdMs": 13500,
+      "hintEagerness": 0.28,
+      "fourTraitHintTendency": 0.12,
+      "honorsHeroCadence": true
+    },
+    "blind_soup": {
+      "id": "blind_soup",
+      "label": "Blind sets[0] Soup Control (Unfocused)",
+      "baseMedianMs": {
+        "1": 2400,
+        "2": 4450,
+        "3": 5950,
+        "4": 9200,
+        "5": 13400
+      },
+      "findTimeSigma": 0.76,
+      "maxDroughtMult": 5,
+      "minPaceMult": 0.36,
+      "paceScale": 1.06,
+      "boardCrowdExponent": 0.38,
+      "mistakeRateByTraits": {
+        "2": 0.075,
+        "3": 0.125,
+        "4": 0.185
+      },
+      "droughtHintThresholdMs": 10500,
+      "hintEagerness": 0.55,
+      "fourTraitHintTendency": 0.65,
+      "honorsHeroCadence": false
+    }
+  }
+}

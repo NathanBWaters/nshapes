@@ -1,8 +1,10 @@
 /**
- * Summit Peak — Core Simulation & Build Types.
+ * Summit Peak — Core Simulation & Build Types (Master Plan v3).
  *
- * Pure data contracts for Summit Peak's 19-attribute synergy graph, 4-tier rarity economy,
- * 2×/3× Critical Hit system, Vitality/Overheal sustain, cross-floor carryover, and Co-Op support.
+ * Pure data contracts for Summit Peak's 20-attribute synergy graph, 4-tier rarity economy,
+ * active-trait randomization, 15 rule-breaking arena-roguelike heroes, duplicate/branching
+ * 36-weapon slots & unions, persistent 81-card deck mutations/stamps, difficulty-gated enemy
+ * abilities & traps, Big-Brain mini-challenges, Crimson Dares, and Co-Op support.
  */
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
@@ -13,7 +15,7 @@ export type LabRarity = 1 | 2 | 3 | 4;
 
 /**
  * Effortless persistence badge shown on every Weapon, Relic, and Fighter Passive:
- *  - 'run_grow': Permanently grows stronger across every floor (Slot Power, Bolt Charge, permanent % / Luck).
+ *  - 'run_grow': Permanently grows stronger across every floor (Spot Power, Bolt Charge, permanent % / Luck).
  *  - 'run': Permanent passive stat, Coin engine, or board rule active every single wave.
  *  - 'wave': Weapon/relic stays on your belt all run, but its board buildup or % ramp resets next wave.
  */
@@ -102,6 +104,87 @@ export interface LabAttrMeta {
   persistence: 'run' | 'wave';
 }
 
+// ─── Active Trait Randomization & Hero Anchor ────────────────────────────────
+
+/** Canonical active-trait anchor for heroes that require a trait to never brick ('color' | 'shape' | 'count' | 'shading'). */
+export type LabRequiredTrait = 'color' | 'shape' | 'count' | 'number' | 'shading';
+
+/** Active trait set on a floor or after a mid-fight shift. */
+export type LabTraitConfig = readonly AttributeName[];
+
+/** Seeded per-floor randomized trait schedule stored on `LabRunState.floorTraitPlan`. */
+export interface LabFloorTraitPlanEntry {
+  start: LabTraitConfig;
+  shift?: LabTraitConfig;
+  shiftAtPct?: number;
+  banner?: string;
+}
+
+// ─── Persistent 81-Card Deck, Mutations, Single-Trait Wilds, Stamps & Forge ──
+
+export type CardMaterial = 'paper' | 'glass' | 'gold' | 'steel';
+
+export type CardStamp =
+  | 'oil'
+  | 'powder'
+  | 'prism'
+  | 'mirror'
+  | 'time_crystal'
+  | 'sticky'
+  | 'retrigger';
+
+/** At most 1 trait bit set per card: solves all other active traits honestly for FULL damage! */
+export type WildTraitMask = Partial<Record<'color' | 'shape' | 'number' | 'shading', true>>;
+
+/** Persistent stamp on a board mat spot (survives dormant shrink/grow). */
+export type BoardSlotStamp = 'none' | 'echo_well' | 'cairn';
+
+export type LabOrchardKind =
+  | 'golden_egg'
+  | 'greedy_chest'
+  | 'bonsai'
+  | 'piggy_nest'
+  | 'chrysalis';
+
+/** Canonical persistent card in the run's 81-card full-DNA deck (`run.deck`). */
+export interface LabDeckCard {
+  id: string;
+  shape: Shape;
+  color: Color;
+  number: 1 | 2 | 3;
+  shading: 'solid' | 'striped' | 'open';
+  material?: CardMaterial;
+  stamps?: CardStamp[];
+  wildMask?: WildTraitMask;
+  retriggerCount?: number;
+  stickyCharges?: number;
+  holo?: boolean;
+  bonusPoints?: number;
+  bonusMoney?: number;
+  isCursedChest?: boolean;
+  isBombedChest?: boolean;
+}
+
+/** Live board card enriched with Master Plan v3 deck/mutation/orchard/trap metadata. */
+export type LabCard = Card & {
+  deckCardId?: string;
+  material?: CardMaterial;
+  stamps?: CardStamp[];
+  wildMask?: WildTraitMask;
+  retriggerCount?: number;
+  stickyCharges?: number;
+  orchardKind?: LabOrchardKind;
+  orchardStacks?: number;
+  isGoldenBall?: boolean;
+  isTrapBomb?: boolean;
+  isTrapSpike?: boolean;
+  isBrainCard?: boolean;
+  isCrystalLocked?: boolean;
+  crystalHitsLeft?: number;
+};
+
+// ─── 15 Rule-Breaking Hero Contracts ─────────────────────────────────────────
+
 export interface LabFighterPassiveDef {
   fighter: CharacterName;
   id: string;
@@ -117,13 +200,82 @@ export interface LabFighterPassiveDef {
   isTradeoff?: boolean;
   /** Crisp 1-sentence plain-English Summit Peak passive. */
   summary: string;
-  /** 1:1 Character Starter Kit (1–2 signature weapons + starting coins/board setup). */
+  /** 1:1 Character Starter Kit (2 unique starter weapons — 0 duplicates across all 15 heroes!). */
   starterWeapons: readonly string[];
   starterCoins: number;
+  /** Strictly 3 starting Hints on all 15 heroes. */
+  starterHints?: number;
   starterLinks?: number;
   /** Luck this hero has from the first floor to the last. */
   starterLuck?: number;
   starterSlotPower?: readonly { slot: number; power: number }[];
+  /** Trait anchor so randomized floors never turn off a hero's signature trait ('color' | 'shape'). */
+  requiredTrait?: LabRequiredTrait;
+  /** Starting Max Hearts override (9 for Orange Tabby; 8 default). */
+  maxHearts?: number;
+  /** Weapon belt capacity override (3 for Panda, 9 for Bandit Raccoon; 6 default). */
+  maxWeapons?: number;
+  /** Free Shop Rolls every visit (2 for Bandit Raccoon). */
+  freeShopRolls?: number;
+  /** Floor clock speed multiplier (0.5 for Sleepy Sloth). */
+  clockSpeedMult?: number;
+  /** Floor clock starting duration multiplier (0.75 for Sly Fox). */
+  clockStartMult?: number;
+  /** True for Orange Tabby (9-Lives Blood Shop: trade 1 Max Heart for any eligible Shop item). */
+  bloodShopHearts?: boolean;
+  /** True for Monkey (Left <-> Right wing board mirror). */
+  mirrorBoard?: boolean;
+  /** True for Crafty Platypus (base Set match deals 0; Weapons & Procs deal 3x). */
+  zeroBaseMatchDmg?: boolean;
+  /** Shop price multiplier (1.25 for Plump Pig). */
+  shopPriceMult?: number;
+  /** Shop coin interest % on entry (25 for Plump Pig). */
+  shopInterestPct?: number;
+  /** Fight coin gain multiplier (0.5 for Orange Tabby). */
+  coinGainMult?: number;
+  /** Pinned Cairn Sanctuary logical slot index (4 for Cairn Turtle). */
+  cairnSlot?: number;
+}
+
+/** Alias exported for convenience alongside `LabFighterPassiveDef`. */
+export type LabFighterPassive = LabFighterPassiveDef;
+
+// ─── 36-Weapon Roster, Duplicate Slots, 2-Way Branching Evolutions & Unions ──
+
+export interface LabWeaponEvoBranch {
+  name: string;
+  tagline: string;
+  shortVerb: string;
+  desc: string;
+  icon?: IconName;
+}
+
+export interface LabWeaponUnionFacets {
+  delivery: string;
+  payload: string;
+}
+
+/** Individual weapon instance on a hero's belt (supports duplicate stacks, 2-way evos & unions). */
+export interface LabWeaponSlot {
+  uid: string;
+  id: string;
+  evolvedBranch?: 'A' | 'B';
+  unionPartnerId?: string;
+  unionId?: string;
+  unionName?: string;
+}
+
+export interface LabWeaponUnionDef {
+  id: string;
+  parentA: string;
+  parentB: string;
+  name: string;
+  desc: string;
+  icon: IconName;
+  accent: string;
+  isSelfFuse?: boolean;
+  delivery?: string;
+  payload?: string;
 }
 
 export interface LabWeaponDef {
@@ -135,7 +287,7 @@ export interface LabWeaponDef {
   price: number;
   /** Persistence scope of this weapon's effect (all weapons stay equipped all run!). */
   scope: LabEffectScope;
-  /** True for board-manipulation weapons (Paint Roller, Falling Tiles, Neat Freak, Clarity Lens, etc.). */
+  /** True for board-manipulation weapons (Paint Roller, Falling Tiles, Neat Freak, Oil Canister, etc.). */
   isBoardShaper?: boolean;
   /** Optional crisp red trade-off pill shown on the Shop card. */
   tradeoffLabel?: string;
@@ -143,10 +295,64 @@ export interface LabWeaponDef {
   produces: readonly LabAttrId[];
   /** Crisp 1-sentence Mom-readable base rule. */
   summary: string;
-  /** Permanent evolution morph name (zero {evo} counter soup, stays active all run!). */
+  /** Legacy Branch A morph name (matches `evolutionA.name`). */
   evoName: string;
-  /** Crisp 1-sentence Mom-readable permanent morph rule. */
+  /** Legacy Branch A morph summary (matches `evolutionA.desc`). */
   evoSummary: string;
+  /** Branch A — Board / Deck Engine evolution (<= 12 words). */
+  evolutionA: LabWeaponEvoBranch;
+  /** Branch B — Explosive Payoff / Nuke evolution (<= 12 words). */
+  evolutionB: LabWeaponEvoBranch;
+  /** Legacy alias pointing to `evolutionA` so existing callers remain green until 2-way modal wires up. */
+  evolution: LabWeaponEvoBranch;
+  /** Composable fusion grammar facets (`delivery` + `payload`) for Phase 1 & Phase 2 Unions. */
+  unionFacets?: LabWeaponUnionFacets;
+  /** Species-wide in-fight mastery target (~8 Sets or 12-15 cards). */
+  masteryGoal?: number;
+  masteryLabel?: string;
+}
+
+// ─── Big-Brain Challenges, Crimson Dares & Relics ────────────────────────────
+
+export type BigBrainChallengeId =
+  | 'ascending_ladder'
+  | 'color_waltz'
+  | 'count_cadence'
+  | 'shape_carousel'
+  | 'five_star_genius'
+  | 'clean_floor'
+  | 'chameleon_crown'
+  | 'shading_sage';
+
+export interface BigBrainChallengeDef {
+  id: BigBrainChallengeId;
+  relicId: string;
+  name: string;
+  targetSteps: number;
+  earnsHint: boolean;
+  ruleStamp: string;
+}
+
+export type CrimsonDareId =
+  | 'hourglass_hoard'
+  | 'glass_vow'
+  | 'tight_box_vow'
+  | 'bombed_chest'
+  | 'guillotine_crown'
+  | 'clockwork_snare';
+
+export interface CrimsonDareDef {
+  id: CrimsonDareId;
+  name: string;
+  icon: IconName;
+  accent: string;
+  price: number;
+  minDifficulty: LabDifficultyId;
+  isTrap: boolean;
+  excludedFloors?: readonly number[];
+  goodText: string;
+  badText: string;
+  summary: string;
 }
 
 export interface LabRelicDef {
@@ -164,22 +370,86 @@ export interface LabRelicDef {
   to: readonly LabAttrId[];
   /** Optional +/- tradeoff badge. */
   isTradeoff?: boolean;
-  /** Explicit crisp crimson downside shown on the Shop card (e.g. "−20% Fire %"). */
+  /** Explicit crisp crimson downside shown on the Shop card (e.g. "−15% Fire chance"). */
   tradeoffLabel?: string;
   /** Optional cap on copies per run (e.g., 1 for Unique Legendaries, 2 for Rare Engines). */
   maxStacks?: number;
-  /** Crisp 1-sentence plain-English rule (<= 125 chars). */
+  /** Crisp 1-sentence plain-English rule (<= 135 chars). */
   summary: string;
   /** Short badge printed on the Relic card (e.g. "Links → Coins"). */
   bridgeLabel: string;
-  /** The hero this item was made for: hidden until a climb is won as them (`signatures.ts`). */
+  /** The hero this item was made for (`signatures.ts`). Own hero always unlocked Run 1! */
   signatureOf?: CharacterName;
   /** Painted picture (`PassiveArtIcon`) used instead of the plain icon. */
   artId?: string;
+  /** Tag for the 8 Big-Brain Mini-Challenge Relics (4 of which earn +1 Hint!). */
+  bigBrainId?: BigBrainChallengeId;
+  /** True for the 4 Big-Brain Relics that grant +1 Hint on completion. */
+  earnsHint?: boolean;
+  /** Tag for manual-only Orchard relics protected by Universal Orchard Immunity. */
+  orchardKind?: 'piggy_nest' | 'chrysalis';
+  /** Original weapon ID if this relic was promoted from the retired live weapon pool. */
+  legacyWeaponId?: string;
+  /** Primary build path affinity for soft shop weighting (Path A pure / Path B dual / Path C looper). */
+  buildPath?: 'pure' | 'dual' | 'looper' | 'general';
 }
+
+// ─── Difficulty, Enemy Abilities, 77+ Alien Roster & Peak Bosses ─────────────
 
 /** How hard the climb is (`difficulty.ts`). */
 export type LabDifficultyId = 'standard' | 'challenging' | 'big_brain';
+
+export type LabEnemyAbilityId =
+  | 'gleam_warmup'
+  | 'stall_striker'
+  | 'clock_thief'
+  | 'board_shrinker'
+  | 'thick_shell'
+  | 'crystal_locks'
+  | 'frost_locker'
+  | 'coin_pickpocket'
+  | 'bomb_trapper'
+  | 'spike_trapper'
+  | 'boss_tri_hydra'
+  | 'boss_all_brains'
+  | 'boss_chrono_zero'
+  | 'boss_void_maw'
+  | 'boss_quill_star'
+  | 'boss_draconis';
+
+export interface LabEnemyAbility {
+  id: LabEnemyAbilityId;
+  name: string;
+  icon: IconName;
+  accent: string;
+  /** Mom-readable <= 12 word rule stamp shown in Shop & Fight HUD. */
+  ruleStamp: string;
+  /** Minimum difficulty where this ability can roll ('challenging' for Bomb & Spike traps!). */
+  minDifficulty: LabDifficultyId;
+  isTrap?: boolean;
+}
+
+export interface LabAlienPoolEntry {
+  slug: string;
+  name: string;
+  icon: IconName;
+  biome: AmbienceBiome;
+  floors: readonly number[];
+  abilityId: LabEnemyAbilityId;
+  taunt: string;
+  /** True when all 6/6 WebP states are bundled in `alienEnemyAssets.ts`. */
+  artComplete: boolean;
+}
+
+export interface LabPeakBossDef {
+  slug: string;
+  name: string;
+  title: string;
+  icon: IconName;
+  abilityId: LabEnemyAbilityId;
+  taunt: string;
+  artComplete: boolean;
+}
 
 export interface LabEnemyDef {
   floor: number;
@@ -191,14 +461,20 @@ export interface LabEnemyDef {
   hp: number;
   timerSec: number;
   coinReward: number;
-  /** Dynamic active traits at floor start (e.g. 2D Shape+Color -> shifting 2D -> 3D -> 4D Shading!). */
+  /** Dynamic active traits at floor start (overridden by seeded `floorTraitPlan` when present). */
   startTraits: readonly AttributeName[];
-  /** Optional mid-fight HP threshold (0..1) where traits shift or escalate! */
+  /** Optional mid-fight health threshold (0..1) where traits shift or escalate! */
   shiftAtHpPct?: number;
   shiftTraits?: readonly AttributeName[];
   shiftBanner?: string;
   enemy: { name: string; icon: IconName; tier: number; alienSlug: string };
   taunt: string;
+  /** Active ability ID & metadata (0 trap abilities on Standard!). */
+  abilityId?: LabEnemyAbilityId;
+  ability?: LabEnemyAbility;
+  minDifficulty?: LabDifficultyId;
+  isTrapFoe?: boolean;
+  artComplete?: boolean;
 }
 
 export type LabPresetId =
@@ -239,7 +515,7 @@ export interface LabRunAttributes {
   bonusRicochetPct: number;
   /** Permanent bonus Crit % gained from run-long scaling (2× Crits; >100% unlocks 3× Super Crits!). */
   bonusCritPct: number;
-  /** Luck stat: lifts Shop Rarity odds (T2/T3/T4), spawns Gold Cards, and fuels Luck converters! */
+  /** Luck stat: lifts Shop Rarity odds, spawns Gold Cards, and fuels Luck converters! */
   luck: number;
   startingLinks: number;
   startingShields: number;
@@ -256,9 +532,11 @@ export interface LabRunAttributes {
   bonusCoinPerMatch: number;
   bonusCritMultPct: number;
   snowballDmg: number;
-  /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide (both capped). */
+  /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide. */
   nineLives?: number;
   highTide?: number;
+  /** Independent Smelter's Echo contribution (fixes Bug B11 global cap lockout). */
+  smeltersEchoPct?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
   nextRelicDuplicate: number;
   /** Cumulative run counters that fuel cross-floor converters. */
@@ -284,8 +562,18 @@ export interface LabFloorEntrySnapshot {
   hints: number;
   weapons?: string[];
   evolvedWeapons?: string[];
+  evolvedBranches?: Record<string, 'A' | 'B'>;
+  weaponSlots?: LabWeaponSlot[];
+  weaponMastery?: Record<string, number>;
   relics?: string[];
   slotPower: number[];
+  boardSlotStamps?: BoardSlotStamp[];
+  cairnSlot?: number;
+  deck?: LabDeckCard[];
+  challengeProgress?: Partial<Record<BigBrainChallengeId, number>>;
+  penguinLaserBonus?: number;
+  penguinRainbows?: number;
+  axolotlEchoBonus?: number;
   attrs: LabRunAttributes;
   stats: LabRunState['stats'];
   floorDamageHistoryLen: number;
@@ -301,8 +589,10 @@ export interface LabRunState {
   fighter: CharacterName;
   /** Missing on climbs saved before difficulties existed: Standard. */
   difficulty?: LabDifficultyId;
-  /** Signature items this player has won (`progress.ts`), so shops and chests may offer them. */
+  /** Signature items this player has won (`progress.ts`), so shops and chests may offer cameos. */
   unlockedItems?: string[];
+  /** Seeded randomized per-floor active trait plan (anchors `hero.requiredTrait`). */
+  floorTraitPlan?: Record<number, LabFloorTraitPlanEntry>;
   floor: number;
   phase: 'setup' | 'fight' | 'shop' | 'victory' | 'defeat';
   hearts: number;
@@ -316,12 +606,43 @@ export interface LabRunState {
   weapons: string[];
   /** Permanently evolved weapon IDs (active from Turn 1 of every remaining floor!). */
   evolvedWeapons: string[];
+  /** Species-wide chosen evolution branch ('A' engine or 'B' payoff) per weapon ID. */
+  evolvedBranches?: Record<string, 'A' | 'B'>;
+  /** Belt weapon instances supporting duplicates, branching evolutions, and fused Unions. */
+  weaponSlots?: LabWeaponSlot[];
+  /** Species-wide in-fight mastery progress per weapon ID. */
+  weaponMastery?: Record<string, number>;
   /** Equipped Converter Relics (stackable, unlimited!). */
   relics: string[];
-  /** Persistent permanent Board-Slot Power sockets indexed by board slot (0..17). */
+  /** Persistent permanent Spot Power sockets indexed by board slot (0..17). */
   slotPower: number[];
+  /** Persistent board-slot stamps ('none' | 'echo_well' | 'cairn') indexed by slot (0..17). */
+  boardSlotStamps?: BoardSlotStamp[];
+  /** Persistent 81-card full-DNA deck with mutations, single-trait wilds & pop-off stamps. */
+  deck?: LabDeckCard[];
   /** Persistent cross-floor attributes. */
   attrs: LabRunAttributes;
+  /** 15 rule-breaking hero state fields. */
+  maxWeapons?: number;
+  freeShopRolls?: number;
+  clockSpeedMult?: number;
+  clockStartMult?: number;
+  bloodShopHearts?: boolean;
+  mirrorBoard?: boolean;
+  zeroBaseMatchDmg?: boolean;
+  penguinLaserBonus?: number;
+  penguinRainbows?: number;
+  axolotlEchoBonus?: number;
+  cairnSlot?: number;
+  goldenBallSlot?: number | null;
+  /** Active Big-Brain Mini-Challenge streak progress (restored on Retry to block farming). */
+  challengeProgress?: Partial<Record<BigBrainChallengeId, number>>;
+  /** Active Crimson Dares taken in Shops 2–5. */
+  activeDares?: CrimsonDareId[];
+  /** Seed-picked Peak Boss slug foreshadowed from Floor 1. */
+  selectedBossSlug?: string;
+  /** Seed-picked Floor 1–5 alien slugs for this climb. */
+  floorEnemySlugs?: Record<number, string>;
   /** Pending free Evolution Forge earned from beating an Elite floor. */
   freeEvoTokens: number;
   /** The Treasure Chest found on this floor. It is opened (1 of 3 items) once the floor is won, before the Shop. */
@@ -408,6 +729,8 @@ export interface LabShopOffer {
   signature?: boolean;
   /** Black Market made this one free. */
   gift?: boolean;
+  /** True when Orange Tabby can pay 1 Max Heart for this item (disabled for +Max Heart items!). */
+  bloodShopEligible?: boolean;
 }
 
 export interface LabShopState {
@@ -420,6 +743,8 @@ export interface LabShopState {
   slotForgeCount: number;
   linkForgeCount: number;
   healed: boolean;
+  /** Optional Crimson Dare available on this Shop visit (Shops 2–5). */
+  dareOffer?: CrimsonDareId | null;
 }
 
 export interface LabFloorSummary {
@@ -487,6 +812,32 @@ export type ChainVfxKind =
   | 'starburst'
   | 'ring';
 
+/** Options passed when resolving a Set match action. */
+export interface LabMatchOptions {
+  isEcho?: boolean;
+  /** True when the player used a Hint on this Set (steps down 1 full active-trait tier!). */
+  hinted?: boolean;
+  /** True when a Full Wildcard completed this Set (applies half damage + 1-tier step-down!). */
+  usedFullWild?: boolean;
+  /** True for Monkey's mirrored opposite-wing volley (prevents mirror-of-mirror loops). */
+  isMirrorWave?: boolean;
+}
+
+/** Result contract for `resolveLabMatch` with whole-chain `traitMult` and `hinted` tracking. */
+export interface LabMatchResult {
+  valid: boolean;
+  run: LabRunState;
+  fight: LabFightState;
+  steps: ChainStep[];
+  totalDamage: number;
+  totalCoins: number;
+  foeDefeated: boolean;
+  isRainbow: boolean;
+  /** Whole-chain active-trait multiplier applied to this match (×1 / ×2 / ×8 manual; stepped down if hinted). */
+  traitMult?: number;
+  hinted?: boolean;
+}
+
 /** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */
 export interface ChainStep {
   id: string;
@@ -498,7 +849,7 @@ export interface ChainStep {
   accent: string;
   /** Short causal arrow caption (e.g. "5 Links → +10 Coins"). */
   causeText: string;
-  /** Punchy badge popped above the bouncing source (e.g. "+10¢", "BLAST ×2!", "+32 DMG"). */
+  /** Punchy badge popped above the bouncing source (e.g. "+10¢", "BLAST ×2!", "+32"). */
   badge: string;
   damageDelta: number;
   coinsDelta: number;
@@ -508,6 +859,10 @@ export interface ChainStep {
   isCrit?: boolean;
   /** True when boosted by an overflow >100% 3× Super Crit! */
   isSuperCrit?: boolean;
+  /** True when this step belonged to a Hinted Set (stepped down 1 active-trait tier). */
+  hinted?: boolean;
+  /** Sequential fresh-refill wave index (0..9) for animated wave playback. */
+  waveIndex?: number;
   /** Board slot indices to play card VFX on this exact beat. */
   affectedSlots: number[];
   /** Real papercraft VFX primitive rendered on `affectedSlots` (Explosion, Beam, Flames, Sparkles...). */
@@ -544,10 +899,16 @@ export interface LabMatchRecord {
   cards: Card[];
   /** Board slot indices of those 3 matched cards. */
   matchedSlots: number[];
-  /** Permanent Board-Slot Power on each of the 3 matched slots right when matched. */
+  /** Permanent Spot Power on each of the 3 matched slots right when matched. */
   slotPowers: number[];
   /** Active traits on the board when this match was made. */
   activeAttributes: AttributeName[];
+  /** Whole-chain active-trait multiplier applied on this match. */
+  traitMult?: number;
+  /** True when this Set used a Hint. */
+  hinted?: boolean;
+  /** True when this Set used a Full Wildcard. */
+  usedFullWild?: boolean;
   /** Full left-to-right causal chain steps triggered by this match (including Echoes). */
   steps: ChainStep[];
   totalDamage: number;
@@ -571,13 +932,30 @@ export interface LabFightState {
   foeMaxHp: number;
   timeLeftMs: number;
   timerTotalMs: number;
-  board: Card[];
+  board: LabCard[];
   connections: BoardConnection[];
-  /** Live per-slot permanent Board-Slot Power (starts from `run.slotPower`, grows in-fight!). */
+  /** Live per-slot permanent Spot Power (starts from `run.slotPower`, grows in-fight!). */
   slotPower: number[];
-  /** Snapshot of `slotPower` at floor open so we know how much NEW Slot Power was forged this battle. */
+  /** Snapshot of `slotPower` at floor open so we know how much NEW Spot Power was forged this battle. */
   openingSlotPower: number[];
-  /** Active traits (`shape`, `color`, `number`, `shading` — shifts dynamically across floors & mid-fight!). */
+  /** Persistent board-slot stamps active on this fight's board. */
+  boardSlotStamps?: BoardSlotStamp[];
+  /** Pinned Cairn Sanctuary logical slot (4 for Cairn Turtle). */
+  cairnSlot?: number;
+  /** Corgi's active Golden Ball board slot & card ID. */
+  goldenBallSlot?: number | null;
+  goldenBallCardId?: string | null;
+  /** Slots currently coated in Oil Slick (Ember Tiger & Oil Canister). */
+  oiledSlots?: number[];
+  /** Active enemy ability ID for this floor. */
+  enemyAbilityId?: LabEnemyAbilityId;
+  /** Coins currently held by Coin Pickpocket (doubles back on win!). */
+  stolenCoinsPot?: number;
+  /** Slots currently holding active enemy/dare traps (Challenging & Big Brain only). */
+  activeTrapSlots?: number[];
+  /** Clock time gained this floor (capped at +15s per floor). */
+  clockGainUsedMs?: number;
+  /** Active traits (`shape`, `color`, `number`, `shading` — randomized per floor & mid-fight!). */
   activeAttributes: AttributeName[];
   baseAttributes: AttributeName[];
   /** True once this floor's mid-fight Trait Shift has triggered. */
@@ -586,7 +964,7 @@ export interface LabFightState {
   traitShiftBanner: string | null;
   simplifiedTrait: AttributeName | null;
   clarityMatchesLeft: number;
-  /** Live Overshields in this battle (blocks mistakes + feeds Shield converters!). */
+  /** Live Shields in this battle (blocks mistakes + feeds Shield converters!). */
   shields: number;
   /** Live fast-match Speed Streak counter. */
   streak: number;
@@ -595,6 +973,7 @@ export interface LabFightState {
   matches: number;
   mistakes: number;
   hintsUsed: number;
+  hintedMatches?: number;
   /** Inter-match find durations (ms) for PostHog pacing metrics. */
   findTimesMs: number[];
   /** Frequency map of firing chain sources (`weapon:*`, `relic:*`, `fighter:*`) for PostHog build telemetry. */
@@ -620,7 +999,7 @@ export interface LabFightState {
   /** Real 2× Critical Hits & 3× Super Crits rolled this floor. */
   critsThisFight: number;
   superCritsThisFight: number;
-  /** Heart heals & full-HP Overheal procs triggered this floor. */
+  /** Heart heals & full-heart bursts triggered this floor. */
   healsThisFight: number;
   overhealsThisFight: number;
   /** Running carry counters for multi-card & multi-crit converters. */
@@ -632,10 +1011,11 @@ export interface LabFightState {
   phoenixUsedThisFight?: boolean;
   nineLivesUsedThisFight?: boolean;
   linkMenderUsedThisFight?: boolean;
-  /** Per-fight state for Bingo Card, Golden Goose, Cryo Capacitor, Bounty Warrant, Polar Opposites, Flawless Crystal & Amplifier Coil. */
+  /** Per-fight state for Bingo Card, Golden Goose, Cryo Capacitor, Polar Opposites, Flawless Crystal & Amplifier Coil. */
   bingoStampedSlots?: number[];
   bingoCount?: number;
   goldenEggSlot?: number | null;
+  goldenEggCardId?: string | null;
   cryoSlot?: number | null;
   cryoMatchesLeft?: number;
   wantedTrait?: { attr: 'color' | 'shape'; value: string } | null;
@@ -643,6 +1023,8 @@ export interface LabFightState {
   prevMatchShapes?: Shape[];
   flawlessStacks?: number;
   overchargeNextProc?: number;
+  /** Live Big-Brain challenge streak progress on this floor. */
+  challengeProgress?: Partial<Record<BigBrainChallengeId, number>>;
   /** Co-Op knocked-out cage state (awaiting floor clear / ally rescue). */
   caged?: boolean;
   /** Live per-fight bonuses ramped by weapons/converters/passives. */

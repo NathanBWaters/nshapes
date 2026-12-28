@@ -8,7 +8,7 @@ import { LabShopView } from '@/lab/LabShopView';
 import type { LabRunState } from '@/lab/types';
 import { allSets } from '@/utils/setMath';
 import {
-  advanceAfterLabFloorWin, createLabRunForFighter, evolveLabWeapon, LAB_EVOLVE_SHOP_COST, LAB_MAX_CHAIN_STEPS, resolveLabMatch, retryLabFloor, startLabFloor,
+  advanceAfterLabFloorWin, createLabRunForFighter, evolveLabWeapon, LAB_MAX_CHAIN_STEPS, resolveLabMatch, retryLabFloor, startLabFloor,
 } from '@/lab/engine';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 import { noop } from './testUtils/coopSpireTestHarness';
@@ -33,13 +33,20 @@ const shopOf = (run: LabRunState) => wrap(
 );
 
 describe('the purse in the Shop', () => {
-  it('shows what you have after evolving, though the Shop was closed and opened again', () => {
+  it('shows exact purse after free Spark evolving (and never steals coins when unmastered with 0 Sparks)', () => {
     const before = wonShop(200);
     const first = render(shopOf(before));
     expect(purse(first)).toBe(before.coins);
     first.unmount();
-    const after = evolveLabWeapon({ ...before, freeEvoTokens: 0 }, before.weapons[0]);
-    expect(after.coins).toBe(before.coins - LAB_EVOLVE_SHOP_COST);
+    // Master Plan v3: 32¢ coin-steal evolution deleted! Without Mastery or a Forge Spark, evolve is a 0¢ no-op.
+    const blocked = evolveLabWeapon({ ...before, freeEvoTokens: 0 }, before.weapons[0]);
+    expect(blocked.coins).toBe(before.coins);
+    expect(blocked.evolvedWeapons).toEqual(before.evolvedWeapons);
+    // With a Forge Spark, evolving costs 0 coins and preserves purse across Shop close/reopen!
+    const after = evolveLabWeapon({ ...before, freeEvoTokens: 1 }, before.weapons[0], 'A');
+    expect(after.coins).toBe(before.coins);
+    expect(after.freeEvoTokens).toBe(0);
+    expect(after.evolvedWeapons).toContain(before.weapons[0]);
     const again = render(shopOf(after));
     expect(purse(again)).toBe(after.coins);
     expect(again.queryByTestId('lab-shop-coin-earned')).toBeNull();
@@ -56,29 +63,49 @@ describe('the purse in the Shop', () => {
 });
 
 describe('coins in the rules', () => {
-  it('shows every coin a Set paid, also the ones past the last step that is played', () => {
-    const items = ['ink-spectrum', 'gilded-tethers', 'gilded-tethers', 'echo-mint', 'chain-reaction', 'chalk-stencil', 'anvil-quake', 'volatile-tethers', 'bolt-surge', 'rainbow-mint', 'coin-beam', 'singularity-crown'];
+  it('preserves 100% of coins AND damage across lossless 250-step CHAIN SUPERNOVA folding (Bug B1)', () => {
+    const items = ['gilded-tethers', 'gilded-tethers', 'echo-mint', 'chain-reaction', 'laser-mint', 'rainbow-mint', 'coin-beam', 'powder-purse', 'shrapnel-loom', 'pinball-bombs', 'volatile-tethers', 'crit-echo', 'crit-shrapnel', 'inferno-core', 'money-cannon'];
     let capped = 0;
-    for (let seed = 1; seed <= 60; seed++) {
-      const base = createLabRunForFighter('Orange Tabby', seed);
-      let { run, fight } = startLabFloor({ ...base, relics: [...base.relics, ...items], attrs: { ...base.attrs, bonusEchoPct: 250, bonusBlastPct: 200, bonusLaserPct: 200 } }, { foeMaxHpOverride: 9_000_000 });
-      for (let i = 0; i < 4; i++) {
+    for (let seed = 1; seed <= 12; seed++) {
+      const base = createLabRunForFighter('Axolotl', seed);
+      let { run, fight } = startLabFloor(
+        {
+          ...base,
+          weapons: ['blast-powder', 'prismatic-ray', 'flint-spark', 'chaos-shard', 'link-stone', 'war-drum'],
+          relics: [...base.relics, ...items],
+          attrs: {
+            ...base.attrs,
+            startingLinks: 6,
+            bonusEchoPct: 400,
+            bonusBlastPct: 900,
+            bonusLaserPct: 900,
+            bonusFirePct: 900,
+            bonusRicochetPct: 900,
+            bonusCritPct: 100,
+          },
+        },
+        { foeMaxHpOverride: 99_000_000 }
+      );
+      fight = { ...fight, board: fight.board.map(c => ({ ...c, retriggerCount: 2 })) };
+      for (let i = 0; i < 2; i++) {
         const res = resolveLabMatch(run, fight, allSets(fight.board, fight.activeAttributes)[0]);
         if (res.steps.length >= LAB_MAX_CHAIN_STEPS) capped += 1;
         expect(res.totalCoins).toBe(res.run.coins - run.coins);
+        expect(res.steps.reduce((s, st) => s + st.coinsDelta, 0)).toBe(res.totalCoins);
+        expect(res.steps.reduce((s, st) => s + st.damageDelta, 0)).toBe(res.totalDamage);
         ({ run, fight } = res);
       }
     }
     expect(capped).toBeGreaterThan(0);
   });
 
-  it('Piggy Bank pays once a floor: again on a new try, not again on coming back', () => {
+  it('Piggy Bank pays +25% once a floor: again on a new try, not again on coming back', () => {
     const base = { ...createLabRunForFighter('Orange Tabby', 7), coins: 100, relics: ['piggy-bank'] };
     const { run } = startLabFloor(base);
-    expect(run.coins).toBe(120);
-    expect(retryLabFloor({ ...run, coins: 160, phase: 'defeat', hearts: 0 })!.run.coins).toBe(120);
+    expect(run.coins).toBe(125);
+    expect(retryLabFloor({ ...run, coins: 160, phase: 'defeat', hearts: 0 })!.run.coins).toBe(125);
     const back = startLabFloor(run, { rejoining: true }).run;
-    expect(back.coins).toBe(120);
-    expect(retryLabFloor({ ...back, phase: 'defeat', hearts: 0 })!.run.coins).toBe(120);
+    expect(back.coins).toBe(125);
+    expect(retryLabFloor({ ...back, phase: 'defeat', hearts: 0 })!.run.coins).toBe(125);
   });
 });

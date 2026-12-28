@@ -147,8 +147,8 @@ describe('balanceEras manifest & semver helpers', () => {
 
   it('passes deterministic repo integrity check now and across future non-balance version bumps', () => {
     const fp = computeBalanceFingerprints(REPO_ROOT);
-    expect(Object.keys(fp.items.weapons).length).toBe(38);
-    expect(Object.keys(fp.items.evolutions).length).toBe(38);
+    expect(Object.keys(fp.items.weapons).length).toBe(36);
+    expect(Object.keys(fp.items.evolutions).length).toBe(36);
     expect(Object.keys(fp.items.fighters).length).toBe(15);
     expect(Object.keys(fp.items.levels).length).toBe(LAB_FINAL_FLOOR);
 

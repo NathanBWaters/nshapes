@@ -6,6 +6,7 @@ import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import CoopLobby from '@/coop/components/CoopLobby';
 import KillCamOverlay from '@/fx/KillCamOverlay';
+import { LAB_RELIC_MAP } from '@/lab/catalog';
 import {
   advanceAfterLabFloorWin, continueLabEndless, claimLabTreasureChoice, createLabRunForFighter, createLabTreasurePreview, LAB_FINAL_FLOOR,
   skipLabTreasureChest, startLabFloor,
@@ -32,11 +33,17 @@ const withChest = (seed = 4242, over: Partial<LabRunState> = {}): { run: LabRunS
 const win = ({ run, fight }: { run: LabRunState; fight: LabFightState }) => advanceAfterLabFloorWin(run, { ...fight, foeHp: 0, status: 'won' });
 
 describe('the chest, in the rules', () => {
-  it('never puts in the Shop what you just took out of the chest', () => {
+  it('respects maxStacks=1 relics after chest claim and keeps 4 distinct Shop offers (allowing weapon stacking)', () => {
     for (let seed = 1; seed <= 80; seed++) {
       const { run, claimed } = claimLabTreasureChoice(win(withChest(seed)), seed % 3);
       if (!claimed) continue;
-      if (claimed.kind === 'weapon') expect(run.shop!.offers.map(o => o.itemId)).not.toContain(claimed.itemId);
+      const offerIds = run.shop!.offers.map(o => o.itemId);
+      if (claimed.kind === 'relic' && LAB_RELIC_MAP.get(claimed.itemId)?.maxStacks === 1) {
+        expect(offerIds).not.toContain(claimed.itemId);
+      }
+      // Within any single Shop roll, weapon offers remain distinct even though owned weapons can stack
+      const weaponOfferIds = run.shop!.offers.filter(o => o.kind === 'weapon').map(o => o.itemId);
+      expect(new Set(weaponOfferIds).size).toBe(weaponOfferIds.length);
       expect(run.shop!.offers.length).toBe(4);
     }
   });

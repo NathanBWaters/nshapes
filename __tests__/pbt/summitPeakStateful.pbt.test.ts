@@ -27,13 +27,13 @@ evolveLabWeapon,
 forgeLabBoardSlot,
 forgeLabStartingLink,
 healLabRun,
-LAB_EVOLVE_SHOP_COST,
+isLabWeaponMastered,
 LAB_FINAL_FLOOR,
 LAB_HEAL_COST,
 LAB_LINK_FORGE_COST,
 LAB_MAX_ACTIVE_LINKS,
-LAB_MAX_WEAPONS,
 LAB_SLOT_FORGE_COST,
+maxLabWeaponsFor,
 rerollLabShop,
 resolveLabMatch,
 skipLabTreasureChest,
@@ -66,8 +66,10 @@ interface LabShadowModel {
   hearts: number;
   maxHearts: number;
   coins: number;
+  maxWeapons: number;
   weapons: string[];
   evolvedWeapons: string[];
+  masteredWeapons: string[];
   relics: string[];
   freeEvoTokens: number;
   startingLinks: number;
@@ -96,8 +98,10 @@ const syncShadowFromReal = (m: LabShadowModel, r: LabRealSystem): void => {
   m.hearts = run.hearts;
   m.maxHearts = run.maxHearts;
   m.coins = run.coins;
+  m.maxWeapons = maxLabWeaponsFor(run);
   m.weapons = [...run.weapons];
   m.evolvedWeapons = [...run.evolvedWeapons];
+  m.masteredWeapons = run.weapons.filter(w => !run.evolvedWeapons.includes(w) && isLabWeaponMastered(run, w));
   m.relics = [...run.relics];
   m.freeEvoTokens = run.freeEvoTokens;
   m.startingLinks = run.attrs.startingLinks;
@@ -127,8 +131,10 @@ const createShadowModel = (r: LabRealSystem): LabShadowModel => {
     hearts: r.run.hearts,
     maxHearts: r.run.maxHearts,
     coins: r.run.coins,
+    maxWeapons: maxLabWeaponsFor(r.run),
     weapons: [],
     evolvedWeapons: [],
+    masteredWeapons: [],
     relics: [],
     freeEvoTokens: 0,
     startingLinks: 0,
@@ -150,7 +156,7 @@ const canAffordBuyOffer = (m: Readonly<LabShadowModel>, offerIdx: number): boole
   const offer = m.shopOffers[offerIdx];
   if (!offer || offer.sold || m.coins < offer.price) return false;
   if (offer.kind === 'weapon') {
-    return m.weapons.length < LAB_MAX_WEAPONS && !m.weapons.includes(offer.itemId);
+    return m.weapons.length < m.maxWeapons;
   }
   const def = LAB_RELIC_MAP.get(offer.itemId);
   if (!def) return false;
@@ -389,7 +395,7 @@ class ForgeSlotCommand implements Command<LabShadowModel, LabRealSystem> {
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.coins).toBe(prevRun.coins - LAB_SLOT_FORGE_COST);
-    expect(nextRun.slotPower[slot]).toBe((prevRun.slotPower[slot] ?? 0) + 3);
+    expect(nextRun.slotPower[slot]).toBe((prevRun.slotPower[slot] ?? 0) + 8);
 
     r.coverage?.observeShopTransition(prevRun, nextRun, 'forge');
     r.run = nextRun;
@@ -468,22 +474,23 @@ class EvolveWeaponCommand implements Command<LabShadowModel, LabRealSystem> {
     if (m.phase !== 'shop') return false;
     const unevolved = m.weapons.filter(w => !m.evolvedWeapons.includes(w));
     if (unevolved.length === 0) return false;
-    return m.freeEvoTokens > 0 || m.coins >= LAB_EVOLVE_SHOP_COST;
+    return m.freeEvoTokens > 0 || m.masteredWeapons.length > 0;
   }
 
   run(m: LabShadowModel, r: LabRealSystem): void {
     const prevRun = deepFreeze(r.run);
-    const unevolved = prevRun.weapons.filter(w => !prevRun.evolvedWeapons.includes(w));
-    const weaponId = unevolved[this.weaponPickIdx % unevolved.length];
+    const eligible = prevRun.freeEvoTokens > 0
+      ? prevRun.weapons.filter(w => !prevRun.evolvedWeapons.includes(w))
+      : prevRun.weapons.filter(w => !prevRun.evolvedWeapons.includes(w) && isLabWeaponMastered(prevRun, w));
+    const weaponId = eligible[this.weaponPickIdx % eligible.length];
+    const wasMastered = isLabWeaponMastered(prevRun, weaponId);
     const nextRun = evolveLabWeapon(prevRun, weaponId);
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.evolvedWeapons).toContain(weaponId);
-    if (prevRun.freeEvoTokens > 0) {
+    expect(nextRun.coins).toBe(prevRun.coins);
+    if (!wasMastered) {
       expect(nextRun.freeEvoTokens).toBe(prevRun.freeEvoTokens - 1);
-      expect(nextRun.coins).toBe(prevRun.coins);
-    } else {
-      expect(nextRun.coins).toBe(prevRun.coins - LAB_EVOLVE_SHOP_COST);
     }
 
     r.coverage?.observeShopTransition(prevRun, nextRun, 'evo');
@@ -644,13 +651,13 @@ const arbStatefulScenario: fc.Arbitrary<StatefulScenario> = fc.oneof(
       seed: arbLabSeed,
       weapons: fc.constantFrom<string[]>(
         ['link-stone', 'blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'echo-stone'],
-        ['sniper-lens', 'glass-lance', 'twin-seed', 'heart-siphon', 'link-stone', 'echo-stone'],
+        ['sniper-lens', 'twin-seed', 'link-stone', 'echo-stone', 'blast-powder'],
         ['blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'understudy', 'sniper-lens']
       ),
       relics: fc.constantFrom<string[]>(
-        ['executioners-crown', 'precision-pact', 'overheal-cannon', 'vitality-forge', 'inferno-core', 'gilded-tethers'],
-        ['executioners-crown', 'sharp-whetstone', 'crit-echo', 'overheal-cannon', 'vitality-forge', 'bouncer-pin'],
-        ['powder-purse', 'pyro-mint', 'prism-shard', 'bouncer-pin', 'medic-pouch', 'amber-hearth']
+        ['executioners-crown', 'sharp-whetstone', 'glass-lance', 'overheal-cannon', 'inferno-core', 'gilded-tethers'],
+        ['executioners-crown', 'sharp-whetstone', 'crit-echo', 'overheal-cannon', 'heart-siphon', 'bouncer-pin'],
+        ['powder-purse', 'pyro-mint', 'prism-shard', 'bouncer-pin', 'medic-pouch', 'rainbow-mint']
       ),
       startingCoins: fc.integer({ min: 90, max: 180 }),
       startingLinks: fc.constant(3),
@@ -666,13 +673,14 @@ const buildSystemFromScenario = (
   coverage?: SummitPeakCoverageTracker
 ): LabRealSystem => {
   const base = createLabRunForFighter(scenario.fighter, scenario.seed);
+  const heroCap = maxLabWeaponsFor(base);
   const prepared: LabRunState = {
     ...base,
     floor: scenario.floor,
     hearts: scenario.startingHearts !== undefined ? Math.min(base.maxHearts, scenario.startingHearts) : base.hearts,
     coins: scenario.startingCoins,
     freeEvoTokens: scenario.freeEvoTokens ?? 0,
-    weapons: [...scenario.weapons],
+    weapons: scenario.weapons.slice(0, heroCap),
     relics: [...scenario.relics],
     attrs: {
       ...base.attrs,
@@ -744,7 +752,7 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
           fighter: 'Ember Tiger',
           floor: 6,
           weapons: ['flint-spark', 'blast-powder', 'prismatic-ray', 'chaos-shard', 'sniper-lens', 'echo-stone'],
-          relics: ['executioners-crown', 'inferno-core', 'bouncer-pin', 'overheal-cannon', 'vitality-forge'],
+          relics: ['executioners-crown', 'inferno-core', 'bouncer-pin', 'overheal-cannon', 'medic-pouch'],
           startingCoins: 140,
           startingLinks: 2,
           bonusCritPct: 140,
@@ -758,8 +766,8 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
         scenario: {
           fighter: 'Axolotl',
           floor: 3,
-          weapons: ['echo-stone', 'twin-seed', 'heart-siphon', 'glass-lance', 'link-stone'],
-          relics: ['executioners-crown', 'precision-pact', 'overheal-cannon', 'vitality-forge'],
+          weapons: ['echo-stone', 'twin-seed', 'link-stone'],
+          relics: ['executioners-crown', 'sharp-whetstone', 'glass-lance', 'heart-siphon', 'overheal-cannon', 'medic-pouch'],
           startingCoins: 120,
           startingLinks: 3,
           startingHearts: 6,

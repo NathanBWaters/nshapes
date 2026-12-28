@@ -146,7 +146,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
   it('renders visual-first Shop with unified top-right Coin Purse, top-right prices, plain-English copy, Lock Mode & Co-Op controls', () => {
     let run = createLabRunForFighter('Axolotl', 9001);
-    run = { ...run, coins: 120, hearts: 2, relics: [...run.relics, 'medic-pouch'] };
+    run = { ...run, coins: 120, hearts: 2, freeEvoTokens: 1, relics: [...run.relics, 'medic-pouch'] };
     const started = startLabFloor(run);
     run = started.run;
     const wonFight = { ...started.fight, status: 'won' as const, foeHp: 0 };

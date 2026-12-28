@@ -122,7 +122,7 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
       Object.defineProperty(Platform, 'OS', { value: origOs, configurable: true });
     }
 
-    for (const slug of ['chroma-disco', 'admiral-tentacortex', 'arch-psychic-draconis'] as const) {
+    for (const slug of ['chroma-disco', 'admiral-tentacortex'] as const) {
       const assets = ALIEN_ENEMY_ASSETS[slug];
       expect(assets).toBeDefined();
       const koFallback = detectAlienPoseFallback(assets, 'defeated');
@@ -140,6 +140,9 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
       expect(koView.getByTestId('alien-pose-fallback-ko')).toBeTruthy();
       koView.unmount();
     }
+
+    // Peak Boss #6 (arch-psychic-draconis) now ships a complete 6/6 distinct WebP pack!
+    expect(detectAlienPoseFallback(ALIEN_ENEMY_ASSETS['arch-psychic-draconis'], 'defeated')).toBe('distinct');
 
     // tunnel-bore has distinct defeated.webp, but hit_light/hit_medium reuse hit_heavy.webp (tier_duplicate)
     const tunnelAssets = ALIEN_ENEMY_ASSETS['tunnel-bore'];

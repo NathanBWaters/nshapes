@@ -19,6 +19,7 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_FIGHTER_PASSIVES, getLabFighterPassive } from './catalog';
+import { HERO, LAB_STARTING_HINTS } from './heroRules';
 import { labHeroBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabDifficultyPicker } from './LabDifficultyPicker';
@@ -145,8 +146,14 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
   const heroSize = short ? 108 : wide ? 190 : 148;
   const shown = weapons.find(w => w.id === open);
   const links = hero.starterLinks ?? 0;
-  const extras: { icon: IconName; color: string; text: string }[] = [
+  const startHints = hero.starterHints ?? LAB_STARTING_HINTS;
+  const maxHearts = hero.maxHearts ?? HERO.defaultMaxHearts;
+  const maxWeapons = hero.maxWeapons ?? HERO.defaultMaxWeapons;
+  const extras: { icon: IconName; color: string; text: string; testID?: string }[] = [
+    { icon: 'lorc/light-bulb', color: '#A16207', text: `${startHints} Hints`, testID: 'lab-hero-hints-badge' },
     { icon: LAB_ATTR_MAP.coins.icon, color: LAB_ATTR_MAP.coins.color, text: `${hero.starterCoins} coins` },
+    ...(maxHearts !== HERO.defaultMaxHearts ? [{ icon: LAB_ATTR_MAP.vitality.icon, color: LAB_ATTR_MAP.vitality.color, text: `${maxHearts} Max Hearts` }] : []),
+    ...(maxWeapons !== HERO.defaultMaxWeapons ? [{ icon: LAB_ATTR_MAP.board.icon, color: LAB_ATTR_MAP.board.color, text: `${maxWeapons} Weapon slots` }] : []),
     ...(links > 0 ? [{ icon: LAB_ATTR_MAP.links.icon, color: LAB_ATTR_MAP.links.color, text: links === 1 ? '1 Link' : `${links} Links` }] : []),
     ...(hero.starterLuck ? [{ icon: LAB_ATTR_MAP.luck.icon, color: LAB_ATTR_MAP.luck.color, text: `${hero.starterLuck} Luck` }] : []),
     // The Turtle's own bullets already say what its middle spot does.
@@ -189,7 +196,7 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
           <View style={s.extras} accessible accessibilityLabel={`Starts with ${extras.map(e => e.text).join(' and ')}`}>
             <Text style={[s.extrasLead, { fontSize: scaleText(12.5, textScale) }]}>Starts with</Text>
             {extras.map(e => (
-              <View key={e.text} style={s.extra}>
+              <View key={e.text} style={s.extra} testID={e.testID}>
                 <Icon name={e.icon} size={17} color={e.color} noShadow />
                 <Text style={[s.extraText, { fontSize: scaleText(13, textScale) }]}>{e.text}</Text>
               </View>

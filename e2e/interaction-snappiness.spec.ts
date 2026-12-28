@@ -416,7 +416,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     });
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 15_000 });
     await auditScreenImages(page, 'Summit Peak Setup');
-    await measureTap(page, page.getByTestId('lab-fighter-corgi_fetch'), 'Summit Peak -> Select Corgi', {
+    await measureTap(page, page.getByTestId('lab-fighter-corgi_golden_ball'), 'Summit Peak -> Select Corgi', {
       maxPaintMs: 450,
       maxLongTaskMs: 400,
     });

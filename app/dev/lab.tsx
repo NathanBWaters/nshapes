@@ -5,7 +5,7 @@
  *   - `?start=true&seed=4242&chest=4`  -> auto-start Floor 1 with Hidden Treasure Chest behind slot 4
  *   - `?view=chest-reveal&seed=4242`   -> floor 1 won with a Treasure Chest: it is opened before the Shop
  *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
- *     (`&floor=5` how far up, `&fighter=Panda`, `&seed=7`); `view=shop` alone is the first Shop
+ *     (`&floor=5` how far up, `&fighter=Panda|Monkey|Fox`, `&seed=7`); `view=shop` alone is the first Shop
  *   - `?view=demo` -> the demo a new player starts in (`&lesson=shape|both|quiz|weapon` begins there)
  *   - `?view=victory&crew=4` -> the end of a climb with a team
  *   - `&difficulty=standard|challenging|big_brain`, `&unlock=all|none` -> what the climb is played on and with.
@@ -13,19 +13,105 @@
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
  *   - `?view=fight&floor=6&seed=39&foe=2000` -> the foe's full health, to see the Set's number at any heat
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
- *   - `?view=fight&states=true` -> one card in each state a card can be in
+ *   - `?view=fight&states=true` -> Master Plan v3 card showcase: Glass, Steel, Gold, Sticky, all 4 Single-Trait Wilds,
+ *     Full Wildcard (½), Oil Slick, Pop-Off Stamps, Retriggers (↻1/↻2), Bomb/Spike Traps, Orchard, Frost, & Top Mat Tabs
+ *   - `?view=fight&fighter=Monkey` -> Monkey's Left <-> Right Mirror seam on a live board
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { bootLabCrew, bootLabState, type LabBootState, type LabBootView } from '@/dev/labBoot';
-import { LabMode } from '@/lab/LabMode';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
-import type { CharacterName } from '@/types';
+import { createEnemyRuntimeState } from '@/lab/enemyEngine';
+import type { LabFightRuntimeState } from '@/lab/engine';
+import { LabMode } from '@/lab/LabMode';
+import type { BoardSlotStamp, LabCard } from '@/lab/types';
+import { SpotlightStorage } from '@/spotlight';
+import type { AttributeName, CharacterName } from '@/types';
+import { FIGHTER_SHORT_NAMES, normalizeCanonicalFighterName } from '@/utils/fighterRoster';
 
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
 
 const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'shop', 'evo', 'victory', 'defeat', 'demo'];
+
+const SHORT_FIGHTER_MAP: Readonly<Record<string, CharacterName>> = {
+  ...Object.fromEntries(
+    Object.entries(FIGHTER_SHORT_NAMES).map(([full, short]) => [short.toLowerCase(), full as CharacterName]),
+  ),
+  fox: 'Sly Fox',
+  raccoon: 'Bandit Raccoon',
+  turtle: 'Cairn Turtle',
+};
+
+const resolveDevFighter = (raw?: string): CharacterName | undefined => {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  return normalizeCanonicalFighterName(trimmed) ?? SHORT_FIGHTER_MAP[trimmed.toLowerCase()];
+};
+
+const ALL_FOUR_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
+
+const V3_STATE_SLOT_POWER: readonly number[] = [14, 10, 0, 8, 25, 6, 0, 12, 0, 0, 0, 0];
+const V3_STATE_SLOT_STAMPS: readonly BoardSlotStamp[] = [
+  'echo_well', 'none', 'none', 'none', 'cairn', 'none', 'none', 'none', 'none', 'none', 'none', 'none',
+];
+const V3_STATE_CARDS: readonly Omit<LabCard, 'id' | 'selected'>[] = [
+  { shape: 'oval', color: 'red', number: 2, shading: 'solid', material: 'glass', wildMask: { color: true }, bonusPoints: 18 },
+  { shape: 'diamond', color: 'green', number: 2, shading: 'solid', material: 'gold', wildMask: { shape: true }, bonusMoney: 8 },
+  { shape: 'squiggle', color: 'purple', number: 1, shading: 'open', material: 'steel' },
+  { shape: 'diamond', color: 'red', number: 2, shading: 'striped', stickyCharges: 2, health: 2, stamps: ['sticky', 'oil'] },
+  { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', wildMask: { number: true }, retriggerCount: 2, stamps: ['retrigger'] },
+  { shape: 'oval', color: 'green', number: 1, shading: 'solid', wildMask: { shading: true }, stamps: ['powder'] },
+  { shape: 'oval', color: 'red', number: 1, shading: 'solid', isWild: true, holo: false },
+  { shape: 'squiggle', color: 'green', number: 2, shading: 'striped', holo: true, retriggerCount: 1, stamps: ['prism'] },
+  { shape: 'diamond', color: 'purple', number: 3, shading: 'open', isTrapBomb: true },
+  { shape: 'oval', color: 'red', number: 3, shading: 'open', isTrapSpike: true, stamps: ['time_crystal'] },
+  { shape: 'diamond', color: 'green', number: 1, shading: 'solid', goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 3, stamps: ['mirror'] },
+  { shape: 'squiggle', color: 'red', number: 2, shading: 'striped', frozen: 2, marked: true, bounty: 35, bonusPoints: 24, bonusMoney: 6 },
+];
+
+/** Enriches `?view=fight&states=true` with all Master Plan v3 card states, traps, wilds, oil slick, and Top Mat Tabs. */
+const applyV3StatesShowcase = (boot: LabBootState): LabBootState => {
+  if (!boot.fight) return boot;
+  const rtFight = boot.fight as LabFightRuntimeState;
+  const board: LabCard[] = V3_STATE_CARDS.map((spec, i) => ({
+    ...spec,
+    id: `state-${i}`,
+    selected: false,
+  }));
+  const baseEnemyRt =
+    rtFight.enemyRuntime ??
+    createEnemyRuntimeState(rtFight.enemy, boot.run.difficulty ?? 'challenging', { boardLen: board.length });
+  const enemyRuntime = {
+    ...baseEnemyRt,
+    activeBombs: [{ slot: 8, cardId: 'state-8', armedAtMs: rtFight.elapsedMs, fuseMs: 14_000 }],
+  };
+  const nextFight: LabFightRuntimeState = {
+    ...rtFight,
+    board,
+    hiddenChestSlot: null,
+    connections: [],
+    slotPower: [...V3_STATE_SLOT_POWER],
+    boardSlotStamps: [...V3_STATE_SLOT_STAMPS],
+    cairnSlot: 4,
+    oiledSlots: [3],
+    activeAttributes: [...ALL_FOUR_TRAITS],
+    baseAttributes: [...ALL_FOUR_TRAITS],
+    enemyRuntime,
+  };
+  return {
+    ...boot,
+    run: {
+      ...boot.run,
+      slotPower: [...V3_STATE_SLOT_POWER, ...boot.run.slotPower.slice(V3_STATE_SLOT_POWER.length)],
+      boardSlotStamps: [
+        ...V3_STATE_SLOT_STAMPS,
+        ...(boot.run.boardSlotStamps ?? []).slice(V3_STATE_SLOT_STAMPS.length),
+      ],
+    },
+    fight: nextFight,
+  };
+};
 
 export default function DevLabStudio() {
   const params = useLocalSearchParams<{
@@ -65,7 +151,7 @@ export default function DevLabStudio() {
       ? Math.floor(chestNum)
       : undefined;
 
-  const initialFighter = firstParam(params.fighter)?.trim() as CharacterName | undefined;
+  const initialFighter = resolveDevFighter(firstParam(params.fighter));
 
   const lesson = firstParam(params.lesson);
   const floorNum = Number(firstParam(params.floor));
@@ -79,27 +165,75 @@ export default function DevLabStudio() {
   const unlockRaw = firstParam(params.unlock);
   const unlock = unlockRaw === 'all' || unlockRaw === 'none' ? unlockRaw : undefined;
   const crew = Math.min(8, Number(firstParam(params.crew)) || 0);
-  const [devBoot, setDevBoot] = useState<LabBootState>();
+  const devLearn = firstParam(params.learn) === 'true';
+
+  const bootKey = [
+    bootView ?? (devOpenChestNow ? 'chest-reveal' : devAutoStart ? 'start' : 'setup'),
+    initialFighter ?? '',
+    devSeed,
+    floor ?? '',
+    crowd ?? '',
+    crowdCounts ? '1' : '0',
+    states ? '1' : '0',
+    foeHp ?? '',
+    foeMax ?? '',
+    difficulty ?? '',
+    unlock ?? '',
+    crew,
+    lesson ?? '',
+    devForceHiddenChestSlot ?? '',
+    devLearn ? '1' : '0',
+  ].join(':');
+
+  const [devBootEntry, setDevBootEntry] = useState<{ key: string; boot: LabBootState } | undefined>();
   // Not while rendering: a climb that was won pays its prizes, and the wardrobe redraws.
   useEffect(() => {
-    if (!bootView) { setDevBoot(undefined); return; }
-    const base = bootLabState(bootView, { fighter: initialFighter ?? 'Orange Tabby', seed: devSeed, floor, crowd, crowdCounts, states, difficulty, unlock, lesson });
-    const boot = crew > 1 ? { ...base, crew: bootLabCrew(base.run, crew) } : base;
-    setDevBoot(boot.fight && (foeHp || foeMax)
-      ? { ...boot, fight: { ...boot.fight, foeHp: foeHp ?? foeMax ?? boot.fight.foeHp, foeMaxHp: foeMax ?? boot.fight.foeMaxHp } } : boot);
-  }, [bootView, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson]);
+    if (!bootView) { setDevBootEntry(undefined); return; }
+    if (
+      bootView === 'shop' &&
+      !devLearn &&
+      ((floor ?? 2) >= 3 || difficulty === 'challenging' || difficulty === 'big_brain' || unlock === 'all')
+    ) {
+      SpotlightStorage.markSeen('lab_shop_intro');
+    }
+    const base = bootLabState(bootView, {
+      fighter: initialFighter ?? 'Orange Tabby',
+      seed: devSeed,
+      floor,
+      crowd,
+      crowdCounts,
+      states,
+      difficulty,
+      unlock,
+      lesson,
+    });
+    const decorated = bootView === 'fight' && states ? applyV3StatesShowcase(base) : base;
+    const withCrew = crew > 1 ? { ...decorated, crew: bootLabCrew(decorated.run, crew) } : decorated;
+    const finalBoot = withCrew.fight && (foeHp || foeMax)
+      ? {
+          ...withCrew,
+          fight: {
+            ...withCrew.fight,
+            foeHp: foeHp ?? foeMax ?? withCrew.fight.foeHp,
+            foeMaxHp: foeMax ?? withCrew.fight.foeMaxHp,
+          },
+        }
+      : withCrew;
+    setDevBootEntry({ key: bootKey, boot: finalBoot });
+  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson]);
 
-  if (bootView && !devBoot) return null;
+  if (bootView && devBootEntry?.key !== bootKey) return null;
   return (
     <LabMode
+      key={bootKey}
       onExit={handleExit}
       initialFighter={initialFighter}
       devAutoStart={devAutoStart}
       devSeed={devSeed}
       devForceHiddenChestSlot={devForceHiddenChestSlot}
       devOpenChestNow={devOpenChestNow}
-      devBoot={devBoot}
-      devLearn={firstParam(params.learn) === 'true'}
+      devBoot={bootView ? devBootEntry?.boot : undefined}
+      devLearn={devLearn}
     />
   );
 }

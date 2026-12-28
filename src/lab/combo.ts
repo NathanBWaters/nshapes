@@ -5,6 +5,9 @@ import type { IconName } from '@/components/Icon';
 
 /** The step of a chain that finds a Treasure Chest. It has its own show (`LabChestFlight`) and no seat: no item did it. */
 export const LAB_CHEST_BADGE = 'TREASURE!';
+/** Step badge emitted when a massive chain (>250 steps) losslessly folds overflow damage & coins into one slam. */
+export const LAB_SUPERNOVA_BADGE = 'CHAIN SUPERNOVA!';
+
 const seated = (step: ChainStep): boolean => step.badge !== LAB_CHEST_BADGE;
 
 export interface ComboSeat { ref: string; name: string; icon: IconName; accent: string; damage: number; coins: number; hits: number }
@@ -30,6 +33,7 @@ export const NO_COMBO: ComboState = { seats: [], places: 0, now: -1, say: '', hi
 export const sayStep = (step: ChainStep): string => {
   if (step.damageDelta > 0) return `${step.isSuperCrit ? 'SUPER ' : step.isCrit ? 'CRIT ' : ''}+${step.damageDelta.toLocaleString('en-US')}`;
   if (step.coinsDelta > 0 || (step.gains?.length ?? 0) > 0) return '';
+  if (step.badge === LAB_SUPERNOVA_BADGE) return 'SUPERNOVA!';
   return step.badge.length <= 14 && /^[\w\s+\-×!%.]+$/.test(step.badge) ? step.badge : '';
 };
 
@@ -46,7 +50,14 @@ export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState =>
     seat.hits += 1;
     if (step.gains) gains = addGains(gains, step.gains);
   }
-  return { seats, places: new Set(steps.filter(seated).map(s => s.sourceRef)).size, now, say: idx >= 0 && steps[idx] && seated(steps[idx]) ? sayStep(steps[idx]) : '', hit: steps[idx]?.damageDelta ?? 0, gains };
+  return {
+    seats,
+    places: new Set(steps.filter(seated).map(s => s.sourceRef)).size,
+    now,
+    say: idx >= 0 && steps[idx] && seated(steps[idx]) ? sayStep(steps[idx]) : '',
+    hit: steps[idx]?.damageDelta ?? 0,
+    gains,
+  };
 };
 
 export interface Seat { x: number; y: number; size: number }

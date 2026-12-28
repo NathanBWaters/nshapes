@@ -1,73 +1,123 @@
-/** Every hero has one habit (`heroRules.ts`): the Set that is worth more to them than to anybody else. */
+/** Every hero has one rule-breaking habit (`heroRules.ts` — Master Plan v3 §4.2–4.3). */
 import type { Card, CharacterName } from '@/types';
 import { LAB_ENEMIES, LAB_FIGHTER_PASSIVES, enemyForLabFloor } from '@/lab/catalog';
 import { advanceAfterLabFloorWin, centerSlotForBoard, createLabRunForFighter, fitsLabHero, resolveLabMatch, startLabFloor } from '@/lab/engine';
-import { HERO, HERO_FAST_MS, heroSetWorth, heroTell, type HeroSet } from '@/lab/heroRules';
+import { foxFastWindowMs, getMirrorSlot, HERO, HERO_CAIRN_SLOT, HERO_FAST_4T_MS, HERO_FAST_MS, heroSetWorth, heroTell, LAB_STARTING_HINTS, type HeroSet } from '@/lab/heroRules';
 import type { LabFightState } from '@/lab/types';
 
-const PLAIN: HeroSet = { isEcho: false, nth: 2, waitedMs: 3000, rainbow: false, bolts: false, bonusCard: false, middle: false };
+const PLAIN: HeroSet = { isEcho: false, nth: 2, waitedMs: 3000, rainbow: false, bolts: false, orange: false, bonusCard: false, goldenBall: false, middle: false };
 const worth = (hero: CharacterName, set: Partial<HeroSet> = {}) => heroSetWorth(hero, { ...PLAIN, ...set }).mult;
 
 const card = (n: number, over: Partial<Card> = {}): Card => ({ id: `c${n}`, shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false, ...over } as Card);
 /** Twelve cards. The top row is a one-colour Set, and nothing on the board carries anything. */
 const board = (over: Partial<Card> = {}): Card[] =>
   Array.from({ length: 12 }, (_, i) => card(i, { number: ((i % 3) + 1) as Card['number'], ...(i < 3 ? over : null) }));
-const play = (hero: CharacterName, slots: readonly number[], change: Partial<LabFightState> = {}, coins?: number) => {
+const play = (hero: CharacterName, slots: readonly number[], change: Partial<LabFightState> = {}, coins?: number, weapons: string[] = []) => {
   const base = createLabRunForFighter(hero, 11);
-  const { run, fight } = startLabFloor({ ...base, weapons: [], relics: [], ...(coins === undefined ? null : { coins }) }, { foeMaxHpOverride: 1_000_000 });
-  const live: LabFightState = { ...fight, board: board(), connections: [], hiddenChestSlot: null, activeAttributes: ['color', 'number'], baseAttributes: ['color', 'number'], matches: 1, elapsedMs: 20_000, lastMatchAtMs: 17_000, streak: 1, ...change };
+  const { run, fight } = startLabFloor(
+    { ...base, weapons, relics: [], ...(coins === undefined ? null : { coins }) },
+    { foeMaxHpOverride: 1_000_000 }
+  );
+  const live: LabFightState = {
+    ...fight,
+    board: board(),
+    connections: [],
+    hiddenChestSlot: null,
+    activeAttributes: ['color', 'number'],
+    baseAttributes: ['color', 'number'],
+    matches: 1,
+    elapsedMs: 20_000,
+    lastMatchAtMs: 17_000,
+    streak: 1,
+    ...change,
+  };
   return { live, ...resolveLabMatch(run, live, slots.map(i => live.board[i])) };
 };
 const core = (r: ReturnType<typeof play>) => r.steps.find(x => x.sourceRef === 'board')!.damageDelta;
 
-describe('what a Set is worth to a hero', () => {
-  it('pays each hero for their own habit and nobody else', () => {
-    expect([worth('Sly Fox'), worth('Sly Fox', { waitedMs: HERO_FAST_MS + 1 })]).toEqual([1, HERO.foxSlow]);
-    expect([worth('Sleepy Sloth', { waitedMs: 4000 }), worth('Sleepy Sloth')]).toEqual([HERO.slothWaited, HERO.slothRushed]);
-    expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([0.7, 0.7, 2, 0.7, 0.7, 2]);
-    expect([worth('Corgi', { bonusCard: true }), worth('Corgi')]).toEqual([1, HERO.corgiPlain]);
-    expect([worth('Emperor Penguin', { rainbow: true }), worth('Emperor Penguin')]).toEqual([1, HERO.penguinOther]);
-    expect([worth('Chill Capybara', { bolts: true }), worth('Chill Capybara')]).toEqual([1, HERO.capybaraOther]);
+describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () => {
+  it('pays each hero for their own rule-breaking habit and nobody else', () => {
     expect([worth('Cairn Turtle', { middle: true }), worth('Cairn Turtle')]).toEqual([1, HERO.turtleOther]);
+    expect([worth('Emperor Penguin', { rainbow: true }), worth('Emperor Penguin')]).toEqual([1, HERO.penguinOther]);
     expect([worth('Axolotl', { isEcho: true }), worth('Axolotl')]).toEqual([1, HERO.axolotlOwn]);
-    for (const hero of ['Orange Tabby', 'Panda', 'Plump Pig', 'Crafty Platypus', 'Monkey'] as const) expect(worth(hero)).toBe(1);
+    expect(worth('Monkey')).toBe(HERO.monkeySet);
+    expect(worth('Panda')).toBe(HERO.pandaAllDmgMult);
+    expect(worth('Crafty Platypus')).toBe(1);
+    expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([0.5, 0.5, 1, 0.5, 0.5, 1]);
+    expect([worth('Sleepy Sloth', { waitedMs: 4000 }), worth('Sleepy Sloth')]).toEqual([HERO.slothWaited, HERO.slothRushed]);
+    expect(worth('Bandit Raccoon')).toBe(HERO.raccoonSet);
+    expect([worth('Corgi', { goldenBall: true }), worth('Corgi', { bonusCard: true }), worth('Corgi')]).toEqual([1, 1, HERO.corgiPlain]);
+    expect([worth('Ember Tiger', { orange: true }), worth('Ember Tiger')]).toEqual([1, HERO.tigerOther]);
+    expect([worth('Chill Capybara', { bolts: true }), worth('Chill Capybara')]).toEqual([1, HERO.capybaraOther]);
+    for (const hero of ['Orange Tabby', 'Plump Pig', 'Sly Fox'] as const) expect(worth(hero)).toBe(1);
   });
 
-  it('never blames a player for the timing of an Echo, or for the first Set of a floor', () => {
-    for (const hero of ['Sly Fox', 'Sleepy Sloth', 'March Hare', 'Corgi', 'Cairn Turtle'] as const) expect(worth(hero, { isEcho: true, waitedMs: 99_000 })).toBe(1);
-    expect(worth('Sly Fox', { nth: 1, waitedMs: 30_000 })).toBe(1);
+  it('never blames a player for the timing or beat of an Echo', () => {
+    for (const hero of ['Sly Fox', 'Sleepy Sloth', 'March Hare', 'Corgi', 'Cairn Turtle'] as const) {
+      expect(worth(hero, { isEcho: true, waitedMs: 99_000 })).toBe(1);
+    }
+    expect(foxFastWindowMs(2)).toBe(HERO_FAST_MS);
+    expect(foxFastWindowMs(4)).toBe(HERO_FAST_4T_MS);
   });
 
-  it('reaches the damage of a real Set', () => {
-    expect(core(play('Sleepy Sloth', [0, 1, 2], { lastMatchAtMs: 10_000 }))).toBeGreaterThan(3 * core(play('Sleepy Sloth', [0, 1, 2])));
-    expect(core(play('Sly Fox', [0, 1, 2]))).toBe(2 * core(play('Sly Fox', [0, 1, 2], { lastMatchAtMs: 0 })));
-    expect(core(play('March Hare', [0, 1, 2], { matches: 2 }))).toBeGreaterThan(4 * core(play('March Hare', [0, 1, 2])));
-    expect(core(play('Plump Pig', [0, 1, 2], {}, 100)) - core(play('Plump Pig', [0, 1, 2], {}, 0))).toBe(25);
+  it('reaches the damage of a real Set across Sloth, Panda, Platypus, Hare, Pig, and Fox', () => {
+    // Sleepy Sloth: waited 4s+ (×2) is 4× rushed (<4s, ×0.5)
+    expect(core(play('Sleepy Sloth', [0, 1, 2], { lastMatchAtMs: 10_000 }))).toBe(4 * core(play('Sleepy Sloth', [0, 1, 2])));
+    // Panda: all damage DOUBLED (×2) with 3 weapon slots
+    expect(core(play('Panda', [0, 1, 2]))).toBe(24);
+    expect(createLabRunForFighter('Panda', 11).maxWeapons).toBe(HERO.pandaMaxWeapons);
+    // Crafty Platypus: bare match = 0, Weapons/Procs = ×3!
+    const platBase = play('Crafty Platypus', [0, 1, 2], {}, undefined, ['snowball']);
+    expect(core(platBase)).toBe(0);
+    expect(platBase.steps.find(s => s.sourceRef === 'weapon:snowball')!.damageDelta).toBeGreaterThan(0);
+    // March Hare: 3rd Set is a sure Crit & fires chain 3×!
+    const hareSalvo = play('March Hare', [0, 1, 2], { matches: 2 });
+    const hareOff = play('March Hare', [0, 1, 2], { matches: 0 });
+    expect(hareSalvo.totalDamage).toBeGreaterThan(hareOff.totalDamage * 6);
+    // Plump Pig: +1% whole-chain damage per 2 coins held (+50% at 100 coins -> 12 * 1.5 = 18)
+    expect(core(play('Plump Pig', [0, 1, 2], {}, 100))).toBe(18);
+    expect(core(play('Plump Pig', [0, 1, 2], {}, 0))).toBe(12);
+    // Sly Fox: fast Set (<5s) fires equipped Weapons 2× and adds +2s!
+    const foxFast = play('Sly Fox', [0, 1, 2], { timeLeftMs: 40_000, timerTotalMs: 90_000 }, undefined, ['snowball']);
+    const foxSlow = play('Sly Fox', [0, 1, 2], { lastMatchAtMs: 0, timeLeftMs: 40_000, timerTotalMs: 90_000 }, undefined, ['snowball']);
+    expect(foxFast.fight.timeLeftMs - foxSlow.fight.timeLeftMs).toBe(HERO.foxSeconds * 1000);
+    expect(foxFast.run.attrs.snowballDmg).toBe(2 * (foxSlow.run.attrs.snowballDmg ?? 0));
   });
 
-  it('grows the turtle’s middle spot and the monkey’s last one', () => {
-    const middle = centerSlotForBoard(12);
+  it('pins Cairn Turtle Middle Spot to slot 4 across all board sizes and mirrors Monkey Left <-> Right wings', () => {
+    for (const size of [6, 9, 12, 15, 18]) expect(centerSlotForBoard(size)).toBe(HERO_CAIRN_SLOT);
     const t = play('Cairn Turtle', [3, 4, 5]);
-    expect(middle).toBe(4);
-    expect(t.fight.slotPower[4] - t.live.slotPower[4]).toBe(HERO.turtleGrow);
-    const m = play('Monkey', [2, 0, 1]);
-    expect(m.fight.slotPower[1] - m.live.slotPower[1]).toBe(HERO.monkeySpot);
+    expect(t.fight.slotPower[HERO_CAIRN_SLOT] - t.live.slotPower[HERO_CAIRN_SLOT]).toBe(HERO.turtleGrow);
+
+    // Monkey Left <-> Right Wing Mirror geometry (`Col 0 <-> Col 2`, `Col 1` seam = null)
+    expect([getMirrorSlot(0, 12), getMirrorSlot(1, 12), getMirrorSlot(2, 12)]).toEqual([2, null, 0]);
+    expect([getMirrorSlot(3, 6), getMirrorSlot(4, 6), getMirrorSlot(5, 6)]).toEqual([5, null, 3]);
+    const m = play('Monkey', [0, 3, 6]);
+    expect(m.steps.some(s => s.sourceRef === 'fighter:Monkey' && s.damageDelta > 0)).toBe(true);
   });
 
-  it('puts two fetched cards on the corgi’s board before the first Set', () => {
+  it('starts every hero with strictly 3 Hints and places Corgi Golden Ball on the opening board', () => {
+    for (const { fighter } of LAB_FIGHTER_PASSIVES) {
+      expect(createLabRunForFighter(fighter, 5).hints).toBe(LAB_STARTING_HINTS);
+    }
     const { fight } = startLabFloor(createLabRunForFighter('Corgi', 5));
-    expect(fight.board.filter(c => (c.bonusPoints ?? 0) >= HERO.corgiPower)).toHaveLength(HERO.corgiCards);
+    expect(fight.goldenBallSlot).not.toBeNull();
+    expect(fight.board.filter(c => Boolean(c.isGoldenBall))).toHaveLength(1);
   });
 });
 
 describe('the sign beside the hero', () => {
   const at = (matches: number, waited: number) => ({ matches, elapsedMs: 10_000 + waited, lastMatchAtMs: 10_000 });
-  it('says when a Set is a good one, exactly when the rule does', () => {
-    for (const hero of ['Sly Fox', 'Sleepy Sloth', 'March Hare'] as const) {
-      for (const matches of [1, 2, 3]) for (const waited of [0, 3750, 4000, 5250, 5750]) {
-        expect(heroTell(hero, at(matches, waited))!.good).toBe(worth(hero, { nth: matches + 1, waitedMs: waited }) >= 1);
+  it('says when a Set is a good one, matching each hero rule cleanly', () => {
+    for (const matches of [1, 2, 3]) {
+      for (const waited of [0, 3750, 4000, 5250, 5750]) {
+        expect(heroTell('Sleepy Sloth', at(matches, waited))!.good).toBe(worth('Sleepy Sloth', { nth: matches + 1, waitedMs: waited }) >= 1);
+        expect(heroTell('March Hare', at(matches, waited))!.good).toBe(worth('March Hare', { nth: matches + 1, waitedMs: waited }) >= 1);
+        expect(heroTell('Sly Fox', at(matches, waited))!.good).toBe(waited < HERO_FAST_MS);
       }
     }
+    expect(heroTell('Sly Fox', { matches: 0, elapsedMs: 18_000, lastMatchAtMs: 10_000 })!.good).toBe(true);
+    expect(heroTell('Sly Fox', { ...at(1, 6000), activeAttributes: ['shape', 'color', 'number', 'shading'] })!.good).toBe(true);
     expect(heroTell('Panda', at(1, 0))).toBeNull();
   });
 });
@@ -87,8 +137,9 @@ describe('the Shop leans towards the hero', () => {
   });
 });
 
-it('every floor is a longer fight than the one before, with no less time, also past the summit', () => {
+it('every floor scales health monotonically with snappy −30% v3 clocks (85–120s, 585s climb), also past the summit', () => {
   const floors = Array.from({ length: LAB_ENEMIES.length + 6 }, (_, i) => enemyForLabFloor(i + 1));
   for (let i = 1; i < floors.length; i++) expect(floors[i].hp).toBeGreaterThan(floors[i - 1].hp * 1.4);
-  expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(120);
+  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(585);
+  expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(85);
 });

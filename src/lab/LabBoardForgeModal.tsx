@@ -1,0 +1,326 @@
+/**
+ * Dynamic Live-Grid Board Forge Modal (`LabBoardForgeModal.tsx` — Master Plan v3 §6.2).
+ *
+ * Reuses the ACTUAL `GameBoard` (`selectableSlots`, `slotPower`, `slotStamps`, `cairnSlot`,
+ * `mirrorSeamActive`, `onSelectSlot`) at the player's exact `6 / 9 / 12 / 15 / 18` fight board size.
+ * Tapping any tile immediately stamps it and returns straight to the Shop!
+ */
+import React, { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
+import GameBoard from '@/components/GameBoard';
+import type { VisualCard } from '@/components/Card';
+import Icon, { type IconName } from '@/components/Icon';
+import { MotionModal } from '@/components/MotionModal';
+import { useModalMotion } from '@/components/ScreenTransition';
+import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
+import { INK, TactilePressable } from '@/components/ui';
+import { sfx } from '@/audio';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import type { Color, Number as CardNumber, Shading, Shape } from '@/types';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getLabFighterPassive } from './catalog';
+import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS } from './deckEngine';
+import { labEnemyFor } from './difficulty';
+import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, relicCount } from './engine';
+import { HERO_CAIRN_SLOT } from './heroRules';
+import type { BoardSlotStamp, LabRunState } from './types';
+
+export type LabBoardForgeStamp = BoardSlotStamp | 'power';
+
+export interface LabBoardForgeModalProps {
+  visible: boolean;
+  run: LabRunState;
+  /** Actual fight board size (6, 9, 12, 15, or 18). */
+  fightBoardSize: number;
+  /** Stamp being placed onto the tapped board slot. */
+  pendingStamp: LabBoardForgeStamp;
+  /** Invoked immediately when the player taps a live board slot. */
+  onPickSlot: (slotIndex: number) => void;
+  onClose: () => void;
+}
+
+const FALLBACK_SHAPES: readonly Shape[] = ['oval', 'diamond', 'squiggle'];
+const FALLBACK_COLORS: readonly Color[] = ['red', 'green', 'purple'];
+const FALLBACK_NUMBERS: readonly CardNumber[] = [1, 2, 3];
+const FALLBACK_SHADINGS: readonly Shading[] = ['solid', 'striped', 'open'];
+
+interface StampDisplayMeta {
+  title: string;
+  rule: string;
+  icon: IconName;
+  accent: string;
+  cost: number;
+}
+
+const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDisplayMeta => {
+  const couponCount = relicCount(run, 'coupon-clip');
+  const heroMult = getLabFighterPassive(run.fighter).shopPriceMult ?? 1;
+  const discounted = (base: number) => Math.max(1, Math.round(base * heroMult * Math.pow(0.85, couponCount)));
+
+  if (stamp === 'echo_well') {
+    return {
+      title: 'Stamp Echo Well',
+      rule: 'Any Set using this spot replays 1 extra time.',
+      icon: 'lorc/echo-ripples',
+      accent: '#6D28D9',
+      cost: discounted(ECHO_WELL_STAMP_COST),
+    };
+  }
+  if (stamp === 'cairn') {
+    return {
+      title: 'Move Middle Spot',
+      rule: 'Pin your growing Cairn Sanctuary to any tile for free.',
+      icon: 'delapouite/keystone-crown',
+      accent: '#92400E',
+      cost: 0,
+    };
+  }
+  if (stamp === 'none') {
+    return {
+      title: 'Clear Spot Stamp',
+      rule: 'Tap any tile to clear its spot stamp.',
+      icon: 'lorc/stone-block',
+      accent: '#5C4A3A',
+      cost: 0,
+    };
+  }
+  return {
+    title: 'Forge +8 Spot Power',
+    rule: 'Every Set using this spot adds +8 permanent damage.',
+    icon: 'lorc/anvil',
+    accent: '#9A3412',
+    cost: LAB_SLOT_FORGE_COST,
+  };
+};
+
+export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
+  visible,
+  run,
+  fightBoardSize,
+  pendingStamp,
+  onPickSlot,
+  onClose,
+}) => {
+  const { height } = useWindowDimensions();
+  const textScale = useTextScale();
+  const modal = useModalMotion(visible, { sheet: true });
+
+  const clampedSize = Math.max(
+    MIN_BOARD_SLOTS,
+    Math.min(MAX_BOARD_SLOTS, Math.round(fightBoardSize / LAB_GRID_COLS) * LAB_GRID_COLS)
+  );
+  const stampMeta = useMemo(() => getForgeStampMeta(run, pendingStamp), [run, pendingStamp]);
+
+  const nextEnemy = useMemo(
+    () =>
+      labEnemyFor(run.floor, run.difficulty, {
+        seed: run.seed,
+        slug: run.floorEnemySlugs?.[run.floor] ?? (run.floor === 6 ? run.selectedBossSlug : undefined),
+        traitPlan: run.floorTraitPlan,
+      }),
+    [run.floor, run.difficulty, run.seed, run.floorEnemySlugs, run.selectedBossSlug, run.floorTraitPlan]
+  );
+
+  const previewCards: VisualCard[] = useMemo(() => {
+    const deck = run.deck ?? [];
+    return Array.from({ length: clampedSize }, (_, idx) => {
+      const src = deck[idx];
+      if (src) {
+        return deckCardToBoardCard(src, `forge-slot-${idx}`);
+      }
+      return {
+        id: `forge-slot-${idx}`,
+        shape: FALLBACK_SHAPES[idx % 3],
+        color: FALLBACK_COLORS[Math.floor(idx / 3) % 3],
+        number: FALLBACK_NUMBERS[Math.floor(idx / 6) % 3],
+        shading: FALLBACK_SHADINGS[idx % 3],
+        selected: false,
+      };
+    });
+  }, [run.deck, clampedSize]);
+
+  const selectableSlots = useMemo(
+    () => Array.from({ length: clampedSize }, (_, idx) => idx),
+    [clampedSize]
+  );
+
+  const dormantSlots = useMemo(() => {
+    const list: { slotIndex: number; power: number; stamp: BoardSlotStamp }[] = [];
+    const maxLen = Math.max(run.slotPower.length, run.boardSlotStamps?.length ?? 0);
+    for (let i = clampedSize; i < maxLen; i++) {
+      const power = run.slotPower[i] ?? 0;
+      const stamp = run.boardSlotStamps?.[i] ?? 'none';
+      if (power > 0 || stamp !== 'none') {
+        list.push({ slotIndex: i, power, stamp });
+      }
+    }
+    return list;
+  }, [run.slotPower, run.boardSlotStamps, clampedSize]);
+
+  const cairnSlot = run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null;
+  const mirrorSeamActive = Boolean(run.mirrorBoard || run.fighter === 'Monkey');
+  const rows = Math.max(2, Math.ceil(clampedSize / LAB_GRID_COLS));
+  const boardHeight = Math.min(Math.max(250, rows * 96), Math.max(260, height - 270));
+
+  const close = () => { sfx('click'); onClose(); };
+  useAndroidBackHandler(() => { onClose(); return true; }, visible);
+  if (!modal.rendered) return null;
+
+  return (
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Board Forge">
+      <View style={s.overlay} testID="lab-board-forge-modal" pointerEvents={modal.closing ? 'none' : 'auto'}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cancel Board Forge" />
+        <Animated.View style={[s.sheet, PAPER_SHADOW.lg, { maxHeight: Math.min(height - 24, 780) }, modal.panelStyle]}>
+          <View pointerEvents="none" style={s.texture}><PaperTextureLayer tone="cream" opacity={0.45} /></View>
+
+          <View style={s.head}>
+            <View style={s.headLeft}>
+              <View style={[s.stampBadge, { backgroundColor: stampMeta.accent }]}>
+                <Icon name={stampMeta.icon} size={22} color="#FFFDF7" noShadow />
+              </View>
+              <View style={s.headText}>
+                <Text style={[s.title, { fontSize: scaleText(16.5, textScale) }]} accessibilityRole="header">
+                  {stampMeta.title}
+                </Text>
+                <Text style={[s.rule, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>
+                  {stampMeta.rule}
+                </Text>
+              </View>
+            </View>
+            <View style={s.headRight}>
+              <View style={[s.costPill, stampMeta.cost === 0 && s.costPillFree]}>
+                {stampMeta.cost > 0 ? <CraftIcon name="coin" size={14} /> : null}
+                <Text style={[s.costText, stampMeta.cost === 0 && s.costTextFree, { fontSize: scaleText(13, textScale) }]}>
+                  {stampMeta.cost === 0 ? 'Free' : stampMeta.cost}
+                </Text>
+              </View>
+              <TactilePressable testID="lab-board-forge-close" onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Cancel">
+                <Icon name="lorc/cross-mark" size={18} color={INK} noShadow />
+              </TactilePressable>
+            </View>
+          </View>
+
+          <ScrollView style={s.body} contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+            <View style={s.promptRow}>
+              <Text style={[s.promptText, { fontSize: scaleText(13.5, textScale) }]}>
+                Tap any tile on your {clampedSize}-card board
+              </Text>
+              {clampedSize > INNER_SANCTUARY_SLOTS && (
+                <Text style={[s.safeNote, { fontSize: scaleText(11.5, textScale) }]}>
+                  Top 2 rows never shrink
+                </Text>
+              )}
+            </View>
+
+            <View style={[s.boardFrame, { height: boardHeight }]} testID="lab-board-forge-grid">
+              <GameBoard
+                cards={previewCards}
+                columns={LAB_GRID_COLS}
+                activeAttributes={[...nextEnemy.startTraits]}
+                slotPower={run.slotPower}
+                slotStamps={run.boardSlotStamps}
+                cairnSlot={cairnSlot}
+                mirrorSeamActive={mirrorSeamActive}
+                selectableSlots={selectableSlots}
+                onSelectSlot={slotIndex => {
+                  sfx('confirm');
+                  onPickSlot(slotIndex);
+                }}
+              />
+            </View>
+
+            {dormantSlots.length > 0 && (
+              <View style={s.dormantBox} testID="lab-board-forge-dormant">
+                <Text style={[s.dormantTitle, { fontSize: scaleText(12, textScale) }]}>
+                  Dormant outer slots (saved if board grows):
+                </Text>
+                <Text style={[s.dormantList, { fontSize: scaleText(12, textScale) }]}>
+                  {dormantSlots
+                    .map(d => {
+                      const parts: string[] = [];
+                      if (d.power > 0) parts.push(`+${d.power}`);
+                      if (d.stamp === 'echo_well') parts.push('Echo');
+                      if (d.stamp === 'cairn') parts.push('Cairn');
+                      return `Spot ${d.slotIndex + 1} (${parts.join(' · ')})`;
+                    })
+                    .join('  ·  ')}
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </MotionModal>
+  );
+};
+
+const s = StyleSheet.create({
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 10 },
+  scrim: { backgroundColor: 'rgba(30, 20, 12, 0.62)' },
+  sheet: {
+    width: '100%',
+    maxWidth: 520,
+    backgroundColor: '#FBF5E6',
+    borderRadius: 22,
+    borderWidth: 2.5,
+    borderBottomWidth: 6,
+    borderColor: PAPER.kraftDark,
+    overflow: 'hidden',
+  },
+  texture: { ...StyleSheet.absoluteFillObject },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: 11,
+    backgroundColor: '#8A6239',
+    borderBottomWidth: 3,
+    borderBottomColor: '#5B3E20',
+  },
+  headLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  stampBadge: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FFFDF7' },
+  headText: { flex: 1, minWidth: 0, gap: 1 },
+  title: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
+  rule: { fontFamily: BODY_FONT, fontWeight: '700', color: '#F5E4C8' },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  costPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: PAPER.goldLight,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldDark,
+  },
+  costPillFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
+  costText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#4A3208', fontVariant: ['tabular-nums'] },
+  costTextFree: { color: '#FFFDF7' },
+  close: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderBottomWidth: 4, borderColor: '#CBB28B' },
+  body: { flexGrow: 0 },
+  content: { padding: 12, paddingBottom: 16, gap: 10 },
+  promptRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, paddingHorizontal: 2 },
+  promptText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  safeNote: { fontFamily: BODY_FONT, fontWeight: '800', color: '#1C6B43' },
+  boardFrame: { width: '100%', minHeight: 240 },
+  dormantBox: {
+    backgroundColor: '#EFE6D2',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#B59B78',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 2,
+  },
+  dormantTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5C4A3A' },
+  dormantList: { fontFamily: MONO_FONT, fontWeight: '800', color: INK },
+});
+
+export default LabBoardForgeModal;

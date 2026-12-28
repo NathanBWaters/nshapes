@@ -1,12 +1,15 @@
 /**
- * Summit Peak Visual Causation Components:
- *  1. `LabBoardOverlay` — Persistent tiered Socket Power gems (Copper -> Gold -> Starlight)
- *     + real TrioEvo GPU-composited papercraft card VFX (`Explosion`, `Beam`, `Flames`,
- *     `Sparkles`, `Starburst`, `Ring`, `Ticks`, `Flash`) rendered directly on affected cards!
- *  2. `LabChainTicker` — Balatro-style step-by-step causal ribbon showing every weapon &
- *     Converter Relic firing left-to-right across long cascading contraption chains.
- *
- * Strictly GPU-composited finite animations (zero infinite loops, full reduced-motion support).
+ * Summit Peak Visual Causation & Adaptive Chain Theater (`src/lab/LabChainOverlay.tsx` — Master Plan v3 §3.2):
+ *  1. `computeAdaptiveChainSchedule` — Adaptive Chain Acceleration for uncapped sequential
+ *     fresh-refill chains: smoothly compresses step pacing past step 8 / 20 / 40 so even an 80-step or
+ *     250-step god-chain finishes exhilaratingly in `<= 3.5s` (normal) / `<= 1.9s` (fast) with monotonic
+ *     rising key-locked audio pitch (`1..12` passed into `band.cue('multStep')`), zero input lock, and
+ *     instant tap-to-snap!
+ *  2. `LabBoardOverlay` — Real TrioEvo GPU-composited papercraft card VFX (`Explosion`, `Beam`, `Flames`,
+ *     `Sparkles`, `Starburst`, `Ring`, `Ticks`, `Flash`) rendered directly on affected cards, plus optional
+ *     standalone Socket Power gems (suppressed when `GameBoard` renders canonical Top Mat Tabs!).
+ *  3. `LabHiddenChestUnderlay` — Warm golden halo rendered BEHIND `GameBoard` on a Hidden Treasure Chest slot
+ *     (GPU transform/opacity only, gated on `useAppActive()`, cancelled cleanly on unmount).
  */
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
@@ -36,6 +39,147 @@ const GRID_PAD_X = 9;
 const GRID_PAD_TOP = 7;
 const GRID_PAD_BOTTOM = 9;
 const GRID_GAP = 9;
+
+// ─── 0. Adaptive Chain Acceleration (<= 3.5s Hard Cap!) ──────────────────────
+
+/** Hard ceiling for even an 80–250 step god-chain at 1× normal speed (`<= 3.5s`). */
+export const CHAIN_MAX_DURATION_NORMAL_MS = 3400;
+/** Hard ceiling at 2× fast speed (`<= 1.9s`). */
+export const CHAIN_MAX_DURATION_FAST_MS = 1850;
+/** Minimum audio spacing (ms) during ultra-fast overdrive cascades to keep chimes crisp & musical. */
+const AUDIO_MIN_GAP_MS = 48;
+
+export type ChainPaceTier = 0 | 1 | 2 | 3;
+
+export interface AdaptiveChainSchedule {
+  /** Millisecond offset from chain start when each step fires (`delaysMs[0] === 0`). */
+  delaysMs: number[];
+  /** Stride duration (ms) allocated to each step before the next step fires. */
+  stridesMs: number[];
+  /** Total span from first step to final step (guaranteed `<= 3400ms` normal / `<= 1850ms` fast). */
+  totalDurationMs: number;
+  /** Monotonic key-locked pitch ladder step (`1..12`) for `band.cue('multStep', { amount })`. */
+  pitchSteps: number[];
+  /** Compression band per step: `0` (<8), `1` (8–19), `2` (20–39), `3` (40+ overdrive). */
+  paceTiers: ChainPaceTier[];
+}
+
+const isMajorChainFx = (step: ChainStep): boolean =>
+  step.vfx === 'explosion' ||
+  step.vfx === 'beam' ||
+  step.vfx === 'zap' ||
+  step.vfx === 'flame' ||
+  step.damageDelta >= 45 ||
+  Boolean(step.isCrit) ||
+  Boolean(step.isSuperCrit);
+
+const paceTierForIndex = (i: number): ChainPaceTier => {
+  if (i >= 40) return 3;
+  if (i >= 20) return 2;
+  if (i >= 8) return 1;
+  return 0;
+};
+
+/** Raw per-step stride before whole-chain budget compression (follows §3.2 wave acceleration). */
+const rawStepStrideMs = (step: ChainStep, i: number, fastMode: boolean): number => {
+  const big = isMajorChainFx(step);
+  if (i < 8) {
+    // Opening deliberate cadence compressing smoothly from step 0 -> 7 (245->145ms normal / 130->78ms fast)
+    const decay = i * (fastMode ? 7 : 13);
+    const base = fastMode ? (big ? 132 : 100) : big ? 248 : 178;
+    return Math.max(fastMode ? 70 : 120, base - decay);
+  }
+  if (i < 20) {
+    // Band 1 (8..19): accelerating crescendo
+    const decay = (i - 8) * (fastMode ? 2 : 3.5);
+    const base = fastMode ? (big ? 68 : 54) : big ? 122 : 96;
+    return Math.max(fastMode ? 40 : 68, Math.round(base - decay));
+  }
+  if (i < 40) {
+    // Band 2 (20..39): turbo cascade
+    const decay = (i - 20) * (fastMode ? 0.6 : 1.1);
+    const base = fastMode ? (big ? 38 : 30) : big ? 64 : 50;
+    return Math.max(fastMode ? 22 : 34, Math.round(base - decay));
+  }
+  // Band 3 (40+): supernova overdrive
+  return fastMode ? (big ? 20 : 16) : big ? 30 : 24;
+};
+
+/**
+ * Computes adaptive chain timing so short chains punch deliberately,
+ * medium chains crescendo smoothly past steps 8 and 20, and 40–250 step god-chains
+ * compress cleanly to finish in `<= 3.4s` (`<= 1.85s` in 2× fast mode).
+ */
+export const computeAdaptiveChainSchedule = (
+  steps: readonly ChainStep[],
+  fastMode: boolean
+): AdaptiveChainSchedule => {
+  const n = steps.length;
+  if (n === 0) {
+    return { delaysMs: [], stridesMs: [], totalDurationMs: 0, pitchSteps: [], paceTiers: [] };
+  }
+
+  const maxBudgetMs = fastMode ? CHAIN_MAX_DURATION_FAST_MS : CHAIN_MAX_DURATION_NORMAL_MS;
+  const rawStrides: number[] = new Array(n);
+  const paceTiers: ChainPaceTier[] = new Array(n);
+  const pitchSteps: number[] = new Array(n);
+
+  let rawSpanMs = 0;
+  for (let i = 0; i < n; i++) {
+    paceTiers[i] = paceTierForIndex(i);
+    // Monotonic key-locked pitch progression 1..12 across the entire chain
+    pitchSteps[i] = n <= 1 ? 1 : Math.min(12, Math.max(1, 1 + Math.round((i / (n - 1)) * 11)));
+    const stride = rawStepStrideMs(steps[i], i, fastMode);
+    rawStrides[i] = stride;
+    if (i < n - 1) rawSpanMs += stride;
+  }
+
+  const scale = rawSpanMs > maxBudgetMs && rawSpanMs > 0 ? maxBudgetMs / rawSpanMs : 1;
+  const delaysMs: number[] = new Array(n);
+  const stridesMs: number[] = new Array(n);
+
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    delaysMs[i] = Math.min(maxBudgetMs, Math.round(acc));
+    const scaledStride = i < n - 1 ? Math.max(1, rawStrides[i] * scale) : Math.max(18, Math.round(rawStrides[i] * scale));
+    stridesMs[i] = Math.round(scaledStride);
+    if (i < n - 1) acc += scaledStride;
+  }
+
+  // Guarantee exact monotone non-decreasing delays capped strictly <= maxBudgetMs
+  if (n > 1 && delaysMs[n - 1] > maxBudgetMs) {
+    delaysMs[n - 1] = maxBudgetMs;
+  }
+
+  return {
+    delaysMs,
+    stridesMs,
+    totalDurationMs: delaysMs[n - 1] ?? 0,
+    pitchSteps,
+    paceTiers,
+  };
+};
+
+/** Convenience helper returning only `delaysMs` from `computeAdaptiveChainSchedule`. */
+export const computeCascadeDelaysMs = (steps: readonly ChainStep[], fastMode: boolean): number[] =>
+  computeAdaptiveChainSchedule(steps, fastMode).delaysMs;
+
+/**
+ * Decides whether a given accelerated step should trigger a fresh audio chime so rapid
+ * 40–250 step cascades stay crisp, rising, and key-locked without WebAudio voice spam.
+ */
+export const shouldPlayChainStepAudio = (
+  stepIdx: number,
+  totalSteps: number,
+  strideMs: number,
+  step: ChainStep
+): boolean => {
+  if (stepIdx === 0 || stepIdx === totalSteps - 1) return true;
+  if (stepIdx < 10 || strideMs >= AUDIO_MIN_GAP_MS) return true;
+  if (step.isSuperCrit || step.vfx === 'explosion' || step.sound === 'fighter') return true;
+  const skipFactor = strideMs < 24 ? 4 : strideMs < 36 ? 3 : 2;
+  return stepIdx % skipFactor === 0;
+};
 
 // ─── 1. Persistent Board Socket Tiers + Real Papercraft Card VFX ─────────────
 
@@ -80,18 +224,20 @@ const socketTierVisual = (power: number) => {
   };
 };
 
-const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolean }> = memo(
-  function BeatCellFlash({ accent, beatKey, reduced }) {
+const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolean; durationMs?: number }> = memo(
+  function BeatCellFlash({ accent, beatKey, reduced, durationMs }) {
     const scale = useSharedValue(reduced ? 1 : 0.86);
     const opacity = useSharedValue(0);
 
     useEffect(() => {
       cancelAnimation(scale);
       cancelAnimation(opacity);
+      const decayMs = durationMs ? Math.max(70, Math.min(220, Math.round(durationMs * 1.15))) : 220;
+      const enterMs = durationMs ? Math.max(32, Math.min(75, Math.round(durationMs * 0.35))) : 75;
       if (reduced) {
         opacity.value = withSequence(
-          withTiming(0.85, { duration: 60, easing: EASE.ui }),
-          withTiming(0.32, { duration: 180, easing: EASE.exitSoft })
+          withTiming(0.85, { duration: Math.min(60, enterMs), easing: EASE.ui }),
+          withTiming(0.32, { duration: Math.min(180, decayMs), easing: EASE.exitSoft })
         );
         return () => { cancelAnimation(opacity); };
       }
@@ -99,11 +245,11 @@ const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolea
       opacity.value = 0.96;
       scale.value = withSpring(1.04, SPRING.snappy);
       opacity.value = withSequence(
-        withTiming(0.92, { duration: 75, easing: EASE.enter }),
-        withTiming(0.22, { duration: 220, easing: EASE.exitSoft })
+        withTiming(0.92, { duration: enterMs, easing: EASE.enter }),
+        withTiming(0.22, { duration: decayMs, easing: EASE.exitSoft })
       );
       return () => { cancelAnimation(scale); cancelAnimation(opacity); };
-    }, [beatKey, reduced, scale, opacity]);
+    }, [beatKey, reduced, durationMs, scale, opacity]);
 
     const animStyle = useAnimatedStyle(() => ({
       opacity: opacity.value,
@@ -512,6 +658,10 @@ export interface LabBoardOverlayProps {
   columns?: number;
   activeStep: ChainStep | null;
   hiddenChestSlot?: number | null;
+  /** Suppress duplicate slot-power rim/badge when `GameBoard` renders canonical Top Mat Tabs. */
+  hideSlotPowerBadges?: boolean;
+  /** Adaptive stride duration (ms) of the active step so beat flashes scale smoothly during turbo chains. */
+  stepDurationMs?: number;
 }
 
 export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function LabBoardOverlay({
@@ -520,6 +670,8 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
   columns = 3,
   activeStep,
   hiddenChestSlot,
+  hideSlotPowerBadges = false,
+  stepDurationMs,
 }) {
   const reduced = useReducedMotion();
   const textScale = useTextScale();
@@ -542,7 +694,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
             const idx = r * columns + c;
             if (idx >= boardLength) return <View key={idx} style={st.gridCell} />;
             const power = Math.round(slotPower[idx] ?? 0);
-            const tier = power > 0 ? socketTierVisual(power) : null;
+            const tier = !hideSlotPowerBadges && power > 0 ? socketTierVisual(power) : null;
             const isHit = Boolean(hitSlots && hitSlots.has(idx));
             const hasHiddenChest = hiddenChestSlot === idx;
             return (
@@ -578,7 +730,12 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
                   </>
                 )}
                 {isHit && activeStep && (
-                  <BeatCellFlash accent={activeStep.accent} beatKey={activeStep.id} reduced={reduced} />
+                  <BeatCellFlash
+                    accent={activeStep.accent}
+                    beatKey={activeStep.id}
+                    reduced={reduced}
+                    durationMs={stepDurationMs}
+                  />
                 )}
               </View>
             );
@@ -616,32 +773,32 @@ const st = StyleSheet.create({
   },
   chestOuterAura: {
     position: 'absolute',
-    top: -10,
-    bottom: -10,
-    left: -10,
-    right: -10,
-    borderRadius: 21,
-    backgroundColor: 'rgba(251, 191, 36, 0.56)',
-    borderWidth: 2.2,
-    borderColor: 'rgba(245, 158, 11, 0.88)',
+    top: -5,
+    bottom: -5,
+    left: -6,
+    right: -6,
+    borderRadius: 17,
+    backgroundColor: 'rgba(251, 191, 36, 0.52)',
+    borderWidth: 2,
+    borderColor: 'rgba(245, 158, 11, 0.85)',
     ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0 0 28px 10px rgba(245, 158, 11, 0.78), 0 0 12px 4px rgba(254, 240, 138, 0.95)' } as object)
+      ? ({ boxShadow: '0 0 18px 6px rgba(245, 158, 11, 0.72), 0 0 8px 2px rgba(254, 240, 138, 0.92)' } as object)
       : {
           shadowColor: '#F59E0B',
-          shadowOpacity: 0.85,
-          shadowRadius: 16,
+          shadowOpacity: 0.8,
+          shadowRadius: 12,
           shadowOffset: { width: 0, height: 0 },
-          elevation: 10,
+          elevation: 8,
         }),
   },
   chestInnerAura: {
     position: 'absolute',
-    top: -4,
-    bottom: -4,
-    left: -4,
-    right: -4,
-    borderRadius: 15,
-    backgroundColor: 'rgba(254, 240, 138, 0.62)',
+    top: -2,
+    bottom: -2,
+    left: -2,
+    right: -2,
+    borderRadius: 14,
+    backgroundColor: 'rgba(254, 240, 138, 0.58)',
     borderWidth: 1.5,
     borderColor: '#F59E0B',
   },
@@ -655,11 +812,10 @@ const st = StyleSheet.create({
   chestCornerPip: {
     position: 'absolute',
     top: STICKER_DEPTH - 18,
-    left: '50%',
-    marginLeft: -20,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    left: -3,
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
     backgroundColor: '#FEF08A',
     borderWidth: 1.8,
     borderColor: '#B45309',

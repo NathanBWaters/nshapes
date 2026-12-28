@@ -31,17 +31,22 @@ describe('who is in the cast', () => {
     expect(loadSummitProgress().heroes).toEqual(LAB_STARTING_HEROES);
   });
 
-  it('has one item made for each hero, rare or legendary, that no shop sells before it is won', () => {
+  it('has one Global Signature for each hero (T2–T4), unlocks your own from Run 1 in Shop 2 (B14), and caps cross-hero cameos at 1/Shop', () => {
     for (const { fighter } of LAB_FIGHTER_PASSIVES) {
       const item = LAB_RELIC_MAP.get(LAB_SIGNATURE_ITEM[fighter]!)!;
-      expect([fighter, item.signatureOf, item.rarity >= 3]).toEqual([fighter, fighter, true]);
+      expect([fighter, item.signatureOf, item.rarity >= 2]).toEqual([fighter, fighter, true]);
     }
     expect(LAB_RELICS.filter(r => r.signatureOf)).toHaveLength(LAB_FIGHTER_PASSIVES.length);
     const made = new Set(Object.values(LAB_SIGNATURE_ITEM));
-    const offers = (run: LabRunState) => [...Array(40)].flatMap((_, i) => generateLabShop({ ...run, floor: 1 + (i % 5), rngState: 900 + i * 13 }).shop!.offers.map(o => o.itemId));
     const run = createLabRunForFighter('Sly Fox', 5);
-    expect(offers({ ...run, unlockedItems: [] }).filter(id => made.has(id))).toEqual([]);
-    expect(generateLabShop({ ...run, floor: 3, unlockedItems: ['lightning-tail'] }).shop!.offers.map(o => o.itemId)).toContain('lightning-tail');
+    // Bug B14 fixed: current hero's own Signature is ALWAYS unlocked on Run 1 and guaranteed in Shop 2 (Floor 3)!
+    expect(generateLabShop({ ...run, floor: 3, unlockedItems: [] }).shop!.offers.map(o => o.itemId)).toContain('lightning-tail');
+    // Cross-hero cameos never exceed 1 per Shop visit
+    for (let i = 0; i < 40; i++) {
+      const ids = generateLabShop({ ...run, floor: 1 + (i % 5), unlockedItems: [], rngState: 900 + i * 13 }).shop!.offers.map(o => o.itemId);
+      const cameos = ids.filter(id => made.has(id) && id !== 'lightning-tail');
+      expect(cameos.length).toBeLessThanOrEqual(1);
+    }
   });
 });
 

@@ -77,7 +77,7 @@ describe('Contraption Lab PostHog Telemetry', () => {
     expect(props.level_id).toBe('lab-floor-1');
     expect(props.fighter).toBe('Bandit Raccoon');
     expect(props.lab_preset_id).toBe('wildfire_smelter');
-    expect(props.lab_fighter_passive_id).toBe('raccoon_cut');
+    expect(props.lab_fighter_passive_id).toBe('raccoon_nine_belt');
     expect(props.lab_floor).toBe(1);
     expect(props.lab_is_endless).toBe(false);
     expect(props.sets).toBe(1);
@@ -109,7 +109,7 @@ describe('Contraption Lab PostHog Telemetry', () => {
       mode: 'lab',
       fighter: 'Bandit Raccoon',
       lab_preset_id: 'wildfire_smelter',
-      lab_fighter_passive_id: 'raccoon_cut',
+      lab_fighter_passive_id: 'raccoon_nine_belt',
       fun_rating: 'up',
       fun_score: 1,
       fun_tags: ['great_build', 'satisfying_combos'],

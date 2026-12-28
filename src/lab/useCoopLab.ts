@@ -54,12 +54,26 @@ import {
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
+import { getLabFighterPassive } from './catalog';
 import { buildLabCoopDamageBreakdown } from './damageStory';
 import { LAB_VOICE_MAP } from './engine';
 import type { CrewClimber, CrewStats } from './crewStory';
-import type { LabFightState, LabRunState } from './types';
+import type { LabFightState, LabRequiredTrait, LabRunState } from './types';
 
 export { disambiguateCoopPlayerNames };
+
+/** Union of party hero trait anchors (max 2: color/shape) so Co-Op randomized floors never brick any ally! */
+export const computeCoopRequiredTraits = (fighters: readonly CharacterName[]): LabRequiredTrait[] => {
+  const out: LabRequiredTrait[] = [];
+  for (const f of fighters) {
+    const req = getLabFighterPassive(f).requiredTrait;
+    if (req && !out.includes(req)) {
+      out.push(req);
+      if (out.length >= 2) break;
+    }
+  }
+  return out;
+};
 
 const EMOTE_DISPLAY_TTL_MS = 3500;
 
@@ -272,15 +286,19 @@ export const resolveLabCoopVfxSource = (
   return isRainbow ? 'event:rainbow' : undefined;
 };
 
-/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract. */
+/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract (supporting duplicate weaponSlots!). */
 export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState => {
+  const weaponCounts: Record<string, number> = {};
   const weaponLevels: Record<string, number> = {};
   for (const wid of run.weapons) {
-    weaponLevels[wid] = run.evolvedWeapons.includes(wid) ? 2 : 1;
+    weaponCounts[wid] = (weaponCounts[wid] ?? 0) + 1;
+    const baseLevel = run.evolvedWeapons.includes(wid) ? 2 : 1;
+    weaponLevels[wid] = Math.max(weaponLevels[wid] ?? 0, baseLevel);
   }
   const equippedEvolutions: Record<string, string> = {};
   for (const wid of run.evolvedWeapons) {
-    equippedEvolutions[wid] = wid;
+    const branch = run.evolvedBranches?.[wid];
+    equippedEvolutions[wid] = branch ? `${wid}:${branch}` : wid;
   }
   const upgrades: Record<string, number> = {};
   for (const rid of run.relics) {
@@ -288,6 +306,11 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
   }
   const localWardrobe = getLocalWardrobeSafe(run.fighter);
   const wireWardrobe = localWardrobe ? serializeLoadoutForCoop(localWardrobe) : undefined;
+  const phaseState: Record<string, unknown> = {
+    weaponCounts,
+    ...(run.weaponSlots && run.weaponSlots.length > 0 ? { weaponSlots: run.weaponSlots } : {}),
+    ...(run.evolvedBranches && Object.keys(run.evolvedBranches).length > 0 ? { evolvedBranches: run.evolvedBranches } : {}),
+  };
   return {
     fighter: run.fighter,
     act: 1,
@@ -302,6 +325,7 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
     ...(run.evolvedWeapons.length > 0 ? { unlockedEvolutions: [...run.evolvedWeapons] } : {}),
     ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
     stats: { ...run.stats, coinsEarned: run.attrs.totalCoinsEarned },
+    phaseState,
     ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
   };
 };
@@ -681,7 +705,7 @@ export const useCoopLab = ({
               msg.kind === 'heal'
                 ? `${fromName} sent +1 ♥ Heal!`
                 : msg.kind === 'wild_card'
-                  ? `${fromName} sent a Holo Card + Hint!`
+                  ? `${fromName} sent a Holo Wild-Color Card!`
                   : `${fromName} sent +1 Shield & +6s!`,
             );
           }
@@ -1331,7 +1355,7 @@ export const useCoopLab = ({
         kind === 'heal'
           ? `Sent +1 ♥ Heal to ${targetName}!`
           : kind === 'wild_card'
-            ? `Sent Holo Card + Hint to ${targetName}!`
+            ? `Sent Holo Wild-Color Card to ${targetName}!`
             : `Sent +1 Shield & +6s to ${targetName}!`,
       );
       return true;

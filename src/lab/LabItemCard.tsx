@@ -1,12 +1,9 @@
 /**
- * How Summit Peak shows a thing you can own (`LabItemCard.tsx`).
+ * How Summit Peak shows every card you can pick, buy, evolve, fuse, craft, or dare (`LabItemCard.tsx`).
  *
- * One card for the Shop, the treasure chest, evolutions, your hero's starting weapons and My Build:
- * the picture first, then the name, then what it does in at most three bullets (`LabBullets`).
- * The card's colour is its rarity.
- *
- * Never draw a second item card. If a screen needs something else in the corner or under the
- * bullets, pass it as `corner` or `footer`.
+ * ONE canonical item card across the entire mode: weapons, relics, 2-way evolutions, unions, craft actions,
+ * and Crimson Dares all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
+ * Never draw a second item card. Pass `corner`, `footer`, `tab`, or `compact` for layout variations.
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -21,13 +18,15 @@ import { LAB_ATTR_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './c
 import { LAB_VOICE_MAP } from './engine';
 import { LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
-import type { LabAttrId, LabBullets as Bullets, LabRarity } from './types';
+import type { LabComposedUnion } from './unions';
+import type { CrimsonDareDef, LabAttrId, LabBullets as Bullets, LabRarity } from './types';
 
 export type LabItemKind = 'weapon' | 'relic';
+export type LabCardKind = LabItemKind | 'union' | 'craft' | 'dare';
 
 export interface LabItemInfo {
-  id: string; kind: LabItemKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
-  /** What it does, for the card. */
+  id: string; kind: LabCardKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
+  /** What it does, for the card (pure Green + / Red − bullets). */
   bullets: Bullets;
   /** A painted picture instead of the plain icon: the items made for one hero have one. */
   artId?: string;
@@ -37,15 +36,84 @@ export interface LabItemInfo {
 
 const NO_BULLETS: Bullets = { good: [] };
 
-/** Everything a card needs to know about an item, whichever list it lives in. */
-export const labItemInfo = (kind: LabItemKind, id: string, evolved = false): LabItemInfo | null => {
+/** Everything a card needs to know about an item, whichever list it lives in (supports Branch A / B evos). */
+export const labItemInfo = (
+  kind: LabItemKind,
+  id: string,
+  evolved = false,
+  branch: 'A' | 'B' = 'A'
+): LabItemInfo | null => {
   if (kind === 'weapon') {
     const w = LAB_WEAPON_MAP.get(id);
-    return w ? { id, kind, name: evolved ? w.evoName : w.name, icon: w.icon, accent: w.accent, rarity: w.rarity, bullets: labWeaponBullets(id, evolved) ?? NO_BULLETS, fullRule: evolved ? w.evoSummary : w.summary } : null;
+    if (!w) return null;
+    const evoBranch = branch === 'B' ? w.evolutionB : w.evolutionA;
+    return {
+      id,
+      kind,
+      name: evolved ? evoBranch.name : w.name,
+      icon: evolved && evoBranch.icon ? evoBranch.icon : w.icon,
+      accent: w.accent,
+      rarity: w.rarity,
+      bullets: labWeaponBullets(id, evolved, branch) ?? NO_BULLETS,
+      fullRule: evolved ? evoBranch.desc : w.summary,
+    };
   }
   const r = LAB_RELIC_MAP.get(id);
   return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId, fullRule: r.summary } : null;
 };
+
+/** Canonical `LabItemInfo` adapter for a fused Weapon Union (`unions.ts`). */
+export const labUnionItemInfo = (union: LabComposedUnion): LabItemInfo => ({
+  id: union.id,
+  kind: 'union',
+  name: union.name,
+  icon: union.icon,
+  accent: union.accent,
+  rarity: 4,
+  bullets: {
+    good: [{ icon: 'evolve', text: union.greenText }],
+    ...(union.redText ? { bad: { icon: 'mistake', text: union.redText } } : null),
+  },
+  fullRule: union.desc,
+});
+
+/** Canonical `LabItemInfo` adapter for an optional Green `+` / Red `−` Crimson Dare (`catalog.ts`). */
+export const labDareItemInfo = (dare: CrimsonDareDef): LabItemInfo => ({
+  id: dare.id,
+  kind: 'dare',
+  name: dare.name,
+  icon: dare.icon,
+  accent: dare.accent,
+  rarity: dare.isTrap ? 4 : 3,
+  bullets: {
+    good: [{ icon: 'evolve', text: dare.goodText }],
+    bad: { icon: 'mistake', text: dare.badText },
+  },
+  fullRule: dare.summary,
+});
+
+/** Canonical `LabItemInfo` adapter for a rotating Shop Craft or Board Forge action. */
+export const labCraftItemInfo = (spec: {
+  id: string;
+  name: string;
+  icon: IconName;
+  accent: string;
+  goodText: string;
+  badText?: string;
+  rarity?: LabRarity;
+}): LabItemInfo => ({
+  id: spec.id,
+  kind: 'craft',
+  name: spec.name,
+  icon: spec.icon,
+  accent: spec.accent,
+  rarity: spec.rarity ?? 2,
+  bullets: {
+    good: [{ icon: 'evolve', text: spec.goodText }],
+    ...(spec.badText ? { bad: { icon: 'mistake', text: spec.badText } } : null),
+  },
+  fullRule: spec.badText ? `${spec.goodText}. ${spec.badText}.` : `${spec.goodText}.`,
+});
 
 /** The item's picture on its rarity tile. */
 export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: boolean }> = memo(function LabItemArt({ item, size = 50, evolved = false }) {
@@ -102,21 +170,23 @@ export const LabSentence: React.FC<{ text: string; size?: number; style?: StyleP
 });
 
 /** A price, or the word that stands where a price would. */
-export const LabPriceTag: React.FC<{ coins?: number; word?: string; tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved'; testID?: string }> = ({ coins, word, tone = 'gold', testID }) => {
+export const LabPriceTag: React.FC<{ coins?: number; word?: string; tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved' | 'blood'; testID?: string }> = ({ coins, word, tone = 'gold', testID }) => {
   const textScale = useTextScale();
   return (
     <View testID={testID} style={[s.price, s[`price_${tone}`]]}>
-      {word === undefined && <CraftIcon name="coin" size={16} />}
+      {tone === 'blood' ? <CraftIcon name="heart" size={14} /> : word === undefined ? <CraftIcon name="coin" size={16} /> : null}
       <Text style={[s.priceText, { fontSize: scaleText(word ? 12 : 14, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>{word ?? coins}</Text>
     </View>
   );
 };
-const PRICE_INK = { gold: '#4A3208', cant: '#A11D1D', free: '#FFFDF7', quiet: '#5C4A3A', saved: '#FFFDF7' } as const;
+const PRICE_INK = { gold: '#4A3208', cant: '#A11D1D', free: '#FFFDF7', quiet: '#5C4A3A', saved: '#FFFDF7', blood: '#991B1B' } as const;
 
 export interface LabItemCardProps {
   item: LabItemInfo;
   /** `tile` stands in a grid; `row` runs the full width. */
   layout?: 'tile' | 'row';
+  /** Compact density for slim Craft / Dare strip tiles (`~88px`). */
+  compact?: boolean;
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
@@ -136,7 +206,7 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', formerName, evolved = false, tab, corner, footer, borderColor,
+  item, layout = 'tile', compact = false, formerName, evolved = false, tab, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
@@ -145,7 +215,7 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
   const name = (
     <View style={s.nameCol}>
       {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
-      <Text style={[s.name, { fontSize: scaleText(isRow ? 15.5 : 15, textScale) }]} numberOfLines={2}>{item.name}</Text>
+      <Text style={[s.name, { fontSize: scaleText(compact ? 13.5 : isRow ? 15.5 : 15, textScale) }]} numberOfLines={compact && isRow ? 1 : 2}>{item.name}</Text>
     </View>
   );
   const body = (
@@ -157,31 +227,32 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
           <Text style={[s.tabText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tab.text}</Text>
         </View>
       ) : null}
-      <View style={[s.body, isRow && s.bodyRow, tab ? s.bodyUnderTab : null, used && s.used]}>
+      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, tab ? s.bodyUnderTab : null, used && s.used]}>
         {isRow ? (
-          <View style={s.rowHead}>
-            <LabItemArt item={item} size={50} evolved={evolved} />
+          <View style={[s.rowHead, compact && s.rowHeadCompact]}>
+            <LabItemArt item={item} size={compact ? 34 : 50} evolved={evolved} />
             {name}
             {corner}
           </View>
         ) : (
           <>
-            <View style={s.tileHead}>
-              <LabItemArt item={item} size={54} evolved={evolved} />
+            <View style={[s.tileHead, compact && s.tileHeadCompact]}>
+              <LabItemArt item={item} size={compact ? 34 : 54} evolved={evolved} />
               <View style={s.tileCorner}>{corner}</View>
             </View>
             {name}
           </>
         )}
-        <LabBullets bullets={item.bullets} size={isRow ? 14 : 13} />
+        <LabBullets bullets={item.bullets} size={compact ? 11.5 : isRow ? 14 : 13} />
         {footer}
       </View>
     </>
   );
+  const interactive = Boolean(onPress) && !used && !disabled;
   const box = [
     s.card, PAPER_SHADOW.sm,
     { backgroundColor: used ? '#EFE8DA' : rarity.cardBg, borderColor: borderColor ?? (used ? PAPER.kraftRim : rarity.border) },
-    onPress && !used ? s.raised : s.flat, dimmed && s.dimmed, style,
+    interactive ? s.raised : s.flat, dimmed && s.dimmed, style,
   ];
   return onPress ? (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} style={box} accessibilityRole="button"
@@ -248,10 +319,13 @@ const s = StyleSheet.create({
   used: { opacity: 0.5 },
   body: { padding: 10, gap: 6, zIndex: 2 },
   bodyRow: { gap: 7 },
+  bodyCompact: { padding: 8, gap: 4 },
   bodyUnderTab: { paddingTop: 15 },
   tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
+  tileHeadCompact: { alignItems: 'center', gap: 4 },
   tileCorner: { alignItems: 'flex-end', flexShrink: 1 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowHeadCompact: { gap: 6 },
   nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
@@ -274,6 +348,7 @@ const s = StyleSheet.create({
   price_free: { backgroundColor: '#15803D', borderColor: '#14532D', paddingLeft: 8 },
   price_quiet: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftRim, paddingLeft: 8 },
   price_saved: { backgroundColor: '#8A4B0F', borderColor: '#5F320A', paddingLeft: 8 },
+  price_blood: { backgroundColor: '#FDE7E4', borderColor: '#B42318', paddingLeft: 6 },
   priceText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
   traitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },

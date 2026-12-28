@@ -30,6 +30,38 @@ export const COOP_MAX_GIFT_HEAL_AMOUNT = 4;
 export const COOP_RECONNECT_GRACE_MS = 60_000;
 export const COOP_ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
 export const COOP_DEFAULT_MAX_HEARTS = 5;
+export const COOP_LAB_MAX_HINTS = 5;
+export const COOP_CHRONO_CYCLE_MS = 22_000;
+export const COOP_CHRONO_FAST_MS = 14_000;
+export const COOP_CHRONO_FREEZE_MS = 8_000;
+export const COOP_VICEROY_QUILL_BURST_PCT = 0.10;
+
+export const COOP_REQUIRED_TRAIT_IDS = ['color', 'shape', 'number', 'shading'] as const;
+export type CoopRequiredTrait = (typeof COOP_REQUIRED_TRAIT_IDS)[number];
+export const COOP_FIGHTER_REQUIRED_TRAIT: Readonly<Partial<Record<CoopFighterName, CoopRequiredTrait>>> = {
+  'Emperor Penguin': 'color',
+  'Ember Tiger': 'color',
+  'Chill Capybara': 'shape',
+};
+export const COOP_CAGE_REASONS = ['hearts', 'lethal_trap'] as const;
+export type CoopCageReason = (typeof COOP_CAGE_REASONS)[number];
+export type CoopChronoPhase = 'fast' | 'freeze';
+
+export interface CoopChronoState {
+  cycleMs: number;
+  phase: CoopChronoPhase;
+  epochMs: number;
+  phaseRemainingMs: number;
+}
+
+export interface CoopWeaponSlotState {
+  uid: string;
+  id: string;
+  evolvedBranch?: 'A' | 'B';
+  unionPartnerId?: string;
+  unionId?: string;
+  unionName?: string;
+}
 
 export const COOP_ROOM_MODES = ['summit', 'adventure', 'lab'] as const;
 export type CoopRoomMode = (typeof COOP_ROOM_MODES)[number];
@@ -82,6 +114,7 @@ export interface CoopPlayerBuildState {
   fighter: CoopFighterName; act?: number; floor?: number;
   hearts: number; maxHearts: number; coins: number; startingHints?: number;
   weapons: string[]; weaponLevels: Record<string, number>;
+  weaponSlots?: CoopWeaponSlotState[]; evolvedBranches?: Record<string, 'A' | 'B'>;
   weaponStarforge?: Record<string, number>; equippedEvolutions?: Record<string, string>;
   unlockedEvolutions?: string[]; upgrades?: Record<string, number>;
   scalingPassive?: string; extraEvolutionDurationMs?: number; extraEvolutionChargeBonus?: number;
@@ -130,7 +163,7 @@ export interface CoopFightSnapshot {
   fightId: string; nodeId: string; foeName: string; bossHp: number; bossMaxHp: number;
   waveIndex: number; totalWaves: number; waveMaxHps?: number[]; waveFoeNames?: string[];
   moveLimit?: number; movesExhaustedByPlayer?: Record<string, boolean>; levelId?: string; activeFighterIds?: string[];
-  startedAt: number; endedAt?: number; timerSec: number; initialTimerSec?: number; timerRemainingMs?: number; timerUpdatedAt?: number; serverNow?: number;
+  startedAt: number; endedAt?: number; timerSec: number; initialTimerSec?: number; timerRemainingMs?: number; timerUpdatedAt?: number; serverNow?: number; chronoEpochMs?: number;
   parryPhase: CoopParryPhase; parryMsLeft: number; parryDurationMs: number; parryStallsUsed: number;
   parryByPlayer?: Record<string, CoopParryPhase>; boardHasCounter: Record<string, boolean>; fairnessStalled: boolean;
   synergy: CoopSynergyCounters; damageByPlayer: Record<string, number>; damageTimeline?: CoopDamageTimelinePoint[];
@@ -144,6 +177,7 @@ export interface CoopRoomSnapshot {
   createdAt: number; updatedAt: number; seed: number; ascension: number;
   themePacks: CoopThemePackId[]; act: number; floor: number; currentNodeId: string | null;
   players: CoopPlayerInfo[]; mapVotes: Record<string, string | null>; phaseReady: Record<string, boolean>;
+  requiredTraits?: CoopRequiredTrait[];
   lockedNodeChallenges?: Record<string, unknown>; fight: CoopFightSnapshot | null; seq: number;
 }
 
@@ -161,7 +195,7 @@ export type CoopClientMessage =
   | { type: 'PARRY_REPORT'; kind: 'parry' | 'perfect' | 'windup_start' | 'windup_expired'; parryPhase?: CoopParryPhase; msLeft?: number; durationMs?: number }
   | { type: 'BOARD_COUNTER_STATUS'; hasCounter: boolean }
   | { type: 'SYNERGY_DELTA'; deltas: Partial<CoopSynergyCounters> }
-  | { type: 'PLAYER_HEART_UPDATE'; hearts: number; maxHearts?: number; combo?: number }
+  | { type: 'PLAYER_HEART_UPDATE'; hearts: number; maxHearts?: number; combo?: number; caged?: boolean; cageReason?: CoopCageReason }
   | { type: 'FIGHT_TIMEOUT' }
   | { type: 'TIME_DELTA'; deltaSec: number }
   | { type: 'SYNC_PLAYER_STATE'; build: CoopPlayerBuildState; lockedNodeId?: string; lockedChallenges?: unknown }
@@ -187,10 +221,10 @@ export type CoopServerMessage =
   | { type: 'FIGHT_STARTED'; fight: CoopFightSnapshot; seq: number }
   | { type: 'BOSS_DAMAGED'; fromPlayerId: string; amount: number; bossHp: number; bossMaxHp: number; combo?: number; isRainbow?: boolean; isPerfect?: boolean; label?: string; lethal: boolean; seq: number }
   | { type: 'PARRY_SYNC'; fromPlayerId?: string; kind?: 'parry' | 'perfect' | 'windup_start' | 'windup_expired' | 'counter_status'; parryPhase: CoopParryPhase; parryMsLeft: number; parryDurationMs: number; fairnessStalled: boolean; parryStallsUsed: number; boardHasCounter: Record<string, boolean>; parryByPlayer?: Record<string, CoopParryPhase>; playerSpecific?: boolean; totalParries: number; seq: number }
-  | { type: 'TIME_SYNC'; timerRemainingMs: number; timerSec: number; serverNow: number; deltaSec?: number; fromPlayerId?: string; seq: number }
+  | { type: 'TIME_SYNC'; timerRemainingMs: number; timerSec: number; serverNow: number; fightStartedAt?: number; chronoEpochMs?: number; deltaSec?: number; fromPlayerId?: string; seq: number }
   | { type: 'FIGHT_BREAKDOWN_UPDATED'; fightId: string; playerId: string; breakdown: CoopPlayerDamageBreakdown; seq: number }
   | { type: 'SYNERGY_SYNC'; fromPlayerId: string; deltas: Partial<CoopSynergyCounters>; synergy: CoopSynergyCounters; seq: number }
-  | { type: 'PLAYER_CAGED'; playerId: string; rescueProgress: number; rescueNeeded: number; seq: number }
+  | { type: 'PLAYER_CAGED'; playerId: string; rescueProgress: number; rescueNeeded: number; reason?: CoopCageReason; seq: number }
   | { type: 'PLAYER_RESCUE_PROGRESS'; playerId: string; rescuerPlayerId: string; rescueProgress: number; rescueNeeded: number; seq: number }
   | { type: 'PLAYER_REVIVED'; playerId: string; rescuerPlayerId?: string; hearts: number; reason: 'ally_sets' | 'ally_parry' | 'fight_won'; seq: number }
   | { type: 'GIFT_RECEIVED'; fromPlayerId: string; toPlayerId: string; kind: CoopGiftKind; shopGift?: CoopShopGiftPayload; label?: string; seq: number }
@@ -212,6 +246,8 @@ const PARRY_PHASE_SET: ReadonlySet<string> = new Set(COOP_PARRY_PHASES);
 const GIFT_KIND_SET: ReadonlySet<string> = new Set(COOP_GIFT_KINDS);
 const EMOTE_KIND_SET: ReadonlySet<string> = new Set(COOP_EMOTE_KINDS);
 const EYE_STYLE_SET: ReadonlySet<string> = new Set(COOP_EYE_STYLE_IDS);
+const REQUIRED_TRAIT_SET: ReadonlySet<string> = new Set(COOP_REQUIRED_TRAIT_IDS);
+const CAGE_REASON_SET: ReadonlySet<string> = new Set(COOP_CAGE_REASONS);
 const DAMAGE_SOURCE_KINDS: ReadonlySet<string> = new Set(['weapon', 'passive', 'skill', 'evolution', 'set', 'bonus']);
 const PRESENCE_EVENTS: ReadonlySet<string> = new Set(['joined', 'reconnected', 'disconnected', 'updated']);
 const REVIVE_REASONS: ReadonlySet<string> = new Set(['ally_sets', 'ally_parry', 'fight_won']);
@@ -256,6 +292,45 @@ export const isCoopNodeKind = (v: unknown): v is CoopNodeKind => typeof v === 's
 export const isCoopParryPhase = (v: unknown): v is CoopParryPhase => typeof v === 'string' && PARRY_PHASE_SET.has(v);
 export const isCoopGiftKind = (v: unknown): v is CoopGiftKind => typeof v === 'string' && GIFT_KIND_SET.has(v);
 export const isCoopEmoteKind = (v: unknown): v is CoopEmoteKind => typeof v === 'string' && EMOTE_KIND_SET.has(v);
+export const isCoopRequiredTrait = (v: unknown): v is CoopRequiredTrait => typeof v === 'string' && REQUIRED_TRAIT_SET.has(v);
+export const isCoopCageReason = (v: unknown): v is CoopCageReason => typeof v === 'string' && CAGE_REASON_SET.has(v);
+
+/** Union of party hero trait anchors (max 2, canonical order) so Co-Op randomized floors never brick any ally. */
+export function computeCoopPartyRequiredTraits(fighters: readonly string[]): CoopRequiredTrait[] {
+  const found = new Set<CoopRequiredTrait>();
+  for (const raw of fighters) {
+    const norm = normalizeCoopFighterName(raw);
+    const trait = norm ? COOP_FIGHTER_REQUIRED_TRAIT[norm] : undefined;
+    if (trait) found.add(trait);
+  }
+  return COOP_REQUIRED_TRAIT_IDS.filter(t => found.has(t)).slice(0, 2);
+}
+
+/** Deterministic 22s Chrono-Architect Zero server-epoch cycle (`(serverNow - startedAt) % 22000`). */
+export function computeCoopChronoState(startedAt: number, serverNow: number): CoopChronoState {
+  const elapsedMs = Number.isFinite(startedAt) && Number.isFinite(serverNow)
+    ? Math.max(0, Math.floor(serverNow - startedAt))
+    : 0;
+  const epochMs = ((elapsedMs % COOP_CHRONO_CYCLE_MS) + COOP_CHRONO_CYCLE_MS) % COOP_CHRONO_CYCLE_MS;
+  if (epochMs < COOP_CHRONO_FAST_MS) {
+    return { cycleMs: COOP_CHRONO_CYCLE_MS, phase: 'fast', epochMs, phaseRemainingMs: COOP_CHRONO_FAST_MS - epochMs };
+  }
+  return { cycleMs: COOP_CHRONO_CYCLE_MS, phase: 'freeze', epochMs, phaseRemainingMs: COOP_CHRONO_CYCLE_MS - epochMs };
+}
+
+/** Co-Op Viceroy Quill-Star burst scaling (`round(0.10 * maxHealth / partySize)`). */
+export function computeCoopViceroyQuillBurst(bossMaxHp: number, partySize: number): number {
+  if (!Number.isFinite(bossMaxHp) || bossMaxHp <= 0) return 0;
+  const party = Number.isFinite(partySize) ? Math.max(1, Math.round(partySize)) : 1;
+  return Math.round((COOP_VICEROY_QUILL_BURST_PCT * bossMaxHp) / party);
+}
+
+/** Scales per-player time deltas (`Clock Thief`, `Time Crystal`, `Sleepy Sloth`) by `partySize` to 0.1s precision. */
+export function scaleCoopPartyTimeDelta(deltaSec: number, partySize: number): number {
+  if (!Number.isFinite(deltaSec) || deltaSec === 0) return 0;
+  const party = Number.isFinite(partySize) ? Math.max(1, Math.round(partySize)) : 1;
+  return Math.round((deltaSec / party) * 10) / 10;
+}
 
 const NODE_KIND_PHASE: Partial<Record<CoopNodeKind, Exclude<CoopPhase, 'lobby' | 'map'>>> = {
   shop: 'shop', campfire: 'campfire', event: 'event', treasure: 'treasure',
@@ -387,6 +462,44 @@ function parseBoundedJsonRecord(v: unknown, maxBytes: number): { ok: true; value
   return s === null ? { ok: false } : { ok: true, value: s.length <= maxBytes ? v : undefined };
 }
 
+function parseWeaponSlots(raw: unknown): CoopWeaponSlotState[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: CoopWeaponSlotState[] = [];
+  for (const item of raw) {
+    if (out.length >= 16) break;
+    if (!isRecord(item)) continue;
+    const uid = sanitizeStr(item.uid, 64);
+    const id = sanitizeStr(item.id, 64);
+    if (!uid || !id) continue;
+    const evolvedBranch = item.evolvedBranch === 'A' || item.evolvedBranch === 'B' ? item.evolvedBranch : undefined;
+    const unionPartnerId = sanitizeStr(item.unionPartnerId, 64);
+    const unionId = sanitizeStr(item.unionId, 80);
+    const unionName = sanitizeStr(item.unionName, 80);
+    out.push({
+      uid, id,
+      ...(evolvedBranch ? { evolvedBranch } : {}),
+      ...(unionPartnerId ? { unionPartnerId } : {}),
+      ...(unionId ? { unionId } : {}),
+      ...(unionName ? { unionName } : {}),
+    });
+  }
+  return out;
+}
+
+function parseEvolvedBranches(raw: unknown): Record<string, 'A' | 'B'> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, 'A' | 'B'> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(raw)) {
+    if (count >= 16) break;
+    const key = sanitizeStr(k, 64);
+    if (!key || (v !== 'A' && v !== 'B')) continue;
+    out[key] = v;
+    count += 1;
+  }
+  return count > 0 ? out : undefined;
+}
+
 function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   if (!isRecord(raw)) return null;
   const fighter = parseWireFighterName(raw.fighter);
@@ -398,17 +511,21 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   const phaseState = raw.phaseState === null ? { ok: true as const, value: null } : parseBoundedJsonRecord(raw.phaseState, 24_000);
   if (!locked.ok || !stats.ok || !phaseState.ok) return null;
 
-  const weaponStarforge = parseNumberRecord(raw.weaponStarforge, 12, 0, 99);
-  const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 12, 80);
-  const upgrades = parseNumberRecord(raw.upgrades, 24, 0, 20);
+  const weaponSlots = parseWeaponSlots(raw.weaponSlots);
+  const evolvedBranches = parseEvolvedBranches(raw.evolvedBranches);
+  const weaponStarforge = parseNumberRecord(raw.weaponStarforge, 16, 0, 99);
+  const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 16, 80);
+  const upgrades = parseNumberRecord(raw.upgrades, 128, 0, 99);
   const scalingPassive = sanitizeStr(raw.scalingPassive, 80);
   const wardrobe = parseWardrobeLoadout(raw.wardrobe);
   const highlights = parsePlayerHighlightStats(raw.highlights);
 
   return {
     fighter, hearts, maxHearts, coins: optInt(raw.coins, 0, 1_000_000) ?? 0,
-    weapons: parseStringArray(raw.weapons, 12, 64),
-    weaponLevels: parseNumberRecord(raw.weaponLevels, 12, 1, 20) ?? {},
+    weapons: parseStringArray(raw.weapons, 16, 64),
+    weaponLevels: parseNumberRecord(raw.weaponLevels, 16, 1, 20) ?? {},
+    ...(weaponSlots ? { weaponSlots } : {}),
+    ...(evolvedBranches ? { evolvedBranches } : {}),
     ...(isFiniteNum(raw.act) ? { act: clampInt(raw.act, 1, 99) } : {}),
     ...(isFiniteNum(raw.floor) ? { floor: clampInt(raw.floor, 0, 999) } : {}),
     ...(isFiniteNum(raw.startingHints) ? { startingHints: clampInt(raw.startingHints, 0, 50) } : {}),
@@ -618,6 +735,8 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         type: 'PLAYER_HEART_UPDATE', hearts: clampInt(obj.hearts, 0, 50),
         ...(isFiniteNum(obj.maxHearts) ? { maxHearts: clampInt(obj.maxHearts, 1, 50) } : {}),
         ...(isFiniteNum(obj.combo) ? { combo: clampInt(obj.combo, 0, 999) } : {}),
+        ...(typeof obj.caged === 'boolean' ? { caged: obj.caged } : {}),
+        ...(isCoopCageReason(obj.cageReason) ? { cageReason: obj.cageReason } : {}),
       };
     }
     case 'TIME_DELTA': {
@@ -697,7 +816,8 @@ const isValidFightSnapshot = (v: unknown): v is CoopFightSnapshot =>
   (v.outcome === 'active' || v.outcome === 'victory' || v.outcome === 'defeat') &&
   (v.timerRemainingMs === undefined || isNonNeg(v.timerRemainingMs)) &&
   (v.timerUpdatedAt === undefined || isFiniteNum(v.timerUpdatedAt)) &&
-  (v.serverNow === undefined || isFiniteNum(v.serverNow));
+  (v.serverNow === undefined || isFiniteNum(v.serverNow)) &&
+  (v.chronoEpochMs === undefined || isNonNeg(v.chronoEpochMs));
 
 function normalizePlayerFighterInPlace(p: unknown): void {
   if (!isRecord(p)) return;
@@ -712,6 +832,7 @@ const SERVER_VALIDATORS: Record<string, (o: Record<string, unknown>) => boolean>
     const s = o.snapshot;
     const ok = typeof s.code === 'string' && (s.mode === undefined || isCoopRoomMode(s.mode)) &&
       (s.adventureLevelId === undefined || s.adventureLevelId === null || typeof s.adventureLevelId === 'string') &&
+      (s.requiredTraits === undefined || (Array.isArray(s.requiredTraits) && s.requiredTraits.every(isCoopRequiredTrait))) &&
       isCoopPhase(s.phase) && isNonNeg(s.seq) && Array.isArray(s.players) && s.players.every(isValidPlayerInfo) &&
       (s.fight === null || isValidFightSnapshot(s.fight));
     if (ok) (s.players as unknown[]).forEach(normalizePlayerFighterInPlace);
@@ -730,10 +851,10 @@ const SERVER_VALIDATORS: Record<string, (o: Record<string, unknown>) => boolean>
   FIGHT_STARTED: o => isValidFightSnapshot(o.fight) && isNonNeg(o.seq),
   BOSS_DAMAGED: o => isNonEmptyStr(o.fromPlayerId) && isNonNeg(o.amount) && isNonNeg(o.bossHp) && isPos(o.bossMaxHp) && typeof o.lethal === 'boolean' && isNonNeg(o.seq) && (o.combo === undefined || isNonNeg(o.combo)),
   PARRY_SYNC: o => isCoopParryPhase(o.parryPhase) && isNonNeg(o.parryMsLeft) && isNonNeg(o.parryDurationMs) && typeof o.fairnessStalled === 'boolean' && isNonNeg(o.parryStallsUsed) && isRecord(o.boardHasCounter) && isNonNeg(o.totalParries) && isNonNeg(o.seq),
-  TIME_SYNC: o => isNonNeg(o.timerRemainingMs) && isNonNeg(o.timerSec) && isFiniteNum(o.serverNow) && isNonNeg(o.seq) && (o.deltaSec === undefined || isFiniteNum(o.deltaSec)),
+  TIME_SYNC: o => isNonNeg(o.timerRemainingMs) && isNonNeg(o.timerSec) && isFiniteNum(o.serverNow) && isNonNeg(o.seq) && (o.deltaSec === undefined || isFiniteNum(o.deltaSec)) && (o.fightStartedAt === undefined || isFiniteNum(o.fightStartedAt)) && (o.chronoEpochMs === undefined || isNonNeg(o.chronoEpochMs)),
   FIGHT_BREAKDOWN_UPDATED: o => isNonEmptyStr(o.fightId) && isNonEmptyStr(o.playerId) && isRecord(o.breakdown) && isNonNeg(o.seq),
   SYNERGY_SYNC: o => isNonEmptyStr(o.fromPlayerId) && isRecord(o.deltas) && isRecord(o.synergy) && isNonNeg(o.seq),
-  PLAYER_CAGED: o => isNonEmptyStr(o.playerId) && isNonNeg(o.rescueProgress) && isFiniteNum(o.rescueNeeded) && o.rescueNeeded >= 1 && isNonNeg(o.seq),
+  PLAYER_CAGED: o => isNonEmptyStr(o.playerId) && isNonNeg(o.rescueProgress) && isFiniteNum(o.rescueNeeded) && o.rescueNeeded >= 1 && isNonNeg(o.seq) && (o.reason === undefined || isCoopCageReason(o.reason)),
   PLAYER_RESCUE_PROGRESS: o => isNonEmptyStr(o.playerId) && isNonEmptyStr(o.rescuerPlayerId) && isNonNeg(o.rescueProgress) && isFiniteNum(o.rescueNeeded) && o.rescueNeeded >= 1 && isNonNeg(o.seq),
   PLAYER_REVIVED: o => isNonEmptyStr(o.playerId) && isNonNeg(o.hearts) && typeof o.reason === 'string' && REVIVE_REASONS.has(o.reason) && isNonNeg(o.seq),
   GIFT_RECEIVED: o => isNonEmptyStr(o.fromPlayerId) && isNonEmptyStr(o.toPlayerId) && isCoopGiftKind(o.kind) && isNonNeg(o.seq),

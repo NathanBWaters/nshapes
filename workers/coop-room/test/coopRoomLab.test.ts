@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COOP_REVIVE_HEARTS, COOP_ROOM_MODES, isCoopRoomMode, parseClientMessage,
+  COOP_CHRONO_CYCLE_MS, COOP_CHRONO_FAST_MS, COOP_LAB_MAX_HINTS, COOP_REVIVE_HEARTS,
+  COOP_ROOM_MODES, computeCoopChronoState, computeCoopPartyRequiredTraits,
+  computeCoopViceroyQuillBurst, isCoopRoomMode, parseClientMessage, parseServerMessage,
+  scaleCoopPartyTimeDelta,
 } from '../../../src/coop/protocol';
 import {
   closeAll, connectClient, createRoom, expectPhase, getSnap, joinClient, joinParty,
@@ -287,6 +290,132 @@ describe('Summit Peak (mode: lab) 2–8P Co-Op Protocol & Room Loop', () => {
     await readyAndStartLabClimb(clients, 6282);
     expect((await getSnap(stub))?.phase).toBe('fight');
     expect((await getSnap(stub))?.floor).toBe(1);
+
+    closeAll(p1, p2);
+  });
+
+  it('supports Master Plan v3 §8.3: weaponSlots[], 22s Chrono epoch, Viceroy Quill scaling, requiredTrait union, zero Hint leak & personal Lethal Trap cage (100% backward compatible)', async () => {
+    // 1. Pure protocol math & backward-compatibility checks
+    expect(computeCoopPartyRequiredTraits(['Emperor Penguin', 'Chill Capybara'])).toEqual(['color', 'shape']);
+    expect(computeCoopPartyRequiredTraits(['Ember Tiger', 'Emperor Penguin', 'Orange Tabby'])).toEqual(['color']);
+    expect(computeCoopPartyRequiredTraits(['Orange Tabby', 'Monkey'])).toEqual([]);
+
+    expect(computeCoopChronoState(1000, 1000)).toEqual({
+      cycleMs: COOP_CHRONO_CYCLE_MS, phase: 'fast', epochMs: 0, phaseRemainingMs: COOP_CHRONO_FAST_MS,
+    });
+    expect(computeCoopChronoState(1000, 15_500)).toEqual({
+      cycleMs: COOP_CHRONO_CYCLE_MS, phase: 'freeze', epochMs: 14_500, phaseRemainingMs: 7_500,
+    });
+    expect(computeCoopChronoState(1000, 23_500)).toEqual({
+      cycleMs: COOP_CHRONO_CYCLE_MS, phase: 'fast', epochMs: 500, phaseRemainingMs: 13_500,
+    });
+
+    expect(computeCoopViceroyQuillBurst(112_000, 1)).toBe(11_200);
+    expect(computeCoopViceroyQuillBurst(224_000, 2)).toBe(11_200);
+    expect(computeCoopViceroyQuillBurst(448_000, 4)).toBe(11_200);
+    expect(scaleCoopPartyTimeDelta(3, 4)).toBe(0.8);
+    expect(scaleCoopPartyTimeDelta(-12, 3)).toBe(-4);
+
+    // Rejects unknown/hint gift kinds (zero Hint leak on wire)
+    expect(parseClientMessage({ type: 'SEND_GIFT', kind: 'hint' })).toBeNull();
+
+    // Older clients without weaponSlots/caged/cageReason still parse identically
+    expect(parseClientMessage({ type: 'PLAYER_HEART_UPDATE', hearts: 4, maxHearts: 8 })).toEqual({
+      type: 'PLAYER_HEART_UPDATE', hearts: 4, maxHearts: 8,
+    });
+    const legacyServerSnap = parseServerMessage({
+      type: 'TIME_SYNC', timerRemainingMs: 50_000, timerSec: 90, serverNow: 1000, seq: 3,
+    });
+    expect(legacyServerSnap).not.toBeNull();
+
+    // 2. Live DO test: Emperor Penguin ('color') + Chill Capybara ('shape') party union
+    const { stub, clients, p1, p2 } = await setupLabRoom([
+      ['p1', 'Pengu', 'Emperor Penguin'],
+      ['p2', 'Capy', 'Chill Capybara'],
+    ]);
+    const lobbySnap = await getSnap(stub);
+    expect(lobbySnap?.requiredTraits).toEqual(['color', 'shape']);
+
+    await readyAndStartLabClimb(clients, 8383);
+    p1.send({
+      type: 'START_FIGHT',
+      fightId: 'peak-v3-boss',
+      nodeId: 'lab-f6',
+      foeName: 'Chrono-Architect Zero',
+      bossMaxHp: 100_000,
+      timerSec: 120,
+    });
+    const [f1, f2] = await waitAll(clients, 'FIGHT_STARTED', m => m.fight.fightId === 'peak-v3-boss');
+    expect(f1.fight.startedAt).toBe(f2.fight.startedAt);
+    expect(f1.fight.chronoEpochMs).toBe(0);
+
+    // TIME_DELTA broadcasts fightStartedAt & chronoEpochMs in lockstep with serverNow
+    p1.send({ type: 'TIME_DELTA', deltaSec: 3 });
+    const [ts1, ts2] = await waitAll(clients, 'TIME_SYNC', m => m.deltaSec === 3);
+    expect(ts1.fightStartedAt).toBe(f1.fight.startedAt);
+    expect(ts2.fightStartedAt).toBe(f1.fight.startedAt);
+    expect(ts1.chronoEpochMs).toBe(computeCoopChronoState(f1.fight.startedAt, ts1.serverNow).epochMs);
+    expect(ts2.chronoEpochMs).toBe(ts1.chronoEpochMs);
+
+    // SYNC_PLAYER_STATE preserves duplicate weaponSlots[], evolvedBranches, >24 Relics, and clamps lab hints <= 5
+    const manyRelics = Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`relic-${i}`, (i % 3) + 1]));
+    p1.send({
+      type: 'SYNC_PLAYER_STATE',
+      build: {
+        fighter: 'Emperor Penguin',
+        act: 1,
+        floor: 6,
+        hearts: 7,
+        maxHearts: 8,
+        coins: 120,
+        startingHints: 15, // Must clamp to COOP_LAB_MAX_HINTS = 5 in lab mode!
+        weapons: ['prismatic-ray', 'prismatic-ray', 'prism-compass'],
+        weaponLevels: { 'prismatic-ray': 2, 'prism-compass': 2 },
+        weaponSlots: [
+          { uid: 'w-1', id: 'prismatic-ray', evolvedBranch: 'B' },
+          { uid: 'w-2', id: 'prismatic-ray', evolvedBranch: 'B' },
+          { uid: 'w-3', id: 'prism-compass', unionPartnerId: 'prism-compass', unionId: 'union:prism', unionName: 'Solar Sextant' },
+        ],
+        evolvedBranches: { 'prismatic-ray': 'B' },
+        upgrades: manyRelics,
+      },
+    });
+    p1.send({ type: 'REQUEST_SNAPSHOT' });
+    const buildSnap = (await p1.waitType('SNAPSHOT', m => Boolean(playerOf(m.snapshot, 'p1')?.build?.weaponSlots))).snapshot;
+    const p1Build = playerOf(buildSnap, 'p1')?.build;
+    expect(p1Build?.weaponSlots).toHaveLength(3);
+    expect(p1Build?.weaponSlots?.[0]).toEqual({ uid: 'w-1', id: 'prismatic-ray', evolvedBranch: 'B' });
+    expect(p1Build?.weaponSlots?.[2]?.unionName).toBe('Solar Sextant');
+    expect(p1Build?.evolvedBranches).toEqual({ 'prismatic-ray': 'B' });
+    expect(Object.keys(p1Build?.upgrades ?? {})).toHaveLength(32);
+    expect(p1Build?.startingHints).toBe(COOP_LAB_MAX_HINTS);
+
+    // Wild-card gift relays cleanly without mutating hints
+    p1.send({ type: 'SEND_GIFT', kind: 'wild_card', targetPlayerId: 'p2', label: 'Holo Wild-Color!' });
+    await p2.waitType('GIFT_RECEIVED', m => m.kind === 'wild_card' && m.toPlayerId === 'p2');
+    expect(playerOf(await getSnap(stub), 'p1')?.build?.startingHints).toBe(COOP_LAB_MAX_HINTS);
+
+    // Personal Cage on Lethal Trap: P1 fails Lethal Trap with 7/8 ♥ -> ONLY P1 caged (ZERO party wipe!)
+    p1.send({ type: 'PLAYER_HEART_UPDATE', hearts: 7, maxHearts: 8, caged: true, cageReason: 'lethal_trap' });
+    const [cage1, cage2] = await waitAll(clients, 'PLAYER_CAGED', m => m.playerId === 'p1');
+    expect(cage1.reason).toBe('lethal_trap');
+    expect(cage2.reason).toBe('lethal_trap');
+    const midSnap = await getSnap(stub);
+    expect(midSnap?.phase).toBe('fight');
+    expect(midSnap?.fight?.outcome).toBe('active');
+    expect(playerOf(midSnap, 'p1')?.caged).toBe(true);
+    expect(playerOf(midSnap, 'p1')?.hearts).toBe(0);
+    expect(playerOf(midSnap, 'p2')?.caged).toBe(false);
+
+    // Caged P1 cannot deal damage, while uncaged P2 lands scaled Viceroy Quill burst + finishing blow -> victory & P1 revived!
+    p1.send({ type: 'DEAL_DAMAGE', amount: 50_000, combo: 2 });
+    const quillBurst = computeCoopViceroyQuillBurst(100_000, 2);
+    expect(quillBurst).toBe(5_000);
+    p2.send({ type: 'DEAL_DAMAGE', amount: quillBurst, combo: 1 });
+    await p1.waitType('BOSS_DAMAGED', m => m.fromPlayerId === 'p2' && m.bossHp === 95_000);
+    p2.send({ type: 'DEAL_DAMAGE', amount: 95_000, combo: 2 });
+    await p1.waitType('PLAYER_REVIVED', m => m.playerId === 'p1' && m.hearts === COOP_REVIVE_HEARTS && m.reason === 'fight_won');
+    await waitAll(clients, 'FIGHT_ENDED', m => m.outcome === 'victory' && m.nextPhase === 'victory');
 
     closeAll(p1, p2);
   });

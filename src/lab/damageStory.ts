@@ -4,7 +4,7 @@
  * Pure, deterministic data transform that converts Summit Peak's `LabMatchRecord[]`
  * (for a single floor) or `LabFloorDamageEntry[]` (for a full climb) into TrioEvo's
  * canonical `DamageStory` contract so Summit Peak reuses the animated
- * stacked-area SVG damage graph and ranked weapon/source breakdown bars directly!
+ * stacked-area SVG damage graph and ranked weapon/source breakdown bars directly.
  */
 import type { IconName } from '@/components/Icon';
 import {
@@ -30,6 +30,13 @@ interface SourceMeta {
   accent?: string;
 }
 
+const resolveWeaponEvoBranch = (run: LabRunState, wid: string): 'A' | 'B' | undefined => {
+  if (run.evolvedBranches?.[wid]) return run.evolvedBranches[wid];
+  const slot = run.weaponSlots?.find(s => s.id === wid && s.evolvedBranch);
+  if (slot?.evolvedBranch) return slot.evolvedBranch;
+  return run.evolvedWeapons.includes(wid) ? 'A' : undefined;
+};
+
 const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta => {
   if (sourceRef === 'board') {
     return {
@@ -43,10 +50,13 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
   if (sourceRef.startsWith('weapon:')) {
     const wid = sourceRef.slice(7);
     const w = LAB_WEAPON_MAP.get(wid);
-    const evolved = run.evolvedWeapons.includes(wid);
+    const branch = resolveWeaponEvoBranch(run, wid);
+    const slot = run.weaponSlots?.find(s => s.id === wid && s.unionName);
+    const displayName = slot?.unionName
+      ?? (w ? (branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name) : wid);
     return {
       id: `lab_weapon:${wid}`,
-      name: w ? (evolved ? w.evoName : w.name) : wid,
+      name: displayName,
       kind: 'weapon',
       weaponId: LAB_VOICE_MAP[wid] ?? wid,
       icon: w?.icon ?? 'lorc/crossed-swords',
@@ -93,7 +103,7 @@ const fmtMatchClock = (ms: number, matchNum: number): string => {
 /**
  * Build a floor-level `DamageStory` from Summit Peak's chronological `LabMatchRecord[]`
  * so `<BattleDamageStory>` renders the animated cumulative stacked-area SVG chart +
- * ranked weapon/relic/passive bars right inside the Breakdown drawer!
+ * ranked weapon/relic/passive bars right inside the Breakdown drawer.
  */
 export const buildLabFloorDamageStory = (
   run: LabRunState,
@@ -405,17 +415,23 @@ export const describeLabDamageSource = (
   run: LabRunState
 ): { title: string; subtitle: string; description: string; bullets: LabBullets } | null => {
   if (sourceId === 'set:cards') {
-    return { title: 'Your Sets', subtitle: 'Every Set', ...said({ good: [{ icon: 'hit', text: 'The cards you match, with their Holo and spot damage' }] }) };
+    return {
+      title: 'Your Sets',
+      subtitle: 'Every Set',
+      ...said({ good: [{ icon: 'hit', text: 'The cards you match with Holo and Spot Power' }] }),
+    };
   }
   if (sourceId.startsWith('lab_weapon:')) {
     const wid = sourceId.slice(11);
     const w = LAB_WEAPON_MAP.get(wid);
     if (!w) return null;
-    const evolved = run.evolvedWeapons.includes(wid);
+    const branch = resolveWeaponEvoBranch(run, wid);
+    const evolved = Boolean(branch);
+    const title = branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name;
     return {
-      title: evolved ? w.evoName : w.name,
+      title,
       subtitle: evolved ? `Evolved from ${w.name}` : 'Weapon',
-      ...said(labWeaponBullets(wid, evolved)),
+      ...said(labWeaponBullets(wid, evolved, branch)),
     };
   }
   if (sourceId.startsWith('lab_relic:')) {

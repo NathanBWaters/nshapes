@@ -1,9 +1,10 @@
 /**
- * Who is in the cast from the start, who each hero brings along, and the item made for each hero (`signatures.ts`).
+ * Who is in the cast from the start, who each hero brings along, and the Global Signature made
+ * for each hero (`signatures.ts` — Master Plan v3 §4.4).
  *
- * A signature item is an ordinary item in `catalog.ts` with `signatureOf`. It stays out of every shop and chest until a
- * climb has been won as its hero (`progress.ts` puts it in `run.unlockedItems`). From then on it is always for sale in
- * the second shop when you climb as that hero, and turns up for the others like any item of its rarity.
+ * Every hero's OWN Signature is ALWAYS unlocked from Run 1 and guaranteed in Shop 2 (Floor 3),
+ * ending the Signature Catch-22 lockout (Bug B14). Other heroes' Signatures appear as global
+ * cameos at `LAB_SIGNATURE_CAMEO_WEIGHT` (0.5×, max 1 cameo per Shop).
  */
 import type { CharacterName } from '@/types';
 
@@ -33,6 +34,7 @@ export const LAB_FRIEND_OF: Readonly<Partial<Record<CharacterName, CharacterName
 export const heroWhoBrings = (locked: CharacterName): CharacterName | null =>
   (Object.entries(LAB_FRIEND_OF).find(([, friend]) => friend === locked)?.[0] as CharacterName | undefined) ?? null;
 
+/** All 15 Global Signature Relics (re-tiered: 3 T2 / 7 T3 / 5 T4 in `catalog.ts`). */
 export const LAB_SIGNATURE_ITEM: Readonly<Partial<Record<CharacterName, string>>> = {
   'Orange Tabby': 'nine-lives',
   'Sly Fox': 'lightning-tail',
@@ -51,5 +53,36 @@ export const LAB_SIGNATURE_ITEM: Readonly<Partial<Record<CharacterName, string>>
   Monkey: 'top-banana',
 };
 
-/** The shop where your own signature item is always for sale: the one before this floor. */
+export const LAB_SIGNATURE_SET: ReadonlySet<string> = new Set(
+  Object.values(LAB_SIGNATURE_ITEM).filter((id): id is string => Boolean(id))
+);
+
+/** Cross-hero cameo weight in the global Shop pool (max 1 cameo per Shop). */
+export const LAB_SIGNATURE_CAMEO_WEIGHT = 0.5;
+
+/** The shop where your own signature item is always for sale: the one before Floor 3 (Shop 2). */
 export const LAB_SIGNATURE_SHOP_FLOOR = 3;
+
+/** Find which hero owns a Signature relic ID (or null for non-signature relics). */
+export const signatureOwnerOf = (relicId: string): CharacterName | null => {
+  for (const [hero, sigId] of Object.entries(LAB_SIGNATURE_ITEM)) {
+    if (sigId === relicId) return hero as CharacterName;
+  }
+  return null;
+};
+
+/**
+ * Own hero's Signature is ALWAYS unlocked from Run 1 (fixes Bug B14 Signature Catch-22 Lockout!).
+ * Other heroes' Signatures are available as cross-hero cameos once won (or globally when `allowGlobalCameos` is true).
+ */
+export const isSignatureUnlockedForHero = (
+  hero: CharacterName,
+  relicId: string,
+  unlockedItems?: readonly string[],
+  allowGlobalCameos = true
+): boolean => {
+  if (!LAB_SIGNATURE_SET.has(relicId)) return true;
+  if (LAB_SIGNATURE_ITEM[hero] === relicId) return true;
+  if (allowGlobalCameos) return true;
+  return Boolean(unlockedItems?.includes(relicId));
+};

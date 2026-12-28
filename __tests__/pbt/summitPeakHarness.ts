@@ -28,6 +28,7 @@ LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
 computeLabLiveStats,
+findValidLabSets,
 isLabCardMarked,
 LAB_FINAL_FLOOR,
 LAB_GRID_COLS,
@@ -35,6 +36,7 @@ LAB_MAX_BOARD,
 LAB_MAX_CHAIN_STEPS,
 LAB_MAX_WEAPONS,
 LAB_MIN_BOARD,
+maxLabWeaponsFor,
 } from '@/lab/engine';
 import type {
 ChainStep,
@@ -482,8 +484,8 @@ export const assertSummitPeakInvariants = (
 
   const maxHearts = assertNonNegativeFinite(run.maxHearts, 'run.maxHearts', ctx);
   const hearts = assertNonNegativeFinite(run.hearts, 'run.hearts', ctx);
-  if (maxHearts < 3) {
-    throw new Error(`${ctx} maxHearts (${maxHearts}) fell below floor of 3`);
+  if (maxHearts < 1) {
+    throw new Error(`${ctx} maxHearts (${maxHearts}) fell below hard floor of 1`);
   }
   if (hearts < 0 || hearts > maxHearts) {
     throw new Error(`${ctx} hearts (${hearts}) out of bounds [0, ${maxHearts}]`);
@@ -500,11 +502,9 @@ export const assertSummitPeakInvariants = (
   assertAllObjectNumbersFinite(run.attrs as unknown as Record<string, unknown>, 'run.attrs', ctx, ATTR_ALLOW_NEGATIVE);
   assertAllObjectNumbersFinite(run.stats as unknown as Record<string, unknown>, 'run.stats', ctx);
 
-  if (run.weapons.length > LAB_MAX_WEAPONS) {
-    throw new Error(`${ctx} weapons.length (${run.weapons.length}) > LAB_MAX_WEAPONS (${LAB_MAX_WEAPONS})`);
-  }
-  if (new Set(run.weapons).size !== run.weapons.length) {
-    throw new Error(`${ctx} Duplicate weapon IDs in run.weapons: [${run.weapons.join(', ')}]`);
+  const heroMaxWeapons = maxLabWeaponsFor(run);
+  if (run.weapons.length > heroMaxWeapons) {
+    throw new Error(`${ctx} weapons.length (${run.weapons.length}) > maxLabWeaponsFor (${heroMaxWeapons})`);
   }
   for (const wid of run.weapons) {
     if (!LAB_WEAPON_MAP.has(wid)) {
@@ -545,8 +545,8 @@ export const assertSummitPeakInvariants = (
     for (let i = 0; i < run.shop.offers.length; i++) {
       const o = run.shop.offers[i];
       const p = assertFiniteNumber(o.price, `run.shop.offers[${i}].price`, ctx);
-      if (p <= 0) {
-        throw new Error(`${ctx} Non-positive offer price at index ${i}: ${p}`);
+      if (p < 0 || (p === 0 && !o.gift)) {
+        throw new Error(`${ctx} Invalid offer price at index ${i}: ${p}`);
       }
       if (o.kind === 'weapon' && !LAB_WEAPON_MAP.has(o.itemId)) {
         throw new Error(`${ctx} Unknown weapon offer "${o.itemId}"`);
@@ -563,7 +563,12 @@ export const assertSummitPeakInvariants = (
   if (liveStats.critMult < 2.0) {
     throw new Error(`${ctx} liveStats.critMult (${liveStats.critMult}) < 2.0`);
   }
-  if (liveStats.boardSize < LAB_MIN_BOARD || liveStats.boardSize > LAB_MAX_BOARD || liveStats.boardSize % 3 !== 0) {
+  if (
+    !Number.isInteger(liveStats.boardSize) ||
+    liveStats.boardSize < LAB_MIN_BOARD ||
+    liveStats.boardSize > LAB_MAX_BOARD ||
+    (!fight && liveStats.boardSize % 3 !== 0)
+  ) {
     throw new Error(`${ctx} Invalid liveStats.boardSize: ${liveStats.boardSize}`);
   }
 
@@ -616,10 +621,10 @@ export const assertSummitPeakInvariants = (
       assertNonNegativeFinite(fight.slotPower[i], `fight.slotPower[${i}]`, ctx);
     }
 
-    // Board dimensions & unique IDs
+    // Board dimensions & unique IDs (Board Shrinker may shrink 1 card at a time down to LAB_MIN_BOARD=6!)
     const boardLen = fight.board.length;
-    if (boardLen < LAB_MIN_BOARD || boardLen > LAB_MAX_BOARD || boardLen % 3 !== 0) {
-      throw new Error(`${ctx} Invalid board.length=${boardLen} (expected multiple of 3 in [${LAB_MIN_BOARD}, ${LAB_MAX_BOARD}])`);
+    if (!Number.isInteger(boardLen) || boardLen < LAB_MIN_BOARD || boardLen > LAB_MAX_BOARD) {
+      throw new Error(`${ctx} Invalid board.length=${boardLen} (expected integer in [${LAB_MIN_BOARD}, ${LAB_MAX_BOARD}])`);
     }
     const cardIds = new Set<string>();
     for (let i = 0; i < boardLen; i++) {
@@ -633,8 +638,8 @@ export const assertSummitPeakInvariants = (
       cardIds.add(card.id);
     }
 
-    // Zero deadlock: guaranteed >= 1 legal Set under activeAttributes
-    const validSets = allSets(fight.board, fight.activeAttributes);
+    // Zero deadlock: guaranteed >= 1 legal Set under activeAttributes (including Single-Trait Wilds)
+    const validSets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 1 });
     if (validSets.length < 1) {
       throw new Error(
         `${ctx} Board deadlock! 0 valid Sets on ${boardLen}-card board under [${fight.activeAttributes.join(', ')}]`

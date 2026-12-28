@@ -10,7 +10,8 @@ import { LabGrowthStrip } from '@/lab/LabGrowthStrip';
 import type { ChainStep, LabGain, LabGrowth } from '@/lab/types';
 import { allSets } from '@/utils/setMath';
 
-const boot = (view: 'fight' | 'shop', floor: number, seed: number) => bootLabState(view, { fighter: 'Orange Tabby', floor, seed } as Parameters<typeof bootLabState>[1]);
+const boot = (view: 'fight' | 'shop', floor: number, seed: number, fighter: 'Orange Tabby' | 'Sly Fox' = 'Sly Fox') =>
+  bootLabState(view, { fighter, floor, seed } as Parameters<typeof bootLabState>[1]);
 const byId = (gains: readonly LabGain[]) => Object.fromEntries(gains.map(g => [g.id, g.amount]));
 
 describe('a Set', () => {
@@ -32,16 +33,17 @@ describe('a Set', () => {
     expect(raised).toBeGreaterThan(8);
   });
 
-  it('never lowers a stat because a second item has a lower cap for it', () => {
-    // Fire is at 70% from one item, and Speed Sparks, which stops at 60%, goes off on the same fast Set.
-    const booted = boot('fight', 5, 39);
+  it('never lowers a stat and lets uncapped Speed Sparks scale past old hidden 60% ceiling (Bug R4)', () => {
+    // Master Plan v3 killed Speed Sparks's hidden 60% raiseTo cap: starting at 70% raises cleanly by +15% to 85%!
+    const booted = boot('fight', 5, 39, 'Orange Tabby');
     if (!booted.fight) throw new Error('no fight');
     const run = { ...booted.run, relics: ['speed-sparks'] };
     const fight = { ...booted.fight, tempFireBonusPct: 70, lastMatchAtMs: booted.fight.elapsedMs };
     for (const set of allSets(fight.board, fight.activeAttributes)) {
-      const { steps } = resolveLabMatch(run, fight, set);
+      const { steps, fight: after } = resolveLabMatch(run, fight, set);
       expect(steps.some(x => x.sourceRef === 'relic:speed-sparks')).toBe(true);
-      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([]);
+      expect(after.tempFireBonusPct).toBe(85);
+      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([{ id: 'fire', amount: 15 }]);
     }
   });
 
@@ -95,8 +97,8 @@ describe('the seats', () => {
 
 describe('a floor', () => {
   it('tells the Shop what grew, the biggest step first, and only what grew', () => {
-    const grew = boot('shop', 5, 39).run.lastVictory?.grew ?? [];
-    expect(grew.length).toBeGreaterThan(2);
+    const grew = boot('shop', 5, 39, 'Sly Fox').run.lastVictory?.grew ?? [];
+    expect(grew.length).toBeGreaterThanOrEqual(2);
     grew.forEach(g => expect(g.to).toBeGreaterThan(g.from));
     const step = (g: LabGrowth) => (g.to - g.from) / Math.max(10, g.from);
     grew.slice(1).forEach((g, i) => expect(step(g)).toBeLessThanOrEqual(step(grew[i])));
