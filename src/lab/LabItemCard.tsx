@@ -14,15 +14,15 @@ import type { AttributeName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { LAB_ATTR_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
+import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
 import { LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import type { LabComposedUnion } from './unions';
-import type { CrimsonDareDef, LabAttrId, LabBullets as Bullets, LabRarity } from './types';
+import type { CrimsonDareDef, LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
 
-export type LabItemKind = 'weapon' | 'relic';
-export type LabCardKind = LabItemKind | 'union' | 'craft' | 'dare';
+export type LabItemKind = LabShopOfferKind;
+export type LabCardKind = LabShopOfferKind | 'union';
 
 export interface LabItemInfo {
   id: string; kind: LabCardKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
@@ -57,6 +57,23 @@ export const labItemInfo = (
       bullets: labWeaponBullets(id, evolved, branch) ?? NO_BULLETS,
       fullRule: evolved ? evoBranch.desc : w.summary,
     };
+  }
+  if (kind === 'craft') {
+    const c = LAB_SHOP_CRAFT_MAP.get(id);
+    if (!c) return null;
+    return labCraftItemInfo({
+      id: c.id,
+      name: c.name,
+      icon: c.icon,
+      accent: c.accent,
+      goodText: c.goodText,
+      badText: c.badText,
+      rarity: c.rarity,
+    });
+  }
+  if (kind === 'dare') {
+    const d = LAB_CRIMSON_DARE_MAP.get(id);
+    return d ? labDareItemInfo(d) : null;
   }
   const r = LAB_RELIC_MAP.get(id);
   return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId, fullRule: r.summary } : null;

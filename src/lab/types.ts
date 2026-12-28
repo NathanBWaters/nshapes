@@ -706,7 +706,39 @@ export interface LabPendingTreasureChest {
   skipCoins: number;
 }
 
-export type LabShopOfferKind = 'weapon' | 'relic';
+export type LabShopOfferKind = 'weapon' | 'relic' | 'craft' | 'dare';
+
+/** Unified Shop Deck-Upgrade or Board-Tile item definition (rolled directly inside the 4-card Shop!). */
+export interface LabShopCraftDef {
+  id: string;
+  name: string;
+  icon: IconName;
+  accent: string;
+  rarity: LabRarity;
+  price: number;
+  goodText: string;
+  badText?: string;
+  summary: string;
+  /** Optional synergy tags so Shop "Fits your hero" / affinity highlights connect naturally. */
+  tags?: readonly LabAttrId[];
+  /** Board-tile placement stamp (clicking & buying opens the live board grid to pick a tile!). */
+  boardTileStamp?: 'power' | 'echo_well';
+  /** Deck mutation kind for instant deck upgrade items (omitted for board-tile items). */
+  craftKind?:
+    | 'remove_5_trait'
+    | 'repaint_8_trait'
+    | 'glass_coat'
+    | 'gold_dip'
+    | 'gold_bonus'
+    | 'sticky_coat'
+    | 'steel_forge'
+    | 'wild_stamp'
+    | 'retrigger_pack'
+    | 'pop_off_stamp';
+  craftCount?: number;
+  craftAmount?: number;
+  craftStamp?: 'oil_slick' | 'powder_seal' | 'prism_splitter' | 'mirror_stamp' | 'time_crystal' | 'echo_well';
+}
 
 export interface LabShopOffer {
   id: string;
@@ -743,7 +775,7 @@ export interface LabShopState {
   slotForgeCount: number;
   linkForgeCount: number;
   healed: boolean;
-  /** Optional Crimson Dare available on this Shop visit (Shops 2–5). */
+  /** Legacy field preserved as null (high-risk Dare items now roll directly inside `offers`). */
   dareOffer?: CrimsonDareId | null;
 }
 

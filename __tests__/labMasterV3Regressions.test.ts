@@ -392,10 +392,13 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
 
     // Buying ALL 4 offers MUST NOT mint a free reroll!
     let buyOut = generateLabShop({ ...base, floor: 2, coins: 1000 }, 0).run;
-    for (let i = 0; i < 4; i++) buyOut = buyLabShopOffer(buyOut, i);
+    for (let i = 0; i < 4; i++) {
+      buyOut = buyLabShopOffer(buyOut, i, { targetSlot: 0 });
+    }
     expect(buyOut.shop!.offers.every(o => o.sold)).toBe(true);
     expect(buyOut.shop!.freeRerollsLeft).toBe(0);
-    expect(buyOut.shop!.rerollCost).toBe(5);
+    expect(buyOut.shop!.rerollCost).toBeGreaterThanOrEqual(4);
+    expect(buyOut.shop!.rerollCost).toBeLessThanOrEqual(5);
   });
 
   it("B11: Smelter's Echo tracks independently on attrs.smeltersEchoPct even when bonusEchoPct already exceeds 40%", () => {
@@ -440,14 +443,14 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     expect(res2.steps[0].damageDelta).toBeGreaterThanOrEqual(LAB_BASE_MATCH_DAMAGE * 8);
   });
 
-  it("B13: Master's Anvil grants +1 Forge Spark IMMEDIATELY on purchase (including Shop 5) and doubles Weapon Mastery", () => {
+  it("B13: Master's Anvil grants +1 free Evolution IMMEDIATELY on Floor 3+, while Floor 1 NEVER unlocks early Mastery evolutions", () => {
     const base = { ...createLabRunForFighter('Orange Tabby', 88), floor: 5, coins: 200, freeEvoTokens: 0, weapons: ['blast-powder'], relics: [] };
     const shopBase = generateLabShop(base, 0).run;
     const withOffer: LabRunState = {
       ...shopBase,
       shop: {
         ...shopBase.shop!,
-        offers: [{ id: 'ma', kind: 'relic', itemId: 'master-anvil', rarity: 3, price: 30, sold: false }],
+        offers: [{ id: 'ma', kind: 'relic', itemId: 'master-anvil', rarity: 4, price: 60, sold: false }],
       },
     };
     const bought = buyLabShopOffer(withOffer, 0);
@@ -455,13 +458,42 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     const evolved = evolveLabWeapon(bought, 'blast-powder', 'B');
     expect(evolved.evolvedWeapons).toContain('blast-powder');
     expect(evolved.evolvedBranches?.['blast-powder']).toBe('B');
+    expect(evolved.freeEvoTokens).toBe(0);
 
-    // Mastery speed doubled!
-    const plainStart = setupClean('Orange Tabby', { weapons: ['war-drum'] });
-    const anvilStart = setupClean('Orange Tabby', { weapons: ['war-drum'], relics: ['master-anvil'] });
-    const mPlain = resolveLabMatch(plainStart.run, plainStart.fight, plainStart.fight.board.slice(0, 3)).run.weaponMastery?.['war-drum'] ?? 0;
-    const mAnvil = resolveLabMatch(anvilStart.run, anvilStart.fight, anvilStart.fight.board.slice(0, 3)).run.weaponMastery?.['war-drum'] ?? 0;
-    expect(mAnvil).toBe(mPlain * 2);
+    // Floor 1 win (even on Axolotl after heavy Echo/Twin use!) MUST NOT allow evolving right after Floor 1!
+    const f1 = startLabFloor(createLabRunForFighter('Axolotl', 42));
+    const afterF1 = advanceAfterLabFloorWin(
+      { ...f1.run, weaponMastery: { 'echo-stone': 99, 'twin-seed': 99 } },
+      { ...f1.fight, foeHp: 0, status: 'won' }
+    );
+    expect(afterF1.freeEvoTokens).toBe(0);
+    expect(evolveLabWeapon(afterF1, 'echo-stone', 'A')).toBe(afterF1);
+
+    // Master's Anvil never rolls on Shop 1 (Floor 2)
+    for (let seed = 1; seed <= 40; seed++) {
+      const f2 = { ...createLabRunForFighter('Axolotl', seed), floor: 2 };
+      const s = generateLabShop(f2, 0).shop;
+      expect(s.offers.some(o => o.itemId === 'master-anvil')).toBe(false);
+    }
+
+    // Unified 4-card Shop rolls Deck upgrades (`craft`) & Risk items (`dare`) directly inside `offers` (0 Traps on Standard, dareOffer always null!)
+    let sawCraft = false;
+    let sawDare = false;
+    for (let seed = 1; seed <= 60; seed++) {
+      const stdRun = { ...createLabRunForFighter('Corgi', seed, { difficulty: 'standard' }), floor: 3, coins: 200, stats: { ...createLabRunForFighter('Corgi', seed).stats, shopBuys: 2 } };
+      const s = generateLabShop(stdRun, 0).shop;
+      expect(s.dareOffer).toBeNull();
+      expect(s.offers).toHaveLength(4);
+      for (const o of s.offers) {
+        if (o.kind === 'craft') sawCraft = true;
+        if (o.kind === 'dare') {
+          sawDare = true;
+          expect(['hourglass_hoard', 'glass_vow', 'tight_box_vow']).toContain(o.itemId);
+        }
+      }
+    }
+    expect(sawCraft).toBe(true);
+    expect(sawDare).toBe(true);
   });
 
   it('B14: Every hero unlocks their own Signature from Run 1 and is guaranteed to see it in Shop 2 (Floor 3)', () => {

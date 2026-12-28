@@ -742,7 +742,8 @@ export const activateCrimsonDare = (
   run: LabRunState,
   dareId: CrimsonDareId,
   difficulty: LabDifficultyId = 'standard',
-  existingRuntime?: LabCrimsonDareRuntimeState
+  existingRuntime?: LabCrimsonDareRuntimeState,
+  opts?: { priceOverride?: number }
 ): DareActivationResult => {
   const diff = labDifficulty(difficulty);
   const dare = LAB_CRIMSON_DARES.find(d => d.id === dareId);
@@ -769,13 +770,14 @@ export const activateCrimsonDare = (
       coinsSpent: 0,
     };
   }
-  if (run.coins < dare.price) {
+  const effectivePrice = opts?.priceOverride !== undefined ? Math.max(0, opts.priceOverride) : dare.price;
+  if (run.coins < effectivePrice) {
     return { ok: false, reason: 'Not enough coins for this Dare.', run, dareRuntime: rt, coinsSpent: 0 };
   }
 
   const nextRun: LabRunState = {
     ...run,
-    coins: run.coins - dare.price,
+    coins: run.coins - effectivePrice,
     activeDares: [...new Set([...(run.activeDares ?? []), dareId])],
     deck: run.deck ? run.deck.map(c => ({ ...c })) : undefined,
   };

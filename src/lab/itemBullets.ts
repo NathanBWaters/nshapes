@@ -53,7 +53,7 @@ export const LAB_HERO_BULLETS: Partial<Record<CharacterName, LabBullets>> = {
     { bad: ['hit', '−30% damage on manual Sets'] }
   ),
   Monkey: does(
-    [['copy', 'Left and Right cards mirror across'], ['hit', 'Pops opposite cards at 65% damage']],
+    [['copy', 'Left and Right cards mirror across'], ['hit', 'Pops opposite cards at 70% damage']],
     { bad: ['board', 'Middle column cards never mirror'] }
   ),
   Panda: does(
@@ -127,8 +127,8 @@ export const LAB_WEAPON_BULLETS: Readonly<Record<string, LabBullets>> = {
   'aegis-ward': does([['shields', '+2 Shields every floor'], ['laser', '+8 damage and +15% Laser a Shield']]),
   'trash-compactor': does([['hit', '+18 damage every Set'], ['blast', '+25% Blast chance']], { bad: ['board', '−3 cards on the board'] }),
   'crossbow-sight': does([['crit', '+25% Crit chance'], ['marks', 'Marked cards always Crit']]),
-  'bowling-ball': does([['hit', '+12 damage a card for 2 in a line'], ['hit', '+50 damage for all 3 in a line']]),
-  'card-lasso': does([['hit', '+10 damage per card caught'], ['hit', '+5 power on cards caught inside']], { when: 'Cards caught between your 3' }),
+  'bowling-ball': does([['hit', '+12 damage a card for 2 in a line'], ['hit', '+65 damage for all 3 in a line']]),
+  'card-lasso': does([['hit', '+14 damage per card caught'], ['hit', '+5 power on cards caught inside']], { when: 'Cards caught between your 3' }),
   'twin-seed': does([['clones', '30% chance a new card is a Twin'], ['hit', '+28 damage when you pop a Twin']]),
   'golden-goose': does([['holo', '1 card turns Holo or Gold']], { when: 'Every safe Set without the Egg', bad: ['mistake', 'Matching the Egg breaks it'] }),
   'clone-mirror': does([['clones', 'Copies your last card onto 2 spots'], ['clones', '15% chance to copy it onto 6 spots']]),
@@ -210,7 +210,7 @@ export const LAB_WEAPON_EVO_B_BULLETS: Readonly<Record<string, LabBullets>> = {
   'trash-compactor': does([['board', 'Shrinks 3 more cards down to 6'], ['hit', 'Double damage at 6 cards']]),
   'crossbow-sight': does([['crit', 'Marked Crits deal triple damage'], ['laser', 'Fires 1 free Laser']]),
   'bowling-ball': does([['blast', 'Every 3rd Strike wipes the board'], ['hit', 'Double Bowling damage']]),
-  'card-lasso': does([['hit', 'Caught cards add +16 damage'], ['blast', 'Catch 4 for 1 free Blast']]),
+  'card-lasso': does([['hit', 'Caught cards add +24 damage'], ['blast', 'Catch 4 for 1 free Blast']]),
   'twin-seed': does([['hit', 'Popping a Twin deals +55 damage'], ['blast', 'Fires 1 free Blast']]),
   'golden-goose': does([['hit', 'Safe Sets store +40% power'], ['hit', 'Match the Egg to unleash it']]),
   'clone-mirror': does([['hit', 'Double damage'], ['holo', 'Turns 2 new cards Holo']], { set: 'identical' }),
@@ -330,7 +330,7 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = {
   'executioners-crown': does([['crit', '+40% Crit chance'], ['crit', 'Crits deal ×2.5 damage']], { bad: ['vitality', '−2 Max Hearts'], trimmed: true }),
   'immortal-bloom': does([['vitality', '+1 Max Heart'], ['crit', '+35% Crit and +25% Echo if full']], { trimmed: true }),
   'chain-reaction': does([['echo', 'Echoes can chain 3 deep'], ['echo', '+5% Echo all climb every Echo']], { bad: ['hit', '−15% damage'] }),
-  'master-anvil': does([['evolve', '+1 free Evolution Spark right away'], ['evolve', 'Doubles Weapon Mastery speed']]),
+  'master-anvil': does([['evolve', '+1 free weapon Evolution right away']]),
   'five-star-genius': does([['evolve', '+1 Hint'], ['hit', '+60% damage all climb']], { when: '5 All-Different Sets in a row' }),
   'northern-lights': does([['laser', 'Rainbow Sets fire 2 extra Lasers'], ['laser', 'All Lasers deal double damage']]),
   'high-tide': does([['echo', 'Echoes deal double damage'], ['vitality', '+1 Max Heart at full hearts']]),

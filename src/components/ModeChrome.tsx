@@ -99,21 +99,30 @@ export const GoldPlayPlate: React.FC<{
 
 /** A small picture button beside the plate, with its name under it. */
 export const DockButton: React.FC<{
-  testID?: string; craftIcon: CraftIconName; label: string; onPress: () => void; disabled?: boolean; badge?: boolean; accessibilityLabel?: string;
-}> = ({ testID, craftIcon, label, onPress, disabled = false, badge, accessibilityLabel }) => {
+  testID?: string; craftIcon: CraftIconName; label: string; onPress: () => void;
+  disabled?: boolean; badge?: boolean; countBadge?: number; compact?: boolean; accessibilityLabel?: string;
+}> = ({ testID, craftIcon, label, onPress, disabled = false, badge, countBadge, compact = false, accessibilityLabel }) => {
   const textScale = useTextScale();
   const { pressStyle, onPressIn, onPressOut } = useDockPress(disabled, 0);
+  const iconSize = compact ? 30 : 38;
   return (
     <AnimatedPressable testID={testID} onPress={onPress} disabled={disabled} onPressIn={onPressIn} onPressOut={onPressOut}
-      accessibilityRole="button" accessibilityState={{ disabled }} style={[s.dockBtn, pressStyle]} accessibilityLabel={accessibilityLabel ?? label}>
-      <View style={s.dockIconSlot}>
+      accessibilityRole="button" accessibilityState={{ disabled }} style={[s.dockBtn, compact && s.dockBtnCompact, pressStyle]} accessibilityLabel={accessibilityLabel ?? label}>
+      <View style={[s.dockIconSlot, compact && s.dockIconSlotCompact]}>
         {disabled ? <Image source={NB3_ASSETS.mapIconLock} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockLockImg} />
           : craftIcon === 'book' ? <Image source={NB3_ASSETS.mapIconGuide} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockGuideImg} />
           : craftIcon === 'campfire' ? <Image source={NB3_ASSETS.mapIconCampfire} resizeMode="contain" accessibilityIgnoresInvertColors style={s.dockCampImg} />
-          : <CraftIcon name={craftIcon} size={38} sticker stickerBorderPx={3.0} />}
+          : <CraftIcon name={craftIcon} size={iconSize} sticker stickerBorderPx={compact ? 2.4 : 3.0} />}
         {badge && <View style={[s.badgeDot, PAPER_SHADOW.sm]} />}
+        {countBadge !== undefined && (
+          <View style={[s.countBadgePill, PAPER_SHADOW.sm]}>
+            <Text style={s.countBadgeText} numberOfLines={1}>{countBadge}</Text>
+          </View>
+        )}
       </View>
-      <View style={s.dockLabelPill}><Text style={[s.dockLabel, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{label}</Text></View>
+      <View style={[s.dockLabelPill, compact && s.dockLabelPillCompact]}>
+        <Text style={[s.dockLabel, { fontSize: scaleText(compact ? 10.5 : 11.5, textScale) }]} numberOfLines={1}>{label}</Text>
+      </View>
     </AnimatedPressable>
   );
 };
@@ -147,11 +156,30 @@ const s = StyleSheet.create({
   plateSubNarrow: { fontSize: 11.2 },
 
   dockBtn: { position: 'relative', alignItems: 'center', justifyContent: 'center', minWidth: 58, paddingHorizontal: 2, paddingVertical: 1, gap: 2, zIndex: 3 },
+  dockBtnCompact: { minWidth: 46, paddingHorizontal: 1 },
   dockIconSlot: { position: 'relative', width: 46, height: 40, alignItems: 'center', justifyContent: 'center' },
+  dockIconSlotCompact: { width: 38, height: 34 },
   dockGuideImg: { width: 44, height: 36 },
   dockCampImg: { width: 36, height: 42 },
   dockLockImg: { width: 24, height: 30 },
   dockLabelPill: { backgroundColor: PAPER.cream, borderRadius: 6, borderWidth: 1, borderColor: '#D4C1A0', paddingHorizontal: 8, paddingVertical: 1 },
+  dockLabelPillCompact: { paddingHorizontal: 5, paddingVertical: 0.5 },
   dockLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.2 },
   badgeDot: { position: 'absolute', top: -1, right: -1, width: 11.5, height: 11.5, borderRadius: 6, backgroundColor: '#E04741', borderWidth: 1.8, borderColor: '#FFFFFF', zIndex: 6 },
+  countBadgePill: {
+    position: 'absolute',
+    top: -2,
+    right: -4,
+    minWidth: 20,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: 9,
+    backgroundColor: '#5B3E20',
+    borderWidth: 1.4,
+    borderColor: '#FFFDF7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 6,
+  },
+  countBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFDF7', fontVariant: ['tabular-nums'] },
 });

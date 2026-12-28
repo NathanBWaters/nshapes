@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E94",
-  "currentAppVersion": "0.1.481",
+  "currentEraId": "E95",
+  "currentAppVersion": "0.1.482",
   "eras": [
     {
       "id": "E0",
@@ -1886,11 +1886,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E95",
+      "minVersion": "0.1.482",
+      "date": "2026-12-28",
+      "commit": "f4b6fe82",
+      "summary": "Simplify Shop to unified 4-card pool (fold Deck upgrades, Board-Tile items & Risk/Dare items into regular Shop cards, delete Forge button/menu & separate Craft/Dare strip), move Deck to bottom-left dock beside Build & Damage, restrict Evolutions to Floor 3/5 Elites & Floor 3+ Master's Anvil, recalibrate base weapon procs & Monkey mirror",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "c2af53d65a378e80",
+      "src/lab/engine.ts": "6d76c6614bab00e9",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
@@ -1899,7 +1912,7 @@
         "blast-powder": "eac6960e4fb99d6a",
         "bonsai-sapling": "28150697a778591b",
         "bowling-ball": "dd6194556f18f23e",
-        "card-lasso": "ba243b078c995ace",
+        "card-lasso": "4f6e72b647c5a44a",
         "chaos-shard": "c1038d1accbf3624",
         "clone-mirror": "d8e4104a5e797caf",
         "crossbow-sight": "e779d5517143a114",

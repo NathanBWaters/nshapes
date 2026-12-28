@@ -351,4 +351,94 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(view2.getByTestId('lab-shop-understudy-status')).toBeTruthy();
     expect(collectText(view2.toJSON())).toContain('← COPIES Blast Powder');
   });
+
+  it('renders simplified unified 4-card Shop (no Forge/Craft/Dare strips, bottom-left Build/Deck/Damage dock, Elite-only Evos)', () => {
+    const started = startLabFloor(createLabRunForFighter('Axolotl', 42));
+    const afterF1 = advanceAfterLabFloorWin(
+      { ...started.run, weaponMastery: { 'echo-stone': 99, 'twin-seed': 99 } },
+      { ...started.fight, foeHp: 0, status: 'won' }
+    );
+    const withTileItem = {
+      ...afterF1,
+      coins: 120,
+      shop: {
+        ...afterF1.shop!,
+        offers: [
+          ...afterF1.shop!.offers.slice(0, 3),
+          { id: 'offer-tile', kind: 'craft' as const, itemId: 'craft-tile-power', rarity: 2 as const, price: 20, sold: false },
+        ],
+      },
+    };
+    const onBuyOffer = jest.fn();
+    const onOpenDeck = jest.fn();
+    const view = render(
+      wrap(
+        <LabShopView
+          run={withTileItem}
+          funRating={null}
+          funTags={[]}
+          onboardingStage={3}
+          onRateFight={() => {}}
+          onBuyOffer={onBuyOffer}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onHeal={() => {}}
+          onOpenEvoModal={() => {}}
+          onOpenBuild={() => {}}
+          onOpenDeck={onOpenDeck}
+          onOpenBreakdown={() => {}}
+          onNextFloor={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+
+    // Zero Forge button / menu, zero separate Deck Craft / Crimson Dare strip!
+    expect(view.queryByTestId('lab-shop-quick-bar')).toBeNull();
+    expect(view.queryByTestId('lab-shop-forge-pill')).toBeNull();
+    expect(view.queryByTestId('lab-shop-craft-dare-strip')).toBeNull();
+    expect(view.queryByTestId('lab-shop-craft-tile')).toBeNull();
+    expect(view.queryByTestId('lab-shop-dare-tile')).toBeNull();
+    expect(view.queryByTestId('lab-shop-forge-tile')).toBeNull();
+
+    // No Floor-1 evolution button even with maxed mastery!
+    expect(view.queryByTestId('lab-shop-open-evo')).toBeNull();
+
+    // Bottom-left dock has Build + Deck + Damage cleanly beside Fight Floor 2!
+    expect(view.getByTestId('lab-shop-dock-left')).toBeTruthy();
+    expect(view.getByTestId('lab-shop-build-btn')).toBeTruthy();
+    expect(view.getByTestId('lab-shop-deck-pill')).toBeTruthy();
+    expect(view.getByTestId('lab-shop-next-floor')).toBeTruthy();
+    fireEvent.press(view.getByTestId('lab-shop-deck-pill'));
+    expect(onOpenDeck).toHaveBeenCalledTimes(1);
+
+    // Clicking a Board-Tile item in the regular 4 offers opens the live board tile picker!
+    fireEvent.press(view.getByTestId('lab-shop-offer-3'));
+    expect(view.getByTestId('lab-board-forge-modal')).toBeTruthy();
+    expect(onBuyOffer).not.toHaveBeenCalled();
+
+    // Floor 3 Elite spark (`freeEvoTokens: 1`) unlocks Evolve button!
+    const withSpark = { ...withTileItem, floor: 4, freeEvoTokens: 1 };
+    const viewSpark = render(
+      wrap(
+        <LabShopView
+          run={withSpark}
+          funRating={null}
+          funTags={[]}
+          onRateFight={() => {}}
+          onBuyOffer={onBuyOffer}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onHeal={() => {}}
+          onOpenEvoModal={() => {}}
+          onOpenBuild={() => {}}
+          onOpenDeck={onOpenDeck}
+          onOpenBreakdown={() => {}}
+          onNextFloor={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+    expect(viewSpark.getByTestId('lab-shop-open-evo')).toBeTruthy();
+  });
 });

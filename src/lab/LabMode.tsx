@@ -71,15 +71,12 @@ import { buildLabClimbDamageStory } from './damageStory';
 import { labDifficultyFromRank, labDifficultyRank, labEnemyFor } from './difficulty';
 import { labSourceCopy } from './LabBullets';
 import {
-  acceptLabCrimsonDare,
   addFloorToStats,
   advanceAfterLabFloorWin,
   applyCoopLabBossHp,
   applyCoopLabGift,
-  applyLabBoardForgeSlot,
   applyLabMistake,
   buyAndFuseLabShopOffer,
-  buyLabCraftAction,
   buyLabShopOffer,
   canUseHintWithDare,
   claimLabTreasureChoice,
@@ -103,16 +100,13 @@ import {
   retryLabFloor,
   skipLabTreasureChest,
   startLabFloor,
-  targetLabBoardSize,
   tickLabFightEnemy,
   toggleLabShopLock,
   type LabFightRuntimeState,
   type LabRunRuntimeState,
   type ResolveLabMatchResult,
 } from './engine';
-import type { ShopCraftAction } from './deckEngine';
 import { HERO_CAIRN_SLOT } from './heroRules';
-import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { LabChestFlight } from './LabChestFlight';
 import { LabDeckDrawer } from './LabDeckDrawer';
@@ -145,7 +139,7 @@ import { countClimb, countPractice, forgetLessons, getSummitOnboardingStage, isP
 import type { SetTrait } from './setCheck';
 import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
 import { useCoopLab } from './useCoopLab';
-import type { BoardSlotStamp, ChainStep, CrimsonDareId, LabDifficultyId, LabFightState, LabRunState } from './types';
+import type { ChainStep, LabDifficultyId, LabFightState, LabRunState } from './types';
 
 const resolveStageBiomeId = (biome: LabFightState['enemy']['biome']): BiomeId =>
   biome === 'meadow' || biome === 'woods' || biome === 'canyon' || biome === 'peaks' || biome === 'summit'
@@ -451,7 +445,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [funTags, setFunTags] = useState<FunTag[]>([]);
   const [drawerTab, setDrawerTab] = useState<LabDrawerTab | null>(null);
   const [deckDrawerOpen, setDeckDrawerOpen] = useState(false);
-  const [boardForgeStamp, setBoardForgeStamp] = useState<LabBoardForgeStamp | null>(null);
 
   // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
   interface LabKillCamState {
@@ -594,7 +587,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     setDeckDrawerOpen(false);
-    setBoardForgeStamp(null);
     setRunningDamage(0);
     setBigNumber(null);
     setDopamineBursts([]);
@@ -722,8 +714,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setKillCam(null);
       setDrawerTab(null);
       setDeckDrawerOpen(false);
-      setBoardForgeStamp(null);
-      hintedCardIdsRef.current = [];
+        hintedCardIdsRef.current = [];
       setActiveStepStrideMs(undefined);
       const syncedHearts =
         typeof liveSync?.localHearts === 'number'
@@ -1117,7 +1108,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKillCam(null);
     setDrawerTab(null);
     setDeckDrawerOpen(false);
-    setBoardForgeStamp(null);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     const curRun = runRef.current;
@@ -1144,7 +1134,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKillCam(null);
     setDrawerTab(null);
     setDeckDrawerOpen(false);
-    setBoardForgeStamp(null);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     settleActionRef.current = null;
@@ -1780,7 +1769,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKillCam(null);
     setDrawerTab(null);
     setDeckDrawerOpen(false);
-    setBoardForgeStamp(null);
     setManualEvoOpen(false);
     setDismissedFreeEvoFloor(null);
     const { run: nextRun, fight: nextFight } = startLabFloor(run, {
@@ -1830,7 +1818,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKillCam(null);
     setDrawerTab(null);
     setDeckDrawerOpen(false);
-    setBoardForgeStamp(null);
     setManualEvoOpen(false);
     if (keepsRef.current) saveLabRun(retried.run, retried.fight);
     setRun(retried.run);
@@ -2252,38 +2239,6 @@ export const LabMode: React.FC<LabModeProps> = ({
         : `READY FOR FLOOR ${run.floor} (${coop.readyCountInShop}/${coop.partySize})`
       : undefined;
 
-    const handleShopBuyCraft = (action: ShopCraftAction, targetSlot?: number) => {
-      setRun(prev => {
-        if (!prev) return prev;
-        const res = buyLabCraftAction(prev, action, targetSlot);
-        if (!res.applied) return prev;
-        try { band.cue('register'); } catch { sfx('coin'); }
-        if (coop.isCoop) {
-          if (res.run.maxHearts !== prev.maxHearts || res.run.hearts !== prev.hearts) {
-            coop.reportHearts(res.run.hearts, res.run.maxHearts, 0);
-          }
-          coop.syncBuildState(res.run);
-        }
-        return res.run;
-      });
-    };
-
-    const handleShopAcceptDare = (dareId: CrimsonDareId) => {
-      setRun(prev => {
-        if (!prev) return prev;
-        const res = acceptLabCrimsonDare(prev, dareId);
-        if (!res.ok) return prev;
-        try { band.cue('warDrum'); } catch { sfx('confirm'); }
-        if (coop.isCoop) {
-          if (res.run.maxHearts !== prev.maxHearts || res.run.hearts !== prev.hearts) {
-            coop.reportHearts(res.run.hearts, res.run.maxHearts, 0);
-          }
-          coop.syncBuildState(res.run);
-        }
-        return res.run;
-      });
-    };
-
     const handleShopFuseWeapons = (uidA: string, uidB: string) => {
       setRun(prev => {
         if (!prev) return prev;
@@ -2311,10 +2266,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       });
     };
 
-    const handleShopBuyWithHeart = (offerIndex: number) => {
+    const handleShopBuyWithHeart = (offerIndex: number, opts?: { targetSlot?: number }) => {
       setRun(prev => {
         if (!prev) return prev;
-        const next = buyLabShopOffer(prev, offerIndex, { payWithHeart: true });
+        const next = buyLabShopOffer(prev, offerIndex, { payWithHeart: true, targetSlot: opts?.targetSlot });
         if (next === prev) return prev;
         try { band.cue('register'); } catch { sfx('heart'); }
         if (coop.isCoop) {
@@ -2323,18 +2278,6 @@ export const LabMode: React.FC<LabModeProps> = ({
         }
         return next;
       });
-    };
-
-    const handlePickForgeSlot = (slotIndex: number) => {
-      const stamp: BoardSlotStamp | 'power' = boardForgeStamp ?? 'power';
-      try { band.cue('parry'); } catch { sfx('confirm'); }
-      setRun(prev => {
-        if (!prev) return prev;
-        const next = applyLabBoardForgeSlot(prev, slotIndex, stamp);
-        if (coop.isCoop) coop.syncBuildState(next);
-        return next;
-      });
-      setBoardForgeStamp(null);
     };
 
     return (
@@ -2347,23 +2290,23 @@ export const LabMode: React.FC<LabModeProps> = ({
           onRateFight={handleRateFight}
           first={firstShop}
           onboardingStage={getSummitOnboardingStage(progress, run.difficulty)}
-          onBuyOffer={idx => {
+          onBuyOffer={(idx, opts) => {
             try { band.cue('register'); } catch { sfx('coin'); }
             spotlight?.notifyTargetActivated('lab:shop-offers');
             setRun(prev => {
               if (!prev) return prev;
-              const next = buyLabShopOffer(prev, idx);
-              if (coop.isCoop && next.maxHearts !== prev.maxHearts) {
-                coop.reportHearts(next.hearts, next.maxHearts, 0);
+              const next = buyLabShopOffer(prev, idx, opts);
+              if (coop.isCoop) {
+                if (next.maxHearts !== prev.maxHearts || next.hearts !== prev.hearts) {
+                  coop.reportHearts(next.hearts, next.maxHearts, 0);
+                }
+                coop.syncBuildState(next);
               }
               return next;
             });
           }}
           onBuyWithHeart={handleShopBuyWithHeart}
-          onBuyCraft={handleShopBuyCraft}
           onOpenDeck={() => { sfx('click'); setDeckDrawerOpen(true); }}
-          onOpenBoardForge={stamp => { sfx('click'); setBoardForgeStamp(stamp ?? 'power'); }}
-          onAcceptDare={handleShopAcceptDare}
           onFuseWeapons={handleShopFuseWeapons}
           onBuyAndFuse={handleShopBuyAndFuse}
           onToggleLock={idx => {
@@ -2448,14 +2391,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           visible={deckDrawerOpen}
           deck={run.deck ?? []}
           onClose={() => setDeckDrawerOpen(false)}
-        />
-        <LabBoardForgeModal
-          visible={boardForgeStamp !== null}
-          run={run}
-          fightBoardSize={targetLabBoardSize(run)}
-          pendingStamp={boardForgeStamp ?? 'power'}
-          onPickSlot={handlePickForgeSlot}
-          onClose={() => setBoardForgeStamp(null)}
         />
       </View>
     );

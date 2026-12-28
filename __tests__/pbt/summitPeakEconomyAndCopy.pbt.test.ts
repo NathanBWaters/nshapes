@@ -26,6 +26,7 @@ import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 import {
 enemyForLabFloor,
 LAB_ATTRIBUTES,
+LAB_CRIMSON_DARE_MAP,
 LAB_ENEMIES,
 LAB_FIGHTER_PASSIVES,
 LAB_PRESETS,
@@ -33,6 +34,7 @@ LAB_RARITIES,
 LAB_RELIC_MAP,
 LAB_RELICS,
 LAB_SCOPES,
+LAB_SHOP_CRAFT_MAP,
 LAB_WEAPON_MAP,
 LAB_WEAPONS,
 } from '@/lab/catalog';
@@ -222,7 +224,9 @@ describe('Summit Peak Economy & Copy PBT', () => {
 
           // 4b. Buying with exact/sufficient coins deducts exact offer.price & enforces dynamic weapon/relic caps
           const frozenShopRun = deepFreeze(shopRun);
-          const afterBuy = buyLabShopOffer(frozenShopRun, idx);
+          const craftDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+          const buyOpts = craftDef?.boardTileStamp ? { targetSlot: 0 } : undefined;
+          const afterBuy = buyLabShopOffer(frozenShopRun, idx, buyOpts);
           assertSummitPeakInvariants(afterBuy, null, frozenShopRun, null, 'shop-buy');
 
           const canBuyWeapon =
@@ -234,25 +238,27 @@ describe('Summit Peak Economy & Copy PBT', () => {
             offer.kind === 'relic' &&
             Boolean(relicDef) &&
             (relicDef!.maxStacks === undefined || ownedRelicCount < relicDef!.maxStacks);
+          const canBuyCraft = offer.kind === 'craft' && Boolean(craftDef);
+          const canBuyDare = offer.kind === 'dare' && LAB_CRIMSON_DARE_MAP.has(offer.itemId);
 
-          if (frozenShopRun.coins >= offer.price && (canBuyWeapon || canBuyRelic)) {
+          if (frozenShopRun.coins >= offer.price && (canBuyWeapon || canBuyRelic || canBuyCraft || canBuyDare)) {
             expect(afterBuy.coins).toBe(frozenShopRun.coins - offer.price);
             expect(afterBuy.shop!.offers[idx].sold).toBe(true);
             // Re-buying the same sold slot is a strict no-op (zero duplicate arbitrage)
             const frozenAfterBuy = deepFreeze(afterBuy);
-            expect(buyLabShopOffer(frozenAfterBuy, idx)).toBe(frozenAfterBuy);
+            expect(buyLabShopOffer(frozenAfterBuy, idx, buyOpts)).toBe(frozenAfterBuy);
           } else {
             expect(afterBuy).toBe(frozenShopRun);
           }
 
-          // 4c. Enforcing dynamic maxLabWeaponsFor cap directly (Panda 3, Raccoon 9, default 6): full belt gets only relics!
+          // 4c. Enforcing dynamic maxLabWeaponsFor cap directly (Panda 3, Raccoon 9, default 6): full belt gets zero weapons!
           const fullBeltRun: LabRunState = {
             ...shopRun,
             coins: 999,
             weapons: LAB_WEAPONS.slice(0, heroCap).map(w => w.id),
           };
           const { run: fullBeltShop } = generateLabShop(deepFreeze(fullBeltRun), 0);
-          expect(fullBeltShop.shop!.offers.every(o => o.kind === 'relic')).toBe(true);
+          expect(fullBeltShop.shop!.offers.every(o => o.kind !== 'weapon')).toBe(true);
 
           // 4d. Enforcing maxStacks directly on a capped relic (e.g. maxStacks: 1 Legendary)
           const cappedRelic = LAB_RELICS.find(r => r.maxStacks === 1)!;

@@ -28,9 +28,12 @@ import {
   getLabFighterPassive,
   LAB_ATTR_MAP,
   LAB_ATTRIBUTES,
+  LAB_CRIMSON_DARE_MAP,
   LAB_PRESETS,
   LAB_RELIC_MAP,
   LAB_RELICS,
+  LAB_SHOP_CRAFT_MAP,
+  LAB_SHOP_CRAFTS,
   LAB_WEAPON_MAP,
   LAB_WEAPONS,
   pickAlienForFloor,
@@ -401,14 +404,11 @@ export const isLabWeaponEvolved = (
   id: string
 ): boolean => getLabWeaponEvoBranch(run, id) !== null;
 
+/** Legacy export preserved as false: evolutions unlock ONLY via Elite Sparks (F3/F5) & Master's Anvil! */
 export const isLabWeaponMastered = (
-  run: Pick<LabRunState, 'weapons' | 'evolvedWeapons' | 'weaponMastery'>,
-  weaponId: string
-): boolean => {
-  if (!run.weapons.includes(weaponId) || run.evolvedWeapons.includes(weaponId)) return false;
-  const goal = LAB_WEAPON_MAP.get(weaponId)?.masteryGoal ?? 8;
-  return (run.weaponMastery?.[weaponId] ?? 0) >= goal;
-};
+  _run: Pick<LabRunState, 'weapons' | 'evolvedWeapons' | 'weaponMastery'>,
+  _weaponId: string
+): boolean => false;
 
 /** Returns weapon ID(s) mirrored by Understudy on the ordered weapon belt (cycle-safe, supports duplicate stacks). */
 export const getUnderstudyTargets = (
@@ -3487,7 +3487,8 @@ export const resolveLabMatch = (
       echoDmgMult *
       cloneMirrorBMult *
       paintRollerBMult *
-      wildJokerBMult;
+      wildJokerBMult *
+      (1 + run.evolvedWeapons.length * 0.2);
 
     const scaleDmg = (raw: number, channel: 'base' | 'weapon' | 'proc' | 'relic' = 'proc'): number => {
       if (raw <= 0) return 0;
@@ -4581,9 +4582,9 @@ export const resolveLabMatch = (
         i => !matchedSlots.includes(i) && fight.board[i].shape === 'squiggle'
       );
       const zapMultiplier = relicCount(run, 'thunderhead') > 0 ? 2 : 1;
-      const perBoltRaw = 10 + run.attrs.boltCharge;
+      const perBoltRaw = 5 + run.attrs.boltCharge;
       const zapDmg = otherBoltSlots.length > 0
-        ? scaleDmg(otherBoltSlots.length * perBoltRaw * zapMultiplier, 'weapon')
+        ? scaleDmg(otherBoltSlots.length * perBoltRaw * zapMultiplier, 'base')
         : 0;
 
       // Convert 2 non-Bolt cards in persistent deckState.deck (+ draw/discard piles) into Bolts (keeping color/number/shading DNA intact!)
@@ -6186,7 +6187,7 @@ export const resolveLabMatch = (
           if (bowlBranch === 'A') addSlotPower(s, 5);
         }
         tryCollectHiddenChest(line);
-        const strikeDmg = scaleDmg((bowlBranch === 'B' ? 100 : 50) * bowlCopies, 'weapon');
+        const strikeDmg = scaleDmg((bowlBranch === 'B' ? 130 : 65) * bowlCopies, 'weapon');
         addWeaponMastery('bowling-ball', 1);
         pushStep({
           kind: 'laser',
@@ -6260,7 +6261,7 @@ export const resolveLabMatch = (
         for (const ts of trapped) {
           fight.board[ts] = { ...fight.board[ts], bonusPoints: (fight.board[ts].bonusPoints ?? 0) + pwrAdd };
         }
-        const lassoDmg = scaleDmg(trapped.length * (lassoBranch === 'B' ? 18 : 10) * lassoCopies, 'weapon');
+        const lassoDmg = scaleDmg(trapped.length * (lassoBranch === 'B' ? 24 : 14) * lassoCopies, 'weapon');
         addWeaponMastery('card-lasso', trapped.length);
         pushStep({
           kind: 'board',
@@ -7120,7 +7121,7 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const basePerTile = (rayBranch === 'B' ? 18 : 6) * liveStats.laserDamageMult * mirrorMult * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
+        const basePerTile = (rayBranch === 'B' ? 30 : 11) * liveStats.laserDamageMult * mirrorMult * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
 
         for (const s of slicedSlots) {
           const c = fight.board[s];
@@ -7220,7 +7221,7 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const perBounceBase = (chaosBranch === 'A' ? 10 : chaosBranch === 'B' ? 13 : 6) * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
+        const perBounceBase = (chaosBranch === 'A' ? 16 : chaosBranch === 'B' ? 22 : 11) * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
 
         for (const s of bounceSlots) {
           const c = fight.board[s];
@@ -7339,7 +7340,7 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const basePerCard = 6 * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
+        const basePerCard = 11 * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
 
         for (const s of blastedSlots) {
           const c = fight.board[s];
@@ -7484,7 +7485,7 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const basePerBurn = (flintBranch === 'B' ? 13 : 6) * (wave.bonusDmgMult ?? 1) * (hitOil && getLabWeaponEvoBranch(run, 'oil-canister') === 'B' ? 2 : 1) * wave.overchargeMult;
+        const basePerBurn = (flintBranch === 'B' ? 22 : 11) * (wave.bonusDmgMult ?? 1) * (hitOil && getLabWeaponEvoBranch(run, 'oil-canister') === 'B' ? 2 : 1) * wave.overchargeMult;
 
         for (const s of burnedSlots) {
           const c = fight.board[s];
@@ -8373,10 +8374,16 @@ const buildCurrentProfile = (run: LabRunState) => {
 
 export const computeShopSynergyCallout = (
   run: LabRunState,
-  kind: 'weapon' | 'relic',
+  kind: LabShopOfferKind,
   itemId: string
 ): string | undefined => {
   const { produced, consumed } = buildCurrentProfile(run);
+  if (kind === 'craft') {
+    const c = LAB_SHOP_CRAFT_MAP.get(itemId);
+    const hit = c?.tags?.find(a => produced.has(a) || consumed.has(a));
+    return hit ? `UPGRADES YOUR ${LAB_ATTR_MAP[hit].label.toUpperCase()} BUILD!` : undefined;
+  }
+  if (kind === 'dare') return undefined;
   if (kind === 'relic') {
     const r = LAB_RELIC_MAP.get(itemId);
     if (!r) return undefined;
@@ -8443,9 +8450,67 @@ export const fitsLabHero = (fighter: CharacterName, kind: LabShopOfferKind, item
 const canOfferRelic = (run: LabRunState, relicId: string): boolean => {
   const def = LAB_RELIC_MAP.get(relicId);
   if (!def) return false;
+  // Never offer Master's Anvil right after Floor 1 (Shop 1 / Floor 2) so evolutions stay F3+!
+  if (relicId === 'master-anvil' && run.floor < 3) return false;
   if (!isSignatureUnlockedForHero(run.fighter, relicId, run.unlockedItems, true)) return false;
   if (def.maxStacks !== undefined && relicCount(run, relicId) >= def.maxStacks) return false;
   return true;
+};
+
+const craftDefToAction = (
+  run: LabRunState,
+  def: import('./types').LabShopCraftDef
+): ShopCraftAction | null => {
+  if (!def.craftKind) return null;
+  const rtRun = asRunRt(run);
+  switch (def.craftKind) {
+    case 'remove_5_trait':
+      return { kind: 'remove_5_trait', count: def.craftCount ?? 5, usesSoFar: rtRun.craftRemove5Uses ?? 0 };
+    case 'repaint_8_trait':
+      return { kind: 'repaint_8_trait', trait: 'color', count: def.craftCount ?? 8 };
+    case 'glass_coat':
+      return { kind: 'glass_coat', count: def.craftCount ?? 6 };
+    case 'gold_dip':
+      return { kind: 'gold_dip', count: def.craftCount ?? 4 };
+    case 'gold_bonus':
+      return { kind: 'gold_bonus', count: def.craftCount ?? 1, amount: def.craftAmount ?? 20 };
+    case 'sticky_coat':
+      return { kind: 'sticky_coat', count: def.craftCount ?? 7 };
+    case 'steel_forge':
+      return { kind: 'steel_forge', count: def.craftCount ?? 2 };
+    case 'wild_stamp':
+      return { kind: 'wild_stamp', count: def.craftCount ?? 2 };
+    case 'retrigger_pack':
+      return { kind: 'retrigger_pack', stamps: def.craftCount ?? 3, usesSoFar: rtRun.craftRetriggerPackUses ?? 0 };
+    case 'pop_off_stamp':
+      return { kind: 'pop_off_stamp', stamp: def.craftStamp ?? 'oil_slick', count: def.craftCount ?? 3 };
+  }
+};
+
+const computeShopCraftOfferPrice = (
+  run: LabRunState,
+  def: import('./types').LabShopCraftDef,
+  priceMult: number
+): number => {
+  const action = craftDefToAction(run, def);
+  const basePrice = action ? getShopCraftCost(action) : def.price;
+  const heroMult = getLabFighterPassive(run.fighter).shopPriceMult ?? 1;
+  return Math.max(1, Math.round(basePrice * heroMult * priceMult));
+};
+
+const canOfferCraft = (run: LabRunState, craftId: string): boolean => {
+  const def = LAB_SHOP_CRAFT_MAP.get(craftId);
+  if (!def) return false;
+  if (def.craftKind === 'remove_5_trait' && (run.deck?.length ?? 81) <= DECK_MIN_CARDS) return false;
+  // Keep board-tile pickers off Floor 2 Shop 1 when 0 buys have happened so first-shop tutorials stay 1-tap!
+  if (def.boardTileStamp && run.floor <= 2 && run.stats.shopBuys === 0) return false;
+  return true;
+};
+
+const canOfferDare = (run: LabRunState, dareId: string): boolean => {
+  if (run.floor < 2 || run.floor > 5) return false;
+  const valid = getAvailableCrimsonDares(run, run.difficulty, { shopFloor: run.floor });
+  return valid.some(d => d.id === dareId);
 };
 
 /** Weighted picker for Soft 3-Path Shop Affinity (1.6× owned tags + bridge relics, 0.5× cameo signatures, ZERO locks!). */
@@ -8492,17 +8557,27 @@ export const generateLabShop = (
 
   const lockedCarry: LabShopOffer[] = (preservedLocks ?? run.lockedShopOffers ?? [])
     .filter(o => !o.sold && o.locked)
-    .filter(o => (o.kind === 'weapon' ? nextRun.weapons.length < maxWeapons : canOfferRelic(nextRun, o.itemId)))
+    .filter(o => {
+      if (o.kind === 'weapon') return nextRun.weapons.length < maxWeapons;
+      if (o.kind === 'craft') return canOfferCraft(nextRun, o.itemId);
+      if (o.kind === 'dare') return canOfferDare(nextRun, o.itemId);
+      return canOfferRelic(nextRun, o.itemId);
+    })
     .slice(0, 4)
     .map(o => ({
       ...o,
       synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId),
-      bloodShopEligible: isTabby && !(o.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(o.itemId)),
+      bloodShopEligible:
+        isTabby &&
+        o.price > 0 &&
+        !(o.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(o.itemId)),
     }));
 
   const offers: LabShopOffer[] = [...lockedCarry];
   const usedWeaponIds = new Set(offers.filter(o => o.kind === 'weapon').map(o => o.itemId));
   const usedRelicIds = new Set(offers.filter(o => o.kind === 'relic').map(o => o.itemId));
+  const usedCraftIds = new Set(offers.filter(o => o.kind === 'craft').map(o => o.itemId));
+  const usedDareIds = new Set(offers.filter(o => o.kind === 'dare').map(o => o.itemId));
   let cameosInShop = offers.filter(
     o => o.kind === 'relic' && LAB_SIGNATURE_SET.has(o.itemId) && LAB_SIGNATURE_ITEM[nextRun.fighter] !== o.itemId
   ).length;
@@ -8590,7 +8665,7 @@ export const generateLabShop = (
 
     // Guarantee strong hero-tag visibility if no prior offer in this Shop fits the hero yet
     const alreadyHasHeroFit = offers.some(o => Boolean(o.fitsHero));
-    if ((offerPos === 0 && rng() < 0.6) || (!alreadyHasHeroFit && offerPos === 3 && rng() < 0.85)) {
+    if ((offerPos === 0 && rng() < 0.6) || (!alreadyHasHeroFit && offerPos >= 2 && rng() < 0.9)) {
       const heroRelics = pool.filter(r => heroFit('relic', r.id));
       const fallbackHero = heroRelics.length > 0 ? heroRelics : eligible.filter(r => heroFit('relic', r.id) && r.rarity <= Math.max(2, targetTier));
       if (fallbackHero.length > 0) {
@@ -8638,8 +8713,89 @@ export const generateLabShop = (
     });
   }
 
+  // Unified 4-card Shop: Deck/Tile upgrades (`craft`) and Risk/Dare items (`dare`) roll directly
+  // inside the regular 4 Shop cards alongside Weapons & Relics — zero separate Forge/Craft/Dare strips!
+  const pickCraftForSlot = (): string | null => {
+    const targetTier = rollLabRarity(rarityOdds, rng);
+    const eligible = LAB_SHOP_CRAFTS.filter(c => !usedCraftIds.has(c.id) && canOfferCraft(nextRun, c.id));
+    if (eligible.length === 0) return null;
+    const inTier = eligible.filter(c => c.rarity <= Math.max(2, targetTier));
+    const pool = inTier.length > 0 ? inTier : eligible;
+    const picked = pickWeighted(pool, c => {
+      let weight = 1.0;
+      if (heroFit('craft', c.id)) weight *= 1.6;
+      if (c.tags?.some(a => produced.has(a))) weight *= 1.4;
+      return weight;
+    }, rng);
+    return picked?.id ?? null;
+  };
+
+  let craftsInShop = offers.filter(o => o.kind === 'craft').length;
+  let daresInShop = offers.filter(o => o.kind === 'dare').length;
+  const wantCraftSlot = craftsInShop === 0 && offers.length < 4 && rng() < 0.45;
+  const validDares =
+    nextRun.floor >= 2 && nextRun.floor <= 5
+      ? getAvailableCrimsonDares(nextRun, nextRun.difficulty, { shopFloor: nextRun.floor }).filter(
+          d => !usedDareIds.has(d.id)
+        )
+      : [];
+  // Keep Shop 1 guided tutorial clean (weapons/relics/crafts); Dare items roll on Shops 1–4 when unlocked!
+  const wantDareSlot =
+    daresInShop === 0 &&
+    validDares.length > 0 &&
+    offers.length < 4 &&
+    !(nextRun.floor === 2 && nextRun.stats.shopBuys === 0) &&
+    rng() < 0.28;
+
   let rIdx = 0;
+  let cIdx = 0;
+  let dIdx = 0;
   while (offers.length < 4) {
+    // Reserve last slots for rolled Deck/Tile craft or Dare item so weapons & hero signature stay prominent first!
+    const slotsLeft = 4 - offers.length;
+    if (wantCraftSlot && craftsInShop === 0 && slotsLeft <= (wantDareSlot && daresInShop === 0 ? 2 : 1)) {
+      const cid = pickCraftForSlot();
+      if (cid) {
+        usedCraftIds.add(cid);
+        craftsInShop += 1;
+        const def = LAB_SHOP_CRAFT_MAP.get(cid)!;
+        const price = computeShopCraftOfferPrice(nextRun, def, priceMult);
+        offers.push({
+          id: `offer-c-${run.floor}-${rerolls}-${cIdx}`,
+          kind: 'craft',
+          itemId: cid,
+          rarity: def.rarity,
+          price,
+          sold: false,
+          locked: false,
+          synergyCallout: computeShopSynergyCallout(nextRun, 'craft', cid),
+          fitsHero: heroFit('craft', cid),
+          bloodShopEligible: isTabby && price > 0,
+        });
+        cIdx += 1;
+        continue;
+      }
+    }
+    if (wantDareSlot && daresInShop === 0 && slotsLeft === 1 && validDares.length > 0) {
+      const dareDef = pickOne(validDares, rng);
+      usedDareIds.add(dareDef.id);
+      daresInShop += 1;
+      const heroMult = getLabFighterPassive(nextRun.fighter).shopPriceMult ?? 1;
+      const price = dareDef.price <= 0 ? 0 : Math.max(1, Math.round(dareDef.price * heroMult * priceMult));
+      offers.push({
+        id: `offer-d-${run.floor}-${rerolls}-${dIdx}`,
+        kind: 'dare',
+        itemId: dareDef.id,
+        rarity: dareDef.isTrap ? 4 : 3,
+        price,
+        sold: false,
+        locked: false,
+        bloodShopEligible: isTabby && price > 0,
+      });
+      dIdx += 1;
+      continue;
+    }
+
     const rid = pickRelicForSlot(offers.length);
     if (!rid) break;
     usedRelicIds.add(rid);
@@ -8661,21 +8817,12 @@ export const generateLabShop = (
     rIdx += 1;
   }
 
-  // Black Market (T3 Raccoon Signature): 1 random Shop Gear item is FREE every visit (`rerolls === 0`)!
+  // Black Market (T3 Raccoon Signature): 1 random paid Shop item is FREE every visit (`rerolls === 0`)!
   if (rerolls === 0 && relicCount(nextRun, 'black-market') > 0 && offers.length > 0) {
     const paidIdx = offers.map((o, idx) => (o.price > 0 ? idx : -1)).filter(idx => idx >= 0);
     if (paidIdx.length > 0) {
       const freeIdx = pickOne(paidIdx, rng);
       offers[freeIdx] = { ...offers[freeIdx], price: 0, gift: true };
-    }
-  }
-
-  // Optional Crimson Dare offer routed cleanly through `bigBrainEngine.ts` (0 Trap Dares on Standard!)
-  let dareOffer: CrimsonDareId | null = null;
-  if (nextRun.floor >= 2 && nextRun.floor <= 5) {
-    const validDares = getAvailableCrimsonDares(nextRun, nextRun.difficulty, { shopFloor: nextRun.floor });
-    if (validDares.length > 0) {
-      dareOffer = pickOne(validDares, rng).id;
     }
   }
 
@@ -8693,7 +8840,7 @@ export const generateLabShop = (
     slotForgeCount: 0,
     linkForgeCount: 0,
     healed: false,
-    dareOffer,
+    dareOffer: null,
   };
   return { run: { ...nextRun, shop }, shop };
 };
@@ -8851,7 +8998,7 @@ export const continueLabEndless = (run: LabRunState): LabRunState => {
 };
 
 const applyLabItemHeartDelta = (
-  kind: 'weapon' | 'relic',
+  kind: LabShopOfferKind,
   itemId: string,
   hearts: number,
   maxHearts: number
@@ -9030,7 +9177,7 @@ export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunS
 export const buyLabShopOffer = (
   run: LabRunState,
   offerIndex: number,
-  opts?: { payWithHeart?: boolean }
+  opts?: { payWithHeart?: boolean; targetSlot?: number }
 ): LabRunState => {
   if (!run.shop) return run;
   const offer = run.shop.offers[offerIndex];
@@ -9039,18 +9186,122 @@ export const buyLabShopOffer = (
   const maxWeapons = maxLabWeaponsFor(run);
   if (offer.kind === 'weapon' && run.weapons.length >= maxWeapons) return run;
   if (offer.kind === 'relic' && !canOfferRelic(run, offer.itemId)) return run;
+  if (offer.kind === 'craft' && !LAB_SHOP_CRAFT_MAP.has(offer.itemId)) return run;
+  if (offer.kind === 'dare' && !LAB_CRIMSON_DARE_MAP.has(offer.itemId)) return run;
 
-  // Orange Tabby 9-Lives Blood Shop: trade 1 Max Heart for any eligible Shop item (anti-infinite & 0¢ gift guard!)
+  // Orange Tabby 9-Lives Blood Shop: trade 1 Max Heart for any eligible paid Shop item!
   const isTabby = run.fighter === 'Orange Tabby' || Boolean(run.bloodShopHearts);
   const canPayWithHeart =
     Boolean(opts?.payWithHeart) &&
     isTabby &&
     !offer.gift &&
+    offer.price > 0 &&
     run.maxHearts > HERO.tabbyMinMaxHearts &&
     !(offer.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(offer.itemId));
 
   if (opts?.payWithHeart && !canPayWithHeart) return run;
   if (!canPayWithHeart && run.coins < offer.price) return run;
+
+  // Unified Deck Upgrade & Board-Tile Shop items (`kind === 'craft'`)
+  if (offer.kind === 'craft') {
+    const def = LAB_SHOP_CRAFT_MAP.get(offer.itemId)!;
+    const rtRun = asRunRt(run);
+    const nextRun: LabRunRuntimeState = { ...rtRun, attrs: { ...run.attrs } };
+    const boardSize = targetLabBoardSize(nextRun);
+
+    if (def.boardTileStamp) {
+      const slotIdx = opts?.targetSlot;
+      if (slotIdx === undefined || slotIdx < 0 || slotIdx >= boardSize) return run;
+      const stamped = applyLabBoardForgeSlot(nextRun, slotIdx, def.boardTileStamp, { free: true });
+      nextRun.slotPower = stamped.slotPower;
+      nextRun.boardSlotStamps = stamped.boardSlotStamps;
+    } else {
+      const action = craftDefToAction(nextRun, def);
+      if (!action) return run;
+      const rng = () => nextLabRand(nextRun);
+      const deck = nextRun.deck && nextRun.deck.length > 0 ? nextRun.deck : createInitialRunDeck(rng);
+      const slots = boardSlotsFromArrays(nextRun.slotPower, nextRun.boardSlotStamps, boardSize);
+      const res = applyShopCraftAction(deck, slots, action, rng, opts?.targetSlot);
+      if (!res.applied) return run;
+      const arrays = boardSlotsToArrays(res.boardSlots);
+      nextRun.deck = res.deck;
+      nextRun.slotPower = arrays.slotPower;
+      nextRun.boardSlotStamps = arrays.boardSlotStamps;
+      if (action.kind === 'remove_5_trait') {
+        nextRun.craftRemove5Uses = (rtRun.craftRemove5Uses ?? 0) + 1;
+      } else if (action.kind === 'retrigger_pack') {
+        nextRun.craftRetriggerPackUses = (rtRun.craftRetriggerPackUses ?? 0) + 1;
+      }
+    }
+
+    if (canPayWithHeart) {
+      nextRun.maxHearts = Math.max(HERO.tabbyMinMaxHearts, run.maxHearts - 1);
+      nextRun.hearts = Math.min(run.hearts, nextRun.maxHearts);
+      nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 25;
+      nextRun.attrs.bonusBlastPct = (nextRun.attrs.bonusBlastPct ?? 0) + 15;
+      nextRun.attrs.bonusEchoPct = (nextRun.attrs.bonusEchoPct ?? 0) + 10;
+    } else {
+      nextRun.coins = run.coins - offer.price;
+    }
+
+    const hookCountBefore = relicCount(run, 'cursed-hook');
+    if (offer.locked && hookCountBefore > 0) {
+      nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore;
+      nextRun.attrs.luck += 10 * hookCountBefore;
+    }
+
+    const nextOffers = run.shop.offers.map((o, idx) =>
+      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+    );
+    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1 };
+    nextRun.shop = {
+      ...run.shop,
+      offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId) })),
+    };
+    return nextRun;
+  }
+
+  // Unified High-Risk / Dare Shop items (`kind === 'dare'`, strictly 0 Traps on Standard!)
+  if (offer.kind === 'dare') {
+    const rtRun = asRunRt(run);
+    const dareRt = rtRun.dareRuntime ?? createCrimsonDareRuntimeState();
+    const res = activateCrimsonDare(
+      run,
+      offer.itemId as CrimsonDareId,
+      run.difficulty,
+      dareRt,
+      { priceOverride: canPayWithHeart ? 0 : offer.price }
+    );
+    if (!res.ok) return run;
+
+    const nextRun: LabRunRuntimeState = {
+      ...asRunRt(res.run),
+      attrs: { ...res.run.attrs },
+      dareRuntime: res.dareRuntime,
+    };
+    if (canPayWithHeart) {
+      nextRun.maxHearts = Math.max(HERO.tabbyMinMaxHearts, nextRun.maxHearts - 1);
+      nextRun.hearts = Math.min(nextRun.hearts, nextRun.maxHearts);
+      nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 25;
+      nextRun.attrs.bonusBlastPct = (nextRun.attrs.bonusBlastPct ?? 0) + 15;
+      nextRun.attrs.bonusEchoPct = (nextRun.attrs.bonusEchoPct ?? 0) + 10;
+    }
+    const hookCountBefore = relicCount(run, 'cursed-hook');
+    if (offer.locked && hookCountBefore > 0) {
+      nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore;
+      nextRun.attrs.luck += 10 * hookCountBefore;
+    }
+    const nextOffers = run.shop.offers.map((o, idx) =>
+      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+    );
+    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1 };
+    nextRun.shop = {
+      ...run.shop,
+      offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId) })),
+      dareOffer: null,
+    };
+    return nextRun;
+  }
 
   const nextWeapons = offer.kind === 'weapon' ? [...run.weapons, offer.itemId] : run.weapons;
   const nextSlots = offer.kind === 'weapon'
@@ -9199,7 +9450,7 @@ export const rerollLabShop = (run: LabRunState): LabRunState => {
       slotForgeCount: run.shop.slotForgeCount,
       linkForgeCount: run.shop.linkForgeCount,
       healed: run.shop.healed,
-      dareOffer: run.shop.dareOffer,
+      dareOffer: null,
     },
   };
 };
@@ -9231,8 +9482,9 @@ export const forgeLabStartingLink = (run: LabRunState): LabRunState => {
 
 /**
  * Earned Species-Wide 2-Way Evolution (`A` Engine or `B` Payoff):
- *  - Unlocked ONLY via Weapon Mastery (free!) OR Elite/Anvil Free Forge Spark (`freeEvoTokens > 0`)!
- *  - DELETED 32¢ shop coin steal! Evolves every copy of `weaponId` on the belt together!
+ *  - Unlocked ONLY via Free Evolution Sparks (`freeEvoTokens > 0`), earned by clearing
+ *    Floor 3 (Elite), Floor 5 (Elite), Endless Elites, or legendary Master's Anvil (Floor 3+)!
+ *  - Evolves every copy of `weaponId` on the belt together!
  */
 export const evolveLabWeapon = (
   run: LabRunState,
@@ -9240,14 +9492,13 @@ export const evolveLabWeapon = (
   branch: 'A' | 'B' = 'A'
 ): LabRunState => {
   if (!run.weapons.includes(weaponId) || run.evolvedWeapons.includes(weaponId)) return run;
-  const mastered = isLabWeaponMastered(run, weaponId);
-  if (!mastered && run.freeEvoTokens <= 0) return run;
+  if (run.freeEvoTokens <= 0) return run;
 
   const nextBranches = { ...(run.evolvedBranches ?? {}), [weaponId]: branch };
   const nextSlots = syncWeaponSlots(run).map(s => (s.id === weaponId ? { ...s, evolvedBranch: branch } : s));
   return {
     ...run,
-    freeEvoTokens: mastered ? run.freeEvoTokens : run.freeEvoTokens - 1,
+    freeEvoTokens: run.freeEvoTokens - 1,
     evolvedWeapons: [...run.evolvedWeapons, weaponId],
     evolvedBranches: nextBranches,
     weaponSlots: nextSlots,

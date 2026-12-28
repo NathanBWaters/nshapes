@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-12-28T10:27:43.928Z",
+  "generatedAt": "2026-12-28T16:21:09.979Z",
   "groundTruth": {
     "source": "PostHog Project 738615 (912 prod fights / 9,437 human Sets)",
     "findTimeSigma": 0.73,

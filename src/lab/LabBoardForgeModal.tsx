@@ -1,9 +1,9 @@
 /**
- * Dynamic Live-Grid Board Forge Modal (`LabBoardForgeModal.tsx` — Master Plan v3 §6.2).
+ * Live-Grid Board Tile Picker Modal (`LabBoardForgeModal.tsx`).
  *
- * Reuses the ACTUAL `GameBoard` (`selectableSlots`, `slotPower`, `slotStamps`, `cairnSlot`,
- * `mirrorSeamActive`, `onSelectSlot`) at the player's exact `6 / 9 / 12 / 15 / 18` fight board size.
- * Tapping any tile immediately stamps it and returns straight to the Shop!
+ * Shown ONLY right after clicking & buying a board-tile Shop item (`Tile Anvil` or `Echo Well`)
+ * from the regular 4-card Shop. Reuses the ACTUAL `GameBoard` at your exact `6–18` fight size
+ * so you see all live tile stats before tapping where to place the item.
  */
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -37,6 +37,9 @@ export interface LabBoardForgeModalProps {
   fightBoardSize: number;
   /** Stamp being placed onto the tapped board slot. */
   pendingStamp: LabBoardForgeStamp;
+  /** Optional exact Shop offer price override (e.g. Coupon Clip / Black Market / 1♥ Blood Shop). */
+  priceOverride?: number;
+  payWithHeart?: boolean;
   /** Invoked immediately when the player taps a live board slot. */
   onPickSlot: (slotIndex: number) => void;
   onClose: () => void;
@@ -62,8 +65,8 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
 
   if (stamp === 'echo_well') {
     return {
-      title: 'Stamp Echo Well',
-      rule: 'Any Set using this spot replays 1 extra time.',
+      title: 'Place Echo Well',
+      rule: 'Any Set using this tile replays 1 extra time.',
       icon: 'lorc/echo-ripples',
       accent: '#6D28D9',
       cost: discounted(ECHO_WELL_STAMP_COST),
@@ -71,8 +74,8 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
   }
   if (stamp === 'cairn') {
     return {
-      title: 'Move Middle Spot',
-      rule: 'Pin your growing Cairn Sanctuary to any tile for free.',
+      title: 'Place Cairn Spot',
+      rule: 'Pin your growing Cairn spot to any tile.',
       icon: 'delapouite/keystone-crown',
       accent: '#92400E',
       cost: 0,
@@ -80,17 +83,17 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
   }
   if (stamp === 'none') {
     return {
-      title: 'Clear Spot Stamp',
-      rule: 'Tap any tile to clear its spot stamp.',
+      title: 'Clear Tile Stamp',
+      rule: 'Tap any tile to clear its stamp.',
       icon: 'lorc/stone-block',
       accent: '#5C4A3A',
       cost: 0,
     };
   }
   return {
-    title: 'Forge +8 Spot Power',
-    rule: 'Every Set using this spot adds +8 permanent damage.',
-    icon: 'lorc/anvil',
+    title: 'Place Tile Anvil (+8)',
+    rule: 'Every Set using this tile adds +8 permanent damage.',
+    icon: 'lorc/anvil-impact',
     accent: '#9A3412',
     cost: LAB_SLOT_FORGE_COST,
   };
@@ -101,6 +104,8 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   run,
   fightBoardSize,
   pendingStamp,
+  priceOverride,
+  payWithHeart = false,
   onPickSlot,
   onClose,
 }) => {
@@ -112,7 +117,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
     MIN_BOARD_SLOTS,
     Math.min(MAX_BOARD_SLOTS, Math.round(fightBoardSize / LAB_GRID_COLS) * LAB_GRID_COLS)
   );
-  const stampMeta = useMemo(() => getForgeStampMeta(run, pendingStamp), [run, pendingStamp]);
+  const stampMeta = useMemo(() => {
+    const base = getForgeStampMeta(run, pendingStamp);
+    return priceOverride !== undefined ? { ...base, cost: priceOverride } : base;
+  }, [run, pendingStamp, priceOverride]);
 
   const nextEnemy = useMemo(
     () =>
@@ -170,10 +178,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   if (!modal.rendered) return null;
 
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Board Forge">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Pick a Board Tile">
       <View style={s.overlay} testID="lab-board-forge-modal" pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cancel Board Forge" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cancel tile pick" />
         <Animated.View style={[s.sheet, PAPER_SHADOW.lg, { maxHeight: Math.min(height - 24, 780) }, modal.panelStyle]}>
           <View pointerEvents="none" style={s.texture}><PaperTextureLayer tone="cream" opacity={0.45} /></View>
 
@@ -192,10 +200,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
               </View>
             </View>
             <View style={s.headRight}>
-              <View style={[s.costPill, stampMeta.cost === 0 && s.costPillFree]}>
-                {stampMeta.cost > 0 ? <CraftIcon name="coin" size={14} /> : null}
-                <Text style={[s.costText, stampMeta.cost === 0 && s.costTextFree, { fontSize: scaleText(13, textScale) }]}>
-                  {stampMeta.cost === 0 ? 'Free' : stampMeta.cost}
+              <View style={[s.costPill, !payWithHeart && stampMeta.cost === 0 && s.costPillFree]}>
+                {payWithHeart ? <CraftIcon name="heart" size={14} /> : stampMeta.cost > 0 ? <CraftIcon name="coin" size={14} /> : null}
+                <Text style={[s.costText, !payWithHeart && stampMeta.cost === 0 && s.costTextFree, { fontSize: scaleText(13, textScale) }]}>
+                  {payWithHeart ? '1♥' : stampMeta.cost === 0 ? 'Free' : stampMeta.cost}
                 </Text>
               </View>
               <TactilePressable testID="lab-board-forge-close" onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Cancel">

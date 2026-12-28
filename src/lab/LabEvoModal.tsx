@@ -1,9 +1,8 @@
 /**
- * Summit Peak: 2-way branching weapon evolution (`LabEvoModal.tsx` — Master Plan v3 §5.1–§5.2).
+ * Summit Peak: 2-way branching weapon evolution (`LabEvoModal.tsx`).
  *
- * Earned ONLY via Free Evolution Spark (`run.freeEvoTokens > 0`) or Species-Wide Mastery (`isLabWeaponMastered`) —
- * zero 32¢ coin charge! Shows crisp side-by-side Branch A (Board/Deck Engine) vs. Branch B (Explosive Payoff)
- * cards rendered through the single canonical `LabItemCard` with pure Green `+` / Red `−` bullets.
+ * Earned ONLY via Free Evolution Sparks (`run.freeEvoTokens > 0`) from Floor 3 & Floor 5 Elites
+ * (plus Endless Elites and legendary Master's Anvil at Floor 3+) — zero coin charge, zero Floor-1 bypass!
  */
 import React, { useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -16,7 +15,7 @@ import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_WEAPON_MAP } from './catalog';
-import { isLabWeaponMastered, labWeaponCount } from './engine';
+import { labWeaponCount } from './engine';
 import { LabItemArt, LabItemCard, labItemInfo, LabPriceTag } from './LabItemCard';
 import { LabPlace, LabTag } from './LabPlace';
 import type { LabRunState } from './types';
@@ -49,15 +48,9 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
   const sideBySide = winW >= 360;
 
   // Deduplicate stacked copies: evolving a weapon evolves every copy of that species together!
-  const unevolved = useMemo(() => {
-    const unique = [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id));
-    // Put mastered weapons first so earned evolutions sit immediately under the eye.
-    return unique.sort((a, b) => Number(isLabWeaponMastered(run, b)) - Number(isLabWeaponMastered(run, a)));
-  }, [run]);
-
-  const masteredCount = useMemo(
-    () => unevolved.filter(id => isLabWeaponMastered(run, id)).length,
-    [run, unevolved]
+  const unevolved = useMemo(
+    () => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)),
+    [run.weapons, run.evolvedWeapons]
   );
 
   const pickBranch = (weaponId: string, branch: 'A' | 'B') => {
@@ -89,10 +82,6 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
               <View style={st.ribbon}>
                 <PaperRibbon label={`${run.freeEvoTokens} FREE EVOLUTION`} tone="gold" />
               </View>
-            ) : masteredCount > 0 ? (
-              <View style={st.ribbon}>
-                <PaperRibbon label={`${masteredCount} MASTERED READY`} tone="gold" />
-              </View>
             ) : null}
             <View style={st.subtitlePill}>
               <Text style={[st.subtitle, { fontSize: scaleText(12.5, textScale) }]}>
@@ -112,11 +101,8 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
             const branchB = labItemInfo('weapon', wid, true, 'B');
             if (!def || !baseItem || !branchA || !branchB) return null;
 
-            const mastered = isLabWeaponMastered(run, wid);
-            const canEvolve = mastered || hasFreeSpark;
+            const canEvolve = hasFreeSpark;
             const copies = labWeaponCount(run, wid);
-            const goal = def.masteryGoal ?? 8;
-            const progress = Math.min(goal, run.weaponMastery?.[wid] ?? 0);
 
             return (
               <View key={wid} style={st.group} testID={`lab-evolve-group-${wid}`}>
@@ -133,7 +119,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
                     ) : null}
                   </View>
                   <LabPriceTag
-                    word={mastered ? 'Mastered' : hasFreeSpark ? 'Free' : `${progress}/${goal}`}
+                    word={hasFreeSpark ? 'Free' : 'Beat Elite'}
                     tone={canEvolve ? 'free' : 'quiet'}
                   />
                 </View>

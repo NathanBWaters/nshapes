@@ -28,6 +28,7 @@ import {
   LAB_PRESETS,
   LAB_RELICS,
   LAB_RELIC_MAP,
+  LAB_SHOP_CRAFTS,
   LAB_WEAPONS,
   LAB_WEAPON_MAP,
   LAB_WEAPON_UNIONS,
@@ -295,6 +296,16 @@ for (const dare of LAB_CRIMSON_DARES) {
   if (dare.isTrap && dare.minDifficulty === 'standard') {
     errors.push(`Trap Dare ${dare.id} must not appear on Standard difficulty`);
   }
+}
+const craftIds = new Set<string>();
+for (const craft of LAB_SHOP_CRAFTS) {
+  if (craftIds.has(craft.id)) errors.push(`Duplicate shop craft id: ${craft.id}`);
+  craftIds.add(craft.id);
+  if (!validIcons.has(craft.icon)) errors.push(`Shop Craft ${craft.id} uses unregistered icon: ${craft.icon}`);
+  checkCopy(`Shop Craft ${craft.id} name`, craft.name, 36);
+  checkCopy(`Shop Craft ${craft.id} good`, craft.goodText, 64);
+  if (craft.badText) checkCopy(`Shop Craft ${craft.id} bad`, craft.badText, 64);
+  checkCopy(`Shop Craft ${craft.id} summary`, craft.summary, 130);
 }
 
 // 7. Zero trademark mentions in src/lab/

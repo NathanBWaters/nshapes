@@ -1,18 +1,19 @@
 /**
- * Summit Peak 15-Second Unified Mobile Shop (`src/lab/LabShopView.tsx` — Master Plan v3 §6.5).
+ * Summit Peak Unified 4-Card Mobile Shop (`src/lab/LabShopView.tsx`).
  *
- * Designed for crisp <= 20s visits on 375px mobile:
- *  - Top bar: back, climb dots, hearts, unified coin purse (+ transient wave pay delta), and compact `🃏` Deck pill (Stage 2+).
- *  - Next foe preview: traits (`LabTraitChips`), 1-line Enemy Rule Stamp (`enemy.ability.ruleStamp`), and calm Peak Boss Medallion.
- *  - 4 main offers via canonical `LabItemCard` (with Orange Tabby `"Buy 1 ♥"` blood shop chip & inline `"⇄ Buy & Fuse"` chip!).
- *  - 1 slim `88px` Craft & Dare Strip (hidden on Shop 1 / Stage 1; Dare hidden until Stage 3 & 0 Trap Dares on Standard!).
- *  - Tools row: Lock, escalating Roll (`5→10→15→25→40→60→90¢` + Raccoon free rolls), Heal, and Free/Mastered Evolve ONLY (0 paid 32¢ button!).
- *  - Inline weapon belt (`3` Panda / `6` default / `9` Raccoon) with `⇄ Fuse` Union preview!
+ * Clean, dead-simple flow on 375px mobile:
+ *  - Top bar: back, climb dots, hearts, and unified coin purse (+ transient wave pay delta).
+ *  - Next foe preview: traits (`LabTraitChips`), 1-line Enemy Rule Stamp, and calm Peak Boss Medallion.
+ *  - ONE unified 4-card Shop grid (Weapons, Relics, Deck/Tile upgrades, and Risk/Dare items — all rolled & locked together;
+ *    buying a Board-Tile item opens the live board grid picker right after you tap it!).
+ *  - Tools row: Lock, escalating Roll, Heal, and Free Evolve ONLY when earned at Floor 3 / Floor 5 Elites.
+ *  - Inline weapon belt (`3` Panda / `6` default / `9` Raccoon) with `⇄ Fuse` Union preview.
+ *  - Bottom dock: Build, Deck & Damage on the bottom-left; Fight Floor N on the right!
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import Icon, { type IconName } from '@/components/Icon';
+import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon } from '@/components/papercraft';
 import { FighterAvatar } from '@/components/fighters';
@@ -29,27 +30,17 @@ import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getAvailableCrimsonDares } from './bigBrainEngine';
-import { getLabFighterPassive, LAB_CRIMSON_DARES, LAB_RARITIES } from './catalog';
-import {
-  DECK_INITIAL_SIZE,
-  ECHO_WELL_STAMP_COST,
-  getShopCraftCost,
-  type ShopCraftAction,
-} from './deckEngine';
+import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
+import { DECK_INITIAL_SIZE } from './deckEngine';
 import { labEnemyFor } from './difficulty';
 import {
-  applyLabBoardForgeSlot,
   computeLabLiveStats,
   getUnderstudyTargets,
-  isLabWeaponMastered,
   LAB_HEAL_COST,
-  LAB_SLOT_FORGE_COST,
   maxLabWeaponsFor,
   relicCount,
   targetLabBoardSize,
   understudyStatus,
-  type LabRunRuntimeState,
 } from './engine';
 import { HERO } from './heroRules';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
@@ -58,8 +49,6 @@ import { LabPeakBossMedallion } from './LabClimbTrail';
 import { LabDeckDrawer } from './LabDeckDrawer';
 import { LabGrowthStrip } from './LabGrowthStrip';
 import {
-  labCraftItemInfo,
-  labDareItemInfo,
   LabItemArt,
   LabItemCard,
   labItemInfo,
@@ -77,7 +66,7 @@ import {
   normalizeWeaponSlots,
   type LabComposedUnion,
 } from './unions';
-import type { BoardSlotStamp, CrimsonDareDef, CrimsonDareId, LabRunState, LabWeaponSlot } from './types';
+import type { LabRunState, LabWeaponSlot } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 const WAVE_PAYOUT_SHOW_MS = 5000;
@@ -88,216 +77,21 @@ const MAX_HEART_BLOCKED_IDS: ReadonlySet<string> = new Set(['titans-heart', 'imm
 
 const formatCoinTotal = (n: number): string => `${Math.round(n)}`;
 
-// ─── Rotating Shop Craft & Forge Catalog ─────────────────────────────────────
-
-interface RotatingCraftSpec {
-  id: string;
-  name: string;
-  icon: IconName;
-  accent: string;
-  goodText: string;
-  badText?: string;
-  rarity: 1 | 2 | 3 | 4;
-  kind: 'craft' | 'forge';
-  action?: ShopCraftAction;
-  forgeStamp?: LabBoardForgeStamp;
+interface PendingTilePurchase {
+  offerIndex: number;
+  stamp: LabBoardForgeStamp;
+  price: number;
+  payWithHeart: boolean;
 }
 
-const CRAFT_POOL: readonly RotatingCraftSpec[] = [
-  {
-    id: 'craft-remove-5',
-    name: 'Trim 5 Cards',
-    icon: 'delapouite/crusher',
-    accent: '#475569',
-    goodText: 'Remove 5 plain cards from your deck',
-    rarity: 1,
-    kind: 'craft',
-    action: { kind: 'remove_5_trait' },
-  },
-  {
-    id: 'craft-repaint-8',
-    name: 'Repaint 8 Cards',
-    icon: 'delapouite/paint-roller',
-    accent: '#C026D3',
-    goodText: 'Repaint 8 cards to match 1 color',
-    rarity: 1,
-    kind: 'craft',
-    action: { kind: 'repaint_8_trait', trait: 'color' },
-  },
-  {
-    id: 'craft-glass-6',
-    name: 'Glass Coat ×6',
-    icon: 'lorc/crystal-shine',
-    accent: '#0284C7',
-    goodText: 'Turn 6 cards Glass for ×2 damage',
-    badText: '50% shatter chance on manual match',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'glass_coat', count: 6 },
-  },
-  {
-    id: 'craft-gold-4',
-    name: 'Gold Dip ×4',
-    icon: 'lorc/crown-coin',
-    accent: '#A16207',
-    goodText: 'Turn 4 cards Gold for 2× coins',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'gold_dip', count: 4 },
-  },
-  {
-    id: 'craft-sticky-7',
-    name: 'Sticky Sap ×7',
-    icon: 'lorc/flowers',
-    accent: '#B45309',
-    goodText: 'Make 7 cards Sticky for 2 matches',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'sticky_coat', count: 7 },
-  },
-  {
-    id: 'craft-steel-2',
-    name: 'Steel Forge ×2',
-    icon: 'lorc/anvil',
-    accent: '#475569',
-    goodText: 'Forge 2 Steel cards (+30% damage)',
-    badText: 'Steel cards cannot be matched',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'steel_forge', count: 2 },
-  },
-  {
-    id: 'craft-wild-2',
-    name: '2 Trait Wilds',
-    icon: 'delapouite/card-joker',
-    accent: '#6D28D9',
-    goodText: 'Stamp 2 full-damage Trait Wilds',
-    rarity: 3,
-    kind: 'craft',
-    action: { kind: 'wild_stamp', count: 2 },
-  },
-  {
-    id: 'craft-oil-3',
-    name: 'Oil Slick ×3',
-    icon: 'delapouite/swamp',
-    accent: '#92400E',
-    goodText: 'Stamp 3 cards to ignite whole rows',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'pop_off_stamp', stamp: 'oil_slick', count: 3 },
-  },
-  {
-    id: 'craft-powder-3',
-    name: 'Powder Seal ×3',
-    icon: 'lorc/bright-explosion',
-    accent: '#C2410C',
-    goodText: 'Stamp 3 cards to blast 4 neighbors',
-    rarity: 2,
-    kind: 'craft',
-    action: { kind: 'pop_off_stamp', stamp: 'powder_seal', count: 3 },
-  },
-  {
-    id: 'craft-prism-3',
-    name: 'Prism Stamp ×3',
-    icon: 'delapouite/prism',
-    accent: '#0369A1',
-    goodText: 'Stamp 3 cards to Laser row and column',
-    rarity: 3,
-    kind: 'craft',
-    action: { kind: 'pop_off_stamp', stamp: 'prism_splitter', count: 3 },
-  },
-  {
-    id: 'craft-mirror-3',
-    name: 'Mirror Stamp ×3',
-    icon: 'lorc/mirror-mirror',
-    accent: '#4338CA',
-    goodText: 'Stamp 3 cards to copy onto a match',
-    rarity: 3,
-    kind: 'craft',
-    action: { kind: 'pop_off_stamp', stamp: 'mirror_stamp', count: 3 },
-  },
-  {
-    id: 'craft-time-3',
-    name: 'Time Crystal ×3',
-    icon: 'lorc/hourglass',
-    accent: '#0E7490',
-    goodText: 'Stamp 3 cards for +8s and 5s freeze',
-    rarity: 3,
-    kind: 'craft',
-    action: { kind: 'pop_off_stamp', stamp: 'time_crystal', count: 3 },
-  },
-  {
-    id: 'craft-retrigger',
-    name: 'Retrigger Pack',
-    icon: 'lorc/cycle',
-    accent: '#0F766E',
-    goodText: 'Add +3 ↻ replay stamps to your deck',
-    rarity: 4,
-    kind: 'craft',
-    action: { kind: 'retrigger_pack', stamps: 3 },
-  },
-  {
-    id: 'craft-forge-echo',
-    name: 'Echo Well Forge',
-    icon: 'lorc/echo-ripples',
-    accent: '#6D28D9',
-    goodText: 'Stamp 1 tile so Sets replay +1 time',
-    rarity: 3,
-    kind: 'forge',
-    forgeStamp: 'echo_well',
-  },
-];
-
-const FORGE_POWER_SPEC: RotatingCraftSpec = {
-  id: 'forge-spot-power',
-  name: 'Board Forge',
-  icon: 'lorc/anvil',
-  accent: '#9A3412',
-  goodText: 'Add +8 Spot Power to any tile',
-  rarity: 2,
-  kind: 'forge',
-  forgeStamp: 'power',
-};
-
-const FORGE_CAIRN_SPEC: RotatingCraftSpec = {
-  id: 'forge-move-cairn',
-  name: 'Move Middle Spot',
-  icon: 'delapouite/keystone-crown',
-  accent: '#92400E',
-  goodText: 'Move your Cairn spot to any tile',
-  rarity: 2,
-  kind: 'forge',
-  forgeStamp: 'cairn',
-};
-
-const craftPriceFor = (run: LabRunState, spec: RotatingCraftSpec): number => {
-  const couponCount = relicCount(run, 'coupon-clip');
-  const heroMult = getLabFighterPassive(run.fighter).shopPriceMult ?? 1;
-  const discount = (base: number) => Math.max(1, Math.round(base * heroMult * Math.pow(0.85, couponCount)));
-  if (spec.kind === 'forge') {
-    if (spec.forgeStamp === 'cairn') return 0;
-    if (spec.forgeStamp === 'echo_well') return discount(ECHO_WELL_STAMP_COST);
-    return LAB_SLOT_FORGE_COST;
-  }
-  const rt = run as LabRunRuntimeState;
-  const action = spec.action!;
-  const effective: ShopCraftAction =
-    action.kind === 'remove_5_trait'
-      ? { ...action, usesSoFar: rt.craftRemove5Uses ?? 0 }
-      : action.kind === 'retrigger_pack'
-        ? { ...action, usesSoFar: rt.craftRetriggerPackUses ?? 0 }
-        : action;
-  return discount(getShopCraftCost(effective));
-};
-
-// ─── Props Interface (100% backward-compatible + Master Plan v3 callbacks) ──
+// ─── Props Interface ─────────────────────────────────────────────────────────
 
 export interface LabShopViewProps {
   run: LabRunState;
   funRating: FunRating | null;
   funTags: FunTag[];
   onRateFight: (rating: FunRating | null, tags: FunTag[]) => void;
-  onBuyOffer: (index: number) => void;
+  onBuyOffer: (index: number, opts?: { payWithHeart?: boolean; targetSlot?: number }) => void;
   onToggleLock: (index: number) => void;
   onReroll: () => void;
   onHeal: () => void;
@@ -307,18 +101,12 @@ export interface LabShopViewProps {
   onOpenBreakdown: () => void;
   onNextFloor: () => void;
   onExit: () => void;
-  /** Master Plan v3 optional callbacks (omitted safely by legacy callers until wired in LabMode.tsx). */
-  onBuyCraft?: (action: ShopCraftAction, targetSlot?: number) => void;
   onOpenDeck?: () => void;
-  onOpenBoardForge?: (stamp?: BoardSlotStamp | 'power') => void;
-  /** Optional direct slot-forge handler for standalone callers hosting LabShopView's built-in Board Forge modal. */
-  onForgeSlot?: (slotIndex: number, stamp: LabBoardForgeStamp) => void;
-  onAcceptDare?: (dareId: CrimsonDareId) => void;
   onFuseWeapons?: (uidA: string, uidB: string) => void;
   onBuyAndFuse?: (offerIndex: number, partnerUid: string, opts?: { payWithHeart?: boolean }) => void;
   /** Orange Tabby 9-Lives Blood Shop purchase callback (costs 1 Max Heart instead of coins). */
-  onBuyWithHeart?: (offerIndex: number) => void;
-  /** Explicit 3-stage onboarding override (`1`: clean Shop 1 · `2`: Deck + Craft + Fuse · `3`: + Crimson Dares). */
+  onBuyWithHeart?: (offerIndex: number, opts?: { targetSlot?: number }) => void;
+  /** Explicit 3-stage onboarding override (`1`: clean Shop 1 · `2+`: Fuse unlocked). */
   onboardingStage?: 1 | 2 | 3;
   /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
   isCoop?: boolean;
@@ -348,11 +136,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onOpenBreakdown,
   onNextFloor,
   onExit,
-  onBuyCraft,
   onOpenDeck,
-  onOpenBoardForge,
-  onForgeSlot,
-  onAcceptDare,
   onFuseWeapons,
   onBuyAndFuse,
   onBuyWithHeart,
@@ -372,16 +156,12 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [lockMode, setLockMode] = useState(false);
   const [showWords, setShowWords] = useState(false);
   const [boughtAt, setBoughtAt] = useState(-1);
-  const [craftPurchasedRoll, setCraftPurchasedRoll] = useState<number | null>(null);
   const [localDeckOpen, setLocalDeckOpen] = useState(false);
-  const [localForgeStamp, setLocalForgeStamp] = useState<LabBoardForgeStamp | null>(null);
-  const [localForgedRun, setLocalForgedRun] = useState<{ baseRun: LabRunState; forgedRun: LabRunState } | null>(null);
+  const [pendingTilePurchase, setPendingTilePurchase] = useState<PendingTilePurchase | null>(null);
   const [fuseMode, setFuseMode] = useState(false);
   const [fusePickA, setFusePickA] = useState<string | null>(null);
   const [fusePickB, setFusePickB] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView | null>(null);
-
-  const effectiveRun = localForgedRun?.baseRun === run ? localForgedRun.forgedRun : run;
 
   const stage: 1 | 2 | 3 = useMemo(() => {
     if (first) return 1;
@@ -393,7 +173,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const maxWeapons = maxLabWeaponsFor(run);
   const [pointed] = useState(() =>
     (shop?.offers ?? []).findIndex(
-      o => !o.sold && o.price <= run.coins && (o.kind === 'relic' || run.weapons.length < maxWeapons)
+      o => !o.sold && o.price <= run.coins && (o.kind !== 'weapon' || run.weapons.length < maxWeapons)
     )
   );
   const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
@@ -411,10 +191,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const unevolvedWeapons = useMemo(
     () => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)),
     [run.weapons, run.evolvedWeapons]
-  );
-  const masteredUnevolvedCount = useMemo(
-    () => unevolvedWeapons.filter(id => isLabWeaponMastered(run, id)).length,
-    [run, unevolvedWeapons]
   );
 
   // All valid Union pairs currently on the belt (Stage 2+ only)
@@ -495,31 +271,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }));
   const payStyle = useAnimatedStyle(() => ({ opacity: payOp.value }));
 
-  const rotatingCraft = useMemo(() => {
-    const idx = Math.abs((run.seed + run.floor * 17 + (shop?.rerolls ?? 0) * 31) % CRAFT_POOL.length);
-    return CRAFT_POOL[idx] ?? CRAFT_POOL[0];
-  }, [run.seed, run.floor, shop?.rerolls]);
-
-  // Strict Standard 0-trap gate + Stage 3 gate for Crimson Dares!
-  const activeDareDef: CrimsonDareDef | null = useMemo(() => {
-    if (stage < 3 || first || !shop?.dareOffer) return null;
-    const allowed = getAvailableCrimsonDares(run, run.difficulty ?? 'standard', { shopFloor: run.floor });
-    const match = allowed.find(d => d.id === shop.dareOffer);
-    if (!match) return null;
-    return LAB_CRIMSON_DARES.find(d => d.id === match.id) ?? match;
-  }, [stage, first, shop?.dareOffer, run]);
-
   if (!shop) return null;
 
-  const words = labWordsIn(shop.offers.filter(o => !o.sold).flatMap(o => labItemInfo(o.kind === 'relic' ? 'relic' : 'weapon', o.itemId)?.bullets ?? []));
+  const words = labWordsIn(shop.offers.filter(o => !o.sold).flatMap(o => labItemInfo(o.kind, o.itemId)?.bullets ?? []));
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
   const healAmount = 2 + relicCount(run, 'medic-pouch');
   const heartsFull = shop.healed || run.hearts >= run.maxHearts;
-  // Deleted old 32¢ paid Evolve button: Evolve button lights up ONLY for Free Sparks or Species-Wide Mastery!
+  // Evolutions happen ONLY via earned Free Evolution Sparks (Floor 3 Elite, Floor 5 Elite, Endless Elites, or Master's Anvil at Floor 3+)!
   const hasFreeEvo = run.freeEvoTokens > 0;
-  const hasMasteredEvo = masteredUnevolvedCount > 0;
-  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && (hasFreeEvo || hasMasteredEvo);
+  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && hasFreeEvo;
 
   const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
   const canPayBloodHeart = isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && Boolean(onBuyWithHeart);
@@ -536,23 +297,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const canPoint = first && pointed >= 0;
   const canReorder = Boolean(onReorderWeapon) && weaponSlots.length >= 2 && run.weapons.includes('understudy');
 
-  const craftUsedThisRoll = craftPurchasedRoll === shop.rerolls;
-  const craftCost = craftPriceFor(effectiveRun, rotatingCraft);
-  const canAffordCraft = !craftUsedThisRoll && effectiveRun.coins >= craftCost;
-  const forgeRightSpec = effectiveRun.fighter === 'Cairn Turtle' ? FORGE_CAIRN_SPEC : FORGE_POWER_SPEC;
-  const forgeRightCost = craftPriceFor(effectiveRun, forgeRightSpec);
-  const canAffordForgeRight = effectiveRun.coins >= forgeRightCost;
-
   const openDeckInspector = () => {
     sfx('click');
     if (onOpenDeck) onOpenDeck();
     else setLocalDeckOpen(true);
-  };
-
-  const openForgeOverlay = (stamp: LabBoardForgeStamp) => {
-    sfx('click');
-    if (onOpenBoardForge) onOpenBoardForge(stamp);
-    else setLocalForgeStamp(stamp);
   };
 
   const handleToggleFuseMode = () => {
@@ -672,16 +420,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             )}
             <LabTag
               icon="heart"
-              value={effectiveRun.hearts}
-              label={`${effectiveRun.hearts} of ${effectiveRun.maxHearts} hearts`}
-              hot={effectiveRun.hearts <= 1}
+              value={run.hearts}
+              label={`${run.hearts} of ${run.maxHearts} hearts`}
+              hot={run.hearts <= 1}
               size={stats.shields > 0 && winW < 360 ? 'slim' : 'normal'}
             />
             <SpotlightTarget id="lab:shop-coins">
               <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
-                <LabTag icon="coin" label={`${effectiveRun.coins} coins`}>
+                <LabTag icon="coin" label={`${run.coins} coins`}>
                   <RollingNumber
-                    value={effectiveRun === run ? purse : effectiveRun.coins}
+                    value={purse}
                     format={formatCoinTotal}
                     durationMs={520}
                     popOnChange
@@ -740,19 +488,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
         <SpotlightTarget id={canPoint && pointAt < 0 ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={st.offers}>
           {shop.offers.map((offer, idx) => {
-            const item = labItemInfo(offer.kind === 'relic' ? 'relic' : 'weapon', offer.itemId);
+            const item = labItemInfo(offer.kind, offer.itemId);
             if (!item) return null;
-            const canAfford = effectiveRun.coins >= offer.price;
+            const craftDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+            const tileStamp = craftDef?.boardTileStamp;
+            const canAfford = run.coins >= offer.price;
             const beltFull = item.kind === 'weapon' && beltFullNow;
             const canBuy = !offer.sold && canAfford && !beltFull;
             const picking = lockMode && !offer.sold;
             const place = wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull;
 
-            // Orange Tabby 9-Lives Blood Shop chip (never on +Max Heart items!)
+            // Orange Tabby 9-Lives Blood Shop chip (never on +Max Heart items or 0¢ free items!)
             const bloodEligible =
               canPayBloodHeart &&
               !offer.sold &&
               !offer.gift &&
+              offer.price > 0 &&
               !picking &&
               !beltFull &&
               offer.bloodShopEligible !== false &&
@@ -761,16 +512,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             // Inline Buy & Fuse union chip for offered weapons (Stage 2+)
             const buyFuseCheck =
               stage >= 2 && offer.kind === 'weapon' && !offer.sold && !picking
-                ? canBuyAndFuse(effectiveRun, offer.itemId, offer.price)
+                ? canBuyAndFuse(run, offer.itemId, offer.price)
                 : null;
             const bestFuseMatch = buyFuseCheck?.eligible ? buyFuseCheck.matches[0] : null;
             const showBuyAndFuse = Boolean(bestFuseMatch && onBuyAndFuse);
             const payFuseWithHeart = Boolean(
               bestFuseMatch &&
               isTabbyBloodShop &&
-              effectiveRun.maxHearts > HERO.tabbyMinMaxHearts &&
-              effectiveRun.coins < bestFuseMatch.totalCost &&
-              effectiveRun.coins >= bestFuseMatch.fuseFee
+              run.maxHearts > HERO.tabbyMinMaxHearts &&
+              run.coins < bestFuseMatch.totalCost &&
+              run.coins >= bestFuseMatch.fuseFee
             );
             const canAffordBuyFuse = Boolean(
               bestFuseMatch && (bestFuseMatch.canAfford || payFuseWithHeart)
@@ -792,6 +543,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       translateY={BTN_PRESS.smallTranslateY}
                       onPress={() => {
                         dismissPay();
+                        if (tileStamp) {
+                          sfx('click');
+                          setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: true });
+                          return;
+                        }
                         setBoughtAt(idx);
                         onBuyWithHeart?.(idx);
                       }}
@@ -855,7 +611,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 used={offer.sold}
                 dimmed={!offer.sold && !picking && !canBuy && !bloodEligible && !showBuyAndFuse}
                 disabled={!picking && !canBuy}
-                borderColor={offer.locked && !offer.sold ? '#8A4B0F' : undefined}
+                borderColor={
+                  offer.locked && !offer.sold
+                    ? '#8A4B0F'
+                    : offer.kind === 'dare' && !offer.sold
+                      ? '#B42318'
+                      : undefined
+                }
                 tab={
                   offer.sold
                     ? null
@@ -863,16 +625,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       ? { text: 'Kept', craftIcon: 'lock', color: '#8A4B0F', testID: `lab-shop-held-${idx}` }
                       : offer.signature
                         ? { text: `Made for ${run.fighter}`, craftIcon: 'star', color: '#A16207', testID: `lab-shop-signature-${idx}` }
-                        : offer.fitsHero
-                          ? { text: 'Fits your hero', craftIcon: 'star', color: '#6D28D9' }
-                          : offer.synergyCallout
-                            ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' }
-                            : null
+                        : offer.kind === 'dare'
+                          ? { text: 'High Risk', craftIcon: 'flame', color: '#B42318' }
+                          : offer.fitsHero
+                            ? { text: 'Fits your hero', craftIcon: 'star', color: '#6D28D9' }
+                            : offer.synergyCallout
+                              ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' }
+                              : tileStamp
+                                ? { text: 'Board Tile', craftIcon: 'sparkles', color: '#9A3412' }
+                                : offer.kind === 'craft'
+                                  ? { text: 'Deck', craftIcon: 'shapes-trio', color: '#0F6B62' }
+                                  : null
                 }
                 corner={
                   <LabPriceTag
                     testID={`lab-shop-price-${idx}`}
-                    coins={offer.price}
+                    coins={offer.price > 0 ? offer.price : undefined}
                     word={
                       offer.sold
                         ? 'Yours'
@@ -882,7 +650,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                             : 'Keep'
                           : beltFull
                             ? 'Belt full'
-                            : offer.gift
+                            : offer.gift || offer.price === 0
                               ? 'Free'
                               : undefined
                     }
@@ -893,7 +661,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                           ? offer.locked
                             ? 'saved'
                             : 'quiet'
-                          : offer.gift
+                          : offer.gift || offer.price === 0
                             ? 'free'
                             : canAfford
                               ? 'gold'
@@ -906,6 +674,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   if (lockMode) onToggleLock(idx);
                   else if (canBuy) {
                     dismissPay();
+                    if (tileStamp) {
+                      sfx('click');
+                      setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: false });
+                      return;
+                    }
                     setBoughtAt(idx);
                     onBuyOffer(idx);
                   }
@@ -915,7 +688,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     ? `${item.name}, yours`
                     : lockMode
                       ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop`
-                      : offer.gift
+                      : offer.gift || offer.price === 0
                         ? `Take ${item.name} for free`
                         : `Buy ${item.name} for ${offer.price} coins`
                 }
@@ -938,150 +711,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             );
           })}
         </SpotlightTarget>
-
-        {/* Compact Deck + Always-Accessible Board Forge Utility Bar + Craft & Dare Strip (Stage 2+ only!) */}
-        {stage >= 2 && !first && (
-          <View style={st.craftSection}>
-            <View style={st.quickActionRow} testID="lab-shop-quick-bar">
-              <TactilePressable
-                testID="lab-shop-deck-pill"
-                onPress={openDeckInspector}
-                translateY={BTN_PRESS.smallTranslateY}
-                style={st.quickPill}
-                accessibilityRole="button"
-                accessibilityLabel={`Inspect your ${deckCount}-card deck`}
-              >
-                <Icon name="delapouite/stack" size={16} color="#5B3E20" noShadow />
-                <Text style={[st.quickPillLabel, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>
-                  Deck · {deckCount}
-                </Text>
-              </TactilePressable>
-
-              <TactilePressable
-                testID="lab-shop-forge-pill"
-                onPress={() => {
-                  if (!canAffordForgeRight) return;
-                  dismissPay();
-                  openForgeOverlay(forgeRightSpec.forgeStamp ?? 'power');
-                }}
-                disabled={!canAffordForgeRight}
-                translateY={BTN_PRESS.smallTranslateY}
-                style={[st.quickPill, st.quickForgePill, !canAffordForgeRight && st.quickPillOff]}
-                accessibilityRole="button"
-                accessibilityLabel={`${forgeRightSpec.name}: ${forgeRightSpec.goodText}${forgeRightCost > 0 ? `, ${forgeRightCost} coins` : ', free'}`}
-              >
-                <Icon name={forgeRightSpec.icon} size={16} color={forgeRightSpec.accent} noShadow />
-                <Text style={[st.quickPillLabel, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>
-                  {run.fighter === 'Cairn Turtle' ? 'Move Spot' : 'Forge'}
-                </Text>
-                <View style={[st.quickPriceChip, forgeRightCost === 0 && st.quickPriceFree]}>
-                  {forgeRightCost > 0 ? <CraftIcon name="coin" size={12} /> : null}
-                  <Text style={[st.quickPriceText, forgeRightCost === 0 && st.quickPriceFreeText, { fontSize: scaleText(11.5, textScale) }]}>
-                    {forgeRightCost === 0 ? 'Free' : forgeRightCost}
-                  </Text>
-                </View>
-              </TactilePressable>
-            </View>
-
-            <View style={st.craftDareStrip} testID="lab-shop-craft-dare-strip">
-              <LabItemCard
-                testID="lab-shop-craft-tile"
-                compact
-                layout={wide ? 'row' : 'tile'}
-                style={st.stripTile}
-                item={labCraftItemInfo({
-                  id: rotatingCraft.id,
-                  name: rotatingCraft.name,
-                  icon: rotatingCraft.icon,
-                  accent: rotatingCraft.accent,
-                  goodText: rotatingCraft.goodText,
-                  badText: rotatingCraft.badText,
-                  rarity: rotatingCraft.rarity,
-                })}
-                tab={{ text: rotatingCraft.kind === 'forge' ? 'Board Forge' : 'Deck Craft', craftIcon: 'gear', color: '#0F6B62' }}
-                used={craftUsedThisRoll}
-                dimmed={!craftUsedThisRoll && !canAffordCraft}
-                disabled={craftUsedThisRoll || !canAffordCraft || (rotatingCraft.kind === 'craft' && !onBuyCraft)}
-                corner={
-                  <LabPriceTag
-                    coins={craftCost > 0 ? craftCost : undefined}
-                    word={craftUsedThisRoll ? 'Done' : craftCost === 0 ? 'Free' : undefined}
-                    tone={craftUsedThisRoll ? 'quiet' : craftCost === 0 ? 'free' : canAffordCraft ? 'gold' : 'cant'}
-                  />
-                }
-                onPress={() => {
-                  if (craftUsedThisRoll || !canAffordCraft) return;
-                  dismissPay();
-                  if (rotatingCraft.kind === 'forge') {
-                    openForgeOverlay(rotatingCraft.forgeStamp ?? 'echo_well');
-                  } else if (rotatingCraft.action && onBuyCraft) {
-                    setCraftPurchasedRoll(shop.rerolls);
-                    onBuyCraft(rotatingCraft.action);
-                  }
-                }}
-                accessibilityLabel={`${rotatingCraft.name}: ${rotatingCraft.goodText}${craftCost > 0 ? `, ${craftCost} coins` : ', free'}`}
-              />
-
-              {activeDareDef ? (
-                <LabItemCard
-                  testID="lab-shop-dare-tile"
-                  compact
-                  layout={wide ? 'row' : 'tile'}
-                  style={st.stripTile}
-                  borderColor="#B42318"
-                  item={labDareItemInfo(activeDareDef)}
-                  tab={{ text: 'Crimson Dare', craftIcon: 'flame', color: '#B42318' }}
-                  dimmed={effectiveRun.coins < activeDareDef.price}
-                  disabled={effectiveRun.coins < activeDareDef.price || !onAcceptDare}
-                  corner={
-                    <LabPriceTag
-                      coins={activeDareDef.price > 0 ? activeDareDef.price : undefined}
-                      word={activeDareDef.price === 0 ? 'Free' : undefined}
-                      tone={activeDareDef.price === 0 ? 'free' : effectiveRun.coins >= activeDareDef.price ? 'gold' : 'cant'}
-                    />
-                  }
-                  onPress={() => {
-                    if (effectiveRun.coins < activeDareDef.price || !onAcceptDare) return;
-                    dismissPay();
-                    onAcceptDare(activeDareDef.id);
-                  }}
-                  accessibilityLabel={`Crimson Dare ${activeDareDef.name}: ${activeDareDef.summary}`}
-                />
-              ) : (
-                <LabItemCard
-                  testID="lab-shop-forge-tile"
-                  compact
-                  layout={wide ? 'row' : 'tile'}
-                  style={st.stripTile}
-                  item={labCraftItemInfo({
-                    id: forgeRightSpec.id,
-                    name: forgeRightSpec.name,
-                    icon: forgeRightSpec.icon,
-                    accent: forgeRightSpec.accent,
-                    goodText: forgeRightSpec.goodText,
-                    rarity: forgeRightSpec.rarity,
-                  })}
-                  tab={{ text: 'Board Forge', craftIcon: 'sparkles', color: '#8A4B0F' }}
-                  dimmed={!canAffordForgeRight}
-                  disabled={!canAffordForgeRight}
-                  corner={
-                    <LabPriceTag
-                      coins={forgeRightCost > 0 ? forgeRightCost : undefined}
-                      word={forgeRightCost === 0 ? 'Free' : undefined}
-                      tone={forgeRightCost === 0 ? 'free' : canAffordForgeRight ? 'gold' : 'cant'}
-                    />
-                  }
-                  onPress={() => {
-                    if (!canAffordForgeRight) return;
-                    dismissPay();
-                    openForgeOverlay(forgeRightSpec.forgeStamp ?? 'power');
-                  }}
-                  accessibilityLabel={`${forgeRightSpec.name}: ${forgeRightSpec.goodText}`}
-                />
-              )}
-            </View>
-          </View>
-        )}
 
         <View style={st.tools}>
           {!first && (
@@ -1141,9 +770,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               craftIcon="sparkles"
               label="Evolve"
               tone="free"
-              note={hasFreeEvo ? (run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free') : 'Mastered'}
+              note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
               onPress={() => onOpenEvoModal?.()}
-              accessibilityLabel={hasFreeEvo ? 'Evolve a weapon for free' : 'Evolve a mastered weapon for free'}
+              accessibilityLabel="Evolve a weapon for free"
             />
           )}
         </View>
@@ -1289,8 +918,36 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         )}
       </ScrollView>
 
-      <ModeDock bottomInset={bottomInset} narrow={narrow} centered>
-        <DockButton testID="lab-shop-build-btn" craftIcon="briefcase" label="My Build" onPress={onOpenBuild} accessibilityLabel="My Build: everything you own" />
+      <ModeDock bottomInset={bottomInset} narrow={narrow}>
+        <View style={[st.dockLeftGroup, narrow && st.dockLeftGroupNarrow]} testID="lab-shop-dock-left">
+          <DockButton
+            testID="lab-shop-build-btn"
+            compact={narrow}
+            craftIcon="briefcase"
+            label="Build"
+            onPress={onOpenBuild}
+            accessibilityLabel="Build: everything you own"
+          />
+          <DockButton
+            testID="lab-shop-deck-pill"
+            compact={narrow}
+            craftIcon="shapes-trio"
+            label="Deck"
+            countBadge={deckCount}
+            onPress={openDeckInspector}
+            accessibilityLabel={`Deck: inspect your ${deckCount}-card deck`}
+          />
+          {run.lastFloorHistory.length > 0 && (
+            <DockButton
+              testID="lab-shop-breakdown-btn"
+              compact={narrow}
+              craftIcon="target"
+              label="Damage"
+              onPress={onOpenBreakdown}
+              accessibilityLabel="Damage: what each item did last floor"
+            />
+          )}
+        </View>
         <SpotlightTarget id="lab:shop-fight" style={st.plateSlot}>
           <GoldPlayPlate
             testID="lab-shop-next-floor"
@@ -1299,7 +956,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             labelLines={coopNextFloorLabel ? 2 : 1}
             sub={coopNextFloorLabel ? undefined : `${nextEnemy.hp.toLocaleString('en-US')} health`}
             selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
-            leading={<CraftIcon name="swords" size={narrow ? 34 : 40} />}
+            leading={<CraftIcon name="swords" size={narrow ? 28 : 38} />}
             onPress={() => {
               setLockMode(false);
               setFuseMode(false);
@@ -1307,43 +964,35 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             }}
           />
         </SpotlightTarget>
-        {run.lastFloorHistory.length > 0 && (
-          <DockButton
-            testID="lab-shop-breakdown-btn"
-            craftIcon="target"
-            label="Damage"
-            onPress={onOpenBreakdown}
-            accessibilityLabel="Damage: what each item did last floor"
-          />
-        )}
       </ModeDock>
 
-      {/* Self-contained fallbacks when parent hasn't hoisted Deck Drawer / Board Forge modals yet */}
-      {!onOpenDeck && effectiveRun.deck && (
-        <LabDeckDrawer visible={localDeckOpen} deck={effectiveRun.deck} onClose={() => setLocalDeckOpen(false)} />
+      {/* Self-contained Deck Drawer fallback when parent hasn't hoisted it */}
+      {!onOpenDeck && run.deck && (
+        <LabDeckDrawer visible={localDeckOpen} deck={run.deck} onClose={() => setLocalDeckOpen(false)} />
       )}
-      {!onOpenBoardForge && localForgeStamp && (
+      {/* Live board-tile picker shown ONLY right after clicking & buying a Board-Tile Shop item! */}
+      {pendingTilePurchase && (
         <LabBoardForgeModal
-          visible={Boolean(localForgeStamp)}
-          run={effectiveRun}
+          visible
+          run={run}
           fightBoardSize={fightBoardSize}
-          pendingStamp={localForgeStamp}
+          pendingStamp={pendingTilePurchase.stamp}
+          priceOverride={pendingTilePurchase.price}
+          payWithHeart={pendingTilePurchase.payWithHeart}
           onPickSlot={slotIdx => {
-            if (onForgeSlot) {
-              onForgeSlot(slotIdx, localForgeStamp);
-            } else if (localForgeStamp === 'echo_well' && onBuyCraft) {
-              onBuyCraft({ kind: 'pop_off_stamp', stamp: 'echo_well' }, slotIdx);
-            } else if (
-              localForgeStamp === 'power' ||
-              localForgeStamp === 'echo_well' ||
-              localForgeStamp === 'cairn'
-            ) {
-              const next = applyLabBoardForgeSlot(effectiveRun, slotIdx, localForgeStamp);
-              if (next !== effectiveRun) setLocalForgedRun({ baseRun: run, forgedRun: next });
+            const pending = pendingTilePurchase;
+            setPendingTilePurchase(null);
+            setBoughtAt(pending.offerIndex);
+            if (pending.payWithHeart && onBuyWithHeart) {
+              onBuyWithHeart(pending.offerIndex, { targetSlot: slotIdx });
+            } else {
+              onBuyOffer(pending.offerIndex, {
+                targetSlot: slotIdx,
+                ...(pending.payWithHeart ? { payWithHeart: true } : null),
+              });
             }
-            setLocalForgeStamp(null);
           }}
-          onClose={() => setLocalForgeStamp(null)}
+          onClose={() => setPendingTilePurchase(null)}
         />
       )}
     </View>
@@ -1369,45 +1018,6 @@ const st = StyleSheet.create({
     paddingVertical: 1,
   },
   earnedText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-
-  craftSection: { gap: 10, marginTop: 2 },
-  quickActionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  quickPill: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 250, 238, 0.96)',
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: '#BCA380',
-  },
-  quickForgePill: {
-    backgroundColor: '#FEF6E4',
-    borderColor: '#B98B58',
-  },
-  quickPillOff: { opacity: 0.48, borderBottomWidth: 1.5 },
-  quickPillLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
-  quickPriceChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 8,
-    backgroundColor: PAPER.goldLight,
-    borderWidth: 1,
-    borderColor: PAPER.goldDark,
-  },
-  quickPriceFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
-  quickPriceText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#4A3208', fontVariant: ['tabular-nums'] },
-  quickPriceFreeText: { color: '#FFFDF7' },
 
   stall: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 12, paddingBottom: 5 },
   nextWord: {
@@ -1496,9 +1106,6 @@ const st = StyleSheet.create({
   buyFuseOff: { opacity: 0.48, borderBottomWidth: 1.5 },
   buyFuseText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#4C1D95' },
   buyFuseBloodText: { color: '#9D174D' },
-
-  craftDareStrip: { flexDirection: 'row', alignItems: 'stretch', gap: 8, minHeight: 88, marginTop: 4 },
-  stripTile: { flex: 1, minWidth: 0, minHeight: 88 },
 
   tools: { flexDirection: 'row', gap: 8, marginTop: 2 },
   toolSlot: { flex: 1, minWidth: 0 },
@@ -1593,6 +1200,8 @@ const st = StyleSheet.create({
   understudyText: { fontFamily: BODY_FONT, fontWeight: '800', color: '#5B21B6' },
   understudyTextWarn: { color: '#7A3E06' },
 
+  dockLeftGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  dockLeftGroupNarrow: { gap: 3 },
   plateSlot: { flex: 1, minWidth: 0, maxWidth: 300 },
 });
 

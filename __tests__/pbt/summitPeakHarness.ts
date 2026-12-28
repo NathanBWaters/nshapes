@@ -18,11 +18,13 @@ import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
 import { allSets } from '@/utils/setMath';
 import {
 LAB_ATTRIBUTES,
+LAB_CRIMSON_DARE_MAP,
 LAB_ENEMIES,
 LAB_FIGHTER_PASSIVES,
 LAB_PRESETS,
 LAB_RELIC_MAP,
 LAB_RELICS,
+LAB_SHOP_CRAFT_MAP,
 LAB_WEAPON_MAP,
 LAB_WEAPONS,
 } from '@/lab/catalog';
@@ -545,7 +547,7 @@ export const assertSummitPeakInvariants = (
     for (let i = 0; i < run.shop.offers.length; i++) {
       const o = run.shop.offers[i];
       const p = assertFiniteNumber(o.price, `run.shop.offers[${i}].price`, ctx);
-      if (p < 0 || (p === 0 && !o.gift)) {
+      if (p < 0 || (p === 0 && !o.gift && o.kind !== 'dare')) {
         throw new Error(`${ctx} Invalid offer price at index ${i}: ${p}`);
       }
       if (o.kind === 'weapon' && !LAB_WEAPON_MAP.has(o.itemId)) {
@@ -553,6 +555,12 @@ export const assertSummitPeakInvariants = (
       }
       if (o.kind === 'relic' && !LAB_RELIC_MAP.has(o.itemId)) {
         throw new Error(`${ctx} Unknown relic offer "${o.itemId}"`);
+      }
+      if (o.kind === 'craft' && !LAB_SHOP_CRAFT_MAP.has(o.itemId)) {
+        throw new Error(`${ctx} Unknown craft offer "${o.itemId}"`);
+      }
+      if (o.kind === 'dare' && !LAB_CRIMSON_DARE_MAP.has(o.itemId)) {
+        throw new Error(`${ctx} Unknown dare offer "${o.itemId}"`);
       }
     }
   }

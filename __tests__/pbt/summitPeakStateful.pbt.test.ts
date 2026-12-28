@@ -41,7 +41,8 @@ startLabFloor,
 targetLabBoardSize,
 toggleLabShopLock,
 } from '@/lab/engine';
-import type { LabFightState,LabRunState } from '@/lab/types';
+import { LAB_SHOP_CRAFT_MAP } from '@/lab/catalog';
+import type { LabFightState, LabRunState, LabShopOfferKind } from '@/lab/types';
 import {
 arbLabFighter,
 arbLabRelicLoadout,
@@ -74,7 +75,7 @@ interface LabShadowModel {
   freeEvoTokens: number;
   startingLinks: number;
   boardSize: number;
-  shopOffers: { kind: 'weapon' | 'relic'; itemId: string; price: number; sold: boolean; locked: boolean }[];
+  shopOffers: { kind: LabShopOfferKind; itemId: string; price: number; sold: boolean; locked: boolean }[];
   shopRerollCost: number;
   shopFreeRerollsLeft: number;
   shopHealed: boolean;
@@ -298,7 +299,12 @@ class BuyOfferCommand implements Command<LabShadowModel, LabRealSystem> {
   run(m: LabShadowModel, r: LabRealSystem): void {
     const prevRun = deepFreeze(r.run);
     const offer = prevRun.shop!.offers[this.offerIndex];
-    const nextRun = buyLabShopOffer(prevRun, this.offerIndex);
+    const craftDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+    const nextRun = buyLabShopOffer(
+      prevRun,
+      this.offerIndex,
+      craftDef?.boardTileStamp ? { targetSlot: 0 } : undefined
+    );
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.coins).toBe(prevRun.coins - offer.price);

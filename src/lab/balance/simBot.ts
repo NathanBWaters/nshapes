@@ -18,20 +18,16 @@ import type { Card, CharacterName } from '@/types';
 import {
   getLabFighterPassive,
   LAB_BIG_BRAIN_CHALLENGES,
+  LAB_CRIMSON_DARE_MAP,
   LAB_FIGHTER_PASSIVES,
   LAB_RELIC_MAP,
+  LAB_SHOP_CRAFT_MAP,
   LAB_WEAPON_MAP,
 } from '../catalog';
 import {
-  getShopCraftCost,
-  type ShopCraftAction,
-} from '../deckEngine';
-import {
   advanceAfterLabFloorWin,
-  applyLabBoardForgeSlot,
   applyLabMistake,
   buyAndFuseLabShopOffer,
-  buyLabCraftAction,
   buyLabShopOffer,
   centerSlotForBoard,
   claimLabTreasureChoice,
@@ -41,11 +37,9 @@ import {
   createLabRunForFighter,
   evolveLabWeaponBranch,
   findValidLabSets,
-  forgeLabStartingLink,
   fuseLabWeapons,
   healLabRun,
   isLabCardMarked,
-  isLabWeaponMastered,
   isSlotOrchard,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
@@ -651,159 +645,17 @@ interface ShopCounters {
   rerollsUsed: number;
 }
 
-/** Attempts a deterministic Shop Craft / Live-Grid Board Forge action if affordable & beneficial! */
-const tryPersonaCraftAndForge = (
-  run: LabRunState,
-  persona: SimBotPersona,
-  reserveCoins: number,
-  counters: ShopCounters
-): LabRunState => {
-  if (!run.shop || !run.deck || run.deck.length === 0) return run;
-  if (persona === 'BlindSoupBot') return run;
-
-  let cur = run;
-  const availableCoins = () => Math.max(0, cur.coins - reserveCoins);
-  const isTabby = cur.fighter === 'Orange Tabby' || Boolean(cur.bloodShopHearts);
-  const bloodMinMaxHearts = cur.difficulty === 'standard' ? 3 : 4;
-
-  // 1. Cairn Turtle, Sloth, Panda & flush climbers forge permanent Spot Power on their Live-Grid!
-  const topTwoRowSlots = [4, 1, 3, 5, 0, 2];
-  const forgeLimit =
-    persona === 'ZeroRerollHumanBot'
-      ? (cur.floor >= 4 ? 7 : 4)
-      : cur.fighter === 'Panda' || availableCoins() >= 65
-        ? 2
-        : 1;
-  while (
-    (cur.fighter === 'Cairn Turtle' ||
-      cur.fighter === 'Sleepy Sloth' ||
-      cur.fighter === 'Panda' ||
-      persona === 'ZeroRerollHumanBot' ||
-      availableCoins() >= 35) &&
-    (cur.shop?.slotForgeCount ?? 0) < forgeLimit &&
-    availableCoins() >= 20
-  ) {
-    const boardSize = targetLabBoardSize(cur);
-    const forgeIdx = cur.shop?.slotForgeCount ?? 0;
-    const slot =
-      cur.cairnSlot !== undefined
-        ? cur.cairnSlot
-        : persona === 'ZeroRerollHumanBot'
-          ? Math.min(topTwoRowSlots[forgeIdx % topTwoRowSlots.length], boardSize - 1)
-          : Math.min(4, boardSize - 1);
-    const beforeCoins = cur.coins;
-    cur = applyLabBoardForgeSlot(cur, slot, 'power');
-    if (cur.coins < beforeCoins) counters.craftActionsUsed += 1;
-    else break;
+/** Picks the strongest live board slot when buying a Board-Tile item (`Tile Anvil` or `Echo Well`). */
+const pickBestBoardTileSlot = (run: LabRunState, stamp: 'power' | 'echo_well'): number => {
+  const boardSize = targetLabBoardSize(run);
+  const preferred = [4, 1, 3, 5, 0, 2];
+  if (stamp === 'echo_well') {
+    if (run.fighter === 'Cairn Turtle' && run.boardSlotStamps?.[4] !== 'echo_well') return Math.min(4, boardSize - 1);
+    const open = preferred.find(s => s < boardSize && run.boardSlotStamps?.[s] !== 'echo_well');
+    return open ?? Math.min(4, boardSize - 1);
   }
-
-  // Zero-reroll players also invest spare coins into Starting Links when available!
-  if (persona === 'ZeroRerollHumanBot' && cur.attrs.startingLinks < 3 && availableCoins() >= 25) {
-    const beforeCoins = cur.coins;
-    cur = forgeLabStartingLink(cur);
-    if (cur.coins < beforeCoins) counters.craftActionsUsed += 1;
-  }
-
-  // 2. Choose high-impact Deck Craft / Pop-Off Stamps aligned to persona & hero via `buyLabCraftAction`!
-  const candidates: ShopCraftAction[] = [];
-  if (cur.fighter === 'Panda') {
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'powder_seal' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-  } else if (cur.fighter === 'Ember Tiger') {
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'oil_slick' });
-    candidates.push({ kind: 'repaint_8_trait', trait: 'color', value: 'red' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-  } else if (cur.fighter === 'Chill Capybara') {
-    candidates.push({ kind: 'repaint_8_trait', trait: 'shape', value: 'squiggle' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-  } else if (cur.fighter === 'Emperor Penguin') {
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'prism_splitter' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-    candidates.push({ kind: 'gold_dip', count: 4 });
-  } else if (persona === 'LooperBot') {
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'gold_dip', count: 4 });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'wild_stamp', count: 2 });
-  } else if (persona === 'Dual2Bot') {
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'powder_seal' });
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'steel_forge', count: 2 });
-  } else if (persona === 'Pure1Bot') {
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'gold_dip', count: 4 });
-    candidates.push({ kind: 'wild_stamp', count: 2 });
-  } else {
-    // ZeroRerollHumanBot: crisp Glass, Gold & Echo Well upgrades to deploy spare coins (<25% unspent!)
-    candidates.push({ kind: 'glass_coat', count: 6 });
-    candidates.push({ kind: 'gold_dip', count: 4 });
-    candidates.push({ kind: 'pop_off_stamp', stamp: 'echo_well' });
-    candidates.push({ kind: 'retrigger_pack', stamps: 3 });
-    candidates.push({ kind: 'wild_stamp', count: 2 });
-    candidates.push({ kind: 'sticky_coat', count: 7 });
-  }
-
-  const maxCraftsThisShop =
-    persona === 'ZeroRerollHumanBot'
-      ? (availableCoins() >= 20 ? 4 : 2)
-      : cur.floor >= 2 || availableCoins() >= 30
-        ? 3
-        : 2;
-  let appliedHere = 0;
-
-  for (const action of candidates) {
-    if (appliedHere >= maxCraftsThisShop) break;
-    const estCost = getShopCraftCost(action);
-    const payWithHeart = isTabby && cur.maxHearts > bloodMinMaxHearts && availableCoins() < estCost && estCost >= 25;
-    if (!payWithHeart && availableCoins() < estCost) continue;
-
-    const boardSize = targetLabBoardSize(cur);
-    const openEchoSlot = topTwoRowSlots.find(
-      s => s < boardSize && cur.boardSlotStamps?.[s] !== 'echo_well'
-    );
-    const targetSlot =
-      action.kind === 'pop_off_stamp' && action.stamp === 'echo_well'
-        ? cur.fighter === 'Cairn Turtle' && cur.boardSlotStamps?.[4] !== 'echo_well'
-          ? 4
-          : openEchoSlot ?? Math.min(4, boardSize - 1)
-        : undefined;
-
-    const res = buyLabCraftAction(cur, action, targetSlot, payWithHeart ? { payWithHeart: true } : undefined);
-    if (!res.applied) continue;
-
-    cur = res.run;
-    appliedHere += 1;
-    counters.craftActionsUsed += 1;
-    if (payWithHeart) counters.bloodShopBuys += 1;
-  }
-
-  // Zero-reroll players dump leftover pre-boss coins into extra Board Forge power rather than hoarding!
-  if (persona === 'ZeroRerollHumanBot') {
-    while ((cur.shop?.slotForgeCount ?? 0) < (cur.floor >= 4 ? 10 : 6) && availableCoins() >= 20) {
-      const boardSize = targetLabBoardSize(cur);
-      const forgeIdx = cur.shop?.slotForgeCount ?? 0;
-      const slot = cur.cairnSlot !== undefined
-        ? cur.cairnSlot
-        : Math.min(topTwoRowSlots[forgeIdx % topTwoRowSlots.length], boardSize - 1);
-      const beforeCoins = cur.coins;
-      cur = applyLabBoardForgeSlot(cur, slot, 'power');
-      if (cur.coins < beforeCoins) counters.craftActionsUsed += 1;
-      else break;
-    }
-  }
-
-  return cur;
+  if (run.fighter === 'Cairn Turtle') return Math.min(run.cairnSlot ?? 4, boardSize - 1);
+  return Math.min(4, boardSize - 1);
 };
 
 /** Attempts beneficial Self-Fuses (`30¢`) & Iconic Cross-Fuses (`40¢`) on the player's belt! */
@@ -881,17 +733,8 @@ const runPersonaShopPhase = (
           : 0
       : 0;
 
-  // 1. Earned Species-Wide 2-Way Evolutions (Mastery FREE + Elite/Anvil Free Forge Sparks!)
+  // 1. Earned Species-Wide 2-Way Evolutions (Floor 3 / Floor 5 Elite Sparks & Master's Anvil ONLY!)
   if (!config.ablateWeapons) {
-    for (const wid of [...cur.weapons]) {
-      if (cur.evolvedWeapons.includes(wid)) continue;
-      if (isLabWeaponMastered(cur, wid)) {
-        const branch = pickEvoBranchForPersona(persona, wid);
-        const before = cur.evolvedWeapons.length;
-        cur = evolveLabWeaponBranch(cur, wid, branch);
-        if (cur.evolvedWeapons.length > before) counters.evosChosen += 1;
-      }
-    }
     while (cur.freeEvoTokens > 0) {
       const unevolved = [...new Set(cur.weapons)]
         .filter(id => !cur.evolvedWeapons.includes(id))
@@ -924,14 +767,17 @@ const runPersonaShopPhase = (
       const offer = cur.shop.offers[i];
       if (!offer || offer.sold || cur.coins < offer.price) continue;
       if (offer.kind === 'weapon' && (config.ablateWeapons || cur.weapons.length >= maxW)) continue;
-      if (offer.kind === 'relic' && config.ablateRelicsAndDeck) continue;
+      if ((offer.kind === 'relic' || offer.kind === 'craft' || offer.kind === 'dare') && config.ablateRelicsAndDeck) continue;
+      if (offer.kind === 'dare') continue; // BlindSoup skips risky Dares
       // BlindSoup skips high-synergy build-around items half the time to model unfocused picking
       if (offer.kind === 'relic') {
         const r = LAB_RELIC_MAP.get(offer.itemId);
         if (r?.signatureOf === cur.fighter) continue;
         if (r?.from.some(a => heroLoves.has(a)) && rng() < 0.55) continue;
       }
-      cur = buyLabShopOffer(cur, i);
+      const cDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+      const targetSlot = cDef?.boardTileStamp ? pickBestBoardTileSlot(cur, cDef.boardTileStamp) : undefined;
+      cur = buyLabShopOffer(cur, i, targetSlot !== undefined ? { targetSlot } : undefined);
       if (cur.stats.shopBuys >= cur.floor * 2) break;
     }
     return cur;
@@ -971,7 +817,10 @@ const runPersonaShopPhase = (
         if (offer.kind === 'weapon' && config.ablateWeapons) {
           return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
         }
-        if (offer.kind === 'relic' && config.ablateRelicsAndDeck) {
+        if ((offer.kind === 'relic' || offer.kind === 'craft' || offer.kind === 'dare') && config.ablateRelicsAndDeck) {
+          return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
+        }
+        if (offer.kind === 'craft' && config.disableCraftAndForge) {
           return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
         }
 
@@ -1033,6 +882,32 @@ const runPersonaShopPhase = (
           }
           // Platypus loves high-proc weapons; avoid pure Wild Card dilution
           if (cur.fighter === 'Crafty Platypus' && offer.itemId === 'wild-card') score -= 30;
+        } else if (offer.kind === 'craft') {
+          const c = LAB_SHOP_CRAFT_MAP.get(offer.itemId);
+          if (!c) return { idx, score: -999, offer, buyAndFuseUid: null };
+          score += 24;
+          if (c.tags?.some(a => primaryLanes.has(a))) score += 26;
+          if (c.tags?.some(a => aff.has(a))) score += 14;
+          if (c.id === 'craft-glass-6' || c.id === 'craft-retrigger' || c.id === 'craft-echo-well') score += 28;
+          if (c.id === 'craft-tile-power' && (cur.fighter === 'Cairn Turtle' || cur.fighter === 'Sleepy Sloth' || cur.fighter === 'Panda')) score += 24;
+          if (c.id === 'craft-gold-4' || c.id === 'craft-gold-card') score += cur.floor <= 4 ? 22 : 4;
+          if (c.id === 'craft-steel-2' && persona === 'Pure1Bot') score -= 10;
+          if (persona === 'ZeroRerollHumanBot') score += 12;
+        } else if (offer.kind === 'dare') {
+          const d = LAB_CRIMSON_DARE_MAP.get(offer.itemId);
+          if (!d) return { idx, score: -999, offer, buyAndFuseUid: null };
+          // Only take high-payoff non-lethal Dares when healthy enough
+          if (d.isTrap) {
+            score = -40;
+          } else if (d.id === 'tight_box_vow' && cur.floor <= 4) {
+            score = 34;
+          } else if (d.id === 'glass_vow' && cur.floor <= 3 && cur.hearts >= 6) {
+            score = 26;
+          } else if (d.id === 'hourglass_hoard' && cur.floor <= 4) {
+            score = 24;
+          } else {
+            score = -20;
+          }
         } else {
           const r = LAB_RELIC_MAP.get(offer.itemId);
           if (!r) return { idx, score: -999, offer, buyAndFuseUid: null };
@@ -1101,6 +976,8 @@ const runPersonaShopPhase = (
       }
 
       // Orange Tabby 9-Lives Blood Shop: trade Max Hearts for strong T1-T4 items while keeping a safe 3/4 Heart floor!
+      const craftDef = liveOffer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(liveOffer.itemId) : undefined;
+      const targetSlot = craftDef?.boardTileStamp ? pickBestBoardTileSlot(cur, craftDef.boardTileStamp) : undefined;
       const canBloodBuy =
         isTabby &&
         cur.maxHearts > bloodMinMaxHearts &&
@@ -1110,19 +987,21 @@ const runPersonaShopPhase = (
 
       if (canBloodBuy && (cur.coins - pigReserveCoins < liveOffer.price || liveOffer.price >= 20)) {
         const beforeBuys = cur.stats.shopBuys;
-        cur = buyLabShopOffer(cur, item.idx, { payWithHeart: true });
+        cur = buyLabShopOffer(cur, item.idx, { payWithHeart: true, ...(targetSlot !== undefined ? { targetSlot } : null) });
         if (cur.stats.shopBuys > beforeBuys) {
           boughtAny = true;
           counters.bloodShopBuys += 1;
+          if (liveOffer.kind === 'craft') counters.craftActionsUsed += 1;
           continue;
         }
       }
 
       if (cur.coins - pigReserveCoins >= liveOffer.price) {
         const beforeBuys = cur.stats.shopBuys;
-        cur = buyLabShopOffer(cur, item.idx);
+        cur = buyLabShopOffer(cur, item.idx, targetSlot !== undefined ? { targetSlot } : undefined);
         if (cur.stats.shopBuys > beforeBuys) {
           boughtAny = true;
+          if (liveOffer.kind === 'craft') counters.craftActionsUsed += 1;
           // Immediately spend any free Evolution Spark gained from Master's Anvil (Bug B13 fixed!)
           if (cur.freeEvoTokens > 0 && !config.ablateWeapons) {
             const unev = cur.weapons.find(id => !cur.evolvedWeapons.includes(id));
@@ -1159,11 +1038,6 @@ const runPersonaShopPhase = (
   // 5. Belt Self-Fuse & Cross-Fuse (2 -> 1)
   if (!config.disableFusions && !config.ablateWeapons) {
     cur = tryPersonaBeltFusions(cur, persona, pigReserveCoins, counters);
-  }
-
-  // 6. Shop Craft & Live-Grid Board Forge (keeps unspent coins < 25% & exercises deck mutations!)
-  if (!config.disableCraftAndForge && !config.ablateRelicsAndDeck) {
-    cur = tryPersonaCraftAndForge(cur, persona, pigReserveCoins, counters);
   }
 
   return optimizeUnderstudyBelt(cur);

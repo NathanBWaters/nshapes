@@ -5,7 +5,7 @@
  * beside the hero (`LabHeroTell.tsx`) all ask here, and `LAB_HERO_BULLETS` says it in words.
  */
 import type { CharacterName } from '@/types';
-import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
+import { getLabFighterPassive, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import type { LabFightState, LabShopOfferKind } from './types';
 
 /** Sets made within 5 seconds count as fast Sets (relaxed to 7s on 4-trait boards for Sly Fox). */
@@ -42,8 +42,8 @@ export const HERO = {
   axolotlHeal: 1,
   axolotlOwn: 0.7,
 
-  // 4. Monkey (Left <-> Right wing mirror at 0.65x + full mirror volley; middle column never mirrors)
-  monkeyMirrorMult: 0.65,
+  // 4. Monkey (Left <-> Right wing mirror at 0.70x + full mirror volley; middle column never mirrors)
+  monkeyMirrorMult: 0.7,
   monkeySet: 1.0,
 
   // 5. Panda (3 Weapon slots, ALL damage x2)
@@ -193,7 +193,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
   }
 };
 
-/** Whether a Shop Weapon or Relic fits a hero's synergies or is their own Global Signature. */
+/** Whether a Shop item fits a hero's synergies or is their own Global Signature. */
 export const fitsLabHero = (fighter: CharacterName, kind: LabShopOfferKind, itemId: string): boolean => {
   const passive = getLabFighterPassive(fighter);
   const loves = passive.synergies;
@@ -203,6 +203,11 @@ export const fitsLabHero = (fighter: CharacterName, kind: LabShopOfferKind, item
     if (passive.starterWeapons.includes(itemId)) return true;
     return w.produces.some(a => loves.includes(a));
   }
+  if (kind === 'craft') {
+    const c = LAB_SHOP_CRAFT_MAP.get(itemId);
+    return Boolean(c?.tags?.some(a => loves.includes(a)));
+  }
+  if (kind === 'dare') return false;
   const r = LAB_RELIC_MAP.get(itemId);
   if (!r) return false;
   if (r.signatureOf === fighter) return true;

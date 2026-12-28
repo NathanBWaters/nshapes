@@ -2421,6 +2421,12 @@ export type ShopCraftAction =
       targetCardIds?: readonly string[];
     }
   | {
+      kind: 'gold_bonus';
+      count?: number;
+      amount?: number;
+      targetCardIds?: readonly string[];
+    }
+  | {
       kind: 'glass_coat';
       count?: number;
       targetCardIds?: readonly string[];
@@ -2486,6 +2492,8 @@ export const getShopCraftCost = (action: ShopCraftAction): number => {
     case 'sticky_coat':
     case 'steel_forge':
       return MATERIAL_CRAFT_COST;
+    case 'gold_bonus':
+      return 20;
     case 'wild_stamp':
       return WILD_STAMP_COST;
     case 'retrigger_pack':
@@ -2725,6 +2733,35 @@ export const applyShopCraftAction = (
       );
       for (const idx of indices) {
         nextDeck[idx] = applyGoldDip(nextDeck[idx]);
+        affectedCardIds.push(nextDeck[idx].id);
+      }
+      return {
+        deck: nextDeck,
+        boardSlots: nextSlots,
+        applied: affectedCardIds.length > 0,
+        cost,
+        affectedCardIds,
+        affectedSlots,
+        warnings: [],
+        nextCardSeq,
+      };
+    }
+
+    case 'gold_bonus': {
+      const count = action.count ?? 1;
+      const amount = action.amount ?? 20;
+      const indices = selectCardIndices(
+        nextDeck,
+        count,
+        c => c.material !== 'steel',
+        rng,
+        action.targetCardIds
+      );
+      for (const idx of indices) {
+        nextDeck[idx] = {
+          ...nextDeck[idx],
+          bonusMoney: (nextDeck[idx].bonusMoney ?? 0) + amount,
+        };
         affectedCardIds.push(nextDeck[idx].id);
       }
       return {
