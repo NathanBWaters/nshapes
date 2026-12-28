@@ -627,7 +627,7 @@ const openChestByPersona = (
       if (persona === 'Pure1Bot' && r?.buildPath === 'pure') sc += 24;
       if (persona === 'Dual2Bot' && r?.buildPath === 'dual') sc += 24;
       if (persona === 'LooperBot' && r?.buildPath === 'looper') sc += 24;
-      if (r?.tradeoffLabel?.includes('Max Heart') && run.maxHearts <= 5) sc -= 28;
+      if (/−\d hearts?$/.test(r?.tradeoffLabel ?? '') && run.maxHearts <= 5) sc -= 28;
     }
     if (sc > bestScore) {
       bestScore = sc;
@@ -967,7 +967,7 @@ const runPersonaShopPhase = (
           }
 
           // Respect fragile Max Heart pool
-          if (r.tradeoffLabel?.includes('Max Heart') && cur.maxHearts <= 5) score -= 35;
+          if (/−\d hearts?$/.test(r.tradeoffLabel ?? '') && cur.maxHearts <= 5) score -= 35;
           if (r.id === 'glass-furnace' && cur.maxHearts <= 5) score -= 25;
           if (r.id === 'bone-dice' && persona === 'ZeroRerollHumanBot') score -= 45;
           if (config.nathanSeed66294Mode && (r.id === 'northern-lights' || r.id === 'optic-focus' || r.id === 'pure-optics-rig' || r.id === 'rainbow-focus' || r.id === 'coin-beam')) {

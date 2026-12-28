@@ -273,7 +273,7 @@ describe('Summit Peak Combat PBT', () => {
   });
 
   it('Property 4: Vitality / Overheal, Phoenix Feather Second Wind & Co-Op Boss HP Trait-Shift invariants across random seeds', () => {
-    // 4a. Vitality Heal vs Full-HP Overheal (never exceeds maxHearts; Medic Pouch every 4th Set & Overheal Cannon fire cleanly)
+    // 4a. Vitality Heal vs Full-HP Overheal (never exceeds maxHearts; Medic Pouch every 3rd Set & Overheal Cannon fire cleanly)
     fc.assert(
       fc.property(
         arbLabFighter,
@@ -294,7 +294,7 @@ describe('Summit Peak Combat PBT', () => {
           const prevRun = deepFreeze(started.run);
           const prevFight = deepFreeze({
             ...started.fight,
-            matches: 3, // Next match is the 4th match -> triggers Medic Pouch (v3 short-floor cadence)!
+            matches: 2, // The next Set is the 3rd: Medic Pouch heals
             foeHp: 999_999,
             foeMaxHp: 999_999,
           });

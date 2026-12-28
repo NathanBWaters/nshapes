@@ -17,10 +17,10 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
-import { LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
+import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import type { LabComposedUnion } from './unions';
-import type { CrimsonDareDef, LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
+import type { LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
 
 export type LabItemKind = LabShopOfferKind;
 export type LabCardKind = LabShopOfferKind | 'union';
@@ -31,8 +31,6 @@ export interface LabItemInfo {
   bullets: Bullets;
   /** A painted picture instead of the plain icon: the items made for one hero have one. */
   artId?: string;
-  /** The full rule in one sentence, for the few items whose card leaves a small extra off. */
-  fullRule: string;
 }
 
 const NO_BULLETS: Bullets = { good: [] };
@@ -56,28 +54,19 @@ export const labItemInfo = (
       accent: w.accent,
       rarity: w.rarity,
       bullets: labWeaponBullets(id, evolved, branch) ?? NO_BULLETS,
-      fullRule: evolved ? evoBranch.desc : w.summary,
     };
   }
   if (kind === 'craft') {
     const c = LAB_SHOP_CRAFT_MAP.get(id);
     if (!c) return null;
-    return labCraftItemInfo({
-      id: c.id,
-      name: c.name,
-      icon: c.icon,
-      accent: c.accent,
-      goodText: c.goodText,
-      badText: c.badText,
-      rarity: c.rarity,
-    });
+    return { id, kind, name: c.name, icon: c.icon, accent: c.accent, rarity: c.rarity, bullets: LAB_CRAFT_BULLETS[id] ?? NO_BULLETS };
   }
   if (kind === 'dare') {
     const d = LAB_CRIMSON_DARE_MAP.get(id);
-    return d ? labDareItemInfo(d) : null;
+    return d ? { id, kind, name: d.name, icon: d.icon, accent: d.accent, rarity: d.rarity, bullets: LAB_DARE_BULLETS[id] ?? NO_BULLETS } : null;
   }
   const r = LAB_RELIC_MAP.get(id);
-  return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId, fullRule: r.summary } : null;
+  return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId } : null;
 };
 
 /** Canonical `LabItemInfo` adapter for a fused Weapon Union (`unions.ts`). */
@@ -88,49 +77,7 @@ export const labUnionItemInfo = (union: LabComposedUnion): LabItemInfo => ({
   icon: union.icon,
   accent: union.accent,
   rarity: 4,
-  bullets: {
-    good: [{ icon: 'evolve', text: union.greenText }],
-    ...(union.redText ? { bad: { icon: 'mistake', text: union.redText } } : null),
-  },
-  fullRule: union.desc,
-});
-
-/** Canonical `LabItemInfo` adapter for an optional Green `+` / Red `−` Dare item (`catalog.ts`). */
-export const labDareItemInfo = (dare: CrimsonDareDef): LabItemInfo => ({
-  id: dare.id,
-  kind: 'dare',
-  name: dare.name,
-  icon: dare.icon,
-  accent: dare.accent,
-  rarity: dare.rarity,
-  bullets: {
-    good: [{ icon: 'evolve', text: dare.goodText }],
-    bad: { icon: 'mistake', text: dare.badText },
-  },
-  fullRule: dare.summary,
-});
-
-/** Canonical `LabItemInfo` adapter for a rotating Shop Craft or Board Forge action. */
-export const labCraftItemInfo = (spec: {
-  id: string;
-  name: string;
-  icon: IconName;
-  accent: string;
-  goodText: string;
-  badText?: string;
-  rarity?: LabRarity;
-}): LabItemInfo => ({
-  id: spec.id,
-  kind: 'craft',
-  name: spec.name,
-  icon: spec.icon,
-  accent: spec.accent,
-  rarity: spec.rarity ?? 2,
-  bullets: {
-    good: [{ icon: 'evolve', text: spec.goodText }],
-    ...(spec.badText ? { bad: { icon: 'mistake', text: spec.badText } } : null),
-  },
-  fullRule: spec.badText ? `${spec.goodText}. ${spec.badText}.` : `${spec.goodText}.`,
+  bullets: union.bullets,
 });
 
 /** The item's picture on its rarity tile. */
@@ -265,7 +212,7 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
             {name}
           </>
         )}
-        <LabBullets bullets={item.bullets} size={compact ? 11.5 : isRow ? 14 : 13} />
+        <LabBullets bullets={item.bullets} size={compact ? 12.5 : isRow ? 15 : 14.5} />
         {footer}
       </View>
     </>

@@ -113,6 +113,9 @@ Avoid these terms in player-facing copy anywhere in the game (internal code/type
 - **One picture for one rule.** Color, shape, count and shading use the same line with the same three answers. If a new trait needs a new explanation, the picture is wrong.
 - **Say why, in the player's own cards.** "2 orange and 1 blue" beats "every trait must be all the same or all different".
 - **Do not mark the answer before the question is answered**, and keep a wrong pick in sight while it is explained.
+- **Cut the rule, not the words.** When a card needs small print, take the extra effect out of the engine. A hidden rider helps nobody.
+- **Write each rule once.** A number copied into a tip is wrong a month later. Tips say what to do, the card says how much.
+- **A sign belongs to its number.** "+ Burns 2 cards" reads like a sum.
 - **Teach a screen by using it.** One tap on the real button beats a paragraph. Hide what is not needed yet, and let the player see what their tap did before the next tip.
 
 ---

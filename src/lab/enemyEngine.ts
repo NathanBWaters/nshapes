@@ -1658,7 +1658,7 @@ export const applyEnemyOnSetResolved = (
       }
       events.push({
         type: 'frost_thaw',
-        message: `Thawed card gained +${FROST_THAW_POWER_BONUS} Card Power!`,
+        message: `Thawed! That card deals +${FROST_THAW_POWER_BONUS} damage!`,
         affectedSlots: [i],
       });
     } else {

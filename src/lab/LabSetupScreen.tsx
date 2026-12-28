@@ -152,7 +152,7 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
   const extras: { icon: IconName; color: string; text: string; testID?: string }[] = [
     { icon: 'lorc/light-bulb', color: '#A16207', text: `${startHints} Hints`, testID: 'lab-hero-hints-badge' },
     { icon: LAB_ATTR_MAP.coins.icon, color: LAB_ATTR_MAP.coins.color, text: `${hero.starterCoins} coins` },
-    ...(maxHearts !== HERO.defaultMaxHearts ? [{ icon: LAB_ATTR_MAP.vitality.icon, color: LAB_ATTR_MAP.vitality.color, text: `${maxHearts} Max Hearts` }] : []),
+    ...(maxHearts !== HERO.defaultMaxHearts ? [{ icon: LAB_ATTR_MAP.vitality.icon, color: LAB_ATTR_MAP.vitality.color, text: `${maxHearts} hearts` }] : []),
     ...(maxWeapons !== HERO.defaultMaxWeapons ? [{ icon: LAB_ATTR_MAP.board.icon, color: LAB_ATTR_MAP.board.color, text: `${maxWeapons} Weapon slots` }] : []),
     ...(links > 0 ? [{ icon: LAB_ATTR_MAP.links.icon, color: LAB_ATTR_MAP.links.color, text: links === 1 ? '1 Link' : `${links} Links` }] : []),
     ...(hero.starterLuck ? [{ icon: LAB_ATTR_MAP.luck.icon, color: LAB_ATTR_MAP.luck.color, text: `${hero.starterLuck} Luck` }] : []),

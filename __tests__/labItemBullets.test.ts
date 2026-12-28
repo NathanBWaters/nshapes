@@ -1,75 +1,61 @@
-/** What a card says: at most two good bullets and one bad, short, plain, and with the same numbers as the full rule. */
-import { LAB_FIGHTER_PASSIVES,LAB_RELICS,LAB_WEAPONS } from '@/lab/catalog';
-import { LAB_HERO_BULLETS,LAB_RELIC_BULLETS,LAB_WEAPON_BULLETS,LAB_WEAPON_EVO_BULLETS,labBulletsText } from '@/lab/itemBullets';
+/** What a card says: at most two good lines and one bad one, short, plain, and the same words everywhere. */
+import { LAB_ICONIC_CROSS_UNIONS, LAB_SELF_UNIONS } from '@/lab/unions';
+import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
+import {
+  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS,
+  LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, labBulletsText,
+} from '@/lab/itemBullets';
 import { labWordsIn } from '@/lab/LabBullets';
 import type { LabBullets } from '@/lab/types';
 
-interface Entry { owner: string; bullets: LabBullets; rule: string; price?: string }
-const entries: Entry[] = [
-  ...LAB_FIGHTER_PASSIVES.map(f => ({ owner: f.fighter, bullets: LAB_HERO_BULLETS[f.fighter]!, rule: f.summary, price: f.isTradeoff ? 'yes' : undefined })),
-  ...LAB_WEAPONS.map(w => ({ owner: w.id, bullets: LAB_WEAPON_BULLETS[w.id], rule: w.summary, price: w.tradeoffLabel })),
-  ...LAB_WEAPONS.map(w => ({ owner: `${w.id} evolved`, bullets: LAB_WEAPON_EVO_BULLETS[w.id], rule: w.evoSummary })),
-  ...LAB_RELICS.map(r => ({ owner: r.id, bullets: LAB_RELIC_BULLETS[r.id], rule: r.summary, price: r.tradeoffLabel })),
-];
-const all = (b: LabBullets) => [...b.good, ...(b.bad ? [b.bad] : [])];
-
-/** Numbers a card has and the full rule words differently ("double", "both") or leaves out. The engine has them all. */
-const NUMBER_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
-  'Plump Pig': ['2'],
-  'world-brush': ['1'],
-  'paint-roller evolved': ['2'],
-  'war-drum evolved': ['5.5'],
-  'chaos-shard evolved': ['1'],
-  'card-lasso evolved': ['3'],
-  'golden-goose evolved': ['1'],
-  'trash-compactor evolved': ['3'],
-  'echo-stone evolved': ['10'],
-  'phoenix-feather': ['35'],
-  'chalk-stencil': ['6'],
+const WRITTEN: Readonly<Record<string, Readonly<Record<string, LabBullets>>>> = {
+  hero: LAB_HERO_BULLETS as Readonly<Record<string, LabBullets>>, weapon: LAB_WEAPON_BULLETS, 'evolution A': LAB_WEAPON_EVO_BULLETS, 'evolution B': LAB_WEAPON_EVO_B_BULLETS,
+  item: LAB_RELIC_BULLETS, union: LAB_UNION_BULLETS, craft: LAB_CRAFT_BULLETS, dare: LAB_DARE_BULLETS, fused: { any: LAB_SELF_UNION_BULLETS },
 };
-/** `+3 Cards` is not a price: more cards to pick from is what Field Stone is for. */
-const NOT_A_PRICE = new Set(['field-stone']);
+const entries = Object.entries(WRITTEN).flatMap(([kind, cards]) => Object.entries(cards).map(([id, bullets]) => ({ owner: `${kind} ${id}`, bullets })));
+const all = (b: LabBullets) => [...b.good, ...(b.bad ? [b.bad] : [])];
+const failing = (wrong: (b: LabBullets) => boolean) => entries.filter(e => wrong(e.bullets)).map(e => `${e.owner}: ${labBulletsText(e.bullets)}`);
 
 describe('Summit Peak item bullets', () => {
-  it('covers every hero, weapon, evolution and item, and nothing else', () => {
-    expect(entries.filter(e => !e.bullets).map(e => e.owner)).toEqual([]);
-    expect(Object.keys(LAB_RELIC_BULLETS).sort()).toEqual(LAB_RELICS.map(r => r.id).sort());
-    expect(Object.keys(LAB_WEAPON_BULLETS).sort()).toEqual(LAB_WEAPONS.map(w => w.id).sort());
-    expect(Object.keys(LAB_WEAPON_EVO_BULLETS).sort()).toEqual(LAB_WEAPONS.map(w => w.id).sort());
+  it('covers every card of the game, and nothing else', () => {
+    const ids = (cards: object) => Object.keys(cards).sort();
+    const weapons = LAB_WEAPONS.map(w => w.id).sort();
+    expect(ids(LAB_HERO_BULLETS)).toEqual(LAB_FIGHTER_PASSIVES.map(f => f.fighter).sort());
+    for (const cards of [LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS]) expect(ids(cards)).toEqual(weapons);
+    expect(ids(LAB_RELIC_BULLETS)).toEqual(LAB_RELICS.map(r => r.id).sort());
+    expect(ids(LAB_UNION_BULLETS)).toEqual(LAB_ICONIC_CROSS_UNIONS.map(u => u.id).sort());
+    expect(ids(LAB_CRAFT_BULLETS)).toEqual(LAB_SHOP_CRAFTS.map(c => c.id).sort());
+    expect(ids(LAB_DARE_BULLETS)).toEqual(LAB_CRIMSON_DARES.map(d => d.id).sort());
   });
 
-  it('never says more than two good things and one bad thing', () => {
-    expect(entries.filter(e => e.bullets.good.length < 1 || e.bullets.good.length > 2).map(e => e.owner)).toEqual([]);
+  it('is the only place a rule is written: every other text is made from it', () => {
+    for (const f of LAB_FIGHTER_PASSIVES) expect(f.summary).toBe(labBulletsText(LAB_HERO_BULLETS[f.fighter]!));
+    for (const w of LAB_WEAPONS) expect(w.summary).toBe(labBulletsText(LAB_WEAPON_BULLETS[w.id]));
+    for (const r of LAB_RELICS) expect(r.summary).toBe(labBulletsText(LAB_RELIC_BULLETS[r.id]));
+    for (const u of LAB_SELF_UNIONS) expect(u.bullets?.good).toEqual(LAB_SELF_UNION_BULLETS.good);
   });
 
-  it('keeps each bullet to one short plain fact', () => {
-    const wrong = entries.flatMap(e => all(e.bullets).filter(b => b.text.length > 36 || /[,;:()→!¢]/.test(b.text) || (b.text.match(/\band\b/g) ?? []).length > 1).map(b => `${e.owner}: ${b.text}`));
-    expect(wrong).toEqual([]);
-    expect(entries.filter(e => (e.bullets.when?.length ?? 0) > 34).map(e => e.owner)).toEqual([]);
+  it('never says more than two good things, and never more than 20 words', () => {
+    expect(failing(b => b.good.length < 1 || b.good.length > 2)).toEqual([]);
+    expect(failing(b => labBulletsText(b).split(/\s+/).length > 20)).toEqual([]);
+  });
+
+  it('keeps each line to one short plain fact', () => {
+    expect(failing(b => all(b).some(x => x.text.length > 36 || /[,;:()→!¢]/.test(x.text) || (x.text.match(/\band\b/g) ?? []).length > 1))).toEqual([]);
+    expect(failing(b => (b.when?.length ?? 0) > 34)).toEqual([]);
   });
 
   it('uses the words players know', () => {
-    const banned = /\b(proc|procs|DMG|KO|trio|trios|ricochet|overshield|reroll|relic|slot power|chain damage|match damage|pts)\b/i;
-    expect(entries.filter(e => banned.test(labBulletsText(e.bullets))).map(e => e.owner)).toEqual([]);
+    const banned = /\b(proc|procs|DMG|KO|trio|trios|ricochet|overshield|reroll|relic|slot power|spot power|card power|bolt charge|max hearts?|chain damage|match damage|pts|snaps?|weaves?|stamps?|fresh|ripe|refills?|safe set|clean set)\b/i;
+    expect(failing(b => banned.test(labBulletsText(b)))).toEqual([]);
   });
 
-  it('never hides what an item costs, and shows every bad thing as bad', () => {
-    expect(entries.filter(e => e.price && !e.bullets.bad && !NOT_A_PRICE.has(e.owner)).map(e => e.owner)).toEqual([]);
-    expect(entries.flatMap(e => e.bullets.good.filter(b => b.text.startsWith('−')).map(b => `${e.owner}: ${b.text}`))).toEqual([]);
-  });
-
-  it('has the same numbers as the full rule', () => {
-    const wrong = entries.flatMap(e => {
-      const rule = new Set(e.rule.match(/\d+(?:\.\d+)?/g)?.map(Number).map(String) ?? []);
-      const said = [...all(e.bullets).map(b => b.text), e.bullets.when ?? ''].join(' ').match(/\d+(?:\.\d+)?/g) ?? [];
-      const ok = NUMBER_ELSEWHERE[e.owner] ?? [];
-      return said.filter(n => !rule.has(String(Number(n))) && !ok.includes(n)).map(n => `${e.owner}: ${n} | ${labBulletsText(e.bullets)} | ${e.rule}`);
-    });
-    expect(wrong).toEqual([]);
+  it('shows every bad thing as bad', () => {
+    expect(failing(b => b.good.some(g => g.text.startsWith('−')))).toEqual([]);
   });
 
   it('finds the words worth explaining on a set of cards', () => {
-    expect(labWordsIn([LAB_RELIC_BULLETS['holo-fuse'], LAB_RELIC_BULLETS['razor-links']])).toEqual(expect.arrayContaining(['blast', 'fire', 'links', 'crit', 'laser']));
+    expect(labWordsIn([LAB_RELIC_BULLETS['holo-fuse'], LAB_RELIC_BULLETS['razor-links']])).toEqual(expect.arrayContaining(['holo', 'blast', 'links', 'crit']));
     expect(labWordsIn([LAB_RELIC_BULLETS['midas-debt']])).toEqual([]);
   });
 });

@@ -13,7 +13,8 @@
  */
 import type { IconName } from '@/components/Icon';
 import { getLabFighterPassive, LAB_WEAPONS, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS } from './catalog';
-import type { LabRunState, LabWeaponDef, LabWeaponSlot, LabWeaponUnionDef } from './types';
+import { LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS, LAB_WEAPON_BULLETS, labBulletsText } from './itemBullets';
+import type { LabBullets, LabRunState, LabWeaponDef, LabWeaponSlot, LabWeaponUnionDef } from './types';
 
 // ─── Feature Toggle & Economy Constants ──────────────────────────────────────
 
@@ -24,6 +25,8 @@ export const LAB_SELF_FUSE_FEE = 30;
 export const LAB_CROSS_FUSE_FEE = 40;
 export const LAB_MAX_UNIONS_PER_SLOT = 1;
 export const UNION_MAX_DESC_WORDS = 12;
+/** A union with a name of its own says two short lines, like every other card. */
+export const UNION_MAX_CURATED_WORDS = 20;
 
 /** Strict player-facing lexical banlist synced with `scripts/validate-summit-peak.ts` & `labItemBullets.test.ts`. */
 export const UNION_BANNED_COPY_REGEX =
@@ -46,8 +49,7 @@ export interface LabComposedUnion extends LabWeaponUnionDef {
   /** Canonical sorted key (`idA+idB`) making `composeAnyWeaponUnion(A, B) === composeAnyWeaponUnion(B, A)`. */
   pairKey: string;
   isCuratedPhase1: boolean;
-  greenText: string;
-  redText?: string;
+  bullets: LabBullets;
   fee: number;
   rule: UnionGrammarRule;
 }
@@ -65,8 +67,6 @@ export interface UnionPreview {
   fee: number;
   isSelfFuse: boolean;
   preservedEvolutions: readonly ('A' | 'B')[];
-  greenText: string;
-  redText?: string;
   slotsFreed: 1;
 }
 
@@ -105,67 +105,22 @@ export interface UnionLintIssue {
 
 // ─── All 36 Curated Self-Fuses (`A + A = Super A`) ───────────────────────────
 
-interface SelfFuseSpec {
-  name?: string;
-  desc: string;
-  redText?: string;
-}
-
-const SELF_FUSE_SPECS: Readonly<Record<string, SelfFuseSpec>> = {
-  'link-stone': { desc: 'Weaves 2 Links every Set; snapped Links hit for +16 each.' },
-  'blast-powder': { name: 'Siege Mortar', desc: '60% chance to blast a full 3x3 crater for double damage.' },
-  'flint-spark': { desc: '60% chance to burn 4 neighbors and leave +4 Spot Power.' },
-  'paint-roller': { desc: 'Paints 3 touching cards your color for +14 Card Power each.' },
-  'falling-tiles': { desc: 'Falling cards gain +10 power per row and turn Gold.' },
-  'neat-freak': { desc: 'Sorts the board; touching Sets add +55 damage and +30% Blast.' },
-  'field-stone': { desc: 'Expands board by +6 cards and stamps +6 bottom Spot Power.', redText: '+6 Cards' },
-  magnet: { desc: 'Keeps 4 Marked cards on board; matching any deals +45 damage.' },
-  'war-drum': { desc: 'Fast Sets add +12 damage per Streak and +10 card power.' },
-  'keen-dagger': { desc: 'Adds +45% Crit chance; one-shape Sets gain +45% extra Crit.' },
-  snowball: { desc: 'Clean Sets add +6 Snowball damage all climb.', redText: 'Halves on Mistake' },
-  'mirror-splitter': { desc: 'Places 4 Mirrors that bend Lasers 90 degrees for double damage.' },
-  'oil-canister': { desc: 'Coats 4 spots in Oil Slick; igniting burns for double damage.' },
-  'mirror-shard': { desc: 'Reusing any spot stamps +8 permanent Spot Power onto it.' },
-  'prismatic-ray': { desc: 'Adds +60% Laser chance (2 Lasers on Rainbows) for +24 each.' },
-  'chaos-shard': { desc: 'Adds +70% Bounce chance across 6 cards for +20 damage each.' },
-  'rally-horn': { desc: 'All-Bolt Sets add +12 Bolt Charge and refill 2 Bolt cards.' },
-  pinata: { desc: 'Hangs 2 Piñatas; cracking either pays +80 damage and +24 coins.' },
-  'greedy-chest': { desc: 'Chest grows +30 damage and +10 coins every safe Set.' },
-  'aegis-ward': { desc: 'Starts with 4 Shields; each adds +16 damage and +30% Laser.' },
-  'trash-compactor': { desc: 'Shrinks board to 6 cards for +40 damage and +50% Blast.', redText: '−6 Cards' },
-  'crossbow-sight': { desc: 'Adds +50% Crit chance; Marked cards deal triple Crit damage.' },
-  'bowling-ball': { desc: 'Bowled lines hit +24 per card; aligned Strikes score +110 damage.' },
-  'card-lasso': { desc: 'Every card caught inside your box adds +20 damage and +10 power.' },
-  'twin-seed': { desc: '60% Twin refill chance; popping any Twin deals +60 damage.' },
-  'golden-goose': { desc: 'Every safe Set turns 2 cards Holo or Gold.', redText: 'Matching Egg breaks it' },
-  'clone-mirror': { desc: 'Copies your last card onto 4 spots; 30% copies the whole board.' },
-  'proximity-mine': { desc: 'Plants 4 Mine cards that chain-blast all 8 cards around them.' },
-  'bonsai-sapling': { desc: 'Ripens in 3 safe Sets for +50% damage all climb.' },
-  'wild-card': { desc: '10% Full Wildcard chance adding +8 extra seconds.', redText: 'Half Damage' },
-  'echo-stone': { desc: 'Adds +50% Echo chance to auto-match free extra Sets.', redText: '−10% Damage' },
-  'prism-compass': { desc: 'All-Different Sets add +30% Laser and +30% Blast all climb.' },
-  'overvolt-coil': { desc: 'All-Bolt Sets refill 5 Bolts, 2 Links, and +70% Bounce.' },
-  'sniper-lens': { desc: 'Adds +60% Crit chance; every Crit stamps +6 Spot Power.' },
-  understudy: { desc: 'Fires the weapon on its left 3 times every Set.', redText: 'Idle in Slot 1' },
-  'world-brush': { desc: '50% chance to shift board toward 3rd card and +6 Spot.' },
-};
+/** Two copies in one slot count as two weapons. A few get a name of their own. */
+const SELF_FUSE_NAMES: Readonly<Record<string, string>> = { 'blast-powder': 'Siege Mortar' };
 
 const canonicalPairKey = (idA: string, idB: string): string =>
   idA <= idB ? `${idA}+${idB}` : `${idB}+${idA}`;
 
 export const LAB_SELF_UNIONS: readonly LabComposedUnion[] = LAB_WEAPONS.map(w => {
-  const spec = SELF_FUSE_SPECS[w.id] ?? {
-    desc: `Doubles ${w.name} power inside 1 belt slot.`,
-  };
+  const bullets: LabBullets = { ...LAB_SELF_UNION_BULLETS, bad: LAB_WEAPON_BULLETS[w.id].bad };
   return {
     id: `union-self-${w.id}`,
     pairKey: canonicalPairKey(w.id, w.id),
     parentA: w.id,
     parentB: w.id,
-    name: spec.name ?? `Super ${w.name}`,
-    desc: spec.desc,
-    greenText: spec.desc,
-    ...(spec.redText ? { redText: spec.redText } : null),
+    name: SELF_FUSE_NAMES[w.id] ?? `Super ${w.name}`,
+    desc: labBulletsText(bullets),
+    bullets,
     icon: w.icon,
     accent: w.accent,
     isSelfFuse: true,
@@ -191,14 +146,12 @@ const SELF_UNION_MAP: ReadonlyMap<string, LabComposedUnion> = new Map(
 export const LAB_ICONIC_CROSS_UNIONS: readonly LabComposedUnion[] = LAB_WEAPON_UNIONS.map(u => {
   const wA = LAB_WEAPON_MAP.get(u.parentA);
   const wB = LAB_WEAPON_MAP.get(u.parentB);
-  const redText = wA?.tradeoffLabel ?? wB?.tradeoffLabel;
   return {
     ...u,
     pairKey: canonicalPairKey(u.parentA, u.parentB),
     isSelfFuse: false,
     isCuratedPhase1: true,
-    greenText: u.desc,
-    ...(redText ? { redText } : null),
+    bullets: LAB_UNION_BULLETS[u.id],
     fee: LAB_CROSS_FUSE_FEE,
     delivery: wA?.unionFacets?.delivery,
     payload: wB?.unionFacets?.payload,
@@ -237,9 +190,9 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     prefix: 'Linked',
     suffix: 'Tether',
     deliveryRank: 20,
-    deliverySubject: 'Snapped Links',
+    deliverySubject: 'Popped Links',
     plural: true,
-    payload: ['weaves 2 fresh Links on board.', 'weave 2 fresh Links on board.'],
+    payload: ['links 2 more cards.', 'link 2 more cards.'],
   },
   'blast-powder': {
     prefix: 'Blast',
@@ -247,7 +200,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 18,
     deliverySubject: 'Every Blast',
     plural: false,
-    payload: ['fires 1 free fresh Blast.', 'fire 1 free fresh Blast.'],
+    payload: ['fires a free Blast.', 'fire a free Blast.'],
   },
   'flint-spark': {
     prefix: 'Ember',
@@ -287,7 +240,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 28,
     deliverySubject: 'Row Sets',
     plural: true,
-    payload: ['stamps +5 Spot Power on bottom row.', 'stamp +5 Spot Power on bottom row.'],
+    payload: ['adds +5 damage on the bottom row.', 'add +5 damage on the bottom row.'],
   },
   magnet: {
     prefix: 'Marked',
@@ -317,7 +270,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     prefix: 'Frost',
     suffix: 'Avalanche',
     deliveryRank: 15,
-    deliverySubject: 'Clean Sets',
+    deliverySubject: 'Sets with no mistake',
     plural: true,
     payload: ['adds +5 Snowball damage all climb.', 'add +5 Snowball damage all climb.'],
   },
@@ -343,7 +296,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 27,
     deliverySubject: 'Reused spots',
     plural: true,
-    payload: ['stamps +5 permanent Spot Power.', 'stamp +5 permanent Spot Power.'],
+    payload: ['adds +5 damage on that spot.', 'add +5 damage on that spot.'],
   },
   'prismatic-ray': {
     prefix: 'Prism',
@@ -351,7 +304,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 19,
     deliverySubject: 'Every Laser',
     plural: false,
-    payload: ['fires 1 free fresh Laser.', 'fire 1 free fresh Laser.'],
+    payload: ['fires a free Laser.', 'fire a free Laser.'],
   },
   'chaos-shard': {
     prefix: 'Pinball',
@@ -367,7 +320,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 32,
     deliverySubject: 'All-Bolt Sets',
     plural: true,
-    payload: ['adds +8 Bolt Charge all climb.', 'add +8 Bolt Charge all climb.'],
+    payload: ['adds +8 Bolt damage all climb.', 'add +8 Bolt damage all climb.'],
   },
   pinata: {
     prefix: 'Festive',
@@ -437,7 +390,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     prefix: 'Gilded',
     suffix: 'Goose',
     deliveryRank: 36,
-    deliverySubject: 'Safe Egg Sets',
+    deliverySubject: 'Sets without the Egg',
     plural: true,
     payload: ['turns 1 card Holo or Gold.', 'turn 1 card Holo or Gold.'],
   },
@@ -461,7 +414,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     prefix: 'Grove',
     suffix: 'Bonsai',
     deliveryRank: 37,
-    deliverySubject: 'Ripe Bonsais',
+    deliverySubject: 'Grown trees',
     plural: true,
     payload: ['adds +20% damage all climb.', 'add +20% damage all climb.'],
   },
@@ -495,7 +448,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 8,
     deliverySubject: 'Bolt storms',
     plural: true,
-    payload: ['refills 3 Bolts and +35% Bounce.', 'refill 3 Bolts and +35% Bounce.'],
+    payload: ['brings back 3 bolt cards.', 'bring back 3 bolt cards.'],
   },
   'sniper-lens': {
     prefix: 'Apex',
@@ -503,7 +456,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 7,
     deliverySubject: 'Every Crit',
     plural: false,
-    payload: ['adds +30% Crit and +3 Spot Power.', 'add +30% Crit and +3 Spot Power.'],
+    payload: ['adds +30% Crit chance.', 'add +30% Crit chance.'],
   },
   understudy: {
     prefix: 'Encore',
@@ -519,7 +472,7 @@ const WEAPON_GRAMMAR: Readonly<Record<string, WeaponGrammarFacet>> = {
     deliveryRank: 5,
     deliverySubject: 'Board shifts',
     plural: true,
-    payload: ['shifts 2 cards and stamps +3 Spot.', 'shift 2 cards and stamp +3 Spot.'],
+    payload: ['paints 2 cards your color.', 'paint 2 cards your color.'],
   },
 };
 
@@ -574,7 +527,6 @@ export const composeAnyWeaponUnion = (
   const subject = dFacet?.deliverySubject ?? deliveryW.name;
   const verb = pFacet ? pFacet.payload[dFacet?.plural ? 1 : 0] : 'boosts your next wave.';
   const desc = `${subject} ${verb}`;
-  const redText = deliveryW.tradeoffLabel ?? payloadW.tradeoffLabel;
 
   return {
     id: `union-comp-${key.replace('+', '--')}`,
@@ -583,8 +535,7 @@ export const composeAnyWeaponUnion = (
     parentB: payloadW.id,
     name,
     desc,
-    greenText: desc,
-    ...(redText ? { redText } : null),
+    bullets: { good: [{ icon: 'evolve', text: desc.replace(/\.$/, '') }] },
     icon: deliveryW.icon as IconName,
     accent: deliveryW.accent,
     isSelfFuse: false,
@@ -716,7 +667,7 @@ export const canFuseWeaponSlots = (
   return { ok: true, isSelfFuse: false, fee: LAB_CROSS_FUSE_FEE, union };
 };
 
-/** Builds a crisp 1-card Union preview showing Green `+` / Red `−`, fee, preserved evolutions & freed slot. */
+/** The fee, the evolutions that stay and the freed slot, for one card that shows the Union. */
 export const getUnionPreview = (
   slotA: LabWeaponSlot,
   slotB: LabWeaponSlot,
@@ -736,8 +687,6 @@ export const getUnionPreview = (
     fee: union.fee,
     isSelfFuse: Boolean(union.isSelfFuse),
     preservedEvolutions,
-    greenText: union.greenText,
-    redText: union.redText,
     slotsFreed: 1,
   };
 };
@@ -917,8 +866,9 @@ export const lintUnionCopy = (union: LabComposedUnion): UnionLintIssue[] => {
   if (!union.desc.trim()) push('Empty union description.');
 
   const wc = wordCount(union.desc);
-  if (wc > UNION_MAX_DESC_WORDS) {
-    push(`Description exceeds ${UNION_MAX_DESC_WORDS} words (${wc}): "${union.desc}"`);
+  const maxWords = union.bullets ? UNION_MAX_CURATED_WORDS : UNION_MAX_DESC_WORDS;
+  if (wc > maxWords) {
+    push(`Description exceeds ${maxWords} words (${wc}): "${union.desc}"`);
   }
 
   const bannedName = union.name.match(UNION_BANNED_COPY_REGEX);
@@ -929,17 +879,6 @@ export const lintUnionCopy = (union: LabComposedUnion): UnionLintIssue[] => {
   const bannedDesc = union.desc.match(UNION_BANNED_COPY_REGEX);
   if (bannedDesc) {
     push(`Banned term "${bannedDesc[0]}" in desc "${union.desc}"`);
-  }
-
-  if (union.redText) {
-    const redWc = wordCount(union.redText);
-    if (redWc > 8) {
-      push(`Red line exceeds 8 words (${redWc}): "${union.redText}"`);
-    }
-    const bannedRed = union.redText.match(UNION_BANNED_COPY_REGEX);
-    if (bannedRed) {
-      push(`Banned term "${bannedRed[0]}" in redText "${union.redText}"`);
-    }
   }
 
   if (!union.rule.acyclicGuard || union.rule.maxProcsPerSet <= 0) {

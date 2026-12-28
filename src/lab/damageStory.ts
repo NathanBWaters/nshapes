@@ -418,7 +418,7 @@ export const describeLabDamageSource = (
     return {
       title: 'Your Sets',
       subtitle: 'Every Set',
-      ...said({ good: [{ icon: 'hit', text: 'The cards you match with Holo and Spot Power' }] }),
+      ...said({ good: [{ icon: 'hit', text: 'Your cards with Holo and their spots' }] }),
     };
   }
   if (sourceId.startsWith('lab_weapon:')) {

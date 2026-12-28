@@ -1,10 +1,11 @@
 /**
- * What a hero, weapon, evolution, union, craft action, dare, or item does, as pure Green + / Red − bullets (`LabBullets.tsx`).
+ * What a hero, weapon, evolution, union, craft action, dare or item does, as at most three short lines (`itemBullets.ts`).
  *
- * Pure visual polarity standard (Master Plan v3 §1.3):
- *  - At most TWO green `+` bullets (`#1C6B43`) above a dashed kraft divider and at most ONE red `−` bullet (`#B42318`) below.
- *  - Triple-encoded by Sign (`+` / `−`), Position (above / below divider), and Color (100% colorblind-safe).
- *  - ZERO `"Catch:"`, `"Downside:"`, or `"Penalty:"` prefixes anywhere.
+ *  - At most TWO good lines, then a dashed divider, then at most ONE bad line. Nothing else is on the card.
+ *  - A picture starts each line, and the number is the big thing in it: green when it helps, red when it costs.
+ *  - The words read as written. A plus or minus belongs to its number ("+20% damage"), never to a column of its own:
+ *    "+ Burns 2 cards" reads like a sum.
+ *  - Good and bad differ by place, picture color and number color, and a bad line says what is lost.
  *  - A Set to look for is drawn as three small cards (`LabSetPicture`).
  */
 import React, { memo } from 'react';
@@ -112,38 +113,25 @@ const isAttr = (id: LabBulletIcon): id is LabAttrId => id in LAB_ATTR_MAP;
 const iconOf = (id: LabBulletIcon): readonly [IconName, string] => (isAttr(id) ? [LAB_ATTR_MAP[id].icon, LAB_ATTR_MAP[id].color] : PLAIN_ICONS[id]);
 
 const NUMBER = /([+−×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?)/g;
-const LEADING_POLARITY_SIGN = /^[+\-−]\s*/;
 
 const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number }> = ({ bullet, bad = false, px }) => {
   const [icon, color] = iconOf(bullet.icon);
   const lineHeight = Math.round(px * 1.28);
   const dot = Math.round(px * 1.56);
-  const signSize = Math.max(12, Math.round(px * 0.96));
-  const cleanText = bullet.text.replace(LEADING_POLARITY_SIGN, '').replace('all climb', 'all\u00a0climb');
+  const words = bullet.text.replace('all climb', 'all\u00a0climb');
   return (
     <View style={s.bullet}>
       <View style={[s.dot, { width: dot, height: dot, borderRadius: dot / 2, marginTop: Math.min(0, Math.round((lineHeight - dot) / 2)) }, bad ? s.dotBad : s.dotGood]}>
         <Icon name={icon} size={Math.round(dot * 0.68)} color={color} noShadow />
       </View>
-      <Text
-        style={[
-          s.polarity,
-          bad ? s.polarityBad : s.polarityGood,
-          { fontSize: signSize, lineHeight },
-        ]}
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-      >
-        {bad ? '−' : '+'}
-      </Text>
       <Text style={[s.text, bad && s.textBad, { fontSize: px, lineHeight }]}>
-        {cleanText.split(NUMBER).map((part, i) => (i % 2 === 1 ? <Text key={i} style={bad ? s.numberBad : s.number}>{part}</Text> : part))}
+        {words.split(NUMBER).map((part, i) => (i % 2 === 1 ? <Text key={i} style={[bad ? s.numberBad : s.number, { fontSize: Math.round(px * 1.12) }]}>{part}</Text> : part))}
       </Text>
     </View>
   );
 };
 
-/** The whole rule: when it happens, at most two green + lines and one red − line below a dashed divider. */
+/** The whole rule: when it happens, at most two good lines, and one bad line below a dashed divider. */
 export const LabBullets: React.FC<{ bullets: Bullets; size?: number; testID?: string; style?: StyleProp<ViewStyle> }> = memo(function LabBullets({ bullets, size = 13, testID, style }) {
   const textScale = useTextScale();
   const px = scaleText(size, textScale);
@@ -180,7 +168,7 @@ export const labWordsIn = (all: readonly Bullets[]): LabAttrId[] => {
 };
 const WORDS: Partial<Record<LabAttrId, RegExp>> = {
   blast: /\bBlast/, fire: /\bFire/, laser: /\bLaser/, ricochet: /\bBounce/, echo: /\bEcho/, crit: /\bCrit/, holo: /\bHolo/,
-  links: /\bLink/, shields: /\bShield/, marks: /\bMark/, luck: /\bLuck/, bolts: /\bBolt Charge/, slot_power: /\bspots?\b|Spot Power|Spot Damage/,
+  links: /\bLink/, shields: /\bShield/, marks: /\bMark/, luck: /\bLuck/, bolts: /\bBolt damage/, slot_power: /\bspots?\b|\bSpot damage/,
 };
 
 /** One line for each word: its picture, the word, what it does. */
@@ -205,20 +193,17 @@ export const LabWordList: React.FC<{ words: readonly LabAttrId[]; testID?: strin
 });
 
 const s = StyleSheet.create({
-  root: { gap: 5, minWidth: 0 },
+  root: { gap: 6, minWidth: 0 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 3, marginBottom: 1 },
   whenText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1F' },
-  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, minWidth: 0 },
+  bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, minWidth: 0 },
   dot: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   dotGood: { backgroundColor: '#D6E8CF' },
   dotBad: { backgroundColor: '#F8D3CB' },
-  polarity: { fontFamily: DISPLAY_FONT, fontWeight: '900', flexShrink: 0, width: 10, textAlign: 'center' },
-  polarityGood: { color: GOOD },
-  polarityBad: { color: BAD },
   text: { flex: 1, minWidth: 0, fontFamily: BODY_FONT, fontWeight: '700', color: '#33261A' },
   textBad: { color: '#6E1A14' },
-  number: { fontWeight: '900', color: GOOD },
-  numberBad: { fontWeight: '900', color: BAD },
+  number: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: GOOD },
+  numberBad: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: BAD },
   redDivider: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#D3BC95', paddingTop: 5, marginTop: 1 },
   words: { gap: 9 },
   word: { flexDirection: 'row', alignItems: 'center', gap: 9 },

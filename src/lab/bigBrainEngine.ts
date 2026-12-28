@@ -497,7 +497,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +15% dmg, +5% Crit
+  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +20% damage all climb
   if (owned.has('shape-carousel') && !blockedFromAdvancing) {
     const step = getProg('shape_carousel');
     if (traits.isAllDiffShapes) {
@@ -511,7 +511,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('shape_carousel', 0);
-          awardCompletion('shape_carousel', { dmgPct: 15, critPct: 5 });
+          awardCompletion('shape_carousel', { dmgPct: 20 });
         } else {
           setProg('shape_carousel', next);
         }
@@ -536,7 +536,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 6. Clean Floor (Hint-Earner #2): 0 mistakes & 0 Hints all floor => +1 Hint & +15% damage all climb
+  // 6. Clean Floor (Hint-Earner #2): 0 mistakes & 0 Hints all floor => +1 Hint & +20% damage all climb
   if (owned.has('clean-floor')) {
     const stillClean =
       nextFight.mistakes === 0 &&
@@ -544,7 +544,7 @@ export const advanceBigBrainChallenges = (
       !setInfo.hinted;
     if (setInfo.foeDefeated && stillClean) {
       setProg('clean_floor', 0);
-      awardCompletion('clean_floor', { dmgPct: 15, hint: true });
+      awardCompletion('clean_floor', { dmgPct: 20, hint: true });
     } else {
       setProg('clean_floor', stillClean ? 1 : 0);
     }

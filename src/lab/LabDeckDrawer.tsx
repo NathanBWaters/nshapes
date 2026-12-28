@@ -147,7 +147,7 @@ export const LabDeckDrawer: React.FC<LabDeckDrawerProps> = ({ visible, deck, dra
   const mutationChips: SpecialChipSpec[] = useMemo(() => [
     { id: 'glass', label: 'Glass ×2', count: summary.glassCount, icon: 'lorc/crystal-shine', color: '#0F766E', bg: '#CCFBF1', border: '#2DD4BF' },
     { id: 'steel', label: 'Steel ×1.2', count: summary.steelCount, icon: 'lorc/anvil', color: '#475569', bg: '#E2E8F0', border: '#94A3B8' },
-    { id: 'gold', label: 'Gold 2×¢', count: summary.goldCount, icon: 'lorc/crown-coin', color: '#A16207', bg: '#FEF3C7', border: '#EAB308' },
+    { id: 'gold', label: 'Gold · 2× coins', count: summary.goldCount, icon: 'lorc/crown-coin', color: '#A16207', bg: '#FEF3C7', border: '#EAB308' },
     { id: 'sticky', label: 'Sticky', count: summary.stickyCount, icon: 'lorc/flowers', color: '#B45309', bg: '#FFEDD5', border: '#F59E0B' },
     { id: 'holo', label: 'Holo ×1.5', count: summary.holoCount, icon: 'delapouite/sparkles', color: '#7C3AED', bg: '#F3E8FF', border: '#C084FC' },
     {

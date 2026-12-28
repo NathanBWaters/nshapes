@@ -630,6 +630,10 @@ const PASSIVE_OR_ECONOMY_RELIC_IDS = new Set([
   'super-ball',
   'top-banana',
   'living-mountain',
+  // Hearts and luck: the paired climbs here make no mistakes, so there is never a heart to heal
+  'medic-pouch',
+  'link-mender',
+  'loaded-dice',
 ]);
 
 export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): SummitPeakBalanceReport => {

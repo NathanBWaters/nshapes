@@ -553,7 +553,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       }}
                       style={[st.bloodBtn, stackOfferActions && st.actionStackedBtn]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Buy ${item.name} for 1 Max Heart`}
+                      accessibilityLabel={`Buy ${item.name} for 1 heart`}
                     >
                       <CraftIcon name="heart" size={14} />
                       <Text style={[st.bloodBtnText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
@@ -584,7 +584,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       accessibilityRole="button"
                       accessibilityLabel={
                         payFuseWithHeart
-                          ? `Buy ${item.name} with 1 Max Heart and fuse into ${bestFuseMatch.union.name}${bestFuseMatch.fuseFee > 0 ? ` for ${bestFuseMatch.fuseFee} coins` : ''}`
+                          ? `Buy ${item.name} with 1 heart and fuse into ${bestFuseMatch.union.name}${bestFuseMatch.fuseFee > 0 ? ` for ${bestFuseMatch.fuseFee} coins` : ''}`
                           : `Buy and fuse into ${bestFuseMatch.union.name} for ${bestFuseMatch.totalCost} coins`
                       }
                     >

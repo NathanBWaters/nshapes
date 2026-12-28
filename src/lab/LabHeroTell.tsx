@@ -75,8 +75,8 @@ export const getHeroStatusTell = (
     case 'Monkey':
       return {
         kind: 'pill',
-        label: 'L↔R Mirror',
-        says: 'Wing Mirror: Left and Right cards mirror across the board',
+        label: 'Left = Right',
+        says: 'Match a left or right card and the one across pops too',
         icon: 'lorc/mirror-mirror',
         accent: passive.accent,
         good: true,
@@ -85,8 +85,8 @@ export const getHeroStatusTell = (
       const cap = maxLabWeaponsFor(run);
       return {
         kind: 'pill',
-        label: `${run.weapons.length}/${cap} ×2`,
-        says: `Heavy Three: ${run.weapons.length} of ${cap} weapons, double damage`,
+        label: `${run.weapons.length}/${cap} · ×${HERO.pandaAllDmgMult}`,
+        says: `${run.weapons.length} of ${cap} weapons. Everything deals ×${HERO.pandaAllDmgMult} damage`,
         icon: passive.icon,
         accent: passive.accent,
         good: true,
@@ -95,8 +95,8 @@ export const getHeroStatusTell = (
     case 'Crafty Platypus':
       return {
         kind: 'pill',
-        label: '0 / ×3',
-        says: 'Gadget Triple: bare Set deals 0, all Weapons and effects deal triple',
+        label: 'Weapons ×3',
+        says: 'Weapons and items deal ×3 damage. Your Sets alone deal 0',
         icon: passive.icon,
         accent: passive.accent,
         good: true,
@@ -104,8 +104,8 @@ export const getHeroStatusTell = (
     case 'Orange Tabby':
       return {
         kind: 'pill',
-        label: `${run.maxHearts}♥ Blood`,
-        says: `Nine-Lives Blood Shop: ${run.maxHearts} max hearts`,
+        label: `Pay with ♥`,
+        says: `You can trade a heart for any Shop item. You have ${run.maxHearts}`,
         icon: passive.icon,
         accent: passive.accent,
         good: run.maxHearts > HERO.tabbyMinMaxHearts,
@@ -114,8 +114,8 @@ export const getHeroStatusTell = (
       const cap = maxLabWeaponsFor(run);
       return {
         kind: 'pill',
-        label: `${run.weapons.length}/${cap} Belt`,
-        says: `Nine-Slot Coat: ${run.weapons.length} of ${cap} weapons`,
+        label: `${run.weapons.length}/${cap} weapons`,
+        says: `${run.weapons.length} of ${cap} weapons, +${Math.round(HERO.raccoonPerWeapon * 100)}% damage for each`,
         icon: passive.icon,
         accent: passive.accent,
         good: run.weapons.length >= 4,
@@ -127,8 +127,8 @@ export const getHeroStatusTell = (
       const waitSec = Math.max(1, Math.ceil((HERO.slothWaitMs - waitedMs) / 1000));
       return {
         kind: 'ring_pill',
-        label: ready ? '½ Clock · ×2' : `½ Clock · ${waitSec}s`,
-        says: ready ? 'Half-speed clock, rested for double damage' : `Half-speed clock, wait ${waitSec}s for double damage`,
+        label: ready ? `Now ×${HERO.slothWaited}` : `Wait ${waitSec}s`,
+        says: ready ? `Now: ×${HERO.slothWaited} damage` : `Wait ${waitSec} seconds for ×${HERO.slothWaited} damage`,
         icon: 'lorc/stopwatch',
         accent: passive.accent,
         good: ready,
@@ -142,8 +142,8 @@ export const getHeroStatusTell = (
       const fast = share > 0;
       return {
         kind: 'ring_pill',
-        label: `<${windowSec}s 2×`,
-        says: fast ? `Under ${windowSec} seconds: all Weapons fire twice` : `Over ${windowSec} seconds: normal speed`,
+        label: fast ? 'Fast: twice' : 'Too slow',
+        says: fast ? `Under ${windowSec} seconds: weapons fire twice` : `Over ${windowSec} seconds: no bonus`,
         icon: passive.icon,
         accent: passive.accent,
         good: fast,
@@ -156,7 +156,7 @@ export const getHeroStatusTell = (
       return {
         kind: 'pill',
         label: `Middle +${power}`,
-        says: `Middle Spot has +${power} Spot Power`,
+        says: `The middle spot deals +${power} damage`,
         icon: 'lorc/anvil',
         accent: passive.accent,
         good: power >= 30,
@@ -168,7 +168,7 @@ export const getHeroStatusTell = (
       return {
         kind: 'pill',
         label: freeLasers > 1 ? `Lasers ×${freeLasers}` : `Lasers ${step}/${HERO.penguinRainbowsPerLaser}`,
-        says: `Rainbow Sets fire ${freeLasers} free ${freeLasers === 1 ? 'Laser' : 'Lasers'} (${step} of ${HERO.penguinRainbowsPerLaser} toward next)`,
+        says: `Rainbow Sets fire ${freeLasers} free ${freeLasers === 1 ? 'Laser' : 'Lasers'} . ${step} of ${HERO.penguinRainbowsPerLaser} Rainbows to the next one`,
         icon: 'lorc/laser-blast',
         accent: passive.accent,
         good: freeLasers >= 2,
@@ -178,8 +178,8 @@ export const getHeroStatusTell = (
       const boltsOnBoard = fight.board.filter(c => c.shape === 'squiggle').length;
       return {
         kind: 'pill',
-        label: boltsOnBoard > 0 ? `All-Bolt · ${boltsOnBoard}` : 'All-Bolt',
-        says: `All-Bolt Sets zap every Bolt (${boltsOnBoard} Bolts on board)`,
+        label: 'Match 3 bolts',
+        says: `Match 3 bolts to zap the others. ${boltsOnBoard} on the board`,
         icon: passive.icon,
         accent: passive.accent,
         good: boltsOnBoard >= 3,
@@ -189,8 +189,8 @@ export const getHeroStatusTell = (
       const oiledCount = fight.oiledSlots?.length ?? 0;
       return {
         kind: 'pill',
-        label: oiledCount > 0 ? `All-Orange · ${oiledCount}` : 'All-Orange',
-        says: `All-Orange Sets fire a free Fire (${oiledCount} oiled spots)`,
+        label: 'Match 3 orange',
+        says: 'Match 3 orange cards to start a free Fire',
         icon: 'lorc/fire-ring',
         accent: passive.accent,
         good: oiledCount > 0,
@@ -203,7 +203,7 @@ export const getHeroStatusTell = (
       return {
         kind: 'pill',
         label: `Echo ${echoPct}%`,
-        says: `${echoPct}% Echo chance; Echoes heal 1 heart and grow Echo`,
+        says: `${echoPct}% Echo chance. Every Echo heals 1 heart`,
         icon: 'lorc/echo-ripples',
         accent: passive.accent,
         good: echoPct >= 50,
@@ -216,8 +216,8 @@ export const getHeroStatusTell = (
         kind: 'beats_pill',
         label: '1·2·★3',
         says: ready
-          ? 'Salvo Set ready: sure Crit and 3x chain'
-          : `Set ${next} of ${HERO.hareBeat}: half damage until beat 3`,
+          ? 'This Set Crits and fires 3 times'
+          : `Set ${next} of ${HERO.hareBeat}. The 3rd is the big one`,
         icon: passive.icon,
         accent: passive.accent,
         good: ready,
@@ -230,7 +230,7 @@ export const getHeroStatusTell = (
       return {
         kind: 'pill',
         label: `Coins +${bonusPct}%`,
-        says: `${run.coins} coins grant +${bonusPct}% damage`,
+        says: `Your ${run.coins} coins give +${bonusPct}% damage`,
         icon: 'lorc/swap-bag',
         accent: passive.accent,
         good: bonusPct >= 25,
@@ -240,8 +240,8 @@ export const getHeroStatusTell = (
       const onBoard = typeof fight.goldenBallSlot === 'number' && fight.goldenBallSlot >= 0;
       return {
         kind: 'pill',
-        label: 'Golden Ball',
-        says: onBoard ? 'Golden Ball is on the board: match it to upgrade' : 'Fetch the Golden Ball card',
+        label: 'Golden ball',
+        says: onBoard ? 'Match the golden ball on the board' : 'The golden ball comes back soon',
         icon: passive.icon,
         accent: passive.accent,
         good: onBoard,

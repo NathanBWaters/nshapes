@@ -98,6 +98,8 @@ import {
   getAll666Unions,
   lintAll666Unions,
   UNION_BANNED_COPY_REGEX,
+  UNION_MAX_CURATED_WORDS,
+  UNION_MAX_DESC_WORDS,
 } from '../src/lab/unions';
 import type { CrimsonDareId, LabCard, LabDifficultyId, LabRequiredTrait } from '../src/lab/types';
 
@@ -748,8 +750,8 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
   }
   for (const w of LAB_WEAPONS) {
     copyChecks.push({ owner: `Weapon:${w.id}`, text: w.summary });
-    copyChecks.push({ owner: `WeaponEvoA:${w.id}`, text: w.evolutionA.desc, maxWords: 12 });
-    copyChecks.push({ owner: `WeaponEvoB:${w.id}`, text: w.evolutionB.desc, maxWords: 12 });
+    copyChecks.push({ owner: `WeaponEvoA:${w.id}`, text: w.evolutionA.desc, maxWords: 20 });
+    copyChecks.push({ owner: `WeaponEvoB:${w.id}`, text: w.evolutionB.desc, maxWords: 20 });
     const bw = LAB_WEAPON_BULLETS[w.id];
     const ba = LAB_WEAPON_EVO_BULLETS[w.id];
     const bb = LAB_WEAPON_EVO_B_BULLETS[w.id];
@@ -766,7 +768,7 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
     copyChecks.push({ owner: `Ability:${ab.id}`, text: ab.ruleStamp, maxWords: 12 });
   }
   for (const dare of LAB_CRIMSON_DARES) {
-    copyChecks.push({ owner: `Dare:${dare.id}`, text: `${dare.goodText} ${dare.badText}` });
+    copyChecks.push({ owner: `Dare:${dare.id}`, text: dare.summary });
   }
   for (const a of LAB_ALIEN_POOL) {
     copyChecks.push({ owner: `Alien:${a.slug}`, text: a.taunt });
@@ -812,7 +814,7 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
       const words = u.desc.trim().split(/\s+/).filter(Boolean).length;
       if (
         !u ||
-        words > 12 ||
+        words > (u.bullets ? UNION_MAX_CURATED_WORDS : UNION_MAX_DESC_WORDS) ||
         UNION_BANNED_COPY_REGEX.test(u.desc) ||
         u.desc.toLowerCase().includes(forbiddenBrand)
       ) {

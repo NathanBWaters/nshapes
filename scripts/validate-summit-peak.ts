@@ -36,8 +36,11 @@ import {
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
 import {
+  LAB_CRAFT_BULLETS,
+  LAB_DARE_BULLETS,
   LAB_HERO_BULLETS,
   LAB_RELIC_BULLETS,
+  LAB_UNION_BULLETS,
   LAB_WEAPON_BULLETS,
   LAB_WEAPON_EVO_BULLETS,
   LAB_WEAPON_EVO_B_BULLETS,
@@ -68,6 +71,9 @@ const forbiddenTerm = ['bro', 'tato'].join('');
 
 const bannedCopyRegex =
   /(catch:|downside:|penalty:|tradeoff:|burning the gambit|\bgambit\b|\bdimensions?\b|\battributes?\b|\b[1-5]d\b|\/dim\b|\bpink\b|\bgraces?\b|\binactivity\b|rare\+|\bset damage\b|\beffect damage\b|\bHP\b|\bdmg\b|\bslot power\b)/i;
+
+/** Words that were on the cards once and that nobody understands the first time. */
+const hardWords = /\b(weaves?|snap(?:s|ped)?|stamps?|fresh|splash(?:es)?|orchard|ripe(?:ns)?|procs?|streak|retriggers?|manual|safe set|clean set|bolt charge|spot power|card power|max hearts?|refills?)\b/i;
 
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
@@ -112,6 +118,10 @@ const checkBullets = (owner: string, b: LabBullets | undefined) => {
     errors.push(`${owner}: red − bullet exceeds 8 words (${wordCount(b.bad.text)}): "${b.bad.text}"`);
   }
   if (b.when) checkCopy(`${owner} trigger`, b.when, 34);
+  // One look, two seconds: a card is a glance, not a paragraph.
+  if (wordCount(rendered) > 20) errors.push(`${owner}: ${wordCount(rendered)} words on one card, at most 20: "${rendered}"`);
+  const hard = rendered.match(hardWords);
+  if (hard) errors.push(`${owner}: "${hard[0]}" is a word a new player has to be taught: "${rendered}"`);
 };
 
 // 2. Validate 20 Attributes & Word Meanings
@@ -174,12 +184,6 @@ for (const w of LAB_WEAPONS) {
   checkCopy(`Weapon ${w.id} summary`, w.summary, 135);
   checkCopy(`Weapon ${w.id} evoA`, w.evolutionA.desc, 120);
   checkCopy(`Weapon ${w.id} evoB`, w.evolutionB.desc, 120);
-  if (wordCount(w.evolutionA.desc) > 12) {
-    errors.push(`Weapon ${w.id} evolutionA exceeds 12 words (${wordCount(w.evolutionA.desc)}): "${w.evolutionA.desc}"`);
-  }
-  if (wordCount(w.evolutionB.desc) > 12) {
-    errors.push(`Weapon ${w.id} evolutionB exceeds 12 words (${wordCount(w.evolutionB.desc)}): "${w.evolutionB.desc}"`);
-  }
   if (!w.unionFacets?.delivery || !w.unionFacets?.payload) {
     errors.push(`Weapon ${w.id} missing unionFacets { delivery, payload }`);
   }
@@ -198,9 +202,7 @@ for (const u of LAB_WEAPON_UNIONS) {
     errors.push(`Union ${u.id} references unknown weapon parent (${u.parentA} + ${u.parentB})`);
   }
   checkCopy(`Union ${u.id}`, u.desc, 110);
-  if (wordCount(u.desc) > 12) {
-    errors.push(`Union ${u.id} exceeds 12 words (${wordCount(u.desc)}): "${u.desc}"`);
-  }
+  checkBullets(`Union ${u.id}`, LAB_UNION_BULLETS[u.id]);
 }
 
 // 5. Validate Pruned Relics (~95–105), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
@@ -297,6 +299,7 @@ for (const dare of LAB_CRIMSON_DARES) {
   if (dare.price <= 0) errors.push(`Crimson Dare ${dare.id} must have a positive coin price (got ${dare.price})`);
   if (![1, 2, 3, 4].includes(dare.rarity)) errors.push(`Crimson Dare ${dare.id} must have valid rarity 1-4 (got ${dare.rarity})`);
   checkCopy(`Crimson Dare ${dare.id}`, dare.summary, 130);
+  checkBullets(`Crimson Dare ${dare.id}`, LAB_DARE_BULLETS[dare.id]);
   if (dare.isTrap && dare.minDifficulty === 'standard') {
     errors.push(`Trap Dare ${dare.id} must not appear on Standard difficulty`);
   }
@@ -308,8 +311,7 @@ for (const craft of LAB_SHOP_CRAFTS) {
   if (craft.price <= 0) errors.push(`Shop Craft ${craft.id} must have a positive coin price (got ${craft.price})`);
   if (!validIcons.has(craft.icon)) errors.push(`Shop Craft ${craft.id} uses unregistered icon: ${craft.icon}`);
   checkCopy(`Shop Craft ${craft.id} name`, craft.name, 36);
-  checkCopy(`Shop Craft ${craft.id} good`, craft.goodText, 64);
-  if (craft.badText) checkCopy(`Shop Craft ${craft.id} bad`, craft.badText, 64);
+  checkBullets(`Shop Craft ${craft.id}`, LAB_CRAFT_BULLETS[craft.id]);
   checkCopy(`Shop Craft ${craft.id} summary`, craft.summary, 130);
 }
 

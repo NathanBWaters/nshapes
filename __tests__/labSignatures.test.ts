@@ -77,32 +77,17 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(count(out, 'echo')).toBeGreaterThan(0);
   });
 
-  it('Golden Bone: on Corgi Fetch upgrades 2 deck cards; on other heroes upgrades 1 deck card every 3rd Set', () => {
-    // 1. Non-Corgi cameo: upgrades 1 deck card to permanent Holo & Gold on every 3rd Set (not 1st or 2nd!)
-    const firstSetup = setup('Orange Tabby', false, { relics: ['golden-bone'] }, { matches: 0 });
-    const first = play(firstSetup, ROW);
-    expect(fired('Corgi', first)).toBe(false);
+  it('Golden Bone: every 2nd Set turns 1 deck card Holo and Gold, for every hero', () => {
+    for (const hero of ['Orange Tabby', 'Corgi'] as const) {
+      const first = play(setup(hero, false, { relics: ['golden-bone'] }, { matches: 0 }), ROW);
+      expect(first.steps.some(s => s.sourceRef === 'relic:golden-bone')).toBe(false);
 
-    const thirdSetup = setup('Orange Tabby', false, { relics: ['golden-bone'] }, { matches: 2 });
-    const targetDeckId = thirdSetup.fight.board[0].deckCardId!;
-    const third = play(thirdSetup, ROW);
-    expect(fired('Corgi', third)).toBe(true);
-    const upgradedCameo = third.run.deck?.find(d => d.id === targetDeckId);
-    expect(upgradedCameo?.holo).toBe(true);
-    expect(upgradedCameo?.material).toBe('gold');
-
-    // 2. Corgi with Golden Bone: fetching the Golden Ball upgrades 2 matched deck cards to Holo & Gold!
-    const corgiSetup = setup('Corgi', true);
-    corgiSetup.fight.board[0] = { ...corgiSetup.fight.board[0], isGoldenBall: true };
-    corgiSetup.fight.goldenBallSlot = 0;
-    corgiSetup.fight.goldenBallCardId = corgiSetup.fight.board[0].id;
-    const trioDeckIds = ROW.map(i => corgiSetup.fight.board[i].deckCardId!);
-    const fetched = play(corgiSetup, ROW);
-    const upgradedCount = trioDeckIds.filter(did => {
-      const dc = fetched.run.deck?.find(d => d.id === did);
-      return Boolean(dc?.holo && dc?.material === 'gold');
-    }).length;
-    expect(upgradedCount).toBe(2);
+      const before = setup(hero, false, { relics: ['golden-bone'] }, { matches: 1 });
+      const second = play(before, ROW);
+      expect(second.steps.some(s => s.sourceRef === 'relic:golden-bone')).toBe(true);
+      const shiny = (deck: LabRunState['deck']) => deck?.filter(d => d.holo && d.material === 'gold').length ?? 0;
+      expect(shiny(second.run.deck)).toBe(shiny(before.run.deck) + 1);
+    }
   });
 
   it('Northern Lights: Rainbow Sets fire 1 extra Laser and boost all Laser damage by +35%; non-Rainbow does not', () => {
@@ -138,7 +123,7 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(snowDmg(mine)).toBe(Math.round(16 * 2 * HERO.pandaAllDmgMult));
   });
 
-  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its Spot Power 3× and splashes +4 to neighbors (no Echo fire)', () => {
+  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 3× (no Echo fire)', () => {
     const withPower = (own: boolean) => {
       const s = setup('Cairn Turtle', own);
       return { ...s, fight: { ...s.fight, slotPower: s.fight.slotPower.map((_, i) => (i === 4 ? 40 : 0)) } };
@@ -148,8 +133,8 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(fired('Cairn Turtle', mine)).toBe(true);
     // Base counts 1× (40), Living Mountain adds +2× (80) so strongest spot counts 3× total!
     expect(mine.steps.find(s => s.sourceRef === ref('Cairn Turtle'))!.damageDelta).toBe(80);
-    // Splashes +4 Spot Power to orthogonal neighbors of slot 4 (slots 1, 3, 5, 7)
-    expect(mine.fight.slotPower[1] - plain.fight.slotPower[1]).toBe(4);
+    // And nothing else: the card says one thing
+    expect(mine.fight.slotPower[1]).toBe(plain.fight.slotPower[1]);
     // Does NOT fire on Echoes or when strongest spot is not matched
     expect(fired('Cairn Turtle', play(withPower(true), MIDDLE_ROW, true))).toBe(false);
     expect(fired('Cairn Turtle', play(withPower(true), ROW))).toBe(false);

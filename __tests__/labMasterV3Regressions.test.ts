@@ -166,7 +166,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     expect(echoStep600).toBeGreaterThan(echoStep300);
   });
 
-  it('B3: Late-Crit payoffs (Glass Lance Laser, Crit Shrapnel / Heart Siphon / Overheal Cannon Blast) enqueue into FIFO waveQueue and fire immediately', () => {
+  it('B3: Late-Crit payoffs (Glass Lance Laser, Crit Shrapnel / Overheal Cannon Blast) enqueue into FIFO waveQueue and fire immediately', () => {
     const { run, fight } = setupClean(
       'Orange Tabby',
       {
@@ -180,10 +180,9 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     const res = resolveLabMatch(run, fight, fight.board.slice(0, 3));
     expect(res.steps[0].isCrit).toBe(true);
     expect(res.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
-    expect(res.fight.blastsThisFight).toBeGreaterThanOrEqual(3);
+    expect(res.fight.blastsThisFight).toBeGreaterThanOrEqual(2);
     expect(res.steps.some(s => s.sourceRef === 'relic:glass-lance' && s.kind === 'laser')).toBe(true);
     expect(res.steps.some(s => s.sourceRef === 'relic:crit-shrapnel' && s.kind === 'blast')).toBe(true);
-    expect(res.steps.some(s => s.sourceRef === 'relic:heart-siphon' && s.kind === 'blast')).toBe(true);
     expect(res.steps.some(s => s.sourceRef === 'relic:overheal-cannon' && s.kind === 'blast')).toBe(true);
   });
 
@@ -756,7 +755,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     const ticked = tickLabFightEnemy(slothStart.fight, slothStart.run, 4000);
     expect(slothStart.fight.timeLeftMs - ticked.fight.timeLeftMs).toBe(Math.round(4000 * HERO.slothClockSpeedMult));
 
-    // 3. Plump Pig: +15% Shop interest & +5% Shop prices!
+    // 3. Plump Pig: +15% on your coins every Shop!
     const pigStart = startLabFloor({ ...createLabRunForFighter('Plump Pig', 51), coins: 100 });
     const pigShop = advanceAfterLabFloorWin(pigStart.run, { ...pigStart.fight, foeHp: 0, status: 'won' });
     const rawReward = pigStart.fight.enemy.coinReward;
@@ -776,12 +775,11 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     const fox4tRes = resolveLabMatch(fox4t.run, fox4t.fight, fox4t.fight.board.slice(0, 3));
     expect(fox4tRes.run.attrs.snowballDmg).toBe(6); // fired 2× under 7s on 4T!
 
-    // 5. Axolotl: starts +35% Echo, Echo heals 1 heart & adds +10% permanent axolotlEchoBonus!
+    // 5. Axolotl: starts +35% Echo, and every Echo heals 1 heart
     const axo = setupClean('Axolotl', { hearts: 6, maxHearts: 8 });
     expect(computeLabLiveStats(axo.run, axo.fight).echoPct).toBe(HERO.axolotlEcho);
     const axoEcho = resolveLabMatch(axo.run, axo.fight, axo.fight.board.slice(0, 3), { isEcho: true });
     expect(axoEcho.run.hearts).toBe(7);
-    expect(axoEcho.run.axolotlEchoBonus).toBe(HERO.axolotlEchoGrow);
 
     // 6. March Hare: 3rd manual Set is sure Crit & 3× replay salvo; Echoes never consume beats!
     const hare = setupClean('March Hare', {}, { matches: 2 });

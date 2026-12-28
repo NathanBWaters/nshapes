@@ -66,8 +66,6 @@ export interface LabBullets {
   set?: LabSetPattern;
   good: readonly LabBullet[];
   bad?: LabBullet;
-  /** A small extra was left off the card; My Build offers the full rule. */
-  trimmed?: true;
 }
 
 /** 20 First-Class Live Run Attributes (progressively revealed only when active in your build!). */
@@ -244,8 +242,7 @@ export type LabFighterPassive = LabFighterPassiveDef;
 
 export interface LabWeaponEvoBranch {
   name: string;
-  tagline: string;
-  shortVerb: string;
+  /** Its card in one breath (`itemBullets.ts`). */
   desc: string;
   icon?: IconName;
 }
@@ -309,7 +306,6 @@ export interface LabWeaponDef {
   unionFacets?: LabWeaponUnionFacets;
   /** Species-wide in-fight mastery target (~8 Sets or 12-15 cards). */
   masteryGoal?: number;
-  masteryLabel?: string;
 }
 
 // ─── Big-Brain Challenges, Crimson Dares & Relics ────────────────────────────
@@ -351,8 +347,6 @@ export interface CrimsonDareDef {
   minDifficulty: LabDifficultyId;
   isTrap: boolean;
   excludedFloors?: readonly number[];
-  goodText: string;
-  badText: string;
   summary: string;
 }
 
@@ -717,8 +711,6 @@ export interface LabShopCraftDef {
   accent: string;
   rarity: LabRarity;
   price: number;
-  goodText: string;
-  badText?: string;
   summary: string;
   /** Optional synergy tags for soft Shop weighting. */
   tags?: readonly LabAttrId[];
@@ -1043,7 +1035,6 @@ export interface LabFightState {
   /** Per-wave once-per-battle flags (Phoenix Feather, Link Mender). */
   phoenixUsedThisFight?: boolean;
   nineLivesUsedThisFight?: boolean;
-  linkMenderUsedThisFight?: boolean;
   /** Per-fight state for Bingo Card, Golden Goose, Cryo Capacitor, Polar Opposites, Flawless Crystal & Amplifier Coil. */
   bingoStampedSlots?: number[];
   bingoCount?: number;

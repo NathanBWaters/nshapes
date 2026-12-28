@@ -34,7 +34,7 @@ describe('a Set', () => {
   });
 
   it('never lowers a stat and lets uncapped Speed Sparks scale past old hidden 60% ceiling (Bug R4)', () => {
-    // Master Plan v3 killed Speed Sparks's hidden 60% raiseTo cap: starting at 70% raises cleanly by +15% to 85%!
+    // Master Plan v3 killed Speed Sparks's hidden 60% raiseTo cap: starting at 70% raises cleanly by +20% to 90%!
     const booted = boot('fight', 5, 39, 'Orange Tabby');
     if (!booted.fight) throw new Error('no fight');
     const run = { ...booted.run, relics: ['speed-sparks'] };
@@ -42,8 +42,8 @@ describe('a Set', () => {
     for (const set of allSets(fight.board, fight.activeAttributes)) {
       const { steps, fight: after } = resolveLabMatch(run, fight, set);
       expect(steps.some(x => x.sourceRef === 'relic:speed-sparks')).toBe(true);
-      expect(after.tempFireBonusPct).toBe(85);
-      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([{ id: 'fire', amount: 15 }]);
+      expect(after.tempFireBonusPct).toBe(90);
+      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([{ id: 'fire', amount: 20 }]);
     }
   });
 

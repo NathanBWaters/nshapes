@@ -185,7 +185,6 @@ const BuildTab: React.FC<{
   const [open, setOpen] = useState<string | null>(() => (slots[0] ? `slot:${slots[0].uid}` : null));
   const [more, setMore] = useState(false);
   const [word, setWord] = useState<LabAttrId | null>(null);
-  const [full, setFull] = useState<string | null>(null);
   const summary = useMemo(() => summarizeLabBuild(run, fight), [run, fight]);
   const attrs = useMemo(() => getVisibleLabAttributes(run, fight, summary.stats, null), [run, fight, summary.stats]);
   const deckSummary = useMemo(() => (run.deck && run.deck.length > 0 ? getDeckSummary(run.deck) : null), [run.deck]);
@@ -275,11 +274,6 @@ const BuildTab: React.FC<{
         ) : undefined}
         footer={
           <>
-            {item.bullets.trimmed && (full === open ? <LabSentence text={item.fullRule} size={13.5} /> : (
-              <TactilePressable testID="lab-build-every-detail" translateY={0} onPress={() => { sfx('click'); setFull(open); }} style={s.detailBtn} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button">
-                <Text style={[s.moreText, { fontSize: scaleText(13, textScale) }]}>Every detail</Text>
-              </TactilePressable>
-            ))}
             {slot.id === 'understudy' && understudy && (
               <Text testID="lab-understudy-status" style={[s.copies, understudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{understudy.text}</Text>
             )}
@@ -314,11 +308,6 @@ const BuildTab: React.FC<{
       <LabItemCard item={item} layout="row" testID="lab-build-reading"
         footer={
           <>
-            {item.bullets.trimmed && (full === open ? <LabSentence text={item.fullRule} size={13.5} /> : (
-              <TactilePressable testID="lab-build-every-detail" translateY={0} onPress={() => { sfx('click'); setFull(open); }} style={s.detailBtn} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button">
-                <Text style={[s.moreText, { fontSize: scaleText(13, textScale) }]}>Every detail</Text>
-              </TactilePressable>
-            ))}
             <DidLine did={didOf(open)} when={when} />
           </>
         }
@@ -694,7 +683,6 @@ const s = StyleSheet.create({
   statOn: { borderWidth: 2, borderColor: INK },
   wordSays: { fontFamily: BODY_FONT, fontWeight: '700', color: INK },
   wordHint: { color: '#6B5744', fontWeight: '600' },
-  detailBtn: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   statHot: { borderWidth: 2, borderColor: '#C2410C' },
   statLabel: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#4A3826' },
   statValue: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },

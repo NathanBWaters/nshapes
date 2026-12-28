@@ -36,9 +36,8 @@ export const HERO = {
   penguinOther: 0.65,
   penguinRainbowsPerLaser: 10,
 
-  // 3. Axolotl (+20% Echo start, Echo heals 1 heart & +1% Echo all climb, 0.85x manual)
-  axolotlEcho: 20,
-  axolotlEchoGrow: 1,
+  // 3. Axolotl (+40% Echo, every Echo heals 1 heart, 0.85x on Sets you make)
+  axolotlEcho: 40,
   axolotlHeal: 1,
   axolotlOwn: 0.85,
 
@@ -67,16 +66,15 @@ export const HERO = {
   slothRushed: 0.5,
   slothStallBufferMs: 4000,
 
-  // 9. Plump Pig (+15% Shop interest, +1% damage per 3 coins held, +5% Shop prices, 85 starter coins)
+  // 9. Plump Pig (+15% Shop interest, +1% damage per 3 coins held, 85 starter coins)
   pigInterestPct: 15,
   pigCoinsPerPct: 3,
-  pigShopPriceMult: 1.05,
   pigStarterCoins: 85,
 
-  // 10. Bandit Raccoon (9 Weapon slots, 2 free Shop Rolls, all Sets 0.95x, 55 starter coins)
+  // 10. Bandit Raccoon (9 Weapon slots, +5% damage for each weapon, 2 free Shop Rolls, 55 starter coins)
   raccoonMaxWeapons: 9,
   raccoonRolls: 2,
-  raccoonSet: 0.95,
+  raccoonPerWeapon: 0.05,
   raccoonStarterCoins: 55,
 
   // 11. Orange Tabby (10 Max Hearts, Blood Shop 1 Max Heart/item min 5, 0.50x fight coins)
@@ -84,24 +82,22 @@ export const HERO = {
   tabbyMinMaxHearts: 5,
   tabbyCoinMult: 0.5,
 
-  // 12. Sly Fox (Clocks 35% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +1s; 0.85x per hit)
+  // 12. Sly Fox (Clocks 35% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +1s)
   foxFastMs: HERO_FAST_MS,
   foxFast4tMs: HERO_FAST_4T_MS,
   foxClockStartMult: 0.65,
   foxSeconds: 1,
   foxWeaponRepeats: 2,
-  foxSet: 0.85,
 
-  // 13. Corgi (Fetch Golden Ball -> +16 burst + permanent Holo & Gold; without Ball 0.90x)
-  corgiPlain: 0.9,
-  corgiFetchBurst: 16,
+  // 13. Corgi (match the golden ball -> +25 damage and the card turns Holo & Gold for good)
+  corgiFetchBurst: 25,
   corgiAlreadyUpgradedPower: 25,
 
   // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
   tigerOther: 0.45,
 
   // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.75x)
-  capybaraOther: 0.75,
+  capybaraOther: 0.9,
   capybaraDeckConverts: 1,
 } as const;
 
@@ -179,14 +175,11 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
       // Pig scales via +1% damage per 2 coins held (computed live from `run.coins`).
       return { mult: 1 };
     case 'Bandit Raccoon':
-      return times(HERO.raccoonSet, '9-Weapon coat');
     case 'Orange Tabby':
       return { mult: 1 };
     case 'Sly Fox':
-      // Fox fires all Weapons 2x and adds +1s under 5s (7s on 4T); clocks start 35% shorter, 0.85x on manual hits.
-      return set.isEcho ? { mult: 1 } : times(HERO.foxSet, 'Quick paws');
     case 'Corgi':
-      return set.isEcho || set.goldenBall || set.bonusCard ? { mult: 1 } : times(HERO.corgiPlain, 'No Golden Ball');
+      return { mult: 1 };
     case 'Ember Tiger':
       return set.orange ? { mult: 1 } : times(HERO.tigerOther, 'Not all Orange');
     case 'Chill Capybara':
@@ -236,7 +229,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share > 0,
-      says: share > 0 ? 'Fast Set: Weapons fire twice' : 'Normal speed',
+      says: share > 0 ? 'Be quick: weapons fire twice' : 'Too slow for a bonus',
     };
   }
   if (hero === 'Sleepy Sloth') {
@@ -245,7 +238,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share >= 1,
-      says: share >= 1 ? 'Rested: +40% damage' : 'Wait 4 seconds',
+      says: share >= 1 ? 'Now: ×1.4 damage' : 'Wait: half damage',
     };
   }
   if (hero === 'March Hare') {
@@ -256,8 +249,8 @@ export const heroTell = (
       of: HERO.hareBeat,
       good: next === HERO.hareBeat,
       says: next === HERO.hareBeat
-        ? 'Salvo Set: sure Crit and 3x chain'
-        : `Set ${next} of ${HERO.hareBeat}: half damage`,
+        ? 'This Set Crits and fires 3 times'
+        : `Set ${next} of ${HERO.hareBeat}`,
     };
   }
   return null;

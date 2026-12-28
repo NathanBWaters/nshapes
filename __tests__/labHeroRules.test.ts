@@ -52,12 +52,9 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
       1,
     ]);
     expect([worth('Sleepy Sloth', { waitedMs: 4000 }), worth('Sleepy Sloth')]).toEqual([HERO.slothWaited, HERO.slothRushed]);
-    expect(worth('Bandit Raccoon')).toBe(HERO.raccoonSet);
-    expect(worth('Sly Fox')).toBe(HERO.foxSet);
-    expect([worth('Corgi', { goldenBall: true }), worth('Corgi', { bonusCard: true }), worth('Corgi')]).toEqual([1, 1, HERO.corgiPlain]);
     expect([worth('Ember Tiger', { orange: true }), worth('Ember Tiger')]).toEqual([1, HERO.tigerOther]);
     expect([worth('Chill Capybara', { bolts: true }), worth('Chill Capybara')]).toEqual([1, HERO.capybaraOther]);
-    for (const hero of ['Orange Tabby', 'Plump Pig'] as const) expect(worth(hero)).toBe(1);
+    for (const hero of ['Orange Tabby', 'Plump Pig', 'Bandit Raccoon', 'Sly Fox', 'Corgi'] as const) expect(worth(hero)).toBe(1);
   });
 
   it('never blames a player for the timing or beat of an Echo', () => {

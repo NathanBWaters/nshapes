@@ -42,7 +42,7 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await page.getByTestId('sandbox-launch-menu').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
-    await expect(page.getByText('You Have 2 Floor Retries!')).toBeVisible();
+    await expect(page.getByText('You can try again!')).toBeVisible();
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 

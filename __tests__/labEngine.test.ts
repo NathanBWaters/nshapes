@@ -206,13 +206,13 @@ describe('Summit Peak Engine', () => {
   });
 
   it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Copper Fuse, Pure Optics Rig, Rainbow Focus)', () => {
-    // Copper Fuse boosts Blast % (+35%) while cutting Fire % (-15%)!
+    // Copper Fuse boosts Blast % (+35%) and touches nothing else
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
     const withFuse = { ...base, relics: [...base.relics, 'copper-coil'] };
     const after = computeLabLiveStats(withFuse, null);
     expect(after.blastPct).toBe(before.blastPct + 35);
-    expect(after.firePct).toBe(before.firePct - 15);
+    expect(after.firePct).toBe(before.firePct);
 
     // Pure Optics Rig (opt-in Path A): boosts Laser damage (+120%) while turning Blasts and Fires OFF!
     const withOptics = { ...base, relics: [...base.relics, 'pure-optics-rig'] };
@@ -317,8 +317,8 @@ describe('Summit Peak Engine', () => {
     expect(tStart.fight.slotPower[0]).toBe(30);
     expect(tStart.fight.slotPower[4]).toBe(30);
     const tSets = allSets(tStart.fight.board, tStart.fight.activeAttributes);
-    // Matching on +30 slots with Titan Anvil / Cairn Turtle grows past +30 with zero ceiling!
-    const tMatch = resolveLabMatch(tStart.run, tStart.fight, tSets[0]);
+    // Matching on +30 slots grows them past +30 with zero ceiling (Mirror Shard on a spot used again)!
+    const tMatch = resolveLabMatch({ ...tStart.run, weapons: ['mirror-shard'] }, { ...tStart.fight, matches: 1, lastMatchedSlots: tSets[0].map(c => tStart.fight.board.findIndex(b => b.id === c.id)) }, tSets[0]);
     const matchedSlot0 = tMatch.fight.matchHistory[0].matchedSlots[0];
     expect(tMatch.fight.slotPower[matchedSlot0]).toBeGreaterThanOrEqual(31);
 
@@ -482,7 +482,7 @@ describe('Summit Peak Engine', () => {
     expect(afterBuy.shop?.offers[0].sold).toBe(true);
 
     // Cross-attribute loop detection works across the pruned 102-relic catalog
-    const loopCallout = computeShopSynergyCallout(createLabRun('links_coins_bombs', 555), 'relic', 'shrapnel-loom');
+    const loopCallout = computeShopSynergyCallout({ ...createLabRun('links_coins_bombs', 555), weapons: ['blast-powder'], relics: ['razor-links'] }, 'relic', 'shrapnel-loom');
     expect(loopCallout).toContain('COMPLETES LOOP');
   });
 
@@ -709,10 +709,10 @@ describe('Summit Peak Engine', () => {
     expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(3);
   });
 
-  it('executes Medic Pouch (every 4th Set), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
+  it('executes Medic Pouch (every 3rd Set), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
     const base = createLabRun('fresh', 2026, 'Corgi');
 
-    // 1. Medic Pouch: heals on every 4th Set when injured, Overheals (+8 Coins) at full Hearts + triggers Overheal Cannon!
+    // 1. Medic Pouch: heals on every 3rd Set; at full Hearts it sets off Overheal Cannon
     const medicRun = {
       ...base,
       weapons: [],
@@ -721,25 +721,25 @@ describe('Summit Peak Engine', () => {
       maxHearts: 8,
     };
     const bStart = startLabFloor(medicRun);
-    const injuredFight = { ...bStart.fight, matches: 3, foeHp: 999, foeMaxHp: 999 };
+    const injuredFight = { ...bStart.fight, matches: 2, foeHp: 999, foeMaxHp: 999 };
     const bHealRes = resolveLabMatch(bStart.run, injuredFight, allSets(injuredFight.board, injuredFight.activeAttributes)[0]);
     expect(bHealRes.run.hearts).toBe(7);
     expect(bHealRes.fight.healsThisFight).toBe(1);
 
-    // At full Hearts, 4th match triggers Overheal -> Medic Pouch +8¢ + Overheal Cannon (+25 burst + Free Blast via FIFO waveQueue)!
+    // At full Hearts the 3rd Set sets off Overheal Cannon: a free Blast
     const fullRun = { ...bStart.run, hearts: 8, maxHearts: 8 };
-    const fullFight = { ...bStart.fight, matches: 3, shields: 0, foeHp: 999, foeMaxHp: 999 };
+    const fullFight = { ...bStart.fight, matches: 2, shields: 0, foeHp: 999, foeMaxHp: 999 };
     const bOverRes = resolveLabMatch(fullRun, fullFight, allSets(fullFight.board, fullFight.activeAttributes)[0]);
     expect(bOverRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
-    expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon' && s.damageDelta > 0)).toBe(true);
+    expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon')).toBe(true);
     expect(bOverRes.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
 
-    // 2. Heart Siphon (folded relic): every 3rd Crit heals +1 ♥ when injured, or triggers a free fresh Blast at full ♥!
+    // 2. Heart Siphon (folded relic): every 3rd Crit heals +1 ♥
     const siphonRun = {
       ...base,
       weapons: [],
       relics: ['heart-siphon'],
-      hearts: 8,
+      hearts: 6,
       maxHearts: 8,
       attrs: { ...base.attrs, bonusCritPct: 100 },
     };
@@ -749,14 +749,13 @@ describe('Summit Peak Engine', () => {
       { ...sStart.fight, critTriggerCarry: 2, foeHp: 999, foeMaxHp: 999 },
       allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]
     );
-    expect(sRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
+    expect(sRes.run.hearts).toBe(7);
     expect(sRes.steps.some(s => s.sourceRef === 'relic:heart-siphon')).toBe(true);
-    expect(sRes.fight.blastsThisFight).toBeGreaterThanOrEqual(1);
 
-    // 3. Medic Pouch boosts Shop Heal from +2 to +3 Hearts!
+    // 3. The Shop heals 2 hearts, with or without Medic Pouch
     const medicShopBase = generateLabShop({ ...base, relics: ['medic-pouch'], hearts: 4, maxHearts: 8, coins: 100 }, 0).run;
     const afterShopHeal = healLabRun(medicShopBase);
-    expect(afterShopHeal.hearts).toBe(7); // +2 base + 1 Medic Pouch = +3!
+    expect(afterShopHeal.hearts).toBe(6);
     expect(afterShopHeal.shop?.healed).toBe(true);
 
     // 4. Phoenix Feather Second Wind rescues once per wave with +1 Heart and a 48-base Blast (scaled by traitMult)!
@@ -1148,7 +1147,7 @@ describe('Summit Peak Engine', () => {
     expect(pRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-mint')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
-    expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-purist')).toBe(true);
+    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1.8);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
 
     // 2. Clone Trio (All-Exact-Same) Subset Law: triggers allSame* + exact values + cross-trait pair!
@@ -1233,14 +1232,13 @@ describe('Summit Peak Engine', () => {
     const afterMistake = applyLabMistake(sRes2.run, { ...sRes2.fight, shields: 0 });
     expect(afterMistake.run.attrs.snowballDmg).toBe(3);
 
-    // 1b. Devil's Bargain grants immediate +15 Base DMG & +10% Crit for the sacrificed Max Heart even at full HP!
+    // 1b. Devil's Bargain gives +20 damage for the heart it takes, and +20 more for each lost heart
     const cleanStats = computeLabLiveStats({ ...base, weapons: [], relics: [] });
     const devilStats = computeLabLiveStats({ ...base, weapons: [], relics: ['devils-bargain'] });
-    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(15);
-    expect(devilStats.critPct - cleanStats.critPct).toBe(10);
+    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(20);
     const devilHurtStats = computeLabLiveStats({ ...base, hearts: base.maxHearts - 1, weapons: [], relics: ['devils-bargain'] });
-    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(30);
-    expect(devilHurtStats.critPct - cleanStats.critPct).toBe(20);
+    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(40);
+    expect(devilHurtStats.critPct).toBe(cleanStats.critPct);
 
     // 2. Bowling Ball, Card Lasso, Twin Seed & Golden Goose weapons + folded Bingo Card & Polar Opposites relics run cleanly
     const advRun = {
@@ -1275,14 +1273,13 @@ describe('Summit Peak Engine', () => {
     const plainShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: [] }, 0).run;
     expect(couponShop.shop!.rerollCost).toBeLessThan(plainShop.shop!.rerollCost);
 
-    // Abyssal Hook discounts locked offer & boosts climb DMG (+10%) + Luck (+10) on buy!
+    // Abyssal Hook discounts locked offer & adds +10% damage when it is bought!
     const hookBase = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['cursed-hook'] }, 0).run;
     const prePrice = hookBase.shop!.offers[0].price;
     const hookedLock = toggleLabShopLock(hookBase, 0);
     expect(hookedLock.shop!.offers[0].price).toBeLessThan(prePrice);
     const hookedBought = buyLabShopOffer(hookedLock, 0);
     expect(hookedBought.attrs.bonusMatchDmgPct).toBe(10);
-    expect(hookedBought.attrs.luck).toBe(hookBase.attrs.luck + 10);
 
     // Shop Mirror (duplicator-mirror) duplicates the next Shop Relic bought for free!
     const mirrorShopBase = generateLabShop({ ...base, floor: 3, coins: 300, relics: [] }, 0).run;

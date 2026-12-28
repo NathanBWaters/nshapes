@@ -924,8 +924,8 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
     expect(r3.replaysGranted).toBe(1); // Count Cadence replay!
-    expect(r3.run.attrs.bonusMatchDmgPct).toBe(35); // +20% Waltz + +15% Carousel
-    expect(r3.run.attrs.bonusCritPct).toBe(5); // +5% Crit from Carousel
+    expect(r3.run.attrs.bonusMatchDmgPct).toBe(40); // +20% Waltz + +20% Carousel
+    expect(r3.run.attrs.bonusCritPct).toBe(0);
   });
 
   it('keeps Echoes transparent, blocks Full Wildcards & Hinted Sets from Hint-Earners, and enforces Hint max 5 overflow (+25c & +10% dmg)', () => {
@@ -993,9 +993,9 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rFinal.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['five_star_genius', 'shading_sage', 'clean_floor'])
     );
-    // 3 Hint overflows -> +75 coins & +30% overflow dmg + (+30% Five-Star + +15% Clean Floor) = +75% dmg!
+    // 3 Hint overflows -> +75 coins & +30% overflow dmg + (+30% Five-Star + +20% Clean Floor) = +80% dmg!
     expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 15 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 20 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -1228,7 +1228,7 @@ describe('unions: 36 Self-Fuses, 24 Iconic Cross-Unions & ALL 666 Composable Uni
     expect(compAB.desc).toBe(compBA.desc);
   });
 
-  it('ALL 666 Unions pass Mom-copy lint (<=12 words, ZERO banned words, acyclic loop-free guard!)', () => {
+  it('ALL 666 Unions pass Mom-copy lint (<=12 words, <=20 for the named ones, ZERO banned words, acyclic loop-free guard!)', () => {
     const report = lintAll666Unions();
     expect(report.totalChecked).toBe(666);
     expect(report.issues).toEqual([]);
@@ -1236,7 +1236,7 @@ describe('unions: 36 Self-Fuses, 24 Iconic Cross-Unions & ALL 666 Composable Uni
     // Sanity check: linter catches banned words & >12w copy if injected
     const badUnion = {
       ...LAB_SELF_UNIONS[0],
-      desc: 'Deals compound dmg with dimension proc mult evo and way too many extra words here.',
+      desc: 'Deals compound dmg with dimension proc mult evo and way too many extra words here, more than any card could ever hold.',
     };
     const badIssues = lintUnionCopy(badUnion);
     expect(badIssues.length).toBeGreaterThanOrEqual(2);

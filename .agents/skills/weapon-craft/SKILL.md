@@ -13,6 +13,8 @@ description: >-
 # TrioEvo Weapon, Evolution & Passive Craft
 
 > **The game is Summit Peak now (`src/lab`).** The taste in this guide still holds, word for word. Its examples come from the retired Adventure mode ([docs/history/old-modes.md](../../../docs/history/old-modes.md)), so read "evolution" as a weapon's evolution in `src/lab/catalog.ts`, "weapon guide" as `src/lab/itemBullets.ts`, and skip anything about skill trees, parries, stars or Catalysts. After a change run `npm run validate:summit-peak` and `npm run balance:summit-peak`.
+>
+> **Words live in `src/lab/itemBullets.ts` and nowhere else**: at most two good lines, one bad one, 36 letters a line, 20 words a card. Taglines, short verbs and separate summaries are gone. The engine does exactly what those lines say: no riders, no hidden caps, no −5% taxes. Why: [simple cards](../../../docs/plans/2026-12-28-simple-cards-design.md).
 
 ## Core Law
 

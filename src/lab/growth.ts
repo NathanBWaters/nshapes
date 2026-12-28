@@ -38,10 +38,10 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'effects', label: 'Bonus damage', look: 'blast', unit: '%', kept: r => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0), live: (_, r) => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0) },
   { id: 'luck', label: 'Luck', look: 'luck', unit: '', kept: r => r.attrs.luck, live: s => s.luck },
   { id: 'coins_a_set', label: 'Coins a Set', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },
-  { id: 'bolts', label: 'Bolt Charge', look: 'bolts', unit: '', kept: r => r.attrs.boltCharge, live: s => s.boltCharge },
+  { id: 'bolts', label: 'Bolt damage', look: 'bolts', unit: '', kept: r => r.attrs.boltCharge, live: s => s.boltCharge },
   { id: 'hearts', label: 'Max hearts', look: 'vitality', unit: '', kept: r => r.maxHearts, live: s => s.maxHearts },
   // Told for a whole floor only: on a single Set they would be there every time.
-  { id: 'spots', label: 'Spot Power', look: 'slot_power', unit: '', kept: () => 0, live: s => s.slotPowerTotal },
+  { id: 'spots', label: 'Spot damage', look: 'slot_power', unit: '', kept: () => 0, live: s => s.slotPowerTotal },
   { id: 'rainbows', label: 'Rainbow Sets', look: 'rainbow', unit: '', kept: () => 0, live: s => s.rainbowCount, onlyIfUsed: true },
   { id: 'uniques', label: 'Nothing the same', look: 'prism', unit: '', kept: () => 0, live: s => s.uniqueCount, onlyIfUsed: true },
   { id: 'clones', label: 'Identical Sets', look: 'clones', unit: '', kept: () => 0, live: s => s.cloneCount, onlyIfUsed: true },
